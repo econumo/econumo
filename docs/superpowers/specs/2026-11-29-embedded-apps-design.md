@@ -1166,8 +1166,9 @@ gains, per app, `notificationSettings: {send, dot}` and the computed `hasNotific
 (live session, app-denied, readonly-allowed) sets both absolutely. A new approval starts
 with both on: the user has just been shown "Send you notifications" again. Turning Send
 off skips that app's pending deliveries at once. Turning it on sends no backlog, whatever
-state a delivery was in: the install stores `notify_send_since` (same migration), set to
-the approval's time at a new approval and, each time Send goes from off to on, to the
+state a delivery was in: the install stores `notify_send_since` (same migration), always
+a whole second computed in Go, set to the approval's time truncated to the second at a
+new approval and, each time Send goes from off to on, to the
 next whole second after the change. An app notification is externally eligible only
 while Send is on AND its activation time is not before `notify_send_since`; otherwise
 its delivery is skipped for good (error kind `off`) the next time the handler prepares

@@ -62,7 +62,7 @@ cd web && pnpm exec vitest run <files> && pnpm exec tsc -b && pnpm lint
 
 1. **The acknowledgement is a request field.** `notificationsAcknowledged` (boolean, default false) on `approve-app` and `install-app`. The stored `approved_notifications` now means "granted with the acknowledgement": it is `req.notifications && req.notificationsAcknowledged`. No new column: the migration and the change of its only two writers are one commit (Task 2), so nothing writes `true` into it without the acknowledgement at any point.
 2. **Approval order** in `ApproveApp`: (a) the manifest's permissions differ from the request's (`origin`, `access`, `notifications`): `manifest_changed`, as today; (b) the install is already approved for the manifest's permissions: success, nothing written (a stale tab cannot downgrade a consented install); (c) compute `stored` = the request's permissions with `Notifications = notifications && acknowledged`; (d) the install is already approved for `stored`: success, nothing written (a bundle that never sends the acknowledgement mints one approval, not one per click); (e) otherwise delete the app's notifications for this user through the port, then upsert a new approval generation. Old grants are not revoked: only the notification bit can differ here, because any other manifest change already ran `invalidateApp`.
-3. **A new approval starts with both switches on**; the upsert resets them when the approval id changes, exactly as it resets `launcher_text`. The uninstalled mark resets them too. `notify_send_since` (Decision 15) is the approval's time on a new approval and NULL on the uninstalled mark.
+3. **A new approval starts with both switches on**; the upsert resets them when the approval id changes, exactly as it resets `launcher_text`. The uninstalled mark resets them too. `notify_send_since` (Decision 15) is the approval's time, truncated to the second, on a new approval and NULL on the uninstalled mark.
 4. **Both switches off deletes all** of that user's stored notifications of the app, dismissed ones included, deliveries first; their ids are free again (owner ruling of 2026-12-08; the spec's older sentence that kept a dismissed row is replaced in the same commit as this plan). With only one switch off nothing is deleted: Send off alone skips the pending deliveries and keeps the rows for the dot; Dot off alone only hides the dot.
 5. **A refused send has one code**, `authserver.app_notifications_not_approved` (HTTP 400, like the other app refusals), for: no approved install, or an approved one whose stored snapshot has notifications off (the manifest never asked, or the approval came without the acknowledgement). The check reads the stored snapshot, never the live manifest (Hardening rules). A token that is no longer live, belongs to another client or user, or whose app is unavailable or inert gets the frozen 401 `"Invalid access token"`.
 6. **The limiter is its own instance** with a fixed one-minute window (`ratelimit.New`, `Reserve` only, key `<user id>:<client id>`), like the grant ceiling's. The shared `authLimiter` uses the configurable `cfg.RateLimitWindow`. The handler charges it exactly once per request, right after the own-app principal check and before the body is decoded or validated, so malformed JSON, an oversized body and invalid fields are counted like every other outcome. The use cases do not charge.
@@ -74,7 +74,7 @@ cd web && pnpm exec vitest run <files> && pnpm exec tsc -b && pnpm lint
 12. **The Inbox "Apps" section is last**, after Sharing: an app's notice never outranks Econumo's own items.
 13. **Text is stored exactly as sent** and refused, not cleaned, when it holds a control or format character. An id is compared byte for byte, never trimmed.
 14. **Cross-feature PostgreSQL race tests** live in `internal/server` (tag `enginecompare`), the only package that may build both services with their real repositories and the glue. They force each order with a barrier (the `pause(t, hook, fn)` helper and the two-sided, two-pool rig of `notification_sweep_pgsql_test.go`); rounds of uncontrolled goroutines prove nothing about which side won and are not used.
-15. **Turning Send on sends no backlog, whatever state a delivery was in.** The install stores `notify_send_since`: the approval's time at a new approval and, each time Send goes from off to on, the next whole second after the change (`now` truncated to the second, plus one second). An app notification is externally eligible only while Send is on and its `activated_at` is not before `notify_send_since` (NULL: no bound); `model.AppSendEligible` is the one place that says so. Otherwise the kind handler ends the delivery as `skipped` with error kind `off` the next time it prepares it, whatever returned it to `pending`: a temporary failure, Retry-After, a send that was not attempted, or an outcome recorded late. The check is part of the non-locking eligibility read, so dispatch still takes no user or client lock after a delivery lock (checked against `dispatch.go`: every path that returns a delivery to `pending` ends in a later `prepare`; a stale `sending` claim ends as the terminal `unknown` and is never sent again). Turning Send off still skips the pending deliveries at once. A terminal outcome is never rewritten. **The tie:** stored times have second precision, so everything activated in the second of the change or earlier is before the new bound and gets no external copy; a notification the app sends in the rest of that same second is stored and listed but gets no external copy either (the send creates deliveries only when `AppSendEligible(send, since, now)`). At an approval the bound equals the approval's time and a notification of that same second is eligible: nothing exists from before a new approval, cleanup ran first. A change of Dot, or saving Send on while it is on, never moves the bound.
+15. **Turning Send on sends no backlog, whatever state a delivery was in.** The install stores `notify_send_since`, always a whole second computed in Go (never left to a column's own rounding: PostgreSQL's `TIMESTAMP(0)` rounds a fraction up half the time, SQLite's text format drops it): the approval's time truncated to the second at a new approval and, each time Send goes from off to on, the next whole second after the change (`now` truncated to the second, plus one second). An app notification is externally eligible only while Send is on and its `activated_at` is not before `notify_send_since` (NULL: no bound); `model.AppSendEligible` is the one place that says so. Otherwise the kind handler ends the delivery as `skipped` with error kind `off` the next time it prepares it, whatever returned it to `pending`: a temporary failure, Retry-After, a send that was not attempted, or an outcome recorded late. The check is part of the non-locking eligibility read, so dispatch still takes no user or client lock after a delivery lock (checked against `dispatch.go`: every path that returns a delivery to `pending` ends in a later `prepare`; a stale `sending` claim ends as the terminal `unknown` and is never sent again). Turning Send off still skips the pending deliveries at once. A terminal outcome is never rewritten. **The tie:** stored times have second precision, so everything activated in the second of the change or earlier is before the new bound and gets no external copy; a notification the app sends in the rest of that same second is stored and listed but gets no external copy either (the send creates deliveries only when `AppSendEligible(send, since, now)`). At an approval the bound is the approval's own second and a notification of that same second is eligible on both engines (the send truncates its `now` the same way): nothing exists from before a new approval, cleanup ran first. A change of Dot, or saving Send on while it is on, never moves the bound.
 16. **Unknown-kind coverage survives.** Pull request 4's tests use the kind `app` as "a kind with no handler". Once `app` has one, a test-only seam in `internal/notification/export_test.go` removes a handler from one service's registry, so those tests keep proving what they proved.
 
 ## Where the code corrected the review or the spec
@@ -153,11 +153,13 @@ In `oauth_server.sql`: `GetOAuthAppInstall` selects `..., updated_at, notify_sen
 ```sql
 -- UpsertApprovedOAuthAppInstall: the INSERT names one more column, notify_send_since, with one more
 -- parameter last (the 10th on both engines, so the parameter structs line up); the repository binds
--- the approval's time to it (NotifySendSince: in.ApprovedAt). After the launcher_text line of the
--- ON CONFLICT branch:
+-- in.NotifySendSince, which the service sets to the approval's time truncated to the second.
+-- After the launcher_text line of the ON CONFLICT branch:
     notify_send = CASE WHEN oauth_app_installs.approval_id = excluded.approval_id THEN oauth_app_installs.notify_send ELSE true END,
     notify_dot = CASE WHEN oauth_app_installs.approval_id = excluded.approval_id THEN oauth_app_installs.notify_dot ELSE true END,
-    notify_send_since = CASE WHEN oauth_app_installs.approval_id = excluded.approval_id THEN oauth_app_installs.notify_send_since ELSE excluded.approved_at END,
+    notify_send_since = CASE WHEN oauth_app_installs.approval_id = excluded.approval_id THEN oauth_app_installs.notify_send_since ELSE excluded.notify_send_since END,
+-- (not excluded.approved_at: the clock has sub-second precision, clock.Real is time.Now().UTC(), and the two engines
+-- store it differently: SQLite's datetime text drops the fraction, PostgreSQL's TIMESTAMP(0) rounds it, up half the time)
 
 -- in SetOAuthAppInstallUninstalled, after launcher_text = ''
     notify_send = true,
@@ -729,12 +731,13 @@ Expected: PASS on both (the SQLite run includes the version parity and SQLite-to
 ```go
 // internal/authserver/repo/repo_integration_test.go
 func TestInstall_NotifySwitches(t *testing.T) {
-	// UpsertApprovedInstall (approval A, approved_at T0): GetInstall -> NotifySend true, NotifyDot true, NotifySendSince == T0
+	// UpsertApprovedInstall (approval A, approved_at 10:00:00.700, NotifySendSince 10:00:00 = T0): GetInstall -> NotifySend true,
+	// NotifyDot true, NotifySendSince == T0 exactly on both engines (PostgreSQL would have rounded approved_at to 10:00:01)
 	// SetNotifySwitches(user, client, false, true, since T1, now) -> 1; GetInstall -> false, true, NotifySendSince still T0
 	// SetNotifySwitches(false -> true, since T2): NotifySendSince == T2
 	// SetNotifySwitches(true -> true, dot changed, since T3): NotifySendSince still T2 (only off-to-on moves it)
 	// UpsertApprovedInstall again with approval A (same id): switches and NotifySendSince stay as they are
-	// UpsertApprovedInstall with approval B at T4: true, true, NotifySendSince == T4
+	// UpsertApprovedInstall with approval B and NotifySendSince T4: true, true, NotifySendSince == T4
 	// SetNotifySwitches(false, false); SetInstallUninstalled; GetInstall -> state uninstalled, true, true, NotifySendSince nil
 	// SetNotifySwitches on the uninstalled row -> 0
 	// ListVisibleApps carries the same three values as GetInstall
@@ -786,7 +789,7 @@ func TestAfterTheUpgrade_OldBodiesNeverGrantNotifications(t *testing.T) {
 Run: `go test ./internal/authserver/ -run 'ApproveApp_|InstallApp_ByAddress_SameRule|AfterTheUpgrade_'`
 Expected: FAIL.
 
-- [ ] **Step 9: Implement** the order of Decision 2 in `ApproveApp` (the port call of step (e) arrives in Task 5; no route can store a notification before Task 9) and the same `grantedPermissions` in `insertUserApp`. The existing mismatch checks keep comparing the manifest with the request's `origin`, `access`, `notifications`.
+- [ ] **Step 9: Implement** (both writers set `NotifySendSince` to `now.Truncate(time.Second)` on the install they upsert) the order of Decision 2 in `ApproveApp` (the port call of step (e) arrives in Task 5; no route can store a notification before Task 9) and the same `grantedPermissions` in `insertUserApp`. The existing mismatch checks keep comparing the manifest with the request's `origin`, `access`, `notifications`.
 
 - [ ] **Step 10: Add the scenario** `apps_notifications_consent` to `catalogue_apps.go`, with its own setup `SeedNotifyingApp` (the existing setups and their goldens are not touched): `approve-app-unacknowledged` (owner, Alerts, `{"notifications": true}`), `get-app-list-unapproved`, `approve-app-acknowledged` (adds `"notificationsAcknowledged": true`), `get-app-list-approved`, `err:approve-app-mismatch` (guest, `{"notifications": false}`).
 
@@ -1218,7 +1221,7 @@ The seam, in `export_test.go` (compiled into tests only):
 func (s *Service) RemoveKindHandlerForTest(kind model.NotificationKind) { delete(s.kinds, kind) }
 ```
 
-`TestDispatch_UnhandledKindIsHeldThenSkipped`, `TestDismiss_IsCommonAcrossKinds` and the cases of `kind_internal_test.go` that rely on `app` having no handler call it right after building their service (`e.svc.RemoveKindHandlerForTest(model.NotificationKindApp)`, beside the existing `HandleKindWithNoVerdictForTest("app")`); the cases of `kind_internal_test.go` that build a service do the same. Their assertions do not change. `kinds` is a per-service map built in the constructor (`usecase.go`), so the seam cannot leak between tests.
+`TestDispatch_UnhandledKindIsHeldThenSkipped`, `TestDismiss_IsCommonAcrossKinds` and the cases of `kind_internal_test.go` that rely on `app` having no handler call it right after building their service (`e.svc.RemoveKindHandlerForTest(model.NotificationKindApp)`); the cases of `kind_internal_test.go` that build a service do the same. A test that installs its own handler with the existing `HandleKindWithNoVerdictForTest("app")` replaces the registered one and needs no seam call. Their assertions do not change. `kinds` is a per-service map built in the constructor (`usecase.go`), so the seam cannot leak between tests.
 
 - [ ] **Step 1: Write the failing fixture tests** (the style of `render_fixture_test.go`: exact strings, no helper builds the expectation)
 
@@ -1566,6 +1569,15 @@ func TestSendOffAndOnAgainstAClaimedDelivery(t *testing.T) {
 	// Send on commits; the sender is released with a temporary failure (the outcome is written late);
 	// the next dispatch skips it with "off": the sender was called once
 }
+func TestDispatchAndInvalidation_BothOrders(t *testing.T) {
+	// the real dispatcher against the real invalidation, the delivery claimed and the dispatcher parked inside the sender (inSender):
+	// uninstall commits while the message is on its way (it deletes the 'sending' delivery and the row); the sender is released with
+	//   success, then again in a second run with a temporary failure: recordOutcome's FinishDelivery finds no row (ErrClaimLost, a WARN),
+	//   returns no error, recreates nothing; the next dispatch finds nothing to send; the sender was called once
+	// the same with set-app-notifications both off in place of the uninstall, and with reset-password (RevokeAllForUser)
+	// the other order: the uninstall is parked after its deletes, before its commit; the dispatcher's claim of the delivery blocks on
+	//   the delivery row (waitLock); released: the claim finds no row, nothing is sent, no error
+}
 func TestSendAfterDismissalInFlightChangesNothing(t *testing.T) {
 	// the dismissal holds the user's row (parked before commit); the send blocks; released: the row is dismissed with its old text
 }
@@ -1595,7 +1607,7 @@ go build ./... && go vet ./... && make swagger
 go test ./internal/notification/... ./internal/model/... ./internal/web/middleware/ ./internal/shared/activity/ ./internal/test/apiparity/ ./internal/test/i18ntest/ ./internal/test/archtest/
 go test ./internal/server/ -run 'AppNotify|RateLimit'
 ```
-and the PostgreSQL command with `./internal/server/ -run 'SendAnd|SendAfter|SendOffAndOn|ConcurrentSends'`.
+and the PostgreSQL command with `./internal/server/ -run 'SendAnd|SendAfter|SendOffAndOn|DispatchAnd|ConcurrentSends'`.
 Expected: PASS; the PostgreSQL run prints `ok` with a test count above zero under `-v`.
 
 - [ ] **Step 7: Commit**
