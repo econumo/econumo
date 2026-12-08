@@ -383,7 +383,10 @@ func TestRecorder_BatchErrorFallsBackPerRow(t *testing.T) {
 // The batch spends most of the budget before failing, so a fallback with a
 // budget of its own, or one per row, would get past the first blocked row.
 func TestRecorder_FlushBudgetCoversFallback(t *testing.T) {
-	repo := &fakeActivityRepo{batchErr: errors.New("busy"), delay: 30 * time.Millisecond}
+	// The batch fails well inside the budget; the first fallback row call then
+	// blocks until the budget ends, so exactly one row call starts however the
+	// runner schedules, and a second budget would show as a fresh context.
+	repo := &fakeActivityRepo{batchErr: errors.New("busy"), delay: 50 * time.Millisecond}
 	repo.rowErr = func(model.AppActivityRow) error {
 		repo.mu.Lock()
 		seen := repo.ctxs[len(repo.ctxs)-1]
@@ -391,13 +394,13 @@ func TestRecorder_FlushBudgetCoversFallback(t *testing.T) {
 		<-seen.Done()
 		return seen.Err()
 	}
-	r, _, warns := newTestRecorder(t, repo, ActivityRecorderOptions{FlushTimeout: 50 * time.Millisecond})
+	r, _, warns := newTestRecorder(t, repo, ActivityRecorderOptions{FlushTimeout: 500 * time.Millisecond})
 	for i := 0; i < 10; i++ {
 		r.Record(writeEvent(recGrantG))
 	}
 	start := time.Now()
 	flush(t, r)
-	if d := time.Since(start); d > time.Second {
+	if d := time.Since(start); d > 5*time.Second {
 		t.Fatalf("Flush took %v", d)
 	}
 	_, _, ctxs := repo.snapshot()

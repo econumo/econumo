@@ -551,7 +551,9 @@ type Querier interface {
 	// id, which makes the cursor a plain created_at >= since.
 	ListAffiliateUsers(ctx context.Context, arg ListAffiliateUsersParams) ([]ListAffiliateUsersRow, error)
 	ListAllUnrevokedOAuthGrants(ctx context.Context) ([]OauthGrant, error)
-	// Each client's name is that of its newest row; the caller sorts by name.
+	// A loose index scan: each step seeks the next client id on the
+	// (user_id, client_id, id) index, so the cost follows the number of clients,
+	// not of rows. Each client's name is that of its newest row, and the caller sorts.
 	ListAppActivityClients(ctx context.Context, userID string) ([]ListAppActivityClientsRow, error)
 	ListApprovedOAuthAppInstallUsers(ctx context.Context, clientID string) ([]string, error)
 	// Available accounts: own OR ACCEPTED shared via accounts_access, not deleted.

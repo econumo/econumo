@@ -171,8 +171,8 @@ func TestGuard_ReadKindUsesReadVerbs(t *testing.T) {
 		if r.Kind == activity.KindRead && !readVerbs[r.Verb] {
 			t.Errorf("%s is a read but its verb is %q", route, r.Verb)
 		}
-		if r.Kind == activity.KindWrite && r.Verb == activity.VerbRead {
-			t.Errorf("%s is a write but its verb is read", route)
+		if r.Kind == activity.KindWrite && readVerbs[r.Verb] {
+			t.Errorf("%s is a write but its verb %q is a read verb", route, r.Verb)
 		}
 	}
 }

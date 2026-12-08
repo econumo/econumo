@@ -20,8 +20,14 @@ DELETE FROM app_activity WHERE id IN (SELECT p.id FROM app_activity p WHERE p.oc
 SELECT id FROM app_activity WHERE user_id = $1 ORDER BY id DESC LIMIT 1;
 
 -- name: ListAppActivityClients :many
--- Each client's name is that of its newest row; the caller sorts by name.
-SELECT a.client_id, a.app_name FROM app_activity a
-WHERE a.user_id = $1 AND a.id = (
-    SELECT b.id FROM app_activity b WHERE b.user_id = a.user_id AND b.client_id = a.client_id ORDER BY b.id DESC LIMIT 1
-);
+-- A loose index scan: each step seeks the next client id on the
+-- (user_id, client_id, id) index, so the cost follows the number of clients,
+-- not of rows. Each client's name is that of its newest row, and the caller sorts.
+WITH RECURSIVE c(client_id) AS (
+    SELECT (SELECT f.client_id FROM app_activity f WHERE f.user_id = sqlc.arg(user_id)::uuid ORDER BY f.client_id LIMIT 1)
+    UNION ALL
+    SELECT (SELECT n.client_id FROM app_activity n WHERE n.user_id = sqlc.arg(user_id)::uuid AND n.client_id > c.client_id ORDER BY n.client_id LIMIT 1)
+    FROM c WHERE c.client_id IS NOT NULL
+)
+SELECT c.client_id, (SELECT b.app_name FROM app_activity b WHERE b.user_id = sqlc.arg(user_id)::uuid AND b.client_id = c.client_id ORDER BY b.id DESC LIMIT 1) AS app_name
+FROM c WHERE c.client_id IS NOT NULL;

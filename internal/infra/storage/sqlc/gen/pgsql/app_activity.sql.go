@@ -67,10 +67,14 @@ func (q *Queries) InsertAppActivity(ctx context.Context, arg InsertAppActivityPa
 }
 
 const listAppActivityClients = `-- name: ListAppActivityClients :many
-SELECT a.client_id, a.app_name FROM app_activity a
-WHERE a.user_id = $1 AND a.id = (
-    SELECT b.id FROM app_activity b WHERE b.user_id = a.user_id AND b.client_id = a.client_id ORDER BY b.id DESC LIMIT 1
+WITH RECURSIVE c(client_id) AS (
+    SELECT (SELECT f.client_id FROM app_activity f WHERE f.user_id = $1::uuid ORDER BY f.client_id LIMIT 1)
+    UNION ALL
+    SELECT (SELECT n.client_id FROM app_activity n WHERE n.user_id = $1::uuid AND n.client_id > c.client_id ORDER BY n.client_id LIMIT 1)
+    FROM c WHERE c.client_id IS NOT NULL
 )
+SELECT c.client_id, (SELECT b.app_name FROM app_activity b WHERE b.user_id = $1::uuid AND b.client_id = c.client_id ORDER BY b.id DESC LIMIT 1) AS app_name
+FROM c WHERE c.client_id IS NOT NULL
 `
 
 type ListAppActivityClientsRow struct {
@@ -78,7 +82,9 @@ type ListAppActivityClientsRow struct {
 	AppName  string
 }
 
-// Each client's name is that of its newest row; the caller sorts by name.
+// A loose index scan: each step seeks the next client id on the
+// (user_id, client_id, id) index, so the cost follows the number of clients,
+// not of rows. Each client's name is that of its newest row, and the caller sorts.
 func (q *Queries) ListAppActivityClients(ctx context.Context, userID string) ([]ListAppActivityClientsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listAppActivityClients, userID)
 	if err != nil {

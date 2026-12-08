@@ -217,6 +217,17 @@ func TestActivity_ReadTokenRead(t *testing.T) {
 		activity.Action{Subject: activity.SubjectTransaction, Verb: activity.VerbRead, Kind: activity.KindRead}, activity.OutcomeOK)
 }
 
+func TestActivity_HeadIsARead(t *testing.T) {
+	for _, scope := range []model.TokenScope{model.TokenScopeRead, model.TokenScopeWrite} {
+		authn := appTokenNamed(scope, notesOrigin)
+		_, events := serveActivity(t, authn, activityCall{method: http.MethodHead, path: "/api/v1/transaction/get-transaction-list"}, nil)
+		ev := oneEvent(t, events)
+		if ev.Action.Kind != activity.KindRead {
+			t.Fatalf("%s: HEAD recorded as %+v, want a read", scope, ev.Action)
+		}
+	}
+}
+
 func TestActivity_ReadonlyAndOriginRefusalsAreGeneric(t *testing.T) {
 	readonly := appTokenNamed(model.TokenScopeWrite, notesOrigin)
 	readonly.level = model.AccessLevelReadonly

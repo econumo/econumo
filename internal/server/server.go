@@ -695,8 +695,9 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 
 	notificationWorker.SetCheckInterval(cfg.NotifyCheckInterval)
 
-	// Its own limiter: a grant id is never counted per IP, and the scope is pinned
-	// because a caller cannot invent grant ids to evict it.
+	// Its own limiter: a grant id is never counted per IP. The scope is pinned so
+	// a spray of other keys cannot evict a grant's counter; that is safe because
+	// grant ids cannot be invented, so the pinned keys stay bounded.
 	var ceiling GrantLimiter
 	if cfg.RateLimitApp > 0 {
 		ceiling = ratelimit.New(ratelimit.Config{

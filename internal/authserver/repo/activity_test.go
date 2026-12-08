@@ -115,6 +115,52 @@ func TestActivityRepo_WriteAndClients(t *testing.T) {
 	}
 }
 
+func TestActivityRepo_ClientsEveryClientOnceNewestName(t *testing.T) {
+	_, r := newActivityRepo(t)
+	ctx := context.Background()
+	if apps, err := r.ActivityClients(ctx, vo.MustParseId(userA)); err != nil || len(apps) != 0 {
+		t.Fatalf("no history: clients = %+v, err %v", apps, err)
+	}
+	clients := []string{
+		"0190a0aa-0000-7000-8000-00000000c00a",
+		"0190a0aa-0000-7000-8000-00000000c003",
+		"ffffffff-ffff-7fff-bfff-ffffffffffff",
+		"00000000-0000-7000-8000-000000000001",
+		"0190a0aa-0000-7000-8000-00000000c007",
+	}
+	var rows []model.AppActivityRow
+	n := 0
+	for round := range 3 {
+		for i, c := range clients {
+			n++
+			row := activityRow(activityID(n), userA)
+			row.ClientID = vo.MustParseId(c)
+			row.AppName = "app" + padHex(i) + "-" + padHex(round)
+			// The newest row by id wins, whatever its time says.
+			row.OccurredAt = activityAt.Add(-time.Duration(round) * time.Hour)
+			rows = append(rows, row)
+		}
+	}
+	foreign := activityRow(activityID(n+1), activityUserB)
+	foreign.ClientID = vo.MustParseId("0190a0aa-0000-7000-8000-00000000c00b")
+	rows = append(rows, foreign)
+	if err := r.WriteActivity(ctx, rows); err != nil {
+		t.Fatal(err)
+	}
+	apps, err := r.ActivityClients(ctx, vo.MustParseId(userA))
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.SortFunc(apps, func(a, b model.AppActivityApp) int { return strings.Compare(a.Name, b.Name) })
+	var want []model.AppActivityApp
+	for i, c := range clients {
+		want = append(want, model.AppActivityApp{ID: vo.MustParseId(c), Name: "app" + padHex(i) + "-" + padHex(2)})
+	}
+	if !slices.Equal(apps, want) {
+		t.Fatalf("clients = %+v, want %+v", apps, want)
+	}
+}
+
 func TestActivityRepo_FoldAddsCountKeepsIDAndTime(t *testing.T) {
 	db, r := newActivityRepo(t)
 	ctx := context.Background()

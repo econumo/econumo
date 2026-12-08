@@ -53,7 +53,7 @@ func RouteAction(method, path string) activity.Action {
 }
 
 func genericAction(method string) activity.Action {
-	if method == http.MethodGet {
+	if method == http.MethodGet || method == http.MethodHead {
 		return activity.Generic(activity.KindRead)
 	}
 	return activity.Generic(activity.KindWrite)

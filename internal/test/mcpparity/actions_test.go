@@ -66,20 +66,85 @@ func listTools(t *testing.T) []listedTool {
 	return env.Result.Tools
 }
 
-func TestEveryToolHasAnActivityAction(t *testing.T) {
-	tools := listTools(t)
-	if len(tools) != 50 {
-		t.Fatalf("tools/list returned %d tools, want 50", len(tools))
-	}
-	for _, tl := range tools {
+// toolActions pins every MCP tool's activity action. A tool added, removed or
+// reclassified changes this table on purpose.
+var toolActions = map[string]activity.Action{
+	"add_budget_account":       {Subject: activity.SubjectBudgetAccount, Verb: activity.VerbAdded, Kind: activity.KindWrite},
+	"archive_budget":           {Subject: activity.SubjectBudget, Verb: activity.VerbArchived, Kind: activity.KindWrite},
+	"bulk_update_transactions": {Subject: activity.SubjectTransaction, Verb: activity.VerbChanged, Kind: activity.KindWrite},
+	"clone_budget":             {Subject: activity.SubjectBudget, Verb: activity.VerbCopied, Kind: activity.KindWrite},
+	"create_account":           {Subject: activity.SubjectAccount, Verb: activity.VerbAdded, Kind: activity.KindWrite},
+	"create_budget":            {Subject: activity.SubjectBudget, Verb: activity.VerbAdded, Kind: activity.KindWrite},
+	"create_budget_comment":    {Subject: activity.SubjectComment, Verb: activity.VerbAdded, Kind: activity.KindWrite},
+	"create_category":          {Subject: activity.SubjectCategory, Verb: activity.VerbAdded, Kind: activity.KindWrite},
+	"create_envelope":          {Subject: activity.SubjectEnvelope, Verb: activity.VerbAdded, Kind: activity.KindWrite},
+	"create_folder":            {Subject: activity.SubjectBudgetFolder, Verb: activity.VerbAdded, Kind: activity.KindWrite},
+	"create_label":             {Subject: activity.SubjectLabel, Verb: activity.VerbAdded, Kind: activity.KindWrite},
+	"create_payee":             {Subject: activity.SubjectPayee, Verb: activity.VerbAdded, Kind: activity.KindWrite},
+	"create_tag":               {Subject: activity.SubjectTag, Verb: activity.VerbAdded, Kind: activity.KindWrite},
+	"create_transaction":       {Subject: activity.SubjectTransaction, Verb: activity.VerbAdded, Kind: activity.KindWrite},
+	"delete_budget_comment":    {Subject: activity.SubjectComment, Verb: activity.VerbDeleted, Kind: activity.KindWrite},
+	"delete_transaction":       {Subject: activity.SubjectTransaction, Verb: activity.VerbDeleted, Kind: activity.KindWrite},
+	"get_budget":               {Subject: activity.SubjectBudget, Verb: activity.VerbRead, Kind: activity.KindRead},
+	"get_budget_plan":          {Subject: activity.SubjectPlan, Verb: activity.VerbRead, Kind: activity.KindRead},
+	"get_user":                 {Subject: activity.SubjectProfile, Verb: activity.VerbRead, Kind: activity.KindRead},
+	"list_accounts":            {Subject: activity.SubjectAccount, Verb: activity.VerbRead, Kind: activity.KindRead},
+	"list_budget_comments":     {Subject: activity.SubjectComment, Verb: activity.VerbRead, Kind: activity.KindRead},
+	"list_budgets":             {Subject: activity.SubjectBudget, Verb: activity.VerbRead, Kind: activity.KindRead},
+	"list_categories":          {Subject: activity.SubjectCategory, Verb: activity.VerbRead, Kind: activity.KindRead},
+	"list_connections":         {Subject: activity.SubjectConnection, Verb: activity.VerbRead, Kind: activity.KindRead},
+	"list_currencies":          {Subject: activity.SubjectCurrency, Verb: activity.VerbRead, Kind: activity.KindRead},
+	"list_labels":              {Subject: activity.SubjectLabel, Verb: activity.VerbRead, Kind: activity.KindRead},
+	"list_payees":              {Subject: activity.SubjectPayee, Verb: activity.VerbRead, Kind: activity.KindRead},
+	"list_tags":                {Subject: activity.SubjectTag, Verb: activity.VerbRead, Kind: activity.KindRead},
+	"list_transactions":        {Subject: activity.SubjectTransaction, Verb: activity.VerbRead, Kind: activity.KindRead},
+	"merge_category":           {Subject: activity.SubjectCategory, Verb: activity.VerbMerged, Kind: activity.KindWrite},
+	"merge_label":              {Subject: activity.SubjectLabel, Verb: activity.VerbMerged, Kind: activity.KindWrite},
+	"merge_payee":              {Subject: activity.SubjectPayee, Verb: activity.VerbMerged, Kind: activity.KindWrite},
+	"merge_tag":                {Subject: activity.SubjectTag, Verb: activity.VerbMerged, Kind: activity.KindWrite},
+	"move_element":             {Subject: activity.SubjectBudgetElement, Verb: activity.VerbMoved, Kind: activity.KindWrite},
+	"remove_budget_account":    {Subject: activity.SubjectBudgetAccount, Verb: activity.VerbRemoved, Kind: activity.KindWrite},
+	"set_category_archived":    {Subject: activity.SubjectCategory, Verb: activity.VerbArchived, Kind: activity.KindWrite},
+	"set_label_archived":       {Subject: activity.SubjectLabel, Verb: activity.VerbArchived, Kind: activity.KindWrite},
+	"set_limit":                {Subject: activity.SubjectPlan, Verb: activity.VerbChanged, Kind: activity.KindWrite},
+	"set_payee_archived":       {Subject: activity.SubjectPayee, Verb: activity.VerbArchived, Kind: activity.KindWrite},
+	"set_tag_archived":         {Subject: activity.SubjectTag, Verb: activity.VerbArchived, Kind: activity.KindWrite},
+	"unarchive_budget":         {Subject: activity.SubjectBudget, Verb: activity.VerbUnarchived, Kind: activity.KindWrite},
+	"update_budget":            {Subject: activity.SubjectBudget, Verb: activity.VerbChanged, Kind: activity.KindWrite},
+	"update_budget_comment":    {Subject: activity.SubjectComment, Verb: activity.VerbChanged, Kind: activity.KindWrite},
+	"update_category":          {Subject: activity.SubjectCategory, Verb: activity.VerbChanged, Kind: activity.KindWrite},
+	"update_envelope":          {Subject: activity.SubjectEnvelope, Verb: activity.VerbChanged, Kind: activity.KindWrite},
+	"update_folder":            {Subject: activity.SubjectBudgetFolder, Verb: activity.VerbChanged, Kind: activity.KindWrite},
+	"update_label":             {Subject: activity.SubjectLabel, Verb: activity.VerbChanged, Kind: activity.KindWrite},
+	"update_payee":             {Subject: activity.SubjectPayee, Verb: activity.VerbChanged, Kind: activity.KindWrite},
+	"update_tag":               {Subject: activity.SubjectTag, Verb: activity.VerbChanged, Kind: activity.KindWrite},
+	"update_transaction":       {Subject: activity.SubjectTransaction, Verb: activity.VerbChanged, Kind: activity.KindWrite},
+}
+
+func TestEveryToolHasItsActivityAction(t *testing.T) {
+	listed := map[string]bool{}
+	for _, tl := range listTools(t) {
+		listed[tl.Name] = true
+		want, pinned := toolActions[tl.Name]
+		if !pinned {
+			t.Errorf("%s: not in toolActions; add it with its subject, verb and kind", tl.Name)
+		}
 		a, ok := webmcp.ToolActionFor(tl.Name)
 		if !ok {
 			t.Errorf("%s: no activity action; register it with webmcp.AddTool", tl.Name)
 			continue
 		}
+		if pinned && a != want {
+			t.Errorf("%s: action = %+v, want %+v", tl.Name, a, want)
+		}
 		readOnly := tl.Annotations != nil && tl.Annotations.ReadOnlyHint
 		if readOnly != (a.Kind == activity.KindRead) {
 			t.Errorf("%s: readOnlyHint = %v but activity kind = %q", tl.Name, readOnly, a.Kind)
+		}
+	}
+	for name := range toolActions {
+		if !listed[name] {
+			t.Errorf("%s: in toolActions but tools/list does not offer it", name)
 		}
 	}
 }
