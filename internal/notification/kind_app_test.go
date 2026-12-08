@@ -32,7 +32,7 @@ func newAppEnv(t *testing.T) *appEnv {
 	approval := vo.NewId()
 	e.f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: e.user.String(), ClientID: client.String(), Origin: "https://app.example", Access: "read", Notifications: true, ApprovalID: approval.String()})
 	a := &appEnv{dispatchEnv: e, app: client, approval: approval}
-	a.apps = &fakeApps{user: e.user, client: client}
+	a.apps = &fakeApps{user: e.user, client: client, access: model.AppNotifyAccess{ApprovalID: approval, Send: true, Dot: true}}
 	a.allow(true, nil)
 	e.svc = notification.NewService(notification.Deps{
 		Repo: hookedRepo{Repository: e.repo, e: e}, Destinations: e.tg.r, Users: e.users, Clock: e.clock, TelegramAvailable: true,

@@ -4,9 +4,11 @@ package model
 
 import (
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/econumo/econumo/internal/shared/datetime"
 	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
@@ -353,4 +355,67 @@ func (r SendTestNotificationRequest) Validate() error {
 
 type SendTestNotificationResult struct {
 	Result string `json:"result"`
+}
+
+const (
+	AppNotificationIDMax   = 200
+	AppNotificationTextMax = 200
+)
+
+type SendAppNotificationRequest struct {
+	ID        string  `json:"id"`
+	Text      string  `json:"text"`
+	Path      *string `json:"path"`
+	ExpiresAt *string `json:"expiresAt"`
+}
+
+// Validate checks the shape only; the expiry's range depends on the clock and
+// is checked by the use case.
+func (r SendAppNotificationRequest) Validate() error {
+	if err := appNotificationIDError(r.ID); err != nil {
+		return err
+	}
+	switch {
+	case strings.TrimSpace(r.Text) == "":
+		return appValidation(errs.FieldError{Key: "text", Message: "Text must not be empty"})
+	case utf8.RuneCountInString(r.Text) > AppNotificationTextMax:
+		return appValidation(errs.FieldError{Key: "text", Message: "Text must be at most 200 characters"})
+	case HasAppInvisible(r.Text):
+		return appValidation(errs.FieldError{Key: "text", Message: "Text must not contain control characters"})
+	}
+	if r.Path != nil && !ValidAppPath(*r.Path) {
+		return appValidation(errs.FieldError{Key: "path", Message: "Path is not valid"})
+	}
+	if r.ExpiresAt != nil {
+		if _, err := time.ParseInLocation(datetime.Layout, *r.ExpiresAt, time.UTC); err != nil {
+			return appValidation(errs.FieldError{Key: "expiresAt", Message: "Expiry is not valid"})
+		}
+	}
+	return nil
+}
+
+// AppPath is the path to store, "" when the app gave none.
+func (r SendAppNotificationRequest) AppPath() string {
+	if r.Path == nil {
+		return ""
+	}
+	return *r.Path
+}
+
+type ClearAppNotificationRequest struct {
+	ID string `json:"id"`
+}
+
+func (r ClearAppNotificationRequest) Validate() error {
+	return appNotificationIDError(r.ID)
+}
+
+// appNotificationIDError keeps the id exactly as sent: U+0000 cannot be stored
+// on PostgreSQL, and U+FFFD is what the JSON decoder leaves of invalid UTF-8.
+func appNotificationIDError(id string) error {
+	n := utf8.RuneCountInString(id)
+	if n == 0 || n > AppNotificationIDMax || strings.ContainsRune(id, 0) || strings.ContainsRune(id, utf8.RuneError) {
+		return appValidation(errs.FieldError{Key: "id", Message: "Id must be 1 to 200 characters"})
+	}
+	return nil
 }

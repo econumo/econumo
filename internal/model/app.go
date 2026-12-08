@@ -284,6 +284,12 @@ func isAppLoopbackHost(h string) bool { return h == "localhost" || h == "127.0.0
 
 func isAppInvisible(r rune) bool { return unicode.Is(unicode.Cc, r) || unicode.Is(unicode.Cf, r) }
 
+// HasAppInvisible reports a control or format character in s, or U+FFFD (what
+// is left of invalid UTF-8).
+func HasAppInvisible(s string) bool {
+	return strings.ContainsFunc(s, func(r rune) bool { return isAppInvisible(r) || r == utf8.RuneError })
+}
+
 // CleanAppText strips control and format runes (bidi overrides, zero-width
 // characters) so an app cannot disguise its name on the consent screen.
 func CleanAppText(s string) string {

@@ -148,6 +148,31 @@ type fakeApps struct {
 	user, client vo.Id
 	elig         model.AppNotifyEligibility
 	reads        int
+	// access and lockErr answer LockForNotify; locked records each call's
+	// user, client and token ids.
+	access  model.AppNotifyAccess
+	lockErr error
+	locked  [][3]vo.Id
+	onLock  func()
+}
+
+func (f *fakeApps) LockForNotify(_ context.Context, userID, clientID, tokenID vo.Id) (model.AppNotifyAccess, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.locked = append(f.locked, [3]vo.Id{userID, clientID, tokenID})
+	if f.onLock != nil {
+		f.onLock()
+	}
+	if f.lockErr != nil {
+		return model.AppNotifyAccess{}, f.lockErr
+	}
+	return f.access, nil
+}
+
+func (f *fakeApps) lockCalls() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.locked)
 }
 
 func (f *fakeApps) NotifyEligibility(_ context.Context, userID, clientID vo.Id, _ string) (model.AppNotifyEligibility, error) {
