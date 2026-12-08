@@ -13,6 +13,7 @@ func init() {
 			{Label: "err:get-app-activity-list-cursor", Method: "GET", Path: base + "get-app-activity-list?cursor=garbage", Auth: "owner"},
 			{Label: "err:get-app-activity-list-read-token", Method: "GET", Path: base + "get-app-activity-list", Auth: "read"},
 			{Label: "err:get-app-activity-list-app-token", Method: "GET", Path: base + "get-app-activity-list", Auth: "appwrite"},
+			{Label: "err:get-app-activity-list-full-pat", Method: "GET", Path: base + "get-app-activity-list", Auth: "fullpat", Setup: SeedFullPAT},
 			{Label: "err:get-app-activity-list-pat", Method: "GET", Path: base + "get-app-activity-list", Auth: "ingest"},
 		}
 	}})

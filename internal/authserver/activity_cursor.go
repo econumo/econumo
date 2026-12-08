@@ -53,7 +53,9 @@ func decodeActivityCursor(s string) (activityCursor, bool) {
 			return c, false
 		}
 	}
-	if t, err := time.Parse(time.DateTime, c.T); err != nil || t.Format(time.DateTime) != c.T {
+	// The layout's four-digit year admits 0000, which PostgreSQL's timestamp
+	// refuses (there is no year 0); 0001-9999 is valid on both engines.
+	if t, err := time.Parse(time.DateTime, c.T); err != nil || t.Year() < 1 || t.Format(time.DateTime) != c.T {
 		return c, false
 	}
 	return c, encodeActivityCursor(c) == s

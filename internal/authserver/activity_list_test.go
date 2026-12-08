@@ -191,15 +191,15 @@ func (failingActivityRepo) ListActivity(context.Context, model.AppActivityQuery)
 func TestListAppActivity_SessionOnly(t *testing.T) {
 	s, creds, _, user := newTestService(t)
 	s.SetActivity(failingActivityRepo{}, &fakeVisibility{})
-	pat, oauth := vo.NewId(), vo.NewId()
+	// Any token IsLiveSession refuses (a personal or OAuth token, a revoked
+	// session); apiparity's full-pat call covers a real full-scope PAT.
+	notSession := vo.NewId()
 	creds.liveSessions = map[vo.Id]bool{}
-	for _, tok := range []vo.Id{pat, oauth} {
-		for _, cursor := range []string{"", "%%not-a-cursor%%"} {
-			_, err := s.ListAppActivity(context.Background(), user, tok, model.GetAppActivityListRequest{AppID: "abc", Cursor: cursor})
-			var u *errs.UnauthorizedError
-			if !errors.As(err, &u) || u.Msg != "Invalid access token" {
-				t.Fatalf("token %s cursor %q: err = %v, want the frozen 401", tok, cursor, err)
-			}
+	for _, cursor := range []string{"", "%%not-a-cursor%%"} {
+		_, err := s.ListAppActivity(context.Background(), user, notSession, model.GetAppActivityListRequest{AppID: "abc", Cursor: cursor})
+		var u *errs.UnauthorizedError
+		if !errors.As(err, &u) || u.Msg != "Invalid access token" {
+			t.Fatalf("cursor %q: err = %v, want the frozen 401", cursor, err)
 		}
 	}
 }
@@ -398,7 +398,6 @@ func TestListAppActivity_CursorStrict(t *testing.T) {
 		return base64.RawURLEncoding.EncodeToString([]byte(strings.Replace(string(raw), old, new, 1)))
 	}
 	cases := map[string]string{
-		"1025 bytes":      strings.Repeat("A", 1025),
 		"not base64url":   strings.TrimRight(base64.StdEncoding.EncodeToString(append(raw, 0xfb, 0xff)), "="),
 		"padded":          valid + "==",
 		"json array":      base64.RawURLEncoding.EncodeToString([]byte(`["v",1]`)),
@@ -406,6 +405,9 @@ func TestListAppActivity_CursorStrict(t *testing.T) {
 		"i not a uuid":    with(func(c *activityCursor) { c.I = "row-3" }),
 		"w upper case":    with(func(c *activityCursor) { c.W = strings.ToUpper(c.W) }),
 		"t RFC 3339":      with(func(c *activityCursor) { c.T = "2026-12-07T10:00:00Z" }),
+		"t year 0":        with(func(c *activityCursor) { c.T = "0000-01-01 00:00:00" }),
+		"t day 0":         with(func(c *activityCursor) { c.T = "2026-12-00 10:00:00" }),
+		"t second 60":     with(func(c *activityCursor) { c.T = "2026-12-07 23:59:60" }),
 		"a in other case": with(func(c *activityCursor) { c.A = strings.ToUpper(c.A) }),
 		"w a number":      rawEdit(`"w":"`+parsed.W+`"`, `"w":5`),
 		"a null":          rawEdit(`"a":"`+app+`"`, `"a":null`),
@@ -422,6 +424,21 @@ func TestListAppActivity_CursorStrict(t *testing.T) {
 	}
 	if next := e.list(t, c, app, valid); len(next.Items) != 1 {
 		t.Fatalf("the valid cursor = %+v", next.Items)
+	}
+
+	// Only the size cap refuses this one: an appId as long as the caller likes
+	// names no client, and the cursor is otherwise well formed and bound.
+	long := strings.Repeat("x", 800)
+	oversized := with(func(c *activityCursor) { c.A = long })
+	if len(oversized) <= activityCursorMax {
+		t.Fatalf("cursor is %d bytes", len(oversized))
+	}
+	_, err := e.s.ListAppActivity(c, e.user, e.tok, model.GetAppActivityListRequest{AppID: long, Cursor: oversized})
+	wantCursorInvalid(t, err, "over 1024 bytes")
+
+	// The last year the layout can write is valid on both engines.
+	if res := e.list(t, c, app, with(func(c *activityCursor) { c.T = "9999-12-31 23:59:59" })); len(res.Items) != 1 {
+		t.Fatalf("year 9999 = %+v", res.Items)
 	}
 }
 
@@ -584,14 +601,31 @@ func TestListAppActivity_IsolationOnSharedAccount(t *testing.T) {
 	e.vis.ids[guest] = []vo.Id{shared}
 	r := e.row(1, at(9, 0))
 	r.Subject, r.Verb, r.ResourceType, r.ResourceID = activity.SubjectAccount, activity.VerbChanged, activity.SubjectAccount, shared.String()
-	e.write(t, r)
+	ownRead := e.read(2, at(9, 5))
+	// The guest's rows are newer, so the guest's watermark covers the owner's
+	// ids too: only the user filter keeps them apart, in both branches.
+	guestWrite, guestRead := e.row(3, at(9, 10)), e.read(4, at(9, 15))
+	guestWrite.UserID, guestRead.UserID = guest, guest
+	guestWrite.AppName, guestRead.AppName = "guest-write", "guest-read"
+	e.write(t, r, ownRead, guestWrite, guestRead)
 
 	res, err := e.s.ListAppActivity(context.Background(), guest, guestTok, model.GetAppActivityListRequest{})
-	if err != nil || len(res.Items) != 0 || len(res.Apps) != 0 || res.NextCursor != nil {
+	if err != nil || res.NextCursor != nil {
 		t.Fatalf("guest = %+v, %v", res, err)
 	}
+	var got []string
+	for _, it := range res.Items {
+		got = append(got, describe(it))
+	}
+	if want := []string{
+		"reads|guest-read|transaction/read|2026-12-07|2026-12-07 09:15:00|1",
+		"write|guest-write|transaction/added|2026-12-07|2026-12-07 09:10:00|1",
+	}; !slices.Equal(got, want) {
+		t.Fatalf("guest items = %v, want %v", got, want)
+	}
 	own := e.list(t, context.Background(), "", "")
-	if len(own.Items) != 1 || own.Items[0].Link == nil || *own.Items[0].Link != (model.AppActivityLink{Type: "account", ID: shared.String()}) {
+	if len(own.Items) != 2 || own.Items[0].AppName != "Notes" || own.Items[0].Count != 1 || own.Items[1].Link == nil ||
+		*own.Items[1].Link != (model.AppActivityLink{Type: "account", ID: shared.String()}) {
 		t.Fatalf("owner = %+v", own.Items)
 	}
 }

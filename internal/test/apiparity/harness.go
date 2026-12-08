@@ -390,6 +390,8 @@ func (h *Harness) Replay(t *testing.T, calls []Call) ([]int, [][]byte) {
 			tok = ReadToken
 		case "appwrite":
 			tok = AppWriteToken
+		case "fullpat":
+			tok = FullPATToken
 		case "":
 			tok = ""
 		default:

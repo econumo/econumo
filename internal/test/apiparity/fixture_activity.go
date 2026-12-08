@@ -5,7 +5,25 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/test/fixture"
+	appuser "github.com/econumo/econumo/internal/user"
 )
+
+// A full-scope personal token of the owner, which the middleware admits on
+// every route: only the activity list's own session check refuses it.
+const (
+	FullPATToken   = "eco_pat_owner-full-pat-0000000000000000000000000000"
+	FullPATTokenID = "99999999-9999-9999-9999-9999999999f1"
+)
+
+// SeedFullPAT adds FullPATToken.
+func SeedFullPAT(t *testing.T, h *Harness) {
+	t.Helper()
+	fixture.New(t, h.db).AccessToken(fixture.AccessToken{ID: FullPATTokenID, UserID: OwnerID, Kind: model.TokenKindPersonal,
+		TokenHash: appuser.HashAccessToken(FullPATToken), Name: "Full", Scope: string(model.TokenScopeFull)})
+}
 
 // SeedAppActivity adds the Notes app's write tokens and an activity history:
 // the owner's three writes (one on OwnerAccount, one on an account that does
