@@ -97,7 +97,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Creates an account (idempotent on the request id), optionally seeding its balance, in the given folder.",
+                "description": "Creates an account, optionally seeding its balance, in the given folder. A repeated Idempotency-Key answers HTTP 409 with the created account id as resourceId.",
                 "consumes": [
                     "application/json"
                 ],
@@ -4605,7 +4605,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Creates a category for the authenticated user. Idempotent on the request id.",
+                "description": "Creates a category for the authenticated user. A repeated Idempotency-Key answers HTTP 409 with the created category id as resourceId.",
                 "consumes": [
                     "application/json"
                 ],
@@ -5514,7 +5514,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Creates a per-user custom currency. Idempotent on the request id.",
+                "description": "Creates a per-user custom currency. A repeated Idempotency-Key answers HTTP 409 with the created currency id as resourceId.",
                 "consumes": [
                     "application/json"
                 ],
@@ -7668,6 +7668,87 @@ const docTemplate = `{
                     },
                     "403": {
                         "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/import/classify-rows": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Answers, for each row, whether the account owner's import rules skip it and which category, payee, tag and labels they or (when the caller opted in and AI is on) the AI assign. POST because the rows travel in the body. Sends only the sanitized merchant text, type and the owner's names to the AI provider; AI never fails the request: data.aiSkipped says why it was not used.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Import"
+                ],
+                "summary": "Classify the rows of a file import",
+                "parameters": [
+                    {
+                        "description": "Rows and options",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.ClassifyRowsRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.ClassifyRowsResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "402": {
+                        "description": "Payment Required",
                         "schema": {
                             "$ref": "#/definitions/apidoc.JsonResponseError"
                         }
@@ -9874,7 +9955,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Creates a label for the authenticated user. Idempotent on the request id; the name must be unique among the user's labels.",
+                "description": "Creates a label for the authenticated user. A repeated Idempotency-Key answers HTTP 409 with the created label id as resourceId; the name must be unique among the user's labels.",
                 "consumes": [
                     "application/json"
                 ],
@@ -10441,6 +10522,75 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/notification/add-channel-device": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Enrolls the browser's push subscription (provider \"webpush\") as a device of the session making the request; session tokens only (notification.device_session_required otherwise), and only while the server offers push (notification.push_unavailable). A malformed or non-push-service endpoint, keys that do not decode, or a label outside 1-64 characters are field errors. Otherwise the answer is 200 with result: \"keyChanged\" (publicKey is not the server's current key; nothing written), \"taken\" (the endpoint belongs to another account; nothing written), \"replacedGone\" (replaces names none of the caller's devices and the caller holds no device of this endpoint; nothing written) or \"ok\" with the device. The add is idempotent by endpoint: the same subscription again answers ok with the device it made (the same id when the session and keys are unchanged). A new device removes the replaced one, and the least recently connected beyond ten.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Notification"
+                ],
+                "summary": "Add a push device",
+                "parameters": [
+                    {
+                        "description": "Add channel device request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.AddChannelDeviceRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.AddChannelDeviceResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/notification/cancel-channel-link": {
             "post": {
                 "security": [
@@ -10562,7 +10712,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Removes the caller's destinations of the provider and skips their unsent messages. Works even when the installation no longer offers the provider, so a link can always be revoked.",
+                "description": "Removes the caller's destinations of the provider (webpush: every push device of the caller) and skips their unsent messages. Works even when the installation no longer offers the provider, so a link can always be revoked.",
                 "consumes": [
                     "application/json"
                 ],
@@ -10725,7 +10875,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Returns the caller's notification settings (range: the whole hours [from, to) in the caller's timezone in which notifications are shown and sent; lowBalance: the low balance warning switch) and channels, a list whose entries all carry provider and kind (\"toggle\" or \"link\") plus the provider's own fields. The Inbox comes first: {provider: \"inbox\", kind: \"toggle\", toggleable, enabled}, enabled being whether warnings are listed in the Inbox. Then the external channel the installation offers, or that the caller still has a stored destination of (listed so it can be disconnected); others are omitted. telegram: {provider, kind: \"link\", available, checking, connected, reconnectNeeded, displayName, connectedAt, pending: {id, displayName, expiresAt} or null}; available is whether connecting works right now (the bot is known and no other consumer holds its updates), checking is true while that is not settled yet.",
+                "description": "Returns the caller's notification settings (range: the whole hours [from, to) in the caller's timezone in which notifications are shown and sent; lowBalance: the low balance warning switch) and channels, a list whose entries all carry provider and kind (\"toggle\", \"link\" or \"device\") plus the provider's own fields. The Inbox comes first: {provider: \"inbox\", kind: \"toggle\", toggleable, enabled}, enabled being whether warnings are listed in the Inbox. Then web push, then the link channels; each external channel is listed when the installation offers it or the caller still has a stored destination of it (listed so it can be removed), others are omitted; web push is never listed by the desktop app. webpush: {provider, kind: \"device\", available, publicKey, devices: [{id, label, connectedAt, state, thisSession}]}; available is whether the server offers push, publicKey its VAPID public key (base64url, empty unless available), state one of active, signedOut (its session ended), expired (the push service dropped it) or repair (subscribe again), thisSession whether the device is bound to the session making this request. telegram: {provider, kind: \"link\", available, checking, connected, reconnectNeeded, displayName, connectedAt, pending: {id, displayName, expiresAt} or null}; available is whether connecting works right now (the bot is known and no other consumer holds its updates), checking is true while that is not settled yet.",
                 "produces": [
                     "application/json"
                 ],
@@ -10756,6 +10906,138 @@ const docTemplate = `{
                         "description": "Unauthorized",
                         "schema": {
                             "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/notification/remove-channel-device": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Removes one of the caller's push devices (provider \"webpush\") and skips its unsent messages. An id that names none of the caller's devices changes nothing and still succeeds. Works with any full-scope token, whether or not the server offers push.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Notification"
+                ],
+                "summary": "Remove a push device",
+                "parameters": [
+                    {
+                        "description": "Remove channel device request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.RemoveChannelDeviceRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseOk"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/notification/send-test-notification": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Sends a fixed test message, in the caller's language, through one of the caller's connected channels: \"telegram\" (the chat linked under the current bot) or \"webpush\" (deviceId: one of the caller's active push devices). It ignores the notification hours and the low balance switch, and writes nothing. result is \"sent\" (the provider accepted it), \"unreachable\" (the provider says the destination no longer takes messages) or \"failed\" (any other outcome, a 10-second timeout included). The Inbox and unknown providers are refused with notification.channel_unsupported; a channel the server does not offer with notification.telegram_unavailable or notification.push_unavailable; a destination the caller cannot test (missing, another user's, signed out, expired, needing repair, under another key or bot) with notification.test_not_connected. One test per user at a time and one per destination every 5 seconds (longer when the provider asked to wait), and 10 per window per user; over either, the frozen 429 with Retry-After.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Notification"
+                ],
+                "summary": "Send a test notification",
+                "parameters": [
+                    {
+                        "description": "Send test notification request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.SendTestNotificationRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.SendTestNotificationResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
                         }
                     },
                     "500": {
@@ -11510,7 +11792,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "In one transaction: creates the budget when the user has none (over their live accounts outside hidden folders, in the profile currency, named in the request language; no budget without such an account) and marks the import step done. The categories and accounts steps stay open for review. After the commit, when the server has an AI provider, a background job sends the user's active categories still on a default icon (names and types) and live accounts (names and currencies), with the caller's timezone and language, and applies the icons it picks from the app's icon catalogue (only to items still on a default icon that has not changed since) and flags the savings accounts it picks in the budget this call created. Idempotent on the operation id like onboarding/save-categories.",
+                "description": "In one transaction: creates the budget when the user has none (over their live accounts outside hidden folders, in the profile currency, named in the request language; no budget without such an account) and marks the import step done. The categories and accounts steps stay open for review. After the commit, when the server has an AI provider, a background job sends the user's active categories still on a default icon (names and types) and live accounts (names and currencies), with the caller's timezone and language, and applies the icons it picks from the app's icon catalogue (only to items still on a default icon that has not changed since) and flags the savings accounts it picks in the budget this call created. A call after the step is done writes nothing and answers with the current state; a repeated Idempotency-Key answers HTTP 409 without a resourceId, like onboarding/save-categories.",
                 "consumes": [
                     "application/json"
                 ],
@@ -11654,7 +11936,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "In one transaction: creates the accounts (validated like account/create-account, opening balance as a correction; the first account of a user with no folder creates one), moves each existing account in currencies (the caller's own live accounts and a currency they may use, else a 400 on currencies) to its currency and sets each existing account in balances (same rules, else a 400 on balances) to its balance, both through account/update-account with the account's name and icon unchanged (a changed balance books a Balance adjustment correction dated now in the caller's timezone, an untouched one none), sets the profile currency to mainCurrencyId, keeps only the main, listed and account currencies visible, moves the accounts in hide into the user's hidden archive folder (named in the request language; created hidden when missing, with a number appended when a visible folder holds the name) and those in unhide into the first visible folder (a \"General\" folder when there is none; the caller's own live accounts only, another id is a 400 on that list), then creates the budget over the user's live accounts outside hidden folders when they have none, else adds the new and unhidden accounts to their default budget and removes the hidden ones from it (an account that has transactions in a past period, or a savings member with plans or comments, stays a member), and switches that budget to mainCurrencyId when the caller owns it alone (no participant, invited or accepted) and it has no limit in any period yet, and marks the accounts step done. After the commit, when the server has an AI provider, a background job sends the new accounts' names and currencies with the caller's timezone and language to it and flags the ones it judges savings in that budget. Idempotent on the operation id like onboarding/save-categories.",
+                "description": "In one transaction: creates the accounts (validated like account/create-account, opening balance as a correction; the first account of a user with no folder creates one), moves each existing account in currencies (the caller's own live accounts and a currency they may use, else a 400 on currencies) to its currency and sets each existing account in balances (same rules, else a 400 on balances) to its balance, both through account/update-account with the account's name and icon unchanged (a changed balance books a Balance adjustment correction dated now in the caller's timezone, an untouched one none), sets the profile currency to mainCurrencyId, keeps only the main, listed and account currencies visible, moves the accounts in hide into the user's hidden archive folder (named in the request language; created hidden when missing, with a number appended when a visible folder holds the name) and those in unhide into the first visible folder (a \"General\" folder when there is none; the caller's own live accounts only, another id is a 400 on that list), then creates the budget over the user's live accounts outside hidden folders when they have none, else adds the new and unhidden accounts to their default budget and removes the hidden ones from it (an account that has transactions in a past period, or a savings member with plans or comments, stays a member), and switches that budget to mainCurrencyId when the caller owns it alone (no participant, invited or accepted) and it has no limit in any period yet, and marks the accounts step done. After the commit, when the server has an AI provider, a background job sends the new accounts' names and currencies with the caller's timezone and language to it and flags the ones it judges savings in that budget. A call after the step is done writes nothing and answers with the current state; a repeated Idempotency-Key answers HTTP 409 without a resourceId, like onboarding/save-categories.",
                 "consumes": [
                     "application/json"
                 ],
@@ -11735,7 +12017,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "In one transaction: creates the categories in display order (validated like category/create-category; a row named like an active category of its type, or like an earlier row, maps to that category instead), applies the optional order (existing category ids and row keys, each type ordered on its own), archives the categories in archive and restores those in restore (the caller's own; another id is a 400 on that list), creates the budget when the user owns a live account but has no budget, and marks the categories step done. The operation id makes it idempotent: a replay, or a call after the step is done, writes nothing and answers with the current state (row keys matched by name).",
+                "description": "In one transaction: creates the categories in display order (validated like category/create-category; a row named like an active category of its type, or like an earlier row, maps to that category instead), applies the optional order (existing category ids and row keys, each type ordered on its own), archives the categories in archive and restores those in restore (the caller's own; another id is a 400 on that list), creates the budget when the user owns a live account but has no budget, and marks the categories step done. A call after the step is done (a resend under a fresh Idempotency-Key, another tab) writes nothing and answers with the current state (row keys matched by name); a repeated Idempotency-Key answers HTTP 409 without a resourceId. A body id is ignored.",
                 "consumes": [
                     "application/json"
                 ],
@@ -11810,7 +12092,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "In one transaction: writes each amount as the category's limit for the budget's current period (budgetId, else the user's default budget; the caller must be able to update it) like budget/set-limit, and marks the plan step done. Idempotent on the operation id like onboarding/save-categories.",
+                "description": "In one transaction: writes each amount as the category's limit for the budget's current period (budgetId, else the user's default budget; the caller must be able to update it) like budget/set-limit, and marks the plan step done. A call after the step is done writes nothing and answers with the current state; a repeated Idempotency-Key answers HTTP 409 without a resourceId, like onboarding/save-categories.",
                 "consumes": [
                     "application/json"
                 ],
@@ -12055,7 +12337,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Creates a payee for the authenticated user. Idempotent on the request id; the name must be unique among the user's payees.",
+                "description": "Creates a payee for the authenticated user. A repeated Idempotency-Key answers HTTP 409 with the created payee id as resourceId; the name must be unique among the user's payees.",
                 "consumes": [
                     "application/json"
                 ],
@@ -12704,7 +12986,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Creates a recurring transaction template. Idempotent on the request id.",
+                "description": "Creates a recurring transaction template. A repeated Idempotency-Key answers HTTP 409 with the created template id as resourceId.",
                 "consumes": [
                     "application/json"
                 ],
@@ -12903,7 +13185,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Materializes one instance of a recurring transaction template as a real transaction and advances its schedule. Idempotent on the request id.",
+                "description": "Materializes one instance of a recurring transaction template as a real transaction and advances its schedule. A repeated Idempotency-Key answers HTTP 409 with the posted transaction id as resourceId. When expectedNextPaymentAt is sent and differs from the template's stored next payment, nothing is posted and the field error expectedNextPaymentAt (recurring.occurrence_moved) is returned.",
                 "consumes": [
                     "application/json"
                 ],
@@ -12978,7 +13260,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Advances a recurring transaction template's schedule without posting a transaction.",
+                "description": "Advances a recurring transaction template's schedule without posting a transaction. When expectedNextPaymentAt is sent and differs from the template's stored next payment, nothing changes and the field error expectedNextPaymentAt (recurring.occurrence_moved) is returned.",
                 "consumes": [
                     "application/json"
                 ],
@@ -13499,7 +13781,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Creates a tag for the authenticated user. Idempotent on the request id; the name must be unique among the user's tags.",
+                "description": "Creates a tag for the authenticated user. A repeated Idempotency-Key answers HTTP 409 with the created tag id as resourceId; the name must be unique among the user's tags.",
                 "consumes": [
                     "application/json"
                 ],
@@ -14073,7 +14355,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Creates a transaction (idempotent on the request id) and returns it plus the refreshed account list.",
+                "description": "Creates a transaction and returns it plus the refreshed account list. A repeated Idempotency-Key answers HTTP 409 with the created transaction id as resourceId.",
                 "consumes": [
                     "application/json"
                 ],
@@ -14406,7 +14688,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Imports transactions from an uploaded CSV using a field mapping (JSON) and optional per-import overrides; find-or-creates accounts/categories/payees/tags/labels.",
+                "description": "Imports transactions from an uploaded CSV using a field mapping (JSON) and optional per-import overrides; find-or-creates accounts/categories/payees/tags/labels. The mapping may also name columns holding ids (categoryId, payeeId, tagId, labelIds comma-joined) of the owner's existing entities; an id wins over the name column and one that does not resolve leaves the field empty. A labelIds cell and a labels name cell on one row are merged. A mapped accountId column names the destination account of its row, winning over the account name column and the accountId override; an id the caller cannot write to, or a deleted account, fails that row with \"Account not found for provided accountId\".",
                 "consumes": [
                     "multipart/form-data"
                 ],
@@ -14589,6 +14871,85 @@ const docTemplate = `{
                     },
                     "402": {
                         "description": "Payment Required",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/transaction/read-statement": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Sends the WHOLE uploaded file (PDF, image or text) to the server's AI provider, only at the caller's explicit request, and returns the rows it read as data = {rows: [[date, description, amount]], currency, complete}. Nothing of the file is stored. Unavailable when AI is off or the caller opted out of AI.",
+                "consumes": [
+                    "multipart/form-data"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Transaction"
+                ],
+                "summary": "Read a bank statement file into transaction rows with AI",
+                "parameters": [
+                    {
+                        "type": "file",
+                        "description": "Statement file (PDF, JPEG, PNG, WebP or text), up to 10 MiB",
+                        "name": "file",
+                        "in": "formData",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.ReadStatementResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "402": {
+                        "description": "Payment Required",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
                         "schema": {
                             "$ref": "#/definitions/apidoc.JsonResponseError"
                         }
@@ -17114,8 +17475,17 @@ const docTemplate = `{
                 "id": {
                     "type": "string"
                 },
+                "kind": {
+                    "description": "Kind is the account kind key (none, checking, savings, credit_card).",
+                    "type": "string"
+                },
                 "name": {
                     "type": "string"
+                },
+                "negativeLimit": {
+                    "description": "NegativeLimit is how far below zero the balance may go, as a normalized\ndecimal string, or null when none is set.",
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "owner": {
                     "$ref": "#/definitions/model.UserResult"
@@ -17227,6 +17597,37 @@ const docTemplate = `{
             "properties": {
                 "item": {
                     "$ref": "#/definitions/model.MetaResult"
+                }
+            }
+        },
+        "model.AddChannelDeviceRequest": {
+            "type": "object",
+            "properties": {
+                "label": {
+                    "type": "string"
+                },
+                "provider": {
+                    "type": "string"
+                },
+                "publicKey": {
+                    "type": "string"
+                },
+                "replaces": {
+                    "type": "string"
+                },
+                "subscription": {
+                    "$ref": "#/definitions/model.PushSubscription"
+                }
+            }
+        },
+        "model.AddChannelDeviceResult": {
+            "type": "object",
+            "properties": {
+                "device": {
+                    "$ref": "#/definitions/model.PushDevice"
+                },
+                "result": {
+                    "type": "string"
                 }
             }
         },
@@ -17930,6 +18331,137 @@ const docTemplate = `{
                 }
             }
         },
+        "model.ClassifyEntity": {
+            "type": "object",
+            "properties": {
+                "by": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "isNew": {
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.ClassifyOptions": {
+            "type": "object",
+            "properties": {
+                "aiCategories": {
+                    "type": "boolean"
+                },
+                "aiPayees": {
+                    "type": "boolean"
+                },
+                "newCategories": {
+                    "type": "boolean"
+                },
+                "newPayees": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "model.ClassifyRef": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.ClassifyRowInput": {
+            "type": "object",
+            "properties": {
+                "key": {
+                    "type": "string"
+                },
+                "payee": {
+                    "type": "string"
+                },
+                "text": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.ClassifyRowResult": {
+            "type": "object",
+            "properties": {
+                "category": {
+                    "$ref": "#/definitions/model.ClassifyEntity"
+                },
+                "key": {
+                    "type": "string"
+                },
+                "labels": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.ClassifyRef"
+                    }
+                },
+                "payee": {
+                    "$ref": "#/definitions/model.ClassifyEntity"
+                },
+                "skip": {
+                    "type": "boolean"
+                },
+                "skipRuleId": {
+                    "type": "string"
+                },
+                "tag": {
+                    "$ref": "#/definitions/model.ClassifyRef"
+                }
+            }
+        },
+        "model.ClassifyRowsRequest": {
+            "type": "object",
+            "properties": {
+                "accountId": {
+                    "type": "string"
+                },
+                "options": {
+                    "$ref": "#/definitions/model.ClassifyOptions"
+                },
+                "rows": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.ClassifyRowInput"
+                    }
+                },
+                "runId": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.ClassifyRowsResult": {
+            "type": "object",
+            "properties": {
+                "aiCapped": {
+                    "type": "integer"
+                },
+                "aiSkipped": {
+                    "type": "string"
+                },
+                "canCreate": {
+                    "type": "boolean"
+                },
+                "rows": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.ClassifyRowResult"
+                    }
+                }
+            }
+        },
         "model.CloneBudgetRequest": {
             "type": "object",
             "properties": {
@@ -18186,11 +18718,17 @@ const docTemplate = `{
                 "icon": {
                     "type": "string"
                 },
-                "id": {
+                "kind": {
+                    "description": "Kind is the account kind key; absent means none.",
                     "type": "string"
                 },
                 "name": {
                     "type": "string"
+                },
+                "negativeLimit": {
+                    "description": "NegativeLimit is how far below zero the balance may go: a decimal string\nor number, at most 8 decimals and below 10^11; 0 is a stored limit.\nAbsent or null means no limit. Only checking and credit_card take one.",
+                    "type": "string",
+                    "x-nullable": true
                 }
             }
         },
@@ -18299,9 +18837,6 @@ const docTemplate = `{
                 "icon": {
                     "type": "string"
                 },
-                "id": {
-                    "type": "string"
-                },
                 "name": {
                     "type": "string"
                 },
@@ -18330,9 +18865,6 @@ const docTemplate = `{
                 "elementId": {
                     "type": "string"
                 },
-                "id": {
-                    "type": "string"
-                },
                 "period": {
                     "type": "string"
                 }
@@ -18354,9 +18886,6 @@ const docTemplate = `{
                 },
                 "fractionDigits": {
                     "type": "integer"
-                },
-                "id": {
-                    "type": "string"
                 },
                 "name": {
                     "type": "string"
@@ -18533,9 +19062,6 @@ const docTemplate = `{
                 "accountId": {
                     "type": "string"
                 },
-                "id": {
-                    "type": "string"
-                },
                 "name": {
                     "type": "string"
                 }
@@ -18553,9 +19079,6 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "accountId": {
-                    "type": "string"
-                },
-                "id": {
                     "type": "string"
                 },
                 "name": {
@@ -18644,9 +19167,6 @@ const docTemplate = `{
                     "description": "EndsAt absent, null or \"\" means the series has no end.",
                     "type": "string"
                 },
-                "id": {
-                    "type": "string"
-                },
                 "labelIds": {
                     "description": "LabelIds is ignored for a transfer (transfers never carry labels); each\nentry is validated (parses as an id, exists, owned by the template's\naccount owner) by the service, not here.",
                     "type": "array",
@@ -18689,9 +19209,6 @@ const docTemplate = `{
                 "accountId": {
                     "type": "string"
                 },
-                "id": {
-                    "type": "string"
-                },
                 "name": {
                     "type": "string"
                 }
@@ -18727,10 +19244,6 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "description": {
-                    "type": "string"
-                },
-                "id": {
-                    "description": "Id is optional: when blank the server mints the transaction id and the\nrequest is guarded by Idempotency-Key instead of an operation id.",
                     "type": "string"
                 },
                 "labelIds": {
@@ -21188,12 +21701,7 @@ const docTemplate = `{
             }
         },
         "model.OnboardingFinishImportRequest": {
-            "type": "object",
-            "properties": {
-                "id": {
-                    "type": "string"
-                }
-            }
+            "type": "object"
         },
         "model.OnboardingFinishImportResult": {
             "type": "object",
@@ -21292,9 +21800,6 @@ const docTemplate = `{
                         "$ref": "#/definitions/model.OnboardingIconChange"
                     }
                 },
-                "id": {
-                    "type": "string"
-                },
                 "mainCurrencyId": {
                     "type": "string"
                 },
@@ -21344,9 +21849,6 @@ const docTemplate = `{
                         "$ref": "#/definitions/model.OnboardingIconChange"
                     }
                 },
-                "id": {
-                    "type": "string"
-                },
                 "order": {
                     "type": "array",
                     "items": {
@@ -21388,9 +21890,6 @@ const docTemplate = `{
                     }
                 },
                 "budgetId": {
-                    "type": "string"
-                },
-                "id": {
                     "type": "string"
                 }
             }
@@ -21835,7 +22334,8 @@ const docTemplate = `{
                 "description": {
                     "type": "string"
                 },
-                "id": {
+                "expectedNextPaymentAt": {
+                    "description": "ExpectedNextPaymentAt is the occurrence the caller shows; a stored\nnextPaymentAt that differs refuses the post. Omitted means no check.",
                     "type": "string"
                 },
                 "labelIds": {
@@ -21978,6 +22478,68 @@ const docTemplate = `{
                 }
             }
         },
+        "model.PushDevice": {
+            "type": "object",
+            "properties": {
+                "connectedAt": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "label": {
+                    "type": "string"
+                },
+                "state": {
+                    "type": "string"
+                },
+                "thisSession": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "model.PushSubscription": {
+            "type": "object",
+            "properties": {
+                "endpoint": {
+                    "type": "string"
+                },
+                "keys": {
+                    "$ref": "#/definitions/model.PushSubscriptionKeys"
+                }
+            }
+        },
+        "model.PushSubscriptionKeys": {
+            "type": "object",
+            "properties": {
+                "auth": {
+                    "type": "string"
+                },
+                "p256dh": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.ReadStatementResult": {
+            "type": "object",
+            "properties": {
+                "complete": {
+                    "type": "integer"
+                },
+                "currency": {
+                    "type": "string"
+                },
+                "rows": {
+                    "type": "array",
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
         "model.ReconcileDebtRequest": {
             "type": "object",
             "properties": {
@@ -22095,6 +22657,17 @@ const docTemplate = `{
             "properties": {
                 "item": {
                     "$ref": "#/definitions/model.MetaResult"
+                }
+            }
+        },
+        "model.RemoveChannelDeviceRequest": {
+            "type": "object",
+            "properties": {
+                "deviceId": {
+                    "type": "string"
+                },
+                "provider": {
+                    "type": "string"
                 }
             }
         },
@@ -22382,6 +22955,25 @@ const docTemplate = `{
                 }
             }
         },
+        "model.SendTestNotificationRequest": {
+            "type": "object",
+            "properties": {
+                "deviceId": {
+                    "type": "string"
+                },
+                "provider": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.SendTestNotificationResult": {
+            "type": "object",
+            "properties": {
+                "result": {
+                    "type": "string"
+                }
+            }
+        },
         "model.SessionItem": {
             "type": "object",
             "properties": {
@@ -22509,6 +23101,10 @@ const docTemplate = `{
         "model.SkipRecurringTransactionRequest": {
             "type": "object",
             "properties": {
+                "expectedNextPaymentAt": {
+                    "description": "ExpectedNextPaymentAt is the occurrence the caller shows; a stored nextPaymentAt that differs refuses the skip. Omitted means no check.",
+                    "type": "string"
+                },
                 "id": {
                     "type": "string"
                 }
@@ -23239,8 +23835,17 @@ const docTemplate = `{
                 "id": {
                     "type": "string"
                 },
+                "kind": {
+                    "description": "Kind is the account kind key; absent leaves it unchanged.",
+                    "type": "string"
+                },
                 "name": {
                     "type": "string"
+                },
+                "negativeLimit": {
+                    "description": "NegativeLimit is how far below zero the balance may go: a decimal string\nor number, at most 8 decimals and below 10^11; 0 is a stored limit.\nAbsent leaves it unchanged, null clears it. A kind that takes no limit\nclears the stored one.",
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "updatedAt": {
                     "type": "string"

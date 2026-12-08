@@ -1,32 +1,20 @@
-// Create use case: create a category, idempotent on the request id.
+// Create use case: create a category.
 package category
 
 import (
 	"context"
 
 	"github.com/econumo/econumo/internal/model"
-	"github.com/econumo/econumo/internal/shared/errs"
+	"github.com/econumo/econumo/internal/shared/reqctx"
 	"github.com/econumo/econumo/internal/shared/sortkey"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
 // CreateCategory creates a category for the current user and returns it.
 //
-// Idempotency: the request id doubles as the operation id. Inside the tx we
-// Claim the id in operation_requests_ids; a second request with the same id
-// finds the row already present and is rejected with a ValidationError
-// ("Operation is locked"). See repo/category for the row semantics.
-//
 // New-category position = count(user's existing categories); the new category is
 // active with created/updated = now.
 func (s *Service) CreateCategory(ctx context.Context, userID vo.Id, req model.CreateCategoryRequest) (*model.CreateCategoryResult, error) {
-	// The request id is the OPERATION id (idempotency key), NOT the new entity's
-	// id: the request id is consumed only by the operation guard, while a fresh
-	// UUIDv7 is minted for the entity. So claim opID, then generate a new entity id.
-	opID, err := vo.ParseId(req.Id)
-	if err != nil {
-		return nil, err
-	}
 	id := vo.NewId()
 	name, err := newCategoryName(req.Name)
 	if err != nil {
@@ -64,14 +52,6 @@ func (s *Service) CreateCategory(ctx context.Context, userID vo.Id, req model.Cr
 
 	var created *model.Category
 	if err := s.tx.WithTx(ctx, func(ctx context.Context) error {
-		already, cerr := s.ops.Claim(ctx, opID, s.clock.Now())
-		if cerr != nil {
-			return cerr
-		}
-		if already {
-			return &errs.ValidationError{Msg: "Operation is locked", MsgCode: errs.CodeOperationLocked}
-		}
-
 		cats, cerr := s.repo.ListByOwner(ctx, ownerID)
 		if cerr != nil {
 			return cerr
@@ -89,9 +69,10 @@ func (s *Service) CreateCategory(ctx context.Context, userID vo.Id, req model.Cr
 		if s.icons != nil && icon == model.PlaceholderIcon {
 			s.icons.CategoryCreated(ctx, ownerID, id)
 		}
-		if merr := s.ops.MarkHandled(ctx, opID, now); merr != nil {
-			return merr
-		}
+		// Pinned because the list read that builds the response runs after the
+		// commit and can still fail; a resend then learns the id from the replay.
+		reqctx.SetIdempotencyResource(ctx, id.String())
+		reqctx.PinIdempotency(ctx)
 		created = c
 		return nil
 	}); err != nil {

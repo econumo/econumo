@@ -1,0 +1,18 @@
+== create-rule-skip POST /api/v1/import/create-rule [owner] -> 200
+{"success":true,"message":"","data":{"id":"<generated-uuid>","sourceId":"","action":"skip","matchField":"external_payee","matchType":"contains","matchValue":"Transfer to savings","isCaseSensitive":false,"categoryId":"","payeeId":"","tagId":"","labelIds":[],"priority":0,"createdAt":"<datetime>","updatedAt":"<datetime>"}}
+
+== create-rule-payee POST /api/v1/import/create-rule [owner] -> 200
+{"success":true,"message":"","data":{"id":"<generated-uuid>","sourceId":"","action":"classify","matchField":"external_payee","matchType":"contains","matchValue":"Corner shop","isCaseSensitive":false,"categoryId":"","payeeId":"20000000-0000-0000-0000-000000000001","tagId":"","labelIds":[],"priority":0,"createdAt":"<datetime>","updatedAt":"<datetime>"}}
+
+== classify-rows POST /api/v1/import/classify-rows [owner] -> 200
+{"success":true,"message":"","data":{"rows":[{"key":"r1","skip":true,"skipRuleId":"<generated-uuid>","category":null,"payee":null,"tag":null,"labels":[]},{"key":"r2","skip":false,"skipRuleId":null,"category":null,"payee":{"id":"20000000-0000-0000-0000-000000000001","name":"Shop","by":"rule","isNew":false},"tag":null,"labels":[]},{"key":"r3","skip":false,"skipRuleId":null,"category":null,"payee":null,"tag":null,"labels":[]}],"aiSkipped":"off","aiCapped":0,"canCreate":true}}
+
+== err:classify-rows-invalid POST /api/v1/import/classify-rows [owner] -> 400
+{"success":false,"message":"Form validation error","code":400,"errors":{"runId":["This value is not a valid UUID."]}}
+
+== err:classify-rows-readonly POST /api/v1/import/classify-rows [readonly] -> 402
+{"success":false,"message":"Read-only access. Write operations are disabled.","code":402,"errors":{}}
+
+== err:classify-rows-foreign-account POST /api/v1/import/classify-rows [guest] -> 400
+{"success":false,"message":"Account not found","code":0,"errors":{}}
+

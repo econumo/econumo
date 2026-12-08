@@ -64,12 +64,27 @@ function serviceWorker(): Plugin {
   }
 }
 
+// Only set variables are defined: vitest copies an `import.meta.env.*` define
+// onto the env object, where a literal `undefined` would become the string
+// "undefined" and defeat the callers' fallbacks.
+function buildEnvDefines(): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const name of ['ECONUMO_VERSION', 'ECONUMO_COMMIT']) {
+    const v = process.env[name]
+    if (v !== undefined) out[`import.meta.env.${name}`] = JSON.stringify(v)
+  }
+  return out
+}
+
 export default defineConfig({
   plugins: [react(), tailwindcss(), serviceWorker()],
   resolve: {
     alias: { '@': path.resolve(import.meta.dirname, 'src') },
   },
-  envPrefix: ['VITE_', 'ECONUMO_', 'WEBSITE_'],
+  // ECONUMO_ is not an env prefix: it would ship server credentials in the
+  // dev shell (ECONUMO_NOTIFY_*, ECONUMO_AI_DSN) into client modules.
+  envPrefix: ['VITE_', 'WEBSITE_'],
+  define: buildEnvDefines(),
   server: {
     port: 9000,
     fs: { allow: ['..'] },

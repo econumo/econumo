@@ -17,7 +17,6 @@ export async function getCurrencyRateList(): Promise<CurrencyRateDto[]> {
 }
 
 export async function createCurrency(form: {
-  id: Id
   code: string
   name: string
   symbol?: string

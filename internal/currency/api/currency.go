@@ -86,7 +86,7 @@ func (h *Handlers) GetCurrencyRateList(w http.ResponseWriter, r *http.Request) {
 // CreateCurrency handles POST /api/v1/currency/create-currency (auth).
 //
 // @Summary     Create a custom currency
-// @Description Creates a per-user custom currency. Idempotent on the request id.
+// @Description Creates a per-user custom currency. A repeated Idempotency-Key answers HTTP 409 with the created currency id as resourceId.
 // @Tags        Currency
 // @Accept      json
 // @Produce     json

@@ -2,7 +2,14 @@
 // wire contract of /api/v1/notification/*.
 package model
 
-import "github.com/econumo/econumo/internal/shared/errs"
+import (
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/econumo/econumo/internal/shared/errs"
+	"github.com/econumo/econumo/internal/shared/vo"
+)
 
 type NotificationRange struct {
 	From int `json:"from"`
@@ -15,10 +22,13 @@ type NotificationToggle struct {
 
 // Channel kinds: how the Settings page works a channel. A toggle channel is
 // switched on and off with update-settings; a link channel is connected and
-// disconnected through the *-channel-link routes.
+// disconnected through the *-channel-link routes; a device channel lists
+// the user's devices, each added and removed through the *-channel-device
+// routes.
 const (
 	ChannelKindToggle = "toggle"
 	ChannelKindLink   = "link"
+	ChannelKindDevice = "device"
 )
 
 // ChannelInbox is the built-in channel; it is never a destination provider.
@@ -55,6 +65,33 @@ type TelegramChannel struct {
 	DisplayName     string              `json:"displayName"`
 	ConnectedAt     string              `json:"connectedAt"`
 	Pending         *ChannelPendingLink `json:"pending"`
+}
+
+// Push device states as get-settings lists them.
+const (
+	PushDeviceActive    = "active"
+	PushDeviceSignedOut = "signedOut"
+	PushDeviceExpired   = "expired"
+	PushDeviceRepair    = "repair"
+)
+
+// PushDevice: ThisSession is whether the device is bound to the session
+// making the request.
+type PushDevice struct {
+	ID          string `json:"id"`
+	Label       string `json:"label"`
+	ConnectedAt string `json:"connectedAt"`
+	State       string `json:"state"`
+	ThisSession bool   `json:"thisSession"`
+}
+
+// WebPushChannel: PublicKey is the VAPID public key (base64url), empty
+// unless the server offers push; stored devices are listed either way.
+type WebPushChannel struct {
+	NotificationChannel
+	Available bool         `json:"available"`
+	PublicKey string       `json:"publicKey"`
+	Devices   []PushDevice `json:"devices"`
 }
 
 type NotificationSettings struct {
@@ -191,4 +228,129 @@ func (r DismissNotificationRequest) Validate() error {
 		return errs.NewValidation("Validation failed", errs.FieldError{Key: "id", Message: "This value should not be blank.", Code: errs.CodeIsBlank})
 	}
 	return nil
+}
+
+// Results of add-channel-device.
+const (
+	AddDeviceOK           = "ok"
+	AddDeviceKeyChanged   = "keyChanged"
+	AddDeviceTaken        = "taken"
+	AddDeviceReplacedGone = "replacedGone"
+)
+
+// MaxPushEndpointBytes bounds a subscription endpoint.
+const MaxPushEndpointBytes = 2048
+
+// MaxPushDeviceLabelRunes bounds a device label.
+const MaxPushDeviceLabelRunes = 64
+
+type PushSubscriptionKeys struct {
+	P256dh string `json:"p256dh"`
+	Auth   string `json:"auth"`
+}
+
+type PushSubscription struct {
+	Endpoint string               `json:"endpoint"`
+	Keys     PushSubscriptionKeys `json:"keys"`
+}
+
+// AddChannelDeviceRequest: PublicKey is the server key the browser
+// subscribed with; Replaces names the device this subscription takes over.
+type AddChannelDeviceRequest struct {
+	Provider     string           `json:"provider"`
+	PublicKey    string           `json:"publicKey"`
+	Subscription PushSubscription `json:"subscription"`
+	Label        string           `json:"label"`
+	Replaces     string           `json:"replaces,omitempty"`
+}
+
+// TrimmedLabel is the label with surrounding space and control characters
+// dropped.
+func (r AddChannelDeviceRequest) TrimmedLabel() string {
+	var b strings.Builder
+	for _, c := range r.Label {
+		if unicode.IsControl(c) || unicode.Is(unicode.Cf, c) || c == utf8.RuneError {
+			continue
+		}
+		b.WriteRune(c)
+	}
+	return strings.TrimSpace(b.String())
+}
+
+// ValidateShape checks what needs no push-service knowledge; the endpoint
+// allowlist and the subscription keys are checked by the service. No message
+// repeats a value.
+func (r AddChannelDeviceRequest) ValidateShape() []errs.FieldError {
+	var fields []errs.FieldError
+	switch r.Provider {
+	case "":
+		fields = providerBlank(fields, r.Provider)
+	case ProviderWebPush:
+	default:
+		fields = append(fields, errs.FieldError{Key: "provider", Message: "The value you selected is not a valid choice.", Code: errs.CodeInvalidChoice})
+	}
+	switch {
+	case r.Subscription.Endpoint == "":
+		fields = append(fields, errs.FieldError{Key: "subscription", Message: "This value should not be blank.", Code: errs.CodeIsBlank})
+	case len(r.Subscription.Endpoint) > MaxPushEndpointBytes:
+		fields = append(fields, errs.FieldError{Key: "subscription", Message: "This value is too long.", Code: errs.CodeTooLong})
+	}
+	if r.Subscription.Keys.P256dh == "" || r.Subscription.Keys.Auth == "" {
+		fields = append(fields, errs.FieldError{Key: "subscription.keys", Message: "This value should not be blank.", Code: errs.CodeIsBlank})
+	}
+	label := r.TrimmedLabel()
+	switch n := utf8.RuneCountInString(label); {
+	case n == 0:
+		fields = append(fields, errs.FieldError{Key: "label", Message: "This value should not be blank.", Code: errs.CodeIsBlank})
+	case n > MaxPushDeviceLabelRunes:
+		fields = append(fields, errs.FieldError{Key: "label", Message: "This value is too long.", Code: errs.CodeTooLong})
+	}
+	return fields
+}
+
+type AddChannelDeviceResult struct {
+	Result string      `json:"result"`
+	Device *PushDevice `json:"device,omitempty"`
+}
+
+type RemoveChannelDeviceRequest struct {
+	Provider string `json:"provider"`
+	DeviceId string `json:"deviceId"`
+}
+
+func (r RemoveChannelDeviceRequest) Validate() error {
+	fields := providerBlank(nil, r.Provider)
+	if r.DeviceId == "" {
+		fields = append(fields, errs.FieldError{Key: "deviceId", Message: "This value should not be blank.", Code: errs.CodeIsBlank})
+	}
+	return validationOrNil(fields)
+}
+
+const (
+	TestSent        = "sent"
+	TestUnreachable = "unreachable"
+	TestFailed      = "failed"
+)
+
+// SendTestNotificationRequest: DeviceId names the push device to test and is
+// read only for provider "webpush".
+type SendTestNotificationRequest struct {
+	Provider string `json:"provider"`
+	DeviceId string `json:"deviceId,omitempty"`
+}
+
+func (r SendTestNotificationRequest) Validate() error {
+	fields := providerBlank(nil, r.Provider)
+	if r.Provider == ProviderWebPush {
+		if r.DeviceId == "" {
+			fields = append(fields, errs.FieldError{Key: "deviceId", Message: "This value should not be blank.", Code: errs.CodeIsBlank})
+		} else if _, err := vo.ParseId(r.DeviceId); err != nil {
+			fields = append(fields, errs.FieldError{Key: "deviceId", Message: "This value is not a valid UUID.", Code: errs.CodeInvalidUUID})
+		}
+	}
+	return validationOrNil(fields)
+}
+
+type SendTestNotificationResult struct {
+	Result string `json:"result"`
 }

@@ -4,22 +4,21 @@ Econumo can send low balance warnings (an account that cannot cover an upcoming
 payment) to a Telegram chat, in addition to the Inbox. Telegram is optional:
 without it the warnings still appear in the Inbox.
 
-An installation uses one external channel, chosen by the operator; users never
-pick between channels. It is set by `ECONUMO_NOTIFY_URL`, a URL in
-[shoutrrr](https://github.com/nicholas-fedor/shoutrrr) format; Telegram is the
-only channel supported so far. The hosted cloud (app.econumo.com) does not
-use Telegram: it will use web push, and until then its users get the Inbox only.
+Telegram is switched on by the operator with `ECONUMO_NOTIFY_TELEGRAM_TOKEN`.
+It can run next to web push (`docs/webpush-setup.md`); each user chooses which
+channels to use. The hosted cloud (app.econumo.com) does not use Telegram.
 
 ## Set up the bot
 
 1. In Telegram, open [@BotFather](https://t.me/BotFather) and send `/newbot`.
    Choose a name and a username; BotFather replies with a token
    (`<digits>:<token>`).
-2. Set `ECONUMO_NOTIFY_URL=telegram://<bot-token>@telegram` in your `.env`
-   (see `docs/full.env.example`), with the token before the `@`. Do not add
-   `?chats=`: each user links their own chat in Settings. Treat the URL as a
-   secret. A malformed URL, another scheme or an unknown parameter stops the
-   server at boot with an error that never repeats the URL.
+2. Set `ECONUMO_NOTIFY_TELEGRAM_TOKEN=<bot-token>` in your `.env`
+   (see `docs/full.env.example`). Each user links their own chat in Settings.
+   Treat the token as a secret. A malformed token stops the server at boot with
+   an error that never repeats it. `ECONUMO_NOTIFY_URL` (the old
+   `telegram://<token>@telegram` form) also stops the server at boot: move the
+   token to the new variable.
 3. Restart Econumo.
 
 Requirements:
@@ -32,7 +31,7 @@ Requirements:
 - Run one Econumo process per database for the bot: a worker lease (2 minutes)
   ensures only one instance polls and sends.
 - Every Econumo environment running at the same time (production, staging, a
-  test copy) needs its own bot, with its own token in `ECONUMO_NOTIFY_URL`.
+  test copy) needs its own bot, with its own token in `ECONUMO_NOTIFY_TELEGRAM_TOKEN`.
   Telegram delivers a bot's incoming updates to only one poller, so two servers
   on one bot conflict (HTTP 409, linking unavailable) and a `/start` can reach
   the wrong server. Sending from several servers with one bot is fine.

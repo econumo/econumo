@@ -9,7 +9,6 @@ import (
 	applabel "github.com/econumo/econumo/internal/label"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/reqctx"
-	"github.com/econumo/econumo/internal/shared/vo"
 	webmcp "github.com/econumo/econumo/internal/web/mcp"
 )
 
@@ -68,7 +67,6 @@ func Register(read *applabel.ReadService, write *applabel.Service) webmcp.Regist
 					return nil, model.CreateLabelResult{}, err
 				}
 				res, err := write.CreateLabel(ctx, userID, model.CreateLabelRequest{
-					Id:   vo.NewId().String(), // operation id, minted server-side for MCP
 					Name: in.Name,
 				})
 				if err != nil {

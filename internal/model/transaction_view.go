@@ -48,6 +48,9 @@ type ImportNamed struct {
 
 // ImportMapping maps logical fields to CSV column names. Empty string = unmapped.
 // amountInflow/amountOutflow enable dual-amount mode (both required together).
+// The *ID columns hold ids of existing entities (LabelIDs comma-joined) and win
+// over the name column of the same field (AccountID: over the account name
+// column and the request's accountId).
 type ImportMapping struct {
 	Account       string
 	Date          string
@@ -59,6 +62,11 @@ type ImportMapping struct {
 	Payee         string
 	Tag           string
 	Labels        string
+	CategoryID    string
+	PayeeID       string
+	TagID         string
+	LabelIDs      string
+	AccountID     string
 }
 
 // ImportRequest is the decoded import request: the CSV bytes, the mapping, and
@@ -140,4 +148,16 @@ func (r SuggestImportColumnsRequest) Validate() error {
 // picked for it; empty when there is no suggestion.
 type SuggestImportColumnsResult struct {
 	Roles map[string]string `json:"roles"`
+}
+
+// ReadStatementRequest is the uploaded statement file's bytes.
+type ReadStatementRequest struct{ Data []byte }
+
+// ReadStatementResult is what the AI read from a statement: rows are
+// date, description, amount exactly as read; Complete is 0 when the reply was
+// cut short and later rows are missing.
+type ReadStatementResult struct {
+	Rows     [][3]string `json:"rows"`
+	Currency *string     `json:"currency"`
+	Complete int         `json:"complete"`
 }

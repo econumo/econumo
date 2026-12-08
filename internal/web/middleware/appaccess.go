@@ -170,7 +170,10 @@ var AppAccessRoutes = map[string]AppAccess{
 	"POST /api/v1/import/accept-suggestion":          AppAllowed,
 	"POST /api/v1/import/dismiss-suggestion":         AppAllowed,
 	// Judgement call: it spends the user's AI allowance. When unsure, deny.
-	"POST /api/v1/import/suggest-match-text":        AppDenied,
+	"POST /api/v1/import/suggest-match-text": AppDenied,
+	// Judgement call: with the caller's AI switch on, it spends the user's AI
+	// allowance. When unsure, deny.
+	"POST /api/v1/import/classify-rows":             AppDenied,
 	"POST /api/v1/import/ingest-apple-wallet-event": AppDenied,
 	// Import credentials: the bridge URL or its key travels in these requests.
 	"POST /api/v1/import/claim-setup-token":      AppDenied,
@@ -189,12 +192,15 @@ var AppAccessRoutes = map[string]AppAccess{
 	"POST /api/v1/label/sort-label-list": AppAllowed,
 	"GET /api/v1/label/get-label-list":   AppAllowed,
 
-	"GET /api/v1/notification/get-settings":          AppDenied,
-	"POST /api/v1/notification/update-settings":      AppDenied,
-	"POST /api/v1/notification/start-channel-link":   AppDenied,
-	"POST /api/v1/notification/confirm-channel-link": AppDenied,
-	"POST /api/v1/notification/cancel-channel-link":  AppDenied,
-	"POST /api/v1/notification/disconnect-channel":   AppDenied,
+	"GET /api/v1/notification/get-settings":            AppDenied,
+	"POST /api/v1/notification/update-settings":        AppDenied,
+	"POST /api/v1/notification/start-channel-link":     AppDenied,
+	"POST /api/v1/notification/confirm-channel-link":   AppDenied,
+	"POST /api/v1/notification/cancel-channel-link":    AppDenied,
+	"POST /api/v1/notification/disconnect-channel":     AppDenied,
+	"POST /api/v1/notification/add-channel-device":     AppDenied,
+	"POST /api/v1/notification/remove-channel-device":  AppDenied,
+	"POST /api/v1/notification/send-test-notification": AppDenied,
 	// Reading Inbox warnings is user data, not a notification setting.
 	"GET /api/v1/notification/get-notification-list": AppAllowed,
 	// Every ReadonlyAllowedPaths route is app-denied.
@@ -263,6 +269,9 @@ var AppAccessRoutes = map[string]AppAccess{
 	"POST /api/v1/transaction/import-transaction-list": AppAllowed,
 	// Judgement call: it spends the user's AI allowance. When unsure, deny.
 	"GET /api/v1/transaction/suggest-import-columns": AppDenied,
+	// It sends the whole uploaded file to the AI provider, which the user asks
+	// for in Econumo itself.
+	"POST /api/v1/transaction/read-statement": AppDenied,
 
 	"POST /api/v1/user/login-user":               AppDenied,
 	"POST /api/v1/user/register-user":            AppDenied,

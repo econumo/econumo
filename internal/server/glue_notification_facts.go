@@ -48,7 +48,9 @@ func (n *NotificationAccounts) WatchedAccounts(ctx context.Context, userID vo.Id
 	}
 	out := make([]appnotification.WatchedAccount, 0, len(accounts))
 	for _, a := range accounts {
-		out = append(out, appnotification.WatchedAccount{ID: a.ID, Name: a.Name, CurrencyID: a.CurrencyID})
+		out = append(out, appnotification.WatchedAccount{
+			ID: a.ID, Name: a.Name, CurrencyID: a.CurrencyID, Kind: a.Kind, NegativeLimit: a.NegativeLimit,
+		})
 	}
 	return out, nil
 }

@@ -4,7 +4,9 @@ import { candidates } from './candidates'
 import { columnRoles } from './columnLabels'
 import type { ColumnProfile } from './columns'
 import type { ParsedFile } from './parse'
+import type { StatementInfo } from './statement'
 import type { PreparedRow, Role, RowFix, StepId, WizardAnswers } from './prepare'
+import type { ClassifyState } from './useClassify'
 
 export const STEP_ORDER: StepId[] = ['file', 'account', 'date', 'amount', 'category', 'description', 'payee', 'extras', 'preview']
 
@@ -17,6 +19,10 @@ export interface LoadedWizardState {
   fixes: ReadonlyMap<number, RowFix>
   rows: PreparedRow[]
   isExport: boolean
+  /** read from a statement file through AI, not from a CSV */
+  statement?: StatementInfo
+  /** the rules' and the AI's answers Check shows; absent while the import asks none */
+  classify?: Pick<ClassifyState, 'status' | 'data' | 'retry' | 'progress' | 'asked' | 'overlay'>
 }
 
 export interface StepBodyProps {
@@ -200,11 +206,15 @@ export function newAccountFolderId(folders: FolderDto[] | undefined): string | n
   return ordered.find((f) => f.isVisible === 1)?.id ?? null
 }
 
-/** whether importing makes an account: a new one, or a name on imported rows the user has no account by */
+/** a row that lands where the import's account answer sends it: imported, and not moved to another account by the user */
+export const goesToImportAccount = (row: PreparedRow) => row.status === 'ok' && !row.accountId
+
+/** whether importing makes an account: a new one, or a name on imported rows the user has no account by;
+    rows the user moved to an existing account need none */
 export function makesAccount(answers: WizardAnswers, rows: PreparedRow[], existing: ReadonlySet<string>): boolean {
-  if (answers.account?.kind === 'new') return true
+  if (answers.account?.kind === 'new') return rows.some(goesToImportAccount)
   if (answers.account?.kind !== 'column') return false
-  return rows.some((row) => row.status === 'ok' && row.account !== null && !existing.has(nameKey(row.account)))
+  return rows.some((row) => goesToImportAccount(row) && row.account !== null && !existing.has(nameKey(row.account)))
 }
 
 // The open step stays listed: Extra details losing its last free column while it is open

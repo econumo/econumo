@@ -12,8 +12,7 @@ import { amountCardInputClass, CardField, cardFieldControlClass } from '@/compon
 import { ResponsiveDialog, dialogActionsClass } from '@/components/ResponsiveDialog'
 import { dayKey, formatDate, formatDateTime, parseDateTime } from '@/lib/datetime'
 import { moneyFormat } from '@/lib/money'
-import { tryNormalize } from '@/lib/decimal'
-import { isNotEmpty, isValidFormula } from '@/lib/validation'
+import { openKey, saveUnderKeptKey, settleSave, useKeptKey } from '@/lib/keptKeyRecovery'
 import { apiFieldErrors } from '@/lib/apiError'
 import { useUiStore } from '@/app/uiStore'
 import type { OpenRecurringParams } from '@/app/uiStore'
@@ -27,7 +26,7 @@ import {
   canChangeAccountData,
   categoryOptions,
   classificationChips,
-  evaluatedAmount,
+  amountError,
   toggleClassification,
 } from '@/features/transactions/useTransactionForm'
 import { TagDialog } from '@/features/classifications/TagDialog'
@@ -40,6 +39,7 @@ import type { RecurringSchedule } from '@/api/dto/recurring'
 import { useCreateRecurring, useRecurring, useUpdateRecurring } from './queries'
 import { RecurringStatusAction } from './RecurringStatusAction'
 import { useRecurringForm, buildRecurringPayload } from './useRecurringForm'
+import { findSavedRecurring, recurringMatches, recurringOverlay } from './recurringRecovery'
 import { useFormErrors } from '@/hooks/useFormErrors'
 import { clipNote, noteCounter } from '@/features/transactions/note'
 
@@ -60,8 +60,13 @@ function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone
   const createRecurring = useCreateRecurring()
   const updateRecurring = useUpdateRecurring()
   const { data: recurringList } = useRecurring()
+  const openRecurringModal = useUiStore((s) => s.openRecurringModal)
 
-  const { form, patch, setType, setSchedule, account } = useRecurringForm(params, visibleAccountsFirst(accounts, folders))
+  const kk = useKeptKey()
+  const { form, edit, current, setType, setSchedule, account } = useRecurringForm(params, visibleAccountsFirst(accounts, folders), (field) =>
+    kk.markEdited(field),
+  )
+  const [saving, setSaving] = useState(false)
   const { errors, setErrors, clear: clearError } = useFormErrors<Record<string, string | undefined>>()
   const [addTagOpen, setAddTagOpen] = useState(false)
 
@@ -87,44 +92,60 @@ function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone
 
   const validate = (): boolean => {
     const next: Record<string, string> = {}
-    if (!isNotEmpty(form.amount)) {
-      next.amount = t('common.validation.required_field')
-    } else if (!isValidFormula(form.amount)) {
-      next.amount = t('common.validation.invalid_formula')
-    } else if (tryNormalize(evaluatedAmount(form.amount)) === null) {
-      next.amount = t('common.validation.invalid_number')
+    const f = current()
+    const amountCode = amountError(f.amount, true)
+    if (amountCode) {
+      next.amount = t(`common.validation.${amountCode}`)
     }
-    if (isTransfer && !form.accountRecipientId) {
+    if (f.type === 'transfer' && !f.accountRecipientId) {
       next.accountRecipientId = t('common.validation.required_field')
     }
     setErrors(next)
     return Object.keys(next).length === 0
   }
 
-  const submit = async () => {
-    if (!validate() || !form.accountId) {
-      return
-    }
-    const payload = buildRecurringPayload(form)
-    try {
-      if (form.isNew) {
-        await createRecurring.mutateAsync(payload)
-      } else {
-        await updateRecurring.mutateAsync(payload)
-      }
-      onDone()
-    } catch (err) {
-      // dialog stays open on failure; an end date before the first payment is
-      // refused on create and belongs under the field
-      const endsAtError = apiFieldErrors(err, 'endsAt')?.[0]
-      if (endsAtError) {
-        setErrors((prev) => ({ ...prev, endsAt: endsAtError }))
-      }
+  const showRefusal = (err: unknown) => {
+    // an end date before the first payment is refused on create and belongs under the field
+    const endsAtError = apiFieldErrors(err, 'endsAt')?.[0]
+    if (endsAtError) {
+      setErrors((prev) => ({ ...prev, endsAt: endsAtError }))
     }
   }
 
+  const submit = async () => {
+    if (!validate() || !current().accountId) {
+      return
+    }
+    const payload = buildRecurringPayload(current())
+    if (!form.isNew) {
+      try {
+        await updateRecurring.mutateAsync({ payload: { ...payload, id: form.id } })
+        onDone()
+      } catch (err) {
+        showRefusal(err)
+      }
+      return
+    }
+    // A late result must not close or replace a form opened since.
+    const stillOpen = () => useUiStore.getState().recurringModal === params
+    setSaving(true)
+    const outcome = await saveUnderKeptKey(kk, (key) => createRecurring.mutateAsync({ payload, idempotencyKey: key }), {
+      find: findSavedRecurring,
+      matches: (saved) => recurringMatches(current(), saved, kk.edited()),
+    })
+    setSaving(false)
+    if (!stillOpen()) {
+      return
+    }
+    settleSave(outcome, t, {
+      saved: onDone,
+      reopen: (saved) => openRecurringModal({ recurring: saved, overlay: recurringOverlay(current(), saved, kk.edited()) }),
+      refused: showRefusal,
+    })
+  }
+
   const dateOnly = dayKey(form.nextPaymentAt)
-  const pending = createRecurring.isPending || updateRecurring.isPending
+  const pending = saving || createRecurring.isPending || updateRecurring.isPending
   // one title for both modes: this names what the form edits — the footer
   // button already distinguishes Add from Update
   const title = t('recurring.preview.header')
@@ -176,13 +197,13 @@ function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone
                 d.setHours(d.getHours() - 24)
                 // a manual date is the user's own — stop re-deriving it from
                 // the source transaction on schedule changes
-                patch({ nextPaymentAt: formatDateTime(d), anchorDate: null })
+                edit({ nextPaymentAt: formatDateTime(d), anchorDate: null }, ['nextPaymentAt'])
               }}
             >
               <ChevronLeft className="size-4" />
             </Button>
             <TransactionDatePicker value={dateOnly} onChange={(day) => {
-              patch({ nextPaymentAt: `${formatDate(day)} 00:00:00`, anchorDate: null })
+              edit({ nextPaymentAt: `${formatDate(day)} 00:00:00`, anchorDate: null }, ['nextPaymentAt'])
             }} />
           </span>
         </div>
@@ -211,7 +232,7 @@ function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone
                 aria-label="account"
                 title={t('transactions.modal.form.account.label')}
                 value={form.accountId}
-                onChange={(id) => patch({ accountId: id })}
+                onChange={(id) => edit({ accountId: id }, ['accountId'])}
                 options={accounts.map(accountToOption)}
               />
             </div>
@@ -227,7 +248,7 @@ function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone
               value={form.amount}
               onChange={(amount) => {
                 clearError('amount')
-                patch({ amount })
+                edit({ amount }, ['amount'])
               }}
             />
           </div>
@@ -241,7 +262,7 @@ function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone
                 aria-label="from account"
                 title={t('transactions.modal.form.from.label')}
                 value={form.accountId}
-                onChange={(id) => patch({ accountId: id })}
+                onChange={(id) => edit({ accountId: id }, ['accountId'])}
                 options={accounts.filter((a) => a.id !== form.accountRecipientId).map(accountToOption)}
               />
             </SelectCard>
@@ -252,7 +273,7 @@ function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone
                 value={form.accountRecipientId}
                 onChange={(id) => {
                   clearError('accountRecipientId')
-                  patch({ accountRecipientId: id })
+                  edit({ accountRecipientId: id }, ['accountRecipientId'])
                 }}
                 options={accounts.filter((a) => a.id !== form.accountId).map(accountToOption)}
               />
@@ -264,7 +285,7 @@ function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone
               <EntitySelect
                 aria-label={t('transactions.modal.form.category.label')}
                 value={form.categoryId}
-                onChange={(id) => patch({ categoryId: id })}
+                onChange={(id) => edit({ categoryId: id }, ['categoryId'])}
                 options={currentCategories.map((c) => ({ value: c.id, label: c.name, icon: c.icon || 'pending' }))}
               />
             </SelectCard>
@@ -273,7 +294,7 @@ function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone
               <EntitySelect
                 aria-label={t(`transactions.modal.form.payee.${form.type}`)}
                 value={form.payeeId}
-                onChange={(id) => patch({ payeeId: id })}
+                onChange={(id) => edit({ payeeId: id }, ['payeeId'])}
                 options={currentPayees.map((p) => ({ value: p.id, label: p.name }))}
                 clearable
               />
@@ -283,7 +304,7 @@ function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone
               /* the same chip row as TransactionDialog, not a select */
               <CardField label={t('accounts.page.preview_transaction_modal.tags.label')}>
                 <div className="flex items-center gap-2">
-                  <ClassificationChips chips={chips} onToggle={(chip) => patch(toggleClassification(form, chip.kind, chip.id))} />
+                  <ClassificationChips chips={chips} onToggle={(chip) => edit((prev) => toggleClassification(prev, chip.kind, chip.id), [chip.kind === 'tag' ? 'tagId' : 'labelIds'])} />
                   {canEditData && online ? (
                     <button
                       type="button"
@@ -323,7 +344,7 @@ function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone
               value={form.endsAt ? dayKey(form.endsAt) : ''}
               onChange={(day) => {
                 clearError('endsAt')
-                patch({ endsAt: `${formatDate(day)} 00:00:00` })
+                edit({ endsAt: `${formatDate(day)} 00:00:00` }, ['endsAt'])
               }}
             />
             {form.endsAt ? (
@@ -334,7 +355,7 @@ function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone
                 className="shrink-0 text-muted-foreground hover:text-foreground"
                 onClick={() => {
                   clearError('endsAt')
-                  patch({ endsAt: null })
+                  edit({ endsAt: null }, ['endsAt'])
                 }}
               >
                 <X className="size-3.5" />
@@ -356,7 +377,7 @@ function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone
             className={`${cardFieldControlClass} min-h-16 max-h-48 resize-none overflow-y-auto`}
             placeholder={t('transactions.modal.form.description.placeholder')}
             value={form.description}
-            onChange={(e) => patch({ description: clipNote(e.target.value) })}
+            onChange={(e) => edit({ description: clipNote(e.target.value) }, ['description'])}
           />
           {noteCounter(form.description) ? (
             <span className="self-end text-xs tabular-nums text-muted-foreground">{noteCounter(form.description)}</span>
@@ -372,7 +393,11 @@ function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone
         onCreated={(kind, item) => {
           // the create hooks resolve an existing name to that row instead of
           // creating a duplicate, so the id may already be attached
-          patch(kind === 'tag' ? { tagId: item.id } : { labelIds: form.labelIds.includes(item.id) ? form.labelIds : [...form.labelIds, item.id] })
+          if (kind === 'tag') {
+            edit({ tagId: item.id }, ['tagId'])
+          } else {
+            edit((prev) => ({ labelIds: prev.labelIds.includes(item.id) ? prev.labelIds : [...prev.labelIds, item.id] }), ['labelIds'])
+          }
         }}
       />
     </ResponsiveDialog>
@@ -387,5 +412,5 @@ export function RecurringDialog() {
     return null
   }
 
-  return <RecurringForm params={params} onDone={close} />
+  return <RecurringForm key={openKey(params)} params={params} onDone={close} />
 }

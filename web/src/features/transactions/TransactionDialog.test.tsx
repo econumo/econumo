@@ -607,6 +607,10 @@ it('posting a recurring template: regular add dialog + date prefill, submits to 
   expect(postBody!.recurringId).toBe('r1')
   expect(postBody!.type).toBe('expense')
   expect(postBody!.accountId).toBe('a1')
+  // the occurrence the dialog was opened for, apart from the editable date;
+  // the form's local id never reaches the wire
+  expect(postBody!.expectedNextPaymentAt).toBe(wireRecurringDto.nextPaymentAt)
+  expect('id' in postBody!).toBe(false)
   expect(createCalled).toBe(false)
 })
 
@@ -972,6 +976,8 @@ it('a queued import posts import-queued-event with the link id and the edited tr
   expect(tx.categoryId).toBe('cat-food')
   expect(tx.description).toBe('Blue Bottle')
   expect(tx.date).toBe('2026-08-20 10:42:03')
+  expect('id' in tx).toBe(false)
+  expect(Object.keys(body!).sort()).toEqual(['linkId', 'transaction'])
 })
 
 it('a queued import in a foreign currency opens with an empty amount and shows the card amount', async () => {

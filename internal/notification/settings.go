@@ -7,7 +7,10 @@ import (
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
-func (s *Service) GetSettings(ctx context.Context, userID vo.Id) (*model.NotificationSettings, error) {
+// GetSettings lists the channels in a fixed order: the Inbox, web push, then
+// the link channels. tokenID is the caller's token row, which a push device
+// compares to tell the device of this session.
+func (s *Service) GetSettings(ctx context.Context, userID, tokenID vo.Id) (*model.NotificationSettings, error) {
 	ns, err := s.users.NotifySettings(ctx, userID)
 	if err != nil {
 		return nil, err
@@ -17,6 +20,13 @@ func (s *Service) GetSettings(ctx context.Context, userID vo.Id) (*model.Notific
 		Toggleable:          true,
 		Enabled:             ns.Inbox,
 	}}
+	push, err := s.pushChannel(ctx, userID, tokenID)
+	if err != nil {
+		return nil, err
+	}
+	if push != nil {
+		channels = append(channels, push)
+	}
 	for _, provider := range linkProviders {
 		ch, err := s.linkChannel(ctx, userID, provider)
 		if err != nil {
@@ -33,14 +43,14 @@ func (s *Service) GetSettings(ctx context.Context, userID vo.Id) (*model.Notific
 	}, nil
 }
 
-func (s *Service) UpdateSettings(ctx context.Context, userID vo.Id, req model.UpdateNotificationSettingsRequest) (*model.NotificationSettings, error) {
+func (s *Service) UpdateSettings(ctx context.Context, userID, tokenID vo.Id, req model.UpdateNotificationSettingsRequest) (*model.NotificationSettings, error) {
 	if err := req.Validate(); err != nil {
 		return nil, err
 	}
 	if err := s.users.UpdateNotifySettings(ctx, userID, req.Settings()); err != nil {
 		return nil, err
 	}
-	return s.GetSettings(ctx, userID)
+	return s.GetSettings(ctx, userID, tokenID)
 }
 
 // linkChannel is nil for a provider the installation does not offer and the

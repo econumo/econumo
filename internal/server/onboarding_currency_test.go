@@ -248,7 +248,7 @@ func TestSaveAccounts_ShowsAHiddenCurrencyAgain(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	status, data := e.post("/api/v1/onboarding/save-accounts", accountsBody(fixture.NewID(), e.eur, []string{chf}, [4]string{"a", "Wallet", "", fixture.USD}))
+	status, data := e.post("/api/v1/onboarding/save-accounts", accountsBody(e.eur, []string{chf}, [4]string{"a", "Wallet", "", fixture.USD}))
 	if status != 200 {
 		t.Fatalf("status %d: %v", status, data)
 	}

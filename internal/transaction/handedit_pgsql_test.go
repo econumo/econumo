@@ -39,7 +39,7 @@ func TestHandEditWaitsForAConcurrentAIWrite(t *testing.T) {
 	svc.SetHandEditListener(rec)
 	uid := mustID(t, userID)
 	created, err := svc.CreateTransaction(ctx, uid, model.CreateTransactionRequest{
-		Id: vo.NewId().String(), Type: "expense", Amount: vo.NewFlexString("10.00"), AccountId: account, Date: "2024-04-01 00:00:00",
+		Type: "expense", Amount: vo.NewFlexString("10.00"), AccountId: account, Date: "2024-04-01 00:00:00",
 	})
 	if err != nil {
 		t.Fatal(err)

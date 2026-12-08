@@ -11,7 +11,6 @@ import (
 	connectionrepo "github.com/econumo/econumo/internal/connection/repo"
 	currencyrepo "github.com/econumo/econumo/internal/currency/repo"
 	"github.com/econumo/econumo/internal/infra/clock"
-	operationrepo "github.com/econumo/econumo/internal/infra/operation"
 	applabel "github.com/econumo/econumo/internal/label"
 	labelrepo "github.com/econumo/econumo/internal/label/repo"
 	"github.com/econumo/econumo/internal/model"
@@ -49,18 +48,18 @@ func newWriteServiceWithRepo(t *testing.T, db *dbtest.DB, wrap func(apptransacti
 	accSvc := appaccount.NewService(
 		accountrepo.NewRepo(db.Engine, txm), accountrepo.NewFolderRepo(db.Engine, txm), accountrepo.NewAccessRepo(db.Engine, txm),
 		server.NewAccountCurrencyLookup(curLookup), server.NewUserOwnerLookup(userrepo.NewRepo(db.Engine, txm)),
-		accessResolver, txm, operationrepo.NewGuard(db.Engine, txm), clock.New(),
+		accessResolver, txm, clock.New(),
 	)
 	txRepo := transactionrepo.NewRepo(db.Engine, txm)
 	catRepo := categoryrepo.NewRepo(db.Engine, txm)
 	tgRepo := tagrepo.NewRepo(db.Engine, txm)
 	pyRepo := payeerepo.NewRepo(db.Engine, txm)
 	labelRepo := labelrepo.NewRepo(db.Engine, txm)
-	labelSvc := applabel.NewService(labelRepo, txm, operationrepo.NewGuard(db.Engine, txm), clock.New(), labelrepo.NewReadRepo(db.Engine, txm), accessResolver)
+	labelSvc := applabel.NewService(labelRepo, txm, clock.New(), labelrepo.NewReadRepo(db.Engine, txm), accessResolver)
 	txExport := transactionrepo.NewExportLookup(txRepo, server.NewTransactionCategoryNameLookup(catRepo), server.NewTransactionTagNameLookup(tgRepo), server.NewTransactionPayeeNameLookup(pyRepo), server.NewTransactionLabelNameLookup(labelRepo))
-	catSvc := appcategory.NewService(catRepo, txm, catRepo, clock.New(), categoryrepo.NewReadRepo(db.Engine, txm), accessResolver, wiring.BudgetMerger(db.Engine, txm, clock.New()))
-	tgSvc := apptag.NewService(tgRepo, txm, operationrepo.NewGuard(db.Engine, txm), clock.New(), tagrepo.NewReadRepo(db.Engine, txm), accessResolver, wiring.BudgetMerger(db.Engine, txm, clock.New()))
-	pySvc := apppayee.NewService(pyRepo, txm, operationrepo.NewGuard(db.Engine, txm), clock.New(), payeerepo.NewReadRepo(db.Engine, txm), accessResolver)
+	catSvc := appcategory.NewService(catRepo, txm, clock.New(), categoryrepo.NewReadRepo(db.Engine, txm), accessResolver, wiring.BudgetMerger(db.Engine, txm, clock.New()))
+	tgSvc := apptag.NewService(tgRepo, txm, clock.New(), tagrepo.NewReadRepo(db.Engine, txm), accessResolver, wiring.BudgetMerger(db.Engine, txm, clock.New()))
+	pySvc := apppayee.NewService(pyRepo, txm, clock.New(), payeerepo.NewReadRepo(db.Engine, txm), accessResolver)
 	txImportAccounts := server.NewTransactionImportAccounts(accSvc, accountrepo.NewRepo(db.Engine, txm), accountrepo.NewFolderRepo(db.Engine, txm), curLookup, "USD")
 	txImportCategories := server.NewTransactionImportCategories(catSvc, catRepo)
 	txImportTags := server.NewTransactionImportTags(tgSvc, tgRepo)
@@ -74,7 +73,7 @@ func newWriteServiceWithRepo(t *testing.T, db *dbtest.DB, wrap func(apptransacti
 	return apptransaction.NewService(
 		repo, accSvc, accessResolver, accSvc,
 		server.NewUserOwnerLookup(userrepo.NewRepo(db.Engine, txm)),
-		txExport, txImport, server.NewTransactionLabelOwnership(labelRepo), server.NewTransactionAccountZeroer(accSvc), txm, operationrepo.NewGuard(db.Engine, txm), clock.New(),
+		txExport, txImport, server.NewTransactionLabelOwnership(labelRepo), server.NewTransactionAccountZeroer(accSvc), txm, clock.New(),
 	)
 }
 
@@ -84,7 +83,7 @@ func createExpense(t *testing.T, svc *apptransaction.Service, userID vo.Id, acco
 		date += " 00:00:00"
 	}
 	res, err := svc.CreateTransaction(context.Background(), userID, model.CreateTransactionRequest{
-		Id: vo.NewId().String(), Type: "expense", Amount: vo.NewFlexString("10.00"),
+		Type: "expense", Amount: vo.NewFlexString("10.00"),
 		AccountId: accountID, CategoryId: &categoryID, Date: date,
 	})
 	if err != nil {
@@ -347,7 +346,7 @@ func TestBulkUpdateTransactions_AlreadyCategoryless_UnrelatedFieldUpdate_Succeed
 	svc := newWriteService(t, db)
 	uid := mustID(t, userID)
 	createRes, err := svc.CreateTransaction(context.Background(), uid, model.CreateTransactionRequest{
-		Id: vo.NewId().String(), Type: "expense", Amount: vo.NewFlexString("10.00"),
+		Type: "expense", Amount: vo.NewFlexString("10.00"),
 		AccountId: accountID, Date: "2024-04-01 00:00:00",
 	})
 	if err != nil {
@@ -393,7 +392,7 @@ func TestBulkUpdateTransactions_CategoryOnTransfer_Rejected(t *testing.T) {
 	svc := newWriteService(t, db)
 	uid := mustID(t, userID)
 	transferRes, err := svc.CreateTransaction(context.Background(), uid, model.CreateTransactionRequest{
-		Id: vo.NewId().String(), Type: "transfer", Amount: vo.NewFlexString("5.00"),
+		Type: "transfer", Amount: vo.NewFlexString("5.00"),
 		AccountId: accountID, AccountRecipientId: &accountID2, Date: "2024-04-01 00:00:00",
 	})
 	if err != nil {

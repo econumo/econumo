@@ -42,17 +42,6 @@ func invalidFormatError(key string) error {
 	return onboardingFieldError(key, "This value is not valid.", errs.CodeInvalidFormat)
 }
 
-// validateOperationID requires the operation id to be a UUID.
-func validateOperationID(id string) error {
-	if strings.TrimSpace(id) == "" {
-		return blankError("id")
-	}
-	if _, err := vo.ParseId(strings.TrimSpace(id)); err != nil {
-		return invalidUUIDError("id")
-	}
-	return nil
-}
-
 // validateRowKeys requires every row key non-blank, at most 64 characters and
 // unique within the call: the response maps each key to the id it produced.
 func validateRowKeys(field string, keys []string) error {
@@ -94,7 +83,6 @@ type OnboardingIconChange struct {
 // and Restore name existing own categories to archive or bring back; Icons
 // repaints existing own categories.
 type OnboardingSaveCategoriesRequest struct {
-	Id         string                  `json:"id"`
 	Categories []OnboardingCategoryRow `json:"categories"`
 	Order      []string                `json:"order"`
 	Archive    []string                `json:"archive"`
@@ -106,9 +94,6 @@ type OnboardingSaveCategoriesRequest struct {
 // category create use case itself. No rows is valid: a user who already has
 // categories finishes the step by reordering them or by keeping them as they are.
 func (r OnboardingSaveCategoriesRequest) Validate() error {
-	if err := validateOperationID(r.Id); err != nil {
-		return err
-	}
 	if len(r.Categories) > MaxOnboardingCategories {
 		return tooLongError("categories")
 	}
@@ -226,7 +211,6 @@ type OnboardingAccountRevision struct {
 // budget) or back; Currencies, Balances and Icons change existing own
 // accounts' currency, balance and icon.
 type OnboardingSaveAccountsRequest struct {
-	Id             string                      `json:"id"`
 	Accounts       []OnboardingAccountRow      `json:"accounts"`
 	CurrencyIds    []string                    `json:"currencyIds"`
 	MainCurrencyId string                      `json:"mainCurrencyId"`
@@ -241,9 +225,6 @@ type OnboardingSaveAccountsRequest struct {
 // checked by the account create use case itself. No rows is valid: a user who
 // already has accounts still picks the currencies.
 func (r OnboardingSaveAccountsRequest) Validate() error {
-	if err := validateOperationID(r.Id); err != nil {
-		return err
-	}
 	if len(r.Accounts) > MaxOnboardingAccounts {
 		return tooLongError("accounts")
 	}
@@ -331,16 +312,12 @@ type OnboardingPlanAmount struct {
 // OnboardingSavePlanRequest is the save-plan body. BudgetId is optional: the
 // user's default budget is used without it.
 type OnboardingSavePlanRequest struct {
-	Id       string                 `json:"id"`
 	BudgetId string                 `json:"budgetId"`
 	Amounts  []OnboardingPlanAmount `json:"amounts"`
 }
 
 // Validate checks ids and amounts: a plan is never below zero.
 func (r OnboardingSavePlanRequest) Validate() error {
-	if err := validateOperationID(r.Id); err != nil {
-		return err
-	}
 	if b := strings.TrimSpace(r.BudgetId); b != "" {
 		if _, err := vo.ParseId(b); err != nil {
 			return invalidUUIDError("budgetId")
@@ -370,13 +347,12 @@ type OnboardingSavePlanResult struct {
 	BudgetId string            `json:"budgetId"`
 }
 
-// OnboardingFinishImportRequest is the finish-import body: the operation id.
-type OnboardingFinishImportRequest struct {
-	Id string `json:"id"`
-}
+// OnboardingFinishImportRequest is the finish-import body, which carries
+// nothing: a body id is ignored.
+type OnboardingFinishImportRequest struct{}
 
 func (r OnboardingFinishImportRequest) Validate() error {
-	return validateOperationID(r.Id)
+	return nil
 }
 
 // OnboardingFinishImportResult answers finish-import: the user (import step

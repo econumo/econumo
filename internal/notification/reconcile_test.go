@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/econumo/econumo/internal/infra/telegram"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/notification"
 	notificationrepo "github.com/econumo/econumo/internal/notification/repo"
@@ -27,8 +29,10 @@ type fakeFacts struct {
 	watched   map[vo.Id][]notification.WatchedAccount
 	txs       []notification.RealTx
 	templates map[vo.Id][]*model.RecurringTransaction
-	befores   []time.Time
-	windows   [][2]time.Time
+	// mu guards the recorded bounds: the worker reads facts from several loops.
+	mu      sync.Mutex
+	befores []time.Time
+	windows [][2]time.Time
 }
 
 func (f *fakeFacts) WatchedAccounts(_ context.Context, userID vo.Id) ([]notification.WatchedAccount, error) {
@@ -36,7 +40,9 @@ func (f *fakeFacts) WatchedAccounts(_ context.Context, userID vo.Id) ([]notifica
 }
 
 func (f *fakeFacts) OpeningBalance(_ context.Context, accountID vo.Id, before time.Time) (vo.DecimalNumber, error) {
+	f.mu.Lock()
 	f.befores = append(f.befores, before)
+	f.mu.Unlock()
 	sum := vo.NewDecimal("0")
 	for _, r := range f.txs {
 		if !r.SpentAt.Before(before) {
@@ -55,7 +61,9 @@ func (f *fakeFacts) OpeningBalance(_ context.Context, accountID vo.Id, before ti
 }
 
 func (f *fakeFacts) InWindow(_ context.Context, accountID vo.Id, from, until time.Time) ([]notification.RealTx, error) {
+	f.mu.Lock()
 	f.windows = append(f.windows, [2]time.Time{from, until})
+	f.mu.Unlock()
 	var out []notification.RealTx
 	for _, r := range f.txs {
 		onAccount := r.AccountID.Equal(accountID) || (r.RecipientID != nil && r.RecipientID.Equal(accountID))
@@ -110,6 +118,7 @@ func newHarness(t *testing.T, zone string) *harness {
 	h.svc = notification.NewService(notification.Deps{
 		Repo: h.repo, Destinations: h.tg.r, Users: h.users, Clock: fixedClock{}, TelegramAvailable: true,
 		Tx: db.TX, Accounts: h.facts, Transactions: h.facts, Recurring: h.facts,
+		TelegramClient: telegram.NewFake(telegram.Bot{ID: testBotID, Username: "econumo_test_bot"}),
 	})
 	return h
 }

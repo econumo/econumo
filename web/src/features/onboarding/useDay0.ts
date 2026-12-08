@@ -1,6 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { v7 as uuidv7 } from 'uuid'
 import type { CurrentUserDto } from '@/api/dto/user'
 import {
   saveOnboardingAccounts,
@@ -17,7 +16,7 @@ import { useUserData } from '@/features/user/queries'
 import { scheduleIconRefresh } from '@/features/iconSuggestion/refresh'
 import { placeholderIcon } from '@/lib/icons'
 import { METRICS, trackEvent } from '@/lib/metrics'
-import { claimedElsewhere, finishImportStep, notUser } from './finishImport'
+import { finishImportStep, notUser, sendStep } from './finishImport'
 import { emptyDraft, loadDraft, saveDraft, type AccountRow, type CategoryRow, type Day0Draft, type Day0Step } from './draft'
 
 export type CategoryReview = { archive: Id[]; restore: Id[]; icons?: IconChange[] }
@@ -32,9 +31,8 @@ export type AccountReview = {
 // The user query is answered by the step itself, so it is never refetched over that answer (notUser).
 
 // Each step is one server call that writes everything and marks the step done.
-// The client only keeps the submitted form and the operation id in the draft:
-// the id is minted on the first Continue and replayed by every retry until the
-// server answers, so a response lost on the way back never writes twice.
+// The client only keeps the submitted form and the step's Idempotency-Key in the
+// draft (see sendStep): a response lost on the way back never writes twice.
 export function useDay0() {
   const queryClient = useQueryClient()
   const { data: user } = useUserData()
@@ -61,12 +59,12 @@ export function useDay0() {
     [userId],
   )
 
-  // `submit` records the form in the draft; `call` sends it under the step's operation id.
+  // `submit` records the form in the draft; `call` sends it under the step's key.
   const runStep = useCallback(
     async <T extends { user: CurrentUserDto }>(
       step: Day0Step,
       submit: (d: Day0Draft) => void,
-      call: (id: Id) => Promise<T>,
+      call: (key: string) => Promise<T>,
       answered?: (d: Day0Draft, result: T) => void,
     ): Promise<T | undefined> => {
       if (!userId) {
@@ -77,27 +75,20 @@ export function useDay0() {
       try {
         const d = current()
         submit(d)
-        const opId = (d.ops[step] ??= uuidv7())
         persist(d)
         let result: T
         try {
-          result = await call(opId)
+          result = await sendStep(queryClient, userId, step, call)
         } catch (err) {
           // the step may have committed with its answer lost: every list it writes is refetched,
           // and the refetched user shows the step done
           void queryClient.invalidateQueries()
-          if (claimedElsewhere(err)) {
-            // the id was taken by another write, so replaying it would be refused forever
-            const d2 = current()
-            delete d2.ops[step]
-            persist(d2)
-          }
           throw err
         }
         queryClient.setQueryData(queryKeys.user, result.user)
         const done = current()
         answered?.(done, result)
-        delete done.ops[step]
+        delete done.keys[step]
         persist(done)
         return result
       } catch (err) {
@@ -139,15 +130,14 @@ export function useDay0() {
           d.offeredDefaults ??= offered ?? []
           offeredDefaults = d.offeredDefaults
         },
-        (id) =>
+        (key) =>
           saveOnboardingCategories({
-            id,
             categories: rows.map((r) => ({ key: r.key, name: r.name, type: r.type, icon: r.icon })),
             ...(order && order.length > 0 ? { order } : {}),
             ...(review.archive.length > 0 ? { archive: review.archive } : {}),
             ...(review.restore.length > 0 ? { restore: review.restore } : {}),
             ...(review.icons && review.icons.length > 0 ? { icons: review.icons } : {}),
-          }),
+          }, { idempotencyKey: key }),
         (d, res) => {
           d.budgetId = res.budgetId || d.budgetId
           delete d.categoryIcons
@@ -195,9 +185,8 @@ export function useDay0() {
           d.mainCurrencyId = mainCurrencyId
           d.accountIcons = Object.fromEntries((review.icons ?? []).map((c) => [c.id, c.icon]))
         },
-        (id) =>
+        (key) =>
           saveOnboardingAccounts({
-            id,
             accounts: fresh.map((r) => ({ key: r.key, name: r.name, balance: r.balance, currencyId: r.currencyId, icon: r.icon })),
             currencyIds: [...new Set([...extraCurrencyIds, ...rows.map((r) => r.currencyId)])],
             mainCurrencyId,
@@ -206,7 +195,7 @@ export function useDay0() {
             ...(review.currencies && review.currencies.length > 0 ? { currencies: review.currencies } : {}),
             ...(review.balances && review.balances.length > 0 ? { balances: review.balances } : {}),
             ...(review.icons && review.icons.length > 0 ? { icons: review.icons } : {}),
-          }),
+          }, { idempotencyKey: key }),
         (d, res) => {
           d.budgetId = res.budgetId || d.budgetId
           delete d.accountIcons
@@ -238,7 +227,7 @@ export function useDay0() {
       const result = await runStep(
         'plan',
         () => undefined,
-        (id) => saveOnboardingPlan({ id, budgetId, amounts }),
+        (key) => saveOnboardingPlan({ budgetId, amounts }, { idempotencyKey: key }),
         (d, res) => {
           d.budgetId = res.budgetId
         },

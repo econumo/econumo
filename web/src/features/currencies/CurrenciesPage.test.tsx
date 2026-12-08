@@ -60,14 +60,14 @@ it('renders My currencies and Econumo currencies sections; own customs show name
   expect(screen.getByText('1 USD = 3.5 PTS')).toBeInTheDocument()
 })
 
-it('create flow: uuidv7 id + uppercased code posted, list invalidated', async () => {
+it('create flow: uppercased code posted with no id, list invalidated', async () => {
   let body: Record<string, unknown> | undefined
   server.use(
     http.post('*/api/v1/currency/create-currency', async ({ request }) => {
       body = (await request.json()) as Record<string, unknown>
       return HttpResponse.json({
         success: true, message: '',
-        data: { item: { id: body.id, code: body.code, name: body.name, symbol: 'pt', fractionDigits: 0, scope: 'own', isHidden: 0 } },
+        data: { item: { id: 'cur-new', code: body.code, name: body.name, symbol: 'pt', fractionDigits: 0, scope: 'own', isHidden: 0 } },
       })
     }),
   )
@@ -81,7 +81,7 @@ it('create flow: uuidv7 id + uppercased code posted, list invalidated', async ()
   await user.type(screen.getByLabelText('Exchange rate *'), '3.5')
   await user.click(screen.getByRole('button', { name: 'Create' }))
   await waitFor(() => expect(body).toBeDefined())
-  expect(body!.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i)
+  expect(body).not.toHaveProperty('id')
   expect(body!.code).toBe('PTS')
   expect(body!.name).toBe('Second Points')
   expect(body!.rate).toBe('3.5')

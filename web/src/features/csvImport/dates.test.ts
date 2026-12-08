@@ -73,6 +73,53 @@ describe('detectDateOrder', () => {
   })
 })
 
+describe('month-name dates', () => {
+  const nov = { date: '2026-11-26', time: null }
+  it('reads day-first and month-first forms in English, in any case', () => {
+    for (const v of ['26 Nov 2026', '26-Nov-2026', '26 November 2026', '26.Nov.2026', 'Nov 26, 2026', 'November 26 2026', '26 NOV 2026', '26 nov 26']) {
+      expect(parseDateCell(v, 'mdy')).toEqual(nov)
+      expect(parseDateCell(v, 'dmy')).toEqual(nov)
+    }
+  })
+  it('reads a time and a trailing dot or Sept', () => {
+    expect(parseDateCell('26 Nov 2026 14:05', 'dmy')).toEqual({ date: '2026-11-26', time: '14:05:00' })
+    expect(parseDateCell('26 Sept. 2026', 'dmy')?.date).toBe('2026-09-26')
+    expect(parseDateCell('26 Sep 2026', 'dmy')?.date).toBe('2026-09-26')
+  })
+  it('reads the app languages, genitive forms included', () => {
+    expect(parseDateCell('26 ноября 2026', 'dmy')).toEqual(nov)
+    expect(parseDateCell('26 нояб. 2026', 'dmy')).toEqual(nov)
+    expect(parseDateCell('26 листопада 2026', 'dmy')).toEqual(nov)
+    expect(parseDateCell('26 novembre 2026', 'dmy')).toEqual(nov)
+    expect(parseDateCell('26 de noviembre de 2026', 'dmy')).toEqual(nov)
+    expect(parseDateCell('26. März 2026', 'dmy')?.date).toBe('2026-03-26')
+    expect(parseDateCell('26 marz 2026', 'dmy')?.date).toBe('2026-03-26')
+    expect(parseDateCell('26 listopada 2026', 'dmy')).toEqual(nov)
+    expect(parseDateCell('2026年11月26日', 'dmy')).toEqual(nov)
+  })
+  it('reads ordinals, year suffixes, upper case, decomposed accents and 2-digit year windows', () => {
+    expect(parseDateCell('1st July 2026', 'dmy')?.date).toBe('2026-07-01')
+    expect(parseDateCell('26th Nov 2026', 'dmy')).toEqual(nov)
+    expect(parseDateCell('1er novembre 2026', 'dmy')?.date).toBe('2026-11-01')
+    expect(parseDateCell('1º noviembre 2026', 'dmy')?.date).toBe('2026-11-01')
+    expect(parseDateCell('26 ноября 2026 г.', 'dmy')).toEqual(nov)
+    expect(parseDateCell('26 листопада 2026 р.', 'dmy')).toEqual(nov)
+    expect(parseDateCell('26 DE NOVIEMBRE DE 2026', 'dmy')).toEqual(nov)
+    expect(parseDateCell('NOV 26TH 2026', 'dmy')).toEqual(nov)
+    expect(parseDateCell('26. Ma\u0308rz 2026', 'dmy')?.date).toBe('2026-03-26')
+    expect(parseDateCell('26 Nov 68', 'dmy')?.date).toBe('2068-11-26')
+    expect(parseDateCell('26 Nov 69', 'dmy')?.date).toBe('1969-11-26')
+  })
+  it('rejects impossible days and unknown words', () => {
+    expect(parseDateCell('31 Feb 2026', 'dmy')).toBeNull()
+    expect(parseDateCell('26 Foo 2026', 'dmy')).toBeNull()
+    expect(parseDateCell('Nov 2026', 'dmy')).toBeNull()
+  })
+  it('is never ambiguous', () => {
+    expect(detectDateOrder(['26 Nov 2026', '03 Dec 2026'], 'en-US').ambiguous).toBe(false)
+  })
+})
+
 describe('localeDateOrder', () => {
   it('is mdy only for en-US, en-PH and es-US', () => {
     expect(localeDateOrder('en-US')).toBe('mdy')

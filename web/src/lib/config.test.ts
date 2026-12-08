@@ -1,4 +1,4 @@
-import { getInstanceId, backendHost, selfHosted, locale, isCustomApiAllowed, isRegistrationAllowed, getVersion, getVersionLabel, getVersionRef, getCacheBuster, getBillingUrl, mcpUrl, isAiDecisionsEnabled, isDesktop, isAppleWalletImportEnabled, desktopMcpUrl, desktopExecutable, appsAvailable, appsIssuer, isAppInstallByAddressEnabled } from './config'
+import { getInstanceId, backendHost, selfHosted, locale, isCustomApiAllowed, isRegistrationAllowed, getVersion, getVersionLabel, getVersionRef, getCacheBuster, getBillingUrl, mcpUrl, isAiDecisionsEnabled, isDesktop, isAppleWalletImportEnabled, desktopMcpUrl, desktopExecutable, appsAvailable, appsIssuer, isAppInstallByAddressEnabled, getAccountKinds, isAiStatementsEnabled } from './config'
 
 beforeEach(() => {
   localStorage.clear()
@@ -135,6 +135,16 @@ describe('isAiDecisionsEnabled', () => {
   })
 })
 
+describe('isAiStatementsEnabled', () => {
+  it('is on only when the server says so', () => {
+    expect(isAiStatementsEnabled()).toBe(false)
+    window.econumoConfig = { AI_ENABLED: true }
+    expect(isAiStatementsEnabled()).toBe(false)
+    window.econumoConfig = { AI_STATEMENTS_ENABLED: true }
+    expect(isAiStatementsEnabled()).toBe(true)
+  })
+})
+
 describe('desktop keys', () => {
   it('isDesktop reads APP_MODE', () => {
     window.econumoConfig = {}
@@ -202,5 +212,21 @@ describe('apps', () => {
     expect(isAppInstallByAddressEnabled()).toBe(false)
     window.econumoConfig = { APPS: true, APPS_USER_INSTALL: true, MCP_URL: '' }
     expect(isAppInstallByAddressEnabled()).toBe(false)
+  })
+})
+
+describe('getAccountKinds', () => {
+  it('falls back to the four universal kinds when the server sends none', () => {
+    expect(getAccountKinds()).toEqual([
+      { key: 'none', limit: false },
+      { key: 'checking', limit: true },
+      { key: 'savings', limit: false },
+      { key: 'credit_card', limit: true },
+    ])
+  })
+
+  it('takes the server list as served', () => {
+    window.econumoConfig = { ACCOUNT_KINDS: [{ key: 'none', limit: false }, { key: 'credit_card', limit: true }] }
+    expect(getAccountKinds().map((k) => k.key)).toEqual(['none', 'credit_card'])
   })
 })

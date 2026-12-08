@@ -2,6 +2,7 @@ package mcp_test
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -9,7 +10,6 @@ import (
 
 	connectionrepo "github.com/econumo/econumo/internal/connection/repo"
 	"github.com/econumo/econumo/internal/infra/clock"
-	operationrepo "github.com/econumo/econumo/internal/infra/operation"
 	applabel "github.com/econumo/econumo/internal/label"
 	labelmcp "github.com/econumo/econumo/internal/label/mcp"
 	labelrepo "github.com/econumo/econumo/internal/label/repo"
@@ -28,7 +28,7 @@ func newWriteService(t *testing.T, db *dbtest.DB) *applabel.Service {
 	txm := db.TX
 	repo := labelrepo.NewRepo(db.Engine, txm)
 	accessResolver := connectionrepo.NewAccountAccessResolver(connectionrepo.NewRepo(db.Engine, txm))
-	return applabel.NewService(repo, txm, operationrepo.NewGuard(db.Engine, txm), clock.New(), labelrepo.NewReadRepo(db.Engine, txm), accessResolver)
+	return applabel.NewService(repo, txm, clock.New(), labelrepo.NewReadRepo(db.Engine, txm), accessResolver)
 }
 
 func connectSession(t *testing.T, ctx context.Context, read *applabel.ReadService, write *applabel.Service) *sdk.ClientSession {
@@ -197,8 +197,7 @@ func TestLabelTools_FullFlow(t *testing.T) {
 	if archived == nil {
 		t.Fatalf("list2: archived label not found: %#v", items2)
 	}
-	isArchived, _ := archived["isArchived"].(float64)
-	if isArchived != 1 {
+	if fmt.Sprint(archived["isArchived"]) != "1" {
 		t.Fatalf("archive: expected isArchived 1, got: %#v", archived["isArchived"])
 	}
 
@@ -231,8 +230,7 @@ func TestLabelTools_FullFlow(t *testing.T) {
 	if unarchived == nil {
 		t.Fatalf("list3: label not found: %#v", items3)
 	}
-	isArchived2, _ := unarchived["isArchived"].(float64)
-	if isArchived2 != 0 {
+	if fmt.Sprint(unarchived["isArchived"]) != "0" {
 		t.Fatalf("unarchive: expected isArchived 0, got: %#v", unarchived["isArchived"])
 	}
 }
@@ -281,10 +279,7 @@ func TestLabelTools_CreateMintsOwnOperationID(t *testing.T) {
 	ctx := mcptest.CtxWithUser(t, userID)
 	cs := connectSession(t, ctx, read, write)
 
-	// Two create_label calls with no client-supplied id must both succeed
-	// (each mints its own fresh operation id server-side), producing two
-	// distinct labels rather than the second being rejected as a replay of
-	// the first's idempotency key.
+	// Two create_label calls must both succeed, producing two distinct labels.
 	first, err := cs.CallTool(ctx, &sdk.CallToolParams{Name: "create_label", Arguments: map[string]any{"name": "Alpha"}})
 	if err != nil || first.IsError {
 		t.Fatalf("first create: err=%v res=%#v", err, first)
@@ -300,6 +295,6 @@ func TestLabelTools_CreateMintsOwnOperationID(t *testing.T) {
 		t.Fatalf("empty ids: first=%q second=%q", firstID, secondID)
 	}
 	if firstID == secondID {
-		t.Fatalf("expected distinct operation ids to produce distinct labels, got same id %q twice", firstID)
+		t.Fatalf("expected two distinct labels, got same id %q twice", firstID)
 	}
 }

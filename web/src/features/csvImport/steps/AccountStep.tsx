@@ -21,6 +21,7 @@ import { AnswerRow, Field, QuietButton, Segmented, SkippedNote } from '../contro
 import { accountCurrencies } from '../fileCurrency'
 import type { ParsedFile } from '../parse'
 import type { AccountChoice, PreparedRow } from '../prepare'
+import { statementCurrencyId } from '../statement'
 import { distinctNames, existingCodes, hasGuess, missingAnswer, nameKey, writableAccounts, type StepBodyProps } from '../wizard'
 
 type Option = AccountChoice['kind']
@@ -242,6 +243,7 @@ export function AccountStep({ state, setAnswers, choosing, change, closeChoices 
   const { t, i18n } = useTranslation()
   const { data: user } = useUserData()
   const { data: accounts = [] } = useAccounts()
+  const { data: currencies = [] } = useCurrencies()
   const writable = useMemo(() => writableAccounts(accounts, user?.id), [accounts, user?.id])
   const existing = useMemo(() => existingCodes(writable), [writable])
   const currencyId = userCurrencyId(user) ?? ''
@@ -290,8 +292,9 @@ export function AccountStep({ state, setAnswers, choosing, change, closeChoices 
     setAnswers('account', { account: next })
   }
 
-  // the user's currency: no part of the file is read for it unless the user points at one
-  const newFallback = (): NewAccount => ({ kind: 'new', name: '', currencyId })
+  // the user's currency: no part of the file is read for it unless the user points at one; a
+  // statement says its own currency
+  const newFallback = (): NewAccount => ({ kind: 'new', name: '', currencyId: statementCurrencyId(state.statement, currencies) ?? currencyId })
 
   const choose = (next: Option) => {
     setPicked(next)
@@ -318,6 +321,9 @@ export function AccountStep({ state, setAnswers, choosing, change, closeChoices 
     : state.rows.filter((row) => row.status === 'ok')
   const hasNewAccount = account?.kind === 'column' && importable.some((row) => row.account !== null && !existing.has(nameKey(row.account)))
   const nameless = account?.kind === 'column' ? state.rows.filter((row) => row.reason === 'no_account').length : 0
+  const statementCode = state.statement?.currency?.toUpperCase() ?? null
+  const pickedCode = account?.kind === 'existing' ? writable.find((a) => a.id === account.accountId)?.currency.code.toUpperCase() : undefined
+  const mismatch = statementCode !== null && pickedCode !== undefined && pickedCode !== statementCode
 
   return (
     <div className="flex flex-col gap-5">
@@ -327,7 +333,8 @@ export function AccountStep({ state, setAnswers, choosing, change, closeChoices 
         options={[
           { value: 'new', label: t('transactions.import_wizard.account.new') },
           ...(writable.length > 0 ? [{ value: 'existing' as const, label: t('transactions.import_wizard.account.existing') }] : []),
-          { value: 'column', label: t('transactions.import_wizard.account.column') },
+          // a statement is one account's
+          ...(state.statement ? [] : [{ value: 'column' as const, label: t('transactions.import_wizard.account.column') }]),
         ]}
         onChange={choose}
       />
@@ -348,6 +355,11 @@ export function AccountStep({ state, setAnswers, choosing, change, closeChoices 
           selected={account?.kind === 'existing' ? account.accountId : null}
           onSelect={(accountId) => set({ kind: 'existing', accountId })}
         />
+      ) : null}
+      {option === 'existing' && mismatch ? (
+        <p className="text-xs text-muted-foreground">
+          {t('transactions.import_wizard.statement.currency_mismatch', { statement: statementCode, account: pickedCode })}
+        </p>
       ) : null}
       {option === 'column' ? (
         <>

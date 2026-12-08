@@ -49,6 +49,9 @@ func (w *logResponseWriter) Flush() {
 	}
 }
 
+// Unwrap lets http.ResponseController reach the connection for deadlines.
+func (w *logResponseWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
 // SetError records the error that produced this response so the access log can
 // surface its message and type. Implements the errorRecorder contract that the
 // httpx package (and the panic recovery middleware) type-assert against.

@@ -3,10 +3,12 @@ package imports_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/vo"
+	"github.com/econumo/econumo/internal/test/fixture"
 )
 
 func cardByID(res *model.UpdateImportAccountResult, ext string) model.ImportCardResult {
@@ -205,5 +207,49 @@ func TestLinkAccount_SimpleFINCurrencyMismatchRefused(t *testing.T) {
 	_, err := h.svc.LinkAccount(context.Background(), vo.MustParseId(userA), model.LinkImportAccountRequest{SourceId: bankSource, ExternalAccountId: "ACT-EUR", AccountId: acct1})
 	if v, ok := errs.AsValidation(err); !ok || v.MsgCode != errs.CodeImportCurrencyMismatch {
 		t.Errorf("currency mismatch = %v", err)
+	}
+}
+
+// Mapping a card places its queued taps newest first, whatever their ids: the
+// matcher takes the nearest free transaction, so the day-10 tap must claim the
+// day-10 transaction before the day-8 tap looks, leaving it day 5 (three days
+// away, inside the window). Placed in id order, the day-8 tap would take day
+// 10 and the day-10 tap, five days from day 5, would create a duplicate.
+func TestLinkAccount_PlacesTheNewestTapFirst(t *testing.T) {
+	h := setup(t)
+	ctx := context.Background()
+	ingest(t, h, `{"account":"Apple Card","payee":"Shop","amount":"10","currency":"USD","occurredAt":"2026-08-08T12:00:00Z","eventId":"evt-8"}`)
+	ingest(t, h, `{"account":"Apple Card","payee":"Shop","amount":"10","currency":"USD","occurredAt":"2026-08-10T12:00:00Z","eventId":"evt-10"}`)
+	existing := func(day int) vo.Id {
+		at := time.Date(2026, 8, day, 12, 0, 0, 0, time.UTC)
+		id := vo.MustParseId(h.f.Transaction(fixture.Transaction{UserID: userA, AccountID: acct1, Amount: "10", SpentAt: at}))
+		h.txns.candidates = append(h.txns.candidates, &model.Transaction{ID: id, AccountID: vo.MustParseId(acct1), Type: model.TransactionTypeExpense, Amount: "10", SpentAt: at})
+		return id
+	}
+	day5, day10 := existing(5), existing(10)
+	links, _ := h.repo.ListLinksBySource(ctx, vo.MustParseId(source))
+	byDay := map[int]model.ImportTransactionLink{}
+	for _, l := range links {
+		byDay[l.ExternalPostedAt.Day()] = l
+	}
+	if byDay[8].ID.String() >= byDay[10].ID.String() {
+		t.Fatalf("the day-8 tap must have the lower id: %s vs %s", byDay[8].ID, byDay[10].ID)
+	}
+
+	res, err := h.svc.LinkAccount(ctx, vo.MustParseId(userA), model.LinkImportAccountRequest{SourceId: source, ExternalAccountId: "Apple Card", AccountId: acct1})
+	if err != nil {
+		t.Fatalf("LinkAccount: %v", err)
+	}
+	if len(h.txns.created) != 0 || res.Run == nil || res.Run.MatchedCount != 2 {
+		t.Fatalf("created = %d, run = %+v; want both taps adopted", len(h.txns.created), res.Run)
+	}
+	for day, want := range map[int]vo.Id{8: day5, 10: day10} {
+		l, err := h.repo.GetLink(ctx, byDay[day].ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if l.TransactionID == nil || !l.TransactionID.Equal(want) {
+			t.Errorf("day-%d tap adopted %v, want %s", day, l.TransactionID, want)
+		}
 	}
 }

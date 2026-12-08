@@ -175,7 +175,7 @@ func TestAIEval_ImportColumns(t *testing.T) {
 	for _, lang := range []string{"en", "de", "ru"} {
 		area := aieval.NewArea("import-columns/" + lang)
 		areas = append(areas, area)
-		svc := apptransaction.NewService(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+		svc := apptransaction.NewService(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 		svc.SetColumnAdvisor(provider, columnsFacts{info: apptransaction.AIFactsInfo{Language: lang}}, nil)
 		for _, c := range evalColumnCases[lang] {
 			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)

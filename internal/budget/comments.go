@@ -120,10 +120,6 @@ func parseCommentMonths(raw string) (int, error) {
 }
 
 func (s *Service) CreateComment(ctx context.Context, userID vo.Id, req model.CreateCommentRequest) (*model.CreateCommentResult, error) {
-	commentID, err := vo.ParseId(req.Id)
-	if err != nil {
-		return nil, model.ValidateBlank(map[string]string{"id": ""})
-	}
 	budgetID, err := vo.ParseId(req.BudgetId)
 	if err != nil {
 		return nil, model.ValidateBlank(map[string]string{"budgetId": ""})
@@ -158,29 +154,9 @@ func (s *Service) CreateComment(ctx context.Context, userID vo.Id, req model.Cre
 	}
 
 	now := s.clock.Now()
+	commentID := vo.NewId()
 	var stored *model.BudgetCommentRow
 	err = s.tx.WithTx(ctx, func(txCtx context.Context) error {
-		// The comment id doubles as the idempotency key: a retried post finds
-		// its own row and returns it rather than writing a second comment.
-		already, cerr := s.ops.Claim(txCtx, commentID, now)
-		if cerr != nil {
-			return cerr
-		}
-		if already {
-			// The operation guard's claimed-id table is shared by every feature and
-			// keyed on the id alone, so a claim hit here only proves SOME create
-			// landed under this id — not that it was this caller's, in this budget.
-			// Re-check both before echoing the row back, or a caller who merely
-			// knows another author's comment id (e.g. from a get-comment-list
-			// response before their access was revoked) could retrieve it by
-			// "retrying" a create with that id.
-			row, gerr := s.comments.GetCommentRow(txCtx, commentID)
-			if gerr != nil || !row.BudgetID.Equal(budgetID) || !row.Comment.UserID.Equal(userID) {
-				return &errs.ValidationError{Msg: "Operation is locked", MsgCode: errs.CodeOperationLocked}
-			}
-			stored = row
-			return nil
-		}
 		element, gerr := s.getElementSelfHeal(txCtx, budgetID, externalID, now)
 		if gerr != nil {
 			return gerr
@@ -197,14 +173,13 @@ func (s *Service) CreateComment(ctx context.Context, userID vo.Id, req model.Cre
 			return gerr
 		}
 		stored = row
-		return s.ops.MarkHandled(txCtx, commentID, now)
+		reqctx.SetIdempotencyResource(txCtx, commentID.String())
+		reqctx.PinIdempotency(txCtx)
+		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	// Logged from stored, not req: on the retry path both are now verified to
-	// match the caller's own budget/comment, but req.BudgetId is still the raw,
-	// unverified request value.
 	reqctx.AddLogAttr(ctx, "budget_id", stored.BudgetID.String())
 	reqctx.AddLogAttr(ctx, "comment_id", stored.Comment.ID.String())
 	return &model.CreateCommentResult{Item: commentResult(*stored)}, nil

@@ -6,8 +6,9 @@ import { Input } from '@/components/ui/input'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { useOnline } from '@/hooks/useOnline'
 import { apiErrorMessage } from '@/lib/apiError'
+import { getToken } from '@/lib/storage'
 import type { ChannelPendingLinkDto, TelegramChannelDto } from '@/api/dto/notification'
-import { channelOf, useCancelChannelLink, useConfirmChannelLink, useDisconnectChannel, useNotificationSettings, useStartChannelLink } from './queries'
+import { channelOf, useCancelChannelLink, useConfirmChannelLink, useDisconnectChannel, useNotificationSettings, useSendTestNotification, useStartChannelLink, useTestInFlight } from './queries'
 
 const PROVIDER = 'telegram'
 
@@ -121,6 +122,8 @@ export function TelegramRow() {
   })
   const startLink = useStartChannelLink()
   const disconnect = useDisconnectChannel()
+  const sendTest = useSendTestNotification()
+  const testing = useTestInFlight()
   const [confirmDisconnect, setConfirmDisconnect] = useState(false)
 
   useEffect(() => {
@@ -178,11 +181,25 @@ export function TelegramRow() {
           {status ? <span className="text-xs text-muted-foreground">{status}</span> : null}
           {stored && telegram.displayName ? <span className="truncate text-xs text-muted-foreground">{telegram.displayName}</span> : null}
         </div>
-        {stored ? (
-          <Button type="button" size="sm" variant="ghost" className="shrink-0 text-econumo-link" disabled={!online || disconnect.isPending} onClick={() => setConfirmDisconnect(true)}>
-            {t('notifications.settings.telegram_disconnect')}
-          </Button>
-        ) : null}
+        <div className="flex shrink-0 items-center gap-1">
+          {active ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="text-econumo-link"
+              disabled={!online || testing || disconnect.isPending}
+              onClick={() => sendTest.mutate({ body: { provider: PROVIDER }, token: getToken() })}
+            >
+              {t('notifications.settings.send_test')}
+            </Button>
+          ) : null}
+          {stored ? (
+            <Button type="button" size="sm" variant="ghost" className="text-econumo-link" disabled={!online || disconnect.isPending} onClick={() => setConfirmDisconnect(true)}>
+              {t('notifications.settings.telegram_disconnect')}
+            </Button>
+          ) : null}
+        </div>
       </div>
 
       {telegram.reconnectNeeded && !pending ? (

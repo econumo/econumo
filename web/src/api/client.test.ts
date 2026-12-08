@@ -132,6 +132,32 @@ it('does NOT intercept a 401 from logout-user — LogoutPage owns its own cleanu
   expect(getToken()).toBe('expired-tok')
 })
 
+it('a 401 for a push call reaches the caller without clearing the token or navigating', async () => {
+  const { setRouter } = await import('@/app/routerRef')
+  const { removeChannelDevice } = await import('./notification')
+  const navigate = vi.fn(async () => {})
+  setRouter({ navigate } as unknown as Parameters<typeof setRouter>[0])
+  const reset = vi.spyOn(analyticsModule, 'resetAnalyticsIdentity')
+  let auth: string | null = null
+  server.use(
+    http.post('*/api/v1/notification/remove-channel-device', ({ request }) => {
+      auth = request.headers.get('Authorization')
+      return HttpResponse.json({ success: false, message: 'Invalid access token', code: 0, errors: {} }, { status: 401 })
+    }),
+  )
+  setToken('dead-tok')
+  try {
+    await expect(removeChannelDevice({ token: 'dead-tok' }, { provider: 'webpush', deviceId: 'd1' })).rejects.toThrow()
+    expect(auth).toBe('Bearer dead-tok')
+    expect(getToken()).toBe('dead-tok')
+    expect(navigate).not.toHaveBeenCalled()
+    expect(reset).not.toHaveBeenCalled()
+  } finally {
+    reset.mockRestore()
+    setRouter(null)
+  }
+})
+
 it('on 402 fires the metric, toasts once by id, and invalidates the user query', async () => {
   const invalidate = vi.spyOn(queryClient, 'invalidateQueries').mockResolvedValue()
   server.use(
@@ -213,4 +239,19 @@ it('on 401 ends the apps session: the apps queries and launcher overrides are go
   await expect(api.get(apiUrl('/api/v1/secure'))).rejects.toThrow()
   expect(queryClient.getQueryCache().findAll({ queryKey: ['apps'] })).toEqual([])
   expect(useLauncherOverrides.getState().texts).toEqual({})
+})
+
+it('a 401 for an earlier session leaves the current token and does not navigate', async () => {
+  const assign = vi.fn()
+  Object.defineProperty(window, 'location', { value: { ...window.location, assign }, writable: true })
+  server.use(
+    http.get('*/api/v1/secure', () => {
+      setToken('new-tok')
+      return HttpResponse.json({ success: false, message: 'Unauthorized', code: 0, errors: {} }, { status: 401 })
+    }),
+  )
+  setToken('old-tok')
+  await expect(api.get(apiUrl('/api/v1/secure'))).rejects.toThrow()
+  expect(getToken()).toBe('new-tok')
+  expect(assign).not.toHaveBeenCalled()
 })

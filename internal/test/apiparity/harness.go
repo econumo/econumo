@@ -32,6 +32,7 @@ import (
 	"github.com/econumo/econumo/internal/infra/mailer"
 	"github.com/econumo/econumo/internal/infra/oidc/oidctest"
 	"github.com/econumo/econumo/internal/infra/telegram"
+	"github.com/econumo/econumo/internal/infra/webpush"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/server"
 	"github.com/econumo/econumo/internal/test/dbtest"
@@ -181,6 +182,15 @@ func NewHarness(t *testing.T, db *dbtest.DB, opts ...HarnessOption) *Harness {
 		seams.Telegram = telegram.NewFake(bot)
 		seams.TelegramBot = &bot
 	}
+	if hc.webPush {
+		key, err := config.ParseWebPushKey(ParityVAPIDKey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		seams.WebPush = &webpush.Fake{}
+		seams.WebPushKey = key
+		SeedWebPushTokens(t, db)
+	}
 	handler := server.BuildAPI(cfg, db.Raw, seams)
 	srv := httptest.NewServer(handler)
 	t.Cleanup(srv.Close)
@@ -197,7 +207,11 @@ func NewHarness(t *testing.T, db *dbtest.DB, opts ...HarnessOption) *Harness {
 // ParityBot is the bot a WithTelegram harness reports as known.
 var ParityBot = telegram.Bot{ID: 4242, Username: "econumo_parity_bot"}
 
-type harnessConfig struct{ telegram, appsUserInstallOff bool }
+// ParityVAPIDKey is the fixed VAPID private scalar a WithWebPush harness
+// offers, so the public key get-settings reports is the same on every run.
+const ParityVAPIDKey = "-Q_7RehgXVaHR-WozSYI6QeALGdTDSqIBFqodhHUuug"
+
+type harnessConfig struct{ telegram, appsUserInstallOff, webPush bool }
 
 // HarnessOption adjusts what NewHarness builds for one scenario.
 type HarnessOption func(*harnessConfig)
@@ -210,6 +224,10 @@ func WithTelegram() HarnessOption { return func(c *harnessConfig) { c.telegram =
 func WithAppsUserInstallOff() HarnessOption {
 	return func(c *harnessConfig) { c.appsUserInstallOff = true }
 }
+
+// WithWebPush offers web push with a fake push client and ParityVAPIDKey, and
+// seeds the owner's second session and full-scope PAT (Auth "owner2", "pat").
+func WithWebPush() HarnessOption { return func(c *harnessConfig) { c.webPush = true } }
 
 // Engine reports which engine ("sqlite" | "postgresql") this harness runs over.
 func (h *Harness) Engine() string { return h.engine }
@@ -267,7 +285,7 @@ func (h *Harness) Token(t *testing.T, userID, email string) string {
 // Redirects (3xx) are NOT followed (see the CheckRedirect override in
 // NewHarness) — the body bytes are replaced with the Location header's value
 // so the golden records the redirect target instead of an empty 3xx body.
-func (h *Harness) do(t *testing.T, method, path, token string, body any, form url.Values, rawBody []byte, contentType string) (int, []byte) {
+func (h *Harness) do(t *testing.T, method, path, token string, body any, form url.Values, rawBody []byte, contentType string, idempotencyKey string) (int, []byte) {
 	t.Helper()
 	var rdr io.Reader
 	switch {
@@ -297,6 +315,9 @@ func (h *Harness) do(t *testing.T, method, path, token string, body any, form ur
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
+	if idempotencyKey != "" {
+		req.Header.Set("Idempotency-Key", idempotencyKey)
+	}
 	label := method + " " + path
 	h.ObserveRequest(t, "before", label)
 	resp, err := h.client.Do(req)
@@ -317,7 +338,7 @@ func (h *Harness) do(t *testing.T, method, path, token string, body any, form ur
 // an intermediate status before issuing the next call).
 func (h *Harness) Call(t *testing.T, method, path, token string, body any) (int, []byte) {
 	t.Helper()
-	return h.do(t, method, path, token, body, nil, nil, "")
+	return h.do(t, method, path, token, body, nil, nil, "", "")
 }
 
 // Replay issues each call against the harness, returning per-call statuses and
@@ -346,6 +367,10 @@ func (h *Harness) Replay(t *testing.T, calls []Call) ([]int, [][]byte) {
 			tok = ReadToken
 		case "appwrite":
 			tok = AppWriteToken
+		case "owner2":
+			tok = OwnerToken2
+		case "pat":
+			tok = OwnerPAT
 		case "":
 			tok = ""
 		default:
@@ -361,7 +386,10 @@ func (h *Harness) Replay(t *testing.T, calls []Call) ([]int, [][]byte) {
 		if c.Setup != nil {
 			c.Setup(t, h)
 		}
-		statuses[i], bodies[i] = h.do(t, c.Method, path, tok, c.Body, c.Form, c.RawBody, c.ContentType)
+		statuses[i], bodies[i] = h.do(t, c.Method, path, tok, c.Body, c.Form, c.RawBody, c.ContentType, c.IdempotencyKey)
+		if msgs := c.expectationFailures(statuses[i], bodies[i]); len(msgs) > 0 {
+			t.Fatalf("[%s] %s: %s", c.Label, strings.Join(msgs, "; "), bodies[i])
+		}
 		if c.CaptureIDInto != nil {
 			if c.CapturePath != "" {
 				*c.CaptureIDInto = extractPath(bodies[i], c.CapturePath)

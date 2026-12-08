@@ -25,7 +25,6 @@ type TagResult struct {
 // CreateTagRequest is the create-tag request body. accountId is nullable (a
 // pointer) so an absent field is distinct from "".
 type CreateTagRequest struct {
-	Id        string  `json:"id"`
 	Name      string  `json:"name"`
 	AccountId *string `json:"accountId"`
 }
@@ -34,9 +33,6 @@ type CreateTagRequest struct {
 // re-checked tier-2 in the service.
 func (r CreateTagRequest) Validate() error {
 	var fields []errs.FieldError
-	if strings.TrimSpace(r.Id) == "" {
-		fields = append(fields, errs.FieldError{Key: "id", Message: "This value should not be blank.", Code: errs.CodeIsBlank})
-	}
 	if strings.TrimSpace(r.Name) == "" {
 		fields = append(fields, errs.FieldError{Key: "name", Message: "This value should not be blank.", Code: errs.CodeIsBlank})
 	}

@@ -18,7 +18,6 @@ import (
 	"github.com/econumo/econumo/internal/infra/auth"
 	"github.com/econumo/econumo/internal/infra/clock"
 	"github.com/econumo/econumo/internal/infra/mailer"
-	operationrepo "github.com/econumo/econumo/internal/infra/operation"
 	"github.com/econumo/econumo/internal/infra/storage/backend"
 	appnotification "github.com/econumo/econumo/internal/notification"
 	notificationrepo "github.com/econumo/econumo/internal/notification/repo"
@@ -141,10 +140,9 @@ func newContainerFor(cfg config.Config, db *sql.DB) *container {
 	folderRepo := accountrepo.NewFolderRepo(cfg.DatabaseDriver, txm)
 	accountAccessRepo := accountrepo.NewAccessRepo(cfg.DatabaseDriver, txm)
 	accountAccessResolver := connectionrepo.NewAccountAccessResolver(connectionrepo.NewRepo(cfg.DatabaseDriver, txm))
-	opGuard := operationrepo.NewGuard(cfg.DatabaseDriver, txm)
 	accountSvc := appaccount.NewService(
 		accountRepo, folderRepo, accountAccessRepo, server.NewAccountCurrencyLookup(currencyLookup), server.NewUserOwnerLookup(userRepo),
-		accountAccessResolver, txm, opGuard, clk,
+		accountAccessResolver, txm, clk,
 	)
 
 	// The CLI never serves /oauth/register, so no rate limiter.

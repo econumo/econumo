@@ -9,12 +9,14 @@ export function CardField({
   label,
   htmlFor,
   error,
+  errorId,
   className,
   children,
 }: {
   label: string
   htmlFor?: string
   error?: string | null
+  errorId?: string
   className?: string
   children: ReactNode
 }) {
@@ -26,7 +28,7 @@ export function CardField({
         </Label>
         {children}
       </div>
-      {error ? <p className="px-1 text-sm text-destructive">{error}</p> : null}
+      {error ? <p id={errorId} className="px-1 text-sm text-destructive">{error}</p> : null}
     </div>
   )
 }

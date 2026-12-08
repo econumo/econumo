@@ -1,6 +1,8 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { type QueryClient, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
+import { toast } from 'sonner'
 import { v7 as uuidv7 } from 'uuid'
+import { mintIdempotencyKey } from '@/api/client'
 import * as importsApi from '@/api/imports'
 import * as payeeApi from '@/api/payee'
 import type { PayeeDto } from '@/api/dto/payee'
@@ -18,8 +20,11 @@ import type {
 } from '@/api/dto/imports'
 import { queryKeys, TEN_MINUTES } from '@/app/queryKeys'
 import { METRICS, trackEvent } from '@/lib/metrics'
+import { apiErrorMessage } from '@/lib/apiError'
 import { useApplyTransactionItem } from '@/features/transactions/queries'
-import { retryPolicy, type OwnErrorHandling } from '@/lib/appQueryClient'
+import { invalidateAfterWrite, retryPolicy, type OwnErrorHandling } from '@/lib/appQueryClient'
+import { classify } from '@/lib/keptKey'
+import { invalidateAfterRecurringWrite, type Keyed } from '@/features/recurring/queries'
 import { afterFailedPullSync, afterPullSync } from './sidebarSync'
 import { resolveSuggestedPayee } from './suggestionRule'
 import { refetchPayeesIfUnknown } from '@/features/classifications/unknownPayees'
@@ -81,12 +86,21 @@ export interface SuggestionChanges {
   newPayee?: true
 }
 
-// Per suggestion: the create-payee operation id, minted once so a Save retried after a lost answer
-// is refused as a replay instead of making a second payee; whether a request went out with it
-// whose outcome is unknown; and whether the payee is one this suggestion's Save created. Module
-// level, so Cancel and a reopen of the prompt keep it; dropped once the suggestion is accepted,
-// dismissed or no longer listed.
-const suggestedPayees = new Map<Id, { opId: Id; unsettled: boolean; created: boolean }>()
+// Per suggestion: the create-payee Idempotency-Key, minted once so a Save retried after a lost
+// answer is answered as a replay instead of making a second payee; whether a request went out
+// under it with no settled answer (the key is then kept); and whether the payee is one this
+// suggestion's Save created. Module level, so Cancel and a reopen of the prompt keep it; dropped
+// once the suggestion is accepted, dismissed or no longer listed.
+const suggestedPayees = new Map<Id, SuggestedPayeeOp>()
+type SuggestedPayeeOp = { key: string; unsettled: boolean; created: boolean; counted?: true }
+
+// A create confirmed late (a lost answer, then a replay or the payee in the list) is counted like
+// an answered one, once per key.
+function countPayeeCreate(op: SuggestedPayeeOp): void {
+  if (op.counted) return
+  op.counted = true
+  trackEvent(METRICS.PAYEE_CREATE)
+}
 
 // The payee list read fresh, not from the cache: Save checks that a payee chosen when the list
 // loaded is still active.
@@ -96,23 +110,30 @@ export function useFreshPayees() {
 }
 
 // The payee a suggestion proposes by name, created unless the owner already has one of that name;
-// an archived one of that name means none (payee null). create-payee answers a replayed operation
-// id, and a name already taken, with a refusal and no payee: after an answered refusal the fresh
-// list is searched by name, and the refusal stands only when the payee is not there.
+// an archived one of that name means none (payee null). A replay of the key means an earlier
+// create committed: the payee is then found in the owner's list read after it. A payee this Save
+// created that the list no longer has (deleted or merged elsewhere since) is made again under a
+// fresh key, and only once a list read succeeded and showed it absent. Any other refusal (a name
+// already taken) is looked up by name, and stands when the payee is not there.
 export function useCreateSuggestedPayee() {
   const queryClient = useQueryClient()
+  // read after the answer that asks for it, never joined to a read already running (that one is
+  // cancelled), and tracked by the query client so a later read supersedes it in the cache
+  const readPayees = async () => {
+    await queryClient.cancelQueries({ queryKey: queryKeys.payees })
+    return queryClient.fetchQuery({ queryKey: queryKeys.payees, queryFn: payeeApi.getPayeeList, staleTime: 0 })
+  }
   return useMutation({
     meta: { handlesOwnErrors: true },
     mutationFn: async ({ suggestionId, name, ownerUserId }: { suggestionId: Id; name: string; ownerUserId: Id | undefined }): Promise<{ payee: PayeeDto | null; created: boolean }> => {
       let op = suggestedPayees.get(suggestionId)
       if (!op) {
-        op = { opId: uuidv7(), unsettled: false, created: false }
+        op = { key: mintIdempotencyKey(), unsettled: false, created: false }
         suggestedPayees.set(suggestionId, op)
       }
       // A fresh list, not the cache: the server refuses only an exact name, so a payee of that
       // name made since the list was read (another device, the import job) would get a twin.
-      const known = await queryClient.fetchQuery({ queryKey: queryKeys.payees, queryFn: payeeApi.getPayeeList, staleTime: 0 })
-      const named = resolveSuggestedPayee(known, name, ownerUserId)
+      const named = resolveSuggestedPayee(await readPayees(), name, ownerUserId)
       if (named.kind === 'archived') {
         return { payee: null, created: false }
       }
@@ -122,43 +143,45 @@ export function useCreateSuggestedPayee() {
           op.unsettled = false
           op.created = true
         }
+        if (op.created) countPayeeCreate(op)
         return { payee: named.payee, created: op.created }
       }
-      for (let attempt = 0; ; attempt++) {
-        const retry = op.unsettled
-        // the server may already have handled this id, in which case it refuses it again
-        const usedBefore = retry || op.created
-        op.unsettled = true
+      if (op.created) {
+        op = { key: mintIdempotencyKey(), unsettled: false, created: false }
+        suggestedPayees.set(suggestionId, op)
+      }
+      for (let replaced = false; ; replaced = true) {
         try {
-          const payee = await payeeApi.createPayee({ id: op.opId, name })
+          const payee = await payeeApi.createPayee({ name }, { idempotencyKey: op.key })
           op.unsettled = false
           op.created = true
-          trackEvent(METRICS.PAYEE_CREATE)
+          countPayeeCreate(op)
           return { payee, created: true }
         } catch (err) {
-          if (!isAxiosError(err) || err.response === undefined || err.response.status >= 500) {
+          const outcome = classify(err)
+          if (outcome === 'unsettled') {
+            op.unsettled = true
             throw err
           }
-          op.unsettled = false
-          const fresh = await queryClient.fetchQuery({ queryKey: queryKeys.payees, queryFn: payeeApi.getPayeeList, staleTime: 0 }).catch(() => undefined)
-          const found = resolveSuggestedPayee(fresh, name, ownerUserId)
-          if (found.kind === 'archived') {
-            return { payee: null, created: false }
-          }
-          if (found.kind === 'new') {
-            // An id the server already handled whose payee is gone (deleted or merged elsewhere
-            // since) would be refused on every Save: a new id gets one more try.
-            if (!usedBefore || attempt > 0) {
-              throw err
-            }
-            op = { opId: uuidv7(), unsettled: false, created: false }
+          if (outcome === 'replay') {
+            // recorded before the read: a failed read keeps the key and this, and creates nothing
+            op.unsettled = false
+            op.created = true
+            countPayeeCreate(op)
+            const found = resolveSuggestedPayee(await readPayees(), name, ownerUserId)
+            if (found.kind === 'active') return { payee: found.payee, created: true }
+            if (found.kind === 'archived') return { payee: null, created: false }
+            if (replaced) throw err
+            // the payee it made is gone since
+            op = { key: mintIdempotencyKey(), unsettled: false, created: false }
             suggestedPayees.set(suggestionId, op)
             continue
           }
-          // refused as a replay: the earlier request whose answer was lost made it
-          if (retry) {
-            op.created = true
-          }
+          // a refused key was not recorded: a new one unless an earlier attempt under it is unsettled
+          if (!op.unsettled) op.key = mintIdempotencyKey()
+          const found = resolveSuggestedPayee(await readPayees(), name, ownerUserId)
+          if (found.kind === 'archived') return { payee: null, created: false }
+          if (found.kind === 'new') throw err
           return { payee: found.payee, created: op.created }
         }
       }
@@ -364,22 +387,49 @@ export function useUnlinkImportAccount() {
   })
 }
 
+// What importing a queued row may have changed: everything a posted transaction
+// touches, and the queue, the sources and their history, and the suggestions.
+// Shared by the success path and the replay path, which has no result to patch in.
+export function invalidateAfterQueuedImport(queryClient: QueryClient): void {
+  invalidateAfterRecurringWrite(queryClient)
+  for (const key of [queryKeys.importQueue, ['importSourceHistory'], queryKeys.importSources, queryKeys.importSuggestions]) {
+    void queryClient.invalidateQueries({ queryKey: key })
+  }
+}
+
 export function useImportQueuedEvent() {
   const queryClient = useQueryClient()
   const apply = useApplyTransactionItem()
   return useMutation({
-    mutationFn: (payload: ImportQueuedEventPayload) => importsApi.importQueuedEvent(payload),
-    onSuccess: (result, payload) => {
+    mutationFn: ({ payload, idempotencyKey }: Keyed<ImportQueuedEventPayload>) => importsApi.importQueuedEvent(payload, { idempotencyKey }),
+    onSuccess: (result, { payload }) => {
       apply(result, 'add')
       // a skipped row can be imported too (from the import history)
       queryClient.setQueryData<ImportQueueDto>(queryKeys.importQueue, (prev) =>
         prev
           ? { ...prev, queued: prev.queued.filter((q) => q.linkId !== payload.linkId), skipped: prev.skipped.filter((q) => q.linkId !== payload.linkId) }
           : prev)
-      void queryClient.invalidateQueries({ queryKey: queryKeys.importSources })
-      void queryClient.invalidateQueries({ queryKey: ['importSourceHistory'] })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.importSuggestions })
+      invalidateAfterQueuedImport(queryClient)
       trackEvent(METRICS.IMPORT_QUEUE_IMPORT)
+    },
+    // A replay rejects the mutation, which skips the app-wide after-write
+    // invalidation. Having an onError also turns off the app-wide no-response
+    // toast, which the dialog (it toasts only answered refusals) relies on. A
+    // refusal is usually the row handled elsewhere (Saved or Skipped in another
+    // tab), so the queue is read again and the row leaves it.
+    onError: (err) => {
+      const outcome = classify(err)
+      if (outcome === 'replay') {
+        invalidateAfterQueuedImport(queryClient)
+        invalidateAfterWrite(queryClient)
+      } else if (outcome === 'refused') {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.importQueue })
+      } else if (isAxiosError(err) && (!err.response || err.response.status >= 500)) {
+        // a lost answer or a 5xx may follow a commit
+        if (!err.response) toast.error(apiErrorMessage(err), { id: 'no-response' })
+        invalidateAfterQueuedImport(queryClient)
+        invalidateAfterWrite(queryClient)
+      }
     },
   })
 }

@@ -26,7 +26,7 @@ import {
 import { ViewTransactionDialog } from '@/features/transactions/ViewTransactionDialog'
 import { useExchange } from '@/features/currencies/useExchange'
 import { recurringPostPayload } from '@/features/recurring/postPayload'
-import { usePostRecurring, useRecurring, useSkipRecurring } from '@/features/recurring/queries'
+import { closeWhenHandled, usePostRecurring, useRecurring, useSkipRecurring } from '@/features/recurring/queries'
 import { ViewRecurringDialog } from '@/features/recurring/ViewRecurringDialog'
 import { useUserData } from '@/features/user/queries'
 import { AccountResult, ClassificationResult, DrillHeader, RecurringResult, TransactionResult, type ClassificationItem } from './SearchRows'
@@ -328,12 +328,16 @@ export function GlobalSearchDialog() {
           recurring={recurringPreview}
           onClose={() => setRecurringId(null)}
           onPost={() => {
-            postRecurring.mutate(recurringPostPayload(recurringPreview, accounts ?? [], exchangeFn), {
-              onSuccess: () => setRecurringId(null),
-            })
+            postRecurring.mutate(
+              { payload: recurringPostPayload(recurringPreview, accounts ?? [], exchangeFn) },
+              closeWhenHandled(() => setRecurringId(null)),
+            )
           }}
           onSkip={() => {
-            skipRecurring.mutate(recurringPreview.id, { onSuccess: () => setRecurringId(null) })
+            skipRecurring.mutate(
+              { payload: { id: recurringPreview.id, expectedNextPaymentAt: recurringPreview.nextPaymentAt } },
+              closeWhenHandled(() => setRecurringId(null)),
+            )
           }}
           onEdit={() => {
             setRecurringId(null)

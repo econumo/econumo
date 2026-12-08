@@ -35,18 +35,6 @@ func (sqliteQuerier) ReassignCategoryTransactions(ctx context.Context, db backen
 	return sqlitegen.New(db).ReassignCategoryTransactions(ctx, p)
 }
 
-func (sqliteQuerier) GetOperationId(ctx context.Context, db backend.DBTX, id string) (opRow, error) {
-	return sqlitegen.New(db).GetOperationId(ctx, id)
-}
-
-func (sqliteQuerier) InsertOperationId(ctx context.Context, db backend.DBTX, p insertOpParams) error {
-	return sqlitegen.New(db).InsertOperationId(ctx, p)
-}
-
-func (sqliteQuerier) MarkOperationHandled(ctx context.Context, db backend.DBTX, p markOpParams) error {
-	return sqlitegen.New(db).MarkOperationHandled(ctx, p)
-}
-
 func (sqliteQuerier) ReassignCategoryRecurring(ctx context.Context, db backend.DBTX, p reassignRecParams) error {
 	return sqlitegen.New(db).ReassignCategoryRecurring(ctx, p)
 }

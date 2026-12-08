@@ -33,7 +33,7 @@ func (q *Queries) CountAvailableAccounts(ctx context.Context, arg CountAvailable
 
 const getAccountByID = `-- name: GetAccountByID :one
 
-SELECT id, currency_id, user_id, name, type, icon, is_deleted, created_at, updated_at, transactions_revision
+SELECT id, currency_id, user_id, name, type, icon, is_deleted, created_at, updated_at, transactions_revision, kind, negative_limit
 FROM accounts
 WHERE id = ?
 `
@@ -56,6 +56,8 @@ func (q *Queries) GetAccountByID(ctx context.Context, id string) (Account, error
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.TransactionsRevision,
+		&i.Kind,
+		&i.NegativeLimit,
 	)
 	return i, err
 }
@@ -159,7 +161,7 @@ func (q *Queries) ListAccountOptionsByUser(ctx context.Context, userID string) (
 }
 
 const listAvailableAccounts = `-- name: ListAvailableAccounts :many
-SELECT DISTINCT a.id, a.currency_id, a.user_id, a.name, a.type, a.icon, a.is_deleted, a.created_at, a.updated_at, a.transactions_revision
+SELECT DISTINCT a.id, a.currency_id, a.user_id, a.name, a.type, a.icon, a.is_deleted, a.created_at, a.updated_at, a.transactions_revision, a.kind, a.negative_limit
 FROM accounts a
 LEFT JOIN accounts_access aa ON aa.account_id = a.id
 WHERE a.is_deleted = 0 AND (a.user_id = ? OR (aa.user_id = ? AND aa.is_accepted = 1))
@@ -199,6 +201,8 @@ func (q *Queries) ListAvailableAccounts(ctx context.Context, arg ListAvailableAc
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.TransactionsRevision,
+			&i.Kind,
+			&i.NegativeLimit,
 		); err != nil {
 			return nil, err
 		}
@@ -214,7 +218,7 @@ func (q *Queries) ListAvailableAccounts(ctx context.Context, arg ListAvailableAc
 }
 
 const listDeletedAccounts = `-- name: ListDeletedAccounts :many
-SELECT id, currency_id, user_id, name, type, icon, is_deleted, created_at, updated_at, transactions_revision
+SELECT id, currency_id, user_id, name, type, icon, is_deleted, created_at, updated_at, transactions_revision, kind, negative_limit
 FROM accounts WHERE is_deleted = 1 ORDER BY id
 `
 
@@ -238,6 +242,8 @@ func (q *Queries) ListDeletedAccounts(ctx context.Context) ([]Account, error) {
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.TransactionsRevision,
+			&i.Kind,
+			&i.NegativeLimit,
 		); err != nil {
 			return nil, err
 		}
@@ -253,7 +259,7 @@ func (q *Queries) ListDeletedAccounts(ctx context.Context) ([]Account, error) {
 }
 
 const listWatchedAccounts = `-- name: ListWatchedAccounts :many
-SELECT a.id, a.currency_id, a.user_id, a.name, a.type, a.icon, a.is_deleted, a.created_at, a.updated_at, a.transactions_revision
+SELECT a.id, a.currency_id, a.user_id, a.name, a.type, a.icon, a.is_deleted, a.created_at, a.updated_at, a.transactions_revision, a.kind, a.negative_limit
 FROM accounts a
 WHERE a.is_deleted = 0
   AND (a.user_id = ?1 OR EXISTS (
@@ -288,6 +294,8 @@ func (q *Queries) ListWatchedAccounts(ctx context.Context, userID string) ([]Acc
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.TransactionsRevision,
+			&i.Kind,
+			&i.NegativeLimit,
 		); err != nil {
 			return nil, err
 		}
@@ -331,41 +339,66 @@ func (q *Queries) ReplaceAccountIcon(ctx context.Context, arg ReplaceAccountIcon
 	return result.RowsAffected()
 }
 
+const updateAccountKind = `-- name: UpdateAccountKind :exec
+UPDATE accounts SET kind = ?, negative_limit = ?, updated_at = ? WHERE id = ?
+`
+
+type UpdateAccountKindParams struct {
+	Kind          string
+	NegativeLimit *string
+	UpdatedAt     time.Time
+	ID            string
+}
+
+func (q *Queries) UpdateAccountKind(ctx context.Context, arg UpdateAccountKindParams) error {
+	_, err := q.db.ExecContext(ctx, updateAccountKind,
+		arg.Kind,
+		arg.NegativeLimit,
+		arg.UpdatedAt,
+		arg.ID,
+	)
+	return err
+}
+
 const upsertAccount = `-- name: UpsertAccount :exec
-INSERT INTO accounts (id, currency_id, user_id, name, type, icon, is_deleted, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO accounts (id, currency_id, user_id, name, type, icon, is_deleted, created_at, updated_at, kind, negative_limit)
+VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (id) DO UPDATE SET
     currency_id = excluded.currency_id,
     name        = excluded.name,
-    type        = excluded.type,
     icon        = excluded.icon,
     is_deleted  = excluded.is_deleted,
     updated_at  = excluded.updated_at
 `
 
 type UpsertAccountParams struct {
-	ID         string
-	CurrencyID string
-	UserID     string
-	Name       string
-	Type       int16
-	Icon       string
-	IsDeleted  bool
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
+	ID            string
+	CurrencyID    string
+	UserID        string
+	Name          string
+	Icon          string
+	IsDeleted     bool
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+	Kind          string
+	NegativeLimit *string
 }
 
+// type is retired and always 0. kind and negative_limit are written here only
+// on insert: UpdateAccountKind is their one later write, so a copy of the
+// account loaded before a kind change cannot bring the old kind back.
 func (q *Queries) UpsertAccount(ctx context.Context, arg UpsertAccountParams) error {
 	_, err := q.db.ExecContext(ctx, upsertAccount,
 		arg.ID,
 		arg.CurrencyID,
 		arg.UserID,
 		arg.Name,
-		arg.Type,
 		arg.Icon,
 		arg.IsDeleted,
 		arg.CreatedAt,
 		arg.UpdatedAt,
+		arg.Kind,
+		arg.NegativeLimit,
 	)
 	return err
 }

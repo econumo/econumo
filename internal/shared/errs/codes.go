@@ -33,6 +33,9 @@ const (
 	CodeAccountListEmpty           = "account.list_empty"
 	CodeAccountFolderListEmpty     = "account.folder_list_empty"
 	CodeAccountFolderAlreadyExists = "account.folder_already_exists"
+	CodeAccountKindInvalid         = "account.kind_invalid"
+	CodeAccountLimitNotAllowed     = "account.limit_not_allowed"
+	CodeAccountLimitInvalid        = "account.limit_invalid"
 
 	CodeBudgetNameLength                = "budget.name_length"
 	CodeBudgetEnvelopeNameLength        = "budget.envelope_name_length"
@@ -107,9 +110,13 @@ const (
 	CodeTransactionCategoryTypeMismatch = "transaction.category_type_mismatch"
 	CodeTransactionDayChanged           = "transaction.day_changed"
 	CodeTransactionCannotMove           = "transaction.cannot_move"
+	CodeTransactionStatementUnavailable = "transaction.statement_unavailable"
+	CodeTransactionStatementUnreadable  = "transaction.statement_unreadable"
+	CodeTransactionStatementUnsupported = "transaction.statement_unsupported"
 
 	CodeRecurringCompleted             = "recurring.completed"
 	CodeRecurringEndsBeforeNextPayment = "recurring.ends_before_next_payment"
+	CodeRecurringOccurrenceMoved       = "recurring.occurrence_moved"
 
 	CodeUserReportPeriodInvalid       = "user.report_period_invalid"
 	CodeUserLanguageInvalid           = "user.language_invalid"
@@ -176,12 +183,15 @@ const (
 	CodeAuthServerTooManyApps         = "authserver.too_many_apps"
 	CodeAuthServerAppBusy             = "authserver.app_busy"
 
-	CodeNotificationTelegramUnavailable = "notification.telegram_unavailable"
-	CodeNotificationSessionRequired     = "notification.session_required"
-	CodeNotificationPairingNotFound     = "notification.pairing_not_found"
-	CodeNotificationPairingCodeInvalid  = "notification.pairing_code_invalid"
-	CodeNotificationNotFound            = "notification.not_found"
-	CodeNotificationChannelUnsupported  = "notification.channel_unsupported"
+	CodeNotificationTelegramUnavailable   = "notification.telegram_unavailable"
+	CodeNotificationSessionRequired       = "notification.session_required"
+	CodeNotificationPairingNotFound       = "notification.pairing_not_found"
+	CodeNotificationPairingCodeInvalid    = "notification.pairing_code_invalid"
+	CodeNotificationNotFound              = "notification.not_found"
+	CodeNotificationChannelUnsupported    = "notification.channel_unsupported"
+	CodeNotificationDeviceSessionRequired = "notification.device_session_required"
+	CodeNotificationPushUnavailable       = "notification.push_unavailable"
+	CodeNotificationTestNotConnected      = "notification.test_not_connected"
 )
 
 var AllCodes = []string{
@@ -209,6 +219,9 @@ var AllCodes = []string{
 	CodeAccountListEmpty,
 	CodeAccountFolderListEmpty,
 	CodeAccountFolderAlreadyExists,
+	CodeAccountKindInvalid,
+	CodeAccountLimitNotAllowed,
+	CodeAccountLimitInvalid,
 
 	CodeBudgetNameLength,
 	CodeBudgetEnvelopeNameLength,
@@ -283,9 +296,13 @@ var AllCodes = []string{
 	CodeTransactionCategoryTypeMismatch,
 	CodeTransactionDayChanged,
 	CodeTransactionCannotMove,
+	CodeTransactionStatementUnavailable,
+	CodeTransactionStatementUnreadable,
+	CodeTransactionStatementUnsupported,
 
 	CodeRecurringCompleted,
 	CodeRecurringEndsBeforeNextPayment,
+	CodeRecurringOccurrenceMoved,
 
 	CodeUserReportPeriodInvalid,
 	CodeUserLanguageInvalid,
@@ -358,4 +375,7 @@ var AllCodes = []string{
 	CodeNotificationPairingCodeInvalid,
 	CodeNotificationNotFound,
 	CodeNotificationChannelUnsupported,
+	CodeNotificationDeviceSessionRequired,
+	CodeNotificationPushUnavailable,
+	CodeNotificationTestNotConnected,
 }
