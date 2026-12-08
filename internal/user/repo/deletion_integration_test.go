@@ -478,3 +478,17 @@ func TestDeletionRequestRepo(t *testing.T) {
 		t.Fatal("the deleted request must be gone")
 	}
 }
+
+func TestDeletionRepo_GetStateCarriesTheLanguage(t *testing.T) {
+	db := dbtest.New(t)
+	r := userrepo.NewDeletionRepo(db.Engine, db.TX)
+	u := seedUser(fixture.New(t, db), fixture.User{})
+	db.Exec(t, db.Rebind(`UPDATE users SET language = ? WHERE id = ?`), "uk", u)
+	st, err := r.GetState(context.Background(), vo.MustParseId(u))
+	if err != nil {
+		t.Fatalf("GetState: %v", err)
+	}
+	if st.Language != "uk" {
+		t.Fatalf("Language = %q, want uk", st.Language)
+	}
+}

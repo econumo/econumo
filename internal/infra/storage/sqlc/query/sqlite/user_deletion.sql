@@ -2,7 +2,7 @@
 -- users_deletion_requests codes. The three users columns are written only here.
 
 -- name: GetUserDeletionState :one
-SELECT deletion_marked_at, deletion_reason, last_active_at, created_at FROM users WHERE id = ?;
+SELECT deletion_marked_at, deletion_reason, last_active_at, created_at, language FROM users WHERE id = ?;
 
 -- name: MarkUserForDeletion :execrows
 UPDATE users SET deletion_marked_at = ?, deletion_reason = ? WHERE id = ? AND deletion_marked_at IS NULL;

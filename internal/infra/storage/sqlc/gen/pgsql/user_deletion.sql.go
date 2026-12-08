@@ -90,7 +90,7 @@ func (q *Queries) GetUserDeletionRequestByUser(ctx context.Context, userID strin
 
 const getUserDeletionState = `-- name: GetUserDeletionState :one
 
-SELECT deletion_marked_at, deletion_reason, last_active_at, created_at FROM users WHERE id = $1
+SELECT deletion_marked_at, deletion_reason, last_active_at, created_at, language FROM users WHERE id = $1
 `
 
 type GetUserDeletionStateRow struct {
@@ -98,6 +98,7 @@ type GetUserDeletionStateRow struct {
 	DeletionReason   string
 	LastActiveAt     *time.Time
 	CreatedAt        time.Time
+	Language         string
 }
 
 // See the sqlite sibling for the flow.
@@ -109,6 +110,7 @@ func (q *Queries) GetUserDeletionState(ctx context.Context, id string) (GetUserD
 		&i.DeletionReason,
 		&i.LastActiveAt,
 		&i.CreatedAt,
+		&i.Language,
 	)
 	return i, err
 }

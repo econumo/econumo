@@ -4547,6 +4547,20 @@ User C sees none of it.
 - [ ] `user:delete <email>` after the above: the partner's shared accounts and budgets are gone,
       transfers with them show as "Original transaction deleted: ..." on the same dates, and the
       partner's balances are unchanged.
+- [ ] Deleted notice, verified address: `user:mark-deleted` then `user:delete` (or the daily pass
+      after ECONUMO_USER_DELETION_DAYS) for a user whose email is verified: once the command
+      reports the deletion, exactly one email "Your Econumo account was deleted" reaches the
+      address the row held, in the user's language (English for an empty or unknown one),
+      greeting with no name, no code, no "Open Econumo" button or link, no CC. An operator's
+      `user:change-email` after the mark sends it to the new address. Running `user:delete`
+      again answers "not marked" and sends nothing more.
+- [ ] Deleted notice, unverified address (sign-up still behind ECONUMO_EMAIL_VERIFICATION): the
+      user is deleted as usual and no email is sent. A mark released by the household rule, or
+      cancelled by a sign-in, sends nothing either.
+- [ ] Deleted notice, send failure: with MAILER_DSN pointing at a server that refuses the
+      address, `user:delete` still succeeds and the daily pass still counts the user as wiped;
+      the log has one WARN "deletion: deleted notice failed" with `user_id` and `err_type`, never
+      the address; `/admin/deleted-users` lists the deletion exactly as without the failure.
 
 ## 12a. Connected apps (MCP OAuth)
 
@@ -5395,6 +5409,9 @@ Every item applies to both shells unless marked Windows; the Windows-only ones a
       browser tab on the app's address (no desktop key) lands on the sign-in
       page with the same "Your data was deleted." instead of the server's
       "scheduled for deletion" text.
+- [ ] "Delete my data" in the desktop app sends no "Your Econumo account was
+      deleted" email (the app has no mail setup; with MAILER_DSN unset nothing
+      about it is printed to the app's log either).
 - [ ] Another user who shared an account with the deleted one keeps their own
       accounts and transactions; a transfer between the two became a
       correction on the remaining user's account that keeps the description.

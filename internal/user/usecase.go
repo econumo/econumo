@@ -64,6 +64,7 @@ type Service struct {
 	deletionCfg           DeletionConfig
 	deletionSender        *mailer.DeletionSender
 	wiper                 DataWiper
+	txState               TxState
 }
 
 func NewService(
@@ -176,6 +177,15 @@ func (s *Service) SetDeletion(store DeletionStore, audit AuditLog, requests Dele
 }
 
 func (s *Service) SetDeletionSender(sender *mailer.DeletionSender) { s.deletionSender = sender }
+
+// TxState tells whether a context already carries a transaction.
+type TxState interface {
+	InTx(ctx context.Context) bool
+}
+
+// SetTxState lets a top-level wipe know its commit is final. Unset, every
+// wipe counts as nested and sends no deleted notice.
+func (s *Service) SetTxState(t TxState) { s.txState = t }
 
 // SetDataWiper installs the other features' part of a wipe. nil leaves the
 // wipe unwired, which the wipe reports as an error.

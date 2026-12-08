@@ -575,6 +575,8 @@ Specs: `2026-11-13-debts-on-elements-design.md` (the current model),
   the global wipe lock, the budget rows in id order, the user row, then the owned accounts.
   Every cross-feature step is a method on the owning feature, sequenced in
   `internal/server/glue_user_wipe.go`; partners keep their rows (transfers become corrections).
+- After a top-level wipe commits (`TxManager.InTx` read first; nested never sends), the row's
+  address gets `emails.data_deleted` only if it was verified; best effort, never in desktop mode.
 - `users_audit` (mark, cancel, deleted, lifetime re-grant) outlives the user row; billing reads
   deletions on `/admin/deleted-users`. `internal/test/wipeguard`: every foreign key to `users`
   cascades, and a user column without one is on its handled list.

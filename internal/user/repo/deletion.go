@@ -96,6 +96,7 @@ func (r *DeletionRepo) GetState(ctx context.Context, userID vo.Id) (model.Deleti
 		Reason:       model.DeletionReason(row.DeletionReason),
 		LastActiveAt: utcPtr(row.LastActiveAt),
 		CreatedAt:    row.CreatedAt.UTC(),
+		Language:     row.Language,
 	}, nil
 }
 

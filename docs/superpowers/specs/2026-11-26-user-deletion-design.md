@@ -34,8 +34,8 @@ lifetime-access customer get lifetime access back, once.
 - Cancelling subscriptions inside Econumo (billing does it from the poll; separate billing PR).
 - Carrying trials or time-limited access over to a new account.
 - Restoring data after a wipe. A wipe is final.
-- Reminder emails, a "deleted" email, a "restored" email. The only deletion email is the
-  inactivity notice (and the confirmation code of the self-service flow).
+- Reminder emails, a "restored" email. The deletion emails are the inactivity notice, the
+  confirmation code of the self-service flow and the deleted notice (see "The deleted notice").
 - Any new MCP tool. One additive field does show on `/mcp`: `list_connections` returns the
   same result as `get-connection-list`, so it carries `deletionMarkedAt` too.
 
@@ -546,6 +546,44 @@ the budget; the plan checks how such a debt's balance reads afterwards. All inte
 the same end state as the user disconnecting everyone and deleting everything by hand. Two
 partners who share with each other keep everything they share.
 
+### The deleted notice (added 2026-12-08)
+
+The product owner asked for a final email once an account is actually deleted. Settled in three
+review rounds:
+
+- **Recipient (D1)**: the address on the user row at wipe time, only when the row's
+  `email_verified` is true, both read under the wipe's row lock. Otherwise nothing is sent and
+  the wipe goes on. This accepts addresses verified only by the grandfathering migration
+  `20260721000000`, installs with verification off (every registration is created verified),
+  and an operator's `user:change-email` or a provider's address drift after the mark: the
+  notice follows the row's current address. Rejected alternative (review 2): proof bound to
+  the mark (self-service) and no notice where no such proof exists (inactive, operator,
+  grandfathered). It would leave out exactly the users who did not press a button themselves,
+  whom the product owner most wants told, and needs a new column invalidated on every address
+  change and cancellation, for a best-effort courtesy email. The message carries no claim about
+  who asked and no personal data, and that mailbox already receives the account's reset codes
+  and, on the inactivity path, the earlier and more alarming "scheduled for deletion" notice.
+- **When (D2)**: once per `Wipe` that ends `deleted` and owned the outermost transaction: the
+  daily job and `user:purge-deleted`, and `user:delete`. Never for `not_marked` or `released`,
+  never in desktop mode (its schedule erases without `Wipe`, and `user:delete` there sends
+  nothing either), and not at all without a deletion sender.
+- **Boundary (D3)**: `Wipe` reads `TxManager.InTx` before its own `WithTx`; an unwired port
+  counts as nested. Only a top-level wipe sends, after `WithTx` returned, so after the commit.
+  A wipe nested in a caller's transaction never sends, whatever that transaction does.
+- **Failure (D4)**: best effort, one attempt, no outbox and no retry, with a 30-second context
+  deadline (a bound only for transports that honour it; the send is inline, so a slow
+  transport delays the next user of a pass). A failure logs a WARN `deletion: deleted notice
+  failed` with `user_id` and `err_type` only, and changes nothing: the outcome, the pass's
+  counts, the CLI's result, the `deleted` audit row and `/admin/deleted-users` stay as they
+  would be without it. The language is the `users.language` of the same locked state read;
+  empty or unsupported reads as `en`.
+- **Text (D5)**: `emails.data_deleted` in all 11 catalogues: "Your Econumo account was
+  deleted" / "Your Econumo account has been deleted." / "This cannot be undone. No action is
+  needed." Anonymous greeting, no code, no app link or button, one recipient, no CC.
+- **Not included (D6)**: no email to the people the account shared with, no analytics event, no
+  setting or opt-out, no change to `/admin/deleted-users`, and no statement about data, backups,
+  billing or lifetime access in the email.
+
 ### When a wipe fails
 
 Nothing is half-applied. The job logs one ERROR per failed user (user id and an error type,
@@ -655,13 +693,14 @@ promise:
 
 - analytics events (a hashed user id and a synthetic host; never an email or a name);
 - what the user sent through the feedback form;
-- the mail provider's delivery logs;
+- the mail provider's delivery logs (the deleted notice is sent after the wipe, so a provider
+  may keep a delivery record of it);
 - billing's own records (billing learns of the wipe from the poll and applies its own rules);
 - database backups;
 - server logs. Econumo's own log lines carry ids only, with one exception: the console mail
   transport (the default when `MAILER_DSN` is empty) prints each message to stdout with its
-  recipient and body, so the deletion code email and the inactivity notice leave the address
-  in the container log.
+  recipient and body, so the deletion code email, the inactivity notice and the deleted
+  notice leave the address in the container log (or on the operator's terminal for the CLI).
 
 Browser data: the device that confirms the deletion signs out locally, which clears its
 caches. Other devices are signed out by their next refused request, but that path only drops

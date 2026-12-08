@@ -287,7 +287,8 @@ func (s *Service) ScheduleUserDeletion(ctx context.Context, userID vo.Id, req mo
 		if !desktop {
 			return nil
 		}
-		return s.eraseMarked(ctx, userID, model.DeletionReasonSelf)
+		_, eerr := s.eraseMarked(ctx, userID, model.DeletionReasonSelf)
+		return eerr
 	}); err != nil {
 		if errors.Is(err, invalid) {
 			attempt.keep()

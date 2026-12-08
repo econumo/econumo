@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/econumo/econumo/internal/model"
@@ -33,7 +34,12 @@ func (s *Service) Wipe(ctx context.Context, userID vo.Id, selectedMark *time.Tim
 	if s.wiper == nil {
 		return "", errors.New("wipe is not wired")
 	}
+	// Read before WithTx: inside it every context carries the transaction. A
+	// wipe nested in a caller's transaction cannot know whether that commits.
+	nested := s.txState == nil || s.txState.InTx(ctx)
 	var outcome WipeOutcome
+	var contact deletedContact
+	var lang string
 	err := s.tx.WithTx(ctx, func(ctx context.Context) error {
 		if err := s.lockForWipe(ctx, userID); err != nil {
 			return err
@@ -60,16 +66,42 @@ func (s *Service) Wipe(ctx context.Context, userID vo.Id, selectedMark *time.Tim
 				return nil
 			}
 		}
-		if err := s.eraseMarked(ctx, userID, st.Reason); err != nil {
+		c, err := s.eraseMarked(ctx, userID, st.Reason)
+		if err != nil {
 			return err
 		}
-		outcome = WipeDone
+		contact, lang, outcome = c, st.Language, WipeDone
 		return nil
 	})
 	if err != nil {
 		return "", err
 	}
+	if outcome == WipeDone && !nested {
+		s.sendDeletedNotice(ctx, userID, lang, contact)
+	}
 	return outcome, nil
+}
+
+// deletedContact is the wiped row's address, read under the wipe's lock.
+type deletedContact struct {
+	email    string
+	verified bool
+}
+
+const deletedNoticeTimeout = 30 * time.Second
+
+// sendDeletedNotice runs after the commit: best effort, one attempt, and a
+// failure changes nothing about the wipe. Only a verified address is written
+// to; desktop profiles have no mailbox to tell.
+func (s *Service) sendDeletedNotice(ctx context.Context, userID vo.Id, lang string, c deletedContact) {
+	if s.deletionSender == nil || s.deletionCfg.Desktop || !c.verified || c.email == "" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, deletedNoticeTimeout)
+	defer cancel()
+	if err := s.deletionSender.SendDataDeleted(ctx, lang, c.email); err != nil {
+		slog.Warn("deletion: deleted notice failed", "user_id", userID.String(), "err_type", failureReason(err))
+	}
 }
 
 // lockForWipe takes the wipe's locks in their order; first in the transaction.
@@ -88,26 +120,27 @@ func (s *Service) lockForWipe(ctx context.Context, userID vo.Id) error {
 }
 
 // eraseMarked deletes a user whose mark was established under lockForWipe's
-// locks, and records the deletion with the mark's reason.
-func (s *Service) eraseMarked(ctx context.Context, userID vo.Id, reason model.DeletionReason) error {
+// locks, records the deletion with the mark's reason, and returns the address
+// the row held.
+func (s *Service) eraseMarked(ctx context.Context, userID vo.Id, reason model.DeletionReason) (deletedContact, error) {
 	u, err := s.repo.GetByID(ctx, userID)
 	if err != nil {
-		return err
+		return deletedContact{}, err
 	}
 	email, err := s.encode.Decode(u.Email)
 	if err != nil {
-		return err
+		return deletedContact{}, err
 	}
 	lifetime := u.AccessLevel == model.AccessLevelFull && u.AccessUntil == nil
 	if err := s.wiper.Erase(ctx, userID); err != nil {
-		return err
+		return deletedContact{}, err
 	}
 	n, err := s.deletion.DeleteUser(ctx, userID)
 	if err != nil {
-		return err
+		return deletedContact{}, err
 	}
 	if n != 1 {
-		return fmt.Errorf("wipe: deleted %d user rows, want 1", n)
+		return deletedContact{}, fmt.Errorf("wipe: deleted %d user rows, want 1", n)
 	}
 	var hash *string
 	if lifetime {
@@ -117,7 +150,10 @@ func (s *Service) eraseMarked(ctx context.Context, userID vo.Id, reason model.De
 	// Read last: wipes are serialized by LockWipes, so deleted rows become
 	// visible in created_at order as long as the clock does not go back.
 	now := s.clock.Now()
-	return s.insertAudit(ctx, userID, model.AuditDeleted, deletedAuditDetails{Reason: reason, LifetimeAccess: lifetime}, hash, now)
+	if err := s.insertAudit(ctx, userID, model.AuditDeleted, deletedAuditDetails{Reason: reason, LifetimeAccess: lifetime}, hash, now); err != nil {
+		return deletedContact{}, err
+	}
+	return deletedContact{email: email, verified: u.EmailVerified}, nil
 }
 
 // AdminDelete is user:delete: wipes a marked user now, whatever the mark's age.

@@ -1,7 +1,7 @@
 -- See the sqlite sibling for the flow.
 
 -- name: GetUserDeletionState :one
-SELECT deletion_marked_at, deletion_reason, last_active_at, created_at FROM users WHERE id = $1;
+SELECT deletion_marked_at, deletion_reason, last_active_at, created_at, language FROM users WHERE id = $1;
 
 -- name: MarkUserForDeletion :execrows
 UPDATE users SET deletion_marked_at = $1, deletion_reason = $2 WHERE id = $3 AND deletion_marked_at IS NULL;

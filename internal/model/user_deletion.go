@@ -35,6 +35,7 @@ type DeletionState struct {
 	Reason       DeletionReason
 	LastActiveAt *time.Time
 	CreatedAt    time.Time
+	Language     string
 }
 
 type UserAuditEvent struct {
