@@ -711,16 +711,23 @@ it('the deep link is offered for ten minutes measured on this device', async () 
   await findAndOpenTelegram()
   await user.click(await screen.findByRole('button', { name: 'Connect Telegram' }))
   await screen.findByRole('link', { name: 'Open Telegram' })
+  // the row owns the link, so it keeps waiting with the sheet closed
+  await user.keyboard('{Escape}')
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  const row = screen.getByTestId('telegram-row')
   await act(async () => {
     await vi.advanceTimersByTimeAsync(9 * 60_000)
   })
-  expect(screen.getByRole('link', { name: 'Open Telegram' })).toBeInTheDocument()
+  expect(row).toHaveTextContent('Waiting for Telegram')
   await act(async () => {
     await vi.advanceTimersByTimeAsync(70_000)
   })
+  expect(row).toHaveTextContent('Not connected')
+  await findAndOpenTelegram()
   expect(screen.queryByRole('link', { name: 'Open Telegram' })).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Connect Telegram' })).toBeInTheDocument()
-})
+  // ten simulated minutes of the 2 s poll are some 300 mocked requests
+}, 15_000)
 
 it('renders the channel rows the server lists, in its order, and skips unknown providers', async () => {
   current = {
