@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/activity"
 	"github.com/econumo/econumo/internal/shared/datetime"
 	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/reqctx"
@@ -190,6 +191,7 @@ func (s *Service) updateTransaction(ctx context.Context, userID vo.Id, req model
 	}); err != nil {
 		return nil, err
 	}
+	activity.ReportCommitted(ctx, s.tx, activity.SubjectTransaction, id)
 
 	item, err := s.toResult(ctx, updated, labelIDStrings(updated.LabelIDs))
 	if err != nil {

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/econumo/econumo/internal/infra/i18n"
+	"github.com/econumo/econumo/internal/shared/activity"
 	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/reqctx"
 	"github.com/econumo/econumo/internal/shared/vo"
@@ -21,6 +22,7 @@ func UserID(ctx context.Context) (vo.Id, error) {
 	id, ok := middleware.UserIDFromCtx(ctx)
 	if !ok {
 		slog.ErrorContext(ctx, "mcp user missing from context")
+		activity.MarkFailed(ctx)
 		return vo.Id{}, structuredErr(ctx, errPayload{Message: "Internal error"})
 	}
 	return id, nil
@@ -77,6 +79,7 @@ func MapErr(ctx context.Context, err error) error {
 		return structuredErr(ctx, errPayload{Message: v.Msg})
 	}
 	slog.ErrorContext(ctx, "mcp internal error", slog.Any("err", err))
+	activity.MarkFailed(ctx)
 	return structuredErr(ctx, errPayload{Message: "Internal error"})
 }
 

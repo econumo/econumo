@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/activity"
 	"github.com/econumo/econumo/internal/shared/datetime"
 	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/reqctx"
@@ -143,6 +144,7 @@ func (s *Service) CreateAccount(ctx context.Context, userID vo.Id, req model.Cre
 	}); err != nil {
 		return nil, err
 	}
+	activity.ReportCommitted(ctx, s.tx, activity.SubjectAccount, id)
 
 	// Build the result outside the write tx (reads on the pool see the committed
 	// rows). Returns {item} ONLY (no accounts list).

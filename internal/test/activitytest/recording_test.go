@@ -1,0 +1,409 @@
+package activitytest
+
+import (
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/econumo/econumo/internal/shared/vo"
+	"github.com/econumo/econumo/internal/test/apiparity"
+	"github.com/econumo/econumo/internal/test/dbtest"
+	"github.com/econumo/econumo/internal/test/fixture"
+)
+
+func TestMain(m *testing.M) {
+	slog.SetDefault(slog.New(slog.DiscardHandler))
+	os.Exit(m.Run())
+}
+
+type row struct {
+	UserID, ClientID, GrantID, AppName string
+	Subject, Verb, Kind, Outcome       string
+	Count                              int
+	ResourceType, ResourceID, FoldKey  sql.NullString
+}
+
+func (r row) action() string { return r.Subject + "/" + r.Verb + "/" + r.Kind + "/" + r.Outcome }
+
+func newHarness(t *testing.T) (*apiparity.Harness, *dbtest.DB) {
+	t.Helper()
+	db := dbtest.New(t)
+	return apiparity.NewHarness(t, db, apiparity.WithActivity()), db
+}
+
+// rows flushes the recorder and returns every app_activity row in id order:
+// no filter, so a second record of the same request cannot hide.
+func rows(t *testing.T, h *apiparity.Harness, db *dbtest.DB) []row {
+	t.Helper()
+	h.FlushActivity(t)
+	q := db.Rebind(`SELECT user_id, client_id, grant_id, app_name, subject, verb, kind, outcome, count,
+		resource_type, resource_id, fold_key FROM app_activity ORDER BY id`)
+	rs, err := db.Raw.Query(q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rs.Close()
+	var out []row
+	for rs.Next() {
+		var r row
+		if err := rs.Scan(&r.UserID, &r.ClientID, &r.GrantID, &r.AppName, &r.Subject, &r.Verb, &r.Kind, &r.Outcome,
+			&r.Count, &r.ResourceType, &r.ResourceID, &r.FoldKey); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, r)
+	}
+	if err := rs.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func post(t *testing.T, h *apiparity.Harness, token, path string, body any) (int, []byte) {
+	t.Helper()
+	return h.Call(t, http.MethodPost, path, token, body)
+}
+
+func postMCP(t *testing.T, h *apiparity.Harness, token, body string) (int, string) {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodPost, h.URL()+"/mcp", strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resp.StatusCode, string(raw)
+}
+
+func toolCall(name, args string) string {
+	return `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"` + name + `","arguments":` + args + `}}`
+}
+
+func itemID(t *testing.T, body []byte) string {
+	t.Helper()
+	var out struct {
+		Data struct {
+			Item struct {
+				ID string `json:"id"`
+			} `json:"item"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(body, &out); err != nil || out.Data.Item.ID == "" {
+		t.Fatalf("no data.item.id in %s (%v)", body, err)
+	}
+	return out.Data.Item.ID
+}
+
+func expense(accountID, description string) map[string]any {
+	return map[string]any{"id": vo.NewId().String(), "type": "expense", "amount": "5.00", "accountId": accountID,
+		"categoryId": apiparity.CatFood, "date": "2024-04-04 10:00:00", "description": description}
+}
+
+func wantStatus(t *testing.T, label string, got, want int, body []byte) {
+	t.Helper()
+	if got != want {
+		t.Fatalf("%s: status %d, want %d: %s", label, got, want, body)
+	}
+}
+
+func TestActivityRecording_RESTWriteToken(t *testing.T) {
+	h, db := newHarness(t)
+	apiparity.SeedAppWriteTokens(t, h)
+
+	status, body := post(t, h, apiparity.AppWriteToken, "/api/v1/transaction/create-transaction", expense(apiparity.OwnerAccount, "coffee"))
+	wantStatus(t, "create-transaction", status, 200, body)
+	txID := itemID(t, body)
+
+	got := rows(t, h, db)
+	if len(got) != 1 {
+		t.Fatalf("want exactly one row, got %+v", got)
+	}
+	r := got[0]
+	if r.UserID != apiparity.OwnerID || r.ClientID != apiparity.AppGlobalClientID || r.GrantID != apiparity.AppWriteGrantID ||
+		r.AppName != "Notes" || r.action() != "transaction/added/write/ok" || r.Count != 1 ||
+		r.ResourceType.String != "transaction" || r.ResourceID.String != txID || r.FoldKey.Valid {
+		t.Fatalf("unexpected row %+v (transaction %s)", r, txID)
+	}
+}
+
+func TestActivityRecording_RESTCreateAccountResource(t *testing.T) {
+	h, db := newHarness(t)
+	apiparity.SeedAppWriteTokens(t, h)
+
+	status, body := post(t, h, apiparity.AppWriteToken, "/api/v1/account/create-account", map[string]any{
+		"id": vo.NewId().String(), "name": "Travel", "icon": "bank", "currencyId": apiparity.USD, "folderId": apiparity.OwnerFolder})
+	wantStatus(t, "create-account", status, 200, body)
+	accountID := itemID(t, body)
+
+	got := rows(t, h, db)
+	if len(got) != 1 || got[0].action() != "account/added/write/ok" ||
+		got[0].ResourceType.String != "account" || got[0].ResourceID.String != accountID {
+		t.Fatalf("want one account/added row naming %s, got %+v", accountID, got)
+	}
+}
+
+func TestActivityRecording_SessionAndPATNotRecorded(t *testing.T) {
+	h, db := newHarness(t)
+
+	status, body := post(t, h, apiparity.OwnerToken, "/api/v1/transaction/create-transaction", expense(apiparity.OwnerAccount, "lunch"))
+	wantStatus(t, "session create-transaction", status, 200, body)
+	h.Call(t, http.MethodGet, "/api/v1/account/get-account-list", apiparity.OwnerToken, nil)
+	h.Call(t, http.MethodGet, "/api/v1/account/get-account-list", apiparity.IngestToken, nil)
+	h.Call(t, http.MethodPost, "/api/v1/import/ingest-apple-wallet-event", apiparity.IngestToken, map[string]any{})
+
+	if got := rows(t, h, db); len(got) != 0 {
+		t.Fatalf("sessions and personal tokens are not app activity, got %+v", got)
+	}
+}
+
+func TestActivityRecording_MCPToolCalls(t *testing.T) {
+	h, db := newHarness(t)
+	apiparity.SeedMCPToken(t, h)
+
+	for _, body := range []string{
+		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}`,
+		`{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}`,
+	} {
+		if status, out := postMCP(t, h, apiparity.MCPToken, body); status != 200 {
+			t.Fatalf("protocol request: %d %s", status, out)
+		}
+	}
+	if status, out := postMCP(t, h, apiparity.MCPToken, toolCall("list_accounts", `{}`)); status != 200 || strings.Contains(out, `"isError":true`) {
+		t.Fatalf("list_accounts: %d %s", status, out)
+	}
+	if status, out := postMCP(t, h, apiparity.MCPToken, toolCall("create_category", `{"name":"MCP Category","type":"expense","icon":"coffee"}`)); status != 200 || strings.Contains(out, `"isError":true`) {
+		t.Fatalf("create_category: %d %s", status, out)
+	}
+	_, unarchive := postMCP(t, h, apiparity.MCPToken, toolCall("set_category_archived", `{"id":"`+apiparity.CatFood+`","archived":false}`))
+	unarchiveOutcome := "ok"
+	if strings.Contains(unarchive, `"isError":true`) {
+		unarchiveOutcome = "refused"
+	}
+
+	got := rows(t, h, db)
+	want := []string{"account/read/read/ok", "category/added/write/ok", "category/unarchived/write/" + unarchiveOutcome}
+	if len(got) != len(want) {
+		t.Fatalf("want exactly %d rows (protocol traffic and the HTTP level record nothing), got %+v", len(want), got)
+	}
+	for i, r := range got {
+		if r.action() != want[i] || r.ClientID != apiparity.OAuthClientID || r.GrantID != apiparity.OAuthGrantID ||
+			r.AppName != "Claude" || r.UserID != apiparity.OwnerID {
+			t.Fatalf("row %d: got %+v, want %s", i, r, want[i])
+		}
+	}
+}
+
+func TestActivityRecording_MCPWriteTokenRefused(t *testing.T) {
+	h, db := newHarness(t)
+	apiparity.SeedAppWriteTokens(t, h)
+
+	if status, out := postMCP(t, h, apiparity.AppWriteToken, toolCall("list_accounts", `{}`)); status != 401 {
+		t.Fatalf("a write token on /mcp: %d %s", status, out)
+	}
+	got := rows(t, h, db)
+	if len(got) != 1 || got[0].action() != "request/denied/write/refused" || got[0].ResourceType.Valid || got[0].ResourceID.Valid {
+		t.Fatalf("want one generic refused row without a resource, got %+v", got)
+	}
+}
+
+func TestActivityRecording_SharedAccountIsolation(t *testing.T) {
+	h, db := newHarness(t)
+	apiparity.SeedAppWriteTokens(t, h)
+
+	// The owner's categories are not the shared account's: no category.
+	shared := expense(apiparity.SharedAccount, "shared")
+	delete(shared, "categoryId")
+	status, body := post(t, h, apiparity.AppWriteToken, "/api/v1/transaction/create-transaction", shared)
+	wantStatus(t, "create on the shared account", status, 200, body)
+
+	got := rows(t, h, db)
+	if len(got) != 1 || got[0].UserID != apiparity.OwnerID || got[0].action() != "transaction/added/write/ok" {
+		t.Fatalf("the row belongs to the token's user, got %+v", got)
+	}
+	for _, r := range got {
+		if r.UserID == apiparity.GuestID {
+			t.Fatalf("the account owner must not get the app's row: %+v", r)
+		}
+	}
+}
+
+func TestActivityRecording_BulkWriteHasNoResource(t *testing.T) {
+	h, db := newHarness(t)
+	apiparity.SeedMCPToken(t, h)
+
+	args := fmt.Sprintf(`{"ids":["%s","%s"],"tag_id":"%s"}`, apiparity.Txn1, apiparity.Txn2, apiparity.TagWork)
+	if status, out := postMCP(t, h, apiparity.MCPToken, toolCall("bulk_update_transactions", args)); status != 200 || strings.Contains(out, `"isError":true`) {
+		t.Fatalf("bulk_update_transactions: %d %s", status, out)
+	}
+	got := rows(t, h, db)
+	if len(got) != 1 || got[0].Subject != "transaction" || got[0].Outcome != "ok" || got[0].ResourceType.Valid || got[0].ResourceID.Valid {
+		t.Fatalf("a bulk write names no single resource, got %+v", got)
+	}
+}
+
+func TestActivityRecording_NoOpMoveReportsNothing(t *testing.T) {
+	h, db := newHarness(t)
+	apiparity.SeedAppWriteTokens(t, h)
+	guestPrivate := fixture.New(t, db).Account(fixture.Account{UserID: apiparity.GuestID, CurrencyID: apiparity.USD, Name: "Guest only"})
+
+	for _, id := range []string{vo.NewId().String(), guestPrivate} {
+		status, body := post(t, h, apiparity.AppWriteToken, "/api/v1/account/move-account",
+			map[string]any{"id": id, "afterId": nil, "folderId": apiparity.OwnerFolder})
+		wantStatus(t, "move-account "+id, status, 200, body)
+	}
+	status, body := post(t, h, apiparity.AppWriteToken, "/api/v1/account/move-account",
+		map[string]any{"id": apiparity.OwnerAccount, "afterId": nil, "folderId": apiparity.OwnerFolder})
+	wantStatus(t, "move-account own", status, 200, body)
+
+	got := rows(t, h, db)
+	if len(got) != 3 {
+		t.Fatalf("want three rows, got %+v", got)
+	}
+	for i, r := range got[:2] {
+		if r.action() != "account/moved/write/ok" || r.ResourceType.Valid || r.ResourceID.Valid {
+			t.Fatalf("row %d: a move of an account the caller cannot see names nothing, got %+v", i, r)
+		}
+	}
+	if got[2].ResourceType.String != "account" || got[2].ResourceID.String != apiparity.OwnerAccount {
+		t.Fatalf("a real move names its account, got %+v", got[2])
+	}
+}
+
+func TestActivityRecording_RefusedGuessedIDHasNoResource(t *testing.T) {
+	h, db := newHarness(t)
+	apiparity.SeedAppWriteTokens(t, h)
+	guestPrivate := fixture.New(t, db).Account(fixture.Account{UserID: apiparity.GuestID, CurrencyID: apiparity.USD, Name: "Guest only"})
+
+	update := expense(apiparity.OwnerAccount, "x")
+	update["id"] = vo.NewId().String()
+	status, body := post(t, h, apiparity.AppWriteToken, "/api/v1/transaction/update-transaction", update)
+	if status == 200 {
+		t.Fatalf("update of a guessed transaction id must be refused: %s", body)
+	}
+	status, body = post(t, h, apiparity.AppWriteToken, "/api/v1/account/delete-account", map[string]any{"id": guestPrivate})
+	if status == 200 {
+		t.Fatalf("delete of another user's private account must be refused: %s", body)
+	}
+	status, body = post(t, h, apiparity.AppWriteToken, "/api/v1/transaction/delete-transaction", map[string]any{"id": vo.NewId().String()})
+	if status == 200 {
+		t.Fatalf("delete of a guessed transaction id must be refused: %s", body)
+	}
+
+	got := rows(t, h, db)
+	if len(got) != 3 {
+		t.Fatalf("want three rows, got %+v", got)
+	}
+	for i, r := range got {
+		if r.Outcome != "refused" || r.ResourceType.Valid || r.ResourceID.Valid {
+			t.Fatalf("row %d: a refused write names nothing, got %+v", i, r)
+		}
+	}
+}
+
+func TestActivityRecording_DeleteAccountVerbs(t *testing.T) {
+	h, db := newHarness(t)
+	apiparity.SeedAppWriteTokens(t, h)
+
+	status, body := post(t, h, apiparity.AppWriteToken, "/api/v1/account/delete-account", map[string]any{"id": apiparity.SharedAccount})
+	wantStatus(t, "delete the shared account", status, 200, body)
+	status, body = post(t, h, apiparity.AppWriteToken, "/api/v1/account/delete-account", map[string]any{"id": apiparity.AppOwnerPrivateAccount})
+	wantStatus(t, "delete an own account", status, 200, body)
+
+	got := rows(t, h, db)
+	if len(got) != 2 {
+		t.Fatalf("want two rows, got %+v", got)
+	}
+	if got[0].action() != "account/removed/write/ok" || got[0].ResourceID.String != apiparity.SharedAccount || got[0].ResourceType.String != "account" {
+		t.Fatalf("a member's delete removes their access, got %+v", got[0])
+	}
+	if got[1].action() != "account/deleted/write/ok" || got[1].ResourceID.String != apiparity.AppOwnerPrivateAccount || got[1].ResourceType.String != "account" {
+		t.Fatalf("the owner's delete deletes, got %+v", got[1])
+	}
+}
+
+func TestActivityRecording_NoContentReachesRows(t *testing.T) {
+	h, db := newHarness(t)
+	apiparity.SeedAppWriteTokens(t, h)
+	apiparity.SeedMCPToken(t, h)
+	const marker = "SECRET-MARKER"
+
+	post(t, h, apiparity.AppWriteToken, "/api/v1/transaction/create-transaction", expense(apiparity.OwnerAccount, marker+" 12.34"))
+	post(t, h, apiparity.AppWriteToken, "/api/v1/category/create-category",
+		map[string]any{"id": vo.NewId().String(), "name": marker + " cat", "type": "expense", "icon": "bank"})
+	post(t, h, apiparity.AppWriteToken, "/api/v1/import/create-source?note="+marker, map[string]any{"name": marker})
+	invalid := expense(apiparity.OwnerAccount, marker)
+	invalid["type"] = marker
+	post(t, h, apiparity.AppWriteToken, "/api/v1/transaction/create-transaction", invalid)
+	postMCP(t, h, apiparity.MCPToken, toolCall("create_category", `{"name":"`+marker+` tool","type":"expense","icon":"coffee"}`))
+
+	got := rows(t, h, db)
+	if len(got) != 5 {
+		t.Fatalf("want five rows, got %+v", got)
+	}
+	for i, r := range got {
+		text := strings.Join([]string{r.UserID, r.ClientID, r.GrantID, r.AppName, r.Subject, r.Verb, r.Kind, r.Outcome,
+			r.ResourceType.String, r.ResourceID.String, r.FoldKey.String}, "|")
+		if strings.Contains(text, marker) {
+			t.Fatalf("row %d carries request content: %s", i, text)
+		}
+		if r.Outcome != "ok" && (r.ResourceType.Valid || r.ResourceID.Valid) {
+			t.Fatalf("row %d: a denied or refused row names nothing, got %+v", i, r)
+		}
+	}
+	if got[2].action() != "request/denied/write/refused" {
+		t.Fatalf("the denied route is the generic action, got %+v", got[2])
+	}
+	if got[3].action() != "transaction/added/write/refused" {
+		t.Fatalf("an invalid body keeps the route's action, refused, got %+v", got[3])
+	}
+}
+
+func TestActivityRecording_ReconcileReplaceIsChanged(t *testing.T) {
+	h, db := newHarness(t)
+	apiparity.SeedAppWriteTokens(t, h)
+	day := func(offset int) string { return apiparity.ClockTime.AddDate(0, 0, offset).Format("2006-01-02") }
+
+	status, body := post(t, h, apiparity.OwnerToken, "/api/v1/debt/create-debt",
+		map[string]any{"budgetId": apiparity.Budget, "elementId": apiparity.CatFood, "payment": "105", "schedule": "weekly"})
+	wantStatus(t, "create-debt", status, 200, body)
+	var created struct {
+		Data struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(body, &created); err != nil || created.Data.ID == "" {
+		t.Fatalf("no debt id in %s", body)
+	}
+	status, body = post(t, h, apiparity.OwnerToken, "/api/v1/debt/update-debt", map[string]any{"id": created.Data.ID,
+		"amountBorrowed": "300", "startDate": day(-14), "lastPaymentDate": day(7)})
+	wantStatus(t, "set up the debt", status, 200, body)
+
+	for _, balance := range []string{"200", "190"} {
+		status, body = post(t, h, apiparity.AppWriteToken, "/api/v1/debt/reconcile-debt",
+			map[string]any{"id": created.Data.ID, "balance": balance, "balanceDate": day(-3)})
+		wantStatus(t, "reconcile "+balance, status, 200, body)
+	}
+
+	got := rows(t, h, db)
+	if len(got) != 2 || got[0].action() != "debt_statement/added/write/ok" || got[1].action() != "debt_statement/changed/write/ok" {
+		t.Fatalf("want added then changed, got %+v", got)
+	}
+	if got[0].ResourceType.Valid || got[1].ResourceType.Valid {
+		t.Fatalf("a statement names no resource, got %+v", got)
+	}
+}

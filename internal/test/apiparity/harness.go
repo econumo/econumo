@@ -27,6 +27,7 @@ import (
 	"testing"
 	"time"
 
+	appauthserver "github.com/econumo/econumo/internal/authserver"
 	"github.com/econumo/econumo/internal/config"
 	appimports "github.com/econumo/econumo/internal/imports"
 	"github.com/econumo/econumo/internal/infra/mailer"
@@ -79,6 +80,8 @@ type Harness struct {
 	db     *dbtest.DB
 	mail   *recordingMailer
 	minted map[string]string // userID -> raw session token minted by Token()
+	// activity is the server's recorder, kept only WithActivity.
+	activity *appauthserver.ActivityRecorder
 
 	// Observe, when set, runs with phase "before" and "after" around every
 	// request this harness (or mcpparity on its behalf) sends, labelled
@@ -181,7 +184,17 @@ func NewHarness(t *testing.T, db *dbtest.DB, opts ...HarnessOption) *Harness {
 		seams.Telegram = telegram.NewFake(bot)
 		seams.TelegramBot = &bot
 	}
-	handler := server.BuildAPI(cfg, db.Raw, seams)
+	var handler http.Handler
+	var recorder *appauthserver.ActivityRecorder
+	if hc.activity {
+		api, _, workers, err := server.Build(cfg, db.Raw, seams)
+		if err != nil {
+			t.Fatal(err)
+		}
+		handler, recorder = api, workers.Activity
+	} else {
+		handler = server.BuildAPI(cfg, db.Raw, seams)
+	}
 	srv := httptest.NewServer(handler)
 	t.Cleanup(srv.Close)
 
@@ -191,13 +204,14 @@ func NewHarness(t *testing.T, db *dbtest.DB, opts ...HarnessOption) *Harness {
 	client := srv.Client()
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 
-	return &Harness{srv: srv, client: client, engine: db.Engine, clock: clk, db: db, mail: rec, minted: map[string]string{}}
+	return &Harness{srv: srv, client: client, engine: db.Engine, clock: clk, db: db, mail: rec, minted: map[string]string{},
+		activity: recorder}
 }
 
 // ParityBot is the bot a WithTelegram harness reports as known.
 var ParityBot = telegram.Bot{ID: 4242, Username: "econumo_parity_bot"}
 
-type harnessConfig struct{ telegram, appsUserInstallOff bool }
+type harnessConfig struct{ telegram, appsUserInstallOff, activity bool }
 
 // HarnessOption adjusts what NewHarness builds for one scenario.
 type HarnessOption func(*harnessConfig)
@@ -205,6 +219,21 @@ type HarnessOption func(*harnessConfig)
 // WithTelegram gives the server a fake Telegram client and a known bot, so
 // connecting a chat is available. Without it the harness has no bot at all.
 func WithTelegram() HarnessOption { return func(c *harnessConfig) { c.telegram = true } }
+
+// WithActivity keeps the server's activity recorder (never started) so a test
+// can flush what its requests recorded with FlushActivity.
+func WithActivity() HarnessOption { return func(c *harnessConfig) { c.activity = true } }
+
+// FlushActivity writes everything the recorder holds; it needs WithActivity.
+func (h *Harness) FlushActivity(t *testing.T) {
+	t.Helper()
+	if h.activity == nil {
+		t.Fatal("FlushActivity needs a harness built WithActivity")
+	}
+	if err := h.activity.Flush(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+}
 
 // WithAppsUserInstallOff turns installing apps by their address off.
 func WithAppsUserInstallOff() HarnessOption {

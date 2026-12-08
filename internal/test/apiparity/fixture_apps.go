@@ -33,6 +33,11 @@ const (
 	AppReadonlyWriteToken   = "eco_oat_readonly-app-write-token-000000000000000000"
 	AppReadonlyWriteTokenID = "cccccccc-cccc-cccc-cccc-cccccccccccc"
 
+	// An mcp-scope OAuth access token of the owner on the base seed's grant
+	// (client "Claude"), for the scenarios that record MCP tool calls.
+	MCPToken   = "eco_oat_owner-mcp-token-000000000000000000000000000"
+	MCPTokenID = "dddddddd-dddd-dddd-dddd-dddddddddddd"
+
 	// An owner account in no budget: the account an app would add to share it.
 	AppOwnerPrivateAccount = "a0000000-0000-0000-0000-000000000003"
 )
@@ -106,4 +111,14 @@ func SeedAppWriteTokens(t *testing.T, h *Harness) {
 	f.Account(fixture.Account{ID: AppOwnerPrivateAccount, UserID: OwnerID, CurrencyID: USD, Name: "Private"})
 	f.AccountInFolder(OwnerFolder, AppOwnerPrivateAccount)
 	f.AccountOption(AppOwnerPrivateAccount, OwnerID, 1)
+}
+
+// SeedMCPToken adds MCPToken: an mcp-scope access token of the owner on
+// OAuthGrantID.
+func SeedMCPToken(t *testing.T, h *Harness) {
+	t.Helper()
+	exp := ClockTime.AddDate(1, 0, 0)
+	fixture.New(t, h.db).AccessToken(fixture.AccessToken{ID: MCPTokenID, UserID: OwnerID, Kind: model.TokenKindOAuth,
+		TokenHash: appuser.HashAccessToken(MCPToken), Name: "Claude", Scope: string(model.TokenScopeMCP),
+		ExpiresAt: &exp, GrantID: OAuthGrantID})
 }

@@ -261,3 +261,74 @@ func TestReportResource_InvalidDropped(t *testing.T) {
 		t.Fatalf("an invalid report never reaches a call, got %q %q", typ, got)
 	}
 }
+
+// fakeTx stands in for the transaction manager: active says whether the
+// caller is inside an enclosing transaction, hooks holds what AfterCommit
+// registered (keyed like the real one) until the test commits or rolls back.
+type fakeTx struct {
+	active bool
+	keys   []any
+	hooks  []func(context.Context)
+}
+
+func (f *fakeTx) AfterCommit(_ context.Context, key any, fn func(context.Context)) bool {
+	if !f.active {
+		return false
+	}
+	for _, k := range f.keys {
+		if k == key {
+			return true
+		}
+	}
+	f.keys = append(f.keys, key)
+	f.hooks = append(f.hooks, fn)
+	return true
+}
+
+func (f *fakeTx) commit(ctx context.Context) {
+	for _, fn := range f.hooks {
+		fn(ctx)
+	}
+}
+
+func TestReportCommitted_OutermostReportsAtOnce(t *testing.T) {
+	ctx, e := activity.With(context.Background())
+	id := vo.NewId()
+	activity.ReportCommitted(ctx, &fakeTx{}, activity.SubjectAccount, id)
+	if typ, got := e.Resource(); typ != activity.SubjectAccount || got != id.String() {
+		t.Fatalf("with no enclosing transaction the write is committed, got %q %q", typ, got)
+	}
+}
+
+func TestReportCommitted_NestedWaitsForTheOuterCommit(t *testing.T) {
+	ctx, e := activity.With(context.Background())
+	id := vo.NewId()
+	tx := &fakeTx{active: true}
+	activity.ReportCommitted(ctx, tx, activity.SubjectTransaction, id)
+	if typ, got := e.Resource(); typ != "" || got != "" {
+		t.Fatalf("an enclosing transaction may still roll back, got %q %q", typ, got)
+	}
+	tx.commit(ctx)
+	if typ, got := e.Resource(); typ != activity.SubjectTransaction || got != id.String() {
+		t.Fatalf("the outer commit reports it, got %q %q", typ, got)
+	}
+}
+
+func TestReportCommitted_NestedTwoDifferentClear(t *testing.T) {
+	ctx, e := activity.With(context.Background())
+	tx := &fakeTx{active: true}
+	activity.ReportCommitted(ctx, tx, activity.SubjectTransaction, vo.NewId())
+	activity.ReportCommitted(ctx, tx, activity.SubjectTransaction, vo.NewId())
+	tx.commit(ctx)
+	if typ, got := e.Resource(); typ != "" || got != "" {
+		t.Fatalf("two different writes in one transaction name no resource, got %q %q", typ, got)
+	}
+}
+
+func TestReportCommitted_UnknownRunnerReportsNothing(t *testing.T) {
+	ctx, e := activity.With(context.Background())
+	activity.ReportCommitted(ctx, struct{}{}, activity.SubjectAccount, vo.NewId())
+	if typ, got := e.Resource(); typ != "" || got != "" {
+		t.Fatalf("a runner that cannot tell a commit reports nothing, got %q %q", typ, got)
+	}
+}

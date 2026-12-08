@@ -89,7 +89,7 @@ func TestAddTool_PanicsOnMismatch(t *testing.T) {
 
 func TestAddTool_ToolsListUnchanged(t *testing.T) {
 	list := func(register webmcp.Register) string {
-		ts := httptest.NewServer(webmcp.NewHandler(webmcp.Compose(register)))
+		ts := httptest.NewServer(webmcp.NewHandler(webmcp.Compose(register), nil))
 		defer ts.Close()
 		_, out := rpc(t, ts.URL, `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}`)
 		return string(mustJSON(t, out))

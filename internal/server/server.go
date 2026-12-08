@@ -757,10 +757,11 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		transactionmcp.Register(transactionSvc),
 		labelmcp.Register(labelReadSvc, labelSvc),
 	)
+	activityRecorder := appauthserver.NewActivityRecorder(authserverrepo.NewActivityRepo(cfg.DatabaseDriver, txm), clk, appauthserver.ActivityRecorderOptions{})
 	mcpHandler := middleware.Chain(
 		middleware.AuthWith(authn, middleware.AuthOptions{Challenge: oauthhttp.Challenge(authSrv), AllowMCPScope: authSrv.Enabled()}),
 		timezoneFallback(userSvc),
-	)(webmcp.NewHandler(mcpRegister))
+	)(webmcp.NewHandler(mcpRegister, activityRecorder))
 
 	// The SPA is always embedded in the binary. The served econumo-config.js
 	// reports the running binary's version as VERSION; ECONUMO_VERSION only
@@ -782,7 +783,6 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		authSrv.SetAppOriginsChanged(originCache.Invalidate)
 		appOrigins = originCache
 	}
-	activityRecorder := appauthserver.NewActivityRecorder(authserverrepo.NewActivityRepo(cfg.DatabaseDriver, txm), clk, appauthserver.ActivityRecorderOptions{})
 	return router.New(router.Deps{
 		Cfg:                cfg,
 		MCPURL:             mcpURL,

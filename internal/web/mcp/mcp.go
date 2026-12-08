@@ -10,6 +10,8 @@ import (
 	"runtime/debug"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/econumo/econumo/internal/shared/activity"
 )
 
 type Register func(*sdk.Server)
@@ -34,12 +36,15 @@ const instructions = "Econumo personal bookkeeping and budgeting server. It reco
 	"and full budget structure (folders, envelopes, limits, moves) with create_account and the " +
 	"budget write tools. Amounts are decimal strings; ids are UUIDs from the list_* tools."
 
-func NewHandler(register Register) http.Handler {
+// NewHandler builds the MCP edge. A nil sink records nothing; the tool panic
+// recovery stays either way.
+func NewHandler(register Register, sink activity.Sink) http.Handler {
 	srv := sdk.NewServer(
 		&sdk.Implementation{Name: "econumo", Version: serverVersion()},
 		&sdk.ServerOptions{Instructions: instructions},
 	)
 	register(srv)
+	srv.AddReceivingMiddleware(toolActivity(sink))
 	addPrompts(srv)
 	return sdk.NewStreamableHTTPHandler(
 		func(*http.Request) *sdk.Server { return srv },

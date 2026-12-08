@@ -232,6 +232,32 @@ func ReportResource(ctx context.Context, typ Subject, id vo.Id) {
 	}
 }
 
+type afterCommitter interface {
+	AfterCommit(ctx context.Context, key any, fn func(ctx context.Context)) bool
+}
+
+type committedKey struct {
+	typ Subject
+	id  string
+}
+
+// ReportCommitted reports the resource once the write is durable. Call it
+// right after the use case's WithTx returned nil: with no enclosing
+// transaction that write is committed and the report is immediate; inside a
+// caller's transaction (an import or a recurring post wrapping the use case)
+// it waits for that transaction's commit and is lost on its rollback. A
+// runner that cannot tell reports nothing.
+func ReportCommitted(ctx context.Context, tx any, typ Subject, id vo.Id) {
+	ac, ok := tx.(afterCommitter)
+	if !ok {
+		return
+	}
+	if ac.AfterCommit(ctx, committedKey{typ, id.String()}, func(ctx context.Context) { ReportResource(ctx, typ, id) }) {
+		return
+	}
+	ReportResource(ctx, typ, id)
+}
+
 // SetVerb overrides the action's verb at run time; a verb outside the closed
 // set is dropped.
 func SetVerb(ctx context.Context, v Verb) {
