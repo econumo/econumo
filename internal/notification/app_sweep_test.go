@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -154,12 +155,20 @@ func TestSweep_LostLeaseDeletesNothing(t *testing.T) {
 	e := newSendEnv(t)
 	e.store("k1", stored{expires: e.now.Add(-time.Minute), delivery: true})
 	e.store("k2", stored{expires: e.now.Add(-time.Minute), dismissed: true})
-	lost := notification.LeaseHold{Generation: 1, Fence: func(context.Context) error { return notification.ErrLeaseLost }}
+	var calls []string
+	e.users.onLock = func() { calls = append(calls, "user") }
+	lost := notification.LeaseHold{Generation: 1, Fence: func(context.Context) error {
+		calls = append(calls, "lease")
+		return notification.ErrLeaseLost
+	}}
 
 	err := e.svc.SweepExpiredAppNotifications(e.ctx, e.now, lost)
 
 	if !errors.Is(err, notification.ErrLeaseLost) {
 		t.Fatalf("err = %v, want the lease lost", err)
+	}
+	if want := []string{"user", "lease"}; !slices.Equal(calls, want) {
+		t.Fatalf("calls = %v, want %v: the user rows are locked before the fence", calls, want)
 	}
 	if n := e.appRows(); n != 2 {
 		t.Fatalf("%d app rows, want both kept", n)

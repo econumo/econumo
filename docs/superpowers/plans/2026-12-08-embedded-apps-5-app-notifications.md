@@ -17,7 +17,7 @@
 - Features never import features. A consumer declares a small interface in its own package, typed in `model`; `internal/server` wires an adapter in `glue_<feature>_<purpose>.go`. `internal/test/archtest` enforces it.
 - Engine-adapter sqlc pattern: edit `internal/infra/storage/sqlc/query/{sqlite,pgsql}/*.sql`, run `sqlc generate` (`~/go/bin/sqlc`, v1.30.0, from `internal/infra/storage/sqlc`), write each repo method once. `.sql` files are ASCII only and never have a `;` on a line of its own.
 - Shipped migrations are never edited. The new one is `20261213000000` on both engines (the branch's highest is `20261212000000`, `main`'s is `20261208000000`).
-- Lock order, everywhere: user row, then client (share for send, clear, dismissal of an app row and a switch change; exclusive for invalidation, users in id order), then deliveries, then notifications. Dispatch keeps lease, delivery, notification and takes no user or client lock afterwards.
+- Lock order, everywhere: user row, then client (share for send, clear, dismissal of an app row and a switch change; exclusive for invalidation, users in id order), then deliveries, then notifications. Dispatch keeps lease, delivery, notification and takes no user or client lock afterwards. The expiry sweep (Task 10) takes its users (in id order) before the lease row, then deliveries and notifications: no fenced transaction locks a user row, so a request holding a user row stalls only the sweep, never the rest of the leased worker.
 - Every accepted send or clear answers exactly `{"success":true,"message":"","data":{}}`. No id, count or status. The user's switches are never disclosed to the app.
 - The activity log never holds a notification's id, text or path. Logs carry UUIDs only.
 - Low-balance behaviour and its goldens do not move. `get-notification-list` never returns app rows.
@@ -1630,7 +1630,7 @@ git commit -m "feat(notification): send-app-notification and clear-app-notificat
 - Consumes: `ListExpiredApp`, `Get`, `DeleteApp`, `UserFacts.LockRow`, `LeaseHold.Fence`.
 - Produces: `func (s *Service) SweepExpiredAppNotifications(ctx context.Context, now time.Time, lease LeaseHold) error`.
 
-One pass: read up to 100 candidates outside any transaction; none: done. Then one transaction: `lease.Fence(ctx)`; the candidates grouped by user, users in id order; for each user `users.LockRow`, then for each of its candidates `Get` again and delete (deliveries first) only when it still is an app row with `ExpiresAt <= now`. Repeat while a pass read exactly 100 candidates and deleted at least one. It runs on the loop's first iteration (the worker's start) and on every later one, whether or not any external provider is configured (`reconcileLoop` always runs).
+One pass: read up to 100 candidates outside any transaction; none: done. Then one transaction: the candidates grouped by user; `users.LockRow` for every user, in id order; then `lease.Fence(ctx)`; then for each candidate `Get` again and delete (deliveries first) only when it still is an app row with `ExpiresAt <= now`. Repeat while a pass read exactly 100 candidates and deleted at least one. It runs on the loop's first iteration (the worker's start) and on every later one, whether or not any external provider is configured (`reconcileLoop` always runs).
 
 - [ ] **Step 1: Write the failing tests**
 

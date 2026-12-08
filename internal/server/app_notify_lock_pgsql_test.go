@@ -250,8 +250,16 @@ func (c *raceCleanup) SkipPending(ctx context.Context, clientID, userID vo.Id) e
 // raceRepo parks the notification repository's app writes.
 type raceRepo struct {
 	appnotification.Repository
-	afterInsertApp, afterDeleteApp, afterListExpiredApp, afterDismiss func()
-	listedExpired                                                     []appnotification.ExpiredApp
+	afterInsertApp, afterUpdateApp, afterDeleteApp, afterListExpiredApp, afterDismiss func()
+	listedExpired                                                                     []appnotification.ExpiredApp
+}
+
+func (r *raceRepo) UpdateActiveApp(ctx context.Context, id vo.Id, text, path string, expiresAt, now time.Time) (int64, error) {
+	n, err := r.Repository.UpdateActiveApp(ctx, id, text, path, expiresAt, now)
+	if err == nil {
+		fireRaceHook(&r.afterUpdateApp)
+	}
+	return n, err
 }
 
 func (r *raceRepo) Dismiss(ctx context.Context, id vo.Id, now time.Time) error {
@@ -320,6 +328,7 @@ type raceSide struct {
 	facts         *raceFacts
 	cleanup       *raceCleanup
 	repo          *raceRepo
+	txm           *backend.TxManager
 	tg            *raceTelegram
 	beforeUseCase func()
 	h             http.Handler
@@ -390,6 +399,7 @@ func (r *notifyRaceRig) side(t *testing.T, pool *sql.DB) *raceSide {
 		t.Fatal(err)
 	}
 	txm := backend.NewTxManager(pool)
+	s.txm = txm
 	s.repo = &raceRepo{Repository: notificationrepo.NewRepo(engine, txm)}
 	s.facts = &raceFacts{AppFacts: NewNotificationApps(s.auth)}
 	s.notify = appnotification.NewService(appnotification.Deps{
@@ -904,6 +914,27 @@ func TestSweepAndExpiryExtension_BothOrders(t *testing.T) {
 		}
 		r.wantOneLiveRow(t, "k1", at)
 	})
+	t.Run("the sweep waits for the send that extended the row", func(t *testing.T) {
+		r, at, old := expiringRig(t)
+		r.clock.add(10*time.Minute - time.Second)
+		sent, release := parkRace(t, func(h func()) { r.one.repo.afterUpdateApp = h }, r.send(r.one, "k1", "New"))
+		swept := background(r.sweep(r.two, at))
+		r.waitLock(t, r.two.pid, "the sweep", swept)
+		if !listedID(r.two.repo.listedExpired, old) {
+			t.Fatal("the sweep did not list the row")
+		}
+		release()
+		wantNoErr(t, "send", waitDone(t, "send", sent))
+		wantNoErr(t, "sweep", waitDone(t, "sweep", swept))
+		id, expires := r.appRow(t, "k1")
+		if id != old || !expires.After(at) {
+			t.Fatalf("row %s expiring %s, want %s extended past %s", id, expires, old, at)
+		}
+		if n := r.count(t, "SELECT COUNT(*) FROM notification_deliveries WHERE notification_id = ?", old); n != 1 {
+			t.Fatalf("%d deliveries of the row, want its one kept", n)
+		}
+		r.wantOneLiveRow(t, "k1", at)
+	})
 	t.Run("the send waits for the sweep's delete", func(t *testing.T) {
 		r, at, old := expiringRig(t)
 		r.clock.add(10*time.Minute - time.Second)
@@ -925,6 +956,49 @@ func TestSweepAndExpiryExtension_BothOrders(t *testing.T) {
 		}
 		r.wantOneLiveRow(t, "k1", at)
 	})
+}
+
+// A sweep waiting for a user row has not fenced yet, so the rest of the
+// leased worker can still take the lease row.
+func TestSweepWaitingOnAUserRowLeavesTheLeaseFree(t *testing.T) {
+	r, at, _ := expiringRig(t)
+	r.clock.add(10 * time.Minute)
+	ctx := context.Background()
+	lease := notificationrepo.NewLease(r.db.Engine, r.two.txm)
+	gen, ok, err := lease.Acquire(ctx, "w1", r.clock.Now())
+	if err != nil || !ok {
+		t.Fatalf("acquire: ok=%v err=%v", ok, err)
+	}
+	hold := appnotification.LeaseHold{Generation: gen, Fence: func(ctx context.Context) error {
+		return lease.Fence(ctx, "w1", gen, r.clock.Now())
+	}}
+	held, err := r.db.Raw.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = held.Rollback() }()
+	if _, err := held.ExecContext(ctx, "SELECT 1 FROM users WHERE id = $1 FOR UPDATE", r.user.String()); err != nil {
+		t.Fatal(err)
+	}
+	swept := background(func() error { return r.two.notify.SweepExpiredAppNotifications(ctx, at, hold) })
+	r.waitLock(t, r.two.pid, "the sweep", swept)
+
+	probe, err := r.db.Raw.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := probe.ExecContext(ctx, "SELECT 1 FROM notification_worker_lease WHERE id = 1 FOR UPDATE NOWAIT"); err != nil {
+		t.Fatalf("the lease row was locked while the sweep waited for the user row: %v", err)
+	}
+	_ = probe.Rollback()
+
+	if err := held.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	wantNoErr(t, "sweep", waitDone(t, "sweep", swept))
+	if n := r.appRows(t); n != 0 {
+		t.Fatalf("%d app rows, want the expired one deleted", n)
+	}
 }
 
 // Both run at T, when the stored row has expired for both.
