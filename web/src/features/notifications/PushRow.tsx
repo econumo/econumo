@@ -168,11 +168,18 @@ export function PushRow() {
       </div>
     )
   }
+  // the server's word wins over this browser's memory: an active row of this sign-in receives
+  // pushes even when the local state was cleared
+  const onHere = device.on || mine.some((d) => d.state === 'active' && d.thisSession)
+  let hereText: string
+  if (device.support === 'ios-install') hereText = t('notifications.settings.push_install_short')
+  else if (device.support === 'unsupported') hereText = t('notifications.settings.push_unavailable_short')
+  else if (!held || device.pending || device.workerOk === null) hereText = t('notifications.settings.push_checking')
+  else if (onHere) hereText = t('notifications.settings.push_on_here')
+  else if (device.workerOk === false || !canEnrol) hereText = t('notifications.settings.push_unavailable_short')
+  else hereText = t('notifications.settings.push_off_here')
   const summary = [
-    device.support === 'ios-install' ? t('notifications.settings.push_install_short')
-      : device.support === 'unsupported' || (device.workerOk === false && !device.on) ? t('notifications.settings.push_unavailable_short')
-        : device.pending || device.workerOk === null ? t('notifications.settings.push_checking')
-          : device.on ? t('notifications.settings.push_on_here') : t('notifications.settings.push_off_here'),
+    hereText,
     reachable > 0 ? pluralPick(t('notifications.settings.push_other_devices'), reachable, i18n.language) : null,
   ].filter(Boolean).join(' · ')
 
