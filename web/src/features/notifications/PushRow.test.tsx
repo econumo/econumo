@@ -17,9 +17,11 @@ import { queryKeys } from '@/app/queryKeys'
 import { repairPush, turnOffPush, turnOnPush } from './push/operations'
 import { readPushState, writePushState } from './push/store'
 import { pushSupport, workerSupportsPush } from './push/support'
+import { useInstallMode } from '@/features/install/installPrompt'
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
 vi.mock('@/lib/metrics', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/metrics')>()), trackEvent: vi.fn() }))
+vi.mock('@/features/install/installPrompt', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/features/install/installPrompt')>()), useInstallMode: vi.fn(() => null) }))
 vi.mock('./push/support', () => ({ pushSupport: vi.fn(() => 'supported'), workerSupportsPush: vi.fn(async () => true) }))
 vi.mock('./push/operations', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./push/operations')>()),
@@ -90,6 +92,7 @@ beforeEach(() => {
   vi.stubGlobal('matchMedia', vi.fn((q: string) => ({ matches: false, media: q, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
   channel ={ provider: 'webpush', kind: 'device', available: true, publicKey: 'KEY', devices: [] }
   vi.mocked(pushSupport).mockReturnValue('supported')
+  vi.mocked(useInstallMode).mockReturnValue(null)
   vi.mocked(workerSupportsPush).mockResolvedValue(true)
   vi.mocked(trackEvent).mockClear()
   vi.mocked(toast.error).mockClear()
@@ -359,6 +362,18 @@ describe('PushRow', () => {
     await openPush(user)
     expect(await screen.findByText('Add Econumo to your Home Screen to get notifications on this iPhone.')).toBeInTheDocument()
     expect(screen.queryByRole('switch')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Install the app' })).toBeNull()
+  })
+
+  it('offers the install steps on an iPhone that has not added the app', async () => {
+    vi.mocked(pushSupport).mockReturnValue('ios-install')
+    vi.mocked(useInstallMode).mockReturnValue('ios')
+    const user = userEvent.setup()
+    renderWith(<PushRow />)
+    await openPush(user)
+    await user.click(await screen.findByRole('button', { name: 'Install the app' }))
+    expect(await screen.findByRole('dialog', { name: 'Install Econumo' })).toBeInTheDocument()
+    expect(trackEvent).toHaveBeenCalledWith(METRICS.INSTALL_APP_OPEN, { source: 'notifications', mode: 'ios' })
   })
 
   it('shows the denied text after a denied permission', async () => {

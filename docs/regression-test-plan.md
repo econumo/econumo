@@ -4890,7 +4890,8 @@ phone signed in as the same user.
       turning push on and off. It never shows when the permission is already granted or denied.
 - [ ] 📱 iOS Safari in a normal tab: the Push row says "Add Econumo to your Home Screen to
       get notifications on this iPhone." in the sheet (the row: "Add to Home Screen to turn on")
-      and offers no switch. Installed to the Home Screen, the sheet offers the switch.
+      and offers no switch, but an "Install the app" button that opens the Add to Home Screen
+      steps. Installed to the Home Screen, the sheet offers the switch.
 - [ ] 📱 Cold iOS Home Screen app (swiped away, phone locked): a warning arrives as a
       notification with the title and the full message (account, payment, needed amount);
       tapping it opens the app on that account's page.

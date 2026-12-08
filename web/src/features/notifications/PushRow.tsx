@@ -17,6 +17,8 @@ import { repairPush } from './push/operations'
 import { forgetPushState } from './push/store'
 import { useThisDevice } from './push/useThisDevice'
 import { usePushChannel } from './push/usePushChannel'
+import { InstallInstructionsDialog } from '@/features/install/InstallInstructionsDialog'
+import { useInstallApp } from '@/features/install/useInstallApp'
 import { NavRow, RowText, footClass, groupClass, listClass, rowClass } from './SettingsList'
 
 const PENDING_RETRY_MS = 60_000
@@ -30,6 +32,7 @@ export function PushRow() {
   const { ctx, settle, setBusy } = device
   const [removing, setRemoving] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
+  const install = useInstallApp()
   const sendTest = useSendTestNotification(() => { void settle() })
   const testing = useTestInFlight()
   const pendingId = device.pending?.opId
@@ -197,6 +200,11 @@ export function PushRow() {
             ) : null}
             {mine.map(deviceRow)}
           </div>
+          {device.support === 'ios-install' && install.mode && install.mode !== 'prompt' ? (
+            <Button type="button" className="h-11" onClick={() => void install.start('notifications')}>
+              {t('install.menu_item')}
+            </Button>
+          ) : null}
           {device.denied || device.permission === 'denied' ? (
             <p className={footClass}>{t('notifications.settings.push_denied')}</p>
           ) : null}
@@ -210,6 +218,7 @@ export function PushRow() {
           ) : null}
         </div>
       </ResponsiveDialog>
+      {install.instructions ? <InstallInstructionsDialog mode={install.instructions} open onClose={install.closeInstructions} /> : null}
     </>
   )
 }
