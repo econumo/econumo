@@ -251,42 +251,51 @@ the exact tag and add only assets that are missing. The econumo.com release page
 update notice opens links both files once they exist. Once the direct downloads are
 public, the guide's "move to the store build" steps are for real users, not only testers.
 
-### 4. Analytics in store builds: opt-in
+### 4. Analytics in store builds: one answer per installation, in a settings file
 
 The Mac CI build is an official build and sends product analytics (hashed user id), on by
 default with a per-user opt-out. Apple 5.1.1(ii) asks for consent before collecting even
-anonymous usage data. The owner's decision (2026-12-07): the store build asks first.
+anonymous usage data. The owner's decisions (2026-12-07): the store build asks first, and
+the answer lives in a desktop-only settings file that overrides the build's analytics
+switch.
 
-- The existing `analytics` option cannot carry consent: every new user is created with it
-  on, and a migration backfilled it. Store builds add a separate per-user marker, "has
-  answered", written together with the choice by `update-analytics`. Until a user has
-  answered yes in a store build, their analytics reads as off everywhere it is exposed
-  (the user payload, MCP `get_user`), however the user was created (the app, the CLI, a
-  copied database). A no is kept. This is decided by desktop-mode policy keyed on the
-  channel; server mode, its wire shape and its goldens do not change.
-- A user who has not answered sees one question after their first sign-in: what is shared
-  (which screens and actions are used, a stable hashed account id and an installation id,
-  never amounts, names or anything typed), with whom, that it can be changed in Settings,
-  and two equal buttons, share or don't. The question never returns.
-- Nothing may leave before a yes. Today the client assumes "on" until it learns
-  otherwise, loads the collector and queues calls. In store builds the collector is not
-  loaded, nothing is queued and no id is set until the signed-in user has consented;
-  anything pending is dropped on switching user, logging out, a 401 and on withdrawal. The
-  collector's client code ships inside the reviewed bundle (Apple 2.4.5 forbids fetching
-  code). Tests cover reloads and a slow collector load across two users.
-- Both store builds are stamped with analytics on, so a yes can send.
-- Deleting a user (decision 6) must also erase that user's records at the collector, and so
-  must withdrawing consent if the listing promises it; #513's wipe leaves analytics out
-  today. The Mac submission waits for this.
-- Privacy label: at least a user id and product interaction, used for analytics and linked
-  to the user (a stable account hash is not anonymous in Apple's terms). Microsoft 10.5.2
-  asks for the purpose, the recipients, express permission and a way to withdraw, which the
-  question and the Settings switch give.
-- The privacy label is filled in after checking everything else the build can send: the
-  feedback form posts its text and an optional email on its own, and SimpleFIN talks to the
-  user's bridge. The privacy policy is linked in the listing and reachable in the app. The
-  review notes give an offline walkthrough with sample data and explain why a local user
-  has an email and that a bank connection is optional.
+- **The file.** `settings.json` in the data folder, read and written only by the desktop
+  app (the server never reads it; server mode does not know it exists). One key in this
+  step, `analytics`: `on`, `off`, or absent. Step 2 keeps its local/cloud choice in the
+  same file.
+- **What it overrides.** A build may send analytics only when it is stamped on
+  (`version.Analytics`, served to the SPA as `PRODUCT_ANALYTICS`). The desktop app now
+  serves `PRODUCT_ANALYTICS` as: stamped on AND the file allows it. In the store channels
+  (`mas`, `msstore`) an absent key means off; in the `direct` channel an absent key means
+  the stamp decides, as today, and `off` in the file switches it off. With
+  `PRODUCT_ANALYTICS` off the SPA already loads no collector, queues nothing and sets no
+  id (that is how every unofficial build behaves today), so "nothing before a yes" needs
+  no new client logic.
+- **The question.** In a store build whose file has no answer, the window asks once, before
+  the user list: what is shared (which screens and actions are used, a stable hashed
+  account id and an installation id, never amounts, names or anything typed), with whom,
+  that it can be changed in Settings, and two equal buttons, share or don't. The answer is
+  written through a new desktop route (behind the per-launch key, like the other
+  `/api/v1/desktop/*` routes) and applies from the next page load. It is one answer for the
+  computer, given by whoever sets the app up.
+- **Changing it.** Settings in a store build shows "Share usage data from this computer",
+  which rewrites the file. Each user's own analytics switch stays as it is and still opts
+  that user out while the computer's answer is yes.
+- **Stamps.** Both store builds are stamped with analytics on, so a yes can send.
+- **No fetched code.** The collector's script is loaded from a URL today. Apple 2.4.5(iv)
+  forbids downloading code, so the `mas` build ships it inside the reviewed bundle.
+- **Deletion.** Deleting a user (decision 6) should also erase that user's records at the
+  collector; #513's wipe leaves analytics out today. Raised with #513, and checked before
+  the Mac submission.
+- **Privacy label.** At least a user id and product interaction, used for analytics and
+  linked to the user (a stable account hash is not anonymous in Apple's terms). Microsoft
+  10.5.2 asks for the purpose, the recipients, express permission and a way to withdraw,
+  which the question and the Settings switch give. The label is filled in after checking
+  everything else the build can send: the feedback form posts its text and an optional
+  email on its own, and SimpleFIN talks to the user's bridge. The privacy policy is linked
+  in the listing and reachable in the app. The review notes give an offline walkthrough
+  with sample data and explain why a local user has an email and that a bank connection is
+  optional.
 
 ### 5. Guide and regression plan
 
@@ -353,7 +362,8 @@ reset and the same route for `user:change-email`.
 
 - The exact make variables and workflow steps for the two Mac signing paths.
 - The manifest's details (minimum Windows version, logos, the alias declaration).
-- The wording and placement of the analytics question, in all eleven languages.
+- The wording of the analytics question and the Settings row, in all eleven languages; the
+  settings file's exact shape and its handling when unreadable (treated as no answer).
 - Where the channel reaches the SPA's update notice.
 - Test names and the signature check's implementation.
 
@@ -363,3 +373,6 @@ reset and the same route for `user:change-email`.
 2. Analytics in store builds: an opt-in question (decision 4).
 3. No Windows certificate: the Store build is MSIX, which the Store signs (decision 3).
 4. Attaching the dmg and the installer to GitHub releases is fine (decision 3a).
+5. The analytics answer is kept in a desktop-only settings file that overrides the build's
+   switch (decision 4).
+6. Uninstalling the Windows Store app deleting its data is acceptable (decision 3).
