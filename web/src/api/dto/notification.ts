@@ -82,6 +82,17 @@ export type AddChannelDeviceResult =
   | { result: 'ok'; device: PushDeviceDto }
   | { result: 'keyChanged' | 'taken' | 'replacedGone' }
 
+/** deviceId names the push device and is read only for webpush */
+export interface SendTestNotificationBody {
+  provider: 'telegram' | 'webpush'
+  deviceId?: Id
+}
+
+/** unreachable: the provider says the destination no longer takes messages; failed: any other outcome */
+export interface SendTestNotificationResult {
+  result: 'sent' | 'unreachable' | 'failed'
+}
+
 /** a provider this build does not know yet arrives as the base shape and is not shown */
 export type NotificationChannelDto = InboxChannelDto | TelegramChannelDto | WebPushChannelDto | NotificationChannelBaseDto
 

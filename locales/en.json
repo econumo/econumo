@@ -3239,7 +3239,12 @@
       "push_denied": "Notifications are blocked for Econumo in this browser. Allow them in the browser settings, then try again.",
       "push_ios_install": "Add Econumo to your Home Screen to get notifications on this iPhone.",
       "push_unsupported": "This browser can't show notifications.",
-      "push_checking": "Checking…"
+      "push_checking": "Checking…",
+      "send_test": "Send test",
+      "test_sent": "Test sent. It should arrive in a few seconds.",
+      "test_unreachable_telegram": "Telegram can't reach you. Check that you haven't blocked the bot.",
+      "test_unreachable_push": "That device can't be reached. Turn push off and on again on that device.",
+      "test_failed": "Couldn't confirm the test was delivered. Try again later."
     },
     "prompt": {
       "title": "Get warnings on this device",

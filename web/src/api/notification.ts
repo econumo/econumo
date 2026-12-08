@@ -1,6 +1,6 @@
 import { api, apiUrl } from './client'
 import type { Id } from './types'
-import type { AddChannelDeviceBody, AddChannelDeviceResult, ChannelLinkDto, NotificationDto, NotificationSettingsDto, UpdateNotificationSettingsDto } from './dto/notification'
+import type { AddChannelDeviceBody, AddChannelDeviceResult, ChannelLinkDto, NotificationDto, NotificationSettingsDto, SendTestNotificationBody, SendTestNotificationResult, UpdateNotificationSettingsDto } from './dto/notification'
 
 interface Envelope<T> {
   data: T
@@ -61,5 +61,15 @@ export async function removeChannelDevice(auth: PushAuth, body: { provider: 'web
 
 export async function getPushSettings(auth: PushAuth): Promise<NotificationSettingsDto> {
   const response = await api.get<Envelope<NotificationSettingsDto>>(apiUrl('/api/v1/notification/get-settings'), { pushToken: auth.token, timeout: PUSH_TIMEOUT_MS })
+  return response.data.data
+}
+
+// the server gives up on the provider after 10 s
+export const TEST_SEND_TIMEOUT_MS = 20000
+
+/** a push test needs auth: without it the guard refuses to send it at all */
+export async function sendTestNotification(body: SendTestNotificationBody, auth?: PushAuth): Promise<SendTestNotificationResult> {
+  const config = body.provider === 'webpush' ? { pushToken: auth?.token ?? '', timeout: TEST_SEND_TIMEOUT_MS } : { timeout: TEST_SEND_TIMEOUT_MS }
+  const response = await api.post<Envelope<SendTestNotificationResult>>(apiUrl('/api/v1/notification/send-test-notification'), body, config)
   return response.data.data
 }

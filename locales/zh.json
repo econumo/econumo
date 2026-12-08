@@ -3239,7 +3239,12 @@
       "push_denied": "此浏览器已屏蔽 Econumo 的通知。请在浏览器设置中允许通知，然后重试。",
       "push_ios_install": "将 Econumo 添加到主屏幕，即可在这台 iPhone 上接收通知。",
       "push_unsupported": "此浏览器无法显示通知。",
-      "push_checking": "正在检查…"
+      "push_checking": "正在检查…",
+      "send_test": "发送测试",
+      "test_sent": "测试已发送，几秒钟内应会送达。",
+      "test_unreachable_telegram": "Telegram 无法联系到你。请检查你是否屏蔽了机器人。",
+      "test_unreachable_push": "无法连接该设备。请在该设备上关闭后重新开启推送通知。",
+      "test_failed": "无法确认测试是否已送达，请稍后重试。"
     },
     "prompt": {
       "title": "在此设备上接收提醒",

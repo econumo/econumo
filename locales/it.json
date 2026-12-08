@@ -3239,7 +3239,12 @@
       "push_denied": "Le notifiche sono bloccate per Econumo in questo browser. Consentile nelle impostazioni del browser, poi riprova.",
       "push_ios_install": "Aggiungi Econumo alla schermata Home per ricevere le notifiche su questo iPhone.",
       "push_unsupported": "Questo browser non può mostrare notifiche.",
-      "push_checking": "Verifica in corso…"
+      "push_checking": "Verifica in corso…",
+      "send_test": "Invia prova",
+      "test_sent": "Prova inviata. Dovrebbe arrivare tra pochi secondi.",
+      "test_unreachable_telegram": "Telegram non riesce a raggiungerti. Controlla di non aver bloccato il bot.",
+      "test_unreachable_push": "Quel dispositivo non è raggiungibile. Disattiva e riattiva le notifiche push su quel dispositivo.",
+      "test_failed": "Impossibile confermare la consegna della prova. Riprova più tardi."
     },
     "prompt": {
       "title": "Ricevi gli avvisi su questo dispositivo",

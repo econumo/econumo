@@ -3239,7 +3239,12 @@
       "push_denied": "Powiadomienia dla Econumo są zablokowane w tej przeglądarce. Zezwól na nie w ustawieniach przeglądarki i spróbuj ponownie.",
       "push_ios_install": "Dodaj Econumo do ekranu głównego, aby otrzymywać powiadomienia na tym iPhonie.",
       "push_unsupported": "Ta przeglądarka nie może wyświetlać powiadomień.",
-      "push_checking": "Sprawdzanie…"
+      "push_checking": "Sprawdzanie…",
+      "send_test": "Wyślij test",
+      "test_sent": "Test wysłany. Powinien dotrzeć w ciągu kilku sekund.",
+      "test_unreachable_telegram": "Telegram nie może do Ciebie dotrzeć. Sprawdź, czy bot nie jest zablokowany.",
+      "test_unreachable_push": "Nie można połączyć się z tym urządzeniem. Wyłącz i ponownie włącz powiadomienia push na tym urządzeniu.",
+      "test_failed": "Nie udało się potwierdzić dostarczenia testu. Spróbuj ponownie później."
     },
     "prompt": {
       "title": "Otrzymuj ostrzeżenia na tym urządzeniu",

@@ -34,6 +34,7 @@ export const METRICS = {
   NOTIFICATION_CHANNEL_DISCONNECT: 'appNotificationChannelDisconnected',
   NOTIFICATION_DISMISS: 'appNotificationDismissed',
   NOTIFICATION_PUSH_PROMPT_DISMISS: 'appNotificationPushPromptDismissed',
+  NOTIFICATION_TEST_SENT: 'appNotificationTestSent',
   CURRENCY_CREATE: 'appCurrencyCreate',
   CURRENCY_UPDATE: 'appCurrencyUpdate',
   CURRENCY_DELETE: 'appCurrencyDelete',

@@ -1,7 +1,7 @@
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
 import { api } from '@/api/client'
-import { PUSH_TIMEOUT_MS, addChannelDevice, getPushSettings, removeChannelDevice } from '@/api/notification'
+import { PUSH_TIMEOUT_MS, TEST_SEND_TIMEOUT_MS, addChannelDevice, getPushSettings, removeChannelDevice, sendTestNotification } from '@/api/notification'
 import type { AddChannelDeviceBody, NotificationSettingsDto } from '@/api/dto/notification'
 import { backendHost, clearBackendHost, selfHosted } from '@/lib/config'
 import { channelOf } from './queries'
@@ -67,6 +67,38 @@ test('every push call carries the push timeout', async () => {
   } finally {
     post.mockRestore()
     get.mockRestore()
+  }
+})
+
+test('a push test is sent only as the token it was decided under; a Telegram test as the current session', async () => {
+  const seen: Array<{ auth: string | null; body: unknown }> = []
+  server.use(http.post('*/api/v1/notification/send-test-notification', async ({ request }) => {
+    seen.push({ auth: request.headers.get('authorization'), body: await request.json() })
+    return HttpResponse.json({ success: true, message: '', data: { result: 'sent' } })
+  }))
+  expect(await sendTestNotification({ provider: 'webpush', deviceId: 'd1' }, { token: 'tok1' })).toEqual({ result: 'sent' })
+  expect(await sendTestNotification({ provider: 'telegram' })).toEqual({ result: 'sent' })
+  expect(seen).toEqual([
+    { auth: 'Bearer tok1', body: { provider: 'webpush', deviceId: 'd1' } },
+    { auth: 'Bearer tok1', body: { provider: 'telegram' } },
+  ])
+
+  const call = sendTestNotification({ provider: 'webpush', deviceId: 'd1' }, { token: 'tok1' })
+  localStorage.setItem('token', 'tok2')
+  await expect(call).rejects.toThrow()
+  await expect(sendTestNotification({ provider: 'webpush', deviceId: 'd1' })).rejects.toThrow()
+  expect(seen).toHaveLength(2)
+})
+
+test('both test sends wait 20 s, and only the push one is guarded', async () => {
+  const post = vi.spyOn(api, 'post').mockResolvedValue({ data: { data: { result: 'sent' } } })
+  try {
+    await sendTestNotification({ provider: 'webpush', deviceId: 'd1' }, { token: 'tok1' })
+    await sendTestNotification({ provider: 'telegram' })
+    expect(TEST_SEND_TIMEOUT_MS).toBe(20000)
+    expect(post.mock.calls.map((c) => c[2])).toEqual([{ pushToken: 'tok1', timeout: 20000 }, { timeout: 20000 }])
+  } finally {
+    post.mockRestore()
   }
 })
 

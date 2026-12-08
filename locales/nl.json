@@ -3239,7 +3239,12 @@
       "push_denied": "Meldingen zijn voor Econumo geblokkeerd in deze browser. Sta ze toe in de browserinstellingen en probeer het daarna opnieuw.",
       "push_ios_install": "Zet Econumo op uw beginscherm om meldingen te ontvangen op deze iPhone.",
       "push_unsupported": "Deze browser kan geen meldingen tonen.",
-      "push_checking": "Controleren…"
+      "push_checking": "Controleren…",
+      "send_test": "Test versturen",
+      "test_sent": "Test verstuurd. Deze zou binnen enkele seconden moeten aankomen.",
+      "test_unreachable_telegram": "Telegram kan u niet bereiken. Controleer of u de bot niet hebt geblokkeerd.",
+      "test_unreachable_push": "Dat apparaat is niet bereikbaar. Schakel pushmeldingen op dat apparaat uit en weer in.",
+      "test_failed": "Kon niet bevestigen dat de test is afgeleverd. Probeer het later opnieuw."
     },
     "prompt": {
       "title": "Ontvang waarschuwingen op dit apparaat",

@@ -3239,7 +3239,12 @@
       "push_denied": "Les notifications sont bloquées pour Econumo dans ce navigateur. Autorisez-les dans les réglages du navigateur, puis réessayez.",
       "push_ios_install": "Ajoutez Econumo à votre écran d'accueil pour recevoir des notifications sur cet iPhone.",
       "push_unsupported": "Ce navigateur ne peut pas afficher de notifications.",
-      "push_checking": "Vérification…"
+      "push_checking": "Vérification…",
+      "send_test": "Envoyer un test",
+      "test_sent": "Test envoyé. Il devrait arriver dans quelques secondes.",
+      "test_unreachable_telegram": "Telegram ne parvient pas à vous joindre. Vérifiez que vous n'avez pas bloqué le bot.",
+      "test_unreachable_push": "Cet appareil est injoignable. Désactivez puis réactivez les notifications push sur cet appareil.",
+      "test_failed": "Impossible de confirmer la livraison du test. Réessayez plus tard."
     },
     "prompt": {
       "title": "Recevez des alertes sur cet appareil",
