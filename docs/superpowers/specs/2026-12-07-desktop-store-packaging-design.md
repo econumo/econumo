@@ -1,6 +1,6 @@
 # Desktop apps in the Mac App Store and the Microsoft Store (step 1: local only)
 
-Status: draft, 2026-12-07. Not approved. Revised after the owner's answers.
+Status: approved by the owner, 2026-12-08.
 
 ## Intent
 
