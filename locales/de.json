@@ -145,6 +145,11 @@
         }
       }
     },
+    "earlier_save": {
+      "reopened": "Ein früheres Speichern war erfolgreich. Prüfen Sie Ihre letzten Änderungen und speichern Sie erneut.",
+      "unavailable": "Ein früheres Speichern war erfolgreich, der Eintrag ist aber nicht mehr verfügbar.",
+      "other_user": "Ein anderes Konto hat sich angemeldet, daher kann dieses Formular hier nicht gespeichert werden."
+    },
     "update": {
       "notice": "Econumo {version} ist verfügbar",
       "dismiss": "Ausblenden"
@@ -3221,7 +3226,8 @@
     },
     "recurring": {
       "completed": "Diese wiederkehrende Transaktion ist beendet.",
-      "ends_before_next_payment": "Das Enddatum muss am Tag der nächsten Zahlung oder danach liegen."
+      "ends_before_next_payment": "Das Enddatum muss am Tag der nächsten Zahlung oder danach liegen.",
+      "occurrence_moved": "Diese Zahlung wurde bereits gebucht oder übersprungen."
     },
     "user": {
       "report_period_invalid": "ReportPeriod ist ungültig",

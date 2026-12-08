@@ -26,14 +26,17 @@ const cats: CategoryRow[] = [
 ]
 
 let srv: StepServer
+let routes: ReturnType<typeof stepRoutes>
 let queryClient: QueryClient
 let legacyCalls: string[]
 
 function setup(option = '') {
-  const routes = stepRoutes({ option })
+  routes = stepRoutes({ option })
   srv = routes.srv
   legacyCalls = []
   server.use(
+    // before coreHandlers: the user as the steps committed it, not the fixed fixture
+    routes.userHandler,
     ...coreHandlers({ user: userWith(option) }),
     ...routes.handlers,
     // none of the per-row writes the step routes replaced may be called any more
@@ -73,7 +76,6 @@ describe('useDay0', () => {
     expect(srv.calls).toHaveLength(1)
     expect(srv.calls[0].path).toBe('save-categories')
     expect(srv.calls[0].body).toEqual({
-      id: expect.any(String),
       categories: [
         { key: 'c1', name: 'Food', type: 'expense', icon: 'restaurant' },
         { key: 'c2', name: 'Salary', type: 'income', icon: 'work' },
@@ -83,7 +85,7 @@ describe('useDay0', () => {
     expect(onboardingOf()).toBe('categories')
     const draft = loadDraft('u1')!
     expect(draft.budgetId).toBe('b-onb')
-    expect(draft.ops.categories).toBeUndefined()
+    expect(draft.keys.categories).toBeUndefined()
     expect(draft.categoryOrder).toEqual(order)
   })
 
@@ -104,7 +106,7 @@ describe('useDay0', () => {
   it('saveCategories sends no order when the list was not reordered, and works with no new rows', async () => {
     const { result } = await ready()
     await act(() => result.current.saveCategories([]))
-    expect(srv.calls[0].body).toEqual({ id: expect.any(String), categories: [] })
+    expect(srv.calls[0].body).toEqual({ categories: [] })
   })
 
   it('saveCategories fires the analytics events after the route succeeds', async () => {
@@ -116,7 +118,7 @@ describe('useDay0', () => {
     expect(calledTimes(METRICS.ONBOARDING_CATEGORY_REMOVED)).toBe(1)
   })
 
-  it('a failed save-categories fires nothing, and the retry re-sends the same operation id', async () => {
+  it('a failed save-categories fires nothing, and the retry re-sends the same key', async () => {
     const { result } = await ready()
     srv.failNext.categories = 'http500'
     await act(async () => {
@@ -124,22 +126,59 @@ describe('useDay0', () => {
     })
     expect(trackEvent).not.toHaveBeenCalledWith(METRICS.ONBOARDING_CATEGORIES_COMPLETE, expect.anything())
     const first = loadDraft('u1')!
-    expect(first.ops.categories).toBe(srv.calls[0].body.id)
+    expect(first.keys.categories).toBe(srv.calls[0].key)
     expect(first.categoryRows).toEqual(cats)
     await act(() => result.current.saveCategories(cats))
-    expect(srv.calls.map((c) => c.body.id)).toEqual([first.ops.categories, first.ops.categories])
-    expect(loadDraft('u1')!.ops.categories).toBeUndefined()
+    expect(srv.calls.map((c) => c.key)).toEqual([first.keys.categories, first.keys.categories])
+    expect(loadDraft('u1')!.keys.categories).toBeUndefined()
   })
 
-  it('a response lost after the server committed is retried under the same id and answers with the same ids', async () => {
+  it('a commit whose answer was lost: the same-key resend replays, the user is read, then a fresh key brings the mappings', async () => {
     const { result } = await ready()
     srv.failNext.categories = 'lost'
     await act(async () => {
       await expect(result.current.saveCategories(cats)).rejects.toBeTruthy()
     })
-    await act(() => result.current.saveCategories(cats))
-    expect(srv.calls[1].body.id).toBe(srv.calls[0].body.id)
-    expect(loadDraft('u1')!.ops.categories).toBeUndefined()
+    expect(trackEvent).not.toHaveBeenCalledWith(METRICS.ONBOARDING_CATEGORIES_COMPLETE, expect.anything())
+    // the failed save's refetch of everything settles first, so the read counted below is the replay's
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0))
+    let release!: () => void
+    routes.holdUser(new Promise<void>((r) => (release = r)))
+    const readsBefore = routes.userReads.count
+    let saved: Promise<void> | undefined
+    act(() => {
+      saved = result.current.saveCategories(cats)
+    })
+    await waitFor(() => expect(routes.userReads.count).toBe(readsBefore + 1))
+    // the replay came in and the user read is held: the mappings call waits for it
+    expect(srv.calls).toHaveLength(2)
+    expect(srv.calls[1].key).toBe(srv.calls[0].key)
+    await new Promise((r) => setTimeout(r, 50))
+    expect(srv.calls).toHaveLength(2)
+    routes.holdUser(null)
+    release()
+    await act(() => saved!)
+    expect(srv.calls).toHaveLength(3)
+    expect(srv.calls[2].key).not.toBe(srv.calls[0].key)
+    expect(srv.calls.every((c) => !('id' in c.body))).toBe(true)
+    expect(onboardingOf()).toBe('categories')
+    const draft = loadDraft('u1')!
+    expect(draft.keys.categories).toBeUndefined()
+    expect(draft.budgetId).toBe('b-onb')
+    expect(calledTimes(METRICS.ONBOARDING_CATEGORIES_COMPLETE)).toBe(1)
+  })
+
+  it('a replay the user read does not show done is an error, and the key is kept', async () => {
+    const { result } = await ready()
+    server.use(http.post('*/api/v1/onboarding/save-categories', async ({ request }) => {
+      srv.calls.push({ path: 'save-categories', body: await request.json(), key: request.headers.get('Idempotency-Key') ?? '' })
+      return HttpResponse.json({ success: false, message: 'This request was already completed.', code: 409, errors: {} }, { status: 409 })
+    }, { once: true }))
+    await act(async () => {
+      await expect(result.current.saveCategories(cats)).rejects.toBeTruthy()
+    })
+    expect(srv.calls).toHaveLength(1)
+    expect(loadDraft('u1')!.keys.categories).toBe(srv.calls[0].key)
   })
 
   it('a failed save refetches every query: the step may have committed with its answer lost', async () => {
@@ -152,37 +191,62 @@ describe('useDay0', () => {
     expect(invalidate).toHaveBeenCalledWith()
   })
 
-  it('an operation id another write claimed is dropped, so the next Continue mints a fresh one', async () => {
+  it('a refused save keeps the key: the server releases a refused key', async () => {
     const { result } = await ready()
     server.use(
       http.post('*/api/v1/onboarding/save-categories', async ({ request }) => {
-        srv.calls.push({ path: 'save-categories', body: await request.json() })
-        return HttpResponse.json(
-          { success: false, message: 'Validation failed', code: 400, errors: { id: ['The value you selected is not a valid choice.'] } },
-          { status: 400 },
-        )
+        srv.calls.push({ path: 'save-categories', body: await request.json(), key: request.headers.get('Idempotency-Key') ?? '' })
+        return HttpResponse.json({ success: false, message: 'Validation failed', code: 400, errors: { categories: ['Too many'] } }, { status: 400 })
       }, { once: true }),
     )
     await act(async () => {
       await expect(result.current.saveCategories(cats)).rejects.toBeTruthy()
     })
-    expect(loadDraft('u1')!.ops.categories).toBeUndefined()
     await act(() => result.current.saveCategories(cats))
     expect(srv.calls).toHaveLength(2)
-    expect(srv.calls[1].body.id).not.toBe(srv.calls[0].body.id)
+    expect(srv.calls[1].key).toBe(srv.calls[0].key)
     expect(onboardingOf()).toBe('categories')
   })
 
-  it('a reloaded hook replays the operation id persisted by the failed submit', async () => {
-    saveDraft('u1', { ...emptyDraft(), ops: { categories: 'op-cats' }, categoryRows: cats })
+  it('a reloaded hook resends the key persisted by the failed submit', async () => {
+    saveDraft('u1', { ...emptyDraft(), keys: { categories: 'key-cats' }, categoryRows: cats })
     const { result } = await ready()
     await act(() => result.current.saveCategories(cats))
-    expect(srv.calls[0].body.id).toBe('op-cats')
+    expect(srv.calls[0].key).toBe('key-cats')
+    expect('id' in srv.calls[0].body).toBe(false)
   })
 
-  it('a draft from the per-row flow drops its per-row ids', async () => {
-    localStorage.setItem('econumo-day0:u1', JSON.stringify({ ops: { 'category:c1': 'op-c1', budget: 'b-old' }, categoryRows: cats }))
-    expect(loadDraft('u1')!.ops).toEqual({})
+  it('a remount keeps an independent key per step', async () => {
+    const first = await ready()
+    srv.failNext.import = 'http500'
+    srv.failNext.categories = 'http500'
+    await act(() => expect(first.result.current.finishImport()).rejects.toBeDefined())
+    await act(() => expect(first.result.current.saveCategories(cats)).rejects.toBeDefined())
+    first.unmount()
+    const stored = loadDraft('u1')!.keys
+    expect(stored.import).toEqual(expect.any(String))
+    expect(stored.categories).toEqual(expect.any(String))
+    expect(stored.import).not.toBe(stored.categories)
+    const { result } = renderHook(() => useDay0(), {
+      wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
+    })
+    await waitFor(() => expect(result.current.ready).toBe(true))
+    await act(() => result.current.saveCategories(cats))
+    expect(srv.calls.at(-1)!.key).toBe(stored.categories)
+    expect(loadDraft('u1')!.keys).toEqual({ import: stored.import })
+  })
+
+  it('a draft written before the keys loads, its operation ids dropped', async () => {
+    localStorage.setItem('econumo-day0:u1', JSON.stringify({ ops: { categories: 'op-cats', 'category:c1': 'op-c1' }, categoryRows: cats, budgetId: 'b-old' }))
+    const draft = loadDraft('u1')!
+    expect(draft.keys).toEqual({})
+    expect(draft.categoryRows).toEqual(cats)
+    expect(draft.budgetId).toBe('b-old')
+    expect('ops' in draft).toBe(false)
+    const { result } = await ready()
+    await act(() => result.current.saveCategories(cats))
+    expect(srv.calls[0].key).not.toBe('op-cats')
+    expect('id' in srv.calls[0].body).toBe(false)
   })
 
   it('saveAccounts posts the new rows with every visible currency and the main one', async () => {
@@ -192,8 +256,8 @@ describe('useDay0', () => {
     expect(srv.calls).toHaveLength(1)
     expect(srv.calls[0]).toEqual({
       path: 'save-accounts',
+      key: expect.any(String),
       body: {
-        id: expect.any(String),
         accounts: [
           { key: 'r1', name: 'Cash', balance: '0', currencyId: 'cur-usd', icon: 'payments' },
           { key: 'r2', name: 'Savings', balance: '100', currencyId: 'cur-eur', icon: 'savings' },
@@ -211,7 +275,7 @@ describe('useDay0', () => {
     expect(calledTimes(METRICS.ONBOARDING_ACCOUNTS_COMPLETE)).toBe(1)
   })
 
-  it('a network failure on save-accounts keeps the id, and the retry re-sends it', async () => {
+  it('a lost save-accounts answer: the same key replays, then a fresh key answers with the original mappings', async () => {
     const { result } = await ready()
     srv.failNext.accounts = 'lost'
     await act(async () => {
@@ -219,14 +283,18 @@ describe('useDay0', () => {
     })
     expect(trackEvent).not.toHaveBeenCalledWith(METRICS.ONBOARDING_ACCOUNTS_COMPLETE, expect.anything())
     await act(() => result.current.saveAccounts(rows, [], 'cur-usd'))
-    expect(srv.calls[1].body.id).toBe(srv.calls[0].body.id)
-    expect(loadDraft('u1')!.ops.accounts).toBeUndefined()
+    expect(srv.answers.at(-1)!.data.accounts).toEqual({ r1: 'acc-1', r2: 'acc-2' })
+    expect(srv.calls.map((c) => c.path)).toEqual(['save-accounts', 'save-accounts', 'save-accounts'])
+    expect(srv.calls[1].key).toBe(srv.calls[0].key)
+    expect(srv.calls[2].key).not.toBe(srv.calls[0].key)
+    expect(loadDraft('u1')!.keys.accounts).toBeUndefined()
+    expect(calledTimes(METRICS.ONBOARDING_ACCOUNTS_COMPLETE)).toBe(1)
   })
 
   it('savePlan posts the amounts for the budget and takes the user it answers with', async () => {
     const { result } = await ready('categories,accounts')
     await act(() => result.current.savePlan('b1', [{ categoryId: 'cat-1', amount: '300' }]))
-    expect(srv.calls).toEqual([{ path: 'save-plan', body: { id: expect.any(String), budgetId: 'b1', amounts: [{ categoryId: 'cat-1', amount: '300' }] } }])
+    expect(srv.calls).toEqual([{ path: 'save-plan', key: expect.any(String), body: { budgetId: 'b1', amounts: [{ categoryId: 'cat-1', amount: '300' }] } }])
     expect(onboardingOf()).toBe('categories,accounts,plan')
     expect(trackEvent).toHaveBeenCalledWith(METRICS.ONBOARDING_PLAN_COMPLETE, { rows: 1 })
     expect(calledTimes(METRICS.ONBOARDING_PLAN_COMPLETE)).toBe(1)
@@ -243,24 +311,31 @@ describe('useDay0', () => {
     const { result } = await ready('')
     const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
     await act(() => result.current.finishImport())
-    expect(srv.calls).toEqual([{ path: 'finish-import', body: { id: expect.any(String) } }])
+    expect(srv.calls).toEqual([{ path: 'finish-import', key: expect.any(String), body: {} }])
     expect(onboardingOf()).toBe('import')
     expect(loadDraft('u1')!.budgetId).toBe('b-onb')
-    expect(loadDraft('u1')!.ops.import).toBeUndefined()
+    expect(loadDraft('u1')!.keys.import).toBeUndefined()
     expect(invalidate).toHaveBeenCalledWith({ predicate: expect.any(Function) })
     expect(trackEvent).toHaveBeenCalledWith(METRICS.ONBOARDING_IMPORT_FINISHED, { budget: true })
   })
 
-  it('a lost finish-import answer is retried under the same operation id', async () => {
+  it('a lost finish-import answer: the same key replays, then a fresh key brings the budget', async () => {
     const { result } = await ready('')
     srv.failNext.import = 'lost'
     await act(() => expect(result.current.finishImport()).rejects.toBeDefined())
-    const first = loadDraft('u1')!.ops.import
+    const first = loadDraft('u1')!.keys.import
     expect(first).toEqual(expect.any(String))
     expect(trackEvent).not.toHaveBeenCalledWith(METRICS.ONBOARDING_IMPORT_FINISHED, expect.anything())
+    // finish-import settles only an import step the cached user still shows open
+    queryClient.setQueryData(queryKeys.user, userWith(''))
     await act(() => result.current.finishImport())
-    expect(srv.calls.map((c) => c.body.id)).toEqual([first, first])
+    expect(srv.calls.map((c) => c.key)).toEqual([first, first, expect.any(String)])
+    expect(srv.calls[2].key).not.toBe(first)
+    expect(srv.calls.map((c) => c.body)).toEqual([{}, {}, {}])
     expect(onboardingOf()).toBe('import')
+    expect(loadDraft('u1')!.keys.import).toBeUndefined()
+    expect(loadDraft('u1')!.budgetId).toBe('b-onb')
+    expect(trackEvent).toHaveBeenCalledWith(METRICS.ONBOARDING_IMPORT_FINISHED, { budget: true })
   })
 
   it('saveCategories and saveAccounts send the review diffs and count them', async () => {

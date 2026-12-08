@@ -76,7 +76,7 @@ it('a successful import writes finish-import first and never marks import throug
   await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Import 2 transactions' }))
   expect(await screen.findByRole('heading', { name: 'What do you spend on?' }, { timeout: 5000 })).toBeInTheDocument()
   await screen.findByRole('button', { name: 'Archive Food' })
-  expect(writes[0]).toEqual({ path: 'finish-import', body: { id: expect.any(String) } })
+  expect(writes[0]).toEqual({ path: 'finish-import', body: {} })
   expect(writes.filter((w) => w.path === 'finish-import')).toHaveLength(1)
   expect(writes.filter((w) => w.path === 'update-onboarding' && String((w.body as { value: string }).value).split(',').includes('import'))).toEqual([])
   await waitFor(() => expect(screen.getByRole('button', { name: /Import/ })).toHaveAttribute('data-state', 'done'))

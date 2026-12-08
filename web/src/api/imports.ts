@@ -1,4 +1,4 @@
-import { api, apiUrl } from './client'
+import { api, apiUrl, writeConfig, type WriteOptions } from './client'
 import type { Id } from './types'
 import type {
   ImportRuleMatchField,
@@ -133,8 +133,8 @@ export async function getImportQueue(): Promise<ImportQueueDto> {
   return response.data.data
 }
 
-export async function importQueuedEvent(payload: ImportQueuedEventPayload): Promise<ImportQueuedEventResultDto> {
-  const response = await api.post<Envelope<ImportQueuedEventResultDto>>(apiUrl('/api/v1/import/import-queued-event'), payload)
+export async function importQueuedEvent(payload: ImportQueuedEventPayload, opts?: WriteOptions): Promise<ImportQueuedEventResultDto> {
+  const response = await api.post<Envelope<ImportQueuedEventResultDto>>(apiUrl('/api/v1/import/import-queued-event'), payload, writeConfig(opts))
   return response.data.data
 }
 

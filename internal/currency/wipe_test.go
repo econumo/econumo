@@ -36,7 +36,7 @@ func newMoveEnv(t *testing.T) *moveEnv {
 	f.User(fixture.User{ID: moveU, Name: "Wiped", Email: "wipe-cur-u@example.test"})
 	f.User(fixture.User{ID: moveP, Name: "Partner", Email: "wipe-cur-p@example.test"})
 	f.User(fixture.User{ID: moveT, Name: "Third", Email: "wipe-cur-t@example.test"})
-	svc := appcurrency.NewManageService(currencyrepo.NewManageRepo(db.Engine, db.TX), db.TX, nil, clock.New(), nil,
+	svc := appcurrency.NewManageService(currencyrepo.NewManageRepo(db.Engine, db.TX), db.TX, clock.New(), nil,
 		model.BaseCurrency{ID: fixture.USD, Code: "USD"})
 	return &moveEnv{t: t, db: db, f: f, svc: svc}
 }

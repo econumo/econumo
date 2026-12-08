@@ -19,7 +19,6 @@ import (
 type Service struct {
 	repo   Repository
 	tx     port.TxRunner
-	ops    port.OperationGuard
 	clock  port.Clock
 	read   ReadModel
 	access AccountAccess
@@ -40,10 +39,9 @@ func (s *Service) SetDebtUsage(d DebtUsage) { s.debts = d }
 // NewService wires the category service. read is the own+shared category view
 // (the same ReadModel get-category-list uses); order-category-list returns that
 // full available list (own + shared, NOT owner-only). access resolves
-// shared-account ownership for create-category-for-account. ops backs
-// create-category's request-id idempotency (see CreateCategory).
-func NewService(repo Repository, tx port.TxRunner, ops port.OperationGuard, clock port.Clock, read ReadModel, access AccountAccess, budget BudgetElementMerger) *Service {
-	return &Service{repo: repo, tx: tx, ops: ops, clock: clock, read: read, access: access, budget: budget}
+// shared-account ownership for create-category-for-account.
+func NewService(repo Repository, tx port.TxRunner, clock port.Clock, read ReadModel, access AccountAccess, budget BudgetElementMerger) *Service {
+	return &Service{repo: repo, tx: tx, clock: clock, read: read, access: access, budget: budget}
 }
 
 // resolveAccountOwner returns the user a category created in the context of

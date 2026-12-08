@@ -925,8 +925,6 @@ definitions:
         type: string
       icon:
         type: string
-      id:
-        type: string
       kind:
         description: Kind is the account kind key; absent means none.
         type: string
@@ -1016,8 +1014,6 @@ definitions:
         type: string
       icon:
         type: string
-      id:
-        type: string
       name:
         type: string
       type:
@@ -1036,8 +1032,6 @@ definitions:
         type: string
       elementId:
         type: string
-      id:
-        type: string
       period:
         type: string
     type: object
@@ -1052,8 +1046,6 @@ definitions:
         type: string
       fractionDigits:
         type: integer
-      id:
-        type: string
       name:
         type: string
       rate:
@@ -1169,8 +1161,6 @@ definitions:
     properties:
       accountId:
         type: string
-      id:
-        type: string
       name:
         type: string
     type: object
@@ -1182,8 +1172,6 @@ definitions:
   model.CreatePayeeRequest:
     properties:
       accountId:
-        type: string
-      id:
         type: string
       name:
         type: string
@@ -1241,8 +1229,6 @@ definitions:
       endsAt:
         description: EndsAt absent, null or "" means the series has no end.
         type: string
-      id:
-        type: string
       labelIds:
         description: |-
           LabelIds is ignored for a transfer (transfers never carry labels); each
@@ -1277,8 +1263,6 @@ definitions:
     properties:
       accountId:
         type: string
-      id:
-        type: string
       name:
         type: string
     type: object
@@ -1302,11 +1286,6 @@ definitions:
       date:
         type: string
       description:
-        type: string
-      id:
-        description: |-
-          Id is optional: when blank the server mints the transaction id and the
-          request is guarded by Idempotency-Key instead of an operation id.
         type: string
       labelIds:
         description: |-
@@ -2905,9 +2884,6 @@ definitions:
         type: string
     type: object
   model.OnboardingFinishImportRequest:
-    properties:
-      id:
-        type: string
     type: object
   model.OnboardingFinishImportResult:
     properties:
@@ -2972,8 +2948,6 @@ definitions:
         items:
           $ref: '#/definitions/model.OnboardingIconChange'
         type: array
-      id:
-        type: string
       mainCurrencyId:
         type: string
       unhide:
@@ -3006,8 +2980,6 @@ definitions:
         items:
           $ref: '#/definitions/model.OnboardingIconChange'
         type: array
-      id:
-        type: string
       order:
         items:
           type: string
@@ -3035,8 +3007,6 @@ definitions:
           $ref: '#/definitions/model.OnboardingPlanAmount'
         type: array
       budgetId:
-        type: string
-      id:
         type: string
     type: object
   model.OnboardingSavePlanResult:
@@ -3335,7 +3305,10 @@ definitions:
         type: string
       description:
         type: string
-      id:
+      expectedNextPaymentAt:
+        description: |-
+          ExpectedNextPaymentAt is the occurrence the caller shows; a stored
+          nextPaymentAt that differs refuses the post. Omitted means no check.
         type: string
       labelIds:
         description: |-
@@ -3841,6 +3814,10 @@ definitions:
     type: object
   model.SkipRecurringTransactionRequest:
     properties:
+      expectedNextPaymentAt:
+        description: ExpectedNextPaymentAt is the occurrence the caller shows; a stored
+          nextPaymentAt that differs refuses the skip. Omitted means no check.
+        type: string
       id:
         type: string
     type: object
@@ -4850,8 +4827,9 @@ paths:
     post:
       consumes:
       - application/json
-      description: Creates an account (idempotent on the request id), optionally seeding
-        its balance, in the given folder.
+      description: Creates an account, optionally seeding its balance, in the given
+        folder. A repeated Idempotency-Key answers HTTP 409 with the created account
+        id as resourceId.
       parameters:
       - description: Create account request
         in: body
@@ -7170,8 +7148,8 @@ paths:
     post:
       consumes:
       - application/json
-      description: Creates a category for the authenticated user. Idempotent on the
-        request id.
+      description: Creates a category for the authenticated user. A repeated Idempotency-Key
+        answers HTTP 409 with the created category id as resourceId.
       parameters:
       - description: Create category request
         in: body
@@ -7715,7 +7693,8 @@ paths:
     post:
       consumes:
       - application/json
-      description: Creates a per-user custom currency. Idempotent on the request id.
+      description: Creates a per-user custom currency. A repeated Idempotency-Key
+        answers HTTP 409 with the created currency id as resourceId.
       parameters:
       - description: Create currency request
         in: body
@@ -10543,8 +10522,9 @@ paths:
     post:
       consumes:
       - application/json
-      description: Creates a label for the authenticated user. Idempotent on the request
-        id; the name must be unique among the user's labels.
+      description: Creates a label for the authenticated user. A repeated Idempotency-Key
+        answers HTTP 409 with the created label id as resourceId; the name must be
+        unique among the user's labels.
       parameters:
       - description: Create label request
         in: body
@@ -11744,8 +11724,9 @@ paths:
         live accounts (names and currencies), with the caller''s timezone and language,
         and applies the icons it picks from the app''s icon catalogue (only to items
         still on a default icon that has not changed since) and flags the savings
-        accounts it picks in the budget this call created. Idempotent on the operation
-        id like onboarding/save-categories.'
+        accounts it picks in the budget this call created. A call after the step is
+        done writes nothing and answers with the current state; a repeated Idempotency-Key
+        answers HTTP 409 without a resourceId, like onboarding/save-categories.'
       parameters:
       - description: Finish import request
         in: body
@@ -11862,7 +11843,9 @@ paths:
         marks the accounts step done. After the commit, when the server has an AI
         provider, a background job sends the new accounts'' names and currencies with
         the caller''s timezone and language to it and flags the ones it judges savings
-        in that budget. Idempotent on the operation id like onboarding/save-categories.'
+        in that budget. A call after the step is done writes nothing and answers with
+        the current state; a repeated Idempotency-Key answers HTTP 409 without a resourceId,
+        like onboarding/save-categories.'
       parameters:
       - description: Save accounts request
         in: body
@@ -11918,9 +11901,10 @@ paths:
         own), archives the categories in archive and restores those in restore (the
         caller''s own; another id is a 400 on that list), creates the budget when
         the user owns a live account but has no budget, and marks the categories step
-        done. The operation id makes it idempotent: a replay, or a call after the
-        step is done, writes nothing and answers with the current state (row keys
-        matched by name).'
+        done. A call after the step is done (a resend under a fresh Idempotency-Key,
+        another tab) writes nothing and answers with the current state (row keys matched
+        by name); a repeated Idempotency-Key answers HTTP 409 without a resourceId.
+        A body id is ignored.'
       parameters:
       - description: Save categories request
         in: body
@@ -11968,7 +11952,9 @@ paths:
       description: 'In one transaction: writes each amount as the category''s limit
         for the budget''s current period (budgetId, else the user''s default budget;
         the caller must be able to update it) like budget/set-limit, and marks the
-        plan step done. Idempotent on the operation id like onboarding/save-categories.'
+        plan step done. A call after the step is done writes nothing and answers with
+        the current state; a repeated Idempotency-Key answers HTTP 409 without a resourceId,
+        like onboarding/save-categories.'
       parameters:
       - description: Save plan request
         in: body
@@ -12128,8 +12114,9 @@ paths:
     post:
       consumes:
       - application/json
-      description: Creates a payee for the authenticated user. Idempotent on the request
-        id; the name must be unique among the user's payees.
+      description: Creates a payee for the authenticated user. A repeated Idempotency-Key
+        answers HTTP 409 with the created payee id as resourceId; the name must be
+        unique among the user's payees.
       parameters:
       - description: Create payee request
         in: body
@@ -12525,8 +12512,8 @@ paths:
     post:
       consumes:
       - application/json
-      description: Creates a recurring transaction template. Idempotent on the request
-        id.
+      description: Creates a recurring transaction template. A repeated Idempotency-Key
+        answers HTTP 409 with the created template id as resourceId.
       parameters:
       - description: Create recurring transaction request
         in: body
@@ -12646,7 +12633,11 @@ paths:
       consumes:
       - application/json
       description: Materializes one instance of a recurring transaction template as
-        a real transaction and advances its schedule. Idempotent on the request id.
+        a real transaction and advances its schedule. A repeated Idempotency-Key answers
+        HTTP 409 with the posted transaction id as resourceId. When expectedNextPaymentAt
+        is sent and differs from the template's stored next payment, nothing is posted
+        and the field error expectedNextPaymentAt (recurring.occurrence_moved) is
+        returned.
       parameters:
       - description: Post recurring transaction request
         in: body
@@ -12692,7 +12683,9 @@ paths:
       consumes:
       - application/json
       description: Advances a recurring transaction template's schedule without posting
-        a transaction.
+        a transaction. When expectedNextPaymentAt is sent and differs from the template's
+        stored next payment, nothing changes and the field error expectedNextPaymentAt
+        (recurring.occurrence_moved) is returned.
       parameters:
       - description: Skip recurring transaction request
         in: body
@@ -13015,8 +13008,9 @@ paths:
     post:
       consumes:
       - application/json
-      description: Creates a tag for the authenticated user. Idempotent on the request
-        id; the name must be unique among the user's tags.
+      description: Creates a tag for the authenticated user. A repeated Idempotency-Key
+        answers HTTP 409 with the created tag id as resourceId; the name must be unique
+        among the user's tags.
       parameters:
       - description: Create tag request
         in: body
@@ -13366,8 +13360,9 @@ paths:
     post:
       consumes:
       - application/json
-      description: Creates a transaction (idempotent on the request id) and returns
-        it plus the refreshed account list.
+      description: Creates a transaction and returns it plus the refreshed account
+        list. A repeated Idempotency-Key answers HTTP 409 with the created transaction
+        id as resourceId.
       parameters:
       - description: Create transaction request
         in: body

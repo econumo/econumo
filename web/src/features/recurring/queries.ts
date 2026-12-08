@@ -1,11 +1,14 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { isAxiosError } from 'axios'
 import * as recurringApi from '@/api/recurring'
-import type { CreateRecurringDto, PostRecurringPayload, RecurringDto } from '@/api/dto/recurring'
+import type { CreateRecurringDto, PostRecurringPayload, RecurringDto, SkipRecurringPayload, UpdateRecurringDto } from '@/api/dto/recurring'
 import type { Id } from '@/api/types'
 import type { TransactionDto } from '@/api/dto/transaction'
 import { queryKeys, TEN_MINUTES } from '@/app/queryKeys'
 import { METRICS, trackEvent } from '@/lib/metrics'
-import { toastRefusal } from '@/lib/apiError'
+import { apiFieldErrors, toastRefusal, toastWriteError } from '@/lib/apiError'
+import { invalidateAfterWrite } from '@/lib/appQueryClient'
+import { classify } from '@/lib/keptKey'
 import { beginLocalWrite, noteOwnWrite, patchTransactions } from '@/features/transactions/revisionTracking'
 
 function byNextPayment(items: RecurringDto[]): RecurringDto[] {
@@ -35,17 +38,72 @@ export function useActiveRecurring() {
   })
 }
 
-// every template change moves the upcoming money the budget and plan figures
-// include, the budget transaction list's upcoming rows and the low balance warnings
+/** A write's body, and the Idempotency-Key a form keeps across its Saves (absent = a fresh one per request). */
+export interface Keyed<T> {
+  payload: T
+  idempotencyKey?: string
+}
+
+// Every template change moves the upcoming money the budget and plan figures
+// include, the budget transaction list's upcoming rows and the low balance warnings.
+const BUDGET_UPCOMING_KEYS = [
+  queryKeys.budget,
+  queryKeys.debts,
+  queryKeys.budgetPlan,
+  queryKeys.budgetTransactions,
+  queryKeys.notifications,
+] as const
+
+function invalidateKeys(queryClient: QueryClient, keys: readonly (readonly unknown[])[]): void {
+  for (const key of keys) {
+    void queryClient.invalidateQueries({ queryKey: key })
+  }
+}
+
+// A skip moves the template and the upcoming money, but writes no transaction
+// and moves no balance.
+export function invalidateAfterRecurringSkip(queryClient: QueryClient): void {
+  invalidateKeys(queryClient, [queryKeys.recurring, ...BUDGET_UPCOMING_KEYS])
+}
+
+// What a create or post may have changed: a skip's set plus the posted row and
+// its accounts. Shared by the success path and the replay path, which has no
+// result to patch in.
+export function invalidateAfterRecurringWrite(queryClient: QueryClient): void {
+  invalidateAfterRecurringSkip(queryClient)
+  invalidateKeys(queryClient, [queryKeys.transactions, queryKeys.accounts])
+}
+
+// A replay (an earlier request under the same key committed) or a stale
+// occurrence (posted or skipped already, here or elsewhere) both mean the
+// payment the user acted on is handled: nothing to report.
+export function isOccurrenceHandled(err: unknown): boolean {
+  return classify(err) === 'replay' || apiFieldErrors(err, 'expectedNextPaymentAt') !== undefined
+}
+
+// A lost answer or a 5xx may follow a commit. A 401, 402 or 429 is refused before
+// the handler runs, and a quick tap's key is fresh, so nothing can have been written.
+function mayHaveCommitted(err: unknown): boolean {
+  return isAxiosError(err) && (!err.response || err.response.status >= 500)
+}
+
+// The handled outcomes reject the mutation, which skips the app-wide
+// after-write invalidation, so they run it here.
+function refreshAfterHandledRejection(queryClient: QueryClient, invalidateFeature: (queryClient: QueryClient) => void): void {
+  invalidateFeature(queryClient)
+  invalidateAfterWrite(queryClient)
+}
+
 function useInvalidateBudgetUpcoming() {
   const queryClient = useQueryClient()
-  return () => {
-    void queryClient.invalidateQueries({ queryKey: queryKeys.budget })
-    void queryClient.invalidateQueries({ queryKey: queryKeys.debts })
-    void queryClient.invalidateQueries({ queryKey: queryKeys.budgetPlan })
-    void queryClient.invalidateQueries({ queryKey: queryKeys.budgetTransactions })
-    void queryClient.invalidateQueries({ queryKey: queryKeys.notifications })
-  }
+  return () => invalidateKeys(queryClient, BUDGET_UPCOMING_KEYS)
+}
+
+function putRecurring(queryClient: QueryClient, item: RecurringDto): void {
+  queryClient.setQueryData<RecurringDto[]>(queryKeys.recurring, (prev) => {
+    const items = prev ?? []
+    return items.some((r) => r.id === item.id) ? items.map((r) => (r.id === item.id ? item : r)) : [...items, item]
+  })
 }
 
 function useReplaceRecurring() {
@@ -53,20 +111,16 @@ function useReplaceRecurring() {
   const invalidateBudget = useInvalidateBudgetUpcoming()
   return (item: RecurringDto) => {
     invalidateBudget()
-    queryClient.setQueryData<RecurringDto[]>(queryKeys.recurring, (prev) => {
-      const items = prev ?? []
-      return items.some((r) => r.id === item.id) ? items.map((r) => (r.id === item.id ? item : r)) : [...items, item]
-    })
+    putRecurring(queryClient, item)
   }
 }
 
 export function useCreateRecurring() {
   const queryClient = useQueryClient()
-  const replace = useReplaceRecurring()
   return useMutation({
-    mutationFn: recurringApi.createRecurring,
-    onSuccess: (item, form) => {
-      replace(item)
+    mutationFn: ({ payload, idempotencyKey }: Keyed<CreateRecurringDto>) => recurringApi.createRecurring(payload, { idempotencyKey }),
+    onSuccess: (item, { payload: form }) => {
+      putRecurring(queryClient, item)
       // created FROM a transaction: the backend linked the source to the new
       // template, so mirror that here and the recurring sign shows up on the
       // account list without a refetch
@@ -75,6 +129,17 @@ export function useCreateRecurring() {
           rows.map((tx) => (tx.id === form.sourceTransactionId ? { ...tx, recurringId: item.id } : tx)),
         )
       }
+      invalidateAfterRecurringWrite(queryClient)
+    },
+    // A replay rejects the mutation, which skips the success refresh and the
+    // app-wide one. Having an onError also turns off the app-wide no-response
+    // toast, so a lost answer's is shown here; every other failure is the dialog's to show.
+    onError: (err) => {
+      if (classify(err) === 'replay') {
+        refreshAfterHandledRejection(queryClient, invalidateAfterRecurringWrite)
+      } else if (isAxiosError(err) && !err.response) {
+        toastWriteError(err)
+      }
     },
   })
 }
@@ -82,7 +147,7 @@ export function useCreateRecurring() {
 export function useUpdateRecurring() {
   const replace = useReplaceRecurring()
   return useMutation({
-    mutationFn: (form: CreateRecurringDto) => recurringApi.updateRecurring(form),
+    mutationFn: ({ payload, idempotencyKey }: Keyed<UpdateRecurringDto>) => recurringApi.updateRecurring(payload, { idempotencyKey }),
     onSuccess: replace,
   })
 }
@@ -107,16 +172,27 @@ export function useDeleteRecurring() {
 // keeps the list in step with it
 export function useSkipRecurring() {
   const queryClient = useQueryClient()
-  const replace = useReplaceRecurring()
   return useMutation({
-    mutationFn: (id: Id) => recurringApi.skipRecurring(id),
+    mutationFn: ({ payload, idempotencyKey }: Keyed<SkipRecurringPayload>) => recurringApi.skipRecurring(payload, { idempotencyKey }),
     onSuccess: (item) => {
-      replace(item)
-      void queryClient.invalidateQueries({ queryKey: queryKeys.recurring })
+      putRecurring(queryClient, item)
+      invalidateAfterRecurringSkip(queryClient)
     },
+    // A stale occurrence may be a Post made elsewhere, which moved a balance
+    // and wrote a transaction; only a replay of this skip is known to be a skip.
     onError: (err) => {
-      toastRefusal(err)
-      void queryClient.invalidateQueries({ queryKey: queryKeys.recurring })
+      if (classify(err) === 'replay') {
+        refreshAfterHandledRejection(queryClient, invalidateAfterRecurringSkip)
+        return
+      }
+      if (isOccurrenceHandled(err)) {
+        refreshAfterHandledRejection(queryClient, invalidateAfterRecurringWrite)
+        return
+      }
+      if (isAxiosError(err) && !err.response) toastWriteError(err)
+      else toastRefusal(err)
+      if (mayHaveCommitted(err)) refreshAfterHandledRejection(queryClient, invalidateAfterRecurringSkip)
+      else void queryClient.invalidateQueries({ queryKey: queryKeys.recurring })
     },
   })
 }
@@ -163,13 +239,13 @@ function afterPost(rt: RecurringDto, nextPaymentAt: string): RecurringDto {
 }
 
 // A refusal is usually a series completed on another device: the refetch drops
-// it. toastRefusals is off for a caller that shows the refusal itself.
+// it. toastRefusals is off for a caller that shows the refusal itself. A handled
+// occurrence is never toasted, and the mutation still rejects with the raw error.
 export function usePostRecurring({ toastRefusals = true }: { toastRefusals?: boolean } = {}) {
   const queryClient = useQueryClient()
-  const invalidateBudget = useInvalidateBudgetUpcoming()
   return useMutation({
-    mutationFn: (payload: PostRecurringPayload) => recurringApi.postRecurring(payload),
-    onSuccess: (result, payload) => {
+    mutationFn: ({ payload, idempotencyKey }: Keyed<PostRecurringPayload>) => recurringApi.postRecurring(payload, { idempotencyKey }),
+    onSuccess: (result, { payload }) => {
       const patch = beginLocalWrite(queryClient)
       if (patch) {
         noteOwnWrite(result.accounts, [result.item.accountId, result.item.accountRecipientId])
@@ -181,12 +257,31 @@ export function usePostRecurring({ toastRefusals = true }: { toastRefusals?: boo
       queryClient.setQueryData<RecurringDto[]>(queryKeys.recurring, (prev) =>
         (prev ?? []).map((r) => (r.id === payload.recurringId ? afterPost(r, result.nextPaymentAt) : r)),
       )
-      invalidateBudget()
-      void queryClient.invalidateQueries({ queryKey: queryKeys.recurring })
+      invalidateAfterRecurringWrite(queryClient)
     },
     onError: (err) => {
-      if (toastRefusals) toastRefusal(err)
-      void queryClient.invalidateQueries({ queryKey: queryKeys.recurring })
+      if (isOccurrenceHandled(err)) {
+        refreshAfterHandledRejection(queryClient, invalidateAfterRecurringWrite)
+        return
+      }
+      if (isAxiosError(err) && !err.response) toastWriteError(err)
+      else if (toastRefusals) toastRefusal(err)
+      if (mayHaveCommitted(err)) refreshAfterHandledRejection(queryClient, invalidateAfterRecurringWrite)
+      else void queryClient.invalidateQueries({ queryKey: queryKeys.recurring })
     },
   })
+}
+
+// For a quick Post or Skip: the preview closes once the payment is handled,
+// whether by this tap or, as the server reports, already. It also closes when
+// the tap may have committed (a lost answer, a 5xx): the
+// refetched list then shows the next occurrence, and a second tap on the open
+// preview would act on that one under a fresh key.
+export function closeWhenHandled(close: () => void) {
+  return {
+    onSuccess: close,
+    onError: (err: unknown) => {
+      if (isOccurrenceHandled(err) || mayHaveCommitted(err)) close()
+    },
+  }
 }

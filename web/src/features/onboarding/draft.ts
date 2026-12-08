@@ -25,9 +25,9 @@ export type CategoryRow = {
 }
 export type Day0Step = 'import' | 'categories' | 'accounts' | 'plan'
 export type Day0Draft = {
-  // the operation id of a step's submit, minted on its first Continue and kept until the
-  // server answers, so a retry after a lost response replays the same id
-  ops: Partial<Record<Day0Step, Id>>
+  // the Idempotency-Key of a step's submit, minted on its first Continue and kept until the
+  // server answers it, so a retry after a lost response is answered as a replay
+  keys: Partial<Record<Day0Step, string>>
   // the rows last submitted by saveAccounts; a reload seeds the form from them to keep their keys
   rows: AccountRow[]
   // icons picked for existing accounts in the last submit, so a retry keeps them
@@ -48,7 +48,7 @@ export type Day0Draft = {
 
 export function emptyDraft(): Day0Draft {
   return {
-    ops: {},
+    keys: {},
     rows: [],
     extraCurrencyIds: [],
     mainCurrencyId: null,
@@ -68,17 +68,20 @@ export function loadDraft(userId: Id): Day0Draft | null {
     if (!raw) {
       return null
     }
-    const parsed = JSON.parse(raw) as Partial<Day0Draft> | null
-    if (!parsed || typeof parsed !== 'object' || typeof parsed.ops !== 'object') {
+    const parsed = JSON.parse(raw) as (Partial<Day0Draft> & { ops?: unknown }) | null
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       return null
     }
-    // a draft from the per-row flow keyed its ids by row; those are never replayed
-    const ops: Day0Draft['ops'] = {}
+    // A draft written before the keys holds `ops`, operation ids sent in the body that no
+    // server reads any more: they are dropped. The server never runs a done step twice.
+    const { ops: _legacy, ...rest } = parsed
+    const keys: Day0Draft['keys'] = {}
+    const stored = typeof rest.keys === 'object' && rest.keys !== null ? (rest.keys as Record<string, unknown>) : {}
     for (const step of STEPS) {
-      const id = (parsed.ops as Record<string, unknown>)[step]
-      if (typeof id === 'string') ops[step] = id
+      const key = stored[step]
+      if (typeof key === 'string') keys[step] = key
     }
-    return { ...emptyDraft(), ...parsed, ops }
+    return { ...emptyDraft(), ...rest, keys }
   } catch {
     return null
   }
@@ -88,7 +91,7 @@ export function saveDraft(userId: Id, draft: Day0Draft): void {
   try {
     localStorage.setItem(storageKey(userId), JSON.stringify(draft))
   } catch {
-    // storage unavailable: a retry after a reload mints a fresh id; the server still never runs a done step twice
+    // storage unavailable: a retry after a reload mints a fresh key; the server still never runs a done step twice
   }
 }
 

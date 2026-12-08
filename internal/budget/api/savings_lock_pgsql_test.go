@@ -19,7 +19,6 @@ import (
 	connectionrepo "github.com/econumo/econumo/internal/connection/repo"
 	domcurrency "github.com/econumo/econumo/internal/currency"
 	currencyrepo "github.com/econumo/econumo/internal/currency/repo"
-	operationrepo "github.com/econumo/econumo/internal/infra/operation"
 	"github.com/econumo/econumo/internal/infra/storage/backend"
 	"github.com/econumo/econumo/internal/infra/storage/pgsql"
 	"github.com/econumo/econumo/internal/model"
@@ -90,7 +89,6 @@ func newBudgetServiceOn(tdb *dbtest.DB, repo *hookedBudgetRepo) *appbudget.Servi
 			server.NewBudgetTagMetadataLookup(tagrepo.NewRepo(eng, txm)),
 			server.NewBudgetPayeeMetadataLookup(payeerepo.NewRepo(eng, txm))),
 		connectionrepo.NewAccountAccessResolver(connectionrepo.NewRepo(eng, txm)),
-		operationrepo.NewGuard(eng, txm),
 		txm, clk,
 	)
 }
@@ -238,7 +236,7 @@ var savingsWriters = []savingsWriter{
 		name: "create-comment",
 		run: func(ctx context.Context, svc *appbudget.Service, userID vo.Id) error {
 			_, err := svc.CreateComment(ctx, userID, model.CreateCommentRequest{
-				Id: vo.NewId().String(), BudgetId: budgetID1, ElementId: accountID2, Period: "2026-08-01", Comment: "for the trip",
+				BudgetId: budgetID1, ElementId: accountID2, Period: "2026-08-01", Comment: "for the trip",
 			})
 			return err
 		},

@@ -376,7 +376,7 @@ func TestCreateTransaction_RejectsDeletedAccount(t *testing.T) {
 	cat := catID
 	_, err := h.svc.CreateTransactionFromRecurring(context.Background(), mustParseID(t, seedUserID),
 		model.CreateTransactionRequest{
-			Id: vo.NewId().String(), Type: "expense", Amount: vo.NewFlexString("10.00"),
+			Type: "expense", Amount: vo.NewFlexString("10.00"),
 			AccountId: delAcctID, CategoryId: &cat, Date: transferDate,
 		}, vo.NewId())
 	v, ok := errs.AsValidation(err)

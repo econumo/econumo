@@ -9,6 +9,7 @@ import type { ImportQueueDto, ImportRuleDto, ImportSourceDto } from '@/api/dto/i
 import type { TransactionDto } from '@/api/dto/transaction'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { profileAttributes, setAnalyticsQueryClient } from '@/lib/analyticsProfile'
+import { usePayees } from '@/features/classifications/queries'
 import {
   cancelSuggestionRefresh,
   scheduleSuggestionRefresh,
@@ -154,13 +155,31 @@ it('useImportQueuedEvent prepends the transaction and drops the queue row', asyn
   queryClient.setQueryData<ImportQueueDto>(queryKeys.importQueue, wireQueue)
   queryClient.setQueryData<TransactionDto[]>(queryKeys.transactions, [])
   const { result } = renderHook(() => useImportQueuedEvent(), { wrapper })
-  result.current.mutate({
+  result.current.mutate({ payload: {
     linkId: 'l1',
-    transaction: { id: 't1', type: 'expense', accountId: 'a1', accountRecipientId: null, amount: '4.75', amountRecipient: null, categoryId: 'c1', description: 'Blue Bottle', payeeId: null, tagId: null, labelIds: [], date: '2026-08-20 17:42:03' },
-  })
+    transaction: { type: 'expense', accountId: 'a1', accountRecipientId: null, amount: '4.75', amountRecipient: null, categoryId: 'c1', description: 'Blue Bottle', payeeId: null, tagId: null, labelIds: [], date: '2026-08-20 17:42:03' },
+  } })
   await waitFor(() => expect(result.current.isSuccess).toBe(true))
   expect(queryClient.getQueryData<TransactionDto[]>(queryKeys.transactions)![0].id).toBe('t1')
   expect(queryClient.getQueryData<ImportQueueDto>(queryKeys.importQueue)!.queued).toHaveLength(0)
+})
+
+it('useImportQueuedEvent: a replay refreshes what a success would, and the app-wide after-write set', async () => {
+  server.use(http.post('*/api/v1/import/import-queued-event', () =>
+    HttpResponse.json({ success: false, message: 'Этот запрос уже выполнен.', code: 409, errors: {}, resourceId: 't1' }, { status: 409 })))
+  const { queryClient, wrapper } = makeWrapper()
+  const spy = vi.spyOn(queryClient, 'invalidateQueries')
+  const { result } = renderHook(() => useImportQueuedEvent(), { wrapper })
+  await expect(result.current.mutateAsync({ payload: {
+    linkId: 'l1',
+    transaction: { type: 'expense', accountId: 'a1', accountRecipientId: null, amount: '4.75', amountRecipient: null, categoryId: 'c1', description: 'Blue Bottle', payeeId: null, tagId: null, labelIds: [], date: '2026-08-20 17:42:03' },
+  } })).rejects.toBeTruthy()
+  const keys = spy.mock.calls.map((c) => JSON.stringify((c[0] as { queryKey: unknown[] }).queryKey))
+  expect(keys).toEqual(expect.arrayContaining([
+    queryKeys.importQueue, ['importSourceHistory'], queryKeys.importSources, queryKeys.importSuggestions,
+    queryKeys.recurring, queryKeys.budget, queryKeys.notifications, queryKeys.transactions, queryKeys.accounts,
+    queryKeys.reportFlow, queryKeys.reportNetWorth,
+  ].map((k) => JSON.stringify(k))))
 })
 
 it('useSkipQueuedEvent replaces the whole queue from the response', async () => {
@@ -232,13 +251,13 @@ it('a suggestion list fetch leaves a fresh accounts list alone', async () => {
 })
 
 // the create-payee state of a suggestion no longer listed (accepted or dismissed elsewhere) is dropped
-it('a suggestion gone from the list forgets its create-payee operation id', async () => {
+it('a suggestion gone from the list forgets its create-payee key', async () => {
   const ids: string[] = []
   server.use(
     http.get('*/api/v1/payee/get-payee-list', () => HttpResponse.json({ success: true, message: '', data: { items: [] } })),
     http.post('*/api/v1/payee/create-payee', async ({ request }) => {
-      const body = (await request.json()) as { id: string; name: string }
-      ids.push(body.id)
+      const body = (await request.json()) as { name: string }
+      ids.push(request.headers.get('Idempotency-Key') ?? '')
       return ids.length === 1
         ? HttpResponse.error()
         : HttpResponse.json({ success: true, message: '', data: { item: { id: 'p-new', ownerUserId: 'u1', name: body.name, position: 0, isArchived: 0, createdAt: '', updatedAt: '' } } })
@@ -534,3 +553,42 @@ it('useRetryImportEvent refreshes the ledger caches, debts included', async () =
   expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.notifications })
 })
 
+
+it('the suggested payee read cancels an older payee list read, so that one cannot land over it', async () => {
+  const blue = { id: 'p-blue', ownerUserId: 'u1', name: 'Blue Bottle', position: 0, isArchived: 0, createdAt: '', updatedAt: '' }
+  let reads = 0
+  let releaseStale: () => void = () => {}
+  server.use(http.get('*/api/v1/payee/get-payee-list', async () => {
+    reads++
+    if (reads === 1) {
+      await new Promise<void>((resolve) => {
+        releaseStale = resolve
+      })
+      return HttpResponse.json({ success: true, message: '', data: { items: [] } })
+    }
+    return HttpResponse.json({ success: true, message: '', data: { items: [blue] } })
+  }))
+  const { queryClient, wrapper } = makeWrapper()
+  renderHook(() => usePayees(), { wrapper })
+  await waitFor(() => expect(reads).toBe(1))
+  const create = renderHook(() => useCreateSuggestedPayee(), { wrapper })
+  const answer = await act(() => create.result.current.mutateAsync({ suggestionId: 'sg-fresh', name: 'Blue Bottle', ownerUserId: 'u1' }))
+  expect(answer.payee?.id).toBe('p-blue')
+  releaseStale()
+  await new Promise((r) => setTimeout(r, 50))
+  expect(queryClient.getQueryData<{ id: string }[]>(queryKeys.payees)?.map((p) => p.id)).toEqual(['p-blue'])
+})
+
+it('useImportQueuedEvent: a refusal (the row Saved in another tab) reads the queue again', async () => {
+  server.use(http.post('*/api/v1/import/import-queued-event', () =>
+    HttpResponse.json({ success: false, message: 'This bank transaction is no longer waiting.', code: 400, errors: {} }, { status: 400 })))
+  const { queryClient, wrapper } = makeWrapper()
+  const spy = vi.spyOn(queryClient, 'invalidateQueries')
+  const { result } = renderHook(() => useImportQueuedEvent(), { wrapper })
+  await expect(result.current.mutateAsync({ payload: {
+    linkId: 'l1',
+    transaction: { type: 'expense', accountId: 'a1', accountRecipientId: null, amount: '4.75', amountRecipient: null, categoryId: 'c1', description: 'Blue Bottle', payeeId: null, tagId: null, labelIds: [], date: '2026-08-20 17:42:03' },
+  } })).rejects.toBeTruthy()
+  const keys = spy.mock.calls.map((c) => JSON.stringify((c[0] as { queryKey: unknown[] }).queryKey))
+  expect(keys).toEqual([JSON.stringify(queryKeys.importQueue)])
+})

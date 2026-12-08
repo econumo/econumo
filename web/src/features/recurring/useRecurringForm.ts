@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
+import { useTrackedForm } from '@/lib/useTrackedForm'
 import { v7 as uuidv7 } from 'uuid'
 import type { AccountDto } from '@/api/dto/account'
 import type { CreateRecurringDto, RecurringSchedule } from '@/api/dto/recurring'
@@ -140,7 +141,6 @@ export function initialRecurringFormState(params: OpenRecurringParams, accounts:
 export function buildRecurringPayload(form: RecurringFormState): CreateRecurringDto {
   const isTransfer = form.type === 'transfer'
   return {
-    id: form.id,
     type: form.type,
     accountId: form.accountId as Id,
     accountRecipientId: isTransfer ? form.accountRecipientId : null,
@@ -162,15 +162,16 @@ export function buildRecurringPayload(form: RecurringFormState): CreateRecurring
   }
 }
 
-export function useRecurringForm(params: OpenRecurringParams, accounts: AccountDto[]) {
-  const [form, setForm] = useState<RecurringFormState>(() => initialRecurringFormState(params, accounts))
-  const patch = (partial: Partial<RecurringFormState>) => setForm((prev) => ({ ...prev, ...partial }))
+export type RecurringField = keyof RecurringFormState
+
+export function useRecurringForm(params: OpenRecurringParams, accounts: AccountDto[], onEdit?: (field: RecurringField) => void) {
+  const { form, patch, edit, current } = useTrackedForm<RecurringFormState>(() => ({ ...initialRecurringFormState(params, accounts), ...params.overlay }), onEdit)
 
   const account = useMemo(() => accounts.find((a) => a.id === form.accountId), [accounts, form.accountId])
   const accountRecipient = useMemo(() => accounts.find((a) => a.id === form.accountRecipientId), [accounts, form.accountRecipientId])
 
   const setType = (type: TransactionType) => {
-    patch({ type, categoryId: null })
+    edit({ type, categoryId: null }, ['type', 'categoryId'])
   }
 
   // schedule changes re-derive the next payment from the anchor (the source
@@ -178,11 +179,10 @@ export function useRecurringForm(params: OpenRecurringParams, accounts: AccountD
   // to Aug 24 for an Aug 17 transaction. Without an anchor the date is the
   // user's own and stays put.
   const setSchedule = (schedule: RecurringSchedule) =>
-    setForm((prev) => ({
-      ...prev,
-      schedule,
-      ...(prev.anchorDate ? { nextPaymentAt: nextFromAnchor(prev.anchorDate, schedule) } : {}),
-    }))
+    edit(
+      (prev) => ({ schedule, ...(prev.anchorDate ? { nextPaymentAt: nextFromAnchor(prev.anchorDate, schedule) } : {}) }),
+      ['schedule'],
+    )
 
-  return { form, patch, setType, setSchedule, account, accountRecipient }
+  return { form, patch, edit, current, setType, setSchedule, account, accountRecipient }
 }

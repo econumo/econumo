@@ -39,7 +39,6 @@ type Service struct {
 	labels   LabelOwnership
 	zeroer   AccountZeroer
 	tx       port.TxRunner
-	ops      port.OperationGuard
 	clock    port.Clock
 	icons    ImportIconReviewer
 	handEdit HandEditListener
@@ -65,10 +64,9 @@ func NewService(
 	labels LabelOwnership,
 	zeroer AccountZeroer,
 	tx port.TxRunner,
-	ops port.OperationGuard,
 	clock port.Clock,
 ) *Service {
-	return &Service{repo: repo, accounts: accounts, grants: grants, visible: visible, users: users, export: export, importer: importer, labels: labels, zeroer: zeroer, tx: tx, ops: ops, clock: clock}
+	return &Service{repo: repo, accounts: accounts, grants: grants, visible: visible, users: users, export: export, importer: importer, labels: labels, zeroer: zeroer, tx: tx, clock: clock}
 }
 
 // SetImportIconReviewer starts the AI icon review after each CSV import; nil

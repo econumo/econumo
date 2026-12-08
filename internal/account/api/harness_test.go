@@ -18,7 +18,6 @@ import (
 	connectionrepo "github.com/econumo/econumo/internal/connection/repo"
 	currencyrepo "github.com/econumo/econumo/internal/currency/repo"
 	"github.com/econumo/econumo/internal/infra/clock"
-	operationrepo "github.com/econumo/econumo/internal/infra/operation"
 	"github.com/econumo/econumo/internal/server"
 	"github.com/econumo/econumo/internal/shared/port"
 	"github.com/econumo/econumo/internal/test/authstub"
@@ -82,12 +81,11 @@ func newHarnessWithRepo(t *testing.T, clk port.Clock, wrap func(appaccount.Repos
 	curLookup := currencyrepo.New("sqlite", txm)
 	accCur := server.NewAccountCurrencyLookup(curLookup)
 	accUser := server.NewUserOwnerLookup(userrepo.NewRepo("sqlite", txm))
-	opGuard := operationrepo.NewGuard("sqlite", txm)
 
 	cfg := config.Config{CORSAllowedOrigins: []string{"*"}}
 	accessRepo := accountrepo.NewAccessRepo("sqlite", txm)
 	connections := connectionrepo.NewAccountAccessResolver(connectionrepo.NewRepo("sqlite", txm))
-	svc := appaccount.NewService(repo, folderRepo, accessRepo, accCur, accUser, connections, txm, opGuard, clk)
+	svc := appaccount.NewService(repo, folderRepo, accessRepo, accCur, accUser, connections, txm, clk)
 	handlers := handleraccount.NewHandlers(svc)
 
 	h := router.New(router.Deps{

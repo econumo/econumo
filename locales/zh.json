@@ -145,6 +145,11 @@
         }
       }
     },
+    "earlier_save": {
+      "reopened": "之前的保存已成功。请检查您最近的更改，然后再次保存。",
+      "unavailable": "之前的保存已成功，但该项目已不可用。",
+      "other_user": "已有其他账户登录，因此无法在此保存此表单。"
+    },
     "update": {
       "notice": "Econumo {version} 已发布",
       "dismiss": "忽略"
@@ -3221,7 +3226,8 @@
     },
     "recurring": {
       "completed": "这笔定期交易已结束。",
-      "ends_before_next_payment": "结束日期不能早于下一次付款日期。"
+      "ends_before_next_payment": "结束日期不能早于下一次付款日期。",
+      "occurrence_moved": "这笔付款已入账或已跳过。"
     },
     "user": {
       "report_period_invalid": "报表周期不正确。",

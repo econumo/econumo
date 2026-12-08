@@ -112,6 +112,7 @@ type fakeTxns struct {
 	db            *dbtest.DB
 	builder       *fixture.Builder
 	created       []model.CreateTransactionRequest
+	createdIDs    []string
 	updated       []model.UpdateTransactionRequest
 	updatedBy     []vo.Id
 	replaced      []model.UpdateTransactionRequest
@@ -147,6 +148,8 @@ func (f *fakeTxns) CreateTransaction(ctx context.Context, userID vo.Id, req mode
 		return nil, errors.New("create failed")
 	}
 	f.created = append(f.created, req)
+	id := vo.NewId().String()
+	f.createdIDs = append(f.createdIDs, id)
 	var description string
 	if req.Description != nil {
 		description = *req.Description
@@ -154,14 +157,17 @@ func (f *fakeTxns) CreateTransaction(ctx context.Context, userID vo.Id, req mode
 	q := f.db.TX.Querier(ctx)
 	query := f.db.Rebind(`INSERT INTO transactions (id, user_id, account_id, category_id, payee_id, tag_id, type, amount, description, created_at, updated_at, spent_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
 	if _, err := q.ExecContext(ctx, query,
-		req.Id, userID.String(), req.AccountId, optID(req.CategoryId), optID(req.PayeeId), optID(req.TagId),
+		id, userID.String(), req.AccountId, optID(req.CategoryId), optID(req.PayeeId), optID(req.TagId),
 		aliasToType(req.Type), req.Amount.String(), description, req.Date, req.Date, req.Date); err != nil {
 		return nil, err
 	}
-	if err := f.replaceLabels(ctx, req.Id, req.LabelIds); err != nil {
+	if err := f.replaceLabels(ctx, id, req.LabelIds); err != nil {
 		return nil, err
 	}
-	return &model.CreateTransactionResult{Item: model.TransactionResult{Id: req.Id, AccountId: req.AccountId, Amount: req.Amount.String()}}, nil
+	// the real create-transaction records its id on the Idempotency-Key and pins it
+	reqctx.SetIdempotencyResource(ctx, id)
+	reqctx.PinIdempotency(ctx)
+	return &model.CreateTransactionResult{Item: model.TransactionResult{Id: id, AccountId: req.AccountId, Amount: req.Amount.String()}}, nil
 }
 
 // optID keeps a nil/blank optional id out of an FK column as NULL.
@@ -499,7 +505,7 @@ func TestIngest_MappedCardCreatesTransaction(t *testing.T) {
 		t.Fatalf("created = %+v", h.txns.created)
 	}
 	req := h.txns.created[0]
-	if req.AccountId != acct1 || req.Type != "expense" || req.Amount.String() != vo.NewDecimal("4.75").String() || req.Date != "2026-08-20 10:42:03" || req.Id == "" {
+	if req.AccountId != acct1 || req.Type != "expense" || req.Amount.String() != vo.NewDecimal("4.75").String() || req.Date != "2026-08-20 10:42:03" {
 		t.Errorf("create request = %+v", req)
 	}
 	if req.Description == nil || *req.Description != "Blue Bottle" {
@@ -876,13 +882,13 @@ func TestImportQueuedEvent_AfterUnskipDropsTheSkipRule(t *testing.T) {
 	if _, err := h.svc.UnskipQueuedEvent(ctx, uA, model.ImportLinkActionRequest{LinkId: linkID.String()}); err != nil {
 		t.Fatalf("UnskipQueuedEvent: %v", err)
 	}
-	txID := vo.NewId().String()
 	if _, err := h.svc.ImportQueuedEvent(ctx, uA, model.ImportQueuedEventRequest{
 		LinkId:      linkID.String(),
-		Transaction: model.CreateTransactionRequest{Id: txID, Type: "expense", Amount: vo.NewFlexString("4.75"), AccountId: acct1, Date: now.Format(datetime.Layout)},
+		Transaction: model.CreateTransactionRequest{Type: "expense", Amount: vo.NewFlexString("4.75"), AccountId: acct1, Date: now.Format(datetime.Layout)},
 	}); err != nil {
 		t.Fatalf("ImportQueuedEvent: %v", err)
 	}
+	txID := h.txns.createdIDs[len(h.txns.createdIDs)-1]
 	link, _ := h.repo.GetLink(ctx, linkID)
 	if link.AppliedRuleID != nil {
 		t.Fatalf("a skip rule must not survive as the row's applied rule: %+v", link)
@@ -908,7 +914,7 @@ func TestImportQueuedEvent_ImportsASkippedRowDirectly(t *testing.T) {
 	linkID := links[0].ID
 	res, err := h.svc.ImportQueuedEvent(ctx, uA, model.ImportQueuedEventRequest{
 		LinkId:      linkID.String(),
-		Transaction: model.CreateTransactionRequest{Id: vo.NewId().String(), Type: "expense", Amount: vo.NewFlexString("4.75"), AccountId: acct1, Date: now.Format(datetime.Layout)},
+		Transaction: model.CreateTransactionRequest{Type: "expense", Amount: vo.NewFlexString("4.75"), AccountId: acct1, Date: now.Format(datetime.Layout)},
 	})
 	if err != nil {
 		t.Fatalf("ImportQueuedEvent on a skipped row: %v", err)
@@ -931,7 +937,7 @@ func TestImportQueuedEvent_RecordsLabels(t *testing.T) {
 	links, _ := h.repo.ListLinksBySource(context.Background(), vo.MustParseId(source))
 	_, err := h.svc.ImportQueuedEvent(context.Background(), vo.MustParseId(userA), model.ImportQueuedEventRequest{
 		LinkId:      links[0].ID.String(),
-		Transaction: model.CreateTransactionRequest{Id: vo.NewId().String(), Type: "expense", Amount: vo.NewFlexString("4.75"), AccountId: acct1, Date: now.Format(datetime.Layout), LabelIds: []string{label}},
+		Transaction: model.CreateTransactionRequest{Type: "expense", Amount: vo.NewFlexString("4.75"), AccountId: acct1, Date: now.Format(datetime.Layout), LabelIds: []string{label}},
 	})
 	if err != nil {
 		t.Fatalf("ImportQueuedEvent: %v", err)
@@ -940,7 +946,7 @@ func TestImportQueuedEvent_RecordsLabels(t *testing.T) {
 	if len(applied) != 1 || applied[0].String() != label {
 		t.Fatalf("applied labels: %v", applied)
 	}
-	list, _ := h.svc.GetTransactionImportList(context.Background(), vo.MustParseId(userA), model.TransactionImportListRequest{TransactionId: h.txns.created[0].Id})
+	list, _ := h.svc.GetTransactionImportList(context.Background(), vo.MustParseId(userA), model.TransactionImportListRequest{TransactionId: h.txns.createdIDs[0]})
 	if len(list.Items) != 1 || len(list.Items[0].AppliedLabelIds) != 1 || list.Items[0].AppliedLabelIds[0] != label {
 		t.Fatalf("provenance must expose applied labels: %+v", list.Items)
 	}

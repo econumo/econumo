@@ -145,6 +145,11 @@ func (pgsqlQuerier) ListImportEventsBySourceStatus(ctx context.Context, db backe
 	return out, nil
 }
 
+func (pgsqlQuerier) LockImportLink(ctx context.Context, db backend.DBTX, id string) error {
+	_, err := pgsqlgen.New(db).LockImportLink(ctx, id)
+	return err
+}
+
 func (pgsqlQuerier) GetImportTransactionLinkByID(ctx context.Context, db backend.DBTX, id string) (linkRow, error) {
 	l, err := pgsqlgen.New(db).GetImportTransactionLinkByID(ctx, id)
 	return linkRow(l), err

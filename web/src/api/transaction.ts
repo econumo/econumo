@@ -2,7 +2,7 @@ import { api, apiUrl, writeConfig, type WriteOptions } from './client'
 import type { Id } from './types'
 import type { ColumnType } from '@/features/csvImport/columns'
 import type { Role } from '@/features/csvImport/prepare'
-import type { AccountTransactionListDto, CreateTransactionDto, MoveTransactionDto, MoveTransactionResultDto, TransactionDto, TransactionItemDto } from './dto/transaction'
+import type { AccountTransactionListDto, CreateTransactionDto, MoveTransactionDto, MoveTransactionResultDto, TransactionBodyDto, TransactionDto, TransactionItemDto } from './dto/transaction'
 
 interface Envelope<T> {
   data: T
@@ -27,6 +27,23 @@ export async function getAccountTransactionList(accountIds?: Id[], signal?: Abor
 export async function createTransaction({ id: _id, ...body }: CreateTransactionDto, opts?: WriteOptions): Promise<TransactionItemDto> {
   const response = await api.post<Envelope<TransactionItemDto>>(apiUrl('/api/v1/transaction/create-transaction'), body, writeConfig(opts))
   return response.data.data
+}
+
+// Field by field, so the form's local id cannot ride along in a spread.
+export function transactionBody(form: CreateTransactionDto): TransactionBodyDto {
+  return {
+    type: form.type,
+    accountId: form.accountId,
+    accountRecipientId: form.accountRecipientId,
+    amount: form.amount,
+    amountRecipient: form.amountRecipient,
+    categoryId: form.categoryId,
+    description: form.description,
+    payeeId: form.payeeId,
+    tagId: form.tagId,
+    labelIds: form.labelIds,
+    date: form.date,
+  }
 }
 
 export async function updateTransaction(form: CreateTransactionDto, opts?: WriteOptions): Promise<TransactionItemDto> {

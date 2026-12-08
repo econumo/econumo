@@ -14,7 +14,6 @@ import (
 	connectionrepo "github.com/econumo/econumo/internal/connection/repo"
 	currencyrepo "github.com/econumo/econumo/internal/currency/repo"
 	"github.com/econumo/econumo/internal/infra/clock"
-	operationrepo "github.com/econumo/econumo/internal/infra/operation"
 	"github.com/econumo/econumo/internal/model"
 	payeerepo "github.com/econumo/econumo/internal/payee/repo"
 	"github.com/econumo/econumo/internal/server"
@@ -122,7 +121,6 @@ func newRevokerBudgetSvc(db *dbtest.DB) (*budgetrepo.Repo, *appbudget.Service) {
 			server.NewBudgetPayeeMetadataLookup(payeerepo.NewRepo("sqlite", db.TX)),
 		),
 		connectionrepo.NewAccountAccessResolver(connectionrepo.NewRepo("sqlite", db.TX)),
-		operationrepo.NewGuard("sqlite", db.TX),
 		db.TX, clock.New(),
 	)
 	return budgets, budgetSvc
@@ -333,9 +331,8 @@ func newRevokerAccountSvc(t *testing.T, db *dbtest.DB) *appaccount.Service {
 	accessRepo := accountrepo.NewAccessRepo(db.Engine, txm)
 	curLookup := server.NewAccountCurrencyLookup(currencyrepo.New(db.Engine, txm))
 	userLookup := server.NewUserOwnerLookup(userrepo.NewRepo(db.Engine, txm))
-	opGuard := operationrepo.NewGuard(db.Engine, txm)
 	connections := connectionrepo.NewAccountAccessResolver(connectionrepo.NewRepo(db.Engine, txm))
-	return appaccount.NewService(repo, folderRepo, accessRepo, curLookup, userLookup, connections, txm, opGuard, clock.New())
+	return appaccount.NewService(repo, folderRepo, accessRepo, curLookup, userLookup, connections, txm, clock.New())
 }
 
 // TestConnectionAccountAccessRevoker_RevokeAccessBetween exercises the REAL

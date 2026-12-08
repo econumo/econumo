@@ -145,6 +145,11 @@
         }
       }
     },
+    "earlier_save": {
+      "reopened": "Un enregistrement précédent a abouti. Vérifiez vos dernières modifications et enregistrez à nouveau.",
+      "unavailable": "Un enregistrement précédent a abouti, mais l’élément n’est plus disponible.",
+      "other_user": "Un autre compte s'est connecté, ce formulaire ne peut donc pas être enregistré ici."
+    },
     "update": {
       "notice": "Econumo {version} est disponible",
       "dismiss": "Masquer"
@@ -3221,7 +3226,8 @@
     },
     "recurring": {
       "completed": "Cette transaction récurrente est terminée.",
-      "ends_before_next_payment": "La date de fin doit être le jour du prochain paiement ou après."
+      "ends_before_next_payment": "La date de fin doit être le jour du prochain paiement ou après.",
+      "occurrence_moved": "Ce paiement a déjà été validé ou ignoré."
     },
     "user": {
       "report_period_invalid": "La période du rapport est incorrecte.",

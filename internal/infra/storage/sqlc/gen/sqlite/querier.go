@@ -375,7 +375,6 @@ type Querier interface {
 	GetOAuthGrantBySpentRefreshHash(ctx context.Context, tokenHash string) (OauthGrant, error)
 	GetOAuthHandoff(ctx context.Context, codeHash string) (OauthHandoff, error)
 	GetOAuthState(ctx context.Context, stateHash string) (OauthState, error)
-	GetOperationId(ctx context.Context, id string) (OperationRequestsID, error)
 	// Write-side queries for the payee module. The read-side query lives in
 	// payee_read.sql to keep the CQRS boundary visible (matching tags.sql vs
 	// tag_read.sql). The payees table has the same shape as tags (no type/icon
@@ -532,12 +531,6 @@ type Querier interface {
 	InsertOAuthHandoff(ctx context.Context, arg InsertOAuthHandoffParams) error
 	InsertOAuthSpentRefreshHash(ctx context.Context, arg InsertOAuthSpentRefreshHashParams) error
 	InsertOAuthState(ctx context.Context, arg InsertOAuthStateParams) error
-	// Idempotency queries over operation_requests_ids, shared by every module whose
-	// create endpoint takes a client-supplied operation id (category, tag, ...). The
-	// shared OperationGuard (internal/infra/operation) is built on these.
-	// Claim a request id. The PK conflict is detected by the caller via a pre-check
-	// (GetOperationId) so a duplicate create is rejected.
-	InsertOperationId(ctx context.Context, arg InsertOperationIdParams) error
 	InsertRecurringLabel(ctx context.Context, arg InsertRecurringLabelParams) error
 	InsertTransactionLabel(ctx context.Context, arg InsertTransactionLabelParams) error
 	InsertUser(ctx context.Context, arg InsertUserParams) error
@@ -783,6 +776,8 @@ type Querier interface {
 	// hidden folders: the accounts low balance warnings watch for this user.
 	ListWatchedAccounts(ctx context.Context, userID string) ([]Account, error)
 	ListWipeConnectedUserIDs(ctx context.Context, userID string) ([]string, error)
+	// No row lock on SQLite: the one connection already serializes writers.
+	LockImportLink(ctx context.Context, id string) (string, error)
 	LockImportSuggestion(ctx context.Context, id string) (int64, error)
 	LockNotificationRow(ctx context.Context, id string) error
 	// A no-op UPDATE so the operator transaction takes the write lock before it
@@ -803,7 +798,6 @@ type Querier interface {
 	LockUserRowForWipe(ctx context.Context, id string) error
 	MakeOAuthClientGlobal(ctx context.Context, id string) (int64, error)
 	MarkOAuthClientUsed(ctx context.Context, arg MarkOAuthClientUsedParams) error
-	MarkOperationHandled(ctx context.Context, arg MarkOperationHandledParams) error
 	MarkUserForDeletion(ctx context.Context, arg MarkUserForDeletionParams) (int64, error)
 	MoveCurrency(ctx context.Context, arg MoveCurrencyParams) error
 	MoveDebtsToElement(ctx context.Context, arg MoveDebtsToElementParams) error
@@ -818,8 +812,6 @@ type Querier interface {
 	// internal/transaction/wipe.go.
 	// Args: user_id (x2).
 	ReassignAuthorInForeignAccounts(ctx context.Context, arg ReassignAuthorInForeignAccountsParams) error
-	// The operation_requests_ids idempotency queries moved to operations.sql (shared
-	// across modules that take a client-supplied operation id).
 	// The recurring half of ReassignCategoryTransactions. Its absence is what made
 	// the old delete-category replace mode lossy: templates were left pointing at a
 	// category about to be deleted, and the FK silently nulled them.

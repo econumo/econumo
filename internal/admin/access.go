@@ -12,7 +12,7 @@ import (
 )
 
 // SetAccess is naturally idempotent — it assigns rather than accumulates — so
-// the portal's retrying Stripe webhook needs no operation guard. level and
+// the portal's retrying Stripe webhook is safe. level and
 // until are parsed HERE, not in the DTO's Validate: one parse site means the
 // accepted formats cannot drift between validation and use.
 func (s *Service) SetAccess(ctx context.Context, req model.AdminSetAccessRequest) (*model.AdminUserView, error) {

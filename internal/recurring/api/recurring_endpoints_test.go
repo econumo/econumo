@@ -80,14 +80,19 @@ func TestCreateRecurringTransaction_Success(t *testing.T) {
 	}
 }
 
-func TestCreateRecurringTransaction_IdempotencyReplayLocked(t *testing.T) {
+func TestCreateRecurringTransaction_BodyIdIgnored(t *testing.T) {
 	h := newHarness(t)
 	tok := h.token(t)
-	const opID = "0197c100-0000-7000-8000-000000000002"
-	h.do(t, http.MethodPost, "/api/v1/recurring/create-recurring-transaction", tok, createRecurringReq(opID, "expense", "10"))
-	status, env := h.do(t, http.MethodPost, "/api/v1/recurring/create-recurring-transaction", tok, createRecurringReq(opID, "expense", "10"))
-	if status != http.StatusBadRequest {
-		t.Fatalf("replay status=%d body=%s", status, env.raw)
+	const bodyID = "0197c100-0000-7000-8000-000000000002"
+	for range 2 {
+		if status, env := h.do(t, http.MethodPost, "/api/v1/recurring/create-recurring-transaction", tok, createRecurringReq(bodyID, "expense", "10")); status != http.StatusOK {
+			t.Fatalf("create status=%d body=%s", status, env.raw)
+		}
+	}
+	_, listEnv := h.do(t, http.MethodGet, "/api/v1/recurring/get-recurring-transaction-list", tok, nil)
+	list := mustUnmarshal[recurringList](t, listEnv.Data)
+	if len(list.Items) != 2 || list.Items[0].ID == bodyID || list.Items[1].ID == bodyID {
+		t.Fatalf("list = %+v, want two templates with fresh ids", list.Items)
 	}
 }
 
@@ -239,25 +244,34 @@ func TestPostRecurringTransaction_CreatesAndAdvances(t *testing.T) {
 	}
 }
 
-func TestPostRecurringTransaction_ReplayIsLocked(t *testing.T) {
+func TestPostRecurringTransaction_BodyIdIgnored(t *testing.T) {
 	h := newHarness(t)
 	tok := h.token(t)
 	item := createTemplate(t, h, tok)
-	const txOpID = "0197c200-0000-7000-8000-000000000002"
-	body := map[string]any{
-		"recurringId": item.ID, "id": txOpID, "type": "expense", "amount": "10",
-		"accountId": accountID, "categoryId": catID, "date": "2026-08-31 00:00:00",
+	const bodyID = "0197c200-0000-7000-8000-000000000002"
+	ids := map[string]bool{}
+	for _, date := range []string{"2026-08-31 00:00:00", "2026-09-30 00:00:00"} {
+		status, env := h.do(t, http.MethodPost, "/api/v1/recurring/post-recurring-transaction", tok, map[string]any{
+			"recurringId": item.ID, "id": bodyID, "type": "expense", "amount": "10",
+			"accountId": accountID, "categoryId": catID, "date": date,
+		})
+		if status != http.StatusOK {
+			t.Fatalf("post status=%d body=%s", status, env.raw)
+		}
+		res := mustUnmarshal[struct {
+			Item struct {
+				ID string `json:"id"`
+			} `json:"item"`
+		}](t, env.Data)
+		ids[res.Item.ID] = true
 	}
-	h.do(t, http.MethodPost, "/api/v1/recurring/post-recurring-transaction", tok, body)
-	status, env := h.do(t, http.MethodPost, "/api/v1/recurring/post-recurring-transaction", tok, body)
-	if status != http.StatusBadRequest {
-		t.Fatalf("replay status=%d body=%s", status, env.raw)
+	if len(ids) != 2 || ids[bodyID] {
+		t.Fatalf("posted ids = %v, want two fresh ids", ids)
 	}
-	// schedule advanced exactly once
 	_, listEnv := h.do(t, http.MethodGet, "/api/v1/recurring/get-recurring-transaction-list", tok, nil)
 	list := mustUnmarshal[recurringList](t, listEnv.Data)
-	if list.Items[0].NextPaymentAt != "2026-09-30 00:00:00" {
-		t.Fatalf("nextPaymentAt = %q after replay, want single advance", list.Items[0].NextPaymentAt)
+	if list.Items[0].NextPaymentAt != "2026-10-31 00:00:00" {
+		t.Fatalf("nextPaymentAt = %q, want two advances", list.Items[0].NextPaymentAt)
 	}
 }
 

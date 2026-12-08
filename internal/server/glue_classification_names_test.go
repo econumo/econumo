@@ -10,7 +10,6 @@ import (
 
 	connectionrepo "github.com/econumo/econumo/internal/connection/repo"
 	"github.com/econumo/econumo/internal/infra/clock"
-	operationrepo "github.com/econumo/econumo/internal/infra/operation"
 	applabel "github.com/econumo/econumo/internal/label"
 	labelrepo "github.com/econumo/econumo/internal/label/repo"
 	"github.com/econumo/econumo/internal/model"
@@ -30,15 +29,14 @@ const glueClassificationOwner = "44444444-4444-4444-4444-444444444444"
 // through the real glue adapters, mirroring BuildAPI.
 func newClassificationSvcs(t *testing.T, db *dbtest.DB) (*apptag.Service, *applabel.Service) {
 	t.Helper()
-	opGuard := operationrepo.NewGuard(db.Engine, db.TX)
 	access := connectionrepo.NewAccountAccessResolver(connectionrepo.NewRepo(db.Engine, db.TX))
 
 	tagSvc := apptag.NewService(
-		tagrepo.NewRepo(db.Engine, db.TX), db.TX, opGuard, clock.New(),
+		tagrepo.NewRepo(db.Engine, db.TX), db.TX, clock.New(),
 		tagrepo.NewReadRepo(db.Engine, db.TX), access, wiring.BudgetMerger(db.Engine, db.TX, clock.New()),
 	)
 	labelSvc := applabel.NewService(
-		labelrepo.NewRepo(db.Engine, db.TX), db.TX, opGuard, clock.New(),
+		labelrepo.NewRepo(db.Engine, db.TX), db.TX, clock.New(),
 		labelrepo.NewReadRepo(db.Engine, db.TX), access,
 	)
 	server.WireClassificationNames(tagSvc, labelSvc)
@@ -56,12 +54,12 @@ func TestClassificationNamesAreOneNamespace(t *testing.T) {
 
 	// A tag name blocks a label of the same name (case-insensitively).
 	if _, err := tagSvc.CreateTag(ctx, owner, model.CreateTagRequest{
-		Id: vo.NewId().String(), Name: "Travel",
+		Name: "Travel",
 	}); err != nil {
 		t.Fatalf("CreateTag: %v", err)
 	}
 	_, err := labelSvc.CreateLabel(ctx, owner, model.CreateLabelRequest{
-		Id: vo.NewId().String(), Name: "travel",
+		Name: "travel",
 	})
 	if err == nil {
 		t.Fatal("want the label create blocked by the existing tag name, got nil error")
@@ -72,12 +70,12 @@ func TestClassificationNamesAreOneNamespace(t *testing.T) {
 
 	// And the reverse: a label name blocks a tag of the same name.
 	if _, err := labelSvc.CreateLabel(ctx, owner, model.CreateLabelRequest{
-		Id: vo.NewId().String(), Name: "Reimbursable",
+		Name: "Reimbursable",
 	}); err != nil {
 		t.Fatalf("CreateLabel: %v", err)
 	}
 	_, err = tagSvc.CreateTag(ctx, owner, model.CreateTagRequest{
-		Id: vo.NewId().String(), Name: "reimbursable",
+		Name: "reimbursable",
 	})
 	if err == nil {
 		t.Fatal("want the tag create blocked by the existing label name, got nil error")

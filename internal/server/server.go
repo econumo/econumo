@@ -18,10 +18,12 @@ import (
 	"github.com/econumo/econumo/internal/infra/mailer"
 	"github.com/econumo/econumo/internal/infra/telegram"
 	"github.com/econumo/econumo/internal/infra/webpush"
+	"github.com/econumo/econumo/internal/model"
 	appnotification "github.com/econumo/econumo/internal/notification"
 	appoauth "github.com/econumo/econumo/internal/oauth"
 	apponboarding "github.com/econumo/econumo/internal/onboarding"
 	"github.com/econumo/econumo/internal/shared/port"
+	"github.com/econumo/econumo/internal/shared/vo"
 	appsystem "github.com/econumo/econumo/internal/system"
 	apptransaction "github.com/econumo/econumo/internal/transaction"
 	appuser "github.com/econumo/econumo/internal/user"
@@ -92,6 +94,27 @@ type Seams struct {
 	// repository, so a test can fail or pause a write inside the request's
 	// own transaction.
 	NotificationDestinations func(appnotification.DestinationRepository) appnotification.DestinationRepository
+	// AccountLists, when set, wraps every account list read of a feature
+	// (feature: "imports": the response after a manual import commits and the
+	// background suggestion job), so a test can fail those reads alone, e.g.
+	// a failure between COMMIT and the response.
+	AccountLists func(feature string, read AccountListRead) AccountListRead
+	// CategoryLists, when set, wraps the category list read that builds the
+	// category write responses (create-category's item position among them), so
+	// a test can fail it after the write commits.
+	CategoryLists func(read CategoryListRead) CategoryListRead
+}
+
+// AccountListRead is the account list a response embeds.
+type AccountListRead func(ctx context.Context, userID vo.Id) ([]model.AccountResult, error)
+
+// CategoryListRead is the category list the category write responses read.
+type CategoryListRead func(ctx context.Context, userID string) ([]model.CategoryViewRow, error)
+
+type categoryListOverride struct{ read CategoryListRead }
+
+func (r categoryListOverride) CategoryListView(ctx context.Context, userID string) ([]model.CategoryViewRow, error) {
+	return r.read(ctx, userID)
 }
 
 type Workers struct {

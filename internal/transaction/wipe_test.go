@@ -32,7 +32,7 @@ func newWipeEnv(t *testing.T) *wipeEnv {
 	t.Helper()
 	db := dbtest.New(t)
 	f := fixture.New(t, db)
-	svc := apptransaction.NewService(transactionrepo.NewRepo(db.Engine, db.TX), nil, nil, nil, nil, nil, nil, nil, nil, db.TX, nil, clock.New())
+	svc := apptransaction.NewService(transactionrepo.NewRepo(db.Engine, db.TX), nil, nil, nil, nil, nil, nil, nil, nil, db.TX, clock.New())
 	return &wipeEnv{
 		t: t, db: db, f: f, svc: svc,
 		accounts: accountrepo.NewRepo(db.Engine, db.TX),

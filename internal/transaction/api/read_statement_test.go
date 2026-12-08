@@ -52,7 +52,7 @@ func TestReadStatement_RefusedCallerNeverCostsATransfer(t *testing.T) {
 		"rate_limited": {limiter: denyingLimiter{}, status: http.StatusTooManyRequests},
 	} {
 		t.Run(name, func(t *testing.T) {
-			svc := apptransaction.NewService(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+			svc := apptransaction.NewService(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 			svc.SetStatementReader(neverCompleter{t}, fixedFacts{tc.info}, tc.limiter)
 			h := handlertransaction.NewHandlers(svc)
 			handler := middleware.Auth(authstub.Authenticator{})(http.HandlerFunc(h.ReadStatement))

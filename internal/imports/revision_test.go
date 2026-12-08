@@ -38,7 +38,7 @@ func TestRevision_ImportingAQueuedEvent_BumpsTheNewTransactionsAccount(t *testin
 	before := h.f.Revisions(acct1, acctB)
 
 	if _, err := h.svc.ImportQueuedEvent(ctx, uA, model.ImportQueuedEventRequest{LinkId: q.Queued[0].LinkId, Transaction: model.CreateTransactionRequest{
-		Id: vo.NewId().String(), Type: "expense", Amount: vo.NewFlexString("4.75"), AccountId: acct1, Date: "2026-08-20 10:42:03",
+		Type: "expense", Amount: vo.NewFlexString("4.75"), AccountId: acct1, Date: "2026-08-20 10:42:03",
 	}}); err != nil {
 		t.Fatalf("import: %v", err)
 	}
@@ -54,7 +54,7 @@ func TestRevision_ImportingAQueuedEvent_ReportsTheCommittedRevision(t *testing.T
 	q, _ := h.svc.GetQueue(ctx, uA)
 
 	res, err := h.svc.ImportQueuedEvent(ctx, uA, model.ImportQueuedEventRequest{LinkId: q.Queued[0].LinkId, Transaction: model.CreateTransactionRequest{
-		Id: vo.NewId().String(), Type: "expense", Amount: vo.NewFlexString("4.75"), AccountId: acct1, Date: "2026-08-20 10:42:03",
+		Type: "expense", Amount: vo.NewFlexString("4.75"), AccountId: acct1, Date: "2026-08-20 10:42:03",
 	}})
 	if err != nil {
 		t.Fatalf("import: %v", err)

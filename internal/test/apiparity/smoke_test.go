@@ -25,7 +25,7 @@ func TestSmoke_Catalogue(t *testing.T) {
 
 			var got strings.Builder
 			for i, c := range calls {
-				if !strings.HasPrefix(c.Label, "err:") && (statuses[i] < 200 || statuses[i] > 299) {
+				if c.ExpectStatus == 0 && !strings.HasPrefix(c.Label, "err:") && (statuses[i] < 200 || statuses[i] > 299) {
 					t.Errorf("[%s] expected 2xx, got %d: %s", c.Label, statuses[i], bodies[i])
 				}
 				path := c.Path
@@ -53,5 +53,40 @@ func TestSmoke_Catalogue(t *testing.T) {
 				t.Errorf("golden mismatch for %s.\n--- want\n%s\n--- got\n%s", sc.Name, want, got.String())
 			}
 		})
+	}
+}
+
+func TestReplay_IdempotencyKeyReplayAssertions(t *testing.T) {
+	const key = "0193a000-0000-7000-8000-00000000f001"
+	var first string
+	create := func(label string) Call {
+		return Call{Label: label, Method: "POST", Path: "/api/v1/transaction/create-transaction", Auth: "owner",
+			IdempotencyKey: key,
+			Body: map[string]any{
+				"id": "e0000000-0000-0000-0000-0000000000f1", "type": "expense", "amount": "5.00",
+				"accountId": OwnerAccount, "categoryId": CatFood, "date": "2026-07-31 10:00:00",
+			}}
+	}
+	h := NewHarness(t, dbtest.NewSQLite(t))
+	firstCall := create("create")
+	firstCall.CaptureIDInto = &first
+	replay := create("err:replay")
+	replay.ExpectStatus = 409
+	replay.ExpectResourceID = &first
+	statuses, _ := h.Replay(t, []Call{firstCall, replay})
+	if statuses[0] != 200 || statuses[1] != 409 {
+		t.Fatalf("statuses = %v, want [200 409]", statuses)
+	}
+
+	wrong := "not-the-id"
+	bad := Call{ExpectStatus: 200, ExpectResourceID: &wrong}
+	if msgs := bad.expectationFailures(409, []byte(`{"resourceId":"`+first+`"}`)); len(msgs) != 2 {
+		t.Fatalf("wrong status and resource id: got %v, want 2 failures", msgs)
+	}
+	if msgs := (Call{ExpectNoResourceID: true}).expectationFailures(409, []byte(`{"resourceId":"x"}`)); len(msgs) != 1 {
+		t.Fatalf("ExpectNoResourceID with a resourceId: got %v, want 1 failure", msgs)
+	}
+	if msgs := (Call{ExpectNoResourceID: true}).expectationFailures(409, []byte(`{"errors":{}}`)); len(msgs) != 0 {
+		t.Fatalf("ExpectNoResourceID without one: got %v", msgs)
 	}
 }

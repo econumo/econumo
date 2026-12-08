@@ -51,7 +51,6 @@ import (
 	"github.com/econumo/econumo/internal/infra/idempotency"
 	"github.com/econumo/econumo/internal/infra/instance"
 	"github.com/econumo/econumo/internal/infra/mailer"
-	operationrepo "github.com/econumo/econumo/internal/infra/operation"
 	"github.com/econumo/econumo/internal/infra/ratelimit"
 	"github.com/econumo/econumo/internal/infra/storage/backend"
 	"github.com/econumo/econumo/internal/infra/telegram"
@@ -316,21 +315,23 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 
 	categoryRepo := categoryrepo.NewRepo(cfg.DatabaseDriver, txm)
 	categoryReadRepo := categoryrepo.NewReadRepo(cfg.DatabaseDriver, txm)
-	categorySvc := appcategory.NewService(categoryRepo, txm, categoryRepo, clk, categoryReadRepo, accountAccessResolver, classificationMerger)
+	var categoryWriteRead appcategory.ReadModel = categoryReadRepo
+	if seams.CategoryLists != nil {
+		categoryWriteRead = categoryListOverride{read: seams.CategoryLists(categoryReadRepo.CategoryListView)}
+	}
+	categorySvc := appcategory.NewService(categoryRepo, txm, clk, categoryWriteRead, accountAccessResolver, classificationMerger)
 	categoryReadSvc := appcategory.NewReadService(categoryReadRepo)
 	categoryHandlers := handlercategory.NewHandlers(categorySvc, categoryReadSvc)
 
-	// Shared operation guard built here, reused by payee/account/transaction.
-	opGuard := operationrepo.NewGuard(cfg.DatabaseDriver, txm)
 	tagRepo := tagrepo.NewRepo(cfg.DatabaseDriver, txm)
 	tagReadRepo := tagrepo.NewReadRepo(cfg.DatabaseDriver, txm)
-	tagSvc := apptag.NewService(tagRepo, txm, opGuard, clk, tagReadRepo, accountAccessResolver, classificationMerger)
+	tagSvc := apptag.NewService(tagRepo, txm, clk, tagReadRepo, accountAccessResolver, classificationMerger)
 	tagReadSvc := apptag.NewReadService(tagReadRepo)
 	tagHandlers := handlertag.NewHandlers(tagSvc, tagReadSvc)
 
 	labelRepo := labelrepo.NewRepo(cfg.DatabaseDriver, txm)
 	labelReadRepo := labelrepo.NewReadRepo(cfg.DatabaseDriver, txm)
-	labelSvc := applabel.NewService(labelRepo, txm, opGuard, clk, labelReadRepo, accountAccessResolver)
+	labelSvc := applabel.NewService(labelRepo, txm, clk, labelReadRepo, accountAccessResolver)
 	labelReadSvc := applabel.NewReadService(labelReadRepo)
 	labelHandlers := handlerlabel.NewHandlers(labelSvc, labelReadSvc)
 
@@ -339,14 +340,14 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 
 	payeeRepo := payeerepo.NewRepo(cfg.DatabaseDriver, txm)
 	payeeReadRepo := payeerepo.NewReadRepo(cfg.DatabaseDriver, txm)
-	payeeSvc := apppayee.NewService(payeeRepo, txm, opGuard, clk, payeeReadRepo, accountAccessResolver)
+	payeeSvc := apppayee.NewService(payeeRepo, txm, clk, payeeReadRepo, accountAccessResolver)
 	payeeReadSvc := apppayee.NewReadService(payeeReadRepo)
 	payeeHandlers := handlerpayee.NewHandlers(payeeSvc, payeeReadSvc)
 
 	currencyReadRepo := currencyrepo.NewReadRepo(cfg.DatabaseDriver, txm)
 	currencyReadSvc := appcurrency.NewReadService(currencyReadRepo, base)
 	currencyManageRepo := currencyrepo.NewManageRepo(cfg.DatabaseDriver, txm)
-	currencyManageSvc := appcurrency.NewManageService(currencyManageRepo, txm, opGuard, clk,
+	currencyManageSvc := appcurrency.NewManageService(currencyManageRepo, txm, clk,
 		NewCurrencyProfileCurrency(userRepo), base)
 	currencyHandlers := handlercurrency.NewHandlers(currencyReadSvc, currencyManageSvc)
 
@@ -388,7 +389,7 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 	// self-sufficient — it no longer references connection.
 	accountAccessRepo := accountrepo.NewAccessRepo(cfg.DatabaseDriver, txm)
 	accountSvc := appaccount.NewService(
-		accountRepo, folderRepo, accountAccessRepo, accountCurrencyLookup, userOwnerLookup, accountAccessResolver, txm, opGuard, clk,
+		accountRepo, folderRepo, accountAccessRepo, accountCurrencyLookup, userOwnerLookup, accountAccessResolver, txm, clk,
 	)
 	// One AI client shared by every feature that declares a Completer or a
 	// Decider port. It is handed out as a Completer only when the DSN names a
@@ -423,7 +424,6 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 		NewBudgetCurrencyLookup(currencyLookup),
 		budgetrepo.NewMetadataLookup(NewBudgetCategoryMetadataLookup(categoryRepo), NewBudgetTagMetadataLookup(tagRepo), NewBudgetPayeeMetadataLookup(payeeRepo)),
 		accountAccessResolver,
-		opGuard,
 		txm, clk,
 	)
 	shiftedRates := rateProvider.Windowed()
@@ -432,7 +432,7 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 
 	onboardingSvc := apponboarding.NewService(budgetSvc, NewOnboardingAccountReader(accountRepo, accountCurrencyLookup), NewOnboardingUserFacts(userRepo, clk))
 	onboardingSvc.SetSteps(apponboarding.Steps{
-		Tx: txm, Ops: opGuard, Clock: clk,
+		Tx: txm, Clock: clk,
 		Users:      userSvc,
 		Categories: NewOnboardingCategories(categorySvc, categoryReadSvc),
 		Accounts:   NewOnboardingAccounts(accountSvc, accountRepo, accountCurrencyLookup, clk),
@@ -493,7 +493,7 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 	labelOwnership := NewTransactionLabelOwnership(labelRepo)
 	transactionSvc := apptransaction.NewService(
 		transactionRepo, accountSvc, accountAccessResolver, accountSvc, userOwnerLookup, txExportLookup, txImportLookup,
-		labelOwnership, NewTransactionAccountZeroer(accountSvc), txm, opGuard, clk,
+		labelOwnership, NewTransactionAccountZeroer(accountSvc), txm, clk,
 	)
 	transactionSvc.SetImportIconReviewer(onboardingSvc)
 	if seams.TransactionCompleter != nil {
@@ -510,9 +510,13 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 
 	importsRepo := importsrepo.NewRepo(cfg.DatabaseDriver, txm)
 	transactionSvc.SetHandEditListener(NewTransactionHandEditedImports(importsRepo))
+	var importsAccounts appimports.AccountReader = NewImportsAccountReader(accountSvc, accountAccessResolver, currencyLookup)
+	if seams.AccountLists != nil {
+		importsAccounts = importsAccountListOverride{AccountReader: importsAccounts, read: seams.AccountLists("imports", importsAccounts.AccountListForUser)}
+	}
 	importsSvc := appimports.NewService(
 		importsRepo,
-		NewImportsAccountReader(accountSvc, accountAccessResolver, currencyLookup),
+		importsAccounts,
 		NewImportsCurrencyConverter(currencyLookup, rateProvider, convertor),
 		NewImportsTransactionWriter(transactionSvc),
 		NewImportsTransactionLister(transactionRepo),
@@ -561,7 +565,7 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 	importsHandlers := handlerimports.NewHandlers(importsSvc)
 
 	recurringRepo := recurringrepo.NewRepo(cfg.DatabaseDriver, txm)
-	recurringSvc := apprecurring.NewService(recurringRepo, accountSvc, accountAccessResolver, accountSvc, transactionSvc, labelOwnership, txImportCategories, txm, opGuard, clk)
+	recurringSvc := apprecurring.NewService(recurringRepo, accountSvc, accountAccessResolver, accountSvc, transactionSvc, labelOwnership, txImportCategories, txm, clk)
 	budgetSvc.SetRecurring(NewBudgetRecurringSource(recurringRepo, accountSvc, accountAccessResolver))
 	recurringHandlers := handlerrecurring.NewHandlers(recurringSvc)
 

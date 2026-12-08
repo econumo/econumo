@@ -1624,6 +1624,17 @@ func (q *Queries) ListOpenImportSuggestionsByUser(ctx context.Context, userID st
 	return items, nil
 }
 
+const lockImportLink = `-- name: LockImportLink :one
+SELECT id FROM import_transaction_links WHERE id = ?
+`
+
+// No row lock on SQLite: the one connection already serializes writers.
+func (q *Queries) LockImportLink(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRowContext(ctx, lockImportLink, id)
+	err := row.Scan(&id)
+	return id, err
+}
+
 const lockImportSuggestion = `-- name: LockImportSuggestion :execrows
 UPDATE import_suggestions SET status = status WHERE id = ?
 `

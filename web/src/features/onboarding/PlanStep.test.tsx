@@ -203,7 +203,7 @@ it('saves changed amounts only, a typed zero but never a blank, then moves on', 
   await user.clear(screen.getByRole('textbox', { name: 'Salary' }))
   await user.click(screen.getByRole('button', { name: 'Save and continue' }))
   await waitFor(() => expect(onDone).toHaveBeenCalled())
-  expect(saves).toEqual([{ id: expect.any(String), budgetId: 'b1', amounts: [{ categoryId: 'cat-rent', amount: '0' }] }])
+  expect(saves).toEqual([{ budgetId: 'b1', amounts: [{ categoryId: 'cat-rent', amount: '0' }] }])
 })
 
 it('keeps a stored plan digit for digit and leaves an untouched one alone', async () => {
@@ -289,7 +289,7 @@ it('plans the current period of a reused budget whose months start on the 15th',
   await user.click(screen.getByRole('button', { name: 'Save and continue' }))
   await waitFor(() => expect(onDone).toHaveBeenCalled())
   // the server writes its own current period of the budget; the client names the budget only
-  expect(saves).toEqual([{ id: expect.any(String), budgetId: 'b-old', amounts: [{ categoryId: 'cat-rent', amount: '10' }] }])
+  expect(saves).toEqual([{ budgetId: 'b-old', amounts: [{ categoryId: 'cat-rent', amount: '10' }] }])
 })
 
 it('refuses a negative amount', async () => {
@@ -325,8 +325,9 @@ it('reports the plan once save-plan succeeds and takes the user it answers with'
   await user.click(screen.getByRole('button', { name: 'Save and continue' }))
   await waitFor(() => expect(onDone).toHaveBeenCalled())
   expect(tracked).toEqual([[metrics.METRICS.ONBOARDING_PLAN_COMPLETE, { rows: 1 }]])
-  // the retry replays the operation id of the failed save
-  expect(routes.srv.calls.map((c) => c.body.id)).toEqual([routes.srv.calls[0].body.id, routes.srv.calls[0].body.id])
+  // the retry resends the key of the failed save, and no body id
+  expect(routes.srv.calls.map((c) => c.key)).toEqual([routes.srv.calls[0].key, routes.srv.calls[0].key])
+  expect(routes.srv.calls.every((c) => !('id' in c.body))).toBe(true)
   const option = queryClient.getQueryData<typeof fixtureUser>(queryKeys.user)?.options.find((o) => o.name === 'onboarding')?.value
   expect(option).toBe('categories,accounts,plan')
   spy.mockRestore()

@@ -10,17 +10,19 @@ import { dialogActionsClass } from '@/components/ResponsiveDialog'
 import { UserAvatar } from '@/components/UserAvatar'
 import type { BudgetCommentDto } from '@/api/dto/budget'
 import type { Id } from '@/api/types'
-import { v7 as uuidv7 } from 'uuid'
+import { mintIdempotencyKey } from '@/api/client'
 import { pluralPick } from '@/lib/plural'
+import { getSessionUserId } from '@/lib/storage'
+import { toast } from 'sonner'
 import { commentAnchorOf } from './cellDom'
-import { useCreateComment, useDeleteComment, useUpdateComment } from './queries'
+import { useCreateComment, useDeleteComment, useUpdateComment, type CommentRow } from './queries'
 
 export interface CommentThreadProps {
   budgetId: Id
   elementId: Id
   /** first of the month, Y-m-d */
   period: string
-  comments: BudgetCommentDto[]
+  comments: CommentRow[]
   currentUserId: Id | undefined
   /** owner/admin may delete anyone's comment */
   canModerate: boolean
@@ -65,7 +67,7 @@ export function formatCommentTime(createdAt: string, lang: string, now: Date = n
 
 // createdAt is the server's fixed-width "Y-m-d H:i:s" wire format: plain
 // ordinal comparison, not locale-aware collation, is what sorts it correctly.
-export function sortByCreatedAt(comments: BudgetCommentDto[]): BudgetCommentDto[] {
+export function sortByCreatedAt<T extends BudgetCommentDto>(comments: T[]): T[] {
   return [...comments].sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0))
 }
 
@@ -124,10 +126,12 @@ export function CommentThread({ budgetId, elementId, period, comments, currentUs
   const [editingId, setEditingId] = useState<Id | null>(null)
   const [editDraft, setEditDraft] = useState('')
   const [deleteTarget, setDeleteTarget] = useState<Id | null>(null)
-  // One id per draft text: a retry after a failure the client could not tell
-  // from a lost response resends the same id, so the server's idempotency
-  // guard answers it instead of storing a second copy.
-  const pendingPost = useRef<{ text: string; id: Id } | null>(null)
+  // One Idempotency-Key per comment (budget, cell and text): a retry after a failure the
+  // client could not tell from a lost response resends the same key, so the server answers
+  // it as a replay instead of storing a second copy.
+  // The key is the first sender's: under another account signed in meanwhile it would store a
+  // second copy as that account, so the composer refuses instead.
+  const pendingPost = useRef<{ scope: string; key: string; user: string | null } | null>(null)
   // isPending lands a render later; two clicks in one task would both pass it
   const posting = useRef(false)
 
@@ -149,12 +153,18 @@ export function CommentThread({ budgetId, elementId, period, comments, currentUs
     if (posting.current || !value || runeLength(value) > MAX_COMMENT_RUNES) {
       return
     }
-    if (pendingPost.current?.text !== value) {
-      pendingPost.current = { text: value, id: uuidv7() }
+    const scope = JSON.stringify([budgetId, elementId, period, value])
+    const user = getSessionUserId()
+    const pending = pendingPost.current
+    if (pending?.scope === scope && pending.user !== null && user !== null && pending.user !== user) {
+      toast.error(t('common.earlier_save.other_user'))
+      return
     }
+    const attempt = pending?.scope === scope ? pending : { scope, key: mintIdempotencyKey(), user }
+    pendingPost.current = attempt
     posting.current = true
     createComment.mutate(
-      { id: pendingPost.current.id, elementId, period, comment: value },
+      { idempotencyKey: attempt.key, elementId, period, comment: value },
       {
         onSuccess: () => {
           pendingPost.current = null
@@ -199,6 +209,7 @@ export function CommentThread({ budgetId, elementId, period, comments, currentUs
           sorted.map((c) => {
             const isAuthor = currentUserId !== undefined && c.author.id === currentUserId
             const isEditing = !readOnly && editingId === c.id
+            const waiting = c.pending === true
             return (
               <li key={c.id} className="group/comment flex items-start gap-2">
                 <UserAvatar avatar={c.author.avatar} size="xs" />
@@ -219,7 +230,7 @@ export function CommentThread({ budgetId, elementId, period, comments, currentUs
                             variant="ghost"
                             size="icon-xs"
                             aria-label={t('budgets.page.plan.comments.edit')}
-                            disabled={!online}
+                            disabled={!online || waiting}
                             title={t('budgets.page.plan.comments.edit')}
                             onClick={() => startEdit(c)}
                           >
@@ -232,7 +243,7 @@ export function CommentThread({ budgetId, elementId, period, comments, currentUs
                           size="icon-xs"
                           className="text-destructive hover:text-destructive"
                           aria-label={t('budgets.page.plan.comments.delete')}
-                          disabled={!online}
+                          disabled={!online || waiting}
                           title={t('budgets.page.plan.comments.delete')}
                           onClick={() => setDeleteTarget(c.id)}
                         >

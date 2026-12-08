@@ -147,6 +147,11 @@ FROM import_transaction_links
 WHERE id = $1
 ;
 
+-- name: LockImportLink :one
+-- Taken before a link changes status, so two writers cannot both act on the
+-- status they read.
+SELECT id FROM import_transaction_links WHERE id = $1 FOR UPDATE;
+
 -- name: UpdateImportTransactionLink :exec
 UPDATE import_transaction_links
 SET run_id = $1, transaction_id = $2, status = $3, external_amount = $4, external_currency = $5, applied_category_id = $6, applied_payee_id = $7, applied_tag_id = $8, applied_rule_id = $9, assigned_by = $10

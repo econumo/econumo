@@ -280,7 +280,7 @@ func (h *Harness) Token(t *testing.T, userID, email string) string {
 // Redirects (3xx) are NOT followed (see the CheckRedirect override in
 // NewHarness) — the body bytes are replaced with the Location header's value
 // so the golden records the redirect target instead of an empty 3xx body.
-func (h *Harness) do(t *testing.T, method, path, token string, body any, form url.Values, rawBody []byte, contentType string) (int, []byte) {
+func (h *Harness) do(t *testing.T, method, path, token string, body any, form url.Values, rawBody []byte, contentType string, idempotencyKey string) (int, []byte) {
 	t.Helper()
 	var rdr io.Reader
 	switch {
@@ -310,6 +310,9 @@ func (h *Harness) do(t *testing.T, method, path, token string, body any, form ur
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
+	if idempotencyKey != "" {
+		req.Header.Set("Idempotency-Key", idempotencyKey)
+	}
 	label := method + " " + path
 	h.ObserveRequest(t, "before", label)
 	resp, err := h.client.Do(req)
@@ -330,7 +333,7 @@ func (h *Harness) do(t *testing.T, method, path, token string, body any, form ur
 // an intermediate status before issuing the next call).
 func (h *Harness) Call(t *testing.T, method, path, token string, body any) (int, []byte) {
 	t.Helper()
-	return h.do(t, method, path, token, body, nil, nil, "")
+	return h.do(t, method, path, token, body, nil, nil, "", "")
 }
 
 // Replay issues each call against the harness, returning per-call statuses and
@@ -376,7 +379,10 @@ func (h *Harness) Replay(t *testing.T, calls []Call) ([]int, [][]byte) {
 		if c.Setup != nil {
 			c.Setup(t, h)
 		}
-		statuses[i], bodies[i] = h.do(t, c.Method, path, tok, c.Body, c.Form, c.RawBody, c.ContentType)
+		statuses[i], bodies[i] = h.do(t, c.Method, path, tok, c.Body, c.Form, c.RawBody, c.ContentType, c.IdempotencyKey)
+		if msgs := c.expectationFailures(statuses[i], bodies[i]); len(msgs) > 0 {
+			t.Fatalf("[%s] %s: %s", c.Label, strings.Join(msgs, "; "), bodies[i])
+		}
 		if c.CaptureIDInto != nil {
 			if c.CapturePath != "" {
 				*c.CaptureIDInto = extractPath(bodies[i], c.CapturePath)

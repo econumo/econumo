@@ -23,7 +23,6 @@ import (
 	connectionrepo "github.com/econumo/econumo/internal/connection/repo"
 	currencyrepo "github.com/econumo/econumo/internal/currency/repo"
 	"github.com/econumo/econumo/internal/infra/clock"
-	operationrepo "github.com/econumo/econumo/internal/infra/operation"
 	"github.com/econumo/econumo/internal/infra/ratelimit"
 	payeerepo "github.com/econumo/econumo/internal/payee/repo"
 	"github.com/econumo/econumo/internal/server"
@@ -100,10 +99,9 @@ func newHarness(t *testing.T) *harness {
 	accountAccessRepo := accountrepo.NewAccessRepo("sqlite", txm)
 	userOwnerLookup := server.NewUserOwnerLookup(userrepo.NewRepo("sqlite", txm))
 	accountCurrencyLookup := server.NewAccountCurrencyLookup(currencyrepo.New("sqlite", txm))
-	opGuard := operationrepo.NewGuard("sqlite", txm)
 	connections := connectionrepo.NewAccountAccessResolver(connectionrepo.NewRepo("sqlite", txm))
 	accountSvc := appaccount.NewService(
-		accountRepo, folderRepo, accountAccessRepo, accountCurrencyLookup, userOwnerLookup, connections, txm, opGuard, clock.New(),
+		accountRepo, folderRepo, accountAccessRepo, accountCurrencyLookup, userOwnerLookup, connections, txm, clock.New(),
 	)
 	budgetRepo := budgetrepo.NewRepo("sqlite", txm)
 	// Only the slices RemoveMember touches are wired (repo, users, metadata, tx, clock).
@@ -117,7 +115,6 @@ func newHarness(t *testing.T) *harness {
 			server.NewBudgetPayeeMetadataLookup(payeerepo.NewRepo("sqlite", txm)),
 		),
 		connections,
-		opGuard,
 		txm, clock.New(),
 	)
 	limiter := ratelimit.New(ratelimit.Config{

@@ -113,7 +113,7 @@ internal/
     repo/                repository implementation (engine-adapter pattern)
     api/                 HTTP handlers + routes.go (RegisterAPI)
     mcp/                 MCP tools (ten features)
-  infra/                 storage (sqlc, migrations), operation, idempotency, auth, clock, ai,
+  infra/                 storage (sqlc, migrations), idempotency, auth, clock, ai,
                          mailer, i18n, ratelimit, oidc, instance, txrevision, txorder, handoff, telegram
   web/                   HTTP edge infra: middleware, router, httpx (envelope), endpoint, spa,
                          apidoc, mcp
@@ -221,7 +221,8 @@ components with `pnpm dlx shadcn add`. Lint is oxlint, tests are vitest.
   `2026-11-01-onboarding-day-0-design.md`): steps `import`, `categories`, `accounts`, `plan`,
   then client-side `home_screen` and `connect`. The client is thin: each of
   `save-categories`, `save-accounts`, `save-plan`, `finish-import` is ONE server write in one
-  transaction (user row lock, then the operation-id claim), idempotent on its `id`. Progress
+  transaction (user row lock, then the step-done check), idempotent through the `Idempotency-Key`
+  (a done step answers 200 with its mappings; no body id). Progress
   is the `onboarding` user option; `completed` is terminal and written only by
   `complete-onboarding`. Onboarding never creates debts.
 - **CSV import** (`web/src/features/csvImport`, spec `2026-11-16-csv-import-wizard-design.md`):
@@ -427,8 +428,11 @@ global app and prints its secret once. CLI-created users never get a trial.
   request's own DB transaction. A replay answers HTTP 409 with `common.operation_locked` and
   an additive `resourceId`. A non-2xx releases the key unless the handler pinned it
   (`reqctx.PinIdempotency`: create/update/delete-transaction, `set-limit`, accept-suggestion,
-  `create-account`).
-  Absent key = no guard (MCP, other clients).
+  create-account/category/label/payee/tag/currency/recurring, post-recurring, create-comment).
+  Those creates ignore a body `id` (the server mints it) and record the new id for the replay's
+  `resourceId` (create-budget, clone-budget, folder, envelope and import-rule creates still take
+  an entity id from the body); onboarding steps, CSV import chunks and other
+  writes with no resource replay without one. Absent key = no guard (MCP, other clients).
 - **Errors** are rendered in the caller's language when they carry a catalogue code
   (`internal/shared/errs/codes.go`); code-less errors keep literal English.
 - Responses are gzipped (`middleware.Compress`) except small or already-compressed bodies.
@@ -520,7 +524,8 @@ clean them up.
 - **Category type matches transaction type** (`transaction.category_type_mismatch`), except
   on an update keeping the stored category and type.
 - **Recurring** templates advance with month-end clamping from a persisted scheduled day;
-  posting is manual and idempotent on the client transaction id.
+  posting is manual, guarded by `Idempotency-Key` and by the optional `expectedNextPaymentAt`
+  occurrence check (`recurring.occurrence_moved`).
 
 ### Debts (`internal/debt`, `web/src/features/debts`)
 

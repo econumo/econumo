@@ -11,7 +11,6 @@ import (
 	categoryrepo "github.com/econumo/econumo/internal/category/repo"
 	connectionrepo "github.com/econumo/econumo/internal/connection/repo"
 	"github.com/econumo/econumo/internal/infra/clock"
-	operationrepo "github.com/econumo/econumo/internal/infra/operation"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/vo"
 	"github.com/econumo/econumo/internal/test/dbtest"
@@ -67,7 +66,7 @@ func newGuardCategorySvc(t *testing.T, db *dbtest.DB, debts *fakeDebtUsage) (*ap
 	repo := categoryrepo.NewRepo(db.Engine, db.TX)
 	readRepo := categoryrepo.NewReadRepo(db.Engine, db.TX)
 	access := connectionrepo.NewAccountAccessResolver(connectionrepo.NewRepo(db.Engine, db.TX))
-	svc := appcategory.NewService(repo, db.TX, operationrepo.NewGuard(db.Engine, db.TX), clock.New(), readRepo, access, loggingMerger{debts: debts})
+	svc := appcategory.NewService(repo, db.TX, clock.New(), readRepo, access, loggingMerger{debts: debts})
 	svc.SetDebtUsage(debts)
 	return svc, f, owner
 }
