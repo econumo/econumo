@@ -853,8 +853,11 @@ export function useCreateComment(budgetId: Id) {
       )
       return { pendingId, interrupted }
     },
-    onSettled: (_item, _err, _form, context) => {
-      if (context?.interrupted) void queryClient.invalidateQueries(filter)
+    // A read started while this post waited (another comment's edit refetches the thread) may
+    // land after the row was put in and drop it, so it is read again.
+    onSettled: (item, _err, _form, context) => {
+      const raced = item !== null && item !== undefined && queryClient.isFetching(filter) > 0
+      if (context?.interrupted || raced) void queryClient.invalidateQueries(filter)
     },
     onError: (err, _form, context) => {
       if (context) dropPending(context.pendingId)
@@ -865,7 +868,12 @@ export function useCreateComment(budgetId: Id) {
       if (item === null) {
         // An earlier attempt stored it: the thread read back holds it, under its server id. A
         // read cancelled by another post, or failed, must not leave this row waiting for good.
-        void queryClient.invalidateQueries(filter).finally(() => dropPending(context.pendingId))
+        // Dropping it writes the windows that were not refetched (inactive ones) as fresh, so
+        // they are marked stale again without a fetch.
+        void queryClient.invalidateQueries(filter).finally(() => {
+          dropPending(context.pendingId)
+          void queryClient.invalidateQueries({ ...filter, refetchType: 'none' })
+        })
         return
       }
       // only this post's row: a refetch would drop the rows of posts still waiting

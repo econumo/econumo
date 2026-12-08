@@ -93,25 +93,28 @@ function useInvalidateBudgetUpcoming() {
   return () => invalidateKeys(queryClient, BUDGET_UPCOMING_KEYS)
 }
 
+function putRecurring(queryClient: QueryClient, item: RecurringDto): void {
+  queryClient.setQueryData<RecurringDto[]>(queryKeys.recurring, (prev) => {
+    const items = prev ?? []
+    return items.some((r) => r.id === item.id) ? items.map((r) => (r.id === item.id ? item : r)) : [...items, item]
+  })
+}
+
 function useReplaceRecurring() {
   const queryClient = useQueryClient()
   const invalidateBudget = useInvalidateBudgetUpcoming()
   return (item: RecurringDto) => {
     invalidateBudget()
-    queryClient.setQueryData<RecurringDto[]>(queryKeys.recurring, (prev) => {
-      const items = prev ?? []
-      return items.some((r) => r.id === item.id) ? items.map((r) => (r.id === item.id ? item : r)) : [...items, item]
-    })
+    putRecurring(queryClient, item)
   }
 }
 
 export function useCreateRecurring() {
   const queryClient = useQueryClient()
-  const replace = useReplaceRecurring()
   return useMutation({
     mutationFn: ({ payload, idempotencyKey }: Keyed<CreateRecurringDto>) => recurringApi.createRecurring(payload, { idempotencyKey }),
     onSuccess: (item, { payload: form }) => {
-      replace(item)
+      putRecurring(queryClient, item)
       // created FROM a transaction: the backend linked the source to the new
       // template, so mirror that here and the recurring sign shows up on the
       // account list without a refetch
@@ -163,19 +166,25 @@ export function useDeleteRecurring() {
 // keeps the list in step with it
 export function useSkipRecurring() {
   const queryClient = useQueryClient()
-  const replace = useReplaceRecurring()
   return useMutation({
     mutationFn: ({ payload, idempotencyKey }: Keyed<SkipRecurringPayload>) => recurringApi.skipRecurring(payload, { idempotencyKey }),
     onSuccess: (item) => {
-      replace(item)
+      putRecurring(queryClient, item)
       invalidateAfterRecurringSkip(queryClient)
     },
+    // A stale occurrence may be a Post made elsewhere, which moved a balance
+    // and wrote a transaction; only a replay of this skip is known to be a skip.
     onError: (err) => {
-      if (isOccurrenceHandled(err)) {
+      if (classify(err) === 'replay') {
         refreshAfterHandledRejection(queryClient, invalidateAfterRecurringSkip)
         return
       }
-      toastRefusal(err)
+      if (isOccurrenceHandled(err)) {
+        refreshAfterHandledRejection(queryClient, invalidateAfterRecurringWrite)
+        return
+      }
+      if (isAxiosError(err) && !err.response) toastWriteError(err)
+      else toastRefusal(err)
       void queryClient.invalidateQueries({ queryKey: queryKeys.recurring })
     },
   })
@@ -248,19 +257,23 @@ export function usePostRecurring({ toastRefusals = true }: { toastRefusals?: boo
         refreshAfterHandledRejection(queryClient, invalidateAfterRecurringWrite)
         return
       }
-      if (toastRefusals) toastRefusal(err)
+      if (isAxiosError(err) && !err.response) toastWriteError(err)
+      else if (toastRefusals) toastRefusal(err)
       void queryClient.invalidateQueries({ queryKey: queryKeys.recurring })
     },
   })
 }
 
 // For a quick Post or Skip: the preview closes once the payment is handled,
-// whether by this tap or, as the server reports, already.
+// whether by this tap or, as the server reports, already. It also closes when
+// the answer does not settle it (lost, a 5xx): the tap may have committed, the
+// refetched list then shows the next occurrence, and a second tap on the open
+// preview would act on that one under a fresh key.
 export function closeWhenHandled(close: () => void) {
   return {
     onSuccess: close,
     onError: (err: unknown) => {
-      if (isOccurrenceHandled(err)) close()
+      if (isOccurrenceHandled(err) || classify(err) === 'unsettled') close()
     },
   }
 }

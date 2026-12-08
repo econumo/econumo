@@ -117,8 +117,10 @@ export function useFreshPayees() {
 // already taken) is looked up by name, and stands when the payee is not there.
 export function useCreateSuggestedPayee() {
   const queryClient = useQueryClient()
-  // read after the answer that asks for it, never joined to a read already running
+  // read after the answer that asks for it, never joined to a read already running; that read
+  // is cancelled so its older list cannot land over this one
   const readPayees = async () => {
+    await queryClient.cancelQueries({ queryKey: queryKeys.payees })
     const payees = await payeeApi.getPayeeList()
     queryClient.setQueryData(queryKeys.payees, payees)
     return payees
@@ -414,11 +416,16 @@ export function useImportQueuedEvent() {
     },
     // A replay rejects the mutation, which skips the app-wide after-write
     // invalidation. Having an onError also turns off the app-wide no-response
-    // toast, which the dialog (it toasts only answered refusals) relies on.
+    // toast, which the dialog (it toasts only answered refusals) relies on. A
+    // refusal is usually the row handled elsewhere (Saved or Skipped in another
+    // tab), so the queue is read again and the row leaves it.
     onError: (err) => {
-      if (classify(err) === 'replay') {
+      const outcome = classify(err)
+      if (outcome === 'replay') {
         invalidateAfterQueuedImport(queryClient)
         invalidateAfterWrite(queryClient)
+      } else if (outcome === 'refused') {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.importQueue })
       } else if (isAxiosError(err) && !err.response) {
         toast.error(apiErrorMessage(err), { id: 'no-response' })
       }

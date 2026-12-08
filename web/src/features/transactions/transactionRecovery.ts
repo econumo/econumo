@@ -24,7 +24,10 @@ export function transactionMatches(form: TransactionFormState, saved: Transactio
 // A same-currency transfer's recipient amount has no field of its own: it
 // follows the amount, so the saved one must not outlive an edited amount. A
 // cross-currency one is the user's to correct and keeps the saved value
-// unless they edited it.
+// unless they edited it, or changed the accounts or the type: the account
+// handlers re-derive the recipient amount without marking it edited, and the
+// saved one belongs to the old pair's currency, so the form's value (the one
+// the user saw) goes on top.
 export function transactionOverlay(
   form: TransactionFormState,
   saved: TransactionDto,
@@ -33,10 +36,13 @@ export function transactionOverlay(
 ): Partial<TransactionFormState> {
   const overlay = editedOverlay(edited, form, saved)
   const type = overlay.type ?? saved.type
+  if (type !== 'transfer' || edited.has('amountRecipient')) return overlay
   const from = accounts.find((a) => a.id === (overlay.accountId ?? saved.accountId))
   const to = accounts.find((a) => a.id === (overlay.accountRecipientId ?? saved.accountRecipientId))
-  if (type === 'transfer' && !edited.has('amountRecipient') && from && to && from.currency.id === to.currency.id) {
+  if (from && to && from.currency.id === to.currency.id) {
     overlay.amountRecipient = ''
+  } else if (edited.has('accountId') || edited.has('accountRecipientId') || edited.has('type')) {
+    overlay.amountRecipient = form.amountRecipient
   }
   return overlay
 }

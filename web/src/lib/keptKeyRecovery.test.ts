@@ -72,4 +72,27 @@ describe('saveUnderKeptKey', () => {
     expect(await saveUnderKeptKey(new KeptKey(), send, { find, matches })).toEqual({ kind: 'reopen', saved: { id: 'e1' } })
     expect(order).toEqual(['find e1', 'matches'])
   })
+
+  it('a replay whose read back fails is still counted once', async () => {
+    server.use(http.post('*/api/v1/test/kept-create', () => HttpResponse.json({ success: false, message: 'x', code: 409, errors: {}, resourceId: 'e1' }, { status: 409 })))
+    const kk = new KeptKey()
+    const onReplayConfirmed = vi.fn()
+    const find = vi.fn(async () => {
+      throw new Error('read failed')
+    })
+    expect(await saveUnderKeptKey(kk, send, { find, matches: () => true, onReplayConfirmed })).toEqual({ kind: 'check_failed' })
+    expect(await saveUnderKeptKey(kk, send, { find, matches: () => true, onReplayConfirmed })).toEqual({ kind: 'check_failed' })
+    expect(onReplayConfirmed).toHaveBeenCalledTimes(1)
+  })
+
+  it('a failed read back under another signed-in user counts nothing', async () => {
+    server.use(http.post('*/api/v1/test/kept-create', () => HttpResponse.json({ success: false, message: 'x', code: 409, errors: {}, resourceId: 'e1' }, { status: 409 })))
+    const onReplayConfirmed = vi.fn()
+    const find = vi.fn(async () => {
+      setToken('eco_ses_other', 'u2')
+      throw new Error('read failed')
+    })
+    expect(await saveUnderKeptKey(new KeptKey(), send, { find, matches: () => true, onReplayConfirmed })).toEqual({ kind: 'check_failed' })
+    expect(onReplayConfirmed).not.toHaveBeenCalled()
+  })
 })

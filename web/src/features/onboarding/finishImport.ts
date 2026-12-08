@@ -23,6 +23,9 @@ export const notUser = (q: Query) => q.queryKey[0] !== queryKeys.user[0]
 // committed. Its answer (the budget, the row mappings) is lost with it, so once a user read
 // started after the replay shows the step done, the step is called again under a fresh key:
 // a done step writes nothing and answers with the current state and its mappings.
+// A finished onboarding counts every step done, as on the server. A read that
+// shows another user (another tab signed in meanwhile) settles nothing, and
+// nothing is sent under that session.
 export async function sendStep<T>(queryClient: QueryClient, userId: string, step: Day0Step, call: (key: string) => Promise<T>): Promise<T> {
   const keyed = loadDraft(userId) ?? emptyDraft()
   const key = (keyed.keys[step] ??= mintIdempotencyKey())
@@ -34,7 +37,9 @@ export async function sendStep<T>(queryClient: QueryClient, userId: string, step
     // a refetch of the user started before the replay may predate the commit
     await queryClient.cancelQueries({ queryKey: queryKeys.user })
     const user = await queryClient.fetchQuery({ queryKey: queryKeys.user, queryFn: getUserData, staleTime: 0 })
-    if (storedStepState(onboardingProgress(user), step) !== 'done') throw err
+    if (user.id !== userId) throw err
+    const progress = onboardingProgress(user)
+    if (progress !== null && storedStepState(progress, step) !== 'done') throw err
     const fresh = loadDraft(userId) ?? emptyDraft()
     fresh.keys[step] = mintIdempotencyKey()
     saveDraft(userId, fresh)

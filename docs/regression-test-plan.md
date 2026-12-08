@@ -1539,9 +1539,13 @@ Preconditions for §5a–5c: `ECONUMO_IMPORT_SIMPLEFIN` unset or `true` (the def
       field is cleared. Picking another payee in the editor saves the rule with that payee and
       creates none. With the network dropped right after tapping Save and Save tapped again,
       Settings → Payees shows ONE "Starbucks".
-- [ ] Queued import double submit 📱: tapping Save twice quickly on a queued row, or Save from two
-      tabs, creates ONE transaction; the row reads imported and is gone from the queue, with no
-      error toast. Skipping it from another tab meanwhile never also imports it.
+- [ ] Queued import double submit 📱: tapping Save twice quickly on a queued row creates ONE
+      transaction; the row reads imported and is gone from the queue, with no error toast. Save
+      from two tabs creates ONE transaction: the second tab says "This event is not waiting for
+      review." and the row leaves its queue. Skip in one tab racing Save in another: if the Save
+      lands first, the Skip is refused and the row reads imported; if the Skip lands first, the
+      waiting Save still imports the (now skipped) row, as importing a skipped row from the
+      history does. ONE transaction either way.
 - [ ] Queued import lost answer 📱: with the network dropped right after Save on a queued row, edit
       the notes and Save again once online: ONE transaction. If the first attempt landed, the
       dialog says an earlier save went through and reopens that transaction in edit mode with the
@@ -1955,13 +1959,19 @@ Preconditions: at least one import source with a completed run (§5a or §5b) wh
       page, Inbox Due, global search) creates ONE transaction and moves the schedule on once, no
       error toast. Post the same occurrence from a second tab or device first, then tap Post on the
       stale row (including a rule's final occurrence): no second transaction, no "completed" error;
-      the row refreshes and disappears.
+      the row refreshes and disappears. Skip a stale row the other device POSTED: the account
+      balance and its transaction list show that posted transaction without a reload. With the
+      network dropped right after a quick Post or Skip, the preview closes with a connection error
+      toast; once online the row shows the occurrence the server holds (the next one if the tap
+      landed), and the occurrence tapped is posted at most once.
 - [ ] 📱 Recurring dialog lost answer: with the network dropped right after Save on a new rule
       (or Post in the review dialog), Save again once online: ONE rule (or one posted transaction).
       If the first attempt landed, edit a field before the second Save: the dialog says an earlier
       save went through and reopens the rule in edit mode with only that edited field on top of the
       saved values; saving it is an ordinary update. If the saved item was deleted meanwhile, the
-      dialog says it is no longer available and stays open.
+      dialog says it is no longer available and stays open. For a transfer between two currencies,
+      a recipient account changed (or the accounts swapped) before the second Save reopens with
+      the recipient amount the form showed, in the new account's currency, not the saved one.
 - [ ] 📱 Review dialog on a stale occurrence: open Post for a due rule, post the same occurrence
       from another tab, then tap Add: the dialog shows "This payment was already posted or
       skipped." above the form, with no error toast and no second transaction.

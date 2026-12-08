@@ -7,7 +7,7 @@ import { queryKeys } from '@/app/queryKeys'
 import type { PostRecurringPayload, RecurringDto } from '@/api/dto/recurring'
 import { toast } from 'sonner'
 import { trackEvent } from '@/lib/metrics'
-import { useActiveRecurring, useCompleteRecurring, useUncompleteRecurring, useCreateRecurring, useDeleteRecurring, usePostRecurring, useRecurring, useSkipRecurring, useUpdateRecurring } from './queries'
+import { closeWhenHandled, useActiveRecurring, useCompleteRecurring, useUncompleteRecurring, useCreateRecurring, useDeleteRecurring, usePostRecurring, useRecurring, useSkipRecurring, useUpdateRecurring } from './queries'
 
 const wireRecurring = {
   id: 'r1', ownerUserId: 'u1', type: 'expense', accountId: 'a1', accountRecipientId: null,
@@ -362,8 +362,8 @@ describe('handled occurrences', () => {
     expect(invalidatedKeys(spy)).toEqual(expect.arrayContaining(handledKeys))
   })
 
-  it.each([['occurrence_moved', moved], ['a replay', replayed]])('skip: %s never toasts and refreshes like a success', async (_label, reply) => {
-    server.use(http.post('*/api/v1/recurring/skip-recurring-transaction', reply))
+  it('skip: a replay never toasts and refreshes like a skip success', async () => {
+    server.use(http.post('*/api/v1/recurring/skip-recurring-transaction', replayed))
     const { queryClient, wrapper } = makeWrapper()
     const spy = vi.spyOn(queryClient, 'invalidateQueries')
     const { result } = renderHook(() => useSkipRecurring(), { wrapper })
@@ -371,6 +371,26 @@ describe('handled occurrences', () => {
     expect(toast.error).not.toHaveBeenCalled()
     expect(invalidatedKeys(spy)).toEqual(expect.arrayContaining(handledKeys.filter((k) => !ledgerKeys.includes(k))))
     expect(invalidatedKeys(spy).filter((k) => ledgerKeys.includes(k))).toEqual([])
+  })
+
+  it('skip: an occurrence posted elsewhere never toasts and refreshes transactions and accounts too', async () => {
+    server.use(http.post('*/api/v1/recurring/skip-recurring-transaction', moved))
+    const { queryClient, wrapper } = makeWrapper()
+    const spy = vi.spyOn(queryClient, 'invalidateQueries')
+    const { result } = renderHook(() => useSkipRecurring(), { wrapper })
+    await expect(result.current.mutateAsync({ payload: { id: 'r1', expectedNextPaymentAt: '2026-08-31 00:00:00' } })).rejects.toBeTruthy()
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(invalidatedKeys(spy)).toEqual(expect.arrayContaining(handledKeys))
+  })
+
+  it.each(['post', 'skip'] as const)('%s: a lost answer toasts the no-response message', async (kind) => {
+    server.use(http.post(`*/api/v1/recurring/${kind}-recurring-transaction`, () => HttpResponse.error()))
+    const { wrapper } = makeWrapper()
+    const { result } = renderHook(() => (kind === 'post' ? usePostRecurring({ toastRefusals: false }) : useSkipRecurring()), { wrapper })
+    const variables = kind === 'post' ? { payload } : { payload: { id: 'r1', expectedNextPaymentAt: '2026-08-31 00:00:00' } }
+    await expect((result.current.mutateAsync as (v: unknown) => Promise<unknown>)(variables)).rejects.toBeTruthy()
+    expect(toast.error).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(toast.error).mock.calls[0][1]).toEqual({ id: 'no-response' })
   })
 
   it('skip success refreshes the template and upcoming money, not transactions or accounts', async () => {
@@ -423,4 +443,43 @@ describe('handled occurrences', () => {
     await create.result.current.mutateAsync({ payload: { ...created, type: 'expense', schedule: 'monthly', labelIds: [] }, idempotencyKey: 'k-create' })
     expect(keys).toEqual({ post: 'k-post', skip: 'k-skip', create: 'k-create', createBodyHasId: 'false' })
   })
+})
+
+describe('closeWhenHandled', () => {
+  const axiosError = (response?: { status: number; data: unknown }) => Object.assign(new Error('x'), { isAxiosError: true, response })
+
+  it('closes on success, a replay, a stale occurrence, a lost answer and a server error', () => {
+    const close = vi.fn()
+    const handlers = closeWhenHandled(close)
+    handlers.onSuccess()
+    handlers.onError(axiosError({ status: 409, data: { success: false, message: '', code: 409, errors: {} } }))
+    handlers.onError(axiosError({ status: 400, data: { success: false, message: '', code: 400, errors: { expectedNextPaymentAt: ['moved'] } } }))
+    handlers.onError(axiosError())
+    handlers.onError(axiosError({ status: 502, data: '' }))
+    expect(close).toHaveBeenCalledTimes(5)
+  })
+
+  it('stays open on a refusal', () => {
+    const close = vi.fn()
+    const handlers = closeWhenHandled(close)
+    handlers.onError(axiosError({ status: 400, data: { success: false, message: 'completed', code: 400, errors: {} } }))
+    expect(close).not.toHaveBeenCalled()
+  })
+})
+
+it.each(['create', 'skip'] as const)('%s success refreshes each budget key once', async (kind) => {
+  server.use(http.post(`*/api/v1/recurring/${kind}-recurring-transaction`, () => HttpResponse.json({ success: true, message: '', data: { item: wireRecurring } })))
+  const { queryClient, wrapper } = makeWrapper()
+  const spy = vi.spyOn(queryClient, 'invalidateQueries')
+  if (kind === 'create') {
+    const { result } = renderHook(() => useCreateRecurring(), { wrapper })
+    await result.current.mutateAsync({ payload: { type: 'expense', accountId: 'a1', accountRecipientId: null, amount: '50.5', categoryId: 'c1', payeeId: null, tagId: null, labelIds: [], description: 'rent', schedule: 'monthly', nextPaymentAt: '2026-08-31 00:00:00', endsAt: null } })
+  } else {
+    const { result } = renderHook(() => useSkipRecurring(), { wrapper })
+    await result.current.mutateAsync({ payload: { id: 'r1', expectedNextPaymentAt: '2026-08-31 00:00:00' } })
+  }
+  const keys = invalidatedKeys(spy)
+  for (const key of [...budgetKeys, JSON.stringify(queryKeys.notifications)]) {
+    expect({ key, count: keys.filter((k) => k === key).length }).toEqual({ key, count: 1 })
+  }
 })

@@ -41,6 +41,8 @@ export async function saveUnderKeptKey<R, E>(kk: KeptKey, send: (key: string) =>
   try {
     saved = await lookup.find(answer.resourceId)
   } catch {
+    // the replay alone shows the save committed, whatever the read did
+    if (!kk.userChanged() && kk.noteReplay()) lookup.onReplayConfirmed?.()
     return { kind: 'check_failed' }
   }
   if (kk.userChanged()) return { kind: 'user_changed' }

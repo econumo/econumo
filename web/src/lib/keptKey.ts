@@ -113,12 +113,11 @@ async function attempt<T>(kk: KeptKey, send: (key: string) => Promise<T>): Promi
 
 // A refusal under a kept key may only mean the earlier attempt landed while
 // this one waited on a lock, so it gets one resend under the same key. Unless
-// that resend saves or replays, the refusal stands.
+// that resend saves or replays, the refusal stands; a resend with no answer
+// leaves the outcome unknown again and is reported as such.
 export async function sendWithKeptKey<T>(kk: KeptKey, send: (key: string) => Promise<T>): Promise<Answer<T>> {
   const wasKept = kk.kept
   const first = await attempt(kk, send)
   if (first.kind !== 'refused' || !wasKept) return first
-  const resend = await attempt(kk, send)
-  if (resend.kind === 'ok' || resend.kind === 'replay' || resend.kind === 'user_changed') return resend
-  return { kind: 'refused', error: resend.kind === 'refused' ? resend.error : first.error }
+  return attempt(kk, send)
 }

@@ -198,7 +198,7 @@ it('a replay answer to a quick Post is handled the same quiet way', async () => 
   expect(keys()).toEqual(expect.arrayContaining(handledKeys))
 })
 
-it('a quick Skip from a stale Inbox skips nothing more and closes quietly', async () => {
+it('a quick Skip from a stale Inbox skips nothing more, closes quietly and refreshes the ledger too', async () => {
   const occ = serveRecurringOccurrences([due()])
   renderAccount()
   await tapFromAccount('Skip')
@@ -218,9 +218,8 @@ it('a quick Skip from a stale Inbox skips nothing more and closes quietly', asyn
   expect(occ.template('r1').nextPaymentAt).toBe(advanced)
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Skip' })).toBeNull())
   expect(toast.error).not.toHaveBeenCalled()
-  expect(keys()).toEqual(expect.arrayContaining(handledSkipKeys))
-  expect(keys()).not.toEqual(expect.arrayContaining([ledgerKeys[0]]))
-  expect(keys()).not.toEqual(expect.arrayContaining([ledgerKeys[1]]))
+  // the occurrence may have been POSTED elsewhere, which moved a balance
+  expect(keys()).toEqual(expect.arrayContaining(handledKeys))
 })
 
 it('a stale Global Search Skip skips nothing more and closes quietly', async () => {
@@ -241,12 +240,15 @@ it('a stale Global Search Skip skips nothing more and closes quietly', async () 
 it('a replay answer to a quick Skip is handled the same quiet way', async () => {
   const occ = serveRecurringOccurrences([due()])
   occ.replayNext()
-  renderAccount()
+  const keys = invalidatedKeys(renderAccount())
   await tapFromAccount('Skip')
   await waitFor(() => expect(occ.requests).toHaveLength(1))
   expect(occ.requests[0].status).toBe(409)
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Skip' })).toBeNull())
   expect(toast.error).not.toHaveBeenCalled()
+  // a replay of this skip is a skip: nothing moved a balance
+  expect(keys()).toEqual(expect.arrayContaining(handledSkipKeys))
+  expect(keys().filter((k) => ledgerKeys.includes(k))).toEqual([])
 })
 
 it('any other refusal of a quick Post is still shown', async () => {
