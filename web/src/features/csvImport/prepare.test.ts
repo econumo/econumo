@@ -545,7 +545,7 @@ describe('row edits', () => {
     const typed = { importAnyway: true }
     const edited = prepareRows(file, answers(), editOf({ amount: '3', type: 'income', tag: null, labels: [] }, typed), rules)[0]
     expect(edited).toMatchObject({ amount: '3', tag: '', edited: true })
-    // what Undo edit does to the row's fix: only the edit goes
+    // dropping a row's edit keeps the rest of its fix
     const undone = new Map<number, RowFix>([[2, compactFix({ ...typed, edit: undefined }) as RowFix]])
     expect(undone.get(2)).toEqual({ importAnyway: true })
     expect(prepareRows(file, answers(), undone, rules)[0]).toEqual(prepareRows(file, answers(), noFixes, rules)[0])

@@ -370,7 +370,6 @@
       },
       "row_edit": {
         "header": "Editar fila",
-        "undo": "Deshacer la edición",
         "new_mark": "Nuevo"
       },
       "form": {

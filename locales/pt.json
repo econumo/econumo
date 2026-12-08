@@ -370,7 +370,6 @@
       },
       "row_edit": {
         "header": "Editar linha",
-        "undo": "Anular edição",
         "new_mark": "Novo"
       },
       "form": {

@@ -16,7 +16,7 @@ neither. Product owner, 2026-12-06: "It will help a lot."
   existing categories with AI, plus an optional checkbox to create new categories; new
   categories get a proper icon.
 - **Payee step**, AI available: checkbox "match existing payees" (default on) and checkbox
-  "create new payees" (default off), as Auto-categorize does.
+  "create new payees" (default on since 2026-12-07, Dmitry's call).
 - The AI options are shown only when AI is available (see Availability).
 - The owner's **import rules apply** to file rows, first.
 - Proposals accepted with A: rules apply with or without AI; only rules for every source
@@ -69,10 +69,10 @@ neither. Product owner, 2026-12-06: "It will help a lot."
 
 - **Category step** (only when no category column is chosen): today's "The file has no
   category" becomes one of: *Leave empty* / *Match my categories with AI* (with checkbox
-  *Create new categories when none fits*, default off). With a category column chosen,
+  *Create new categories when none fits*, default on). With a category column chosen,
   nothing changes.
 - **Payee step**, AI available: checkboxes *Match my payees with AI* (default on) and *Create
-  new payees for well-known merchants* (default off), shown whether or not a payee column is
+  new payees for well-known merchants* (default on), shown whether or not a payee column is
   chosen (decided 2026-12-06). With a payee column chosen and *Match* on, the column is treated
   as the bank's merchant text: it goes to rules (`external_payee`) and the AI, which maps it to
   one of the user's payees (or a new well-known one when *Create* is on); text nothing matches

@@ -479,18 +479,6 @@ export function TransactionForm({ params, onDone, draft }: { params: OpenTransac
       title={title}
       footer={
         <div className={dialogActionsClass}>
-          {draft?.onUndo ? (
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => {
-                draft.onUndo?.()
-                onDone()
-              }}
-            >
-              {t('transactions.modal.row_edit.undo')}
-            </Button>
-          ) : null}
           <Button type="button" variant="secondary" onClick={cancel}>
             {t('common.button.cancel.label')}
           </Button>

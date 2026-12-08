@@ -346,23 +346,6 @@ it('opening and cancelling leaves the recovery draft, pending writes and metrics
   expectNoWrites()
 })
 
-it('Undo edit hands the undo back and closes', async () => {
-  const user = userEvent.setup()
-  const onUndo = vi.fn()
-  const { onSave, onDone } = renderDraft({ onUndo })
-  await openHeading()
-  await user.click(screen.getByRole('button', { name: 'Undo edit' }))
-  expect(onUndo).toHaveBeenCalledTimes(1)
-  expect(onDone).toHaveBeenCalledTimes(1)
-  expect(onSave).not.toHaveBeenCalled()
-})
-
-it('Undo edit is not offered for a row without an edit', async () => {
-  renderDraft()
-  await openHeading()
-  expect(screen.queryByRole('button', { name: 'Undo edit' })).not.toBeInTheDocument()
-})
-
 it('a row of 0 saves when its amount is left as it is', async () => {
   const user = userEvent.setup()
   const { onSave } = renderDraft({ initial: { ...initial, amount: '0' } })

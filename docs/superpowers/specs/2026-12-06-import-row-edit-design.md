@@ -56,14 +56,15 @@ transaction dialog, with every field editable, so errors are fixed before import
   user sees it rather than it landing elsewhere). Rows without an edit keep today's account
   handling. An edited amount/type is written as the signed amount; an edited date as the row
   date.
-- **Check:** an edited row shows a small "Edited" mark and the edited values; "Undo edit" in
-  the dialog (or the row's menu) drops the edit. Rows stay sorted by date (an edited date
+- **Check:** an edited row shows a small "Edited" mark and the edited values; no "Undo edit"
+  (removed 2026-12-07, Dmitry: it looked bad in the dialog); saving the file's values back
+  leaves no edit. Rows stay sorted by date (an edited date
   moves the row).
 - Mobile: the dialog opens as the same sheet it is on phones.
 
 ## Rules every change carries
 
-- i18n (11 catalogues) for the new strings ("Edited", "Undo edit", "New" mark if new).
+- i18n (11 catalogues) for the new strings ("Edited", "New" mark if new).
 - Analytics: `appTransactionImportRowEdit` when a draft save changes a row.
 - Regression plan items; goldens for the `accountId` mapping key (apiparity scenario);
   `make swagger`.

@@ -29,7 +29,7 @@ describe('classifyChunks', () => {
     expect(chunk).toEqual({
       accountId: 'acc-1',
       runId: '',
-      options: { aiCategories: false, newCategories: false, aiPayees: true, newPayees: false },
+      options: { aiCategories: false, newCategories: false, aiPayees: true, newPayees: true },
       rows: [
         { key: '0', type: 'expense', text: 'Coffee 12.50 card', payee: null },
         { key: '2', type: 'income', text: 'Salary', payee: null },

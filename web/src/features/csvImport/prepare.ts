@@ -61,7 +61,7 @@ export interface AiChoices {
 }
 
 /** what a file starts with: payees matched, nothing else asked of the AI */
-export const INITIAL_AI: AiChoices = { categories: false, newCategories: false, payees: true, newPayees: false }
+export const INITIAL_AI: AiChoices = { categories: false, newCategories: true, payees: true, newPayees: true }
 
 /** an existing entity of the row owner's (its name kept for Check), or a name the import creates */
 export type RowEditPick = { id: string; name: string } | { newName: string }

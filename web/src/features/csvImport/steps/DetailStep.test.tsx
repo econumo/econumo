@@ -258,10 +258,10 @@ describe('AI options', () => {
     expect(within(group).queryByRole('radio', { name: 'The file has no category' })).not.toBeInTheDocument()
     expect(screen.queryByRole('checkbox', { name: 'Create new categories when none fits' })).not.toBeInTheDocument()
     await user.click(within(group).getByRole('radio', { name: 'Match my categories with AI' }))
-    expect(answersOf()).toMatchObject({ category: null, ai: { categories: true, newCategories: false } })
+    expect(answersOf()).toMatchObject({ category: null, ai: { categories: true, newCategories: true } })
     expect(screen.getByText('Matched with AI')).toBeInTheDocument()
     await user.click(screen.getByRole('checkbox', { name: 'Create new categories when none fits' }))
-    expect(answersOf().ai).toMatchObject({ categories: true, newCategories: true })
+    expect(answersOf().ai).toMatchObject({ categories: true, newCategories: false })
     await user.click(screen.getByRole('button', { name: 'Change' }))
     await user.click(screen.getByRole('radio', { name: 'Leave empty' }))
     expect(answersOf().ai).toMatchObject({ categories: false })
@@ -326,13 +326,13 @@ describe('AI options', () => {
     expect(screen.queryByRole('radio', { name: 'Match my categories with AI' })).not.toBeInTheDocument()
   })
 
-  it('payees are matched by default and new ones are off; the create box needs matching', async () => {
+  it('payees are matched and new ones created by default; the create box needs matching', async () => {
     renderStep({ step: 'payee', text: NO_CATEGORY, description: 2 })
     const user = userEvent.setup()
     const match = await screen.findByRole('checkbox', { name: 'Match my payees with AI' })
     const create = screen.getByRole('checkbox', { name: 'Create new payees for well-known merchants' })
     expect(match).toBeChecked()
-    expect(create).not.toBeChecked()
+    expect(create).toBeChecked()
     expect(screen.getByText('Matched with AI')).toBeInTheDocument()
     await user.click(match)
     expect(answersOf().ai).toMatchObject({ payees: false })

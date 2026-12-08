@@ -1472,11 +1472,11 @@ describe('rules and AI', () => {
     await user.type(screen.getByLabelText('Account name'), 'statement')
     await user.click(screen.getByRole('button', { name: /^Category/ }))
     await user.click(screen.getByRole('radio', { name: 'Match my categories with AI' }))
-    await user.click(screen.getByRole('checkbox', { name: 'Create new categories when none fits' }))
+    expect(screen.getByRole('checkbox', { name: 'Create new categories when none fits' })).toBeChecked()
     expect(screen.getByRole('button', { name: 'Category' })).toHaveAccessibleDescription('Matched with AI')
     await user.click(screen.getByRole('button', { name: /^Check/ }))
     await waitFor(() => expect(seen).toHaveLength(1))
-    expect(seen[0].options).toEqual({ aiCategories: true, newCategories: true, aiPayees: true, newPayees: false })
+    expect(seen[0].options).toEqual({ aiCategories: true, newCategories: true, aiPayees: true, newPayees: true })
   })
 
   it('accounts from a column ask nothing', async () => {

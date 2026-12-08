@@ -414,7 +414,7 @@ it('choosing "Without a minus" flips the setting and the "Will import as" line f
   expect(onSet).toHaveBeenLastCalledWith('amount', { amount: expect.objectContaining({ flip: false }) })
   expect(line()).toHaveTextContent('Will import as: −15.99 spending · +83.76 income')
   expect(within(line()).getByText('+83.76')).toHaveClass('text-income')
-  expect(within(line()).getByText('−15.99')).not.toHaveClass('text-income')
+  expect(within(line()).getByText('−15.99')).toHaveClass('text-expense')
 })
 
 it('a file with no negative amounts shows only the positive example and a hint', () => {
@@ -478,7 +478,7 @@ it('the amount step answers with the first amounts as they will be added', () =>
   expect(items[0]).toHaveTextContent(/^−4\.5/)
   expect(items[1]).toHaveTextContent(/^\+100/)
   expect(items[1].firstElementChild).toHaveClass('text-income')
-  expect(items[0].firstElementChild).not.toHaveClass('text-income')
+  expect(items[0].firstElementChild).toHaveClass('text-expense')
 })
 
 it('rows whose amount cannot be read are a quiet note, not a warning', () => {

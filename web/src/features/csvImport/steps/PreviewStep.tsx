@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { ListChecks, Loader2, Sparkles } from 'lucide-react'
+import { ListChecks, Loader2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { ClassifyBy } from '@/api/dto/imports'
 import { InfoBox } from '@/components/InfoBox'
@@ -28,12 +28,12 @@ const PAGE = 100
 
 type SetFix = (update: (fix: RowFix | undefined) => RowFix | undefined) => void
 
-/** who filled a value in: the AI's sparkle, as on imported transactions, or a quiet rule mark */
+/** a quiet mark on a value a rule filled in; the AI's values carry none here (Dmitry, 2026-12-07) */
 function FilledMark({ by }: { by: ClassifyBy | undefined }) {
   const { t } = useTranslation()
-  if (by === undefined) return null
-  const label = t(by === 'ai' ? 'transactions.ai_assigned' : 'transactions.import_wizard.preview.rule_mark')
-  const Icon = by === 'ai' ? Sparkles : ListChecks
+  if (by !== 'rule') return null
+  const label = t('transactions.import_wizard.preview.rule_mark')
+  const Icon = ListChecks
   return (
     // the wrapper carries the tooltip: lucide icons take no title prop
     <span title={label} className="ml-0.5 inline-flex items-center align-[-1px]">
@@ -110,7 +110,7 @@ function TransactionRow({ row, edit, names, account, perRow, onEdit, setFix, pen
             </span>
           ) : null}
         </span>
-        {signed ? <span className={cn('shrink-0 text-sm tabular-nums', signed.income && 'text-income')}>{signed.text}</span> : null}
+        {signed ? <span className={cn('shrink-0 text-sm tabular-nums', signed.income ? 'text-income' : 'text-expense')}>{signed.text}</span> : null}
       </button>
       {row.importedAnyway ? (
         <Button type="button" variant="ghost" className="mr-2 h-8 shrink-0 px-2 text-xs" onClick={skipAgain}>
@@ -532,9 +532,6 @@ function RowEditorForm({ row, rows, resolution, state, ownerOf, keepLabel, homeA
         const stored = compactFix({ edit: merged.edit })
         if (stored !== undefined && stored !== 'skip' && JSON.stringify(stored.edit) !== JSON.stringify(edit)) trackEvent(METRICS.TRANSACTION_IMPORT_ROW_EDIT)
       },
-      onUndo: edit
-        ? () => setFix((current) => (current === undefined || current === 'skip' ? current : compactFix({ ...current, edit: undefined })))
-        : undefined,
     }
   })
   // the row is no longer one that will be imported (an answer or a rule's answer changed under it): nothing to edit

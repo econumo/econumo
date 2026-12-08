@@ -1270,8 +1270,8 @@ navigation (single-pane vs sidebar).
       (no AI/rule mark on the fields you changed; a rule's tag you left keeps its mark); a new day
       moves the row in the list, the Import count is unchanged, and nothing is sent to the server
       (no request in DevTools → Network until Import; the edited description never goes to
-      classify-rows). Saving without a change marks nothing. Opening the row again offers "Undo edit",
-      which gives back the row exactly as before. The steps before Check (their examples and the
+      classify-rows). Saving without a change marks nothing. The editor has no "Undo edit" button
+      (removed 2026-12-07); setting the values back by hand clears the "Edited" mark. The steps before Check (their examples and the
       step list's answers) keep showing what the file says. After Import the transaction has the
       edited values; the other rows are unchanged and keep the file's order. Escape in the editor
       leaves the wizard on Check.
@@ -1332,17 +1332,15 @@ navigation (single-pane vs sidebar).
       on, online, file into one account, no category column): in the Category
       step's list "The file has no category" is replaced by "Leave empty" (default)
       and "Match my categories with AI"; choosing Match reveals "Create new
-      categories when none fits" (off; already ticked when the account's owner has no
-      active category of a kind the file's rows have, e.g. no income categories for
-      a file with income). With a server that has a decision model the
+      categories when none fits" (on). With a server that has a decision model the
       Payee step offers "Match my payees with AI" (on) and "Create new payees for
-      well-known merchants" (off); without one it offers no payee AI option and a
+      well-known merchants" (on); without one it offers no payee AI option and a
       payee column is read as payee names. Nothing is sent before Check opens; Check shows
       a tinted banner at the top, "Finding categories and payees with AI…" ("…with
       your rules…" when only rules run), with Import disabled; each row's empty
       payee and category and the Categories and Payees tiles show grey placeholders
       (still, not pulsing, with "Reduce motion" on) instead of blanks or "0". Then
-      rows show the AI's categories/payees marked by the sparkle ("Set by AI"), the
+      rows show the AI's categories/payees with no mark (only rule-filled values carry the rule mark), the
       banner reads "Done · N by your rules · M by AI" for about 3 seconds and becomes
       the summary line "Filled in automatically: …". A file over 500 rows shows
       "(1 of 2)", then "(2 of 2)" after the banner text, with a thin progress bar. Leaving Check and opening it again

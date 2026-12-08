@@ -370,7 +370,6 @@
       },
       "row_edit": {
         "header": "编辑行",
-        "undo": "撤销编辑",
         "new_mark": "新"
       },
       "form": {

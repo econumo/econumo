@@ -162,7 +162,7 @@ export function AmountStep({ state, setAnswers, choosing, change, closeChoices, 
             label={t('transactions.import_wizard.amount.example_label')}
             lines={examples.map((row) => {
               const signed = formatSigned(row.amount ?? '0', accountView(row).currency)
-              return <span className={cn('tabular-nums', signed.income && 'text-income')}>{signed.text}</span>
+              return <span className={cn('tabular-nums', signed.income ? 'text-income' : 'text-expense')}>{signed.text}</span>
             })}
             more={readable.length - examples.length}
           />
@@ -255,7 +255,7 @@ function SignQuestion({ id, samples, flip, accountView, onChange }: { id: string
         {imported.map((item, index) => (
           <span key={index}>
             {index > 0 ? ' · ' : null}
-            <span className={cn('tabular-nums', !item.spending && 'text-income')}>{item.text}</span>{' '}
+            <span className={cn('tabular-nums', item.spending ? 'text-expense' : 'text-income')}>{item.text}</span>{' '}
             {t(key(item.spending ? 'sign_spending' : 'sign_income'))}
           </span>
         ))}

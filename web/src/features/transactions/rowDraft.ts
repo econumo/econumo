@@ -44,8 +44,6 @@ export interface DraftOptions {
   /** names created at import, offered with a "New" mark where the user may create */
   proposed: { categories: { name: string; income: boolean }[]; payees: string[]; tags: string[]; labels: string[] }
   onSave: (values: DraftValues) => void
-  /** offered as "Undo edit" when given */
-  onUndo?: () => void
 }
 
 export const KEEP_ACCOUNT = '__keep__'
