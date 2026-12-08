@@ -4,7 +4,7 @@
 
 **Goal:** Make the `notifications` table able to hold a second kind of notification (an app's) and make the notification worker kind-aware, with `low_balance` the only kind that exists, so that nothing a user, an API client or a recipient can observe changes.
 
-**Architecture:** One migration per engine (`20261212000000`: a table rebuild on SQLite, `ALTER TABLE` on PostgreSQL) makes the three low-balance facts nullable and adds the six app columns, one shape CHECK, a composite foreign key to `oauth_app_installs` and the app indexes. Every low-balance statement gets `kind = 'low_balance'` in its SQL and every low-balance repository operation is named as such; hydration reads the common fields first and the facts of the row's kind after. The dispatcher looks a notification's kind up in a small registry (`Service.kinds`): the handler owns the snapshot read before the claim, the preparation inside the claim transaction (eligibility, the stale rule, rendering) and the lifetime; a kind with no handler is skipped and logged. The delivery machinery (lease, claims, outcomes, senders, destinations) is not rewritten.
+**Architecture:** One migration per engine (`20261212000000`: a table rebuild on SQLite, `ALTER TABLE` on PostgreSQL) makes the three low-balance facts nullable and adds the six app columns, one shape CHECK, a composite foreign key to `oauth_app_installs` and the app indexes. Every low-balance statement gets `kind = 'low_balance'` in its SQL and every low-balance repository operation is named as such; hydration reads the common fields first and the facts of the row's kind after. The dispatcher looks a notification's kind up in a small registry (`Service.kinds`): the handler owns the snapshot read before the claim, the preparation inside the claim transaction (eligibility, the stale rule, rendering) and the lifetime; a delivery of a kind with no handler is never rendered: it is held and rescheduled with a rate-limited warning, then skipped at the end of the delivery lifetime. The delivery machinery (lease, claims, outcomes, senders, destinations) is not rewritten.
 
 **Tech Stack:** Go 1.27 (stdlib, `log/slog`), sqlc v1.30.0 (sqlite + pgsql packages, engine-adapter pattern), SQLite via `modernc.org/sqlite`, PostgreSQL via `pgx/v5`, the repository's migration runner (`internal/infra/storage/migrate`).
 
@@ -24,7 +24,7 @@ Every task's requirements implicitly include this section and the "Decisions" an
 - "SQLite: a rebuild (`notifications_new`, explicit column-by-column copy, drop, rename, indexes), with the plain `PRAGMA foreign_keys = OFF/ON` statements the migrator hoists; `notification_deliveries` is not touched, the old table is never renamed first, and no `INSERT OR REPLACE` is used."
 - "PostgreSQL: `ALTER TABLE` in the migration's transaction (drop three `NOT NULL`s, add columns, the constraint, the foreign key, replace the identity index, add the app indexes). No rebuild and no rewrite of stored values."
 - "Destination `data` is never re-encoded (its raw text takes part in compare-and-set). Lease, cursors, claims and outcomes are not reset; a `sending` row stays `sending`."
-- "A small registry of kind handlers plus explicitly named low-balance operations; an unknown kind never falls through to payment rendering (it is skipped and logged)."
+- "A small registry of kind handlers plus explicitly named low-balance operations; an unknown kind never falls through to payment rendering: its delivery is held and rescheduled (it stays pending, attempts and error kind untouched, a rate-limited warning), then skipped once the delivery lifetime has passed."
 - "Reconciliation, rekey, conflict subqueries (both sides), candidate and orphan cleanup and the 90-day clearing of facts: low-balance only, with `kind = 'low_balance'` in the SQL."
 - "Hydration: common fields first, then the facts of the row's kind; an app row's NULL account or payment is never parsed."
 - "Dispatch preparation, eligibility, the stale rule (payment date before the user's today) and rendering (text and push payload): per kind. The low-balance consistent snapshot and its rule-change check between projection and claim stay as they are."
@@ -42,7 +42,7 @@ Every task's requirements implicitly include this section and the "Decisions" an
 - Migrations: the same version on both engines, above every released one and above every migration on `main`. Highest in this checkout: `20261211000000` (both engines). Highest on `main` today: `20261208000000`. This PR uses `20261212000000`; before merging, list `internal/infra/storage/migrations/sqlite/` on `main` again and renumber if anything there is at or above it.
 - Frozen wire contract: no route, envelope, DTO, error text, golden, OpenAPI document or locale key changes. `git diff --stat main -- internal/test/apiparity/testdata internal/test/mcpparity/testdata locales internal/web/apidoc web` must stay empty for this PR's commits.
 - Goldens are never hand-edited and never regenerated in this PR. A golden that moves is a bug in the task that moved it.
-- Logging: static messages, ids and codes only. The one new line is WARN `notification kind not handled` with `notification_id` and `kind`.
+- Logging: static messages, ids and codes only. The one new line is WARN `notification kind not handled` with `notification_id` and `kind`, at most once a minute per kind.
 - Comments: only exceptional scenarios and non-obvious why. No comment restates a name; no section dividers.
 - Analytics, offline guards, i18n, env vars, regression plan: nothing to add (no user-observable behaviour changes). If a task finds itself adding any of them, it has left the scope: stop and report.
 - Every task leaves `go build ./... && go vet ./...` clean and the listed tests green. Implementers commit only (one commit per task, trailer `Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>`); the controller pushes.
@@ -79,7 +79,9 @@ Every task's requirements implicitly include this section and the "Decisions" an
 - **sqlc effects, all absorbed in Task 2.** `Notification.AccountID`, `.PaymentKind`, `.PaymentID` become `*string`; the model gains `ClientID, ApprovalID, AppNotificationID, AppText, AppPath *string` and `ExpiresAt *time.Time`; the parameters `InsertNotificationParams.{AccountID,PaymentKind,PaymentID}`, `UpdateNotificationParams.{AccountID,PaymentKind,PaymentID}` and `PaymentID`/`PaymentID_2` of `RekeyNotificationParams`, `DeleteNotificationRekeyConflictParams` and `DeleteNotificationRekeyConflictDeliveriesParams` become `*string`. The three notification SELECTs must list all 21 columns in table order, or sqlc emits per-query row types and `pgsql.go` stops compiling. Call sites: only `internal/notification/repo/repo.go` (the adapters convert whole structs and need no edit).
 - **Model shape: `model.Notification` stays flat.** `AccountID`, `PaymentKind`, `PaymentID`, `DueAtKey`, `PaymentDate`, `Amount`, `Needed` are documented as the low-balance facts, zero for any other kind. A nested facts struct would rewrite every line of the reconciler and its tests for no gain with one kind.
 - **How much `app` Go code: none.** No `NotificationKindApp` constant, no app facts on the model, no app handler, no write path. What exists: the schema; hydration that reads the common fields of ANY row and never fails on, or parses the facts of, a kind it does not know; and the registry with one entry. Pull request 5 adds the constant, the facts, the handler and the writes. Tests plant an `app` row by SQL (a new test fixture builder) to prove the seams.
-- **An unhandled kind is skipped terminally:** its delivery becomes `skipped` with `error_kind = 'kind'`, attempts unchanged, one WARN. Not held for a retry: a row that stays pending at the head of the due list would be re-read every minute for its whole lifetime (see Open points 1).
+- **An unhandled kind is held and rescheduled, then skipped at the end of the delivery lifetime** (decided after the plan review; it replaces this plan's first answer, a terminal skip). While `now` is before `unhandledEnd(n)` = (`activated_at`, or `first_seen_at` when that is NULL) + the existing 24-hour `deliveryLifetime`, the delivery stays `pending` with `next_attempt_at = now + 15 minutes` (`unhandledRecheck`), attempts NOT incremented, `error_kind` unchanged. At or after that time it becomes `skipped` with `error_kind = 'kind'`, so an orphaned kind is rescheduled at most 96 times and never forever. Both the claim path (`prepare`) and the park path do this, the row never reaches `readInputs`, a destination read or a sender, and each time one WARN is logged, at most once a minute per kind. Why not a terminal skip at once: this binary keeps renewing the worker lease while a pull request 5 process is already accepting app notifications (`worker.go`, the renew loop), and a `skipped` delivery is out of the pending-only due query (`ListDueNotificationDeliveries`) for good, so the external copies would be lost. In `prepare` the check sits AFTER the dismissed check (dismissal is common to every kind, so a dismissed row of any kind is skipped as `dismissed` at once, as a build that handles the kind would do) and BEFORE the lifetime check.
+- **Rescheduling cannot starve or reorder low-balance deliveries.** The due query orders by `next_attempt_at, notification_id, destination_id` with a limit of 50 per provider, and the dispatcher runs every 5 seconds. A rescheduled row's `next_attempt_at` moves 15 minutes ahead inside its own claim transaction, so it leaves the head of the list at once; the rows behind it are in the next batch, 5 seconds later. One such row costs one short transaction (a claim, a row lock, one read, one write; no projection, no send) at most once per 15 minutes, it never sets `stopUntil`, so it never stops a Telegram batch or holds a push service, and no low-balance row's `next_attempt_at` is written, so their order among themselves is what it was. Pinned by `TestDispatch_UnhandledKindDoesNotStarveLowBalance` (Task 6).
+- **The PostgreSQL migration bounds its lock waits:** its first statement is `SET LOCAL lock_timeout = '5s'`. The `ALTER TABLE`s (and `DROP INDEX`) take ACCESS EXCLUSIVE on `notifications`; adding the foreign key takes SHARE ROW EXCLUSIVE on `oauth_app_installs` (readers of it go on, writers wait). Without a timeout a single long reader of `notifications` makes the migration wait without limit, and every later reader and writer queues behind the waiting lock. With it the migration fails after 5 seconds per lock wait, nothing is applied, the server does not start, and the next start tries again. The locks, once taken, are held to the end of the migration transaction, including the validation scans of the CHECK and the foreign key, which read the whole table (retention clears a warning's facts and keeps the row, so the table grows with history; no claim about its size is made here). Verified in the throwaway copy: `sqlc generate` accepts the `SET` in the schema directory, and the blocker test of Task 2 passes.
 - **Registry shape:** `Service.kinds map[model.NotificationKind]kindHandler`, filled in `NewService` with `model.NotificationKindLowBalance: lowBalanceKind{s}`. `kindHandler` is an unexported interface in `internal/notification/kind.go` (see Shared contracts). It has three methods because the current `prepare` interleaves common and low-balance checks; the handler takes the whole low-balance stretch in its existing order and calls shared helpers for the common pieces inside it.
 - **Move, do not reorder.** The order of the checks in `prepare` is observable through `error_kind` and `next_attempt_at`, which tests assert. Task 7 moves code between files and replaces `return skip(...)`/`return wait(...)` with returned verdicts; it changes no condition and no order.
 - **Dismissal is a narrow update.** `Save` rewrites every column including the low-balance facts, so a "common" dismissal through it would write a zero account id onto another kind's row. New query `DismissNotification` sets `state = 'dismissed'` and `updated_at` by id; `Service.Dismiss` keeps its lock, ownership and state checks. Under the row lock the stored result for a low-balance row is identical to today's.
@@ -100,6 +102,8 @@ Every task's requirements implicitly include this section and the "Decisions" an
 8. **`char_length` and a named state constraint (review SQL).** Not needed; see Decisions.
 9. **Line references.** The review's references into `reconcile.go`, `dispatch.go`, `list.go`, `repo/repo.go`, `worker.go`, `sweep.go`, `revoke.go`, `test_send.go`, `invalidate.go`, the upgrade suite and `migrate.go` were checked and hold. `internal/model/notification_dto.go:249` is a push-device field, not the list item, and `settings.go:15` is a blank line; neither changes a conclusion.
 10. **"The seeded lease is held in the future so nothing moves the fixture" (spec).** A migration test starts no worker, so nothing could move it. The seed keeps the future-held lease anyway, as one more value that must survive.
+
+11. **The plan review of 2026-12-08 (Codex, on this plan).** Its five findings were checked against the code and all hold: `hold` tolerates a not-found read with a nil notification (`dispatch.go`, `hold`); the worker renews its lease for as long as the process lives and the due query reads only `pending` rows; `applyMigration` runs a PostgreSQL file and its version row on one transaction, so `SET LOCAL` works there; `DeleteOrphanNotifications` declares no alias `n`; the architecture test is `TestDependencyRule`. Running Task 5's SQL in the throwaway copy found one more error of this plan's own: on PostgreSQL, saving a hydrated app row with its kind forced to `low_balance` fails with `invalid input syntax for type uuid: ""` (the zero account id), not with not-found. The test now saves a well-formed low-balance row that carries the app row's id.
 
 ## Shared contracts
 
@@ -180,6 +184,11 @@ PRAGMA foreign_keys = ON;
 -- Universal notifications: the low balance facts become nullable and the app
 -- columns are added, so an app notification is one more kind in this table.
 -- Altered in place: no stored value is rewritten.
+-- The ALTERs take ACCESS EXCLUSIVE on notifications and the foreign key takes
+-- SHARE ROW EXCLUSIVE on oauth_app_installs. A session already holding either
+-- table must fail this migration fast (it is retried at the next boot) instead
+-- of queueing every other reader and writer behind the waiting lock.
+SET LOCAL lock_timeout = '5s';
 ALTER TABLE notifications ALTER COLUMN account_id DROP NOT NULL;
 ALTER TABLE notifications ALTER COLUMN payment_kind DROP NOT NULL;
 ALTER TABLE notifications ALTER COLUMN payment_id DROP NOT NULL;
@@ -213,6 +222,8 @@ CREATE UNIQUE INDEX notifications_app_identity_uniq ON notifications (user_id, c
 CREATE INDEX notifications_app_oldest_idx ON notifications (user_id, client_id, first_seen_at, id) WHERE kind = 'app' AND state = 'active';
 CREATE INDEX notifications_app_expiry_idx ON notifications (expires_at, id) WHERE kind = 'app';
 ```
+
+How the PostgreSQL file meets the runner (`applyMigration`, the branch without hoisting): the file is split into statements and each runs with `tx.ExecContext` on ONE `*sql.Tx`, followed by the version row, then `COMMIT`. `SET LOCAL` therefore covers every later statement of the file and ends with the transaction. A statement that fails returns the error from `migrate.Run`; the deferred `Rollback` undoes the whole file, the version is not recorded, the boot fails, and the next boot runs the file again from its first statement.
 
 How the SQLite file meets the runner (`internal/infra/storage/migrate/migrate.go`, `applyMigration`): the two `PRAGMA foreign_keys` statements are removed from the body; `OFF` runs on a pinned connection before `BEGIN`; the rest runs in one transaction; `PRAGMA foreign_key_check` gates it before the version row is written; the connection's previous setting is restored afterwards whatever happened. With foreign keys off, `DROP TABLE notifications` deletes no delivery, and `notification_deliveries`' foreign key (which names `notifications`) binds to the renamed table again. It is written like the repository's other rebuilds (`20260730000000.sql`, `20261031000012.sql`): new table, copy, drop, rename, indexes, between the two PRAGMA lines.
 
@@ -288,11 +299,27 @@ func sendMessage(msg Message) verdict
 func skipDelivery(reason string) verdict
 func waitUntil(next time.Time) verdict
 
-// handlerOf answers nil for a kind this build does not handle.
+// handlerOf answers nil for a kind this build does not handle, and for nil.
 func (s *Service) handlerOf(n *model.Notification) kindHandler
 // lifetimeOf is the one lifetime rule of hold, park, prepare and, through
 // Message.Lifetime, retry. ok is false for an unhandled kind too.
 func (s *Service) lifetimeOf(n *model.Notification) (end time.Time, ok bool)
+
+// unhandledRecheck is how long a delivery of a kind this build has no handler
+// for waits between looks: a build that handles the kind may hold the lease by then.
+const unhandledRecheck = 15 * time.Minute
+
+// unhandledEnd is when such a delivery stops being rescheduled and is
+// skipped: the delivery lifetime counted from activation, or from first sight
+// for a row never activated.
+func unhandledEnd(n *model.Notification) time.Time
+
+// unhandledWarnDue is whether the warning for kind may be logged at now: at
+// most once a minute per kind. It records now when it answers true.
+func (s *Service) unhandledWarnDue(kind model.NotificationKind, now time.Time) bool
+// warnUnhandled logs WARN "notification kind not handled" (notification_id,
+// kind) when unhandledWarnDue allows.
+func (s *Service) warnUnhandled(n *model.Notification, now time.Time)
 ```
 
 ### Test fixture (Task 5)
@@ -332,14 +359,15 @@ func (b *Builder) AppNotification(n AppNotification) string
 | `internal/notification/list.go` | 5 | `Dismiss` uses `repo.Dismiss` |
 | `internal/notification/kind.go`, `kind_low_balance.go`, `kind_internal_test.go` | 6, 7 | new |
 | `internal/notification/usecase.go` | 6 | `kinds` field and its one entry |
-| `internal/notification/dispatch.go` | 6, 7 | `lifetimeOf`, the unhandled-kind skip (6); the low-balance stretch moves out (7) |
+| `internal/notification/dispatch.go` | 6, 7 | `lifetimeOf`, the unhandled-kind hold and skip (6); the low-balance stretch moves out (7) |
+| `internal/notification/dispatch_test.go` | 6 | one added field (`getGone`) on the test env, nothing else |
 | `CLAUDE.md`, the spec | 8 | pointers and corrections |
 
 ## Review Focus
 
 1. **A SQLite database opened as production opens it (foreign keys ON) must keep every delivery through the rebuild.** A dropped parent cascades when the PRAGMA lines are missing or not hoisted. Test `TestMigration20261212_KeepsNotificationsAndDeliveries` through the production opener, plus the mutation step, in Task 2.
 2. **A SQLite database that already holds a dangling foreign key somewhere** must fail the migration whole and keep the old table, its rows and its deliveries, with foreign keys back on. Test `TestMigration20261212_RollsBackWholeOnAForeignKeyViolation` in Task 2.
-3. **A row of a kind this build has no handler for** (an `app` row after a rollback from pull request 5, or during its deploy) must never be rendered as a payment, never crash the reconciler, the list or the purge, and never loop in `deferFailing`. Tests `TestRepo_GetReadsAnotherKindsCommonFields`, `TestReconcile_LeavesAnotherKindAlone`, `TestRepo_PurgeAndRekeyLeaveAnotherKind` (Task 5) and `TestDispatch_UnhandledKindIsSkippedAndLogged` (Task 6).
+3. **A row of a kind this build has no handler for** (an `app` row after a rollback from pull request 5, or during its deploy) must never be rendered as a payment, never crash the reconciler, the list, the purge or the dispatcher, never loop in `deferFailing`, never lose its external copies while a newer build could still send them, and never be rescheduled forever. Tests `TestRepo_GetReadsAnotherKindsCommonFields`, `TestReconcile_LeavesAnotherKindAlone`, `TestRepo_PurgeAndRekeyLeaveAnotherKind` (Task 5) and `TestDispatch_UnhandledKindIsHeldThenSkipped`, `TestDispatch_UnhandledKindBehindAnUnwrittenOutcomeIsHeld`, `TestDispatch_UnhandledKindDoesNotStarveLowBalance`, `TestDispatch_ServiceHoldOfAVanishedNotification` (Task 6).
 4. **A delivery that was `sending` when the upgrade ran** must come out `sending`, and then become `unknown` (never `pending`, never sent again) once its claim expires. The migration test's exact dump (Task 2) and `TestRepo_ClaimSeededBeforeTheUpgradeExpiresToUnknown` (Task 3).
 5. **A retained warning whose amounts and date were cleared** (NULL facts on a low-balance row) must migrate exactly and still hydrate. The seed row `unKept` (Task 2) and `TestRepo_LowBalanceRowWithClearedFactsHydrates` (Task 5).
 
@@ -525,7 +553,7 @@ Also read: Global Constraints, Decisions, "Where the code corrected the review o
 
 **Interfaces:**
 - Consumes: nothing from Task 1.
-- Produces: the schema of Shared contracts; `sqlitegen.Notification` with 21 fields; `checkUniversalNotifications` and the `un…` id constants in package `migrations_test`; `runThrough(t *testing.T, db *sql.DB, version string)`.
+- Produces: the schema of Shared contracts; `TestMigration20261212Pgsql_FailsCleanlyBehindALockAndAppliesAfter`; `sqlitegen.Notification` with 21 fields; `checkUniversalNotifications` and the `un…` id constants in package `migrations_test`; `runThrough(t *testing.T, db *sql.DB, version string)`.
 
 - [ ] **Step 1: Write the failing tests.** `migration_20261212_test.go`:
 
@@ -954,6 +982,85 @@ func TestMigration20261212Pgsql_KeepsNotificationsAndDeliveries(t *testing.T) {
 		t.Fatalf("indexes = %v, want %v", got, notificationIndexes)
 	}
 }
+
+// A session that holds notifications makes the migration give up at its lock
+// timeout with nothing applied; the next run, with the session gone, applies it.
+func TestMigration20261212Pgsql_FailsCleanlyBehindALockAndAppliesAfter(t *testing.T) {
+	url := os.Getenv("DATABASE_TEST_PGSQL_URL")
+	if url == "" {
+		t.Skip("DATABASE_TEST_PGSQL_URL not set")
+	}
+	db, err := pgsql.OpenDB(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.SetMaxOpenConns(1)
+	ctx := context.Background()
+	const schema = "test_migration_20261212_lock"
+	if _, err := db.ExecContext(ctx, fmt.Sprintf(`DROP SCHEMA IF EXISTS %[1]s CASCADE; CREATE SCHEMA %[1]s; SET search_path TO %[1]s`, schema)); err != nil {
+		t.Fatal(err)
+	}
+	blocker, err := pgsql.OpenDB(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = blocker.Close()
+		_, _ = db.ExecContext(context.Background(), `DROP SCHEMA IF EXISTS `+schema+` CASCADE`)
+		_ = db.Close()
+	})
+	var before, all []migrate.Migration
+	for _, f := range migrations.Pgsql() {
+		m := migrate.Migration{Version: f.Version, SQL: f.SQL, Command: f.Command}
+		all = append(all, m)
+		if f.Version < universalNotificationsVersion {
+			before = append(before, m)
+		}
+	}
+	if err := migrate.Run(ctx, db, before, migrate.WithCommandRunner(migrate.NoCommands)); err != nil {
+		t.Fatal(err)
+	}
+	state := func() (appColumns, recorded int, accountNullable string) {
+		t.Helper()
+		if err := db.QueryRowContext(ctx, `SELECT count(*) FROM information_schema.columns
+			WHERE table_schema = $1 AND table_name = 'notifications' AND column_name IN ('client_id', 'approval_id', 'app_notification_id', 'app_text', 'app_path', 'expires_at')`, schema).Scan(&appColumns); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.QueryRowContext(ctx, `SELECT is_nullable FROM information_schema.columns
+			WHERE table_schema = $1 AND table_name = 'notifications' AND column_name = 'account_id'`, schema).Scan(&accountNullable); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.QueryRowContext(ctx, `SELECT count(*) FROM schema_migrations WHERE version = $1`, universalNotificationsVersion).Scan(&recorded); err != nil {
+			t.Fatal(err)
+		}
+		return appColumns, recorded, accountNullable
+	}
+
+	held, err := blocker.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := held.ExecContext(ctx, `LOCK TABLE `+schema+`.notifications IN ACCESS SHARE MODE`); err != nil {
+		t.Fatal(err)
+	}
+	err = migrate.Run(ctx, db, all, migrate.WithCommandRunner(migrate.NoCommands))
+	if err == nil || !strings.Contains(err.Error(), "lock timeout") {
+		t.Fatalf("migration behind a held lock: err = %v, want a lock timeout", err)
+	}
+	if cols, recorded, nullable := state(); cols != 0 || recorded != 0 || nullable != "NO" {
+		t.Fatalf("after the refused run: app columns=%d recorded=%d account_id nullable=%s, want nothing applied", cols, recorded, nullable)
+	}
+
+	if err := held.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrate.Run(ctx, db, all, migrate.WithCommandRunner(migrate.NoCommands)); err != nil {
+		t.Fatalf("migration with the lock gone: %v", err)
+	}
+	if cols, recorded, nullable := state(); cols != 6 || recorded != 1 || nullable != "YES" {
+		t.Fatalf("after the retry: app columns=%d recorded=%d account_id nullable=%s", cols, recorded, nullable)
+	}
+}
 ```
 
 The seed covers the spec's list: each notification state (`unCand`, `unActive`, `unRes`, `unDis`); each delivery status (pending, sending, sent, unknown, failed, skipped); both payment identities (transactions with `due_at_key = ''`, recurring occurrences with a date key); two recipients of one payment (`unActive`, `unActive2`); Telegram plus two push destinations for one notification; history of a destination that is gone (`unGone`); attempts above zero, claim ids, a claim deadline, error kinds, a sent time, a deferred attempt; a retained row with cleared facts (`unKept`); raw destination `data` with odd spacing; a verification, a cursor and a lease held until 2099.
@@ -961,6 +1068,7 @@ The seed covers the spec's list: each notification state (`unCand`, `unActive`, 
 - [ ] **Step 2: Run them to see them fail**
 
 Run: `go test ./internal/infra/storage/migrations/ -run 'TestMigration20261212'`
+(The PostgreSQL twin, including the lock test, runs in Step 9: it needs the build tag and the database.)
 Expected: FAIL. `…KeepsNotificationsAndDeliveries` fails at the query naming `client_id` (`no such column`); `…RollsBackWhole…` fails because the run returns no error.
 
 - [ ] **Step 3: Add the two migration files** with exactly the SQL of Shared contracts. Check: ASCII only (`LC_ALL=C grep -nP '[^\x00-\x7F]' internal/infra/storage/migrations/*/20261212000000.sql` prints nothing); no `;` alone on a line.
@@ -1009,9 +1117,9 @@ Expected: PASS, including Task 1's fixtures.
 - [ ] **Step 8: The mutation check.** Delete the two `PRAGMA foreign_keys` lines from the SQLite migration, run `go test ./internal/infra/storage/migrations/ -run 'TestMigration20261212_Keeps'`. Expected: FAIL with `no seeded rows in notification_deliveries`. Restore the two lines (`git diff` on the file must be empty against the Step 3 content) and run again: PASS. Write the observed failure line in the task report.
 
 - [ ] **Step 9: Run on PostgreSQL** with the pgsql command for `./internal/infra/storage/migrations/ ./internal/infra/storage/sqliteimport/ ./internal/notification/repo/ ./internal/notification/`.
-Expected: PASS (`TestMigration20261212Pgsql_KeepsNotificationsAndDeliveries` runs, not skipped: check with `-run 'TestMigration20261212' -v`).
+Expected: PASS. Then `-run 'TestMigration20261212' -v` on `./internal/infra/storage/migrations/` with the same command: both `TestMigration20261212Pgsql_KeepsNotificationsAndDeliveries` and `TestMigration20261212Pgsql_FailsCleanlyBehindALockAndAppliesAfter` RUN (not skipped) and pass; the lock test takes a little over 5 seconds, the migration's own timeout. Prove the lock test bites: delete the `SET LOCAL lock_timeout` line, run it with `-timeout 60s`, see it hang until the test timeout kills it (the migration waits for the lock), and restore the line.
 
-- [ ] **Step 10: Guards.** `go test ./internal/test/archtest/ ./internal/infra/storage/migrations/ -run 'Arch|Parity|Version'` PASS; `git status --short internal/test` empty (no golden moved).
+- [ ] **Step 10: Guards.** Three separate commands, each must PASS: `go test ./internal/test/archtest/` (no `-run` filter: the architecture test is `TestDependencyRule`); `go test ./internal/infra/storage/migrations/` (the whole package: version parity of the two engines and every migration test); `(cd internal/infra/storage/sqlc && ~/go/bin/sqlc generate) && git diff --exit-code -- internal/infra/storage/sqlc/gen` after the generated files are staged (`git add internal/infra/storage/sqlc/gen` first: the command then proves a second generation changes nothing). `git status --short internal/test` is empty (no golden moved).
 
 - [ ] **Step 11: Commit**
 
@@ -1110,23 +1218,181 @@ Also read: Global Constraints; Decisions ("Model shape", "How much app Go code",
 
 **Interfaces:**
 - Consumes: the renamed repository methods (Task 4); the schema (Task 2); `fixture.OAuthClient`, `fixture.OAuthAppInstall`.
-- Produces: `Repository.Dismiss(ctx, id, now) error`; `notification.ErrNotLowBalance`; `fixture.AppNotification` / `(*Builder).AppNotification` (Shared contracts); hydration that returns a row of any kind.
+- Produces: `installApp(e *harness) (client, approval string)`, `plantApp(e *harness, client, approval, key string, activated time.Time, dest vo.Id, provider string) vo.Id` and `const unhandledWarning` in `other_kind_test.go` (package `notification_test`; the repository tests in package `repo_test` have their own, different `plantApp(t, e)`); `Repository.Dismiss(ctx, id, now) error`; `notification.ErrNotLowBalance`; `fixture.AppNotification` / `(*Builder).AppNotification` (Shared contracts); hydration that returns a row of any kind.
 
-The statements, SQLite form (PostgreSQL: the same with `$n`; keep its `FOR UPDATE` and `jsonb` forms where it has them today). Only the parts in capitals-with-kind are new:
+The statements below are the complete text of every statement this task changes or adds, per engine. They were run in a throwaway copy: `sqlc generate` succeeds on them, and the repository tests pass on both engines with an `app` row present. Replace each named statement in the query file with this text; every statement not listed (`GetNotification`, `LockNotificationRow`, every delivery, lease, destination, verification and cursor statement) stays as it is. Note the two orphan statements: the delivery one uses the alias `n` it declares, the notification one has no alias and qualifies with the table name; both gain parentheses around the old `OR`.
 
-- `InsertNotification`: the third value is the literal `'low_balance'`; the `kind` parameter is removed (14 parameters).
-- `ListNotificationsByUser`: `WHERE user_id = ? AND kind = 'low_balance'`.
-- `ListNotificationsByUserStates`: `WHERE user_id = sqlc.arg(user_id) AND kind = 'low_balance' AND state IN (...)`.
-- `UpdateNotification`: `kind = ?` leaves the SET list; `WHERE id = ? AND kind = 'low_balance'`.
-- `DismissNotification :execrows` (new): `UPDATE notifications SET state = 'dismissed', updated_at = ? WHERE id = ?`.
-- `RekeyNotification`: `WHERE kind = 'low_balance' AND payment_kind = 'recurring' AND payment_id = ? AND due_at_key = ?`.
-- `DeleteNotificationRekeyConflictDeliveries` and `DeleteNotificationRekeyConflict`: `kind = 'low_balance'` on BOTH sides, the outer row (`n.` / `notifications.`) and the `EXISTS` row (`r.`).
-- `DeleteStaleNotificationCandidates`: `WHERE kind = 'low_balance' AND state = 'candidate' AND first_seen_at < ?`.
-- `DeleteOrphanNotificationDeliveries` and `DeleteOrphanNotifications`: `WHERE n.kind = 'low_balance' AND ((n.payment_kind = 'transaction' AND NOT EXISTS (...)) OR (n.payment_kind = 'recurring' AND NOT EXISTS (...)))` (mind the new parentheses around the OR).
-- `DeleteExpiredNotificationDeliveries` and `ClearExpiredNotificationFacts`: `kind = 'low_balance' AND payment_date IS NOT NULL AND payment_date < ?`.
-- `DeleteNotificationCandidate`: `WHERE id = ? AND kind = 'low_balance' AND state = 'candidate'`.
-- `ListUserIDsWithOpenNotifications`: `WHERE kind = 'low_balance' AND state IN ('candidate', 'active')`.
-- `GetNotification`, `LockNotificationRow` and every delivery, lease and destination statement: unchanged.
+`internal/infra/storage/sqlc/query/sqlite/notifications.sql`:
+
+```sql
+-- name: InsertNotification :exec
+INSERT INTO notifications (id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at)
+VALUES (?, ?, 'low_balance', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- name: ListNotificationsByUser :many
+SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at, client_id, approval_id, app_notification_id, app_text, app_path, expires_at
+FROM notifications
+WHERE user_id = ? AND kind = 'low_balance'
+ORDER BY first_seen_at, id;
+
+-- name: ListNotificationsByUserStates :many
+-- states is a JSON array of state names.
+SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at, client_id, approval_id, app_notification_id, app_text, app_path, expires_at
+FROM notifications
+WHERE user_id = sqlc.arg(user_id) AND kind = 'low_balance' AND state IN (SELECT j.value FROM (SELECT CAST(sqlc.arg(states) AS TEXT) AS s) w, json_each(w.s) j)
+ORDER BY first_seen_at, id;
+
+-- name: UpdateNotification :execrows
+UPDATE notifications
+SET state = ?, account_id = ?, payment_kind = ?, payment_id = ?, due_at_key = ?, payment_date = ?, amount = ?, needed = ?, first_seen_at = ?, activated_at = ?, resolved_at = ?, updated_at = ?
+WHERE id = ? AND kind = 'low_balance';
+
+-- name: DismissNotification :execrows
+-- Any kind: only the state and its time are written.
+UPDATE notifications SET state = 'dismissed', updated_at = ? WHERE id = ?;
+
+-- name: RekeyNotification :execrows
+-- A posted recurring template becomes a transaction: the row keeps its state
+-- and deliveries and only changes identity.
+UPDATE notifications
+SET payment_kind = 'transaction', payment_id = ?, due_at_key = '', updated_at = ?
+WHERE kind = 'low_balance' AND payment_kind = 'recurring' AND payment_id = ? AND due_at_key = ?;
+
+-- name: DeleteNotificationRekeyConflictDeliveries :exec
+-- Deliveries go before their notification, the dispatcher's lock order.
+DELETE FROM notification_deliveries
+WHERE notification_id IN (
+  SELECT n.id FROM notifications n
+  WHERE n.kind = 'low_balance' AND n.payment_kind = 'transaction' AND n.payment_id = ? AND n.due_at_key = ''
+    AND EXISTS (SELECT 1 FROM notifications r WHERE r.user_id = n.user_id AND r.kind = 'low_balance' AND r.payment_kind = 'recurring' AND r.payment_id = ? AND r.due_at_key = ?));
+
+-- name: DeleteNotificationRekeyConflict :exec
+-- A row already keyed by the transaction yields to the recurring row being
+-- rekeyed onto it: the recurring row carries the delivery and dismissal history.
+DELETE FROM notifications
+WHERE notifications.kind = 'low_balance' AND notifications.payment_kind = 'transaction' AND notifications.payment_id = ? AND notifications.due_at_key = ''
+  AND EXISTS (SELECT 1 FROM notifications r WHERE r.user_id = notifications.user_id AND r.kind = 'low_balance' AND r.payment_kind = 'recurring' AND r.payment_id = ? AND r.due_at_key = ?);
+
+-- name: DeleteStaleNotificationCandidates :exec
+DELETE FROM notifications WHERE kind = 'low_balance' AND state = 'candidate' AND first_seen_at < ?;
+
+-- name: DeleteOrphanNotificationDeliveries :exec
+DELETE FROM notification_deliveries
+WHERE notification_id IN (
+  SELECT n.id FROM notifications n
+  WHERE n.kind = 'low_balance'
+    AND ((n.payment_kind = 'transaction' AND NOT EXISTS (SELECT 1 FROM transactions t WHERE t.id = n.payment_id))
+      OR (n.payment_kind = 'recurring' AND NOT EXISTS (SELECT 1 FROM recurring_transactions r WHERE r.id = n.payment_id))));
+
+-- name: DeleteOrphanNotifications :exec
+DELETE FROM notifications
+WHERE notifications.kind = 'low_balance'
+  AND ((notifications.payment_kind = 'transaction' AND NOT EXISTS (SELECT 1 FROM transactions t WHERE t.id = notifications.payment_id))
+    OR (notifications.payment_kind = 'recurring' AND NOT EXISTS (SELECT 1 FROM recurring_transactions r WHERE r.id = notifications.payment_id)));
+
+-- name: DeleteExpiredNotificationDeliveries :exec
+-- Run before ClearExpiredNotificationFacts: it selects by payment_date.
+DELETE FROM notification_deliveries
+WHERE notification_id IN (SELECT id FROM notifications WHERE kind = 'low_balance' AND payment_date IS NOT NULL AND payment_date < ?);
+
+-- name: ClearExpiredNotificationFacts :exec
+UPDATE notifications
+SET amount = NULL, needed = NULL, payment_date = NULL, updated_at = ?
+WHERE kind = 'low_balance' AND payment_date IS NOT NULL AND payment_date < ?;
+
+-- name: DeleteNotificationCandidate :execrows
+DELETE FROM notifications WHERE id = ? AND kind = 'low_balance' AND state = 'candidate';
+
+-- name: ListUserIDsWithOpenNotifications :many
+SELECT DISTINCT user_id FROM notifications WHERE kind = 'low_balance' AND state IN ('candidate', 'active') ORDER BY user_id;
+```
+
+`internal/infra/storage/sqlc/query/pgsql/notifications.sql` (`InsertNotification` and `UpdateNotification` are renumbered: the `kind` parameter is gone):
+
+```sql
+-- name: InsertNotification :exec
+INSERT INTO notifications (id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at)
+VALUES ($1, $2, 'low_balance', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14);
+
+-- name: ListNotificationsByUser :many
+SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at, client_id, approval_id, app_notification_id, app_text, app_path, expires_at
+FROM notifications
+WHERE user_id = $1 AND kind = 'low_balance'
+ORDER BY first_seen_at, id;
+
+-- name: ListNotificationsByUserStates :many
+-- states is a JSON array of state names.
+SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at, client_id, approval_id, app_notification_id, app_text, app_path, expires_at
+FROM notifications
+WHERE user_id = sqlc.arg(user_id) AND kind = 'low_balance' AND state IN (SELECT jsonb_array_elements_text(CAST(sqlc.arg(states)::text AS jsonb)))
+ORDER BY first_seen_at, id;
+
+-- name: UpdateNotification :execrows
+UPDATE notifications
+SET state = $1, account_id = $2, payment_kind = $3, payment_id = $4, due_at_key = $5, payment_date = $6, amount = $7, needed = $8, first_seen_at = $9, activated_at = $10, resolved_at = $11, updated_at = $12
+WHERE id = $13 AND kind = 'low_balance';
+
+-- name: DismissNotification :execrows
+-- Any kind: only the state and its time are written.
+UPDATE notifications SET state = 'dismissed', updated_at = $1 WHERE id = $2;
+
+-- name: RekeyNotification :execrows
+-- A posted recurring template becomes a transaction: the row keeps its state
+-- and deliveries and only changes identity.
+UPDATE notifications
+SET payment_kind = 'transaction', payment_id = $1, due_at_key = '', updated_at = $2
+WHERE kind = 'low_balance' AND payment_kind = 'recurring' AND payment_id = $3 AND due_at_key = $4;
+
+-- name: DeleteNotificationRekeyConflictDeliveries :exec
+-- Deliveries go before their notification, the dispatcher's lock order.
+DELETE FROM notification_deliveries
+WHERE notification_id IN (
+  SELECT n.id FROM notifications n
+  WHERE n.kind = 'low_balance' AND n.payment_kind = 'transaction' AND n.payment_id = $1 AND n.due_at_key = ''
+    AND EXISTS (SELECT 1 FROM notifications r WHERE r.user_id = n.user_id AND r.kind = 'low_balance' AND r.payment_kind = 'recurring' AND r.payment_id = $2 AND r.due_at_key = $3));
+
+-- name: DeleteNotificationRekeyConflict :exec
+-- A row already keyed by the transaction yields to the recurring row being
+-- rekeyed onto it: the recurring row carries the delivery and dismissal history.
+DELETE FROM notifications
+WHERE notifications.kind = 'low_balance' AND notifications.payment_kind = 'transaction' AND notifications.payment_id = $1 AND notifications.due_at_key = ''
+  AND EXISTS (SELECT 1 FROM notifications r WHERE r.user_id = notifications.user_id AND r.kind = 'low_balance' AND r.payment_kind = 'recurring' AND r.payment_id = $2 AND r.due_at_key = $3);
+
+-- name: DeleteStaleNotificationCandidates :exec
+DELETE FROM notifications WHERE kind = 'low_balance' AND state = 'candidate' AND first_seen_at < $1;
+
+-- name: DeleteOrphanNotificationDeliveries :exec
+DELETE FROM notification_deliveries
+WHERE notification_id IN (
+  SELECT n.id FROM notifications n
+  WHERE n.kind = 'low_balance'
+    AND ((n.payment_kind = 'transaction' AND NOT EXISTS (SELECT 1 FROM transactions t WHERE t.id = n.payment_id))
+      OR (n.payment_kind = 'recurring' AND NOT EXISTS (SELECT 1 FROM recurring_transactions r WHERE r.id = n.payment_id))));
+
+-- name: DeleteOrphanNotifications :exec
+DELETE FROM notifications
+WHERE notifications.kind = 'low_balance'
+  AND ((notifications.payment_kind = 'transaction' AND NOT EXISTS (SELECT 1 FROM transactions t WHERE t.id = notifications.payment_id))
+    OR (notifications.payment_kind = 'recurring' AND NOT EXISTS (SELECT 1 FROM recurring_transactions r WHERE r.id = notifications.payment_id)));
+
+-- name: DeleteExpiredNotificationDeliveries :exec
+-- Run before ClearExpiredNotificationFacts: it selects by payment_date.
+DELETE FROM notification_deliveries
+WHERE notification_id IN (SELECT id FROM notifications WHERE kind = 'low_balance' AND payment_date IS NOT NULL AND payment_date < $1);
+
+-- name: ClearExpiredNotificationFacts :exec
+UPDATE notifications
+SET amount = NULL, needed = NULL, payment_date = NULL, updated_at = $1
+WHERE kind = 'low_balance' AND payment_date IS NOT NULL AND payment_date < $2;
+
+-- name: DeleteNotificationCandidate :execrows
+DELETE FROM notifications WHERE id = $1 AND kind = 'low_balance' AND state = 'candidate';
+
+-- name: ListUserIDsWithOpenNotifications :many
+SELECT DISTINCT user_id FROM notifications WHERE kind = 'low_balance' AND state IN ('candidate', 'active') ORDER BY user_id;
+```
+
+Generated effects: `InsertNotificationParams` and `UpdateNotificationParams` lose `Kind`; `DismissNotificationParams{UpdatedAt time.Time, ID string}` appears, identical on both engines.
 
 - [ ] **Step 1: Add the fixture builder** `AppNotification` to `internal/test/fixture/entities.go` (Shared contracts): one INSERT of `id, user_id, kind ('app'), state, client_id, approval_id, app_notification_id, app_text, expires_at, first_seen_at, activated_at (= FirstSeenAt), updated_at`, through `b.insert` like its neighbours.
 
@@ -1153,8 +1419,11 @@ func TestRepo_PurgeAndRekeyLeaveAnotherKind(t *testing.T)
 // (Purge still deletes a stale low balance candidate in the same run.)
 
 func TestRepo_LowBalanceWritesRefuseAnotherKind(t *testing.T)
-// n := Get(app id); SaveLowBalance(n) is ErrNotLowBalance; with n.Kind forced to low_balance,
-// SaveLowBalance(n) is a NotFoundError (the WHERE has the kind); rowText(app) unchanged both times.
+// n := Get(app id); SaveLowBalance(n) is ErrNotLowBalance.
+// forged := a well-formed low balance row (e.notification(active, transaction, vo.NewId(), "")) with forged.ID = app id:
+// SaveLowBalance(forged) is a NotFoundError (the WHERE has the kind). rowText(app) is unchanged both times.
+// (Do not force n.Kind on the hydrated app row instead: its zero account id is not a UUID, and PostgreSQL
+// refuses the statement before the WHERE is reached.)
 // InsertLowBalance(&model.Notification{Kind: "app", ...}) is ErrNotLowBalance.
 
 func TestRepo_DismissAnyKind(t *testing.T)
@@ -1163,11 +1432,54 @@ func TestRepo_DismissAnyKind(t *testing.T)
 // Dismiss(vo.NewId(), ...) is a NotFoundError.
 ```
 
-`internal/notification/other_kind_test.go` (package `notification_test`, through `newHarness`; the same `plantApp` idea against `h.f` and `h.user`):
+`internal/notification/other_kind_test.go` (package `notification_test`, through `newHarness`). It starts with these helpers, which Task 6 reuses unchanged (`dispatchEnv` embeds `*harness`); verified in the throwaway copy:
+
+```go
+package notification_test
+
+import (
+	"errors"
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/vo"
+	"github.com/econumo/econumo/internal/test/fixture"
+)
+
+const unhandledWarning = "notification kind not handled"
+
+// plantApp seeds an app notification (a kind this build has no handler for)
+// activated at the given time, with one pending delivery to dest due then.
+func plantApp(e *harness, client, approval, key string, activated time.Time, dest vo.Id, provider string) vo.Id {
+	e.t.Helper()
+	id := vo.NewId()
+	at := activated.UTC()
+	if _, err := e.db.Raw.ExecContext(e.ctx, e.db.Rebind(`INSERT INTO notifications (id, user_id, kind, state, client_id, approval_id, app_notification_id, app_text, expires_at, first_seen_at, activated_at, updated_at)
+		VALUES (?, ?, 'app', 'active', ?, ?, ?, 'Hello', ?, ?, ?, ?)`), id.String(), e.user.String(), client, approval, key, at.AddDate(0, 0, 7), at, at, at); err != nil {
+		e.t.Fatal(err)
+	}
+	if err := e.repo.InsertDelivery(e.ctx, model.Delivery{NotificationID: id, DestinationID: dest, Provider: provider, Status: model.DeliveryPending, NextAttemptAt: at}); err != nil {
+		e.t.Fatal(err)
+	}
+	return id
+}
+
+// installApp approves an app for the user, so app notifications can be planted.
+func installApp(e *harness) (client, approval string) {
+	client = e.f.OAuthClient(fixture.OAuthClient{OwnerUserID: e.user.String()})
+	approval = vo.NewId().String()
+	e.f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: e.user.String(), ClientID: client, Origin: "https://app.example", Access: "read", Notifications: true, ApprovalID: approval})
+	return client, approval
+}
+```
+
+In the four tests below "plantApp" means `installApp(h)` then `plantApp(h, client, approval, "k1", <one hour before the test's first reconcile>, link.ID, model.ProviderTelegram)` where `link := h.link()` is made once per test and reused (a test that also needs the link must not call `h.link()` a second time); the import block above lists `errors` and `fmt`, which only Task 6's tests use, so leave them out until then; "the app row's text dump" is every column of the row read with `h.db.Rebind`:
 
 ```go
 func TestReconcile_LeavesAnotherKindAlone(t *testing.T)
-// plantApp; h.shortOfRent(); h.link(); two reconciles (10:00, 10:05): exactly one low balance row, active,
+// plantApp (it makes the link); h.shortOfRent(); two reconciles (10:00, 10:05): exactly one low balance row, active,
 // one delivery of it; the app row's text dump is unchanged and it has no new delivery.
 
 func TestUsersToReconcile_IgnoresAnotherKind(t *testing.T)
@@ -1191,7 +1503,7 @@ func TestDismiss_IsCommonAcrossKinds(t *testing.T)
   - `Service.Dismiss` (`list.go`): keep everything up to and including the `NotificationDismissed` early return; replace the two lines that set the state and call `SaveLowBalance` with `return s.repo.Dismiss(ctx, id, s.clock.Now())`.
   - `model.Notification`'s comment: say that `AccountID`, `PaymentKind`, `PaymentID`, `DueAtKey`, `PaymentDate`, `Amount` and `Needed` are the low-balance facts and stay zero for a row of another kind.
 
-- [ ] **Step 5: Run on SQLite** `go build ./... && go vet ./internal/... 2>&1 | head` then `go test ./internal/notification/... ./internal/test/fixture/ ./internal/test/archtest/` and `go test ./internal/server/ -run 'Notification'`. Expected: PASS, Task 1's fixtures included, with `internal/notification/render_fixture_test.go` untouched by this task.
+- [ ] **Step 5: Run on SQLite** `go build ./...`, then `go vet ./internal/notification/... ./internal/model/... ./internal/test/fixture/...` (no pipe: a pipe would hide its exit status), then `go test ./internal/notification/... ./internal/test/fixture/ ./internal/test/archtest/` and `go test ./internal/server/ -run 'Notification'`. Expected: PASS, Task 1's fixtures included, with `internal/notification/render_fixture_test.go` untouched by this task.
 
 - [ ] **Step 6: Run on PostgreSQL** with the pgsql command for `./internal/notification/...` and `./internal/server/ -run 'Notification'`. Expected: PASS, including `TestRepo_PurgeTakesDeliveriesBeforeNotifications` and `TestRepo_RekeyConflictTakesDeliveriesBeforeNotifications` (the lock order did not move).
 
@@ -1206,19 +1518,74 @@ git commit -m "feat: low balance statements select their kind; a row of any kind
 
 ### Task 6: The kind registry, one lifetime rule, and the unhandled kind
 
-**Reviewer: stronger model. Security sensitive: the rule that a row of an unhandled kind is never rendered or sent as a payment lives here.**
+**Reviewer: stronger model. Security sensitive: the rule that a row of an unhandled kind is never rendered or sent as a payment lives here, and so does a path that could crash the worker (a nil notification).**
 
-Also read: Global Constraints; Decisions ("An unhandled kind is skipped terminally", "Registry shape"); correction 6; Shared contracts (`kind.go`).
+Also read: Global Constraints; Decisions ("An unhandled kind is held and rescheduled", "Rescheduling cannot starve", "Registry shape"); corrections 6 and 11; Shared contracts (`kind.go`).
 
 **Files:**
 - Create: `internal/notification/kind.go`, `internal/notification/kind_low_balance.go`, `internal/notification/kind_internal_test.go`
-- Modify: `internal/notification/usecase.go`, `internal/notification/dispatch.go`, `internal/notification/other_kind_test.go`
+- Modify: `internal/notification/usecase.go`, `internal/notification/dispatch.go`, `internal/notification/other_kind_test.go`, `internal/notification/dispatch_test.go` (one added field)
 
 **Interfaces:**
 - Consumes: hydration of any kind and `fixture.AppNotification` (Task 5).
-- Produces: `kindHandler` with ONE method so far, `lifetime`; `lowBalanceKind{s *Service}`; `Service.kinds`; `(*Service).handlerOf`; `(*Service).lifetimeOf`. Task 7 adds `snapshot` and `prepare` to the interface.
+- Produces: `kindHandler` with ONE method so far, `lifetime`; `lowBalanceKind{s *Service}`; `Service.kinds`; `(*Service).handlerOf`; `(*Service).lifetimeOf`; `unhandledRecheck`; `unhandledEnd`; `(*Service).unhandledWarnDue`; `(*Service).warnUnhandled` (all in Shared contracts). Task 7 adds `snapshot` and `prepare` to the interface.
 
-- [ ] **Step 1: Write the failing tests.**
+**The nil rule.** `repo.Get` answers `(nil, NotFoundError)` for a row that is gone, and `hold`, `park` and `prepare` each tolerate that. No new call may read a field of the notification before the not-found and error answers of its call site were handled. The four call sites, each checked against the code:
+
+| Call site | Where the notification can be nil | What the new code must do |
+|---|---|---|
+| `hold` | after `Get`, when `err` is a not-found (today's code continues and holds the delivery) | call `lifetimeOf` only inside `if err == nil { ... }` |
+| `park` | after `Get`, in the `switch` | the new cases go AFTER `case errors.As(err, &nf)` and `case err != nil`; Go evaluates cases in order |
+| `readDispatchSnapshot` | after the row read | the handler lookup goes after the not-found answer and the error return |
+| `prepare` | after `Get` | the new check goes after `skip("gone")` and the error return |
+
+`handlerOf(nil)` answers nil as well, so a mistake here degrades to "no handler" and not to a crash; the order above is still required, because `unhandledEnd` reads the row.
+
+- [ ] **Step 1: The regression test for the vanished row, before any production change.** It must PASS against the code as it is and after this task. Add ONE field to `dispatchEnv` in `dispatch_test.go` (nothing else in that file changes):
+
+```go
+	// getGone makes every notification read answer not-found, standing in
+	// for a row deleted after the due list was read.
+	getGone bool
+```
+
+and in `other_kind_test.go` (package `notification_test`; `hookedRepo`, `pushBatch` and `pushSender.onSend` exist):
+
+```go
+func (r hookedRepo) Get(ctx context.Context, id vo.Id) (*model.Notification, error) {
+	if r.e.getGone {
+		return nil, errs.NewNotFound("Notification not found")
+	}
+	return r.Repository.Get(ctx, id)
+}
+
+// The notification of a row held for a failing push service can be gone by
+// the time of the hold (deleted after the due list was read): the hold
+// tolerates it.
+func TestDispatch_ServiceHoldOfAVanishedNotification(t *testing.T) {
+	first, second := "https://one.push.example/a", "https://one.push.example/b"
+	e, sender, n, _, b := pushBatch(t, first, second, map[string]error{first: notification.ErrSendTemporary})
+	before := e.deliveryTo(n, b.ID)
+	sender.onSend = func() { e.getGone = true }
+
+	e.clock.t = e.at(2026, 12, 5, 10, 6)
+	if err := e.svc.DispatchOnce(e.ctx, model.ProviderWebPush, e.at(2026, 12, 5, 10, 6), e.lease()); err != nil {
+		t.Fatalf("dispatch = %v", err)
+	}
+	e.getGone = false
+	if sender.attempts() != 1 {
+		t.Fatalf("attempts = %d, want 1", sender.attempts())
+	}
+	d := e.deliveryTo(n, b.ID)
+	if d.Status != model.DeliveryPending || d.Attempts != 0 || !d.NextAttemptAt.After(before.NextAttemptAt) {
+		t.Fatalf("held delivery = %+v, want pending and moved from %s", d, before.NextAttemptAt)
+	}
+}
+```
+
+Run: `go test ./internal/notification/ -run 'ServiceHoldOfAVanished|PushFailure' -v` — Expected: PASS (verified against the current code in the throwaway copy). It pins the tolerated behaviour (a hold of a vanished row neither fails nor crashes). It does not by itself catch a `lifetimeOf(n)` placed before the `err` test, because `handlerOf(nil)` answers nil by design: that nil answer, pinned by `TestLifetimeOf`, is the guard against the crash, and the `if err == nil` order of Step 4 is the rule a reviewer checks.
+
+- [ ] **Step 2: Write the failing tests.**
 
 `kind_internal_test.go` (package `notification`, like `push_payload_test.go`):
 
@@ -1228,48 +1595,165 @@ func TestLifetimeOf(t *testing.T)
 // low balance, ActivatedAt 2026-12-05 10:05 UTC -> (2026-12-06 10:05 UTC, true)
 // low balance, ActivatedAt nil -> (_, false)
 // Kind "app", ActivatedAt set -> (_, false); s.handlerOf of it == nil; s.handlerOf of a low balance row != nil
+// s.handlerOf(nil) == nil; s.lifetimeOf(nil) -> (_, false), no panic
+
+func TestUnhandledEnd(t *testing.T)
+// ActivatedAt 2026-12-05 10:00 UTC, FirstSeenAt 2026-12-05 09:00 UTC -> 2026-12-06 10:00 UTC
+// ActivatedAt nil, FirstSeenAt 2026-12-05 09:00 UTC -> 2026-12-06 09:00 UTC
+// (the second case cannot be planted in the database: the CHECK requires activated_at on an app row)
+
+func TestUnhandledWarnDue(t *testing.T)
+// s := NewService(Deps{}); t0 := 2026-12-05 10:06:00 UTC
+// ("app", t0) true; ("app", t0+59s) false; ("other", t0+59s) true; ("app", t0+60s) true; ("app", t0+61s) false
 ```
 
-`other_kind_test.go` (through `newDispatchEnv`; `captureWarnings` is in `worker_test.go`):
+`other_kind_test.go` gains these four tests (through `newDispatchEnv`; `captureWarnings` and `countMessage` are in `worker_test.go`; `installApp`, `plantApp` and the constant `unhandledWarning` are Task 5's). They were run in the throwaway copy against the implementation of Step 4 and pass on both engines; the clock of the env stands still within one `e.dispatch`, which is why the times are exact. The park test uses `e.finishErr`, the hook that keeps an outcome write failing (a numbered fence failure is one-shot).
 
 ```go
-func TestDispatch_UnhandledKindIsSkippedAndLogged(t *testing.T)
-// logs := captureWarnings(t); link := e.link(); app := plantApp(e) with one pending Telegram delivery bound to link.ID,
-// next_attempt_at 10:00; e.facts.watched[e.user] = nil (the user has no account at all).
-// e.dispatch(e.at(2026, 12, 5, 10, 6)):
-//   e.client.attempts() == 0
-//   the delivery: Status skipped, ErrorKind "kind", Attempts 0
-//   countMessage(logs.warnings(), "notification kind not handled") == 1
-//   the app row's text dump is unchanged
-// e.dispatch one minute later: still 0 attempts, still one warning line.
+func TestDispatch_UnhandledKindIsHeldThenSkipped(t *testing.T) {
+	e := newDispatchEnv(t)
+	logs := captureWarnings(t)
+	link := e.link()
+	client, approval := installApp(e.harness)
+	start := e.at(2026, 12, 5, 10, 0)
+	app := plantApp(e.harness, client, approval, "k1", start, link.ID, model.ProviderTelegram)
+	before := e.delivery(app)
 
-func TestDispatch_UnhandledKindBehindAnUnwrittenOutcomeIsSkipped(t *testing.T)
-// the park path: as TestDispatch_SentWriteFailureNeverResends sets up an unwritten outcome for the destination
-// (e.finishErr), then a due delivery of the app row to the same destination: after the dispatch it is
-// skipped with ErrorKind "kind", nothing was sent for it, and the "notification kind not handled" warning was logged once.
+	check := func(at time.Time, status model.DeliveryStatus, next time.Time, kind string, warnings int) {
+		t.Helper()
+		e.dispatch(at)
+		d := e.delivery(app)
+		if e.client.attempts() != 0 || d.Status != status || !d.NextAttemptAt.Equal(next) || d.Attempts != 0 || d.ErrorKind != kind || d.ClaimUntil != nil || d.SentAt != nil {
+			t.Fatalf("at %s: attempts=%d delivery=%+v, want %s next %s kind %q", at, e.client.attempts(), d, status, next, kind)
+		}
+		if got := countMessage(logs.warnings(), unhandledWarning); got != warnings {
+			t.Fatalf("at %s: warnings = %d, want %d", at, got, warnings)
+		}
+	}
+	check(start.Add(6*time.Minute), model.DeliveryPending, start.Add(21*time.Minute), before.ErrorKind, 1)
+	check(start.Add(7*time.Minute), model.DeliveryPending, start.Add(21*time.Minute), before.ErrorKind, 1)
+	check(start.Add(21*time.Minute), model.DeliveryPending, start.Add(36*time.Minute), before.ErrorKind, 2)
+	check(start.Add(24*time.Hour), model.DeliverySkipped, start.Add(36*time.Minute), "kind", 3)
+	check(start.Add(25*time.Hour), model.DeliverySkipped, start.Add(36*time.Minute), "kind", 3)
+}
+
+func TestDispatch_DismissedUnhandledKindIsSkippedAsDismissed(t *testing.T) {
+	e := newDispatchEnv(t)
+	logs := captureWarnings(t)
+	link := e.link()
+	client, approval := installApp(e.harness)
+	start := e.at(2026, 12, 5, 10, 0)
+	app := plantApp(e.harness, client, approval, "k1", start, link.ID, model.ProviderTelegram)
+	if _, err := e.db.Raw.ExecContext(e.ctx, e.db.Rebind(`UPDATE notifications SET state = 'dismissed' WHERE id = ?`), app.String()); err != nil {
+		t.Fatal(err)
+	}
+	e.dispatch(start.Add(6 * time.Minute))
+	if d := e.delivery(app); d.Status != model.DeliverySkipped || d.ErrorKind != "dismissed" || countMessage(logs.warnings(), unhandledWarning) != 0 {
+		t.Fatalf("delivery = %+v warnings = %v", d, logs.warnings())
+	}
+}
+
+func TestDispatch_UnhandledKindBehindAnUnwrittenOutcomeIsHeld(t *testing.T) {
+	e := newDispatchEnv(t)
+	n, _, link := e.promoted()
+	logs := captureWarnings(t)
+	e.finishErr[link.ID] = errors.New("write keeps failing")
+	at := e.at(2026, 12, 5, 10, 6)
+	e.dispatch(at)
+	if d := e.delivery(n.ID); e.client.attempts() != 1 || d.Status != model.DeliverySending {
+		t.Fatalf("attempts=%d delivery=%+v", e.client.attempts(), d)
+	}
+	client, approval := installApp(e.harness)
+	app := plantApp(e.harness, client, approval, "k1", at, link.ID, model.ProviderTelegram)
+	before := e.delivery(app)
+
+	e.dispatch(at.Add(time.Minute))
+	d := e.delivery(app)
+	if e.client.attempts() != 1 || d.Status != model.DeliveryPending || !d.NextAttemptAt.Equal(at.Add(16*time.Minute)) || d.Attempts != 0 || d.ErrorKind != before.ErrorKind {
+		t.Fatalf("parked delivery = %+v", d)
+	}
+	if got := countMessage(logs.warnings(), unhandledWarning); got != 1 {
+		t.Fatalf("warnings = %d, want 1", got)
+	}
+	e.dispatch(at.Add(24 * time.Hour))
+	if d := e.delivery(app); e.client.attempts() != 1 || d.Status != model.DeliverySkipped || d.ErrorKind != "kind" || d.Attempts != 0 {
+		t.Fatalf("delivery past its lifetime = %+v", d)
+	}
+}
+
+func TestDispatch_UnhandledKindDoesNotStarveLowBalance(t *testing.T) {
+	e := newDispatchEnv(t)
+	n, _, link := e.promoted()
+	logs := captureWarnings(t)
+	client, approval := installApp(e.harness)
+	start := e.at(2026, 12, 5, 10, 0)
+	var apps []vo.Id
+	for i := range 60 {
+		apps = append(apps, plantApp(e.harness, client, approval, fmt.Sprintf("k%d", i+1), start, link.ID, model.ProviderTelegram))
+	}
+	at := start.Add(6 * time.Minute)
+	e.dispatch(at)
+	if e.client.attempts() != 0 {
+		t.Fatalf("attempts after the first batch = %d, want 0", e.client.attempts())
+	}
+	e.dispatch(at)
+	if d := e.delivery(n.ID); e.client.attempts() != 1 || d.Status != model.DeliverySent {
+		t.Fatalf("attempts=%d delivery=%+v", e.client.attempts(), d)
+	}
+	for _, id := range apps {
+		if d := e.delivery(id); d.Status != model.DeliveryPending || !d.NextAttemptAt.Equal(at.Add(15*time.Minute)) || d.Attempts != 0 {
+			t.Fatalf("app delivery = %+v", d)
+		}
+	}
+	if got := countMessage(logs.warnings(), unhandledWarning); got != 1 {
+		t.Fatalf("warnings = %d, want 1", got)
+	}
+}
 ```
 
-- [ ] **Step 2: Run** `go test ./internal/notification/ -run 'LifetimeOf|UnhandledKind'` — Expected: FAIL (compile, then the app row reaching `readInputs`/`deferFailing`: the delivery ends `pending` with `error_kind = 'prepare'`).
+- [ ] **Step 3: Run** `go test ./internal/notification/ -run 'LifetimeOf|UnhandledEnd|UnhandledWarnDue|UnhandledKind'` — Expected: FAIL (compile; and once it compiles without the dispatcher changes, the app row reaches `readInputs` and `deferFailing`: the delivery ends `pending` with `error_kind = 'prepare'` and `Attempts` 1).
 
-- [ ] **Step 3: Implement.**
-  - `kind.go`: the `kindHandler` interface with `lifetime` only; `handlerOf` (`s.kinds[n.Kind]`, nil when absent); `lifetimeOf` (`false` when the handler is nil, else the handler's answer); a helper `func warnUnhandled(n *model.Notification)` that logs WARN `notification kind not handled` with `notification_id` and `kind`.
+- [ ] **Step 4: Implement.**
+  - `kind.go`: the `kindHandler` interface with `lifetime` only; `handlerOf` (nil for a nil row, else `s.kinds[n.Kind]`, nil when absent); `lifetimeOf` (`false` when the handler is nil, else the handler's answer); `unhandledRecheck`; `unhandledEnd` (`ActivatedAt`, or `FirstSeenAt` when it is nil, plus `deliveryLifetime`); `unhandledWarnDue` (a mutex and a `map[model.NotificationKind]time.Time` held by value on the Service, the map made on first use so a Service built without `NewService` does not crash; true when the kind has no entry or `now` is at least one minute after it, and then stores `now`); `warnUnhandled` (when due: `slog.Warn("notification kind not handled", "notification_id", n.ID.String(), "kind", string(n.Kind))`).
   - `kind_low_balance.go`: `type lowBalanceKind struct{ s *Service }`; `lifetime` returns `n.ActivatedAt.Add(deliveryLifetime), true`, or `false` when `ActivatedAt` is nil.
-  - `usecase.go`: field `kinds map[model.NotificationKind]kindHandler`; in `NewService`, after `s` is built, `s.kinds = map[model.NotificationKind]kindHandler{model.NotificationKindLowBalance: lowBalanceKind{s}}`.
+  - `usecase.go`: fields `kinds map[model.NotificationKind]kindHandler` and the warning limiter's state; in `NewService`, after `s` is built, `s.kinds = map[model.NotificationKind]kindHandler{model.NotificationKindLowBalance: lowBalanceKind{s}}`.
   - `dispatch.go`, four places, nothing else:
-    1. `hold`: the bound becomes `if end, ok := s.lifetimeOf(n); err == nil && ok { until = minTime(until, end) }` (same result for a low-balance row; no bound for an unhandled one).
-    2. `park`: in its switch, before the lifetime case, `case s.handlerOf(n) == nil:` -> `warnUnhandled(n)`, `Skipped`, `"kind"`; the lifetime case becomes `end, ok := s.lifetimeOf(n)` ... `!ok || !now.Before(end)` -> `Skipped`, `"expired"`.
-    3. `readDispatchSnapshot`: right after the row is read, `if s.handlerOf(n) == nil { return nil }` (a nil snapshot, before `readInputs`).
-    4. `prepare`: right after the row is read and before the dismissed check, `if s.handlerOf(n) == nil { warnUnhandled(n); return skip("kind") }`; the expired check uses `end, ok := s.lifetimeOf(n)`; the later `lifetime := n.ActivatedAt.Add(deliveryLifetime)` becomes `lifetime := end`.
+    1. `hold`: the bound becomes
 
-- [ ] **Step 4: Run on SQLite** `go test ./internal/notification/...`. Expected: PASS; `git diff --stat HEAD -- internal/notification/render_fixture_test.go internal/notification/dispatch_test.go internal/notification/multidest_test.go internal/notification/sender_webpush_test.go internal/notification/kind_test.go` is empty (the tests that pin lifetime, hold and park behaviour were not edited: `TestDispatch_LifetimeExpiredSkips`, `TestDispatch_HeldRowStopsAtItsLifetime`, `TestDispatch_SentWriteFailureNeverResends`, `TestDispatch_TemporaryBacksOff`).
+       ```go
+       if err == nil {
+       	if end, ok := s.lifetimeOf(n); ok {
+       		until = minTime(until, end)
+       	}
+       }
+       ```
 
-- [ ] **Step 5: Run on PostgreSQL** with the pgsql command for `./internal/notification/`. Expected: PASS.
+       The outer `if err == nil` is the nil rule: never `if end, ok := s.lifetimeOf(n); err == nil && ok`, whose initializer runs first. A low-balance row gets the same bound as today; an unhandled row gets none here (its end is enforced when it next comes due, in `prepare` or `park`).
+    2. `park`: in its switch, after the not-found and error cases, two cases: `case s.handlerOf(n) == nil && now.Before(unhandledEnd(n)):` -> `s.warnUnhandled(n, now)`, `d.NextAttemptAt = now.Add(unhandledRecheck)` (the status stays the `pending` set above, `ErrorKind` untouched); `case s.handlerOf(n) == nil:` -> `s.warnUnhandled(n, now)`, `Skipped`, `"kind"`. The lifetime case becomes a `default:` with `if end, ok := s.lifetimeOf(n); !ok || !now.Before(end)` -> `Skipped`, `"expired"` (unchanged for a low-balance row, never-activated included).
+    3. `readDispatchSnapshot`: after the row was read and its not-found answer and error return, `if s.handlerOf(n) == nil { return nil, nil }` (a nil snapshot, before `readInputs`).
+    4. `prepare`: after the dismissed check and before the lifetime check:
 
-- [ ] **Step 6: Commit**
+       ```go
+       if s.handlerOf(n) == nil {
+       	s.warnUnhandled(n, now)
+       	if now.Before(unhandledEnd(n)) {
+       		return wait(now.Add(unhandledRecheck))
+       	}
+       	return skip("kind")
+       }
+       ```
+
+       `wait` leaves `ErrorKind` and `Attempts` as they are. The expired check then uses `end, ok := s.lifetimeOf(n)` (`!ok || !now.Before(end)` -> `skip("expired")`); the later `lifetime := n.ActivatedAt.Add(deliveryLifetime)` becomes `lifetime := end`.
+
+- [ ] **Step 5: Run on SQLite** `go test ./internal/notification/...`. Expected: PASS, Step 1's test included. Then: `git diff --stat HEAD -- internal/notification/render_fixture_test.go internal/notification/multidest_test.go internal/notification/sender_webpush_test.go internal/notification/kind_test.go` is empty, and `git diff --numstat HEAD -- internal/notification/dispatch_test.go` shows lines added and `0` removed (the one field). The tests that pin lifetime, hold and park behaviour were not edited: `TestDispatch_LifetimeExpiredSkips`, `TestDispatch_HeldRowStopsAtItsLifetime`, `TestDispatch_SentWriteFailureNeverResends`, `TestDispatch_TemporaryBacksOff`.
+
+- [ ] **Step 6: Run on PostgreSQL** with the pgsql command for `./internal/notification/`. Expected: PASS.
+
+- [ ] **Step 7: Commit**
 
 ```bash
 git add internal/notification
-git commit -m "feat: notification kinds are looked up in a registry; an unhandled kind is skipped and logged"
+git commit -m "feat: notification kinds are looked up in a registry; an unhandled kind is held, then skipped at the end of its lifetime"
 ```
 
 ### Task 7: Low-balance preparation moves behind its handler (a move, no behaviour)
@@ -1299,7 +1783,7 @@ What moves, and where the line is drawn (line numbers of `dispatch.go` before Ta
 | `type dispatchSnapshot`, `sameRule` (403-420) | `kind_low_balance.go`, renamed `lowBalanceSnapshot` |
 | `readDispatchSnapshot`: the row read and the not-found answer | stays; then `h := s.handlerOf(n)` (nil -> nil snapshot, Task 6) and `snap, err = h.snapshot(ctx, n, now)`; the function now returns `any` |
 | `readDispatchSnapshot`: `readInputs`, `Project`, the kind and limit copy (434-446) | `lowBalanceKind.snapshot`, returning `*lowBalanceSnapshot` |
-| `prepare`: row lock, read, unhandled kind, dismissed, expired, destination and web push device checks (467-513) | stay, in this order |
+| `prepare`: row lock, read, dismissed, unhandled kind, expired, destination and web push device checks (467-513) | stay, in this order |
 | `prepare`: from "A rekey or a move committed after the snapshot" through the rendering (514-594) | `lowBalanceKind.prepare`, in the SAME order: snapshot identity mismatch -> `waitUntil(now)`; `eligibleAccount`; rule change -> `waitUntil(now)`; the uncovered lookup; the stale date -> `skipDelivery("past")`; state not active -> `waitUntil(now.Add(parkRecheck))`; outside the window -> `waitUntil(nextWindowCheck(view, now))`; `decide` and `SaveLowBalance`; not uncovered -> `waitUntil(now.Add(parkRecheck))`; `messageBounds` (not sendable -> `waitUntil(msg.Deadline)`); `messageFacts`; language; `RenderPush` or `RenderLowBalance` -> `sendMessage(msg)` |
 | the lifetime/deadline/`pushTTL` lines (568-578) | `messageBounds` in `dispatch.go`, called from the handler at the same point |
 | `prepare`: building the `sendJob` and `Recipient` (595-602) | stays, after the handler returns `verdictSend` |
@@ -1340,9 +1824,10 @@ Also read: "Where the code corrected the review or the spec".
 - Produces: documentation only. `docs/regression-test-plan.md` is NOT touched: no user-observable behaviour changed.
 
 - [ ] **Step 1: `CLAUDE.md`**, two additions, compact:
-  - Section "Low balance notifications": one sentence. "`notifications` is shared by kinds (migration `20261212000000`): `low_balance` is the only kind with a handler (`internal/notification/kind*.go`, `Service.kinds`); every low-balance statement carries `kind = 'low_balance'`, a row of another kind hydrates with its common fields only, and a delivery of an unhandled kind is skipped (`error_kind` `kind`) and logged, never rendered as a payment."
+  - Section "Low balance notifications": one sentence. "`notifications` is shared by kinds (migration `20261212000000`): `low_balance` is the only kind with a handler (`internal/notification/kind*.go`, `Service.kinds`); every low-balance statement carries `kind = 'low_balance'`, a row of another kind hydrates with its common fields only, and a delivery of an unhandled kind is never rendered as a payment: it stays pending, rescheduled every 15 minutes with a rate-limited WARN, and is skipped (`error_kind` `kind`) 24 hours after its activation."
   - Section "Database", Migrations bullet: one sentence. "A SQLite rebuild's `PRAGMA foreign_key_check` covers the whole database: test a rebuild through the production opener (`sqlite.New().Open`, foreign keys on) with seeded child rows, and a migration test whose seed dangles foreign keys stops at its own version (`runThrough`)."
-- [ ] **Step 2: The spec**, in "Universal notifications rules": after the "Table shape" paragraph add "The app columns are the last six columns on both engines (PostgreSQL can only append, and the adapters convert whole rows)."; in "Proof of the migration" add "The SQLite test opens the database as production does, with foreign keys on; with them off a dropped parent cannot cascade and a broken rebuild would pass."; in "Kind seams" add "Dismissal writes only the state and its time (`Save` rewrites the low-balance facts)." Change nothing else there.
+- [ ] **Step 2: The spec**, in "Universal notifications rules": after the "Table shape" paragraph add "The app columns are the last six columns on both engines (PostgreSQL can only append, and the adapters convert whole rows)."; in "Proof of the migration" add "The SQLite test opens the database as production does, with foreign keys on; with them off a dropped parent cannot cascade and a broken rebuild would pass."; in "Kind seams" add "Dismissal writes only the state and its time (`Save` rewrites the low-balance facts)."; in "Table shape", where PostgreSQL's `ALTER TABLE` is described, add "The file starts with `SET LOCAL lock_timeout = '5s'`: a boot that cannot get its locks fails with nothing applied and is retried at the next start." Change nothing else there. (The sentence about an unknown kind in "Kind seams" was already rewritten together with this plan: held and rescheduled, then skipped after the delivery lifetime.)
+- [ ] **Step 2b: The generated queries are fresh.** `(cd internal/infra/storage/sqlc && ~/go/bin/sqlc generate) && git diff --exit-code -- internal/infra/storage/sqlc/gen`. Expected: exit status 0 and no output (the committed generated files are exactly what the query and migration files produce). A diff means a task committed stale generated code: commit the regenerated files in this task and say so in its report.
 - [ ] **Step 3: `make go-lint`** (build, vet, gofmt, OpenAPI docs fresh). Expected: PASS, and `git status --short` shows only the two documents.
 - [ ] **Step 4: The one heavier local run**, alone: `go test ./internal/test/apiparity/ ./internal/test/mcpparity/ ./internal/test/i18ntest/ ./internal/test/archtest/ ./internal/test/revisionguard/`. Expected: PASS and `git status --short internal/test` empty (no golden written).
 - [ ] **Step 5: The scope check.** `git diff --stat main...HEAD -- web locales internal/web internal/test/apiparity/testdata internal/test/mcpparity/testdata docs/regression-test-plan.md docs/full.env.example .env.example` lists nothing from this PR's commits (compare against the branch point of this PR, `git merge-base HEAD origin/feature/embedded-apps-activity` if the stack's lower PRs are not on `main` yet).
@@ -1353,14 +1838,14 @@ git add CLAUDE.md docs/superpowers/specs/2026-11-29-embedded-apps-design.md
 git commit -m "docs: notification kinds and the rebuild-migration test rule"
 ```
 
-- [ ] **Step 7 (controller, not an implementer):** re-check the migration version against `main`; push; open the draft PR against the stack's previous branch with a bare @dmtrkzntsv in the body; wait for CI (smoke, engine comparison, the repo suite on PostgreSQL, the release upgrade suite); run the `agent-review` skill; fix and push until green; mark ready. The PR description states: no user-visible change; the previous binary runs against the new schema; from pull request 5 on a rollback past this PR is unsafe (spec); a self-hosted SQLite database with a dangling foreign key will refuse the migration with a `foreign_key_check` message (Open points 3).
+- [ ] **Step 7 (controller, not an implementer):** re-check the migration version against `main`; push; open the draft PR against the stack's previous branch with a bare @dmtrkzntsv in the body; wait for CI (smoke, engine comparison, the repo suite on PostgreSQL, the release upgrade suite); run the `agent-review` skill; fix and push until green; mark ready. The PR description states: no user-visible change; the previous binary runs against the new schema; a PostgreSQL boot that cannot get its locks within 5 seconds fails and is retried at the next start; from pull request 5 on a rollback past this PR is unsafe (spec); a self-hosted SQLite database with a dangling foreign key will refuse the migration with a `foreign_key_check` message (Open points 3).
 
 ## Open points
 
-1. **An unhandled kind is skipped for good, not held.** The spec says "skipped and logged", and a held row would be re-read every minute for up to 24 hours. The cost falls on pull request 5's deploy: if a process of THIS build still holds the worker lease while a pull request 5 process accepts an app notification, that notification's external copies are skipped (it still reaches the Inbox). Production restarts one process, so the overlap is seconds; pull request 5's plan should either accept that or have this build hold instead (a two-line change in `prepare` and `park`).
+1. **What an unhandled kind costs during pull request 5's deploy and after a rollback.** Decided (coordinator, after the plan review): held and rescheduled every 15 minutes, skipped 24 hours after activation. What remains: an app notification accepted while a process of THIS build holds the worker lease has its external copies delayed, by up to 15 minutes after a pull request 5 process takes the lease (the row waits for its rescheduled time); a web push whose window closed meanwhile is judged by pull request 5's own rules. After a rollback from pull request 5 its app deliveries are rescheduled for a day and then skipped; the notifications themselves stay in the table, unlisted by this build. Pull request 5's plan should say whether 15 minutes is acceptable for its first deploy or whether the lease should be handed over first.
 2. **No run of the predecessor binary against the migrated schema.** The review asks for it, the spec does not, and the release upgrade suite cannot do it (the notification tables are in no published release). The argument from the explicit column lists is in Decisions. If Dmitry wants the proof, it is a manual check on a copy of production before the deploy: boot the previous edge build against the migrated copy, open the Inbox, dismiss a warning.
 3. **The whole-database foreign key check at boot.** This is the first hoisted rebuild since `20261031000012` (v1.7.2). A SQLite database with a dangling foreign key in ANY table refuses the migration and the server does not start, with a message naming the tables; nothing is lost (Task 2 pins the rollback). Databases only ever written by Econumo with foreign keys on cannot be in that state, and every database that upgraded through v1.7.2 passed the same check then. It is worth one line in the release notes rather than a narrower check: changing the runner is outside this PR.
-4. **PostgreSQL locks at boot.** The `ALTER TABLE`s take an exclusive lock on `notifications` and the foreign key a lock on `oauth_app_installs` for the length of the migration transaction. The table is small and production restarts a single process, so no `lock_timeout` is set (the runner has no place for one). A deployment that keeps an old process serving during the migration would see its notification statements wait for those milliseconds.
+4. **PostgreSQL locks at boot.** The migration takes ACCESS EXCLUSIVE on `notifications` and SHARE ROW EXCLUSIVE on `oauth_app_installs` and holds them until it commits; each lock wait is bounded at 5 seconds by `SET LOCAL lock_timeout`, after which the boot fails cleanly and the next start retries (Task 2 tests both halves). Not bounded: the time the locks are HELD, which includes the validation scans of the new CHECK and foreign key over the whole table. Splitting those into `NOT VALID` plus a later `VALIDATE CONSTRAINT` would shorten the exclusive hold; it is left out because it needs a second migration file per engine and the spec asks for one. If production's `notifications` table turns out large, that split is the follow-up.
 5. **No index dedicated to the install cascade.** The cascade's lookup by `(user_id, client_id)` uses the `user_id`-leading index. The spec fixes the index set and says pull request 5 needs no second migration of this table; if pull request 5's explicit delivery-first cleanup wants its own index it can add one without touching the table's shape.
 6. **`RenderPush` keeps its generic name** although it renders a low-balance push. Renaming it would edit the tests that prove this PR moved nothing; pull request 5 names its own renderer and can rename this one in a rename-only commit.
 7. **The fixtures use UTC, not the harness's America/Vancouver.** On this machine the zone database gives Vancouver UTC-7 in December 2026; another machine's may give UTC-8, and the payload's `expires` would differ. The existing tests compute their expectations from the same zone and are unaffected.

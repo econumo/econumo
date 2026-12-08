@@ -1048,8 +1048,9 @@ moves the fixture; the ordinary move of an expired `sending` claim to `unknown` 
 upgrade has its own test.
 
 **Kind seams.** A small registry of kind handlers plus explicitly named low-balance
-operations; an unknown kind never falls through to payment rendering (it is skipped and
-logged). Per place:
+operations; an unknown kind never falls through to payment rendering: its delivery is held
+and rescheduled (it stays pending, attempts and error kind untouched, a rate-limited
+warning), then skipped once the delivery lifetime has passed. Per place:
 - Reconciliation, rekey, conflict subqueries (both sides), candidate and orphan cleanup and
   the 90-day clearing of facts: low-balance only, with `kind = 'low_balance'` in the SQL.
 - Hydration: common fields first, then the facts of the row's kind; an app row's NULL
