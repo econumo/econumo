@@ -181,8 +181,10 @@ accepts messages only from `window.parent`, only shaped `{econumo: 1, type: …}
 the shell's origin from the first acceptable `init`:
 
 - the `issuer` must be a canonical origin (`isCanonicalIssuer`: https, or http on loopback;
-  no path, user info, query or default port), and one of `trustedIssuers` when you pass that
-  option;
+  no path, user info, query or default port), and one of `trustedIssuers` when you pass
+  a list. Pass `trustedIssuers: [<your Econumo origin>]` for one instance, or
+  `trustedIssuers: "any"` for an app that really serves many instances. Leaving it out
+  accepts any canonical issuer and logs a console warning naming the option;
 - the `init` must come from the issuer's own origin, or from the one extra origin you pass
   as `shellOrigin`. Econumo itself offers apps only in tabs at the issuer's origin, so
   `shellOrigin` is for development setups that frame the app from elsewhere, such as
@@ -199,9 +201,9 @@ attempt.
 - An app serving one Econumo instance is configured with that instance's origin
   (`trustedIssuers: [origin]`, and the same check on its server) and should send
   `Content-Security-Policy: frame-ancestors <that origin>` so no other page can frame it.
-- An app serving many instances accepts an issuer only from its own allowlist or tenant
-  table and treats each issuer as a separate tenant: users are keyed by
-  `(issuer, user id)`, never by user id alone.
+- An app serving many instances (`trustedIssuers: "any"`) accepts an issuer only from its
+  own allowlist or tenant table and treats each issuer as a separate tenant: users are
+  keyed by `(issuer, user id)`, never by user id alone.
 
 ## Identity
 
@@ -284,6 +286,8 @@ Text under the app's sidebar entry, at most 40 characters of plain text:
   and format characters are removed; longer text is refused with a validation error. Empty
   text clears it.
 - The `launcher` message: this tab only, gone on reload.
+- The reference client's `frame.setLauncherText(accessToken, text)` does both: the message
+  for this tab at once, and `set-app-launcher` for every device.
 
 ## Installing
 
@@ -359,7 +363,7 @@ A browser-only app on one instance, with the reference client next to the page:
   })
   const { data } = await res.json()
   document.querySelector('#hello').textContent = `Hello, ${data.user.name}`
-  frame.launcher('Ready')
+  await frame.setLauncherText(tokens.access_token, 'Ready')
 </script>
 ```
 

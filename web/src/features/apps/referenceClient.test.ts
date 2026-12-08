@@ -58,12 +58,16 @@ async function sha256url(text: string): Promise<string> {
   return btoa(String.fromCharCode(...digest)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
 
+let warn: ReturnType<typeof vi.spyOn>
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
 })
 
 afterEach(() => {
   vi.useRealTimers()
+  warn.mockRestore()
 })
 
 describe('connectEconumoFrame', () => {
@@ -183,6 +187,57 @@ describe('connectEconumoFrame', () => {
     f.send(INIT)
     await Promise.resolve()
     expect(seen).not.toHaveBeenCalled()
+  })
+
+  test('without trustedIssuers it warns once at connect, naming the option, and accepts any canonical issuer', async () => {
+    const f = fakeFrame()
+    const frame = connectEconumoFrame({ window: f.window })
+    expect(warn).toHaveBeenCalledOnce()
+    expect(String(warn.mock.calls[0][0])).toContain('trustedIssuers')
+    f.send(INIT)
+    await expect(frame.init).resolves.toMatchObject({ issuer: ISSUER })
+  })
+
+  test("trustedIssuers 'any' accepts any canonical issuer without a warning; a list without one either", async () => {
+    const f = fakeFrame()
+    const frame = connectEconumoFrame({ window: f.window, trustedIssuers: 'any' })
+    connectEconumoFrame({ window: fakeFrame().window, trustedIssuers: [ISSUER] })
+    expect(warn).not.toHaveBeenCalled()
+    f.send(INIT)
+    await expect(frame.init).resolves.toMatchObject({ issuer: ISSUER })
+  })
+
+  test('any other trustedIssuers value is refused at connect', () => {
+    const f = fakeFrame()
+    expect(() => connectEconumoFrame({ window: f.window, trustedIssuers: ISSUER as never })).toThrow(TypeError)
+  })
+
+  test('setLauncherText posts the launcher message and stores the text with the app token', async () => {
+    const f = fakeFrame()
+    const fetch = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => new Response(JSON.stringify({ success: true, message: '', data: {} }), { status: 200 }))
+    const frame = connectEconumoFrame({ window: f.window, trustedIssuers: [ISSUER], fetch })
+    const done = frame.setLauncherText('eco_oat_a', '3 due')
+    expect(fetch).not.toHaveBeenCalled()
+    f.send(INIT)
+    await done
+    expect(f.posted().at(-1)).toEqual({ message: { econumo: 1, type: 'launcher', text: '3 due' }, target: ISSUER })
+    const [url, init] = fetch.mock.calls[0]
+    expect(url).toBe('https://e.test/api/v1/authserver/set-app-launcher')
+    expect(init!.method).toBe('POST')
+    expect(init!.credentials).toBe('omit')
+    expect(init!.redirect).toBe('error')
+    const headers = new Headers(init!.headers)
+    expect(headers.get('Authorization')).toBe('Bearer eco_oat_a')
+    expect(headers.get('Content-Type')).toBe('application/json')
+    expect(JSON.parse(String(init!.body))).toEqual({ text: '3 due' })
+  })
+
+  test('setLauncherText rejects with the status when the server refuses the text', async () => {
+    const f = fakeFrame()
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ success: false, message: 'Too long', code: 400, errors: {} }), { status: 400 }))
+    const frame = connectEconumoFrame({ window: f.window, trustedIssuers: [ISSUER], fetch })
+    f.send(INIT)
+    await expect(frame.setLauncherText('eco_oat_a', 'x'.repeat(41))).rejects.toMatchObject({ message: 'http_400', description: 'Too long' })
   })
 
   test('nothing but ready is posted before init', async () => {

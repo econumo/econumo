@@ -42,15 +42,27 @@ export interface EconumoFrame {
   route(path: string, opts?: { replace?: boolean }): void
   navigate(to: string): void
   launcher(text: string): void
+  /**
+   * Waits for init, posts the launcher message (this tab, at once) and stores the text
+   * with set-app-launcher using the app's own access token (every device, on the shell's
+   * next list refresh). Rejects with Error('http_<status>') when the server refuses it.
+   */
+  setLauncherText(token: string, text: string): Promise<void>
   on(type: 'route' | 'theme' | 'language', fn: (value: string) => void): () => void
 }
 
 export interface EconumoFrameOptions {
   window?: Window
-  /** When set, an init naming any other issuer is ignored. */
-  trustedIssuers?: string[]
+  /**
+   * The Econumo origins the app accepts an init from; any other issuer is ignored. 'any'
+   * accepts every canonical issuer, for an app that serves many instances. Left out, every
+   * canonical issuer is accepted and a console warning names this option.
+   */
+  trustedIssuers?: string[] | 'any'
   /** One more origin init is accepted from besides the issuer's own (a development shell, say). */
   shellOrigin?: string
+  /** Used by setLauncherText; defaults to the global fetch. */
+  fetch?: typeof fetch
 }
 
 export function connectEconumoFrame(opts?: EconumoFrameOptions): EconumoFrame

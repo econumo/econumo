@@ -62,10 +62,20 @@ function readInit(data) {
  * Connects the app's document to the Econumo shell around it. init rejects
  * with Error('not_in_econumo') at once outside a frame, and after 10 seconds
  * without an acceptable init.
- * @param {{ window?: Window, trustedIssuers?: string[], shellOrigin?: string }} [opts]
+ * @param {{ window?: Window, trustedIssuers?: string[] | 'any', shellOrigin?: string, fetch?: typeof fetch }} [opts]
  * @returns {import('./econumo-app').EconumoFrame}
  */
 export function connectEconumoFrame(opts = {}) {
+  const trusted = opts.trustedIssuers
+  if (trusted !== undefined && trusted !== 'any' && !Array.isArray(trusted)) {
+    throw new TypeError('econumo-app: trustedIssuers must be an array of Econumo origins or "any"')
+  }
+  if (trusted === undefined) {
+    console.warn(
+      'econumo-app: no trustedIssuers given, so any Econumo instance that frames this app is accepted. ' +
+        'Pass trustedIssuers: [<your Econumo origin>], or trustedIssuers: "any" for an app that serves many instances.',
+    )
+  }
   const win = opts.window ?? window
   const listeners = { route: new Set(), theme: new Set(), language: new Set() }
   let shellOrigin = null
@@ -105,7 +115,7 @@ export function connectEconumoFrame(opts = {}) {
     if (initSettled || info === null || !isCanonicalIssuer(info.issuer)) {
       return
     }
-    if (opts.trustedIssuers && !opts.trustedIssuers.includes(info.issuer)) {
+    if (Array.isArray(trusted) && !trusted.includes(info.issuer)) {
       return
     }
     // Any page that frames the app is its parent and can post an init; only
@@ -250,6 +260,25 @@ export function connectEconumoFrame(opts = {}) {
     },
     launcher(text) {
       send({ type: 'launcher', text })
+    },
+    async setLauncherText(token, text) {
+      const info = await init
+      send({ type: 'launcher', text })
+      const doFetch = opts.fetch ?? globalThis.fetch
+      const res = await doFetch(`${info.issuer}/api/v1/authserver/set-app-launcher`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ text }),
+        credentials: 'omit',
+        redirect: 'error',
+        cache: 'no-store',
+      })
+      if (!res.ok) {
+        const json = await res.json().catch(() => null)
+        const err = new Error(`http_${res.status}`)
+        err.description = isRecord(json) && typeof json.message === 'string' ? json.message : ''
+        throw err
+      }
     },
     on(type, fn) {
       listeners[type].add(fn)
