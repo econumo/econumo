@@ -1,6 +1,6 @@
 # Desktop apps in the Mac App Store and the Microsoft Store (step 1: local only)
 
-Status: draft, 2026-12-07. Not approved.
+Status: draft, 2026-12-07. Not approved. Revised after the owner's answers.
 
 ## Intent
 
@@ -27,8 +27,8 @@ Steps 2 and 3 get their own designs. Nothing here may make them harder.
 
 - A Mac App Store build of `cmd/desktop`: sandboxed, signed for distribution, uploaded to
   App Store Connect from CI, free.
-- A Microsoft Store listing that installs the existing NSIS installer, signed, from an
-  immutable versioned URL.
+- A Microsoft Store build of the same `Econumo.exe`, packaged as MSIX, which the Store
+  signs and updates, free.
 - The direct downloads (notarized dmg, installer) keep working exactly as today.
 - Every local feature works in the store builds: users, budgets, imports from files, CSV
   export, backups, the CLI, the MCP relay for local AI apps.
@@ -36,7 +36,9 @@ Steps 2 and 3 get their own designs. Nothing here may make them harder.
 ## Non-goals
 
 - The chooser, any cloud mode, in-app purchase, the paid lifetime option (steps 2 and 3).
-- MSIX. Revisit only if a trusted signing certificate cannot be had (see Approaches).
+- A code-signing certificate for the direct Windows installer. It stays unsigned for now
+  (SmartScreen warning); applying to the SignPath Foundation (free for open-source
+  projects, publisher shown as the Foundation) is a follow-up that blocks nothing here.
 - An import wizard from the direct Mac build into the store build. The dmg was never
   published (run artifacts only), so the people affected are testers; the guide documents
   the manual copy.
@@ -62,14 +64,19 @@ Microsoft Store Policies 7.20 (effective 2026-10-22).
   require licence keys (vi), and must update only through the store (vii).
 - Apple 5.1.1(v): an app that supports account creation must offer account deletion in the
   app. Whether local users count is a reviewer's call; see Decisions 6.
-- Microsoft 10.2.9 (EXE/MSI by download URL): the installer and every PE file in it are
-  signed with a certificate chaining to the Microsoft Trusted Root Program; the URL is
-  versioned and its binary never changes; the install is silent (a UAC prompt is allowed);
-  the installer is standalone, not a downloader. 10.2.7: clean uninstall. 10.5.1: a privacy
-  policy.
+- Microsoft: an MSIX submitted to the Store needs no certificate of ours; the Store signs it
+  after certification and delivers updates. An EXE/MSI submitted by URL (policy 10.2.9) is
+  not re-signed: the installer and every PE file in it must carry a signature chaining to
+  the Microsoft Trusted Root Program. 10.5.1: a privacy policy. 10.2.4: a dependency on
+  other software is disclosed at the top of the listing.
 - Microsoft 10.8.3: a product that requires financial account information for its primary
   function must come from a company account. Econumo does not require it (bank import is
   optional and off in desktop mode except SimpleFIN).
+- Both developer accounts are individual accounts. Apple 5.1.1(ix) says apps providing
+  services in highly regulated fields such as banking and financial services should come
+  from the legal entity providing them. Econumo provides no financial service (it records
+  what the user types or imports), and the listing and review notes say so plainly. This
+  is a review risk we accept, not a rule we are sure of passing.
 - Not confirmed from the text: that App Review accepts `network.server` for a loopback-only
   listener without friction. One developer reported a rejection when the reviewer could not
   see the listener used; here every screen uses it, and the review notes say so.
@@ -95,16 +102,19 @@ Microsoft Store Policies 7.20 (effective 2026-10-22).
 
 **Windows: what is submitted**
 
-- **A. The existing NSIS installer, signed, submitted as an EXE app. CHOSEN.** Keeps today's
-  install path, data folder, lock, CLI and relay, and the CI smoke tests. Costs: a trusted
-  certificate (the build is unsigned today), signing the generated uninstaller as well, and
-  hosting immutable installers. The Store does not push updates for this kind of app; the
-  in-app update notice does, as today.
-- **B. Full-trust MSIX.** The Store signs and updates it. Costs: a manifest, a data move
-  into the package's storage, loopback and WebView2 behaviour to re-prove when packaged, and
-  a new way for Claude Desktop and Terminal to find the exe (the install path is versioned).
-  With CI and one throwaway VM as the only test bench, too much new risk. It is the fallback
-  if no certificate can be had.
+- **A. Full-trust MSIX around the existing exe. CHOSEN.** The Store signs it and updates
+  it, so no certificate is needed. Picked because the owner has individual accounts and no
+  certificate: Microsoft's own signing service has paused onboarding for individuals
+  (one Microsoft Q&A answer, March 2026, not an official policy page), and the free
+  open-source route needs an application and shows another publisher's name. Costs: a
+  manifest, data in the package's own storage (removed on uninstall), a new way for
+  Terminal and Claude Desktop to start the exe (an execution alias instead of a fixed
+  path), and packaged behaviour to prove on CI and a throwaway VM.
+- **B. The existing NSIS installer, signed, submitted as an EXE app.** Keeps today's paths,
+  CLI and relay untouched, but needs a trusted certificate for the installer, the exe, the
+  generated uninstaller and the installer's plug-in DLLs, an immutable versioned URL per
+  build, and the Store pushes no updates. Rejected for now: no certificate. It stays the
+  shape of the direct download.
 
 ## Decisions
 
@@ -118,9 +128,9 @@ It is the only thing code may branch on. Uses in this step:
   app neither polls for releases nor shows the "Econumo <version> is out" notice (the store
   updates the app; the notice would point at a dmg and could appear before the store has
   the version).
-- `msstore` and `direct`: the notice stays, as today. It opens the release notes; the user
-  installs the signed update by hand, and each new installer URL is submitted to Partner
-  Center.
+- `msstore`: the same (the Store updates the app).
+- `direct`: the notice stays, as today. It opens the release notes, which link the dmg and
+  the installer.
 - Channel policy is decided in the shell and the local server, never by a remote page: in
   step 2 the hosted SPA cannot read the loopback config, so steps 2 and 3 pass what the
   hosted page needs through an origin-checked native bridge. The per-launch key never
@@ -175,54 +185,68 @@ It is the only thing code may branch on. Uses in this step:
   `mas` job runs one at a time (a workflow concurrency group) so two uploads cannot
   overtake each other.
 
-### 3. Windows store submission
+### 3. Windows store build
 
-- **Signing.** `WINDOWS_SIGN_CMD` already signs `Econumo.exe` and the installer. Policy
-  10.2.9 covers every PE in the package, which today leaves two kinds unsigned: the
-  uninstaller NSIS generates, and the plug-in DLLs the installer carries and unpacks while
-  it runs. Both are signed before they are packed. A release build fails when signing is
-  not configured, and a CI check on the Windows job fails when `Econumo.exe`, the
-  uninstaller, any plug-in DLL or the installer lacks a valid timestamped signature.
-- **Certificate.** The owner's choice between the candidates already on the table (Azure
-  Trusted Signing, SignPath). The design needs only that it chains to the Microsoft Trusted
-  Root Program and can be driven from CI through `WINDOWS_SIGN_CMD`.
-- **Hosting.** The signed installer is attached to the GitHub release as
-  `Econumo-Setup-vX.Y.Z.exe`; that tag-specific asset URL is the versioned package URL
-  given to Partner Center. Its bytes never change: the asset is uploaded once, never
-  overwritten, and a re-signed or rebuilt installer is a new version with a new URL. This
-  reverses "desktop builds are never attached to releases" for the installer and the dmg.
-  The desktop builds are NOT part of `publish-release.yml`'s critical path: the release,
-  the Linux assets, R2 and the edge re-dispatch finish as today, and the desktop workflows
-  then run (dispatched for the exact tag, from `main` or a `release/*` branch) and add
-  their assets once. A failed desktop build never holds back or breaks a release. This
-  relies on GitHub releases staying editable after publishing, as they are today (the
-  workflow already uploads the Linux assets after publishing). If immutable releases are
-  ever switched on for the repository, the desktop files move to their own write-once
-  HTTPS location instead.
-- **Silent and offline.** `/S` exists (it is the installer parameter entered in Partner
-  Center, with EXE, x64 and the languages). The install stays per-user with its
-  uninstall entry and a quiet uninstall command; the exit codes for success and for "close
-  Econumo and the AI app first" are listed for Partner Center. The installer downloads
-  nothing. A PC without the WebView2 Runtime keeps today's behaviour (a message and
-  Microsoft's page at launch), and the listing says at its top that the runtime is needed
-  (policy 10.2.4). Packing Microsoft's standalone runtime installer is the fallback if
-  certification objects; spike 2 finds out.
-- **Channel.** The Store installs the same file a direct download does, so there is one
-  Windows artifact and its channel stays `direct`. `msstore` is reserved for the day the
-  two must differ.
+- **Package.** An MSIX holding the same `Econumo.exe` (stamped `msstore`) and its icons,
+  declared as a full-trust desktop app (`runFullTrust`), x64. The manifest is a template in
+  `deploy/desktop/windows/`; the package identity name and publisher come from Partner
+  Center once the app name is reserved and are passed to the build as plain variables
+  (they are not secrets). The package version is `X.Y.Z.0`. It is built on the Windows CI
+  runner with the Windows SDK's packaging tool; `desktop-windows.yml` gains an input
+  `channel` (`direct` | `msstore`) and keeps the unsigned `.msix` as a run artifact.
+  Uploading it to Partner Center and submitting stay manual steps.
+- **Data folder.** A packaged desktop app's new files under `%LOCALAPPDATA%` are kept in
+  the package's own per-user storage. Econumo keeps asking for `%LOCALAPPDATA%\Econumo`
+  and lets Windows place it; the window, the CLI and the relay all run with the package's
+  identity and so see the same folder. Two consequences are accepted: the Store build and
+  a direct install have separate data (as on the Mac), and **uninstalling the Store app
+  removes its data**, where the installer's uninstaller keeps it. The guide says so and
+  describes copying a database snapshot out first; the manual move from a direct install is
+  documented like the Mac one.
+- **CLI and MCP relay.** The install path of a Store app is versioned and not meant to be
+  used directly, so the package declares an execution alias, `econumo.exe`. In the
+  `msstore` channel "Connect an AI app" and the recovery instructions show that alias
+  (through `DESKTOP_EXECUTABLE`) instead of a path. Spike 2 proves that Terminal gets the
+  command's output and that Claude Desktop can start `econumo.exe mcp` over pipes.
+- **WebView2.** Unchanged: a PC without the runtime gets today's message and Microsoft's
+  page. The listing states the requirement at its top (policy 10.2.4).
+- **Tests.** The Windows smoke job installs the package (signed there with a throwaway
+  certificate the runner is told to trust, only for the test) and runs the existing smoke
+  tests through the alias: version output, second launch, `/health`, the relay over pipes,
+  clean quit, uninstall.
+- **Direct download.** The NSIS installer is unchanged and stays `direct`.
 
-### 4. Analytics in store builds
+### 3a. Release assets
 
-The Mac CI build is an official build and sends product analytics (hashed user id, on by
-default with a per-user opt-out). Apple 5.1.1(ii) asks for consent before collecting even
-anonymous usage data, so a store build either sends nothing or asks first. My call: the
-`mas` build is stamped with analytics off for the first release; analytics there later
-needs a consent prompt that can be withdrawn. The owner may overrule (question 2). The
-privacy label is filled in only after checking everything else the build can send: the
-feedback form posts its text and an optional email on its own, and SimpleFIN talks to the
-user's bridge. The privacy policy is linked in the listing and reachable in the app. The
-review notes give an offline walkthrough with sample data and explain why a local user has
-an email and that a bank connection is optional.
+The owner agreed (2026-12-07) to attach the dmg and the Windows installer to GitHub
+releases. The desktop builds are NOT part of `publish-release.yml`'s critical path: the
+release, the Linux assets, R2 and the edge re-dispatch finish as today, and the desktop
+workflows then run (dispatched for the exact tag, from `main` or a `release/*` branch) and
+add their assets once. A failed desktop build never holds back or breaks a release. This
+relies on GitHub releases staying editable after publishing, as they are today (the
+workflow already uploads the Linux assets after publishing). The release notes link both
+files; the update notice in `direct` builds leads there.
+
+### 4. Analytics in store builds: opt-in
+
+The Mac CI build is an official build and sends product analytics (hashed user id), on by
+default with a per-user opt-out. Apple 5.1.1(ii) asks for consent before collecting even
+anonymous usage data. The owner's decision (2026-12-07): the store build asks first.
+
+- In the `mas` and `msstore` channels the per-user `analytics` option reads as OFF while it
+  is absent (everywhere else absent stays on, unchanged).
+- A user who has not answered sees one question after their first sign-in: what is shared
+  (which screens and actions are used, never amounts, names or anything typed), that it can
+  be changed in Settings, and two equal buttons, share or don't. The answer is stored with
+  the existing `update-analytics`; the question never returns. Nothing is sent before a
+  yes. The existing Settings switch withdraws it.
+- The `mas` build is stamped with analytics on (so a yes can send); the Windows build's
+  stamp is unchanged by this design.
+- The privacy label is filled in after checking everything else the build can send: the
+  feedback form posts its text and an optional email on its own, and SimpleFIN talks to the
+  user's bridge. The privacy policy is linked in the listing and reachable in the app. The
+  review notes give an offline walkthrough with sample data and explain why a local user
+  has an email and that a bank connection is optional.
 
 ### 5. Guide and regression plan
 
@@ -273,25 +297,26 @@ reset and the same route for `user:change-email`.
    export saves to Downloads; a CSV import opens through the picker;
    `Econumo user:change-password` from Terminal changes the password in the same database;
    Claude Desktop's `Econumo mcp` makes an authenticated tool call against the running app.
-2. **Windows signed installer, in CI plus the throwaway VM.** With a test certificate first:
-   every PE signed including the uninstaller and the plug-in DLLs; silent install and
-   silent uninstall on a clean Windows with the WebView2 Runtime removed; a launch there
-   shows the message, opens Microsoft's page and exits; a refused upgrade over a running
-   relay, then a successful one after closing it.
+2. **Windows package, in CI plus the throwaway VM.** Build the MSIX and install it with a
+   test certificate. Check: the window loads over loopback; the data lands in the
+   package's storage and survives an update to a second package version; a second launch
+   brings the window forward; `econumo.exe user:change-password` from Terminal prints its
+   output and changes the same database; `econumo.exe mcp` started the way Claude Desktop
+   does makes an authenticated tool call; a machine without the WebView2 Runtime gets the
+   message; uninstall removes the app and its data. If the alias cannot serve the CLI or
+   the relay, decision 7's fallbacks apply to `msstore` as well.
 
 ## Left to the builder
 
 - The exact make variables and workflow steps for the two Mac signing paths.
-- How the uninstaller is extracted for signing (NSIS's two-pass idiom).
+- The manifest's details (minimum Windows version, logos, the alias declaration).
+- The wording and placement of the analytics question, in all eleven languages.
 - Where the channel reaches the SPA's update notice.
 - Test names and the signature check's implementation.
 
-## Open questions for the owner
+## Owner's answers (2026-12-07)
 
-1. Is the Apple developer account an organisation or an individual, and the Microsoft
-   Partner Center account a company or an individual? (Finance apps get extra scrutiny from
-   individual accounts in both stores.)
-2. Analytics in the Mac store build: off for the first release (my call), or an opt-in
-   prompt before anything is sent?
-3. Which Windows signing certificate?
-4. Is attaching the installer and the dmg to GitHub releases acceptable now?
+1. Both developer accounts are individual accounts.
+2. Analytics in store builds: an opt-in question (decision 4).
+3. No Windows certificate: the Store build is MSIX, which the Store signs (decision 3).
+4. Attaching the dmg and the installer to GitHub releases is fine (decision 3a).
