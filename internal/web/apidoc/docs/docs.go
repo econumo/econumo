@@ -2053,7 +2053,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Sets both switches of an approved app absolutely and answers the app view. Send off stops what is still on its way to external channels; both off also deletes every stored notification of the app for the user. Refused with authserver.app_not_approved when the app has no current approval. Allowed while the account is read-only. A session token only.",
+                "description": "Sets both switches of an approved app absolutely and answers the app view. Send off stops what is still on its way to external channels; both off also deletes every stored notification of the app for the user. Refused with authserver.app_not_approved when the app has no current approval, and with authserver.app_notifications_not_approved when the approval does not include notifications. Allowed while the account is read-only. A session token only.",
                 "consumes": [
                     "application/json"
                 ],
@@ -18263,7 +18263,7 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "notificationsAcknowledged": {
-                    "description": "True when the screen showed the user that the app may send notifications;\nwithout it an approval never grants them.",
+                    "description": "As in InstallAppRequest.",
                     "type": "boolean"
                 },
                 "origin": {

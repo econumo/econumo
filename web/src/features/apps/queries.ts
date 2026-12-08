@@ -75,7 +75,17 @@ export function useLauncherListPath(): string {
   return user !== undefined && !isOnboardingCompleted(user) ? `${RouterPage.HOME}?menu=1` : RouterPage.HOME
 }
 
-const NO_APP_NOTIFICATIONS: AppNotificationListDto = { items: [], apps: {} }
+// A list restored from a snapshot an earlier build wrote lacks both fields.
+// The switches it feeds stay disabled until a live answer replaces it.
+export function appNotificationSettings(app: AppDto): AppNotificationSettingsDto {
+  return (app as Partial<AppDto>).notificationSettings ?? { send: true, dot: true }
+}
+
+export function appHasNotifications(app: AppDto): boolean {
+  return (app as Partial<AppDto>).hasNotifications === true
+}
+
+export const NO_APP_NOTIFICATIONS: AppNotificationListDto = { items: [], apps: {} }
 
 // A 404 is a server without the route: it has no notices to list.
 async function getAppNotificationListOrEmpty(): Promise<AppNotificationListDto> {
@@ -322,6 +332,10 @@ export function useSetAppNotifications(): AppMutationResult<AppDto, SetAppNotifi
       updateCachedApps(queryClient, (apps) => withApp(apps, app))
       // Not awaited: the answer already holds this app's values, so the
       // switches need not wait for the list.
+      void invalidateAppsAndNotices(queryClient)
+    },
+    // A lost answer may hide a committed save: the next one must not post the old values back.
+    onError: () => {
       void invalidateAppsAndNotices(queryClient)
     },
   })

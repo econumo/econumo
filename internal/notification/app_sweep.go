@@ -12,7 +12,6 @@ import (
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
-// appSweepBatch is ListExpiredApp's limit.
 const appSweepBatch = 100
 
 // SweepExpiredAppNotifications deletes expired app notifications of every

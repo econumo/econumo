@@ -7,7 +7,7 @@ import type { AppNotificationDto, AppNotificationListDto, NotificationDto } from
 import type { RecurringDto } from '@/api/dto/recurring'
 import type { Id } from '@/api/types'
 import { useAccounts, useFolders } from '@/features/accounts/queries'
-import { isUsableNow, useAppNotificationList } from '@/features/apps/queries'
+import { isUsableNow, NO_APP_NOTIFICATIONS, useAppNotificationList } from '@/features/apps/queries'
 import { usePendingInvites, type PendingInvite } from '@/features/connections/pendingInvites'
 import { canWriteToAccount } from '@/features/connections/shared'
 import { useImportQueue, useImportSources, useImportSuggestions } from '@/features/imports/queries'
@@ -73,8 +73,6 @@ export function isDueRecurring(rt: RecurringDto, accounts: AccountDto[] | undefi
 function isNotFound(query: { isError: boolean; error: unknown }): boolean {
   return query.isError && isAxiosError(query.error) && query.error.response?.status === 404
 }
-
-const NO_APP_NOTIFICATIONS: AppNotificationListDto = { items: [], apps: {} }
 
 export function hasAppFacts(list: AppNotificationListDto, item: AppNotificationDto): boolean {
   return Object.hasOwn(list.apps, item.appId)

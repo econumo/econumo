@@ -11,7 +11,7 @@ import { useOnline } from '@/hooks/useOnline'
 import { appsAvailable } from '@/lib/config'
 import { AppLogo } from './AppLogo'
 import { useLauncherText } from './launcherStore'
-import { isUsableNow, useAppList } from './queries'
+import { appHasNotifications, isUsableNow, useAppList } from './queries'
 
 const SELECTED = 'bg-gradient-to-r from-econumo-magenta to-econumo-magenta-dark'
 
@@ -159,7 +159,7 @@ export function SidebarApps({ collapsed }: { collapsed: boolean }) {
   }
 
   const open = (app: AppDto) => () => navigate(RouterPage.APP(app.id))
-  const dot = (app: AppDto) => live && app.hasNotifications
+  const dot = (app: AppDto) => live && appHasNotifications(app)
 
   if (collapsed) {
     return (

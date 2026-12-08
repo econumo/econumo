@@ -19,12 +19,9 @@ const (
 	RateScopeAppNotifySend  = "app-notify-send"
 	RateScopeAppNotifyClear = "app-notify-clear"
 
-	// appHoldRecheck is how long a held app delivery waits before it is looked at again.
 	appHoldRecheck = 15 * time.Minute
 )
 
-// DeleteAppNotificationsForClient deletes the app's rows of every user, or of
-// userID alone when it is set, in the caller's transaction.
 func (s *Service) DeleteAppNotificationsForClient(ctx context.Context, clientID vo.Id, userID *vo.Id) error {
 	return s.repo.DeleteAppByClient(ctx, clientID, userID)
 }
@@ -67,7 +64,6 @@ func (s *Service) lockAppAccess(ctx context.Context, userID, clientID, tokenID v
 	return s.apps.LockForNotify(ctx, userID, clientID, tokenID)
 }
 
-// getApp answers nil when the user has no row of the app under key.
 func (s *Service) getApp(ctx context.Context, userID, clientID vo.Id, key string) (*model.Notification, error) {
 	n, err := s.repo.GetApp(ctx, userID, clientID, key)
 	var nf *errs.NotFoundError

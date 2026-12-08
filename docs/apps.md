@@ -376,7 +376,9 @@ await fetch(`${tokens.issuer}/api/v1/notification/send-app-notification`, {
 - **A new id** is stored and shown at once. When the user already has 20 active notices
   from your app, the oldest is dropped.
 - **A repeat of an active id** replaces its text, path and expiry (a missing `path` removes
-  the stored one, a missing `expiresAt` resets it to 7 days). Nothing is delivered again.
+  the stored one, a missing `expiresAt` resets it to 7 days). Nothing is delivered again. A
+  copy not yet delivered (outside the user's hours, or being retried) carries the latest
+  text and path and obeys the latest expiry.
 - **A repeat of a dismissed id** changes nothing: it stays dismissed until it expires, you
   clear it, or the user turns both of your app's switches off, which removes everything your
   app sent them. After that the id is new again.
@@ -411,7 +413,8 @@ the key.
 ### Notification limits
 
 Per user and app, across all of the app's connections, in a one-minute sliding window: 20
-sends and 120 clears. Every request counts, refused and malformed ones included; over the
+sends and 120 clears. Every request that reaches the route with a live app token counts,
+refused and malformed ones included (a request refused with 401 is not counted); over the
 limit the answer is 429. The connection's request limit (`ECONUMO_RATE_LIMIT_APP`) applies as
 well.
 

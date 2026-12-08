@@ -16,7 +16,7 @@ import { AppLogo } from './AppLogo'
 import { AppViewBody } from './AppViewBody'
 import { originHost } from './protocol'
 import { useAppView } from './useAppView'
-import { isUsableNow, useAppUninstall, useAppUpdate, useSetAppNotifications } from './queries'
+import { appNotificationSettings, isUsableNow, useAppUninstall, useAppUpdate, useSetAppNotifications } from './queries'
 
 export function AppSettingsPage(): JSX.Element {
   const { appId = '' } = useParams()
@@ -51,7 +51,7 @@ function AppSettingsView({ appId }: { appId: string }): JSX.Element {
       ]}
     >
       <div className="flex min-h-0 flex-1 flex-col gap-3">
-        {app && <AppSettingsHeader app={app} listUsable={isUsableNow(view.query, online)} uninstalling={uninstall.isPending} onUninstall={() => onUninstall(app)} />}
+        {app && <AppSettingsHeader key={app.id} app={app} listUsable={isUsableNow(view.query, online)} uninstalling={uninstall.isPending} onUninstall={() => onUninstall(app)} />}
         <AppViewBody
           view={view}
           surface="settings"
@@ -137,7 +137,7 @@ function AppSettingsHeader({ app, listUsable, uninstalling, onUninstall }: { app
 function AppNotificationSwitches({ app, listUsable }: { app: AppDto; listUsable: boolean }) {
   const { t } = useTranslation()
   const save = useSetAppNotifications()
-  const { send, dot } = app.notificationSettings
+  const { send, dot } = appNotificationSettings(app)
   // A change posts both values, so the other one must be the server's, not a
   // kept copy another device has changed since. One save at a time: two in
   // flight would both start from the same values.

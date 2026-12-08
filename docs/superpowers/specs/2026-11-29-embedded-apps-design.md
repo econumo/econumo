@@ -1339,6 +1339,15 @@ request 4 is unsafe.
 **Rollback.** Once app rows exist in `notifications`, rolling back past pull request 4 is
 unsafe. The pull request description and the release notes must repeat this.
 
+**Known limits.** The persisted apps list keeps `notificationSettings`: the switches render
+from it disabled until a live answer, and nothing can be written from it. The Notifications
+page's list of apps that may notify is shown from the cached apps list, which carries no
+notification state. The stricter character rule of this pull request (U+2028, U+2029,
+U+FFFD and invalid UTF-8 refused in manifest paths, origin and website through the shared
+`isAppInvisible`) applies to manifests too; acceptable because no release has shipped
+embedded apps yet, so no stored manifest predates it. A manifest refused at refresh keeps
+its old stored copy.
+
 **Known follow-up, outside this pull request.** `httpx.Decode` answers 500 for a truncated
 JSON body such as `{` on every JSON route (it does not map `io.ErrUnexpectedEOF` to a
 validation error). Pre-existing; the two app routes charge their budget before decoding,

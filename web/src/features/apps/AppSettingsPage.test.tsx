@@ -488,6 +488,72 @@ describe('the notification switches', () => {
     expect(setAppNotifications).toHaveBeenCalledWith({ id: ID, send: false, dot: false })
   })
 
+  test('an app restored from a snapshot of an earlier build, without notificationSettings, shows the card with disabled switches', async () => {
+    vi.mocked(getAppList).mockImplementation(() => new Promise(() => {}))
+    const legacy: Partial<AppDto> = { ...notifier }
+    delete legacy.notificationSettings
+    delete legacy.hasNotifications
+    const client = makeClient()
+    client.setQueryData(queryKeys.apps, [legacy])
+    renderPage(client)
+    const send = await screen.findByRole('switch', SEND)
+    expect(send).toBeDisabled()
+    expect(send).toBeChecked()
+    expect(screen.getByRole('switch', DOT)).toBeDisabled()
+    expect(screen.getByRole('switch', DOT)).toBeChecked()
+  })
+
+  test('a lost answer to a save the server committed: the list is refetched, so the other switch posts the stored value', async () => {
+    vi.mocked(setAppNotifications).mockImplementation(({ send, dot }) => {
+      stored = { ...stored, notificationSettings: { send, dot } }
+      return Promise.reject(new Error('answer lost'))
+    })
+    renderPage()
+    const send = await screen.findByRole('switch', SEND)
+    await waitFor(() => expect(send).toBeEnabled())
+    await userEvent.click(send)
+    await waitFor(() => expect(screen.getByRole('switch', SEND)).not.toBeChecked())
+    await waitFor(() => expect(screen.getByRole('switch', DOT)).toBeEnabled())
+    vi.mocked(setAppNotifications).mockImplementation(({ send: s, dot: d }) => {
+      stored = { ...stored, notificationSettings: { send: s, dot: d } }
+      return Promise.resolve(stored)
+    })
+    await userEvent.click(screen.getByRole('switch', DOT))
+    expect(setAppNotifications).toHaveBeenLastCalledWith({ id: ID, send: false, dot: false })
+  })
+
+  describe('moving to another app', () => {
+    const OTHER = '0190c4c2-7a3b-7c8d-9e0f-123456789abd'
+    const other: AppDto = { ...notifier, id: OTHER, name: 'Ledger' }
+
+    beforeEach(() => {
+      vi.mocked(getAppList).mockImplementation(() => Promise.resolve([stored, other]))
+    })
+
+    test('a failed save on one app shows nothing on the next', async () => {
+      vi.mocked(setAppNotifications).mockRejectedValue(new Error('down'))
+      const { router } = renderPage()
+      await userEvent.click(await screen.findByRole('switch', SEND))
+      expect(await screen.findByText("Couldn't save. Try again.")).toBeInTheDocument()
+      await act(() => router.navigate(`/settings/apps/${OTHER}`))
+      expect(await screen.findByText('Ledger', { selector: 'p' })).toBeInTheDocument()
+      expect(screen.queryByText("Couldn't save. Try again.")).not.toBeInTheDocument()
+    })
+
+    test('a pending save on one app does not disable the next one\'s switches', async () => {
+      vi.mocked(setAppNotifications).mockImplementation(() => new Promise(() => {}))
+      const { router } = renderPage()
+      const send = await screen.findByRole('switch', SEND)
+      await waitFor(() => expect(send).toBeEnabled())
+      await userEvent.click(send)
+      await waitFor(() => expect(screen.getByRole('switch', DOT)).toBeDisabled())
+      await act(() => router.navigate(`/settings/apps/${OTHER}`))
+      expect(await screen.findByText('Ledger', { selector: 'p' })).toBeInTheDocument()
+      await waitFor(() => expect(screen.getByRole('switch', SEND)).toBeEnabled())
+      expect(screen.getByRole('switch', DOT)).toBeEnabled()
+    })
+  })
+
   test('after a save the switches are enabled again while the list refetch is still out', async () => {
     renderPage()
     const send = await screen.findByRole('switch', SEND)

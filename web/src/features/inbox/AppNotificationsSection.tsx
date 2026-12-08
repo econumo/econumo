@@ -33,7 +33,7 @@ function AppNotificationRow({ item, app }: { item: AppNotificationDto; app: AppN
     <div data-testid={`app-notification-${item.id}`} className="flex items-stretch rounded-lg bg-econumo-card">
       <button
         type="button"
-        aria-label={t('inbox.apps.open', { name: app.name })}
+        aria-label={t('inbox.apps.open', { name: `\u2068${app.name}\u2069` })}
         aria-describedby={textId}
         className="flex min-w-0 flex-1 flex-col gap-1 rounded-lg px-3 py-2 text-left hover:bg-econumo-hover"
         onClick={() => {

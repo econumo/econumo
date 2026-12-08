@@ -21,6 +21,8 @@ vi.mock('@/lib/metrics', async (importOriginal) => ({
 const APP_ID = '0190c4c2-7a3b-7c8d-9e0f-123456789abc'
 const OTHER_APP_ID = '0190c4c2-7a3b-7c8d-9e0f-123456789abd'
 const PNG = 'data:image/png;base64,QUJD'
+// The app's name is bidi-isolated inside the label.
+const OPEN_NOTES = { name: 'Open \u2068Notes\u2069' }
 
 const notice = (over: Partial<AppNotificationDto> = {}): AppNotificationDto => ({
   id: '0193a1b2-0000-7000-8000-0000000000a1', appId: APP_ID, text: 'Rent is due', path: '/bills/7', expiresAt: '2099-12-20 10:00:00', ...over,
@@ -88,7 +90,7 @@ test('renders the app logo, name and text for each item, newest first as given',
   expect(rows[0].querySelector('img')).toHaveAttribute('src', PNG)
   expect(rows[1]).toHaveTextContent('Meals')
   expect(rows[1]).toHaveTextContent('Dinner tonight')
-  expect(within(rows[0]).getByRole('button', { name: 'Open Notes' })).toHaveAccessibleDescription('Groceries')
+  expect(within(rows[0]).getByRole('button', OPEN_NOTES)).toHaveAccessibleDescription('Groceries')
 })
 
 test('a row whose app is missing from the list is not rendered', () => {
@@ -98,7 +100,7 @@ test('a row whose app is missing from the list is not rendered', () => {
 
 test('a tap opens the app at the path and does not dismiss', async () => {
   renderWith(<AppNotificationsSection list={list([notice()])} />)
-  await userEvent.click(screen.getByRole('button', { name: 'Open Notes' }))
+  await userEvent.click(screen.getByRole('button', OPEN_NOTES))
   expect(await screen.findByTestId('app-page')).toHaveTextContent(`/apps/${APP_ID}?p=%2Fbills%2F7`)
   expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_NOTIFICATION_OPEN)
   expect(dismissed).toEqual([])
@@ -106,13 +108,13 @@ test('a tap opens the app at the path and does not dismiss', async () => {
 
 test('an item without a path opens the app page', async () => {
   renderWith(<AppNotificationsSection list={list([notice({ path: '' })])} />)
-  await userEvent.click(screen.getByRole('button', { name: 'Open Notes' }))
+  await userEvent.click(screen.getByRole('button', OPEN_NOTES))
   expect((await screen.findByTestId('app-page')).textContent).toBe(`/apps/${APP_ID}`)
 })
 
 test('an unusable stored path opens the app page without p', async () => {
   renderWith(<AppNotificationsSection list={list([notice({ path: '//evil.test' })])} />)
-  await userEvent.click(screen.getByRole('button', { name: 'Open Notes' }))
+  await userEvent.click(screen.getByRole('button', OPEN_NOTES))
   expect((await screen.findByTestId('app-page')).textContent).toBe(`/apps/${APP_ID}`)
 })
 
@@ -134,7 +136,7 @@ test('Dismiss calls dismiss-notification with the item id and the row leaves', a
 
 test.each(['/\\evil', '/../x'])('a stored path %s the shared app path check refuses opens the app page without p', async (path) => {
   renderWith(<AppNotificationsSection list={list([notice({ path })])} />)
-  await userEvent.click(screen.getByRole('button', { name: 'Open Notes' }))
+  await userEvent.click(screen.getByRole('button', OPEN_NOTES))
   expect((await screen.findByTestId('app-page')).textContent).toBe(`/apps/${APP_ID}`)
 })
 
@@ -173,7 +175,7 @@ test('a text that looks like markup or a link is shown as plain text', () => {
   expect(row.querySelector('a')).toBeNull()
   expect(row).toHaveTextContent(text)
   expect(row).toHaveTextContent('<i>N</i> & co')
-  expect(within(row).getByRole('button', { name: 'Open <i>N</i> & co' })).toHaveAccessibleDescription(text)
+  expect(within(row).getByRole('button', { name: 'Open \u2068<i>N</i> & co\u2069' })).toHaveAccessibleDescription(text)
 })
 
 test('name and text sit in bdi elements', () => {

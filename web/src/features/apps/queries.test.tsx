@@ -860,6 +860,18 @@ describe('the app notification switches', () => {
     }
   })
 
+  test('a failed save invalidates the apps list and the notification list: the server may have committed it', async () => {
+    server.use(http.post('*/api/v1/authserver/set-app-notifications', () => HttpResponse.json({ success: false, message: 'x', code: 500, exceptionType: 'x' }, { status: 500 })))
+    const { queryClient, wrapper } = makeWrapper()
+    queryClient.setQueryData(['apps'], [app])
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+    const { result } = renderHook(() => useSetAppNotifications(), { wrapper })
+    result.current.mutate({ id: app.id, send: false, dot: true })
+    await waitFor(() => expect(result.current.isError).toBe(true))
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['apps'] })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['appNotifications'] })
+  })
+
   test('only the switch that changed fires its event, with enabled', async () => {
     server.use(http.post('*/api/v1/authserver/set-app-notifications', () => ok(muted)))
     const { queryClient, wrapper } = makeWrapper()

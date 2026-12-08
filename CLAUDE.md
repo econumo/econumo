@@ -174,7 +174,8 @@ is `internal/test/mcpparity/`.
   envelope.
 - Scopes: requested scopes containing `read` and not `mcp` grant `read`; anything else grants
   `mcp`. `mcp` tokens are admitted only on `/mcp`; `read` tokens only on `GET` of the nine
-  paths in `middleware.ReadScopePaths`. Everything else gets the frozen 401.
+  paths in `middleware.ReadScopePaths` (an embedded app's `read` token also reaches `POST`
+  `set-app-launcher` and the two app notification routes). Everything else gets the frozen 401.
 - Access tokens are `eco_oat_` rows, fixed 1 h; refresh tokens rotate, a replay of an old one
   revokes the grant (the most recent one within 60 s is only refused). A new code exchange
   replaces the user's other grants for that client, except for a global or embeddable app,

@@ -89,8 +89,7 @@ type ApproveAppRequest struct {
 	Origin        string `json:"origin"`
 	Access        string `json:"access"`
 	Notifications bool   `json:"notifications"`
-	// True when the screen showed the user that the app may send notifications;
-	// without it an approval never grants them.
+	// As in InstallAppRequest.
 	NotificationsAcknowledged bool `json:"notificationsAcknowledged"`
 }
 
