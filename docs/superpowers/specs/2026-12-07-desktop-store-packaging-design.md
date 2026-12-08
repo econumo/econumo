@@ -346,6 +346,45 @@ reset and the same route for `user:change-email`.
    next; only then decision 7's fallbacks (recovery behind a Windows sign-in prompt, and
    the owner's agreement before dropping the relay).
 
+## Spike results (2026-12-08, CI run 48008606996, branch `feature/desktop-store-spike`)
+
+Both ran on GitHub runners with unchanged app code; the branch is throwaway.
+
+**Mac, sandboxed, ad-hoc signed (macOS runner):**
+
+- The window loads; the data lands in the container
+  (`~/Library/Containers/com.econumo.desktop.mas/Data/Library/Application Support/Econumo`)
+  and nothing is written to the real Application Support.
+- An unsandboxed `curl` reaches `/health` on the loopback port.
+- From a shell, `Econumo version`, `user:create` and `user:change-password` work and hit
+  the container's database; a second launch is refused ("already running").
+- The relay reaches the running app (it gets as far as "rejected the token" with a fake
+  token) and reports "not running" after quit.
+- With an empty environment (no `HOME`) the relay does not find the running app. That is
+  the case the Foundation lookup in decision 2 fixes; with `HOME` set, as a normal parent
+  passes it, it works even today.
+- The log showed one sandbox report, WebKit's Safe Browsing lookup, with no visible effect.
+- Not covered (needs a person): export to Downloads, the import file picker, sign-in data
+  surviving a restart, a TestFlight-signed build, Claude Desktop itself as the parent.
+
+**Windows, full-trust MSIX with a test certificate (Windows Server runner, build 26100):**
+
+- The package builds with the SDK tool, installs, and the window loads; an unpackaged
+  client reaches `/health`.
+- On a clean profile the data goes to
+  `%LOCALAPPDATA%\Packages\<family>\LocalCache\Local\Econumo`, survives an update to a
+  second package version, and is removed on uninstall.
+- **When `%LOCALAPPDATA%\Econumo` already exists, the packaged app writes its database into
+  that real folder**, next to the direct install's files, and uninstall leaves it there.
+  This confirms decision 3: the store build must use the package's own folder explicitly.
+- Through the alias (bare and per-package path): `version` (piped and redirected to a
+  file), `user:create`, `user:change-password`, `user:show` and the relay over pipes all
+  work; a second launch exits 0.
+- Not covered: output in an interactive console window, Claude Desktop itself as the
+  parent, a PC without the WebView2 Runtime, Windows 10.
+
+Decision 7's fallbacks are not needed on the evidence so far.
+
 ## Left to the builder
 
 - The exact make variables and workflow steps for the two Mac signing paths.
