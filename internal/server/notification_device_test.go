@@ -36,11 +36,12 @@ const (
 )
 
 type pushServer struct {
-	t   *testing.T
-	db  *dbtest.DB
-	f   *fixture.Builder
-	ts  *httptest.Server
-	pub string
+	t    *testing.T
+	db   *dbtest.DB
+	f    *fixture.Builder
+	ts   *httptest.Server
+	pub  string
+	push *webpush.Fake
 }
 
 func newPushServer(t *testing.T, wrap func(appnotification.DestinationRepository) appnotification.DestinationRepository) pushServer {
@@ -56,13 +57,14 @@ func newPushServer(t *testing.T, wrap func(appnotification.DestinationRepository
 		RateLimitWindow: 15 * time.Minute,
 		AppURL:          "https://app.example.test",
 	}
+	push := &webpush.Fake{}
 	ts := httptest.NewServer(server.BuildAPI(cfg, db.Raw, server.Seams{
 		Avatars: appuser.FixedAvatarPicker(appuser.DefaultAvatar),
-		WebPush: &webpush.Fake{}, WebPushKey: key,
+		WebPush: push, WebPushKey: key,
 		NotificationDestinations: wrap,
 	}))
 	t.Cleanup(ts.Close)
-	return pushServer{t: t, db: db, f: fixture.New(t, db).WithCrypto(""), ts: ts, pub: webpush.PublicKeyB64(key)}
+	return pushServer{t: t, db: db, f: fixture.New(t, db).WithCrypto(""), ts: ts, pub: webpush.PublicKeyB64(key), push: push}
 }
 
 func (h pushServer) do(method, path, token, idemKey string, body any) (int, map[string]any, string) {

@@ -50,3 +50,23 @@ func (h *Handlers) AddChannelDevice(w http.ResponseWriter, r *http.Request) {
 func (h *Handlers) RemoveChannelDevice(w http.ResponseWriter, r *http.Request) {
 	endpoint.Handle(w, r, h.svc.RemoveChannelDevice)
 }
+
+// SendTestNotification handles POST /api/v1/notification/send-test-notification (auth).
+// It documents no 402: the route is on the read-only allowlist.
+//
+// @Summary     Send a test notification
+// @Description Sends a fixed test message, in the caller's language, through one of the caller's connected channels: "telegram" (the chat linked under the current bot) or "webpush" (deviceId: one of the caller's active push devices). It ignores the notification hours and the low balance switch, and writes nothing. result is "sent" (the provider accepted it), "unreachable" (the provider says the destination no longer takes messages) or "failed" (any other outcome, a 10-second timeout included). The Inbox and unknown providers are refused with notification.channel_unsupported; a channel the server does not offer with notification.telegram_unavailable or notification.push_unavailable; a destination the caller cannot test (missing, another user's, signed out, expired, needing repair, under another key or bot) with notification.test_not_connected. One test per user at a time and one per destination every 5 seconds (longer when the provider asked to wait), and 10 per window per user; over either, the frozen 429 with Retry-After.
+// @Tags        Notification
+// @Accept      json
+// @Produce     json
+// @Param       request body     model.SendTestNotificationRequest true "Send test notification request"
+// @Success     200     {object} apidoc.JsonResponseOk{data=model.SendTestNotificationResult}
+// @Failure     400     {object} apidoc.JsonResponseError
+// @Failure     401     {object} apidoc.JsonResponseUnauthorized
+// @Failure     429     {object} apidoc.JsonResponseError
+// @Failure     500     {object} apidoc.JsonResponseException
+// @Security    Bearer
+// @Router      /api/v1/notification/send-test-notification [post]
+func (h *Handlers) SendTestNotification(w http.ResponseWriter, r *http.Request) {
+	endpoint.Handle(w, r, h.svc.SendTest)
+}

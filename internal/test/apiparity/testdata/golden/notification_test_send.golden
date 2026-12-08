@@ -1,0 +1,42 @@
+== send-test-notification-telegram POST /api/v1/notification/send-test-notification [owner] -> 200
+{"success":true,"message":"","data":{"result":"sent"}}
+
+== err:send-test-notification-too-soon POST /api/v1/notification/send-test-notification [owner] -> 429
+{"success":false,"message":"Too many attempts. Try again later.","code":429,"errors":{}}
+
+== add-channel-device POST /api/v1/notification/add-channel-device [owner] -> 200
+{"success":true,"message":"","data":{"result":"ok","device":{"id":"<generated-uuid>","label":"Firefox on Linux","connectedAt":"<datetime>","state":"active","thisSession":true}}}
+
+== send-test-notification-webpush POST /api/v1/notification/send-test-notification [owner] -> 200
+{"success":true,"message":"","data":{"result":"sent"}}
+
+== add-channel-device-second-session POST /api/v1/notification/add-channel-device [owner2] -> 200
+{"success":true,"message":"","data":{"result":"ok","device":{"id":"<generated-uuid>","label":"Safari on iPhone","connectedAt":"<datetime>","state":"active","thisSession":true}}}
+
+== send-test-notification-pat POST /api/v1/notification/send-test-notification [pat] -> 200
+{"success":true,"message":"","data":{"result":"sent"}}
+
+== err:send-test-notification-not-connected POST /api/v1/notification/send-test-notification [owner] -> 400
+{"success":false,"message":"This channel is not connected. Connect it and try again.","code":400,"errors":{}}
+
+== err:send-test-notification-inbox POST /api/v1/notification/send-test-notification [owner] -> 400
+{"success":false,"message":"This notification channel is not supported.","code":400,"errors":{}}
+
+== err:send-test-notification-unknown POST /api/v1/notification/send-test-notification [owner] -> 400
+{"success":false,"message":"This notification channel is not supported.","code":400,"errors":{}}
+
+== err:send-test-notification-blank POST /api/v1/notification/send-test-notification [owner] -> 400
+{"success":false,"message":"Form validation error","code":400,"errors":{"provider":["This value should not be blank."]}}
+
+== err:send-test-notification-device-blank POST /api/v1/notification/send-test-notification [owner] -> 400
+{"success":false,"message":"Form validation error","code":400,"errors":{"deviceId":["This value should not be blank."]}}
+
+== err:send-test-notification-device-invalid POST /api/v1/notification/send-test-notification [owner] -> 400
+{"success":false,"message":"Form validation error","code":400,"errors":{"deviceId":["This value is not a valid UUID."]}}
+
+== send-test-notification-readonly POST /api/v1/notification/send-test-notification [readonly] -> 200
+{"success":true,"message":"","data":{"result":"sent"}}
+
+== err:send-test-notification-read-scope POST /api/v1/notification/send-test-notification [read] -> 401
+{"success":false,"message":"Invalid access token","code":0,"errors":{}}
+

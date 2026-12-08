@@ -67,3 +67,10 @@ type RecurringFacts interface {
 	OutgoingTemplates(ctx context.Context, accountID vo.Id) ([]*model.RecurringTransaction, error)
 	TemplateName(ctx context.Context, viewerID, templateID vo.Id) (PaymentLabel, error)
 }
+
+// AttemptLimiter caps the test sends per user. A nil limiter disables the cap
+// (tests).
+type AttemptLimiter interface {
+	Allow(ctx context.Context, scope, key string) error
+	Reserve(scope, key string) error
+}

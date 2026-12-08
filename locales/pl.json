@@ -3110,7 +3110,8 @@
       "not_found": "To powiadomienie już nie istnieje.",
       "channel_unsupported": "Ten kanał powiadomień nie jest obsługiwany.",
       "device_session_required": "Włącz to w aplikacji Econumo, w której jesteś zalogowany.",
-      "push_unavailable": "Powiadomienia push nie są dostępne na tym serwerze."
+      "push_unavailable": "Powiadomienia push nie są dostępne na tym serwerze.",
+      "test_not_connected": "Ten kanał nie jest połączony. Połącz go i spróbuj ponownie."
     }
   },
   "emails": {
@@ -3193,6 +3194,10 @@
     },
     "push": {
       "title": "Niskie saldo"
+    },
+    "test": {
+      "title": "Powiadomienie testowe",
+      "message": "To jest powiadomienie testowe z Econumo."
     },
     "settings": {
       "menu_item": "Powiadomienia",

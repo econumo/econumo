@@ -42,7 +42,8 @@ type Deps struct {
 	// Background runs work the request does not wait for; nil = a goroutine.
 	Background func(func())
 	// AppURL is ECONUMO_URL; messages link to its Inbox when it is set.
-	AppURL string
+	AppURL  string
+	Limiter AttemptLimiter
 }
 
 type Service struct {
@@ -69,6 +70,8 @@ type Service struct {
 	pushKey      *ecdsa.PrivateKey
 	pushInstance string
 	desktop      bool
+	limiter      AttemptLimiter
+	tests        *testGate
 }
 
 // botState is what getMe and getUpdates last reported. The worker writes it,
@@ -98,6 +101,8 @@ func NewService(d Deps) *Service {
 		inboxURL:          InboxURL(d.AppURL),
 		unrecorded:        &unrecordedOutcomes{},
 		desktop:           d.Desktop,
+		limiter:           d.Limiter,
+		tests:             newTestGate(),
 	}
 	s.linkers = map[string]channelLinker{model.ProviderTelegram: telegramLinker{s}}
 	if d.TelegramClient != nil {

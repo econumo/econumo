@@ -3110,7 +3110,8 @@
       "not_found": "此通知已不存在。",
       "channel_unsupported": "不支持此通知渠道。",
       "device_session_required": "请在您已登录的 Econumo 应用中开启此功能。",
-      "push_unavailable": "此服务器不支持推送通知。"
+      "push_unavailable": "此服务器不支持推送通知。",
+      "test_not_connected": "此渠道尚未连接。请连接后重试。"
     }
   },
   "emails": {
@@ -3193,6 +3194,10 @@
     },
     "push": {
       "title": "余额不足"
+    },
+    "test": {
+      "title": "测试通知",
+      "message": "这是一条来自 Econumo 的测试通知。"
     },
     "settings": {
       "menu_item": "通知",

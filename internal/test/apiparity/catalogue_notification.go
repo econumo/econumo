@@ -278,3 +278,74 @@ func init() {
 		}
 	}})
 }
+
+// seedTelegramChats stands in for confirmed links: the owner's and the
+// readonly user's chats under the parity bot.
+func seedTelegramChats(t *testing.T, h *Harness) {
+	t.Helper()
+	repo := notificationrepo.NewDestinationRepo(h.db.Engine, h.db.TX)
+	for _, c := range []struct{ id, user, chat string }{
+		{"40000000-0000-4000-8000-00000000c001", OwnerID, "5001"},
+		{"40000000-0000-4000-8000-00000000c003", ReadonlyID, "5003"},
+	} {
+		if err := repo.ConnectDestination(context.Background(), model.Destination{
+			ID: vo.MustParseId(c.id), UserID: vo.MustParseId(c.user), Provider: model.ProviderTelegram,
+			Address: c.chat, SenderInstanceID: strconv.FormatInt(ParityBot.ID, 10), DisplayName: "Parity Chat", ConnectedAt: ClockTime,
+		}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// notification_test_send: a test to the owner's Telegram chat and to a push
+// device is sent; a second test to the same chat at once is refused with the
+// frozen 429 (the harness clock does not move); a full-scope PAT tests a
+// device; a device the caller cannot test, the Inbox, an unknown provider and
+// malformed bodies are refused; a readonly caller tests their chat (the route
+// is on the read-only allowlist) and a read-scoped token is refused.
+func init() {
+	register(Scenario{Name: "notification_test_send", Telegram: true, WebPush: true, Calls: func() []Call {
+		key, err := config.ParseWebPushKey(ParityVAPIDKey)
+		if err != nil {
+			panic(err)
+		}
+		pub := webpush.PublicKeyB64(key)
+		add := func(n, label string) map[string]any {
+			return map[string]any{
+				"provider": model.ProviderWebPush, "publicKey": pub, "label": label,
+				"subscription": map[string]any{"endpoint": parityEndpoint + "test-" + n,
+					"keys": map[string]any{"p256dh": parityP256dh, "auth": parityPushAuth}},
+			}
+		}
+		push := func(id *string) map[string]any {
+			return map[string]any{"provider": model.ProviderWebPush, "deviceId": id}
+		}
+		tg := map[string]any{"provider": model.ProviderTelegram}
+		const (
+			path    = "/api/v1/notification/send-test-notification"
+			addPath = "/api/v1/notification/add-channel-device"
+		)
+		var ownerDevice, secondDevice string
+		missing := "01900000-0000-7000-8000-00000000c002"
+		return []Call{
+			{Label: "send-test-notification-telegram", Method: "POST", Path: path, Auth: "owner", Body: tg, Setup: seedTelegramChats},
+			{Label: "err:send-test-notification-too-soon", Method: "POST", Path: path, Auth: "owner", Body: tg},
+			{Label: "add-channel-device", Method: "POST", Path: addPath, Auth: "owner",
+				Body: add("1", "Firefox on Linux"), CaptureIDInto: &ownerDevice, CapturePath: "data.device.id"},
+			{Label: "send-test-notification-webpush", Method: "POST", Path: path, Auth: "owner", Body: push(&ownerDevice)},
+			{Label: "add-channel-device-second-session", Method: "POST", Path: addPath, Auth: "owner2",
+				Body: add("2", "Safari on iPhone"), CaptureIDInto: &secondDevice, CapturePath: "data.device.id"},
+			{Label: "send-test-notification-pat", Method: "POST", Path: path, Auth: "pat", Body: push(&secondDevice)},
+			{Label: "err:send-test-notification-not-connected", Method: "POST", Path: path, Auth: "owner", Body: push(&missing)},
+			{Label: "err:send-test-notification-inbox", Method: "POST", Path: path, Auth: "owner", Body: map[string]any{"provider": "inbox"}},
+			{Label: "err:send-test-notification-unknown", Method: "POST", Path: path, Auth: "owner", Body: map[string]any{"provider": "carrier-pigeon"}},
+			{Label: "err:send-test-notification-blank", Method: "POST", Path: path, Auth: "owner", Body: map[string]any{}},
+			{Label: "err:send-test-notification-device-blank", Method: "POST", Path: path, Auth: "owner",
+				Body: map[string]any{"provider": model.ProviderWebPush}},
+			{Label: "err:send-test-notification-device-invalid", Method: "POST", Path: path, Auth: "owner",
+				Body: map[string]any{"provider": model.ProviderWebPush, "deviceId": "not-a-uuid"}},
+			{Label: "send-test-notification-readonly", Method: "POST", Path: path, Auth: "readonly", Body: tg},
+			{Label: "err:send-test-notification-read-scope", Method: "POST", Path: path, Auth: "read", Body: tg},
+		}
+	}})
+}

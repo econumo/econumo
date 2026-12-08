@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 
 	"github.com/econumo/econumo/internal/config"
 	"github.com/econumo/econumo/internal/infra/storage/backend"
+	"github.com/econumo/econumo/internal/infra/webpush"
 	"github.com/econumo/econumo/internal/model"
 	appnotification "github.com/econumo/econumo/internal/notification"
 	"github.com/econumo/econumo/internal/server"
@@ -641,4 +643,89 @@ func TestAddChannelDeviceFailedCommitLeavesNothing(t *testing.T) {
 		t.Fatalf("retry: %d %s", status, raw)
 	}
 	addedDeviceID(t, out)
+}
+
+const sendTestPath = "/api/v1/notification/send-test-notification"
+
+// pushTestDevice enrolls a push device of a new session user and answers the
+// token and the device id.
+func (h pushServer) pushTestDevice(name string) (token, deviceID string) {
+	h.t.Helper()
+	token, _ = h.sessionUser()
+	status, out, raw := h.do("POST", addDevicePath, token, newKey(h.t), h.addBody(newPushSub(h.t, "https://fcm.googleapis.com/fcm/send/"+name), name))
+	if status != http.StatusOK {
+		h.t.Fatalf("add: %d %s", status, raw)
+	}
+	return token, addedDeviceID(h.t, out)
+}
+
+// A test send writes no data, so its key is recorded after the answer: the
+// replay is refused and the provider is called once.
+func TestSendTestNotificationReplayIsRefused(t *testing.T) {
+	h := newPushServer(t, nil)
+	token, device := h.pushTestDevice("replay")
+	body := map[string]any{"provider": model.ProviderWebPush, "deviceId": device}
+	key := newKey(t)
+	status, out, raw := h.do("POST", sendTestPath, token, key, body)
+	if data, _ := out["data"].(map[string]any); status != http.StatusOK || data["result"] != model.TestSent {
+		t.Fatalf("send: %d %s", status, raw)
+	}
+	status, out, _ = h.do("POST", sendTestPath, token, key, body)
+	wantReplay(t, status, out)
+	if n := len(h.push.Messages()); n != 1 {
+		t.Fatalf("pushes = %d, want 1", n)
+	}
+}
+
+// A second test while one is in flight is refused with the frozen 429 and a
+// Retry-After header, whatever its key.
+func TestSendTestNotificationWhileOneIsInFlight(t *testing.T) {
+	h := newPushServer(t, nil)
+	token, device := h.pushTestDevice("in-flight")
+	started, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	h.push.Result = func(webpush.Message) error {
+		once.Do(func() { close(started) })
+		<-release
+		return nil
+	}
+	body := map[string]any{"provider": model.ProviderWebPush, "deviceId": device}
+	first := make(chan int, 1)
+	go func() {
+		status, _, _ := h.do("POST", sendTestPath, token, newKey(t), body)
+		first <- status
+	}()
+	<-started
+
+	raw, err := json.Marshal(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, err := http.NewRequest("POST", h.ts.URL+sendTestPath, strings.NewReader(string(raw)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Idempotency-Key", newKey(t))
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out map[string]any
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	close(release)
+	if resp.StatusCode != http.StatusTooManyRequests || resp.Header.Get("Retry-After") != "5" ||
+		out["message"] != "Too many attempts. Try again later." || out["code"] != float64(http.StatusTooManyRequests) {
+		t.Fatalf("second: %d Retry-After %q %v", resp.StatusCode, resp.Header.Get("Retry-After"), out)
+	}
+	if status := <-first; status != http.StatusOK {
+		t.Fatalf("first: %d", status)
+	}
+	if n := len(h.push.Messages()); n != 1 {
+		t.Fatalf("pushes = %d, want 1", n)
+	}
 }

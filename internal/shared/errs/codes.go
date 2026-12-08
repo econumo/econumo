@@ -174,6 +174,7 @@ const (
 	CodeNotificationChannelUnsupported    = "notification.channel_unsupported"
 	CodeNotificationDeviceSessionRequired = "notification.device_session_required"
 	CodeNotificationPushUnavailable       = "notification.push_unavailable"
+	CodeNotificationTestNotConnected      = "notification.test_not_connected"
 )
 
 var AllCodes = []string{
@@ -342,4 +343,5 @@ var AllCodes = []string{
 	CodeNotificationChannelUnsupported,
 	CodeNotificationDeviceSessionRequired,
 	CodeNotificationPushUnavailable,
+	CodeNotificationTestNotConnected,
 }

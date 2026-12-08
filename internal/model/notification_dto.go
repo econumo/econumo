@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/econumo/econumo/internal/shared/errs"
+	"github.com/econumo/econumo/internal/shared/vo"
 )
 
 type NotificationRange struct {
@@ -323,4 +324,34 @@ func (r RemoveChannelDeviceRequest) Validate() error {
 		fields = append(fields, errs.FieldError{Key: "deviceId", Message: "This value should not be blank.", Code: errs.CodeIsBlank})
 	}
 	return validationOrNil(fields)
+}
+
+// Results of send-test-notification.
+const (
+	TestSent        = "sent"
+	TestUnreachable = "unreachable"
+	TestFailed      = "failed"
+)
+
+// SendTestNotificationRequest: DeviceId names the push device to test and is
+// read only for provider "webpush".
+type SendTestNotificationRequest struct {
+	Provider string `json:"provider"`
+	DeviceId string `json:"deviceId,omitempty"`
+}
+
+func (r SendTestNotificationRequest) Validate() error {
+	fields := providerBlank(nil, r.Provider)
+	if r.Provider == ProviderWebPush {
+		if r.DeviceId == "" {
+			fields = append(fields, errs.FieldError{Key: "deviceId", Message: "This value should not be blank.", Code: errs.CodeIsBlank})
+		} else if _, err := vo.ParseId(r.DeviceId); err != nil {
+			fields = append(fields, errs.FieldError{Key: "deviceId", Message: "This value is not a valid UUID.", Code: errs.CodeInvalidUUID})
+		}
+	}
+	return validationOrNil(fields)
+}
+
+type SendTestNotificationResult struct {
+	Result string `json:"result"`
 }

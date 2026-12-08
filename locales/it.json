@@ -3110,7 +3110,8 @@
       "not_found": "Questa notifica non esiste più.",
       "channel_unsupported": "Questo canale di notifica non è supportato.",
       "device_session_required": "Attivalo nell'app Econumo in cui hai effettuato l'accesso.",
-      "push_unavailable": "Le notifiche push non sono disponibili su questo server."
+      "push_unavailable": "Le notifiche push non sono disponibili su questo server.",
+      "test_not_connected": "Questo canale non è collegato. Collegalo e riprova."
     }
   },
   "emails": {
@@ -3193,6 +3194,10 @@
     },
     "push": {
       "title": "Saldo basso"
+    },
+    "test": {
+      "title": "Notifica di prova",
+      "message": "Questa è una notifica di prova da Econumo."
     },
     "settings": {
       "menu_item": "Notifiche",

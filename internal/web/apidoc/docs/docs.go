@@ -10235,6 +10235,81 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/notification/send-test-notification": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Sends a fixed test message, in the caller's language, through one of the caller's connected channels: \"telegram\" (the chat linked under the current bot) or \"webpush\" (deviceId: one of the caller's active push devices). It ignores the notification hours and the low balance switch, and writes nothing. result is \"sent\" (the provider accepted it), \"unreachable\" (the provider says the destination no longer takes messages) or \"failed\" (any other outcome, a 10-second timeout included). The Inbox and unknown providers are refused with notification.channel_unsupported; a channel the server does not offer with notification.telegram_unavailable or notification.push_unavailable; a destination the caller cannot test (missing, another user's, signed out, expired, needing repair, under another key or bot) with notification.test_not_connected. One test per user at a time and one per destination every 5 seconds (longer when the provider asked to wait), and 10 per window per user; over either, the frozen 429 with Retry-After.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Notification"
+                ],
+                "summary": "Send a test notification",
+                "parameters": [
+                    {
+                        "description": "Send test notification request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.SendTestNotificationRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.SendTestNotificationResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/notification/start-channel-link": {
             "post": {
                 "security": [
@@ -21766,6 +21841,25 @@ const docTemplate = `{
                 },
                 "upcoming": {
                     "description": "Upcoming is the period's projected recurring change of the account not\nyet posted, measured like Spent.",
+                    "type": "string"
+                }
+            }
+        },
+        "model.SendTestNotificationRequest": {
+            "type": "object",
+            "properties": {
+                "deviceId": {
+                    "type": "string"
+                },
+                "provider": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.SendTestNotificationResult": {
+            "type": "object",
+            "properties": {
+                "result": {
                     "type": "string"
                 }
             }

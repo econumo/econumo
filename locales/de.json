@@ -3110,7 +3110,8 @@
       "not_found": "Diese Benachrichtigung existiert nicht mehr.",
       "channel_unsupported": "Dieser Benachrichtigungskanal wird nicht unterstützt.",
       "device_session_required": "Schalten Sie dies in der Econumo-App ein, in der Sie angemeldet sind.",
-      "push_unavailable": "Push-Benachrichtigungen sind auf diesem Server nicht verfügbar."
+      "push_unavailable": "Push-Benachrichtigungen sind auf diesem Server nicht verfügbar.",
+      "test_not_connected": "Dieser Kanal ist nicht verbunden. Verbinden Sie ihn und versuchen Sie es erneut."
     }
   },
   "emails": {
@@ -3193,6 +3194,10 @@
     },
     "push": {
       "title": "Niedriger Kontostand"
+    },
+    "test": {
+      "title": "Testbenachrichtigung",
+      "message": "Dies ist eine Testbenachrichtigung von Econumo."
     },
     "settings": {
       "menu_item": "Benachrichtigungen",

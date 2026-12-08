@@ -280,6 +280,8 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		apponboarding.RateScopeIcons: 20,
 		// The CSV import wizard asks once per parsed file.
 		apptransaction.RateScopeImportColumns: 20,
+		// Each test notification is a message to the user's own phone or chat.
+		appnotification.RateScopeTest: 10,
 		// No per-key cap: the caller of start-login/start-link is anonymous
 		// until the provider answers. The per-IP per-minute cap applies.
 		appoauth.RateScopeOAuthStart: 0,
@@ -297,6 +299,7 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		apponboarding.RateScopeIcons:          true,
 		apponboarding.RateScopeSuggestIcon:    true,
 		apptransaction.RateScopeImportColumns: true,
+		appnotification.RateScopeTest:         true,
 	}
 	// Ceilings per email address across all client IPs, above the per-address-and-IP
 	// limits. Reset and confirm-email take a 6-digit code, so their guess budget stays
@@ -678,6 +681,7 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		WebPushKey:        webPushKey,
 		Desktop:           cfg.Desktop(),
 		AppURL:            cfg.AppURL,
+		Limiter:           authLimiter,
 	})
 	if seams.TelegramBot != nil {
 		notificationSvc.SetBot(*seams.TelegramBot)

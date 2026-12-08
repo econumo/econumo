@@ -3110,7 +3110,8 @@
       "not_found": "This notification no longer exists.",
       "channel_unsupported": "This notification channel is not supported.",
       "device_session_required": "Turn this on in the Econumo app you are signed in to.",
-      "push_unavailable": "Push notifications are not available on this server."
+      "push_unavailable": "Push notifications are not available on this server.",
+      "test_not_connected": "This channel is not connected. Connect it and try again."
     }
   },
   "emails": {
@@ -3193,6 +3194,10 @@
     },
     "push": {
       "title": "Low balance"
+    },
+    "test": {
+      "title": "Test notification",
+      "message": "This is a test notification from Econumo."
     },
     "settings": {
       "menu_item": "Notifications",

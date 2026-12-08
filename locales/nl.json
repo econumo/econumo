@@ -3110,7 +3110,8 @@
       "not_found": "Deze melding bestaat niet meer.",
       "channel_unsupported": "Dit meldingskanaal wordt niet ondersteund.",
       "device_session_required": "Zet dit aan in de Econumo-app waarin u bent ingelogd.",
-      "push_unavailable": "Pushmeldingen zijn niet beschikbaar op deze server."
+      "push_unavailable": "Pushmeldingen zijn niet beschikbaar op deze server.",
+      "test_not_connected": "Dit kanaal is niet gekoppeld. Koppel het en probeer het opnieuw."
     }
   },
   "emails": {
@@ -3193,6 +3194,10 @@
     },
     "push": {
       "title": "Laag saldo"
+    },
+    "test": {
+      "title": "Testmelding",
+      "message": "Dit is een testmelding van Econumo."
     },
     "settings": {
       "menu_item": "Meldingen",
