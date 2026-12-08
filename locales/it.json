@@ -3129,7 +3129,10 @@
       "pairing_not_found": "Questa richiesta di collegamento è scaduta. Collega di nuovo Telegram.",
       "pairing_code_invalid": "Il codice non è corretto.",
       "not_found": "Questa notifica non esiste più.",
-      "channel_unsupported": "Questo canale di notifica non è supportato."
+      "channel_unsupported": "Questo canale di notifica non è supportato.",
+      "device_session_required": "Attivalo nell'app Econumo in cui hai effettuato l'accesso.",
+      "push_unavailable": "Le notifiche push non sono disponibili su questo server.",
+      "test_not_connected": "Questo canale non è collegato. Collegalo e riprova."
     }
   },
   "emails": {
@@ -3210,6 +3213,13 @@
         "dec": "dic"
       }
     },
+    "push": {
+      "title": "Saldo basso"
+    },
+    "test": {
+      "title": "Notifica di prova",
+      "message": "Questa è una notifica di prova da Econumo."
+    },
     "settings": {
       "menu_item": "Notifiche",
       "title": "Notifiche",
@@ -3235,7 +3245,32 @@
       "telegram_disconnect": "Scollega",
       "telegram_disconnect_question": "Scollegare Telegram? Econumo smetterà di inviare notifiche a questa chat.",
       "low_balance": "Saldo basso",
-      "low_balance_hint": "Un conto non può coprire un pagamento in arrivo"
+      "low_balance_hint": "Un conto non può coprire un pagamento in arrivo",
+      "push": "Notifiche push",
+      "push_this_device": "Questo dispositivo",
+      "push_turn_on": "Attiva",
+      "push_turn_off": "Disattiva",
+      "push_on": "Attivo",
+      "push_turn_on_again": "Attiva di nuovo",
+      "push_remove": "Rimuovi",
+      "push_connected_on": "Collegato il {date}",
+      "push_state_signed_out": "Disconnesso",
+      "push_state_expired": "Non raggiungibile",
+      "push_state_repair": "Va riattivato",
+      "push_denied": "Le notifiche sono bloccate per Econumo in questo browser. Consentile nelle impostazioni del browser, poi riprova.",
+      "push_ios_install": "Aggiungi Econumo alla schermata Home per ricevere le notifiche su questo iPhone.",
+      "push_unsupported": "Questo browser non può mostrare notifiche.",
+      "push_checking": "Verifica in corso…",
+      "send_test": "Invia prova",
+      "test_sent": "Prova inviata. Dovrebbe arrivare tra pochi secondi.",
+      "test_unreachable_telegram": "Telegram non riesce a raggiungerti. Controlla di non aver bloccato il bot.",
+      "test_unreachable_push": "Quel dispositivo non è raggiungibile. Disattiva e riattiva le notifiche push su quel dispositivo.",
+      "test_failed": "Impossibile confermare la consegna della prova. Riprova più tardi."
+    },
+    "prompt": {
+      "title": "Ricevi gli avvisi su questo dispositivo",
+      "turn_on": "Attiva",
+      "not_now": "Non ora"
     }
   }
 }

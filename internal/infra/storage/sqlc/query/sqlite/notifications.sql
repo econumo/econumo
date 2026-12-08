@@ -108,6 +108,11 @@ UPDATE notification_deliveries
 SET status = ?, attempts = ?, next_attempt_at = ?, claim_until = NULL, error_kind = ?, sent_at = ?
 WHERE notification_id = ? AND destination_id = ? AND claim_id = ? AND status IN ('sending', 'unknown');
 
+-- name: HoldNotificationDelivery :exec
+-- Only a row still due moves: one rescheduled meanwhile keeps its own time.
+UPDATE notification_deliveries SET next_attempt_at = ?
+WHERE notification_id = ? AND destination_id = ? AND status = 'pending' AND next_attempt_at <= ?;
+
 -- name: ExpireNotificationClaims :exec
 -- The process that held the claim may have sent the message.
 UPDATE notification_deliveries

@@ -80,6 +80,14 @@ const (
 	ReadToken   = "eco_oat_owner-read-token-00000000000000000000000000"
 	ReadTokenID = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
 
+	// Seeded only by a WithWebPush harness (SeedWebPushTokens): the owner's
+	// second session, which sees a device enrolled from the first as not this
+	// session's, and a full-scope PAT, which cannot enrol a device.
+	OwnerToken2     = "eco_ses_owner-seed-token-2-000000000000000000000000"
+	OwnerSession2ID = "55555555-5555-5555-5555-555555555556"
+	OwnerPAT        = "eco_pat_owner-full-token-00000000000000000000000000"
+	OwnerPATID      = "99999999-9999-9999-9999-999999999998"
+
 	// One import link on Txn2 so get-transaction-list pins isImported=1 on a
 	// real row (Txn1 stays 0). SimpleFIN's seeded run below adds a SECOND
 	// link on Txn2 (a bank sync "adopting" a push-created row is exactly the
@@ -284,4 +292,15 @@ func Seed(t testing.TB, db *dbtest.DB) {
 	// above), so unlinking their only identity succeeds.
 	f.Identity(fixture.Identity{ID: "1d000000-0000-0000-0000-000000000001", UserID: GuestID,
 		Provider: "google", Issuer: "https://accounts.google.com", Subject: "guest-google-sub", Email: GuestEmail})
+}
+
+// SeedWebPushTokens adds the owner's second session and full-scope PAT.
+func SeedWebPushTokens(t testing.TB, db *dbtest.DB) {
+	t.Helper()
+	f := fixture.New(t, db).WithCrypto("")
+	exp := ClockTime.Add(appuser.SessionTTL)
+	f.AccessToken(fixture.AccessToken{ID: OwnerSession2ID, UserID: OwnerID, Kind: model.TokenKindSession,
+		TokenHash: appuser.HashAccessToken(OwnerToken2), UserAgent: "apiparity", ExpiresAt: &exp})
+	f.AccessToken(fixture.AccessToken{ID: OwnerPATID, UserID: OwnerID, Kind: model.TokenKindPersonal,
+		TokenHash: appuser.HashAccessToken(OwnerPAT), Name: "Scripts", Scope: string(model.TokenScopeFull)})
 }

@@ -2,12 +2,26 @@ package notification
 
 import (
 	"context"
+	"time"
 
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
-type Message struct{ Text string }
+type Message struct {
+	Text string
+	Push *PushContent
+	// Lifetime is when the delivery stops being worth sending: activation
+	// plus the delivery lifetime, for every provider.
+	Lifetime time.Time
+	// Deadline is the latest the provider may still deliver the message.
+	Deadline time.Time
+}
+
+type PushContent struct {
+	Tag, Title, Body, URL string
+	Expires               int64
+}
 
 // Recipient is the destination a delivery is bound to, as its provider
 // addresses it.
@@ -17,11 +31,11 @@ type Recipient struct {
 	Provider         string
 	Address          string
 	SenderInstanceID string
+	Data             model.DestinationData
 }
 
 // Sender delivers one message through one provider. Its errors are the
-// telegram client's classified sentinels, which decide whether a send is
-// retried.
+// classes in senderr.go, which decide whether a send is retried.
 type Sender interface {
 	Provider() string
 	// SenderInstance is the identity messages go out under (Telegram: the

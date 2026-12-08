@@ -3129,7 +3129,10 @@
       "pairing_not_found": "Dit koppelverzoek is verlopen. Koppel Telegram opnieuw.",
       "pairing_code_invalid": "De code is onjuist.",
       "not_found": "Deze melding bestaat niet meer.",
-      "channel_unsupported": "Dit meldingskanaal wordt niet ondersteund."
+      "channel_unsupported": "Dit meldingskanaal wordt niet ondersteund.",
+      "device_session_required": "Zet dit aan in de Econumo-app waarin u bent ingelogd.",
+      "push_unavailable": "Pushmeldingen zijn niet beschikbaar op deze server.",
+      "test_not_connected": "Dit kanaal is niet gekoppeld. Koppel het en probeer het opnieuw."
     }
   },
   "emails": {
@@ -3210,6 +3213,13 @@
         "dec": "dec"
       }
     },
+    "push": {
+      "title": "Laag saldo"
+    },
+    "test": {
+      "title": "Testmelding",
+      "message": "Dit is een testmelding van Econumo."
+    },
     "settings": {
       "menu_item": "Meldingen",
       "title": "Meldingen",
@@ -3235,7 +3245,32 @@
       "telegram_disconnect": "Ontkoppelen",
       "telegram_disconnect_question": "Telegram ontkoppelen? Econumo stuurt dan geen meldingen meer naar deze chat.",
       "low_balance": "Laag saldo",
-      "low_balance_hint": "Een rekening kan een komende betaling niet dekken"
+      "low_balance_hint": "Een rekening kan een komende betaling niet dekken",
+      "push": "Pushmeldingen",
+      "push_this_device": "Dit apparaat",
+      "push_turn_on": "Inschakelen",
+      "push_turn_off": "Uitschakelen",
+      "push_on": "Aan",
+      "push_turn_on_again": "Opnieuw inschakelen",
+      "push_remove": "Verwijderen",
+      "push_connected_on": "Gekoppeld op {date}",
+      "push_state_signed_out": "Afgemeld",
+      "push_state_expired": "Niet bereikbaar",
+      "push_state_repair": "Moet opnieuw worden ingeschakeld",
+      "push_denied": "Meldingen zijn voor Econumo geblokkeerd in deze browser. Sta ze toe in de browserinstellingen en probeer het daarna opnieuw.",
+      "push_ios_install": "Zet Econumo op uw beginscherm om meldingen te ontvangen op deze iPhone.",
+      "push_unsupported": "Deze browser kan geen meldingen tonen.",
+      "push_checking": "Controleren…",
+      "send_test": "Test versturen",
+      "test_sent": "Test verstuurd. Deze zou binnen enkele seconden moeten aankomen.",
+      "test_unreachable_telegram": "Telegram kan u niet bereiken. Controleer of u de bot niet hebt geblokkeerd.",
+      "test_unreachable_push": "Dat apparaat is niet bereikbaar. Schakel pushmeldingen op dat apparaat uit en weer in.",
+      "test_failed": "Kon niet bevestigen dat de test is afgeleverd. Probeer het later opnieuw."
+    },
+    "prompt": {
+      "title": "Ontvang waarschuwingen op dit apparaat",
+      "turn_on": "Inschakelen",
+      "not_now": "Niet nu"
     }
   }
 }

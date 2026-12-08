@@ -101,7 +101,7 @@ func TestConfirm_LinksTheChatAndSaysConnected(t *testing.T) {
 	if last := sent[len(sent)-1]; last.ChatID != aliceChat || !contains(last.Text, "Connected to Econumo") {
 		t.Fatalf("last message = %+v", last)
 	}
-	st, err := e.svc.GetSettings(ctx, e.alice)
+	st, err := e.svc.GetSettings(ctx, e.alice, e.aliceSes)
 	if err != nil || !tgOf(t, st).Connected || tgOf(t, st).ReconnectNeeded {
 		t.Fatalf("settings = %+v, err %v", tgOf(t, st), err)
 	}
@@ -284,7 +284,7 @@ func TestDisconnect_WorksWithoutToken(t *testing.T) {
 	tokenless := notification.NewService(notification.Deps{
 		Repo: e.repo, Destinations: e.tg.r, Users: e.users, Tx: e.db.TX, Clock: e.clock,
 	})
-	st, err := tokenless.GetSettings(ctx, e.alice)
+	st, err := tokenless.GetSettings(ctx, e.alice, e.aliceSes)
 	if err != nil || tgOf(t, st).Available || !tgOf(t, st).Connected {
 		t.Fatalf("settings = %+v, err %v", tgOf(t, st), err)
 	}
@@ -340,7 +340,7 @@ func TestSettings_ReconnectNeededForAnotherBot(t *testing.T) {
 	ctx := context.Background()
 	e.connect(t, e.alice, e.aliceSes, aliceChat)
 	e.svc.SetBot(telegram.Bot{ID: tgBot.ID + 1, Username: "new_bot"})
-	st, err := e.svc.GetSettings(ctx, e.alice)
+	st, err := e.svc.GetSettings(ctx, e.alice, e.aliceSes)
 	if err != nil || !tgOf(t, st).Connected || !tgOf(t, st).ReconnectNeeded {
 		t.Fatalf("settings = %+v, err %v", tgOf(t, st), err)
 	}

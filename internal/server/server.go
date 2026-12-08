@@ -8,6 +8,7 @@ package server
 
 import (
 	"context"
+	"crypto/ecdsa"
 	"database/sql"
 	"fmt"
 	"log/slog"
@@ -61,6 +62,7 @@ import (
 	"github.com/econumo/econumo/internal/infra/ratelimit"
 	"github.com/econumo/econumo/internal/infra/storage/backend"
 	"github.com/econumo/econumo/internal/infra/telegram"
+	"github.com/econumo/econumo/internal/infra/webpush"
 	applabel "github.com/econumo/econumo/internal/label"
 	handlerlabel "github.com/econumo/econumo/internal/label/api"
 	labelmcp "github.com/econumo/econumo/internal/label/mcp"
@@ -158,6 +160,15 @@ type Seams struct {
 	// so tests can connect a chat without the network or the worker.
 	Telegram    telegram.Client
 	TelegramBot *telegram.Bot
+	// WebPush replaces the push client (nil = the real client when a VAPID
+	// key is configured, outside desktop mode) and WebPushKey the VAPID key
+	// (nil = the configured one).
+	WebPush    webpush.Client
+	WebPushKey *ecdsa.PrivateKey
+	// NotificationDestinations, when set, wraps the notification destination
+	// repository, so a test can fail or pause a write inside the request's
+	// own transaction.
+	NotificationDestinations func(appnotification.DestinationRepository) appnotification.DestinationRepository
 }
 
 type Workers struct {
@@ -269,6 +280,8 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		apponboarding.RateScopeIcons: 20,
 		// The CSV import wizard asks once per parsed file.
 		apptransaction.RateScopeImportColumns: 20,
+		// Each test notification is a message to the user's own phone or chat.
+		appnotification.RateScopeTest: 10,
 		// No per-key cap: the caller of start-login/start-link is anonymous
 		// until the provider answers. The per-IP per-minute cap applies.
 		appoauth.RateScopeOAuthStart: 0,
@@ -286,6 +299,7 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		apponboarding.RateScopeIcons:          true,
 		apponboarding.RateScopeSuggestIcon:    true,
 		apptransaction.RateScopeImportColumns: true,
+		appnotification.RateScopeTest:         true,
 	}
 	// Ceilings per email address across all client IPs, above the per-address-and-IP
 	// limits. Reset and confirm-email take a 6-digit code, so their guess budget stays
@@ -638,10 +652,23 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	if telegramClient == nil && cfg.Notify.Telegram() {
 		telegramClient = telegram.New(cfg.Notify.TelegramToken, nil, "")
 	}
+	webPushKey := seams.WebPushKey
+	if webPushKey == nil {
+		webPushKey = cfg.Notify.WebPushKey
+	}
+	webPushClient := seams.WebPush
+	// ECONUMO_URL is the VAPID subject; config requires it with a key.
+	if webPushClient == nil && cfg.Notify.WebPush() && !cfg.Desktop() && cfg.AppURL != "" {
+		webPushClient = webpush.New(webpush.NewSigner(webPushKey, cfg.AppURL, clk.Now), clk.Now)
+	}
 	notificationNames := NewNotificationNames(payeeRepo, categoryRepo, accountRepo, accountSvc)
+	var notificationDestinations appnotification.DestinationRepository = notificationrepo.NewDestinationRepo(cfg.DatabaseDriver, txm)
+	if seams.NotificationDestinations != nil {
+		notificationDestinations = seams.NotificationDestinations(notificationDestinations)
+	}
 	notificationSvc := appnotification.NewService(appnotification.Deps{
 		Repo:              notificationrepo.NewRepo(cfg.DatabaseDriver, txm),
-		Destinations:      notificationrepo.NewDestinationRepo(cfg.DatabaseDriver, txm),
+		Destinations:      notificationDestinations,
 		Users:             NewNotificationUsers(userSvc, userRepo),
 		Accounts:          NewNotificationAccounts(accountRepo, accountSvc, currencyLookup),
 		Transactions:      NewNotificationTransactions(transactionRepo, notificationNames),
@@ -650,7 +677,11 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		Clock:             clk,
 		TelegramAvailable: telegramClient != nil,
 		TelegramClient:    telegramClient,
+		WebPush:           webPushClient,
+		WebPushKey:        webPushKey,
+		Desktop:           cfg.Desktop(),
 		AppURL:            cfg.AppURL,
+		Limiter:           authLimiter,
 	})
 	if seams.TelegramBot != nil {
 		notificationSvc.SetBot(*seams.TelegramBot)

@@ -30,7 +30,7 @@ func Check(t *testing.T, newDB func(testing.TB) *dbtest.DB) {
 		for _, sc := range apiparity.Catalogue() {
 			t.Run(sc.Name, func(t *testing.T) {
 				t.Parallel()
-				h, _ := watch(t, newDB(t))
+				h, _ := watch(t, newDB(t), sc.HarnessOptions()...)
 				h.Replay(t, sc.Calls())
 			})
 		}
@@ -70,9 +70,9 @@ func Check(t *testing.T, newDB func(testing.TB) *dbtest.DB) {
 
 // watch installs the per-request check and returns the set of request labels
 // that changed some pre-existing account's transaction data.
-func watch(t *testing.T, db *dbtest.DB) (*apiparity.Harness, map[string]bool) {
+func watch(t *testing.T, db *dbtest.DB, opts ...apiparity.HarnessOption) (*apiparity.Harness, map[string]bool) {
 	t.Helper()
-	h := apiparity.NewHarness(t, db)
+	h := apiparity.NewHarness(t, db, opts...)
 	changed := map[string]bool{}
 	var before map[string]accountState
 	h.Observe = func(t *testing.T, phase, label string) {

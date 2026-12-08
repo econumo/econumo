@@ -358,16 +358,20 @@ func (s *Service) apply(ctx context.Context, userID vo.Id, now time.Time, view r
 	return nil
 }
 
-// createDeliveries binds a delivery to each destination of the
-// installation's provider the user holds at promotion, whatever sender
-// instance it was verified with: the dispatcher checks the instance at claim
-// time, so a bot still unknown at startup never drops a warning.
+// createDeliveries binds a delivery to each destination the user holds of
+// every offered provider at promotion, whatever sender instance it was
+// verified with: the dispatcher checks the instance at claim time, so a bot
+// still unknown at startup never drops a warning.
 func (s *Service) createDeliveries(ctx context.Context, n *model.Notification, now time.Time) error {
-	dests, err := s.destinations.Destinations(ctx, n.UserID, s.provider)
+	providers := s.Providers()
+	if len(providers) == 0 {
+		return nil
+	}
+	refs, err := s.destinations.DestinationRefs(ctx, n.UserID, providers)
 	if err != nil {
 		return err
 	}
-	for _, d := range dests {
+	for _, d := range refs {
 		if err := s.repo.InsertDelivery(ctx, model.Delivery{
 			NotificationID: n.ID, DestinationID: d.ID, Provider: d.Provider,
 			Status: model.DeliveryPending, NextAttemptAt: now,

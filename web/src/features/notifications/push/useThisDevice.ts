@@ -1,0 +1,88 @@
+import { useCallback, useEffect, useState } from 'react'
+import { toast } from 'sonner'
+import i18n from '@/app/i18n'
+import type { WebPushChannelDto } from '@/api/dto/notification'
+import { METRICS, trackEvent } from '@/lib/metrics'
+import { turnOffPush, turnOnPush } from './operations'
+import { readPushState } from './store'
+import { pushSupport, workerSupportsPush } from './support'
+import { usePushContext } from './usePushContext'
+
+export function useThisDevice(channel: WebPushChannelDto | null | undefined, refresh: () => Promise<void>) {
+  const ctx = usePushContext()
+  const [workerOk, setWorkerOk] = useState<boolean | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [denied, setDenied] = useState(false)
+  const [, rerender] = useState(0)
+  const support = pushSupport()
+
+  useEffect(() => {
+    if (support !== 'supported') {
+      return
+    }
+    let live = true
+    let latest = 0
+    const check = () => {
+      const run = ++latest
+      void workerSupportsPush().then((ok) => {
+        if (live && run === latest) setWorkerOk(ok)
+      })
+    }
+    check()
+    // the first visit after a deploy is still controlled by the old worker, which never answers;
+    // the new one takes over seconds later
+    const container = navigator.serviceWorker as ServiceWorkerContainer | undefined
+    container?.addEventListener('controllerchange', check)
+    return () => {
+      live = false
+      container?.removeEventListener('controllerchange', check)
+    }
+  }, [support])
+
+  const state = ctx ? readPushState(ctx.userId) : {}
+  const remembered = state.remembered
+  const on = !!remembered && !!channel?.devices.some((d) => d.id === remembered.deviceId && d.state === 'active' && d.thisSession)
+  const permission: NotificationPermission | 'none' = typeof Notification === 'undefined' ? 'none' : Notification.permission
+
+  const settle = useCallback(async () => {
+    await refresh()
+    rerender((n) => n + 1)
+  }, [refresh])
+
+  // requestPermission must run inside the click itself: a prompt after an await is refused as not user-initiated
+  const turnOn = () => {
+    if (!ctx || busy) {
+      return
+    }
+    const asked = Notification.requestPermission()
+    setBusy(true)
+    setDenied(false)
+    void turnOnPush(ctx, asked)
+      .then((result) => {
+        if (result === 'denied') setDenied(true)
+        if (result === 'failed') toast.error(i18n.t('common.app.error'))
+        if (result === 'on') trackEvent(METRICS.NOTIFICATION_CHANNEL_CONNECT, { provider: 'webpush' })
+      })
+      .catch(() => toast.error(i18n.t('common.app.error')))
+      .finally(() => {
+        setBusy(false)
+        void settle()
+      })
+  }
+
+  const turnOff = () => {
+    if (!ctx || busy) {
+      return
+    }
+    setBusy(true)
+    void turnOffPush(ctx)
+      .then(() => trackEvent(METRICS.NOTIFICATION_CHANNEL_DISCONNECT, { provider: 'webpush' }))
+      .catch(() => toast.error(i18n.t('common.app.error')))
+      .finally(() => {
+        setBusy(false)
+        void settle()
+      })
+  }
+
+  return { ctx, support, workerOk, on, remembered, pending: state.pending, pendingRemoval: state.pendingRemoval, permission, busy, denied, turnOn, turnOff, settle, setBusy }
+}

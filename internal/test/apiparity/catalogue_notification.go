@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/econumo/econumo/internal/config"
+	"github.com/econumo/econumo/internal/infra/webpush"
 	"github.com/econumo/econumo/internal/model"
 	notificationrepo "github.com/econumo/econumo/internal/notification/repo"
 	"github.com/econumo/econumo/internal/shared/vo"
@@ -195,6 +197,155 @@ func init() {
 			{Label: "get-notification-list-after-dismiss", Method: "GET", Path: "/api/v1/notification/get-notification-list", Auth: "owner", Body: map[string]any{}},
 			{Label: "err:dismiss-notification-readonly-unknown", Method: "POST", Path: "/api/v1/notification/dismiss-notification", Auth: "readonly",
 				Body: map[string]any{"id": parityOwnerWarningID}},
+		}
+	}})
+}
+
+// Fixed subscription keys of the parity browsers: a P-256 point and a 16-byte
+// auth secret, so the device rows are the same on every run.
+const (
+	parityP256dh      = "BK_TSrrd5Zc9pqHjDD7ytjeN8RroFNGiqTJO2Y61Iw648MHhwhbmhaqRo0UU_J21O4_VUk0FRFUoh5SYQG9MbSg"
+	parityP256dhOther = "BBLRdbP-qP74B6xbGIk1cgfjLVYwOIabTDRZmmlfMgnEIoUNAojlF_eF-tjn2Ms_QOCZvbu0QZ7ypxHKwVEI-Hk"
+	parityPushAuth    = "Z2w-SBmGd4xMnOL2WqmbFw"
+	parityEndpoint    = "https://fcm.googleapis.com/fcm/send/apiparity-"
+)
+
+// notification_push_devices: with web push offered, get-settings lists the
+// webpush entry with the VAPID public key; a device enrolled from one session
+// is listed as not this session's from another; a stale public key answers
+// keyChanged, another user's endpoint taken, and a replaced device that is
+// not the caller's replacedGone; another user's device id is removed as a
+// no-op; the owner's removal drops it from the list; a readonly user enrols
+// and removes (allowlisted, never 402); a PAT cannot enrol but can remove.
+func init() {
+	register(Scenario{Name: "notification_push_devices", WebPush: true, Calls: func() []Call {
+		key, err := config.ParseWebPushKey(ParityVAPIDKey)
+		if err != nil {
+			panic(err)
+		}
+		pub := webpush.PublicKeyB64(key)
+		add := func(n, label, publicKey, p256dh string, replaces *string) map[string]any {
+			body := map[string]any{
+				"provider": model.ProviderWebPush, "publicKey": publicKey, "label": label,
+				"subscription": map[string]any{"endpoint": parityEndpoint + n,
+					"keys": map[string]any{"p256dh": p256dh, "auth": parityPushAuth}},
+			}
+			if replaces != nil {
+				body["replaces"] = replaces
+			}
+			return body
+		}
+		remove := func(id *string) map[string]any {
+			return map[string]any{"provider": model.ProviderWebPush, "deviceId": id}
+		}
+		const (
+			addPath    = "/api/v1/notification/add-channel-device"
+			removePath = "/api/v1/notification/remove-channel-device"
+			settings   = "/api/v1/notification/get-settings"
+		)
+		var ownerDevice, guestDevice, readonlyDevice, patDevice string
+		return []Call{
+			{Label: "get-settings-push-on", Method: "GET", Path: settings, Auth: "owner", Body: map[string]any{}},
+			{Label: "add-channel-device", Method: "POST", Path: addPath, Auth: "owner",
+				Body: add("1", "Firefox on Linux", pub, parityP256dh, nil), CaptureIDInto: &ownerDevice, CapturePath: "data.device.id"},
+			{Label: "get-settings-this-session", Method: "GET", Path: settings, Auth: "owner", Body: map[string]any{}},
+			{Label: "get-settings-other-session", Method: "GET", Path: settings, Auth: "owner2", Body: map[string]any{}},
+			{Label: "add-channel-device-repeat", Method: "POST", Path: addPath, Auth: "owner",
+				Body: add("1", "Firefox on Linux", pub, parityP256dh, nil)},
+			{Label: "add-channel-device-key-changed", Method: "POST", Path: addPath, Auth: "owner",
+				Body: add("1", "Firefox on Linux", "BOldKeyOldKeyOldKey", parityP256dh, nil)},
+			{Label: "add-channel-device-guest", Method: "POST", Path: addPath, Auth: "guest",
+				Body: add("2", "Safari on iPhone", pub, parityP256dhOther, nil), CaptureIDInto: &guestDevice, CapturePath: "data.device.id"},
+			{Label: "add-channel-device-taken", Method: "POST", Path: addPath, Auth: "owner",
+				Body: add("2", "Chrome on Android", pub, parityP256dh, nil)},
+			{Label: "add-channel-device-replaced-gone", Method: "POST", Path: addPath, Auth: "owner",
+				Body: add("3", "Chrome on Android", pub, parityP256dh, &guestDevice)},
+			{Label: "remove-channel-device-foreign", Method: "POST", Path: removePath, Auth: "guest", Body: remove(&ownerDevice)},
+			{Label: "get-settings-after-foreign-remove", Method: "GET", Path: settings, Auth: "owner", Body: map[string]any{}},
+			{Label: "remove-channel-device", Method: "POST", Path: removePath, Auth: "owner", Body: remove(&ownerDevice)},
+			{Label: "get-settings-after-remove", Method: "GET", Path: settings, Auth: "owner", Body: map[string]any{}},
+			{Label: "err:add-channel-device-blank", Method: "POST", Path: addPath, Auth: "owner", Body: map[string]any{}},
+			{Label: "err:remove-channel-device-blank", Method: "POST", Path: removePath, Auth: "owner", Body: map[string]any{}},
+			{Label: "add-channel-device-readonly", Method: "POST", Path: addPath, Auth: "readonly",
+				Body: add("4", "Edge on Windows", pub, parityP256dh, nil), CaptureIDInto: &readonlyDevice, CapturePath: "data.device.id"},
+			{Label: "remove-channel-device-readonly", Method: "POST", Path: removePath, Auth: "readonly", Body: remove(&readonlyDevice)},
+			{Label: "err:add-channel-device-pat", Method: "POST", Path: addPath, Auth: "pat",
+				Body: add("5", "Script", pub, parityP256dh, nil)},
+			{Label: "add-channel-device-for-pat", Method: "POST", Path: addPath, Auth: "owner",
+				Body: add("5", "Firefox on Linux", pub, parityP256dh, nil), CaptureIDInto: &patDevice, CapturePath: "data.device.id"},
+			{Label: "remove-channel-device-pat", Method: "POST", Path: removePath, Auth: "pat", Body: remove(&patDevice)},
+			{Label: "get-settings-after-pat-remove", Method: "GET", Path: settings, Auth: "owner", Body: map[string]any{}},
+		}
+	}})
+}
+
+// seedTelegramChats stands in for confirmed links: the owner's and the
+// readonly user's chats under the parity bot.
+func seedTelegramChats(t *testing.T, h *Harness) {
+	t.Helper()
+	repo := notificationrepo.NewDestinationRepo(h.db.Engine, h.db.TX)
+	for _, c := range []struct{ id, user, chat string }{
+		{"40000000-0000-4000-8000-00000000c001", OwnerID, "5001"},
+		{"40000000-0000-4000-8000-00000000c003", ReadonlyID, "5003"},
+	} {
+		if err := repo.ConnectDestination(context.Background(), model.Destination{
+			ID: vo.MustParseId(c.id), UserID: vo.MustParseId(c.user), Provider: model.ProviderTelegram,
+			Address: c.chat, SenderInstanceID: strconv.FormatInt(ParityBot.ID, 10), DisplayName: "Parity Chat", ConnectedAt: ClockTime,
+		}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// notification_test_send: a test to the owner's Telegram chat and to a push
+// device is sent; a second test to the same chat at once is refused with the
+// frozen 429 (the harness clock does not move); a full-scope PAT tests a
+// device; a device the caller cannot test, the Inbox, an unknown provider and
+// malformed bodies are refused; a readonly caller tests their chat (the route
+// is on the read-only allowlist) and a read-scoped token is refused.
+func init() {
+	register(Scenario{Name: "notification_test_send", Telegram: true, WebPush: true, Calls: func() []Call {
+		key, err := config.ParseWebPushKey(ParityVAPIDKey)
+		if err != nil {
+			panic(err)
+		}
+		pub := webpush.PublicKeyB64(key)
+		add := func(n, label string) map[string]any {
+			return map[string]any{
+				"provider": model.ProviderWebPush, "publicKey": pub, "label": label,
+				"subscription": map[string]any{"endpoint": parityEndpoint + "test-" + n,
+					"keys": map[string]any{"p256dh": parityP256dh, "auth": parityPushAuth}},
+			}
+		}
+		push := func(id *string) map[string]any {
+			return map[string]any{"provider": model.ProviderWebPush, "deviceId": id}
+		}
+		tg := map[string]any{"provider": model.ProviderTelegram}
+		const (
+			path    = "/api/v1/notification/send-test-notification"
+			addPath = "/api/v1/notification/add-channel-device"
+		)
+		var ownerDevice, secondDevice string
+		missing := "01900000-0000-7000-8000-00000000c002"
+		return []Call{
+			{Label: "send-test-notification-telegram", Method: "POST", Path: path, Auth: "owner", Body: tg, Setup: seedTelegramChats},
+			{Label: "err:send-test-notification-too-soon", Method: "POST", Path: path, Auth: "owner", Body: tg},
+			{Label: "add-channel-device", Method: "POST", Path: addPath, Auth: "owner",
+				Body: add("1", "Firefox on Linux"), CaptureIDInto: &ownerDevice, CapturePath: "data.device.id"},
+			{Label: "send-test-notification-webpush", Method: "POST", Path: path, Auth: "owner", Body: push(&ownerDevice)},
+			{Label: "add-channel-device-second-session", Method: "POST", Path: addPath, Auth: "owner2",
+				Body: add("2", "Safari on iPhone"), CaptureIDInto: &secondDevice, CapturePath: "data.device.id"},
+			{Label: "send-test-notification-pat", Method: "POST", Path: path, Auth: "pat", Body: push(&secondDevice)},
+			{Label: "err:send-test-notification-not-connected", Method: "POST", Path: path, Auth: "owner", Body: push(&missing)},
+			{Label: "err:send-test-notification-inbox", Method: "POST", Path: path, Auth: "owner", Body: map[string]any{"provider": "inbox"}},
+			{Label: "err:send-test-notification-unknown", Method: "POST", Path: path, Auth: "owner", Body: map[string]any{"provider": "carrier-pigeon"}},
+			{Label: "err:send-test-notification-blank", Method: "POST", Path: path, Auth: "owner", Body: map[string]any{}},
+			{Label: "err:send-test-notification-device-blank", Method: "POST", Path: path, Auth: "owner",
+				Body: map[string]any{"provider": model.ProviderWebPush}},
+			{Label: "err:send-test-notification-device-invalid", Method: "POST", Path: path, Auth: "owner",
+				Body: map[string]any{"provider": model.ProviderWebPush, "deviceId": "not-a-uuid"}},
+			{Label: "send-test-notification-readonly", Method: "POST", Path: path, Auth: "readonly", Body: tg},
+			{Label: "err:send-test-notification-read-scope", Method: "POST", Path: path, Auth: "read", Body: tg},
 		}
 	}})
 }

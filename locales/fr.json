@@ -3129,7 +3129,10 @@
       "pairing_not_found": "Cette demande de connexion a expiré. Connectez Telegram à nouveau.",
       "pairing_code_invalid": "Le code est incorrect.",
       "not_found": "Cette notification n'existe plus.",
-      "channel_unsupported": "Ce canal de notification n'est pas pris en charge."
+      "channel_unsupported": "Ce canal de notification n'est pas pris en charge.",
+      "device_session_required": "Activez cette option dans l'application Econumo sur laquelle vous êtes connecté.",
+      "push_unavailable": "Les notifications push ne sont pas disponibles sur ce serveur.",
+      "test_not_connected": "Ce canal n'est pas connecté. Connectez-le et réessayez."
     }
   },
   "emails": {
@@ -3210,6 +3213,13 @@
         "dec": "décembre"
       }
     },
+    "push": {
+      "title": "Solde bas"
+    },
+    "test": {
+      "title": "Notification de test",
+      "message": "Ceci est une notification de test d'Econumo."
+    },
     "settings": {
       "menu_item": "Notifications",
       "title": "Notifications",
@@ -3235,7 +3245,32 @@
       "telegram_disconnect": "Déconnecter",
       "telegram_disconnect_question": "Déconnecter Telegram ? Econumo n'enverra plus de notifications à ce chat.",
       "low_balance": "Solde bas",
-      "low_balance_hint": "Un compte ne peut pas couvrir un paiement à venir"
+      "low_balance_hint": "Un compte ne peut pas couvrir un paiement à venir",
+      "push": "Notifications push",
+      "push_this_device": "Cet appareil",
+      "push_turn_on": "Activer",
+      "push_turn_off": "Désactiver",
+      "push_on": "Activé",
+      "push_turn_on_again": "Réactiver",
+      "push_remove": "Retirer",
+      "push_connected_on": "Connecté le {date}",
+      "push_state_signed_out": "Déconnecté",
+      "push_state_expired": "Injoignable",
+      "push_state_repair": "À réactiver",
+      "push_denied": "Les notifications sont bloquées pour Econumo dans ce navigateur. Autorisez-les dans les réglages du navigateur, puis réessayez.",
+      "push_ios_install": "Ajoutez Econumo à votre écran d'accueil pour recevoir des notifications sur cet iPhone.",
+      "push_unsupported": "Ce navigateur ne peut pas afficher de notifications.",
+      "push_checking": "Vérification…",
+      "send_test": "Envoyer un test",
+      "test_sent": "Test envoyé. Il devrait arriver dans quelques secondes.",
+      "test_unreachable_telegram": "Telegram ne parvient pas à vous joindre. Vérifiez que vous n'avez pas bloqué le bot.",
+      "test_unreachable_push": "L'appareil est injoignable. Désactivez puis réactivez les notifications push sur cet appareil-là.",
+      "test_failed": "Impossible de confirmer la livraison du test. Réessayez plus tard."
+    },
+    "prompt": {
+      "title": "Recevez des alertes sur cet appareil",
+      "turn_on": "Activer",
+      "not_now": "Pas maintenant"
     }
   }
 }

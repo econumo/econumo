@@ -27,7 +27,7 @@ export interface ChannelPendingLinkDto {
 /** every channel entry: the provider decides the rest of its fields */
 export interface NotificationChannelBaseDto {
   provider: string
-  /** toggle: switched with update-settings; link: connected through the *-channel-link routes */
+  /** toggle: switched with update-settings; link: connected through the *-channel-link routes; device: enrolled per browser */
   kind: string
 }
 
@@ -52,8 +52,49 @@ export interface TelegramChannelDto extends NotificationChannelBaseDto {
   pending: ChannelPendingLinkDto | null
 }
 
+export interface PushDeviceDto {
+  id: Id
+  label: string
+  connectedAt: string
+  state: 'active' | 'signedOut' | 'expired' | 'repair'
+  /** the device row this browser session was enrolled as */
+  thisSession: boolean
+}
+
+export interface WebPushChannelDto extends NotificationChannelBaseDto {
+  provider: 'webpush'
+  kind: 'device'
+  available: boolean
+  /** base64url VAPID key; empty unless push is offered */
+  publicKey: string
+  devices: PushDeviceDto[]
+}
+
+export interface AddChannelDeviceBody {
+  provider: 'webpush'
+  publicKey: string
+  subscription: { endpoint: string; keys: { p256dh: string; auth: string } }
+  label: string
+  replaces?: Id
+}
+
+export type AddChannelDeviceResult =
+  | { result: 'ok'; device: PushDeviceDto }
+  | { result: 'keyChanged' | 'taken' | 'replacedGone' }
+
+/** deviceId names the push device and is read only for webpush */
+export interface SendTestNotificationBody {
+  provider: 'telegram' | 'webpush'
+  deviceId?: Id
+}
+
+/** unreachable: the provider says the destination no longer takes messages; failed: any other outcome */
+export interface SendTestNotificationResult {
+  result: 'sent' | 'unreachable' | 'failed'
+}
+
 /** a provider this build does not know yet arrives as the base shape and is not shown */
-export type NotificationChannelDto = InboxChannelDto | TelegramChannelDto | NotificationChannelBaseDto
+export type NotificationChannelDto = InboxChannelDto | TelegramChannelDto | WebPushChannelDto | NotificationChannelBaseDto
 
 export interface NotificationSettingsDto {
   range: NotificationRangeDto

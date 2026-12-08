@@ -8,6 +8,7 @@ import { useUiStore } from '@/app/uiStore'
 import { Button } from '@/components/ui/button'
 import type { AccountPageState } from '@/features/accounts/AccountPage'
 import { useCurrencies } from '@/features/currencies/queries'
+import { PushPromptCard } from '@/features/notifications/PushPromptCard'
 import { useDismissNotification } from '@/features/notifications/queries'
 import { useRecurring } from '@/features/recurring/queries'
 import { useOnline } from '@/hooks/useOnline'
@@ -67,6 +68,7 @@ export function LowBalanceSection({ items }: { items: NotificationDto[] }) {
 
   return (
     <div className="flex flex-col gap-2">
+      {items.length > 0 ? <PushPromptCard /> : null}
       {items.map((n) => {
         const currency = currencies?.find((c) => c.id === n.currencyId)
         // until the list answers a recurring row cannot tell its editor from the account page

@@ -111,7 +111,7 @@ func TestNotificationDispatch_ProjectsFromOneSnapshot(t *testing.T) {
 		Tx:           e.db.TX, TelegramAvailable: true, TelegramClient: client,
 	})
 	svc.SetBot(bot)
-	if err := svc.DispatchOnce(ctx, time.Date(2026, 12, 5, 10, 6, 0, 0, e.loc), e.fence); err != nil {
+	if err := svc.DispatchOnce(ctx, model.ProviderTelegram, time.Date(2026, 12, 5, 10, 6, 0, 0, e.loc), appnotification.LeaseHold{Generation: 1, Fence: e.fence}); err != nil {
 		t.Fatal(err)
 	}
 	if txs.armed {
