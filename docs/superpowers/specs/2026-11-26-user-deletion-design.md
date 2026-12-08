@@ -437,9 +437,43 @@ their timestamps, which is what the billing cursor needs.
 
 The set of budgets is read before it is locked, so it is read AGAIN once the locks are held;
 a budget that joined in that window (a shared budget cloned meanwhile) makes the wipe stop
-before it changes anything. That, a deadlock and a serialization failure all end the same
-way: the transaction rolls back and the user stays marked for the next pass or the next
-`user:delete`.
+before it changes anything. That ends the attempt: the transaction rolls back and the user
+stays marked for the next pass or the next `user:delete`.
+
+### The wipe yields (added 2026-12-08)
+
+Ordinary writers lock the rows the wipe needs in orders that do not agree with each other
+(the import queue takes its link and then writes on the account; `ApplyRule`, the AI
+assignment, `DeleteTransaction` and a transaction edit take the transaction row and move the
+account's revision only at their commit; `LinkAccount` writes the account mapping before it
+locks the queued links), so no single wipe order fits them all. Instead, on PostgreSQL, a
+top-level wipe backs out when it has to wait, and tries again:
+
+- Right after the global wipe lock (so wipes still queue behind each other under the
+  session's own settings), the wipe transaction runs `SET LOCAL lock_timeout = '400ms'`.
+  Every later lock wait of the attempt, row locks inside foreign-key cascades included,
+  fails after 400 ms with SQLSTATE 55P03, and the attempt rolls back whole. 400 ms is below
+  PostgreSQL's default one-second `deadlock_timeout`, so in a lock cycle the wipe usually
+  times out before the detector picks a victim.
+- `Wipe` retries the whole transaction on 55P03, 40P01 (deadlock) or 40001 (serialization
+  failure) only, at most 4 attempts, waiting about 200 ms, 600 ms and 1.5 s (with jitter)
+  between them outside any transaction. Each attempt re-takes the locks and re-reads the
+  mark, so a mark cancelled meanwhile ends `not_marked` and a household release
+  `released`. Any other error, an ambiguous connection or commit error included, is
+  returned at once. Each retried attempt logs one WARN `deletion: wipe will retry`
+  (`user_id`, `attempt`, `err_type`).
+- When the attempts run out, the error is returned as before: the daily pass records the
+  user as failed (`err_type` = `sqlstate 55P03` or similar), goes on with the next user and
+  tries again at its next run; `user:delete` prints the error and can be rerun.
+- The `deleted` audit row, the `/admin/deleted-users` feed and the revision writes come from
+  the one attempt that committed; the deleted notice is sent once, after that commit.
+- A wipe nested in a caller's transaction, the desktop schedule path and SQLite make one
+  attempt and set nothing.
+
+These are best-effort guarantees. The other transaction can still occasionally be the one
+PostgreSQL aborts (it may have waited longer than the wipe, so its detector fires first, or
+a deployment may lower `deadlock_timeout`), and a writer that commits per row (`ApplyRule`)
+or pins its idempotency key may not replay cleanly.
 
 ### Steps
 
@@ -512,7 +546,10 @@ way: the transaction rolls back and the user stays marked for the next pass or t
    by age, 90 days and 10 minutes, so no foreign key and no SQLite table rebuild was added
    for it); `applied_category_id`, `applied_payee_id`,
    `applied_tag_id`, `applied_rule_id` on other users' import links that point at the user's
-   entities. OAuth apps the user owns are deleted through the authserver's existing delete
+   entities. One exception is accepted: a partner's tap skipped by the user's rule (rules are
+   the account owner's) and committed after this clear keeps that rule's id in
+   `applied_rule_id`. It is harmless: an owner deleting a rule leaves the same, and no reader
+   needs the rule to exist. OAuth apps the user owns are deleted through the authserver's existing delete
    path, which revokes the access tokens of every grant: on an upgraded database an app can
    have grants of OTHER users (migration `20261108000000` gave each app to its earliest
    grantee), the cascade would drop those grants, and their issued bearers, which have no
@@ -555,11 +592,9 @@ way: the transaction rolls back and the user stays marked for the next pass or t
    Besides the wipe, an email change also holds the users row at `FOR UPDATE` strength (the
    unique index on `users.email`), so it and a reconcile can briefly wait on each other; it
    takes no notification row, so there is no cycle.
-   What remains, accepted: the multi-row delivery updates (row order inside one
-   statement) and the daily purge (stale candidates first) can still meet the wipe in the
-   opposite order. Each existed before through the cascade, costs one retried transaction (the
-   daily pass retries a failed wipe; `user:delete` is rerun), and cannot be removed here
-   without changing the notification feature's own lock order.
+   What remains (the multi-row delivery updates, whose row order inside one statement can
+   differ from the wipe's, and the daily purge's stale-candidate delete) is covered by the
+   wipe backing out and retrying (see "The wipe yields").
 10. Rows of other users that pointed at the user's categories, payees or tags are left with
     those fields empty by the existing `SET NULL`. A test asserts every other user's account
     balance at every date is unchanged by the wipe.

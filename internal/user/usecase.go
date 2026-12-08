@@ -63,6 +63,7 @@ type Service struct {
 	deletionRequests      DeletionRequests
 	deletionCfg           DeletionConfig
 	deletionSender        *mailer.DeletionSender
+	wipeRetrySleep        func(ctx context.Context, d time.Duration) error
 	wiper                 DataWiper
 	txState               TxState
 }
@@ -174,6 +175,11 @@ func (s *Service) SetDeletion(store DeletionStore, audit AuditLog, requests Dele
 	s.audit = audit
 	s.deletionRequests = requests
 	s.deletionCfg = cfg
+}
+
+// SetWipeRetrySleep replaces the wait between wipe attempts (tests).
+func (s *Service) SetWipeRetrySleep(f func(ctx context.Context, d time.Duration) error) {
+	s.wipeRetrySleep = f
 }
 
 func (s *Service) SetDeletionSender(sender *mailer.DeletionSender) { s.deletionSender = sender }

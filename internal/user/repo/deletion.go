@@ -42,6 +42,7 @@ type deletionQuerier interface {
 	DeleteUserByID(ctx context.Context, db backend.DBTX, id string) (int64, error)
 	LockUserRowForWipe(ctx context.Context, db backend.DBTX, id string) error
 	LockDeletionWipes(ctx context.Context, db backend.DBTX) error
+	BoundWipeLockWaits(ctx context.Context, db backend.DBTX) (bool, error)
 
 	InsertUserAudit(ctx context.Context, db backend.DBTX, p auditInsertParams) (int64, error)
 	ListUserAuditByEmailHash(ctx context.Context, db backend.DBTX, hash string) ([]auditRow, error)
@@ -177,6 +178,10 @@ func (r *DeletionRepo) LockRowForWipe(ctx context.Context, userID vo.Id) error {
 
 func (r *DeletionRepo) LockWipes(ctx context.Context) error {
 	return r.q.LockDeletionWipes(ctx, r.db(ctx))
+}
+
+func (r *DeletionRepo) BoundWipeLockWaits(ctx context.Context) (bool, error) {
+	return r.q.BoundWipeLockWaits(ctx, r.db(ctx))
 }
 
 func (r *DeletionRepo) ConnectedUserIDs(ctx context.Context, userID vo.Id) ([]vo.Id, error) {

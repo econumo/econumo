@@ -127,3 +127,15 @@ func (deletionPgsqlQuerier) GetUserDeletionRequestByUser(ctx context.Context, db
 	row, err := pgsqlgen.New(db).GetUserDeletionRequestByUser(ctx, userID)
 	return deletionRequestRow(row), err
 }
+
+// wipeLockTimeout bounds each lock wait of a wipe. It is below PostgreSQL's
+// default one-second deadlock_timeout, so in a lock cycle the wipe usually
+// backs out (and retries) before the detector aborts the other transaction.
+const wipeLockTimeout = "400ms"
+
+func (deletionPgsqlQuerier) BoundWipeLockWaits(ctx context.Context, db backend.DBTX) (bool, error) {
+	if _, err := db.ExecContext(ctx, "SET LOCAL lock_timeout = '"+wipeLockTimeout+"'"); err != nil {
+		return false, err
+	}
+	return true, nil
+}

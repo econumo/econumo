@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math/rand/v2"
 	"time"
 
 	"github.com/econumo/econumo/internal/model"
@@ -27,6 +28,12 @@ type deletedAuditDetails struct {
 
 // Wipe deletes one marked user. selectedMark is the deletion_marked_at an age-based
 // caller selected (nil for user:delete): a different value under the lock is WipeNotMarked.
+//
+// Ordinary writers lock the rows the wipe needs in orders that do not agree
+// with each other, so on PostgreSQL a top-level wipe bounds its lock waits and,
+// when it has to back out (lock timeout, deadlock, serialization failure),
+// runs again from the start: at most maxWipeAttempts attempts, each a fresh
+// transaction that re-takes the locks and re-reads the mark.
 func (s *Service) Wipe(ctx context.Context, userID vo.Id, selectedMark *time.Time) (WipeOutcome, error) {
 	if s.deletion == nil || s.audit == nil {
 		return "", errors.New("user deletion is not wired")
@@ -35,14 +42,75 @@ func (s *Service) Wipe(ctx context.Context, userID vo.Id, selectedMark *time.Tim
 		return "", errors.New("wipe is not wired")
 	}
 	// Read before WithTx: inside it every context carries the transaction. A
-	// wipe nested in a caller's transaction cannot know whether that commits.
+	// wipe nested in a caller's transaction cannot know whether that commits,
+	// and a timeout set there would outlive the wipe in the caller's work.
 	nested := s.txState == nil || s.txState.InTx(ctx)
-	var outcome WipeOutcome
-	var contact deletedContact
-	var lang string
-	err := s.tx.WithTx(ctx, func(ctx context.Context) error {
-		if err := s.lockForWipe(ctx, userID); err != nil {
-			return err
+	for attempt := 1; ; attempt++ {
+		outcome, contact, lang, bounded, err := s.wipeOnce(ctx, userID, selectedMark, !nested)
+		if err == nil {
+			if outcome == WipeDone && !nested {
+				s.sendDeletedNotice(ctx, userID, lang, contact)
+			}
+			return outcome, nil
+		}
+		if !bounded || attempt >= maxWipeAttempts || !retryableWipeError(err) {
+			return "", err
+		}
+		slog.Warn("deletion: wipe will retry", "user_id", userID.String(), "attempt", attempt, "err_type", failureReason(err))
+		if serr := s.waitBeforeWipeRetry(ctx, wipeRetryDelay(attempt)); serr != nil {
+			return "", serr
+		}
+	}
+}
+
+const maxWipeAttempts = 4
+
+// wipeRetryBase is the wait after attempt i+1, before jitter.
+var wipeRetryBase = []time.Duration{200 * time.Millisecond, 600 * time.Millisecond, 1500 * time.Millisecond}
+
+// wipeRetryDelay is the base wait after the attempt, within 25% either way.
+func wipeRetryDelay(attempt int) time.Duration {
+	base := wipeRetryBase[min(attempt, len(wipeRetryBase))-1]
+	return time.Duration(float64(base) * (0.75 + rand.Float64()*0.5))
+}
+
+func (s *Service) waitBeforeWipeRetry(ctx context.Context, d time.Duration) error {
+	if s.wipeRetrySleep != nil {
+		return s.wipeRetrySleep(ctx, d)
+	}
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
+	}
+}
+
+// retryableWipeError: the attempt was rolled back by a lock conflict (lock
+// not available, deadlock, serialization failure). Any other error, an
+// ambiguous connection or commit error included, is never replayed.
+func retryableWipeError(err error) bool {
+	var st interface{ SQLState() string }
+	if !errors.As(err, &st) {
+		return false
+	}
+	switch st.SQLState() {
+	case "55P03", "40P01", "40001":
+		return true
+	}
+	return false
+}
+
+// wipeOnce is one attempt in its own transaction. bounded reports whether its
+// lock waits were bounded, which is when a lock conflict may be retried.
+func (s *Service) wipeOnce(ctx context.Context, userID vo.Id, selectedMark *time.Time, bound bool) (outcome WipeOutcome, contact deletedContact, lang string, bounded bool, err error) {
+	err = s.tx.WithTx(ctx, func(ctx context.Context) error {
+		var lerr error
+		bounded, lerr = s.lockForWipe(ctx, userID, bound)
+		if lerr != nil {
+			return lerr
 		}
 		st, err := s.deletion.GetState(ctx, userID)
 		if err != nil {
@@ -74,12 +142,9 @@ func (s *Service) Wipe(ctx context.Context, userID vo.Id, selectedMark *time.Tim
 		return nil
 	})
 	if err != nil {
-		return "", err
+		return "", deletedContact{}, "", bounded, err
 	}
-	if outcome == WipeDone && !nested {
-		s.sendDeletedNotice(ctx, userID, lang, contact)
-	}
-	return outcome, nil
+	return outcome, contact, lang, bounded, nil
 }
 
 // deletedContact is the wiped row's address, read under the wipe's lock.
@@ -112,18 +177,28 @@ func (s *Service) sendDeletedNotice(ctx context.Context, userID vo.Id, lang stri
 }
 
 // lockForWipe takes the wipe's locks in their order; first in the transaction.
-func (s *Service) lockForWipe(ctx context.Context, userID vo.Id) error {
+// With bound, the waits after the global wipe lock are bounded (wipes still
+// queue behind each other under the session's own settings); it answers
+// whether they were.
+func (s *Service) lockForWipe(ctx context.Context, userID vo.Id, bound bool) (bool, error) {
 	if err := s.deletion.LockWipes(ctx); err != nil {
-		return err
+		return false, err
+	}
+	bounded := false
+	if bound {
+		var err error
+		if bounded, err = s.deletion.BoundWipeLockWaits(ctx); err != nil {
+			return false, err
+		}
 	}
 	if err := s.wiper.LockBudgets(ctx, userID); err != nil {
-		return err
+		return bounded, err
 	}
 	// FOR UPDATE, not LockRow: a request that authenticated before the mark
 	// could otherwise still insert a row authored by the user into a
 	// partner's account after Erase scanned it, and the cascade would
 	// delete it with no correction.
-	return s.deletion.LockRowForWipe(ctx, userID)
+	return bounded, s.deletion.LockRowForWipe(ctx, userID)
 }
 
 // eraseMarked deletes a user whose mark was established under lockForWipe's

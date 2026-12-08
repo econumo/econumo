@@ -4835,6 +4835,11 @@ User C sees none of it.
       sent). A send already claimed before the deletion may still arrive; no NEW message about
       the deleted user's accounts is sent afterwards. On PostgreSQL the server log has no "deadlock detected" error from the
       wipe or the notification worker.
+- [ ] PostgreSQL, a wipe that has to wait: in `psql`, `BEGIN; SELECT 1 FROM transactions WHERE
+      account_id = '<an account of the marked user>' LIMIT 1 FOR UPDATE;` and keep it open, then
+      run `user:delete <email>`: after a few seconds it prints a lock-timeout error
+      (`SQLSTATE 55P03`) and the user is still there; the `psql` session is not aborted and
+      can `COMMIT`. Running `user:delete` again then succeeds.
 - [ ] Deleted notice, verified address: `user:mark-deleted` then `user:delete` (or the daily pass
       after ECONUMO_USER_DELETION_DAYS) for a user whose email is verified: once the command
       reports the deletion, exactly one email "Your Econumo account was deleted" reaches the

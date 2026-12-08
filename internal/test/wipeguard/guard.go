@@ -29,7 +29,7 @@ var handledLooseIDs = map[string]string{
 	"import_transaction_links.applied_category_id":     "wipe step 8",
 	"import_transaction_links.applied_payee_id":        "wipe step 8",
 	"import_transaction_links.applied_tag_id":          "wipe step 8",
-	"import_transaction_links.applied_rule_id":         "wipe step 8",
+	"import_transaction_links.applied_rule_id":         "wipe step 8; a partner's tap skipped by the user's rule and committed after the clear keeps the id, harmless: an owner's rule delete leaves the same and no reader needs a live rule",
 	"import_suggestions.category_id":                   "the owner's own entity; the row cascades with its owner",
 	"import_suggestions.payee_id":                      "the owner's own entity; the row cascades with its owner",
 	"access_tokens.grant_id":                           "the token cascades with its user",

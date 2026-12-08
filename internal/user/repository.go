@@ -304,6 +304,10 @@ type DeletionStore interface {
 	// pg_advisory_xact_lock; SQLite has one writer anyway). With it, deleted audit
 	// rows become visible in the order of their created_at.
 	LockWipes(ctx context.Context) error
+	// BoundWipeLockWaits makes every later lock wait of the wipe's transaction
+	// fail after a short timeout (PostgreSQL: SET LOCAL lock_timeout) and
+	// answers true; SQLite issues nothing and answers false.
+	BoundWipeLockWaits(ctx context.Context) (bool, error)
 	// ConnectedUserIDs: users connected to userID, sorted by id.
 	ConnectedUserIDs(ctx context.Context, userID vo.Id) ([]vo.Id, error)
 }

@@ -238,7 +238,7 @@ func (s *Service) ScheduleUserDeletion(ctx context.Context, userID vo.Id, req mo
 	stale := false
 	if err := s.tx.WithTx(ctx, func(ctx context.Context) error {
 		if desktop {
-			if lerr := s.lockForWipe(ctx, userID); lerr != nil {
+			if _, lerr := s.lockForWipe(ctx, userID, false); lerr != nil {
 				return lerr
 			}
 		} else if lerr := s.repo.LockRow(ctx, userID); lerr != nil {

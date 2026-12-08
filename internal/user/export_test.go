@@ -37,3 +37,6 @@ func (s *Service) CreateSessionForTest(ctx context.Context, userID vo.Id, userAg
 
 // FailureReasonForTest exposes the classification a failed wipe logs.
 func FailureReasonForTest(err error) string { return failureReason(err) }
+
+// RetryableWipeErrorForTest exposes which wipe failures are retried.
+func RetryableWipeErrorForTest(err error) bool { return retryableWipeError(err) }

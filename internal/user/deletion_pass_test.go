@@ -65,6 +65,23 @@ type hookedDeletionStore struct {
 	appuser.DeletionStore
 	afterListMarked func()
 	listErr         error
+	// bounded and unbounded make the store answer as PostgreSQL (waits
+	// bounded, so the wipe may retry) or SQLite does, on either engine;
+	// boundCalls counts the calls.
+	bounded    bool
+	unbounded  bool
+	boundCalls int
+}
+
+func (h *hookedDeletionStore) BoundWipeLockWaits(ctx context.Context) (bool, error) {
+	h.boundCalls++
+	switch {
+	case h.bounded:
+		return true, nil
+	case h.unbounded:
+		return false, nil
+	}
+	return h.DeletionStore.BoundWipeLockWaits(ctx)
 }
 
 func (h *hookedDeletionStore) ListMarked(ctx context.Context) ([]model.MarkedUser, error) {

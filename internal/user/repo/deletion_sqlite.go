@@ -87,3 +87,9 @@ func (deletionSqliteQuerier) ConfirmUserDeletionRequest(ctx context.Context, db 
 func (deletionSqliteQuerier) GetUserDeletionRequestByUser(ctx context.Context, db backend.DBTX, userID string) (deletionRequestRow, error) {
 	return sqlitegen.New(db).GetUserDeletionRequestByUser(ctx, userID)
 }
+
+// BoundWipeLockWaits issues nothing: SQLite admits one writer, so the wipe
+// never waits on a row another transaction holds.
+func (deletionSqliteQuerier) BoundWipeLockWaits(context.Context, backend.DBTX) (bool, error) {
+	return false, nil
+}
