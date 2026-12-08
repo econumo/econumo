@@ -84,5 +84,5 @@ export function useThisDevice(channel: WebPushChannelDto | null | undefined, ref
       })
   }
 
-  return { ctx, support, workerOk, on, remembered, pending: state.pending, permission, busy, denied, turnOn, turnOff, settle, setBusy }
+  return { ctx, support, workerOk, on, remembered, pending: state.pending, pendingRemoval: state.pendingRemoval, permission, busy, denied, turnOn, turnOff, settle, setBusy }
 }

@@ -4636,6 +4636,20 @@ phone signed in as the same user.
       with no Turn on.
 - [ ] Desktop app: no Push notifications row, also when `ECONUMO_NOTIFY_WEBPUSH_KEY` is set
       with no https `ECONUMO_URL`: the app starts and the key is ignored.
+- [ ] Telegram connected: the row shows Send test beside Disconnect (not while Reconnect needed
+      or not connected). Pressing it toasts "Test sent. It should arrive in a few seconds." and
+      a message titled as a test ("This is a test notification from Econumo.") arrives in the
+      chat, also outside the notification hours and with the Low balance toggle off.
+- [ ] Telegram connected, then the bot blocked in Telegram: Send test toasts "Telegram can't
+      reach you. Check that you haven't blocked the bot."
+- [ ] 📱 Push on for this device (permission granted): Send test on its line toasts "Test
+      sent…" and a "Test notification" push arrives on this device; pressed again after a few
+      seconds it shows a second time. No Send test while the line reads "Checking…".
+- [ ] Another listed device that is active has its own Send test, and the push arrives on that
+      device, not this one; a device that is signed out, expired or needs repair has none.
+- [ ] Offline: every Send test is disabled. While a test is on its way, Send test stays disabled.
+- [ ] A second Send test to the same channel or device within 5 seconds, and the 11th within 15
+      minutes, toast "Too many attempts. Try again later." and send nothing.
 - [ ] Boot with a leftover `ECONUMO_NOTIFY_URL` (non-empty) fails with an error naming
       `ECONUMO_NOTIFY_TELEGRAM_TOKEN`.
 

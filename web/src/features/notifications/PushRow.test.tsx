@@ -1,7 +1,10 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { http, HttpResponse } from 'msw'
+import { AxiosError } from 'axios'
+import { toast } from 'sonner'
+import { api } from '@/api/client'
 import { server } from '@/test/msw'
 import { setToken } from '@/lib/storage'
 import { METRICS, trackEvent } from '@/lib/metrics'
@@ -14,6 +17,7 @@ import { repairPush, turnOffPush, turnOnPush } from './push/operations'
 import { readPushState, writePushState } from './push/store'
 import { pushSupport, workerSupportsPush } from './push/support'
 
+vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
 vi.mock('@/lib/metrics', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/metrics')>()), trackEvent: vi.fn() }))
 vi.mock('./push/support', () => ({ pushSupport: vi.fn(() => 'supported'), workerSupportsPush: vi.fn(async () => true) }))
 vi.mock('./push/operations', async (importOriginal) => ({
@@ -53,6 +57,8 @@ beforeEach(() => {
   vi.mocked(pushSupport).mockReturnValue('supported')
   vi.mocked(workerSupportsPush).mockResolvedValue(true)
   vi.mocked(trackEvent).mockClear()
+  vi.mocked(toast.error).mockClear()
+  vi.mocked(toast.success).mockClear()
   vi.mocked(turnOnPush).mockClear().mockResolvedValue('on')
   vi.mocked(turnOffPush).mockClear().mockResolvedValue()
   server.use(http.get('*/api/v1/notification/get-settings', () => {
@@ -307,6 +313,178 @@ describe('PushRow', () => {
     await user.click(screen.getAllByRole('button', { name: 'Turn on' })[0])
     expect(await screen.findByText('On')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Turn off' })).toBeInTheDocument()
+  })
+})
+
+describe('PushRow Send test', () => {
+  const sent = 'Test sent. It should arrive in a few seconds.'
+  let tests: Array<{ auth: string | null; body: unknown }>
+  let answer: () => Response | Promise<Response>
+
+  beforeEach(() => {
+    permission = 'granted'
+    writePushState('u1', { remembered: { deviceId: 'd1', endpointHash: 'h' } })
+    channel!.devices = [device({ id: 'd1', thisSession: true })]
+    tests = []
+    answer = () => HttpResponse.json({ success: true, message: '', data: { result: 'sent' } })
+    server.use(http.post('*/api/v1/notification/send-test-notification', async ({ request }) => {
+      tests.push({ auth: request.headers.get('authorization'), body: await request.json() })
+      return answer()
+    }))
+  })
+
+  async function sendTestOnThisDevice() {
+    expect(await screen.findByText('On')).toBeInTheDocument()
+    const button = screen.getAllByRole('button', { name: 'Send test' })[0]
+    await waitFor(() => expect(button).toBeEnabled())
+    await userEvent.setup().click(button)
+    return button
+  }
+
+  it('sends a test to this device with the token the channel was read with, and fires the event on sent', async () => {
+    renderWith(<PushRow />)
+    await sendTestOnThisDevice()
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(sent))
+    expect(tests).toEqual([{ auth: 'Bearer tok', body: { provider: 'webpush', deviceId: 'd1' } }])
+    expect(trackEvent).toHaveBeenCalledWith(METRICS.NOTIFICATION_TEST_SENT, { provider: 'webpush' })
+  })
+
+  it.each([
+    ['unreachable', "That device can't be reached. Turn push off and on again on that device."],
+    ['failed', "Couldn't confirm the test was delivered. Try again later."],
+  ])('toasts an %s result without the event', async (result, text) => {
+    answer = () => HttpResponse.json({ success: true, message: '', data: { result } })
+    renderWith(<PushRow />)
+    await sendTestOnThisDevice()
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(text))
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(trackEvent).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['an enrolment is pending', () => writePushState('u1', { remembered: { deviceId: 'd1', endpointHash: 'h' }, pending: { opId: 'op1', startedAt: 1 } })],
+    ['a removal is pending', () => writePushState('u1', { remembered: { deviceId: 'd1', endpointHash: 'h' }, pendingRemoval: 'd1' })],
+    ['the permission is not granted', () => { permission = 'default' }],
+  ])('offers no Send test for this device while %s', async (_n, setup) => {
+    setup()
+    renderWith(<PushRow />)
+    await waitFor(() => expect(reads).toBeGreaterThanOrEqual(1))
+    await waitFor(() => expect(screen.getByText(/On|Checking…/)).toBeInTheDocument())
+    expect(screen.queryByRole('button', { name: 'Send test' })).toBeNull()
+  })
+
+  it('is disabled while this device is busy', async () => {
+    let finish!: () => void
+    vi.mocked(turnOffPush).mockImplementation(() => new Promise<void>((resolve) => { finish = resolve }))
+    const user = userEvent.setup()
+    renderWith(<PushRow />)
+    expect(await screen.findByText('On')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Send test' })).toBeEnabled())
+    await user.click(screen.getByRole('button', { name: 'Turn off' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Send test' })).toBeDisabled())
+    finish()
+  })
+
+  it('offers Send test on every other active device with its own id, and none on a device that is not active', async () => {
+    channel!.devices = [device({ id: 'd1', thisSession: true }), device({ id: 'd2' }), device({ id: 'd3', state: 'expired' })]
+    const user = userEvent.setup()
+    renderWith(<PushRow />)
+    const other = await screen.findByTestId('push-device-d2')
+    expect(within(await screen.findByTestId('push-device-d3')).queryByRole('button', { name: 'Send test' })).toBeNull()
+    expect(screen.getAllByRole('button', { name: 'Send test' })).toHaveLength(2)
+    const button = within(other).getByRole('button', { name: 'Send test' })
+    await waitFor(() => expect(button).toBeEnabled())
+    await user.click(button)
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(sent))
+    expect(tests).toEqual([{ auth: 'Bearer tok', body: { provider: 'webpush', deviceId: 'd2' } }])
+  })
+
+  it('offers Send test on another active device even while this one is off', async () => {
+    writePushState('u1', {})
+    permission = 'default'
+    channel!.devices = [device({ id: 'd2' })]
+    renderWith(<PushRow />)
+    const other = await screen.findByTestId('push-device-d2')
+    expect(within(other).getByRole('button', { name: 'Send test' })).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Send test' })).toHaveLength(1)
+  })
+
+  it('shows nothing and fires nothing when the answer comes after a session switch', async () => {
+    answer = () => {
+      setToken('tok2', 'u2')
+      return HttpResponse.json({ success: true, message: '', data: { result: 'sent' } })
+    }
+    renderWith(<PushRow />)
+    await sendTestOnThisDevice()
+    await waitFor(() => expect(tests).toHaveLength(1))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(trackEvent).not.toHaveBeenCalled()
+  })
+
+  it('a not-connected answer shows the server message and reads the channel again', async () => {
+    const message = 'This channel is not connected. Connect it and try again.'
+    answer = () => HttpResponse.json({ success: false, message, code: 400, errors: {} }, { status: 400 })
+    renderWith(<PushRow />)
+    await waitFor(() => expect(reads).toBe(1))
+    await sendTestOnThisDevice()
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(message))
+    await waitFor(() => expect(reads).toBe(2))
+  })
+
+  it('a 429 shows the server message', async () => {
+    const message = 'Too many attempts. Try again later.'
+    answer = () => HttpResponse.json({ success: false, message, code: 429, errors: {} }, { status: 429, headers: { 'Retry-After': '5' } })
+    renderWith(<PushRow />)
+    await sendTestOnThisDevice()
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(message))
+  })
+
+  it('a client timeout shows the could-not-confirm toast', async () => {
+    const real = api.post.bind(api)
+    const post = vi.spyOn(api, 'post').mockImplementation((url, data, config) => (
+      url.includes('send-test-notification') ? Promise.reject(new AxiosError('timeout of 20000ms exceeded', 'ECONNABORTED')) : real(url, data, config)
+    ))
+    onTestFinished(() => post.mockRestore())
+    renderWith(<PushRow />)
+    await sendTestOnThisDevice()
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Couldn't confirm the test was delivered. Try again later."))
+    expect(trackEvent).not.toHaveBeenCalled()
+  })
+
+  it('a 401 on the push test shows no toast', async () => {
+    answer = () => HttpResponse.json({ success: false, message: 'Invalid access token', code: 0, errors: {} }, { status: 401 })
+    renderWith(<PushRow />)
+    await sendTestOnThisDevice()
+    await waitFor(() => expect(tests).toHaveLength(1))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(toast.success).not.toHaveBeenCalled()
+  })
+
+  it('is disabled while a test is in flight', async () => {
+    let release!: () => void
+    answer = () => new Promise<Response>((resolve) => {
+      release = () => resolve(HttpResponse.json({ success: true, message: '', data: { result: 'sent' } }))
+    })
+    channel!.devices = [device({ id: 'd1', thisSession: true }), device({ id: 'd2' })]
+    renderWith(<PushRow />)
+    await sendTestOnThisDevice()
+    await waitFor(() => expect(tests).toHaveLength(1))
+    for (const b of screen.getAllByRole('button', { name: 'Send test' })) expect(b).toBeDisabled()
+    release()
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(sent))
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Send test' })[0]).toBeEnabled())
+  })
+
+  it('is disabled offline', async () => {
+    channel!.devices = [device({ id: 'd1', thisSession: true }), device({ id: 'd2' })]
+    renderWith(<PushRow />)
+    expect(await screen.findByText('On')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Send test' })[0]).toBeEnabled())
+    act(() => onlineManager.setOnline(false))
+    for (const b of screen.getAllByRole('button', { name: 'Send test' })) expect(b).toBeDisabled()
   })
 })
 

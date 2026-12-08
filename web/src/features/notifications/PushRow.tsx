@@ -7,6 +7,7 @@ import type { PushDeviceDto } from '@/api/dto/notification'
 import { useOnline } from '@/hooks/useOnline'
 import { parseDateTime } from '@/lib/datetime'
 import { METRICS, trackEvent } from '@/lib/metrics'
+import { useSendTestNotification } from './queries'
 import { repairPush } from './push/operations'
 import { forgetPushState } from './push/store'
 import { useThisDevice } from './push/useThisDevice'
@@ -24,6 +25,7 @@ export function PushRow() {
   const device = useThisDevice(channel, refresh)
   const { ctx, settle, setBusy } = device
   const [removing, setRemoving] = useState<string | null>(null)
+  const sendTest = useSendTestNotification(() => { void settle() })
   const pendingId = device.pending?.opId
 
   useEffect(() => {
@@ -65,6 +67,17 @@ export function PushRow() {
       void settle()
     }
   }
+
+  const testable = usable && !sendTest.isPending
+  const test = (deviceId: string) => {
+    if (!held || !testable) {
+      return
+    }
+    sendTest.mutate({ body: { provider: 'webpush', deviceId }, token: held.token })
+  }
+  const testThisDevice = native && device.on && !device.pending && !device.pendingRemoval && device.permission === 'granted'
+    ? device.remembered?.deviceId
+    : undefined
 
   const date = (value: string) => new Intl.DateTimeFormat(i18n.language, { day: 'numeric', month: 'short', year: 'numeric' }).format(parseDateTime(value))
   const stateText = (d: PushDeviceDto): string => {
@@ -110,11 +123,18 @@ export function PushRow() {
           <span className="text-sm">{t('notifications.settings.push_this_device')}</span>
           {line ? <span className="text-xs text-muted-foreground">{line}</span> : null}
         </div>
-        {action ? (
-          <Button type="button" size="sm" variant={device.on ? 'ghost' : 'default'} className={device.on ? buttonClass : 'shrink-0'} disabled={action.disabled} onClick={action.run}>
-            {action.label}
-          </Button>
-        ) : null}
+        <div className="flex shrink-0 items-center gap-1">
+          {testThisDevice ? (
+            <Button type="button" size="sm" variant="ghost" className={buttonClass} disabled={!testable} onClick={() => test(testThisDevice)}>
+              {t('notifications.settings.send_test')}
+            </Button>
+          ) : null}
+          {action ? (
+            <Button type="button" size="sm" variant={device.on ? 'ghost' : 'default'} className={device.on ? buttonClass : 'shrink-0'} disabled={action.disabled} onClick={action.run}>
+              {action.label}
+            </Button>
+          ) : null}
+        </div>
       </div>
       {device.denied || device.permission === 'denied' ? (
         <p className="text-xs text-muted-foreground">{t('notifications.settings.push_denied')}</p>
@@ -129,17 +149,24 @@ export function PushRow() {
                 {stateText(d)}
               </span>
             </div>
-            {own && native ? (
-              device.pending ? null : (
-                <Button type="button" size="sm" variant="ghost" className={buttonClass} disabled={!usable} onClick={device.turnOff}>
-                  {t('notifications.settings.push_turn_off')}
+            <div className="flex shrink-0 items-center gap-1">
+              {d.state === 'active' && d.id !== device.pendingRemoval && !(own && device.pending) ? (
+                <Button type="button" size="sm" variant="ghost" className={buttonClass} disabled={!testable || removing === d.id} onClick={() => test(d.id)}>
+                  {t('notifications.settings.send_test')}
                 </Button>
-              )
-            ) : (
-              <Button type="button" size="sm" variant="ghost" className={buttonClass} disabled={!usable || removing === d.id} onClick={() => { void remove(d, own) }}>
-                {t('notifications.settings.push_remove')}
-              </Button>
-            )}
+              ) : null}
+              {own && native ? (
+                device.pending ? null : (
+                  <Button type="button" size="sm" variant="ghost" className={buttonClass} disabled={!usable} onClick={device.turnOff}>
+                    {t('notifications.settings.push_turn_off')}
+                  </Button>
+                )
+              ) : (
+                <Button type="button" size="sm" variant="ghost" className={buttonClass} disabled={!usable || removing === d.id} onClick={() => { void remove(d, own) }}>
+                  {t('notifications.settings.push_remove')}
+                </Button>
+              )}
+            </div>
           </div>
         )
       })}
