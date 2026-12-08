@@ -97,7 +97,9 @@ function AppPageView({ appId }: { appId: string }): JSX.Element {
     body = <Notice text={t('apps.page.unavailable')} />
   } else if (!online) {
     body = <OfflineNotice className="m-4" />
-  } else if (isError) {
+  } else if (isError && !fresh) {
+    // After this view's own fresh list, a failed background refetch keeps the
+    // last good list: a network blip must not close the app in use.
     body = (
       <Notice text={t('apps.page.listFailed')}>
         <Button variant="outline" disabled={isFetching} onClick={() => void query.refetch()}>{t('apps.frame.retry')}</Button>

@@ -1,6 +1,7 @@
+import { useState, type ReactNode } from 'react'
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { hydrate, onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { hydrate, IsRestoringProvider, onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios'
 import { approveApp, getAppList, installApp, issueAppCode } from '@/api/apps'
@@ -207,6 +208,64 @@ test('a list error shows Try again, which refetches', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
   await findFrame()
   expect(getAppList).toHaveBeenCalledTimes(calls + 1)
+})
+
+test('a failed background refetch after a fresh list keeps the same frame', async () => {
+  const { client } = renderPage()
+  const iframe = await findFrame()
+  vi.mocked(getAppList).mockRejectedValue(new Error('down'))
+  await act(() => client.invalidateQueries({ queryKey: queryKeys.apps }))
+  await waitFor(() => expect(client.getQueryState(queryKeys.apps)?.status).toBe('error'))
+  expect(screen.queryByText("Your apps couldn't be loaded.")).not.toBeInTheDocument()
+  expect(frameEl()).toBe(iframe)
+})
+
+test('a failed first fetch with only a cached list shows the failed state', async () => {
+  const client = makeClient()
+  client.setQueryData(queryKeys.apps, [app])
+  vi.mocked(getAppList).mockRejectedValue(new Error('down'))
+  renderPage(undefined, client)
+  expect(await screen.findByText("Your apps couldn't be loaded.")).toBeInTheDocument()
+  expect(frameEl()).toBeNull()
+})
+
+test('after a kept frame, a successful refetch showing the app unapproved swaps in the approval screen', async () => {
+  const { client } = renderPage()
+  const iframe = await findFrame()
+  vi.mocked(getAppList).mockRejectedValue(new Error('down'))
+  await act(() => client.invalidateQueries({ queryKey: queryKeys.apps }))
+  await waitFor(() => expect(client.getQueryState(queryKeys.apps)?.status).toBe('error'))
+  expect(frameEl()).toBe(iframe)
+  await refetchApps(client, [{ ...app, isApproved: false }])
+  expect(await screen.findByText('Open an app in Econumo')).toBeInTheDocument()
+  expect(iframe).not.toBeInTheDocument()
+})
+
+test('no frame mounts while the persisted cache is restoring, even with an approved app cached', async () => {
+  const client = makeClient()
+  client.setQueryData(queryKeys.apps, [app])
+  let setRestoring: (v: boolean) => void = () => {}
+  function Restoring({ children }: { children: ReactNode }) {
+    const [restoring, set] = useState(true)
+    setRestoring = set
+    return <IsRestoringProvider value={restoring}>{children}</IsRestoringProvider>
+  }
+  const router = createMemoryRouter([{ path: '/apps/:appId', element: <AppPage /> }], { initialEntries: ['/apps/' + ID] })
+  render(
+    <QueryClientProvider client={client}>
+      <Restoring>
+        <RouterProvider router={router} />
+      </Restoring>
+    </QueryClientProvider>,
+  )
+  expect(await screen.findByText('Splitter')).toBeInTheDocument()
+  await act(() => client.fetchQuery({ queryKey: queryKeys.apps, queryFn: () => Promise.resolve([app]) }))
+  await act(() => router.navigate('/apps/' + ID + '?q=1'))
+  await act(() => new Promise((r) => setTimeout(r, 0)))
+  expect(router.state.location.search).toBe('?q=1')
+  expect(frameEl()).toBeNull()
+  act(() => setRestoring(false))
+  await findFrame()
 })
 
 test('an unknown id shows the missing state', async () => {
