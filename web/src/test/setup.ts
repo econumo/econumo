@@ -53,6 +53,13 @@ if (jsdom) {
   }
 }
 
+// jsdom 31 cascades animation-name from stylesheets (vaul injects its slide
+// keyframes) but never fires animationend, so Radix Presence would keep every
+// closed dialog and sheet mounted. Tests ran without animations before.
+const noAnimations = document.createElement('style')
+noAnimations.textContent = '*, *::before, *::after { animation: none !important; }'
+document.head.append(noAnimations)
+
 // jsdom has no scrollIntoView; cmdk (Command) calls it on selection changes.
 if (typeof Element !== 'undefined' && !Element.prototype.scrollIntoView) {
   Element.prototype.scrollIntoView = () => {}
