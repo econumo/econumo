@@ -1,8 +1,10 @@
 import { useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router'
+import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import type { AppDto } from '@/api/dto/apps'
+import { queryKeys } from '@/app/queryKeys'
 import { RouterPage } from '@/app/router-pages'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Badge } from '@/components/ui/badge'
@@ -28,11 +30,19 @@ function AppSettingsView({ appId }: { appId: string }): JSX.Element {
   // Owned here, not by the header: the refetch the uninstall waits for drops
   // the app from the list and unmounts the header before the mutation settles.
   const uninstall = useAppUninstall()
+  const queryClient = useQueryClient()
 
   const onUninstall = (target: AppDto) => {
     uninstall.mutate(
       { id: target.id, isGlobal: target.isGlobal, access: target.access },
-      { onSuccess: () => void navigate(RouterPage.SETTINGS_APPS) },
+      {
+        onSuccess: () => {
+          // If the list refetch failed, the cache still lists the app as
+          // installed; Settings > Apps must not show it that way.
+          queryClient.setQueryData<AppDto[]>(queryKeys.apps, (apps) => apps && withoutInstalled(apps, target))
+          void navigate(RouterPage.SETTINGS_APPS)
+        },
+      },
     )
   }
 
@@ -58,6 +68,13 @@ function AppSettingsView({ appId }: { appId: string }): JSX.Element {
       </div>
     </SettingsShell>
   )
+}
+
+function withoutInstalled(apps: AppDto[], target: AppDto): AppDto[] {
+  if (!target.isGlobal) {
+    return apps.filter((a) => a.id !== target.id)
+  }
+  return apps.map((a) => (a.id === target.id ? { ...a, isInstalled: false, isApproved: false } : a))
 }
 
 function AppSettingsHeader({ app, uninstalling, onUninstall }: { app: AppDto; uninstalling: boolean; onUninstall: () => void }) {

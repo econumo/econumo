@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { IsRestoringProvider, onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios'
 import { getAppList, installApp, setAppOrder } from '@/api/apps'
@@ -56,16 +56,21 @@ const b = makeApp('b', { isApproved: false })
 const c = makeApp('c')
 const offer = makeApp('offer', { isGlobal: true, isInstalled: false, isApproved: false })
 
-function renderPage() {
+function renderPage(opts: { cached?: AppDto[]; restoring?: boolean } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   client.setQueryDefaults(queryKeys.apps, { retryDelay: 0 })
+  if (opts.cached) {
+    client.setQueryData(queryKeys.apps, opts.cached)
+  }
   const router = createMemoryRouter(
     [{ path: '/settings/apps', element: <AppsSettingsPage /> }],
     { initialEntries: ['/settings/apps'] },
   )
   render(
     <QueryClientProvider client={client}>
-      <RouterProvider router={router} />
+      <IsRestoringProvider value={opts.restoring ?? false}>
+        <RouterProvider router={router} />
+      </IsRestoringProvider>
     </QueryClientProvider>,
   )
   return client
@@ -147,6 +152,26 @@ test('drag handles are disabled offline', async () => {
     expect(handle).toBeDisabled()
   }
   expect(screen.getByRole('button', { name: 'drop-last a' })).toBeDisabled()
+})
+
+test('drag handles stay disabled until this view has fetched the list itself', async () => {
+  let release: (apps: AppDto[]) => void = () => {}
+  vi.mocked(getAppList).mockImplementation(() => new Promise((resolve) => { release = resolve }))
+  renderPage({ cached: [a, b, c] })
+  expect(await screen.findByText('App a')).toBeInTheDocument()
+  for (const handle of screen.getAllByRole('button', { name: 'Drag to reorder' })) {
+    expect(handle).toBeDisabled()
+  }
+  await act(async () => {
+    release([a, b, c])
+  })
+  await waitFor(() => expect(screen.getAllByRole('button', { name: 'Drag to reorder' })[0]).toBeEnabled())
+})
+
+test('while the persisted cache is restoring the page shows the loader, not the list', async () => {
+  renderPage({ cached: [a, b, c], restoring: true })
+  expect(await screen.findByRole('status')).toBeInTheDocument()
+  expect(screen.queryByText('App a')).not.toBeInTheDocument()
 })
 
 test('available official apps offer Install, which sends install-app with the id', async () => {

@@ -432,6 +432,19 @@ test('a not_installed refusal the refetched list contradicts shows Try again ins
   expect(next).not.toBe(iframe)
 })
 
+test('a not_found refusal while the list keeps failing ends in Try again, not a loader', async () => {
+  const { client } = renderPage()
+  const { iframe } = await readyFrame()
+  vi.mocked(getAppList).mockRejectedValue(new Error('down'))
+  await act(() => client.invalidateQueries({ queryKey: queryKeys.apps }))
+  await waitFor(() => expect(client.getQueryState(queryKeys.apps)?.status).toBe('error'))
+  expect(frameEl()).toBe(iframe)
+  await refuseCode(iframe, refusal({ messageCode: 'authserver.app_not_found' }))
+  expect(await screen.findByText("The app couldn't be opened.")).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+  expect(frameEl()).toBeNull()
+})
+
 test('the list refetch without the app (uninstalled in another tab) removes the frame', async () => {
   const { client } = renderPage()
   await findFrame()

@@ -25,6 +25,8 @@ export interface AppView {
   app: AppDto | undefined
   available: boolean
   fresh: boolean
+  listError: boolean
+  listFetching: boolean
   forcedApproval: boolean
   gone: ListCounts | null
   counts: ListCounts
@@ -46,9 +48,8 @@ export function useAppView(appId: string): AppView {
 
   // Read up front, on every render, so the query tracks them: a refetch that
   // returns identical data, or one that fails while the list is already in
-  // error (only isFetching and errorUpdatedAt move), must still re-render.
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { dataUpdatedAt, isFetchedAfterMount, isError, isFetching, errorUpdatedAt } = query
+  // error (only isFetching moves), must still re-render the page.
+  const { dataUpdatedAt, isFetchedAfterMount, isError, isFetching } = query
   const counts = listCounts(queryClient)
   // A cached or restored list carries isApproved from an earlier session state:
   // only a response that landed after this mount may start a frame. A restored
@@ -61,6 +62,8 @@ export function useAppView(appId: string): AppView {
     app,
     available: appsAvailable(),
     fresh,
+    listError: isError,
+    listFetching: isFetching,
     forcedApproval,
     gone,
     counts,

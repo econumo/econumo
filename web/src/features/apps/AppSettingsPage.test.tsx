@@ -204,6 +204,12 @@ test('loading, list error with Try again, missing and uninstalled states', async
 test('a not_approved refusal from the settings frame swaps it for the approval screen', async () => {
   renderPage()
   const iframe = await findFrame()
+  await refuseFromFrame(iframe, refusal('authserver.app_not_approved'))
+  expect(await screen.findByText('Open an app in Econumo')).toBeInTheDocument()
+  expect(iframe).not.toBeInTheDocument()
+})
+
+async function refuseFromFrame(iframe: HTMLIFrameElement, err: unknown): Promise<void> {
   vi.spyOn(iframe.contentWindow!, 'postMessage').mockImplementation(() => {})
   const send = (data: object) => act(() => {
     window.dispatchEvent(new MessageEvent('message', { data: { econumo: 1, ...data }, origin: 'https://app.test', source: iframe.contentWindow }))
@@ -212,10 +218,56 @@ test('a not_approved refusal from the settings frame swaps it for the approval s
   send({ type: 'authorize', codeChallenge: C1 })
   await waitFor(() => expect(codes).toHaveLength(1))
   await act(async () => {
-    codes[0].reject(refusal('authserver.app_not_approved'))
+    codes[0].reject(err)
   })
-  expect(await screen.findByText('Open an app in Econumo')).toBeInTheDocument()
-  expect(iframe).not.toBeInTheDocument()
+}
+
+test('a not_found refusal from the settings frame follows the refetched list to the missing state', async () => {
+  renderPage()
+  const iframe = await findFrame()
+  vi.mocked(getAppList).mockResolvedValue([])
+  await refuseFromFrame(iframe, refusal('authserver.app_not_found'))
+  expect(await screen.findByText("This app isn't installed.")).toBeInTheDocument()
+  expect(frameEl()).toBeNull()
+})
+
+test('a not_installed refusal from the settings frame follows the refetched list to Install', async () => {
+  renderPage()
+  const iframe = await findFrame()
+  vi.mocked(getAppList).mockResolvedValue([{ ...app, isInstalled: false, isApproved: false }])
+  await refuseFromFrame(iframe, refusal('authserver.app_not_installed'))
+  expect(await screen.findByText('You uninstalled this app. Install it again to open it.')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Install' })).toBeInTheDocument()
+  expect(frameEl()).toBeNull()
+})
+
+test('a not_found refusal while the list keeps failing ends in Try again, not a loader', async () => {
+  const { client } = renderPage()
+  const iframe = await findFrame()
+  vi.mocked(getAppList).mockRejectedValue(new Error('down'))
+  await act(() => client.invalidateQueries({ queryKey: queryKeys.apps }))
+  await waitFor(() => expect(client.getQueryState(queryKeys.apps)?.status).toBe('error'))
+  expect(frameEl()).toBe(iframe)
+  await refuseFromFrame(iframe, refusal('authserver.app_not_found'))
+  expect(await screen.findByText("The app couldn't be opened.")).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+  expect(frameEl()).toBeNull()
+})
+
+test.each([
+  ['an app installed by address leaves the cached list', byAddress, (apps: AppDto[] | undefined) => expect(apps).toEqual([])],
+  ['an official app stays cached as not installed', app, (apps: AppDto[] | undefined) => expect(apps?.[0]).toMatchObject({ isInstalled: false, isApproved: false })],
+])('after Uninstall with the list refetch failing, %s', async (_name, target, check) => {
+  vi.mocked(getAppList).mockResolvedValue([target])
+  vi.mocked(uninstallApp).mockResolvedValue(undefined)
+  const { router, client } = renderPage()
+  await findFrame()
+  await userEvent.click(screen.getByRole('button', { name: 'Uninstall' }))
+  const dialog = await screen.findByRole('dialog')
+  vi.mocked(getAppList).mockRejectedValue(new Error('down'))
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Uninstall' }))
+  await waitFor(() => expect(router.state.location.pathname).toBe('/settings/apps'))
+  check(client.getQueryData<AppDto[]>(queryKeys.apps))
 })
 
 test('a changed settings path re-keys the frame; a lost approval removes it', async () => {

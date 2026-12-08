@@ -25,7 +25,7 @@ export function AppViewBody({ view, surface, path, onAppRoute, onNotNow, offline
   const { t } = useTranslation()
   const online = useOnline()
   const install = useAppInstall()
-  const { query, app, available, fresh, forcedApproval, gone, counts } = view
+  const { query, app, available, fresh, listError, listFetching, forcedApproval, gone, counts } = view
 
   const onInstall = (id: string) => {
     view.clearRefusals()
@@ -38,12 +38,12 @@ export function AppViewBody({ view, surface, path, onAppRoute, onNotNow, offline
   if (!online) {
     return offline
   }
-  if (query.isError && !fresh) {
+  if (listError && !fresh) {
     // After this view's own fresh list, a failed background refetch keeps the
     // last good list: a network blip must not close the app in use.
     return (
       <AppNotice text={t('apps.page.listFailed')}>
-        <Button variant="outline" disabled={query.isFetching} onClick={() => void query.refetch()}>{t('apps.frame.retry')}</Button>
+        <Button variant="outline" disabled={listFetching} onClick={() => void query.refetch()}>{t('apps.frame.retry')}</Button>
       </AppNotice>
     )
   }

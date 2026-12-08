@@ -1,6 +1,7 @@
 import { useState, type JSX } from 'react'
 import { ChevronRight, GripVertical } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { useIsRestoring } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import type { AppDto } from '@/api/dto/apps'
 import { RouterPage } from '@/app/router-pages'
@@ -30,11 +31,15 @@ function AppsSettings() {
   const { t } = useTranslation()
   const online = useOnline()
   const query = useAppList()
+  const restoring = useIsRestoring()
   const order = useAppOrder()
   const install = useAppInstall()
   const [preview, setPreview] = useState<string[] | null>(null)
   const { data } = query
 
+  if (restoring) {
+    return <ListLoader />
+  }
   if (data === undefined) {
     if (query.isError) {
       return (
@@ -45,11 +50,7 @@ function AppsSettings() {
       )
     }
     // Offline the query is paused; the shell's offline notice says why nothing loads.
-    return query.fetchStatus === 'fetching' ? (
-      <div className="flex justify-center py-6">
-        <CoinLoader />
-      </div>
-    ) : null
+    return query.fetchStatus === 'fetching' ? <ListLoader /> : null
   }
 
   const installed = orderByPreview(data.filter((app) => app.isInstalled), preview)
@@ -97,7 +98,9 @@ function AppsSettings() {
     </div>
   )
 
-  const dragDisabled = !online || order.isPending
+  // A reorder is built only from a list this view fetched itself, never from a
+  // restored snapshot.
+  const dragDisabled = !online || order.isPending || !query.isFetchedAfterMount
   return (
     <div className="flex flex-col gap-4 pb-4">
       <InfoBox>{t('apps.settings.description')}</InfoBox>
@@ -142,6 +145,14 @@ function AppsSettings() {
         </section>
       )}
       {isAppInstallByAddressEnabled() && <InstallByAddress />}
+    </div>
+  )
+}
+
+function ListLoader() {
+  return (
+    <div className="flex justify-center py-6">
+      <CoinLoader />
     </div>
   )
 }
