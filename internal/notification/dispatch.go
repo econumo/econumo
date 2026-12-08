@@ -524,37 +524,6 @@ func (s *Service) prepare(ctx context.Context, d model.Delivery, instance string
 	}, nil
 }
 
-// messageBounds is the lifetime and deadline of a message to dest: a push is
-// also bounded by the close of the recipient's window. sendable is false for
-// a push too close to its deadline to be worth sending.
-func messageBounds(dest *model.Destination, view recipientView, now, lifetime time.Time) (msg Message, sendable bool) {
-	msg = Message{Lifetime: lifetime, Deadline: lifetime}
-	if dest.Provider == model.ProviderWebPush {
-		local := now.In(view.loc)
-		if closes := time.Date(local.Year(), local.Month(), local.Day(), view.to, 0, 0, 0, view.loc); closes.Before(lifetime) {
-			msg.Deadline = closes
-		}
-		if _, ok := pushTTL(now, msg.Deadline); !ok {
-			return msg, false
-		}
-	}
-	return msg, true
-}
-
-// nextWindowCheck is when a delivery outside the window is looked at again:
-// the next window start, or sooner.
-func nextWindowCheck(view recipientView, now time.Time) time.Time {
-	local := now.In(view.loc)
-	start := time.Date(local.Year(), local.Month(), local.Day(), view.from, 0, 0, 0, view.loc)
-	if !local.Before(start) {
-		start = time.Date(local.Year(), local.Month(), local.Day()+1, view.from, 0, 0, 0, view.loc)
-	}
-	if start.Sub(now) > windowRecheck {
-		return now.Add(windowRecheck)
-	}
-	return start
-}
-
 // recordOutcome writes a send result fenced by the delivery's claim. A lost
 // claim ends it: the delivery belongs to a later attempt and the destination
 // is left alone.

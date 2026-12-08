@@ -33,31 +33,6 @@ type uncoveredOn struct {
 	u       Uncovered
 }
 
-// recipientView is one reconciliation's clock and rule for one warned user.
-type recipientView struct {
-	enabled bool
-	inbox   bool
-	from    int
-	to      int
-	loc     *time.Location
-	today   time.Time
-	until   time.Time
-}
-
-func (v recipientView) inWindow(now time.Time) bool {
-	h := now.In(v.loc).Hour()
-	return h >= v.from && h < v.to
-}
-
-// localDay returns today and the projection window end as calendar midnights
-// in the repo's wall clock (UTC-typed, like spent_at), from the user's local
-// date.
-func localDay(now time.Time, loc *time.Location) (today, until time.Time) {
-	y, m, d := now.In(loc).Date()
-	today = time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
-	return today, today.AddDate(0, 0, model.NotifyLookAheadDays+1)
-}
-
 // localWallClock re-types a real instant (created_at) as the user's local
 // wall clock, so "created before today" means an earlier user-local date.
 func localWallClock(t time.Time, loc *time.Location) time.Time {
