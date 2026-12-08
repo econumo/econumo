@@ -98,6 +98,10 @@ func (pgsqlQuerier) FinishNotificationDelivery(ctx context.Context, db backend.D
 	return pgsqlgen.New(db).FinishNotificationDelivery(ctx, pgsqlgen.FinishNotificationDeliveryParams(p))
 }
 
+func (pgsqlQuerier) HoldNotificationDelivery(ctx context.Context, db backend.DBTX, p sqlitegen.HoldNotificationDeliveryParams) error {
+	return pgsqlgen.New(db).HoldNotificationDelivery(ctx, pgsqlgen.HoldNotificationDeliveryParams(p))
+}
+
 func (pgsqlQuerier) ListDueNotificationDeliveries(ctx context.Context, db backend.DBTX, p sqlitegen.ListDueNotificationDeliveriesParams) ([]sqlitegen.NotificationDelivery, error) {
 	rows, err := pgsqlgen.New(db).ListDueNotificationDeliveries(ctx, pgsqlgen.ListDueNotificationDeliveriesParams{Provider: p.Provider, NextAttemptAt: p.NextAttemptAt, Limit: int32(p.Limit)})
 	if err != nil {
@@ -166,6 +170,18 @@ func (pgsqlQuerier) ListNotificationDestinationsByUser(ctx context.Context, db b
 	return out, nil
 }
 
+func (pgsqlQuerier) ListNotificationDestinationRefsByUser(ctx context.Context, db backend.DBTX, p sqlitegen.ListNotificationDestinationRefsByUserParams) ([]sqlitegen.ListNotificationDestinationRefsByUserRow, error) {
+	xs, err := pgsqlgen.New(db).ListNotificationDestinationRefsByUser(ctx, pgsqlgen.ListNotificationDestinationRefsByUserParams(p))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]sqlitegen.ListNotificationDestinationRefsByUserRow, len(xs))
+	for i, x := range xs {
+		out[i] = sqlitegen.ListNotificationDestinationRefsByUserRow(x)
+	}
+	return out, nil
+}
+
 func (pgsqlQuerier) GetNotificationDestination(ctx context.Context, db backend.DBTX, v string) (sqlitegen.NotificationDestination, error) {
 	x, err := pgsqlgen.New(db).GetNotificationDestination(ctx, v)
 	return sqlitegen.NotificationDestination(x), err
@@ -184,8 +200,28 @@ func (pgsqlQuerier) InsertNotificationDestination(ctx context.Context, db backen
 	return pgsqlgen.New(db).InsertNotificationDestination(ctx, pgsqlgen.InsertNotificationDestinationParams(p))
 }
 
+func (pgsqlQuerier) UpdateNotificationDestinationData(ctx context.Context, db backend.DBTX, p sqlitegen.UpdateNotificationDestinationDataParams) (int64, error) {
+	return pgsqlgen.New(db).UpdateNotificationDestinationData(ctx, pgsqlgen.UpdateNotificationDestinationDataParams(p))
+}
+
 func (pgsqlQuerier) DeleteNotificationDestination(ctx context.Context, db backend.DBTX, v string) error {
 	return pgsqlgen.New(db).DeleteNotificationDestination(ctx, v)
+}
+
+func (pgsqlQuerier) ListNotificationDestinationsByProvider(ctx context.Context, db backend.DBTX, provider string) ([]sqlitegen.NotificationDestination, error) {
+	xs, err := pgsqlgen.New(db).ListNotificationDestinationsByProvider(ctx, provider)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]sqlitegen.NotificationDestination, len(xs))
+	for i, x := range xs {
+		out[i] = sqlitegen.NotificationDestination(x)
+	}
+	return out, nil
+}
+
+func (pgsqlQuerier) DeleteNotificationDestinationIfData(ctx context.Context, db backend.DBTX, p sqlitegen.DeleteNotificationDestinationIfDataParams) (int64, error) {
+	return pgsqlgen.New(db).DeleteNotificationDestinationIfData(ctx, pgsqlgen.DeleteNotificationDestinationIfDataParams(p))
 }
 
 func (pgsqlQuerier) DeleteNotificationDestinationsByUser(ctx context.Context, db backend.DBTX, v string) error {
@@ -245,4 +281,39 @@ func (pgsqlQuerier) DeleteNotificationCursor(ctx context.Context, db backend.DBT
 
 func (pgsqlQuerier) SkipPendingDeliveriesForUserDestinations(ctx context.Context, db backend.DBTX, v string) error {
 	return pgsqlgen.New(db).SkipPendingDeliveriesForUserDestinations(ctx, v)
+}
+
+func (pgsqlQuerier) GetPushDestinationByAddress(ctx context.Context, db backend.DBTX, address string) (sqlitegen.NotificationDestination, error) {
+	x, err := pgsqlgen.New(db).GetPushDestinationByAddress(ctx, address)
+	return sqlitegen.NotificationDestination(x), err
+}
+
+func (pgsqlQuerier) InsertNotificationDestinationIfAbsent(ctx context.Context, db backend.DBTX, p sqlitegen.InsertNotificationDestinationIfAbsentParams) (string, error) {
+	return pgsqlgen.New(db).InsertNotificationDestinationIfAbsent(ctx, pgsqlgen.InsertNotificationDestinationIfAbsentParams(p))
+}
+
+func (pgsqlQuerier) SkipPendingDeliveriesForUserDestination(ctx context.Context, db backend.DBTX, p sqlitegen.SkipPendingDeliveriesForUserDestinationParams) error {
+	return pgsqlgen.New(db).SkipPendingDeliveriesForUserDestination(ctx, pgsqlgen.SkipPendingDeliveriesForUserDestinationParams(p))
+}
+
+func (pgsqlQuerier) DeleteNotificationDestinationOfUser(ctx context.Context, db backend.DBTX, p sqlitegen.DeleteNotificationDestinationOfUserParams) error {
+	return pgsqlgen.New(db).DeleteNotificationDestinationOfUser(ctx, pgsqlgen.DeleteNotificationDestinationOfUserParams(p))
+}
+
+func (pgsqlQuerier) SkipPendingDeliveriesForUserProvider(ctx context.Context, db backend.DBTX, p sqlitegen.SkipPendingDeliveriesForUserProviderParams) error {
+	return pgsqlgen.New(db).SkipPendingDeliveriesForUserProvider(ctx, pgsqlgen.SkipPendingDeliveriesForUserProviderParams(p))
+}
+
+func (pgsqlQuerier) DeleteNotificationDestinationsOfUserProvider(ctx context.Context, db backend.DBTX, p sqlitegen.DeleteNotificationDestinationsOfUserProviderParams) error {
+	return pgsqlgen.New(db).DeleteNotificationDestinationsOfUserProvider(ctx, pgsqlgen.DeleteNotificationDestinationsOfUserProviderParams(p))
+}
+
+func (pgsqlQuerier) CountNotificationDestinationsOfUser(ctx context.Context, db backend.DBTX, p sqlitegen.CountNotificationDestinationsOfUserParams) (int64, error) {
+	return pgsqlgen.New(db).CountNotificationDestinationsOfUser(ctx, pgsqlgen.CountNotificationDestinationsOfUserParams(p))
+}
+
+func (pgsqlQuerier) ListOldestNotificationDestinationIDs(ctx context.Context, db backend.DBTX, p sqlitegen.ListOldestNotificationDestinationIDsParams) ([]string, error) {
+	return pgsqlgen.New(db).ListOldestNotificationDestinationIDs(ctx, pgsqlgen.ListOldestNotificationDestinationIDsParams{
+		UserID: p.UserID, Provider: p.Provider, ExceptID: p.ExceptID, N: int32(p.N),
+	})
 }

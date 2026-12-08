@@ -53,7 +53,7 @@ func channelUnsupported() error {
 }
 
 // linkerFor resolves a link channel's provider before any transaction: the
-// Inbox and unknown names are refused. A known provider resolves even when the
+// Inbox, device providers and unknown names are refused. A known provider resolves even when the
 // installation no longer offers it, so a stored destination can always be
 // revoked.
 func (s *Service) linkerFor(provider string) (channelLinker, error) {
@@ -82,7 +82,7 @@ func (s *Service) StartChannelLink(ctx context.Context, userID, tokenID vo.Id, r
 	}
 	var expiresAt time.Time
 	if err := s.tx.WithTx(ctx, func(ctx context.Context) error {
-		gen, err := s.lockedSessionGeneration(ctx, userID, tokenID)
+		gen, err := s.lockedSessionGeneration(ctx, userID, tokenID, sessionRequired)
 		if err != nil {
 			return err
 		}
@@ -124,7 +124,7 @@ func (s *Service) ConfirmChannelLink(ctx context.Context, userID, tokenID vo.Id,
 	var linked *model.Destination
 	if err := s.tx.WithTx(ctx, func(ctx context.Context) error {
 		refused, linked = nil, nil
-		gen, err := s.lockedSessionGeneration(ctx, userID, tokenID)
+		gen, err := s.lockedSessionGeneration(ctx, userID, tokenID, sessionRequired)
 		if err != nil {
 			return err
 		}
@@ -211,10 +211,17 @@ func (s *Service) CancelChannelLink(ctx context.Context, userID vo.Id, req model
 }
 
 // DisconnectChannel works whether or not the installation still offers the
-// provider, so a stored destination can always be revoked.
+// provider, so a stored destination can always be revoked. Push devices are
+// removed without decoding their data.
 func (s *Service) DisconnectChannel(ctx context.Context, userID vo.Id, req model.DisconnectChannelRequest) (*struct{}, error) {
 	if err := req.Validate(); err != nil {
 		return nil, err
+	}
+	if req.Provider == model.ProviderWebPush {
+		if err := s.disconnectDevices(ctx, userID, req.Provider); err != nil {
+			return nil, err
+		}
+		return &struct{}{}, nil
 	}
 	if _, err := s.linkerFor(req.Provider); err != nil {
 		return nil, err
@@ -241,8 +248,9 @@ func (s *Service) DisconnectChannel(ctx context.Context, userID vo.Id, req model
 
 // lockedSessionGeneration takes the user row lock, then reads the generation
 // and checks the presenting token, in that order: a reclaim holds the same
-// lock while it bumps the generation and revokes the sessions.
-func (s *Service) lockedSessionGeneration(ctx context.Context, userID, tokenID vo.Id) (int64, error) {
+// lock while it bumps the generation and revokes the sessions. A token that is
+// not a live session of the user answers notSession's error.
+func (s *Service) lockedSessionGeneration(ctx context.Context, userID, tokenID vo.Id, notSession func() error) (int64, error) {
 	if err := s.users.LockRow(ctx, userID); err != nil {
 		return 0, err
 	}
@@ -255,7 +263,7 @@ func (s *Service) lockedSessionGeneration(ctx context.Context, userID, tokenID v
 		return 0, err
 	}
 	if !live {
-		return 0, sessionRequired()
+		return 0, notSession()
 	}
 	return gen, nil
 }

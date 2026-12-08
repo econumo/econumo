@@ -1,0 +1,63 @@
+== get-settings-push-on GET /api/v1/notification/get-settings [owner] -> 200
+{"success":true,"message":"","data":{"range":{"from":9,"to":22},"lowBalance":{"enabled":true},"channels":[{"provider":"inbox","kind":"toggle","toggleable":true,"enabled":true},{"provider":"webpush","kind":"device","available":true,"publicKey":"BFrfTdDYD8has3LGzNZiVKS3vp4DPSFUVYLX6tZ4aLiQDu52gwhY_TXGlqt5TphOBYnyyDMPXcfh6GGVMsoRj1o","devices":[]}]}}
+
+== add-channel-device POST /api/v1/notification/add-channel-device [owner] -> 200
+{"success":true,"message":"","data":{"result":"ok","device":{"id":"<generated-uuid>","label":"Firefox on Linux","connectedAt":"<datetime>","state":"active","thisSession":true}}}
+
+== get-settings-this-session GET /api/v1/notification/get-settings [owner] -> 200
+{"success":true,"message":"","data":{"range":{"from":9,"to":22},"lowBalance":{"enabled":true},"channels":[{"provider":"inbox","kind":"toggle","toggleable":true,"enabled":true},{"provider":"webpush","kind":"device","available":true,"publicKey":"BFrfTdDYD8has3LGzNZiVKS3vp4DPSFUVYLX6tZ4aLiQDu52gwhY_TXGlqt5TphOBYnyyDMPXcfh6GGVMsoRj1o","devices":[{"id":"<generated-uuid>","label":"Firefox on Linux","connectedAt":"<datetime>","state":"active","thisSession":true}]}]}}
+
+== get-settings-other-session GET /api/v1/notification/get-settings [owner2] -> 200
+{"success":true,"message":"","data":{"range":{"from":9,"to":22},"lowBalance":{"enabled":true},"channels":[{"provider":"inbox","kind":"toggle","toggleable":true,"enabled":true},{"provider":"webpush","kind":"device","available":true,"publicKey":"BFrfTdDYD8has3LGzNZiVKS3vp4DPSFUVYLX6tZ4aLiQDu52gwhY_TXGlqt5TphOBYnyyDMPXcfh6GGVMsoRj1o","devices":[{"id":"<generated-uuid>","label":"Firefox on Linux","connectedAt":"<datetime>","state":"active","thisSession":false}]}]}}
+
+== add-channel-device-repeat POST /api/v1/notification/add-channel-device [owner] -> 200
+{"success":true,"message":"","data":{"result":"ok","device":{"id":"<generated-uuid>","label":"Firefox on Linux","connectedAt":"<datetime>","state":"active","thisSession":true}}}
+
+== add-channel-device-key-changed POST /api/v1/notification/add-channel-device [owner] -> 200
+{"success":true,"message":"","data":{"result":"keyChanged"}}
+
+== add-channel-device-guest POST /api/v1/notification/add-channel-device [guest] -> 200
+{"success":true,"message":"","data":{"result":"ok","device":{"id":"<generated-uuid>","label":"Safari on iPhone","connectedAt":"<datetime>","state":"active","thisSession":true}}}
+
+== add-channel-device-taken POST /api/v1/notification/add-channel-device [owner] -> 200
+{"success":true,"message":"","data":{"result":"taken"}}
+
+== add-channel-device-replaced-gone POST /api/v1/notification/add-channel-device [owner] -> 200
+{"success":true,"message":"","data":{"result":"replacedGone"}}
+
+== remove-channel-device-foreign POST /api/v1/notification/remove-channel-device [guest] -> 200
+{"success":true,"message":"","data":{}}
+
+== get-settings-after-foreign-remove GET /api/v1/notification/get-settings [owner] -> 200
+{"success":true,"message":"","data":{"range":{"from":9,"to":22},"lowBalance":{"enabled":true},"channels":[{"provider":"inbox","kind":"toggle","toggleable":true,"enabled":true},{"provider":"webpush","kind":"device","available":true,"publicKey":"BFrfTdDYD8has3LGzNZiVKS3vp4DPSFUVYLX6tZ4aLiQDu52gwhY_TXGlqt5TphOBYnyyDMPXcfh6GGVMsoRj1o","devices":[{"id":"<generated-uuid>","label":"Firefox on Linux","connectedAt":"<datetime>","state":"active","thisSession":true}]}]}}
+
+== remove-channel-device POST /api/v1/notification/remove-channel-device [owner] -> 200
+{"success":true,"message":"","data":{}}
+
+== get-settings-after-remove GET /api/v1/notification/get-settings [owner] -> 200
+{"success":true,"message":"","data":{"range":{"from":9,"to":22},"lowBalance":{"enabled":true},"channels":[{"provider":"inbox","kind":"toggle","toggleable":true,"enabled":true},{"provider":"webpush","kind":"device","available":true,"publicKey":"BFrfTdDYD8has3LGzNZiVKS3vp4DPSFUVYLX6tZ4aLiQDu52gwhY_TXGlqt5TphOBYnyyDMPXcfh6GGVMsoRj1o","devices":[]}]}}
+
+== err:add-channel-device-blank POST /api/v1/notification/add-channel-device [owner] -> 400
+{"success":false,"message":"Form validation error","code":400,"errors":{"label":["This value should not be blank."],"provider":["This value should not be blank."],"subscription":["This value should not be blank."],"subscription.keys":["This value should not be blank."]}}
+
+== err:remove-channel-device-blank POST /api/v1/notification/remove-channel-device [owner] -> 400
+{"success":false,"message":"Form validation error","code":400,"errors":{"deviceId":["This value should not be blank."],"provider":["This value should not be blank."]}}
+
+== add-channel-device-readonly POST /api/v1/notification/add-channel-device [readonly] -> 200
+{"success":true,"message":"","data":{"result":"ok","device":{"id":"<generated-uuid>","label":"Edge on Windows","connectedAt":"<datetime>","state":"active","thisSession":true}}}
+
+== remove-channel-device-readonly POST /api/v1/notification/remove-channel-device [readonly] -> 200
+{"success":true,"message":"","data":{}}
+
+== err:add-channel-device-pat POST /api/v1/notification/add-channel-device [pat] -> 400
+{"success":false,"message":"Turn this on in the Econumo app you are signed in to.","code":400,"errors":{}}
+
+== add-channel-device-for-pat POST /api/v1/notification/add-channel-device [owner] -> 200
+{"success":true,"message":"","data":{"result":"ok","device":{"id":"<generated-uuid>","label":"Firefox on Linux","connectedAt":"<datetime>","state":"active","thisSession":true}}}
+
+== remove-channel-device-pat POST /api/v1/notification/remove-channel-device [pat] -> 200
+{"success":true,"message":"","data":{}}
+
+== get-settings-after-pat-remove GET /api/v1/notification/get-settings [owner] -> 200
+{"success":true,"message":"","data":{"range":{"from":9,"to":22},"lowBalance":{"enabled":true},"channels":[{"provider":"inbox","kind":"toggle","toggleable":true,"enabled":true},{"provider":"webpush","kind":"device","available":true,"publicKey":"BFrfTdDYD8has3LGzNZiVKS3vp4DPSFUVYLX6tZ4aLiQDu52gwhY_TXGlqt5TphOBYnyyDMPXcfh6GGVMsoRj1o","devices":[]}]}}
+

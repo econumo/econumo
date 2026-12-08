@@ -3135,7 +3135,10 @@
       "pairing_not_found": "Ta prośba o połączenie wygasła. Połącz Telegram ponownie.",
       "pairing_code_invalid": "Kod jest nieprawidłowy.",
       "not_found": "To powiadomienie już nie istnieje.",
-      "channel_unsupported": "Ten kanał powiadomień nie jest obsługiwany."
+      "channel_unsupported": "Ten kanał powiadomień nie jest obsługiwany.",
+      "device_session_required": "Włącz to w aplikacji Econumo, w której jesteś zalogowany.",
+      "push_unavailable": "Powiadomienia push nie są dostępne na tym serwerze.",
+      "test_not_connected": "Ten kanał nie jest połączony. Połącz go i spróbuj ponownie."
     }
   },
   "emails": {
@@ -3216,6 +3219,13 @@
         "dec": "gru"
       }
     },
+    "push": {
+      "title": "Niskie saldo"
+    },
+    "test": {
+      "title": "Powiadomienie testowe",
+      "message": "To jest powiadomienie testowe z Econumo."
+    },
     "settings": {
       "menu_item": "Powiadomienia",
       "title": "Powiadomienia",
@@ -3241,7 +3251,32 @@
       "telegram_disconnect": "Rozłącz",
       "telegram_disconnect_question": "Rozłączyć Telegram? Econumo przestanie wysyłać powiadomienia na ten czat.",
       "low_balance": "Niskie saldo",
-      "low_balance_hint": "Na koncie zabraknie pieniędzy na nadchodzącą płatność"
+      "low_balance_hint": "Na koncie zabraknie pieniędzy na nadchodzącą płatność",
+      "push": "Powiadomienia push",
+      "push_this_device": "To urządzenie",
+      "push_turn_on": "Włącz",
+      "push_turn_off": "Wyłącz",
+      "push_on": "Włączone",
+      "push_turn_on_again": "Włącz ponownie",
+      "push_remove": "Usuń",
+      "push_connected_on": "Połączono {date}",
+      "push_state_signed_out": "Wylogowano",
+      "push_state_expired": "Nieosiągalne",
+      "push_state_repair": "Trzeba włączyć ponownie",
+      "push_denied": "Powiadomienia dla Econumo są zablokowane w tej przeglądarce. Zezwól na nie w ustawieniach przeglądarki i spróbuj ponownie.",
+      "push_ios_install": "Dodaj Econumo do ekranu głównego, aby otrzymywać powiadomienia na tym iPhonie.",
+      "push_unsupported": "Ta przeglądarka nie może wyświetlać powiadomień.",
+      "push_checking": "Sprawdzanie…",
+      "send_test": "Wyślij test",
+      "test_sent": "Test wysłany. Powinien dotrzeć w ciągu kilku sekund.",
+      "test_unreachable_telegram": "Telegram nie może do Ciebie dotrzeć. Sprawdź, czy bot nie jest zablokowany.",
+      "test_unreachable_push": "Nie można połączyć się z urządzeniem. Wyłącz i ponownie włącz na nim powiadomienia push.",
+      "test_failed": "Nie udało się potwierdzić dostarczenia testu. Spróbuj ponownie później."
+    },
+    "prompt": {
+      "title": "Otrzymuj ostrzeżenia na tym urządzeniu",
+      "turn_on": "Włącz",
+      "not_now": "Nie teraz"
     }
   }
 }

@@ -32,6 +32,7 @@ import (
 	"github.com/econumo/econumo/internal/infra/mailer"
 	"github.com/econumo/econumo/internal/infra/oidc/oidctest"
 	"github.com/econumo/econumo/internal/infra/telegram"
+	"github.com/econumo/econumo/internal/infra/webpush"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/server"
 	"github.com/econumo/econumo/internal/test/dbtest"
@@ -178,6 +179,15 @@ func NewHarness(t *testing.T, db *dbtest.DB, opts ...HarnessOption) *Harness {
 		seams.Telegram = telegram.NewFake(bot)
 		seams.TelegramBot = &bot
 	}
+	if hc.webPush {
+		key, err := config.ParseWebPushKey(ParityVAPIDKey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		seams.WebPush = &webpush.Fake{}
+		seams.WebPushKey = key
+		SeedWebPushTokens(t, db)
+	}
 	handler := server.BuildAPI(cfg, db.Raw, seams)
 	srv := httptest.NewServer(handler)
 	t.Cleanup(srv.Close)
@@ -194,7 +204,11 @@ func NewHarness(t *testing.T, db *dbtest.DB, opts ...HarnessOption) *Harness {
 // ParityBot is the bot a WithTelegram harness reports as known.
 var ParityBot = telegram.Bot{ID: 4242, Username: "econumo_parity_bot"}
 
-type harnessConfig struct{ telegram bool }
+// ParityVAPIDKey is the fixed VAPID private scalar a WithWebPush harness
+// offers, so the public key get-settings reports is the same on every run.
+const ParityVAPIDKey = "-Q_7RehgXVaHR-WozSYI6QeALGdTDSqIBFqodhHUuug"
+
+type harnessConfig struct{ telegram, webPush bool }
 
 // HarnessOption adjusts what NewHarness builds for one scenario.
 type HarnessOption func(*harnessConfig)
@@ -202,6 +216,10 @@ type HarnessOption func(*harnessConfig)
 // WithTelegram gives the server a fake Telegram client and a known bot, so
 // connecting a chat is available. Without it the harness has no bot at all.
 func WithTelegram() HarnessOption { return func(c *harnessConfig) { c.telegram = true } }
+
+// WithWebPush offers web push with a fake push client and ParityVAPIDKey, and
+// seeds the owner's second session and full-scope PAT (Auth "owner2", "pat").
+func WithWebPush() HarnessOption { return func(c *harnessConfig) { c.webPush = true } }
 
 // Engine reports which engine ("sqlite" | "postgresql") this harness runs over.
 func (h *Harness) Engine() string { return h.engine }
@@ -339,6 +357,10 @@ func (h *Harness) Replay(t *testing.T, calls []Call) ([]int, [][]byte) {
 			tok = IngestToken
 		case "read":
 			tok = ReadToken
+		case "owner2":
+			tok = OwnerToken2
+		case "pat":
+			tok = OwnerPAT
 		case "":
 			tok = ""
 		default:

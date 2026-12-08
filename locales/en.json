@@ -3135,7 +3135,10 @@
       "pairing_not_found": "This connection request has expired. Connect Telegram again.",
       "pairing_code_invalid": "The code is incorrect.",
       "not_found": "This notification no longer exists.",
-      "channel_unsupported": "This notification channel is not supported."
+      "channel_unsupported": "This notification channel is not supported.",
+      "device_session_required": "Turn this on in the Econumo app you are signed in to.",
+      "push_unavailable": "Push notifications are not available on this server.",
+      "test_not_connected": "This channel is not connected. Connect it and try again."
     }
   },
   "emails": {
@@ -3216,6 +3219,13 @@
         "dec": "Dec"
       }
     },
+    "push": {
+      "title": "Low balance"
+    },
+    "test": {
+      "title": "Test notification",
+      "message": "This is a test notification from Econumo."
+    },
     "settings": {
       "menu_item": "Notifications",
       "title": "Notifications",
@@ -3241,7 +3251,32 @@
       "telegram_disconnect": "Disconnect",
       "telegram_disconnect_question": "Disconnect Telegram? Econumo will stop sending notifications to this chat.",
       "low_balance": "Low balance",
-      "low_balance_hint": "An account can't cover an upcoming payment"
+      "low_balance_hint": "An account can't cover an upcoming payment",
+      "push": "Push notifications",
+      "push_this_device": "This device",
+      "push_turn_on": "Turn on",
+      "push_turn_off": "Turn off",
+      "push_on": "On",
+      "push_turn_on_again": "Turn on again",
+      "push_remove": "Remove",
+      "push_connected_on": "Connected {date}",
+      "push_state_signed_out": "Signed out",
+      "push_state_expired": "Not reachable",
+      "push_state_repair": "Needs to be turned on again",
+      "push_denied": "Notifications are blocked for Econumo in this browser. Allow them in the browser settings, then try again.",
+      "push_ios_install": "Add Econumo to your Home Screen to get notifications on this iPhone.",
+      "push_unsupported": "This browser can't show notifications.",
+      "push_checking": "Checking…",
+      "send_test": "Send test",
+      "test_sent": "Test sent. It should arrive in a few seconds.",
+      "test_unreachable_telegram": "Telegram can't reach you. Check that you haven't blocked the bot.",
+      "test_unreachable_push": "That device can't be reached. Turn push off and on again on that device.",
+      "test_failed": "Couldn't confirm the test was delivered. Try again later."
+    },
+    "prompt": {
+      "title": "Get warnings on this device",
+      "turn_on": "Turn on",
+      "not_now": "Not now"
     }
   }
 }

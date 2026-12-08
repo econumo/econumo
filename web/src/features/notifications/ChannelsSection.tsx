@@ -4,6 +4,7 @@ import { Switch } from '@/components/ui/switch'
 import { useOnline } from '@/hooks/useOnline'
 import type { NotificationChannelDto, UpdateNotificationSettingsDto } from '@/api/dto/notification'
 import { isInboxChannel } from './queries'
+import { PushRow } from './PushRow'
 import { TelegramRow } from './TelegramRow'
 
 const rowClass = 'flex items-center justify-between gap-4 rounded-lg bg-econumo-card px-4 py-3.5'
@@ -36,6 +37,7 @@ function InboxRow({ channel, save }: ChannelRowProps) {
 const channelRows: Record<string, ComponentType<ChannelRowProps>> = {
   inbox: InboxRow,
   telegram: TelegramRow,
+  webpush: PushRow,
 }
 
 export function ChannelsSection({ channels, save }: { channels: NotificationChannelDto[]; save: ChannelRowProps['save'] }) {

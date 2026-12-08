@@ -31,8 +31,9 @@ type Call struct {
 
 	// Auth selects which seeded user's token to attach: "owner", "guest",
 	// "readonly" (the lapsed-trial user), "ingest" (the owner's ingest-scoped
-	// PAT), "read" (the owner's read-scoped OAuth token), or "" (public/no
-	// token).
+	// PAT), "read" (the owner's read-scoped OAuth token), "" (public/no
+	// token), and in a WithWebPush harness "owner2" (the owner's second
+	// session) or "pat" (the owner's full-scope PAT).
 	Auth string
 
 	Body any // JSON-marshalled when non-nil
@@ -115,14 +116,20 @@ type Scenario struct {
 	Calls func() []Call
 	// Telegram runs the scenario with a fake Telegram bot (WithTelegram).
 	Telegram bool
+	// WebPush runs the scenario with web push offered (WithWebPush).
+	WebPush bool
 }
 
 // HarnessOptions are the NewHarness options this scenario needs.
 func (s Scenario) HarnessOptions() []HarnessOption {
+	var opts []HarnessOption
 	if s.Telegram {
-		return []HarnessOption{WithTelegram()}
+		opts = append(opts, WithTelegram())
 	}
-	return nil
+	if s.WebPush {
+		opts = append(opts, WithWebPush())
+	}
+	return opts
 }
 
 var catalogue []Scenario

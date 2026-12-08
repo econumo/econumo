@@ -4,11 +4,15 @@ import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
+import { toast } from 'sonner'
+import { setToken } from '@/lib/storage'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import type { InboxChannelDto, NotificationChannelDto, NotificationSettingsDto, TelegramChannelDto, UpdateNotificationSettingsDto } from '@/api/dto/notification'
 import { queryKeys } from '@/app/queryKeys'
 import { rangeValid } from './queries'
 import { NotificationsPage, formatHour } from './NotificationsPage'
+
+vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
 
 vi.mock('@/lib/metrics', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/metrics')>()
@@ -89,6 +93,8 @@ beforeEach(() => {
   window.econumoConfig = {}
   mockViewport()
   vi.mocked(trackEvent).mockClear()
+  vi.mocked(toast.error).mockClear()
+  vi.mocked(toast.success).mockClear()
   current = settings()
   settingsReads = 0
   server.use(
@@ -442,6 +448,7 @@ it('controls disabled offline', async () => {
   expect(screen.getByRole('combobox', { name: 'Start time' })).toBeDisabled()
   expect(screen.getByRole('combobox', { name: 'End time' })).toBeDisabled()
   expect(screen.getByRole('button', { name: 'Disconnect' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Send test' })).toBeDisabled()
   expect(screen.getByTestId('offline-notice')).toBeInTheDocument()
 })
 
@@ -728,4 +735,105 @@ it('keeps the link and the code entry while the device clock runs 30 minutes ahe
     await vi.advanceTimersByTimeAsync(5_000)
   })
   expect(screen.getByRole('textbox', { name: 'Code' })).toBeInTheDocument()
+})
+
+describe('Telegram Send test', () => {
+  const sent = 'Test sent. It should arrive in a few seconds.'
+  let tests: unknown[]
+  let answer: () => Response | Promise<Response>
+
+  beforeEach(() => {
+    tests = []
+    answer = () => ok({ result: 'sent' })
+    server.use(http.post('*/api/v1/notification/send-test-notification', async ({ request }) => {
+      tests.push(await request.json())
+      return answer()
+    }))
+  })
+
+  async function clickSendTest() {
+    const button = await screen.findByRole('button', { name: 'Send test' })
+    await waitFor(() => expect(button).toBeEnabled())
+    await userEvent.setup().click(button)
+  }
+
+  it('sends a test to the linked chat and fires the event on sent', async () => {
+    current = settings({ available: true, connected: true, displayName: 'Dmitry' })
+    renderPage()
+    await clickSendTest()
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(sent))
+    expect(tests).toEqual([{ provider: 'telegram' }])
+    expect(trackEvent).toHaveBeenCalledWith(METRICS.NOTIFICATION_TEST_SENT, { provider: 'telegram' })
+  })
+
+  it('is offered while the server is still reaching the bot', async () => {
+    current = settings({ checking: true, connected: true, displayName: 'Dmitry' })
+    renderPage()
+    expect(await screen.findByText('Dmitry')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Send test' })).toBeInTheDocument()
+  })
+
+  it.each([
+    ['not connected', { available: true }],
+    ['reconnect needed', { available: true, connected: true, reconnectNeeded: true, displayName: 'Dmitry' }],
+  ])('is not offered while %s', async (_n, telegram) => {
+    current = settings(telegram)
+    renderPage()
+    expect(await screen.findByRole('button', { name: 'Connect Telegram' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Send test' })).toBeNull()
+  })
+
+  it.each([
+    ['unreachable', "Telegram can't reach you. Check that you haven't blocked the bot."],
+    ['failed', "Couldn't confirm the test was delivered. Try again later."],
+  ])('toasts an %s result without the event', async (result, text) => {
+    current = settings({ available: true, connected: true, displayName: 'Dmitry' })
+    answer = () => ok({ result })
+    renderPage()
+    await clickSendTest()
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(text))
+    expect(trackEvent).not.toHaveBeenCalled()
+  })
+
+  it('a not-connected answer shows the server message and reads the settings again', async () => {
+    const message = 'This channel is not connected. Connect it and try again.'
+    current = settings({ available: true, connected: true, displayName: 'Dmitry' })
+    answer = () => HttpResponse.json({ success: false, message, code: 400, errors: {} }, { status: 400 })
+    renderPage()
+    await screen.findByText('Dmitry')
+    const reads = settingsReads
+    await clickSendTest()
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(message))
+    await waitFor(() => expect(settingsReads).toBe(reads + 1))
+  })
+
+  it('shows nothing and fires nothing when the answer comes after a session switch', async () => {
+    setToken('tok1', 'u1')
+    current = settings({ available: true, connected: true, displayName: 'Dmitry' })
+    answer = () => {
+      setToken('tok2', 'u2')
+      return ok({ result: 'sent' })
+    }
+    renderPage()
+    await clickSendTest()
+    await waitFor(() => expect(tests).toHaveLength(1))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(trackEvent).not.toHaveBeenCalled()
+  })
+
+  it('is disabled while a test is in flight', async () => {
+    let release!: () => void
+    current = settings({ available: true, connected: true, displayName: 'Dmitry' })
+    answer = () => new Promise<Response>((resolve) => {
+      release = () => resolve(ok({ result: 'sent' }))
+    })
+    renderPage()
+    await clickSendTest()
+    await waitFor(() => expect(tests).toHaveLength(1))
+    expect(screen.getByRole('button', { name: 'Send test' })).toBeDisabled()
+    release()
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(sent))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Send test' })).toBeEnabled())
+  })
 })

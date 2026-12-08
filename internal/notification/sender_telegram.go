@@ -2,6 +2,7 @@ package notification
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 
@@ -30,10 +31,34 @@ func (t telegramSender) SenderInstance() (string, bool) {
 
 func (t telegramSender) Send(ctx context.Context, r Recipient, m Message) error {
 	chatID, err := parseTelegramAddress(r.Address)
-	if err != nil {
-		return err
+	if err == nil {
+		err = t.client.SendMessage(ctx, chatID, m.Text)
 	}
-	return t.client.SendMessage(ctx, chatID, m.Text)
+	return telegramSendError(err)
+}
+
+// telegramSendError classifies a Telegram error and keeps it in the chain,
+// which the send failure WARN reads. A retry-after wraps ErrTemporary, so it
+// is checked first.
+func telegramSendError(err error) error {
+	if err == nil {
+		return nil
+	}
+	var retry *telegram.RetryAfterError
+	var class error
+	switch {
+	case errors.As(err, &retry):
+		class = SendRetryAfter{After: retry.After}
+	case errors.Is(err, telegram.ErrBlocked):
+		class = ErrSendGone
+	case errors.Is(err, telegram.ErrPermanent):
+		class = ErrSendPermanent
+	case errors.Is(err, telegram.ErrTemporary):
+		class = ErrSendTemporary
+	default:
+		class = ErrSendUnknown
+	}
+	return fmt.Errorf("%w: %w", class, err)
 }
 
 // telegramAddress is a chat id as a destination stores it.

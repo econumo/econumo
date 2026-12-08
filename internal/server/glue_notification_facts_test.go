@@ -139,6 +139,8 @@ func newReconcileEnv(t *testing.T) reconcileEnv {
 		Transactions: server.NewNotificationTransactions(transactionrepo.NewRepo(db.Engine, db.TX), nil),
 		Recurring:    server.NewNotificationRecurring(recurringrepo.NewRepo(db.Engine, db.TX), accountrepo.NewRepo(db.Engine, db.TX), nil),
 		Tx:           db.TX,
+		// a sender for promotion to bind Telegram deliveries to
+		TelegramAvailable: true, TelegramClient: telegram.NewFake(telegram.Bot{ID: 7, Username: "econumo_test_bot"}),
 	})
 	return reconcileEnv{db: db, f: f, svc: svc, repo: repo, user: user, acct: acct, loc: loc,
 		fence: func(context.Context) error { return nil }}
@@ -346,7 +348,7 @@ func TestNotificationFacts_DispatchOverRealStorage(t *testing.T) {
 		Tx:           e.db.TX, TelegramAvailable: true, TelegramClient: client,
 	})
 	svc.SetBot(bot)
-	if err := svc.DispatchOnce(ctx, time.Date(2026, 12, 5, 10, 6, 0, 0, e.loc), e.fence); err != nil {
+	if err := svc.DispatchOnce(ctx, model.ProviderTelegram, time.Date(2026, 12, 5, 10, 6, 0, 0, e.loc), appnotification.LeaseHold{Generation: 1, Fence: e.fence}); err != nil {
 		t.Fatal(err)
 	}
 	sent := client.Sent()
@@ -433,7 +435,7 @@ func TestNotificationFacts_CreditCardLimitOverRealStorage(t *testing.T) {
 		if items := e.list(t); len(items) != 0 {
 			t.Fatalf("inbox = %+v, want empty", items)
 		}
-		if err := e.svc.DispatchOnce(context.Background(), e.at(10, 6), fence); err != nil {
+		if err := e.svc.DispatchOnce(context.Background(), model.ProviderTelegram, e.at(10, 6), appnotification.LeaseHold{Generation: 1, Fence: fence}); err != nil {
 			t.Fatal(err)
 		}
 		if sent := e.client.Sent(); len(sent) != 0 {
