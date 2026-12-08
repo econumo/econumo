@@ -139,6 +139,29 @@ test('after manifest_changed Allow stays disabled until the refreshed facts arri
   expect(allowButton()).toBeEnabled()
 })
 
+test('after manifest_changed a refetch with the same facts lets Allow be armed and pressed again', async () => {
+  vi.mocked(approveApp).mockRejectedValueOnce(coded('authserver.manifest_changed')).mockResolvedValueOnce({ ...app, isApproved: true })
+  renderPanel()
+  await screen.findByText('Notes')
+  let release: (apps: AppDto[]) => void = () => {}
+  vi.mocked(getAppList).mockImplementation(() => new Promise((resolve) => { release = resolve }))
+  pointerMove(4)
+  await userEvent.click(allowButton())
+  await screen.findByText(/This app changed since you looked at it/)
+  await waitFor(() => expect(getAppList).toHaveBeenCalledTimes(2))
+  pointerMove(4)
+  expect(allowButton()).toBeDisabled()
+
+  await act(async () => {
+    release([app])
+  })
+  pointerMove(4)
+  await waitFor(() => expect(allowButton()).toBeEnabled())
+  await userEvent.click(allowButton())
+  await waitFor(() => expect(approveApp).toHaveBeenCalledTimes(2))
+  expect(approveApp).toHaveBeenLastCalledWith({ id: app.id, origin: app.origin, access: app.access, notifications: app.notifications })
+})
+
 test('the readonly note shows only for a write app on a readonly account', async () => {
   vi.mocked(useAccessState).mockReturnValue(accessState('readonly'))
   renderPanel()

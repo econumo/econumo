@@ -1,5 +1,5 @@
 import { useCallback, useState, useSyncExternalStore } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import type { AppDto } from '@/api/dto/apps'
 import { queryKeys } from '@/app/queryKeys'
@@ -24,6 +24,13 @@ function factsOf(app: AppDto): AppApprovalFacts {
   }
 }
 
+// invalidateQueries cancels a fetch already in flight, so the next fetch to
+// settle after the refusal is one started after it.
+function settledFetches(queryClient: QueryClient): number {
+  const list = queryClient.getQueryState(queryKeys.apps)
+  return list ? list.dataUpdateCount + list.errorUpdateCount : 0
+}
+
 export function ApproveAppPanel({
   app,
   onApproved,
@@ -41,24 +48,25 @@ export function ApproveAppPanel({
   const online = useOnline()
   const { state } = useAccessState()
   const [sentFacts, setSentFacts] = useState<string | null>(null)
-  const [listErrorsAtRefusal, setListErrorsAtRefusal] = useState<number | null>(null)
-  const listErrors = useSyncExternalStore(
-    useCallback((onChange: () => void) => queryClient.getQueryCache().subscribe(onChange), [queryClient]),
-    () => {
-      const list = queryClient.getQueryState(queryKeys.apps)
-      return list?.status === 'error' ? list.errorUpdateCount : -1
-    },
-  )
+  const [listAtRefusal, setListAtRefusal] = useState<{ errors: number; settled: number } | null>(null)
+  const subscribe = useCallback((onChange: () => void) => queryClient.getQueryCache().subscribe(onChange), [queryClient])
+  const listErrors = useSyncExternalStore(subscribe, () => {
+    const list = queryClient.getQueryState(queryKeys.apps)
+    return list?.status === 'error' ? list.errorUpdateCount : -1
+  })
+  const listSettled = useSyncExternalStore(subscribe, () => settledFetches(queryClient))
 
   const facts = factsOf(app)
   const refusal = approve.error ? appRefusalOf(approve.error) : null
   const changed = refusal === 'manifest_changed'
   // After manifest_changed the facts on screen are the refused ones: Allow waits
-  // until the refetched list brings different facts.
-  const awaitingFacts = changed && sentFacts === approvalIdentity(facts, '')
+  // for the list refetched after the refusal. Whatever it brings, even the same
+  // facts, is then what Allow submits.
+  const showingSentFacts = changed && sentFacts === approvalIdentity(facts, '')
+  const awaitingFacts = showingSentFacts && !(listAtRefusal !== null && listSettled > listAtRefusal.settled)
   // The refreshed facts may never come: then the wait ends in Try again, not a
   // forever-disabled Allow.
-  const listFailed = awaitingFacts && listErrorsAtRefusal !== null && listErrors > listErrorsAtRefusal
+  const listFailed = showingSentFacts && listAtRefusal !== null && listErrors > listAtRefusal.errors
   const gone = refusal === 'not_found' || refusal === 'not_installed'
   const error = refusal && !changed && !gone ? apiErrorMessage(approve.error) : null
 
@@ -74,7 +82,7 @@ export function ApproveAppPanel({
         onError: (err) => {
           const r = appRefusalOf(err)
           if (r === 'manifest_changed') {
-            setListErrorsAtRefusal(queryClient.getQueryState(queryKeys.apps)?.errorUpdateCount ?? 0)
+            setListAtRefusal({ errors: queryClient.getQueryState(queryKeys.apps)?.errorUpdateCount ?? 0, settled: settledFetches(queryClient) })
             void queryClient.invalidateQueries({ queryKey: queryKeys.apps })
           } else if (r === 'not_found' || r === 'not_installed') {
             onGone()
