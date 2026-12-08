@@ -140,6 +140,8 @@ describe('useDay0', () => {
       await expect(result.current.saveCategories(cats)).rejects.toBeTruthy()
     })
     expect(trackEvent).not.toHaveBeenCalledWith(METRICS.ONBOARDING_CATEGORIES_COMPLETE, expect.anything())
+    // the failed save's refetch of everything settles first, so the read counted below is the replay's
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0))
     let release!: () => void
     routes.holdUser(new Promise<void>((r) => (release = r)))
     const readsBefore = routes.userReads.count

@@ -776,7 +776,7 @@ describe('suggestion mode', () => {
 
   describe('a suggested new payee', () => {
     let seq = 0
-    // each test its own suggestion: the operation id a Save mints is kept per suggestion
+    // each test its own suggestion: the key a Save mints is kept per suggestion
     const proposing = (over: Partial<ImportSuggestionDto> = {}): ImportSuggestionDto =>
       ({ ...suggestion, id: `sg-new-${++seq}`, payeeId: '', payeeName: 'Blue Bottle', ...over })
     const refused = (message: string) => HttpResponse.json({ success: false, message, code: 0, errors: {} }, { status: 400 })
@@ -1111,6 +1111,27 @@ describe('suggestion mode', () => {
       const all = [postedKeys.createPayee[0], postedKeys.create[0], postedKeys.accept[0]]
       expect(new Set(all).size).toBe(3)
       expect(vi.mocked(trackEvent)).toHaveBeenCalledWith(METRICS.IMPORT_SUGGESTION_ACCEPT, expect.objectContaining({ newPayee: true }))
+    })
+
+    it('a replay whose list read shows the payee gone makes it once more under a fresh key in the same Save', async () => {
+      renderPrompt()
+      const payees = payeeServer(fixturePayees, { loseFirst: true, hideLost: true })
+      previewCounts(0, 0)
+      acceptHandler(2)
+      const user = await open(proposing())
+      await user.click(screen.getByRole('button', { name: 'Save' }))
+      await waitFor(() => expect(posted.createPayee).toHaveLength(1))
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled())
+      // the lost create landed, then its payee was deleted elsewhere
+      payees.splice(payees.findIndex((p) => p.id === 'payee-2'), 1)
+      await user.click(screen.getByRole('button', { name: 'Save' }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+      const keys = postedKeys.createPayee
+      expect(keys).toHaveLength(3)
+      expect(keys[1]).toBe(keys[0])
+      expect(keys[2]).not.toBe(keys[0])
+      expect(payees.events.slice(payees.events.indexOf('replay'))).toEqual(['replay', 'read', 'create'])
+      expect(posted.create![0]).toMatchObject({ payeeId: 'payee-2' })
     })
 
     it('a replay whose list read fails creates nothing more; a later read that shows the payee gone makes one under a fresh key', async () => {
