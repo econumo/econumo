@@ -321,3 +321,100 @@ func (pgsqlQuerier) ListOldestNotificationDestinationIDs(ctx context.Context, db
 		UserID: p.UserID, Provider: p.Provider, ExceptID: p.ExceptID, N: int32(p.N),
 	})
 }
+
+func (pgsqlQuerier) GetAppNotification(ctx context.Context, db backend.DBTX, p sqlitegen.GetAppNotificationParams) (sqlitegen.Notification, error) {
+	x, err := pgsqlgen.New(db).GetAppNotification(ctx, pgsqlgen.GetAppNotificationParams(p))
+	return sqlitegen.Notification(x), err
+}
+
+func (pgsqlQuerier) InsertAppNotification(ctx context.Context, db backend.DBTX, p sqlitegen.InsertAppNotificationParams) error {
+	return pgsqlgen.New(db).InsertAppNotification(ctx, pgsqlgen.InsertAppNotificationParams(p))
+}
+
+func (pgsqlQuerier) UpdateActiveAppNotification(ctx context.Context, db backend.DBTX, p sqlitegen.UpdateActiveAppNotificationParams) (int64, error) {
+	return pgsqlgen.New(db).UpdateActiveAppNotification(ctx, pgsqlgen.UpdateActiveAppNotificationParams(p))
+}
+
+func (pgsqlQuerier) ListActiveAppNotificationIDs(ctx context.Context, db backend.DBTX, p sqlitegen.ListActiveAppNotificationIDsParams) ([]string, error) {
+	return pgsqlgen.New(db).ListActiveAppNotificationIDs(ctx, pgsqlgen.ListActiveAppNotificationIDsParams(p))
+}
+
+func (pgsqlQuerier) DeleteDeliveriesOfNotification(ctx context.Context, db backend.DBTX, v string) error {
+	return pgsqlgen.New(db).DeleteDeliveriesOfNotification(ctx, v)
+}
+
+func (pgsqlQuerier) DeleteAppNotification(ctx context.Context, db backend.DBTX, v string) (int64, error) {
+	return pgsqlgen.New(db).DeleteAppNotification(ctx, v)
+}
+
+func (pgsqlQuerier) DeleteAppDeliveriesByClient(ctx context.Context, db backend.DBTX, v *string) error {
+	return pgsqlgen.New(db).DeleteAppDeliveriesByClient(ctx, v)
+}
+
+func (pgsqlQuerier) DeleteAppNotificationsByClient(ctx context.Context, db backend.DBTX, v *string) (int64, error) {
+	return pgsqlgen.New(db).DeleteAppNotificationsByClient(ctx, v)
+}
+
+func (pgsqlQuerier) DeleteAppDeliveriesByClientUser(ctx context.Context, db backend.DBTX, p sqlitegen.DeleteAppDeliveriesByClientUserParams) error {
+	return pgsqlgen.New(db).DeleteAppDeliveriesByClientUser(ctx, pgsqlgen.DeleteAppDeliveriesByClientUserParams(p))
+}
+
+func (pgsqlQuerier) DeleteAppNotificationsByClientUser(ctx context.Context, db backend.DBTX, p sqlitegen.DeleteAppNotificationsByClientUserParams) (int64, error) {
+	return pgsqlgen.New(db).DeleteAppNotificationsByClientUser(ctx, pgsqlgen.DeleteAppNotificationsByClientUserParams(p))
+}
+
+func (pgsqlQuerier) DeleteAppDeliveriesByUser(ctx context.Context, db backend.DBTX, v string) error {
+	return pgsqlgen.New(db).DeleteAppDeliveriesByUser(ctx, v)
+}
+
+func (pgsqlQuerier) DeleteAppNotificationsByUser(ctx context.Context, db backend.DBTX, v string) (int64, error) {
+	return pgsqlgen.New(db).DeleteAppNotificationsByUser(ctx, v)
+}
+
+func (pgsqlQuerier) DeleteExpiredAppDeliveriesOf(ctx context.Context, db backend.DBTX, p sqlitegen.DeleteExpiredAppDeliveriesOfParams) error {
+	return pgsqlgen.New(db).DeleteExpiredAppDeliveriesOf(ctx, pgsqlgen.DeleteExpiredAppDeliveriesOfParams(p))
+}
+
+func (pgsqlQuerier) DeleteExpiredAppNotificationsOf(ctx context.Context, db backend.DBTX, p sqlitegen.DeleteExpiredAppNotificationsOfParams) (int64, error) {
+	return pgsqlgen.New(db).DeleteExpiredAppNotificationsOf(ctx, pgsqlgen.DeleteExpiredAppNotificationsOfParams(p))
+}
+
+func (pgsqlQuerier) ListAppNotificationsByUser(ctx context.Context, db backend.DBTX, p sqlitegen.ListAppNotificationsByUserParams) ([]sqlitegen.Notification, error) {
+	rows, err := pgsqlgen.New(db).ListAppNotificationsByUser(ctx, pgsqlgen.ListAppNotificationsByUserParams(p))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]sqlitegen.Notification, len(rows))
+	for i, x := range rows {
+		out[i] = sqlitegen.Notification(x)
+	}
+	return out, nil
+}
+
+func (pgsqlQuerier) ListWaitingAppNotificationPairs(ctx context.Context, db backend.DBTX, p sqlitegen.ListWaitingAppNotificationPairsParams) ([]sqlitegen.ListWaitingAppNotificationPairsRow, error) {
+	rows, err := pgsqlgen.New(db).ListWaitingAppNotificationPairs(ctx, pgsqlgen.ListWaitingAppNotificationPairsParams(p))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]sqlitegen.ListWaitingAppNotificationPairsRow, len(rows))
+	for i, x := range rows {
+		out[i] = sqlitegen.ListWaitingAppNotificationPairsRow(x)
+	}
+	return out, nil
+}
+
+func (pgsqlQuerier) ListExpiredAppNotifications(ctx context.Context, db backend.DBTX, v *time.Time) ([]sqlitegen.ListExpiredAppNotificationsRow, error) {
+	rows, err := pgsqlgen.New(db).ListExpiredAppNotifications(ctx, v)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]sqlitegen.ListExpiredAppNotificationsRow, len(rows))
+	for i, x := range rows {
+		out[i] = sqlitegen.ListExpiredAppNotificationsRow(x)
+	}
+	return out, nil
+}
+
+func (pgsqlQuerier) SkipPendingDeliveriesForApp(ctx context.Context, db backend.DBTX, p sqlitegen.SkipPendingDeliveriesForAppParams) error {
+	return pgsqlgen.New(db).SkipPendingDeliveriesForApp(ctx, pgsqlgen.SkipPendingDeliveriesForAppParams(p))
+}

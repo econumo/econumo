@@ -865,7 +865,9 @@ type AppNotification struct {
 	ID, UserID, ClientID, ApprovalID string    // ID "" = a new id
 	State                            string    // "" = "active"
 	Key, Text                        string    // "" = "k1", "Hello"
+	Path                             string    // "" = NULL
 	FirstSeenAt, ExpiresAt           time.Time // zero = the builder's now, now + 7 days
+	ActivatedAt                      time.Time // zero = FirstSeenAt
 }
 
 func (b *Builder) AppNotification(n AppNotification) string {
@@ -889,9 +891,13 @@ func (b *Builder) AppNotification(n AppNotification) string {
 	if expires.IsZero() {
 		expires = now.AddDate(0, 0, 7)
 	}
-	b.insert(`INSERT INTO notifications (id, user_id, kind, state, client_id, approval_id, app_notification_id, app_text, expires_at,
-		first_seen_at, activated_at, updated_at) VALUES (?, ?, 'app', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		id, n.UserID, state, n.ClientID, n.ApprovalID, key, text, expires, seen, seen, seen)
+	activated := n.ActivatedAt
+	if activated.IsZero() {
+		activated = seen
+	}
+	b.insert(`INSERT INTO notifications (id, user_id, kind, state, client_id, approval_id, app_notification_id, app_text, app_path, expires_at,
+		first_seen_at, activated_at, updated_at) VALUES (?, ?, 'app', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		id, n.UserID, state, n.ClientID, n.ApprovalID, key, text, nullable(n.Path), expires, seen, activated, seen)
 	return id
 }
 

@@ -8,7 +8,10 @@ import (
 
 type NotificationKind string
 
-const NotificationKindLowBalance NotificationKind = "low_balance"
+const (
+	NotificationKindLowBalance NotificationKind = "low_balance"
+	NotificationKindApp        NotificationKind = "app"
+)
 
 type NotificationState string
 
@@ -68,7 +71,8 @@ func DefaultNotifySettings() NotifySettings {
 // facts and stay zero for a row of another kind. DueAtKey is the recurring
 // template's due date (Y-m-d) and "" for a transaction, so the identity is
 // never NULL. Amount, Needed and PaymentDate are cleared by retention while
-// the identity row stays.
+// the identity row stays. App is non-nil exactly when Kind is
+// NotificationKindApp.
 type Notification struct {
 	ID, UserID, AccountID vo.Id
 	Kind                  NotificationKind
@@ -82,6 +86,18 @@ type Notification struct {
 	ActivatedAt           *time.Time
 	ResolvedAt            *time.Time
 	UpdatedAt             time.Time
+	App                   *AppNotificationFacts
+}
+
+// AppNotificationFacts are an app notification's own fields. Key is the id the
+// app gave it; Path is "" when the app gave none (stored NULL).
+type AppNotificationFacts struct {
+	ClientID   vo.Id
+	ApprovalID vo.Id
+	Key        string
+	Text       string
+	Path       string
+	ExpiresAt  time.Time
 }
 
 // Delivery is one warning's message to one destination. Its history outlives

@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -238,6 +240,412 @@ func TestRepo_AppKeyIsOneTo200Characters(t *testing.T) {
 			VALUES (?, ?, 'app', 'active', ?, ?, ?, 'Hello', ?, ?, ?, ?)`), vo.NewId().String(), e.userID.String(), client, approval, k, t0.AddDate(0, 0, 7), t0, t0, t0)
 		if err == nil {
 			t.Errorf("an app key of %s was stored", name)
+		}
+	}
+}
+
+type appPair struct{ user, client, approval vo.Id }
+
+// installedApp seeds a client and the user's approved install of it.
+func installedApp(t *testing.T, e env, user vo.Id) appPair {
+	t.Helper()
+	client := e.f.OAuthClient(fixture.OAuthClient{OwnerUserID: user.String()})
+	return installFor(t, e, user, vo.MustParseId(client))
+}
+
+func installFor(t *testing.T, e env, user, client vo.Id) appPair {
+	t.Helper()
+	approval := vo.NewId()
+	e.f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: user.String(), ClientID: client.String(), Origin: "https://app.example", Access: "read", Notifications: true, ApprovalID: approval.String()})
+	return appPair{user: user, client: client, approval: approval}
+}
+
+func (e env) secondUser(t *testing.T) vo.Id {
+	t.Helper()
+	id := vo.NewId().String()
+	return vo.MustParseId(e.f.User(fixture.User{ID: id, Email: id + "@example.test"}))
+}
+
+func seedApp(t *testing.T, e env, p appPair, n fixture.AppNotification) vo.Id {
+	t.Helper()
+	n.UserID, n.ClientID, n.ApprovalID = p.user.String(), p.client.String(), p.approval.String()
+	return vo.MustParseId(e.f.AppNotification(n))
+}
+
+func (e env) appNotification(p appPair, key, text, path string) *model.Notification {
+	activated := t0.Add(time.Minute)
+	return &model.Notification{
+		ID: vo.NewId(), UserID: p.user, Kind: model.NotificationKindApp, State: model.NotificationActive,
+		FirstSeenAt: t0, ActivatedAt: &activated, UpdatedAt: t0,
+		App: &model.AppNotificationFacts{ClientID: p.client, ApprovalID: p.approval, Key: key, Text: text, Path: path, ExpiresAt: t0.AddDate(0, 0, 7)},
+	}
+}
+
+func countRows(t *testing.T, e env, query string, args ...any) int {
+	t.Helper()
+	var n int
+	if err := e.db.Raw.QueryRowContext(context.Background(), e.db.Rebind(query), args...).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func noOrphanDeliveries(t *testing.T, e env) {
+	t.Helper()
+	if n := countRows(t, e, "SELECT COUNT(*) FROM notification_deliveries d WHERE NOT EXISTS (SELECT 1 FROM notifications n WHERE n.id = d.notification_id)"); n != 0 {
+		t.Fatalf("%d deliveries reference a missing notification", n)
+	}
+}
+
+func deliveriesOf(t *testing.T, e env, id vo.Id) int {
+	t.Helper()
+	return countRows(t, e, "SELECT COUNT(*) FROM notification_deliveries WHERE notification_id = ?", id.String())
+}
+
+func exists(t *testing.T, e env, id vo.Id) bool {
+	t.Helper()
+	return countRows(t, e, "SELECT COUNT(*) FROM notifications WHERE id = ?", id.String()) == 1
+}
+
+func ids(ns []model.Notification) []vo.Id {
+	out := make([]vo.Id, len(ns))
+	for i, n := range ns {
+		out[i] = n.ID
+	}
+	return out
+}
+
+func sameIDs(got, want []vo.Id) bool {
+	if len(got) != len(want) {
+		return false
+	}
+	for i := range got {
+		if !got[i].Equal(want[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+func TestAppRows_RoundTrip(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	p := installedApp(t, e, e.userID)
+	for _, path := range []string{"/bills/7", ""} {
+		n := e.appNotification(p, "rent"+path, "Rent is due", path)
+		mustNoErr(t, e.repo.InsertApp(ctx, n))
+		byKey, err := e.repo.GetApp(ctx, p.user, p.client, n.App.Key)
+		mustNoErr(t, err)
+		byID, err := e.repo.Get(ctx, n.ID)
+		mustNoErr(t, err)
+		for _, got := range []*model.Notification{byKey, byID} {
+			if !got.ID.Equal(n.ID) || got.Kind != model.NotificationKindApp || got.State != model.NotificationActive || !got.UserID.Equal(p.user) ||
+				!got.FirstSeenAt.Equal(n.FirstSeenAt) || got.ActivatedAt == nil || !got.ActivatedAt.Equal(*n.ActivatedAt) || !got.UpdatedAt.Equal(n.UpdatedAt) {
+				t.Fatalf("common fields: %+v", got)
+			}
+			if got.App == nil || !got.App.ClientID.Equal(p.client) || !got.App.ApprovalID.Equal(p.approval) || got.App.Key != n.App.Key ||
+				got.App.Text != "Rent is due" || got.App.Path != path || !got.App.ExpiresAt.Equal(n.App.ExpiresAt) {
+				t.Fatalf("app facts: %+v", got.App)
+			}
+		}
+		if path == "" && !strings.Contains(rowText(t, e, n.ID), "app_path=NULL\n") {
+			t.Fatal("an empty path was not stored as NULL")
+		}
+	}
+
+	var nf *errs.NotFoundError
+	if _, err := e.repo.GetApp(ctx, p.user, p.client, "missing"); !errors.As(err, &nf) {
+		t.Fatalf("GetApp(missing) = %v, want NotFound", err)
+	}
+	lb := e.notification(model.NotificationActive, model.PaymentKindTransaction, vo.NewId(), "")
+	mustNoErr(t, e.repo.InsertLowBalance(ctx, lb))
+	got, err := e.repo.Get(ctx, lb.ID)
+	mustNoErr(t, err)
+	if got.App != nil {
+		t.Fatalf("a low balance row carries app facts: %+v", got.App)
+	}
+	if err := e.repo.InsertApp(ctx, lb); !errors.Is(err, notification.ErrNotApp) {
+		t.Fatalf("InsertApp(low balance) = %v, want ErrNotApp", err)
+	}
+}
+
+func TestAppRows_UpdateActiveIsConditional(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	p := installedApp(t, e, e.userID)
+	n := e.appNotification(p, "k", "Old", "/old")
+	mustNoErr(t, e.repo.InsertApp(ctx, n))
+
+	at := t0.Add(time.Hour)
+	expires := t0.AddDate(0, 0, 3)
+	affected, err := e.repo.UpdateActiveApp(ctx, n.ID, "New", "", expires, at)
+	mustNoErr(t, err)
+	if affected != 1 {
+		t.Fatalf("affected = %d, want 1", affected)
+	}
+	got, err := e.repo.Get(ctx, n.ID)
+	mustNoErr(t, err)
+	if got.App.Text != "New" || got.App.Path != "" || !got.App.ExpiresAt.Equal(expires) || !got.UpdatedAt.Equal(at) {
+		t.Fatalf("updated fields: %+v %+v", got, got.App)
+	}
+	if got.State != model.NotificationActive || !got.FirstSeenAt.Equal(n.FirstSeenAt) || !got.ActivatedAt.Equal(*n.ActivatedAt) || got.App.Key != "k" {
+		t.Fatalf("kept fields changed: %+v", got)
+	}
+
+	mustNoErr(t, e.repo.Dismiss(ctx, n.ID, at))
+	before := rowText(t, e, n.ID)
+	affected, err = e.repo.UpdateActiveApp(ctx, n.ID, "Newer", "/x", expires.Add(time.Hour), at.Add(time.Hour))
+	mustNoErr(t, err)
+	if affected != 0 {
+		t.Fatalf("affected on a dismissed row = %d, want 0", affected)
+	}
+	if after := rowText(t, e, n.ID); after != before {
+		t.Fatalf("dismissed row changed:\n%s\nwant\n%s", after, before)
+	}
+}
+
+func TestAppRows_DeletesTakeDeliveriesFirst(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	u1, u2 := e.userID, e.secondUser(t)
+	p11 := installedApp(t, e, u1)
+	p21 := installFor(t, e, u2, p11.client)
+	p12 := installedApp(t, e, u1)
+	withDelivery := func(p appPair) vo.Id {
+		id := seedApp(t, e, p, fixture.AppNotification{})
+		mustNoErr(t, e.repo.InsertDelivery(ctx, e.delivery(id, model.DeliveryPending)))
+		return id
+	}
+	n11, n21, n12 := withDelivery(p11), withDelivery(p21), withDelivery(p12)
+	lb := e.notification(model.NotificationActive, model.PaymentKindTransaction, vo.NewId(), "")
+	mustNoErr(t, e.repo.InsertLowBalance(ctx, lb))
+	mustNoErr(t, e.repo.InsertDelivery(ctx, e.delivery(lb.ID, model.DeliveryPending)))
+
+	check := func(step string, gone, kept []vo.Id) {
+		t.Helper()
+		for _, id := range gone {
+			if exists(t, e, id) || deliveriesOf(t, e, id) != 0 {
+				t.Fatalf("%s: %s or its delivery remains", step, id)
+			}
+		}
+		for _, id := range append(kept, lb.ID) {
+			if !exists(t, e, id) || deliveriesOf(t, e, id) != 1 {
+				t.Fatalf("%s: %s or its delivery is gone", step, id)
+			}
+		}
+		noOrphanDeliveries(t, e)
+	}
+
+	mustNoErr(t, e.repo.DeleteAppByClient(ctx, p11.client, &u1))
+	check("by client and user", []vo.Id{n11}, []vo.Id{n21, n12})
+	mustNoErr(t, e.repo.DeleteAppByClient(ctx, p11.client, nil))
+	check("by client", []vo.Id{n11, n21}, []vo.Id{n12})
+	n11 = withDelivery(p11)
+	n21 = withDelivery(p21)
+	mustNoErr(t, e.repo.DeleteAppByUser(ctx, u1))
+	check("by user", []vo.Id{n11, n12}, []vo.Id{n21})
+
+	n12 = withDelivery(p12)
+	mustNoErr(t, e.repo.DeleteApp(ctx, n12))
+	check("one row", []vo.Id{n12}, []vo.Id{n21})
+}
+
+func TestAppRows_ListsAndPairs(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	now := t0
+	p1 := installedApp(t, e, e.userID)
+	p2 := installedApp(t, e, e.userID)
+	older := seedApp(t, e, p1, fixture.AppNotification{Key: "older", FirstSeenAt: now.Add(-3 * time.Hour), ActivatedAt: now.Add(-time.Hour), ExpiresAt: now.Add(time.Hour)})
+	newer := seedApp(t, e, p1, fixture.AppNotification{Key: "newer", FirstSeenAt: now.Add(-2 * time.Hour), ActivatedAt: now.Add(-time.Minute), ExpiresAt: now.Add(time.Second)})
+	expiredNow := seedApp(t, e, p1, fixture.AppNotification{Key: "expired", FirstSeenAt: now.Add(-4 * time.Hour), ExpiresAt: now})
+	seedApp(t, e, p1, fixture.AppNotification{Key: "dismissed", State: "dismissed", FirstSeenAt: now.Add(-time.Hour), ExpiresAt: now.Add(time.Hour)})
+	sameA := seedApp(t, e, p2, fixture.AppNotification{Key: "a", FirstSeenAt: now.Add(-5 * time.Hour), ActivatedAt: now.Add(-2 * time.Hour), ExpiresAt: now.Add(time.Hour)})
+	sameB := seedApp(t, e, p2, fixture.AppNotification{Key: "b", FirstSeenAt: now.Add(-5 * time.Hour), ActivatedAt: now.Add(-2 * time.Hour), ExpiresAt: now.Add(time.Hour)})
+	lb := e.notification(model.NotificationActive, model.PaymentKindTransaction, vo.NewId(), "")
+	mustNoErr(t, e.repo.InsertLowBalance(ctx, lb))
+	other := installedApp(t, e, e.secondUser(t))
+	seedApp(t, e, other, fixture.AppNotification{ExpiresAt: now.Add(time.Hour)})
+
+	first, second := sameA, sameB
+	if second.String() < first.String() {
+		first, second = second, first
+	}
+	active, err := e.repo.ListActiveApp(ctx, e.userID, now)
+	mustNoErr(t, err)
+	if want := []vo.Id{newer, older, first, second}; !sameIDs(ids(active), want) {
+		t.Fatalf("ListActiveApp = %v, want %v", ids(active), want)
+	}
+	for _, n := range active {
+		if n.App == nil {
+			t.Fatalf("listed row without app facts: %+v", n)
+		}
+	}
+
+	pairs, err := e.repo.ListWaitingAppPairs(ctx, e.userID, now)
+	mustNoErr(t, err)
+	seen := map[string]int{}
+	for _, pr := range pairs {
+		seen[pr.ClientID.String()+"/"+pr.ApprovalID.String()]++
+	}
+	if len(pairs) != 2 || seen[p1.client.String()+"/"+p1.approval.String()] != 1 || seen[p2.client.String()+"/"+p2.approval.String()] != 1 {
+		t.Fatalf("ListWaitingAppPairs = %+v", pairs)
+	}
+
+	oldest, err := e.repo.ListActiveAppIDs(ctx, e.userID, p1.client)
+	mustNoErr(t, err)
+	if want := []vo.Id{expiredNow, older, newer}; !sameIDs(oldest, want) {
+		t.Fatalf("ListActiveAppIDs = %v, want %v", oldest, want)
+	}
+	tied, err := e.repo.ListActiveAppIDs(ctx, e.userID, p2.client)
+	mustNoErr(t, err)
+	if want := []vo.Id{first, second}; !sameIDs(tied, want) {
+		t.Fatalf("ListActiveAppIDs (tie) = %v, want %v", tied, want)
+	}
+
+	lowBalance, err := e.repo.ListLowBalance(ctx, e.userID)
+	mustNoErr(t, err)
+	if len(lowBalance) != 1 || !lowBalance[0].ID.Equal(lb.ID) {
+		t.Fatalf("ListLowBalance = %+v, want only the low balance row", lowBalance)
+	}
+	users, err := e.repo.UsersWithOpenLowBalance(ctx)
+	mustNoErr(t, err)
+	if len(users) != 1 || !users[0].Equal(e.userID) {
+		t.Fatalf("UsersWithOpenLowBalance = %v", users)
+	}
+}
+
+func TestAppRows_ListExpiredIsBoundedAndOrdered(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	now := t0
+	p := installedApp(t, e, e.userID)
+	type row struct {
+		id      vo.Id
+		expires time.Time
+	}
+	var rows []row
+	for i := range 101 {
+		state := "active"
+		if i%3 == 0 {
+			state = "dismissed"
+		}
+		expires := now.Add(-time.Duration(i%50) * time.Minute)
+		id := seedApp(t, e, p, fixture.AppNotification{Key: fmt.Sprintf("k%d", i), State: state, FirstSeenAt: now.AddDate(0, 0, -8), ExpiresAt: expires})
+		rows = append(rows, row{id, expires})
+	}
+	seedApp(t, e, p, fixture.AppNotification{Key: "live", ExpiresAt: now.Add(time.Second)})
+	sort.Slice(rows, func(i, j int) bool {
+		if !rows[i].expires.Equal(rows[j].expires) {
+			return rows[i].expires.Before(rows[j].expires)
+		}
+		return rows[i].id.String() < rows[j].id.String()
+	})
+
+	got, err := e.repo.ListExpiredApp(ctx, now)
+	mustNoErr(t, err)
+	if len(got) != 100 {
+		t.Fatalf("ListExpiredApp = %d rows, want 100", len(got))
+	}
+	for i, x := range got {
+		if !x.ID.Equal(rows[i].id) || !x.UserID.Equal(e.userID) {
+			t.Fatalf("row %d = %+v, want %s", i, x, rows[i].id)
+		}
+	}
+}
+
+func TestAppRows_SkipPendingForApp(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	p := installedApp(t, e, e.userID)
+	otherClient := installedApp(t, e, e.userID)
+	otherUser := installFor(t, e, e.secondUser(t), p.client)
+	withStatus := func(pr appPair, key string, status model.DeliveryStatus) vo.Id {
+		id := seedApp(t, e, pr, fixture.AppNotification{Key: key})
+		d := e.delivery(id, status)
+		if status == model.DeliverySending {
+			until := t0.Add(time.Minute)
+			d.ClaimID, d.ClaimUntil = "claim", &until
+		}
+		if status == model.DeliverySent {
+			d.SentAt = &t0
+		}
+		mustNoErr(t, e.repo.InsertDelivery(ctx, d))
+		return id
+	}
+	pending := withStatus(p, "pending", model.DeliveryPending)
+	sending := withStatus(p, "sending", model.DeliverySending)
+	sent := withStatus(p, "sent", model.DeliverySent)
+	otherClientPending := withStatus(otherClient, "pending", model.DeliveryPending)
+	otherUserPending := withStatus(otherUser, "pending", model.DeliveryPending)
+	lb := e.notification(model.NotificationActive, model.PaymentKindTransaction, vo.NewId(), "")
+	mustNoErr(t, e.repo.InsertLowBalance(ctx, lb))
+	mustNoErr(t, e.repo.InsertDelivery(ctx, e.delivery(lb.ID, model.DeliveryPending)))
+
+	mustNoErr(t, e.repo.SkipPendingForApp(ctx, p.user, p.client))
+
+	for id, want := range map[vo.Id]model.DeliveryStatus{
+		pending: model.DeliverySkipped, sending: model.DeliverySending, sent: model.DeliverySent,
+		otherClientPending: model.DeliveryPending, otherUserPending: model.DeliveryPending, lb.ID: model.DeliveryPending,
+	} {
+		if status, _, ok := e.deliveryState(t, id); !ok || status != string(want) {
+			t.Errorf("delivery of %s = %q (found %v), want %q", id, status, ok, want)
+		}
+	}
+}
+
+func TestAppRows_DeleteExpiredOf(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	now := t0
+	u2 := e.secondUser(t)
+	p := installedApp(t, e, e.userID)
+	pOtherClient := installedApp(t, e, e.userID)
+	pOtherUser := installFor(t, e, u2, p.client)
+	seen := now.AddDate(0, 0, -8)
+	expiredActive := seedApp(t, e, p, fixture.AppNotification{Key: "a", FirstSeenAt: seen, ExpiresAt: now.Add(-time.Hour)})
+	mustNoErr(t, e.repo.InsertDelivery(ctx, e.delivery(expiredActive, model.DeliveryPending)))
+	expiredDismissed := seedApp(t, e, p, fixture.AppNotification{Key: "d", State: "dismissed", FirstSeenAt: seen, ExpiresAt: now.Add(-time.Minute)})
+	expiringNow := seedApp(t, e, p, fixture.AppNotification{Key: "n", FirstSeenAt: seen, ExpiresAt: now})
+	live := seedApp(t, e, p, fixture.AppNotification{Key: "l", FirstSeenAt: seen, ExpiresAt: now.Add(time.Second)})
+	mustNoErr(t, e.repo.InsertDelivery(ctx, e.delivery(live, model.DeliveryPending)))
+	otherClient := seedApp(t, e, pOtherClient, fixture.AppNotification{FirstSeenAt: seen, ExpiresAt: now.Add(-time.Hour)})
+	otherUser := seedApp(t, e, pOtherUser, fixture.AppNotification{FirstSeenAt: seen, ExpiresAt: now.Add(-time.Hour)})
+
+	mustNoErr(t, e.repo.DeleteExpiredAppOf(ctx, p.user, p.client, now))
+
+	for _, id := range []vo.Id{expiredActive, expiredDismissed, expiringNow} {
+		if exists(t, e, id) {
+			t.Errorf("expired row %s remains", id)
+		}
+	}
+	for _, id := range []vo.Id{live, otherClient, otherUser} {
+		if !exists(t, e, id) {
+			t.Errorf("row %s was deleted", id)
+		}
+	}
+	if deliveriesOf(t, e, expiredActive) != 0 || deliveriesOf(t, e, live) != 1 {
+		t.Fatal("deliveries were not deleted with their rows only")
+	}
+	noOrphanDeliveries(t, e)
+}
+
+func TestAppRows_IdentityIsExact(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	p := installedApp(t, e, e.userID)
+	keys := []string{"a", "A", "a ", "ä"}
+	want := map[string]vo.Id{}
+	for _, k := range keys {
+		n := e.appNotification(p, k, "Hello "+k, "")
+		mustNoErr(t, e.repo.InsertApp(ctx, n))
+		want[k] = n.ID
+	}
+	for _, k := range keys {
+		got, err := e.repo.GetApp(ctx, p.user, p.client, k)
+		mustNoErr(t, err)
+		if !got.ID.Equal(want[k]) || got.App.Key != k {
+			t.Errorf("GetApp(%q) = %s %q, want %s", k, got.ID, got.App.Key, want[k])
 		}
 	}
 }

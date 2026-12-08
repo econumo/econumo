@@ -84,6 +84,24 @@ type querier interface {
 	PutNotificationCursor(ctx context.Context, db backend.DBTX, p sqlitegen.PutNotificationCursorParams) error
 	DeleteNotificationCursor(ctx context.Context, db backend.DBTX, p sqlitegen.DeleteNotificationCursorParams) error
 	SkipPendingDeliveriesForUserDestinations(ctx context.Context, db backend.DBTX, v string) error
+	GetAppNotification(ctx context.Context, db backend.DBTX, p sqlitegen.GetAppNotificationParams) (sqlitegen.Notification, error)
+	InsertAppNotification(ctx context.Context, db backend.DBTX, p sqlitegen.InsertAppNotificationParams) error
+	UpdateActiveAppNotification(ctx context.Context, db backend.DBTX, p sqlitegen.UpdateActiveAppNotificationParams) (int64, error)
+	ListActiveAppNotificationIDs(ctx context.Context, db backend.DBTX, p sqlitegen.ListActiveAppNotificationIDsParams) ([]string, error)
+	DeleteDeliveriesOfNotification(ctx context.Context, db backend.DBTX, v string) error
+	DeleteAppNotification(ctx context.Context, db backend.DBTX, v string) (int64, error)
+	DeleteAppDeliveriesByClient(ctx context.Context, db backend.DBTX, v *string) error
+	DeleteAppNotificationsByClient(ctx context.Context, db backend.DBTX, v *string) (int64, error)
+	DeleteAppDeliveriesByClientUser(ctx context.Context, db backend.DBTX, p sqlitegen.DeleteAppDeliveriesByClientUserParams) error
+	DeleteAppNotificationsByClientUser(ctx context.Context, db backend.DBTX, p sqlitegen.DeleteAppNotificationsByClientUserParams) (int64, error)
+	DeleteAppDeliveriesByUser(ctx context.Context, db backend.DBTX, v string) error
+	DeleteAppNotificationsByUser(ctx context.Context, db backend.DBTX, v string) (int64, error)
+	DeleteExpiredAppDeliveriesOf(ctx context.Context, db backend.DBTX, p sqlitegen.DeleteExpiredAppDeliveriesOfParams) error
+	DeleteExpiredAppNotificationsOf(ctx context.Context, db backend.DBTX, p sqlitegen.DeleteExpiredAppNotificationsOfParams) (int64, error)
+	ListAppNotificationsByUser(ctx context.Context, db backend.DBTX, p sqlitegen.ListAppNotificationsByUserParams) ([]sqlitegen.Notification, error)
+	ListWaitingAppNotificationPairs(ctx context.Context, db backend.DBTX, p sqlitegen.ListWaitingAppNotificationPairsParams) ([]sqlitegen.ListWaitingAppNotificationPairsRow, error)
+	ListExpiredAppNotifications(ctx context.Context, db backend.DBTX, v *time.Time) ([]sqlitegen.ListExpiredAppNotificationsRow, error)
+	SkipPendingDeliveriesForApp(ctx context.Context, db backend.DBTX, p sqlitegen.SkipPendingDeliveriesForAppParams) error
 }
 
 func querierFor(driver string) querier {
@@ -369,15 +387,7 @@ func (r *Repo) UsersWithOpenLowBalance(ctx context.Context) ([]vo.Id, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := make([]vo.Id, 0, len(raw))
-	for _, s := range raw {
-		id, perr := vo.ParseId(s)
-		if perr != nil {
-			return nil, perr
-		}
-		out = append(out, id)
-	}
-	return out, nil
+	return parseIDs(raw)
 }
 
 func (r *Repo) Deliveries(ctx context.Context, notificationID vo.Id) ([]model.Delivery, error) {
@@ -394,6 +404,210 @@ func (r *Repo) Deliveries(ctx context.Context, notificationID vo.Id) ([]model.De
 		out = append(out, d)
 	}
 	return out, nil
+}
+
+func (r *Repo) GetApp(ctx context.Context, userID, clientID vo.Id, key string) (*model.Notification, error) {
+	row, err := r.q.GetAppNotification(ctx, r.db(ctx), sqlitegen.GetAppNotificationParams{
+		UserID:            userID.String(),
+		ClientID:          ptr(clientID.String()),
+		AppNotificationID: &key,
+	})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, errs.NewNotFound("Notification not found")
+		}
+		return nil, err
+	}
+	return hydrateNotification(row)
+}
+
+func (r *Repo) InsertApp(ctx context.Context, n *model.Notification) error {
+	if n.Kind != model.NotificationKindApp || n.App == nil || n.ActivatedAt == nil {
+		return notification.ErrNotApp
+	}
+	activated := second(*n.ActivatedAt)
+	expires := second(n.App.ExpiresAt)
+	return r.q.InsertAppNotification(ctx, r.db(ctx), sqlitegen.InsertAppNotificationParams{
+		ID:                n.ID.String(),
+		UserID:            n.UserID.String(),
+		FirstSeenAt:       second(n.FirstSeenAt),
+		ActivatedAt:       &activated,
+		UpdatedAt:         second(n.UpdatedAt),
+		ClientID:          ptr(n.App.ClientID.String()),
+		ApprovalID:        ptr(n.App.ApprovalID.String()),
+		AppNotificationID: ptr(n.App.Key),
+		AppText:           ptr(n.App.Text),
+		AppPath:           pathText(n.App.Path),
+		ExpiresAt:         &expires,
+	})
+}
+
+func (r *Repo) UpdateActiveApp(ctx context.Context, id vo.Id, text, path string, expiresAt, now time.Time) (int64, error) {
+	expires := second(expiresAt)
+	return r.q.UpdateActiveAppNotification(ctx, r.db(ctx), sqlitegen.UpdateActiveAppNotificationParams{
+		AppText:   &text,
+		AppPath:   pathText(path),
+		ExpiresAt: &expires,
+		UpdatedAt: second(now),
+		ID:        id.String(),
+	})
+}
+
+func (r *Repo) ListActiveAppIDs(ctx context.Context, userID, clientID vo.Id) ([]vo.Id, error) {
+	raw, err := r.q.ListActiveAppNotificationIDs(ctx, r.db(ctx), sqlitegen.ListActiveAppNotificationIDsParams{
+		UserID:   userID.String(),
+		ClientID: ptr(clientID.String()),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return parseIDs(raw)
+}
+
+func (r *Repo) DeleteApp(ctx context.Context, id vo.Id) error {
+	return r.tx.WithTx(ctx, func(ctx context.Context) error {
+		if err := r.q.DeleteDeliveriesOfNotification(ctx, r.db(ctx), id.String()); err != nil {
+			return err
+		}
+		_, err := r.q.DeleteAppNotification(ctx, r.db(ctx), id.String())
+		return err
+	})
+}
+
+func (r *Repo) DeleteAppByClient(ctx context.Context, clientID vo.Id, userID *vo.Id) error {
+	client := ptr(clientID.String())
+	return r.tx.WithTx(ctx, func(ctx context.Context) error {
+		db := r.db(ctx)
+		if userID == nil {
+			if err := r.q.DeleteAppDeliveriesByClient(ctx, db, client); err != nil {
+				return err
+			}
+			_, err := r.q.DeleteAppNotificationsByClient(ctx, db, client)
+			return err
+		}
+		if err := r.q.DeleteAppDeliveriesByClientUser(ctx, db, sqlitegen.DeleteAppDeliveriesByClientUserParams{ClientID: client, UserID: userID.String()}); err != nil {
+			return err
+		}
+		_, err := r.q.DeleteAppNotificationsByClientUser(ctx, db, sqlitegen.DeleteAppNotificationsByClientUserParams{ClientID: client, UserID: userID.String()})
+		return err
+	})
+}
+
+func (r *Repo) DeleteAppByUser(ctx context.Context, userID vo.Id) error {
+	return r.tx.WithTx(ctx, func(ctx context.Context) error {
+		if err := r.q.DeleteAppDeliveriesByUser(ctx, r.db(ctx), userID.String()); err != nil {
+			return err
+		}
+		_, err := r.q.DeleteAppNotificationsByUser(ctx, r.db(ctx), userID.String())
+		return err
+	})
+}
+
+func (r *Repo) ListActiveApp(ctx context.Context, userID vo.Id, now time.Time) ([]model.Notification, error) {
+	rows, err := r.q.ListAppNotificationsByUser(ctx, r.db(ctx), sqlitegen.ListAppNotificationsByUserParams{
+		UserID:    userID.String(),
+		ExpiresAt: &now,
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]model.Notification, 0, len(rows))
+	for _, row := range rows {
+		n, herr := hydrateNotification(row)
+		if herr != nil {
+			return nil, herr
+		}
+		out = append(out, *n)
+	}
+	return out, nil
+}
+
+func (r *Repo) ListWaitingAppPairs(ctx context.Context, userID vo.Id, now time.Time) ([]model.AppNotificationPair, error) {
+	rows, err := r.q.ListWaitingAppNotificationPairs(ctx, r.db(ctx), sqlitegen.ListWaitingAppNotificationPairsParams{
+		UserID:    userID.String(),
+		ExpiresAt: &now,
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]model.AppNotificationPair, 0, len(rows))
+	for _, row := range rows {
+		if row.ClientID == nil || row.ApprovalID == nil {
+			return nil, errors.New("app notification row without its app")
+		}
+		client, perr := vo.ParseId(*row.ClientID)
+		if perr != nil {
+			return nil, perr
+		}
+		approval, perr := vo.ParseId(*row.ApprovalID)
+		if perr != nil {
+			return nil, perr
+		}
+		out = append(out, model.AppNotificationPair{ClientID: client, ApprovalID: approval})
+	}
+	return out, nil
+}
+
+func (r *Repo) ListExpiredApp(ctx context.Context, now time.Time) ([]notification.ExpiredApp, error) {
+	rows, err := r.q.ListExpiredAppNotifications(ctx, r.db(ctx), &now)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]notification.ExpiredApp, 0, len(rows))
+	for _, row := range rows {
+		id, perr := vo.ParseId(row.ID)
+		if perr != nil {
+			return nil, perr
+		}
+		userID, perr := vo.ParseId(row.UserID)
+		if perr != nil {
+			return nil, perr
+		}
+		out = append(out, notification.ExpiredApp{ID: id, UserID: userID})
+	}
+	return out, nil
+}
+
+func (r *Repo) SkipPendingForApp(ctx context.Context, userID, clientID vo.Id) error {
+	return r.q.SkipPendingDeliveriesForApp(ctx, r.db(ctx), sqlitegen.SkipPendingDeliveriesForAppParams{
+		UserID:   userID.String(),
+		ClientID: ptr(clientID.String()),
+	})
+}
+
+func (r *Repo) DeleteExpiredAppOf(ctx context.Context, userID, clientID vo.Id, now time.Time) error {
+	client := ptr(clientID.String())
+	return r.tx.WithTx(ctx, func(ctx context.Context) error {
+		db := r.db(ctx)
+		if err := r.q.DeleteExpiredAppDeliveriesOf(ctx, db, sqlitegen.DeleteExpiredAppDeliveriesOfParams{UserID: userID.String(), ClientID: client, ExpiresAt: &now}); err != nil {
+			return err
+		}
+		_, err := r.q.DeleteExpiredAppNotificationsOf(ctx, db, sqlitegen.DeleteExpiredAppNotificationsOfParams{UserID: userID.String(), ClientID: client, ExpiresAt: &now})
+		return err
+	})
+}
+
+func parseIDs(raw []string) ([]vo.Id, error) {
+	out := make([]vo.Id, 0, len(raw))
+	for _, s := range raw {
+		id, err := vo.ParseId(s)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, nil
+}
+
+// second keeps written times whole seconds: PostgreSQL's TIMESTAMP(0) would
+// round a fraction, up half the time, where SQLite drops it.
+func second(t time.Time) time.Time { return t.UTC().Truncate(time.Second) }
+
+func pathText(path string) *string {
+	if path == "" {
+		return nil
+	}
+	return &path
 }
 
 func decimalText(d *vo.DecimalNumber) *string {
@@ -433,6 +647,9 @@ func hydrateNotification(row sqlitegen.Notification) (*model.Notification, error
 		ResolvedAt:  row.ResolvedAt,
 		UpdatedAt:   row.UpdatedAt,
 	}
+	if n.Kind == model.NotificationKindApp {
+		return hydrateApp(n, row)
+	}
 	if n.Kind != model.NotificationKindLowBalance {
 		return n, nil
 	}
@@ -450,6 +667,31 @@ func hydrateNotification(row sqlitegen.Notification) (*model.Notification, error
 	n.PaymentDate = row.PaymentDate
 	n.Amount = decimalPtr(row.Amount)
 	n.Needed = decimalPtr(row.Needed)
+	return n, nil
+}
+
+func hydrateApp(n *model.Notification, row sqlitegen.Notification) (*model.Notification, error) {
+	if row.ClientID == nil || row.ApprovalID == nil || row.AppNotificationID == nil || row.AppText == nil || row.ExpiresAt == nil {
+		return nil, errors.New("notification row without its app facts")
+	}
+	client, err := vo.ParseId(*row.ClientID)
+	if err != nil {
+		return nil, err
+	}
+	approval, err := vo.ParseId(*row.ApprovalID)
+	if err != nil {
+		return nil, err
+	}
+	n.App = &model.AppNotificationFacts{
+		ClientID:   client,
+		ApprovalID: approval,
+		Key:        *row.AppNotificationID,
+		Text:       *row.AppText,
+		ExpiresAt:  *row.ExpiresAt,
+	}
+	if row.AppPath != nil {
+		n.App.Path = *row.AppPath
+	}
 	return n, nil
 }
 

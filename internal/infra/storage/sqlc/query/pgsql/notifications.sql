@@ -160,3 +160,77 @@ DELETE FROM notifications WHERE id = $1 AND kind = 'low_balance' AND state = 'ca
 
 -- name: ListUserIDsWithOpenNotifications :many
 SELECT DISTINCT user_id FROM notifications WHERE kind = 'low_balance' AND state IN ('candidate', 'active') ORDER BY user_id;
+
+-- name: GetAppNotification :one
+SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at, client_id, approval_id, app_notification_id, app_text, app_path, expires_at
+FROM notifications
+WHERE kind = 'app' AND user_id = $1 AND client_id = $2 AND app_notification_id = $3;
+
+-- name: InsertAppNotification :exec
+INSERT INTO notifications (id, user_id, kind, state, first_seen_at, activated_at, updated_at, client_id, approval_id, app_notification_id, app_text, app_path, expires_at)
+VALUES ($1, $2, 'app', 'active', $3, $4, $5, $6, $7, $8, $9, $10, $11);
+
+-- name: UpdateActiveAppNotification :execrows
+-- Conditional on the state: a dismissal that won the row is never undone.
+UPDATE notifications SET app_text = $1, app_path = $2, expires_at = $3, updated_at = $4
+WHERE id = $5 AND kind = 'app' AND state = 'active';
+
+-- name: ListActiveAppNotificationIDs :many
+SELECT id FROM notifications
+WHERE kind = 'app' AND state = 'active' AND user_id = $1 AND client_id = $2
+ORDER BY first_seen_at, id;
+
+-- name: DeleteDeliveriesOfNotification :exec
+DELETE FROM notification_deliveries WHERE notification_id = $1;
+
+-- name: DeleteAppNotification :execrows
+DELETE FROM notifications WHERE id = $1 AND kind = 'app';
+
+-- name: DeleteAppDeliveriesByClient :exec
+DELETE FROM notification_deliveries
+WHERE notification_id IN (SELECT n.id FROM notifications n WHERE n.kind = 'app' AND n.client_id = $1);
+
+-- name: DeleteAppNotificationsByClient :execrows
+DELETE FROM notifications WHERE kind = 'app' AND client_id = $1;
+
+-- name: DeleteAppDeliveriesByClientUser :exec
+DELETE FROM notification_deliveries
+WHERE notification_id IN (SELECT n.id FROM notifications n WHERE n.kind = 'app' AND n.client_id = $1 AND n.user_id = $2);
+
+-- name: DeleteAppNotificationsByClientUser :execrows
+DELETE FROM notifications WHERE kind = 'app' AND client_id = $1 AND user_id = $2;
+
+-- name: DeleteAppDeliveriesByUser :exec
+DELETE FROM notification_deliveries
+WHERE notification_id IN (SELECT n.id FROM notifications n WHERE n.kind = 'app' AND n.user_id = $1);
+
+-- name: DeleteAppNotificationsByUser :execrows
+DELETE FROM notifications WHERE kind = 'app' AND user_id = $1;
+
+-- name: DeleteExpiredAppDeliveriesOf :exec
+DELETE FROM notification_deliveries
+WHERE notification_id IN (SELECT n.id FROM notifications n WHERE n.kind = 'app' AND n.user_id = $1 AND n.client_id = $2 AND n.expires_at <= $3);
+
+-- name: DeleteExpiredAppNotificationsOf :execrows
+DELETE FROM notifications WHERE kind = 'app' AND user_id = $1 AND client_id = $2 AND expires_at <= $3;
+
+-- name: ListAppNotificationsByUser :many
+SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at, client_id, approval_id, app_notification_id, app_text, app_path, expires_at
+FROM notifications
+WHERE kind = 'app' AND state = 'active' AND user_id = $1 AND expires_at > $2
+ORDER BY activated_at DESC, id;
+
+-- name: ListWaitingAppNotificationPairs :many
+SELECT DISTINCT client_id, approval_id FROM notifications
+WHERE kind = 'app' AND state = 'active' AND user_id = $1 AND expires_at > $2;
+
+-- name: ListExpiredAppNotifications :many
+SELECT id, user_id FROM notifications
+WHERE kind = 'app' AND expires_at <= $1
+ORDER BY expires_at, id
+LIMIT 100;
+
+-- name: SkipPendingDeliveriesForApp :exec
+UPDATE notification_deliveries SET status = 'skipped'
+WHERE status = 'pending' AND notification_id IN (
+  SELECT n.id FROM notifications n WHERE n.kind = 'app' AND n.user_id = $1 AND n.client_id = $2);

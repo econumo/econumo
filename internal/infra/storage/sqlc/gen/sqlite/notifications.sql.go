@@ -80,6 +80,137 @@ func (q *Queries) ClearExpiredNotificationFacts(ctx context.Context, arg ClearEx
 	return err
 }
 
+const deleteAppDeliveriesByClient = `-- name: DeleteAppDeliveriesByClient :exec
+DELETE FROM notification_deliveries
+WHERE notification_id IN (SELECT n.id FROM notifications n WHERE n.kind = 'app' AND n.client_id = ?)
+`
+
+func (q *Queries) DeleteAppDeliveriesByClient(ctx context.Context, clientID *string) error {
+	_, err := q.db.ExecContext(ctx, deleteAppDeliveriesByClient, clientID)
+	return err
+}
+
+const deleteAppDeliveriesByClientUser = `-- name: DeleteAppDeliveriesByClientUser :exec
+DELETE FROM notification_deliveries
+WHERE notification_id IN (SELECT n.id FROM notifications n WHERE n.kind = 'app' AND n.client_id = ? AND n.user_id = ?)
+`
+
+type DeleteAppDeliveriesByClientUserParams struct {
+	ClientID *string
+	UserID   string
+}
+
+func (q *Queries) DeleteAppDeliveriesByClientUser(ctx context.Context, arg DeleteAppDeliveriesByClientUserParams) error {
+	_, err := q.db.ExecContext(ctx, deleteAppDeliveriesByClientUser, arg.ClientID, arg.UserID)
+	return err
+}
+
+const deleteAppDeliveriesByUser = `-- name: DeleteAppDeliveriesByUser :exec
+DELETE FROM notification_deliveries
+WHERE notification_id IN (SELECT n.id FROM notifications n WHERE n.kind = 'app' AND n.user_id = ?)
+`
+
+func (q *Queries) DeleteAppDeliveriesByUser(ctx context.Context, userID string) error {
+	_, err := q.db.ExecContext(ctx, deleteAppDeliveriesByUser, userID)
+	return err
+}
+
+const deleteAppNotification = `-- name: DeleteAppNotification :execrows
+DELETE FROM notifications WHERE id = ? AND kind = 'app'
+`
+
+func (q *Queries) DeleteAppNotification(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteAppNotification, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteAppNotificationsByClient = `-- name: DeleteAppNotificationsByClient :execrows
+DELETE FROM notifications WHERE kind = 'app' AND client_id = ?
+`
+
+func (q *Queries) DeleteAppNotificationsByClient(ctx context.Context, clientID *string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteAppNotificationsByClient, clientID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteAppNotificationsByClientUser = `-- name: DeleteAppNotificationsByClientUser :execrows
+DELETE FROM notifications WHERE kind = 'app' AND client_id = ? AND user_id = ?
+`
+
+type DeleteAppNotificationsByClientUserParams struct {
+	ClientID *string
+	UserID   string
+}
+
+func (q *Queries) DeleteAppNotificationsByClientUser(ctx context.Context, arg DeleteAppNotificationsByClientUserParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteAppNotificationsByClientUser, arg.ClientID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteAppNotificationsByUser = `-- name: DeleteAppNotificationsByUser :execrows
+DELETE FROM notifications WHERE kind = 'app' AND user_id = ?
+`
+
+func (q *Queries) DeleteAppNotificationsByUser(ctx context.Context, userID string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteAppNotificationsByUser, userID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteDeliveriesOfNotification = `-- name: DeleteDeliveriesOfNotification :exec
+DELETE FROM notification_deliveries WHERE notification_id = ?
+`
+
+func (q *Queries) DeleteDeliveriesOfNotification(ctx context.Context, notificationID string) error {
+	_, err := q.db.ExecContext(ctx, deleteDeliveriesOfNotification, notificationID)
+	return err
+}
+
+const deleteExpiredAppDeliveriesOf = `-- name: DeleteExpiredAppDeliveriesOf :exec
+DELETE FROM notification_deliveries
+WHERE notification_id IN (SELECT n.id FROM notifications n WHERE n.kind = 'app' AND n.user_id = ? AND n.client_id = ? AND n.expires_at <= ?)
+`
+
+type DeleteExpiredAppDeliveriesOfParams struct {
+	UserID    string
+	ClientID  *string
+	ExpiresAt *time.Time
+}
+
+func (q *Queries) DeleteExpiredAppDeliveriesOf(ctx context.Context, arg DeleteExpiredAppDeliveriesOfParams) error {
+	_, err := q.db.ExecContext(ctx, deleteExpiredAppDeliveriesOf, arg.UserID, arg.ClientID, arg.ExpiresAt)
+	return err
+}
+
+const deleteExpiredAppNotificationsOf = `-- name: DeleteExpiredAppNotificationsOf :execrows
+DELETE FROM notifications WHERE kind = 'app' AND user_id = ? AND client_id = ? AND expires_at <= ?
+`
+
+type DeleteExpiredAppNotificationsOfParams struct {
+	UserID    string
+	ClientID  *string
+	ExpiresAt *time.Time
+}
+
+func (q *Queries) DeleteExpiredAppNotificationsOf(ctx context.Context, arg DeleteExpiredAppNotificationsOfParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteExpiredAppNotificationsOf, arg.UserID, arg.ClientID, arg.ExpiresAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const deleteExpiredNotificationDeliveries = `-- name: DeleteExpiredNotificationDeliveries :exec
 DELETE FROM notification_deliveries
 WHERE notification_id IN (SELECT id FROM notifications WHERE kind = 'low_balance' AND payment_date IS NOT NULL AND payment_date < ?)
@@ -264,6 +395,47 @@ func (q *Queries) FinishNotificationDelivery(ctx context.Context, arg FinishNoti
 	return result.RowsAffected()
 }
 
+const getAppNotification = `-- name: GetAppNotification :one
+SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at, client_id, approval_id, app_notification_id, app_text, app_path, expires_at
+FROM notifications
+WHERE kind = 'app' AND user_id = ? AND client_id = ? AND app_notification_id = ?
+`
+
+type GetAppNotificationParams struct {
+	UserID            string
+	ClientID          *string
+	AppNotificationID *string
+}
+
+func (q *Queries) GetAppNotification(ctx context.Context, arg GetAppNotificationParams) (Notification, error) {
+	row := q.db.QueryRowContext(ctx, getAppNotification, arg.UserID, arg.ClientID, arg.AppNotificationID)
+	var i Notification
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Kind,
+		&i.State,
+		&i.AccountID,
+		&i.PaymentKind,
+		&i.PaymentID,
+		&i.DueAtKey,
+		&i.PaymentDate,
+		&i.Amount,
+		&i.Needed,
+		&i.FirstSeenAt,
+		&i.ActivatedAt,
+		&i.ResolvedAt,
+		&i.UpdatedAt,
+		&i.ClientID,
+		&i.ApprovalID,
+		&i.AppNotificationID,
+		&i.AppText,
+		&i.AppPath,
+		&i.ExpiresAt,
+	)
+	return i, err
+}
+
 const getNotification = `-- name: GetNotification :one
 SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at, client_id, approval_id, app_notification_id, app_text, app_path, expires_at
 FROM notifications
@@ -351,6 +523,42 @@ func (q *Queries) HoldNotificationDelivery(ctx context.Context, arg HoldNotifica
 	return err
 }
 
+const insertAppNotification = `-- name: InsertAppNotification :exec
+INSERT INTO notifications (id, user_id, kind, state, first_seen_at, activated_at, updated_at, client_id, approval_id, app_notification_id, app_text, app_path, expires_at)
+VALUES (?, ?, 'app', 'active', ?, ?, ?, ?, ?, ?, ?, ?, ?)
+`
+
+type InsertAppNotificationParams struct {
+	ID                string
+	UserID            string
+	FirstSeenAt       time.Time
+	ActivatedAt       *time.Time
+	UpdatedAt         time.Time
+	ClientID          *string
+	ApprovalID        *string
+	AppNotificationID *string
+	AppText           *string
+	AppPath           *string
+	ExpiresAt         *time.Time
+}
+
+func (q *Queries) InsertAppNotification(ctx context.Context, arg InsertAppNotificationParams) error {
+	_, err := q.db.ExecContext(ctx, insertAppNotification,
+		arg.ID,
+		arg.UserID,
+		arg.FirstSeenAt,
+		arg.ActivatedAt,
+		arg.UpdatedAt,
+		arg.ClientID,
+		arg.ApprovalID,
+		arg.AppNotificationID,
+		arg.AppText,
+		arg.AppPath,
+		arg.ExpiresAt,
+	)
+	return err
+}
+
 const insertNotification = `-- name: InsertNotification :exec
 INSERT INTO notifications (id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at)
 VALUES (?, ?, 'low_balance', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -427,6 +635,97 @@ func (q *Queries) InsertNotificationDelivery(ctx context.Context, arg InsertNoti
 	return err
 }
 
+const listActiveAppNotificationIDs = `-- name: ListActiveAppNotificationIDs :many
+SELECT id FROM notifications
+WHERE kind = 'app' AND state = 'active' AND user_id = ? AND client_id = ?
+ORDER BY first_seen_at, id
+`
+
+type ListActiveAppNotificationIDsParams struct {
+	UserID   string
+	ClientID *string
+}
+
+func (q *Queries) ListActiveAppNotificationIDs(ctx context.Context, arg ListActiveAppNotificationIDsParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listActiveAppNotificationIDs, arg.UserID, arg.ClientID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAppNotificationsByUser = `-- name: ListAppNotificationsByUser :many
+SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at, client_id, approval_id, app_notification_id, app_text, app_path, expires_at
+FROM notifications
+WHERE kind = 'app' AND state = 'active' AND user_id = ? AND expires_at > ?
+ORDER BY activated_at DESC, id
+`
+
+type ListAppNotificationsByUserParams struct {
+	UserID    string
+	ExpiresAt *time.Time
+}
+
+func (q *Queries) ListAppNotificationsByUser(ctx context.Context, arg ListAppNotificationsByUserParams) ([]Notification, error) {
+	rows, err := q.db.QueryContext(ctx, listAppNotificationsByUser, arg.UserID, arg.ExpiresAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Notification{}
+	for rows.Next() {
+		var i Notification
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.Kind,
+			&i.State,
+			&i.AccountID,
+			&i.PaymentKind,
+			&i.PaymentID,
+			&i.DueAtKey,
+			&i.PaymentDate,
+			&i.Amount,
+			&i.Needed,
+			&i.FirstSeenAt,
+			&i.ActivatedAt,
+			&i.ResolvedAt,
+			&i.UpdatedAt,
+			&i.ClientID,
+			&i.ApprovalID,
+			&i.AppNotificationID,
+			&i.AppText,
+			&i.AppPath,
+			&i.ExpiresAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDueNotificationDeliveries = `-- name: ListDueNotificationDeliveries :many
 SELECT notification_id, destination_id, provider, status, attempts, next_attempt_at, claim_id, claim_until, error_kind, sent_at
 FROM notification_deliveries
@@ -462,6 +761,41 @@ func (q *Queries) ListDueNotificationDeliveries(ctx context.Context, arg ListDue
 			&i.ErrorKind,
 			&i.SentAt,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listExpiredAppNotifications = `-- name: ListExpiredAppNotifications :many
+SELECT id, user_id FROM notifications
+WHERE kind = 'app' AND expires_at <= ?
+ORDER BY expires_at, id
+LIMIT 100
+`
+
+type ListExpiredAppNotificationsRow struct {
+	ID     string
+	UserID string
+}
+
+func (q *Queries) ListExpiredAppNotifications(ctx context.Context, expiresAt *time.Time) ([]ListExpiredAppNotificationsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listExpiredAppNotifications, expiresAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListExpiredAppNotificationsRow{}
+	for rows.Next() {
+		var i ListExpiredAppNotificationsRow
+		if err := rows.Scan(&i.ID, &i.UserID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -653,6 +987,44 @@ func (q *Queries) ListUserIDsWithOpenNotifications(ctx context.Context) ([]strin
 	return items, nil
 }
 
+const listWaitingAppNotificationPairs = `-- name: ListWaitingAppNotificationPairs :many
+SELECT DISTINCT client_id, approval_id FROM notifications
+WHERE kind = 'app' AND state = 'active' AND user_id = ? AND expires_at > ?
+`
+
+type ListWaitingAppNotificationPairsParams struct {
+	UserID    string
+	ExpiresAt *time.Time
+}
+
+type ListWaitingAppNotificationPairsRow struct {
+	ClientID   *string
+	ApprovalID *string
+}
+
+func (q *Queries) ListWaitingAppNotificationPairs(ctx context.Context, arg ListWaitingAppNotificationPairsParams) ([]ListWaitingAppNotificationPairsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listWaitingAppNotificationPairs, arg.UserID, arg.ExpiresAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListWaitingAppNotificationPairsRow{}
+	for rows.Next() {
+		var i ListWaitingAppNotificationPairsRow
+		if err := rows.Scan(&i.ClientID, &i.ApprovalID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockNotificationRow = `-- name: LockNotificationRow :exec
 SELECT id FROM notifications WHERE id = ?
 `
@@ -736,6 +1108,22 @@ func (q *Queries) RenewNotificationLease(ctx context.Context, arg RenewNotificat
 	return result.RowsAffected()
 }
 
+const skipPendingDeliveriesForApp = `-- name: SkipPendingDeliveriesForApp :exec
+UPDATE notification_deliveries SET status = 'skipped'
+WHERE status = 'pending' AND notification_id IN (
+  SELECT n.id FROM notifications n WHERE n.kind = 'app' AND n.user_id = ? AND n.client_id = ?)
+`
+
+type SkipPendingDeliveriesForAppParams struct {
+	UserID   string
+	ClientID *string
+}
+
+func (q *Queries) SkipPendingDeliveriesForApp(ctx context.Context, arg SkipPendingDeliveriesForAppParams) error {
+	_, err := q.db.ExecContext(ctx, skipPendingDeliveriesForApp, arg.UserID, arg.ClientID)
+	return err
+}
+
 const skipPendingDeliveriesForDestination = `-- name: SkipPendingDeliveriesForDestination :exec
 UPDATE notification_deliveries SET status = 'skipped' WHERE destination_id = ? AND status = 'pending'
 `
@@ -753,6 +1141,34 @@ WHERE status = 'pending' AND destination_id IN (SELECT d.id FROM notification_de
 func (q *Queries) SkipPendingDeliveriesForUserDestinations(ctx context.Context, userID string) error {
 	_, err := q.db.ExecContext(ctx, skipPendingDeliveriesForUserDestinations, userID)
 	return err
+}
+
+const updateActiveAppNotification = `-- name: UpdateActiveAppNotification :execrows
+UPDATE notifications SET app_text = ?, app_path = ?, expires_at = ?, updated_at = ?
+WHERE id = ? AND kind = 'app' AND state = 'active'
+`
+
+type UpdateActiveAppNotificationParams struct {
+	AppText   *string
+	AppPath   *string
+	ExpiresAt *time.Time
+	UpdatedAt time.Time
+	ID        string
+}
+
+// Conditional on the state: a dismissal that won the row is never undone.
+func (q *Queries) UpdateActiveAppNotification(ctx context.Context, arg UpdateActiveAppNotificationParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateActiveAppNotification,
+		arg.AppText,
+		arg.AppPath,
+		arg.ExpiresAt,
+		arg.UpdatedAt,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const updateNotification = `-- name: UpdateNotification :execrows

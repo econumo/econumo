@@ -44,6 +44,8 @@ type Deps struct {
 	// AppURL is ECONUMO_URL; messages link to its Inbox when it is set.
 	AppURL  string
 	Limiter AttemptLimiter
+	// Apps is nil when no app may notify (bare test services).
+	Apps AppFacts
 }
 
 type Service struct {
@@ -71,6 +73,7 @@ type Service struct {
 	pushInstance string
 	desktop      bool
 	limiter      AttemptLimiter
+	apps         AppFacts
 	tests        *testGate
 	kinds        map[model.NotificationKind]kindHandler
 	unhandled    unhandledWarnings
@@ -104,6 +107,7 @@ func NewService(d Deps) *Service {
 		unrecorded:        &unrecordedOutcomes{},
 		desktop:           d.Desktop,
 		limiter:           d.Limiter,
+		apps:              d.Apps,
 		tests:             newTestGate(),
 	}
 	s.kinds = map[model.NotificationKind]kindHandler{model.NotificationKindLowBalance: lowBalanceKind{s}}
