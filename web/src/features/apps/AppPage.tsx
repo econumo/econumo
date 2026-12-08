@@ -1,5 +1,6 @@
 import { useEffect, type JSX } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
+import { RouterPage } from '@/app/router-pages'
 import { OfflineNotice } from '@/components/OfflineNotice'
 import { useIsCompact } from '@/hooks/useIsCompact'
 import { previousPathname } from '@/lib/navigation'
@@ -31,8 +32,10 @@ function AppPageView({ appId }: { appId: string }): JSX.Element {
     }
   }, [dropP, setSearchParams])
 
+  // Not navigate(-1): the app's own route reports push entries for this page.
   const onNotNow = () => {
-    void (previousPathname() !== null ? navigate(-1) : navigate(launcherList))
+    const previous = previousPathname()
+    void navigate(previous !== null && previous !== RouterPage.APP(appId) ? previous : launcherList)
   }
 
   const headerApp = available && !sessionChanged ? (app ?? null) : null

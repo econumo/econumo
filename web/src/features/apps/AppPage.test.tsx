@@ -10,7 +10,7 @@ import { queryKeys, TEN_MINUTES } from '@/app/queryKeys'
 import { writeConfig } from '@/features/appLock/config'
 import { initAppLock, resetAppLockForTests, unlock } from '@/features/appLock/lockStore'
 import { testConfig } from '@/features/appLock/testUtils'
-import { resetNavTracking } from '@/lib/navigation'
+import { recordPathname, resetNavTracking } from '@/lib/navigation'
 import { removeToken, setToken } from '@/lib/storage'
 import { AppPage } from './AppPage'
 import { APPS_REFETCH_MS } from './queries'
@@ -57,7 +57,8 @@ function makeClient(opts: { staleTime?: number; onboarding?: 'completed' | 'star
   return client
 }
 
-function renderPage(url = `/apps/${ID}`, client = makeClient()) {
+function renderPage(url: string | string[] = `/apps/${ID}`, client = makeClient()) {
+  const initialEntries = typeof url === 'string' ? [url] : url
   const router = createMemoryRouter(
     [
       { path: '/apps/:appId', element: <AppPage /> },
@@ -65,7 +66,7 @@ function renderPage(url = `/apps/${ID}`, client = makeClient()) {
       { path: '/budget', element: <div>BUDGET</div> },
       { path: '/settings/apps/:appId', element: <div>APP SETTINGS</div> },
     ],
-    { initialEntries: [url] },
+    { initialEntries, initialIndex: initialEntries.length - 1 },
   )
   render(
     <QueryClientProvider client={client}>
@@ -520,6 +521,29 @@ test('opening another app carries no approval state from the previous one', asyn
 test('Not now with no earlier page goes to the launcher list', async () => {
   vi.mocked(getAppList).mockResolvedValue([{ ...app, isApproved: false }])
   renderPage()
+  await userEvent.click(await screen.findByRole('button', { name: 'Not now' }))
+  expect(await screen.findByText('HOME')).toBeInTheDocument()
+})
+
+test('Not now after app routes and a lost approval leaves the app page in one press', async () => {
+  recordPathname('/budget')
+  recordPathname(`/apps/${ID}`)
+  const { router } = renderPage(['/budget', `/apps/${ID}`])
+  const { iframe } = await readyFrame()
+  for (const path of ['/a', '/b', '/c']) {
+    fromFrame({ type: 'route', path }, iframe)
+  }
+  expect(router.state.location.search).toBe('?p=%2Fc')
+  await refuseCode(iframe, refusal({ messageCode: 'authserver.app_not_approved' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Not now' }))
+  expect(await screen.findByText('BUDGET')).toBeInTheDocument()
+})
+
+test('Not now when the recorded earlier page is this app goes to the launcher list', async () => {
+  recordPathname(`/apps/${ID}`)
+  recordPathname('/elsewhere')
+  vi.mocked(getAppList).mockResolvedValue([{ ...app, isApproved: false }])
+  renderPage(['/budget', `/apps/${ID}`])
   await userEvent.click(await screen.findByRole('button', { name: 'Not now' }))
   expect(await screen.findByText('HOME')).toBeInTheDocument()
 })

@@ -4671,7 +4671,8 @@ in the sidebar and no Apps row in Settings, and `/apps/<id>` and
       appears (or until you move the mouse or press a key), and again after the
       window loses focus until it is focused again; Not now works at once.
 - [ ] 📱 Allow opens the app in the page; Not now returns to the page you came
-      from (the home list when the app was opened directly).
+      from (the home list when the app was opened directly), in one press even
+      when the app had moved between its own pages before it asked again.
 - [ ] After `app:update <id> --refresh` with a changed `access` in the
       manifest, the next tap on the app (or the open app's next sign-in)
       shows the approval screen again with the new access sentence.
