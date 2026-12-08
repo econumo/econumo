@@ -44,6 +44,9 @@ func (f *fakeCreds) IssueOAuthAccessToken(context.Context, vo.Id, vo.Id, string,
 	return fmt.Sprintf("eco_oat_%d", f.issued), true, nil
 }
 func (f *fakeCreds) RevokeOAuthGrantTokens(context.Context, vo.Id) error { return nil }
+func (f *fakeCreds) OAuthTokenGrant(context.Context, vo.Id, vo.Id) (vo.Id, bool, error) {
+	return vo.Id{}, false, nil
+}
 
 type clock struct{}
 

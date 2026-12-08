@@ -47,6 +47,9 @@ func (c *stubCreds) IsLiveSession(ctx context.Context, _, _ vo.Id) (bool, error)
 	return !c.notSession, nil
 }
 func (c *stubCreds) RevokeOAuthGrantTokens(context.Context, vo.Id) error { return nil }
+func (c *stubCreds) OAuthTokenGrant(context.Context, vo.Id, vo.Id) (vo.Id, bool, error) {
+	return vo.Id{}, false, nil
+}
 func (c *stubCreds) PurgeDeadOAuthTokens(context.Context, time.Time) (int64, error) {
 	return 0, nil
 }

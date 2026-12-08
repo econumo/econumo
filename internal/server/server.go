@@ -739,6 +739,7 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		Accounts:          NewNotificationAccounts(accountRepo, accountSvc, currencyLookup),
 		Transactions:      NewNotificationTransactions(transactionRepo, notificationNames),
 		Recurring:         NewNotificationRecurring(recurringRepo, accountRepo, notificationNames),
+		Apps:              NewNotificationApps(authSrv),
 		Tx:                txm,
 		Clock:             clk,
 		TelegramAvailable: telegramClient != nil,

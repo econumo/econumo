@@ -3126,6 +3126,7 @@
       "app_not_yours": "Deze app is gekoppeld aan een ander Econumo-account. Verwijder Econumo uit de app en voeg het opnieuw toe.",
       "app_not_found": "App niet gevonden.",
       "app_not_approved": "Deze app heeft uw toestemming nodig voordat hij kan worden geopend.",
+      "app_notifications_not_approved": "Deze app mag geen meldingen sturen.",
       "app_not_installed": "Installeer deze app eerst.",
       "app_global": "Officiële apps worden bijgewerkt door de server.",
       "app_install_disabled": "Apps installeren via een adres is niet beschikbaar op deze server.",

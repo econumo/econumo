@@ -3126,6 +3126,7 @@
       "app_not_yours": "Cette application est connectée à un autre compte Econumo. Retirez Econumo de l'application, puis ajoutez-le à nouveau.",
       "app_not_found": "Application introuvable.",
       "app_not_approved": "Cette application a besoin de votre autorisation avant de pouvoir s'ouvrir.",
+      "app_notifications_not_approved": "Cette application n'est pas autorisée à envoyer des notifications.",
       "app_not_installed": "Installez d'abord cette application.",
       "app_global": "Les applications officielles sont mises à jour par le serveur.",
       "app_install_disabled": "L'installation d'applications par adresse n'est pas disponible sur ce serveur.",
