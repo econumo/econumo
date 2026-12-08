@@ -356,3 +356,16 @@ WHERE applied_rule_id IN (SELECT x.id FROM import_rules x WHERE x.user_id = $1)
 -- lock keeps a concurrent edit from landing between the read and the write.
 -- NO KEY UPDATE, as LockTransactionRow: a link insert's FK check passes.
 SELECT id FROM transactions WHERE id = $1 FOR NO KEY UPDATE;
+
+-- name: LockImportLinksAppliedToUserForWipe :many
+-- The other users' links the ClearImportLinkApplied*OfUser statements will
+-- rewrite, locked by the wipe in id order before it locks the user's
+-- accounts: a queue writer locks its link and then writes on the account.
+SELECT l.id FROM import_transaction_links l
+WHERE l.source_id NOT IN (SELECT s.id FROM import_sources s WHERE s.user_id = sqlc.arg(user_id))
+  AND (l.applied_category_id IN (SELECT x.id FROM categories x WHERE x.user_id = sqlc.arg(user_id))
+    OR l.applied_payee_id IN (SELECT x.id FROM payees x WHERE x.user_id = sqlc.arg(user_id))
+    OR l.applied_tag_id IN (SELECT x.id FROM tags x WHERE x.user_id = sqlc.arg(user_id))
+    OR l.applied_rule_id IN (SELECT x.id FROM import_rules x WHERE x.user_id = sqlc.arg(user_id)))
+ORDER BY l.id
+FOR UPDATE OF l;

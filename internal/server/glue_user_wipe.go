@@ -49,6 +49,7 @@ type wipeApps interface {
 }
 
 type wipeImports interface {
+	LockLinksAppliedToUserForWipe(ctx context.Context, userID vo.Id) error
 	ClearAppliedRefsToUser(ctx context.Context, userID vo.Id) error
 }
 
@@ -133,6 +134,12 @@ func (w *UserDataWiper) LockBudgets(ctx context.Context, userID vo.Id) error {
 }
 
 func (w *UserDataWiper) Erase(ctx context.Context, userID vo.Id) error {
+	// Before the accounts: an import queue writer locks its link and then
+	// writes a transaction on the account, and ClearAppliedRefsToUser rewrites
+	// such links later in this transaction.
+	if err := w.imports.LockLinksAppliedToUserForWipe(ctx, userID); err != nil {
+		return err
+	}
 	if err := w.accounts.LockOwnedForWipe(ctx, userID); err != nil {
 		return err
 	}

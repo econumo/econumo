@@ -129,6 +129,10 @@ func (f fakeWipeApps) DeleteAppsOwnedBy(context.Context, vo.Id) error {
 
 type fakeWipeImports struct{ r *wipeRecorder }
 
+func (f fakeWipeImports) LockLinksAppliedToUserForWipe(context.Context, vo.Id) error {
+	return f.r.rec("imports.LockLinksAppliedToUserForWipe")
+}
+
 func (f fakeWipeImports) ClearAppliedRefsToUser(context.Context, vo.Id) error {
 	return f.r.rec("imports.ClearAppliedRefsToUser")
 }
@@ -174,6 +178,9 @@ var (
 		"debt.LockBudget(" + wipeB2.String() + ")",
 		"debt.LockBudget(" + wipeB3.String() + ")",
 	}
+	// The import links the wipe rewrites go before the accounts: the queue
+	// writer locks a link and then writes on the account.
+	wipeEraseLocks   = []string{"imports.LockLinksAppliedToUserForWipe", "account.LockOwnedForWipe"}
 	wipeEraseChanges = []string{
 		"budget.UnwindUser",
 		"account.UnwindGrantsOf",
@@ -213,7 +220,7 @@ func TestUserDataWiper_Order(t *testing.T) {
 		if err := w.Erase(ctx, wipeUser); err != nil {
 			t.Fatalf("Erase: %v", err)
 		}
-		want := slices.Concat([]string{"account.LockOwnedForWipe"}, wipeSetReads, wipeEraseChanges)
+		want := slices.Concat(wipeEraseLocks, wipeSetReads, wipeEraseChanges)
 		if !slices.Equal(r.calls, want) {
 			t.Fatalf("calls =\n%s\nwant\n%s", strings.Join(r.calls, "\n"), strings.Join(want, "\n"))
 		}
@@ -231,7 +238,7 @@ func TestUserDataWiper_Order(t *testing.T) {
 				t.Fatalf("LockBudgets failing at %s: continued to %s", step, last)
 			}
 		}
-		steps = slices.Concat([]string{"account.LockOwnedForWipe"}, wipeSetReads, wipeEraseChanges)
+		steps = slices.Concat(wipeEraseLocks, wipeSetReads, wipeEraseChanges)
 		for _, step := range steps {
 			w, r := newRecordingWiper()
 			if err := w.LockBudgets(ctx, wipeUser); err != nil {
@@ -259,7 +266,7 @@ func TestUserDataWiper_Order(t *testing.T) {
 		if err := w.Erase(ctx, wipeUser); !errors.Is(err, ErrWipeSetChanged) {
 			t.Fatalf("Erase err = %v, want ErrWipeSetChanged", err)
 		}
-		want := slices.Concat([]string{"account.LockOwnedForWipe"}, wipeSetReads)
+		want := slices.Concat(wipeEraseLocks, wipeSetReads)
 		if !slices.Equal(r.calls, want) {
 			t.Fatalf("calls =\n%s\nwant\n%s", strings.Join(r.calls, "\n"), strings.Join(want, "\n"))
 		}

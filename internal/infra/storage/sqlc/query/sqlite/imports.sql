@@ -315,3 +315,15 @@ WHERE applied_tag_id IN (SELECT x.id FROM tags x WHERE x.user_id = ?1)
 UPDATE import_transaction_links SET applied_rule_id = NULL
 WHERE applied_rule_id IN (SELECT x.id FROM import_rules x WHERE x.user_id = ?1)
   AND source_id NOT IN (SELECT s.id FROM import_sources s WHERE s.user_id = ?1);
+
+-- name: LockImportLinksAppliedToUserForWipe :many
+-- The other users' links the ClearImportLinkApplied*OfUser statements will
+-- rewrite, locked by the wipe in id order before it locks the user's
+-- accounts: a queue writer locks its link and then writes on the account.
+SELECT l.id FROM import_transaction_links l
+WHERE l.source_id NOT IN (SELECT s.id FROM import_sources s WHERE s.user_id = sqlc.arg(user_id))
+  AND (l.applied_category_id IN (SELECT x.id FROM categories x WHERE x.user_id = sqlc.arg(user_id))
+    OR l.applied_payee_id IN (SELECT x.id FROM payees x WHERE x.user_id = sqlc.arg(user_id))
+    OR l.applied_tag_id IN (SELECT x.id FROM tags x WHERE x.user_id = sqlc.arg(user_id))
+    OR l.applied_rule_id IN (SELECT x.id FROM import_rules x WHERE x.user_id = sqlc.arg(user_id)))
+ORDER BY l.id;

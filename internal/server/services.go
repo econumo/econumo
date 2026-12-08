@@ -113,6 +113,7 @@ type Built struct {
 	Budgets       *appbudget.Service
 	Transactions  *apptransaction.Service
 	Debts         *appdebt.Service
+	Imports       *appimports.Service
 }
 
 // BuildWithServices is the one wiring shared by serve, the CLI and tests.
@@ -747,7 +748,7 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 		InstanceID:         instanceID,
 	})
 	return &Built{API: api, Admin: adminHandler, Rates: rateUpdater, Notifications: notificationWorker, Users: userSvc, Wiper: wiper,
-		Budgets: budgetSvc, Transactions: transactionSvc, Debts: debtSvc}, nil
+		Budgets: budgetSvc, Transactions: transactionSvc, Debts: debtSvc, Imports: importsSvc}, nil
 }
 
 // Workers returns the background workers serve starts.

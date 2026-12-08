@@ -1635,6 +1635,42 @@ func (q *Queries) LockImportLink(ctx context.Context, id string) (string, error)
 	return id, err
 }
 
+const lockImportLinksAppliedToUserForWipe = `-- name: LockImportLinksAppliedToUserForWipe :many
+SELECT l.id FROM import_transaction_links l
+WHERE l.source_id NOT IN (SELECT s.id FROM import_sources s WHERE s.user_id = ?1)
+  AND (l.applied_category_id IN (SELECT x.id FROM categories x WHERE x.user_id = ?1)
+    OR l.applied_payee_id IN (SELECT x.id FROM payees x WHERE x.user_id = ?1)
+    OR l.applied_tag_id IN (SELECT x.id FROM tags x WHERE x.user_id = ?1)
+    OR l.applied_rule_id IN (SELECT x.id FROM import_rules x WHERE x.user_id = ?1))
+ORDER BY l.id
+`
+
+// The other users' links the ClearImportLinkApplied*OfUser statements will
+// rewrite, locked by the wipe in id order before it locks the user's
+// accounts: a queue writer locks its link and then writes on the account.
+func (q *Queries) LockImportLinksAppliedToUserForWipe(ctx context.Context, userID string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, lockImportLinksAppliedToUserForWipe, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockImportSuggestion = `-- name: LockImportSuggestion :execrows
 UPDATE import_suggestions SET status = status WHERE id = ?
 `

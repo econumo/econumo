@@ -293,3 +293,7 @@ func (sqliteQuerier) ClearImportLinkAppliedRuleOfUser(ctx context.Context, db ba
 func (sqliteQuerier) LockImportTransactionRow(context.Context, backend.DBTX, string) error {
 	return nil
 }
+
+func (sqliteQuerier) LockImportLinksAppliedToUserForWipe(ctx context.Context, db backend.DBTX, userID string) ([]string, error) {
+	return sqlitegen.New(db).LockImportLinksAppliedToUserForWipe(ctx, userID)
+}

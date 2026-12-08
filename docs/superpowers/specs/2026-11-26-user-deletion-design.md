@@ -420,14 +420,26 @@ one line of wiring, with a test.
    lock (`FOR NO KEY UPDATE`) lets an insert that references `users.id` through, so a
    request that authenticated before the mark could still add a row authored by the user to
    a partner's account after step 5 scanned it, and the cascade would delete that row.
-3. Every account the user owns, in id order (`FOR UPDATE` on PostgreSQL). A transaction
+3. (added 2026-12-09) Other users' import links that `ClearAppliedRefsToUser` will rewrite
+   (an applied category, payee, tag or rule of the user), in id order (`FOR UPDATE` on
+   PostgreSQL), through the imports feature's `LockLinksAppliedToUserForWipe`. The import
+   queue writers (`ImportQueuedEvent`, `LinkAccount`) lock a link and then write a
+   transaction on its account; a partner's queued tap on the user's shared account can carry
+   the user's skip rule (rules are the account owner's), so with the accounts locked first the
+   wipe held the account while the writer held the link, and the clear deadlocked on it
+   (`TestWipe_ImportQueueWriterDoesNotDeadlock`). The writers take no budget or user lock the
+   wipe takes earlier (a writer key-shares only its own author's users row), and every other
+   link writer touches a link before the account's revision bump. A link that gains such a
+   reference after this lock needs the account first, which the wipe holds; its committed
+   state matches no clear, so the wipe neither waits on it nor leaves the reference behind.
+4. Every account the user owns, in id order (`FOR UPDATE` on PostgreSQL). A transaction
    write on an account bumps that account's revision and takes foreign-key locks on its row,
    so it now waits for the wipe. Without this, a partner whose access the wipe has unwound
    but not yet committed could still commit a transfer from or into the user's account
    after step 6 scanned it; the cascade would then delete that transfer with no correction
    on the partner's side. After the wipe commits, the waiting write fails on the missing
    account. The two-connection test covers exactly this interleaving.
-4. Everything else. Any other user row is locked only late, right before its active-budget
+5. Everything else. Any other user row is locked only late, right before its active-budget
    pointer is cleared. `RevokeAccess`, `DeclineAccess` and member removal take the budget lock
    first as well (changed here), so a partner revoking the user mid-wipe waits instead of deadlocking.
 

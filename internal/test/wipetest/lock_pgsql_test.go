@@ -62,6 +62,7 @@ type lockRig struct {
 	one     *server.Built
 	two     *server.Built
 	tx2     *backend.TxManager
+	wipeCh  <-chan wipeResult
 	pid1    int
 	pid2    int
 }
