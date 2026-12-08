@@ -352,8 +352,9 @@ Content-Type: application/json
 
 A refused field answers 400 with that field in `errors`. A live token of an app whose install
 is not approved with the notifications permission (the manifest does not ask, or the user has
-not approved since it does) answers 400 "This app isn't approved to send notifications."
-(`authserver.app_notifications_not_approved`, in the user's language); after the upgrade
+not approved since it does) answers HTTP 400 with the message "This app isn't approved to
+send notifications." in the user's language, `errors` empty and no stable code string to
+match on; after the upgrade
 that adds this feature every earlier approval counts as not approved until the user approves
 the app again, while its data access keeps working. A token that is no longer live (the app
 uninstalled or revoked, a changed manifest, a password reset, deactivation, apps off on the

@@ -1308,7 +1308,7 @@ accessible description (the rail button's own label would hide text placed insid
 the Inbox gains an "Apps" section counted in the badge. The section, its part of the
 badge and the dot are rendered only from a SUCCESSFUL response of the current session
 received after mount, while online: never from a list kept in memory offline, after a
-failed refresh, or from a previous session. As built (`web/src/features/apps/answers.ts`):
+failed refresh, or from a previous session. In `web/src/features/apps` (`answers.ts`):
 the state is live only after a real server answer that landed since the observer mounted
 and since the browser's connectivity last changed, with no failed fetch since; a cache
 write (`setQueryData`, a restored snapshot) never counts. The Inbox does not read "All
@@ -1337,9 +1337,8 @@ settings are not disclosed, clickable links in Telegram, and revocation on unins
 reclaim. The pull request description repeats: once app rows exist, a rollback past pull
 request 4 is unsafe.
 
-**Rollback.** Once rows of kind `app` exist in `notifications`, rolling the binary back
-past pull request 4 is unsafe: code from before the shared, kind-aware table does not
-know rows of another kind. The release notes and the pull request description say so.
+**Rollback.** Once app rows exist in `notifications`, rolling back past pull request 4 is
+unsafe. The pull request description and the release notes must repeat this.
 
 **Known follow-up, outside this pull request.** `httpx.Decode` answers 500 for a truncated
 JSON body such as `{` on every JSON route (it does not map `io.ErrUnexpectedEOF` to a

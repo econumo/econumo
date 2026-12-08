@@ -5207,8 +5207,9 @@ its own token (guide `docs/apps.md`, section Notifications). External channels a
       line.
 - [ ] An approval sent from a screen that did not show that line (a tab loaded before the
       deploy, or `approve-app` without `notificationsAcknowledged`) does not grant
-      notifications: the app keeps asking for approval and its sends answer 400 "This app
-      isn't approved to send notifications."
+      notifications: the app keeps asking for approval, and a token the app got before
+      (`issue-app-code` refuses until approval) answers 400 "This app isn't approved to send
+      notifications." on a send.
 - [ ] After the upgrade an app approved earlier asks for approval again on its next open;
       until then its existing token still reads and writes data, but its sends answer 400.
       Allow from the new screen makes sends work, also with a token minted before.
