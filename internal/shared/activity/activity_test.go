@@ -332,3 +332,42 @@ func TestReportCommitted_UnknownRunnerReportsNothing(t *testing.T) {
 		t.Fatalf("a runner that cannot tell a commit reports nothing, got %q %q", typ, got)
 	}
 }
+
+func TestEntryResourceFor_Rules(t *testing.T) {
+	txAdded := activity.Action{Subject: activity.SubjectTransaction, Verb: activity.VerbAdded, Kind: activity.KindWrite}
+	txImported := activity.Action{Subject: activity.SubjectTransaction, Verb: activity.VerbImported, Kind: activity.KindWrite}
+	posted := activity.Action{Subject: activity.SubjectRecurring, Verb: activity.VerbPosted, Kind: activity.KindWrite}
+	acct, txn := vo.NewId(), vo.NewId()
+
+	for _, c := range []struct {
+		name    string
+		action  activity.Action
+		reports [][2]any
+		wantTyp activity.Subject
+		wantID  string
+	}{
+		{"one report of the action's subject", txAdded, [][2]any{{activity.SubjectTransaction, txn}}, activity.SubjectTransaction, txn.String()},
+		{"the same resource twice counts once", txAdded, [][2]any{{activity.SubjectTransaction, txn}, {activity.SubjectTransaction, txn}}, activity.SubjectTransaction, txn.String()},
+		{"two distinct reports name nothing", txAdded, [][2]any{{activity.SubjectTransaction, txn}, {activity.SubjectTransaction, vo.NewId()}}, "", ""},
+		{"an account under a transaction action is dropped", txImported, [][2]any{{activity.SubjectAccount, acct}}, "", ""},
+		{"a transaction under another subject is kept", posted, [][2]any{{activity.SubjectTransaction, txn}}, activity.SubjectTransaction, txn.String()},
+		{"another type under another subject is dropped", posted, [][2]any{{activity.SubjectAccount, acct}}, "", ""},
+		{"a generic action names nothing", activity.Generic(activity.KindWrite), [][2]any{{activity.SubjectTransaction, txn}}, "", ""},
+		{"no report names nothing", txAdded, nil, "", ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ctx, e := activity.With(context.Background())
+			callCtx, call := activity.WithCall(context.Background(), c.action)
+			for _, r := range c.reports {
+				activity.ReportResource(ctx, r[0].(activity.Subject), r[1].(vo.Id))
+				activity.ReportResource(callCtx, r[0].(activity.Subject), r[1].(vo.Id))
+			}
+			if typ, id := e.ResourceFor(c.action); typ != c.wantTyp || id != c.wantID {
+				t.Fatalf("entry: got %q %q, want %q %q", typ, id, c.wantTyp, c.wantID)
+			}
+			if typ, id := call.Resource(); typ != c.wantTyp || id != c.wantID {
+				t.Fatalf("call: got %q %q, want %q %q", typ, id, c.wantTyp, c.wantID)
+			}
+		})
+	}
+}

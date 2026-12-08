@@ -32,6 +32,18 @@ func (r *resource) report(typ Subject, id string) {
 	}
 }
 
+// resourceFor is the one rule for what a recorded row may name: the single
+// resource reported, only when its type is the action's subject or a
+// transaction (a recurring post or an import names the transaction it
+// created). Anything else, an account a CSV import created among others
+// included, could link the wrong thing, so it names nothing.
+func resourceFor(a Action, r resource) (Subject, string) {
+	if a.IsGeneric() || r.typ == "" || (r.typ != a.Subject && r.typ != SubjectTransaction) {
+		return "", ""
+	}
+	return r.typ, r.id
+}
+
 // Entry is the per-request accumulator. Every method is nil-safe, so code
 // below the middleware never checks whether one is installed.
 type Entry struct {
@@ -154,6 +166,16 @@ func (e *Entry) Resource() (Subject, string) {
 	return e.resource.typ, e.resource.id
 }
 
+// ResourceFor returns what a row recorded under action a may name.
+func (e *Entry) ResourceFor(a Action) (Subject, string) {
+	if e == nil {
+		return "", ""
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return resourceFor(a, e.resource)
+}
+
 // ReserveCall spends the ceiling for the second and later tool calls of one
 // request: the request itself already paid for the first.
 func (e *Entry) ReserveCall() error {
@@ -206,10 +228,11 @@ func (c *Call) Failed() bool {
 	return c.failed
 }
 
+// Resource returns what the call's row may name under its own action.
 func (c *Call) Resource() (Subject, string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.resource.typ, c.resource.id
+	return resourceFor(c.action, c.resource)
 }
 
 // ReportResource names the thing the operation touched. Call it only after

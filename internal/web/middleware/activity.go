@@ -61,7 +61,7 @@ func activityEvent(entry *activity.Entry, r *http.Request, status int) (activity
 			if v := entry.Verb(); v.Valid() {
 				ev.Verb = v
 			}
-			ev.ResourceType, ev.ResourceID = entry.Resource()
+			ev.ResourceType, ev.ResourceID = entry.ResourceFor(ev.Action)
 		}
 	}
 	return ev, true

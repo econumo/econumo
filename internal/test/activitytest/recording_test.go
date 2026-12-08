@@ -1,11 +1,13 @@
 package activitytest
 
 import (
+	"bytes"
 	"database/sql"
 	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
+	"mime/multipart"
 	"net/http"
 	"os"
 	"strings"
@@ -433,5 +435,51 @@ func TestActivityRecording_NestedPostReportsAfterTheOuterCommit(t *testing.T) {
 	}
 	if got[0].ResourceID.String != posted {
 		t.Fatalf("the resource is the committed transaction %s, got %+v", posted, got[0])
+	}
+}
+
+func TestActivityRecording_CSVImportCreatingAnAccountNamesNothing(t *testing.T) {
+	h, db := newHarness(t)
+	apiparity.SeedAppWriteTokens(t, h)
+
+	var buf bytes.Buffer
+	w := multipart.NewWriter(&buf)
+	fw, err := w.CreateFormFile("file", "import.csv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fw.Write([]byte("Date,Amount,Account,Category\n2026-01-15,12.34,Imported wallet,Food\n2026-01-16,5.00,Imported wallet,Food\n")); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.WriteField("mapping", `{"date":"Date","amount":"Amount","account":"Account","category":"Category"}`); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	req, err := http.NewRequest(http.MethodPost, h.URL()+"/api/v1/transaction/import-transaction-list", &buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", w.FormDataContentType())
+	req.Header.Set("Authorization", "Bearer "+apiparity.AppWriteToken)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	wantStatus(t, "import-transaction-list", resp.StatusCode, 200, body)
+
+	var accounts int
+	if err := db.Raw.QueryRow(db.Rebind(`SELECT COUNT(*) FROM accounts WHERE name = ?`), "Imported wallet").Scan(&accounts); err != nil {
+		t.Fatal(err)
+	}
+	if accounts != 1 {
+		t.Fatalf("the import must create the account, found %d: %s", accounts, body)
+	}
+	got := rows(t, h, db)
+	if len(got) != 1 || got[0].action() != "transaction/imported/write/ok" || got[0].ResourceType.Valid || got[0].ResourceID.Valid {
+		t.Fatalf("an import that created an account and rows names nothing, got %+v", got)
 	}
 }

@@ -61,9 +61,7 @@ func toolActivity(sink activity.Sink) sdk.Middleware {
 					return
 				}
 				ev := activity.Event{Attribution: attribution, Action: call.Action(), Outcome: outcome}
-				if !ev.Action.IsGeneric() {
-					ev.ResourceType, ev.ResourceID = call.Resource()
-				}
+				ev.ResourceType, ev.ResourceID = call.Resource()
 				sink.Record(ev)
 			}()
 			return next(ctx, method, req)
