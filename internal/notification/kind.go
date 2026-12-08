@@ -27,14 +27,17 @@ type preparing struct {
 	dest     *model.Destination
 	now      time.Time
 	lifetime time.Time
-	// snap is the handler's own snapshot, nil when the row was gone then.
+	// snap is the handler's own snapshot, nil when none was taken (the row
+	// was gone or its kind unhandled then).
 	snap any
 }
 
 type verdictAction int
 
 const (
-	verdictSend verdictAction = iota
+	// The zero action is no verdict: prepare refuses it, so a handler that
+	// forgets to decide can never send an empty message.
+	verdictSend verdictAction = iota + 1
 	verdictSkip
 	verdictWait
 )

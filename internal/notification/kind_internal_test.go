@@ -73,3 +73,12 @@ func TestUnhandledWarnDue(t *testing.T) {
 		}
 	}
 }
+
+func TestVerdict_ZeroValueIsNoAction(t *testing.T) {
+	zero := verdict{}.action
+	for _, a := range []verdictAction{verdictSend, verdictSkip, verdictWait} {
+		if zero == a {
+			t.Fatalf("zero verdict equals action %d", a)
+		}
+	}
+}

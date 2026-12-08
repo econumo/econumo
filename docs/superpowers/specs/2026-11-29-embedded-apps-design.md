@@ -1067,7 +1067,7 @@ warning), then skipped once the delivery lifetime has passed. Per place:
   activation plus 24 hours.
 - `get-notification-list` selects low-balance rows explicitly and keeps its DTO; dismissal
   is a common ownership and state transition. Dismissal writes only the state and its time
-  (`Save` rewrites the low-balance facts).
+  (`SaveLowBalance` rewrites the low-balance facts).
 - Not kind-specific and left alone: the push-device sweep, the test send, the settings
   (the range and channels are common, `lowBalance` belongs to its kind), and the revocation
   of destinations on reclaim and deactivation.

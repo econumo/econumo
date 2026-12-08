@@ -510,6 +510,9 @@ func (s *Service) prepare(ctx context.Context, d model.Delivery, instance string
 		return skip(v.reason)
 	case verdictWait:
 		return wait(v.next)
+	case verdictSend:
+	default:
+		return nil, errors.New("notification: kind handler gave no verdict")
 	}
 	return &sendJob{
 		d: d,
