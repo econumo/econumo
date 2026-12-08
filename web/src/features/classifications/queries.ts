@@ -17,20 +17,20 @@ import type { OwnErrorHandling } from '@/lib/appQueryClient'
 
 const byPosition = <T extends { position: number }>(items: T[]) => [...items].sort((a, b) => a.position - b.position)
 
-export function useCategories() {
-  return useQuery({ queryKey: queryKeys.categories, queryFn: categoryApi.getCategoryList, staleTime: TEN_MINUTES, select: byPosition })
+export function useCategories(enabled = true) {
+  return useQuery({ queryKey: queryKeys.categories, queryFn: categoryApi.getCategoryList, staleTime: TEN_MINUTES, select: byPosition, enabled })
 }
 
-export function usePayees() {
-  return useQuery({ queryKey: queryKeys.payees, queryFn: payeeApi.getPayeeList, staleTime: TEN_MINUTES, select: byPosition })
+export function usePayees(enabled = true) {
+  return useQuery({ queryKey: queryKeys.payees, queryFn: payeeApi.getPayeeList, staleTime: TEN_MINUTES, select: byPosition, enabled })
 }
 
-export function useTags() {
-  return useQuery({ queryKey: queryKeys.tags, queryFn: tagApi.getTagList, staleTime: TEN_MINUTES, select: byPosition })
+export function useTags(enabled = true) {
+  return useQuery({ queryKey: queryKeys.tags, queryFn: tagApi.getTagList, staleTime: TEN_MINUTES, select: byPosition, enabled })
 }
 
-export function useLabels() {
-  return useQuery({ queryKey: queryKeys.labels, queryFn: labelApi.getLabelList, staleTime: TEN_MINUTES, select: byPosition })
+export function useLabels(enabled = true) {
+  return useQuery({ queryKey: queryKeys.labels, queryFn: labelApi.getLabelList, staleTime: TEN_MINUTES, select: byPosition, enabled })
 }
 
 // The Vue stores dedupe by lowercased name among the owner's items before creating.

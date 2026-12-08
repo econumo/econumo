@@ -16,6 +16,7 @@ export interface EconumoConfig {
   INSTANCE_ID?: string
   AI_ENABLED?: boolean
   AI_DECISIONS_ENABLED?: boolean
+  AI_STATEMENTS_ENABLED?: boolean
   IMPORT_SIMPLEFIN?: boolean
   FEEDBACK?: boolean
   PRODUCT_ANALYTICS?: boolean
@@ -203,6 +204,10 @@ export function getAccountKinds(): AccountKindOption[] {
 
 export function isAiEnabled(): boolean {
   return window.econumoConfig?.AI_ENABLED === true
+}
+
+export function isAiStatementsEnabled(): boolean {
+  return window.econumoConfig?.AI_STATEMENTS_ENABLED === true
 }
 
 export function isAiDecisionsEnabled(): boolean {

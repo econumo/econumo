@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '@/lib/utils'
 import { displaySamples, fromName } from './columnLabels'
@@ -16,6 +16,8 @@ interface ColumnChoicesProps {
   tags?: Record<number, string>
   /** offers "none of these" as an answer */
   noneLabel?: string
+  /** "none of these" split into answers of their own, in place of `noneLabel`'s one */
+  noneChoices?: { key: string; label: string; icon?: ReactNode; on: boolean; onSelect: () => void }[]
   /** nothing was chosen yet: "none of these" is offered but not shown as the pick */
   unanswered?: boolean
   /** said above the list when nothing in the file fits and the whole file is listed */
@@ -47,7 +49,7 @@ function Dot({ on }: { on: boolean }) {
  * file's own name for it is a grey caption. An answer is a button, not a native radio: picking
  * the one already chosen is an answer too ("yes, that one"), and arrow keys must not pick.
  */
-export function ColumnChoices({ profiles, label, selected, onSelect, candidates, tags = {}, noneLabel, unanswered = false, nothingFitsNote, onlyOneNote, noneWhenNothingFits = false, exclude = [] }: ColumnChoicesProps) {
+export function ColumnChoices({ profiles, label, selected, onSelect, candidates, tags = {}, noneLabel, noneChoices, unanswered = false, nothingFitsNote, onlyOneNote, noneWhenNothingFits = false, exclude = [] }: ColumnChoicesProps) {
   const { t, i18n } = useTranslation()
   const name = useId()
   const filled = profiles.filter((p) => (p.type !== 'empty' || p.index === selected) && !exclude.includes(p.index)).map((p) => p.index)
@@ -58,7 +60,8 @@ export function ColumnChoices({ profiles, label, selected, onSelect, candidates,
   const main = nothingFits ? [...likely, ...rest] : likely
   const others = nothingFits || (candidates.length === 0 && noneWhenNothingFits) ? [] : rest
   const noneOn = selected === null && !unanswered
-  const note = nothingFits ? nothingFitsNote : main.length === 1 && others.length === 0 && !noneLabel ? onlyOneNote : null
+  const nones = noneChoices ?? (noneLabel ? [{ key: 'none', label: noneLabel, on: noneOn, onSelect: () => onSelect(null) }] : [])
+  const note = nothingFits ? nothingFitsNote : main.length === 1 && others.length === 0 && nones.length === 0 ? onlyOneNote : null
 
   const renderRow = (index: number) => {
     const p = profiles[index]
@@ -113,18 +116,19 @@ export function ColumnChoices({ profiles, label, selected, onSelect, candidates,
       {note ? <p className="text-xs text-muted-foreground">{note}</p> : null}
       <div role="radiogroup" aria-label={label} className="flex flex-col divide-y divide-border overflow-hidden rounded-xl border border-border">
         {main.map(renderRow)}
-        {noneLabel ? (
+        {nones.map((none) => (
           <button
+            key={none.key}
             type="button"
             role="radio"
-            aria-checked={noneOn}
-            className={cn(rowClass(noneOn), !noneOn && 'text-muted-foreground')}
-            onClick={() => onSelect(null)}
+            aria-checked={none.on}
+            className={cn(rowClass(none.on), !none.on && 'text-muted-foreground')}
+            onClick={none.onSelect}
           >
-            <Dot on={noneOn} />
-            <span className="text-sm">{noneLabel}</span>
+            <Dot on={none.on} />
+            <span className="flex items-center gap-1.5 text-sm">{none.icon}{none.label}</span>
           </button>
-        ) : null}
+        ))}
         {others.length > 0 ? (
           <>
             <div role="presentation" aria-hidden className="bg-econumo-card/40 px-4 py-1.5 text-xs text-muted-foreground">

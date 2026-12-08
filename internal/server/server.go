@@ -154,6 +154,8 @@ type Seams struct {
 	ImportsJobRunner func(func())
 	// TransactionCompleter replaces the AI provider the CSV column guesser asks.
 	TransactionCompleter apptransaction.Completer
+	// TransactionStatementReader replaces the AI provider that reads statement files.
+	TransactionStatementReader apptransaction.StatementCompleter
 	// Telegram replaces the Bot API client (nil = the real client when a bot
 	// token is configured) and TelegramBot presets the bot getMe would report,
 	// so tests can connect a chat without the network or the worker.
@@ -290,6 +292,9 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		appimports.RateScopePreviewRule:     cfg.RateLimitPreviewRule,
 		// A background AI round trip per import batch; the job is skipped over the cap.
 		appimports.RateScopeSuggest: 30,
+		// One file-import classification (all its chunks share a run) asks
+		// the AI a few times; a handful of files per window is plenty.
+		appimports.RateScopeClassify: 20,
 		// Each onboarding classification is a paid AI round trip; Day 0 needs a handful.
 		apponboarding.RateScopeClassify: 20,
 		// The new category and account forms ask while the user types (after a
@@ -299,7 +304,8 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		// One icon review per CSV import, apart from the savings job's allowance.
 		apponboarding.RateScopeIcons: 20,
 		// The CSV import wizard asks once per parsed file.
-		apptransaction.RateScopeImportColumns: 20,
+		apptransaction.RateScopeImportColumns:   20,
+		apptransaction.RateScopeImportStatement: 10,
 		// Each test notification is a message to the user's own phone or chat.
 		appnotification.RateScopeTest: 10,
 		// No per-key cap: the caller of start-login/start-link is anonymous
@@ -312,14 +318,16 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	limiterIPExempt := map[string]bool{
 		// One user's own limit could fill the cap for a household behind one IP, and
 		// their effects stay inside the caller's account.
-		appimports.RateScopeIngest:            true,
-		appimports.RateScopePreviewRule:       true,
-		appimports.RateScopeSuggest:           true,
-		apponboarding.RateScopeClassify:       true,
-		apponboarding.RateScopeIcons:          true,
-		apponboarding.RateScopeSuggestIcon:    true,
-		apptransaction.RateScopeImportColumns: true,
-		appnotification.RateScopeTest:         true,
+		appimports.RateScopeIngest:              true,
+		appimports.RateScopePreviewRule:         true,
+		appimports.RateScopeSuggest:             true,
+		appimports.RateScopeClassify:            true,
+		apponboarding.RateScopeClassify:         true,
+		apponboarding.RateScopeIcons:            true,
+		apponboarding.RateScopeSuggestIcon:      true,
+		apptransaction.RateScopeImportColumns:   true,
+		apptransaction.RateScopeImportStatement: true,
+		appnotification.RateScopeTest:           true,
 	}
 	// Ceilings per email address across all client IPs, above the per-address-and-IP
 	// limits. Reset and confirm-email take a 6-digit code, so their guess budget stays
@@ -595,6 +603,11 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		transactionSvc.SetColumnAdvisor(seams.TransactionCompleter, NewTransactionAIFacts(userRepo, clk), authLimiter)
 	} else if cfg.AIEnabled {
 		transactionSvc.SetColumnAdvisor(aiClient, NewTransactionAIFacts(userRepo, clk), authLimiter)
+	}
+	if seams.TransactionStatementReader != nil {
+		transactionSvc.SetStatementReader(seams.TransactionStatementReader, NewTransactionAIFacts(userRepo, clk), authLimiter)
+	} else if cfg.AIStatementsEnabled {
+		transactionSvc.SetStatementReader(aiClient, NewTransactionAIFacts(userRepo, clk), authLimiter)
 	}
 	transactionHandlers := handlertransaction.NewHandlers(transactionSvc)
 

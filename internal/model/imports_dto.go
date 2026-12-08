@@ -3,6 +3,7 @@ package model
 import (
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/vo"
@@ -712,4 +713,105 @@ func requireIDField(key, raw string, fields *[]errs.FieldError) {
 	if _, err := vo.ParseId(strings.TrimSpace(raw)); err != nil {
 		*fields = append(*fields, invalidFormatField(key))
 	}
+}
+
+const (
+	ClassifyMaxRows      = 500
+	ClassifyMaxTextRunes = 500
+	ClassifyMaxPayeeRune = 200
+
+	ClassifyByRule = "rule"
+	ClassifyByAI   = "ai"
+
+	ClassifyAISkippedOff     = "off"
+	ClassifyAISkippedLimited = "limited"
+	ClassifyAISkippedFailed  = "failed"
+)
+
+type ClassifyRowsRequest struct {
+	AccountID *string            `json:"accountId"`
+	RunID     string             `json:"runId"`
+	Options   ClassifyOptions    `json:"options"`
+	Rows      []ClassifyRowInput `json:"rows"`
+}
+
+type ClassifyOptions struct {
+	AICategories  bool `json:"aiCategories"`
+	NewCategories bool `json:"newCategories"`
+	AIPayees      bool `json:"aiPayees"`
+	NewPayees     bool `json:"newPayees"`
+}
+
+type ClassifyRowInput struct {
+	Key   string  `json:"key"`
+	Type  string  `json:"type"`
+	Text  string  `json:"text"`
+	Payee *string `json:"payee"`
+}
+
+type ClassifyEntity struct {
+	ID    *string `json:"id"`
+	Name  string  `json:"name"`
+	By    string  `json:"by"`
+	IsNew bool    `json:"isNew"`
+}
+
+type ClassifyRef struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+type ClassifyRowResult struct {
+	Key        string          `json:"key"`
+	Skip       bool            `json:"skip"`
+	SkipRuleID *string         `json:"skipRuleId"`
+	Category   *ClassifyEntity `json:"category"`
+	Payee      *ClassifyEntity `json:"payee"`
+	Tag        *ClassifyRef    `json:"tag"`
+	Labels     []ClassifyRef   `json:"labels"`
+}
+
+type ClassifyRowsResult struct {
+	Rows      []ClassifyRowResult `json:"rows"`
+	AISkipped string              `json:"aiSkipped"`
+	AICapped  int                 `json:"aiCapped"`
+	CanCreate bool                `json:"canCreate"`
+}
+
+func (r ClassifyRowsRequest) Validate() error {
+	var fields []errs.FieldError
+	invalid := func(key string) {
+		fields = append(fields, errs.FieldError{Key: key, Message: "This value is not valid.", Code: errs.CodeInvalidChoice})
+	}
+	if _, err := vo.ParseId(r.RunID); err != nil {
+		fields = append(fields, errs.FieldError{Key: "runId", Message: "This value is not valid.", Code: errs.CodeInvalidUUID})
+	}
+	if r.AccountID != nil {
+		if _, err := vo.ParseId(strings.TrimSpace(*r.AccountID)); err != nil {
+			fields = append(fields, errs.FieldError{Key: "accountId", Message: "This value is not valid.", Code: errs.CodeInvalidUUID})
+		}
+	}
+	if n := len(r.Rows); n == 0 {
+		fields = append(fields, blankField("rows"))
+	} else if n > ClassifyMaxRows {
+		fields = append(fields, tooLongField("rows"))
+	}
+	seen := make(map[string]bool, len(r.Rows))
+	for _, row := range r.Rows {
+		switch {
+		case strings.TrimSpace(row.Key) == "" || seen[strings.TrimSpace(row.Key)]:
+			invalid("rows.key")
+		case row.Type != "expense" && row.Type != "income":
+			invalid("rows.type")
+		case utf8.RuneCountInString(strings.TrimSpace(row.Text)) > ClassifyMaxTextRunes:
+			fields = append(fields, tooLongField("rows.text"))
+		case row.Payee != nil && utf8.RuneCountInString(strings.TrimSpace(*row.Payee)) > ClassifyMaxPayeeRune:
+			fields = append(fields, tooLongField("rows.payee"))
+		}
+		seen[strings.TrimSpace(row.Key)] = true
+	}
+	if len(fields) > 0 {
+		return errs.NewValidation("Validation failed", fields...)
+	}
+	return nil
 }

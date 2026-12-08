@@ -50,12 +50,12 @@ export function useStoredBalance(accountId: string | undefined): string | undefi
   return useSyncExternalStore(subscribe, () => queryClient.getQueryData<AccountDto[]>(queryKeys.accounts)?.find((a) => a.id === accountId)?.balance)
 }
 
-export function useAccounts() {
+export function useAccounts(enabled = true) {
   const { data: user } = useUserData()
   const ops = usePendingOps()
   // an update or delete reverses the stored row's effect, so those need the rows (read without observing)
   const needsRows = ops.some((op) => op.kind === 'tx-update' || op.kind === 'tx-delete')
-  const serverRows = useStoredTransactions(needsRows)
+  const serverRows = useStoredTransactions(needsRows && enabled)
   const userId = user?.id
   // a waiting row counts from its day on, so midnight has to reach the memoized select
   const today = useLocalDay()
@@ -76,14 +76,16 @@ export function useAccounts() {
     queryFn: accountApi.getAccountList,
     staleTime: TEN_MINUTES,
     select,
+    enabled,
   })
 }
 
-export function useFolders() {
+export function useFolders(enabled = true) {
   return useQuery({
     queryKey: queryKeys.folders,
     queryFn: accountApi.getFolderList,
     staleTime: TEN_MINUTES,
+    enabled,
     select: (items) => [...items].sort((a, b) => a.position - b.position),
   })
 }

@@ -110,6 +110,9 @@ const (
 	CodeTransactionCategoryTypeMismatch = "transaction.category_type_mismatch"
 	CodeTransactionDayChanged           = "transaction.day_changed"
 	CodeTransactionCannotMove           = "transaction.cannot_move"
+	CodeTransactionStatementUnavailable = "transaction.statement_unavailable"
+	CodeTransactionStatementUnreadable  = "transaction.statement_unreadable"
+	CodeTransactionStatementUnsupported = "transaction.statement_unsupported"
 
 	CodeRecurringCompleted             = "recurring.completed"
 	CodeRecurringEndsBeforeNextPayment = "recurring.ends_before_next_payment"
@@ -283,6 +286,9 @@ var AllCodes = []string{
 	CodeTransactionCategoryTypeMismatch,
 	CodeTransactionDayChanged,
 	CodeTransactionCannotMove,
+	CodeTransactionStatementUnavailable,
+	CodeTransactionStatementUnreadable,
+	CodeTransactionStatementUnsupported,
 
 	CodeRecurringCompleted,
 	CodeRecurringEndsBeforeNextPayment,

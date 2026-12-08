@@ -40,8 +40,10 @@ func (c clock) Now() time.Time { return c.t }
 // acct1; shared gives userA a write grant on acctB.
 type fakeAccounts struct {
 	deleted, shared bool
-	db              *dbtest.DB
-	ownerCalls      int
+	// sharedAdmin makes userA's grant on acctB an admin one (with shared).
+	sharedAdmin bool
+	db          *dbtest.DB
+	ownerCalls  int
 }
 
 // AccountListForUser reports acct1 (acctB for userB) with its revision as the caller's
@@ -72,6 +74,9 @@ func (f *fakeAccounts) AccountOwner(_ context.Context, id vo.Id) (vo.Id, error) 
 }
 func (f *fakeAccounts) HasWriteGrant(_ context.Context, accountID, userID vo.Id) (bool, error) {
 	return f.shared && accountID.String() == acctB && userID.String() == userA, nil
+}
+func (f *fakeAccounts) HasAdminGrant(_ context.Context, accountID, userID vo.Id) (bool, error) {
+	return f.sharedAdmin && accountID.String() == acctB && userID.String() == userA, nil
 }
 func (f *fakeAccounts) AccountDeleted(_ context.Context, id vo.Id) (bool, error) {
 	if id.String() != acct1 && id.String() != acctB {

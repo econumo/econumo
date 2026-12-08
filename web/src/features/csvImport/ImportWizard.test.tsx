@@ -1,7 +1,7 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import { delay, http, HttpResponse } from 'msw'
 import userEvent from '@testing-library/user-event'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { readMultipart, server } from '@/test/msw'
 import { coreHandlers, fixtureAccounts, fixtureEur, fixtureUsd, fixtureUser } from '@/test/fixtures'
 import { METRICS, trackEvent } from '@/lib/metrics'
@@ -9,6 +9,9 @@ import { queryKeys } from '@/app/queryKeys'
 import { finishImportStep } from '@/features/onboarding/finishImport'
 import { ImportWizard } from './ImportWizard'
 import { setToken } from '@/lib/storage'
+import { xlsxFile } from '@/test/xlsx'
+import { STATEMENT_ACCEPT, TABLE_ACCEPT } from './statement'
+import type { ClassifyRowResultDto, ClassifyRowsRequestDto, ClassifyRowsResultDto } from '@/api/dto/imports'
 
 vi.mock('@/features/onboarding/finishImport', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/features/onboarding/finishImport')>()
@@ -29,7 +32,15 @@ function withAi(roles: Record<string, string>) {
   window.econumoConfig = { AI_ENABLED: true }
   server.use(http.get('*/api/v1/transaction/suggest-import-columns', () => HttpResponse.json({ success: true, message: '', data: { roles } })))
 }
+// payees are matched by the decision model: AI payee matching needs it too
+function withAiDecisions(roles: Record<string, string>) {
+  withAi(roles)
+  window.econumoConfig = { ...window.econumoConfig, AI_DECISIONS_ENABLED: true }
+}
 const BANK_ROLES = { date: 'Booking date', amount: 'Amount', description: 'Details' }
+
+// what Check's list of rows shows
+const checkText = () => screen.queryByRole('list', { name: 'Transactions to add' })?.textContent ?? ''
 
 function renderWizard(props: { initialFile?: File; onClose?: () => void; client?: QueryClient } = {}) {
   const queryClient = props.client ?? new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
@@ -41,6 +52,12 @@ function renderWizard(props: { initialFile?: File; onClose?: () => void; client?
 }
 
 const currentStep = () => screen.getByRole('navigation').querySelector('[aria-current="step"]')
+
+// Import waits for the rules' answer on Check
+async function clickImport(user: ReturnType<typeof userEvent.setup>, name: string) {
+  await waitFor(() => expect(screen.getByRole('button', { name })).toBeEnabled())
+  await user.click(screen.getByRole('button', { name }))
+}
 
 beforeEach(() => {
   localStorage.clear()
@@ -184,18 +201,15 @@ it('picking the description as the date moves it: Description is left empty', as
   expect(screen.getByRole('button', { name: /^Description/ })).toHaveAccessibleDescription('Not chosen yet')
 })
 
-it('on Check each value of a row opens the step that shapes it', async () => {
+it('on Check a row is one button (it opens the row editor); the steps open from the step list', async () => {
   renderWizard({ initialFile: csv(EXPORT, 'econumo.csv') })
   const user = userEvent.setup()
   await screen.findByRole('heading', { name: 'Here is what will be added' })
-  const opens = async (value: string, heading: string) => {
-    await user.click(screen.getByRole('button', { name: /^Check/ }))
-    await user.click(within(await screen.findByRole('list', { name: /transactions/i })).getByRole('button', { name: value }))
-    expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument()
-  }
-  await opens('Food', 'How are the payments sorted?')
-  await opens('Cafe', 'Who was paid, or who paid you?')
-  await opens('Cash', 'Which account are these transactions from?')
+  const list = within(await screen.findByRole('list', { name: /transactions/i }))
+  for (const item of list.getAllByRole('listitem')) expect(within(item).getAllByRole('button')).toHaveLength(1)
+  expect(checkText()).toContain('Food')
+  await user.click(screen.getByRole('button', { name: /^Category/ }))
+  expect(screen.getByRole('heading', { name: 'How are the payments sorted?' })).toBeInTheDocument()
 })
 
 it('Category and Payee left as None never block Import', async () => {
@@ -525,6 +539,32 @@ const toCheckWithNewAccount = async (user: ReturnType<typeof userEvent.setup>) =
   await user.click(screen.getByRole('button', { name: /^Check/ }))
 }
 
+it('closing the wizard stops the classification it sent', async () => {
+  withAi(BANK_ROLES)
+  let aborted = false
+  let sent = 0
+  server.use(
+    http.post('*/api/v1/import/classify-rows', async ({ request }) => {
+      sent++
+      request.signal.addEventListener('abort', () => (aborted = true))
+      await delay('infinite')
+      return HttpResponse.json({})
+    }),
+  )
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  const tree = (open: boolean) => (
+    <QueryClientProvider client={queryClient}>
+      <ImportWizard open={open} onClose={() => {}} onComplete={vi.fn()} initialFile={csv(BANK)} />
+    </QueryClientProvider>
+  )
+  const { rerender } = render(tree(true))
+  const user = userEvent.setup()
+  await toCheckWithNewAccount(user)
+  await waitFor(() => expect(sent).toBe(1))
+  rerender(tree(false))
+  await waitFor(() => expect(aborted).toBe(true))
+})
+
 // the server invents a folder only for a user who has none and refuses a blank one otherwise
 it('a new account goes into the user’s first folder and the rows into the account the server made', async () => {
   withAi(BANK_ROLES)
@@ -543,7 +583,7 @@ it('a new account goes into the user’s first folder and the rows into the acco
   renderWizard({ initialFile: csv(BANK) })
   const user = userEvent.setup()
   await toCheckWithNewAccount(user)
-  await user.click(await screen.findByRole('button', { name: 'Import 2 transactions' }))
+  await clickImport(user, 'Import 2 transactions')
   await waitFor(() => expect(accountId).toBe('made-by-server'))
   expect(created).toMatchObject({ name: 'statement', folderId: 'f1' })
   expect(created!.id).not.toBe('made-by-server')
@@ -573,7 +613,7 @@ it('a new account is created with the icon the AI suggests for its name', async 
   renderWizard({ initialFile: csv(BANK) })
   const user = userEvent.setup()
   await toCheckWithNewAccount(user)
-  await user.click(await screen.findByRole('button', { name: 'Import 2 transactions' }))
+  await clickImport(user, 'Import 2 transactions')
   await waitFor(() => expect(imported).toBe(true))
   expect(asked).toEqual([{ kind: 'account', name: 'statement', currency: expect.any(String) }])
   expect(created).toMatchObject({ name: 'statement', icon: 'account_balance' })
@@ -601,7 +641,7 @@ it('without AI decisions a new account is created on the placeholder and nothing
   renderWizard({ initialFile: csv(BANK) })
   const user = userEvent.setup()
   await toCheckWithNewAccount(user)
-  await user.click(await screen.findByRole('button', { name: 'Import 2 transactions' }))
+  await clickImport(user, 'Import 2 transactions')
   await waitFor(() => expect(imported).toBe(true))
   expect(asked).toBe(0)
   expect(created).toMatchObject({ name: 'statement', icon: 'radio_button_unchecked' })
@@ -626,7 +666,7 @@ it('a failed icon suggestion still creates the account on the placeholder and im
   renderWizard({ initialFile: csv(BANK) })
   const user = userEvent.setup()
   await toCheckWithNewAccount(user)
-  await user.click(await screen.findByRole('button', { name: 'Import 2 transactions' }))
+  await clickImport(user, 'Import 2 transactions')
   await waitFor(() => expect(accountId).toBe('made-by-server'))
   expect(created).toMatchObject({ name: 'statement', icon: 'radio_button_unchecked' })
 })
@@ -653,7 +693,7 @@ it('an Econumo export makes each new account in the currency its rows name', asy
     ),
   })
   const user = userEvent.setup()
-  await user.click(await screen.findByRole('button', { name: 'Import 2 transactions' }))
+  await clickImport(user, 'Import 2 transactions')
   await waitFor(() => expect(made).toHaveLength(1))
   // "Cash" is the user's own account; only WS Cash is made, in CAD
   expect(made[0]).toMatchObject({ name: 'WS Cash', currencyId: 'cur-cad' })
@@ -681,7 +721,7 @@ it('a new account never goes into a hidden folder', async () => {
   renderWizard({ initialFile: csv(BANK) })
   const user = userEvent.setup()
   await toCheckWithNewAccount(user)
-  await user.click(await screen.findByRole('button', { name: 'Import 2 transactions' }))
+  await clickImport(user, 'Import 2 transactions')
   await waitFor(() => expect(created).toMatchObject({ folderId: 'f2' }))
 })
 
@@ -716,7 +756,7 @@ it('a failed account create reads the accounts and folders again', async () => {
   const user = userEvent.setup()
   await toCheckWithNewAccount(user)
   const before = { ...reads }
-  await user.click(await screen.findByRole('button', { name: 'Import 2 transactions' }))
+  await clickImport(user, 'Import 2 transactions')
   expect(await screen.findByRole('alert')).toHaveTextContent('Nope')
   expect(reads.accounts).toBeGreaterThan(before.accounts)
   expect(reads.folders).toBeGreaterThan(before.folders)
@@ -800,7 +840,7 @@ it('a currency added since the currencies were read still names a new account’
   client.setQueryData(queryKeys.currencies, [fixtureUsd, fixtureEur])
   renderWizard({ client, initialFile: PER_ROW('a1,WS Cash,CAD,Food,,,,,-4.5,2026-11-08 14:05:09\n') })
   const user = userEvent.setup()
-  await user.click(await screen.findByRole('button', { name: 'Import 1 transaction' }))
+  await clickImport(user, 'Import 1 transaction')
   await waitFor(() => expect(made).toHaveLength(1))
   expect(made[0]).toMatchObject({ name: 'WS Cash', currencyId: 'cur-cad' })
 })
@@ -828,7 +868,7 @@ it('with every folder hidden, a new account goes into a visible folder made for 
   )
   renderWizard({ initialFile: PER_ROW('a1,Travel,USD,Food,,,,,-4.5,2026-11-08 14:05:09\n') })
   const user = userEvent.setup()
-  await user.click(await screen.findByRole('button', { name: 'Import 1 transaction' }))
+  await clickImport(user, 'Import 1 transaction')
   await waitFor(() => expect(made).toHaveLength(1))
   expect(folders).toEqual(['All accounts'])
   expect(made[0]).toMatchObject({ name: 'Travel', folderId: 'f-new' })
@@ -851,7 +891,7 @@ it('rows answered as a replay settle the onboarding import step like imported on
   ))
   renderWizard({ initialFile: csv(EXPORT, 'econumo.csv') })
   const user = userEvent.setup()
-  await user.click(await screen.findByRole('button', { name: 'Import 2 transactions' }))
+  await clickImport(user, 'Import 2 transactions')
   await waitFor(() => expect(finishImportStep).toHaveBeenCalled())
 })
 
@@ -904,4 +944,568 @@ it('a visible folder made by an attempt whose answer was lost is not made again'
   await waitFor(() => expect(made).toHaveLength(1))
   expect(creates).toBe(1)
   expect(made[0]).toMatchObject({ folderId: 'f-new' })
+})
+
+describe('Excel workbooks', () => {
+  const BANK_SHEET = {
+    xfs: [0, 14],
+    columnStyles: { 0: 1 },
+    rows: [
+      ['Booking date', 'Amount', 'Details'],
+      [46024, -5.5, 'Coffee'],
+      [46025, 100, 'Salary'],
+    ],
+  }
+
+  it('a workbook lands on the Account step like a CSV, read on the device, and is counted', async () => {
+    renderWizard({ initialFile: await xlsxFile(BANK_SHEET, 'bank.xlsx') })
+    expect(await screen.findByRole('heading', { name: 'Which account are these transactions from?' })).toBeInTheDocument()
+    expect(trackEvent).toHaveBeenCalledWith(METRICS.TRANSACTION_IMPORT_XLSX_READ)
+    expect(trackEvent).not.toHaveBeenCalledWith(METRICS.TRANSACTION_IMPORT_STATEMENT_READ, expect.anything())
+  })
+
+  it('with AI on, a workbook takes the CSV path: the column guess is asked, never a statement read', async () => {
+    window.econumoConfig = { AI_ENABLED: true, AI_STATEMENTS_ENABLED: true }
+    const calls = { read: 0, columns: 0 }
+    let sent = ''
+    server.use(
+      http.get('*/api/v1/transaction/suggest-import-columns', ({ request }) => {
+        calls.columns++
+        sent = new URL(request.url).searchParams.get('columns') ?? ''
+        return HttpResponse.json({ success: true, message: '', data: { roles: BANK_ROLES } })
+      }),
+      http.post('*/api/v1/transaction/read-statement', () => {
+        calls.read++
+        return HttpResponse.json({ success: false, message: '', code: 400, errors: {} }, { status: 400 })
+      }),
+    )
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    client.setQueryData(queryKeys.user, fixtureUser)
+    renderWizard({ client, initialFile: await xlsxFile(BANK_SHEET, 'bank.xlsx') })
+    await waitFor(() => expect(trackEvent).toHaveBeenCalledWith(METRICS.TRANSACTION_IMPORT_AI_GUESS))
+    expect(screen.queryByRole('dialog', { name: 'Read this statement with AI?' })).not.toBeInTheDocument()
+    expect(calls).toEqual({ read: 0, columns: 1 })
+    // the date column is sent as a date, its serial number never
+    const columns = JSON.parse(sent) as { name: string; type: string }[]
+    expect(columns.map((c) => c.name)).toEqual(['Booking date', 'Amount', 'Details'])
+    expect(columns[0].type).toBe('date')
+  })
+
+  it('reads a workbook offline', async () => {
+    renderWizard()
+    const input = await screen.findByLabelText('Choose a file')
+    act(() => onlineManager.setOnline(false))
+    onTestFinished(() => act(() => onlineManager.setOnline(true)))
+    await userEvent.setup().upload(input, await xlsxFile(BANK_SHEET, 'bank.xlsx'))
+    expect(await screen.findByRole('heading', { name: 'Which account are these transactions from?' })).toBeInTheDocument()
+    expect(trackEvent).toHaveBeenCalledWith(METRICS.TRANSACTION_IMPORT_XLSX_READ)
+  })
+
+  it('a broken workbook says it could not be read and is not counted', async () => {
+    renderWizard({ initialFile: new File(['not a zip'], 'bank.xlsx') })
+    expect(await screen.findByRole('alert')).toHaveTextContent("This file couldn't be read as a spreadsheet (CSV or Excel)")
+    expect(trackEvent).not.toHaveBeenCalledWith(METRICS.TRANSACTION_IMPORT_XLSX_READ)
+  })
+
+  it('an old .xls is not read', async () => {
+    const xls = new File([new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0, 0, 0, 0])], 'old.xls', { type: 'application/vnd.ms-excel' })
+    renderWizard({ initialFile: xls })
+    expect(await screen.findByRole('alert')).toHaveTextContent("This file couldn't be read as a spreadsheet (CSV or Excel)")
+    expect(trackEvent).not.toHaveBeenCalledWith(METRICS.TRANSACTION_IMPORT_XLSX_READ)
+  })
+})
+
+describe('statement files', () => {
+  const STATEMENT = {
+    rows: [['2026-01-02', 'Coffee', '-5.50'], ['2026-01-03', 'Salary', '100.00']] as [string, string, string][],
+    currency: 'USD',
+    complete: 1,
+  }
+  const UNREADABLE = 'The statement could not be read. Try another file or enter the transactions another way.'
+  const pdf = (name = 'march.pdf') => new File(['%PDF-1.4 fake'], name, { type: 'application/pdf' })
+  const txt = (text: string, name = 'statement.txt') => new File([text], name, { type: 'text/plain' })
+  const consent = () => screen.findByRole('dialog', { name: 'Read this statement with AI?' })
+  const failure = (status: number, message: string) => () => HttpResponse.json({ success: false, message, code: status, errors: {} }, { status })
+
+  function withStatements(reply: () => Response | Promise<Response> = () => HttpResponse.json({ success: true, message: '', data: STATEMENT })) {
+    window.econumoConfig = { AI_ENABLED: true, AI_STATEMENTS_ENABLED: true }
+    const calls = { read: 0, columns: 0 }
+    server.use(
+      http.get('*/api/v1/transaction/suggest-import-columns', () => {
+        calls.columns++
+        return HttpResponse.json({ success: true, message: '', data: { roles: {} } })
+      }),
+      http.post('*/api/v1/transaction/read-statement', () => {
+        calls.read++
+        return reply()
+      }),
+    )
+    return calls
+  }
+
+  // the user is known before a file arrives, as in the app; a statement is never offered to an unknown user
+  function known(user: unknown = fixtureUser) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    client.setQueryData(queryKeys.user, user)
+    return client
+  }
+
+  function deferred() {
+    let release: () => void = () => {}
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    return { gate, release }
+  }
+
+  it('a PDF asks for consent before anything is sent', async () => {
+    const calls = withStatements()
+    renderWizard({ client: known(), initialFile: pdf() })
+    const dialog = await consent()
+    expect(within(dialog).getByText('march.pdf')).toBeInTheDocument()
+    expect(calls.read).toBe(0)
+  })
+
+  it('an empty text file shows the empty error, not the consent', async () => {
+    const calls = withStatements()
+    renderWizard({ client: known(), initialFile: txt('') })
+    expect(await screen.findByRole('alert')).toHaveTextContent('This file is empty')
+    expect(screen.queryByRole('dialog', { name: 'Read this statement with AI?' })).not.toBeInTheDocument()
+    expect(calls.read).toBe(0)
+  })
+
+  it('a one-record text file goes to the consent, not the empty error', async () => {
+    withStatements()
+    renderWizard({ client: known(), initialFile: txt('Date;Amount;Details\n') })
+    await consent()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('a .csv reported as text/plain is read locally with no consent', async () => {
+    const calls = withStatements()
+    renderWizard({ client: known(), initialFile: new File(['Date,Amount,Details\n2026-01-02,-5.50,Coffee\n'], 'bank.csv', { type: 'text/plain' }) })
+    await waitFor(() => expect(currentStep()).toHaveAccessibleName(/^Account/))
+    expect(screen.queryByRole('dialog', { name: 'Read this statement with AI?' })).not.toBeInTheDocument()
+    expect(calls.read).toBe(0)
+  })
+
+  it('Cancel in the consent sends nothing and leaves an empty File step', async () => {
+    const calls = withStatements()
+    renderWizard({ client: known(), initialFile: pdf() })
+    const user = userEvent.setup()
+    await user.click(within(await consent()).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Read this statement with AI?' })).not.toBeInTheDocument())
+    expect(trackEvent).toHaveBeenCalledWith(METRICS.TRANSACTION_IMPORT_STATEMENT_DECLINED)
+    expect(calls.read).toBe(0)
+    expect(screen.getByLabelText('Choose a file')).toBeInTheDocument()
+    expect(screen.queryByText('march.pdf')).not.toBeInTheDocument()
+    expect(currentStep()).toHaveAccessibleName(/^Your file/)
+  })
+
+  it('Read with AI fills the steps from the statement and asks no column guess', async () => {
+    const calls = withStatements()
+    renderWizard({ client: known(), initialFile: pdf() })
+    const user = userEvent.setup()
+    await user.click(within(await consent()).getByRole('button', { name: 'Read with AI' }))
+    expect(await screen.findByRole('heading', { name: 'Which account are these transactions from?' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Date' })).toHaveAccessibleDescription('Jan 2, 2026')
+    expect(screen.getByRole('button', { name: /^Description/ })).toHaveAccessibleDescription(/Coffee/)
+    await user.click(screen.getByRole('button', { name: /^Check/ }))
+    const list = await screen.findByRole('list', { name: /transactions/i })
+    expect(within(list).getByText('Coffee')).toBeInTheDocument()
+    expect(within(list).getByText('Salary')).toBeInTheDocument()
+    expect(calls.columns).toBe(0)
+    expect(calls.read).toBe(1)
+    expect(trackEvent).toHaveBeenCalledWith(METRICS.TRANSACTION_IMPORT_STATEMENT_READ, { kind: 'pdf', complete: true })
+    expect(trackEvent).not.toHaveBeenCalledWith(METRICS.TRANSACTION_IMPORT_AI_GUESS)
+    expect(screen.queryByText(/too long to read in full/)).not.toBeInTheDocument()
+  })
+
+  it('on a phone, Read with AI reads the statement and opens the step list', async () => {
+    window.matchMedia = vi.fn().mockImplementation((q: string) => ({
+      matches: q === '(max-width: 639px)', media: q, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }))
+    const calls = withStatements()
+    renderWizard({ client: known(), initialFile: pdf() })
+    const user = userEvent.setup()
+    await user.click(within(await consent()).getByRole('button', { name: 'Read with AI' }))
+    expect(await screen.findByText('Tap a step to answer it or change its answer.')).toBeInTheDocument()
+    expect(calls.read).toBe(1)
+    expect(trackEvent).not.toHaveBeenCalledWith(METRICS.TRANSACTION_IMPORT_STATEMENT_DECLINED)
+  })
+
+  it('while a statement awaits consent or is read, the first-row notice is not shown', async () => {
+    const { gate, release } = deferred()
+    withStatements(async () => {
+      await gate
+      return HttpResponse.json({ success: true, message: '', data: STATEMENT })
+    })
+    renderWizard({ client: known(), initialFile: pdf() })
+    const user = userEvent.setup()
+    const dialog = await consent()
+    expect(screen.queryByText("To recognize the columns, Econumo sends the file's first row to AI.")).not.toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Read with AI' }))
+    await screen.findByRole('status')
+    expect(screen.queryByText("To recognize the columns, Econumo sends the file's first row to AI.")).not.toBeInTheDocument()
+    release()
+    await screen.findByRole('heading', { name: 'Which account are these transactions from?' })
+  })
+
+  it('a statement read only in part says so on Check', async () => {
+    withStatements(() => HttpResponse.json({ success: true, message: '', data: { ...STATEMENT, complete: 0 } }))
+    renderWizard({ client: known(), initialFile: pdf() })
+    const user = userEvent.setup()
+    await user.click(within(await consent()).getByRole('button', { name: 'Read with AI' }))
+    await screen.findByRole('heading', { name: 'Which account are these transactions from?' })
+    await user.click(screen.getByRole('button', { name: /^Check/ }))
+    expect(await screen.findByText(/Only the first 2 transactions were read/)).toBeInTheDocument()
+    expect(trackEvent).toHaveBeenCalledWith(METRICS.TRANSACTION_IMPORT_STATEMENT_READ, { kind: 'pdf', complete: false })
+  })
+
+  it('a statement cut short after one row says so in the singular', async () => {
+    withStatements(() => HttpResponse.json({ success: true, message: '', data: { ...STATEMENT, rows: STATEMENT.rows.slice(0, 1), complete: 0 } }))
+    renderWizard({ client: known(), initialFile: pdf() })
+    const user = userEvent.setup()
+    await user.click(within(await consent()).getByRole('button', { name: 'Read with AI' }))
+    await screen.findByRole('heading', { name: 'Which account are these transactions from?' })
+    await user.click(screen.getByRole('button', { name: /^Check/ }))
+    expect(await screen.findByText(/Only the first transaction was read;/)).toBeInTheDocument()
+  })
+
+  it('shows unreadable and stays on file', async () => {
+    withStatements(failure(400, UNREADABLE))
+    renderWizard({ client: known(), initialFile: pdf() })
+    const user = userEvent.setup()
+    await user.click(within(await consent()).getByRole('button', { name: 'Read with AI' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(UNREADABLE)
+    expect(currentStep()).toHaveAccessibleName(/^Your file/)
+    expect(screen.getByRole('button', { name: /^Account/ })).toBeDisabled()
+  })
+
+  it('a replayed read (409) says the statement could not be read, not that the operation is locked', async () => {
+    withStatements(failure(409, 'Operation is locked'))
+    renderWizard({ client: known(), initialFile: pdf() })
+    const user = userEvent.setup()
+    await user.click(within(await consent()).getByRole('button', { name: 'Read with AI' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(UNREADABLE)
+    expect(screen.queryByText('Operation is locked')).not.toBeInTheDocument()
+  })
+
+  it('over the rate limit shows its message', async () => {
+    withStatements(failure(429, 'Too many attempts. Try again later.'))
+    renderWizard({ client: known(), initialFile: pdf() })
+    const user = userEvent.setup()
+    await user.click(within(await consent()).getByRole('button', { name: 'Read with AI' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Too many attempts. Try again later.')
+  })
+
+  it('ignores a statement answer after cancel', async () => {
+    const { gate, release } = deferred()
+    withStatements(async () => {
+      await gate
+      return HttpResponse.json({ success: true, message: '', data: STATEMENT })
+    })
+    renderWizard({ client: known(), initialFile: pdf() })
+    const user = userEvent.setup()
+    await user.click(within(await consent()).getByRole('button', { name: 'Read with AI' }))
+    const status = await screen.findByRole('status')
+    expect(status).toHaveTextContent('Reading your file…')
+    expect(screen.getByText('march.pdf')).toBeInTheDocument()
+    await user.click(within(status).getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    await act(async () => {
+      release()
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+    expect(screen.queryByRole('heading', { name: 'Which account are these transactions from?' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.queryByText('march.pdf')).not.toBeInTheDocument()
+    expect(trackEvent).not.toHaveBeenCalledWith(METRICS.TRANSACTION_IMPORT_STATEMENT_READ, expect.anything())
+    expect(trackEvent).not.toHaveBeenCalledWith(METRICS.TRANSACTION_IMPORT_STATEMENT_DECLINED)
+  })
+
+  it('ignores a statement answer after close and reopen', async () => {
+    const { gate, release } = deferred()
+    withStatements(async () => {
+      await gate
+      return HttpResponse.json({ success: true, message: '', data: STATEMENT })
+    })
+    const client = known()
+    const onClose = vi.fn()
+    const view = (open: boolean, initialFile?: File) => (
+      <QueryClientProvider client={client}>
+        <ImportWizard open={open} onClose={onClose} onComplete={vi.fn()} initialFile={initialFile} />
+      </QueryClientProvider>
+    )
+    const file = pdf()
+    const { rerender } = render(view(true, file))
+    const user = userEvent.setup()
+    await user.click(within(await consent()).getByRole('button', { name: 'Read with AI' }))
+    await screen.findByRole('status')
+    await user.click(screen.getByRole('button', { name: 'Close' }))
+    expect(onClose).toHaveBeenCalled()
+    rerender(view(false))
+    rerender(view(true))
+    await screen.findByLabelText('Choose a file')
+    await act(async () => {
+      release()
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+    expect(screen.queryByRole('heading', { name: 'Which account are these transactions from?' })).not.toBeInTheDocument()
+    expect(screen.queryByText('march.pdf')).not.toBeInTheDocument()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  it('while the user is not known yet, a PDF is not offered to AI and never read as a spreadsheet', async () => {
+    const calls = withStatements()
+    server.use(http.get('*/api/v1/user/get-user-data', async () => {
+      await delay('infinite')
+      return HttpResponse.json({})
+    }))
+    renderWizard({ initialFile: pdf() })
+    expect(await screen.findByRole('alert')).toHaveTextContent("This file couldn't be read as a spreadsheet (CSV or Excel)")
+    expect(screen.queryByRole('dialog', { name: 'Read this statement with AI?' })).not.toBeInTheDocument()
+    expect(calls.read).toBe(0)
+  })
+
+  it('switching "Analyze import files" off while the consent is open disables Read with AI', async () => {
+    const calls = withStatements()
+    const client = known()
+    renderWizard({ client, initialFile: pdf() })
+    const dialog = await consent()
+    expect(within(dialog).getByRole('button', { name: 'Read with AI' })).toBeEnabled()
+    act(() => client.setQueryData(queryKeys.user, { ...fixtureUser, options: [...fixtureUser.options, { name: 'ai_import_files', value: '0' }] }))
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Read with AI' })).toBeDisabled())
+    expect(calls.read).toBe(0)
+  })
+
+  it('the picker takes statements only while they are offered', async () => {
+    window.econumoConfig = { AI_ENABLED: true }
+    const { unmount } = render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <ImportWizard open onClose={() => {}} onComplete={vi.fn()} />
+      </QueryClientProvider>,
+    )
+    expect(await screen.findByLabelText('Choose a file')).toHaveAttribute('accept', TABLE_ACCEPT)
+    expect(screen.getByText('A CSV or Excel (.xlsx) file, up to 10 MB')).toBeInTheDocument()
+    unmount()
+    withStatements()
+    renderWizard()
+    await waitFor(() => expect(screen.getByLabelText('Choose a file')).toHaveAttribute('accept', STATEMENT_ACCEPT))
+    expect(screen.getByText('CSV, Excel, PDF, a photo of a statement or a text file')).toBeInTheDocument()
+  })
+
+  it('a new account for a USD statement is made in USD, whatever the user’s own currency', async () => {
+    withStatements()
+    const eurUser = { ...fixtureUser, options: fixtureUser.options.map((o) => (o.name === 'currency_id' ? { ...o, value: 'cur-eur' } : o.name === 'currency' ? { ...o, value: 'EUR' } : o)) }
+    server.use(...coreHandlers({ user: eurUser }))
+    const made = recordCreates()
+    renderWizard({ client: known(eurUser), initialFile: pdf() })
+    const user = userEvent.setup()
+    await user.click(within(await consent()).getByRole('button', { name: 'Read with AI' }))
+    await toCheckWithNewAccount(user)
+    await clickImport(user, 'Import 2 transactions')
+    await waitFor(() => expect(made).toHaveLength(1))
+    expect(made[0]).toMatchObject({ currencyId: 'cur-usd' })
+  })
+
+  it('an existing account in another currency gets a note; there is no per-row account', async () => {
+    withStatements()
+    renderWizard({ client: known(), initialFile: pdf() })
+    const user = userEvent.setup()
+    await user.click(within(await consent()).getByRole('button', { name: 'Read with AI' }))
+    await screen.findByRole('heading', { name: 'Which account are these transactions from?' })
+    expect(screen.queryByRole('radio', { name: 'Each row says which account' })).not.toBeInTheDocument()
+    const note = 'This statement is in USD; the account is in EUR. Amounts are imported as they are.'
+    await user.click(screen.getByRole('radio', { name: 'Bank' }))
+    expect(screen.queryByText(note)).not.toBeInTheDocument()
+    await user.click(screen.getByRole('radio', { name: 'Euro Stash' }))
+    expect(screen.getByText(note)).toBeInTheDocument()
+  })
+
+  it('a text file that reads as a table takes the CSV path', async () => {
+    const calls = withStatements()
+    renderWizard({ client: known(), initialFile: txt(BANK) })
+    expect(await screen.findByRole('heading', { name: 'Which account are these transactions from?' })).toBeInTheDocument()
+    expect(calls.columns).toBe(1)
+    expect(calls.read).toBe(0)
+  })
+
+  it('a plain text file asks for consent', async () => {
+    const calls = withStatements()
+    renderWizard({ client: known(), initialFile: txt('Statement for March\n02.01 Coffee 5.50\n03.01 Salary 100.00\n') })
+    expect(await consent()).toBeInTheDocument()
+    expect(calls.columns).toBe(0)
+    expect(calls.read).toBe(0)
+  })
+
+  it('a prose statement whose first line holds a comma asks for consent', async () => {
+    const calls = withStatements()
+    renderWizard({ client: known(), initialFile: txt('ACME Bank, N.A.\nStatement for March\n02.01 Coffee 5.50\n03.01 Salary 100.00\n') })
+    expect(await consent()).toBeInTheDocument()
+    expect(calls.columns).toBe(0)
+    expect(calls.read).toBe(0)
+  })
+
+  function withoutStatements() {
+    window.econumoConfig = { AI_ENABLED: true }
+    const calls = { read: 0 }
+    server.use(
+      http.get('*/api/v1/transaction/suggest-import-columns', () => HttpResponse.json({ success: true, message: '', data: { roles: {} } })),
+      http.post('*/api/v1/transaction/read-statement', () => {
+        calls.read++
+        return HttpResponse.json({ success: true, message: '', data: STATEMENT })
+      }),
+    )
+    return calls
+  }
+
+  it('with statements not offered a text table loads as before', async () => {
+    const calls = withoutStatements()
+    renderWizard({ client: known(), initialFile: txt(BANK) })
+    expect(await screen.findByRole('heading', { name: 'Which account are these transactions from?' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'Read this statement with AI?' })).not.toBeInTheDocument()
+    expect(calls.read).toBe(0)
+  })
+
+  it('with statements not offered a prose text file is never read as a statement', async () => {
+    const calls = withoutStatements()
+    renderWizard({ client: known(), initialFile: txt('ACME Bank, N.A.\nStatement for March\n02.01 Coffee 5.50\n') })
+    await screen.findByLabelText('Choose a file')
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    })
+    expect(screen.queryByRole('dialog', { name: 'Read this statement with AI?' })).not.toBeInTheDocument()
+    expect(calls.read).toBe(0)
+  })
+})
+
+describe('rules and AI', () => {
+  const answerRows = (req: ClassifyRowsRequestDto, byText: Record<string, Partial<ClassifyRowResultDto>> = {}): ClassifyRowsResultDto => ({
+    rows: req.rows.map((row) => ({ key: row.key, skip: false, skipRuleId: null, category: null, payee: null, tag: null, labels: [], ...byText[row.text] })),
+    aiSkipped: '',
+    aiCapped: 0,
+    canCreate: true,
+  })
+
+  function onClassify(answer: (req: ClassifyRowsRequestDto, n: number) => ClassifyRowsResultDto | Promise<ClassifyRowsResultDto>) {
+    const seen: ClassifyRowsRequestDto[] = []
+    server.use(
+      http.post('*/api/v1/import/classify-rows', async ({ request }) => {
+        const req = (await request.json()) as ClassifyRowsRequestDto
+        seen.push(req)
+        return HttpResponse.json({ success: true, message: '', data: await answer(req, seen.length) })
+      }),
+    )
+    return seen
+  }
+
+  const importButton = () => screen.getByRole('button', { name: /^Import \d+ transactions?$/ })
+  const rule = (name: string) => ({ category: { id: `c-${name}`, name, by: 'rule' as const, isNew: false } })
+
+  it('import waits for the current classification; an answer for an account no longer chosen never lands', async () => {
+    withAi(BANK_ROLES)
+    const releases: (() => void)[] = []
+    const seen = onClassify(
+      (req) => new Promise((resolve) => releases.push(() => resolve(answerRows(req, { Coffee: rule(req.accountId === null ? 'Old' : 'Newer') })))),
+    )
+    renderWizard({ initialFile: csv(BANK) })
+    const user = userEvent.setup()
+    await toCheckWithNewAccount(user)
+    await waitFor(() => expect(seen).toHaveLength(1))
+    expect(screen.getByRole('status')).toHaveTextContent(/^Finding categories and payees with/)
+    expect(importButton()).toBeDisabled()
+
+    await user.click(screen.getByRole('button', { name: /^Account/ }))
+    await user.click(screen.getByRole('radio', { name: 'An account I already have' }))
+    await user.click(screen.getByRole('radio', { name: 'Cash' }))
+    await user.click(screen.getByRole('button', { name: /^Check/ }))
+    await waitFor(() => expect(seen).toHaveLength(2))
+    expect(seen[1].accountId).toBe('a1')
+
+    act(() => releases[0]())
+    await new Promise((r) => setTimeout(r, 30))
+    expect(checkText()).not.toContain('Old')
+    expect(importButton()).toBeDisabled()
+    act(() => releases[1]())
+    await waitFor(() => expect(checkText()).toContain('Newer'))
+    expect(importButton()).toBeEnabled()
+  })
+
+  it('nothing is asked before Check, and Check opened again with the same answers asks nothing again', async () => {
+    withAi(BANK_ROLES)
+    const seen = onClassify((req) => answerRows(req, { Coffee: rule('Food') }))
+    renderWizard({ initialFile: csv(BANK) })
+    const user = userEvent.setup()
+    await screen.findByRole('heading', { name: 'Which account are these transactions from?' })
+    await user.click(screen.getByRole('radio', { name: 'A new account' }))
+    await user.type(screen.getByLabelText('Account name'), 'statement')
+    await user.click(screen.getByRole('button', { name: /^Payee/ }))
+    await new Promise((r) => setTimeout(r, 30))
+    expect(seen).toHaveLength(0)
+    await user.click(screen.getByRole('button', { name: /^Check/ }))
+    await waitFor(() => expect(checkText()).toContain('Food'))
+    await user.click(screen.getByRole('button', { name: /^Date/ }))
+    await user.click(screen.getByRole('button', { name: /^Check/ }))
+    await waitFor(() => expect(checkText()).toContain('Food'))
+    expect(seen).toHaveLength(1)
+  })
+
+  it('the metric counts what Check applies, once per landed answer', async () => {
+    withAiDecisions(BANK_ROLES)
+    onClassify((req) => answerRows(req, { Coffee: rule('Food'), Salary: { payee: { id: 'p1', name: 'Acme', by: 'ai', isNew: false } } }))
+    renderWizard({ initialFile: csv(BANK) })
+    const user = userEvent.setup()
+    await toCheckWithNewAccount(user)
+    await waitFor(() => expect(checkText()).toContain('Acme'))
+    const classified = () => vi.mocked(trackEvent).mock.calls.filter(([name]) => name === METRICS.TRANSACTION_IMPORT_CLASSIFY)
+    expect(classified()).toEqual([[METRICS.TRANSACTION_IMPORT_CLASSIFY, { rules: true, ai: true, rulesCount: '1-9', aiCount: '1-9' }]])
+    await user.click(screen.getByRole('button', { name: /^Date/ }))
+    await user.click(screen.getByRole('button', { name: /^Check/ }))
+    await waitFor(() => expect(checkText()).toContain('Acme'))
+    expect(classified()).toHaveLength(1)
+  })
+
+  it('with Auto-categorize off only the rules are asked, and the steps offer no AI', async () => {
+    server.use(
+      ...coreHandlers({ user: { ...fixtureUser, options: [...fixtureUser.options, { name: 'ai_suggest_fill', value: '0' }] } }),
+    )
+    withAi(BANK_ROLES)
+    const seen = onClassify((req) => answerRows(req, { Coffee: rule('Food') }))
+    renderWizard({ initialFile: csv(BANK) })
+    const user = userEvent.setup()
+    await screen.findByRole('heading', { name: 'Which account are these transactions from?' })
+    await user.click(screen.getByRole('radio', { name: 'A new account' }))
+    await user.type(screen.getByLabelText('Account name'), 'statement')
+    await user.click(screen.getByRole('button', { name: /^Payee/ }))
+    expect(screen.queryByRole('checkbox', { name: 'Match my payees with AI' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /^Category/ }))
+    expect(screen.queryByRole('radio', { name: 'Match my categories with AI' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /^Check/ }))
+    await waitFor(() => expect(checkText()).toContain('Food'))
+    expect(seen[0].options).toEqual({ aiCategories: false, newCategories: false, aiPayees: false, newPayees: false })
+  })
+
+  it('choosing AI for categories asks for it, and says so in the step list', async () => {
+    withAiDecisions(BANK_ROLES)
+    const seen = onClassify((req) => answerRows(req))
+    renderWizard({ initialFile: csv(BANK) })
+    const user = userEvent.setup()
+    await screen.findByRole('heading', { name: 'Which account are these transactions from?' })
+    await user.click(screen.getByRole('radio', { name: 'A new account' }))
+    await user.type(screen.getByLabelText('Account name'), 'statement')
+    await user.click(screen.getByRole('button', { name: /^Category/ }))
+    await user.click(screen.getByRole('radio', { name: 'Match my categories with AI' }))
+    expect(screen.getByRole('checkbox', { name: 'Create new categories when none fits' })).toBeChecked()
+    expect(screen.getByRole('button', { name: 'Category' })).toHaveAccessibleDescription('Matched with AI')
+    await user.click(screen.getByRole('button', { name: /^Check/ }))
+    await waitFor(() => expect(seen).toHaveLength(1))
+    expect(seen[0].options).toEqual({ aiCategories: true, newCategories: true, aiPayees: true, newPayees: true })
+  })
+
+  it('accounts from a column ask nothing', async () => {
+    const seen = onClassify((req) => answerRows(req))
+    renderWizard({ initialFile: csv(EXPORT, 'econumo.csv') })
+    expect(await screen.findByRole('button', { name: 'Import 2 transactions' })).toBeEnabled()
+    await new Promise((r) => setTimeout(r, 30))
+    expect(seen).toHaveLength(0)
+  })
 })

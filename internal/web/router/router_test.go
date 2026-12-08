@@ -224,7 +224,7 @@ func TestRuntimeConfigOverrides(t *testing.T) {
 	// plus every other key at its default (LILTAG_CONFIG_URL, LILTAG_CACHE_TTL,
 	// INSTANCE_ID, VERSION, VERSION_LABEL, VERSION_REF, PRODUCT_ANALYTICS, IMPORT_MATCHER,
 	// ACCOUNT_KINDS).
-	want := `window.econumoConfig = {"ACCOUNT_KINDS":[{"key":"none","limit":false},{"key":"checking","limit":true},{"key":"savings","limit":false},{"key":"credit_card","limit":true}],"AI_DECISIONS_ENABLED":false,"AI_ENABLED":false,"ALLOW_CUSTOM_API":false,"ALLOW_REGISTRATION":false,"APP_MODE":"server","BILLING_URL":"https://pay.example.test/cloud/","DESKTOP_EXECUTABLE":"","DESKTOP_MCP_URL":"","FEEDBACK":true,"IMPORT_APPLE_WALLET":true,"IMPORT_MATCHER":{"matchDays":0,"tipDays":0,"tipTolerancePct":0,"tokenMinLength":0},"IMPORT_SIMPLEFIN":true,"INSTANCE_ID":"","LILTAG_CACHE_TTL":0,"LILTAG_CONFIG_URL":"/liltag-config.json","MCP_URL":"https://econumo.example.test/mcp","PASSWORD_LOGIN":true,"PRODUCT_ANALYTICS":false,"VERSION":null,"VERSION_LABEL":null,"VERSION_REF":""};`
+	want := `window.econumoConfig = {"ACCOUNT_KINDS":[{"key":"none","limit":false},{"key":"checking","limit":true},{"key":"savings","limit":false},{"key":"credit_card","limit":true}],"AI_DECISIONS_ENABLED":false,"AI_ENABLED":false,"AI_STATEMENTS_ENABLED":false,"ALLOW_CUSTOM_API":false,"ALLOW_REGISTRATION":false,"APP_MODE":"server","BILLING_URL":"https://pay.example.test/cloud/","DESKTOP_EXECUTABLE":"","DESKTOP_MCP_URL":"","FEEDBACK":true,"IMPORT_APPLE_WALLET":true,"IMPORT_MATCHER":{"matchDays":0,"tipDays":0,"tipTolerancePct":0,"tokenMinLength":0},"IMPORT_SIMPLEFIN":true,"INSTANCE_ID":"","LILTAG_CACHE_TTL":0,"LILTAG_CONFIG_URL":"/liltag-config.json","MCP_URL":"https://econumo.example.test/mcp","PASSWORD_LOGIN":true,"PRODUCT_ANALYTICS":false,"VERSION":null,"VERSION_LABEL":null,"VERSION_REF":""};`
 	if !strings.Contains(body, want) {
 		t.Fatalf("config body missing %q:\n%s", want, body)
 	}
@@ -292,6 +292,7 @@ func TestRuntimeConfigOverrides_UnsetKeysGetDefaults(t *testing.T) {
 	for _, want := range []string{
 		`"AI_ENABLED":false`,
 		`"AI_DECISIONS_ENABLED":false`,
+		`"AI_STATEMENTS_ENABLED":false`,
 		`"ALLOW_CUSTOM_API":true`,
 		`"LILTAG_CONFIG_URL":"/liltag-config.json"`,
 		`"LILTAG_CACHE_TTL":0`,

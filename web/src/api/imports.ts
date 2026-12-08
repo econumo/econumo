@@ -4,6 +4,8 @@ import type {
   ImportRuleMatchField,
   AcceptImportSuggestionDto,
   ApplyImportRuleDto,
+  ClassifyRowsRequestDto,
+  ClassifyRowsResultDto,
   ImportSuggestionDto,
   ExternalAccountDto,
   ImportCredentialKeyDto,
@@ -63,6 +65,12 @@ export async function setImportCredentialKey(key: { wrappedDataKey: string; kdf:
 export async function listExternalAccounts(sourceId: Id, accessUrl: string): Promise<ExternalAccountDto[]> {
   const response = await api.post<Envelope<{ items: ExternalAccountDto[] }>>(apiUrl('/api/v1/import/list-external-accounts'), { sourceId, accessUrl })
   return response.data.data.items
+}
+
+// The provider may take its time over a big file: the server allows itself 100 s.
+export async function classifyRows(req: ClassifyRowsRequestDto, opts?: { signal?: AbortSignal }): Promise<ClassifyRowsResultDto> {
+  const response = await api.post<Envelope<ClassifyRowsResultDto>>(apiUrl('/api/v1/import/classify-rows'), req, { timeout: 110000, signal: opts?.signal })
+  return response.data.data
 }
 
 export async function syncImportSource(sourceId: Id, accessUrl: string, startDate: string, endDate?: string): Promise<SyncImportSourceResultDto> {

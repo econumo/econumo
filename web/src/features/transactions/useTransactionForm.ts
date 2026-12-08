@@ -267,6 +267,8 @@ export interface ClassificationChip {
   name: string
   icon: string
   checked: boolean
+  /** a short mark shown after the name (e.g. "New") */
+  note?: string
 }
 
 interface ClassificationRow {
@@ -338,8 +340,17 @@ export function canChangeAccountData(account: AccountDto | undefined, myUserId: 
 
 export type TransactionField = keyof TransactionFormState
 
-export function useTransactionForm(params: OpenTransactionParams, accounts: AccountDto[], routeAccountId: Id | null, onEdit?: (field: TransactionField) => void) {
-  const { form, patch, edit, current } = useTrackedForm<TransactionFormState>(() => ({ ...initialFormState(params, accounts, routeAccountId), ...params.overlay }), onEdit)
+export function useTransactionForm(
+  params: OpenTransactionParams,
+  accounts: AccountDto[],
+  routeAccountId: Id | null,
+  initial?: TransactionFormState,
+  onEdit?: (field: TransactionField) => void,
+) {
+  const { form, patch, edit, current } = useTrackedForm<TransactionFormState>(
+    () => initial ?? { ...initialFormState(params, accounts, routeAccountId), ...params.overlay },
+    onEdit,
+  )
 
   const account = useMemo(() => accounts.find((a) => a.id === form.accountId), [accounts, form.accountId])
   const accountRecipient = useMemo(() => accounts.find((a) => a.id === form.accountRecipientId), [accounts, form.accountRecipientId])

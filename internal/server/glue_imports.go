@@ -9,12 +9,17 @@ import (
 
 	currencyrepo "github.com/econumo/econumo/internal/currency/repo"
 	"github.com/econumo/econumo/internal/imports"
+	"github.com/econumo/econumo/internal/infra/ai"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/port"
 	"github.com/econumo/econumo/internal/shared/vo"
 	appuser "github.com/econumo/econumo/internal/user"
 )
+
+// classify-rows sends nothing through a completer without CompleteOnce, so
+// the production client must keep it.
+var _ imports.OnceCompleter = (*ai.Client)(nil)
 
 type importsAccountSource interface {
 	AccountOwner(ctx context.Context, id vo.Id) (vo.Id, error)
@@ -25,6 +30,7 @@ type importsAccountSource interface {
 
 type importsAccountGrants interface {
 	HasWriteGrant(ctx context.Context, accountID, userID vo.Id) (bool, error)
+	HasAdminGrant(ctx context.Context, accountID, userID vo.Id) (bool, error)
 }
 
 type importsCurrencyByID interface {
@@ -50,6 +56,10 @@ func (r *ImportsAccountReader) AccountOwner(ctx context.Context, id vo.Id) (vo.I
 
 func (r *ImportsAccountReader) HasWriteGrant(ctx context.Context, accountID, userID vo.Id) (bool, error) {
 	return r.grants.HasWriteGrant(ctx, accountID, userID)
+}
+
+func (r *ImportsAccountReader) HasAdminGrant(ctx context.Context, accountID, userID vo.Id) (bool, error) {
+	return r.grants.HasAdminGrant(ctx, accountID, userID)
 }
 
 func (r *ImportsAccountReader) AccountDeleted(ctx context.Context, id vo.Id) (bool, error) {

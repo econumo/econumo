@@ -7022,6 +7022,87 @@
                 }
             }
         },
+        "/api/v1/import/classify-rows": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Answers, for each row, whether the account owner's import rules skip it and which category, payee, tag and labels they or (when the caller opted in and AI is on) the AI assign. POST because the rows travel in the body. Sends only the sanitized merchant text, type and the owner's names to the AI provider; AI never fails the request: data.aiSkipped says why it was not used.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Import"
+                ],
+                "summary": "Classify the rows of a file import",
+                "parameters": [
+                    {
+                        "description": "Rows and options",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.ClassifyRowsRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.ClassifyRowsResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "402": {
+                        "description": "Payment Required",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/import/create-rule": {
             "post": {
                 "security": [
@@ -13942,7 +14023,7 @@
                         "Bearer": []
                     }
                 ],
-                "description": "Imports transactions from an uploaded CSV using a field mapping (JSON) and optional per-import overrides; find-or-creates accounts/categories/payees/tags/labels.",
+                "description": "Imports transactions from an uploaded CSV using a field mapping (JSON) and optional per-import overrides; find-or-creates accounts/categories/payees/tags/labels. The mapping may also name columns holding ids (categoryId, payeeId, tagId, labelIds comma-joined) of the owner's existing entities; an id wins over the name column and one that does not resolve leaves the field empty. A labelIds cell and a labels name cell on one row are merged. A mapped accountId column names the destination account of its row, winning over the account name column and the accountId override; an id the caller cannot write to, or a deleted account, fails that row with \"Account not found for provided accountId\".",
                 "consumes": [
                     "multipart/form-data"
                 ],
@@ -14125,6 +14206,85 @@
                     },
                     "402": {
                         "description": "Payment Required",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/transaction/read-statement": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Sends the WHOLE uploaded file (PDF, image or text) to the server's AI provider, only at the caller's explicit request, and returns the rows it read as data = {rows: [[date, description, amount]], currency, complete}. Nothing of the file is stored. Unavailable when AI is off or the caller opted out of AI.",
+                "consumes": [
+                    "multipart/form-data"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Transaction"
+                ],
+                "summary": "Read a bank statement file into transaction rows with AI",
+                "parameters": [
+                    {
+                        "type": "file",
+                        "description": "Statement file (PDF, JPEG, PNG, WebP or text), up to 10 MiB",
+                        "name": "file",
+                        "in": "formData",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.ReadStatementResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "402": {
+                        "description": "Payment Required",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
                         "schema": {
                             "$ref": "#/definitions/apidoc.JsonResponseError"
                         }
@@ -17392,6 +17552,137 @@
             "properties": {
                 "accessUrl": {
                     "type": "string"
+                }
+            }
+        },
+        "model.ClassifyEntity": {
+            "type": "object",
+            "properties": {
+                "by": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "isNew": {
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.ClassifyOptions": {
+            "type": "object",
+            "properties": {
+                "aiCategories": {
+                    "type": "boolean"
+                },
+                "aiPayees": {
+                    "type": "boolean"
+                },
+                "newCategories": {
+                    "type": "boolean"
+                },
+                "newPayees": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "model.ClassifyRef": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.ClassifyRowInput": {
+            "type": "object",
+            "properties": {
+                "key": {
+                    "type": "string"
+                },
+                "payee": {
+                    "type": "string"
+                },
+                "text": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.ClassifyRowResult": {
+            "type": "object",
+            "properties": {
+                "category": {
+                    "$ref": "#/definitions/model.ClassifyEntity"
+                },
+                "key": {
+                    "type": "string"
+                },
+                "labels": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.ClassifyRef"
+                    }
+                },
+                "payee": {
+                    "$ref": "#/definitions/model.ClassifyEntity"
+                },
+                "skip": {
+                    "type": "boolean"
+                },
+                "skipRuleId": {
+                    "type": "string"
+                },
+                "tag": {
+                    "$ref": "#/definitions/model.ClassifyRef"
+                }
+            }
+        },
+        "model.ClassifyRowsRequest": {
+            "type": "object",
+            "properties": {
+                "accountId": {
+                    "type": "string"
+                },
+                "options": {
+                    "$ref": "#/definitions/model.ClassifyOptions"
+                },
+                "rows": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.ClassifyRowInput"
+                    }
+                },
+                "runId": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.ClassifyRowsResult": {
+            "type": "object",
+            "properties": {
+                "aiCapped": {
+                    "type": "integer"
+                },
+                "aiSkipped": {
+                    "type": "string"
+                },
+                "canCreate": {
+                    "type": "boolean"
+                },
+                "rows": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.ClassifyRowResult"
+                    }
                 }
             }
         },
@@ -21397,6 +21688,26 @@
                 },
                 "p256dh": {
                     "type": "string"
+                }
+            }
+        },
+        "model.ReadStatementResult": {
+            "type": "object",
+            "properties": {
+                "complete": {
+                    "type": "integer"
+                },
+                "currency": {
+                    "type": "string"
+                },
+                "rows": {
+                    "type": "array",
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
                 }
             }
         },
