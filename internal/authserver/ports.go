@@ -23,6 +23,15 @@ type Credentials interface {
 	PurgeDeadOAuthTokens(ctx context.Context, cutoff time.Time) (int64, error)
 }
 
+// AppNotifications is what the notification feature does for an app's rows.
+// Every method runs in the caller's transaction and deletes deliveries first.
+type AppNotifications interface {
+	DeleteForClient(ctx context.Context, clientID vo.Id, userID *vo.Id) error
+	DeleteForUser(ctx context.Context, userID vo.Id) error
+	SkipPending(ctx context.Context, clientID, userID vo.Id) error
+	Waiting(ctx context.Context, userID vo.Id, now time.Time) ([]model.AppNotificationPair, error)
+}
+
 type Limiter interface {
 	Allow(ctx context.Context, scope, key string) error
 	// Reserve counts an attempt against the per-key limit; Allow only reads it.

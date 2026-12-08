@@ -39,15 +39,33 @@ func TestRepo_RekeyConflictTakesDeliveriesBeforeNotifications(t *testing.T) {
 	})
 }
 
+// An uninstall or a reclaim deletes the app's rows while the dispatcher may
+// hold one of their deliveries.
+func TestAppCleanupLocksDeliveriesBeforeNotifications(t *testing.T) {
+	e := newEnv(t)
+	p := installedApp(t, e, e.userID)
+	n := e.appNotification(p, "k1", "Hello", "")
+	assertLockedFirst(t, e, func(ctx context.Context) error { return e.repo.InsertApp(ctx, n) }, n.ID,
+		func(ctx context.Context) error { return e.repo.DeleteAppByClient(ctx, p.client, &p.user) })
+	if exists(t, e, n.ID) {
+		t.Fatal("the app notification is still there")
+	}
+}
+
 func assertDeliveryLockedFirst(t *testing.T, e env, n *model.Notification, deleteOp func(context.Context) error) {
+	t.Helper()
+	assertLockedFirst(t, e, func(ctx context.Context) error { return e.repo.InsertLowBalance(ctx, n) }, n.ID, deleteOp)
+}
+
+func assertLockedFirst(t *testing.T, e env, insert func(context.Context) error, nid vo.Id, deleteOp func(context.Context) error) {
 	t.Helper()
 	if e.db.Engine != "postgresql" {
 		t.Skipf("row locks need real connections; engine is %q (run with DBTEST_ENGINE=pgsql)", e.db.Engine)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	mustNoErr(t, e.repo.InsertLowBalance(ctx, n))
-	mustNoErr(t, e.repo.InsertDelivery(ctx, e.delivery(n.ID, model.DeliveryPending)))
+	mustNoErr(t, insert(ctx))
+	mustNoErr(t, e.repo.InsertDelivery(ctx, e.delivery(nid, model.DeliveryPending)))
 
 	// db.Raw has ONE connection, which the delete holds while it waits: every
 	// other pool must be opened before the delete starts.
@@ -58,7 +76,7 @@ func assertDeliveryLockedFirst(t *testing.T, e env, n *model.Notification, delet
 	mustNoErr(t, err)
 	var holderPID int
 	mustNoErr(t, held.QueryRowContext(ctx, "SELECT pg_backend_pid()").Scan(&holderPID))
-	if _, err := held.ExecContext(ctx, "SELECT 1 FROM notification_deliveries WHERE notification_id = $1 FOR UPDATE", n.ID.String()); err != nil {
+	if _, err := held.ExecContext(ctx, "SELECT 1 FROM notification_deliveries WHERE notification_id = $1 FOR UPDATE", nid.String()); err != nil {
 		_ = held.Rollback()
 		t.Fatal(err)
 	}
@@ -95,7 +113,7 @@ func assertDeliveryLockedFirst(t *testing.T, e env, n *model.Notification, delet
 
 	ptx, err := probe.BeginTx(ctx, nil)
 	mustNoErr(t, err)
-	_, err = ptx.ExecContext(ctx, "SELECT 1 FROM notifications WHERE id = $1 FOR UPDATE NOWAIT", n.ID.String())
+	_, err = ptx.ExecContext(ctx, "SELECT 1 FROM notifications WHERE id = $1 FOR UPDATE NOWAIT", nid.String())
 	_ = ptx.Rollback()
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "55P03" {
@@ -111,7 +129,7 @@ func assertDeliveryLockedFirst(t *testing.T, e env, n *model.Notification, delet
 	case <-ctx.Done():
 		t.Fatal("the delete did not finish after the delivery lock was released")
 	}
-	if _, _, ok := e.deliveryState(t, n.ID); ok {
+	if _, _, ok := e.deliveryState(t, nid); ok {
 		t.Fatal("delivery kept after the delete")
 	}
 }

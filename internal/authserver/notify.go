@@ -60,7 +60,7 @@ func (s *Service) LockForNotify(ctx context.Context, userID, clientID, tokenID v
 	if err != nil {
 		return model.AppNotifyAccess{}, err
 	}
-	if g.RevokedAt != nil || !g.UserID.Equal(userID) || !g.ClientID.Equal(clientID) {
+	if !g.IsLive(s.clock.Now()) || !g.UserID.Equal(userID) || !g.ClientID.Equal(clientID) {
 		return model.AppNotifyAccess{}, invalidToken()
 	}
 	c, err := s.repo.GetClient(ctx, clientID)

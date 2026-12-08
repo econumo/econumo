@@ -750,6 +750,7 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		AppURL:            cfg.AppURL,
 		Limiter:           authLimiter,
 	})
+	authSrv.SetAppNotifications(NewAuthServerNotifications(notificationSvc))
 	if seams.TelegramBot != nil {
 		notificationSvc.SetBot(*seams.TelegramBot)
 	}

@@ -1,6 +1,7 @@
 package authserver
 
 import (
+	"context"
 	"net/url"
 	"strings"
 	"sync"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/port"
+	"github.com/econumo/econumo/internal/shared/vo"
 )
 
 const (
@@ -42,6 +44,9 @@ type Service struct {
 	userInstall bool
 	// originsChanged tells this process's CORS origin set to reload.
 	originsChanged func()
+
+	// notifications is nil in bare test services, where no app notification exists.
+	notifications AppNotifications
 
 	activity ActivityRepository
 	accounts AccountVisibility
@@ -89,6 +94,18 @@ func (s *Service) inert(c *model.OAuthClient) bool {
 	return !s.userInstall && c.App != nil && !c.IsGlobal
 }
 func (s *Service) SetAppOrderStore(st AppOrderStore) { s.order = st }
+
+func (s *Service) SetAppNotifications(p AppNotifications) { s.notifications = p }
+
+// dropAppNotifications runs before every statement that removes or changes an
+// approval: the notifications cascade from the install, and the cascade would
+// lock them before their deliveries, against the lock order.
+func (s *Service) dropAppNotifications(ctx context.Context, clientID vo.Id, userID *vo.Id) error {
+	if s.notifications == nil {
+		return nil
+	}
+	return s.notifications.DeleteForClient(ctx, clientID, userID)
+}
 
 func (s *Service) Enabled() bool       { return s.issuer != "" }
 func (s *Service) Issuer() string      { return s.issuer }

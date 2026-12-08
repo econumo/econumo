@@ -727,3 +727,103 @@ func TestAppUpdateRedirectURIKeepsAppOrigin(t *testing.T) {
 		t.Fatalf("redirect_uris %s %v", uris, err)
 	}
 }
+
+// seedAppNotification gives user an approved install of client with one app
+// notification and its pending delivery, and makes the database refuse to
+// drop an install (or replace its approval) while app notifications of it
+// remain: the cascade would delete them notifications first.
+func seedAppNotification(t *testing.T, db *sql.DB, user, client, origin string) {
+	t.Helper()
+	approval, row := vo.NewId().String(), vo.NewId().String()
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO oauth_app_installs (user_id, client_id, state, approved_origin, approved_access, approved_notifications,
+			approval_id, approved_at, created_at, updated_at) VALUES (?, ?, 'approved', ?, 'write', 1, ?, '2026-12-01 10:00:00', '2026-12-01 10:00:00', '2026-12-01 10:00:00')`,
+			[]any{user, client, origin, approval}},
+		{`INSERT INTO notifications (id, user_id, kind, state, client_id, approval_id, app_notification_id, app_text, expires_at,
+			first_seen_at, activated_at, updated_at) VALUES (?, ?, 'app', 'active', ?, ?, 'k1', 'Hello', '2099-01-01 00:00:00',
+			'2026-12-01 10:00:00', '2026-12-01 10:00:00', '2026-12-01 10:00:00')`, []any{row, user, client, approval}},
+		{`INSERT INTO notification_deliveries (notification_id, destination_id, provider, status, next_attempt_at)
+			VALUES (?, ?, 'telegram', 'pending', '2026-12-01 10:00:00')`, []any{row, vo.NewId().String()}},
+		{`CREATE TRIGGER IF NOT EXISTS app_rows_first_on_delete BEFORE DELETE ON oauth_app_installs
+			WHEN EXISTS (SELECT 1 FROM notifications WHERE kind = 'app' AND user_id = OLD.user_id AND client_id = OLD.client_id)
+			BEGIN SELECT RAISE(ABORT, 'app notifications outlived their install'); END`, nil},
+	} {
+		if _, err := db.Exec(q.sql, q.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func appRowsLeft(t *testing.T, db *sql.DB, user, client string) int {
+	t.Helper()
+	var rows, deliveries int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM notifications WHERE kind = 'app' AND user_id = ? AND client_id = ?`, user, client).Scan(&rows); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRow(`SELECT COUNT(*) FROM notification_deliveries d WHERE NOT EXISTS (
+		SELECT 1 FROM notifications n WHERE n.id = d.notification_id)`).Scan(&deliveries); err != nil {
+		t.Fatal(err)
+	}
+	return rows + deliveries
+}
+
+// serveAccess serves an app manifest whose access can be changed between requests.
+func serveAccess(t *testing.T) (origin string, setAccess func(string)) {
+	t.Helper()
+	var access atomic.Value
+	access.Store("write")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != model.AppManifestPath {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"version":1,"name":"Alerts","access":"` + access.Load().(string) + `","page":"/","notifications":true}`))
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL, func(a string) { access.Store(a) }
+}
+
+func TestAppCommands_RemoveNotifications(t *testing.T) {
+	cases := map[string]func(t *testing.T, id, user string, setAccess func(string)) []string{
+		"app:disconnect": func(_ *testing.T, id, user string, _ func(string)) []string {
+			return []string{"app:disconnect", id, "--user", user}
+		},
+		"app:delete": func(_ *testing.T, id, _ string, _ func(string)) []string { return []string{"app:delete", id} },
+		"app:update --no-app-url": func(_ *testing.T, id, _ string, _ func(string)) []string {
+			return []string{"app:update", id, "--no-app-url"}
+		},
+		"app:update --refresh": func(_ *testing.T, id, _ string, setAccess func(string)) []string {
+			setAccess("read")
+			return []string{"app:update", id, "--refresh"}
+		},
+		"user:deactivate": func(_ *testing.T, _, _ string, _ func(string)) []string {
+			return []string{"user:deactivate", "alerts@example.test"}
+		},
+		"user:change-password": func(_ *testing.T, _, _ string, _ func(string)) []string {
+			return []string{"user:change-password", "alerts@example.test", "new-pw-123456"}
+		},
+	}
+	for name, args := range cases {
+		t.Run(name, func(t *testing.T) {
+			db := appDB(t, cliEnvDB(t))
+			origin, setAccess := serveAccess(t)
+			code, stdout, stderr := runApp(t, "app:register", "Alerts", "--app-url", origin)
+			if code != 0 {
+				t.Fatalf("app:register = %d %q", code, stderr)
+			}
+			id := clientID(t, stdout)
+			user := createCLIUser(t, db, "alerts@example.test")
+			seedAppNotification(t, db, user, id, origin)
+			if code, stdout, stderr := runApp(t, args(t, id, user, setAccess)...); code != 0 {
+				t.Fatalf("%s = %d %q %q", name, code, stdout, stderr)
+			}
+			if n := appRowsLeft(t, db, user, id); n != 0 {
+				t.Fatalf("%d app notifications or orphan deliveries left", n)
+			}
+		})
+	}
+}

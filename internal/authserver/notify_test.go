@@ -163,6 +163,13 @@ func TestLockForNotify(t *testing.T) {
 			got, err := n.lockForNotify(n.user, n.alerts, n.token)
 			return result{got, err}
 		}, wantInvalidToken},
+		{"expired grant", func(t *testing.T, n notifyFixture) result {
+			grant := insertGrant(t, n.s, n.user, n.alerts, n.s.clock.Now().Add(-GrantIdleTTL-time.Hour), nil)
+			token := vo.NewId()
+			n.creds.addOAuthToken(n.user, token, grant)
+			got, err := n.lockForNotify(n.user, n.alerts, token)
+			return result{got, err}
+		}, wantInvalidToken},
 		{"a session token", func(t *testing.T, n notifyFixture) result {
 			got, err := n.lockForNotify(n.user, n.alerts, session)
 			return result{got, err}

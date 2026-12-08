@@ -370,3 +370,232 @@ func TestInvalidate_LocksActorWithoutGrantOrApproval(t *testing.T) {
 		t.Fatalf("locked %v, want %v", f.creds.locked, want)
 	}
 }
+
+// notifyCall is one delete the fake was asked for. installed is the watched
+// install as it stood at the moment of the call, read in the caller's
+// transaction; nil when it was gone.
+type notifyCall struct {
+	forUser   bool
+	client    vo.Id
+	user      *vo.Id
+	installed *model.OAuthAppInstall
+}
+
+// recordingNotifications is the notification feature as authserver sees it.
+type recordingNotifications struct {
+	s             *Service
+	user, client  vo.Id
+	calls         []notifyCall
+	failForClient error
+}
+
+func (r *recordingNotifications) install(ctx context.Context) *model.OAuthAppInstall {
+	in, err := r.s.repo.GetInstall(ctx, r.user, r.client)
+	if err != nil {
+		return nil
+	}
+	return in
+}
+
+func (r *recordingNotifications) DeleteForClient(ctx context.Context, clientID vo.Id, userID *vo.Id) error {
+	r.calls = append(r.calls, notifyCall{client: clientID, user: userID, installed: r.install(ctx)})
+	return r.failForClient
+}
+
+func (r *recordingNotifications) DeleteForUser(ctx context.Context, userID vo.Id) error {
+	r.calls = append(r.calls, notifyCall{forUser: true, user: &userID, installed: r.install(ctx)})
+	return nil
+}
+
+func (r *recordingNotifications) SkipPending(context.Context, vo.Id, vo.Id) error { return nil }
+
+func (r *recordingNotifications) Waiting(context.Context, vo.Id, time.Time) ([]model.AppNotificationPair, error) {
+	return nil, nil
+}
+
+func watchNotifications(s *Service, user, client vo.Id) *recordingNotifications {
+	r := &recordingNotifications{s: s, user: user, client: client}
+	s.SetAppNotifications(r)
+	return r
+}
+
+// wantOneCall: exactly one delete, of the client for user (every user when
+// nil) or of the user's rows when forUser, made while the watched install
+// still existed.
+func (r *recordingNotifications) wantOneCall(t *testing.T, forUser bool, client vo.Id, user *vo.Id) *model.OAuthAppInstall {
+	t.Helper()
+	if len(r.calls) != 1 {
+		t.Fatalf("%d deletes, want 1: %+v", len(r.calls), r.calls)
+	}
+	c := r.calls[0]
+	sameUser := (c.user == nil) == (user == nil) && (user == nil || c.user.Equal(*user))
+	if c.forUser != forUser || (!forUser && !c.client.Equal(client)) || !sameUser {
+		t.Fatalf("delete %+v, want forUser=%v client %s user %v", c, forUser, client, user)
+	}
+	if c.installed == nil {
+		t.Fatal("the install was gone when the notifications were deleted")
+	}
+	return c.installed
+}
+
+func TestInvalidation_DeletesNotificationsBeforeTheApproval(t *testing.T) {
+	type step func(t *testing.T, n notifyFixture) (watch vo.Id, run func() error, forUser bool, client vo.Id, user *vo.Id)
+	cases := []struct {
+		name string
+		step step
+	}{
+		{"uninstall a global app", func(t *testing.T, n notifyFixture) (vo.Id, func() error, bool, vo.Id, *vo.Id) {
+			return n.alerts, func() error {
+				_, err := n.s.UninstallApp(ctx, n.user, session, model.AppIDRequest{ID: n.alerts.String()})
+				return err
+			}, false, n.alerts, &n.user
+		}},
+		{"uninstall an own app", func(t *testing.T, n notifyFixture) (vo.Id, func() error, bool, vo.Id, *vo.Id) {
+			ping := n.userPing(t)
+			return ping, func() error {
+				_, err := n.s.UninstallApp(ctx, n.user, session, model.AppIDRequest{ID: ping.String()})
+				return err
+			}, false, ping, nil
+		}},
+		{"disconnect every user", func(t *testing.T, n notifyFixture) (vo.Id, func() error, bool, vo.Id, *vo.Id) {
+			return n.alerts, func() error { _, err := n.s.DisconnectApp(ctx, n.alerts, nil); return err }, false, n.alerts, nil
+		}},
+		{"disconnect one user", func(t *testing.T, n notifyFixture) (vo.Id, func() error, bool, vo.Id, *vo.Id) {
+			return n.alerts, func() error { _, err := n.s.DisconnectApp(ctx, n.alerts, &n.user); return err }, false, n.alerts, &n.user
+		}},
+		{"delete the app", func(t *testing.T, n notifyFixture) (vo.Id, func() error, bool, vo.Id, *vo.Id) {
+			return n.alerts, func() error { _, err := n.s.DeleteApp(ctx, n.alerts); return err }, false, n.alerts, nil
+		}},
+		{"refresh with changed permissions", func(t *testing.T, n notifyFixture) (vo.Id, func() error, bool, vo.Id, *vo.Id) {
+			n.f.serve(alertsOrigin, notesManifest("Alerts", model.TokenScopeWrite, true), nil)
+			return n.alerts, func() error {
+				changed, err := n.s.RefreshApp(ctx, n.alerts)
+				if err == nil && !changed {
+					t.Fatal("the refresh saw no change")
+				}
+				return err
+			}, false, n.alerts, nil
+		}},
+		{"clear the app URL", func(t *testing.T, n notifyFixture) (vo.Id, func() error, bool, vo.Id, *vo.Id) {
+			return n.alerts, func() error { _, err := n.s.ClearAppURL(ctx, n.alerts); return err }, false, n.alerts, nil
+		}},
+		{"revoke the embedded grant", func(t *testing.T, n notifyFixture) (vo.Id, func() error, bool, vo.Id, *vo.Id) {
+			return n.alerts, func() error { return n.s.RevokeConnectedApp(ctx, n.user, n.grant) }, false, n.alerts, &n.user
+		}},
+		{"revoke everything of the user", func(t *testing.T, n notifyFixture) (vo.Id, func() error, bool, vo.Id, *vo.Id) {
+			return n.alerts, func() error {
+				return n.s.tx.WithTx(ctx, func(ctx context.Context) error {
+					_, err := n.s.RevokeAllForUser(ctx, n.user)
+					return err
+				})
+			}, true, vo.Id{}, &n.user
+		}},
+		{"install by id over an uninstalled mark", func(t *testing.T, n notifyFixture) (vo.Id, func() error, bool, vo.Id, *vo.Id) {
+			if _, err := n.s.UninstallApp(ctx, n.user, session, model.AppIDRequest{ID: n.alerts.String()}); err != nil {
+				t.Fatal(err)
+			}
+			return n.alerts, func() error {
+				_, err := n.s.InstallApp(ctx, n.user, session, model.InstallAppRequest{ID: n.alerts.String()})
+				return err
+			}, false, n.alerts, &n.user
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			n := newNotifyFixture(t)
+			watch, run, forUser, client, user := tc.step(t, n)
+			rec := watchNotifications(n.s, n.user, watch)
+			if err := run(); err != nil {
+				t.Fatal(err)
+			}
+			rec.wantOneCall(t, forUser, client, user)
+		})
+	}
+}
+
+func TestInvalidation_ApproveAppReplacingAnApprovalDeletesFirst(t *testing.T) {
+	a := newAppsFixture(t)
+	alerts := a.globalAlerts(t)
+	if _, err := a.s.ApproveApp(ctx, a.user, session, alertsApproval(alerts, false)); err != nil {
+		t.Fatal(err)
+	}
+	old := *mustInstall(t, a.s, a.user, alerts).ApprovalID
+	rec := watchNotifications(a.s, a.user, alerts)
+	if _, err := a.s.ApproveApp(ctx, a.user, session, alertsApproval(alerts, true)); err != nil {
+		t.Fatal(err)
+	}
+	if in := rec.wantOneCall(t, false, alerts, &a.user); in.ApprovalID == nil || !in.ApprovalID.Equal(old) {
+		t.Fatalf("the delete ran after the new approval was stored: %+v", in)
+	}
+	if now := mustInstall(t, a.s, a.user, alerts); now.ApprovalID.Equal(old) || !now.Approved.Notifications {
+		t.Fatalf("no new approval generation: %+v", now)
+	}
+}
+
+func TestInvalidation_RollsBackWhenTheDeleteFails(t *testing.T) {
+	n := newNotifyFixture(t)
+	rec := watchNotifications(n.s, n.user, n.alerts)
+	errX := errors.New("x")
+	rec.failForClient = errX
+	if _, err := n.s.UninstallApp(ctx, n.user, session, model.AppIDRequest{ID: n.alerts.String()}); !errors.Is(err, errX) {
+		t.Fatalf("err %v, want the port's error", err)
+	}
+	if !isApproved(t, n.s, n.user, n.alerts) || isRevoked(t, n.s, n.grant) || len(n.creds.revoked) != 0 {
+		t.Fatal("the uninstall must roll back: the install stays approved and the grant unrevoked")
+	}
+}
+
+func TestRefreshWithoutAPermissionChange_DeletesNothing(t *testing.T) {
+	n := newNotifyFixture(t)
+	rec := watchNotifications(n.s, n.user, n.alerts)
+	n.f.serve(alertsOrigin, notesManifest("Alerts 2", model.TokenScopeRead, true), nil)
+	if changed, err := n.s.RefreshApp(ctx, n.alerts); err != nil || changed {
+		t.Fatalf("%v %v", changed, err)
+	}
+	if len(rec.calls) != 0 {
+		t.Fatalf("deletes %+v", rec.calls)
+	}
+}
+
+func TestInstallOfAnApprovedGlobalApp_DeletesNothing(t *testing.T) {
+	n := newNotifyFixture(t)
+	approval := *mustInstall(t, n.s, n.user, n.alerts).ApprovalID
+	rec := watchNotifications(n.s, n.user, n.alerts)
+	for range 2 {
+		if _, err := n.s.InstallApp(ctx, n.user, session, model.InstallAppRequest{ID: n.alerts.String()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for range 2 {
+		if _, err := n.s.InstallApp(ctx, n.user, session, model.InstallAppRequest{URL: alertsOrigin, Access: "read",
+			Notifications: true, NotificationsAcknowledged: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(rec.calls) != 0 {
+		t.Fatalf("deletes %+v", rec.calls)
+	}
+	if in := mustInstall(t, n.s, n.user, n.alerts); !in.ApprovalID.Equal(approval) || in.State != model.AppInstallApproved {
+		t.Fatalf("approval changed: %+v", in)
+	}
+}
+
+// App notifications need a token, and a client that issued one is never purged
+// as unused, so the purges need no cleanup of their own.
+func TestPurge_NeverTakesAClientThatIssuedAToken(t *testing.T) {
+	a := newAppsFixture(t)
+	calendar := a.installCalendar(t, a.user)
+	if _, err := exchangeApp(a.s, calendar, calendarOrigin, a.issue(t, calendar, calendarOrigin)); err != nil {
+		t.Fatal(err)
+	}
+	future := a.s.clock.Now().Add(365 * 24 * time.Hour)
+	if _, err := a.s.repo.PurgeUnusedClients(ctx, future); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.s.repo.PurgeExcessUnusedClients(ctx, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.s.repo.GetClient(ctx, calendar); err != nil {
+		t.Fatalf("the client was purged: %v", err)
+	}
+}

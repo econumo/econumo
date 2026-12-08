@@ -118,6 +118,9 @@ func (s *Service) invalidateAttempt(ctx context.Context, clientID vo.Id, inv inv
 // dropClientAccess runs under the locks lockUsersAndClient takes; current is
 // the client's grants read under them.
 func (s *Service) dropClientAccess(ctx context.Context, clientID vo.Id, scope *vo.Id, current []model.OAuthGrant, now time.Time) (int, error) {
+	if err := s.dropAppNotifications(ctx, clientID, scope); err != nil {
+		return 0, err
+	}
 	if _, err := s.repo.DeleteClientCodes(ctx, clientID, scope); err != nil {
 		return 0, err
 	}

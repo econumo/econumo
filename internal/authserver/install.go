@@ -341,6 +341,17 @@ func (s *Service) putBackGlobal(ctx context.Context, userID, tokenID, id vo.Id) 
 		if !c.IsGlobal {
 			return userAppNotFound()
 		}
+		// Also reached for an app the user still has: nothing is put back
+		// then, and its notifications stay.
+		in, err := s.repo.GetInstall(ctx, userID, id)
+		if err != nil && !isNotFound(err) {
+			return err
+		}
+		if in != nil && in.State == model.AppInstallUninstalled {
+			if err := s.dropAppNotifications(ctx, id, &userID); err != nil {
+				return err
+			}
+		}
 		_, err = s.repo.DeleteUninstalledMark(ctx, userID, id)
 		return err
 	})
@@ -473,6 +484,9 @@ func (s *Service) ApproveApp(ctx context.Context, userID, tokenID vo.Id, req mod
 		// A screen that never sends the acknowledgement mints one approval, not one per click.
 		if in.IsApprovedFor(stored) {
 			return nil
+		}
+		if err := s.dropAppNotifications(ctx, id, &userID); err != nil {
+			return err
 		}
 		return s.repo.UpsertApprovedInstall(ctx, newApproval(userID, id, stored, s.clock.Now().UTC()))
 	})

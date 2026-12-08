@@ -106,6 +106,11 @@ func (s *Service) RevokeConnectedApp(ctx context.Context, userID, grantID vo.Id)
 // the user row lock and whose own token sweep already revokes every oauth
 // access token.
 func (s *Service) RevokeAllForUser(ctx context.Context, userID vo.Id) (int64, error) {
+	if s.notifications != nil {
+		if err := s.notifications.DeleteForUser(ctx, userID); err != nil {
+			return 0, err
+		}
+	}
 	if _, err := s.repo.DeleteUserApprovals(ctx, userID); err != nil {
 		return 0, err
 	}

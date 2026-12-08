@@ -125,14 +125,17 @@ func newContainerFor(cfg config.Config, db *sql.DB) *container {
 	apps.SetManifestFetcher(appauthserver.NewHTTPManifestFetcher(nil))
 
 	// user:change-password and user:deactivate revoke the Telegram link too,
-	// with or without a bot token configured.
-	userSvc.SetNotificationChannels(appnotification.NewService(appnotification.Deps{
+	// with or without a bot token configured; every app command deletes the
+	// app's notifications with its approvals.
+	notifications := appnotification.NewService(appnotification.Deps{
 		Repo:         notificationrepo.NewRepo(cfg.DatabaseDriver, txm),
 		Destinations: notificationrepo.NewDestinationRepo(cfg.DatabaseDriver, txm),
 		Apps:         server.NewNotificationApps(apps),
 		Tx:           txm,
 		Clock:        clk,
-	}))
+	})
+	userSvc.SetNotificationChannels(notifications)
+	apps.SetAppNotifications(server.NewAuthServerNotifications(notifications))
 	userSvc.SetAppVersion(version.Version)
 
 	currencyWriteRepo := currencyrepo.NewWriteRepo(cfg.DatabaseDriver, txm)

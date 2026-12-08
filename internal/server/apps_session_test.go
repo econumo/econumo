@@ -13,6 +13,7 @@ import (
 
 	appauthserver "github.com/econumo/econumo/internal/authserver"
 	"github.com/econumo/econumo/internal/config"
+	"github.com/econumo/econumo/internal/infra/mailer"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/vo"
@@ -28,10 +29,24 @@ const (
 	rigCallback  = "https://claude.ai/api/mcp/auth_callback"
 )
 
-// rigFetcher serves the Notes app with the access the test last set.
+// rigFetcher serves the Notes app with the access (and notifications) the
+// test last set.
 type rigFetcher struct {
-	mu     sync.Mutex
-	access model.TokenScope
+	mu            sync.Mutex
+	access        model.TokenScope
+	notifications bool
+}
+
+func (f *rigFetcher) setNotifications(on bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.notifications = on
+}
+
+func (f *rigFetcher) notifies() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.notifications
 }
 
 func (f *rigFetcher) setAccess(a model.TokenScope) {
@@ -43,7 +58,8 @@ func (f *rigFetcher) setAccess(a model.TokenScope) {
 func (f *rigFetcher) FetchManifest(_ context.Context, origin string, _ bool) (model.FetchedApp, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return model.FetchedApp{Origin: origin, Manifest: model.AppManifest{Version: 1, Name: "Notes", Access: f.access, Page: "/"}}, nil
+	return model.FetchedApp{Origin: origin, Manifest: model.AppManifest{Version: 1, Name: "Notes", Access: f.access, Page: "/",
+		Notifications: f.notifications}}, nil
 }
 
 // appRig is the real API with the user and authorization-server services as
@@ -54,15 +70,39 @@ type appRig struct {
 	auth    *appauthserver.Service
 	db      *dbtest.DB
 	fetcher *rigFetcher
+	mail    *rigMail
 	notes   vo.Id
+}
+
+// rigMail keeps the messages the rig's server sent.
+type rigMail struct {
+	mu   sync.Mutex
+	sent []mailer.Message
+}
+
+func (m *rigMail) Send(_ context.Context, msg mailer.Message) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.sent = append(m.sent, msg)
+	return nil
+}
+
+func (m *rigMail) last(t *testing.T) mailer.Message {
+	t.Helper()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(m.sent) == 0 {
+		t.Fatal("no mail sent")
+	}
+	return m.sent[len(m.sent)-1]
 }
 
 func newAppRig(t *testing.T, db *dbtest.DB) *appRig {
 	t.Helper()
-	r := &appRig{db: db, fetcher: &rigFetcher{access: model.TokenScopeWrite}}
+	r := &appRig{db: db, fetcher: &rigFetcher{access: model.TokenScopeWrite}, mail: &rigMail{}}
 	cfg := config.Config{DatabaseDriver: db.Engine, CurrencyBase: "USD", AllowRegistration: true, AppURL: rigAppURL,
 		RateLimitLogin: 1000, RateLimitRegister: 1000, RateLimitWindow: 15 * time.Minute, RateLimitIP: 100000}
-	h, _, _, err := Build(cfg, db.Raw, Seams{Avatars: appuser.FixedAvatarPicker(appuser.DefaultAvatar), AppManifestFetcher: r.fetcher,
+	h, _, _, err := Build(cfg, db.Raw, Seams{Avatars: appuser.FixedAvatarPicker(appuser.DefaultAvatar), AppManifestFetcher: r.fetcher, Mailer: r.mail,
 		captureAuth: func(u *appuser.Service, a *appauthserver.Service) { r.users, r.auth = u, a }})
 	if err != nil {
 		t.Fatal(err)
@@ -137,7 +177,8 @@ func (r *appRig) principal(t *testing.T, token string) model.Principal {
 }
 
 func (r *appRig) notesApproval(access model.TokenScope) map[string]any {
-	return map[string]any{"id": r.notes.String(), "origin": rigNotes, "access": string(access), "notifications": false}
+	return map[string]any{"id": r.notes.String(), "origin": rigNotes, "access": string(access), "notifications": r.fetcher.notifies(),
+		"notificationsAcknowledged": true}
 }
 
 func (r *appRig) codeRequest() map[string]any {
