@@ -81,6 +81,12 @@ export function isOccurrenceHandled(err: unknown): boolean {
   return classify(err) === 'replay' || apiFieldErrors(err, 'expectedNextPaymentAt') !== undefined
 }
 
+// A lost answer or a 5xx may follow a commit. A 401, 402 or 429 is refused before
+// the handler runs, and a quick tap's key is fresh, so nothing can have been written.
+function mayHaveCommitted(err: unknown): boolean {
+  return isAxiosError(err) && (!err.response || err.response.status >= 500)
+}
+
 // The handled outcomes reject the mutation, which skips the app-wide
 // after-write invalidation, so they run it here.
 function refreshAfterHandledRejection(queryClient: QueryClient, invalidateFeature: (queryClient: QueryClient) => void): void {
@@ -185,7 +191,8 @@ export function useSkipRecurring() {
       }
       if (isAxiosError(err) && !err.response) toastWriteError(err)
       else toastRefusal(err)
-      void queryClient.invalidateQueries({ queryKey: queryKeys.recurring })
+      if (mayHaveCommitted(err)) refreshAfterHandledRejection(queryClient, invalidateAfterRecurringSkip)
+      else void queryClient.invalidateQueries({ queryKey: queryKeys.recurring })
     },
   })
 }
@@ -259,8 +266,7 @@ export function usePostRecurring({ toastRefusals = true }: { toastRefusals?: boo
       }
       if (isAxiosError(err) && !err.response) toastWriteError(err)
       else if (toastRefusals) toastRefusal(err)
-      // a lost answer or a 5xx may follow a commit: refresh what a post moves
-      if (classify(err) === 'unsettled') refreshAfterHandledRejection(queryClient, invalidateAfterRecurringWrite)
+      if (mayHaveCommitted(err)) refreshAfterHandledRejection(queryClient, invalidateAfterRecurringWrite)
       else void queryClient.invalidateQueries({ queryKey: queryKeys.recurring })
     },
   })
@@ -268,14 +274,14 @@ export function usePostRecurring({ toastRefusals = true }: { toastRefusals?: boo
 
 // For a quick Post or Skip: the preview closes once the payment is handled,
 // whether by this tap or, as the server reports, already. It also closes when
-// the answer does not settle it (lost, a 5xx): the tap may have committed, the
+// the tap may have committed (a lost answer, a 5xx): the
 // refetched list then shows the next occurrence, and a second tap on the open
 // preview would act on that one under a fresh key.
 export function closeWhenHandled(close: () => void) {
   return {
     onSuccess: close,
     onError: (err: unknown) => {
-      if (isOccurrenceHandled(err) || classify(err) === 'unsettled') close()
+      if (isOccurrenceHandled(err) || mayHaveCommitted(err)) close()
     },
   }
 }

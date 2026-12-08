@@ -34,6 +34,7 @@ export async function saveUnderKeptKey<R, E>(kk: KeptKey, send: (key: string) =>
   if (answer.kind === 'ok') return { kind: 'saved', result: answer.data }
   if (answer.kind !== 'replay') return answer
   if (answer.resourceId === null) {
+    if (kk.userChanged()) return { kind: 'user_changed' }
     if (kk.noteReplay()) lookup.onReplayConfirmed?.()
     return { kind: 'unavailable' }
   }

@@ -459,10 +459,11 @@ describe('closeWhenHandled', () => {
     expect(close).toHaveBeenCalledTimes(5)
   })
 
-  it('stays open on a refusal', () => {
+  it('stays open on a refusal, including those answered before the handler runs', () => {
     const close = vi.fn()
     const handlers = closeWhenHandled(close)
     handlers.onError(axiosError({ status: 400, data: { success: false, message: 'completed', code: 400, errors: {} } }))
+    for (const status of [401, 402, 429]) handlers.onError(axiosError({ status, data: { success: false, message: '', code: status, errors: {} } }))
     expect(close).not.toHaveBeenCalled()
   })
 })

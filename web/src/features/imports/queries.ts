@@ -424,8 +424,11 @@ export function useImportQueuedEvent() {
         invalidateAfterWrite(queryClient)
       } else if (outcome === 'refused') {
         void queryClient.invalidateQueries({ queryKey: queryKeys.importQueue })
-      } else if (isAxiosError(err) && !err.response) {
-        toast.error(apiErrorMessage(err), { id: 'no-response' })
+      } else if (isAxiosError(err) && (!err.response || err.response.status >= 500)) {
+        // a lost answer or a 5xx may follow a commit
+        if (!err.response) toast.error(apiErrorMessage(err), { id: 'no-response' })
+        invalidateAfterQueuedImport(queryClient)
+        invalidateAfterWrite(queryClient)
       }
     },
   })
