@@ -105,16 +105,18 @@ function ActivityRow({ item, lang, compact }: { item: AppActivityItemDto; lang: 
   const { t } = useTranslation()
   const time = clockTime(item.at)
   const notes: string[] = []
-  // "denied" already says refused, and so does a summary whose every read was.
+  // "denied" already says refused, on an entry and on a summary whose every
+  // request was; any other action keeps its refusal marker.
+  const denied = item.verb === 'denied'
   if (item.type === 'reads') {
     const refused = item.counts?.refused ?? 0
-    if (refused > 0 && refused !== item.count) {
+    if (refused > 0 && !(denied && refused === item.count)) {
       notes.push(t('apps.activity.refusedCount', { count: refused }))
     }
     if ((item.counts?.failed ?? 0) > 0) {
       notes.push(t('apps.activity.failedCount', { count: item.counts.failed }))
     }
-  } else if (item.outcome === 'refused' && item.verb !== 'denied') {
+  } else if (item.outcome === 'refused' && !denied) {
     notes.push(t('apps.activity.refused'))
   } else if (item.outcome === 'failed') {
     notes.push(t('apps.activity.failed'))

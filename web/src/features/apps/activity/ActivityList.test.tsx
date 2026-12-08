@@ -126,17 +126,21 @@ it('a denial does not repeat Refused under "Request: denied"', () => {
   expect(within(rows[1]).getByText('Refused')).toBeInTheDocument()
 })
 
-it('a summary whose reads were all refused shows no Refused count, but a partial one and Failed still show', () => {
+it('a summary of denials all refused shows no Refused count; a partial one, a named read and Failed still show', () => {
   renderList(query({ pages: [page([
     reads({ subject: 'request', verb: 'denied', count: 6, counts: { ok: 0, refused: 6, failed: 0 } }),
     reads({ subject: 'request', verb: 'denied', count: 7, counts: { ok: 0, refused: 6, failed: 1 } }),
     reads({ count: 6, counts: { ok: 2, refused: 4, failed: 0 } }),
+    reads({ subject: 'budget', count: 3, counts: { ok: 0, refused: 3, failed: 0 } }),
   ])] }))
   const rows = screen.getAllByRole('listitem')
   expect(within(rows[0]).getByText('Requests: denied 6 times')).toBeInTheDocument()
   expect(within(rows[0]).queryByText(/Refused|Failed/)).toBeNull()
   expect(within(rows[1]).getByText('Refused: 6 · Failed: 1')).toBeInTheDocument()
   expect(within(rows[2]).getByText('Refused: 4')).toBeInTheDocument()
+  // A named read refused every time keeps its only refusal marker.
+  expect(within(rows[3]).getByText('Budgets: read 3 times')).toBeInTheDocument()
+  expect(within(rows[3]).getByText('Refused: 3')).toBeInTheDocument()
 })
 
 it('groups entries under day headings', () => {
