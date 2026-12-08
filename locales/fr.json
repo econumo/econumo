@@ -187,17 +187,15 @@
       },
       "kind": {
         "label": "Type",
-        "hint_none": "Choisissez un type pour ajuster les avertissements de solde insuffisant de ce compte.",
-        "hint_savings": "Vous êtes averti lorsque des paiements à venir feraient passer le solde en dessous de 0."
+        "hint_savings": "Vous êtes averti lorsque des paiements à venir laisseraient le solde en dessous de 0."
       },
       "limit": {
         "overdraft": "Plafond de découvert",
         "credit_limit": "Plafond de crédit",
         "placeholder": "Facultatif",
-        "credit_hint": "Sans plafond de crédit, les avertissements de solde insuffisant sont désactivés pour cette carte.",
-        "credit_hint_set": "Vous êtes averti lorsque des paiements à venir feraient passer le solde au-delà de ce plafond.",
-        "overdraft_hint": "Vous êtes averti lorsque des paiements à venir feraient passer le solde en dessous de moins ce montant. Laissez vide pour utiliser 0.",
-        "invalid": "Saisissez un nombre égal ou supérieur à zéro, par exemple 2000."
+        "invalid": "Saisissez un nombre égal ou supérieur à zéro, par exemple 2000.",
+        "invalid_decimals": "Utilisez au plus 8 décimales.",
+        "invalid_too_large": "Saisissez un montant inférieur à 100 000 000 000."
       }
     },
     "page": {

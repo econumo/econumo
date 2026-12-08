@@ -187,17 +187,15 @@
       },
       "kind": {
         "label": "Type",
-        "hint_none": "Kies een type om de waarschuwingen bij een laag saldo voor deze rekening af te stemmen.",
-        "hint_savings": "U krijgt een waarschuwing wanneer komende betalingen het saldo onder 0 zouden brengen."
+        "hint_savings": "U krijgt een waarschuwing wanneer het saldo na komende betalingen onder 0 zou uitkomen."
       },
       "limit": {
         "overdraft": "Debetlimiet",
         "credit_limit": "Kredietlimiet",
         "placeholder": "Optioneel",
-        "credit_hint": "Zonder kredietlimiet krijgt u voor deze kaart geen waarschuwingen bij een laag saldo.",
-        "credit_hint_set": "U krijgt een waarschuwing wanneer komende betalingen het saldo voorbij deze limiet zouden brengen.",
-        "overdraft_hint": "U krijgt een waarschuwing wanneer komende betalingen het saldo onder min dit bedrag zouden brengen. Laat het leeg om 0 te gebruiken.",
-        "invalid": "Voer een getal van nul of meer in, bijvoorbeeld 2000."
+        "invalid": "Voer een getal van nul of meer in, bijvoorbeeld 2000.",
+        "invalid_decimals": "Gebruik maximaal 8 decimalen.",
+        "invalid_too_large": "Voer een bedrag onder 100.000.000.000 in."
       }
     },
     "page": {

@@ -187,17 +187,15 @@
       },
       "kind": {
         "label": "Typ",
-        "hint_none": "Wybierz typ, aby dostosować ostrzeżenia o niskim saldzie dla tego konta.",
-        "hint_savings": "Otrzymasz ostrzeżenie, gdy nadchodzące płatności obniżyłyby saldo poniżej 0."
+        "hint_savings": "Otrzymasz ostrzeżenie, gdy nadchodzące płatności pozostawiłyby saldo poniżej 0."
       },
       "limit": {
         "overdraft": "Limit debetu",
         "credit_limit": "Limit kredytowy",
         "placeholder": "Opcjonalnie",
-        "credit_hint": "Bez limitu kredytowego ostrzeżenia o niskim saldzie dla tej karty są wyłączone.",
-        "credit_hint_set": "Otrzymasz ostrzeżenie, gdy nadchodzące płatności wyprowadziłyby saldo poza ten limit.",
-        "overdraft_hint": "Otrzymasz ostrzeżenie, gdy nadchodzące płatności obniżyłyby saldo poniżej minus tej kwoty. Pozostaw puste, aby użyć 0.",
-        "invalid": "Wpisz liczbę równą zero lub większą, np. 2000."
+        "invalid": "Wpisz liczbę równą zero lub większą, np. 2000.",
+        "invalid_decimals": "Użyj najwyżej 8 miejsc po przecinku.",
+        "invalid_too_large": "Wpisz kwotę mniejszą niż 100 000 000 000."
       }
     },
     "page": {
