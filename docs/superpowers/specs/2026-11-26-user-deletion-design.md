@@ -454,7 +454,8 @@ top-level wipe backs out when it has to wait, and tries again:
   the transaction (`set_config(..., true)`); 400 ms is a ceiling: a shorter timeout the role
   or database already sets is kept.
   Every later lock wait of the attempt, row locks inside foreign-key cascades included,
-  fails after 400 ms with SQLSTATE 55P03, and the attempt rolls back whole. 400 ms is below
+  fails after at most 400 ms (sooner under a shorter configured timeout) with SQLSTATE
+  55P03, and the attempt rolls back whole. 400 ms is below
   PostgreSQL's default one-second `deadlock_timeout`, so in a lock cycle the wipe usually
   times out before the detector picks a victim.
 - `Wipe` retries the whole transaction on 55P03, 40P01 (deadlock) or 40001 (serialization
