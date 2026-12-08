@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import { getSessionUserId, getToken } from '@/lib/storage'
 
 export interface SessionSnapshot {
@@ -32,4 +32,18 @@ function subscribe(onChange: () => void): () => void {
 
 export function useSessionSnapshot(): SessionSnapshot {
   return useSyncExternalStore(subscribe, readSnapshot)
+}
+
+// Sticky: once another tab signed in or out, this view keeps saying so until a
+// reload, even if the session later comes back.
+export function useSessionChangedSinceMount(): boolean {
+  const [mounted] = useState(readSnapshot)
+  const session = useSessionSnapshot()
+  const [changed, setChanged] = useState(false)
+  const differs = session.token !== mounted.token
+    || (session.userId !== null && mounted.userId !== null && session.userId !== mounted.userId)
+  if (differs && !changed) {
+    setChanged(true)
+  }
+  return changed || differs
 }

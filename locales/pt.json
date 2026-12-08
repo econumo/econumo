@@ -3311,7 +3311,7 @@
       "refused": "Recusado",
       "failed": "Falhou",
       "refusedCount": "Recusados: {count}",
-      "failedCount": "Falhados: {count}",
+      "failedCount": "Falhas: {count}",
       "lastAt": "última às {time}",
       "subject": {
         "account": "Conta",

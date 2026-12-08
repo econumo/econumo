@@ -31,13 +31,14 @@ it('composes a summary with the collective subject and a plural count', () => {
   expect(activitySummaryText(ru, reads('request', 'denied', 12), 'ru')).toBe('Запросы: отказано 12 раз')
 })
 
-it('falls back to the generic texts for unknown codes', () => {
+it('falls back by item type for unknown codes: a request subject, read on a summary, changed otherwise', () => {
   expect(activityEntryText(en, write('future_thing', 'added'))).toBe('Request: added')
-  expect(activityEntryText(en, write('transaction', 'future_verb'))).toBe('Transaction: denied')
+  expect(activityEntryText(en, write('transaction', 'future_verb'))).toBe('Transaction: changed')
   expect(activitySummaryText(en, reads('future_thing', 'read', 2), 'en')).toBe('Requests: read 2 times')
+  expect(activitySummaryText(en, reads('transaction', 'future_verb', 2), 'en')).toBe('Transactions: read 2 times')
   for (const code of ['', 'constructor', '__proto__', 'toString', 'transaction.x', '../subject', 'Transaction', 'apps.activity.subject.account']) {
-    expect(activityEntryText(en, write(code, code))).toBe('Request: denied')
-    expect(activitySummaryText(en, reads(code, code, 2), 'en')).toBe('Requests: denied 2 times')
+    expect(activityEntryText(en, write(code, code))).toBe('Request: changed')
+    expect(activitySummaryText(en, reads(code, code, 2), 'en')).toBe('Requests: read 2 times')
   }
 })
 
@@ -46,4 +47,6 @@ it('renders a reads item as a summary and anything else as an entry', () => {
   expect(activityItemText(en, write('account', 'changed'), 'en')).toBe('Account: changed')
   const future = { ...write('account', 'changed'), type: 'bulk' } as unknown as AppActivityItemDto
   expect(activityItemText(en, future, 'en')).toBe('Account: changed')
+  const futureVerb = { ...write('account', 'future_verb'), type: 'bulk' } as unknown as AppActivityItemDto
+  expect(activityItemText(en, futureVerb, 'en')).toBe('Account: changed')
 })

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
@@ -117,6 +117,49 @@ it('offline shows neither the filter nor cached entries', async () => {
   await waitFor(() => expect(screen.getByTestId('offline-unavailable')).toBeInTheDocument())
   expect(screen.queryByText('Transaction: added')).toBeNull()
   expect(screen.queryByRole('combobox')).toBeNull()
+})
+
+it('another tab signing in as someone else replaces the list and the select, open options included', async () => {
+  renderPage('/settings/apps/activity')
+  expect(await screen.findByText('Transaction: added')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('combobox', { name: 'App' }))
+  expect(await screen.findByRole('option', { name: 'Planner' })).toBeInTheDocument()
+
+  localStorage.setItem('token', 't2')
+  localStorage.setItem('sessionUserId', 'u2')
+  act(() => window.dispatchEvent(new StorageEvent('storage', { key: 'token', storageArea: localStorage })))
+
+  expect(screen.getByText('You signed in or out in another tab.')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument()
+  expect(screen.queryByRole('combobox')).toBeNull()
+  expect(screen.queryByRole('option')).toBeNull()
+  for (const text of ['Transaction', 'Notes', 'Planner', 'All apps']) {
+    expect(document.body).not.toHaveTextContent(text)
+  }
+})
+
+it('a valid ?app= shows no app in the select until the options arrive', async () => {
+  let resolve: (dto: AppActivityListDto) => void = () => {}
+  list.mockImplementation(() => new Promise((r) => { resolve = r }))
+  renderPage(`/settings/apps/activity?app=${OTHER}`)
+  const select = await screen.findByRole('combobox', { name: 'App' })
+  expect(select).toBeDisabled()
+  expect(select).not.toHaveTextContent('All apps')
+  expect(select).toHaveTextContent('')
+
+  act(() => resolve(listFor(OTHER)))
+  await screen.findByText('Transaction: deleted')
+  expect(select).toBeEnabled()
+  expect(select).toHaveTextContent('Planner')
+})
+
+it('a ?app= whose first page failed settles on All apps so the filter can be cleared', async () => {
+  list.mockImplementation(() => Promise.reject(new Error('down')))
+  renderPage(`/settings/apps/activity?app=${OTHER}`)
+  expect(await screen.findByText("Activity couldn't be loaded.")).toBeInTheDocument()
+  const select = screen.getByRole('combobox', { name: 'App' })
+  expect(select).toBeEnabled()
+  expect(select).toHaveTextContent('All apps')
 })
 
 it('says apps are unavailable when the server has them off', () => {

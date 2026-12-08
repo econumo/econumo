@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react'
 import { setToken } from '@/lib/storage'
-import { useSessionSnapshot } from './sessionSnapshot'
+import { useSessionChangedSinceMount, useSessionSnapshot } from './sessionSnapshot'
 
 function storageEvent(key: string | null, storageArea: Storage = localStorage): void {
   window.dispatchEvent(new StorageEvent('storage', { key, storageArea }))
@@ -35,4 +35,20 @@ test('the snapshot keeps its identity while nothing changed', () => {
   act(() => storageEvent('other'))
   rerender()
   expect(result.current).toBe(first)
+})
+
+test('useSessionChangedSinceMount turns on for another session and stays on', () => {
+  setToken('t1', 'u1')
+  const { result } = renderHook(() => useSessionChangedSinceMount())
+  expect(result.current).toBe(false)
+  act(() => storageEvent('other'))
+  expect(result.current).toBe(false)
+
+  localStorage.setItem('token', 't2')
+  act(() => storageEvent('token'))
+  expect(result.current).toBe(true)
+
+  localStorage.setItem('token', 't1')
+  act(() => storageEvent('token'))
+  expect(result.current).toBe(true)
 })
