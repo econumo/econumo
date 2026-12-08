@@ -251,63 +251,39 @@ the exact tag and add only assets that are missing. The econumo.com release page
 update notice opens links both files once they exist. Once the direct downloads are
 public, the guide's "move to the store build" steps are for real users, not only testers.
 
-### 4. Analytics in store builds: one answer per installation, in a settings file
+### 4. Analytics in store builds: on, with a notice
 
-The Mac CI build is an official build and sends product analytics (hashed user id), on by
-default with a per-user opt-out. Apple 5.1.1(ii) asks for consent before collecting even
-anonymous usage data. The owner's decisions (2026-12-07): the store build asks first, and
-the answer lives in a desktop-only settings file that overrides the build's analytics
-switch.
+Owner's decision (2026-12-07, replacing the earlier opt-in question and settings file):
+store builds send product analytics like every official build does today, on by default
+with each user's own switch in Settings to turn it off.
 
-- **The file.** `settings.json` in the data folder, read and written only by the desktop
-  app (the server never reads it; server mode does not know it exists). One key in this
-  step, `analytics`: `on`, `off`, or absent. Step 2 keeps its local/cloud choice in the
-  same file.
-- **What it overrides.** A build may send analytics only when it is stamped on
-  (`version.Analytics`, served to the SPA as `PRODUCT_ANALYTICS`). The desktop app now
-  serves `PRODUCT_ANALYTICS` as: stamped on AND the file allows it. In the store channels
-  (`mas`, `msstore`) an absent key means off; in the `direct` channel an absent key means
-  the stamp decides, as today, and `off` in the file switches it off. With
-  `PRODUCT_ANALYTICS` off the SPA already loads no collector, queues nothing and sets no
-  id (that is how every unofficial build behaves today). The builder still proves it for
-  this use: with the switch off nothing is loaded, queued, identified or sent, including
-  for a session restored at launch, and after a change from yes to no nothing queued
-  earlier is released.
-- **The question.** In a store build whose file has no answer, the window asks once, before
-  the user list: what is shared (which screens and actions are used, a stable hashed
-  account id and an id of this database, never amounts, names or anything typed), with whom,
-  that it can be changed in Settings, and two equal buttons, share or don't. The answer is
-  written through a new desktop route (behind the per-launch key, like the other
-  `/api/v1/desktop/*` routes; no user exists yet at first launch). The server builds the
-  runtime config once per start today, so the write also refreshes the served
-  `PRODUCT_ANALYTICS` before it is acknowledged, and the window then reloads. It is one
-  answer for the computer, given by whoever sets the app up (owner's decision; see Known
-  disagreements).
-- **The file's rules.** Only the running app (the process holding the data folder's lock)
-  writes it, atomically. A missing, unreadable or malformed file is "no answer", so a store
-  build stays silent. A failed save is shown and changes nothing. The CLI and the MCP
-  relay neither ask nor send.
-- **Changing it.** Settings in a store build shows "Share usage data from this computer",
-  which rewrites the file. Each user's own analytics switch stays as it is and still opts
-  that user out while the computer's answer is yes.
-- **Stamps.** Both store builds are stamped with analytics on, so a yes can send.
+- Both store builds are stamped with analytics on (`version.Analytics`). No new consent
+  record, no settings file, no change to the client's gating.
+- **Notice.** The screen that creates a user carries one line: Econumo shares anonymous
+  usage data to improve the app, it can be turned off in Settings, with a link to the
+  privacy policy. Creating the user is the agreement; the Settings switch withdraws it.
+  This is my call, to have something to point at: Apple 5.1.1(ii) says apps that collect
+  usage data "must secure user consent", even for anonymous data, and must give an easy
+  way to withdraw it. It does not say the consent must be a dialog (text read through a
+  summarised copy of the page, not verified word for word). The system "Allow tracking"
+  prompt is about tracking people across other companies' apps for advertising, which
+  Econumo does not do.
+- **Risk accepted.** A reviewer may still ask for an explicit question; the fallback is a
+  one-time question per computer. Microsoft 10.5.2 asks for express permission before
+  personal information goes to an outside service; the position is that a hashed id and
+  screen names are not personal information.
 - **The collector's script** keeps loading from its URL, as on the web. Apple 2.4.5(iv)
   forbids downloading code that adds functionality or significantly changes the app; a web
   view running a page's scripts is ordinary web content, and step 2's cloud window depends
-  on the same reading. Whether App Review shares it is not verified; the review notes
-  mention the script.
-- **Deleting a user** does not erase that user's analytics records (owner's decision,
-  2026-12-07). Apple 5.1.1(v) is about the account and its data in the app; the collector
-  holds only a hash of an id that no longer exists once the user is deleted.
+  on the same reading. Whether App Review shares it is not verified.
+- **Deleting a user** does not erase that user's analytics records.
 - **Privacy label.** At least a user id and product interaction, used for analytics and
-  linked to the user (a stable account hash is not anonymous in Apple's terms). Microsoft
-  10.5.2 asks for the purpose, the recipients, express permission and a way to withdraw,
-  which the question and the Settings switch give. The label is filled in after checking
-  everything else the build can send: the feedback form posts its text and an optional
-  email on its own, and SimpleFIN talks to the user's bridge. The privacy policy is linked
-  in the listing and reachable in the app. The review notes give an offline walkthrough
-  with sample data and explain why a local user has an email and that a bank connection is
-  optional.
+  linked to the user (a stable account hash is not anonymous in Apple's terms). It is
+  filled in after checking everything else the build can send: the feedback form posts its
+  text and an optional email on its own, and SimpleFIN talks to the user's bridge. The
+  privacy policy is linked in the listing and reachable in the app. The review notes give
+  an offline walkthrough with sample data and explain why a local user has an email and
+  that a bank connection is optional.
 
 ### 5. Guide and regression plan
 
@@ -318,7 +294,7 @@ is lost), the CLI paths, how
 updates arrive per channel, and the submission check-list (review notes text explaining the
 loopback listener and the offline walkthrough). `docs/regression-test-plan.md` gets the
 store-build items (first launch, export to Downloads, file import, relay, CLI recovery,
-update notice absent on `mas` and `msstore`, the analytics question and its Settings row).
+update notice absent on `mas` and `msstore`, the analytics notice on the create-user screen).
 
 ### 6. Deleting a local user
 
@@ -374,8 +350,7 @@ reset and the same route for `user:change-email`.
 
 - The exact make variables and workflow steps for the two Mac signing paths.
 - The manifest's details (logos, the alias declaration).
-- The wording of the analytics question and the Settings row, in all eleven languages; the
-  settings file's exact shape and its handling when unreadable (treated as no answer).
+- The wording of the analytics notice, in all eleven languages.
 - Where the channel reaches the SPA's update notice.
 - Test names; the Mac signature checks and the test-copy signing of the Windows package.
 
@@ -383,10 +358,9 @@ reset and the same route for `user:change-email`.
 
 Recorded so the owner decides with them in view; the design follows the owner.
 
-- **One answer per computer.** Codex reads Apple 5.1.1(ii) and Microsoft 10.5.2 as needing
-  each person's own yes, and would bind the yes to the user who gave it, leaving other
-  users silent until they opt in. The design keeps one answer per computer with a personal
-  opt-out per user.
+- **Analytics without a question.** Codex reads Apple 5.1.1(ii) and Microsoft 10.5.2 as
+  needing each person's own yes before anything is sent. The design sends by default with
+  a notice and a personal switch.
 - **Analytics after deleting a user.** Codex reads Apple's account-deletion guidance as
   covering records the developer holds about the account, analytics included, and notes a
   copied database reproduces the same hashed ids. The design does not erase them.
@@ -394,11 +368,10 @@ Recorded so the owner decides with them in view; the design follows the owner.
 ## Owner's answers (2026-12-07)
 
 1. Both developer accounts are individual accounts.
-2. Analytics in store builds: an opt-in question (decision 4).
+2. Analytics in store builds: first an opt-in question, then (same day) simply on, as in
+   every official build (decision 4).
 3. No Windows certificate: the Store build is MSIX, which the Store signs (decision 3).
 4. Attaching the dmg and the installer to GitHub releases is fine (decision 3a).
-5. The analytics answer is kept in a desktop-only settings file that overrides the build's
-   switch (decision 4).
 6. Uninstalling the Windows Store app deleting its data is acceptable (decision 3).
 7. The collector's script may keep loading from its URL, and deleting a user does not erase
    analytics records (decision 4).
