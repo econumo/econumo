@@ -348,8 +348,8 @@
     "language": {
       "menu_item": "Taal"
     },
-    "import_csv": {
-      "menu_item": "CSV importeren"
+    "import_file": {
+      "menu_item": "Bestand importeren"
     },
     "export_csv": {
       "menu_item": "CSV exporteren",
@@ -385,6 +385,10 @@
       "draft": {
         "message": "Onafgerond",
         "restore": "Herstellen"
+      },
+      "row_edit": {
+        "header": "Rij bewerken",
+        "new_mark": "Nieuw"
       },
       "form": {
         "date": {
@@ -445,15 +449,18 @@
         "choose": "Kies een bestand",
         "choose_another": "Kies een ander bestand",
         "drop_here": "of sleep het hierheen",
-        "hint": "Een spreadsheetbestand (CSV), tot 10 MB",
+        "hint": "Een CSV- of Excel-bestand (.xlsx), tot 10 MB",
         "ai_notice": "Om de kolommen te herkennen, stuurt Econumo de eerste regel van het bestand naar de AI.",
         "error": {
           "too_big": "Dit bestand is groter dan 10 MB",
+          "too_many_cells": "Deze spreadsheet is te groot om te importeren. Probeer een blad met minder rijen of kolommen.",
           "empty": "Dit bestand is leeg",
-          "unreadable": "Dit bestand kon niet als spreadsheet (CSV) worden gelezen"
+          "unreadable": "Dit bestand kon niet als spreadsheet (CSV of Excel) worden gelezen",
+          "unsupported": "Dit bestand kan niet worden gelezen. Kies een pdf, een foto (JPEG, PNG of WebP), een tekstbestand, een csv of een Excel-bestand."
         },
         "none": "Nog geen bestand",
-        "reading": "Uw bestand wordt gelezen…"
+        "reading": "Uw bestand wordt gelezen…",
+        "hint_statement": "CSV, Excel, PDF, een foto van een afschrift of een tekstbestand"
       },
       "account": {
         "skipped": "{count} regel heeft geen rekeningnaam en wordt overgeslagen | {count} regels hebben geen rekeningnaam en worden overgeslagen",
@@ -497,10 +504,18 @@
         "money_in": "Geld erin",
         "money_out": "Geld eruit",
         "separator_question": "Hoeveel is {example}?",
-        "spending": "Uitgaven staan er als: {example}",
-        "flip": "Tekens omdraaien",
+        "sign_question": "Hoe schrijft uw bestand uitgaven?",
+        "sign_minus": "Met een min",
+        "sign_plain": "Zonder min",
+        "sign_plain_hint": "(gebruikelijk op creditcardafschriften)",
+        "sign_example_both": "{spending} is een uitgave, {income} is een inkomst",
+        "sign_example_spending": "{spending} is een uitgave",
+        "sign_example_income": "{income} is een inkomst",
+        "sign_all_positive": "Alle bedragen in uw bestand zijn positief. Als het betalingen zijn, kies dan Zonder min.",
+        "sign_result": "Wordt geïmporteerd als:",
+        "sign_spending": "uitgave",
+        "sign_income": "inkomst",
         "mode": "Hoe bedragen worden weergegeven",
-        "flip_hint": "Zet aan als uw bank betalingen zonder min toont",
         "example_label": "Zo zien betalingen eruit",
         "choose": "Welke hiervan is het bedrag?",
         "choose_in": "Welke hiervan is geld erin?",
@@ -517,7 +532,10 @@
         "status_existing": "Uw bestaande categorie",
         "kind_expense": "uitgave",
         "kind_income": "inkomsten",
-        "kind_both": "inkomsten en uitgave"
+        "kind_both": "inkomsten en uitgave",
+        "ai_leave_empty": "Leeg laten",
+        "ai_match": "Aan mijn categorieën koppelen met AI",
+        "ai_create": "Nieuwe categorieën aanmaken als er geen past"
       },
       "description": {
         "none": "Het bestand heeft geen omschrijving",
@@ -532,7 +550,10 @@
         "left_out": "Begunstigden worden weggelaten. U kunt ze later toevoegen.",
         "found": "Begunstigden in uw bestand",
         "status_new": "Nieuwe begunstigde",
-        "status_existing": "Uw bestaande begunstigde"
+        "status_existing": "Uw bestaande begunstigde",
+        "ai_match": "Aan mijn begunstigden koppelen met AI",
+        "ai_create": "Nieuwe begunstigden aanmaken voor bekende handelaren",
+        "ai_column_hint": "De tekst van de kolom wordt aan uw begunstigden gekoppeld"
       },
       "extras": {
         "title": "Bevat uw bestand tags of labels?",
@@ -593,13 +614,33 @@
         "left_out": "Weggelaten",
         "row": "Regel {n}",
         "list": "Toe te voegen transacties",
-        "show_more": "Nog {count} regel tonen | Nog {count} regels tonen"
+        "show_more": "Nog {count} regel tonen | Nog {count} regels tonen",
+        "classifying_ai": "Categorieën en begunstigden zoeken met AI…",
+        "classifying_rules": "Categorieën en begunstigden zoeken met uw regels…",
+        "classifying_step": "({n} van {total})",
+        "classify_done": "Klaar",
+        "classify_failed": "Automatisch categoriseren is niet gelukt.",
+        "retry": "Opnieuw proberen",
+        "ai_limited": "AI pauzeert even na veel verzoeken. Uw regels zijn toegepast.",
+        "ai_failed": "AI kon deze keer niet categoriseren. Uw regels zijn toegepast.",
+        "ai_off": "Voor deze rekening wordt geen AI gebruikt. Uw regels zijn toegepast.",
+        "ai_off_payee_column": "Voor deze rekening wordt geen AI gebruikt. Uw regels zijn toegepast en de kolom met begunstigden wordt als namen van begunstigden geïmporteerd.",
+        "ai_capped": "{count} regel is niet door AI gecategoriseerd: het bestand bevat te veel verschillende handelaren. | {count} regels zijn niet door AI gecategoriseerd: het bestand bevat te veel verschillende handelaren.",
+        "filled": "Automatisch ingevuld: {list}",
+        "by_rules": "{count} door uw regels",
+        "by_ai": "{count} door AI",
+        "rule_mark": "Ingesteld door uw regel",
+        "import_anyway": "Toch importeren",
+        "skip_again": "Weer overslaan",
+        "edited": "Bewerkt",
+        "keep_account": "Rekening van deze regel behouden ({name})"
       },
       "skipped": {
         "no_date": "Geen leesbare datum",
         "no_amount": "Geen leesbaar bedrag",
         "no_account": "Geen rekeningnaam",
         "user_skipped": "Door u overgeslagen",
+        "rule_skipped": "Overgeslagen door uw regel",
         "unconfirmed": "Verstuurd, maar het antwoord ging verloren: controleer de rekening",
         "too_many_labels": "Meer dan 50 labels"
       },
@@ -643,13 +684,25 @@
         "from_account": "Van {name}",
         "from_accounts": "Van {name} en nog {count} rekening | Van {name} en nog {count} rekeningen",
         "nothing": "Geen",
-        "not_chosen_yet": "Nog niet gekozen"
+        "not_chosen_yet": "Nog niet gekozen",
+        "by_ai": "Gekoppeld met AI"
       },
       "from": "uit ‘{name}’",
       "change": "Wijzigen",
       "done": "Klaar",
       "names_more": "en nog {count}",
-      "status_left_out": "Weggelaten (gedeelde rekening)"
+      "status_left_out": "Weggelaten (gedeelde rekening)",
+      "statement": {
+        "title": "Dit afschrift met AI lezen?",
+        "body": "Econumo kan dit bestand niet rechtstreeks lezen. Het kan het naar de AI-dienst sturen die op deze server is ingesteld, die er een lijst transacties van maakt die u kunt controleren. De AI ziet het hele bestand, inclusief bedragen, datums, omschrijvingen en alle namen of rekeningnummers die erin staan. Econumo slaat niets op totdat u op Importeren drukt.",
+        "confirm": "Met AI lezen",
+        "cancel": "Annuleren",
+        "incomplete": "Dit afschrift was te lang om volledig te lezen. Alleen de eerste transactie is gelezen; importeer de rest vanuit een korter bestand. | Dit afschrift was te lang om volledig te lezen. Alleen de eerste {count} transacties zijn gelezen; importeer de rest vanuit een korter bestand.",
+        "currency_mismatch": "Dit afschrift is in {statement}; de rekening is in {account}. Bedragen worden ongewijzigd geïmporteerd.",
+        "column_date": "Datum",
+        "column_description": "Omschrijving",
+        "column_amount": "Bedrag"
+      }
     },
     "import_result": {
       "success_title": "Import voltooid",
@@ -1540,18 +1593,18 @@
             "info_never": "Nooit verstuurd: bedragen, saldi, budgetplannen, datums, notities of omschrijvingen, uw naam of e-mailadres.",
             "info_imports_shared": "Regels voorstellen en Automatisch categoriseren gebruiken dezelfde AI-verzoeken; staan beide uit, dan worden die niet gedaan.",
             "suggest_rules_info": "Stelt een importregel voor voor een handelaar van wie de geïmporteerde transacties geen categorie hebben. Er verandert niets tot u de regel opslaat.",
-            "suggest_fill_info": "Vult de categorie en begunstigde in van nieuwe geïmporteerde transacties die geen regel heeft gecategoriseerd.",
+            "suggest_fill_info": "Vult de categorie en begunstigde in van nieuwe geïmporteerde transacties die geen regel heeft gecategoriseerd, en van regels die u uit een bestand importeert.",
             "suggest_icons_label": "Pictogrammen voorstellen",
             "suggest_icons_info": "Kiest een pictogram voor een categorie, rekening of envelop die u zonder pictogram toevoegt of importeert, en stelt er een voor terwijl u de naam typt. Een pictogram dat u hebt gekozen, wordt nooit gewijzigd.",
             "info_icon_name": "de naam van de categorie, rekening of envelop",
             "info_icon_type": "het type van een categorie: inkomsten of uitgave",
             "info_icon_currency": "de valuta van een rekening",
             "import_files_label": "Importbestanden analyseren",
-            "import_files_info": "Herkent de kolommen van een bestand dat u importeert (datum, bedrag, begunstigde enzovoort), zodat u ze niet met de hand hoeft te koppelen. Ook het lezen van pdf-afschriften zal deze schakelaar gebruiken.",
+            "import_files_info": "Herkent de kolommen van een bestand dat u importeert (datum, bedrag, begunstigde enzovoort), zodat u ze niet met de hand hoeft te koppelen. Hiermee kunt u ook een pdf-, foto- of tekstafschrift door AI laten lezen; per bestand wordt het u gevraagd.",
             "info_import_files_row": "de eerste regel van het bestand: de kolomnamen of, als het die niet heeft, de tekstcellen van de eerste transactie",
             "info_import_files_types": "wat voor waarden elke kolom bevat (datums, getallen, tekst of niets) en of de getallen negatieve bevatten",
             "info_language": "uw taal",
-            "info_import_files_never": "Nooit verstuurd: de andere regels van het bestand, bedragen, saldi, uw naam of e-mailadres.",
+            "info_import_files_never": "Het herkennen van kolommen verstuurt nooit de andere regels van het bestand, bedragen, saldi, uw naam of e-mailadres. Een afschrift dat u door AI laat lezen, wordt volledig verstuurd, pas nadat u het bevestigt.",
             "suggest_fill_info_new_payee": "Als de handelaar een bekend merk is waarvoor u nog geen begunstigde hebt, wordt er een nieuwe begunstigde aangemaakt.",
             "suggest_rules_info_new_payee": "Een voorgestelde regel kan een nieuwe begunstigde voorstellen voor een bekend merk; die wordt pas aangemaakt wanneer u de regel opslaat."
           }
@@ -1730,11 +1783,11 @@
     },
     "import_step": {
       "heading": "Neem uw geschiedenis mee",
-      "text": "Hebt u een CSV-export van uw bank of een andere app? Die maakt rekeningen, categorieën en transacties in één keer aan.",
-      "choose": "Kies een CSV-bestand",
+      "text": "Hebt u een export van uw bank of een andere app? Importeer die om rekeningen, categorieën en transacties in één keer aan te maken.",
+      "choose": "Uw gegevens importeren",
       "no_file": "Ik heb er geen",
       "drop_here": "of sleep het hierheen",
-      "not_csv": "Hier kunnen alleen CSV-bestanden worden geïmporteerd."
+      "not_csv": "Hier kunnen alleen CSV- en Excel-bestanden (.xlsx) worden geïmporteerd."
     },
     "install_step": {
       "heading": "Econumo altijd binnen handbereik",
@@ -3103,7 +3156,10 @@
       "account_deleted": "Deze rekening is verwijderd.",
       "category_type_mismatch": "Het categorietype moet overeenkomen met het transactietype.",
       "day_changed": "Deze dag is intussen gewijzigd. Vernieuw en probeer het opnieuw.",
-      "cannot_move": "Deze transactie kan niet naar een andere dag worden verplaatst."
+      "cannot_move": "Deze transactie kan niet naar een andere dag worden verplaatst.",
+      "statement_unavailable": "Afschriften lezen met AI is niet beschikbaar.",
+      "statement_unreadable": "Het afschrift kon niet worden gelezen. Probeer een ander bestand of voer de transacties op een andere manier in.",
+      "statement_unsupported": "Dit bestandstype wordt niet ondersteund. Gebruik een pdf, een afbeelding (JPEG, PNG, WebP) of een tekstbestand."
     },
     "recurring": {
       "completed": "Deze terugkerende transactie is beëindigd.",

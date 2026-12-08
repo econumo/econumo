@@ -666,6 +666,91 @@ definitions:
       accessUrl:
         type: string
     type: object
+  model.ClassifyEntity:
+    properties:
+      by:
+        type: string
+      id:
+        type: string
+      isNew:
+        type: boolean
+      name:
+        type: string
+    type: object
+  model.ClassifyOptions:
+    properties:
+      aiCategories:
+        type: boolean
+      aiPayees:
+        type: boolean
+      newCategories:
+        type: boolean
+      newPayees:
+        type: boolean
+    type: object
+  model.ClassifyRef:
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+    type: object
+  model.ClassifyRowInput:
+    properties:
+      key:
+        type: string
+      payee:
+        type: string
+      text:
+        type: string
+      type:
+        type: string
+    type: object
+  model.ClassifyRowResult:
+    properties:
+      category:
+        $ref: '#/definitions/model.ClassifyEntity'
+      key:
+        type: string
+      labels:
+        items:
+          $ref: '#/definitions/model.ClassifyRef'
+        type: array
+      payee:
+        $ref: '#/definitions/model.ClassifyEntity'
+      skip:
+        type: boolean
+      skipRuleId:
+        type: string
+      tag:
+        $ref: '#/definitions/model.ClassifyRef'
+    type: object
+  model.ClassifyRowsRequest:
+    properties:
+      accountId:
+        type: string
+      options:
+        $ref: '#/definitions/model.ClassifyOptions'
+      rows:
+        items:
+          $ref: '#/definitions/model.ClassifyRowInput'
+        type: array
+      runId:
+        type: string
+    type: object
+  model.ClassifyRowsResult:
+    properties:
+      aiCapped:
+        type: integer
+      aiSkipped:
+        type: string
+      canCreate:
+        type: boolean
+      rows:
+        items:
+          $ref: '#/definitions/model.ClassifyRowResult'
+        type: array
+    type: object
   model.CloneBudgetRequest:
     properties:
       id:
@@ -3350,6 +3435,19 @@ definitions:
         type: string
       p256dh:
         type: string
+    type: object
+  model.ReadStatementResult:
+    properties:
+      complete:
+        type: integer
+      currency:
+        type: string
+      rows:
+        items:
+          items:
+            type: string
+          type: array
+        type: array
     type: object
   model.ReconcileDebtRequest:
     properties:
@@ -8987,6 +9085,60 @@ paths:
       summary: Claim a SimpleFIN setup token
       tags:
       - Import
+  /api/v1/import/classify-rows:
+    post:
+      consumes:
+      - application/json
+      description: 'Answers, for each row, whether the account owner''s import rules
+        skip it and which category, payee, tag and labels they or (when the caller
+        opted in and AI is on) the AI assign. POST because the rows travel in the
+        body. Sends only the sanitized merchant text, type and the owner''s names
+        to the AI provider; AI never fails the request: data.aiSkipped says why it
+        was not used.'
+      parameters:
+      - description: Rows and options
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.ClassifyRowsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.ClassifyRowsResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Classify the rows of a file import
+      tags:
+      - Import
   /api/v1/import/create-rule:
     post:
       consumes:
@@ -13377,6 +13529,13 @@ paths:
       - multipart/form-data
       description: Imports transactions from an uploaded CSV using a field mapping
         (JSON) and optional per-import overrides; find-or-creates accounts/categories/payees/tags/labels.
+        The mapping may also name columns holding ids (categoryId, payeeId, tagId,
+        labelIds comma-joined) of the owner's existing entities; an id wins over the
+        name column and one that does not resolve leaves the field empty. A labelIds
+        cell and a labels name cell on one row are merged. A mapped accountId column
+        names the destination account of its row, winning over the account name column
+        and the accountId override; an id the caller cannot write to, or a deleted
+        account, fails that row with "Account not found for provided accountId".
       parameters:
       - description: CSV file
         in: formData
@@ -13502,6 +13661,58 @@ paths:
       security:
       - Bearer: []
       summary: Move a transaction within or between days
+      tags:
+      - Transaction
+  /api/v1/transaction/read-statement:
+    post:
+      consumes:
+      - multipart/form-data
+      description: 'Sends the WHOLE uploaded file (PDF, image or text) to the server''s
+        AI provider, only at the caller''s explicit request, and returns the rows
+        it read as data = {rows: [[date, description, amount]], currency, complete}.
+        Nothing of the file is stored. Unavailable when AI is off or the caller opted
+        out of AI.'
+      parameters:
+      - description: Statement file (PDF, JPEG, PNG, WebP or text), up to 10 MiB
+        in: formData
+        name: file
+        required: true
+        type: file
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.ReadStatementResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Read a bank statement file into transaction rows with AI
       tags:
       - Transaction
   /api/v1/transaction/suggest-import-columns:

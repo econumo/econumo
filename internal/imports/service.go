@@ -35,6 +35,7 @@ type Service struct {
 	// imports landing together cannot each open a suggestion for the same
 	// merchant.
 	suggestLocks ownerLocks
+	classifyRuns classifyRuns
 }
 
 func NewService(repo Repository, accounts AccountReader, converter CurrencyConverter, txns TransactionWriter, lister TransactionLister, entities ClassificationLister, limiter AttemptLimiter, tx port.TxRunner, clk port.Clock, cfg MatcherConfig) *Service {

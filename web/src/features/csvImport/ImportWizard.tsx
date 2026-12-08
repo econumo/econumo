@@ -21,7 +21,16 @@ import { profileColumns, type ColumnProfile } from './columns'
 import { withAccountCurrencies } from './fileCurrency'
 import { applyAiGuess, initialAnswers, isEconumoExport, redetectFormats } from './guess'
 import { readCsvFile, type ParsedFile } from './parse'
-import { buildUpload, prepareRows, pruneFixes, type RowFix, type StepId, type WizardAnswers } from './prepare'
+import { readXlsxFile } from './xlsx'
+import { prepareStatementUpload, readsAsTable, routeFile, STATEMENT_ACCEPT, TABLE_ACCEPT, statementAnswers, statementKind, statementToParsed, type StatementInfo } from './statement'
+import { StatementConsent } from './StatementConsent'
+import { useStatementRead } from './useStatementRead'
+import { useStatementsOffered } from './useStatementsOffered'
+import { buildUpload, countsAsFailed, prepareRows, pruneFixes, withoutEdits, type RowFix, type StepId, type WizardAnswers } from './prepare'
+import { countBucket, filledCounts } from './classify'
+import { useClassify } from './useClassify'
+import { useRowOwner } from './ownerLists'
+import { reownEdits } from './rowEdit'
 import { newAccountIconSuggester } from '@/features/iconSuggestion/newAccount'
 import { ensureAccounts, mergeRetry, runChunks, type ImportResult } from './upload'
 import { stepSummary } from './stepSummary'
@@ -30,6 +39,7 @@ import { WizardShell, type ShellStep } from './WizardShell'
 import {
   claimPicked,
   distinctNames,
+  goesToImportAccount,
   hasGuess,
   makesAccount,
   missingAnswer,
@@ -66,6 +76,7 @@ interface LoadedFile {
   file: ParsedFile
   fileName: string
   profiles: ColumnProfile[]
+  statement?: StatementInfo
 }
 
 const STEP_BODIES: Record<Exclude<StepId, 'file'>, ComponentType<StepBodyProps>> = {
@@ -126,9 +137,21 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
   const madeFolder = useRef<string | null>(null)
   // what the last import sent and got back: "Try the rest again" re-sends its failed chunks
   const lastRun = useRef<{ upload: Upload; result: ImportResult } | null>(null)
+  const statementsOffered = useStatementsOffered()
+  const statement = useStatementRead(statementsOffered, (dto, picked) => {
+    const info: StatementInfo = { kind: picked.kind, currency: dto.currency, complete: dto.complete === 1, rows: dto.rows.length }
+    const parsed = statementToParsed(dto, {
+      date: t('transactions.import_wizard.statement.column_date'),
+      description: t('transactions.import_wizard.statement.column_description'),
+      amount: t('transactions.import_wizard.statement.column_amount'),
+    })
+    setLoaded({ file: parsed, fileName: picked.name, profiles: profileColumns(parsed), statement: info })
+    trackEvent(METRICS.TRANSACTION_IMPORT_STATEMENT_READ, { kind: info.kind, complete: info.complete })
+  })
 
   const reset = () => {
     readToken.current++
+    statement.clear()
     setLoaded(null)
     setFileError(null)
     setAnswersState(null)
@@ -149,8 +172,45 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
     // picking the file again is how the user tries again after the accounts failed to load
     if (accountsQuery.isError) void accountsQuery.refetch()
     const token = readToken.current
+    const route = routeFile(picked)
+    // a workbook is read here, AI or not, online or not, and goes on exactly like a CSV
+    if (route === 'xlsx') {
+      const parsed = await readXlsxFile(picked)
+      if (token !== readToken.current) return
+      if ('error' in parsed) {
+        setFileError(parsed.error)
+        return
+      }
+      setLoaded({ file: parsed, fileName: picked.name, profiles: profileColumns(parsed) })
+      trackEvent(METRICS.TRANSACTION_IMPORT_XLSX_READ)
+      return
+    }
+    const kind = route === 'statement' ? statementKind(picked) : null
+    const offerStatement = async (readKind: StatementInfo['kind']) => {
+      const prepared = await prepareStatementUpload(picked)
+      if (token !== readToken.current) return
+      if ('error' in prepared) {
+        setFileError(prepared.error)
+        return
+      }
+      statement.offer({ file: prepared, name: picked.name, kind: readKind })
+    }
+    // a PDF or an image never goes through the CSV reader: nothing of it may reach the column guess
+    if (kind === 'pdf' || kind === 'image') {
+      if (!statementsOffered) setFileError('unreadable')
+      else await offerStatement(kind)
+      return
+    }
     const parsed = await readCsvFile(picked)
     if (token !== readToken.current) return
+    // a text file that is not a real table is a statement for the AI, and must not reach the column guess
+    // a blank file is empty; a one-record file is not a table either and goes to the AI
+    const blank = 'error' in parsed && parsed.error === 'empty' && (await picked.text()).trim() === ''
+    if (token !== readToken.current) return
+    if (kind === 'text' && statementsOffered && ('error' in parsed ? !blank : !readsAsTable(parsed))) {
+      await offerStatement(kind)
+      return
+    }
     if ('error' in parsed) {
       setFileError(parsed.error)
       return
@@ -177,7 +237,7 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
   const accountsFailed = accountsQuery.data === undefined && accountsQuery.isError
   const isExport = loaded !== null && isEconumoExport(loaded.file)
   // once per file: a reconnect after the steps opened asks nothing again
-  const asksAi = open && loaded !== null && answers === null && !isExport && ready && online && isAiEnabled() && userAiImportFilesActive(user)
+  const asksAi = open && loaded !== null && !loaded.statement && answers === null && !isExport && ready && online && isAiEnabled() && userAiImportFilesActive(user)
   const aiRoles = useColumnGuess(asksAi ? loaded.profiles : null)
   // The AI's roles are the only assignment a bank statement gets, so the File step waits for them
   // (capped) and every step opens with its final answers: none flips under the user.
@@ -191,8 +251,9 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
       locale: navigator.language,
       currencies: currenciesQuery.data ?? [],
     })
-    const guessed = aiRoles ? applyAiGuess(start, aiRoles, loaded.file, navigator.language, new Set()) : start
-    if (JSON.stringify(guessed) !== JSON.stringify(start)) trackEvent(METRICS.TRANSACTION_IMPORT_AI_GUESS)
+    const base = loaded.statement ? statementAnswers(start, loaded.statement, currenciesQuery.data ?? []) : start
+    const guessed = aiRoles ? applyAiGuess(base, aiRoles, loaded.file, navigator.language, new Set()) : base
+    if (JSON.stringify(guessed) !== JSON.stringify(base)) trackEvent(METRICS.TRANSACTION_IMPORT_AI_GUESS)
     setAnswersState(releaseTakenExtras(guessed))
     const exported = isEconumoExport(loaded.file)
     setStep(exported ? 'preview' : 'account')
@@ -235,13 +296,59 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
     if (loaded && answers) setFixes((prev) => pruneFixes(loaded.file, answers, prev))
   }, [loaded, answers])
 
-  const rows = useMemo(() => (loaded && answers ? prepareRows(loaded.file, answers, fixes) : []), [loaded, answers, fixes])
+  // an edit's existing names belong to the owner they were picked from: an Account answer that
+  // gives the row another owner leaves only its new names
+  const ownerOfRow = useRowOwner(answers)
+  // what the file says under the answers: the steps before Check show it, without the user's row edits
+  const fileRows = useMemo(() => (loaded && answers ? prepareRows(loaded.file, answers, withoutEdits(fixes)) : []), [loaded, answers, fixes])
+  // asked when Check is open, so nothing of the file goes to the server before the user has seen the
+  // options; off Check an answer that still matches stays, so every count agrees with Check
+  // a closed wizard asks nothing and stops what it sent (the dialog stays mounted while closed)
+  const classify = useClassify(open ? (loaded?.file ?? null) : null, answers, fixes, step !== 'preview')
+  const ownersKnown = user !== undefined && accountsQuery.data !== undefined
+  useEffect(() => {
+    if (!ownersKnown) return
+    const byRow = new Map(fileRows.map((row) => [row.fileRow, row]))
+    setFixes((prev) =>
+      reownEdits(prev, (fileRow) => {
+        const row = byRow.get(fileRow)
+        return row ? ownerOfRow(row).ownerId : undefined
+      }),
+    )
+  }, [fileRows, ownerOfRow, ownersKnown])
+  // what Check shows and the upload sends, from the same classification
+  const rows = useMemo(() => (loaded && answers ? prepareRows(loaded.file, answers, fixes, classify.overlay) : []), [loaded, answers, fixes, classify.overlay])
+  // once per run, on its first full answer: a fixed row asked later is not a new classification
+  const tracked = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    const data = classify.data
+    if (!data || classify.status !== 'done' || tracked.current === classify.runId) return
+    tracked.current = classify.runId
+    const counts = filledCounts(rows)
+    const asked = classify.overlay !== undefined && (classify.overlay.ai.categories || classify.overlay.ai.payees)
+    trackEvent(METRICS.TRANSACTION_IMPORT_CLASSIFY, {
+      rules: counts.rules > 0 || rows.some((row) => row.reason === 'rule_skipped'),
+      ai: asked && data.aiSkipped === '',
+      rulesCount: countBucket(counts.rules),
+      aiCount: countBucket(counts.ai),
+    })
+  }, [classify.data, classify.status, classify.runId, classify.overlay, rows])
   const steps = visibleSteps(answers, loaded?.profiles ?? [], step)
   const position = steps.indexOf(step)
   const listed = steps.filter((s): s is Exclude<StepId, 'file'> => s !== 'file')
 
   const state: LoadedWizardState | null =
-    loaded && answers ? { ...loaded, answers, touched, fixes, rows, isExport } : null
+    loaded && answers
+      ? {
+          ...loaded,
+          answers,
+          touched,
+          fixes,
+          rows: step === 'preview' ? rows : fileRows,
+          isExport,
+          classify: classify.offered.rules ? classify : undefined,
+        }
+      : null
 
   const leaveStep = () => {
     if (visited.has(step)) return
@@ -262,6 +369,8 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
 
   const dismiss = () => {
     if (importing) return
+    readToken.current++
+    statement.clear()
     trackEvent(METRICS.TRANSACTION_IMPORT_CLOSE, { step })
     onClose()
   }
@@ -278,6 +387,8 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
     state !== null &&
     online &&
     !importing &&
+    // the rows must be the ones the current classification gives
+    classify.status !== 'loading' &&
     !(newAccount && foldersQuery.isPending) &&
     importCount > 0 &&
     !(['account', 'date', 'amount'] as const).some((s) => missingAnswer(s, state.answers))
@@ -323,7 +434,7 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
       }
     }
     const existing = new Set(writableAccounts(accountList, user?.id).map((a) => nameKey(a.name)))
-    const importedNames = new Set(rows.flatMap((row) => (row.status === 'ok' && row.account ? [nameKey(row.account)] : [])))
+    const importedNames = new Set(rows.flatMap((row) => (goesToImportAccount(row) && row.account ? [nameKey(row.account)] : [])))
     // only accounts the imported rows name: a name found only on left-out rows makes none
     const names =
       current.account?.kind === 'column'
@@ -339,7 +450,10 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
         folderId = madeFolder.current
       }
       const iconFor = newAccountIconSuggester(queryClient, (id) => currencyList.find((c) => c.id === id)?.code ?? null)
-      accountId = (await ensureAccounts(current, created.current, existing, names, folderId, iconFor)).accountId
+      // every row moved to an existing account: the new account would stay empty
+      if (current.account?.kind !== 'new' || rows.some(goesToImportAccount)) {
+        accountId = (await ensureAccounts(current, created.current, existing, names, folderId, iconFor)).accountId
+      }
     } catch (error) {
       trackEvent(METRICS.TRANSACTION_IMPORT_FAIL, { failed: importCount })
       setImportError(apiErrorMessage(error))
@@ -356,7 +470,7 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
     try {
       const upload = buildUpload(rows, current)
       if (accountId) upload.fields.accountId = accountId
-      const skipped = rows.filter((row) => row.status === 'skipped' && row.reason !== 'user_skipped')
+      const skipped = rows.filter(countsAsFailed)
       const result = await runChunks(upload, importTransactionList, { skipped, onProgress: (done, total) => setProgress({ done, total }) })
       reportRun(result)
       lastRun.current = { upload, result }
@@ -403,7 +517,8 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
             ? t('transactions.import_wizard.summary.not_chosen_yet')
             : stepSummary(id, {
                 answers: state.answers,
-                rows,
+                rows: id === 'preview' ? rows : fileRows,
+                ai: classify.overlay?.ai,
                 account: (accountId) => {
                   const found = allAccounts.find((a) => a.id === accountId)
                   return found ? { name: found.name, code: found.currency.code } : null
@@ -497,7 +612,29 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
           />
         </fieldset>
       ) : (
-        <FileStep fileName={loaded?.fileName ?? null} reading={loaded !== null && answers === null && !accountsFailed} error={fileError} aiNotice={online && !isExport && isAiEnabled() && userAiImportFilesActive(user)} onFile={(f) => void handleFile(f)} />
+        <>
+          <FileStep
+            fileName={loaded?.fileName ?? (statement.reading ? statement.pending?.name : null) ?? null}
+            reading={statement.reading || (loaded !== null && answers === null && !accountsFailed)}
+            error={fileError}
+            serverError={statement.error}
+            aiNotice={online && !isExport && statement.pending === null && !loaded?.statement && isAiEnabled() && userAiImportFilesActive(user)}
+            accept={statementsOffered ? STATEMENT_ACCEPT : TABLE_ACCEPT}
+            statements={statementsOffered}
+            onCancelReading={statement.reading ? reset : undefined}
+            onFile={(f) => void handleFile(f)}
+          />
+          <StatementConsent
+            open={open && statement.pending !== null && !statement.reading}
+            fileName={statement.pending?.name ?? ''}
+            eligible={statementsOffered}
+            onCancel={() => {
+              trackEvent(METRICS.TRANSACTION_IMPORT_STATEMENT_DECLINED)
+              reset()
+            }}
+            onConfirm={() => void statement.confirm()}
+          />
+        </>
       )}
     </WizardShell>
   )

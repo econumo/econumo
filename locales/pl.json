@@ -348,8 +348,8 @@
     "language": {
       "menu_item": "Język"
     },
-    "import_csv": {
-      "menu_item": "Import CSV"
+    "import_file": {
+      "menu_item": "Import pliku"
     },
     "export_csv": {
       "menu_item": "Eksport CSV",
@@ -385,6 +385,10 @@
       "draft": {
         "message": "Niedokończona",
         "restore": "Przywróć"
+      },
+      "row_edit": {
+        "header": "Edytuj wiersz",
+        "new_mark": "Nowe"
       },
       "form": {
         "date": {
@@ -445,15 +449,18 @@
         "choose": "Wybierz plik",
         "choose_another": "Wybierz inny plik",
         "drop_here": "lub upuść go tutaj",
-        "hint": "Plik arkusza kalkulacyjnego (CSV), do 10 MB",
+        "hint": "Plik CSV lub Excel (.xlsx), do 10 MB",
         "ai_notice": "Aby rozpoznać kolumny, Econumo wysyła pierwszy wiersz pliku do AI.",
         "error": {
           "too_big": "Ten plik jest większy niż 10 MB",
+          "too_many_cells": "Ten arkusz kalkulacyjny jest za duży do importu. Spróbuj arkusza z mniejszą liczbą wierszy lub kolumn.",
           "empty": "Ten plik jest pusty",
-          "unreadable": "Nie udało się odczytać tego pliku jako arkusza kalkulacyjnego (CSV)"
+          "unreadable": "Nie udało się odczytać tego pliku jako arkusza kalkulacyjnego (CSV lub Excel)",
+          "unsupported": "Nie można odczytać tego pliku. Wybierz plik PDF, zdjęcie (JPEG, PNG lub WebP), plik tekstowy, CSV lub Excel."
         },
         "none": "Brak pliku",
-        "reading": "Czytanie pliku…"
+        "reading": "Czytanie pliku…",
+        "hint_statement": "CSV, Excel, PDF, zdjęcie wyciągu lub plik tekstowy"
       },
       "account": {
         "skipped": "{count} wiersz nie ma nazwy konta i zostanie pominięty | {count} wiersze nie mają nazwy konta i zostaną pominięte | {count} wierszy nie ma nazwy konta i zostanie pominiętych",
@@ -497,10 +504,18 @@
         "money_in": "Wpływy",
         "money_out": "Wydatki",
         "separator_question": "Ile to jest {example}?",
-        "spending": "Wydatki wyglądają tak: {example}",
-        "flip": "Odwróć znaki",
+        "sign_question": "Jak Twój plik zapisuje wydatki?",
+        "sign_minus": "Z minusem",
+        "sign_plain": "Bez minusa",
+        "sign_plain_hint": "(typowe dla wyciągów z karty kredytowej)",
+        "sign_example_both": "{spending} to wydatek, {income} to wpływ",
+        "sign_example_spending": "{spending} to wydatek",
+        "sign_example_income": "{income} to wpływ",
+        "sign_all_positive": "Wszystkie kwoty w pliku są dodatnie. Jeśli to płatności, wybierz Bez minusa.",
+        "sign_result": "Zostanie zaimportowane jako:",
+        "sign_spending": "wydatek",
+        "sign_income": "wpływ",
         "mode": "Jak pokazane są kwoty",
-        "flip_hint": "Włącz, jeśli bank pokazuje płatności bez minusa",
         "example_label": "Tak będą wyglądać płatności",
         "choose": "Które z nich to kwota?",
         "choose_in": "Które z nich to wpływy?",
@@ -517,7 +532,10 @@
         "status_existing": "Twoja istniejąca kategoria",
         "kind_expense": "wydatek",
         "kind_income": "przychód",
-        "kind_both": "przychód i wydatek"
+        "kind_both": "przychód i wydatek",
+        "ai_leave_empty": "Zostaw puste",
+        "ai_match": "Dopasuj do moich kategorii za pomocą AI",
+        "ai_create": "Twórz nowe kategorie, gdy żadna nie pasuje"
       },
       "description": {
         "none": "Plik nie ma opisu",
@@ -532,7 +550,10 @@
         "left_out": "Odbiorcy zostaną pominięci. Możesz ich dodać później.",
         "found": "Odbiorcy w Twoim pliku",
         "status_new": "Nowy odbiorca",
-        "status_existing": "Twój istniejący odbiorca"
+        "status_existing": "Twój istniejący odbiorca",
+        "ai_match": "Dopasuj do moich odbiorców za pomocą AI",
+        "ai_create": "Twórz nowych odbiorców dla znanych sprzedawców",
+        "ai_column_hint": "Tekst z kolumny jest dopasowywany do Twoich odbiorców"
       },
       "extras": {
         "title": "Czy Twój plik ma tagi lub etykiety?",
@@ -593,13 +614,33 @@
         "left_out": "Pominięta",
         "row": "Wiersz {n}",
         "list": "Transakcje do dodania",
-        "show_more": "Pokaż jeszcze {count} wiersz | Pokaż jeszcze {count} wiersze | Pokaż jeszcze {count} wierszy"
+        "show_more": "Pokaż jeszcze {count} wiersz | Pokaż jeszcze {count} wiersze | Pokaż jeszcze {count} wierszy",
+        "classifying_ai": "Szukamy kategorii i odbiorców za pomocą AI…",
+        "classifying_rules": "Szukamy kategorii i odbiorców według Twoich reguł…",
+        "classifying_step": "({n} z {total})",
+        "classify_done": "Gotowe",
+        "classify_failed": "Nie udało się skategoryzować automatycznie.",
+        "retry": "Spróbuj ponownie",
+        "ai_limited": "AI ma chwilę przerwy po wielu zapytaniach. Zastosowano Twoje reguły.",
+        "ai_failed": "AI tym razem nie skategoryzowało transakcji. Zastosowano Twoje reguły.",
+        "ai_off": "AI nie jest używane dla tego konta. Zastosowano Twoje reguły.",
+        "ai_off_payee_column": "AI nie jest używane dla tego konta. Zastosowano Twoje reguły, a kolumna odbiorców zostanie zaimportowana jako nazwy odbiorców.",
+        "ai_capped": "{count} wiersz nie został skategoryzowany przez AI: plik ma zbyt wielu różnych sprzedawców. | {count} wiersze nie zostały skategoryzowane przez AI: plik ma zbyt wielu różnych sprzedawców. | {count} wierszy nie zostało skategoryzowanych przez AI: plik ma zbyt wielu różnych sprzedawców.",
+        "filled": "Uzupełniono automatycznie: {list}",
+        "by_rules": "{count} według Twoich reguł",
+        "by_ai": "{count} przez AI",
+        "rule_mark": "Ustawione przez Twoją regułę",
+        "import_anyway": "Importuj mimo to",
+        "skip_again": "Pomiń ponownie",
+        "edited": "Edytowano",
+        "keep_account": "Zachowaj konto tego wiersza ({name})"
       },
       "skipped": {
         "no_date": "Brak czytelnej daty",
         "no_amount": "Brak czytelnej kwoty",
         "no_account": "Brak nazwy konta",
         "user_skipped": "Pominięta przez Ciebie",
+        "rule_skipped": "Pominięta przez Twoją regułę",
         "unconfirmed": "Wysłana, ale odpowiedź zaginęła: sprawdź konto",
         "too_many_labels": "Ponad 50 etykiet"
       },
@@ -643,13 +684,25 @@
         "from_account": "Konto {name}",
         "from_accounts": "{name} i jeszcze {count} konto | {name} i jeszcze {count} konta | {name} i jeszcze {count} kont",
         "nothing": "Brak",
-        "not_chosen_yet": "Jeszcze nie wybrano"
+        "not_chosen_yet": "Jeszcze nie wybrano",
+        "by_ai": "Dopasowane przez AI"
       },
       "from": "z „{name}”",
       "change": "Zmień",
       "done": "Gotowe",
       "names_more": "i jeszcze {count}",
-      "status_left_out": "Pominięte (konto współdzielone)"
+      "status_left_out": "Pominięte (konto współdzielone)",
+      "statement": {
+        "title": "Odczytać ten wyciąg za pomocą AI?",
+        "body": "Econumo nie może odczytać tego pliku bezpośrednio. Może wysłać go do usługi AI skonfigurowanej na tym serwerze, która zamieni go na listę transakcji do sprawdzenia. AI zobaczy cały plik, w tym kwoty, daty, opisy oraz wszelkie nazwiska i numery kont. Econumo niczego nie zapisuje, dopóki nie naciśniesz Importuj.",
+        "confirm": "Odczytaj za pomocą AI",
+        "cancel": "Anuluj",
+        "incomplete": "Ten wyciąg był zbyt długi, by odczytać go w całości. Odczytano tylko pierwszą transakcję; zaimportuj resztę z krótszego pliku. | Ten wyciąg był zbyt długi, by odczytać go w całości. Odczytano tylko pierwsze {count} transakcje; zaimportuj resztę z krótszego pliku. | Ten wyciąg był zbyt długi, by odczytać go w całości. Odczytano tylko pierwsze {count} transakcji; zaimportuj resztę z krótszego pliku.",
+        "currency_mismatch": "Ten wyciąg jest w walucie {statement}, a konto w {account}. Kwoty są importowane bez zmian.",
+        "column_date": "Data",
+        "column_description": "Opis",
+        "column_amount": "Kwota"
+      }
     },
     "import_result": {
       "success_title": "Import zakończony",
@@ -1540,18 +1593,18 @@
             "info_never": "Nigdy nie są wysyłane: kwoty, salda, plany budżetu, daty, notatki ani opisy, twoje imię ani adres e-mail.",
             "info_imports_shared": "Sugerowanie reguł i automatyczna kategoryzacja korzystają z tych samych zapytań do AI; gdy obie są wyłączone, nie są one wysyłane.",
             "suggest_rules_info": "Proponuje regułę importu dla sprzedawcy, którego zaimportowane transakcje nie mają kategorii. Nic się nie zmienia, dopóki jej nie zapiszesz.",
-            "suggest_fill_info": "Uzupełnia kategorię i odbiorcę nowych zaimportowanych transakcji, których nie skategoryzowała żadna reguła.",
+            "suggest_fill_info": "Uzupełnia kategorię i odbiorcę nowych zaimportowanych transakcji, których nie skategoryzowała żadna reguła, oraz wierszy importowanych z pliku.",
             "suggest_icons_label": "Sugeruj ikony",
             "suggest_icons_info": "Wybiera ikonę dla kategorii, konta lub koperty, które dodajesz lub importujesz bez wybrania ikony, i podpowiada ją, gdy wpisujesz nazwę. Ikona, którą wybierzesz, nigdy nie jest zmieniana.",
             "info_icon_name": "nazwę kategorii, konta lub koperty",
             "info_icon_type": "typ kategorii: przychód lub wydatek",
             "info_icon_currency": "walutę konta",
             "import_files_label": "Analizuj importowane pliki",
-            "import_files_info": "Rozpoznaje kolumny importowanego pliku (data, kwota, odbiorca itd.), więc nie musisz przypisywać ich ręcznie. Z tego przełącznika będzie też korzystać odczytywanie wyciągów PDF.",
+            "import_files_info": "Rozpoznaje kolumny importowanego pliku (data, kwota, odbiorca itd.), więc nie musisz przypisywać ich ręcznie. Pozwala też odczytać przez AI wyciąg w PDF, ze zdjęcia lub w tekście; o zgodę pytamy przy każdym pliku.",
             "info_import_files_row": "pierwszy wiersz pliku: nazwy kolumn albo, gdy ich nie ma, komórki tekstowe pierwszej transakcji",
             "info_import_files_types": "jakiego rodzaju wartości zawiera każda kolumna (daty, liczby, tekst lub nic) i czy jej liczby obejmują ujemne",
             "info_language": "twój język",
-            "info_import_files_never": "Nigdy nie są wysyłane: pozostałe wiersze pliku, kwoty, salda, twoje imię ani adres e-mail.",
+            "info_import_files_never": "Rozpoznawanie kolumn nigdy nie wysyła pozostałych wierszy pliku, kwot, sald, twojego imienia ani adresu e-mail. Wyciąg, który zdecydujesz się odczytać przez AI, jest wysyłany w całości, dopiero po twoim potwierdzeniu.",
             "suggest_fill_info_new_payee": "Jeśli sprzedawca jest znaną marką, dla której nie masz jeszcze odbiorcy, zostanie utworzony nowy odbiorca.",
             "suggest_rules_info_new_payee": "Proponowana reguła może zaproponować nowego odbiorcę dla znanej marki; zostanie on utworzony dopiero po zapisaniu reguły."
           }
@@ -1730,11 +1783,11 @@
     },
     "import_step": {
       "heading": "Przenieś swoją historię",
-      "text": "Masz eksport CSV z banku lub innej aplikacji? Utworzy konta, kategorie i transakcje za jednym razem.",
-      "choose": "Wybierz plik CSV",
+      "text": "Masz eksport z banku lub innej aplikacji? Zaimportuj go, aby za jednym razem utworzyć konta, kategorie i transakcje.",
+      "choose": "Zaimportuj swoje dane",
       "no_file": "Nie mam",
       "drop_here": "lub upuść go tutaj",
-      "not_csv": "Tutaj można importować tylko pliki CSV."
+      "not_csv": "Tutaj można importować tylko pliki CSV i Excel (.xlsx)."
     },
     "install_step": {
       "heading": "Econumo zawsze pod ręką",
@@ -3103,7 +3156,10 @@
       "account_deleted": "To konto zostało usunięte.",
       "category_type_mismatch": "Typ kategorii musi odpowiadać typowi transakcji.",
       "day_changed": "Ten dzień został w międzyczasie zmieniony. Odśwież i spróbuj ponownie.",
-      "cannot_move": "Tej transakcji nie można przenieść na inny dzień."
+      "cannot_move": "Tej transakcji nie można przenieść na inny dzień.",
+      "statement_unavailable": "Odczyt wyciągów za pomocą AI jest niedostępny.",
+      "statement_unreadable": "Nie udało się odczytać wyciągu. Spróbuj użyć innego pliku lub wprowadź transakcje w inny sposób.",
+      "statement_unsupported": "Ten typ pliku nie jest obsługiwany. Użyj pliku PDF, obrazu (JPEG, PNG, WebP) lub pliku tekstowego."
     },
     "recurring": {
       "completed": "Ta transakcja cykliczna została zakończona.",

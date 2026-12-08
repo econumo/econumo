@@ -76,9 +76,19 @@ func touches(r *model.ImportRule, income map[vo.Id]bool, typ model.TransactionTy
 }
 
 func newRuleSet(rules []model.ImportRule, sourceID vo.Id) ruleSet {
+	return orderedRuleSet(rules, func(r model.ImportRule) bool { return r.SourceID == nil || *r.SourceID == sourceID })
+}
+
+// newEverySourceRuleSet keeps only the rules that apply to every source: a file
+// has no import source, so a source-scoped rule never meets its rows.
+func newEverySourceRuleSet(rules []model.ImportRule) ruleSet {
+	return orderedRuleSet(rules, func(r model.ImportRule) bool { return r.SourceID == nil })
+}
+
+func orderedRuleSet(rules []model.ImportRule, keep func(model.ImportRule) bool) ruleSet {
 	kept := make([]model.ImportRule, 0, len(rules))
 	for _, r := range rules {
-		if r.SourceID == nil || *r.SourceID == sourceID {
+		if keep(r) {
 			kept = append(kept, r)
 		}
 	}
@@ -175,25 +185,33 @@ func (s *Service) rulesFor(ctx context.Context, b *ruleBook, owner vo.Id) (ruleS
 	if rs, ok := b.byOwner[owner]; ok {
 		return rs, nil
 	}
-	rules, err := s.repo.ListRulesByUser(ctx, owner)
+	rules, own, err := s.ownerRules(ctx, owner)
 	if err != nil {
 		return ruleSet{}, err
 	}
-	var income map[vo.Id]bool
+	rs := newRuleSet(rules, b.src.ID)
+	rs.income = own.incomeCategories
+	b.byOwner[owner] = rs
+	return rs, nil
+}
+
+// ownerRules reads an owner's rules with their targets filtered against the
+// owner's current vocabulary, which is read only when there are rules.
+func (s *Service) ownerRules(ctx context.Context, owner vo.Id) ([]model.ImportRule, ownedIDs, error) {
+	rules, err := s.repo.ListRulesByUser(ctx, owner)
+	if err != nil {
+		return nil, ownedIDs{}, err
+	}
+	var own ownedIDs
 	if len(rules) > 0 {
-		own, err := s.ownedEntities(ctx, owner)
-		if err != nil {
-			return ruleSet{}, err
+		if own, err = s.ownedEntities(ctx, owner); err != nil {
+			return nil, ownedIDs{}, err
 		}
 		for i := range rules {
 			filterRuleTargets(&rules[i], own)
 		}
-		income = own.incomeCategories
 	}
-	rs := newRuleSet(rules, b.src.ID)
-	rs.income = income
-	b.byOwner[owner] = rs
-	return rs, nil
+	return rules, own, nil
 }
 
 // filterRuleTargets drops every target id the owner no longer has, so a
@@ -222,13 +240,26 @@ func filterRuleTargets(r *model.ImportRule, own ownedIDs) {
 type ownedIDs struct {
 	categories, payees, tags, labels map[vo.Id]bool
 	incomeCategories                 map[vo.Id]bool
+	// names resolves any of the ids above (ids are unique across the lists).
+	names map[vo.Id]string
 }
 
 func (s *Service) ownedEntities(ctx context.Context, userID vo.Id) (ownedIDs, error) {
-	var out ownedIDs
+	out := ownedIDs{names: map[vo.Id]string{}}
+	read := func(list func(context.Context, vo.Id) ([]model.ImportNamed, error)) (map[vo.Id]bool, []model.ImportNamed, error) {
+		items, err := list(ctx, userID)
+		set, err := idSet(items, err)
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, it := range items {
+			out.names[vo.MustParseId(it.ID)] = it.Name
+		}
+		return set, items, nil
+	}
 	var err error
-	cats, err := s.entities.CategoriesByOwner(ctx, userID)
-	if out.categories, err = idSet(cats, err); err != nil {
+	var cats []model.ImportNamed
+	if out.categories, cats, err = read(s.entities.CategoriesByOwner); err != nil {
 		return out, err
 	}
 	out.incomeCategories = map[vo.Id]bool{}
@@ -237,13 +268,13 @@ func (s *Service) ownedEntities(ctx context.Context, userID vo.Id) (ownedIDs, er
 			out.incomeCategories[vo.MustParseId(c.ID)] = true
 		}
 	}
-	if out.payees, err = idSet(s.entities.PayeesByOwner(ctx, userID)); err != nil {
+	if out.payees, _, err = read(s.entities.PayeesByOwner); err != nil {
 		return out, err
 	}
-	if out.tags, err = idSet(s.entities.TagsByOwner(ctx, userID)); err != nil {
+	if out.tags, _, err = read(s.entities.TagsByOwner); err != nil {
 		return out, err
 	}
-	if out.labels, err = idSet(s.entities.LabelsByOwner(ctx, userID)); err != nil {
+	if out.labels, _, err = read(s.entities.LabelsByOwner); err != nil {
 		return out, err
 	}
 	return out, nil

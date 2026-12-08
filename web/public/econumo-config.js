@@ -16,6 +16,7 @@ window.econumoConfig = {
   MCP_URL: '',
   AI_ENABLED: false,
   AI_DECISIONS_ENABLED: false,
+  AI_STATEMENTS_ENABLED: false,
   IMPORT_SIMPLEFIN: false,
   IMPORT_APPLE_WALLET: true,
   APP_MODE: 'server',

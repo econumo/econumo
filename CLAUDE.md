@@ -226,7 +226,10 @@ components with `pnpm dlx shadcn add`. Lint is oxlint, tests are vitest.
   `complete-onboarding`. Onboarding never creates debts.
 - **CSV import** (`web/src/features/csvImport`, spec `2026-11-16-csv-import-wizard-design.md`):
   the step wizard behind Getting started's Import step and Settings → Data; `prepareRows` builds
-  both the preview and the upload.
+  both the preview and the upload. With AI on it also reads a PDF, photo or text statement
+  (spec `2026-12-01-statement-file-import-design.md`) after a per-file consent dialog. The
+  mapping also takes `categoryId`, `payeeId`, `tagId` and `labelIds` keys, which carry
+  `classify-rows`' answers into the upload.
 - **Analytics** (`web/src/lib/analytics.ts`, the only file naming the vendor): identified
   only (nothing is sent without a session), hashed user id, synthetic `$host` so a
   self-hosted hostname never appears in a payload. Sent only by official builds: CI's publish
@@ -579,7 +582,7 @@ one, `savings` at 0; the account `type` field is retired (always 0).
 
 ### Transaction import (`internal/imports`)
 
-Spec `2026-08-15-transaction-import-design.md`. 33 routes under `/api/v1/import/`; no MCP
+Spec `2026-08-15-transaction-import-design.md`. 34 routes under `/api/v1/import/`; no MCP
 surface.
 
 - One `import_sources` row per user per provider. Apple Wallet is a push provider (scope
@@ -621,7 +624,9 @@ surface.
 Two kinds of call, each with its own model (`model=` chat, `decision_model=` decisions, via
 OpenRouter). **Chat** (completions): step 1 of the import job (rule suggestions and automatic
 category/payee assignment), `suggest-match-text`, the CSV import wizard's
-`suggest-import-columns`. **Decisions** (`/api/alpha/decisions`, one yes/no or pick-one answer
+`suggest-import-columns`, `read-statement` and `import/classify-rows` (rules plus AI
+category/payee for the rows of a file import; Auto-categorize also covers file imports, and the
+`ai` and `ai_suggest_fill` options gate it as they gate the import job). **Decisions** (`/api/alpha/decisions`, one yes/no or pick-one answer
 per question with a confidence): onboarding savings detection (one 0-1 yes/no probability per
 account, threshold 0.5), icon suggestions while typing plus the onboarding/import icon review
 (one choice per item over the 255-icon catalogue, described in `icons/descriptions.json`,
@@ -631,12 +636,17 @@ files in the top-level `prompts/`; reply schemas live in `internal/{imports,onbo
 and `internal/transaction/suggest_columns.go`.
 
 - **Data allowlist, every prompt**: category names and types; payee, tag, label, envelope and
-  account names; currency codes; language; timezone; a transaction's type and the bank's payee text;
+  account names; currency codes; language; timezone; a transaction's type and the bank's payee text (for file imports, the row's merchant text from
+  `classify-rows`, sanitized by `merchantText`: amounts, emails, dates and long digit runs removed);
   opaque per-request keys (`a1`, `c1`, `p1`); CSV column header names and browser-computed
   column types (accepted exception, decided 2026-11-27: with no header row, first-row cells may
   reach the AI when they read as neither dates nor numbers; the content check in
   `web/src/features/csvImport` catches the rest). NEVER amounts, balances, plans, dates, descriptions/memos, entity ids, user
-  names or emails.
+  names or emails. **One explicit exception, statement reading** (`transaction/read-statement`,
+  `internal/transaction/read_statement.go`): the WHOLE statement file (dates, amounts,
+  descriptions, holder names) goes to the AI, only after the user confirms the per-file consent
+  dialog, only while Import files is on, and only on `openrouter://`/`econumo://` (flag
+  `AI_STATEMENTS_ENABLED`). Nothing of it is stored or logged; failures are shown, not swallowed.
 - **Icons**: every new category, envelope and account starts on the placeholder
   `radio_button_unchecked` (catalogue entry 256, never an AI choice) in the API, MCP, CSV import
   and SPA. A category never gets an AI icon another non-archived category of the user shows
@@ -645,9 +655,9 @@ and `internal/transaction/suggest_columns.go`.
   `envelope`) avoid only the same budget's other envelopes (client `exclude`) and may share with
   categories; accounts may share icons (top pick). Spec `2026-11-29-distinct-ai-icons-design.md`.
 - **Import files switch**: the AI reading of imported files (the CSV wizard's
-  `suggest-import-columns` today, PDF statements later) runs only while
+  `suggest-import-columns` and `read-statement`) runs only while
   `AIFactsInfo.ImportFilesAIInactive()` is false: AI active and user option `ai_import_files`
-  (`update-ai-suggestions`, absent = on); off answers empty roles (`outcome=opted_out`).
+  (`update-ai-suggestions`, absent = on); off answers empty roles (`outcome=opted_out`; `read-statement` answers `statement_unavailable`).
 - **Icon switch and on-create icons** (spec `2026-11-30-ai-suggest-icons-design.md`): every
   icon request (typing suggestion, import review, new items) passes ONE gate,
   `onboarding.mayAskIcons`: decision model, AI active, user option `ai_suggest_icons`

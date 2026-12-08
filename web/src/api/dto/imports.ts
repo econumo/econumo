@@ -258,3 +258,59 @@ export interface ApplyImportRuleDto {
   updated: number
   skipped: number
 }
+
+export interface ClassifyRowsOptionsDto {
+  aiCategories: boolean
+  newCategories: boolean
+  aiPayees: boolean
+  newPayees: boolean
+}
+
+export interface ClassifyRowInputDto {
+  key: string
+  type: 'expense' | 'income'
+  text: string
+  payee: string | null
+}
+
+export interface ClassifyRowsRequestDto {
+  accountId: Id | null
+  runId: Id
+  options: ClassifyRowsOptionsDto
+  rows: ClassifyRowInputDto[]
+}
+
+export type ClassifyBy = 'rule' | 'ai'
+
+/** id null: a name the import creates (isNew) */
+export interface ClassifyEntityDto {
+  id: Id | null
+  name: string
+  by: ClassifyBy
+  isNew: boolean
+}
+
+export interface ClassifyRefDto {
+  id: Id
+  name: string
+}
+
+export interface ClassifyRowResultDto {
+  key: string
+  skip: boolean
+  skipRuleId: Id | null
+  category: ClassifyEntityDto | null
+  payee: ClassifyEntityDto | null
+  tag: ClassifyRefDto | null
+  labels: ClassifyRefDto[]
+}
+
+/** why the AI answered nothing: '' it ran, 'off' not asked or not allowed, 'limited' over the rate limit, 'failed' the provider failed */
+export type ClassifyAiSkipped = '' | 'off' | 'limited' | 'failed'
+
+export interface ClassifyRowsResultDto {
+  rows: ClassifyRowResultDto[]
+  aiSkipped: ClassifyAiSkipped
+  aiCapped: number
+  canCreate: boolean
+}
