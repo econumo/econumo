@@ -48,6 +48,7 @@ const (
 	NotifyToDef         = 22
 
 	ProviderTelegram = "telegram"
+	ProviderWebPush  = "webpush"
 )
 
 // NotifySettings are a user's notification settings. From and To are whole
@@ -108,11 +109,24 @@ type Destination struct {
 	DisplayName      string
 	Data             DestinationData
 	ConnectedAt      time.Time
+	// Corrupt: the stored data did not decode and Data is zero. Only a web
+	// push row is read this way, so one bad device never fails a list.
+	Corrupt bool
 }
 
-// DestinationData holds a provider's extras for one destination. Telegram
-// has none; it is stored as a JSON object and decoded strictly.
-type DestinationData struct{}
+// DestinationData holds a provider's extras for one destination, stored as a
+// JSON object and decoded strictly. Telegram has none. A web push device keeps
+// its subscription keys (base64url), the access token row id of the session
+// it is bound to, its consecutive 403 outcomes, whether the push service
+// answered 404/410, and when it was first seen inactive.
+type DestinationData struct {
+	P256dh        string     `json:"p256dh,omitempty"`
+	Auth          string     `json:"auth,omitempty"`
+	SessionID     string     `json:"sessionId,omitempty"`
+	Failures      int        `json:"failures,omitempty"`
+	Expired       bool       `json:"expired,omitempty"`
+	InactiveSince *time.Time `json:"inactiveSince,omitempty"`
+}
 
 type VerificationStage string
 

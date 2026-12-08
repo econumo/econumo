@@ -187,17 +187,15 @@
       },
       "kind": {
         "label": "Tipo",
-        "hint_none": "Escolha um tipo para ajustar os avisos de saldo baixo desta conta.",
-        "hint_savings": "É avisado quando os próximos pagamentos levarem o saldo abaixo de 0."
+        "hint_savings": "É avisado quando os próximos pagamentos deixarem o saldo abaixo de 0."
       },
       "limit": {
         "overdraft": "Limite de descoberto",
         "credit_limit": "Limite de crédito",
         "placeholder": "Opcional",
-        "credit_hint": "Sem limite de crédito, os avisos de saldo baixo estão desativados para este cartão.",
-        "credit_hint_set": "É avisado quando os próximos pagamentos levarem o saldo para além deste limite.",
-        "overdraft_hint": "É avisado quando os próximos pagamentos levarem o saldo abaixo de menos este montante. Deixe vazio para usar 0.",
-        "invalid": "Introduza um número igual ou superior a zero, por exemplo 2000."
+        "invalid": "Introduza um número igual ou superior a zero, por exemplo 2000.",
+        "invalid_decimals": "Use no máximo 8 casas decimais.",
+        "invalid_too_large": "Introduza um montante inferior a 100 000 000 000."
       }
     },
     "page": {
@@ -3187,7 +3185,10 @@
       "pairing_not_found": "Este pedido de ligação expirou. Ligue o Telegram novamente.",
       "pairing_code_invalid": "O código está incorreto.",
       "not_found": "Esta notificação já não existe.",
-      "channel_unsupported": "Este canal de notificações não é suportado."
+      "channel_unsupported": "Este canal de notificações não é suportado.",
+      "device_session_required": "Ative isto na aplicação Econumo em que tem sessão iniciada.",
+      "push_unavailable": "As notificações push não estão disponíveis neste servidor.",
+      "test_not_connected": "Este canal não está ligado. Ligue-o e tente novamente."
     }
   },
   "emails": {
@@ -3268,6 +3269,13 @@
         "dec": "dezembro"
       }
     },
+    "push": {
+      "title": "Saldo baixo"
+    },
+    "test": {
+      "title": "Notificação de teste",
+      "message": "Esta é uma notificação de teste do Econumo."
+    },
     "settings": {
       "menu_item": "Notificações",
       "title": "Notificações",
@@ -3293,7 +3301,32 @@
       "telegram_disconnect": "Desligar",
       "telegram_disconnect_question": "Desligar o Telegram? O Econumo deixará de enviar notificações para este chat.",
       "low_balance": "Saldo baixo",
-      "low_balance_hint": "Uma conta não consegue cobrir um pagamento próximo"
+      "low_balance_hint": "Uma conta não consegue cobrir um pagamento próximo",
+      "push": "Notificações push",
+      "push_this_device": "Este dispositivo",
+      "push_turn_on": "Ativar",
+      "push_turn_off": "Desativar",
+      "push_on": "Ativado",
+      "push_turn_on_again": "Ativar novamente",
+      "push_remove": "Remover",
+      "push_connected_on": "Ligado em {date}",
+      "push_state_signed_out": "Sessão terminada",
+      "push_state_expired": "Inacessível",
+      "push_state_repair": "É preciso ativar novamente",
+      "push_denied": "As notificações estão bloqueadas para o Econumo neste navegador. Permita-as nas definições do navegador e tente novamente.",
+      "push_ios_install": "Adicione o Econumo ao ecrã principal para receber notificações neste iPhone.",
+      "push_unsupported": "Este navegador não consegue mostrar notificações.",
+      "push_checking": "A verificar…",
+      "send_test": "Enviar teste",
+      "test_sent": "Teste enviado. Deverá chegar dentro de alguns segundos.",
+      "test_unreachable_telegram": "O Telegram não consegue contactá-lo. Verifique se não bloqueou o bot.",
+      "test_unreachable_push": "Não é possível contactar esse dispositivo. Desative e volte a ativar as notificações push nesse dispositivo.",
+      "test_failed": "Não foi possível confirmar a entrega do teste. Tente novamente mais tarde."
+    },
+    "prompt": {
+      "title": "Receba avisos neste dispositivo",
+      "turn_on": "Ativar",
+      "not_now": "Agora não"
     }
   }
 }

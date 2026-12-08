@@ -1,13 +1,16 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Query, QueryClient } from '@tanstack/react-query'
-import { isAxiosError } from 'axios'
+import { isAxiosError, isCancel } from 'axios'
+import { toast } from 'sonner'
 import * as notificationApi from '@/api/notification'
 import type { Id } from '@/api/types'
-import type { InboxChannelDto, NotificationChannelDto, NotificationDto, NotificationSettingsDto, UpdateNotificationSettingsDto } from '@/api/dto/notification'
+import type { InboxChannelDto, NotificationChannelDto, NotificationDto, NotificationSettingsDto, SendTestNotificationBody, UpdateNotificationSettingsDto } from '@/api/dto/notification'
+import i18n from '@/app/i18n'
 import { queryKeys } from '@/app/queryKeys'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { toastWriteError } from '@/lib/apiError'
 import { retryPolicy } from '@/lib/appQueryClient'
+import { getToken } from '@/lib/storage'
 
 export const NOTIFY_FROM_MIN = 5
 export const NOTIFY_FROM_MAX = 22
@@ -147,6 +150,61 @@ export function useDisconnectChannel() {
     },
     onError: toastWriteError,
     onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.notificationSettings }),
+  })
+}
+
+export interface SendTestVariables {
+  body: SendTestNotificationBody
+  /** the session the test was asked under: a push test is sent only as it, and no outcome is shown to another */
+  token: string | null
+}
+
+function isTimeout(err: unknown): boolean {
+  return isAxiosError(err) && (err.code === 'ECONNABORTED' || err.code === 'ETIMEDOUT')
+}
+
+const sendTestKey = ['sendTestNotification'] as const
+
+/** the server runs one test per user at a time: every Send test waits for any test in flight */
+export function useTestInFlight(): boolean {
+  return useIsMutating({ mutationKey: sendTestKey }) > 0
+}
+
+/** onRefused reads a channel held outside the settings query again (the push channel) */
+export function useSendTestNotification(onRefused?: () => void) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationKey: sendTestKey,
+    meta: { handlesOwnErrors: true, skipInvalidate: true },
+    mutationFn: ({ body, token }: SendTestVariables) =>
+      notificationApi.sendTestNotification(body, body.provider === 'webpush' && token ? { token } : undefined),
+    onSuccess: ({ result }, { body, token }) => {
+      if (getToken() !== token) return
+      if (result === 'sent') {
+        toast.success(i18n.t('notifications.settings.test_sent'))
+        trackEvent(METRICS.NOTIFICATION_TEST_SENT, { provider: body.provider })
+      } else if (result === 'unreachable') {
+        toast.error(body.provider === 'telegram'
+          ? i18n.t('notifications.settings.test_unreachable_telegram')
+          : i18n.t('notifications.settings.test_unreachable_push'))
+      } else {
+        toast.error(i18n.t('notifications.settings.test_failed'))
+      }
+    },
+    onError: (err, { token }) => {
+      // a canceled push test never left: its session or the API origin no longer matched
+      if (getToken() !== token || isCancel(err)) return
+      if (isTimeout(err)) {
+        toast.error(i18n.t('notifications.settings.test_failed'))
+        return
+      }
+      // the envelope carries no catalogue code to single out not connected or not offered, and a fresh read is harmless otherwise
+      if (isAxiosError(err) && err.response?.status === 400) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.notificationSettings })
+        onRefused?.()
+      }
+      toastWriteError(err)
+    },
   })
 }
 

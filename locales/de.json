@@ -187,17 +187,15 @@
       },
       "kind": {
         "label": "Typ",
-        "hint_none": "Wählen Sie einen Typ, um die Warnungen bei niedrigem Kontostand für dieses Konto anzupassen.",
-        "hint_savings": "Sie werden gewarnt, wenn anstehende Zahlungen den Kontostand unter 0 bringen würden."
+        "hint_savings": "Sie werden gewarnt, wenn der Kontostand nach anstehenden Zahlungen unter 0 läge."
       },
       "limit": {
         "overdraft": "Dispolimit",
         "credit_limit": "Kreditrahmen",
         "placeholder": "Optional",
-        "credit_hint": "Ohne Kreditrahmen gibt es für diese Karte keine Warnungen bei niedrigem Kontostand.",
-        "credit_hint_set": "Sie werden gewarnt, wenn anstehende Zahlungen den Kontostand über diesen Kreditrahmen hinaus belasten würden.",
-        "overdraft_hint": "Sie werden gewarnt, wenn anstehende Zahlungen den Kontostand unter minus diesen Betrag bringen würden. Lassen Sie das Feld leer, um 0 zu verwenden.",
-        "invalid": "Geben Sie eine Zahl von null oder mehr ein, z. B. 2000."
+        "invalid": "Geben Sie eine Zahl von null oder mehr ein, z. B. 2000.",
+        "invalid_decimals": "Verwenden Sie höchstens 8 Nachkommastellen.",
+        "invalid_too_large": "Geben Sie einen Betrag unter 100.000.000.000 ein."
       }
     },
     "page": {
@@ -3187,7 +3185,10 @@
       "pairing_not_found": "Diese Verbindungsanfrage ist abgelaufen. Verbinden Sie Telegram erneut.",
       "pairing_code_invalid": "Der Code ist falsch.",
       "not_found": "Diese Benachrichtigung existiert nicht mehr.",
-      "channel_unsupported": "Dieser Benachrichtigungskanal wird nicht unterstützt."
+      "channel_unsupported": "Dieser Benachrichtigungskanal wird nicht unterstützt.",
+      "device_session_required": "Schalten Sie dies in der Econumo-App ein, in der Sie angemeldet sind.",
+      "push_unavailable": "Push-Benachrichtigungen sind auf diesem Server nicht verfügbar.",
+      "test_not_connected": "Dieser Kanal ist nicht verbunden. Verbinden Sie ihn und versuchen Sie es erneut."
     }
   },
   "emails": {
@@ -3268,6 +3269,13 @@
         "dec": "Dez"
       }
     },
+    "push": {
+      "title": "Niedriger Kontostand"
+    },
+    "test": {
+      "title": "Testbenachrichtigung",
+      "message": "Dies ist eine Testbenachrichtigung von Econumo."
+    },
     "settings": {
       "menu_item": "Benachrichtigungen",
       "title": "Benachrichtigungen",
@@ -3293,7 +3301,32 @@
       "telegram_disconnect": "Trennen",
       "telegram_disconnect_question": "Telegram trennen? Econumo sendet dann keine Benachrichtigungen mehr an diesen Chat.",
       "low_balance": "Niedriger Kontostand",
-      "low_balance_hint": "Ein Konto kann eine anstehende Zahlung nicht decken"
+      "low_balance_hint": "Ein Konto kann eine anstehende Zahlung nicht decken",
+      "push": "Push-Benachrichtigungen",
+      "push_this_device": "Dieses Gerät",
+      "push_turn_on": "Einschalten",
+      "push_turn_off": "Ausschalten",
+      "push_on": "Ein",
+      "push_turn_on_again": "Erneut einschalten",
+      "push_remove": "Entfernen",
+      "push_connected_on": "Verbunden am {date}",
+      "push_state_signed_out": "Abgemeldet",
+      "push_state_expired": "Nicht erreichbar",
+      "push_state_repair": "Muss erneut eingeschaltet werden",
+      "push_denied": "Benachrichtigungen sind für Econumo in diesem Browser blockiert. Erlauben Sie sie in den Browsereinstellungen und versuchen Sie es dann erneut.",
+      "push_ios_install": "Fügen Sie Econumo zu Ihrem Home-Bildschirm hinzu, um auf diesem iPhone Benachrichtigungen zu erhalten.",
+      "push_unsupported": "Dieser Browser kann keine Benachrichtigungen anzeigen.",
+      "push_checking": "Wird geprüft…",
+      "send_test": "Test senden",
+      "test_sent": "Test gesendet. Er sollte in wenigen Sekunden ankommen.",
+      "test_unreachable_telegram": "Telegram kann Sie nicht erreichen. Prüfen Sie, ob Sie den Bot blockiert haben.",
+      "test_unreachable_push": "Das Gerät ist nicht erreichbar. Schalten Sie Push-Benachrichtigungen auf dem Gerät aus und wieder ein.",
+      "test_failed": "Die Zustellung des Tests konnte nicht bestätigt werden. Versuchen Sie es später erneut."
+    },
+    "prompt": {
+      "title": "Warnungen auf diesem Gerät erhalten",
+      "turn_on": "Einschalten",
+      "not_now": "Nicht jetzt"
     }
   }
 }
