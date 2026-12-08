@@ -277,7 +277,7 @@ func TestCreateAccountToolKind(t *testing.T) {
 			t.Fatalf("%s: error = %s", name, txt)
 		}
 	}
-	if txt := errText(create(map[string]any{"kind": "checking", "negative_limit": ""})); !strings.Contains(txt, "Enter an amount of zero or more.") {
+	if txt := errText(create(map[string]any{"kind": "checking", "negative_limit": ""})); !strings.Contains(txt, "Enter a number of zero or more, like 2000.") {
 		t.Fatalf("empty limit: error = %s", txt)
 	}
 	if txt := errText(create(map[string]any{"kind": "savings", "negative_limit": "10"})); !strings.Contains(txt, "This account type has no overdraft or credit limit.") {

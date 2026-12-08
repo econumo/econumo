@@ -20,5 +20,5 @@
 {"success":false,"message":"Form validation error","code":400,"errors":{"negativeLimit":["This account type has no overdraft or credit limit."]}}
 
 == err:update-limit-invalid POST /api/v1/account/update-account [owner] -> 400
-{"success":false,"message":"Form validation error","code":400,"errors":{"negativeLimit":["Enter an amount of zero or more."]}}
+{"success":false,"message":"Form validation error","code":400,"errors":{"negativeLimit":["Enter a number of zero or more, like 2000."]}}
 

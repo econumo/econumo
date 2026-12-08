@@ -670,14 +670,22 @@ navigation (single-pane vs sidebar).
 - [ ] Edit account: rename, change icon; balance edit creates a correction to
       match the new balance.
 - [ ] 📱 Account dialog (new and edit): a Type select after Currency offers Not set,
-      Checking, Savings, Credit card (a new account starts on Not set). Checking shows an
-      optional "Overdraft" field and Credit card an optional "Credit limit" field, each
-      with the account's currency code and a hint beneath; Not set and Savings show none.
+      Checking, Savings, Credit card (a new account starts on Not set); the Type card is
+      as tall as the Currency card, on a desktop and on a phone. Checking shows an
+      optional "Overdraft limit" field with the hint "You're warned when upcoming payments
+      would take the balance below minus this amount. Leave it empty to use 0." Credit card
+      shows an optional "Credit limit" field whose hint reads "Without a credit limit, low
+      balance warnings are off for this card." while empty and "You're warned when upcoming
+      payments would take the balance past this limit." once filled; both fields carry the
+      account's currency code. Not set and Savings show no limit field but a hint under
+      Type: "Choose a type to tune low balance warnings for this account." (Not set),
+      "You're warned when upcoming payments would take the balance below 0." (Savings).
       Saving a card with `2,000` stores 2000 (shown again on reopening); switching it to
       Savings removes the limit; a limit of `0` is kept as 0 and differs from an empty one.
-- [ ] 📱 Account dialog: a limit of `-5`, `1-5` or more than 8 decimals shows "Enter an amount
-      of zero or more." under the field and saves nothing; offline the Update button is
-      disabled and Enter saves nothing, also after the connection returns.
+- [ ] 📱 Account dialog: a limit of `-5`, `1-5`, `abc`, too large or with more than 8
+      decimals shows "Enter a number of zero or more, like 2000." under the field in place
+      of its hint and saves nothing; offline the Update button is disabled and Enter saves
+      nothing, also after the connection returns.
 - [ ] Create a second currency account (e.g. EUR). On a fresh self-hosted DB
       (no OER token) there are no global currencies besides USD — create a
       custom currency in Settings → Currencies first (name, code, symbol,

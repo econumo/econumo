@@ -186,15 +186,18 @@
         "label": "Devise"
       },
       "kind": {
-        "label": "Type"
+        "label": "Type",
+        "hint_none": "Choisissez un type pour ajuster les avertissements de solde insuffisant de ce compte.",
+        "hint_savings": "Vous êtes averti lorsque des paiements à venir feraient passer le solde en dessous de 0."
       },
       "limit": {
-        "overdraft": "Découvert autorisé",
+        "overdraft": "Plafond de découvert",
         "credit_limit": "Plafond de crédit",
         "placeholder": "Facultatif",
         "credit_hint": "Sans plafond de crédit, les avertissements de solde insuffisant sont désactivés pour cette carte.",
-        "overdraft_hint": "Les avertissements commencent en dessous de moins ce montant.",
-        "negative": "Saisissez un montant égal ou supérieur à zéro."
+        "credit_hint_set": "Vous êtes averti lorsque des paiements à venir feraient passer le solde au-delà de ce plafond.",
+        "overdraft_hint": "Vous êtes averti lorsque des paiements à venir feraient passer le solde en dessous de moins ce montant. Laissez vide pour utiliser 0.",
+        "invalid": "Saisissez un nombre égal ou supérieur à zéro, par exemple 2000."
       }
     },
     "page": {
@@ -2972,7 +2975,7 @@
       "folder_already_exists": "Ce dossier existe déjà.",
       "kind_invalid": "Choisissez un type de compte dans la liste.",
       "limit_not_allowed": "Ce type de compte n’a pas de découvert ni de plafond de crédit.",
-      "limit_invalid": "Saisissez un montant égal ou supérieur à zéro."
+      "limit_invalid": "Saisissez un nombre égal ou supérieur à zéro, par exemple 2000."
     },
     "budget": {
       "name_length": "Le nom du budget doit contenir de {min} à {max} caractères.",

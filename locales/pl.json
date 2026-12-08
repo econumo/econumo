@@ -186,15 +186,18 @@
         "label": "Waluta"
       },
       "kind": {
-        "label": "Typ"
+        "label": "Typ",
+        "hint_none": "Wybierz typ, aby dostosować ostrzeżenia o niskim saldzie dla tego konta.",
+        "hint_savings": "Otrzymasz ostrzeżenie, gdy nadchodzące płatności obniżyłyby saldo poniżej 0."
       },
       "limit": {
         "overdraft": "Limit debetu",
         "credit_limit": "Limit kredytowy",
         "placeholder": "Opcjonalnie",
         "credit_hint": "Bez limitu kredytowego ostrzeżenia o niskim saldzie dla tej karty są wyłączone.",
-        "overdraft_hint": "Ostrzeżenia zaczynają się poniżej minus tej kwoty.",
-        "negative": "Wpisz kwotę równą zero lub większą."
+        "credit_hint_set": "Otrzymasz ostrzeżenie, gdy nadchodzące płatności wyprowadziłyby saldo poza ten limit.",
+        "overdraft_hint": "Otrzymasz ostrzeżenie, gdy nadchodzące płatności obniżyłyby saldo poniżej minus tej kwoty. Pozostaw puste, aby użyć 0.",
+        "invalid": "Wpisz liczbę równą zero lub większą, np. 2000."
       }
     },
     "page": {
@@ -2972,7 +2975,7 @@
       "folder_already_exists": "Taki folder już istnieje.",
       "kind_invalid": "Wybierz typ konta z listy.",
       "limit_not_allowed": "Ten typ konta nie ma debetu ani limitu kredytowego.",
-      "limit_invalid": "Wpisz kwotę równą zero lub większą."
+      "limit_invalid": "Wpisz liczbę równą zero lub większą, np. 2000."
     },
     "budget": {
       "name_length": "Nazwa budżetu musi mieć od {min} do {max} znaków.",

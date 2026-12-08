@@ -18,7 +18,7 @@ import (
 const (
 	msgKindInvalid     = "Choose an account type from the list."
 	msgLimitNotAllowed = "This account type has no overdraft or credit limit."
-	msgLimitInvalid    = "Enter an amount of zero or more."
+	msgLimitInvalid    = "Enter a number of zero or more, like 2000."
 )
 
 func (h *harness) createKindAccount(t *testing.T, opID string, extra map[string]any) accountItem {

@@ -21,8 +21,8 @@ func kindInvalid() error {
 }
 
 func limitInvalid() error {
-	return errs.NewValidation("Enter an amount of zero or more.",
-		errs.FieldError{Key: "negativeLimit", Message: "Enter an amount of zero or more.", Code: errs.CodeAccountLimitInvalid})
+	return errs.NewValidation("Enter a number of zero or more, like 2000.",
+		errs.FieldError{Key: "negativeLimit", Message: "Enter a number of zero or more, like 2000.", Code: errs.CodeAccountLimitInvalid})
 }
 
 func limitNotAllowed() error {

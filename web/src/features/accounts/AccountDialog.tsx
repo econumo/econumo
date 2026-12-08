@@ -62,7 +62,12 @@ function limitChanged(stored: string | null, sent: string | null): boolean {
   return cmp(stored, sent) !== 0
 }
 
-type FieldErrors = { name?: string; balance?: string; kind?: string; negativeLimit?: string }
+// strips the trigger's own chrome so the card carries it; the height and the phone's
+// larger text are forced because the trigger sets them through data-size variants
+const cardSelectTriggerClass =
+  'w-full h-auto! rounded-none border-0 bg-transparent p-0 text-sm! shadow-none focus-visible:ring-0 dark:bg-transparent'
+
+type FieldErrors = { name?: string; balance?: string; kind?: string; limit?: string }
 
 export function AccountDialog() {
   const { t } = useTranslation()
@@ -156,6 +161,16 @@ export function AccountDialog() {
   }
   const takesLimit = kindsSupported && (kindOptions.find((k) => k.key === kind)?.limit ?? false)
   const limitBlank = limit.trim() === ''
+  // kinds with a limit field explain their rule under it
+  const kindHints: Record<string, string> = {
+    none: t('accounts.form.kind.hint_none'),
+    savings: t('accounts.form.kind.hint_savings'),
+  }
+  const kindHint = kindsSupported && !takesLimit ? kindHints[kind] : undefined
+  let limitHint = t('accounts.form.limit.overdraft_hint')
+  if (kind === 'credit_card') {
+    limitHint = limitBlank ? t('accounts.form.limit.credit_hint') : t('accounts.form.limit.credit_hint_set')
+  }
 
   const validate = (): boolean => {
     const next: FieldErrors = {}
@@ -180,7 +195,7 @@ export function AccountDialog() {
       }
     }
     if (takesLimit && !limitBlank && limitText(limit) === null) {
-      next.negativeLimit = t('accounts.form.limit.negative')
+      next.limit = t('accounts.form.limit.invalid')
     }
     setErrors(next)
     return Object.keys(next).length === 0
@@ -231,7 +246,7 @@ export function AccountDialog() {
       const kindError = apiFieldErrors(err, 'kind')?.[0]
       const limitError = apiFieldErrors(err, 'negativeLimit')?.[0]
       if (kindError || limitError) {
-        setErrors((prev) => ({ ...prev, kind: kindError, negativeLimit: limitError }))
+        setErrors((prev) => ({ ...prev, kind: kindError, limit: limitError }))
       }
     }
   }
@@ -307,23 +322,24 @@ export function AccountDialog() {
         />
 
         {kindsSupported ? (
-          <CardField label={t('accounts.form.kind.label')} htmlFor="account-kind" error={errors.kind}>
-            <div className="[&_button]:h-auto [&_button]:border-0 [&_button]:bg-transparent [&_button]:p-0 [&_button]:text-sm [&_button]:shadow-none [&_button]:focus-visible:ring-0">
+          <div className="flex flex-col gap-1">
+            <CardField label={t('accounts.form.kind.label')} htmlFor="account-kind" error={errors.kind}>
               <OptionSelect
                 id="account-kind"
                 aria-label={t('accounts.form.kind.label')}
                 title={t('accounts.form.kind.label')}
-                className="w-full"
+                className={cardSelectTriggerClass}
                 value={kind}
                 onValueChange={(next) => {
                   clearError('kind')
-                  clearError('negativeLimit')
+                  clearError('limit')
                   setKind(next)
                 }}
                 options={kindOptions.map((k) => ({ value: k.key, label: k.label }))}
               />
-            </div>
-          </CardField>
+            </CardField>
+            {kindHint ? <p className="px-1 text-xs text-muted-foreground">{kindHint}</p> : null}
+          </div>
         ) : null}
 
         {takesLimit ? (
@@ -331,7 +347,8 @@ export function AccountDialog() {
             <CardField
               label={kind === 'credit_card' ? t('accounts.form.limit.credit_limit') : t('accounts.form.limit.overdraft')}
               htmlFor="account-limit"
-              error={errors.negativeLimit}
+              error={errors.limit}
+              errorId="account-limit-error"
             >
               <div className="flex items-center gap-2">
                 <Input
@@ -340,18 +357,22 @@ export function AccountDialog() {
                   inputMode="decimal"
                   autoComplete="off"
                   placeholder={t('accounts.form.limit.placeholder')}
+                  aria-describedby={errors.limit ? 'account-limit-error' : 'account-limit-hint'}
+                  aria-invalid={errors.limit ? true : undefined}
                   value={limit}
                   onChange={(e) => {
-                    clearError('negativeLimit')
+                    clearError('limit')
                     setLimit(e.target.value)
                   }}
                 />
                 {currencyCode ? <span className="shrink-0 text-sm text-muted-foreground">{currencyCode}</span> : null}
               </div>
             </CardField>
-            <p className="px-1 text-xs text-muted-foreground">
-              {kind === 'credit_card' ? t('accounts.form.limit.credit_hint') : t('accounts.form.limit.overdraft_hint')}
-            </p>
+            {errors.limit ? null : (
+              <p id="account-limit-hint" className="px-1 text-xs text-muted-foreground">
+                {limitHint}
+              </p>
+            )}
           </div>
         ) : null}
 
