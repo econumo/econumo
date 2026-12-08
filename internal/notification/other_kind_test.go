@@ -1,12 +1,16 @@
 package notification_test
 
 import (
+	"context"
 	"database/sql"
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/notification"
 	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/vo"
 	"github.com/econumo/econumo/internal/test/fixture"
@@ -59,6 +63,36 @@ func appRowText(h *harness, id vo.Id) string {
 		b.WriteString(c + "=" + v + "\n")
 	}
 	return b.String()
+}
+
+func (r hookedRepo) Get(ctx context.Context, id vo.Id) (*model.Notification, error) {
+	if r.e.getGone {
+		return nil, errs.NewNotFound("Notification not found")
+	}
+	return r.Repository.Get(ctx, id)
+}
+
+// The notification of a row held for a failing push service can be gone by
+// the time of the hold (deleted after the due list was read): the hold
+// tolerates it.
+func TestDispatch_ServiceHoldOfAVanishedNotification(t *testing.T) {
+	first, second := "https://one.push.example/a", "https://one.push.example/b"
+	e, sender, n, _, b := pushBatch(t, first, second, map[string]error{first: notification.ErrSendTemporary})
+	before := e.deliveryTo(n, b.ID)
+	sender.onSend = func() { e.getGone = true }
+
+	e.clock.t = e.at(2026, 12, 5, 10, 6)
+	if err := e.svc.DispatchOnce(e.ctx, model.ProviderWebPush, e.at(2026, 12, 5, 10, 6), e.lease()); err != nil {
+		t.Fatalf("dispatch = %v", err)
+	}
+	e.getGone = false
+	if sender.attempts() != 1 {
+		t.Fatalf("attempts = %d, want 1", sender.attempts())
+	}
+	d := e.deliveryTo(n, b.ID)
+	if d.Status != model.DeliveryPending || d.Attempts != 0 || !d.NextAttemptAt.After(before.NextAttemptAt) {
+		t.Fatalf("held delivery = %+v, want pending and moved from %s", d, before.NextAttemptAt)
+	}
 }
 
 func TestReconcile_LeavesAnotherKindAlone(t *testing.T) {
@@ -141,4 +175,104 @@ func TestDismiss_IsCommonAcrossKinds(t *testing.T) {
 	other := vo.MustParseId(h.f.User(fixture.User{ID: otherID, Email: otherID + "@example.test"}))
 	_, err = h.svc.Dismiss(h.ctx, other, model.DismissNotificationRequest{Id: app.String()})
 	requireCode(t, err, errs.CodeNotificationNotFound)
+}
+
+func TestDispatch_UnhandledKindIsHeldThenSkipped(t *testing.T) {
+	e := newDispatchEnv(t)
+	logs := captureWarnings(t)
+	link := e.link()
+	client, approval := installApp(e.harness)
+	start := e.at(2026, 12, 5, 10, 0)
+	app := plantApp(e.harness, client, approval, "k1", start, link.ID, model.ProviderTelegram)
+	before := e.delivery(app)
+
+	check := func(at time.Time, status model.DeliveryStatus, next time.Time, kind string, warnings int) {
+		t.Helper()
+		e.dispatch(at)
+		d := e.delivery(app)
+		if e.client.attempts() != 0 || d.Status != status || !d.NextAttemptAt.Equal(next) || d.Attempts != 0 || d.ErrorKind != kind || d.ClaimUntil != nil || d.SentAt != nil {
+			t.Fatalf("at %s: attempts=%d delivery=%+v, want %s next %s kind %q", at, e.client.attempts(), d, status, next, kind)
+		}
+		if got := countMessage(logs.warnings(), unhandledWarning); got != warnings {
+			t.Fatalf("at %s: warnings = %d, want %d", at, got, warnings)
+		}
+	}
+	check(start.Add(6*time.Minute), model.DeliveryPending, start.Add(21*time.Minute), before.ErrorKind, 1)
+	check(start.Add(7*time.Minute), model.DeliveryPending, start.Add(21*time.Minute), before.ErrorKind, 1)
+	check(start.Add(21*time.Minute), model.DeliveryPending, start.Add(36*time.Minute), before.ErrorKind, 2)
+	check(start.Add(24*time.Hour), model.DeliverySkipped, start.Add(36*time.Minute), "kind", 3)
+	check(start.Add(25*time.Hour), model.DeliverySkipped, start.Add(36*time.Minute), "kind", 3)
+}
+
+func TestDispatch_DismissedUnhandledKindIsSkippedAsDismissed(t *testing.T) {
+	e := newDispatchEnv(t)
+	logs := captureWarnings(t)
+	link := e.link()
+	client, approval := installApp(e.harness)
+	start := e.at(2026, 12, 5, 10, 0)
+	app := plantApp(e.harness, client, approval, "k1", start, link.ID, model.ProviderTelegram)
+	if _, err := e.db.Raw.ExecContext(e.ctx, e.db.Rebind(`UPDATE notifications SET state = 'dismissed' WHERE id = ?`), app.String()); err != nil {
+		t.Fatal(err)
+	}
+	e.dispatch(start.Add(6 * time.Minute))
+	if d := e.delivery(app); d.Status != model.DeliverySkipped || d.ErrorKind != "dismissed" || countMessage(logs.warnings(), unhandledWarning) != 0 {
+		t.Fatalf("delivery = %+v warnings = %v", d, logs.warnings())
+	}
+}
+
+func TestDispatch_UnhandledKindBehindAnUnwrittenOutcomeIsHeld(t *testing.T) {
+	e := newDispatchEnv(t)
+	n, _, link := e.promoted()
+	logs := captureWarnings(t)
+	e.finishErr[link.ID] = errors.New("write keeps failing")
+	at := e.at(2026, 12, 5, 10, 6)
+	e.dispatch(at)
+	if d := e.delivery(n.ID); e.client.attempts() != 1 || d.Status != model.DeliverySending {
+		t.Fatalf("attempts=%d delivery=%+v", e.client.attempts(), d)
+	}
+	client, approval := installApp(e.harness)
+	app := plantApp(e.harness, client, approval, "k1", at, link.ID, model.ProviderTelegram)
+	before := e.delivery(app)
+
+	e.dispatch(at.Add(time.Minute))
+	d := e.delivery(app)
+	if e.client.attempts() != 1 || d.Status != model.DeliveryPending || !d.NextAttemptAt.Equal(at.Add(16*time.Minute)) || d.Attempts != 0 || d.ErrorKind != before.ErrorKind {
+		t.Fatalf("parked delivery = %+v", d)
+	}
+	if got := countMessage(logs.warnings(), unhandledWarning); got != 1 {
+		t.Fatalf("warnings = %d, want 1", got)
+	}
+	e.dispatch(at.Add(24 * time.Hour))
+	if d := e.delivery(app); e.client.attempts() != 1 || d.Status != model.DeliverySkipped || d.ErrorKind != "kind" || d.Attempts != 0 {
+		t.Fatalf("delivery past its lifetime = %+v", d)
+	}
+}
+
+func TestDispatch_UnhandledKindDoesNotStarveLowBalance(t *testing.T) {
+	e := newDispatchEnv(t)
+	n, _, link := e.promoted()
+	logs := captureWarnings(t)
+	client, approval := installApp(e.harness)
+	start := e.at(2026, 12, 5, 10, 0)
+	var apps []vo.Id
+	for i := range 60 {
+		apps = append(apps, plantApp(e.harness, client, approval, fmt.Sprintf("k%d", i+1), start, link.ID, model.ProviderTelegram))
+	}
+	at := start.Add(6 * time.Minute)
+	e.dispatch(at)
+	if e.client.attempts() != 0 {
+		t.Fatalf("attempts after the first batch = %d, want 0", e.client.attempts())
+	}
+	e.dispatch(at)
+	if d := e.delivery(n.ID); e.client.attempts() != 1 || d.Status != model.DeliverySent {
+		t.Fatalf("attempts=%d delivery=%+v", e.client.attempts(), d)
+	}
+	for _, id := range apps {
+		if d := e.delivery(id); d.Status != model.DeliveryPending || !d.NextAttemptAt.Equal(at.Add(15*time.Minute)) || d.Attempts != 0 {
+			t.Fatalf("app delivery = %+v", d)
+		}
+	}
+	if got := countMessage(logs.warnings(), unhandledWarning); got != 1 {
+		t.Fatalf("warnings = %d, want 1", got)
+	}
 }

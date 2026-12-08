@@ -72,6 +72,8 @@ type Service struct {
 	desktop      bool
 	limiter      AttemptLimiter
 	tests        *testGate
+	kinds        map[model.NotificationKind]kindHandler
+	unhandled    unhandledWarnings
 }
 
 // botState is what getMe and getUpdates last reported. The worker writes it,
@@ -104,6 +106,7 @@ func NewService(d Deps) *Service {
 		limiter:           d.Limiter,
 		tests:             newTestGate(),
 	}
+	s.kinds = map[model.NotificationKind]kindHandler{model.NotificationKindLowBalance: lowBalanceKind{s}}
 	s.linkers = map[string]channelLinker{model.ProviderTelegram: telegramLinker{s}}
 	if d.TelegramClient != nil {
 		s.senders[model.ProviderTelegram] = newTelegramSender(d.TelegramClient, s.currentBot)

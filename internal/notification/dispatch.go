@@ -170,8 +170,10 @@ func (s *Service) hold(ctx context.Context, d model.Delivery, now, until time.Ti
 		if err != nil && !errors.As(err, &nf) {
 			return err
 		}
-		if err == nil && n.ActivatedAt != nil {
-			until = minTime(until, n.ActivatedAt.Add(deliveryLifetime))
+		if err == nil {
+			if end, ok := s.lifetimeOf(n); ok {
+				until = minTime(until, end)
+			}
 		}
 		return s.repo.HoldDelivery(ctx, d.NotificationID, d.DestinationID, now, until)
 	})
@@ -368,8 +370,16 @@ func (s *Service) park(ctx context.Context, d model.Delivery, now time.Time, lea
 			d.Status, d.ErrorKind = model.DeliverySkipped, "gone"
 		case err != nil:
 			return err
-		case n.ActivatedAt == nil || !now.Before(n.ActivatedAt.Add(deliveryLifetime)):
-			d.Status, d.ErrorKind = model.DeliverySkipped, "expired"
+		case s.handlerOf(n) == nil && now.Before(unhandledEnd(n)):
+			s.warnUnhandled(n, now)
+			d.NextAttemptAt = now.Add(unhandledRecheck)
+		case s.handlerOf(n) == nil:
+			s.warnUnhandled(n, now)
+			d.Status, d.ErrorKind = model.DeliverySkipped, "kind"
+		default:
+			if end, ok := s.lifetimeOf(n); !ok || !now.Before(end) {
+				d.Status, d.ErrorKind = model.DeliverySkipped, "expired"
+			}
 		}
 		return s.repo.FinishDelivery(ctx, d)
 	})
@@ -431,6 +441,9 @@ func (s *Service) readDispatchSnapshot(ctx context.Context, id vo.Id, now time.T
 		if err != nil {
 			return err
 		}
+		if s.handlerOf(n) == nil {
+			return nil
+		}
 		view, inputs, err := s.readInputs(ctx, n.UserID, now, &n.AccountID)
 		if err != nil {
 			return err
@@ -478,7 +491,15 @@ func (s *Service) prepare(ctx context.Context, d model.Delivery, instance string
 	if n.State == model.NotificationDismissed {
 		return skip("dismissed")
 	}
-	if n.ActivatedAt == nil || !now.Before(n.ActivatedAt.Add(deliveryLifetime)) {
+	if s.handlerOf(n) == nil {
+		s.warnUnhandled(n, now)
+		if now.Before(unhandledEnd(n)) {
+			return wait(now.Add(unhandledRecheck))
+		}
+		return skip("kind")
+	}
+	end, ok := s.lifetimeOf(n)
+	if !ok || !now.Before(end) {
 		return skip("expired")
 	}
 	// the exact destination the delivery was bound to, never the user's
@@ -565,7 +586,7 @@ func (s *Service) prepare(ctx context.Context, d model.Delivery, instance string
 		return wait(now.Add(parkRecheck))
 	}
 
-	lifetime := n.ActivatedAt.Add(deliveryLifetime)
+	lifetime := end
 	msg := Message{Lifetime: lifetime, Deadline: lifetime}
 	if dest.Provider == model.ProviderWebPush {
 		local := now.In(view.loc)

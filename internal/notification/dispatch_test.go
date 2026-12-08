@@ -92,6 +92,9 @@ type dispatchEnv struct {
 	// unknown) for a destination, standing in for an outcome write that keeps
 	// failing.
 	finishErr map[vo.Id]error
+	// getGone makes every notification read answer not-found, standing in
+	// for a row deleted after the due list was read.
+	getGone bool
 }
 
 // hookedRepo fails the outcome writes listed in the env's finishErr.
