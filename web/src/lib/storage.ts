@@ -17,6 +17,10 @@ export const DELETION_CONFIRM_IN_FLIGHT_LIVE_MS = 10_000
 // finished. The next start finishes it, before anyone can sign in; a sign-in
 // drops it, because from then on the stores hold a live session's data.
 export const DELETION_CLEANUP_OWED_KEY = 'econumo.deletionCleanupOwed'
+// The user whose session the owed clean-up ends, kept beside it: the token and
+// session user are gone by the time a cut-short clean-up resumes, and this
+// device's push state is filed under that user.
+export const DELETION_CLEANUP_OWED_USER_KEY = 'econumo.deletionCleanupOwedUser'
 
 export function getToken(): string | null {
   return localStorage.getItem(TOKEN_KEY)
@@ -67,6 +71,7 @@ export function setToken(token: string, userId?: string): void {
   // A clean-up still owed after a failed resume must not sign this session out
   // at the next start and take its unsent changes with it.
   localStorage.removeItem(DELETION_CLEANUP_OWED_KEY)
+  localStorage.removeItem(DELETION_CLEANUP_OWED_USER_KEY)
   localStorage.setItem(TOKEN_KEY, token)
   if (userId) {
     localStorage.setItem(SESSION_USER_KEY, userId)

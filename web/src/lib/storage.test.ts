@@ -25,6 +25,12 @@ describe('a pending deletion clean-up', () => {
     setToken('abc', 'u1')
     expect(localStorage.getItem('econumo.deletionCleanupOwed')).toBeNull()
   })
+
+  it('a sign-in drops the user recorded with an owed clean-up', () => {
+    localStorage.setItem('econumo.deletionCleanupOwedUser', 'u0')
+    setToken('abc', 'u1')
+    expect(localStorage.getItem('econumo.deletionCleanupOwedUser')).toBeNull()
+  })
 })
 
 describe('session user', () => {

@@ -16,7 +16,8 @@ import { pluralPick } from '@/lib/plural'
 import { isNotEmpty, isValidRecoveryCode } from '@/lib/validation'
 import {
   DELETION_CLEANUP_KEY, clearDeletionCleanupOwed, deletionConfirmPending, expireSession, finishDeletionCleanup,
-  markDeletionCleanupOwed, readDeletionCleanup, replaceDeletionCleanupIf, setDeletionConfirmInFlight, stampDeletionCleanup,
+  markDeletionCleanupOwed, readDeletionCleanup, replaceDeletionCleanupIf, setDeletionConfirmInFlight, signOutDevicePush,
+  stampDeletionCleanup,
 } from '@/api/client'
 import { getAccountListWithin } from '@/api/account'
 import { exportTransactionList } from '@/api/transaction'
@@ -326,10 +327,13 @@ export function DeleteDataPage() {
       }
     }
     // the server has revoked every session: a closed tab must not leave the data
-    // behind, so the next start finishes a sign-out cut short here
-    markDeletionCleanupOwed()
+    // behind, so the next start finishes a sign-out cut short here. This
+    // device's push pass runs beside the sign-out, for the user read before it,
+    // and is bounded, so it holds the markers and the redirect at most a second.
+    const push = signOutDevicePush(markDeletionCleanupOwed())
     try {
       await signOutLocally()
+      await push
     } catch {
       // the owed clean-up and the flag stay; the page stays as it is
       return

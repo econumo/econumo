@@ -182,7 +182,10 @@ an error for the CLI and impossible from the API (no session survives the mark).
   confirmation was read), which stays on step 3 with the message and keeps the code, the
   download state and the unlock ->
   local sign-out at once (the
-  session is already revoked; a closed tab must not leave cached data behind) -> the sign-in
+  session is already revoked; a closed tab must not leave cached data behind; every path that
+  ends the session this way, the interrupted ones too, also runs the local half of a push
+  sign-out for that user, bounded to one second: this device's push subscription, its push
+  state and the warnings it shows go, with no request to the server) -> the sign-in
   page showing "Your data will be deleted in N days. Sign in before then to keep it." with N
   from `ECONUMO_USER_DELETION_DAYS` (served to the SPA as `USER_DELETION_DAYS` in the runtime
   config), or, when that is 0, "Your data will be deleted after a manual review of your

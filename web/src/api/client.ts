@@ -2,8 +2,10 @@ import axios, { type AxiosRequestConfig } from 'axios'
 import { v7 as uuidv7 } from 'uuid'
 import { toast } from 'sonner'
 import {
-  DELETION_CLEANUP_KEY, DELETION_CLEANUP_OWED_KEY, DELETION_CONFIRM_IN_FLIGHT_KEY, DELETION_CONFIRM_IN_FLIGHT_LIVE_MS, getToken, removeToken,
+  DELETION_CLEANUP_KEY, DELETION_CLEANUP_OWED_KEY, DELETION_CLEANUP_OWED_USER_KEY, DELETION_CONFIRM_IN_FLIGHT_KEY,
+  DELETION_CONFIRM_IN_FLIGHT_LIVE_MS, getSessionUserId, getToken, removeToken,
 } from '@/lib/storage'
+import type { CurrentUserDto } from '@/api/dto/user'
 import { backendHost, locale } from '@/lib/config'
 import i18n from '@/app/i18n'
 import { queryClient } from '@/app/queryClient'
@@ -24,6 +26,8 @@ export { DELETION_CLEANUP_KEY }
 // The mark commits while the server handles the schedule request; a flag older
 // than this belongs to an attempt long settled, not to this 401.
 const DELETION_CLEANUP_WINDOW_MS = 10 * 60_000
+// the bound LogoutPage gives its own local push pass
+const DEVICE_PUSH_BOUND_MS = 1000
 
 let deletionCleanup: Promise<void> | null = null
 
@@ -63,19 +67,59 @@ function deletionConfirmInFlight(): boolean {
   return false
 }
 
-export function markDeletionCleanupOwed(): void {
+function sessionUserId(): string | null {
+  try {
+    return getSessionUserId() ?? queryClient.getQueryData<CurrentUserDto>(queryKeys.user)?.id ?? null
+  } catch {
+    return null
+  }
+}
+
+/** Returns the user whose session the owed clean-up ends, read before the sign-out removes it. */
+export function markDeletionCleanupOwed(): string | null {
+  const userId = sessionUserId()
   try {
     localStorage.setItem(DELETION_CLEANUP_OWED_KEY, String(Date.now()))
+    // never cleared here: a second clean-up of the same deletion may run after the session user is gone
+    if (userId) {
+      localStorage.setItem(DELETION_CLEANUP_OWED_USER_KEY, userId)
+    }
+    return userId ?? localStorage.getItem(DELETION_CLEANUP_OWED_USER_KEY)
   } catch {
     // without storage nothing can be resumed at the next start
+    return userId
   }
 }
 
 export function clearDeletionCleanupOwed(): void {
   try {
     localStorage.removeItem(DELETION_CLEANUP_OWED_KEY)
+    localStorage.removeItem(DELETION_CLEANUP_OWED_USER_KEY)
   } catch {
     // nothing stored
+  }
+}
+
+// The server already revoked the session, so only this device's half of a
+// push sign-out runs. Never rejects and never outlasts its bound: the deletion
+// clean-up around it goes on whether or not push works here.
+export async function signOutDevicePush(userId: string | null): Promise<void> {
+  if (!userId) {
+    return
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    await Promise.race([
+      // loaded on demand: the push module reaches modules that import this client
+      import('@/features/notifications/push/operations').then(({ signOutPushDevice }) => signOutPushDevice(userId)),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, DEVICE_PUSH_BOUND_MS)
+      }),
+    ])
+  } catch {
+    // the push state stays; nothing is sent to it once the session is gone
+  } finally {
+    clearTimeout(timer)
   }
 }
 
@@ -88,9 +132,12 @@ export async function resumeDeletionCleanup(): Promise<void> {
     if (localStorage.getItem(DELETION_CLEANUP_OWED_KEY) === null) {
       return
     }
+    const push = signOutDevicePush(localStorage.getItem(DELETION_CLEANUP_OWED_USER_KEY) ?? sessionUserId())
     const { signOutLocally } = await import('@/features/auth/localSignOut')
     await signOutLocally()
+    await push
     localStorage.removeItem(DELETION_CLEANUP_OWED_KEY)
+    localStorage.removeItem(DELETION_CLEANUP_OWED_USER_KEY)
   } catch {
     // tried again at the next start
   }
@@ -156,12 +203,14 @@ export function deletionConfirmPending(): boolean {
 
 export function finishDeletionCleanup(): void {
   deletionCleanup ??= (async () => {
-    markDeletionCleanupOwed()
+    const push = signOutDevicePush(markDeletionCleanupOwed())
     try {
       // loaded on demand: the sign-out reaches modules that import this client
       const { signOutLocally } = await import('@/features/auth/localSignOut')
       await signOutLocally()
+      await push
       localStorage.removeItem(DELETION_CLEANUP_OWED_KEY)
+      localStorage.removeItem(DELETION_CLEANUP_OWED_USER_KEY)
       localStorage.removeItem(DELETION_CLEANUP_KEY)
     } catch {
       // the flag stays for a later 401 to try again

@@ -54,6 +54,19 @@ vi.mock('@/features/auth/localSignOut', async (importOriginal) => {
   }
 })
 
+// records this device's push pass and can replace it; the real one runs otherwise
+const pushPass = vi.hoisted(() => ({ impl: null as null | ((userId: string) => Promise<void>), calls: [] as string[] }))
+vi.mock('@/features/notifications/push/operations', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/features/notifications/push/operations')>()
+  return {
+    ...real,
+    signOutPushDevice: async (userId: string) => {
+      pushPass.calls.push(userId)
+      return pushPass.impl ? pushPass.impl(userId) : real.signOutPushDevice(userId)
+    },
+  }
+})
+
 const CLEANUP_KEY = 'econumo.deletionCleanup'
 const IN_FLIGHT_KEY = 'econumo.deletionConfirmInFlight'
 const OWED_KEY = 'econumo.deletionCleanupOwed'
@@ -149,6 +162,8 @@ beforeEach(() => {
   signOutGate.calls = 0
   signOutGate.fail = false
   signOutGate.owedAtStart = []
+  pushPass.impl = null
+  pushPass.calls = []
   Object.defineProperty(window, 'location', { value: { ...window.location, assign }, writable: true })
 })
 
@@ -2078,6 +2093,40 @@ describe('in the desktop app', () => {
     expect(localStorage.getItem(OWED_KEY)).toBeNull()
   })
 
+  it('the deletion also clears this device\'s push state for the profile, harmlessly without push support', async () => {
+    const log = newLog()
+    server.use(...coreHandlers(), exportHandler({ calls: [] }), ...desktopHandlers(log))
+    setToken('tok', 'u1')
+    const pushKey = `econumo.push.${window.location.origin}.u1`
+    localStorage.setItem(pushKey, JSON.stringify({ remembered: { deviceId: 'd1', endpointHash: 'h' } }))
+    const user = userEvent.setup()
+    renderPage()
+    await continueToFinish(user)
+    await unlockByDownload(user)
+    await user.click(deleteButton())
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=data-deleted'))
+    expect(pushPass.calls).toEqual(['u1'])
+    expect(localStorage.getItem(pushKey)).toBeNull()
+    expect(localStorage.getItem(OWED_KEY)).toBeNull()
+    expect(localStorage.getItem('econumo.deletionCleanupOwedUser')).toBeNull()
+  })
+
+  it('a push pass that never settles still ends on the sign-in page', async () => {
+    pushPass.impl = () => new Promise<void>(() => {})
+    server.use(...coreHandlers(), exportHandler({ calls: [] }), ...desktopHandlers(newLog()))
+    setToken('tok', 'u1')
+    const user = userEvent.setup()
+    renderPage()
+    await continueToFinish(user)
+    await unlockByDownload(user)
+    await user.click(deleteButton())
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=data-deleted'), { timeout: 3000 })
+    expect(pushPass.calls).toEqual(['u1'])
+    expect(localStorage.getItem(OWED_KEY)).toBeNull()
+    expect(localStorage.getItem(CLEANUP_KEY)).toBeNull()
+    expect(localStorage.getItem(IN_FLIGHT_KEY)).toBeNull()
+  })
+
   it('a passwordless profile continues without a password', async () => {
     const log = newLog()
     const passwordless = { ...fixtureUser, hasPassword: false }
@@ -2408,5 +2457,100 @@ describe('a restart after an answer with a code', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('This took too long. Continue again to delete your data.')
     expect(screen.getByRole('button', { name: 'Continue' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Send confirmation code' })).not.toBeInTheDocument()
+  })
+})
+
+describe('this device\'s push state after a scheduled deletion', () => {
+  const OWED_USER_KEY = 'econumo.deletionCleanupOwedUser'
+  const handlers = () => [...coreHandlers(), exportHandler({ calls: [] }), ...stepHandlers(), http.post('*/api/v1/user/schedule-user-deletion', () => okEnvelope())]
+
+  async function schedule(user: ReturnType<typeof userEvent.setup>) {
+    await goToFinish(user)
+    await user.click(screen.getByRole('button', { name: 'Schedule deletion' }))
+  }
+
+  it('the session user\'s push state goes with the local data', async () => {
+    server.use(...handlers())
+    setToken('tok', 'u1')
+    const pushKey = `econumo.push.${window.location.origin}.u1`
+    localStorage.setItem(pushKey, JSON.stringify({ remembered: { deviceId: 'd1', endpointHash: 'h' } }))
+    const user = userEvent.setup()
+    renderPage()
+    await schedule(user)
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=deletion-scheduled'))
+    expect(pushPass.calls).toEqual(['u1'])
+    expect(localStorage.getItem(pushKey)).toBeNull()
+    expect(localStorage.getItem(OWED_KEY)).toBeNull()
+    expect(localStorage.getItem(OWED_USER_KEY)).toBeNull()
+  })
+
+  it('records the user beside the owed clean-up before the local sign-out', async () => {
+    let release = () => {}
+    signOutGate.hold = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    server.use(...handlers())
+    setToken('tok', 'u1')
+    const user = userEvent.setup()
+    renderPage()
+    await schedule(user)
+    await waitFor(() => expect(signOutGate.calls).toBe(1))
+    expect(localStorage.getItem(OWED_USER_KEY)).toBe('u1')
+    release()
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=deletion-scheduled'))
+    expect(localStorage.getItem(OWED_USER_KEY)).toBeNull()
+  })
+
+  it('a push pass that rejects: the markers go and the page redirects as before', async () => {
+    pushPass.impl = () => Promise.reject(new Error('no push'))
+    server.use(...handlers())
+    setToken('tok', 'u1')
+    const user = userEvent.setup()
+    renderPage()
+    await schedule(user)
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=deletion-scheduled'))
+    expect(localStorage.getItem('token')).toBeNull()
+    expect(localStorage.getItem(OWED_KEY)).toBeNull()
+    expect(localStorage.getItem(CLEANUP_KEY)).toBeNull()
+    expect(localStorage.getItem(IN_FLIGHT_KEY)).toBeNull()
+  })
+
+  it('a push pass that never settles is cut off by its bound', async () => {
+    pushPass.impl = () => new Promise<void>(() => {})
+    server.use(...handlers())
+    setToken('tok', 'u1')
+    const user = userEvent.setup()
+    renderPage()
+    await schedule(user)
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=deletion-scheduled'), { timeout: 3000 })
+    expect(pushPass.calls).toEqual(['u1'])
+    expect(localStorage.getItem(OWED_KEY)).toBeNull()
+    expect(localStorage.getItem(CLEANUP_KEY)).toBeNull()
+    expect(localStorage.getItem(IN_FLIGHT_KEY)).toBeNull()
+  })
+
+  it('no user id: nothing is attempted and the deletion still ends on the sign-in page', async () => {
+    server.use(...handlers())
+    setToken('tok')
+    const user = userEvent.setup()
+    renderPage()
+    await schedule(user)
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=deletion-scheduled'))
+    expect(pushPass.calls).toEqual([])
+    expect(localStorage.getItem(OWED_KEY)).toBeNull()
+  })
+
+  it('a failed local sign-out keeps the user beside the owed clean-up for the next start', async () => {
+    signOutGate.fail = true
+    server.use(...handlers())
+    setToken('tok', 'u1')
+    const user = userEvent.setup()
+    renderPage()
+    await schedule(user)
+    await waitFor(() => expect(signOutGate.calls).toBe(1))
+    await waitFor(() => expect(localStorage.getItem(IN_FLIGHT_KEY)).toBeNull())
+    expect(Number(localStorage.getItem(OWED_KEY))).toBeGreaterThan(0)
+    expect(localStorage.getItem(OWED_USER_KEY)).toBe('u1')
+    expect(assign).not.toHaveBeenCalled()
   })
 })

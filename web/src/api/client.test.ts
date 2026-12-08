@@ -21,13 +21,28 @@ vi.mock('@/features/auth/localSignOut', async (importOriginal) => {
   }
 })
 
-const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+// records this device's push pass and can replace it; the real one runs otherwise
+const pushPass = vi.hoisted(() => ({ impl: null as null | ((userId: string) => Promise<void>), calls: [] as string[] }))
+vi.mock('@/features/notifications/push/operations', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/features/notifications/push/operations')>()
+  return {
+    ...real,
+    signOutPushDevice: async (userId: string) => {
+      pushPass.calls.push(userId)
+      return pushPass.impl ? pushPass.impl(userId) : real.signOutPushDevice(userId)
+    },
+  }
+})
+
+const UUID_V7 =/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 
 beforeEach(() => {
   localStorage.clear()
   window.econumoConfig = {}
   signOutOverride.impl = null
   signOutOverride.calls = 0
+  pushPass.impl = null
+  pushPass.calls = []
 })
 
 it('sends the standard headers on every request', async () => {
@@ -444,6 +459,165 @@ describe('a clean-up owed from an earlier visit', () => {
     await expect(resumeDeletionCleanup()).resolves.toBeUndefined()
     expect(signOutOverride.calls).toBe(1)
     expect(localStorage.getItem(OWED_KEY)).not.toBeNull()
+  })
+})
+
+describe('this device\'s push state after a deletion', () => {
+  const CLEANUP_KEY = 'econumo.deletionCleanup'
+  const OWED_KEY = 'econumo.deletionCleanupOwed'
+  const OWED_USER_KEY = 'econumo.deletionCleanupOwedUser'
+  const PUSH_KEY = `econumo.push.${window.location.origin}.u1`
+  const never = () => new Promise<void>(() => {})
+  const unauthorized = () =>
+    server.use(
+      http.get('*/api/v1/secure', () =>
+        HttpResponse.json({ success: false, message: 'Invalid access token', code: 0, errors: {} }, { status: 401 }),
+      ),
+    )
+  let assign: ReturnType<typeof vi.fn>
+  beforeEach(() => {
+    assign = vi.fn()
+    Object.defineProperty(window, 'location', { value: { ...window.location, assign }, writable: true })
+  })
+  afterEach(() => {
+    queryClient.clear()
+  })
+
+  describe('a 401 finishing the clean-up', () => {
+    const finish = async () => {
+      unauthorized()
+      localStorage.setItem(CLEANUP_KEY, String(Date.now()))
+      await expect(api.get(apiUrl('/api/v1/secure'))).rejects.toThrow()
+    }
+
+    it('clears the session user\'s push state on this device, then the markers go and the page redirects', async () => {
+      setToken('tok', 'u1')
+      localStorage.setItem(PUSH_KEY, JSON.stringify({ remembered: { deviceId: 'd1', endpointHash: 'h' } }))
+      await finish()
+      await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=deletion-scheduled'))
+      expect(pushPass.calls).toEqual(['u1'])
+      expect(localStorage.getItem(PUSH_KEY)).toBeNull()
+      expect(localStorage.getItem(OWED_KEY)).toBeNull()
+      expect(localStorage.getItem(OWED_USER_KEY)).toBeNull()
+      expect(localStorage.getItem(CLEANUP_KEY)).toBeNull()
+    })
+
+    it('records whose push state is owed alongside the owed clean-up while signing out', async () => {
+      let owedUser: string | null = null
+      signOutOverride.impl = async () => {
+        owedUser = localStorage.getItem(OWED_USER_KEY)
+        localStorage.removeItem('token')
+        localStorage.removeItem('sessionUserId')
+      }
+      setToken('tok', 'u1')
+      await finish()
+      await vi.waitFor(() => expect(assign).toHaveBeenCalled())
+      expect(owedUser).toBe('u1')
+    })
+
+    it('a push pass that rejects changes nothing else', async () => {
+      pushPass.impl = () => Promise.reject(new Error('no push'))
+      setToken('tok', 'u1')
+      await finish()
+      await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=deletion-scheduled'))
+      expect(getToken()).toBeNull()
+      expect(localStorage.getItem(OWED_KEY)).toBeNull()
+      expect(localStorage.getItem(OWED_USER_KEY)).toBeNull()
+      expect(localStorage.getItem(CLEANUP_KEY)).toBeNull()
+    })
+
+    it('a push pass that never settles is cut off by its bound', async () => {
+      pushPass.impl = never
+      setToken('tok', 'u1')
+      await finish()
+      await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=deletion-scheduled'), { timeout: 3000 })
+      expect(pushPass.calls).toEqual(['u1'])
+      expect(localStorage.getItem(OWED_KEY)).toBeNull()
+      expect(localStorage.getItem(CLEANUP_KEY)).toBeNull()
+    })
+
+    it('a session stored without its user falls back to the cached user', async () => {
+      setToken('tok')
+      queryClient.setQueryData(['user'], { id: 'u7' })
+      await finish()
+      await vi.waitFor(() => expect(assign).toHaveBeenCalled())
+      expect(pushPass.calls).toEqual(['u7'])
+    })
+
+    it('no user id anywhere: nothing is attempted and the clean-up finishes', async () => {
+      setToken('tok')
+      await finish()
+      await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login?reason=deletion-scheduled'))
+      expect(pushPass.calls).toEqual([])
+      expect(localStorage.getItem(OWED_KEY)).toBeNull()
+    })
+  })
+
+  it('an ordinary expired session leaves the push state alone', async () => {
+    const { setRouter } = await import('@/app/routerRef')
+    setRouter({ navigate: vi.fn(async () => {}) } as unknown as Parameters<typeof setRouter>[0])
+    try {
+      unauthorized()
+      setToken('tok', 'u1')
+      localStorage.setItem(PUSH_KEY, JSON.stringify({ remembered: { deviceId: 'd1', endpointHash: 'h' } }))
+      await expect(api.get(apiUrl('/api/v1/secure'))).rejects.toThrow()
+      await new Promise((r) => setTimeout(r, 50))
+      expect(pushPass.calls).toEqual([])
+      expect(localStorage.getItem(PUSH_KEY)).not.toBeNull()
+    } finally {
+      setRouter(null)
+    }
+  })
+
+  describe('a clean-up owed at start', () => {
+    it('clears the push state of the user recorded with the owed clean-up', async () => {
+      localStorage.setItem(OWED_KEY, String(Date.now()))
+      localStorage.setItem(OWED_USER_KEY, 'u1')
+      localStorage.setItem(PUSH_KEY, JSON.stringify({ remembered: { deviceId: 'd1', endpointHash: 'h' } }))
+      await resumeDeletionCleanup()
+      expect(pushPass.calls).toEqual(['u1'])
+      expect(localStorage.getItem(PUSH_KEY)).toBeNull()
+      expect(localStorage.getItem(OWED_KEY)).toBeNull()
+      expect(localStorage.getItem(OWED_USER_KEY)).toBeNull()
+    })
+
+    it('a session still stored names the user when nothing was recorded', async () => {
+      setToken('tok', 'u1')
+      localStorage.setItem(OWED_KEY, String(Date.now()))
+      await resumeDeletionCleanup()
+      expect(pushPass.calls).toEqual(['u1'])
+      expect(localStorage.getItem(OWED_KEY)).toBeNull()
+    })
+
+    it('a push pass that rejects or never settles still clears the owed clean-up', async () => {
+      pushPass.impl = () => Promise.reject(new Error('no push'))
+      localStorage.setItem(OWED_KEY, String(Date.now()))
+      localStorage.setItem(OWED_USER_KEY, 'u1')
+      await expect(resumeDeletionCleanup()).resolves.toBeUndefined()
+      expect(localStorage.getItem(OWED_KEY)).toBeNull()
+      expect(localStorage.getItem(OWED_USER_KEY)).toBeNull()
+
+      pushPass.impl = never
+      localStorage.setItem(OWED_KEY, String(Date.now()))
+      localStorage.setItem(OWED_USER_KEY, 'u1')
+      await expect(resumeDeletionCleanup()).resolves.toBeUndefined()
+      expect(pushPass.calls).toEqual(['u1', 'u1'])
+      expect(localStorage.getItem(OWED_KEY)).toBeNull()
+      expect(localStorage.getItem(OWED_USER_KEY)).toBeNull()
+    })
+
+    it('no user id: nothing is attempted and nothing throws', async () => {
+      localStorage.setItem(OWED_KEY, String(Date.now()))
+      await expect(resumeDeletionCleanup()).resolves.toBeUndefined()
+      expect(pushPass.calls).toEqual([])
+      expect(localStorage.getItem(OWED_KEY)).toBeNull()
+    })
+
+    it('nothing owed: no push pass', async () => {
+      setToken('tok', 'u1')
+      await resumeDeletionCleanup()
+      expect(pushPass.calls).toEqual([])
+    })
   })
 })
 

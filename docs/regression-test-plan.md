@@ -4754,6 +4754,13 @@ User C sees none of it.
       browser holds none of the account's data (dev tools: no `econumo.query-cache` in Local
       Storage, the `econumo` IndexedDB stores `accountTransactions` and `pendingWrites` are
       empty, no `econumo.deletionCleanupOwed` key).
+- [ ] 📱 Delete my data with push on (https server with a push key, push turned on for this
+      device in Settings → Notifications, a low-balance warning showing in the system
+      notification centre): after Schedule deletion lands on the sign-in page, the warning is
+      gone from the notification centre, Local Storage holds no `econumo.push.<origin>.<id>` key
+      for the deleted account and no `econumo.deletionCleanupOwedUser` key; signing in on this
+      device as another account, Turn on works and Send test on its line brings a "Test
+      notification" push to this device.
 - [ ] API, `confirm-user-deletion` `{"code": …}` with the emailed code answers `{}` and deletes
       nothing: `user:list-pending-deletion` does not list the user and every session and personal
       token still works. Sending it again with the same code (within the code's 10 minutes)
