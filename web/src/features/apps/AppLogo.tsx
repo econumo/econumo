@@ -8,7 +8,7 @@ export function AppLogo({ app, className, iconClassName }: { app: Pick<AppDto, '
   const [brokenLogo, setBrokenLogo] = useState<string | null>(null)
   const showLogo = isSafeLogo(app.logo) && brokenLogo !== app.logo
   return (
-    <span className={cn('flex shrink-0 items-center justify-center overflow-hidden', className)}>
+    <span className={cn('flex shrink-0 items-center justify-center overflow-hidden', className ?? 'size-8')}>
       {showLogo ? (
         <img
           src={app.logo}

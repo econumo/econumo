@@ -51,6 +51,7 @@ function renderPanel() {
   const onGone = vi.fn()
   const onNotNow = vi.fn()
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  queryClient.setQueryDefaults(['apps'], { retryDelay: 0 })
   function Host() {
     const { app: shown } = useApp(app.id)
     return shown ? <ApproveAppPanel app={shown} onApproved={onApproved} onGone={onGone} onNotNow={onNotNow} /> : null
@@ -205,4 +206,22 @@ test('Not now calls onNotNow', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Not now' }))
   expect(onNotNow).toHaveBeenCalledTimes(1)
   expect(approveApp).not.toHaveBeenCalled()
+})
+
+test('a list refetch that fails after manifest_changed offers Try again instead of a disabled Allow', async () => {
+  vi.mocked(approveApp).mockRejectedValueOnce(coded('authserver.manifest_changed'))
+  renderPanel()
+  await screen.findByText('Notes')
+  vi.mocked(getAppList).mockRejectedValue(new Error('down'))
+  pointerMove(4)
+  await userEvent.click(allowButton())
+
+  expect(await screen.findByText("Your apps couldn't be loaded.")).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Allow' })).not.toBeInTheDocument()
+
+  vi.mocked(getAppList).mockResolvedValue([{ ...app, access: 'write' }])
+  await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  await screen.findByText(/do everything you can do in Econumo/)
+  pointerMove(4)
+  expect(allowButton()).toBeEnabled()
 })

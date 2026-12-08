@@ -32,3 +32,11 @@ test('falls back to the catalogue icon for an unsafe logo or a broken image', ()
   broken.rerender(<AppLogo app={{ logo: 'data:image/png;base64,REVG', icon: 'note' }} />)
   expect(broken.container.querySelector('img')).toHaveAttribute('src', 'data:image/png;base64,REVG')
 })
+
+test('has a bounded default size when the caller passes no class', () => {
+  const { container } = render(<AppLogo app={{ logo: PNG, icon: 'note' }} />)
+  expect(container.firstElementChild).toHaveClass('size-8')
+  const sized = render(<AppLogo app={{ logo: PNG, icon: 'note' }} className="size-12" />)
+  expect(sized.container.firstElementChild).toHaveClass('size-12')
+  expect(sized.container.firstElementChild).not.toHaveClass('size-8')
+})

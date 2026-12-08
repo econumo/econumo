@@ -167,7 +167,8 @@ test('the identity covers every fact on screen and the language', () => {
   const base = approvalIdentity(facts, 'en')
   for (const over of [
     { name: 'Other' }, { description: 'x' }, { logo: 'data:image/png;base64,QUJD' }, { icon: 'event' },
-    { isGlobal: false }, { origin: 'https://notes.example.test:8443' }, { access: 'write' as const }, { notifications: true },
+    { isGlobal: false }, { origin: 'https://notes.example.test:8443' }, { origin: 'http://notes.example.test' },
+    { access: 'write' as const }, { notifications: true },
   ]) {
     expect(approvalIdentity({ ...facts, ...over }, 'en'), JSON.stringify(over)).not.toBe(base)
   }

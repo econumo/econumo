@@ -41,7 +41,7 @@ function hostOf(origin: string): string {
 }
 
 export function approvalIdentity(f: AppApprovalFacts, language: string): string {
-  return JSON.stringify([f.name, f.description, f.logo, f.icon, f.isGlobal, hostOf(f.origin), f.access, f.notifications, language])
+  return JSON.stringify([f.name, f.description, f.logo, f.icon, f.isGlobal, f.origin, f.access, f.notifications, language])
 }
 
 export function AppApproval({
