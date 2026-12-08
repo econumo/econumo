@@ -314,6 +314,7 @@ func checkUniversalNotifications(t *testing.T, db *sql.DB, rebind func(string) s
 		"an empty text":          app(unAppRow, unUser1, "active", "k", "", "NULL", exp, ts, nil),
 		"a text of 201":          app(unAppRow, unUser1, "active", "k", strings.Repeat("é", 201), "NULL", exp, ts, nil),
 		"an empty app key":       app(unAppRow, unUser1, "active", "", "Hi", "NULL", exp, ts, nil),
+		"an app key of 201":      app(unAppRow, unUser1, "active", strings.Repeat("é", 201), "Hi", "NULL", exp, ts, nil),
 		"a relative path":        app(unAppRow, unUser1, "active", "k", "Hi", "'inbox'", exp, ts, nil),
 		"no expiry":              app(unAppRow, unUser1, "active", "k", "Hi", "NULL", "NULL", ts, nil),
 		"never activated":        app(unAppRow, unUser1, "active", "k", "Hi", "NULL", exp, "NULL", nil),
@@ -332,10 +333,11 @@ func checkUniversalNotifications(t *testing.T, db *sql.DB, rebind func(string) s
 			t.Errorf("%s was stored", what)
 		}
 	}
-	if err := app(unAppRow, unUser1, "active", "k", strings.Repeat("é", 200), "'/inbox'", exp, ts, nil); err != nil {
+	longKey := strings.Repeat("é", 200)
+	if err := app(unAppRow, unUser1, "active", longKey, strings.Repeat("é", 200), "'/inbox'", exp, ts, nil); err != nil {
 		t.Fatalf("a valid app row: %v", err)
 	}
-	if err := app(unApprove, unUser1, "dismissed", "k", "Hi", "NULL", exp, ts, nil); err == nil {
+	if err := app(unApprove, unUser1, "dismissed", longKey, "Hi", "NULL", exp, ts, nil); err == nil {
 		t.Error("a second row of one app key was stored")
 	}
 	mustExec(`INSERT INTO notification_deliveries (notification_id, destination_id, provider, status, next_attempt_at) VALUES (?, ?, 'telegram', 'pending', `+ts+`)`, unAppRow, unTg1)

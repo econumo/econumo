@@ -26,7 +26,7 @@ ALTER TABLE notifications ADD CONSTRAINT notifications_kind_shape_check CHECK (
             AND account_id IS NULL AND payment_kind IS NULL AND payment_id IS NULL
             AND due_at_key = '' AND payment_date IS NULL AND amount IS NULL AND needed IS NULL
             AND client_id IS NOT NULL AND approval_id IS NOT NULL
-            AND app_notification_id IS NOT NULL AND app_notification_id <> ''
+            AND app_notification_id IS NOT NULL AND length(app_notification_id) BETWEEN 1 AND 200
             AND app_text IS NOT NULL AND length(app_text) BETWEEN 1 AND 200
             AND (app_path IS NULL OR (length(app_path) BETWEEN 1 AND 200 AND substr(app_path, 1, 1) = '/'))
             AND expires_at IS NOT NULL AND activated_at IS NOT NULL AND resolved_at IS NULL)

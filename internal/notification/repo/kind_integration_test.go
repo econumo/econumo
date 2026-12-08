@@ -222,3 +222,22 @@ func TestRepo_DismissAnyKind(t *testing.T) {
 		t.Fatalf("Dismiss(unknown) = %v, want NotFound", err)
 	}
 }
+
+func TestRepo_AppKeyIsOneTo200Characters(t *testing.T) {
+	e := newEnv(t)
+	client := e.f.OAuthClient(fixture.OAuthClient{OwnerUserID: e.userID.String()})
+	approval := vo.NewId().String()
+	e.f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: e.userID.String(), ClientID: client, Origin: "https://app.example", Access: "read", Notifications: true, ApprovalID: approval})
+	key := strings.Repeat("é", 200)
+	id := vo.MustParseId(e.f.AppNotification(fixture.AppNotification{UserID: e.userID.String(), ClientID: client, ApprovalID: approval, Key: key}))
+	if !strings.Contains(rowText(t, e, id), "app_notification_id="+key+"\n") {
+		t.Fatal("a 200 character key was not stored whole")
+	}
+	for name, k := range map[string]string{"empty": "", "201 characters": strings.Repeat("é", 201)} {
+		_, err := e.db.Raw.ExecContext(context.Background(), e.db.Rebind(`INSERT INTO notifications (id, user_id, kind, state, client_id, approval_id, app_notification_id, app_text, expires_at, first_seen_at, activated_at, updated_at)
+			VALUES (?, ?, 'app', 'active', ?, ?, ?, 'Hello', ?, ?, ?, ?)`), vo.NewId().String(), e.userID.String(), client, approval, k, t0.AddDate(0, 0, 7), t0, t0, t0)
+		if err == nil {
+			t.Errorf("an app key of %s was stored", name)
+		}
+	}
+}

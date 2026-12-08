@@ -1002,15 +1002,17 @@ its columns and every stored value. `account_id`, `payment_kind` and `payment_id
 nullable, and the app columns are added now so pull request 5 needs no second migration of
 this table: `client_id`, `approval_id` (the approved generation that accepted the message,
 a captured value, not a foreign key), `app_notification_id` (the app's own key, opaque
-text), `app_text`, `app_path`, `expires_at`. A JSON column and per-kind side tables were
+text of 1 to 200 characters), `app_text`, `app_path`, `expires_at`. A JSON column and per-kind side tables were
 weighed and declined (two known kinds; moving the existing facts would enlarge the
 migration and the rekey). The app columns are the last six columns on both engines
 (PostgreSQL can only append, and the adapters convert whole rows).
 
 - One CHECK constraint states the shape per kind: a `low_balance` row has the account and
-  the payment identity and no app column; an `app` row has the client, approval, app key,
-  text (1 to 200 characters), expiry and `activated_at`, no account or payment fact, state
-  `active` or `dismissed` only. Low-balance amounts stay nullable (retention clears them).
+  the payment identity and no app column; an `app` row has the client, approval, app key
+  (1 to 200 characters), text (1 to 200 characters), expiry and `activated_at`, no account
+  or payment fact, state `active` or `dismissed` only. The key's bound is in the CHECK
+  because the app chooses the key and it sits in a unique index: PostgreSQL refuses an
+  oversized index entry while SQLite stores it. Low-balance amounts stay nullable (retention clears them).
 - Foreign keys: user and account as today; `(user_id, client_id)` to `oauth_app_installs`
   with cascade, as a backstop only. No payment foreign key (payment ids are polymorphic
   and posting rekeys them).
