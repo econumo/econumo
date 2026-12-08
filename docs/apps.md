@@ -52,7 +52,7 @@ Serve a JSON document at `<origin>/.well-known/econumo.json`:
 | `logo` | no | path of a PNG or SVG on the app's origin, at most 64 KB |
 | `icon` | no | a name from Econumo's icon catalogue (`icons/icons.json`), shown when there is no logo; an unknown name is dropped |
 | `website` | no | an `https://` URL (plain `http://` only on loopback) |
-| `notifications` | no | reserved for app notifications, which are not available yet; leave it out |
+| `notifications` | no | `true` asks for the permission to send notifications (see [Notifications](#notifications)); the approval screen then adds "It will be able to send you notifications." Turning it on or off in a later manifest asks every user again |
 
 - The document is at most 64 KB. Unknown fields are ignored. Control and format characters
   (bidi overrides, zero-width characters) are removed from names and descriptions.
@@ -272,10 +272,12 @@ What a token reaches:
   (`internal/web/middleware/appaccess.go`). Sign-in, sessions, tokens, passwords, email,
   billing, privacy switches, sharing and every `authserver`/`oauth` route are closed to
   apps whatever they were granted.
-- Both: `POST /api/v1/authserver/set-app-launcher`.
+- Both: `POST /api/v1/authserver/set-app-launcher`, and
+  `POST /api/v1/notification/send-app-notification` and `clear-app-notification` (see
+  [Notifications](#notifications)).
 - Anything else answers the frozen 401 `"Invalid access token"`.
 - For a user whose account is read-only (trial over), every `POST` from a `write` token
-  answers 402; reads and `set-app-launcher` still work.
+  answers 402; reads, `set-app-launcher` and the two notification routes still work.
 
 ## Calling the API from the browser
 
@@ -307,6 +309,110 @@ Text under the app's sidebar entry, at most 40 characters of plain text:
   for every device and, once the server stored the text, the message for this tab. It takes the result of
   `exchangeCode`/`refreshTokens`, which carries the `issuer`, and sends nothing (rejecting
   with `issuer_mismatch`) when the instance framing the app now is not that issuer.
+
+## Notifications
+
+An app whose manifest has `"notifications": true` can show the user short notices: in the
+Inbox's Apps section, as a dot on its launcher, and in the user's external channels
+(Telegram, web push), always attributed to the app.
+
+### Sending and clearing
+
+Both are `POST` with the app's own access token, `read` or `write` (a session or personal
+token answers 401), and a JSON body:
+
+```
+POST {issuer}/api/v1/notification/send-app-notification
+Authorization: Bearer <access_token>
+Content-Type: application/json
+
+{"id": "goal-7", "text": "Holiday fund reached its goal", "path": "/goals/7", "expiresAt": "2026-12-20 09:00:00"}
+```
+
+```
+POST {issuer}/api/v1/notification/clear-app-notification
+Authorization: Bearer <access_token>
+Content-Type: application/json
+
+{"id": "goal-7"}
+```
+
+`path` and `expiresAt` are optional. Every accepted request answers exactly:
+
+```json
+{"success": true, "message": "", "data": {}}
+```
+
+| Field | Rules |
+|---|---|
+| `id` | your own key for the notice: 1 to 200 characters, compared exactly, never trimmed. No control or format character (a tab, a bidi override, a zero-width character, U+0000), no U+2028 or U+2029, no U+FFFD (what is left of invalid UTF-8), none of the blank fillers U+115F, U+1160, U+3164 and U+2800 |
+| `text` | plain text, at most 200 characters, refused on the same characters as the id except the zero-width joiner U+200D, which emoji sequences need. A text made only of spaces, joiners, variation selectors (U+FE00 to U+FE0F) and fillers is refused as empty. Econumo never renders it as markup |
+| `path` | a path in your app, opened in the frame when the user taps the notice. The manifest's path rules: at most 200 bytes, starts with one `/`, no backslash, no `..` segment, no control, format or separator character in the raw string nor, after percent-decoding, in the part before `?` or `#`. And none of the four fillers, raw or percent-encoded. A percent-encoded control or format character in the query or fragment is not refused: do not send one |
+| `expiresAt` | UTC, exactly `YYYY-MM-DD HH:MM:SS` (no fraction, zone or surrounding space), in the future and at most 30 days ahead. Default: 7 days from now |
+
+A refused field answers 400 with that field in `errors`. A live token of an app whose install
+is not approved with the notifications permission (the manifest does not ask, or the user has
+not approved since it does) answers 400 "This app isn't approved to send notifications."
+(`authserver.app_notifications_not_approved`, in the user's language); after the upgrade
+that adds this feature every earlier approval counts as not approved until the user approves
+the app again, while its data access keeps working. A token that is no longer live (the app
+uninstalled or revoked, a changed manifest, a password reset, deactivation, apps off on the
+server) answers the frozen 401: sign in again with `authorize()`.
+
+Consent belongs to the user and the app, not to a connection: a token minted before the user
+approved the notifications permission may send once they have.
+
+```js
+await fetch(`${tokens.issuer}/api/v1/notification/send-app-notification`, {
+  method: 'POST',
+  headers: { Authorization: `Bearer ${tokens.access_token}`, 'Content-Type': 'application/json' },
+  body: JSON.stringify({ id: 'goal-7', text: 'Holiday fund reached its goal', path: '/goals/7' }),
+})
+```
+
+### What a send does
+
+- **A new id** is stored and shown at once. When the user already has 20 active notices
+  from your app, the oldest is dropped.
+- **A repeat of an active id** replaces its text, path and expiry (a missing `path` removes
+  the stored one, a missing `expiresAt` resets it to 7 days). Nothing is delivered again.
+- **A repeat of a dismissed id** changes nothing: it stays dismissed until it expires, you
+  clear it, or the user turns both of your app's switches off, which removes everything your
+  app sent them. After that the id is new again.
+- **Clear** removes the notice under the id, dismissed or not; an unknown id succeeds too. It
+  does not recall a message already handed to Telegram or a push service. The id is then
+  free. A late retry of a clear can remove a newer notice you sent under the same id
+  meanwhile: use a new id when that matters.
+
+The answer is the same in every case and whatever the user's settings, which are never
+disclosed. There is no delivery receipt. An `Idempotency-Key` header is ignored: the id is
+the key.
+
+### Delivery
+
+- The user has two switches per app, on its settings page: **Send notifications** and **Show
+  a dot on the icon**, both on after every approval. With Send off your notices stay out of
+  the Inbox and are not sent externally, but still light the dot. With the dot off there is
+  no dot. With both off nothing you send is stored, and everything stored was removed.
+- The dot shows while the user has an active notice from you and a live connection of your
+  app.
+- One notice goes to each of the user's connected destinations (their Telegram chat, each
+  push device) at most once, only within the user's notification hours, and never later
+  than 24 hours after it was first sent, nor after its expiry.
+- A notice sent while Send was off, or before the user turned it back on, is never delivered
+  externally later, even when it was already on its way.
+- The external message starts with Econumo's line "App: <your app's name>", then your text,
+  then a link that opens your app in Econumo at `path`. Econumo sends no markup, but Telegram
+  may make a URL in your text clickable.
+- Uninstalling, revoking the app in Connected apps, a change of the notifications permission,
+  a password reset and deactivation remove your notices for that user.
+
+### Notification limits
+
+Per user and app, across all of the app's connections, in a one-minute sliding window: 20
+sends and 120 clears. Every request counts, refused and malformed ones included; over the
+limit the answer is 429. The connection's request limit (`ECONUMO_RATE_LIMIT_APP`) applies as
+well.
 
 ## Installing
 
@@ -359,6 +465,10 @@ the app from the same kind of network.
 | `ready` after the frame is created or reloaded | 10 s |
 | Codes (each `authorize` that reaches the server) | 120 per user per rate-limit window |
 | `set-app-launcher` | 120 per user and app per window |
+| `send-app-notification` / `clear-app-notification` | 20 / 120 per user and app per minute (not the window below) |
+| Notification id / text / path | 200 characters / 200 characters / 200 bytes |
+| Active notifications | 20 per user and app; the oldest is dropped |
+| Notification expiry | 7 days by default, at most 30 |
 | Preview, install, update by address | 20 per user per window |
 | Installed apps | 50 per user |
 | Requests per connection | `ECONUMO_RATE_LIMIT_APP` per minute (300 by default) |
@@ -382,7 +492,8 @@ the limit are counted together, one entry per minute.
 
 Nothing else is kept: no request bodies, amounts, names or other text from the user's data,
 and no addresses or query strings. Calls to `set-app-launcher` and the token exchange are not
-recorded.
+recorded. Sends and clears are recorded as "Notification: sent" and "Notification: removed",
+never with the notification's id, text or path.
 
 Users see the log under Settings > Apps > Activity, and on each app's settings page. Changes
 are listed one by one; reads are shown as one line per kind of data per day ("Transactions:

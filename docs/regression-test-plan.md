@@ -4785,12 +4785,14 @@ items need `ECONUMO_NOTIFY_TELEGRAM_TOKEN=<bot-token>` of a bot with no webhook 
 `ECONUMO_URL` (see `docs/webpush-setup.md`). A "second device" is another browser profile or
 phone signed in as the same user.
 
-- [ ] 📱 The page shows, top to bottom: "Send notifications between [09:00 or 9 AM, in the browser's clock style]
+- [ ] 📱 The page shows, top to bottom: the intro "Econumo notifies you about things that
+      need your attention, such as an account that won't have enough money for an upcoming
+      payment.", "Send notifications between [09:00 or 9 AM, in the browser's clock style]
       and [22:00 or 10 PM]" (time zone note under it), "What to notify about" with one
       "Low balance" toggle ("An account can't cover an upcoming payment"), then
-      "Channels" with an Inbox toggle, the Push notifications row (when a key is set) and the Telegram row. The intro and the
-      time zone note name no channel ("... won't have enough money for an
-      upcoming payment." / "In your time zone."). There is no look-ahead setting. The layout fits the phone without horizontal
+      "Channels" with an Inbox toggle, the Push notifications row (when a key is set) and the Telegram row,
+      then "Apps" only when an approved app may notify (see 12f). The intro and the
+      time zone note name no channel ("In your time zone."). There is no look-ahead setting. The layout fits the phone without horizontal
       scrolling.
 - [ ] 📱 The start offers 05:00-22:00; the end offers only hours after the start,
       up to 23:00. Choosing a start at or after the end moves the end to the
@@ -5011,9 +5013,13 @@ the `/oauth/token` exchange. The app UI is checked in 12d.
       `user/get-session-list`, `connection/generate-invite`,
       `import/suggest-match-text`, `import/classify-rows`,
       `transaction/suggest-import-columns`, `transaction/read-statement`,
-      `notification/add-channel-device` and `/mcp`, and 200 on `tag/create-tag`; with an `Origin` header other than the app's origin
+      `notification/add-channel-device`, `notification/dismiss-notification`,
+      `notification/get-app-notification-list` and `/mcp`, and 200 on `tag/create-tag`
+      and (for an app approved with notifications, see 12f) on
+      `notification/send-app-notification` and `clear-app-notification`, which a `read`
+      app token also reaches; with an `Origin` header other than the app's origin
       it answers 401 everywhere; for a user whose trial lapsed its writes answer
-      402. A request with a `write` app token and an `X-Timezone` header, admitted
+      402, except `set-app-launcher` and the two notification routes. A request with a `write` app token and an `X-Timezone` header, admitted
       or refused, leaves the user's stored timezone unchanged.
 - [ ] A CORS preflight to `/api/v1/...` from the app's origin is answered with
       that origin reflected (and `Vary: Origin`); from any other origin it is
@@ -5188,6 +5194,77 @@ Activity section with the latest five entries and "See all activity".
       in the new timezone and the times move with it.
 - [ ] 📱 On a phone the combined page and the settings section fit the screen: long app
       names are cut, and the select and "Show more" are usable.
+
+## 12f. Notifications from apps
+
+Same setup as 12d, with an app whose manifest has `"notifications": true` and a page that
+sends `POST /api/v1/notification/send-app-notification` (and `clear-app-notification`) with
+its own token (guide `docs/apps.md`, section Notifications). External channels as in 12b.
+"Switches" are Send notifications and Show a dot on the icon on the app's settings page.
+
+- [ ] 📱 The approval screen of an app that asks shows "It will be able to send you
+      notifications." under the access sentence; an app that does not ask shows no such
+      line.
+- [ ] An approval sent from a screen that did not show that line (a tab loaded before the
+      deploy, or `approve-app` without `notificationsAcknowledged`) does not grant
+      notifications: the app keeps asking for approval and its sends answer 400 "This app
+      isn't approved to send notifications."
+- [ ] After the upgrade an app approved earlier asks for approval again on its next open;
+      until then its existing token still reads and writes data, but its sends answer 400.
+      Allow from the new screen makes sends work, also with a token minted before.
+- [ ] 📱 A notice appears in the Inbox's "Apps" section, the last section, with the app's
+      logo and name and the text as plain text (markup, a URL or a right-to-left override
+      shows literally, not as a link); it is counted in the Inbox badge.
+- [ ] 📱 Open on a notice opens the app at the notice's path (`?p=` in the address bar)
+      and does not dismiss it. Dismiss removes it from the Inbox and the badge.
+- [ ] After Dismiss, the app sending the same id again brings nothing back. Turning both
+      switches off and then on again frees the id: the next send of it shows again.
+- [ ] Sending the same id again while it is shown replaces its text in the Inbox and sends
+      nothing again on Telegram or push. Clear removes it from the Inbox at the next refresh.
+- [ ] A 21st active notice of one app drops the oldest one from the Inbox.
+- [ ] 📱 The launcher shows a dot while the app has a notice waiting: on the sidebar row,
+      in the collapsed rail and on the phone tile. On the selected (open) launcher the dot
+      is white. It goes after Dismiss or a clear (at the next list refresh), is absent
+      offline and after sign-out. While the desktop Apps group is collapsed no dot shows
+      anywhere (known limit).
+- [ ] A screen reader announces "<app name>: notifications waiting" on the row, the rail
+      button (together with the launcher text, when the app set one) and the tile.
+- [ ] 📱 Offline, right after the connection comes back (until the lists have been
+      refreshed), and after a failed refresh, the Apps section, its part of the badge and the
+      dots are absent; the Inbox never flashes "All caught up" while the app notice list is
+      still loading.
+- [ ] 📱 The app's settings page shows a "Notifications" card with the two switches only for
+      an approved app that asks for notifications. The switches are disabled offline, while
+      a change is saving and until the apps list has been refreshed after opening the page.
+      A save that fails (connection lost) shows "Couldn't save. Try again." and keeps the
+      previous values.
+- [ ] Send off: the app's notices leave the Inbox and nothing more is sent on Telegram or
+      push, also a message that was on its way; the dot stays. Send back on: the notices
+      still active show in the Inbox again, but nothing sent before (or in the second of the
+      change) goes out on Telegram or push.
+- [ ] Dot off hides the dot only. Both off: everything the app sent this user is removed
+      (dismissed notices too), and sends store nothing until a switch is back on.
+- [ ] The Inbox switch (12b) off hides the Apps section and its part of the badge, but not
+      the dot and not the Telegram or push copies.
+- [ ] Telegram: a notice arrives as one message starting "App: <app name>", then the text,
+      then "Open in Econumo: <link>"; it is not sent again on a repeat of the id.
+- [ ] 📱 A push shows "App: <app name>" as the title and the text as the body; tapping it
+      opens the app in Econumo at the notice's path (after the app lock, when set).
+- [ ] Nothing arrives on Telegram or push outside the user's notification hours; a notice
+      first sent more than 24 hours before the hours open, or expired by then, never
+      arrives.
+- [ ] Uninstall, revoking the app in Connected apps, a password reset and
+      `user:deactivate` remove the app's notices (Inbox and dot). A send after an uninstall
+      answers 401 "Invalid access token".
+- [ ] A read-only (lapsed trial) user still receives the app's notices (the app's sends
+      answer 200), and can dismiss them and change the switches.
+- [ ] 📱 The Notifications page (12b) lists under "Apps" every approved app that may notify,
+      with its logo and name, each opening the app's settings page; with no such app the
+      group is absent.
+- [ ] The app's sends and clears appear in its activity (12e) as "Notification: sent" and
+      "Notification: removed", without the notice's id or text.
+- [ ] 21 sends of one app within a minute: the 21st answers 429 "Too many attempts. Try
+      again later.", refused and malformed sends included in the count.
 
 ## 13. Cross-cutting & platform
 

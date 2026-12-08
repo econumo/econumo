@@ -1157,15 +1157,17 @@ still send that body. So: the approval request carries an explicit acknowledgeme
 only the new screen sends; an approval without it never grants notifications (the stored
 snapshot has them off, and the user is asked again like for any other difference from the
 manifest); the migration turns the stored permission off on every existing install. An app
-can notify only on a snapshot granted with the acknowledgement.
+can notify only on a snapshot granted with the acknowledgement. Consent is per user and
+app, not per grant: the access check reads the install, so a token minted before a
+re-approval may send after it.
 
 **Switches.** `notify_send` and `notify_dot` on `oauth_app_installs`, both on by default
 (a new migration on both engines; shipped migrations are not edited). `get-app-list`
 gains, per app, `notificationSettings: {send, dot}` and the computed `hasNotifications`;
 `notifications` stays the manifest capability. `POST /api/v1/authserver/set-app-notifications`
 (live session, app-denied, readonly-allowed) sets both absolutely. A new approval starts
-with both on: the user has just been shown "Send you notifications" again. Turning Send
-off skips that app's pending deliveries at once. Turning it on sends no backlog, whatever
+with both on: the user has just been shown "It will be able to send you notifications."
+again. Turning Send off skips that app's pending deliveries at once, with error kind `off`. Turning it on sends no backlog, whatever
 state a delivery was in: the install stores `notify_send_since` (same migration), always
 a whole second computed in Go, set to the approval's time truncated to the second at a
 new approval and, each time Send goes from off to on, to the
@@ -1196,18 +1198,35 @@ first, and so frees their ids; with only one switch off nothing is deleted.
   validated, so malformed JSON, an oversized body and invalid fields count too; a caller
   that is not an app is refused before any charge. Every accepted request answers
   the same empty success (stored, updated, dropped, dismissed, no destination): no id, no
-  count, no status. Equal responses are promised, equal timing is not.
+  count, no status. Equal responses are promised, equal timing is not. Uninstalling
+  revokes the app's tokens, so a send after an uninstall answers the frozen 401, not
+  `app_notifications_not_approved`; that code is for a live token whose install lacks the
+  permission.
 - `GET notification/get-app-notification-list`: live session, app-denied.
 - `POST notification/dismiss-notification` (existing): keeps its authentication for
-  low-balance rows; an app row needs a live session.
+  low-balance rows; an app row needs a live session. Dismissing a row of an inert app is
+  allowed: it only hides.
 - `get-notification-list` never returns app rows.
 
-**Validation.** The id: 1 to 200 characters, compared exactly, without U+0000 (PostgreSQL
-cannot store it) or U+FFFD (what the JSON decoder leaves of invalid UTF-8). The text: not
-blank, at most 200 code points, no control or format characters (bidi controls included).
-The path: `model.ValidAppPath`, absent stored as NULL. Expiry: default 7 days from now, an
-explicit one in the future and at most 30 days ahead, in the repository's timestamp format,
-UTC. The activity log never holds the id, text or path.
+**Validation** (`model.SendAppNotificationRequest.Validate`). The refused set: every
+control and format character (U+0000 included, which PostgreSQL cannot store; bidi
+controls and zero-width characters included), the line and paragraph separators U+2028 and
+U+2029, U+FFFD (what the JSON decoder leaves of invalid UTF-8) and the blank fillers U+115F,
+U+1160, U+3164 and U+2800 (`model.IsBlankFiller`, used by notification validation only, so
+no stored manifest becomes invalid; U+FFA0 is not in it). The id: 1 to 200 code points,
+compared exactly, never trimmed, refused on the whole set. The text: at most 200 code
+points, refused on the whole set except U+200D, the zero-width joiner, so emoji sequences
+work; a text that renders as nothing (only spaces, joiners, variation selectors U+FE00 to
+U+FE0F and fillers) is refused as empty. The path, absent stored as NULL:
+`model.ValidAppPath` (at most 200 bytes, one leading `/`, no backslash; the set minus the
+fillers refused in the raw string, and in the part before `?` or `#` once percent-decoded;
+no `..` segment raw, decoded once or twice), plus the fillers refused in the raw string
+and in the whole string percent-decoded. Not unescaped, so not refused: a percent-encoded
+control or format character in the query or fragment; and the decoded filler check is
+skipped when the whole string does not percent-decode (a malformed escape in the query).
+Expiry: `YYYY-MM-DD HH:MM:SS` exactly (it must re-format to the string sent: no fraction,
+no surrounding space), UTC, default 7 days from now, an explicit one in the future and at
+most 30 days ahead. The activity log never holds the id, text or path.
 
 **Send, in one transaction.** Lock the user row; through the port take the client share
 lock and re-check the presenting token (still live, this user, this client), the app
@@ -1229,8 +1248,12 @@ already handed to a provider.
 **Lock order, everywhere.** User, then client (share for send, clear, dismissal of an app
 row and switch changes; exclusive for invalidation, users in id order), then deliveries,
 then notifications. Dispatch keeps lease, delivery, notification and takes no user or
-client lock afterwards. Dismissal of an app row takes the user lock before its
-notification lock and writes only the state and its time.
+client lock afterwards. Dismissal of an app row takes the user lock first, then the client
+share lock, then its notification lock, so it serializes with send and clear (a send that
+read the row as active commits before the dismissal reads it), and writes only the state
+and its time. The expiry sweep locks its users (in id order) first and only then fences
+the worker's lease: no fenced transaction locks a user row, so a request holding a user row
+for long stalls only the sweep, never delivery for everyone.
 
 **The app kind.** `NotificationKindApp` with typed facts and its own hydration; a handler
 beside `lowBalanceKind`. Eligible while: the user is active; apps are on and the app is
@@ -1245,7 +1268,11 @@ does not stop external copies or the dot.
 text, then a line with Econumo's link to `/apps/<client id>` (with the encoded `p` when
 there is a path). No parse mode and no entities are ever sent, so nothing of the app's is
 markup; a literal URL in the text may still be made clickable by Telegram, and the docs
-say so. Web push: payload version 1 with the incarnation id as tag, the attributed title,
+say so. As defence in depth the external messages drop control and format characters
+(except U+200D) and the two separators from the stored text at render, without cutting it
+or changing the row; the attribution line is fixed, and the app's name in it is
+`CleanName`d (separators and fillers dropped too). Web push: payload version 1 with the
+incarnation id as tag, the attributed title,
 the text as body, the same Econumo path as `url`, and the deadline as `expires`. In the
 SPA app names and texts are text nodes in bidi-isolated elements, never linkified. An app
 notification never takes the look or title of Econumo's own warnings.
@@ -1261,7 +1288,8 @@ The same migration adds a partial index led by the client
 With `ECONUMO_APPS_USER_INSTALL` off nothing is deleted: lists and dots hide, tokens are
 refused, deliveries are held. Expired rows are deleted by the leased worker (also with no
 external provider configured), at start and regularly, 100 rows per transaction, selected
-by `(expires_at, id)`, re-checked under the user lock, deliveries first.
+by `(expires_at, id)`, re-checked under the user lock (the users locked before the lease is
+fenced), deliveries first.
 
 **The dot and the list.** `hasNotifications` comes from one batched query over the
 eligible `(client, approval)` pairs: active, unexpired rows of that generation. False with
@@ -1272,15 +1300,23 @@ incarnation id, the client id, the app's name and logo (an app map beside the it
 repeated per row), the text, the path and the expiry, newest activation first then id,
 `items` never null; it needs Send on and the Inbox switch on.
 
-**Frontend.** The approval screen shows "Send you notifications" and sends the
-acknowledgement; the app's settings page has the two switches; the Notifications page
+**Frontend.** The approval screen shows "It will be able to send you notifications." and
+sends the acknowledgement; the app's settings page has the two switches; the Notifications page
 lists the apps that may notify, each linking to its switches; the dot sits on the logo in
 the sidebar row, the rail and the phone tile, announced through each launcher button's
 accessible description (the rail button's own label would hide text placed inside it);
 the Inbox gains an "Apps" section counted in the badge. The section, its part of the
 badge and the dot are rendered only from a SUCCESSFUL response of the current session
 received after mount, while online: never from a list kept in memory offline, after a
-failed refresh, or from a previous session. A tap opens
+failed refresh, or from a previous session. As built (`web/src/features/apps/answers.ts`):
+the state is live only after a real server answer that landed since the observer mounted
+and since the browser's connectivity last changed, with no failed fetch since; a cache
+write (`setQueryData`, a restored snapshot) never counts. The Inbox does not read "All
+caught up" while that answer is still on its way. The per-app switches stay disabled
+offline, while saving and until the apps list is fresh; a failed save shows an inline
+message and keeps the old values. The dot is white on the selected launcher (a ring in the
+surface's colour in every state); while the desktop Apps group is collapsed no dot shows
+anywhere (known limit). A tap opens
 the app at the path and does not dismiss. Dismissal and the switches are disabled offline
 (`useOnline`), not queued. Both lists poll each minute as they do today, refetch on focus
 and reconnect, and are invalidated by dismissal, a switch change, uninstall, refresh and
@@ -1300,6 +1336,15 @@ same id), fan-out, the 24-hour external cutoff, no delivery receipt, that the us
 settings are not disclosed, clickable links in Telegram, and revocation on uninstall and
 reclaim. The pull request description repeats: once app rows exist, a rollback past pull
 request 4 is unsafe.
+
+**Rollback.** Once rows of kind `app` exist in `notifications`, rolling the binary back
+past pull request 4 is unsafe: code from before the shared, kind-aware table does not
+know rows of another kind. The release notes and the pull request description say so.
+
+**Known follow-up, outside this pull request.** `httpx.Decode` answers 500 for a truncated
+JSON body such as `{` on every JSON route (it does not map `io.ErrUnexpectedEOF` to a
+validation error). Pre-existing; the two app routes charge their budget before decoding,
+so such a request still counts.
 
 ## Build order
 

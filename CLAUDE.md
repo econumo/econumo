@@ -217,7 +217,35 @@ is `internal/test/mcpparity/`.
   reloads at most once a minute with a 5 s limit and fails closed; an install or uninstall
   invalidates it after its commit (CLI changes, another process, wait the minute).
 - Shell: `/apps/:appId` (`?p=` the app's path) and `/settings/apps/:appId`, guide `docs/apps.md`;
-  the nine session app routes add `messageCode` to coded refusals (`httpx.WithMessageCode`).
+  the ten session app routes add `messageCode` to coded refusals (`httpx.WithMessageCode`).
+
+**App notifications** (owned by `notification`; spec section "App notification rules",
+migration `20261213000000`; guide `docs/apps.md` Notifications):
+
+- Routes: `notification/send-app-notification` and `clear-app-notification` take only the
+  embedded app's own `read`/`write` token (explicit exception in the auth gate, not
+  `ReadScopePaths`), are app-allowed and readonly-allowed, ignore `Idempotency-Key`, and
+  answer the same empty success whatever happened. Their own limiter (20 sends / 120 clears
+  per user and app per sliding minute) is charged in the handler BEFORE the body is
+  decoded. `get-app-notification-list`, `authserver/set-app-notifications` and dismissal
+  of an app row need a live session; `get-notification-list` never returns app rows.
+- Consent: only a snapshot approved with `notificationsAcknowledged` grants notifications
+  (the migration turned every earlier one off); checks read the install, per user and app,
+  not per grant. Switches `notify_send`/`notify_dot` (both on at each approval); Send off
+  skips pending deliveries (`error_kind` `off`); `notify_send_since` (a whole second set in
+  Go) means no backlog: a row activated before it never goes out externally. Both off
+  deletes every row of the app for the user, dismissed ones included.
+- Cleanup of the app's rows (deliveries first) runs before every statement that removes or
+  changes an approval, in the same transaction. Cap: 20 active rows per user and app,
+  oldest evicted; expired rows deleted by the leased worker.
+- Lock order: user, client (share; exclusive for invalidation), deliveries, notifications.
+  Dispatch: lease, delivery, notification, never a user or client lock after. The expiry
+  sweep: its users (id order), then the lease fence.
+- Characters: id, text and path refuse Cc/Cf, U+2028/9, U+FFFD and the fillers
+  `model.IsBlankFiller`; only the text allows U+200D; `expiresAt` must re-format exactly.
+- SPA (`web/src/features/apps/answers.ts`): the Inbox Apps section, its badge share and the
+  dots render only from a real server answer since mount and since the last connectivity
+  change, never from cache writes.
 
 **Activity log** (`app_activity`, owned by `authserver`): every request made with an OAuth
 token that resolves to a grant, so embedded apps and MCP clients alike; never sessions or
@@ -507,7 +535,8 @@ global app and prints its secret once. CLI-created users never get a trial.
   middleware's allowlist (account security actions, `update-analytics`, `update-ai`,
   `update-ai-suggestions`, `update-last-seen-version`, declining or approving a `read`
   authorization, the app routes `approve-app`, `uninstall-app`, `issue-app-code`, `set-app-order`,
-  `set-app-launcher`). `GET` is never restricted.
+  `set-app-launcher`, `set-app-notifications`, `send-app-notification`,
+  `clear-app-notification`). `GET` is never restricted.
 - **`Idempotency-Key`** (`internal/web/middleware/idempotency.go`): the SPA sends a UUIDv7 on
   every `POST`. The server checks the table BEFORE the handler and records the key inside the
   request's own DB transaction. A replay answers HTTP 409 with `common.operation_locked` and
@@ -671,9 +700,10 @@ channel-neutral: a channel is named only in its own row and messages (the Telegr
 the Inbox only while that user's Inbox switch is on). Telegram linking is a 6-digit code and
 needs a session, not a PAT; credential reclaim and `user:deactivate` unlink it and delete push
 devices. Readonly users keep these settings and warnings.
-`notifications` is shared by kinds (migration `20261212000000`): `low_balance` is the only kind
-with a handler (`internal/notification/kind*.go`, `Service.kinds`); every low-balance statement
-carries `kind = 'low_balance'`, a row of another kind hydrates with its common fields only, and
+`notifications` is shared by kinds (migration `20261212000000`): `low_balance` and `app` (see
+App notifications) have handlers (`internal/notification/kind*.go`, `Service.kinds`); every
+low-balance statement carries `kind = 'low_balance'` (`get-notification-list` returns those
+only), a row of an unknown kind hydrates with its common fields only, and
 a delivery of an unhandled kind is never rendered as a payment: it stays pending, rescheduled
 every 15 minutes with a rate-limited WARN, and is skipped (`error_kind` `kind`) 24 hours after
 its activation.
