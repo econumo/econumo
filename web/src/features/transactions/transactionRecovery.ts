@@ -37,9 +37,14 @@ export function transactionOverlay(
 ): Partial<TransactionFormState> {
   const overlay = editedOverlay(edited, form, saved)
   const type = overlay.type ?? saved.type
-  if (type !== 'transfer' || edited.has('amountRecipient')) return overlay
+  if (type !== 'transfer') return overlay
   const from = accounts.find((a) => a.id === (overlay.accountId ?? saved.accountId))
   const to = accounts.find((a) => a.id === (overlay.accountRecipientId ?? saved.accountRecipientId))
+  if (edited.has('amountRecipient')) {
+    // typed for the form's recipient: a recipient another editor changed meanwhile needs a new one
+    if (to?.id !== form.accountRecipientId) overlay.amountRecipient = ''
+    return overlay
+  }
   if (from && to && from.currency.id === to.currency.id) {
     overlay.amountRecipient = ''
   } else if (edited.has('accountId') || edited.has('accountRecipientId') || edited.has('type')) {

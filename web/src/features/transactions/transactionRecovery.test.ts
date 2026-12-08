@@ -57,4 +57,10 @@ describe('transactionOverlay', () => {
     const overlay = transactionOverlay(form({ accountId: 'a2', amountRecipient: '92' }), elsewhere, new Set(['accountId']), accounts)
     expect(overlay).toMatchObject({ accountId: 'a2', amountRecipient: '' })
   })
+
+  it('a typed recipient amount is dropped when another editor changed the recipient', () => {
+    const elsewhere = { ...saved, accountRecipientId: 'a-jpy', amountRecipient: '15000' }
+    const overlay = transactionOverlay(form({ amountRecipient: '95' }), elsewhere, new Set(['amountRecipient']), accounts)
+    expect(overlay).toEqual({ amountRecipient: '' })
+  })
 })

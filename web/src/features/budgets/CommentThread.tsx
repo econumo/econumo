@@ -12,6 +12,8 @@ import type { BudgetCommentDto } from '@/api/dto/budget'
 import type { Id } from '@/api/types'
 import { mintIdempotencyKey } from '@/api/client'
 import { pluralPick } from '@/lib/plural'
+import { getSessionUserId } from '@/lib/storage'
+import { toast } from 'sonner'
 import { commentAnchorOf } from './cellDom'
 import { useCreateComment, useDeleteComment, useUpdateComment, type CommentRow } from './queries'
 
@@ -127,7 +129,9 @@ export function CommentThread({ budgetId, elementId, period, comments, currentUs
   // One Idempotency-Key per comment (budget, cell and text): a retry after a failure the
   // client could not tell from a lost response resends the same key, so the server answers
   // it as a replay instead of storing a second copy.
-  const pendingPost = useRef<{ scope: string; key: string } | null>(null)
+  // The key is the first sender's: under another account signed in meanwhile it would store a
+  // second copy as that account, so the composer refuses instead.
+  const pendingPost = useRef<{ scope: string; key: string; user: string | null } | null>(null)
   // isPending lands a render later; two clicks in one task would both pass it
   const posting = useRef(false)
 
@@ -150,8 +154,14 @@ export function CommentThread({ budgetId, elementId, period, comments, currentUs
       return
     }
     const scope = JSON.stringify([budgetId, elementId, period, value])
-    if (pendingPost.current?.scope !== scope) {
-      pendingPost.current = { scope, key: mintIdempotencyKey() }
+    const user = getSessionUserId()
+    const pending = pendingPost.current
+    if (pending?.scope === scope && pending.user !== null && user !== null && pending.user !== user) {
+      toast.error(t('common.earlier_save.other_user'))
+      return
+    }
+    if (pending?.scope !== scope) {
+      pendingPost.current = { scope, key: mintIdempotencyKey(), user }
     }
     posting.current = true
     createComment.mutate(

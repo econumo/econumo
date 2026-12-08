@@ -14,6 +14,7 @@ import { useUserData, userAiImportFilesActive, userCurrencyId } from '@/features
 import { useOnline } from '@/hooks/useOnline'
 import { useIsPhone } from '@/hooks/useIsPhone'
 import { apiErrorMessage } from '@/lib/apiError'
+import { getSessionUserId } from '@/lib/storage'
 import { isAiEnabled } from '@/lib/config'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { pluralPick } from '@/lib/plural'
@@ -124,6 +125,17 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
   const created = useRef(new Map<string, string>())
   // the visible folder made for them when every folder of the user's is hidden, made once too
   const madeFolder = useRef<string | null>(null)
+  // The run's keys and the accounts it made belong to the user who started it: under a session
+  // signed in meanwhile (another tab) nothing is sent, or a lost answer's retry would write that
+  // user's rows into the new user's data. A session whose user is not known yet is let through.
+  const runUser = useRef<string | null | undefined>(undefined)
+  const sameSession = () => {
+    const now = getSessionUserId()
+    if (runUser.current === undefined) runUser.current = now
+    return runUser.current === null || now === null || now === runUser.current
+  }
+  const sendChunk: typeof importTransactionList = (...args) =>
+    sameSession() ? importTransactionList(...args) : Promise.reject(new Error(t('common.earlier_save.other_user')))
   // what the last import sent and got back: "Try the rest again" re-sends its failed chunks
   const lastRun = useRef<{ upload: Upload; result: ImportResult } | null>(null)
 
@@ -296,7 +308,7 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
     const run = lastRun.current
     if (!run || run.result.failedChunks.length === 0) return run?.result ?? { imported: 0, failed: 0, errors: [], failedChunks: [] }
     const chunks = run.result.failedChunks
-    const again = await runChunks(run.upload, importTransactionList, { chunks })
+    const again = await runChunks(run.upload, sendChunk, { chunks })
     reportRun(again)
     const result = mergeRetry(run.result, again, run.upload, chunks)
     lastRun.current = { upload: run.upload, result }
@@ -306,6 +318,10 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
 
   const startImport = async () => {
     if (!state || !canImport) return
+    if (!sameSession()) {
+      setImportError(t('common.earlier_save.other_user'))
+      return
+    }
     setImporting(true)
     setImportError(null)
     setProgress(null)
@@ -357,7 +373,7 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
       const upload = buildUpload(rows, current)
       if (accountId) upload.fields.accountId = accountId
       const skipped = rows.filter((row) => row.status === 'skipped' && row.reason !== 'user_skipped')
-      const result = await runChunks(upload, importTransactionList, { skipped, onProgress: (done, total) => setProgress({ done, total }) })
+      const result = await runChunks(upload, sendChunk, { skipped, onProgress: (done, total) => setProgress({ done, total }) })
       reportRun(result)
       lastRun.current = { upload, result }
       // the result first: settling an onboarding import step can finish onboarding and leave the page

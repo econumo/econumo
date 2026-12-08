@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
+import { setToken } from '@/lib/storage'
+import { toast } from 'sonner'
 import { coreHandlers } from '@/test/fixtures'
 import type { BudgetCommentDto } from '@/api/dto/budget'
 import { CommentMarker, CommentThread, formatCommentTime, type CommentThreadProps } from './CommentThread'
@@ -325,6 +327,30 @@ it('a replay settles the composer like a save, with no error shown', async () =>
   await user.click(screen.getByRole('button', { name: 'Post' }))
   await waitFor(() => expect(keys).toHaveLength(2))
   expect(keys[1]).not.toBe(keys[0])
+})
+
+it('a retry after a lost answer is not sent once another account has signed in', async () => {
+  setToken('eco_ses_a', 'u1')
+  const keys: (string | null)[] = []
+  server.use(
+    http.post('*/api/v1/budget/create-comment', ({ request }) => {
+      keys.push(request.headers.get('Idempotency-Key'))
+      return HttpResponse.error()
+    }),
+  )
+  const user = userEvent.setup()
+  renderThread({ comments: [] })
+  const composer = screen.getByPlaceholderText('Add a note')
+  await user.type(composer, 'Lost answer')
+  await user.click(screen.getByRole('button', { name: 'Post' }))
+  await waitFor(() => expect(keys).toHaveLength(1))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Post' })).toBeEnabled())
+  setToken('eco_ses_b', 'u2')
+  const toastError = vi.spyOn(toast, 'error')
+  await user.click(screen.getByRole('button', { name: 'Post' }))
+  expect(toastError).toHaveBeenCalledWith("Another account has signed in, so this form can't be saved here.")
+  expect(keys).toHaveLength(1)
+  toastError.mockRestore()
 })
 
 it('a comment still waiting for its create offers Edit and Delete only once it has its server id', () => {

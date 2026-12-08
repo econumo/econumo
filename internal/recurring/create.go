@@ -101,6 +101,9 @@ func (s *Service) buildState(typAlias, accountID string, accountRecipID *string,
 	if err != nil {
 		return st, errs.NewValidation("Validation failed", errs.FieldError{Key: "nextPaymentAt", Message: "This value is not a valid datetime.", Code: errs.CodeInvalidDatetime})
 	}
+	// PostgreSQL's TIMESTAMP(0) rounds a fraction while responses drop it: a
+	// value sent back as expectedNextPaymentAt must match what was stored
+	nextAt = nextAt.Truncate(time.Second)
 	recip, err := parseOptID(accountRecipID)
 	if err != nil {
 		return st, err

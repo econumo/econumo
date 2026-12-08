@@ -681,6 +681,24 @@ func TestPostRecurringAfterTheFinalPayment(t *testing.T) {
 	}
 }
 
+// A fraction in nextPaymentAt is dropped before storing: PostgreSQL would
+// round it up while the response drops it, and the returned value sent back as
+// the occurrence would then read as moved.
+func TestRecurringNextPaymentFractionIsDropped(t *testing.T) {
+	h := newIdempotencyHarness(t)
+	token, _, accountID := h.seedUser()
+	body := fmt.Sprintf(`{"type":"expense","amount":"10","accountId":%q,"schedule":"monthly","nextPaymentAt":"2026-08-31 12:00:00.900","endsAt":null,"labelIds":[]}`, accountID)
+	status, resp := h.do(http.MethodPost, "/api/v1/recurring/create-recurring-transaction", token, newKey(t), body)
+	wantStatus(t, status, resp, http.StatusOK)
+	item, _ := resp["data"].(map[string]any)["item"].(map[string]any)
+	if item["nextPaymentAt"] != "2026-08-31 12:00:00" {
+		t.Fatalf("nextPaymentAt = %v, want 2026-08-31 12:00:00", item["nextPaymentAt"])
+	}
+	skip := fmt.Sprintf(`{"id":%q,"expectedNextPaymentAt":"2026-08-31 12:00:00"}`, item["id"])
+	status, resp = h.do(http.MethodPost, "/api/v1/recurring/skip-recurring-transaction", token, newKey(t), skip)
+	wantStatus(t, status, resp, http.StatusOK)
+}
+
 func TestCreateCategoryThatCommittedKeepsItsKeyWhenTheResponseFails(t *testing.T) {
 	var broken atomic.Bool
 	broken.Store(true)
