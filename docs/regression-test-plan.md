@@ -4795,7 +4795,8 @@ User C sees none of it.
       shared account, then `user:mark-deleted` and `user:delete` while the notification worker
       runs: the command succeeds; the partner's Inbox no longer lists the warning about the
       user's account, while a warning about the partner's own account stays (and can still be
-      sent); no message about the deleted user's accounts is sent afterwards. On PostgreSQL the server log has no "deadlock detected" error from the
+      sent). A send already claimed before the deletion may still arrive; no NEW message about
+      the deleted user's accounts is sent afterwards. On PostgreSQL the server log has no "deadlock detected" error from the
       wipe or the notification worker.
 - [ ] Deleted notice, verified address: `user:mark-deleted` then `user:delete` (or the daily pass
       after ECONUMO_USER_DELETION_DAYS) for a user whose email is verified: once the command

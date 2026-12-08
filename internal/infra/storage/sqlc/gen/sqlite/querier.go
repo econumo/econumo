@@ -888,6 +888,10 @@ type Querier interface {
 	SetBudgetAccountSavings(ctx context.Context, arg SetBudgetAccountSavingsParams) error
 	SetOAuthClientSecret(ctx context.Context, arg SetOAuthClientSecretParams) (int64, error)
 	SetUserEmail(ctx context.Context, arg SetUserEmailParams) error
+	ShareLockNotificationAccount(ctx context.Context, id string) ([]string, error)
+	// A reconcile write takes this before any notification row: it waits for a
+	// wipe that holds the users row FOR UPDATE, then finds the row gone.
+	ShareLockNotificationRecipient(ctx context.Context, id string) ([]string, error)
 	ShareLockOAuthClient(ctx context.Context, id string) (string, error)
 	ShowGlobalCurrencies(ctx context.Context, userID string) error
 	SkipPendingDeliveriesForDestination(ctx context.Context, destinationID string) error

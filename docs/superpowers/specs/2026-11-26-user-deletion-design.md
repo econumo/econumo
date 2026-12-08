@@ -539,12 +539,18 @@ way: the transaction rolls back and the user stays marked for the next pass or t
    destination removal and the device sweep take no user row; they stay consistent with the
    wipe because they take deliveries before the destination. Destinations and verifications
    still go with the users row's cascade: no delivery references a destination by foreign key.
-   What remains, accepted: reconcile (a notification lock, then a key-share on the user or
-   account row by its insert), the multi-row delivery updates (row order inside one statement)
-   and the daily purge (stale candidates first) can still meet the wipe in the opposite order.
-   Each existed before through the cascade, costs one retried transaction (the daily pass
-   retries a failed wipe; `user:delete` is rerun), and cannot be removed here without changing
-   the notification feature's own lock order.
+   The notification worker's reconcile write takes the recipient's users row and the accounts
+   of every warning it may lock, create, promote or retarget (both accounts of a retarget) with
+   `FOR KEY SHARE`, users first and accounts in id order, before any notification row. The
+   wipe holds those rows `FOR UPDATE` from before its notification step until it commits, so
+   a reconcile that concerns the wiped user or one of the wiped user's accounts waits for the
+   wipe and then skips what is gone (no users row: nothing is written; no account row: its
+   warnings are skipped), instead of promoting or retargeting a warning between the step's two
+   deletes. What remains, accepted: the multi-row delivery updates (row order inside one
+   statement) and the daily purge (stale candidates first) can still meet the wipe in the
+   opposite order. Each existed before through the cascade, costs one retried transaction (the
+   daily pass retries a failed wipe; `user:delete` is rerun), and cannot be removed here
+   without changing the notification feature's own lock order.
 10. Rows of other users that pointed at the user's categories, payees or tags are left with
     those fields empty by the existing `SET NULL`. A test asserts every other user's account
     balance at every date is unchanged by the wipe.

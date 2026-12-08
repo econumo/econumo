@@ -259,3 +259,11 @@ func (sqliteQuerier) DeleteNotificationDeliveriesForUserWipe(ctx context.Context
 func (sqliteQuerier) DeleteNotificationsForUserWipe(ctx context.Context, db backend.DBTX, userID string) error {
 	return sqlitegen.New(db).DeleteNotificationsForUserWipe(ctx, userID)
 }
+
+func (sqliteQuerier) ShareLockNotificationRecipient(ctx context.Context, db backend.DBTX, id string) ([]string, error) {
+	return sqlitegen.New(db).ShareLockNotificationRecipient(ctx, id)
+}
+
+func (sqliteQuerier) ShareLockNotificationAccount(ctx context.Context, db backend.DBTX, id string) ([]string, error) {
+	return sqlitegen.New(db).ShareLockNotificationAccount(ctx, id)
+}

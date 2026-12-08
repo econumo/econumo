@@ -748,6 +748,10 @@ type Querier interface {
 	SetBudgetAccountSavings(ctx context.Context, arg SetBudgetAccountSavingsParams) error
 	SetOAuthClientSecret(ctx context.Context, arg SetOAuthClientSecretParams) (int64, error)
 	SetUserEmail(ctx context.Context, arg SetUserEmailParams) error
+	ShareLockNotificationAccount(ctx context.Context, id string) ([]string, error)
+	// A reconcile write takes this before any notification row: it waits for a
+	// wipe that holds the users row FOR UPDATE, then finds the row gone.
+	ShareLockNotificationRecipient(ctx context.Context, id string) ([]string, error)
 	// KEY SHARE conflicts only with the FOR UPDATE of LockOAuthClient (and a
 	// DELETE), so concurrent exchanges of one client do not wait on each other.
 	ShareLockOAuthClient(ctx context.Context, id string) (string, error)

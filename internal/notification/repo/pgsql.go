@@ -325,3 +325,11 @@ func (pgsqlQuerier) DeleteNotificationDeliveriesForUserWipe(ctx context.Context,
 func (pgsqlQuerier) DeleteNotificationsForUserWipe(ctx context.Context, db backend.DBTX, userID string) error {
 	return pgsqlgen.New(db).DeleteNotificationsForUserWipe(ctx, userID)
 }
+
+func (pgsqlQuerier) ShareLockNotificationRecipient(ctx context.Context, db backend.DBTX, id string) ([]string, error) {
+	return pgsqlgen.New(db).ShareLockNotificationRecipient(ctx, id)
+}
+
+func (pgsqlQuerier) ShareLockNotificationAccount(ctx context.Context, db backend.DBTX, id string) ([]string, error) {
+	return pgsqlgen.New(db).ShareLockNotificationAccount(ctx, id)
+}

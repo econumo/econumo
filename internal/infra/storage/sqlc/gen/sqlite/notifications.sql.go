@@ -727,6 +727,62 @@ func (q *Queries) RenewNotificationLease(ctx context.Context, arg RenewNotificat
 	return result.RowsAffected()
 }
 
+const shareLockNotificationAccount = `-- name: ShareLockNotificationAccount :many
+SELECT id FROM accounts WHERE id = ?1
+`
+
+func (q *Queries) ShareLockNotificationAccount(ctx context.Context, id string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, shareLockNotificationAccount, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const shareLockNotificationRecipient = `-- name: ShareLockNotificationRecipient :many
+SELECT id FROM users WHERE id = ?1
+`
+
+// A reconcile write takes this before any notification row: it waits for a
+// wipe that holds the users row FOR UPDATE, then finds the row gone.
+func (q *Queries) ShareLockNotificationRecipient(ctx context.Context, id string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, shareLockNotificationRecipient, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const skipPendingDeliveriesForDestination = `-- name: SkipPendingDeliveriesForDestination :exec
 UPDATE notification_deliveries SET status = 'skipped' WHERE destination_id = ? AND status = 'pending'
 `

@@ -22,7 +22,9 @@ import (
 
 // The dispatcher locks a delivery row, then its notification. A delete that
 // reaches the delivery only through the cascade locks the notification first,
-// so the two deadlock; deletes must take the deliveries first.
+// so the two deadlock; deletes must take the deliveries first. A reconcile
+// write takes the recipient's users row and its accounts (FOR KEY SHARE)
+// before any notification row: see internal/test/wipetest's reconcile tests.
 func TestRepo_PurgeTakesDeliveriesBeforeNotifications(t *testing.T) {
 	e := newEnv(t)
 	n := e.notification(model.NotificationActive, model.PaymentKindTransaction, vo.NewId(), "")

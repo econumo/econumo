@@ -295,6 +295,10 @@ func (s *Service) apply(ctx context.Context, userID vo.Id, now time.Time, view r
 	if err != nil {
 		return err
 	}
+	present, err := s.lockScope(ctx, userID, rows, found)
+	if err != nil || present == nil {
+		return err
+	}
 	seen := map[identity]bool{}
 	for _, listed := range rows {
 		seen[identityOf(listed)] = true
@@ -305,6 +309,9 @@ func (s *Service) apply(ctx context.Context, userID vo.Id, now time.Time, view r
 			continue
 		}
 		f, ok := found[identityOf(listed)]
+		if !present[listed.AccountID.String()] || (ok && !present[f.account.String()]) {
+			continue
+		}
 		if decide(listed, f, ok, now, view) == keep {
 			continue
 		}
@@ -321,6 +328,9 @@ func (s *Service) apply(ctx context.Context, userID vo.Id, now time.Time, view r
 		}
 		if identityOf(n) != identityOf(listed) {
 			seen[identityOf(n)] = true
+			continue
+		}
+		if !present[n.AccountID.String()] {
 			continue
 		}
 		f, ok = found[identityOf(n)]
@@ -344,6 +354,9 @@ func (s *Service) apply(ctx context.Context, userID vo.Id, now time.Time, view r
 			continue
 		}
 		f := found[key]
+		if !present[f.account.String()] {
+			continue
+		}
 		date, amount, needed := f.u.Date, f.u.Amount, f.u.Needed
 		if err := s.repo.Insert(ctx, &model.Notification{
 			ID: vo.NewId(), UserID: userID, AccountID: f.account,
@@ -356,6 +369,27 @@ func (s *Service) apply(ctx context.Context, userID vo.Id, now time.Time, view r
 		}
 	}
 	return nil
+}
+
+// lockScope share-locks the recipient's users row, then the accounts of every
+// warning this write may change or create (a retarget's old and new account
+// both), before any notification row. A wipe holds these rows FOR UPDATE from
+// before it deletes warnings until it commits, so the write waits for it and
+// then skips what is gone; locking a warning first would deadlock with the
+// wipe. A nil map means the recipient is gone and nothing is written.
+func (s *Service) lockScope(ctx context.Context, userID vo.Id, rows []*model.Notification, found map[identity]uncoveredOn) (map[string]bool, error) {
+	ok, err := s.repo.ShareLockRecipient(ctx, userID)
+	if err != nil || !ok {
+		return nil, err
+	}
+	ids := make([]vo.Id, 0, len(rows)+len(found))
+	for _, n := range rows {
+		ids = append(ids, n.AccountID)
+	}
+	for _, f := range found {
+		ids = append(ids, f.account)
+	}
+	return s.repo.ShareLockAccounts(ctx, ids)
 }
 
 // createDeliveries binds a delivery to each destination the user holds of
