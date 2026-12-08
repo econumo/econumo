@@ -17,6 +17,7 @@ import (
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/vo"
 	"github.com/econumo/econumo/internal/test/dbtest"
+	"github.com/econumo/econumo/internal/test/fixture"
 )
 
 // The dispatcher locks a delivery row, then its notification. A delete that
@@ -36,6 +37,20 @@ func TestRepo_RekeyConflictTakesDeliveriesBeforeNotifications(t *testing.T) {
 	conflicting := e.notification(model.NotificationActive, model.PaymentKindTransaction, txID, "")
 	assertDeliveryLockedFirst(t, e, conflicting, func(ctx context.Context) error {
 		return e.repo.Rekey(ctx, template, "2026-12-07", txID, t0)
+	})
+}
+
+func TestRepo_DeleteForUserWipeTakesDeliveriesBeforeNotifications(t *testing.T) {
+	t.Run("the user's own warning", func(t *testing.T) {
+		e := newEnv(t)
+		n := e.notification(model.NotificationActive, model.PaymentKindTransaction, vo.NewId(), "")
+		assertDeliveryLockedFirst(t, e, n, func(ctx context.Context) error { return e.repo.DeleteForUserWipe(ctx, e.userID) })
+	})
+	t.Run("another user's warning about the user's account", func(t *testing.T) {
+		e := newEnv(t)
+		n := e.notification(model.NotificationActive, model.PaymentKindTransaction, vo.NewId(), "")
+		n.UserID = vo.MustParseId(e.f.User(fixture.User{Email: "partner@notification.test"}))
+		assertDeliveryLockedFirst(t, e, n, func(ctx context.Context) error { return e.repo.DeleteForUserWipe(ctx, e.userID) })
 	})
 }
 

@@ -36,6 +36,8 @@ type querier interface {
 	DeleteOrphanNotificationDeliveries(ctx context.Context, db backend.DBTX) error
 	DeleteOrphanNotifications(ctx context.Context, db backend.DBTX) error
 	DeleteExpiredNotificationDeliveries(ctx context.Context, db backend.DBTX, v *time.Time) error
+	DeleteNotificationDeliveriesForUserWipe(ctx context.Context, db backend.DBTX, userID string) error
+	DeleteNotificationsForUserWipe(ctx context.Context, db backend.DBTX, userID string) error
 	ClearExpiredNotificationFacts(ctx context.Context, db backend.DBTX, p sqlitegen.ClearExpiredNotificationFactsParams) error
 	InsertNotificationDelivery(ctx context.Context, db backend.DBTX, p sqlitegen.InsertNotificationDeliveryParams) error
 	ClaimNotificationDelivery(ctx context.Context, db backend.DBTX, p sqlitegen.ClaimNotificationDeliveryParams) (int64, error)
@@ -250,6 +252,19 @@ func (r *Repo) Purge(ctx context.Context, now time.Time) error {
 			return err
 		}
 		return r.q.DeleteExpiredNotificationVerifications(ctx, db, now)
+	})
+}
+
+// DeleteForUserWipe deletes the user's warnings and every warning about an
+// account the user owns, whoever receives it.
+func (r *Repo) DeleteForUserWipe(ctx context.Context, userID vo.Id) error {
+	return r.tx.WithTx(ctx, func(ctx context.Context) error {
+		// Deliveries first, the dispatcher's lock order: the cascade from the
+		// users or accounts row would lock the notification first and deadlock.
+		if err := r.q.DeleteNotificationDeliveriesForUserWipe(ctx, r.db(ctx), userID.String()); err != nil {
+			return err
+		}
+		return r.q.DeleteNotificationsForUserWipe(ctx, r.db(ctx), userID.String())
 	})
 }
 

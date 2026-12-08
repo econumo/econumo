@@ -61,6 +61,7 @@ type lockRig struct {
 	monitor *sql.DB
 	one     *server.Built
 	two     *server.Built
+	tx2     *backend.TxManager
 	pid1    int
 	pid2    int
 }
@@ -89,8 +90,9 @@ func newLockRig(t *testing.T) *lockRig {
 		return raw
 	}
 	raw2 := open()
-	r := &lockRig{db: db, monitor: open(), one: Build(t, db),
-		two: Build(t, &dbtest.DB{Raw: raw2, TX: backend.NewTxManager(raw2), Engine: db.Engine})}
+	tx2 := backend.NewTxManager(raw2)
+	r := &lockRig{db: db, monitor: open(), one: Build(t, db), tx2: tx2,
+		two: Build(t, &dbtest.DB{Raw: raw2, TX: tx2, Engine: db.Engine})}
 	if err := db.Raw.QueryRowContext(ctx, "SELECT pg_backend_pid()").Scan(&r.pid1); err != nil {
 		t.Fatalf("backend pid: %v", err)
 	}

@@ -4783,6 +4783,13 @@ User C sees none of it.
 - [ ] `user:delete <email>` after the above: the partner's shared accounts and budgets are gone,
       transfers with them show as "Original transaction deleted: ..." on the same dates, and the
       partner's balances are unchanged.
+- [ ] Low-balance warnings and `user:delete`: with a channel connected, let a low-balance warning
+      become pending for the user (their own account) and one for the partner about the user's
+      shared account, then `user:mark-deleted` and `user:delete` while the notification worker
+      runs: the command succeeds; the partner's Inbox no longer lists the warning about the
+      user's account, while a warning about the partner's own account stays; no message is sent
+      to either afterwards. On PostgreSQL the server log has no "deadlock detected" error from the
+      wipe or the notification worker.
 - [ ] Deleted notice, verified address: `user:mark-deleted` then `user:delete` (or the daily pass
       after ECONUMO_USER_DELETION_DAYS) for a user whose email is verified: once the command
       reports the deletion, exactly one email "Your Econumo account was deleted" reaches the

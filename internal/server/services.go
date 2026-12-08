@@ -597,8 +597,9 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 	if seams.NotificationDestinations != nil {
 		notificationDestinations = seams.NotificationDestinations(notificationDestinations)
 	}
+	notificationRepo := notificationrepo.NewRepo(cfg.DatabaseDriver, txm)
 	notificationSvc := appnotification.NewService(appnotification.Deps{
-		Repo:              notificationrepo.NewRepo(cfg.DatabaseDriver, txm),
+		Repo:              notificationRepo,
 		Destinations:      notificationDestinations,
 		Users:             NewNotificationUsers(userSvc, userRepo),
 		Accounts:          NewNotificationAccounts(accountRepo, accountSvc, currencyLookup),
@@ -637,7 +638,7 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 	userSvc.SetDeletionSender(mailer.NewDeletionSender(mailTransport, cfg.MailFrom, cfg.MailReplyTo, cfg.AppURL))
 	userSvc.SetTxState(txm)
 	wiper := NewUserDataWiper(debtSvc, categoryRepo, budgetSvc, accountSvc, transactionSvc,
-		currencyManageSvc, authSrv, importsRepo, idempotencyStore, oauthStates)
+		currencyManageSvc, authSrv, importsRepo, idempotencyStore, oauthStates, notificationRepo)
 	userSvc.SetDataWiper(wiper)
 
 	authn := NewReadScopeGate(NewTimezoneTrackingAuthenticator(userSvc, userSvc, idempotencyStore), authSrv.Enabled())

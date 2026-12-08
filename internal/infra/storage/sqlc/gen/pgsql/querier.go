@@ -110,6 +110,10 @@ type Querier interface {
 	DeleteNotificationCandidate(ctx context.Context, id string) (int64, error)
 	DeleteNotificationChallengesForAddress(ctx context.Context, arg DeleteNotificationChallengesForAddressParams) error
 	DeleteNotificationCursor(ctx context.Context, arg DeleteNotificationCursorParams) error
+	// The user's warnings and every warning about an account the user owns,
+	// whoever receives it. Deliveries go before their notifications, the
+	// dispatcher's lock order.
+	DeleteNotificationDeliveriesForUserWipe(ctx context.Context, userID string) error
 	DeleteNotificationDestination(ctx context.Context, id string) error
 	// A compare-and-set delete: a row whose data changed since it was read stays.
 	DeleteNotificationDestinationIfData(ctx context.Context, arg DeleteNotificationDestinationIfDataParams) (int64, error)
@@ -124,6 +128,7 @@ type Querier interface {
 	DeleteNotificationVerification(ctx context.Context, arg DeleteNotificationVerificationParams) error
 	DeleteNotificationVerificationByStage(ctx context.Context, arg DeleteNotificationVerificationByStageParams) error
 	DeleteNotificationVerificationsByUser(ctx context.Context, userID string) error
+	DeleteNotificationsForUserWipe(ctx context.Context, userID string) error
 	DeleteOAuthClient(ctx context.Context, id string) (int64, error)
 	DeleteOAuthHandoff(ctx context.Context, codeHash string) (int64, error)
 	DeleteOAuthHandoffsByUser(ctx context.Context, userID string) (int64, error)

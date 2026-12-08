@@ -145,6 +145,12 @@ func (f fakeWipeOAuthStates) DeleteByLinkUser(context.Context, vo.Id) (int64, er
 	return 0, f.r.rec("oauthStates.DeleteByLinkUser")
 }
 
+type fakeWipeNotifications struct{ r *wipeRecorder }
+
+func (f fakeWipeNotifications) DeleteForUserWipe(context.Context, vo.Id) error {
+	return f.r.rec("notification.DeleteForUserWipe")
+}
+
 func newRecordingWiper() (*UserDataWiper, *wipeRecorder) {
 	r := &wipeRecorder{
 		held:    map[string]bool{},
@@ -153,7 +159,7 @@ func newRecordingWiper() (*UserDataWiper, *wipeRecorder) {
 	}
 	w := NewUserDataWiper(fakeWipeDebt{r}, fakeWipeCategories{r}, fakeWipeBudgets{r}, fakeWipeAccounts{r},
 		fakeWipeTransactions{r}, fakeWipeCurrencies{r}, fakeWipeApps{r}, fakeWipeImports{r},
-		fakeWipeIdempotency{r}, fakeWipeOAuthStates{r})
+		fakeWipeIdempotency{r}, fakeWipeOAuthStates{r}, fakeWipeNotifications{r})
 	return w, r
 }
 
@@ -180,6 +186,7 @@ var (
 		"idempotency.DeleteByUser",
 		"oauthStates.DeleteByLinkUser",
 		"budget.DeleteOwned",
+		"notification.DeleteForUserWipe",
 	}
 )
 

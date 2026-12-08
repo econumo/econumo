@@ -103,6 +103,22 @@ func (q *Queries) DeleteNotificationCandidate(ctx context.Context, id string) (i
 	return result.RowsAffected()
 }
 
+const deleteNotificationDeliveriesForUserWipe = `-- name: DeleteNotificationDeliveriesForUserWipe :exec
+DELETE FROM notification_deliveries
+WHERE notification_id IN (
+  SELECT n.id FROM notifications n
+  WHERE n.user_id = ?1
+     OR n.account_id IN (SELECT a.id FROM accounts a WHERE a.user_id = ?1))
+`
+
+// The user's warnings and every warning about an account the user owns,
+// whoever receives it. Deliveries go before their notifications, the
+// dispatcher's lock order.
+func (q *Queries) DeleteNotificationDeliveriesForUserWipe(ctx context.Context, userID string) error {
+	_, err := q.db.ExecContext(ctx, deleteNotificationDeliveriesForUserWipe, userID)
+	return err
+}
+
 const deleteNotificationRekeyConflict = `-- name: DeleteNotificationRekeyConflict :exec
 DELETE FROM notifications
 WHERE notifications.payment_kind = 'transaction' AND notifications.payment_id = ? AND notifications.due_at_key = ''
@@ -139,6 +155,17 @@ type DeleteNotificationRekeyConflictDeliveriesParams struct {
 // Deliveries go before their notification, the dispatcher's lock order.
 func (q *Queries) DeleteNotificationRekeyConflictDeliveries(ctx context.Context, arg DeleteNotificationRekeyConflictDeliveriesParams) error {
 	_, err := q.db.ExecContext(ctx, deleteNotificationRekeyConflictDeliveries, arg.PaymentID, arg.PaymentID_2, arg.DueAtKey)
+	return err
+}
+
+const deleteNotificationsForUserWipe = `-- name: DeleteNotificationsForUserWipe :exec
+DELETE FROM notifications
+WHERE notifications.user_id = ?1
+   OR notifications.account_id IN (SELECT a.id FROM accounts a WHERE a.user_id = ?1)
+`
+
+func (q *Queries) DeleteNotificationsForUserWipe(ctx context.Context, userID string) error {
+	_, err := q.db.ExecContext(ctx, deleteNotificationsForUserWipe, userID)
 	return err
 }
 

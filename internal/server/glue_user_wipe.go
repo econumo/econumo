@@ -60,18 +60,23 @@ type wipeOAuthStates interface {
 	DeleteByLinkUser(ctx context.Context, userID vo.Id) (int64, error)
 }
 
+type wipeNotifications interface {
+	DeleteForUserWipe(ctx context.Context, userID vo.Id) error
+}
+
 // UserDataWiper sequences every feature's part of hard-deleting a user.
 type UserDataWiper struct {
-	debts        wipeDebts
-	categories   wipeCategories
-	budgets      wipeBudgets
-	accounts     wipeAccounts
-	transactions wipeTransactions
-	currencies   wipeCurrencies
-	apps         wipeApps
-	imports      wipeImports
-	idempotency  wipeIdempotency
-	oauthStates  wipeOAuthStates
+	debts         wipeDebts
+	categories    wipeCategories
+	budgets       wipeBudgets
+	accounts      wipeAccounts
+	transactions  wipeTransactions
+	currencies    wipeCurrencies
+	apps          wipeApps
+	imports       wipeImports
+	idempotency   wipeIdempotency
+	oauthStates   wipeOAuthStates
+	notifications wipeNotifications
 }
 
 var _ appuser.DataWiper = (*UserDataWiper)(nil)
@@ -79,12 +84,12 @@ var _ appuser.DataWiper = (*UserDataWiper)(nil)
 func NewUserDataWiper(
 	debts wipeDebts, categories wipeCategories, budgets wipeBudgets, accounts wipeAccounts,
 	transactions wipeTransactions, currencies wipeCurrencies, apps wipeApps, imports wipeImports,
-	idempotency wipeIdempotency, oauthStates wipeOAuthStates,
+	idempotency wipeIdempotency, oauthStates wipeOAuthStates, notifications wipeNotifications,
 ) *UserDataWiper {
 	return &UserDataWiper{
 		debts: debts, categories: categories, budgets: budgets, accounts: accounts,
 		transactions: transactions, currencies: currencies, apps: apps, imports: imports,
-		idempotency: idempotency, oauthStates: oauthStates,
+		idempotency: idempotency, oauthStates: oauthStates, notifications: notifications,
 	}
 }
 
@@ -165,6 +170,12 @@ func (w *UserDataWiper) Erase(ctx context.Context, userID vo.Id) error {
 			return err
 		},
 		w.budgets.DeleteOwned,
+		// Explicitly, so the cascade from the users and accounts rows finds no
+		// warning left: it would lock a notification before its deliveries,
+		// the reverse of the dispatcher's claim. Last, after the template and
+		// account locks: a recurring post holds its template while it rekeys
+		// warnings.
+		w.notifications.DeleteForUserWipe,
 	}
 	for _, step := range steps {
 		if err := step(ctx, userID); err != nil {
