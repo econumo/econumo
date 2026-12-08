@@ -8,6 +8,7 @@ import (
 
 	appcategory "github.com/econumo/econumo/internal/category"
 	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/activity"
 	"github.com/econumo/econumo/internal/shared/reqctx"
 	"github.com/econumo/econumo/internal/shared/vo"
 	webmcp "github.com/econumo/econumo/internal/web/mcp"
@@ -54,8 +55,9 @@ type mergeCategoryInput struct {
 
 func Register(read *appcategory.ReadService, write *appcategory.Service) webmcp.Register {
 	return func(s *sdk.Server) {
-		sdk.AddTool(s, webmcp.ReadOnlyTool("list_categories", "List categories",
+		webmcp.AddTool(s, webmcp.ReadOnlyTool("list_categories", "List categories",
 			"The user's transaction categories: id, name, type (expense|income), isArchived (0/1)."),
+			webmcp.ToolAction{Subject: activity.SubjectCategory, Verb: activity.VerbRead},
 			func(ctx context.Context, req *sdk.CallToolRequest, in emptyInput) (*sdk.CallToolResult, model.GetCategoryListResult, error) {
 				reqctx.AddLogAttr(ctx, "tool", "list_categories")
 				userID, err := webmcp.UserID(ctx)
@@ -69,8 +71,9 @@ func Register(read *appcategory.ReadService, write *appcategory.Service) webmcp.
 				return nil, *res, nil
 			})
 
-		sdk.AddTool(s, webmcp.WriteTool("create_category", "Create category",
+		webmcp.AddTool(s, webmcp.WriteTool("create_category", "Create category",
 			"Create a new transaction category owned by the caller. See list_categories for existing ids."),
+			webmcp.ToolAction{Subject: activity.SubjectCategory, Verb: activity.VerbAdded},
 			func(ctx context.Context, req *sdk.CallToolRequest, in createCategoryInput) (*sdk.CallToolResult, model.CreateCategoryResult, error) {
 				reqctx.AddLogAttr(ctx, "tool", "create_category")
 				userID, err := webmcp.UserID(ctx)
@@ -89,8 +92,9 @@ func Register(read *appcategory.ReadService, write *appcategory.Service) webmcp.
 				return nil, *res, nil
 			})
 
-		sdk.AddTool(s, webmcp.DestructiveTool("merge_category", "Merge categories",
+		webmcp.AddTool(s, webmcp.DestructiveTool("merge_category", "Merge categories",
 			"Merge one category into another: moves every transaction and recurring template from sourceId to targetId, then DELETES sourceId. Cannot be undone; confirm with the user before calling."),
+			webmcp.ToolAction{Subject: activity.SubjectCategory, Verb: activity.VerbMerged},
 			func(ctx context.Context, req *sdk.CallToolRequest, in mergeCategoryInput) (*sdk.CallToolResult, model.MergeCategoryResult, error) {
 				reqctx.AddLogAttr(ctx, "tool", "merge_category")
 				userID, err := webmcp.UserID(ctx)
@@ -107,8 +111,9 @@ func Register(read *appcategory.ReadService, write *appcategory.Service) webmcp.
 				return nil, *res, nil
 			})
 
-		sdk.AddTool(s, webmcp.WriteTool("update_category", "Update category",
+		webmcp.AddTool(s, webmcp.WriteTool("update_category", "Update category",
 			"Rename a category or change its icon; use list_categories to find its id. Type cannot be changed after creation."),
+			webmcp.ToolAction{Subject: activity.SubjectCategory, Verb: activity.VerbChanged},
 			func(ctx context.Context, req *sdk.CallToolRequest, in updateCategoryInput) (*sdk.CallToolResult, model.UpdateCategoryResult, error) {
 				reqctx.AddLogAttr(ctx, "tool", "update_category")
 				userID, err := webmcp.UserID(ctx)
@@ -126,8 +131,9 @@ func Register(read *appcategory.ReadService, write *appcategory.Service) webmcp.
 				return nil, *res, nil
 			})
 
-		sdk.AddTool(s, webmcp.WriteTool("set_category_archived", "Archive or restore category",
+		webmcp.AddTool(s, webmcp.WriteTool("set_category_archived", "Archive or restore category",
 			"Hide an unused category (archive) or restore it (unarchive); MCP has no delete (the app does). Use list_categories to find its id."),
+			webmcp.ToolAction{Subject: activity.SubjectCategory, Verb: activity.VerbArchived},
 			func(ctx context.Context, req *sdk.CallToolRequest, in setArchivedInput) (*sdk.CallToolResult, archivedResult, error) {
 				reqctx.AddLogAttr(ctx, "tool", "set_category_archived")
 				userID, err := webmcp.UserID(ctx)
@@ -139,6 +145,7 @@ func Register(read *appcategory.ReadService, write *appcategory.Service) webmcp.
 						return nil, archivedResult{}, webmcp.MapErr(ctx, err)
 					}
 				} else {
+					activity.SetVerb(ctx, activity.VerbUnarchived)
 					if _, err := write.UnarchiveCategory(ctx, userID, model.UnarchiveCategoryRequest{Id: in.ID}); err != nil {
 						return nil, archivedResult{}, webmcp.MapErr(ctx, err)
 					}

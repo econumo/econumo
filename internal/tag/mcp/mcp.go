@@ -7,6 +7,7 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/activity"
 	"github.com/econumo/econumo/internal/shared/reqctx"
 	"github.com/econumo/econumo/internal/shared/vo"
 	apptag "github.com/econumo/econumo/internal/tag"
@@ -44,8 +45,9 @@ type mergeTagInput struct {
 
 func Register(read *apptag.ReadService, write *apptag.Service) webmcp.Register {
 	return func(s *sdk.Server) {
-		sdk.AddTool(s, webmcp.ReadOnlyTool("list_tags", "List tags",
+		webmcp.AddTool(s, webmcp.ReadOnlyTool("list_tags", "List tags",
 			"The user's tags: a transaction carries at most one, and it is budgeted like a category (a project, event or trip). For several reporting marks per transaction use labels, see list_labels. Fields: id, name, isArchived (0/1)."),
+			webmcp.ToolAction{Subject: activity.SubjectTag, Verb: activity.VerbRead},
 			func(ctx context.Context, req *sdk.CallToolRequest, in emptyInput) (*sdk.CallToolResult, model.GetTagListResult, error) {
 				reqctx.AddLogAttr(ctx, "tool", "list_tags")
 				userID, err := webmcp.UserID(ctx)
@@ -59,8 +61,9 @@ func Register(read *apptag.ReadService, write *apptag.Service) webmcp.Register {
 				return nil, *res, nil
 			})
 
-		sdk.AddTool(s, webmcp.WriteTool("create_tag", "Create tag",
+		webmcp.AddTool(s, webmcp.WriteTool("create_tag", "Create tag",
 			"Create a new tag (one per transaction, for budgeting) owned by the caller. A tag cannot share a name with one of the caller's labels. See list_tags for existing ids."),
+			webmcp.ToolAction{Subject: activity.SubjectTag, Verb: activity.VerbAdded},
 			func(ctx context.Context, req *sdk.CallToolRequest, in createTagInput) (*sdk.CallToolResult, model.CreateTagResult, error) {
 				reqctx.AddLogAttr(ctx, "tool", "create_tag")
 				userID, err := webmcp.UserID(ctx)
@@ -77,8 +80,9 @@ func Register(read *apptag.ReadService, write *apptag.Service) webmcp.Register {
 				return nil, *res, nil
 			})
 
-		sdk.AddTool(s, webmcp.DestructiveTool("merge_tag", "Merge tags",
+		webmcp.AddTool(s, webmcp.DestructiveTool("merge_tag", "Merge tags",
 			"Merge one tag into another: moves every transaction and recurring template from sourceId to targetId, then DELETES sourceId. Cannot be undone; confirm with the user before calling."),
+			webmcp.ToolAction{Subject: activity.SubjectTag, Verb: activity.VerbMerged},
 			func(ctx context.Context, req *sdk.CallToolRequest, in mergeTagInput) (*sdk.CallToolResult, model.MergeTagResult, error) {
 				reqctx.AddLogAttr(ctx, "tool", "merge_tag")
 				userID, err := webmcp.UserID(ctx)
@@ -95,8 +99,9 @@ func Register(read *apptag.ReadService, write *apptag.Service) webmcp.Register {
 				return nil, *res, nil
 			})
 
-		sdk.AddTool(s, webmcp.WriteTool("update_tag", "Rename tag",
+		webmcp.AddTool(s, webmcp.WriteTool("update_tag", "Rename tag",
 			"Rename a tag; use list_tags to find its id."),
+			webmcp.ToolAction{Subject: activity.SubjectTag, Verb: activity.VerbChanged},
 			func(ctx context.Context, req *sdk.CallToolRequest, in updateTagInput) (*sdk.CallToolResult, model.UpdateTagResult, error) {
 				reqctx.AddLogAttr(ctx, "tool", "update_tag")
 				userID, err := webmcp.UserID(ctx)
@@ -113,8 +118,9 @@ func Register(read *apptag.ReadService, write *apptag.Service) webmcp.Register {
 				return nil, *res, nil
 			})
 
-		sdk.AddTool(s, webmcp.WriteTool("set_tag_archived", "Archive or restore tag",
+		webmcp.AddTool(s, webmcp.WriteTool("set_tag_archived", "Archive or restore tag",
 			"Hide an unused tag (archive) or restore it (unarchive); MCP has no delete (the app does). Use list_tags to find its id."),
+			webmcp.ToolAction{Subject: activity.SubjectTag, Verb: activity.VerbArchived},
 			func(ctx context.Context, req *sdk.CallToolRequest, in setArchivedInput) (*sdk.CallToolResult, archivedResult, error) {
 				reqctx.AddLogAttr(ctx, "tool", "set_tag_archived")
 				userID, err := webmcp.UserID(ctx)
@@ -126,6 +132,7 @@ func Register(read *apptag.ReadService, write *apptag.Service) webmcp.Register {
 						return nil, archivedResult{}, webmcp.MapErr(ctx, err)
 					}
 				} else {
+					activity.SetVerb(ctx, activity.VerbUnarchived)
 					if _, err := write.UnarchiveTag(ctx, userID, model.UnarchiveTagRequest{Id: in.ID}); err != nil {
 						return nil, archivedResult{}, webmcp.MapErr(ctx, err)
 					}

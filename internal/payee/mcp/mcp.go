@@ -8,6 +8,7 @@ import (
 
 	"github.com/econumo/econumo/internal/model"
 	apppayee "github.com/econumo/econumo/internal/payee"
+	"github.com/econumo/econumo/internal/shared/activity"
 	"github.com/econumo/econumo/internal/shared/reqctx"
 	"github.com/econumo/econumo/internal/shared/vo"
 	webmcp "github.com/econumo/econumo/internal/web/mcp"
@@ -44,8 +45,9 @@ type archivedResult struct {
 
 func Register(read *apppayee.ReadService, write *apppayee.Service) webmcp.Register {
 	return func(s *sdk.Server) {
-		sdk.AddTool(s, webmcp.ReadOnlyTool("list_payees", "List payees",
+		webmcp.AddTool(s, webmcp.ReadOnlyTool("list_payees", "List payees",
 			"The user's payees: id, name, isArchived (0/1)."),
+			webmcp.ToolAction{Subject: activity.SubjectPayee, Verb: activity.VerbRead},
 			func(ctx context.Context, req *sdk.CallToolRequest, in emptyInput) (*sdk.CallToolResult, model.GetPayeeListResult, error) {
 				reqctx.AddLogAttr(ctx, "tool", "list_payees")
 				userID, err := webmcp.UserID(ctx)
@@ -59,8 +61,9 @@ func Register(read *apppayee.ReadService, write *apppayee.Service) webmcp.Regist
 				return nil, *res, nil
 			})
 
-		sdk.AddTool(s, webmcp.WriteTool("create_payee", "Create payee",
+		webmcp.AddTool(s, webmcp.WriteTool("create_payee", "Create payee",
 			"Create a new payee owned by the caller. See list_payees for existing ids."),
+			webmcp.ToolAction{Subject: activity.SubjectPayee, Verb: activity.VerbAdded},
 			func(ctx context.Context, req *sdk.CallToolRequest, in createPayeeInput) (*sdk.CallToolResult, model.CreatePayeeResult, error) {
 				reqctx.AddLogAttr(ctx, "tool", "create_payee")
 				userID, err := webmcp.UserID(ctx)
@@ -77,8 +80,9 @@ func Register(read *apppayee.ReadService, write *apppayee.Service) webmcp.Regist
 				return nil, *res, nil
 			})
 
-		sdk.AddTool(s, webmcp.DestructiveTool("merge_payee", "Merge payees",
+		webmcp.AddTool(s, webmcp.DestructiveTool("merge_payee", "Merge payees",
 			"Merge one payee into another: moves every transaction and recurring template from sourceId to targetId, then DELETES sourceId. Cannot be undone; confirm with the user before calling."),
+			webmcp.ToolAction{Subject: activity.SubjectPayee, Verb: activity.VerbMerged},
 			func(ctx context.Context, req *sdk.CallToolRequest, in mergePayeeInput) (*sdk.CallToolResult, model.MergePayeeResult, error) {
 				reqctx.AddLogAttr(ctx, "tool", "merge_payee")
 				userID, err := webmcp.UserID(ctx)
@@ -95,8 +99,9 @@ func Register(read *apppayee.ReadService, write *apppayee.Service) webmcp.Regist
 				return nil, *res, nil
 			})
 
-		sdk.AddTool(s, webmcp.WriteTool("update_payee", "Rename payee",
+		webmcp.AddTool(s, webmcp.WriteTool("update_payee", "Rename payee",
 			"Rename a payee; use list_payees to find its id."),
+			webmcp.ToolAction{Subject: activity.SubjectPayee, Verb: activity.VerbChanged},
 			func(ctx context.Context, req *sdk.CallToolRequest, in updatePayeeInput) (*sdk.CallToolResult, model.UpdatePayeeResult, error) {
 				reqctx.AddLogAttr(ctx, "tool", "update_payee")
 				userID, err := webmcp.UserID(ctx)
@@ -113,8 +118,9 @@ func Register(read *apppayee.ReadService, write *apppayee.Service) webmcp.Regist
 				return nil, *res, nil
 			})
 
-		sdk.AddTool(s, webmcp.WriteTool("set_payee_archived", "Archive or restore payee",
+		webmcp.AddTool(s, webmcp.WriteTool("set_payee_archived", "Archive or restore payee",
 			"Hide an unused payee (archive) or restore it (unarchive); MCP has no delete (the app does). Use list_payees to find its id."),
+			webmcp.ToolAction{Subject: activity.SubjectPayee, Verb: activity.VerbArchived},
 			func(ctx context.Context, req *sdk.CallToolRequest, in setArchivedInput) (*sdk.CallToolResult, archivedResult, error) {
 				reqctx.AddLogAttr(ctx, "tool", "set_payee_archived")
 				userID, err := webmcp.UserID(ctx)
@@ -126,6 +132,7 @@ func Register(read *apppayee.ReadService, write *apppayee.Service) webmcp.Regist
 						return nil, archivedResult{}, webmcp.MapErr(ctx, err)
 					}
 				} else {
+					activity.SetVerb(ctx, activity.VerbUnarchived)
 					if _, err := write.UnarchivePayee(ctx, userID, model.UnarchivePayeeRequest{Id: in.ID}); err != nil {
 						return nil, archivedResult{}, webmcp.MapErr(ctx, err)
 					}
