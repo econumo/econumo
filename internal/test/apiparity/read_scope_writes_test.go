@@ -42,6 +42,8 @@ func TestReadTokenWritesNothing(t *testing.T) {
 	call(http.MethodGet, "/api/v1/budget/get-budget-list", http.StatusUnauthorized)
 	call(http.MethodPost, "/api/v1/user/update-name", http.StatusUnauthorized)
 	call(http.MethodPost, "/mcp", http.StatusUnauthorized)
+	call(http.MethodPost, middleware.AppNotifySendPath, http.StatusUnauthorized)
+	call(http.MethodPost, middleware.AppNotifyClearPath, http.StatusUnauthorized)
 
 	after := dumpTables(t, db)
 	for table, rows := range before {

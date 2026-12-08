@@ -411,10 +411,11 @@ func (r ClearAppNotificationRequest) Validate() error {
 }
 
 // appNotificationIDError keeps the id exactly as sent: U+0000 cannot be stored
-// on PostgreSQL, and U+FFFD is what the JSON decoder leaves of invalid UTF-8.
+// on PostgreSQL, U+FFFD is what the JSON decoder leaves of invalid UTF-8, and
+// the line and paragraph separators are refused wherever an app writes text.
 func appNotificationIDError(id string) error {
 	n := utf8.RuneCountInString(id)
-	if n == 0 || n > AppNotificationIDMax || strings.ContainsRune(id, 0) || strings.ContainsRune(id, utf8.RuneError) {
+	if n == 0 || n > AppNotificationIDMax || strings.ContainsAny(id, "\x00\u2028\u2029") || strings.ContainsRune(id, utf8.RuneError) {
 		return appValidation(errs.FieldError{Key: "id", Message: "Id must be 1 to 200 characters"})
 	}
 	return nil

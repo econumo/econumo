@@ -10786,6 +10786,81 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/notification/clear-app-notification": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Called by an embedded app with its own read or write app token to remove its notification under the id, dismissed or not; the same answer when there is none. A message already delivered is not recalled. Every request counts against 120 per minute per user and app. Refused with authserver.app_notifications_not_approved when the app's install is not approved with notifications.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Notification"
+                ],
+                "summary": "Clear an app notification",
+                "parameters": [
+                    {
+                        "description": "The app's id for the notification",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.ClearAppNotificationRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.AppEmptyResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/notification/confirm-channel-link": {
             "post": {
                 "security": [
@@ -11101,6 +11176,81 @@ const docTemplate = `{
                         "description": "Unauthorized",
                         "schema": {
                             "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/notification/send-app-notification": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Called by an embedded app with its own read or write app token (never a session or a personal token) to show the user a notification under the app's id for it. A repeat of an id replaces the text, path and expiry of a notification the user has not dismissed and delivers nothing again; a dismissed one stays dismissed. expiresAt (\"YYYY-MM-DD HH:MM:SS\" UTC) defaults to 7 days ahead and may be at most 30. The answer is the same whether the notification was stored, updated, kept dismissed or dropped by the user's settings. Every request counts against 20 per minute per user and app, refused and malformed ones included. Refused with authserver.app_notifications_not_approved when the app's install is not approved with notifications.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Notification"
+                ],
+                "summary": "Send an app notification",
+                "parameters": [
+                    {
+                        "description": "The app's id for the notification, its text, an optional app path and expiry",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.SendAppNotificationRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.AppEmptyResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
                         }
                     },
                     "500": {
@@ -18710,6 +18860,14 @@ const docTemplate = `{
                 }
             }
         },
+        "model.ClearAppNotificationRequest": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                }
+            }
+        },
         "model.CloneBudgetRequest": {
             "type": "object",
             "properties": {
@@ -23226,6 +23384,23 @@ const docTemplate = `{
                 },
                 "upcoming": {
                     "description": "Upcoming is the period's projected recurring change of the account not\nyet posted, measured like Spent.",
+                    "type": "string"
+                }
+            }
+        },
+        "model.SendAppNotificationRequest": {
+            "type": "object",
+            "properties": {
+                "expiresAt": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "path": {
+                    "type": "string"
+                },
+                "text": {
                     "type": "string"
                 }
             }

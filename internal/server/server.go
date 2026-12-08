@@ -168,6 +168,9 @@ type Seams struct {
 	// captureAuth hands tests the user and authorization-server services as
 	// Build wires them.
 	captureAuth func(*appuser.Service, *appauthserver.Service)
+	// captureNotification hands tests the notification service as Build wires
+	// it, so they can drive its dispatch by hand.
+	captureNotification func(*appnotification.Service)
 	// WebPush replaces the push client (nil = the real client when a VAPID
 	// key is configured, outside desktop mode) and WebPushKey the VAPID key
 	// (nil = the configured one).
@@ -732,6 +735,14 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	if seams.NotificationDestinations != nil {
 		notificationDestinations = seams.NotificationDestinations(notificationDestinations)
 	}
+	// Its own limiter with a fixed window, keyed by user and app: every grant
+	// of one user for one app shares the budget. Pinned like the grant
+	// ceiling: the keys name real users and clients, so they stay bounded.
+	appNotifyLimiter := ratelimit.New(ratelimit.Config{
+		Limits: map[string]int{appnotification.RateScopeAppNotifySend: 20, appnotification.RateScopeAppNotifyClear: 120},
+		Window: time.Minute,
+		Pinned: map[string]bool{appnotification.RateScopeAppNotifySend: true, appnotification.RateScopeAppNotifyClear: true},
+	}, clk)
 	notificationSvc := appnotification.NewService(appnotification.Deps{
 		Repo:              notificationrepo.NewRepo(cfg.DatabaseDriver, txm),
 		Destinations:      notificationDestinations,
@@ -749,8 +760,12 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		Desktop:           cfg.Desktop(),
 		AppURL:            cfg.AppURL,
 		Limiter:           authLimiter,
+		AppLimiter:        appNotifyLimiter,
 	})
 	authSrv.SetAppNotifications(NewAuthServerNotifications(notificationSvc))
+	if seams.captureNotification != nil {
+		seams.captureNotification(notificationSvc)
+	}
 	if seams.TelegramBot != nil {
 		notificationSvc.SetBot(*seams.TelegramBot)
 	}

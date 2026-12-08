@@ -97,13 +97,18 @@ func (m *rigMail) last(t *testing.T) mailer.Message {
 	return m.sent[len(m.sent)-1]
 }
 
-func newAppRig(t *testing.T, db *dbtest.DB) *appRig {
+// newAppRig takes options that adjust the config and seams before Build.
+func newAppRig(t *testing.T, db *dbtest.DB, opts ...func(*config.Config, *Seams)) *appRig {
 	t.Helper()
 	r := &appRig{db: db, fetcher: &rigFetcher{access: model.TokenScopeWrite}, mail: &rigMail{}}
 	cfg := config.Config{DatabaseDriver: db.Engine, CurrencyBase: "USD", AllowRegistration: true, AppURL: rigAppURL,
 		RateLimitLogin: 1000, RateLimitRegister: 1000, RateLimitWindow: 15 * time.Minute, RateLimitIP: 100000}
-	h, _, _, err := Build(cfg, db.Raw, Seams{Avatars: appuser.FixedAvatarPicker(appuser.DefaultAvatar), AppManifestFetcher: r.fetcher, Mailer: r.mail,
-		captureAuth: func(u *appuser.Service, a *appauthserver.Service) { r.users, r.auth = u, a }})
+	seams := Seams{Avatars: appuser.FixedAvatarPicker(appuser.DefaultAvatar), AppManifestFetcher: r.fetcher, Mailer: r.mail,
+		captureAuth: func(u *appuser.Service, a *appauthserver.Service) { r.users, r.auth = u, a }}
+	for _, o := range opts {
+		o(&cfg, &seams)
+	}
+	h, _, _, err := Build(cfg, db.Raw, seams)
 	if err != nil {
 		t.Fatal(err)
 	}

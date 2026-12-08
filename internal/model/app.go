@@ -186,7 +186,7 @@ func ValidAppPath(p string) bool {
 	if len(p) > AppPathMax || !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") {
 		return false
 	}
-	if strings.Contains(p, `\`) || strings.ContainsFunc(p, isAppInvisible) {
+	if strings.Contains(p, `\`) || HasAppInvisible(p) {
 		return false
 	}
 	path := p
@@ -194,7 +194,7 @@ func ValidAppPath(p string) bool {
 		path = path[:i]
 	}
 	unescaped, err := url.PathUnescape(path)
-	if err != nil || strings.ContainsFunc(unescaped, isAppInvisible) {
+	if err != nil || HasAppInvisible(unescaped) {
 		return false
 	}
 	// A server or proxy that decodes once more would turn %252e%252e into "..".
@@ -282,10 +282,14 @@ func validAppHost(host string) bool {
 
 func isAppLoopbackHost(h string) bool { return h == "localhost" || h == "127.0.0.1" || h == "::1" }
 
-func isAppInvisible(r rune) bool { return unicode.Is(unicode.Cc, r) || unicode.Is(unicode.Cf, r) }
+// isAppInvisible also takes the line and paragraph separators: a renderer may
+// break a line at them, which would break the fixed layout of a message.
+func isAppInvisible(r rune) bool {
+	return unicode.In(r, unicode.Cc, unicode.Cf, unicode.Zl, unicode.Zp)
+}
 
-// HasAppInvisible reports a control or format character in s, or U+FFFD (what
-// is left of invalid UTF-8).
+// HasAppInvisible reports a control, format or line or paragraph separator
+// character in s, or U+FFFD (what is left of invalid UTF-8).
 func HasAppInvisible(s string) bool {
 	return strings.ContainsFunc(s, func(r rune) bool { return isAppInvisible(r) || r == utf8.RuneError })
 }

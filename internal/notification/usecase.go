@@ -44,6 +44,9 @@ type Deps struct {
 	// AppURL is ECONUMO_URL; messages link to its Inbox, or to the app, when it is set.
 	AppURL  string
 	Limiter AttemptLimiter
+	// AppLimiter counts an app's send and clear requests per user and app; nil
+	// disables the limits (bare test services).
+	AppLimiter AttemptLimiter
 	// Apps is nil when no app may notify (bare test services).
 	Apps AppFacts
 }
@@ -74,6 +77,7 @@ type Service struct {
 	pushInstance string
 	desktop      bool
 	limiter      AttemptLimiter
+	appLimiter   AttemptLimiter
 	apps         AppFacts
 	tests        *testGate
 	kinds        map[model.NotificationKind]kindHandler
@@ -109,6 +113,7 @@ func NewService(d Deps) *Service {
 		unrecorded:        &unrecordedOutcomes{},
 		desktop:           d.Desktop,
 		limiter:           d.Limiter,
+		appLimiter:        d.AppLimiter,
 		apps:              d.Apps,
 		tests:             newTestGate(),
 	}

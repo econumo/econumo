@@ -55,6 +55,8 @@ func TestSendAppNotificationRequest_Validate(t *testing.T) {
 		{name: "id with U+0000", edit: func(r *SendAppNotificationRequest) { r.ID = "a\x00b" }, key: "id", message: msgID},
 		{name: "id with U+FFFD", edit: func(r *SendAppNotificationRequest) { r.ID = "a�b" }, key: "id", message: msgID},
 		{name: "id with invalid UTF-8", edit: func(r *SendAppNotificationRequest) { r.ID = "a\xffb" }, key: "id", message: msgID},
+		{name: "id with a line separator", edit: func(r *SendAppNotificationRequest) { r.ID = "a\u2028b" }, key: "id", message: msgID},
+		{name: "id with a paragraph separator", edit: func(r *SendAppNotificationRequest) { r.ID = "a\u2029b" }, key: "id", message: msgID},
 		{name: "text empty", edit: func(r *SendAppNotificationRequest) { r.Text = "" }, key: "text", message: msgEmpty},
 		{name: "text blank", edit: func(r *SendAppNotificationRequest) { r.Text = "   " }, key: "text", message: msgEmpty},
 		{name: "text a tab", edit: func(r *SendAppNotificationRequest) { r.Text = "\t" }, key: "text", message: msgEmpty},
@@ -64,6 +66,9 @@ func TestSendAppNotificationRequest_Validate(t *testing.T) {
 		{name: "text with a zero-width space", edit: func(r *SendAppNotificationRequest) { r.Text = "a​b" }, key: "text", message: msgControl},
 		{name: "text with a newline", edit: func(r *SendAppNotificationRequest) { r.Text = "a\nLow balance" }, key: "text", message: msgControl},
 		{name: "text with U+FFFD", edit: func(r *SendAppNotificationRequest) { r.Text = "a�b" }, key: "text", message: msgControl},
+		{name: "text with a line separator", edit: func(r *SendAppNotificationRequest) { r.Text = "a\u2028Low balance" }, key: "text", message: msgControl},
+		{name: "text with a paragraph separator", edit: func(r *SendAppNotificationRequest) { r.Text = "a\u2029Low balance" }, key: "text", message: msgControl},
+		{name: "text with invalid UTF-8", edit: func(r *SendAppNotificationRequest) { r.Text = "a\xffb" }, key: "text", message: msgControl},
 		{name: "text with a literal URL", edit: func(r *SendAppNotificationRequest) { r.Text = "See https://example.com/x" }},
 		{name: "path null", edit: func(r *SendAppNotificationRequest) { r.Path = nil }},
 		{name: "path empty", edit: func(r *SendAppNotificationRequest) { r.Path = ptrTo("") }, key: "path", message: msgPath},
@@ -71,6 +76,13 @@ func TestSendAppNotificationRequest_Validate(t *testing.T) {
 		{name: "path with a scheme", edit: func(r *SendAppNotificationRequest) { r.Path = ptrTo("https://x") }, key: "path", message: msgPath},
 		{name: "path with a backslash", edit: func(r *SendAppNotificationRequest) { r.Path = ptrTo(`/a\b`) }, key: "path", message: msgPath},
 		{name: "path of 201 bytes", edit: func(r *SendAppNotificationRequest) { r.Path = ptrTo("/" + strings.Repeat("a", 200)) }, key: "path", message: msgPath},
+		{name: "path with a line separator", edit: func(r *SendAppNotificationRequest) { r.Path = ptrTo("/a\u2028b") }, key: "path", message: msgPath},
+		{name: "path with a paragraph separator in the query", edit: func(r *SendAppNotificationRequest) { r.Path = ptrTo("/a?x=\u2029") }, key: "path", message: msgPath},
+		{name: "path with an escaped line separator", edit: func(r *SendAppNotificationRequest) { r.Path = ptrTo("/a%E2%80%A8b") }, key: "path", message: msgPath},
+		{name: "path with an escaped paragraph separator", edit: func(r *SendAppNotificationRequest) { r.Path = ptrTo("/a%e2%80%a9b") }, key: "path", message: msgPath},
+		{name: "path with U+FFFD", edit: func(r *SendAppNotificationRequest) { r.Path = ptrTo("/a\ufffdb") }, key: "path", message: msgPath},
+		{name: "path with an escaped invalid byte", edit: func(r *SendAppNotificationRequest) { r.Path = ptrTo("/a%FFb") }, key: "path", message: msgPath},
+		{name: "path with invalid UTF-8", edit: func(r *SendAppNotificationRequest) { r.Path = ptrTo("/a\xffb") }, key: "path", message: msgPath},
 		{name: "path of 200 bytes", edit: func(r *SendAppNotificationRequest) { r.Path = ptrTo("/" + strings.Repeat("a", 199)) }},
 		{name: "expiry null", edit: func(r *SendAppNotificationRequest) { r.ExpiresAt = nil }},
 		{name: "expiry empty", edit: func(r *SendAppNotificationRequest) { r.ExpiresAt = ptrTo("") }, key: "expiresAt", message: msgExpiry},
@@ -97,6 +109,8 @@ func TestClearAppNotificationRequest_Validate(t *testing.T) {
 		{id: strings.Repeat("ä", 201), bad: true},
 		{id: "a\x00b", bad: true},
 		{id: "a�b", bad: true},
+		{id: "a\u2028b", bad: true},
+		{id: "a\u2029b", bad: true},
 	} {
 		key := ""
 		if tc.bad {
@@ -110,6 +124,7 @@ func TestHasAppInvisible(t *testing.T) {
 	for s, want := range map[string]bool{
 		"plain text": false, "ünïcödé 😀": false, "a\tb": true, "a‍b": true, "a‮b": true,
 		"a�b": true, "a\xffb": true, "a\x7fb": true,
+		"a\u2028b": true, "a\u2029b": true, "a\u0085b": true,
 	} {
 		if got := HasAppInvisible(s); got != want {
 			t.Errorf("HasAppInvisible(%q) = %v, want %v", s, got, want)

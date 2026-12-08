@@ -899,6 +899,11 @@ definitions:
           $ref: '#/definitions/model.ClassifyRowResult'
         type: array
     type: object
+  model.ClearAppNotificationRequest:
+    properties:
+      id:
+        type: string
+    type: object
   model.CloneBudgetRequest:
     properties:
       id:
@@ -3893,6 +3898,17 @@ definitions:
         description: |-
           Upcoming is the period's projected recurring change of the account not
           yet posted, measured like Spent.
+        type: string
+    type: object
+  model.SendAppNotificationRequest:
+    properties:
+      expiresAt:
+        type: string
+      id:
+        type: string
+      path:
+        type: string
+      text:
         type: string
     type: object
   model.SendTestNotificationRequest:
@@ -11640,6 +11656,55 @@ paths:
       summary: Cancel a notification channel link
       tags:
       - Notification
+  /api/v1/notification/clear-app-notification:
+    post:
+      consumes:
+      - application/json
+      description: Called by an embedded app with its own read or write app token
+        to remove its notification under the id, dismissed or not; the same answer
+        when there is none. A message already delivered is not recalled. Every request
+        counts against 120 per minute per user and app. Refused with authserver.app_notifications_not_approved
+        when the app's install is not approved with notifications.
+      parameters:
+      - description: The app's id for the notification
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.ClearAppNotificationRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.AppEmptyResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Clear an app notification
+      tags:
+      - Notification
   /api/v1/notification/confirm-channel-link:
     post:
       consumes:
@@ -11871,6 +11936,61 @@ paths:
       security:
       - Bearer: []
       summary: Remove a push device
+      tags:
+      - Notification
+  /api/v1/notification/send-app-notification:
+    post:
+      consumes:
+      - application/json
+      description: Called by an embedded app with its own read or write app token
+        (never a session or a personal token) to show the user a notification under
+        the app's id for it. A repeat of an id replaces the text, path and expiry
+        of a notification the user has not dismissed and delivers nothing again; a
+        dismissed one stays dismissed. expiresAt ("YYYY-MM-DD HH:MM:SS" UTC) defaults
+        to 7 days ahead and may be at most 30. The answer is the same whether the
+        notification was stored, updated, kept dismissed or dropped by the user's
+        settings. Every request counts against 20 per minute per user and app, refused
+        and malformed ones included. Refused with authserver.app_notifications_not_approved
+        when the app's install is not approved with notifications.
+      parameters:
+      - description: The app's id for the notification, its text, an optional app
+          path and expiry
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.SendAppNotificationRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.AppEmptyResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Send an app notification
       tags:
       - Notification
   /api/v1/notification/send-test-notification:

@@ -3527,6 +3527,7 @@
         "reset": "reset",
         "restored": "restored",
         "retried": "retried",
+        "sent": "sent",
         "shown": "shown",
         "skipped": "skipped",
         "unarchived": "unarchived"

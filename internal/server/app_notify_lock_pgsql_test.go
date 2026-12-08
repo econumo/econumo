@@ -6,14 +6,29 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	appauthserver "github.com/econumo/econumo/internal/authserver"
+	"github.com/econumo/econumo/internal/config"
+	"github.com/econumo/econumo/internal/infra/storage/backend"
 	"github.com/econumo/econumo/internal/infra/storage/pgsql"
+	"github.com/econumo/econumo/internal/infra/telegram"
 	"github.com/econumo/econumo/internal/model"
+	appnotification "github.com/econumo/econumo/internal/notification"
+	handlernotification "github.com/econumo/econumo/internal/notification/api"
+	notificationrepo "github.com/econumo/econumo/internal/notification/repo"
+	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/vo"
 	"github.com/econumo/econumo/internal/test/dbtest"
+	appuser "github.com/econumo/econumo/internal/user"
+	userrepo "github.com/econumo/econumo/internal/user/repo"
+	"github.com/econumo/econumo/internal/web/middleware"
 )
 
 // A send holds the user's row while it stores an app notification; an
@@ -124,5 +139,650 @@ func TestUninstallWaitsForTheUserRowThenLeavesNothing(t *testing.T) {
 	}
 	if n := r.count(t, "SELECT COUNT(*) FROM notification_deliveries WHERE notification_id = ?", row); n != 0 {
 		t.Fatalf("%d deliveries left", n)
+	}
+}
+
+func fireRaceHook(h *func()) {
+	if *h != nil {
+		fire := *h
+		*h = nil
+		fire()
+	}
+}
+
+// parkRace runs fn in the background and returns once hook fired inside its
+// transaction; the transaction stays open until release.
+func parkRace(t *testing.T, install func(hook func()), fn func() error) (done <-chan error, release func()) {
+	t.Helper()
+	reached, gate := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	release = func() { once.Do(func() { close(gate) }) }
+	t.Cleanup(release)
+	install(func() {
+		close(reached)
+		<-gate
+	})
+	out := make(chan error, 1)
+	go func() { out <- fn() }()
+	select {
+	case <-reached:
+	case err := <-out:
+		t.Fatalf("finished before its hook: %v", err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("never reached its hook")
+	}
+	return out, release
+}
+
+func background(fn func() error) <-chan error {
+	out := make(chan error, 1)
+	go func() { out <- fn() }()
+	return out
+}
+
+func waitDone(t *testing.T, who string, done <-chan error) error {
+	t.Helper()
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(15 * time.Second):
+		t.Fatalf("%s never finished", who)
+		return nil
+	}
+}
+
+// raceFacts parks a send once its locked access check passed.
+type raceFacts struct {
+	appnotification.AppFacts
+	afterLockForNotify func()
+}
+
+func (f *raceFacts) LockForNotify(ctx context.Context, userID, clientID, tokenID vo.Id) (model.AppNotifyAccess, error) {
+	a, err := f.AppFacts.LockForNotify(ctx, userID, clientID, tokenID)
+	if err == nil {
+		fireRaceHook(&f.afterLockForNotify)
+	}
+	return a, err
+}
+
+// raceCleanup parks the authorization server's deletes and skips inside the
+// caller's transaction.
+type raceCleanup struct {
+	appauthserver.AppNotifications
+	afterDeleteForClient, afterDeleteForUser, afterSkipPending func()
+}
+
+func (c *raceCleanup) DeleteForClient(ctx context.Context, clientID vo.Id, userID *vo.Id) error {
+	err := c.AppNotifications.DeleteForClient(ctx, clientID, userID)
+	if err == nil {
+		fireRaceHook(&c.afterDeleteForClient)
+	}
+	return err
+}
+
+func (c *raceCleanup) DeleteForUser(ctx context.Context, userID vo.Id) error {
+	err := c.AppNotifications.DeleteForUser(ctx, userID)
+	if err == nil {
+		fireRaceHook(&c.afterDeleteForUser)
+	}
+	return err
+}
+
+func (c *raceCleanup) SkipPending(ctx context.Context, clientID, userID vo.Id) error {
+	err := c.AppNotifications.SkipPending(ctx, clientID, userID)
+	if err == nil {
+		fireRaceHook(&c.afterSkipPending)
+	}
+	return err
+}
+
+// raceRepo parks the notification repository's app writes.
+type raceRepo struct {
+	appnotification.Repository
+	afterInsertApp, afterDeleteApp func()
+}
+
+func (r *raceRepo) InsertApp(ctx context.Context, n *model.Notification) error {
+	err := r.Repository.InsertApp(ctx, n)
+	if err == nil {
+		fireRaceHook(&r.afterInsertApp)
+	}
+	return err
+}
+
+func (r *raceRepo) DeleteApp(ctx context.Context, id vo.Id) error {
+	err := r.Repository.DeleteApp(ctx, id)
+	if err == nil {
+		fireRaceHook(&r.afterDeleteApp)
+	}
+	return err
+}
+
+// raceTelegram parks the sender with the message on its way.
+type raceTelegram struct {
+	*telegram.Fake
+	mu       sync.Mutex
+	calls    int
+	inSender func()
+}
+
+func (c *raceTelegram) SendMessage(ctx context.Context, chatID int64, text string) error {
+	c.mu.Lock()
+	c.calls++
+	c.mu.Unlock()
+	fireRaceHook(&c.inSender)
+	return c.Fake.SendMessage(ctx, chatID, text)
+}
+
+func (c *raceTelegram) sends() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.calls
+}
+
+// raceSide is one connection with the user, authorization-server and
+// notification services wired on it as Build wires them, each write path
+// with its park points, and the send route behind authentication.
+type raceSide struct {
+	pid           int
+	users         *appuser.Service
+	auth          *appauthserver.Service
+	notify        *appnotification.Service
+	facts         *raceFacts
+	cleanup       *raceCleanup
+	repo          *raceRepo
+	tg            *raceTelegram
+	beforeUseCase func()
+	h             http.Handler
+}
+
+// notifyRaceRig is a user with a session, a Telegram chat and Notes' token
+// (notifications approved), and two sides on their own connections.
+type notifyRaceRig struct {
+	*notifyRig
+	monitor  *sql.DB
+	one, two *raceSide
+	session  string
+	email    string
+	user     vo.Id
+	sessID   vo.Id
+	token    string
+	tokenID  vo.Id
+	grantID  vo.Id
+}
+
+var raceLease = appnotification.LeaseHold{Generation: 1, Fence: func(context.Context) error { return nil }}
+
+func newNotifyRaceRig(t *testing.T) *notifyRaceRig {
+	t.Helper()
+	db := dbtest.New(t)
+	if db.Engine != "postgresql" {
+		t.Skipf("row locks need real connections; engine is %q (run with DBTEST_ENGINE=pgsql)", db.Engine)
+	}
+	db.Raw.SetMaxOpenConns(4)
+	ctx := context.Background()
+	var schema string
+	if err := db.Raw.QueryRowContext(ctx, "SELECT current_schema()").Scan(&schema); err != nil {
+		t.Fatal(err)
+	}
+	open := func() *sql.DB {
+		raw, err := pgsql.OpenDB(os.Getenv(dbtest.PgsqlURLEnv))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = raw.Close() })
+		raw.SetMaxOpenConns(1)
+		if _, err := raw.ExecContext(ctx, fmt.Sprintf(`SET search_path TO %q`, schema)); err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	r := &notifyRaceRig{notifyRig: newNotifyRigOn(t, db), monitor: open()}
+	r.session, r.email, r.user = r.userWithEmail(t)
+	r.sessID = r.principal(t, r.session).TokenID
+	r.connectTelegram(t, r.user, "4242")
+	r.token = r.grant(t, r.session, r.notes, rigNotes)
+	p := r.principal(t, r.token)
+	r.tokenID, r.grantID = p.TokenID, *p.GrantID
+	r.one, r.two = r.side(t, open()), r.side(t, open())
+	return r
+}
+
+func (r *notifyRaceRig) side(t *testing.T, pool *sql.DB) *raceSide {
+	t.Helper()
+	engine := r.db.Engine
+	bot := telegram.Bot{ID: rigBotID, Username: "econumo_bot"}
+	s := &raceSide{tg: &raceTelegram{Fake: telegram.NewFake(bot)}}
+	cfg := config.Config{DatabaseDriver: engine, CurrencyBase: "USD", AllowRegistration: true, AppURL: rigAppURL,
+		RateLimitLogin: 1000, RateLimitRegister: 1000, RateLimitWindow: 15 * time.Minute, RateLimitIP: 100000}
+	if _, _, _, err := Build(cfg, pool, Seams{Clock: r.clock, Avatars: appuser.FixedAvatarPicker(appuser.DefaultAvatar),
+		AppManifestFetcher: r.fetcher, Mailer: r.mail,
+		captureAuth: func(u *appuser.Service, a *appauthserver.Service) { s.users, s.auth = u, a }}); err != nil {
+		t.Fatal(err)
+	}
+	txm := backend.NewTxManager(pool)
+	s.repo = &raceRepo{Repository: notificationrepo.NewRepo(engine, txm)}
+	s.facts = &raceFacts{AppFacts: NewNotificationApps(s.auth)}
+	s.notify = appnotification.NewService(appnotification.Deps{
+		Repo: s.repo, Destinations: notificationrepo.NewDestinationRepo(engine, txm),
+		Users: NewNotificationUsers(s.users, userrepo.NewRepo(engine, txm)), Apps: s.facts, Tx: txm, Clock: r.clock,
+		TelegramAvailable: true, TelegramClient: s.tg, AppURL: rigAppURL,
+	})
+	s.notify.SetBot(bot)
+	s.cleanup = &raceCleanup{AppNotifications: NewAuthServerNotifications(s.notify)}
+	s.auth.SetAppNotifications(s.cleanup)
+	handlers := handlernotification.NewHandlers(s.notify)
+	s.h = middleware.Auth(NewOAuthScopeGate(s.users, s.auth.Enabled(), s.auth, nil))(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		fireRaceHook(&s.beforeUseCase)
+		handlers.SendAppNotification(w, req)
+	}))
+	if err := pool.QueryRowContext(context.Background(), "SELECT pg_backend_pid()").Scan(&s.pid); err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// waitLock returns once pid waits on a lock; done finishing first fails.
+func (r *notifyRaceRig) waitLock(t *testing.T, pid int, who string, done <-chan error) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		select {
+		case err := <-done:
+			t.Fatalf("%s finished (err=%v) while the other transaction was open; it should have waited on a lock", who, err)
+		default:
+		}
+		var wait sql.NullString
+		if err := r.monitor.QueryRow(`SELECT wait_event_type FROM pg_stat_activity WHERE pid = $1`, pid).Scan(&wait); err != nil {
+			t.Fatal(err)
+		}
+		if wait.String == "Lock" {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("%s never waited on a lock", who)
+}
+
+func (r *notifyRaceRig) send(s *raceSide, key, text string) func() error {
+	return func() error {
+		_, err := s.notify.SendAppNotification(context.Background(), r.user, r.notes, r.tokenID,
+			model.SendAppNotificationRequest{ID: key, Text: text})
+		return err
+	}
+}
+
+func (r *notifyRaceRig) clearKey(s *raceSide, key string) func() error {
+	return func() error {
+		_, err := s.notify.ClearAppNotification(context.Background(), r.user, r.notes, r.tokenID, model.ClearAppNotificationRequest{ID: key})
+		return err
+	}
+}
+
+func (r *notifyRaceRig) uninstall(s *raceSide) func() error {
+	return func() error {
+		_, err := s.auth.UninstallApp(context.Background(), r.user, r.sessID, model.AppIDRequest{ID: r.notes.String()})
+		return err
+	}
+}
+
+func (r *notifyRaceRig) reclaim(s *raceSide) func() error {
+	return func() error { return s.users.AdminChangePassword(context.Background(), r.email, "notify-password-2") }
+}
+
+func (r *notifyRaceRig) setSwitches(s *raceSide, send, dot bool) func() error {
+	return func() error {
+		_, err := s.auth.SetAppNotifySwitches(context.Background(), r.user, r.sessID,
+			model.SetAppNotificationsRequest{ID: r.notes.String(), Send: &send, Dot: &dot})
+		return err
+	}
+}
+
+func (r *notifyRaceRig) dispatch(s *raceSide) func() error {
+	return func() error {
+		return s.notify.DispatchOnce(context.Background(), model.ProviderTelegram, r.clock.Now(), raceLease)
+	}
+}
+
+func (r *notifyRaceRig) appRows(t *testing.T) int {
+	t.Helper()
+	return r.count(t, "SELECT COUNT(*) FROM notifications WHERE user_id = ? AND kind = 'app'", r.user)
+}
+
+func (r *notifyRaceRig) appDeliveries(t *testing.T) int {
+	t.Helper()
+	return r.count(t, `SELECT COUNT(*) FROM notification_deliveries d JOIN notifications n ON n.id = d.notification_id
+		WHERE n.user_id = ? AND n.kind = 'app'`, r.user)
+}
+
+func (r *notifyRaceRig) wantNothingStored(t *testing.T) {
+	t.Helper()
+	if n := r.appRows(t); n != 0 {
+		t.Errorf("%d app notifications stored", n)
+	}
+	if n := r.count(t, "SELECT COUNT(*) FROM notification_deliveries WHERE notification_id NOT IN (SELECT id FROM notifications)"); n != 0 {
+		t.Errorf("%d orphan deliveries", n)
+	}
+	if n := r.appDeliveries(t); n != 0 {
+		t.Errorf("%d app deliveries left", n)
+	}
+}
+
+func (r *notifyRaceRig) deliveryStatus(t *testing.T, key string) string {
+	t.Helper()
+	var status string
+	if err := r.db.Raw.QueryRow(`SELECT d.status FROM notification_deliveries d JOIN notifications n ON n.id = d.notification_id
+		WHERE n.user_id = $1 AND n.app_notification_id = $2`, r.user.String(), key).Scan(&status); err != nil {
+		t.Fatalf("%s: %v", key, err)
+	}
+	return status
+}
+
+func wantFrozen401Err(t *testing.T, label string, err error) {
+	t.Helper()
+	if u, ok := errs.AsUnauthorized(err); !ok || u.Msg != "Invalid access token" {
+		t.Fatalf("%s: %v, want the frozen 401", label, err)
+	}
+}
+
+func wantNoErr(t *testing.T, label string, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatalf("%s: %v", label, err)
+	}
+}
+
+func TestSendAndUninstall_BothOrders(t *testing.T) {
+	t.Run("send first", func(t *testing.T) {
+		r := newNotifyRaceRig(t)
+		sent, release := parkRace(t, func(h func()) { r.one.facts.afterLockForNotify = h }, r.send(r.one, "k1", "Hello"))
+		uninstalled := background(r.uninstall(r.two))
+		r.waitLock(t, r.two.pid, "the uninstall", uninstalled)
+		release()
+		wantNoErr(t, "send", waitDone(t, "send", sent))
+		wantNoErr(t, "uninstall", waitDone(t, "uninstall", uninstalled))
+		r.wantNothingStored(t)
+		if n := r.count(t, "SELECT COUNT(*) FROM oauth_app_installs WHERE user_id = ? AND client_id = ? AND state = 'approved'", r.user, r.notes); n != 0 {
+			t.Fatal("the approval survived the uninstall")
+		}
+	})
+	t.Run("uninstall first", func(t *testing.T) {
+		r := newNotifyRaceRig(t)
+		uninstalled, release := parkRace(t, func(h func()) { r.two.cleanup.afterDeleteForClient = h }, r.uninstall(r.two))
+		sent := background(r.send(r.one, "k1", "Hello"))
+		r.waitLock(t, r.one.pid, "the send", sent)
+		release()
+		wantNoErr(t, "uninstall", waitDone(t, "uninstall", uninstalled))
+		// The uninstall revoked the grant, so the token check refuses before
+		// the install is read.
+		wantFrozen401Err(t, "send", waitDone(t, "send", sent))
+		r.wantNothingStored(t)
+	})
+}
+
+func TestSendAndReclaim_BothOrders(t *testing.T) {
+	t.Run("send first", func(t *testing.T) {
+		r := newNotifyRaceRig(t)
+		sent, release := parkRace(t, func(h func()) { r.one.facts.afterLockForNotify = h }, r.send(r.one, "k1", "Hello"))
+		reclaimed := background(r.reclaim(r.two))
+		r.waitLock(t, r.two.pid, "the reclaim", reclaimed)
+		release()
+		wantNoErr(t, "send", waitDone(t, "send", sent))
+		wantNoErr(t, "reclaim", waitDone(t, "reclaim", reclaimed))
+		r.wantNothingStored(t)
+	})
+	t.Run("reclaim first", func(t *testing.T) {
+		r := newNotifyRaceRig(t)
+		reclaimed, release := parkRace(t, func(h func()) { r.two.cleanup.afterDeleteForUser = h }, r.reclaim(r.two))
+		sent := background(r.send(r.one, "k1", "Hello"))
+		r.waitLock(t, r.one.pid, "the send", sent)
+		release()
+		wantNoErr(t, "reclaim", waitDone(t, "reclaim", reclaimed))
+		wantFrozen401Err(t, "send", waitDone(t, "send", sent))
+		r.wantNothingStored(t)
+	})
+}
+
+func TestSendAfterTheTokenWasRevokedBehindTheMiddleware(t *testing.T) {
+	post := func(r *notifyRaceRig) <-chan *httptest.ResponseRecorder {
+		out := make(chan *httptest.ResponseRecorder, 1)
+		go func() {
+			req := httptest.NewRequest("POST", middleware.AppNotifySendPath, strings.NewReader(`{"id":"k1","text":"Hello"}`))
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Authorization", "Bearer "+r.token)
+			rec := httptest.NewRecorder()
+			r.one.h.ServeHTTP(rec, req)
+			out <- rec
+		}()
+		return out
+	}
+	parked := func(t *testing.T, r *notifyRaceRig) (<-chan *httptest.ResponseRecorder, func()) {
+		reached, gate := make(chan struct{}), make(chan struct{})
+		var once sync.Once
+		release := func() { once.Do(func() { close(gate) }) }
+		t.Cleanup(release)
+		r.one.beforeUseCase = func() {
+			close(reached)
+			<-gate
+		}
+		out := post(r)
+		select {
+		case <-reached:
+		case <-time.After(10 * time.Second):
+			t.Fatal("the request never passed authentication")
+		}
+		return out, release
+	}
+	finish := func(t *testing.T, r *notifyRaceRig, out <-chan *httptest.ResponseRecorder) {
+		t.Helper()
+		select {
+		case rec := <-out:
+			if rec.Code != 401 || !strings.Contains(rec.Body.String(), `"message":"Invalid access token"`) {
+				t.Fatalf("%d %s, want the frozen 401", rec.Code, rec.Body.String())
+			}
+		case <-time.After(15 * time.Second):
+			t.Fatal("the request never finished")
+		}
+		r.wantNothingStored(t)
+	}
+	t.Run("revoked", func(t *testing.T) {
+		r := newNotifyRaceRig(t)
+		out, release := parked(t, r)
+		wantNoErr(t, "revoke", r.two.auth.RevokeConnectedApp(context.Background(), r.user, r.grantID))
+		release()
+		finish(t, r, out)
+	})
+	t.Run("expired", func(t *testing.T) {
+		r := newNotifyRaceRig(t)
+		out, release := parked(t, r)
+		r.clock.add(2 * time.Hour)
+		release()
+		finish(t, r, out)
+	})
+}
+
+func TestSendAndClear_BothOrders(t *testing.T) {
+	t.Run("send first", func(t *testing.T) {
+		r := newNotifyRaceRig(t)
+		sent, release := parkRace(t, func(h func()) { r.one.repo.afterInsertApp = h }, r.send(r.one, "k1", "Hello"))
+		cleared := background(r.clearKey(r.two, "k1"))
+		r.waitLock(t, r.two.pid, "the clear", cleared)
+		release()
+		wantNoErr(t, "send", waitDone(t, "send", sent))
+		wantNoErr(t, "clear", waitDone(t, "clear", cleared))
+		r.wantNothingStored(t)
+	})
+	t.Run("clear first", func(t *testing.T) {
+		r := newNotifyRaceRig(t)
+		wantNoErr(t, "first send", r.send(r.one, "k1", "Old")())
+		var old string
+		if err := r.db.Raw.QueryRow(`SELECT id FROM notifications WHERE user_id = $1 AND app_notification_id = 'k1'`, r.user.String()).Scan(&old); err != nil {
+			t.Fatal(err)
+		}
+		cleared, release := parkRace(t, func(h func()) { r.two.repo.afterDeleteApp = h }, r.clearKey(r.two, "k1"))
+		sent := background(r.send(r.one, "k1", "New"))
+		r.waitLock(t, r.one.pid, "the send", sent)
+		release()
+		wantNoErr(t, "clear", waitDone(t, "clear", cleared))
+		wantNoErr(t, "send", waitDone(t, "send", sent))
+		var id, state, text string
+		if err := r.db.Raw.QueryRow(`SELECT id, state, app_text FROM notifications WHERE user_id = $1 AND app_notification_id = 'k1'`,
+			r.user.String()).Scan(&id, &state, &text); err != nil {
+			t.Fatal(err)
+		}
+		if id == old || state != "active" || text != "New" {
+			t.Fatalf("row %s %s %q, want a fresh active row (old id %s)", id, state, text, old)
+		}
+		if n := r.count(t, "SELECT COUNT(*) FROM notification_deliveries WHERE notification_id = ?", id); n != 1 {
+			t.Fatalf("%d deliveries of the fresh row, want 1", n)
+		}
+		if n := r.appDeliveries(t); n != 1 {
+			t.Fatalf("%d app deliveries, want the fresh row's alone", n)
+		}
+	})
+}
+
+func TestSendAndSwitch_BothOrders(t *testing.T) {
+	t.Run("both off first", func(t *testing.T) {
+		r := newNotifyRaceRig(t)
+		switched, release := parkRace(t, func(h func()) { r.two.cleanup.afterDeleteForClient = h }, r.setSwitches(r.two, false, false))
+		sent := background(r.send(r.one, "k1", "Hello"))
+		r.waitLock(t, r.one.pid, "the send", sent)
+		release()
+		wantNoErr(t, "switches", waitDone(t, "switches", switched))
+		wantNoErr(t, "send", waitDone(t, "send", sent))
+		r.wantNothingStored(t)
+	})
+	t.Run("send first, then both off", func(t *testing.T) {
+		r := newNotifyRaceRig(t)
+		sent, release := parkRace(t, func(h func()) { r.one.facts.afterLockForNotify = h }, r.send(r.one, "k1", "Hello"))
+		switched := background(r.setSwitches(r.two, false, false))
+		r.waitLock(t, r.two.pid, "the switch change", switched)
+		release()
+		wantNoErr(t, "send", waitDone(t, "send", sent))
+		wantNoErr(t, "switches", waitDone(t, "switches", switched))
+		r.wantNothingStored(t)
+	})
+	t.Run("Send off first", func(t *testing.T) {
+		r := newNotifyRaceRig(t)
+		switched, release := parkRace(t, func(h func()) { r.two.cleanup.afterSkipPending = h }, r.setSwitches(r.two, false, true))
+		sent := background(r.send(r.one, "k1", "Hello"))
+		r.waitLock(t, r.one.pid, "the send", sent)
+		release()
+		wantNoErr(t, "switches", waitDone(t, "switches", switched))
+		wantNoErr(t, "send", waitDone(t, "send", sent))
+		if n := r.appRows(t); n != 1 {
+			t.Fatalf("%d app rows, want the stored one", n)
+		}
+		if n := r.appDeliveries(t); n != 0 {
+			t.Fatalf("%d deliveries created while Send was off", n)
+		}
+	})
+	t.Run("send first, then Send off", func(t *testing.T) {
+		r := newNotifyRaceRig(t)
+		sent, release := parkRace(t, func(h func()) { r.one.facts.afterLockForNotify = h }, r.send(r.one, "k1", "Hello"))
+		switched := background(r.setSwitches(r.two, false, true))
+		r.waitLock(t, r.two.pid, "the switch change", switched)
+		release()
+		wantNoErr(t, "send", waitDone(t, "send", sent))
+		wantNoErr(t, "switches", waitDone(t, "switches", switched))
+		if st := r.deliveryStatus(t, "k1"); st != string(model.DeliverySkipped) {
+			t.Fatalf("delivery %s, want skipped", st)
+		}
+	})
+}
+
+func TestSendOffAndOnAgainstAClaimedDelivery(t *testing.T) {
+	r := newNotifyRaceRig(t)
+	wantNoErr(t, "send", r.send(r.one, "k1", "Hello")())
+	r.two.tg.QueueSendError(telegram.ErrTemporary)
+	dispatched, release := parkRace(t, func(h func()) { r.two.tg.inSender = h }, r.dispatch(r.two))
+	wantNoErr(t, "Send off", r.setSwitches(r.one, false, true)())
+	if st := r.deliveryStatus(t, "k1"); st != string(model.DeliverySending) {
+		t.Fatalf("delivery %s after Send off, want sending", st)
+	}
+	wantNoErr(t, "Send on", r.setSwitches(r.one, true, true)())
+	release()
+	wantNoErr(t, "dispatch", waitDone(t, "dispatch", dispatched))
+	if st := r.deliveryStatus(t, "k1"); st != string(model.DeliveryPending) {
+		t.Fatalf("delivery %s after the temporary failure, want pending", st)
+	}
+	r.clock.add(2 * time.Minute)
+	wantNoErr(t, "second dispatch", r.dispatch(r.two)())
+	var status, kind string
+	if err := r.db.Raw.QueryRow(`SELECT d.status, COALESCE(d.error_kind, '') FROM notification_deliveries d
+		JOIN notifications n ON n.id = d.notification_id WHERE n.user_id = $1`, r.user.String()).Scan(&status, &kind); err != nil {
+		t.Fatal(err)
+	}
+	if status != string(model.DeliverySkipped) || kind != "off" || r.two.tg.sends() != 1 {
+		t.Fatalf("delivery %s %q, %d sends; want skipped off after one send", status, kind, r.two.tg.sends())
+	}
+}
+
+func TestDispatchAndInvalidation_BothOrders(t *testing.T) {
+	invalidations := map[string]func(r *notifyRaceRig, s *raceSide) func() error{
+		"uninstall": func(r *notifyRaceRig, s *raceSide) func() error { return r.uninstall(s) },
+		"both off":  func(r *notifyRaceRig, s *raceSide) func() error { return r.setSwitches(s, false, false) },
+		"reclaim":   func(r *notifyRaceRig, s *raceSide) func() error { return r.reclaim(s) },
+	}
+	for name, invalidate := range invalidations {
+		for _, outcome := range []string{"success", "temporary failure"} {
+			t.Run(name+" while the message is on its way, "+outcome, func(t *testing.T) {
+				r := newNotifyRaceRig(t)
+				wantNoErr(t, "send", r.send(r.one, "k1", "Hello")())
+				if outcome != "success" {
+					r.two.tg.QueueSendError(telegram.ErrTemporary)
+				}
+				dispatched, release := parkRace(t, func(h func()) { r.two.tg.inSender = h }, r.dispatch(r.two))
+				wantNoErr(t, name, invalidate(r, r.one)())
+				r.wantNothingStored(t)
+				release()
+				wantNoErr(t, "dispatch", waitDone(t, "dispatch", dispatched))
+				r.wantNothingStored(t)
+				r.clock.add(2 * time.Minute)
+				wantNoErr(t, "next dispatch", r.dispatch(r.two)())
+				if n := r.two.tg.sends(); n != 1 {
+					t.Fatalf("the sender was called %d times, want once", n)
+				}
+				r.wantNothingStored(t)
+			})
+		}
+	}
+	t.Run("uninstall holds the delivery first", func(t *testing.T) {
+		r := newNotifyRaceRig(t)
+		wantNoErr(t, "send", r.send(r.one, "k1", "Hello")())
+		uninstalled, release := parkRace(t, func(h func()) { r.one.cleanup.afterDeleteForClient = h }, r.uninstall(r.one))
+		dispatched := background(r.dispatch(r.two))
+		r.waitLock(t, r.two.pid, "the dispatcher's claim", dispatched)
+		release()
+		wantNoErr(t, "uninstall", waitDone(t, "uninstall", uninstalled))
+		wantNoErr(t, "dispatch", waitDone(t, "dispatch", dispatched))
+		if n := r.two.tg.sends(); n != 0 {
+			t.Fatalf("the sender was called %d times", n)
+		}
+		r.wantNothingStored(t)
+	})
+}
+
+func TestConcurrentSendsOfOneNewId_OneRow(t *testing.T) {
+	r := newNotifyRaceRig(t)
+	first, release := parkRace(t, func(h func()) { r.one.repo.afterInsertApp = h }, r.send(r.one, "k1", "First"))
+	second := background(r.send(r.two, "k1", "Second"))
+	r.waitLock(t, r.two.pid, "the second send", second)
+	release()
+	wantNoErr(t, "first send", waitDone(t, "first send", first))
+	wantNoErr(t, "second send", waitDone(t, "second send", second))
+	if n := r.appRows(t); n != 1 {
+		t.Fatalf("%d rows, want one", n)
+	}
+	var text string
+	if err := r.db.Raw.QueryRow(`SELECT app_text FROM notifications WHERE user_id = $1 AND app_notification_id = 'k1'`, r.user.String()).Scan(&text); err != nil {
+		t.Fatal(err)
+	}
+	if text != "Second" {
+		t.Fatalf("text %q, want the second send's", text)
+	}
+	if n := r.appDeliveries(t); n != 1 {
+		t.Fatalf("%d deliveries, want one set", n)
 	}
 }

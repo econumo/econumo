@@ -17,8 +17,18 @@ const (
 )
 
 // AppLauncherPath is the one route a read- or write-scoped app token reaches
-// outside AppAccessRoutes, and only with POST.
+// although AppAccessRoutes denies it, and only with POST.
 const AppLauncherPath = "/api/v1/authserver/set-app-launcher"
+
+// AppNotifySendPath and AppNotifyClearPath are where an app's read or write
+// token sends and clears its own notifications, only with POST. They are
+// app-allowed, which gives their activity entries an action, and
+// readonly-allowed: a user with read-only access keeps receiving
+// notifications.
+const (
+	AppNotifySendPath  = "/api/v1/notification/send-app-notification"
+	AppNotifyClearPath = "/api/v1/notification/clear-app-notification"
+)
 
 // AppRoute is a route's classification for app tokens and, when allowed, the
 // action its activity entries carry. The zero value is denied with no action.
@@ -246,8 +256,11 @@ var AppAccessRoutes = map[string]AppRoute{
 	"POST /api/v1/notification/send-test-notification": denied,
 	// Reading Inbox warnings is user data, not a notification setting.
 	"GET /api/v1/notification/get-notification-list": reads(activity.SubjectNotification),
-	// Every ReadonlyAllowedPaths route is app-denied.
-	"POST /api/v1/notification/dismiss-notification": denied,
+	// Every ReadonlyAllowedPaths route is app-denied, except the app's own
+	// notification routes below.
+	"POST /api/v1/notification/dismiss-notification":   denied,
+	"POST /api/v1/notification/send-app-notification":  writes(activity.SubjectNotification, activity.VerbSent),
+	"POST /api/v1/notification/clear-app-notification": writes(activity.SubjectNotification, activity.VerbRemoved),
 
 	"GET /api/v1/oauth/get-provider-list": denied,
 	"POST /api/v1/oauth/start-login":      denied,

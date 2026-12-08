@@ -1,0 +1,83 @@
+package api
+
+import (
+	"context"
+	"net/http"
+
+	"github.com/econumo/econumo/internal/model"
+	appnotification "github.com/econumo/econumo/internal/notification"
+	"github.com/econumo/econumo/internal/shared/errs"
+	"github.com/econumo/econumo/internal/shared/vo"
+	"github.com/econumo/econumo/internal/web/endpoint"
+	"github.com/econumo/econumo/internal/web/httpx"
+	"github.com/econumo/econumo/internal/web/middleware"
+)
+
+// SendAppNotification handles POST /api/v1/notification/send-app-notification.
+// It documents no 402: the route is on the read-only allowlist.
+//
+// @Summary     Send an app notification
+// @Description Called by an embedded app with its own read or write app token (never a session or a personal token) to show the user a notification under the app's id for it. A repeat of an id replaces the text, path and expiry of a notification the user has not dismissed and delivers nothing again; a dismissed one stays dismissed. expiresAt ("YYYY-MM-DD HH:MM:SS" UTC) defaults to 7 days ahead and may be at most 30. The answer is the same whether the notification was stored, updated, kept dismissed or dropped by the user's settings. Every request counts against 20 per minute per user and app, refused and malformed ones included. Refused with authserver.app_notifications_not_approved when the app's install is not approved with notifications.
+// @Tags        Notification
+// @Accept      json
+// @Produce     json
+// @Param       request body     model.SendAppNotificationRequest true "The app's id for the notification, its text, an optional app path and expiry"
+// @Success     200     {object} apidoc.JsonResponseOk{data=model.AppEmptyResult}
+// @Failure     400     {object} apidoc.JsonResponseError
+// @Failure     401     {object} apidoc.JsonResponseUnauthorized
+// @Failure     429     {object} apidoc.JsonResponseError
+// @Failure     500     {object} apidoc.JsonResponseException
+// @Security    Bearer
+// @Router      /api/v1/notification/send-app-notification [post]
+func (h *Handlers) SendAppNotification(w http.ResponseWriter, r *http.Request) {
+	h.chargedAppCall(w, r, appnotification.RateScopeAppNotifySend, func() {
+		endpoint.Handle(w, r, func(ctx context.Context, userID vo.Id, req model.SendAppNotificationRequest) (model.AppEmptyResult, error) {
+			clientID, _ := middleware.ClientIDFromCtx(ctx)
+			tokenID, _ := middleware.TokenIDFromCtx(ctx)
+			return h.svc.SendAppNotification(ctx, userID, clientID, tokenID, req)
+		})
+	})
+}
+
+// ClearAppNotification handles POST /api/v1/notification/clear-app-notification.
+// It documents no 402: the route is on the read-only allowlist.
+//
+// @Summary     Clear an app notification
+// @Description Called by an embedded app with its own read or write app token to remove its notification under the id, dismissed or not; the same answer when there is none. A message already delivered is not recalled. Every request counts against 120 per minute per user and app. Refused with authserver.app_notifications_not_approved when the app's install is not approved with notifications.
+// @Tags        Notification
+// @Accept      json
+// @Produce     json
+// @Param       request body     model.ClearAppNotificationRequest true "The app's id for the notification"
+// @Success     200     {object} apidoc.JsonResponseOk{data=model.AppEmptyResult}
+// @Failure     400     {object} apidoc.JsonResponseError
+// @Failure     401     {object} apidoc.JsonResponseUnauthorized
+// @Failure     429     {object} apidoc.JsonResponseError
+// @Failure     500     {object} apidoc.JsonResponseException
+// @Security    Bearer
+// @Router      /api/v1/notification/clear-app-notification [post]
+func (h *Handlers) ClearAppNotification(w http.ResponseWriter, r *http.Request) {
+	h.chargedAppCall(w, r, appnotification.RateScopeAppNotifyClear, func() {
+		endpoint.Handle(w, r, func(ctx context.Context, userID vo.Id, req model.ClearAppNotificationRequest) (model.AppEmptyResult, error) {
+			clientID, _ := middleware.ClientIDFromCtx(ctx)
+			tokenID, _ := middleware.TokenIDFromCtx(ctx)
+			return h.svc.ClearAppNotification(ctx, userID, clientID, tokenID, req)
+		})
+	})
+}
+
+// chargedAppCall charges the (user, app) budget once before the body is read,
+// so malformed and invalid requests count like every other. A caller that is
+// not an app is refused and charged nothing.
+func (h *Handlers) chargedAppCall(w http.ResponseWriter, r *http.Request, scope string, call func()) {
+	userID, okUser := middleware.UserIDFromCtx(r.Context())
+	clientID, okClient := middleware.ClientIDFromCtx(r.Context())
+	if !okUser || !okClient {
+		httpx.WriteError(r.Context(), w, errs.NewUnauthorized("Invalid access token"))
+		return
+	}
+	if err := h.svc.ChargeAppNotify(scope, userID, clientID); err != nil {
+		httpx.WriteError(r.Context(), w, err)
+		return
+	}
+	call()
+}

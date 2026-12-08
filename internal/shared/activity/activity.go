@@ -92,6 +92,7 @@ const (
 	VerbCopied     Verb = "copied"
 	VerbRemoved    Verb = "removed"
 	VerbDenied     Verb = "denied"
+	VerbSent       Verb = "sent"
 )
 
 var subjects = sortedSet([]Subject{
@@ -107,7 +108,7 @@ var verbs = sortedSet([]Verb{
 	VerbRead, VerbAdded, VerbChanged, VerbDeleted, VerbMoved, VerbMerged, VerbArchived, VerbUnarchived,
 	VerbHidden, VerbShown, VerbReordered, VerbImported, VerbExported, VerbPreviewed, VerbSkipped,
 	VerbRestored, VerbRetried, VerbDiscarded, VerbApplied, VerbAccepted, VerbDismissed, VerbPosted,
-	VerbCompleted, VerbReopened, VerbReset, VerbPaidOff, VerbCopied, VerbRemoved, VerbDenied,
+	VerbCompleted, VerbReopened, VerbReset, VerbPaidOff, VerbCopied, VerbRemoved, VerbDenied, VerbSent,
 })
 
 func sortedSet[T ~string](s []T) []T {

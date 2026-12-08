@@ -1,0 +1,40 @@
+package apiparity
+
+import "strings"
+
+// An app's own notifications: the Alerts app sends and clears with its read
+// token; a session, a token of another kind and an app approved without
+// notifications are refused. Fifteen calls stay under the send budget of 20 a
+// minute. No call sends a valid expiresAt: the harness clock is the wall clock
+// at start, so a fixed time would age out of the 30-day rule.
+func init() {
+	const base = "/api/v1/notification/"
+	send := func(id, text string) map[string]any { return map[string]any{"id": id, "text": text} }
+	register(Scenario{Name: "app_notifications_send", Calls: func() []Call {
+		return []Call{
+			{Label: "send", Method: "POST", Path: base + "send-app-notification", Auth: "appnotify", Setup: SeedApprovedNotifyingApp,
+				Body: send("rent-2026-12", "Rent is due tomorrow")},
+			{Label: "send-again", Method: "POST", Path: base + "send-app-notification", Auth: "appnotify",
+				Body: send("rent-2026-12", "Rent is due today")},
+			{Label: "send-with-path", Method: "POST", Path: base + "send-app-notification", Auth: "appnotify",
+				Body: map[string]any{"id": "water", "text": "Water bill arrived", "path": "/bills/7?tab=due#top"}},
+			{Label: "clear", Method: "POST", Path: base + "clear-app-notification", Auth: "appnotify", Body: map[string]any{"id": "water"}},
+			{Label: "clear-missing", Method: "POST", Path: base + "clear-app-notification", Auth: "appnotify", Body: map[string]any{"id": "never-sent"}},
+			{Label: "err:send-session", Method: "POST", Path: base + "send-app-notification", Auth: "owner", Body: send("k", "From a session")},
+			{Label: "err:send-read-token", Method: "POST", Path: base + "send-app-notification", Auth: "read", Body: send("k", "From a read token")},
+			{Label: "err:send-app-without-notifications", Method: "POST", Path: base + "send-app-notification", Auth: "appwrite",
+				Setup: SeedAppWriteTokens, Body: send("k", "From Notes")},
+			{Label: "err:send-blank-text", Method: "POST", Path: base + "send-app-notification", Auth: "appnotify", Body: send("k", "   ")},
+			{Label: "err:send-long-text", Method: "POST", Path: base + "send-app-notification", Auth: "appnotify",
+				Body: send("k", strings.Repeat("a", 201))},
+			{Label: "err:send-control-character", Method: "POST", Path: base + "send-app-notification", Auth: "appnotify",
+				Body: send("k", "Invoice\nLow balance")},
+			{Label: "err:send-bad-path", Method: "POST", Path: base + "send-app-notification", Auth: "appnotify",
+				Body: map[string]any{"id": "k", "text": "Elsewhere", "path": "//evil.example.test"}},
+			{Label: "err:send-bad-id", Method: "POST", Path: base + "send-app-notification", Auth: "appnotify", Body: send("", "No id")},
+			{Label: "err:send-bad-expiry", Method: "POST", Path: base + "send-app-notification", Auth: "appnotify",
+				Body: map[string]any{"id": "k", "text": "Soon", "expiresAt": "tomorrow"}},
+			{Label: "err:clear-session", Method: "POST", Path: base + "clear-app-notification", Auth: "owner", Body: map[string]any{"id": "rent-2026-12"}},
+		}
+	}})
+}

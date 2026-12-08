@@ -41,6 +41,16 @@ func (s *Service) WaitingAppNotifications(ctx context.Context, userID vo.Id, now
 	return s.repo.ListWaitingAppPairs(ctx, userID, now)
 }
 
+// ChargeAppNotify counts one request against the (user, app) budget of scope;
+// over the limit it returns the frozen 429 error. With no limiter it allows.
+// Every grant of one user for one app shares the budget.
+func (s *Service) ChargeAppNotify(scope string, userID, clientID vo.Id) error {
+	if s.appLimiter == nil {
+		return nil
+	}
+	return s.appLimiter.Reserve(scope, userID.String()+":"+clientID.String())
+}
+
 func appExpiryOutOfRange() error {
 	return errs.NewValidation("Validation failed", errs.FieldError{Key: "expiresAt", Message: "Expiry must be in the future and at most 30 days ahead"})
 }

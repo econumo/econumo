@@ -23,5 +23,7 @@ func RegisterAPI(h *Handlers, authn middleware.TokenAuthenticator) router.Regist
 		mux.Handle("POST /api/v1/notification/send-test-notification", auth(h.SendTestNotification))
 		mux.Handle("GET /api/v1/notification/get-notification-list", auth(h.GetNotificationList))
 		mux.Handle("POST /api/v1/notification/dismiss-notification", auth(h.DismissNotification))
+		mux.Handle("POST /api/v1/notification/send-app-notification", auth(h.SendAppNotification))
+		mux.Handle("POST /api/v1/notification/clear-app-notification", auth(h.ClearAppNotification))
 	}
 }

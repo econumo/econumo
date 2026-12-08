@@ -228,6 +228,23 @@ func TestAuth_WriteScopeGate(t *testing.T) {
 		{"write app GET on the launcher", write, appCall{method: http.MethodGet, path: middleware.AppLauncherPath}, http.StatusUnauthorized},
 		{"mcp app on the launcher", appToken(model.TokenScopeMCP, notesOrigin), appCall{method: http.MethodPost, path: middleware.AppLauncherPath}, http.StatusUnauthorized},
 	}
+	for _, path := range []string{middleware.AppNotifySendPath, middleware.AppNotifyClearPath} {
+		read := appToken(model.TokenScopeRead, notesOrigin)
+		cases = append(cases, []struct {
+			name  string
+			authn scopedAuthn
+			call  appCall
+			want  int
+		}{
+			{"read app POST " + path, read, appCall{method: http.MethodPost, path: path}, http.StatusOK},
+			{"write app POST " + path, write, appCall{method: http.MethodPost, path: path}, http.StatusOK},
+			{"read app GET " + path, read, appCall{method: http.MethodGet, path: path}, http.StatusUnauthorized},
+			{"mcp app POST " + path, appToken(model.TokenScopeMCP, notesOrigin), appCall{method: http.MethodPost, path: path}, http.StatusUnauthorized},
+			{"read without an app origin POST " + path, appToken(model.TokenScopeRead, ""), appCall{method: http.MethodPost, path: path}, http.StatusUnauthorized},
+			{"write app with a foreign origin POST " + path, write, appCall{method: http.MethodPost, path: path, origin: "https://evil.example.test"}, http.StatusUnauthorized},
+			{"read app with a foreign origin POST " + path, read, appCall{method: http.MethodPost, path: path, origin: "https://evil.example.test"}, http.StatusUnauthorized},
+		}...)
+	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			rec, _ := serveApp(t, tc.authn, tc.call)
@@ -380,13 +397,15 @@ func TestAuth_WriteTokenOfReadonlyUserGets402(t *testing.T) {
 	}
 }
 
-func TestAuth_ReadonlyUsersAppTokensReachTheLauncher(t *testing.T) {
-	for _, scope := range []model.TokenScope{model.TokenScopeRead, model.TokenScopeWrite} {
-		a := appToken(scope, notesOrigin)
-		a.level = model.AccessLevelReadonly
-		rec, _ := serveApp(t, a, appCall{method: http.MethodPost, path: middleware.AppLauncherPath})
-		if rec.Code != http.StatusOK {
-			t.Errorf("%s: status = %d; body %s", scope, rec.Code, rec.Body.String())
+func TestAuth_ReadonlyUsersAppTokensReachTheLauncherAndNotifications(t *testing.T) {
+	for _, path := range []string{middleware.AppLauncherPath, middleware.AppNotifySendPath, middleware.AppNotifyClearPath} {
+		for _, scope := range []model.TokenScope{model.TokenScopeRead, model.TokenScopeWrite} {
+			a := appToken(scope, notesOrigin)
+			a.level = model.AccessLevelReadonly
+			rec, _ := serveApp(t, a, appCall{method: http.MethodPost, path: path})
+			if rec.Code != http.StatusOK {
+				t.Errorf("%s %s: status = %d; body %s", path, scope, rec.Code, rec.Body.String())
+			}
 		}
 	}
 }

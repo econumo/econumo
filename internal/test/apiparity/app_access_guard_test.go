@@ -66,8 +66,14 @@ func TestGuard_AppAccessTableHasNoStaleRoutes(t *testing.T) {
 	}
 }
 
+// The named exceptions are the routes an app's own token calls for itself,
+// which a readonly user's apps keep reaching.
 func TestGuard_ReadonlyAllowedPathsAreAppDenied(t *testing.T) {
+	except := map[string]bool{middleware.AppLauncherPath: true, middleware.AppNotifySendPath: true, middleware.AppNotifyClearPath: true}
 	for path := range middleware.ReadonlyAllowedPaths {
+		if except[path] {
+			continue
+		}
 		if middleware.AppAccessRoutes["POST "+path].Access != middleware.AppDenied {
 			t.Errorf("POST %s is on ReadonlyAllowedPaths and must be app-denied", path)
 		}
@@ -184,7 +190,7 @@ func TestGuard_AppAllowedCount(t *testing.T) {
 			n++
 		}
 	}
-	if n != 141 {
-		t.Fatalf("%d app-allowed routes, want 141: opening or closing a route changes this number on purpose", n)
+	if n != 143 {
+		t.Fatalf("%d app-allowed routes, want 143: opening or closing a route changes this number on purpose", n)
 	}
 }

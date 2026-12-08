@@ -122,7 +122,9 @@ var ctxKeyAccessLevel ctxKeyAccessLevelType
 // so they keep control over them, including connecting, confirming,
 // cancelling and disconnecting the notification channel they arrive in,
 // adding and removing push devices, sending a test notification, and
-// dismissing a warning.
+// dismissing a warning. notification/send-app-notification and
+// clear-app-notification join for the same reason: an app's notices are
+// what a readonly user keeps receiving, and they change no data.
 //
 // Exported so a guard test (internal/test/apiparity) can assert every path
 // here is still a real registered route, catching a route rename that would
@@ -172,6 +174,8 @@ var ReadonlyAllowedPaths = map[string]bool{
 	"/api/v1/notification/remove-channel-device":  true,
 	"/api/v1/notification/send-test-notification": true,
 	"/api/v1/notification/dismiss-notification":   true,
+	AppNotifySendPath:                             true,
+	AppNotifyClearPath:                            true,
 }
 
 // AuthWith builds the authentication middleware with optional configuration.
@@ -241,8 +245,9 @@ func AuthWith(authn TokenAuthenticator, opts AuthOptions) Middleware {
 			}
 			// Allowlist, not a denylist: full anywhere; ingest only under
 			// IngestPathPrefix; mcp only on /mcp while OAuth is enabled; read only on
-			// GET of ReadScopePaths; an app's read or write token on the launcher;
-			// an app's write token only on routes AppAccessRoutes allows. An empty or
+			// GET of ReadScopePaths; an app's read or write token on the launcher and
+			// on its own notification routes; an app's write token only on routes
+			// AppAccessRoutes allows. An empty or
 			// unknown stored scope is rejected everywhere — the repo read path does
 			// not validate the column, so this gate is the only place that does. The
 			// 401 text is identical to a bad token on purpose: a scoped credential
@@ -254,7 +259,7 @@ func AuthWith(authn TokenAuthenticator, opts AuthOptions) Middleware {
 			case p.Scope == model.TokenScopeMCP && opts.AllowMCPScope && r.URL.Path == MCPPath:
 			case p.Scope == model.TokenScopeRead && r.Method == http.MethodGet && ReadScopePaths[r.URL.Path]:
 			case (p.Scope == model.TokenScopeRead || p.Scope == model.TokenScopeWrite) && isApp &&
-				r.Method == http.MethodPost && r.URL.Path == AppLauncherPath:
+				r.Method == http.MethodPost && (r.URL.Path == AppLauncherPath || r.URL.Path == AppNotifySendPath || r.URL.Path == AppNotifyClearPath):
 			case p.Scope == model.TokenScopeWrite && isApp && AppAccessRoutes[r.Method+" "+r.URL.Path].Access == AppAllowed:
 			default:
 				deny(errs.NewUnauthorized("Invalid access token"))

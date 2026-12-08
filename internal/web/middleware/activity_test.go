@@ -258,6 +258,23 @@ func TestActivity_InvalidTokenAndLauncherNotRecorded(t *testing.T) {
 	}
 }
 
+func TestActivity_AppNotificationRoutes(t *testing.T) {
+	for path, verb := range map[string]activity.Verb{middleware.AppNotifySendPath: activity.VerbSent, middleware.AppNotifyClearPath: activity.VerbRemoved} {
+		for _, scope := range []model.TokenScope{model.TokenScopeRead, model.TokenScopeWrite} {
+			authn := appTokenNamed(scope, notesOrigin)
+			rec, events := serveActivity(t, authn, activityCall{method: http.MethodPost, path: path, origin: notesOrigin}, status(http.StatusOK))
+			if rec.Code != http.StatusOK {
+				t.Fatalf("%s %s: status %d", path, scope, rec.Code)
+			}
+			ev := oneEvent(t, events)
+			requireEvent(t, ev, activity.Action{Subject: activity.SubjectNotification, Verb: verb, Kind: activity.KindWrite}, activity.OutcomeOK)
+			if ev.ResourceType != "" || ev.ResourceID != "" {
+				t.Fatalf("%s: the event holds a resource %q %q", path, ev.ResourceType, ev.ResourceID)
+			}
+		}
+	}
+}
+
 func TestActivity_ResourceAndVerbFromEntry(t *testing.T) {
 	authn := appTokenNamed(model.TokenScopeWrite, notesOrigin)
 	id := vo.NewId()
