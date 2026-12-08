@@ -231,6 +231,10 @@ func (sqliteQuerier) SetOAuthAppLauncherText(ctx context.Context, db backend.DBT
 	return sqlitegen.New(db).SetOAuthAppLauncherText(ctx, p)
 }
 
+func (sqliteQuerier) SetOAuthAppNotifySwitches(ctx context.Context, db backend.DBTX, p notifySwitchesParams) (int64, error) {
+	return sqlitegen.New(db).SetOAuthAppNotifySwitches(ctx, p)
+}
+
 func (sqliteQuerier) InsertAppActivity(ctx context.Context, db backend.DBTX, p insertActivityParams) error {
 	return sqlitegen.New(db).InsertAppActivity(ctx, p)
 }

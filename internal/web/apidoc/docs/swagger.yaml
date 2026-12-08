@@ -413,6 +413,11 @@ definitions:
         type: string
       notifications:
         type: boolean
+      notificationsAcknowledged:
+        description: |-
+          True when the screen showed the user that the app may send notifications;
+          without it an approval never grants them.
+        type: boolean
       origin:
         type: string
     type: object
@@ -2573,6 +2578,11 @@ definitions:
       id:
         type: string
       notifications:
+        type: boolean
+      notificationsAcknowledged:
+        description: |-
+          True when the screen showed the user that the app may send notifications;
+          without it an approval never grants them.
         type: boolean
       url:
         type: string

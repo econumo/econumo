@@ -498,6 +498,9 @@ type OauthAppInstall struct {
 	LauncherText          string
 	CreatedAt             time.Time
 	UpdatedAt             time.Time
+	NotifySend            bool
+	NotifyDot             bool
+	NotifySendSince       *time.Time
 }
 
 type OauthAuthorizationCode struct {

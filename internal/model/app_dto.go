@@ -59,6 +59,9 @@ type InstallAppRequest struct {
 	URL           string `json:"url"`
 	Access        string `json:"access"`
 	Notifications bool   `json:"notifications"`
+	// True when the screen showed the user that the app may send notifications;
+	// without it an approval never grants them.
+	NotificationsAcknowledged bool `json:"notificationsAcknowledged"`
 }
 
 func (r InstallAppRequest) Validate() error {
@@ -86,6 +89,9 @@ type ApproveAppRequest struct {
 	Origin        string `json:"origin"`
 	Access        string `json:"access"`
 	Notifications bool   `json:"notifications"`
+	// True when the screen showed the user that the app may send notifications;
+	// without it an approval never grants them.
+	NotificationsAcknowledged bool `json:"notificationsAcknowledged"`
 }
 
 func (r ApproveAppRequest) Validate() error {

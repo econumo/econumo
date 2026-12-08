@@ -61,7 +61,7 @@ func TestMigration20261212Pgsql_KeepsNotificationsAndDeliveries(t *testing.T) {
 		return b.String()
 	}
 	exact := func(col string) string { return "pg_typeof(" + col + ")::text || ':' || " + col + "::text" }
-	checkUniversalNotifications(t, db, rebind, exact, func() { run("") })
+	checkUniversalNotifications(t, db, rebind, exact, func() { run(appNotifySwitchesVersion) })
 
 	got := indexDefinitions(t, db, `SELECT replace(indexdef, '`+schema+`.', '') FROM pg_indexes
 		WHERE schemaname = '`+schema+`' AND tablename = 'notifications' AND indexname <> 'notifications_pkey' ORDER BY indexname`)

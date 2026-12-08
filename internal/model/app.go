@@ -334,6 +334,9 @@ type OAuthAppInstall struct {
 	ApprovedAt           *time.Time
 	LauncherText         string
 	CreatedAt, UpdatedAt time.Time
+	NotifySend           bool
+	NotifyDot            bool
+	NotifySendSince      *time.Time // nil: no bound
 }
 
 func (i *OAuthAppInstall) IsApprovedFor(p AppPermissions) bool {

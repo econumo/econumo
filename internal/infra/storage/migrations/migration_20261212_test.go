@@ -38,7 +38,7 @@ func TestMigration20261212_KeepsNotificationsAndDeliveries(t *testing.T) {
 	}
 	run(universalNotificationsVersion)
 	exact := func(col string) string { return "typeof(" + col + ") || ':' || quote(" + col + ")" }
-	checkUniversalNotifications(t, db, func(q string) string { return q }, exact, func() { run("") })
+	checkUniversalNotifications(t, db, func(q string) string { return q }, exact, func() { run(appNotifySwitchesVersion) })
 
 	var fk int
 	if err := db.QueryRowContext(ctx, `PRAGMA foreign_keys`).Scan(&fk); err != nil || fk != 1 {

@@ -52,6 +52,7 @@ type (
 	uninstalledMarkParams  = sqlitegen.DeleteOAuthAppUninstalledMarkParams
 	userApprovalsParams    = sqlitegen.DeleteClientUserOAuthAppApprovalsParams
 	launcherTextParams     = sqlitegen.SetOAuthAppLauncherTextParams
+	notifySwitchesParams   = sqlitegen.SetOAuthAppNotifySwitchesParams
 	insertActivityParams   = sqlitegen.InsertAppActivityParams
 	upsertActivityParams   = sqlitegen.UpsertFoldedAppActivityParams
 	purgeActivityParams    = sqlitegen.PurgeAppActivityParams
@@ -93,6 +94,7 @@ type querier interface {
 	DeleteUserOAuthAppApprovals(ctx context.Context, db backend.DBTX, userID string) (int64, error)
 	ListApprovedOAuthAppInstallUsers(ctx context.Context, db backend.DBTX, clientID string) ([]string, error)
 	SetOAuthAppLauncherText(ctx context.Context, db backend.DBTX, p launcherTextParams) (int64, error)
+	SetOAuthAppNotifySwitches(ctx context.Context, db backend.DBTX, p notifySwitchesParams) (int64, error)
 
 	InsertOAuthCode(ctx context.Context, db backend.DBTX, p insertCodeParams) error
 	ConsumeOAuthCode(ctx context.Context, db backend.DBTX, codeHash string) (codeRow, error)
@@ -628,6 +630,13 @@ func (r *Repo) ListVisibleApps(ctx context.Context, userID vo.Id) ([]model.Visib
 			if row.InstallUpdatedAt != nil {
 				in.UpdatedAt = *row.InstallUpdatedAt
 			}
+			if row.InstallNotifySend != nil {
+				in.NotifySend = *row.InstallNotifySend
+			}
+			if row.InstallNotifyDot != nil {
+				in.NotifyDot = *row.InstallNotifyDot
+			}
+			in.NotifySendSince = row.InstallNotifySendSince
 			if v.Install, err = hydrateInstall(in); err != nil {
 				return nil, err
 			}
@@ -692,7 +701,7 @@ func (r *Repo) UpsertApprovedInstall(ctx context.Context, in *model.OAuthAppInst
 	return r.q.UpsertApprovedOAuthAppInstall(ctx, r.db(ctx), upsertApprovedParams{
 		UserID: in.UserID.String(), ClientID: in.ClientID.String(), ApprovedOrigin: &origin, ApprovedAccess: &access,
 		ApprovedNotifications: in.Approved.Notifications, ApprovalID: idPtrString(in.ApprovalID), ApprovedAt: in.ApprovedAt,
-		CreatedAt: in.CreatedAt, UpdatedAt: in.UpdatedAt,
+		CreatedAt: in.CreatedAt, UpdatedAt: in.UpdatedAt, NotifySendSince: in.NotifySendSince,
 	})
 }
 
@@ -731,6 +740,12 @@ func (r *Repo) SetLauncherText(ctx context.Context, userID, clientID vo.Id, text
 	})
 }
 
+func (r *Repo) SetNotifySwitches(ctx context.Context, userID, clientID vo.Id, send, dot bool, since, now time.Time) (int64, error) {
+	return r.q.SetOAuthAppNotifySwitches(ctx, r.db(ctx), notifySwitchesParams{
+		Send: send, Since: &since, Dot: dot, Now: now, UserID: userID.String(), ClientID: clientID.String(),
+	})
+}
+
 func hydrateInstall(row installRow) (*model.OAuthAppInstall, error) {
 	userID, err := vo.ParseId(row.UserID)
 	if err != nil {
@@ -745,7 +760,8 @@ func hydrateInstall(row installRow) (*model.OAuthAppInstall, error) {
 		return nil, err
 	}
 	in := &model.OAuthAppInstall{UserID: userID, ClientID: clientID, State: row.State, ApprovalID: approvalID,
-		ApprovedAt: row.ApprovedAt, LauncherText: row.LauncherText, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}
+		ApprovedAt: row.ApprovedAt, LauncherText: row.LauncherText, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
+		NotifySend: row.NotifySend, NotifyDot: row.NotifyDot, NotifySendSince: row.NotifySendSince}
 	if row.State == model.AppInstallApproved && row.ApprovedOrigin != nil && row.ApprovedAccess != nil {
 		in.Approved = &model.AppPermissions{Origin: *row.ApprovedOrigin, Access: model.TokenScope(*row.ApprovedAccess),
 			Notifications: row.ApprovedNotifications}

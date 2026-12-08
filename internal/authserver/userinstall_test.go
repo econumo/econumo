@@ -297,3 +297,22 @@ func TestAppRoutes_AnotherUsersAppIsNotFound(t *testing.T) {
 		t.Fatal("a code was stored")
 	}
 }
+
+func TestInstallApp_ByAddress_SameRule(t *testing.T) {
+	for _, ack := range []bool{false, true} {
+		a := newAppsFixture(t)
+		a.f.serve(calendarOrigin, notesManifest("Calendar", model.TokenScopeRead, true), nil)
+		a.s.clock.(*fixedClock).Advance(700 * time.Millisecond)
+		since := a.s.clock.Now().Truncate(time.Second)
+		v, err := a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{URL: calendarOrigin, Access: "read",
+			Notifications: true, NotificationsAcknowledged: ack})
+		if err != nil || v.IsApproved != ack {
+			t.Fatalf("acknowledged %v: %+v %v", ack, v, err)
+		}
+		in, err := a.s.repo.GetInstall(ctx, a.user, vo.MustParseId(v.ID))
+		if err != nil || in.Approved == nil || in.Approved.Notifications != ack || in.NotifySendSince == nil ||
+			!in.NotifySendSince.Equal(since) {
+			t.Fatalf("acknowledged %v: stored %+v %v", ack, in, err)
+		}
+	}
+}

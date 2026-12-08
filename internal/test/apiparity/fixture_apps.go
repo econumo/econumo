@@ -20,6 +20,10 @@ const (
 	AppDownOrigin     = "https://down.example.test"
 	AppBrokenOrigin   = "https://broken.example.test"
 
+	// The operator's Alerts app, whose manifest asks for notifications.
+	AppAlertsClientID = "e1000000-0000-0000-0000-000000000004"
+	AppAlertsOrigin   = "https://alerts.example.test"
+
 	AppOwnerApprovalID    = "e3000000-0000-0000-0000-000000000001"
 	AppReadonlyApprovalID = "e3000000-0000-0000-0000-000000000002"
 
@@ -75,6 +79,26 @@ func SeedEmbeddedApp(t *testing.T, h *Harness) {
 		Manifest: model.AppManifest{Version: 1, Name: "Notes", Names: map[string]string{"ru": "Заметки"},
 			Description: "Shared notes", Access: model.TokenScopeWrite, Page: "/", Settings: "/settings"}}
 	if _, err := repo.SetClientApp(ctx, id, app, appNotesLogo, false); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// SeedNotifyingApp adds the operator's global Alerts app (access read, asks
+// for notifications), installed by nobody.
+func SeedNotifyingApp(t *testing.T, h *Harness) {
+	t.Helper()
+	ctx := context.Background()
+	repo := authserverrepo.NewRepo(h.db.Engine, h.db.TX)
+	id := vo.MustParseId(AppAlertsClientID)
+	if err := repo.InsertClient(ctx, &model.OAuthClient{ID: id, Name: "Alerts", RedirectURIs: []string{AppAlertsOrigin},
+		CreatedAt: ClockTime, IsGlobal: true}); err != nil {
+		t.Fatal(err)
+	}
+	checked := ClockTime
+	app := model.OAuthClientApp{Origin: AppAlertsOrigin, FetchedAt: ClockTime, CheckedAt: &checked,
+		Manifest: model.AppManifest{Version: 1, Name: "Alerts", Description: "Bill reminders", Access: model.TokenScopeRead,
+			Page: "/", Notifications: true}}
+	if _, err := repo.SetClientApp(ctx, id, app, nil, false); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -17937,6 +17937,10 @@ const docTemplate = `{
                 "notifications": {
                     "type": "boolean"
                 },
+                "notificationsAcknowledged": {
+                    "description": "True when the screen showed the user that the app may send notifications;\nwithout it an approval never grants them.",
+                    "type": "boolean"
+                },
                 "origin": {
                     "type": "string"
                 }
@@ -21174,6 +21178,10 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "notifications": {
+                    "type": "boolean"
+                },
+                "notificationsAcknowledged": {
+                    "description": "True when the screen showed the user that the app may send notifications;\nwithout it an approval never grants them.",
                     "type": "boolean"
                 },
                 "url": {

@@ -179,7 +179,8 @@ SELECT c.id, c.name, c.redirect_uris, c.secret_hash, c.created_at, c.last_used_a
        i.state AS install_state, i.approved_origin AS install_approved_origin, i.approved_access AS install_approved_access,
        i.approved_notifications AS install_approved_notifications, i.approval_id AS install_approval_id,
        i.approved_at AS install_approved_at, i.launcher_text AS install_launcher_text,
-       i.created_at AS install_created_at, i.updated_at AS install_updated_at
+       i.created_at AS install_created_at, i.updated_at AS install_updated_at,
+       i.notify_send AS install_notify_send, i.notify_dot AS install_notify_dot, i.notify_send_since AS install_notify_send_since
 FROM oauth_clients c
 LEFT JOIN oauth_app_installs i ON i.client_id = c.id AND i.user_id = $1
 WHERE c.app_origin IS NOT NULL AND (c.is_global = true OR c.owner_user_id = $2)
@@ -202,20 +203,24 @@ JOIN oauth_clients c ON c.id = g.client_id
 WHERE g.id = $1;
 
 -- name: GetOAuthAppInstall :one
-SELECT user_id, client_id, state, approved_origin, approved_access, approved_notifications, approval_id, approved_at, launcher_text, created_at, updated_at
+SELECT user_id, client_id, state, approved_origin, approved_access, approved_notifications, approval_id, approved_at, launcher_text, created_at, updated_at, notify_send, notify_dot, notify_send_since
 FROM oauth_app_installs WHERE user_id = $1 AND client_id = $2;
 
 -- name: UpsertApprovedOAuthAppInstall :exec
--- Re-approving under the same approval id keeps the app's launcher text; a new
--- approval starts without one.
-INSERT INTO oauth_app_installs (user_id, client_id, state, approved_origin, approved_access, approved_notifications, approval_id, approved_at, launcher_text, created_at, updated_at)
-VALUES ($1, $2, 'approved', $3, $4, $5, $6, $7, '', $8, $9)
+-- Re-approving under the same approval id keeps the app's launcher text and
+-- notification switches; a new approval starts without a launcher text, with
+-- both switches on and Send bounded by the given time.
+INSERT INTO oauth_app_installs (user_id, client_id, state, approved_origin, approved_access, approved_notifications, approval_id, approved_at, launcher_text, created_at, updated_at, notify_send_since)
+VALUES ($1, $2, 'approved', $3, $4, $5, $6, $7, '', $8, $9, $10)
 ON CONFLICT (user_id, client_id) DO UPDATE SET
     state = 'approved',
     approved_origin = excluded.approved_origin,
     approved_access = excluded.approved_access,
     approved_notifications = excluded.approved_notifications,
     launcher_text = CASE WHEN oauth_app_installs.approval_id = excluded.approval_id THEN oauth_app_installs.launcher_text ELSE '' END,
+    notify_send = CASE WHEN oauth_app_installs.approval_id = excluded.approval_id THEN oauth_app_installs.notify_send ELSE true END,
+    notify_dot = CASE WHEN oauth_app_installs.approval_id = excluded.approval_id THEN oauth_app_installs.notify_dot ELSE true END,
+    notify_send_since = CASE WHEN oauth_app_installs.approval_id = excluded.approval_id THEN oauth_app_installs.notify_send_since ELSE excluded.notify_send_since END,
     approval_id = excluded.approval_id,
     approved_at = excluded.approved_at,
     updated_at = excluded.updated_at;
@@ -231,6 +236,9 @@ ON CONFLICT (user_id, client_id) DO UPDATE SET
     approval_id = NULL,
     approved_at = NULL,
     launcher_text = '',
+    notify_send = true,
+    notify_dot = true,
+    notify_send_since = NULL,
     updated_at = excluded.updated_at;
 
 -- name: DeleteOAuthAppUninstalledMark :execrows
@@ -251,6 +259,13 @@ SELECT user_id FROM oauth_app_installs WHERE client_id = $1 AND state = 'approve
 -- name: SetOAuthAppLauncherText :execrows
 UPDATE oauth_app_installs SET launcher_text = $1, updated_at = $2
 WHERE user_id = $3 AND client_id = $4 AND state = 'approved';
+
+-- name: SetOAuthAppNotifySwitches :execrows
+-- notify_send_since moves only when Send goes from off to on.
+UPDATE oauth_app_installs
+SET notify_send_since = CASE WHEN notify_send = false AND sqlc.arg(send)::boolean = true THEN sqlc.arg(since)::timestamp ELSE notify_send_since END,
+    notify_send = sqlc.arg(send)::boolean, notify_dot = sqlc.arg(dot), updated_at = sqlc.arg(now)
+WHERE user_id = sqlc.arg(user_id) AND client_id = sqlc.arg(client_id) AND state = 'approved';
 
 -- name: DeleteUserOAuthCodes :execrows
 DELETE FROM oauth_authorization_codes WHERE user_id = $1;

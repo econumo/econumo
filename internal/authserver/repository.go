@@ -47,7 +47,9 @@ type Repository interface {
 	GetGrantApp(ctx context.Context, grantID vo.Id) (model.GrantApp, error) // errs.NotFound when the grant is gone
 
 	GetInstall(ctx context.Context, userID, clientID vo.Id) (*model.OAuthAppInstall, error) // errs.NotFound when absent
-	// UpsertApprovedInstall keeps the launcher text only when the approval id is unchanged.
+	// UpsertApprovedInstall keeps the launcher text and the notification
+	// switches only when the approval id is unchanged; a new approval turns both
+	// switches on and stores in.NotifySendSince.
 	UpsertApprovedInstall(ctx context.Context, in *model.OAuthAppInstall) error
 	SetInstallUninstalled(ctx context.Context, userID, clientID vo.Id, now time.Time) error
 	DeleteUninstalledMark(ctx context.Context, userID, clientID vo.Id) (int64, error)
@@ -57,6 +59,9 @@ type Repository interface {
 	DeleteUserApprovals(ctx context.Context, userID vo.Id) (int64, error)
 	ListApprovedInstallUsers(ctx context.Context, clientID vo.Id) ([]vo.Id, error)
 	SetLauncherText(ctx context.Context, userID, clientID vo.Id, text string, now time.Time) (int64, error)
+	// SetNotifySwitches changes the switches of an approved install (0 rows
+	// otherwise); since is stored only when Send goes from off to on.
+	SetNotifySwitches(ctx context.Context, userID, clientID vo.Id, send, dot bool, since, now time.Time) (int64, error)
 
 	InsertCode(ctx context.Context, c *model.OAuthAuthorizationCode) error
 	ConsumeCode(ctx context.Context, codeHash string) (*model.OAuthAuthorizationCode, error) // DELETE ... RETURNING; errs.NotFound when absent

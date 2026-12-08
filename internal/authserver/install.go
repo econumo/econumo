@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/errs"
@@ -274,7 +275,7 @@ func (s *Service) InstallApp(ctx context.Context, userID, tokenID vo.Id, req mod
 			if n >= model.AppOrderMax {
 				return coded("You have reached the limit of installed apps. Uninstall one to add another.", errs.CodeAuthServerTooManyApps)
 			}
-			if id, err = s.insertUserApp(ctx, userID, origin, fetched, perms); err != nil {
+			if id, err = s.insertUserApp(ctx, userID, origin, fetched, perms, req.NotificationsAcknowledged); err != nil {
 				return err
 			}
 			s.appOriginsChanged(ctx)
@@ -296,7 +297,7 @@ func (s *Service) InstallApp(ctx context.Context, userID, tokenID vo.Id, req mod
 	return s.viewApp(ctx, userID, id)
 }
 
-func (s *Service) insertUserApp(ctx context.Context, userID vo.Id, origin string, fetched model.FetchedApp, perms model.AppPermissions) (vo.Id, error) {
+func (s *Service) insertUserApp(ctx context.Context, userID vo.Id, origin string, fetched model.FetchedApp, perms model.AppPermissions, acknowledged bool) (vo.Id, error) {
 	now := s.clock.Now().UTC()
 	c := model.OAuthClient{ID: vo.NewId(), Name: fetched.Manifest.Name, RedirectURIs: []string{origin}, CreatedAt: now,
 		LastUsedAt: &now, OwnerUserID: &userID}
@@ -309,9 +310,20 @@ func (s *Service) insertUserApp(ctx context.Context, userID vo.Id, origin string
 	if _, err := s.repo.SetClientApp(ctx, c.ID, storedApp(origin, fetched, now), fetched.Logo, false); err != nil {
 		return vo.Id{}, err
 	}
-	approval := vo.NewId()
-	return c.ID, s.repo.UpsertApprovedInstall(ctx, &model.OAuthAppInstall{UserID: userID, ClientID: c.ID, State: model.AppInstallApproved,
-		Approved: &perms, ApprovalID: &approval, ApprovedAt: &now, CreatedAt: now, UpdatedAt: now})
+	return c.ID, s.repo.UpsertApprovedInstall(ctx, newApproval(userID, c.ID, grantedPermissions(perms, acknowledged), now))
+}
+
+// grantedPermissions is what an approval stores: notifications only when the
+// screen showed that the app may notify.
+func grantedPermissions(want model.AppPermissions, acknowledged bool) model.AppPermissions {
+	want.Notifications = want.Notifications && acknowledged
+	return want
+}
+
+func newApproval(userID, clientID vo.Id, perms model.AppPermissions, now time.Time) *model.OAuthAppInstall {
+	approval, since := vo.NewId(), now.Truncate(time.Second)
+	return &model.OAuthAppInstall{UserID: userID, ClientID: clientID, State: model.AppInstallApproved,
+		Approved: &perms, ApprovalID: &approval, ApprovedAt: &now, NotifySendSince: &since, CreatedAt: now, UpdatedAt: now}
 }
 
 func (s *Service) putBackGlobal(ctx context.Context, userID, tokenID, id vo.Id) error {
@@ -452,12 +464,17 @@ func (s *Service) ApproveApp(ctx context.Context, userID, tokenID vo.Id, req mod
 		if c.App.Manifest.Permissions(c.App.Origin) != want {
 			return manifestChanged()
 		}
+		// Already consented to everything the manifest asks: a stale tab
+		// without the acknowledgement must not downgrade it.
 		if in.IsApprovedFor(want) {
 			return nil
 		}
-		now, approval := s.clock.Now().UTC(), vo.NewId()
-		return s.repo.UpsertApprovedInstall(ctx, &model.OAuthAppInstall{UserID: userID, ClientID: id, State: model.AppInstallApproved,
-			Approved: &want, ApprovalID: &approval, ApprovedAt: &now, CreatedAt: now, UpdatedAt: now})
+		stored := grantedPermissions(want, req.NotificationsAcknowledged)
+		// A screen that never sends the acknowledgement mints one approval, not one per click.
+		if in.IsApprovedFor(stored) {
+			return nil
+		}
+		return s.repo.UpsertApprovedInstall(ctx, newApproval(userID, id, stored, s.clock.Now().UTC()))
 	})
 	if err != nil {
 		return model.AppView{}, err

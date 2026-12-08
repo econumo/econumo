@@ -85,6 +85,26 @@ func init() {
 		}
 	}})
 
+	// An approval grants notifications only with the acknowledgement that the
+	// screen showed them.
+	register(Scenario{Name: "apps_notifications_consent", Calls: func() []Call {
+		alerts := func(notifications, acknowledged bool) map[string]any {
+			b := map[string]any{"id": AppAlertsClientID, "origin": AppAlertsOrigin, "access": "read", "notifications": notifications}
+			if acknowledged {
+				b["notificationsAcknowledged"] = true
+			}
+			return b
+		}
+		return []Call{
+			{Label: "approve-app-unacknowledged", Method: "POST", Path: base + "approve-app", Auth: "owner", Setup: SeedNotifyingApp,
+				Body: alerts(true, false)},
+			{Label: "get-app-list-unapproved", Method: "GET", Path: base + "get-app-list", Auth: "owner"},
+			{Label: "approve-app-acknowledged", Method: "POST", Path: base + "approve-app", Auth: "owner", Body: alerts(true, true)},
+			{Label: "get-app-list-approved", Method: "GET", Path: base + "get-app-list", Auth: "owner"},
+			{Label: "err:approve-app-mismatch", Method: "POST", Path: base + "approve-app", Auth: "guest", Body: alerts(false, false)},
+		}
+	}})
+
 	// A write token reaches ordinary data routes only: no account security, no
 	// sharing, no app routes, and no budget change that shares an account.
 	register(Scenario{Name: "app_write_scope", Calls: func() []Call {

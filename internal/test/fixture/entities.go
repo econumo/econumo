@@ -807,6 +807,11 @@ type OAuthAppInstall struct {
 	Notifications bool
 	ApprovalID    string
 	LauncherText  string
+	// Inverted so the zero value is the column default (both switches on).
+	NotifySendOff bool
+	NotifyDotOff  bool
+	// Zero: NULL.
+	NotifySendSince time.Time
 }
 
 func (b *Builder) OAuthAppInstall(in OAuthAppInstall) {
@@ -820,10 +825,15 @@ func (b *Builder) OAuthAppInstall(in OAuthAppInstall) {
 	if state == "approved" {
 		approvedAt = now
 	}
+	var since any
+	if !in.NotifySendSince.IsZero() {
+		since = in.NotifySendSince
+	}
 	b.insert(`INSERT INTO oauth_app_installs (user_id, client_id, state, approved_origin, approved_access, approved_notifications,
-		approval_id, approved_at, launcher_text, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		approval_id, approved_at, launcher_text, created_at, updated_at, notify_send, notify_dot, notify_send_since)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		in.UserID, in.ClientID, state, nullable(in.Origin), nullable(in.Access), in.Notifications,
-		nullable(in.ApprovalID), approvedAt, in.LauncherText, now, now)
+		nullable(in.ApprovalID), approvedAt, in.LauncherText, now, now, !in.NotifySendOff, !in.NotifyDotOff, since)
 }
 
 // OAuthGrant seeds one live grant (expires in 2099, clear of any test clock).

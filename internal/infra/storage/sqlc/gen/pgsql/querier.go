@@ -702,6 +702,8 @@ type Querier interface {
 	SetBudgetAccountSavings(ctx context.Context, arg SetBudgetAccountSavingsParams) error
 	SetOAuthAppInstallUninstalled(ctx context.Context, arg SetOAuthAppInstallUninstalledParams) error
 	SetOAuthAppLauncherText(ctx context.Context, arg SetOAuthAppLauncherTextParams) (int64, error)
+	// notify_send_since moves only when Send goes from off to on.
+	SetOAuthAppNotifySwitches(ctx context.Context, arg SetOAuthAppNotifySwitchesParams) (int64, error)
 	SetOAuthClientApp(ctx context.Context, arg SetOAuthClientAppParams) (int64, error)
 	SetOAuthClientAppKeepLogo(ctx context.Context, arg SetOAuthClientAppKeepLogoParams) (int64, error)
 	SetOAuthClientSecret(ctx context.Context, arg SetOAuthClientSecretParams) (int64, error)
@@ -761,8 +763,9 @@ type Querier interface {
 	UpsertAccount(ctx context.Context, arg UpsertAccountParams) error
 	UpsertAccountAccess(ctx context.Context, arg UpsertAccountAccessParams) error
 	UpsertAccountOption(ctx context.Context, arg UpsertAccountOptionParams) error
-	// Re-approving under the same approval id keeps the app's launcher text; a new
-	// approval starts without one.
+	// Re-approving under the same approval id keeps the app's launcher text and
+	// notification switches; a new approval starts without a launcher text, with
+	// both switches on and Send bounded by the given time.
 	UpsertApprovedOAuthAppInstall(ctx context.Context, arg UpsertApprovedOAuthAppInstallParams) error
 	UpsertBudget(ctx context.Context, arg UpsertBudgetParams) error
 	UpsertBudgetAccess(ctx context.Context, arg UpsertBudgetAccessParams) error

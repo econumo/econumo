@@ -2,6 +2,7 @@ package repo
 
 import (
 	"context"
+	"database/sql"
 	"time"
 
 	"github.com/econumo/econumo/internal/infra/storage/backend"
@@ -216,21 +217,26 @@ func (pgsqlQuerier) CountUserInstalledOAuthApps(ctx context.Context, db backend.
 func (pgsqlQuerier) ListVisibleOAuthApps(ctx context.Context, db backend.DBTX, p visibleAppsParams) ([]visibleAppRow, error) {
 	rows, err := pgsqlgen.New(db).ListVisibleOAuthApps(ctx, pgsqlgen.ListVisibleOAuthAppsParams(p))
 	return convertRows(rows, err, func(r pgsqlgen.ListVisibleOAuthAppsRow) visibleAppRow {
-		var notifications *bool
-		if r.InstallApprovedNotifications.Valid {
-			notifications = &r.InstallApprovedNotifications.Bool
-		}
 		return visibleAppRow{
 			ID: r.ID, Name: r.Name, RedirectUris: r.RedirectUris, SecretHash: r.SecretHash, CreatedAt: r.CreatedAt,
 			LastUsedAt: r.LastUsedAt, OwnerUserID: r.OwnerUserID, IsGlobal: r.IsGlobal, AppOrigin: r.AppOrigin,
 			AppManifest: r.AppManifest, AppLogoType: r.AppLogoType, AppManifestFetchedAt: r.AppManifestFetchedAt,
 			AppManifestCheckedAt: r.AppManifestCheckedAt, AppLogo: r.AppLogo, InstallState: r.InstallState,
 			InstallApprovedOrigin: r.InstallApprovedOrigin, InstallApprovedAccess: r.InstallApprovedAccess,
-			InstallApprovedNotifications: notifications, InstallApprovalID: r.InstallApprovalID,
+			InstallApprovedNotifications: nullBool(r.InstallApprovedNotifications), InstallApprovalID: r.InstallApprovalID,
 			InstallApprovedAt: r.InstallApprovedAt, InstallLauncherText: r.InstallLauncherText,
 			InstallCreatedAt: r.InstallCreatedAt, InstallUpdatedAt: r.InstallUpdatedAt,
+			InstallNotifySend: nullBool(r.InstallNotifySend), InstallNotifyDot: nullBool(r.InstallNotifyDot),
+			InstallNotifySendSince: r.InstallNotifySendSince,
 		}
 	})
+}
+
+func nullBool(b sql.NullBool) *bool {
+	if !b.Valid {
+		return nil
+	}
+	return &b.Bool
 }
 
 func (pgsqlQuerier) FindUserOAuthAppByOrigin(ctx context.Context, db backend.DBTX, p findAppByOriginParams) (clientRow, error) {
@@ -278,6 +284,12 @@ func (pgsqlQuerier) ListApprovedOAuthAppInstallUsers(ctx context.Context, db bac
 
 func (pgsqlQuerier) SetOAuthAppLauncherText(ctx context.Context, db backend.DBTX, p launcherTextParams) (int64, error) {
 	return pgsqlgen.New(db).SetOAuthAppLauncherText(ctx, pgsqlgen.SetOAuthAppLauncherTextParams(p))
+}
+
+func (pgsqlQuerier) SetOAuthAppNotifySwitches(ctx context.Context, db backend.DBTX, p notifySwitchesParams) (int64, error) {
+	return pgsqlgen.New(db).SetOAuthAppNotifySwitches(ctx, pgsqlgen.SetOAuthAppNotifySwitchesParams{
+		Send: p.Send, Since: *p.Since, Dot: p.Dot, Now: p.Now, UserID: p.UserID, ClientID: p.ClientID,
+	})
 }
 
 func (pgsqlQuerier) InsertAppActivity(ctx context.Context, db backend.DBTX, p insertActivityParams) error {
