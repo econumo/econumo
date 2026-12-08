@@ -3250,6 +3250,12 @@
       "heading": "Potwierdź usunięcie danych",
       "body": "Użyj tego kodu, aby potwierdzić, że chcesz usunąć swoje dane w Econumo. Kod jest ważny przez 10 minut.",
       "note": "Jeśli ta prośba nie pochodzi od Ciebie, zmień hasło."
+    },
+    "data_deleted": {
+      "subject": "Twoje konto Econumo zostało usunięte",
+      "heading": "Twoje konto Econumo zostało usunięte",
+      "body": "Twoje konto Econumo zostało usunięte.",
+      "note": "Tego nie można cofnąć. Nie musisz nic robić."
     }
   },
   "notifications": {

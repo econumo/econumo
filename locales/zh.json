@@ -3250,6 +3250,12 @@
       "heading": "确认删除您的数据",
       "body": "请使用此验证码确认您要删除您的 Econumo 数据。验证码将在 10 分钟后失效。",
       "note": "如果这不是您本人的操作，请修改密码。"
+    },
+    "data_deleted": {
+      "subject": "您的 Econumo 账户已被删除",
+      "heading": "您的 Econumo 账户已被删除",
+      "body": "您的 Econumo 账户已删除。",
+      "note": "此操作无法撤销。您无需进行任何操作。"
     }
   },
   "notifications": {

@@ -3250,6 +3250,12 @@
       "heading": "Confirmez la suppression de vos données",
       "body": "Utilisez ce code pour confirmer que vous souhaitez supprimer vos données Econumo. Le code expire dans 10 minutes.",
       "note": "Si vous n’êtes pas à l’origine de cette demande, changez votre mot de passe."
+    },
+    "data_deleted": {
+      "subject": "Votre compte Econumo a été supprimé",
+      "heading": "Votre compte Econumo a été supprimé",
+      "body": "Votre compte Econumo a bien été supprimé.",
+      "note": "Cette action est irréversible. Vous n’avez rien à faire."
     }
   },
   "notifications": {

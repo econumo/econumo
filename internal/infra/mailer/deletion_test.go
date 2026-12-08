@@ -69,3 +69,67 @@ func TestDeletionSender_DeletionCode(t *testing.T) {
 		t.Errorf("a code email must never be copied, got cc %v", m.Cc)
 	}
 }
+
+func TestDeletionSender_DataDeletedEnglish(t *testing.T) {
+	c := &captureMailer{}
+	s := NewDeletionSender(c, "from@econumo.test", "reply@econumo.test", testAppURL)
+	if err := s.SendDataDeleted(context.Background(), "en", "user@x.test"); err != nil {
+		t.Fatalf("send: %v", err)
+	}
+	m := c.msg
+	if m.From != "from@econumo.test" || m.To != "user@x.test" || m.ReplyTo != "reply@econumo.test" {
+		t.Errorf("addressing = %+v", m)
+	}
+	if len(m.Cc) != 0 {
+		t.Errorf("the notice must not be copied, got cc %v", m.Cc)
+	}
+	if m.Subject != "Your Econumo account was deleted" {
+		t.Errorf("subject = %q", m.Subject)
+	}
+	checkGolden(t, "data_deleted.html", m.HTML)
+	checkGolden(t, "data_deleted.txt", m.Text)
+	for _, body := range []string{m.Text, m.HTML} {
+		for _, banned := range []string{testAppURL, "Open Econumo", "<a href", "Confirmation code", "confirmation code"} {
+			if strings.Contains(body, banned) {
+				t.Errorf("message carries %q:\n%s", banned, body)
+			}
+		}
+	}
+	if !strings.Contains(m.HTML, `<html lang="en">`) {
+		t.Error("html lang is not en")
+	}
+}
+
+func TestDeletionSender_DataDeletedOtherLanguage(t *testing.T) {
+	c := &captureMailer{}
+	s := NewDeletionSender(c, "from@econumo.test", "", testAppURL)
+	if err := s.SendDataDeleted(context.Background(), "de", "user@x.test"); err != nil {
+		t.Fatalf("send: %v", err)
+	}
+	if c.msg.Subject != "Ihr Econumo-Konto wurde gelöscht" {
+		t.Errorf("subject = %q, want the German one", c.msg.Subject)
+	}
+	if !strings.Contains(c.msg.HTML, `<html lang="de">`) || !strings.HasPrefix(c.msg.Text, "Hallo,\n") {
+		t.Errorf("not German:\n%s", c.msg.Text)
+	}
+	if strings.Contains(c.msg.Text, testAppURL) || strings.Contains(c.msg.HTML, testAppURL) {
+		t.Error("the app URL must not appear")
+	}
+}
+
+func TestDeletionSender_DataDeletedLanguageFallback(t *testing.T) {
+	for _, lang := range []string{"", "xx"} {
+		c := &captureMailer{}
+		s := NewDeletionSender(c, "from@econumo.test", "", testAppURL)
+		if err := s.SendDataDeleted(context.Background(), lang, "user@x.test"); err != nil {
+			t.Fatalf("%q: send: %v", lang, err)
+		}
+		if c.msg.Subject != "Your Econumo account was deleted" {
+			t.Errorf("%q: subject = %q", lang, c.msg.Subject)
+		}
+		if !strings.Contains(c.msg.HTML, `<html lang="en">`) {
+			t.Errorf("%q: html lang is not en", lang)
+		}
+		checkGolden(t, "data_deleted.txt", c.msg.Text)
+	}
+}

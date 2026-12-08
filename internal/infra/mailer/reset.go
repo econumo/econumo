@@ -13,7 +13,7 @@ var EmailKeys = func() []string {
 	keys := []string{"emails.common.greeting", "emails.common.greeting_anonymous", "emails.common.code_label",
 		"emails.common.code_text", "emails.common.tagline", "emails.common.open_app"}
 	for _, e := range []string{"reset", "verify", "change_email", "change_email_notice", "identity_linked", "identity_unlinked",
-		"inactivity_notice", "delete_data"} {
+		"inactivity_notice", "delete_data", "data_deleted"} {
 		for _, f := range []string{"subject", "heading", "body", "note"} {
 			keys = append(keys, "emails."+e+"."+f)
 		}

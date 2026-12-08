@@ -3250,6 +3250,12 @@
       "heading": "Confirme a eliminação dos seus dados",
       "body": "Utilize este código para confirmar que pretende eliminar os seus dados do Econumo. O código expira dentro de 10 minutos.",
       "note": "Se não fez este pedido, altere a sua palavra-passe."
+    },
+    "data_deleted": {
+      "subject": "A sua conta Econumo foi eliminada",
+      "heading": "A sua conta Econumo foi eliminada",
+      "body": "A sua conta Econumo foi eliminada.",
+      "note": "Isto não pode ser anulado. Não precisa de fazer nada."
     }
   },
   "notifications": {

@@ -2,6 +2,8 @@ package mailer
 
 import (
 	"context"
+	"slices"
+	"strings"
 
 	"github.com/econumo/econumo/internal/infra/i18n"
 	"github.com/econumo/econumo/internal/shared/reqctx"
@@ -29,8 +31,28 @@ func (s *DeletionSender) SendDeletionCode(ctx context.Context, to, name, code st
 	return s.send(ctx, reqctx.Language(ctx), to, "delete_data", nil, name, code)
 }
 
+// SendDataDeleted is the final notice after a wipe. It carries no name, no
+// code and no link: the account it would point to no longer exists.
+func (s *DeletionSender) SendDataDeleted(ctx context.Context, lang, to string) error {
+	lang = supportedLang(lang)
+	return s.deliver(ctx, lang, to, "data_deleted", Compose(lang, "data_deleted", nil, "", "", ""))
+}
+
+// supportedLang keeps an unknown stored language out of <html lang>; the
+// catalogue lookup alone would fall back for the text only.
+func supportedLang(lang string) string {
+	lang = strings.TrimSpace(lang)
+	if !slices.Contains(i18n.Supported, lang) {
+		return i18n.Supported[0]
+	}
+	return lang
+}
+
 func (s *DeletionSender) send(ctx context.Context, lang, to, key string, params map[string]any, name, code string) error {
-	c := Compose(lang, key, params, name, code, s.appURL)
+	return s.deliver(ctx, lang, to, key, Compose(lang, key, params, name, code, s.appURL))
+}
+
+func (s *DeletionSender) deliver(ctx context.Context, lang, to, key string, c Content) error {
 	msg, err := newMessage(s.from, to, s.replyTo, i18n.T(lang, "emails."+key+".subject", nil), nil, c)
 	if err != nil {
 		return err

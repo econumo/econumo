@@ -3250,6 +3250,12 @@
       "heading": "Confirm deleting your data",
       "body": "Use this code to confirm that you want to delete your Econumo data. The code expires in 10 minutes.",
       "note": "If you did not request this, change your password."
+    },
+    "data_deleted": {
+      "subject": "Your Econumo account was deleted",
+      "heading": "Your Econumo account was deleted",
+      "body": "Your Econumo account has been deleted.",
+      "note": "This cannot be undone. No action is needed."
     }
   },
   "notifications": {

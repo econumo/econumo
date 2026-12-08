@@ -3250,6 +3250,12 @@
       "heading": "Confirma la eliminación de tus datos",
       "body": "Usa este código para confirmar que quieres eliminar tus datos de Econumo. El código expira en 10 minutos.",
       "note": "Si no lo solicitaste, cambia tu contraseña."
+    },
+    "data_deleted": {
+      "subject": "Se eliminó tu cuenta de Econumo",
+      "heading": "Se eliminó tu cuenta de Econumo",
+      "body": "Tu cuenta de Econumo ha sido eliminada.",
+      "note": "Esto no se puede deshacer. No tienes que hacer nada."
     }
   },
   "notifications": {

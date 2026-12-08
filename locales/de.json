@@ -3250,6 +3250,12 @@
       "heading": "Löschen Ihrer Daten bestätigen",
       "body": "Verwenden Sie diesen Code, um zu bestätigen, dass Sie Ihre Econumo-Daten löschen möchten. Der Code ist 10 Minuten gültig.",
       "note": "Falls Sie dies nicht angefordert haben, ändern Sie Ihr Passwort."
+    },
+    "data_deleted": {
+      "subject": "Ihr Econumo-Konto wurde gelöscht",
+      "heading": "Ihr Econumo-Konto wurde gelöscht",
+      "body": "Ihr Econumo-Konto ist gelöscht worden.",
+      "note": "Dies lässt sich nicht rückgängig machen. Sie müssen nichts weiter tun."
     }
   },
   "notifications": {
