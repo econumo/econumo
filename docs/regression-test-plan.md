@@ -4608,6 +4608,9 @@ phone signed in as the same user.
 - [ ] Explicit sign-out (online) removes this device: it disappears from the list on
       another device at once, the browser's push subscription is dropped, and the next
       warning is not delivered to it.
+- [ ] Sign-out with push on after the session was revoked elsewhere (the session removed in
+      Settings → Sessions on another device): the sign-out finishes as usual on the login page,
+      without "Your session has expired. Please sign in again."
 - [ ] Two users on one browser, online: A signs out, B signs in; the next warning for
       A is not delivered to that browser, and B's own push state (Turn on) is separate.
 - [ ] Password change (`update-password`) on a second device: the list shows this

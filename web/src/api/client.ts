@@ -73,7 +73,9 @@ api.interceptors.response.use(
     // a bad desktop key, which the profile screen reports itself.
     // get-identity-list is a best-effort analytics probe fired without awaiting: it must
     // never be the request that logs someone out, whatever races it.
-    const ownsIts401 = url.includes('/api/v1/user/login-user') || url.includes('/api/v1/oauth/exchange-handoff')
+    // A push call reports any failure to its operation, and the sign-out's push cleanup runs
+    // before the logout it must not hijack.
+    const ownsIts401 = error.config?.pushToken !== undefined || url.includes('/api/v1/user/login-user') || url.includes('/api/v1/oauth/exchange-handoff')
       || url.includes('/api/v1/user/logout-user') || url.includes('/api/v1/oauth/get-identity-list')
       || url.includes('/api/v1/desktop/get-profile-list') || url.includes('/api/v1/desktop/open-profile')
       || url.includes('/api/v1/desktop/create-profile')
