@@ -339,8 +339,8 @@ func (pgsqlQuerier) ListActiveAppNotificationIDs(ctx context.Context, db backend
 	return pgsqlgen.New(db).ListActiveAppNotificationIDs(ctx, pgsqlgen.ListActiveAppNotificationIDsParams(p))
 }
 
-func (pgsqlQuerier) DeleteDeliveriesOfNotification(ctx context.Context, db backend.DBTX, v string) error {
-	return pgsqlgen.New(db).DeleteDeliveriesOfNotification(ctx, v)
+func (pgsqlQuerier) DeleteAppDeliveriesOfNotification(ctx context.Context, db backend.DBTX, v string) error {
+	return pgsqlgen.New(db).DeleteAppDeliveriesOfNotification(ctx, v)
 }
 
 func (pgsqlQuerier) DeleteAppNotification(ctx context.Context, db backend.DBTX, v string) (int64, error) {

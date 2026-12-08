@@ -272,8 +272,8 @@ func (sqliteQuerier) ListActiveAppNotificationIDs(ctx context.Context, db backen
 	return sqlitegen.New(db).ListActiveAppNotificationIDs(ctx, p)
 }
 
-func (sqliteQuerier) DeleteDeliveriesOfNotification(ctx context.Context, db backend.DBTX, v string) error {
-	return sqlitegen.New(db).DeleteDeliveriesOfNotification(ctx, v)
+func (sqliteQuerier) DeleteAppDeliveriesOfNotification(ctx context.Context, db backend.DBTX, v string) error {
+	return sqlitegen.New(db).DeleteAppDeliveriesOfNotification(ctx, v)
 }
 
 func (sqliteQuerier) DeleteAppNotification(ctx context.Context, db backend.DBTX, v string) (int64, error) {

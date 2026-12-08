@@ -448,6 +448,18 @@ func TestAppRows_DeletesTakeDeliveriesFirst(t *testing.T) {
 	n12 = withDelivery(p12)
 	mustNoErr(t, e.repo.DeleteApp(ctx, n12))
 	check("one row", []vo.Id{n12}, []vo.Id{n21})
+
+	lbBefore := rowText(t, e, lb.ID)
+	mustNoErr(t, e.repo.DeleteApp(ctx, lb.ID))
+	check("a low balance id", nil, []vo.Id{n21})
+	affected, err := e.repo.UpdateActiveApp(ctx, lb.ID, "New", "/x", t0.AddDate(0, 0, 3), t0.Add(time.Hour))
+	mustNoErr(t, err)
+	if affected != 0 {
+		t.Fatalf("UpdateActiveApp(low balance) affected %d rows, want 0", affected)
+	}
+	if after := rowText(t, e, lb.ID); after != lbBefore {
+		t.Fatalf("low balance row changed:\n%s\nwant\n%s", after, lbBefore)
+	}
 }
 
 func TestAppRows_ListsAndPairs(t *testing.T) {
@@ -464,8 +476,11 @@ func TestAppRows_ListsAndPairs(t *testing.T) {
 	sameB := seedApp(t, e, p2, fixture.AppNotification{Key: "b", FirstSeenAt: now.Add(-5 * time.Hour), ActivatedAt: now.Add(-2 * time.Hour), ExpiresAt: now.Add(time.Hour)})
 	lb := e.notification(model.NotificationActive, model.PaymentKindTransaction, vo.NewId(), "")
 	mustNoErr(t, e.repo.InsertLowBalance(ctx, lb))
-	other := installedApp(t, e, e.secondUser(t))
-	seedApp(t, e, other, fixture.AppNotification{ExpiresAt: now.Add(time.Hour)})
+	other := installFor(t, e, e.secondUser(t), p1.client)
+	seedApp(t, e, other, fixture.AppNotification{Key: "other user", ExpiresAt: now.Add(time.Hour)})
+	quiet := installedApp(t, e, e.userID)
+	seedApp(t, e, quiet, fixture.AppNotification{Key: "dismissed", State: "dismissed", FirstSeenAt: now.Add(-time.Hour), ExpiresAt: now.Add(time.Hour)})
+	seedApp(t, e, quiet, fixture.AppNotification{Key: "expired", FirstSeenAt: now.Add(-time.Hour), ExpiresAt: now})
 
 	first, second := sameA, sameB
 	if second.String() < first.String() {
@@ -490,6 +505,11 @@ func TestAppRows_ListsAndPairs(t *testing.T) {
 	}
 	if len(pairs) != 2 || seen[p1.client.String()+"/"+p1.approval.String()] != 1 || seen[p2.client.String()+"/"+p2.approval.String()] != 1 {
 		t.Fatalf("ListWaitingAppPairs = %+v", pairs)
+	}
+	for _, pr := range pairs {
+		if pr.ClientID.Equal(quiet.client) {
+			t.Fatalf("ListWaitingAppPairs lists a client with only dismissed or expired rows: %+v", pairs)
+		}
 	}
 
 	oldest, err := e.repo.ListActiveAppIDs(ctx, e.userID, p1.client)
@@ -628,6 +648,25 @@ func TestAppRows_DeleteExpiredOf(t *testing.T) {
 		t.Fatal("deliveries were not deleted with their rows only")
 	}
 	noOrphanDeliveries(t, e)
+}
+
+func TestAppRows_GetAppIsPerUserAndClient(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	mine := installedApp(t, e, e.userID)
+	otherClient := installedApp(t, e, e.userID)
+	otherUser := installFor(t, e, e.secondUser(t), mine.client)
+	want := map[appPair]vo.Id{}
+	for _, p := range []appPair{mine, otherClient, otherUser} {
+		want[p] = seedApp(t, e, p, fixture.AppNotification{Key: "same"})
+	}
+	for p, id := range want {
+		got, err := e.repo.GetApp(ctx, p.user, p.client, "same")
+		mustNoErr(t, err)
+		if !got.ID.Equal(id) || !got.UserID.Equal(p.user) || !got.App.ClientID.Equal(p.client) {
+			t.Errorf("GetApp(%s, %s) = %s, want %s", p.user, p.client, got.ID, id)
+		}
+	}
 }
 
 func TestAppRows_IdentityIsExact(t *testing.T) {

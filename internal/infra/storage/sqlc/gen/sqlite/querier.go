@@ -63,6 +63,7 @@ type Querier interface {
 	DeleteAppDeliveriesByClient(ctx context.Context, clientID *string) error
 	DeleteAppDeliveriesByClientUser(ctx context.Context, arg DeleteAppDeliveriesByClientUserParams) error
 	DeleteAppDeliveriesByUser(ctx context.Context, userID string) error
+	DeleteAppDeliveriesOfNotification(ctx context.Context, id string) error
 	DeleteAppNotification(ctx context.Context, id string) (int64, error)
 	DeleteAppNotificationsByClient(ctx context.Context, clientID *string) (int64, error)
 	DeleteAppNotificationsByClientUser(ctx context.Context, arg DeleteAppNotificationsByClientUserParams) (int64, error)
@@ -92,7 +93,6 @@ type Querier interface {
 	DeleteDebt(ctx context.Context, id string) error
 	DeleteDebtRateChange(ctx context.Context, arg DeleteDebtRateChangeParams) (int64, error)
 	DeleteDebtSnapshot(ctx context.Context, id string) error
-	DeleteDeliveriesOfNotification(ctx context.Context, notificationID string) error
 	DeleteExpiredAppDeliveriesOf(ctx context.Context, arg DeleteExpiredAppDeliveriesOfParams) error
 	DeleteExpiredAppNotificationsOf(ctx context.Context, arg DeleteExpiredAppNotificationsOfParams) (int64, error)
 	// Run before ClearExpiredNotificationFacts: it selects by payment_date.

@@ -115,6 +115,16 @@ func (q *Queries) DeleteAppDeliveriesByUser(ctx context.Context, userID string) 
 	return err
 }
 
+const deleteAppDeliveriesOfNotification = `-- name: DeleteAppDeliveriesOfNotification :exec
+DELETE FROM notification_deliveries
+WHERE notification_id IN (SELECT n.id FROM notifications n WHERE n.id = $1 AND n.kind = 'app')
+`
+
+func (q *Queries) DeleteAppDeliveriesOfNotification(ctx context.Context, id string) error {
+	_, err := q.db.ExecContext(ctx, deleteAppDeliveriesOfNotification, id)
+	return err
+}
+
 const deleteAppNotification = `-- name: DeleteAppNotification :execrows
 DELETE FROM notifications WHERE id = $1 AND kind = 'app'
 `
@@ -166,15 +176,6 @@ func (q *Queries) DeleteAppNotificationsByUser(ctx context.Context, userID strin
 		return 0, err
 	}
 	return result.RowsAffected()
-}
-
-const deleteDeliveriesOfNotification = `-- name: DeleteDeliveriesOfNotification :exec
-DELETE FROM notification_deliveries WHERE notification_id = $1
-`
-
-func (q *Queries) DeleteDeliveriesOfNotification(ctx context.Context, notificationID string) error {
-	_, err := q.db.ExecContext(ctx, deleteDeliveriesOfNotification, notificationID)
-	return err
 }
 
 const deleteExpiredAppDeliveriesOf = `-- name: DeleteExpiredAppDeliveriesOf :exec

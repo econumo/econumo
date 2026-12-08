@@ -88,7 +88,7 @@ type querier interface {
 	InsertAppNotification(ctx context.Context, db backend.DBTX, p sqlitegen.InsertAppNotificationParams) error
 	UpdateActiveAppNotification(ctx context.Context, db backend.DBTX, p sqlitegen.UpdateActiveAppNotificationParams) (int64, error)
 	ListActiveAppNotificationIDs(ctx context.Context, db backend.DBTX, p sqlitegen.ListActiveAppNotificationIDsParams) ([]string, error)
-	DeleteDeliveriesOfNotification(ctx context.Context, db backend.DBTX, v string) error
+	DeleteAppDeliveriesOfNotification(ctx context.Context, db backend.DBTX, v string) error
 	DeleteAppNotification(ctx context.Context, db backend.DBTX, v string) (int64, error)
 	DeleteAppDeliveriesByClient(ctx context.Context, db backend.DBTX, v *string) error
 	DeleteAppNotificationsByClient(ctx context.Context, db backend.DBTX, v *string) (int64, error)
@@ -466,7 +466,7 @@ func (r *Repo) ListActiveAppIDs(ctx context.Context, userID, clientID vo.Id) ([]
 
 func (r *Repo) DeleteApp(ctx context.Context, id vo.Id) error {
 	return r.tx.WithTx(ctx, func(ctx context.Context) error {
-		if err := r.q.DeleteDeliveriesOfNotification(ctx, r.db(ctx), id.String()); err != nil {
+		if err := r.q.DeleteAppDeliveriesOfNotification(ctx, r.db(ctx), id.String()); err != nil {
 			return err
 		}
 		_, err := r.q.DeleteAppNotification(ctx, r.db(ctx), id.String())

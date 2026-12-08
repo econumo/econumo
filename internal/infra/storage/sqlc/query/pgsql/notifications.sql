@@ -180,8 +180,9 @@ SELECT id FROM notifications
 WHERE kind = 'app' AND state = 'active' AND user_id = $1 AND client_id = $2
 ORDER BY first_seen_at, id;
 
--- name: DeleteDeliveriesOfNotification :exec
-DELETE FROM notification_deliveries WHERE notification_id = $1;
+-- name: DeleteAppDeliveriesOfNotification :exec
+DELETE FROM notification_deliveries
+WHERE notification_id IN (SELECT n.id FROM notifications n WHERE n.id = $1 AND n.kind = 'app');
 
 -- name: DeleteAppNotification :execrows
 DELETE FROM notifications WHERE id = $1 AND kind = 'app';
