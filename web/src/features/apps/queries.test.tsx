@@ -273,34 +273,35 @@ test('uninstall drops a user app and marks an official one not installed even wh
   await waitFor(() => expect(list.current.data).toEqual([{ ...app, isInstalled: false, isApproved: false }]))
 })
 
-test.each([
-  ['install', '*/api/v1/authserver/install-app', ok(app)],
-  ['update', '*/api/v1/authserver/update-app', ok({ ...app, access: 'read' })],
-  ['uninstall', '*/api/v1/authserver/uninstall-app', ok({})],
-  ['approve', '*/api/v1/authserver/approve-app', ok({ ...app, access: 'read' })],
-] as const)('%s writes nothing into the list when the session changed meanwhile', async (name, url, response) => {
+type AppWrite = 'install' | 'update' | 'uninstall' | 'approve'
+
+function useAppWrite(name: AppWrite) {
+  const writes = { install: useAppInstall(), update: useAppUpdate(), uninstall: useAppUninstall(), approve: useAppApprove() }
+  const run = {
+    install: () => writes.install.mutate({ id: app.id }),
+    update: () => writes.update.mutate(app.id),
+    uninstall: () => writes.uninstall.mutate(app),
+    approve: () => writes.approve.mutate({ id: app.id, origin: app.origin, access: 'read', notifications: false }),
+  }
+  return { run: run[name], isSuccess: writes[name].isSuccess }
+}
+
+test.each<[AppWrite, string, unknown]>([
+  ['install', '*/api/v1/authserver/install-app', app],
+  ['update', '*/api/v1/authserver/update-app', { ...app, access: 'read' }],
+  ['uninstall', '*/api/v1/authserver/uninstall-app', {}],
+  ['approve', '*/api/v1/authserver/approve-app', { ...app, access: 'read' }],
+])('%s writes nothing into the list when the session changed meanwhile', async (name, url, data) => {
   let answer: () => void = () => {}
   server.use(http.post(url, async () => {
     await new Promise<void>((resolve) => { answer = resolve })
-    return response.clone()
+    return ok(data)
   }))
   const before = [{ ...app, isInstalled: false, isApproved: false }]
   const { queryClient, wrapper } = makeWrapper()
   queryClient.setQueryData(['apps'], before)
-  const hooks = {
-    install: () => useAppInstall(),
-    update: () => useAppUpdate(),
-    uninstall: () => useAppUninstall(),
-    approve: () => useAppApprove(),
-  }
-  const result = renderHook(hooks[name], { wrapper }).result
-  const args = {
-    install: { id: app.id },
-    update: app.id,
-    uninstall: app,
-    approve: { id: app.id, origin: app.origin, access: 'read', notifications: false },
-  }
-  ;(result.current.mutate as (v: unknown) => void)(args[name])
+  const { result } = renderHook(() => useAppWrite(name), { wrapper })
+  result.current.run()
   await new Promise((r) => setTimeout(r, 20))
   setToken('another', 'u2')
   answer()

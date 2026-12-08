@@ -396,7 +396,7 @@ describe('connectEconumoFrame', () => {
     const frame = connectEconumoFrame({ window: f.window })
     f.send(INIT)
     const realCrypto = globalThis.crypto
-    vi.stubGlobal('crypto', { getRandomValues: (a: Uint8Array) => realCrypto.getRandomValues(a) })
+    vi.stubGlobal('crypto', { getRandomValues: <T extends ArrayBufferView<ArrayBuffer>>(a: T) => realCrypto.getRandomValues(a) })
     const first = frame.authorize()
     await expect(first).rejects.toThrow('pkce_unavailable')
     expect(f.postedOfType('authorize')).toHaveLength(0)
