@@ -1,4 +1,4 @@
-const SPACES = /[\s  ]/g
+const SPACES = /[\s\u00a0\u202f]/g
 
 /** A typed amount with its separators resolved, digits kept as typed ("2,000.00"
     gives "2000.00"), null when it is not one. It reads amounts the way the app

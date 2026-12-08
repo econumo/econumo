@@ -602,6 +602,18 @@ describe('account type and limit', () => {
     expect(kindEvents()).toHaveLength(0)
   })
 
+  it('shows the server message for the type under the Type select', async () => {
+    respond = () => HttpResponse.json(
+      { success: false, message: 'Validation failed', code: 400, errors: { kind: ['Type refused by the server'] } },
+      { status: 400 },
+    )
+    const user = userEvent.setup()
+    await createCard(user, '2000')
+    const message = await screen.findByText('Type refused by the server')
+    expect(message.parentElement).toContainElement(screen.getByRole('combobox', { name: 'Type' }))
+    expect(kindEvents()).toHaveLength(0)
+  })
+
   it('Enter while offline posts nothing, also once back online', async () => {
     const user = userEvent.setup()
     await renderReady([card('500')])
