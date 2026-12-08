@@ -361,9 +361,36 @@ the app from the same kind of network.
 | `set-app-launcher` | 120 per user and app per window |
 | Preview, install, update by address | 20 per user per window |
 | Installed apps | 50 per user |
+| Requests per connection | `ECONUMO_RATE_LIMIT_APP` per minute (300 by default) |
 
 The rate-limit window is `ECONUMO_RATE_LIMIT_WINDOW`, 15 minutes by default. Over a limit
 the API answers 429.
+
+The request limit is separate from that window: it counts every request made with the
+connection's tokens in one minute. A connection is one sign-in of the app: it survives token
+refreshes, and each code exchange starts a new one with its own allowance. Refused requests
+count too, and so do calls to `set-app-launcher`. Over the limit the API answers 429 with
+`Retry-After` (in seconds). The operator can change the limit or turn it off.
+
+## What Econumo records
+
+Econumo keeps a log of what apps do, so users can see it. Every request made with the app's
+token is recorded, refused ones included: the time, the app's name, the action (what kind of
+thing and what happened to it, for example "Transaction: added"), the outcome (done,
+refused or failed) and, where Econumo knows it, the id of the thing changed. Requests over
+the limit are counted together, one entry per minute.
+
+Nothing else is kept: no request bodies, amounts, names or other text from the user's data,
+and no addresses or query strings. Calls to `set-app-launcher` and the token exchange are not
+recorded.
+
+Users see the log under Settings > Apps > Activity, and on each app's settings page. Changes
+are listed one by one; reads are shown as one line per kind of data per day ("Transactions:
+read 14 times"). Only the user whose token made the request sees it, even for changes to an
+account shared with others. Entries are kept 90 days.
+
+The log is best effort. It never delays a request, so a server crash, or a burst that fills
+its in-memory queue, can lose entries.
 
 ## Security checklist
 

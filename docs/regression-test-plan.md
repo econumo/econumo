@@ -4738,6 +4738,58 @@ in the sidebar and no Apps row in Settings, and `/apps/<id>` and
       example a short network drop); an app page whose list never loaded shows
       "Your apps couldn't be loaded." with Try again.
 
+## 12e. App activity
+
+Same setup as 12d, with a `write` app and Claude connected as in 12a. The combined list is
+Settings > Apps > Activity (`/settings/apps/activity`); each app's settings page has an
+Activity section with the latest five entries and "See all activity".
+
+- [ ] 📱 A transaction the app adds appears as "Transaction: added" with the time and the
+      app's name, newest first, under a heading for its day.
+- [ ] The app's reads appear as one line per kind of data and day, for example
+      "Transactions: read 14 times", with "last at" and the time of the latest read; a
+      read the app was refused adds "Refused: 1" under it.
+- [ ] A write the app was allowed to make but that failed validation (for example
+      `create-transaction` with no account) keeps its own name, "Transaction: added", with
+      "Refused" under it.
+- [ ] A request refused before it ran shows as "Request: denied" with "Refused": an app
+      token sent with an `Origin` header of another website, or a `read` app token calling
+      `POST /api/v1/tag/create-tag`. Reads refused this way are summed per day as
+      "Requests: denied N times".
+- [ ] An account the app creates shows "Account: added" and opens that account's page when
+      tapped; after the account is deleted (or no longer shared with you) the same entry is
+      plain text.
+- [ ] A recurring payment the app posts reads "Recurring transaction: posted" and links
+      nothing. A CSV import by the app (`import-transaction-list`) reads "Transaction:
+      imported" and links nothing.
+- [ ] 📱 The app's settings page shows the Activity section also before the app is approved,
+      while the app is missing and while its frame shows an error. While the "You signed in
+      or out in another tab." notice shows, the section is hidden.
+- [ ] 📱 The combined page "App activity" lists every app's entries; the "App" select
+      filters to one app and "All apps" clears the filter; "Show more" loads the next 50
+      entries until there are no more. With no activity it shows "No activity yet."
+- [ ] `/settings/apps/activity?app=<unknown or another user's app id>` shows the "All apps"
+      placeholder in the select and "No activity yet.", with no error.
+- [ ] With every app uninstalled, Settings > Apps still has the Activity row, and an
+      uninstalled app's entries stay listed and filterable.
+- [ ] Connected apps shows an "Activity" link under each app (Claude included) that opens
+      the combined page filtered to that app. With `ECONUMO_URL` unset, or Econumo opened at
+      another address, Connected apps has no "Activity" link and the combined page shows
+      "Apps aren't available on this server."
+- [ ] Another user with whom the account is shared sees none of the app's entries for
+      changes it made on that account on their own Activity page.
+- [ ] 📱 Offline, the combined page shows "Not available offline" and the Activity section
+      shows "This data isn't available without an internet connection.", even when a list
+      was loaded before.
+- [ ] With `ECONUMO_RATE_LIMIT_APP=5`, Claude's requests beyond five within a minute
+      (protocol traffic counts) answer HTTP 429 "Too many attempts. Try again later." and
+      the day's list shows "Requests: denied N times". A second sign-in of the same app (a
+      new connection) gets its own five.
+- [ ] After the browser's timezone changes (then reload), the list groups entries by days
+      in the new timezone and the times move with it.
+- [ ] 📱 On a phone the combined page and the settings section fit the screen: long app
+      names are cut, and the select and "Show more" are usable.
+
 ## 13. Cross-cutting & platform
 
 - [ ] Dark theme: text inputs, selects, textareas and the amount/plan fields

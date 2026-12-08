@@ -97,6 +97,9 @@ make web-install | web-run | web-test | web-lint | web-bundle   # pnpm install |
 - **Comments**: only exceptional scenarios and non-obvious business or frozen-contract
   rationale (the why). No comments restating a name or signature, no section dividers. Leave
   Swagger `// @…` blocks and `// Code generated … DO NOT EDIT.` markers intact.
+- **App activity**: a new app-allowed route or MCP tool names its activity subject and verb; a
+  new subject gets its `apps.activity.subject.*` and `apps.activity.subjects.*` keys, a new
+  verb its `apps.activity.verb.*` key (guard `i18ntest/activity_keys_test.go`).
 
 ## Architecture
 
@@ -105,7 +108,7 @@ make web-install | web-run | web-test | web-lint | web-bundle   # pnpm install |
 ```
 cmd/econumo/main.go      entrypoint: serve / healthcheck / resource:action commands
 internal/
-  shared/                dependency-free kernel: vo, errs, datetime, port, reqctx, sortkey
+  shared/                dependency-free kernel: vo, errs, datetime, port, reqctx, sortkey, activity
   model/                 every feature's entities, value objects and request/result DTOs
                          (<feature>.go, <feature>_dto.go); imports only shared
   <feature>/             behavior only: <verb>.go use cases on a Service, repository.go
@@ -140,8 +143,8 @@ interface in its own package (typed in `model`) and `internal/server` wires an a
 `gen/pgsql`). A repo declares a `querier` interface in the canonical (sqlite) types, has two
 thin adapters (`sqlite.go` passthrough, `pgsql.go` conversion shim) chosen once in the
 constructor, and writes each method once with no per-driver branching. Reference repos:
-`internal/{tag,user,currency}/repo`. Exception: `internal/budget/repo/read.go` is hand-built
-dynamic SQL and branches by design.
+`internal/{tag,user,currency}/repo`. Exceptions: `internal/budget/repo/read.go` and
+`internal/authserver/repo/activity_list.go` are hand-built dynamic SQL and branch by design.
 
 **API handlers** are thin named methods (the name carries the swag block) calling
 `internal/web/endpoint`: `Handle` (auth + JSON body), `HandleNoBody`, `HandlePublic`, which do
@@ -214,7 +217,29 @@ is `internal/test/mcpparity/`.
   reloads at most once a minute with a 5 s limit and fails closed; an install or uninstall
   invalidates it after its commit (CLI changes, another process, wait the minute).
 - Shell: `/apps/:appId` (`?p=` the app's path) and `/settings/apps/:appId`, guide `docs/apps.md`;
-  the eight session app routes add `messageCode` to coded refusals (`httpx.WithMessageCode`).
+  the nine session app routes add `messageCode` to coded refusals (`httpx.WithMessageCode`).
+
+**Activity log** (`app_activity`, owned by `authserver`): every request made with an OAuth
+token that resolves to a grant, so embedded apps and MCP clients alike; never sessions or
+PATs, nor `set-app-launcher`, `/oauth/token` or a token that does not resolve.
+
+- The accumulator `internal/shared/activity` is installed by `middleware.Activity` outside
+  Recover (a panic is one `failed` row); the auth middleware attributes the request once the
+  grant resolves, before the scope gate, the Origin check and the 402. A refusal before
+  dispatch, or any app-denied route, is the generic `request: denied`; a dispatched request
+  keeps its route's action. MCP tool calls are recorded by receiving middleware
+  (`internal/web/mcp/activity.go`), which also recovers a tool panic for every caller.
+- Actions come from `AppAccessRoutes` and `webmcp.AddTool` (guards in apiparity and
+  mcpparity). A row names a resource only when one distinct resource was reported, of the
+  action's subject or a transaction, after the OUTERMOST transaction commits
+  (`activity.ReportCommitted`); only accounts become links.
+- One bounded queue (4096) and one writer, batches of 200, ids minted at flush. Ceiling
+  refusals fold in memory into one row per grant and minute. Best effort: a crash, a full
+  queue or a full fold map loses entries, counted in a once-a-minute WARN; a request never
+  waits. Purge after 90 days, on boot and hourly.
+- `get-app-activity-list` is session only (`IsLiveSession`), keyset-paged under a watermark,
+  days from `X-Timezone`; SPA at `/settings/apps/activity`, queries never persisted and
+  cleared by `endAppsSession`.
 
 ### Frontend
 
@@ -380,6 +405,12 @@ the quick-start subset. Non-obvious points:
   `ECONUMO_RATE_LIMIT_IP` is per endpoint per client IP. The client IP comes from
   `ECONUMO_CLIENT_IP_HEADER` / `ECONUMO_CLIENT_IP_TRUSTED_PROXIES` (`middleware.ClientIP`) and
   is never logged. Over-limit is the frozen 429 envelope.
+- `ECONUMO_RATE_LIMIT_APP` (default 300, `0` = off): requests per minute per OAuth GRANT, on
+  its own one-minute limiter (not `ECONUMO_RATE_LIMIT_WINDOW`), never IP-counted, reserved by
+  the auth middleware before any refusal, so refused requests count; 429 with `Retry-After`
+  on REST and `/mcp` (each extra tool call in a JSON-RPC batch costs one more). The bound is
+  per grant, not per app: one app can hold up to `MaxGlobalGrantsPerUser` (10) live grants
+  per user.
 - `ECONUMO_DATA_SALT` and `ECONUMO_ANALYTICS` are deprecated: each is read only by its
   one-time migration (`data:remove-salt`, `migration:seed-analytics-option`).
 - `X-Timezone` header: the caller's IANA timezone for day-boundary math; persisted to

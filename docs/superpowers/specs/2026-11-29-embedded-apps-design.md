@@ -873,7 +873,8 @@ own: it includes tools whose REST counterparts are denied to apps.
 
 **The list.** Viewer-day boundaries are computed in Go from the IANA timezone
 (`X-Timezone`; missing or invalid means UTC) and passed to both engines as plain
-intervals. One query: individual write rows UNION ALL reads grouped by client, subject,
+intervals. One merged query (run over a run of days, see "Decided while implementing pull
+request 3"): individual write rows UNION ALL reads grouped by client, subject,
 verb and day, with counts per outcome so refused reads do not vanish; the app name of a
 summary is that of its latest row; paging is keyset after the aggregation. The first page
 fixes a watermark (the newest row id at that moment); later pages see only rows up to it,
@@ -922,6 +923,52 @@ run time and invisible to the `t()` scanner.
   rule, the ceiling) is recorded under the generic action even on an app-allowed route; a
   request refused by the operation itself keeps the route's action.
 - Activity is not shown offline, even when a list was cached.
+
+**Decided while implementing pull request 3.**
+- Resources are reported only after the OUTERMOST transaction commits
+  (`activity.ReportCommitted`). Several app-allowed routes (posting a recurring payment, the
+  imports) run the reporting use cases inside their own transaction, where the use case's
+  own commit is only a savepoint release.
+- A row carries a resource only when exactly one distinct resource was reported and its
+  type is the action's subject or a transaction (a recurring post or an import names the
+  transaction it created); otherwise it carries none.
+- The debt `changed` verb is set by reconcile only, when a statement of the same date is
+  replaced.
+- The list page runs the merged query over a run of whole viewer days starting at the
+  cursor's day, doubling the run (1, 2, 4, ... days) until the page is full or the 92 days
+  are covered. That is up to 8 statements per page, plus the watermark and app-filter reads,
+  with no transaction around them. It is exact, because every entry's time lies inside its
+  own day, and consistent under the watermark; only a folded row's count can grow between
+  statements, as it can between pages. The reason is measured: for one user with 100,000
+  rows, the first page took 1.6-2.7 s on SQLite and 130 ms on PostgreSQL over the whole
+  window, and takes 3 ms and 7.5 ms this way; an extra index did not help. The known slow
+  case is a user whose reads collapse into few summaries per day (one client, one kind of
+  read): a page then spans many days and re-sums them on every doubling, possibly more work
+  than one whole-window query. That case was not measured.
+- The list window is closed on both sides: from the start of the oldest of the 92 days to
+  the end of the viewer's today, for writes and summaries alike. A row stamped after the
+  viewer's today ends (clock skew between instances) is not listed until that day comes.
+- A cursor whose time lies outside the years 1-9999 is refused with the cursor error
+  (PostgreSQL has no year 0).
+- With the OAuth server disabled, `mcp`-scoped tokens are refused when the token is
+  resolved, so nothing is attributed, counted against the ceiling or recorded.
+- The per-call ceiling in a JSON-RPC batch does not depend on the MCP edge recording
+  anything: it holds whenever the request was attributed. It does need the request's
+  accumulator, which the HTTP activity middleware installs; production wires both from one
+  recorder.
+- Recorder: drops are counted in events, so a lost folded row counts its whole count. The
+  write-failed WARN is logged at most once a minute, like the drop WARN. The writer's
+  shutdown drain waits on its own timer (its 5 s budget plus 1 s) after the 10 s HTTP
+  shutdown, so the worst-case shutdown is about 16 s.
+- The MCP SDK (stateless JSON mode) does not cancel a tool's context when the client
+  disconnects, and the HTTP handler waits for the tool: the call finishes and is recorded.
+- Each purge statement has its own 30 s limit.
+- `endAppsSession` also clears the activity queries. An app's settings page hides the
+  Activity section while the session-changed notice shows. Connected apps shows the
+  Activity link only where apps are available (`appsAvailable()`).
+- Known limits kept: the log is best effort; an over-ceiling `set-app-launcher` gets the
+  429 and leaves no row (that path is never recorded); `X-Timezone: Local` is accepted by the
+  existing timezone middleware, so days are then the server's.
 
 ## Build order
 
