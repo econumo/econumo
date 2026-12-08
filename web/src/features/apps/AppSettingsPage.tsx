@@ -10,12 +10,13 @@ import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { SettingsShell } from '@/features/settings/SettingsShell'
 import { useOnline } from '@/hooks/useOnline'
+import { isAnsweredByApiClient } from '@/lib/apiError'
 import { AppActivitySection } from './activity/AppActivitySection'
 import { AppLogo } from './AppLogo'
 import { AppViewBody } from './AppViewBody'
 import { originHost } from './protocol'
 import { useAppView } from './useAppView'
-import { useAppUninstall, useAppUpdate, useSetAppNotifications } from './queries'
+import { isUsableNow, useAppUninstall, useAppUpdate, useSetAppNotifications } from './queries'
 
 export function AppSettingsPage(): JSX.Element {
   const { appId = '' } = useParams()
@@ -25,6 +26,7 @@ export function AppSettingsPage(): JSX.Element {
 function AppSettingsView({ appId }: { appId: string }): JSX.Element {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const online = useOnline()
   const view = useAppView(appId)
   const app = view.available && !view.sessionChanged ? view.app : undefined
   // Owned here, not by the header: the refetch the uninstall waits for drops
@@ -49,7 +51,7 @@ function AppSettingsView({ appId }: { appId: string }): JSX.Element {
       ]}
     >
       <div className="flex min-h-0 flex-1 flex-col gap-3">
-        {app && <AppSettingsHeader app={app} uninstalling={uninstall.isPending} onUninstall={() => onUninstall(app)} />}
+        {app && <AppSettingsHeader app={app} listUsable={isUsableNow(view.query, online)} uninstalling={uninstall.isPending} onUninstall={() => onUninstall(app)} />}
         <AppViewBody
           view={view}
           surface="settings"
@@ -63,7 +65,7 @@ function AppSettingsView({ appId }: { appId: string }): JSX.Element {
   )
 }
 
-function AppSettingsHeader({ app, uninstalling, onUninstall }: { app: AppDto; uninstalling: boolean; onUninstall: () => void }) {
+function AppSettingsHeader({ app, listUsable, uninstalling, onUninstall }: { app: AppDto; listUsable: boolean; uninstalling: boolean; onUninstall: () => void }) {
   const { t } = useTranslation()
   const online = useOnline()
   const update = useAppUpdate()
@@ -86,7 +88,7 @@ function AppSettingsHeader({ app, uninstalling, onUninstall }: { app: AppDto; un
       </div>
       {app.description && <p className="text-sm [overflow-wrap:anywhere]">{app.description}</p>}
       <p className="text-sm text-muted-foreground">{t(app.access === 'write' ? 'apps.app.writeAccess' : 'apps.app.readAccess')}</p>
-      {app.isApproved && app.notifications && <AppNotificationSwitches app={app} />}
+      {app.isApproved && app.notifications && <AppNotificationSwitches app={app} listUsable={listUsable} />}
       {app.isInstalled && (
         <div className="flex flex-wrap gap-2">
           <Button asChild variant="secondary" size="sm">
@@ -132,13 +134,14 @@ function AppSettingsHeader({ app, uninstalling, onUninstall }: { app: AppDto; un
   )
 }
 
-function AppNotificationSwitches({ app }: { app: AppDto }) {
+function AppNotificationSwitches({ app, listUsable }: { app: AppDto; listUsable: boolean }) {
   const { t } = useTranslation()
-  const online = useOnline()
   const save = useSetAppNotifications()
   const { send, dot } = app.notificationSettings
-  // One save at a time: two in flight would both start from the same values.
-  const disabled = !online || save.isPending
+  // A change posts both values, so the other one must be the server's, not a
+  // kept copy another device has changed since. One save at a time: two in
+  // flight would both start from the same values.
+  const disabled = !listUsable || save.isPending
 
   const rows = [
     { id: 'app-notify-send', label: t('apps.app.notifySend'), hint: t('apps.app.notifySendHint'), checked: send, change: (next: boolean) => ({ send: next, dot }) },
@@ -167,7 +170,7 @@ function AppNotificationSwitches({ app }: { app: AppDto }) {
           />
         </div>
       ))}
-      {save.isError && <p role="alert" className="text-xs text-destructive">{t('apps.app.notifyFailed')}</p>}
+      {save.isError && !isAnsweredByApiClient(save.error) && <p role="alert" className="text-xs text-destructive">{t('apps.app.notifyFailed')}</p>}
     </section>
   )
 }

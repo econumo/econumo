@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import { useMutation, useQuery, useQueryClient, type MutateOptions, type QueryClient, type UseMutationResult, type UseQueryResult } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, type MutateOptions, type QueryClient, type UseMutationResult } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
 import * as appsApi from '@/api/apps'
 import * as notificationApi from '@/api/notification'
@@ -14,6 +14,7 @@ import { toastWriteError } from '@/lib/apiError'
 import { appsAvailable } from '@/lib/config'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { getToken, hasToken } from '@/lib/storage'
+import { useAnsweredQuery, type AnsweredQueryResult } from './answers'
 import { SessionChangedError } from './errors'
 import { clearLauncherOverride } from './launcherStore'
 import { currentSession, isSameSession, type AppSession } from './session'
@@ -57,12 +58,12 @@ function appListOptions() {
   }
 }
 
-export function useAppList(): UseQueryResult<AppDto[]> {
-  return useQuery(appListOptions())
+export function useAppList(): AnsweredQueryResult<AppDto[]> {
+  return useAnsweredQuery(useQuery(appListOptions()), queryKeys.apps)
 }
 
-export function useApp(appId: Id | undefined, opts?: { fresh?: boolean }): { query: UseQueryResult<AppDto[]>; app: AppDto | undefined } {
-  const query = useQuery({ ...appListOptions(), refetchOnMount: opts?.fresh ? 'always' : true })
+export function useApp(appId: Id | undefined, opts?: { fresh?: boolean }): { query: AnsweredQueryResult<AppDto[]>; app: AppDto | undefined } {
+  const query = useAnsweredQuery(useQuery({ ...appListOptions(), refetchOnMount: opts?.fresh ? 'always' : true }), queryKeys.apps)
   const app = appId === undefined ? undefined : query.data?.find((a) => a.id === appId)
   return { query, app }
 }
@@ -88,8 +89,8 @@ async function getAppNotificationListOrEmpty(): Promise<AppNotificationListDto> 
   }
 }
 
-export function useAppNotificationList(): UseQueryResult<AppNotificationListDto> {
-  return useQuery({
+export function useAppNotificationList(): AnsweredQueryResult<AppNotificationListDto> {
+  const result = useQuery({
     queryKey: queryKeys.appNotifications,
     queryFn: () => fetchForSession(getAppNotificationListOrEmpty),
     enabled: appsAvailable() && hasToken(),
@@ -99,12 +100,14 @@ export function useAppNotificationList(): UseQueryResult<AppNotificationListDto>
     refetchOnReconnect: true,
     retry: appsRetry,
   })
+  return useAnsweredQuery(result, queryKeys.appNotifications)
 }
 
-// Data shown from memory (a list fetched before the phone went offline, or
-// kept after its refetch failed) may name notices since withdrawn.
-export function isUsableNow(query: Pick<UseQueryResult<unknown>, 'status' | 'isFetchedAfterMount'>, online: boolean): boolean {
-  return online && query.isFetchedAfterMount && query.status === 'success'
+// Data shown from memory (a list fetched before the phone went offline, kept
+// after its refetch failed, or edited in the cache since) may name notices
+// since withdrawn.
+export function isUsableNow(query: Pick<AnsweredQueryResult<unknown>, 'status' | 'isAnsweredAfterMount'>, online: boolean): boolean {
+  return online && query.isAnsweredAfterMount && query.status === 'success'
 }
 
 export type AppMutationResult<TData, TVariables> = UseMutationResult<TData, unknown, TVariables, AppSession>
@@ -295,10 +298,11 @@ export function useAppOrder(): AppMutationResult<void, Id[]> {
 // answer would otherwise hide the change from its event.
 const switchesBefore = new WeakMap<SetAppNotificationsDto, AppNotificationSettingsDto>()
 
+// Its failure is shown inline on the settings card.
 export function useSetAppNotifications(): AppMutationResult<AppDto, SetAppNotificationsDto> {
   const queryClient = useQueryClient()
   return useAppMutation({
-    meta: { skipInvalidate: true },
+    meta: { handlesOwnErrors: true, skipInvalidate: true },
     mutationFn: (req: SetAppNotificationsDto) => {
       const cached = queryClient.getQueryData<AppDto[]>(queryKeys.apps)?.find((a) => a.id === req.id)
       if (cached !== undefined && !switchesBefore.has(req)) {
@@ -316,14 +320,10 @@ export function useSetAppNotifications(): AppMutationResult<AppDto, SetAppNotifi
         trackEvent(METRICS.APP_NOTIFICATION_DOT_CHANGE, { enabled: after.dot })
       }
       updateCachedApps(queryClient, (apps) => withApp(apps, app))
-      // The write makes every cached app read as fetched; the refetch keeps a
-      // restored entry's dot from passing for fresh.
-      return Promise.all([
-        queryClient.invalidateQueries({ queryKey: queryKeys.appNotifications }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.apps }),
-      ])
+      // Not awaited: the answer already holds this app's values, so the
+      // switches need not wait for the list.
+      void invalidateAppsAndNotices(queryClient)
     },
-    onError: toastWriteError,
   })
 }
 
@@ -340,6 +340,10 @@ export function useDismissAppNotification(): AppMutationResult<void, AppNotifica
         queryClient.invalidateQueries({ queryKey: queryKeys.apps }),
       ])
     },
-    onError: toastWriteError,
+    // A refusal is most often a notice the app already withdrew.
+    onError: (err) => {
+      toastWriteError(err)
+      void invalidateAppsAndNotices(queryClient)
+    },
   })
 }

@@ -536,6 +536,145 @@ describe('isUsableNow', () => {
     }
     expect(isUsableNow(query, online)).toBe(usable)
   })
+
+  function heldNotificationList() {
+    const held: ((answer: Response) => void)[] = []
+    let failing = false
+    server.use(
+      http.get('*/api/v1/notification/get-app-notification-list', () => (
+        failing ? HttpResponse.error() : new Promise<Response>((resolve) => { held.push(resolve) })
+      )),
+    )
+    return {
+      calls: () => held.length,
+      answer: (i: number) => {
+        failing = false
+        held[i](ok(noticeList))
+      },
+      // Its retries fail at once too.
+      fail: (i: number) => {
+        failing = true
+        held[i](HttpResponse.error())
+      },
+    }
+  }
+
+  const edited: AppNotificationListDto = { ...noticeList, items: [otherNotice] }
+
+  test('a cache write after a failed fetch is not usable', async () => {
+    const list = heldNotificationList()
+    const { queryClient, wrapper } = makeWrapper()
+    const { result } = renderHook(() => useAppNotificationList(), { wrapper })
+    await waitFor(() => expect(list.calls()).toBe(1))
+    list.fail(0)
+    await waitFor(() => expect(result.current.status).toBe('error'))
+    act(() => { queryClient.setQueryData(['appNotifications'], edited) })
+    await waitFor(() => expect(result.current.status).toBe('success'))
+    expect(isUsableNow(result.current, true)).toBe(false)
+  })
+
+  test('a cache write while the first fetch is in flight is not usable; the answer is', async () => {
+    const list = heldNotificationList()
+    const { queryClient, wrapper } = makeWrapper()
+    const { result } = renderHook(() => useAppNotificationList(), { wrapper })
+    await waitFor(() => expect(list.calls()).toBe(1))
+    act(() => { queryClient.setQueryData(['appNotifications'], edited) })
+    await waitFor(() => expect(result.current.status).toBe('success'))
+    expect(isUsableNow(result.current, true)).toBe(false)
+    list.answer(0)
+    await waitFor(() => expect(isUsableNow(result.current, true)).toBe(true))
+    expect(result.current.data).toEqual(noticeList)
+  })
+
+  test('a success then a failed refetch is not usable, nor is a cache write after it', async () => {
+    const list = heldNotificationList()
+    const { queryClient, wrapper } = makeWrapper()
+    const { result } = renderHook(() => useAppNotificationList(), { wrapper })
+    await waitFor(() => expect(list.calls()).toBe(1))
+    list.answer(0)
+    await waitFor(() => expect(isUsableNow(result.current, true)).toBe(true))
+    act(() => { void queryClient.refetchQueries({ queryKey: ['appNotifications'] }) })
+    await waitFor(() => expect(list.calls()).toBe(2))
+    list.fail(1)
+    await waitFor(() => expect(result.current.status).toBe('error'))
+    expect(isUsableNow(result.current, true)).toBe(false)
+    act(() => { queryClient.setQueryData(['appNotifications'], edited) })
+    await waitFor(() => expect(result.current.status).toBe('success'))
+    expect(isUsableNow(result.current, true)).toBe(false)
+  })
+
+  test('the answer of a fetch cancelled by a write\'s invalidation is not usable', async () => {
+    const list = heldNotificationList()
+    const { queryClient, wrapper } = makeWrapper()
+    const { result } = renderHook(() => useAppNotificationList(), { wrapper })
+    await waitFor(() => expect(list.calls()).toBe(1))
+    act(() => {
+      queryClient.setQueryData(['appNotifications'], edited)
+      void queryClient.invalidateQueries({ queryKey: ['appNotifications'] })
+    })
+    await waitFor(() => expect(list.calls()).toBe(2))
+    list.answer(0)
+    await new Promise((r) => setTimeout(r, 20))
+    expect(isUsableNow(result.current, true)).toBe(false)
+    list.answer(1)
+    await waitFor(() => expect(isUsableNow(result.current, true)).toBe(true))
+  })
+
+  test('a usable list stays usable through a dismissal while its refetch is pending', async () => {
+    const list = heldNotificationList()
+    server.use(http.post('*/api/v1/notification/dismiss-notification', () => ok({})))
+    const { wrapper } = makeWrapper()
+    const { result } = renderHook(() => ({ list: useAppNotificationList(), dismiss: useDismissAppNotification() }), { wrapper })
+    await waitFor(() => expect(list.calls()).toBe(1))
+    list.answer(0)
+    await waitFor(() => expect(isUsableNow(result.current.list, true)).toBe(true))
+    act(() => result.current.dismiss.mutate(notice))
+    await waitFor(() => expect(result.current.list.data?.items).toEqual([otherNotice]))
+    expect(isUsableNow(result.current.list, true)).toBe(true)
+  })
+
+  test('an answer that landed before this observer mounted is not usable by it', async () => {
+    const list = heldNotificationList()
+    const { wrapper } = makeWrapper()
+    const first = renderHook(() => useAppNotificationList(), { wrapper })
+    await waitFor(() => expect(list.calls()).toBe(1))
+    list.answer(0)
+    await waitFor(() => expect(isUsableNow(first.result.current, true)).toBe(true))
+    const second = renderHook(() => useAppNotificationList(), { wrapper })
+    await waitFor(() => expect(list.calls()).toBe(2))
+    expect(isUsableNow(second.result.current, true)).toBe(false)
+    list.answer(1)
+    await waitFor(() => expect(isUsableNow(second.result.current, true)).toBe(true))
+  })
+
+  test('a write answer for one app does not make the apps list usable after its refetch failed', async () => {
+    let listCalls = 0
+    let failing = true
+    let release: () => void = () => {}
+    server.use(
+      http.get('*/api/v1/authserver/get-app-list', async () => {
+        listCalls++
+        if (failing) {
+          return HttpResponse.error()
+        }
+        await new Promise<void>((resolve) => { release = resolve })
+        return ok([app, userApp])
+      }),
+      http.post('*/api/v1/authserver/set-app-notifications', () => ok({ ...app, notificationSettings: { send: false, dot: true } })),
+    )
+    const { queryClient, wrapper } = makeWrapper()
+    queryClient.setQueryData(['apps'], [app, userApp])
+    const { result } = renderHook(() => ({ list: useAppList(), save: useSetAppNotifications() }), { wrapper })
+    await waitFor(() => expect(result.current.list.status).toBe('error'))
+    failing = false
+    act(() => result.current.save.mutate({ id: app.id, send: false, dot: true }))
+    await waitFor(() => expect(result.current.save.isSuccess).toBe(true))
+    await waitFor(() => expect(result.current.list.status).toBe('success'))
+    await waitFor(() => expect(listCalls).toBe(4))
+    expect(isUsableNow(result.current.list, true)).toBe(false)
+    release()
+    await waitFor(() => expect(isUsableNow(result.current.list, true)).toBe(true))
+  })
 })
 
 describe('the app notification switches', () => {
@@ -568,6 +707,36 @@ describe('the app notification switches', () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['apps'] })
     expect(queryClient.getQueryState(['apps'])?.isInvalidated).toBe(true)
+  })
+
+  test('the save settles on its own answer, without waiting for the apps list refetch', async () => {
+    server.use(
+      http.post('*/api/v1/authserver/set-app-notifications', () => ok(muted)),
+      http.get('*/api/v1/authserver/get-app-list', () => new Promise<Response>(() => {})),
+    )
+    const { queryClient, wrapper } = makeWrapper()
+    queryClient.setQueryData(['apps'], [app])
+    const { result } = renderHook(() => ({ list: useAppList(), save: useSetAppNotifications() }), { wrapper })
+    await waitFor(() => expect(result.current.list.fetchStatus).toBe('fetching'))
+    act(() => result.current.save.mutate({ id: app.id, send: false, dot: true }))
+    await waitFor(() => expect(result.current.save.isSuccess).toBe(true))
+    expect(result.current.list.fetchStatus).toBe('fetching')
+  })
+
+  test('a failed save toasts nothing: the settings card shows it inline', async () => {
+    const toastError = vi.spyOn(toast, 'error').mockImplementation(() => '')
+    try {
+      server.use(http.post('*/api/v1/authserver/set-app-notifications', () => HttpResponse.json({ success: false, message: 'x', code: 500, exceptionType: 'x' }, { status: 500 })))
+      const { queryClient, wrapper } = makeWrapper()
+      queryClient.setQueryData(['apps'], [app])
+      const { result } = renderHook(() => useSetAppNotifications(), { wrapper })
+      result.current.mutate({ id: app.id, send: false, dot: true })
+      await waitFor(() => expect(result.current.isError).toBe(true))
+      await new Promise((r) => setTimeout(r, 20))
+      expect(toastError).not.toHaveBeenCalled()
+    } finally {
+      toastError.mockRestore()
+    }
   })
 
   test('only the switch that changed fires its event, with enabled', async () => {
@@ -650,6 +819,24 @@ describe('dismissing an app notification', () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['appNotifications'] })
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['apps'] })
     expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_NOTIFICATION_DISMISS]])
+  })
+
+  test('a refused dismissal invalidates both lists, so a notice the app already cleared goes', async () => {
+    const toastError = vi.spyOn(toast, 'error').mockImplementation(() => '')
+    try {
+      server.use(http.post('*/api/v1/notification/dismiss-notification', () => HttpResponse.json({ success: false, message: 'Not found', code: 0, errors: {} }, { status: 404 })))
+      const { queryClient, wrapper } = makeWrapper()
+      queryClient.setQueryData(['appNotifications'], noticeList)
+      const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+      const { result } = renderHook(() => useDismissAppNotification(), { wrapper })
+      result.current.mutate(notice)
+      await waitFor(() => expect(result.current.isError).toBe(true))
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['appNotifications'] })
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['apps'] })
+      expect(trackEvent).not.toHaveBeenCalled()
+    } finally {
+      toastError.mockRestore()
+    }
   })
 
   test('a dismissal answer that arrives after the session changed leaves the new session\'s list untouched', async () => {

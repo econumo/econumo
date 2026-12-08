@@ -1821,9 +1821,11 @@ export async function getAppNotificationList(): Promise<AppNotificationListDto> 
 appNotifications: ['appNotifications'] as const
 
 // features/apps/queries.ts
-export function useAppNotificationList(): UseQueryResult<AppNotificationListDto>
+// features/apps/answers.ts: the result plus isAnsweredAfterMount; useAppList and useApp(...).query return it too
+export type AnsweredQueryResult<T> = UseQueryResult<T> & { isAnsweredAfterMount: boolean }
+export function useAppNotificationList(): AnsweredQueryResult<AppNotificationListDto>
 // True only for data that came from a successful response of the current session, received after this observer mounted, while online.
-export function isUsableNow(query: Pick<UseQueryResult<unknown>, 'status' | 'isFetchedAfterMount'>, online: boolean): boolean
+export function isUsableNow(query: Pick<AnsweredQueryResult<unknown>, 'status' | 'isAnsweredAfterMount'>, online: boolean): boolean
 export function currentSession(): AppSession            // exported (today private to this file)
 export function isSameSession(started: AppSession): boolean
 export function useSetAppNotifications(): AppMutationResult<AppDto, SetAppNotificationsDto>
@@ -1837,7 +1839,7 @@ APP_NOTIFICATION_DISMISS: 'appAppNotificationDismissed',
 
 Rules:
 - `useAppNotificationList`: enabled only when `appsAvailable()`; fetched through the same session fence `fetchAppsForSession` uses (a late answer of an ended session is dropped); `refetchInterval: APPS_REFETCH_MS`, `refetchOnMount: 'always'`, `refetchOnWindowFocus: true`, `refetchOnReconnect: true`; a 404 answers `{ items: [], apps: {} }`; never persisted (`queryPersist.ts` excludes the key from dehydration, beside the existing exclusions).
-- `isUsableNow(query, online)` is `online && query.isFetchedAfterMount && query.status === 'success'`. A cached success shown before the mount's own fetch answered is not usable (`isFetchedAfterMount` false); a cached success whose refetch failed is not usable (TanStack Query sets `status` to `'error'` and keeps the data); offline nothing is usable. The Inbox section and its badge count (Task 15) and the dot (Task 14) read app data only through it. Excluding the key from persistence does not do this: a list fetched a minute ago stays in memory when the phone goes offline.
+- `isUsableNow(query, online)` is `online && query.isAnsweredAfterMount && query.status === 'success'`, called with the result of `useAppList()` (Task 14) or `useAppNotificationList()` (Task 15) as it stands. `isAnsweredAfterMount` (`features/apps/answers.ts`) is true only when a fetch's own answer was applied to the query after this observer mounted and no fetch attempt has failed since; `setQueryData`, a restored snapshot and the answer of a fetch cancelled by an invalidation never set it, and removing the query (`endAppsSession`) drops it. `isFetchedAfterMount` is not used: any `setQueryData` on a mounted query satisfies it. A cache write keeps a usable list usable (a dismissal does not hide the section) and never makes an unusable one usable (an app write after a failed refetch does not light the other apps' dots). A cached success shown before the mount's own fetch answered is not usable; a cached success whose refetch failed is not usable (TanStack Query sets `status` to `'error'` and keeps the data); offline nothing is usable. The Inbox section and its badge count (Task 15) and the dot (Task 14) read app data only through it. Excluding the key from persistence does not do this: a list fetched a minute ago stays in memory when the phone goes offline.
 - `useSetAppNotifications` (through `useAppMutation`): on success the returned app replaces the cached one (`updateCachedApps` + `withApp`), `queryKeys.appNotifications` is invalidated, and for each switch whose value differs from the cached app's before the call one event fires: `trackEvent(METRICS.APP_NOTIFICATION_SEND_CHANGE, { enabled })`, `trackEvent(METRICS.APP_NOTIFICATION_DOT_CHANGE, { enabled })`.
 - `useDismissAppNotification`: calls `dismissNotification(item.id)`; on success removes the item from the cached list, invalidates `queryKeys.appNotifications` and `queryKeys.apps` (the dot), fires `trackEvent(METRICS.APP_NOTIFICATION_DISMISS)` with no property.
 - The success handlers of `useAppApprove`, `useAppInstall`, `useAppUninstall` and `useAppUpdate` also invalidate `queryKeys.appNotifications`.

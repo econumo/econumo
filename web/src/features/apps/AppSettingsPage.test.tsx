@@ -451,6 +451,54 @@ describe('the notification switches', () => {
     expect(client.getQueryData<AppDto[]>(queryKeys.apps)?.[0].notificationSettings).toEqual({ send: true, dot: true })
     expect(switchEvents()).toEqual([])
   })
+
+  test.each([401, 402])('a save refused with %s shows no inline message: the API client answers it', async (status) => {
+    const response = {
+      status, statusText: '', headers: {}, config: { headers: new AxiosHeaders() },
+      data: { success: false, message: 'x', code: status, errors: {} },
+    } as AxiosResponse
+    vi.mocked(setAppNotifications).mockRejectedValue(new AxiosError('refused', 'ERR_BAD_REQUEST', undefined, undefined, response))
+    renderPage()
+    const send = await screen.findByRole('switch', SEND)
+    await waitFor(() => expect(send).toBeEnabled())
+    await userEvent.click(send)
+    await waitFor(() => expect(setAppNotifications).toHaveBeenCalled())
+    await waitFor(() => expect(screen.getByRole('switch', SEND)).toBeEnabled())
+    expect(screen.queryByText("Couldn't save. Try again.")).not.toBeInTheDocument()
+  })
+
+  test('a cached list is not posted from: the switches wait for this page\'s own answer', async () => {
+    let answer: () => void = () => {}
+    stored = { ...notifier, notificationSettings: { send: true, dot: false } }
+    vi.mocked(getAppList).mockImplementation(() => new Promise((resolve) => { answer = () => resolve([stored]) }))
+    const client = makeClient()
+    client.setQueryData(queryKeys.apps, [{ ...notifier, notificationSettings: { send: true, dot: true } }])
+    renderPage(client)
+    const send = await screen.findByRole('switch', SEND)
+    expect(send).toBeDisabled()
+    expect(screen.getByRole('switch', DOT)).toBeDisabled()
+    await userEvent.click(send)
+    expect(setAppNotifications).not.toHaveBeenCalled()
+    await act(async () => {
+      answer()
+    })
+    await waitFor(() => expect(screen.getByRole('switch', SEND)).toBeEnabled())
+    expect(screen.getByRole('switch', DOT)).not.toBeChecked()
+    await userEvent.click(screen.getByRole('switch', SEND))
+    expect(setAppNotifications).toHaveBeenCalledWith({ id: ID, send: false, dot: false })
+  })
+
+  test('after a save the switches are enabled again while the list refetch is still out', async () => {
+    renderPage()
+    const send = await screen.findByRole('switch', SEND)
+    await waitFor(() => expect(send).toBeEnabled())
+    vi.mocked(getAppList).mockImplementation(() => new Promise(() => {}))
+    await userEvent.click(send)
+    await waitFor(() => expect(setAppNotifications).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(screen.getByRole('switch', SEND)).not.toBeChecked())
+    await waitFor(() => expect(screen.getByRole('switch', SEND)).toBeEnabled())
+    expect(getAppList).toHaveBeenCalledTimes(2)
+  })
 })
 
 describe('a session change in another tab', () => {

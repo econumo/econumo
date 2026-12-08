@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { useIsRestoring, useQueryClient, type QueryClient, type UseQueryResult } from '@tanstack/react-query'
+import { useIsRestoring, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import type { AppDto } from '@/api/dto/apps'
 import { queryKeys } from '@/app/queryKeys'
 import { appsAvailable } from '@/lib/config'
 import { onBeforeAppLockReload } from '@/features/appLock/lockStore'
 import { getSessionUserId, getToken } from '@/lib/storage'
+import type { AnsweredQueryResult } from './answers'
 import type { AppFrameHostProps } from './AppFrameHost'
 import type { AppSurface } from './protocol'
 import { useApp } from './queries'
@@ -24,7 +25,7 @@ function listCounts(queryClient: QueryClient): ListCounts {
 }
 
 export interface AppView {
-  query: UseQueryResult<AppDto[]>
+  query: AnsweredQueryResult<AppDto[]>
   app: AppDto | undefined
   available: boolean
   fresh: boolean
