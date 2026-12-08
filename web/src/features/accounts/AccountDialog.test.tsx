@@ -714,3 +714,11 @@ it('editing on a phone focuses no field, so no keyboard covers the form; a new a
   await screen.findByText('New account')
   await waitFor(() => expect(screen.getByLabelText('Name')).toHaveFocus())
 })
+
+it('editing on a desktop still starts in Name', async () => {
+  const account = fixtureAccounts[0] as unknown as AccountDto
+  renderDialog([account])
+  act(() => useUiStore.getState().openAccountModal({ account }))
+  await screen.findByText('Edit account')
+  await waitFor(() => expect(screen.getByLabelText('Name')).toHaveFocus())
+})

@@ -62,8 +62,9 @@ interface ResponsiveDialogProps {
   anchorTop?: boolean
   /** the element that takes focus on open (a mobile sheet focuses itself otherwise) */
   initialFocus?: RefObject<HTMLElement | null>
-  /** focus the dialog itself on open, not its first field: on a phone a
-   *  focused field raises the keyboard over a form opened only to look */
+  /** phone layouts: focus the dialog itself on open, not its first field, as a
+   *  focused field raises the keyboard over a form opened only to look.
+   *  Desktop keeps the usual first-field focus */
   noFieldFocus?: boolean
   /** runs as the dialog hands focus back on close; preventDefault() keeps focus
    *  where an action started from the dialog put it */
@@ -257,7 +258,7 @@ export function ResponsiveDialog({ open, onOpenChange, title, titleIcon, headerA
           onInteractOutside={onInteractOutside}
           onEscapeKeyDown={onEscapeKeyDown}
           onCloseAutoFocus={onCloseAutoFocus}
-          onOpenAutoFocus={noFieldFocus ? focusDialog : undefined}
+          onOpenAutoFocus={noFieldFocus && isMobile ? focusDialog : undefined}
           showCloseButton={showCloseButton}
         >
           {/* the full-viewport page sits under the status bar — keep the header (and the corner X above) clear of it */}
@@ -370,9 +371,7 @@ export function ResponsiveDialog({ open, onOpenChange, title, titleIcon, headerA
         onEscapeKeyDown={onEscapeKeyDown}
         onCloseAutoFocus={onCloseAutoFocus}
         onOpenAutoFocus={(e) => {
-          if (noFieldFocus) {
-            focusDialog(e)
-          } else if (initialFocus?.current) {
+          if (initialFocus?.current) {
             e.preventDefault()
             initialFocus.current.focus()
           }
