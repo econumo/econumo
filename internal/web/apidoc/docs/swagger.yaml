@@ -11696,8 +11696,9 @@ paths:
       description: Called by an embedded app with its own read or write app token
         to remove its notification under the id, dismissed or not; the same answer
         when there is none. A message already delivered is not recalled. Every request
-        counts against 120 per minute per user and app. Refused with authserver.app_notifications_not_approved
-        when the app's install is not approved with notifications.
+        that reaches the route with a live app token counts against 120 per minute
+        per user and app. Refused with authserver.app_notifications_not_approved when
+        the app's install is not approved with notifications.
       parameters:
       - description: The app's id for the notification
         in: body
@@ -12017,8 +12018,9 @@ paths:
         dismissed one stays dismissed. expiresAt ("YYYY-MM-DD HH:MM:SS" UTC) defaults
         to 7 days ahead and may be at most 30. The answer is the same whether the
         notification was stored, updated, kept dismissed or dropped by the user's
-        settings. Every request counts against 20 per minute per user and app, refused
-        and malformed ones included. Refused with authserver.app_notifications_not_approved
+        settings. Every request that reaches the route with a live app token counts
+        against 20 per minute per user and app, malformed ones included (one refused
+        with 401 does not). Refused with authserver.app_notifications_not_approved
         when the app's install is not approved with notifications.
       parameters:
       - description: The app's id for the notification, its text, an optional app

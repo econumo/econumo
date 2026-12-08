@@ -17,7 +17,7 @@ import (
 // It documents no 402: the route is on the read-only allowlist.
 //
 // @Summary     Send an app notification
-// @Description Called by an embedded app with its own read or write app token (never a session or a personal token) to show the user a notification under the app's id for it. A repeat of an id replaces the text, path and expiry of a notification the user has not dismissed and delivers nothing again; a dismissed one stays dismissed. expiresAt ("YYYY-MM-DD HH:MM:SS" UTC) defaults to 7 days ahead and may be at most 30. The answer is the same whether the notification was stored, updated, kept dismissed or dropped by the user's settings. Every request counts against 20 per minute per user and app, refused and malformed ones included. Refused with authserver.app_notifications_not_approved when the app's install is not approved with notifications.
+// @Description Called by an embedded app with its own read or write app token (never a session or a personal token) to show the user a notification under the app's id for it. A repeat of an id replaces the text, path and expiry of a notification the user has not dismissed and delivers nothing again; a dismissed one stays dismissed. expiresAt ("YYYY-MM-DD HH:MM:SS" UTC) defaults to 7 days ahead and may be at most 30. The answer is the same whether the notification was stored, updated, kept dismissed or dropped by the user's settings. Every request that reaches the route with a live app token counts against 20 per minute per user and app, malformed ones included (one refused with 401 does not). Refused with authserver.app_notifications_not_approved when the app's install is not approved with notifications.
 // @Tags        Notification
 // @Accept      json
 // @Produce     json
@@ -43,7 +43,7 @@ func (h *Handlers) SendAppNotification(w http.ResponseWriter, r *http.Request) {
 // It documents no 402: the route is on the read-only allowlist.
 //
 // @Summary     Clear an app notification
-// @Description Called by an embedded app with its own read or write app token to remove its notification under the id, dismissed or not; the same answer when there is none. A message already delivered is not recalled. Every request counts against 120 per minute per user and app. Refused with authserver.app_notifications_not_approved when the app's install is not approved with notifications.
+// @Description Called by an embedded app with its own read or write app token to remove its notification under the id, dismissed or not; the same answer when there is none. A message already delivered is not recalled. Every request that reaches the route with a live app token counts against 120 per minute per user and app. Refused with authserver.app_notifications_not_approved when the app's install is not approved with notifications.
 // @Tags        Notification
 // @Accept      json
 // @Produce     json
