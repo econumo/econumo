@@ -411,21 +411,27 @@ type MessengerMessage struct {
 }
 
 type Notification struct {
-	ID          string
-	UserID      string
-	Kind        string
-	State       string
-	AccountID   string
-	PaymentKind string
-	PaymentID   string
-	DueAtKey    string
-	PaymentDate *time.Time
-	Amount      *string
-	Needed      *string
-	FirstSeenAt time.Time
-	ActivatedAt *time.Time
-	ResolvedAt  *time.Time
-	UpdatedAt   time.Time
+	ID                string
+	UserID            string
+	Kind              string
+	State             string
+	AccountID         *string
+	PaymentKind       *string
+	PaymentID         *string
+	DueAtKey          string
+	PaymentDate       *time.Time
+	Amount            *string
+	Needed            *string
+	FirstSeenAt       time.Time
+	ActivatedAt       *time.Time
+	ResolvedAt        *time.Time
+	UpdatedAt         time.Time
+	ClientID          *string
+	ApprovalID        *string
+	AppNotificationID *string
+	AppText           *string
+	AppPath           *string
+	ExpiresAt         *time.Time
 }
 
 type NotificationCursor struct {

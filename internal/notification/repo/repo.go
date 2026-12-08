@@ -155,9 +155,9 @@ func (r *Repo) Insert(ctx context.Context, n *model.Notification) error {
 		UserID:      n.UserID.String(),
 		Kind:        string(n.Kind),
 		State:       string(n.State),
-		AccountID:   n.AccountID.String(),
-		PaymentKind: string(n.PaymentKind),
-		PaymentID:   n.PaymentID.String(),
+		AccountID:   ptr(n.AccountID.String()),
+		PaymentKind: ptr(string(n.PaymentKind)),
+		PaymentID:   ptr(n.PaymentID.String()),
 		DueAtKey:    n.DueAtKey,
 		PaymentDate: n.PaymentDate,
 		Amount:      decimalText(n.Amount),
@@ -173,9 +173,9 @@ func (r *Repo) Save(ctx context.Context, n *model.Notification) error {
 	affected, err := r.q.UpdateNotification(ctx, r.db(ctx), sqlitegen.UpdateNotificationParams{
 		Kind:        string(n.Kind),
 		State:       string(n.State),
-		AccountID:   n.AccountID.String(),
-		PaymentKind: string(n.PaymentKind),
-		PaymentID:   n.PaymentID.String(),
+		AccountID:   ptr(n.AccountID.String()),
+		PaymentKind: ptr(string(n.PaymentKind)),
+		PaymentID:   ptr(n.PaymentID.String()),
 		DueAtKey:    n.DueAtKey,
 		PaymentDate: n.PaymentDate,
 		Amount:      decimalText(n.Amount),
@@ -202,23 +202,23 @@ func (r *Repo) LockRow(ctx context.Context, id vo.Id) error {
 func (r *Repo) Rekey(ctx context.Context, templateID vo.Id, dueAtKey string, txID vo.Id, now time.Time) error {
 	return r.tx.WithTx(ctx, func(ctx context.Context) error {
 		if err := r.q.DeleteNotificationRekeyConflictDeliveries(ctx, r.db(ctx), sqlitegen.DeleteNotificationRekeyConflictDeliveriesParams{
-			PaymentID:   txID.String(),
-			PaymentID_2: templateID.String(),
+			PaymentID:   ptr(txID.String()),
+			PaymentID_2: ptr(templateID.String()),
 			DueAtKey:    dueAtKey,
 		}); err != nil {
 			return err
 		}
 		if err := r.q.DeleteNotificationRekeyConflict(ctx, r.db(ctx), sqlitegen.DeleteNotificationRekeyConflictParams{
-			PaymentID:   txID.String(),
-			PaymentID_2: templateID.String(),
+			PaymentID:   ptr(txID.String()),
+			PaymentID_2: ptr(templateID.String()),
 			DueAtKey:    dueAtKey,
 		}); err != nil {
 			return err
 		}
 		_, err := r.q.RekeyNotification(ctx, r.db(ctx), sqlitegen.RekeyNotificationParams{
-			PaymentID:   txID.String(),
+			PaymentID:   ptr(txID.String()),
 			UpdatedAt:   now.UTC().Truncate(time.Second),
-			PaymentID_2: templateID.String(),
+			PaymentID_2: ptr(templateID.String()),
 			DueAtKey:    dueAtKey,
 		})
 		return err
@@ -393,6 +393,8 @@ func decimalPtr(s *string) *vo.DecimalNumber {
 	return &d
 }
 
+func ptr(s string) *string { return &s }
+
 func hydrateNotification(row sqlitegen.Notification) (*model.Notification, error) {
 	id, err := vo.ParseId(row.ID)
 	if err != nil {
@@ -402,11 +404,14 @@ func hydrateNotification(row sqlitegen.Notification) (*model.Notification, error
 	if err != nil {
 		return nil, err
 	}
-	accountID, err := vo.ParseId(row.AccountID)
+	if row.AccountID == nil || row.PaymentKind == nil || row.PaymentID == nil {
+		return nil, errors.New("notification row without its low balance facts")
+	}
+	accountID, err := vo.ParseId(*row.AccountID)
 	if err != nil {
 		return nil, err
 	}
-	paymentID, err := vo.ParseId(row.PaymentID)
+	paymentID, err := vo.ParseId(*row.PaymentID)
 	if err != nil {
 		return nil, err
 	}
@@ -416,7 +421,7 @@ func hydrateNotification(row sqlitegen.Notification) (*model.Notification, error
 		AccountID:   accountID,
 		Kind:        model.NotificationKind(row.Kind),
 		State:       model.NotificationState(row.State),
-		PaymentKind: model.PaymentKind(row.PaymentKind),
+		PaymentKind: model.PaymentKind(*row.PaymentKind),
 		PaymentID:   paymentID,
 		DueAtKey:    row.DueAtKey,
 		PaymentDate: row.PaymentDate,

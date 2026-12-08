@@ -3,19 +3,19 @@ INSERT INTO notifications (id, user_id, kind, state, account_id, payment_kind, p
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15);
 
 -- name: GetNotification :one
-SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at
+SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at, client_id, approval_id, app_notification_id, app_text, app_path, expires_at
 FROM notifications
 WHERE id = $1;
 
 -- name: ListNotificationsByUser :many
-SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at
+SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at, client_id, approval_id, app_notification_id, app_text, app_path, expires_at
 FROM notifications
 WHERE user_id = $1
 ORDER BY first_seen_at, id;
 
 -- name: ListNotificationsByUserStates :many
 -- states is a JSON array of state names.
-SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at
+SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at, client_id, approval_id, app_notification_id, app_text, app_path, expires_at
 FROM notifications
 WHERE user_id = sqlc.arg(user_id) AND state IN (SELECT jsonb_array_elements_text(CAST(sqlc.arg(states)::text AS jsonb)))
 ORDER BY first_seen_at, id;

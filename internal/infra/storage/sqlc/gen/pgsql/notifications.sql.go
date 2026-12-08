@@ -110,8 +110,8 @@ WHERE notifications.payment_kind = 'transaction' AND notifications.payment_id = 
 `
 
 type DeleteNotificationRekeyConflictParams struct {
-	PaymentID   string
-	PaymentID_2 string
+	PaymentID   *string
+	PaymentID_2 *string
 	DueAtKey    string
 }
 
@@ -131,8 +131,8 @@ WHERE notification_id IN (
 `
 
 type DeleteNotificationRekeyConflictDeliveriesParams struct {
-	PaymentID   string
-	PaymentID_2 string
+	PaymentID   *string
+	PaymentID_2 *string
 	DueAtKey    string
 }
 
@@ -245,7 +245,7 @@ func (q *Queries) FinishNotificationDelivery(ctx context.Context, arg FinishNoti
 }
 
 const getNotification = `-- name: GetNotification :one
-SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at
+SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at, client_id, approval_id, app_notification_id, app_text, app_path, expires_at
 FROM notifications
 WHERE id = $1
 `
@@ -269,6 +269,12 @@ func (q *Queries) GetNotification(ctx context.Context, id string) (Notification,
 		&i.ActivatedAt,
 		&i.ResolvedAt,
 		&i.UpdatedAt,
+		&i.ClientID,
+		&i.ApprovalID,
+		&i.AppNotificationID,
+		&i.AppText,
+		&i.AppPath,
+		&i.ExpiresAt,
 	)
 	return i, err
 }
@@ -335,9 +341,9 @@ type InsertNotificationParams struct {
 	UserID      string
 	Kind        string
 	State       string
-	AccountID   string
-	PaymentKind string
-	PaymentID   string
+	AccountID   *string
+	PaymentKind *string
+	PaymentID   *string
 	DueAtKey    string
 	PaymentDate *time.Time
 	Amount      *string
@@ -493,7 +499,7 @@ func (q *Queries) ListNotificationDeliveries(ctx context.Context, notificationID
 }
 
 const listNotificationsByUser = `-- name: ListNotificationsByUser :many
-SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at
+SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at, client_id, approval_id, app_notification_id, app_text, app_path, expires_at
 FROM notifications
 WHERE user_id = $1
 ORDER BY first_seen_at, id
@@ -524,6 +530,12 @@ func (q *Queries) ListNotificationsByUser(ctx context.Context, userID string) ([
 			&i.ActivatedAt,
 			&i.ResolvedAt,
 			&i.UpdatedAt,
+			&i.ClientID,
+			&i.ApprovalID,
+			&i.AppNotificationID,
+			&i.AppText,
+			&i.AppPath,
+			&i.ExpiresAt,
 		); err != nil {
 			return nil, err
 		}
@@ -539,7 +551,7 @@ func (q *Queries) ListNotificationsByUser(ctx context.Context, userID string) ([
 }
 
 const listNotificationsByUserStates = `-- name: ListNotificationsByUserStates :many
-SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at
+SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at, client_id, approval_id, app_notification_id, app_text, app_path, expires_at
 FROM notifications
 WHERE user_id = $1 AND state IN (SELECT jsonb_array_elements_text(CAST($2::text AS jsonb)))
 ORDER BY first_seen_at, id
@@ -576,6 +588,12 @@ func (q *Queries) ListNotificationsByUserStates(ctx context.Context, arg ListNot
 			&i.ActivatedAt,
 			&i.ResolvedAt,
 			&i.UpdatedAt,
+			&i.ClientID,
+			&i.ApprovalID,
+			&i.AppNotificationID,
+			&i.AppText,
+			&i.AppPath,
+			&i.ExpiresAt,
 		); err != nil {
 			return nil, err
 		}
@@ -633,9 +651,9 @@ WHERE payment_kind = 'recurring' AND payment_id = $3 AND due_at_key = $4
 `
 
 type RekeyNotificationParams struct {
-	PaymentID   string
+	PaymentID   *string
 	UpdatedAt   time.Time
-	PaymentID_2 string
+	PaymentID_2 *string
 	DueAtKey    string
 }
 
@@ -728,9 +746,9 @@ WHERE id = $14
 type UpdateNotificationParams struct {
 	Kind        string
 	State       string
-	AccountID   string
-	PaymentKind string
-	PaymentID   string
+	AccountID   *string
+	PaymentKind *string
+	PaymentID   *string
 	DueAtKey    string
 	PaymentDate *time.Time
 	Amount      *string

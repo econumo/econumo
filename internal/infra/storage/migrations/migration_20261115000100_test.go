@@ -43,7 +43,7 @@ func TestMigration20261115000100ReplacesAnEarlierDebtShape(t *testing.T) {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
-	runAll(t, db)
+	runThrough(t, db, debtsVersion)
 	count := func(q string) int {
 		t.Helper()
 		var n int
