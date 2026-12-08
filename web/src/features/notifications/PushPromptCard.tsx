@@ -58,6 +58,6 @@ export function PushPromptCard() {
   // read once: the flag is set by this very card's first render and must not hide it again
   const [offeredBefore] = useState(isPushOffered)
   // the card reads the push channel from the server: skip it where it could never show
-  const [possible] = useState(() => pushSupport() === 'supported' && Notification.permission === 'default')
+  const [possible] = useState(() => pushSupport() === 'supported' && typeof Notification !== 'undefined' && Notification.permission === 'default')
   return offeredBefore || !possible ? null : <Card />
 }
