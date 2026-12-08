@@ -67,7 +67,7 @@ func (q *Queries) ClaimNotificationDelivery(ctx context.Context, arg ClaimNotifi
 const clearExpiredNotificationFacts = `-- name: ClearExpiredNotificationFacts :exec
 UPDATE notifications
 SET amount = NULL, needed = NULL, payment_date = NULL, updated_at = ?
-WHERE payment_date IS NOT NULL AND payment_date < ?
+WHERE kind = 'low_balance' AND payment_date IS NOT NULL AND payment_date < ?
 `
 
 type ClearExpiredNotificationFactsParams struct {
@@ -82,7 +82,7 @@ func (q *Queries) ClearExpiredNotificationFacts(ctx context.Context, arg ClearEx
 
 const deleteExpiredNotificationDeliveries = `-- name: DeleteExpiredNotificationDeliveries :exec
 DELETE FROM notification_deliveries
-WHERE notification_id IN (SELECT id FROM notifications WHERE payment_date IS NOT NULL AND payment_date < ?)
+WHERE notification_id IN (SELECT id FROM notifications WHERE kind = 'low_balance' AND payment_date IS NOT NULL AND payment_date < ?)
 `
 
 // Run before ClearExpiredNotificationFacts: it selects by payment_date.
@@ -92,7 +92,7 @@ func (q *Queries) DeleteExpiredNotificationDeliveries(ctx context.Context, payme
 }
 
 const deleteNotificationCandidate = `-- name: DeleteNotificationCandidate :execrows
-DELETE FROM notifications WHERE id = ? AND state = 'candidate'
+DELETE FROM notifications WHERE id = ? AND kind = 'low_balance' AND state = 'candidate'
 `
 
 func (q *Queries) DeleteNotificationCandidate(ctx context.Context, id string) (int64, error) {
@@ -105,8 +105,8 @@ func (q *Queries) DeleteNotificationCandidate(ctx context.Context, id string) (i
 
 const deleteNotificationRekeyConflict = `-- name: DeleteNotificationRekeyConflict :exec
 DELETE FROM notifications
-WHERE notifications.payment_kind = 'transaction' AND notifications.payment_id = ? AND notifications.due_at_key = ''
-  AND EXISTS (SELECT 1 FROM notifications r WHERE r.user_id = notifications.user_id AND r.payment_kind = 'recurring' AND r.payment_id = ? AND r.due_at_key = ?)
+WHERE notifications.kind = 'low_balance' AND notifications.payment_kind = 'transaction' AND notifications.payment_id = ? AND notifications.due_at_key = ''
+  AND EXISTS (SELECT 1 FROM notifications r WHERE r.user_id = notifications.user_id AND r.kind = 'low_balance' AND r.payment_kind = 'recurring' AND r.payment_id = ? AND r.due_at_key = ?)
 `
 
 type DeleteNotificationRekeyConflictParams struct {
@@ -126,8 +126,8 @@ const deleteNotificationRekeyConflictDeliveries = `-- name: DeleteNotificationRe
 DELETE FROM notification_deliveries
 WHERE notification_id IN (
   SELECT n.id FROM notifications n
-  WHERE n.payment_kind = 'transaction' AND n.payment_id = ? AND n.due_at_key = ''
-    AND EXISTS (SELECT 1 FROM notifications r WHERE r.user_id = n.user_id AND r.payment_kind = 'recurring' AND r.payment_id = ? AND r.due_at_key = ?))
+  WHERE n.kind = 'low_balance' AND n.payment_kind = 'transaction' AND n.payment_id = ? AND n.due_at_key = ''
+    AND EXISTS (SELECT 1 FROM notifications r WHERE r.user_id = n.user_id AND r.kind = 'low_balance' AND r.payment_kind = 'recurring' AND r.payment_id = ? AND r.due_at_key = ?))
 `
 
 type DeleteNotificationRekeyConflictDeliveriesParams struct {
@@ -146,8 +146,9 @@ const deleteOrphanNotificationDeliveries = `-- name: DeleteOrphanNotificationDel
 DELETE FROM notification_deliveries
 WHERE notification_id IN (
   SELECT n.id FROM notifications n
-  WHERE (n.payment_kind = 'transaction' AND NOT EXISTS (SELECT 1 FROM transactions t WHERE t.id = n.payment_id))
-     OR (n.payment_kind = 'recurring' AND NOT EXISTS (SELECT 1 FROM recurring_transactions r WHERE r.id = n.payment_id)))
+  WHERE n.kind = 'low_balance'
+    AND ((n.payment_kind = 'transaction' AND NOT EXISTS (SELECT 1 FROM transactions t WHERE t.id = n.payment_id))
+      OR (n.payment_kind = 'recurring' AND NOT EXISTS (SELECT 1 FROM recurring_transactions r WHERE r.id = n.payment_id))))
 `
 
 func (q *Queries) DeleteOrphanNotificationDeliveries(ctx context.Context) error {
@@ -157,8 +158,9 @@ func (q *Queries) DeleteOrphanNotificationDeliveries(ctx context.Context) error 
 
 const deleteOrphanNotifications = `-- name: DeleteOrphanNotifications :exec
 DELETE FROM notifications
-WHERE (payment_kind = 'transaction' AND NOT EXISTS (SELECT 1 FROM transactions t WHERE t.id = notifications.payment_id))
-   OR (payment_kind = 'recurring' AND NOT EXISTS (SELECT 1 FROM recurring_transactions r WHERE r.id = notifications.payment_id))
+WHERE notifications.kind = 'low_balance'
+  AND ((notifications.payment_kind = 'transaction' AND NOT EXISTS (SELECT 1 FROM transactions t WHERE t.id = notifications.payment_id))
+    OR (notifications.payment_kind = 'recurring' AND NOT EXISTS (SELECT 1 FROM recurring_transactions r WHERE r.id = notifications.payment_id)))
 `
 
 func (q *Queries) DeleteOrphanNotifications(ctx context.Context) error {
@@ -167,12 +169,30 @@ func (q *Queries) DeleteOrphanNotifications(ctx context.Context) error {
 }
 
 const deleteStaleNotificationCandidates = `-- name: DeleteStaleNotificationCandidates :exec
-DELETE FROM notifications WHERE state = 'candidate' AND first_seen_at < ?
+DELETE FROM notifications WHERE kind = 'low_balance' AND state = 'candidate' AND first_seen_at < ?
 `
 
 func (q *Queries) DeleteStaleNotificationCandidates(ctx context.Context, firstSeenAt time.Time) error {
 	_, err := q.db.ExecContext(ctx, deleteStaleNotificationCandidates, firstSeenAt)
 	return err
+}
+
+const dismissNotification = `-- name: DismissNotification :execrows
+UPDATE notifications SET state = 'dismissed', updated_at = ? WHERE id = ?
+`
+
+type DismissNotificationParams struct {
+	UpdatedAt time.Time
+	ID        string
+}
+
+// Any kind: only the state and its time are written.
+func (q *Queries) DismissNotification(ctx context.Context, arg DismissNotificationParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, dismissNotification, arg.UpdatedAt, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const expireNotificationClaims = `-- name: ExpireNotificationClaims :exec
@@ -333,13 +353,12 @@ func (q *Queries) HoldNotificationDelivery(ctx context.Context, arg HoldNotifica
 
 const insertNotification = `-- name: InsertNotification :exec
 INSERT INTO notifications (id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+VALUES (?, ?, 'low_balance', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type InsertNotificationParams struct {
 	ID          string
 	UserID      string
-	Kind        string
 	State       string
 	AccountID   *string
 	PaymentKind *string
@@ -358,7 +377,6 @@ func (q *Queries) InsertNotification(ctx context.Context, arg InsertNotification
 	_, err := q.db.ExecContext(ctx, insertNotification,
 		arg.ID,
 		arg.UserID,
-		arg.Kind,
 		arg.State,
 		arg.AccountID,
 		arg.PaymentKind,
@@ -501,7 +519,7 @@ func (q *Queries) ListNotificationDeliveries(ctx context.Context, notificationID
 const listNotificationsByUser = `-- name: ListNotificationsByUser :many
 SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at, client_id, approval_id, app_notification_id, app_text, app_path, expires_at
 FROM notifications
-WHERE user_id = ?
+WHERE user_id = ? AND kind = 'low_balance'
 ORDER BY first_seen_at, id
 `
 
@@ -553,7 +571,7 @@ func (q *Queries) ListNotificationsByUser(ctx context.Context, userID string) ([
 const listNotificationsByUserStates = `-- name: ListNotificationsByUserStates :many
 SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at, client_id, approval_id, app_notification_id, app_text, app_path, expires_at
 FROM notifications
-WHERE user_id = ?1 AND state IN (SELECT j.value FROM (SELECT CAST(?2 AS TEXT) AS s) w, json_each(w.s) j)
+WHERE user_id = ?1 AND kind = 'low_balance' AND state IN (SELECT j.value FROM (SELECT CAST(?2 AS TEXT) AS s) w, json_each(w.s) j)
 ORDER BY first_seen_at, id
 `
 
@@ -609,7 +627,7 @@ func (q *Queries) ListNotificationsByUserStates(ctx context.Context, arg ListNot
 }
 
 const listUserIDsWithOpenNotifications = `-- name: ListUserIDsWithOpenNotifications :many
-SELECT DISTINCT user_id FROM notifications WHERE state IN ('candidate', 'active') ORDER BY user_id
+SELECT DISTINCT user_id FROM notifications WHERE kind = 'low_balance' AND state IN ('candidate', 'active') ORDER BY user_id
 `
 
 func (q *Queries) ListUserIDsWithOpenNotifications(ctx context.Context) ([]string, error) {
@@ -647,7 +665,7 @@ func (q *Queries) LockNotificationRow(ctx context.Context, id string) error {
 const rekeyNotification = `-- name: RekeyNotification :execrows
 UPDATE notifications
 SET payment_kind = 'transaction', payment_id = ?, due_at_key = '', updated_at = ?
-WHERE payment_kind = 'recurring' AND payment_id = ? AND due_at_key = ?
+WHERE kind = 'low_balance' AND payment_kind = 'recurring' AND payment_id = ? AND due_at_key = ?
 `
 
 type RekeyNotificationParams struct {
@@ -739,12 +757,11 @@ func (q *Queries) SkipPendingDeliveriesForUserDestinations(ctx context.Context, 
 
 const updateNotification = `-- name: UpdateNotification :execrows
 UPDATE notifications
-SET kind = ?, state = ?, account_id = ?, payment_kind = ?, payment_id = ?, due_at_key = ?, payment_date = ?, amount = ?, needed = ?, first_seen_at = ?, activated_at = ?, resolved_at = ?, updated_at = ?
-WHERE id = ?
+SET state = ?, account_id = ?, payment_kind = ?, payment_id = ?, due_at_key = ?, payment_date = ?, amount = ?, needed = ?, first_seen_at = ?, activated_at = ?, resolved_at = ?, updated_at = ?
+WHERE id = ? AND kind = 'low_balance'
 `
 
 type UpdateNotificationParams struct {
-	Kind        string
 	State       string
 	AccountID   *string
 	PaymentKind *string
@@ -762,7 +779,6 @@ type UpdateNotificationParams struct {
 
 func (q *Queries) UpdateNotification(ctx context.Context, arg UpdateNotificationParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, updateNotification,
-		arg.Kind,
 		arg.State,
 		arg.AccountID,
 		arg.PaymentKind,

@@ -164,9 +164,7 @@ func (s *Service) Dismiss(ctx context.Context, userID vo.Id, req model.DismissNo
 		if n.State == model.NotificationDismissed {
 			return nil
 		}
-		n.State = model.NotificationDismissed
-		n.UpdatedAt = s.clock.Now().UTC().Truncate(time.Second)
-		return s.repo.SaveLowBalance(ctx, n)
+		return s.repo.Dismiss(ctx, id, s.clock.Now())
 	})
 	if err != nil {
 		return nil, err

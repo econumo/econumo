@@ -146,6 +146,8 @@ type Querier interface {
 	// Password-reset request queries (users_password_requests). See the sqlite
 	// sibling for the flow; expiry is compared in the app layer, not SQL.
 	DeleteUserPasswordRequestsByUser(ctx context.Context, userID string) error
+	// Any kind: only the state and its time are written.
+	DismissNotification(ctx context.Context, arg DismissNotificationParams) (int64, error)
 	ExistsUserByEmail(ctx context.Context, arg ExistsUserByEmailParams) (bool, error)
 	// The process that held the claim may have sent the message.
 	ExpireNotificationClaims(ctx context.Context, claimUntil *time.Time) error

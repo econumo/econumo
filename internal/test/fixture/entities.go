@@ -849,6 +849,42 @@ func (b *Builder) OAuthGrant(g OAuthGrant) string {
 	return id
 }
 
+// AppNotification seeds one notifications row of kind 'app'; the user's
+// install of the client must exist. No production code writes such a row yet.
+type AppNotification struct {
+	ID, UserID, ClientID, ApprovalID string    // ID "" = a new id
+	State                            string    // "" = "active"
+	Key, Text                        string    // "" = "k1", "Hello"
+	FirstSeenAt, ExpiresAt           time.Time // zero = the builder's now, now + 7 days
+}
+
+func (b *Builder) AppNotification(n AppNotification) string {
+	b.t.Helper()
+	id := b.orNewID(n.ID)
+	now := b.now()
+	state, key, text := n.State, n.Key, n.Text
+	if state == "" {
+		state = "active"
+	}
+	if key == "" {
+		key = "k1"
+	}
+	if text == "" {
+		text = "Hello"
+	}
+	seen, expires := n.FirstSeenAt, n.ExpiresAt
+	if seen.IsZero() {
+		seen = now
+	}
+	if expires.IsZero() {
+		expires = now.AddDate(0, 0, 7)
+	}
+	b.insert(`INSERT INTO notifications (id, user_id, kind, state, client_id, approval_id, app_notification_id, app_text, expires_at,
+		first_seen_at, activated_at, updated_at) VALUES (?, ?, 'app', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		id, n.UserID, state, n.ClientID, n.ApprovalID, key, text, expires, seen, seen, seen)
+	return id
+}
+
 // nullable returns nil for an empty string (-> SQL NULL), else the string.
 func nullable(s string) any {
 	if s == "" {

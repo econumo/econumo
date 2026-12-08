@@ -63,10 +63,12 @@ func DefaultNotifySettings() NotifySettings {
 	return NotifySettings{LowBalance: true, Inbox: true, From: NotifyFromDef, To: NotifyToDef}
 }
 
-// Notification is one warning identity. DueAtKey is the recurring template's
-// due date (Y-m-d) and "" for a transaction, so the identity is never NULL.
-// Amount, Needed and PaymentDate are cleared by retention while the identity
-// row stays.
+// Notification is one notification of any kind. AccountID, PaymentKind,
+// PaymentID, DueAtKey, PaymentDate, Amount and Needed are the low balance
+// facts and stay zero for a row of another kind. DueAtKey is the recurring
+// template's due date (Y-m-d) and "" for a transaction, so the identity is
+// never NULL. Amount, Needed and PaymentDate are cleared by retention while
+// the identity row stays.
 type Notification struct {
 	ID, UserID, AccountID vo.Id
 	Kind                  NotificationKind

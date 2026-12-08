@@ -168,6 +168,8 @@ type Querier interface {
 	// it. Expiry is compared in the app layer (Go time.Time), not in SQL, to avoid
 	// engine date-format differences.
 	DeleteUserPasswordRequestsByUser(ctx context.Context, userID string) error
+	// Any kind: only the state and its time are written.
+	DismissNotification(ctx context.Context, arg DismissNotificationParams) (int64, error)
 	ExistsUserByEmail(ctx context.Context, arg ExistsUserByEmailParams) (int64, error)
 	// The process that held the claim may have sent the message.
 	ExpireNotificationClaims(ctx context.Context, claimUntil *time.Time) error

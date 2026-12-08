@@ -50,6 +50,10 @@ func (pgsqlQuerier) UpdateNotification(ctx context.Context, db backend.DBTX, p s
 	return pgsqlgen.New(db).UpdateNotification(ctx, pgsqlgen.UpdateNotificationParams(p))
 }
 
+func (pgsqlQuerier) DismissNotification(ctx context.Context, db backend.DBTX, p sqlitegen.DismissNotificationParams) (int64, error) {
+	return pgsqlgen.New(db).DismissNotification(ctx, pgsqlgen.DismissNotificationParams(p))
+}
+
 func (pgsqlQuerier) LockNotificationRow(ctx context.Context, db backend.DBTX, v string) error {
 	return pgsqlgen.New(db).LockNotificationRow(ctx, v)
 }

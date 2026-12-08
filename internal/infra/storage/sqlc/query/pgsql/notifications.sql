@@ -1,6 +1,6 @@
 -- name: InsertNotification :exec
 INSERT INTO notifications (id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15);
+VALUES ($1, $2, 'low_balance', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14);
 
 -- name: GetNotification :one
 SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at, client_id, approval_id, app_notification_id, app_text, app_path, expires_at
@@ -10,20 +10,24 @@ WHERE id = $1;
 -- name: ListNotificationsByUser :many
 SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at, client_id, approval_id, app_notification_id, app_text, app_path, expires_at
 FROM notifications
-WHERE user_id = $1
+WHERE user_id = $1 AND kind = 'low_balance'
 ORDER BY first_seen_at, id;
 
 -- name: ListNotificationsByUserStates :many
 -- states is a JSON array of state names.
 SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at, client_id, approval_id, app_notification_id, app_text, app_path, expires_at
 FROM notifications
-WHERE user_id = sqlc.arg(user_id) AND state IN (SELECT jsonb_array_elements_text(CAST(sqlc.arg(states)::text AS jsonb)))
+WHERE user_id = sqlc.arg(user_id) AND kind = 'low_balance' AND state IN (SELECT jsonb_array_elements_text(CAST(sqlc.arg(states)::text AS jsonb)))
 ORDER BY first_seen_at, id;
 
 -- name: UpdateNotification :execrows
 UPDATE notifications
-SET kind = $1, state = $2, account_id = $3, payment_kind = $4, payment_id = $5, due_at_key = $6, payment_date = $7, amount = $8, needed = $9, first_seen_at = $10, activated_at = $11, resolved_at = $12, updated_at = $13
-WHERE id = $14;
+SET state = $1, account_id = $2, payment_kind = $3, payment_id = $4, due_at_key = $5, payment_date = $6, amount = $7, needed = $8, first_seen_at = $9, activated_at = $10, resolved_at = $11, updated_at = $12
+WHERE id = $13 AND kind = 'low_balance';
+
+-- name: DismissNotification :execrows
+-- Any kind: only the state and its time are written.
+UPDATE notifications SET state = 'dismissed', updated_at = $1 WHERE id = $2;
 
 -- name: LockNotificationRow :exec
 SELECT id FROM notifications WHERE id = $1 FOR UPDATE;
@@ -33,47 +37,49 @@ SELECT id FROM notifications WHERE id = $1 FOR UPDATE;
 -- and deliveries and only changes identity.
 UPDATE notifications
 SET payment_kind = 'transaction', payment_id = $1, due_at_key = '', updated_at = $2
-WHERE payment_kind = 'recurring' AND payment_id = $3 AND due_at_key = $4;
+WHERE kind = 'low_balance' AND payment_kind = 'recurring' AND payment_id = $3 AND due_at_key = $4;
 
 -- name: DeleteNotificationRekeyConflictDeliveries :exec
 -- Deliveries go before their notification, the dispatcher's lock order.
 DELETE FROM notification_deliveries
 WHERE notification_id IN (
   SELECT n.id FROM notifications n
-  WHERE n.payment_kind = 'transaction' AND n.payment_id = $1 AND n.due_at_key = ''
-    AND EXISTS (SELECT 1 FROM notifications r WHERE r.user_id = n.user_id AND r.payment_kind = 'recurring' AND r.payment_id = $2 AND r.due_at_key = $3));
+  WHERE n.kind = 'low_balance' AND n.payment_kind = 'transaction' AND n.payment_id = $1 AND n.due_at_key = ''
+    AND EXISTS (SELECT 1 FROM notifications r WHERE r.user_id = n.user_id AND r.kind = 'low_balance' AND r.payment_kind = 'recurring' AND r.payment_id = $2 AND r.due_at_key = $3));
 
 -- name: DeleteNotificationRekeyConflict :exec
 -- A row already keyed by the transaction yields to the recurring row being
 -- rekeyed onto it: the recurring row carries the delivery and dismissal history.
 DELETE FROM notifications
-WHERE notifications.payment_kind = 'transaction' AND notifications.payment_id = $1 AND notifications.due_at_key = ''
-  AND EXISTS (SELECT 1 FROM notifications r WHERE r.user_id = notifications.user_id AND r.payment_kind = 'recurring' AND r.payment_id = $2 AND r.due_at_key = $3);
+WHERE notifications.kind = 'low_balance' AND notifications.payment_kind = 'transaction' AND notifications.payment_id = $1 AND notifications.due_at_key = ''
+  AND EXISTS (SELECT 1 FROM notifications r WHERE r.user_id = notifications.user_id AND r.kind = 'low_balance' AND r.payment_kind = 'recurring' AND r.payment_id = $2 AND r.due_at_key = $3);
 
 -- name: DeleteStaleNotificationCandidates :exec
-DELETE FROM notifications WHERE state = 'candidate' AND first_seen_at < $1;
+DELETE FROM notifications WHERE kind = 'low_balance' AND state = 'candidate' AND first_seen_at < $1;
 
 -- name: DeleteOrphanNotificationDeliveries :exec
 DELETE FROM notification_deliveries
 WHERE notification_id IN (
   SELECT n.id FROM notifications n
-  WHERE (n.payment_kind = 'transaction' AND NOT EXISTS (SELECT 1 FROM transactions t WHERE t.id = n.payment_id))
-     OR (n.payment_kind = 'recurring' AND NOT EXISTS (SELECT 1 FROM recurring_transactions r WHERE r.id = n.payment_id)));
+  WHERE n.kind = 'low_balance'
+    AND ((n.payment_kind = 'transaction' AND NOT EXISTS (SELECT 1 FROM transactions t WHERE t.id = n.payment_id))
+      OR (n.payment_kind = 'recurring' AND NOT EXISTS (SELECT 1 FROM recurring_transactions r WHERE r.id = n.payment_id))));
 
 -- name: DeleteOrphanNotifications :exec
 DELETE FROM notifications
-WHERE (payment_kind = 'transaction' AND NOT EXISTS (SELECT 1 FROM transactions t WHERE t.id = notifications.payment_id))
-   OR (payment_kind = 'recurring' AND NOT EXISTS (SELECT 1 FROM recurring_transactions r WHERE r.id = notifications.payment_id));
+WHERE notifications.kind = 'low_balance'
+  AND ((notifications.payment_kind = 'transaction' AND NOT EXISTS (SELECT 1 FROM transactions t WHERE t.id = notifications.payment_id))
+    OR (notifications.payment_kind = 'recurring' AND NOT EXISTS (SELECT 1 FROM recurring_transactions r WHERE r.id = notifications.payment_id)));
 
 -- name: DeleteExpiredNotificationDeliveries :exec
 -- Run before ClearExpiredNotificationFacts: it selects by payment_date.
 DELETE FROM notification_deliveries
-WHERE notification_id IN (SELECT id FROM notifications WHERE payment_date IS NOT NULL AND payment_date < $1);
+WHERE notification_id IN (SELECT id FROM notifications WHERE kind = 'low_balance' AND payment_date IS NOT NULL AND payment_date < $1);
 
 -- name: ClearExpiredNotificationFacts :exec
 UPDATE notifications
 SET amount = NULL, needed = NULL, payment_date = NULL, updated_at = $1
-WHERE payment_date IS NOT NULL AND payment_date < $2;
+WHERE kind = 'low_balance' AND payment_date IS NOT NULL AND payment_date < $2;
 
 -- name: InsertNotificationDelivery :exec
 INSERT INTO notification_deliveries (notification_id, destination_id, provider, status, attempts, next_attempt_at, claim_id, claim_until, error_kind, sent_at)
@@ -150,7 +156,7 @@ SET expires_at = expires_at
 WHERE id = 1 AND owner = $1 AND generation = $2 AND expires_at > $3;
 
 -- name: DeleteNotificationCandidate :execrows
-DELETE FROM notifications WHERE id = $1 AND state = 'candidate';
+DELETE FROM notifications WHERE id = $1 AND kind = 'low_balance' AND state = 'candidate';
 
 -- name: ListUserIDsWithOpenNotifications :many
-SELECT DISTINCT user_id FROM notifications WHERE state IN ('candidate', 'active') ORDER BY user_id;
+SELECT DISTINCT user_id FROM notifications WHERE kind = 'low_balance' AND state IN ('candidate', 'active') ORDER BY user_id;

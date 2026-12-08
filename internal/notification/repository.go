@@ -11,9 +11,16 @@ import (
 
 const LeaseDuration = 2 * time.Minute
 
+// ErrNotLowBalance: a low balance write was given a row of another kind.
+var ErrNotLowBalance = errors.New("notification is not a low balance warning")
+
 type Repository interface {
-	ListLowBalance(ctx context.Context, userID vo.Id, states ...model.NotificationState) ([]*model.Notification, error)
+	// Get reads a row of any kind: the common fields always, the facts of a
+	// kind this build knows.
 	Get(ctx context.Context, id vo.Id) (*model.Notification, error)
+	// Dismiss marks a row of any kind dismissed; not-found when it is gone.
+	Dismiss(ctx context.Context, id vo.Id, now time.Time) error
+	ListLowBalance(ctx context.Context, userID vo.Id, states ...model.NotificationState) ([]*model.Notification, error)
 	InsertLowBalance(ctx context.Context, n *model.Notification) error
 	SaveLowBalance(ctx context.Context, n *model.Notification) error
 	// DeleteLowBalanceCandidate removes the row only while it is still a candidate.

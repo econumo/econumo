@@ -28,6 +28,7 @@ type querier interface {
 	ListNotificationsByUser(ctx context.Context, db backend.DBTX, v string) ([]sqlitegen.Notification, error)
 	ListNotificationsByUserStates(ctx context.Context, db backend.DBTX, p sqlitegen.ListNotificationsByUserStatesParams) ([]sqlitegen.Notification, error)
 	UpdateNotification(ctx context.Context, db backend.DBTX, p sqlitegen.UpdateNotificationParams) (int64, error)
+	DismissNotification(ctx context.Context, db backend.DBTX, p sqlitegen.DismissNotificationParams) (int64, error)
 	LockNotificationRow(ctx context.Context, db backend.DBTX, v string) error
 	DeleteNotificationRekeyConflictDeliveries(ctx context.Context, db backend.DBTX, p sqlitegen.DeleteNotificationRekeyConflictDeliveriesParams) error
 	DeleteNotificationRekeyConflict(ctx context.Context, db backend.DBTX, p sqlitegen.DeleteNotificationRekeyConflictParams) error
@@ -150,10 +151,12 @@ func (r *Repo) Get(ctx context.Context, id vo.Id) (*model.Notification, error) {
 }
 
 func (r *Repo) InsertLowBalance(ctx context.Context, n *model.Notification) error {
+	if n.Kind != model.NotificationKindLowBalance {
+		return notification.ErrNotLowBalance
+	}
 	return r.q.InsertNotification(ctx, r.db(ctx), sqlitegen.InsertNotificationParams{
 		ID:          n.ID.String(),
 		UserID:      n.UserID.String(),
-		Kind:        string(n.Kind),
 		State:       string(n.State),
 		AccountID:   ptr(n.AccountID.String()),
 		PaymentKind: ptr(string(n.PaymentKind)),
@@ -170,8 +173,10 @@ func (r *Repo) InsertLowBalance(ctx context.Context, n *model.Notification) erro
 }
 
 func (r *Repo) SaveLowBalance(ctx context.Context, n *model.Notification) error {
+	if n.Kind != model.NotificationKindLowBalance {
+		return notification.ErrNotLowBalance
+	}
 	affected, err := r.q.UpdateNotification(ctx, r.db(ctx), sqlitegen.UpdateNotificationParams{
-		Kind:        string(n.Kind),
 		State:       string(n.State),
 		AccountID:   ptr(n.AccountID.String()),
 		PaymentKind: ptr(string(n.PaymentKind)),
@@ -185,6 +190,20 @@ func (r *Repo) SaveLowBalance(ctx context.Context, n *model.Notification) error 
 		ResolvedAt:  n.ResolvedAt,
 		UpdatedAt:   n.UpdatedAt,
 		ID:          n.ID.String(),
+	})
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return errs.NewNotFound("Notification not found")
+	}
+	return nil
+}
+
+func (r *Repo) Dismiss(ctx context.Context, id vo.Id, now time.Time) error {
+	affected, err := r.q.DismissNotification(ctx, r.db(ctx), sqlitegen.DismissNotificationParams{
+		UpdatedAt: now.UTC().Truncate(time.Second),
+		ID:        id.String(),
 	})
 	if err != nil {
 		return err
@@ -404,34 +423,34 @@ func hydrateNotification(row sqlitegen.Notification) (*model.Notification, error
 	if err != nil {
 		return nil, err
 	}
-	if row.AccountID == nil || row.PaymentKind == nil || row.PaymentID == nil {
-		return nil, errors.New("notification row without its low balance facts")
-	}
-	accountID, err := vo.ParseId(*row.AccountID)
-	if err != nil {
-		return nil, err
-	}
-	paymentID, err := vo.ParseId(*row.PaymentID)
-	if err != nil {
-		return nil, err
-	}
-	return &model.Notification{
+	n := &model.Notification{
 		ID:          id,
 		UserID:      userID,
-		AccountID:   accountID,
 		Kind:        model.NotificationKind(row.Kind),
 		State:       model.NotificationState(row.State),
-		PaymentKind: model.PaymentKind(*row.PaymentKind),
-		PaymentID:   paymentID,
-		DueAtKey:    row.DueAtKey,
-		PaymentDate: row.PaymentDate,
-		Amount:      decimalPtr(row.Amount),
-		Needed:      decimalPtr(row.Needed),
 		FirstSeenAt: row.FirstSeenAt,
 		ActivatedAt: row.ActivatedAt,
 		ResolvedAt:  row.ResolvedAt,
 		UpdatedAt:   row.UpdatedAt,
-	}, nil
+	}
+	if n.Kind != model.NotificationKindLowBalance {
+		return n, nil
+	}
+	if row.AccountID == nil || row.PaymentKind == nil || row.PaymentID == nil {
+		return nil, errors.New("notification row without its low balance facts")
+	}
+	if n.AccountID, err = vo.ParseId(*row.AccountID); err != nil {
+		return nil, err
+	}
+	if n.PaymentID, err = vo.ParseId(*row.PaymentID); err != nil {
+		return nil, err
+	}
+	n.PaymentKind = model.PaymentKind(*row.PaymentKind)
+	n.DueAtKey = row.DueAtKey
+	n.PaymentDate = row.PaymentDate
+	n.Amount = decimalPtr(row.Amount)
+	n.Needed = decimalPtr(row.Needed)
+	return n, nil
 }
 
 func hydrateDelivery(row sqlitegen.NotificationDelivery) (model.Delivery, error) {

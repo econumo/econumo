@@ -32,6 +32,10 @@ func (sqliteQuerier) UpdateNotification(ctx context.Context, db backend.DBTX, p 
 	return sqlitegen.New(db).UpdateNotification(ctx, p)
 }
 
+func (sqliteQuerier) DismissNotification(ctx context.Context, db backend.DBTX, p sqlitegen.DismissNotificationParams) (int64, error) {
+	return sqlitegen.New(db).DismissNotification(ctx, p)
+}
+
 func (sqliteQuerier) LockNotificationRow(ctx context.Context, db backend.DBTX, v string) error {
 	return sqlitegen.New(db).LockNotificationRow(ctx, v)
 }
