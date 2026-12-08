@@ -43,7 +43,8 @@ type ActivityRecorder struct {
 	failWarned   bool
 	failWarnedAt time.Time
 
-	flushMu sync.Mutex
+	flushMu   sync.Mutex
+	heldFolds []model.AppActivityRow
 }
 
 type queuedActivity struct {
@@ -198,8 +199,10 @@ func (r *ActivityRecorder) flushAll(parent context.Context) {
 	r.warnDropped(r.clk.Now().UTC())
 }
 
+// takeBatch returns at most BatchSize rows. Folded rows that did not fit wait
+// in heldFolds and lead the next batch, so a busy queue never starves them.
 func (r *ActivityRecorder) takeBatch() []model.AppActivityRow {
-	var rows []model.AppActivityRow
+	rows := r.takeHeldFolds(r.opts.BatchSize)
 take:
 	for len(rows) < r.opts.BatchSize {
 		select {
@@ -213,23 +216,41 @@ take:
 			break take
 		}
 	}
-	folds := r.swapFolds()
+	if len(r.heldFolds) == 0 && len(rows) < r.opts.BatchSize {
+		r.heldFolds = foldRows(r.swapFolds())
+		rows = append(rows, r.takeHeldFolds(r.opts.BatchSize-len(rows))...)
+	}
+	for i := range rows {
+		rows[i].ID = vo.NewId()
+	}
+	return rows
+}
+
+func (r *ActivityRecorder) takeHeldFolds(limit int) []model.AppActivityRow {
+	n := min(limit, len(r.heldFolds))
+	if n == 0 {
+		return nil
+	}
+	rows := slices.Clone(r.heldFolds[:n])
+	r.heldFolds = r.heldFolds[n:]
+	return rows
+}
+
+func foldRows(folds map[string]foldedActivity) []model.AppActivityRow {
 	keys := make([]string, 0, len(folds))
 	for k := range folds {
 		keys = append(keys, k)
 	}
 	slices.Sort(keys)
+	rows := make([]model.AppActivityRow, 0, len(keys))
+	g := activity.Generic(activity.KindRead)
 	for _, k := range keys {
 		f := folds[k]
-		g := activity.Generic(activity.KindRead)
 		rows = append(rows, model.AppActivityRow{
 			UserID: f.attr.UserID, ClientID: f.attr.ClientID, GrantID: f.attr.GrantID, AppName: f.attr.AppName,
 			Subject: g.Subject, Verb: g.Verb, Kind: g.Kind, Outcome: activity.OutcomeRefused, Count: f.count,
 			FoldKey: k, OccurredAt: f.minute,
 		})
-	}
-	for i := range rows {
-		rows[i].ID = vo.NewId()
 	}
 	return rows
 }
@@ -259,6 +280,10 @@ drain:
 	for _, f := range r.swapFolds() {
 		n += f.count
 	}
+	for _, row := range r.heldFolds {
+		n += row.Count
+	}
+	r.heldFolds = nil
 	if n > 0 {
 		r.dropMu.Lock()
 		r.dropped += n

@@ -36,7 +36,8 @@ function AppActivity() {
   const online = useOnline()
   const sessionChanged = useSessionChangedSinceMount()
   const [params, setParams] = useSearchParams()
-  const appId = params.get('app') || undefined
+  // The server reads an id in any letter case; the options carry the canonical one.
+  const appId = params.get('app')?.toLowerCase() || undefined
   const query = useAppActivity({ appId, surface: 'page' })
   // Every filter has its own query, so its options are missing until it loads;
   // the last ones known keep the select readable meanwhile.

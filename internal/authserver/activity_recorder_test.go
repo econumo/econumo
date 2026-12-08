@@ -320,6 +320,35 @@ func TestRecorder_FoldMapFullDropsNewKeys(t *testing.T) {
 	}
 }
 
+func TestRecorder_FoldRowsStayWithinTheBatchSize(t *testing.T) {
+	repo := &fakeActivityRepo{}
+	r, _, warns := newTestRecorder(t, repo, ActivityRecorderOptions{BatchSize: 2})
+	r.Record(writeEvent(recGrantG))
+	for _, g := range []vo.Id{recGrantG, recGrantH, recGrantI} {
+		r.Record(foldedEvent(g))
+		r.Record(foldedEvent(g))
+	}
+	flush(t, r)
+	calls, _, _ := repo.snapshot()
+	if len(calls) != 2 || len(calls[0]) != 2 || len(calls[1]) != 2 {
+		t.Fatalf("calls = %v, want two calls of 2 rows", calls)
+	}
+	folded := 0
+	for _, call := range calls {
+		for _, row := range call {
+			if row.FoldKey != "" {
+				folded += row.Count
+			}
+		}
+	}
+	if folded != 6 {
+		t.Fatalf("folded count = %d, want 6", folded)
+	}
+	if n := droppedTotal(r, warns); n != 0 {
+		t.Fatalf("dropped = %d, want 0", n)
+	}
+}
+
 func TestRecorder_FullQueueDropsAndWarnsOncePerMinute(t *testing.T) {
 	repo := &fakeActivityRepo{}
 	r, clk, warns := newTestRecorder(t, repo, ActivityRecorderOptions{QueueSize: 1})

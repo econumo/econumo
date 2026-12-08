@@ -76,6 +76,13 @@ it('filters by the app in the URL and offers All apps plus the apps with history
   expect(options.map((o) => o.textContent)).toEqual(['All apps', 'Notes', 'Notes', 'Planner'])
 })
 
+it('an app id in capitals selects the same app', async () => {
+  renderPage(`/settings/apps/activity?app=${OTHER.toUpperCase()}`)
+  expect(await screen.findByText('Transaction: deleted')).toBeInTheDocument()
+  expect(list).toHaveBeenCalledWith({ appId: OTHER, cursor: undefined })
+  expect(screen.getByRole('combobox', { name: 'App' })).toHaveTextContent('Planner')
+})
+
 it('asks without a filter when the URL has none', async () => {
   renderPage('/settings/apps/activity')
   expect(await screen.findByText('Transaction: added')).toBeInTheDocument()
