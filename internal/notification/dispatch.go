@@ -405,6 +405,18 @@ type dispatchSnapshot struct {
 	key               identity
 	view              recipientView
 	uncovered         []Uncovered
+	// projected says the account was projected; kind and limit are the ones
+	// that projection used.
+	projected bool
+	kind      model.AccountKind
+	limit     *vo.DecimalNumber
+}
+
+func (s *dispatchSnapshot) sameRule(a WatchedAccount) bool {
+	if s.kind != a.Kind || (s.limit == nil) != (a.NegativeLimit == nil) {
+		return false
+	}
+	return s.limit == nil || s.limit.Equals(*a.NegativeLimit)
 }
 
 // readDispatchSnapshot answers nil when the warning is gone.
@@ -426,6 +438,11 @@ func (s *Service) readDispatchSnapshot(ctx context.Context, id vo.Id, now time.T
 		snap = &dispatchSnapshot{userID: n.UserID, accountID: n.AccountID, key: identityOf(n), view: view}
 		if len(inputs) > 0 {
 			snap.uncovered = Project(inputs[0])
+			snap.projected, snap.kind = true, inputs[0].Kind
+			if l := inputs[0].NegativeLimit; l != nil {
+				limit := *l
+				snap.limit = &limit
+			}
 		}
 		return nil
 	})
@@ -499,6 +516,16 @@ func (s *Service) prepare(ctx context.Context, d model.Delivery, instance string
 	if snap == nil || !snap.userID.Equal(n.UserID) || !snap.accountID.Equal(n.AccountID) || snap.key != identityOf(n) {
 		return wait(now)
 	}
+	current, err := s.eligibleAccount(ctx, n.UserID, n.AccountID)
+	if err != nil {
+		return nil, err
+	}
+	// The account's kind or limit changed after the snapshot, which judged the
+	// payment by the old rule either way: neither send nor resolve, and let
+	// the next dispatch project afresh.
+	if snap.projected && current != nil && !snap.sameRule(*current) {
+		return wait(now)
+	}
 	view := snap.view
 	var found uncoveredOn
 	uncovered := false
@@ -511,14 +538,8 @@ func (s *Service) prepare(ctx context.Context, d model.Delivery, instance string
 	// The snapshot closed before this transaction: the rule turned off, the
 	// account hidden or its write access lost since then counts as covered,
 	// as the snapshot itself would have read it.
-	if uncovered {
-		eligible, err := s.stillEligible(ctx, n.UserID, n.AccountID)
-		if err != nil {
-			return nil, err
-		}
-		if !eligible {
-			found, uncovered = uncoveredOn{}, false
-		}
+	if uncovered && current == nil {
+		found, uncovered = uncoveredOn{}, false
 	}
 	// The stored date can be stale: a payment redated from the past into the
 	// future since the last reconciliation is judged by the fresh occurrence.
@@ -581,23 +602,27 @@ func (s *Service) prepare(ctx context.Context, d model.Delivery, instance string
 	}, nil
 }
 
-// stillEligible is readInputs' recipient check for one account: an active
-// user with the rule on who can still write to the account outside their
-// hidden folders.
-func (s *Service) stillEligible(ctx context.Context, userID, accountID vo.Id) (bool, error) {
+// eligibleAccount is readInputs' recipient check for one account: the
+// account as currently watched by an active user with the rule on who can
+// still write to it outside their hidden folders, nil otherwise.
+func (s *Service) eligibleAccount(ctx context.Context, userID, accountID vo.Id) (*WatchedAccount, error) {
 	active, err := s.users.IsActive(ctx, userID)
 	if err != nil || !active {
-		return false, err
+		return nil, err
 	}
 	ns, err := s.users.NotifySettings(ctx, userID)
 	if err != nil || !ns.LowBalance {
-		return false, err
+		return nil, err
 	}
 	watched, err := s.accounts.WatchedAccounts(ctx, userID)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	return slices.ContainsFunc(watched, func(a WatchedAccount) bool { return a.ID.Equal(accountID) }), nil
+	i := slices.IndexFunc(watched, func(a WatchedAccount) bool { return a.ID.Equal(accountID) })
+	if i < 0 {
+		return nil, nil
+	}
+	return &watched[i], nil
 }
 
 func (s *Service) messageFacts(ctx context.Context, n *model.Notification, view recipientView) (MessageFacts, error) {

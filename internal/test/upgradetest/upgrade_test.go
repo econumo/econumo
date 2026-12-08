@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -131,6 +132,9 @@ func upgrade(t *testing.T, eng engine, release, oldBin, current string, fresh in
 	before := takeSnapshot(t, old, s)
 	old.stop(t)
 	released := readInstalled(t, eng, url).versions
+	if !slices.Contains(released, accountKindsVersion) {
+		setAccountType(t, eng, url, s.wallet, 1)
+	}
 
 	cur := startServer(t, "current", current, url)
 	defer func() {
@@ -139,6 +143,7 @@ func upgrade(t *testing.T, eng engine, release, oldBin, current string, fresh in
 		}
 	}()
 	upgraded := readInstalled(t, eng, url)
+	checkAccountKinds(t, eng, url, s)
 
 	if diff := diffLines(fresh.schema, upgraded.schema); len(diff) > 0 {
 		t.Errorf("schema after upgrading from %s differs from a fresh install:\n  %s", release, strings.Join(diff, "\n  "))
@@ -150,6 +155,7 @@ func upgrade(t *testing.T, eng engine, release, oldBin, current string, fresh in
 	checkCredentials(t, cur, s)
 	checkReads(t, cur, s, before, tolerated(from))
 	checkFigures(t, cur, s)
+	checkAccountWire(t, cur, s)
 	checkWrites(t, cur, s)
 
 	cur.stop(t)
@@ -233,6 +239,98 @@ func checkReads(t *testing.T, in *instance, s seeded, before snapshot, ignore fu
 		}
 		for _, d := range compareSubset(r.key(), decodeAny(t, old), decodeAny(t, cur), ignore) {
 			t.Errorf("%s", d)
+		}
+	}
+}
+
+// accountKindsVersion added accounts.kind and negative_limit and zeroed the
+// retired int type.
+const accountKindsVersion = "20261208000000"
+
+// setAccountType writes a type the old releases never write (they write only
+// 2), so the migration is seen zeroing every value, not just one.
+func setAccountType(t *testing.T, eng engine, url, id string, typ int) {
+	t.Helper()
+	ctx := context.Background()
+	db, err := eng.open(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	q := `UPDATE accounts SET type = ? WHERE id = ?`
+	if eng.name() == "pgsql" {
+		q = `UPDATE accounts SET type = $1 WHERE id = $2`
+	}
+	res, err := db.ExecContext(ctx, q, typ, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		t.Fatalf("set type of account %s: %d rows changed, want 1", id, n)
+	}
+}
+
+// checkAccountKinds reads every account row, deleted ones included: the
+// migration leaves each one at type 0, kind none and no limit.
+func checkAccountKinds(t *testing.T, eng engine, url string, s seeded) {
+	t.Helper()
+	ctx := context.Background()
+	db, err := eng.open(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	rows, err := db.QueryContext(ctx, `SELECT id, type, kind, negative_limit IS NULL FROM accounts ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	seen := map[string]bool{}
+	for rows.Next() {
+		var id, kind string
+		var typ int
+		var noLimit bool
+		if err := rows.Scan(&id, &typ, &kind, &noLimit); err != nil {
+			t.Fatal(err)
+		}
+		seen[id] = true
+		if typ != 0 || kind != "none" || !noLimit {
+			t.Errorf("account %s after the upgrade: type %d, kind %q, limit unset %v; want 0, none, true", id, typ, kind, noLimit)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	for name, id := range map[string]string{"Wallet": s.wallet, "Euro card": s.card, "deleted Old cash": s.cash} {
+		if !seen[id] {
+			t.Errorf("%s (%s) is missing from the accounts table", name, id)
+		}
+	}
+}
+
+// checkAccountWire pins the new account fields, which compareSubset does not
+// look at: it ignores keys the release did not have.
+func checkAccountWire(t *testing.T, in *instance, s seeded) {
+	t.Helper()
+	for who, token := range map[string]string{"owner": s.ownerSession, "partner": s.partnerSession} {
+		var list struct {
+			Items []map[string]json.RawMessage `json:"items"`
+		}
+		in.client(t, token).get("/api/v1/account/get-account-list", &list)
+		if len(list.Items) == 0 {
+			t.Errorf("%s: get-account-list is empty", who)
+		}
+		for _, item := range list.Items {
+			for key, want := range map[string]string{"type": `0`, "kind": `"none"`, "negativeLimit": `null`} {
+				got, ok := item[key]
+				if !ok {
+					t.Errorf("%s: account %s has no %s", who, item["id"], key)
+					continue
+				}
+				if string(got) != want {
+					t.Errorf("%s: account %s %s = %s, want %s", who, item["id"], key, got, want)
+				}
+			}
 		}
 	}
 }

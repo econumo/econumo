@@ -244,7 +244,7 @@ func TestLabelReadRepo_OwnPlusShared(t *testing.T) {
 		t.Errorf("datetime format wrong: %q", own[0].CreatedAt)
 	}
 
-	f.Account(fixture.Account{ID: "acc00000-0000-0000-0000-0000000000b1", UserID: userB, CurrencyID: usdID, Name: "Shared", Type: 2, Icon: "x"})
+	f.Account(fixture.Account{ID: "acc00000-0000-0000-0000-0000000000b1", UserID: userB, CurrencyID: usdID, Name: "Shared", Icon: "x"})
 	f.AccountAccess("acc00000-0000-0000-0000-0000000000b1", userA, 1)
 
 	shared, err := read.LabelListView(ctx, userA)

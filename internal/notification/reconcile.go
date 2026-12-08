@@ -182,7 +182,7 @@ func (s *Service) readInputs(ctx context.Context, userID vo.Id, now time.Time, o
 		if only != nil && !a.ID.Equal(*only) {
 			continue
 		}
-		in, due, err := s.readAccount(ctx, a.ID, view)
+		in, due, err := s.readAccount(ctx, a, view)
 		if err != nil {
 			return view, nil, err
 		}
@@ -196,7 +196,8 @@ func (s *Service) readInputs(ctx context.Context, userID vo.Id, now time.Time, o
 // readAccount answers false, without the full-history balance sum, when
 // nothing leaves the account in the window: such an account cannot have an
 // uncovered payment.
-func (s *Service) readAccount(ctx context.Context, accountID vo.Id, view recipientView) (ProjectionInput, bool, error) {
+func (s *Service) readAccount(ctx context.Context, a WatchedAccount, view recipientView) (ProjectionInput, bool, error) {
+	accountID := a.ID
 	txs, err := s.transactions.InWindow(ctx, accountID, view.today, view.until)
 	if err != nil {
 		return ProjectionInput{}, false, err
@@ -209,6 +210,7 @@ func (s *Service) readAccount(ctx context.Context, accountID vo.Id, view recipie
 		return ProjectionInput{}, false, err
 	}
 	in := ProjectionInput{
+		Kind: a.Kind, NegativeLimit: a.NegativeLimit,
 		Today: view.today, Until: view.until,
 		Real: txs, Templates: templates, AccountID: accountID,
 	}

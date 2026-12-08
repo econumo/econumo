@@ -184,6 +184,20 @@
       },
       "currency": {
         "label": "Currency"
+      },
+      "kind": {
+        "label": "Type",
+        "hint_none": "Choose a type to tune low balance warnings for this account.",
+        "hint_savings": "You're warned when upcoming payments would take the balance below 0."
+      },
+      "limit": {
+        "overdraft": "Overdraft limit",
+        "credit_limit": "Credit limit",
+        "placeholder": "Optional",
+        "credit_hint": "Without a credit limit, low balance warnings are off for this card.",
+        "credit_hint_set": "You're warned when upcoming payments would take the balance past this limit.",
+        "overdraft_hint": "You're warned when upcoming payments would take the balance below minus this amount. Leave it empty to use 0.",
+        "invalid": "Enter a number of zero or more, like 2000."
       }
     },
     "page": {
@@ -265,6 +279,12 @@
           "label": "Icon"
         }
       }
+    },
+    "kind": {
+      "none": "Not set",
+      "checking": "Checking",
+      "savings": "Savings",
+      "credit_card": "Credit card"
     }
   },
   "settings": {
@@ -2952,7 +2972,10 @@
       "name_length": "Account name must be {min}-{max} characters",
       "list_empty": "Accounts list is empty",
       "folder_list_empty": "Folders list is empty",
-      "folder_already_exists": "Folder already exists."
+      "folder_already_exists": "Folder already exists.",
+      "kind_invalid": "Choose an account type from the list.",
+      "limit_not_allowed": "This account type has no overdraft or credit limit.",
+      "limit_invalid": "Enter a number of zero or more, like 2000."
     },
     "budget": {
       "name_length": "Budget name must be {min}-{max} characters",

@@ -33,6 +33,9 @@ const (
 	CodeAccountListEmpty           = "account.list_empty"
 	CodeAccountFolderListEmpty     = "account.folder_list_empty"
 	CodeAccountFolderAlreadyExists = "account.folder_already_exists"
+	CodeAccountKindInvalid         = "account.kind_invalid"
+	CodeAccountLimitNotAllowed     = "account.limit_not_allowed"
+	CodeAccountLimitInvalid        = "account.limit_invalid"
 
 	CodeBudgetNameLength                = "budget.name_length"
 	CodeBudgetEnvelopeNameLength        = "budget.envelope_name_length"
@@ -202,6 +205,9 @@ var AllCodes = []string{
 	CodeAccountListEmpty,
 	CodeAccountFolderListEmpty,
 	CodeAccountFolderAlreadyExists,
+	CodeAccountKindInvalid,
+	CodeAccountLimitNotAllowed,
+	CodeAccountLimitInvalid,
 
 	CodeBudgetNameLength,
 	CodeBudgetEnvelopeNameLength,

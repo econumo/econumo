@@ -72,6 +72,7 @@ export const METRICS = {
   CONNECTED_APP_REVOKE: 'appConnectedAppRevoke',
   ACCOUNT_CREATE: 'appAccountCreate',
   ACCOUNT_UPDATE: 'appAccountUpdate',
+  ACCOUNT_KIND_SET: 'appAccountKindSet',
   ACCOUNT_DELETE: 'appAccountDelete',
   ACCOUNT_DECLINE_ACCESS: 'appAccountDeclineAccess',
   ACCOUNT_ORDER_LIST: 'appAccountOrderList',

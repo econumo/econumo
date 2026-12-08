@@ -146,8 +146,17 @@ definitions:
         type: string
       id:
         type: string
+      kind:
+        description: Kind is the account kind key (none, checking, savings, credit_card).
+        type: string
       name:
         type: string
+      negativeLimit:
+        description: |-
+          NegativeLimit is how far below zero the balance may go, as a normalized
+          decimal string, or null when none is set.
+        type: string
+        x-nullable: true
       owner:
         $ref: '#/definitions/model.UserResult'
       position:
@@ -821,8 +830,18 @@ definitions:
         type: string
       id:
         type: string
+      kind:
+        description: Kind is the account kind key; absent means none.
+        type: string
       name:
         type: string
+      negativeLimit:
+        description: |-
+          NegativeLimit is how far below zero the balance may go: a decimal string
+          or number, at most 8 decimals and below 10^11; 0 is a stored limit.
+          Absent or null means no limit. Only checking and credit_card take one.
+        type: string
+        x-nullable: true
     type: object
   model.CreateAccountResult:
     properties:
@@ -4175,8 +4194,19 @@ definitions:
         type: string
       id:
         type: string
+      kind:
+        description: Kind is the account kind key; absent leaves it unchanged.
+        type: string
       name:
         type: string
+      negativeLimit:
+        description: |-
+          NegativeLimit is how far below zero the balance may go: a decimal string
+          or number, at most 8 decimals and below 10^11; 0 is a stored limit.
+          Absent leaves it unchanged, null clears it. A kind that takes no limit
+          clears the stored one.
+        type: string
+        x-nullable: true
       updatedAt:
         type: string
     type: object
