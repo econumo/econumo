@@ -162,10 +162,7 @@ func TestToolActivity_ResourceReported(t *testing.T) {
 func TestToolActivity_PanicRecovered(t *testing.T) {
 	sink := newFakeSink()
 	ts := activityServer(t, sink, nil)
-	var logs bytes.Buffer
-	prev := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
-	t.Cleanup(func() { slog.SetDefault(prev) })
+	logs := captureLogs(t)
 
 	_, out := rpc(t, ts.URL, callTool("act_write", `{"mode":"panic"}`))
 	body := string(mustJSON(t, out))
@@ -211,10 +208,7 @@ func TestToolActivity_PanicRecoveredWithoutSink(t *testing.T) {
 func TestToolActivity_UnknownToolIsGeneric(t *testing.T) {
 	sink := newFakeSink()
 	ts := activityServer(t, sink, nil)
-	var logs bytes.Buffer
-	prev := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
-	t.Cleanup(func() { slog.SetDefault(prev) })
+	logs := captureLogs(t)
 
 	rpc(t, ts.URL, callTool("nope-SECRET-MARKER", `{}`))
 	want := activity.Event{Attribution: testAttribution, Action: activity.Generic(activity.KindWrite), Outcome: activity.OutcomeRefused}
@@ -359,6 +353,24 @@ func rpcRaw(t *testing.T, url, body string) (int, string) {
 	var buf bytes.Buffer
 	_, _ = buf.ReadFrom(resp.Body)
 	return resp.StatusCode, buf.String()
+}
+
+// captureLogs routes slog into a buffer without the time attribute, whose
+// digits could match a searched-for marker.
+func captureLogs(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{
+		ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
+			if len(groups) == 0 && a.Key == slog.TimeKey {
+				return slog.Attr{}
+			}
+			return a
+		},
+	})))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	return &logs
 }
 
 func silenceLogs(t *testing.T) {

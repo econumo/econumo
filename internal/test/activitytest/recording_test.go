@@ -407,3 +407,31 @@ func TestActivityRecording_ReconcileReplaceIsChanged(t *testing.T) {
 		t.Fatalf("a statement names no resource, got %+v", got)
 	}
 }
+
+func TestActivityRecording_NestedPostReportsAfterTheOuterCommit(t *testing.T) {
+	h, db := newHarness(t)
+	apiparity.SeedAppWriteTokens(t, h)
+	future := apiparity.ClockTime.AddDate(0, 1, 0).Format("2006-01-02 15:04:05")
+
+	status, body := post(t, h, apiparity.OwnerToken, "/api/v1/recurring/create-recurring-transaction", map[string]any{
+		"id": vo.NewId().String(), "type": "expense", "amount": "50.00", "accountId": apiparity.OwnerAccount,
+		"categoryId": apiparity.CatFood, "schedule": "monthly", "nextPaymentAt": future, "description": "rent"})
+	wantStatus(t, "create-recurring-transaction", status, 200, body)
+	rtID := itemID(t, body)
+	status, body = post(t, h, apiparity.AppWriteToken, "/api/v1/recurring/post-recurring-transaction", map[string]any{
+		"recurringId": rtID, "id": vo.NewId().String(), "type": "expense", "amount": "50.00",
+		"accountId": apiparity.OwnerAccount, "categoryId": apiparity.CatFood, "date": future, "description": "rent"})
+	wantStatus(t, "post-recurring-transaction", status, 200, body)
+
+	got := rows(t, h, db)
+	if len(got) != 1 || got[0].action() != "recurring/posted/write/ok" || got[0].ResourceType.String != "transaction" {
+		t.Fatalf("want one recurring/posted row naming the posted transaction, got %+v", got)
+	}
+	var posted string
+	if err := db.Raw.QueryRow(db.Rebind(`SELECT id FROM transactions WHERE recurring_id = ?`), rtID).Scan(&posted); err != nil {
+		t.Fatal(err)
+	}
+	if got[0].ResourceID.String != posted {
+		t.Fatalf("the resource is the committed transaction %s, got %+v", posted, got[0])
+	}
+}
