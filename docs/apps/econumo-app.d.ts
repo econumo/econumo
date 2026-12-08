@@ -28,7 +28,11 @@ export interface EconumoTokens {
 export interface EconumoFrame {
   /** Resolves on the first valid init from the shell; never rejects. */
   init: Promise<EconumoInit>
-  /** Rejects with Error('not_approved') or Error('timeout'). Concurrent calls share one attempt. */
+  /**
+   * Waits for init, then makes up to two attempts, each with its own verifier and
+   * timeoutMs (default 5000) to get a code. Rejects with Error('not_approved') or
+   * Error('timeout'). Concurrent calls share one promise; calling again later is safe.
+   */
   authorize(opts?: { timeoutMs?: number }): Promise<EconumoAuthorization>
   route(path: string, opts?: { replace?: boolean }): void
   navigate(to: string): void

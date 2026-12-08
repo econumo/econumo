@@ -159,6 +159,12 @@ and `authorize` at script start loses its first answer. So the reference client:
 5. accepts a `code` only when its `codeChallenge` is the one of its current attempt, and
    discards anything else (a late answer to the first attempt included).
 
+`authorize()` rejects with `timeout` when neither attempt got an answer. On a slow
+connection the first answer can arrive after the retry went out and is then discarded,
+while the shell ignores the retry because the first request was still in flight. Calling
+`authorize()` again is safe; each call that reaches the server costs one code from the
+rate limit.
+
 ### Where messages come from
 
 Any page can put your app in a frame and post an `init` to it. The reference client
