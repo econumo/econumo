@@ -583,6 +583,7 @@ func TestAppRows_SkipPendingForApp(t *testing.T) {
 	withStatus := func(pr appPair, key string, status model.DeliveryStatus) vo.Id {
 		id := seedApp(t, e, pr, fixture.AppNotification{Key: key})
 		d := e.delivery(id, status)
+		d.ErrorKind = "temporary"
 		if status == model.DeliverySending {
 			until := t0.Add(time.Minute)
 			d.ClaimID, d.ClaimUntil = "claim", &until
@@ -610,6 +611,14 @@ func TestAppRows_SkipPendingForApp(t *testing.T) {
 	} {
 		if status, _, ok := e.deliveryState(t, id); !ok || status != string(want) {
 			t.Errorf("delivery of %s = %q (found %v), want %q", id, status, ok, want)
+		}
+	}
+	for id, want := range map[vo.Id]string{pending: "off", sending: "temporary", sent: "temporary", otherClientPending: "temporary"} {
+		var kind string
+		mustNoErr(t, e.db.Raw.QueryRowContext(ctx, e.db.Rebind(
+			"SELECT COALESCE(error_kind, '') FROM notification_deliveries WHERE notification_id = ?"), id.String()).Scan(&kind))
+		if kind != want {
+			t.Errorf("error kind of %s = %q, want %q", id, kind, want)
 		}
 	}
 }

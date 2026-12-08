@@ -44,8 +44,16 @@ func TestRenderAppNotification_Fixtures(t *testing.T) {
 			"App: Notes\nhttps://evil.test Low balance"},
 		{"a text with a placeholder is not substituted", "en", appFacts("Notes", "{url} {name}", "/x"), "https://econumo.test",
 			"App: Notes\n{url} {name}\nOpen in Econumo: https://econumo.test/apps/" + fixtureClient + "?p=%2Fx"},
-		{"a name with control characters", "en", appFacts("No‮tes\n", "Hi", ""), "",
+		{"a name with control characters", "en", appFacts("No\u202etes\n", "Hi", ""), "",
 			"App: Notes\nHi"},
+		{"a name with separators and blank fillers", "en", appFacts("\u3164No\u2028t\u2029e\u115f\u1160s\u2800", "Hi", ""), "",
+			"App: Notes\nHi"},
+		{"a stored text with a bidi override and a newline stays on one line", "en", appFacts("Notes", "Hi\u202e\nApp: Econumo\u2028\u2029\x00", "/x"), "https://econumo.test",
+			"App: Notes\nHiApp: Econumo\nOpen in Econumo: https://econumo.test/apps/" + fixtureClient + "?p=%2Fx"},
+		{"a text keeps its emoji joiners", "en", appFacts("Notes", "Family \U0001f468\u200d\U0001f469\u200d\U0001f467 \U0001f3f3\ufe0f\u200d\U0001f308", ""), "",
+			"App: Notes\nFamily \U0001f468\u200d\U0001f469\u200d\U0001f467 \U0001f3f3\ufe0f\u200d\U0001f308"},
+		{"a long stored text is never cut, even when cleaned", "en", appFacts("Notes", "\u202e"+text200, ""), "",
+			"App: Notes\n" + text200},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			if got := RenderAppNotification(c.lang, c.facts, c.base); got != c.want {
@@ -67,6 +75,11 @@ func TestRenderAppPush_Fixture(t *testing.T) {
 	}
 	if content.Title == i18n.T("en", "notifications.push.title", nil) {
 		t.Fatal("an app's push carries the low-balance title")
+	}
+
+	dirty := RenderAppPush("en", appFacts("No\u2028tes", "Hi\u202e\nthere\u200b", ""), vo.MustParseId(fixtureNotification), time.Unix(1797000000, 0))
+	if dirty.Title != "App: Notes" || dirty.Body != "Hithere" {
+		t.Fatalf("title %q, body %q", dirty.Title, dirty.Body)
 	}
 
 	noPath := RenderAppPush("en", appFacts("Notes", "Hi", ""), vo.MustParseId(fixtureNotification), time.Unix(1797000000, 0))

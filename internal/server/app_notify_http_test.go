@@ -448,10 +448,14 @@ func TestAppNotify_NoBacklogThroughTheRealDispatcher(t *testing.T) {
 	if err := r.notify.DispatchOnce(ctx, model.ProviderTelegram, r.clock.Now(), lease); err != nil {
 		t.Fatal(err)
 	}
-	// Send off skipped the pending delivery at once; that skip writes no
-	// error kind, so the failed attempt's stays.
-	if st := delivery("k1"); st != string(model.DeliverySkipped) || r.tg.sends() != 1 {
-		t.Fatalf("k1 after Send off and on: %s, %d sends", st, r.tg.sends())
+	var kind string
+	if err := r.db.Raw.QueryRow(r.db.Rebind(`SELECT COALESCE(d.error_kind, '') FROM notification_deliveries d
+		JOIN notifications n ON n.id = d.notification_id WHERE n.user_id = ? AND n.app_notification_id = ?`),
+		user.String(), "k1").Scan(&kind); err != nil {
+		t.Fatal(err)
+	}
+	if st := delivery("k1"); st != string(model.DeliverySkipped) || kind != "off" || r.tg.sends() != 1 {
+		t.Fatalf("k1 after Send off and on: %s %q, %d sends", st, kind, r.tg.sends())
 	}
 
 	r.clock.add(time.Second)

@@ -390,6 +390,9 @@ func TestSend_ReplacesAnExpiredOrForeignGenerationRow(t *testing.T) {
 	}{
 		{name: "expired", row: func(e *sendEnv) stored { return stored{expires: e.now, delivery: true} }},
 		{name: "another approval", row: func(e *sendEnv) stored { return stored{approval: vo.NewId(), delivery: true} }},
+		{name: "dismissed under another approval", row: func(e *sendEnv) stored {
+			return stored{approval: vo.NewId(), dismissed: true, delivery: true}
+		}},
 		{name: "expired and dismissed", row: func(e *sendEnv) stored {
 			return stored{expires: e.now.Add(-time.Minute), dismissed: true, delivery: true}
 		}},

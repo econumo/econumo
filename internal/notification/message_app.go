@@ -4,6 +4,7 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/econumo/econumo/internal/infra/i18n"
 	"github.com/econumo/econumo/internal/shared/vo"
@@ -45,7 +46,7 @@ func AppBaseURL(appURL string) string {
 // The text is joined as is, never through a catalogue template, where a
 // placeholder in it would be substituted.
 func RenderAppNotification(lang string, f AppMessageFacts, baseURL string) string {
-	text := appTitle(lang, f) + "\n" + f.Text
+	text := appTitle(lang, f) + "\n" + appBody(f.Text)
 	if baseURL == "" {
 		return text
 	}
@@ -56,7 +57,7 @@ func RenderAppPush(lang string, f AppMessageFacts, notificationID vo.Id, expires
 	return PushContent{
 		Tag:     notificationID.String(),
 		Title:   appTitle(lang, f),
-		Body:    f.Text,
+		Body:    appBody(f.Text),
 		URL:     AppLinkPath(f.ClientID, f.Path),
 		Expires: expires.Unix(),
 	}
@@ -64,4 +65,16 @@ func RenderAppPush(lang string, f AppMessageFacts, notificationID vo.Id, expires
 
 func appTitle(lang string, f AppMessageFacts) string {
 	return i18n.T(lang, "notifications.app.title", map[string]any{"name": CleanName(f.Name)})
+}
+
+// appBody drops what validation already refuses, so a row stored under an
+// older rule still renders on one line; the zero-width joiner of emoji stays.
+// Nothing is cut: the stored text is at most 200 runes.
+func appBody(text string) string {
+	return strings.Map(func(r rune) rune {
+		if r != '\u200d' && unicode.In(r, unicode.Cc, unicode.Cf, unicode.Zl, unicode.Zp) {
+			return -1
+		}
+		return r
+	}, text)
 }

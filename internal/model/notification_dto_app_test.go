@@ -62,14 +62,37 @@ func TestSendAppNotificationRequest_Validate(t *testing.T) {
 		{name: "text a tab", edit: func(r *SendAppNotificationRequest) { r.Text = "\t" }, key: "text", message: msgEmpty},
 		{name: "text of 200 astral code points", edit: func(r *SendAppNotificationRequest) { r.Text = strings.Repeat("😀", 200) }},
 		{name: "text of 201 code points", edit: func(r *SendAppNotificationRequest) { r.Text = strings.Repeat("a", 201) }, key: "text", message: msgLong},
-		{name: "text with a bidi override", edit: func(r *SendAppNotificationRequest) { r.Text = "invoice‮gnp.exe" }, key: "text", message: msgControl},
-		{name: "text with a zero-width space", edit: func(r *SendAppNotificationRequest) { r.Text = "a​b" }, key: "text", message: msgControl},
+		{name: "text with a bidi override", edit: func(r *SendAppNotificationRequest) { r.Text = "invoice\u202egnp.exe" }, key: "text", message: msgControl},
+		{name: "text with a zero-width space", edit: func(r *SendAppNotificationRequest) { r.Text = "a\u200bb" }, key: "text", message: msgControl},
 		{name: "text with a newline", edit: func(r *SendAppNotificationRequest) { r.Text = "a\nLow balance" }, key: "text", message: msgControl},
 		{name: "text with U+FFFD", edit: func(r *SendAppNotificationRequest) { r.Text = "a�b" }, key: "text", message: msgControl},
 		{name: "text with a line separator", edit: func(r *SendAppNotificationRequest) { r.Text = "a\u2028Low balance" }, key: "text", message: msgControl},
 		{name: "text with a paragraph separator", edit: func(r *SendAppNotificationRequest) { r.Text = "a\u2029Low balance" }, key: "text", message: msgControl},
 		{name: "text with invalid UTF-8", edit: func(r *SendAppNotificationRequest) { r.Text = "a\xffb" }, key: "text", message: msgControl},
 		{name: "text with a literal URL", edit: func(r *SendAppNotificationRequest) { r.Text = "See https://example.com/x" }},
+		{name: "text with a family emoji", edit: func(r *SendAppNotificationRequest) { r.Text = "Family \U0001f468\u200d\U0001f469\u200d\U0001f467" }},
+		{name: "text with a profession emoji", edit: func(r *SendAppNotificationRequest) { r.Text = "\U0001f469\u200d\U0001f4bb at work" }},
+		{name: "text with a rainbow flag", edit: func(r *SendAppNotificationRequest) { r.Text = "\U0001f3f3\ufe0f\u200d\U0001f308" }},
+		{name: "text of a zero-width joiner only", edit: func(r *SendAppNotificationRequest) { r.Text = "\u200d" }, key: "text", message: msgEmpty},
+		{name: "text of a variation selector only", edit: func(r *SendAppNotificationRequest) { r.Text = "\ufe0f" }, key: "text", message: msgEmpty},
+		{name: "text of joiners, selectors and spaces", edit: func(r *SendAppNotificationRequest) { r.Text = " \u200d\ufe00 \ufe0f\u200d " }, key: "text", message: msgEmpty},
+		{name: "text of fillers only", edit: func(r *SendAppNotificationRequest) { r.Text = "\u3164\u2800 \u115f" }, key: "text", message: msgEmpty},
+		{name: "text with a Hangul filler", edit: func(r *SendAppNotificationRequest) { r.Text = "a\u3164b" }, key: "text", message: msgControl},
+		{name: "text with a Hangul choseong filler", edit: func(r *SendAppNotificationRequest) { r.Text = "a\u115fb" }, key: "text", message: msgControl},
+		{name: "text with a Hangul jungseong filler", edit: func(r *SendAppNotificationRequest) { r.Text = "a\u1160b" }, key: "text", message: msgControl},
+		{name: "text with a braille blank", edit: func(r *SendAppNotificationRequest) { r.Text = "a\u2800b" }, key: "text", message: msgControl},
+		{name: "id with a tab", edit: func(r *SendAppNotificationRequest) { r.ID = "a\tb" }, key: "id", message: msgID},
+		{name: "id with a bidi override", edit: func(r *SendAppNotificationRequest) { r.ID = "a\u202eb" }, key: "id", message: msgID},
+		{name: "id with a zero-width space", edit: func(r *SendAppNotificationRequest) { r.ID = "a\u200bb" }, key: "id", message: msgID},
+		{name: "id with a zero-width joiner", edit: func(r *SendAppNotificationRequest) { r.ID = "a\u200db" }, key: "id", message: msgID},
+		{name: "id with DEL", edit: func(r *SendAppNotificationRequest) { r.ID = "a\x7fb" }, key: "id", message: msgID},
+		{name: "id with a Hangul filler", edit: func(r *SendAppNotificationRequest) { r.ID = "a\u3164b" }, key: "id", message: msgID},
+		{name: "id with a braille blank", edit: func(r *SendAppNotificationRequest) { r.ID = "a\u2800b" }, key: "id", message: msgID},
+		{name: "path with a zero-width joiner", edit: func(r *SendAppNotificationRequest) { r.Path = ptrTo("/a\u200db") }, key: "path", message: msgPath},
+		{name: "path with a Hangul filler", edit: func(r *SendAppNotificationRequest) { r.Path = ptrTo("/a\u3164b") }, key: "path", message: msgPath},
+		{name: "path with a Hangul jungseong filler in the query", edit: func(r *SendAppNotificationRequest) { r.Path = ptrTo("/a?x=\u1160") }, key: "path", message: msgPath},
+		{name: "path with an escaped Hangul filler", edit: func(r *SendAppNotificationRequest) { r.Path = ptrTo("/a%E3%85%A4b") }, key: "path", message: msgPath},
+		{name: "path with an escaped braille blank in the query", edit: func(r *SendAppNotificationRequest) { r.Path = ptrTo("/a?x=%e2%a0%80") }, key: "path", message: msgPath},
 		{name: "path null", edit: func(r *SendAppNotificationRequest) { r.Path = nil }},
 		{name: "path empty", edit: func(r *SendAppNotificationRequest) { r.Path = ptrTo("") }, key: "path", message: msgPath},
 		{name: "path protocol-relative", edit: func(r *SendAppNotificationRequest) { r.Path = ptrTo("//evil.test") }, key: "path", message: msgPath},
@@ -88,6 +111,9 @@ func TestSendAppNotificationRequest_Validate(t *testing.T) {
 		{name: "expiry empty", edit: func(r *SendAppNotificationRequest) { r.ExpiresAt = ptrTo("") }, key: "expiresAt", message: msgExpiry},
 		{name: "expiry in another layout", edit: func(r *SendAppNotificationRequest) { r.ExpiresAt = ptrTo("2026-12-20T09:00:00Z") }, key: "expiresAt", message: msgExpiry},
 		{name: "expiry not a date", edit: func(r *SendAppNotificationRequest) { r.ExpiresAt = ptrTo("2026-13-40 09:00:00") }, key: "expiresAt", message: msgExpiry},
+		{name: "expiry with a fraction of a second", edit: func(r *SendAppNotificationRequest) { r.ExpiresAt = ptrTo("2026-12-20 09:00:00.5") }, key: "expiresAt", message: msgExpiry},
+		{name: "expiry with surrounding spaces", edit: func(r *SendAppNotificationRequest) { r.ExpiresAt = ptrTo(" 2026-12-20 09:00:00 ") }, key: "expiresAt", message: msgExpiry},
+		{name: "expiry with a leading space", edit: func(r *SendAppNotificationRequest) { r.ExpiresAt = ptrTo(" 2026-12-20 09:00:00") }, key: "expiresAt", message: msgExpiry},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := ok()
@@ -111,6 +137,10 @@ func TestClearAppNotificationRequest_Validate(t *testing.T) {
 		{id: "a�b", bad: true},
 		{id: "a\u2028b", bad: true},
 		{id: "a\u2029b", bad: true},
+		{id: "a\tb", bad: true},
+		{id: "a\u202eb", bad: true},
+		{id: "a\u200bb", bad: true},
+		{id: "a\u3164b", bad: true},
 	} {
 		key := ""
 		if tc.bad {
@@ -122,7 +152,7 @@ func TestClearAppNotificationRequest_Validate(t *testing.T) {
 
 func TestHasAppInvisible(t *testing.T) {
 	for s, want := range map[string]bool{
-		"plain text": false, "ünïcödé 😀": false, "a\tb": true, "a‍b": true, "a‮b": true,
+		"plain text": false, "ünïcödé 😀": false, "a\tb": true, "a\u200db": true, "a\u202eb": true,
 		"a�b": true, "a\xffb": true, "a\x7fb": true,
 		"a\u2028b": true, "a\u2029b": true, "a\u0085b": true,
 	} {

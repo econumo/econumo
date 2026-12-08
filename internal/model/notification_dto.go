@@ -3,6 +3,7 @@
 package model
 
 import (
+	"net/url"
 	"strings"
 	"time"
 	"unicode"
@@ -376,22 +377,66 @@ func (r SendAppNotificationRequest) Validate() error {
 		return err
 	}
 	switch {
-	case strings.TrimSpace(r.Text) == "":
+	case appTextBlank(r.Text):
 		return appValidation(errs.FieldError{Key: "text", Message: "Text must not be empty"})
 	case utf8.RuneCountInString(r.Text) > AppNotificationTextMax:
 		return appValidation(errs.FieldError{Key: "text", Message: "Text must be at most 200 characters"})
-	case HasAppInvisible(r.Text):
+	case hasAppTextInvisible(r.Text):
 		return appValidation(errs.FieldError{Key: "text", Message: "Text must not contain control characters"})
 	}
-	if r.Path != nil && !ValidAppPath(*r.Path) {
+	if r.Path != nil && !validAppNotificationPath(*r.Path) {
 		return appValidation(errs.FieldError{Key: "path", Message: "Path is not valid"})
 	}
 	if r.ExpiresAt != nil {
-		if _, err := time.ParseInLocation(datetime.Layout, *r.ExpiresAt, time.UTC); err != nil {
+		// Parse also takes a fraction of a second, which the stored second
+		// would drop, turning a deadline just ahead into one already passed.
+		at, err := time.ParseInLocation(datetime.Layout, *r.ExpiresAt, time.UTC)
+		if err != nil || at.Format(datetime.Layout) != *r.ExpiresAt {
 			return appValidation(errs.FieldError{Key: "expiresAt", Message: "Expiry is not valid"})
 		}
 	}
 	return nil
+}
+
+const appZeroWidthJoiner = '\u200d'
+
+// IsBlankFiller reports the Hangul fillers and the braille blank: letters
+// and symbols, not control or format characters, that still render as
+// nothing. Only an app notification refuses them; widening isAppInvisible
+// would also refuse manifests already stored.
+func IsBlankFiller(r rune) bool {
+	switch r {
+	case '\u115f', '\u1160', '\u3164', '\u2800':
+		return true
+	}
+	return false
+}
+
+// hasAppTextInvisible is HasAppInvisible except for the zero-width joiner,
+// which emoji sequences (a family, a profession, a flag) are built with.
+func hasAppTextInvisible(s string) bool {
+	return strings.ContainsFunc(s, func(r rune) bool {
+		return (isAppInvisible(r) && r != appZeroWidthJoiner) || r == utf8.RuneError || IsBlankFiller(r)
+	})
+}
+
+// appTextBlank reports a text that would render as nothing: only spaces,
+// joiners, variation selectors and fillers.
+func appTextBlank(s string) bool {
+	return strings.TrimSpace(strings.Map(func(r rune) rune {
+		if r == appZeroWidthJoiner || (r >= '\ufe00' && r <= '\ufe0f') || IsBlankFiller(r) {
+			return -1
+		}
+		return r
+	}, s)) == ""
+}
+
+func validAppNotificationPath(p string) bool {
+	if !ValidAppPath(p) || strings.ContainsFunc(p, IsBlankFiller) {
+		return false
+	}
+	unescaped, err := url.PathUnescape(p)
+	return err != nil || !strings.ContainsFunc(unescaped, IsBlankFiller)
 }
 
 // AppPath is the path to store, "" when the app gave none.
@@ -410,12 +455,13 @@ func (r ClearAppNotificationRequest) Validate() error {
 	return appNotificationIDError(r.ID)
 }
 
-// appNotificationIDError keeps the id exactly as sent: U+0000 cannot be stored
-// on PostgreSQL, U+FFFD is what the JSON decoder leaves of invalid UTF-8, and
-// the line and paragraph separators are refused wherever an app writes text.
+// appNotificationIDError keeps the id exactly as sent, so it refuses what
+// could make two ids look alike: every control and format character (U+0000
+// also cannot be stored on PostgreSQL), the line and paragraph separators,
+// the blank fillers and U+FFFD (what the JSON decoder leaves of invalid UTF-8).
 func appNotificationIDError(id string) error {
 	n := utf8.RuneCountInString(id)
-	if n == 0 || n > AppNotificationIDMax || strings.ContainsAny(id, "\x00\u2028\u2029") || strings.ContainsRune(id, utf8.RuneError) {
+	if n == 0 || n > AppNotificationIDMax || HasAppInvisible(id) || strings.ContainsFunc(id, IsBlankFiller) {
 		return appValidation(errs.FieldError{Key: "id", Message: "Id must be 1 to 200 characters"})
 	}
 	return nil

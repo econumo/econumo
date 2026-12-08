@@ -72,7 +72,7 @@ cd web && pnpm exec vitest run <files> && pnpm exec tsc -b && pnpm lint
 10. **Held deliveries** (apps off, or an inert app) are looked at again every 15 minutes (`appHoldRecheck`, the value `unhandledRecheck` already uses); the common lifetime check ends them at the earlier of expiry and activation plus 24 hours.
 11. **One new index**, `notifications_app_client_idx (client_id, user_id) WHERE kind = 'app'`, in this pull request's migration: a delete by client, or by client and user, no longer scans other apps' and users' rows (dismissed rows are outside the cap of 20, so their number is not bounded by it). Additive on both engines, no rebuild.
 12. **The Inbox "Apps" section is last**, after Sharing: an app's notice never outranks Econumo's own items.
-13. **Text is stored exactly as sent** and refused, not cleaned, when it holds a control or format character, a line or paragraph separator (U+2028, U+2029: a renderer may break a line there, which would break the fixed attribution layout), or U+FFFD (what the JSON decoder leaves of invalid UTF-8). The path is refused on the same characters, raw or percent-encoded, and the id on U+0000, U+FFFD and the two separators. An id is compared byte for byte, never trimmed.
+13. **Text is stored exactly as sent** and refused, not cleaned, when it holds a control or format character other than the zero-width joiner U+200D (kept so emoji sequences such as a family, a profession or the rainbow flag pass), a line or paragraph separator (U+2028, U+2029: a renderer may break a line there, which would break the fixed attribution layout), U+FFFD (what the JSON decoder leaves of invalid UTF-8), or one of the blank fillers U+115F, U+1160, U+3164 (Hangul) and U+2800 (braille blank), which are neither control nor format characters but render as nothing. A text that is empty after dropping joiners, variation selectors U+FE00 to U+FE0F, the fillers and surrounding space is refused as empty. The path is refused on what `ValidAppPath` refuses (U+200D included) plus the fillers, raw or percent-encoded. The id is refused on every control and format character (a tab, a bidi override, a zero-width character, U+0000), the two separators, the fillers and U+FFFD. An id is compared byte for byte, never trimmed. The filler rule lives in the notification validation only (`model.IsBlankFiller`), not in the shared `isAppInvisible`, so no manifest already stored becomes invalid on its next refresh. The expiry must re-format to exactly the string sent, so a fraction of a second or surrounding space is refused (`time.Parse` accepts a fraction the stored second would drop). At render the external messages drop control and format characters except U+200D, and the two separators, from the stored text (no length cut, the stored row unchanged), and `CleanName` drops the separators and the fillers from the app's name as well.
 14. **Cross-feature PostgreSQL race tests** live in `internal/server` (tag `enginecompare`), the only package that may build both services with their real repositories and the glue. They force each order with a barrier (the `pause(t, hook, fn)` helper and the two-sided, two-pool rig of `notification_sweep_pgsql_test.go`); rounds of uncontrolled goroutines prove nothing about which side won and are not used.
 15. **Turning Send on sends no backlog, whatever state a delivery was in.** The install stores `notify_send_since`, always a whole second computed in Go (never left to a column's own rounding: PostgreSQL's `TIMESTAMP(0)` rounds a fraction up half the time, SQLite's text format drops it): the approval's time truncated to the second at a new approval and, each time Send goes from off to on, the next whole second after the change (`now` truncated to the second, plus one second). An app notification is externally eligible only while Send is on and its `activated_at` is not before `notify_send_since` (NULL: no bound); `model.AppSendEligible` is the one place that says so. Otherwise the kind handler ends the delivery as `skipped` with error kind `off` the next time it prepares it, whatever returned it to `pending`: a temporary failure, Retry-After, a send that was not attempted, or an outcome recorded late. The check is part of the non-locking eligibility read, so dispatch still takes no user or client lock after a delivery lock (checked against `dispatch.go`: every path that returns a delivery to `pending` ends in a later `prepare`; a stale `sending` claim ends as the terminal `unknown` and is never sent again). Turning Send off still skips the pending deliveries at once. A terminal outcome is never rewritten. **The tie:** stored times have second precision, so everything activated in the second of the change or earlier is before the new bound and gets no external copy; a notification the app sends in the rest of that same second is stored and listed but gets no external copy either (the send creates deliveries only when `AppSendEligible(send, since, now)`). At an approval the bound is the approval's own second and a notification of that same second is eligible on both engines (the send truncates its `now` the same way): nothing exists from before a new approval, cleanup ran first. A change of Dot, or saving Send on while it is on, never moves the bound.
 16. **Unknown-kind coverage survives.** Pull request 4's tests use the kind `app` as "a kind with no handler". Once `app` has one, a test-only seam in `internal/notification/export_test.go` removes a handler from one service's registry, so those tests keep proving what they proved.
@@ -255,7 +255,7 @@ ORDER BY expires_at, id
 LIMIT 100;
 
 -- name: SkipPendingDeliveriesForApp :exec
-UPDATE notification_deliveries SET status = 'skipped'
+UPDATE notification_deliveries SET status = 'skipped', error_kind = 'off'
 WHERE status = 'pending' AND notification_id IN (
   SELECT n.id FROM notifications n WHERE n.kind = 'app' AND n.user_id = ? AND n.client_id = ?);
 ```
@@ -443,12 +443,12 @@ Validation (exact English strings, field then message; the shape is the one `Set
 
 | Field | Rule | Message |
 |---|---|---|
-| `id` | 1 to 200 code points, no U+0000, no U+FFFD, no U+2028 or U+2029 | `Id must be 1 to 200 characters` |
-| `text` | not blank after `strings.TrimSpace` | `Text must not be empty` |
+| `id` | 1 to 200 code points, `!model.HasAppInvisible(id)` (every control and format character, U+2028, U+2029, U+FFFD) and no `model.IsBlankFiller` rune | `Id must be 1 to 200 characters` |
+| `text` | not blank after dropping U+200D, U+FE00 to U+FE0F and the fillers, then `strings.TrimSpace` | `Text must not be empty` |
 | `text` | at most 200 code points | `Text must be at most 200 characters` |
-| `text` | `!model.HasAppInvisible(text)` | `Text must not contain control characters` |
-| `path` | absent or null, or `model.ValidAppPath` | `Path is not valid` |
-| `expiresAt` | absent or null, or parses with `datetime.Layout` (UTC) | `Expiry is not valid` |
+| `text` | no control or format character except U+200D, no U+2028, U+2029, U+FFFD, no `model.IsBlankFiller` rune (U+115F, U+1160, U+3164, U+2800) | `Text must not contain control characters` |
+| `path` | absent or null, or `model.ValidAppPath` and no filler, raw or percent-encoded | `Path is not valid` |
+| `expiresAt` | absent or null, or parses with `datetime.Layout` (UTC) and re-formats to exactly the string sent | `Expiry is not valid` |
 | `expiresAt` | after now and at most 30 days ahead (checked in the use case before any lock, same error shape) | `Expiry must be in the future and at most 30 days ahead` |
 | `send`, `dot` (`set-app-notifications`) | both present | `Send and dot are required` (field `send`) |
 
@@ -477,7 +477,7 @@ Rent is due tomorrow
 Open in Econumo: https://econumo.test/apps/0190c4c2-7a3b-7c8d-9e0f-123456789abc?p=%2Fbills%2F7
 ```
 
-Push payload (version 1, through the existing `encodePush`): `tag` the notification's id, `title` `App: Notes`, `body` the text, `url` `/apps/0190c4c2-7a3b-7c8d-9e0f-123456789abc?p=%2Fbills%2F7`, `expires` the deadline's Unix time. The name goes through `CleanName`. `url.QueryEscape` and the SPA's `appSearchParams` encode alike (a space is `+`).
+Push payload (version 1, through the existing `encodePush`): `tag` the notification's id, `title` `App: Notes`, `body` the text, `url` `/apps/0190c4c2-7a3b-7c8d-9e0f-123456789abc?p=%2Fbills%2F7`, `expires` the deadline's Unix time. The name goes through `CleanName`; the text (Telegram and push body) drops control and format characters except U+200D, and U+2028/U+2029, with no length cut. `url.QueryEscape` and the SPA's `appSearchParams` encode alike (a space is `+`).
 
 ### Locale keys (all 11 catalogues; the task that first uses a key adds it)
 

@@ -1110,7 +1110,7 @@ func (q *Queries) RenewNotificationLease(ctx context.Context, arg RenewNotificat
 }
 
 const skipPendingDeliveriesForApp = `-- name: SkipPendingDeliveriesForApp :exec
-UPDATE notification_deliveries SET status = 'skipped'
+UPDATE notification_deliveries SET status = 'skipped', error_kind = 'off'
 WHERE status = 'pending' AND notification_id IN (
   SELECT n.id FROM notifications n WHERE n.kind = 'app' AND n.user_id = $1 AND n.client_id = $2)
 `
