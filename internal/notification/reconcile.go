@@ -288,8 +288,9 @@ func setFacts(n *model.Notification, found uncoveredOn, now time.Time) bool {
 }
 
 // apply runs inside the fenced write transaction. Each row about to change is
-// locked and re-read first: SaveLowBalance rewrites every column, so a dismiss or a
-// posting rekey committed since the list must not be overwritten.
+// locked and re-read first: SaveLowBalance rewrites the state and every
+// low-balance fact, so a dismiss or a posting rekey committed since the list
+// must not be overwritten.
 func (s *Service) apply(ctx context.Context, userID vo.Id, now time.Time, view recipientView, found map[identity]uncoveredOn, order []identity, rowsAtRead map[string]identity) error {
 	rows, err := s.repo.ListLowBalance(ctx, userID)
 	if err != nil {

@@ -1106,6 +1106,20 @@ green.
   deleted before notifications; then the approval or client. Dispatch takes no user or
   client lock after a delivery or notification lock; its capability read during
   preparation is the cutoff, and a send already admitted may finish.
+- Invalidation deletes install rows today (`DeleteClientOAuthAppApprovals`,
+  `DeleteClientUserOAuthAppApprovals`, `DeleteUserOAuthAppApprovals`,
+  `DeleteOAuthAppUninstalledMark`). The foreign key's cascade would then remove
+  notifications before their deliveries, the reverse of the dispatcher's order, so the
+  cleanup port deletes deliveries, then notifications, BEFORE those statements, in the
+  same transaction.
+- Uninstall keeps the install row (`state = 'uninstalled'`), so the cascade does nothing
+  there: the cleanup port removes the app's notifications explicitly.
+- Invalidation removes dismissed rows too: after the user approves the app again, a key
+  dismissed before may be sent again (the approval is a new generation). A dismissed row
+  is kept until its expiry within one approval only.
+- The recipient's time range check (`inWindow`, `nextWindowCheck`, `messageBounds`) is
+  called only from the low-balance handler since the move; pull request 5 lifts it into a
+  shared helper in a move-only commit before its own handler uses it.
 
 ## Build order
 

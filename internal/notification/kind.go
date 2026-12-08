@@ -108,8 +108,8 @@ func (s *Service) unhandledWarnDue(kind model.NotificationKind, now time.Time) b
 	return true
 }
 
-// warnUnhandled logs WARN "notification kind not handled" (notification_id,
-// kind) when unhandledWarnDue allows.
+// warnUnhandled is rate limited per kind so a backlog of one unhandled kind
+// cannot flood the log.
 func (s *Service) warnUnhandled(n *model.Notification, now time.Time) {
 	if s.unhandledWarnDue(n.Kind, now) {
 		slog.Warn("notification kind not handled", "notification_id", n.ID.String(), "kind", string(n.Kind))
