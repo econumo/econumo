@@ -4,6 +4,7 @@ package imports_test
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"os"
 	"sync"
@@ -41,30 +42,60 @@ func (r *parkAfterLinkWrite) UpdateLink(ctx context.Context, l *model.ImportTran
 	return nil
 }
 
-// secondWriter is a service on its own one-connection pool over the test's
-// schema: every other suite pins its database to one connection, so a second
-// transaction could not even begin there.
-func secondWriter(t *testing.T, h *harness) *imports.Service {
+// onePool opens a one-connection pool over the test's schema: every other
+// suite pins its database to one connection, so a second transaction could not
+// even begin there.
+func onePool(t *testing.T, h *harness) *sql.DB {
 	t.Helper()
 	ctx := context.Background()
 	var schema string
 	if err := h.db.Raw.QueryRowContext(ctx, "SELECT current_schema()").Scan(&schema); err != nil {
 		t.Fatalf("read current_schema: %v", err)
 	}
-	raw2, err := pgsql.OpenDB(os.Getenv("DATABASE_TEST_PGSQL_URL"))
+	raw, err := pgsql.OpenDB(os.Getenv(dbtest.PgsqlURLEnv))
 	if err != nil {
-		t.Fatalf("open second pool: %v", err)
+		t.Fatalf("open pool: %v", err)
 	}
-	t.Cleanup(func() { _ = raw2.Close() })
-	raw2.SetMaxOpenConns(1)
-	if _, err := raw2.ExecContext(ctx, fmt.Sprintf(`SET search_path TO %q`, schema)); err != nil {
-		t.Fatalf("set search_path on the second pool: %v", err)
+	t.Cleanup(func() { _ = raw.Close() })
+	raw.SetMaxOpenConns(1)
+	if _, err := raw.ExecContext(ctx, fmt.Sprintf(`SET search_path TO %q`, schema)); err != nil {
+		t.Fatalf("set search_path: %v", err)
+	}
+	return raw
+}
+
+// secondWriter is a service on its own pool, with that pool's backend pid.
+func secondWriter(t *testing.T, h *harness) (*imports.Service, int) {
+	t.Helper()
+	raw2 := onePool(t, h)
+	var pid int
+	if err := raw2.QueryRowContext(context.Background(), "SELECT pg_backend_pid()").Scan(&pid); err != nil {
+		t.Fatalf("backend pid: %v", err)
 	}
 	db2 := &dbtest.DB{Raw: raw2, TX: backend.NewTxManager(raw2), Engine: h.db.Engine}
 	txns := &fakeTxns{db: db2, builder: h.f}
 	svc := imports.NewService(importsrepo.NewRepo(db2.Engine, db2.TX), &fakeAccounts{db: db2}, &fakeConverter{}, txns, txns, newFakeEntities(), nil, db2.TX, clock{now}, imports.DefaultMatcherConfig())
 	registerParsers(svc)
-	return svc
+	return svc, pid
+}
+
+// waitOnLock reports whether the backend pid is blocked on a lock before
+// done delivers or the deadline passes; a delivery from done is returned as
+// returned=true.
+func waitOnLock(monitor *sql.DB, pid int, done <-chan error) (blocked, returned bool, err error) {
+	ctx := context.Background()
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); {
+		select {
+		case err = <-done:
+			return false, true, err
+		case <-time.After(20 * time.Millisecond):
+		}
+		var wait sql.NullString
+		if qerr := monitor.QueryRowContext(ctx, `SELECT wait_event_type FROM pg_stat_activity WHERE pid = $1`, pid).Scan(&wait); qerr == nil && wait.String == "Lock" {
+			return true, false, nil
+		}
+	}
+	return false, false, nil
 }
 
 type linkAction func(ctx context.Context, svc *imports.Service) error
@@ -76,7 +107,8 @@ type linkAction func(ctx context.Context, svc *imports.Service) error
 func raceOnLink(t *testing.T, h *harness, first, second linkAction) (firstErr, secondErr error, secondEarly bool) {
 	t.Helper()
 	ctx := context.Background()
-	svc2 := secondWriter(t, h)
+	svc2, pid2 := secondWriter(t, h)
+	monitor := onePool(t, h)
 	park := &parkAfterLinkWrite{Repository: h.repo, parked: make(chan struct{}), release: make(chan struct{})}
 	h.withRepo(park)
 
@@ -95,16 +127,18 @@ func raceOnLink(t *testing.T, h *harness, first, second linkAction) (firstErr, s
 	go func() { secondDone <- second(ctx, svc2) }()
 	// Never t.Fatal while the first writer is parked: the cleanup DROP SCHEMA
 	// would wait on its locks. Release first, assert after.
-	select {
-	case secondErr = <-secondDone:
-		secondEarly = true
-	case <-time.After(300 * time.Millisecond):
+	blocked, secondEarly, earlyErr := waitOnLock(monitor, pid2, secondDone)
+	if secondEarly {
+		secondErr = earlyErr
 	}
 	close(park.release)
 	select {
 	case firstErr = <-firstDone:
 	case <-time.After(5 * time.Second):
 		t.Fatal("the first writer never committed")
+	}
+	if !secondEarly && !blocked {
+		t.Fatal("the second writer never waited on a lock")
 	}
 	if !secondEarly {
 		select {
