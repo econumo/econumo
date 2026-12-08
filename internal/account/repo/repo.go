@@ -212,7 +212,7 @@ func (r *Repo) Save(ctx context.Context, a *model.Account) error {
 		CurrencyID: a.CurrencyID.String(),
 		UserID:     a.UserID.String(),
 		Name:       a.Name,
-		Type:       a.Type.Int16(),
+		Type:       0,
 		Icon:       a.Icon,
 		IsDeleted:  a.IsDeleted,
 		CreatedAt:  a.CreatedAt,
@@ -321,7 +321,7 @@ func hydrateAccount(row accountRow) (*model.Account, error) {
 	}
 	return &model.Account{
 		ID: id, UserID: userID, CurrencyID: currencyID, Name: row.Name,
-		Type: model.AccountType(row.Type), Icon: row.Icon, IsDeleted: row.IsDeleted,
+		Kind: model.KindNone, Icon: row.Icon, IsDeleted: row.IsDeleted,
 		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 		TransactionsRevision: row.TransactionsRevision,
 	}, nil

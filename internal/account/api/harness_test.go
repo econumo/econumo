@@ -211,7 +211,7 @@ func mustDecode(t *testing.T, raw json.RawMessage, v any) {
 // tests: always CREDIT_CARD, USD, not deleted.
 func (h *harness) seedAccount(t *testing.T, id, ownerID, name string) {
 	t.Helper()
-	h.f.Account(fixture.Account{ID: id, UserID: ownerID, CurrencyID: usdID, Name: name, Type: 2, Icon: "wallet"})
+	h.f.Account(fixture.Account{ID: id, UserID: ownerID, CurrencyID: usdID, Name: name, Icon: "wallet"})
 }
 
 // errorsMap decodes the validation-form errors object (field -> messages).

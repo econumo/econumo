@@ -25,9 +25,9 @@ func TestAccount_FromState_RoundTrip(t *testing.T) {
 	id := mustID(t, "11111111-1111-1111-1111-111111111111")
 	uid := mustID(t, "22222222-2222-2222-2222-222222222222")
 	cid := mustID(t, "33333333-3333-3333-3333-333333333333")
-	a := &Account{ID: id, UserID: uid, CurrencyID: cid, Name: "Savings", Type: TypeCash, Icon: "piggy", IsDeleted: true, CreatedAt: ta0, UpdatedAt: ta1}
-	if a.Type != TypeCash {
-		t.Errorf("type=%d want cash", a.Type)
+	a := &Account{ID: id, UserID: uid, CurrencyID: cid, Name: "Savings", Kind: KindSavings, Icon: "piggy", IsDeleted: true, CreatedAt: ta0, UpdatedAt: ta1}
+	if a.Kind != KindSavings {
+		t.Errorf("kind=%q want savings", a.Kind)
 	}
 	if !a.IsDeleted {
 		t.Error("isDeleted should round-trip as true")

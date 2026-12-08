@@ -167,7 +167,7 @@ func (s *Service) buildAccountResult(ctx context.Context, userID vo.Id, acct *mo
 		Name:                 acct.Name,
 		Currency:             curRes,
 		Balance:              vo.NewDecimal(balance).String(),
-		Type:                 int(acct.Type.Int16()),
+		Type:                 0,
 		Icon:                 acct.Icon,
 		SharedAccess:         shared,
 		TransactionsRevision: acct.TransactionsRevision,
