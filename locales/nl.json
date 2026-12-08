@@ -3301,7 +3301,7 @@
     "settings": {
       "menu_item": "Meldingen",
       "title": "Meldingen",
-      "about": "Econumo waarschuwt u wanneer een rekening niet genoeg geld heeft voor een komende betaling.",
+      "about": "Econumo waarschuwt u voor zaken die uw aandacht vragen, bijvoorbeeld wanneer een rekening niet genoeg geld heeft voor een komende betaling.",
       "range": "Meldingen sturen tussen",
       "range_from": "Begin",
       "range_to": "Einde",
@@ -3343,7 +3343,9 @@
       "test_sent": "Test verstuurd. Deze zou binnen enkele seconden moeten aankomen.",
       "test_unreachable_telegram": "Telegram kan u niet bereiken. Controleer of u de bot niet hebt geblokkeerd.",
       "test_unreachable_push": "Dat apparaat is niet bereikbaar. Schakel pushmeldingen op dat apparaat uit en weer in.",
-      "test_failed": "Kon niet bevestigen dat de test is afgeleverd. Probeer het later opnieuw."
+      "test_failed": "Kon niet bevestigen dat de test is afgeleverd. Probeer het later opnieuw.",
+      "apps": "Apps",
+      "apps_hint": "Deze apps mogen u meldingen sturen. Open een app om dat te wijzigen."
     },
     "prompt": {
       "title": "Ontvang waarschuwingen op dit apparaat",
@@ -3412,7 +3414,13 @@
       "uninstallConfirm": "{name} verliest de toegang tot uw Econumo-gegevens en verdwijnt uit het menu.",
       "checkUpdates": "Controleren op updates",
       "updated": "Gecontroleerd op updates.",
-      "open": "Openen"
+      "open": "Openen",
+      "notifications": "Meldingen",
+      "notifySend": "Meldingen sturen",
+      "notifySendHint": "Meldingen van deze app bereiken u op dezelfde manier als die van Econumo.",
+      "notifyDot": "Stip op het pictogram tonen",
+      "notifyDotHint": "De stip blijft staan zolang de app meldingen voor u heeft.",
+      "notifyFailed": "Opslaan is mislukt. Probeer het opnieuw."
     },
     "connected": {
       "embedded": "Opent binnen Econumo"

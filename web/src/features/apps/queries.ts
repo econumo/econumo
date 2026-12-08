@@ -316,7 +316,12 @@ export function useSetAppNotifications(): AppMutationResult<AppDto, SetAppNotifi
         trackEvent(METRICS.APP_NOTIFICATION_DOT_CHANGE, { enabled: after.dot })
       }
       updateCachedApps(queryClient, (apps) => withApp(apps, app))
-      return queryClient.invalidateQueries({ queryKey: queryKeys.appNotifications })
+      // The write makes every cached app read as fetched; the refetch keeps a
+      // restored entry's dot from passing for fresh.
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.appNotifications }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.apps }),
+      ])
     },
     onError: toastWriteError,
   })

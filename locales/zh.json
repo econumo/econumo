@@ -3301,7 +3301,7 @@
     "settings": {
       "menu_item": "通知",
       "title": "通知",
-      "about": "当某个账户的钱不足以支付即将到来的付款时，Econumo 会提醒你。",
+      "about": "当有事情需要你留意时，Econumo 会提醒你，例如某个账户的钱不足以支付即将到来的付款。",
       "range": "通知发送时间：从",
       "range_from": "开始时间",
       "range_to": "结束时间",
@@ -3343,7 +3343,9 @@
       "test_sent": "测试已发送，几秒钟内应会送达。",
       "test_unreachable_telegram": "Telegram 无法联系到你。请检查你是否屏蔽了机器人。",
       "test_unreachable_push": "无法连接该设备。请在该设备上关闭后重新开启推送通知。",
-      "test_failed": "无法确认测试是否已送达，请稍后重试。"
+      "test_failed": "无法确认测试是否已送达，请稍后重试。",
+      "apps": "应用",
+      "apps_hint": "这些应用可以向你发送通知。打开应用即可更改。"
     },
     "prompt": {
       "title": "在此设备上接收提醒",
@@ -3412,7 +3414,13 @@
       "uninstallConfirm": "{name} 将失去对您 Econumo 数据的访问权限，并从菜单中移除。",
       "checkUpdates": "检查更新",
       "updated": "已检查更新。",
-      "open": "打开"
+      "open": "打开",
+      "notifications": "通知",
+      "notifySend": "发送通知",
+      "notifySendHint": "此应用的通知会以与 Econumo 自身通知相同的方式送达。",
+      "notifyDot": "在图标上显示圆点",
+      "notifyDotHint": "只要该应用有待处理的通知，圆点就会一直显示。",
+      "notifyFailed": "无法保存，请重试。"
     },
     "connected": {
       "embedded": "在 Econumo 内打开"

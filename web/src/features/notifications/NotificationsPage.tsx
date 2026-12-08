@@ -1,5 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
+import { ChevronRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
 import { Switch } from '@/components/ui/switch'
 import { InfoBox } from '@/components/InfoBox'
 import { OptionSelect } from '@/components/OptionSelect'
@@ -9,6 +11,9 @@ import { useUnavailableOffline } from '@/lib/offlineQuery'
 import { RouterPage } from '@/app/router-pages'
 import type { UpdateNotificationSettingsDto } from '@/api/dto/notification'
 import { SettingsShell } from '@/features/settings/SettingsShell'
+import { AppLogo } from '@/features/apps/AppLogo'
+import { useAppList } from '@/features/apps/queries'
+import { appsAvailable } from '@/lib/config'
 import {
   NOTIFY_FROM_MAX,
   NOTIFY_FROM_MIN,
@@ -133,8 +138,36 @@ export function NotificationsPage() {
 
           <p className={groupClass}>{t('notifications.settings.channels')}</p>
           <ChannelsSection channels={data.channels} save={save} />
+          <NotifyingApps />
         </div>
       ) : null}
     </SettingsShell>
+  )
+}
+
+function NotifyingApps() {
+  const { t } = useTranslation()
+  const { data } = useAppList()
+  const apps = appsAvailable() ? (data ?? []).filter((app) => app.isApproved && app.notifications) : []
+  if (apps.length === 0) return null
+
+  return (
+    <>
+      <p className={groupClass}>{t('notifications.settings.apps')}</p>
+      <div className="flex flex-col gap-1">
+        {apps.map((app) => (
+          <Link
+            key={app.id}
+            to={RouterPage.SETTINGS_APP(app.id)}
+            className="flex items-center gap-3 rounded-lg bg-econumo-card px-4 py-2.5 hover:bg-econumo-hover"
+          >
+            <AppLogo app={app} className="size-8 rounded-md" iconClassName="text-2xl text-muted-foreground" />
+            <bdi className="min-w-0 flex-1 truncate text-sm">{app.name}</bdi>
+            <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          </Link>
+        ))}
+      </div>
+      <p className="px-1 text-xs text-muted-foreground">{t('notifications.settings.apps_hint')}</p>
+    </>
   )
 }

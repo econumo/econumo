@@ -3301,7 +3301,7 @@
     "settings": {
       "menu_item": "Notificações",
       "title": "Notificações",
-      "about": "O Econumo avisa quando uma conta não vai ter dinheiro suficiente para um pagamento próximo.",
+      "about": "O Econumo avisa sobre o que precisa da sua atenção, por exemplo quando uma conta não vai ter dinheiro suficiente para um pagamento próximo.",
       "range": "Enviar notificações entre",
       "range_from": "Início",
       "range_to": "Fim",
@@ -3343,7 +3343,9 @@
       "test_sent": "Teste enviado. Deverá chegar dentro de alguns segundos.",
       "test_unreachable_telegram": "O Telegram não consegue contactá-lo. Verifique se não bloqueou o bot.",
       "test_unreachable_push": "Não é possível contactar esse dispositivo. Desative e volte a ativar as notificações push nesse dispositivo.",
-      "test_failed": "Não foi possível confirmar a entrega do teste. Tente novamente mais tarde."
+      "test_failed": "Não foi possível confirmar a entrega do teste. Tente novamente mais tarde.",
+      "apps": "Aplicações",
+      "apps_hint": "Estas aplicações podem enviar-lhe notificações. Abra uma aplicação para alterar isso."
     },
     "prompt": {
       "title": "Receba avisos neste dispositivo",
@@ -3412,7 +3414,13 @@
       "uninstallConfirm": "{name} perderá o acesso aos seus dados do Econumo e sairá do menu.",
       "checkUpdates": "Procurar atualizações",
       "updated": "Atualizações verificadas.",
-      "open": "Abrir"
+      "open": "Abrir",
+      "notifications": "Notificações",
+      "notifySend": "Enviar notificações",
+      "notifySendHint": "As notificações desta aplicação chegam-lhe da mesma forma que as do Econumo.",
+      "notifyDot": "Mostrar um ponto no ícone",
+      "notifyDotHint": "O ponto mantém-se enquanto a aplicação tiver notificações por ver.",
+      "notifyFailed": "Não foi possível guardar. Tente novamente."
     },
     "connected": {
       "embedded": "Abre dentro do Econumo"

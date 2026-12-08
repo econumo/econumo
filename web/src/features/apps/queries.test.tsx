@@ -558,6 +558,18 @@ describe('the app notification switches', () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['appNotifications'] })
   })
 
+  test('setting the switches invalidates the apps list, so a restored list never reads as fresh after the write', async () => {
+    server.use(http.post('*/api/v1/authserver/set-app-notifications', () => ok(muted)))
+    const { queryClient, wrapper } = makeWrapper()
+    queryClient.setQueryData(['apps'], [app, userApp])
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+    const { result } = renderHook(() => useSetAppNotifications(), { wrapper })
+    result.current.mutate({ id: app.id, send: false, dot: true })
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['apps'] })
+    expect(queryClient.getQueryState(['apps'])?.isInvalidated).toBe(true)
+  })
+
   test('only the switch that changed fires its event, with enabled', async () => {
     server.use(http.post('*/api/v1/authserver/set-app-notifications', () => ok(muted)))
     const { queryClient, wrapper } = makeWrapper()

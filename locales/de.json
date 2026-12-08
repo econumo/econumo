@@ -3301,7 +3301,7 @@
     "settings": {
       "menu_item": "Benachrichtigungen",
       "title": "Benachrichtigungen",
-      "about": "Econumo warnt Sie, wenn auf einem Konto nicht genug Geld für eine anstehende Zahlung sein wird.",
+      "about": "Econumo benachrichtigt Sie über Dinge, die Ihre Aufmerksamkeit brauchen, zum Beispiel wenn auf einem Konto nicht genug Geld für eine anstehende Zahlung sein wird.",
       "range": "Benachrichtigungen senden zwischen",
       "range_from": "Beginn",
       "range_to": "Ende",
@@ -3343,7 +3343,9 @@
       "test_sent": "Test gesendet. Er sollte in wenigen Sekunden ankommen.",
       "test_unreachable_telegram": "Telegram kann Sie nicht erreichen. Prüfen Sie, ob Sie den Bot blockiert haben.",
       "test_unreachable_push": "Das Gerät ist nicht erreichbar. Schalten Sie Push-Benachrichtigungen auf dem Gerät aus und wieder ein.",
-      "test_failed": "Die Zustellung des Tests konnte nicht bestätigt werden. Versuchen Sie es später erneut."
+      "test_failed": "Die Zustellung des Tests konnte nicht bestätigt werden. Versuchen Sie es später erneut.",
+      "apps": "Apps",
+      "apps_hint": "Diese Apps dürfen Ihnen Benachrichtigungen senden. Öffnen Sie eine App, um das zu ändern."
     },
     "prompt": {
       "title": "Warnungen auf diesem Gerät erhalten",
@@ -3412,7 +3414,13 @@
       "uninstallConfirm": "{name} verliert den Zugriff auf Ihre Econumo-Daten und verschwindet aus dem Menü.",
       "checkUpdates": "Nach Updates suchen",
       "updated": "Nach Updates gesucht.",
-      "open": "Öffnen"
+      "open": "Öffnen",
+      "notifications": "Benachrichtigungen",
+      "notifySend": "Benachrichtigungen senden",
+      "notifySendHint": "Benachrichtigungen dieser App erreichen Sie auf demselben Weg wie die von Econumo.",
+      "notifyDot": "Punkt am Symbol anzeigen",
+      "notifyDotHint": "Der Punkt bleibt, solange die App wartende Benachrichtigungen hat.",
+      "notifyFailed": "Speichern fehlgeschlagen. Versuchen Sie es erneut."
     },
     "connected": {
       "embedded": "Öffnet sich in Econumo"

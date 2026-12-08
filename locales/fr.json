@@ -3301,7 +3301,7 @@
     "settings": {
       "menu_item": "Notifications",
       "title": "Notifications",
-      "about": "Econumo vous avertit lorsqu'un compte n'aura pas assez d'argent pour un paiement à venir.",
+      "about": "Econumo vous avertit de ce qui demande votre attention, par exemple lorsqu'un compte n'aura pas assez d'argent pour un paiement à venir.",
       "range": "Envoyer les notifications entre",
       "range_from": "Début",
       "range_to": "Fin",
@@ -3343,7 +3343,9 @@
       "test_sent": "Test envoyé. Il devrait arriver dans quelques secondes.",
       "test_unreachable_telegram": "Telegram ne parvient pas à vous joindre. Vérifiez que vous n'avez pas bloqué le bot.",
       "test_unreachable_push": "L'appareil est injoignable. Désactivez puis réactivez les notifications push sur cet appareil-là.",
-      "test_failed": "Impossible de confirmer la livraison du test. Réessayez plus tard."
+      "test_failed": "Impossible de confirmer la livraison du test. Réessayez plus tard.",
+      "apps": "Applications",
+      "apps_hint": "Ces applications peuvent vous envoyer des notifications. Ouvrez une application pour modifier ce réglage."
     },
     "prompt": {
       "title": "Recevez des alertes sur cet appareil",
@@ -3412,7 +3414,13 @@
       "uninstallConfirm": "{name} perdra l'accès à vos données Econumo et disparaîtra du menu.",
       "checkUpdates": "Rechercher des mises à jour",
       "updated": "Mises à jour recherchées.",
-      "open": "Ouvrir"
+      "open": "Ouvrir",
+      "notifications": "Notifications",
+      "notifySend": "Envoyer des notifications",
+      "notifySendHint": "Les notifications de cette application vous parviennent de la même façon que celles d'Econumo.",
+      "notifyDot": "Afficher un point sur l'icône",
+      "notifyDotHint": "Le point reste affiché tant que l'application a des notifications en attente.",
+      "notifyFailed": "Enregistrement impossible. Réessayez."
     },
     "connected": {
       "embedded": "S'ouvre dans Econumo"
