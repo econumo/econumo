@@ -771,3 +771,28 @@ describe('account type and limit', () => {
     expect(bodies[0]).not.toHaveProperty('negativeLimit')
   })
 })
+
+it('editing on a phone focuses no field, so no keyboard covers the form; a new account still starts on the name', async () => {
+  window.matchMedia = vi.fn().mockImplementation((q: string) => ({
+    matches: true, media: q, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+  }))
+  const account = fixtureAccounts[0] as unknown as AccountDto
+  renderDialog([account])
+  act(() => useUiStore.getState().openAccountModal({ account }))
+  await screen.findByText('Edit account')
+  await waitFor(() => expect(screen.getByRole('dialog')).toHaveFocus())
+  expect(screen.getByLabelText('Name')).not.toHaveFocus()
+
+  act(() => useUiStore.setState({ accountModal: null }))
+  act(() => useUiStore.getState().openAccountModal({}))
+  await screen.findByText('New account')
+  await waitFor(() => expect(screen.getByLabelText('Name')).toHaveFocus())
+})
+
+it('editing on a desktop still starts in Name', async () => {
+  const account = fixtureAccounts[0] as unknown as AccountDto
+  renderDialog([account])
+  act(() => useUiStore.getState().openAccountModal({ account }))
+  await screen.findByText('Edit account')
+  await waitFor(() => expect(screen.getByLabelText('Name')).toHaveFocus())
+})
