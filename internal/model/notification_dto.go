@@ -326,7 +326,6 @@ func (r RemoveChannelDeviceRequest) Validate() error {
 	return validationOrNil(fields)
 }
 
-// Results of send-test-notification.
 const (
 	TestSent        = "sent"
 	TestUnreachable = "unreachable"

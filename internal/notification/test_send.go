@@ -73,7 +73,9 @@ func (s *Service) SendTest(ctx context.Context, userID vo.Id, req model.SendTest
 
 	var retry SendRetryAfter
 	if errors.As(sendErr, &retry) {
-		if until := s.clock.Now().Add(max(testSpacing, retry.After)); until.After(next) {
+		// bounded like the dispatcher's first backoff: a week-long Retry-After
+		// must not lock the device out of tests or keep its gate entry
+		if until := s.clock.Now().Add(max(testSpacing, min(retry.After, sendBackoff[0]))); until.After(next) {
 			next = until
 		}
 	}
@@ -89,7 +91,7 @@ func (s *Service) SendTest(ctx context.Context, userID vo.Id, req model.SendTest
 	if errors.As(sendErr, &status) {
 		attrs = append(attrs, "http_status", status.HTTPStatus())
 	}
-	slog.Warn("notification test send failed", attrs...)
+	slog.WarnContext(ctx, "notification test send failed", attrs...)
 	return model.SendTestNotificationResult{Result: result}, nil
 }
 

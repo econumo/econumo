@@ -2,6 +2,7 @@ package notification_test
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -449,7 +450,8 @@ func TestSendTest_Outcomes(t *testing.T) {
 				t.Fatalf("warn lines = %v, want one %v", lines, want)
 			}
 			text := logs.text.String()
-			for _, secret := range []string{endpointSentinel, d.Data.P256dh, d.Data.Auth, str(sentinelChat), "test notification"} {
+			vapid := base64.RawURLEncoding.EncodeToString(must(e.key.Bytes()))
+			for _, secret := range []string{endpointSentinel, d.Data.P256dh, d.Data.Auth, str(sentinelChat), "test notification", vapid} {
 				if secret != "" && strings.Contains(text, secret) {
 					t.Fatalf("logs carry %q: %s", secret, text)
 				}
@@ -555,6 +557,21 @@ func TestSendTest_Limits(t *testing.T) {
 		e.advance(25 * time.Second)
 		e.sent(t, e.alice, model.ProviderWebPush, d.ID.String())
 	})
+	t.Run("a long retry after is bounded", func(t *testing.T) {
+		e := newTestSendEnv(t)
+		d := e.pushDest(t, e.alice, e.aliceSes, "phone", nil)
+		e.push.Result = func(webpush.Message) error { return &webpush.RetryAfterError{Code: 429, After: 7 * 24 * time.Hour} }
+		res, err := e.send(e.alice, model.ProviderWebPush, d.ID.String())
+		if err != nil || res.Result != model.TestFailed {
+			t.Fatalf("SendTest = %+v, %v", res, err)
+		}
+		e.push.Result = nil
+		e.advance(30 * time.Second)
+		_, err = e.send(e.alice, model.ProviderWebPush, d.ID.String())
+		requireTooMany(t, err, 30)
+		e.advance(30 * time.Second)
+		e.sent(t, e.alice, model.ProviderWebPush, d.ID.String())
+	})
 	t.Run("refusals spend no quota", func(t *testing.T) {
 		e := newTestSendEnv(t)
 		for _, req := range []model.SendTestNotificationRequest{
@@ -636,4 +653,11 @@ func TestSendTest_Validation(t *testing.T) {
 		}
 	}
 	e.sent(t, e.alice, model.ProviderTelegram, "not-a-uuid")
+}
+
+func must[T any](v T, err error) T {
+	if err != nil {
+		panic(err)
+	}
+	return v
 }
