@@ -87,6 +87,7 @@ type querier interface {
 	DeleteImportTransactionLink(ctx context.Context, db backend.DBTX, id string) error
 	ListImportEventsBySourceStatus(ctx context.Context, db backend.DBTX, p eventsBySourceStatusPs) ([]eventRow, error)
 	GetImportTransactionLinkByID(ctx context.Context, db backend.DBTX, id string) (linkRow, error)
+	LockImportLink(ctx context.Context, db backend.DBTX, id string) error
 	UpdateImportTransactionLink(ctx context.Context, db backend.DBTX, p updateLinkParams) error
 	ListImportTransactionLinksBySource(ctx context.Context, db backend.DBTX, sourceID string) ([]linkRow, error)
 	ListImportTransactionLinksBySourcePage(ctx context.Context, db backend.DBTX, p linksPageParams) ([]linkRow, error)
@@ -577,6 +578,14 @@ func (r *Repo) GetLink(ctx context.Context, id vo.Id) (*model.ImportTransactionL
 		return nil, err
 	}
 	return linkFromRow(row)
+}
+
+func (r *Repo) LockLink(ctx context.Context, id vo.Id) error {
+	err := r.q.LockImportLink(ctx, r.db(ctx), id.String())
+	if errors.Is(err, sql.ErrNoRows) {
+		return errs.NewNotFound("Import link not found")
+	}
+	return err
 }
 
 // UpdateLink moves isImported only when the link points at another

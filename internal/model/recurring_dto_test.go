@@ -26,14 +26,17 @@ func fieldKeys(err error) []string {
 func TestCreateRecurringTransactionRequest_Validate(t *testing.T) {
 	err := model.CreateRecurringTransactionRequest{}.Validate()
 	keys := strings.Join(fieldKeys(err), ",")
-	for _, want := range []string{"id", "type", "amount", "accountId", "schedule", "nextPaymentAt"} {
+	if strings.Contains(","+keys+",", ",id,") {
+		t.Fatalf("create has no id to validate: %q", keys)
+	}
+	for _, want := range []string{"type", "amount", "accountId", "schedule", "nextPaymentAt"} {
 		if !strings.Contains(keys, want) {
 			t.Fatalf("missing field error %q in %q", want, keys)
 		}
 	}
 
 	ok := model.CreateRecurringTransactionRequest{
-		Id: "0197b7e0-0000-7000-8000-000000000001", Type: "expense", Amount: vo.NewFlexString("50"),
+		Type: "expense", Amount: vo.NewFlexString("50"),
 		AccountId: "0197b7e0-0000-7000-8000-000000000002",
 		Schedule:  "monthly", NextPaymentAt: "2026-08-01 00:00:00",
 	}
@@ -68,7 +71,10 @@ func TestCreateRecurringTransactionRequest_Validate(t *testing.T) {
 func TestPostRecurringTransactionRequest_Validate(t *testing.T) {
 	err := model.PostRecurringTransactionRequest{}.Validate()
 	keys := strings.Join(fieldKeys(err), ",")
-	for _, want := range []string{"recurringId", "id", "type", "amount", "accountId", "date"} {
+	if strings.Contains(","+keys+",", ",id,") {
+		t.Fatalf("post has no id to validate: %q", keys)
+	}
+	for _, want := range []string{"recurringId", "type", "amount", "accountId", "date"} {
 		if !strings.Contains(keys, want) {
 			t.Fatalf("missing field error %q in %q", want, keys)
 		}
@@ -123,7 +129,7 @@ func TestUpdateRequest_EndsAtChange(t *testing.T) {
 func TestRecurringRequests_ValidateEndsAt(t *testing.T) {
 	base := func() model.CreateRecurringTransactionRequest {
 		return model.CreateRecurringTransactionRequest{
-			Id: "0197b7e0-0000-7000-8000-000000000001", Type: "expense", Amount: vo.NewFlexString("50"),
+			Type: "expense", Amount: vo.NewFlexString("50"),
 			AccountId: "0197b7e0-0000-7000-8000-000000000002",
 			Schedule:  "monthly", NextPaymentAt: "2026-08-01 00:00:00",
 		}
@@ -151,6 +157,29 @@ func TestRecurringRequests_ValidateEndsAt(t *testing.T) {
 		v, ok := errs.AsValidation(err)
 		if !ok || len(v.Fields) != 1 || v.Fields[0].Key != "endsAt" || v.Fields[0].Code != errs.CodeInvalidFormat {
 			t.Fatalf("update %s: got %v", raw, err)
+		}
+	}
+}
+
+func TestRecurringRequests_ExpectedNextPaymentAtIsCanonical(t *testing.T) {
+	for _, tc := range []struct {
+		value string
+		ok    bool
+	}{
+		{"2026-08-31 00:00:00", true},
+		{"2026-08-31 00:00:00.000", false},
+		{"2026-08-31 00:00:00.5", false},
+		{"2026-08-31", false},
+		{"2026-08-31T00:00:00", false},
+	} {
+		v := tc.value
+		skip := model.SkipRecurringTransactionRequest{Id: "0197b7e0-0000-7000-8000-000000000001", ExpectedNextPaymentAt: &v}.Validate()
+		post := model.PostRecurringTransactionRequest{ExpectedNextPaymentAt: &v}.Validate()
+		for name, err := range map[string]error{"skip": skip, "post": post} {
+			has := strings.Contains(","+strings.Join(fieldKeys(err), ",")+",", ",expectedNextPaymentAt,")
+			if has == tc.ok {
+				t.Errorf("%s %q: expectedNextPaymentAt error = %v, want %v", name, v, has, !tc.ok)
+			}
 		}
 	}
 }

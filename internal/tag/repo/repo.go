@@ -1,7 +1,4 @@
 // Package repo implements tag.Repository.
-//
-// Idempotency for create-tag is NOT here — it is the shared
-// internal/infra/operation.Guard, wired alongside this repo.
 package repo
 
 import (

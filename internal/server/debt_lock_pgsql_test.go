@@ -22,7 +22,6 @@ import (
 	currencyrepo "github.com/econumo/econumo/internal/currency/repo"
 	appdebt "github.com/econumo/econumo/internal/debt"
 	debtrepo "github.com/econumo/econumo/internal/debt/repo"
-	operationrepo "github.com/econumo/econumo/internal/infra/operation"
 	"github.com/econumo/econumo/internal/infra/storage/backend"
 	"github.com/econumo/econumo/internal/infra/storage/pgsql"
 	"github.com/econumo/econumo/internal/model"
@@ -105,14 +104,14 @@ func newDebtLockPair(t *testing.T, tdb *dbtest.DB) *debtLockPair {
 		server.NewBudgetAccountLookup(accountrepo.NewRepo(eng, txm)),
 		server.NewBudgetCurrencyLookup(currencyLookup),
 		budgetrepo.NewMetadataLookup(server.NewBudgetCategoryMetadataLookup(categoryRepo), server.NewBudgetTagMetadataLookup(tagRepo), server.NewBudgetPayeeMetadataLookup(payeeRepo)),
-		accessResolver, operationrepo.NewGuard(eng, txm), txm, clk,
+		accessResolver, txm, clk,
 	)
 	p.debts = appdebt.NewService(p.debtRepo, txm, clk,
 		server.NewDebtCategories(categoryRepo), server.NewDebtRates(rateProvider, convertor), server.NewDebtUsers(userRepo))
 	p.debts.SetBudgets(server.NewDebtBudgets(p.budget))
 	p.debts.SetElements(server.NewDebtElements(p.budget))
 	p.budget.SetDebts(p.debts)
-	p.categories = appcategory.NewService(p.catRepo, txm, operationrepo.NewGuard(eng, txm), clk, categoryrepo.NewReadRepo(eng, txm), accessResolver,
+	p.categories = appcategory.NewService(p.catRepo, txm, clk, categoryrepo.NewReadRepo(eng, txm), accessResolver,
 		appbudget.NewMergeService(budgetRepo, budgetRepo, budgetRepo, clk))
 	p.categories.SetDebtUsage(server.NewDebtUsage(p.debts))
 	if err := tdb.Raw.QueryRowContext(context.Background(), "SELECT pg_backend_pid()").Scan(&p.pid); err != nil {

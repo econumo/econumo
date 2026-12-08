@@ -10,21 +10,6 @@ var (
 	ta1 = time.Date(2024, 4, 1, 0, 0, 0, 0, time.UTC)
 )
 
-func TestType_Values(t *testing.T) {
-	if TypeCash != 1 || TypeCreditCard != 2 {
-		t.Fatalf("type values drifted: cash=%d cc=%d", TypeCash, TypeCreditCard)
-	}
-	if TypeCash.Int16() != 1 || TypeCreditCard.Int16() != 2 {
-		t.Fatal("Int16 mismatch")
-	}
-	if !TypeCash.Valid() || !TypeCreditCard.Valid() {
-		t.Fatal("cash/credit-card must be valid")
-	}
-	if AccountType(0).Valid() || AccountType(3).Valid() {
-		t.Fatal("0 and 3 must be invalid types")
-	}
-}
-
 func newAcct(t *testing.T) *Account {
 	return NewAccount(
 		mustID(t, "11111111-1111-1111-1111-111111111111"),
@@ -33,10 +18,10 @@ func newAcct(t *testing.T) *Account {
 		"Cash", "wallet", ta0)
 }
 
-func TestNewAccount_AlwaysCreditCard(t *testing.T) {
+func TestNewAccount_KindNone(t *testing.T) {
 	a := newAcct(t)
-	if a.Type != TypeCreditCard {
-		t.Fatalf("new account type=%d want CREDIT_CARD(2)", a.Type)
+	if a.Kind != KindNone {
+		t.Fatalf("new account kind=%q want none", a.Kind)
 	}
 	if a.IsDeleted {
 		t.Fatal("new account must not be deleted")

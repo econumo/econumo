@@ -2,6 +2,7 @@ package mcp_test
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -9,7 +10,6 @@ import (
 
 	connectionrepo "github.com/econumo/econumo/internal/connection/repo"
 	"github.com/econumo/econumo/internal/infra/clock"
-	operationrepo "github.com/econumo/econumo/internal/infra/operation"
 	apptag "github.com/econumo/econumo/internal/tag"
 	tagmcp "github.com/econumo/econumo/internal/tag/mcp"
 	tagrepo "github.com/econumo/econumo/internal/tag/repo"
@@ -29,7 +29,7 @@ func newWriteService(t *testing.T, db *dbtest.DB) *apptag.Service {
 	txm := db.TX
 	repo := tagrepo.NewRepo(db.Engine, txm)
 	accessResolver := connectionrepo.NewAccountAccessResolver(connectionrepo.NewRepo(db.Engine, txm))
-	return apptag.NewService(repo, txm, operationrepo.NewGuard(db.Engine, txm), clock.New(), tagrepo.NewReadRepo(db.Engine, txm), accessResolver, wiring.BudgetMerger(db.Engine, txm, clock.New()))
+	return apptag.NewService(repo, txm, clock.New(), tagrepo.NewReadRepo(db.Engine, txm), accessResolver, wiring.BudgetMerger(db.Engine, txm, clock.New()))
 }
 
 func connectSession(t *testing.T, ctx context.Context, read *apptag.ReadService, write *apptag.Service) *sdk.ClientSession {
@@ -198,8 +198,7 @@ func TestTagTools_FullFlow(t *testing.T) {
 	if archived == nil {
 		t.Fatalf("list2: archived tag not found: %#v", items2)
 	}
-	isArchived, _ := archived["isArchived"].(float64)
-	if isArchived != 1 {
+	if fmt.Sprint(archived["isArchived"]) != "1" {
 		t.Fatalf("archive: expected isArchived 1, got: %#v", archived["isArchived"])
 	}
 }

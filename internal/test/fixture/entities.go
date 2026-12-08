@@ -287,13 +287,14 @@ func (b *Builder) Folder(f Folder) string {
 
 // Account describes an accounts row.
 type Account struct {
-	ID         string
-	UserID     string
-	CurrencyID string // default USD
-	Name       string // default "Account"
-	Type       int    // default 2 (regular)
-	Icon       string // default "wallet"
-	Deleted    bool
+	ID            string
+	UserID        string
+	CurrencyID    string // default USD
+	Name          string // default "Account"
+	Kind          string // default "none"
+	NegativeLimit *string
+	Icon          string // default "wallet"
+	Deleted       bool
 }
 
 func (b *Builder) Account(a Account) string {
@@ -305,8 +306,8 @@ func (b *Builder) Account(a Account) string {
 	if a.Name == "" {
 		a.Name = "Account"
 	}
-	if a.Type == 0 {
-		a.Type = 2
+	if a.Kind == "" {
+		a.Kind = "none"
 	}
 	if a.Icon == "" {
 		a.Icon = "wallet"
@@ -316,8 +317,8 @@ func (b *Builder) Account(a Account) string {
 		deleted = "TRUE"
 	}
 	now := b.now()
-	b.insert(`INSERT INTO accounts (id, currency_id, user_id, name, type, icon, is_deleted, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, `+deleted+`, ?, ?)`,
-		id, a.CurrencyID, a.UserID, a.Name, a.Type, a.Icon, now, now)
+	b.insert(`INSERT INTO accounts (id, currency_id, user_id, name, type, kind, negative_limit, icon, is_deleted, created_at, updated_at) VALUES (?, ?, ?, ?, 0, ?, ?, ?, `+deleted+`, ?, ?)`,
+		id, a.CurrencyID, a.UserID, a.Name, a.Kind, a.NegativeLimit, a.Icon, now, now)
 	return id
 }
 

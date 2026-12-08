@@ -14,7 +14,6 @@ import (
 
 	"github.com/econumo/econumo/internal/config"
 	connectionrepo "github.com/econumo/econumo/internal/connection/repo"
-	operationrepo "github.com/econumo/econumo/internal/infra/operation"
 	apppayee "github.com/econumo/econumo/internal/payee"
 	handlerpayee "github.com/econumo/econumo/internal/payee/api"
 	payeerepo "github.com/econumo/econumo/internal/payee/repo"
@@ -63,11 +62,10 @@ func newHarness(t *testing.T) *harness {
 
 	repo := payeerepo.NewSQLiteRepo(txm)
 	readRepo := payeerepo.NewReadRepo("sqlite", txm)
-	opGuard := operationrepo.NewGuard("sqlite", txm)
 
 	cfg := config.Config{CORSAllowedOrigins: []string{"*"}}
 	accountAccess := connectionrepo.NewAccountAccessResolver(connectionrepo.NewRepo("sqlite", txm))
-	svc := apppayee.NewService(repo, txm, opGuard, clk, readRepo, accountAccess)
+	svc := apppayee.NewService(repo, txm, clk, readRepo, accountAccess)
 	readSvc := apppayee.NewReadService(readRepo)
 	handlers := handlerpayee.NewHandlers(svc, readSvc)
 

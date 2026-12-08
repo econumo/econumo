@@ -26,7 +26,7 @@ import { entryKey } from './historyDrop'
 import type { HistoryDrop } from './historyDrop'
 import { useUserData } from '@/features/user/queries'
 import { useDeleteTransaction, useMoveTransaction } from '@/features/transactions/queries'
-import { isCompletedRecurring, useDeleteRecurring, usePostRecurring, useRecurring, useSkipRecurring } from '@/features/recurring/queries'
+import { closeWhenHandled, isCompletedRecurring, useDeleteRecurring, usePostRecurring, useRecurring, useSkipRecurring } from '@/features/recurring/queries'
 import { ViewRecurringDialog } from '@/features/recurring/ViewRecurringDialog'
 import { recurringPostPayload } from '@/features/recurring/postPayload'
 import { useExchange } from '@/features/currencies/useExchange'
@@ -510,12 +510,16 @@ export function AccountPage() {
           recurring={recurringPreview}
           onClose={() => setRecurringPreviewId(null)}
           onPost={() => {
-            postRecurring.mutate(recurringPostPayload(recurringPreview, accounts ?? [], exchangeFn), {
-              onSuccess: () => setRecurringPreviewId(null),
-            })
+            postRecurring.mutate(
+              { payload: recurringPostPayload(recurringPreview, accounts ?? [], exchangeFn) },
+              closeWhenHandled(() => setRecurringPreviewId(null)),
+            )
           }}
           onSkip={() => {
-            skipRecurring.mutate(recurringPreview.id, { onSuccess: () => setRecurringPreviewId(null) })
+            skipRecurring.mutate(
+              { payload: { id: recurringPreview.id, expectedNextPaymentAt: recurringPreview.nextPaymentAt } },
+              closeWhenHandled(() => setRecurringPreviewId(null)),
+            )
           }}
           onEdit={() => {
             setRecurringPreviewId(null)

@@ -76,7 +76,7 @@ it('an account create hands its icon to the refresh', async () => {
   )
   const { queryClient, wrapper } = wrap()
   const { result } = renderHook(() => useCreateAccount(), { wrapper })
-  await result.current.mutateAsync({ id: 'op', name: 'Visa', currencyId: 'c1', balance: '0', icon: placeholderIcon, folderId: 'f1' })
+  await result.current.mutateAsync({ name: 'Visa', currencyId: 'c1', balance: '0', icon: placeholderIcon, folderId: 'f1' })
   expect(scheduleIconRefresh).toHaveBeenCalledWith(queryClient, 'account', placeholderIcon)
 })
 

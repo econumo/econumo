@@ -3,7 +3,8 @@
 // the {{...}} placeholders and the trailing newline. The decision instructions
 // (Savings, CategoryIcons, AccountIcons, EnvelopeIcons, Payee) keep theirs ({{key}},
 // {{name}}, Savings' {{currency}}, Payee's {{payee}} and {{merchants}}): their
-// callers fill them for each item they ask about.
+// callers fill them for each item they ask about. ClassifyFile keeps
+// {{newCategories}}, filled once per request.
 package prompts
 
 import (
@@ -31,4 +32,6 @@ var (
 	CategoryIcons = load("category_icons.md")
 	AccountIcons  = load("account_icons.md")
 	EnvelopeIcons = load("envelope_icons.md")
+	ReadStatement = load("read_statement.md")
+	ClassifyFile  = load("classify_file.md")
 )

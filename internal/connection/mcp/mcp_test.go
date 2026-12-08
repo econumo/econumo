@@ -46,7 +46,7 @@ func TestListConnectionsTool(t *testing.T) {
 
 	const usdID = "dffc2a06-6f29-4704-8575-31709adee926" // seeded by baseline migration
 	folderID := f.Folder(fixture.Folder{UserID: friendID, Name: "Main", Position: 0})
-	accountID := f.Account(fixture.Account{UserID: friendID, CurrencyID: usdID, Name: "Shared Cash", Type: 2, Icon: "wallet"})
+	accountID := f.Account(fixture.Account{UserID: friendID, CurrencyID: usdID, Name: "Shared Cash", Icon: "wallet"})
 	f.AccountInFolder(folderID, accountID)
 	f.AccountOption(accountID, friendID, 0)
 	f.AccountAccess(accountID, userID, 1)

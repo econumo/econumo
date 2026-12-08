@@ -28,8 +28,8 @@ func createAccountReq(id, name, balance string) map[string]any {
 }
 
 // createAccount POSTs create-account and returns the SERVER-MINTED entity id from
-// the {item} response. The request `id` is only the operation id, so callers must
-// not assume the entity id equals the request id.
+// the {item} response. The request `id` is ignored, so callers must not assume
+// the entity id equals it.
 func (h *harness) createAccount(t *testing.T, opID, name, balance string) (string, accountItem) {
 	t.Helper()
 	tok := h.token(t)
@@ -54,7 +54,7 @@ func TestCreateAccount_Success_EmbedsOwnerCurrencyFolder(t *testing.T) {
 	}
 	res := mustUnmarshal[accountItemWrapper](t, env.Data)
 	it := res.Item
-	// The entity id is server-minted (UUIDv7), NOT the request/operation id.
+	// The entity id is server-minted (UUIDv7), NOT the ignored request id.
 	if it.ID == "" || it.ID == acctID1 {
 		t.Fatalf("entity id = %q, want a fresh server-minted id (not the request id %q)", it.ID, acctID1)
 	}
@@ -70,8 +70,8 @@ func TestCreateAccount_Success_EmbedsOwnerCurrencyFolder(t *testing.T) {
 	if it.FolderID == nil || *it.FolderID != seedFolderID {
 		t.Fatalf("folderId = %v, want %s", it.FolderID, seedFolderID)
 	}
-	if it.Type != 2 { // always CREDIT_CARD on create
-		t.Fatalf("type = %d, want 2 (credit card)", it.Type)
+	if it.Type != 0 {
+		t.Fatalf("type = %d, want 0", it.Type)
 	}
 	if it.Balance != "0" {
 		t.Fatalf("balance = %q, want 0", it.Balance)
@@ -150,15 +150,27 @@ func TestCreateAccount_WithBalance_WritesCorrection(t *testing.T) {
 	}
 }
 
-func TestCreateAccount_DuplicateId_Idempotency_400(t *testing.T) {
+func TestCreateAccount_BodyIdIgnored(t *testing.T) {
 	h := newHarness(t)
 	tok := h.token(t)
-	if st, env := h.do(t, http.MethodPost, "/api/v1/account/create-account", tok, createAccountReq(acctID1, "Cash", "0")); st != http.StatusOK {
-		t.Fatalf("first create = %d; body: %s", st, env.raw)
+	created := func(env envelope) string {
+		return mustUnmarshal[struct {
+			Item struct {
+				Id string `json:"id"`
+			} `json:"item"`
+		}](t, env.Data).Item.Id
 	}
-	status, env := h.do(t, http.MethodPost, "/api/v1/account/create-account", tok, createAccountReq(acctID1, "Other", "0"))
-	if status != http.StatusBadRequest {
-		t.Fatalf("duplicate-id create = %d, want 400; body: %s", status, env.raw)
+	st, first := h.do(t, http.MethodPost, "/api/v1/account/create-account", tok, createAccountReq(acctID1, "Cash", "0"))
+	if st != http.StatusOK {
+		t.Fatalf("first create = %d; body: %s", st, first.raw)
+	}
+	st, second := h.do(t, http.MethodPost, "/api/v1/account/create-account", tok, createAccountReq(acctID1, "Other", "0"))
+	if st != http.StatusOK {
+		t.Fatalf("second create with the same body id = %d, want 200; body: %s", st, second.raw)
+	}
+	a, b := created(first), created(second)
+	if a == b || a == acctID1 || b == acctID1 {
+		t.Fatalf("ids = %s, %s; want two fresh ids, neither the body id %s", a, b, acctID1)
 	}
 }
 

@@ -28,22 +28,18 @@ type CategoryResult struct {
 // CreateCategoryRequest is the create-category request body. accountId and icon
 // are nullable (pointers) so an absent field is distinct from "".
 type CreateCategoryRequest struct {
-	Id        string  `json:"id"`
 	Name      string  `json:"name"`
 	Type      string  `json:"type"`
 	AccountId *string `json:"accountId"`
 	Icon      *string `json:"icon"`
 }
 
-// Validate enforces the tier-1 constraints: id NotBlank, name NotBlank, type
+// Validate enforces the tier-1 constraints: name NotBlank, type
 // NotBlank. (The name 3-64 length and the expense|income type invariants are
 // re-checked tier-2 in the service via the value-object constructors, which
 // produce the exact "Category name must be 3-64 characters" message.)
 func (r CreateCategoryRequest) Validate() error {
 	var fields []errs.FieldError
-	if strings.TrimSpace(r.Id) == "" {
-		fields = append(fields, errs.FieldError{Key: "id", Message: "This value should not be blank.", Code: errs.CodeIsBlank})
-	}
 	if strings.TrimSpace(r.Name) == "" {
 		fields = append(fields, errs.FieldError{Key: "name", Message: "This value should not be blank.", Code: errs.CodeIsBlank})
 	}

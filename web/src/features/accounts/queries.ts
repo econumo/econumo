@@ -7,6 +7,7 @@ import type { Id } from '@/api/types'
 import type { TransactionDto } from '@/api/dto/transaction'
 import { queryKeys, TEN_MINUTES } from '@/app/queryKeys'
 import { useLocalDay } from '@/hooks/useLocalDay'
+import { cmp } from '@/lib/decimal'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { applyMove } from '@/lib/ordering'
 import { isPendingForMe } from '@/features/connections/shared'
@@ -49,12 +50,12 @@ export function useStoredBalance(accountId: string | undefined): string | undefi
   return useSyncExternalStore(subscribe, () => queryClient.getQueryData<AccountDto[]>(queryKeys.accounts)?.find((a) => a.id === accountId)?.balance)
 }
 
-export function useAccounts() {
+export function useAccounts(enabled = true) {
   const { data: user } = useUserData()
   const ops = usePendingOps()
   // an update or delete reverses the stored row's effect, so those need the rows (read without observing)
   const needsRows = ops.some((op) => op.kind === 'tx-update' || op.kind === 'tx-delete')
-  const serverRows = useStoredTransactions(needsRows)
+  const serverRows = useStoredTransactions(needsRows && enabled)
   const userId = user?.id
   // a waiting row counts from its day on, so midnight has to reach the memoized select
   const today = useLocalDay()
@@ -75,14 +76,16 @@ export function useAccounts() {
     queryFn: accountApi.getAccountList,
     staleTime: TEN_MINUTES,
     select,
+    enabled,
   })
 }
 
-export function useFolders() {
+export function useFolders(enabled = true) {
   return useQuery({
     queryKey: queryKeys.folders,
     queryFn: accountApi.getFolderList,
     staleTime: TEN_MINUTES,
+    enabled,
     select: (items) => [...items].sort((a, b) => a.position - b.position),
   })
 }
@@ -127,15 +130,39 @@ export function useAccountItemEffects() {
   }
 }
 
+type KindFields = Pick<accountApi.CreateAccountForm, 'kind' | 'negativeLimit'>
+
+// Fired only when the server stored what was sent: a limit it echoes as "2000"
+// for a typed "2000.00" is the same limit.
+function trackKindSet(sent: KindFields, item: AccountDto): void {
+  const sentKind = 'kind' in sent
+  const sentLimit = 'negativeLimit' in sent
+  if (!sentKind && !sentLimit) {
+    return
+  }
+  if (sentKind && item.kind !== sent.kind) {
+    return
+  }
+  if (sentLimit) {
+    const want = sent.negativeLimit ?? null
+    const got = item.negativeLimit ?? null
+    if ((want === null) !== (got === null) || (want !== null && got !== null && cmp(want, got) !== 0)) {
+      return
+    }
+  }
+  trackEvent(METRICS.ACCOUNT_KIND_SET, { kind: item.kind ?? '' })
+}
+
 export function useCreateAccount() {
   const queryClient = useQueryClient()
   const applyItem = useAccountItemEffects()
   return useMutation({
     mutationFn: (form: accountApi.CreateAccountForm) => accountApi.createAccount(form),
-    onSuccess: (result) => {
+    onSuccess: (result, form) => {
       applyItem(result, { checkFirstFolder: true })
       scheduleIconRefresh(queryClient, 'account', result.item.icon)
       trackEvent(METRICS.ACCOUNT_CREATE)
+      trackKindSet(form, result.item)
     },
   })
 }
@@ -144,9 +171,10 @@ export function useUpdateAccount() {
   const applyItem = useAccountItemEffects()
   return useMutation({
     mutationFn: accountApi.updateAccount,
-    onSuccess: (result) => {
+    onSuccess: (result, form) => {
       applyItem(result)
       trackEvent(METRICS.ACCOUNT_UPDATE)
+      trackKindSet(form, result.item)
     },
   })
 }

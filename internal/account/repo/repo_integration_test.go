@@ -32,7 +32,7 @@ func seedUser(t *testing.T, f *fixture.Builder, id, name string) {
 
 func seedAccount(t *testing.T, f *fixture.Builder, id, userID, name string) {
 	t.Helper()
-	f.Account(fixture.Account{ID: id, UserID: userID, CurrencyID: usdID, Name: name, Type: 2, Icon: "wallet"})
+	f.Account(fixture.Account{ID: id, UserID: userID, CurrencyID: usdID, Name: name, Icon: "wallet"})
 }
 
 func newAccountRepo(t *testing.T) (*accountrepo.Repo, *dbtest.DB, *fixture.Builder) {
@@ -49,7 +49,7 @@ func TestAccountRepo_SaveGetRoundTrip(t *testing.T) {
 	id := vo.MustParseId(acctCash)
 	acc := &model.Account{
 		ID: id, UserID: vo.MustParseId(userA), CurrencyID: vo.MustParseId(usdID),
-		Name: "Wallet", Type: model.TypeCash, Icon: "icon-wallet",
+		Name: "Wallet", Kind: model.KindNone, Icon: "icon-wallet",
 		CreatedAt: fixedTime, UpdatedAt: fixedTime,
 	}
 	if err := repo.Save(ctx, acc); err != nil {
@@ -63,8 +63,8 @@ func TestAccountRepo_SaveGetRoundTrip(t *testing.T) {
 	if got.ID != id || got.UserID.String() != userA || got.CurrencyID.String() != usdID {
 		t.Errorf("ids mismatch: %+v", got)
 	}
-	if got.Name != "Wallet" || got.Type != model.TypeCash || got.Icon != "icon-wallet" {
-		t.Errorf("fields mismatch: name=%q type=%d icon=%q", got.Name, got.Type, got.Icon)
+	if got.Name != "Wallet" || got.Kind != model.KindNone || got.Icon != "icon-wallet" {
+		t.Errorf("fields mismatch: name=%q kind=%q icon=%q", got.Name, got.Kind, got.Icon)
 	}
 	if got.IsDeleted {
 		t.Error("IsDeleted should be false")
@@ -91,7 +91,7 @@ func TestAccountRepo_ListAndCountAvailable(t *testing.T) {
 	seedAccount(t, f, acctCash, userA, "Cash")
 	seedAccount(t, f, acctBank, userA, "Bank")
 	// A deleted account must be excluded.
-	f.Account(fixture.Account{ID: acctOther, UserID: userA, CurrencyID: usdID, Name: "Gone", Type: 2, Icon: "x", Deleted: true})
+	f.Account(fixture.Account{ID: acctOther, UserID: userA, CurrencyID: usdID, Name: "Gone", Icon: "x", Deleted: true})
 
 	list, err := repo.ListAvailable(ctx, vo.MustParseId(userA))
 	if err != nil {
@@ -259,39 +259,6 @@ func TestCorrectionGoesToTopOfDay(t *testing.T) {
 	}
 	if key != "a3" {
 		t.Errorf("correction sort_key = %q, want a3 (just above a2)", key)
-	}
-}
-
-// A stored type outside the known set (e.g. 0) must round-trip unchanged:
-// reads tolerate any stored value, and AccountType.Valid gates writes only.
-func TestAccountRepo_UnknownTypeValue_RoundTrips(t *testing.T) {
-	repo, db, f := newAccountRepo(t)
-	ctx := context.Background()
-	seedUser(t, f, userA, "A")
-	seedAccount(t, f, acctCash, userA, "Cash")
-	id := vo.MustParseId(acctCash)
-
-	if _, err := db.Raw.ExecContext(ctx, db.Rebind(`UPDATE accounts SET type = ? WHERE id = ?`), 0, acctCash); err != nil {
-		t.Fatalf("seed unknown type: %v", err)
-	}
-
-	got, err := repo.GetByID(ctx, id)
-	if err != nil {
-		t.Fatalf("GetByID: %v", err)
-	}
-	if got.Type != model.AccountType(0) {
-		t.Fatalf("Type = %d, want 0", got.Type)
-	}
-
-	if err := repo.Save(ctx, got); err != nil {
-		t.Fatalf("Save: %v", err)
-	}
-	got2, err := repo.GetByID(ctx, id)
-	if err != nil {
-		t.Fatalf("GetByID after save: %v", err)
-	}
-	if got2.Type != model.AccountType(0) {
-		t.Fatalf("Type after unchanged save = %d, want 0", got2.Type)
 	}
 }
 

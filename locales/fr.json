@@ -145,6 +145,11 @@
         }
       }
     },
+    "earlier_save": {
+      "reopened": "Un enregistrement précédent a abouti. Vérifiez vos dernières modifications et enregistrez à nouveau.",
+      "unavailable": "Un enregistrement précédent a abouti, mais l’élément n’est plus disponible.",
+      "other_user": "Un autre compte s'est connecté, ce formulaire ne peut donc pas être enregistré ici."
+    },
     "update": {
       "notice": "Econumo {version} est disponible",
       "dismiss": "Masquer"
@@ -184,6 +189,18 @@
       },
       "currency": {
         "label": "Devise"
+      },
+      "kind": {
+        "label": "Type",
+        "hint_savings": "Vous êtes averti lorsque des paiements à venir laisseraient le solde en dessous de 0."
+      },
+      "limit": {
+        "overdraft": "Plafond de découvert",
+        "credit_limit": "Plafond de crédit",
+        "placeholder": "Facultatif",
+        "invalid": "Saisissez un nombre égal ou supérieur à zéro, par exemple 2000.",
+        "invalid_decimals": "Utilisez au plus 8 décimales.",
+        "invalid_too_large": "Saisissez un montant inférieur à 100 000 000 000."
       }
     },
     "page": {
@@ -265,6 +282,12 @@
           "label": "Icône"
         }
       }
+    },
+    "kind": {
+      "none": "Non défini",
+      "checking": "Compte courant",
+      "savings": "Compte épargne",
+      "credit_card": "Carte de crédit"
     }
   },
   "settings": {
@@ -330,8 +353,8 @@
     "language": {
       "menu_item": "Langue"
     },
-    "import_csv": {
-      "menu_item": "Importer un CSV"
+    "import_file": {
+      "menu_item": "Importer un fichier"
     },
     "export_csv": {
       "menu_item": "Exporter en CSV",
@@ -367,6 +390,10 @@
       "draft": {
         "message": "Non terminée",
         "restore": "Restaurer"
+      },
+      "row_edit": {
+        "header": "Modifier la ligne",
+        "new_mark": "Nouveau"
       },
       "form": {
         "date": {
@@ -427,15 +454,18 @@
         "choose": "Choisir un fichier",
         "choose_another": "Choisir un autre fichier",
         "drop_here": "ou déposez-le ici",
-        "hint": "Un fichier tableur (CSV), jusqu’à 10 Mo",
+        "hint": "Un fichier CSV ou Excel (.xlsx), jusqu’à 10 Mo",
         "ai_notice": "Pour reconnaître les colonnes, Econumo envoie la première ligne du fichier à l’IA.",
         "error": {
           "too_big": "Ce fichier dépasse 10 Mo",
+          "too_many_cells": "Ce tableur est trop volumineux pour être importé. Essayez une feuille avec moins de lignes ou de colonnes.",
           "empty": "Ce fichier est vide",
-          "unreadable": "Ce fichier n’a pas pu être lu comme un tableur (CSV)"
+          "unreadable": "Ce fichier n’a pas pu être lu comme un tableur (CSV ou Excel)",
+          "unsupported": "Ce fichier ne peut pas être lu. Choisissez un PDF, une photo (JPEG, PNG ou WebP), un fichier texte, un CSV ou un fichier Excel."
         },
         "none": "Pas encore de fichier",
-        "reading": "Lecture de votre fichier…"
+        "reading": "Lecture de votre fichier…",
+        "hint_statement": "CSV, Excel, PDF, une photo de relevé ou un fichier texte"
       },
       "account": {
         "skipped": "{count} ligne n’a pas de nom de compte et sera ignorée | {count} lignes n’ont pas de nom de compte et seront ignorées",
@@ -479,10 +509,18 @@
         "money_in": "Entrées d’argent",
         "money_out": "Sorties d’argent",
         "separator_question": "Combien vaut {example} ?",
-        "spending": "Les dépenses apparaissent ainsi : {example}",
-        "flip": "Inverser les signes",
+        "sign_question": "Comment votre fichier écrit-il les dépenses ?",
+        "sign_minus": "Avec un moins",
+        "sign_plain": "Sans moins",
+        "sign_plain_hint": "(courant sur les relevés de carte de crédit)",
+        "sign_example_both": "{spending} est une dépense, {income} est un revenu",
+        "sign_example_spending": "{spending} est une dépense",
+        "sign_example_income": "{income} est un revenu",
+        "sign_all_positive": "Tous les montants de votre fichier sont positifs. S'il s'agit de paiements, choisissez Sans moins.",
+        "sign_result": "Sera importé comme :",
+        "sign_spending": "dépense",
+        "sign_income": "revenu",
         "mode": "Comment les montants sont présentés",
-        "flip_hint": "Activez-le si votre banque affiche les paiements sans signe moins",
         "example_label": "Aperçu des paiements",
         "choose": "Lequel de ces éléments est le montant ?",
         "choose_in": "Lequel de ces éléments correspond aux entrées ?",
@@ -499,7 +537,10 @@
         "status_existing": "Votre catégorie existante",
         "kind_expense": "dépense",
         "kind_income": "revenu",
-        "kind_both": "revenu et dépense"
+        "kind_both": "revenu et dépense",
+        "ai_leave_empty": "Laisser vide",
+        "ai_match": "Associer à mes catégories avec l’IA",
+        "ai_create": "Créer de nouvelles catégories quand aucune ne convient"
       },
       "description": {
         "none": "Le fichier n’a pas de description",
@@ -514,7 +555,10 @@
         "left_out": "Les bénéficiaires sont ignorés. Vous pourrez les ajouter plus tard.",
         "found": "Bénéficiaires dans votre fichier",
         "status_new": "Nouveau bénéficiaire",
-        "status_existing": "Votre bénéficiaire existant"
+        "status_existing": "Votre bénéficiaire existant",
+        "ai_match": "Associer à mes bénéficiaires avec l’IA",
+        "ai_create": "Créer de nouveaux bénéficiaires pour les commerçants connus",
+        "ai_column_hint": "Le texte de la colonne est associé à vos bénéficiaires"
       },
       "extras": {
         "title": "Votre fichier contient-il des tags ou des étiquettes ?",
@@ -575,13 +619,33 @@
         "left_out": "Écartée",
         "row": "Ligne {n}",
         "list": "Transactions à ajouter",
-        "show_more": "Afficher {count} autre ligne | Afficher {count} autres lignes"
+        "show_more": "Afficher {count} autre ligne | Afficher {count} autres lignes",
+        "classifying_ai": "Recherche des catégories et des bénéficiaires avec l’IA…",
+        "classifying_rules": "Recherche des catégories et des bénéficiaires avec vos règles…",
+        "classifying_step": "({n} sur {total})",
+        "classify_done": "Terminé",
+        "classify_failed": "Impossible de catégoriser automatiquement.",
+        "retry": "Réessayer",
+        "ai_limited": "L’IA est en pause un moment après de nombreuses demandes. Vos règles ont été appliquées.",
+        "ai_failed": "L’IA n’a pas pu catégoriser cette fois. Vos règles ont été appliquées.",
+        "ai_off": "L’IA n’est pas utilisée pour ce compte. Vos règles ont été appliquées.",
+        "ai_off_payee_column": "L’IA n’est pas utilisée pour ce compte. Vos règles ont été appliquées, et la colonne des bénéficiaires est importée comme noms de bénéficiaires.",
+        "ai_capped": "{count} ligne n’a pas été catégorisée par l’IA : le fichier compte trop de commerçants différents. | {count} lignes n’ont pas été catégorisées par l’IA : le fichier compte trop de commerçants différents.",
+        "filled": "Rempli automatiquement : {list}",
+        "by_rules": "{count} par vos règles",
+        "by_ai": "{count} par l’IA",
+        "rule_mark": "Défini par votre règle",
+        "import_anyway": "Importer quand même",
+        "skip_again": "Ignorer à nouveau",
+        "edited": "Modifiée",
+        "keep_account": "Garder le compte de cette ligne ({name})"
       },
       "skipped": {
         "no_date": "Pas de date lisible",
         "no_amount": "Pas de montant lisible",
         "no_account": "Pas de nom de compte",
         "user_skipped": "Ignorée par vous",
+        "rule_skipped": "Ignorée par votre règle",
         "unconfirmed": "Envoyée, mais la réponse s’est perdue : vérifiez le compte",
         "too_many_labels": "Plus de 50 étiquettes"
       },
@@ -625,13 +689,25 @@
         "from_account": "De {name}",
         "from_accounts": "De {name} et {count} autre compte | De {name} et {count} autres comptes",
         "nothing": "Aucun",
-        "not_chosen_yet": "Pas encore choisi"
+        "not_chosen_yet": "Pas encore choisi",
+        "by_ai": "Associé avec l’IA"
       },
       "from": "de « {name} »",
       "change": "Modifier",
       "done": "Terminé",
       "names_more": "et {count} de plus",
-      "status_left_out": "Ignoré (compte partagé)"
+      "status_left_out": "Ignoré (compte partagé)",
+      "statement": {
+        "title": "Lire ce relevé avec l’IA ?",
+        "body": "Econumo ne peut pas lire ce fichier directement. Il peut l’envoyer au service d’IA configuré sur ce serveur, qui le transforme en une liste de transactions à vérifier. L’IA verra l’intégralité du fichier, y compris les montants, les dates, les descriptions ainsi que les noms ou numéros de compte qui y figurent. Econumo n’enregistre rien tant que vous n’appuyez pas sur Importer.",
+        "confirm": "Lire avec l’IA",
+        "cancel": "Annuler",
+        "incomplete": "Ce relevé était trop long pour être lu en entier. Seule la première transaction a été lue ; importez le reste à partir d’un fichier plus court. | Ce relevé était trop long pour être lu en entier. Seules les {count} premières transactions ont été lues ; importez le reste à partir d’un fichier plus court.",
+        "currency_mismatch": "Ce relevé est en {statement} ; le compte est en {account}. Les montants sont importés tels quels.",
+        "column_date": "Date",
+        "column_description": "Description",
+        "column_amount": "Montant"
+      }
     },
     "import_result": {
       "success_title": "Import terminé",
@@ -1522,18 +1598,18 @@
             "info_never": "Jamais envoyés : montants, soldes, plans de budget, dates, notes ou descriptions, votre nom ou votre e-mail.",
             "info_imports_shared": "Suggérer des règles et Catégoriser automatiquement utilisent les mêmes requêtes à l’IA ; si les deux sont désactivés, elles ne sont pas faites.",
             "suggest_rules_info": "Propose une règle d’import pour un commerçant dont les transactions importées n’ont pas de catégorie. Rien ne change tant que vous ne l’enregistrez pas.",
-            "suggest_fill_info": "Remplit la catégorie et le bénéficiaire des nouvelles transactions importées qu’aucune règle n’a catégorisées.",
+            "suggest_fill_info": "Remplit la catégorie et le bénéficiaire des nouvelles transactions importées qu’aucune règle n’a catégorisées, et des lignes que vous importez depuis un fichier.",
             "suggest_icons_label": "Suggérer des icônes",
             "suggest_icons_info": "Choisit une icône pour une catégorie, un compte ou une enveloppe que vous ajoutez ou importez sans en choisir une, et en suggère une pendant que vous saisissez son nom. Une icône que vous avez choisie n’est jamais modifiée.",
             "info_icon_name": "le nom de la catégorie, du compte ou de l’enveloppe",
             "info_icon_type": "le type d’une catégorie : revenu ou dépense",
             "info_icon_currency": "la devise d’un compte",
             "import_files_label": "Analyser les fichiers importés",
-            "import_files_info": "Reconnaît les colonnes d’un fichier que vous importez (date, montant, bénéficiaire, etc.), pour que vous n’ayez pas à les associer à la main. La lecture des relevés PDF utilisera aussi ce bouton.",
+            "import_files_info": "Reconnaît les colonnes d’un fichier que vous importez (date, montant, bénéficiaire, etc.), pour que vous n’ayez pas à les associer à la main. Il permet aussi de faire lire par l’IA un relevé en PDF, en photo ou en texte ; la question est posée pour chaque fichier.",
             "info_import_files_row": "la première ligne du fichier : ses noms de colonnes ou, s’il n’en a pas, les cellules de texte de la première transaction",
             "info_import_files_types": "le type de valeurs de chaque colonne (dates, nombres, texte ou rien) et si ses nombres comportent des valeurs négatives",
             "info_language": "votre langue",
-            "info_import_files_never": "Jamais envoyés : les autres lignes du fichier, montants, soldes, votre nom ou votre e-mail.",
+            "info_import_files_never": "La reconnaissance des colonnes n’envoie jamais les autres lignes du fichier, montants, soldes, votre nom ni votre e-mail. Un relevé que vous choisissez de faire lire par l’IA est envoyé en entier, seulement après votre confirmation.",
             "suggest_fill_info_new_payee": "Si le commerçant est une marque connue pour laquelle vous n’avez pas encore de bénéficiaire, un nouveau bénéficiaire est créé.",
             "suggest_rules_info_new_payee": "Une règle suggérée peut proposer un nouveau bénéficiaire pour une marque connue ; il n’est créé que lorsque vous enregistrez la règle."
           }
@@ -1712,11 +1788,11 @@
     },
     "import_step": {
       "heading": "Importez votre historique",
-      "text": "Vous avez un export CSV de votre banque ou d'une autre appli ? Il crée comptes, catégories et transactions en une seule fois.",
-      "choose": "Choisir un fichier CSV",
+      "text": "Vous avez un export de votre banque ou d'une autre appli ? Importez-le pour créer comptes, catégories et transactions en une seule fois.",
+      "choose": "Importer vos données",
       "no_file": "Je n'en ai pas",
       "drop_here": "ou déposez-le ici",
-      "not_csv": "Seuls les fichiers CSV peuvent être importés ici."
+      "not_csv": "Seuls les fichiers CSV et Excel (.xlsx) peuvent être importés ici."
     },
     "install_step": {
       "heading": "Econumo à portée de main",
@@ -2952,7 +3028,10 @@
       "name_length": "Le nom du compte doit contenir de {min} à {max} caractères.",
       "list_empty": "La liste des comptes est vide.",
       "folder_list_empty": "La liste des dossiers est vide.",
-      "folder_already_exists": "Ce dossier existe déjà."
+      "folder_already_exists": "Ce dossier existe déjà.",
+      "kind_invalid": "Choisissez un type de compte dans la liste.",
+      "limit_not_allowed": "Ce type de compte n’a pas de découvert ni de plafond de crédit.",
+      "limit_invalid": "Saisissez un nombre égal ou supérieur à zéro, par exemple 2000."
     },
     "budget": {
       "name_length": "Le nom du budget doit contenir de {min} à {max} caractères.",
@@ -3092,11 +3171,15 @@
       "account_deleted": "Ce compte a été supprimé.",
       "category_type_mismatch": "Le type de catégorie doit correspondre au type de transaction.",
       "day_changed": "Cette journée a été modifiée entre-temps. Actualisez et réessayez.",
-      "cannot_move": "Cette transaction ne peut pas être déplacée vers un autre jour."
+      "cannot_move": "Cette transaction ne peut pas être déplacée vers un autre jour.",
+      "statement_unavailable": "La lecture des relevés par l'IA n'est pas disponible.",
+      "statement_unreadable": "Le relevé n'a pas pu être lu. Essayez un autre fichier ou saisissez les transactions autrement.",
+      "statement_unsupported": "Ce type de fichier n'est pas pris en charge. Utilisez un PDF, une image (JPEG, PNG, WebP) ou un fichier texte."
     },
     "recurring": {
       "completed": "Cette transaction récurrente est terminée.",
-      "ends_before_next_payment": "La date de fin doit être le jour du prochain paiement ou après."
+      "ends_before_next_payment": "La date de fin doit être le jour du prochain paiement ou après.",
+      "occurrence_moved": "Ce paiement a déjà été validé ou ignoré."
     },
     "user": {
       "report_period_invalid": "La période du rapport est incorrecte.",
@@ -3118,7 +3201,10 @@
       "pairing_not_found": "Cette demande de connexion a expiré. Connectez Telegram à nouveau.",
       "pairing_code_invalid": "Le code est incorrect.",
       "not_found": "Cette notification n'existe plus.",
-      "channel_unsupported": "Ce canal de notification n'est pas pris en charge."
+      "channel_unsupported": "Ce canal de notification n'est pas pris en charge.",
+      "device_session_required": "Activez cette option dans l'application Econumo sur laquelle vous êtes connecté.",
+      "push_unavailable": "Les notifications push ne sont pas disponibles sur ce serveur.",
+      "test_not_connected": "Ce canal n'est pas connecté. Connectez-le et réessayez."
     }
   },
   "emails": {
@@ -3199,6 +3285,13 @@
         "dec": "décembre"
       }
     },
+    "push": {
+      "title": "Solde bas"
+    },
+    "test": {
+      "title": "Notification de test",
+      "message": "Ceci est une notification de test d'Econumo."
+    },
     "settings": {
       "menu_item": "Notifications",
       "title": "Notifications",
@@ -3224,7 +3317,32 @@
       "telegram_disconnect": "Déconnecter",
       "telegram_disconnect_question": "Déconnecter Telegram ? Econumo n'enverra plus de notifications à ce chat.",
       "low_balance": "Solde bas",
-      "low_balance_hint": "Un compte ne peut pas couvrir un paiement à venir"
+      "low_balance_hint": "Un compte ne peut pas couvrir un paiement à venir",
+      "push": "Notifications push",
+      "push_this_device": "Cet appareil",
+      "push_turn_on": "Activer",
+      "push_turn_off": "Désactiver",
+      "push_on": "Activé",
+      "push_turn_on_again": "Réactiver",
+      "push_remove": "Retirer",
+      "push_connected_on": "Connecté le {date}",
+      "push_state_signed_out": "Déconnecté",
+      "push_state_expired": "Injoignable",
+      "push_state_repair": "À réactiver",
+      "push_denied": "Les notifications sont bloquées pour Econumo dans ce navigateur. Autorisez-les dans les réglages du navigateur, puis réessayez.",
+      "push_ios_install": "Ajoutez Econumo à votre écran d'accueil pour recevoir des notifications sur cet iPhone.",
+      "push_unsupported": "Ce navigateur ne peut pas afficher de notifications.",
+      "push_checking": "Vérification…",
+      "send_test": "Envoyer un test",
+      "test_sent": "Test envoyé. Il devrait arriver dans quelques secondes.",
+      "test_unreachable_telegram": "Telegram ne parvient pas à vous joindre. Vérifiez que vous n'avez pas bloqué le bot.",
+      "test_unreachable_push": "L'appareil est injoignable. Désactivez puis réactivez les notifications push sur cet appareil-là.",
+      "test_failed": "Impossible de confirmer la livraison du test. Réessayez plus tard."
+    },
+    "prompt": {
+      "title": "Recevez des alertes sur cet appareil",
+      "turn_on": "Activer",
+      "not_now": "Pas maintenant"
     }
   }
 }

@@ -61,7 +61,7 @@ func (h handEditFixture) create(t *testing.T) model.UpdateTransactionRequest {
 	t.Helper()
 	description := "coffee"
 	req := model.CreateTransactionRequest{
-		Id: vo.NewId().String(), Type: "expense", Amount: vo.NewFlexString("10.00"), AccountId: h.account,
+		Type: "expense", Amount: vo.NewFlexString("10.00"), AccountId: h.account,
 		CategoryId: &h.category, PayeeId: &h.payee, Date: "2024-04-01 00:00:00", Description: &description,
 	}
 	res, err := h.svc.CreateTransaction(context.Background(), h.uid, req)

@@ -8,6 +8,7 @@ package server
 
 import (
 	"context"
+	"crypto/ecdsa"
 	"database/sql"
 	"fmt"
 	"log/slog"
@@ -57,10 +58,10 @@ import (
 	"github.com/econumo/econumo/internal/infra/idempotency"
 	"github.com/econumo/econumo/internal/infra/instance"
 	"github.com/econumo/econumo/internal/infra/mailer"
-	operationrepo "github.com/econumo/econumo/internal/infra/operation"
 	"github.com/econumo/econumo/internal/infra/ratelimit"
 	"github.com/econumo/econumo/internal/infra/storage/backend"
 	"github.com/econumo/econumo/internal/infra/telegram"
+	"github.com/econumo/econumo/internal/infra/webpush"
 	applabel "github.com/econumo/econumo/internal/label"
 	handlerlabel "github.com/econumo/econumo/internal/label/api"
 	labelmcp "github.com/econumo/econumo/internal/label/mcp"
@@ -153,6 +154,8 @@ type Seams struct {
 	ImportsJobRunner func(func())
 	// TransactionCompleter replaces the AI provider the CSV column guesser asks.
 	TransactionCompleter apptransaction.Completer
+	// TransactionStatementReader replaces the AI provider that reads statement files.
+	TransactionStatementReader apptransaction.StatementCompleter
 	// Telegram replaces the Bot API client (nil = the real client when a bot
 	// token is configured) and TelegramBot presets the bot getMe would report,
 	// so tests can connect a chat without the network or the worker.
@@ -164,6 +167,36 @@ type Seams struct {
 	// captureAuth hands tests the user and authorization-server services as
 	// Build wires them.
 	captureAuth func(*appuser.Service, *appauthserver.Service)
+	// WebPush replaces the push client (nil = the real client when a VAPID
+	// key is configured, outside desktop mode) and WebPushKey the VAPID key
+	// (nil = the configured one).
+	WebPush    webpush.Client
+	WebPushKey *ecdsa.PrivateKey
+	// NotificationDestinations, when set, wraps the notification destination
+	// repository, so a test can fail or pause a write inside the request's
+	// own transaction.
+	NotificationDestinations func(appnotification.DestinationRepository) appnotification.DestinationRepository
+	// AccountLists, when set, wraps every account list read of a feature
+	// (feature: "imports": the response after a manual import commits and the
+	// background suggestion job), so a test can fail those reads alone, e.g.
+	// a failure between COMMIT and the response.
+	AccountLists func(feature string, read AccountListRead) AccountListRead
+	// CategoryLists, when set, wraps the category list read that builds the
+	// category write responses (create-category's item position among them), so
+	// a test can fail it after the write commits.
+	CategoryLists func(read CategoryListRead) CategoryListRead
+}
+
+// AccountListRead is the account list a response embeds.
+type AccountListRead func(ctx context.Context, userID vo.Id) ([]model.AccountResult, error)
+
+// CategoryListRead is the category list the category write responses read.
+type CategoryListRead func(ctx context.Context, userID string) ([]model.CategoryViewRow, error)
+
+type categoryListOverride struct{ read CategoryListRead }
+
+func (r categoryListOverride) CategoryListView(ctx context.Context, userID string) ([]model.CategoryViewRow, error) {
+	return r.read(ctx, userID)
 }
 
 type Workers struct {
@@ -266,6 +299,9 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		appimports.RateScopePreviewRule:     cfg.RateLimitPreviewRule,
 		// A background AI round trip per import batch; the job is skipped over the cap.
 		appimports.RateScopeSuggest: 30,
+		// One file-import classification (all its chunks share a run) asks
+		// the AI a few times; a handful of files per window is plenty.
+		appimports.RateScopeClassify: 20,
 		// Each onboarding classification is a paid AI round trip; Day 0 needs a handful.
 		apponboarding.RateScopeClassify: 20,
 		// The new category and account forms ask while the user types (after a
@@ -275,7 +311,10 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		// One icon review per CSV import, apart from the savings job's allowance.
 		apponboarding.RateScopeIcons: 20,
 		// The CSV import wizard asks once per parsed file.
-		apptransaction.RateScopeImportColumns: 20,
+		apptransaction.RateScopeImportColumns:   20,
+		apptransaction.RateScopeImportStatement: 10,
+		// Each test notification is a message to the user's own phone or chat.
+		appnotification.RateScopeTest: 10,
 		// No per-key cap: the caller of start-login/start-link is anonymous
 		// until the provider answers. The per-IP per-minute cap applies.
 		appoauth.RateScopeOAuthStart: 0,
@@ -291,16 +330,19 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	limiterIPExempt := map[string]bool{
 		// One user's own limit could fill the cap for a household behind one IP, and
 		// their effects stay inside the caller's account.
-		appimports.RateScopeIngest:            true,
-		appimports.RateScopePreviewRule:       true,
-		appimports.RateScopeSuggest:           true,
-		apponboarding.RateScopeClassify:       true,
-		apponboarding.RateScopeIcons:          true,
-		apponboarding.RateScopeSuggestIcon:    true,
-		apptransaction.RateScopeImportColumns: true,
-		appauthserver.RateScopeAppInstall:     true,
-		appauthserver.RateScopeAppCode:        true,
-		appauthserver.RateScopeAppLauncher:    true,
+		appimports.RateScopeIngest:              true,
+		appimports.RateScopePreviewRule:         true,
+		appimports.RateScopeSuggest:             true,
+		apponboarding.RateScopeClassify:         true,
+		apponboarding.RateScopeIcons:            true,
+		apponboarding.RateScopeSuggestIcon:      true,
+		apptransaction.RateScopeImportColumns:   true,
+		appauthserver.RateScopeAppInstall:       true,
+		appauthserver.RateScopeAppCode:          true,
+		appauthserver.RateScopeAppLauncher:      true,
+		appimports.RateScopeClassify:            true,
+		apptransaction.RateScopeImportStatement: true,
+		appnotification.RateScopeTest:           true,
 	}
 	// Ceilings per email address across all client IPs, above the per-address-and-IP
 	// limits. Reset and confirm-email take a 6-digit code, so their guess budget stays
@@ -402,21 +444,23 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 
 	categoryRepo := categoryrepo.NewRepo(cfg.DatabaseDriver, txm)
 	categoryReadRepo := categoryrepo.NewReadRepo(cfg.DatabaseDriver, txm)
-	categorySvc := appcategory.NewService(categoryRepo, txm, categoryRepo, clk, categoryReadRepo, accountAccessResolver, classificationMerger)
+	var categoryWriteRead appcategory.ReadModel = categoryReadRepo
+	if seams.CategoryLists != nil {
+		categoryWriteRead = categoryListOverride{read: seams.CategoryLists(categoryReadRepo.CategoryListView)}
+	}
+	categorySvc := appcategory.NewService(categoryRepo, txm, clk, categoryWriteRead, accountAccessResolver, classificationMerger)
 	categoryReadSvc := appcategory.NewReadService(categoryReadRepo)
 	categoryHandlers := handlercategory.NewHandlers(categorySvc, categoryReadSvc)
 
-	// Shared operation guard built here, reused by payee/account/transaction.
-	opGuard := operationrepo.NewGuard(cfg.DatabaseDriver, txm)
 	tagRepo := tagrepo.NewRepo(cfg.DatabaseDriver, txm)
 	tagReadRepo := tagrepo.NewReadRepo(cfg.DatabaseDriver, txm)
-	tagSvc := apptag.NewService(tagRepo, txm, opGuard, clk, tagReadRepo, accountAccessResolver, classificationMerger)
+	tagSvc := apptag.NewService(tagRepo, txm, clk, tagReadRepo, accountAccessResolver, classificationMerger)
 	tagReadSvc := apptag.NewReadService(tagReadRepo)
 	tagHandlers := handlertag.NewHandlers(tagSvc, tagReadSvc)
 
 	labelRepo := labelrepo.NewRepo(cfg.DatabaseDriver, txm)
 	labelReadRepo := labelrepo.NewReadRepo(cfg.DatabaseDriver, txm)
-	labelSvc := applabel.NewService(labelRepo, txm, opGuard, clk, labelReadRepo, accountAccessResolver)
+	labelSvc := applabel.NewService(labelRepo, txm, clk, labelReadRepo, accountAccessResolver)
 	labelReadSvc := applabel.NewReadService(labelReadRepo)
 	labelHandlers := handlerlabel.NewHandlers(labelSvc, labelReadSvc)
 
@@ -425,14 +469,14 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 
 	payeeRepo := payeerepo.NewRepo(cfg.DatabaseDriver, txm)
 	payeeReadRepo := payeerepo.NewReadRepo(cfg.DatabaseDriver, txm)
-	payeeSvc := apppayee.NewService(payeeRepo, txm, opGuard, clk, payeeReadRepo, accountAccessResolver)
+	payeeSvc := apppayee.NewService(payeeRepo, txm, clk, payeeReadRepo, accountAccessResolver)
 	payeeReadSvc := apppayee.NewReadService(payeeReadRepo)
 	payeeHandlers := handlerpayee.NewHandlers(payeeSvc, payeeReadSvc)
 
 	currencyReadRepo := currencyrepo.NewReadRepo(cfg.DatabaseDriver, txm)
 	currencyReadSvc := appcurrency.NewReadService(currencyReadRepo, base)
 	currencyManageRepo := currencyrepo.NewManageRepo(cfg.DatabaseDriver, txm)
-	currencyManageSvc := appcurrency.NewManageService(currencyManageRepo, txm, opGuard, clk,
+	currencyManageSvc := appcurrency.NewManageService(currencyManageRepo, txm, clk,
 		NewCurrencyProfileCurrency(userRepo), base)
 	currencyHandlers := handlercurrency.NewHandlers(currencyReadSvc, currencyManageSvc)
 
@@ -474,7 +518,7 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	// self-sufficient — it no longer references connection.
 	accountAccessRepo := accountrepo.NewAccessRepo(cfg.DatabaseDriver, txm)
 	accountSvc := appaccount.NewService(
-		accountRepo, folderRepo, accountAccessRepo, accountCurrencyLookup, userOwnerLookup, accountAccessResolver, txm, opGuard, clk,
+		accountRepo, folderRepo, accountAccessRepo, accountCurrencyLookup, userOwnerLookup, accountAccessResolver, txm, clk,
 	)
 	// One AI client shared by every feature that declares a Completer or a
 	// Decider port. It is handed out as a Completer only when the DSN names a
@@ -509,7 +553,6 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		NewBudgetCurrencyLookup(currencyLookup),
 		budgetrepo.NewMetadataLookup(NewBudgetCategoryMetadataLookup(categoryRepo), NewBudgetTagMetadataLookup(tagRepo), NewBudgetPayeeMetadataLookup(payeeRepo)),
 		accountAccessResolver,
-		opGuard,
 		txm, clk,
 	)
 	shiftedRates := rateProvider.Windowed()
@@ -518,7 +561,7 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 
 	onboardingSvc := apponboarding.NewService(budgetSvc, NewOnboardingAccountReader(accountRepo, accountCurrencyLookup), NewOnboardingUserFacts(userRepo, clk))
 	onboardingSvc.SetSteps(apponboarding.Steps{
-		Tx: txm, Ops: opGuard, Clock: clk,
+		Tx: txm, Clock: clk,
 		Users:      userSvc,
 		Categories: NewOnboardingCategories(categorySvc, categoryReadSvc),
 		Accounts:   NewOnboardingAccounts(accountSvc, accountRepo, accountCurrencyLookup, clk),
@@ -578,7 +621,7 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	labelOwnership := NewTransactionLabelOwnership(labelRepo)
 	transactionSvc := apptransaction.NewService(
 		transactionRepo, accountSvc, accountAccessResolver, accountSvc, userOwnerLookup, txExportLookup, txImportLookup,
-		labelOwnership, NewTransactionAccountZeroer(accountSvc), txm, opGuard, clk,
+		labelOwnership, NewTransactionAccountZeroer(accountSvc), txm, clk,
 	)
 	transactionSvc.SetImportIconReviewer(onboardingSvc)
 	if seams.TransactionCompleter != nil {
@@ -586,13 +629,22 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	} else if cfg.AIEnabled {
 		transactionSvc.SetColumnAdvisor(aiClient, NewTransactionAIFacts(userRepo, clk), authLimiter)
 	}
+	if seams.TransactionStatementReader != nil {
+		transactionSvc.SetStatementReader(seams.TransactionStatementReader, NewTransactionAIFacts(userRepo, clk), authLimiter)
+	} else if cfg.AIStatementsEnabled {
+		transactionSvc.SetStatementReader(aiClient, NewTransactionAIFacts(userRepo, clk), authLimiter)
+	}
 	transactionHandlers := handlertransaction.NewHandlers(transactionSvc)
 
 	importsRepo := importsrepo.NewRepo(cfg.DatabaseDriver, txm)
 	transactionSvc.SetHandEditListener(NewTransactionHandEditedImports(importsRepo))
+	var importsAccounts appimports.AccountReader = NewImportsAccountReader(accountSvc, accountAccessResolver, currencyLookup)
+	if seams.AccountLists != nil {
+		importsAccounts = importsAccountListOverride{AccountReader: importsAccounts, read: seams.AccountLists("imports", importsAccounts.AccountListForUser)}
+	}
 	importsSvc := appimports.NewService(
 		importsRepo,
-		NewImportsAccountReader(accountSvc, accountAccessResolver, currencyLookup),
+		importsAccounts,
 		NewImportsCurrencyConverter(currencyLookup, rateProvider, convertor),
 		NewImportsTransactionWriter(transactionSvc),
 		NewImportsTransactionLister(transactionRepo),
@@ -641,7 +693,7 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	importsHandlers := handlerimports.NewHandlers(importsSvc)
 
 	recurringRepo := recurringrepo.NewRepo(cfg.DatabaseDriver, txm)
-	recurringSvc := apprecurring.NewService(recurringRepo, accountSvc, accountAccessResolver, accountSvc, transactionSvc, labelOwnership, txImportCategories, txm, opGuard, clk)
+	recurringSvc := apprecurring.NewService(recurringRepo, accountSvc, accountAccessResolver, accountSvc, transactionSvc, labelOwnership, txImportCategories, txm, clk)
 	budgetSvc.SetRecurring(NewBudgetRecurringSource(recurringRepo, accountSvc, accountAccessResolver))
 	recurringHandlers := handlerrecurring.NewHandlers(recurringSvc)
 
@@ -663,10 +715,23 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	if telegramClient == nil && cfg.Notify.Telegram() {
 		telegramClient = telegram.New(cfg.Notify.TelegramToken, nil, "")
 	}
+	webPushKey := seams.WebPushKey
+	if webPushKey == nil {
+		webPushKey = cfg.Notify.WebPushKey
+	}
+	webPushClient := seams.WebPush
+	// ECONUMO_URL is the VAPID subject; config requires it with a key.
+	if webPushClient == nil && cfg.Notify.WebPush() && !cfg.Desktop() && cfg.AppURL != "" {
+		webPushClient = webpush.New(webpush.NewSigner(webPushKey, cfg.AppURL, clk.Now), clk.Now)
+	}
 	notificationNames := NewNotificationNames(payeeRepo, categoryRepo, accountRepo, accountSvc)
+	var notificationDestinations appnotification.DestinationRepository = notificationrepo.NewDestinationRepo(cfg.DatabaseDriver, txm)
+	if seams.NotificationDestinations != nil {
+		notificationDestinations = seams.NotificationDestinations(notificationDestinations)
+	}
 	notificationSvc := appnotification.NewService(appnotification.Deps{
 		Repo:              notificationrepo.NewRepo(cfg.DatabaseDriver, txm),
-		Destinations:      notificationrepo.NewDestinationRepo(cfg.DatabaseDriver, txm),
+		Destinations:      notificationDestinations,
 		Users:             NewNotificationUsers(userSvc, userRepo),
 		Accounts:          NewNotificationAccounts(accountRepo, accountSvc, currencyLookup),
 		Transactions:      NewNotificationTransactions(transactionRepo, notificationNames),
@@ -675,7 +740,11 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		Clock:             clk,
 		TelegramAvailable: telegramClient != nil,
 		TelegramClient:    telegramClient,
+		WebPush:           webPushClient,
+		WebPushKey:        webPushKey,
+		Desktop:           cfg.Desktop(),
 		AppURL:            cfg.AppURL,
+		Limiter:           authLimiter,
 	})
 	if seams.TelegramBot != nil {
 		notificationSvc.SetBot(*seams.TelegramBot)

@@ -52,6 +52,22 @@ func (q *Queries) ConsumeNotificationToken(ctx context.Context, arg ConsumeNotif
 	return i, err
 }
 
+const countNotificationDestinationsOfUser = `-- name: CountNotificationDestinationsOfUser :one
+SELECT COUNT(*) FROM notification_destinations WHERE user_id = ?1 AND provider = ?2
+`
+
+type CountNotificationDestinationsOfUserParams struct {
+	UserID   string
+	Provider string
+}
+
+func (q *Queries) CountNotificationDestinationsOfUser(ctx context.Context, arg CountNotificationDestinationsOfUserParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countNotificationDestinationsOfUser, arg.UserID, arg.Provider)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const deleteExpiredNotificationVerifications = `-- name: DeleteExpiredNotificationVerifications :exec
 DELETE FROM notification_verifications WHERE expires_at <= ?
 `
@@ -100,12 +116,60 @@ func (q *Queries) DeleteNotificationDestination(ctx context.Context, id string) 
 	return err
 }
 
+const deleteNotificationDestinationIfData = `-- name: DeleteNotificationDestinationIfData :execrows
+DELETE FROM notification_destinations WHERE id = ?1 AND data = ?2
+`
+
+type DeleteNotificationDestinationIfDataParams struct {
+	ID   string
+	Data string
+}
+
+// A compare-and-set delete: a row whose data changed since it was read stays.
+func (q *Queries) DeleteNotificationDestinationIfData(ctx context.Context, arg DeleteNotificationDestinationIfDataParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteNotificationDestinationIfData, arg.ID, arg.Data)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteNotificationDestinationOfUser = `-- name: DeleteNotificationDestinationOfUser :exec
+DELETE FROM notification_destinations
+WHERE id = ?1 AND user_id = ?2 AND provider = ?3
+`
+
+type DeleteNotificationDestinationOfUserParams struct {
+	ID       string
+	UserID   string
+	Provider string
+}
+
+func (q *Queries) DeleteNotificationDestinationOfUser(ctx context.Context, arg DeleteNotificationDestinationOfUserParams) error {
+	_, err := q.db.ExecContext(ctx, deleteNotificationDestinationOfUser, arg.ID, arg.UserID, arg.Provider)
+	return err
+}
+
 const deleteNotificationDestinationsByUser = `-- name: DeleteNotificationDestinationsByUser :exec
 DELETE FROM notification_destinations WHERE user_id = ?
 `
 
 func (q *Queries) DeleteNotificationDestinationsByUser(ctx context.Context, userID string) error {
 	_, err := q.db.ExecContext(ctx, deleteNotificationDestinationsByUser, userID)
+	return err
+}
+
+const deleteNotificationDestinationsOfUserProvider = `-- name: DeleteNotificationDestinationsOfUserProvider :exec
+DELETE FROM notification_destinations WHERE user_id = ?1 AND provider = ?2
+`
+
+type DeleteNotificationDestinationsOfUserProviderParams struct {
+	UserID   string
+	Provider string
+}
+
+func (q *Queries) DeleteNotificationDestinationsOfUserProvider(ctx context.Context, arg DeleteNotificationDestinationsOfUserProviderParams) error {
+	_, err := q.db.ExecContext(ctx, deleteNotificationDestinationsOfUserProvider, arg.UserID, arg.Provider)
 	return err
 }
 
@@ -252,6 +316,29 @@ func (q *Queries) GetNotificationVerificationByStage(ctx context.Context, arg Ge
 	return i, err
 }
 
+const getPushDestinationByAddress = `-- name: GetPushDestinationByAddress :one
+SELECT id, user_id, provider, address, sender_instance_id, display_name, data, connected_at
+FROM notification_destinations
+WHERE provider = 'webpush' AND address = ?1
+`
+
+// Every sender instance: a device keeps its endpoint across a key rotation.
+func (q *Queries) GetPushDestinationByAddress(ctx context.Context, address string) (NotificationDestination, error) {
+	row := q.db.QueryRowContext(ctx, getPushDestinationByAddress, address)
+	var i NotificationDestination
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Provider,
+		&i.Address,
+		&i.SenderInstanceID,
+		&i.DisplayName,
+		&i.Data,
+		&i.ConnectedAt,
+	)
+	return i, err
+}
+
 const insertNotificationDestination = `-- name: InsertNotificationDestination :exec
 INSERT INTO notification_destinations (id, user_id, provider, address, sender_instance_id, display_name, data, connected_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -280,6 +367,42 @@ func (q *Queries) InsertNotificationDestination(ctx context.Context, arg InsertN
 		arg.ConnectedAt,
 	)
 	return err
+}
+
+const insertNotificationDestinationIfAbsent = `-- name: InsertNotificationDestinationIfAbsent :one
+INSERT INTO notification_destinations (id, user_id, provider, address, sender_instance_id, display_name, data, connected_at)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+ON CONFLICT DO NOTHING
+RETURNING id
+`
+
+type InsertNotificationDestinationIfAbsentParams struct {
+	ID               string
+	UserID           string
+	Provider         string
+	Address          string
+	SenderInstanceID string
+	DisplayName      string
+	Data             string
+	ConnectedAt      time.Time
+}
+
+// Another user's enrolment may take the address between the check and this
+// insert: no row comes back then.
+func (q *Queries) InsertNotificationDestinationIfAbsent(ctx context.Context, arg InsertNotificationDestinationIfAbsentParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, insertNotificationDestinationIfAbsent,
+		arg.ID,
+		arg.UserID,
+		arg.Provider,
+		arg.Address,
+		arg.SenderInstanceID,
+		arg.DisplayName,
+		arg.Data,
+		arg.ConnectedAt,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
 }
 
 const insertNotificationVerification = `-- name: InsertNotificationVerification :exec
@@ -351,6 +474,88 @@ func (q *Queries) ListNotificationDestinationIDsByAddress(ctx context.Context, a
 	return items, nil
 }
 
+const listNotificationDestinationRefsByUser = `-- name: ListNotificationDestinationRefsByUser :many
+SELECT id, provider
+FROM notification_destinations
+WHERE user_id = ?1 AND provider IN (SELECT j.value FROM (SELECT CAST(?2 AS TEXT) AS s) w, json_each(w.s) j)
+ORDER BY connected_at, id
+`
+
+type ListNotificationDestinationRefsByUserParams struct {
+	UserID    string
+	Providers string
+}
+
+type ListNotificationDestinationRefsByUserRow struct {
+	ID       string
+	Provider string
+}
+
+// providers is a JSON array of provider names. Only ids and providers: data
+// is never decoded here.
+func (q *Queries) ListNotificationDestinationRefsByUser(ctx context.Context, arg ListNotificationDestinationRefsByUserParams) ([]ListNotificationDestinationRefsByUserRow, error) {
+	rows, err := q.db.QueryContext(ctx, listNotificationDestinationRefsByUser, arg.UserID, arg.Providers)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListNotificationDestinationRefsByUserRow{}
+	for rows.Next() {
+		var i ListNotificationDestinationRefsByUserRow
+		if err := rows.Scan(&i.ID, &i.Provider); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listNotificationDestinationsByProvider = `-- name: ListNotificationDestinationsByProvider :many
+SELECT id, user_id, provider, address, sender_instance_id, display_name, data, connected_at
+FROM notification_destinations
+WHERE provider = ?
+ORDER BY id
+`
+
+// Every user's: the inactive device sweep reads the data as stored.
+func (q *Queries) ListNotificationDestinationsByProvider(ctx context.Context, provider string) ([]NotificationDestination, error) {
+	rows, err := q.db.QueryContext(ctx, listNotificationDestinationsByProvider, provider)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NotificationDestination{}
+	for rows.Next() {
+		var i NotificationDestination
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.Provider,
+			&i.Address,
+			&i.SenderInstanceID,
+			&i.DisplayName,
+			&i.Data,
+			&i.ConnectedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listNotificationDestinationsByUser = `-- name: ListNotificationDestinationsByUser :many
 SELECT id, user_id, provider, address, sender_instance_id, display_name, data, connected_at
 FROM notification_destinations
@@ -395,6 +600,48 @@ func (q *Queries) ListNotificationDestinationsByUser(ctx context.Context, arg Li
 	return items, nil
 }
 
+const listOldestNotificationDestinationIDs = `-- name: ListOldestNotificationDestinationIDs :many
+SELECT id FROM notification_destinations
+WHERE user_id = ?1 AND provider = ?2 AND id <> ?3
+ORDER BY connected_at, id
+LIMIT ?4
+`
+
+type ListOldestNotificationDestinationIDsParams struct {
+	UserID   string
+	Provider string
+	ExceptID string
+	N        int64
+}
+
+func (q *Queries) ListOldestNotificationDestinationIDs(ctx context.Context, arg ListOldestNotificationDestinationIDsParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listOldestNotificationDestinationIDs,
+		arg.UserID,
+		arg.Provider,
+		arg.ExceptID,
+		arg.N,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const putNotificationCursor = `-- name: PutNotificationCursor :exec
 INSERT INTO notification_cursors (provider, sender_instance_id, update_offset, offset_updated_at)
 VALUES (?, ?, ?, ?)
@@ -418,4 +665,69 @@ func (q *Queries) PutNotificationCursor(ctx context.Context, arg PutNotification
 		arg.OffsetUpdatedAt,
 	)
 	return err
+}
+
+const skipPendingDeliveriesForUserDestination = `-- name: SkipPendingDeliveriesForUserDestination :exec
+UPDATE notification_deliveries SET status = 'skipped'
+WHERE status = 'pending' AND destination_id IN (
+  SELECT d.id FROM notification_destinations d
+  WHERE d.id = ?1 AND d.user_id = ?2 AND d.provider = ?3)
+`
+
+type SkipPendingDeliveriesForUserDestinationParams struct {
+	ID       string
+	UserID   string
+	Provider string
+}
+
+// Ownership is checked here, so a foreign or other-provider id skips nothing.
+func (q *Queries) SkipPendingDeliveriesForUserDestination(ctx context.Context, arg SkipPendingDeliveriesForUserDestinationParams) error {
+	_, err := q.db.ExecContext(ctx, skipPendingDeliveriesForUserDestination, arg.ID, arg.UserID, arg.Provider)
+	return err
+}
+
+const skipPendingDeliveriesForUserProvider = `-- name: SkipPendingDeliveriesForUserProvider :exec
+UPDATE notification_deliveries SET status = 'skipped'
+WHERE status = 'pending' AND destination_id IN (
+  SELECT d.id FROM notification_destinations d
+  WHERE d.user_id = ?1 AND d.provider = ?2)
+`
+
+type SkipPendingDeliveriesForUserProviderParams struct {
+	UserID   string
+	Provider string
+}
+
+func (q *Queries) SkipPendingDeliveriesForUserProvider(ctx context.Context, arg SkipPendingDeliveriesForUserProviderParams) error {
+	_, err := q.db.ExecContext(ctx, skipPendingDeliveriesForUserProvider, arg.UserID, arg.Provider)
+	return err
+}
+
+const updateNotificationDestinationData = `-- name: UpdateNotificationDestinationData :execrows
+UPDATE notification_destinations SET data = ?1, display_name = ?2
+WHERE id = ?3 AND data = ?4 AND display_name = ?5
+`
+
+type UpdateNotificationDestinationDataParams struct {
+	NewData        string
+	NewDisplayName string
+	ID             string
+	OldData        string
+	OldDisplayName string
+}
+
+// A compare-and-set on the mutable fields: a row whose data or display name
+// changed since it was read is left alone and nothing is written.
+func (q *Queries) UpdateNotificationDestinationData(ctx context.Context, arg UpdateNotificationDestinationDataParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateNotificationDestinationData,
+		arg.NewData,
+		arg.NewDisplayName,
+		arg.ID,
+		arg.OldData,
+		arg.OldDisplayName,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }

@@ -23,6 +23,10 @@ export function useAccountView(answers: WizardAnswers): (row: PreparedRow | null
   const { account } = answers
 
   return (row) => {
+    if (row?.accountId) {
+      const found = accounts.find((a) => a.id === row.accountId)
+      return { name: found?.name ?? null, icon: found?.icon || 'account_balance_wallet', currency: found?.currency ?? null }
+    }
     if (account?.kind === 'existing') {
       const found = accounts.find((a) => a.id === account.accountId)
       return { name: found?.name ?? null, icon: found?.icon || 'account_balance_wallet', currency: found?.currency ?? null }

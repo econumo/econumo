@@ -950,10 +950,9 @@ type GetCommentListResult struct {
 	Truncated bool            `json:"truncated"`
 }
 
-// CreateCommentRequest posts a comment. Id is the comment's id AND the
-// idempotency key: a retried post with the same id returns the stored comment.
+// CreateCommentRequest posts a comment. The server mints the comment's id; a
+// retry is recognised by the Idempotency-Key header.
 type CreateCommentRequest struct {
-	Id        string `json:"id"`
 	BudgetId  string `json:"budgetId"`
 	ElementId string `json:"elementId"`
 	Period    string `json:"period"`
@@ -962,7 +961,7 @@ type CreateCommentRequest struct {
 
 func (r CreateCommentRequest) Validate() error {
 	return ValidateBlank(map[string]string{
-		"id": r.Id, "budgetId": r.BudgetId, "elementId": r.ElementId,
+		"budgetId": r.BudgetId, "elementId": r.ElementId,
 		"period": r.Period, "comment": r.Comment,
 	})
 }

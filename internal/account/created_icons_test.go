@@ -29,7 +29,7 @@ func TestCreateAccount_ReportsOnlyThePlaceholder(t *testing.T) {
 	var ids []string
 	for _, icon := range []string{model.PlaceholderIcon, "credit_card"} {
 		res, err := svc.CreateAccount(context.Background(), vo.MustParseId(owner), model.CreateAccountRequest{
-			Id: vo.NewId().String(), Name: "Acct " + icon, CurrencyId: fixture.USD, FolderId: folder, Balance: vo.NewFlexString("0"), Icon: icon,
+			Name: "Acct " + icon, CurrencyId: fixture.USD, FolderId: folder, Balance: vo.NewFlexString("0"), Icon: icon,
 		})
 		if err != nil {
 			t.Fatal(err)

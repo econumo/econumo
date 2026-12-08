@@ -3,14 +3,12 @@ import type { CategoryType } from '@/api/dto/category'
 import { useAccounts } from '@/features/accounts/queries'
 import { useCategories, useLabels, usePayees, useTags } from '@/features/classifications/queries'
 import { useUserData } from '@/features/user/queries'
-import { isNegative } from '@/lib/decimal'
-import { splitLabels, type PreparedRow, type WizardAnswers } from './prepare'
+import { kindOf, splitLabels, type PreparedRow, type WizardAnswers } from './prepare'
 import { nameKey, writableAccounts } from './wizard'
 
 // A category is found within its kind, as the server does: an income row (an amount that is
 // not negative) naming the expense category "Food" gets an income "Food" of its own.
 export const categoryKey = (type: CategoryType, name: string) => `${type}:${nameKey(name)}`
-const rowKind = (row: PreparedRow): CategoryType => (row.amount !== null && isNegative(row.amount) ? 'expense' : 'income')
 
 export type NameRole = 'category' | 'payee' | 'tag' | 'labels'
 
@@ -91,11 +89,15 @@ export function resolveNames(
       lists = { categories: new Set(base.categories), payees: new Set(base.payees), tags: new Set(base.tags), labels: new Set(base.labels) }
       working.set(ownerId, lists)
     }
-    const kind = rowKind(row)
-    const resolve = (role: NameRole, name: string, own: Set<string>, ownKey: string, other: Set<string> | null): boolean => {
+    const kind = kindOf(row.amount)
+    // `known`: the row carries the entity's id, which goes up whatever the lists here hold
+    const resolve = (role: NameRole, name: string, own: Set<string>, ownKey: string, other: Set<string> | null, known = false): boolean => {
       const key = nameKey(name)
       let outcome: NameOutcome
-      if (own.has(ownKey)) outcome = 'existing'
+      if (known || own.has(ownKey)) {
+        own.add(ownKey)
+        outcome = 'existing'
+      }
       else if (other?.has(key)) outcome = 'taken'
       else if (readOnly) outcome = 'left_out'
       else {
@@ -112,9 +114,12 @@ export function resolveNames(
     }
 
     const resolved: ResolvedNames = { category: '', payee: '', tag: '', labels: [] }
-    if (nameKey(row.category) !== '' && resolve('category', row.category, lists.categories, categoryKey(kind, row.category), null)) resolved.category = row.category
-    if (nameKey(row.payee) !== '' && resolve('payee', row.payee, lists.payees, nameKey(row.payee), null)) resolved.payee = row.payee
-    if (nameKey(row.tag) !== '' && resolve('tag', row.tag, lists.tags, nameKey(row.tag), lists.labels)) resolved.tag = row.tag
+    if (nameKey(row.category) !== '' && resolve('category', row.category, lists.categories, categoryKey(kind, row.category), null, !!row.categoryId)) resolved.category = row.category
+    if (nameKey(row.payee) !== '' && resolve('payee', row.payee, lists.payees, nameKey(row.payee), null, !!row.payeeId)) resolved.payee = row.payee
+    if (nameKey(row.tag) !== '' && resolve('tag', row.tag, lists.tags, nameKey(row.tag), lists.labels, !!row.tagId)) resolved.tag = row.tag
+    for (const label of row.labelRefs ?? []) {
+      if (resolve('labels', label.name, lists.labels, nameKey(label.name), lists.tags, true)) resolved.labels.push(label.name)
+    }
     if (row.labels !== '') {
       for (const label of splitLabels(row.labels, labelsSeparator)) {
         if (resolve('labels', label, lists.labels, nameKey(label), lists.tags)) resolved.labels.push(label)
@@ -137,15 +142,12 @@ export function resolveNames(
   return { byRow, names: { category: listOf('category'), payee: listOf('payee'), tag: listOf('tag'), labels: listOf('labels') } }
 }
 
-/** `resolveNames` under the current answers, with the lists the app already holds */
-export function useNameResolution(rows: PreparedRow[], answers: WizardAnswers): NameResolution {
+/** whose lists a row's names resolve in under the current answers: the owner of the account it
+    lands in, the one the user moved it to first */
+export function useRowOwner(answers: WizardAnswers | null): (row: PreparedRow) => RowOwner {
   const { data: user } = useUserData()
   const { data: accounts = [] } = useAccounts()
-  const { data: categories = [] } = useCategories()
-  const { data: payees = [] } = usePayees()
-  const { data: tags = [] } = useTags()
-  const { data: labels = [] } = useLabels()
-  const { account, extras } = answers
+  const account = answers?.account ?? null
   const meId = user?.id ?? ''
 
   return useMemo(() => {
@@ -158,17 +160,31 @@ export function useNameResolution(rows: PreparedRow[], answers: WizardAnswers): 
             readOnly: target.owner.id !== meId && target.sharedAccess.find((a) => a.user.id === meId)?.role !== 'admin',
           }
     const fixed = account?.kind === 'existing' ? ownerOfAccount(accounts.find((a) => a.id === account.accountId)) : ownerOfAccount(undefined)
-    const ownerOf = (row: PreparedRow): RowOwner => {
+    return (row: PreparedRow): RowOwner => {
+      if (row.accountId) return ownerOfAccount(accounts.find((a) => a.id === row.accountId))
       if (account?.kind !== 'column' || row.account === null) return fixed
       const key = nameKey(row.account)
       return ownerOfAccount(writable.find((a) => nameKey(a.name) === key))
     }
+  }, [account, accounts, user?.id, meId])
+}
+
+/** `resolveNames` under the current answers, with the lists the app already holds */
+export function useNameResolution(rows: PreparedRow[], answers: WizardAnswers): NameResolution {
+  const { data: categories = [] } = useCategories()
+  const { data: payees = [] } = usePayees()
+  const { data: tags = [] } = useTags()
+  const { data: labels = [] } = useLabels()
+  const ownerOf = useRowOwner(answers)
+  const { labelsSeparator } = answers.extras
+
+  return useMemo(() => {
     const listsOf = (ownerId: string): OwnerNames => ({
       categories: new Set(categories.filter((c) => c.ownerUserId === ownerId).map((c) => categoryKey(c.type, c.name))),
       payees: new Set(payees.filter((p) => p.ownerUserId === ownerId).map((p) => nameKey(p.name))),
       tags: new Set(tags.filter((t) => t.ownerUserId === ownerId).map((t) => nameKey(t.name))),
       labels: new Set(labels.filter((l) => l.ownerUserId === ownerId).map((l) => nameKey(l.name))),
     })
-    return resolveNames(rows, extras.labelsSeparator, ownerOf, listsOf)
-  }, [rows, account, extras.labelsSeparator, accounts, categories, payees, tags, labels, user?.id, meId])
+    return resolveNames(rows, labelsSeparator, ownerOf, listsOf)
+  }, [rows, labelsSeparator, ownerOf, categories, payees, tags, labels])
 }

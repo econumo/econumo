@@ -15,6 +15,40 @@ func init() {
 			{Label: "get-account-list-after", Method: "GET", Path: "/api/v1/account/get-account-list", Auth: "owner"},
 			// Pins the deletion: OwnerFolder2 ("Spare") must be gone from the list.
 			{Label: "get-folder-list-after", Method: "GET", Path: "/api/v1/account/get-folder-list", Auth: "owner"},
+			// A body id, even an existing account's, is ignored: the account gets a
+			// fresh id and OwnerAccount is left as it was.
+			{Label: "create-account-ignores-body-id", Method: "POST", Path: "/api/v1/account/create-account", Auth: "owner",
+				Body: map[string]any{"id": OwnerAccount, "name": "Fresh", "icon": "wallet", "currencyId": USD, "folderId": OwnerFolder}},
+			{Label: "get-account-list-after-create", Method: "GET", Path: "/api/v1/account/get-account-list", Auth: "owner"},
+		}
+	}})
+
+	register(Scenario{Name: "account_kind_writes", Calls: func() []Call {
+		const opCard = "a0000000-0000-0000-0000-0000000000c1"
+		const opBad = "a0000000-0000-0000-0000-0000000000c2"
+		var cardID string
+		return []Call{
+			{Label: "create-credit-card", Method: "POST", Path: "/api/v1/account/create-account", Auth: "owner",
+				Body: map[string]any{"id": opCard, "name": "Card", "icon": "card", "currencyId": USD, "folderId": OwnerFolder,
+					"kind": "credit_card", "negativeLimit": "2000"}, CaptureIDInto: &cardID},
+			{Label: "update-limit", Method: "POST", Path: "/api/v1/account/update-account", Auth: "owner",
+				Body: map[string]any{"id": &cardID, "name": "Card", "icon": "card", "updatedAt": "2024-01-01 00:00:00",
+					"negativeLimit": "1500.5"}},
+			{Label: "update-without-kind-keeps-limit", Method: "POST", Path: "/api/v1/account/update-account", Auth: "owner",
+				Body: map[string]any{"id": &cardID, "name": "Card renamed", "icon": "card", "updatedAt": "2024-01-01 00:00:00"}},
+			{Label: "update-to-savings-drops-limit", Method: "POST", Path: "/api/v1/account/update-account", Auth: "owner",
+				Body: map[string]any{"id": &cardID, "name": "Card renamed", "icon": "card", "updatedAt": "2024-01-01 00:00:00",
+					"kind": "savings"}},
+			{Label: "read-after-updates", Method: "GET", Path: "/api/v1/account/get-account-list", Auth: "owner"},
+			{Label: "err:create-unknown-kind", Method: "POST", Path: "/api/v1/account/create-account", Auth: "owner",
+				Body: map[string]any{"id": opBad, "name": "Bad", "icon": "card", "currencyId": USD, "folderId": OwnerFolder,
+					"kind": "tfsa"}},
+			{Label: "err:update-savings-with-limit", Method: "POST", Path: "/api/v1/account/update-account", Auth: "owner",
+				Body: map[string]any{"id": &cardID, "name": "Card renamed", "icon": "card", "updatedAt": "2024-01-01 00:00:00",
+					"negativeLimit": "10"}},
+			{Label: "err:update-limit-invalid", Method: "POST", Path: "/api/v1/account/update-account", Auth: "owner",
+				Body: map[string]any{"id": &cardID, "name": "Card renamed", "icon": "card", "updatedAt": "2024-01-01 00:00:00",
+					"kind": "checking", "negativeLimit": "-1"}},
 		}
 	}})
 

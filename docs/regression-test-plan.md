@@ -413,14 +413,15 @@ navigation (single-pane vs sidebar).
 - [ ] 📱 Categories and Accounts render usably on a phone, tablet and desktop
       width (each account row stays on one line; no horizontal scroll;
       Save and continue and Skip reachable).
-- [ ] Import step: "Choose a CSV file" (a dashed, accent-tinted area) opens
+- [ ] Import step: "Import your data" (a dashed, accent-tinted area; the step names no
+      file formats, the wizard's first screen lists them) opens
       the "Import transactions" wizard (§5, CSV import); under it sit "Skip" on the left and "I don't
       have one" on the right, both skipping the step (there is no separate
       Import button). On a desktop the area also reads "or
-      drop it here": dragging a file over it highlights it, dropping a .csv
+      drop it here": dragging a file over it highlights it, dropping a .csv or .xlsx
       opens the wizard with that file already read (on its Account step, or on
-      Check for an Econumo export), and dropping another kind of file opens nothing and shows "Only CSV
-      files can be imported here."; a successful import sends one
+      Check for an Econumo export), and dropping another kind of file (an old .xls too) opens nothing and shows "Only CSV
+      and Excel (.xlsx) files can be imported here."; a successful import sends one
       `onboarding/finish-import` (it creates the budget when the user has
       none), ticks Import only and opens Categories: Categories and Accounts
       stay open as review steps of what the import brought in (they are not
@@ -603,7 +604,8 @@ navigation (single-pane vs sidebar).
       same step with the same rows and creates nothing twice. With the network
       cut (DevTools offline) Save and continue shows an error and stays on the step;
       back online, Save and continue again creates each row once; a step whose request
-      landed but whose answer was lost shows done after the user reloads.
+      landed but whose answer was lost shows done after the user reloads, and Save and continue
+      on it moves on with the saved rows (no duplicates, no error).
 - [ ] An invalid balance in a row with no name does not block Save and continue; Skip is
       disabled while a save is running.
 - [ ] Balances follow the UI language: in English "2,500" saves 2500 and
@@ -669,6 +671,27 @@ navigation (single-pane vs sidebar).
       now; account page shows it.
 - [ ] Edit account: rename, change icon; balance edit creates a correction to
       match the new balance.
+- [ ] 📱 Account dialog (new and edit): a Type select after Currency offers Not set,
+      Checking, Savings, Credit card (a new account starts on Not set); the Type card is
+      as tall as the Currency card, on a desktop and on a phone, and a tap or click
+      anywhere on it (label, padding) opens the picker. With a screen reader the phone's
+      Type button reads "Type, Not set" (the label and the choice). Checking shows an
+      optional "Overdraft limit" field and Credit card an optional "Credit limit" field,
+      each carrying the account's currency code and no note under it.
+      Not set and Savings show no limit field but the hint "You're warned when upcoming
+      payments would leave the balance below 0." under Type.
+      Saving a card with `2,000` stores 2000 (shown again on reopening); switching it to
+      Savings removes the limit; a limit of `0` is kept as 0 and differs from an empty one.
+- [ ] 📱 Account dialog: a limit with more than 8 decimals shows "Use at most 8 decimal
+      places.", one of 100000000000 or more shows "Enter an amount below
+      100,000,000,000.", and `-5`, `1-5` or `abc` show "Enter a number of zero or more,
+      like 2000." under the field; nothing is saved and focus moves
+      to the first field with an error. Offline the Update button is disabled and Enter
+      saves nothing, also after the connection returns.
+- [ ] Account dialog: a card whose stored limit reads back as 100000000000 (SQLite
+      rounding 99999999999.99999999) can be renamed without a limit error, and the
+      save leaves the limit as it was. On a desktop window 640px high the dialog fits
+      the screen: its body scrolls and the Add/Update buttons stay visible.
 - [ ] Create a second currency account (e.g. EUR). On a fresh self-hosted DB
       (no OER token) there are no global currencies besides USD — create a
       custom currency in Settings → Currencies first (name, code, symbol,
@@ -894,8 +917,8 @@ navigation (single-pane vs sidebar).
       disabled on Account with no option answered and on Date or Amount with
       no part picked, and on Account with a new account still unnamed, until
       answered (pressing it right after typing a name goes on). A step with a complete answer opens on it, not its list:
-      Amount the AI read opens on "−5.50 · +100.00 …" from “amount”. Open questions (date order, decimal separator, "Spending
-      shows as" with Flip the signs, Labels' separator) and the grey
+      Amount the AI read opens on "−5.50 · +100.00 …" from “amount”. Open questions (date order, decimal separator, "How does
+      your file write spending?", Labels' separator) and the grey
       skipped-rows notes stay visible under the answer. Change answers
       nothing. Change puts the choices IN PLACE of the answer row (the answer is not
       shown twice), with the question
@@ -984,15 +1007,24 @@ navigation (single-pane vs sidebar).
       on Check and in the ✓ answer above it. Unreadable dates are counted in grey ("1 row has
       no readable date and will be skipped"); unreadable amounts likewise on
       Amount, rows with no account name on Account's per-row option.
+- [ ] Dates with month names (`26 Nov 2026`, `26-Nov-2026`, `Nov 26, 2026`,
+      `26 ноября 2026`, `26 novembre 2026`, `2026年11月26日`, optional time): the
+      column is read as dates, Date asks no day/month question, and no row
+      is left out as "no readable date"; `31 Feb 2026` or an unknown month
+      word still is.
 - [ ] Decimal separator: a column whose values never settle it (only
       `-1,500` or `1.500` style values) asks "How much is -1,500?" with its two
       readings (−1.5 and −1500, in the UI language's number format) as choices; the choice moves every amount on
       Check. A file with `250,00` or `2.500,00` asks nothing.
 - [ ] Flip signs: a file that writes spending as positive (`12.50` for a
-      purchase): Amount shows "Spending shows as: −100.00", a fixed example in
-      the file's decimal notation (a decimal-comma file shows `−100,00`), and
-      `100.00` once flipped; turning on "Flip the signs" makes that row −12.50 on Check and
-      income positive; the ✓ answer shows the first three signed amounts as
+      purchase): Amount asks "How does your file write spending?" with
+      "With a minus" (default) and "Without a minus", each illustrated with the
+      file's own first negative and first positive value (a decimal-comma file
+      reads `−12,50` correctly); "Will import as:" shows the two values after the
+      choice, spending with a minus, income green with a plus, and updates as
+      you switch. A file with no negative amounts shows only the positive
+      example and the hint to pick Without a minus. Choosing "Without a minus"
+      makes that row −12.50 on Check and income positive; the ✓ answer shows the first three signed amounts as
       they will be added (income green). In the choices, "One amount, minus
       for spending" / "Money in and money out" switch how the file shows
       money. With "Money in and money out" there is no switch: money in
@@ -1070,8 +1102,8 @@ navigation (single-pane vs sidebar).
       out, e.g. "Left out (shared account)", is not shown), and the signed amount with the account's currency
       (income green with +). A long file shows its first 100 rows plus every
       row that will be left out, then "Show N more rows". Hovering a row shows
-      the file's original line. Each value opens the step that shapes it (the account's
-      name Account, the payee Payee, the category Category, the tag and labels Tags & labels);
+      the file's original line. A row is one button: clicking or tapping it (or Enter on it)
+      opens the row editor (below); the steps open from the step list only;
       "Something looks wrong?" opens Date (Account for an Econumo export). The
       Import button reads "Import N transactions" (the same N as the tile) and
       stays inside its button on a 390 px phone, wrapping to two lines when the
@@ -1089,7 +1121,7 @@ navigation (single-pane vs sidebar).
       undone by "Don't skip"). Changing a step so that the row reads on its
       own drops the typed value.
 - [ ] A file with an unclosed quote (`Date,Amount\n2026-01-02,"-5`) says "This
-      file couldn't be read as a spreadsheet (CSV)" and stays on Your file.
+      file couldn't be read as a spreadsheet (CSV or Excel)" and stays on Your file.
 - [ ] Lost responses (block the response, not the request, with the browser's
       dev tools): "Try the rest again" after a chunk's response was lost imports
       none of its rows twice; the result dialog counts that chunk's rows as
@@ -1222,6 +1254,26 @@ navigation (single-pane vs sidebar).
       header repeated further down stay the header. An import the server refuses as a whole
       (e.g. the chosen account was unshared meanwhile) shows "Import failed"
       with every row counted as failed, never "Import complete".
+- [ ] 📱 Excel file (Settings → Data → Import and Getting started, AI off and
+      on): Your file reads "A CSV or Excel (.xlsx) file, up to 10 MB" and the
+      picker offers .xlsx files. A bank's .xlsx export (a date column formatted
+      as a date, e.g. `dd.mm.yyyy` or the default short date, amounts with
+      cents, a description) lands on the Account step like the same CSV: the
+      steps list the dates as dates (`2026-01-02`, never a number like
+      `46024`; a date-and-time column keeps its time, `2026-01-02 14:30`), a
+      time-only column as text (`14:30`), and Check shows every
+      amount as the sheet shows it (a computed `59.97` never as
+      `59.970000000000006`, no lost cents); with a second sheet only the first sheet's
+      rows come in. With AI on only the column guess is asked (no "Read this
+      statement with AI?"). A sheet with no header row keeps its first row as
+      a transaction, as for a CSV; empty rows and empty columns on the right
+      are left out. An old .xls, a password-protected .xlsx or a renamed
+      non-workbook says "This file couldn't be read as a spreadsheet (CSV or
+      Excel)"; a workbook under 10 MB that expands past the import's limits
+      says "This spreadsheet is too large to import. Try a sheet with fewer
+      rows or columns." (not "larger than 10 MB"). A chart sheet before the
+      data sheet is skipped. With the wizard already open, going offline (dev tools →
+      Network → Offline) an .xlsx still reads and reaches Check.
 - [ ] Non-UTF-8 file: a cp1251 statement (`Дата;Сумма;Описание`, saved in
       Windows-1251) shows readable Cyrillic headers and descriptions on every
       step and imports them readable, with the UI and the browser in English
@@ -1229,6 +1281,41 @@ navigation (single-pane vs sidebar).
       `Café`) reads correctly with a Russian browser too. A UTF-8 file with a
       BOM reads the same as without. A semicolon file whose memo cells are
       quoted over several lines with commas inside still splits on `;`.
+- [ ] **Edit a row on Check** 📱: tapping a row opens "Edit row" (on a phone the same
+      full-screen sheet as the transaction dialog) prefilled with exactly what Check shows:
+      Expense/Income only (no Transfer), "Keep this row’s account (Name)" as the account plus every
+      account you can write to, the date, the amount as shown (`5.50`), the description, the
+      category, payee, tag and labels (tag and labels for income too). Names the import creates
+      are offered with a "New" mark, and typing a new one adds it, only where you may add to that
+      account owner's lists (not on a shared account with the user role). Cancel changes nothing
+      and leaves the wizard on Check. Save shows the edited values on the row with an "Edited" mark
+      (no AI/rule mark on the fields you changed; a rule's tag you left keeps its mark); a new day
+      moves the row in the list, the Import count is unchanged, and nothing is sent to the server
+      (no request in DevTools → Network until Import; the edited description never goes to
+      classify-rows). Saving without a change marks nothing. The editor has no "Undo edit" button
+      (removed 2026-12-07); setting the values back by hand clears the "Edited" mark. The steps before Check (their examples and the
+      step list's answers) keep showing what the file says. After Import the transaction has the
+      edited values; the other rows are unchanged and keep the file's order. Escape in the editor
+      leaves the wizard on Check.
+- [ ] **Edit a row: account and type** 📱: moving a row to another account shows that account's
+      name on the row and its currency on the amount, counts it in the Accounts tile, clears the
+      category, payee, tag and labels when the account belongs to someone else (pick new ones from
+      that owner's lists) and keeps them on another account of the same owner; picking the row's own
+      account by name is no move (no "Edited"); choosing "Keep this row’s account" again lets the
+      fields left empty at the move fill in from the rules and AI again, and after Import only that
+      row is in the other account; with "A new
+      account" and every row moved, no new account is made. Switching Expense/Income flips the sign
+      on Check and clears the category; an edited category is dropped from the row (on Check and on
+      import) once "Flip the signs" turns the row to the other type. An edit made on a row that first
+      needed a typed date stays after going to another step and changing an answer, and "Skip this
+      row" then "Don't skip" on an edited row that became left out keeps the edit. Changing the
+      Account answer to another owner's account carries the category, payee, tag and labels the edit
+      picked over by name (found or made in the new owner's lists; left out where you may not add). A field set back to the row's own value no longer counts as
+      edited. A new label typed as `work; trip` becomes the two labels work and trip.
+- [ ] Check lists the transactions newest first, rows of one day in file order
+      (also for a PDF statement whose sections come out of date order), and the
+      left-out rows after them in file order; the imported transactions are the
+      same whatever the display order.
 - [ ] Import with a broken row (bad date/amount) → Check counts it as skipped
       with the reason, the good rows import, and the result dialog lists the
       skipped rows by reason and original row number: the line the row starts
@@ -1244,6 +1331,111 @@ navigation (single-pane vs sidebar).
       category, and so does creating/editing a recurring template that way. An
       older transaction already stored with a mismatched category still saves
       when only its notes/amount/date change.
+- [ ] **Rules on a file import** 📱 (AI off, or "Auto-categorize" off): with an
+      import rule for every source (Settings → Data → Import rules) "description
+      contains COFFEE → category Food, payee Cafe, label Work", a CSV into one
+      account (new or existing) shows on Check "Filled in automatically: N by your
+      rules"; the matching rows show Food, Cafe and Work, each with a small list
+      mark whose tooltip reads "Set by your rule". A rule scoped to one Apple Wallet
+      card or SimpleFIN source does nothing here. The Category and Payee steps show
+      no AI options. After Import the transactions have that Food, Cafe and Work
+      (the rule's own entities, also when another category is named "Food").
+- [ ] **Skip rule on a file import** 📱: a skip rule matching some rows (e.g. an
+      Econumo export's transfers re-imported into one account) lists them on Check
+      as left out with "Skipped by your rule" and "Import anyway"; the Import count
+      leaves them out and they are not imported. "Import anyway" on one brings that
+      row into the list and the count, and it is imported; "Skip again" on that
+      row puts it back under the rule ("Skip again" opens no editor, and an edit made to the row
+      comes back with it on the next "Import anyway"); a row brought back shows the category and
+      payee the rules or the AI gave it, unless the edit set them. Leaving Check for another step keeps the
+      step list's "N transactions ready · M left out" equal to Check's. The result dialog does
+      not count rule-skipped rows as failed.
+- [ ] **AI on a file import** 📱 (server with `ECONUMO_AI_DSN`, "Auto-categorize"
+      on, online, file into one account, no category column): in the Category
+      step's list "The file has no category" is replaced by "Leave empty" (default)
+      and "Match my categories with AI"; choosing Match reveals "Create new
+      categories when none fits" (on). With a server that has a decision model the
+      Payee step offers "Match my payees with AI" (on) and "Create new payees for
+      well-known merchants" (on); without one it offers no payee AI option and a
+      payee column is read as payee names. Nothing is sent before Check opens; Check shows
+      a tinted banner at the top, "Finding categories and payees with AI…" ("…with
+      your rules…" when only rules run), with Import disabled; each row's empty
+      payee and category and the Categories and Payees tiles show grey placeholders
+      (still, not pulsing, with "Reduce motion" on) instead of blanks or "0". Then
+      rows show the AI's categories/payees with no mark (only rule-filled values carry the rule mark), the
+      banner reads "Done · N by your rules · M by AI" for about 3 seconds and becomes
+      the summary line "Filled in automatically: …". A file over 500 rows shows
+      "(1 of 2)", then "(2 of 2)" after the banner text, with a thin progress bar. Leaving Check and opening it again
+      without changes (also while it is still filling in) sends nothing again. Fixing
+      a left-out row on Check (typing its missing amount) sends only that row
+      (network tab: one row, the same `runId`); the other rows keep their answers
+      on screen while it is filled in, and Import waits for it. Retry starts a new
+      `runId`. Leaving Check (or going offline) while a file over 500 rows is filling
+      in sends no further part until Check is open (and online) again; closing the
+      wizard stops the request in flight (network tab: cancelled). A long file
+      never reads "AI is paused" before the 20 classifications are used up. A failed
+      request after another row was fixed meanwhile shows the
+      failure with Retry (Import not held). Changing the description column on Check
+      asks every row again and the notices (too many merchants) are counted once.
+      In a file over 500 rows, a merchant in the second part is not asked
+      about again when the first part answered it, and a new category coined for the
+      first part is reused (same spelling) in the second. With "Create new categories" on, a missing
+      category comes as a new name in the style of the existing list and is created
+      on import with a catalogue icon when "Suggest icons" is on (placeholder icon
+      when off); with "Create new payees" on, a well-known merchant (Starbucks)
+      gets a new payee, an unknown one stays empty.
+- [ ] **Icons for what a file import creates** 📱 (server with `ECONUMO_AI_DSN`
+      and a decision model): with "Suggest icons" on, a file import into a NEW
+      account (the wizard's "Create account", also a per-row account column naming
+      accounts that do not exist yet) creates the account with a catalogue icon, not
+      the empty ring, and categories made from AI-proposed names ("Create new
+      categories" on) or from a category column get catalogue icons within about
+      15 s without a reload; categories and accounts that existed before keep
+      their icons. With "Suggest icons" off both stay on the placeholder.
+- [ ] **Payee column with AI matching** 📱: a file with a payee column and "Match
+      my payees with AI" on reads "The column's text is matched to your payees"
+      and hides "Payees in your file", and the step list's Payee line reads
+      "Matched with AI" (not the column's text); on Check a row the AI matched shows the
+      user's payee, a row nothing matched has no payee (the bank's raw text is
+      never created as a payee). Unticking Match brings back the column's values
+      as payee names; then a row one of your import rules gives a payee shows the
+      rule's payee (list mark "Set by your rule") instead of the cell, and is imported
+      with it. A file with a category column: a row with an empty category cell
+      that a rule categorizes shows and imports the rule's category; a non-empty
+      cell always wins over the rule. An Econumo export re-imported into one
+      account with the AI on starts with "Match my payees with AI" off: its payee
+      names are imported as they are.
+- [ ] **AI failure and limits on a file import** 📱: with the AI provider
+      unreachable, Check shows "AI couldn't categorize this time. Your rules were
+      applied." with Retry; rule results still show and Import works. With the
+      classify request itself failing (server stopped mid-wizard), Check shows
+      "Couldn't categorize automatically." with Retry, and Import still works.
+      After 20 classifications in a short time, Check says "AI is paused for a
+      while after many requests. Your rules were applied." A file with more than
+      300 different merchants says "N rows weren't categorized by AI: the file has
+      too many different merchants." With the account owner's AI or
+      "Auto-categorize" switched off on the server side while the wizard offered
+      the AI, Check says "AI isn’t used for this account. Your rules were applied."
+      and the step list never reads "Matched with AI"; with a payee column chosen it
+      adds "…and the payee column is imported as payee names", and the column's
+      names show on Check and are imported, and the Payee and Category steps show no
+      AI options. A fixed row answered "off" after the file's AI answers keeps those
+      answers and the payee column's mode.
+- [ ] **AI options off** 📱: offline, with AI off in Settings, with
+      "Auto-categorize" off, for a read-only user, or for a file whose accounts
+      come from a column, or with neither a description nor a payee column chosen
+      (a payee column alone offers category matching only while "Match my payees
+      with AI" is on),
+      the Category and Payee steps show no AI options and the step list reads
+      "None" (never "Matched with AI"; also offline before Check has an answer).
+      Going offline on Check keeps its answer and
+      disables Retry; for accounts from a column Check sends no
+      `classify-rows` request (network tab).
+- [ ] **Shared account file import** 📱: importing into an account another user
+      owns applies the OWNER's rules and matches the owner's categories/payees; a
+      member with a user grant sees no "Create new…" options and nothing new is
+      created; an admin of the account sees them. With the owner's AI or
+      "Auto-categorize" off, only rules apply.
 - [ ] Upgrade with mismatched data (an income transaction on an expense
       category, an expense on an income category, the same on a recurring
       template): after the first boot, those rows have no category and their
@@ -1272,7 +1464,7 @@ Preconditions for §5a–5c: `ECONUMO_IMPORT_SIMPLEFIN` unset or `true` (the def
       `IMPORT_APPLE_WALLET` key.
 
 - [ ] Settings → Data group has two rows 📱: "Import & export" (only the CSV
-      import/export rows; Import CSV opens the import wizard) and "Apple Wallet" (its own page;
+      import/export rows; "Import file" opens the import wizard, with AI on or off) and "Apple Wallet" (its own page;
       back returns to Settings), followed by "Clear cache and reload" as the
       group's last row on the Settings page itself (not inside Import & export).
 - [ ] Before connecting 📱: the Apple Wallet page explains the feature, lists
@@ -1538,6 +1730,20 @@ Preconditions for §5a–5c: `ECONUMO_IMPORT_SIMPLEFIN` unset or `true` (the def
       field is cleared. Picking another payee in the editor saves the rule with that payee and
       creates none. With the network dropped right after tapping Save and Save tapped again,
       Settings → Payees shows ONE "Starbucks".
+- [ ] Queued import double submit 📱: tapping Save twice quickly on a queued row creates ONE
+      transaction; the row reads imported and is gone from the queue, with no error toast. Save
+      from two tabs creates ONE transaction: the second tab says "This event is not waiting for
+      review." and the row leaves its queue. Skip in one tab racing Save in another: if the Save
+      lands first, the Skip is refused and the row reads imported; if the Skip lands first, the
+      waiting Save still imports the (now skipped) row, as importing a skipped row from the
+      history does. ONE transaction either way.
+- [ ] Queued import lost answer 📱: with the network dropped right after Save on a queued row, edit
+      the notes and Save again once online: ONE transaction. If the first attempt landed, the
+      dialog says an earlier save went through and reopens that transaction in edit mode with the
+      new notes on top; Update saves them.
+- [ ] Suggested payee after a lost answer 📱: with the network dropped after Save on a suggested
+      row that adds a new payee, tapping Save again once online leaves ONE payee of that name in
+      Settings → Payees and the rule saved with it.
 - [ ] Suggested rule retry 📱: when Save created the rule but the accept failed (an error
       toast), Cancel, reopen the row and Save again: Import rules shows ONE rule for it, and an
       edited match on the retry is saved into that same rule.
@@ -1940,6 +2146,26 @@ Preconditions: at least one import source with a completed run (§5a or §5b) wh
       on, and the rule reads "Every 2 months" in Settings → Recurring and on
       the account page row. A debt's Repeats picker offers "every 2 months"
       too, with dues two months apart.
+- [ ] 📱 Recurring double tap and stale tap: tapping Post twice quickly on a due row (account
+      page, Inbox Due, global search) creates ONE transaction and moves the schedule on once, no
+      error toast. Post the same occurrence from a second tab or device first, then tap Post on the
+      stale row (including a rule's final occurrence): no second transaction, no "completed" error;
+      the row refreshes and disappears. Skip a stale row the other device POSTED: the account
+      balance and its transaction list show that posted transaction without a reload. With the
+      network dropped right after a quick Post or Skip, the preview closes with a connection error
+      toast; once online the row shows the occurrence the server holds (the next one if the tap
+      landed), and the occurrence tapped is posted at most once.
+- [ ] 📱 Recurring dialog lost answer: with the network dropped right after Save on a new rule
+      (or Post in the review dialog), Save again once online: ONE rule (or one posted transaction).
+      If the first attempt landed, edit a field before the second Save: the dialog says an earlier
+      save went through and reopens the rule in edit mode with only that edited field on top of the
+      saved values; saving it is an ordinary update. If the saved item was deleted meanwhile, the
+      dialog says it is no longer available and stays open. For a transfer between two currencies,
+      a recipient account changed (or the accounts swapped) before the second Save reopens with
+      the recipient amount the form showed, in the new account's currency, not the saved one.
+- [ ] 📱 Review dialog on a stale occurrence: open Post for a due rule, post the same occurrence
+      from another tab, then tap Add: the dialog shows "This payment was already posted or
+      skipped." above the form, with no error toast and no second transaction.
 - [ ] Edit and delete a rule; delete asks for confirmation; posted transactions
       survive rule deletion.
 - [ ] 📱 Editing a rule whose next payment is in another month, the date
@@ -2859,6 +3085,8 @@ and on tablet/phone only with a hardware keyboard.
 - [ ] 📱 A comment's time reads short, like "Sep 29, 6:42 PM" (no seconds),
       in the thread and in the hover preview; a comment from an earlier year
       also names the year.
+- [ ] 📱 Comment retry: with the network dropped right after Post, Post again once online: the
+      thread shows ONE comment, with Edit and Delete enabled only once it has its server id.
 - [ ] Edit your own comment: the text updates and "(edited)" appears.
 - [ ] Desktop: a comment's pencil (edit) and bin (delete) icons appear only
       while the pointer is over that comment (or it has keyboard focus); 📱 on a
@@ -4115,6 +4343,66 @@ User C sees none of it.
       and every step starts unanswered, as with AI off. Icons, rule suggestions
       and Auto-categorize still work. Switching it back on brings the column
       guess for the next file.
+- [ ] **Statement import** (AI on with `ECONUMO_AI_DSN` on `openrouter://`
+      or `econumo://` with a chat model, "Use AI features" and "Analyze import
+      files" on): the wizard's Your file step lists "CSV, Excel, PDF, a photo of a
+      statement or a text file" and accepts .pdf, .txt and images besides .csv and .xlsx.
+  - [ ] Text PDF: choosing it first shows "Read this statement with AI?"
+        (the AI sees the whole file; Econumo saves nothing until Import) with
+        Cancel and "Read with AI" and sends nothing yet (Network: no
+        `transaction/read-statement` request); the "sends the file's first
+        row to AI" notice is not shown behind it. "Read with AI", even
+        tapped twice quickly, sends one request and shows "Reading
+        your file…" with a Cancel, then opens the wizard on the Account step
+        with Date, Amount and Description answered; Check and import lists
+        one row per transaction (no balances, totals or repeated headers),
+        money out negative; no `suggest-import-columns` request is made. The
+        sidebar shows the PDF's own file name; the server log line carries
+        `kind=pdf`, `bytes`, `rows`, `complete=1` and no file text, file name
+        or cell. Nothing is saved until Import; Import adds the rows to the
+        picked account like a CSV.
+  - [ ] Scanned PDF (pages are pictures): reads the same way.
+  - [ ] 📱 Photo of a paper statement (JPEG; PNG and WebP too): after consent
+        the rows are read; on a phone the camera picture is re-encoded in the
+        browser before sending (orientation kept, large side at most 2400 px).
+        A HEIC photo on a browser that cannot decode it says the file type is
+        not supported and sends nothing.
+  - [ ] Text file (.txt): a text export that is a table (two rows or more,
+        nearly every row as wide as the header) goes the CSV way with no
+        dialog; plain text lines show the consent dialog and are read by AI,
+        also when the first line happens to hold a comma ("ACME Bank, N.A.")
+        and when the file is in a legacy encoding (Windows-1251). An empty
+        .txt shows "This file is empty" with no dialog and no request. A
+        picture named .txt is read as a picture (the browser's file type
+        wins over the extension).
+  - [ ] 📱 Consent Cancel: Cancel returns to Your file with no file loaded
+        and no request sent (an `appTransactionImportStatementDeclined` event);
+        picking the same file again asks again (nothing is remembered).
+        Cancel during "Reading your file…" aborts the wait and a late answer
+        is ignored.
+  - [ ] AI off on the server, "Use AI features" off, or "Analyze import
+        files" off: the picker accepts only .csv, the hint says "CSV" only and
+        dropping a PDF shows the existing "couldn't be read" error, while a
+        dropped .txt that is a table loads as a CSV as before; a
+        hand-made `read-statement` request answers
+        `transaction.statement_unavailable`. Offline: only CSV is accepted.
+  - [ ] Incomplete statement: a very long statement shows "This statement
+        was too long to read in full. Only the first N transactions were
+        read; import the rest from a shorter file." ("Only the first
+        transaction was read" for one row) on Check and import; the rows that were read import normally.
+  - [ ] Unreadable and unsupported files: a PDF with no transactions, a
+        damaged file, a provider failure or an upload that breaks off shows
+        "The statement could not be read…" and stays on Your file; a file that is not a PDF, image or
+        text (a ZIP renamed .pdf) shows "This file type is not supported…";
+        a file over 10 MB says it is larger than 10 MB.
+  - [ ] Currency: the statement's currency preselects a NEW account's
+        currency; picking an existing account in another currency shows "This
+        statement is in USD; the account is in EUR. Amounts are imported as
+        they are." and never blocks. A credit-card statement with the opposite
+        sign is fixed with the Amount step's flip.
+  - [ ] Getting started's Import step with AI available: dropping a PDF opens
+        the wizard on the consent dialog; with AI unavailable dropping it shows
+        "Only CSV and Excel (.xlsx) files can be imported here." and opens nothing.
 - [ ] AI data info 📱 (the AI features dialog): "Suggest rules",
       "Auto-categorize", "Suggest icons" and "Analyze import files" each have an (i) button after their label ("Use AI features" has none)
       (screen reader: "What data the AI uses"). Tapping it opens a modal (a
@@ -4133,12 +4421,14 @@ User C sees none of it.
       "The AI sees:" with four items (the item's name, a category's type, an
       account's currency, language and time zone) and the same "Never sent"
       line. "Analyze import files" says it recognizes the columns of an
-      imported file and that reading PDF statements will use it too, then
+      imported file and that it also lets you read a PDF, photo or text
+      statement with AI (asked for each file), then
       "The AI sees:" with three items (the file's first row, or the first
       transaction's text cells when there are no column names; each column's
       kind of values and whether its numbers include negatives; the language)
-      and "Never sent: the other rows of the file, amounts, balances, your name
-      or email." The buttons also work offline; the same
+      and a line saying choosing columns never sends the other rows, amounts,
+      balances, your name or email, while a statement you choose to read with
+      AI is sent in full, only after you confirm. The buttons also work offline; the same
       in German ("Welche Daten die KI verwendet").
 - [ ] Create a personal token with scope "full" — it works everywhere; an
       "ingest" token (created via "Configure on this iPhone" or the API) is
@@ -4482,13 +4772,15 @@ and an MCP client — Claude Code (`claude mcp add --transport http econumo
 ## 12b. Notifications (low balance)
 
 Settings → Profile → Preferences → Notifications (`/settings/profile/notifications`). Telegram
-items need `ECONUMO_NOTIFY_URL=telegram://<bot-token>@telegram` of a bot with no webhook (see
-`docs/telegram-setup.md`).
+items need `ECONUMO_NOTIFY_TELEGRAM_TOKEN=<bot-token>` of a bot with no webhook (see
+`docs/telegram-setup.md`); push items need `ECONUMO_NOTIFY_WEBPUSH_KEY` and an `https://`
+`ECONUMO_URL` (see `docs/webpush-setup.md`). A "second device" is another browser profile or
+phone signed in as the same user.
 
 - [ ] 📱 The page shows, top to bottom: "Send notifications between [09:00 or 9 AM, in the browser's clock style]
       and [22:00 or 10 PM]" (time zone note under it), "What to notify about" with one
       "Low balance" toggle ("An account can't cover an upcoming payment"), then
-      "Channels" with an Inbox toggle and the Telegram row. The intro and the
+      "Channels" with an Inbox toggle, the Push notifications row (when a key is set) and the Telegram row. The intro and the
       time zone note name no channel ("... won't have enough money for an
       upcoming payment." / "In your time zone."). There is no look-ahead setting. The layout fits the phone without horizontal
       scrolling.
@@ -4516,7 +4808,7 @@ items need `ECONUMO_NOTIFY_URL=telegram://<bot-token>@telegram` of a bot with no
       Telegram row updates by itself within about 30 seconds once the server
       reaches the bot: Connect appears, or a link made with the old bot changes
       to "Reconnect needed", with no reload or window switch.
-- [ ] After the bot token in `ECONUMO_NOTIFY_URL` changes to another bot, a stored link
+- [ ] After the bot token in `ECONUMO_NOTIFY_TELEGRAM_TOKEN` changes to another bot, a stored link
       shows "Reconnect needed" with the bot-changed hint, Connect Telegram and
       Disconnect; no messages go to the old chat, and connecting again shows
       Connected.
@@ -4525,12 +4817,19 @@ items need `ECONUMO_NOTIFY_URL=telegram://<bot-token>@telegram` of a bot with no
       Inbox "Low balance" warning after two checks at least 4 minutes apart (the checks run every
       `ECONUMO_NOTIFY_CHECK_INTERVAL`, 1 h by default, so allow up to two intervals),
       above Due, counted in the Inbox badge, with the needed amount in red.
-- [ ] Every payment after which the balance is below zero warns, with what
-      must be moved in to cover it and everything before it: an account at 60
-      with payments of 70 then 20 warns for both (needs 10, then 30). An
-      account whose balance from rows dated before today is below zero (a
-      credit card at -1200 with a monthly 15 subscription) never warns, even
-      after a later top-up (owner decision, 2026-12-06).
+- [ ] Every payment after which the balance is below the account type's floor warns, with
+      what must be moved in to cover it and everything before it: a Not set account at 60
+      with payments of 70 then 20 warns for both (needs 10, then 30).
+- [ ] The floor follows the account type set in the account dialog:
+      - a Credit card with a credit limit of 2000 at -1900 and a payment of 50 does not
+        warn (-1950 is within the limit); a payment of 150 warns (needs 50);
+      - a Credit card without a credit limit never warns, however negative it goes;
+      - Checking without an overdraft warns below 0; with an overdraft of 500, at 100
+        with a payment of 550 it does not warn (-450), with 650 it warns (needs 50);
+      - Savings warns as soon as a payment takes it below 0;
+      - a Not set account already below zero before today (e.g. -1200 with a monthly 15
+        subscription) now warns on each payment (owner decision, 2026-12-07); setting it to
+        Credit card with no limit clears the warning after the next check.
 - [ ] 📱 Tapping the warning opens the account on the payment's day (or the
       recurring editor for a recurring payment, also when tapped right after
       the Inbox opens on a slow connection or when the recurring payment was
@@ -4561,8 +4860,98 @@ items need `ECONUMO_NOTIFY_URL=telegram://<bot-token>@telegram` of a bot with no
 - [ ] Accounts the user can only read, deleted accounts and accounts in the
       user's hidden folders never produce a warning.
 - [ ] A readonly user can change these settings and still gets warnings.
-- [ ] Turning the Low balance toggle off stops new warnings and Telegram
-      messages.
+- [ ] Turning the Low balance toggle off stops new warnings and Telegram and
+      push messages.
+- [ ] 📱 Push, https server with a key, browser that supports push: the
+      Push notifications row shows "This device" with Turn on. Turn on asks for the
+      browser's permission, then shows "On" with Turn off; the same device then lists
+      on a second device with "Connected <date>". Turn off removes it from that list.
+      With the permission blocked in the browser, Turn on shows "Notifications are
+      blocked for Econumo in this browser ...".
+- [ ] Turn on refused by the server (e.g. a browser whose push service host is not on the
+      server's list, answered 400): the row shows an error and offers Turn on, not
+      "Checking…", and the refused request is not sent again on the next app start. An answer
+      that never arrives, a 408, 429 or 5xx keeps "Checking…" and is retried.
+- [ ] 📱 A device that can push, has not asked yet and has not enabled push shows a one-line
+      prompt with Not now and Turn on, above the Low balance warnings in the Inbox (when there is
+      one) or on the Notifications page; Turn on enrols the device. The prompt shows once per
+      browser profile: after it has been shown it does not return after a reload, Not now or
+      turning push on and off. It never shows when the permission is already granted or denied.
+- [ ] 📱 iOS Safari in a normal tab: the Push row says "Add Econumo to your Home Screen to
+      get notifications on this iPhone." and offers no Turn on. Installed to the Home Screen,
+      the row offers Turn on.
+- [ ] 📱 Cold iOS Home Screen app (swiped away, phone locked): a warning arrives as a
+      notification with the title and the full message (account, payment, needed amount);
+      tapping it opens the app on that account's page.
+- [ ] 📱 With App lock on (Settings → Profile), the push still shows the full
+      message (owner decision: always the full warning, the lock does not apply to push); tapping
+      it opens the app, which asks for the PIN or pattern before showing anything.
+- [ ] Remove on another device's row in the list deletes that device (it
+      leaves the list on both devices) and no warning is pushed to it afterwards.
+- [ ] 📱 This device's own row while it is not on (e.g. "Needs to be turned on again" after a
+      key rotation, also with push turned off on the server) is listed with its state and Turn
+      off, which removes it; no Turn off shows while "Checking…". Any other row of this sign-in
+      is listed with its state and Remove.
+- [ ] A browser that turned push on and then lost the push APIs on the same origin and sign-in
+      (e.g. in DevTools, delete `window.PushManager` and reopen Settings → Notifications): the
+      row says "This browser can't show notifications.", and this device's own row is listed with
+      Remove (no Turn off); Remove deletes it from the list on every device and clears this
+      browser's push state, and a failed Remove shows an error and keeps the row.
+- [ ] 📱 Turn off that fails (connection lost during the removal), then Turn on again once
+      online: the old device row is removed first and the new one turns on and reads "On";
+      if the removal fails again, Turn on shows an error and nothing is turned on.
+- [ ] 📱 First visit after a deploy that ships a new service worker: the Push row's Turn on
+      becomes usable within seconds, once the new worker takes over, without a reload.
+- [ ] Telegram connected, two push devices on: a warning arrives once on Telegram and
+      once on each device, and not again on later checks. With a device removed or signed
+      out it gets nothing.
+- [ ] Explicit sign-out (online) removes this device: it disappears from the list on
+      another device at once, the browser's push subscription is dropped, and the next
+      warning is not delivered to it.
+- [ ] Sign-out with push on after the session was revoked elsewhere (the session removed in
+      Settings → Sessions on another device): the sign-out finishes as usual on the login page,
+      without "Your session has expired. Please sign in again."
+- [ ] Two users on one browser, online: A signs out, B signs in; the next warning for
+      A is not delivered to that browser, and B's own push state (Turn on) is separate.
+- [ ] Password change (`update-password`) on a second device: the list shows this
+      device's row now reads "Signed out" and no push reaches it. Signing in again on this
+      device (permission still granted) re-enables it without Turn on; the row reads
+      "On".
+- [ ] Password reclaim (`reset-password`, `user:change-password`): this user's device rows
+      are gone for good. Signing in again and opening the app does not bring the device back
+      (no row, no push) until Turn on is pressed.
+- [ ] Rotating `ECONUMO_NOTIFY_WEBPUSH_KEY` and restarting: before a device opens the app its
+      row (on another device) reads "Needs to be turned on again" and no push reaches it;
+      opening the app on the device (permission granted) re-enrols it silently and the row
+      reads "On" again.
+- [ ] A device that stays inactive (signed out, expired or needing repair) for more than 90 days
+      is deleted by the server and leaves the list.
+- [ ] Plain-http server: with `ECONUMO_URL=http://...` the server refuses to boot while a
+      push key is set; without a key Settings shows no Push notifications row (only Inbox and
+      Telegram, if set), and sign-out works as usual. The same https server opened over plain
+      http (not a secure context) shows the row as "This browser can't show notifications."
+      with no Turn on.
+- [ ] Desktop app: no Push notifications row, also when `ECONUMO_NOTIFY_WEBPUSH_KEY` is set
+      with no https `ECONUMO_URL`: the app starts and the key is ignored.
+- [ ] Telegram connected: the row shows Send test beside Disconnect (not while Reconnect needed
+      or not connected). Pressing it toasts "Test sent. It should arrive in a few seconds." and
+      a message reading "This is a test notification from Econumo." arrives in the chat, also
+      outside the notification hours and with the Low balance toggle off.
+- [ ] Telegram connected, then the bot blocked in Telegram: Send test toasts "Telegram can't
+      reach you. Check that you haven't blocked the bot."
+- [ ] 📱 Push on for this device (permission granted): Send test on its line toasts "Test
+      sent…" and a "Test notification" push arrives on this device; pressed again more than 5
+      seconds later it shows a second time. No Send test while the line reads "Checking…".
+- [ ] Another listed device that is active has its own Send test, and the push arrives on that
+      device, not this one; a device that is signed out, expired or needs repair has none.
+- [ ] Offline: every Send test is disabled. While a test is on its way (Telegram or push), every
+      Send test stays disabled.
+- [ ] 📱 On a narrow phone in German and in Russian, the Telegram row (Send test + Disconnect) and
+      the push lines (Send test + Turn off or Remove) fit without overflowing or hiding the names.
+- [ ] A second Send test to the same channel or device within 5 seconds, and the 11th within 15
+      minutes, toast "Too many attempts. Try again later." and send nothing.
+- [ ] Boot with a leftover `ECONUMO_NOTIFY_URL` (non-empty) fails with an error naming
+      `ECONUMO_NOTIFY_TELEGRAM_TOKEN`.
 
 ## 12c. Embedded apps (platform, server only)
 
@@ -4753,7 +5142,7 @@ the `/oauth/token` exchange. There is no app UI in this release.
       header (below the action button on desktop), readable in light and dark mode, on: Settings,
       Personal settings and each of its pages (Change password, Change email, Sessions, API
       tokens, Connected apps, Sign-in methods), Accounts, Shared access, Budgets & Plans,
-      Recurring transactions, Categories, Tags & labels, Payees, Currencies, Import & export (Import CSV
+      Recurring transactions, Categories, Tags & labels, Payees, Currencies, Import & export (Import file
       and Export CSV both disabled), Apple Wallet and its history, SimpleFIN and its history and
       runs, Import rules, Getting started, the OAuth consent page, and inside the account and
       recurring dialogs. It is NOT on Home, an account page, Budget, Plan, the Inbox or Reports.

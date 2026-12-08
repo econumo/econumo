@@ -2,6 +2,7 @@ package mcp_test
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -12,7 +13,6 @@ import (
 	categoryrepo "github.com/econumo/econumo/internal/category/repo"
 	connectionrepo "github.com/econumo/econumo/internal/connection/repo"
 	"github.com/econumo/econumo/internal/infra/clock"
-	operationrepo "github.com/econumo/econumo/internal/infra/operation"
 	"github.com/econumo/econumo/internal/test/dbtest"
 	"github.com/econumo/econumo/internal/test/fixture"
 	"github.com/econumo/econumo/internal/test/mcptest"
@@ -29,7 +29,7 @@ func newWriteService(t *testing.T, db *dbtest.DB) *appcategory.Service {
 	txm := db.TX
 	repo := categoryrepo.NewRepo(db.Engine, txm)
 	accessResolver := connectionrepo.NewAccountAccessResolver(connectionrepo.NewRepo(db.Engine, txm))
-	return appcategory.NewService(repo, txm, operationrepo.NewGuard(db.Engine, txm), clock.New(), categoryrepo.NewReadRepo(db.Engine, txm), accessResolver, wiring.BudgetMerger(db.Engine, txm, clock.New()))
+	return appcategory.NewService(repo, txm, clock.New(), categoryrepo.NewReadRepo(db.Engine, txm), accessResolver, wiring.BudgetMerger(db.Engine, txm, clock.New()))
 }
 
 func connectSession(t *testing.T, ctx context.Context, read *appcategory.ReadService, write *appcategory.Service) *sdk.ClientSession {
@@ -212,8 +212,7 @@ func TestCategoryTools_FullFlow(t *testing.T) {
 	if archived == nil {
 		t.Fatalf("list3: archived category not found: %#v", items3)
 	}
-	isArchived, _ := archived["isArchived"].(float64)
-	if isArchived != 1 {
+	if fmt.Sprint(archived["isArchived"]) != "1" {
 		t.Fatalf("archive: expected isArchived 1, got: %#v", archived["isArchived"])
 	}
 }

@@ -18,20 +18,25 @@ type UserResult struct {
 }
 
 // AccountResult is one account in the API. balance is a normalized decimal
-// string; type is the int (1 cash / 2 credit-card); sharedAccess is [] until the
-// connection module lands. folderId is the first folder containing the account
-// (or null). These wire shapes are frozen; see CLAUDE.md.
+// string; type is retired and always 0 (kind replaced it); sharedAccess is []
+// until the connection module lands. folderId is the first folder containing
+// the account (or null). These wire shapes are frozen; see CLAUDE.md.
 type AccountResult struct {
-	Id           string         `json:"id"`
-	Owner        UserResult     `json:"owner"`
-	FolderId     *string        `json:"folderId"`
-	Name         string         `json:"name"`
-	Position     int            `json:"position"`
-	Currency     CurrencyResult `json:"currency"`
-	Balance      string         `json:"balance"`
-	Type         int            `json:"type"`
-	Icon         string         `json:"icon"`
-	SharedAccess []SharedAccess `json:"sharedAccess"`
+	Id       string         `json:"id"`
+	Owner    UserResult     `json:"owner"`
+	FolderId *string        `json:"folderId"`
+	Name     string         `json:"name"`
+	Position int            `json:"position"`
+	Currency CurrencyResult `json:"currency"`
+	Balance  string         `json:"balance"`
+	Type     int            `json:"type"`
+	// Kind is the account kind key (none, checking, savings, credit_card).
+	Kind string `json:"kind"`
+	// NegativeLimit is how far below zero the balance may go, as a normalized
+	// decimal string, or null when none is set.
+	NegativeLimit *string        `json:"negativeLimit" swaggertype:"string" extensions:"x-nullable"`
+	Icon          string         `json:"icon"`
+	SharedAccess  []SharedAccess `json:"sharedAccess"`
 	// TransactionsRevision counts the committed changes to the account's
 	// transactions; clients re-download an account's transactions when it moves.
 	TransactionsRevision int64 `json:"transactionsRevision"`
@@ -52,22 +57,27 @@ type SharedAccess struct {
 // CreateAccountRequest is the create-account body. balance defaults to 0; icon
 // has a value-object (non-empty) check tier-2.
 type CreateAccountRequest struct {
-	Id         string        `json:"id"`
 	Name       string        `json:"name"`
 	CurrencyId string        `json:"currencyId"`
 	Balance    vo.FlexString `json:"balance" swaggertype:"string"`
 	Icon       string        `json:"icon"`
 	FolderId   string        `json:"folderId"`
+	// Kind is the account kind key; absent means none.
+	Kind OptionalKind `json:"kind" swaggertype:"string"`
+	// NegativeLimit is how far below zero the balance may go: a decimal string
+	// or number, at most 8 decimals and below 10^11; 0 is a stored limit.
+	// Absent or null means no limit. Only checking and credit_card take one.
+	NegativeLimit OptionalDecimal `json:"negativeLimit" swaggertype:"string" extensions:"x-nullable"`
 }
 
-// Validate enforces tier-1 NotBlank on id, name, currencyId, icon. folderId is
+// Validate enforces tier-1 NotBlank on name, currencyId, icon. folderId is
 // resolved tier-2 in the service: a blank folderId is accepted for a user's very
 // first account (a default folder is created), but rejected once folders exist.
 // The 3-64 name and decimal balance invariants are re-checked tier-2.
 func (r CreateAccountRequest) Validate() error {
 	var fields []errs.FieldError
 	for _, f := range []struct{ key, val string }{
-		{"id", r.Id}, {"name", r.Name}, {"currencyId", r.CurrencyId},
+		{"name", r.Name}, {"currencyId", r.CurrencyId},
 		{"icon", r.Icon},
 	} {
 		if strings.TrimSpace(f.val) == "" {
@@ -98,6 +108,13 @@ type UpdateAccountRequest struct {
 	Icon       string        `json:"icon"`
 	CurrencyId *string       `json:"currencyId"`
 	UpdatedAt  string        `json:"updatedAt"`
+	// Kind is the account kind key; absent leaves it unchanged.
+	Kind OptionalKind `json:"kind" swaggertype:"string"`
+	// NegativeLimit is how far below zero the balance may go: a decimal string
+	// or number, at most 8 decimals and below 10^11; 0 is a stored limit.
+	// Absent leaves it unchanged, null clears it. A kind that takes no limit
+	// clears the stored one.
+	NegativeLimit OptionalDecimal `json:"negativeLimit" swaggertype:"string" extensions:"x-nullable"`
 }
 
 // Validate enforces tier-1 NotBlank on id, name, icon, updatedAt.

@@ -147,7 +147,7 @@ func TestCategoryReadRepo_OwnPlusShared(t *testing.T) {
 	}
 
 	// userB owns an account and grants access to userA -> A now sees B's categories.
-	f.Account(fixture.Account{ID: "acc00000-0000-0000-0000-0000000000b1", UserID: userB, CurrencyID: usdID, Name: "Shared", Type: 2, Icon: "x"})
+	f.Account(fixture.Account{ID: "acc00000-0000-0000-0000-0000000000b1", UserID: userB, CurrencyID: usdID, Name: "Shared", Icon: "x"})
 	f.AccountAccess("acc00000-0000-0000-0000-0000000000b1", userA, 1)
 
 	shared, err := read.CategoryListView(ctx, userA)
@@ -165,7 +165,7 @@ func TestCategoryRepo_ReassignTransactions(t *testing.T) {
 	seedUser(t, f, userA)
 	_ = repo.Save(ctx, cat(catA1, userA, "Old", 0, model.TypeExpense))
 	_ = repo.Save(ctx, cat(catA2, userA, "New", 1, model.TypeExpense))
-	f.Account(fixture.Account{ID: "acc00000-0000-0000-0000-0000000000a1", UserID: userA, CurrencyID: usdID, Name: "C", Type: 2, Icon: "x"})
+	f.Account(fixture.Account{ID: "acc00000-0000-0000-0000-0000000000a1", UserID: userA, CurrencyID: usdID, Name: "C", Icon: "x"})
 	f.Transaction(fixture.Transaction{ID: "7c000000-0000-0000-0000-000000000001", UserID: userA, AccountID: "acc00000-0000-0000-0000-0000000000a1", CategoryID: catA1, Type: 0, Amount: "10.00", SpentAt: "2024-03-01 00:00:00"})
 
 	if err := repo.ReassignTransactions(ctx, vo.MustParseId(catA1), vo.MustParseId(catA2)); err != nil {
@@ -189,39 +189,6 @@ func TestCategoryRepo_NextIdentity(t *testing.T) {
 	}
 	if a == b {
 		t.Error("successive NextIdentity calls should not collide")
-	}
-}
-
-func TestCategoryRepo_OperationGuard_Idempotency(t *testing.T) {
-	repo, _, db, f := newRepo(t)
-	ctx := context.Background()
-	seedUser(t, f, userA)
-	opID := vo.NewId()
-
-	already, err := repo.Claim(ctx, opID, fixedTime)
-	if err != nil {
-		t.Fatalf("Claim first: %v", err)
-	}
-	if already {
-		t.Error("first Claim should report already=false")
-	}
-	already, err = repo.Claim(ctx, opID, fixedTime)
-	if err != nil {
-		t.Fatalf("Claim second: %v", err)
-	}
-	if !already {
-		t.Error("second Claim should report already=true")
-	}
-
-	if err := repo.MarkHandled(ctx, opID, fixedTime); err != nil {
-		t.Fatalf("MarkHandled: %v", err)
-	}
-	var handled bool
-	if err := db.Raw.QueryRowContext(ctx, db.Rebind(`SELECT is_handled FROM operation_requests_ids WHERE id = ?`), opID.String()).Scan(&handled); err != nil {
-		t.Fatalf("read op row: %v", err)
-	}
-	if !handled {
-		t.Error("is_handled should be true after MarkHandled")
 	}
 }
 

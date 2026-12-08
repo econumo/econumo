@@ -5,6 +5,6 @@
     "changelogithub": "15.0.5"
   },
   "overrides": {
-    "tar": "7.5.22"
+    "tar": "8.1.4"
   }
 }

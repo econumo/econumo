@@ -145,6 +145,11 @@
         }
       }
     },
+    "earlier_save": {
+      "reopened": "An earlier save went through. Check your latest changes and save again.",
+      "unavailable": "An earlier save went through, but it is no longer available.",
+      "other_user": "Another account has signed in, so this form can't be saved here."
+    },
     "update": {
       "notice": "Econumo {version} is out",
       "dismiss": "Dismiss"
@@ -184,6 +189,18 @@
       },
       "currency": {
         "label": "Currency"
+      },
+      "kind": {
+        "label": "Type",
+        "hint_savings": "You're warned when upcoming payments would leave the balance below 0."
+      },
+      "limit": {
+        "overdraft": "Overdraft limit",
+        "credit_limit": "Credit limit",
+        "placeholder": "Optional",
+        "invalid": "Enter a number of zero or more, like 2000.",
+        "invalid_decimals": "Use at most 8 decimal places.",
+        "invalid_too_large": "Enter an amount below 100,000,000,000."
       }
     },
     "page": {
@@ -265,6 +282,12 @@
           "label": "Icon"
         }
       }
+    },
+    "kind": {
+      "none": "Not set",
+      "checking": "Checking",
+      "savings": "Savings",
+      "credit_card": "Credit card"
     }
   },
   "settings": {
@@ -330,8 +353,8 @@
     "language": {
       "menu_item": "Language"
     },
-    "import_csv": {
-      "menu_item": "Import CSV"
+    "import_file": {
+      "menu_item": "Import file"
     },
     "export_csv": {
       "menu_item": "Export CSV",
@@ -367,6 +390,10 @@
       "draft": {
         "message": "Unfinished",
         "restore": "Restore"
+      },
+      "row_edit": {
+        "header": "Edit row",
+        "new_mark": "New"
       },
       "form": {
         "date": {
@@ -427,15 +454,18 @@
         "choose": "Choose a file",
         "choose_another": "Choose another file",
         "drop_here": "or drop it here",
-        "hint": "A spreadsheet file (CSV), up to 10 MB",
+        "hint": "A CSV or Excel (.xlsx) file, up to 10 MB",
         "ai_notice": "To recognize the columns, Econumo sends the file's first row to AI.",
         "error": {
           "too_big": "This file is larger than 10 MB",
+          "too_many_cells": "This spreadsheet is too large to import. Try a sheet with fewer rows or columns.",
           "empty": "This file is empty",
-          "unreadable": "This file couldn't be read as a spreadsheet (CSV)"
+          "unreadable": "This file couldn't be read as a spreadsheet (CSV or Excel)",
+          "unsupported": "This file can't be read. Choose a PDF, a photo (JPEG, PNG or WebP), a text file, a CSV or an Excel file."
         },
         "none": "No file yet",
-        "reading": "Reading your file…"
+        "reading": "Reading your file…",
+        "hint_statement": "CSV, Excel, PDF, a photo of a statement or a text file"
       },
       "account": {
         "skipped": "{count} row has no account name and will be skipped | {count} rows have no account name and will be skipped",
@@ -479,10 +509,18 @@
         "money_in": "Money in",
         "money_out": "Money out",
         "separator_question": "How much is {example}?",
-        "spending": "Spending shows as: {example}",
-        "flip": "Flip the signs",
+        "sign_question": "How does your file write spending?",
+        "sign_minus": "With a minus",
+        "sign_plain": "Without a minus",
+        "sign_plain_hint": "(common on credit card statements)",
+        "sign_example_both": "{spending} is spending, {income} is income",
+        "sign_example_spending": "{spending} is spending",
+        "sign_example_income": "{income} is income",
+        "sign_all_positive": "All amounts in your file are positive. If they're payments, pick Without a minus.",
+        "sign_result": "Will import as:",
+        "sign_spending": "spending",
+        "sign_income": "income",
         "mode": "How amounts are shown",
-        "flip_hint": "Turn on if your bank lists payments without a minus",
         "example_label": "How payments will look",
         "choose": "Which of these is the amount?",
         "choose_in": "Which of these is money in?",
@@ -499,7 +537,10 @@
         "status_existing": "Your existing category",
         "kind_expense": "expense",
         "kind_income": "income",
-        "kind_both": "income and expense"
+        "kind_both": "income and expense",
+        "ai_leave_empty": "Leave empty",
+        "ai_match": "Match my categories with AI",
+        "ai_create": "Create new categories when none fits"
       },
       "description": {
         "none": "The file has no description",
@@ -514,7 +555,10 @@
         "left_out": "Payees are left out. You can add them later.",
         "found": "Payees in your file",
         "status_new": "New payee",
-        "status_existing": "Your existing payee"
+        "status_existing": "Your existing payee",
+        "ai_match": "Match my payees with AI",
+        "ai_create": "Create new payees for well-known merchants",
+        "ai_column_hint": "The column’s text is matched to your payees"
       },
       "extras": {
         "title": "Does your file have tags or labels?",
@@ -575,13 +619,33 @@
         "left_out": "Left out",
         "row": "Row {n}",
         "list": "Transactions to add",
-        "show_more": "Show {count} more row | Show {count} more rows"
+        "show_more": "Show {count} more row | Show {count} more rows",
+        "classifying_ai": "Finding categories and payees with AI…",
+        "classifying_rules": "Finding categories and payees with your rules…",
+        "classifying_step": "({n} of {total})",
+        "classify_done": "Done",
+        "classify_failed": "Couldn’t categorize automatically.",
+        "retry": "Retry",
+        "ai_limited": "AI is paused for a while after many requests. Your rules were applied.",
+        "ai_failed": "AI couldn’t categorize this time. Your rules were applied.",
+        "ai_off": "AI isn’t used for this account. Your rules were applied.",
+        "ai_off_payee_column": "AI isn’t used for this account. Your rules were applied, and the payee column is imported as payee names.",
+        "ai_capped": "{count} row wasn’t categorized by AI: the file has too many different merchants. | {count} rows weren’t categorized by AI: the file has too many different merchants.",
+        "filled": "Filled in automatically: {list}",
+        "by_rules": "{count} by your rules",
+        "by_ai": "{count} by AI",
+        "rule_mark": "Set by your rule",
+        "import_anyway": "Import anyway",
+        "skip_again": "Skip again",
+        "edited": "Edited",
+        "keep_account": "Keep this row’s account ({name})"
       },
       "skipped": {
         "no_date": "No readable date",
         "no_amount": "No readable amount",
         "no_account": "No account name",
         "user_skipped": "Skipped by you",
+        "rule_skipped": "Skipped by your rule",
         "unconfirmed": "Sent, but the answer was lost: check the account",
         "too_many_labels": "More than 50 labels"
       },
@@ -625,13 +689,25 @@
         "from_account": "From {name}",
         "from_accounts": "From {name} and {count} more account | From {name} and {count} more accounts",
         "nothing": "None",
-        "not_chosen_yet": "Not chosen yet"
+        "not_chosen_yet": "Not chosen yet",
+        "by_ai": "Matched with AI"
       },
       "from": "from “{name}”",
       "change": "Change",
       "done": "Done",
       "names_more": "and {count} more",
-      "status_left_out": "Left out (shared account)"
+      "status_left_out": "Left out (shared account)",
+      "statement": {
+        "title": "Read this statement with AI?",
+        "body": "Econumo can't read this file directly. It can send it to the AI service set up on this server, which turns it into a list of transactions for you to check. The AI will see the whole file, including amounts, dates, descriptions and any names or account numbers on it. Econumo saves nothing until you press Import.",
+        "confirm": "Read with AI",
+        "cancel": "Cancel",
+        "incomplete": "This statement was too long to read in full. Only the first transaction was read; import the rest from a shorter file. | This statement was too long to read in full. Only the first {count} transactions were read; import the rest from a shorter file.",
+        "currency_mismatch": "This statement is in {statement}; the account is in {account}. Amounts are imported as they are.",
+        "column_date": "Date",
+        "column_description": "Description",
+        "column_amount": "Amount"
+      }
     },
     "import_result": {
       "success_title": "Import complete",
@@ -1522,18 +1598,18 @@
             "info_never": "Never sent: amounts, balances, budget plans, dates, notes or descriptions, your name or email.",
             "info_imports_shared": "Suggest rules and Auto-categorize use the same AI requests; with both off, these are not made.",
             "suggest_rules_info": "Proposes an import rule for a merchant whose imported transactions have no category. Nothing changes until you save it.",
-            "suggest_fill_info": "Fills in the category and payee of new imported transactions that no rule categorized.",
+            "suggest_fill_info": "Fills in the category and payee of new imported transactions that no rule categorized, and of rows you import from a file.",
             "suggest_icons_label": "Suggest icons",
             "suggest_icons_info": "Picks an icon for a category, account or envelope you add or import without choosing one, and suggests one while you type its name. An icon you picked is never changed.",
             "info_icon_name": "the name of the category, account or envelope",
             "info_icon_type": "a category's type: income or expense",
             "info_icon_currency": "an account's currency",
             "import_files_label": "Analyze import files",
-            "import_files_info": "Recognizes the columns of a file you import (date, amount, payee and so on), so you don't have to match them by hand. Reading PDF statements will use this switch too.",
+            "import_files_info": "Recognizes the columns of a file you import (date, amount, payee and so on), so you don't have to match them by hand. It also lets you read a PDF, photo or text statement with AI; you are asked for each file.",
             "info_import_files_row": "the file's first row: its column names, or the text cells of the first transaction when the file has none",
             "info_import_files_types": "what kind of values each column holds (dates, numbers, text or nothing) and whether its numbers include negative ones",
             "info_language": "your language",
-            "info_import_files_never": "Never sent: the other rows of the file, amounts, balances, your name or email.",
+            "info_import_files_never": "Choosing columns never sends the file's other rows, amounts, balances, your name or email. A statement you choose to read with AI is sent in full, only after you confirm.",
             "suggest_fill_info_new_payee": "If the merchant is a well-known brand you don't have a payee for yet, a new payee is created.",
             "suggest_rules_info_new_payee": "A suggested rule can propose a new payee for a well-known brand; it's created only when you save the rule."
           }
@@ -1712,11 +1788,11 @@
     },
     "import_step": {
       "heading": "Bring in your history",
-      "text": "Have a CSV export from your bank or another app? It creates accounts, categories and transactions in one go.",
-      "choose": "Choose a CSV file",
+      "text": "Have an export from your bank or another app? Import it to create accounts, categories and transactions in one go.",
+      "choose": "Import your data",
       "no_file": "I don't have one",
       "drop_here": "or drop it here",
-      "not_csv": "Only CSV files can be imported here."
+      "not_csv": "Only CSV and Excel (.xlsx) files can be imported here."
     },
     "install_step": {
       "heading": "Keep Econumo one tap away",
@@ -2952,7 +3028,10 @@
       "name_length": "Account name must be {min}-{max} characters",
       "list_empty": "Accounts list is empty",
       "folder_list_empty": "Folders list is empty",
-      "folder_already_exists": "Folder already exists."
+      "folder_already_exists": "Folder already exists.",
+      "kind_invalid": "Choose an account type from the list.",
+      "limit_not_allowed": "This account type has no overdraft or credit limit.",
+      "limit_invalid": "Enter a number of zero or more, like 2000."
     },
     "budget": {
       "name_length": "Budget name must be {min}-{max} characters",
@@ -3092,11 +3171,15 @@
       "account_deleted": "This account has been deleted",
       "category_type_mismatch": "The category type must match the transaction type.",
       "day_changed": "This day changed meanwhile. Refresh and try again.",
-      "cannot_move": "This transaction can't be moved to another day."
+      "cannot_move": "This transaction can't be moved to another day.",
+      "statement_unavailable": "Reading statements with AI is not available.",
+      "statement_unreadable": "The statement could not be read. Try another file or enter the transactions another way.",
+      "statement_unsupported": "This file type is not supported. Use a PDF, an image (JPEG, PNG, WebP) or a text file."
     },
     "recurring": {
       "completed": "This recurring transaction has ended.",
-      "ends_before_next_payment": "The end date must be on or after the next payment."
+      "ends_before_next_payment": "The end date must be on or after the next payment.",
+      "occurrence_moved": "This payment was already posted or skipped."
     },
     "user": {
       "report_period_invalid": "ReportPeriod is incorrect",
@@ -3118,7 +3201,10 @@
       "pairing_not_found": "This connection request has expired. Connect Telegram again.",
       "pairing_code_invalid": "The code is incorrect.",
       "not_found": "This notification no longer exists.",
-      "channel_unsupported": "This notification channel is not supported."
+      "channel_unsupported": "This notification channel is not supported.",
+      "device_session_required": "Turn this on in the Econumo app you are signed in to.",
+      "push_unavailable": "Push notifications are not available on this server.",
+      "test_not_connected": "This channel is not connected. Connect it and try again."
     }
   },
   "emails": {
@@ -3199,6 +3285,13 @@
         "dec": "Dec"
       }
     },
+    "push": {
+      "title": "Low balance"
+    },
+    "test": {
+      "title": "Test notification",
+      "message": "This is a test notification from Econumo."
+    },
     "settings": {
       "menu_item": "Notifications",
       "title": "Notifications",
@@ -3224,7 +3317,32 @@
       "telegram_disconnect": "Disconnect",
       "telegram_disconnect_question": "Disconnect Telegram? Econumo will stop sending notifications to this chat.",
       "low_balance": "Low balance",
-      "low_balance_hint": "An account can't cover an upcoming payment"
+      "low_balance_hint": "An account can't cover an upcoming payment",
+      "push": "Push notifications",
+      "push_this_device": "This device",
+      "push_turn_on": "Turn on",
+      "push_turn_off": "Turn off",
+      "push_on": "On",
+      "push_turn_on_again": "Turn on again",
+      "push_remove": "Remove",
+      "push_connected_on": "Connected {date}",
+      "push_state_signed_out": "Signed out",
+      "push_state_expired": "Not reachable",
+      "push_state_repair": "Needs to be turned on again",
+      "push_denied": "Notifications are blocked for Econumo in this browser. Allow them in the browser settings, then try again.",
+      "push_ios_install": "Add Econumo to your Home Screen to get notifications on this iPhone.",
+      "push_unsupported": "This browser can't show notifications.",
+      "push_checking": "Checking…",
+      "send_test": "Send test",
+      "test_sent": "Test sent. It should arrive in a few seconds.",
+      "test_unreachable_telegram": "Telegram can't reach you. Check that you haven't blocked the bot.",
+      "test_unreachable_push": "That device can't be reached. Turn push off and on again on that device.",
+      "test_failed": "Couldn't confirm the test was delivered. Try again later."
+    },
+    "prompt": {
+      "title": "Get warnings on this device",
+      "turn_on": "Turn on",
+      "not_now": "Not now"
     }
   }
 }

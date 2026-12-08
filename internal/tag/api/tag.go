@@ -17,7 +17,7 @@ var _ = model.CreateTagResult{}
 // CreateTag handles POST /api/v1/tag/create-tag (auth).
 //
 // @Summary     Create a tag
-// @Description Creates a tag for the authenticated user. Idempotent on the request id; the name must be unique among the user's tags.
+// @Description Creates a tag for the authenticated user. A repeated Idempotency-Key answers HTTP 409 with the created tag id as resourceId; the name must be unique among the user's tags.
 // @Tags        Tag
 // @Accept      json
 // @Produce     json

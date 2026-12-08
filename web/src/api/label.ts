@@ -11,7 +11,7 @@ export async function getLabelList(): Promise<LabelDto[]> {
   return response.data.data.items
 }
 
-export async function createLabel(form: { id: Id; name: string; accountId?: Id }): Promise<LabelDto> {
+export async function createLabel(form: { name: string; accountId?: Id }): Promise<LabelDto> {
   const response = await api.post<Envelope<{ item: LabelDto }>>(apiUrl('/api/v1/label/create-label'), form)
   return response.data.data.item
 }

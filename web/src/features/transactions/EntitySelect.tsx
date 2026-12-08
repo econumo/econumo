@@ -22,6 +22,8 @@ export interface EntityOption {
   ariaLabel?: string
   /** marks the option as hidden: only a search offers it, and it carries these words */
   hiddenLabel?: string
+  /** a short mark shown after the label (e.g. "New"); never searched or matched */
+  note?: string
 }
 
 interface Row extends EntityOption {
@@ -93,6 +95,11 @@ function RowContent({ row }: { row: Row }) {
         </>
       ) : row.create ? (
         `${t('common.button.add.label')} «${row.label}»`
+      ) : row.note ? (
+        <>
+          <span className="min-w-0 flex-1">{row.label}</span>
+          <span className="shrink-0 text-xs text-muted-foreground">{row.note}</span>
+        </>
       ) : (
         row.label
       )}

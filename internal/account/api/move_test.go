@@ -201,7 +201,7 @@ func TestMoveAccount_AnchorOnKeylessAccount(t *testing.T) {
 	idB := "aaaa1111-0000-7000-8000-00000000000b"
 	idC := "aaaa1111-0000-7000-8000-00000000000c"
 	for _, a := range []struct{ id, name string }{{idA, "Alpha"}, {idB, "Bravo"}, {idC, "Charlie"}} {
-		h.f.Account(fixture.Account{ID: a.id, UserID: seedUserID, CurrencyID: usdID, Name: a.name, Type: 2, Icon: "wallet"})
+		h.f.Account(fixture.Account{ID: a.id, UserID: seedUserID, CurrencyID: usdID, Name: a.name, Icon: "wallet"})
 	}
 
 	// Keyless accounts order by id, so the list reads A, B, C. Drop C after A.

@@ -32,6 +32,7 @@ import (
 	"strings"
 
 	"github.com/econumo/econumo/internal/config"
+	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/web/middleware"
 	"github.com/econumo/econumo/internal/web/spa"
 	"github.com/econumo/econumo/web"
@@ -250,12 +251,18 @@ func New(deps Deps) http.Handler {
 		desktopMCPURL = "http://127.0.0.1:" + strings.TrimPrefix(deps.Cfg.Port, ":") + "/mcp"
 		desktopExecutable = deps.Cfg.DesktopExecutable
 	}
+	accountKinds := make([]map[string]any, 0, len(model.AccountKinds()))
+	for _, k := range model.AccountKinds() {
+		accountKinds = append(accountKinds, map[string]any{"key": string(k.Key), "limit": k.TakesLimit})
+	}
 	overrides := map[string]any{
+		"ACCOUNT_KINDS": accountKinds,
 		// Whether an AI provider is configured for the client integration.
-		"AI_ENABLED":           deps.Cfg.AIEnabled,
-		"AI_DECISIONS_ENABLED": deps.Cfg.AIDecisionsEnabled,
-		"ALLOW_REGISTRATION":   deps.Cfg.AllowRegistration,
-		"PASSWORD_LOGIN":       !deps.Cfg.PasswordLoginDisabled,
+		"AI_ENABLED":            deps.Cfg.AIEnabled,
+		"AI_DECISIONS_ENABLED":  deps.Cfg.AIDecisionsEnabled,
+		"AI_STATEMENTS_ENABLED": deps.Cfg.AIStatementsEnabled,
+		"ALLOW_REGISTRATION":    deps.Cfg.AllowRegistration,
+		"PASSWORD_LOGIN":        !deps.Cfg.PasswordLoginDisabled,
 		// The SPA posts feedback straight to the econumo.com collector, so a
 		// self-hosting admin can hide the form.
 		"FEEDBACK": !deps.Cfg.FeedbackDisabled,

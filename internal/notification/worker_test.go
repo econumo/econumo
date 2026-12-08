@@ -10,10 +10,13 @@ import (
 	"time"
 
 	"github.com/econumo/econumo/internal/infra/telegram"
+	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/notification"
 	notificationrepo "github.com/econumo/econumo/internal/notification/repo"
 	"github.com/econumo/econumo/internal/shared/port"
+	"github.com/econumo/econumo/internal/shared/vo"
 	"github.com/econumo/econumo/internal/test/dbtest"
+	"github.com/econumo/econumo/internal/test/fixture"
 )
 
 type fakeLease struct {
@@ -570,4 +573,92 @@ func TestWorker_ReconcilesAtTheConfiguredInterval(t *testing.T) {
 			}
 		})
 	}
+}
+
+// storedPayment is a stored transaction for a warning to point at: the
+// worker's purge deletes a warning whose payment is not stored.
+func storedPayment(h *harness) vo.Id {
+	return vo.MustParseId(h.f.Transaction(fixture.Transaction{
+		UserID: h.user.String(), AccountID: h.account.String(), Type: 0, Amount: "120", SpentAt: "2026-12-07 00:00:00",
+	}))
+}
+
+// A Telegram bot not known yet idles only the Telegram loop: push deliveries
+// go out on the first tick.
+func TestWorker_PushFlowsWhileTelegramUnknown(t *testing.T) {
+	e := newDispatchEnv(t)
+	e.svc = notification.NewService(notification.Deps{
+		Repo: e.repo, Destinations: e.tg.r, Users: e.users, Clock: e.clock, TelegramAvailable: true,
+		Tx: e.db.TX, Accounts: e.names, Transactions: e.names, Recurring: e.names, TelegramClient: e.client,
+	})
+	push := &pushSender{provider: model.ProviderWebPush}
+	e.svc.AddSenderForTest(push)
+	phone := e.connectDevice(model.ProviderWebPush, "https://push.example/phone")
+	link := e.link()
+	e.addTx(model.TransactionTypeIncome, "50", date(2026, 12, 1), date(2026, 12, 1))
+	e.facts.txs = append(e.facts.txs, notification.RealTx{
+		ID: storedPayment(e.harness), Type: model.TransactionTypeExpense, AccountID: e.account, Amount: vo.NewDecimal("120"),
+		SpentAt: date(2026, 12, 7), CreatedAt: time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC), SortKey: "a0",
+	})
+	n := e.promote()
+	now := e.at(2026, 12, 5, 10, 6)
+	e.clock.t = now
+
+	// No poller: getMe never runs, so the bot stays unknown.
+	w := notification.NewWorker(e.svc, &fakeLease{}, nil, fixedClock{now}, "w1")
+	w.SetTimingsForTest(5*time.Millisecond, time.Minute)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := w.Start(ctx)
+	eventually(t, "the push to be sent", func() bool { return push.sentTo(phone.Address) == 1 })
+	cancel()
+	<-done
+
+	if d := e.deliveryTo(n.ID, phone.ID); d.Status != model.DeliverySent {
+		t.Fatalf("push delivery = %+v", d)
+	}
+	if d := e.deliveryTo(n.ID, link.ID); d.Status != model.DeliveryPending || d.Attempts != 0 || e.client.attempts() != 0 {
+		t.Fatalf("telegram delivery = %+v, attempts %d", d, e.client.attempts())
+	}
+}
+
+// Claim expiry runs in the maintenance loop, which runs with no sender.
+func TestWorker_ExpiresClaimsWithoutSenders(t *testing.T) {
+	h := newHarness(t, "America/Vancouver")
+	svc := notification.NewService(notification.Deps{
+		Repo: h.repo, Destinations: h.tg.r, Users: h.users, Tx: h.db.TX, Clock: fixedClock{tgNow},
+		Accounts: h.facts, Transactions: h.facts, Recurring: h.facts,
+	})
+	if p := svc.Providers(); len(p) != 0 {
+		t.Fatalf("providers = %v, want none", p)
+	}
+	n := &model.Notification{
+		ID: vo.NewId(), UserID: h.user, AccountID: h.account, Kind: model.NotificationKindLowBalance,
+		State: model.NotificationActive, PaymentKind: model.PaymentKindTransaction, PaymentID: storedPayment(h),
+		FirstSeenAt: tgNow, UpdatedAt: tgNow,
+	}
+	if err := h.repo.Insert(h.ctx, n); err != nil {
+		t.Fatal(err)
+	}
+	dest := model.Destination{ID: vo.NewId(), UserID: h.user, Provider: model.ProviderWebPush, Address: "https://push.example/a", ConnectedAt: tgNow}
+	if err := h.tg.r.ConnectDestination(h.ctx, dest, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.repo.InsertDelivery(h.ctx, model.Delivery{
+		NotificationID: n.ID, DestinationID: dest.ID, Provider: dest.Provider, Status: model.DeliveryPending, NextAttemptAt: tgNow.Add(-time.Hour),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := h.repo.ClaimDelivery(h.ctx, n.ID, dest.ID, "c1", tgNow.Add(-time.Hour), tgNow.Add(-time.Minute)); err != nil || !ok {
+		t.Fatalf("claim: ok=%v err=%v", ok, err)
+	}
+
+	w := notification.NewWorker(svc, &fakeLease{}, nil, fixedClock{tgNow}, "w1")
+	w.SetTimingsForTest(5*time.Millisecond, time.Minute)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := w.Start(ctx)
+	defer func() { cancel(); <-done }()
+	eventually(t, "the expired claim to become unknown", func() bool {
+		ds, err := h.repo.Deliveries(context.Background(), n.ID)
+		return err == nil && len(ds) == 1 && ds[0].Status == model.DeliveryUnknown
+	})
 }

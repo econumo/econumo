@@ -31,7 +31,7 @@ func seedUser(t *testing.T, f *fixture.Builder, id string) {
 
 func seedAccount(t *testing.T, f *fixture.Builder, id, userID string) {
 	t.Helper()
-	f.Account(fixture.Account{ID: id, UserID: userID, CurrencyID: usdID, Name: "A", Type: 2, Icon: "x"})
+	f.Account(fixture.Account{ID: id, UserID: userID, CurrencyID: usdID, Name: "A", Icon: "x"})
 }
 
 func newRepo(t *testing.T) (*connectionrepo.Repo, *dbtest.DB, *fixture.Builder) {

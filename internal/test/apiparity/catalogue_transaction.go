@@ -121,9 +121,12 @@ func init() {
 
 	register(Scenario{Name: "transaction_import", Calls: func() []Call {
 		body, ctype := buildImportBody()
+		idBody, idCtype := buildImportAccountIDBody()
 		return []Call{
 			{Label: "import-transaction-list", Method: "POST", Path: "/api/v1/transaction/import-transaction-list",
 				Auth: "owner", RawBody: body, ContentType: ctype},
+			{Label: "import-transaction-list-account-id", Method: "POST", Path: "/api/v1/transaction/import-transaction-list",
+				Auth: "owner", RawBody: idBody, ContentType: idCtype},
 			{Label: "get-transaction-list-after", Method: "GET", Path: "/api/v1/transaction/get-transaction-list?accountId=" + OwnerAccount, Auth: "owner"},
 		}
 	}})
@@ -148,6 +151,27 @@ func buildImportBody() ([]byte, string) {
 		panic(err)
 	}
 	if err := w.WriteField("accountId", OwnerAccount); err != nil {
+		panic(err)
+	}
+	if err := w.Close(); err != nil {
+		panic(err)
+	}
+	return buf.Bytes(), w.FormDataContentType()
+}
+
+// buildImportAccountIDBody is the same import driven by an accountId column
+// only: one row names the owner's account, the other an id that is no account.
+func buildImportAccountIDBody() ([]byte, string) {
+	var buf bytes.Buffer
+	w := multipart.NewWriter(&buf)
+	fw, err := w.CreateFormFile("file", "import.csv")
+	if err != nil {
+		panic(err)
+	}
+	if _, err := fw.Write([]byte("Date,Amount,AcctId\n2026-01-16,5.00," + OwnerAccount + "\n2026-01-17,6.00,d0000000-0000-0000-0000-0000000000ff\n")); err != nil {
+		panic(err)
+	}
+	if err := w.WriteField("mapping", `{"date":"Date","amount":"Amount","accountId":"AcctId"}`); err != nil {
 		panic(err)
 	}
 	if err := w.Close(); err != nil {

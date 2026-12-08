@@ -168,4 +168,48 @@ func init() {
 			list("list-after-uncomplete"),
 		}
 	}})
+
+	// A caller showing an occurrence other than the stored one (a stale second
+	// tap) is refused with a field error, and nothing is posted or skipped.
+	register(Scenario{Name: "recurring_post_occurrence_moved", Calls: func() []Call {
+		const opCreate = "e0000000-0000-0000-0000-0000000001b1"
+		const opTx = "e0000000-0000-0000-0000-0000000001b2"
+		staleDate := ClockTime.AddDate(0, 0, 7).Format("2006-01-02 15:04:05")
+		var rtID string
+		return []Call{
+			{Label: "create-recurring-transaction", Method: "POST", Path: "/api/v1/recurring/create-recurring-transaction", Auth: "owner",
+				Body: map[string]any{
+					"id": opCreate, "type": "expense", "amount": "50.00",
+					"accountId": OwnerAccount, "categoryId": CatFood,
+					"schedule": "monthly", "nextPaymentAt": futureDate,
+					"description": "rent",
+				}, CaptureIDInto: &rtID},
+			{Label: "err:post-stale-occurrence", Method: "POST", Path: "/api/v1/recurring/post-recurring-transaction", Auth: "owner",
+				Body: map[string]any{
+					"recurringId": &rtID, "id": opTx, "type": "expense", "amount": "50.00",
+					"accountId": OwnerAccount, "categoryId": CatFood,
+					"date": futureDate, "description": "rent",
+					"expectedNextPaymentAt": staleDate,
+				}, ExpectStatus: 400},
+			{Label: "recurring-list-after-refused-post", Method: "GET", Path: "/api/v1/recurring/get-recurring-transaction-list", Auth: "owner"},
+		}
+	}})
+
+	register(Scenario{Name: "recurring_skip_occurrence_moved", Calls: func() []Call {
+		const opCreate = "e0000000-0000-0000-0000-0000000001b3"
+		staleDate := ClockTime.AddDate(0, 0, 7).Format("2006-01-02 15:04:05")
+		var rtID string
+		return []Call{
+			{Label: "create-recurring-transaction", Method: "POST", Path: "/api/v1/recurring/create-recurring-transaction", Auth: "owner",
+				Body: map[string]any{
+					"id": opCreate, "type": "expense", "amount": "50.00",
+					"accountId": OwnerAccount, "categoryId": CatFood,
+					"schedule": "monthly", "nextPaymentAt": futureDate,
+					"description": "rent",
+				}, CaptureIDInto: &rtID},
+			{Label: "err:skip-stale-occurrence", Method: "POST", Path: "/api/v1/recurring/skip-recurring-transaction", Auth: "owner",
+				Body: map[string]any{"id": &rtID, "expectedNextPaymentAt": staleDate}, ExpectStatus: 400},
+			{Label: "recurring-list-after-refused-skip", Method: "GET", Path: "/api/v1/recurring/get-recurring-transaction-list", Auth: "owner"},
+		}
+	}})
 }

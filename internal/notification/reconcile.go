@@ -182,7 +182,7 @@ func (s *Service) readInputs(ctx context.Context, userID vo.Id, now time.Time, o
 		if only != nil && !a.ID.Equal(*only) {
 			continue
 		}
-		in, due, err := s.readAccount(ctx, a.ID, view)
+		in, due, err := s.readAccount(ctx, a, view)
 		if err != nil {
 			return view, nil, err
 		}
@@ -196,7 +196,8 @@ func (s *Service) readInputs(ctx context.Context, userID vo.Id, now time.Time, o
 // readAccount answers false, without the full-history balance sum, when
 // nothing leaves the account in the window: such an account cannot have an
 // uncovered payment.
-func (s *Service) readAccount(ctx context.Context, accountID vo.Id, view recipientView) (ProjectionInput, bool, error) {
+func (s *Service) readAccount(ctx context.Context, a WatchedAccount, view recipientView) (ProjectionInput, bool, error) {
+	accountID := a.ID
 	txs, err := s.transactions.InWindow(ctx, accountID, view.today, view.until)
 	if err != nil {
 		return ProjectionInput{}, false, err
@@ -209,6 +210,7 @@ func (s *Service) readAccount(ctx context.Context, accountID vo.Id, view recipie
 		return ProjectionInput{}, false, err
 	}
 	in := ProjectionInput{
+		Kind: a.Kind, NegativeLimit: a.NegativeLimit,
 		Today: view.today, Until: view.until,
 		Real: txs, Templates: templates, AccountID: accountID,
 	}
@@ -356,16 +358,20 @@ func (s *Service) apply(ctx context.Context, userID vo.Id, now time.Time, view r
 	return nil
 }
 
-// createDeliveries binds a delivery to each destination of the
-// installation's provider the user holds at promotion, whatever sender
-// instance it was verified with: the dispatcher checks the instance at claim
-// time, so a bot still unknown at startup never drops a warning.
+// createDeliveries binds a delivery to each destination the user holds of
+// every offered provider at promotion, whatever sender instance it was
+// verified with: the dispatcher checks the instance at claim time, so a bot
+// still unknown at startup never drops a warning.
 func (s *Service) createDeliveries(ctx context.Context, n *model.Notification, now time.Time) error {
-	dests, err := s.destinations.Destinations(ctx, n.UserID, s.provider)
+	providers := s.Providers()
+	if len(providers) == 0 {
+		return nil
+	}
+	refs, err := s.destinations.DestinationRefs(ctx, n.UserID, providers)
 	if err != nil {
 		return err
 	}
-	for _, d := range dests {
+	for _, d := range refs {
 		if err := s.repo.InsertDelivery(ctx, model.Delivery{
 			NotificationID: n.ID, DestinationID: d.ID, Provider: d.Provider,
 			Status: model.DeliveryPending, NextAttemptAt: now,

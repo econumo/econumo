@@ -124,6 +124,10 @@ SELECT id, source_id, run_id, event_id, external_account_id, external_transactio
 FROM import_transaction_links
 WHERE id = ?;
 
+-- name: LockImportLink :one
+-- No row lock on SQLite: the one connection already serializes writers.
+SELECT id FROM import_transaction_links WHERE id = ?;
+
 -- name: UpdateImportTransactionLink :exec
 UPDATE import_transaction_links
 SET run_id = ?, transaction_id = ?, status = ?, external_amount = ?, external_currency = ?, applied_category_id = ?, applied_payee_id = ?, applied_tag_id = ?, applied_rule_id = ?, assigned_by = ?

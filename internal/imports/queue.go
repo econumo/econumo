@@ -2,11 +2,13 @@ package imports
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/datetime"
 	"github.com/econumo/econumo/internal/shared/errs"
+	"github.com/econumo/econumo/internal/shared/reqctx"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
@@ -110,6 +112,9 @@ func (s *Service) ImportQueuedEvent(ctx context.Context, userID vo.Id, req model
 		if err := s.requireEnabled(src); err != nil {
 			return err
 		}
+		if link, err = s.lockedLink(ctx, link.ID); err != nil {
+			return err
+		}
 		// A skipped row can be imported by hand too (the import history offers
 		// it): the user overrides the skip rule or the ignored card for this
 		// one transaction.
@@ -144,6 +149,7 @@ func (s *Service) ImportQueuedEvent(ctx context.Context, userID vo.Id, req model
 		if err := s.repo.UpdateLink(ctx, link); err != nil {
 			return err
 		}
+		reqctx.SetIdempotencyResource(ctx, txID.String())
 		// CreateTransaction built res before the link existed, so it reports
 		// isImported: 0 for a transaction that is, as of this line, imported.
 		res.Item.IsImported = 1
@@ -186,6 +192,9 @@ func (s *Service) flipLink(ctx context.Context, userID vo.Id, rawID, from, to, c
 		if err != nil {
 			return err
 		}
+		if link, err = s.lockedLink(ctx, link.ID); err != nil {
+			return err
+		}
 		if link.Status != from {
 			return &errs.ValidationError{Msg: msg, MsgCode: code}
 		}
@@ -196,6 +205,52 @@ func (s *Service) flipLink(ctx context.Context, userID vo.Id, rawID, from, to, c
 		return nil, err
 	}
 	return s.GetQueue(ctx, userID)
+}
+
+// lockedLink takes the link's row lock and reads the link again: a writer that
+// committed while this one waited may have moved it on from the status read
+// before the lock.
+func (s *Service) lockedLink(ctx context.Context, id vo.Id) (*model.ImportTransactionLink, error) {
+	if err := s.repo.LockLink(ctx, id); err != nil {
+		return nil, err
+	}
+	return s.repo.GetLink(ctx, id)
+}
+
+// lockQueued locks the card's queued links in id order, so two bulk writers
+// never wait on each other in a cycle, and returns them as read under the
+// lock in the ledger's order: newest tap first, which placement relies on (the
+// matcher takes the nearest free transaction). A link another writer moved on
+// or removed meanwhile is left out.
+func (s *Service) lockQueued(ctx context.Context, ledger []model.ImportTransactionLink, ext string) ([]model.ImportTransactionLink, error) {
+	var ids []vo.Id
+	for _, l := range ledger {
+		if l.Status == model.ImportLinkStatusQueued && strings.EqualFold(l.ExternalAccountID, ext) {
+			ids = append(ids, l.ID)
+		}
+	}
+	lockOrder := slices.Clone(ids)
+	slices.SortFunc(lockOrder, func(a, b vo.Id) int { return strings.Compare(a.String(), b.String()) })
+	current := make(map[string]*model.ImportTransactionLink, len(ids))
+	for _, id := range lockOrder {
+		l, err := s.lockedLink(ctx, id)
+		if err != nil {
+			if _, ok := errs.AsNotFound(err); ok {
+				continue
+			}
+			return nil, err
+		}
+		if l.Status == model.ImportLinkStatusQueued && strings.EqualFold(l.ExternalAccountID, ext) {
+			current[id.String()] = l
+		}
+	}
+	out := make([]model.ImportTransactionLink, 0, len(current))
+	for _, id := range ids {
+		if l, ok := current[id.String()]; ok {
+			out = append(out, *l)
+		}
+	}
+	return out, nil
 }
 
 // DiscardEvent drops a failed inbox event. Processed events are refused:

@@ -16,6 +16,7 @@ window.econumoConfig = {
   MCP_URL: '',
   AI_ENABLED: false,
   AI_DECISIONS_ENABLED: false,
+  AI_STATEMENTS_ENABLED: false,
   IMPORT_SIMPLEFIN: false,
   IMPORT_APPLE_WALLET: true,
   APP_MODE: 'server',
@@ -28,4 +29,10 @@ window.econumoConfig = {
   VERSION_LABEL: null,
   VERSION_REF: '',
   IMPORT_MATCHER: { matchDays: 3, tipDays: 5, tipTolerancePct: 20, tokenMinLength: 3 },
+  ACCOUNT_KINDS: [
+    { key: 'none', limit: false },
+    { key: 'checking', limit: true },
+    { key: 'savings', limit: false },
+    { key: 'credit_card', limit: true },
+  ],
 };
