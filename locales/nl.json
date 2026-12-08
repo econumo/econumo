@@ -184,6 +184,17 @@
       },
       "currency": {
         "label": "Valuta"
+      },
+      "kind": {
+        "label": "Type"
+      },
+      "limit": {
+        "overdraft": "Debetlimiet",
+        "credit_limit": "Kredietlimiet",
+        "placeholder": "Optioneel",
+        "credit_hint": "Zonder kredietlimiet krijgt u voor deze kaart geen waarschuwingen bij een laag saldo.",
+        "overdraft_hint": "Waarschuwingen beginnen onder min dit bedrag.",
+        "negative": "Voer een bedrag van nul of meer in."
       }
     },
     "page": {
@@ -265,6 +276,12 @@
           "label": "Pictogram"
         }
       }
+    },
+    "kind": {
+      "none": "Niet ingesteld",
+      "checking": "Betaalrekening",
+      "savings": "Spaarrekening",
+      "credit_card": "Creditcard"
     }
   },
   "settings": {
@@ -2954,7 +2971,7 @@
       "folder_list_empty": "De lijst met mappen is leeg.",
       "folder_already_exists": "Deze map bestaat al.",
       "kind_invalid": "Kies een rekeningtype uit de lijst.",
-      "limit_not_allowed": "Dit rekeningtype heeft geen roodstand- of kredietlimiet.",
+      "limit_not_allowed": "Dit rekeningtype heeft geen debet- of kredietlimiet.",
       "limit_invalid": "Voer een bedrag van nul of meer in."
     },
     "budget": {

@@ -184,6 +184,17 @@
       },
       "currency": {
         "label": "Moeda"
+      },
+      "kind": {
+        "label": "Tipo"
+      },
+      "limit": {
+        "overdraft": "Descoberto autorizado",
+        "credit_limit": "Limite de crédito",
+        "placeholder": "Opcional",
+        "credit_hint": "Sem limite de crédito, os avisos de saldo baixo estão desativados para este cartão.",
+        "overdraft_hint": "Os avisos começam abaixo de menos este montante.",
+        "negative": "Introduza um montante igual ou superior a zero."
       }
     },
     "page": {
@@ -265,6 +276,12 @@
           "label": "Ícone"
         }
       }
+    },
+    "kind": {
+      "none": "Não definido",
+      "checking": "Conta à ordem",
+      "savings": "Conta poupança",
+      "credit_card": "Cartão de crédito"
     }
   },
   "settings": {

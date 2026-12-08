@@ -184,6 +184,17 @@
       },
       "currency": {
         "label": "Devise"
+      },
+      "kind": {
+        "label": "Type"
+      },
+      "limit": {
+        "overdraft": "Découvert autorisé",
+        "credit_limit": "Plafond de crédit",
+        "placeholder": "Facultatif",
+        "credit_hint": "Sans plafond de crédit, les avertissements de solde insuffisant sont désactivés pour cette carte.",
+        "overdraft_hint": "Les avertissements commencent en dessous de moins ce montant.",
+        "negative": "Saisissez un montant égal ou supérieur à zéro."
       }
     },
     "page": {
@@ -265,6 +276,12 @@
           "label": "Icône"
         }
       }
+    },
+    "kind": {
+      "none": "Non défini",
+      "checking": "Compte courant",
+      "savings": "Compte épargne",
+      "credit_card": "Carte de crédit"
     }
   },
   "settings": {

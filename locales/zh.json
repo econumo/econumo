@@ -184,6 +184,17 @@
       },
       "currency": {
         "label": "货币"
+      },
+      "kind": {
+        "label": "类型"
+      },
+      "limit": {
+        "overdraft": "透支额度",
+        "credit_limit": "信用额度",
+        "placeholder": "可选",
+        "credit_hint": "未设置信用额度时，此卡不会发出余额不足提醒。",
+        "overdraft_hint": "余额低于负的此金额时才会提醒。",
+        "negative": "请输入零或更大的金额。"
       }
     },
     "page": {
@@ -265,6 +276,12 @@
           "label": "图标"
         }
       }
+    },
+    "kind": {
+      "none": "未设置",
+      "checking": "活期账户",
+      "savings": "储蓄账户",
+      "credit_card": "信用卡"
     }
   },
   "settings": {

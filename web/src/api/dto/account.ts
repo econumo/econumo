@@ -3,9 +3,6 @@ import type { UserDto } from './user'
 import type { CurrencyDto } from './currency'
 import type { TransactionDto } from './transaction'
 
-export const AccountType = { CASH: 1, CREDIT_CARD: 2 } as const
-export type AccountType = (typeof AccountType)[keyof typeof AccountType]
-
 export type AccountRole = 'admin' | 'user' | 'guest'
 
 export interface AccountAccessDto {
@@ -23,7 +20,12 @@ export interface AccountDto {
   currency: CurrencyDto
   /** decimal string (wire format, kept verbatim) */
   balance: string
-  type: AccountType
+  /** @deprecated always 0 */
+  type: number
+  /** absent from older servers */
+  kind?: string
+  /** decimal string, null when unset; absent from older servers */
+  negativeLimit?: string | null
   icon: string
   sharedAccess: AccountAccessDto[]
   /** moves by 1 per committed change to the account's transactions; absent on older servers */

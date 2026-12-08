@@ -184,6 +184,17 @@
       },
       "currency": {
         "label": "Währung"
+      },
+      "kind": {
+        "label": "Typ"
+      },
+      "limit": {
+        "overdraft": "Dispokredit",
+        "credit_limit": "Kreditrahmen",
+        "placeholder": "Optional",
+        "credit_hint": "Ohne Kreditrahmen gibt es für diese Karte keine Warnungen bei niedrigem Kontostand.",
+        "overdraft_hint": "Gewarnt wird erst unterhalb von minus diesem Betrag.",
+        "negative": "Geben Sie einen Betrag von null oder mehr ein."
       }
     },
     "page": {
@@ -265,6 +276,12 @@
           "label": "Symbol"
         }
       }
+    },
+    "kind": {
+      "none": "Nicht festgelegt",
+      "checking": "Girokonto",
+      "savings": "Sparkonto",
+      "credit_card": "Kreditkarte"
     }
   },
   "settings": {

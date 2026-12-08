@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { CalculatorInput } from '@/components/CalculatorInput'
+import { OptionSelect } from '@/components/OptionSelect'
 import { CardField, cardFieldControlClass } from '@/components/CardField'
 import { CurrencyField } from '@/features/currencies/CurrencyField'
 import { useCurrencies } from '@/features/currencies/queries'
@@ -14,6 +15,11 @@ import { useApplyIconSuggestion } from '@/features/iconSuggestion/useIconSuggest
 import { IconPicker } from '@/components/IconPicker'
 import { ResponsiveDialog, dialogActionsClass } from '@/components/ResponsiveDialog'
 import { formatDateTime } from '@/lib/datetime'
+import { canonicalAmountText } from '@/lib/amountText'
+import { apiFieldErrors } from '@/lib/apiError'
+import { apiIsPageOrigin, getAccountKinds } from '@/lib/config'
+import { cmp } from '@/lib/decimal'
+import { cn } from '@/lib/utils'
 import { defaultAccountIcon } from '@/lib/icons'
 import { moneyFormat } from '@/lib/money'
 import { evaluateFormula, sanitizeInput } from '@/lib/calculator'
@@ -34,6 +40,29 @@ import { OfflineNotice } from '@/components/OfflineNotice'
 
 const balanceText = (balance: string, currency: CurrencyDto) =>
   moneyFormat(balance, currency, { showCurrency: false, useNativePrecision: false, useThousandSeparator: false })
+
+const MAX_LIMIT_INTEGER_DIGITS = 11
+
+/** the typed limit as sent (separators resolved, digits as typed), null when it is no valid limit */
+function limitText(raw: string): string | null {
+  const canonical = canonicalAmountText(raw.trim())
+  if (canonical === null || !/^\d+(\.\d{1,8})?$/.test(canonical)) {
+    return null
+  }
+  // below 10^11, what NUMERIC(19, 8) holds; counted in digits because a double rounds near it
+  const integer = canonical.split('.')[0].replace(/^0+(?=\d)/, '')
+  return integer.length > MAX_LIMIT_INTEGER_DIGITS ? null : canonical
+}
+
+// null and "0" differ: 0 is a limit
+function limitChanged(stored: string | null, sent: string | null): boolean {
+  if (stored === null || sent === null) {
+    return stored !== sent
+  }
+  return cmp(stored, sent) !== 0
+}
+
+type FieldErrors = { name?: string; balance?: string; kind?: string; negativeLimit?: string }
 
 export function AccountDialog() {
   const { t } = useTranslation()
@@ -60,13 +89,16 @@ export function AccountDialog() {
   const [icon, setIcon] = useState(defaultAccountIcon)
   // a picked icon is the user's: no suggestion replaces it
   const [iconPicked, setIconPicked] = useState(false)
+  const [kind, setKind] = useState('none')
+  const [limit, setLimit] = useState('')
   const { data: currencies } = useCurrencies()
-  const { errors, setErrors, clear: clearError, reset: resetErrors } = useFormErrors<{ name?: string; balance?: string }>()
+  const currencyCode = currencies?.find((c) => c.id === currencyId)?.code
+  const { errors, setErrors, clear: clearError, reset: resetErrors } = useFormErrors<FieldErrors>()
   const [shareOpen, setShareOpen] = useState(false)
   const [levelEntry, setLevelEntry] = useState<ShareEntry | null>(null)
   // an existing account's icon never changes on its own
   useApplyIconSuggestion(
-    { kind: 'account', name, currency: currencies?.find((c) => c.id === currencyId)?.code, enabled: Boolean(params) && isNew && !iconPicked },
+    { kind: 'account', name, currency: currencyCode, enabled: Boolean(params) && isNew && !iconPicked },
     icon,
     setIcon,
     'dialog',
@@ -81,11 +113,15 @@ export function AccountDialog() {
       setBalance(balanceText(storedBalance ?? params.account.balance, params.account.currency))
       setCurrencyId(params.account.currency.id)
       setIcon(params.account.icon || defaultAccountIcon)
+      setKind(params.account.kind ?? 'none')
+      setLimit(params.account.negativeLimit ?? '')
     } else {
       setName('')
       setBalance('')
       setCurrencyId(userCurrencyId(user))
       setIcon(defaultAccountIcon)
+      setKind('none')
+      setLimit('')
     }
     balanceTouched.current = false
     setIconPicked(false)
@@ -107,8 +143,22 @@ export function AccountDialog() {
     return null
   }
 
+  // an older backend drops the fields it does not know, so the dialog offers them only to one that sends them
+  const kindsSupported = account
+    ? account.kind !== undefined
+    : (accounts ?? []).some((a) => a.kind !== undefined) || ((accounts ?? []).length === 0 && apiIsPageOrigin())
+  const storedKind = account?.kind ?? 'none'
+  const storedLimit = account?.negativeLimit ?? null
+  const kindOptions = getAccountKinds().map((k) => ({ ...k, label: t(`accounts.kind.${k.key}`) }))
+  // a kind the server no longer offers keeps its rule, so it stays selectable as it is
+  if (!kindOptions.some((k) => k.key === storedKind)) {
+    kindOptions.push({ key: storedKind, limit: storedLimit !== null, label: storedKind })
+  }
+  const takesLimit = kindsSupported && (kindOptions.find((k) => k.key === kind)?.limit ?? false)
+  const limitBlank = limit.trim() === ''
+
   const validate = (): boolean => {
-    const next: { name?: string; balance?: string } = {}
+    const next: FieldErrors = {}
     if (!isNotEmpty(name)) {
       next.name = t('common.validation.required_field')
     } else if (!isValidAccountName(name)) {
@@ -129,15 +179,28 @@ export function AccountDialog() {
         next.balance = t('common.validation.invalid_decimal_number')
       }
     }
+    if (takesLimit && !limitBlank && limitText(limit) === null) {
+      next.negativeLimit = t('accounts.form.limit.negative')
+    }
     setErrors(next)
     return Object.keys(next).length === 0
   }
 
   const submit = async () => {
-    if (!validate() || !currencyId) {
+    if (!online || !validate() || !currencyId) {
       return
     }
     const balanceAmount = isNotEmpty(balance) ? evaluatedAmount(balance) : '0'
+    const kindFields: { kind?: string; negativeLimit?: string | null } = {}
+    if (kindsSupported) {
+      const sentLimit = takesLimit && !limitBlank ? limitText(limit) : null
+      if (kind !== storedKind) {
+        kindFields.kind = kind
+      }
+      if (limitChanged(storedLimit, sentLimit)) {
+        kindFields.negativeLimit = sentLimit
+      }
+    }
     try {
       if (isNew) {
         const created = await createAccount.mutateAsync({
@@ -149,6 +212,7 @@ export function AccountDialog() {
           // the server only invents a folder for a user who has none, so a caller with no
           // folder in mind (the budget page) lands the account in the first one
           folderId: params.folderId ?? folders?.[0]?.id ?? null,
+          ...kindFields,
         })
         params.onCreated?.(created.item)
       } else {
@@ -159,11 +223,16 @@ export function AccountDialog() {
           icon,
           currencyId,
           updatedAt: formatDateTime(new Date()),
+          ...kindFields,
         })
       }
       close()
-    } catch {
-      // keep the dialog open; field errors arrive via the envelope in later plans
+    } catch (err) {
+      const kindError = apiFieldErrors(err, 'kind')?.[0]
+      const limitError = apiFieldErrors(err, 'negativeLimit')?.[0]
+      if (kindError || limitError) {
+        setErrors((prev) => ({ ...prev, kind: kindError, negativeLimit: limitError }))
+      }
     }
   }
 
@@ -236,6 +305,55 @@ export function AccountDialog() {
           value={currencyId}
           onChange={setCurrencyId}
         />
+
+        {kindsSupported ? (
+          <CardField label={t('accounts.form.kind.label')} htmlFor="account-kind" error={errors.kind}>
+            <div className="[&_button]:h-auto [&_button]:border-0 [&_button]:bg-transparent [&_button]:p-0 [&_button]:text-sm [&_button]:shadow-none [&_button]:focus-visible:ring-0">
+              <OptionSelect
+                id="account-kind"
+                aria-label={t('accounts.form.kind.label')}
+                title={t('accounts.form.kind.label')}
+                className="w-full"
+                value={kind}
+                onValueChange={(next) => {
+                  clearError('kind')
+                  clearError('negativeLimit')
+                  setKind(next)
+                }}
+                options={kindOptions.map((k) => ({ value: k.key, label: k.label }))}
+              />
+            </div>
+          </CardField>
+        ) : null}
+
+        {takesLimit ? (
+          <div className="flex flex-col gap-1">
+            <CardField
+              label={kind === 'credit_card' ? t('accounts.form.limit.credit_limit') : t('accounts.form.limit.overdraft')}
+              htmlFor="account-limit"
+              error={errors.negativeLimit}
+            >
+              <div className="flex items-center gap-2">
+                <Input
+                  id="account-limit"
+                  className={cn(cardFieldControlClass, 'min-w-0 flex-1')}
+                  inputMode="decimal"
+                  autoComplete="off"
+                  placeholder={t('accounts.form.limit.placeholder')}
+                  value={limit}
+                  onChange={(e) => {
+                    clearError('negativeLimit')
+                    setLimit(e.target.value)
+                  }}
+                />
+                {currencyCode ? <span className="shrink-0 text-sm text-muted-foreground">{currencyCode}</span> : null}
+              </div>
+            </CardField>
+            <p className="px-1 text-xs text-muted-foreground">
+              {kind === 'credit_card' ? t('accounts.form.limit.credit_hint') : t('accounts.form.limit.overdraft_hint')}
+            </p>
+          </div>
+        ) : null}
 
         {canShare && liveAccount ? (
           <button

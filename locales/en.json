@@ -184,6 +184,17 @@
       },
       "currency": {
         "label": "Currency"
+      },
+      "kind": {
+        "label": "Type"
+      },
+      "limit": {
+        "overdraft": "Overdraft",
+        "credit_limit": "Credit limit",
+        "placeholder": "Optional",
+        "credit_hint": "Without a credit limit, low balance warnings are off for this card.",
+        "overdraft_hint": "Warnings start below minus this amount.",
+        "negative": "Enter an amount of zero or more."
       }
     },
     "page": {
@@ -265,6 +276,12 @@
           "label": "Icon"
         }
       }
+    },
+    "kind": {
+      "none": "Not set",
+      "checking": "Checking",
+      "savings": "Savings",
+      "credit_card": "Credit card"
     }
   },
   "settings": {

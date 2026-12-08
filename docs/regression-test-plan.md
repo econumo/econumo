@@ -669,6 +669,15 @@ navigation (single-pane vs sidebar).
       now; account page shows it.
 - [ ] Edit account: rename, change icon; balance edit creates a correction to
       match the new balance.
+- [ ] 📱 Account dialog (new and edit): a Type select after Currency offers Not set,
+      Checking, Savings, Credit card (a new account starts on Not set). Checking shows an
+      optional "Overdraft" field and Credit card an optional "Credit limit" field, each
+      with the account's currency code and a hint beneath; Not set and Savings show none.
+      Saving a card with `2,000` stores 2000 (shown again on reopening); switching it to
+      Savings removes the limit; a limit of `0` is kept as 0 and differs from an empty one.
+- [ ] 📱 Account dialog: a limit of `-5`, `1-5` or more than 8 decimals shows "Enter an amount
+      of zero or more." under the field and saves nothing; offline the Update button is
+      disabled and Enter saves nothing, also after the connection returns.
 - [ ] Create a second currency account (e.g. EUR). On a fresh self-hosted DB
       (no OER token) there are no global currencies besides USD — create a
       custom currency in Settings → Currencies first (name, code, symbol,
@@ -4525,12 +4534,19 @@ items need `ECONUMO_NOTIFY_URL=telegram://<bot-token>@telegram` of a bot with no
       Inbox "Low balance" warning after two checks at least 4 minutes apart (the checks run every
       `ECONUMO_NOTIFY_CHECK_INTERVAL`, 1 h by default, so allow up to two intervals),
       above Due, counted in the Inbox badge, with the needed amount in red.
-- [ ] Every payment after which the balance is below zero warns, with what
-      must be moved in to cover it and everything before it: an account at 60
-      with payments of 70 then 20 warns for both (needs 10, then 30). An
-      account whose balance from rows dated before today is below zero (a
-      credit card at -1200 with a monthly 15 subscription) never warns, even
-      after a later top-up (owner decision, 2026-12-06).
+- [ ] Every payment after which the balance is below the account type's floor warns, with
+      what must be moved in to cover it and everything before it: a Not set account at 60
+      with payments of 70 then 20 warns for both (needs 10, then 30).
+- [ ] The floor follows the account type set in the account dialog:
+      - a Credit card with a credit limit of 2000 at -1900 and a payment of 50 does not
+        warn (-1950 is within the limit); a payment of 150 warns (needs 50);
+      - a Credit card without a credit limit never warns, however negative it goes;
+      - Checking without an overdraft warns below 0; with an overdraft of 500, at 100
+        with a payment of 550 it does not warn (-450), with 650 it warns (needs 50);
+      - Savings warns as soon as a payment takes it below 0;
+      - a Not set account already below zero before today (e.g. -1200 with a monthly 15
+        subscription) now warns on each payment (owner decision, 2026-12-07); setting it to
+        Credit card with no limit clears the warning after the next check.
 - [ ] 📱 Tapping the warning opens the account on the payment's day (or the
       recurring editor for a recurring payment, also when tapped right after
       the Inbox opens on a slow connection or when the recurring payment was

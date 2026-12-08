@@ -184,6 +184,17 @@
       },
       "currency": {
         "label": "Waluta"
+      },
+      "kind": {
+        "label": "Typ"
+      },
+      "limit": {
+        "overdraft": "Limit debetu",
+        "credit_limit": "Limit kredytowy",
+        "placeholder": "Opcjonalnie",
+        "credit_hint": "Bez limitu kredytowego ostrzeżenia o niskim saldzie dla tej karty są wyłączone.",
+        "overdraft_hint": "Ostrzeżenia zaczynają się poniżej minus tej kwoty.",
+        "negative": "Wpisz kwotę równą zero lub większą."
       }
     },
     "page": {
@@ -265,6 +276,12 @@
           "label": "Ikona"
         }
       }
+    },
+    "kind": {
+      "none": "Nie ustawiono",
+      "checking": "Konto osobiste",
+      "savings": "Konto oszczędnościowe",
+      "credit_card": "Karta kredytowa"
     }
   },
   "settings": {

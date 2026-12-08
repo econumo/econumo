@@ -184,6 +184,17 @@
       },
       "currency": {
         "label": "Valuta"
+      },
+      "kind": {
+        "label": "Tipo"
+      },
+      "limit": {
+        "overdraft": "Scoperto",
+        "credit_limit": "Limite di credito",
+        "placeholder": "Facoltativo",
+        "credit_hint": "Senza limite di credito, gli avvisi di saldo basso sono disattivati per questa carta.",
+        "overdraft_hint": "Gli avvisi partono sotto meno questo importo.",
+        "negative": "Inserisci un importo pari o superiore a zero."
       }
     },
     "page": {
@@ -265,6 +276,12 @@
           "label": "Icona"
         }
       }
+    },
+    "kind": {
+      "none": "Non impostato",
+      "checking": "Conto corrente",
+      "savings": "Conto di risparmio",
+      "credit_card": "Carta di credito"
     }
   },
   "settings": {
