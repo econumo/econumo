@@ -405,33 +405,12 @@ func (s *Service) deferFailing(ctx context.Context, d model.Delivery, now time.T
 	})
 }
 
-// dispatchSnapshot is a warning's account re-projected right before its
-// claim. It is read in its own snapshot because the claim transaction is
-// READ COMMITTED on PostgreSQL: there the opening balance, the window and the
-// templates would each see their own commits, and a payment redated between
-// two reads could be counted twice or not at all.
-type dispatchSnapshot struct {
-	userID, accountID vo.Id
-	key               identity
-	view              recipientView
-	uncovered         []Uncovered
-	// projected says the account was projected; kind and limit are the ones
-	// that projection used.
-	projected bool
-	kind      model.AccountKind
-	limit     *vo.DecimalNumber
-}
-
-func (s *dispatchSnapshot) sameRule(a WatchedAccount) bool {
-	if s.kind != a.Kind || (s.limit == nil) != (a.NegativeLimit == nil) {
-		return false
-	}
-	return s.limit == nil || s.limit.Equals(*a.NegativeLimit)
-}
-
-// readDispatchSnapshot answers nil when the warning is gone.
-func (s *Service) readDispatchSnapshot(ctx context.Context, id vo.Id, now time.Time) (*dispatchSnapshot, error) {
-	var snap *dispatchSnapshot
+// readDispatchSnapshot is the handler's snapshot of the notification, read
+// in its own snapshot because the claim transaction is READ COMMITTED on
+// PostgreSQL. It answers nil when the notification is gone or of a kind this
+// build does not handle.
+func (s *Service) readDispatchSnapshot(ctx context.Context, id vo.Id, now time.Time) (any, error) {
+	var snap any
 	err := s.tx.WithReadSnapshot(ctx, func(ctx context.Context) error {
 		n, err := s.repo.Get(ctx, id)
 		var nf *errs.NotFoundError
@@ -441,32 +420,21 @@ func (s *Service) readDispatchSnapshot(ctx context.Context, id vo.Id, now time.T
 		if err != nil {
 			return err
 		}
-		if s.handlerOf(n) == nil {
+		h := s.handlerOf(n)
+		if h == nil {
 			return nil
 		}
-		view, inputs, err := s.readInputs(ctx, n.UserID, now, &n.AccountID)
-		if err != nil {
-			return err
-		}
-		snap = &dispatchSnapshot{userID: n.UserID, accountID: n.AccountID, key: identityOf(n), view: view}
-		if len(inputs) > 0 {
-			snap.uncovered = Project(inputs[0])
-			snap.projected, snap.kind = true, inputs[0].Kind
-			if l := inputs[0].NegativeLimit; l != nil {
-				limit := *l
-				snap.limit = &limit
-			}
-		}
-		return nil
+		snap, err = h.snapshot(ctx, n, now)
+		return err
 	})
 	return snap, err
 }
 
 // prepare runs inside the claim transaction. It settles a delivery that must
-// not be sent now and returns nil, or returns the message to send. The
-// projection comes from snap; the row, its destination and the window are
-// checked here, under the row lock.
-func (s *Service) prepare(ctx context.Context, d model.Delivery, instance string, now time.Time, snap *dispatchSnapshot) (*sendJob, error) {
+// not be sent now and returns nil, or returns the message to send. The row
+// and its destination are checked here, under the row lock; the rest is the
+// kind handler's, judged by snap.
+func (s *Service) prepare(ctx context.Context, d model.Delivery, instance string, now time.Time, snap any) (*sendJob, error) {
 	settle := func(status model.DeliveryStatus, next time.Time, errorKind string) (*sendJob, error) {
 		d.Status, d.NextAttemptAt = status, next
 		if errorKind != "" {
@@ -491,7 +459,8 @@ func (s *Service) prepare(ctx context.Context, d model.Delivery, instance string
 	if n.State == model.NotificationDismissed {
 		return skip("dismissed")
 	}
-	if s.handlerOf(n) == nil {
+	h := s.handlerOf(n)
+	if h == nil {
 		s.warnUnhandled(n, now)
 		if now.Before(unhandledEnd(n)) {
 			return wait(now.Add(unhandledRecheck))
@@ -532,86 +501,15 @@ func (s *Service) prepare(ctx context.Context, d model.Delivery, instance string
 			return skip("repair")
 		}
 	}
-	// A rekey or a move committed after the snapshot: project again next time
-	// rather than judge this row by another payment or account.
-	if snap == nil || !snap.userID.Equal(n.UserID) || !snap.accountID.Equal(n.AccountID) || snap.key != identityOf(n) {
-		return wait(now)
-	}
-	current, err := s.eligibleAccount(ctx, n.UserID, n.AccountID)
+	v, err := h.prepare(ctx, preparing{n: n, dest: dest, now: now, lifetime: end, snap: snap})
 	if err != nil {
 		return nil, err
 	}
-	// The account's kind or limit changed after the snapshot, which judged the
-	// payment by the old rule either way: neither send nor resolve, and let
-	// the next dispatch project afresh.
-	if snap.projected && current != nil && !snap.sameRule(*current) {
-		return wait(now)
-	}
-	view := snap.view
-	var found uncoveredOn
-	uncovered := false
-	for _, u := range snap.uncovered {
-		if (identity{kind: u.Kind, id: u.ID, dueAtKey: u.DueAtKey}) == identityOf(n) {
-			found, uncovered = uncoveredOn{account: n.AccountID, u: u}, true
-			break
-		}
-	}
-	// The snapshot closed before this transaction: the rule turned off, the
-	// account hidden or its write access lost since then counts as covered,
-	// as the snapshot itself would have read it.
-	if uncovered && current == nil {
-		found, uncovered = uncoveredOn{}, false
-	}
-	// The stored date can be stale: a payment redated from the past into the
-	// future since the last reconciliation is judged by the fresh occurrence.
-	date := n.PaymentDate
-	if uncovered {
-		date = &found.u.Date
-	}
-	if date == nil || date.Before(view.today) {
-		return skip("past")
-	}
-	if n.State != model.NotificationActive {
-		return wait(now.Add(parkRecheck))
-	}
-	if !view.inWindow(now) {
-		return wait(nextWindowCheck(view, now))
-	}
-	if decide(n, found, uncovered, now, view) == save {
-		if err := s.repo.SaveLowBalance(ctx, n); err != nil {
-			return nil, err
-		}
-	}
-	if !uncovered {
-		return wait(now.Add(parkRecheck))
-	}
-
-	lifetime := end
-	msg := Message{Lifetime: lifetime, Deadline: lifetime}
-	if dest.Provider == model.ProviderWebPush {
-		local := now.In(view.loc)
-		if closes := time.Date(local.Year(), local.Month(), local.Day(), view.to, 0, 0, 0, view.loc); closes.Before(lifetime) {
-			msg.Deadline = closes
-		}
-		if _, ok := pushTTL(now, msg.Deadline); !ok {
-			return wait(msg.Deadline)
-		}
-	}
-
-	facts, err := s.messageFacts(ctx, n, view)
-	if err != nil {
-		return nil, err
-	}
-	lang := s.language(ctx, n.UserID)
-	if dest.Provider == model.ProviderWebPush {
-		push := RenderPush(lang, facts, n.ID, n.AccountID, msg.Deadline)
-		msg.Push = &push
-	} else {
-		inboxURL := s.inboxURL
-		if !view.inbox {
-			inboxURL = ""
-		}
-		msg.Text = RenderLowBalance(lang, facts, inboxURL)
+	switch v.action {
+	case verdictSkip:
+		return skip(v.reason)
+	case verdictWait:
+		return wait(v.next)
 	}
 	return &sendJob{
 		d: d,
@@ -619,60 +517,25 @@ func (s *Service) prepare(ctx context.Context, d model.Delivery, instance string
 			UserID: n.UserID, DestinationID: dest.ID, Provider: dest.Provider,
 			Address: dest.Address, SenderInstanceID: dest.SenderInstanceID, Data: dest.Data,
 		},
-		msg: msg,
+		msg: v.msg,
 	}, nil
 }
 
-// eligibleAccount is readInputs' recipient check for one account: the
-// account as currently watched by an active user with the rule on who can
-// still write to it outside their hidden folders, nil otherwise.
-func (s *Service) eligibleAccount(ctx context.Context, userID, accountID vo.Id) (*WatchedAccount, error) {
-	active, err := s.users.IsActive(ctx, userID)
-	if err != nil || !active {
-		return nil, err
+// messageBounds is the lifetime and deadline of a message to dest: a push is
+// also bounded by the close of the recipient's window. sendable is false for
+// a push too close to its deadline to be worth sending.
+func messageBounds(dest *model.Destination, view recipientView, now, lifetime time.Time) (msg Message, sendable bool) {
+	msg = Message{Lifetime: lifetime, Deadline: lifetime}
+	if dest.Provider == model.ProviderWebPush {
+		local := now.In(view.loc)
+		if closes := time.Date(local.Year(), local.Month(), local.Day(), view.to, 0, 0, 0, view.loc); closes.Before(lifetime) {
+			msg.Deadline = closes
+		}
+		if _, ok := pushTTL(now, msg.Deadline); !ok {
+			return msg, false
+		}
 	}
-	ns, err := s.users.NotifySettings(ctx, userID)
-	if err != nil || !ns.LowBalance {
-		return nil, err
-	}
-	watched, err := s.accounts.WatchedAccounts(ctx, userID)
-	if err != nil {
-		return nil, err
-	}
-	i := slices.IndexFunc(watched, func(a WatchedAccount) bool { return a.ID.Equal(accountID) })
-	if i < 0 {
-		return nil, nil
-	}
-	return &watched[i], nil
-}
-
-func (s *Service) messageFacts(ctx context.Context, n *model.Notification, view recipientView) (MessageFacts, error) {
-	account, _, err := s.accounts.AccountName(ctx, n.UserID, n.AccountID)
-	if err != nil {
-		return MessageFacts{}, err
-	}
-	code, digits, err := s.accounts.Currency(ctx, n.AccountID)
-	if err != nil {
-		return MessageFacts{}, err
-	}
-	var label PaymentLabel
-	if n.PaymentKind == model.PaymentKindRecurring {
-		label, err = s.recurring.TemplateName(ctx, n.UserID, n.PaymentID)
-	} else {
-		label, err = s.transactions.PaymentName(ctx, n.UserID, n.PaymentID)
-	}
-	if err != nil {
-		return MessageFacts{}, err
-	}
-	f := MessageFacts{
-		Account: account, Transfer: label.Kind == NameKindTransfer,
-		Amount: *n.Amount, Needed: *n.Needed, CurrencyCode: code, FractionDigits: digits,
-		Date: *n.PaymentDate, Today: view.today,
-	}
-	if label.Name != nil {
-		f.Name = *label.Name
-	}
-	return f, nil
+	return msg, true
 }
 
 // nextWindowCheck is when a delivery outside the window is looked at again:

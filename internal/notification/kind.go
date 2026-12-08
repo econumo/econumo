@@ -1,6 +1,7 @@
 package notification
 
 import (
+	"context"
 	"log/slog"
 	"sync"
 	"time"
@@ -13,7 +14,43 @@ type kindHandler interface {
 	// lifetime is when the notification stops being worth sending; ok is
 	// false while it has none (never activated).
 	lifetime(n *model.Notification) (end time.Time, ok bool)
+	// snapshot reads, inside the caller's read snapshot and before the claim,
+	// what prepare judges the notification by.
+	snapshot(ctx context.Context, n *model.Notification, now time.Time) (any, error)
+	// prepare runs inside the claim transaction, after the checks every kind
+	// shares: the row lock, dismissed, the lifetime and the destination.
+	prepare(ctx context.Context, p preparing) (verdict, error)
 }
+
+type preparing struct {
+	n        *model.Notification
+	dest     *model.Destination
+	now      time.Time
+	lifetime time.Time
+	// snap is the handler's own snapshot, nil when the row was gone then.
+	snap any
+}
+
+type verdictAction int
+
+const (
+	verdictSend verdictAction = iota
+	verdictSkip
+	verdictWait
+)
+
+type verdict struct {
+	action verdictAction
+	reason string    // verdictSkip: the delivery's error_kind
+	next   time.Time // verdictWait: the next attempt
+	msg    Message   // verdictSend
+}
+
+func sendMessage(msg Message) verdict { return verdict{action: verdictSend, msg: msg} }
+
+func skipDelivery(reason string) verdict { return verdict{action: verdictSkip, reason: reason} }
+
+func waitUntil(next time.Time) verdict { return verdict{action: verdictWait, next: next} }
 
 // handlerOf answers nil for a kind this build does not handle, and for nil.
 func (s *Service) handlerOf(n *model.Notification) kindHandler {
