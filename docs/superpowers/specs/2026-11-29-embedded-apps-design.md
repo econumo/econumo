@@ -797,6 +797,106 @@ embeddable clients. `docs/apps.md` shows app-owned PKCE, `redirect_uri` equal to
 app's origin, the token exchange made without the shell's bearer, correlation of one
 attempt, and the issuer guidance.
 
+### Activity log rules (Codex review of 2026-12-07 for pull request 3, against the code as built)
+
+These take precedence over the "Activity log" section and the "Activity log scope" rules
+above where they differ.
+
+**Whose activity.** The owner of a row is the user of the token that made the request,
+never an account's or budget's owner or members. Every query, aggregation, filter option
+and cursor lookup starts with that user. The list route is session only (`IsLiveSession`;
+a personal token and every OAuth scope get the frozen 401 before filters are looked at).
+An unknown, foreign or deleted app id in the filter gives the same empty result, with no
+lookup that could reveal whether the client exists. A cursor is bound to the user, the
+filter and the timezone it was made for.
+
+**What a row may hold.** Fixed codes and ids only: time, user, client id, grant id, app
+name, subject, verb, read-or-write, outcome, count, and the type and id of the thing
+touched. Nothing is copied from the operation log, errors, URLs, query strings, MCP
+arguments or results, or tool names. A denied or unclassified request is recorded under
+one fixed generic action with no route and no resource id.
+- The app name is the one app-controlled text: the manifest's name for an embeddable app,
+  otherwise the OAuth client's name; control characters removed, cut to 60 characters,
+  rendered as text. It is captured when the token is resolved (the grant-to-app resolution
+  returns it), so recording needs no second lookup.
+- No foreign key to clients or grants (a user-installed app's client is deleted on
+  uninstall; dead grants are purged), so history outlives both. A foreign key to the user
+  with cascade, so a delayed insert cannot bring back a deleted user's history.
+  Deactivating a user keeps the history.
+
+**Where a request is recorded.** A typed accumulator is installed outside the recover
+middleware. Authentication fills in the attribution as soon as an OAuth token resolves,
+before the scope gate, the Origin check and the 402 rule; the outcome is finalized once
+after recover returns, so a panic (even after headers were written) is one `failed` row.
+Outcomes: 2xx is `ok`; a handled refusal (4xx, 402, 429) is `refused`; anything else is
+`failed`. OAuth requests never enter the idempotency replay (it is for full-scope tokens
+only); that stays so. Not recorded, by decision: requests whose token never resolves
+(the OAuth server disabled, an inert app, an invalid token), requests to public or
+unmatched routes, `set-app-launcher`, and `/oauth/token`.
+
+**MCP.** Tool calls are recorded by SDK receiving middleware around `tools/call` only;
+`initialize`, lists, prompts, ping and notifications are not activity. The action comes
+from private per-tool metadata (subject, verb; the existing read-only annotation decides
+read or write; an archive toggle picks its verb at run time); an unknown tool gets the
+generic action. A result with `isError` is `refused`; an internal failure the helper
+already knows about is `failed`; a tool panic is recovered there and is `failed`. A tool
+call refused before dispatch (scope, 402, the ceiling) is one `refused` row under the
+generic action. Tool schemas, annotations and goldens do not change.
+
+**The request ceiling.** One limit per grant (surviving token refresh), counted with
+reserve, successes and refusals alike, for REST app tokens and OAuth tokens on `/mcp`;
+personal tokens are unaffected. New variable `ECONUMO_RATE_LIMIT_APP` (requests per
+minute per grant, default 300, `0` turns it off), documented in `docs/full.env.example`;
+not subject to the shared per-IP backstop. MCP protocol traffic counts against it. Over
+the ceiling the answer is the frozen 429 with `Retry-After`.
+
+**Storage is bounded without dropping the owner's "everything is stored".** Rows have a
+`count`. Requests refused by the ceiling are folded into one row per grant per minute
+with a count, so a flooding app cannot write more rows per minute than its ceiling plus
+one. Everything else is one row per request.
+
+**Recording is never in the way.** Finished accumulators go to a bounded in-memory queue
+drained by one writer that inserts in batches, outside any business transaction, with its
+own time limit. When the queue is full the entry is dropped and counted, and a WARN with
+the number dropped is logged at most once a minute. On shutdown the writer drains for a
+bounded time before the database closes. A crash can lose what was queued; that is
+accepted and stated.
+
+**Purge.** On boot and on a timer, 90 days, in bounded batches, cancellable; started and
+stopped like the notification worker.
+
+**The action table.** `AppAccessRoutes` values become a small struct (access, subject,
+verb, read or write), zero value still deny; method alone does not decide read or write
+(`preview-rule` is a POST that reads). The plan lists subject and verb for every
+app-allowed route and every MCP tool; the guards require them. MCP's catalogue is its
+own: it includes tools whose REST counterparts are denied to apps.
+
+**The list.** Viewer-day boundaries are computed in Go from the IANA timezone
+(`X-Timezone`; missing or invalid means UTC) and passed to both engines as plain
+intervals. One query: individual write rows UNION ALL reads grouped by client, subject,
+verb and day, with counts per outcome so refused reads do not vanish; the app name of a
+summary is that of its latest row; paging is keyset after the aggregation. The first page
+fixes a watermark (the newest row id at that moment); later pages see only rows up to it,
+so arrivals do not reshuffle earlier pages. The cursor carries the watermark, the
+timezone, the filter and the position, and is refused when any of them does not match.
+Links are resolved with the viewer's current access; a deleted or inaccessible thing is
+plain text.
+
+**UI.** The Activity section on an app's settings page sits outside the approval, missing
+and frame states (it shows whenever the page does). The combined page
+`/settings/apps/activity` is linked from Settings → Apps even when there are no apps, and
+from Connected apps by client id. The response has discriminated entries (write, read
+summary) with outcome counts, the app filter options (apps that have history, by stored
+name), the timezone used and the next cursor. States: loading, empty, offline (not
+available offline), first-load error with Try again, paging error. The activity queries
+are never persisted. `appAppActivityView` carries no identifiers.
+
+**Tests the plan must include.** Recording with real OAuth tokens on REST and on `/mcp`
+(the MCP parity suite uses a session today); isolation between users on a shared account;
+DST and timezone day boundaries; ties; rows arriving during paging; user deletion; the
+purge; upgrade; translation coverage for the subject and verb keys, which are built at
+run time and invisible to the `t()` scanner.
+
 ## Build order
 
 A stack of pull requests, each green in CI and safe to deploy alone, since `main` is
