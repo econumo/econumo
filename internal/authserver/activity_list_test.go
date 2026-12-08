@@ -172,15 +172,6 @@ func cursorFields(t *testing.T, cursor string) map[string]any {
 	return m
 }
 
-func encodeFields(t *testing.T, m map[string]any) string {
-	t.Helper()
-	raw, err := json.Marshal(m)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return base64.RawURLEncoding.EncodeToString(raw)
-}
-
 var listNow = time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
 
 func at(h, m int) time.Time { return time.Date(2026, 12, 7, h, m, 0, 0, time.UTC) }
@@ -387,26 +378,43 @@ func TestListAppActivity_CursorStrict(t *testing.T) {
 	if fields := cursorFields(t, valid); len(fields) != 7 || fields["v"] != float64(1) || fields["a"] != app || fields["z"] != "UTC" {
 		t.Fatalf("cursor fields = %v", fields)
 	}
-	with := func(k string, v any) string {
-		m := cursorFields(t, valid)
-		m[k] = v
-		return encodeFields(t, m)
+	parsed, ok := decodeActivityCursor(valid)
+	if !ok || encodeActivityCursor(parsed) != valid {
+		t.Fatal("the issued cursor does not round-trip")
+	}
+	// Each case differs from the issued cursor in one way only, keeping the
+	// production key order, so it fails on that check and not on the
+	// byte-for-byte comparison of a re-ordered encoding.
+	with := func(edit func(*activityCursor)) string {
+		c := parsed
+		edit(&c)
+		return encodeActivityCursor(c)
 	}
 	raw, _ := base64.RawURLEncoding.DecodeString(valid)
+	rawEdit := func(old, new string) string {
+		if !strings.Contains(string(raw), old) {
+			t.Fatalf("%s not in %s", old, raw)
+		}
+		return base64.RawURLEncoding.EncodeToString([]byte(strings.Replace(string(raw), old, new, 1)))
+	}
 	cases := map[string]string{
 		"1025 bytes":      strings.Repeat("A", 1025),
 		"not base64url":   strings.TrimRight(base64.StdEncoding.EncodeToString(append(raw, 0xfb, 0xff)), "="),
 		"padded":          valid + "==",
 		"json array":      base64.RawURLEncoding.EncodeToString([]byte(`["v",1]`)),
-		"v 2":             with("v", 2),
-		"w a number":      with("w", 5),
-		"i not a uuid":    with("i", "row-3"),
-		"w upper case":    with("w", strings.ToUpper(cursorFields(t, valid)["w"].(string))),
-		"t RFC 3339":      with("t", "2026-12-07T10:00:00Z"),
-		"extra field":     with("x", "1"),
-		"a null":          with("a", nil),
+		"v 2":             with(func(c *activityCursor) { c.V = 2 }),
+		"i not a uuid":    with(func(c *activityCursor) { c.I = "row-3" }),
+		"w upper case":    with(func(c *activityCursor) { c.W = strings.ToUpper(c.W) }),
+		"t RFC 3339":      with(func(c *activityCursor) { c.T = "2026-12-07T10:00:00Z" }),
+		"a in other case": with(func(c *activityCursor) { c.A = strings.ToUpper(c.A) }),
+		"w a number":      rawEdit(`"w":"`+parsed.W+`"`, `"w":5`),
+		"a null":          rawEdit(`"a":"`+app+`"`, `"a":null`),
+		"extra field":     rawEdit(`"v":1,`, `"v":1,"x":"1",`),
+		"key case":        rawEdit(`"z":`, `"Z":`),
 		"spaces":          base64.RawURLEncoding.EncodeToString(append([]byte(" "), raw...)),
-		"a in other case": with("a", strings.ToUpper(app)),
+	}
+	if _, ok := decodeActivityCursor(cases["a in other case"]); !ok {
+		t.Fatal("the other-case cursor must be well formed, refused only by the binding check")
 	}
 	for name, cursor := range cases {
 		_, err := e.s.ListAppActivity(c, e.user, e.tok, model.GetAppActivityListRequest{AppID: app, Cursor: cursor})
