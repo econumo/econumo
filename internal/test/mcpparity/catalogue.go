@@ -91,6 +91,10 @@ func init() {
 	register(Scenario{Name: "account_write", Steps: []Step{
 		{Label: "create-account",
 			RPC: `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"create_account","arguments":{"name":"MCP Made Account","currency_id":"` + apiparity.USD + `","balance":"100.00","icon":"wallet","folder_id":"` + apiparity.OwnerFolder + `"}}}`},
+		{Label: "create-account-credit-card",
+			RPC: `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"create_account","arguments":{"name":"MCP Card","currency_id":"` + apiparity.USD + `","kind":"credit_card","negative_limit":"500","folder_id":"` + apiparity.OwnerFolder + `"}}}`},
+		{Label: "create-account-savings-with-limit",
+			RPC: `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"create_account","arguments":{"name":"MCP Savings","currency_id":"` + apiparity.USD + `","kind":"savings","negative_limit":"10","folder_id":"` + apiparity.OwnerFolder + `"}}}`},
 		{Label: "list-accounts-after",
 			RPC: `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_accounts","arguments":{}}}`},
 	}})
