@@ -44,7 +44,7 @@ function TileLauncher({ app, selected, onOpen }: { app: AppDto; selected: boolea
       }`}
       onClick={onOpen}
     >
-      <AppLogo app={app} className="size-7" iconClassName={`text-2xl ${selected ? 'text-white' : 'text-entity-icon'}`} />
+      <AppLogo app={app} className="size-6" iconClassName={`text-2xl ${selected ? 'text-white' : 'text-entity-icon'}`} />
       <span className="mb-1 mt-2 min-h-8 w-full truncate text-sm" title={app.name}>
         {app.name}
       </span>
@@ -97,7 +97,9 @@ export function SidebarApps({ collapsed }: { collapsed: boolean }) {
 
   if (collapsed) {
     return (
-      <nav className="flex flex-col items-center gap-1 px-2 py-1">
+      // No top padding: the accounts above already end with theirs, so the
+      // separator sits as far from the last account as from the first app.
+      <nav className="flex flex-col items-center gap-1 px-2 pb-1">
         <div className="mx-auto my-1 h-px w-8 bg-border" />
         {apps.map((app) => (
           <RailLauncher key={app.id} app={app} selected={app.id === openAppId} onOpen={open(app)} />
@@ -108,7 +110,9 @@ export function SidebarApps({ collapsed }: { collapsed: boolean }) {
 
   const group = t('apps.sidebar.group')
   return (
-    <nav className={isCompact ? 'flex flex-col gap-3 px-4 py-3' : 'flex flex-col gap-1 px-3 py-2'}>
+    // The group continues the account folders' list: it sits one folder gap
+    // below the last folder, whose list already ends with its bottom padding.
+    <nav className={isCompact ? 'flex flex-col gap-3 px-4 pb-3' : '-mt-1 flex flex-col gap-1 px-3 pb-2'}>
       <Collapsible open={appsOpen} onOpenChange={toggleApps}>
         {isCompact ? (
           <CollapsibleTrigger className="flex w-full items-center gap-2 rounded-2xl py-1.5 pl-2">

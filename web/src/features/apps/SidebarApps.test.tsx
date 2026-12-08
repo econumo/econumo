@@ -170,8 +170,11 @@ test('phone: tiles in the account tile grid', async () => {
   const tile = (await screen.findByText('Splitter')).closest('button')!
   expect(tile.closest('ul')).toHaveClass('grid grid-cols-2 gap-2 pt-2 sm:grid-cols-3')
   expect(tile).toHaveClass('relative flex w-full flex-col items-start overflow-hidden rounded-2xl p-3 pb-2 text-left')
-  expect(tile.querySelector('img')!.parentElement).toHaveClass('size-7')
+  // As tall as an account tile: a 24 px logo like the account icon, and a text
+  // line that keeps its height when the app set no text.
+  expect(tile.querySelector('img')!.parentElement).toHaveClass('size-6')
   expect(tile).toHaveTextContent('Soup')
+  expect(tile.lastElementChild).toHaveClass('min-h-5')
   expect(screen.getByText('Apps')).toHaveClass('text-lg')
 })
 
