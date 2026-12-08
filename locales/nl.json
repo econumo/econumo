@@ -979,7 +979,8 @@
       "to_review": "Te beoordelen",
       "failed_writes": "Niet opgeslagen",
       "skipped": "Overgeslagen ({count})",
-      "suggested_rules": "Voorgestelde regels"
+      "suggested_rules": "Voorgestelde regels",
+      "apps": "Apps"
     },
     "low_balance": {
       "tomorrow": "Morgen",
@@ -1002,6 +1003,10 @@
       "failed": "Synchronisatie van {source} mislukt",
       "partial": "{source} gesynchroniseerd met fouten",
       "when": "Laatste poging {date}"
+    },
+    "apps": {
+      "open": "{name} openen",
+      "dismiss": "Negeren"
     }
   },
   "imports": {

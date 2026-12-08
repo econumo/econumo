@@ -979,7 +979,8 @@
       "to_review": "To review",
       "failed_writes": "Not saved",
       "skipped": "Skipped ({count})",
-      "suggested_rules": "Suggested rules"
+      "suggested_rules": "Suggested rules",
+      "apps": "Apps"
     },
     "low_balance": {
       "tomorrow": "Tomorrow",
@@ -1002,6 +1003,10 @@
       "failed": "{source} sync failed",
       "partial": "{source} synced with errors",
       "when": "Last attempt {date}"
+    },
+    "apps": {
+      "open": "Open {name}",
+      "dismiss": "Dismiss"
     }
   },
   "imports": {

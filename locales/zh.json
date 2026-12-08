@@ -979,7 +979,8 @@
       "to_review": "待审核",
       "failed_writes": "未保存",
       "skipped": "已跳过（{count}）",
-      "suggested_rules": "建议的规则"
+      "suggested_rules": "建议的规则",
+      "apps": "应用"
     },
     "low_balance": {
       "tomorrow": "明天",
@@ -1002,6 +1003,10 @@
       "failed": "{source} 同步失败",
       "partial": "{source} 同步完成但有错误",
       "when": "上次尝试时间：{date}"
+    },
+    "apps": {
+      "open": "打开 {name}",
+      "dismiss": "忽略"
     }
   },
   "imports": {

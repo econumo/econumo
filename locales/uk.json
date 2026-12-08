@@ -979,7 +979,8 @@
       "to_review": "На перевірку",
       "failed_writes": "Не збережено",
       "skipped": "Пропущено ({count})",
-      "suggested_rules": "Запропоновані правила"
+      "suggested_rules": "Запропоновані правила",
+      "apps": "Застосунки"
     },
     "low_balance": {
       "tomorrow": "Завтра",
@@ -1002,6 +1003,10 @@
       "failed": "Синхронізація {source} не вдалася",
       "partial": "{source} синхронізовано з помилками",
       "when": "Остання спроба {date}"
+    },
+    "apps": {
+      "open": "Відкрити {name}",
+      "dismiss": "Приховати"
     }
   },
   "imports": {

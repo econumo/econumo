@@ -979,7 +979,8 @@
       "to_review": "Para rever",
       "failed_writes": "Não guardado",
       "skipped": "Ignorados ({count})",
-      "suggested_rules": "Regras sugeridas"
+      "suggested_rules": "Regras sugeridas",
+      "apps": "Aplicações"
     },
     "low_balance": {
       "tomorrow": "Amanhã",
@@ -1002,6 +1003,10 @@
       "failed": "Falha ao sincronizar {source}",
       "partial": "{source} sincronizado com erros",
       "when": "Última tentativa {date}"
+    },
+    "apps": {
+      "open": "Abrir {name}",
+      "dismiss": "Ignorar"
     }
   },
   "imports": {

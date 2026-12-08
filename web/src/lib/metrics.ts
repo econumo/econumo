@@ -79,6 +79,7 @@ export const METRICS = {
   APP_ACTIVITY_VIEW: 'appAppActivityView',
   APP_NOTIFICATION_SEND_CHANGE: 'appAppNotificationSendChanged',
   APP_NOTIFICATION_DOT_CHANGE: 'appAppNotificationDotChanged',
+  APP_NOTIFICATION_OPEN: 'appAppNotificationOpened',
   APP_NOTIFICATION_DISMISS: 'appAppNotificationDismissed',
   ACCOUNT_CREATE: 'appAccountCreate',
   ACCOUNT_UPDATE: 'appAccountUpdate',

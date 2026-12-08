@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { SettingsShell } from '@/features/settings/SettingsShell'
 import { FailedImportsSection, SkippedSection, ToReviewSection } from '@/features/imports/QueueSections'
 import { SuggestionsSection } from '@/features/imports/SuggestionsSection'
+import { AppNotificationsSection } from './AppNotificationsSection'
 import { DueRecurringSection } from './DueRecurringSection'
 import { FailedWritesSection } from './FailedWritesSection'
 import { InboxSection } from './InboxSection'
@@ -74,6 +75,7 @@ export function InboxPage() {
         {inbox.invites.length > 0 ? (
           <InboxSection title={t('inbox.sections.sharing')}><SharingSection invites={inbox.invites} /></InboxSection>
         ) : null}
+        <AppNotificationsSection list={inbox.appNotifications} />
       </div>
     </SettingsShell>
   )

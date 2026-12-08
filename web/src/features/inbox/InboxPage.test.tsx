@@ -8,6 +8,7 @@ import { delay, http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
 import { coreHandlers, fixtureAccounts, fixtureOwner, fixtureUser } from '@/test/fixtures'
 import { formatDateTime } from '@/lib/datetime'
+import { removeToken, setToken } from '@/lib/storage'
 import { InboxButton } from './InboxButton'
 import { InboxPage } from './InboxPage'
 
@@ -273,6 +274,28 @@ it('shows only the Sharing section when there is a pending invite and no imports
   expect(screen.queryByText('Failed imports')).toBeNull()
   expect(screen.queryByText('Sync problems')).toBeNull()
   expect(screen.queryByText('All caught up')).toBeNull()
+})
+
+it('the Apps section is last', async () => {
+  const appId = '0190c4c2-7a3b-7c8d-9e0f-123456789abc'
+  window.econumoConfig = { IMPORT_SIMPLEFIN: true, APPS: true, MCP_URL: window.location.origin + '/mcp' }
+  setToken('t1', 'u1')
+  try {
+    server.use(...coreHandlers({ budgets: [pendingBudget], importQueue: { queued: [queued()], skipped: [], failed: [] } }))
+    server.use(http.get('*/api/v1/notification/get-app-notification-list', () => HttpResponse.json({
+      success: true, message: '', data: {
+        items: [{ id: 'an1', appId, text: 'Rent is due', path: '', expiresAt: '2099-12-20 10:00:00' }],
+        apps: { [appId]: { name: 'Notes', logo: '', icon: 'note' } },
+      },
+    })))
+    renderInbox()
+    await screen.findByText('Partner invited you')
+    await screen.findByText('Rent is due')
+    const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
+    expect(headings).toEqual(['To review', 'Sharing', 'Apps'])
+  } finally {
+    removeToken()
+  }
 })
 
 const daysFromNow = (days: number) => formatDateTime(new Date(Date.now() + days * 24 * 3600 * 1000))

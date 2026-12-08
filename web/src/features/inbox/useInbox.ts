@@ -2,10 +2,11 @@ import { isAxiosError } from 'axios'
 import type { AccountDto } from '@/api/dto/account'
 import { useUnavailableOffline } from '@/lib/offlineQuery'
 import type { ImportFailedEventDto, ImportQueuedEventDto, ImportSourceDto, ImportSuggestionDto } from '@/api/dto/imports'
-import type { NotificationDto } from '@/api/dto/notification'
+import type { AppNotificationDto, AppNotificationListDto, NotificationDto } from '@/api/dto/notification'
 import type { RecurringDto } from '@/api/dto/recurring'
 import type { Id } from '@/api/types'
 import { useAccounts, useFolders } from '@/features/accounts/queries'
+import { isUsableNow, useAppNotificationList } from '@/features/apps/queries'
 import { usePendingInvites, type PendingInvite } from '@/features/connections/pendingInvites'
 import { canWriteToAccount } from '@/features/connections/shared'
 import { useImportQueue, useImportSources, useImportSuggestions } from '@/features/imports/queries'
@@ -15,6 +16,7 @@ import { useFailedWrites, useStoredQueueSettled } from '@/features/pendingWrites
 import type { PendingOp } from '@/features/pendingWrites/types'
 import { hiddenFolderAccountIds } from '@/features/transactions/useTransactionForm'
 import { userAiActive, userAiSuggestRules, useUserData } from '@/features/user/queries'
+import { useOnline } from '@/hooks/useOnline'
 import { isFuture } from '@/lib/datetime'
 
 export interface Inbox {
@@ -31,7 +33,9 @@ export interface Inbox {
   skipped: ImportQueuedEventDto[]
   /** rules the server proposes for imported transactions; none for a readonly user (who can neither accept nor dismiss them), one who opted out of AI or turned rule suggestions off */
   suggestions: ImportSuggestionDto[]
-  /** failedWrites + lowBalance + dueRecurring + invites + syncProblems + failed + queued + suggestions; skipped is never counted */
+  /** notices of approved apps, only from this mount's live answer while online, never from memory; empty otherwise */
+  appNotifications: AppNotificationListDto
+  /** failedWrites + lowBalance + dueRecurring + invites + syncProblems + failed + queued + suggestions + appNotifications; skipped is never counted */
   count: number
   /** the changes stored on this device, the import queue, sources, low balance warnings AND recurring have each resolved (success or error) at least once (no "All caught up" flash) */
   isLoaded: boolean
@@ -63,6 +67,22 @@ export function isDueRecurring(rt: RecurringDto, accounts: AccountDto[] | undefi
 
 function isNotFound(query: { isError: boolean; error: unknown }): boolean {
   return query.isError && isAxiosError(query.error) && query.error.response?.status === 404
+}
+
+const NO_APP_NOTIFICATIONS: AppNotificationListDto = { items: [], apps: {} }
+
+export function hasAppFacts(list: AppNotificationListDto, item: AppNotificationDto): boolean {
+  return Object.hasOwn(list.apps, item.appId)
+}
+
+// Unlike the lists above, app notices are never shown from memory: a kept
+// list may name notices the app has since withdrawn.
+function liveAppNotifications(query: ReturnType<typeof useAppNotificationList>, online: boolean): AppNotificationListDto {
+  const list = query.data
+  if (list === undefined || !isUsableNow(query, online)) {
+    return NO_APP_NOTIFICATIONS
+  }
+  return { ...list, items: list.items.filter((item) => hasAppFacts(list, item)) }
 }
 
 export function formatInboxCount(count: number): string {
@@ -105,6 +125,9 @@ export function useInbox(): Inbox {
   const suggestionsError = !noRuleSuggestions && suggestionList.isError && !suggestionsGone
   const lowBalance = notificationsGone ? [] : (notificationList.data ?? [])
   const notificationsError = notificationList.isError && !notificationsGone
+  const appNotificationList = useAppNotificationList()
+  const online = useOnline()
+  const appNotifications = liveAppNotifications(appNotificationList, online)
   return {
     failedWrites,
     lowBalance,
@@ -115,7 +138,8 @@ export function useInbox(): Inbox {
     queued,
     skipped,
     suggestions,
-    count: failedWrites.length + lowBalance.length + dueRecurring.length + invites.length + syncProblems.length + failed.length + queued.length + suggestions.length,
+    appNotifications,
+    count: failedWrites.length + lowBalance.length + dueRecurring.length + invites.length + syncProblems.length + failed.length + queued.length + suggestions.length + appNotifications.items.length,
     isLoaded:
       storedQueueSettled &&
       (queue.data !== undefined || queue.isError) &&
