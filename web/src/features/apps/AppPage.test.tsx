@@ -377,6 +377,20 @@ test('approving after a not_approved refusal brings a new frame back', async () 
   expect(screen.queryByText('Open an app in Econumo')).not.toBeInTheDocument()
 })
 
+test('approving opens the app even when the list refetch after it fails', async () => {
+  vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+  vi.mocked(getAppList).mockResolvedValue([{ ...app, isApproved: false }])
+  vi.mocked(approveApp).mockResolvedValue(app)
+  renderPage()
+  const allow = await screen.findByRole('button', { name: 'Allow' })
+  vi.mocked(getAppList).mockRejectedValue(new Error('down'))
+  pointerMove(4)
+  await userEvent.click(allow)
+  expect((await findFrame()).getAttribute('src')).toBe('https://app.test/embed')
+  expect(screen.queryByText('Open an app in Econumo')).not.toBeInTheDocument()
+})
+
 test('approving after a not_installed refusal whose list needs approval brings a new frame back', async () => {
   vi.spyOn(document, 'hasFocus').mockReturnValue(true)
   vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')

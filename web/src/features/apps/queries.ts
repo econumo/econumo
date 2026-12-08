@@ -90,9 +90,15 @@ export function useAppApprove(): UseMutationResult<AppDto, unknown, ApproveAppDt
   const queryClient = useQueryClient()
   return useMutation({
     meta: { handlesOwnErrors: true, skipInvalidate: true },
+    onMutate: () => ({ token: getToken() }),
     mutationFn: (req: ApproveAppDto) => appsApi.approveApp(req),
-    onSuccess: (app) => {
+    onSuccess: (app, _req, context) => {
       trackEvent(METRICS.APP_APPROVE, appProps(app))
+      // The approve answer is the app as it now stands: the page goes on with
+      // it even if the list refetch below fails.
+      if (context?.token === getToken()) {
+        queryClient.setQueryData<AppDto[]>(queryKeys.apps, (apps) => apps?.map((a) => (a.id === app.id ? app : a)))
+      }
       return queryClient.invalidateQueries({ queryKey: queryKeys.apps })
     },
   })
