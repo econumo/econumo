@@ -173,6 +173,11 @@ func TestMessage_NeededRoundsUp(t *testing.T) {
 	if got := notification.RenderLowBalance("en", jpy, ""); !strings.Contains(got, "Add 1 JPY") {
 		t.Errorf("tiny JPY shortfall: %q", got)
 	}
+	fine := rentFacts()
+	fine.Needed, fine.CurrencyCode, fine.FractionDigits = vo.NewDecimal("0.00000001"), "XYZ", 7
+	if got := notification.RenderLowBalance("en", fine, ""); !strings.Contains(got, "Add 0.0000001 XYZ") {
+		t.Errorf("tiny shortfall at 7 digits: %q", got)
+	}
 	f := rentFacts()
 	f.Amount = vo.NewDecimal("120.001")
 	if got := notification.RenderLowBalance("en", f, ""); !strings.Contains(got, "120.00 EUR") {

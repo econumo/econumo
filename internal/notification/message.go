@@ -124,16 +124,16 @@ func formatMoney(d vo.DecimalNumber, code string, digits int) string {
 // one smallest unit.
 func formatNeeded(d vo.DecimalNumber, code string, digits int) string {
 	digits = max(digits, 0)
+	unit := vo.NewDecimal("1").Div(pow10(digits))
+	positive := d.IsGreaterThan(vo.NewDecimal("0"))
 	if digits < 7 {
-		unit := vo.NewDecimal("1").Div(pow10(digits))
-		positive := d.IsGreaterThan(vo.NewDecimal("0"))
 		d = d.Round(7)
 		if r := d.Round(digits); r.IsLessThan(d) {
 			d = r.Add(unit)
 		}
-		if positive && d.IsZero() {
-			d = unit
-		}
+	}
+	if positive && d.Round(digits).IsZero() {
+		d = unit
 	}
 	return formatMoney(d, code, digits)
 }
