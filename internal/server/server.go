@@ -170,6 +170,7 @@ type Workers struct {
 	Rates         *appcurrency.RateUpdater
 	Notifications *appnotification.Worker
 	Apps          *appauthserver.ManifestRefresher
+	Activity      *appauthserver.ActivityRecorder
 }
 
 // OnboardingService returns the onboarding service wired exactly as serve wires
@@ -781,6 +782,7 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		authSrv.SetAppOriginsChanged(originCache.Invalidate)
 		appOrigins = originCache
 	}
+	activityRecorder := appauthserver.NewActivityRecorder(authserverrepo.NewActivityRepo(cfg.DatabaseDriver, txm), clk, appauthserver.ActivityRecorderOptions{})
 	return router.New(router.Deps{
 		Cfg:                cfg,
 		MCPURL:             mcpURL,
@@ -797,7 +799,8 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		SPAAnalytics:       version.AnalyticsEnabled(),
 		InstanceID:         instanceID,
 		AppOrigins:         appOrigins,
-	}), adminHandler, Workers{Rates: rateUpdater, Notifications: notificationWorker, Apps: appauthserver.NewManifestRefresher(authSrv)}, nil
+		Activity:           activityRecorder,
+	}), adminHandler, Workers{Rates: rateUpdater, Notifications: notificationWorker, Apps: appauthserver.NewManifestRefresher(authSrv), Activity: activityRecorder}, nil
 }
 
 type pinger struct{ db *sql.DB }

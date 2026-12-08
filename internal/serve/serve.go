@@ -115,6 +115,13 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 	defer stopWorker()
 	notificationsDone := workers.Notifications.Start(workerCtx)
 
+	// The activity writer outlives ctx so requests still finishing during the
+	// shutdown are recorded; it stops after the listeners and drains, bounded,
+	// before the deferred DB close.
+	recorderCtx, stopRecorder := context.WithCancel(context.Background())
+	defer stopRecorder()
+	recorderDone := workers.Activity.Start(recorderCtx)
+
 	// newServer applies the shared timeouts: a slow or stalled request body must
 	// not hold a connection/goroutine indefinitely, and WriteTimeout also bounds
 	// slow-client response reads.
@@ -200,10 +207,16 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 	for _, s := range servers {
 		_ = s.Shutdown(shutdownCtx)
 	}
+	stopRecorder()
 	select {
 	case <-notificationsDone:
 	case <-shutdownCtx.Done():
 		slog.Warn("notification worker did not stop before the shutdown deadline")
+	}
+	select {
+	case <-recorderDone:
+	case <-shutdownCtx.Done():
+		slog.Warn("app activity writer did not stop before the shutdown deadline")
 	}
 	return runErr
 }
