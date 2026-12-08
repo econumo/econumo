@@ -19,8 +19,9 @@ import (
 // back for the app name (a summary's is that of its newest row).
 //
 // Summing a heavy user's whole 92-day window costs seconds on SQLite, so the
-// query runs over runs of whole days, each run twice as long as the one
-// before and older than it, until the page is full. That is exact: every
+// query runs over runs of whole days that end 1, 2, 4, 8 ... days back from
+// the cursor's day (lengths 1, 1, 2, 4, 8, 16, 32 and the remaining 28, at
+// most 8 statements), until the page is full. That is exact: every
 // entry's sort_at lies inside its own day, so a run yields the same entries
 // as the full window for its days, and every entry of an older run sorts
 // below every entry of a newer one. Only the first run, which holds the

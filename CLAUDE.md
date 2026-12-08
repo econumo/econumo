@@ -332,6 +332,9 @@ parity, frontend `t()` coverage, two-way coverage with `errs.AllCodes`, mail key
   PostgreSQL must answer byte-identically.
 - `internal/test/revisionguard/`: fails when an account's transaction fingerprint changes
   without its revision moving, or a row is stored without sort keys.
+- `internal/test/activitytest/`: app activity recorded end to end with real OAuth tokens
+  through `apiparity.WithActivity()` and `FlushActivity` (REST and MCP rows, resources,
+  verbs, isolation), plus the per-grant request ceiling tests.
 - `internal/test/upgradetest/` (tag `upgrade`, linux): boots each minor line's released
   binary, seeds it, then upgrades to this checkout and requires a schema equal to a fresh
   install's and the same reads. Intended behavior changes are listed in `intended`.

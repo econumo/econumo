@@ -844,8 +844,9 @@ call refused before dispatch (scope, 402, the ceiling) is one `refused` row unde
 generic action. Tool schemas, annotations and goldens do not change.
 
 **The request ceiling.** One limit per grant (surviving token refresh), counted with
-reserve, successes and refusals alike, for REST app tokens and OAuth tokens on `/mcp`;
-personal tokens are unaffected. New variable `ECONUMO_RATE_LIMIT_APP` (requests per
+reserve, successes and refusals alike, for every OAuth token that resolves to a grant
+(embedded apps, MCP clients, a `read` token on REST); sessions and personal tokens are
+unaffected. New variable `ECONUMO_RATE_LIMIT_APP` (requests per
 minute per grant, default 300, `0` turns it off), documented in `docs/full.env.example`;
 not subject to the shared per-IP backstop. MCP protocol traffic counts against it. Over
 the ceiling the answer is the frozen 429 with `Retry-After`.
@@ -935,18 +936,28 @@ run time and invisible to the `t()` scanner.
 - The debt `changed` verb is set by reconcile only, when a statement of the same date is
   replaced.
 - The list page runs the merged query over runs of whole viewer days, starting at the
-  cursor's day. Each run is twice as long as the one before and older than it (1, 2, 4, ...
-  days), until the page is full or the 92 days are covered. Runs do not overlap, so each day
-  is summed at most once, and only the first run applies the cursor's keyset. That is up to
-  8 statements per page, plus the watermark and app-filter reads, with no transaction around
-  them. It is exact, because every entry's time lies inside its own day, and consistent
-  under the watermark; only a folded row's count can grow between statements, as it can
-  between pages. The reason is measured: for one user with 100,000 rows, the first page took
-  1.6-2.7 s on SQLite and 130 ms on PostgreSQL over the whole window, and took 3 ms and
-  7.5 ms with doubling runs. An extra index did not help. The known slow case is a user whose
-  reads collapse into few summaries per day (one client, one kind of read): a page then
-  spans many days, up to the whole window, and costs about as much as the old single query.
-  That case was not measured.
+  cursor's day. The runs end 1, 2, 4, 8 ... days back from the cursor's day, so their
+  lengths are 1, 1, 2, 4, 8, 16, 32 and the remaining 28 days; they stop when the page is
+  full or the 92 days are covered. Runs do not overlap, so each day is summed at most once,
+  and only the first run applies the cursor's keyset. That is at most 8 statements per page,
+  plus the watermark and app-filter reads, with no transaction around them. It is exact,
+  because every entry's time lies inside its own day, and consistent under the watermark;
+  only a folded row's count can grow between statements, as it can between pages. The
+  reason is measured: for one user with 100,000 rows, the list statement for the first page
+  took 1.6-2.7 s on SQLite and 130 ms on PostgreSQL over the whole window, and 3 ms and
+  7.5 ms with the runs. An extra index did not help. The known slow case is a user whose
+  reads collapse into few summaries per day (one client, one kind of read, as a polling app
+  makes): a page then spans many days, up to the whole window. Measured with about one
+  summary per day, about 55,000 reads summed for the first page and 250,000 rows in the
+  table, the first page takes 279 ms on SQLite and 293 ms on PostgreSQL, growing linearly
+  with the reads summed.
+- The app-filter options are read on every page with a loose index scan: a recursive query
+  seeks the next client id on the `(user_id, client_id, id)` index one step at a time and
+  takes each client's name from its newest row, so the cost follows the number of clients,
+  not of rows. Measured for one user with 250,000 rows over 3 clients (plus 50 users with
+  1,000 rows each), the options read went from 328 ms to 0.2 ms on SQLite and from 1.38 s to
+  0.6 ms on PostgreSQL; the whole first page through the use case went from 329 ms to 5.2 ms
+  on SQLite and from 1.32 s to 3.6 ms on PostgreSQL.
 - The list window is closed on both sides: from the start of the oldest of the 92 days to
   the end of the viewer's today, for writes and summaries alike. A row stamped after the
   viewer's today ends (clock skew between instances) is not listed until that day comes.
