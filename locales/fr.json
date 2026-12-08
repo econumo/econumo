@@ -2952,7 +2952,10 @@
       "name_length": "Le nom du compte doit contenir de {min} à {max} caractères.",
       "list_empty": "La liste des comptes est vide.",
       "folder_list_empty": "La liste des dossiers est vide.",
-      "folder_already_exists": "Ce dossier existe déjà."
+      "folder_already_exists": "Ce dossier existe déjà.",
+      "kind_invalid": "Choisissez un type de compte dans la liste.",
+      "limit_not_allowed": "Ce type de compte n’a pas de découvert ni de plafond de crédit.",
+      "limit_invalid": "Saisissez un montant égal ou supérieur à zéro."
     },
     "budget": {
       "name_length": "Le nom du budget doit contenir de {min} à {max} caractères.",

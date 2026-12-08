@@ -2952,7 +2952,10 @@
       "name_length": "O nome da conta deve ter entre {min} e {max} caracteres.",
       "list_empty": "A lista de contas está vazia.",
       "folder_list_empty": "A lista de pastas está vazia.",
-      "folder_already_exists": "A pasta já existe."
+      "folder_already_exists": "A pasta já existe.",
+      "kind_invalid": "Escolha um tipo de conta da lista.",
+      "limit_not_allowed": "Este tipo de conta não tem descoberto nem limite de crédito.",
+      "limit_invalid": "Introduza um montante igual ou superior a zero."
     },
     "budget": {
       "name_length": "O nome do orçamento deve ter entre {min} e {max} caracteres.",

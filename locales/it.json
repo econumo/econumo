@@ -2952,7 +2952,10 @@
       "name_length": "Il nome del conto deve contenere da {min} a {max} caratteri",
       "list_empty": "L'elenco dei conti è vuoto",
       "folder_list_empty": "L'elenco delle cartelle è vuoto",
-      "folder_already_exists": "La cartella esiste già."
+      "folder_already_exists": "La cartella esiste già.",
+      "kind_invalid": "Scegli un tipo di conto dall'elenco.",
+      "limit_not_allowed": "Questo tipo di conto non prevede scoperto né limite di credito.",
+      "limit_invalid": "Inserisci un importo pari o superiore a zero."
     },
     "budget": {
       "name_length": "Il nome del budget deve contenere da {min} a {max} caratteri",

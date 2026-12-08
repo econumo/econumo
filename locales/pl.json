@@ -2952,7 +2952,10 @@
       "name_length": "Nazwa konta musi mieć od {min} do {max} znaków.",
       "list_empty": "Lista kont jest pusta.",
       "folder_list_empty": "Lista folderów jest pusta.",
-      "folder_already_exists": "Taki folder już istnieje."
+      "folder_already_exists": "Taki folder już istnieje.",
+      "kind_invalid": "Wybierz typ konta z listy.",
+      "limit_not_allowed": "Ten typ konta nie ma debetu ani limitu kredytowego.",
+      "limit_invalid": "Wpisz kwotę równą zero lub większą."
     },
     "budget": {
       "name_length": "Nazwa budżetu musi mieć od {min} do {max} znaków.",

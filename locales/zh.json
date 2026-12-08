@@ -2952,7 +2952,10 @@
       "name_length": "账户名称需为 {min}-{max} 个字符。",
       "list_empty": "账户列表为空。",
       "folder_list_empty": "文件夹列表为空。",
-      "folder_already_exists": "该文件夹已存在。"
+      "folder_already_exists": "该文件夹已存在。",
+      "kind_invalid": "请从列表中选择账户类型。",
+      "limit_not_allowed": "此账户类型没有透支额度或信用额度。",
+      "limit_invalid": "请输入零或更大的金额。"
     },
     "budget": {
       "name_length": "预算名称需为 {min}-{max} 个字符。",

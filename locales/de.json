@@ -2952,7 +2952,10 @@
       "name_length": "Der Kontoname muss {min}-{max} Zeichen lang sein",
       "list_empty": "Die Kontenliste ist leer",
       "folder_list_empty": "Die Ordnerliste ist leer",
-      "folder_already_exists": "Der Ordner existiert bereits."
+      "folder_already_exists": "Der Ordner existiert bereits.",
+      "kind_invalid": "Wählen Sie einen Kontotyp aus der Liste.",
+      "limit_not_allowed": "Für diesen Kontotyp gibt es keinen Dispo- oder Kreditrahmen.",
+      "limit_invalid": "Geben Sie einen Betrag von null oder mehr ein."
     },
     "budget": {
       "name_length": "Der Budgetname muss {min}-{max} Zeichen lang sein",

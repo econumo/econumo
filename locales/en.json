@@ -2952,7 +2952,10 @@
       "name_length": "Account name must be {min}-{max} characters",
       "list_empty": "Accounts list is empty",
       "folder_list_empty": "Folders list is empty",
-      "folder_already_exists": "Folder already exists."
+      "folder_already_exists": "Folder already exists.",
+      "kind_invalid": "Choose an account type from the list.",
+      "limit_not_allowed": "This account type has no overdraft or credit limit.",
+      "limit_invalid": "Enter an amount of zero or more."
     },
     "budget": {
       "name_length": "Budget name must be {min}-{max} characters",

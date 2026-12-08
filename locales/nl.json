@@ -2952,7 +2952,10 @@
       "name_length": "Rekeningnaam moet {min}-{max} tekens bevatten.",
       "list_empty": "De lijst met rekeningen is leeg.",
       "folder_list_empty": "De lijst met mappen is leeg.",
-      "folder_already_exists": "Deze map bestaat al."
+      "folder_already_exists": "Deze map bestaat al.",
+      "kind_invalid": "Kies een rekeningtype uit de lijst.",
+      "limit_not_allowed": "Dit rekeningtype heeft geen roodstand- of kredietlimiet.",
+      "limit_invalid": "Voer een bedrag van nul of meer in."
     },
     "budget": {
       "name_length": "Budgetnaam moet {min}-{max} tekens bevatten.",
