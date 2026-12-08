@@ -36,11 +36,11 @@ func (a idempotencyAuthenticator) IdempotencyStore() middleware.IdempotencyStore
 
 func TestOAuthScopeGate_ForwardsIdempotencyStore(t *testing.T) {
 	store := &nopIdempotencyStore{}
-	gate, ok := NewOAuthScopeGate(idempotencyAuthenticator{store: store}, true, &fakeGrantApps{}).(middleware.IdempotencyProvider)
+	gate, ok := NewOAuthScopeGate(idempotencyAuthenticator{store: store}, true, &fakeGrantApps{}, nil).(middleware.IdempotencyProvider)
 	if !ok || gate.IdempotencyStore() != middleware.IdempotencyStore(store) {
 		t.Fatal("the gate must forward the inner's idempotency store")
 	}
-	bare, ok := NewOAuthScopeGate(scopeAuthenticator{}, true, &fakeGrantApps{}).(middleware.IdempotencyProvider)
+	bare, ok := NewOAuthScopeGate(scopeAuthenticator{}, true, &fakeGrantApps{}, nil).(middleware.IdempotencyProvider)
 	if !ok || bare.IdempotencyStore() != nil {
 		t.Fatal("without an inner provider the gate must report no store")
 	}
@@ -57,27 +57,27 @@ func (*nopIdempotencyStore) MaybePurge(context.Context)                         
 
 func TestOAuthScopeGate_ReadScope(t *testing.T) {
 	ctx := context.Background()
-	for _, scope := range []model.TokenScope{model.TokenScopeFull, model.TokenScopeMCP, model.TokenScopeIngest} {
-		p, err := NewOAuthScopeGate(scopeAuthenticator{scope}, false, &fakeGrantApps{}).Authenticate(ctx, "t")
+	for _, scope := range []model.TokenScope{model.TokenScopeFull, model.TokenScopeIngest} {
+		p, err := NewOAuthScopeGate(scopeAuthenticator{scope}, false, &fakeGrantApps{}, nil).Authenticate(ctx, "t")
 		if err != nil || p.Scope != scope {
 			t.Fatalf("disabled gate on %s: %+v %v", scope, p, err)
 		}
 	}
-	_, err := NewOAuthScopeGate(scopeAuthenticator{model.TokenScopeRead}, false, &fakeGrantApps{}).Authenticate(ctx, "t")
+	_, err := NewOAuthScopeGate(scopeAuthenticator{model.TokenScopeRead}, false, &fakeGrantApps{}, nil).Authenticate(ctx, "t")
 	u, ok := errs.AsUnauthorized(err)
 	if !ok || u.Error() != "Invalid access token" {
 		t.Fatalf("disabled gate must refuse read: %v", err)
 	}
-	p, err := NewOAuthScopeGate(scopeAuthenticator{model.TokenScopeRead}, true, &fakeGrantApps{}).Authenticate(ctx, "t")
+	p, err := NewOAuthScopeGate(scopeAuthenticator{model.TokenScopeRead}, true, &fakeGrantApps{}, nil).Authenticate(ctx, "t")
 	if err != nil || p.Scope != model.TokenScopeRead {
 		t.Fatalf("enabled gate must pass read: %+v %v", p, err)
 	}
 
-	if _, ok := NewOAuthScopeGate(scopeAuthenticator{}, true, &fakeGrantApps{}).(middleware.StoredLanguageResolver); ok {
+	if _, ok := NewOAuthScopeGate(scopeAuthenticator{}, true, &fakeGrantApps{}, nil).(middleware.StoredLanguageResolver); ok {
 		t.Fatal("the gate must not claim a language capability its inner lacks")
 	}
 	inner := &languageAuthenticator{}
-	lr, ok := NewOAuthScopeGate(inner, true, &fakeGrantApps{}).(middleware.StoredLanguageResolver)
+	lr, ok := NewOAuthScopeGate(inner, true, &fakeGrantApps{}, nil).(middleware.StoredLanguageResolver)
 	if !ok {
 		t.Fatal("the gate must forward the inner's language capability")
 	}
@@ -123,13 +123,13 @@ func requireInvalidToken(t *testing.T, err error) {
 func TestOAuthScopeGate_DropsWriteWhenDisabled(t *testing.T) {
 	grant := vo.NewId()
 	apps := &fakeGrantApps{client: vo.NewId(), origin: "https://notes.example.test"}
-	_, err := NewOAuthScopeGate(grantAuthenticator{scope: model.TokenScopeWrite, grant: &grant}, false, apps).Authenticate(context.Background(), "t")
+	_, err := NewOAuthScopeGate(grantAuthenticator{scope: model.TokenScopeWrite, grant: &grant}, false, apps, nil).Authenticate(context.Background(), "t")
 	requireInvalidToken(t, err)
-	_, err = NewOAuthScopeGate(grantAuthenticator{scope: model.TokenScopeRead, grant: &grant}, false, apps).Authenticate(context.Background(), "t")
+	_, err = NewOAuthScopeGate(grantAuthenticator{scope: model.TokenScopeRead, grant: &grant}, false, apps, nil).Authenticate(context.Background(), "t")
 	requireInvalidToken(t, err)
-	_, err = NewOAuthScopeGate(scopeAuthenticator{model.TokenScopeWrite}, false, &fakeGrantApps{}).Authenticate(context.Background(), "t")
+	_, err = NewOAuthScopeGate(scopeAuthenticator{model.TokenScopeWrite}, false, &fakeGrantApps{}, nil).Authenticate(context.Background(), "t")
 	requireInvalidToken(t, err)
-	p, err := NewOAuthScopeGate(grantAuthenticator{scope: model.TokenScopeWrite, grant: &grant}, true, apps).Authenticate(context.Background(), "t")
+	p, err := NewOAuthScopeGate(grantAuthenticator{scope: model.TokenScopeWrite, grant: &grant}, true, apps, nil).Authenticate(context.Background(), "t")
 	if err != nil || p.Scope != model.TokenScopeWrite {
 		t.Fatalf("enabled gate must pass write: %+v %v", p, err)
 	}
@@ -139,7 +139,7 @@ func TestOAuthScopeGate_ResolvesGrantApp(t *testing.T) {
 	grant := vo.NewId()
 	apps := &fakeGrantApps{client: vo.NewId(), origin: "https://notes.example.test", name: "Notes"}
 	for _, scope := range []model.TokenScope{model.TokenScopeWrite, model.TokenScopeRead, model.TokenScopeMCP} {
-		p, err := NewOAuthScopeGate(grantAuthenticator{scope: scope, grant: &grant}, true, apps).Authenticate(context.Background(), "t")
+		p, err := NewOAuthScopeGate(grantAuthenticator{scope: scope, grant: &grant}, true, apps, nil).Authenticate(context.Background(), "t")
 		if err != nil || p.ClientID == nil || !p.ClientID.Equal(apps.client) || p.AppOrigin != apps.origin || p.AppName != "Notes" {
 			t.Fatalf("%s: %+v %v", scope, p, err)
 		}
@@ -150,7 +150,7 @@ func TestOAuthScopeGate_GrantGoneIsUnauthorized(t *testing.T) {
 	grant := vo.NewId()
 	for _, failure := range []error{errs.NewNotFound("Grant not found"), errors.New("db down")} {
 		apps := &fakeGrantApps{err: failure}
-		_, err := NewOAuthScopeGate(grantAuthenticator{scope: model.TokenScopeWrite, grant: &grant}, true, apps).Authenticate(context.Background(), "t")
+		_, err := NewOAuthScopeGate(grantAuthenticator{scope: model.TokenScopeWrite, grant: &grant}, true, apps, nil).Authenticate(context.Background(), "t")
 		if err == nil {
 			t.Fatalf("%v: an unresolved grant must refuse the token", failure)
 		}
@@ -163,7 +163,7 @@ func TestOAuthScopeGate_GrantGoneIsUnauthorized(t *testing.T) {
 func TestOAuthScopeGate_NoGrantNoLookup(t *testing.T) {
 	apps := &fakeGrantApps{err: errors.New("must not be called")}
 	for _, scope := range []model.TokenScope{model.TokenScopeFull, model.TokenScopeIngest, model.TokenScopeRead} {
-		p, err := NewOAuthScopeGate(grantAuthenticator{scope: scope}, true, apps).Authenticate(context.Background(), "t")
+		p, err := NewOAuthScopeGate(grantAuthenticator{scope: scope}, true, apps, nil).Authenticate(context.Background(), "t")
 		if err != nil || p.ClientID != nil || p.AppOrigin != "" || p.AppName != "" {
 			t.Fatalf("%s: %+v %v", scope, p, err)
 		}
@@ -175,15 +175,61 @@ func TestOAuthScopeGate_NoGrantNoLookup(t *testing.T) {
 
 func TestOAuthScopeGate_ForwardsCapabilities(t *testing.T) {
 	store := &nopIdempotencyStore{}
-	gate, ok := NewOAuthScopeGate(idempotencyAuthenticator{store: store}, true, &fakeGrantApps{}).(middleware.IdempotencyProvider)
+	gate, ok := NewOAuthScopeGate(idempotencyAuthenticator{store: store}, true, &fakeGrantApps{}, nil).(middleware.IdempotencyProvider)
 	if !ok || gate.IdempotencyStore() != middleware.IdempotencyStore(store) {
 		t.Fatal("the gate must forward the inner's idempotency store")
 	}
-	if _, ok := NewOAuthScopeGate(scopeAuthenticator{}, true, &fakeGrantApps{}).(middleware.StoredLanguageResolver); ok {
+	if _, ok := NewOAuthScopeGate(scopeAuthenticator{}, true, &fakeGrantApps{}, nil).(middleware.StoredLanguageResolver); ok {
 		t.Fatal("the gate must not claim a language capability its inner lacks")
 	}
-	if _, ok := NewOAuthScopeGate(&languageAuthenticator{}, true, &fakeGrantApps{}).(middleware.StoredLanguageResolver); !ok {
+	if _, ok := NewOAuthScopeGate(&languageAuthenticator{}, true, &fakeGrantApps{}, nil).(middleware.StoredLanguageResolver); !ok {
 		t.Fatal("the gate must forward the inner's language capability")
+	}
+	for _, inner := range []middleware.TokenAuthenticator{scopeAuthenticator{}, &languageAuthenticator{}} {
+		if _, ok := NewOAuthScopeGate(inner, true, &fakeGrantApps{}, nil).(middleware.GrantCeiling); !ok {
+			t.Fatalf("%T: the gate must offer the grant ceiling", inner)
+		}
+	}
+}
+
+func TestOAuthScopeGate_DisabledRefusesMCPScope(t *testing.T) {
+	grant := vo.NewId()
+	apps := &fakeGrantApps{client: vo.NewId(), name: "Claude"}
+	_, err := NewOAuthScopeGate(grantAuthenticator{scope: model.TokenScopeMCP, grant: &grant}, false, apps, nil).Authenticate(context.Background(), "t")
+	requireInvalidToken(t, err)
+	if apps.calls != 0 {
+		t.Fatalf("a refused token resolves no grant, resolver called %d times", apps.calls)
+	}
+	p, err := NewOAuthScopeGate(grantAuthenticator{scope: model.TokenScopeMCP, grant: &grant}, true, apps, nil).Authenticate(context.Background(), "t")
+	if err != nil || p.Scope != model.TokenScopeMCP {
+		t.Fatalf("enabled gate must pass mcp: %+v %v", p, err)
+	}
+}
+
+type fakeGrantLimiter struct {
+	scope, key string
+	err        error
+}
+
+func (f *fakeGrantLimiter) Reserve(scope, key string) error {
+	f.scope, f.key = scope, key
+	return f.err
+}
+
+func TestOAuthScopeGate_ReserveGrant(t *testing.T) {
+	grant := vo.NewId()
+	bare := NewOAuthScopeGate(scopeAuthenticator{}, true, &fakeGrantApps{}, nil).(middleware.GrantCeiling)
+	if err := bare.ReserveGrant(grant); err != nil {
+		t.Fatalf("without a ceiling nothing is refused: %v", err)
+	}
+	over := errs.NewTooManyRequestsRetryAfter("Too many attempts. Try again later.", 60)
+	lim := &fakeGrantLimiter{err: over}
+	gate := NewOAuthScopeGate(&languageAuthenticator{}, true, &fakeGrantApps{}, lim).(middleware.GrantCeiling)
+	if err := gate.ReserveGrant(grant); err != over {
+		t.Fatalf("the limiter's refusal must pass through, got %v", err)
+	}
+	if lim.scope != "app-grant" || lim.key != grant.String() {
+		t.Fatalf("reserved %q %q, want app-grant and the grant id", lim.scope, lim.key)
 	}
 }
 
@@ -193,5 +239,5 @@ func TestOAuthScopeGate_RequiresResolver(t *testing.T) {
 			t.Fatal("a gate without a grant resolver would skip the app Origin check")
 		}
 	}()
-	NewOAuthScopeGate(scopeAuthenticator{}, true, nil)
+	NewOAuthScopeGate(scopeAuthenticator{}, true, nil, nil)
 }

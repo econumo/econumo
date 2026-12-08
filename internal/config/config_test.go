@@ -258,6 +258,25 @@ func TestLoad_RateLimitOverridesAndDisable(t *testing.T) {
 	}
 }
 
+func TestLoad_RateLimitApp(t *testing.T) {
+	t.Setenv("DATABASE_URL", "sqlite:///tmp/x.sqlite")
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.RateLimitApp != 300 {
+		t.Fatalf("app ceiling default = %d, want 300", c.RateLimitApp)
+	}
+	t.Setenv("ECONUMO_RATE_LIMIT_APP", "0")
+	if c, err = Load(); err != nil || c.RateLimitApp != 0 {
+		t.Fatalf("ECONUMO_RATE_LIMIT_APP=0: %d %v, want 0 (off)", c.RateLimitApp, err)
+	}
+	t.Setenv("ECONUMO_RATE_LIMIT_APP", "abc")
+	if _, err := Load(); err == nil {
+		t.Fatal("ECONUMO_RATE_LIMIT_APP=abc must fail boot")
+	}
+}
+
 func TestLoad_RateLimitBadValuesFailBoot(t *testing.T) {
 	cases := []struct {
 		name string

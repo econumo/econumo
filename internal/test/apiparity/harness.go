@@ -162,6 +162,10 @@ func NewHarness(t *testing.T, db *dbtest.DB, opts ...HarnessOption) *Harness {
 		BillingURL: "https://pay.example.test/cloud/",
 	}
 	cfg.AppsUserInstallDisabled = hc.appsUserInstallOff
+	cfg.RateLimitApp = hc.appCeiling
+	if hc.oauthServerOff {
+		cfg.AppURL = "http://app.example.test"
+	}
 
 	Seed(t, db)
 
@@ -211,7 +215,10 @@ func NewHarness(t *testing.T, db *dbtest.DB, opts ...HarnessOption) *Harness {
 // ParityBot is the bot a WithTelegram harness reports as known.
 var ParityBot = telegram.Bot{ID: 4242, Username: "econumo_parity_bot"}
 
-type harnessConfig struct{ telegram, appsUserInstallOff, activity bool }
+type harnessConfig struct {
+	telegram, appsUserInstallOff, activity, oauthServerOff bool
+	appCeiling                                             int
+}
 
 // HarnessOption adjusts what NewHarness builds for one scenario.
 type HarnessOption func(*harnessConfig)
@@ -223,6 +230,14 @@ func WithTelegram() HarnessOption { return func(c *harnessConfig) { c.telegram =
 // WithActivity keeps the server's activity recorder (never started) so a test
 // can flush what its requests recorded with FlushActivity.
 func WithActivity() HarnessOption { return func(c *harnessConfig) { c.activity = true } }
+
+// WithAppCeiling sets the per-grant request ceiling (ECONUMO_RATE_LIMIT_APP);
+// without it the harness runs with none.
+func WithAppCeiling(n int) HarnessOption { return func(c *harnessConfig) { c.appCeiling = n } }
+
+// WithOAuthServerOff serves the instance from a plain-http public address,
+// which turns the OAuth server off.
+func WithOAuthServerOff() HarnessOption { return func(c *harnessConfig) { c.oauthServerOff = true } }
 
 // FlushActivity writes everything the recorder holds; it needs WithActivity.
 func (h *Harness) FlushActivity(t *testing.T) {

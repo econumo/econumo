@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"time"
 
 	appaccount "github.com/econumo/econumo/internal/account"
 	handleraccount "github.com/econumo/econumo/internal/account/api"
@@ -693,7 +694,17 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 
 	notificationWorker.SetCheckInterval(cfg.NotifyCheckInterval)
 
-	authn := NewOAuthScopeGate(NewTimezoneTrackingAuthenticator(userSvc, userSvc, idempotency.NewStore(cfg.DatabaseDriver, txm, clk)), authSrv.Enabled(), authSrv)
+	// Its own limiter: a grant id is never counted per IP, and the scope is pinned
+	// because a caller cannot invent grant ids to evict it.
+	var ceiling GrantLimiter
+	if cfg.RateLimitApp > 0 {
+		ceiling = ratelimit.New(ratelimit.Config{
+			Limits: map[string]int{GrantCeilingScope: cfg.RateLimitApp},
+			Window: time.Minute,
+			Pinned: map[string]bool{GrantCeilingScope: true},
+		}, clk)
+	}
+	authn := NewOAuthScopeGate(NewTimezoneTrackingAuthenticator(userSvc, userSvc, idempotency.NewStore(cfg.DatabaseDriver, txm, clk)), authSrv.Enabled(), authSrv, ceiling)
 
 	// Disabled means unrouted: with SimpleFIN off its credential and sync
 	// routes 404.

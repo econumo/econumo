@@ -127,10 +127,10 @@ func TestTimezoneTrackingAuthenticator_WriteScopeWritesNothing(t *testing.T) {
 	grant := vo.NewId()
 	write := grantScopeAuthenticator{fixedScopeAuthenticator{uid, model.TokenScopeWrite}, &grant}
 
-	if _, err := NewOAuthScopeGate(NewTimezoneTrackingAuthenticator(write, userSvc, nil), false, stubGrantApp{}).Authenticate(ctx, "t"); err == nil {
+	if _, err := NewOAuthScopeGate(NewTimezoneTrackingAuthenticator(write, userSvc, nil), false, stubGrantApp{}, nil).Authenticate(ctx, "t"); err == nil {
 		t.Fatal("a write token must be refused while the OAuth server is off")
 	}
-	if _, err := NewOAuthScopeGate(NewTimezoneTrackingAuthenticator(write, userSvc, nil), true, stubGrantApp{}).Authenticate(ctx, "t"); err != nil {
+	if _, err := NewOAuthScopeGate(NewTimezoneTrackingAuthenticator(write, userSvc, nil), true, stubGrantApp{}, nil).Authenticate(ctx, "t"); err != nil {
 		t.Fatal(err)
 	}
 	if tz, _ := userSvc.GetTimezone(context.Background(), uid); tz != "Asia/Tokyo" {
@@ -138,7 +138,7 @@ func TestTimezoneTrackingAuthenticator_WriteScopeWritesNothing(t *testing.T) {
 	}
 
 	session := fixedScopeAuthenticator{uid, model.TokenScopeFull}
-	if _, err := NewOAuthScopeGate(NewTimezoneTrackingAuthenticator(session, userSvc, nil), true, stubGrantApp{}).Authenticate(ctx, "t"); err != nil {
+	if _, err := NewOAuthScopeGate(NewTimezoneTrackingAuthenticator(session, userSvc, nil), true, stubGrantApp{}, nil).Authenticate(ctx, "t"); err != nil {
 		t.Fatal(err)
 	}
 	if tz, _ := userSvc.GetTimezone(context.Background(), uid); tz != "Europe/Amsterdam" {

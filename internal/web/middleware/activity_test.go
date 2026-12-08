@@ -2,6 +2,7 @@ package middleware_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -333,5 +334,96 @@ func TestActivity_NilSinkIsPassthrough(t *testing.T) {
 	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/api/v1/user/get-user-data", nil))
 	if reached != nil {
 		t.Fatal("a nil sink installs no entry")
+	}
+}
+
+const tooManyAttempts = "Too many attempts. Try again later."
+
+// ceilingAuthn is an authenticator with the GrantCeiling capability: it lets
+// limit reservations through per grant, then refuses with the frozen 429.
+type ceilingAuthn struct {
+	middleware.TokenAuthenticator
+	limit, retryAfter int
+	mu                sync.Mutex
+	reserved          map[vo.Id]int
+	calls             int
+}
+
+func newCeilingAuthn(inner middleware.TokenAuthenticator, limit int) *ceilingAuthn {
+	return &ceilingAuthn{TokenAuthenticator: inner, limit: limit, retryAfter: 7, reserved: map[vo.Id]int{}}
+}
+
+func (c *ceilingAuthn) ReserveGrant(grantID vo.Id) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.calls++
+	if c.reserved[grantID] >= c.limit {
+		return errs.NewTooManyRequestsRetryAfter(tooManyAttempts, c.retryAfter)
+	}
+	c.reserved[grantID]++
+	return nil
+}
+
+func TestAuth_CeilingRefusesWith429AndFolds(t *testing.T) {
+	authn := newCeilingAuthn(appTokenNamed(model.TokenScopeWrite, notesOrigin), 0)
+	called := false
+	for _, c := range []activityCall{
+		{method: http.MethodPost, path: createTransaction, origin: notesOrigin},
+		{method: http.MethodPost, path: middleware.MCPPath, opts: middleware.AuthOptions{Challenge: `Bearer realm="x"`, AllowMCPScope: true}},
+	} {
+		rec, events := serveActivity(t, authn, c, func(http.ResponseWriter, *http.Request) { called = true })
+		if rec.Code != http.StatusTooManyRequests || rec.Header().Get("Retry-After") != "7" {
+			t.Fatalf("%s: status %d, Retry-After %q", c.path, rec.Code, rec.Header().Get("Retry-After"))
+		}
+		if rec.Header().Get("WWW-Authenticate") != "" {
+			t.Fatalf("%s: a 429 carries no challenge", c.path)
+		}
+		var body struct {
+			Success bool   `json:"success"`
+			Message string `json:"message"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || body.Message != tooManyAttempts || body.Success {
+			t.Fatalf("%s: body %s (%v)", c.path, rec.Body.String(), err)
+		}
+		ev := oneEvent(t, events)
+		if ev.Action != activity.Generic(activity.KindRead) || ev.Outcome != activity.OutcomeRefused || !ev.Folded ||
+			ev.GrantID != *authn.TokenAuthenticator.(scopedAuthn).grantID {
+			t.Fatalf("%s: event = %+v", c.path, ev)
+		}
+	}
+	if called {
+		t.Fatal("the handler must not run over the ceiling")
+	}
+}
+
+func TestAuth_CeilingCountsRefusalsToo(t *testing.T) {
+	authn := newCeilingAuthn(appTokenNamed(model.TokenScopeWrite, notesOrigin), 2)
+	denied := activityCall{method: http.MethodPost, path: "/api/v1/user/update-password"}
+	for i := range 2 {
+		if rec, _ := serveActivity(t, authn, denied, nil); rec.Code != http.StatusUnauthorized {
+			t.Fatalf("request %d: status %d, want the scope gate's 401", i+1, rec.Code)
+		}
+	}
+	rec, events := serveActivity(t, authn, denied, nil)
+	if rec.Code != http.StatusTooManyRequests || !oneEvent(t, events).Folded {
+		t.Fatalf("third request: status %d, events %+v", rec.Code, events)
+	}
+	if authn.calls != 3 {
+		t.Fatalf("reserved %d times, want 3", authn.calls)
+	}
+}
+
+func TestAuth_CeilingIgnoresSessions(t *testing.T) {
+	for _, inner := range []middleware.TokenAuthenticator{
+		scopedAuthn{scope: model.TokenScopeFull},
+		scopedAuthn{scope: model.TokenScopeIngest},
+		failingAuthn{},
+	} {
+		authn := newCeilingAuthn(inner, 0)
+		serveActivity(t, authn, activityCall{method: http.MethodPost, path: "/api/v1/import/ingest-apple-wallet"}, nil)
+		serveActivity(t, authn, activityCall{method: http.MethodGet, path: "/api/v1/account/get-account-list"}, nil)
+		if authn.calls != 0 {
+			t.Fatalf("%T: ReserveGrant called %d times", inner, authn.calls)
+		}
 	}
 }

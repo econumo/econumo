@@ -36,12 +36,15 @@ func toolActivity(sink activity.Sink) sdk.Middleware {
 			}
 			entry := activity.FromContext(ctx)
 			attribution, attributed := entry.Attribution()
-			attributed = attributed && sink != nil
+			recorded := attributed && sink != nil
 
+			// The ceiling holds whether or not anything records activity.
 			if attributed {
 				if rerr := entry.ReserveCall(); rerr != nil {
-					sink.Record(activity.Event{Attribution: attribution, Action: activity.Generic(activity.KindWrite),
-						Outcome: activity.OutcomeRefused, Folded: true})
+					if recorded {
+						sink.Record(activity.Event{Attribution: attribution, Action: activity.Generic(activity.KindWrite),
+							Outcome: activity.OutcomeRefused, Folded: true})
+					}
 					return errorResult(tooManyAttemptsText), nil
 				}
 			}
@@ -57,7 +60,7 @@ func toolActivity(sink activity.Sink) sdk.Middleware {
 				} else {
 					outcome = callOutcome(call, result, err)
 				}
-				if !attributed {
+				if !recorded {
 					return
 				}
 				ev := activity.Event{Attribution: attribution, Action: call.Action(), Outcome: outcome}

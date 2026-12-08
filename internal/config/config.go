@@ -124,6 +124,7 @@ type Config struct {
 	RateLimitPreviewRule        int            // ECONUMO_RATE_LIMIT_PREVIEW_RULE: rule previews per user (fired from a typing debounce; every request counts)
 	RateLimitWindow             time.Duration  // ECONUMO_RATE_LIMIT_WINDOW: sliding window (Go duration)
 	RateLimitIP                 int            // ECONUMO_RATE_LIMIT_IP: per-endpoint cap per minute per client IP
+	RateLimitApp                int            // ECONUMO_RATE_LIMIT_APP: requests per minute per OAuth grant; 0 = off
 	ClientIPHeader              string         // ECONUMO_CLIENT_IP_HEADER: header trusted proxies put the client IP in
 	ClientIPTrustedProxies      []netip.Prefix // ECONUMO_CLIENT_IP_TRUSTED_PROXIES: peers whose header is believed
 
@@ -459,6 +460,7 @@ func Load() (Config, error) {
 		{&c.RateLimitSync, "ECONUMO_RATE_LIMIT_SYNC", 10},
 		{&c.RateLimitPreviewRule, "ECONUMO_RATE_LIMIT_PREVIEW_RULE", 120},
 		{&c.RateLimitIP, "ECONUMO_RATE_LIMIT_IP", 60},
+		{&c.RateLimitApp, "ECONUMO_RATE_LIMIT_APP", 300},
 	} {
 		n, err := getIntStrict(p.key, p.def)
 		if err != nil {

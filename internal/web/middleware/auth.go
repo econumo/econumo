@@ -61,6 +61,13 @@ type StoredLanguageResolver interface {
 	StoredLanguage(ctx context.Context, userID vo.Id) string
 }
 
+// GrantCeiling is an optional capability of the wired TokenAuthenticator: it
+// spends one unit of an OAuth grant's request ceiling and returns the 429
+// error (with Retry-After) once the grant is over it.
+type GrantCeiling interface {
+	ReserveGrant(grantID vo.Id) error
+}
+
 // ctxKeyUserID is the context key under which the authenticated user id is
 // stored. It is distinct from the iota-based keys in middleware.go (a separate
 // unexported type) so the two key spaces cannot collide.
@@ -206,9 +213,24 @@ func AuthWith(authn TokenAuthenticator, opts AuthOptions) Middleware {
 			}
 			entry := activity.FromContext(r.Context())
 			if p.GrantID != nil && p.ClientID != nil {
+				var reserve func() error
+				if c, ok := authn.(GrantCeiling); ok {
+					grantID := *p.GrantID
+					reserve = func() error { return c.ReserveGrant(grantID) }
+				}
 				entry.Attribute(activity.Attribution{
 					UserID: p.UserID, ClientID: *p.ClientID, GrantID: *p.GrantID, AppName: p.AppName,
-				}, nil)
+				}, reserve)
+				// Reserved before every refusal below, so a grant's refused
+				// requests spend its ceiling too. Called here, not through the
+				// entry, which is absent when nothing records activity.
+				if reserve != nil {
+					if err := reserve(); err != nil {
+						entry.MarkOverCeiling()
+						httpx.WriteError(r.Context(), w, err)
+						return
+					}
+				}
 			}
 			// Allowlist, not a denylist: full anywhere; ingest only under
 			// IngestPathPrefix; mcp only on /mcp while OAuth is enabled; read only on

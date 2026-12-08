@@ -15,14 +15,24 @@ type GrantAppResolver interface {
 	GrantApp(ctx context.Context, grantID vo.Id) (model.GrantApp, error)
 }
 
-// oauthScopeGate stops admitting already-issued read and write tokens once the
-// OAuth server is turned off, as AllowMCPScope does for mcp tokens, and fills
-// in the client and app origin of a grant's token. It wraps the authenticator
-// because the app routes live behind each feature's own middleware.Auth.
+// GrantLimiter counts one request of a grant; *ratelimit.Limiter satisfies it.
+type GrantLimiter interface {
+	Reserve(scope, key string) error
+}
+
+// GrantCeilingScope is the ceiling's limiter scope, keyed by grant id.
+const GrantCeilingScope = "app-grant"
+
+// oauthScopeGate stops admitting already-issued OAuth tokens (mcp, read and
+// write) once the OAuth server is turned off, fills in the client and app
+// origin of a grant's token, and offers the grant's request ceiling. It wraps
+// the authenticator because the app routes live behind each feature's own
+// middleware.Auth.
 type oauthScopeGate struct {
 	inner   middleware.TokenAuthenticator
 	enabled bool
 	apps    GrantAppResolver
+	ceiling GrantLimiter
 }
 
 type oauthScopeGateWithLanguage struct {
@@ -31,12 +41,12 @@ type oauthScopeGateWithLanguage struct {
 }
 
 // NewOAuthScopeGate panics without apps: a gate that cannot resolve grants
-// would admit an app's token from any Origin.
-func NewOAuthScopeGate(inner middleware.TokenAuthenticator, enabled bool, apps GrantAppResolver) middleware.TokenAuthenticator {
+// would admit an app's token from any Origin. A nil ceiling refuses nothing.
+func NewOAuthScopeGate(inner middleware.TokenAuthenticator, enabled bool, apps GrantAppResolver, ceiling GrantLimiter) middleware.TokenAuthenticator {
 	if apps == nil {
 		panic("server: NewOAuthScopeGate needs a GrantAppResolver")
 	}
-	g := oauthScopeGate{inner: inner, enabled: enabled, apps: apps}
+	g := oauthScopeGate{inner: inner, enabled: enabled, apps: apps, ceiling: ceiling}
 	if lr, ok := inner.(middleware.StoredLanguageResolver); ok {
 		return &oauthScopeGateWithLanguage{oauthScopeGate: g, lang: lr}
 	}
@@ -48,7 +58,7 @@ func (g *oauthScopeGate) Authenticate(ctx context.Context, token string) (model.
 	if err != nil {
 		return p, err
 	}
-	if (p.Scope == model.TokenScopeRead || p.Scope == model.TokenScopeWrite) && !g.enabled {
+	if (p.Scope == model.TokenScopeMCP || p.Scope == model.TokenScopeRead || p.Scope == model.TokenScopeWrite) && !g.enabled {
 		return model.Principal{}, errs.NewUnauthorized("Invalid access token")
 	}
 	if p.GrantID == nil {
@@ -65,6 +75,13 @@ func (g *oauthScopeGate) Authenticate(ctx context.Context, token string) (model.
 	}
 	p.ClientID, p.AppOrigin, p.AppName = &app.ClientID, app.AppOrigin, app.Name
 	return p, nil
+}
+
+func (g *oauthScopeGate) ReserveGrant(grantID vo.Id) error {
+	if g.ceiling == nil {
+		return nil
+	}
+	return g.ceiling.Reserve(GrantCeilingScope, grantID.String())
 }
 
 func (g *oauthScopeGateWithLanguage) StoredLanguage(ctx context.Context, userID vo.Id) string {
