@@ -669,6 +669,9 @@ navigation (single-pane vs sidebar).
       now; account page shows it.
 - [ ] Edit account: rename, change icon; balance edit creates a correction to
       match the new balance.
+- [ ] 📱 Opening an existing account's settings on a phone focuses no field: the
+      keyboard stays down until a field is tapped. A new account still opens with
+      the cursor in Name.
 - [ ] 📱 Account dialog (new and edit): a Type select after Currency offers Not set,
       Checking, Savings, Credit card (a new account starts on Not set); the Type card is
       as tall as the Currency card, on a desktop and on a phone. Checking shows an
