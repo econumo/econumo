@@ -23,6 +23,8 @@ export interface EconumoTokens {
   expires_in: number
   token_type: string
   scope: string
+  /** The issuer the tokens were issued by; send them to no other origin. */
+  issuer: string
 }
 
 export interface EconumoFrame {
@@ -45,9 +47,11 @@ export interface EconumoFrame {
   /**
    * Waits for init, posts the launcher message (this tab, at once) and stores the text
    * with set-app-launcher using the app's own access token (every device, on the shell's
-   * next list refresh). Rejects with Error('http_<status>') when the server refuses it.
+   * next list refresh). Rejects with Error('issuer_mismatch'), sending nothing, when the
+   * tokens were issued by another instance than the one framing the app now, and with
+   * Error('http_<status>') when the server refuses the text.
    */
-  setLauncherText(token: string, text: string): Promise<void>
+  setLauncherText(tokens: Pick<EconumoTokens, 'issuer' | 'access_token'>, text: string): Promise<void>
   on(type: 'route' | 'theme' | 'language', fn: (value: string) => void): () => void
 }
 

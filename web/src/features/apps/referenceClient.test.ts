@@ -216,7 +216,7 @@ describe('connectEconumoFrame', () => {
     const f = fakeFrame()
     const fetch = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => new Response(JSON.stringify({ success: true, message: '', data: {} }), { status: 200 }))
     const frame = connectEconumoFrame({ window: f.window, trustedIssuers: [ISSUER], fetch })
-    const done = frame.setLauncherText('eco_oat_a', '3 due')
+    const done = frame.setLauncherText({ issuer: ISSUER, access_token: 'eco_oat_a' }, '3 due')
     expect(fetch).not.toHaveBeenCalled()
     f.send(INIT)
     await done
@@ -232,12 +232,23 @@ describe('connectEconumoFrame', () => {
     expect(JSON.parse(String(init!.body))).toEqual({ text: '3 due' })
   })
 
+  test('setLauncherText sends nothing when the tokens were issued by another instance than the one framing the app', async () => {
+    const f = fakeFrame()
+    const fetch = vi.fn(async () => new Response('{}', { status: 200 }))
+    const frame = connectEconumoFrame({ window: f.window, trustedIssuers: 'any', fetch })
+    f.send({ ...INIT, issuer: 'https://b.test' }, 'https://b.test')
+    await frame.init
+    await expect(frame.setLauncherText({ issuer: ISSUER, access_token: 'eco_oat_a' }, '3 due')).rejects.toThrow('issuer_mismatch')
+    expect(fetch).not.toHaveBeenCalled()
+    expect(f.postedOfType('launcher')).toHaveLength(0)
+  })
+
   test('setLauncherText rejects with the status when the server refuses the text', async () => {
     const f = fakeFrame()
     const fetch = vi.fn(async () => new Response(JSON.stringify({ success: false, message: 'Too long', code: 400, errors: {} }), { status: 400 }))
     const frame = connectEconumoFrame({ window: f.window, trustedIssuers: [ISSUER], fetch })
     f.send(INIT)
-    await expect(frame.setLauncherText('eco_oat_a', 'x'.repeat(41))).rejects.toMatchObject({ message: 'http_400', description: 'Too long' })
+    await expect(frame.setLauncherText({ issuer: ISSUER, access_token: 'eco_oat_a' }, 'x'.repeat(41))).rejects.toMatchObject({ message: 'http_400', description: 'Too long' })
   })
 
   test('nothing but ready is posted before init', async () => {
@@ -392,7 +403,7 @@ describe('token calls', () => {
       { issuer: ISSUER, clientId: 'client-1', code: 'the-code', verifier: 'v'.repeat(43), redirectUri: APP_ORIGIN },
       { fetch },
     )
-    expect(tokens).toEqual(TOKENS)
+    expect(tokens).toEqual({ ...TOKENS, issuer: ISSUER })
     const [url, maybeInit] = fetch.mock.calls[0]
     const init = maybeInit!
     expect(url).toBe('https://e.test/oauth/token')
@@ -431,7 +442,9 @@ describe('token calls', () => {
 
   test('refreshTokens posts grant_type=refresh_token with refresh_token and client_id', async () => {
     const fetch = fakeFetch(TOKENS)
-    await refreshTokens({ issuer: ISSUER, clientId: 'client-1', refreshToken: 'r0' }, { fetch, clientSecret: 's3' })
+    const tokens = await refreshTokens({ issuer: ISSUER, clientId: 'client-1', refreshToken: 'r0' }, { fetch, clientSecret: 's3' })
+    expect(tokens.issuer).toBe(ISSUER)
+    expect(fetch.mock.calls[0][0]).toBe('https://e.test/oauth/token')
     const [url, maybeInit] = fetch.mock.calls[0]
     const init = maybeInit!
     expect(url).toBe('https://e.test/oauth/token')

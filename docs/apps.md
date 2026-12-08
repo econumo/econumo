@@ -245,6 +245,10 @@ grant_type=authorization_code&code=…&redirect_uri=<your origin>&client_id=<ini
   revoked. Connected apps shows an embedded app as one card whatever the number.
 - Keep tokens in memory or on your server. Never put them, the code or the verifier in the
   frame's URL.
+- Store tokens keyed by the issuer that issued them and send them only to that issuer:
+  another instance may frame the app later, and the issuer in its `init` is not the one
+  your stored tokens belong to. `exchangeCode` and `refreshTokens` return the `issuer` with
+  the tokens.
 - Tokens stop working (401) when the user uninstalls the app, revokes it under Connected
   apps, resets their password, or must approve a changed manifest. Call `authorize()`
   again: it gets a code only while the app is approved, and otherwise the shell shows the
@@ -289,8 +293,10 @@ Text under the app's sidebar entry, at most 40 characters of plain text:
 - Text stored with `set-app-launcher` reaches a tab that is already open on the shell's next
   list refresh (up to a minute) or on reload; send the `launcher` message as well to change
   the current tab at once.
-- The reference client's `frame.setLauncherText(accessToken, text)` does both: the message
-  for this tab at once, and `set-app-launcher` for every device.
+- The reference client's `frame.setLauncherText(tokens, text)` does both: the message
+  for this tab at once, and `set-app-launcher` for every device. It takes the result of
+  `exchangeCode`/`refreshTokens`, which carries the `issuer`, and sends nothing (rejecting
+  with `issuer_mismatch`) when the instance framing the app now is not that issuer.
 
 ## Installing
 
@@ -366,6 +372,8 @@ the API answers 429.
       credentials, redirects refused; on a server, refuse private addresses when calling an
       issuer.
 - [ ] Keep tokens in memory or on your server; rotate refresh tokens and never replay one.
+- [ ] Store tokens keyed by their issuer and send them to no other origin, whatever a later
+      `init` names.
 
 One limit the shell cannot close: if the app navigates its frame to a new document after it
 asked for a code and before the code arrives, the code may be delivered to the new
@@ -393,7 +401,7 @@ A browser-only app on one instance, with the reference client next to the page:
   })
   const { data } = await res.json()
   document.querySelector('#hello').textContent = `Hello, ${data.user.name}`
-  await frame.setLauncherText(tokens.access_token, 'Ready')
+  await frame.setLauncherText(tokens, 'Ready')
 </script>
 ```
 

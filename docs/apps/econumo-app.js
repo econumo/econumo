@@ -261,8 +261,14 @@ export function connectEconumoFrame(opts = {}) {
     launcher(text) {
       send({ type: 'launcher', text })
     },
-    async setLauncherText(token, text) {
+    // A token goes only to the instance that issued it: an app framed by
+    // another instance must not hand that instance this one's token.
+    async setLauncherText(tokens, text) {
       const info = await init
+      if (!isRecord(tokens) || tokens.issuer !== info.issuer || typeof tokens.access_token !== 'string') {
+        throw new Error('issuer_mismatch')
+      }
+      const token = tokens.access_token
       send({ type: 'launcher', text })
       const doFetch = opts.fetch ?? globalThis.fetch
       const res = await doFetch(`${info.issuer}/api/v1/authserver/set-app-launcher`, {
@@ -310,12 +316,13 @@ async function tokenRequest(issuer, fields, opts) {
     err.description = isRecord(json) && typeof json.error_description === 'string' ? json.error_description : ''
     throw err
   }
-  return json
+  return { ...json, issuer }
 }
 
 /**
  * Exchanges a code from authorize() for tokens. In a browser, call it from the
- * app's own page; on a server, pass the client secret if the app has one.
+ * app's own page; on a server, pass the client secret if the app has one. The
+ * result carries the issuer: keep tokens keyed by it and send them nowhere else.
  * @param {import('./econumo-app').EconumoAuthorization} auth
  * @param {{ fetch?: typeof fetch, clientSecret?: string }} [opts]
  * @returns {Promise<import('./econumo-app').EconumoTokens>}
@@ -333,6 +340,7 @@ export function exchangeCode(auth, opts = {}) {
 /**
  * Trades a refresh token for new tokens. The refresh token rotates: keep the
  * new one, and never send an old one again (a replay revokes the connection).
+ * issuer must be the one the refresh token was issued by (the tokens' issuer).
  * @param {{ issuer: string, clientId: string, refreshToken: string }} args
  * @param {{ fetch?: typeof fetch, clientSecret?: string }} [opts]
  * @returns {Promise<import('./econumo-app').EconumoTokens>}
