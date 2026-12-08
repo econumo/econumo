@@ -2,6 +2,7 @@ package mcp_test
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -198,8 +199,7 @@ func TestTagTools_FullFlow(t *testing.T) {
 	if archived == nil {
 		t.Fatalf("list2: archived tag not found: %#v", items2)
 	}
-	isArchived, _ := archived["isArchived"].(float64)
-	if isArchived != 1 {
+	if fmt.Sprint(archived["isArchived"]) != "1" {
 		t.Fatalf("archive: expected isArchived 1, got: %#v", archived["isArchived"])
 	}
 }
