@@ -65,7 +65,7 @@ func newMux() http.Handler {
 	users := &stubUsers{byID: map[string]admin.UserRecord{
 		selfID.String(): {ID: selfID.String(), Name: "Alex", Email: "alex@example.test", AccessLevel: model.AccessLevelFull},
 	}}
-	svc := admin.NewService(users, &stubConns{ids: map[string][]vo.Id{}}, nil, nil, noDeletions{}, testClock{})
+	svc := admin.NewService(users, &stubConns{ids: map[string][]vo.Id{}}, nil, nil, nil, noDeletions{}, testClock{})
 	mux := http.NewServeMux()
 	adminapi.RegisterAdmin(adminapi.NewHandlers(svc))(mux)
 	return mux
@@ -177,7 +177,7 @@ func newDeletionHarness(t *testing.T) *deletionHarness {
 		audit:    userrepo.NewAuditRepo(db.Engine, db.TX),
 		deletion: userrepo.NewDeletionRepo(db.Engine, db.TX),
 	}
-	svc := admin.NewService(h.users, &stubConns{ids: map[string][]vo.Id{}}, nil, h.audit, h.deletion, testClock{})
+	svc := admin.NewService(h.users, &stubConns{ids: map[string][]vo.Id{}}, nil, nil, h.audit, h.deletion, testClock{})
 	mux := http.NewServeMux()
 	adminapi.RegisterAdmin(adminapi.NewHandlers(svc))(mux)
 	h.mux = mux

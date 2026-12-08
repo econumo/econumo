@@ -184,6 +184,20 @@
       },
       "currency": {
         "label": "Waluta"
+      },
+      "kind": {
+        "label": "Typ",
+        "hint_none": "Wybierz typ, aby dostosować ostrzeżenia o niskim saldzie dla tego konta.",
+        "hint_savings": "Otrzymasz ostrzeżenie, gdy nadchodzące płatności obniżyłyby saldo poniżej 0."
+      },
+      "limit": {
+        "overdraft": "Limit debetu",
+        "credit_limit": "Limit kredytowy",
+        "placeholder": "Opcjonalnie",
+        "credit_hint": "Bez limitu kredytowego ostrzeżenia o niskim saldzie dla tej karty są wyłączone.",
+        "credit_hint_set": "Otrzymasz ostrzeżenie, gdy nadchodzące płatności wyprowadziłyby saldo poza ten limit.",
+        "overdraft_hint": "Otrzymasz ostrzeżenie, gdy nadchodzące płatności obniżyłyby saldo poniżej minus tej kwoty. Pozostaw puste, aby użyć 0.",
+        "invalid": "Wpisz liczbę równą zero lub większą, np. 2000."
       }
     },
     "page": {
@@ -265,6 +279,12 @@
           "label": "Ikona"
         }
       }
+    },
+    "kind": {
+      "none": "Nie ustawiono",
+      "checking": "Konto osobiste",
+      "savings": "Konto oszczędnościowe",
+      "credit_card": "Karta kredytowa"
     }
   },
   "settings": {
@@ -895,6 +915,7 @@
       "reason_unknown": "Serwer odrzucił tę zmianę."
     },
     "sections": {
+      "low_balance": "Niskie saldo",
       "due": "Zaplanowane transakcje",
       "sharing": "Udostępnianie",
       "sync": "Problemy z synchronizacją",
@@ -903,6 +924,11 @@
       "failed_writes": "Niezapisane",
       "skipped": "Pominięte ({count})",
       "suggested_rules": "Sugerowane reguły"
+    },
+    "low_balance": {
+      "tomorrow": "Jutro",
+      "needed": "Dodaj {amount}, aby pokryć tę płatność",
+      "dismiss": "Odrzuć"
     },
     "due": {
       "overdue": "Zaległe · {date}",
@@ -3004,7 +3030,10 @@
       "name_length": "Nazwa konta musi mieć od {min} do {max} znaków.",
       "list_empty": "Lista kont jest pusta.",
       "folder_list_empty": "Lista folderów jest pusta.",
-      "folder_already_exists": "Taki folder już istnieje."
+      "folder_already_exists": "Taki folder już istnieje.",
+      "kind_invalid": "Wybierz typ konta z listy.",
+      "limit_not_allowed": "Ten typ konta nie ma debetu ani limitu kredytowego.",
+      "limit_invalid": "Wpisz liczbę równą zero lub większą, np. 2000."
     },
     "budget": {
       "name_length": "Nazwa budżetu musi mieć od {min} do {max} znaków.",
@@ -3155,6 +3184,14 @@
       "password_login_disabled": "Logowanie hasłem jest wyłączone",
       "deletion_already_marked": "Ten użytkownik jest już oznaczony do usunięcia.",
       "deletion_not_marked": "Ten użytkownik nie jest oznaczony do usunięcia."
+    },
+    "notification": {
+      "telegram_unavailable": "Telegram jest teraz niedostępny. Spróbuj ponownie później.",
+      "session_required": "Połącz Telegram z aplikacji Econumo, w której jesteś zalogowany.",
+      "pairing_not_found": "Ta prośba o połączenie wygasła. Połącz Telegram ponownie.",
+      "pairing_code_invalid": "Kod jest nieprawidłowy.",
+      "not_found": "To powiadomienie już nie istnieje.",
+      "channel_unsupported": "Ten kanał powiadomień nie jest obsługiwany."
     }
   },
   "emails": {
@@ -3213,6 +3250,66 @@
       "heading": "Potwierdź usunięcie danych",
       "body": "Użyj tego kodu, aby potwierdzić, że chcesz usunąć swoje dane w Econumo. Kod jest ważny przez 10 minut.",
       "note": "Jeśli ta prośba nie pochodzi od Ciebie, zmień hasło."
+    }
+  },
+  "notifications": {
+    "telegram": {
+      "challenge": "Twój kod Econumo: {code}. Wpisz go w Econumo, aby dokończyć łączenie.",
+      "expired": "Ten link wygasł. Otwórz Econumo, aby uzyskać nowy.",
+      "connected": "Połączono z Econumo. Powiadomienia będą przychodzić na ten czat.",
+      "help": "Ten bot wysyła powiadomienia z Econumo. Aby go połączyć, otwórz Econumo i przejdź do Ustawienia, Powiadomienia. Wyślij /stop, aby odłączyć ten czat.",
+      "stopped": "Ten czat został odłączony. Econumo nie będzie już wysyłać tu powiadomień."
+    },
+    "lowBalance": {
+      "message": "Niskie saldo na koncie {account} wkrótce.\n{name}: {amount}, termin: {date}.\nDodaj {needed}, aby pokryć tę płatność.",
+      "transfer": "Przelew",
+      "transferTo": "Przelew na {account}",
+      "payment": "Płatność",
+      "openInbox": "Otwórz skrzynkę: {url}",
+      "today": "dziś",
+      "tomorrow": "jutro",
+      "date": "{day} {month}",
+      "months": {
+        "jan": "sty",
+        "feb": "lut",
+        "mar": "mar",
+        "apr": "kwi",
+        "may": "maj",
+        "jun": "cze",
+        "jul": "lip",
+        "aug": "sie",
+        "sep": "wrz",
+        "oct": "paź",
+        "nov": "lis",
+        "dec": "gru"
+      }
+    },
+    "settings": {
+      "menu_item": "Powiadomienia",
+      "title": "Powiadomienia",
+      "about": "Econumo ostrzega, gdy na koncie zabraknie pieniędzy na nadchodzącą płatność.",
+      "range": "Wysyłaj powiadomienia od",
+      "range_from": "Początek",
+      "range_to": "Koniec",
+      "range_and": "do",
+      "range_hint": "W Twojej strefie czasowej.",
+      "what_to_notify": "O czym powiadamiać",
+      "channels": "Kanały",
+      "inbox": "Skrzynka odbiorcza",
+      "telegram": "Telegram",
+      "telegram_connect": "Połącz z Telegramem",
+      "telegram_open": "Otwórz Telegram",
+      "telegram_waiting": "Otwórz Telegram i naciśnij Start. Bot wyśle Ci kod, który wpiszesz tutaj.",
+      "telegram_code_prompt": "Wpisz kod, który Telegram wysłał do {name}",
+      "telegram_code_label": "Kod",
+      "telegram_confirm": "Potwierdź",
+      "telegram_connected": "Połączono",
+      "telegram_reconnect_needed": "Wymagane ponowne połączenie",
+      "telegram_reconnect_hint": "Bot Telegrama się zmienił. Połącz Telegram ponownie, aby dalej otrzymywać tam powiadomienia.",
+      "telegram_disconnect": "Rozłącz",
+      "telegram_disconnect_question": "Rozłączyć Telegram? Econumo przestanie wysyłać powiadomienia na ten czat.",
+      "low_balance": "Niskie saldo",
+      "low_balance_hint": "Na koncie zabraknie pieniędzy na nadchodzącą płatność"
     }
   }
 }

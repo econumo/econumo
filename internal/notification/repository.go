@@ -1,0 +1,80 @@
+package notification
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/vo"
+)
+
+const LeaseDuration = 2 * time.Minute
+
+type Repository interface {
+	ListForUser(ctx context.Context, userID vo.Id, states ...model.NotificationState) ([]*model.Notification, error)
+	Get(ctx context.Context, id vo.Id) (*model.Notification, error)
+	Insert(ctx context.Context, n *model.Notification) error
+	Save(ctx context.Context, n *model.Notification) error
+	// DeleteCandidate removes the row only while it is still a candidate.
+	DeleteCandidate(ctx context.Context, id vo.Id) error
+	// UsersWithOpenRows lists the users holding candidate or active rows.
+	UsersWithOpenRows(ctx context.Context) ([]vo.Id, error)
+	LockRow(ctx context.Context, id vo.Id) error
+	Rekey(ctx context.Context, templateID vo.Id, dueAtKey string, txID vo.Id, now time.Time) error
+	Purge(ctx context.Context, now time.Time) error
+	InsertDelivery(ctx context.Context, d model.Delivery) error
+	Deliveries(ctx context.Context, notificationID vo.Id) ([]model.Delivery, error)
+	ClaimDelivery(ctx context.Context, notificationID, destinationID vo.Id, claimID string, now, until time.Time) (bool, error)
+	FinishDelivery(ctx context.Context, d model.Delivery) error
+	// DueDeliveries lists only the given provider's deliveries, so another
+	// provider's rows never fill the batch.
+	DueDeliveries(ctx context.Context, provider string, now time.Time, limit int) ([]model.Delivery, error)
+	ExpireClaims(ctx context.Context, now time.Time) error
+	SkipPendingForDestination(ctx context.Context, destinationID vo.Id) error
+}
+
+// DestinationRepository stores verified destinations, the verifications that
+// lead to them and each sender instance's update cursor. Every method that
+// removes a destination first skips its pending deliveries.
+type DestinationRepository interface {
+	Destinations(ctx context.Context, userID vo.Id, provider string) ([]model.Destination, error)
+	// Destination answers nil when the id is gone.
+	Destination(ctx context.Context, id vo.Id) (*model.Destination, error)
+	DestinationByAddress(ctx context.Context, provider, senderInstanceID, address string) (*model.Destination, error)
+	// ConnectDestination removes the displaced destinations and every
+	// destination of the same provider and address (whatever its sender
+	// instance or user), then inserts d, all in one transaction.
+	ConnectDestination(ctx context.Context, d model.Destination, displaced []vo.Id) error
+	RemoveDestination(ctx context.Context, id vo.Id) error
+	// PutVerification replaces the user's verification of the same provider
+	// and stage only.
+	PutVerification(ctx context.Context, v model.Verification) error
+	Verification(ctx context.Context, userID vo.Id, provider string, stage model.VerificationStage) (*model.Verification, error)
+	ConsumeToken(ctx context.Context, provider, secretHash string, now time.Time) (userID vo.Id, generation int64, ok bool, err error)
+	DeleteVerification(ctx context.Context, v model.Verification) error
+	BumpChallengeAttempts(ctx context.Context, v model.Verification) (int, error)
+	DeleteChallengesForAddress(ctx context.Context, provider, senderInstanceID, address string) error
+	Cursor(ctx context.Context, provider, senderInstanceID string) (offset int64, updatedAt time.Time, err error)
+	SetCursor(ctx context.Context, provider, senderInstanceID string, offset int64, now time.Time) error
+	ClearCursor(ctx context.Context, provider, senderInstanceID string) error
+	// RevokeUser skips the pending deliveries of all the user's destinations
+	// and deletes those destinations and every verification of the user.
+	RevokeUser(ctx context.Context, userID vo.Id) error
+}
+
+type Lease interface {
+	Acquire(ctx context.Context, owner string, now time.Time) (generation int64, ok bool, err error)
+	Renew(ctx context.Context, owner string, generation int64, now time.Time) (bool, error)
+	// Release expires the lease at once if owner still holds this generation.
+	Release(ctx context.Context, owner string, generation int64) error
+	// Fence runs inside the caller's write transaction and holds the lease row
+	// until COMMIT, so a takeover cannot land between the check and the writes.
+	Fence(ctx context.Context, owner string, generation int64, now time.Time) error
+}
+
+var ErrLeaseLost = errors.New("notification worker lease lost")
+
+// ErrClaimLost: the delivery was re-claimed after this claim expired, so this
+// sender's outcome is not recorded.
+var ErrClaimLost = errors.New("notification delivery claim lost")

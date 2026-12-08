@@ -32,6 +32,7 @@ import (
 	"strings"
 
 	"github.com/econumo/econumo/internal/config"
+	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/web/middleware"
 	"github.com/econumo/econumo/internal/web/spa"
 	"github.com/econumo/econumo/web"
@@ -119,6 +120,11 @@ type Deps struct {
 	// does not restore what an older build cached. Nothing compares it as a
 	// version.
 	SPAVersionRef string
+
+	// SPAAnalytics is merged as PRODUCT_ANALYTICS: whether this build may send product
+	// analytics (version.AnalyticsEnabled, stamped at link time). Always
+	// emitted, so an unstamped build switches the SPA's analytics off.
+	SPAAnalytics bool
 
 	// MCPURL is merged into the served econumo-config.js as MCP_URL: the
 	// address MCP clients connect to (authserver ResourceURL), or "" when the
@@ -241,7 +247,12 @@ func New(deps Deps) http.Handler {
 		desktopMCPURL = "http://127.0.0.1:" + strings.TrimPrefix(deps.Cfg.Port, ":") + "/mcp"
 		desktopExecutable = deps.Cfg.DesktopExecutable
 	}
+	accountKinds := make([]map[string]any, 0, len(model.AccountKinds()))
+	for _, k := range model.AccountKinds() {
+		accountKinds = append(accountKinds, map[string]any{"key": string(k.Key), "limit": k.TakesLimit})
+	}
 	overrides := map[string]any{
+		"ACCOUNT_KINDS": accountKinds,
 		// Whether an AI provider is configured for the client integration.
 		"AI_ENABLED":           deps.Cfg.AIEnabled,
 		"AI_DECISIONS_ENABLED": deps.Cfg.AIDecisionsEnabled,
@@ -277,6 +288,9 @@ func New(deps Deps) http.Handler {
 		"VERSION":       version,
 		"VERSION_LABEL": versionLabel,
 		"VERSION_REF":   deps.SPAVersionRef,
+		// Not ANALYTICS: that key belonged to the deprecated ECONUMO_ANALYTICS
+		// and stays absent.
+		"PRODUCT_ANALYTICS": deps.SPAAnalytics,
 		// The matcher thresholds the import queue uses client-side to group
 		// cross-provider duplicates. Stage 2 ships one provider, so the SPA only
 		// types the key today; serving the value now means stage 3 needs no

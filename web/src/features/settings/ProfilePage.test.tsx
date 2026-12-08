@@ -449,6 +449,18 @@ it('offline the name reads as plain text in its card: read-only, no grey bar beh
   expect(nameInput.className).toContain('dark:disabled:bg-transparent')
 })
 
+describe('Notifications row', () => {
+  it('sits in Preferences, before the Security group', async () => {
+    signIn('u1')
+    renderPage()
+    const row = await screen.findByRole('link', { name: 'Notifications' })
+    expect(row).toHaveAttribute('href', '/settings/profile/notifications')
+    const security = screen.getByText('Security')
+    // DOCUMENT_POSITION_FOLLOWING: the Security heading comes after the row
+    expect(row.compareDocumentPosition(security) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+})
+
 describe('App lock row', () => {
   it('sits between Sessions and API tokens and says whether the lock is on', async () => {
     signIn('u1')

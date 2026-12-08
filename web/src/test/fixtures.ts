@@ -35,19 +35,19 @@ export const fixtureFolders = [
 export const fixtureAccounts = [
   {
     id: 'a1', owner: fixtureOwner, folderId: 'f1', name: 'Cash', position: 0,
-    currency: fixtureUsd, balance: '100.5', type: 1, icon: 'wallet', sharedAccess: [], transactionsRevision: 1,
+    currency: fixtureUsd, balance: '100.5', type: 0, kind: 'none', negativeLimit: null, icon: 'wallet', sharedAccess: [], transactionsRevision: 1,
   },
   {
     id: 'a2', owner: fixtureOwner, folderId: 'f2', name: 'Bank', position: 1,
-    currency: fixtureUsd, balance: '2000', type: 1, icon: 'account_balance', sharedAccess: [], transactionsRevision: 1,
+    currency: fixtureUsd, balance: '2000', type: 0, kind: 'none', negativeLimit: null, icon: 'account_balance', sharedAccess: [], transactionsRevision: 1,
   },
   {
     id: 'a3', owner: fixtureOwner, folderId: 'f2', name: 'Euro Stash', position: 2,
-    currency: fixtureEur, balance: '90', type: 1, icon: 'savings', sharedAccess: [], transactionsRevision: 1,
+    currency: fixtureEur, balance: '90', type: 0, kind: 'none', negativeLimit: null, icon: 'savings', sharedAccess: [], transactionsRevision: 1,
   },
   {
     id: 'a-hidden', owner: fixtureOwner, folderId: 'f-hidden', name: 'Under the mattress', position: 3,
-    currency: fixtureUsd, balance: '5', type: 1, icon: 'bed', sharedAccess: [], transactionsRevision: 1,
+    currency: fixtureUsd, balance: '5', type: 0, kind: 'none', negativeLimit: null, icon: 'bed', sharedAccess: [], transactionsRevision: 1,
   },
 ]
 
@@ -366,6 +366,7 @@ export function coreHandlers(overrides: Partial<Record<string, unknown>> = {}) {
     importCredentialKey: null as unknown,
     personalTokens: [] as unknown[],
     debts: [] as unknown[],
+    notifications: [] as unknown[],
     ...overrides,
   }
   return [
@@ -408,6 +409,7 @@ export function coreHandlers(overrides: Partial<Record<string, unknown>> = {}) {
     http.get('*/api/v1/import/get-run-list', () => envelope({ items: data.importRuns })),
     http.get('*/api/v1/import/get-rule-list', () => envelope({ items: data.importRules })),
     http.get('*/api/v1/import/get-suggestion-list', () => envelope({ items: data.importSuggestions })),
+    http.get('*/api/v1/notification/get-notification-list', () => envelope({ items: data.notifications })),
     http.get('*/api/v1/import/get-credential-key', () =>
       envelope(data.importCredentialKey ?? { wrappedDataKey: '', kdf: '', updatedAt: '' })),
     http.get('*/api/v1/user/get-personal-token-list', () => envelope(data.personalTokens)),

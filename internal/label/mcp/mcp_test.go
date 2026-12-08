@@ -2,6 +2,7 @@ package mcp_test
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -197,8 +198,7 @@ func TestLabelTools_FullFlow(t *testing.T) {
 	if archived == nil {
 		t.Fatalf("list2: archived label not found: %#v", items2)
 	}
-	isArchived, _ := archived["isArchived"].(float64)
-	if isArchived != 1 {
+	if fmt.Sprint(archived["isArchived"]) != "1" {
 		t.Fatalf("archive: expected isArchived 1, got: %#v", archived["isArchived"])
 	}
 
@@ -231,8 +231,7 @@ func TestLabelTools_FullFlow(t *testing.T) {
 	if unarchived == nil {
 		t.Fatalf("list3: label not found: %#v", items3)
 	}
-	isArchived2, _ := unarchived["isArchived"].(float64)
-	if isArchived2 != 0 {
+	if fmt.Sprint(unarchived["isArchived"]) != "0" {
 		t.Fatalf("unarchive: expected isArchived 0, got: %#v", unarchived["isArchived"])
 	}
 }

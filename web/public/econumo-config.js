@@ -23,9 +23,16 @@ window.econumoConfig = {
   DESKTOP_MCP_URL: '',
   DESKTOP_EXECUTABLE: '',
   FEEDBACK: true,
+  PRODUCT_ANALYTICS: false,
   ALLOW_CUSTOM_API: true,
   VERSION: null,
   VERSION_LABEL: null,
   VERSION_REF: '',
   IMPORT_MATCHER: { matchDays: 3, tipDays: 5, tipTolerancePct: 20, tokenMinLength: 3 },
+  ACCOUNT_KINDS: [
+    { key: 'none', limit: false },
+    { key: 'checking', limit: true },
+    { key: 'savings', limit: false },
+    { key: 'credit_card', limit: true },
+  ],
 };

@@ -1,0 +1,46 @@
+package api
+
+import (
+	"net/http"
+
+	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/web/apidoc"
+	"github.com/econumo/econumo/internal/web/endpoint"
+)
+
+var _ = apidoc.JsonResponseError{}
+var _ = model.NotificationSettings{}
+
+// GetSettings handles GET /api/v1/notification/get-settings (auth).
+//
+// @Summary     Get notification settings
+// @Description Returns the caller's notification settings (range: the whole hours [from, to) in the caller's timezone in which notifications are shown and sent; lowBalance: the low balance warning switch) and channels, a list whose entries all carry provider and kind ("toggle" or "link") plus the provider's own fields. The Inbox comes first: {provider: "inbox", kind: "toggle", toggleable, enabled}, enabled being whether warnings are listed in the Inbox. Then the external channel the installation offers, or that the caller still has a stored destination of (listed so it can be disconnected); others are omitted. telegram: {provider, kind: "link", available, checking, connected, reconnectNeeded, displayName, connectedAt, pending: {id, displayName, expiresAt} or null}; available is whether connecting works right now (the bot is known and no other consumer holds its updates), checking is true while that is not settled yet.
+// @Tags        Notification
+// @Produce     json
+// @Success     200 {object} apidoc.JsonResponseOk{data=model.NotificationSettings}
+// @Failure     401 {object} apidoc.JsonResponseUnauthorized
+// @Failure     500 {object} apidoc.JsonResponseException
+// @Security    Bearer
+// @Router      /api/v1/notification/get-settings [get]
+func (h *Handlers) GetSettings(w http.ResponseWriter, r *http.Request) {
+	endpoint.HandleNoBody(w, r, h.svc.GetSettings)
+}
+
+// UpdateSettings handles POST /api/v1/notification/update-settings (auth).
+// It documents no 402: the route is on the read-only allowlist.
+//
+// @Summary     Update notification settings
+// @Description Sets the notification range (whole hours in the caller's timezone: from 5-22, to 6-23, from before to), the low balance warning switch and the Inbox switch (inbox), all together; returns the refreshed settings.
+// @Tags        Notification
+// @Accept      json
+// @Produce     json
+// @Param       request body     model.UpdateNotificationSettingsRequest true "Update notification settings request"
+// @Success     200     {object} apidoc.JsonResponseOk{data=model.NotificationSettings}
+// @Failure     400     {object} apidoc.JsonResponseError
+// @Failure     401     {object} apidoc.JsonResponseUnauthorized
+// @Failure     500     {object} apidoc.JsonResponseException
+// @Security    Bearer
+// @Router      /api/v1/notification/update-settings [post]
+func (h *Handlers) UpdateSettings(w http.ResponseWriter, r *http.Request) {
+	endpoint.Handle(w, r, h.svc.UpdateSettings)
+}

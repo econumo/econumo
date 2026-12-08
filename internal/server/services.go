@@ -54,11 +54,15 @@ import (
 	operationrepo "github.com/econumo/econumo/internal/infra/operation"
 	"github.com/econumo/econumo/internal/infra/ratelimit"
 	"github.com/econumo/econumo/internal/infra/storage/backend"
+	"github.com/econumo/econumo/internal/infra/telegram"
 	applabel "github.com/econumo/econumo/internal/label"
 	handlerlabel "github.com/econumo/econumo/internal/label/api"
 	labelmcp "github.com/econumo/econumo/internal/label/mcp"
 	labelrepo "github.com/econumo/econumo/internal/label/repo"
 	"github.com/econumo/econumo/internal/model"
+	appnotification "github.com/econumo/econumo/internal/notification"
+	handlernotification "github.com/econumo/econumo/internal/notification/api"
+	notificationrepo "github.com/econumo/econumo/internal/notification/repo"
 	appoauth "github.com/econumo/econumo/internal/oauth"
 	handleroauth "github.com/econumo/econumo/internal/oauth/api"
 	oauthrepo "github.com/econumo/econumo/internal/oauth/repo"
@@ -71,6 +75,7 @@ import (
 	apprecurring "github.com/econumo/econumo/internal/recurring"
 	handlerrecurring "github.com/econumo/econumo/internal/recurring/api"
 	recurringrepo "github.com/econumo/econumo/internal/recurring/repo"
+	"github.com/econumo/econumo/internal/shared/vo"
 	appsystem "github.com/econumo/econumo/internal/system"
 	handlersystem "github.com/econumo/econumo/internal/system/api"
 	apptag "github.com/econumo/econumo/internal/tag"
@@ -93,19 +98,21 @@ import (
 	"github.com/econumo/econumo/web"
 )
 
-// Built is the wired service graph: the two HTTP edges, the rate updater and
-// the fully wired user service, which the CLI needs for a wipe. Wiper is the
+// Built is the wired service graph: the two HTTP edges, the background workers
+// (rate updater, notification worker) and the fully wired user service, which
+// the CLI needs for a wipe. Wiper is the
 // one installed on Users; it and the other services are exposed for tests
 // that drive or wrap them.
 type Built struct {
-	API          http.Handler
-	Admin        http.Handler
-	Rates        *appcurrency.RateUpdater
-	Users        *appuser.Service
-	Wiper        *UserDataWiper
-	Budgets      *appbudget.Service
-	Transactions *apptransaction.Service
-	Debts        *appdebt.Service
+	API           http.Handler
+	Admin         http.Handler
+	Rates         *appcurrency.RateUpdater
+	Notifications *appnotification.Worker
+	Users         *appuser.Service
+	Wiper         *UserDataWiper
+	Budgets       *appbudget.Service
+	Transactions  *apptransaction.Service
+	Debts         *appdebt.Service
 }
 
 // BuildWithServices is the one wiring shared by serve, the CLI and tests.
@@ -557,6 +564,39 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 	debtSvc.SetElements(NewDebtElements(budgetSvc))
 	debtHandlers := handlerdebt.NewHandlers(debtSvc)
 
+	telegramClient := seams.Telegram
+	if telegramClient == nil && cfg.Notify.Telegram() {
+		telegramClient = telegram.New(cfg.Notify.TelegramToken, nil, "")
+	}
+	notificationNames := NewNotificationNames(payeeRepo, categoryRepo, accountRepo, accountSvc)
+	notificationSvc := appnotification.NewService(appnotification.Deps{
+		Repo:              notificationrepo.NewRepo(cfg.DatabaseDriver, txm),
+		Destinations:      notificationrepo.NewDestinationRepo(cfg.DatabaseDriver, txm),
+		Users:             NewNotificationUsers(userSvc, userRepo),
+		Accounts:          NewNotificationAccounts(accountRepo, accountSvc, currencyLookup),
+		Transactions:      NewNotificationTransactions(transactionRepo, notificationNames),
+		Recurring:         NewNotificationRecurring(recurringRepo, accountRepo, notificationNames),
+		Tx:                txm,
+		Clock:             clk,
+		TelegramAvailable: telegramClient != nil,
+		TelegramClient:    telegramClient,
+		AppURL:            cfg.AppURL,
+	})
+	if seams.TelegramBot != nil {
+		notificationSvc.SetBot(*seams.TelegramBot)
+	}
+	userSvc.SetNotificationChannels(notificationSvc)
+	recurringSvc.SetPostedListener(NewRecurringPostedListener(notificationSvc))
+	notificationHandlers := handlernotification.NewHandlers(notificationSvc)
+	var notificationPoller *appnotification.Poller
+	if telegramClient != nil {
+		notificationPoller = appnotification.NewPoller(notificationSvc)
+	}
+	notificationWorker := appnotification.NewWorker(notificationSvc,
+		notificationrepo.NewLease(cfg.DatabaseDriver, txm), notificationPoller, clk, vo.NewId().String())
+
+	notificationWorker.SetCheckInterval(cfg.NotifyCheckInterval)
+
 	idempotencyStore := idempotency.NewStore(cfg.DatabaseDriver, txm, clk)
 	userSvc.SetDeletion(
 		userrepo.NewDeletionRepo(cfg.DatabaseDriver, txm), userrepo.NewAuditRepo(cfg.DatabaseDriver, txm),
@@ -599,6 +639,7 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 		handlerbudget.RegisterAPI(budgetHandlers, authn),
 		handlerdebt.RegisterAPI(debtHandlers, authn),
 		handleronboarding.RegisterAPI(onboardingHandlers, authn),
+		handlernotification.RegisterAPI(notificationHandlers, authn),
 		handlerbudget.RegisterReportAPI(budgetHandlers, authn),
 		importsAPI,
 		handlersystem.RegisterAPI(systemHandlers, authn),
@@ -606,7 +647,7 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 		apidoc.RegisterAPI(),
 	)
 
-	adminSvc := appadmin.NewService(NewAdminUserAccess(userSvc), connectionRepo, userRepo,
+	adminSvc := appadmin.NewService(NewAdminUserAccess(userSvc), connectionRepo, userRepo, userRepo,
 		userrepo.NewAuditRepo(cfg.DatabaseDriver, txm), userrepo.NewDeletionRepo(cfg.DatabaseDriver, txm), clk)
 	adminMux := http.NewServeMux()
 	handleradmin.RegisterAdmin(handleradmin.NewHandlers(adminSvc))(adminMux)
@@ -664,10 +705,16 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 		SPAVersion:         version.Version,
 		SPAVersionLabel:    cfg.Version,
 		SPAVersionRef:      version.Ref(),
+		SPAAnalytics:       version.AnalyticsEnabled(),
 		InstanceID:         instanceID,
 	})
-	return &Built{API: api, Admin: adminHandler, Rates: rateUpdater, Users: userSvc, Wiper: wiper,
+	return &Built{API: api, Admin: adminHandler, Rates: rateUpdater, Notifications: notificationWorker, Users: userSvc, Wiper: wiper,
 		Budgets: budgetSvc, Transactions: transactionSvc, Debts: debtSvc}, nil
+}
+
+// Workers returns the background workers serve starts.
+func (b *Built) Workers() Workers {
+	return Workers{Rates: b.Rates, Notifications: b.Notifications}
 }
 
 // DeletionConfig is the user deletion settings from cfg; the CLI shares it.

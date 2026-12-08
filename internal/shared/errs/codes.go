@@ -33,6 +33,9 @@ const (
 	CodeAccountListEmpty           = "account.list_empty"
 	CodeAccountFolderListEmpty     = "account.folder_list_empty"
 	CodeAccountFolderAlreadyExists = "account.folder_already_exists"
+	CodeAccountKindInvalid         = "account.kind_invalid"
+	CodeAccountLimitNotAllowed     = "account.limit_not_allowed"
+	CodeAccountLimitInvalid        = "account.limit_invalid"
 
 	CodeBudgetNameLength                = "budget.name_length"
 	CodeBudgetEnvelopeNameLength        = "budget.envelope_name_length"
@@ -167,6 +170,13 @@ const (
 	CodeAuthServerRedirectMismatch = "authserver.redirect_uri_mismatch"
 	CodeAuthServerGrantNotFound    = "authserver.grant_not_found"
 	CodeAuthServerAppNotYours      = "authserver.app_not_yours"
+
+	CodeNotificationTelegramUnavailable = "notification.telegram_unavailable"
+	CodeNotificationSessionRequired     = "notification.session_required"
+	CodeNotificationPairingNotFound     = "notification.pairing_not_found"
+	CodeNotificationPairingCodeInvalid  = "notification.pairing_code_invalid"
+	CodeNotificationNotFound            = "notification.not_found"
+	CodeNotificationChannelUnsupported  = "notification.channel_unsupported"
 )
 
 var AllCodes = []string{
@@ -194,6 +204,9 @@ var AllCodes = []string{
 	CodeAccountListEmpty,
 	CodeAccountFolderListEmpty,
 	CodeAccountFolderAlreadyExists,
+	CodeAccountKindInvalid,
+	CodeAccountLimitNotAllowed,
+	CodeAccountLimitInvalid,
 
 	CodeBudgetNameLength,
 	CodeBudgetEnvelopeNameLength,
@@ -328,4 +341,11 @@ var AllCodes = []string{
 	CodeDebtConflictsWithRateChange,
 	CodeDebtNoFixedPayments,
 	CodeDebtElementCurrency,
+
+	CodeNotificationTelegramUnavailable,
+	CodeNotificationSessionRequired,
+	CodeNotificationPairingNotFound,
+	CodeNotificationPairingCodeInvalid,
+	CodeNotificationNotFound,
+	CodeNotificationChannelUnsupported,
 }

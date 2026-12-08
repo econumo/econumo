@@ -57,6 +57,7 @@ type (
 	emailLookupParams     = sqlitegen.GetUserByEmailParams
 	userEmailRow          = sqlitegen.ListUserEmailsOldestFirstRow
 	affiliateRow          = sqlitegen.ListAffiliateUsersRow
+	marketingRow          = sqlitegen.ListMarketingUsersRow
 	setEmailParams        = sqlitegen.SetUserEmailParams
 )
 
@@ -68,6 +69,7 @@ type querier interface {
 	GetUserIDByExactEmail(ctx context.Context, db backend.DBTX, email string) (string, error)
 	SetUserEmail(ctx context.Context, db backend.DBTX, p setEmailParams) error
 	ListUserIDs(ctx context.Context, db backend.DBTX) ([]string, error)
+	ListActiveUserIDsWithWritableAccounts(ctx context.Context, db backend.DBTX) ([]string, error)
 	ListActiveUserIDs(ctx context.Context, db backend.DBTX) ([]string, error)
 	ListConnectableUserIDs(ctx context.Context, db backend.DBTX) ([]string, error)
 	ListUserIDsMissingOption(ctx context.Context, db backend.DBTX, name string) ([]string, error)
@@ -83,6 +85,7 @@ type querier interface {
 	UpsertUserOption(ctx context.Context, db backend.DBTX, p optionParams) error
 	ClearUserOptionIfValue(ctx context.Context, db backend.DBTX, p clearOptionParams) (int64, error)
 	ListAffiliateUsers(ctx context.Context, db backend.DBTX, program string, since time.Time, afterUserID string, limit int) ([]affiliateRow, error)
+	ListMarketingUsers(ctx context.Context, db backend.DBTX, afterUserID string, limit int) ([]marketingRow, error)
 	UpdateUserLanguage(ctx context.Context, db backend.DBTX, p languageParams) error
 	GetUserTimezone(ctx context.Context, db backend.DBTX, id string) (string, error)
 	UpdateUserTimezone(ctx context.Context, db backend.DBTX, p timezoneParams) error
@@ -216,6 +219,25 @@ func (r *Repo) ListConnectableUserIDs(ctx context.Context) ([]vo.Id, error) {
 }
 
 func parseIDs(raw []string, err error) ([]vo.Id, error) {
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]vo.Id, 0, len(raw))
+	for _, s := range raw {
+		id, perr := vo.ParseId(s)
+		if perr != nil {
+			return nil, perr
+		}
+		ids = append(ids, id)
+	}
+	return ids, nil
+}
+
+// ListActiveIDsWithWritableAccounts returns the active users that own a live
+// account or hold an accepted admin/user grant on one, except those whose
+// notify_low_balance option is off.
+func (r *Repo) ListActiveIDsWithWritableAccounts(ctx context.Context) ([]vo.Id, error) {
+	raw, err := r.q.ListActiveUserIDsWithWritableAccounts(ctx, r.db(ctx))
 	if err != nil {
 		return nil, err
 	}

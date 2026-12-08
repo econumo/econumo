@@ -14,13 +14,14 @@ type Service struct {
 	users      UserLookup
 	conns      ConnectionLookup
 	affiliates AffiliateLister
+	marketing  MarketingLister
 	deleted    DeletedUserLister
 	deletions  DeletionStateReader
 	clock      port.Clock
 }
 
-func NewService(users UserLookup, conns ConnectionLookup, affiliates AffiliateLister, deleted DeletedUserLister, deletions DeletionStateReader, clk port.Clock) *Service {
-	return &Service{users: users, conns: conns, affiliates: affiliates, deleted: deleted, deletions: deletions, clock: clk}
+func NewService(users UserLookup, conns ConnectionLookup, affiliates AffiliateLister, marketing MarketingLister, deleted DeletedUserLister, deletions DeletionStateReader, clk port.Clock) *Service {
+	return &Service{users: users, conns: conns, affiliates: affiliates, marketing: marketing, deleted: deleted, deletions: deletions, clock: clk}
 }
 
 // view reads the deletion mark separately from the record; a NotFound means

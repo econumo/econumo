@@ -11,5 +11,6 @@ func RegisterAdmin(h *Handlers) func(mux *http.ServeMux) {
 		mux.HandleFunc("GET /admin/user-context", h.UserContext)
 		mux.HandleFunc("GET /admin/affiliate-users", h.AffiliateUsers)
 		mux.HandleFunc("GET /admin/deleted-users", h.DeletedUsers)
+		mux.HandleFunc("GET /admin/marketing-users", h.MarketingUsers)
 	}
 }

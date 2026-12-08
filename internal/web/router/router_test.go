@@ -223,8 +223,9 @@ func TestRuntimeConfigOverrides(t *testing.T) {
 	// The document is now generated ENTIRELY by the router (no merge against
 	// the dist file), so every key is present: the ones explicitly set above,
 	// plus every other key at its default (LILTAG_CONFIG_URL, LILTAG_CACHE_TTL,
-	// INSTANCE_ID, VERSION, VERSION_LABEL, VERSION_REF, IMPORT_MATCHER).
-	want := `window.econumoConfig = {"AI_DECISIONS_ENABLED":false,"AI_ENABLED":false,"ALLOW_CUSTOM_API":false,"ALLOW_REGISTRATION":false,"APP_MODE":"server","BILLING_URL":"https://pay.example.test/cloud/","DESKTOP_EXECUTABLE":"","DESKTOP_MCP_URL":"","FEEDBACK":true,"IMPORT_APPLE_WALLET":true,"IMPORT_MATCHER":{"matchDays":0,"tipDays":0,"tipTolerancePct":0,"tokenMinLength":0},"IMPORT_SIMPLEFIN":true,"INSTANCE_ID":"","LILTAG_CACHE_TTL":0,"LILTAG_CONFIG_URL":"/liltag-config.json","MCP_URL":"https://econumo.example.test/mcp","PASSWORD_LOGIN":true,"USER_DELETION_DAYS":30,"VERSION":null,"VERSION_LABEL":null,"VERSION_REF":""};`
+	// INSTANCE_ID, VERSION, VERSION_LABEL, VERSION_REF, PRODUCT_ANALYTICS, IMPORT_MATCHER,
+	// ACCOUNT_KINDS).
+	want := `window.econumoConfig = {"ACCOUNT_KINDS":[{"key":"none","limit":false},{"key":"checking","limit":true},{"key":"savings","limit":false},{"key":"credit_card","limit":true}],"AI_DECISIONS_ENABLED":false,"AI_ENABLED":false,"ALLOW_CUSTOM_API":false,"ALLOW_REGISTRATION":false,"APP_MODE":"server","BILLING_URL":"https://pay.example.test/cloud/","DESKTOP_EXECUTABLE":"","DESKTOP_MCP_URL":"","FEEDBACK":true,"IMPORT_APPLE_WALLET":true,"IMPORT_MATCHER":{"matchDays":0,"tipDays":0,"tipTolerancePct":0,"tokenMinLength":0},"IMPORT_SIMPLEFIN":true,"INSTANCE_ID":"","LILTAG_CACHE_TTL":0,"LILTAG_CONFIG_URL":"/liltag-config.json","MCP_URL":"https://econumo.example.test/mcp","PASSWORD_LOGIN":true,"PRODUCT_ANALYTICS":false,"USER_DELETION_DAYS":30,"VERSION":null,"VERSION_LABEL":null,"VERSION_REF":""};`
 	if !strings.Contains(body, want) {
 		t.Fatalf("config body missing %q:\n%s", want, body)
 	}
@@ -302,6 +303,7 @@ func TestRuntimeConfigOverrides_UnsetKeysGetDefaults(t *testing.T) {
 		`"PASSWORD_LOGIN":true`,
 		`"FEEDBACK":true`,
 		`"IMPORT_SIMPLEFIN":true`,
+		`"PRODUCT_ANALYTICS":false`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("default %q missing:\n%s", want, body)
@@ -428,6 +430,21 @@ func TestRuntimeConfigOverrides_VersionLabelIsIndependentOfVersion(t *testing.T)
 		if !strings.Contains(body, want) {
 			t.Fatalf("config body missing %q:\n%s", want, body)
 		}
+	}
+}
+
+func TestRuntimeConfigOverrides_AnalyticsFollowsTheBuildFlag(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "econumo-config.js"), []byte("window.econumoConfig={};"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(router.New(router.Deps{SPA: os.DirFS(dir), SPAAnalytics: true}))
+	t.Cleanup(srv.Close)
+
+	resp := get(t, srv, http.MethodGet, "/econumo-config.js")
+	defer resp.Body.Close()
+	if body := readBody(t, resp); !strings.Contains(body, `"PRODUCT_ANALYTICS":true`) {
+		t.Fatalf("config body missing PRODUCT_ANALYTICS true:\n%s", body)
 	}
 }
 

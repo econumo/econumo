@@ -2,6 +2,7 @@ package recurring
 
 import (
 	"context"
+	"time"
 
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/vo"
@@ -32,6 +33,12 @@ type TransactionCreator interface {
 	// LinkTransactionToRecurring stamps recurringID onto an existing transaction
 	// (create-from-transaction attaches the source as the series' first instance).
 	LinkTransactionToRecurring(ctx context.Context, userID, transactionID, recurringID vo.Id) error
+}
+
+// PostedListener runs inside the post's DB transaction, so an error rolls the
+// post back. dueAt is the template's scheduled date before the schedule advances.
+type PostedListener interface {
+	RecurringPosted(ctx context.Context, templateID vo.Id, dueAt time.Time, txID vo.Id) error
 }
 
 // LabelOwnership resolves the owning user for a set of label ids, for

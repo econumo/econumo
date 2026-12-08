@@ -1,0 +1,79 @@
+-- name: ListNotificationDestinationsByUser :many
+SELECT id, user_id, provider, address, sender_instance_id, display_name, data, connected_at
+FROM notification_destinations
+WHERE user_id = ? AND provider = ?
+ORDER BY connected_at, id;
+
+-- name: GetNotificationDestination :one
+SELECT id, user_id, provider, address, sender_instance_id, display_name, data, connected_at
+FROM notification_destinations
+WHERE id = ?;
+
+-- name: GetNotificationDestinationByAddress :one
+SELECT id, user_id, provider, address, sender_instance_id, display_name, data, connected_at
+FROM notification_destinations
+WHERE provider = ? AND sender_instance_id = ? AND address = ?;
+
+-- name: ListNotificationDestinationIDsByAddress :many
+-- Every sender instance and user: an address belongs to one destination.
+SELECT id FROM notification_destinations WHERE provider = ? AND address = ? ORDER BY id;
+
+-- name: InsertNotificationDestination :exec
+INSERT INTO notification_destinations (id, user_id, provider, address, sender_instance_id, display_name, data, connected_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+-- name: DeleteNotificationDestination :exec
+DELETE FROM notification_destinations WHERE id = ?;
+
+-- name: DeleteNotificationDestinationsByUser :exec
+DELETE FROM notification_destinations WHERE user_id = ?;
+
+-- name: DeleteNotificationVerificationByStage :exec
+DELETE FROM notification_verifications WHERE user_id = ? AND provider = ? AND stage = ?;
+
+-- name: InsertNotificationVerification :exec
+INSERT INTO notification_verifications (id, user_id, provider, stage, secret_hash, address, sender_instance_id, display_name, attempts, credentials_generation, expires_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- name: GetNotificationVerificationByStage :one
+SELECT id, user_id, provider, stage, secret_hash, address, sender_instance_id, display_name, attempts, credentials_generation, expires_at
+FROM notification_verifications
+WHERE user_id = ? AND provider = ? AND stage = ?;
+
+-- name: ConsumeNotificationToken :one
+DELETE FROM notification_verifications
+WHERE provider = ? AND stage = 'token' AND secret_hash = ? AND expires_at > ?
+RETURNING user_id, credentials_generation;
+
+-- name: DeleteNotificationVerification :exec
+DELETE FROM notification_verifications WHERE id = ? AND provider = ? AND stage = ?;
+
+-- name: BumpNotificationChallengeAttempts :one
+UPDATE notification_verifications SET attempts = attempts + 1
+WHERE id = ? AND provider = ? AND stage = 'challenge'
+RETURNING attempts;
+
+-- name: DeleteNotificationChallengesForAddress :exec
+DELETE FROM notification_verifications
+WHERE provider = ? AND sender_instance_id = ? AND address = ? AND stage = 'challenge';
+
+-- name: DeleteNotificationVerificationsByUser :exec
+DELETE FROM notification_verifications WHERE user_id = ?;
+
+-- name: DeleteExpiredNotificationVerifications :exec
+DELETE FROM notification_verifications WHERE expires_at <= ?;
+
+-- name: GetNotificationCursor :one
+SELECT provider, sender_instance_id, update_offset, offset_updated_at
+FROM notification_cursors
+WHERE provider = ? AND sender_instance_id = ?;
+
+-- name: PutNotificationCursor :exec
+INSERT INTO notification_cursors (provider, sender_instance_id, update_offset, offset_updated_at)
+VALUES (?, ?, ?, ?)
+ON CONFLICT (provider, sender_instance_id) DO UPDATE SET
+    update_offset = excluded.update_offset
+    , offset_updated_at = excluded.offset_updated_at;
+
+-- name: DeleteNotificationCursor :exec
+DELETE FROM notification_cursors WHERE provider = ? AND sender_instance_id = ?;

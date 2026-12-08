@@ -85,6 +85,8 @@ var intended = []change{
 		"fractional sort keys replaced stored positions; position is the index in the new order"},
 	{"v1.8.0", regexp.MustCompile(`get-user-data \$\.user\.options\[name=onboarding\]\.value$`),
 		"existing users with transactions skip the new onboarding (migration 20261110000000)"},
+	{"v1.9.0", regexp.MustCompile(`get-account-list \$\.items\[[^]]+\]\.type$`),
+		"the int account type was retired; kind replaces it"},
 }
 
 // tolerated returns the path checks a diff from release may ignore.

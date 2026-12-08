@@ -19,6 +19,7 @@ import { DeleteDataPage } from '@/features/settings/DeleteDataPage'
 import { SessionsPage } from '@/features/settings/SessionsPage'
 import { PersonalTokensPage } from '@/features/settings/PersonalTokensPage'
 import { AppLockPage } from '@/features/appLock/AppLockPage'
+import { NotificationsPage } from '@/features/notifications/NotificationsPage'
 import { LinkedAccountsPage } from '@/features/settings/LinkedAccountsPage'
 import { AccountsSettingsPage } from '@/features/accounts/AccountsSettingsPage'
 import { CategoriesPage } from '@/features/classifications/CategoriesPage'
@@ -79,6 +80,7 @@ export function createRouter() {
                 { path: '/settings/profile/sessions', element: <SessionsPage /> },
                 { path: '/settings/profile/tokens', element: <PersonalTokensPage /> },
                 { path: '/settings/profile/app-lock', element: <AppLockPage /> },
+                { path: '/settings/profile/notifications', element: <NotificationsPage /> },
                 { path: '/settings/profile/connected-apps', element: <ConnectedAppsPage /> },
                 { path: '/settings/profile/linked-accounts', element: <LinkedAccountsPage /> },
                 { path: '/settings/profile/delete-data', element: <DeleteDataPage /> },

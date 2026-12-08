@@ -4,7 +4,7 @@ import { analyticsAllowed } from './analyticsPreference'
 import { authMethods } from './analyticsAuthMethods'
 import { profileAttributes } from './analyticsProfile'
 import { storedThemePreference } from './theme'
-import { getInstanceId, getVersion, isDesktop, locale } from './config'
+import { getInstanceId, getVersion, isDesktop, isProductAnalyticsBuild, locale } from './config'
 import { hasToken } from './storage'
 
 // Collector event names derive from these via analyticsEventName(), so a
@@ -34,6 +34,10 @@ export const METRICS = {
   USER_AI_SUGGESTIONS_UPDATE: 'appUserAiSuggestionsUpdate',
   USER_AI_SETTINGS_OPEN: 'appUserAiSettingsOpen',
   USER_AI_INFO_OPEN: 'appUserAiInfoOpen',
+  NOTIFICATION_SETTINGS_UPDATE: 'appNotificationSettingsUpdated',
+  NOTIFICATION_CHANNEL_CONNECT: 'appNotificationChannelConnected',
+  NOTIFICATION_CHANNEL_DISCONNECT: 'appNotificationChannelDisconnected',
+  NOTIFICATION_DISMISS: 'appNotificationDismissed',
   CURRENCY_CREATE: 'appCurrencyCreate',
   CURRENCY_UPDATE: 'appCurrencyUpdate',
   CURRENCY_DELETE: 'appCurrencyDelete',
@@ -71,6 +75,7 @@ export const METRICS = {
   CONNECTED_APP_REVOKE: 'appConnectedAppRevoke',
   ACCOUNT_CREATE: 'appAccountCreate',
   ACCOUNT_UPDATE: 'appAccountUpdate',
+  ACCOUNT_KIND_SET: 'appAccountKindSet',
   ACCOUNT_DELETE: 'appAccountDelete',
   ACCOUNT_DECLINE_ACCESS: 'appAccountDeclineAccess',
   ACCOUNT_ORDER_LIST: 'appAccountOrderList',
@@ -172,6 +177,7 @@ export const METRICS = {
   TRANSACTION_DATE_SELECT: 'appTransactionDateSelect',
   TRANSACTION_DRAFT_RESTORE: 'appTransactionDraftRestore',
   TRANSACTION_DELETE: 'appTransactionDelete',
+  TRANSACTION_NOTE_LINK_OPEN: 'appTransactionNoteLinkOpen',
   TRANSACTION_MOVE: 'appTransactionMove',
   TRANSACTION_IMPORT: 'appTransactionImport',
   TRANSACTION_IMPORT_FAIL: 'appTransactionImportFail',
@@ -320,7 +326,8 @@ export function deploymentKind(hostname: string = currentHostname()): 'cloud' | 
 // them in its link's URL fragment — which no server ever receives — as one
 // base64url-encoded JSON value: {u: $user_id, g: $group_id, n: $group_name},
 // the group only when this instance has one. Nothing ("") when analytics is
-// off for this user or there is no user: the portal then reports nothing.
+// off for this user or this build, or there is no user: the portal then
+// reports nothing.
 //
 // Takes the raw id from the caller's user data rather than reading the
 // analytics wrapper's identity, which is only set once get-user-data has
@@ -329,7 +336,7 @@ export function deploymentKind(hostname: string = currentHostname()): 'cloud' | 
 export function billingAnalyticsFragment(userId: string | undefined, analyticsOption: string | null): string {
   // Both opt-out records: the user's own option (authoritative, from the same
   // user data) and the device mirror, so either one alone keeps it off.
-  if (!userId || analyticsOption === '0' || !analyticsAllowed()) {
+  if (!isProductAnalyticsBuild() || !userId || analyticsOption === '0' || !analyticsAllowed()) {
     return ''
   }
   const payload: Record<string, string> = { u: analyticsUserId(userId) }
@@ -347,7 +354,7 @@ export function trackEvent(metric: Metric, eventData: Record<string, unknown> = 
   if (!metric) {
     return
   }
-  if (!analyticsAllowed()) {
+  if (!isProductAnalyticsBuild() || !analyticsAllowed()) {
     return
   }
   // Nothing outside an authenticated session (login/register page views, the

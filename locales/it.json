@@ -184,6 +184,20 @@
       },
       "currency": {
         "label": "Valuta"
+      },
+      "kind": {
+        "label": "Tipo",
+        "hint_none": "Scegli un tipo per regolare gli avvisi di saldo basso di questo conto.",
+        "hint_savings": "Ricevi un avviso quando i pagamenti in arrivo porterebbero il saldo sotto 0."
+      },
+      "limit": {
+        "overdraft": "Limite di scoperto",
+        "credit_limit": "Limite di credito",
+        "placeholder": "Facoltativo",
+        "credit_hint": "Senza limite di credito, gli avvisi di saldo basso sono disattivati per questa carta.",
+        "credit_hint_set": "Ricevi un avviso quando i pagamenti in arrivo porterebbero il saldo oltre questo limite.",
+        "overdraft_hint": "Ricevi un avviso quando i pagamenti in arrivo porterebbero il saldo sotto meno questo importo. Lascia vuoto per usare 0.",
+        "invalid": "Inserisci un numero pari o superiore a zero, ad esempio 2000."
       }
     },
     "page": {
@@ -265,6 +279,12 @@
           "label": "Icona"
         }
       }
+    },
+    "kind": {
+      "none": "Non impostato",
+      "checking": "Conto corrente",
+      "savings": "Conto di risparmio",
+      "credit_card": "Carta di credito"
     }
   },
   "settings": {
@@ -895,6 +915,7 @@
       "reason_unknown": "Il server ha rifiutato questa modifica."
     },
     "sections": {
+      "low_balance": "Saldo basso",
       "due": "Transazioni programmate",
       "sharing": "Condivisioni",
       "sync": "Problemi di sincronizzazione",
@@ -903,6 +924,11 @@
       "failed_writes": "Non salvato",
       "skipped": "Saltati ({count})",
       "suggested_rules": "Regole suggerite"
+    },
+    "low_balance": {
+      "tomorrow": "Domani",
+      "needed": "Aggiungi {amount} per coprirlo",
+      "dismiss": "Ignora"
     },
     "due": {
       "overdue": "Scaduto · {date}",
@@ -3004,7 +3030,10 @@
       "name_length": "Il nome del conto deve contenere da {min} a {max} caratteri",
       "list_empty": "L'elenco dei conti è vuoto",
       "folder_list_empty": "L'elenco delle cartelle è vuoto",
-      "folder_already_exists": "La cartella esiste già."
+      "folder_already_exists": "La cartella esiste già.",
+      "kind_invalid": "Scegli un tipo di conto dall'elenco.",
+      "limit_not_allowed": "Questo tipo di conto non prevede scoperto né limite di credito.",
+      "limit_invalid": "Inserisci un numero pari o superiore a zero, ad esempio 2000."
     },
     "budget": {
       "name_length": "Il nome del budget deve contenere da {min} a {max} caratteri",
@@ -3155,6 +3184,14 @@
       "password_login_disabled": "L'accesso con password è disattivato",
       "deletion_already_marked": "Questo utente è già contrassegnato per l'eliminazione.",
       "deletion_not_marked": "Questo utente non è contrassegnato per l'eliminazione."
+    },
+    "notification": {
+      "telegram_unavailable": "Telegram non è disponibile al momento. Riprova più tardi.",
+      "session_required": "Collega Telegram dall'app Econumo in cui hai effettuato l'accesso.",
+      "pairing_not_found": "Questa richiesta di collegamento è scaduta. Collega di nuovo Telegram.",
+      "pairing_code_invalid": "Il codice non è corretto.",
+      "not_found": "Questa notifica non esiste più.",
+      "channel_unsupported": "Questo canale di notifica non è supportato."
     }
   },
   "emails": {
@@ -3213,6 +3250,66 @@
       "heading": "Conferma l'eliminazione dei tuoi dati",
       "body": "Usa questo codice per confermare che vuoi eliminare i tuoi dati Econumo. Il codice scade tra 10 minuti.",
       "note": "Se non hai richiesto questa operazione, cambia la tua password."
+    }
+  },
+  "notifications": {
+    "telegram": {
+      "challenge": "Il tuo codice Econumo: {code}. Inseriscilo in Econumo per completare il collegamento.",
+      "expired": "Questo link è scaduto. Apri Econumo per ottenerne uno nuovo.",
+      "connected": "Collegato a Econumo. Le notifiche arriveranno in questa chat.",
+      "help": "Questo bot invia le notifiche di Econumo. Per collegarlo, apri Econumo e vai su Impostazioni, Notifiche. Invia /stop per scollegare questa chat.",
+      "stopped": "Questa chat è scollegata. Econumo non invierà più notifiche qui."
+    },
+    "lowBalance": {
+      "message": "Saldo basso in arrivo su {account}.\n{name}: {amount}, in scadenza {date}.\nAggiungi {needed} per coprirlo.",
+      "transfer": "Trasferimento",
+      "transferTo": "Trasferimento su {account}",
+      "payment": "Pagamento",
+      "openInbox": "Apri la posta in arrivo: {url}",
+      "today": "oggi",
+      "tomorrow": "domani",
+      "date": "il {day} {month}",
+      "months": {
+        "jan": "gen",
+        "feb": "feb",
+        "mar": "mar",
+        "apr": "apr",
+        "may": "mag",
+        "jun": "giu",
+        "jul": "lug",
+        "aug": "ago",
+        "sep": "set",
+        "oct": "ott",
+        "nov": "nov",
+        "dec": "dic"
+      }
+    },
+    "settings": {
+      "menu_item": "Notifiche",
+      "title": "Notifiche",
+      "about": "Econumo ti avvisa quando un conto non avrà abbastanza denaro per un pagamento in arrivo.",
+      "range": "Invia notifiche tra",
+      "range_from": "Inizio",
+      "range_to": "Fine",
+      "range_and": "e",
+      "range_hint": "Nel tuo fuso orario.",
+      "what_to_notify": "Su cosa ricevere avvisi",
+      "channels": "Canali",
+      "inbox": "Posta in arrivo",
+      "telegram": "Telegram",
+      "telegram_connect": "Collega Telegram",
+      "telegram_open": "Apri Telegram",
+      "telegram_waiting": "Apri Telegram e tocca Avvia. Il bot ti invierà un codice da inserire qui.",
+      "telegram_code_prompt": "Inserisci il codice che Telegram ha inviato a {name}",
+      "telegram_code_label": "Codice",
+      "telegram_confirm": "Conferma",
+      "telegram_connected": "Collegato",
+      "telegram_reconnect_needed": "Ricollegamento necessario",
+      "telegram_reconnect_hint": "Il bot di Telegram è cambiato. Collega di nuovo Telegram per continuare a ricevere lì le notifiche.",
+      "telegram_disconnect": "Scollega",
+      "telegram_disconnect_question": "Scollegare Telegram? Econumo smetterà di inviare notifiche a questa chat.",
+      "low_balance": "Saldo basso",
+      "low_balance_hint": "Un conto non può coprire un pagamento in arrivo"
     }
   }
 }

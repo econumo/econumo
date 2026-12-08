@@ -710,6 +710,7 @@ const LEDGER_VIEWS = [
   [...queryKeys.budgetPlan, 'b1'],
   [...queryKeys.debts, 'd1'],
   [...queryKeys.budgetTransactions, 'b1'],
+  queryKeys.notifications,
 ]
 
 function seedLedgerViews(queryClient: QueryClient) {
@@ -722,14 +723,14 @@ function ledgerViewsInvalidated(queryClient: QueryClient): boolean[] {
 
 // A change made elsewhere (another device, an Apple Wallet tap and what the AI import job filled in
 // on it) reaches this page as a moved revision: the views computed from the ledger are stale too.
-it('a download of an account whose revision moved refreshes the budget, plan, debt and budget transaction views', async () => {
+it('a download of an account whose revision moved refreshes the budget, plan, debt, budget transaction and warning views', async () => {
   const { queryClient, result } = await booted()
   seedLedgerViews(queryClient)
   const moved = { ...fixtureTransactions[0], id: 't-a2', accountId: 'a2' }
   server.use(...coreHandlers({ accounts: withRevisions({ a2: 3 }), transactions: [...fixtureTransactions, moved] }))
   await act(() => queryClient.refetchQueries({ queryKey: queryKeys.accounts }))
   await waitFor(() => expect(result.current.list.data!.map((t) => t.id)).toContain('t-a2'))
-  expect(ledgerViewsInvalidated(queryClient)).toEqual([true, true, true, true])
+  expect(ledgerViewsInvalidated(queryClient)).toEqual([true, true, true, true, true])
 })
 
 it('a sync that downloads nothing, or an own write at +1, leaves the ledger views alone', async () => {
@@ -737,11 +738,11 @@ it('a sync that downloads nothing, or an own write at +1, leaves the ledger view
   seedLedgerViews(queryClient)
   await act(() => queryClient.invalidateQueries({ queryKey: queryKeys.transactions }))
   await settle()
-  expect(ledgerViewsInvalidated(queryClient)).toEqual([false, false, false, false])
+  expect(ledgerViewsInvalidated(queryClient)).toEqual([false, false, false, false, false])
   act(() => result.current.apply({ item: created, accounts: withRevisions({ a1: 2 }) }, 'add'))
   // the write itself refreshes them; the sync it triggers must not download
   seedLedgerViews(queryClient)
   await settle()
   expect(calls).toEqual(COLD)
-  expect(ledgerViewsInvalidated(queryClient)).toEqual([false, false, false, false])
+  expect(ledgerViewsInvalidated(queryClient)).toEqual([false, false, false, false, false])
 })

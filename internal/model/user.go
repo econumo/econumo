@@ -44,6 +44,12 @@ const (
 	// OptionInactivityMonths is the user's own inactivity period, in months
 	// (see InactivityMonths); absent = the server default.
 	OptionInactivityMonths = "inactivity_months"
+	// The notification settings, written together; absent or out of range
+	// reads as the default (on, on, NotifyFromDef, NotifyToDef).
+	OptionNotifyLowBalance = "notify_low_balance"
+	OptionNotifyInbox      = "notify_inbox"
+	OptionNotifyFrom       = "notify_from"
+	OptionNotifyTo         = "notify_to"
 
 	DefaultCurrency     = "USD"
 	DefaultReportPeriod = "monthly"
@@ -384,6 +390,51 @@ func (u *User) SetAISuggestions(rules, fill, icons, importFiles bool, newID func
 	u.setBoolOption(OptionAISuggestFill, fill, newID, now)
 	u.setBoolOption(OptionAISuggestIcons, icons, newID, now)
 	u.setBoolOption(OptionAIImportFiles, importFiles, newID, now)
+}
+
+// NotifySettings returns the notification settings. Each field falls back to
+// its default on its own, so one bad value does not reset the others; a range
+// whose start is not before its end reads as the default range.
+func (u *User) NotifySettings() NotifySettings {
+	s := NotifySettings{
+		LowBalance: u.optionOnByDefault(OptionNotifyLowBalance),
+		Inbox:      u.optionOnByDefault(OptionNotifyInbox),
+		From:       u.intOptionInRange(OptionNotifyFrom, NotifyFromMin, NotifyFromMax, NotifyFromDef),
+		To:         u.intOptionInRange(OptionNotifyTo, NotifyToMin, NotifyToMax, NotifyToDef),
+	}
+	if s.From >= s.To {
+		s.From, s.To = NotifyFromDef, NotifyToDef
+	}
+	return s
+}
+
+func (u *User) intOptionInRange(name string, lo, hi, def int) int {
+	o := u.Option(name)
+	if o == nil || o.Value == nil {
+		return def
+	}
+	n, err := strconv.Atoi(*o.Value)
+	if err != nil || n < lo || n > hi {
+		return def
+	}
+	return n
+}
+
+// SetNotifySettings writes the notification settings, appending the option
+// rows that are absent.
+func (u *User) SetNotifySettings(s NotifySettings, newID func() vo.Id, now time.Time) {
+	u.setBoolOption(OptionNotifyLowBalance, s.LowBalance, newID, now)
+	u.setBoolOption(OptionNotifyInbox, s.Inbox, newID, now)
+	u.setStringOption(OptionNotifyFrom, strconv.Itoa(s.From), newID, now)
+	u.setStringOption(OptionNotifyTo, strconv.Itoa(s.To), newID, now)
+}
+
+func (u *User) setStringOption(name, v string, newID func() vo.Id, now time.Time) {
+	if o := u.Option(name); o != nil {
+		o.setValue(&v, now)
+		return
+	}
+	u.Options = append(u.Options, NewUserOption(newID(), name, &v, now))
 }
 
 func (u *User) setBoolOption(name string, on bool, newID func() vo.Id, now time.Time) {

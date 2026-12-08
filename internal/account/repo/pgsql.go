@@ -55,6 +55,10 @@ func (pgsqlQuerier) UpsertAccount(ctx context.Context, db backend.DBTX, p upsert
 	return pgsqlgen.New(db).UpsertAccount(ctx, pgsqlgen.UpsertAccountParams(p))
 }
 
+func (pgsqlQuerier) UpdateAccountKind(ctx context.Context, db backend.DBTX, p updateKindP) error {
+	return pgsqlgen.New(db).UpdateAccountKind(ctx, pgsqlgen.UpdateAccountKindParams(p))
+}
+
 func (pgsqlQuerier) GetAccountOption(ctx context.Context, db backend.DBTX, p getOptionP) (optionRow, error) {
 	o, err := pgsqlgen.New(db).GetAccountOption(ctx, pgsqlgen.GetAccountOptionParams(p))
 	return optionRow(o), err
@@ -123,6 +127,18 @@ func (pgsqlBalance) ListAccountBalancesForUser(ctx context.Context, db backend.D
 	out := make([]balanceResult, len(rows))
 	for i, b := range rows {
 		out[i] = balanceResult{AccountID: b.AccountID, Balance: b.Balance}
+	}
+	return out, nil
+}
+
+func (pgsqlQuerier) ListWatchedAccounts(ctx context.Context, db backend.DBTX, userID string) ([]accountRow, error) {
+	rows, err := pgsqlgen.New(db).ListWatchedAccounts(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]accountRow, len(rows))
+	for i, a := range rows {
+		out[i] = accountRow(a)
 	}
 	return out, nil
 }

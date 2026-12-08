@@ -81,7 +81,11 @@ go-build: swagger
 # defaults to dev for local verification of the artifact shape.
 VERSION ?= dev
 COMMIT ?= $(shell git rev-parse HEAD 2>/dev/null)
-RELEASE_LDFLAGS = -s -w -X github.com/econumo/econumo/internal/version.Version=$(VERSION) -X github.com/econumo/econumo/internal/version.Commit=$(COMMIT)
+# The product-analytics stamp (internal/version): only ship-dist sets it, so
+# a plain release-binaries build sends no analytics. A plain assignment, so an
+# exported ANALYTICS_STAMP in the shell does not switch it on.
+ANALYTICS_STAMP =
+RELEASE_LDFLAGS = -s -w -X github.com/econumo/econumo/internal/version.Version=$(VERSION) -X github.com/econumo/econumo/internal/version.Commit=$(COMMIT) -X github.com/econumo/econumo/internal/version.Analytics=$(ANALYTICS_STAMP)
 
 release-binaries: swagger
 	cd web && pnpm install --frozen-lockfile && ECONUMO_VERSION=$(VERSION) ECONUMO_COMMIT=$(COMMIT) pnpm run build
@@ -100,7 +104,11 @@ ifneq ($(filter desktop-%,$(MAKECMDGOALS)),)
 DESKTOP_VERSION ?= $(shell GITHUB_REPOSITORY=econumo/econumo sh .github/scripts/latest-release.sh 2>/dev/null || echo dev)
 DESKTOP_VERSION := $(DESKTOP_VERSION)
 endif
-DESKTOP_LDFLAGS = -s -w -X github.com/econumo/econumo/internal/version.Version=$(DESKTOP_VERSION) -X github.com/econumo/econumo/internal/version.Commit=$(COMMIT)
+# The desktop-mac.yml workflow passes DESKTOP_ANALYTICS_STAMP=on: its dmg is an
+# official build and sends product analytics. desktop-run and a dmg built by
+# hand stay silent; a plain assignment, so the environment cannot set it.
+DESKTOP_ANALYTICS_STAMP =
+DESKTOP_LDFLAGS = -s -w -X github.com/econumo/econumo/internal/version.Version=$(DESKTOP_VERSION) -X github.com/econumo/econumo/internal/version.Commit=$(COMMIT) -X github.com/econumo/econumo/internal/version.Analytics=$(DESKTOP_ANALYTICS_STAMP)
 # CFBundleVersion must be numeric: vX.Y.Z loses its v, a dev build is 0.0.0.
 DESKTOP_BUNDLE_VERSION = $(if $(filter v%,$(DESKTOP_VERSION)),$(patsubst v%,%,$(DESKTOP_VERSION)),0.0.0)
 DESKTOP_APP     := dist/desktop/Econumo.app
@@ -292,7 +300,7 @@ go-lint: swagger-check
 # runs; the build pipeline uses this pinned version). `go run <pkg>@<ver>` needs
 # the module cache (network on first use).
 SWAG_VERSION := $(shell go list -m -f '{{.Version}}' github.com/swaggo/swag 2>/dev/null || echo v1.16.6)
-SWAG_INIT     = go run github.com/swaggo/swag/cmd/swag@$(SWAG_VERSION) init -g doc.go -d .,../../user,../../currency,../../account,../../category,../../tag,../../label,../../payee,../../transaction,../../connection,../../budget,../../recurring,../../system,../../imports,../../oauth,../../authserver,../../debt,../../desktop,../../onboarding,../../model --parseInternal --parseDependency
+SWAG_INIT     = go run github.com/swaggo/swag/cmd/swag@$(SWAG_VERSION) init -g doc.go -d .,../../user,../../currency,../../account,../../category,../../tag,../../label,../../payee,../../transaction,../../connection,../../budget,../../recurring,../../system,../../imports,../../oauth,../../authserver,../../debt,../../desktop,../../onboarding,../../notification,../../model --parseInternal --parseDependency
 
 # Regenerate the committed OpenAPI docs from the handler/DTO annotations. This is
 # a prerequisite of go-build / go-run / publish-dev / up so a built artifact never
@@ -348,9 +356,11 @@ test-engines:
 # test in its own schema), so every repository/integration test exercises the
 # real pgsql adapters + generated pgsql queries — the code the sqlite-only smoke
 # gate can't reach. Skips per-test when DATABASE_TEST_PGSQL_URL is unreachable.
+# Every test migrates a fresh schema, so internal/imports alone runs 4-9 minutes
+# on CI's PostgreSQL: the default 10m per-package timeout is too close.
 test-repo-pgsql:
 	CGO_ENABLED=0 DBTEST_ENGINE=pgsql DATABASE_TEST_PGSQL_URL='$(DATABASE_TEST_PGSQL_URL)' \
-		go test -tags enginecompare -count=1 $(shell go list ./internal/... | grep -vE '/sqlc/gen/|/test/enginecompare')
+		go test -tags enginecompare -count=1 -timeout 25m $(shell go list ./internal/... | grep -vE '/sqlc/gen/|/test/enginecompare')
 
 # Release upgrade suite: boots the newest patch of every minor line's published
 # linux binary on an empty database (SQLite, and PostgreSQL at
@@ -445,6 +455,12 @@ SHIP_BINARIES  := econumo-linux-amd64 econumo-linux-arm64
 SHIP_VERSION_FLAG  = $(if $(filter-out dev,$(VERSION)),--version $(VERSION))
 SHIP_CHANNELS_FLAG = $(if $(strip $(CHANNELS)),--channels $(strip $(CHANNELS)))
 
+# What ship publishes is an official build: it sends product analytics, and
+# the staged binary is booted to prove it (also binaries reused through
+# SHIP_SKIP_BUILD). The check script sits next to this Makefile, which in CI
+# is the workflow's own sparse checkout.
+SHIP_TOOLS_DIR := $(dir $(lastword $(MAKEFILE_LIST)))
+ship-dist: override ANALYTICS_STAMP = on
 ship-dist: $(if $(SHIP_SKIP_BUILD),,release-binaries)
 	$(if $(SHIP_SKIP_BUILD),,rm -rf "$(SHIP_DIST)")
 	mkdir -p "$(SHIP_DIST)"
@@ -453,6 +469,11 @@ ship-dist: $(if $(SHIP_SKIP_BUILD),,release-binaries)
 		test -f "$(SHIP_DIST)/$$f" || { echo "ship-dist: $$f missing (make release-binaries, or put it in $(SHIP_DIST)/)"; exit 1; }; \
 	done
 	cp "$(SHIP_TEMPLATES)/econumo.service" "$(SHIP_TEMPLATES)/econumo.env.example" "$(SHIP_DIST)/"
+	@if [ "$$(uname -s)-$$(uname -m)" = "Linux-x86_64" ]; then \
+		bash "$(SHIP_TOOLS_DIR).github/scripts/check-analytics-build.sh" "$(SHIP_DIST)/econumo-linux-amd64"; \
+	else \
+		echo "ship-dist: not on linux/amd64, analytics stamp not checked"; \
+	fi
 
 ship-publish:
 	@test -n "$(SHIP_VERSION_FLAG)$(SHIP_CHANNELS_FLAG)" || \

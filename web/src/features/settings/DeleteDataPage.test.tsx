@@ -1821,6 +1821,11 @@ describe('the in-flight heartbeat', () => {
       HttpResponse.json({ success: false, message: 'The confirmation code is not valid.', code: 400, errors: {} }, { status: 400 }))
     expect(await screen.findByText('The confirmation code is not valid.')).toBeInTheDocument()
     expect(localStorage.getItem(IN_FLIGHT_KEY)).toBeNull()
+    // jsdom 31 runs a focus fixup on a one-frame setInterval that clears itself once it ran;
+    // one frame is far below the 2-second heartbeat, so a leaked heartbeat still counts
+    act(() => {
+      vi.advanceTimersByTime(20)
+    })
     expect(vi.getTimerCount()).toBe(0)
   })
 

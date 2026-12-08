@@ -87,6 +87,11 @@ type Config struct {
 	Affiliates []model.AffiliateCookie // ECONUMO_AFFILIATES: program:cookie pairs, in priority order; captured on new accounts only together with BillingURL
 	AppURL     string                  // ECONUMO_URL: this instance's public URL; when set, appended as a link to every email
 
+	Notify Notify // ECONUMO_NOTIFY_URL: the one external notification channel; zero = Inbox only
+	// NotifyCheckInterval is ECONUMO_NOTIFY_CHECK_INTERVAL, how often the worker
+	// re-checks every user's accounts; zero (a hand-built Config) means the default.
+	NotifyCheckInterval time.Duration
+
 	// OAuth / OIDC provider slots (see docs/superpowers/specs/2026-09-07-oauth-login-design.md §3).
 	// A slot is enabled when every required variable is set; a partial slot fails at boot.
 	OAuthGoogleClientID     string   // ECONUMO_OAUTH_GOOGLE_CLIENT_ID
@@ -414,11 +419,20 @@ func Load() (Config, error) {
 	if v := os.Getenv("ECONUMO_URL"); v != "" {
 		u, err := url.Parse(v)
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-			return Config{}, fmt.Errorf("ECONUMO_URL: not an absolute http(s) URL: %q", v)
+			return Config{}, errors.New("ECONUMO_URL: not an absolute http(s) URL")
 		}
 		// Unlike ECONUMO_BILLING_URL this carries no signed token, so plain http
 		// stays allowed for LAN self-hosters.
 		c.AppURL = v
+	}
+
+	n, err := parseNotifyURL(os.Getenv("ECONUMO_NOTIFY_URL"))
+	if err != nil {
+		return Config{}, err
+	}
+	c.Notify = n
+	if c.NotifyCheckInterval, err = parseNotifyCheckInterval(os.Getenv("ECONUMO_NOTIFY_CHECK_INTERVAL")); err != nil {
+		return Config{}, err
 	}
 
 	if err := loadOAuth(&c); err != nil {
@@ -541,6 +555,7 @@ func parseProxyRange(v string) (netip.Prefix, error) {
 
 var (
 	clientIPHeaderRe = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+	telegramTokenRe  = regexp.MustCompile(`^[0-9]+:[A-Za-z0-9_-]+$`)
 )
 
 // loadOAuth reads the three provider slots. A slot is all-or-nothing: the

@@ -42,17 +42,18 @@ func init() {
 	// copied where they still exist and written as NULL where an out-of-order
 	// migration dropped them, and SQL cannot name a column that may be missing.
 	RegisterCommand("20261031000011", "migration:copy-access-tokens")
-	// Zeroes every deleted account (it ran at 20260817000001, now a no-op). It
-	// writes corrections with the current transaction write path, which needs
-	// the final transactions schema, so it must stay numbered above every
-	// migration that changes the tables that path writes. Zeroing never touches
-	// accounts.updated_at, so the membership seed (20260817000002) reads the
-	// same deletion times either way.
-	RegisterCommand("20261101000000", "migration:zero-deleted-accounts")
 	// A command because model.NormalizeEmail folds what SQLite's ASCII-only lower()
 	// cannot, and only Go can tell a colliding address from a free one row by row.
 	RegisterCommand("20261103000001", "migration:normalize-emails")
+	// Zeroes every deleted account (it ran at 20260817000001 and 20261101000000,
+	// both now no-ops). It reads accounts through the current repository queries
+	// and writes corrections with the current transaction write path, so it must
+	// stay numbered above every migration that changes the tables those read and
+	// write (20261208000000 added the account kind columns). Zeroing never
+	// touches accounts.updated_at, so the membership seed (20260817000002) reads
+	// the same deletion times either way.
+	RegisterCommand("20261208000001", "migration:zero-deleted-accounts")
 	// Lifetime accounts that exist when per-user inactivity periods arrive get
 	// 36 months, once. A command because each option row needs a UUIDv7 id.
-	RegisterCommand("20261201000001", "migration:seed-lifetime-inactivity")
+	RegisterCommand("20261209000001", "migration:seed-lifetime-inactivity")
 }

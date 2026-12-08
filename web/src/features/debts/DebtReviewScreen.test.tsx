@@ -164,7 +164,9 @@ it('the progress bar shows the whole loan as its track and the paid part filled'
   // a visible track on the card: the full width is every payment
   expect(bar.className).toContain('bg-foreground/15')
   // 77 of 360 filled
-  expect(bar.querySelector<HTMLElement>('[data-slot="progress-indicator"]')?.style.transform).toBe(`translateX(-${100 - (77 / 360) * 100}%)`)
+  // jsdom serializes the percentage to six significant digits, like browsers
+  const shift = bar.querySelector<HTMLElement>('[data-slot="progress-indicator"]')?.style.transform.match(/^translateX\((.+)%\)$/)?.[1]
+  expect(Number(shift)).toBeCloseTo(-(100 - (77 / 360) * 100), 3)
 })
 
 it('hides the progress bar while nothing is paid or left', async () => {

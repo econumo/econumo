@@ -47,6 +47,12 @@ type DeletionStateReader interface {
 	GetState(ctx context.Context, userID vo.Id) (model.DeletionState, error)
 }
 
+// MarketingLister pages through every user, ordered by id, for the marketing
+// contacts sync.
+type MarketingLister interface {
+	ListMarketingUsers(ctx context.Context, afterUserID string, limit int) ([]model.AdminMarketingUserRecord, error)
+}
+
 type ConnectionLookup interface {
 	ConnectedUserIDs(ctx context.Context, userID vo.Id) ([]vo.Id, error)
 }

@@ -673,6 +673,23 @@ navigation (single-pane vs sidebar).
       now; account page shows it.
 - [ ] Edit account: rename, change icon; balance edit creates a correction to
       match the new balance.
+- [ ] 📱 Account dialog (new and edit): a Type select after Currency offers Not set,
+      Checking, Savings, Credit card (a new account starts on Not set); the Type card is
+      as tall as the Currency card, on a desktop and on a phone. Checking shows an
+      optional "Overdraft limit" field with the hint "You're warned when upcoming payments
+      would take the balance below minus this amount. Leave it empty to use 0." Credit card
+      shows an optional "Credit limit" field whose hint reads "Without a credit limit, low
+      balance warnings are off for this card." while empty and "You're warned when upcoming
+      payments would take the balance past this limit." once filled; both fields carry the
+      account's currency code. Not set and Savings show no limit field but a hint under
+      Type: "Choose a type to tune low balance warnings for this account." (Not set),
+      "You're warned when upcoming payments would take the balance below 0." (Savings).
+      Saving a card with `2,000` stores 2000 (shown again on reopening); switching it to
+      Savings removes the limit; a limit of `0` is kept as 0 and differs from an empty one.
+- [ ] 📱 Account dialog: a limit of `-5`, `1-5`, `abc`, too large or with more than 8
+      decimals shows "Enter a number of zero or more, like 2000." under the field in place
+      of its hint and saves nothing; offline the Update button is disabled and Enter saves
+      nothing, also after the connection returns.
 - [ ] Create a second currency account (e.g. EUR). On a fresh self-hosted DB
       (no OER token) there are no global currencies besides USD — create a
       custom currency in Settings → Currencies first (name, code, symbol,
@@ -829,6 +846,26 @@ navigation (single-pane vs sidebar).
 - [ ] Preview dialog: read-only cards; edit/delete hidden when the caller lacks
       write access (see sharing suite); "make recurring" pre-fills the
       recurring dialog.
+- [ ] 📱 Long multi-line note with links (over 255 characters, e.g. several
+      pasted shop links on separate lines): saves on SQLite and PostgreSQL
+      alike (no Internal Server Error, nothing in the Inbox's "Not saved"),
+      and the same for a recurring payment's note. The account list shows at most two lines of it; the
+      preview's Notes card shows each line as its own paragraph with a blank
+      line between them (typed blank lines add no more), scrolls inside the card
+      when taller than about 10 lines, and shows each link shortened
+      (`amazon.ca/dp/B09HV6VS38`) as a tappable link opening the full
+      address in a new tab.
+- [ ] 📱 Notes cap (Add/Edit transaction and recurring payment): the Notes
+      field grows to about 8 lines, then scrolls inside its card; typing or
+      pasting stops at 2000 characters (a paste is cut there; an emoji counts
+      as one), and a "1800 / 2000" style counter shows from 1800 characters.
+      A new or changed note over 2000 characters sent by another client (API,
+      MCP) is refused with "This value is too long." on description; a CSV
+      import keeps the first 2000 characters of a longer note. A note already
+      longer than 2000 (saved before the cap on SQLite) stays: editing other
+      fields of that transaction or recurring payment saves, Apple Wallet /
+      SimpleFIN updates of it still apply, and posting such a recurring payment
+      keeps the first 2000 characters.
 - [ ] Future-dated transaction shows above the "today" separator and does not
       count toward "balance as of end of today" — including one dated exactly
       00:00 tomorrow (SQLite AND PostgreSQL).
@@ -4147,6 +4184,14 @@ User C sees none of it.
       "ingest" token (created via "Configure on this iPhone" or the API) is
       rejected with 401 on every non-import route and accepted on
       `import/ingest-apple-wallet-event`.
+- [ ] Analytics come only from official builds (the `edge`/`dev`/`latest` ship
+      channels and the release image): `/econumo-config.js` carries
+      `"PRODUCT_ANALYTICS":true` there, and the analytics checks below run on
+      such a build. A local build (`go run`, `make go-build`,
+      `make release-binaries`, a self-built image, the desktop app) serves
+      `"PRODUCT_ANALYTICS":false` and, signed in with analytics on in Settings,
+      loads no `twillingate.js` and sends nothing to `t.econumo.com` (DevTools →
+      Network); a billing link from such a build carries no `#a=` fragment.
 - [ ] Analytics reach the collector for signed-in sessions only (DevTools →
       Network, filter `t.econumo.com`): the login/register pages load neither
       `twillingate.js` nor send any request; after login the SDK script loads
@@ -4642,6 +4687,98 @@ and an MCP client — Claude Code (`claude mcp add --transport http econumo
 - [ ] `user:deactivate` for the account makes every connected app's next call
       fail.
 - [ ] `user:deactivate <email>` on the server: an MCP client connected as that user can no longer refresh its access.
+
+## 12b. Notifications (low balance)
+
+Settings → Profile → Preferences → Notifications (`/settings/profile/notifications`). Telegram
+items need `ECONUMO_NOTIFY_URL=telegram://<bot-token>@telegram` of a bot with no webhook (see
+`docs/telegram-setup.md`).
+
+- [ ] 📱 The page shows, top to bottom: "Send notifications between [09:00 or 9 AM, in the browser's clock style]
+      and [22:00 or 10 PM]" (time zone note under it), "What to notify about" with one
+      "Low balance" toggle ("An account can't cover an upcoming payment"), then
+      "Channels" with an Inbox toggle and the Telegram row. The intro and the
+      time zone note name no channel ("... won't have enough money for an
+      upcoming payment." / "In your time zone."). There is no look-ahead setting. The layout fits the phone without horizontal
+      scrolling.
+- [ ] 📱 The start offers 05:00-22:00; the end offers only hours after the start,
+      up to 23:00. Choosing a start at or after the end moves the end to the
+      next hour. Each change is saved at once and survives a reload.
+- [ ] Inbox toggle off: the Low balance section disappears from the Inbox and
+      the badge stops counting it (other Inbox items stay); Telegram messages
+      still arrive. Turning it back on shows the current warnings at once.
+- [ ] The Channels section shows only the channels the server lists, the
+      Inbox first: without a bot token and without a stored link the Telegram
+      row is not shown; with a stored link it is shown with Disconnect even
+      when the server cannot connect.
+- [ ] Connect shows an "Open Telegram" link; tapping it opens the bot, Start
+      makes the bot send a 6-digit code, entering it in Settings shows Connected.
+- [ ] Cancel during pairing returns to the Connect state.
+- [ ] A pairing that expired or was replaced (Connect again elsewhere) shows a
+      notice and the user can start over; 5 wrong codes drop the pairing.
+- [ ] A personal access token cannot link Telegram; a session can.
+- [ ] Disconnect removes the link; password reset, `user:change-password` and
+      `user:deactivate` also disconnect it.
+- [ ] A bot with a webhook set makes linking unavailable (no Connect offered).
+- [ ] With the Settings page open while the server restarts (or right after
+      the bot token changes, or a bot is configured for the first time), the
+      Telegram row updates by itself within about 30 seconds once the server
+      reaches the bot: Connect appears, or a link made with the old bot changes
+      to "Reconnect needed", with no reload or window switch.
+- [ ] After the bot token in `ECONUMO_NOTIFY_URL` changes to another bot, a stored link
+      shows "Reconnect needed" with the bot-changed hint, Connect Telegram and
+      Disconnect; no messages go to the old chat, and connecting again shows
+      Connected.
+- [ ] An account the user can write to that cannot cover an unposted recurring payment (or a
+      transaction entered in advance) due today or in the next 3 days gets an
+      Inbox "Low balance" warning after two checks at least 4 minutes apart (the checks run every
+      `ECONUMO_NOTIFY_CHECK_INTERVAL`, 1 h by default, so allow up to two intervals),
+      above Due, counted in the Inbox badge, with the needed amount in red.
+- [ ] Every payment after which the balance is below the account type's floor warns, with
+      what must be moved in to cover it and everything before it: a Not set account at 60
+      with payments of 70 then 20 warns for both (needs 10, then 30).
+- [ ] The floor follows the account type set in the account dialog:
+      - a Credit card with a credit limit of 2000 at -1900 and a payment of 50 does not
+        warn (-1950 is within the limit); a payment of 150 warns (needs 50);
+      - a Credit card without a credit limit never warns, however negative it goes;
+      - Checking without an overdraft warns below 0; with an overdraft of 500, at 100
+        with a payment of 550 it does not warn (-450), with 650 it warns (needs 50);
+      - Savings warns as soon as a payment takes it below 0;
+      - a Not set account already below zero before today (e.g. -1200 with a monthly 15
+        subscription) now warns on each payment (owner decision, 2026-12-07); setting it to
+        Credit card with no limit clears the warning after the next check.
+- [ ] 📱 Tapping the warning opens the account on the payment's day (or the
+      recurring editor for a recurring payment, also when tapped right after
+      the Inbox opens on a slow connection or when the recurring payment was
+      created on another device a minute ago); Dismiss removes it.
+- [ ] With Telegram connected, the warning arrives as one message (with an
+      "Open the Inbox" link only while the Inbox toggle is on) and is not
+      sent again on later checks; posting the recurring payment does not send it
+      again.
+- [ ] Topping up the account resolves the warning: it leaves the Inbox as soon
+      as the Inbox refetches (reopen it), without waiting for the next check.
+      Moving the payment more than 3 days ahead does the same;
+      editing its amount or moving it to another day within the window shows
+      the new date, amount and needed amount right away.
+- [ ] A recurring transfer whose recipient account was deleted never shows a
+      warning.
+- [ ] A warning is not promoted to the Inbox or sent before the range start
+      or at/after the range end in the user's time zone; one found outside the
+      range waits for the next start.
+- [ ] Shared account: share an account with one user as "Manage transactions"
+      (or "Full control") and with another as "View only". A payment the
+      account cannot cover warns the owner AND the write member, each in their
+      own Inbox (and Telegram, if connected) on their own range and time zone; the "View only" member gets nothing. Dismissing it as one of
+      them leaves the other's warning; the member hiding the account in a
+      hidden folder removes only their own warning. Changing the member to
+      "View only" or revoking the share removes their warning and no Telegram
+      message goes to them. A member who leaves the shared account (Decline in
+      account settings) no longer sees its warnings in the Inbox.
+- [ ] Accounts the user can only read, deleted accounts and accounts in the
+      user's hidden folders never produce a warning.
+- [ ] A readonly user can change these settings and still gets warnings.
+- [ ] Turning the Low balance toggle off stops new warnings and Telegram
+      messages.
 
 ## 13. Cross-cutting & platform
 
@@ -5264,8 +5401,10 @@ Every item applies to both shells unless marked Windows; the Windows-only ones a
 - [ ] `ECONUMO_INACTIVE_USER_MONTHS` / `ECONUMO_USER_DELETION_DAYS` set in the
       environment have no effect in the desktop app: no inactivity row, and no
       user is marked or wiped by the daily job.
-- [ ] Analytics events carry `app_mode` `desktop` there and `server` on a
-      server install.
+- [ ] The dmg built by the Desktop (macOS) workflow sends analytics: events
+      carry `app_mode` `desktop` (and `server` on a server install from an
+      official build). A local `make desktop-run` or a dmg built by hand
+      serves `"PRODUCT_ANALYTICS":false` and sends nothing to `t.econumo.com`.
 - [ ] When a newer release is published, the desktop app shows the same
       "Econumo <version> is out" sidebar notice and Settings row as a server;
       clicking it opens the release notes on econumo.com in the default

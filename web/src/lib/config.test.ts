@@ -1,4 +1,4 @@
-import { getInstanceId, backendHost, selfHosted, locale, isCustomApiAllowed, isRegistrationAllowed, getVersion, getVersionLabel, getVersionRef, getCacheBuster, getBillingUrl, getUserDeletionDays, mcpUrl, isAiDecisionsEnabled, isDesktop, isAppleWalletImportEnabled, desktopMcpUrl, desktopExecutable } from './config'
+import { getInstanceId, backendHost, selfHosted, locale, isCustomApiAllowed, isRegistrationAllowed, getVersion, getVersionLabel, getVersionRef, getCacheBuster, getBillingUrl, getUserDeletionDays, mcpUrl, isAiDecisionsEnabled, isDesktop, isAppleWalletImportEnabled, desktopMcpUrl, desktopExecutable, getAccountKinds } from './config'
 
 beforeEach(() => {
   localStorage.clear()
@@ -180,5 +180,21 @@ describe('desktop keys', () => {
     window.econumoConfig = { DESKTOP_MCP_URL: 'http://127.0.0.1:8181/mcp', DESKTOP_EXECUTABLE: '/Applications/Econumo.app/x' }
     expect(desktopMcpUrl()).toBe('http://127.0.0.1:8181/mcp')
     expect(desktopExecutable()).toBe('/Applications/Econumo.app/x')
+  })
+})
+
+describe('getAccountKinds', () => {
+  it('falls back to the four universal kinds when the server sends none', () => {
+    expect(getAccountKinds()).toEqual([
+      { key: 'none', limit: false },
+      { key: 'checking', limit: true },
+      { key: 'savings', limit: false },
+      { key: 'credit_card', limit: true },
+    ])
+  })
+
+  it('takes the server list as served', () => {
+    window.econumoConfig = { ACCOUNT_KINDS: [{ key: 'none', limit: false }, { key: 'credit_card', limit: true }] }
+    expect(getAccountKinds().map((k) => k.key)).toEqual(['none', 'credit_card'])
   })
 })

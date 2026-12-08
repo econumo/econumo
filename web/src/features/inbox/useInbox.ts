@@ -3,6 +3,7 @@ import type { AccountDto } from '@/api/dto/account'
 import type { ConnectionDto } from '@/api/dto/connection'
 import { useUnavailableOffline } from '@/lib/offlineQuery'
 import type { ImportFailedEventDto, ImportQueuedEventDto, ImportSourceDto, ImportSuggestionDto } from '@/api/dto/imports'
+import type { NotificationDto } from '@/api/dto/notification'
 import type { RecurringDto } from '@/api/dto/recurring'
 import type { Id } from '@/api/types'
 import { useAccounts, useFolders } from '@/features/accounts/queries'
@@ -10,6 +11,7 @@ import { usePendingInvites, type PendingInvite } from '@/features/connections/pe
 import { useConnections } from '@/features/connections/queries'
 import { canWriteToAccount } from '@/features/connections/shared'
 import { useImportQueue, useImportSources, useImportSuggestions } from '@/features/imports/queries'
+import { useNotificationList } from '@/features/notifications/queries'
 import { useActiveRecurring } from '@/features/recurring/queries'
 import { useFailedWrites, useStoredQueueSettled } from '@/features/pendingWrites/hooks'
 import type { PendingOp } from '@/features/pendingWrites/types'
@@ -20,6 +22,8 @@ import { isFuture } from '@/lib/datetime'
 export interface Inbox {
   /** changes made on this device that the server refused */
   failedWrites: PendingOp[]
+  /** upcoming payments an account won't cover, as the server lists them */
+  lowBalance: NotificationDto[]
   /** templates due today or earlier on an account I can post to, oldest first */
   dueRecurring: RecurringDto[]
   invites: PendingInvite[]
@@ -31,13 +35,13 @@ export interface Inbox {
   skipped: ImportQueuedEventDto[]
   /** rules the server proposes for imported transactions; none for a readonly user (who can neither accept nor dismiss them), one who opted out of AI or turned rule suggestions off */
   suggestions: ImportSuggestionDto[]
-  /** failedWrites + dueRecurring + invites + syncProblems + failed + queued + suggestions; skipped is never counted */
+  /** failedWrites + lowBalance + dueRecurring + invites + syncProblems + failed + queued + suggestions; skipped is never counted */
   count: number
-  /** the changes stored on this device, the import queue, sources, recurring AND connections have each resolved (success or error) at least once (no "All caught up" flash) */
+  /** the changes stored on this device, the import queue, sources, low balance warnings, recurring AND connections have each resolved (success or error) at least once (no "All caught up" flash) */
   isLoaded: boolean
-  /** the import queue, the source list or a suggestion list request failed; any of those sections may be showing stale/partial data */
+  /** the import queue, the source list, a suggestion list or the low balance list request failed; any of those sections may be showing stale/partial data */
   importsError: boolean
-  // offline with the import queue, sources or suggestions never loaded on this device
+  // offline with the import queue, sources, suggestions or low balance warnings never loaded on this device
   importsOffline: boolean
   retryImports: () => void
 }
@@ -87,7 +91,10 @@ export function useInbox(): Inbox {
   // a readonly user cannot act on suggestions, and one who opted out of AI or turned them off
   // gets none of it; either way that list is shown empty, so it never decides the offline notice
   const noRuleSuggestions = !userAiActive(user) || !userAiSuggestRules(user)
-  const importsOffline = useUnavailableOffline(queue, sources, ...(noRuleSuggestions ? [] : [suggestionList]))
+  const notificationList = useNotificationList()
+  // an older server without the route has no warnings to list
+  const notificationsGone = isNotFound(notificationList)
+  const importsOffline = useUnavailableOffline(queue, sources, ...(noRuleSuggestions ? [] : [suggestionList]), ...(notificationsGone ? [] : [notificationList]))
   const recurring = useActiveRecurring()
   const { data: accounts } = useAccounts()
   const folders = useFolders()
@@ -107,8 +114,11 @@ export function useInbox(): Inbox {
   const suggestionsGone = isNotFound(suggestionList)
   const suggestions = noRuleSuggestions || suggestionsGone ? [] : (suggestionList.data ?? [])
   const suggestionsError = !noRuleSuggestions && suggestionList.isError && !suggestionsGone
+  const lowBalance = notificationsGone ? [] : (notificationList.data ?? [])
+  const notificationsError = notificationList.isError && !notificationsGone
   return {
     failedWrites,
+    lowBalance,
     dueRecurring,
     invites,
     markedConnections,
@@ -117,20 +127,22 @@ export function useInbox(): Inbox {
     queued,
     skipped,
     suggestions,
-    count: failedWrites.length + dueRecurring.length + invites.length + syncProblems.length + failed.length + queued.length + suggestions.length,
+    count: failedWrites.length + lowBalance.length + dueRecurring.length + invites.length + syncProblems.length + failed.length + queued.length + suggestions.length,
     isLoaded:
       storedQueueSettled &&
       (queue.data !== undefined || queue.isError) &&
       (noRuleSuggestions || suggestionList.data !== undefined || suggestionList.isError) &&
       (sources.data !== undefined || sources.isError) &&
+      (notificationList.data !== undefined || notificationList.isError) &&
       (recurring.data !== undefined || recurring.isError) &&
       (connections.data !== undefined || connections.isError) &&
       foldersKnown,
-    importsError: !importsOffline && (queue.isError || sources.isError || suggestionsError),
+    importsError: !importsOffline && (queue.isError || sources.isError || suggestionsError || notificationsError),
     importsOffline,
     retryImports: () => {
       void queue.refetch()
       void sources.refetch()
+      void notificationList.refetch()
       if (!noRuleSuggestions) void suggestionList.refetch()
     },
   }

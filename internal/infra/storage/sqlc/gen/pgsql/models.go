@@ -36,6 +36,8 @@ type Account struct {
 	CreatedAt            time.Time
 	UpdatedAt            time.Time
 	TransactionsRevision int64
+	Kind                 string
+	NegativeLimit        *string
 }
 
 type AccountsAccess struct {
@@ -389,6 +391,76 @@ type MessengerMessage struct {
 	CreatedAt   time.Time
 	AvailableAt time.Time
 	DeliveredAt *time.Time
+}
+
+type Notification struct {
+	ID          string
+	UserID      string
+	Kind        string
+	State       string
+	AccountID   string
+	PaymentKind string
+	PaymentID   string
+	DueAtKey    string
+	PaymentDate *time.Time
+	Amount      *string
+	Needed      *string
+	FirstSeenAt time.Time
+	ActivatedAt *time.Time
+	ResolvedAt  *time.Time
+	UpdatedAt   time.Time
+}
+
+type NotificationCursor struct {
+	Provider         string
+	SenderInstanceID string
+	UpdateOffset     int64
+	OffsetUpdatedAt  time.Time
+}
+
+type NotificationDelivery struct {
+	NotificationID string
+	DestinationID  string
+	Provider       string
+	Status         string
+	Attempts       int16
+	NextAttemptAt  time.Time
+	ClaimID        string
+	ClaimUntil     *time.Time
+	ErrorKind      string
+	SentAt         *time.Time
+}
+
+type NotificationDestination struct {
+	ID               string
+	UserID           string
+	Provider         string
+	Address          string
+	SenderInstanceID string
+	DisplayName      string
+	Data             string
+	ConnectedAt      time.Time
+}
+
+type NotificationVerification struct {
+	ID                    string
+	UserID                string
+	Provider              string
+	Stage                 string
+	SecretHash            string
+	Address               string
+	SenderInstanceID      string
+	DisplayName           string
+	Attempts              int16
+	CredentialsGeneration int64
+	ExpiresAt             time.Time
+}
+
+type NotificationWorkerLease struct {
+	ID         int16
+	Owner      string
+	Generation int64
+	ExpiresAt  time.Time
 }
 
 type OauthAuthorizationCode struct {

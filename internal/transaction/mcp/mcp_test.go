@@ -3,6 +3,7 @@ package mcp_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -518,7 +519,7 @@ func TestBulkUpdateTransactions_HappyPath(t *testing.T) {
 	if bulkRes.IsError {
 		t.Fatalf("bulk: unexpected error: %#v", bulkRes.Content)
 	}
-	if updated, _ := structured(t, bulkRes)["updated"].(float64); updated != 2 {
+	if updated := fmt.Sprint(structured(t, bulkRes)["updated"]); updated != "2" {
 		t.Fatalf("bulk: updated = %v, want 2", structured(t, bulkRes)["updated"])
 	}
 

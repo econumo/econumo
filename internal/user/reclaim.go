@@ -36,6 +36,9 @@ func (s *Service) reclaimCredentials(ctx context.Context, u *model.User, provenE
 	if err := s.revokeMCPGrants(ctx, u.ID); err != nil {
 		return err
 	}
+	if err := s.revokeNotificationChannels(ctx, u.ID); err != nil {
+		return err
+	}
 	if s.oauthGrants == nil {
 		// The two request stores above are constructor-required; the reclaimer is
 		// an optional seam (a build without oauth wiring has nothing to reclaim).
@@ -68,4 +71,11 @@ func (s *Service) revokeMCPGrants(ctx context.Context, userID vo.Id) error {
 		reqctx.AddLogAttr(ctx, "mcp_grants_revoked", n)
 	}
 	return nil
+}
+
+func (s *Service) revokeNotificationChannels(ctx context.Context, userID vo.Id) error {
+	if s.notificationChannels == nil {
+		return nil
+	}
+	return s.notificationChannels.RevokeAllForUser(ctx, userID)
 }

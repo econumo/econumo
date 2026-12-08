@@ -18,6 +18,7 @@ export interface EconumoConfig {
   AI_DECISIONS_ENABLED?: boolean
   IMPORT_SIMPLEFIN?: boolean
   FEEDBACK?: boolean
+  PRODUCT_ANALYTICS?: boolean
   BILLING_URL?: string
   USER_DELETION_DAYS?: number
   MCP_URL?: string
@@ -28,6 +29,12 @@ export interface EconumoConfig {
   LILTAG_CONFIG_URL?: string
   LILTAG_CACHE_TTL?: string
   IMPORT_MATCHER?: { matchDays: number; tipDays: number; tipTolerancePct: number; tokenMinLength: number }
+  ACCOUNT_KINDS?: AccountKindOption[]
+}
+
+export interface AccountKindOption {
+  key: string
+  limit: boolean
 }
 
 declare global {
@@ -186,11 +193,29 @@ export function mcpUrl(): string {
   if (!url) {
     return url
   }
+  return apiIsPageOrigin() ? url : ''
+}
+
+// A malformed stored host fails closed.
+export function apiIsPageOrigin(): boolean {
   try {
-    return new URL(backendHost()).origin === window.location.origin ? url : ''
+    return new URL(backendHost()).origin === window.location.origin
   } catch {
-    return ''
+    return false
   }
+}
+
+const UNIVERSAL_ACCOUNT_KINDS: AccountKindOption[] = [
+  { key: 'none', limit: false },
+  { key: 'checking', limit: true },
+  { key: 'savings', limit: false },
+  { key: 'credit_card', limit: true },
+]
+
+// The account types a user may pick, in picker order (server truth, from
+// model.AccountKinds()).
+export function getAccountKinds(): AccountKindOption[] {
+  return window.econumoConfig?.ACCOUNT_KINDS ?? UNIVERSAL_ACCOUNT_KINDS
 }
 
 export function isAiEnabled(): boolean {
@@ -228,6 +253,12 @@ export function desktopExecutable(): string {
 // ECONUMO_FEEDBACK: on unless the server says otherwise.
 export function isFeedbackEnabled(): boolean {
   return window.econumoConfig?.FEEDBACK !== false
+}
+
+// Stamped at link time into the builds CI publishes through ship; every other
+// build (local runs, demos, self-built binaries) sends no analytics at all.
+export function isProductAnalyticsBuild(): boolean {
+  return window.econumoConfig?.PRODUCT_ANALYTICS === true
 }
 
 export function isCustomApiAllowed(): boolean {

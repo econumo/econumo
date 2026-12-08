@@ -17,6 +17,7 @@ export const RouterPage = {
   SETTINGS_SESSIONS: '/settings/profile/sessions',
   SETTINGS_TOKENS: '/settings/profile/tokens',
   SETTINGS_APP_LOCK: '/settings/profile/app-lock',
+  SETTINGS_NOTIFICATIONS: '/settings/profile/notifications',
   SETTINGS_CONNECTED_APPS: '/settings/profile/connected-apps',
   SETTINGS_LINKED_ACCOUNTS: '/settings/profile/linked-accounts',
   SETTINGS_DELETE_DATA: '/settings/profile/delete-data',

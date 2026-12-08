@@ -37,6 +37,8 @@ export const queryKeys = {
   importCredentialKey: ['importCredentialKey'] as const,
   importExternalAccounts: (sourceId: string) => ['importExternalAccounts', sourceId] as const,
   importLocalKey: ['importLocalKey'] as const,
+  notificationSettings: ['notificationSettings'] as const,
+  notifications: ['notifications'] as const,
 }
 
 export const TEN_MINUTES = 10 * 60_000

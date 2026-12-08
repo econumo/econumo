@@ -11,11 +11,15 @@ import (
 
 type Querier interface {
 	AccountOwnerID(ctx context.Context, id string) (string, error)
+	AcquireNotificationLease(ctx context.Context, arg AcquireNotificationLeaseParams) (int64, error)
 	AddAccountToFolder(ctx context.Context, arg AddAccountToFolderParams) error
 	AddBudgetAccount(ctx context.Context, arg AddBudgetAccountParams) error
 	AddEnvelopeCategory(ctx context.Context, arg AddEnvelopeCategoryParams) error
+	BumpNotificationChallengeAttempts(ctx context.Context, arg BumpNotificationChallengeAttemptsParams) (int16, error)
 	BumpUserCredentialsGeneration(ctx context.Context, id string) (int64, error)
+	ClaimNotificationDelivery(ctx context.Context, arg ClaimNotificationDeliveryParams) (int64, error)
 	ClaimOAuthClient(ctx context.Context, arg ClaimOAuthClientParams) (int64, error)
+	ClearExpiredNotificationFacts(ctx context.Context, arg ClearExpiredNotificationFactsParams) error
 	// Clearing other users' import links that point at a deleted user's entities.
 	// The four applied_* columns have no foreign key; the user's own links go
 	// with the import_sources cascade.
@@ -32,6 +36,7 @@ type Querier interface {
 	ClearUserOptionIfValue(ctx context.Context, arg ClearUserOptionIfValueParams) (int64, error)
 	// The first confirmation stands: a repeated confirm never extends the window.
 	ConfirmUserDeletionRequest(ctx context.Context, arg ConfirmUserDeletionRequestParams) (int64, error)
+	ConsumeNotificationToken(ctx context.Context, arg ConsumeNotificationTokenParams) (ConsumeNotificationTokenRow, error)
 	// Single use: the DELETE is the read, so two concurrent exchanges of one code
 	// cannot both get a row.
 	ConsumeOAuthCode(ctx context.Context, codeHash string) (OauthAuthorizationCode, error)
@@ -78,6 +83,9 @@ type Querier interface {
 	DeleteDebt(ctx context.Context, id string) error
 	DeleteDebtRateChange(ctx context.Context, arg DeleteDebtRateChangeParams) (int64, error)
 	DeleteDebtSnapshot(ctx context.Context, id string) error
+	// Run before ClearExpiredNotificationFacts: it selects by payment_date.
+	DeleteExpiredNotificationDeliveries(ctx context.Context, paymentDate *time.Time) error
+	DeleteExpiredNotificationVerifications(ctx context.Context, expiresAt time.Time) error
 	DeleteExpiredOAuthHandoffs(ctx context.Context, expiresAt time.Time) (int64, error)
 	DeleteExpiredOAuthStates(ctx context.Context, expiresAt time.Time) (int64, error)
 	DeleteFolder(ctx context.Context, id string) error
@@ -98,18 +106,34 @@ type Querier interface {
 	DeleteImportSuggestionLink(ctx context.Context, arg DeleteImportSuggestionLinkParams) error
 	DeleteImportTransactionLink(ctx context.Context, id string) error
 	DeleteLabel(ctx context.Context, id string) error
+	DeleteNotificationCandidate(ctx context.Context, id string) (int64, error)
+	DeleteNotificationChallengesForAddress(ctx context.Context, arg DeleteNotificationChallengesForAddressParams) error
+	DeleteNotificationCursor(ctx context.Context, arg DeleteNotificationCursorParams) error
+	DeleteNotificationDestination(ctx context.Context, id string) error
+	DeleteNotificationDestinationsByUser(ctx context.Context, userID string) error
+	// A row already keyed by the transaction yields to the recurring row being
+	// rekeyed onto it: the recurring row carries the delivery and dismissal history.
+	DeleteNotificationRekeyConflict(ctx context.Context, arg DeleteNotificationRekeyConflictParams) error
+	// Deliveries go before their notification, the dispatcher's lock order.
+	DeleteNotificationRekeyConflictDeliveries(ctx context.Context, arg DeleteNotificationRekeyConflictDeliveriesParams) error
+	DeleteNotificationVerification(ctx context.Context, arg DeleteNotificationVerificationParams) error
+	DeleteNotificationVerificationByStage(ctx context.Context, arg DeleteNotificationVerificationByStageParams) error
+	DeleteNotificationVerificationsByUser(ctx context.Context, userID string) error
 	DeleteOAuthClient(ctx context.Context, id string) (int64, error)
 	DeleteOAuthHandoff(ctx context.Context, codeHash string) (int64, error)
 	DeleteOAuthHandoffsByUser(ctx context.Context, userID string) (int64, error)
 	DeleteOAuthHandoffsByUserProvider(ctx context.Context, arg DeleteOAuthHandoffsByUserProviderParams) (int64, error)
 	DeleteOAuthState(ctx context.Context, stateHash string) (int64, error)
 	DeleteOAuthStatesByLinkUser(ctx context.Context, linkUserID *string) (int64, error)
+	DeleteOrphanNotificationDeliveries(ctx context.Context) error
+	DeleteOrphanNotifications(ctx context.Context) error
 	DeletePayee(ctx context.Context, id string) error
 	DeleteQueuedImportTransactionLinksByExternalAccount(ctx context.Context, arg DeleteQueuedImportTransactionLinksByExternalAccountParams) error
 	// Link rows between a recurring template and its reporting labels. See the
 	// sqlite variant for documentation.
 	DeleteRecurringLabels(ctx context.Context, recurringTransactionID string) error
 	DeleteRecurringTransaction(ctx context.Context, id string) error
+	DeleteStaleNotificationCandidates(ctx context.Context, firstSeenAt time.Time) error
 	DeleteTag(ctx context.Context, id string) error
 	DeleteTransaction(ctx context.Context, id string) error
 	// Link rows between a transaction and its reporting labels. See the sqlite
@@ -125,6 +149,13 @@ type Querier interface {
 	// sibling for the flow; expiry is compared in the app layer, not SQL.
 	DeleteUserPasswordRequestsByUser(ctx context.Context, userID string) error
 	ExistsUserByEmail(ctx context.Context, arg ExistsUserByEmailParams) (bool, error)
+	// The process that held the claim may have sent the message.
+	ExpireNotificationClaims(ctx context.Context, claimUntil *time.Time) error
+	// A write that takes the row lock held until COMMIT: a takeover cannot slip in
+	// between the check and the caller's writes.
+	FenceNotificationLease(ctx context.Context, arg FenceNotificationLeaseParams) (int64, error)
+	// Fenced by claim_id: a delivery re-claimed after an expiry is not touched.
+	FinishNotificationDelivery(ctx context.Context, arg FinishNotificationDeliveryParams) (int64, error)
 	FirstForeignOwnerOfCurrency(ctx context.Context, arg FirstForeignOwnerOfCurrencyParams) (string, error)
 	// Joins users for access_level/access_until; see the sqlite sibling for why
 	// provider/id_token are deliberately omitted here.
@@ -241,6 +272,12 @@ type Querier interface {
 	// (time.Time) instead of an aggregate interface{}. sql.ErrNoRows = no rates yet.
 	GetLatestRateDate(ctx context.Context) (time.Time, error)
 	GetNearestCurrencyRates(ctx context.Context, arg GetNearestCurrencyRatesParams) ([]GetNearestCurrencyRatesRow, error)
+	GetNotification(ctx context.Context, id string) (Notification, error)
+	GetNotificationCursor(ctx context.Context, arg GetNotificationCursorParams) (NotificationCursor, error)
+	GetNotificationDelivery(ctx context.Context, arg GetNotificationDeliveryParams) (NotificationDelivery, error)
+	GetNotificationDestination(ctx context.Context, id string) (NotificationDestination, error)
+	GetNotificationDestinationByAddress(ctx context.Context, arg GetNotificationDestinationByAddressParams) (NotificationDestination, error)
+	GetNotificationVerificationByStage(ctx context.Context, arg GetNotificationVerificationByStageParams) (NotificationVerification, error)
 	GetOAuthClient(ctx context.Context, id string) (OauthClient, error)
 	GetOAuthCode(ctx context.Context, codeHash string) (OauthAuthorizationCode, error)
 	GetOAuthGrant(ctx context.Context, id string) (OauthGrant, error)
@@ -348,6 +385,10 @@ type Querier interface {
 	InsertImportSuggestion(ctx context.Context, arg InsertImportSuggestionParams) error
 	InsertImportSuggestionLink(ctx context.Context, arg InsertImportSuggestionLinkParams) error
 	InsertImportTransactionLink(ctx context.Context, arg InsertImportTransactionLinkParams) error
+	InsertNotification(ctx context.Context, arg InsertNotificationParams) error
+	InsertNotificationDelivery(ctx context.Context, arg InsertNotificationDeliveryParams) error
+	InsertNotificationDestination(ctx context.Context, arg InsertNotificationDestinationParams) error
+	InsertNotificationVerification(ctx context.Context, arg InsertNotificationVerificationParams) error
 	// See the sqlite sibling.
 	InsertOAuthAccessTokenIfGeneration(ctx context.Context, arg InsertOAuthAccessTokenIfGenerationParams) (int64, error)
 	// OAuth authorization server (MCP clients): clients, codes, grants.
@@ -392,6 +433,11 @@ type Querier interface {
 	// The same count for every AVAILABLE account (the balance query's set).
 	ListAccountTransactionsCountsForUser(ctx context.Context, userID string) ([]ListAccountTransactionsCountsForUserRow, error)
 	ListActiveUserIDs(ctx context.Context) ([]string, error)
+	// Active users who own a live account or hold an accepted admin/user grant on
+	// one (the transaction feature's write-access rule): low balance recipients.
+	// A user who turned the warnings off is left out; their open rows still
+	// resolve through the notification feature's own list.
+	ListActiveUserIDsWithWritableAccounts(ctx context.Context) ([]string, error)
 	// created_at has one-second precision, so a page can end inside a second:
 	// the cursor is (since, after_user_id). The nil UUID sorts below every
 	// id, which makes the cursor a plain created_at >= since.
@@ -435,6 +481,7 @@ type Querier interface {
 	ListCurrencyCodes(ctx context.Context) ([]ListCurrencyCodesRow, error)
 	ListDebtsByBudget(ctx context.Context, budgetID string) ([]Debt, error)
 	ListDeletedAccounts(ctx context.Context) ([]Account, error)
+	ListDueNotificationDeliveries(ctx context.Context, arg ListDueNotificationDeliveriesParams) ([]NotificationDelivery, error)
 	ListEnvelopeCategoryIDs(ctx context.Context, budgetEnvelopeID string) ([]string, error)
 	// Read-side query for the transaction CSV export (PostgreSQL). Returns the
 	// user's accessible accounts (own + shared via accounts_access, not deleted)
@@ -477,6 +524,20 @@ type Querier interface {
 	// User deletion: see the sqlite variant.
 	ListLiveAndDeletedCustomCurrencyIDsByOwner(ctx context.Context, userID *string) ([]ListLiveAndDeletedCustomCurrencyIDsByOwnerRow, error)
 	ListMarkedUsers(ctx context.Context) ([]ListMarkedUsersRow, error)
+	// The newest session is joined by its id from one ordered LIMIT 1 lookup per
+	// user (not MAX, which types as an untyped value, and not a NOT EXISTS self
+	// join, which rescans the user's tokens per candidate). Ties on last_used_at
+	// fall to the higher token id. The repo reports users.last_active_at (the
+	// activity stamp the inactivity rule reads) when set, else the session's
+	// last_used_at; a SQL COALESCE would be typed NOT NULL by sqlc.
+	ListMarketingUsers(ctx context.Context, arg ListMarketingUsersParams) ([]ListMarketingUsersRow, error)
+	ListNotificationDeliveries(ctx context.Context, notificationID string) ([]NotificationDelivery, error)
+	// Every sender instance and user: an address belongs to one destination.
+	ListNotificationDestinationIDsByAddress(ctx context.Context, arg ListNotificationDestinationIDsByAddressParams) ([]string, error)
+	ListNotificationDestinationsByUser(ctx context.Context, arg ListNotificationDestinationsByUserParams) ([]NotificationDestination, error)
+	ListNotificationsByUser(ctx context.Context, userID string) ([]Notification, error)
+	// states is a JSON array of state names.
+	ListNotificationsByUserStates(ctx context.Context, arg ListNotificationsByUserStatesParams) ([]Notification, error)
 	ListOAuthClientGrants(ctx context.Context, clientID string) ([]OauthGrant, error)
 	ListOAuthClientIDsByOwner(ctx context.Context, ownerUserID *string) ([]string, error)
 	ListOAuthClients(ctx context.Context) ([]OauthClient, error)
@@ -516,6 +577,11 @@ type Querier interface {
 	// Same LEFT JOIN + IS NULL shape as the sqlite variant (kept identical across
 	// engines even though postgresql's parser handles NOT EXISTS params fine).
 	ListUserIDsMissingOption(ctx context.Context, name string) ([]string, error)
+	ListUserIDsWithOpenNotifications(ctx context.Context) ([]string, error)
+	// The live accounts the user may write to (owned, or an accepted admin/user
+	// grant: the transaction feature's write-access rule) outside the user's
+	// hidden folders: the accounts low balance warnings watch for this user.
+	ListWatchedAccounts(ctx context.Context, userID string) ([]Account, error)
 	ListWipeConnectedUserIDs(ctx context.Context, userID string) ([]string, error)
 	// Taken by the user wipe: FOR UPDATE conflicts with the FOR KEY SHARE that an
 	// insert referencing the account takes, so no write lands on an account while
@@ -541,6 +607,7 @@ type Querier interface {
 	// holding its row, which the merge's reassignment would then wait for
 	// (deadlock).
 	LockKeptCategoryRow(ctx context.Context, id string) (string, error)
+	LockNotificationRow(ctx context.Context, id string) error
 	// Plain FOR UPDATE is required: it is the only mode that conflicts with the KEY SHARE
 	// lock a concurrent grant INSERT takes on this row through its foreign key.
 	LockOAuthClient(ctx context.Context, id string) (string, error)
@@ -602,6 +669,7 @@ type Querier interface {
 	PurgeExpiredOAuthCodes(ctx context.Context, expiresAt time.Time) error
 	PurgeIdempotencyKeys(ctx context.Context, createdAt time.Time) error
 	PurgeUnusedOAuthClients(ctx context.Context, createdAt time.Time) (int64, error)
+	PutNotificationCursor(ctx context.Context, arg PutNotificationCursorParams) error
 	// What a deleted user leaves in other people's accounts (PostgreSQL: $N
 	// placeholders). See the sqlite variant.
 	ReassignAuthorInForeignAccounts(ctx context.Context, userID string) error
@@ -616,11 +684,16 @@ type Querier interface {
 	ReassignTagTransactions(ctx context.Context, arg ReassignTagTransactionsParams) error
 	// See the sqlite variant; ON CONFLICT DO NOTHING is this engine INSERT OR IGNORE.
 	ReassignTransactionLabels(ctx context.Context, arg ReassignTransactionLabelsParams) error
+	// A posted recurring template becomes a transaction: the row keeps its state
+	// and deliveries and only changes identity.
+	RekeyNotification(ctx context.Context, arg RekeyNotificationParams) (int64, error)
+	ReleaseNotificationLease(ctx context.Context, arg ReleaseNotificationLeaseParams) (int64, error)
 	RemoveAccountFromAllFolders(ctx context.Context, accountID string) error
 	RemoveAccountFromFolder(ctx context.Context, arg RemoveAccountFromFolderParams) error
 	RemoveBudgetAccount(ctx context.Context, arg RemoveBudgetAccountParams) error
 	RemoveBudgetAccountsOwnedBy(ctx context.Context, arg RemoveBudgetAccountsOwnedByParams) error
 	RemoveEnvelopeCategory(ctx context.Context, arg RemoveEnvelopeCategoryParams) error
+	RenewNotificationLease(ctx context.Context, arg RenewNotificationLeaseParams) (int64, error)
 	// A compare-and-set on the icon of a live account: one whose icon changed since
 	// it was read, or that was deleted, is left alone and nothing is written.
 	ReplaceAccountIcon(ctx context.Context, arg ReplaceAccountIconParams) (int64, error)
@@ -656,6 +729,8 @@ type Querier interface {
 	// DELETE), so concurrent exchanges of one client do not wait on each other.
 	ShareLockOAuthClient(ctx context.Context, id string) (string, error)
 	ShowGlobalCurrencies(ctx context.Context, userID string) error
+	SkipPendingDeliveriesForDestination(ctx context.Context, destinationID string) error
+	SkipPendingDeliveriesForUserDestinations(ctx context.Context, userID string) error
 	// Currencies are never removed: accounts.currency_id and transactions.account_id
 	// both cascade, so a DELETE would destroy account and transaction history.
 	SoftDeleteCurrency(ctx context.Context, id string) error
@@ -664,6 +739,7 @@ type Querier interface {
 	TouchOpenImportSuggestion(ctx context.Context, arg TouchOpenImportSuggestionParams) (int64, error)
 	TouchUserLastActive(ctx context.Context, arg TouchUserLastActiveParams) error
 	UnmarkUserDeletion(ctx context.Context, id string) (int64, error)
+	UpdateAccountKind(ctx context.Context, arg UpdateAccountKindParams) error
 	UpdateBudgetCommentText(ctx context.Context, arg UpdateBudgetCommentTextParams) error
 	UpdateCurrencyDetails(ctx context.Context, arg UpdateCurrencyDetailsParams) error
 	// A correction of the loan's facts rewrites the origin (a debt's first
@@ -679,6 +755,7 @@ type Querier interface {
 	UpdateImportRun(ctx context.Context, arg UpdateImportRunParams) error
 	UpdateImportSource(ctx context.Context, arg UpdateImportSourceParams) error
 	UpdateImportTransactionLink(ctx context.Context, arg UpdateImportTransactionLinkParams) error
+	UpdateNotification(ctx context.Context, arg UpdateNotificationParams) (int64, error)
 	// See the sqlite sibling: the confirm-email-change path writes only the email
 	// columns, under the generation read after the row lock.
 	UpdateUserEmailIfGeneration(ctx context.Context, arg UpdateUserEmailIfGenerationParams) (int64, error)
@@ -693,6 +770,9 @@ type Querier interface {
 	// committing mid-login is never overwritten by a stale aggregate save.
 	UpdateUserPasswordIfGeneration(ctx context.Context, arg UpdateUserPasswordIfGenerationParams) (int64, error)
 	UpdateUserTimezone(ctx context.Context, arg UpdateUserTimezoneParams) error
+	// type is retired and always 0. kind and negative_limit are written here only
+	// on insert: UpdateAccountKind is their one later write, so a copy of the
+	// account loaded before a kind change cannot bring the old kind back.
 	UpsertAccount(ctx context.Context, arg UpsertAccountParams) error
 	UpsertAccountAccess(ctx context.Context, arg UpsertAccountAccessParams) error
 	UpsertAccountOption(ctx context.Context, arg UpsertAccountOptionParams) error

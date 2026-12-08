@@ -28,7 +28,7 @@ func seedSource(t *testing.T, src *dbtest.DB) string {
 		uid, uid, "a@b.test", "A", "diamond:sky", "x", "", "argon2id", "en", 1, 1, ts, ts)
 	src.Exec(t, `INSERT INTO accounts (id, currency_id, user_id, name, type, icon, is_deleted, created_at, updated_at)
 		VALUES (?,?,?,?,?,?,?,?,?)`,
-		aid, cid, uid, "Cash", 1, "wallet", 1, ts, ts)
+		aid, cid, uid, "Cash", 0, "wallet", 1, ts, ts)
 	src.Exec(t, `INSERT INTO transactions (id, user_id, account_id, type, amount, description, created_at, updated_at, spent_at)
 		VALUES (?,?,?,?,?,?,?,?,?)`,
 		tid, uid, aid, 1, "42.50", "lunch", ts, ts, ts)

@@ -308,7 +308,7 @@ an error for the CLI and impossible from the API (no session survives the mark).
    is 0 is a 400 "This value is not valid." on `months`. On the read-only allowlist. The
    current user carries `inactivityMonths` (effective, 0 when off) and `inactivityChoices`
    (`[]` when off).
-8. `migration:seed-lifetime-inactivity` (command step 20261201000001, also runnable by hand)
+8. `migration:seed-lifetime-inactivity` (command step 20261209000001, also runnable by hand)
    gives every user with `access_level = 'full'` and no `access_until` and no option the value
    36, once; accounts that become lifetime later start at the default.
 9. SPA: the choice is the row "Automatic deletion after inactivity", showing the current

@@ -20,6 +20,8 @@ import (
 	"github.com/econumo/econumo/internal/infra/mailer"
 	operationrepo "github.com/econumo/econumo/internal/infra/operation"
 	"github.com/econumo/econumo/internal/infra/storage/backend"
+	appnotification "github.com/econumo/econumo/internal/notification"
+	notificationrepo "github.com/econumo/econumo/internal/notification/repo"
 	appoauth "github.com/econumo/econumo/internal/oauth"
 	oauthrepo "github.com/econumo/econumo/internal/oauth/repo"
 	"github.com/econumo/econumo/internal/server"
@@ -119,6 +121,14 @@ func newContainerFor(cfg config.Config, db *sql.DB) *container {
 		oauthrepo.NewIdentityRepo(cfg.DatabaseDriver, txm), oauthrepo.NewStateRepo(cfg.DatabaseDriver, txm),
 		oauthrepo.NewHandoffRepo(cfg.DatabaseDriver, txm), txm, clk, nil, cfg.AppURL, cfg.AllowRegistration)
 	userSvc.SetOAuthReclaimer(server.NewOAuthReclaimer(oauthSvc))
+	// user:change-password and user:deactivate revoke the Telegram link too,
+	// with or without a bot token configured.
+	userSvc.SetNotificationChannels(appnotification.NewService(appnotification.Deps{
+		Repo:         notificationrepo.NewRepo(cfg.DatabaseDriver, txm),
+		Destinations: notificationrepo.NewDestinationRepo(cfg.DatabaseDriver, txm),
+		Tx:           txm,
+		Clock:        clk,
+	}))
 	userSvc.SetAppVersion(version.Version)
 
 	currencyWriteRepo := currencyrepo.NewWriteRepo(cfg.DatabaseDriver, txm)

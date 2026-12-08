@@ -184,6 +184,20 @@
       },
       "currency": {
         "label": "Währung"
+      },
+      "kind": {
+        "label": "Typ",
+        "hint_none": "Wählen Sie einen Typ, um die Warnungen bei niedrigem Kontostand für dieses Konto anzupassen.",
+        "hint_savings": "Sie werden gewarnt, wenn anstehende Zahlungen den Kontostand unter 0 bringen würden."
+      },
+      "limit": {
+        "overdraft": "Dispolimit",
+        "credit_limit": "Kreditrahmen",
+        "placeholder": "Optional",
+        "credit_hint": "Ohne Kreditrahmen gibt es für diese Karte keine Warnungen bei niedrigem Kontostand.",
+        "credit_hint_set": "Sie werden gewarnt, wenn anstehende Zahlungen den Kontostand über diesen Kreditrahmen hinaus belasten würden.",
+        "overdraft_hint": "Sie werden gewarnt, wenn anstehende Zahlungen den Kontostand unter minus diesen Betrag bringen würden. Lassen Sie das Feld leer, um 0 zu verwenden.",
+        "invalid": "Geben Sie eine Zahl von null oder mehr ein, z. B. 2000."
       }
     },
     "page": {
@@ -265,6 +279,12 @@
           "label": "Symbol"
         }
       }
+    },
+    "kind": {
+      "none": "Nicht festgelegt",
+      "checking": "Girokonto",
+      "savings": "Sparkonto",
+      "credit_card": "Kreditkarte"
     }
   },
   "settings": {
@@ -895,6 +915,7 @@
       "reason_unknown": "Der Server hat diese Änderung abgelehnt."
     },
     "sections": {
+      "low_balance": "Niedriger Kontostand",
       "due": "Geplante Transaktionen",
       "sharing": "Freigaben",
       "sync": "Synchronisierungsprobleme",
@@ -903,6 +924,11 @@
       "failed_writes": "Nicht gespeichert",
       "skipped": "Übersprungen ({count})",
       "suggested_rules": "Vorgeschlagene Regeln"
+    },
+    "low_balance": {
+      "tomorrow": "Morgen",
+      "needed": "Zahlen Sie {amount} ein, um die Zahlung zu decken",
+      "dismiss": "Verwerfen"
     },
     "due": {
       "overdue": "Überfällig · {date}",
@@ -3004,7 +3030,10 @@
       "name_length": "Der Kontoname muss {min}-{max} Zeichen lang sein",
       "list_empty": "Die Kontenliste ist leer",
       "folder_list_empty": "Die Ordnerliste ist leer",
-      "folder_already_exists": "Der Ordner existiert bereits."
+      "folder_already_exists": "Der Ordner existiert bereits.",
+      "kind_invalid": "Wählen Sie einen Kontotyp aus der Liste.",
+      "limit_not_allowed": "Für diesen Kontotyp gibt es keinen Dispo- oder Kreditrahmen.",
+      "limit_invalid": "Geben Sie eine Zahl von null oder mehr ein, z. B. 2000."
     },
     "budget": {
       "name_length": "Der Budgetname muss {min}-{max} Zeichen lang sein",
@@ -3155,6 +3184,14 @@
       "password_login_disabled": "Die Anmeldung mit Passwort ist deaktiviert",
       "deletion_already_marked": "Dieser Benutzer ist bereits zur Löschung vorgemerkt.",
       "deletion_not_marked": "Dieser Benutzer ist nicht zur Löschung vorgemerkt."
+    },
+    "notification": {
+      "telegram_unavailable": "Telegram ist gerade nicht verfügbar. Versuchen Sie es später erneut.",
+      "session_required": "Verbinden Sie Telegram in der Econumo-App, in der Sie angemeldet sind.",
+      "pairing_not_found": "Diese Verbindungsanfrage ist abgelaufen. Verbinden Sie Telegram erneut.",
+      "pairing_code_invalid": "Der Code ist falsch.",
+      "not_found": "Diese Benachrichtigung existiert nicht mehr.",
+      "channel_unsupported": "Dieser Benachrichtigungskanal wird nicht unterstützt."
     }
   },
   "emails": {
@@ -3213,6 +3250,66 @@
       "heading": "Löschen Ihrer Daten bestätigen",
       "body": "Verwenden Sie diesen Code, um zu bestätigen, dass Sie Ihre Econumo-Daten löschen möchten. Der Code ist 10 Minuten gültig.",
       "note": "Falls Sie dies nicht angefordert haben, ändern Sie Ihr Passwort."
+    }
+  },
+  "notifications": {
+    "telegram": {
+      "challenge": "Ihr Econumo-Code: {code}. Geben Sie ihn in Econumo ein, um die Verbindung abzuschließen.",
+      "expired": "Dieser Link ist abgelaufen. Öffnen Sie Econumo, um einen neuen zu erhalten.",
+      "connected": "Mit Econumo verbunden. Benachrichtigungen kommen ab jetzt in diesem Chat an.",
+      "help": "Dieser Bot sendet Benachrichtigungen von Econumo. Um ihn zu verbinden, öffnen Sie Econumo und gehen Sie zu Einstellungen, Benachrichtigungen. Senden Sie /stop, um diesen Chat zu trennen.",
+      "stopped": "Dieser Chat ist getrennt. Econumo sendet hier keine Benachrichtigungen mehr."
+    },
+    "lowBalance": {
+      "message": "Niedriger Kontostand auf {account} absehbar.\n{name}: {amount}, fällig {date}.\nZahlen Sie {needed} ein, um die Zahlung zu decken.",
+      "transfer": "Überweisung",
+      "transferTo": "Überweisung auf {account}",
+      "payment": "Zahlung",
+      "openInbox": "Posteingang öffnen: {url}",
+      "today": "heute",
+      "tomorrow": "morgen",
+      "date": "am {day}. {month}",
+      "months": {
+        "jan": "Jan",
+        "feb": "Feb",
+        "mar": "März",
+        "apr": "Apr",
+        "may": "Mai",
+        "jun": "Juni",
+        "jul": "Juli",
+        "aug": "Aug",
+        "sep": "Sep",
+        "oct": "Okt",
+        "nov": "Nov",
+        "dec": "Dez"
+      }
+    },
+    "settings": {
+      "menu_item": "Benachrichtigungen",
+      "title": "Benachrichtigungen",
+      "about": "Econumo warnt Sie, wenn auf einem Konto nicht genug Geld für eine anstehende Zahlung sein wird.",
+      "range": "Benachrichtigungen senden zwischen",
+      "range_from": "Beginn",
+      "range_to": "Ende",
+      "range_and": "und",
+      "range_hint": "In Ihrer Zeitzone.",
+      "what_to_notify": "Worüber benachrichtigen",
+      "channels": "Kanäle",
+      "inbox": "Posteingang",
+      "telegram": "Telegram",
+      "telegram_connect": "Telegram verbinden",
+      "telegram_open": "Telegram öffnen",
+      "telegram_waiting": "Öffnen Sie Telegram und tippen Sie auf Start. Der Bot sendet Ihnen einen Code, den Sie hier eingeben.",
+      "telegram_code_prompt": "Geben Sie den Code ein, den Telegram an {name} gesendet hat",
+      "telegram_code_label": "Code",
+      "telegram_confirm": "Bestätigen",
+      "telegram_connected": "Verbunden",
+      "telegram_reconnect_needed": "Erneute Verbindung nötig",
+      "telegram_reconnect_hint": "Der Telegram-Bot hat sich geändert. Verbinden Sie Telegram erneut, um dort weiter Benachrichtigungen zu erhalten.",
+      "telegram_disconnect": "Trennen",
+      "telegram_disconnect_question": "Telegram trennen? Econumo sendet dann keine Benachrichtigungen mehr an diesen Chat.",
+      "low_balance": "Niedriger Kontostand",
+      "low_balance_hint": "Ein Konto kann eine anstehende Zahlung nicht decken"
     }
   }
 }

@@ -40,6 +40,10 @@ func (sqliteQuerier) UpsertAccount(ctx context.Context, db backend.DBTX, p upser
 	return sqlitegen.New(db).UpsertAccount(ctx, p)
 }
 
+func (sqliteQuerier) UpdateAccountKind(ctx context.Context, db backend.DBTX, p updateKindP) error {
+	return sqlitegen.New(db).UpdateAccountKind(ctx, p)
+}
+
 func (sqliteQuerier) GetAccountOption(ctx context.Context, db backend.DBTX, p getOptionP) (optionRow, error) {
 	return sqlitegen.New(db).GetAccountOption(ctx, p)
 }
@@ -121,6 +125,10 @@ func (sqliteBalance) ListAccountBalancesForUser(ctx context.Context, db backend.
 		out[i] = balanceResult{AccountID: r.AccountID, Balance: sqlite.FormatSum(r.Balance)}
 	}
 	return out, nil
+}
+
+func (sqliteQuerier) ListWatchedAccounts(ctx context.Context, db backend.DBTX, userID string) ([]accountRow, error) {
+	return sqlitegen.New(db).ListWatchedAccounts(ctx, userID)
 }
 
 func (sqliteQuerier) ListAccountIDsByOwner(ctx context.Context, db backend.DBTX, userID string) ([]string, error) {

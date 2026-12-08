@@ -90,7 +90,7 @@ func newHarness(t *testing.T) *harness {
 	f.Folder(fixture.Folder{ID: ownerFolderID, UserID: ownerUserID, Name: "Main", Position: 0})
 	f.Folder(fixture.Folder{ID: guestFolderID, UserID: guestUserID, Name: "Main", Position: 0})
 	f.Folder(fixture.Folder{ID: thirdFolderID, UserID: thirdUserID, Name: "Main", Position: 0})
-	f.Account(fixture.Account{ID: ownerAccount, UserID: ownerUserID, CurrencyID: usdID, Name: "Cash", Type: 2, Icon: "wallet"})
+	f.Account(fixture.Account{ID: ownerAccount, UserID: ownerUserID, CurrencyID: usdID, Name: "Cash", Icon: "wallet"})
 	f.AccountInFolder(ownerFolderID, ownerAccount)
 	f.AccountOption(ownerAccount, ownerUserID, 0)
 

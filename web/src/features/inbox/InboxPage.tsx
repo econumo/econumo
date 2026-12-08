@@ -12,6 +12,7 @@ import { DeletionNoticeSection } from './DeletionNoticeSection'
 import { DueRecurringSection } from './DueRecurringSection'
 import { FailedWritesSection } from './FailedWritesSection'
 import { InboxSection } from './InboxSection'
+import { LowBalanceSection } from './LowBalanceSection'
 import { SharingSection } from './SharingSection'
 import { SyncProblemsSection } from './SyncProblemsSection'
 import { useInbox } from './useInbox'
@@ -44,6 +45,9 @@ export function InboxPage() {
         {empty ? <p className="px-1 text-sm text-muted-foreground">{t('inbox.empty')}</p> : null}
         {inbox.failedWrites.length > 0 ? (
           <InboxSection title={t('inbox.sections.failed_writes')}><FailedWritesSection items={inbox.failedWrites} /></InboxSection>
+        ) : null}
+        {inbox.lowBalance.length > 0 ? (
+          <InboxSection title={t('inbox.sections.low_balance')}><LowBalanceSection items={inbox.lowBalance} /></InboxSection>
         ) : null}
         {inbox.dueRecurring.length > 0 ? (
           <InboxSection title={t('inbox.sections.due')}><DueRecurringSection items={inbox.dueRecurring} /></InboxSection>

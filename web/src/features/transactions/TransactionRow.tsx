@@ -129,7 +129,7 @@ export function TransactionRow({ transaction: tx, pageAccount, dimmed, titleNote
           {titleNote ? <span className="ml-1.5 shrink-0 text-[13px] text-muted-foreground">{titleNote}</span> : null}
         </span>
         {title.source !== 'description' && tx.description ? (
-          <span className="break-words text-sm text-muted-foreground">{tx.description}</span>
+          <span className="line-clamp-2 text-sm text-muted-foreground [overflow-wrap:anywhere]">{tx.description}</span>
         ) : null}
         {title.source !== 'payee' && tx.payee ? (
           <span className="truncate text-[13px] text-muted-foreground" title={tx.payee.name}>

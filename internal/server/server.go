@@ -15,6 +15,8 @@ import (
 	appcurrency "github.com/econumo/econumo/internal/currency"
 	appimports "github.com/econumo/econumo/internal/imports"
 	"github.com/econumo/econumo/internal/infra/mailer"
+	"github.com/econumo/econumo/internal/infra/telegram"
+	appnotification "github.com/econumo/econumo/internal/notification"
 	appoauth "github.com/econumo/econumo/internal/oauth"
 	apponboarding "github.com/econumo/econumo/internal/onboarding"
 	"github.com/econumo/econumo/internal/shared/port"
@@ -72,6 +74,16 @@ type Seams struct {
 	ImportsJobRunner func(func())
 	// TransactionCompleter replaces the AI provider the CSV column guesser asks.
 	TransactionCompleter apptransaction.Completer
+	// Telegram replaces the Bot API client (nil = the real client when a bot
+	// token is configured) and TelegramBot presets the bot getMe would report,
+	// so tests can connect a chat without the network or the worker.
+	Telegram    telegram.Client
+	TelegramBot *telegram.Bot
+}
+
+type Workers struct {
+	Rates         *appcurrency.RateUpdater
+	Notifications *appnotification.Worker
 }
 
 // OnboardingService returns the onboarding service wired exactly as serve wires
@@ -103,14 +115,15 @@ func BuildAPI(cfg config.Config, db *sql.DB, seams Seams) http.Handler {
 // Build wires the service graph once and returns both edges: the public API
 // handler and the private admin handler. They share one set of services rather
 // than each opening its own, and serve decides whether to listen on the admin
-// one (see cfg.AdminPort/AdminToken). The third return is the in-process
-// currency-rate updater; serve starts its poller, BuildAPI and tests discard it.
-func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handler, *appcurrency.RateUpdater, error) {
+// one (see cfg.AdminPort/AdminToken). The third return holds the background
+// workers; serve starts them, BuildAPI and tests discard them, so Build itself
+// never starts anything.
+func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handler, Workers, error) {
 	b, err := BuildWithServices(cfg, db, seams)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, Workers{}, err
 	}
-	return b.API, b.Admin, b.Rates, nil
+	return b.API, b.Admin, b.Workers(), nil
 }
 
 type pinger struct{ db *sql.DB }

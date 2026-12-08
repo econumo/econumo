@@ -40,7 +40,7 @@ func TestEngines_CategoryOwnAndShared(t *testing.T) {
 		f.User(fixture.User{ID: userB, Email: "b@test"})
 
 		const acct = "aaaa1111-0000-0000-0000-0000000000b1"
-		f.Account(fixture.Account{ID: acct, CurrencyID: usdID, UserID: userB, Name: "Shared", Type: 2, Icon: "wallet"})
+		f.Account(fixture.Account{ID: acct, CurrencyID: usdID, UserID: userB, Name: "Shared", Icon: "wallet"})
 		f.AccountAccess(acct, userA, 1)
 
 		f.Category(fixture.Category{ID: "c0000000-0000-0000-0000-0000000000a1", UserID: userA, Name: "Food", Position: 0, Type: 0, Icon: "i"})
@@ -75,7 +75,7 @@ func TestEngines_AccountBalances(t *testing.T) {
 		f := fixture.New(t, db)
 		f.User(fixture.User{ID: userA, Email: "a@test"})
 		const acct = "aaaa1111-0000-0000-0000-0000000000c1"
-		f.Account(fixture.Account{ID: acct, CurrencyID: usdID, UserID: userA, Name: "Cash", Type: 2, Icon: "wallet"})
+		f.Account(fixture.Account{ID: acct, CurrencyID: usdID, UserID: userA, Name: "Cash", Icon: "wallet"})
 		amounts := []string{"100.00000000", "33.33000000", "-133.33000000", "0.10000000", "0.20000000"}
 		for i, amt := range amounts {
 			f.Transaction(fixture.Transaction{
