@@ -4,6 +4,7 @@ import type { AppAccess, AppDto, AppPreviewDto, ApproveAppDto, InstallAppDto } f
 import type { Id } from '@/api/types'
 import { queryKeys } from '@/app/queryKeys'
 import { RouterPage } from '@/app/router-pages'
+import { connectedAppsKey } from '@/features/authserver/queries'
 import { isOnboardingCompleted, useUserData } from '@/features/user/queries'
 import { toastWriteError } from '@/lib/apiError'
 import { appsAvailable } from '@/lib/config'
@@ -15,9 +16,6 @@ import { clearLauncherOverride } from './launcherStore'
 export { endAppsSession } from './session'
 
 export const APPS_REFETCH_MS = 60_000
-
-// The Connected apps page's key: an uninstall revokes the app's grant.
-const connectedAppsKey = ['authserver', 'connected-apps'] as const
 
 export async function fetchAppsForSession(): Promise<AppDto[]> {
   const token = getToken()

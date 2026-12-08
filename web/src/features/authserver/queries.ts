@@ -60,7 +60,7 @@ export function useDeclineAuthorization() {
 
 // Under the 'authserver' root so queryPersist keeps it out of the stored cache
 // along with the rest of this feature.
-const connectedAppsKey = ['authserver', 'connected-apps'] as const
+export const connectedAppsKey = ['authserver', 'connected-apps'] as const
 
 export function useConnectedApps() {
   return useQuery({ queryKey: connectedAppsKey, queryFn: authserverApi.getConnectedApps })
