@@ -14,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/econumo/econumo/internal/infra/storage/backend"
 	"github.com/econumo/econumo/internal/infra/storage/pgsql"
 	"github.com/econumo/econumo/internal/infra/telegram"
 	"github.com/econumo/econumo/internal/model"
@@ -99,6 +100,18 @@ func (r *lockRig) reconcile(svc *notification.Service, userID string) <-chan err
 	return second(func(ctx context.Context) error {
 		return svc.ReconcileUser(ctx, vo.MustParseId(userID), Today, func(context.Context) error { return nil })
 	})
+}
+
+// reconcileIn runs the reconcile on its own context, bounded by d, not by the
+// 10 s that second gives and the test's own waits share.
+func (r *lockRig) reconcileIn(ctx context.Context, d time.Duration, svc *notification.Service, userID string) <-chan error {
+	out := make(chan error, 1)
+	go func() {
+		ctx, cancel := context.WithTimeout(ctx, d)
+		defer cancel()
+		out <- svc.ReconcileUser(ctx, vo.MustParseId(userID), Today, func(context.Context) error { return nil })
+	}()
+	return out
 }
 
 // pool opens one more connection to the rig's schema.
@@ -226,12 +239,13 @@ func TestReconcile_WaitsForTheWipe(t *testing.T) {
 			seedChannel(t, r.db, recipient, "tg:"+recipient)
 			facts := &reconcileFacts{watched: map[string][]vo.Id{}}
 			var n string
+			var pay vo.Id
 			if tc.retarget {
-				pay := facts.payment(s.pCash)
+				pay = facts.payment(s.pCash)
 				facts.watched[recipient] = []vo.Id{vo.MustParseId(s.pCash)}
 				n = seedNotification(t, r, recipient, s.uCash, pay, model.NotificationActive)
 			} else {
-				pay := facts.payment(s.uCash)
+				pay = facts.payment(s.uCash)
 				facts.watched[recipient] = []vo.Id{vo.MustParseId(s.uCash)}
 				n = seedNotification(t, r, recipient, s.uCash, pay, model.NotificationCandidate)
 			}
@@ -270,6 +284,10 @@ func TestReconcile_WaitsForTheWipe(t *testing.T) {
 			if count(t, r.db, `SELECT COUNT(*) FROM notifications WHERE user_id = ?`, s.u) != 0 {
 				t.Fatal("a warning of U survived the wipe")
 			}
+			// A warning recreated for the payment would carry a new id.
+			if count(t, r.db, `SELECT COUNT(*) FROM notifications WHERE user_id = ? AND payment_id = ?`, recipient, pay.String()) != 0 {
+				t.Fatal("a warning for the payment was recreated during the wipe")
+			}
 		})
 	}
 }
@@ -307,7 +325,7 @@ func TestReconcile_HeldWhenTheWipeStarts(t *testing.T) {
 				close(locked)
 				proceed()
 			}}
-			rec := r.reconcile(r.reconciler(facts, repo), recipient)
+			rec := r.reconcileIn(ctx, 60*time.Second, r.reconciler(facts, repo), recipient)
 			select {
 			case <-locked:
 			case err := <-rec:
@@ -342,17 +360,86 @@ func TestReconcile_HeldWhenTheWipeStarts(t *testing.T) {
 }
 
 // Lock order of one reconcile write: the recipient's users row, then the
-// accounts, then notifications. A held account row stops the reconcile after
-// its users row share lock and before it touches the warning.
+// accounts in id order, then notifications. The higher account held elsewhere
+// stops the reconcile with the users row and the lower account share-locked
+// and no warning touched.
 func TestReconcile_TakesUserThenAccountsBeforeNotifications(t *testing.T) {
 	r := newLockRig(t)
 	s := seedPair(t, r.db)
 	ctx := context.Background()
 	seedChannel(t, r.db, s.p, "tg:p")
-	facts := &reconcileFacts{watched: map[string][]vo.Id{s.p: {vo.MustParseId(s.uCash)}}}
-	n := seedNotification(t, r, s.p, s.uCash, facts.payment(s.uCash), model.NotificationCandidate)
+	lower, higher := s.uCash, s.pCash
+	if higher < lower {
+		lower, higher = higher, lower
+	}
+	facts := &reconcileFacts{watched: map[string][]vo.Id{s.p: {vo.MustParseId(s.uCash), vo.MustParseId(s.pCash)}}}
+	nLower := seedNotification(t, r, s.p, lower, facts.payment(lower), model.NotificationCandidate)
+	nHigher := seedNotification(t, r, s.p, higher, facts.payment(higher), model.NotificationCandidate)
 
 	blocker, blockerPID := r.pool(t)
+	hold, err := blocker.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = hold.Rollback() }()
+	if _, err := hold.ExecContext(ctx, `SELECT 1 FROM accounts WHERE id = $1 FOR UPDATE`, higher); err != nil {
+		t.Fatal(err)
+	}
+	rec := r.reconcile(r.reconciler(facts, notificationrepo.NewRepo(r.db.Engine, r.tx2)), s.p)
+	r.blockedBy(t, "the reconcile", r.pid2, blockerPID, rec)
+
+	probe := func(query, id string) error {
+		tx, err := r.monitor.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		_, err = tx.ExecContext(ctx, query, id)
+		return err
+	}
+	for _, id := range []string{nLower, nHigher} {
+		if err := probe(`SELECT 1 FROM notifications WHERE id = $1 FOR UPDATE NOWAIT`, id); err != nil {
+			t.Fatalf("the reconcile locked a warning before its accounts: %v", err)
+		}
+	}
+	var pgErr *pgconn.PgError
+	if err := probe(`SELECT 1 FROM users WHERE id = $1 FOR UPDATE NOWAIT`, s.p); !errors.As(err, &pgErr) || pgErr.Code != "55P03" {
+		t.Fatalf("the recipient's users row is not share-locked before the accounts (probe: %v)", err)
+	}
+	if err := probe(`SELECT 1 FROM accounts WHERE id = $1 FOR UPDATE NOWAIT`, lower); !errors.As(err, &pgErr) || pgErr.Code != "55P03" {
+		t.Fatalf("the lower account is not share-locked before the higher one (probe: %v)", err)
+	}
+
+	if err := hold.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	waitReconcile(t, rec)
+	for _, id := range []string{nLower, nHigher} {
+		if count(t, r.db, `SELECT COUNT(*) FROM notification_deliveries WHERE notification_id = ?`, id) != 1 {
+			t.Fatal("a promoted warning has no delivery")
+		}
+	}
+}
+
+// historical seeds P's dismissed and resolved warnings about U's account and
+// nothing to project: a reconcile of P has nothing to write.
+func historical(t *testing.T, r *lockRig, s pair) *reconcileFacts {
+	t.Helper()
+	seedNotification(t, r, s.p, s.uCash, vo.NewId(), model.NotificationDismissed)
+	seedNotification(t, r, s.p, s.uCash, vo.NewId(), model.NotificationResolved)
+	return &reconcileFacts{watched: map[string][]vo.Id{}}
+}
+
+// A recipient whose only rows are dismissed or resolved warnings about an
+// account a wipe holds does not wait for that wipe: nothing is written, so
+// nothing is locked, and the worker's lease is not held up.
+func TestReconcile_HistoricalRowsDoNotWait(t *testing.T) {
+	r := newLockRig(t)
+	s := seedPair(t, r.db)
+	ctx := context.Background()
+	facts := historical(t, r, s)
+
+	blocker, _ := r.pool(t)
 	hold, err := blocker.BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -361,34 +448,56 @@ func TestReconcile_TakesUserThenAccountsBeforeNotifications(t *testing.T) {
 	if _, err := hold.ExecContext(ctx, `SELECT 1 FROM accounts WHERE id = $1 FOR UPDATE`, s.uCash); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := hold.ExecContext(ctx, `SELECT 1 FROM users WHERE id = $1 FOR UPDATE`, s.u); err != nil {
+		t.Fatal(err)
+	}
 	rec := r.reconcile(r.reconciler(facts, notificationrepo.NewRepo(r.db.Engine, r.tx2)), s.p)
-	r.blockedBy(t, "the reconcile", r.pid2, blockerPID, rec)
+	select {
+	case err := <-rec:
+		if err != nil {
+			t.Fatalf("reconcile: %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("the reconcile waited on the held account although it had nothing to write")
+	}
+}
 
-	probe, err := r.monitor.BeginTx(ctx, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, nerr := probe.ExecContext(ctx, `SELECT 1 FROM notifications WHERE id = $1 FOR UPDATE NOWAIT`, n)
-	_ = probe.Rollback()
-	if nerr != nil {
-		t.Fatalf("the reconcile locked the warning before its account: %v", nerr)
-	}
-	probe, err = r.monitor.BeginTx(ctx, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, uerr := probe.ExecContext(ctx, `SELECT 1 FROM users WHERE id = $1 FOR UPDATE NOWAIT`, s.p)
-	_ = probe.Rollback()
-	var pgErr *pgconn.PgError
-	if !errors.As(uerr, &pgErr) || pgErr.Code != "55P03" {
-		t.Fatalf("the recipient's users row is not share-locked before the account (probe: %v)", uerr)
-	}
+// A reconcile with nothing to write takes no users or accounts lock.
+func TestReconcile_EmptyPlanTakesNoLocks(t *testing.T) {
+	r := newLockRig(t)
+	s := seedPair(t, r.db)
+	ctx := context.Background()
+	facts := historical(t, r, s)
 
-	if err := hold.Rollback(); err != nil {
-		t.Fatal(err)
+	atCommit := make(chan struct{})
+	proceed, release := gate(t)
+	hooked := backend.WithCommitHook(ctx, func(context.Context) error {
+		close(atCommit)
+		proceed()
+		return nil
+	})
+	rec := r.reconcileIn(hooked, 30*time.Second, r.reconciler(facts, notificationrepo.NewRepo(r.db.Engine, r.tx2)), s.p)
+	select {
+	case <-atCommit:
+	case err := <-rec:
+		t.Fatalf("the reconcile committed without its write transaction's hook: %v", err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("the reconcile never reached its commit")
 	}
+	for _, c := range []struct{ query, id string }{
+		{`SELECT 1 FROM users WHERE id = $1 FOR UPDATE NOWAIT`, s.p},
+		{`SELECT 1 FROM accounts WHERE id = $1 FOR UPDATE NOWAIT`, s.uCash},
+	} {
+		tx, err := r.monitor.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = tx.ExecContext(ctx, c.query, c.id)
+		_ = tx.Rollback()
+		if err != nil {
+			t.Fatalf("an empty reconcile holds a lock (%s): %v", c.query, err)
+		}
+	}
+	release()
 	waitReconcile(t, rec)
-	if count(t, r.db, `SELECT COUNT(*) FROM notification_deliveries WHERE notification_id = ?`, n) != 1 {
-		t.Fatal("the promoted warning has no delivery")
-	}
 }

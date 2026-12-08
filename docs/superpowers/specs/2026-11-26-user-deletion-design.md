@@ -539,14 +539,23 @@ way: the transaction rolls back and the user stays marked for the next pass or t
    destination removal and the device sweep take no user row; they stay consistent with the
    wipe because they take deliveries before the destination. Destinations and verifications
    still go with the users row's cascade: no delivery references a destination by foreign key.
-   The notification worker's reconcile write takes the recipient's users row and the accounts
-   of every warning it may lock, create, promote or retarget (both accounts of a retarget) with
-   `FOR KEY SHARE`, users first and accounts in id order, before any notification row. The
-   wipe holds those rows `FOR UPDATE` from before its notification step until it commits, so
-   a reconcile that concerns the wiped user or one of the wiped user's accounts waits for the
-   wipe and then skips what is gone (no users row: nothing is written; no account row: its
-   warnings are skipped), instead of promoting or retargeting a warning between the step's two
-   deletes. What remains, accepted: the multi-row delivery updates (row order inside one
+   The notification worker's reconcile plans its writes from an unlocked listing (create a
+   candidate, promote, resolve, retarget, delete a candidate; dismissed rows and rows with
+   nothing to change are not in the plan) and, only when the plan is not empty, takes the
+   recipient's users row and the accounts the plan writes on (the warning's account, plus the
+   new one of a retarget or a created candidate's) with `FOR KEY SHARE`, users first and
+   accounts in id order, before any notification row; it then locks each planned row, decides
+   again on the locked state and writes only when every account that write needs is in the
+   locked set. The wipe holds those rows `FOR UPDATE` from before its notification step until
+   it commits, so a reconcile that writes for the wiped user or on one of the wiped user's
+   accounts waits for the wipe and then skips what is gone (no users row: nothing is written;
+   no account row: its warnings are skipped), instead of promoting or retargeting a warning
+   between the step's two deletes. A reconcile with nothing to write takes no lock, and a
+   recipient wiped before the reconcile's first read is skipped, not reported as a failure.
+   Besides the wipe, an email change also holds the users row at `FOR UPDATE` strength (the
+   unique index on `users.email`), so it and a reconcile can briefly wait on each other; it
+   takes no notification row, so there is no cycle.
+   What remains, accepted: the multi-row delivery updates (row order inside one
    statement) and the daily purge (stale candidates first) can still meet the wipe in the
    opposite order. Each existed before through the cascade, costs one retried transaction (the
    daily pass retries a failed wipe; `user:delete` is rerun), and cannot be removed here
