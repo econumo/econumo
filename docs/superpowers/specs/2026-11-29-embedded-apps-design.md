@@ -1094,8 +1094,10 @@ green.
 - The cap of 20 counts unexpired active rows, evicts by `(first_seen_at, id)`, and a
   repeat does not refresh that order. Send, clear, the cap and switch changes are
   serialized per user and app.
-- A dismissed row is kept until its expiry even when both switches go off; this narrows
-  "dropped when both are off" above, which would let a dismissed key come back.
+- Both switches off deletes every stored notification of that app for that user,
+  dismissed rows included, and so frees their keys (owner ruling of 2026-12-08 for pull
+  request 5; it replaces a sentence here that kept a dismissed row). With only one
+  switch off nothing is deleted, so a dismissed key stays dismissed.
 - Sending off skips pending deliveries and never resets a finished outcome; turning it
   back on sends no backlog.
 - An app notification is eligible only while the install is approved with notifications
@@ -1131,7 +1133,12 @@ a path is at most 200 bytes.
 
 **One pull request.** Backend, delivery, the visible consent and the user's controls ship
 together: delivery without the controls would be unsafe. The first commit is the move-only
-lift of the recipient's time range helpers into a shared file inside `notification`.
+lift of the recipient's time range helpers into a shared file inside `notification`. The
+migration that turns the stored permission off and the acknowledgement check in both
+writers of the permission are ONE commit; the approval screen that sends the
+acknowledgement is the last code commit, after the switches, the dot and the Inbox
+section, so no intermediate commit lets an app notify without shown consent or before
+every control exists.
 
 **Ownership.** `notification` owns send, clear, the app list, the app kind handler,
 storage, deliveries, expiry, eviction and dismissal. `authserver` owns the capability, the
@@ -1158,8 +1165,22 @@ gains, per app, `notificationSettings: {send, dot}` and the computed `hasNotific
 `notifications` stays the manifest capability. `POST /api/v1/authserver/set-app-notifications`
 (live session, app-denied, readonly-allowed) sets both absolutely. A new approval starts
 with both on: the user has just been shown "Send you notifications" again. Turning Send
-off skips that app's pending deliveries; turning it on sends no backlog. Turning both off
-deletes that user's stored notifications of the app.
+off skips that app's pending deliveries at once. Turning it on sends no backlog, whatever
+state a delivery was in: the install stores `notify_send_since` (same migration), set to
+the approval's time at a new approval and, each time Send goes from off to on, to the
+next whole second after the change. An app notification is externally eligible only
+while Send is on AND its activation time is not before `notify_send_since`; otherwise
+its delivery is skipped for good (error kind `off`) the next time the handler prepares
+it, whichever way it came back to pending: a temporary failure, Retry-After, a send that
+was not attempted, or an outcome recorded late. This is part of the non-locking
+eligibility read; a finished outcome is never rewritten. The tie: times have second
+precision, so a notification activated in the second of the change or earlier gets no
+external copy, and one the app sends in the rest of that second is stored and listed but
+not delivered externally; at an approval a notification of the approval's own second is
+eligible (nothing exists from before it). A change of Dot, or saving Send on while it is
+on, does not move it; the list and the dot do not read it. Turning both off deletes ALL
+of that user's stored notifications of the app, dismissed ones included, deliveries
+first, and so frees their ids; with only one switch off nothing is deleted.
 
 **Routes** (all under `/api/v1`):
 - `POST notification/send-app-notification` and `POST notification/clear-app-notification`:
@@ -1169,7 +1190,10 @@ deletes that user's stored notifications of the app.
   (new verb `sent`) and "Notification: removed", kind write; readonly-allowed. The
   middleware's `Idempotency-Key` is ignored: the app's id is the key. Limits, per user and
   client across grants, one-minute window, own scopes, counted whatever the outcome: 20
-  sends, 120 clears; the per-grant ceiling still applies. Every accepted request answers
+  sends, 120 clears; the per-grant ceiling still applies. The budget is charged exactly
+  once per request, after the own-app principal check and BEFORE the body is decoded or
+  validated, so malformed JSON, an oversized body and invalid fields count too; a caller
+  that is not an app is refused before any charge. Every accepted request answers
   the same empty success (stored, updated, dropped, dismissed, no destination): no id, no
   count, no status. Equal responses are promised, equal timing is not.
 - `GET notification/get-app-notification-list`: live session, app-denied.
@@ -1187,13 +1211,16 @@ UTC. The activity log never holds the id, text or path.
 **Send, in one transaction.** Lock the user row; through the port take the client share
 lock and re-check the presenting token (still live, this user, this client), the app
 (available, not inert) and the install (approved, notifications granted, its
-`approval_id`); read the switches. Then: delete an expired incarnation of the id
-(deliveries first); look the id up. Dismissed and unexpired: nothing changes. Active:
+`approval_id`); read the switches. Then: delete that user's and app's expired rows of
+every state (deliveries first), so an expired incarnation of the id is gone and the cap
+below counts unexpired active rows only (an expired row never pushes out a live one);
+look the id up. Dismissed and unexpired: nothing changes. Active:
 update text, path, expiry and the update time only, with a conditional update that cannot
 undo a dismissal; no delivery is created. Absent with both switches off: nothing is
 stored. Absent otherwise: evict the oldest active rows beyond 19 by `(first_seen_at, id)`,
-deliveries first; insert the row (active at once, the captured `approval_id`); with Send
-on, create deliveries exactly as a low-balance warning does (`createDeliveries`: one per
+deliveries first; insert the row (active at once, the captured `approval_id`); when it
+is externally eligible (Send on and now not before `notify_send_since`), create
+deliveries exactly as a low-balance warning does (`createDeliveries`: one per
 destination of every offered provider). Clear: the same checks, then deliveries and the
 row, a dismissed one included; a missing id succeeds. Clear does not recall a message
 already handed to a provider.
@@ -1207,8 +1234,8 @@ notification lock and writes only the state and its time.
 **The app kind.** `NotificationKindApp` with typed facts and its own hydration; a handler
 beside `lowBalanceKind`. Eligible while: the user is active; apps are on and the app is
 embeddable and not inert under `ECONUMO_APPS_USER_INSTALL`; the install is approved with
-notifications and its `approval_id` equals the row's; Send is on; the row is active and
-not expired. An inert app's deliveries are held, not skipped. The external lifetime is the
+notifications and its `approval_id` equals the row's; Send is on and the row's activation
+is not before `notify_send_since`; the row is active and not expired. An inert app's deliveries are held, not skipped. The external lifetime is the
 earlier of the expiry and activation plus 24 hours. The time range and push deadline are
 the shared helpers. The Inbox switch hides the Apps section and its part of the badge; it
 does not stop external copies or the dot.
@@ -1225,8 +1252,11 @@ notification never takes the look or title of Econumo's own warnings.
 **Cleanup.** In the same transaction and BEFORE the statement that removes or changes the
 approval, deliveries first: in `dropClientAccess` (disconnect, delete, a manifest refresh
 that changes permissions either way, `--no-app-url`, uninstall, revoke of an embedded
-grant), in `RevokeAllForUser` (reclaim, deactivation), before the uninstalled mark is
-removed, and on client deletion for every state. A failure rolls the invalidation back.
+grant), in `RevokeAllForUser` (reclaim, deactivation), before an uninstalled mark is
+removed (only when a mark exists and is being removed: an install request for a global
+app that is already approved deletes nothing), and on client deletion for every state.
+The same migration adds a partial index led by the client
+(`notifications (client_id, user_id) WHERE kind = 'app'`) for these deletes. A failure rolls the invalidation back.
 With `ECONUMO_APPS_USER_INSTALL` off nothing is deleted: lists and dots hide, tokens are
 refused, deliveries are held. Expired rows are deleted by the leased worker (also with no
 external provider configured), at start and regularly, 100 rows per transaction, selected
@@ -1235,7 +1265,8 @@ by `(expires_at, id)`, re-checked under the user lock, deliveries first.
 **The dot and the list.** `hasNotifications` comes from one batched query over the
 eligible `(client, approval)` pairs: active, unexpired rows of that generation. False with
 the Dot switch off, no current grant, another generation, an uninstalled or inert app,
-nothing active. Send off and the Inbox switch off do not put it out. The list returns the
+nothing active. Send off and the Inbox switch off do not put it out. The current grant
+is read with a narrow batch query that returns client ids only. The list returns the
 incarnation id, the client id, the app's name and logo (an app map beside the items, not
 repeated per row), the text, the path and the expiry, newest activation first then id,
 `items` never null; it needs Send on and the Inbox switch on.
@@ -1243,12 +1274,18 @@ repeated per row), the text, the path and the expiry, newest activation first th
 **Frontend.** The approval screen shows "Send you notifications" and sends the
 acknowledgement; the app's settings page has the two switches; the Notifications page
 lists the apps that may notify, each linking to its switches; the dot sits on the logo in
-the sidebar row, the rail and the phone tile, with accessible text, and is not shown from
-stale data offline; the Inbox gains an "Apps" section counted in the badge. A tap opens
+the sidebar row, the rail and the phone tile, announced through each launcher button's
+accessible description (the rail button's own label would hide text placed inside it);
+the Inbox gains an "Apps" section counted in the badge. The section, its part of the
+badge and the dot are rendered only from a SUCCESSFUL response of the current session
+received after mount, while online: never from a list kept in memory offline, after a
+failed refresh, or from a previous session. A tap opens
 the app at the path and does not dismiss. Dismissal and the switches are disabled offline
 (`useOnline`), not queued. Both lists poll each minute as they do today, refetch on focus
 and reconnect, and are invalidated by dismissal, a switch change, uninstall, refresh and
-approval; session teardown clears them and late answers are fenced. Metrics (categorical
+approval, by a change of the common Inbox switch (the notification list) and by revoking
+an embedded app in Connected apps (both lists); session teardown clears them and late
+answers, of queries and of mutations alike, are fenced. Metrics (categorical
 properties only): `appAppNotificationSendChanged`, `appAppNotificationDotChanged`,
 `appAppNotificationOpened`, `appAppNotificationDismissed`. All 11 locales; the
 Notifications page introduction is broadened beyond low balance and stays
@@ -1257,7 +1294,7 @@ channel-neutral.
 **Docs.** `docs/apps.md` replaces "reserved" with the whole contract: request and
 response, limits, the text, id, path and expiry rules, the approved-install requirement
 and re-approval, what a repeat does and does not do, how long a dismissed id stays
-dismissed, clear and reuse (a late retry of clear can remove a newer notification with the
+dismissed (until its expiry, a clear, or the user turning both switches off), clear and reuse (a late retry of clear can remove a newer notification with the
 same id), fan-out, the 24-hour external cutoff, no delivery receipt, that the user's
 settings are not disclosed, clickable links in Telegram, and revocation on uninstall and
 reclaim. The pull request description repeats: once app rows exist, a rollback past pull
