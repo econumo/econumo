@@ -174,3 +174,32 @@ func TestImport_CopiesAppLogoBytesAndInstalls(t *testing.T) {
 		t.Fatalf("code approval_id = %q, err %v", codeApproval, err)
 	}
 }
+
+func TestImport_CopiesAppActivity(t *testing.T) {
+	ctx := context.Background()
+	src := dbtest.NewSQLite(t)
+	dst := dbtest.NewPostgres(t)
+	uid := seedSource(t, src)
+	const id = "0190a0aa-0000-7000-8000-0000000000e1"
+	const client = "0190a0aa-0000-7000-8000-0000000000e2"
+	const grant = "0190a0aa-0000-7000-8000-0000000000e3"
+	const fold = grant + "@2026-12-09 10:00"
+	src.Exec(t, `INSERT INTO app_activity (id, user_id, client_id, grant_id, app_name, subject, verb, kind, outcome, count, resource_type, resource_id, fold_key, occurred_at)
+		VALUES (?, ?, ?, ?, 'Notes', 'request', 'denied', 'read', 'refused', 7, NULL, NULL, ?, '2026-12-09 10:00:00')`, id, uid, client, grant, fold)
+
+	if _, err := sqliteimport.Import(ctx, src.Raw, dst.Raw, false); err != nil {
+		t.Fatalf("Import: %v", err)
+	}
+	var user, gotClient, gotGrant, name, subject, verb, kind, outcome, gotFold, at string
+	var count int
+	var resType, resID *string
+	if err := dst.Raw.QueryRowContext(ctx, `SELECT user_id, client_id, grant_id, app_name, subject, verb, kind, outcome, count, resource_type, resource_id, fold_key,
+		to_char(occurred_at, 'YYYY-MM-DD HH24:MI:SS') FROM app_activity WHERE id = $1`, id).
+		Scan(&user, &gotClient, &gotGrant, &name, &subject, &verb, &kind, &outcome, &count, &resType, &resID, &gotFold, &at); err != nil {
+		t.Fatalf("scan app_activity: %v", err)
+	}
+	if user != uid || gotClient != client || gotGrant != grant || name != "Notes" || subject != "request" || verb != "denied" ||
+		kind != "read" || outcome != "refused" || count != 7 || resType != nil || resID != nil || gotFold != fold || at != "2026-12-09 10:00:00" {
+		t.Fatalf("copied row = %s %s %s %q %s %s %s %s %d %v %v %q %s", user, gotClient, gotGrant, name, subject, verb, kind, outcome, count, resType, resID, gotFold, at)
+	}
+}

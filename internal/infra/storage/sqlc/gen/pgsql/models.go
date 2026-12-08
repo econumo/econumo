@@ -60,6 +60,23 @@ type AccountsOption struct {
 	SortKey   string
 }
 
+type AppActivity struct {
+	ID           string
+	UserID       string
+	ClientID     string
+	GrantID      string
+	AppName      string
+	Subject      string
+	Verb         string
+	Kind         string
+	Outcome      string
+	Count        int32
+	ResourceType *string
+	ResourceID   *string
+	FoldKey      *string
+	OccurredAt   time.Time
+}
+
 type Budget struct {
 	ID             string
 	CurrencyID     string

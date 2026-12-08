@@ -86,3 +86,18 @@ type Repository interface {
 	RevokeClientGrants(ctx context.Context, clientID vo.Id, now time.Time) ([]vo.Id, error)
 	DeleteDeadGrants(ctx context.Context, cutoff time.Time) (int64, error)
 }
+
+type ActivityRepository interface {
+	// WriteActivity writes the rows in one transaction; a row with a FoldKey
+	// adds its count to the row already holding that key. Rows of a user
+	// deleted before the statement are skipped.
+	WriteActivity(ctx context.Context, rows []model.AppActivityRow) error
+	WriteActivityRow(ctx context.Context, row model.AppActivityRow) error
+	PurgeActivity(ctx context.Context, before time.Time, limit int) (int64, error)
+	// ActivityWatermark is the user's newest row id; false when the user has none.
+	ActivityWatermark(ctx context.Context, userID vo.Id) (vo.Id, bool, error)
+	// ActivityClients lists the clients in the user's history, unsorted, each
+	// with the app name of its newest row.
+	ActivityClients(ctx context.Context, userID vo.Id) ([]model.AppActivityApp, error)
+	ListActivity(ctx context.Context, q model.AppActivityQuery) ([]model.AppActivityEntry, error)
+}

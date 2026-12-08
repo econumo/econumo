@@ -221,6 +221,7 @@ type Querier interface {
 	// for batching downloads, so both counts stay index-only. Args: account_id (x2).
 	GetAccountTransactionsCount(ctx context.Context, arg GetAccountTransactionsCountParams) (int64, error)
 	GetAccountTransactionsRevision(ctx context.Context, id string) (int64, error)
+	GetAppActivityWatermark(ctx context.Context, userID string) (string, error)
 	// Period-averaged rate per currency for a base currency over [start, end).
 	// published_at is a DATE (stored TEXT); bounds are 'Y-m-d' strings. Matches
 	// CurrencyRateRepository::getAverage. AVG is cast to TEXT and normalized in Go
@@ -448,6 +449,8 @@ type Querier interface {
 	// request that passed the auth middleware before the reclaim inserts
 	// nothing after it.
 	InsertAccessTokenIfPresenterLive(ctx context.Context, arg InsertAccessTokenIfPresenterLiveParams) (int64, error)
+	// The EXISTS guard skips a user deleted before the statement runs.
+	InsertAppActivity(ctx context.Context, arg InsertAppActivityParams) error
 	InsertBudgetComment(ctx context.Context, arg InsertBudgetCommentParams) error
 	InsertBudgetIfAbsent(ctx context.Context, arg InsertBudgetIfAbsentParams) (int64, error)
 	// Idempotently create one direction of the symmetric users_connections link.
@@ -548,6 +551,8 @@ type Querier interface {
 	// id, which makes the cursor a plain created_at >= since.
 	ListAffiliateUsers(ctx context.Context, arg ListAffiliateUsersParams) ([]ListAffiliateUsersRow, error)
 	ListAllUnrevokedOAuthGrants(ctx context.Context) ([]OauthGrant, error)
+	// Each client's name is that of its newest row; the caller sorts by name.
+	ListAppActivityClients(ctx context.Context, userID string) ([]ListAppActivityClientsRow, error)
 	ListApprovedOAuthAppInstallUsers(ctx context.Context, clientID string) ([]string, error)
 	// Available accounts: own OR ACCEPTED shared via accounts_access, not deleted.
 	// A pending (not yet accepted) grant confers no access here -- it only rides
@@ -740,6 +745,7 @@ type Querier interface {
 	MoveDebtsToElement(ctx context.Context, arg MoveDebtsToElementParams) error
 	// Deleted customs release their code, so they must not block a re-create.
 	OwnerCurrencyCodeExists(ctx context.Context, arg OwnerCurrencyCodeExistsParams) (int64, error)
+	PurgeAppActivity(ctx context.Context, arg PurgeAppActivityParams) (int64, error)
 	PurgeExcessUnusedOAuthClients(ctx context.Context, limit int64) (int64, error)
 	PurgeExpiredOAuthCodes(ctx context.Context, expiresAt time.Time) error
 	PurgeIdempotencyKeys(ctx context.Context, createdAt time.Time) error
@@ -888,6 +894,8 @@ type Querier interface {
 	// re-reads the debt) and with a category merge (MoveDebtsToElement).
 	UpsertDebt(ctx context.Context, arg UpsertDebtParams) error
 	UpsertDebtRateChange(ctx context.Context, arg UpsertDebtRateChangeParams) error
+	// A repeat of the fold key adds its count and keeps the first row's id and time.
+	UpsertFoldedAppActivity(ctx context.Context, arg UpsertFoldedAppActivityParams) error
 	UpsertFolder(ctx context.Context, arg UpsertFolderParams) error
 	UpsertImportCredentialKey(ctx context.Context, arg UpsertImportCredentialKeyParams) error
 	UpsertLabel(ctx context.Context, arg UpsertLabelParams) error

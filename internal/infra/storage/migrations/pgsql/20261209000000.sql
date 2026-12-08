@@ -1,0 +1,28 @@
+-- Activity of OAuth clients (embedded apps, MCP clients): ids and codes only.
+-- No foreign key to clients or grants, so history outlives an uninstalled app.
+CREATE TABLE app_activity
+(
+    id              UUID NOT NULL
+    , user_id       UUID NOT NULL
+    , client_id     UUID NOT NULL
+    , grant_id      UUID NOT NULL
+    , app_name      TEXT NOT NULL
+    , subject       TEXT NOT NULL
+    , verb          TEXT NOT NULL
+    , kind          TEXT NOT NULL
+    , outcome       TEXT NOT NULL
+    , count         INTEGER DEFAULT 1 NOT NULL
+    , resource_type TEXT DEFAULT NULL
+    , resource_id   TEXT DEFAULT NULL
+    , fold_key      TEXT DEFAULT NULL
+    , occurred_at   TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL
+    , PRIMARY KEY (id)
+    , FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+    , CHECK (kind IN ('read', 'write'))
+    , CHECK (outcome IN ('ok', 'refused', 'failed'))
+    , CHECK (count >= 1)
+);
+CREATE INDEX IDX_app_activity_user_occurred ON app_activity (user_id, occurred_at);
+CREATE INDEX IDX_app_activity_user_client ON app_activity (user_id, client_id, id);
+CREATE INDEX IDX_app_activity_occurred ON app_activity (occurred_at);
+CREATE UNIQUE INDEX UNIQ_app_activity_fold_key ON app_activity (fold_key);

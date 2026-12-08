@@ -279,3 +279,39 @@ func (pgsqlQuerier) ListApprovedOAuthAppInstallUsers(ctx context.Context, db bac
 func (pgsqlQuerier) SetOAuthAppLauncherText(ctx context.Context, db backend.DBTX, p launcherTextParams) (int64, error) {
 	return pgsqlgen.New(db).SetOAuthAppLauncherText(ctx, pgsqlgen.SetOAuthAppLauncherTextParams(p))
 }
+
+func (pgsqlQuerier) InsertAppActivity(ctx context.Context, db backend.DBTX, p insertActivityParams) error {
+	return pgsqlgen.New(db).InsertAppActivity(ctx, pgsqlgen.InsertAppActivityParams{
+		ID: p.ID, UserID: p.UserID, ClientID: p.ClientID, GrantID: p.GrantID, AppName: p.AppName,
+		Subject: p.Subject, Verb: p.Verb, Kind: p.Kind, Outcome: p.Outcome, Count: int32(p.Count),
+		ResourceType: p.ResourceType, ResourceID: p.ResourceID, FoldKey: p.FoldKey, OccurredAt: p.OccurredAt,
+	})
+}
+
+func (pgsqlQuerier) UpsertFoldedAppActivity(ctx context.Context, db backend.DBTX, p upsertActivityParams) error {
+	return pgsqlgen.New(db).UpsertFoldedAppActivity(ctx, pgsqlgen.UpsertFoldedAppActivityParams{
+		ID: p.ID, UserID: p.UserID, ClientID: p.ClientID, GrantID: p.GrantID, AppName: p.AppName,
+		Subject: p.Subject, Verb: p.Verb, Kind: p.Kind, Outcome: p.Outcome, Count: int32(p.Count),
+		ResourceType: p.ResourceType, ResourceID: p.ResourceID, FoldKey: p.FoldKey, OccurredAt: p.OccurredAt,
+	})
+}
+
+func (pgsqlQuerier) PurgeAppActivity(ctx context.Context, db backend.DBTX, p purgeActivityParams) (int64, error) {
+	return pgsqlgen.New(db).PurgeAppActivity(ctx, pgsqlgen.PurgeAppActivityParams{Before: p.Before, MaxRows: int32(p.MaxRows)})
+}
+
+func (pgsqlQuerier) GetAppActivityWatermark(ctx context.Context, db backend.DBTX, userID string) (string, error) {
+	return pgsqlgen.New(db).GetAppActivityWatermark(ctx, userID)
+}
+
+func (pgsqlQuerier) ListAppActivityClients(ctx context.Context, db backend.DBTX, userID string) ([]activityClientRow, error) {
+	rows, err := pgsqlgen.New(db).ListAppActivityClients(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]activityClientRow, len(rows))
+	for i, r := range rows {
+		out[i] = activityClientRow(r)
+	}
+	return out, nil
+}
