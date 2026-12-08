@@ -31,6 +31,7 @@ type (
 	optionRow         = sqlitegen.AccountsOption
 	accessRow         = sqlitegen.AccountsAccess
 	upsertAccountP    = sqlitegen.UpsertAccountParams
+	updateKindP       = sqlitegen.UpdateAccountKindParams
 	replaceIconP      = sqlitegen.ReplaceAccountIconParams
 	getOptionP        = sqlitegen.GetAccountOptionParams
 	upsertOptionP     = sqlitegen.UpsertAccountOptionParams
@@ -56,6 +57,7 @@ type querier interface {
 	CountAvailableAccounts(ctx context.Context, db backend.DBTX, userID string) (int64, error)
 	GetAccountTransactionsRevision(ctx context.Context, db backend.DBTX, id string) (int64, error)
 	UpsertAccount(ctx context.Context, db backend.DBTX, p upsertAccountP) error
+	UpdateAccountKind(ctx context.Context, db backend.DBTX, p updateKindP) error
 	ReplaceAccountIcon(ctx context.Context, db backend.DBTX, p replaceIconP) (int64, error)
 	GetAccountOption(ctx context.Context, db backend.DBTX, p getOptionP) (optionRow, error)
 	ListAccountOptionsByUser(ctx context.Context, db backend.DBTX, userID string) ([]optionRow, error)
@@ -205,19 +207,40 @@ func (r *Repo) CountAvailable(ctx context.Context, userID vo.Id) (int, error) {
 	return int(n), err
 }
 
-// Save upserts an account row.
+// Save upserts an account row. Kind and limit are written only when the row
+// is inserted; SaveKind changes them afterwards.
 func (r *Repo) Save(ctx context.Context, a *model.Account) error {
 	return r.q.UpsertAccount(ctx, r.db(ctx), upsertAccountP{
-		ID:         a.ID.String(),
-		CurrencyID: a.CurrencyID.String(),
-		UserID:     a.UserID.String(),
-		Name:       a.Name,
-		Type:       0,
-		Icon:       a.Icon,
-		IsDeleted:  a.IsDeleted,
-		CreatedAt:  a.CreatedAt,
-		UpdatedAt:  a.UpdatedAt,
+		ID:            a.ID.String(),
+		CurrencyID:    a.CurrencyID.String(),
+		UserID:        a.UserID.String(),
+		Name:          a.Name,
+		Icon:          a.Icon,
+		IsDeleted:     a.IsDeleted,
+		CreatedAt:     a.CreatedAt,
+		UpdatedAt:     a.UpdatedAt,
+		Kind:          string(a.Kind),
+		NegativeLimit: limitText(a.NegativeLimit),
 	})
+}
+
+// SaveKind writes the account's kind and limit. It touches no transaction, so
+// the revision does not move.
+func (r *Repo) SaveKind(ctx context.Context, a *model.Account) error {
+	return r.q.UpdateAccountKind(ctx, r.db(ctx), updateKindP{
+		Kind:          string(a.Kind),
+		NegativeLimit: limitText(a.NegativeLimit),
+		UpdatedAt:     a.UpdatedAt,
+		ID:            a.ID.String(),
+	})
+}
+
+func limitText(d *vo.DecimalNumber) *string {
+	if d == nil {
+		return nil
+	}
+	s := d.String()
+	return &s
 }
 
 // SortKeysByUser returns every account's per-user sort key for the user.
@@ -319,9 +342,14 @@ func hydrateAccount(row accountRow) (*model.Account, error) {
 	if err != nil {
 		return nil, err
 	}
+	var limit *vo.DecimalNumber
+	if row.NegativeLimit != nil {
+		d := vo.NewDecimal(*row.NegativeLimit)
+		limit = &d
+	}
 	return &model.Account{
 		ID: id, UserID: userID, CurrencyID: currencyID, Name: row.Name,
-		Kind: model.KindNone, Icon: row.Icon, IsDeleted: row.IsDeleted,
+		Kind: model.AccountKind(row.Kind), NegativeLimit: limit, Icon: row.Icon, IsDeleted: row.IsDeleted,
 		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 		TransactionsRevision: row.TransactionsRevision,
 	}, nil

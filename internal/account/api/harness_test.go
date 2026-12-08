@@ -208,7 +208,7 @@ func mustDecode(t *testing.T, raw json.RawMessage, v any) {
 }
 
 // seedAccount inserts an account row directly (bypassing the API) for ownership
-// tests: always CREDIT_CARD, USD, not deleted.
+// tests: kind none, USD, not deleted.
 func (h *harness) seedAccount(t *testing.T, id, ownerID, name string) {
 	t.Helper()
 	h.f.Account(fixture.Account{ID: id, UserID: ownerID, CurrencyID: usdID, Name: name, Icon: "wallet"})

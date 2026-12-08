@@ -317,8 +317,8 @@ func (b *Builder) Account(a Account) string {
 		deleted = "TRUE"
 	}
 	now := b.now()
-	b.insert(`INSERT INTO accounts (id, currency_id, user_id, name, type, icon, is_deleted, created_at, updated_at) VALUES (?, ?, ?, ?, 0, ?, `+deleted+`, ?, ?)`,
-		id, a.CurrencyID, a.UserID, a.Name, a.Icon, now, now)
+	b.insert(`INSERT INTO accounts (id, currency_id, user_id, name, type, kind, negative_limit, icon, is_deleted, created_at, updated_at) VALUES (?, ?, ?, ?, 0, ?, ?, ?, `+deleted+`, ?, ?)`,
+		id, a.CurrencyID, a.UserID, a.Name, a.Kind, a.NegativeLimit, a.Icon, now, now)
 	return id
 }
 

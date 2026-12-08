@@ -1,5 +1,5 @@
-// The Account entity: the Account aggregate root. The repository interfaces, use-case services, and their
-// request/result DTOs stay in internal/account.
+// The Account entity: the Account aggregate root. The repository interfaces,
+// use-case services, and their request/result DTOs stay in internal/account.
 //
 // The account's balance and per-user position are NOT part of the Account
 // entity: the balance is computed from the transactions table and the
