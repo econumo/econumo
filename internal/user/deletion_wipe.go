@@ -45,8 +45,11 @@ func (s *Service) Wipe(ctx context.Context, userID vo.Id, selectedMark *time.Tim
 	// wipe nested in a caller's transaction cannot know whether that commits,
 	// and a timeout set there would outlive the wipe in the caller's work.
 	nested := s.txState == nil || s.txState.InTx(ctx)
+	// Decided before the attempt: a lock conflict of any of its statements,
+	// the wait for the global wipe lock included, may be retried.
+	bounded := !nested && s.deletion.WipeLockWaitsBounded()
 	for attempt := 1; ; attempt++ {
-		outcome, contact, lang, bounded, err := s.wipeOnce(ctx, userID, selectedMark, !nested)
+		outcome, contact, lang, err := s.wipeOnce(ctx, userID, selectedMark, bounded)
 		if err == nil {
 			if outcome == WipeDone && !nested {
 				s.sendDeletedNotice(ctx, userID, lang, contact)
@@ -103,13 +106,10 @@ func retryableWipeError(err error) bool {
 	return false
 }
 
-// wipeOnce is one attempt in its own transaction. bounded reports whether its
-// lock waits were bounded, which is when a lock conflict may be retried.
-func (s *Service) wipeOnce(ctx context.Context, userID vo.Id, selectedMark *time.Time, bound bool) (outcome WipeOutcome, contact deletedContact, lang string, bounded bool, err error) {
+// wipeOnce is one attempt in its own transaction; bound caps its lock waits.
+func (s *Service) wipeOnce(ctx context.Context, userID vo.Id, selectedMark *time.Time, bound bool) (outcome WipeOutcome, contact deletedContact, lang string, err error) {
 	err = s.tx.WithTx(ctx, func(ctx context.Context) error {
-		var lerr error
-		bounded, lerr = s.lockForWipe(ctx, userID, bound)
-		if lerr != nil {
+		if lerr := s.lockForWipe(ctx, userID, bound); lerr != nil {
 			return lerr
 		}
 		st, err := s.deletion.GetState(ctx, userID)
@@ -142,9 +142,9 @@ func (s *Service) wipeOnce(ctx context.Context, userID vo.Id, selectedMark *time
 		return nil
 	})
 	if err != nil {
-		return "", deletedContact{}, "", bounded, err
+		return "", deletedContact{}, "", err
 	}
-	return outcome, contact, lang, bounded, nil
+	return outcome, contact, lang, nil
 }
 
 // deletedContact is the wiped row's address, read under the wipe's lock.
@@ -177,28 +177,25 @@ func (s *Service) sendDeletedNotice(ctx context.Context, userID vo.Id, lang stri
 }
 
 // lockForWipe takes the wipe's locks in their order; first in the transaction.
-// With bound, the waits after the global wipe lock are bounded (wipes still
-// queue behind each other under the session's own settings); it answers
-// whether they were.
-func (s *Service) lockForWipe(ctx context.Context, userID vo.Id, bound bool) (bool, error) {
+// With bound, the waits after the global wipe lock are capped (wipes still
+// queue behind each other under the session's own settings).
+func (s *Service) lockForWipe(ctx context.Context, userID vo.Id, bound bool) error {
 	if err := s.deletion.LockWipes(ctx); err != nil {
-		return false, err
+		return err
 	}
-	bounded := false
 	if bound {
-		var err error
-		if bounded, err = s.deletion.BoundWipeLockWaits(ctx); err != nil {
-			return false, err
+		if err := s.deletion.BoundWipeLockWaits(ctx); err != nil {
+			return err
 		}
 	}
 	if err := s.wiper.LockBudgets(ctx, userID); err != nil {
-		return bounded, err
+		return err
 	}
 	// FOR UPDATE, not LockRow: a request that authenticated before the mark
 	// could otherwise still insert a row authored by the user into a
 	// partner's account after Erase scanned it, and the cascade would
 	// delete it with no correction.
-	return bounded, s.deletion.LockRowForWipe(ctx, userID)
+	return s.deletion.LockRowForWipe(ctx, userID)
 }
 
 // eraseMarked deletes a user whose mark was established under lockForWipe's

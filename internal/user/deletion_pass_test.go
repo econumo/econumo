@@ -67,20 +67,24 @@ type hookedDeletionStore struct {
 	listErr         error
 	// bounded and unbounded make the store answer as PostgreSQL (waits
 	// bounded, so the wipe may retry) or SQLite does, on either engine;
-	// boundCalls counts the calls.
+	// boundCalls counts the bound statements asked for.
 	bounded    bool
 	unbounded  bool
 	boundCalls int
 }
 
-func (h *hookedDeletionStore) BoundWipeLockWaits(ctx context.Context) (bool, error) {
-	h.boundCalls++
+func (h *hookedDeletionStore) WipeLockWaitsBounded() bool {
 	switch {
 	case h.bounded:
-		return true, nil
+		return true
 	case h.unbounded:
-		return false, nil
+		return false
 	}
+	return h.DeletionStore.WipeLockWaitsBounded()
+}
+
+func (h *hookedDeletionStore) BoundWipeLockWaits(ctx context.Context) error {
+	h.boundCalls++
 	return h.DeletionStore.BoundWipeLockWaits(ctx)
 }
 

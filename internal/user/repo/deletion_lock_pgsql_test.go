@@ -4,6 +4,7 @@ package repo_test
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"os"
 	"testing"
@@ -146,5 +147,60 @@ func TestDeletionRepo_LockRowForWipeBlocksReferencingInserts(t *testing.T) {
 				t.Fatalf("an INSERT referencing the user waited = %v under %s, want %v", waited, tc.name, tc.want)
 			}
 		})
+	}
+}
+
+// The wipe's lock timeout is a ceiling: a shorter one the session already has
+// is kept, a longer or unlimited one is capped, and the session's own value is
+// back once the transaction ends.
+func TestDeletionRepo_BoundWipeLockWaitsIsACeiling(t *testing.T) {
+	db := dbtest.New(t)
+	if db.Engine != "postgresql" {
+		t.Skipf("lock_timeout is PostgreSQL's; engine is %q", db.Engine)
+	}
+	ctx := context.Background()
+	r := userrepo.NewDeletionRepo(db.Engine, db.TX)
+	if !r.WipeLockWaitsBounded() {
+		t.Fatal("PostgreSQL must report bounded wipe lock waits")
+	}
+	show := func(ctx context.Context, q interface {
+		QueryRowContext(context.Context, string, ...any) *sql.Row
+	}) string {
+		var v string
+		if err := q.QueryRowContext(ctx, "SHOW lock_timeout").Scan(&v); err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	for _, c := range []struct{ session, inside string }{
+		{"100ms", "100ms"},
+		{"0", "400ms"},
+		{"5s", "400ms"},
+	} {
+		if _, err := db.Raw.ExecContext(ctx, "SET lock_timeout = '"+c.session+"'"); err != nil {
+			t.Fatal(err)
+		}
+		before := show(ctx, db.Raw)
+		var inside string
+		if err := db.TX.WithTx(ctx, func(ctx context.Context) error {
+			if err := r.BoundWipeLockWaits(ctx); err != nil {
+				return err
+			}
+			var v string
+			err := db.TX.Querier(ctx).QueryRowContext(ctx, "SHOW lock_timeout").Scan(&v)
+			inside = v
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if inside != c.inside {
+			t.Errorf("session %s: lock_timeout inside the wipe = %s, want %s", c.session, inside, c.inside)
+		}
+		if after := show(ctx, db.Raw); after != before {
+			t.Errorf("session %s: lock_timeout after the transaction = %s, want %s", c.session, after, before)
+		}
+	}
+	if _, err := db.Raw.ExecContext(ctx, "RESET lock_timeout"); err != nil {
+		t.Fatal(err)
 	}
 }

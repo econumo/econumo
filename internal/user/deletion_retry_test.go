@@ -243,24 +243,41 @@ func TestWipe_MarkCancelledBetweenAttempts(t *testing.T) {
 	e.wantNotices(t)
 }
 
+// The wait between attempts ends as soon as its context does.
+func TestWaitBeforeWipeRetry_StopsOnCancel(t *testing.T) {
+	e := newNoticeEnv(t, inactive30)
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := appuser.WaitBeforeWipeRetryForTest(e.svc, cancelled, time.Hour); !errors.Is(err, context.Canceled) {
+		t.Fatalf("wait on a cancelled context = %v, want context.Canceled", err)
+	}
+	ctx, cancelLater := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- appuser.WaitBeforeWipeRetryForTest(e.svc, ctx, time.Hour) }()
+	cancelLater()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("wait cancelled meanwhile = %v, want context.Canceled", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the wait ignored its context")
+	}
+}
+
+// A wait ended by cancellation stops the wipe: no further attempt.
 func TestWipe_CancelledDuringBackoff(t *testing.T) {
 	w := &flakyWiper{errs: []error{sqlStateErr{"55P03"}, sqlStateErr{"55P03"}}}
 	e, _ := newRetryEnv(t, w)
 	u := e.user(t, "gone@pass.test", time.Hour)
 	e.mark(t, u, model.DeletionReasonCLI, e.clk.now)
-	e.svc.SetWipeRetrySleep(nil) // the real wait
 	ctx, cancel := context.WithCancel(context.Background())
-	w.after = func(attempt int) {
-		if attempt == 1 {
-			cancel()
-		}
-	}
-	start := time.Now()
+	e.svc.SetWipeRetrySleep(func(ctx context.Context, _ time.Duration) error {
+		cancel()
+		return ctx.Err()
+	})
 	if _, err := e.svc.Wipe(ctx, u, nil); !errors.Is(err, context.Canceled) {
 		t.Fatalf("Wipe = %v, want the context's error", err)
-	}
-	if took := time.Since(start); took > 150*time.Millisecond {
-		t.Fatalf("Wipe took %s after the cancel; want it to stop waiting at once", took)
 	}
 	if w.calls != 1 {
 		t.Fatalf("attempts = %d, want 1", w.calls)
@@ -286,14 +303,30 @@ func TestWipe_OneAttemptWhenNotBounded(t *testing.T) {
 	t.Run("an engine without bounded waits", func(t *testing.T) {
 		w := &flakyWiper{errs: []error{sqlStateErr{"55P03"}}}
 		e, sl := newRetryEnv(t, w)
+		if e.db.Engine != "sqlite" {
+			t.Skipf("the real store bounds waits on %s", e.db.Engine)
+		}
+		e.store.bounded = false
+		u := e.user(t, "gone@pass.test", time.Hour)
+		e.mark(t, u, model.DeletionReasonCLI, e.clk.now)
+		if _, err := e.svc.Wipe(context.Background(), u, nil); err == nil {
+			t.Fatal("Wipe must fail")
+		}
+		if w.calls != 1 || len(sl.got) != 0 || e.store.boundCalls != 0 {
+			t.Fatalf("attempts %d, waits %v, bound calls %d; want one attempt and no bound statement", w.calls, sl.got, e.store.boundCalls)
+		}
+	})
+	t.Run("a store that does not bound waits", func(t *testing.T) {
+		w := &flakyWiper{errs: []error{sqlStateErr{"55P03"}}}
+		e, sl := newRetryEnv(t, w)
 		e.store.bounded, e.store.unbounded = false, true
 		u := e.user(t, "gone@pass.test", time.Hour)
 		e.mark(t, u, model.DeletionReasonCLI, e.clk.now)
 		if _, err := e.svc.Wipe(context.Background(), u, nil); err == nil {
 			t.Fatal("Wipe must fail")
 		}
-		if w.calls != 1 || len(sl.got) != 0 || e.store.boundCalls != 1 {
-			t.Fatalf("attempts %d, waits %v, bound calls %d; want one attempt", w.calls, sl.got, e.store.boundCalls)
+		if w.calls != 1 || len(sl.got) != 0 || e.store.boundCalls != 0 {
+			t.Fatalf("attempts %d, waits %v, bound calls %d; want one attempt and no bound statement", w.calls, sl.got, e.store.boundCalls)
 		}
 	})
 }

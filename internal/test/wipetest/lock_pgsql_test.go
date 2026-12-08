@@ -93,6 +93,12 @@ func newLockRig(t *testing.T) *lockRig {
 	tx2 := backend.NewTxManager(raw2)
 	r := &lockRig{db: db, monitor: open(), one: Build(t, db), tx2: tx2,
 		two: Build(t, &dbtest.DB{Raw: raw2, TX: tx2, Engine: db.Engine})}
+	// The order tests run the wipe that does not yield: with bounded waits and
+	// retries an inverted lock order would end in a silent retry, not the
+	// deadlock these tests exist to catch. The yield tests restore the real
+	// store (newYieldRig).
+	r.one.Users.SetDeletion(unboundedDeletion{userrepo.NewDeletionRepo(db.Engine, db.TX)}, userrepo.NewAuditRepo(db.Engine, db.TX),
+		userrepo.NewDeletionRequestRepo(db.Engine, db.TX), appuser.DeletionConfig{InactiveMonths: 12})
 	if err := db.Raw.QueryRowContext(ctx, "SELECT pg_backend_pid()").Scan(&r.pid1); err != nil {
 		t.Fatalf("backend pid: %v", err)
 	}
@@ -101,6 +107,13 @@ func newLockRig(t *testing.T) *lockRig {
 	}
 	return r
 }
+
+// unboundedDeletion is the real deletion store answering as SQLite does:
+// waits not bounded, so a wipe makes one attempt and issues no statement.
+type unboundedDeletion struct{ appuser.DeletionStore }
+
+func (unboundedDeletion) WipeLockWaitsBounded() bool               { return false }
+func (unboundedDeletion) BoundWipeLockWaits(context.Context) error { return nil }
 
 // gate is a pause the test releases; the cleanup releases it too, and runs
 // before the schema drop registered earlier, so a failing test never leaves

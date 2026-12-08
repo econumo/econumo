@@ -10,6 +10,22 @@ import (
 	"time"
 )
 
+const boundDeletionWipeLockWaits = `-- name: BoundDeletionWipeLockWaits :exec
+SELECT set_config('lock_timeout',
+  CASE WHEN extract(epoch FROM current_setting('lock_timeout')::interval) > 0
+        AND extract(epoch FROM current_setting('lock_timeout')::interval) * 1000 < $1::bigint
+    THEN current_setting('lock_timeout')
+    ELSE $1::bigint::text || 'ms' END,
+  true)
+`
+
+// Caps lock_timeout for the rest of the transaction at ceiling_ms; a shorter
+// nonzero setting is kept. current_setting answers text with a unit.
+func (q *Queries) BoundDeletionWipeLockWaits(ctx context.Context, ceilingMs int64) error {
+	_, err := q.db.ExecContext(ctx, boundDeletionWipeLockWaits, ceilingMs)
+	return err
+}
+
 const confirmUserDeletionRequest = `-- name: ConfirmUserDeletionRequest :execrows
 UPDATE users_deletion_requests SET confirmed_at = $1 WHERE id = $2 AND user_id = $3 AND confirmed_at IS NULL
 `

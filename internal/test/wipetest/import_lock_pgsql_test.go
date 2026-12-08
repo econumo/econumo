@@ -59,6 +59,9 @@ type yieldRig struct {
 func newYieldRig(t *testing.T) *yieldRig {
 	t.Helper()
 	r := &yieldRig{lockRig: newLockRig(t), box: &noticeBox{}}
+	db := r.db
+	r.one.Users.SetDeletion(userrepo.NewDeletionRepo(db.Engine, db.TX), userrepo.NewAuditRepo(db.Engine, db.TX),
+		userrepo.NewDeletionRequestRepo(db.Engine, db.TX), appuser.DeletionConfig{InactiveMonths: 12})
 	r.one.Users.SetWipeRetrySleep(func(context.Context, time.Duration) error {
 		r.retries.Add(1)
 		return nil
@@ -399,5 +402,35 @@ func TestWipe_TransactionFirstWritersWin(t *testing.T) {
 				t.Fatal("P's link is not a tombstone free of U's rows")
 			}
 		})
+	}
+}
+
+// A role or database that sets lock_timeout makes even the wait for the
+// global wipe lock fail with 55P03: that is a lock conflict of a top-level
+// attempt like any other, and the wipe retries it.
+func TestWipe_RetriesTheWipeLockWait(t *testing.T) {
+	r := newYieldRig(t)
+	s := seedPair(t, r.db)
+	ctx := context.Background()
+	r.verified(t, s.u)
+	if err := r.one.Users.AdminMarkDeleted(ctx, s.uEmail); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.db.Raw.ExecContext(ctx, "SET lock_timeout = '100ms'"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = r.db.Raw.ExecContext(context.Background(), "RESET lock_timeout") })
+	holder, _ := r.holdRow(t, `SELECT pg_advisory_xact_lock(7203251127)`)
+	r.one.Users.SetWipeRetrySleep(func(context.Context, time.Duration) error {
+		if r.retries.Add(1) == 1 {
+			return holder.Rollback()
+		}
+		return nil
+	})
+	if out, err := r.one.Users.Wipe(ctx, vo.MustParseId(s.u), nil); err != nil || out != appuser.WipeDone {
+		t.Fatalf("Wipe = %q, %v; want deleted after waiting out the other wipe", out, err)
+	}
+	if r.retries.Load() != 1 || r.deletedAudits(t, s.u) != 1 || r.box.count(s.uEmail) != 1 {
+		t.Fatalf("retries %d; want one retry, one deleted audit row and one notice", r.retries.Load())
 	}
 }

@@ -40,3 +40,8 @@ func FailureReasonForTest(err error) string { return failureReason(err) }
 
 // RetryableWipeErrorForTest exposes which wipe failures are retried.
 func RetryableWipeErrorForTest(err error) bool { return retryableWipeError(err) }
+
+// WaitBeforeWipeRetryForTest exposes the wait between wipe attempts.
+func WaitBeforeWipeRetryForTest(s *Service, ctx context.Context, d time.Duration) error {
+	return s.waitBeforeWipeRetry(ctx, d)
+}

@@ -53,6 +53,16 @@ SELECT id FROM users WHERE id = $1 FOR UPDATE;
 -- name: LockDeletionWipes :exec
 SELECT pg_advisory_xact_lock(7203251127);
 
+-- name: BoundDeletionWipeLockWaits :exec
+-- Caps lock_timeout for the rest of the transaction at ceiling_ms; a shorter
+-- nonzero setting is kept. current_setting answers text with a unit.
+SELECT set_config('lock_timeout',
+  CASE WHEN extract(epoch FROM current_setting('lock_timeout')::interval) > 0
+        AND extract(epoch FROM current_setting('lock_timeout')::interval) * 1000 < sqlc.arg(ceiling_ms)::bigint
+    THEN current_setting('lock_timeout')
+    ELSE sqlc.arg(ceiling_ms)::bigint::text || 'ms' END,
+  true);
+
 -- name: InsertUserAudit :execrows
 INSERT INTO users_audit (id, user_id, event, email_hash, ref_id, details, created_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7)

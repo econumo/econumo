@@ -450,13 +450,16 @@ locks the queued links), so no single wipe order fits them all. Instead, on Post
 top-level wipe backs out when it has to wait, and tries again:
 
 - Right after the global wipe lock (so wipes still queue behind each other under the
-  session's own settings), the wipe transaction runs `SET LOCAL lock_timeout = '400ms'`.
+  session's own settings), the wipe transaction caps `lock_timeout` at 400 ms for the rest of
+  the transaction (`set_config(..., true)`); 400 ms is a ceiling: a shorter timeout the role
+  or database already sets is kept.
   Every later lock wait of the attempt, row locks inside foreign-key cascades included,
   fails after 400 ms with SQLSTATE 55P03, and the attempt rolls back whole. 400 ms is below
   PostgreSQL's default one-second `deadlock_timeout`, so in a lock cycle the wipe usually
   times out before the detector picks a victim.
 - `Wipe` retries the whole transaction on 55P03, 40P01 (deadlock) or 40001 (serialization
-  failure) only, at most 4 attempts, waiting about 200 ms, 600 ms and 1.5 s (with jitter)
+  failure) only, from any statement of a top-level attempt, the wait for the global wipe lock
+  included (it fails with 55P03 only under a configured `lock_timeout`), at most 4 attempts, waiting about 200 ms, 600 ms and 1.5 s (with jitter)
   between them outside any transaction. Each attempt re-takes the locks and re-reads the
   mark, so a mark cancelled meanwhile ends `not_marked` and a household release
   `released`. Any other error, an ambiguous connection or commit error included, is
