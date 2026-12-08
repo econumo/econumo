@@ -1,0 +1,334 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { connectEconumoFrame, exchangeCode, isCanonicalIssuer, refreshTokens } from '../../../../docs/apps/econumo-app.js'
+
+const ISSUER = 'https://e.test'
+const APP_ORIGIN = 'https://app.test'
+
+const INIT = {
+  econumo: 1,
+  type: 'init',
+  issuer: ISSUER,
+  clientId: 'client-1',
+  userId: 'user-1',
+  surface: 'page',
+  path: '/start',
+  language: 'en',
+  theme: 'light',
+  timezone: 'Europe/Berlin',
+}
+
+type Listener = (event: unknown) => void
+
+function fakeFrame(readyState: DocumentReadyState = 'complete') {
+  const listeners = new Map<string, Set<Listener>>()
+  const parent = { postMessage: vi.fn() }
+  const doc = { readyState }
+  const win = {
+    parent,
+    document: doc,
+    location: { origin: APP_ORIGIN },
+    addEventListener(type: string, fn: Listener) {
+      if (!listeners.has(type)) {
+        listeners.set(type, new Set())
+      }
+      listeners.get(type)!.add(fn)
+    },
+    removeEventListener(type: string, fn: Listener) {
+      listeners.get(type)?.delete(fn)
+    },
+  }
+  const emit = (type: string, event: unknown) => {
+    for (const fn of [...(listeners.get(type) ?? [])]) {
+      fn(event)
+    }
+  }
+  return {
+    window: win as unknown as Window,
+    parent,
+    doc,
+    load: () => emit('load', {}),
+    send: (data: unknown, origin = ISSUER, source: unknown = parent) => emit('message', { data, origin, source }),
+    posted: () => parent.postMessage.mock.calls.map(([message, target]) => ({ message, target })),
+    postedOfType: (type: string) => parent.postMessage.mock.calls.filter(([message]) => message.type === type),
+  }
+}
+
+async function sha256url(text: string): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))
+  return btoa(String.fromCharCode(...digest)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+describe('connectEconumoFrame', () => {
+  test('posts ready to the parent on connect, and once more after 2 s without init', () => {
+    const f = fakeFrame()
+    connectEconumoFrame({ window: f.window })
+    expect(f.posted()).toEqual([{ message: { econumo: 1, type: 'ready' }, target: '*' }])
+    vi.advanceTimersByTime(1999)
+    expect(f.postedOfType('ready')).toHaveLength(1)
+    vi.advanceTimersByTime(1)
+    expect(f.postedOfType('ready')).toHaveLength(2)
+    vi.advanceTimersByTime(10_000)
+    expect(f.postedOfType('ready')).toHaveLength(2)
+  })
+
+  test('waits for the window load before ready while the document is still loading', () => {
+    const f = fakeFrame('loading')
+    connectEconumoFrame({ window: f.window })
+    expect(f.posted()).toEqual([])
+    f.load()
+    expect(f.postedOfType('ready')).toHaveLength(1)
+  })
+
+  test('sends no second ready once init arrived', async () => {
+    const f = fakeFrame()
+    const frame = connectEconumoFrame({ window: f.window })
+    f.send(INIT)
+    await expect(frame.init).resolves.toMatchObject({ issuer: ISSUER, clientId: 'client-1', surface: 'page' })
+    vi.advanceTimersByTime(5000)
+    expect(f.postedOfType('ready')).toHaveLength(1)
+  })
+
+  test('init from the parent pins the shell origin; a later message from another origin is ignored', async () => {
+    const f = fakeFrame()
+    const frame = connectEconumoFrame({ window: f.window })
+    const theme = vi.fn()
+    frame.on('theme', theme)
+    f.send(INIT)
+    await frame.init
+    f.send({ econumo: 1, type: 'theme', theme: 'dark' }, 'https://evil.test')
+    f.send({ econumo: 1, type: 'theme', theme: 'dark' }, ISSUER, { postMessage: vi.fn() })
+    expect(theme).not.toHaveBeenCalled()
+    f.send({ econumo: 1, type: 'theme', theme: 'dark' })
+    expect(theme).toHaveBeenCalledWith('dark')
+    frame.route('/next')
+    expect(f.posted().at(-1)).toEqual({ message: { econumo: 1, type: 'route', path: '/next', replace: false }, target: ISSUER })
+  })
+
+  test('an init from an origin other than its issuer is ignored', async () => {
+    const f = fakeFrame()
+    const frame = connectEconumoFrame({ window: f.window })
+    const seen = vi.fn()
+    void frame.init.then(seen)
+    f.send(INIT, 'https://evil.test')
+    f.send(INIT, ISSUER, { postMessage: vi.fn() })
+    await Promise.resolve()
+    expect(seen).not.toHaveBeenCalled()
+  })
+
+  test('shellOrigin names the one origin an init is accepted from', async () => {
+    const f = fakeFrame()
+    const frame = connectEconumoFrame({ window: f.window, shellOrigin: 'https://lan.e.test' })
+    f.send(INIT)
+    f.send(INIT, 'https://lan.e.test')
+    await expect(frame.init).resolves.toMatchObject({ issuer: ISSUER })
+  })
+
+  test.each(['https://e.test/', 'http://e.test', 'https://u@e.test'])('an init with the non-canonical issuer %s is ignored', async (issuer) => {
+    const f = fakeFrame()
+    const frame = connectEconumoFrame({ window: f.window })
+    const seen = vi.fn()
+    void frame.init.then(seen)
+    f.send({ ...INIT, issuer }, issuer.startsWith('http://') ? issuer : ISSUER)
+    await Promise.resolve()
+    expect(seen).not.toHaveBeenCalled()
+  })
+
+  test('an init with an issuer outside trustedIssuers is ignored', async () => {
+    const f = fakeFrame()
+    const frame = connectEconumoFrame({ window: f.window, trustedIssuers: ['https://other.test'] })
+    const seen = vi.fn()
+    void frame.init.then(seen)
+    f.send(INIT)
+    await Promise.resolve()
+    expect(seen).not.toHaveBeenCalled()
+  })
+
+  test('nothing but ready is posted before init', async () => {
+    const f = fakeFrame()
+    const frame = connectEconumoFrame({ window: f.window })
+    void frame.authorize()
+    frame.route('/a')
+    frame.navigate('/budget')
+    frame.launcher('3 due')
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(f.posted().map((p) => p.message.type)).toEqual(['ready'])
+  })
+
+  test('authorize posts a 43-character S256 challenge and resolves only on the matching code', async () => {
+    const f = fakeFrame()
+    const frame = connectEconumoFrame({ window: f.window })
+    f.send(INIT)
+    const result = frame.authorize()
+    const settled = vi.fn()
+    void result.then(settled)
+    await vi.waitFor(() => expect(f.postedOfType('authorize')).toHaveLength(1))
+    const [[message, target]] = f.postedOfType('authorize')
+    expect(target).toBe(ISSUER)
+    expect(message.codeChallenge).toMatch(/^[A-Za-z0-9_-]{43}$/)
+
+    f.send({ econumo: 1, type: 'code', codeChallenge: 'x'.repeat(43), code: 'other' })
+    await Promise.resolve()
+    expect(settled).not.toHaveBeenCalled()
+
+    f.send({ econumo: 1, type: 'code', codeChallenge: message.codeChallenge, code: 'the-code' })
+    const auth = await result
+    expect(auth).toMatchObject({ issuer: ISSUER, clientId: 'client-1', code: 'the-code', redirectUri: APP_ORIGIN })
+    expect(auth.verifier).toMatch(/^[A-Za-z0-9_-]{43}$/)
+    expect(await sha256url(auth.verifier)).toBe(message.codeChallenge)
+  })
+
+  test('two authorize calls at once share one attempt', async () => {
+    const f = fakeFrame()
+    const frame = connectEconumoFrame({ window: f.window })
+    f.send(INIT)
+    const a = frame.authorize()
+    const b = frame.authorize()
+    expect(a).toBe(b)
+    await vi.waitFor(() => expect(f.postedOfType('authorize')).toHaveLength(1))
+  })
+
+  test('without a code in 5 s it retries once with a new challenge; the old challenge\'s code is ignored', async () => {
+    const f = fakeFrame()
+    const frame = connectEconumoFrame({ window: f.window })
+    f.send(INIT)
+    const result = frame.authorize()
+    await vi.waitFor(() => expect(f.postedOfType('authorize')).toHaveLength(1))
+    const first = f.postedOfType('authorize')[0][0].codeChallenge
+    await vi.advanceTimersByTimeAsync(5000)
+    await vi.waitFor(() => expect(f.postedOfType('authorize')).toHaveLength(2))
+    const second = f.postedOfType('authorize')[1][0].codeChallenge
+    expect(second).not.toBe(first)
+
+    f.send({ econumo: 1, type: 'code', codeChallenge: first, code: 'late' })
+    f.send({ econumo: 1, type: 'code', codeChallenge: second, code: 'fresh' })
+    const auth = await result
+    expect(auth.code).toBe('fresh')
+    expect(await sha256url(auth.verifier)).toBe(second)
+  })
+
+  test('authorize rejects with timeout after the second attempt, and a late code changes nothing', async () => {
+    const f = fakeFrame()
+    const frame = connectEconumoFrame({ window: f.window })
+    f.send(INIT)
+    const result = frame.authorize()
+    const failed = expect(result).rejects.toThrow('timeout')
+    await vi.waitFor(() => expect(f.postedOfType('authorize')).toHaveLength(1))
+    await vi.advanceTimersByTimeAsync(5000)
+    await vi.waitFor(() => expect(f.postedOfType('authorize')).toHaveLength(2))
+    const second = f.postedOfType('authorize')[1][0].codeChallenge
+    await vi.advanceTimersByTimeAsync(5000)
+    await failed
+    expect(f.postedOfType('authorize')).toHaveLength(2)
+    f.send({ econumo: 1, type: 'code', codeChallenge: second, code: 'late' })
+  })
+
+  test('authorize rejects with not_approved on the error reply', async () => {
+    const f = fakeFrame()
+    const frame = connectEconumoFrame({ window: f.window })
+    f.send(INIT)
+    const result = frame.authorize()
+    await vi.waitFor(() => expect(f.postedOfType('authorize')).toHaveLength(1))
+    const challenge = f.postedOfType('authorize')[0][0].codeChallenge
+    f.send({ econumo: 1, type: 'code', codeChallenge: challenge, error: 'not_approved' })
+    await expect(result).rejects.toThrow('not_approved')
+  })
+
+  test('navigate and launcher go to the pinned shell origin', async () => {
+    const f = fakeFrame()
+    const frame = connectEconumoFrame({ window: f.window })
+    f.send(INIT)
+    await frame.init
+    frame.navigate('/budget')
+    frame.launcher('3 due')
+    frame.route('/x', { replace: true })
+    expect(f.posted().slice(-3)).toEqual([
+      { message: { econumo: 1, type: 'navigate', to: '/budget' }, target: ISSUER },
+      { message: { econumo: 1, type: 'launcher', text: '3 due' }, target: ISSUER },
+      { message: { econumo: 1, type: 'route', path: '/x', replace: true }, target: ISSUER },
+    ])
+  })
+})
+
+function fakeFetch(body: unknown, status = 200) {
+  return vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }))
+}
+
+const TOKENS = { access_token: 'eco_oat_a', token_type: 'Bearer', expires_in: 3600, refresh_token: 'r1', scope: 'read' }
+
+describe('token calls', () => {
+  test('exchangeCode posts the form to issuer/oauth/token without Authorization and with credentials omit', async () => {
+    const fetch = fakeFetch(TOKENS)
+    const tokens = await exchangeCode(
+      { issuer: ISSUER, clientId: 'client-1', code: 'the-code', verifier: 'v'.repeat(43), redirectUri: APP_ORIGIN },
+      { fetch },
+    )
+    expect(tokens).toEqual(TOKENS)
+    const [url, maybeInit] = fetch.mock.calls[0]
+    const init = maybeInit!
+    expect(url).toBe('https://e.test/oauth/token')
+    expect(init.method).toBe('POST')
+    expect(init.credentials).toBe('omit')
+    expect(init.redirect).toBe('error')
+    const headers = new Headers(init.headers)
+    expect(headers.has('Authorization')).toBe(false)
+    expect(headers.get('Content-Type')).toBe('application/x-www-form-urlencoded')
+    const form = new URLSearchParams(String(init.body))
+    expect(Object.fromEntries(form)).toEqual({
+      grant_type: 'authorization_code',
+      code: 'the-code',
+      redirect_uri: APP_ORIGIN,
+      client_id: 'client-1',
+      code_verifier: 'v'.repeat(43),
+    })
+  })
+
+  test('exchangeCode refuses a non-canonical issuer without calling it', async () => {
+    const fetch = fakeFetch(TOKENS)
+    await expect(exchangeCode(
+      { issuer: 'https://e.test/x', clientId: 'c', code: 'c', verifier: 'v', redirectUri: APP_ORIGIN },
+      { fetch },
+    )).rejects.toThrow('invalid_issuer')
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  test('an OAuth error reply rejects with its error code', async () => {
+    const fetch = fakeFetch({ error: 'invalid_grant', error_description: 'x' }, 400)
+    await expect(exchangeCode(
+      { issuer: ISSUER, clientId: 'c', code: 'c', verifier: 'v', redirectUri: APP_ORIGIN },
+      { fetch },
+    )).rejects.toThrow('invalid_grant')
+  })
+
+  test('refreshTokens posts grant_type=refresh_token with refresh_token and client_id', async () => {
+    const fetch = fakeFetch(TOKENS)
+    await refreshTokens({ issuer: ISSUER, clientId: 'client-1', refreshToken: 'r0' }, { fetch, clientSecret: 's3' })
+    const [url, maybeInit] = fetch.mock.calls[0]
+    const init = maybeInit!
+    expect(url).toBe('https://e.test/oauth/token')
+    expect(init.credentials).toBe('omit')
+    expect(Object.fromEntries(new URLSearchParams(String(init.body)))).toEqual({
+      grant_type: 'refresh_token',
+      refresh_token: 'r0',
+      client_id: 'client-1',
+      client_secret: 's3',
+    })
+  })
+})
+
+test('isCanonicalIssuer accepts only a bare https origin', () => {
+  expect(isCanonicalIssuer('https://e.test')).toBe(true)
+  expect(isCanonicalIssuer('https://e.test:8443')).toBe(true)
+  expect(isCanonicalIssuer('http://localhost:8181')).toBe(true)
+  expect(isCanonicalIssuer('http://127.0.0.1:8181')).toBe(true)
+  for (const bad of ['https://e.test/', 'http://e.test', 'https://u@e.test', 'https://e.test:443', 'https://E.test', 'https://e.test/mcp', 'https://e.test?x', 'e.test', '']) {
+    expect(isCanonicalIssuer(bad)).toBe(false)
+  }
+})
