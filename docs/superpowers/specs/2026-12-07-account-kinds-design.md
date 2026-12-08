@@ -45,8 +45,8 @@ into; it builds none of the registered-account tracking.
 
 ## Anti-goals
 
-- Anything visible changing for a user who never picks a kind: same warnings, same
-  screens apart from the new field.
+- Guessing a kind for the user. (The "tracked negative on purpose" guess is removed,
+  see Effect on existing warnings.)
 - Removing the int `type` field from the wire (its value changes, see API).
 - Storing per-person facts (contribution room) on an account.
 
@@ -88,8 +88,7 @@ current value but does not offer it for others.
 
 | Rule | Kinds | A payment is not covered when the balance after it is |
 |---|---|---|
-| `legacy` | `none` | today's check, unchanged: skip the account if its opening balance is negative, otherwise below 0 |
-| `floor` | `checking`, `credit_card` | below `-limit`; with no limit set: `checking` uses 0, `credit_card` never warns |
+| `floor` | `none`, `checking`, `credit_card` | below `-limit`; with no limit set: `none` and `checking` use 0, `credit_card` never warns. `none` takes no limit (owner decision, 2026-12-07: Not set behaves like checking) |
 | `nonnegative` | `savings` | below 0 (opening negative still warns) |
 
 `needed` is `-(running + limit)` for `floor` (the amount to move in so the balance
@@ -159,9 +158,16 @@ from inputs the account port provides; `WatchedAccount` gains `Kind` and `Limit`
 
 ### Effect on existing warnings
 
-None until a user picks a kind. When they do, the next scheduled check reconciles that
-account under its new rule (resolving or creating warnings through the normal
-confirmation path); no immediate re-check is triggered.
+The low-balance check's opening-negative skip (`notification.Project`) is removed:
+every account follows its kind's rule. Accepted consequence (owner decision,
+2026-12-07): an account that is negative before today and still `none` (a card or a
+loan tracked negative) starts warning on its upcoming payments after the upgrade,
+until the user sets it to Credit card. The warning copy is unchanged; the Inbox row
+and the account dialog are where the user fixes it. When a user changes a kind or
+limit, the next scheduled check reconciles that account under its new rule (resolving
+or creating warnings through the normal confirmation path); no immediate re-check is
+triggered. The low-balance spec's "tracked negative on purpose" paragraph and its
+never-warns acceptance examples are updated in the same PR.
 
 ## Future: registered accounts (shape only, not built)
 
@@ -182,7 +188,9 @@ confirmation path); no immediate re-check is triggered.
 
 - `notification` projection: table tests for each rule, including the example above,
   a card without limit, checking with and without overdraft, savings opening negative,
-  and `none` reproducing every existing acceptance example.
+  `none` behaving as checking without overdraft (an account opening at -50 with a
+  payment of 20 now warns, needs 70), and the low-balance spec's other acceptance
+  examples unchanged.
 - Account create/update validation and the clearing rule; legacy clients omitting the
   fields.
 - Engine parity for the new columns; `apiparity` / `mcpparity` goldens; upgrade test
