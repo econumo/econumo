@@ -57,6 +57,7 @@ export function createFrameController(binding: FrameBinding, deps: FrameControll
   let answered = new Set<string>()
   let firstReadyFired = false
   let timer: ReturnType<typeof setTimeout> | null = null
+  let anyMessageStopsTimer = false
 
   function stopTimer(): void {
     if (timer !== null) {
@@ -71,10 +72,10 @@ export function createFrameController(binding: FrameBinding, deps: FrameControll
     readyHere = false
     inFlight = false
     answered = new Set()
+    // A ready carried over a load may have come from the document the load
+    // replaced; only a message after the load shows the new one is alive.
+    anyMessageStopsTimer = readySeen
     stopTimer()
-    if (readySeen) {
-      return
-    }
     timer = setTimeout(() => {
       timer = null
       if (!disposed) {
@@ -158,6 +159,9 @@ export function createFrameController(binding: FrameBinding, deps: FrameControll
       const message = acceptAppMessage(event, { origin: binding.origin, source: win })
       if (message === null || win === null || !sameBinding(deps.liveBinding(), binding)) {
         return
+      }
+      if (anyMessageStopsTimer) {
+        stopTimer()
       }
       switch (message.type) {
         case 'ready':

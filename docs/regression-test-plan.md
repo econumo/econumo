@@ -4731,7 +4731,9 @@ in the sidebar and no Apps row in Settings, and `/apps/<id>` and
       shows the app's "open this inside Econumo" state (the reference client's
       `init` rejects with `not_in_econumo`).
 - [ ] An app page that never answers shows "The app didn't respond." with Try
-      again after about 10 seconds; Try again starts it over.
+      again after about 10 seconds; Try again starts it over. The same happens
+      about 10 seconds after an open app's frame goes to a page that never
+      answers (for example a server error page after the app reloaded itself).
 - [ ] An open app stays open when a later refresh of the apps list fails (for
       example a short network drop); an app page whose list never loaded shows
       "Your apps couldn't be loaded." with Try again.

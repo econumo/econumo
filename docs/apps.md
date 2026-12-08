@@ -94,8 +94,9 @@ The frame is sandboxed:
   your own session).
 - An app on Econumo's own origin is refused.
 - The app must say `ready` within 10 seconds of the frame being created, or the shell
-  replaces it with an error and a Try again button. The reference client sends `ready` after
-  your document's `load` event, so keep the initial load small.
+  replaces it with an error and a Try again button. The same 10 seconds start again on
+  every later `load` of the frame (your document navigated or reloaded). The reference
+  client sends `ready` after your document's `load` event, so keep the initial load small.
 - The frame is torn down, and a code in flight dropped, on sign-out, a sign-in change in
   another tab, the app lock, navigating away from the app, a change of the approval, or a
   change of the app's origin or `page`/`settings` path. It survives changes of `?p=`.
@@ -165,6 +166,11 @@ and `authorize` at script start loses its first answer. So the reference client:
 5. accepts a `code` whose `codeChallenge` is one of this call's two attempts and resolves
    with that attempt's verifier; any other code, and any code after the call settled, is
    discarded.
+
+A client of your own that sends `ready` before its `load` must send at least one further
+message within 10 seconds after the `load`: a `ready` from before a `load` may have come
+from the document the `load` replaced, so the shell counts the new document as not
+responding until it hears from it.
 
 `authorize()` rejects with `timeout` when neither attempt got an answer within 5 seconds
 of the last one, and with `not_approved` on that reply. Calling `authorize()` again is
@@ -346,7 +352,7 @@ the app from the same kind of network.
 | Name / description | 60 / 200 characters |
 | Paths | 200 bytes |
 | Launcher text | 40 characters (`launcher` messages over 1000 characters are ignored) |
-| `ready` after the frame is created | 10 s |
+| `ready` after the frame is created or reloaded | 10 s |
 | Codes (each `authorize` that reaches the server) | 120 per user per rate-limit window |
 | `set-app-launcher` | 120 per user and app per window |
 | Preview, install, update by address | 20 per user per window |

@@ -218,6 +218,7 @@ test('a reload after a duplicate ready drops the pending code', async () => {
   pending[0].resolve({ code: 'k' })
   await vi.advanceTimersByTimeAsync(0)
   expect(codes()).toEqual([])
+  controller.handleMessage(msg({ type: 'authorize', codeChallenge: C2 }))
   await vi.advanceTimersByTimeAsync(FRAME_READY_TIMEOUT_MS * 2)
   expect(deps.onTimeout).not.toHaveBeenCalled()
 })
@@ -233,6 +234,7 @@ test('a document that says ready and authorize, then navigates away before its f
   pending[0].resolve({ code: 'k' })
   await vi.advanceTimersByTimeAsync(0)
   expect(codes()).toEqual([])
+  controller.handleMessage(msg({ type: 'authorize', codeChallenge: C2 }))
   await vi.advanceTimersByTimeAsync(FRAME_READY_TIMEOUT_MS * 2)
   expect(deps.onTimeout).not.toHaveBeenCalled()
 })
@@ -261,15 +263,18 @@ test('ready before the first load: authorize after the load succeeds without a s
   expect(deps.onTimeout).not.toHaveBeenCalled()
 })
 
-test('a reload with no ready since restarts the never-ready timer', async () => {
+test('a reload with no ready since restarts the never-ready timer, which only ready stops', async () => {
   vi.useFakeTimers()
   const { controller, deps } = setup()
   controller.frameLoaded()
   controller.handleMessage(msg({ type: 'ready' }))
   controller.frameLoaded()
+  controller.handleMessage(msg({ type: 'route', path: '/a' }))
   await vi.advanceTimersByTimeAsync(FRAME_READY_TIMEOUT_MS * 2)
   expect(deps.onTimeout).not.toHaveBeenCalled()
   controller.frameLoaded()
+  controller.handleMessage(msg({ type: 'route', path: '/b' }))
+  controller.handleMessage(msg({ type: 'launcher', text: 'x' }))
   await vi.advanceTimersByTimeAsync(FRAME_READY_TIMEOUT_MS)
   expect(deps.onTimeout).toHaveBeenCalledTimes(1)
   const fresh = setup()
@@ -277,6 +282,43 @@ test('a reload with no ready since restarts the never-ready timer', async () => 
   fresh.controller.frameLoaded()
   await vi.advanceTimersByTimeAsync(FRAME_READY_TIMEOUT_MS)
   expect(fresh.deps.onTimeout).toHaveBeenCalledTimes(1)
+})
+
+test('a reload after ready that then stays silent times out', async () => {
+  vi.useFakeTimers()
+  const { controller, deps } = setup()
+  controller.frameLoaded()
+  controller.handleMessage(msg({ type: 'ready' }))
+  controller.frameLoaded()
+  await vi.advanceTimersByTimeAsync(FRAME_READY_TIMEOUT_MS - 1)
+  expect(deps.onTimeout).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(1)
+  expect(deps.onTimeout).toHaveBeenCalledTimes(1)
+})
+
+test.each<[string, object]>([
+  ['authorize', { type: 'authorize', codeChallenge: C1 }],
+  ['route', { type: 'route', path: '/a' }],
+])('ready before the load, then only %s within the timeout: no timeout', async (_name, data) => {
+  vi.useFakeTimers()
+  const { controller, deps } = setup()
+  controller.handleMessage(msg({ type: 'ready' }))
+  controller.frameLoaded()
+  await vi.advanceTimersByTimeAsync(FRAME_READY_TIMEOUT_MS - 1000)
+  controller.handleMessage(msg(data))
+  await vi.advanceTimersByTimeAsync(FRAME_READY_TIMEOUT_MS * 2)
+  expect(deps.onTimeout).not.toHaveBeenCalled()
+})
+
+test('a message from another window does not stop the timer of a reloaded frame', async () => {
+  vi.useFakeTimers()
+  const { controller, deps } = setup()
+  controller.handleMessage(msg({ type: 'ready' }))
+  controller.frameLoaded()
+  controller.handleMessage(msg({ type: 'route', path: '/a' }, { source: {} as MessageEventSource }))
+  controller.handleMessage(msg({ type: 'route', path: '/a' }, { origin: 'https://evil.test' }))
+  await vi.advanceTimersByTimeAsync(FRAME_READY_TIMEOUT_MS)
+  expect(deps.onTimeout).toHaveBeenCalledTimes(1)
 })
 
 test('the never-ready timer follows the current generation', () => {
