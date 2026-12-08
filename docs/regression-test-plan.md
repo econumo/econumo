@@ -4777,14 +4777,16 @@ items need `ECONUMO_NOTIFY_TELEGRAM_TOKEN=<bot-token>` of a bot with no webhook 
 `ECONUMO_URL` (see `docs/webpush-setup.md`). A "second device" is another browser profile or
 phone signed in as the same user.
 
-- [ ] 📱 The page shows, top to bottom: "Send notifications between [09:00 or 9 AM, in the browser's clock style]
-      and [22:00 or 10 PM]" (time zone note under it), "What to notify about" with one
-      "Low balance" toggle ("An account can't cover an upcoming payment"), then
-      "Channels" with an Inbox toggle, the Push notifications row (when a key is set) and the Telegram row. The intro and the
-      time zone note name no channel ("... won't have enough money for an
-      upcoming payment." / "In your time zone."). There is no look-ahead setting. The layout fits the phone without horizontal
-      scrolling.
-- [ ] 📱 The start offers 05:00-22:00; the end offers only hours after the start,
+- [ ] 📱 The page shows, top to bottom, as grouped lists with no intro box and no text buttons:
+      "Send notifications between" with a Start time row [09:00 or 9 AM, in the browser's clock
+      style] and an End time row [22:00 or 10 PM] ("In your time zone." under them), "What to
+      notify about" with one "Low balance" toggle ("An account can't cover an upcoming payment"),
+      then "Channels" with an Inbox toggle, the Push notifications row (when a key is set) and the
+      Telegram row, each of those two with a status line and a chevron. No text names a channel
+      outside its own row. There is no look-ahead setting. The layout fits the phone without
+      horizontal scrolling.
+- [ ] 📱 Tapping a time row (its label or value) opens the hour picker directly (no sheet in
+      between). The start offers 05:00-22:00; the end offers only hours after the start,
       up to 23:00. Choosing a start at or after the end moves the end to the
       next hour. Each change is saved at once and survives a reload.
 - [ ] Inbox toggle off: the Low balance section disappears from the Inbox and
@@ -4792,9 +4794,17 @@ phone signed in as the same user.
       still arrive. Turning it back on shows the current warnings at once.
 - [ ] The Channels section shows only the channels the server lists, the
       Inbox first: without a bot token and without a stored link the Telegram
-      row is not shown; with a stored link it is shown with Disconnect even
+      row is not shown; with a stored link it is shown, and its sheet offers Disconnect, even
       when the server cannot connect.
-- [ ] Connect shows an "Open Telegram" link; tapping it opens the bot, Start
+- [ ] 📱 The channel rows' status lines: Push reads "On for this device" (or "Off for this
+      device", "Add to Home Screen to turn on", "Unavailable on this device", "Checking…") plus
+      "· N other device(s)" counting only other devices that are active (a signed-out one is not
+      counted); Telegram reads "Connected · <name>", "Reconnect needed", "Waiting for Telegram",
+      "Enter the code" or "Not connected". Tapping a row opens its sheet (a bottom sheet on a
+      phone, a dialog on a desktop).
+- [ ] 📱 Closing the Telegram sheet while waiting for the bot or with the code entry shown, then
+      reopening it, keeps the same step (the pairing is not lost).
+- [ ] In the Telegram sheet, Connect shows an "Open Telegram" link; tapping it opens the bot, Start
       makes the bot send a 6-digit code, entering it in Settings shows Connected.
 - [ ] Cancel during pairing returns to the Connect state.
 - [ ] A pairing that expired or was replaced (Connect again elsewhere) shows a
@@ -4863,13 +4873,14 @@ phone signed in as the same user.
 - [ ] Turning the Low balance toggle off stops new warnings and Telegram and
       push messages.
 - [ ] 📱 Push, https server with a key, browser that supports push: the
-      Push notifications row shows "This device" with Turn on. Turn on asks for the
-      browser's permission, then shows "On" with Turn off; the same device then lists
-      on a second device with "Connected <date>". Turn off removes it from that list.
-      With the permission blocked in the browser, Turn on shows "Notifications are
-      blocked for Econumo in this browser ...".
+      Push notifications sheet shows "This device" with a switch. Switching it on asks for the
+      browser's permission, then stays on and the row reads "On for this device"; the same
+      device then lists under "Other devices" on a second device with "Connected <date>".
+      Switching it off removes it from that list. With the permission blocked in the browser,
+      the switch stays off and "Notifications are blocked for Econumo in this browser ..."
+      shows under it.
 - [ ] Turn on refused by the server (e.g. a browser whose push service host is not on the
-      server's list, answered 400): the row shows an error and offers Turn on, not
+      server's list, answered 400): the sheet shows an error and the switch is off, not
       "Checking…", and the refused request is not sent again on the next app start. An answer
       that never arrives, a 408, 429 or 5xx keeps "Checking…" and is retried.
 - [ ] 📱 A device that can push, has not asked yet and has not enabled push shows a one-line
@@ -4878,29 +4889,29 @@ phone signed in as the same user.
       browser profile: after it has been shown it does not return after a reload, Not now or
       turning push on and off. It never shows when the permission is already granted or denied.
 - [ ] 📱 iOS Safari in a normal tab: the Push row says "Add Econumo to your Home Screen to
-      get notifications on this iPhone." and offers no Turn on. Installed to the Home Screen,
-      the row offers Turn on.
+      get notifications on this iPhone." in the sheet (the row: "Add to Home Screen to turn on")
+      and offers no switch. Installed to the Home Screen, the sheet offers the switch.
 - [ ] 📱 Cold iOS Home Screen app (swiped away, phone locked): a warning arrives as a
       notification with the title and the full message (account, payment, needed amount);
       tapping it opens the app on that account's page.
 - [ ] 📱 With App lock on (Settings → Profile), the push still shows the full
       message (owner decision: always the full warning, the lock does not apply to push); tapping
       it opens the app, which asks for the PIN or pattern before showing anything.
-- [ ] Remove on another device's row in the list deletes that device (it
+- [ ] Remove in another device's ⋯ menu deletes that device (it
       leaves the list on both devices) and no warning is pushed to it afterwards.
 - [ ] 📱 This device's own row while it is not on (e.g. "Needs to be turned on again" after a
-      key rotation, also with push turned off on the server) is listed with its state and Turn
-      off, which removes it; no Turn off shows while "Checking…". Any other row of this sign-in
-      is listed with its state and Remove.
+      key rotation, also with push turned off on the server) is listed under "This device" (not
+      under "Other devices") with its state and Turn off in its ⋯ menu, which removes it; no ⋯
+      shows while "Checking…". Any other row of this sign-in is listed there with Remove.
 - [ ] A browser that turned push on and then lost the push APIs on the same origin and sign-in
       (e.g. in DevTools, delete `window.PushManager` and reopen Settings → Notifications): the
-      row says "This browser can't show notifications.", and this device's own row is listed with
-      Remove (no Turn off); Remove deletes it from the list on every device and clears this
+      sheet says "This browser can't show notifications.", and this device's own row is listed
+      with Remove in its ⋯ menu (no Turn off); Remove deletes it from the list on every device and clears this
       browser's push state, and a failed Remove shows an error and keeps the row.
 - [ ] 📱 Turn off that fails (connection lost during the removal), then Turn on again once
       online: the old device row is removed first and the new one turns on and reads "On";
       if the removal fails again, Turn on shows an error and nothing is turned on.
-- [ ] 📱 First visit after a deploy that ships a new service worker: the Push row's Turn on
+- [ ] 📱 First visit after a deploy that ships a new service worker: the Push sheet's switch
       becomes usable within seconds, once the new worker takes over, without a reload.
 - [ ] Telegram connected, two push devices on: a warning arrives once on Telegram and
       once on each device, and not again on later checks. With a device removed or signed
@@ -4912,42 +4923,42 @@ phone signed in as the same user.
       Settings → Sessions on another device): the sign-out finishes as usual on the login page,
       without "Your session has expired. Please sign in again."
 - [ ] Two users on one browser, online: A signs out, B signs in; the next warning for
-      A is not delivered to that browser, and B's own push state (Turn on) is separate.
+      A is not delivered to that browser, and B's own push state (the switch) is separate.
 - [ ] Password change (`update-password`) on a second device: the list shows this
       device's row now reads "Signed out" and no push reaches it. Signing in again on this
-      device (permission still granted) re-enables it without Turn on; the row reads
-      "On".
+      device (permission still granted) re-enables it without the switch; the row
+      reads "On for this device".
 - [ ] Password reclaim (`reset-password`, `user:change-password`): this user's device rows
       are gone for good. Signing in again and opening the app does not bring the device back
-      (no row, no push) until Turn on is pressed.
+      (no row, no push) until the switch is turned on.
 - [ ] Rotating `ECONUMO_NOTIFY_WEBPUSH_KEY` and restarting: before a device opens the app its
       row (on another device) reads "Needs to be turned on again" and no push reaches it;
       opening the app on the device (permission granted) re-enrols it silently and the row
-      reads "On" again.
+      reads "On for this device" again.
 - [ ] A device that stays inactive (signed out, expired or needing repair) for more than 90 days
       is deleted by the server and leaves the list.
 - [ ] Plain-http server: with `ECONUMO_URL=http://...` the server refuses to boot while a
       push key is set; without a key Settings shows no Push notifications row (only Inbox and
       Telegram, if set), and sign-out works as usual. The same https server opened over plain
-      http (not a secure context) shows the row as "This browser can't show notifications."
-      with no Turn on.
+      http (not a secure context) shows the row as "Unavailable on this device" and the sheet
+      as "This browser can't show notifications." with no switch.
 - [ ] Desktop app: no Push notifications row, also when `ECONUMO_NOTIFY_WEBPUSH_KEY` is set
       with no https `ECONUMO_URL`: the app starts and the key is ignored.
-- [ ] Telegram connected: the row shows Send test beside Disconnect (not while Reconnect needed
-      or not connected). Pressing it toasts "Test sent. It should arrive in a few seconds." and
+- [ ] Telegram connected: the sheet shows Send test above Disconnect (not while Reconnect
+      needed or not connected). Pressing it toasts "Test sent. It should arrive in a few seconds." and
       a message reading "This is a test notification from Econumo." arrives in the chat, also
       outside the notification hours and with the Low balance toggle off.
 - [ ] Telegram connected, then the bot blocked in Telegram: Send test toasts "Telegram can't
       reach you. Check that you haven't blocked the bot."
-- [ ] 📱 Push on for this device (permission granted): Send test on its line toasts "Test
-      sent…" and a "Test notification" push arrives on this device; pressed again more than 5
-      seconds later it shows a second time. No Send test while the line reads "Checking…".
-- [ ] Another listed device that is active has its own Send test, and the push arrives on that
-      device, not this one; a device that is signed out, expired or needs repair has none.
+- [ ] 📱 Push on for this device (permission granted): Send test under the switch toasts
+      "Test sent…" and a "Test notification" push arrives on this device; pressed again more
+      than 5 seconds later it shows a second time. No Send test while it reads "Checking…".
+- [ ] Another listed device that is active has Send test in its ⋯ menu, and the push arrives on
+      that device, not this one; a device that is signed out, expired or needs repair has none.
 - [ ] Offline: every Send test is disabled. While a test is on its way (Telegram or push), every
       Send test stays disabled.
-- [ ] 📱 On a narrow phone in German and in Russian, the Telegram row (Send test + Disconnect) and
-      the push lines (Send test + Turn off or Remove) fit without overflowing or hiding the names.
+- [ ] 📱 On a narrow phone in German and in Russian, the channel rows' status lines and the
+      sheets' device names fit without overflowing or hiding the names.
 - [ ] A second Send test to the same channel or device within 5 seconds, and the 11th within 15
       minutes, toast "Too many attempts. Try again later." and send nothing.
 - [ ] Boot with a leftover `ECONUMO_NOTIFY_URL` (non-empty) fails with an error naming

@@ -26,9 +26,12 @@ right after you connect it, so it belongs where you connect.
 
 Main screen, no intro box (the Low balance hint already says it):
 
-- **Alerts** group: the Low balance switch; "Send notifications between", whose value is
-  "9 AM – 10 PM" with a chevron; it opens a sheet holding the two existing hour selects
-  (same ranges and end-follows-start rule). "In your time zone." stays as the group footer.
+- **Send notifications between** group: a Start time row and an End time row, each showing
+  its hour as the row's value. Tapping one opens the existing hour picker directly (same
+  ranges and end-follows-start rule). "In your time zone." is the group footer. A first build
+  put both selects in a sheet behind one "9 AM – 10 PM" row. That stacked the picker sheet on
+  top of the range sheet and took three taps to change an hour, so it was dropped.
+- **What to notify about** group: the Low balance switch.
 - **Channels** group: the Inbox switch inline. "Push notifications ›" shows this device's
   state plus the number of other devices. "Telegram ›" shows Connected · name, Reconnect
   needed, Enter the code, or Not connected. The Telegram row stays hidden when the bot is

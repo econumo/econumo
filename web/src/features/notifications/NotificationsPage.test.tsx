@@ -88,6 +88,17 @@ function renderPageWithUnmount() {
   return { ...view, queryClient }
 }
 
+/** the Telegram row opens its sheet; fireEvent so it works under fake timers too */
+function openTelegram() {
+  fireEvent.click(screen.getByTestId('telegram-row'))
+  return screen.findByRole('dialog', { name: 'Telegram' })
+}
+
+async function findAndOpenTelegram() {
+  await screen.findByTestId('telegram-row')
+  return openTelegram()
+}
+
 beforeEach(() => {
   localStorage.clear()
   window.econumoConfig = {}
@@ -153,10 +164,11 @@ it('shows Disconnect for a stored link when unavailable', async () => {
   )
   const user = userEvent.setup()
   renderPage()
-  expect(await screen.findByText('Dmitry')).toBeInTheDocument()
+  const sheet = await findAndOpenTelegram()
+  expect(within(sheet).getByText('Dmitry')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Connect Telegram' })).not.toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: 'Disconnect' }))
-  const dialog = await screen.findByRole('dialog')
+  await user.click(within(sheet).getByRole('button', { name: 'Disconnect' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Disconnect Telegram? Econumo will stop sending notifications to this chat.' })
   await user.click(within(dialog).getByRole('button', { name: 'Disconnect' }))
   await waitFor(() => expect(disconnected).toBe(true))
   await waitFor(() => expect(screen.queryByText('Telegram')).not.toBeInTheDocument())
@@ -171,7 +183,10 @@ it('shows Reconnect needed with both Connect and Disconnect for a link of anothe
   )
   const user = userEvent.setup()
   renderPage()
+  expect(await screen.findByTestId('telegram-row')).toHaveTextContent('Reconnect needed · Dmitry')
+  await openTelegram()
   expect(await screen.findByText('Reconnect needed')).toBeInTheDocument()
+  expect(screen.getByText('The Telegram bot has changed. Connect Telegram again to keep getting notifications there.')).toBeInTheDocument()
   expect(screen.queryByText('Connected')).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Disconnect' })).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Connect Telegram' }))
@@ -184,7 +199,7 @@ it('keeps asking while the server is still reaching the bot, then shows Connect'
   current = settings({ checking: true })
   renderPage()
   expect(await screen.findByRole('switch', lowBalanceSwitch)).toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: 'Connect Telegram' })).not.toBeInTheDocument()
+  expect(screen.queryByTestId('telegram-row')).not.toBeInTheDocument()
 
   const readsBefore = settingsReads
   current = settings({ available: true })
@@ -192,6 +207,7 @@ it('keeps asking while the server is still reaching the bot, then shows Connect'
     await vi.advanceTimersByTimeAsync(10_100)
   })
   expect(settingsReads).toBe(readsBefore + 1)
+  await findAndOpenTelegram()
   expect(await screen.findByRole('button', { name: 'Connect Telegram' })).toBeInTheDocument()
 
   // settled: only the slow 30 s poll
@@ -210,6 +226,7 @@ it('an open page notices a bot change on a settled link within 30 s', async () =
   onTestFinished(() => { vi.useRealTimers() })
   current = settings({ available: true, connected: true, displayName: 'Dmitry' })
   renderPage()
+  await findAndOpenTelegram()
   expect(await screen.findByText('Connected')).toBeInTheDocument()
 
   current = settings({ available: true, connected: true, reconnectNeeded: true, displayName: 'Dmitry' })
@@ -231,6 +248,8 @@ it('an open page notices a newly configured bot within 30 s', async () => {
   await act(async () => {
     await vi.advanceTimersByTimeAsync(30_100)
   })
+  expect(await screen.findByTestId('telegram-row')).toHaveTextContent('Not connected')
+  await openTelegram()
   expect(await screen.findByRole('button', { name: 'Connect Telegram' })).toBeInTheDocument()
 })
 
@@ -239,6 +258,7 @@ it('a link shown as connected while checking turns into Reconnect needed once th
   onTestFinished(() => { vi.useRealTimers() })
   current = settings({ checking: true, connected: true, displayName: 'Dmitry' })
   renderPage()
+  await findAndOpenTelegram()
   expect(await screen.findByText('Dmitry')).toBeInTheDocument()
 
   current = settings({ available: true, connected: true, reconnectNeeded: true, displayName: 'Dmitry' })
@@ -258,6 +278,7 @@ it('connect opens the deep link and shows code entry when pending appears', asyn
   )
   const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
   renderPage()
+  await findAndOpenTelegram()
   await user.click(await screen.findByRole('button', { name: 'Connect Telegram' }))
   const link = await screen.findByRole('link', { name: 'Open Telegram' })
   expect(link).toHaveAttribute('href', url)
@@ -295,6 +316,7 @@ it('drops the 2 s poll back to the slow one ten minutes after the link was creat
   )
   const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
   renderPage()
+  await findAndOpenTelegram()
   await user.click(await screen.findByRole('button', { name: 'Connect Telegram' }))
   await screen.findByRole('link', { name: 'Open Telegram' })
   // jump the wall clock past the deadline without firing 300 polls, then let the pending timers run
@@ -328,6 +350,8 @@ it('confirm sends the provider, verificationId and code and fires appNotificatio
   )
   const user = userEvent.setup()
   renderPage()
+  expect(await screen.findByTestId('telegram-row')).toHaveTextContent('Enter the code')
+  await openTelegram()
   const input = await screen.findByRole('textbox', { name: 'Code' })
   const confirm = screen.getByRole('button', { name: 'Confirm' })
   expect(confirm).toBeDisabled()
@@ -344,7 +368,7 @@ it('confirm sends the provider, verificationId and code and fires appNotificatio
   await waitFor(() => expect(bodies).toHaveLength(2))
   expect(bodies[1]).toEqual({ provider: 'telegram', verificationId: 'pairing-1', code: '123456' })
   expect(await screen.findByRole('button', { name: 'Disconnect' })).toBeInTheDocument()
-  expect(screen.getByText('Dmitry')).toBeInTheDocument()
+  expect(within(screen.getByRole('dialog', { name: 'Telegram' })).getByText('Dmitry')).toBeInTheDocument()
   expect(trackEvent).toHaveBeenCalledWith(METRICS.NOTIFICATION_CHANNEL_CONNECT, { provider: 'telegram' })
 })
 
@@ -360,6 +384,7 @@ it('cancel sends the pairing id', async () => {
   )
   const user = userEvent.setup()
   renderPage()
+  await findAndOpenTelegram()
   await user.click(await screen.findByRole('button', { name: 'Cancel' }))
   expect(await screen.findByRole('button', { name: 'Connect Telegram' })).toBeInTheDocument()
   expect(body).toEqual({ provider: 'telegram', verificationId: 'pairing-1' })
@@ -440,21 +465,24 @@ it('validates the range like the server', () => {
 it('controls disabled offline', async () => {
   current = settings({ available: true, connected: true, displayName: 'Dmitry' })
   renderPage()
-  await screen.findByText('Dmitry')
+  await screen.findByTestId('telegram-row')
   act(() => onlineManager.setOnline(false))
   onTestFinished(() => act(() => onlineManager.setOnline(true)))
   expect(screen.getByRole('switch', lowBalanceSwitch)).toBeDisabled()
   expect(screen.getByRole('switch', { name: 'Inbox' })).toBeDisabled()
   expect(screen.getByRole('combobox', { name: 'Start time' })).toBeDisabled()
   expect(screen.getByRole('combobox', { name: 'End time' })).toBeDisabled()
-  expect(screen.getByRole('button', { name: 'Disconnect' })).toBeDisabled()
-  expect(screen.getByRole('button', { name: 'Send test' })).toBeDisabled()
   expect(screen.getByTestId('offline-notice')).toBeInTheDocument()
+  // the sheet still opens offline, to show the state; its writes are disabled
+  const sheet = await openTelegram()
+  expect(within(sheet).getByRole('button', { name: 'Disconnect' })).toBeDisabled()
+  expect(within(sheet).getByRole('button', { name: 'Send test' })).toBeDisabled()
 })
 
 it('code entry is disabled offline', async () => {
   current = settings({ available: true, pending: { id: 'pairing-1', displayName: 'Dmitry', expiresAt: utcIn(600_000) } })
   renderPage()
+  await findAndOpenTelegram()
   await screen.findByRole('textbox', { name: 'Code' })
   act(() => onlineManager.setOnline(false))
   onTestFinished(() => act(() => onlineManager.setOnline(true)))
@@ -478,6 +506,7 @@ it('an expired pairing on confirm leaves the server notice above Connect', async
   )
   const user = userEvent.setup()
   renderPage()
+  await findAndOpenTelegram()
   await user.type(await screen.findByRole('textbox', { name: 'Code' }), '123456')
   await user.click(screen.getByRole('button', { name: 'Confirm' }))
   expect(await screen.findByRole('button', { name: 'Connect Telegram' })).toBeInTheDocument()
@@ -497,6 +526,7 @@ it('drops a pairing back to Connect ten minutes after it appeared', async () => 
   onTestFinished(() => { vi.useRealTimers() })
   current = settings({ available: true, pending: { id: 'pairing-1', displayName: 'Dmitry', expiresAt: utcIn(30_000) } })
   renderPage()
+  await findAndOpenTelegram()
   await screen.findByRole('textbox', { name: 'Code' })
   await act(async () => {
     await vi.advanceTimersByTimeAsync(10 * 60_000 + 1_000)
@@ -522,6 +552,7 @@ it('Connect after a locally expired pairing waits for the new pairing', async ()
   )
   const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
   renderPage()
+  await findAndOpenTelegram()
   await screen.findByRole('textbox', { name: 'Code' })
   await act(async () => {
     await vi.advanceTimersByTimeAsync(10 * 60_000 + 1_000)
@@ -548,6 +579,7 @@ it('Cancel clears a wrong-code notice', async () => {
   )
   const user = userEvent.setup()
   renderPage()
+  await findAndOpenTelegram()
   await user.type(await screen.findByRole('textbox', { name: 'Code' }), '000000')
   await user.click(screen.getByRole('button', { name: 'Confirm' }))
   expect(await screen.findByText('The code is incorrect.')).toBeInTheDocument()
@@ -583,6 +615,7 @@ it('a replaced pairing updates the bound pairing id', async () => {
   )
   const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
   renderPage()
+  await findAndOpenTelegram()
   await screen.findByText('Enter the code Telegram sent to Dmitry')
   current = settings({ available: true, pending: { id: 'pairing-2', displayName: 'Family chat', expiresAt: utcIn(600_000) } })
   await act(async () => {
@@ -603,6 +636,7 @@ it('stops polling when the page unmounts', async () => {
   )
   const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
   const { unmount } = renderPageWithUnmount()
+  await findAndOpenTelegram()
   await user.click(await screen.findByRole('button', { name: 'Connect Telegram' }))
   await screen.findByRole('link', { name: 'Open Telegram' })
   unmount()
@@ -674,6 +708,7 @@ it('the deep link is offered for ten minutes measured on this device', async () 
   )
   const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
   renderPage()
+  await findAndOpenTelegram()
   await user.click(await screen.findByRole('button', { name: 'Connect Telegram' }))
   await screen.findByRole('link', { name: 'Open Telegram' })
   await act(async () => {
@@ -698,15 +733,15 @@ it('renders the channel rows the server lists, in its order, and skips unknown p
   }
   renderPage()
   const inbox = await screen.findByRole('switch', { name: 'Inbox' })
-  const connect = screen.getByRole('button', { name: 'Connect Telegram' })
-  expect(inbox.compareDocumentPosition(connect) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  const telegram = await screen.findByTestId('telegram-row')
+  expect(inbox.compareDocumentPosition(telegram) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(screen.queryByText(/pigeon/i)).not.toBeInTheDocument()
 })
 
 it('shows no Inbox row when the server lists none', async () => {
   current = { ...settings({ available: true }), channels: [{ ...noTelegram, available: true }] }
   renderPage()
-  expect(await screen.findByRole('button', { name: 'Connect Telegram' })).toBeInTheDocument()
+  expect(await screen.findByTestId('telegram-row')).toBeInTheDocument()
   expect(screen.queryByRole('switch', { name: 'Inbox' })).not.toBeInTheDocument()
 })
 
@@ -719,6 +754,7 @@ it('keeps the link and the code entry while the device clock runs 30 minutes ahe
   )
   const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
   renderPage()
+  await findAndOpenTelegram()
   await user.click(await screen.findByRole('button', { name: 'Connect Telegram' }))
   await screen.findByRole('link', { name: 'Open Telegram' })
   await act(async () => {
@@ -737,6 +773,65 @@ it('keeps the link and the code entry while the device clock runs 30 minutes ahe
   expect(screen.getByRole('textbox', { name: 'Code' })).toBeInTheDocument()
 })
 
+it.each([
+  ['Connected · Dmitry', { available: true, connected: true, displayName: 'Dmitry' }],
+  ['Not connected', { available: true }],
+])('the Telegram row reads %s', async (summary, telegram) => {
+  current = settings(telegram)
+  renderPage()
+  const row = await screen.findByTestId('telegram-row')
+  await waitFor(() => expect(row).toHaveTextContent(`Telegram${summary}`))
+  // the sheet is closed until the row is tapped
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Connect Telegram' })).not.toBeInTheDocument()
+})
+
+it('closing and reopening the Telegram sheet keeps the link wait', async () => {
+  current = settings({ available: true })
+  server.use(
+    http.post('*/api/v1/notification/start-channel-link', () => ok({ provider: 'telegram', url: 'https://t.me/b?start=k', expiresAt: utcIn(600_000) })),
+  )
+  const user = userEvent.setup()
+  renderPage()
+  await findAndOpenTelegram()
+  await user.click(await screen.findByRole('button', { name: 'Connect Telegram' }))
+  await screen.findByRole('link', { name: 'Open Telegram' })
+  await user.keyboard('{Escape}')
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(screen.getByTestId('telegram-row')).toHaveTextContent('Waiting for Telegram')
+  await openTelegram()
+  expect(await screen.findByRole('link', { name: 'Open Telegram' })).toHaveAttribute('href', 'https://t.me/b?start=k')
+  expect(screen.queryByRole('button', { name: 'Connect Telegram' })).not.toBeInTheDocument()
+})
+
+it('closing and reopening the Telegram sheet keeps the pairing, the typed code and a wrong-code notice', async () => {
+  current = settings({ available: true, pending: { id: 'pairing-1', displayName: 'Dmitry', expiresAt: utcIn(600_000) } })
+  const bodies: unknown[] = []
+  server.use(
+    http.post('*/api/v1/notification/confirm-channel-link', async ({ request }) => {
+      bodies.push(await request.json())
+      return HttpResponse.json({ success: false, message: 'Form validation error', code: 400, errors: { code: ['The code is incorrect.'] } }, { status: 400 })
+    }),
+  )
+  const user = userEvent.setup()
+  renderPage()
+  await findAndOpenTelegram()
+  await user.type(await screen.findByRole('textbox', { name: 'Code' }), '000000')
+  await user.click(screen.getByRole('button', { name: 'Confirm' }))
+  expect(await screen.findByText('The code is incorrect.')).toBeInTheDocument()
+  await user.keyboard('{Escape}')
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(screen.getByTestId('telegram-row')).toHaveTextContent('Enter the code')
+
+  await openTelegram()
+  expect(await screen.findByText('Enter the code Telegram sent to Dmitry')).toBeInTheDocument()
+  expect(screen.getByText('The code is incorrect.')).toBeInTheDocument()
+  expect(screen.getByRole('textbox', { name: 'Code' })).toHaveValue('000000')
+  await user.click(screen.getByRole('button', { name: 'Confirm' }))
+  await waitFor(() => expect(bodies).toHaveLength(2))
+  expect(bodies[1]).toEqual({ provider: 'telegram', verificationId: 'pairing-1', code: '000000' })
+})
+
 describe('Telegram Send test', () => {
   const sent = 'Test sent. It should arrive in a few seconds.'
   let tests: unknown[]
@@ -752,6 +847,7 @@ describe('Telegram Send test', () => {
   })
 
   async function clickSendTest() {
+    await findAndOpenTelegram()
     const button = await screen.findByRole('button', { name: 'Send test' })
     await waitFor(() => expect(button).toBeEnabled())
     await userEvent.setup().click(button)
@@ -769,6 +865,7 @@ describe('Telegram Send test', () => {
   it('is offered while the server is still reaching the bot', async () => {
     current = settings({ checking: true, connected: true, displayName: 'Dmitry' })
     renderPage()
+    await findAndOpenTelegram()
     expect(await screen.findByText('Dmitry')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Send test' })).toBeInTheDocument()
   })
@@ -779,6 +876,7 @@ describe('Telegram Send test', () => {
   ])('is not offered while %s', async (_n, telegram) => {
     current = settings(telegram)
     renderPage()
+    await findAndOpenTelegram()
     expect(await screen.findByRole('button', { name: 'Connect Telegram' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Send test' })).toBeNull()
   })
@@ -800,7 +898,7 @@ describe('Telegram Send test', () => {
     current = settings({ available: true, connected: true, displayName: 'Dmitry' })
     answer = () => HttpResponse.json({ success: false, message, code: 400, errors: {} }, { status: 400 })
     renderPage()
-    await screen.findByText('Dmitry')
+    await screen.findByTestId('telegram-row')
     const reads = settingsReads
     await clickSendTest()
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(message))

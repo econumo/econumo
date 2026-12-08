@@ -3288,7 +3288,6 @@
       "range": "通知发送时间：从",
       "range_from": "开始时间",
       "range_to": "结束时间",
-      "range_and": "到",
       "range_hint": "按你所在的时区。",
       "what_to_notify": "通知内容",
       "channels": "渠道",

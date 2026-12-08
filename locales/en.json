@@ -3288,7 +3288,6 @@
       "range": "Send notifications between",
       "range_from": "Start time",
       "range_to": "End time",
-      "range_and": "and",
       "range_hint": "In your time zone.",
       "what_to_notify": "What to notify about",
       "channels": "Channels",

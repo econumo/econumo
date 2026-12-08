@@ -23,8 +23,10 @@ const CODE_LENGTH = 6
 // the server's lifetime of a link code and of a pairing
 const CODE_LIFETIME_MS = 10 * 60_000
 
-function CodeEntry({ pending, error, onError }: {
+function CodeEntry({ pending, code, setCode, error, onError }: {
   pending: ChannelPendingLinkDto
+  code: string
+  setCode: (code: string) => void
   error: string | null
   onError: (message: string | null) => void
 }) {
@@ -32,7 +34,6 @@ function CodeEntry({ pending, error, onError }: {
   const online = useOnline()
   const confirm = useConfirmChannelLink()
   const cancel = useCancelChannelLink()
-  const [code, setCode] = useState('')
   const busy = confirm.isPending || cancel.isPending
 
   const submit = () => {
@@ -109,6 +110,8 @@ export function TelegramRow() {
   const [expiredPairingId, setExpiredPairingId] = useState<string | null>(null)
   // kept here, not in CodeEntry: a failed confirm can delete the pairing, which unmounts the entry
   const [failure, setFailure] = useState<{ pairingId: string; message: string } | null>(null)
+  // kept here too: closing the sheet unmounts the entry, and the digits typed so far must survive it
+  const [typed, setTyped] = useState<{ pairingId: string; code: string } | null>(null)
   const { data } = useNotificationSettings((query) => {
     const telegram = channelOf(query.state.data, PROVIDER)
     // a link shown as active while checking may turn out to be another bot's
@@ -190,6 +193,26 @@ export function TelegramRow() {
               <div className={rowClass}>
                 <RowText label={status} hint={stored && telegram.displayName ? <span className="block truncate">{telegram.displayName}</span> : null} />
               </div>
+              {active ? (
+                <button
+                  type="button"
+                  className={`${rowClass} w-full text-left text-sm text-econumo-link disabled:opacity-50`}
+                  disabled={!online || testing || disconnect.isPending}
+                  onClick={() => sendTest.mutate({ body: { provider: PROVIDER }, token: getToken() })}
+                >
+                  {t('notifications.settings.send_test')}
+                </button>
+              ) : null}
+              {stored ? (
+                <button
+                  type="button"
+                  className={`${rowClass} w-full text-left text-sm text-destructive disabled:opacity-50`}
+                  disabled={!online || disconnect.isPending}
+                  onClick={() => setConfirmDisconnect(true)}
+                >
+                  {t('notifications.settings.telegram_disconnect')}
+                </button>
+              ) : null}
             </div>
           ) : null}
 
@@ -201,6 +224,8 @@ export function TelegramRow() {
             <CodeEntry
               key={pending.id}
               pending={pending}
+              code={typed?.pairingId === pending.id ? typed.code : ''}
+              setCode={(code) => setTyped({ pairingId: pending.id, code })}
               error={failure?.pairingId === pending.id ? failure.message : null}
               onError={(message) => setFailure(message === null ? null : { pairingId: pending.id, message })}
             />
@@ -226,26 +251,6 @@ export function TelegramRow() {
             <Button type="button" className="h-11" disabled={!online || startLink.isPending} onClick={connect}>
               {t('notifications.settings.telegram_connect')}
             </Button>
-          ) : null}
-
-          {active || stored ? (
-            <div className={dialogActionsClass}>
-              {active ? (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  disabled={!online || testing || disconnect.isPending}
-                  onClick={() => sendTest.mutate({ body: { provider: PROVIDER }, token: getToken() })}
-                >
-                  {t('notifications.settings.send_test')}
-                </Button>
-              ) : <span />}
-              {stored ? (
-                <Button type="button" variant="ghost" className="text-destructive" disabled={!online || disconnect.isPending} onClick={() => setConfirmDisconnect(true)}>
-                  {t('notifications.settings.telegram_disconnect')}
-                </Button>
-              ) : null}
-            </div>
           ) : null}
         </div>
       </ResponsiveDialog>

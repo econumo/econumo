@@ -1,8 +1,6 @@
-import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Switch } from '@/components/ui/switch'
-import { ResponsiveDialog } from '@/components/ResponsiveDialog'
 import { OptionSelect } from '@/components/OptionSelect'
 import { OfflineUnavailable } from '@/components/OfflineUnavailable'
 import { useOnline } from '@/hooks/useOnline'
@@ -20,7 +18,7 @@ import {
   useUpdateNotificationSettings,
 } from './queries'
 import { ChannelsSection } from './ChannelsSection'
-import { NavRow, RowText, footClass, groupClass, listClass, rowClass } from './SettingsList'
+import { RowText, footClass, groupClass, listClass, rowClass } from './SettingsList'
 import { PushPromptCard } from './PushPromptCard'
 import { usePushHealth } from './push/usePushHealth'
 
@@ -38,6 +36,9 @@ function hourOptions(from: number, to: number) {
   })
 }
 
+// the picker's trigger reads as the row's value, the way a settings list shows one
+const hourTriggerClass = 'w-auto gap-1 border-0 bg-transparent px-0 py-0 text-sm text-muted-foreground max-md:text-sm max-md:data-[size=default]:h-8 shadow-none dark:bg-transparent dark:hover:bg-transparent'
+
 const fromOptions = hourOptions(NOTIFY_FROM_MIN, NOTIFY_FROM_MAX)
 
 // an open page notices a bot change (Reconnect needed) or a newly configured bot;
@@ -53,7 +54,6 @@ export function NotificationsPage() {
   const offline = useUnavailableOffline(settingsQuery)
   const update = useUpdateNotificationSettings()
   const data = settingsQuery.data
-  const [rangeOpen, setRangeOpen] = useState(false)
   usePushHealth()
 
   // built from the newest values, not this render's: a quick second change must not undo the first
@@ -82,13 +82,34 @@ export function NotificationsPage() {
         <div className="flex max-w-md flex-col gap-2">
           <PushPromptCard />
           <div>
+            <p className={groupClass}>{t('notifications.settings.range')}</p>
             <div className={listClass}>
-              <NavRow
-                testId="notify-range"
-                label={t('notifications.settings.range')}
-                value={`${formatHour(data.range.from)} – ${formatHour(data.range.to)}`}
-                onClick={() => setRangeOpen(true)}
-              />
+              <div className={rowClass}>
+                <label htmlFor="notify-from" className="flex-1 cursor-pointer text-sm">{t('notifications.settings.range_from')}</label>
+                <OptionSelect
+                  id="notify-from"
+                  aria-label={t('notifications.settings.range_from')}
+                  title={t('notifications.settings.range_from')}
+                  value={String(data.range.from)}
+                  onValueChange={(value) => save({ from: Number(value) })}
+                  options={fromOptions}
+                  className={hourTriggerClass}
+                  disabled={!online}
+                />
+              </div>
+              <div className={rowClass}>
+                <label htmlFor="notify-to" className="flex-1 cursor-pointer text-sm">{t('notifications.settings.range_to')}</label>
+                <OptionSelect
+                  id="notify-to"
+                  aria-label={t('notifications.settings.range_to')}
+                  title={t('notifications.settings.range_to')}
+                  value={String(data.range.to)}
+                  onValueChange={(value) => save({ to: Number(value) })}
+                  options={hourOptions(data.range.from + 1, NOTIFY_TO_MAX)}
+                  className={hourTriggerClass}
+                  disabled={!online}
+                />
+              </div>
             </div>
             <p className={footClass}>{t('notifications.settings.range_hint')}</p>
           </div>
@@ -102,6 +123,7 @@ export function NotificationsPage() {
                 </label>
                 <Switch
                   id="notify-low-balance"
+                  aria-label={t('notifications.settings.low_balance')}
                   aria-describedby="notify-low-balance-hint"
                   checked={data.lowBalance.enabled}
                   disabled={!online}
@@ -117,32 +139,6 @@ export function NotificationsPage() {
               <ChannelsSection channels={data.channels} save={save} />
             </div>
           </div>
-
-          <ResponsiveDialog open={rangeOpen} onOpenChange={setRangeOpen} title={t('notifications.settings.range')} description={t('notifications.settings.range_hint')}>
-            <div className="flex items-center gap-2 pb-2">
-              <OptionSelect
-                id="notify-from"
-                aria-label={t('notifications.settings.range_from')}
-                title={t('notifications.settings.range_from')}
-                value={String(data.range.from)}
-                onValueChange={(value) => save({ from: Number(value) })}
-                options={fromOptions}
-                className="flex-1"
-                disabled={!online}
-              />
-              <span className="text-sm text-muted-foreground">{t('notifications.settings.range_and')}</span>
-              <OptionSelect
-                id="notify-to"
-                aria-label={t('notifications.settings.range_to')}
-                title={t('notifications.settings.range_to')}
-                value={String(data.range.to)}
-                onValueChange={(value) => save({ to: Number(value) })}
-                options={hourOptions(data.range.from + 1, NOTIFY_TO_MAX)}
-                className="flex-1"
-                disabled={!online}
-              />
-            </div>
-          </ResponsiveDialog>
         </div>
       ) : null}
     </SettingsShell>

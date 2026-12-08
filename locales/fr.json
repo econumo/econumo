@@ -3288,7 +3288,6 @@
       "range": "Envoyer les notifications entre",
       "range_from": "Début",
       "range_to": "Fin",
-      "range_and": "et",
       "range_hint": "Dans votre fuseau horaire.",
       "what_to_notify": "Sujets des notifications",
       "channels": "Canaux",

@@ -122,13 +122,53 @@ export function PushRow() {
   }
 
   const switchable = action !== null || device.on
-  const others = listed.length
+  // rows of this browser (one needing repair, or one this browser can no longer turn off) sit
+  // under "This device"; only the rest are "Other devices"
+  const isMine = (d: PushDeviceDto) => d.thisSession || d.id === device.remembered?.deviceId
+  const mine = listed.filter(isMine)
+  const others = listed.filter((d) => !isMine(d))
+  const reachable = others.filter((d) => d.state === 'active').length
+  const deviceRow = (d: PushDeviceDto) => {
+    const own = d.id === device.remembered?.deviceId
+    const testOk = d.state === 'active' && !own && d.id !== device.pendingRemoval
+    const turnOffOwn = own && native
+    return (
+      <div key={d.id} data-testid={`push-device-${d.id}`} className={rowClass}>
+        <RowText label={<span className="block truncate">{d.label}</span>} hint={stateText(d)} />
+        {turnOffOwn && device.pending ? null : (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button type="button" size="icon" variant="ghost" className="size-8 shrink-0 text-muted-foreground" aria-label={t('notifications.settings.push_device_actions', { name: d.label })}>
+                <MoreHorizontal className="size-4" aria-hidden="true" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {testOk ? (
+                <DropdownMenuItem disabled={!testable || removing === d.id} onSelect={() => test(d.id)}>
+                  {t('notifications.settings.send_test')}
+                </DropdownMenuItem>
+              ) : null}
+              {turnOffOwn ? (
+                <DropdownMenuItem disabled={!usable} onSelect={device.turnOff}>
+                  {t('notifications.settings.push_turn_off')}
+                </DropdownMenuItem>
+              ) : (
+                <DropdownMenuItem variant="destructive" disabled={!usable || removing === d.id} onSelect={() => { void remove(d, own) }}>
+                  {t('notifications.settings.push_remove')}
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+      </div>
+    )
+  }
   const summary = [
     device.support === 'ios-install' ? t('notifications.settings.push_install_short')
       : device.support === 'unsupported' || (device.workerOk === false && !device.on) ? t('notifications.settings.push_unavailable_short')
         : device.pending || device.workerOk === null ? t('notifications.settings.push_checking')
           : device.on ? t('notifications.settings.push_on_here') : t('notifications.settings.push_off_here'),
-    others > 0 ? pluralPick(t('notifications.settings.push_other_devices'), others, i18n.language) : null,
+    reachable > 0 ? pluralPick(t('notifications.settings.push_other_devices'), reachable, i18n.language) : null,
   ].filter(Boolean).join(' · ')
 
   return (
@@ -155,49 +195,16 @@ export function PushRow() {
                 {t('notifications.settings.send_test')}
               </button>
             ) : null}
+            {mine.map(deviceRow)}
           </div>
           {device.denied || device.permission === 'denied' ? (
             <p className={footClass}>{t('notifications.settings.push_denied')}</p>
           ) : null}
-          {listed.length > 0 ? (
+          {others.length > 0 ? (
             <>
               <p className={groupClass}>{t('notifications.settings.push_other_devices_title')}</p>
               <div className={listClass}>
-                {listed.map((d) => {
-                  const own = d.id === device.remembered?.deviceId
-                  const testOk = d.state === 'active' && !own && d.id !== device.pendingRemoval
-                  const turnOffOwn = own && native
-                  return (
-                    <div key={d.id} data-testid={`push-device-${d.id}`} className={rowClass}>
-                      <RowText label={<span className="block truncate">{d.label}</span>} hint={stateText(d)} />
-                      {turnOffOwn && device.pending ? null : (
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button type="button" size="icon" variant="ghost" className="size-8 shrink-0 text-muted-foreground" aria-label={t('notifications.settings.push_device_actions', { name: d.label })}>
-                              <MoreHorizontal className="size-4" aria-hidden="true" />
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            {testOk ? (
-                              <DropdownMenuItem disabled={!testable || removing === d.id} onSelect={() => test(d.id)}>
-                                {t('notifications.settings.send_test')}
-                              </DropdownMenuItem>
-                            ) : null}
-                            {turnOffOwn ? (
-                              <DropdownMenuItem disabled={!usable} onSelect={device.turnOff}>
-                                {t('notifications.settings.push_turn_off')}
-                              </DropdownMenuItem>
-                            ) : (
-                              <DropdownMenuItem variant="destructive" disabled={!usable || removing === d.id} onSelect={() => { void remove(d, own) }}>
-                                {t('notifications.settings.push_remove')}
-                              </DropdownMenuItem>
-                            )}
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      )}
-                    </div>
-                  )
-                })}
+                {others.map(deviceRow)}
               </div>
             </>
           ) : null}
