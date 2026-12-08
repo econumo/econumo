@@ -314,6 +314,35 @@ func TestComplete_A400ToASchemaRetriesWithoutAndRemembers(t *testing.T) {
 	}
 }
 
+func TestCompleteOnce_A400ToASchemaIsNotRetried(t *testing.T) {
+	var withSchema, without int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		if _, rf := body["response_format"]; rf {
+			withSchema++
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		without++
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"ok"}}]}`)
+	}))
+	defer srv.Close()
+	c := New(Config{ChatURL: chatURL("", srv.URL), Model: "m", JSONSchema: true})
+	_, err := c.CompleteOnce(context.Background(), "u", "s", "u", testSchema)
+	var he *HTTPError
+	if !errors.Is(err, ErrSchemaRejected) || !errors.As(err, &he) || he.StatusCode != http.StatusBadRequest {
+		t.Fatalf("err = %v", err)
+	}
+	if withSchema != 1 || without != 0 || !c.noSchema.Load() {
+		t.Fatalf("with schema %d, without %d, noSchema %v", withSchema, without, c.noSchema.Load())
+	}
+	// the caller's own retry, and every later call, goes without a schema
+	if out, err := c.CompleteOnce(context.Background(), "u", "s", "u", testSchema); err != nil || out != "ok" || without != 1 || withSchema != 1 {
+		t.Fatalf("retry: out=%q err=%v with=%d without=%d", out, err, withSchema, without)
+	}
+}
+
 func TestComplete_A400WithoutASchemaIsNotRetried(t *testing.T) {
 	calls := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

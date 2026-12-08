@@ -6,7 +6,7 @@ import "testing"
 // (prefix + 43 url-safe chars) so the golden normalizer's redaction regex
 // covers them the day one ever appears in a response body.
 func TestSeededTokenShape(t *testing.T) {
-	for _, tok := range []string{OwnerToken, GuestToken, ReadonlyToken, IngestToken, ReadToken} {
+	for _, tok := range []string{OwnerToken, GuestToken, ReadonlyToken, IngestToken, ReadToken, OwnerToken2, OwnerPAT} {
 		if !tokenRe.MatchString(tok) {
 			t.Errorf("seeded token %q does not match %s", tok, tokenRe)
 		}

@@ -43,15 +43,32 @@ const balanceText = (balance: string, currency: CurrencyDto) =>
 
 const MAX_LIMIT_INTEGER_DIGITS = 11
 
-/** the typed limit as sent (separators resolved, digits as typed), null when it is no valid limit */
-function limitText(raw: string): string | null {
+type LimitParse = { text: string; problem?: never } | { text?: never; problem: 'decimals' | 'too_large' | 'invalid' }
+
+/** the typed limit as sent (separators resolved, digits as typed), or why it is no valid limit */
+function parseLimit(raw: string): LimitParse {
   const canonical = canonicalAmountText(raw.trim())
-  if (canonical === null || !/^\d+(\.\d{1,8})?$/.test(canonical)) {
-    return null
+  if (canonical === null || !/^\d+(\.\d+)?$/.test(canonical)) {
+    return { problem: 'invalid' }
+  }
+  const [integerPart, fraction = ''] = canonical.split('.')
+  if (fraction.length > 8) {
+    return { problem: 'decimals' }
   }
   // below 10^11, what NUMERIC(19, 8) holds; counted in digits because a double rounds near it
-  const integer = canonical.split('.')[0].replace(/^0+(?=\d)/, '')
-  return integer.length > MAX_LIMIT_INTEGER_DIGITS ? null : canonical
+  const integer = integerPart.replace(/^0+(?=\d)/, '')
+  return integer.length > MAX_LIMIT_INTEGER_DIGITS ? { problem: 'too_large' } : { text: canonical }
+}
+
+function limitText(raw: string): string | null {
+  return parseLimit(raw).text ?? null
+}
+
+const FIELD_IDS: Record<keyof FieldErrors, string> = {
+  name: 'account-name',
+  balance: 'account-balance',
+  kind: 'account-kind',
+  limit: 'account-limit',
 }
 
 // null and "0" differ: 0 is a limit
@@ -63,9 +80,10 @@ function limitChanged(stored: string | null, sent: string | null): boolean {
 }
 
 // strips the trigger's own chrome so the card carries it; the height and the phone's
-// larger text are forced because the trigger sets them through data-size variants
+// larger text are forced because the trigger sets them through data-size variants.
+// The 16px line matches the Currency card's value row, so both cards are as tall.
 const cardSelectTriggerClass =
-  'w-full h-auto! rounded-none border-0 bg-transparent p-0 text-sm! shadow-none focus-visible:ring-0 dark:bg-transparent'
+  'w-full h-auto! rounded-none border-0 bg-transparent p-0 text-sm! leading-4! shadow-none focus-visible:ring-0 dark:bg-transparent'
 
 type FieldErrors = { name?: string; balance?: string; kind?: string; limit?: string }
 
@@ -100,6 +118,11 @@ export function AccountDialog() {
   const currencyCode = currencies?.find((c) => c.id === currencyId)?.code
   const { errors, setErrors, clear: clearError, reset: resetErrors } = useFormErrors<FieldErrors>()
   const [shareOpen, setShareOpen] = useState(false)
+  const [kindOpen, setKindOpen] = useState(false)
+  // a press that dismissed the open picker must not reopen it on its click
+  const kindWasOpen = useRef(false)
+  // set by a rejected submit: focus goes to the first invalid field once its error is rendered
+  const focusInvalid = useRef(false)
   const [levelEntry, setLevelEntry] = useState<ShareEntry | null>(null)
   // an existing account's icon never changes on its own
   useApplyIconSuggestion(
@@ -131,10 +154,22 @@ export function AccountDialog() {
     balanceTouched.current = false
     setIconPicked(false)
     setShareOpen(false)
+    setKindOpen(false)
     setLevelEntry(null)
     resetErrors()
     // re-seed whenever the dialog opens with new params
   }, [params, user])
+
+  useEffect(() => {
+    if (!focusInvalid.current) {
+      return
+    }
+    focusInvalid.current = false
+    const first = (Object.keys(FIELD_IDS) as (keyof FieldErrors)[]).find((key) => errors[key])
+    if (first) {
+      document.getElementById(FIELD_IDS[first])?.focus()
+    }
+  }, [errors])
 
   // A waiting change confirmed while this is open moves the stored balance; saving
   // the old one would have the server write a correction undoing that change.
@@ -161,15 +196,18 @@ export function AccountDialog() {
   }
   const takesLimit = kindsSupported && (kindOptions.find((k) => k.key === kind)?.limit ?? false)
   const limitBlank = limit.trim() === ''
-  // kinds with a limit field explain their rule under it
-  const kindHints: Record<string, string> = {
-    none: t('accounts.form.kind.hint_none'),
-    savings: t('accounts.form.kind.hint_savings'),
-  }
-  const kindHint = kindsSupported && !takesLimit ? kindHints[kind] : undefined
-  let limitHint = t('accounts.form.limit.overdraft_hint')
-  if (kind === 'credit_card') {
-    limitHint = limitBlank ? t('accounts.form.limit.credit_hint') : t('accounts.form.limit.credit_hint_set')
+  // kinds without a limit field explain their rule under Type
+  const kindHint = kindsSupported && !takesLimit && (kind === 'none' || kind === 'savings') ? t('accounts.form.kind.hint_savings') : undefined
+  // a limit as the account came with it is the server's own value, so it is neither checked nor
+  // sent: SQLite may read 99999999999.99999999 back as 100000000000, which the check would refuse.
+  // Between two kinds that both take a limit the server carries the stored one over.
+  const storedTakesLimit = kindOptions.find((k) => k.key === storedKind)?.limit ?? false
+  const limitUntouched =
+    !isNew && limit === (storedLimit ?? '') && (kind === storedKind || (storedTakesLimit && takesLimit))
+  const limitErrors = {
+    invalid: t('accounts.form.limit.invalid'),
+    decimals: t('accounts.form.limit.invalid_decimals'),
+    too_large: t('accounts.form.limit.invalid_too_large'),
   }
 
   const validate = (): boolean => {
@@ -194,11 +232,16 @@ export function AccountDialog() {
         next.balance = t('common.validation.invalid_decimal_number')
       }
     }
-    if (takesLimit && !limitBlank && limitText(limit) === null) {
-      next.limit = t('accounts.form.limit.invalid')
+    if (takesLimit && !limitBlank && !limitUntouched) {
+      const { problem } = parseLimit(limit)
+      if (problem) {
+        next.limit = limitErrors[problem]
+      }
     }
     setErrors(next)
-    return Object.keys(next).length === 0
+    const valid = Object.keys(next).length === 0
+    focusInvalid.current = !valid
+    return valid
   }
 
   const submit = async () => {
@@ -212,7 +255,7 @@ export function AccountDialog() {
       if (kind !== storedKind) {
         kindFields.kind = kind
       }
-      if (limitChanged(storedLimit, sentLimit)) {
+      if (!limitUntouched && limitChanged(storedLimit, sentLimit)) {
         kindFields.negativeLimit = sentLimit
       }
     }
@@ -246,6 +289,7 @@ export function AccountDialog() {
       const kindError = apiFieldErrors(err, 'kind')?.[0]
       const limitError = apiFieldErrors(err, 'negativeLimit')?.[0]
       if (kindError || limitError) {
+        focusInvalid.current = true
         setErrors((prev) => ({ ...prev, kind: kindError, limit: limitError }))
       }
     }
@@ -262,6 +306,7 @@ export function AccountDialog() {
       open
       caps
       fullScreen
+      scrollBody
       onOpenChange={(o) => !o && close()}
       title={isNew ? t('accounts.modal.create_form.header') : t('accounts.modal.update_form.header')}
       footer={
@@ -287,9 +332,11 @@ export function AccountDialog() {
         }}
       >
         <OfflineNotice />
-        <CardField label={t('accounts.form.name.label')} htmlFor="account-name" error={errors.name}>
+        <CardField label={t('accounts.form.name.label')} htmlFor="account-name" error={errors.name} errorId="account-name-error">
           <Input
             id="account-name"
+            aria-invalid={errors.name ? true : undefined}
+            aria-describedby={errors.name ? 'account-name-error' : undefined}
             className={cardFieldControlClass}
             maxLength={64}
             placeholder={t('accounts.form.name.placeholder')}
@@ -301,9 +348,11 @@ export function AccountDialog() {
           />
         </CardField>
 
-        <CardField label={t('accounts.form.balance.label')} htmlFor="account-balance" error={errors.balance}>
+        <CardField label={t('accounts.form.balance.label')} htmlFor="account-balance" error={errors.balance} errorId="account-balance-error">
           <CalculatorInput
             id="account-balance"
+            aria-invalid={errors.balance ? true : undefined}
+            aria-describedby={errors.balance ? 'account-balance-error' : undefined}
             className={cardFieldControlClass}
             placeholder={isNew ? '0' : t('accounts.form.balance.placeholder')}
             value={balance}
@@ -323,57 +372,78 @@ export function AccountDialog() {
 
         {kindsSupported ? (
           <div className="flex flex-col gap-1">
-            <CardField label={t('accounts.form.kind.label')} htmlFor="account-kind" error={errors.kind}>
-              <OptionSelect
-                id="account-kind"
-                aria-label={t('accounts.form.kind.label')}
-                title={t('accounts.form.kind.label')}
-                className={cardSelectTriggerClass}
-                value={kind}
-                onValueChange={(next) => {
-                  clearError('kind')
-                  clearError('limit')
-                  setKind(next)
-                }}
-                options={kindOptions.map((k) => ({ value: k.key, label: k.label }))}
-              />
-            </CardField>
-            {kindHint ? <p className="px-1 text-xs text-muted-foreground">{kindHint}</p> : null}
+            {/* the whole card opens the picker, like the Currency card; the trigger stays the one tab stop */}
+            <div
+              className="cursor-pointer"
+              onPointerDownCapture={() => {
+                kindWasOpen.current = kindOpen
+              }}
+              onClick={(e) => {
+                // a click on a picker row bubbles here through the React portal: only the card's own DOM counts
+                const target = e.target as HTMLElement
+                if (kindWasOpen.current || !e.currentTarget.contains(target) || target.closest('button')) {
+                  return
+                }
+                setKindOpen(true)
+              }}
+            >
+              <CardField label={t('accounts.form.kind.label')} htmlFor="account-kind" error={errors.kind} errorId="account-kind-error">
+                <OptionSelect
+                  id="account-kind"
+                  aria-label={t('accounts.form.kind.label')}
+                  aria-invalid={errors.kind ? true : undefined}
+                  aria-describedby={[errors.kind ? 'account-kind-error' : '', kindHint ? 'account-kind-hint' : ''].filter(Boolean).join(' ') || undefined}
+                  title={t('accounts.form.kind.label')}
+                  className={cardSelectTriggerClass}
+                  open={kindOpen}
+                  onOpenChange={setKindOpen}
+                  value={kind}
+                  onValueChange={(next) => {
+                    clearError('kind')
+                    clearError('limit')
+                    setKind(next)
+                  }}
+                  options={kindOptions.map((k) => ({ value: k.key, label: k.label }))}
+                />
+              </CardField>
+            </div>
+            {kindHint ? (
+              <p id="account-kind-hint" className="px-1 text-xs text-muted-foreground">
+                {kindHint}
+              </p>
+            ) : null}
           </div>
         ) : null}
 
         {takesLimit ? (
-          <div className="flex flex-col gap-1">
-            <CardField
-              label={kind === 'credit_card' ? t('accounts.form.limit.credit_limit') : t('accounts.form.limit.overdraft')}
-              htmlFor="account-limit"
-              error={errors.limit}
-              errorId="account-limit-error"
-            >
-              <div className="flex items-center gap-2">
-                <Input
-                  id="account-limit"
-                  className={cn(cardFieldControlClass, 'min-w-0 flex-1')}
-                  inputMode="decimal"
-                  autoComplete="off"
-                  placeholder={t('accounts.form.limit.placeholder')}
-                  aria-describedby={errors.limit ? 'account-limit-error' : 'account-limit-hint'}
-                  aria-invalid={errors.limit ? true : undefined}
-                  value={limit}
-                  onChange={(e) => {
-                    clearError('limit')
-                    setLimit(e.target.value)
-                  }}
-                />
-                {currencyCode ? <span className="shrink-0 text-sm text-muted-foreground">{currencyCode}</span> : null}
-              </div>
-            </CardField>
-            {errors.limit ? null : (
-              <p id="account-limit-hint" className="px-1 text-xs text-muted-foreground">
-                {limitHint}
-              </p>
-            )}
-          </div>
+          <CardField
+            label={kind === 'credit_card' ? t('accounts.form.limit.credit_limit') : t('accounts.form.limit.overdraft')}
+            htmlFor="account-limit"
+            error={errors.limit}
+            errorId="account-limit-error"
+          >
+            <div className="flex items-center gap-2">
+              <Input
+                id="account-limit"
+                className={cn(cardFieldControlClass, 'min-w-0 flex-1')}
+                inputMode="decimal"
+                autoComplete="off"
+                placeholder={t('accounts.form.limit.placeholder')}
+                aria-describedby={[errors.limit ? 'account-limit-error' : '', currencyCode ? 'account-limit-currency' : ''].filter(Boolean).join(' ') || undefined}
+                aria-invalid={errors.limit ? true : undefined}
+                value={limit}
+                onChange={(e) => {
+                  clearError('limit')
+                  setLimit(e.target.value)
+                }}
+              />
+              {currencyCode ? (
+                <span id="account-limit-currency" className="shrink-0 text-sm text-muted-foreground">
+                  {currencyCode}
+                </span>
+              ) : null}
+            </div>
+          </CardField>
         ) : null}
 
         {canShare && liveAccount ? (

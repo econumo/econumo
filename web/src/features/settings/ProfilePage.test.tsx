@@ -827,7 +827,7 @@ it('an info button by each AI switch opens a modal on what data the AI uses', as
 
   await user.click(fill)
   const fillInfo = await screen.findByRole('dialog', { name: 'Auto-categorize' })
-  expect(within(fillInfo).getByText('Fills in the category and payee of new imported transactions that no rule categorized.')).toBeInTheDocument()
+  expect(within(fillInfo).getByText('Fills in the category and payee of new imported transactions that no rule categorized, and of rows you import from a file.')).toBeInTheDocument()
   expect(within(fillInfo).getByText("If the merchant is a well-known brand you don't have a payee for yet, a new payee is created.")).toBeInTheDocument()
   expect(trackEvent).toHaveBeenCalledWith(METRICS.USER_AI_INFO_OPEN, { feature: 'suggest_fill' })
 
@@ -859,7 +859,7 @@ it('an info button by each AI switch opens a modal on what data the AI uses', as
     'what kind of values each column holds (dates, numbers, text or nothing) and whether its numbers include negative ones',
     'your language',
   ])
-  expect(within(filesInfo).getByText('Never sent: the other rows of the file, amounts, balances, your name or email.')).toBeInTheDocument()
+  expect(within(filesInfo).getByText(/A statement you choose to read with AI is sent in full, only after you confirm\./)).toBeInTheDocument()
   expect(trackEvent).toHaveBeenCalledWith(METRICS.USER_AI_INFO_OPEN, { feature: 'import_files' })
   await user.click(infoCloseButton(filesInfo))
   await waitFor(() => expect(files).toHaveFocus())

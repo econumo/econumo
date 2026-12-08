@@ -54,4 +54,13 @@ describe('resolveNames', () => {
     const rows = [row({ payee: 'Cafe', status: 'skipped', reason: 'no_date' })]
     expect(resolveNames(rows, ';', () => me, empty).names.payee).toEqual([])
   })
+
+  it('a name that goes up by id is existing whatever the lists hold; labels a rule gave are shown', () => {
+    const rows = [
+      row({ category: 'Food', categoryId: 'c1', payee: 'Cafe', payeeId: 'p1', tag: 'Trip', tagId: 't1', labelRefs: [{ id: 'l1', name: 'Work; travel' }] }),
+    ]
+    const { byRow, names } = resolveNames(rows, ';', () => ({ ownerId: 'bo', readOnly: true }), empty)
+    expect(byRow.get(rows[0].fileRow)).toEqual({ category: 'Food', payee: 'Cafe', tag: 'Trip', labels: ['Work; travel'] })
+    expect([names.category, names.payee, names.tag, names.labels].map((list) => list.map((n) => n.outcome))).toEqual([['existing'], ['existing'], ['existing'], ['existing']])
+  })
 })

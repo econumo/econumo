@@ -34,7 +34,7 @@ func (s *Service) ImportTransactionList(ctx context.Context, userID vo.Id, req m
 	overrideDateStr := trimPtr(req.Date)
 
 	// Mapping must include account + date (unless overridden).
-	if req.Mapping.Account == "" && overrideAccountID == "" {
+	if req.Mapping.Account == "" && req.Mapping.AccountID == "" && overrideAccountID == "" {
 		addImportError(result, `Mapping must include "account" and "date" fields`, 0)
 		return result, nil
 	}
@@ -153,23 +153,28 @@ func (s *Service) runImport(ctx context.Context, userID vo.Id, req model.ImportR
 	// Override account (must exist + be accessible).
 	var overrideAccount *model.ImportAccount
 	accountOwnerID := userID
+	// With an accountId column an unusable override fails only the rows that
+	// depend on it; rows naming a usable account by id are unaffected.
+	overrideStale := false
 	if overrideAccountID != "" {
-		oid, perr := vo.ParseId(overrideAccountID)
-		if perr != nil {
-			addImportError(result, "Account not found for provided accountId", 0)
-			return nil
-		}
-		a, aerr := imp.AccountByID(ctx, userID, oid)
-		if aerr != nil {
-			return aerr
+		var a *model.ImportAccount
+		if oid, perr := vo.ParseId(overrideAccountID); perr == nil {
+			var aerr error
+			if a, aerr = imp.AccountByID(ctx, userID, oid); aerr != nil {
+				return aerr
+			}
 		}
 		if a == nil {
-			addImportError(result, "Account not found for provided accountId", 0)
-			return nil
-		}
-		overrideAccount = a
-		if oo, oerr := vo.ParseId(a.OwnerID); oerr == nil {
-			accountOwnerID = oo
+			if req.Mapping.AccountID == "" {
+				addImportError(result, "Account not found for provided accountId", 0)
+				return nil
+			}
+			overrideStale = true
+		} else {
+			overrideAccount = a
+			if oo, oerr := vo.ParseId(a.OwnerID); oerr == nil {
+				accountOwnerID = oo
+			}
 		}
 	}
 
@@ -206,30 +211,38 @@ func (s *Service) runImport(ctx context.Context, userID vo.Id, req model.ImportR
 		overrideDate = &d
 	}
 
-	// Override category/payee/tag (resolved by id among owner's entities).
+	// Override category/payee/tag (resolved by id among owner's entities). With
+	// an accountId column a row may land on another owner's account, so an
+	// override that is not the default owner's is kept to be resolved among
+	// the lists of each row's owner instead of failing the whole import.
+	perRowOverrides := req.Mapping.AccountID != ""
 	overrideCategory, ok := resolveOverrideNamed(req.CategoryId, categories)
-	if !ok {
+	if !ok && !perRowOverrides {
 		addImportError(result, "Category not found for provided categoryId", 0)
 		return nil
 	}
 	overridePayee, ok := resolveOverrideNamed(req.PayeeId, payees)
-	if !ok {
+	if !ok && !perRowOverrides {
 		addImportError(result, "Payee not found for provided payeeId", 0)
 		return nil
 	}
 	overrideTag, ok := resolveOverrideNamed(req.TagId, tags)
-	if !ok {
+	if !ok && !perRowOverrides {
 		addImportError(result, "Tag not found for provided tagId", 0)
 		return nil
 	}
 	overrideLabelIDs, ok, labelsTooMany := resolveOverrideLabelIDs(req.LabelIds, labels)
-	if !ok {
+	if !ok && (labelsTooMany || !perRowOverrides) {
 		if labelsTooMany {
 			addImportError(result, fmt.Sprintf("Too many labelIds provided, exceeding the maximum of %d", maxTransactionLabels), 0)
 		} else {
 			addImportError(result, "Label not found for provided labelIds", 0)
 		}
 		return nil
+	}
+	var raw rawOverrides
+	if perRowOverrides {
+		raw = rawOverrides{category: trimPtr(req.CategoryId), payee: trimPtr(req.PayeeId), tag: trimPtr(req.TagId), labels: trimPtr(req.LabelIds)}
 	}
 	labelsSeparator := req.LabelsSeparator
 	if labelsSeparator == "" {
@@ -258,6 +271,7 @@ func (s *Service) runImport(ctx context.Context, userID vo.Id, req model.ImportR
 	}
 
 	rights := &createRights{userID: userID, imp: imp, byAccount: map[string]bool{}}
+	accountByID := map[string]*model.ImportAccount{}
 
 	// Rows are read top-down, so names a row creates take the file's first
 	// spelling, but saved bottom-up: each new row lands on top of its day, so
@@ -266,8 +280,8 @@ func (s *Service) runImport(ctx context.Context, userID vo.Id, req model.ImportR
 	for i, row := range records {
 		rowNumber := i + 2
 		if rerr := s.importRow(ctx, userID, accountOwnerID, rights, req, dualMode, row, rowNumber,
-			overrideAccount, overrideDate, overrideCategory, overridePayee, overrideTag, overrideLabelIDs, overrideDescription, labelsSeparator,
-			accountByName, listsByOwner, result, &pending); rerr != nil {
+			overrideAccount, overrideStale, overrideDate, overrideCategory, overridePayee, overrideTag, overrideLabelIDs, raw, overrideDescription, labelsSeparator,
+			accountByName, accountByID, listsByOwner, result, &pending); rerr != nil {
 			// Row-level error: record + skip, continue.
 			addImportError(result, rerr.Error(), rowNumber)
 			result.Skipped++
@@ -299,17 +313,28 @@ func (s *Service) runImport(ctx context.Context, userID vo.Id, req model.ImportR
 func (s *Service) importRow(
 	ctx context.Context, userID, accountOwnerID vo.Id, rights *createRights, req model.ImportRequest, dualMode bool,
 	row map[string]string, rowNumber int,
-	overrideAccount *model.ImportAccount, overrideDate *time.Time,
-	overrideCategory, overridePayee, overrideTag *model.ImportNamed, overrideLabelIDs []vo.Id, overrideDescription *string,
+	overrideAccount *model.ImportAccount, overrideStale bool, overrideDate *time.Time,
+	overrideCategory, overridePayee, overrideTag *model.ImportNamed, overrideLabelIDs []vo.Id, raw rawOverrides, overrideDescription *string,
 	labelsSeparator string,
-	accountByName *nameCache, listsByOwner map[string]*ownerLists, result *model.ImportResult,
+	accountByName *nameCache, accountByID map[string]*model.ImportAccount, listsByOwner map[string]*ownerLists, result *model.ImportResult,
 	pending *[]*model.Transaction,
 ) error {
 	imp := s.importer
 
 	// account
 	var account model.ImportAccount
-	if overrideAccount != nil {
+	if idCell := fieldValue(row, req.Mapping.AccountID); idCell != "" {
+		a, err := s.accountFromIDCell(ctx, userID, idCell, accountByID)
+		if err != nil {
+			return err
+		}
+		if a == nil {
+			return errs.NewValidation("Account not found for provided accountId")
+		}
+		account = *a
+	} else if overrideStale {
+		return errs.NewValidation("Account not found for provided accountId")
+	} else if overrideAccount != nil {
 		account = *overrideAccount
 	} else {
 		name := fieldValue(row, req.Mapping.Account)
@@ -385,6 +410,16 @@ func (s *Service) importRow(
 	if err != nil {
 		return err
 	}
+	// With an accountId column every row (one sent by its id cell, or one
+	// with a blank cell falling back to the request account or an account
+	// name) takes the request-level overrides that are its owner's, resolved
+	// among that owner's lists; the others do not apply to it.
+	if req.Mapping.AccountID != "" {
+		overrideCategory = raw.named(raw.category, lists.categoryByID, overrideCategory)
+		overridePayee = raw.named(raw.payee, lists.payeeByID, overridePayee)
+		overrideTag = raw.named(raw.tag, lists.tagByID, overrideTag)
+		overrideLabelIDs = raw.labelIDs(lists.labelByID, overrideLabelIDs)
+	}
 	var categoryID, payeeID, tagID *vo.Id
 	if overrideCategory != nil {
 		// one category for every row: the rows of the other kind import
@@ -392,6 +427,10 @@ func (s *Service) importRow(
 		if overrideCategory.Income == income {
 			id, _ := vo.ParseId(overrideCategory.ID)
 			categoryID = &id
+		}
+	} else if idCell := fieldValue(row, req.Mapping.CategoryID); idCell != "" {
+		if c, ok := lists.categoryByID[normalizeID(idCell)]; ok && c.Income == income {
+			categoryID = namedID(&c)
 		}
 	} else if name := fieldValue(row, req.Mapping.Category); name != "" {
 		c, err := s.findOrMaybeCreate(ctx, name, lists.categoryByKind[income], mayCreate, func(ctx context.Context) (model.ImportNamed, error) {
@@ -409,6 +448,10 @@ func (s *Service) importRow(
 	if overridePayee != nil {
 		id, _ := vo.ParseId(overridePayee.ID)
 		payeeID = &id
+	} else if idCell := fieldValue(row, req.Mapping.PayeeID); idCell != "" {
+		if p, ok := lists.payeeByID[normalizeID(idCell)]; ok {
+			payeeID = namedID(&p)
+		}
 	} else if name := fieldValue(row, req.Mapping.Payee); name != "" {
 		p, err := s.findOrMaybeCreate(ctx, name, lists.payees, mayCreate, func(ctx context.Context) (model.ImportNamed, error) {
 			return imp.CreatePayee(ctx, ownerID, name)
@@ -423,6 +466,10 @@ func (s *Service) importRow(
 	if overrideTag != nil {
 		id, _ := vo.ParseId(overrideTag.ID)
 		tagID = &id
+	} else if idCell := fieldValue(row, req.Mapping.TagID); idCell != "" {
+		if tg, ok := lists.tagByID[normalizeID(idCell)]; ok {
+			tagID = namedID(&tg)
+		}
 	} else if name := fieldValue(row, req.Mapping.Tag); name != "" {
 		_, taken := lists.labels.get(name)
 		tg, err := s.findOrMaybeCreate(ctx, name, lists.tags, mayCreate && !taken, func(ctx context.Context) (model.ImportNamed, error) {
@@ -436,32 +483,62 @@ func (s *Service) importRow(
 
 	var labelIDs []vo.Id
 	if overrideLabelIDs != nil {
-		if !ownerID.Equal(accountOwnerID) {
+		if req.Mapping.AccountID == "" && !ownerID.Equal(accountOwnerID) {
 			return errs.NewValidation("labelIds override does not apply: the resolved account belongs to a different owner")
 		}
 		labelIDs = overrideLabelIDs
-	} else if req.Mapping.Labels != "" {
-		names := splitLabelCell(fieldValue(row, req.Mapping.Labels), labelsSeparator)
-		// a row error rather than a silent truncation, so a column mapped here
-		// by mistake (one cell splits into many junk labels) shows up
-		if len(names) > maxTransactionLabels {
-			return errs.NewValidation(fmt.Sprintf("Row has %d labels, exceeding the maximum of %d", len(names), maxTransactionLabels))
-		}
-		labelIDs = make([]vo.Id, 0, len(names))
-		for _, name := range names {
-			_, taken := lists.tags.get(name)
-			lb, err := s.findOrMaybeCreate(ctx, name, lists.labels, mayCreate && !taken, func(ctx context.Context) (model.ImportNamed, error) {
-				id, cerr := imp.CreateLabel(ctx, ownerID, name)
-				if cerr != nil {
-					return model.ImportNamed{}, cerr
-				}
-				return model.ImportNamed{ID: id.String(), Name: name, OwnerID: ownerID.String()}, nil
-			})
-			if err != nil {
-				return err
+	} else {
+		var idLabels, nameLabels []vo.Id
+		idsCell := fieldValue(row, req.Mapping.LabelIDs)
+		if idsCell != "" {
+			pieces := splitLabelCell(idsCell, ",")
+			if len(pieces) > maxTransactionLabels {
+				return errs.NewValidation(fmt.Sprintf("Row has %d labels, exceeding the maximum of %d", len(pieces), maxTransactionLabels))
 			}
-			if id := namedID(lb); id != nil {
-				labelIDs = append(labelIDs, *id)
+			for _, raw := range pieces {
+				if lb, ok := lists.labelByID[normalizeID(raw)]; ok {
+					idLabels = append(idLabels, *namedID(&lb))
+				}
+			}
+		}
+		namesCell := ""
+		if req.Mapping.Labels != "" {
+			namesCell = fieldValue(row, req.Mapping.Labels)
+		}
+		if idsCell == "" && req.Mapping.Labels != "" || idsCell != "" && namesCell != "" {
+			names := splitLabelCell(namesCell, labelsSeparator)
+			// a row error rather than a silent truncation, so a column mapped here
+			// by mistake (one cell splits into many junk labels) shows up
+			if len(names) > maxTransactionLabels {
+				return errs.NewValidation(fmt.Sprintf("Row has %d labels, exceeding the maximum of %d", len(names), maxTransactionLabels))
+			}
+			for _, name := range names {
+				_, taken := lists.tags.get(name)
+				lb, err := s.findOrMaybeCreate(ctx, name, lists.labels, mayCreate && !taken, func(ctx context.Context) (model.ImportNamed, error) {
+					id, cerr := imp.CreateLabel(ctx, ownerID, name)
+					if cerr != nil {
+						return model.ImportNamed{}, cerr
+					}
+					return model.ImportNamed{ID: id.String(), Name: name, OwnerID: ownerID.String()}, nil
+				})
+				if err != nil {
+					return err
+				}
+				if id := namedID(lb); id != nil {
+					nameLabels = append(nameLabels, *id)
+				}
+			}
+		}
+		// both cells filled (a draft edit that kept a file label and added an
+		// existing one): the row carries both, not the ids alone
+		labelIDs = idLabels
+		if len(nameLabels) > 0 {
+			labelIDs = nameLabels
+			if len(idLabels) > 0 {
+				labelIDs = mergeLabelIDs(idLabels, nameLabels)
+				if len(labelIDs) > maxTransactionLabels {
+					return errs.NewValidation(fmt.Sprintf("Row has %d labels, exceeding the maximum of %d", len(labelIDs), maxTransactionLabels))
+				}
 			}
 		}
 		if len(labelIDs) == 0 {
@@ -482,6 +559,36 @@ func (s *Service) importRow(
 	})
 	*pending = append(*pending, t)
 	return nil
+}
+
+// accountFromIDCell resolves an accountId cell to an account the caller may
+// add to and that is not deleted, nil when it is none of those. Answers are
+// cached for the import.
+func (s *Service) accountFromIDCell(ctx context.Context, userID vo.Id, cell string, cache map[string]*model.ImportAccount) (*model.ImportAccount, error) {
+	key := normalizeID(cell)
+	if a, ok := cache[key]; ok {
+		return a, nil
+	}
+	var a *model.ImportAccount
+	if id, err := vo.ParseId(key); err == nil {
+		if a, err = s.importer.AccountByID(ctx, userID, id); err != nil {
+			return nil, err
+		}
+	}
+	cache[key] = a
+	return a, nil
+}
+
+func mergeLabelIDs(first, second []vo.Id) []vo.Id {
+	seen := make(map[string]bool, len(first)+len(second))
+	out := make([]vo.Id, 0, len(first)+len(second))
+	for _, id := range append(append([]vo.Id{}, first...), second...) {
+		if !seen[id.String()] {
+			seen[id.String()] = true
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 // findOrCreateAccount returns a cached/existing account by case-insensitive name
@@ -580,7 +687,20 @@ func (c *createRights) allowed(ctx context.Context, ownerID vo.Id, accountID str
 type ownerLists struct {
 	categoryByKind       map[bool]*nameCache
 	payees, tags, labels *nameCache
+	// by id, for the id columns: the same entities the name path sees, archived
+	// ones included
+	categoryByID, payeeByID, tagByID, labelByID map[string]model.ImportNamed
 }
+
+func byID(items []model.ImportNamed) map[string]model.ImportNamed {
+	m := make(map[string]model.ImportNamed, len(items))
+	for _, it := range items {
+		m[normalizeID(it.ID)] = it
+	}
+	return m
+}
+
+func normalizeID(id string) string { return strings.ToLower(strings.TrimSpace(id)) }
 
 func newOwnerLists(categories, payees, tags, labels []model.ImportNamed) *ownerLists {
 	// A category is looked up within its kind: a row resolves its name among
@@ -590,7 +710,10 @@ func newOwnerLists(categories, payees, tags, labels []model.ImportNamed) *ownerL
 	for _, c := range categories {
 		byKind[c.Income].put(c.Name, c)
 	}
-	return &ownerLists{categoryByKind: byKind, payees: newNamedCache(payees), tags: newNamedCache(tags), labels: newNamedCache(labels)}
+	return &ownerLists{
+		categoryByKind: byKind, payees: newNamedCache(payees), tags: newNamedCache(tags), labels: newNamedCache(labels),
+		categoryByID: byID(categories), payeeByID: byID(payees), tagByID: byID(tags), labelByID: byID(labels),
+	}
 }
 
 func (s *Service) listsForOwner(ctx context.Context, ownerID vo.Id, byOwner map[string]*ownerLists) (*ownerLists, error) {
@@ -621,6 +744,52 @@ func (s *Service) listsForOwner(ctx context.Context, ownerID vo.Id, byOwner map[
 
 // trimPtr returns the trimmed pointee, or "" when nil/blank (a blank override is
 // treated the same as absent).
+// rawOverrides are the request-level override ids as sent, kept when an
+// accountId column lets rows land on accounts of different owners.
+type rawOverrides struct {
+	category, payee, tag, labels string
+}
+
+// named is the override among one owner's entities; nil when it is not theirs.
+// Without raw ids (no accountId column) the override resolved up front stays.
+func (r rawOverrides) named(id string, byID map[string]model.ImportNamed, resolved *model.ImportNamed) *model.ImportNamed {
+	if r == (rawOverrides{}) {
+		return resolved
+	}
+	if id == "" {
+		return nil
+	}
+	if it, ok := byID[normalizeID(id)]; ok {
+		return &it
+	}
+	return nil
+}
+
+// labelIDs are the labels override's ids that are the owner's, deduplicated.
+func (r rawOverrides) labelIDs(byID map[string]model.ImportNamed, resolved []vo.Id) []vo.Id {
+	if r == (rawOverrides{}) {
+		return resolved
+	}
+	if r.labels == "" {
+		return nil
+	}
+	var out []vo.Id
+	seen := map[string]bool{}
+	for _, piece := range strings.Split(r.labels, ",") {
+		it, ok := byID[normalizeID(piece)]
+		if !ok || seen[it.ID] {
+			continue
+		}
+		id, err := vo.ParseId(it.ID)
+		if err != nil {
+			continue
+		}
+		seen[it.ID] = true
+		out = append(out, id)
+	}
+	return out
+}
+
 func trimPtr(p *string) string {
 	if p == nil {
 		return ""

@@ -47,6 +47,29 @@ func (r *DestinationRepo) Destinations(ctx context.Context, userID vo.Id, provid
 	return out, nil
 }
 
+func (r *DestinationRepo) DestinationRefs(ctx context.Context, userID vo.Id, providers []string) ([]notification.DestinationRef, error) {
+	if len(providers) == 0 {
+		return nil, nil
+	}
+	raw, err := json.Marshal(providers)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := r.q.ListNotificationDestinationRefsByUser(ctx, r.db(ctx), sqlitegen.ListNotificationDestinationRefsByUserParams{UserID: userID.String(), Providers: string(raw)})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]notification.DestinationRef, 0, len(rows))
+	for _, row := range rows {
+		id, err := vo.ParseId(row.ID)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, notification.DestinationRef{ID: id, Provider: row.Provider})
+	}
+	return out, nil
+}
+
 func (r *DestinationRepo) Destination(ctx context.Context, id vo.Id) (*model.Destination, error) {
 	return optionalDestination(r.q.GetNotificationDestination(ctx, r.db(ctx), id.String()))
 }
@@ -91,10 +114,202 @@ func (r *DestinationRepo) ConnectDestination(ctx context.Context, d model.Destin
 	})
 }
 
+// dataTries bounds UpdateDestinationData's compare-and-set loop.
+const dataTries = 3
+
+// ErrDataContended: the destination's data changed between every read and
+// write.
+var ErrDataContended = errors.New("notification destination data changed on every try")
+
+func (r *DestinationRepo) UpdateDestinationData(ctx context.Context, id vo.Id, fn func(d model.DestinationData, corrupt bool) (model.DestinationData, *string, bool)) (bool, error) {
+	db := r.db(ctx)
+	for range dataTries {
+		row, err := r.q.GetNotificationDestination(ctx, db, id.String())
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		cur, err := decodeDestinationData(row.Data)
+		corrupt := err != nil
+		if corrupt {
+			cur = model.DestinationData{}
+		}
+		next, label, write := fn(cur, corrupt)
+		if !write {
+			return false, nil
+		}
+		data, err := encodeDestinationData(next)
+		if err != nil {
+			return false, err
+		}
+		name := row.DisplayName
+		if label != nil {
+			name = *label
+		}
+		n, err := r.q.UpdateNotificationDestinationData(ctx, db, sqlitegen.UpdateNotificationDestinationDataParams{
+			NewData: data, NewDisplayName: name, ID: row.ID, OldData: row.Data, OldDisplayName: row.DisplayName,
+		})
+		if err != nil {
+			return false, err
+		}
+		if n > 0 {
+			return true, nil
+		}
+	}
+	return false, ErrDataContended
+}
+
 func (r *DestinationRepo) RemoveDestination(ctx context.Context, id vo.Id) error {
 	return r.tx.WithTx(ctx, func(ctx context.Context) error {
 		return r.remove(ctx, r.db(ctx), id.String())
 	})
+}
+
+func (r *DestinationRepo) PushDestinationByAddress(ctx context.Context, address string) (*model.Destination, error) {
+	return optionalDestination(r.q.GetPushDestinationByAddress(ctx, r.db(ctx), address))
+}
+
+func (r *DestinationRepo) InsertDestinationIfAbsent(ctx context.Context, d model.Destination) (bool, error) {
+	data, err := encodeDestinationData(d.Data)
+	if err != nil {
+		return false, err
+	}
+	_, err = r.q.InsertNotificationDestinationIfAbsent(ctx, r.db(ctx), sqlitegen.InsertNotificationDestinationIfAbsentParams{
+		ID:               d.ID.String(),
+		UserID:           d.UserID.String(),
+		Provider:         d.Provider,
+		Address:          d.Address,
+		SenderInstanceID: d.SenderInstanceID,
+		DisplayName:      d.DisplayName,
+		Data:             data,
+		ConnectedAt:      d.ConnectedAt,
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func (r *DestinationRepo) RemoveDestinationOfUser(ctx context.Context, userID vo.Id, provider string, id vo.Id) error {
+	return r.tx.WithTx(ctx, func(ctx context.Context) error {
+		db := r.db(ctx)
+		if err := r.q.SkipPendingDeliveriesForUserDestination(ctx, db, sqlitegen.SkipPendingDeliveriesForUserDestinationParams{
+			ID: id.String(), UserID: userID.String(), Provider: provider,
+		}); err != nil {
+			return err
+		}
+		return r.q.DeleteNotificationDestinationOfUser(ctx, db, sqlitegen.DeleteNotificationDestinationOfUserParams{
+			ID: id.String(), UserID: userID.String(), Provider: provider,
+		})
+	})
+}
+
+func (r *DestinationRepo) RemoveDestinationsOfUser(ctx context.Context, userID vo.Id, provider string) error {
+	return r.tx.WithTx(ctx, func(ctx context.Context) error {
+		db := r.db(ctx)
+		if err := r.q.SkipPendingDeliveriesForUserProvider(ctx, db, sqlitegen.SkipPendingDeliveriesForUserProviderParams{
+			UserID: userID.String(), Provider: provider,
+		}); err != nil {
+			return err
+		}
+		return r.q.DeleteNotificationDestinationsOfUserProvider(ctx, db, sqlitegen.DeleteNotificationDestinationsOfUserProviderParams{
+			UserID: userID.String(), Provider: provider,
+		})
+	})
+}
+
+func (r *DestinationRepo) CountDestinations(ctx context.Context, userID vo.Id, provider string) (int, error) {
+	n, err := r.q.CountNotificationDestinationsOfUser(ctx, r.db(ctx), sqlitegen.CountNotificationDestinationsOfUserParams{
+		UserID: userID.String(), Provider: provider,
+	})
+	return int(n), err
+}
+
+func (r *DestinationRepo) OldestDestinations(ctx context.Context, userID vo.Id, provider string, except vo.Id, n int) ([]vo.Id, error) {
+	if n <= 0 {
+		return nil, nil
+	}
+	rows, err := r.q.ListOldestNotificationDestinationIDs(ctx, r.db(ctx), sqlitegen.ListOldestNotificationDestinationIDsParams{
+		UserID: userID.String(), Provider: provider, ExceptID: except.String(), N: int64(n),
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]vo.Id, 0, len(rows))
+	for _, row := range rows {
+		id, err := vo.ParseId(row)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, nil
+}
+
+func (r *DestinationRepo) ListDestinationsByProvider(ctx context.Context, provider string) ([]notification.StoredDestination, error) {
+	rows, err := r.q.ListNotificationDestinationsByProvider(ctx, r.db(ctx), provider)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]notification.StoredDestination, 0, len(rows))
+	for _, row := range rows {
+		d, err := hydrateDestination(row)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, notification.StoredDestination{Destination: d, RawData: row.Data})
+	}
+	return out, nil
+}
+
+func (r *DestinationRepo) StoredDestination(ctx context.Context, id vo.Id) (*notification.StoredDestination, error) {
+	row, err := r.q.GetNotificationDestination(ctx, r.db(ctx), id.String())
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	d, err := hydrateDestination(row)
+	if err != nil {
+		return nil, err
+	}
+	return &notification.StoredDestination{Destination: d, RawData: row.Data}, nil
+}
+
+// errDataChanged rolls back the skips of a delete whose row no longer
+// carries the data it was conditioned on.
+var errDataChanged = errors.New("notification destination data changed")
+
+// DeleteDestinationIfData skips before it deletes, the order every removal
+// takes, so it never deadlocks with a concurrent removal on PostgreSQL.
+func (r *DestinationRepo) DeleteDestinationIfData(ctx context.Context, id vo.Id, rawData string) (bool, error) {
+	err := r.tx.WithTx(ctx, func(ctx context.Context) error {
+		db := r.db(ctx)
+		if err := r.q.SkipPendingDeliveriesForDestination(ctx, db, id.String()); err != nil {
+			return err
+		}
+		n, err := r.q.DeleteNotificationDestinationIfData(ctx, db, sqlitegen.DeleteNotificationDestinationIfDataParams{ID: id.String(), Data: rawData})
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return errDataChanged
+		}
+		return nil
+	})
+	if errors.Is(err, errDataChanged) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 func (r *DestinationRepo) remove(ctx context.Context, db backend.DBTX, id string) error {
@@ -260,8 +475,12 @@ func hydrateDestination(row sqlitegen.NotificationDestination) (model.Destinatio
 		return model.Destination{}, err
 	}
 	data, err := decodeDestinationData(row.Data)
+	corrupt := false
 	if err != nil {
-		return model.Destination{}, err
+		if row.Provider != model.ProviderWebPush {
+			return model.Destination{}, err
+		}
+		data, corrupt = model.DestinationData{}, true
 	}
 	return model.Destination{
 		ID:               id,
@@ -272,6 +491,7 @@ func hydrateDestination(row sqlitegen.NotificationDestination) (model.Destinatio
 		DisplayName:      row.DisplayName,
 		Data:             data,
 		ConnectedAt:      row.ConnectedAt,
+		Corrupt:          corrupt,
 	}, nil
 }
 

@@ -69,6 +69,22 @@ export async function importTransactionList(
   return response.data.data
 }
 
+export interface ReadStatementDto {
+  rows: [string, string, string][]
+  currency: string | null
+  complete: 0 | 1
+}
+
+export async function readStatement(file: File, opts?: { signal?: AbortSignal }): Promise<ReadStatementDto> {
+  const form = new FormData()
+  form.append('file', file)
+  const response = await api.post<Envelope<ReadStatementDto>>(apiUrl('/api/v1/transaction/read-statement'), form, {
+    timeout: 180000,
+    signal: opts?.signal,
+  })
+  return response.data.data
+}
+
 // The import columns the server's AI provider assigns to roles, by header name; {} when there
 // is no provider, the user's AI option is off, or the request fails. Never an error.
 export async function suggestImportColumns(

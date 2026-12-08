@@ -55,6 +55,7 @@ import (
 	"github.com/econumo/econumo/internal/infra/ratelimit"
 	"github.com/econumo/econumo/internal/infra/storage/backend"
 	"github.com/econumo/econumo/internal/infra/telegram"
+	"github.com/econumo/econumo/internal/infra/webpush"
 	applabel "github.com/econumo/econumo/internal/label"
 	handlerlabel "github.com/econumo/econumo/internal/label/api"
 	labelmcp "github.com/econumo/econumo/internal/label/mcp"
@@ -185,6 +186,9 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 		appimports.RateScopePreviewRule:       cfg.RateLimitPreviewRule,
 		// A background AI round trip per import batch; the job is skipped over the cap.
 		appimports.RateScopeSuggest: 30,
+		// One file-import classification (all its chunks share a run) asks
+		// the AI a few times; a handful of files per window is plenty.
+		appimports.RateScopeClassify: 20,
 		// Each onboarding classification is a paid AI round trip; Day 0 needs a handful.
 		apponboarding.RateScopeClassify: 20,
 		// The new category and account forms ask while the user types (after a
@@ -194,7 +198,10 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 		// One icon review per CSV import, apart from the savings job's allowance.
 		apponboarding.RateScopeIcons: 20,
 		// The CSV import wizard asks once per parsed file.
-		apptransaction.RateScopeImportColumns: 20,
+		apptransaction.RateScopeImportColumns:   20,
+		apptransaction.RateScopeImportStatement: 10,
+		// Each test notification is a message to the user's own phone or chat.
+		appnotification.RateScopeTest: 10,
 		// No per-key cap: the caller of start-login/start-link is anonymous
 		// until the provider answers. The per-IP per-minute cap applies.
 		appoauth.RateScopeOAuthStart: 0,
@@ -205,13 +212,16 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 	limiterIPExempt := map[string]bool{
 		// One user's own limit could fill the cap for a household behind one IP, and
 		// their effects stay inside the caller's account.
-		appimports.RateScopeIngest:            true,
-		appimports.RateScopePreviewRule:       true,
-		appimports.RateScopeSuggest:           true,
-		apponboarding.RateScopeClassify:       true,
-		apponboarding.RateScopeIcons:          true,
-		apponboarding.RateScopeSuggestIcon:    true,
-		apptransaction.RateScopeImportColumns: true,
+		appimports.RateScopeIngest:              true,
+		appimports.RateScopePreviewRule:         true,
+		appimports.RateScopeSuggest:             true,
+		appimports.RateScopeClassify:            true,
+		apponboarding.RateScopeClassify:         true,
+		apponboarding.RateScopeIcons:            true,
+		apponboarding.RateScopeSuggestIcon:      true,
+		apptransaction.RateScopeImportColumns:   true,
+		apptransaction.RateScopeImportStatement: true,
+		appnotification.RateScopeTest:           true,
 	}
 	// Ceilings per email address across all client IPs, above the per-address-and-IP
 	// limits. Reset and confirm-email take a 6-digit code, so their guess budget stays
@@ -491,6 +501,11 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 	} else if cfg.AIEnabled {
 		transactionSvc.SetColumnAdvisor(aiClient, NewTransactionAIFacts(userRepo, clk), authLimiter)
 	}
+	if seams.TransactionStatementReader != nil {
+		transactionSvc.SetStatementReader(seams.TransactionStatementReader, NewTransactionAIFacts(userRepo, clk), authLimiter)
+	} else if cfg.AIStatementsEnabled {
+		transactionSvc.SetStatementReader(aiClient, NewTransactionAIFacts(userRepo, clk), authLimiter)
+	}
 	transactionHandlers := handlertransaction.NewHandlers(transactionSvc)
 
 	importsRepo := importsrepo.NewRepo(cfg.DatabaseDriver, txm)
@@ -568,10 +583,23 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 	if telegramClient == nil && cfg.Notify.Telegram() {
 		telegramClient = telegram.New(cfg.Notify.TelegramToken, nil, "")
 	}
+	webPushKey := seams.WebPushKey
+	if webPushKey == nil {
+		webPushKey = cfg.Notify.WebPushKey
+	}
+	webPushClient := seams.WebPush
+	// ECONUMO_URL is the VAPID subject; config requires it with a key.
+	if webPushClient == nil && cfg.Notify.WebPush() && !cfg.Desktop() && cfg.AppURL != "" {
+		webPushClient = webpush.New(webpush.NewSigner(webPushKey, cfg.AppURL, clk.Now), clk.Now)
+	}
 	notificationNames := NewNotificationNames(payeeRepo, categoryRepo, accountRepo, accountSvc)
+	var notificationDestinations appnotification.DestinationRepository = notificationrepo.NewDestinationRepo(cfg.DatabaseDriver, txm)
+	if seams.NotificationDestinations != nil {
+		notificationDestinations = seams.NotificationDestinations(notificationDestinations)
+	}
 	notificationSvc := appnotification.NewService(appnotification.Deps{
 		Repo:              notificationrepo.NewRepo(cfg.DatabaseDriver, txm),
-		Destinations:      notificationrepo.NewDestinationRepo(cfg.DatabaseDriver, txm),
+		Destinations:      notificationDestinations,
 		Users:             NewNotificationUsers(userSvc, userRepo),
 		Accounts:          NewNotificationAccounts(accountRepo, accountSvc, currencyLookup),
 		Transactions:      NewNotificationTransactions(transactionRepo, notificationNames),
@@ -580,7 +608,11 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 		Clock:             clk,
 		TelegramAvailable: telegramClient != nil,
 		TelegramClient:    telegramClient,
+		WebPush:           webPushClient,
+		WebPushKey:        webPushKey,
+		Desktop:           cfg.Desktop(),
 		AppURL:            cfg.AppURL,
+		Limiter:           authLimiter,
 	})
 	if seams.TelegramBot != nil {
 		notificationSvc.SetBot(*seams.TelegramBot)

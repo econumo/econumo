@@ -40,7 +40,7 @@ export function parseCsv(text: string): { header: string[]; rows: string[][] } {
   return { header: parseCsvLine(lines[0]), rows: lines.slice(1).map(parseCsvLine) }
 }
 
-function serializeCell(cell: string): string {
+export function serializeCell(cell: string): string {
   if (/[",\n\r]/.test(cell)) {
     return `"${cell.replaceAll('"', '""')}"`
   }

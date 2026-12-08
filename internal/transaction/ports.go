@@ -20,6 +20,12 @@ type Completer interface {
 	Complete(ctx context.Context, userID, system, user string, schema *ai.Schema) (string, error)
 }
 
+// StatementCompleter is one multimodal chat completion that reads a statement
+// file. nil = statement reading is off.
+type StatementCompleter interface {
+	CompleteParts(ctx context.Context, userID, system string, parts []ai.Part, schema *ai.Schema, opts ai.CallOptions) (ai.Reply, error)
+}
+
 // AIFacts is what the CSV column guesser needs about the caller, re-read
 // right before each AI call so an opt-out takes effect at once.
 type AIFacts interface {

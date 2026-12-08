@@ -38,6 +38,7 @@ func ApplyDesktopMode(c *Config) error {
 	c.MailSMTPImplicitTLS, c.MailSMTPInsecure = false, false
 
 	c.AppURL, c.BillingURL, c.Affiliates = "", "", nil
+	c.Notify.WebPushKey = nil
 	c.AdminPort, c.AdminToken = "", ""
 	c.TrialDays = 0
 	c.EmailVerification = false

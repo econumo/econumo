@@ -2,7 +2,11 @@ import { useEffect, useRef } from 'react'
 import { useLocation } from 'react-router'
 import { logout } from '@/api/user'
 import { METRICS, trackEvent } from '@/lib/metrics'
-import { hasToken } from '@/lib/storage'
+import { getSessionUserId, getToken, hasToken } from '@/lib/storage'
+import { queryClient } from '@/app/queryClient'
+import { queryKeys } from '@/app/queryKeys'
+import type { CurrentUserDto } from '@/api/dto/user'
+import { signOutPush, signOutPushLocal } from '@/features/notifications/push/operations'
 import { hasDesktopProfiles } from '@/lib/desktopKey'
 import { RouterPage } from '@/app/router-pages'
 import { signOutLocally } from './localSignOut'
@@ -31,6 +35,10 @@ export function LogoutPage() {
     const run = async () => {
       let logoutUrl = ''
       if (hasToken()) {
+        // before anything is cleared: push cleanup needs both
+        const token = getToken()
+        const userId = getSessionUserId() ?? queryClient.getQueryData<CurrentUserDto>(queryKeys.user)?.id ?? null
+        const hashes = token && userId ? await signOutPush({ userId, token }) : []
         const res = await logout().catch(() => undefined)
         if (res) {
           logoutUrl = res.logoutUrl
@@ -39,6 +47,9 @@ export function LogoutPage() {
         trackEvent(METRICS.USER_LOGOUT)
         // must run after the logout event above, so the event still carries the outgoing identity
         await signOutLocally(opts)
+        if (userId) {
+          await Promise.race([signOutPushLocal(userId, hashes), new Promise((resolve) => setTimeout(resolve, 1000))])
+        }
         // A provider that publishes no end-session endpoint (Google, Apple)
         // yields no url, so the local logout above is the whole exit.
         if (logoutUrl) {

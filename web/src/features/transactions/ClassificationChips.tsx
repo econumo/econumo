@@ -51,6 +51,7 @@ export function ClassificationChips({ chips, onToggle }: ClassificationChipsProp
               own colour, every other state keeps the muted tone. */}
           <EntityIcon name={chip.icon} className={`text-sm ${chip.checked && chip.kind === 'tag' ? '' : 'text-muted-foreground'}`} />
           {chip.name}
+          {chip.note ? <span className="text-xs opacity-70">{chip.note}</span> : null}
         </Badge>
       ))}
     </div>

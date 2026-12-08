@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { isAxiosError } from 'axios'
 import { toast } from 'sonner'
 import { onlineManager } from '@tanstack/react-query'
@@ -59,21 +59,52 @@ import { useFormErrors } from '@/hooks/useFormErrors'
 import { TransactionDatePicker } from './TransactionDatePicker'
 import { clearTransactionDraftOf, useTransactionDraft } from './transactionDraft'
 import { clipNote, noteCounter } from './note'
+import { DEFAULT_ICON, type ClassificationKind } from '@/lib/classificationKind'
+import type { Id } from '@/api/types'
+import {
+  KEEP_ACCOUNT,
+  draftFormState,
+  draftValuesOf,
+  pendingNameOf,
+  pendingNames,
+  pendingValue,
+  type DraftOptions,
+} from './rowDraft'
+
+export type { DraftOptions, DraftValues, DraftPick, DraftKeepAccount } from './rowDraft'
 
 const TYPE_ORDER: TransactionType[] = ['income', 'transfer', 'expense']
+const DRAFT_TYPE_ORDER = TYPE_ORDER.filter((type) => type !== 'transfer')
 
-function TransactionForm({ params, onDone }: { params: OpenTransactionParams; onDone: () => void }) {
+type DraftPicks = { categoryId: Id | null; payeeId: Id | null; tagId: Id | null; labelIds: Id[] }
+const PICK_FIELDS = ['categoryId', 'payeeId', 'tagId', 'labelIds'] as const
+type DraftTrip = { owner: Id | undefined; type: string; before: DraftPicks; after: DraftPicks; touched: Set<(typeof PICK_FIELDS)[number]> }
+const samePicks = (a: Id | null | Id[], b: Id | null | Id[]) => JSON.stringify(a) === JSON.stringify(b)
+
+/**
+ * The transaction form. With `draft` it edits a row that is not a transaction
+ * yet (the import wizard's Check step): Save hands the values to `draft.onSave`
+ * and nothing reaches the server, the recovery draft, the pending writes or the
+ * metrics.
+ */
+export function TransactionForm({ params, onDone, draft }: { params: OpenTransactionParams; onDone: () => void; draft?: DraftOptions }) {
   const { t } = useTranslation()
   const { id: routeAccountId } = useParams()
   const accountPageId = useMatch('/account/:id')?.params.id ?? null
-  const { data: accounts = [] } = useAccounts()
+  // a draft brings its own accounts and lists
+  const { data: accounts = [] } = useAccounts(!draft)
+  // a draft reads the folders too (a cached read): its hidden-folder accounts follow the same search rule
   const { data: folders = [] } = useFolders()
-  const { data: categories = [] } = useCategories()
-  const { data: payees = [] } = usePayees()
-  const { data: tags = [] } = useTags()
-  const { data: labels = [] } = useLabels()
+  const { data: queriedCategories = [] } = useCategories(!draft)
+  const { data: queriedPayees = [] } = usePayees(!draft)
+  const { data: queriedTags = [] } = useTags(!draft)
+  const { data: queriedLabels = [] } = useLabels(!draft)
+  const categories = draft ? draft.lists.categories : queriedCategories
+  const payees = draft ? draft.lists.payees : queriedPayees
+  const tags = draft ? draft.lists.tags : queriedTags
+  const labels = draft ? draft.lists.labels : queriedLabels
   const { data: user } = useUserData()
-  const exchangeFn = useExchange()
+  const exchangeFn = useExchange(!draft)
   const setSwitchAccountPrompt = useUiStore((s) => s.setSwitchAccountPrompt)
   const setRulePrompt = useUiStore((s) => s.setRulePrompt)
   const online = useOnline()
@@ -88,20 +119,27 @@ function TransactionForm({ params, onDone }: { params: OpenTransactionParams; on
   const createCategory = useCreateCategory()
   const createPayee = useCreatePayee()
 
+  const [draftInitial] = useState(() => (draft ? draftFormState(draft.initial) : undefined))
+  // a draft's trip to another owner's account: what to give back if the row returns
+  const draftTrip = useRef<DraftTrip | null>(null)
   const { form, patch, setType, account, accountRecipient, recomputeRecipientAmount, swapAccounts } = useTransactionForm(
     params,
-    visibleAccountsFirst(accounts, folders),
+    visibleAccountsFirst(draft ? draft.accounts : accounts, folders),
     routeAccountId ?? null,
+    draftInitial,
   )
   const { errors, setErrors, clear: clearError } = useFormErrors<Record<string, string | undefined>>()
   const [addTagOpen, setAddTagOpen] = useState(false)
   // prefilled forms can simply be opened again from where they came from
-  const draft = useTransactionDraft(form, !params.transaction && !params.postRecurring && !params.importQueued)
+  const recovery = useTransactionDraft(form, !draft && !params.transaction && !params.postRecurring && !params.importQueued)
 
   const isTransfer = form.type === 'transfer'
   const isExpense = form.type === 'expense'
-  const ownerId = account?.owner.id
-  const canEditData = canChangeAccountData(account, user?.id)
+  const keepsAccount = draft !== undefined && form.accountId === KEEP_ACCOUNT
+  const ownerId = keepsAccount ? draft.keepAccount?.ownerUserId : account?.owner.id
+  const canEditData = keepsAccount ? Boolean(draft.keepAccount?.canCreate) : canChangeAccountData(account, user?.id)
+  // a draft creates nothing now, only names to create at import
+  const canCreate = canEditData && (Boolean(draft) || online)
   const crossCurrency = isTransfer && account && accountRecipient && account.currency.id !== accountRecipient.currency.id
 
   // posting a recurring template starts with an empty recipient amount
@@ -133,7 +171,7 @@ function TransactionForm({ params, onDone }: { params: OpenTransactionParams; on
     }
   }, [ownerId, categories, payees, tags, labels, form, patch])
 
-  const hiddenAccountIds = hiddenFolderAccountIds(accounts, folders)
+  const hiddenAccountIds = hiddenFolderAccountIds(draft ? draft.accounts : accounts, folders)
   // a transfer needs two accounts the user can write to, outside hidden folders;
   // an existing transfer keeps its type, even after trying another one, so it stays editable
   const wasTransfer = (params.transaction ?? params.postRecurring)?.type === 'transfer'
@@ -141,6 +179,117 @@ function TransactionForm({ params, onDone }: { params: OpenTransactionParams; on
   const currentCategories = categoryOptions(categories, form.type, ownerId)
   const currentPayees = payees.filter((p) => p.isArchived === 0 && (!ownerId || p.ownerUserId === ownerId))
   const chips = classificationChips(tags, labels, form, ownerId)
+
+  const newMark = t('transactions.modal.row_edit.new_mark')
+  const ownedBy = <T extends { ownerUserId: Id }>(rows: T[]) => rows.filter((row) => !ownerId || row.ownerUserId === ownerId)
+  const offeredNames = (proposed: string[], chosen: (Id | null)[], existing: { name: string }[]) =>
+    draft ? pendingNames(canEditData ? proposed : [], chosen, existing) : []
+  const pendingOption = (name: string) => ({ value: pendingValue(name), label: name, icon: 'pending', note: newMark })
+  // a draft row may name an archived entry the import finds by name: it stays shown while chosen, as an attached chip does
+  const ownedCategories = ownedBy(categories).filter((c) => c.type === form.type)
+  const chosenArchived = <T extends { id: Id }>(owned: T[], shown: T[], id: Id | null) =>
+    draft && id ? owned.filter((row) => row.id === id && !shown.some((s) => s.id === id)) : []
+  const categoryChoices = [
+    ...[...currentCategories, ...chosenArchived(ownedCategories, currentCategories, form.categoryId)].map((c) => ({ value: c.id, label: c.name, icon: c.icon || 'pending' })),
+    ...offeredNames(
+      (draft?.proposed.categories ?? []).filter((c) => c.income === (form.type === 'income')).map((c) => c.name),
+      [form.categoryId],
+      ownedCategories,
+    ).map(pendingOption),
+  ]
+  const payeeChoices = [
+    ...[...currentPayees, ...chosenArchived(ownedBy(payees), currentPayees, form.payeeId)].map((p) => ({ value: p.id, label: p.name })),
+    ...offeredNames(draft?.proposed.payees ?? [], [form.payeeId], ownedBy(payees)).map((name) => ({ ...pendingOption(name), icon: undefined })),
+  ]
+  // tags and labels share one namespace: a name either kind holds is not proposed again
+  const ownedTagsAndLabels = [...ownedBy(tags), ...ownedBy(labels)]
+  const pendingChip = (kind: ClassificationKind, selected: Id[]) => (name: string) => ({
+    kind,
+    id: pendingValue(name),
+    name,
+    icon: DEFAULT_ICON[kind],
+    checked: selected.includes(pendingValue(name)),
+    note: newMark,
+  })
+  const allChips = draft
+    ? [
+        ...chips,
+        ...offeredNames(draft.proposed.tags, [form.tagId], ownedTagsAndLabels).map(pendingChip('tag', form.tagId ? [form.tagId] : [])),
+        ...offeredNames(draft.proposed.labels, form.labelIds, ownedTagsAndLabels).map(pendingChip('label', form.labelIds)),
+      ]
+    : chips
+
+  // A draft row on another owner's account takes none of the old owner's entries; a name created at
+  // import belongs to no one yet and goes along where the user may create it (moving back home too).
+  const setDraftAccount = (id: string | null) => {
+    if (!draft || id === null) {
+      return
+    }
+    const next = draft.accounts.find((a) => a.id === id)
+    const nextOwner = id === KEEP_ACCOUNT ? draft.keepAccount?.ownerUserId : next?.owner.id
+    const nextCanCreate = id === KEEP_ACCOUNT ? Boolean(draft.keepAccount?.canCreate) : canChangeAccountData(next, user?.id)
+    const sameOwner = nextOwner === ownerId
+    if (sameOwner && nextCanCreate) {
+      patch({ accountId: id })
+      return
+    }
+    const keep = (value: Id | null) => {
+      if (value === null) return null
+      const pending = pendingNameOf(value) !== null
+      return (pending ? nextCanCreate : sameOwner) ? value : null
+    }
+    const picks: DraftPicks = {
+      categoryId: keep(form.categoryId),
+      payeeId: keep(form.payeeId),
+      tagId: keep(form.tagId),
+      labelIds: form.labelIds.filter((value) => keep(value) !== null),
+    }
+    const current: DraftPicks = { categoryId: form.categoryId, payeeId: form.payeeId, tagId: form.tagId, labelIds: form.labelIds }
+    const trip = draftTrip.current
+    if (!sameOwner) {
+      if (trip === null) {
+        // leaving the owner: remember the picks as they are, and what the switch leaves of them
+        draftTrip.current = { owner: ownerId, type: form.type, before: current, after: picks, touched: new Set() }
+      } else if (nextOwner === trip.owner) {
+        // Back on that owner: a field only the switches emptied, never touched by the user since,
+        // gets its value from before the trip, so only what the user changed reads as an edit.
+        for (const field of PICK_FIELDS) {
+          if (trip.touched.has(field) || !samePicks(current[field], trip.after[field])) continue
+          if (field === 'categoryId' && form.type !== trip.type) continue
+          Object.assign(picks, { [field]: trip.before[field] })
+        }
+        draftTrip.current = null
+      } else {
+        for (const field of PICK_FIELDS) {
+          if (!samePicks(current[field], trip.after[field])) trip.touched.add(field)
+        }
+        trip.after = picks
+      }
+    }
+    patch({ accountId: id, ...picks })
+  }
+
+  // a typed name some row already carries picks that row (either kind, case aside)
+  const addPendingName = (kind: ClassificationKind, name: string) => {
+    const same = (other: string) => other.toLowerCase() === name.toLowerCase()
+    const existingTag = ownedBy(tags).find((row) => same(row.name))
+    const existingLabel = ownedBy(labels).find((row) => same(row.name))
+    const pool: { kind: ClassificationKind; name: string }[] = [
+      ...(draft?.proposed.tags ?? []).map((n) => ({ kind: 'tag' as const, name: n })),
+      ...(draft?.proposed.labels ?? []).map((n) => ({ kind: 'label' as const, name: n })),
+      ...[form.tagId].map(pendingNameOf).filter((n): n is string => n !== null).map((n) => ({ kind: 'tag' as const, name: n })),
+      ...form.labelIds.map(pendingNameOf).filter((n): n is string => n !== null).map((n) => ({ kind: 'label' as const, name: n })),
+    ]
+    const pending = pool.find((p) => same(p.name))
+    const [pickKind, id] = existingTag
+      ? (['tag', existingTag.id] as const)
+      : existingLabel
+        ? (['label', existingLabel.id] as const)
+        : pending
+          ? ([pending.kind, pendingValue(pending.name)] as const)
+          : ([kind, pendingValue(name)] as const)
+    patch(pickKind === 'tag' ? { tagId: id } : { labelIds: form.labelIds.includes(id) ? form.labelIds : [...form.labelIds, id] })
+  }
 
   const setAmount = (amount: string) => {
     clearError('amount')
@@ -202,6 +351,10 @@ function TransactionForm({ params, onDone }: { params: OpenTransactionParams; on
     const amountError = amountErrors(form.amount, true)
     if (amountError) {
       next.amount = amountError
+    } else if (draft && (form.amount !== draft.initial.amount || form.type !== draft.initial.type) && Number(evaluatedAmount(form.amount)) <= 0) {
+      // the type carries the sign, so a typed draft amount is a magnitude, and a type needs one above 0;
+      // a row of 0 left as it is saves
+      next.amount = t('common.validation.invalid_number')
     }
     if (isTransfer && !form.accountRecipientId) {
       next.accountRecipientId = t('common.validation.required_field')
@@ -217,6 +370,13 @@ function TransactionForm({ params, onDone }: { params: OpenTransactionParams; on
   }
 
   const submit = async () => {
+    if (draft) {
+      if (validate()) {
+        draft.onSave(draftValuesOf(form, draft.initial))
+        onDone()
+      }
+      return
+    }
     if (!validate() || !form.accountId) {
       return
     }
@@ -259,7 +419,7 @@ function TransactionForm({ params, onDone }: { params: OpenTransactionParams; on
   }
 
   const cancel = () => {
-    draft.leave()
+    recovery.leave()
     onDone()
   }
 
@@ -267,20 +427,20 @@ function TransactionForm({ params, onDone }: { params: OpenTransactionParams; on
   // server and only the response was lost, the server refuses the repeat instead
   // of duplicating.
   const restoreDraft = () => {
-    if (draft.offer) {
-      patch(draft.offer)
+    if (recovery.offer) {
+      patch(recovery.offer)
       setErrors({})
       trackEvent(METRICS.TRANSACTION_DRAFT_RESTORE)
     }
   }
 
-  const draftSummary = draft.offer
+  const draftSummary = recovery.offer
     ? [
-        draft.offer.amount,
-        accounts.find((a) => a.id === draft.offer?.accountId)?.name,
-        categories.find((c) => c.id === draft.offer?.categoryId)?.name,
-        payees.find((p) => p.id === draft.offer?.payeeId)?.name,
-        draft.offer.description,
+        recovery.offer.amount,
+        accounts.find((a) => a.id === recovery.offer?.accountId)?.name,
+        categories.find((c) => c.id === recovery.offer?.categoryId)?.name,
+        payees.find((p) => p.id === recovery.offer?.payeeId)?.name,
+        recovery.offer.description,
       ]
         .filter(Boolean)
         .join(' · ')
@@ -293,9 +453,11 @@ function TransactionForm({ params, onDone }: { params: OpenTransactionParams; on
   // posting a template creates an ordinary transaction (prefilled from it), so
   // it reads as the regular add dialog rather than a mode of its own
   const addsARow = form.isNew || queuedOp?.kind === 'tx-create'
-  const title = addsARow
-    ? t('transactions.modal.create_form.header')
-    : t('transactions.modal.update_form.header')
+  const title = draft
+    ? t('transactions.modal.row_edit.header')
+    : addsARow
+      ? t('transactions.modal.create_form.header')
+      : t('transactions.modal.update_form.header')
 
   const accountToOption = (a: (typeof accounts)[number]) => ({
     value: a.id,
@@ -320,8 +482,8 @@ function TransactionForm({ params, onDone }: { params: OpenTransactionParams; on
           <Button type="button" variant="secondary" onClick={cancel}>
             {t('common.button.cancel.label')}
           </Button>
-          <Button type="submit" form="transaction-dialog-form" disabled={pending || (needsNetwork && !online)}>
-            {addsARow ? t('common.button.add.label') : t('common.button.update.label')}
+          <Button type="submit" form="transaction-dialog-form" disabled={!draft && (pending || (needsNetwork && !online))}>
+            {draft ? t('common.button.save.label') : addsARow ? t('common.button.add.label') : t('common.button.update.label')}
           </Button>
         </div>
       }
@@ -356,12 +518,14 @@ function TransactionForm({ params, onDone }: { params: OpenTransactionParams; on
           </Button>
           <TransactionDatePicker value={dateOnly} onChange={(day) => {
             patch({ date: `${formatDate(day)} 00:00:00` })
-            trackEvent(METRICS.TRANSACTION_DATE_SELECT)
+            if (!draft) {
+              trackEvent(METRICS.TRANSACTION_DATE_SELECT)
+            }
           }} />
         </span>
       </div>
 
-      {draft.offer ? (
+      {recovery.offer ? (
         <div role="status" className="flex items-center gap-2 rounded-lg bg-econumo-card pl-3 text-sm">
           <p className="min-w-0 flex-1 truncate">
             {t('transactions.modal.draft.message')} <span className="text-muted-foreground">{draftSummary}</span>
@@ -373,7 +537,7 @@ function TransactionForm({ params, onDone }: { params: OpenTransactionParams; on
       ) : null}
 
       <div className="flex rounded-lg bg-econumo-card p-1" role="radiogroup" aria-label="type">
-        {TYPE_ORDER.map((type) => (
+        {(draft ? DRAFT_TYPE_ORDER : TYPE_ORDER).map((type) => (
           <button
             key={type}
             type="button"
@@ -398,8 +562,15 @@ function TransactionForm({ params, onDone }: { params: OpenTransactionParams; on
               aria-label="account"
               title={t('transactions.modal.form.account.label')}
               value={form.accountId}
-              onChange={(id) => patch({ accountId: id })}
-              options={accounts.map(accountToOption)}
+              onChange={(id) => (draft ? setDraftAccount(id) : patch({ accountId: id }))}
+              options={
+                draft
+                  ? [
+                      ...(draft.keepAccount ? [{ value: KEEP_ACCOUNT, label: draft.keepAccount.label }] : []),
+                      ...visibleAccountsFirst(draft.accounts, folders).map(accountToOption),
+                    ]
+                  : accounts.map(accountToOption)
+              }
             />
           </div>
         ) : null}
@@ -483,10 +654,12 @@ function TransactionForm({ params, onDone }: { params: OpenTransactionParams; on
                 aria-label={t('transactions.modal.form.category.label')}
                 value={form.categoryId}
                 onChange={(id) => patch({ categoryId: id })}
-                options={currentCategories.map((c) => ({ value: c.id, label: c.name, icon: c.icon || 'pending' }))}
+                options={categoryChoices}
                 clearable
                 onCreate={
-                  canEditData && online
+                  canCreate && draft
+                    ? (name) => patch({ categoryId: pendingValue(name) })
+                    : canCreate
                     ? (name) => {
                         createCategory.mutate(
                           { name, type: form.type as 'expense' | 'income', accountId: form.accountId ?? undefined, ownerUserId: ownerId },
@@ -504,10 +677,12 @@ function TransactionForm({ params, onDone }: { params: OpenTransactionParams; on
                 aria-label={t(`transactions.modal.form.payee.${form.type}`)}
                 value={form.payeeId}
                 onChange={(id) => patch({ payeeId: id })}
-                options={currentPayees.map((p) => ({ value: p.id, label: p.name }))}
+                options={payeeChoices}
                 clearable
                 onCreate={
-                  canEditData && online
+                  canCreate && draft
+                    ? (name) => patch({ payeeId: pendingValue(name) })
+                    : canCreate
                     ? (name) => {
                         createPayee.mutate(
                           { name, accountId: form.accountId ?? undefined, ownerUserId: ownerId },
@@ -520,11 +695,11 @@ function TransactionForm({ params, onDone }: { params: OpenTransactionParams; on
               />
           </SelectCard>
 
-          {isExpense ? (
+          {isExpense || draft ? (
             <CardField label={t('accounts.page.preview_transaction_modal.tags.label')}>
               <div className="flex items-center gap-2">
-                <ClassificationChips chips={chips} onToggle={(chip) => patch(toggleClassification(form, chip.kind, chip.id))} />
-                {canEditData && online ? (
+                <ClassificationChips chips={allChips} onToggle={(chip) => patch(toggleClassification(form, chip.kind, chip.id))} />
+                {canCreate ? (
                   <button
                     type="button"
                     aria-label={t('classifications.tags.forms.tag.add_button')}
@@ -558,8 +733,9 @@ function TransactionForm({ params, onDone }: { params: OpenTransactionParams; on
       <TagDialog
         open={addTagOpen}
         onClose={() => setAddTagOpen(false)}
-        accountId={form.accountId ?? undefined}
+        accountId={draft ? undefined : (form.accountId ?? undefined)}
         ownerUserId={ownerId}
+        onPendingName={draft ? addPendingName : undefined}
         onCreated={(kind, item) => {
           // the create hooks resolve an existing name to that row instead of
           // creating a duplicate, so the id may already be attached

@@ -1,4 +1,4 @@
-import { getInstanceId, backendHost, selfHosted, locale, isCustomApiAllowed, isRegistrationAllowed, getVersion, getVersionLabel, getVersionRef, getCacheBuster, getBillingUrl, getUserDeletionDays, mcpUrl, isAiDecisionsEnabled, isDesktop, isAppleWalletImportEnabled, desktopMcpUrl, desktopExecutable, getAccountKinds } from './config'
+import { getInstanceId, backendHost, selfHosted, locale, isCustomApiAllowed, isRegistrationAllowed, getVersion, getVersionLabel, getVersionRef, getCacheBuster, getBillingUrl, getUserDeletionDays, mcpUrl, isAiDecisionsEnabled, isDesktop, isAppleWalletImportEnabled, desktopMcpUrl, desktopExecutable, getAccountKinds, isAiStatementsEnabled } from './config'
 
 beforeEach(() => {
   localStorage.clear()
@@ -153,6 +153,16 @@ describe('isAiDecisionsEnabled', () => {
     expect(isAiDecisionsEnabled()).toBe(false)
     window.econumoConfig = { AI_DECISIONS_ENABLED: true }
     expect(isAiDecisionsEnabled()).toBe(true)
+  })
+})
+
+describe('isAiStatementsEnabled', () => {
+  it('is on only when the server says so', () => {
+    expect(isAiStatementsEnabled()).toBe(false)
+    window.econumoConfig = { AI_ENABLED: true }
+    expect(isAiStatementsEnabled()).toBe(false)
+    window.econumoConfig = { AI_STATEMENTS_ENABLED: true }
+    expect(isAiStatementsEnabled()).toBe(true)
   })
 })
 

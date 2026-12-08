@@ -8,6 +8,7 @@ package server
 
 import (
 	"context"
+	"crypto/ecdsa"
 	"database/sql"
 	"net/http"
 
@@ -16,6 +17,7 @@ import (
 	appimports "github.com/econumo/econumo/internal/imports"
 	"github.com/econumo/econumo/internal/infra/mailer"
 	"github.com/econumo/econumo/internal/infra/telegram"
+	"github.com/econumo/econumo/internal/infra/webpush"
 	appnotification "github.com/econumo/econumo/internal/notification"
 	appoauth "github.com/econumo/econumo/internal/oauth"
 	apponboarding "github.com/econumo/econumo/internal/onboarding"
@@ -74,11 +76,22 @@ type Seams struct {
 	ImportsJobRunner func(func())
 	// TransactionCompleter replaces the AI provider the CSV column guesser asks.
 	TransactionCompleter apptransaction.Completer
+	// TransactionStatementReader replaces the AI provider that reads statement files.
+	TransactionStatementReader apptransaction.StatementCompleter
 	// Telegram replaces the Bot API client (nil = the real client when a bot
 	// token is configured) and TelegramBot presets the bot getMe would report,
 	// so tests can connect a chat without the network or the worker.
 	Telegram    telegram.Client
 	TelegramBot *telegram.Bot
+	// WebPush replaces the push client (nil = the real client when a VAPID
+	// key is configured, outside desktop mode) and WebPushKey the VAPID key
+	// (nil = the configured one).
+	WebPush    webpush.Client
+	WebPushKey *ecdsa.PrivateKey
+	// NotificationDestinations, when set, wraps the notification destination
+	// repository, so a test can fail or pause a write inside the request's
+	// own transaction.
+	NotificationDestinations func(appnotification.DestinationRepository) appnotification.DestinationRepository
 }
 
 type Workers struct {

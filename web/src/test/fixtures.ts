@@ -378,6 +378,16 @@ export function coreHandlers(overrides: Partial<Record<string, unknown>> = {}) {
       envelope({ budgetId: new URL(request.url).searchParams.get('budgetId') ?? '', items: [] }),
     ),
     http.get('*/api/v1/transaction/suggest-import-columns', () => envelope({ roles: {} })),
+    // no rule and no AI answer: every row as the file has it
+    http.post('*/api/v1/import/classify-rows', async ({ request }) => {
+      const { rows } = (await request.json()) as { rows: { key: string }[] }
+      return envelope({
+        rows: rows.map(({ key }) => ({ key, skip: false, skipRuleId: null, category: null, payee: null, tag: null, labels: [] })),
+        aiSkipped: 'off',
+        aiCapped: 0,
+        canCreate: true,
+      })
+    }),
     http.get('*/api/v1/transaction/get-transaction-list', () => envelope({ items: data.transactions })),
     http.get('*/api/v1/transaction/get-account-transaction-list', ({ request }) => {
       const accounts = data.accounts as { id: string; transactionsRevision?: number }[]

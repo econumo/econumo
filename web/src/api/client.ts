@@ -11,6 +11,13 @@ import { queryKeys } from '@/app/queryKeys'
 import { navigateTo } from '@/app/routerRef'
 import { resetAnalyticsIdentity } from '@/lib/analytics'
 
+declare module 'axios' {
+  interface AxiosRequestConfig {
+    /** a push enrollment call: sent only as the session it was decided under, to this page's own origin */
+    pushToken?: string
+  }
+}
+
 export const api = axios.create()
 
 export { DELETION_CLEANUP_KEY }
@@ -189,10 +196,26 @@ export function writeConfig(opts?: WriteOptions): AxiosRequestConfig {
   }
 }
 
+function pushOriginOk(config: AxiosRequestConfig): boolean {
+  try {
+    const target = new URL(config.url ?? '', config.baseURL ?? window.location.href).origin
+    return target === window.location.origin && new URL(backendHost()).origin === window.location.origin
+  } catch {
+    return false
+  }
+}
+
 api.interceptors.request.use((config) => {
   config.headers.Accept = 'application/json'
   const token = getToken()
-  if (token) {
+  if (config.pushToken !== undefined) {
+    // a push subscription is bound to this origin and this session, and both can change while the
+    // browser's permission and subscribe steps run
+    if (!config.pushToken || token !== config.pushToken || !pushOriginOk(config)) {
+      return Promise.reject(new axios.CanceledError('push request no longer matches its session', undefined, config))
+    }
+    config.headers.Authorization = `Bearer ${config.pushToken}`
+  } else if (token) {
     config.headers.Authorization = `Bearer ${token}`
   }
   config.headers['Accept-Language'] = locale()
@@ -217,16 +240,21 @@ api.interceptors.response.use(
     // never be the request that logs someone out, whatever races it.
     // schedule-user-deletion's 401 is read by DeleteDataPage, which alone knows
     // whether an earlier attempt of its own may have committed the mark.
-    const ownsIts401 = url.includes('/api/v1/user/login-user') || url.includes('/api/v1/oauth/exchange-handoff')
+    // A push call reports any failure to its operation, and the sign-out's push cleanup runs
+    // before the logout it must not hijack.
+    const ownsIts401 = error.config?.pushToken !== undefined || url.includes('/api/v1/user/login-user') || url.includes('/api/v1/oauth/exchange-handoff')
       || url.includes('/api/v1/user/logout-user') || url.includes('/api/v1/oauth/get-identity-list')
       || url.includes('/api/v1/desktop/get-profile-list') || url.includes('/api/v1/desktop/open-profile')
       || url.includes('/api/v1/desktop/create-profile')
       || url.includes('/api/v1/user/schedule-user-deletion')
-    if (status === 401 && !ownsIts401 && deletionConfirmInFlight()) {
+    // a late 401 for an earlier session must not end the current one
+    const sentBearer = String(error.config?.headers?.Authorization ?? '').replace(/^Bearer /, '')
+    const sessionEnded = status === 401 && !ownsIts401 && sentBearer === (getToken() ?? '')
+    if (sessionEnded && deletionConfirmInFlight()) {
       // left to DeleteDataPage, which settles it when its schedule request returns
-    } else if (status === 401 && !ownsIts401 && deletionConfirmPending()) {
+    } else if (sessionEnded && deletionConfirmPending()) {
       finishDeletionCleanup()
-    } else if (status === 401 && !ownsIts401) {
+    } else if (sessionEnded) {
       expireSession()
     }
     if (status === 402) {

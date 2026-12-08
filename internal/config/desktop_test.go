@@ -161,3 +161,14 @@ func TestLoad_AutoConnectDefaultsOffAndParsesStrictly(t *testing.T) {
 		t.Fatalf("maybe: err=%v", err)
 	}
 }
+
+func TestApplyDesktopMode_ClearsWebPush(t *testing.T) {
+	_, k := testWebPushKey(t)
+	c := Config{DatabaseDriver: "sqlite", Notify: Notify{TelegramToken: "1:x", WebPushKey: k}}
+	if err := ApplyDesktopMode(&c); err != nil {
+		t.Fatal(err)
+	}
+	if c.Notify.WebPushKey != nil || c.Notify.WebPush() {
+		t.Fatal("desktop mode kept the web push key")
+	}
+}
