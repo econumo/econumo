@@ -4,7 +4,7 @@ import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
 import { fixtureUser } from '@/test/fixtures'
 import { setToken } from '@/lib/storage'
-import { sendStep } from './finishImport'
+import { sendStep, StepSessionChangedError } from './finishImport'
 import { userWith } from './onboardingRoutes.test-utils'
 
 const replayError = () => {
@@ -31,6 +31,15 @@ beforeEach(() => {
   localStorage.clear()
   window.econumoConfig = {}
   setToken('eco_ses_test', 'u1')
+})
+
+describe('sendStep under another session', () => {
+  it('sends nothing when another user signed in after the step began', async () => {
+    setToken('eco_ses_other', 'u2')
+    const call = vi.fn(async () => 'mappings')
+    await expect(sendStep(new QueryClient(), 'u1', 'categories', call)).rejects.toBeInstanceOf(StepSessionChangedError)
+    expect(call).not.toHaveBeenCalled()
+  })
 })
 
 describe('sendStep after a replay', () => {

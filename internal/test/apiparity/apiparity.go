@@ -89,6 +89,10 @@ func (c Call) expectationFailures(status int, body []byte) []string {
 	var env struct {
 		ResourceID *string `json:"resourceId"`
 	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(body, &raw); err != nil {
+		return append(out, fmt.Sprintf("body is not a JSON object: %v", err))
+	}
 	_ = json.Unmarshal(body, &env)
 	if c.ExpectResourceID != nil && (env.ResourceID == nil || *env.ResourceID != *c.ExpectResourceID) {
 		got := "<absent>"
@@ -97,8 +101,8 @@ func (c Call) expectationFailures(status int, body []byte) []string {
 		}
 		out = append(out, fmt.Sprintf("resourceId %s, want %s", got, *c.ExpectResourceID))
 	}
-	if c.ExpectNoResourceID && env.ResourceID != nil {
-		out = append(out, fmt.Sprintf("resourceId %s, want none", *env.ResourceID))
+	if _, present := raw["resourceId"]; c.ExpectNoResourceID && present {
+		out = append(out, fmt.Sprintf("resourceId %s, want none", raw["resourceId"]))
 	}
 	return out
 }

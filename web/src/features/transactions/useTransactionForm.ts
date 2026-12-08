@@ -346,7 +346,7 @@ export function useTransactionForm(params: OpenTransactionParams, accounts: Acco
 
   const setType = (type: TransactionType) => {
     // switching type clears the category (Vue parity)
-    edit({ type, categoryId: null }, ['type'])
+    edit({ type, categoryId: null }, ['type', 'categoryId'])
   }
 
   const recomputeRecipientAmount = (

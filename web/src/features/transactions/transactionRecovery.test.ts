@@ -50,4 +50,11 @@ describe('transactionOverlay', () => {
     const overlay = transactionOverlay(form({ accountRecipientId: 'a2', amountRecipient: '100' }), saved, new Set(['accountRecipientId']), accounts)
     expect(overlay).toMatchObject({ accountRecipientId: 'a2', amountRecipient: '' })
   })
+
+  it('a pair another editor changed meanwhile asks for a new recipient amount', () => {
+    // the user changed the sender; the saved row's recipient moved to JPY elsewhere
+    const elsewhere = { ...saved, accountRecipientId: 'a-jpy', amountRecipient: '15000' }
+    const overlay = transactionOverlay(form({ accountId: 'a2', amountRecipient: '92' }), elsewhere, new Set(['accountId']), accounts)
+    expect(overlay).toMatchObject({ accountId: 'a2', amountRecipient: '' })
+  })
 })

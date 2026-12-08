@@ -2,6 +2,7 @@ import type { Query, QueryClient } from '@tanstack/react-query'
 import { mintIdempotencyKey } from '@/api/client'
 import { finishOnboardingImport } from '@/api/onboarding'
 import { getUserData } from '@/api/user'
+import { getSessionUserId } from '@/lib/storage'
 import type { CurrentUserDto } from '@/api/dto/user'
 import { queryKeys } from '@/app/queryKeys'
 import { isAiDecisionsEnabled } from '@/lib/config'
@@ -25,13 +26,27 @@ export const notUser = (q: Query) => q.queryKey[0] !== queryKeys.user[0]
 // a done step writes nothing and answers with the current state and its mappings.
 // A finished onboarding counts every step done, as on the server. A read that
 // shows another user (another tab signed in meanwhile) settles nothing, and
-// nothing is sent under that session.
+// nothing is sent under that session: the step would run on the signed-in
+// user's row with this user's draft. A session whose user is not known yet
+// (signed in before it was kept) is let through.
+export class StepSessionChangedError extends Error {
+  constructor() {
+    super('The session belongs to another user')
+  }
+}
+
+function sendAs<T>(userId: string, call: (key: string) => Promise<T>, key: string): Promise<T> {
+  const sessionUser = getSessionUserId()
+  if (sessionUser !== null && sessionUser !== userId) return Promise.reject(new StepSessionChangedError())
+  return call(key)
+}
+
 export async function sendStep<T>(queryClient: QueryClient, userId: string, step: Day0Step, call: (key: string) => Promise<T>): Promise<T> {
   const keyed = loadDraft(userId) ?? emptyDraft()
   const key = (keyed.keys[step] ??= mintIdempotencyKey())
   saveDraft(userId, keyed)
   try {
-    return await call(key)
+    return await sendAs(userId, call, key)
   } catch (err) {
     if (classify(err) !== 'replay') throw err
     // a refetch of the user started before the replay may predate the commit
@@ -43,7 +58,7 @@ export async function sendStep<T>(queryClient: QueryClient, userId: string, step
     const fresh = loadDraft(userId) ?? emptyDraft()
     fresh.keys[step] = mintIdempotencyKey()
     saveDraft(userId, fresh)
-    return await call(fresh.keys[step])
+    return await sendAs(userId, call, fresh.keys[step])
   }
 }
 

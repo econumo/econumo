@@ -117,13 +117,11 @@ export function useFreshPayees() {
 // already taken) is looked up by name, and stands when the payee is not there.
 export function useCreateSuggestedPayee() {
   const queryClient = useQueryClient()
-  // read after the answer that asks for it, never joined to a read already running; that read
-  // is cancelled so its older list cannot land over this one
+  // read after the answer that asks for it, never joined to a read already running (that one is
+  // cancelled), and tracked by the query client so a later read supersedes it in the cache
   const readPayees = async () => {
     await queryClient.cancelQueries({ queryKey: queryKeys.payees })
-    const payees = await payeeApi.getPayeeList()
-    queryClient.setQueryData(queryKeys.payees, payees)
-    return payees
+    return queryClient.fetchQuery({ queryKey: queryKeys.payees, queryFn: payeeApi.getPayeeList, staleTime: 0 })
   }
   return useMutation({
     meta: { handlesOwnErrors: true },

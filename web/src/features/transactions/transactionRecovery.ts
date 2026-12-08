@@ -27,7 +27,8 @@ export function transactionMatches(form: TransactionFormState, saved: Transactio
 // unless they edited it, or changed the accounts or the type: the account
 // handlers re-derive the recipient amount without marking it edited, and the
 // saved one belongs to the old pair's currency, so the form's value (the one
-// the user saw) goes on top.
+// the user saw) goes on top, but only while the merged transfer has the
+// form's pair: a pair another editor changed meanwhile needs a new amount.
 export function transactionOverlay(
   form: TransactionFormState,
   saved: TransactionDto,
@@ -42,7 +43,8 @@ export function transactionOverlay(
   if (from && to && from.currency.id === to.currency.id) {
     overlay.amountRecipient = ''
   } else if (edited.has('accountId') || edited.has('accountRecipientId') || edited.has('type')) {
-    overlay.amountRecipient = form.amountRecipient
+    const samePair = from?.id === form.accountId && to?.id === form.accountRecipientId
+    overlay.amountRecipient = samePair ? form.amountRecipient : ''
   }
   return overlay
 }

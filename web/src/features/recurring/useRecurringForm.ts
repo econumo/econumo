@@ -171,7 +171,7 @@ export function useRecurringForm(params: OpenRecurringParams, accounts: AccountD
   const accountRecipient = useMemo(() => accounts.find((a) => a.id === form.accountRecipientId), [accounts, form.accountRecipientId])
 
   const setType = (type: TransactionType) => {
-    edit({ type, categoryId: null }, ['type'])
+    edit({ type, categoryId: null }, ['type', 'categoryId'])
   }
 
   // schedule changes re-derive the next payment from the anchor (the source

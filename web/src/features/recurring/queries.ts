@@ -259,7 +259,9 @@ export function usePostRecurring({ toastRefusals = true }: { toastRefusals?: boo
       }
       if (isAxiosError(err) && !err.response) toastWriteError(err)
       else if (toastRefusals) toastRefusal(err)
-      void queryClient.invalidateQueries({ queryKey: queryKeys.recurring })
+      // a lost answer or a 5xx may follow a commit: refresh what a post moves
+      if (classify(err) === 'unsettled') refreshAfterHandledRejection(queryClient, invalidateAfterRecurringWrite)
+      else void queryClient.invalidateQueries({ queryKey: queryKeys.recurring })
     },
   })
 }
