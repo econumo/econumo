@@ -5001,8 +5001,9 @@ the `/oauth/token` exchange. There is no app UI in this release.
       The app's earlier tokens answer 401.
 - [ ] A `write` app token answers 401 on `user/update-password`,
       `user/get-session-list`, `connection/generate-invite`,
-      `import/suggest-match-text`, `transaction/suggest-import-columns` and
-      `/mcp`, and 200 on `tag/create-tag`; with an `Origin` header other than the app's origin
+      `import/suggest-match-text`, `import/classify-rows`,
+      `transaction/suggest-import-columns`, `transaction/read-statement`,
+      `notification/add-channel-device` and `/mcp`, and 200 on `tag/create-tag`; with an `Origin` header other than the app's origin
       it answers 401 everywhere; for a user whose trial lapsed its writes answer
       402. A request with a `write` app token and an `X-Timezone` header, admitted
       or refused, leaves the user's stored timezone unchanged.
