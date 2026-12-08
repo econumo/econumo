@@ -78,6 +78,16 @@ function AppPageView({ appId }: { appId: string }): JSX.Element {
     refetchApps()
   }
 
+  const clearRefusals = () => {
+    setForcedApproval(false)
+    setGone(null)
+  }
+
+  const onInstall = (id: string) => {
+    clearRefusals()
+    install.mutate({ id })
+  }
+
   const onNotNow = () => {
     void (previousPathname() !== null ? navigate(-1) : navigate(launcherList))
   }
@@ -101,7 +111,7 @@ function AppPageView({ appId }: { appId: string }): JSX.Element {
     body = (
       <Notice text={t('apps.page.uninstalled')}>
         <>
-          <Button variant="outline" disabled={!online || install.isPending} onClick={() => install.mutate({ id: app.id })}>
+          <Button variant="outline" disabled={!online || install.isPending} onClick={() => onInstall(app.id)}>
             {t('apps.page.install')}
           </Button>
           {install.error ? <p className="text-sm text-destructive">{apiErrorMessage(install.error)}</p> : null}
@@ -111,7 +121,7 @@ function AppPageView({ appId }: { appId: string }): JSX.Element {
   } else if (isShellOrigin(app.origin, shellOrigins())) {
     body = <Notice text={t('apps.frame.sameOrigin')} />
   } else if (!app.isApproved || forcedApproval) {
-    body = <ApproveAppPanel key={app.id} app={app} onApproved={() => setForcedApproval(false)} onGone={refetchApps} onNotNow={onNotNow} />
+    body = <ApproveAppPanel key={app.id} app={app} onApproved={clearRefusals} onGone={refetchApps} onNotNow={onNotNow} />
   } else if (gone !== null) {
     // The server said the app is gone but the refreshed list still shows it:
     // remounting on its own would loop, so the user decides.

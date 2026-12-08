@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { hydrate, onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios'
-import { getAppList, installApp, issueAppCode } from '@/api/apps'
+import { approveApp, getAppList, installApp, issueAppCode } from '@/api/apps'
 import type { AppDto, IssueAppCodeResultDto } from '@/api/dto/apps'
 import { queryKeys, TEN_MINUTES } from '@/app/queryKeys'
 import { resetNavTracking } from '@/lib/navigation'
@@ -96,6 +96,14 @@ async function refetchApps(client: QueryClient, apps: AppDto[]): Promise<void> {
   await act(() => client.invalidateQueries({ queryKey: queryKeys.apps }))
 }
 
+function pointerMove(dx: number) {
+  const e = new Event('pointermove')
+  Object.assign(e, { movementX: dx, movementY: 0 })
+  act(() => {
+    window.dispatchEvent(e)
+  })
+}
+
 async function refuseCode(iframe: HTMLIFrameElement, err: unknown): Promise<void> {
   fromFrame({ type: 'authorize', codeChallenge: C1 }, iframe)
   await waitFor(() => expect(codes).toHaveLength(1))
@@ -118,6 +126,7 @@ beforeEach(() => {
   codes = []
   vi.mocked(getAppList).mockReset().mockResolvedValue([app])
   vi.mocked(installApp).mockReset()
+  vi.mocked(approveApp).mockReset()
   vi.mocked(issueAppCode).mockReset().mockImplementation(() => new Promise((resolve, reject) => { codes.push({ resolve, reject }) }))
 })
 
@@ -288,6 +297,38 @@ test('a not_approved refusal from the frame swaps it for the approval screen', a
   expect(frameEl()).toBeNull()
 })
 
+test('approving after a not_approved refusal brings a new frame back', async () => {
+  vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+  vi.mocked(approveApp).mockResolvedValue(app)
+  renderPage()
+  const { iframe } = await readyFrame()
+  await refuseCode(iframe, refusal({ messageCode: 'authserver.app_not_approved' }))
+  const allow = await screen.findByRole('button', { name: 'Allow' })
+  pointerMove(4)
+  await userEvent.click(allow)
+  expect(approveApp).toHaveBeenCalledWith({ id: ID, origin: app.origin, access: app.access, notifications: app.notifications })
+  const next = await findFrame()
+  expect(next).not.toBe(iframe)
+  expect(screen.queryByText('Open an app in Econumo')).not.toBeInTheDocument()
+})
+
+test('approving after a not_installed refusal whose list needs approval brings a new frame back', async () => {
+  vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+  renderPage()
+  const { iframe } = await readyFrame()
+  vi.mocked(getAppList).mockResolvedValue([{ ...app, isApproved: false }])
+  await refuseCode(iframe, refusal({ messageCode: 'authserver.app_not_installed' }))
+  const allow = await screen.findByRole('button', { name: 'Allow' })
+  vi.mocked(approveApp).mockResolvedValue(app)
+  vi.mocked(getAppList).mockResolvedValue([app])
+  pointerMove(4)
+  await userEvent.click(allow)
+  expect(await findFrame()).not.toBe(iframe)
+  expect(screen.queryByText("The app couldn't be opened.")).not.toBeInTheDocument()
+})
+
 test('a 400 without messageCode from issue-app-code shows Try again, not the approval screen', async () => {
   renderPage()
   const { iframe } = await readyFrame()
@@ -312,6 +353,13 @@ test('a not_installed refusal follows the refetched list to Install', async () =
   await refuseCode(iframe, refusal({ messageCode: 'authserver.app_not_installed' }))
   expect(await screen.findByRole('button', { name: 'Install' })).toBeInTheDocument()
   expect(frameEl()).toBeNull()
+
+  vi.mocked(installApp).mockResolvedValue(app)
+  vi.mocked(getAppList).mockResolvedValue([app])
+  await userEvent.click(screen.getByRole('button', { name: 'Install' }))
+  const next = await findFrame()
+  expect(next).not.toBe(iframe)
+  expect(screen.queryByText("The app couldn't be opened.")).not.toBeInTheDocument()
 })
 
 test('a not_installed refusal the refetched list contradicts shows Try again instead of a blank area', async () => {
