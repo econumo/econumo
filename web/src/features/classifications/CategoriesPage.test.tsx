@@ -8,7 +8,6 @@ import { coreHandlers } from '@/test/fixtures'
 import { queryKeys } from '@/app/queryKeys'
 import { CategoriesPage } from './CategoriesPage'
 
-const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 
 function mockViewport(compact = false) {
   window.matchMedia = vi.fn().mockImplementation((q: string) => ({
@@ -135,7 +134,7 @@ it('creates a category with type and icon (no accountId)', async () => {
   await user.type(screen.getByLabelText('Name'), 'Books')
   await user.click(screen.getByRole('button', { name: 'Create' }))
   await waitFor(() => expect(body).toBeDefined())
-  expect(body!.id).toMatch(UUID_V7)
+  expect(body).not.toHaveProperty('id')
   expect(body!.type).toBe('income')
   expect(body!.icon).toBe('radio_button_unchecked')
   expect(body!.accountId).toBeUndefined()

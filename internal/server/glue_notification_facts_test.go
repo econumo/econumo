@@ -139,6 +139,8 @@ func newReconcileEnv(t *testing.T) reconcileEnv {
 		Transactions: server.NewNotificationTransactions(transactionrepo.NewRepo(db.Engine, db.TX), nil),
 		Recurring:    server.NewNotificationRecurring(recurringrepo.NewRepo(db.Engine, db.TX), accountrepo.NewRepo(db.Engine, db.TX), nil),
 		Tx:           db.TX,
+		// a sender for promotion to bind Telegram deliveries to
+		TelegramAvailable: true, TelegramClient: telegram.NewFake(telegram.Bot{ID: 7, Username: "econumo_test_bot"}),
 	})
 	return reconcileEnv{db: db, f: f, svc: svc, repo: repo, user: user, acct: acct, loc: loc,
 		fence: func(context.Context) error { return nil }}
@@ -346,7 +348,7 @@ func TestNotificationFacts_DispatchOverRealStorage(t *testing.T) {
 		Tx:           e.db.TX, TelegramAvailable: true, TelegramClient: client,
 	})
 	svc.SetBot(bot)
-	if err := svc.DispatchOnce(ctx, time.Date(2026, 12, 5, 10, 6, 0, 0, e.loc), e.fence); err != nil {
+	if err := svc.DispatchOnce(ctx, model.ProviderTelegram, time.Date(2026, 12, 5, 10, 6, 0, 0, e.loc), appnotification.LeaseHold{Generation: 1, Fence: e.fence}); err != nil {
 		t.Fatal(err)
 	}
 	sent := client.Sent()
@@ -362,4 +364,138 @@ func TestNotificationFacts_DispatchOverRealStorage(t *testing.T) {
 	if err != nil || len(ds) != 1 || ds[0].Status != model.DeliverySent {
 		t.Fatalf("deliveries = %+v, %v", ds, err)
 	}
+}
+
+// TestNotificationFacts_CreditCardLimitOverRealStorage drives a credit card's
+// warning through the production adapters: the kind and limit come from the
+// stored account row.
+func TestNotificationFacts_CreditCardLimitOverRealStorage(t *testing.T) {
+	fence := func(context.Context) error { return nil }
+	setup := func(t *testing.T) *cardEnv {
+		t.Helper()
+		db := dbtest.New(t)
+		f := fixture.New(t, db)
+		ctx := context.Background()
+		user := f.User(fixture.User{})
+		card := f.Account(fixture.Account{UserID: user, Name: "Card"})
+		users := userrepo.NewRepo(db.Engine, db.TX)
+		if err := users.UpdateTimezone(ctx, vo.MustParseId(user), "America/Vancouver"); err != nil {
+			t.Fatal(err)
+		}
+		loc, _ := time.LoadLocation("America/Vancouver")
+		accounts := accountrepo.NewRepo(db.Engine, db.TX)
+		e := &cardEnv{repo: notificationrepo.NewRepo(db.Engine, db.TX), accounts: accounts, client: telegram.NewFake(recipientsBot),
+			clock: &settableClock{}, user: vo.MustParseId(user), card: vo.MustParseId(card), loc: loc}
+		e.setLimit(t, "2000")
+
+		f.Transaction(fixture.Transaction{UserID: user, AccountID: card, Type: 0, Amount: "1800", SpentAt: "2026-12-01 09:00:00"})
+		created := storedDay(2026, 12, 1)
+		if err := recurringrepo.NewRepo(db.Engine, db.TX).Save(ctx, model.NewRecurringTransaction(model.RecurringNewState{
+			ID: vo.NewId(), UserID: e.user, Type: model.TransactionTypeExpense, AccountID: e.card,
+			Amount: "300", Schedule: model.RecurringScheduleMonthly, NextPaymentAt: storedDay(2026, 12, 6), ScheduledDay: 6,
+			CreatedAt: created, UpdatedAt: created,
+		})); err != nil {
+			t.Fatal(err)
+		}
+		tg := notificationrepo.NewDestinationRepo(db.Engine, db.TX)
+		if err := tg.ConnectDestination(ctx, model.Destination{ID: vo.NewId(), UserID: e.user, Provider: model.ProviderTelegram,
+			SenderInstanceID: strconv.FormatInt(recipientsBot.ID, 10), Address: "701", DisplayName: "me", ConnectedAt: created}, nil); err != nil {
+			t.Fatal(err)
+		}
+		visible := visibleAccounts{card: true}
+		names := server.NewNotificationNames(payeerepo.NewRepo(db.Engine, db.TX), categoryrepo.NewRepo(db.Engine, db.TX), accounts, visible)
+		e.svc = appnotification.NewService(appnotification.Deps{
+			Repo: e.repo, Destinations: tg,
+			Users:        server.NewNotificationUsers(noSettings{}, users),
+			Accounts:     server.NewNotificationAccounts(accounts, visible, currencyrepo.New(db.Engine, db.TX)),
+			Transactions: server.NewNotificationTransactions(transactionrepo.NewRepo(db.Engine, db.TX), names),
+			Recurring:    server.NewNotificationRecurring(recurringrepo.NewRepo(db.Engine, db.TX), accounts, names),
+			Tx:           db.TX, Clock: e.clock, TelegramAvailable: true, TelegramClient: e.client,
+		})
+		e.svc.SetBot(recipientsBot)
+
+		e.reconcile(t, 10, 0)
+		rows := e.reconcile(t, 10, 5)
+		if len(rows) != 1 || rows[0].State != model.NotificationActive || !rows[0].Needed.Equals(vo.NewDecimal("100")) {
+			t.Fatalf("rows = %+v, want one active warning needing 100", describeRows(rows))
+		}
+		if ds, err := e.repo.Deliveries(ctx, rows[0].ID); err != nil || len(ds) != 1 || ds[0].Status != model.DeliveryPending {
+			t.Fatalf("deliveries = %+v, %v", ds, err)
+		}
+		e.clock.t = e.at(10, 6)
+		if items := e.list(t); len(items) != 1 || items[0].Needed != "100.00" {
+			t.Fatalf("inbox = %+v, want needed 100.00", items)
+		}
+		return e
+	}
+
+	t.Run("raised limit hides it and sends nothing", func(t *testing.T) {
+		e := setup(t)
+		e.setLimit(t, "3000")
+		if items := e.list(t); len(items) != 0 {
+			t.Fatalf("inbox = %+v, want empty", items)
+		}
+		if err := e.svc.DispatchOnce(context.Background(), model.ProviderTelegram, e.at(10, 6), appnotification.LeaseHold{Generation: 1, Fence: fence}); err != nil {
+			t.Fatal(err)
+		}
+		if sent := e.client.Sent(); len(sent) != 0 {
+			t.Fatalf("sent = %+v", sent)
+		}
+	})
+	t.Run("raised limit resolves on the next reconcile", func(t *testing.T) {
+		e := setup(t)
+		e.setLimit(t, "3000")
+		if rows := e.reconcile(t, 10, 6); len(rows) != 1 || rows[0].State != model.NotificationResolved {
+			t.Fatalf("rows = %v, want resolved", describeRows(rows))
+		}
+	})
+}
+
+type cardEnv struct {
+	svc      *appnotification.Service
+	repo     *notificationrepo.Repo
+	accounts *accountrepo.Repo
+	client   *telegram.Fake
+	clock    *settableClock
+	user     vo.Id
+	card     vo.Id
+	loc      *time.Location
+}
+
+func (e *cardEnv) at(hh, mm int) time.Time { return time.Date(2026, 12, 5, hh, mm, 0, 0, e.loc) }
+
+func (e *cardEnv) setLimit(t *testing.T, limit string) {
+	t.Helper()
+	ctx := context.Background()
+	a, err := e.accounts.GetByID(ctx, e.card)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := vo.NewDecimal(limit)
+	a.Kind, a.NegativeLimit = model.KindCreditCard, &d
+	if err := e.accounts.SaveKind(ctx, a); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (e *cardEnv) reconcile(t *testing.T, hh, mm int) []*model.Notification {
+	t.Helper()
+	ctx := context.Background()
+	if err := e.svc.ReconcileUser(ctx, e.user, e.at(hh, mm), func(context.Context) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := e.repo.ListForUser(ctx, e.user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rows
+}
+
+func (e *cardEnv) list(t *testing.T) []model.NotificationListItem {
+	t.Helper()
+	res, err := e.svc.List(context.Background(), e.user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res.Items
 }

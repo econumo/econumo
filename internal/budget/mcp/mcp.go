@@ -441,7 +441,6 @@ func Register(svc *appbudget.Service) webmcp.Register {
 					return nil, model.CreateCommentResult{}, errs.NewValidation("month must be YYYY-MM")
 				}
 				res, err := svc.CreateComment(ctx, userID, model.CreateCommentRequest{
-					Id:       vo.NewId().String(), // comment id, minted server-side for MCP
 					BudgetId: in.BudgetID, ElementId: in.ElementID, Period: in.Month + "-01", Comment: in.Comment,
 				})
 				if err != nil {

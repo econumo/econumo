@@ -16,7 +16,6 @@ import (
 type Service struct {
 	repo       Repository
 	tx         port.TxRunner
-	ops        port.OperationGuard
 	clock      port.Clock
 	read       ReadModel
 	access     AccountAccess
@@ -45,10 +44,9 @@ func (s *Service) NamesByOwner(ctx context.Context, ownerID vo.Id) ([]string, er
 
 // NewService wires the tag service. read is the own+shared tag view (the same
 // ReadModel get-tag-list uses); order-tag-list returns that full available list.
-// access resolves shared-account ownership for create-tag-for-account. ops
-// backs create-tag's request-id idempotency.
-func NewService(repo Repository, tx port.TxRunner, ops port.OperationGuard, clock port.Clock, read ReadModel, access AccountAccess, budget BudgetElementMerger) *Service {
-	return &Service{repo: repo, tx: tx, ops: ops, clock: clock, read: read, access: access, budget: budget}
+// access resolves shared-account ownership for create-tag-for-account.
+func NewService(repo Repository, tx port.TxRunner, clock port.Clock, read ReadModel, access AccountAccess, budget BudgetElementMerger) *Service {
+	return &Service{repo: repo, tx: tx, clock: clock, read: read, access: access, budget: budget}
 }
 
 // resolveAccountOwner returns the user a tag created in the context of accountID

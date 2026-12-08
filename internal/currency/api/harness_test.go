@@ -17,7 +17,6 @@ import (
 	appcurrency "github.com/econumo/econumo/internal/currency"
 	handlercurrency "github.com/econumo/econumo/internal/currency/api"
 	currencyrepo "github.com/econumo/econumo/internal/currency/repo"
-	operationrepo "github.com/econumo/econumo/internal/infra/operation"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/test/authstub"
 	"github.com/econumo/econumo/internal/test/dbtest"
@@ -81,12 +80,11 @@ func newHarness(t *testing.T) *harness {
 
 	readRepo := currencyrepo.NewReadRepo("sqlite", tdb.TX)
 	manageRepo := currencyrepo.NewManageRepo("sqlite", tdb.TX)
-	opGuard := operationrepo.NewGuard("sqlite", tdb.TX)
 	profile := &fakeProfileCurrency{id: eurID}
 
 	cfg := config.Config{CORSAllowedOrigins: []string{"*"}, CurrencyBase: "USD"}
 	readSvc := appcurrency.NewReadService(readRepo, model.BaseCurrency{ID: usdID, Code: cfg.CurrencyBase})
-	manageSvc := appcurrency.NewManageService(manageRepo, tdb.TX, opGuard, clk, profile, model.BaseCurrency{ID: usdID, Code: cfg.CurrencyBase})
+	manageSvc := appcurrency.NewManageService(manageRepo, tdb.TX, clk, profile, model.BaseCurrency{ID: usdID, Code: cfg.CurrencyBase})
 	handlers := handlercurrency.NewHandlers(readSvc, manageSvc)
 
 	h := router.New(router.Deps{

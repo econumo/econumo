@@ -319,7 +319,7 @@ func TestSuggestNotForReplayOrRetry(t *testing.T) {
 		t.Fatalf("queue = %+v, %v", q, err)
 	}
 	if _, err := h.svc.ImportQueuedEvent(ctx, uA, model.ImportQueuedEventRequest{LinkId: q.Queued[0].LinkId, Transaction: model.CreateTransactionRequest{
-		Id: vo.NewId().String(), Type: "expense", Amount: vo.NewFlexString("4.75"), AccountId: acct1, Date: "2026-08-20 10:42:03",
+		Type: "expense", Amount: vo.NewFlexString("4.75"), AccountId: acct1, Date: "2026-08-20 10:42:03",
 	}}); err != nil {
 		t.Fatal(err)
 	}
@@ -586,9 +586,9 @@ func TestSuggestJobFailureLeavesImportIntact(t *testing.T) {
 	if len(c.calls) != 2 {
 		t.Fatalf("calls = %d", len(c.calls))
 	}
-	for _, req := range h.txns.created {
-		if _, err := h.txns.GetByID(context.Background(), vo.MustParseId(req.Id)); err != nil {
-			t.Fatalf("transaction %s: %v", req.Id, err)
+	for _, id := range h.txns.createdIDs {
+		if _, err := h.txns.GetByID(context.Background(), vo.MustParseId(id)); err != nil {
+			t.Fatalf("transaction %s: %v", id, err)
 		}
 	}
 	if len(h.txns.created) != 2 || len(openSuggestions(t, h, userA)) != 0 {

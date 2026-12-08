@@ -264,7 +264,6 @@ export interface CommentWindow {
 }
 
 export interface CreateCommentForm {
-  id: Id
   budgetId: Id
   elementId: Id
   period: string
@@ -279,8 +278,8 @@ export async function getCommentList(params: CommentWindow): Promise<{ items: Bu
   return response.data.data
 }
 
-export async function createComment(form: CreateCommentForm): Promise<BudgetCommentDto> {
-  const response = await api.post<Envelope<{ item: BudgetCommentDto }>>(apiUrl('/api/v1/budget/create-comment'), form)
+export async function createComment(form: CreateCommentForm, opts?: WriteOptions): Promise<BudgetCommentDto> {
+  const response = await api.post<Envelope<{ item: BudgetCommentDto }>>(apiUrl('/api/v1/budget/create-comment'), form, writeConfig(opts))
   return response.data.data.item
 }
 

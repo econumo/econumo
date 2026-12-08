@@ -39,7 +39,6 @@ type Service struct {
 	labels   LabelOwnership
 	zeroer   AccountZeroer
 	tx       port.TxRunner
-	ops      port.OperationGuard
 	clock    port.Clock
 	icons    ImportIconReviewer
 	handEdit HandEditListener
@@ -47,6 +46,10 @@ type Service struct {
 	columnAI      Completer
 	columnFacts   AIFacts
 	columnLimiter AttemptLimiter
+
+	statementAI      StatementCompleter
+	statementFacts   AIFacts
+	statementLimiter AttemptLimiter
 }
 
 // NewService wires the transaction service.
@@ -61,10 +64,9 @@ func NewService(
 	labels LabelOwnership,
 	zeroer AccountZeroer,
 	tx port.TxRunner,
-	ops port.OperationGuard,
 	clock port.Clock,
 ) *Service {
-	return &Service{repo: repo, accounts: accounts, grants: grants, visible: visible, users: users, export: export, importer: importer, labels: labels, zeroer: zeroer, tx: tx, ops: ops, clock: clock}
+	return &Service{repo: repo, accounts: accounts, grants: grants, visible: visible, users: users, export: export, importer: importer, labels: labels, zeroer: zeroer, tx: tx, clock: clock}
 }
 
 // SetImportIconReviewer starts the AI icon review after each CSV import; nil
@@ -145,6 +147,12 @@ func (s *Service) reportHandEdit(ctx context.Context, t *model.Transaction, befo
 // default) every suggestion is empty.
 func (s *Service) SetColumnAdvisor(c Completer, facts AIFacts, limiter AttemptLimiter) {
 	s.columnAI, s.columnFacts, s.columnLimiter = c, facts, limiter
+}
+
+// SetStatementReader lets read-statement ask the AI; without it (the default)
+// the feature is unavailable.
+func (s *Service) SetStatementReader(c StatementCompleter, facts AIFacts, limiter AttemptLimiter) {
+	s.statementAI, s.statementFacts, s.statementLimiter = c, facts, limiter
 }
 
 // party is one side of a transaction: the account and the request field that

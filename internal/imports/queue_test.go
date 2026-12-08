@@ -72,7 +72,7 @@ func TestImportQueuedEvent(t *testing.T) {
 	// transactions.category_id is a real FK
 	h.f.Category(fixture.Category{ID: cat, UserID: userA, Name: "Coffee"})
 	res, err := h.svc.ImportQueuedEvent(ctx, uA, model.ImportQueuedEventRequest{LinkId: linkID, Transaction: model.CreateTransactionRequest{
-		Id: vo.NewId().String(), Type: "expense", Amount: vo.NewFlexString("4.75"), AccountId: acct1, Date: "2026-08-20 10:42:03", CategoryId: &cat,
+		Type: "expense", Amount: vo.NewFlexString("4.75"), AccountId: acct1, Date: "2026-08-20 10:42:03", CategoryId: &cat,
 	}})
 	if err != nil || res.Item.Id == "" {
 		t.Fatalf("import = %+v, %v", res, err)
@@ -88,12 +88,12 @@ func TestImportQueuedEvent(t *testing.T) {
 		t.Errorf("queue must drain: %+v", q.Queued)
 	}
 	// importing it again is refused
-	_, err = h.svc.ImportQueuedEvent(ctx, uA, model.ImportQueuedEventRequest{LinkId: linkID, Transaction: model.CreateTransactionRequest{Id: vo.NewId().String(), Type: "expense", Amount: vo.NewFlexString("4.75"), AccountId: acct1, Date: "2026-08-20 10:42:03"}})
+	_, err = h.svc.ImportQueuedEvent(ctx, uA, model.ImportQueuedEventRequest{LinkId: linkID, Transaction: model.CreateTransactionRequest{Type: "expense", Amount: vo.NewFlexString("4.75"), AccountId: acct1, Date: "2026-08-20 10:42:03"}})
 	if v, ok := errs.AsValidation(err); !ok || v.MsgCode != errs.CodeImportLinkNotQueued {
 		t.Errorf("re-import = %v", err)
 	}
 	// foreign user: not found
-	if _, err := h.svc.ImportQueuedEvent(ctx, vo.MustParseId(userB), model.ImportQueuedEventRequest{LinkId: linkID, Transaction: model.CreateTransactionRequest{Id: vo.NewId().String(), Type: "expense", Amount: vo.NewFlexString("1"), AccountId: acctB, Date: "2026-08-20 10:42:03"}}); err == nil {
+	if _, err := h.svc.ImportQueuedEvent(ctx, vo.MustParseId(userB), model.ImportQueuedEventRequest{LinkId: linkID, Transaction: model.CreateTransactionRequest{Type: "expense", Amount: vo.NewFlexString("1"), AccountId: acctB, Date: "2026-08-20 10:42:03"}}); err == nil {
 		t.Error("foreign import must fail")
 	}
 }

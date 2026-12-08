@@ -44,8 +44,8 @@ it('renders the CSV rows and opens the import dialog', async () => {
   renderPage()
   expect(await screen.findByText('Import & export')).toBeInTheDocument()
   expect(screen.getByText('Export CSV')).toBeInTheDocument()
-  await user.click(screen.getByText('Import CSV'))
-  expect(await screen.findByText('A spreadsheet file (CSV), up to 10 MB')).toBeInTheDocument()
+  await user.click(screen.getByText('Import file'))
+  expect(await screen.findByText('A CSV or Excel (.xlsx) file, up to 10 MB')).toBeInTheDocument()
 })
 
 it('holds no Apple Wallet section, import history or import rules — they have their own pages', async () => {
@@ -75,13 +75,13 @@ it('offline: Import and Export CSV are disabled (both need the server)', async (
   await screen.findByText('Import & export')
   act(() => onlineManager.setOnline(false))
   onTestFinished(() => act(() => onlineManager.setOnline(true)))
-  expect(screen.getByRole('button', { name: 'Import CSV' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Import file' })).toBeDisabled()
   expect(screen.getByRole('button', { name: 'Export CSV' })).toBeDisabled()
 })
 
 it('offers no SimpleFIN sync when the server turned SimpleFIN off, even with a cached source', async () => {
   window.econumoConfig = { IMPORT_SIMPLEFIN: false }
   renderPage({ importSources: [simplefinSource] })
-  expect(await screen.findByText('Import CSV')).toBeInTheDocument()
+  expect(await screen.findByText('Import file')).toBeInTheDocument()
   expect(screen.queryByText('Sync SimpleFIN')).toBeNull()
 })

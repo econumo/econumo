@@ -35,9 +35,11 @@ type AccountFacts interface {
 }
 
 type WatchedAccount struct {
-	ID         vo.Id
-	Name       string
-	CurrencyID vo.Id
+	ID            vo.Id
+	Name          string
+	CurrencyID    vo.Id
+	Kind          model.AccountKind
+	NegativeLimit *vo.DecimalNumber
 }
 
 type NameKind string
@@ -66,4 +68,11 @@ type RecurringFacts interface {
 	// account, whoever owns them.
 	OutgoingTemplates(ctx context.Context, accountID vo.Id) ([]*model.RecurringTransaction, error)
 	TemplateName(ctx context.Context, viewerID, templateID vo.Id) (PaymentLabel, error)
+}
+
+// AttemptLimiter caps the test sends per user. A nil limiter disables the cap
+// (tests).
+type AttemptLimiter interface {
+	Allow(ctx context.Context, scope, key string) error
+	Reserve(scope, key string) error
 }

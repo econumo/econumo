@@ -150,7 +150,7 @@ func TestCORS_Preflight_ShortCircuits(t *testing.T) {
 	if got := hdr.Get("Access-Control-Allow-Methods"); got != "OPTIONS, POST, GET" {
 		t.Fatalf("Allow-Methods=%q", got)
 	}
-	if got := hdr.Get("Access-Control-Allow-Headers"); got != "Content-Type, Authorization, X-Timezone, X-Request-Id, Idempotency-Key" {
+	if got := hdr.Get("Access-Control-Allow-Headers"); got != "Content-Type, Authorization, X-Timezone, Idempotency-Key" {
 		t.Fatalf("Allow-Headers=%q", got)
 	}
 	// Retry-After must stay exposed: a cross-origin SPA cannot read it otherwise,
@@ -781,7 +781,7 @@ func assertFrozenCORS(t *testing.T, hdr http.Header, origin string) {
 	want := map[string]string{
 		"Access-Control-Allow-Origin":   origin,
 		"Access-Control-Allow-Methods":  "OPTIONS, POST, GET",
-		"Access-Control-Allow-Headers":  "Content-Type, Authorization, X-Timezone, X-Request-Id, Idempotency-Key",
+		"Access-Control-Allow-Headers":  "Content-Type, Authorization, X-Timezone, Idempotency-Key",
 		"Access-Control-Expose-Headers": "X-Request-Id, Retry-After",
 		"Access-Control-Max-Age":        "3600",
 		"Vary":                          "Origin",

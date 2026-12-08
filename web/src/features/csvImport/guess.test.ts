@@ -71,6 +71,8 @@ describe('initialAnswers', () => {
     expect(a.amount).toMatchObject({ mode: 'single', column: 8, flip: false, sep: '.' })
     expect(a.description).toBe(4)
     expect(a.extras).toEqual({ payee: 7, category: 3, tag: 5, labels: 6, labelsSeparator: ';' })
+    // the export's payee column is the user's own names: re-imported with the AI on, it is not matched
+    expect(a.ai.payees).toBe(false)
   })
 })
 

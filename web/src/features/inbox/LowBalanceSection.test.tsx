@@ -10,7 +10,12 @@ import { useUiStore } from '@/app/uiStore'
 import { formatDate, formatDateTime } from '@/lib/datetime'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { InboxPage } from './InboxPage'
+import { LowBalanceSection } from './LowBalanceSection'
+import { setToken } from '@/lib/storage'
+import { resetPushChannelForTests } from '@/features/notifications/push/usePushChannel'
+import { pushSupport } from '@/features/notifications/push/support'
 
+vi.mock('@/features/notifications/push/support', () => ({ pushSupport: vi.fn(() => 'supported'), workerSupportsPush: async () => true }))
 vi.mock('@/hooks/useIsCompact', () => ({ useIsCompact: () => false }))
 vi.mock('@/lib/metrics', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/metrics')>()
@@ -245,4 +250,38 @@ it('offline, a recurring warning missing from the cached list opens the account 
   await user.click(open)
   expect(await screen.findByTestId('account-page')).toHaveTextContent('/account/a1 {"date":"2099-12-12"}')
   expect(reads).toBe(1)
+})
+
+describe('push prompt', () => {
+  const channelBody = {
+    range: { from: 9, to: 22 }, lowBalance: { enabled: true },
+    channels: [{ provider: 'webpush', kind: 'device', available: true, publicKey: 'K', devices: [] }],
+  }
+
+  beforeEach(() => {
+    setToken('tok', 'u1')
+    resetPushChannelForTests()
+    vi.stubGlobal('Notification', Object.assign(function () {}, { permission: 'default', requestPermission: vi.fn() }))
+    vi.mocked(pushSupport).mockReturnValue('supported')
+    server.use(http.get('*/api/v1/notification/get-settings', () => HttpResponse.json({ success: true, message: '', data: channelBody })))
+  })
+
+  afterEach(() => vi.unstubAllGlobals())
+
+  const renderSection = (items: ReturnType<typeof warning>[]) => render(
+    <QueryClientProvider client={new QueryClient()}>
+      <RouterProvider router={createMemoryRouter([{ path: '/', element: <LowBalanceSection items={items as never} /> }])} />
+    </QueryClientProvider>,
+  )
+
+  it('shows with a warning', async () => {
+    renderSection([warning()])
+    expect(await screen.findByText('Get warnings on this device')).toBeInTheDocument()
+  })
+
+  it('does not show without a warning', async () => {
+    renderSection([])
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryByText('Get warnings on this device')).toBeNull()
+  })
 })

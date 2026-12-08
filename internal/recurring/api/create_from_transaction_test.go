@@ -16,7 +16,7 @@ type txListItem struct {
 	RecurringId *string `json:"recurringId"`
 }
 
-// createSourceTransaction creates a transaction (opID is the idempotency id)
+// createSourceTransaction creates a transaction (opID is an ignored body id)
 // and returns the freshly minted entity id.
 func createSourceTransaction(t *testing.T, h *harness, tok, opID string, body map[string]any) string {
 	t.Helper()

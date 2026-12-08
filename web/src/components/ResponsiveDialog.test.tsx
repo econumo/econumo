@@ -69,6 +69,31 @@ it('plain fullScreen stays a centred dialog on desktop', () => {
   expect(baseElement.querySelector('[data-slot="dialog-content"]')?.className).not.toContain('h-dvh')
 })
 
+it('scrollBody caps the desktop dialog at the viewport and scrolls only its body', () => {
+  mockMatchMedia(false)
+  const { baseElement } = render(
+    <ResponsiveDialog open scrollBody onOpenChange={() => {}} title="My title" footer={<button type="button">Save</button>}>
+      <p>body text</p>
+    </ResponsiveDialog>,
+  )
+  const content = baseElement.querySelector('[data-slot="dialog-content"]')!
+  expect(content.className).toContain('max-h-[calc(100dvh-2rem)]')
+  const body = content.querySelector('[data-slot="dialog-body"]')!
+  expect(body.className).toContain('overflow-y-auto')
+  expect(body).toHaveTextContent('body text')
+  expect(body).not.toContainElement(screen.getByRole('button', { name: 'Save' }))
+})
+
+it('without scrollBody a default dialog keeps its body unwrapped', () => {
+  mockMatchMedia(false)
+  const { baseElement } = render(
+    <ResponsiveDialog open onOpenChange={() => {}} title="My title">
+      <p>body text</p>
+    </ResponsiveDialog>,
+  )
+  expect(baseElement.querySelector('[data-slot="dialog-body"]')).toBeNull()
+})
+
 it('bottom-reaching content clears the home indicator: body inset without a footer, footer inset with one', () => {
   mockMatchMedia(true)
   const { baseElement, rerender } = render(

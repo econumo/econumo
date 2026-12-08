@@ -4,17 +4,18 @@ import { useTranslation } from 'react-i18next'
 import { FileUp } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ImportWizard } from '@/features/csvImport/ImportWizard'
+import { routeFile } from '@/features/csvImport/statement'
+import { useStatementsOffered } from '@/features/csvImport/useStatementsOffered'
 import { apiErrorMessage } from '@/lib/apiError'
 import { cn } from '@/lib/utils'
 import type { StepBodyProps } from './OnboardingPage'
 import { useDay0 } from './useDay0'
 import { StepFooter } from './StepFooter'
 
-const isCsv = (file: File) => file.name.toLowerCase().endsWith('.csv') || file.type === 'text/csv'
-
 export function ImportStep({ onDone, onSkip, onImportResult }: StepBodyProps) {
   const { t } = useTranslation()
   const day0 = useDay0()
+  const statementsOffered = useStatementsOffered()
   const [open, setOpen] = useState(false)
   const [pending, setPending] = useState(false)
   const [dropped, setDropped] = useState<File | undefined>(undefined)
@@ -55,7 +56,8 @@ export function ImportStep({ onDone, onSkip, onImportResult }: StepBodyProps) {
     if (blocked) return
     const file = e.dataTransfer.files[0]
     if (!file) return
-    if (!isCsv(file)) {
+    const route = routeFile(file)
+    if (route !== 'csv' && route !== 'xlsx' && !(route === 'statement' && statementsOffered)) {
       setNotCsv(true)
       return
     }

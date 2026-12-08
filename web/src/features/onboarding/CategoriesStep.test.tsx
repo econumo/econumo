@@ -690,7 +690,8 @@ describe('CategoriesStepBody', () => {
     expect(body.order).toBeUndefined()
     expect(body.categories).toHaveLength(14)
     expect(body.categories[0]).toEqual({ key: expect.any(String), name: 'Groceries', type: 'expense', icon: expect.any(String) })
-    expect(loadDraft('u1')!.ops.categories).toBeUndefined()
+    expect(loadDraft('u1')!.keys.categories).toBeUndefined()
+    expect('id' in body).toBe(false)
   })
 
   it('a user who already has categories continues with no new rows', async () => {
@@ -729,12 +730,12 @@ describe('CategoriesStepBody', () => {
     expect(routes.srv.calls[0].body.categories).toEqual([])
   })
 
-  it('a stored draft from a failed submit reseeds the form and replays its operation id', async () => {
+  it('a stored draft from a failed submit reseeds the form and resends its key', async () => {
     const rows: CategoryRow[] = [
       { key: 'k1', name: 'Gifts', type: 'expense', icon: 'redeem' },
       { key: 'k2', name: 'Fun', type: 'expense', icon: 'movie' },
     ]
-    saveDraft('u1', { ...emptyDraft(), ops: { categories: 'op-cats' }, categoryRows: rows })
+    saveDraft('u1', { ...emptyDraft(), keys: { categories: 'key-cats' }, categoryRows: rows })
     const user = userEvent.setup()
     const { onDone } = renderBody(fixtureCategories)
     await screen.findByRole('heading', { name: 'What do you spend on?' })
@@ -742,8 +743,8 @@ describe('CategoriesStepBody', () => {
     expect(screen.getByDisplayValue('Fun')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Save and continue' }))
     await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
-    expect(routes.srv.calls.map((c) => [c.body.id, c.body.categories.map((r: CategoryRow) => r.key)])).toEqual([['op-cats', ['k1', 'k2']]])
-    expect(loadDraft('u1')!.ops.categories).toBeUndefined()
+    expect(routes.srv.calls.map((c) => [c.key, c.body.categories.map((r: CategoryRow) => r.key)])).toEqual([['key-cats', ['k1', 'k2']]])
+    expect(loadDraft('u1')!.keys.categories).toBeUndefined()
   })
 
   it('an archived category of the user keeps its default name out of the offered rows and is listed as archived', async () => {

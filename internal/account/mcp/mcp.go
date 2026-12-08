@@ -3,6 +3,7 @@ package mcp
 
 import (
 	"context"
+	"encoding/json"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -17,18 +18,46 @@ import (
 type emptyInput struct{}
 
 type createAccountInput struct {
-	Name       string `json:"name" jsonschema:"account name"`
-	CurrencyID string `json:"currency_id" jsonschema:"currency id (UUID), from list_currencies"`
-	Balance    string `json:"balance,omitempty" jsonschema:"opening balance as a decimal string, e.g. 100.00; defaults to 0"`
-	Icon       string `json:"icon,omitempty" jsonschema:"optional icon name; defaults to 'radio_button_unchecked' (an empty ring)"`
-	FolderID   string `json:"folder_id,omitempty" jsonschema:"account folder id (UUID), from an existing account's folderId in list_accounts; may be omitted only if you have no folders yet"`
+	Name          string  `json:"name" jsonschema:"account name"`
+	CurrencyID    string  `json:"currency_id" jsonschema:"currency id (UUID), from list_currencies"`
+	Balance       string  `json:"balance,omitempty" jsonschema:"opening balance as a decimal string, e.g. 100.00; defaults to 0"`
+	Icon          string  `json:"icon,omitempty" jsonschema:"optional icon name; defaults to 'radio_button_unchecked' (an empty ring)"`
+	FolderID      string  `json:"folder_id,omitempty" jsonschema:"account folder id (UUID), from an existing account's folderId in list_accounts; may be omitted only if you have no folders yet"`
+	Kind          *string `json:"kind,omitempty" jsonschema:"account type: none, checking, savings or credit_card; defaults to none"`
+	NegativeLimit *string `json:"negative_limit,omitempty" jsonschema:"overdraft (checking) or credit limit (credit_card) as a decimal string, e.g. 2000.00; only for those types"`
 }
 
 type createAccountResult struct {
-	ID         string `json:"id"`
-	Name       string `json:"name"`
-	CurrencyID string `json:"currency_id"`
-	Balance    string `json:"balance"`
+	ID            string  `json:"id"`
+	Name          string  `json:"name"`
+	CurrencyID    string  `json:"currency_id"`
+	Balance       string  `json:"balance"`
+	Kind          string  `json:"kind"`
+	NegativeLimit *string `json:"negative_limit"`
+}
+
+// requestKind reads kind from the raw arguments: the typed input cannot tell an
+// explicit null from an absent key, and null must be refused like on REST.
+func requestKind(req *sdk.CallToolRequest, in createAccountInput) model.OptionalKind {
+	var raw map[string]json.RawMessage
+	if req != nil && req.Params != nil && json.Unmarshal(req.Params.Arguments, &raw) == nil {
+		if v, ok := raw["kind"]; ok {
+			var k model.OptionalKind
+			_ = k.UnmarshalJSON(v)
+			return k
+		}
+	}
+	if in.Kind != nil {
+		return model.OptionalKind{Set: true, Value: *in.Kind}
+	}
+	return model.OptionalKind{}
+}
+
+func requestLimit(in createAccountInput) model.OptionalDecimal {
+	if in.NegativeLimit == nil {
+		return model.OptionalDecimal{}
+	}
+	return model.OptionalDecimal{Set: true, Value: in.NegativeLimit}
 }
 
 func Register(svc *appaccount.Service) webmcp.Register {
@@ -50,7 +79,7 @@ func Register(svc *appaccount.Service) webmcp.Register {
 			})
 
 		webmcp.AddTool(s, webmcp.WriteTool("create_account", "Create account",
-			"Create an account for the caller. currency_id is required (use list_currencies). Optional opening balance and icon. folder_id may be omitted only by a user with no folders yet (one is then created automatically); otherwise it is required."),
+			"Create an account for the caller. currency_id is required (use list_currencies). Optional opening balance, icon, kind (none, checking, savings, credit_card) and negative_limit (overdraft or credit limit; checking and credit_card only). folder_id may be omitted only by a user with no folders yet (one is then created automatically); otherwise it is required."),
 			webmcp.ToolAction{Subject: activity.SubjectAccount, Verb: activity.VerbAdded},
 			func(ctx context.Context, req *sdk.CallToolRequest, in createAccountInput) (*sdk.CallToolResult, createAccountResult, error) {
 				reqctx.AddLogAttr(ctx, "tool", "create_account")
@@ -67,22 +96,25 @@ func Register(svc *appaccount.Service) webmcp.Register {
 					balance = "0"
 				}
 				res, err := svc.CreateAccount(ctx, userID, model.CreateAccountRequest{
-					Id:         vo.NewId().String(), // operation id; the service mints the entity id
-					Name:       in.Name,
-					CurrencyId: in.CurrencyID,
-					Balance:    vo.NewFlexString(balance),
-					Icon:       icon,
-					FolderId:   in.FolderID,
+					Name:          in.Name,
+					CurrencyId:    in.CurrencyID,
+					Balance:       vo.NewFlexString(balance),
+					Icon:          icon,
+					FolderId:      in.FolderID,
+					Kind:          requestKind(req, in),
+					NegativeLimit: requestLimit(in),
 					// Blank is accepted only when the user has no folders at all (internal/account/create.go).
 				})
 				if err != nil {
 					return nil, createAccountResult{}, webmcp.MapErr(ctx, err)
 				}
 				return nil, createAccountResult{
-					ID:         res.Item.Id,
-					Name:       res.Item.Name,
-					CurrencyID: res.Item.Currency.Id,
-					Balance:    res.Item.Balance,
+					ID:            res.Item.Id,
+					Name:          res.Item.Name,
+					CurrencyID:    res.Item.Currency.Id,
+					Balance:       res.Item.Balance,
+					Kind:          res.Item.Kind,
+					NegativeLimit: res.Item.NegativeLimit,
 				}, nil
 			})
 	}

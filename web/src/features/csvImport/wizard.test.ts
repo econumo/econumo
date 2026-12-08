@@ -1,7 +1,7 @@
-import type { PreparedRow, WizardAnswers } from './prepare'
+import { INITIAL_AI, type PreparedRow, type WizardAnswers } from './prepare'
 import type { AccountDto } from '@/api/dto/account'
 import type { ColumnProfile } from './columns'
-import { claimPicked, firstDistinct, hasGuess, missingAnswer, newAccountFolderId, releaseTakenExtras, unusedColumns, visibleSteps, writableAccounts } from './wizard'
+import { claimPicked, firstDistinct, hasGuess, makesAccount, missingAnswer, newAccountFolderId, releaseTakenExtras, unusedColumns, visibleSteps, writableAccounts } from './wizard'
 
 const answers = (patch: Partial<WizardAnswers>): WizardAnswers => ({
   account: { kind: 'existing', accountId: 'a1' },
@@ -9,6 +9,7 @@ const answers = (patch: Partial<WizardAnswers>): WizardAnswers => ({
   amount: { mode: 'single', column: 1, inColumn: null, outColumn: null, flip: false, sep: '.' },
   description: 2,
   extras: { payee: null, category: null, tag: null, labels: null, labelsSeparator: ';' },
+  ai: { ...INITIAL_AI },
   ...patch,
 })
 
@@ -161,4 +162,31 @@ it('Tags offers neither the category nor the payee column, and a tag on either i
   const chosen = answers({ extras: { payee: 3, category: 4, tag: 3, labels: 4, labelsSeparator: ';' } })
   expect(unusedColumns(chosen, profiles).map((p) => p.index)).toEqual([5])
   expect(releaseTakenExtras(chosen).extras).toEqual({ payee: 3, category: 4, tag: null, labels: null, labelsSeparator: ';' })
+})
+
+describe('makesAccount', () => {
+  const base: WizardAnswers = {
+    account: { kind: 'column', column: 3, currencyColumn: null, currencyId: 'cur', overrides: {}, currencies: {} },
+    date: { column: 0, order: 'ymd' },
+    amount: { mode: 'single', column: 1, inColumn: null, outColumn: null, flip: false, sep: '.' },
+    description: 2,
+    extras: { payee: null, category: null, tag: null, labels: null, labelsSeparator: ';' },
+    ai: { ...INITIAL_AI },
+  }
+  const row = (over: Partial<PreparedRow>): PreparedRow => ({
+    fileRow: 2, raw: '', status: 'ok', reason: null, date: '2026-01-02', time: null, amount: '-1', account: null,
+    description: '', payee: '', category: '', tag: '', labels: '', ...over,
+  })
+
+  it('makes none for a name only rows the user moved to an existing account carry', () => {
+    const existing = new Set(['cash'])
+    expect(makesAccount(base, [row({ account: 'Unknown' })], existing)).toBe(true)
+    expect(makesAccount(base, [row({ account: 'Unknown', accountId: 'a1' }), row({ account: 'Cash' })], existing)).toBe(false)
+  })
+
+  it('makes no new account when every row was moved', () => {
+    const fresh: WizardAnswers = { ...base, account: { kind: 'new', name: 'Bank', currencyId: 'cur' } }
+    expect(makesAccount(fresh, [row({ accountId: 'a1' })], new Set())).toBe(false)
+    expect(makesAccount(fresh, [row({ accountId: 'a1' }), row({})], new Set())).toBe(true)
+  })
 })

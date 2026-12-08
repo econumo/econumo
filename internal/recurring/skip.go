@@ -28,6 +28,9 @@ func (s *Service) SkipRecurringTransaction(ctx context.Context, userID vo.Id, re
 		if aerr := s.checkWriteAccess(ctx, userID, rt.AccountID); aerr != nil {
 			return aerr
 		}
+		if oerr := checkOccurrence(req.ExpectedNextPaymentAt, rt.NextPaymentAt); oerr != nil {
+			return oerr
+		}
 		if rt.IsCompleted() {
 			return errCompleted()
 		}

@@ -217,7 +217,7 @@ it('resolving the last open step completes onboarding and lands on the plan', as
   expect(await screen.findByText('PLAN ROUTE')).toBeInTheDocument()
   // the server marks the plan step itself: the client writes no option for it
   expect(posts).toEqual([
-    { path: 'save-plan', body: { id: expect.any(String), budgetId: 'b1', amounts: [] } },
+    { path: 'save-plan', body: { budgetId: 'b1', amounts: [] } },
     { path: 'complete-onboarding' },
   ])
 })
@@ -318,10 +318,10 @@ it('an import with rows finishes it on the server and opens Categories and Accou
   const user = userEvent.setup()
   renderPage()
   await heading('Bring in your history')
-  await user.click(screen.getByRole('button', { name: 'Choose a CSV file' }))
+  await user.click(screen.getByRole('button', { name: 'Import your data' }))
   await user.click(await screen.findByRole('button', { name: 'finish import' }))
   expect(await heading('What do you spend on?')).toBeInTheDocument()
-  expect(posts).toEqual([{ path: 'finish-import', body: { id: expect.any(String) } }])
+  expect(posts).toEqual([{ path: 'finish-import', body: {} }])
   expect(screen.getByRole('button', { name: /Import/ })).toHaveAttribute('data-state', 'done')
   expect(screen.getByRole('button', { name: /Categories/ })).toHaveAttribute('aria-current', 'step')
   expect(screen.getByRole('button', { name: /Accounts/ })).not.toHaveAttribute('data-state', 'done')
@@ -342,14 +342,15 @@ it('an import with rows finishes it on the server and opens Categories and Accou
   expect(posts.filter((p) => p.path === 'update-onboarding')).toEqual([])
 })
 
-it('a failed finish-import stays on the import step with a retry that replays the same operation id', async () => {
+it('a failed finish-import stays on the import step with a retry that resends the same key', async () => {
   serve('')
   importedRows = 5
   let fail = true
   const ids: string[] = []
   server.use(
     http.post('*/api/v1/onboarding/finish-import', async ({ request }) => {
-      ids.push(((await request.json()) as { id: string }).id)
+      expect(await request.json()).toEqual({})
+      ids.push(request.headers.get('Idempotency-Key') ?? '')
       if (fail) {
         fail = false
         return HttpResponse.json({ success: false, message: 'boom', code: 0, exceptionType: 'Error' }, { status: 500 })
@@ -360,15 +361,16 @@ it('a failed finish-import stays on the import step with a retry that replays th
   const user = userEvent.setup()
   renderPage()
   await heading('Bring in your history')
-  await user.click(screen.getByRole('button', { name: 'Choose a CSV file' }))
+  await user.click(screen.getByRole('button', { name: 'Import your data' }))
   await user.click(await screen.findByRole('button', { name: 'finish import' }))
   expect(await screen.findByRole('alert')).toBeInTheDocument()
   expect(screen.getByRole('heading', { name: 'Bring in your history' })).toBeInTheDocument()
   // the rows are already in: importing again before the retry would duplicate them
-  expect(screen.getByRole('button', { name: 'Choose a CSV file' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Import your data' })).toBeDisabled()
   await user.click(screen.getByRole('button', { name: 'Try again' }))
   expect(await heading('What do you spend on?')).toBeInTheDocument()
   expect(ids).toHaveLength(2)
+  expect(ids[0]).not.toBe('')
   expect(ids[1]).toBe(ids[0])
 })
 
@@ -379,7 +381,7 @@ async function importAndCountRefetches(ai: boolean) {
   const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
   renderPage()
   await heading('Bring in your history')
-  await user.click(screen.getByRole('button', { name: 'Choose a CSV file' }))
+  await user.click(screen.getByRole('button', { name: 'Import your data' }))
   await user.click(await screen.findByRole('button', { name: 'finish import' }))
   expect(await heading('What do you spend on?')).toBeInTheDocument()
   await screen.findByRole('button', { name: 'Archive Food' })
@@ -422,7 +424,7 @@ it('an import that brought nothing in marks nothing', async () => {
   const user = userEvent.setup()
   renderPage()
   await heading('Bring in your history')
-  await user.click(screen.getByRole('button', { name: 'Choose a CSV file' }))
+  await user.click(screen.getByRole('button', { name: 'Import your data' }))
   await user.click(await screen.findByRole('button', { name: 'finish import' }))
   expect(screen.getByRole('heading', { name: 'Bring in your history' })).toBeInTheDocument()
   expect(posts).toEqual([])

@@ -94,8 +94,8 @@ func TestFinishImport_CreatesTheBudgetOnceAndOnlyMarksImport(t *testing.T) {
 	if _, err := e.db.Raw.Exec(e.db.Rebind(`UPDATE users SET timezone = ? WHERE id = ?`), "Europe/Berlin", e.user); err != nil {
 		t.Fatal(err)
 	}
-	op := fixture.NewID()
-	status, data := e.post("/api/v1/onboarding/finish-import", map[string]any{"id": op})
+	key := fixture.NewID()
+	status, data := e.postKey("/api/v1/onboarding/finish-import", key, map[string]any{})
 	if status != 200 {
 		t.Fatalf("status %d: %v", status, data)
 	}
@@ -150,9 +150,12 @@ func TestFinishImport_CreatesTheBudgetOnceAndOnlyMarksImport(t *testing.T) {
 		t.Fatal("savings flags")
 	}
 
-	// A replay and a new id after the step is done write nothing and start no job.
-	for _, id := range []string{op, fixture.NewID()} {
-		status, again := e.post("/api/v1/onboarding/finish-import", map[string]any{"id": id})
+	// The same key is a replay; a fresh key or none after the step is done
+	// writes nothing and starts no job.
+	status, data = e.postKey("/api/v1/onboarding/finish-import", key, map[string]any{})
+	wantStepReplay(t, status, data)
+	for _, k := range []string{fixture.NewID(), ""} {
+		status, again := e.postKey("/api/v1/onboarding/finish-import", k, map[string]any{})
 		if status != 200 || again["budgetId"] != budget {
 			t.Fatalf("again %d: %v", status, again)
 		}
@@ -172,7 +175,7 @@ func TestFinishImport_AIFailuresChangeNothing(t *testing.T) {
 			w := seedImport(e)
 			e.dec.savings = map[string]bool{"Tagesgeld": true}
 			e.dec.fail = func(string) error { return fail() }
-			status, data := e.post("/api/v1/onboarding/finish-import", map[string]any{"id": fixture.NewID()})
+			status, data := e.post("/api/v1/onboarding/finish-import", map[string]any{})
 			if status != 200 || data["budgetId"] == "" {
 				t.Fatalf("status %d: %v", status, data)
 			}
@@ -189,7 +192,7 @@ func TestFinishImport_NoDeciderAsksNoSavings(t *testing.T) {
 	e := newOnbEnv(t, stepNow, func(_ *config.Config, s *server.Seams) { s.OnboardingDecider = nil })
 	w := seedImport(e)
 	e.dec.savings = map[string]bool{"Tagesgeld": true}
-	status, data := e.post("/api/v1/onboarding/finish-import", map[string]any{"id": fixture.NewID()})
+	status, data := e.post("/api/v1/onboarding/finish-import", map[string]any{})
 	if status != 200 || e.isSavings(data["budgetId"].(string), w.deposit) || e.dec.calls() != 0 {
 		t.Fatalf("status %d: %v, decisions %d", status, data, e.dec.calls())
 	}
@@ -203,7 +206,7 @@ func TestFinishImport_ExistingBudgetGetsNoSavings(t *testing.T) {
 	budget := e.f.Budget(fixture.Budget{UserID: e.user})
 	e.f.BudgetAccount(budget, w.deposit)
 	e.dec.savings = map[string]bool{"Tagesgeld": true}
-	status, data := e.post("/api/v1/onboarding/finish-import", map[string]any{"id": fixture.NewID()})
+	status, data := e.post("/api/v1/onboarding/finish-import", map[string]any{})
 	if status != 200 || data["budgetId"] != budget || e.budgetCount() != 1 {
 		t.Fatalf("status %d: %v", status, data)
 	}
@@ -215,26 +218,29 @@ func TestFinishImport_ExistingBudgetGetsNoSavings(t *testing.T) {
 	}
 }
 
-func TestFinishImport_ClaimedIDStartsNoJob(t *testing.T) {
+// The body id another step sent is ignored: finish-import goes through, and
+// with the budget save-categories created already in place it asks nothing.
+func TestFinishImport_ABodyIDAnotherStepSentIsIgnored(t *testing.T) {
 	e := newOnbEnv(t, stepNow)
 	seedImport(e)
 	op := fixture.NewID()
-	if status, _ := e.post("/api/v1/onboarding/save-categories", categoriesBody(op)); status != 200 {
+	categories := categoriesBody()
+	categories["id"] = op
+	if status, _ := e.post("/api/v1/onboarding/save-categories", categories); status != 200 {
 		t.Fatal("save-categories")
 	}
-	// save-categories created the budget; its id is now claimed
 	status, data := e.post("/api/v1/onboarding/finish-import", map[string]any{"id": op})
-	if status != 400 || e.dec.calls() != 0 || e.onboarding() != "categories" {
-		t.Fatalf("status %d: %v, decisions %d, onboarding %q", status, data, e.dec.calls(), e.onboarding())
+	if status != 200 || e.budgetCount() != 1 || e.dec.calls() != 0 || e.onboarding() != "categories,import" {
+		t.Fatalf("status %d: %v, budgets %d, decisions %d, onboarding %q", status, data, e.budgetCount(), e.dec.calls(), e.onboarding())
 	}
-	if status, _ := e.post("/api/v1/onboarding/finish-import", map[string]any{"id": "nope"}); status != 400 {
-		t.Fatalf("bad id: %d", status)
+	if status, data := e.post("/api/v1/onboarding/finish-import", map[string]any{"id": "nope"}); status != 200 {
+		t.Fatalf("not a uuid: %d: %v", status, data)
 	}
 }
 
 func TestFinishImport_NoAccountsNoBudget(t *testing.T) {
 	e := newOnbEnv(t, stepNow)
-	status, data := e.post("/api/v1/onboarding/finish-import", map[string]any{"id": fixture.NewID()})
+	status, data := e.post("/api/v1/onboarding/finish-import", map[string]any{})
 	if status != 200 || data["budgetId"] != "" || e.budgetCount() != 0 || e.onboarding() != "import" {
 		t.Fatalf("status %d: %v", status, data)
 	}
@@ -250,10 +256,10 @@ func TestSaveCategories_ArchiveAndRestore(t *testing.T) {
 		return e.count(`SELECT COUNT(*) FROM categories WHERE id = ? AND is_archived = ?`, id, true)
 	}
 	for name, body := range map[string]map[string]any{
-		"foreign":  {"id": fixture.NewID(), "archive": []string{food, theirs}},
-		"unknown":  {"id": fixture.NewID(), "restore": []string{fixture.NewID()}},
-		"both":     {"id": fixture.NewID(), "archive": []string{food}, "restore": []string{food}},
-		"not uuid": {"id": fixture.NewID(), "archive": []string{"x"}},
+		"foreign":  {"archive": []string{food, theirs}},
+		"unknown":  {"restore": []string{fixture.NewID()}},
+		"both":     {"archive": []string{food}, "restore": []string{food}},
+		"not uuid": {"archive": []string{"x"}},
 	} {
 		status, data := e.post("/api/v1/onboarding/save-categories", body)
 		if status != 400 {
@@ -264,7 +270,7 @@ func TestSaveCategories_ArchiveAndRestore(t *testing.T) {
 		t.Fatal("a refused call archived something")
 	}
 	status, data := e.post("/api/v1/onboarding/save-categories", map[string]any{
-		"id": fixture.NewID(), "archive": []string{strings.ToUpper(food)}, "restore": []string{gone},
+		"archive": []string{strings.ToUpper(food)}, "restore": []string{gone},
 		"categories": []map[string]any{{"key": "a", "name": "Travel", "type": "expense", "icon": "home"}},
 	})
 	if status != 200 {
@@ -293,14 +299,14 @@ func TestSaveAccounts_HideAndUnhide(t *testing.T) {
 	other := e.f.User(fixture.User{Name: "Other", Email: "other@onboarding.test"})
 	theirs := e.f.Account(fixture.Account{UserID: other, Name: "Theirs"})
 
-	if status, data := e.post("/api/v1/onboarding/save-accounts", map[string]any{"id": fixture.NewID(), "mainCurrencyId": fixture.USD, "hide": []string{theirs}}); status != 400 {
+	if status, data := e.post("/api/v1/onboarding/save-accounts", map[string]any{"mainCurrencyId": fixture.USD, "hide": []string{theirs}}); status != 400 {
 		t.Fatalf("foreign: %d %v", status, data)
 	}
-	if status, data := e.post("/api/v1/onboarding/save-accounts", map[string]any{"id": fixture.NewID(), "mainCurrencyId": fixture.USD, "hide": []string{fresh}, "unhide": []string{fresh}}); status != 400 {
+	if status, data := e.post("/api/v1/onboarding/save-accounts", map[string]any{"mainCurrencyId": fixture.USD, "hide": []string{fresh}, "unhide": []string{fresh}}); status != 400 {
 		t.Fatalf("both: %d %v", status, data)
 	}
 	status, data := e.post("/api/v1/onboarding/save-accounts", map[string]any{
-		"id": fixture.NewID(), "mainCurrencyId": fixture.USD, "hide": []string{fresh, locked},
+		"mainCurrencyId": fixture.USD, "hide": []string{fresh, locked},
 	})
 	if status != 200 || data["budgetId"] != budget {
 		t.Fatalf("status %d: %v", status, data)
@@ -332,7 +338,7 @@ func TestSaveAccounts_UnhideIntoAGeneralFolderAndBackIntoTheBudget(t *testing.T)
 	budget := e.f.Budget(fixture.Budget{UserID: e.user})
 	e.f.BudgetAccount(budget, more)
 	status, data := e.post("/api/v1/onboarding/save-accounts", map[string]any{
-		"id": fixture.NewID(), "mainCurrencyId": fixture.USD, "unhide": []string{parked},
+		"mainCurrencyId": fixture.USD, "unhide": []string{parked},
 		"hide":     []string{more},
 		"accounts": []map[string]any{{"key": "n", "name": "New one", "balance": "", "currencyId": fixture.USD, "icon": "wallet"}},
 	})
@@ -362,7 +368,7 @@ func TestSaveAccounts_NewBudgetLeavesHiddenAccountsOut(t *testing.T) {
 	b := e.f.Account(fixture.Account{UserID: e.user, Name: "Beta"})
 	e.f.AccountInFolder(main, a)
 	e.f.AccountInFolder(main, b)
-	status, data := e.post("/api/v1/onboarding/save-accounts", map[string]any{"id": fixture.NewID(), "mainCurrencyId": fixture.USD, "hide": []string{b}})
+	status, data := e.post("/api/v1/onboarding/save-accounts", map[string]any{"mainCurrencyId": fixture.USD, "hide": []string{b}})
 	if status != 200 {
 		t.Fatalf("status %d: %v", status, data)
 	}
@@ -515,7 +521,7 @@ func TestSaveAccounts_HideKeepsASavingsMemberWithPlans(t *testing.T) {
 	}
 	el := e.f.BudgetElement(fixture.BudgetElement{BudgetID: budget, ExternalID: saver, Type: int(model.ElementSavings)})
 	e.f.BudgetLimit(fixture.BudgetLimit{ElementID: el, Period: "2026-03-01", Amount: "100"})
-	status, data := e.post("/api/v1/onboarding/save-accounts", map[string]any{"id": fixture.NewID(), "mainCurrencyId": fixture.USD, "hide": []string{saver}})
+	status, data := e.post("/api/v1/onboarding/save-accounts", map[string]any{"mainCurrencyId": fixture.USD, "hide": []string{saver}})
 	if status != 200 {
 		t.Fatalf("status %d: %v", status, data)
 	}
@@ -534,7 +540,7 @@ func TestSaveAccounts_NeverHidesAVisibleFolderOfTheArchiveName(t *testing.T) {
 	mine := e.f.Folder(fixture.Folder{UserID: e.user, Name: "Archiv"})
 	acc := e.f.Account(fixture.Account{UserID: e.user, Name: "Card"})
 	e.f.AccountInFolder(mine, acc)
-	status, data := e.post("/api/v1/onboarding/save-accounts", map[string]any{"id": fixture.NewID(), "mainCurrencyId": fixture.USD, "hide": []string{acc}})
+	status, data := e.post("/api/v1/onboarding/save-accounts", map[string]any{"mainCurrencyId": fixture.USD, "hide": []string{acc}})
 	if status != 200 {
 		t.Fatalf("status %d: %v", status, data)
 	}
@@ -566,10 +572,10 @@ func TestOnboarding_OptedOutUserStartsNoAIJob(t *testing.T) {
 	off := "0"
 	e.f.Option(e.user, model.OptionAI, &off)
 	seedImport(e)
-	if status, data := e.post("/api/v1/onboarding/finish-import", map[string]any{"id": fixture.NewID()}); status != 200 {
+	if status, data := e.post("/api/v1/onboarding/finish-import", map[string]any{}); status != 200 {
 		t.Fatalf("finish-import %d: %v", status, data)
 	}
-	body := accountsBody(fixture.NewID(), e.eur, nil, [4]string{"s", "Savings", "100", e.eur})
+	body := accountsBody(e.eur, nil, [4]string{"s", "Savings", "100", e.eur})
 	if status, data := e.post("/api/v1/onboarding/save-accounts", body); status != 200 {
 		t.Fatalf("save-accounts %d: %v", status, data)
 	}
@@ -588,7 +594,7 @@ func TestOnboarding_OptOutAfterSchedulingSendsNothing(t *testing.T) {
 		e.f.Option(e.user, model.OptionAI, &off)
 		e.beforeJob = nil
 	}
-	if status, data := e.post("/api/v1/onboarding/finish-import", map[string]any{"id": fixture.NewID()}); status != 200 {
+	if status, data := e.post("/api/v1/onboarding/finish-import", map[string]any{}); status != 200 {
 		t.Fatalf("finish-import %d: %v", status, data)
 	}
 	if e.dec.calls() != 0 {
@@ -610,7 +616,7 @@ func TestSaveCategories_ChangesTheIconsOfExistingCategories(t *testing.T) {
 		"blank":     {{"id": food, "icon": " "}},
 		"duplicate": {{"id": food, "icon": "restaurant"}, {"id": food, "icon": "savings"}},
 	} {
-		status, data := e.post("/api/v1/onboarding/save-categories", map[string]any{"id": fixture.NewID(), "icons": icons})
+		status, data := e.post("/api/v1/onboarding/save-categories", map[string]any{"icons": icons})
 		errsMap, _ := data["errors"].(map[string]any)
 		if status != 400 || len(errsMap) == 0 {
 			t.Fatalf("%s: %d %v", name, status, data)
@@ -619,8 +625,7 @@ func TestSaveCategories_ChangesTheIconsOfExistingCategories(t *testing.T) {
 	if icon(food) != "home" || icon(theirs) != "home" || e.onboarding() != "started" {
 		t.Fatal("a refused call changed an icon")
 	}
-	op := fixture.NewID()
-	body := map[string]any{"id": op, "icons": []map[string]string{
+	body := map[string]any{"icons": []map[string]string{
 		{"id": strings.ToUpper(food), "icon": "restaurant"}, {"id": gone, "icon": "savings"},
 	}}
 	if status, data := e.post("/api/v1/onboarding/save-categories", body); status != 200 {
@@ -629,7 +634,7 @@ func TestSaveCategories_ChangesTheIconsOfExistingCategories(t *testing.T) {
 	if icon(food) != "restaurant" || icon(gone) != "savings" || e.onboarding() != "categories" {
 		t.Fatalf("food %q, gone %q, onboarding %q", icon(food), icon(gone), e.onboarding())
 	}
-	// a replay writes nothing, even over an icon changed since
+	// sent again once the step is done it writes nothing, even over an icon changed since
 	e.db.Raw.Exec(e.db.Rebind(`UPDATE categories SET icon = 'home' WHERE id = ?`), food)
 	if status, data := e.post("/api/v1/onboarding/save-categories", body); status != 200 || icon(food) != "home" {
 		t.Fatalf("replay %d: %v, food %q", status, data, icon(food))
@@ -648,7 +653,7 @@ func TestSaveAccounts_ChangesTheIconsOfExistingAccounts(t *testing.T) {
 		"blank":     {{"id": card, "icon": ""}},
 		"duplicate": {{"id": card, "icon": "credit_card"}, {"id": card, "icon": "payments"}},
 	} {
-		status, data := e.post("/api/v1/onboarding/save-accounts", map[string]any{"id": fixture.NewID(), "mainCurrencyId": e.eur, "icons": icons})
+		status, data := e.post("/api/v1/onboarding/save-accounts", map[string]any{"mainCurrencyId": e.eur, "icons": icons})
 		errsMap, _ := data["errors"].(map[string]any)
 		if status != 400 || len(errsMap) == 0 {
 			t.Fatalf("%s: %d %v", name, status, data)
@@ -660,10 +665,10 @@ func TestSaveAccounts_ChangesTheIconsOfExistingAccounts(t *testing.T) {
 	// the icon goes with a currency and balance change of the same account, which
 	// resends the account's own icon through update-account
 	status, data := e.post("/api/v1/onboarding/save-accounts", map[string]any{
-		"id": fixture.NewID(), "mainCurrencyId": e.eur,
-		"currencies": []map[string]string{{"accountId": card, "currencyId": e.eur}},
-		"balances":   []map[string]string{{"accountId": card, "balance": "100"}},
-		"icons":      []map[string]string{{"id": card, "icon": "credit_card"}, {"id": cash, "icon": "payments"}},
+		"mainCurrencyId": e.eur,
+		"currencies":     []map[string]string{{"accountId": card, "currencyId": e.eur}},
+		"balances":       []map[string]string{{"accountId": card, "balance": "100"}},
+		"icons":          []map[string]string{{"id": card, "icon": "credit_card"}, {"id": cash, "icon": "payments"}},
 	})
 	if status != 200 {
 		t.Fatalf("status %d: %v", status, data)

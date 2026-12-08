@@ -27,6 +27,9 @@ type Repository interface {
 	Deliveries(ctx context.Context, notificationID vo.Id) ([]model.Delivery, error)
 	ClaimDelivery(ctx context.Context, notificationID, destinationID vo.Id, claimID string, now, until time.Time) (bool, error)
 	FinishDelivery(ctx context.Context, d model.Delivery) error
+	// HoldDelivery moves a still-due pending delivery to until and changes
+	// nothing else on it.
+	HoldDelivery(ctx context.Context, notificationID, destinationID vo.Id, now, until time.Time) error
 	// DueDeliveries lists only the given provider's deliveries, so another
 	// provider's rows never fill the batch.
 	DueDeliveries(ctx context.Context, provider string, now time.Time, limit int) ([]model.Delivery, error)
@@ -39,6 +42,9 @@ type Repository interface {
 // removes a destination first skips its pending deliveries.
 type DestinationRepository interface {
 	Destinations(ctx context.Context, userID vo.Id, provider string) ([]model.Destination, error)
+	// DestinationRefs lists the user's destinations of the providers without
+	// decoding their data, so an unreadable row never fails a promotion.
+	DestinationRefs(ctx context.Context, userID vo.Id, providers []string) ([]DestinationRef, error)
 	// Destination answers nil when the id is gone.
 	Destination(ctx context.Context, id vo.Id) (*model.Destination, error)
 	DestinationByAddress(ctx context.Context, provider, senderInstanceID, address string) (*model.Destination, error)
@@ -47,6 +53,37 @@ type DestinationRepository interface {
 	// instance or user), then inserts d, all in one transaction.
 	ConnectDestination(ctx context.Context, d model.Destination, displaced []vo.Id) error
 	RemoveDestination(ctx context.Context, id vo.Id) error
+	// PushDestinationByAddress answers the web push destination of the
+	// endpoint under any sender instance, nil when there is none.
+	PushDestinationByAddress(ctx context.Context, address string) (*model.Destination, error)
+	// InsertDestinationIfAbsent inserts d unless its provider and address
+	// already belong to a destination; inserted is false then.
+	InsertDestinationIfAbsent(ctx context.Context, d model.Destination) (inserted bool, err error)
+	// RemoveDestinationOfUser removes the destination only while it is the
+	// user's and of the provider; any other id touches nothing.
+	RemoveDestinationOfUser(ctx context.Context, userID vo.Id, provider string, id vo.Id) error
+	RemoveDestinationsOfUser(ctx context.Context, userID vo.Id, provider string) error
+	CountDestinations(ctx context.Context, userID vo.Id, provider string) (int, error)
+	// OldestDestinations lists up to n of the user's destinations of the
+	// provider, least recently connected first, leaving out except.
+	OldestDestinations(ctx context.Context, userID vo.Id, provider string, except vo.Id, n int) ([]vo.Id, error)
+	// UpdateDestinationData rewrites the data (and, with a label, the display
+	// name) of the destination from fn's answer to the stored row, as a
+	// compare-and-set retried a few times against a newer value. fn gets a
+	// zero value and corrupt=true for data that does not decode; write=false
+	// writes nothing. updated is false when the row is gone or nothing was
+	// written.
+	UpdateDestinationData(ctx context.Context, id vo.Id, fn func(d model.DestinationData, corrupt bool) (next model.DestinationData, label *string, write bool)) (updated bool, err error)
+	// ListDestinationsByProvider lists every user's destinations of the
+	// provider with their data as stored; a web push row whose data does not
+	// decode is listed Corrupt.
+	ListDestinationsByProvider(ctx context.Context, provider string) ([]StoredDestination, error)
+	// StoredDestination answers nil when the id is gone.
+	StoredDestination(ctx context.Context, id vo.Id) (*StoredDestination, error)
+	// DeleteDestinationIfData skips the destination's pending deliveries and
+	// deletes it only while its data is still rawData; otherwise both are
+	// rolled back and deleted is false.
+	DeleteDestinationIfData(ctx context.Context, id vo.Id, rawData string) (deleted bool, err error)
 	// PutVerification replaces the user's verification of the same provider
 	// and stage only.
 	PutVerification(ctx context.Context, v model.Verification) error
@@ -63,6 +100,18 @@ type DestinationRepository interface {
 	RevokeUser(ctx context.Context, userID vo.Id) error
 }
 
+// StoredDestination carries the data column as stored, for a delete
+// conditioned on it.
+type StoredDestination struct {
+	model.Destination
+	RawData string
+}
+
+type DestinationRef struct {
+	ID       vo.Id
+	Provider string
+}
+
 type Lease interface {
 	Acquire(ctx context.Context, owner string, now time.Time) (generation int64, ok bool, err error)
 	Renew(ctx context.Context, owner string, generation int64, now time.Time) (bool, error)
@@ -71,6 +120,13 @@ type Lease interface {
 	// Fence runs inside the caller's write transaction and holds the lease row
 	// until COMMIT, so a takeover cannot land between the check and the writes.
 	Fence(ctx context.Context, owner string, generation int64, now time.Time) error
+}
+
+// LeaseHold is the lease this process holds: Fence checks it inside a write
+// transaction, Generation tells outcomes produced under it from older ones.
+type LeaseHold struct {
+	Generation int64
+	Fence      func(context.Context) error
 }
 
 var ErrLeaseLost = errors.New("notification worker lease lost")

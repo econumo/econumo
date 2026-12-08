@@ -97,7 +97,7 @@ export function ImportsDataPage() {
       backTo={RouterPage.SETTINGS}
     >
       <div className="mx-auto flex w-full max-w-xl flex-col gap-2">
-        <ActionRow label={t('settings.import_csv.menu_item')} onClick={() => setImportOpen(true)} disabled={!online} />
+        <ActionRow label={t('settings.import_file.menu_item')} onClick={() => setImportOpen(true)} disabled={!online} />
         <ActionRow label={t('settings.export_csv.menu_item')} onClick={() => setExportOpen(true)} disabled={!online} />
         <TransactionImportRows />
       </div>

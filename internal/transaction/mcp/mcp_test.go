@@ -3,6 +3,7 @@ package mcp_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -15,7 +16,6 @@ import (
 	connectionrepo "github.com/econumo/econumo/internal/connection/repo"
 	currencyrepo "github.com/econumo/econumo/internal/currency/repo"
 	"github.com/econumo/econumo/internal/infra/clock"
-	operationrepo "github.com/econumo/econumo/internal/infra/operation"
 	applabel "github.com/econumo/econumo/internal/label"
 	labelrepo "github.com/econumo/econumo/internal/label/repo"
 	apppayee "github.com/econumo/econumo/internal/payee"
@@ -43,7 +43,7 @@ func newTransactionService(t *testing.T, db *dbtest.DB) *apptransaction.Service 
 		accountrepo.NewRepo(db.Engine, txm), accountrepo.NewFolderRepo(db.Engine, txm),
 		accountrepo.NewAccessRepo(db.Engine, txm),
 		server.NewAccountCurrencyLookup(curLookup), server.NewUserOwnerLookup(userrepo.NewRepo(db.Engine, txm)),
-		accessResolver, txm, operationrepo.NewGuard(db.Engine, txm), clock.New(),
+		accessResolver, txm, clock.New(),
 	)
 	txRepo := transactionrepo.NewRepo(db.Engine, txm)
 
@@ -52,11 +52,11 @@ func newTransactionService(t *testing.T, db *dbtest.DB) *apptransaction.Service 
 	catRepo := categoryrepo.NewRepo(db.Engine, txm)
 	tgRepo := tagrepo.NewRepo(db.Engine, txm)
 	pyRepo := payeerepo.NewRepo(db.Engine, txm)
-	catSvc := appcategory.NewService(catRepo, txm, catRepo, clock.New(), categoryrepo.NewReadRepo(db.Engine, txm), accessResolver, wiring.BudgetMerger(db.Engine, txm, clock.New()))
-	tgSvc := apptag.NewService(tgRepo, txm, operationrepo.NewGuard(db.Engine, txm), clock.New(), tagrepo.NewReadRepo(db.Engine, txm), accessResolver, wiring.BudgetMerger(db.Engine, txm, clock.New()))
-	pySvc := apppayee.NewService(pyRepo, txm, operationrepo.NewGuard(db.Engine, txm), clock.New(), payeerepo.NewReadRepo(db.Engine, txm), accessResolver)
+	catSvc := appcategory.NewService(catRepo, txm, clock.New(), categoryrepo.NewReadRepo(db.Engine, txm), accessResolver, wiring.BudgetMerger(db.Engine, txm, clock.New()))
+	tgSvc := apptag.NewService(tgRepo, txm, clock.New(), tagrepo.NewReadRepo(db.Engine, txm), accessResolver, wiring.BudgetMerger(db.Engine, txm, clock.New()))
+	pySvc := apppayee.NewService(pyRepo, txm, clock.New(), payeerepo.NewReadRepo(db.Engine, txm), accessResolver)
 	labelRepo := labelrepo.NewRepo(db.Engine, txm)
-	labelSvc := applabel.NewService(labelRepo, txm, operationrepo.NewGuard(db.Engine, txm), clock.New(), labelrepo.NewReadRepo(db.Engine, txm), accessResolver)
+	labelSvc := applabel.NewService(labelRepo, txm, clock.New(), labelrepo.NewReadRepo(db.Engine, txm), accessResolver)
 	txImport := transactionrepo.NewImportLookup(
 		server.NewTransactionImportAccounts(accSvc, accountrepo.NewRepo(db.Engine, txm), accountrepo.NewFolderRepo(db.Engine, txm), curLookup, "USD"),
 		accessResolver,
@@ -78,7 +78,7 @@ func newTransactionService(t *testing.T, db *dbtest.DB) *apptransaction.Service 
 		server.NewUserOwnerLookup(userrepo.NewRepo(db.Engine, txm)),
 		txExport, txImport, server.NewTransactionLabelOwnership(labelRepo),
 		server.NewTransactionAccountZeroer(accSvc),
-		txm, operationrepo.NewGuard(db.Engine, txm), clock.New(),
+		txm, clock.New(),
 	)
 }
 
@@ -518,7 +518,7 @@ func TestBulkUpdateTransactions_HappyPath(t *testing.T) {
 	if bulkRes.IsError {
 		t.Fatalf("bulk: unexpected error: %#v", bulkRes.Content)
 	}
-	if updated, _ := structured(t, bulkRes)["updated"].(float64); updated != 2 {
+	if updated := fmt.Sprint(structured(t, bulkRes)["updated"]); updated != "2" {
 		t.Fatalf("bulk: updated = %v, want 2", structured(t, bulkRes)["updated"])
 	}
 

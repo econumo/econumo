@@ -151,7 +151,6 @@ func Register(svc *apptransaction.Service) webmcp.Register {
 					labelIDs = *in.LabelIDs
 				}
 				res, err := svc.CreateTransaction(ctx, userID, model.CreateTransactionRequest{
-					Id:                 vo.NewId().String(), // operation id, minted server-side for MCP
 					Type:               typ,
 					Amount:             amount,
 					AccountId:          accountID,

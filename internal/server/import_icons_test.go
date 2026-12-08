@@ -236,6 +236,17 @@ func TestCSVImport_OptedOutUserGetsNoIconReview(t *testing.T) {
 	}
 }
 
+func TestCSVImport_IconsOffLeavesTheCreatedCategoryOnItsPlaceholder(t *testing.T) {
+	e := newOnbEnv(t, stepNow)
+	e.f.Option(e.user, model.OptionAISuggestIcons, ptr("0"))
+	seedIconWorld(e)
+	e.dec.icons = func(string, string) ai.Answer { return pick("shopping_cart") }
+	e.importCSV(iconsCSV)
+	if got := e.icon("categories", e.idByName("categories", "Lebensmittel")); e.dec.calls() != 0 || got != model.ImportCategoryIcon {
+		t.Fatalf("requests = %d, icon %s", e.dec.calls(), got)
+	}
+}
+
 // Opting out between the import and the provider call sends nothing.
 func TestCSVImport_OptOutBeforeTheCallSendsNothing(t *testing.T) {
 	e := newOnbEnv(t, stepNow)

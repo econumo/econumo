@@ -17,7 +17,7 @@ var _ = model.CreateTransactionResult{}
 // CreateTransaction handles POST /api/v1/transaction/create-transaction (auth).
 //
 // @Summary     Create a transaction
-// @Description Creates a transaction (idempotent on the request id) and returns it plus the refreshed account list.
+// @Description Creates a transaction and returns it plus the refreshed account list. A repeated Idempotency-Key answers HTTP 409 with the created transaction id as resourceId.
 // @Tags        Transaction
 // @Accept      json
 // @Produce     json

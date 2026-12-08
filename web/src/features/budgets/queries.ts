@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useTranslation } from 'react-i18next'
 import { hashKey, keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { QueryClient } from '@tanstack/react-query'
-import { v7 as uuidv7 } from 'uuid'
 import { toast } from 'sonner'
 import * as budgetApi from '@/api/budget'
 import type { BudgetCommentDto, BudgetDto, BudgetTransactionListDto, BudgetMetaDto, BudgetPlanDto } from '@/api/dto/budget'
@@ -10,6 +9,7 @@ import type { CurrentUserDto } from '@/api/dto/user'
 import type { Id } from '@/api/types'
 import { isDebtForecastKey, queryKeys, TEN_MINUTES } from '@/app/queryKeys'
 import { apiErrorMessage } from '@/lib/apiError'
+import { classify } from '@/lib/keptKey'
 import { compareNames } from '@/lib/collate'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { applyMove } from '@/lib/ordering'
@@ -771,7 +771,11 @@ export function useCloneBudget() {
   })
 }
 
-type CommentListData = { items: BudgetCommentDto[]; truncated: boolean }
+// A row posted from this device whose create has not answered: it has no server id yet, so it
+// can be neither edited nor deleted.
+export type CommentRow = BudgetCommentDto & { pending?: true }
+
+type CommentListData = { items: CommentRow[]; truncated: boolean }
 
 /** Cache key for one cell's thread: element external id + first-of-month period. */
 export function commentCellKey(elementId: Id, period: string): string {
@@ -809,21 +813,34 @@ function budgetCommentsFilter(budgetId: Id) {
 
 export function useCreateComment(budgetId: Id) {
   const queryClient = useQueryClient()
+  const filter = budgetCommentsFilter(budgetId)
+  const dropPending = (pendingId: string) =>
+    queryClient.setQueriesData<CommentListData>(filter, (data) =>
+      data ? { ...data, items: data.items.filter((c) => c.id !== pendingId) } : data,
+    )
   return useMutation({
-    // `id` is the server's idempotency key: a caller that may resend the same
-    // comment passes one id for every attempt so the server can dedupe it
-    mutationFn: ({ id, ...form }: { id?: Id; elementId: Id; period: string; comment: string }) =>
-      budgetApi.createComment({ id: id ?? uuidv7(), budgetId, ...form }),
+    // A caller that may resend the same comment passes one key for every attempt: a resend
+    // after a lost answer is then answered as a replay (null) instead of storing a second copy.
+    mutationFn: async ({ idempotencyKey, ...form }: { idempotencyKey: string; elementId: Id; period: string; comment: string }): Promise<BudgetCommentDto | null> => {
+      try {
+        return await budgetApi.createComment({ budgetId, ...form }, { idempotencyKey })
+      } catch (err) {
+        if (classify(err) === 'replay') return null
+        throw err
+      }
+    },
     onMutate: async (form) => {
-      const filter = budgetCommentsFilter(budgetId)
+      // a read cancelled here (a replay's read back among them) is started again once this post settles
+      const interrupted = queryClient.isFetching(filter) > 0
       await queryClient.cancelQueries(filter)
-      const previous = queryClient.getQueriesData<CommentListData>(filter)
       // a cache peek, never a fetch: subscribing via useUserData() here would pull in
       // getUserData's side effect of probing get-identity-list on every comment created
       const user = queryClient.getQueryData<CurrentUserDto>(queryKeys.user)
       const now = new Date().toISOString().slice(0, 19).replace('T', ' ')
-      const optimistic: BudgetCommentDto = {
-        id: form.id ?? uuidv7(),
+      const pendingId = `pending:${form.idempotencyKey}`
+      const optimistic: CommentRow = {
+        id: pendingId,
+        pending: true,
         elementId: form.elementId,
         period: form.period,
         comment: form.comment,
@@ -832,19 +849,41 @@ export function useCreateComment(budgetId: Id) {
         updatedAt: now,
       }
       queryClient.setQueriesData<CommentListData>(filter, (data) =>
-        data ? { ...data, items: [...data.items, optimistic] } : data,
+        data ? { ...data, items: [...data.items.filter((c) => c.id !== pendingId), optimistic] } : data,
       )
-      return { previous }
+      return { pendingId, interrupted }
+    },
+    // A read started while this post waited (another comment's edit refetches the thread) may
+    // land after the row was put in and drop it, so it is read again.
+    onSettled: (item, _err, _form, context) => {
+      const raced = item !== null && item !== undefined && queryClient.isFetching(filter) > 0
+      if (context?.interrupted || raced) void queryClient.invalidateQueries(filter)
     },
     onError: (err, _form, context) => {
-      for (const [key, data] of context?.previous ?? []) {
-        queryClient.setQueryData(key, data)
-      }
+      if (context) dropPending(context.pendingId)
       toast.error(apiErrorMessage(err), { id: 'budget-comment-error' })
     },
-    onSuccess: () => {
+    onSuccess: (item, _form, context) => {
       trackEvent(METRICS.BUDGET_CREATE_COMMENT)
-      void queryClient.invalidateQueries({ queryKey: queryKeys.budgetComments })
+      if (item === null) {
+        // An earlier attempt stored it: the thread read back holds it, under its server id. A
+        // read cancelled by another post, or failed, must not leave this row waiting for good.
+        // Dropping it writes the windows that were not refetched (inactive ones) as fresh, so
+        // they are marked stale again without a fetch.
+        void queryClient.invalidateQueries(filter).finally(() => {
+          dropPending(context.pendingId)
+          void queryClient.invalidateQueries({ ...filter, refetchType: 'none' })
+        })
+        return
+      }
+      // only this post's row: a refetch would drop the rows of posts still waiting
+      queryClient.setQueriesData<CommentListData>(filter, (data) => {
+        if (!data) return data
+        const rest = data.items.filter((c) => c.id !== item.id)
+        const at = rest.findIndex((c) => c.id === context.pendingId)
+        if (at === -1) return { ...data, items: [...rest, item] }
+        return { ...data, items: rest.map((c, i) => (i === at ? item : c)) }
+      })
     },
   })
 }

@@ -9,7 +9,6 @@ import (
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/activity"
 	"github.com/econumo/econumo/internal/shared/reqctx"
-	"github.com/econumo/econumo/internal/shared/vo"
 	apptag "github.com/econumo/econumo/internal/tag"
 	webmcp "github.com/econumo/econumo/internal/web/mcp"
 )
@@ -71,7 +70,6 @@ func Register(read *apptag.ReadService, write *apptag.Service) webmcp.Register {
 					return nil, model.CreateTagResult{}, err
 				}
 				res, err := write.CreateTag(ctx, userID, model.CreateTagRequest{
-					Id:   vo.NewId().String(), // operation id, minted server-side for MCP
 					Name: in.Name,
 				})
 				if err != nil {

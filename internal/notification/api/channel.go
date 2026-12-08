@@ -77,7 +77,7 @@ func (h *Handlers) CancelChannelLink(w http.ResponseWriter, r *http.Request) {
 // It documents no 402: the route is on the read-only allowlist.
 //
 // @Summary     Disconnect a notification channel
-// @Description Removes the caller's destinations of the provider and skips their unsent messages. Works even when the installation no longer offers the provider, so a link can always be revoked.
+// @Description Removes the caller's destinations of the provider (webpush: every push device of the caller) and skips their unsent messages. Works even when the installation no longer offers the provider, so a link can always be revoked.
 // @Tags        Notification
 // @Accept      json
 // @Produce     json

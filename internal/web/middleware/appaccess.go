@@ -212,7 +212,10 @@ var AppAccessRoutes = map[string]AppRoute{
 	"POST /api/v1/import/accept-suggestion":          writes(activity.SubjectImportSuggestion, activity.VerbAccepted),
 	"POST /api/v1/import/dismiss-suggestion":         writes(activity.SubjectImportSuggestion, activity.VerbDismissed),
 	// Judgement call: it spends the user's AI allowance. When unsure, deny.
-	"POST /api/v1/import/suggest-match-text":        denied,
+	"POST /api/v1/import/suggest-match-text": denied,
+	// Judgement call: with the caller's AI switch on, it spends the user's AI
+	// allowance. When unsure, deny.
+	"POST /api/v1/import/classify-rows":             denied,
 	"POST /api/v1/import/ingest-apple-wallet-event": denied,
 	// Import credentials: the bridge URL or its key travels in these requests.
 	"POST /api/v1/import/claim-setup-token":      denied,
@@ -231,12 +234,15 @@ var AppAccessRoutes = map[string]AppRoute{
 	"POST /api/v1/label/sort-label-list": writes(activity.SubjectLabel, activity.VerbReordered),
 	"GET /api/v1/label/get-label-list":   reads(activity.SubjectLabel),
 
-	"GET /api/v1/notification/get-settings":          denied,
-	"POST /api/v1/notification/update-settings":      denied,
-	"POST /api/v1/notification/start-channel-link":   denied,
-	"POST /api/v1/notification/confirm-channel-link": denied,
-	"POST /api/v1/notification/cancel-channel-link":  denied,
-	"POST /api/v1/notification/disconnect-channel":   denied,
+	"GET /api/v1/notification/get-settings":            denied,
+	"POST /api/v1/notification/update-settings":        denied,
+	"POST /api/v1/notification/start-channel-link":     denied,
+	"POST /api/v1/notification/confirm-channel-link":   denied,
+	"POST /api/v1/notification/cancel-channel-link":    denied,
+	"POST /api/v1/notification/disconnect-channel":     denied,
+	"POST /api/v1/notification/add-channel-device":     denied,
+	"POST /api/v1/notification/remove-channel-device":  denied,
+	"POST /api/v1/notification/send-test-notification": denied,
 	// Reading Inbox warnings is user data, not a notification setting.
 	"GET /api/v1/notification/get-notification-list": reads(activity.SubjectNotification),
 	// Every ReadonlyAllowedPaths route is app-denied.
@@ -305,6 +311,9 @@ var AppAccessRoutes = map[string]AppRoute{
 	"POST /api/v1/transaction/import-transaction-list": writes(activity.SubjectTransaction, activity.VerbImported),
 	// Judgement call: it spends the user's AI allowance. When unsure, deny.
 	"GET /api/v1/transaction/suggest-import-columns": denied,
+	// It sends the whole uploaded file to the AI provider, which the user asks
+	// for in Econumo itself.
+	"POST /api/v1/transaction/read-statement": denied,
 
 	"POST /api/v1/user/login-user":               denied,
 	"POST /api/v1/user/register-user":            denied,

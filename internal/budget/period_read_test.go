@@ -15,7 +15,6 @@ import (
 	connectionrepo "github.com/econumo/econumo/internal/connection/repo"
 	domcurrency "github.com/econumo/econumo/internal/currency"
 	currencyrepo "github.com/econumo/econumo/internal/currency/repo"
-	operationrepo "github.com/econumo/econumo/internal/infra/operation"
 	"github.com/econumo/econumo/internal/model"
 	payeerepo "github.com/econumo/econumo/internal/payee/repo"
 	"github.com/econumo/econumo/internal/server"
@@ -105,7 +104,6 @@ func newPeriodService(tdb *dbtest.DB, clk fixedClock, rates *currencyrepo.RatePr
 			server.NewBudgetTagMetadataLookup(tagrepo.NewRepo(eng, txm)),
 			server.NewBudgetPayeeMetadataLookup(payeerepo.NewRepo(eng, txm))),
 		connectionrepo.NewAccountAccessResolver(connectionrepo.NewRepo(eng, txm)),
-		operationrepo.NewGuard(eng, txm),
 		txm, clk,
 	)
 }
@@ -368,7 +366,7 @@ func TestCommentListShiftedDefaultPeriod(t *testing.T) {
 	ctx := context.Background()
 	for _, period := range []string{"2026-09-01", "2026-10-01"} {
 		if _, err := h.svc.CreateComment(ctx, h.owner, model.CreateCommentRequest{
-			Id: vo.NewId().String(), BudgetId: h.budgetID, ElementId: h.category, Period: period, Comment: period,
+			BudgetId: h.budgetID, ElementId: h.category, Period: period, Comment: period,
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -443,7 +441,7 @@ func (h *periodHarness) setLimit(budgetID, period, amount string) {
 func (h *periodHarness) comment(budgetID, period, text string) {
 	h.t.Helper()
 	if _, err := h.svc.CreateComment(context.Background(), h.owner, model.CreateCommentRequest{
-		Id: vo.NewId().String(), BudgetId: budgetID, ElementId: h.category, Period: period, Comment: text,
+		BudgetId: budgetID, ElementId: h.category, Period: period, Comment: text,
 	}); err != nil {
 		h.t.Fatalf("comment on %s: %v", period, err)
 	}

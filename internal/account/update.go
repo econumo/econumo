@@ -17,7 +17,7 @@ import (
 // reconciles its balance. If the current computed balance differs from the
 // requested one, it writes a correction transaction of (actualBalance -
 // requestedBalance) dated at the request's updatedAt, and returns it; otherwise
-// transaction is null.
+// transaction is null. Kind and limit change only when the request carries them.
 func (s *Service) UpdateAccount(ctx context.Context, userID vo.Id, req model.UpdateAccountRequest) (*model.UpdateAccountResult, error) {
 	id, err := vo.ParseId(req.Id)
 	if err != nil {
@@ -67,11 +67,22 @@ func (s *Service) UpdateAccount(ctx context.Context, userID vo.Id, req model.Upd
 				return cerr
 			}
 		}
+		kind, limit, kerr := resolveKind(acct, req.Kind, req.NegativeLimit)
+		if kerr != nil {
+			return kerr
+		}
 		now := s.clock.Now()
 		acct.UpdateName(name, now)
 		acct.UpdateIcon(icon, now)
 		if currencyID != nil {
 			acct.UpdateCurrency(*currencyID, now)
+		}
+		// Save never writes kind or limit on an existing row, so an update that
+		// leaves them alone cannot overwrite another request's change.
+		if acct.SetKind(kind, limit, now) {
+			if serr := s.accounts.SaveKind(ctx, acct); serr != nil {
+				return serr
+			}
 		}
 		if serr := s.accounts.Save(ctx, acct); serr != nil {
 			return serr
@@ -128,7 +139,12 @@ func (s *Service) UpdateAccount(ctx context.Context, userID vo.Id, req model.Upd
 				Date:               updatedAt.Format(datetime.Layout),
 			}
 		}
-		updated = acct
+		// The response shows the committed row, not this request's copy.
+		fresh, rerr := s.accounts.GetByID(ctx, id)
+		if rerr != nil {
+			return rerr
+		}
+		updated = fresh
 		return nil
 	}); err != nil {
 		return nil, err

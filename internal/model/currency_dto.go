@@ -131,10 +131,7 @@ type GetCurrencyRateListResult struct {
 	Items []CurrencyRateResult `json:"items"`
 }
 
-// create-currency. Id is the client-generated operation id (idempotency key);
-// the entity gets a fresh server id.
 type CreateCurrencyRequest struct {
-	Id             string  `json:"id"`
 	Code           string  `json:"code"`
 	Name           string  `json:"name"`
 	Symbol         *string `json:"symbol"`
@@ -144,9 +141,6 @@ type CreateCurrencyRequest struct {
 
 func (r CreateCurrencyRequest) Validate() error {
 	var fields []errs.FieldError
-	if strings.TrimSpace(r.Id) == "" {
-		fields = append(fields, errs.FieldError{Key: "id", Message: "This value should not be blank.", Code: errs.CodeIsBlank})
-	}
 	if strings.TrimSpace(r.Code) == "" {
 		fields = append(fields, errs.FieldError{Key: "code", Message: "This value should not be blank.", Code: errs.CodeIsBlank})
 	}

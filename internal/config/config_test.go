@@ -2,6 +2,10 @@ package config
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"encoding/base64"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -974,6 +978,29 @@ func TestLoad_AIDSN(t *testing.T) {
 	}
 }
 
+func TestConfig_AIStatementsEnabled(t *testing.T) {
+	for dsn, want := range map[string]bool{
+		"openrouter://k@openrouter.ai?model=m":          true,
+		"econumo://billing.econumo.com?model=m":         true,
+		"openai://k@api.openai.com?model=m":             false,
+		"anthropic://k@api.anthropic.com?model=m":       false,
+		"openrouter://k@openrouter.ai?decision_model=d": false,
+		"": false,
+	} {
+		t.Setenv("DATABASE_URL", "sqlite:///tmp/x.sqlite")
+		t.Setenv("ECONUMO_ADMIN_PORT", "9090")
+		t.Setenv("ECONUMO_ADMIN_TOKEN", "0123456789abcdef0123456789abcdef")
+		t.Setenv("ECONUMO_AI_DSN", dsn)
+		c, err := Load()
+		if err != nil {
+			t.Fatalf("%q: %v", dsn, err)
+		}
+		if c.AIStatementsEnabled != want {
+			t.Errorf("%q: AIStatementsEnabled = %v, want %v", dsn, c.AIStatementsEnabled, want)
+		}
+	}
+}
+
 func TestLoad_AIFlags(t *testing.T) {
 	t.Setenv("DATABASE_URL", "sqlite:///tmp/x.sqlite")
 	t.Setenv("ECONUMO_AI_DSN", "openrouter://k@openrouter.ai?decision_model=d")
@@ -1238,51 +1265,127 @@ func TestLoad_Affiliates(t *testing.T) {
 	}
 }
 
-func TestLoad_NotifyURL(t *testing.T) {
+func TestLoad_NotifyTelegramToken(t *testing.T) {
 	t.Setenv("DATABASE_URL", "sqlite:///tmp/x.sqlite")
-	for _, tc := range []struct {
-		name, value string
-		want        Notify
-		wantErr     string
-	}{
-		{name: "unset", value: ""},
-		{name: "blank", value: "  "},
-		{name: "telegram", value: "telegram://123:SENTINEL-_X@telegram", want: Notify{Provider: NotifyTelegram, TelegramToken: "123:SENTINEL-_X"}},
-		{name: "telegram trailing slash", value: "telegram://123:SENTINELX@telegram/", want: Notify{Provider: NotifyTelegram, TelegramToken: "123:SENTINELX"}},
-		{name: "bad token", value: "telegram://SENTINELSECRET@telegram", wantErr: "malformed bot token"},
-		{name: "bad token chars", value: "telegram://123:SENTINEL.SECRET@telegram", wantErr: "malformed bot token"},
-		{name: "missing token", value: "telegram://telegram", wantErr: "bot token is missing"},
-		{name: "chats", value: "telegram://123:SENTINELSECRET@telegram?chats=SENTINELCHAT", wantErr: "chats is not supported"},
-		{name: "unknown param", value: "telegram://123:SENTINELSECRET@telegram?SENTINELKEY=SENTINELVAL", wantErr: "unknown parameter"},
-		{name: "other host", value: "telegram://123:SENTINELSECRET@SENTINELHOST", wantErr: "expected telegram://"},
-		{name: "path", value: "telegram://123:SENTINELSECRET@telegram/SENTINELPATH", wantErr: "expected telegram://"},
-		{name: "unknown scheme", value: "smtp://user:SENTINELSECRET@mail.example", wantErr: `unsupported notification channel "smtp"`},
-		{name: "bare token", value: "123:SENTINELSECRET", wantErr: "not a valid URL"},
-		{name: "malformed", value: "telegram://123:SENTINELSECRET@telegram/%zz", wantErr: "not a valid URL"},
-		{name: "no scheme", value: "//123:SENTINELSECRET@telegram", wantErr: "scheme is missing"},
+	t.Setenv("ECONUMO_NOTIFY_TELEGRAM_TOKEN", "123:abc_DEF")
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Notify.TelegramToken != "123:abc_DEF" || !c.Notify.Telegram() || c.Notify.WebPush() {
+		t.Fatalf("Notify = %+v", c.Notify)
+	}
+	for _, bad := range []string{"abc", "123:", "SENTINEL.SECRET"} {
+		t.Setenv("ECONUMO_NOTIFY_TELEGRAM_TOKEN", bad)
+		_, err := Load()
+		if err == nil {
+			t.Fatalf("%q accepted", bad)
+		}
+		if !strings.Contains(err.Error(), "ECONUMO_NOTIFY_TELEGRAM_TOKEN") || strings.Contains(err.Error(), bad) {
+			t.Fatalf("error = %q", err)
+		}
+	}
+}
+
+func TestLoad_NotifyURLRemoved(t *testing.T) {
+	t.Setenv("DATABASE_URL", "sqlite:///tmp/x.sqlite")
+	t.Setenv("ECONUMO_NOTIFY_URL", "telegram://1:x@telegram")
+	_, err := Load()
+	if err == nil || err.Error() != "ECONUMO_NOTIFY_URL was replaced by ECONUMO_NOTIFY_TELEGRAM_TOKEN" {
+		t.Fatalf("error = %v", err)
+	}
+	t.Setenv("ECONUMO_NOTIFY_URL", "")
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Notify.Telegram() || c.Notify.WebPush() {
+		t.Fatalf("Notify = %+v", c.Notify)
+	}
+}
+
+func testWebPushKey(t *testing.T) (string, *ecdsa.PrivateKey) {
+	t.Helper()
+	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := make([]byte, 32)
+	k.D.FillBytes(b)
+	return base64.RawURLEncoding.EncodeToString(b), k
+}
+
+func TestLoad_NotifyWebPushKey(t *testing.T) {
+	t.Setenv("DATABASE_URL", "sqlite:///tmp/x.sqlite")
+	raw, k := testWebPushKey(t)
+	t.Setenv("ECONUMO_NOTIFY_WEBPUSH_KEY", raw)
+	t.Setenv("ECONUMO_URL", "https://app.example.test")
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.Notify.WebPush() || c.Notify.WebPushKey.X.Cmp(k.X) != 0 || c.Notify.WebPushKey.Y.Cmp(k.Y) != 0 {
+		t.Fatal("public point does not match")
+	}
+	t.Setenv("ECONUMO_URL", "https://app.example.test/")
+	if _, err := Load(); err != nil {
+		t.Fatalf("trailing slash: %v", err)
+	}
+	t.Setenv("ECONUMO_NOTIFY_WEBPUSH_KEY", raw+"=")
+	if _, err := Load(); err != nil {
+		t.Fatalf("padded: %v", err)
+	}
+	t.Setenv("ECONUMO_NOTIFY_WEBPUSH_KEY", raw)
+
+	for _, u := range []string{"", "http://x", "https://u:p@x", "https://x/app", "https://x?q=1", "::bad"} {
+		t.Setenv("ECONUMO_URL", u)
+		_, err := Load()
+		if err == nil {
+			t.Fatalf("ECONUMO_URL=%q accepted", u)
+		}
+		if !strings.Contains(err.Error(), "ECONUMO_NOTIFY_WEBPUSH_KEY") || !strings.Contains(err.Error(), "ECONUMO_URL") {
+			t.Fatalf("ECONUMO_URL=%q: error = %q", u, err)
+		}
+	}
+
+	t.Setenv("ECONUMO_URL", "https://app.example.test")
+	for _, bad := range []string{"zz", base64.RawURLEncoding.EncodeToString(make([]byte, 31)), base64.RawURLEncoding.EncodeToString(make([]byte, 32))} {
+		t.Setenv("ECONUMO_NOTIFY_WEBPUSH_KEY", bad)
+		_, err := Load()
+		if err == nil {
+			t.Fatalf("key %q accepted", bad)
+		}
+		if !strings.Contains(err.Error(), "ECONUMO_NOTIFY_WEBPUSH_KEY") || strings.Contains(err.Error(), bad) {
+			t.Fatalf("error = %q", err)
+		}
+	}
+}
+
+// Desktop mode ignores the web push key, so neither the key nor its https
+// origin rule fails the boot there; a leftover ECONUMO_NOTIFY_URL still does.
+func TestLoad_DesktopIgnoresWebPushKey(t *testing.T) {
+	t.Setenv("DATABASE_URL", "sqlite:///tmp/x.sqlite")
+	t.Setenv("ECONUMO_MODE", "desktop")
+	raw, _ := testWebPushKey(t)
+	for _, tc := range []struct{ key, appURL string }{
+		{raw, ""},
+		{raw, "http://localhost:8181"},
+		{"zz", ""},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv("ECONUMO_NOTIFY_URL", tc.value)
-			c, err := Load()
-			if tc.wantErr == "" {
-				if err != nil {
-					t.Fatalf("Load: %v", err)
-				}
-				if c.Notify != tc.want {
-					t.Fatalf("Notify = %+v, want %+v", c.Notify, tc.want)
-				}
-				return
-			}
-			if err == nil {
-				t.Fatal("accepted")
-			}
-			if !strings.Contains(err.Error(), "ECONUMO_NOTIFY_URL") || !strings.Contains(err.Error(), tc.wantErr) {
-				t.Fatalf("error = %q, want it to name the variable and %q", err, tc.wantErr)
-			}
-			if strings.Contains(err.Error(), "SENTINEL") || strings.Contains(err.Error(), "123") {
-				t.Fatalf("error leaks the value: %v", err)
-			}
-		})
+		t.Setenv("ECONUMO_NOTIFY_WEBPUSH_KEY", tc.key)
+		t.Setenv("ECONUMO_URL", tc.appURL)
+		c, err := Load()
+		if err != nil {
+			t.Fatalf("key %q, ECONUMO_URL=%q: %v", tc.key, tc.appURL, err)
+		}
+		if c.Notify.WebPush() || c.Notify.WebPushKey != nil {
+			t.Fatalf("key %q, ECONUMO_URL=%q: web push kept in desktop mode", tc.key, tc.appURL)
+		}
+	}
+
+	t.Setenv("ECONUMO_NOTIFY_URL", "https://notify.example.test")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "ECONUMO_NOTIFY_TELEGRAM_TOKEN") {
+		t.Fatalf("leftover ECONUMO_NOTIFY_URL in desktop mode: err = %v", err)
 	}
 }
 

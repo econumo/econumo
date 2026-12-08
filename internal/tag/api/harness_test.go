@@ -14,7 +14,6 @@ import (
 
 	"github.com/econumo/econumo/internal/config"
 	connectionrepo "github.com/econumo/econumo/internal/connection/repo"
-	operationrepo "github.com/econumo/econumo/internal/infra/operation"
 	apptag "github.com/econumo/econumo/internal/tag"
 	handlertag "github.com/econumo/econumo/internal/tag/api"
 	tagrepo "github.com/econumo/econumo/internal/tag/repo"
@@ -64,11 +63,10 @@ func newHarness(t *testing.T) *harness {
 
 	repo := tagrepo.NewSQLiteRepo(txm)
 	readRepo := tagrepo.NewReadRepo("sqlite", txm)
-	opGuard := operationrepo.NewGuard("sqlite", txm)
 
 	cfg := config.Config{CORSAllowedOrigins: []string{"*"}}
 	accountAccess := connectionrepo.NewAccountAccessResolver(connectionrepo.NewRepo("sqlite", txm))
-	svc := apptag.NewService(repo, txm, opGuard, clk, readRepo, accountAccess, wiring.BudgetMerger("sqlite", txm, clk))
+	svc := apptag.NewService(repo, txm, clk, readRepo, accountAccess, wiring.BudgetMerger("sqlite", txm, clk))
 	readSvc := apptag.NewReadService(readRepo)
 	handlers := handlertag.NewHandlers(svc, readSvc)
 

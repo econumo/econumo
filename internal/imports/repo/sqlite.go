@@ -111,6 +111,11 @@ func (sqliteQuerier) GetImportTransactionLinkByID(ctx context.Context, db backen
 	return sqlitegen.New(db).GetImportTransactionLinkByID(ctx, id)
 }
 
+func (sqliteQuerier) LockImportLink(ctx context.Context, db backend.DBTX, id string) error {
+	_, err := sqlitegen.New(db).LockImportLink(ctx, id)
+	return err
+}
+
 func (sqliteQuerier) UpdateImportTransactionLink(ctx context.Context, db backend.DBTX, p updateLinkParams) error {
 	return sqlitegen.New(db).UpdateImportTransactionLink(ctx, p)
 }

@@ -15,6 +15,8 @@ import { METRICS, trackEvent } from '@/lib/metrics'
 import { queryClient } from '@/app/queryClient'
 import { setLauncherOverride, useLauncherOverrides } from '@/features/apps/launcherStore'
 import { LogoutPage } from './LogoutPage'
+import { signOutPush, signOutPushLocal } from '@/features/notifications/push/operations'
+import { writePushState } from '@/features/notifications/push/store'
 
 // Tracks real call order (not just "was called") so a refactor that moves
 // resetAnalyticsIdentity relative to the logout event or the token removal
@@ -62,6 +64,11 @@ vi.mock('@/app/routerRef', async (importOriginal) => {
   }
 })
 
+vi.mock('@/features/notifications/push/operations', () => ({
+  signOutPush: vi.fn(async () => ['h1']),
+  signOutPushLocal: vi.fn(async () => {}),
+}))
+
 const assign = vi.fn()
 
 function renderPage(state?: unknown) {
@@ -76,6 +83,58 @@ beforeEach(() => {
   order.length = 0
   assign.mockClear()
   vi.mocked(navigateTo).mockClear()
+})
+
+it('cleans push up before logout with the captured user and token, and again after the token is gone', async () => {
+  const calls: string[] = []
+  vi.mocked(signOutPush).mockImplementation(async (ctx) => {
+    calls.push(['signOutPush', ctx.userId, ctx.token, localStorage.getItem('token')].join(':'))
+    return ['h1']
+  })
+  vi.mocked(signOutPushLocal).mockImplementation(async (userId, hashes) => {
+    calls.push(['local', userId, hashes.join(), localStorage.getItem('token')].join(':'))
+  })
+  server.use(http.post('*/api/v1/user/logout-user', () => {
+    calls.push('logout')
+    return HttpResponse.json({ success: true, message: '', data: {} })
+  }))
+  setToken('tok', 'u1')
+  renderPage()
+  await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login'))
+  expect(calls).toEqual(['signOutPush:u1:tok:tok', 'logout', 'local:u1:h1:'])
+})
+
+it('a dead session: a 401 on the push removal does not hijack the sign-out', async () => {
+  const actual = await vi.importActual<typeof import('@/features/notifications/push/operations')>('@/features/notifications/push/operations')
+  vi.mocked(signOutPush).mockImplementationOnce((ctx) => actual.signOutPush(ctx))
+  const removes: string[] = []
+  const dead = () => HttpResponse.json({ success: false, message: 'Invalid access token', code: 0, errors: {} }, { status: 401 })
+  server.use(
+    http.post('*/api/v1/notification/remove-channel-device', async ({ request }) => {
+      removes.push(((await request.json()) as { deviceId: string }).deviceId)
+      return dead()
+    }),
+    http.post('*/api/v1/user/logout-user', dead),
+  )
+  setToken('tok', 'u1')
+  writePushState('u1', { remembered: { deviceId: 'd1', endpointHash: 'h1' } })
+  renderPage()
+  await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login'))
+  expect(removes).toEqual(['d1'])
+  expect(navigateTo).not.toHaveBeenCalled()
+  expect(order).toEqual(['trackEvent', 'resetAnalyticsIdentity', 'removeToken'])
+  expect(localStorage.getItem('token')).toBeNull()
+})
+
+it('still logs out when the push cleanup never answers', async () => {
+  const actual = await vi.importActual<typeof import('@/features/notifications/push/operations')>('@/features/notifications/push/operations')
+  vi.mocked(signOutPush).mockImplementationOnce((ctx) => actual.signOutPush(ctx, 50))
+  vi.mocked(signOutPushLocal).mockImplementationOnce(() => new Promise(() => {}))
+  server.use(http.post('*/api/v1/user/logout-user', () => HttpResponse.json({ success: true, message: '', data: {} })))
+  setToken('tok', 'u1')
+  renderPage()
+  await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/login'), { timeout: 4000 })
+  expect(localStorage.getItem('token')).toBeNull()
 })
 
 it('calls logout, purges the token and redirects to /login', async () => {

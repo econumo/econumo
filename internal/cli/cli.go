@@ -47,6 +47,10 @@ func Run(args []string) int {
 		return 0
 	}
 
+	if name == WebPushKeyCommand {
+		return RunWebPushKey(os.Stdout, os.Stderr)
+	}
+
 	cmds := index(commandList())
 	cmd, ok := cmds[name]
 	if !ok {
@@ -105,7 +109,7 @@ func printUsage(w io.Writer) {
 // summaries. Exported so the binary's top-level usage can list the
 // resource:action commands alongside its own (serve, healthcheck).
 func WriteCommandList(w io.Writer) {
-	cs := commandList()
+	cs := append(commandList(), command{name: WebPushKeyCommand, summary: webPushKeySummary})
 	sort.Slice(cs, func(i, j int) bool { return cs[i].name < cs[j].name })
 	for _, c := range cs {
 		fmt.Fprintf(w, "  %-40s %s\n", c.name, c.summary)

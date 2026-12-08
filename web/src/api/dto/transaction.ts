@@ -23,6 +23,9 @@ export interface CreateTransactionDto {
   date: string
 }
 
+/** A transaction as a nested create sends it: the server mints the id. */
+export type TransactionBodyDto = Omit<CreateTransactionDto, 'id'>
+
 export interface TransactionDto extends CreateTransactionDto {
   author: UserDto
   /** the recurring template this transaction was posted from; null when hand-entered.

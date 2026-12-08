@@ -4,22 +4,13 @@ import (
 	"context"
 
 	"github.com/econumo/econumo/internal/model"
-	"github.com/econumo/econumo/internal/shared/errs"
+	"github.com/econumo/econumo/internal/shared/reqctx"
 	"github.com/econumo/econumo/internal/shared/sortkey"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
-// CreateLabel is idempotent on the request id: inside the tx we Claim the id in
-// operation_requests_ids; a second request with the same id finds the row
-// already present and is rejected ("Operation is locked"). The new label lands
-// at the end of the owner's list.
+// CreateLabel adds a label at the end of the owner's list.
 func (s *Service) CreateLabel(ctx context.Context, userID vo.Id, req model.CreateLabelRequest) (*model.CreateLabelResult, error) {
-	// The request id is the OPERATION id (idempotency key), not the entity id;
-	// the entity gets a fresh UUIDv7.
-	opID, err := vo.ParseId(req.Id)
-	if err != nil {
-		return nil, err
-	}
 	id := vo.NewId()
 	name, err := newLabelName(req.Name)
 	if err != nil {
@@ -45,14 +36,6 @@ func (s *Service) CreateLabel(ctx context.Context, userID vo.Id, req model.Creat
 
 	var created *model.Label
 	if err := s.tx.WithTx(ctx, func(ctx context.Context) error {
-		already, cerr := s.ops.Claim(ctx, opID, s.clock.Now())
-		if cerr != nil {
-			return cerr
-		}
-		if already {
-			return &errs.ValidationError{Msg: "Operation is locked", MsgCode: errs.CodeOperationLocked}
-		}
-
 		if uerr := s.ensureNameUnique(ctx, ownerID, name, vo.Id{}); uerr != nil {
 			return uerr
 		}
@@ -71,9 +54,10 @@ func (s *Service) CreateLabel(ctx context.Context, userID vo.Id, req model.Creat
 		if serr := s.repo.Save(ctx, l); serr != nil {
 			return serr
 		}
-		if merr := s.ops.MarkHandled(ctx, opID, now); merr != nil {
-			return merr
-		}
+		// Pinned because the list read that builds the response runs after the
+		// commit and can still fail; a resend then learns the id from the replay.
+		reqctx.SetIdempotencyResource(ctx, id.String())
+		reqctx.PinIdempotency(ctx)
 		created = l
 		return nil
 	}); err != nil {

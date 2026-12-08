@@ -1,16 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { v7 as uuidv7 } from 'uuid'
 import * as currencyApi from '@/api/currency'
 import type { Id } from '@/api/types'
 import { queryKeys, ONE_DAY } from '@/app/queryKeys'
 import { METRICS, trackEvent } from '@/lib/metrics'
 
-export function useCurrencies() {
-  return useQuery({ queryKey: queryKeys.currencies, queryFn: currencyApi.getCurrencyList, staleTime: ONE_DAY })
+export function useCurrencies(enabled = true) {
+  return useQuery({ queryKey: queryKeys.currencies, queryFn: currencyApi.getCurrencyList, staleTime: ONE_DAY, enabled })
 }
 
-export function useCurrencyRates() {
-  return useQuery({ queryKey: queryKeys.currencyRates, queryFn: currencyApi.getCurrencyRateList, staleTime: ONE_DAY })
+export function useCurrencyRates(enabled = true) {
+  return useQuery({ queryKey: queryKeys.currencyRates, queryFn: currencyApi.getCurrencyRateList, staleTime: ONE_DAY, enabled })
 }
 
 export function useCreateCurrency() {
@@ -18,7 +17,7 @@ export function useCreateCurrency() {
   return useMutation({
     meta: { handlesOwnErrors: true },
     mutationFn: (form: { code: string; name: string; symbol?: string; fractionDigits?: number; rate: string }) =>
-      currencyApi.createCurrency({ id: uuidv7(), ...form }),
+      currencyApi.createCurrency(form),
     onSuccess: () => {
       trackEvent(METRICS.CURRENCY_CREATE)
       void queryClient.invalidateQueries({ queryKey: queryKeys.currencies })

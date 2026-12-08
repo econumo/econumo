@@ -7,7 +7,10 @@ import { clearPendingWrites } from '@/features/pendingWrites/store'
 import { resetAnalyticsIdentity } from '@/lib/analytics'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { clearPersistedQueryCache } from '@/lib/queryPersist'
-import { hasToken, removeToken } from '@/lib/storage'
+import { getSessionUserId, getToken, hasToken, removeToken } from '@/lib/storage'
+import { queryKeys } from '@/app/queryKeys'
+import type { CurrentUserDto } from '@/api/dto/user'
+import { signOutPush, signOutPushLocal } from '@/features/notifications/push/operations'
 import { clearConfig } from '@/features/appLock/config'
 import { hasDesktopProfiles } from '@/lib/desktopKey'
 import { RouterPage } from '@/app/router-pages'
@@ -43,6 +46,10 @@ export function LogoutPage() {
     const run = async () => {
       let logoutUrl = ''
       if (hasToken()) {
+        // before anything is cleared: push cleanup needs both
+        const token = getToken()
+        const userId = getSessionUserId() ?? queryClient.getQueryData<CurrentUserDto>(queryKeys.user)?.id ?? null
+        const hashes = token && userId ? await signOutPush({ userId, token }) : []
         const res = await logout().catch(() => undefined)
         if (res) {
           logoutUrl = res.logoutUrl
@@ -52,6 +59,9 @@ export function LogoutPage() {
         // must run after the logout event above, so it still carries the outgoing identity
         resetAnalyticsIdentity()
         signOutLocally()
+        if (userId) {
+          await Promise.race([signOutPushLocal(userId, hashes), new Promise((resolve) => setTimeout(resolve, 1000))])
+        }
         await clearLocalData()
         // A provider that publishes no end-session endpoint (Google, Apple)
         // yields no url, so the local logout above is the whole exit.

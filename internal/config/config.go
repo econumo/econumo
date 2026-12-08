@@ -87,7 +87,7 @@ type Config struct {
 	Affiliates []model.AffiliateCookie // ECONUMO_AFFILIATES: program:cookie pairs, in priority order; captured on new accounts only together with BillingURL
 	AppURL     string                  // ECONUMO_URL: this instance's public URL; when set, appended as a link to every email
 
-	Notify Notify // ECONUMO_NOTIFY_URL: the one external notification channel; zero = Inbox only
+	Notify Notify // ECONUMO_NOTIFY_TELEGRAM_TOKEN, ECONUMO_NOTIFY_WEBPUSH_KEY; zero = Inbox only
 	// NotifyCheckInterval is ECONUMO_NOTIFY_CHECK_INTERVAL, how often the worker
 	// re-checks every user's accounts; zero (a hand-built Config) means the default.
 	NotifyCheckInterval time.Duration
@@ -150,13 +150,16 @@ type Config struct {
 	AIDSN              string
 	AIEnabled          bool
 	AIDecisionsEnabled bool
-	AIDialect          string // AIDialectOpenRouter | AIDialectEconumo | AIDialectOpenAI | AIDialectAnthropic, from the DSN scheme
-	AIChatURL          string // full completion URL (plain http for loopback hosts or ?insecure=true)
-	AIDecisionsURL     string // full decisions URL; empty for the deprecated schemes
-	AIAPIKey           string
-	AIModel            string
-	AIDecisionModel    string
-	AIJSON             bool // json=: send each call's reply schema (default on for openrouter:// and econumo://)
+	// AIStatementsEnabled: statement files are read with a model through a
+	// dialect that accepts file parts (openrouter://, econumo://).
+	AIStatementsEnabled bool
+	AIDialect           string // AIDialectOpenRouter | AIDialectEconumo | AIDialectOpenAI | AIDialectAnthropic, from the DSN scheme
+	AIChatURL           string // full completion URL (plain http for loopback hosts or ?insecure=true)
+	AIDecisionsURL      string // full decisions URL; empty for the deprecated schemes
+	AIAPIKey            string
+	AIModel             string
+	AIDecisionModel     string
+	AIJSON              bool // json=: send each call's reply schema (default on for openrouter:// and econumo://)
 
 	// HTTP
 	Port               string   // PORT: HTTP listen port ("8181" or ":8181"); required, no default
@@ -251,6 +254,7 @@ func Load() (Config, error) {
 	c.AIDialect, c.AIChatURL, c.AIDecisionsURL = aiDSN.Dialect, aiDSN.ChatURL, aiDSN.DecisionsURL
 	c.AIAPIKey, c.AIModel, c.AIDecisionModel, c.AIJSON = aiDSN.APIKey, aiDSN.Model, aiDSN.DecisionModel, aiDSN.JSONSchema
 	c.AIEnabled, c.AIDecisionsEnabled = c.AIModel != "", c.AIDecisionModel != ""
+	c.AIStatementsEnabled = c.AIEnabled && (c.AIDialect == AIDialectOpenRouter || c.AIDialect == AIDialectEconumo)
 	if c.AIDialect == AIDialectOpenAI || c.AIDialect == AIDialectAnthropic {
 		slog.Warn("ai dsn scheme is deprecated", "scheme", c.AIDialect)
 	}
@@ -398,9 +402,19 @@ func Load() (Config, error) {
 		c.Affiliates = a
 	}
 
+	webPushKey := strings.TrimSpace(os.Getenv("ECONUMO_NOTIFY_WEBPUSH_KEY"))
+	// Desktop mode drops the key, so neither it nor its https origin rule may
+	// fail the boot.
+	if c.Desktop() && webPushKey != "" {
+		slog.Info("webpush key ignored in desktop mode")
+		webPushKey = ""
+	}
 	if v := os.Getenv("ECONUMO_URL"); v != "" {
 		u, err := url.Parse(v)
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			if webPushKey != "" {
+				return Config{}, errors.New("ECONUMO_URL: not an absolute http(s) URL (ECONUMO_NOTIFY_WEBPUSH_KEY needs an https ECONUMO_URL origin)")
+			}
 			return Config{}, errors.New("ECONUMO_URL: not an absolute http(s) URL")
 		}
 		// Unlike ECONUMO_BILLING_URL this carries no signed token, so plain http
@@ -408,11 +422,20 @@ func Load() (Config, error) {
 		c.AppURL = v
 	}
 
-	n, err := parseNotifyURL(os.Getenv("ECONUMO_NOTIFY_URL"))
-	if err != nil {
+	if strings.TrimSpace(os.Getenv("ECONUMO_NOTIFY_URL")) != "" {
+		return Config{}, errors.New("ECONUMO_NOTIFY_URL was replaced by ECONUMO_NOTIFY_TELEGRAM_TOKEN")
+	}
+	if c.Notify.TelegramToken, err = parseNotifyTelegramToken(os.Getenv("ECONUMO_NOTIFY_TELEGRAM_TOKEN")); err != nil {
 		return Config{}, err
 	}
-	c.Notify = n
+	if webPushKey != "" {
+		if c.Notify.WebPushKey, err = ParseWebPushKey(webPushKey); err != nil {
+			return Config{}, err
+		}
+		if !isHTTPSOrigin(c.AppURL) {
+			return Config{}, errors.New("ECONUMO_NOTIFY_WEBPUSH_KEY needs ECONUMO_URL to be an https origin with no path, query or credentials (push endpoints enrol against that origin)")
+		}
+	}
 	if c.NotifyCheckInterval, err = parseNotifyCheckInterval(os.Getenv("ECONUMO_NOTIFY_CHECK_INTERVAL")); err != nil {
 		return Config{}, err
 	}

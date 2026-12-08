@@ -27,7 +27,7 @@ func TestCreateCategory_ReportsOnlyThePlaceholder(t *testing.T) {
 	given := model.PlaceholderIcon
 	var ids []string
 	for _, icon := range []*string{nil, &given, &picked} {
-		res, err := svc.CreateCategory(ctx, vo.MustParseId(owner), model.CreateCategoryRequest{Id: vo.NewId().String(), Name: "Cat " + vo.NewId().String()[:8], Type: "expense", Icon: icon})
+		res, err := svc.CreateCategory(ctx, vo.MustParseId(owner), model.CreateCategoryRequest{Name: "Cat " + vo.NewId().String()[:8], Type: "expense", Icon: icon})
 		if err != nil {
 			t.Fatal(err)
 		}
