@@ -3,6 +3,7 @@ import type { CreateDebtDto, DebtDto, UpdateDebtDto } from '@/api/dto/debt'
 import type { DebtSchedule } from '@/api/dto/debt'
 import type { OpenDebtParams } from '@/app/uiStore'
 import { tryNormalize } from '@/lib/decimal'
+import { canonicalAmountText } from '@/lib/amountText'
 import { moneyFormat, normalizeNumber } from '@/lib/money'
 import type { CurrencyLike } from '@/lib/money'
 import { isNotEmpty } from '@/lib/validation'
@@ -93,27 +94,11 @@ export function initialTermsState(debt: DebtDto): DebtTermsState {
   }
 }
 
-const SPACES = /[\s\u00a0\u202f]/g
-
-/** A typed amount as a plain decimal string, null when it is not one. It reads
-    amounts the way the app shows them ("2,000.50") and the usual variants:
-    spaces group thousands ("2 000"); "." is the decimal mark, and so is a lone
-    "," ("1,5"), unless exactly three digits follow it ("1,200", as shown);
-    with both marks, or several of one, the repeated one groups thousands
-    ("2.000,50", "1,000,000"). */
+/** A typed amount as a plain decimal string, null when it is not one; see
+    canonicalAmountText for how it is read. */
 export function plainAmount(raw: string): string | null {
-  const s = raw.replace(SPACES, '')
-  let canonical: string
-  if (/^-?[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(s)) {
-    canonical = s.replace(/,/g, '')
-  } else if (/^-?\d+([.,]\d+)?$/.test(s)) {
-    canonical = s.replace(',', '.')
-  } else if (/^-?[1-9]\d{0,2}(\.\d{3})+(,\d+)?$/.test(s)) {
-    canonical = s.replace(/\./g, '').replace(',', '.')
-  } else {
-    return null
-  }
-  return tryNormalize(canonical)
+  const canonical = canonicalAmountText(raw)
+  return canonical === null ? null : tryNormalize(canonical)
 }
 
 /** a typed amount as a number, null while it is empty, half-typed or not a number */

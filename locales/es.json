@@ -184,6 +184,20 @@
       },
       "currency": {
         "label": "Moneda"
+      },
+      "kind": {
+        "label": "Tipo",
+        "hint_none": "Elige un tipo para ajustar los avisos de saldo bajo de esta cuenta.",
+        "hint_savings": "Recibirás un aviso cuando los próximos pagos dejen el saldo por debajo de 0."
+      },
+      "limit": {
+        "overdraft": "Límite de descubierto",
+        "credit_limit": "Límite de crédito",
+        "placeholder": "Opcional",
+        "credit_hint": "Sin límite de crédito, los avisos de saldo bajo están desactivados para esta tarjeta.",
+        "credit_hint_set": "Recibirás un aviso cuando los próximos pagos lleven el saldo más allá de este límite.",
+        "overdraft_hint": "Recibirás un aviso cuando los próximos pagos dejen el saldo por debajo de menos este importe. Déjalo vacío para usar 0.",
+        "invalid": "Introduce un número igual o mayor que cero, como 2000."
       }
     },
     "page": {
@@ -265,6 +279,12 @@
           "label": "Icono"
         }
       }
+    },
+    "kind": {
+      "none": "Sin definir",
+      "checking": "Cuenta corriente",
+      "savings": "Cuenta de ahorro",
+      "credit_card": "Tarjeta de crédito"
     }
   },
   "settings": {
@@ -2952,7 +2972,10 @@
       "name_length": "El nombre de la cuenta debe tener entre {min} y {max} caracteres.",
       "list_empty": "La lista de cuentas está vacía.",
       "folder_list_empty": "La lista de carpetas está vacía.",
-      "folder_already_exists": "La carpeta ya existe."
+      "folder_already_exists": "La carpeta ya existe.",
+      "kind_invalid": "Elige un tipo de cuenta de la lista.",
+      "limit_not_allowed": "Este tipo de cuenta no tiene descubierto ni límite de crédito.",
+      "limit_invalid": "Introduce un número igual o mayor que cero, como 2000."
     },
     "budget": {
       "name_length": "El nombre del presupuesto debe tener entre {min} y {max} caracteres.",

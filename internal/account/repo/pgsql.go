@@ -55,6 +55,10 @@ func (pgsqlQuerier) UpsertAccount(ctx context.Context, db backend.DBTX, p upsert
 	return pgsqlgen.New(db).UpsertAccount(ctx, pgsqlgen.UpsertAccountParams(p))
 }
 
+func (pgsqlQuerier) UpdateAccountKind(ctx context.Context, db backend.DBTX, p updateKindP) error {
+	return pgsqlgen.New(db).UpdateAccountKind(ctx, pgsqlgen.UpdateAccountKindParams(p))
+}
+
 func (pgsqlQuerier) GetAccountOption(ctx context.Context, db backend.DBTX, p getOptionP) (optionRow, error) {
 	o, err := pgsqlgen.New(db).GetAccountOption(ctx, pgsqlgen.GetAccountOptionParams(p))
 	return optionRow(o), err

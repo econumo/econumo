@@ -566,6 +566,9 @@ messages (the Telegram message links the Inbox only while that user's Inbox swit
 Telegram linking is a 6-digit code and
 needs a session, not a PAT; credential reclaim and `user:deactivate` unlink it. Readonly
 users keep these settings and warnings.
+The floor is per account kind (`model.AccountKinds()`, spec `2026-12-07-account-kinds-design.md`):
+`none`/`checking` at minus the limit (0 unset), `credit_card` likewise but never warns without
+one, `savings` at 0; the account `type` field is retired (always 0).
 
 ### Transaction import (`internal/imports`)
 

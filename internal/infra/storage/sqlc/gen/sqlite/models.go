@@ -36,6 +36,8 @@ type Account struct {
 	CreatedAt            time.Time
 	UpdatedAt            time.Time
 	TransactionsRevision int64
+	Kind                 string
+	NegativeLimit        *string
 }
 
 type AccountsAccess struct {

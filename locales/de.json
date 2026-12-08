@@ -184,6 +184,20 @@
       },
       "currency": {
         "label": "Währung"
+      },
+      "kind": {
+        "label": "Typ",
+        "hint_none": "Wählen Sie einen Typ, um die Warnungen bei niedrigem Kontostand für dieses Konto anzupassen.",
+        "hint_savings": "Sie werden gewarnt, wenn anstehende Zahlungen den Kontostand unter 0 bringen würden."
+      },
+      "limit": {
+        "overdraft": "Dispolimit",
+        "credit_limit": "Kreditrahmen",
+        "placeholder": "Optional",
+        "credit_hint": "Ohne Kreditrahmen gibt es für diese Karte keine Warnungen bei niedrigem Kontostand.",
+        "credit_hint_set": "Sie werden gewarnt, wenn anstehende Zahlungen den Kontostand über diesen Kreditrahmen hinaus belasten würden.",
+        "overdraft_hint": "Sie werden gewarnt, wenn anstehende Zahlungen den Kontostand unter minus diesen Betrag bringen würden. Lassen Sie das Feld leer, um 0 zu verwenden.",
+        "invalid": "Geben Sie eine Zahl von null oder mehr ein, z. B. 2000."
       }
     },
     "page": {
@@ -265,6 +279,12 @@
           "label": "Symbol"
         }
       }
+    },
+    "kind": {
+      "none": "Nicht festgelegt",
+      "checking": "Girokonto",
+      "savings": "Sparkonto",
+      "credit_card": "Kreditkarte"
     }
   },
   "settings": {
@@ -2952,7 +2972,10 @@
       "name_length": "Der Kontoname muss {min}-{max} Zeichen lang sein",
       "list_empty": "Die Kontenliste ist leer",
       "folder_list_empty": "Die Ordnerliste ist leer",
-      "folder_already_exists": "Der Ordner existiert bereits."
+      "folder_already_exists": "Der Ordner existiert bereits.",
+      "kind_invalid": "Wählen Sie einen Kontotyp aus der Liste.",
+      "limit_not_allowed": "Für diesen Kontotyp gibt es keinen Dispo- oder Kreditrahmen.",
+      "limit_invalid": "Geben Sie eine Zahl von null oder mehr ein, z. B. 2000."
     },
     "budget": {
       "name_length": "Der Budgetname muss {min}-{max} Zeichen lang sein",

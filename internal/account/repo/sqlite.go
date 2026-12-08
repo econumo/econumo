@@ -40,6 +40,10 @@ func (sqliteQuerier) UpsertAccount(ctx context.Context, db backend.DBTX, p upser
 	return sqlitegen.New(db).UpsertAccount(ctx, p)
 }
 
+func (sqliteQuerier) UpdateAccountKind(ctx context.Context, db backend.DBTX, p updateKindP) error {
+	return sqlitegen.New(db).UpdateAccountKind(ctx, p)
+}
+
 func (sqliteQuerier) GetAccountOption(ctx context.Context, db backend.DBTX, p getOptionP) (optionRow, error) {
 	return sqlitegen.New(db).GetAccountOption(ctx, p)
 }
