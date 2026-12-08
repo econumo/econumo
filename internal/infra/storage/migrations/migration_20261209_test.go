@@ -10,6 +10,7 @@ import (
 var appActivityIndexes = []string{
 	"idx_app_activity_occurred",
 	"idx_app_activity_user_client",
+	"idx_app_activity_user_id",
 	"idx_app_activity_user_occurred",
 	"uniq_app_activity_fold_key",
 }

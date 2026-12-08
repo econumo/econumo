@@ -24,5 +24,6 @@ CREATE TABLE app_activity
 );
 CREATE INDEX IDX_app_activity_user_occurred ON app_activity (user_id, occurred_at);
 CREATE INDEX IDX_app_activity_user_client ON app_activity (user_id, client_id, id);
+CREATE INDEX IDX_app_activity_user_id ON app_activity (user_id, id);
 CREATE INDEX IDX_app_activity_occurred ON app_activity (occurred_at);
 CREATE UNIQUE INDEX UNIQ_app_activity_fold_key ON app_activity (fold_key);
