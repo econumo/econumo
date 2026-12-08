@@ -42,7 +42,7 @@ beforeEach(() => {
   window.matchMedia = vi.fn().mockImplementation((q: string) => ({
     matches: compact, media: q, addEventListener: vi.fn(), removeEventListener: vi.fn(),
   }))
-  window.econumoConfig = { APPS: true, MCP_URL: 'https://e.test/mcp' }
+  window.econumoConfig = { APPS: true, MCP_URL: window.location.origin + '/mcp' }
   setToken('t1', 'u1')
   useSidebarStore.setState({ appsOpen: true })
   resetLauncherOverrides()
@@ -74,6 +74,15 @@ test('renders nothing without installed apps or when apps are unavailable', asyn
   const unavailable = renderSidebar()
   await act(async () => {})
   expect(unavailable.container).toBeEmptyDOMElement()
+  expect(getAppList).not.toHaveBeenCalled()
+})
+
+test('renders nothing when the page is opened at an address other than the issuer', async () => {
+  window.econumoConfig = { APPS: true, MCP_URL: 'https://econumo.example.test/mcp' }
+  vi.mocked(getAppList).mockResolvedValue([makeApp({})])
+  const view = renderSidebar()
+  await act(async () => {})
+  expect(view.container).toBeEmptyDOMElement()
   expect(getAppList).not.toHaveBeenCalled()
 })
 

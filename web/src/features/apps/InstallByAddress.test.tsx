@@ -68,7 +68,7 @@ async function previewAddress(address = 'https://notes.test') {
 beforeEach(() => {
   vi.spyOn(document, 'hasFocus').mockReturnValue(true)
   vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
-  window.econumoConfig = { APPS: true, APPS_USER_INSTALL: true, MCP_URL: 'https://e.test/mcp' }
+  window.econumoConfig = { APPS: true, APPS_USER_INSTALL: true, MCP_URL: window.location.origin + '/mcp' }
   setToken('t1', 'u1')
   onlineManager.setOnline(true)
   vi.mocked(previewApp).mockReset().mockResolvedValue(preview)

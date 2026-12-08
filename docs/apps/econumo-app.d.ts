@@ -26,12 +26,17 @@ export interface EconumoTokens {
 }
 
 export interface EconumoFrame {
-  /** Resolves on the first valid init from the shell; never rejects. */
+  /**
+   * Resolves on the first acceptable init from the shell. Rejects with
+   * Error('not_in_econumo') at once outside a frame, and after 10 seconds without one.
+   */
   init: Promise<EconumoInit>
   /**
-   * Waits for init, then makes up to two attempts, each with its own verifier and
-   * timeoutMs (default 5000) to get a code. Rejects with Error('not_approved') or
-   * Error('timeout'). Concurrent calls share one promise; calling again later is safe.
+   * Waits for init, then asks for a code; without one in timeoutMs (default 5000) it
+   * asks once more with a new verifier, keeping the first attempt open, and resolves
+   * with the verifier of whichever attempt is answered. Rejects with
+   * Error('not_approved'), Error('timeout') or init's error. Concurrent calls share
+   * one promise; calling again later is safe.
    */
   authorize(opts?: { timeoutMs?: number }): Promise<EconumoAuthorization>
   route(path: string, opts?: { replace?: boolean }): void
@@ -44,7 +49,7 @@ export interface EconumoFrameOptions {
   window?: Window
   /** When set, an init naming any other issuer is ignored. */
   trustedIssuers?: string[]
-  /** The shell's origin when it differs from the issuer; by default init is accepted only from the issuer's origin. */
+  /** One more origin init is accepted from besides the issuer's own (a development shell, say). */
   shellOrigin?: string
 }
 

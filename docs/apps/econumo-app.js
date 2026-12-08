@@ -3,6 +3,7 @@
 
 const READY_RETRY_MS = 2000
 const CODE_TIMEOUT_MS = 5000
+const INIT_TIMEOUT_MS = 10_000
 const LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '[::1]']
 
 /**
@@ -58,7 +59,9 @@ function readInit(data) {
 }
 
 /**
- * Connects the app's document to the Econumo shell around it.
+ * Connects the app's document to the Econumo shell around it. init rejects
+ * with Error('not_in_econumo') at once outside a frame, and after 10 seconds
+ * without an acceptable init.
  * @param {{ window?: Window, trustedIssuers?: string[], shellOrigin?: string }} [opts]
  * @returns {import('./econumo-app').EconumoFrame}
  */
@@ -66,13 +69,19 @@ export function connectEconumoFrame(opts = {}) {
   const win = opts.window ?? window
   const listeners = { route: new Set(), theme: new Set(), language: new Set() }
   let shellOrigin = null
+  let initSettled = false
   let readyTimer = null
-  let attempt = null
+  let initTimer = null
+  let current = null
   let pending = null
   let resolveInit
-  const init = new Promise((resolve) => {
+  let rejectInit
+  const init = new Promise((resolve, reject) => {
     resolveInit = resolve
+    rejectInit = reject
   })
+  // An app that never reads init must not see an unhandled rejection.
+  init.catch(() => {})
 
   const send = (message) => {
     if (shellOrigin !== null) {
@@ -82,100 +91,142 @@ export function connectEconumoFrame(opts = {}) {
   // ready carries nothing, so it may go out before the shell's origin is known.
   const sendReady = () => win.parent.postMessage({ econumo: 1, type: 'ready' }, '*')
 
+  function giveUpInit() {
+    if (!initSettled) {
+      initSettled = true
+      clearTimeout(readyTimer)
+      clearTimeout(initTimer)
+      rejectInit(new Error('not_in_econumo'))
+    }
+  }
+
   function acceptInit(data, origin) {
     const info = readInit(data)
-    if (info === null || !isCanonicalIssuer(info.issuer)) {
+    if (initSettled || info === null || !isCanonicalIssuer(info.issuer)) {
       return
     }
     if (opts.trustedIssuers && !opts.trustedIssuers.includes(info.issuer)) {
       return
     }
     // Any page that frames the app is its parent and can post an init; only
-    // the instance itself (or the one origin the app was told about) counts.
-    if (origin !== (opts.shellOrigin ?? info.issuer)) {
+    // the instance itself, or the one origin the app was told about, counts.
+    if (origin !== info.issuer && origin !== opts.shellOrigin) {
       return
     }
     shellOrigin = origin
+    initSettled = true
     clearTimeout(readyTimer)
+    clearTimeout(initTimer)
     resolveInit(info)
   }
 
   function onCode(data) {
-    if (attempt === null || data.codeChallenge !== attempt.challenge) {
+    if (current === null || !current.verifiers.has(data.codeChallenge)) {
       return
     }
     if (typeof data.code === 'string' && data.code !== '') {
-      attempt.done(data.code)
+      current.done(data.codeChallenge, data.code)
     } else if (data.error === 'not_approved') {
-      attempt.fail('not_approved')
+      current.fail('not_approved')
     }
   }
 
-  win.addEventListener('message', (event) => {
-    const data = event.data
-    if (event.source !== win.parent || !isRecord(data) || data.econumo !== 1) {
-      return
-    }
-    if (shellOrigin === null) {
-      if (data.type === 'init') {
-        acceptInit(data, event.origin)
-      }
-      return
-    }
-    if (event.origin !== shellOrigin) {
-      return
-    }
-    const emit = (type, value) => listeners[type].forEach((fn) => fn(value))
-    if (data.type === 'code') {
-      onCode(data)
-    } else if (data.type === 'route' && typeof data.path === 'string') {
-      emit('route', data.path)
-    } else if (data.type === 'theme' && (data.theme === 'light' || data.theme === 'dark')) {
-      emit('theme', data.theme)
-    } else if (data.type === 'language' && typeof data.language === 'string') {
-      emit('language', data.language)
-    }
-  })
-
-  // The shell starts over on every load of the frame and drops what was asked
-  // before it, so the first ready waits for this document's own load.
-  const start = () => {
-    sendReady()
-    readyTimer = setTimeout(() => {
-      if (shellOrigin === null) {
-        sendReady()
-      }
-    }, READY_RETRY_MS)
-  }
-  if (win.document.readyState === 'complete') {
-    start()
+  if (win.parent === win) {
+    giveUpInit()
   } else {
-    win.addEventListener('load', start, { once: true })
+    initTimer = setTimeout(giveUpInit, INIT_TIMEOUT_MS)
+    win.addEventListener('message', (event) => {
+      const data = event.data
+      if (event.source !== win.parent || !isRecord(data) || data.econumo !== 1) {
+        return
+      }
+      if (shellOrigin === null) {
+        if (data.type === 'init') {
+          acceptInit(data, event.origin)
+        }
+        return
+      }
+      if (event.origin !== shellOrigin) {
+        return
+      }
+      const emit = (type, value) => listeners[type].forEach((fn) => fn(value))
+      if (data.type === 'code') {
+        onCode(data)
+      } else if (data.type === 'route' && typeof data.path === 'string') {
+        emit('route', data.path)
+      } else if (data.type === 'theme' && (data.theme === 'light' || data.theme === 'dark')) {
+        emit('theme', data.theme)
+      } else if (data.type === 'language' && typeof data.language === 'string') {
+        emit('language', data.language)
+      }
+    })
+
+    // The shell starts over on every load of the frame and drops what was
+    // asked before it, so the first ready waits for this document's own load.
+    const start = () => {
+      if (initSettled) {
+        return
+      }
+      sendReady()
+      readyTimer = setTimeout(() => {
+        if (!initSettled) {
+          sendReady()
+        }
+      }, READY_RETRY_MS)
+    }
+    if (win.document.readyState === 'complete') {
+      start()
+    } else {
+      win.addEventListener('load', start, { once: true })
+    }
   }
 
-  async function attemptOnce(info, timeoutMs) {
-    const { verifier, challenge } = await pkcePair()
+  // Both attempts stay open until the call settles: the shell ignores a second
+  // authorize while the first is still in flight, so the first one's code may
+  // be the only answer. Each code is bound to its own verifier, which never
+  // leaves this document's memory.
+  function requestCode(info, timeoutMs) {
     return new Promise((resolve, reject) => {
-      const finish = () => {
-        clearTimeout(timer)
-        attempt = null
-      }
-      const timer = setTimeout(() => {
-        attempt = null
-        resolve(null)
-      }, timeoutMs)
-      attempt = {
-        challenge,
-        done(code) {
-          finish()
+      let timer = null
+      let tries = 0
+      const self = {
+        verifiers: new Map(),
+        done(challenge, code) {
+          const verifier = self.verifiers.get(challenge)
+          settle()
           resolve({ issuer: info.issuer, clientId: info.clientId, code, verifier, redirectUri: win.location.origin })
         },
         fail(reason) {
-          finish()
+          settle()
           reject(new Error(reason))
         },
       }
-      send({ type: 'authorize', codeChallenge: challenge })
+      const settle = () => {
+        clearTimeout(timer)
+        if (current === self) {
+          current = null
+        }
+      }
+      // A request lost to a reload of the frame is never answered; the retry
+      // needs a new challenge, the shell answers each one once.
+      const attempt = async () => {
+        tries++
+        const { verifier, challenge } = await pkcePair()
+        if (current !== self) {
+          return
+        }
+        self.verifiers.set(challenge, verifier)
+        send({ type: 'authorize', codeChallenge: challenge })
+        timer = setTimeout(() => {
+          if (tries < 2) {
+            void attempt()
+          } else {
+            self.fail('timeout')
+          }
+        }, timeoutMs)
+      }
+      current = self
+      void attempt()
     })
   }
 
@@ -186,18 +237,7 @@ export function connectEconumoFrame(opts = {}) {
         return pending
       }
       const timeoutMs = o.timeoutMs ?? CODE_TIMEOUT_MS
-      pending = (async () => {
-        const info = await init
-        // A code request lost to a reload of the frame is never answered; the
-        // second try needs a new challenge, the shell answers each one once.
-        for (let i = 0; i < 2; i++) {
-          const auth = await attemptOnce(info, timeoutMs)
-          if (auth !== null) {
-            return auth
-          }
-        }
-        throw new Error('timeout')
-      })().finally(() => {
+      pending = init.then((info) => requestCode(info, timeoutMs)).finally(() => {
         pending = null
       })
       return pending

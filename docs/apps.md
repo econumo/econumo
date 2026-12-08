@@ -12,7 +12,10 @@ does not forward API calls and never holds the app's tokens.
 
 Apps are available only while the instance's OAuth server is on: `ECONUMO_URL` must be an
 `https://` origin with no path (plain `http://` only on `localhost`, `127.0.0.1` or `[::1]`).
-That origin is the **issuer** your app talks to.
+That origin is the **issuer** your app talks to. Econumo also offers apps only in a tab
+opened at that origin: a tab opened under another address (a LAN address, say) shows
+nothing about apps, because an app accepts its `init` only from the issuer's origin (see
+[Where messages come from](#where-messages-come-from)).
 
 The reference client [`docs/apps/econumo-app.js`](apps/econumo-app.js) (types in
 [`econumo-app.d.ts`](apps/econumo-app.d.ts)) implements everything below. Copy it rather
@@ -141,9 +144,10 @@ App document                       Econumo shell                     Econumo ser
   GET {issuer}/api/v1/user/get-user-data  (Bearer access_token) ──────►
 ```
 
-The shell counts handshake **generations**. A new one starts on every `load` of the frame
-and on a repeated `ready` (a new document in the same frame); starting one drops any code
-request in flight and discards its answer. Within a generation at most one code request is
+The shell counts handshake **generations**. A new one starts on a repeated `ready` (a new
+document in the same frame) and on every `load` of the frame except the first one when it
+comes before any `ready` and with no code request in flight (the normal first page load);
+starting one drops any code request in flight and discards its answer. Within a generation at most one code request is
 in flight (an `authorize` meanwhile is ignored), each challenge is answered once, and a
 duplicate `ready` re-sends `init` without minting a code.
 
@@ -155,15 +159,20 @@ and `authorize` at script start loses its first answer. So the reference client:
 2. re-sends `ready` once if no `init` arrived within 2 seconds;
 3. sends `authorize` only after it received `init`;
 4. retries `authorize` once, with a **new** verifier and challenge, if no `code` arrived
-   within 5 seconds;
-5. accepts a `code` only when its `codeChallenge` is the one of its current attempt, and
-   discards anything else (a late answer to the first attempt included).
+   within 5 seconds, and keeps the first attempt open: on a slow connection the shell
+   ignores the retry while the first request is still in flight, and the first attempt's
+   code is the answer;
+5. accepts a `code` whose `codeChallenge` is one of this call's two attempts and resolves
+   with that attempt's verifier; any other code, and any code after the call settled, is
+   discarded.
 
-`authorize()` rejects with `timeout` when neither attempt got an answer. On a slow
-connection the first answer can arrive after the retry went out and is then discarded,
-while the shell ignores the retry because the first request was still in flight. Calling
-`authorize()` again is safe; each call that reaches the server costs one code from the
-rate limit.
+`authorize()` rejects with `timeout` when neither attempt got an answer within 5 seconds
+of the last one, and with `not_approved` on that reply. Calling `authorize()` again is
+safe; each request that reaches the server costs one code from the rate limit.
+
+`init` rejects with `not_in_econumo` at once when the page is not in a frame
+(`window.parent === window`) and after 10 seconds without an acceptable `init`; show
+something like "Open this app inside Econumo" then. `authorize()` rejects the same way.
 
 ### Where messages come from
 
@@ -174,9 +183,10 @@ the shell's origin from the first acceptable `init`:
 - the `issuer` must be a canonical origin (`isCanonicalIssuer`: https, or http on loopback;
   no path, user info, query or default port), and one of `trustedIssuers` when you pass that
   option;
-- the `init` must come from the issuer's own origin, or from the one origin you pass as
-  `shellOrigin` (for an instance whose users open it under another address than
-  `ECONUMO_URL`).
+- the `init` must come from the issuer's own origin, or from the one extra origin you pass
+  as `shellOrigin`. Econumo itself offers apps only in tabs at the issuer's origin, so
+  `shellOrigin` is for development setups that frame the app from elsewhere, such as
+  Econumo's `pnpm dev` server.
 
 Every later message must come from `window.parent` with that origin, and the client posts
 only to it.

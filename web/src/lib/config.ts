@@ -179,22 +179,27 @@ export function mcpUrl(): string {
   }
 }
 
-// Apps need the OAuth server of the backend this tab talks to, so a tab
-// pointed at another backend has none, as for Connected apps.
-export function appsAvailable(): boolean {
-  return window.econumoConfig?.APPS === true && mcpUrl() !== ''
-}
-
 // MCP_URL is the issuer plus /mcp.
-export function appsIssuer(): string {
-  if (!appsAvailable()) {
-    return ''
-  }
+function issuerOf(url: string): string {
   try {
-    return new URL(mcpUrl()).origin
+    return new URL(url).origin
   } catch {
     return ''
   }
+}
+
+// Apps need the OAuth server of the backend this tab talks to, so a tab
+// pointed at another backend has none, as for Connected apps. The page must
+// also be served at the issuer's origin: an app accepts its init only from
+// there, so a tab opened under another address (a LAN one) could never
+// finish an app's sign-in.
+export function appsAvailable(): boolean {
+  const url = window.econumoConfig?.APPS === true ? mcpUrl() : ''
+  return url !== '' && issuerOf(url) === window.location.origin
+}
+
+export function appsIssuer(): string {
+  return appsAvailable() ? issuerOf(mcpUrl()) : ''
 }
 
 export function isAppInstallByAddressEnabled(): boolean {

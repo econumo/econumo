@@ -85,7 +85,7 @@ beforeEach(() => {
   window.matchMedia = vi.fn().mockImplementation((q: string) => ({
     matches: false, media: q, addEventListener: vi.fn(), removeEventListener: vi.fn(),
   }))
-  window.econumoConfig = { APPS: true, MCP_URL: 'https://e.test/mcp' }
+  window.econumoConfig = { APPS: true, MCP_URL: window.location.origin + '/mcp' }
   setToken('t1', 'u1')
   onlineManager.setOnline(true)
   codes = []

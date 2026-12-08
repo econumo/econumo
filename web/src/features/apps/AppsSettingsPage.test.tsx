@@ -85,7 +85,7 @@ beforeEach(() => {
   window.matchMedia = vi.fn().mockImplementation((q: string) => ({
     matches: false, media: q, addEventListener: vi.fn(), removeEventListener: vi.fn(),
   }))
-  window.econumoConfig = { APPS: true, APPS_USER_INSTALL: true, MCP_URL: 'https://e.test/mcp' }
+  window.econumoConfig = { APPS: true, APPS_USER_INSTALL: true, MCP_URL: window.location.origin + '/mcp' }
   setToken('t1', 'u1')
   onlineManager.setOnline(true)
   vi.mocked(trackEvent).mockClear()
@@ -213,7 +213,7 @@ test('without apps on the server the page says so and never loads the list', asy
 })
 
 test('the install-by-address section is absent when the server turned it off', async () => {
-  window.econumoConfig = { APPS: true, MCP_URL: 'https://e.test/mcp' }
+  window.econumoConfig = { APPS: true, MCP_URL: window.location.origin + '/mcp' }
   renderPage()
   await screen.findByText('App a')
   expect(screen.queryByText('Install by address')).not.toBeInTheDocument()

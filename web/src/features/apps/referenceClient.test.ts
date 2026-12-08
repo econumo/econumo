@@ -123,12 +123,46 @@ describe('connectEconumoFrame', () => {
     expect(seen).not.toHaveBeenCalled()
   })
 
-  test('shellOrigin names the one origin an init is accepted from', async () => {
+  test.each([ISSUER, 'https://lan.e.test'])('with shellOrigin set, an init from %s is accepted', async (origin) => {
     const f = fakeFrame()
     const frame = connectEconumoFrame({ window: f.window, shellOrigin: 'https://lan.e.test' })
-    f.send(INIT)
-    f.send(INIT, 'https://lan.e.test')
+    f.send(INIT, origin)
     await expect(frame.init).resolves.toMatchObject({ issuer: ISSUER })
+    frame.navigate('/plan')
+    expect(f.posted().at(-1)?.target).toBe(origin)
+  })
+
+  test('with shellOrigin set, an init from a third origin is ignored', async () => {
+    const f = fakeFrame()
+    const frame = connectEconumoFrame({ window: f.window, shellOrigin: 'https://lan.e.test' })
+    const seen = vi.fn()
+    void frame.init.then(seen, () => {})
+    f.send(INIT, 'https://evil.test')
+    await Promise.resolve()
+    expect(seen).not.toHaveBeenCalled()
+  })
+
+  test('init rejects with not_in_econumo at once outside a frame', async () => {
+    const f = fakeFrame()
+    const self = f.window as unknown as { parent: unknown }
+    self.parent = self
+    const frame = connectEconumoFrame({ window: f.window })
+    await expect(frame.init).rejects.toThrow('not_in_econumo')
+    await expect(frame.authorize()).rejects.toThrow('not_in_econumo')
+    expect(f.parent.postMessage).not.toHaveBeenCalled()
+  })
+
+  test('init rejects with not_in_econumo after 10 s without an acceptable init, and a later init is ignored', async () => {
+    const f = fakeFrame()
+    const frame = connectEconumoFrame({ window: f.window })
+    const failed = expect(frame.init).rejects.toThrow('not_in_econumo')
+    await vi.advanceTimersByTimeAsync(9999)
+    f.send(INIT, 'https://evil.test')
+    await vi.advanceTimersByTimeAsync(1)
+    await failed
+    f.send(INIT)
+    frame.navigate('/plan')
+    expect(f.posted().map((p) => p.message.type)).toEqual(['ready', 'ready'])
   })
 
   test.each(['https://e.test/', 'http://e.test', 'https://u@e.test'])('an init with the non-canonical issuer %s is ignored', async (issuer) => {
@@ -195,39 +229,72 @@ describe('connectEconumoFrame', () => {
     await vi.waitFor(() => expect(f.postedOfType('authorize')).toHaveLength(1))
   })
 
-  test('without a code in 5 s it retries once with a new challenge; the old challenge\'s code is ignored', async () => {
-    const f = fakeFrame()
-    const frame = connectEconumoFrame({ window: f.window })
+  async function twoAttempts(f: ReturnType<typeof fakeFrame>, frame: ReturnType<typeof connectEconumoFrame>) {
     f.send(INIT)
     const result = frame.authorize()
     await vi.waitFor(() => expect(f.postedOfType('authorize')).toHaveLength(1))
-    const first = f.postedOfType('authorize')[0][0].codeChallenge
     await vi.advanceTimersByTimeAsync(5000)
     await vi.waitFor(() => expect(f.postedOfType('authorize')).toHaveLength(2))
-    const second = f.postedOfType('authorize')[1][0].codeChallenge
-    expect(second).not.toBe(first)
+    const [first, second] = f.postedOfType('authorize').map(([m]) => m.codeChallenge as string)
+    return { result, first, second }
+  }
 
-    f.send({ econumo: 1, type: 'code', codeChallenge: first, code: 'late' })
+  test('without a code in 5 s it retries once with a new challenge; its code resolves with its own verifier', async () => {
+    const f = fakeFrame()
+    const frame = connectEconumoFrame({ window: f.window })
+    const { result, first, second } = await twoAttempts(f, frame)
+    expect(second).not.toBe(first)
     f.send({ econumo: 1, type: 'code', codeChallenge: second, code: 'fresh' })
     const auth = await result
     expect(auth.code).toBe('fresh')
     expect(await sha256url(auth.verifier)).toBe(second)
   })
 
+  test('a slow first attempt whose code arrives after the retry resolves with the first verifier', async () => {
+    const f = fakeFrame()
+    const frame = connectEconumoFrame({ window: f.window })
+    const { result, first, second } = await twoAttempts(f, frame)
+    f.send({ econumo: 1, type: 'code', codeChallenge: 'y'.repeat(43), code: 'unknown' })
+    f.send({ econumo: 1, type: 'code', codeChallenge: first, code: 'slow' })
+    const auth = await result
+    expect(auth.code).toBe('slow')
+    expect(await sha256url(auth.verifier)).toBe(first)
+
+    const next = frame.authorize()
+    const settled = vi.fn()
+    void next.then(settled)
+    await vi.waitFor(() => expect(f.postedOfType('authorize')).toHaveLength(3))
+    f.send({ econumo: 1, type: 'code', codeChallenge: second, code: 'late' })
+    f.send({ econumo: 1, type: 'code', codeChallenge: first, code: 'again' })
+    await Promise.resolve()
+    expect(settled).not.toHaveBeenCalled()
+    const third = f.postedOfType('authorize')[2][0].codeChallenge
+    f.send({ econumo: 1, type: 'code', codeChallenge: third, code: 'third' })
+    expect((await next).code).toBe('third')
+  })
+
   test('authorize rejects with timeout after the second attempt, and a late code changes nothing', async () => {
     const f = fakeFrame()
     const frame = connectEconumoFrame({ window: f.window })
-    f.send(INIT)
-    const result = frame.authorize()
+    const { result, first, second } = await twoAttempts(f, frame)
     const failed = expect(result).rejects.toThrow('timeout')
-    await vi.waitFor(() => expect(f.postedOfType('authorize')).toHaveLength(1))
-    await vi.advanceTimersByTimeAsync(5000)
-    await vi.waitFor(() => expect(f.postedOfType('authorize')).toHaveLength(2))
-    const second = f.postedOfType('authorize')[1][0].codeChallenge
     await vi.advanceTimersByTimeAsync(5000)
     await failed
     expect(f.postedOfType('authorize')).toHaveLength(2)
-    f.send({ econumo: 1, type: 'code', codeChallenge: second, code: 'late' })
+
+    const next = frame.authorize()
+    const settled = vi.fn()
+    void next.then(settled)
+    await vi.waitFor(() => expect(f.postedOfType('authorize')).toHaveLength(3))
+    f.send({ econumo: 1, type: 'code', codeChallenge: first, code: 'late1' })
+    f.send({ econumo: 1, type: 'code', codeChallenge: second, code: 'late2' })
+    await Promise.resolve()
+    expect(settled).not.toHaveBeenCalled()
+    const third = f.postedOfType('authorize')[2][0].codeChallenge
+    f.send({ econumo: 1, type: 'code', codeChallenge: third, code: 'third' })
+    const auth = await next
+    expect(auth.code).toBe('third')
+    expect(await sha256url(auth.verifier)).toBe(third)
   })
 
   test('authorize rejects with not_approved on the error reply', async () => {

@@ -174,7 +174,7 @@ test('an embeddable app shows one card with Uninstall and no Revoke', async () =
 })
 
 test('Uninstall confirms and calls uninstall-app with the client id, not a grant id', async () => {
-  window.econumoConfig = { MCP_URL: 'https://money.example.test/mcp', APPS: true }
+  window.econumoConfig = { MCP_URL: window.location.origin + '/mcp', APPS: true }
   localStorage.setItem('token', 't1')
   vi.mocked(getAppList).mockResolvedValue([plannerApp])
   vi.mocked(getConnectedApps).mockResolvedValue([apps[0], ...embedded])
