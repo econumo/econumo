@@ -15,6 +15,8 @@ export async function findSavedTransaction(id: string): Promise<TransactionDto |
 }
 
 export function transactionMatches(form: TransactionFormState, saved: TransactionDto, edited: ReadonlySet<string>): boolean {
+  // an edited recipient amount is in the form's recipient's currency
+  if (edited.has('amountRecipient') && saved.accountRecipientId !== form.accountRecipientId) return false
   return matchesOnEdited(edited, buildPayload(form), saved, {
     amount: amountError(form.amount, true) === null,
     amountRecipient: amountError(form.amountRecipient, false) === null,

@@ -1,7 +1,7 @@
 import type { AccountDto } from '@/api/dto/account'
 import type { TransactionDto } from '@/api/dto/transaction'
 import { fixtureAccounts, fixtureOwner } from '@/test/fixtures'
-import { transactionOverlay } from './transactionRecovery'
+import { transactionMatches, transactionOverlay } from './transactionRecovery'
 import type { TransactionFormState } from './useTransactionForm'
 
 const jpyAccount: AccountDto = {
@@ -62,5 +62,10 @@ describe('transactionOverlay', () => {
     const elsewhere = { ...saved, accountRecipientId: 'a-jpy', amountRecipient: '15000' }
     const overlay = transactionOverlay(form({ amountRecipient: '95' }), elsewhere, new Set(['amountRecipient']), accounts)
     expect(overlay).toEqual({ amountRecipient: '' })
+  })
+
+  it('an edited recipient amount does not match a saved transfer whose recipient changed elsewhere', () => {
+    const elsewhere = { ...saved, accountRecipientId: 'a-jpy', amountRecipient: '95' }
+    expect(transactionMatches(form({ amountRecipient: '95' }), elsewhere, new Set(['amountRecipient']))).toBe(false)
   })
 })

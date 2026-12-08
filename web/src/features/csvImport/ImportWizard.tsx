@@ -154,6 +154,7 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
     setProgress(null)
     created.current = new Map()
     madeFolder.current = null
+    runUser.current = undefined
   }
 
   const handleFile = async (picked: File) => {
@@ -351,11 +352,12 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
       // every folder is hidden: an account put in one would be hidden too
       if (folderId === null && (foldersQuery.data?.length ?? 0) > 0 && makesAccount(current, rows, existing)) {
         // read again first: a folder made by an attempt whose answer was lost is visible by now
-        madeFolder.current ??= newAccountFolderId(await getFolderList()) ?? (await createFolder(t('accounts.folders.default_folder'))).id
+        madeFolder.current ??= newAccountFolderId(await getFolderList()) ?? (sameSession() ? (await createFolder(t('accounts.folders.default_folder'))).id : null)
+        if (madeFolder.current === null) throw new Error(t('common.earlier_save.other_user'))
         folderId = madeFolder.current
       }
       const iconFor = newAccountIconSuggester(queryClient, (id) => currencyList.find((c) => c.id === id)?.code ?? null)
-      accountId = (await ensureAccounts(current, created.current, existing, names, folderId, iconFor)).accountId
+      accountId = (await ensureAccounts(current, created.current, existing, names, folderId, iconFor, () => sameSession() || t('common.earlier_save.other_user'))).accountId
     } catch (error) {
       trackEvent(METRICS.TRANSACTION_IMPORT_FAIL, { failed: importCount })
       setImportError(apiErrorMessage(error))

@@ -160,12 +160,11 @@ export function CommentThread({ budgetId, elementId, period, comments, currentUs
       toast.error(t('common.earlier_save.other_user'))
       return
     }
-    if (pending?.scope !== scope) {
-      pendingPost.current = { scope, key: mintIdempotencyKey(), user }
-    }
+    const attempt = pending?.scope === scope ? pending : { scope, key: mintIdempotencyKey(), user }
+    pendingPost.current = attempt
     posting.current = true
     createComment.mutate(
-      { idempotencyKey: pendingPost.current.key, elementId, period, comment: value },
+      { idempotencyKey: attempt.key, elementId, period, comment: value },
       {
         onSuccess: () => {
           pendingPost.current = null

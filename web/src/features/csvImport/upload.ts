@@ -190,6 +190,8 @@ export async function ensureAccounts(
   names?: ReadonlyMap<string, string>,
   folderId: string | null = null,
   iconFor?: AccountIconFor,
+  // checked right before each write: true, or the message to fail with
+  mayWrite: () => true | string = () => true,
 ): Promise<{ accountId?: string }> {
   let folder = folderId
   const attempts = attemptsOf(created)
@@ -221,6 +223,8 @@ export async function ensureAccounts(
     const idempotencyKey = attempts.get(key) ?? uuidv7()
     attempts.set(key, idempotencyKey)
     if (folder === null && created.size > 0) folder = newAccountFolderId(await getFolderList())
+    const allowed = mayWrite()
+    if (allowed !== true) throw new Error(allowed)
     let id: string
     try {
       const made = await createAccount(
