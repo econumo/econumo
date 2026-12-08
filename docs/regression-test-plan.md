@@ -4642,9 +4642,16 @@ the `/oauth/token` exchange. The app UI is checked in 12d.
 Same setup as 12c, plus one official app (`app:register ... --app-url`) whose
 page uses the reference client `docs/apps/econumo-app.js` (guide
 `docs/apps.md`) and can send `route`, `navigate` and `launcher`. A second app
-served from another origin is installed by address. With `ECONUMO_URL` unset
-there is no "Apps" group in the sidebar and no Apps row in Settings, and
-`/apps/<id>` and `/settings/apps` show "Apps aren't available on this server."
+served from another origin is installed by address. Open Econumo at the
+`ECONUMO_URL` address itself. With `ECONUMO_URL` unset there is no "Apps" group
+in the sidebar and no Apps row in Settings, and `/apps/<id>` and
+`/settings/apps` show "Apps aren't available on this server."
+
+- [ ] 📱 Opened at the `ECONUMO_URL` address, the apps appear (sidebar group,
+      Settings > Apps). Opened at another address of the same instance (a LAN
+      address or IP, or `pnpm dev` on :9000), Settings has no Apps row, the
+      sidebar has no "Apps" group, no `get-app-list` request is made, and
+      `/apps/<id>` shows "Apps aren't available on this server."
 
 - [ ] 📱 An official app appears for every user with no action: on desktop as a
       row under the collapsible "Apps" group below the accounts, on a phone as a

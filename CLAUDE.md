@@ -252,7 +252,9 @@ components with `pnpm dlx shadcn add`. Lint is oxlint, tests are vitest.
   PIN or pattern, frontend only, never sent to the server, no biometrics. The gate is in
   `RequireAuth`, which renders `LockScreen` instead of its outlet. Hidden in desktop mode:
   no Settings row, its route goes home, and a stored lock is ignored.
-- **Embedded apps** (`web/src/features/apps`, spec `2026-11-29-embedded-apps-design.md`): the
+- **Embedded apps** (`web/src/features/apps`, spec `2026-11-29-embedded-apps-design.md`): only
+  in a tab at the issuer's origin (`appsAvailable()`: `APPS` on and the `ECONUMO_URL` origin
+  equal to the page's; elsewhere nothing about apps shows and no list is fetched). The
   `['apps']` query is persisted with logos trimmed to a budget (`trimPersistedApps`); a frame
   mounts only from a list fetched after mount (`useAppView`), and a failed background refetch
   after that keeps the frame. The handshake is `frameController.ts` (generation-bound: a
