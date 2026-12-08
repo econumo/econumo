@@ -17,10 +17,38 @@ import (
 // listed one by one, reads summed per client, subject, verb and viewer day;
 // the keyset applies after that aggregation, and only the page's rows join
 // back for the app name (a summary's is that of its newest row).
+//
+// Summing a heavy user's whole 92-day window costs seconds on SQLite, so the
+// query runs over a run of whole days that doubles until it fills the page.
+// That is exact: every entry's sort_at lies inside its own day, so a run of
+// whole days yields the same entries as the full window, and once it holds
+// Limit entries after the cursor every entry outside it is older than all of
+// them.
 func (r *ActivityRepo) ListActivity(ctx context.Context, q model.AppActivityQuery) ([]model.AppActivityEntry, error) {
 	if q.NoMatch || len(q.Days) == 0 || q.Limit <= 0 {
 		return nil, nil
 	}
+	days, first := q.Days, 0
+	if q.After != nil {
+		for first < len(days) && days[first].Start.After(q.After.At) {
+			first++
+		}
+		if first == len(days) {
+			return nil, nil
+		}
+	}
+	for n := 1; ; n *= 2 {
+		end := min(first+n, len(days))
+		run := q
+		run.Days = days[first:end]
+		out, err := r.listActivityDays(ctx, run)
+		if err != nil || len(out) >= q.Limit || end == len(days) {
+			return out, err
+		}
+	}
+}
+
+func (r *ActivityRepo) listActivityDays(ctx context.Context, q model.AppActivityQuery) ([]model.AppActivityEntry, error) {
 	query, args := r.listActivitySQL(q)
 	rows, err := r.db(ctx).QueryContext(ctx, query, args...)
 	if err != nil {
