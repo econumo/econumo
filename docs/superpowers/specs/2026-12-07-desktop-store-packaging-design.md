@@ -269,15 +269,24 @@ switch.
   (`mas`, `msstore`) an absent key means off; in the `direct` channel an absent key means
   the stamp decides, as today, and `off` in the file switches it off. With
   `PRODUCT_ANALYTICS` off the SPA already loads no collector, queues nothing and sets no
-  id (that is how every unofficial build behaves today), so "nothing before a yes" needs
-  no new client logic.
+  id (that is how every unofficial build behaves today). The builder still proves it for
+  this use: with the switch off nothing is loaded, queued, identified or sent, including
+  for a session restored at launch, and after a change from yes to no nothing queued
+  earlier is released.
 - **The question.** In a store build whose file has no answer, the window asks once, before
   the user list: what is shared (which screens and actions are used, a stable hashed
-  account id and an installation id, never amounts, names or anything typed), with whom,
+  account id and an id of this database, never amounts, names or anything typed), with whom,
   that it can be changed in Settings, and two equal buttons, share or don't. The answer is
   written through a new desktop route (behind the per-launch key, like the other
-  `/api/v1/desktop/*` routes) and applies from the next page load. It is one answer for the
-  computer, given by whoever sets the app up.
+  `/api/v1/desktop/*` routes; no user exists yet at first launch). The server builds the
+  runtime config once per start today, so the write also refreshes the served
+  `PRODUCT_ANALYTICS` before it is acknowledged, and the window then reloads. It is one
+  answer for the computer, given by whoever sets the app up (owner's decision; see Known
+  disagreements).
+- **The file's rules.** Only the running app (the process holding the data folder's lock)
+  writes it, atomically. A missing, unreadable or malformed file is "no answer", so a store
+  build stays silent. A failed save is shown and changes nothing. The CLI and the MCP
+  relay neither ask nor send.
 - **Changing it.** Settings in a store build shows "Share usage data from this computer",
   which rewrites the file. Each user's own analytics switch stays as it is and still opts
   that user out while the computer's answer is yes.
@@ -285,7 +294,8 @@ switch.
 - **The collector's script** keeps loading from its URL, as on the web. Apple 2.4.5(iv)
   forbids downloading code that adds functionality or significantly changes the app; a web
   view running a page's scripts is ordinary web content, and step 2's cloud window depends
-  on the same reading.
+  on the same reading. Whether App Review shares it is not verified; the review notes
+  mention the script.
 - **Deleting a user** does not erase that user's analytics records (owner's decision,
   2026-12-07). Apple 5.1.1(v) is about the account and its data in the app; the collector
   holds only a hash of an id that no longer exists once the user is deleted.
@@ -308,7 +318,7 @@ is lost), the CLI paths, how
 updates arrive per channel, and the submission check-list (review notes text explaining the
 loopback listener and the offline walkthrough). `docs/regression-test-plan.md` gets the
 store-build items (first launch, export to Downloads, file import, relay, CLI recovery,
-update notice absent on `mas`).
+update notice absent on `mas` and `msstore`, the analytics question and its Settings row).
 
 ### 6. Deleting a local user
 
@@ -363,11 +373,23 @@ reset and the same route for `user:change-email`.
 ## Left to the builder
 
 - The exact make variables and workflow steps for the two Mac signing paths.
-- The manifest's details (minimum Windows version, logos, the alias declaration).
+- The manifest's details (logos, the alias declaration).
 - The wording of the analytics question and the Settings row, in all eleven languages; the
   settings file's exact shape and its handling when unreadable (treated as no answer).
 - Where the channel reaches the SPA's update notice.
-- Test names and the signature check's implementation.
+- Test names; the Mac signature checks and the test-copy signing of the Windows package.
+
+## Known disagreements with the reviewer (Codex)
+
+Recorded so the owner decides with them in view; the design follows the owner.
+
+- **One answer per computer.** Codex reads Apple 5.1.1(ii) and Microsoft 10.5.2 as needing
+  each person's own yes, and would bind the yes to the user who gave it, leaving other
+  users silent until they opt in. The design keeps one answer per computer with a personal
+  opt-out per user.
+- **Analytics after deleting a user.** Codex reads Apple's account-deletion guidance as
+  covering records the developer holds about the account, analytics included, and notes a
+  copied database reproduces the same hashed ids. The design does not erase them.
 
 ## Owner's answers (2026-12-07)
 
@@ -378,3 +400,5 @@ reset and the same route for `user:change-email`.
 5. The analytics answer is kept in a desktop-only settings file that overrides the build's
    switch (decision 4).
 6. Uninstalling the Windows Store app deleting its data is acceptable (decision 3).
+7. The collector's script may keep loading from its URL, and deleting a user does not erase
+   analytics records (decision 4).
