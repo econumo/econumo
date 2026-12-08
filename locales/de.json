@@ -3243,7 +3243,7 @@
       "send_test": "Test senden",
       "test_sent": "Test gesendet. Er sollte in wenigen Sekunden ankommen.",
       "test_unreachable_telegram": "Telegram kann Sie nicht erreichen. Prüfen Sie, ob Sie den Bot blockiert haben.",
-      "test_unreachable_push": "Dieses Gerät ist nicht erreichbar. Schalten Sie Push-Benachrichtigungen auf diesem Gerät aus und wieder ein.",
+      "test_unreachable_push": "Das Gerät ist nicht erreichbar. Schalten Sie Push-Benachrichtigungen auf dem Gerät aus und wieder ein.",
       "test_failed": "Die Zustellung des Tests konnte nicht bestätigt werden. Versuchen Sie es später erneut."
     },
     "prompt": {
