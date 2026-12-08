@@ -239,15 +239,13 @@ export function onBeforeAppLockReload(fn: () => void): () => void {
 
 function reloadTab(): void {
   for (const fn of [...beforeReload]) {
-    fn()
+    try {
+      fn()
+    } catch {
+      // A failing listener must not keep the previous session's data on screen.
+    }
   }
   reloadPage()
-}
-
-// Whether this tab reloads by itself when another tab changes who is signed
-// in; without the lock initialized (desktop mode) nothing listens.
-export function appLockReloadsOnSessionChange(): boolean {
-  return initialized && (useLockStore.getState().locked || lockSeen || readConfig() !== null)
 }
 
 // Another tab never unlocks this one. When it changes who is signed in, a tab
