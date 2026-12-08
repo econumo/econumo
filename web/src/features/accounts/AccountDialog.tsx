@@ -43,15 +43,39 @@ const balanceText = (balance: string, currency: CurrencyDto) =>
 
 const MAX_LIMIT_INTEGER_DIGITS = 11
 
-/** the typed limit as sent (separators resolved, digits as typed), null when it is no valid limit */
-function limitText(raw: string): string | null {
+type LimitParse = { text: string; problem?: never } | { text?: never; problem: 'decimals' | 'too_large' | 'invalid' }
+
+/** the typed limit as sent (separators resolved, digits as typed), or why it is no valid limit */
+function parseLimit(raw: string): LimitParse {
   const canonical = canonicalAmountText(raw.trim())
-  if (canonical === null || !/^\d+(\.\d{1,8})?$/.test(canonical)) {
-    return null
+  if (canonical === null || !/^\d+(\.\d+)?$/.test(canonical)) {
+    return { problem: 'invalid' }
+  }
+  const [integerPart, fraction = ''] = canonical.split('.')
+  if (fraction.length > 8) {
+    return { problem: 'decimals' }
   }
   // below 10^11, what NUMERIC(19, 8) holds; counted in digits because a double rounds near it
-  const integer = canonical.split('.')[0].replace(/^0+(?=\d)/, '')
-  return integer.length > MAX_LIMIT_INTEGER_DIGITS ? null : canonical
+  const integer = integerPart.replace(/^0+(?=\d)/, '')
+  return integer.length > MAX_LIMIT_INTEGER_DIGITS ? { problem: 'too_large' } : { text: canonical }
+}
+
+function limitText(raw: string): string | null {
+  return parseLimit(raw).text ?? null
+}
+
+/** the balance below which a warning comes: minus the limit, "−500 USD" */
+function thresholdText(limit: string, currencyCode: string | undefined): string {
+  const amount = moneyFormat(limit, null, { showCurrency: false, useNativePrecision: false })
+  const signed = cmp(limit, '0') === 0 ? amount : `\u2212${amount}`
+  return currencyCode ? `${signed} ${currencyCode}` : signed
+}
+
+const FIELD_IDS: Record<keyof FieldErrors, string> = {
+  name: 'account-name',
+  balance: 'account-balance',
+  kind: 'account-kind',
+  limit: 'account-limit',
 }
 
 // null and "0" differ: 0 is a limit
@@ -100,6 +124,11 @@ export function AccountDialog() {
   const currencyCode = currencies?.find((c) => c.id === currencyId)?.code
   const { errors, setErrors, clear: clearError, reset: resetErrors } = useFormErrors<FieldErrors>()
   const [shareOpen, setShareOpen] = useState(false)
+  const [kindOpen, setKindOpen] = useState(false)
+  // a press that dismissed the open picker must not reopen it on its click
+  const kindWasOpen = useRef(false)
+  // set by a rejected submit: focus goes to the first invalid field once its error is rendered
+  const focusInvalid = useRef(false)
   const [levelEntry, setLevelEntry] = useState<ShareEntry | null>(null)
   // an existing account's icon never changes on its own
   useApplyIconSuggestion(
@@ -131,10 +160,22 @@ export function AccountDialog() {
     balanceTouched.current = false
     setIconPicked(false)
     setShareOpen(false)
+    setKindOpen(false)
     setLevelEntry(null)
     resetErrors()
     // re-seed whenever the dialog opens with new params
   }, [params, user])
+
+  useEffect(() => {
+    if (!focusInvalid.current) {
+      return
+    }
+    focusInvalid.current = false
+    const first = (Object.keys(FIELD_IDS) as (keyof FieldErrors)[]).find((key) => errors[key])
+    if (first) {
+      document.getElementById(FIELD_IDS[first])?.focus()
+    }
+  }, [errors])
 
   // A waiting change confirmed while this is open moves the stored balance; saving
   // the old one would have the server write a correction undoing that change.
@@ -162,14 +203,29 @@ export function AccountDialog() {
   const takesLimit = kindsSupported && (kindOptions.find((k) => k.key === kind)?.limit ?? false)
   const limitBlank = limit.trim() === ''
   // kinds with a limit field explain their rule under it
-  const kindHints: Record<string, string> = {
-    none: t('accounts.form.kind.hint_none'),
-    savings: t('accounts.form.kind.hint_savings'),
-  }
-  const kindHint = kindsSupported && !takesLimit ? kindHints[kind] : undefined
-  let limitHint = t('accounts.form.limit.overdraft_hint')
+  const kindHint = kindsSupported && !takesLimit && (kind === 'none' || kind === 'savings') ? t('accounts.form.kind.hint_savings') : undefined
+  const typedLimit = limitBlank ? null : limitText(limit)
+  // the hint names the real threshold while the field holds a valid amount
+  let limitHint: string
   if (kind === 'credit_card') {
-    limitHint = limitBlank ? t('accounts.form.limit.credit_hint') : t('accounts.form.limit.credit_hint_set')
+    if (limitBlank) {
+      limitHint = t('accounts.form.limit.credit_hint')
+    } else if (typedLimit !== null) {
+      limitHint = t('accounts.form.limit.credit_hint_amount', { amount: thresholdText(typedLimit, currencyCode) })
+    } else {
+      limitHint = t('accounts.form.limit.credit_hint_set')
+    }
+  } else if (limitBlank) {
+    limitHint = t('accounts.form.limit.overdraft_hint_empty')
+  } else if (typedLimit !== null) {
+    limitHint = t('accounts.form.limit.overdraft_hint_amount', { amount: thresholdText(typedLimit, currencyCode) })
+  } else {
+    limitHint = t('accounts.form.limit.overdraft_hint')
+  }
+  const limitErrors = {
+    invalid: t('accounts.form.limit.invalid'),
+    decimals: t('accounts.form.limit.invalid_decimals'),
+    too_large: t('accounts.form.limit.invalid_too_large'),
   }
 
   const validate = (): boolean => {
@@ -194,11 +250,16 @@ export function AccountDialog() {
         next.balance = t('common.validation.invalid_decimal_number')
       }
     }
-    if (takesLimit && !limitBlank && limitText(limit) === null) {
-      next.limit = t('accounts.form.limit.invalid')
+    if (takesLimit && !limitBlank) {
+      const { problem } = parseLimit(limit)
+      if (problem) {
+        next.limit = limitErrors[problem]
+      }
     }
     setErrors(next)
-    return Object.keys(next).length === 0
+    const valid = Object.keys(next).length === 0
+    focusInvalid.current = !valid
+    return valid
   }
 
   const submit = async () => {
@@ -246,6 +307,7 @@ export function AccountDialog() {
       const kindError = apiFieldErrors(err, 'kind')?.[0]
       const limitError = apiFieldErrors(err, 'negativeLimit')?.[0]
       if (kindError || limitError) {
+        focusInvalid.current = true
         setErrors((prev) => ({ ...prev, kind: kindError, limit: limitError }))
       }
     }
@@ -287,9 +349,11 @@ export function AccountDialog() {
         }}
       >
         <OfflineNotice />
-        <CardField label={t('accounts.form.name.label')} htmlFor="account-name" error={errors.name}>
+        <CardField label={t('accounts.form.name.label')} htmlFor="account-name" error={errors.name} errorId="account-name-error">
           <Input
             id="account-name"
+            aria-invalid={errors.name ? true : undefined}
+            aria-describedby={errors.name ? 'account-name-error' : undefined}
             className={cardFieldControlClass}
             maxLength={64}
             placeholder={t('accounts.form.name.placeholder')}
@@ -301,9 +365,11 @@ export function AccountDialog() {
           />
         </CardField>
 
-        <CardField label={t('accounts.form.balance.label')} htmlFor="account-balance" error={errors.balance}>
+        <CardField label={t('accounts.form.balance.label')} htmlFor="account-balance" error={errors.balance} errorId="account-balance-error">
           <CalculatorInput
             id="account-balance"
+            aria-invalid={errors.balance ? true : undefined}
+            aria-describedby={errors.balance ? 'account-balance-error' : undefined}
             className={cardFieldControlClass}
             placeholder={isNew ? '0' : t('accounts.form.balance.placeholder')}
             value={balance}
@@ -323,22 +389,44 @@ export function AccountDialog() {
 
         {kindsSupported ? (
           <div className="flex flex-col gap-1">
-            <CardField label={t('accounts.form.kind.label')} htmlFor="account-kind" error={errors.kind}>
-              <OptionSelect
-                id="account-kind"
-                aria-label={t('accounts.form.kind.label')}
-                title={t('accounts.form.kind.label')}
-                className={cardSelectTriggerClass}
-                value={kind}
-                onValueChange={(next) => {
-                  clearError('kind')
-                  clearError('limit')
-                  setKind(next)
-                }}
-                options={kindOptions.map((k) => ({ value: k.key, label: k.label }))}
-              />
-            </CardField>
-            {kindHint ? <p className="px-1 text-xs text-muted-foreground">{kindHint}</p> : null}
+            {/* the whole card opens the picker, like the Currency card; the trigger stays the one tab stop */}
+            <div
+              className="cursor-pointer"
+              onPointerDownCapture={() => {
+                kindWasOpen.current = kindOpen
+              }}
+              onClick={(e) => {
+                if (kindWasOpen.current || (e.target as HTMLElement).closest('button')) {
+                  return
+                }
+                setKindOpen(true)
+              }}
+            >
+              <CardField label={t('accounts.form.kind.label')} htmlFor="account-kind" error={errors.kind} errorId="account-kind-error">
+                <OptionSelect
+                  id="account-kind"
+                  aria-label={t('accounts.form.kind.label')}
+                  aria-invalid={errors.kind ? true : undefined}
+                  aria-describedby={[errors.kind ? 'account-kind-error' : '', kindHint ? 'account-kind-hint' : ''].filter(Boolean).join(' ') || undefined}
+                  title={t('accounts.form.kind.label')}
+                  className={cardSelectTriggerClass}
+                  open={kindOpen}
+                  onOpenChange={setKindOpen}
+                  value={kind}
+                  onValueChange={(next) => {
+                    clearError('kind')
+                    clearError('limit')
+                    setKind(next)
+                  }}
+                  options={kindOptions.map((k) => ({ value: k.key, label: k.label }))}
+                />
+              </CardField>
+            </div>
+            {kindHint ? (
+              <p id="account-kind-hint" className="px-1 text-xs text-muted-foreground">
+                {kindHint}
+              </p>
+            ) : null}
           </div>
         ) : null}
 

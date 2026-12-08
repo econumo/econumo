@@ -187,7 +187,6 @@
       },
       "kind": {
         "label": "Tipo",
-        "hint_none": "Escolha um tipo para ajustar os avisos de saldo baixo desta conta.",
         "hint_savings": "É avisado quando os próximos pagamentos levarem o saldo abaixo de 0."
       },
       "limit": {
@@ -197,7 +196,12 @@
         "credit_hint": "Sem limite de crédito, os avisos de saldo baixo estão desativados para este cartão.",
         "credit_hint_set": "É avisado quando os próximos pagamentos levarem o saldo para além deste limite.",
         "overdraft_hint": "É avisado quando os próximos pagamentos levarem o saldo abaixo de menos este montante. Deixe vazio para usar 0.",
-        "invalid": "Introduza um número igual ou superior a zero, por exemplo 2000."
+        "overdraft_hint_amount": "É avisado quando os próximos pagamentos levarem o saldo abaixo de {amount}.",
+        "overdraft_hint_empty": "É avisado quando os próximos pagamentos levarem o saldo abaixo de 0. Introduza um limite se o seu banco lhe permitir ficar a descoberto.",
+        "credit_hint_amount": "É avisado quando os próximos pagamentos levarem o saldo abaixo de {amount}. Apague o limite para desativar os avisos deste cartão.",
+        "invalid": "Introduza um número igual ou superior a zero, por exemplo 2000.",
+        "invalid_decimals": "Use no máximo 8 casas decimais.",
+        "invalid_too_large": "Introduza um montante inferior a 100 000 000 000."
       }
     },
     "page": {

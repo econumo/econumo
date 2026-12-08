@@ -187,7 +187,6 @@
       },
       "kind": {
         "label": "Type",
-        "hint_none": "Kies een type om de waarschuwingen bij een laag saldo voor deze rekening af te stemmen.",
         "hint_savings": "U krijgt een waarschuwing wanneer komende betalingen het saldo onder 0 zouden brengen."
       },
       "limit": {
@@ -197,7 +196,12 @@
         "credit_hint": "Zonder kredietlimiet krijgt u voor deze kaart geen waarschuwingen bij een laag saldo.",
         "credit_hint_set": "U krijgt een waarschuwing wanneer komende betalingen het saldo voorbij deze limiet zouden brengen.",
         "overdraft_hint": "U krijgt een waarschuwing wanneer komende betalingen het saldo onder min dit bedrag zouden brengen. Laat het leeg om 0 te gebruiken.",
-        "invalid": "Voer een getal van nul of meer in, bijvoorbeeld 2000."
+        "overdraft_hint_amount": "U krijgt een waarschuwing wanneer komende betalingen het saldo onder {amount} zouden brengen.",
+        "overdraft_hint_empty": "U krijgt een waarschuwing wanneer komende betalingen het saldo onder 0 zouden brengen. Vul een limiet in als uw bank u toestaat rood te staan.",
+        "credit_hint_amount": "U krijgt een waarschuwing wanneer komende betalingen het saldo onder {amount} zouden brengen. Maak de limiet leeg om de waarschuwingen voor deze kaart uit te zetten.",
+        "invalid": "Voer een getal van nul of meer in, bijvoorbeeld 2000.",
+        "invalid_decimals": "Gebruik maximaal 8 decimalen.",
+        "invalid_too_large": "Voer een bedrag onder 100.000.000.000 in."
       }
     },
     "page": {

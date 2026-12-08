@@ -671,21 +671,27 @@ navigation (single-pane vs sidebar).
       match the new balance.
 - [ ] 📱 Account dialog (new and edit): a Type select after Currency offers Not set,
       Checking, Savings, Credit card (a new account starts on Not set); the Type card is
-      as tall as the Currency card, on a desktop and on a phone. Checking shows an
-      optional "Overdraft limit" field with the hint "You're warned when upcoming payments
-      would take the balance below minus this amount. Leave it empty to use 0." Credit card
-      shows an optional "Credit limit" field whose hint reads "Without a credit limit, low
-      balance warnings are off for this card." while empty and "You're warned when upcoming
-      payments would take the balance past this limit." once filled; both fields carry the
-      account's currency code. Not set and Savings show no limit field but a hint under
-      Type: "Choose a type to tune low balance warnings for this account." (Not set),
-      "You're warned when upcoming payments would take the balance below 0." (Savings).
+      as tall as the Currency card, on a desktop and on a phone, and a tap or click
+      anywhere on it (label, padding) opens the picker. With a screen reader the phone's
+      Type button reads "Type, Not set" (the label and the choice). Checking shows an
+      optional "Overdraft limit" field whose hint reads "You're warned when upcoming
+      payments would take the balance below 0. Enter a limit if your bank lets you go
+      below zero." while empty and, as you type `500` in a USD account, "You're warned
+      when upcoming payments would take the balance below −500 USD." Credit card shows an
+      optional "Credit limit" field whose hint reads "Without a credit limit, low balance
+      warnings are off for this card." while empty and "You're warned when upcoming
+      payments would take the balance below −2,000 USD. Clear the limit to turn warnings
+      off for this card." with `2000`; both fields carry the account's currency code.
+      Not set and Savings show no limit field but the hint "You're warned when upcoming
+      payments would take the balance below 0." under Type.
       Saving a card with `2,000` stores 2000 (shown again on reopening); switching it to
       Savings removes the limit; a limit of `0` is kept as 0 and differs from an empty one.
-- [ ] 📱 Account dialog: a limit of `-5`, `1-5`, `abc`, too large or with more than 8
-      decimals shows "Enter a number of zero or more, like 2000." under the field in place
-      of its hint and saves nothing; offline the Update button is disabled and Enter saves
-      nothing, also after the connection returns.
+- [ ] 📱 Account dialog: a limit with more than 8 decimals shows "Use at most 8 decimal
+      places.", one of 100000000000 or more shows "Enter an amount below
+      100,000,000,000.", and `-5`, `1-5` or `abc` show "Enter a number of zero or more,
+      like 2000." under the field in place of its hint; nothing is saved and focus moves
+      to the first field with an error. Offline the Update button is disabled and Enter
+      saves nothing, also after the connection returns.
 - [ ] Create a second currency account (e.g. EUR). On a fresh self-hosted DB
       (no OER token) there are no global currencies besides USD — create a
       custom currency in Settings → Currencies first (name, code, symbol,

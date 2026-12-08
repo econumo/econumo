@@ -476,13 +476,13 @@ describe('account type and limit', () => {
     expect(await screen.findByRole('combobox', { name: 'Type' })).toHaveTextContent('Not set')
     expect(screen.queryByLabelText('Credit limit')).toBeNull()
     expect(screen.queryByLabelText('Overdraft limit')).toBeNull()
-    expect(screen.getByText('Choose a type to tune low balance warnings for this account.')).toBeInTheDocument()
+    const noneHint = screen.getByText("You're warned when upcoming payments would take the balance below 0.")
+    expect(screen.getByRole('combobox', { name: 'Type' })).toHaveAttribute('aria-describedby', noneHint.id)
 
     await pickKind(user, 'Savings')
     expect(screen.queryByLabelText('Credit limit')).toBeNull()
     expect(screen.queryByLabelText('Overdraft limit')).toBeNull()
     expect(screen.getByText("You're warned when upcoming payments would take the balance below 0.")).toBeInTheDocument()
-    expect(screen.queryByText('Choose a type to tune low balance warnings for this account.')).toBeNull()
 
     await pickKind(user, 'Credit card')
     expect(screen.queryByText("You're warned when upcoming payments would take the balance below 0.")).toBeNull()
@@ -494,12 +494,67 @@ describe('account type and limit', () => {
     expect(screen.getByText('USD')).toBeInTheDocument()
     await user.type(creditLimit, '2000')
     expect(screen.queryByText('Without a credit limit, low balance warnings are off for this card.')).toBeNull()
-    expect(screen.getByText("You're warned when upcoming payments would take the balance past this limit.")).toBeInTheDocument()
+    expect(screen.getByText("You're warned when upcoming payments would take the balance below \u22122,000 USD. Clear the limit to turn warnings off for this card.")).toBeInTheDocument()
 
     await pickKind(user, 'Checking')
     expect(screen.getByLabelText('Overdraft limit')).toBeInTheDocument()
-    expect(screen.getByText("You're warned when upcoming payments would take the balance below minus this amount. Leave it empty to use 0.")).toBeInTheDocument()
+    expect(screen.getByText("You're warned when upcoming payments would take the balance below \u22122,000 USD.")).toBeInTheDocument()
     expect(screen.queryByLabelText('Credit limit')).toBeNull()
+  })
+
+  it('the limit hint follows what is typed: the threshold, the empty rule, the generic text while invalid', async () => {
+    const user = userEvent.setup()
+    await renderReady([base])
+    await openNew()
+    await pickKind(user, 'Checking')
+    const overdraft = screen.getByLabelText('Overdraft limit')
+    expect(screen.getByText("You're warned when upcoming payments would take the balance below 0. Enter a limit if your bank lets you go below zero.")).toBeInTheDocument()
+    await user.type(overdraft, '500')
+    const hint = screen.getByText("You're warned when upcoming payments would take the balance below \u2212500 USD.")
+    expect(overdraft).toHaveAttribute('aria-describedby', hint.id)
+    await user.type(overdraft, 'x')
+    expect(screen.getByText("You're warned when upcoming payments would take the balance below minus this amount. Leave it empty to use 0.")).toBeInTheDocument()
+    await user.clear(overdraft)
+    await user.type(overdraft, '0')
+    expect(screen.getByText("You're warned when upcoming payments would take the balance below 0 USD.")).toBeInTheDocument()
+
+    await pickKind(user, 'Credit card')
+    const credit = screen.getByLabelText('Credit limit')
+    await user.clear(credit)
+    await user.type(credit, '1000.125')
+    expect(screen.getByText("You're warned when upcoming payments would take the balance below \u22121,000.125 USD. Clear the limit to turn warnings off for this card.")).toBeInTheDocument()
+    await user.type(credit, '.5')
+    expect(screen.getByText("You're warned when upcoming payments would take the balance past this limit.")).toBeInTheDocument()
+    await user.clear(credit)
+    await user.type(credit, '0.00000001')
+    expect(screen.getByText("You're warned when upcoming payments would take the balance below \u22120.00000001 USD. Clear the limit to turn warnings off for this card.")).toBeInTheDocument()
+    await user.clear(credit)
+    await user.type(credit, '99999999999.99999999')
+    expect(screen.getByText("You're warned when upcoming payments would take the balance below \u221299,999,999,999.99999999 USD. Clear the limit to turn warnings off for this card.")).toBeInTheDocument()
+  })
+
+  it('a click anywhere on the Type card opens the picker', async () => {
+    const user = userEvent.setup()
+    await renderReady([base])
+    await openNew()
+    const trigger = await screen.findByRole('combobox', { name: 'Type' })
+    const card = trigger.closest('.cursor-pointer') as HTMLElement
+    await user.click(card)
+    await user.click(await screen.findByRole('option', { name: 'Checking' }))
+    expect(screen.getByLabelText('Overdraft limit')).toBeInTheDocument()
+    // a mouse click on the trigger once must not stop the card from opening it later
+    await pickKind(user, 'Savings')
+    await user.click(screen.getByText('Type'))
+    expect(await screen.findByRole('option', { name: 'Credit card' })).toBeInTheDocument()
+  })
+
+  it('on a phone the Type button is named with its choice', async () => {
+    window.matchMedia = vi.fn().mockImplementation((q: string) => ({
+      matches: true, media: q, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }))
+    await renderReady([base])
+    await openNew()
+    expect(await screen.findByRole('button', { name: 'Type, Not set' })).toHaveTextContent('Not set')
   })
 
   it('creates a credit card with its limit', async () => {
@@ -558,13 +613,21 @@ describe('account type and limit', () => {
     expect(kindEvents()).toHaveLength(0)
   })
 
-  it.each(['-5', '1-5', '0.000000009', '100000000000', 'abc'])('refuses the limit %s and posts nothing', async (limit) => {
+  it.each([
+    ['-5', 'Enter a number of zero or more, like 2000.'],
+    ['1-5', 'Enter a number of zero or more, like 2000.'],
+    ['abc', 'Enter a number of zero or more, like 2000.'],
+    ['0.000000009', 'Use at most 8 decimal places.'],
+    ['100000000000', 'Enter an amount below 100,000,000,000.'],
+  ])('refuses the limit %s with "%s" and posts nothing', async (limit, message) => {
     const user = userEvent.setup()
     await createCard(user, limit)
-    const error = await screen.findByText('Enter a number of zero or more, like 2000.')
+    const error = await screen.findByText(message)
     const field = screen.getByLabelText('Credit limit')
     expect(field).toHaveAttribute('aria-invalid', 'true')
     expect(field).toHaveAttribute('aria-describedby', error.id)
+    // the rejected submit hands focus to the field, so its error is read out
+    await waitFor(() => expect(document.activeElement).toBe(document.getElementById('account-limit')))
     expect(screen.queryByText("You're warned when upcoming payments would take the balance past this limit.")).toBeNull()
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(bodies).toHaveLength(0)
