@@ -79,7 +79,7 @@ func TestAIEvalReadStatement(t *testing.T) {
 		if language == "" {
 			language = "en"
 		}
-		svc := apptransaction.NewService(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+		svc := apptransaction.NewService(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 		svc.SetStatementReader(provider, columnsFacts{info: apptransaction.AIFactsInfo{Language: language}}, nil)
 
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
