@@ -34,7 +34,7 @@ test('grants of one embeddable client form one group at the position of its firs
   const app2 = grant('g4', 'app', true, { clientName: 'Planner', isGlobal: true })
   expect(groupConnectedApps([plain1, app1, plain2, app2])).toEqual([
     { kind: 'grant', grant: plain1 },
-    { kind: 'app', clientId: 'app', clientName: 'Planner', isGlobal: true, grants: [app1, app2] },
+    { kind: 'app', clientId: 'app', clientName: 'Planner', isGlobal: true, grants: [app1, app2], createdAt: app1.createdAt, lastUsedAt: app1.lastUsedAt },
     { kind: 'grant', grant: plain2 },
   ])
 })
@@ -44,7 +44,15 @@ test('two embeddable clients make two groups', () => {
   const b1 = grant('g2', 'b', true)
   const a2 = grant('g3', 'a', true)
   expect(groupConnectedApps([a1, b1, a2])).toEqual([
-    { kind: 'app', clientId: 'a', clientName: 'Client a', isGlobal: false, grants: [a1, a2] },
-    { kind: 'app', clientId: 'b', clientName: 'Client b', isGlobal: false, grants: [b1] },
+    { kind: 'app', clientId: 'a', clientName: 'Client a', isGlobal: false, grants: [a1, a2], createdAt: a1.createdAt, lastUsedAt: a1.lastUsedAt },
+    { kind: 'app', clientId: 'b', clientName: 'Client b', isGlobal: false, grants: [b1], createdAt: b1.createdAt, lastUsedAt: b1.lastUsedAt },
   ])
+})
+
+test('a group is connected since its earliest connection and last used at its latest', () => {
+  const late = grant('g1', 'app', true, { createdAt: '2026-10-05 10:00:00', lastUsedAt: '2026-10-05 11:00:00' })
+  const recent = grant('g2', 'app', true, { createdAt: '2026-10-03 10:00:00', lastUsedAt: '2026-10-09 08:00:00' })
+  const first = grant('g3', 'app', true, { createdAt: '2026-10-01 10:00:00', lastUsedAt: '2026-10-02 10:00:00' })
+  const [entry] = groupConnectedApps([late, recent, first])
+  expect(entry).toMatchObject({ kind: 'app', createdAt: '2026-10-01 10:00:00', lastUsedAt: '2026-10-09 08:00:00' })
 })

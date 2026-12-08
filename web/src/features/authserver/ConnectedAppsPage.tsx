@@ -106,9 +106,7 @@ function ServerConnectedAppsPage() {
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <ClientName name={entry.clientName} isGlobal={entry.isGlobal} />
                 <span className="truncate text-xs text-muted-foreground">{t('apps.connected.embedded')}</span>
-                {entry.grants.map((grant) => (
-                  <GrantDates key={grant.id} grant={grant} />
-                ))}
+                <GrantDates createdAt={entry.createdAt} lastUsedAt={entry.lastUsedAt} />
               </div>
               <Button
                 type="button"
@@ -135,7 +133,7 @@ function ServerConnectedAppsPage() {
                     ? t('authserver.apps.loopback')
                     : t('authserver.apps.returnsTo', { host: entry.grant.redirectHost })}
                 </span>
-                <GrantDates grant={entry.grant} />
+                <GrantDates createdAt={entry.grant.createdAt} lastUsedAt={entry.grant.lastUsedAt} />
               </div>
               <Button
                 type="button"
@@ -204,14 +202,14 @@ function ClientName({ name, isGlobal }: { name: string; isGlobal: boolean }) {
   )
 }
 
-function GrantDates({ grant }: { grant: ConnectedAppDto }) {
+function GrantDates({ createdAt, lastUsedAt }: { createdAt: string; lastUsedAt: string }) {
   const { t, i18n } = useTranslation()
   return (
     <span className="text-xs text-muted-foreground">
-      {t('authserver.apps.connected', { date: formatDate(parseUtcDateTime(grant.createdAt)) })}
+      {t('authserver.apps.connected', { date: formatDate(parseUtcDateTime(createdAt)) })}
       {' · '}
       {t('authserver.apps.lastUsed', {
-        when: relativeTime(grant.lastUsedAt, { lang: i18n.language, justNow: t('common.date.just_now') }),
+        when: relativeTime(lastUsedAt, { lang: i18n.language, justNow: t('common.date.just_now') }),
       })}
     </span>
   )

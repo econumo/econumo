@@ -238,8 +238,9 @@ grant_type=authorization_code&code=…&redirect_uri=<your origin>&client_id=<ini
   `client_id`: the refresh token rotates, so keep the new one. Sending an old one again
   revokes the connection (only the most recent one, replayed within 60 seconds, is merely
   refused). A connection unused for 90 days expires.
-- Each exchange is its own connection (one per device the app is open on); a user keeps at
-  most 10 per app, and the least recently used one beyond that is revoked.
+- Each exchange is its own connection: every sign-in, and so every time the app is opened,
+  adds one. A user keeps at most 10 per app; the least recently used one beyond that is
+  revoked. Connected apps shows an embedded app as one card whatever the number.
 - Keep tokens in memory or on your server. Never put them, the code or the verifier in the
   frame's URL.
 - Tokens stop working (401) when the user uninstalls the app, revokes it under Connected
