@@ -3256,6 +3256,9 @@
       "notNow": "Ahora no",
       "changed": "Esta aplicación ha cambiado desde que la viste. Vuelve a revisar lo que pide.",
       "readonly": "Tu cuenta es de solo lectura, así que por ahora esta aplicación no puede cambiar nada."
+    },
+    "sidebar": {
+      "group": "Aplicaciones"
     }
   }
 }

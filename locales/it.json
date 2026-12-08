@@ -3256,6 +3256,9 @@
       "notNow": "Non ora",
       "changed": "Questa app è cambiata da quando l'hai vista. Controlla di nuovo cosa chiede.",
       "readonly": "Il tuo account è in sola lettura, quindi per ora questa app non può modificare nulla."
+    },
+    "sidebar": {
+      "group": "App"
     }
   }
 }

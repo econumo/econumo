@@ -3256,6 +3256,9 @@
       "notNow": "Nicht jetzt",
       "changed": "Diese App hat sich geändert, seit Sie sie angesehen haben. Prüfen Sie erneut, was sie anfordert.",
       "readonly": "Ihr Konto ist schreibgeschützt, daher kann diese App vorerst nichts ändern."
+    },
+    "sidebar": {
+      "group": "Apps"
     }
   }
 }

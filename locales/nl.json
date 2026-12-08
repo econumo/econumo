@@ -3256,6 +3256,9 @@
       "notNow": "Niet nu",
       "changed": "Deze app is gewijzigd sinds u ernaar keek. Controleer opnieuw wat de app vraagt.",
       "readonly": "Uw account is alleen-lezen, dus deze app kan voorlopig niets wijzigen."
+    },
+    "sidebar": {
+      "group": "Apps"
     }
   }
 }

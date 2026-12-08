@@ -3256,6 +3256,9 @@
       "notNow": "Not now",
       "changed": "This app changed since you looked at it. Review what it asks for again.",
       "readonly": "Your account is read-only, so this app can't change anything for now."
+    },
+    "sidebar": {
+      "group": "Apps"
     }
   }
 }
