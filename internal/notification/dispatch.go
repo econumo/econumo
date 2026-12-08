@@ -101,9 +101,9 @@ func (s *Service) DispatchOnce(ctx context.Context, provider string, now time.Ti
 	}
 	// Telegram has one API host, so a failure that says the next send would
 	// fail too stops the batch. Web push spans many push services that fail
-	// on their own: the rows of the failing service are held until its failing
-	// row's next attempt, so they leave the head of the due list and the other
-	// services' rows behind them get into the next batch.
+	// on their own: the other rows of the failing service are held for a short
+	// service-level interval, so they leave the head of the due list and the
+	// other services' rows behind them get into the next batch.
 	var stopped map[string]time.Time
 	for _, d := range due {
 		if err := ctx.Err(); err != nil {
@@ -157,9 +157,9 @@ func (s *Service) holdForStoppedService(ctx context.Context, d model.Delivery, s
 }
 
 // hold moves a delivery off the head of the due list to until without a send
-// or a counted attempt. While its service keeps failing a held row never
-// reaches prepare, so a row whose warning is gone or whose lifetime ends
-// before until is skipped here instead.
+// or a counted attempt. The wait is another row's, so it never ends this row:
+// a hold past the row's lifetime stops at the lifetime end, where prepare
+// ends it on its own turn.
 func (s *Service) hold(ctx context.Context, d model.Delivery, now, until time.Time, lease LeaseHold) error {
 	return s.tx.WithTx(ctx, func(ctx context.Context) error {
 		if err := lease.Fence(ctx); err != nil {
@@ -167,26 +167,32 @@ func (s *Service) hold(ctx context.Context, d model.Delivery, now, until time.Ti
 		}
 		n, err := s.repo.Get(ctx, d.NotificationID)
 		var nf *errs.NotFoundError
-		reason := ""
-		switch {
-		case errors.As(err, &nf):
-			reason = "gone"
-		case err != nil:
-			return err
-		case n.ActivatedAt == nil || !until.Before(n.ActivatedAt.Add(deliveryLifetime)):
-			reason = "expired"
-		}
-		if reason == "" {
-			return s.repo.HoldDelivery(ctx, d.NotificationID, d.DestinationID, now, until)
-		}
-		claimID := vo.NewId().String()
-		ok, err := s.repo.ClaimDelivery(ctx, d.NotificationID, d.DestinationID, claimID, now, now.Add(claimDuration))
-		if err != nil || !ok {
+		if err != nil && !errors.As(err, &nf) {
 			return err
 		}
-		d.ClaimID, d.Status, d.ErrorKind = claimID, model.DeliverySkipped, reason
-		return s.repo.FinishDelivery(ctx, d)
+		if err == nil && n.ActivatedAt != nil {
+			until = minTime(until, n.ActivatedAt.Add(deliveryLifetime))
+		}
+		return s.repo.HoldDelivery(ctx, d.NotificationID, d.DestinationID, now, until)
 	})
+}
+
+func minTime(a, b time.Time) time.Time {
+	if b.Before(a) {
+		return b
+	}
+	return a
+}
+
+// serviceHold is how long a push service's other rows wait after one of its
+// rows failed: the failing row's own backoff or Retry-After is that
+// subscription's, so the service gets the first backoff, or a shorter
+// Retry-After.
+func serviceHold(retryAfter time.Duration) time.Duration {
+	if retryAfter > 0 && retryAfter < sendBackoff[0] {
+		return retryAfter
+	}
+	return sendBackoff[0]
 }
 
 // pushService is the push service an endpoint belongs to; an endpoint
@@ -209,8 +215,8 @@ func (s *Service) timeNow(fallback time.Time) time.Time {
 
 // dispatchOne claims, sends and records one delivery at now. stopUntil is
 // set after a result that says the next send to address would fail too (rate
-// limit, network or a send that timed out): the time the delivery was
-// rescheduled to, or its first backoff when it was not.
+// limit, network or a send that timed out): until when the other rows of
+// that service wait.
 func (s *Service) dispatchOne(ctx context.Context, sender Sender, instance string, d model.Delivery, now time.Time, lease LeaseHold) (stopUntil time.Time, address string, err error) {
 	// Read before the claim transaction: the queue's lock is held across
 	// fenced writes, so taking it inside one could deadlock on the lease row.
@@ -260,7 +266,8 @@ func (s *Service) dispatchOne(ctx context.Context, sender Sender, instance strin
 			o.effect = effectResetFailures
 		}
 	case errors.As(sendErr, &retryAfter):
-		stopUntil = retryLater(&o, job.msg, now, retryAfter.After)
+		retryLater(&o, job.msg, now, retryAfter.After)
+		stopUntil = now.Add(serviceHold(retryAfter.After))
 	case errors.Is(sendErr, ErrSendNotAttempted):
 		o.d.Attempts--
 		o.d.Status, o.d.NextAttemptAt, o.d.ErrorKind = model.DeliveryPending, job.msg.Deadline, ""
@@ -275,10 +282,11 @@ func (s *Service) dispatchOne(ctx context.Context, sender Sender, instance strin
 	case errors.Is(sendErr, ErrSendPermanent):
 		o.d.Status, o.d.ErrorKind = model.DeliveryFailed, "permanent"
 	case errors.Is(sendErr, ErrSendTemporary):
-		stopUntil = retryLater(&o, job.msg, now, 0)
+		retryLater(&o, job.msg, now, 0)
+		stopUntil = now.Add(serviceHold(0))
 	default:
 		o.d.Status, o.d.ErrorKind = model.DeliveryUnknown, "unknown"
-		stopUntil = now.Add(sendBackoff[0])
+		stopUntil = now.Add(serviceHold(0))
 	}
 	if warn {
 		logSendFailure(o, job.r, sendErr)
@@ -297,16 +305,14 @@ func (s *Service) dispatchOne(ctx context.Context, sender Sender, instance strin
 }
 
 // retryLater backs a temporary failure off, or gives up on a delivery whose
-// next attempt would come too late to be worth sending. It returns when the
-// next attempt would be, either way.
-func retryLater(o *outcome, msg Message, now time.Time, after time.Duration) time.Time {
-	next := now.Add(max(sendBackoff[min(o.d.Attempts, len(sendBackoff))-1], after))
-	if !next.Before(msg.Lifetime) {
+// next attempt would come too late to be worth sending.
+func retryLater(o *outcome, msg Message, now time.Time, after time.Duration) {
+	wait := max(sendBackoff[min(o.d.Attempts, len(sendBackoff))-1], after)
+	if !now.Add(wait).Before(msg.Lifetime) {
 		o.d.Status, o.d.ErrorKind = model.DeliverySkipped, "expired"
-		return next
+		return
 	}
-	o.d.Status, o.d.ErrorKind, o.d.NextAttemptAt = model.DeliveryPending, "temporary", next
-	return next
+	o.d.Status, o.d.ErrorKind, o.d.NextAttemptAt = model.DeliveryPending, "temporary", now.Add(wait)
 }
 
 func logSendFailure(o outcome, r Recipient, err error) {

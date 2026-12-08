@@ -26,6 +26,8 @@ type pushSender struct {
 	sent     []notification.Recipient
 	msgs     []notification.Message
 	calls    int
+	// onSend runs at every send, before it answers.
+	onSend func()
 }
 
 func (p *pushSender) Provider() string {
@@ -41,6 +43,9 @@ func (p *pushSender) Send(_ context.Context, r notification.Recipient, m notific
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.calls++
+	if p.onSend != nil {
+		p.onSend()
+	}
 	if err := p.errs[r.Address]; err != nil {
 		return err
 	}
@@ -305,22 +310,85 @@ func TestDispatch_HeldRowsDoNotStarveOtherServices(t *testing.T) {
 	}
 }
 
-// A held row whose lifetime ends before its service's next attempt is
-// skipped as expired rather than held past it.
-func TestDispatch_HeldRowPastItsLifetimeExpires(t *testing.T) {
+// One subscription's long Retry-After is that subscription's: the other rows
+// of its service wait about a minute, keep attempts 0 and are not finished.
+func TestDispatch_LongRetryAfterHoldsTheServiceBriefly(t *testing.T) {
 	first, second := "https://one.push.example/a", "https://one.push.example/b"
-	later := notification.SendRetryAfter{After: 2 * time.Hour}
-	e, sender, n, a, b := pushBatch(t, first, second, map[string]error{first: later, second: later})
-	lifetimeEnd := e.get(n).ActivatedAt.Add(24 * time.Hour)
+	e, sender, n, a, b := pushBatch(t, first, second, map[string]error{
+		first: notification.SendRetryAfter{After: 24 * time.Hour}, second: notification.ErrSendTemporary,
+	})
+	now := e.at(2026, 12, 5, 10, 6)
 
-	e.dispatch(lifetimeEnd.Add(-time.Hour))
+	e.dispatch(now)
 	if sender.attempts() != 1 {
 		t.Fatalf("attempts = %d, want 1", sender.attempts())
 	}
 	if d := e.deliveryTo(n, a.ID); d.Status != model.DeliverySkipped || d.ErrorKind != "expired" {
-		t.Fatalf("failed delivery = %+v", d)
+		t.Fatalf("failing delivery = %+v, want its own Retry-After to expire it", d)
+	}
+	d := e.deliveryTo(n, b.ID)
+	if d.Status != model.DeliveryPending || d.Attempts != 0 || d.ErrorKind != "" || d.ClaimID != "" {
+		t.Fatalf("held delivery = %+v, want pending, unattempted and unfinished", d)
+	}
+	if !d.NextAttemptAt.After(now) || d.NextAttemptAt.After(now.Add(time.Minute)) {
+		t.Fatalf("held next attempt = %s, want within a minute of %s", d.NextAttemptAt, now)
+	}
+}
+
+// A row on its fourth failure backs itself off for an hour, but holds the
+// other rows of its service for a minute only.
+func TestDispatch_FourthFailureHoldsTheServiceForAMinute(t *testing.T) {
+	first, second := "https://one.push.example/a", "https://one.push.example/b"
+	e, sender, n, a, b := pushBatch(t, first, second, map[string]error{
+		first: notification.ErrSendTemporary, second: notification.ErrSendTemporary,
+	})
+	if _, err := e.db.Raw.ExecContext(e.ctx, e.db.Rebind("UPDATE notification_deliveries SET attempts = 3 WHERE notification_id = ? AND destination_id = ?"),
+		n.String(), a.ID.String()); err != nil {
+		t.Fatal(err)
+	}
+	now := e.at(2026, 12, 5, 10, 6)
+
+	e.dispatch(now)
+	if sender.attempts() != 1 {
+		t.Fatalf("attempts = %d, want 1", sender.attempts())
+	}
+	if d := e.deliveryTo(n, a.ID); d.Attempts != 4 || !d.NextAttemptAt.Equal(now.Add(time.Hour)) {
+		t.Fatalf("failing delivery = %+v, want its own hour of backoff", d)
+	}
+	if d := e.deliveryTo(n, b.ID); d.Attempts != 0 || !d.NextAttemptAt.Equal(now.Add(time.Minute)) {
+		t.Fatalf("held delivery = %+v, want held for a minute", d)
+	}
+}
+
+// A hold past a row's lifetime stops at the lifetime end; the row is not
+// finished by the hold but ended by prepare on its own turn.
+func TestDispatch_HeldRowStopsAtItsLifetime(t *testing.T) {
+	first, second := "https://one.push.example/a", "https://one.push.example/b"
+	e, sender, n, a, b := pushBatch(t, first, second, map[string]error{
+		first: notification.ErrSendTemporary, second: notification.ErrSendTemporary,
+	})
+	lifetimeEnd := e.get(n).ActivatedAt.Add(24 * time.Hour)
+	// the send takes 30 s, so the minute's hold starts 30 s before the end
+	sender.onSend = func() { e.clock.t = e.clock.t.Add(30 * time.Second) }
+
+	e.dispatch(lifetimeEnd.Add(-time.Minute))
+	sender.onSend = nil
+	if sender.attempts() != 1 {
+		t.Fatalf("attempts = %d, want 1", sender.attempts())
+	}
+	held := e.deliveryTo(n, b.ID)
+	if held.Status != model.DeliveryPending || held.Attempts != 0 || !held.NextAttemptAt.Equal(lifetimeEnd) {
+		t.Fatalf("held delivery = %+v, want pending until the lifetime end %s", held, lifetimeEnd)
+	}
+	if d := e.deliveryTo(n, a.ID); d.Status != model.DeliverySkipped || d.ErrorKind != "expired" || d.Attempts != 1 {
+		t.Fatalf("failing delivery = %+v, want its own backoff to expire it", d)
+	}
+
+	e.dispatch(lifetimeEnd)
+	if sender.attempts() != 1 {
+		t.Fatalf("attempts after the lifetime end = %d, want 1", sender.attempts())
 	}
 	if d := e.deliveryTo(n, b.ID); d.Status != model.DeliverySkipped || d.ErrorKind != "expired" || d.Attempts != 0 {
-		t.Fatalf("held delivery = %+v, want skipped as expired with no attempt", d)
+		t.Fatalf("held delivery = %+v, want ended as expired by its own turn", d)
 	}
 }
