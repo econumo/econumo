@@ -23,17 +23,19 @@ const CODE_LENGTH = 6
 // the server's lifetime of a link code and of a pairing
 const CODE_LIFETIME_MS = 10 * 60_000
 
-function CodeEntry({ pending, code, setCode, error, onError }: {
+// The mutations belong to the row: closing the sheet mid-request must neither lose the answer
+// nor allow a second submission.
+function CodeEntry({ pending, code, setCode, error, onError, confirm, cancel }: {
   pending: ChannelPendingLinkDto
   code: string
   setCode: (code: string) => void
   error: string | null
   onError: (message: string | null) => void
+  confirm: ReturnType<typeof useConfirmChannelLink>
+  cancel: ReturnType<typeof useCancelChannelLink>
 }) {
   const { t } = useTranslation()
   const online = useOnline()
-  const confirm = useConfirmChannelLink()
-  const cancel = useCancelChannelLink()
   const busy = confirm.isPending || cancel.isPending
 
   const submit = () => {
@@ -128,6 +130,8 @@ export function TelegramRow() {
   const testing = useTestInFlight()
   const [confirmDisconnect, setConfirmDisconnect] = useState(false)
   const [open, setOpen] = useState(false)
+  const confirm = useConfirmChannelLink()
+  const cancel = useCancelChannelLink()
 
   useEffect(() => {
     if (!link) return
@@ -152,6 +156,12 @@ export function TelegramRow() {
     }, CODE_LIFETIME_MS)
     return () => window.clearTimeout(timer)
   }, [pendingId, t])
+
+  const hidden = !telegram || (!telegram.available && !telegram.connected && !telegram.reconnectNeeded && !livePendingId && !failure)
+  // a hidden row takes its sheet with it; otherwise the sheet would pop open when the row returns
+  useEffect(() => {
+    if (hidden) setOpen(false)
+  }, [hidden])
 
   if (!telegram) return null
   const pending = telegram.pending && telegram.pending.id !== expiredPairingId ? telegram.pending : null
@@ -186,7 +196,7 @@ export function TelegramRow() {
   return (
     <>
       <NavRow testId="telegram-row" label={t('notifications.settings.telegram')} hint={summary} onClick={() => setOpen(true)} />
-      <ResponsiveDialog open={open} onOpenChange={setOpen} title={t('notifications.settings.telegram')} description={status ? summary : undefined}>
+      <ResponsiveDialog open={open} onOpenChange={setOpen} title={t('notifications.settings.telegram')} description={status ? summary : undefined} scrollBody>
         <div className="flex flex-col gap-3 pb-2">
           {status ? (
             <div className={listClass}>
@@ -225,6 +235,8 @@ export function TelegramRow() {
               setCode={(code) => setTyped({ pairingId: pending.id, code })}
               error={failure?.pairingId === pending.id ? failure.message : null}
               onError={(message) => setFailure(message === null ? null : { pairingId: pending.id, message })}
+              confirm={confirm}
+              cancel={cancel}
             />
           ) : null}
 

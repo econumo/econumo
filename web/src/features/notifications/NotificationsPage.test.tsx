@@ -175,6 +175,36 @@ it('shows Disconnect for a stored link when unavailable', async () => {
   expect(trackEvent).toHaveBeenCalledWith(METRICS.NOTIFICATION_CHANNEL_DISCONNECT, { provider: 'telegram' })
 })
 
+it('a Telegram row that comes back after being hidden keeps its sheet closed', async () => {
+  current = settings({ connected: true, displayName: 'Dmitry' })
+  server.use(
+    http.post('*/api/v1/notification/disconnect-channel', () => {
+      current = settings()
+      return ok({})
+    }),
+  )
+  const user = userEvent.setup()
+  const queryClient = renderPage()
+  const sheet = await findAndOpenTelegram()
+  await user.click(within(sheet).getByRole('button', { name: 'Disconnect' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Disconnect Telegram? Econumo will stop sending notifications to this chat.' })
+  await user.click(within(dialog).getByRole('button', { name: 'Disconnect' }))
+  await waitFor(() => expect(screen.queryByTestId('telegram-row')).not.toBeInTheDocument())
+  current = settings({ available: true })
+  await act(async () => {
+    await queryClient.invalidateQueries({ queryKey: queryKeys.notificationSettings })
+  })
+  expect(await screen.findByTestId('telegram-row')).toHaveTextContent('Not connected')
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+})
+
+it('clicking a time label opens its picker on a desktop', async () => {
+  const user = userEvent.setup()
+  renderPage()
+  await user.click(await screen.findByText('End time'))
+  expect(await screen.findByRole('listbox')).toBeInTheDocument()
+})
+
 it('shows Reconnect needed with both Connect and Disconnect for a link of another bot', async () => {
   // the server keeps connected on such a link and adds reconnectNeeded
   current = settings({ available: true, connected: true, reconnectNeeded: true, displayName: 'Dmitry' })

@@ -365,6 +365,27 @@ describe('PushRow', () => {
     expect(screen.queryByRole('button', { name: 'Install the app' })).toBeNull()
   })
 
+  it('shows no switch, and says why, for a device still on in a browser that lost push', async () => {
+    vi.mocked(pushSupport).mockReturnValue('unsupported')
+    writePushState('u1', { remembered: { deviceId: 'd1', endpointHash: 'h' } })
+    channel!.devices = [device({ id: 'd1', thisSession: true })]
+    const user = userEvent.setup()
+    renderWith(<PushRow />)
+    const dialog = await openPush(user)
+    expect(await within(dialog).findByText("This browser can't show notifications.")).toBeInTheDocument()
+    expect(within(dialog).queryByRole('switch')).toBeNull()
+  })
+
+  it('shows no switch while an enrolment is checking, even with this device on', async () => {
+    writePushState('u1', { remembered: { deviceId: 'd1', endpointHash: 'h' }, pending: { opId: 'op1', startedAt: 1 } })
+    channel!.devices = [device({ id: 'd1', thisSession: true })]
+    const user = userEvent.setup()
+    renderWith(<PushRow />)
+    const dialog = await openPush(user)
+    expect(await within(dialog).findByText('Checking…')).toBeInTheDocument()
+    expect(within(dialog).queryByRole('switch')).toBeNull()
+  })
+
   it('offers the install steps on an iPhone that has not added the app', async () => {
     vi.mocked(pushSupport).mockReturnValue('ios-install')
     vi.mocked(useInstallMode).mockReturnValue('ios')
@@ -509,7 +530,7 @@ describe('PushRow Send test', () => {
     renderWith(<PushRow />)
     await waitFor(() => expect(reads).toBeGreaterThanOrEqual(1))
     const dialog = await openPush(user)
-    await findThisDevice()
+    await within(dialog).findByText('This device')
     expect(within(dialog).queryByRole('button', { name: 'Send test' })).toBeNull()
     const row = within(dialog).queryByTestId('push-device-d1')
     const actions = row ? within(row).queryByRole('button', { name: /^Actions for / }) : null

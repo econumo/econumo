@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import type { MouseEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Switch } from '@/components/ui/switch'
@@ -54,6 +56,12 @@ export function NotificationsPage() {
   const offline = useUnavailableOffline(settingsQuery)
   const update = useUpdateNotificationSettings()
   const data = settingsQuery.data
+  const [picker, setPicker] = useState<'from' | 'to' | null>(null)
+  // the desktop Select opens on pointerdown, which a label's forwarded click never sends
+  const openPicker = (which: 'from' | 'to') => (e: MouseEvent) => {
+    e.preventDefault()
+    if (online) setPicker(which)
+  }
   usePushHealth()
 
   // built from the newest values, not this render's: a quick second change must not undo the first
@@ -85,7 +93,7 @@ export function NotificationsPage() {
             <p className={groupClass}>{t('notifications.settings.range')}</p>
             <div className={listClass}>
               <div className={rowClass}>
-                <label htmlFor="notify-from" className={rowLabelClass}>{t('notifications.settings.range_from')}</label>
+                <label htmlFor="notify-from" className={rowLabelClass} onClick={openPicker('from')}>{t('notifications.settings.range_from')}</label>
                 <OptionSelect
                   id="notify-from"
                   aria-label={t('notifications.settings.range_from')}
@@ -93,12 +101,14 @@ export function NotificationsPage() {
                   value={String(data.range.from)}
                   onValueChange={(value) => save({ from: Number(value) })}
                   options={fromOptions}
+                  open={picker === 'from'}
+                  onOpenChange={(next) => setPicker(next ? 'from' : null)}
                   className={hourTriggerClass}
                   disabled={!online}
                 />
               </div>
               <div className={rowClass}>
-                <label htmlFor="notify-to" className={rowLabelClass}>{t('notifications.settings.range_to')}</label>
+                <label htmlFor="notify-to" className={rowLabelClass} onClick={openPicker('to')}>{t('notifications.settings.range_to')}</label>
                 <OptionSelect
                   id="notify-to"
                   aria-label={t('notifications.settings.range_to')}
@@ -106,6 +116,8 @@ export function NotificationsPage() {
                   value={String(data.range.to)}
                   onValueChange={(value) => save({ to: Number(value) })}
                   options={hourOptions(data.range.from + 1, NOTIFY_TO_MAX)}
+                  open={picker === 'to'}
+                  onOpenChange={(next) => setPicker(next ? 'to' : null)}
                   className={hourTriggerClass}
                   disabled={!online}
                 />

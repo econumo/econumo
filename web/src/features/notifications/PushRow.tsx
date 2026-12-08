@@ -124,7 +124,9 @@ export function PushRow() {
     if (!device.workerOk) line = t('notifications.settings.push_unsupported')
   }
 
-  const switchable = action !== null || device.on
+  // without the push APIs a switch could not turn anything off, and while an enrolment is
+  // checking it must not be undone halfway
+  const switchable = native && !device.pending && (action !== null || device.on)
   // rows of this browser (one needing repair, or one this browser can no longer turn off) sit
   // under "This device"; only the rest are "Other devices"
   const isMine = (d: PushDeviceDto) => d.thisSession || d.id === device.remembered?.deviceId
@@ -177,12 +179,12 @@ export function PushRow() {
   return (
     <>
       <NavRow testId="push-row" label={t('notifications.settings.push')} hint={summary} onClick={() => setOpen(true)} />
-      <ResponsiveDialog open={open} onOpenChange={setOpen} title={t('notifications.settings.push')}>
+      <ResponsiveDialog open={open} onOpenChange={setOpen} title={t('notifications.settings.push')} scrollBody>
         <div className="flex flex-col gap-2 pb-2">
           <div className={listClass}>
             <div className={rowClass}>
               <label htmlFor="push-this-device" className={rowLabelClass}>
-                <RowText label={t('notifications.settings.push_this_device')} hint={device.on ? null : line} />
+                <RowText label={t('notifications.settings.push_this_device')} hint={switchable && device.on ? null : line} />
               </label>
               {switchable ? (
                 <Switch
