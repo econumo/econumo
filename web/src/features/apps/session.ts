@@ -6,6 +6,8 @@ import { dropQueuedPersistedApps } from './persist'
 export function endAppsSession(client: QueryClient): void {
   void client.cancelQueries({ queryKey: queryKeys.apps })
   client.removeQueries({ queryKey: queryKeys.apps })
+  void client.cancelQueries({ queryKey: queryKeys.appActivityAll })
+  client.removeQueries({ queryKey: queryKeys.appActivityAll })
   dropQueuedPersistedApps()
   resetLauncherOverrides()
 }

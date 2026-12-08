@@ -3295,6 +3295,8 @@
       "embedded": "Öffnet sich in Econumo"
     },
     "activity": {
+      "entry": "{subject}: {verb}",
+      "summary": "{subject}: einmal {verb} | {subject}: {count}-mal {verb}",
       "subject": {
         "account": "Konto",
         "budget": "Budget",

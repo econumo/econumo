@@ -51,3 +51,14 @@ export interface IssueAppCodeDto {
 export interface IssueAppCodeResultDto {
   code: string
 }
+
+export type AppActivityItemDto =
+  | { type: 'write'; clientId: Id; appName: string; subject: string; verb: string; day: string; at: string; outcome: 'ok' | 'refused' | 'failed'; count: number; counts: null; link: { type: 'account'; id: Id } | null }
+  | { type: 'reads'; clientId: Id; appName: string; subject: string; verb: string; day: string; at: string; outcome: null; count: number; counts: { ok: number; refused: number; failed: number }; link: null }
+
+export interface AppActivityListDto {
+  items: AppActivityItemDto[]
+  apps: { id: Id; name: string }[]
+  timezone: string
+  nextCursor: string | null
+}

@@ -74,6 +74,7 @@ export const METRICS = {
   APP_OPEN: 'appAppOpen',
   APP_UPDATE: 'appAppUpdate',
   APP_REORDER: 'appAppReorder',
+  APP_ACTIVITY_VIEW: 'appAppActivityView',
   ACCOUNT_CREATE: 'appAccountCreate',
   ACCOUNT_UPDATE: 'appAccountUpdate',
   ACCOUNT_DELETE: 'appAccountDelete',

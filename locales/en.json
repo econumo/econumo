@@ -3295,6 +3295,8 @@
       "embedded": "Opens inside Econumo"
     },
     "activity": {
+      "entry": "{subject}: {verb}",
+      "summary": "{subject}: {verb} {count} time | {subject}: {verb} {count} times",
       "subject": {
         "account": "Account",
         "budget": "Budget",

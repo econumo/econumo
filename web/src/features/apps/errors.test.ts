@@ -1,5 +1,5 @@
 import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios'
-import { appRefusalOf, type AppRefusal } from './errors'
+import { appRefusalOf, isActivityCursorInvalid, type AppRefusal } from './errors'
 
 function refusal(status: number, data: unknown): AxiosError {
   const response = { status, data, statusText: '', headers: {}, config: { headers: new AxiosHeaders() } } as AxiosResponse
@@ -44,4 +44,13 @@ test('429 is rate_limited; no response, 500, 401 and 402 are failed', () => {
   expect(appRefusalOf(new Error('boom'))).toBe('failed')
   // a messageCode only counts on the 400 the server writes it with
   expect(appRefusalOf(refusal(500, { messageCode: 'authserver.app_not_approved' }))).toBe('failed')
+})
+
+test('recognises the activity cursor refusal', () => {
+  expect(isActivityCursorInvalid(coded('authserver.activity_cursor_invalid'))).toBe(true)
+  expect(isActivityCursorInvalid(coded('authserver.app_not_found'))).toBe(false)
+  expect(isActivityCursorInvalid(refusal(400, { success: false, message: 'x', code: 400, errors: {} }))).toBe(false)
+  expect(isActivityCursorInvalid(refusal(500, { messageCode: 'authserver.activity_cursor_invalid' }))).toBe(false)
+  expect(isActivityCursorInvalid(new AxiosError('Network Error', 'ERR_NETWORK'))).toBe(false)
+  expect(isActivityCursorInvalid(new Error('authserver.activity_cursor_invalid'))).toBe(false)
 })

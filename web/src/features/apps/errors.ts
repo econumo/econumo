@@ -32,3 +32,10 @@ export function appRefusalOf(err: unknown): AppRefusal {
   const code = (data as { messageCode?: string } | undefined)?.messageCode
   return (code !== undefined && Object.hasOwn(CODED, code) ? CODED[code] : undefined) ?? 'invalid'
 }
+
+export function isActivityCursorInvalid(err: unknown): boolean {
+  if (!isAxiosError(err) || err.response?.status !== 400) {
+    return false
+  }
+  return (err.response.data as { messageCode?: unknown } | undefined)?.messageCode === 'authserver.activity_cursor_invalid'
+}

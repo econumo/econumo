@@ -12,10 +12,13 @@ function storageEvent(key: string | null, oldValue: string | null, newValue: str
 function clientWithApps(): QueryClient {
   const client = new QueryClient()
   client.setQueryData(['apps'], [{ id: 'a1' }])
+  client.setQueryData(['authserver', 'app-activity', null], { pages: [], pageParams: [] })
+  client.setQueryData(['authserver', 'app-activity', 'a1'], { pages: [], pageParams: [] })
   return client
 }
 
 const appsQueries = (client: QueryClient) => client.getQueryCache().findAll({ queryKey: ['apps'] })
+const activityQueries = (client: QueryClient) => client.getQueryCache().findAll({ queryKey: ['authserver', 'app-activity'] })
 
 beforeEach(() => {
   localStorage.clear()
@@ -38,6 +41,7 @@ test.each<[string, string | null, string | null, string | null]>([
   installAppsSessionListener(client)
   storageEvent(key, oldValue, newValue)
   expect(appsQueries(client)).toEqual([])
+  expect(activityQueries(client)).toEqual([])
   expect(useLauncherOverrides.getState().texts).toEqual({})
 })
 
@@ -51,6 +55,7 @@ test.each<[string, string | null, string | null, string | null, Storage]>([
   installAppsSessionListener(client)
   storageEvent(key, oldValue, newValue, area)
   expect(appsQueries(client)).toHaveLength(1)
+  expect(activityQueries(client)).toHaveLength(2)
 })
 
 test('the listener is installed exactly once', () => {

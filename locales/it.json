@@ -3295,6 +3295,8 @@
       "embedded": "Si apre all'interno di Econumo"
     },
     "activity": {
+      "entry": "{subject}: {verb}",
+      "summary": "{subject}: {verb} {count} volta | {subject}: {verb} {count} volte",
       "subject": {
         "account": "Conto",
         "budget": "Budget",

@@ -3295,6 +3295,8 @@
       "embedded": "在 Econumo 内打开"
     },
     "activity": {
+      "entry": "{subject}：{verb}",
+      "summary": "{subject}：{verb} {count} 次",
       "subject": {
         "account": "账户",
         "budget": "预算",

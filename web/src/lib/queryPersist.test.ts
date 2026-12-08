@@ -5,6 +5,7 @@ import { IDBFactory } from 'fake-indexeddb'
 import { fixtureAccounts, fixtureOwner, fixtureUser } from '@/test/fixtures'
 import { installTransactionTracking, resetRevisions } from '@/features/transactions/revisionTracking'
 import { delayTransactionCompletion } from '@/test/idbDelay'
+import { queryKeys } from '@/app/queryKeys'
 import { createAppQueryClient } from './appQueryClient'
 import { resetDbForTests } from './db'
 import { rememberedEmail } from './config'
@@ -358,6 +359,16 @@ it('never persists an AI match-text answer', () => {
 it("never persists billing's subscription view", () => {
   const should = createPersistOptions().dehydrateOptions.shouldDehydrateQuery
   expect(should({ queryKey: ['billingAccess'], state: { status: 'success' } })).toBe(false)
+})
+
+it('never persists activity queries', () => {
+  const options = createPersistOptions()
+  const queryClient = new QueryClient()
+  const page = { items: [], apps: [], timezone: 'UTC', nextCursor: null }
+  queryClient.setQueryData(queryKeys.appActivity(null), { pages: [page], pageParams: [undefined] })
+  queryClient.setQueryData(queryKeys.appActivity('e1000000-0000-0000-0000-000000000003'), { pages: [page], pageParams: [undefined] })
+  queryClient.setQueryData(['user'], fixtureUser)
+  expect(dehydrate(queryClient, options.dehydrateOptions).queries.map((q) => q.queryKey)).toEqual([['user']])
 })
 
 describe('the apps list in the persisted snapshot', () => {

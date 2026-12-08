@@ -3295,6 +3295,8 @@
       "embedded": "Открывается внутри Econumo"
     },
     "activity": {
+      "entry": "{subject}: {verb}",
+      "summary": "{subject}: {verb} {count} раз | {subject}: {verb} {count} раза | {subject}: {verb} {count} раз",
       "subject": {
         "account": "Счёт",
         "budget": "Бюджет",

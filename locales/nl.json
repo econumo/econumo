@@ -3295,6 +3295,8 @@
       "embedded": "Opent binnen Econumo"
     },
     "activity": {
+      "entry": "{subject}: {verb}",
+      "summary": "{subject}: {count} keer {verb} | {subject}: {count} keer {verb}",
       "subject": {
         "account": "Rekening",
         "budget": "Budget",
