@@ -55,13 +55,29 @@ type ActivityDay struct {
 func ActivityDays(now time.Time, loc *time.Location, n int) []ActivityDay {
 	y, m, d := now.In(loc).Date()
 	days := make([]ActivityDay, n)
-	end := time.Date(y, m, d+1, 0, 0, 0, 0, loc)
+	end := dayStart(y, m, d+1, loc)
 	for i := range days {
-		start := time.Date(y, m, d-i, 0, 0, 0, 0, loc)
-		days[i] = ActivityDay{Key: start.Format(time.DateOnly), Start: start.UTC(), End: end.UTC()}
+		start := dayStart(y, m, d-i, loc)
+		key := time.Date(y, m, d-i, 0, 0, 0, 0, time.UTC).Format(time.DateOnly)
+		days[i] = ActivityDay{Key: key, Start: start.UTC(), End: end.UTC()}
 		end = start
 	}
 	return days
+}
+
+// dayStart is the first instant whose local date is the given one. Where DST
+// starts at midnight (America/Santiago, Asia/Beirut) that midnight does not
+// exist and time.Date may land on either side of the gap: after it, it lands
+// on the transition itself, which is the day's start; before it, on the
+// previous date, and the day starts at the next transition.
+func dayStart(y int, m time.Month, d int, loc *time.Location) time.Time {
+	t := time.Date(y, m, d, 0, 0, 0, 0, loc)
+	ty, tm, td := t.Date()
+	if time.Date(ty, tm, td, 0, 0, 0, 0, time.UTC).Before(time.Date(y, m, d, 0, 0, 0, 0, time.UTC)) {
+		_, next := t.ZoneBounds()
+		return next
+	}
+	return t
 }
 
 type AppActivityQuery struct {

@@ -84,3 +84,77 @@ func TestActivityDays_UTC(t *testing.T) {
 		t.Fatalf("last day = %s, want 2026-09-07", last.Key)
 	}
 }
+
+func checkActivityDays(t *testing.T, days []model.ActivityDay, loc *time.Location) {
+	t.Helper()
+	seen := map[string]bool{}
+	for i, d := range days {
+		if seen[d.Key] {
+			t.Fatalf("key %s appears twice", d.Key)
+		}
+		seen[d.Key] = true
+		if !d.Start.Before(d.End) {
+			t.Fatalf("day %s is empty: [%s, %s)", d.Key, d.Start, d.End)
+		}
+		if got := d.Start.In(loc).Format(time.DateOnly); got != d.Key {
+			t.Fatalf("day %s starts on local date %s", d.Key, got)
+		}
+		if got := d.End.Add(-time.Second).In(loc).Format(time.DateOnly); got != d.Key {
+			t.Fatalf("day %s ends on local date %s", d.Key, got)
+		}
+		if i > 0 && !d.End.Equal(days[i-1].Start) {
+			t.Fatalf("day %s ends at %s, the newer day starts at %s", d.Key, d.End, days[i-1].Start)
+		}
+	}
+}
+
+func TestActivityDays_MidnightGap(t *testing.T) {
+	loc, err := time.LoadLocation("America/Santiago")
+	if err != nil {
+		t.Fatal(err)
+	}
+	days := model.ActivityDays(time.Date(2026, 9, 7, 15, 0, 0, 0, time.UTC), loc, 4)
+	keys := []string{"2026-09-07", "2026-09-06", "2026-09-05", "2026-09-04"}
+	for i, k := range keys {
+		if days[i].Key != k {
+			t.Fatalf("day %d = %s, want %s", i, days[i].Key, k)
+		}
+	}
+	if want := time.Date(2026, 9, 6, 4, 0, 0, 0, time.UTC); !days[1].Start.Equal(want) {
+		t.Fatalf("2026-09-06 starts at %s, want %s", days[1].Start, want)
+	}
+	if d := days[1].End.Sub(days[1].Start); d != 23*time.Hour {
+		t.Fatalf("2026-09-06 lasts %s, want 23h", d)
+	}
+	checkActivityDays(t, days, loc)
+}
+
+func TestActivityDays_FallBack(t *testing.T) {
+	loc, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Fatal(err)
+	}
+	days := model.ActivityDays(time.Date(2026, 11, 2, 15, 0, 0, 0, time.UTC), loc, 3)
+	if days[1].Key != "2026-11-01" || !days[1].Start.Equal(time.Date(2026, 11, 1, 4, 0, 0, 0, time.UTC)) {
+		t.Fatalf("day 1 = %s from %s", days[1].Key, days[1].Start)
+	}
+	if d := days[1].End.Sub(days[1].Start); d != 25*time.Hour {
+		t.Fatalf("2026-11-01 lasts %s, want 25h", d)
+	}
+	checkActivityDays(t, days, loc)
+}
+
+func TestActivityDays_WestOfUTC(t *testing.T) {
+	loc, err := time.LoadLocation("America/Los_Angeles")
+	if err != nil {
+		t.Fatal(err)
+	}
+	days := model.ActivityDays(time.Date(2026, 12, 8, 5, 0, 0, 0, time.UTC), loc, 92)
+	if days[0].Key != "2026-12-07" || !days[0].Start.Equal(time.Date(2026, 12, 7, 8, 0, 0, 0, time.UTC)) {
+		t.Fatalf("today = %s from %s", days[0].Key, days[0].Start)
+	}
+	if d := days[0].End.Sub(days[0].Start); d != 24*time.Hour {
+		t.Fatalf("today lasts %s", d)
+	}
+	checkActivityDays(t, days, loc)
+}

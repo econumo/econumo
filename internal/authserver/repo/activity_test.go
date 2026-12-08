@@ -247,3 +247,18 @@ func TestActivityRepo_Watermark(t *testing.T) {
 		t.Fatalf("watermark = %s %v %v, want %s", id, ok, err, activityID(9))
 	}
 }
+
+func TestActivityRepo_PurgeCutoffWholeSeconds(t *testing.T) {
+	db, r := newActivityRepo(t)
+	ctx := context.Background()
+	if err := r.WriteActivityRow(ctx, activityRow(activityID(1), userA)); err != nil {
+		t.Fatal(err)
+	}
+	n, err := r.PurgeActivity(ctx, activityAt.Add(500*time.Millisecond), 10)
+	if err != nil || n != 0 {
+		t.Fatalf("purged %d, err %v; a row at the cutoff's whole second stays", n, err)
+	}
+	if c := countActivity(t, db, "1 = 1"); c != 1 {
+		t.Fatalf("rows left = %d, want 1", c)
+	}
+}

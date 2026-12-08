@@ -62,7 +62,7 @@ func (r *ActivityRepo) write(ctx context.Context, row model.AppActivityRow) erro
 }
 
 func (r *ActivityRepo) PurgeActivity(ctx context.Context, before time.Time, limit int) (int64, error) {
-	return r.q.PurgeAppActivity(ctx, r.db(ctx), purgeActivityParams{Before: before.UTC(), MaxRows: int64(limit)})
+	return r.q.PurgeAppActivity(ctx, r.db(ctx), purgeActivityParams{Before: before.UTC().Truncate(time.Second), MaxRows: int64(limit)})
 }
 
 func (r *ActivityRepo) ActivityWatermark(ctx context.Context, userID vo.Id) (vo.Id, bool, error) {
