@@ -248,7 +248,9 @@ func expectedNextPaymentAtErrors(v *string) []errs.FieldError {
 	if v == nil {
 		return nil
 	}
-	if _, err := time.Parse(datetime.Layout, *v); err != nil {
+	// time.Parse accepts fractional seconds the layout omits; the check compares
+	// the stored text, so only the canonical form can ever match it.
+	if t, err := time.Parse(datetime.Layout, *v); err != nil || t.Format(datetime.Layout) != *v {
 		return []errs.FieldError{{Key: "expectedNextPaymentAt", Message: "This value is not a valid datetime.", Code: errs.CodeInvalidDatetime}}
 	}
 	return nil

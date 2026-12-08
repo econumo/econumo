@@ -160,3 +160,26 @@ func TestRecurringRequests_ValidateEndsAt(t *testing.T) {
 		}
 	}
 }
+
+func TestRecurringRequests_ExpectedNextPaymentAtIsCanonical(t *testing.T) {
+	for _, tc := range []struct {
+		value string
+		ok    bool
+	}{
+		{"2026-08-31 00:00:00", true},
+		{"2026-08-31 00:00:00.000", false},
+		{"2026-08-31 00:00:00.5", false},
+		{"2026-08-31", false},
+		{"2026-08-31T00:00:00", false},
+	} {
+		v := tc.value
+		skip := model.SkipRecurringTransactionRequest{Id: "0197b7e0-0000-7000-8000-000000000001", ExpectedNextPaymentAt: &v}.Validate()
+		post := model.PostRecurringTransactionRequest{ExpectedNextPaymentAt: &v}.Validate()
+		for name, err := range map[string]error{"skip": skip, "post": post} {
+			has := strings.Contains(","+strings.Join(fieldKeys(err), ",")+",", ",expectedNextPaymentAt,")
+			if has == tc.ok {
+				t.Errorf("%s %q: expectedNextPaymentAt error = %v, want %v", name, v, has, !tc.ok)
+			}
+		}
+	}
+}
