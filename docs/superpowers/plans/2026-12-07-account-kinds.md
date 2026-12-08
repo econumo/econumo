@@ -171,7 +171,8 @@ config and edits them in `AccountDialog`.
   replaces it"); `internal/test/upgradetest/upgrade_test.go`: after the upgrade, query the
   upgraded database directly (both engines) for EVERY `accounts` row including deleted
   ones, asserting `type = 0`, `kind = 'none'`, `negative_limit IS NULL`, and that the
-  seed's rows are among them. Before upgrading, the test sets one live seeded account's
+  seed's rows are among them. Before upgrading, when the source database's recorded
+  migration versions lack `20261208000000`, the test sets one live seeded account's
   `type` to 1 directly in the old database (the old releases write only 2), keeping the
   deleted type-2 account. After upgrading, `get-account-list` items must carry the keys
   `type` (0), `kind` ("none") and `negativeLimit` (null) — asserted explicitly, since
@@ -309,7 +310,8 @@ config and edits them in `AccountDialog`.
   `NegativeLimit` is absent, a non-nil one (even `""`) is passed as set so validation
   refuses `""`; likewise a nil `Kind` is absent (→ `none`) and a non-nil `""` reaches
   validation (→ `kind_invalid`; MCP's schema decoding cannot carry an explicit null
-  distinctly, so null = absent there), so
+  distinctly, so read `kind` presence from the raw `req.Params.Arguments` JSON into
+  `model.OptionalKind`: explicit null → kind_invalid like REST), so
   refuses `""`; `createAccountResult` adds `Kind string \`json:"kind"\`` and
   `NegativeLimit *string \`json:"negative_limit"\`` (present, null when unset)),
   mcpparity scenario + golden, `internal/account/mcp/mcp_test.go`.
@@ -318,7 +320,8 @@ config and edits them in `AccountDialog`.
 - Consumes: Task 3 request fields and `resolveKind` behaviour.
 - [ ] **Step 1: Write failing test** `TestCreateAccountToolKind`: kind `credit_card`, limit
   `"500"` → result `kind`, `negative_limit "500"`; kind `""` → tool error with the
-  kind_invalid message and no account created; no kind → `kind "none"`,
+  kind_invalid message and no account created; `kind: null` → the same error, no
+  account created; no kind → `kind "none"`,
   `negative_limit null`; `"0"` → `"0"`; `""` → tool error with the limit_invalid message;
   savings + `"10"` → tool error with the limit_not_allowed message; `list_accounts` items
   carry `kind` and `negativeLimit`; `tools/list` schema shows both new inputs.
@@ -337,10 +340,11 @@ config and edits them in `AccountDialog`.
   `internal/notification/reconcile.go` (`readAccount(ctx, a WatchedAccount, view)` copies
   kind/limit into the input; `readInputs` passes `a`), `internal/notification/list.go`
   (passes its `WatchedAccount`), `internal/notification/projection_test.go`, fakes,
-  `internal/notification/dispatch.go` (`stillEligible` also compares the watched
-  account's current `Kind` and `NegativeLimit` with the ones the dispatch snapshot
-  projected under; if either changed, the delivery stays pending for a fresh projection
-  — carry kind/limit on the snapshot),
+  `internal/notification/dispatch.go` (carry kind/limit on the dispatch snapshot; in
+  `prepare`, BEFORE applying either result (still uncovered → send, or covered →
+  resolve), re-read the watched account and compare its current `Kind` and
+  `NegativeLimit` with the snapshot's; on a mismatch keep the warning active, send
+  nothing, and leave it for the next dispatch, which projects afresh),
   `internal/notification/{list.go,message.go}` (the shown needed amount is rounded UP to
   the currency's fraction digits, so a 0.001 shortfall reads 0.01, never 0.00; the
   projection keeps the exact value),
@@ -384,8 +388,10 @@ config and edits them in `AccountDialog`.
     from that state: (a) `SaveKind` raises the limit to 3000, then the Inbox hides it and
     `DispatchOnce` sends nothing; (b) `SaveKind` raises the limit to 3000, then
     `ReconcileUser` (no dispatch) moves the row from active to resolved.
-  - Dispatch race (existing hook in `dispatch_test.go` between snapshot and claim): the
-    limit changes at the hook → nothing is sent and the delivery stays pending.
+  - Dispatch races (existing hook in `dispatch_test.go` between snapshot and claim):
+    (a) the limit is cleared at the hook while the snapshot was uncovered → nothing sent,
+    delivery pending; (b) the snapshot is covered (−150, limit 200) and the limit drops to
+    100 at the hook → the warning is NOT resolved, and the next dispatch sends needed 50.
 - [ ] **Step 2:** run → FAIL. **Step 3:** implement; update the low-balance spec.
   **Step 4:** `go test ./internal/notification/... ./internal/server/...` → PASS.
 - [ ] **Step 5:** Commit `feat: Low balance follows the account kind`.
@@ -433,11 +439,13 @@ config and edits them in `AccountDialog`.
     shows when the account has a non-null `negativeLimit`.
   - Limit field (kinds with `limit`): a plain decimal `Input` (`inputMode="decimal"`, no
     calculator) with the selected currency's code as the unit, label
-    overdraft/credit_limit, hint beneath; empty allowed. The typed text goes through the
-    app's amount reader `plainAmount` (move it from
-    `web/src/features/debts/useDebtForm.ts` to `web/src/lib/` and import it from both
-    places), so `2,000` → `2000`, `2,000.00` → `2000.00`, `1,5` → `1.5`; the result must
-    match `^\d+(\.\d{1,8})?$` and be below 10^11, else `accounts.form.limit.negative` ("Enter an amount of zero or more.")
+    overdraft/credit_limit, hint beneath; empty allowed. Extract the grouping step of
+    `plainAmount` (`web/src/features/debts/useDebtForm.ts`) into
+    `canonicalAmountText(raw: string): string | null` in `web/src/lib/` (separators
+    resolved, NOT normalized: `2,000` → `2000`, `2,000.00` → `2000.00`, `1,5` → `1.5`);
+    `plainAmount` keeps its behaviour by calling it then normalizing. The dialog validates
+    the canonical text itself — it must match `^\d+(\.\d{1,8})?$` and be below 10^11 —
+    and posts that text unnormalized, else `accounts.form.limit.negative` ("Enter an amount of zero or more.")
     on the field. Blank → `null`, `0` → `"0"`.
   - Save sends `kind` only when it differs from the loaded value (create: when not
     `none`) and `negativeLimit` only when it changed: presence first (null vs a value,
@@ -462,7 +470,8 @@ config and edits them in `AccountDialog`.
     `negativeLimit` and fires no event;
   - `-5` and `1-5` show the limit error and post nothing; `1000.125` posts `'1000.125'`;
     `0.00000001` and `99999999999.12345678` post exactly as typed; `1,5` posts `'1.5'`,
-    `2,000` posts `'2000'`, `2,000.00` posts `'2000.00'`;
+    `2,000` posts `'2000'`, `2,000.00` posts `'2000.00'`; `0.000000009` (9 decimals)
+    shows the error and posts nothing; the debt form's existing tests still pass;
   - on a credit card, limit empty → `0` posts `'0'` and `0` → empty posts `null`, each
     firing one event;
   - a 400 with `errors.negativeLimit` shows that message under the limit field;
