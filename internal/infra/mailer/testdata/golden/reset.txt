@@ -7,5 +7,5 @@ Your confirmation code is: 482913.
 If you didn't request this code, you can ignore this email. Your password stays the same.
 
 --
-Econumo — Manage money. Together.
+Econumo — Plan your year, month by month.
 https://app.econumo.test

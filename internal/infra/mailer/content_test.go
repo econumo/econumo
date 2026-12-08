@@ -7,7 +7,7 @@ import (
 
 func TestRenderText_ResetEnglish(t *testing.T) {
 	got := RenderText(Compose("en", "reset", nil, "Anna", "482913", "https://app.econumo.test"))
-	want := "Hi Anna,\n\nEnter this code in Econumo to choose a new password.\n\nYour confirmation code is: 482913.\n\nIf you didn't request this code, you can ignore this email. Your password stays the same.\n\n--\nEconumo — Manage money. Together.\nhttps://app.econumo.test\n"
+	want := "Hi Anna,\n\nEnter this code in Econumo to choose a new password.\n\nYour confirmation code is: 482913.\n\nIf you didn't request this code, you can ignore this email. Your password stays the same.\n\n--\nEconumo — Plan your year, month by month.\nhttps://app.econumo.test\n"
 	if got != want {
 		t.Fatalf("got:\n%q\nwant:\n%q", got, want)
 	}
@@ -15,7 +15,7 @@ func TestRenderText_ResetEnglish(t *testing.T) {
 
 func TestRenderText_NoAppURL(t *testing.T) {
 	got := RenderText(Compose("en", "reset", nil, "Anna", "482913", ""))
-	if !strings.HasSuffix(got, "Together.\n") || strings.Contains(got, "http") {
+	if !strings.HasSuffix(got, "month by month.\n") || strings.Contains(got, "http") {
 		t.Fatalf("unexpected footer: %q", got)
 	}
 }

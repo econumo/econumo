@@ -5,5 +5,5 @@ Someone requested to change the email on your account to new@example.test.
 If this wasn't you, change your password right away.
 
 --
-Econumo — Manage money. Together.
+Econumo — Plan your year, month by month.
 https://app.econumo.test

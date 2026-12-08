@@ -5,5 +5,5 @@ Your Google account was just linked to your Econumo account and can now be used 
 If this wasn't you, unlink it in Settings and change your password.
 
 --
-Econumo — Manage money. Together.
+Econumo — Plan your year, month by month.
 https://app.econumo.test

@@ -97,7 +97,7 @@ func TestResetEmailEnglish(t *testing.T) {
 	if msg.Subject != "Reset password confirmation code" {
 		t.Fatalf("subject = %q", msg.Subject)
 	}
-	want := "Hi Alice,\n\nEnter this code in Econumo to choose a new password.\n\nYour confirmation code is: 123456.\n\nIf you didn't request this code, you can ignore this email. Your password stays the same.\n\n--\nEconumo — Manage money. Together.\n"
+	want := "Hi Alice,\n\nEnter this code in Econumo to choose a new password.\n\nYour confirmation code is: 123456.\n\nIf you didn't request this code, you can ignore this email. Your password stays the same.\n\n--\nEconumo — Plan your year, month by month.\n"
 	if msg.Text != want {
 		t.Fatalf("en body drifted:\n%q\nwant:\n%q", msg.Text, want)
 	}
@@ -142,7 +142,7 @@ func TestIdentityLinkedEmailEnglish(t *testing.T) {
 	if err := s.SendIdentityLinked(context.Background(), "u@example.test", "Alice", "Apple", "en", nil); err != nil {
 		t.Fatalf("send: %v", err)
 	}
-	want := "Hi Alice,\n\nYour Apple account was just linked to your Econumo account and can now be used to sign in.\n\nIf this wasn't you, unlink it in Settings and change your password.\n\n--\nEconumo \u2014 Manage money. Together.\n"
+	want := "Hi Alice,\n\nYour Apple account was just linked to your Econumo account and can now be used to sign in.\n\nIf this wasn't you, unlink it in Settings and change your password.\n\n--\nEconumo \u2014 Plan your year, month by month.\n"
 	if c.msg.Text != want {
 		t.Fatalf("en body drifted:\n%q\nwant:\n%q", c.msg.Text, want)
 	}
@@ -158,7 +158,7 @@ func TestIdentityUnlinkedSender(t *testing.T) {
 		c.msg.Subject != "A sign-in method was removed" {
 		t.Errorf("message envelope = %+v", c.msg)
 	}
-	want := "Hi Alice,\n\nYour Google account was just unlinked from your Econumo account and can no longer be used to sign in.\n\nIf this wasn't you, change your password and review the linked accounts in Settings.\n\n--\nEconumo \u2014 Manage money. Together.\n"
+	want := "Hi Alice,\n\nYour Google account was just unlinked from your Econumo account and can no longer be used to sign in.\n\nIf this wasn't you, change your password and review the linked accounts in Settings.\n\n--\nEconumo \u2014 Plan your year, month by month.\n"
 	if c.msg.Text != want {
 		t.Fatalf("en body drifted:\n%q\nwant:\n%q", c.msg.Text, want)
 	}
