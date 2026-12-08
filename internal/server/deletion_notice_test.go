@@ -27,19 +27,34 @@ const noticeAdminToken = "notice-admin-token-0123456789abcdef"
 // noticeMailer records every message and refuses one address the way an SMTP
 // server would, quoting it.
 type noticeMailer struct {
-	mu     sync.Mutex
-	msgs   []mailer.Message
-	refuse string
+	mu       sync.Mutex
+	attempts []mailer.Message
+	msgs     []mailer.Message
+	refuse   string
 }
 
 func (m *noticeMailer) Send(_ context.Context, msg mailer.Message) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.attempts = append(m.attempts, msg)
 	if msg.To == m.refuse {
 		return fmt.Errorf("550 mailbox %s unavailable", msg.To)
 	}
 	m.msgs = append(m.msgs, msg)
 	return nil
+}
+
+// noticeAttempts counts deleted-notice sends per address, refused ones included.
+func (m *noticeMailer) noticeAttempts() map[string]int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n := map[string]int{}
+	for _, msg := range m.attempts {
+		if msg.Subject == "Your Econumo account was deleted" {
+			n[msg.To]++
+		}
+	}
+	return n
 }
 
 func (m *noticeMailer) deletedNotices() []string {
@@ -149,6 +164,9 @@ func TestDeletedNotice_SendFailureDuringThePass(t *testing.T) {
 	}
 	if got := e.mail.deletedNotices(); len(got) != 1 || got[0] != "second@notice.test" {
 		t.Fatalf("deleted notices = %v, want one to second@notice.test", got)
+	}
+	if got := e.mail.noticeAttempts(); len(got) != 2 || got["first@notice.test"] != 1 || got["second@notice.test"] != 1 {
+		t.Fatalf("notice attempts = %v, want exactly one per address", got)
 	}
 	var line string
 	for l := range strings.Lines(logs.String()) {

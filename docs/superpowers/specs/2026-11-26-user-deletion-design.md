@@ -517,17 +517,6 @@ way: the transaction rolls back and the user stays marked for the next pass or t
    have grants of OTHER users (migration `20261108000000` gave each app to its earliest
    grantee), the cascade would drop those grants, and their issued bearers, which have no
    foreign key to the grant, would keep working until they expire.
-   Last in this step (added 2026-12-08), the low-balance warnings: every `notifications` row
-   of the user and every one about an account the user owns, whoever receives it, deleted by
-   the notification feature's `DeleteForUserWipe` with their `notification_deliveries` FIRST.
-   The cascade from the users or accounts row would lock a notification before its deliveries,
-   the reverse of the dispatcher, which claims a delivery and then locks its notification: a
-   wipe overlapping a dispatch then deadlocked on PostgreSQL (`TestWipe_DispatcherClaimDoesNotDeadlock`).
-   It runs after the template and account locks (a recurring post holds its template while it
-   rekeys warnings) and after the user row lock, which every channel write takes before
-   touching deliveries. Destinations and verifications still go with the users row's cascade:
-   no delivery references a destination by foreign key, and every writer that changes both
-   takes deliveries before the destination.
 9. `DELETE FROM budgets WHERE user_id = ?`, then `DELETE FROM users WHERE id = ?`. The budgets
    go first on purpose: with the user's own budget in the user's own custom currency, SQLite
    fires the currency's `SET NULL` on the still-present budget and fails, while a fresh
@@ -537,6 +526,25 @@ way: the transaction rolls back and the user stays marked for the next pass or t
    other users' accounts, and other users' templates that transfer into the user's accounts),
    imports, options, identities, tokens, OAuth grants and the OAuth apps they own, and the
    code/request tables.
+   The notification step (added 2026-12-08) runs between the two deletes of this step, after
+   `budgets.DeleteOwned` and immediately before the users row is deleted: every
+   `notifications` row of the user and every one about an account the user owns, whoever
+   receives it, is deleted by the notification feature's `DeleteForUserWipe` with their `notification_deliveries` FIRST. The
+   cascade from the users or accounts row would lock a notification before its deliveries,
+   the reverse of the dispatcher, which claims a delivery and then locks its notification: a
+   wipe overlapping a dispatch then deadlocked on PostgreSQL (`TestWipe_DispatcherClaimDoesNotDeadlock`).
+   It runs after the template and account locks (a recurring post holds its template while it
+   rekeys warnings) and after the user row lock, which the API's channel writes (device, link,
+   disconnect) take before touching deliveries. The poller's stop, the dispatcher's
+   destination removal and the device sweep take no user row; they stay consistent with the
+   wipe because they take deliveries before the destination. Destinations and verifications
+   still go with the users row's cascade: no delivery references a destination by foreign key.
+   What remains, accepted: reconcile (a notification lock, then a key-share on the user or
+   account row by its insert), the multi-row delivery updates (row order inside one statement)
+   and the daily purge (stale candidates first) can still meet the wipe in the opposite order.
+   Each existed before through the cascade, costs one retried transaction (the daily pass
+   retries a failed wipe; `user:delete` is rerun), and cannot be removed here without changing
+   the notification feature's own lock order.
 10. Rows of other users that pointed at the user's categories, payees or tags are left with
     those fields empty by the existing `SET NULL`. A test asserts every other user's account
     balance at every date is unchanged by the wipe.

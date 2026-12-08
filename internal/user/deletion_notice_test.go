@@ -201,7 +201,9 @@ func TestDeletedNotice_NoneWithoutAWipe(t *testing.T) {
 		p := e.user(t, "partner@pass.test", time.Hour)
 		other := e.user(t, "other@pass.test", 40*day)
 		e.connect(t, u, p)
-		e.mark(t, u, model.DeletionReasonInactive, e.clk.now.Add(-31*day))
+		// Below the deletion age: only the pre-step can release this mark, the
+		// wipe loop never selects it.
+		e.mark(t, u, model.DeletionReasonInactive, e.clk.now.Add(-day))
 		e.mark(t, other, model.DeletionReasonCLI, e.clk.now.Add(-31*day))
 		res := e.svc.PurgeDeleted(ctx)
 		if res.Err != nil || res.Released != 1 || res.Wiped != 1 {
@@ -252,9 +254,10 @@ func TestDeletedNotice_NoneWhenTheWipeFails(t *testing.T) {
 		e := newNoticeEnv(t, inactive30)
 		u := e.user(t, "gone@pass.test", time.Hour)
 		e.mark(t, u, model.DeletionReasonCLI, e.clk.now)
-		late := backend.WithCommitHook(ctx, func(context.Context) error { return errors.New("commit refused") })
-		if _, err := e.svc.Wipe(late, u, nil); err == nil {
-			t.Fatal("Wipe must fail")
+		errCommitRefused := errors.New("commit refused")
+		late := backend.WithCommitHook(ctx, func(context.Context) error { return errCommitRefused })
+		if _, err := e.svc.Wipe(late, u, nil); !errors.Is(err, errCommitRefused) {
+			t.Fatalf("Wipe = %v; want the refused commit", err)
 		}
 		if !e.exists(t, u) {
 			t.Fatal("the marked user must survive")

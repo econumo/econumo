@@ -4794,8 +4794,8 @@ User C sees none of it.
       become pending for the user (their own account) and one for the partner about the user's
       shared account, then `user:mark-deleted` and `user:delete` while the notification worker
       runs: the command succeeds; the partner's Inbox no longer lists the warning about the
-      user's account, while a warning about the partner's own account stays; no message is sent
-      to either afterwards. On PostgreSQL the server log has no "deadlock detected" error from the
+      user's account, while a warning about the partner's own account stays (and can still be
+      sent); no message about the deleted user's accounts is sent afterwards. On PostgreSQL the server log has no "deadlock detected" error from the
       wipe or the notification worker.
 - [ ] Deleted notice, verified address: `user:mark-deleted` then `user:delete` (or the daily pass
       after ECONUMO_USER_DELETION_DAYS) for a user whose email is verified: once the command
@@ -4803,7 +4803,8 @@ User C sees none of it.
       address the row held, in the user's language (English for an empty or unknown one),
       greeting with no name, no code, no "Open Econumo" button or link, no CC. An operator's
       `user:change-email` after the mark sends it to the new address. Running `user:delete`
-      again answers "not marked" and sends nothing more.
+      again fails at the address lookup: it prints "error: User not found", exits 1, and no
+      second notice arrives.
 - [ ] Deleted notice, unverified address (sign-up still behind ECONUMO_EMAIL_VERIFICATION): the
       user is deleted as usual and no email is sent. A mark released by the household rule, or
       cancelled by a sign-in, sends nothing either.
