@@ -3054,7 +3054,8 @@
       "manifest_invalid": "Este endereço não disponibiliza uma aplicação Econumo válida.",
       "manifest_changed": "A aplicação mudou desde que a consultou. Reveja-a novamente.",
       "too_many_apps": "Atingiu o limite de aplicações instaladas. Desinstale uma para adicionar outra.",
-      "app_busy": "Esta aplicação está a ser atualizada. Tente novamente dentro de momentos."
+      "app_busy": "Esta aplicação está a ser atualizada. Tente novamente dentro de momentos.",
+      "activity_cursor_invalid": "Esta lista mudou. Carregue-a novamente."
     },
     "oauth": {
       "provider_not_configured": "O provedor de início de sessão não está configurado",

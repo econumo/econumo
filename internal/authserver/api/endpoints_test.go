@@ -366,3 +366,44 @@ func TestUninstallApp_BusyIsCoded(t *testing.T) {
 		t.Fatalf("the app is gone: %v", err)
 	}
 }
+
+type noAccounts struct{}
+
+func (noAccounts) AvailableAccountIDs(context.Context, vo.Id) ([]vo.Id, error) { return nil, nil }
+
+func TestGetAppActivityList_Timezone(t *testing.T) {
+	h := newHarness(t, appURL)
+	repo := authrepo.NewActivityRepo(h.db.Engine, h.db.TX)
+	h.svc.SetActivity(repo, noAccounts{})
+	if err := repo.WriteActivity(context.Background(), []model.AppActivityRow{{
+		ID: vo.NewId(), UserID: vo.MustParseId(h.user), ClientID: vo.NewId(), GrantID: vo.NewId(), AppName: "Notes",
+		Subject: "transaction", Verb: "added", Kind: "write", Outcome: "ok", Count: 1, OccurredAt: time.Now().UTC().Truncate(time.Second),
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	for header, want := range map[string]string{"": "UTC", "Not/A_Zone": "UTC", "Europe/Berlin": "Europe/Berlin"} {
+		req, err := http.NewRequest("GET", h.srv.URL+"/api/v1/authserver/get-app-activity-list", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+h.user)
+		if header != "" {
+			req.Header.Set("X-Timezone", header)
+		}
+		resp, err := h.srv.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var env struct {
+			Data struct {
+				Items    []map[string]any `json:"items"`
+				Timezone string           `json:"timezone"`
+			} `json:"data"`
+		}
+		err = json.NewDecoder(resp.Body).Decode(&env)
+		resp.Body.Close()
+		if err != nil || resp.StatusCode != 200 || env.Data.Timezone != want || len(env.Data.Items) != 1 {
+			t.Fatalf("X-Timezone %q: %d %+v %v, want timezone %s", header, resp.StatusCode, env.Data, err, want)
+		}
+	}
+}

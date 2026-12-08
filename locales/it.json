@@ -3054,7 +3054,8 @@
       "manifest_invalid": "Questo indirizzo non fornisce un'app Econumo valida.",
       "manifest_changed": "L'app è cambiata da quando l'hai visualizzata. Controllala di nuovo.",
       "too_many_apps": "Hai raggiunto il limite di app installate. Disinstallane una per aggiungerne un'altra.",
-      "app_busy": "Questa app è in fase di aggiornamento. Riprova tra un momento."
+      "app_busy": "Questa app è in fase di aggiornamento. Riprova tra un momento.",
+      "activity_cursor_invalid": "Questo elenco è cambiato. Ricaricalo."
     },
     "oauth": {
       "provider_not_configured": "Il provider di accesso non è configurato",

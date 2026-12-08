@@ -771,6 +771,7 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	)
 	activityRepo := authserverrepo.NewActivityRepo(cfg.DatabaseDriver, txm)
 	activityRecorder := appauthserver.NewActivityRecorder(activityRepo, clk, appauthserver.ActivityRecorderOptions{})
+	authSrv.SetActivity(activityRepo, NewAuthServerAccountVisibility(accountSvc))
 	mcpHandler := middleware.Chain(
 		middleware.AuthWith(authn, middleware.AuthOptions{Challenge: oauthhttp.Challenge(authSrv), AllowMCPScope: authSrv.Enabled()}),
 		timezoneFallback(userSvc),

@@ -96,6 +96,7 @@ var AppAccessRoutes = map[string]AppRoute{
 	"POST /api/v1/authserver/set-app-order":            denied,
 	"POST /api/v1/authserver/issue-app-code":           denied,
 	"POST /api/v1/authserver/set-app-launcher":         denied,
+	"GET /api/v1/authserver/get-app-activity-list":     denied,
 
 	"POST /api/v1/budget/create-budget": writes(activity.SubjectBudget, activity.VerbAdded),
 	// Its accountIds can add the caller's private accounts to a shared budget,

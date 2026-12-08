@@ -3054,7 +3054,8 @@
       "manifest_invalid": "Cette adresse ne fournit pas d'application Econumo valide.",
       "manifest_changed": "L'application a changé depuis que vous l'avez consultée. Vérifiez-la à nouveau.",
       "too_many_apps": "Vous avez atteint la limite d'applications installées. Désinstallez-en une pour en ajouter une autre.",
-      "app_busy": "Cette application est en cours de mise à jour. Réessayez dans un instant."
+      "app_busy": "Cette application est en cours de mise à jour. Réessayez dans un instant.",
+      "activity_cursor_invalid": "Cette liste a changé. Rechargez-la."
     },
     "oauth": {
       "provider_not_configured": "Le fournisseur de connexion n'est pas configuré",

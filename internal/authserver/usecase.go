@@ -43,6 +43,11 @@ type Service struct {
 	// originsChanged tells this process's CORS origin set to reload.
 	originsChanged func()
 
+	activity ActivityRepository
+	accounts AccountVisibility
+	// activityPageSize is lowered by tests; zero means defaultActivityPageSize.
+	activityPageSize int
+
 	hkMu   sync.Mutex
 	hkLast time.Time
 }

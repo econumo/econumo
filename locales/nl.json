@@ -3054,7 +3054,8 @@
       "manifest_invalid": "Dit adres biedt geen geldige Econumo-app.",
       "manifest_changed": "De app is gewijzigd sinds u hem hebt bekeken. Bekijk hem opnieuw.",
       "too_many_apps": "U hebt het maximum aantal geïnstalleerde apps bereikt. Verwijder er een om een andere toe te voegen.",
-      "app_busy": "Deze app wordt bijgewerkt. Probeer het zo meteen opnieuw."
+      "app_busy": "Deze app wordt bijgewerkt. Probeer het zo meteen opnieuw.",
+      "activity_cursor_invalid": "Deze lijst is gewijzigd. Laad de lijst opnieuw."
     },
     "oauth": {
       "provider_not_configured": "De aanmeldprovider is niet geconfigureerd",

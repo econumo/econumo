@@ -28,5 +28,6 @@ func RegisterAPI(h *Handlers, authn middleware.TokenAuthenticator) router.Regist
 		mux.Handle("POST /api/v1/authserver/set-app-order", auth(coded(h.SetAppOrder)))
 		mux.Handle("POST /api/v1/authserver/issue-app-code", auth(coded(h.IssueAppCode)))
 		mux.Handle("POST /api/v1/authserver/set-app-launcher", auth(h.SetAppLauncher))
+		mux.Handle("GET /api/v1/authserver/get-app-activity-list", auth(coded(h.GetAppActivityList)))
 	}
 }

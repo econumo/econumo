@@ -14,6 +14,7 @@ import (
 type ActivityRepo struct {
 	tx *backend.TxManager
 	q  querier
+	pg bool
 }
 
 func NewActivityRepo(driver string, tx *backend.TxManager) *ActivityRepo {
@@ -21,7 +22,7 @@ func NewActivityRepo(driver string, tx *backend.TxManager) *ActivityRepo {
 	case "sqlite":
 		return &ActivityRepo{tx: tx, q: sqliteQuerier{}}
 	case "postgresql":
-		return &ActivityRepo{tx: tx, q: pgsqlQuerier{}}
+		return &ActivityRepo{tx: tx, q: pgsqlQuerier{}, pg: true}
 	default:
 		panic("authserverrepo: unknown database driver " + driver)
 	}
@@ -94,10 +95,6 @@ func (r *ActivityRepo) ActivityClients(ctx context.Context, userID vo.Id) ([]mod
 		out = append(out, model.AppActivityApp{ID: id, Name: row.AppName})
 	}
 	return out, nil
-}
-
-func (r *ActivityRepo) ListActivity(context.Context, model.AppActivityQuery) ([]model.AppActivityEntry, error) {
-	return nil, errors.New("not implemented")
 }
 
 func nullIfEmpty(s string) *string {
