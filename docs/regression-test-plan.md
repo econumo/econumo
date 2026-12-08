@@ -4600,6 +4600,9 @@ phone signed in as the same user.
       row says "This browser can't show notifications.", and this device's own row is listed with
       Remove (no Turn off); Remove deletes it from the list on every device and clears this
       browser's push state, and a failed Remove shows an error and keeps the row.
+- [ ] 📱 Turn off that fails (connection lost during the removal), then Turn on again once
+      online: the old device row is removed first and the new one turns on and reads "On";
+      if the removal fails again, Turn on shows an error and nothing is turned on.
 - [ ] 📱 First visit after a deploy that ships a new service worker: the Push row's Turn on
       becomes usable within seconds, once the new worker takes over, without a reload.
 - [ ] Telegram connected, two push devices on: a warning arrives once on Telegram and

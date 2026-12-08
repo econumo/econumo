@@ -354,6 +354,15 @@ export async function turnOnPush(ctx: PushContext, permission: Promise<Notificat
       if (!fresh.ok || !current(ctx) || !fresh.channel?.available || !fresh.channel.publicKey) {
         return 'failed'
       }
+      // A Turn off whose removal failed comes first: the server can answer the new enrolment with
+      // that same device, which would then be dropped as the one being removed.
+      const removal = readPushState(ctx.userId)
+      if (removal.pendingRemoval) {
+        await unsubscribeHash(removal.remembered?.deviceId === removal.pendingRemoval ? removal.remembered.endpointHash : undefined)
+        if (!current(ctx) || !(await removeDevice(ctx, removal.pendingRemoval)) || !current(ctx)) {
+          return 'failed'
+        }
+      }
       const s = readPushState(ctx.userId)
       let replaces: string | undefined
       if (s.remembered) {

@@ -601,6 +601,40 @@ describe('a lost successful replacement', () => {
   })
 })
 
+describe('Turn on after a failed Turn off', () => {
+  async function failedTurnOff() {
+    await enrolled()
+    srv.removeFails = true
+    await expect(turnOffPush(ctx)).rejects.toThrow()
+    expect(state()).toMatchObject({ remembered: { deviceId: 'd1' }, pendingRemoval: 'd1' })
+    expect(listed().map((d) => d.id)).toEqual(['d1'])
+    srv.devices[0].state = 'repair'
+    srv.removes = []
+    pm.subscribed = []
+  }
+
+  test('the removal is sent first, then the enrolment is remembered', async () => {
+    await failedTurnOff()
+    srv.removeFails = false
+    expect(await turnOnPush(ctx, granted())).toBe('on')
+    expect(srv.removes.map((r) => r.deviceId)).toEqual(['d1'])
+    expect(srv.adds.at(-1)!.stateAtPost.pendingRemoval).toBeUndefined()
+    expect(srv.adds.at(-1)!.body.replaces).toBeUndefined()
+    expect(listed().map((d) => d.id)).toEqual(['d2'])
+    expect(state()).toEqual({ remembered: { deviceId: 'd2', endpointHash: await endpointHash(pm.current!.endpoint) } })
+  })
+
+  test('the removal failing again: failed, nothing subscribed', async () => {
+    await failedTurnOff()
+    const adds = srv.adds.length
+    expect(await turnOnPush(ctx, granted())).toBe('failed')
+    expect(srv.removes.map((r) => r.deviceId)).toEqual(['d1'])
+    expect(srv.adds).toHaveLength(adds)
+    expect(pm.subscribed).toEqual([])
+    expect(state()).toMatchObject({ pendingRemoval: 'd1' })
+  })
+})
+
 describe('turnOffPush', () => {
   test('pendingRemoval is written before the local unsubscribe and the request', async () => {
     await enrolled()
