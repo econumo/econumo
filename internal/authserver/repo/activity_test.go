@@ -91,6 +91,9 @@ func TestActivityRepo_WriteAndClients(t *testing.T) {
 	if n := countActivity(t, db, "user_id = ?", userA); n != 3 {
 		t.Fatalf("rows of A = %d, want 3", n)
 	}
+	if n := countActivity(t, db, "id = ? AND resource_type IS NULL AND resource_id IS NULL AND fold_key IS NULL", first.ID.String()); n != 1 {
+		t.Fatalf("empty resource and fold key not stored as NULL")
+	}
 	var resType, resID string
 	var fold *string
 	if err := db.Raw.QueryRowContext(ctx, db.Rebind(`SELECT resource_type, resource_id, fold_key FROM app_activity WHERE id = ?`), other.ID.String()).
