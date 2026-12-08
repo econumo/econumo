@@ -10,6 +10,7 @@ import (
 
 func TestLifetimeOf(t *testing.T) {
 	s := NewService(Deps{})
+	s.RemoveKindHandlerForTest(model.NotificationKindApp)
 	activated := time.Date(2026, 12, 5, 10, 5, 0, 0, time.UTC)
 
 	low := &model.Notification{ID: vo.NewId(), Kind: model.NotificationKindLowBalance, ActivatedAt: &activated}
@@ -56,6 +57,7 @@ func TestUnhandledEnd(t *testing.T) {
 
 func TestUnhandledWarnDue(t *testing.T) {
 	s := NewService(Deps{})
+	s.RemoveKindHandlerForTest(model.NotificationKindApp)
 	t0 := time.Date(2026, 12, 5, 10, 6, 0, 0, time.UTC)
 	for i, c := range []struct {
 		kind model.NotificationKind
@@ -80,5 +82,32 @@ func TestVerdict_ZeroValueIsNoAction(t *testing.T) {
 		if zero == a {
 			t.Fatalf("zero verdict equals action %d", a)
 		}
+	}
+}
+
+func TestAppKind_Lifetime(t *testing.T) {
+	s := NewService(Deps{})
+	activated := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
+	app := func(expires time.Time) *model.Notification {
+		return &model.Notification{ID: vo.NewId(), Kind: model.NotificationKindApp, ActivatedAt: &activated,
+			App: &model.AppNotificationFacts{ClientID: vo.NewId(), ApprovalID: vo.NewId(), Key: "k", Text: "t", ExpiresAt: expires}}
+	}
+	if end, ok := s.lifetimeOf(app(activated.Add(2 * time.Hour))); !ok || !end.Equal(activated.Add(2*time.Hour)) {
+		t.Fatalf("expiry in 2 h: lifetime = %s %v", end, ok)
+	}
+	if end, ok := s.lifetimeOf(app(activated.AddDate(0, 0, 7))); !ok || !end.Equal(activated.Add(24*time.Hour)) {
+		t.Fatalf("expiry in 7 days: lifetime = %s %v", end, ok)
+	}
+	noFacts := &model.Notification{ID: vo.NewId(), Kind: model.NotificationKindApp, ActivatedAt: &activated}
+	if _, ok := s.lifetimeOf(noFacts); ok {
+		t.Fatal("an app row without its facts has a lifetime")
+	}
+	never := app(activated.AddDate(0, 0, 7))
+	never.ActivatedAt = nil
+	if _, ok := s.lifetimeOf(never); ok {
+		t.Fatal("a never activated app row has a lifetime")
+	}
+	if _, ok := (appKind{s}).lifetime(&model.Notification{ID: vo.NewId(), Kind: model.NotificationKindLowBalance, ActivatedAt: &activated}); ok {
+		t.Fatal("a low-balance row has an app lifetime")
 	}
 }

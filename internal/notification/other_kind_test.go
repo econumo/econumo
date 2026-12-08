@@ -151,6 +151,7 @@ func TestList_LeavesOutAnotherKind(t *testing.T) {
 
 func TestDismiss_IsCommonAcrossKinds(t *testing.T) {
 	h := newHarness(t, "America/Vancouver")
+	h.svc.RemoveKindHandlerForTest(model.NotificationKindApp)
 	link := h.link()
 	client, approval := installApp(h)
 	app := plantApp(h, client, approval, "k1", h.at(2026, 12, 5, 9, 0), link.ID, model.ProviderTelegram)
@@ -181,6 +182,7 @@ func TestDismiss_IsCommonAcrossKinds(t *testing.T) {
 
 func TestDispatch_UnhandledKindIsHeldThenSkipped(t *testing.T) {
 	e := newDispatchEnv(t)
+	e.svc.RemoveKindHandlerForTest(model.NotificationKindApp)
 	logs := captureWarnings(t)
 	link := e.link()
 	client, approval := installApp(e.harness)
@@ -208,6 +210,7 @@ func TestDispatch_UnhandledKindIsHeldThenSkipped(t *testing.T) {
 
 func TestDispatch_DismissedUnhandledKindIsSkippedAsDismissed(t *testing.T) {
 	e := newDispatchEnv(t)
+	e.svc.RemoveKindHandlerForTest(model.NotificationKindApp)
 	logs := captureWarnings(t)
 	link := e.link()
 	client, approval := installApp(e.harness)
@@ -224,6 +227,7 @@ func TestDispatch_DismissedUnhandledKindIsSkippedAsDismissed(t *testing.T) {
 
 func TestDispatch_UnhandledKindBehindAnUnwrittenOutcomeIsHeld(t *testing.T) {
 	e := newDispatchEnv(t)
+	e.svc.RemoveKindHandlerForTest(model.NotificationKindApp)
 	n, _, link := e.promoted()
 	logs := captureWarnings(t)
 	e.finishErr[link.ID] = errors.New("write keeps failing")
@@ -252,6 +256,7 @@ func TestDispatch_UnhandledKindBehindAnUnwrittenOutcomeIsHeld(t *testing.T) {
 
 func TestDispatch_UnhandledKindDoesNotStarveLowBalance(t *testing.T) {
 	e := newDispatchEnv(t)
+	e.svc.RemoveKindHandlerForTest(model.NotificationKindApp)
 	n, _, link := e.promoted()
 	logs := captureWarnings(t)
 	client, approval := installApp(e.harness)
@@ -323,6 +328,7 @@ func TestDispatch_UnhandledKindReadsNoProjection(t *testing.T) {
 		TelegramClient: e.client, AppURL: "https://user:secret@econumo.example/app?x=1",
 	})
 	e.svc.SetBot(telegram.Bot{ID: testBotID, Username: "econumo_test_bot"})
+	e.svc.RemoveKindHandlerForTest(model.NotificationKindApp)
 	captureWarnings(t)
 	link := e.link()
 	client, approval := installApp(e.harness)

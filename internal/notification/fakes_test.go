@@ -3,6 +3,7 @@ package notification_test
 import (
 	"context"
 	"slices"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -136,4 +137,31 @@ func (f *fakeTelegram) Verification(_ context.Context, userID vo.Id, provider st
 
 func (f *fakeTelegram) Cursor(context.Context, string, string) (int64, time.Time, error) {
 	return 0, time.Time{}, nil
+}
+
+// fakeApps answers NotifyEligibility for one user and one client from elig
+// (another pair is gone); methods a test does not need panic through the
+// embedded nil interface.
+type fakeApps struct {
+	notification.AppFacts
+	mu           sync.Mutex
+	user, client vo.Id
+	elig         model.AppNotifyEligibility
+	reads        int
+}
+
+func (f *fakeApps) NotifyEligibility(_ context.Context, userID, clientID vo.Id, _ string) (model.AppNotifyEligibility, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.reads++
+	if !userID.Equal(f.user) || !clientID.Equal(f.client) {
+		return model.AppNotifyEligibility{State: model.AppNotifyGone}, nil
+	}
+	return f.elig, nil
+}
+
+func (f *fakeApps) set(e model.AppNotifyEligibility) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.elig = e
 }

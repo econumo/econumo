@@ -1,9 +1,11 @@
 package notification
 
 import (
+	"context"
 	"time"
 
 	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/vo"
 )
 
 // recipientView is one reconciliation's clock and rule for one warned user.
@@ -15,6 +17,22 @@ type recipientView struct {
 	loc     *time.Location
 	today   time.Time
 	until   time.Time
+}
+
+// timeRange is the recipient's range of hours and clock, read from the user's
+// settings and location only: unlike a low-balance warning's view it does not
+// depend on the low balance switch.
+func (s *Service) timeRange(ctx context.Context, userID vo.Id, now time.Time) (recipientView, error) {
+	ns, err := s.users.NotifySettings(ctx, userID)
+	if err != nil {
+		return recipientView{}, err
+	}
+	loc, err := s.users.Location(ctx, userID)
+	if err != nil {
+		return recipientView{}, err
+	}
+	today, until := localDay(now, loc)
+	return recipientView{inbox: ns.Inbox, from: ns.From, to: ns.To, loc: loc, today: today, until: until}, nil
 }
 
 func (v recipientView) inWindow(now time.Time) bool {

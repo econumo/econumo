@@ -3290,6 +3290,10 @@
     "push": {
       "title": "Niedriger Kontostand"
     },
+    "app": {
+      "title": "App: {name}",
+      "open": "In Econumo öffnen: {url}"
+    },
     "test": {
       "title": "Testbenachrichtigung",
       "message": "Dies ist eine Testbenachrichtigung von Econumo."

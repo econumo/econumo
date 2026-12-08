@@ -41,7 +41,7 @@ type Deps struct {
 	Desktop bool
 	// Background runs work the request does not wait for; nil = a goroutine.
 	Background func(func())
-	// AppURL is ECONUMO_URL; messages link to its Inbox when it is set.
+	// AppURL is ECONUMO_URL; messages link to its Inbox, or to the app, when it is set.
 	AppURL  string
 	Limiter AttemptLimiter
 	// Apps is nil when no app may notify (bare test services).
@@ -66,6 +66,7 @@ type Service struct {
 	senders    map[string]Sender
 	linkers    map[string]channelLinker
 	inboxURL   string
+	appBaseURL string
 	unrecorded *unrecordedOutcomes
 	// pushKey is the VAPID key while push is offered, nil otherwise; devices
 	// stored under another pushInstance need repair.
@@ -104,13 +105,17 @@ func NewService(d Deps) *Service {
 		background:        d.Background,
 		senders:           map[string]Sender{},
 		inboxURL:          InboxURL(d.AppURL),
+		appBaseURL:        AppBaseURL(d.AppURL),
 		unrecorded:        &unrecordedOutcomes{},
 		desktop:           d.Desktop,
 		limiter:           d.Limiter,
 		apps:              d.Apps,
 		tests:             newTestGate(),
 	}
-	s.kinds = map[model.NotificationKind]kindHandler{model.NotificationKindLowBalance: lowBalanceKind{s}}
+	s.kinds = map[model.NotificationKind]kindHandler{
+		model.NotificationKindLowBalance: lowBalanceKind{s},
+		model.NotificationKindApp:        appKind{s},
+	}
 	s.linkers = map[string]channelLinker{model.ProviderTelegram: telegramLinker{s}}
 	if d.TelegramClient != nil {
 		s.senders[model.ProviderTelegram] = newTelegramSender(d.TelegramClient, s.currentBot)

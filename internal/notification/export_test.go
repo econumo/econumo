@@ -72,3 +72,7 @@ func (noVerdictKind) prepare(context.Context, preparing) (verdict, error) { retu
 func (s *Service) HandleKindWithNoVerdictForTest(kind model.NotificationKind) {
 	s.kinds[kind] = noVerdictKind{}
 }
+
+// RemoveKindHandlerForTest makes kind an unknown kind for this service, as every
+// kind of a newer release is to an older worker.
+func (s *Service) RemoveKindHandlerForTest(kind model.NotificationKind) { delete(s.kinds, kind) }

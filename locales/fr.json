@@ -3290,6 +3290,10 @@
     "push": {
       "title": "Solde bas"
     },
+    "app": {
+      "title": "Application : {name}",
+      "open": "Ouvrir dans Econumo : {url}"
+    },
     "test": {
       "title": "Notification de test",
       "message": "Ceci est une notification de test d'Econumo."

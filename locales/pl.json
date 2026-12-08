@@ -3290,6 +3290,10 @@
     "push": {
       "title": "Niskie saldo"
     },
+    "app": {
+      "title": "Aplikacja: {name}",
+      "open": "Otwórz w Econumo: {url}"
+    },
     "test": {
       "title": "Powiadomienie testowe",
       "message": "To jest powiadomienie testowe z Econumo."

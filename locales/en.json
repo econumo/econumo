@@ -3290,6 +3290,10 @@
     "push": {
       "title": "Low balance"
     },
+    "app": {
+      "title": "App: {name}",
+      "open": "Open in Econumo: {url}"
+    },
     "test": {
       "title": "Test notification",
       "message": "This is a test notification from Econumo."

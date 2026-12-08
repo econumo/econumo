@@ -3290,6 +3290,10 @@
     "push": {
       "title": "Laag saldo"
     },
+    "app": {
+      "title": "App: {name}",
+      "open": "Open in Econumo: {url}"
+    },
     "test": {
       "title": "Testmelding",
       "message": "Dit is een testmelding van Econumo."

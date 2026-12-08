@@ -3290,6 +3290,10 @@
     "push": {
       "title": "余额不足"
     },
+    "app": {
+      "title": "应用：{name}",
+      "open": "在 Econumo 中打开：{url}"
+    },
     "test": {
       "title": "测试通知",
       "message": "这是一条来自 Econumo 的测试通知。"
