@@ -21,6 +21,7 @@ export const RouterPage = {
   SETTINGS_NOTIFICATIONS: '/settings/profile/notifications',
   SETTINGS_CONNECTED_APPS: '/settings/profile/connected-apps',
   SETTINGS_APPS: '/settings/apps',
+  SETTINGS_APPS_ACTIVITY: '/settings/apps/activity',
   SETTINGS_APP: (id: string) => `/settings/apps/${id}`,
   SETTINGS_LINKED_ACCOUNTS: '/settings/profile/linked-accounts',
   SETTINGS_ACCOUNTS: '/settings/accounts',

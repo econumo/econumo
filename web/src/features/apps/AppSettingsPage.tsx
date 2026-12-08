@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { SettingsShell } from '@/features/settings/SettingsShell'
 import { useOnline } from '@/hooks/useOnline'
+import { AppActivitySection } from './activity/AppActivitySection'
 import { AppLogo } from './AppLogo'
 import { AppViewBody } from './AppViewBody'
 import { originHost } from './protocol'
@@ -55,6 +56,7 @@ function AppSettingsView({ appId }: { appId: string }): JSX.Element {
           offline={null}
           frameClassName="min-h-[480px] flex-1 overflow-hidden rounded-lg border"
         />
+        {view.reloading || view.sessionChanged ? null : <AppActivitySection appId={appId} />}
       </div>
     </SettingsShell>
   )

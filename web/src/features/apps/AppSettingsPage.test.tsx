@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios'
-import { getAppList, installApp, issueAppCode, uninstallApp, updateApp } from '@/api/apps'
+import { getAppActivityList, getAppList, installApp, issueAppCode, uninstallApp, updateApp } from '@/api/apps'
 import type { AppDto, IssueAppCodeResultDto } from '@/api/dto/apps'
 import { queryKeys, TEN_MINUTES } from '@/app/queryKeys'
 import { Toaster } from '@/components/ui/sonner'
@@ -93,6 +93,7 @@ beforeEach(() => {
   codes = []
   vi.mocked(trackEvent).mockClear()
   vi.mocked(getAppList).mockReset().mockResolvedValue([app])
+  vi.mocked(getAppActivityList).mockReset().mockResolvedValue({ items: [], apps: [], timezone: 'UTC', nextCursor: null })
   vi.mocked(installApp).mockReset()
   vi.mocked(uninstallApp).mockReset()
   vi.mocked(updateApp).mockReset()

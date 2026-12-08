@@ -232,3 +232,27 @@ test('Uninstall is disabled offline', async () => {
   onTestFinished(() => onlineManager.setOnline(true))
   await waitFor(() => expect(screen.getByRole('button', { name: 'Uninstall' })).toBeDisabled())
 })
+
+describe('activity links', () => {
+  beforeEach(() => {
+    window.econumoConfig = { APPS: true, MCP_URL: window.location.origin + '/mcp' }
+  })
+
+  it('links each connected app row to activity by client id', async () => {
+    vi.mocked(getConnectedApps).mockResolvedValue([apps[0], embedded[0], apps[1], embedded[1]])
+    renderPage()
+    const claude = await screen.findByTestId('connected-app-g1')
+    expect(within(claude).getByRole('link', { name: 'Activity' })).toHaveAttribute('href', '/settings/apps/activity?app=c1')
+    expect(within(screen.getByTestId('connected-app-g2')).getByRole('link', { name: 'Activity' })).toHaveAttribute('href', '/settings/apps/activity?app=c2')
+    expect(within(screen.getByTestId('connected-app-client-app1')).getByRole('link', { name: 'Activity' })).toHaveAttribute('href', '/settings/apps/activity?app=app1')
+    expect(screen.getAllByRole('link', { name: 'Activity' })).toHaveLength(3)
+  })
+
+  it('offers no activity link while the server has apps off', async () => {
+    window.econumoConfig = { MCP_URL: 'https://money.example.test/mcp' }
+    vi.mocked(getConnectedApps).mockResolvedValue(apps)
+    renderPage()
+    await screen.findByText('Claude')
+    expect(screen.queryByRole('link', { name: 'Activity' })).toBeNull()
+  })
+})

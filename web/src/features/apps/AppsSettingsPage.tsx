@@ -1,5 +1,5 @@
 import { useState, type JSX } from 'react'
-import { ChevronRight, GripVertical } from 'lucide-react'
+import { ChevronRight, GripVertical, History } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useIsRestoring } from '@tanstack/react-query'
 import { Link } from 'react-router'
@@ -22,7 +22,18 @@ export function AppsSettingsPage(): JSX.Element {
   const { t } = useTranslation()
   return (
     <SettingsShell title={t('apps.settings.title')} backTo={RouterPage.SETTINGS}>
-      {appsAvailable() ? <AppsSettings /> : <p className="px-1 py-2 text-sm text-muted-foreground">{t('apps.page.unavailable')}</p>}
+      {appsAvailable() ? (
+        <div className="flex flex-col gap-4 pb-4">
+          <AppsSettings />
+          <Link to={RouterPage.SETTINGS_APPS_ACTIVITY} className="flex items-center gap-3 rounded-lg bg-econumo-card px-3 py-2.5 hover:bg-econumo-hover">
+            <History className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <span className="min-w-0 flex-1 truncate text-sm">{t('apps.activity.title')}</span>
+            <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          </Link>
+        </div>
+      ) : (
+        <p className="px-1 py-2 text-sm text-muted-foreground">{t('apps.page.unavailable')}</p>
+      )}
     </SettingsShell>
   )
 }
@@ -102,7 +113,7 @@ function AppsSettings() {
   // restored snapshot.
   const dragDisabled = !online || order.isPending || !query.isFetchedAfterMount
   return (
-    <div className="flex flex-col gap-4 pb-4">
+    <div className="flex flex-col gap-4">
       <InfoBox>{t('apps.settings.description')}</InfoBox>
       {installed.length === 0 ? (
         <p className="px-1 text-sm text-muted-foreground">{t('apps.settings.empty')}</p>

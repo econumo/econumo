@@ -1,0 +1,127 @@
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { createMemoryRouter, RouterProvider } from 'react-router'
+import { getAppActivityList } from '@/api/apps'
+import type { AppActivityListDto } from '@/api/dto/apps'
+import { resetNavTracking } from '@/lib/navigation'
+import { removeToken, setToken } from '@/lib/storage'
+import { AppActivityPage } from './AppActivityPage'
+
+vi.mock('@/api/apps', () => ({ getAppActivityList: vi.fn() }))
+vi.mock('@/lib/metrics', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/metrics')>()),
+  trackEvent: vi.fn(),
+}))
+
+const NOTES = 'e1000000-0000-0000-0000-000000000003'
+const TWIN = 'e1000000-0000-0000-0000-000000000004'
+const OTHER = 'e1000000-0000-0000-0000-000000000005'
+
+const apps = [{ id: NOTES, name: 'Notes' }, { id: TWIN, name: 'Notes' }, { id: OTHER, name: 'Planner' }]
+
+function listFor(appId: string | undefined): AppActivityListDto {
+  const known = appId === undefined || apps.some((a) => a.id === appId)
+  return {
+    items: known
+      ? [{
+          type: 'write', clientId: appId ?? NOTES, appName: appId === OTHER ? 'Planner' : 'Notes', subject: 'transaction',
+          verb: appId === OTHER ? 'deleted' : 'added', day: '2026-12-08', at: '2026-12-08 10:05:00', outcome: 'ok', count: 1, counts: null, link: null,
+        }]
+      : [],
+    apps,
+    timezone: 'UTC',
+    nextCursor: null,
+  }
+}
+
+function renderPage(url: string) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const router = createMemoryRouter([{ path: '/settings/apps/activity', element: <AppActivityPage /> }], { initialEntries: ['/settings', url] })
+  render(
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  )
+  return router
+}
+
+const list = vi.mocked(getAppActivityList)
+
+beforeEach(() => {
+  localStorage.clear()
+  resetNavTracking()
+  window.matchMedia = vi.fn().mockImplementation((q: string) => ({
+    matches: false, media: q, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+  }))
+  window.econumoConfig = { APPS: true, MCP_URL: `${window.location.origin}/mcp` }
+  setToken('t1', 'u1')
+  onlineManager.setOnline(true)
+  list.mockReset().mockImplementation(({ appId }) => Promise.resolve(listFor(appId)))
+})
+
+afterEach(() => {
+  onlineManager.setOnline(true)
+  removeToken()
+})
+
+it('filters by the app in the URL and offers All apps plus the apps with history', async () => {
+  renderPage(`/settings/apps/activity?app=${OTHER}`)
+  expect(await screen.findByText('Transaction: deleted')).toBeInTheDocument()
+  expect(list).toHaveBeenCalledWith({ appId: OTHER, cursor: undefined })
+  const select = screen.getByRole('combobox', { name: 'App' })
+  expect(select).toHaveTextContent('Planner')
+  await userEvent.click(select)
+  const options = await screen.findAllByRole('option')
+  expect(options.map((o) => o.textContent)).toEqual(['All apps', 'Notes', 'Notes', 'Planner'])
+})
+
+it('asks without a filter when the URL has none', async () => {
+  renderPage('/settings/apps/activity')
+  expect(await screen.findByText('Transaction: added')).toBeInTheDocument()
+  expect(list).toHaveBeenCalledWith({ appId: undefined, cursor: undefined })
+  expect(screen.getByRole('combobox', { name: 'App' })).toHaveTextContent('All apps')
+})
+
+it('changing the filter replaces ?app=', async () => {
+  const router = renderPage('/settings/apps/activity')
+  await screen.findByText('Transaction: added')
+  await userEvent.click(screen.getByRole('combobox', { name: 'App' }))
+  // the second of two apps with the same name is its own option
+  await userEvent.click((await screen.findAllByRole('option', { name: 'Notes' }))[1])
+  await waitFor(() => expect(router.state.location.search).toBe(`?app=${TWIN}`))
+  expect(router.state.historyAction).toBe('REPLACE')
+  await waitFor(() => expect(list).toHaveBeenCalledWith({ appId: TWIN, cursor: undefined }))
+
+  await userEvent.click(screen.getByRole('combobox', { name: 'App' }))
+  await userEvent.click(await screen.findByRole('option', { name: 'All apps' }))
+  await waitFor(() => expect(router.state.location.search).toBe(''))
+})
+
+it('an app id with no history shows the empty list, never echoes the id, and All apps clears it', async () => {
+  const router = renderPage('/settings/apps/activity?app=%3Cscript%3Enot-an-id')
+  expect(await screen.findByText('No activity yet.')).toBeInTheDocument()
+  expect(list).toHaveBeenCalledWith({ appId: '<script>not-an-id', cursor: undefined })
+  const select = screen.getByRole('combobox', { name: 'App' })
+  expect(select).toHaveTextContent('All apps')
+  expect(document.body).not.toHaveTextContent('not-an-id')
+  await userEvent.click(select)
+  await userEvent.click(await screen.findByRole('option', { name: 'All apps' }))
+  await waitFor(() => expect(router.state.location.search).toBe(''))
+})
+
+it('offline shows neither the filter nor cached entries', async () => {
+  renderPage('/settings/apps/activity')
+  await screen.findByText('Transaction: added')
+  onlineManager.setOnline(false)
+  await waitFor(() => expect(screen.getByTestId('offline-unavailable')).toBeInTheDocument())
+  expect(screen.queryByText('Transaction: added')).toBeNull()
+  expect(screen.queryByRole('combobox')).toBeNull()
+})
+
+it('says apps are unavailable when the server has them off', () => {
+  window.econumoConfig = { APPS: false }
+  renderPage('/settings/apps/activity')
+  expect(screen.getByText("Apps aren't available on this server.")).toBeInTheDocument()
+  expect(list).not.toHaveBeenCalled()
+})

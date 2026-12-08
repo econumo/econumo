@@ -3,6 +3,7 @@ import { OfflineUnavailable } from '@/components/OfflineUnavailable'
 import { useUnavailableOffline } from '@/lib/offlineQuery'
 import { Check, Copy, Plug } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
@@ -11,12 +12,13 @@ import { RouterPage } from '@/app/router-pages'
 import { useOnline } from '@/hooks/useOnline'
 import type { ConnectedAppDto } from '@/api/dto/authserver'
 import { DesktopAiConnect } from '@/features/desktop/DesktopAiConnect'
-import { isDesktop, mcpUrl } from '@/lib/config'
+import { appsAvailable, isDesktop, mcpUrl } from '@/lib/config'
 import { copyText } from '@/lib/clipboard'
 import { formatDate } from '@/lib/datetime'
 import { parseUtcDateTime, relativeTime } from '@/features/settings/securityFormat'
 import { SettingsShell } from '@/features/settings/SettingsShell'
 import { useAppList, useAppUninstall } from '@/features/apps/queries'
+import { appActivityHref } from '@/features/apps/activity/links'
 import { groupConnectedApps, type ConnectedEntry } from './groupConnectedApps'
 import { useConnectedApps, useRevokeConnectedApp } from './queries'
 
@@ -107,6 +109,7 @@ function ServerConnectedAppsPage() {
                 <ClientName name={entry.clientName} isGlobal={entry.isGlobal} />
                 <span className="truncate text-xs text-muted-foreground">{t('apps.connected.embedded')}</span>
                 <GrantDates createdAt={entry.createdAt} lastUsedAt={entry.lastUsedAt} />
+                <ActivityLink clientId={entry.clientId} />
               </div>
               <Button
                 type="button"
@@ -134,6 +137,7 @@ function ServerConnectedAppsPage() {
                     : t('authserver.apps.returnsTo', { host: entry.grant.redirectHost })}
                 </span>
                 <GrantDates createdAt={entry.grant.createdAt} lastUsedAt={entry.grant.lastUsedAt} />
+                <ActivityLink clientId={entry.grant.clientId} />
               </div>
               <Button
                 type="button"
@@ -212,5 +216,18 @@ function GrantDates({ createdAt, lastUsedAt }: { createdAt: string; lastUsedAt: 
         when: relativeTime(lastUsedAt, { lang: i18n.language, justNow: t('common.date.just_now') }),
       })}
     </span>
+  )
+}
+
+// The activity list is served by the OAuth server, so with it off there is nothing to link to.
+function ActivityLink({ clientId }: { clientId: string }) {
+  const { t } = useTranslation()
+  if (!appsAvailable()) {
+    return null
+  }
+  return (
+    <Link to={appActivityHref(clientId)} className="w-fit text-xs text-econumo-link hover:underline">
+      {t('apps.activity.link')}
+    </Link>
   )
 }
