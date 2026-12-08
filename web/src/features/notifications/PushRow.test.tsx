@@ -8,8 +8,9 @@ import { api } from '@/api/client'
 import { server } from '@/test/msw'
 import { setToken } from '@/lib/storage'
 import { METRICS, trackEvent } from '@/lib/metrics'
-import type { NotificationSettingsDto, PushDeviceDto, WebPushChannelDto } from '@/api/dto/notification'
+import type { NotificationChannelDto, NotificationSettingsDto, PushDeviceDto, WebPushChannelDto } from '@/api/dto/notification'
 import { PushRow } from './PushRow'
+import { TelegramRow } from './TelegramRow'
 import { PushPromptCard } from './PushPromptCard'
 import { resetPushChannelForTests } from './push/usePushChannel'
 import { queryKeys } from '@/app/queryKeys'
@@ -29,12 +30,13 @@ vi.mock('./push/operations', async (importOriginal) => ({
 
 const device = (over: Partial<PushDeviceDto>): PushDeviceDto => ({ id: 'd2', label: 'Firefox on Linux', connectedAt: '2026-12-01 10:00:00', state: 'active', thisSession: false, ...over })
 let channel: WebPushChannelDto | null
+let others: NotificationChannelDto[]
 let reads = 0
 let permission: NotificationPermission
 const requestPermission = vi.fn()
 
 function body(): NotificationSettingsDto {
-  return { range: { from: 9, to: 22 }, lowBalance: { enabled: true }, channels: channel ? [channel] : [] }
+  return { range: { from: 9, to: 22 }, lowBalance: { enabled: true }, channels: [...others, ...(channel ? [channel] : [])] }
 }
 
 function renderWith(ui: React.ReactNode, client = new QueryClient()) {
@@ -47,6 +49,7 @@ beforeEach(() => {
   setToken('tok', 'u1')
   onlineManager.setOnline(true)
   reads = 0
+  others = []
   permission = 'default'
   requestPermission.mockReset().mockResolvedValue('granted')
   const Fake = function () {}
@@ -476,6 +479,34 @@ describe('PushRow Send test', () => {
     release()
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith(sent))
     await waitFor(() => expect(screen.getAllByRole('button', { name: 'Send test' })[0]).toBeEnabled())
+  })
+
+  it('disables Send test on Telegram while a push test is in flight, and on push while a Telegram test is', async () => {
+    others = [{ provider: 'telegram', kind: 'link', available: true, checking: false, connected: true, reconnectNeeded: false, displayName: 'Dmitry', connectedAt: '', pending: null } as NotificationChannelDto]
+    let release!: () => void
+    answer = () => new Promise<Response>((resolve) => {
+      release = () => resolve(HttpResponse.json({ success: true, message: '', data: { result: 'sent' } }))
+    })
+    vi.stubGlobal('matchMedia', vi.fn((q: string) => ({ matches: false, media: q, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
+    const user = userEvent.setup()
+    renderWith(<><TelegramRow /><PushRow /></>)
+    expect(await screen.findByText('Dmitry')).toBeInTheDocument()
+    expect(await screen.findByText('On')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Send test' })).toHaveLength(2))
+    const [telegram, push] = screen.getAllByRole('button', { name: 'Send test' })
+    await waitFor(() => expect(push).toBeEnabled())
+    await user.click(push)
+    await waitFor(() => expect(tests).toHaveLength(1))
+    expect(telegram).toBeDisabled()
+    release()
+    await waitFor(() => expect(telegram).toBeEnabled())
+
+    await user.click(telegram)
+    await waitFor(() => expect(tests).toHaveLength(2))
+    expect(tests[1].body).toEqual({ provider: 'telegram' })
+    expect(push).toBeDisabled()
+    release()
+    await waitFor(() => expect(push).toBeEnabled())
   })
 
   it('is disabled offline', async () => {

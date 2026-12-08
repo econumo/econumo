@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Query, QueryClient } from '@tanstack/react-query'
 import { isAxiosError, isCancel } from 'axios'
 import { toast } from 'sonner'
@@ -163,11 +163,19 @@ function isTimeout(err: unknown): boolean {
   return isAxiosError(err) && (err.code === 'ECONNABORTED' || err.code === 'ETIMEDOUT')
 }
 
+const sendTestKey = ['sendTestNotification'] as const
+
+/** the server runs one test per user at a time: every Send test waits for any test in flight */
+export function useTestInFlight(): boolean {
+  return useIsMutating({ mutationKey: sendTestKey }) > 0
+}
+
 /** onRefused reads a channel held outside the settings query again (the push channel) */
 export function useSendTestNotification(onRefused?: () => void) {
   const queryClient = useQueryClient()
   return useMutation({
-    meta: { handlesOwnErrors: true },
+    mutationKey: sendTestKey,
+    meta: { handlesOwnErrors: true, skipInvalidate: true },
     mutationFn: ({ body, token }: SendTestVariables) =>
       notificationApi.sendTestNotification(body, body.provider === 'webpush' && token ? { token } : undefined),
     onSuccess: ({ result }, { body, token }) => {
@@ -184,13 +192,13 @@ export function useSendTestNotification(onRefused?: () => void) {
       }
     },
     onError: (err, { token }) => {
-      // a canceled push test never left: its session changed before the request did
+      // a canceled push test never left: its session or the API origin no longer matched
       if (getToken() !== token || isCancel(err)) return
       if (isTimeout(err)) {
         toast.error(i18n.t('notifications.settings.test_failed'))
         return
       }
-      // not connected or not offered: the envelope carries no catalogue code, and the channel moved either way
+      // the envelope carries no catalogue code to single out not connected or not offered, and a fresh read is harmless otherwise
       if (isAxiosError(err) && err.response?.status === 400) {
         void queryClient.invalidateQueries({ queryKey: queryKeys.notificationSettings })
         onRefused?.()

@@ -7,7 +7,7 @@ import type { PushDeviceDto } from '@/api/dto/notification'
 import { useOnline } from '@/hooks/useOnline'
 import { parseDateTime } from '@/lib/datetime'
 import { METRICS, trackEvent } from '@/lib/metrics'
-import { useSendTestNotification } from './queries'
+import { useSendTestNotification, useTestInFlight } from './queries'
 import { repairPush } from './push/operations'
 import { forgetPushState } from './push/store'
 import { useThisDevice } from './push/useThisDevice'
@@ -26,6 +26,7 @@ export function PushRow() {
   const { ctx, settle, setBusy } = device
   const [removing, setRemoving] = useState<string | null>(null)
   const sendTest = useSendTestNotification(() => { void settle() })
+  const testing = useTestInFlight()
   const pendingId = device.pending?.opId
 
   useEffect(() => {
@@ -68,7 +69,7 @@ export function PushRow() {
     }
   }
 
-  const testable = usable && !sendTest.isPending
+  const testable = usable && !testing
   const test = (deviceId: string) => {
     if (!held || !testable) {
       return

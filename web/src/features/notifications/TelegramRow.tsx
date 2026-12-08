@@ -8,7 +8,7 @@ import { useOnline } from '@/hooks/useOnline'
 import { apiErrorMessage } from '@/lib/apiError'
 import { getToken } from '@/lib/storage'
 import type { ChannelPendingLinkDto, TelegramChannelDto } from '@/api/dto/notification'
-import { channelOf, useCancelChannelLink, useConfirmChannelLink, useDisconnectChannel, useNotificationSettings, useSendTestNotification, useStartChannelLink } from './queries'
+import { channelOf, useCancelChannelLink, useConfirmChannelLink, useDisconnectChannel, useNotificationSettings, useSendTestNotification, useStartChannelLink, useTestInFlight } from './queries'
 
 const PROVIDER = 'telegram'
 
@@ -123,6 +123,7 @@ export function TelegramRow() {
   const startLink = useStartChannelLink()
   const disconnect = useDisconnectChannel()
   const sendTest = useSendTestNotification()
+  const testing = useTestInFlight()
   const [confirmDisconnect, setConfirmDisconnect] = useState(false)
 
   useEffect(() => {
@@ -187,7 +188,7 @@ export function TelegramRow() {
               size="sm"
               variant="ghost"
               className="text-econumo-link"
-              disabled={!online || sendTest.isPending || disconnect.isPending}
+              disabled={!online || testing || disconnect.isPending}
               onClick={() => sendTest.mutate({ body: { provider: PROVIDER }, token: getToken() })}
             >
               {t('notifications.settings.send_test')}
