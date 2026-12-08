@@ -1138,10 +1138,11 @@ storage, deliveries, expiry, eviction and dismissal. `authserver` owns the capab
 approval generation, whether an app is available or inert, and the two per-app switches
 with their route. Two ports, typed in `model`, wired in `internal/server` AND in the CLI
 container, sharing the caller's transaction: `notification` asks `authserver` for a locked
-access check (send, clear), a non-locking eligibility read (dispatch) and install facts in
-a batch (list); `authserver` asks `notification` to delete an app's notifications (by
-client and optional user, by user), and for which apps have a notification waiting (the
-dot), in one batch.
+access check (send, clear), the client share lock alone (dismissal of an app row), a
+non-locking eligibility read (dispatch) and install facts in a batch (list); `authserver`
+asks `notification` to delete an app's notifications (by client and optional user, by
+user), to skip an app's pending deliveries for one user (Send turned off), and for which
+apps have a notification waiting (the dot), in one batch.
 
 **Consent that was shown.** Approvals stored before this pull request accepted
 `notifications: true` from a screen that never showed it, and bundles already loaded can
@@ -1157,7 +1158,8 @@ gains, per app, `notificationSettings: {send, dot}` and the computed `hasNotific
 `notifications` stays the manifest capability. `POST /api/v1/authserver/set-app-notifications`
 (live session, app-denied, readonly-allowed) sets both absolutely. A new approval starts
 with both on: the user has just been shown "Send you notifications" again. Turning Send
-off skips that app's pending deliveries; turning it on sends no backlog.
+off skips that app's pending deliveries; turning it on sends no backlog. Turning both off
+deletes that user's stored notifications of the app.
 
 **Routes** (all under `/api/v1`):
 - `POST notification/send-app-notification` and `POST notification/clear-app-notification`:
@@ -1175,7 +1177,8 @@ off skips that app's pending deliveries; turning it on sends no backlog.
   low-balance rows; an app row needs a live session.
 - `get-notification-list` never returns app rows.
 
-**Validation.** The id: valid UTF-8, 1 to 200 characters, compared exactly. The text: not
+**Validation.** The id: 1 to 200 characters, compared exactly, without U+0000 (PostgreSQL
+cannot store it) or U+FFFD (what the JSON decoder leaves of invalid UTF-8). The text: not
 blank, at most 200 code points, no control or format characters (bidi controls included).
 The path: `model.ValidAppPath`, absent stored as NULL. Expiry: default 7 days from now, an
 explicit one in the future and at most 30 days ahead, in the repository's timestamp format,
