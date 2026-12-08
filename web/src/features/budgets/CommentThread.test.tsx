@@ -264,33 +264,75 @@ it('a post landing after the composer was edited keeps the newer text', async ()
   expect(composer).toHaveValue('Second')
 })
 
-it('retrying a failed post of the same text reuses its id, so the server can dedupe it', async () => {
-  const ids: unknown[] = []
+it('retrying a failed post of the same comment resends its key, with no body id', async () => {
+  const posts: { key: string | null; body: Record<string, unknown> }[] = []
   server.use(
     http.post('*/api/v1/budget/create-comment', async ({ request }) => {
-      ids.push(((await request.json()) as Record<string, unknown>).id)
+      posts.push({ key: request.headers.get('Idempotency-Key'), body: (await request.json()) as Record<string, unknown> })
       return HttpResponse.json({ success: false, message: 'Invalid data.', code: 400, errors: {} }, { status: 400 })
     }),
   )
   const user = userEvent.setup()
-  renderThread({ comments: [] })
+  const { rerender } = renderThread({ comments: [] })
   const composer = screen.getByPlaceholderText('Add a note')
   const post = screen.getByRole('button', { name: 'Post' })
 
   await user.type(composer, 'Retry me')
   await user.click(post)
-  await waitFor(() => expect(ids).toHaveLength(1))
+  await waitFor(() => expect(posts).toHaveLength(1))
   await waitFor(() => expect(post).not.toBeDisabled())
   await user.click(post)
-  await waitFor(() => expect(ids).toHaveLength(2))
-  expect(ids[1]).toBe(ids[0])
+  await waitFor(() => expect(posts).toHaveLength(2))
+  expect(posts[0].key).toEqual(expect.any(String))
+  expect(posts[1].key).toBe(posts[0].key)
+  expect(posts.every((p) => !('id' in p.body))).toBe(true)
 
-  // editing the draft makes it a different comment, with a fresh id
+  // editing the draft makes it a different comment, with a fresh key
   await waitFor(() => expect(post).not.toBeDisabled())
   await user.type(composer, '!')
   await user.click(post)
-  await waitFor(() => expect(ids).toHaveLength(3))
-  expect(ids[2]).not.toBe(ids[0])
+  await waitFor(() => expect(posts).toHaveLength(3))
+  expect(posts[2].key).not.toBe(posts[0].key)
+
+  // the same text on another cell is another comment too
+  rerender({ period: '2026-02-01' })
+  await waitFor(() => expect(post).not.toBeDisabled())
+  await user.click(post)
+  await waitFor(() => expect(posts).toHaveLength(4))
+  expect(posts[3].body.comment).toBe(posts[2].body.comment)
+  expect(posts[3].key).not.toBe(posts[2].key)
+})
+
+it('a replay settles the composer like a save, with no error shown', async () => {
+  const keys: (string | null)[] = []
+  server.use(
+    http.post('*/api/v1/budget/create-comment', ({ request }) => {
+      keys.push(request.headers.get('Idempotency-Key'))
+      return HttpResponse.json({ success: false, message: 'This request was already completed.', code: 409, errors: {} }, { status: 409 })
+    }),
+  )
+  const user = userEvent.setup()
+  renderThread({ comments: [] })
+  const composer = screen.getByPlaceholderText('Add a note')
+  await user.type(composer, 'Landed already')
+  await user.click(screen.getByRole('button', { name: 'Post' }))
+  await waitFor(() => expect(composer).toHaveValue(''))
+  expect(keys).toHaveLength(1)
+  expect(screen.queryByText('This request was already completed.')).not.toBeInTheDocument()
+
+  // the key went with the settled comment: the same text again is a new comment
+  await user.type(composer, 'Landed already')
+  await user.click(screen.getByRole('button', { name: 'Post' }))
+  await waitFor(() => expect(keys).toHaveLength(2))
+  expect(keys[1]).not.toBe(keys[0])
+})
+
+it('a comment still waiting for its create offers Edit and Delete only once it has its server id', () => {
+  const waiting = { ...commentByAda, id: 'pending:k1', pending: true as const }
+  renderThread({ comments: [waiting], currentUserId: 'u1', canModerate: true })
+  const item = screen.getByRole('listitem')
+  expect(within(item).getByRole('button', { name: 'Edit' })).toBeDisabled()
+  expect(within(item).getByRole('button', { name: 'Delete' })).toBeDisabled()
 })
 
 it('drops an in-flight edit box and delete confirm when readOnly turns on mid-mount', async () => {

@@ -36,6 +36,9 @@ function renderPrompt(data: Record<string, unknown> = {}) {
 }
 
 const posted: Record<string, unknown[]> = {}
+// the Idempotency-Key of each post, by route
+const postedKeys: Record<string, string[]> = {}
+const noteKey = (route: string, request: Request) => (postedKeys[route] ??= []).push(request.headers.get('Idempotency-Key') ?? '')
 // what create-rule stored, by id: like the server, a stored id is answered with the rule it stored
 const storedRules = new Map<string, Record<string, unknown>>()
 beforeEach(() => {
@@ -45,6 +48,7 @@ beforeEach(() => {
   useUiStore.setState({ rulePrompt: null })
   storedRules.clear()
   for (const k of Object.keys(posted)) delete posted[k]
+  for (const k of Object.keys(postedKeys)) delete postedKeys[k]
   server.use(
     http.post('*/api/v1/import/preview-rule', async ({ request }) => {
       const body = await request.json() as Record<string, unknown>
@@ -53,6 +57,7 @@ beforeEach(() => {
       return HttpResponse.json({ success: true, message: '', data: { matched, alreadyEdited: 2 } })
     }),
     http.post('*/api/v1/import/create-rule', async ({ request }) => {
+      noteKey('create', request)
       const body = await request.json() as Record<string, unknown>
       ;(posted.create ??= []).push(body)
       const id = body.id as string
@@ -370,6 +375,7 @@ const suggestion: ImportSuggestionDto = {
 
 function acceptHandler(updated = 2) {
   server.use(http.post('*/api/v1/import/accept-suggestion', async ({ request }) => {
+    noteKey('accept', request)
     ;(posted.accept ??= []).push(await request.json())
     return HttpResponse.json({ success: true, message: '', data: { updated } })
   }))
@@ -775,30 +781,52 @@ describe('suggestion mode', () => {
       ({ ...suggestion, id: `sg-new-${++seq}`, payeeId: '', payeeName: 'Blue Bottle', ...over })
     const refused = (message: string) => HttpResponse.json({ success: false, message, code: 0, errors: {} }, { status: 400 })
 
-    // like the server: the request id is the operation id and the payee gets its own; a repeated
-    // operation id and a name already taken are refused
-    function payeeServer(initial: Record<string, unknown>[] = fixturePayees, { loseFirst = false } = {}) {
+    // like the server: the payee gets its own id; a committed Idempotency-Key answers the 409
+    // replay, and a name already taken is refused. `loseFirst` commits the first create and loses
+    // its answer; `hideLost` keeps that payee out of the list until its key is replayed (the commit
+    // lands after the next Save's read); `failReadAfterReplay` fails the list read after a replay.
+    function payeeServer(initial: Record<string, unknown>[] = fixturePayees, { loseFirst = false, hideLost = false, failReadAfterReplay = false } = {}) {
       const payees = [...initial]
-      const ops = new Set<string>()
+      const byKey = new Map<string, string>()
+      const events: string[] = []
       let lose = loseFirst
+      let hidden: unknown = null
+      let failRead = false
       server.use(
-        http.get('*/api/v1/payee/get-payee-list', () => HttpResponse.json({ success: true, message: '', data: { items: payees } })),
+        http.get('*/api/v1/payee/get-payee-list', () => {
+          events.push('read')
+          if (failRead) {
+            failRead = false
+            return HttpResponse.error()
+          }
+          return HttpResponse.json({ success: true, message: '', data: { items: payees.filter((p) => p !== hidden) } })
+        }),
         http.post('*/api/v1/payee/create-payee', async ({ request }) => {
-          const body = await request.json() as { id: string; name: string }
+          const key = request.headers.get('Idempotency-Key') ?? ''
+          noteKey('createPayee', request)
+          const body = await request.json() as { name: string }
           ;(posted.createPayee ??= []).push(body)
-          if (ops.has(body.id)) return refused('Operation is locked')
+          const committed = byKey.get(key)
+          if (committed) {
+            hidden = null
+            failRead = failReadAfterReplay
+            events.push('replay')
+            return HttpResponse.json({ success: false, message: 'This request was already completed.', code: 409, errors: {}, resourceId: committed }, { status: 409 })
+          }
           if (payees.some((p) => p.name === body.name)) return refused('Payee already exists.')
-          ops.add(body.id)
           const item = { id: `payee-${payees.length + 1}`, ownerUserId: 'u1', name: body.name, position: payees.length, isArchived: 0, createdAt: '', updatedAt: '' }
           payees.push(item)
+          byKey.set(key, item.id)
+          events.push('create')
           if (lose) {
             lose = false
+            if (hideLost) hidden = item
             return HttpResponse.error()
           }
           return HttpResponse.json({ success: true, message: '', data: { item } })
         }),
       )
-      return payees
+      return Object.assign(payees, { events })
     }
 
     const open = async (s: ImportSuggestionDto) => {
@@ -818,7 +846,7 @@ describe('suggestion mode', () => {
       expect(posted.createPayee).toBeUndefined()
       await user.click(screen.getByRole('button', { name: 'Save' }))
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-      expect(posted.createPayee).toEqual([{ id: expect.any(String), name: 'Blue Bottle' }])
+      expect(posted.createPayee).toEqual([{ name: 'Blue Bottle' }])
       expect(payees).toHaveLength(2)
       expect(posted.create).toHaveLength(1)
       expect(posted.create![0]).toMatchObject({ categoryId: 'cat-food', payeeId: 'payee-2' })
@@ -925,6 +953,7 @@ describe('suggestion mode', () => {
       const payees = payeeServer()
       server.use(http.post('*/api/v1/payee/create-payee', async ({ request }) => {
         ;(posted.createPayee ??= []).push(await request.json())
+        noteKey('createPayee', request)
         payees.push({ id: 'p-other', ownerUserId: 'u1', name: 'Blue Bottle', position: 1, isArchived: 0, createdAt: '', updatedAt: '' })
         return refused('Payee already exists.')
       }))
@@ -1036,7 +1065,7 @@ describe('suggestion mode', () => {
       expect(posted.create![0]).toMatchObject({ categoryId: '', payeeId: 'payee-2' })
     })
 
-    it('a Save retried after the payee it made was deleted elsewhere creates it again under a new id', async () => {
+    it('a Save retried after the payee it made was deleted elsewhere creates it again under a fresh key', async () => {
       renderPrompt()
       const payees = payeeServer()
       previewCounts(0, 0)
@@ -1054,11 +1083,60 @@ describe('suggestion mode', () => {
       fail = false
       await user.click(screen.getByRole('button', { name: 'Save' }))
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-      const ids = (posted.createPayee as { id: string }[]).map((b) => b.id)
-      expect(ids).toHaveLength(3)
-      expect(ids[1]).toBe(ids[0])
-      expect(ids[2]).not.toBe(ids[0])
+      const keys = postedKeys.createPayee
+      expect(keys).toHaveLength(2)
+      expect(keys[1]).not.toBe(keys[0])
       expect((posted.create as Record<string, unknown>[]).at(-1)).toMatchObject({ payeeId: 'payee-2' })
+    })
+
+    it('a create whose answer was lost and whose key is then replayed resolves the payee from a list read after the replay', async () => {
+      renderPrompt()
+      const payees = payeeServer(fixturePayees, { loseFirst: true, hideLost: true })
+      previewCounts(0, 0)
+      acceptHandler(2)
+      const s = proposing()
+      const user = await open(s)
+      await user.click(screen.getByRole('button', { name: 'Save' }))
+      await waitFor(() => expect(posted.createPayee).toHaveLength(1))
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled())
+      await user.click(screen.getByRole('button', { name: 'Save' }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+      expect(postedKeys.createPayee).toHaveLength(2)
+      expect(postedKeys.createPayee[1]).toBe(postedKeys.createPayee[0])
+      expect(payees).toHaveLength(2)
+      // the list that resolved it was read after the replay answered
+      expect(payees.events.slice(payees.events.indexOf('replay'))).toEqual(['replay', 'read'])
+      expect(posted.create![0]).toMatchObject({ id: s.id, payeeId: 'payee-2' })
+      // the rule and the acceptance each go under a key of their own
+      const all = [postedKeys.createPayee[0], postedKeys.create[0], postedKeys.accept[0]]
+      expect(new Set(all).size).toBe(3)
+      expect(vi.mocked(trackEvent)).toHaveBeenCalledWith(METRICS.IMPORT_SUGGESTION_ACCEPT, expect.objectContaining({ newPayee: true }))
+    })
+
+    it('a replay whose list read fails creates nothing more; a later read that shows the payee gone makes one under a fresh key', async () => {
+      renderPrompt()
+      const payees = payeeServer(fixturePayees, { loseFirst: true, hideLost: true, failReadAfterReplay: true })
+      previewCounts(0, 0)
+      acceptHandler(2)
+      const user = await open(proposing())
+      await user.click(screen.getByRole('button', { name: 'Save' }))
+      await waitFor(() => expect(posted.createPayee).toHaveLength(1))
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled())
+      await user.click(screen.getByRole('button', { name: 'Save' }))
+      await waitFor(() => expect(payees.events).toContain('replay'))
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled())
+      expect(posted.createPayee).toHaveLength(2)
+      expect(posted.create).toBeUndefined()
+
+      // merged away elsewhere meanwhile
+      payees.splice(payees.findIndex((p) => p.id === 'payee-2'), 1)
+      await user.click(screen.getByRole('button', { name: 'Save' }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+      const keys = postedKeys.createPayee
+      expect(keys).toHaveLength(3)
+      expect(keys[1]).toBe(keys[0])
+      expect(keys[2]).not.toBe(keys[0])
+      expect(posted.create![0]).toMatchObject({ payeeId: 'payee-2' })
     })
 
     it('Cancel creates no payee', async () => {

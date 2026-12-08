@@ -217,7 +217,7 @@ it('resolving the last open step completes onboarding and lands on the plan', as
   expect(await screen.findByText('PLAN ROUTE')).toBeInTheDocument()
   // the server marks the plan step itself: the client writes no option for it
   expect(posts).toEqual([
-    { path: 'save-plan', body: { id: expect.any(String), budgetId: 'b1', amounts: [] } },
+    { path: 'save-plan', body: { budgetId: 'b1', amounts: [] } },
     { path: 'complete-onboarding' },
   ])
 })
@@ -321,7 +321,7 @@ it('an import with rows finishes it on the server and opens Categories and Accou
   await user.click(screen.getByRole('button', { name: 'Choose a CSV file' }))
   await user.click(await screen.findByRole('button', { name: 'finish import' }))
   expect(await heading('What do you spend on?')).toBeInTheDocument()
-  expect(posts).toEqual([{ path: 'finish-import', body: { id: expect.any(String) } }])
+  expect(posts).toEqual([{ path: 'finish-import', body: {} }])
   expect(screen.getByRole('button', { name: /Import/ })).toHaveAttribute('data-state', 'done')
   expect(screen.getByRole('button', { name: /Categories/ })).toHaveAttribute('aria-current', 'step')
   expect(screen.getByRole('button', { name: /Accounts/ })).not.toHaveAttribute('data-state', 'done')

@@ -250,13 +250,13 @@ it('a suggestion list fetch leaves a fresh accounts list alone', async () => {
 })
 
 // the create-payee state of a suggestion no longer listed (accepted or dismissed elsewhere) is dropped
-it('a suggestion gone from the list forgets its create-payee operation id', async () => {
+it('a suggestion gone from the list forgets its create-payee key', async () => {
   const ids: string[] = []
   server.use(
     http.get('*/api/v1/payee/get-payee-list', () => HttpResponse.json({ success: true, message: '', data: { items: [] } })),
     http.post('*/api/v1/payee/create-payee', async ({ request }) => {
-      const body = (await request.json()) as { id: string; name: string }
-      ids.push(body.id)
+      const body = (await request.json()) as { name: string }
+      ids.push(request.headers.get('Idempotency-Key') ?? '')
       return ids.length === 1
         ? HttpResponse.error()
         : HttpResponse.json({ success: true, message: '', data: { item: { id: 'p-new', ownerUserId: 'u1', name: body.name, position: 0, isArchived: 0, createdAt: '', updatedAt: '' } } })

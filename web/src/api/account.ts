@@ -8,7 +8,6 @@ interface Envelope<T> {
 }
 
 export interface CreateAccountForm {
-  id: Id
   name: string
   currencyId: Id
   balance: string

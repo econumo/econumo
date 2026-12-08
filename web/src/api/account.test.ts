@@ -65,8 +65,8 @@ it('createAccount returns {item, transaction} with decimal strings passed throug
       return HttpResponse.json({ success: true, message: '', data: { item: wireAccount, transaction: wireCorrection } })
     }),
   )
-  const result = await accountApi.createAccount({ id: 'op1', name: 'Cash', currencyId: 'c1', balance: '100.5', icon: 'account_balance', folderId: null })
-  expect(body).toEqual({ id: 'op1', name: 'Cash', currencyId: 'c1', balance: '100.5', icon: 'account_balance', folderId: null })
+  const result = await accountApi.createAccount({ name: 'Cash', currencyId: 'c1', balance: '100.5', icon: 'account_balance', folderId: null })
+  expect(body).toEqual({ name: 'Cash', currencyId: 'c1', balance: '100.5', icon: 'account_balance', folderId: null })
   expect(result.item.balance).toBe('100.5')
   expect(result.transaction?.amount).toBe('100.5')
 })
@@ -77,7 +77,7 @@ it('createAccount passes through a null correction transaction', async () => {
       HttpResponse.json({ success: true, message: '', data: { item: wireAccount, transaction: null } }),
     ),
   )
-  const result = await accountApi.createAccount({ id: 'op1', name: 'Cash', currencyId: 'c1', balance: '0', icon: 'x', folderId: 'f1' })
+  const result = await accountApi.createAccount({ name: 'Cash', currencyId: 'c1', balance: '0', icon: 'x', folderId: 'f1' })
   expect(result.transaction).toBeNull()
 })
 

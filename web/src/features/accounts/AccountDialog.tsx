@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import type { CurrencyDto } from '@/api/dto/currency'
 import { ChevronRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { v7 as uuidv7 } from 'uuid'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -141,7 +140,6 @@ export function AccountDialog() {
     try {
       if (isNew) {
         const created = await createAccount.mutateAsync({
-          id: uuidv7(),
           name,
           currencyId,
           balance: balanceAmount,

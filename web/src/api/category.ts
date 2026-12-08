@@ -11,7 +11,7 @@ export async function getCategoryList(): Promise<CategoryDto[]> {
   return response.data.data.items
 }
 
-export async function createCategory(form: { id: Id; name: string; type: CategoryType; accountId?: Id; icon?: string }): Promise<CategoryDto> {
+export async function createCategory(form: { name: string; type: CategoryType; accountId?: Id; icon?: string }): Promise<CategoryDto> {
   const response = await api.post<Envelope<{ item: CategoryDto }>>(apiUrl('/api/v1/category/create-category'), form)
   return response.data.data.item
 }

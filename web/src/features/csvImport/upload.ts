@@ -161,20 +161,19 @@ export function mergeRetry(previous: ImportResult, retry: ImportResult, upload: 
 const NEW_ACCOUNT = 'new'
 const PER_ROW = 'row:'
 
-type Attempt = { requestId: string; idempotencyKey: string }
+const attemptsByRun = new WeakMap<Map<string, string>, Map<string, string>>()
 
-const attemptsByRun = new WeakMap<Map<string, string>, Map<string, Attempt>>()
-
+// the Idempotency-Key of each account's create, by the account asked for
 function attemptsOf(created: Map<string, string>) {
-  const attempts = attemptsByRun.get(created) ?? new Map<string, Attempt>()
+  const attempts = attemptsByRun.get(created) ?? new Map<string, string>()
   attemptsByRun.set(created, attempts)
   return attempts
 }
 
 // `created` survives retries so a second attempt never creates an account twice; each
-// account keeps its request id and Idempotency-Key across attempts, so one whose response
-// was lost is answered with its id instead of being made again. Both are keyed by the name
-// and currency asked for: a replay answers with the account the FIRST request made, so an
+// account keeps its Idempotency-Key across attempts, so one whose response was lost is
+// answered with its id instead of being made again. Keys are by the name and currency
+// asked for: a replay answers with the account the FIRST request made, so an
 // edited name or currency is a different account and gets a request of its own.
 // `names` gives a per-row account its name as the file writes it (the answers key it lowercased)
 // and holds only names on rows that will be imported: a name on left-out rows only gets no account.
@@ -219,15 +218,14 @@ export async function ensureAccounts(
       accountId = existing
       continue
     }
-    const attempt = attempts.get(key) ?? { requestId: uuidv7(), idempotencyKey: uuidv7() }
-    attempts.set(key, attempt)
+    const idempotencyKey = attempts.get(key) ?? uuidv7()
+    attempts.set(key, idempotencyKey)
     if (folder === null && created.size > 0) folder = newAccountFolderId(await getFolderList())
     let id: string
     try {
-      // the request id only guards the operation; the server mints the account's own id
       const made = await createAccount(
-        { id: attempt.requestId, name: w.name, currencyId: w.currencyId, balance: '0', icon: icons[i] || defaultAccountIcon, folderId: folder },
-        { idempotencyKey: attempt.idempotencyKey },
+        { name: w.name, currencyId: w.currencyId, balance: '0', icon: icons[i] || defaultAccountIcon, folderId: folder },
+        { idempotencyKey },
       )
       folder = made.item.folderId ?? folder
       id = made.item.id

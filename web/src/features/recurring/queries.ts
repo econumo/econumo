@@ -1,4 +1,5 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { isAxiosError } from 'axios'
 import * as recurringApi from '@/api/recurring'
 import type { CreateRecurringDto, PostRecurringPayload, RecurringDto, SkipRecurringPayload, UpdateRecurringDto } from '@/api/dto/recurring'
 import type { Id } from '@/api/types'
@@ -123,11 +124,11 @@ export function useCreateRecurring() {
     },
     // A replay rejects the mutation, which skips the success refresh and the
     // app-wide one. Having an onError also turns off the app-wide no-response
-    // toast, so it is shown here.
+    // toast, so a lost answer's is shown here; every other failure is the dialog's to show.
     onError: (err) => {
       if (classify(err) === 'replay') {
         refreshAfterHandledRejection(queryClient, invalidateAfterRecurringWrite)
-      } else if (classify(err) === 'unsettled') {
+      } else if (isAxiosError(err) && !err.response) {
         toastWriteError(err)
       }
     },

@@ -37,6 +37,7 @@ beforeEach(() => {
   localStorage.clear()
   server.use(...coreHandlers())
   vi.mocked(toast.error).mockClear()
+  vi.mocked(trackEvent).mockClear()
 })
 
 it('groups comments by element and period', async () => {
@@ -68,24 +69,84 @@ it('sends the window as query parameters', async () => {
   expect(url).toContain('months=4')
 })
 
-it('mints the comment id, fires the metric and rolls back on error', async () => {
-  let body: Record<string, unknown> | undefined
+it('sends the key as the header and no body id, and only its pending row becomes the server comment', async () => {
+  const posts: { key: string; body: Record<string, unknown> }[] = []
+  let releaseSecond: () => void = () => {}
+  let listReads = 0
   server.use(
-    http.get('*/api/v1/budget/get-comment-list', () =>
-      HttpResponse.json({ success: true, message: '', data: { items: [], truncated: false } }),
-    ),
+    http.get('*/api/v1/budget/get-comment-list', () => {
+      listReads++
+      return HttpResponse.json({ success: true, message: '', data: { items: [], truncated: false } })
+    }),
     http.post('*/api/v1/budget/create-comment', async ({ request }) => {
-      body = (await request.json()) as Record<string, unknown>
+      const body = (await request.json()) as Record<string, unknown>
+      posts.push({ key: request.headers.get('Idempotency-Key') ?? '', body })
+      if (body.comment === 'Second') {
+        await new Promise<void>((resolve) => {
+          releaseSecond = resolve
+        })
+        return HttpResponse.json({ success: true, message: '', data: { item: { ...comment, id: 'cm2', comment: 'Second' } } })
+      }
       return HttpResponse.json({ success: true, message: '', data: { item: comment } })
     }),
   )
   const { wrapper } = makeWrapper()
-  const { result } = renderHook(() => useCreateComment('b1'), { wrapper })
-  result.current.mutate({ elementId: 'e1', period: '2026-05-01', comment: 'Trip to Lisbon' })
-  await waitFor(() => expect(body).toBeDefined())
-  expect(typeof body!.id).toBe('string')
-  expect((body!.id as string).length).toBeGreaterThan(30)
-  await waitFor(() => expect(vi.mocked(trackEvent)).toHaveBeenCalledWith('appBudgetCreateComment'))
+  const listHook = renderHook(() => useBudgetComments('b1', '2026-05-01', 1), { wrapper })
+  await waitFor(() => expect(listHook.result.current.isSuccess).toBe(true))
+  const second = renderHook(() => useCreateComment('b1'), { wrapper })
+  second.result.current.mutate({ idempotencyKey: 'key-2', elementId: 'e2', period: '2026-05-01', comment: 'Second' })
+  await waitFor(() => expect(posts).toHaveLength(1))
+  const pendingSecond = listHook.result.current.items.find((c) => c.comment === 'Second')!
+  expect(pendingSecond).toMatchObject({ id: 'pending:key-2', pending: true })
+
+  const first = renderHook(() => useCreateComment('b1'), { wrapper })
+  const item = await first.result.current.mutateAsync({ idempotencyKey: 'key-1', elementId: 'e1', period: '2026-05-01', comment: 'Trip to Lisbon' })
+  expect(item).toEqual(comment)
+  expect(posts.map((p) => p.key)).toEqual(['key-2', 'key-1'])
+  expect(posts.every((p) => !('id' in p.body))).toBe(true)
+  expect(posts[1].body).toEqual({ budgetId: 'b1', elementId: 'e1', period: '2026-05-01', comment: 'Trip to Lisbon' })
+  await waitFor(() => expect(listHook.result.current.items.map((c) => c.id)).toEqual(['pending:key-2', 'cm1']))
+  expect(listHook.result.current.items[1]).not.toHaveProperty('pending')
+  expect(vi.mocked(trackEvent)).toHaveBeenCalledWith('appBudgetCreateComment')
+
+  releaseSecond()
+  await waitFor(() => expect(listHook.result.current.items.map((c) => c.id)).toEqual(['cm2', 'cm1']))
+  // nothing read the thread back: the answers replaced their own rows
+  expect(listReads).toBe(1)
+})
+
+it('a replay reads the thread back with no rollback and no error toast', async () => {
+  let listed: typeof comment[] = []
+  let releaseList: () => void = () => {}
+  let listReads = 0
+  server.use(
+    http.get('*/api/v1/budget/get-comment-list', async () => {
+      listReads++
+      if (listReads > 1) {
+        await new Promise<void>((resolve) => {
+          releaseList = resolve
+        })
+      }
+      return HttpResponse.json({ success: true, message: '', data: { items: listed, truncated: false } })
+    }),
+    http.post('*/api/v1/budget/create-comment', () => {
+      listed = [comment]
+      return HttpResponse.json({ success: false, message: 'This request was already completed.', code: 409, errors: {} }, { status: 409 })
+    }),
+  )
+  const { wrapper } = makeWrapper()
+  const listHook = renderHook(() => useBudgetComments('b1', '2026-05-01', 1), { wrapper })
+  await waitFor(() => expect(listHook.result.current.isSuccess).toBe(true))
+  const mutationHook = renderHook(() => useCreateComment('b1'), { wrapper })
+  const item = await mutationHook.result.current.mutateAsync({ idempotencyKey: 'key-1', elementId: 'e1', period: '2026-05-01', comment: 'Trip to Lisbon' })
+  expect(item).toBeNull()
+  await waitFor(() => expect(listReads).toBe(2))
+  // the read back is still running: the posted row stays, nothing is rolled back
+  expect(listHook.result.current.items.map((c) => c.id)).toEqual(['pending:key-1'])
+  releaseList()
+  await waitFor(() => expect(listHook.result.current.items.map((c) => c.id)).toEqual(['cm1']))
+  expect(toast.error).not.toHaveBeenCalled()
+  expect(vi.mocked(trackEvent)).toHaveBeenCalledWith('appBudgetCreateComment')
 })
 
 it('rolls back the optimistic row and toasts when create fails', async () => {
@@ -106,7 +167,7 @@ it('rolls back the optimistic row and toasts when create fails', async () => {
   await waitFor(() => expect(listHook.result.current.isSuccess).toBe(true))
 
   const mutationHook = renderHook(() => useCreateComment('b1'), { wrapper })
-  mutationHook.result.current.mutate({ elementId: 'e1', period: '2026-05-01', comment: 'Trip to Lisbon' })
+  mutationHook.result.current.mutate({ idempotencyKey: 'key-1', elementId: 'e1', period: '2026-05-01', comment: 'Trip to Lisbon' })
 
   await waitFor(() => expect(listHook.result.current.byCell.size).toBe(1))
   await waitFor(() => expect(mutationHook.result.current.isError).toBe(true))

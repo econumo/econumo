@@ -10,7 +10,6 @@ import { AccountDialog } from './AccountDialog'
 import type { AccountDto } from '@/api/dto/account'
 import * as metrics from '@/lib/metrics'
 
-const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 
 function mockMatchMedia() {
   window.matchMedia = vi.fn().mockImplementation((q: string) => ({
@@ -40,7 +39,7 @@ beforeEach(() => {
   useUiStore.setState({ accountModal: null })
 })
 
-it('creates an account with a UUIDv7 op id and numeric balance; correction lands in the transactions cache', async () => {
+it('creates an account with no body id and a numeric balance; correction lands in the transactions cache', async () => {
   let body: Record<string, unknown> | undefined
   const createdAccount = { ...fixtureAccounts[0], id: 'a-created', name: 'New Wallet', balance: '25' }
   const correction = {
@@ -68,7 +67,7 @@ it('creates an account with a UUIDv7 op id and numeric balance; correction lands
   await user.click(screen.getByRole('button', { name: 'Add' }))
 
   await waitFor(() => expect(body).toBeDefined())
-  expect(body!.id).toMatch(UUID_V7)
+  expect(body).not.toHaveProperty('id')
   expect(body!.balance).toBe('25')
   expect(body!.folderId).toBe('f1')
   expect(body!.name).toBe('New Wallet')

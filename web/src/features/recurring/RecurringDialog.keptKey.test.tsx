@@ -182,6 +182,21 @@ it('after a lost answer the next Save sends the current form under the same key'
   expect('id' in srv.creates[1].body).toBe(false)
 })
 
+it('an answered server error shows one toast, not one from the hook and one from the dialog', async () => {
+  server.use(
+    http.post('*/api/v1/recurring/create-recurring-transaction', () =>
+      HttpResponse.json({ success: false, message: 'Server melted', code: 0, exceptionType: 'Error' }, { status: 500 })),
+  )
+  const user = userEvent.setup()
+  renderDialog()
+  await openNew(user)
+  await save(user)
+  expect(await screen.findByText('Server melted')).toBeInTheDocument()
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Add' })).toBeEnabled())
+  await new Promise((r) => setTimeout(r, 50))
+  expect(screen.getAllByText('Server melted')).toHaveLength(1)
+})
+
 it('a replay whose saved template already holds the edits closes as saved and refreshes', async () => {
   const srv = serveCreates('lose')
   const user = userEvent.setup()
