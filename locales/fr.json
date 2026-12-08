@@ -189,6 +189,18 @@
       },
       "currency": {
         "label": "Devise"
+      },
+      "kind": {
+        "label": "Type",
+        "hint_savings": "Vous êtes averti lorsque des paiements à venir laisseraient le solde en dessous de 0."
+      },
+      "limit": {
+        "overdraft": "Plafond de découvert",
+        "credit_limit": "Plafond de crédit",
+        "placeholder": "Facultatif",
+        "invalid": "Saisissez un nombre égal ou supérieur à zéro, par exemple 2000.",
+        "invalid_decimals": "Utilisez au plus 8 décimales.",
+        "invalid_too_large": "Saisissez un montant inférieur à 100 000 000 000."
       }
     },
     "page": {
@@ -270,6 +282,12 @@
           "label": "Icône"
         }
       }
+    },
+    "kind": {
+      "none": "Non défini",
+      "checking": "Compte courant",
+      "savings": "Compte épargne",
+      "credit_card": "Carte de crédit"
     }
   },
   "settings": {
@@ -2957,7 +2975,10 @@
       "name_length": "Le nom du compte doit contenir de {min} à {max} caractères.",
       "list_empty": "La liste des comptes est vide.",
       "folder_list_empty": "La liste des dossiers est vide.",
-      "folder_already_exists": "Ce dossier existe déjà."
+      "folder_already_exists": "Ce dossier existe déjà.",
+      "kind_invalid": "Choisissez un type de compte dans la liste.",
+      "limit_not_allowed": "Ce type de compte n’a pas de découvert ni de plafond de crédit.",
+      "limit_invalid": "Saisissez un nombre égal ou supérieur à zéro, par exemple 2000."
     },
     "budget": {
       "name_length": "Le nom du budget doit contenir de {min} à {max} caractères.",

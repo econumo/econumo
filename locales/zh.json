@@ -189,6 +189,18 @@
       },
       "currency": {
         "label": "货币"
+      },
+      "kind": {
+        "label": "类型",
+        "hint_savings": "当即将到来的付款后余额会低于 0 时，您会收到提醒。"
+      },
+      "limit": {
+        "overdraft": "透支额度",
+        "credit_limit": "信用额度",
+        "placeholder": "可选",
+        "invalid": "请输入零或更大的数字，例如 2000。",
+        "invalid_decimals": "最多使用 8 位小数。",
+        "invalid_too_large": "请输入小于 100,000,000,000 的金额。"
       }
     },
     "page": {
@@ -270,6 +282,12 @@
           "label": "图标"
         }
       }
+    },
+    "kind": {
+      "none": "未设置",
+      "checking": "活期账户",
+      "savings": "储蓄账户",
+      "credit_card": "信用卡"
     }
   },
   "settings": {
@@ -2957,7 +2975,10 @@
       "name_length": "账户名称需为 {min}-{max} 个字符。",
       "list_empty": "账户列表为空。",
       "folder_list_empty": "文件夹列表为空。",
-      "folder_already_exists": "该文件夹已存在。"
+      "folder_already_exists": "该文件夹已存在。",
+      "kind_invalid": "请从列表中选择账户类型。",
+      "limit_not_allowed": "此账户类型没有透支额度或信用额度。",
+      "limit_invalid": "请输入零或更大的数字，例如 2000。"
     },
     "budget": {
       "name_length": "预算名称需为 {min}-{max} 个字符。",

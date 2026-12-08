@@ -164,11 +164,21 @@ func (s *Service) buildAccountResult(ctx context.Context, userID vo.Id, acct *mo
 		Name:                 acct.Name,
 		Currency:             curRes,
 		Balance:              vo.NewDecimal(balance).String(),
-		Type:                 int(acct.Type.Int16()),
+		Type:                 0,
+		Kind:                 string(acct.Kind),
+		NegativeLimit:        limitResult(acct.NegativeLimit),
 		Icon:                 acct.Icon,
 		SharedAccess:         shared,
 		TransactionsRevision: acct.TransactionsRevision,
 	}, nil
+}
+
+func limitResult(limit *vo.DecimalNumber) *string {
+	if limit == nil {
+		return nil
+	}
+	v := limit.String()
+	return &v
 }
 
 // accountEmbedCache memoizes the owner and currency embeds across one account-list
@@ -307,9 +317,9 @@ func (s *Service) buildAccountList(ctx context.Context, userID vo.Id, reversed b
 	}
 
 	// Pending (not yet accepted) grants received by the user ride the list as
-	// inert placeholder entries — folderId null, position 0, balance "0" — so
-	// the recipient can see and act on the invite. ListAvailable (above) already
-	// excludes pending grants, so this cannot duplicate an entry.
+	// inert placeholder entries — folderId null, position 0, balance "0", no
+	// limit — so the recipient can see and act on the invite. ListAvailable
+	// (above) already excludes pending grants, so this cannot duplicate an entry.
 	pending, err := s.access.ListPendingReceived(ctx, userID)
 	if err != nil {
 		return nil, err
@@ -323,6 +333,7 @@ func (s *Service) buildAccountList(ctx context.Context, userID vo.Id, reversed b
 		if berr != nil {
 			return nil, berr
 		}
+		item.NegativeLimit = nil
 		items = append(items, item)
 	}
 	return items, nil

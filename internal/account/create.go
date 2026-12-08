@@ -41,6 +41,10 @@ func (s *Service) CreateAccount(ctx context.Context, userID vo.Id, req model.Cre
 		return nil, err
 	}
 	balance := vo.NewDecimal(req.Balance.String())
+	kind, limit, err := resolveKind(nil, req.Kind, req.NegativeLimit)
+	if err != nil {
+		return nil, err
+	}
 
 	var (
 		created    *model.Account
@@ -54,6 +58,7 @@ func (s *Service) CreateAccount(ctx context.Context, userID vo.Id, req model.Cre
 
 		now := s.clock.Now()
 		acct := model.NewAccount(id, userID, currencyID, name, icon, now)
+		acct.SetKind(kind, limit, now)
 		if serr := s.accounts.Save(ctx, acct); serr != nil {
 			return serr
 		}

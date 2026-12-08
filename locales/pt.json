@@ -189,6 +189,18 @@
       },
       "currency": {
         "label": "Moeda"
+      },
+      "kind": {
+        "label": "Tipo",
+        "hint_savings": "É avisado quando os próximos pagamentos deixarem o saldo abaixo de 0."
+      },
+      "limit": {
+        "overdraft": "Limite de descoberto",
+        "credit_limit": "Limite de crédito",
+        "placeholder": "Opcional",
+        "invalid": "Introduza um número igual ou superior a zero, por exemplo 2000.",
+        "invalid_decimals": "Use no máximo 8 casas decimais.",
+        "invalid_too_large": "Introduza um montante inferior a 100 000 000 000."
       }
     },
     "page": {
@@ -270,6 +282,12 @@
           "label": "Ícone"
         }
       }
+    },
+    "kind": {
+      "none": "Não definido",
+      "checking": "Conta à ordem",
+      "savings": "Conta poupança",
+      "credit_card": "Cartão de crédito"
     }
   },
   "settings": {
@@ -2957,7 +2975,10 @@
       "name_length": "O nome da conta deve ter entre {min} e {max} caracteres.",
       "list_empty": "A lista de contas está vazia.",
       "folder_list_empty": "A lista de pastas está vazia.",
-      "folder_already_exists": "A pasta já existe."
+      "folder_already_exists": "A pasta já existe.",
+      "kind_invalid": "Escolha um tipo de conta da lista.",
+      "limit_not_allowed": "Este tipo de conta não tem descoberto nem limite de crédito.",
+      "limit_invalid": "Introduza um número igual ou superior a zero, por exemplo 2000."
     },
     "budget": {
       "name_length": "O nome do orçamento deve ter entre {min} e {max} caracteres.",

@@ -70,8 +70,8 @@ func TestCreateAccount_Success_EmbedsOwnerCurrencyFolder(t *testing.T) {
 	if it.FolderID == nil || *it.FolderID != seedFolderID {
 		t.Fatalf("folderId = %v, want %s", it.FolderID, seedFolderID)
 	}
-	if it.Type != 2 { // always CREDIT_CARD on create
-		t.Fatalf("type = %d, want 2 (credit card)", it.Type)
+	if it.Type != 0 {
+		t.Fatalf("type = %d, want 0", it.Type)
 	}
 	if it.Balance != "0" {
 		t.Fatalf("balance = %q, want 0", it.Balance)

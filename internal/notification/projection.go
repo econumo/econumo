@@ -10,14 +10,16 @@ import (
 
 // ProjectionInput holds one watched account's inputs. Every time is already
 // in the warned user's wall clock; Today is local midnight and the window is
-// [Today, Until).
+// [Today, Until). Kind and NegativeLimit are the account's, read with the rest.
 type ProjectionInput struct {
-	Opening   vo.DecimalNumber
-	Today     time.Time
-	Until     time.Time
-	Real      []RealTx
-	Templates []*model.RecurringTransaction
-	AccountID vo.Id
+	Kind          model.AccountKind
+	NegativeLimit *vo.DecimalNumber
+	Opening       vo.DecimalNumber
+	Today         time.Time
+	Until         time.Time
+	Real          []RealTx
+	Templates     []*model.RecurringTransaction
+	AccountID     vo.Id
 }
 
 type RealTx struct {
@@ -56,23 +58,40 @@ func Project(in ProjectionInput) []Uncovered {
 	events := projectEvents(in)
 	sort.SliceStable(events, func(i, j int) bool { return eventLess(events[i], events[j]) })
 
-	// An account that opens below zero is tracked negative on purpose (a credit
-	// card, a loan) and never warns.
-	if in.Opening.IsNegative() {
+	floor, warns := balanceFloor(in.Kind, in.NegativeLimit)
+	if !warns {
 		return nil
 	}
 	var out []Uncovered
 	running := in.Opening
 	for _, e := range events {
 		running = running.Add(e.Delta)
-		if e.Payment && running.IsNegative() {
+		if e.Payment && running.IsLessThan(floor) {
 			out = append(out, Uncovered{
 				Kind: e.Kind, ID: e.ID, DueAtKey: e.DueAtKey, Date: e.Date,
-				Amount: e.Amount, Needed: vo.NewDecimal("0").Sub(running),
+				Amount: e.Amount, Needed: floor.Sub(running),
 			})
 		}
 	}
 	return out
+}
+
+// balanceFloor is the lowest balance the account's kind allows: minus its
+// limit when the kind takes one and a limit is set, else zero. A kind that
+// warns only against a limit (a credit card) never warns without one.
+func balanceFloor(kind model.AccountKind, limit *vo.DecimalNumber) (vo.DecimalNumber, bool) {
+	info := model.KindOrNone(kind)
+	if !info.TakesLimit {
+		limit = nil
+	}
+	if info.Rule == model.RuleFloor && limit == nil && !info.WarnsWithoutLimit {
+		return vo.DecimalNumber{}, false
+	}
+	floor := vo.NewDecimal("0")
+	if limit != nil {
+		floor = floor.Sub(*limit)
+	}
+	return floor, true
 }
 
 func projectEvents(in ProjectionInput) []ProjectedEvent {

@@ -13,6 +13,10 @@ export interface CreateAccountForm {
   balance: string
   icon: string
   folderId: Id | null
+  /** absent = none on create, unchanged on update */
+  kind?: string
+  /** absent = none on create, unchanged on update; null clears it */
+  negativeLimit?: string | null
 }
 
 export interface UpdateAccountForm {
@@ -22,6 +26,10 @@ export interface UpdateAccountForm {
   icon: string
   currencyId: Id
   updatedAt: string
+  /** absent = none on create, unchanged on update */
+  kind?: string
+  /** absent = none on create, unchanged on update; null clears it */
+  negativeLimit?: string | null
 }
 
 export interface AccountPositionChange {

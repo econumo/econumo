@@ -70,7 +70,7 @@ func (s *Service) listItems(ctx context.Context, userID vo.Id) ([]model.Notifica
 		}
 		uncovered, done := projected[n.AccountID]
 		if !done {
-			in, due, err := s.readAccount(ctx, n.AccountID, view)
+			in, due, err := s.readAccount(ctx, account, view)
 			if err != nil {
 				return items, err
 			}
@@ -128,7 +128,7 @@ func (s *Service) listItem(ctx context.Context, n *model.Notification, account W
 		NameKind:    string(label.Kind),
 		Name:        label.Name,
 		Amount:      formatMoney(u.Amount, "", digits),
-		Needed:      formatMoney(u.Needed, "", digits),
+		Needed:      formatNeeded(u.Needed, "", digits),
 	}, nil
 }
 

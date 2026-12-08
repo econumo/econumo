@@ -1,6 +1,5 @@
-// The Account entity: the Account aggregate root and the AccountType value
-// object. The repository interfaces, use-case services, and their
-// request/result DTOs stay in internal/account.
+// The Account entity: the Account aggregate root. The repository interfaces,
+// use-case services, and their request/result DTOs stay in internal/account.
 //
 // The account's balance and per-user position are NOT part of the Account
 // entity: the balance is computed from the transactions table and the
@@ -15,25 +14,6 @@ import (
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
-// AccountType is the account type value object. The DB stores it as a
-// SMALLINT and the wire contract uses the same int (NOT an alias string,
-// unlike category): CASH=1, CREDIT_CARD=2. New accounts are always created
-// as CREDIT_CARD.
-type AccountType int16
-
-const (
-	// TypeCash is the cash account type (db/wire value 1).
-	TypeCash AccountType = 1
-	// TypeCreditCard is the credit-card account type (db/wire value 2); the
-	// default for newly-created accounts.
-	TypeCreditCard AccountType = 2
-)
-
-func (t AccountType) Int16() int16 { return int16(t) }
-
-// Valid reports whether t is a known account type.
-func (t AccountType) Valid() bool { return t == TypeCash || t == TypeCreditCard }
-
 // Account is the account aggregate root. Fields are validated on the way in by
 // the application layer; the entity holds already-valid state. Soft delete: an
 // account is marked IsDeleted rather than removed. Fields are exported for
@@ -43,11 +23,14 @@ type Account struct {
 	UserID     vo.Id
 	CurrencyID vo.Id
 	Name       string
-	Type       AccountType
-	Icon       string
-	IsDeleted  bool
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
+	Kind       AccountKind
+	// NegativeLimit is how far below zero the balance may go; nil when the
+	// kind takes no limit or none is set.
+	NegativeLimit *vo.DecimalNumber
+	Icon          string
+	IsDeleted     bool
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
 	// TransactionsRevision is read-only: it moves only through the revision
 	// bumper, never through Save.
 	TransactionsRevision int64
@@ -56,13 +39,13 @@ type Account struct {
 // ImportAccountIcon is the icon the CSV import gives the accounts it creates.
 const ImportAccountIcon = PlaceholderIcon
 
-// NewAccount constructs a freshly-created account (always CREDIT_CARD). The
+// NewAccount constructs a freshly-created account of kind none. The
 // initial balance is applied separately by the service as a correction
 // transaction; position is stored per-user.
 func NewAccount(id, userID, currencyID vo.Id, name, icon string, now time.Time) *Account {
 	return &Account{
 		ID: id, UserID: userID, CurrencyID: currencyID, Name: name,
-		Type: TypeCreditCard, Icon: icon, CreatedAt: now, UpdatedAt: now,
+		Kind: KindNone, Icon: icon, CreatedAt: now, UpdatedAt: now,
 	}
 }
 
@@ -71,6 +54,28 @@ func (a *Account) UpdateName(name string, now time.Time) {
 		a.Name = name
 		a.UpdatedAt = now
 	}
+}
+
+// SetKind stores the limit only for a kind that takes one and reports whether
+// anything changed.
+func (a *Account) SetKind(kind AccountKind, limit *vo.DecimalNumber, now time.Time) bool {
+	if !KindOrNone(kind).TakesLimit {
+		limit = nil
+	}
+	same := a.Kind == kind
+	switch {
+	case a.NegativeLimit == nil && limit == nil:
+	case a.NegativeLimit != nil && limit != nil && a.NegativeLimit.Equals(*limit):
+	default:
+		same = false
+	}
+	if same {
+		return false
+	}
+	a.Kind = kind
+	a.NegativeLimit = limit
+	a.UpdatedAt = now
+	return true
 }
 
 func (a *Account) UpdateIcon(icon string, now time.Time) {

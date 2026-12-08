@@ -604,6 +604,10 @@ func TestSaveAccounts_AccountsFirstCreatesTheBudget(t *testing.T) {
 	if n := e.count(`SELECT COUNT(*) FROM folders WHERE user_id = ?`, e.user); n != 1 {
 		t.Fatalf("folders = %d", n)
 	}
+	// Onboarding never picks a kind, not even for an account named Savings.
+	if n := e.count(`SELECT COUNT(*) FROM accounts WHERE id IN (?, ?, ?) AND kind = 'none' AND negative_limit IS NULL`, ids["w"], ids["s"], ids["d"]); n != 3 {
+		t.Fatalf("accounts of kind none without a limit = %d, want 3", n)
+	}
 	user := data["user"].(map[string]any)
 	if user["currency"] != "EUR" || e.onboarding() != "accounts" {
 		t.Fatalf("currency %v, onboarding %q", user["currency"], e.onboarding())

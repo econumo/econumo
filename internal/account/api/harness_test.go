@@ -58,6 +58,12 @@ func newHarness(t *testing.T) *harness {
 // (the balance day boundary depends on it).
 func newHarnessWithClock(t *testing.T, clk port.Clock) *harness {
 	t.Helper()
+	return newHarnessWithRepo(t, clk, nil)
+}
+
+// newHarnessWithRepo lets a test wrap the account repository the service uses.
+func newHarnessWithRepo(t *testing.T, clk port.Clock, wrap func(appaccount.Repository) appaccount.Repository) *harness {
+	t.Helper()
 
 	tdb := dbtest.NewSQLite(t)
 	db := tdb.Raw
@@ -67,7 +73,10 @@ func newHarnessWithClock(t *testing.T, clk port.Clock) *harness {
 	f.Folder(fixture.Folder{ID: seedFolderID, UserID: seedUserID, Name: "Main", Position: 0})
 
 	txm := tdb.TX
-	repo := accountrepo.NewRepo("sqlite", txm)
+	var repo appaccount.Repository = accountrepo.NewRepo("sqlite", txm)
+	if wrap != nil {
+		repo = wrap(repo)
+	}
 	folderRepo := accountrepo.NewFolderRepo("sqlite", txm)
 	curLookup := currencyrepo.New("sqlite", txm)
 	accCur := server.NewAccountCurrencyLookup(curLookup)
@@ -176,10 +185,12 @@ type accountItem struct {
 		Symbol         string `json:"symbol"`
 		FractionDigits int    `json:"fractionDigits"`
 	} `json:"currency"`
-	Balance      string `json:"balance"`
-	Type         int    `json:"type"`
-	Icon         string `json:"icon"`
-	SharedAccess []any  `json:"sharedAccess"`
+	Balance       string  `json:"balance"`
+	Type          int     `json:"type"`
+	Kind          *string `json:"kind"`
+	NegativeLimit *string `json:"negativeLimit"`
+	Icon          string  `json:"icon"`
+	SharedAccess  []any   `json:"sharedAccess"`
 }
 
 type folderItem struct {
@@ -206,10 +217,10 @@ func mustDecode(t *testing.T, raw json.RawMessage, v any) {
 }
 
 // seedAccount inserts an account row directly (bypassing the API) for ownership
-// tests: always CREDIT_CARD, USD, not deleted.
+// tests: kind none, USD, not deleted.
 func (h *harness) seedAccount(t *testing.T, id, ownerID, name string) {
 	t.Helper()
-	h.f.Account(fixture.Account{ID: id, UserID: ownerID, CurrencyID: usdID, Name: name, Type: 2, Icon: "wallet"})
+	h.f.Account(fixture.Account{ID: id, UserID: ownerID, CurrencyID: usdID, Name: name, Icon: "wallet"})
 }
 
 // errorsMap decodes the validation-form errors object (field -> messages).

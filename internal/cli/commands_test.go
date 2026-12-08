@@ -277,7 +277,7 @@ func TestMigrationZeroDeletedAccounts_CommandAndRunner(t *testing.T) {
 		}
 	}
 	mustExec(`INSERT INTO users (id, identifier, email, name, avatar, password, salt, created_at, updated_at) VALUES (?,?,?,'U','','x','','2026-01-01 00:00:00','2026-01-01 00:00:00')`, userID, userID, userID+"@e.test")
-	mustExec(`INSERT INTO accounts (id, currency_id, user_id, name, type, icon, is_deleted, created_at, updated_at) VALUES (?,'dffc2a06-6f29-4704-8575-31709adee926',?,'A',2,'wallet',1,'2026-01-01 00:00:00','2026-02-01 00:00:00')`, accountID, userID)
+	mustExec(`INSERT INTO accounts (id, currency_id, user_id, name, type, icon, is_deleted, created_at, updated_at) VALUES (?,'dffc2a06-6f29-4704-8575-31709adee926',?,'A',0,'wallet',1,'2026-01-01 00:00:00','2026-02-01 00:00:00')`, accountID, userID)
 	mustExec(`INSERT INTO transactions (id, user_id, account_id, description, type, amount, spent_at, created_at, updated_at) VALUES (?,?,?,'',1,5,'2026-01-10 00:00:00','2026-01-10 00:00:00','2026-01-10 00:00:00')`, txID, userID, accountID)
 
 	if code := Run([]string{"migration:zero-deleted-accounts"}); code != 0 {
@@ -632,6 +632,15 @@ func TestPreMembershipDatabaseMigratesWithCommandSteps(t *testing.T) {
 	var n int
 	if err := c.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM transactions WHERE account_id = ? AND type = 0 AND amount = 5 AND sort_key IS NOT NULL`, accountID).Scan(&n); err != nil || n != 1 {
 		t.Fatalf("zeroing corrections with a sort key = %d (err %v), want 1", n, err)
+	}
+	var typ int
+	var kind string
+	var noLimit bool
+	if err := c.db.QueryRowContext(ctx, `SELECT type, kind, negative_limit IS NULL FROM accounts WHERE id = ?`, accountID).Scan(&typ, &kind, &noLimit); err != nil {
+		t.Fatal(err)
+	}
+	if typ != 0 || kind != "none" || !noLimit {
+		t.Fatalf("legacy account after upgrade: type %d kind %q no limit %v, want 0, none, true", typ, kind, noLimit)
 	}
 }
 

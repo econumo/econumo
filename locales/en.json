@@ -189,6 +189,18 @@
       },
       "currency": {
         "label": "Currency"
+      },
+      "kind": {
+        "label": "Type",
+        "hint_savings": "You're warned when upcoming payments would leave the balance below 0."
+      },
+      "limit": {
+        "overdraft": "Overdraft limit",
+        "credit_limit": "Credit limit",
+        "placeholder": "Optional",
+        "invalid": "Enter a number of zero or more, like 2000.",
+        "invalid_decimals": "Use at most 8 decimal places.",
+        "invalid_too_large": "Enter an amount below 100,000,000,000."
       }
     },
     "page": {
@@ -270,6 +282,12 @@
           "label": "Icon"
         }
       }
+    },
+    "kind": {
+      "none": "Not set",
+      "checking": "Checking",
+      "savings": "Savings",
+      "credit_card": "Credit card"
     }
   },
   "settings": {
@@ -2957,7 +2975,10 @@
       "name_length": "Account name must be {min}-{max} characters",
       "list_empty": "Accounts list is empty",
       "folder_list_empty": "Folders list is empty",
-      "folder_already_exists": "Folder already exists."
+      "folder_already_exists": "Folder already exists.",
+      "kind_invalid": "Choose an account type from the list.",
+      "limit_not_allowed": "This account type has no overdraft or credit limit.",
+      "limit_invalid": "Enter a number of zero or more, like 2000."
     },
     "budget": {
       "name_length": "Budget name must be {min}-{max} characters",

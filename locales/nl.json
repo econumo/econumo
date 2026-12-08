@@ -189,6 +189,18 @@
       },
       "currency": {
         "label": "Valuta"
+      },
+      "kind": {
+        "label": "Type",
+        "hint_savings": "U krijgt een waarschuwing wanneer het saldo na komende betalingen onder 0 zou uitkomen."
+      },
+      "limit": {
+        "overdraft": "Debetlimiet",
+        "credit_limit": "Kredietlimiet",
+        "placeholder": "Optioneel",
+        "invalid": "Voer een getal van nul of meer in, bijvoorbeeld 2000.",
+        "invalid_decimals": "Gebruik maximaal 8 decimalen.",
+        "invalid_too_large": "Voer een bedrag onder 100.000.000.000 in."
       }
     },
     "page": {
@@ -270,6 +282,12 @@
           "label": "Pictogram"
         }
       }
+    },
+    "kind": {
+      "none": "Niet ingesteld",
+      "checking": "Betaalrekening",
+      "savings": "Spaarrekening",
+      "credit_card": "Creditcard"
     }
   },
   "settings": {
@@ -2957,7 +2975,10 @@
       "name_length": "Rekeningnaam moet {min}-{max} tekens bevatten.",
       "list_empty": "De lijst met rekeningen is leeg.",
       "folder_list_empty": "De lijst met mappen is leeg.",
-      "folder_already_exists": "Deze map bestaat al."
+      "folder_already_exists": "Deze map bestaat al.",
+      "kind_invalid": "Kies een rekeningtype uit de lijst.",
+      "limit_not_allowed": "Dit rekeningtype heeft geen debet- of kredietlimiet.",
+      "limit_invalid": "Voer een getal van nul of meer in, bijvoorbeeld 2000."
     },
     "budget": {
       "name_length": "Budgetnaam moet {min}-{max} tekens bevatten.",

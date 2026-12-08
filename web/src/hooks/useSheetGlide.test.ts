@@ -7,11 +7,16 @@ function sheet() {
   const animate = vi.fn()
   el.animate = animate as unknown as HTMLElement['animate']
   el.getAnimations = () => []
+  // a detached element has no computed style
+  document.body.append(el)
   return { el, animate }
 }
 
 describe('useSheetGlide', () => {
-  afterEach(() => vi.restoreAllMocks())
+  afterEach(() => {
+    vi.restoreAllMocks()
+    document.body.replaceChildren()
+  })
 
   it('slides a sheet whose top moves from its old place to the new one', () => {
     const { el, animate } = sheet()
