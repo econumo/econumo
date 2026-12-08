@@ -4747,15 +4747,15 @@ Activity section with the latest five entries and "See all activity".
 - [ ] 📱 A transaction the app adds appears as "Transaction: added" with the time and the
       app's name, newest first, under a heading for its day.
 - [ ] The app's reads appear as one line per kind of data and day, for example
-      "Transactions: read 14 times", with "last at" and the time of the latest read; a
-      read the app was refused adds "Refused: 1" under it.
+      "Transactions: read 14 times", with "last at" and the time of the latest read.
 - [ ] A write the app was allowed to make but that failed validation (for example
       `create-transaction` with no account) keeps its own name, "Transaction: added", with
       "Refused" under it.
 - [ ] A request refused before it ran shows as "Request: denied" with "Refused": an app
       token sent with an `Origin` header of another website, or a `read` app token calling
-      `POST /api/v1/tag/create-tag`. Reads refused this way are summed per day as
-      "Requests: denied N times".
+      `POST /api/v1/tag/create-tag`. Reads refused this way (a `GET` with the other
+      website's `Origin`) are summed per day as "Requests: denied N times" with
+      "Refused: N" under it.
 - [ ] An account the app creates shows "Account: added" and opens that account's page when
       tapped; after the account is deleted (or no longer shared with you) the same entry is
       plain text.
@@ -4773,9 +4773,9 @@ Activity section with the latest five entries and "See all activity".
 - [ ] With every app uninstalled, Settings > Apps still has the Activity row, and an
       uninstalled app's entries stay listed and filterable.
 - [ ] Connected apps shows an "Activity" link under each app (Claude included) that opens
-      the combined page filtered to that app. With `ECONUMO_URL` unset, or Econumo opened at
-      another address, Connected apps has no "Activity" link and the combined page shows
-      "Apps aren't available on this server."
+      the combined page filtered to that app. With Econumo opened at another address of the
+      same instance (as in 12d), Connected apps has no "Activity" link and the combined
+      page shows "Apps aren't available on this server."
 - [ ] Another user with whom the account is shared sees none of the app's entries for
       changes it made on that account on their own Activity page.
 - [ ] 📱 Offline, the combined page shows "Not available offline" and the Activity section

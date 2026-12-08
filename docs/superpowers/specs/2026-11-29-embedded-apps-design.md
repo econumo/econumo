@@ -934,17 +934,19 @@ run time and invisible to the `t()` scanner.
   transaction it created); otherwise it carries none.
 - The debt `changed` verb is set by reconcile only, when a statement of the same date is
   replaced.
-- The list page runs the merged query over a run of whole viewer days starting at the
-  cursor's day, doubling the run (1, 2, 4, ... days) until the page is full or the 92 days
-  are covered. That is up to 8 statements per page, plus the watermark and app-filter reads,
-  with no transaction around them. It is exact, because every entry's time lies inside its
-  own day, and consistent under the watermark; only a folded row's count can grow between
-  statements, as it can between pages. The reason is measured: for one user with 100,000
-  rows, the first page took 1.6-2.7 s on SQLite and 130 ms on PostgreSQL over the whole
-  window, and takes 3 ms and 7.5 ms this way; an extra index did not help. The known slow
-  case is a user whose reads collapse into few summaries per day (one client, one kind of
-  read): a page then spans many days and re-sums them on every doubling, possibly more work
-  than one whole-window query. That case was not measured.
+- The list page runs the merged query over runs of whole viewer days, starting at the
+  cursor's day. Each run is twice as long as the one before and older than it (1, 2, 4, ...
+  days), until the page is full or the 92 days are covered. Runs do not overlap, so each day
+  is summed at most once, and only the first run applies the cursor's keyset. That is up to
+  8 statements per page, plus the watermark and app-filter reads, with no transaction around
+  them. It is exact, because every entry's time lies inside its own day, and consistent
+  under the watermark; only a folded row's count can grow between statements, as it can
+  between pages. The reason is measured: for one user with 100,000 rows, the first page took
+  1.6-2.7 s on SQLite and 130 ms on PostgreSQL over the whole window, and took 3 ms and
+  7.5 ms with doubling runs. An extra index did not help. The known slow case is a user whose
+  reads collapse into few summaries per day (one client, one kind of read): a page then
+  spans many days, up to the whole window, and costs about as much as the old single query.
+  That case was not measured.
 - The list window is closed on both sides: from the start of the oldest of the 92 days to
   the end of the viewer's today, for writes and summaries alike. A row stamped after the
   viewer's today ends (clock skew between instances) is not listed until that day comes.
@@ -964,7 +966,7 @@ run time and invisible to the `t()` scanner.
   disconnects, and the HTTP handler waits for the tool: the call finishes and is recorded.
 - Each purge statement has its own 30 s limit.
 - `endAppsSession` also clears the activity queries. An app's settings page hides the
-  Activity section while the session-changed notice shows. Connected apps shows the
+  Activity section while the session-changed notice shows. This narrows "it shows whenever the page does" above. Connected apps shows the
   Activity link only where apps are available (`appsAvailable()`).
 - Known limits kept: the log is best effort; an over-ceiling `set-app-launcher` gets the
   429 and leaves no row (that path is never recorded); `X-Timezone: Local` is accepted by the
