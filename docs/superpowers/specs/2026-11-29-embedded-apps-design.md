@@ -897,6 +897,20 @@ DST and timezone day boundaries; ties; rows arriving during paging; user deletio
 purge; upgrade; translation coverage for the subject and verb keys, which are built at
 run time and invisible to the `t()` scanner.
 
+**Decided while planning pull request 3.**
+- A refused `POST /mcp` with a resolved OAuth token is one `refused` row under the generic
+  action whatever its JSON-RPC method (the refusal happens before the body is read);
+  admitted protocol traffic is never recorded.
+- In a JSON-RPC batch each tool call after the first reserves another unit of the grant's
+  ceiling; over it that call answers a tool error with the 429 message and is folded.
+- Folded ceiling rows are reads, so they join the day's summary ("Requests: denied N
+  times"); a denied request takes read or write from its method.
+- Only accounts become links (the only per-thing page today); other ids are stored.
+- The MCP edge now recovers a tool panic for every caller and answers a tool error; before,
+  a panic in a tool handler ended the process.
+- With the OAuth server disabled, `mcp`-scoped OAuth tokens are refused at resolution like
+  the other OAuth scopes; the 401 on the wire is unchanged.
+
 ## Build order
 
 A stack of pull requests, each green in CI and safe to deploy alone, since `main` is
