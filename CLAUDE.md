@@ -217,7 +217,8 @@ is `internal/test/mcpparity/`.
   reloads at most once a minute with a 5 s limit and fails closed; an install or uninstall
   invalidates it after its commit (CLI changes, another process, wait the minute).
 - Shell: `/apps/:appId` (`?p=` the app's path) and `/settings/apps/:appId`, guide `docs/apps.md`;
-  the ten session app routes add `messageCode` to coded refusals (`httpx.WithMessageCode`).
+  the ten session app routes and the two app notification routes add `messageCode` to coded
+  refusals (`httpx.WithMessageCode`).
 
 **App notifications** (owned by `notification`; spec section "App notification rules",
 migration `20261213000000`; guide `docs/apps.md` Notifications):

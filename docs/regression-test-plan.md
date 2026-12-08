@@ -5266,6 +5266,12 @@ its own token (guide `docs/apps.md`, section Notifications). External channels a
       "Notification: removed", without the notice's id or text.
 - [ ] 21 sends of one app within a minute: the 21st answers 429 "Too many attempts. Try
       again later.", refused and malformed sends included in the count.
+- [ ] A send from an app approved without notifications answers 400 with
+      `"messageCode":"authserver.app_notifications_not_approved"`; `set-app-notifications`
+      for such an app answers the same code and changes nothing.
+- [ ] A send whose `path` holds a malformed percent-escape (`/a?x=%zz`) or an encoded
+      line break or invisible character in its query (`/a?x=%0A`) answers 400; `/a?q=caf%C3%A9`
+      is stored and Open leads to it.
 
 ## 13. Cross-cutting & platform
 
