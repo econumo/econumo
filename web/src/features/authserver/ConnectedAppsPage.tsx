@@ -16,7 +16,11 @@ import { copyText } from '@/lib/clipboard'
 import { formatDate } from '@/lib/datetime'
 import { parseUtcDateTime, relativeTime } from '@/features/settings/securityFormat'
 import { SettingsShell } from '@/features/settings/SettingsShell'
+import { useAppList, useAppUninstall } from '@/features/apps/queries'
+import { groupConnectedApps, type ConnectedEntry } from './groupConnectedApps'
 import { useConnectedApps, useRevokeConnectedApp } from './queries'
+
+type AppEntry = Extract<ConnectedEntry, { kind: 'app' }>
 
 export function ConnectedAppsPage() {
   return isDesktop() ? <DesktopConnectedAppsPage /> : <ServerConnectedAppsPage />
@@ -41,13 +45,16 @@ function DesktopConnectedAppsPage() {
 }
 
 function ServerConnectedAppsPage() {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const appsQuery = useConnectedApps()
   const { data: apps } = appsQuery
   const offline = useUnavailableOffline(appsQuery)
   const revoke = useRevokeConnectedApp()
   const online = useOnline()
   const [confirmRevoke, setConfirmRevoke] = useState<ConnectedAppDto | null>(null)
+  const { data: appList } = useAppList()
+  const uninstall = useAppUninstall()
+  const [confirmUninstall, setConfirmUninstall] = useState<AppEntry | null>(null)
   const [copied, setCopied] = useState(false)
 
   const address = mcpUrl()
@@ -88,47 +95,61 @@ function ServerConnectedAppsPage() {
             )}
           </div>
         ) : null}
-        {(apps ?? []).map((app) => (
-          <div
-            key={app.id}
-            data-testid={`connected-app-${app.id}`}
-            className="flex items-center gap-3 rounded-lg bg-econumo-card px-4 py-3"
-          >
-            <Plug className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <div className="flex min-w-0 items-center gap-2">
-                <span className="truncate text-sm">{app.clientName}</span>
-                {app.isGlobal && (
-                  <Badge variant="secondary" className="shrink-0">
-                    {t('authserver.apps.official')}
-                  </Badge>
-                )}
-              </div>
-              <span className="truncate text-xs text-muted-foreground">
-                {app.isLoopback
-                  ? t('authserver.apps.loopback')
-                  : t('authserver.apps.returnsTo', { host: app.redirectHost })}
-              </span>
-              <span className="text-xs text-muted-foreground">
-                {t('authserver.apps.connected', { date: formatDate(parseUtcDateTime(app.createdAt)) })}
-                {' · '}
-                {t('authserver.apps.lastUsed', {
-                  when: relativeTime(app.lastUsedAt, { lang: i18n.language, justNow: t('common.date.just_now') }),
-                })}
-              </span>
-            </div>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="shrink-0 text-econumo-link"
-              disabled={!online}
-              onClick={() => setConfirmRevoke(app)}
+        {groupConnectedApps(apps ?? []).map((entry) =>
+          entry.kind === 'app' ? (
+            <div
+              key={`client-${entry.clientId}`}
+              data-testid={`connected-app-client-${entry.clientId}`}
+              className="flex items-center gap-3 rounded-lg bg-econumo-card px-4 py-3"
             >
-              {t('authserver.apps.revoke')}
-            </Button>
-          </div>
-        ))}
+              <Plug className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <ClientName name={entry.clientName} isGlobal={entry.isGlobal} />
+                <span className="truncate text-xs text-muted-foreground">{t('apps.connected.embedded')}</span>
+                {entry.grants.map((grant) => (
+                  <GrantDates key={grant.id} grant={grant} />
+                ))}
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="shrink-0 text-destructive hover:text-destructive"
+                disabled={!online || uninstall.isPending}
+                onClick={() => setConfirmUninstall(entry)}
+              >
+                {t('apps.app.uninstall')}
+              </Button>
+            </div>
+          ) : (
+            <div
+              key={entry.grant.id}
+              data-testid={`connected-app-${entry.grant.id}`}
+              className="flex items-center gap-3 rounded-lg bg-econumo-card px-4 py-3"
+            >
+              <Plug className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <ClientName name={entry.grant.clientName} isGlobal={entry.grant.isGlobal} />
+                <span className="truncate text-xs text-muted-foreground">
+                  {entry.grant.isLoopback
+                    ? t('authserver.apps.loopback')
+                    : t('authserver.apps.returnsTo', { host: entry.grant.redirectHost })}
+                </span>
+                <GrantDates grant={entry.grant} />
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="shrink-0 text-econumo-link"
+                disabled={!online}
+                onClick={() => setConfirmRevoke(entry.grant)}
+              >
+                {t('authserver.apps.revoke')}
+              </Button>
+            </div>
+          ),
+        )}
       </div>
 
       <ConfirmDialog
@@ -145,6 +166,53 @@ function ServerConnectedAppsPage() {
         cancelLabel={t('common.button.cancel.label')}
         destructive
       />
+      <ConfirmDialog
+        open={confirmUninstall !== null}
+        onClose={() => setConfirmUninstall(null)}
+        onConfirm={() => {
+          if (confirmUninstall) {
+            const access = appList?.find((a) => a.id === confirmUninstall.clientId)?.access
+            uninstall.mutate(
+              access
+                ? { id: confirmUninstall.clientId, isGlobal: confirmUninstall.isGlobal, access }
+                : { id: confirmUninstall.clientId, isGlobal: confirmUninstall.isGlobal },
+            )
+          }
+          setConfirmUninstall(null)
+        }}
+        question={t('apps.app.uninstallConfirm', { name: confirmUninstall?.clientName ?? '' })}
+        title={t('apps.app.uninstall')}
+        confirmLabel={t('apps.app.uninstall')}
+        cancelLabel={t('common.button.cancel.label')}
+        destructive
+      />
     </SettingsShell>
+  )
+}
+
+function ClientName({ name, isGlobal }: { name: string; isGlobal: boolean }) {
+  const { t } = useTranslation()
+  return (
+    <div className="flex min-w-0 items-center gap-2">
+      <span className="truncate text-sm">{name}</span>
+      {isGlobal && (
+        <Badge variant="secondary" className="shrink-0">
+          {t('authserver.apps.official')}
+        </Badge>
+      )}
+    </div>
+  )
+}
+
+function GrantDates({ grant }: { grant: ConnectedAppDto }) {
+  const { t, i18n } = useTranslation()
+  return (
+    <span className="text-xs text-muted-foreground">
+      {t('authserver.apps.connected', { date: formatDate(parseUtcDateTime(grant.createdAt)) })}
+      {' · '}
+      {t('authserver.apps.lastUsed', {
+        when: relativeTime(grant.lastUsedAt, { lang: i18n.language, justNow: t('common.date.just_now') }),
+      })}
+    </span>
   )
 }

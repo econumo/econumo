@@ -3289,6 +3289,9 @@
       "checkUpdates": "检查更新",
       "updated": "已检查更新。",
       "open": "打开"
+    },
+    "connected": {
+      "embedded": "在 Econumo 内打开"
     }
   }
 }

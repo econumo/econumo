@@ -3289,6 +3289,9 @@
       "checkUpdates": "Cerca aggiornamenti",
       "updated": "Aggiornamenti controllati.",
       "open": "Apri"
+    },
+    "connected": {
+      "embedded": "Si apre all'interno di Econumo"
     }
   }
 }

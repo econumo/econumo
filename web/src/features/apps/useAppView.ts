@@ -44,8 +44,11 @@ export function useAppView(appId: string): AppView {
   const [forcedApproval, setForcedApproval] = useState(false)
   const [gone, setGone] = useState<ListCounts | null>(null)
 
-  // Read up front so a refetch that returns identical data still re-renders.
-  const { dataUpdatedAt, isFetchedAfterMount } = query
+  // Read up front, on every render, so the query tracks them: a refetch that
+  // returns identical data, or one that fails while the list is already in
+  // error (only isFetching and errorUpdatedAt move), must still re-render.
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { dataUpdatedAt, isFetchedAfterMount, isError, isFetching, errorUpdatedAt } = query
   const counts = listCounts(queryClient)
   // A cached or restored list carries isApproved from an earlier session state:
   // only a response that landed after this mount may start a frame. A restored

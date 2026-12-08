@@ -3289,6 +3289,9 @@
       "checkUpdates": "Controleren op updates",
       "updated": "Gecontroleerd op updates.",
       "open": "Openen"
+    },
+    "connected": {
+      "embedded": "Opent binnen Econumo"
     }
   }
 }
