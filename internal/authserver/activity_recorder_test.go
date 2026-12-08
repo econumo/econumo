@@ -55,14 +55,22 @@ type fakeActivityRepo struct {
 	batchErr error
 	rowErr   func(row model.AppActivityRow) error
 	block    bool
+	delay    time.Duration
+	rowCalls int
 }
 
 func (f *fakeActivityRepo) WriteActivity(ctx context.Context, rows []model.AppActivityRow) error {
 	f.mu.Lock()
 	f.ctxs = append(f.ctxs, ctx)
 	f.calls = append(f.calls, rows)
-	block, batchErr := f.block, f.batchErr
+	block, batchErr, delay := f.block, f.batchErr, f.delay
 	f.mu.Unlock()
+	if delay > 0 {
+		select {
+		case <-time.After(delay):
+		case <-ctx.Done():
+		}
+	}
 	if block {
 		<-ctx.Done()
 		return ctx.Err()
@@ -79,6 +87,7 @@ func (f *fakeActivityRepo) WriteActivity(ctx context.Context, rows []model.AppAc
 func (f *fakeActivityRepo) WriteActivityRow(ctx context.Context, row model.AppActivityRow) error {
 	f.mu.Lock()
 	f.ctxs = append(f.ctxs, ctx)
+	f.rowCalls++
 	rowErr := f.rowErr
 	f.mu.Unlock()
 	if rowErr != nil {
@@ -371,43 +380,120 @@ func TestRecorder_BatchErrorFallsBackPerRow(t *testing.T) {
 	}
 }
 
+// The batch spends most of the budget before failing, so a fallback with a
+// budget of its own, or one per row, would get past the first blocked row.
 func TestRecorder_FlushBudgetCoversFallback(t *testing.T) {
-	repo := &fakeActivityRepo{batchErr: errors.New("busy")}
-	repo.rowErr = func(model.AppActivityRow) error { return nil }
-	r, _, warns := newTestRecorder(t, repo, ActivityRecorderOptions{FlushTimeout: 50 * time.Millisecond})
-	for i := 0; i < 10; i++ {
-		r.Record(writeEvent(recGrantG))
-	}
-	var seen context.Context
+	repo := &fakeActivityRepo{batchErr: errors.New("busy"), delay: 30 * time.Millisecond}
 	repo.rowErr = func(model.AppActivityRow) error {
 		repo.mu.Lock()
-		seen = repo.ctxs[len(repo.ctxs)-1]
+		seen := repo.ctxs[len(repo.ctxs)-1]
 		repo.mu.Unlock()
 		<-seen.Done()
 		return seen.Err()
+	}
+	r, _, warns := newTestRecorder(t, repo, ActivityRecorderOptions{FlushTimeout: 50 * time.Millisecond})
+	for i := 0; i < 10; i++ {
+		r.Record(writeEvent(recGrantG))
 	}
 	start := time.Now()
 	flush(t, r)
 	if d := time.Since(start); d > time.Second {
 		t.Fatalf("Flush took %v", d)
 	}
-	if seen == nil || seen.Err() == nil {
-		t.Fatal("the repo's context is not done")
+	_, _, ctxs := repo.snapshot()
+	for i, c := range ctxs {
+		if c != ctxs[0] {
+			t.Fatalf("context %d differs from the batch's: the fallback has a budget of its own", i)
+		}
+		if c.Err() == nil {
+			t.Fatalf("context %d is not done", i)
+		}
+	}
+	repo.mu.Lock()
+	rowCalls := repo.rowCalls
+	repo.mu.Unlock()
+	if rowCalls != 1 {
+		t.Fatalf("WriteActivityRow calls = %d, want 1 before the budget ended", rowCalls)
 	}
 	if n := droppedTotal(r, warns); n != 10 {
 		t.Fatalf("dropped = %d, want 10", n)
 	}
 }
 
+func TestRecorder_LostFoldRowDropsItsCount(t *testing.T) {
+	cases := map[string]func(*fakeActivityRepo){
+		"row write fails": func(f *fakeActivityRepo) {
+			f.rowErr = func(model.AppActivityRow) error { return errors.New("gone") }
+		},
+		"budget spent": func(f *fakeActivityRepo) { f.delay = time.Second },
+	}
+	for name, setup := range cases {
+		t.Run(name, func(t *testing.T) {
+			repo := &fakeActivityRepo{batchErr: errors.New("busy")}
+			setup(repo)
+			r, _, warns := newTestRecorder(t, repo, ActivityRecorderOptions{FlushTimeout: 30 * time.Millisecond})
+			for i := 0; i < 7; i++ {
+				r.Record(foldedEvent(recGrantG))
+			}
+			flush(t, r)
+			if n := droppedTotal(r, warns); n != 7 {
+				t.Fatalf("dropped = %d, want the fold row's count 7", n)
+			}
+		})
+	}
+	t.Run("discarded", func(t *testing.T) {
+		repo := &fakeActivityRepo{}
+		r, _, warns := newTestRecorder(t, repo, ActivityRecorderOptions{})
+		for i := 0; i < 7; i++ {
+			r.Record(foldedEvent(recGrantG))
+		}
+		r.Record(writeEvent(recGrantH))
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		if err := r.Flush(ctx); !errors.Is(err, context.Canceled) {
+			t.Fatalf("Flush = %v, want context.Canceled", err)
+		}
+		if n := droppedTotal(r, warns); n != 8 {
+			t.Fatalf("dropped = %d, want 8 events", n)
+		}
+	})
+}
+
+func TestRecorder_WriteFailedWarnsOncePerMinute(t *testing.T) {
+	repo := &fakeActivityRepo{batchErr: errors.New("down")}
+	r, clk, warns := newTestRecorder(t, repo, ActivityRecorderOptions{})
+	batch := func(n int) {
+		for i := 0; i < n; i++ {
+			r.Record(writeEvent(recGrantG))
+		}
+		flush(t, r)
+	}
+	batch(3)
+	batch(4)
+	clk.Advance(59 * time.Second)
+	batch(5)
+	got := warns.byMessage("app activity write failed")
+	if len(got) != 1 || got[0].attrs["rows"] != int64(3) {
+		t.Fatalf("write-failed WARNs = %+v, want one with rows=3", got)
+	}
+	clk.Advance(2 * time.Second)
+	batch(6)
+	got = warns.byMessage("app activity write failed")
+	if len(got) != 2 || got[1].attrs["rows"] != int64(15) {
+		t.Fatalf("write-failed WARNs = %+v, want a second one with rows=15", got)
+	}
+}
+
 func TestRecorder_DrainOnStop(t *testing.T) {
 	repo := &fakeActivityRepo{}
 	r, _, _ := newTestRecorder(t, repo, ActivityRecorderOptions{})
-	ctx, cancel := context.WithCancel(context.Background())
-	done := r.Start(ctx)
 	for i := 0; i < 10; i++ {
 		r.Record(writeEvent(recGrantG))
 	}
+	<-r.wake
+	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
+	done := r.Start(ctx)
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):

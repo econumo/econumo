@@ -38,6 +38,11 @@ type ActivityRecorder struct {
 	warned   bool
 	warnedAt time.Time
 
+	failMu       sync.Mutex
+	failedRows   int
+	failWarned   bool
+	failWarnedAt time.Time
+
 	flushMu sync.Mutex
 }
 
@@ -141,6 +146,9 @@ func (r *ActivityRecorder) warnDropped(now time.Time) {
 		slog.Warn("app activity dropped", "dropped", n)
 	}
 }
+
+// DrainTimeout is the longest the writer keeps writing once Start's context ends.
+func (r *ActivityRecorder) DrainTimeout() time.Duration { return r.opts.DrainTimeout }
 
 // Start runs the writer until ctx ends, then drains what is left. Every write
 // derives from one context that ends DrainTimeout after ctx does, so a write
@@ -248,7 +256,9 @@ drain:
 			break drain
 		}
 	}
-	n += len(r.swapFolds())
+	for _, f := range r.swapFolds() {
+		n += f.count
+	}
 	if n > 0 {
 		r.dropMu.Lock()
 		r.dropped += n
@@ -266,20 +276,39 @@ func (r *ActivityRecorder) writeBatch(parent context.Context, rows []model.AppAc
 	if err == nil {
 		return
 	}
-	slog.Warn("app activity write failed", "err_type", fmt.Sprintf("%T", err), "rows", len(rows))
+	r.warnWriteFailed(err, len(rows))
 	lost := 0
 	for i, row := range rows {
 		if ctx.Err() != nil {
-			lost += len(rows) - i
+			for _, rest := range rows[i:] {
+				lost += rest.Count
+			}
 			break
 		}
 		if err := r.repo.WriteActivityRow(ctx, row); err != nil {
-			lost++
+			lost += row.Count
 		}
 	}
 	if lost > 0 {
 		r.dropMu.Lock()
 		r.dropped += lost
 		r.dropMu.Unlock()
+	}
+}
+
+// warnWriteFailed logs at most once a minute, so an outage under traffic does
+// not log per flush; rows of the failures in between are added up.
+func (r *ActivityRecorder) warnWriteFailed(err error, rows int) {
+	now := r.clk.Now().UTC()
+	r.failMu.Lock()
+	r.failedRows += rows
+	n := r.failedRows
+	due := !r.failWarned || now.Sub(r.failWarnedAt) >= time.Minute
+	if due {
+		r.failedRows, r.failWarned, r.failWarnedAt = 0, true, now
+	}
+	r.failMu.Unlock()
+	if due {
+		slog.Warn("app activity write failed", "err_type", fmt.Sprintf("%T", err), "rows", n)
 	}
 }

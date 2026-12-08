@@ -52,6 +52,7 @@ func TestRecorder_PGDeletionRacingInsertKeepsOthers(t *testing.T) {
 	}
 
 	for round := 0; round < 30; round++ {
+		clk.Advance(61 * time.Second)
 		userB := vo.MustParseId(f.User(fixture.User{Name: "b", Email: fmt.Sprintf("race-b-%d@example.test", round)}))
 		rec := NewActivityRecorder(repo, clk, ActivityRecorderOptions{FlushTimeout: 10 * time.Second})
 		for i := 0; i < 20; i++ {

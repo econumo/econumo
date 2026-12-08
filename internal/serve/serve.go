@@ -207,7 +207,10 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 	for _, s := range servers {
 		_ = s.Shutdown(shutdownCtx)
 	}
+	// The drain gets its own budget from here, not what the HTTP shutdown left.
 	stopRecorder()
+	recorderDeadline := time.NewTimer(workers.Activity.DrainTimeout() + time.Second)
+	defer recorderDeadline.Stop()
 	select {
 	case <-notificationsDone:
 	case <-shutdownCtx.Done():
@@ -215,7 +218,7 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 	}
 	select {
 	case <-recorderDone:
-	case <-shutdownCtx.Done():
+	case <-recorderDeadline.C:
 		slog.Warn("app activity writer did not stop before the shutdown deadline")
 	}
 	return runErr
