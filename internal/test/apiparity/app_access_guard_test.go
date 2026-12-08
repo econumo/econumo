@@ -109,6 +109,7 @@ func TestGuard_AppDenyCategories(t *testing.T) {
 	}
 	for _, a := range []string{
 		"get-settings", "update-settings", "start-channel-link", "confirm-channel-link", "cancel-channel-link", "disconnect-channel",
+		"get-app-notification-list",
 	} {
 		deniedPaths["/api/v1/notification/"+a] = true
 	}

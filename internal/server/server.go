@@ -735,7 +735,8 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	if seams.NotificationDestinations != nil {
 		notificationDestinations = seams.NotificationDestinations(notificationDestinations)
 	}
-	// Its own limiter with a fixed window, keyed by user and app: every grant
+	// Its own limiter with a one-minute sliding window (not the configurable
+	// cfg.RateLimitWindow), keyed by user and app: every grant
 	// of one user for one app shares the budget. Pinned like the grant
 	// ceiling: the keys name real users and clients, so they stay bounded.
 	appNotifyLimiter := ratelimit.New(ratelimit.Config{

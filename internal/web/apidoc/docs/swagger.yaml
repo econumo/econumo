@@ -330,6 +330,28 @@ definitions:
       id:
         type: string
     type: object
+  model.AppNotificationApp:
+    properties:
+      icon:
+        type: string
+      logo:
+        type: string
+      name:
+        type: string
+    type: object
+  model.AppNotificationItem:
+    properties:
+      appId:
+        type: string
+      expiresAt:
+        type: string
+      id:
+        type: string
+      path:
+        type: string
+      text:
+        type: string
+    type: object
   model.AppNotificationSettings:
     properties:
       dot:
@@ -2040,6 +2062,17 @@ definitions:
         type: string
       timezone:
         type: string
+    type: object
+  model.GetAppNotificationListResult:
+    properties:
+      apps:
+        additionalProperties:
+          $ref: '#/definitions/model.AppNotificationApp'
+        type: object
+      items:
+        items:
+          $ref: '#/definitions/model.AppNotificationItem'
+        type: array
     type: object
   model.GetBillingAccessResult:
     properties:
@@ -11785,8 +11818,10 @@ paths:
     post:
       consumes:
       - application/json
-      description: Hides one of the caller's warnings for good; it is never shown
-        or sent again. Dismissing an already dismissed warning succeeds.
+      description: Hides one of the caller's notifications for good; it is never shown
+        or sent again. Dismissing an already dismissed notification succeeds. An app's
+        notification can be dismissed only with a live session; any other token gets
+        401.
       parameters:
       - description: Dismiss notification request
         in: body
@@ -11816,6 +11851,39 @@ paths:
       security:
       - Bearer: []
       summary: Dismiss a notification
+      tags:
+      - Notification
+  /api/v1/notification/get-app-notification-list:
+    get:
+      description: Returns the caller's active, unexpired notifications from embedded
+        apps that may notify and whose Send switch is on (none while the caller's
+        Inbox switch is off), newest first. items carry the notification's id, the
+        app's id, its text, its app path ("" when none) and its expiry ("YYYY-MM-DD
+        HH:MM:SS" UTC); apps holds the name, logo and icon of each app with an item.
+        Only a live session may read it; any other token gets 401.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.GetAppNotificationListResult'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: List app notifications
       tags:
       - Notification
   /api/v1/notification/get-notification-list:

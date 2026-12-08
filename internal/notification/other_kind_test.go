@@ -151,12 +151,20 @@ func TestList_LeavesOutAnotherKind(t *testing.T) {
 
 func TestDismiss_IsCommonAcrossKinds(t *testing.T) {
 	h := newHarness(t, "America/Vancouver")
+	h.svc = notification.NewService(notification.Deps{
+		Repo: h.repo, Destinations: h.tg.r, Users: h.users, Clock: fixedClock{}, TelegramAvailable: true,
+		Tx: h.db.TX, Accounts: h.facts, Transactions: h.facts, Recurring: h.facts,
+		TelegramClient: telegram.NewFake(telegram.Bot{ID: testBotID, Username: "econumo_test_bot"}), Apps: &fakeApps{},
+	})
 	h.svc.RemoveKindHandlerForTest(model.NotificationKindApp)
+	session := vo.NewId()
+	h.users.sessions[session] = h.user
 	link := h.link()
 	client, approval := installApp(h)
 	app := plantApp(h, client, approval, "k1", h.at(2026, 12, 5, 9, 0), link.ID, model.ProviderTelegram)
+	before := appRowText(h, app)
 
-	if _, err := h.svc.Dismiss(h.ctx, h.user, model.DismissNotificationRequest{Id: app.String()}); err != nil {
+	if _, err := h.svc.Dismiss(h.ctx, h.user, session, model.DismissNotificationRequest{Id: app.String()}); err != nil {
 		t.Fatal(err)
 	}
 	n, err := h.repo.Get(h.ctx, app)
@@ -167,7 +175,10 @@ func TestDismiss_IsCommonAcrossKinds(t *testing.T) {
 		t.Fatalf("state = %s", n.State)
 	}
 	dismissed := appRowText(h, app)
-	if _, err := h.svc.Dismiss(h.ctx, h.user, model.DismissNotificationRequest{Id: app.String()}); err != nil {
+	if rowWithout(dismissed) != rowWithout(before) {
+		t.Fatalf("dismissal wrote more than the state and its time:\n%s\nwant\n%s", dismissed, before)
+	}
+	if _, err := h.svc.Dismiss(h.ctx, h.user, session, model.DismissNotificationRequest{Id: app.String()}); err != nil {
 		t.Fatal(err)
 	}
 	if got := appRowText(h, app); got != dismissed {
@@ -176,7 +187,7 @@ func TestDismiss_IsCommonAcrossKinds(t *testing.T) {
 
 	otherID := vo.NewId().String()
 	other := vo.MustParseId(h.f.User(fixture.User{ID: otherID, Email: otherID + "@example.test"}))
-	_, err = h.svc.Dismiss(h.ctx, other, model.DismissNotificationRequest{Id: app.String()})
+	_, err = h.svc.Dismiss(h.ctx, other, session, model.DismissNotificationRequest{Id: app.String()})
 	requireCode(t, err, errs.CodeNotificationNotFound)
 }
 

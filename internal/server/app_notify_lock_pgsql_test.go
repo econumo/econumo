@@ -5,6 +5,7 @@ package server
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -192,10 +193,19 @@ func waitDone(t *testing.T, who string, done <-chan error) error {
 	}
 }
 
-// raceFacts parks a send once its locked access check passed.
+// raceFacts parks a send once its locked access check passed, and a
+// dismissal once it holds the client share lock.
 type raceFacts struct {
 	appnotification.AppFacts
-	afterLockForNotify func()
+	afterLockForNotify, afterLockForDismiss func()
+}
+
+func (f *raceFacts) LockForDismiss(ctx context.Context, userID, clientID vo.Id) error {
+	err := f.AppFacts.LockForDismiss(ctx, userID, clientID)
+	if err == nil {
+		fireRaceHook(&f.afterLockForDismiss)
+	}
+	return err
 }
 
 func (f *raceFacts) LockForNotify(ctx context.Context, userID, clientID, tokenID vo.Id) (model.AppNotifyAccess, error) {
@@ -240,8 +250,16 @@ func (c *raceCleanup) SkipPending(ctx context.Context, clientID, userID vo.Id) e
 // raceRepo parks the notification repository's app writes.
 type raceRepo struct {
 	appnotification.Repository
-	afterInsertApp, afterDeleteApp, afterListExpiredApp func()
-	listedExpired                                       []appnotification.ExpiredApp
+	afterInsertApp, afterDeleteApp, afterListExpiredApp, afterDismiss func()
+	listedExpired                                                     []appnotification.ExpiredApp
+}
+
+func (r *raceRepo) Dismiss(ctx context.Context, id vo.Id, now time.Time) error {
+	err := r.Repository.Dismiss(ctx, id, now)
+	if err == nil {
+		fireRaceHook(&r.afterDismiss)
+	}
+	return err
 }
 
 func (r *raceRepo) ListExpiredApp(ctx context.Context, now time.Time) ([]appnotification.ExpiredApp, error) {
@@ -426,6 +444,13 @@ func (r *notifyRaceRig) send(s *raceSide, key, text string) func() error {
 func (r *notifyRaceRig) clearKey(s *raceSide, key string) func() error {
 	return func() error {
 		_, err := s.notify.ClearAppNotification(context.Background(), r.user, r.notes, r.tokenID, model.ClearAppNotificationRequest{ID: key})
+		return err
+	}
+}
+
+func (r *notifyRaceRig) dismiss(s *raceSide, id string) func() error {
+	return func() error {
+		_, err := s.notify.Dismiss(context.Background(), r.user, r.sessID, model.DismissNotificationRequest{Id: id})
 		return err
 	}
 }
@@ -942,5 +967,155 @@ func TestSweepAndSendOfAnExpiredId_BothOrders(t *testing.T) {
 			t.Fatalf("%d app deliveries, want the fresh row's alone", n)
 		}
 		r.wantOneLiveRow(t, "k1", at)
+	})
+}
+
+func wantNotificationNotFound(t *testing.T, label string, err error) {
+	t.Helper()
+	var ve *errs.ValidationError
+	if !errors.As(err, &ve) || ve.MsgCode != errs.CodeNotificationNotFound {
+		t.Fatalf("%s: %v, want the notification's not found", label, err)
+	}
+}
+
+// sentRow sends key and answers the stored row's id.
+func (r *notifyRaceRig) sentRow(t *testing.T, key, text string) string {
+	t.Helper()
+	wantNoErr(t, "send", r.send(r.one, key, text)())
+	id, _ := r.appRow(t, key)
+	return id
+}
+
+func (r *notifyRaceRig) rowState(t *testing.T, id string) (state, text string) {
+	t.Helper()
+	if err := r.db.Raw.QueryRow(`SELECT state, app_text FROM notifications WHERE id = $1`, id).Scan(&state, &text); err != nil {
+		t.Fatalf("%s: %v", id, err)
+	}
+	return state, text
+}
+
+func TestDismissTakesTheUserLockBeforeTheNotificationLock(t *testing.T) {
+	r := newNotifyRaceRig(t)
+	id := r.sentRow(t, "k1", "Hello")
+	ctx := context.Background()
+	held, err := r.db.Raw.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = held.Rollback() }()
+	if _, err := held.ExecContext(ctx, "SELECT 1 FROM users WHERE id = $1 FOR UPDATE", r.user.String()); err != nil {
+		t.Fatal(err)
+	}
+	dismissed := background(r.dismiss(r.one, id))
+	r.waitLock(t, r.one.pid, "the dismissal", dismissed)
+
+	probe, err := r.db.Raw.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := probe.ExecContext(ctx, "SELECT 1 FROM notifications WHERE id = $1 FOR UPDATE NOWAIT", id); err != nil {
+		t.Fatalf("the notification row was locked while the dismissal waited for the user row: %v", err)
+	}
+	_ = probe.Rollback()
+
+	if err := held.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	wantNoErr(t, "dismissal", waitDone(t, "dismissal", dismissed))
+	if state, _ := r.rowState(t, id); state != string(model.NotificationDismissed) {
+		t.Fatalf("state %s, want dismissed", state)
+	}
+}
+
+func TestDismissAndClear_BothOrders(t *testing.T) {
+	t.Run("dismissal first", func(t *testing.T) {
+		r := newNotifyRaceRig(t)
+		id := r.sentRow(t, "k1", "Hello")
+		dismissed, release := parkRace(t, func(h func()) { r.one.repo.afterDismiss = h }, r.dismiss(r.one, id))
+		cleared := background(r.clearKey(r.two, "k1"))
+		r.waitLock(t, r.two.pid, "the clear", cleared)
+		release()
+		wantNoErr(t, "dismissal", waitDone(t, "dismissal", dismissed))
+		wantNoErr(t, "clear", waitDone(t, "clear", cleared))
+		r.wantNothingStored(t)
+	})
+	t.Run("clear first", func(t *testing.T) {
+		r := newNotifyRaceRig(t)
+		id := r.sentRow(t, "k1", "Hello")
+		cleared, release := parkRace(t, func(h func()) { r.two.repo.afterDeleteApp = h }, r.clearKey(r.two, "k1"))
+		dismissed := background(r.dismiss(r.one, id))
+		r.waitLock(t, r.one.pid, "the dismissal", dismissed)
+		release()
+		wantNoErr(t, "clear", waitDone(t, "clear", cleared))
+		wantNotificationNotFound(t, "dismissal", waitDone(t, "dismissal", dismissed))
+		r.wantNothingStored(t)
+	})
+}
+
+func TestDismissAndInvalidation_BothOrders(t *testing.T) {
+	t.Run("uninstall first", func(t *testing.T) {
+		r := newNotifyRaceRig(t)
+		id := r.sentRow(t, "k1", "Hello")
+		uninstalled, release := parkRace(t, func(h func()) { r.two.cleanup.afterDeleteForClient = h }, r.uninstall(r.two))
+		dismissed := background(r.dismiss(r.one, id))
+		r.waitLock(t, r.one.pid, "the dismissal", dismissed)
+		release()
+		wantNoErr(t, "uninstall", waitDone(t, "uninstall", uninstalled))
+		wantNotificationNotFound(t, "dismissal", waitDone(t, "dismissal", dismissed))
+		r.wantNothingStored(t)
+	})
+	t.Run("dismissal first", func(t *testing.T) {
+		r := newNotifyRaceRig(t)
+		id := r.sentRow(t, "k1", "Hello")
+		dismissed, release := parkRace(t, func(h func()) { r.one.repo.afterDismiss = h }, r.dismiss(r.one, id))
+		uninstalled := background(r.uninstall(r.two))
+		r.waitLock(t, r.two.pid, "the uninstall", uninstalled)
+		release()
+		wantNoErr(t, "dismissal", waitDone(t, "dismissal", dismissed))
+		wantNoErr(t, "uninstall", waitDone(t, "uninstall", uninstalled))
+		r.wantNothingStored(t)
+	})
+}
+
+// A send that read the row as active must not write onto it after a
+// dismissal committed: the dismissal serializes with the send on the user row.
+func TestSendAfterDismissalInFlightChangesNothing(t *testing.T) {
+	wantDismissedAs := func(t *testing.T, r *notifyRaceRig, id, text string, deliveries int) {
+		t.Helper()
+		if state, got := r.rowState(t, id); state != string(model.NotificationDismissed) || got != text {
+			t.Fatalf("row %s %q, want dismissed with %q", state, got, text)
+		}
+		if n := r.appRows(t); n != 1 {
+			t.Fatalf("%d app rows, want the dismissed one", n)
+		}
+		if n := r.appDeliveries(t); n != deliveries {
+			t.Fatalf("%d app deliveries, want %d", n, deliveries)
+		}
+	}
+	t.Run("dismissal first", func(t *testing.T) {
+		r := newNotifyRaceRig(t)
+		id := r.sentRow(t, "k1", "Old")
+		deliveries := r.appDeliveries(t)
+		dismissed, release := parkRace(t, func(h func()) { r.one.facts.afterLockForDismiss = h }, r.dismiss(r.one, id))
+		sent := background(r.send(r.two, "k1", "New"))
+		r.waitLock(t, r.two.pid, "the send", sent)
+		release()
+		wantNoErr(t, "dismissal", waitDone(t, "dismissal", dismissed))
+		wantNoErr(t, "send", waitDone(t, "send", sent))
+		wantDismissedAs(t, r, id, "Old", deliveries)
+	})
+	t.Run("send first", func(t *testing.T) {
+		r := newNotifyRaceRig(t)
+		id := r.sentRow(t, "k1", "Old")
+		deliveries := r.appDeliveries(t)
+		sent, release := parkRace(t, func(h func()) { r.two.facts.afterLockForNotify = h }, r.send(r.two, "k1", "New"))
+		dismissed := background(r.dismiss(r.one, id))
+		r.waitLock(t, r.one.pid, "the dismissal", dismissed)
+		release()
+		wantNoErr(t, "send", waitDone(t, "send", sent))
+		wantNoErr(t, "dismissal", waitDone(t, "dismissal", dismissed))
+		wantDismissedAs(t, r, id, "New", deliveries)
+		wantNoErr(t, "send after the dismissal", r.send(r.two, "k1", "Newer")())
+		wantDismissedAs(t, r, id, "New", deliveries)
 	})
 }

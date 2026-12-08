@@ -258,9 +258,10 @@ var AppAccessRoutes = map[string]AppRoute{
 	"GET /api/v1/notification/get-notification-list": reads(activity.SubjectNotification),
 	// Every ReadonlyAllowedPaths route is app-denied, except the app's own
 	// notification routes below.
-	"POST /api/v1/notification/dismiss-notification":   denied,
-	"POST /api/v1/notification/send-app-notification":  writes(activity.SubjectNotification, activity.VerbSent),
-	"POST /api/v1/notification/clear-app-notification": writes(activity.SubjectNotification, activity.VerbRemoved),
+	"POST /api/v1/notification/dismiss-notification":     denied,
+	"POST /api/v1/notification/send-app-notification":    writes(activity.SubjectNotification, activity.VerbSent),
+	"POST /api/v1/notification/clear-app-notification":   writes(activity.SubjectNotification, activity.VerbRemoved),
+	"GET /api/v1/notification/get-app-notification-list": denied,
 
 	"GET /api/v1/oauth/get-provider-list": denied,
 	"POST /api/v1/oauth/start-login":      denied,

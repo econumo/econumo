@@ -65,9 +65,29 @@ func (h *Handlers) ClearAppNotification(w http.ResponseWriter, r *http.Request) 
 	})
 }
 
+// GetAppNotificationList handles GET /api/v1/notification/get-app-notification-list.
+//
+// @Summary     List app notifications
+// @Description Returns the caller's active, unexpired notifications from embedded apps that may notify and whose Send switch is on (none while the caller's Inbox switch is off), newest first. items carry the notification's id, the app's id, its text, its app path ("" when none) and its expiry ("YYYY-MM-DD HH:MM:SS" UTC); apps holds the name, logo and icon of each app with an item. Only a live session may read it; any other token gets 401.
+// @Tags        Notification
+// @Produce     json
+// @Success     200 {object} apidoc.JsonResponseOk{data=model.GetAppNotificationListResult}
+// @Failure     401 {object} apidoc.JsonResponseUnauthorized
+// @Failure     500 {object} apidoc.JsonResponseException
+// @Security    Bearer
+// @Router      /api/v1/notification/get-app-notification-list [get]
+func (h *Handlers) GetAppNotificationList(w http.ResponseWriter, r *http.Request) {
+	endpoint.HandleNoBody(w, r, func(ctx context.Context, userID vo.Id) (*model.GetAppNotificationListResult, error) {
+		tokenID, _ := middleware.TokenIDFromCtx(ctx)
+		return h.svc.ListAppNotifications(ctx, userID, tokenID)
+	})
+}
+
 // chargedAppCall charges the (user, app) budget once before the body is read,
 // so malformed and invalid requests count like every other. A caller that is
-// not an app is refused and charged nothing.
+// not an app is refused and charged nothing. A principal with a client id
+// is an embedded app here because the auth middleware admits no other
+// client-bound token on these two paths.
 func (h *Handlers) chargedAppCall(w http.ResponseWriter, r *http.Request, scope string, call func()) {
 	userID, okUser := middleware.UserIDFromCtx(r.Context())
 	clientID, okClient := middleware.ClientIDFromCtx(r.Context())

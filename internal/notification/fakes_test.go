@@ -154,6 +154,28 @@ type fakeApps struct {
 	lockErr error
 	locked  [][3]vo.Id
 	onLock  func()
+	// dismissErr answers LockForDismiss; onDismissLock runs inside it.
+	dismissErr    error
+	onDismissLock func()
+	// notifying answers NotifyingApps; notifyingLang records its language.
+	notifying     []model.AppNotifyFacts
+	notifyingLang string
+}
+
+func (f *fakeApps) LockForDismiss(context.Context, vo.Id, vo.Id) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.onDismissLock != nil {
+		f.onDismissLock()
+	}
+	return f.dismissErr
+}
+
+func (f *fakeApps) NotifyingApps(_ context.Context, _ vo.Id, lang string) ([]model.AppNotifyFacts, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.notifyingLang = lang
+	return f.notifying, nil
 }
 
 func (f *fakeApps) LockForNotify(_ context.Context, userID, clientID, tokenID vo.Id) (model.AppNotifyAccess, error) {

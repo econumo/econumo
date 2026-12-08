@@ -19,6 +19,7 @@ import (
 	notificationrepo "github.com/econumo/econumo/internal/notification/repo"
 	"github.com/econumo/econumo/internal/shared/vo"
 	"github.com/econumo/econumo/internal/test/dbtest"
+	appuser "github.com/econumo/econumo/internal/user"
 	"github.com/econumo/econumo/internal/web/httpx"
 	"github.com/econumo/econumo/internal/web/middleware"
 )
@@ -470,5 +471,122 @@ func TestAppNotify_NoBacklogThroughTheRealDispatcher(t *testing.T) {
 	}
 	if st := delivery("k2"); st != string(model.DeliverySent) {
 		t.Fatalf("k2: %s", st)
+	}
+}
+
+func wantFrozen401Body(t *testing.T, label string, status int, body string) {
+	t.Helper()
+	if status != 401 || body != `{"success":false,"message":"Invalid access token","code":0,"errors":{}}` {
+		t.Fatalf("%s: %d %s, want the frozen 401", label, status, body)
+	}
+}
+
+// A token minted while the OAuth server was on is refused on both routes by
+// a server built with it off.
+func TestAppNotify_OAuthServerDisabledAnswersTheFrozen401(t *testing.T) {
+	r := newNotifyRig(t)
+	session, _ := r.user(t)
+	token := r.grant(t, session, r.notes, rigNotes)
+	status, body := r.send(t, token, "k1", "Hello")
+	wantStatus(t, "send while enabled", status, body, 200)
+
+	cfg := config.Config{DatabaseDriver: r.db.Engine, CurrencyBase: "USD", AllowRegistration: true,
+		RateLimitLogin: 1000, RateLimitRegister: 1000, RateLimitWindow: 15 * time.Minute, RateLimitIP: 100000}
+	disabled, _, _, err := Build(cfg, r.db.Raw, Seams{Clock: r.clock, Avatars: appuser.FixedAvatarPicker(appuser.DefaultAvatar),
+		AppManifestFetcher: r.fetcher, Mailer: r.mail})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.h = disabled
+	status, body = r.send(t, token, "k1", "Hello")
+	wantFrozen401Body(t, "send", status, body)
+	status, body = r.clear(t, token, "k1")
+	wantFrozen401Body(t, "clear", status, body)
+}
+
+// An app installed by address turns inert when user install goes off: both
+// routes refuse its token.
+func TestAppNotify_InertAppAnswersTheFrozen401(t *testing.T) {
+	r := newNotifyRig(t)
+	session, _ := r.user(t)
+	status, out := r.json(t, "POST", "/api/v1/authserver/install-app", session,
+		map[string]any{"url": rigCalendar, "access": "write", "notifications": true, "notificationsAcknowledged": true})
+	data, _ := out["data"].(map[string]any)
+	calendar, _ := data["id"].(string)
+	if status != 200 || calendar == "" {
+		t.Fatalf("install-app: %d %v", status, out)
+	}
+	status, out = r.json(t, "POST", "/api/v1/authserver/issue-app-code", session,
+		map[string]any{"id": calendar, "codeChallenge": rigChallenge, "origin": rigCalendar})
+	data, _ = out["data"].(map[string]any)
+	code, _ := data["code"].(string)
+	if status != 200 || code == "" {
+		t.Fatalf("issue-app-code: %d %v", status, out)
+	}
+	status, out = r.token(t, url.Values{"grant_type": {"authorization_code"}, "client_id": {calendar}, "code": {code},
+		"redirect_uri": {rigCalendar}, "code_verifier": {rigVerifier}, "resource": {rigAppURL + "/mcp"}})
+	token, _ := out["access_token"].(string)
+	if status != 200 || token == "" {
+		t.Fatalf("token: %d %v", status, out)
+	}
+	sendStatus, body := r.send(t, token, "k1", "Hello")
+	wantStatus(t, "send while user install is on", sendStatus, body, 200)
+
+	r.auth.SetUserInstall(false)
+	sendStatus, body = r.send(t, token, "k1", "Hello")
+	wantFrozen401Body(t, "send", sendStatus, body)
+	sendStatus, body = r.clear(t, token, "k1")
+	wantFrozen401Body(t, "clear", sendStatus, body)
+}
+
+func TestAppNotify_CORSPreflightAnswersTheAppOriginOnly(t *testing.T) {
+	r := newNotifyRig(t)
+	preflight := func(path, origin string) http.Header {
+		req := httptest.NewRequest(http.MethodOptions, path, nil)
+		req.Header.Set("Origin", origin)
+		req.Header.Set("Access-Control-Request-Method", "POST")
+		rec := httptest.NewRecorder()
+		r.h.ServeHTTP(rec, req)
+		return rec.Header()
+	}
+	for _, path := range []string{middleware.AppNotifySendPath, middleware.AppNotifyClearPath} {
+		if got := preflight(path, rigNotes).Get("Access-Control-Allow-Origin"); got != rigNotes {
+			t.Errorf("%s from the app's origin: Allow-Origin=%q, want %q", path, got, rigNotes)
+		}
+		hdr := preflight(path, "https://evil.example.test")
+		for _, h := range []string{"Access-Control-Allow-Origin", "Access-Control-Allow-Methods", "Access-Control-Allow-Headers"} {
+			if got := hdr.Get(h); got != "" {
+				t.Errorf("%s from another origin: %s=%q, want none", path, h, got)
+			}
+		}
+	}
+}
+
+// A user whose trial ended still lists and dismisses an app's notification.
+func TestAppNotify_ReadonlyUserListsAndDismisses(t *testing.T) {
+	r := newNotifyRig(t)
+	session, user := r.user(t)
+	token := r.grant(t, session, r.notes, rigNotes)
+	status, body := r.send(t, token, "k1", "Hello")
+	wantStatus(t, "send", status, body, 200)
+	if _, err := r.db.Raw.Exec(r.db.Rebind(`UPDATE users SET access_level = 'readonly' WHERE id = ?`), user.String()); err != nil {
+		t.Fatal(err)
+	}
+	status, out := r.json(t, "GET", "/api/v1/notification/get-app-notification-list", session, nil)
+	data, _ := out["data"].(map[string]any)
+	items, _ := data["items"].([]any)
+	if status != 200 || len(items) != 1 {
+		t.Fatalf("get-app-notification-list: %d %v, want one item", status, out)
+	}
+	id, _ := items[0].(map[string]any)["id"].(string)
+	if status, out := r.json(t, "POST", "/api/v1/notification/dismiss-notification", session, map[string]any{"id": id}); status != 200 {
+		t.Fatalf("dismiss-notification: %d %v", status, out)
+	}
+	var state string
+	if err := r.db.Raw.QueryRow(r.db.Rebind(`SELECT state FROM notifications WHERE id = ?`), id).Scan(&state); err != nil {
+		t.Fatal(err)
+	}
+	if state != string(model.NotificationDismissed) {
+		t.Fatalf("state %s, want dismissed", state)
 	}
 }

@@ -37,4 +37,37 @@ func init() {
 			{Label: "err:clear-session", Method: "POST", Path: base + "clear-app-notification", Auth: "owner", Body: map[string]any{"id": "rent-2026-12"}},
 		}
 	}})
+
+	// The user's list and dismissal: only a live session reads and dismisses
+	// an app's row; a dismissed id stays dismissed until both switches go off.
+	register(Scenario{Name: "app_notifications_list", Calls: func() []Call {
+		var rowID string
+		apps := "/api/v1/authserver/"
+		set := func(send, dot bool) map[string]any {
+			return map[string]any{"id": AppAlertsClientID, "send": send, "dot": dot}
+		}
+		dismiss := map[string]any{"id": &rowID}
+		return []Call{
+			{Label: "send", Method: "POST", Path: base + "send-app-notification", Auth: "appnotify", Setup: SeedApprovedNotifyingApp,
+				Body: send("rent-2026-12", "Rent is due tomorrow")},
+			{Label: "get-app-notification-list", Method: "GET", Path: base + "get-app-notification-list", Auth: "owner",
+				CaptureIDInto: &rowID, CapturePath: "data.items.0.id"},
+			{Label: "err:get-app-notification-list-app-token", Method: "GET", Path: base + "get-app-notification-list", Auth: "appnotify"},
+			{Label: "err:get-app-notification-list-pat", Method: "GET", Path: base + "get-app-notification-list", Auth: "fullpat", Setup: SeedFullPAT},
+			{Label: "get-notification-list-has-no-app-rows", Method: "GET", Path: base + "get-notification-list", Auth: "owner"},
+			{Label: "err:dismiss-app-row-pat", Method: "POST", Path: base + "dismiss-notification", Auth: "fullpat", Body: dismiss},
+			{Label: "dismiss-app-row", Method: "POST", Path: base + "dismiss-notification", Auth: "owner", Body: dismiss},
+			{Label: "get-app-notification-list-after-dismiss", Method: "GET", Path: base + "get-app-notification-list", Auth: "owner"},
+			{Label: "send-dismissed-id", Method: "POST", Path: base + "send-app-notification", Auth: "appnotify",
+				Body: send("rent-2026-12", "Rent is due today")},
+			{Label: "get-app-notification-list-still-empty", Method: "GET", Path: base + "get-app-notification-list", Auth: "owner"},
+			{Label: "get-app-list-no-dot", Method: "GET", Path: apps + "get-app-list", Auth: "owner"},
+			{Label: "set-app-notifications-both-off", Method: "POST", Path: apps + "set-app-notifications", Auth: "owner", Body: set(false, false)},
+			{Label: "set-app-notifications-on", Method: "POST", Path: apps + "set-app-notifications", Auth: "owner", Body: set(true, true)},
+			{Label: "send-dismissed-id-after-both-off", Method: "POST", Path: base + "send-app-notification", Auth: "appnotify",
+				Body: send("rent-2026-12", "Rent is due today")},
+			{Label: "get-app-notification-list-lists-it-again", Method: "GET", Path: base + "get-app-notification-list", Auth: "owner"},
+			{Label: "get-app-list-dot", Method: "GET", Path: apps + "get-app-list", Auth: "owner"},
+		}
+	}})
 }

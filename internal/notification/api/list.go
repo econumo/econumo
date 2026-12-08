@@ -1,9 +1,13 @@
 package api
 
 import (
+	"context"
 	"net/http"
 
+	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/vo"
 	"github.com/econumo/econumo/internal/web/endpoint"
+	"github.com/econumo/econumo/internal/web/middleware"
 )
 
 // GetNotificationList handles GET /api/v1/notification/get-notification-list (auth).
@@ -25,7 +29,7 @@ func (h *Handlers) GetNotificationList(w http.ResponseWriter, r *http.Request) {
 // It documents no 402: the route is on the read-only allowlist.
 //
 // @Summary     Dismiss a notification
-// @Description Hides one of the caller's warnings for good; it is never shown or sent again. Dismissing an already dismissed warning succeeds.
+// @Description Hides one of the caller's notifications for good; it is never shown or sent again. Dismissing an already dismissed notification succeeds. An app's notification can be dismissed only with a live session; any other token gets 401.
 // @Tags        Notification
 // @Accept      json
 // @Produce     json
@@ -37,5 +41,8 @@ func (h *Handlers) GetNotificationList(w http.ResponseWriter, r *http.Request) {
 // @Security    Bearer
 // @Router      /api/v1/notification/dismiss-notification [post]
 func (h *Handlers) DismissNotification(w http.ResponseWriter, r *http.Request) {
-	endpoint.Handle(w, r, h.svc.Dismiss)
+	endpoint.Handle(w, r, func(ctx context.Context, userID vo.Id, req model.DismissNotificationRequest) (*struct{}, error) {
+		tokenID, _ := middleware.TokenIDFromCtx(ctx)
+		return h.svc.Dismiss(ctx, userID, tokenID, req)
+	})
 }

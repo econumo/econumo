@@ -10975,7 +10975,7 @@
                         "Bearer": []
                     }
                 ],
-                "description": "Hides one of the caller's warnings for good; it is never shown or sent again. Dismissing an already dismissed warning succeeds.",
+                "description": "Hides one of the caller's notifications for good; it is never shown or sent again. Dismissing an already dismissed notification succeeds. An app's notification can be dismissed only with a live session; any other token gets 401.",
                 "consumes": [
                     "application/json"
                 ],
@@ -11008,6 +11008,55 @@
                         "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/notification/get-app-notification-list": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Returns the caller's active, unexpired notifications from embedded apps that may notify and whose Send switch is on (none while the caller's Inbox switch is off), newest first. items carry the notification's id, the app's id, its text, its app path (\"\" when none) and its expiry (\"YYYY-MM-DD HH:MM:SS\" UTC); apps holds the name, logo and icon of each app with an item. Only a live session may read it; any other token gets 401.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Notification"
+                ],
+                "summary": "List app notifications",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.GetAppNotificationListResult"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     },
                     "401": {
@@ -18023,6 +18072,40 @@
                 }
             }
         },
+        "model.AppNotificationApp": {
+            "type": "object",
+            "properties": {
+                "icon": {
+                    "type": "string"
+                },
+                "logo": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.AppNotificationItem": {
+            "type": "object",
+            "properties": {
+                "appId": {
+                    "type": "string"
+                },
+                "expiresAt": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "path": {
+                    "type": "string"
+                },
+                "text": {
+                    "type": "string"
+                }
+            }
+        },
         "model.AppNotificationSettings": {
             "type": "object",
             "properties": {
@@ -20559,6 +20642,23 @@
                 },
                 "timezone": {
                     "type": "string"
+                }
+            }
+        },
+        "model.GetAppNotificationListResult": {
+            "type": "object",
+            "properties": {
+                "apps": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/definitions/model.AppNotificationApp"
+                    }
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.AppNotificationItem"
+                    }
                 }
             }
         },

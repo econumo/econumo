@@ -455,6 +455,25 @@ func (r ClearAppNotificationRequest) Validate() error {
 	return appNotificationIDError(r.ID)
 }
 
+type AppNotificationItem struct {
+	ID        string `json:"id"`
+	AppID     string `json:"appId"`
+	Text      string `json:"text"`
+	Path      string `json:"path"`
+	ExpiresAt string `json:"expiresAt"`
+}
+
+type AppNotificationApp struct {
+	Name string `json:"name"`
+	Logo string `json:"logo"`
+	Icon string `json:"icon"`
+}
+
+type GetAppNotificationListResult struct {
+	Items []AppNotificationItem         `json:"items"`
+	Apps  map[string]AppNotificationApp `json:"apps"`
+}
+
 // appNotificationIDError keeps the id exactly as sent, so it refuses what
 // could make two ids look alike: every control and format character (U+0000
 // also cannot be stored on PostgreSQL), the line and paragraph separators,
