@@ -341,3 +341,20 @@ func TestDispatch_UnhandledKindReadsNoProjection(t *testing.T) {
 		t.Fatalf("projection reads = %d, want 0", got)
 	}
 }
+
+func TestDispatch_KindHandlerWithNoVerdictSendsNothing(t *testing.T) {
+	e := newDispatchEnv(t)
+	e.svc.HandleKindWithNoVerdictForTest("app")
+	link := e.link()
+	client, approval := installApp(e.harness)
+	start := e.at(2026, 12, 5, 10, 0)
+	app := plantApp(e.harness, client, approval, "k1", start, link.ID, model.ProviderTelegram)
+
+	at := start.Add(6 * time.Minute)
+	e.dispatch(at)
+	d := e.delivery(app)
+	if e.client.attempts() != 0 || d.Status != model.DeliveryPending || d.ErrorKind != "prepare" ||
+		d.Attempts != 1 || !d.NextAttemptAt.Equal(at.Add(time.Minute)) || d.SentAt != nil {
+		t.Fatalf("attempts=%d delivery=%+v", e.client.attempts(), d)
+	}
+}

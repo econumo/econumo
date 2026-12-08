@@ -3,6 +3,8 @@ package notification
 import (
 	"context"
 	"time"
+
+	"github.com/econumo/econumo/internal/model"
 )
 
 // SetTimingsForTest shortens every interval so tests run in milliseconds.
@@ -48,3 +50,25 @@ func (s *Service) AddSenderForTest(snd Sender) { s.senders[snd.Provider()] = snd
 var NewTelegramSenderForTest = newTelegramSender
 
 var NewWebpushSenderForTest = newWebpushSender
+
+// noVerdictKind is a handler written wrong: it never decides.
+type noVerdictKind struct{}
+
+func (noVerdictKind) lifetime(n *model.Notification) (time.Time, bool) {
+	if n.ActivatedAt == nil {
+		return time.Time{}, false
+	}
+	return n.ActivatedAt.Add(deliveryLifetime), true
+}
+
+func (noVerdictKind) snapshot(context.Context, *model.Notification, time.Time) (any, error) {
+	return nil, nil
+}
+
+func (noVerdictKind) prepare(context.Context, preparing) (verdict, error) { return verdict{}, nil }
+
+// HandleKindWithNoVerdictForTest registers, for kind, a handler whose prepare
+// returns the zero verdict.
+func (s *Service) HandleKindWithNoVerdictForTest(kind model.NotificationKind) {
+	s.kinds[kind] = noVerdictKind{}
+}
