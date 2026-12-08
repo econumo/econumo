@@ -26,11 +26,21 @@ interface LauncherProps {
   onOpen: () => void
 }
 
-function LauncherLogo({ app, dot, iconClassName }: { app: AppDto; dot: boolean; iconClassName: string }) {
+// The ring takes the colour of the surface behind the logo, so the dot reads on
+// either theme; on the selected gradient the dot is white like the icon.
+const DOT = 'absolute -top-0.5 -right-0.5 size-2 rounded-full ring-2'
+
+function LauncherLogo({ app, dot, selected, iconClassName }: { app: AppDto; dot: boolean; selected: boolean; iconClassName: string }) {
   return (
     <span className="relative inline-flex">
       <AppLogo app={app} className="size-6" iconClassName={iconClassName} />
-      {dot ? <span aria-hidden="true" className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-primary" data-testid="app-dot" /> : null}
+      {dot ? (
+        <span
+          aria-hidden="true"
+          className={`${DOT} ${selected ? 'bg-white ring-econumo-magenta' : 'bg-primary ring-econumo-card'}`}
+          data-testid="app-dot"
+        />
+      ) : null}
     </span>
   )
 }
@@ -38,9 +48,10 @@ function LauncherLogo({ app, dot, iconClassName }: { app: AppDto; dot: boolean; 
 // Outside the button, so it describes the launcher without becoming part of its name.
 function DotDescription({ id, app }: { id: string; app: AppDto }) {
   const { t } = useTranslation()
+  // The app chose its name: isolated so its direction cannot reorder the sentence.
   return (
     <span id={id} className="sr-only">
-      {t('apps.sidebar.hasNotifications', { name: app.name })}
+      {t('apps.sidebar.hasNotifications', { name: `\u2068${app.name}\u2069` })}
     </span>
   )
 }
@@ -48,19 +59,28 @@ function DotDescription({ id, app }: { id: string; app: AppDto }) {
 function RailLauncher({ app, selected, dot, onOpen }: LauncherProps) {
   const text = useLauncherText(app)
   const dotId = useId()
+  const textId = useId()
+  // aria-describedby replaces the title as the description, and on the rail the
+  // title is the only place the launcher text shows, so the text joins the dot's.
+  const describedBy = text ? `${textId} ${dotId}` : dotId
   return (
     <>
       <button
         type="button"
         aria-label={app.name}
-        aria-describedby={dot ? dotId : undefined}
+        aria-describedby={dot ? describedBy : undefined}
         aria-current={selected ? 'page' : undefined}
         title={launcherTitle(app.name, text)}
         className={`grid size-10 shrink-0 place-items-center rounded-lg ${selected ? SELECTED : 'bg-econumo-card hover:bg-econumo-hover'}`}
         onClick={onOpen}
       >
-        <LauncherLogo app={app} dot={dot} iconClassName={`text-lg ${selected ? 'text-white' : 'text-entity-icon'}`} />
+        <LauncherLogo app={app} dot={dot} selected={selected} iconClassName={`text-lg ${selected ? 'text-white' : 'text-entity-icon'}`} />
       </button>
+      {dot && text ? (
+        <span id={textId} className="sr-only">
+          {text}
+        </span>
+      ) : null}
       {dot ? <DotDescription id={dotId} app={app} /> : null}
     </>
   )
@@ -80,7 +100,7 @@ function TileLauncher({ app, selected, dot, onOpen }: LauncherProps) {
         }`}
         onClick={onOpen}
       >
-        <LauncherLogo app={app} dot={dot} iconClassName={`text-2xl ${selected ? 'text-white' : 'text-entity-icon'}`} />
+        <LauncherLogo app={app} dot={dot} selected={selected} iconClassName={`text-2xl ${selected ? 'text-white' : 'text-entity-icon'}`} />
         <span className="mb-1 mt-2 min-h-8 w-full truncate text-sm" title={app.name}>
           {app.name}
         </span>
@@ -107,7 +127,7 @@ function RowLauncher({ app, selected, dot, onOpen }: LauncherProps) {
         onClick={onOpen}
       >
         <span className={`grid size-9 shrink-0 place-items-center rounded-lg ${selected ? 'bg-white/20' : 'bg-econumo-card'}`}>
-          <LauncherLogo app={app} dot={dot} iconClassName={`text-lg ${selected ? 'text-white' : 'text-entity-icon'}`} />
+          <LauncherLogo app={app} dot={dot} selected={selected} iconClassName={`text-lg ${selected ? 'text-white' : 'text-entity-icon'}`} />
         </span>
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-sm leading-tight" title={app.name}>

@@ -7,7 +7,7 @@ import { RouterPage } from '@/app/router-pages'
 import { Button } from '@/components/ui/button'
 import { AppLogo } from '@/features/apps/AppLogo'
 import { appSearchParams, isValidAppPath } from '@/features/apps/protocol'
-import { useDismissAppNotification, type AppMutationResult } from '@/features/apps/queries'
+import { useDismissAppNotification } from '@/features/apps/queries'
 import { useOnline } from '@/hooks/useOnline'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { InboxSection } from './InboxSection'
@@ -21,12 +21,11 @@ function appTarget(item: AppNotificationDto): string {
 
 // The name and the text are the app's words: plain text, bidi-isolated, and
 // kept apart from each other so the text never reads as Econumo's.
-function AppNotificationRow({ item, app, dismiss }: {
-  item: AppNotificationDto
-  app: AppNotificationAppDto
-  dismiss: AppMutationResult<void, AppNotificationDto>
-}) {
+function AppNotificationRow({ item, app }: { item: AppNotificationDto; app: AppNotificationAppDto }) {
   const { t } = useTranslation()
+  // One mutation per row: a shared one tracks only the latest call, so a second
+  // row's dismissal would re-enable the first while its own is still in flight.
+  const dismiss = useDismissAppNotification()
   const navigate = useNavigate()
   const online = useOnline()
   const textId = useId()
@@ -55,7 +54,7 @@ function AppNotificationRow({ item, app, dismiss }: {
         className="self-center"
         aria-label={t('inbox.apps.dismiss')}
         title={t('inbox.apps.dismiss')}
-        disabled={!online || (dismiss.isPending && dismiss.variables?.id === item.id)}
+        disabled={!online || dismiss.isPending}
         onClick={() => dismiss.mutate(item)}
       >
         <X className="size-4" />
@@ -66,7 +65,6 @@ function AppNotificationRow({ item, app, dismiss }: {
 
 export function AppNotificationsSection({ list }: { list: AppNotificationListDto }) {
   const { t } = useTranslation()
-  const dismiss = useDismissAppNotification()
   const items = list.items.filter((item) => hasAppFacts(list, item))
   if (items.length === 0) {
     return null
@@ -75,7 +73,7 @@ export function AppNotificationsSection({ list }: { list: AppNotificationListDto
     <InboxSection title={t('inbox.sections.apps')}>
       <div className="flex flex-col gap-2">
         {items.map((item) => (
-          <AppNotificationRow key={item.id} item={item} app={list.apps[item.appId]} dismiss={dismiss} />
+          <AppNotificationRow key={item.id} item={item} app={list.apps[item.appId]} />
         ))}
       </div>
     </InboxSection>

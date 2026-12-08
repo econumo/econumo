@@ -229,7 +229,7 @@ test('uninstalled official apps have no launcher', async () => {
 
 describe('the notification dot', () => {
   const kinds = ['row', 'rail', 'tile'] as const
-  const DESCRIPTION = 'Notes: notifications waiting'
+  const DESCRIPTION = '⁨Notes⁩: notifications waiting'
 
   function notes(over: Partial<AppDto> = {}): AppDto {
     return makeApp({ id: 'n1', name: 'Notes', hasNotifications: true, ...over })
@@ -251,8 +251,59 @@ describe('the notification dot', () => {
     const button = await screen.findByRole('button', { name: 'Notes' })
     await waitFor(() => expect(button).toHaveAccessibleDescription(DESCRIPTION))
     const dot = within(button).getByTestId('app-dot')
-    expect(dot).toHaveClass('absolute -top-0.5 -right-0.5 size-2 rounded-full bg-primary')
+    expect(dot).toHaveClass('absolute -top-0.5 -right-0.5 size-2 rounded-full bg-primary ring-2 ring-econumo-card')
     expect(dot).toHaveAttribute('aria-hidden', 'true')
+  })
+
+  test.each(kinds)('the dot of the selected %s launcher is white on the selected look, with a ring of that look', async (kind) => {
+    vi.mocked(getAppList).mockResolvedValue([notes()])
+    compact = kind === 'tile'
+    renderSidebar({ collapsed: kind === 'rail', url: '/apps/n1' })
+    const button = await screen.findByRole('button', { name: 'Notes' })
+    expect(button).toHaveAttribute('aria-current', 'page')
+    const dot = await within(button).findByTestId('app-dot')
+    expect(dot).toHaveClass('bg-white ring-2 ring-econumo-magenta')
+    expect(dot).not.toHaveClass('bg-primary')
+  })
+
+  test('the name in the description is isolated from the surrounding text direction', async () => {
+    vi.mocked(getAppList).mockResolvedValue([notes({ name: 'نوتس' })])
+    renderKind('row')
+    const button = await screen.findByRole('button', { name: 'نوتس' })
+    await waitFor(() => expect(button).toHaveAccessibleDescription('⁨نوتس⁩: notifications waiting'))
+  })
+
+  test('a rail launcher with launcher text and a dot is described by both', async () => {
+    vi.mocked(getAppList).mockResolvedValue([notes({ launcherText: '2 bills open' })])
+    renderKind('rail')
+    const button = await screen.findByRole('button', { name: 'Notes' })
+    await waitFor(() => expect(button).toHaveAccessibleDescription(`2 bills open ${DESCRIPTION}`))
+  })
+
+  test('a rail launcher with launcher text and no dot is described by its title, as before', async () => {
+    vi.mocked(getAppList).mockResolvedValue([notes({ launcherText: '2 bills open', hasNotifications: false })])
+    const { client } = renderKind('rail')
+    const button = await screen.findByRole('button', { name: 'Notes' })
+    await settled(client)
+    expect(button).not.toHaveAttribute('aria-describedby')
+    expect(button).toHaveAccessibleDescription('Notes — 2 bills open')
+  })
+
+  test.each(kinds)('back online, the %s launcher shows no dot until the reconnect refetch answers', async (kind) => {
+    vi.mocked(getAppList).mockResolvedValue([notes()])
+    renderKind(kind)
+    await waitFor(() => expect(screen.getByTestId('app-dot')).toBeInTheDocument())
+    let release!: (apps: AppDto[]) => void
+    vi.mocked(getAppList).mockClear().mockReturnValue(new Promise((resolve) => { release = resolve }))
+    act(() => onlineManager.setOnline(false))
+    expect(screen.queryByTestId('app-dot')).toBeNull()
+    act(() => onlineManager.setOnline(true))
+    await waitFor(() => expect(getAppList).toHaveBeenCalled())
+    await act(async () => {})
+    expect(screen.queryByTestId('app-dot')).toBeNull()
+    expect(screen.queryByText(DESCRIPTION)).toBeNull()
+    await act(async () => release([notes()]))
+    await waitFor(() => expect(screen.getByTestId('app-dot')).toBeInTheDocument())
   })
 
   test.each(kinds)('the %s launcher of an app without notifications has no description and no dot', async (kind) => {
@@ -266,9 +317,9 @@ describe('the notification dot', () => {
     expect(screen.queryByText(DESCRIPTION)).toBeNull()
   })
 
-  test('no dot while offline, even when the last successful list says the app has notifications', async () => {
+  test.each(kinds)('no %s dot while offline, even when the last successful list says the app has notifications', async (kind) => {
     vi.mocked(getAppList).mockResolvedValue([notes()])
-    renderKind('row')
+    renderKind(kind)
     const button = await screen.findByRole('button', { name: 'Notes' })
     await waitFor(() => expect(button).toHaveAccessibleDescription(DESCRIPTION))
     act(() => onlineManager.setOnline(false))

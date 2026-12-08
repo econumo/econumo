@@ -545,6 +545,43 @@ describe('app notifications', () => {
     expect(result.current.importsError).toBe(false)
   })
 
+  it('appsSettled: false while the list is held, true once it answers', async () => {
+    const list = heldList()
+    const { result } = renderHook(() => useInbox(), { wrapper: setup().wrapper })
+    await waitFor(() => expect(list.calls()).toBe(1))
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+    expect(result.current.appsSettled).toBe(false)
+    await act(async () => list.answer(0, noticeList()))
+    await waitFor(() => expect(result.current.appsSettled).toBe(true))
+  })
+
+  it.each([
+    ['the list failed', () => { server.use(http.get(LIST_URL, () => fail())) }],
+    ['apps are unavailable', () => { window.econumoConfig = { IMPORT_SIMPLEFIN: true }; heldList() }],
+    ['offline', () => { heldList(); onlineManager.setOnline(false) }],
+  ])('appsSettled is true when %s', async (_name, arrange) => {
+    arrange()
+    const { result } = renderHook(() => useInbox(), { wrapper: setup().wrapper })
+    await waitFor(() => expect(result.current.appsSettled).toBe(true))
+    expect(result.current.appNotifications.items).toEqual([])
+  })
+
+  it('appsSettled is true with no one signed in', async () => {
+    heldList()
+    removeToken()
+    const { result } = renderHook(() => useInbox(), { wrapper: setup().wrapper })
+    expect(result.current.appsSettled).toBe(true)
+  })
+
+  it('the app notice list keeps its identity across renders while its data is unchanged', async () => {
+    server.use(http.get(LIST_URL, () => ok(noticeList('n1'))))
+    const { result, rerender } = renderHook(() => useInbox(), { wrapper: setup().wrapper })
+    await waitFor(() => expect(result.current.appNotifications.items).toHaveLength(1))
+    const before = result.current.appNotifications
+    rerender()
+    expect(result.current.appNotifications).toBe(before)
+  })
+
   it('a list fetched successfully and then offline: no Apps items and no badge count from apps', async () => {
     server.use(http.get(LIST_URL, () => ok(noticeList('n1'))))
     const { result } = renderHook(() => useInbox(), { wrapper: setup().wrapper })
@@ -659,7 +696,7 @@ describe('app notifications', () => {
     expect(calls).toBe(callsBefore)
   })
 
-  it('back online, the items return after the reconnect refetch succeeds', async () => {
+  it('back online, nothing shows until the reconnect refetch succeeds; then its items do', async () => {
     const list = heldList()
     const { result } = renderHook(() => useInbox(), { wrapper: setup().wrapper })
     await waitFor(() => expect(list.calls()).toBe(1))
@@ -669,6 +706,8 @@ describe('app notifications', () => {
     expect(result.current.count).toBe(0)
     act(() => onlineManager.setOnline(true))
     await waitFor(() => expect(list.calls()).toBe(2))
+    expect(result.current.appNotifications.items).toEqual([])
+    expect(result.current.count).toBe(0)
     await act(async () => list.answer(1, noticeList('n2')))
     await waitFor(() => expect(result.current.appNotifications.items.map((n) => n.id)).toEqual(['n2']))
     expect(result.current.count).toBe(1)

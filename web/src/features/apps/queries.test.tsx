@@ -659,6 +659,115 @@ describe('isUsableNow', () => {
     await waitFor(() => expect(isUsableNow(result.current, true)).toBe(false))
   })
 
+  test('after going offline, a list stays unusable on reconnect until the reconnect refetch answers', async () => {
+    const list = heldNotificationList()
+    const { wrapper } = makeWrapper()
+    const { result } = renderHook(() => useAppNotificationList(), { wrapper })
+    try {
+      await waitFor(() => expect(list.calls()).toBe(1))
+      list.answer(0)
+      await waitFor(() => expect(isUsableNow(result.current, onlineManager.isOnline())).toBe(true))
+      act(() => onlineManager.setOnline(false))
+      expect(isUsableNow(result.current, onlineManager.isOnline())).toBe(false)
+      act(() => onlineManager.setOnline(true))
+      await waitFor(() => expect(list.calls()).toBe(2))
+      expect(result.current.data).toEqual(noticeList)
+      expect(isUsableNow(result.current, onlineManager.isOnline())).toBe(false)
+      list.answer(1)
+      await waitFor(() => expect(isUsableNow(result.current, onlineManager.isOnline())).toBe(true))
+    } finally {
+      onlineManager.setOnline(true)
+    }
+  })
+
+  test('a blip offline and back with no render in between still hides the list until the reconnect refetch answers', async () => {
+    const list = heldNotificationList()
+    const { wrapper } = makeWrapper()
+    const { result } = renderHook(() => useAppNotificationList(), { wrapper })
+    try {
+      await waitFor(() => expect(list.calls()).toBe(1))
+      list.answer(0)
+      await waitFor(() => expect(isUsableNow(result.current, true)).toBe(true))
+      act(() => {
+        onlineManager.setOnline(false)
+        onlineManager.setOnline(true)
+      })
+      await waitFor(() => expect(list.calls()).toBe(2))
+      expect(isUsableNow(result.current, true)).toBe(false)
+      list.answer(1)
+      await waitFor(() => expect(isUsableNow(result.current, true)).toBe(true))
+    } finally {
+      onlineManager.setOnline(true)
+    }
+  })
+
+  test('a poll in flight across a blip makes the list usable only when its answer lands after the reconnect', async () => {
+    const list = heldNotificationList()
+    const { queryClient, wrapper } = makeWrapper()
+    const { result } = renderHook(() => useAppNotificationList(), { wrapper })
+    try {
+      await waitFor(() => expect(list.calls()).toBe(1))
+      list.answer(0)
+      await waitFor(() => expect(isUsableNow(result.current, true)).toBe(true))
+      act(() => { void queryClient.refetchQueries({ queryKey: ['appNotifications'] }) })
+      await waitFor(() => expect(list.calls()).toBe(2))
+      act(() => {
+        onlineManager.setOnline(false)
+        onlineManager.setOnline(true)
+      })
+      await new Promise((r) => setTimeout(r, 20))
+      expect(isUsableNow(result.current, true)).toBe(false)
+      for (let i = 1; i < list.calls(); i++) {
+        list.answer(i)
+      }
+      await waitFor(() => expect(isUsableNow(result.current, true)).toBe(true))
+    } finally {
+      onlineManager.setOnline(true)
+    }
+  })
+
+  test('a poll answer that lands while offline does not make the list usable after the reconnect', async () => {
+    const list = heldNotificationList()
+    const { queryClient, wrapper } = makeWrapper()
+    const { result } = renderHook(() => useAppNotificationList(), { wrapper })
+    try {
+      await waitFor(() => expect(list.calls()).toBe(1))
+      list.answer(0)
+      await waitFor(() => expect(isUsableNow(result.current, true)).toBe(true))
+      act(() => { void queryClient.refetchQueries({ queryKey: ['appNotifications'] }) })
+      await waitFor(() => expect(list.calls()).toBe(2))
+      act(() => onlineManager.setOnline(false))
+      list.answer(1)
+      await waitFor(() => expect(result.current.fetchStatus).toBe('idle'))
+      act(() => onlineManager.setOnline(true))
+      await waitFor(() => expect(list.calls()).toBe(3))
+      expect(isUsableNow(result.current, true)).toBe(false)
+      list.answer(2)
+      await waitFor(() => expect(isUsableNow(result.current, true)).toBe(true))
+    } finally {
+      onlineManager.setOnline(true)
+    }
+  })
+
+  test('an observer mounted while offline is not answered until a fetch after the reconnect answers', async () => {
+    const list = heldNotificationList()
+    const { queryClient, wrapper } = makeWrapper()
+    queryClient.setQueryData(['appNotifications'], noticeList)
+    act(() => onlineManager.setOnline(false))
+    try {
+      const { result } = renderHook(() => useAppNotificationList(), { wrapper })
+      await new Promise((r) => setTimeout(r, 20))
+      expect(result.current.isAnsweredAfterMount).toBe(false)
+      act(() => onlineManager.setOnline(true))
+      await waitFor(() => expect(list.calls()).toBe(1))
+      expect(isUsableNow(result.current, true)).toBe(false)
+      list.answer(0)
+      await waitFor(() => expect(isUsableNow(result.current, true)).toBe(true))
+    } finally {
+      onlineManager.setOnline(true)
+    }
+  })
+
   test('a write answer for one app does not make the apps list usable after its refetch failed', async () => {
     let listCalls = 0
     let failing = true

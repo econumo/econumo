@@ -29,6 +29,7 @@ function makeInbox(over: Partial<Inbox> = {}): Inbox {
     skipped: [],
     suggestions: [],
     appNotifications: { items: [], apps: {} },
+    appsSettled: true,
     count: 0,
     isLoaded: true,
     importsError: false,

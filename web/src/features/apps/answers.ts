@@ -1,5 +1,5 @@
 import { useCallback, useState, useSyncExternalStore } from 'react'
-import { hashKey, notifyManager, useQueryClient, type Query, type QueryClient, type QueryKey, type UseQueryResult } from '@tanstack/react-query'
+import { hashKey, notifyManager, onlineManager, useQueryClient, type Query, type QueryClient, type QueryKey, type UseQueryResult } from '@tanstack/react-query'
 
 // A query's last applied server answer, as a serial. Only a fetch's own success
 // sets it: setQueryData (a manual success), a restored snapshot and the answer
@@ -10,6 +10,14 @@ import { hashKey, notifyManager, useQueryClient, type Query, type QueryClient, t
 let serial = 0
 const answered = new WeakMap<Query, number>()
 const watched = new WeakSet<QueryClient>()
+
+// App notification state is never shown from a list kept while offline: every
+// change of connectivity, even a blip no render saw, moves every observer's
+// baseline, so only an answer that lands after the reconnect counts again.
+let connectivityFloor = 0
+onlineManager.subscribe(() => {
+  connectivityFloor = serial
+})
 
 function watchAnswers(client: QueryClient): void {
   if (watched.has(client)) {
@@ -30,7 +38,8 @@ function watchAnswers(client: QueryClient): void {
 }
 
 export type AnsweredQueryResult<T> = UseQueryResult<T> & {
-  // A server answer landed after this observer mounted and no fetch has failed since.
+  // A server answer landed after this observer mounted and after the last
+  // connectivity change, and no fetch has failed since.
   isAnsweredAfterMount: boolean
 }
 
@@ -47,20 +56,26 @@ export function useAnsweredQuery<T>(result: UseQueryResult<T>, queryKey: QueryKe
   const subscribe = useCallback(
     (onChange: () => void) => {
       const notify = notifyManager.batchCalls(onChange)
-      return cache.subscribe((event) => {
+      const offCache = cache.subscribe((event) => {
         if (event.query.queryHash === hash) {
           notify()
         }
       })
+      const offOnline = onlineManager.subscribe(notify)
+      return () => {
+        offCache()
+        offOnline()
+      }
     },
     [cache, hash],
   )
   const read = () => {
     const query = cache.get(hash)
-    return query === undefined ? undefined : answered.get(query)
+    const at = query === undefined ? undefined : answered.get(query)
+    return at !== undefined && at > mountedAt && at > connectivityFloor
   }
-  const at = useSyncExternalStore(subscribe, read, read)
+  const isAnsweredAfterMount = useSyncExternalStore(subscribe, read, read)
   // The spread reads every field, so an answer equal to the cached data, which
   // moves only dataUpdatedAt, still re-renders this observer.
-  return { ...result, isAnsweredAfterMount: at !== undefined && at > mountedAt }
+  return { ...result, isAnsweredAfterMount }
 }

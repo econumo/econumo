@@ -128,7 +128,33 @@ test('Dismiss calls dismiss-notification with the item id and the row leaves', a
   expect(dismissed).toEqual(['n1'])
   expect(screen.getByTestId('app-notification-n2')).toBeInTheDocument()
   expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_NOTIFICATION_DISMISS)
+  expect(vi.mocked(trackEvent).mock.calls.filter(([event]) => event === METRICS.APP_NOTIFICATION_DISMISS)).toHaveLength(1)
   expect(trackEvent).not.toHaveBeenCalledWith(METRICS.APP_NOTIFICATION_OPEN)
+})
+
+test.each(['/\\evil', '/../x'])('a stored path %s the shared app path check refuses opens the app page without p', async (path) => {
+  renderWith(<AppNotificationsSection list={list([notice({ path })])} />)
+  await userEvent.click(screen.getByRole('button', { name: 'Open Notes' }))
+  expect((await screen.findByTestId('app-page')).textContent).toBe(`/apps/${APP_ID}`)
+})
+
+test('dismissing a second row keeps the first row\'s Dismiss disabled while its own call is in flight', async () => {
+  const held: (() => void)[] = []
+  server.use(http.post('*/api/v1/notification/dismiss-notification', async ({ request }) => {
+    dismissed.push(((await request.json()) as { id: string }).id)
+    await new Promise<void>((resolve) => { held.push(resolve) })
+    return HttpResponse.json({ success: true, message: '', data: {} })
+  }))
+  renderWith(<AppNotificationsSection list={list([notice({ id: 'a' }), notice({ id: 'b', text: 'Groceries' })])} />)
+  const dismissOf = (id: string) => within(screen.getByTestId(`app-notification-${id}`)).getByRole('button', { name: 'Dismiss' })
+  await userEvent.click(dismissOf('a'))
+  await waitFor(() => expect(dismissed).toEqual(['a']))
+  expect(dismissOf('a')).toBeDisabled()
+  await userEvent.click(dismissOf('b'))
+  await waitFor(() => expect(dismissed).toEqual(['a', 'b']))
+  expect(dismissOf('b')).toBeDisabled()
+  expect(dismissOf('a')).toBeDisabled()
+  act(() => held.forEach((release) => release()))
 })
 
 test('Dismiss is disabled offline', () => {

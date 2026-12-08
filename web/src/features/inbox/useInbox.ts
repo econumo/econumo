@@ -1,4 +1,5 @@
 import { isAxiosError } from 'axios'
+import { useMemo } from 'react'
 import type { AccountDto } from '@/api/dto/account'
 import { useUnavailableOffline } from '@/lib/offlineQuery'
 import type { ImportFailedEventDto, ImportQueuedEventDto, ImportSourceDto, ImportSuggestionDto } from '@/api/dto/imports'
@@ -17,7 +18,9 @@ import type { PendingOp } from '@/features/pendingWrites/types'
 import { hiddenFolderAccountIds } from '@/features/transactions/useTransactionForm'
 import { userAiActive, userAiSuggestRules, useUserData } from '@/features/user/queries'
 import { useOnline } from '@/hooks/useOnline'
+import { appsAvailable } from '@/lib/config'
 import { isFuture } from '@/lib/datetime'
+import { hasToken } from '@/lib/storage'
 
 export interface Inbox {
   /** changes made on this device that the server refused */
@@ -37,6 +40,8 @@ export interface Inbox {
   appNotifications: AppNotificationListDto
   /** failedWrites + lowBalance + dueRecurring + invites + syncProblems + failed + queued + suggestions + appNotifications; skipped is never counted */
   count: number
+  /** the app notice list cannot add a row now: apps are off, no one is signed in, offline, the list failed, or this mount's answer arrived; gates only "All caught up", never isLoaded */
+  appsSettled: boolean
   /** the changes stored on this device, the import queue, sources, low balance warnings AND recurring have each resolved (success or error) at least once (no "All caught up" flash) */
   isLoaded: boolean
   /** the import queue, the source list, a suggestion list or the low balance list request failed; any of those sections may be showing stale/partial data */
@@ -77,12 +82,13 @@ export function hasAppFacts(list: AppNotificationListDto, item: AppNotificationD
 
 // Unlike the lists above, app notices are never shown from memory: a kept
 // list may name notices the app has since withdrawn.
-function liveAppNotifications(query: ReturnType<typeof useAppNotificationList>, online: boolean): AppNotificationListDto {
+function useLiveAppNotifications(query: ReturnType<typeof useAppNotificationList>, online: boolean): AppNotificationListDto {
   const list = query.data
-  if (list === undefined || !isUsableNow(query, online)) {
-    return NO_APP_NOTIFICATIONS
-  }
-  return { ...list, items: list.items.filter((item) => hasAppFacts(list, item)) }
+  const usable = list !== undefined && isUsableNow(query, online)
+  return useMemo(
+    () => (list === undefined || !usable ? NO_APP_NOTIFICATIONS : { ...list, items: list.items.filter((item) => hasAppFacts(list, item)) }),
+    [list, usable],
+  )
 }
 
 export function formatInboxCount(count: number): string {
@@ -127,7 +133,9 @@ export function useInbox(): Inbox {
   const notificationsError = notificationList.isError && !notificationsGone
   const appNotificationList = useAppNotificationList()
   const online = useOnline()
-  const appNotifications = liveAppNotifications(appNotificationList, online)
+  const appNotifications = useLiveAppNotifications(appNotificationList, online)
+  const appsSettled =
+    !appsAvailable() || !hasToken() || !online || appNotificationList.status === 'error' || appNotificationList.isAnsweredAfterMount
   return {
     failedWrites,
     lowBalance,
@@ -139,6 +147,7 @@ export function useInbox(): Inbox {
     skipped,
     suggestions,
     appNotifications,
+    appsSettled,
     count: failedWrites.length + lowBalance.length + dueRecurring.length + invites.length + syncProblems.length + failed.length + queued.length + suggestions.length + appNotifications.items.length,
     isLoaded:
       storedQueueSettled &&

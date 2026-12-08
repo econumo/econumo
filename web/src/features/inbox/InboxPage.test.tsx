@@ -298,6 +298,58 @@ it('the Apps section is last', async () => {
   }
 })
 
+describe('All caught up waits for the app notice list', () => {
+  const appId = '0190c4c2-7a3b-7c8d-9e0f-123456789abc'
+  const list = (n: number) => ({
+    items: Array.from({ length: n }, (_, i) => ({ id: `an${i}`, appId, text: 'Rent is due', path: '', expiresAt: '2099-12-20 10:00:00' })),
+    apps: { [appId]: { name: 'Notes', logo: '', icon: 'note' } },
+  })
+
+  beforeEach(() => {
+    window.econumoConfig = { IMPORT_SIMPLEFIN: true, APPS: true, MCP_URL: window.location.origin + '/mcp' }
+    setToken('t1', 'u1')
+    server.use(...coreHandlers())
+    server.use(http.get('*/api/v1/oauth/get-identity-list', () => HttpResponse.json({ success: true, message: '', data: [] })))
+  })
+
+  afterEach(() => removeToken())
+
+  function heldAppList() {
+    let release: (data: unknown) => void = () => {}
+    let calls = 0
+    server.use(http.get('*/api/v1/notification/get-app-notification-list', async () => {
+      calls++
+      const data = await new Promise((resolve) => { release = resolve })
+      return HttpResponse.json({ success: true, message: '', data })
+    }))
+    return { calls: () => calls, answer: (data: unknown) => release(data) }
+  }
+
+  // The other lists answer at once from coreHandlers; only the app list is held.
+  const otherListsLoaded = () => new Promise((r) => setTimeout(r, 100))
+
+  it('is absent while the list is held, and the section shows when it answers with notices', async () => {
+    const held = heldAppList()
+    renderInbox()
+    await waitFor(() => expect(held.calls()).toBe(1))
+    await otherListsLoaded()
+    expect(screen.queryByText('All caught up')).toBeNull()
+    held.answer(list(1))
+    expect(await screen.findByText('Rent is due')).toBeInTheDocument()
+    expect(screen.queryByText('All caught up')).toBeNull()
+  })
+
+  it('shows once the list answers empty', async () => {
+    const held = heldAppList()
+    renderInbox()
+    await waitFor(() => expect(held.calls()).toBe(1))
+    await otherListsLoaded()
+    expect(screen.queryByText('All caught up')).toBeNull()
+    held.answer(list(0))
+    expect(await screen.findByText('All caught up')).toBeInTheDocument()
+  })
+})
+
 const daysFromNow = (days: number) => formatDateTime(new Date(Date.now() + days * 24 * 3600 * 1000))
 const dueTemplate = (over: Record<string, unknown> = {}) => ({
   id: 'r1', ownerUserId: 'u1', type: 'expense', accountId: 'a1', accountRecipientId: null,
