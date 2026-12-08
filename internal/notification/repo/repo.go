@@ -109,7 +109,7 @@ func NewRepo(driver string, tx *backend.TxManager) *Repo {
 
 func (r *Repo) db(ctx context.Context) backend.DBTX { return r.tx.Querier(ctx) }
 
-func (r *Repo) ListForUser(ctx context.Context, userID vo.Id, states ...model.NotificationState) ([]*model.Notification, error) {
+func (r *Repo) ListLowBalance(ctx context.Context, userID vo.Id, states ...model.NotificationState) ([]*model.Notification, error) {
 	var rows []sqlitegen.Notification
 	var err error
 	if len(states) == 0 {
@@ -149,7 +149,7 @@ func (r *Repo) Get(ctx context.Context, id vo.Id) (*model.Notification, error) {
 	return hydrateNotification(row)
 }
 
-func (r *Repo) Insert(ctx context.Context, n *model.Notification) error {
+func (r *Repo) InsertLowBalance(ctx context.Context, n *model.Notification) error {
 	return r.q.InsertNotification(ctx, r.db(ctx), sqlitegen.InsertNotificationParams{
 		ID:          n.ID.String(),
 		UserID:      n.UserID.String(),
@@ -169,7 +169,7 @@ func (r *Repo) Insert(ctx context.Context, n *model.Notification) error {
 	})
 }
 
-func (r *Repo) Save(ctx context.Context, n *model.Notification) error {
+func (r *Repo) SaveLowBalance(ctx context.Context, n *model.Notification) error {
 	affected, err := r.q.UpdateNotification(ctx, r.db(ctx), sqlitegen.UpdateNotificationParams{
 		Kind:        string(n.Kind),
 		State:       string(n.State),
@@ -199,7 +199,7 @@ func (r *Repo) LockRow(ctx context.Context, id vo.Id) error {
 	return r.q.LockNotificationRow(ctx, r.db(ctx), id.String())
 }
 
-func (r *Repo) Rekey(ctx context.Context, templateID vo.Id, dueAtKey string, txID vo.Id, now time.Time) error {
+func (r *Repo) RekeyLowBalance(ctx context.Context, templateID vo.Id, dueAtKey string, txID vo.Id, now time.Time) error {
 	return r.tx.WithTx(ctx, func(ctx context.Context) error {
 		if err := r.q.DeleteNotificationRekeyConflictDeliveries(ctx, r.db(ctx), sqlitegen.DeleteNotificationRekeyConflictDeliveriesParams{
 			PaymentID:   ptr(txID.String()),
@@ -339,13 +339,13 @@ func (r *Repo) SkipPendingForDestination(ctx context.Context, destinationID vo.I
 	return r.q.SkipPendingDeliveriesForDestination(ctx, r.db(ctx), destinationID.String())
 }
 
-// DeleteCandidate removes the row only while it is still a candidate.
-func (r *Repo) DeleteCandidate(ctx context.Context, id vo.Id) error {
+// DeleteLowBalanceCandidate removes the row only while it is still a candidate.
+func (r *Repo) DeleteLowBalanceCandidate(ctx context.Context, id vo.Id) error {
 	_, err := r.q.DeleteNotificationCandidate(ctx, r.db(ctx), id.String())
 	return err
 }
 
-func (r *Repo) UsersWithOpenRows(ctx context.Context) ([]vo.Id, error) {
+func (r *Repo) UsersWithOpenLowBalance(ctx context.Context) ([]vo.Id, error) {
 	raw, err := r.q.ListUserIDsWithOpenNotifications(ctx, r.db(ctx))
 	if err != nil {
 		return nil, err

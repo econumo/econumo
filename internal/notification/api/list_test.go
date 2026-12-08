@@ -32,7 +32,7 @@ func TestDismiss_ReadonlyAllowed(t *testing.T) {
 		State: model.NotificationActive, PaymentKind: model.PaymentKindTransaction, PaymentID: vo.NewId(),
 		PaymentDate: &date, Amount: &amount, Needed: &needed, FirstSeenAt: now, ActivatedAt: &now, UpdatedAt: now,
 	}
-	if err := repo.Insert(context.Background(), n); err != nil {
+	if err := repo.InsertLowBalance(context.Background(), n); err != nil {
 		t.Fatal(err)
 	}
 	svc := appnotification.NewService(appnotification.Deps{Repo: repo, Tx: db.TX, Clock: fixedClock{now}})

@@ -179,7 +179,7 @@ func (e *deviceEnv) pendingDelivery(t *testing.T, userID, destID vo.Id, provider
 		PaymentKind: model.PaymentKindTransaction, PaymentID: vo.NewId(),
 		PaymentDate: &date, FirstSeenAt: tgNow, ActivatedAt: &activated, UpdatedAt: tgNow,
 	}
-	if err := e.repo.Insert(ctx, n); err != nil {
+	if err := e.repo.InsertLowBalance(ctx, n); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.repo.InsertDelivery(ctx, model.Delivery{

@@ -152,7 +152,7 @@ func (e reconcileEnv) reconcile(t *testing.T, hh, mm int) []*model.Notification 
 	if err := e.svc.ReconcileUser(ctx, vo.MustParseId(e.user), time.Date(2026, 12, 5, hh, mm, 0, 0, e.loc), e.fence); err != nil {
 		t.Fatal(err)
 	}
-	rows, err := e.repo.ListForUser(ctx, vo.MustParseId(e.user))
+	rows, err := e.repo.ListLowBalance(ctx, vo.MustParseId(e.user))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -484,7 +484,7 @@ func (e *cardEnv) reconcile(t *testing.T, hh, mm int) []*model.Notification {
 	if err := e.svc.ReconcileUser(ctx, e.user, e.at(hh, mm), func(context.Context) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
-	rows, err := e.repo.ListForUser(ctx, e.user)
+	rows, err := e.repo.ListLowBalance(ctx, e.user)
 	if err != nil {
 		t.Fatal(err)
 	}

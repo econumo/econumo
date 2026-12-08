@@ -74,7 +74,7 @@ func (s *Service) UsersToReconcile(ctx context.Context) ([]vo.Id, error) {
 	if err != nil {
 		return nil, err
 	}
-	open, err := s.repo.UsersWithOpenRows(ctx)
+	open, err := s.repo.UsersWithOpenLowBalance(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -105,7 +105,7 @@ func (s *Service) ReconcileUser(ctx context.Context, userID vo.Id, now time.Time
 		if rerr != nil {
 			return rerr
 		}
-		snapshotRows, rerr = s.repo.ListForUser(ctx, userID)
+		snapshotRows, rerr = s.repo.ListLowBalance(ctx, userID)
 		return rerr
 	})
 	if err != nil {
@@ -288,10 +288,10 @@ func setFacts(n *model.Notification, found uncoveredOn, now time.Time) bool {
 }
 
 // apply runs inside the fenced write transaction. Each row about to change is
-// locked and re-read first: Save rewrites every column, so a dismiss or a
+// locked and re-read first: SaveLowBalance rewrites every column, so a dismiss or a
 // posting rekey committed since the list must not be overwritten.
 func (s *Service) apply(ctx context.Context, userID vo.Id, now time.Time, view recipientView, found map[identity]uncoveredOn, order []identity, rowsAtRead map[string]identity) error {
-	rows, err := s.repo.ListForUser(ctx, userID)
+	rows, err := s.repo.ListLowBalance(ctx, userID)
 	if err != nil {
 		return err
 	}
@@ -326,11 +326,11 @@ func (s *Service) apply(ctx context.Context, userID vo.Id, now time.Time, view r
 		f, ok = found[identityOf(n)]
 		switch decide(n, f, ok, now, view) {
 		case deleteCandidate:
-			err = s.repo.DeleteCandidate(ctx, n.ID)
+			err = s.repo.DeleteLowBalanceCandidate(ctx, n.ID)
 		case save:
-			err = s.repo.Save(ctx, n)
+			err = s.repo.SaveLowBalance(ctx, n)
 		case promote:
-			if err = s.repo.Save(ctx, n); err == nil {
+			if err = s.repo.SaveLowBalance(ctx, n); err == nil {
 				err = s.createDeliveries(ctx, n, now)
 			}
 		}
@@ -345,7 +345,7 @@ func (s *Service) apply(ctx context.Context, userID vo.Id, now time.Time, view r
 		}
 		f := found[key]
 		date, amount, needed := f.u.Date, f.u.Amount, f.u.Needed
-		if err := s.repo.Insert(ctx, &model.Notification{
+		if err := s.repo.InsertLowBalance(ctx, &model.Notification{
 			ID: vo.NewId(), UserID: userID, AccountID: f.account,
 			Kind: model.NotificationKindLowBalance, State: model.NotificationCandidate,
 			PaymentKind: key.kind, PaymentID: key.id, DueAtKey: key.dueAtKey,

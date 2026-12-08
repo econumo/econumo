@@ -587,7 +587,7 @@ func TestDispatch_DismissedSkips(t *testing.T) {
 	e := newDispatchEnv(t)
 	n, _, _ := e.promoted()
 	n.State = model.NotificationDismissed
-	if err := e.repo.Save(e.ctx, n); err != nil {
+	if err := e.repo.SaveLowBalance(e.ctx, n); err != nil {
 		t.Fatal(err)
 	}
 	e.dispatch(e.at(2026, 12, 5, 10, 6))

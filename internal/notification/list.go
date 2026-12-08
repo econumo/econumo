@@ -34,7 +34,7 @@ func (s *Service) List(ctx context.Context, userID vo.Id) (*model.GetNotificatio
 
 func (s *Service) listItems(ctx context.Context, userID vo.Id) ([]model.NotificationListItem, error) {
 	items := []model.NotificationListItem{}
-	rows, err := s.repo.ListForUser(ctx, userID, model.NotificationActive)
+	rows, err := s.repo.ListLowBalance(ctx, userID, model.NotificationActive)
 	if err != nil || len(rows) == 0 {
 		return items, err
 	}
@@ -166,7 +166,7 @@ func (s *Service) Dismiss(ctx context.Context, userID vo.Id, req model.DismissNo
 		}
 		n.State = model.NotificationDismissed
 		n.UpdatedAt = s.clock.Now().UTC().Truncate(time.Second)
-		return s.repo.Save(ctx, n)
+		return s.repo.SaveLowBalance(ctx, n)
 	})
 	if err != nil {
 		return nil, err

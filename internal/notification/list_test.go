@@ -64,7 +64,7 @@ func (e *listEnv) seed(user, account vo.Id, state model.NotificationState, kind 
 	if kind == model.PaymentKindRecurring {
 		n.DueAtKey = paymentDate.Format(time.DateOnly)
 	}
-	if err := e.repo.Insert(e.ctx, n); err != nil {
+	if err := e.repo.InsertLowBalance(e.ctx, n); err != nil {
 		e.t.Fatal(err)
 	}
 	if state != model.NotificationActive {

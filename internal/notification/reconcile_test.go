@@ -161,7 +161,7 @@ func (h *harness) reconcile(now time.Time) {
 
 func (h *harness) rows() []*model.Notification {
 	h.t.Helper()
-	rows, err := h.repo.ListForUser(h.ctx, h.user)
+	rows, err := h.repo.ListLowBalance(h.ctx, h.user)
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -371,7 +371,7 @@ func TestReconcile_DismissedNeverReopens(t *testing.T) {
 	h.shortOfRent()
 	n := h.promote()
 	n.State = model.NotificationDismissed
-	if err := h.repo.Save(h.ctx, n); err != nil {
+	if err := h.repo.SaveLowBalance(h.ctx, n); err != nil {
 		t.Fatal(err)
 	}
 

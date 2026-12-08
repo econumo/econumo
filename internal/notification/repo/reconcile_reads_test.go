@@ -18,11 +18,11 @@ func TestRepo_DeleteCandidateOnlyWhileCandidate(t *testing.T) {
 	ctx := context.Background()
 	cand := e.notification(model.NotificationCandidate, model.PaymentKindRecurring, vo.NewId(), "2026-12-07")
 	active := e.notification(model.NotificationActive, model.PaymentKindRecurring, vo.NewId(), "2026-12-07")
-	mustNoErr(t, e.repo.Insert(ctx, cand))
-	mustNoErr(t, e.repo.Insert(ctx, active))
+	mustNoErr(t, e.repo.InsertLowBalance(ctx, cand))
+	mustNoErr(t, e.repo.InsertLowBalance(ctx, active))
 
-	mustNoErr(t, e.repo.DeleteCandidate(ctx, cand.ID))
-	mustNoErr(t, e.repo.DeleteCandidate(ctx, active.ID))
+	mustNoErr(t, e.repo.DeleteLowBalanceCandidate(ctx, cand.ID))
+	mustNoErr(t, e.repo.DeleteLowBalanceCandidate(ctx, active.ID))
 
 	var nf *errs.NotFoundError
 	if _, err := e.repo.Get(ctx, cand.ID); !errors.As(err, &nf) {
@@ -33,23 +33,23 @@ func TestRepo_DeleteCandidateOnlyWhileCandidate(t *testing.T) {
 	}
 }
 
-func TestRepo_UsersWithOpenRows(t *testing.T) {
+func TestRepo_UsersWithOpenLowBalance(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
 	other := vo.MustParseId(e.f.User(fixture.User{ID: "66666666-6666-6666-6666-666666666666"}))
 	quiet := vo.MustParseId(e.f.User(fixture.User{ID: "77777777-7777-7777-7777-777777777777"}))
 
-	mustNoErr(t, e.repo.Insert(ctx, e.notification(model.NotificationCandidate, model.PaymentKindRecurring, vo.NewId(), "2026-12-07")))
+	mustNoErr(t, e.repo.InsertLowBalance(ctx, e.notification(model.NotificationCandidate, model.PaymentKindRecurring, vo.NewId(), "2026-12-07")))
 	n := e.notification(model.NotificationActive, model.PaymentKindRecurring, vo.NewId(), "2026-12-07")
 	n.UserID = other
-	mustNoErr(t, e.repo.Insert(ctx, n))
+	mustNoErr(t, e.repo.InsertLowBalance(ctx, n))
 	for _, st := range []model.NotificationState{model.NotificationResolved, model.NotificationDismissed} {
 		q := e.notification(st, model.PaymentKindRecurring, vo.NewId(), "2026-12-07")
 		q.UserID = quiet
-		mustNoErr(t, e.repo.Insert(ctx, q))
+		mustNoErr(t, e.repo.InsertLowBalance(ctx, q))
 	}
 
-	got, err := e.repo.UsersWithOpenRows(ctx)
+	got, err := e.repo.UsersWithOpenLowBalance(ctx)
 	mustNoErr(t, err)
 	want := []vo.Id{e.userID, other}
 	slices.SortFunc(want, func(a, b vo.Id) int { return strings.Compare(a.String(), b.String()) })
@@ -62,7 +62,7 @@ func TestRepo_Deliveries(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
 	n := e.notification(model.NotificationActive, model.PaymentKindRecurring, vo.NewId(), "2026-12-07")
-	mustNoErr(t, e.repo.Insert(ctx, n))
+	mustNoErr(t, e.repo.InsertLowBalance(ctx, n))
 	d := e.delivery(n.ID, model.DeliveryPending)
 	mustNoErr(t, e.repo.InsertDelivery(ctx, d))
 

@@ -158,7 +158,7 @@ func seedWarnings(t *testing.T, h *Harness) {
 		{parityGuestWarningID, GuestID, SharedAccount, Txn2},
 	} {
 		amount, needed := vo.NewDecimal("12.5"), vo.NewDecimal("2.345")
-		if err := repo.Insert(context.Background(), &model.Notification{
+		if err := repo.InsertLowBalance(context.Background(), &model.Notification{
 			ID: vo.MustParseId(w.id), UserID: vo.MustParseId(w.user), AccountID: vo.MustParseId(w.account),
 			Kind: model.NotificationKindLowBalance, State: model.NotificationActive,
 			PaymentKind: model.PaymentKindTransaction, PaymentID: vo.MustParseId(w.payment),

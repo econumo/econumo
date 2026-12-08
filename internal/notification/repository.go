@@ -12,16 +12,16 @@ import (
 const LeaseDuration = 2 * time.Minute
 
 type Repository interface {
-	ListForUser(ctx context.Context, userID vo.Id, states ...model.NotificationState) ([]*model.Notification, error)
+	ListLowBalance(ctx context.Context, userID vo.Id, states ...model.NotificationState) ([]*model.Notification, error)
 	Get(ctx context.Context, id vo.Id) (*model.Notification, error)
-	Insert(ctx context.Context, n *model.Notification) error
-	Save(ctx context.Context, n *model.Notification) error
-	// DeleteCandidate removes the row only while it is still a candidate.
-	DeleteCandidate(ctx context.Context, id vo.Id) error
-	// UsersWithOpenRows lists the users holding candidate or active rows.
-	UsersWithOpenRows(ctx context.Context) ([]vo.Id, error)
+	InsertLowBalance(ctx context.Context, n *model.Notification) error
+	SaveLowBalance(ctx context.Context, n *model.Notification) error
+	// DeleteLowBalanceCandidate removes the row only while it is still a candidate.
+	DeleteLowBalanceCandidate(ctx context.Context, id vo.Id) error
+	// UsersWithOpenLowBalance lists the users holding candidate or active rows.
+	UsersWithOpenLowBalance(ctx context.Context) ([]vo.Id, error)
 	LockRow(ctx context.Context, id vo.Id) error
-	Rekey(ctx context.Context, templateID vo.Id, dueAtKey string, txID vo.Id, now time.Time) error
+	RekeyLowBalance(ctx context.Context, templateID vo.Id, dueAtKey string, txID vo.Id, now time.Time) error
 	Purge(ctx context.Context, now time.Time) error
 	InsertDelivery(ctx context.Context, d model.Delivery) error
 	Deliveries(ctx context.Context, notificationID vo.Id) ([]model.Delivery, error)

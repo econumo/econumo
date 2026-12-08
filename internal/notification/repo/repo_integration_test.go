@@ -90,7 +90,7 @@ func TestRepo_InsertGetSaveRoundTrip(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
 	n := e.notification(model.NotificationCandidate, model.PaymentKindRecurring, vo.NewId(), "2026-12-07")
-	mustNoErr(t, e.repo.Insert(ctx, n))
+	mustNoErr(t, e.repo.InsertLowBalance(ctx, n))
 
 	got, err := e.repo.Get(ctx, n.ID)
 	mustNoErr(t, err)
@@ -100,7 +100,7 @@ func TestRepo_InsertGetSaveRoundTrip(t *testing.T) {
 
 	activated := t0.Add(5 * time.Minute)
 	got.State, got.ActivatedAt, got.Amount, got.UpdatedAt = model.NotificationActive, &activated, nil, activated
-	mustNoErr(t, e.repo.Save(ctx, got))
+	mustNoErr(t, e.repo.SaveLowBalance(ctx, got))
 	again, err := e.repo.Get(ctx, n.ID)
 	mustNoErr(t, err)
 	if again.State != model.NotificationActive || again.Amount != nil || again.ActivatedAt == nil || !again.ActivatedAt.Equal(activated) {
@@ -112,20 +112,20 @@ func TestRepo_InsertGetSaveRoundTrip(t *testing.T) {
 		t.Fatalf("Get unknown: want NotFound, got %v", err)
 	}
 	missing := e.notification(model.NotificationActive, model.PaymentKindTransaction, vo.NewId(), "")
-	if err := e.repo.Save(ctx, missing); !errors.As(err, &nf) {
-		t.Fatalf("Save unknown: want NotFound, got %v", err)
+	if err := e.repo.SaveLowBalance(ctx, missing); !errors.As(err, &nf) {
+		t.Fatalf("SaveLowBalance unknown: want NotFound, got %v", err)
 	}
 }
 
-func TestRepo_ListForUserFiltersStates(t *testing.T) {
+func TestRepo_ListLowBalanceFiltersStates(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
 	for _, s := range []model.NotificationState{model.NotificationCandidate, model.NotificationActive, model.NotificationResolved} {
-		mustNoErr(t, e.repo.Insert(ctx, e.notification(s, model.PaymentKindTransaction, vo.NewId(), "")))
+		mustNoErr(t, e.repo.InsertLowBalance(ctx, e.notification(s, model.PaymentKindTransaction, vo.NewId(), "")))
 	}
-	all, err := e.repo.ListForUser(ctx, e.userID)
+	all, err := e.repo.ListLowBalance(ctx, e.userID)
 	mustNoErr(t, err)
-	some, err := e.repo.ListForUser(ctx, e.userID, model.NotificationActive, model.NotificationCandidate)
+	some, err := e.repo.ListLowBalance(ctx, e.userID, model.NotificationActive, model.NotificationCandidate)
 	mustNoErr(t, err)
 	if len(all) != 3 || len(some) != 2 {
 		t.Fatalf("all=%d some=%d, want 3 and 2", len(all), len(some))
@@ -136,10 +136,10 @@ func TestRepo_InsertUniqueIdentity(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
 	payment := vo.NewId()
-	mustNoErr(t, e.repo.Insert(ctx, e.notification(model.NotificationCandidate, model.PaymentKindRecurring, payment, "2026-12-07")))
-	mustNoErr(t, e.repo.Insert(ctx, e.notification(model.NotificationCandidate, model.PaymentKindRecurring, payment, "2027-01-07")))
+	mustNoErr(t, e.repo.InsertLowBalance(ctx, e.notification(model.NotificationCandidate, model.PaymentKindRecurring, payment, "2026-12-07")))
+	mustNoErr(t, e.repo.InsertLowBalance(ctx, e.notification(model.NotificationCandidate, model.PaymentKindRecurring, payment, "2027-01-07")))
 	err := e.db.TX.WithTx(ctx, func(ctx context.Context) error {
-		return e.repo.Insert(ctx, e.notification(model.NotificationActive, model.PaymentKindRecurring, payment, "2026-12-07"))
+		return e.repo.InsertLowBalance(ctx, e.notification(model.NotificationActive, model.PaymentKindRecurring, payment, "2026-12-07"))
 	})
 	if err == nil {
 		t.Fatal("second insert of the same identity succeeded")
@@ -151,10 +151,10 @@ func TestRepo_RekeyKeepsState(t *testing.T) {
 	ctx := context.Background()
 	template, txID := vo.NewId(), vo.NewId()
 	n := e.notification(model.NotificationActive, model.PaymentKindRecurring, template, "2026-12-07")
-	mustNoErr(t, e.repo.Insert(ctx, n))
+	mustNoErr(t, e.repo.InsertLowBalance(ctx, n))
 	mustNoErr(t, e.repo.InsertDelivery(ctx, e.delivery(n.ID, model.DeliverySent)))
 
-	mustNoErr(t, e.repo.Rekey(ctx, template, "2026-12-07", txID, t0))
+	mustNoErr(t, e.repo.RekeyLowBalance(ctx, template, "2026-12-07", txID, t0))
 
 	got, err := e.repo.Get(ctx, n.ID)
 	mustNoErr(t, err)
@@ -164,7 +164,7 @@ func TestRepo_RekeyKeepsState(t *testing.T) {
 	if status, _, ok := e.deliveryState(t, n.ID); !ok || status != string(model.DeliverySent) {
 		t.Fatalf("delivery after rekey: %q found=%v", status, ok)
 	}
-	mustNoErr(t, e.repo.Rekey(ctx, vo.NewId(), "2026-12-07", vo.NewId(), t0))
+	mustNoErr(t, e.repo.RekeyLowBalance(ctx, vo.NewId(), "2026-12-07", vo.NewId(), t0))
 }
 
 func TestRepo_RekeyOntoExistingTransactionRowKeepsRecurringRow(t *testing.T) {
@@ -172,13 +172,13 @@ func TestRepo_RekeyOntoExistingTransactionRowKeepsRecurringRow(t *testing.T) {
 	ctx := context.Background()
 	template, txID := vo.NewId(), vo.NewId()
 	recurring := e.notification(model.NotificationDismissed, model.PaymentKindRecurring, template, "2026-12-07")
-	mustNoErr(t, e.repo.Insert(ctx, recurring))
+	mustNoErr(t, e.repo.InsertLowBalance(ctx, recurring))
 	mustNoErr(t, e.repo.InsertDelivery(ctx, e.delivery(recurring.ID, model.DeliverySent)))
 	conflicting := e.notification(model.NotificationCandidate, model.PaymentKindTransaction, txID, "")
-	mustNoErr(t, e.repo.Insert(ctx, conflicting))
+	mustNoErr(t, e.repo.InsertLowBalance(ctx, conflicting))
 
 	err := e.db.TX.WithTx(ctx, func(ctx context.Context) error {
-		return e.repo.Rekey(ctx, template, "2026-12-07", txID, t0)
+		return e.repo.RekeyLowBalance(ctx, template, "2026-12-07", txID, t0)
 	})
 	mustNoErr(t, err)
 
@@ -207,7 +207,7 @@ func TestRepo_RekeyResolvesConflictsPerRecipient(t *testing.T) {
 	template, txID := vo.NewId(), vo.NewId()
 	as := func(user vo.Id, n *model.Notification) *model.Notification {
 		n.UserID = user
-		mustNoErr(t, e.repo.Insert(ctx, n))
+		mustNoErr(t, e.repo.InsertLowBalance(ctx, n))
 		mustNoErr(t, e.repo.InsertDelivery(ctx, e.delivery(n.ID, model.DeliverySent)))
 		return n
 	}
@@ -217,7 +217,7 @@ func TestRepo_RekeyResolvesConflictsPerRecipient(t *testing.T) {
 	otherTx := as(other, e.notification(model.NotificationActive, model.PaymentKindTransaction, txID, ""))
 
 	err := e.db.TX.WithTx(ctx, func(ctx context.Context) error {
-		return e.repo.Rekey(ctx, template, "2026-12-07", txID, t0)
+		return e.repo.RekeyLowBalance(ctx, template, "2026-12-07", txID, t0)
 	})
 	mustNoErr(t, err)
 
@@ -253,9 +253,9 @@ func TestRepo_RekeyWithoutRecurringRowKeepsTransactionRow(t *testing.T) {
 	ctx := context.Background()
 	txID := vo.NewId()
 	existing := e.notification(model.NotificationActive, model.PaymentKindTransaction, txID, "")
-	mustNoErr(t, e.repo.Insert(ctx, existing))
+	mustNoErr(t, e.repo.InsertLowBalance(ctx, existing))
 
-	mustNoErr(t, e.repo.Rekey(ctx, vo.NewId(), "2026-12-07", txID, t0))
+	mustNoErr(t, e.repo.RekeyLowBalance(ctx, vo.NewId(), "2026-12-07", txID, t0))
 
 	if _, err := e.repo.Get(ctx, existing.ID); err != nil {
 		t.Fatalf("transaction row deleted by a rekey that matched nothing: %v", err)
@@ -266,7 +266,7 @@ func TestRepo_ClaimOnlyOnce(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
 	n := e.notification(model.NotificationActive, model.PaymentKindTransaction, vo.NewId(), "")
-	mustNoErr(t, e.repo.Insert(ctx, n))
+	mustNoErr(t, e.repo.InsertLowBalance(ctx, n))
 	d := e.delivery(n.ID, model.DeliveryPending)
 	mustNoErr(t, e.repo.InsertDelivery(ctx, d))
 
@@ -299,13 +299,13 @@ func TestRepo_DueDeliveriesOnlyForTheProvider(t *testing.T) {
 	ctx := context.Background()
 	for range 3 {
 		n := e.notification(model.NotificationActive, model.PaymentKindTransaction, vo.NewId(), "")
-		mustNoErr(t, e.repo.Insert(ctx, n))
+		mustNoErr(t, e.repo.InsertLowBalance(ctx, n))
 		d := e.delivery(n.ID, model.DeliveryPending)
 		d.Provider, d.NextAttemptAt = "webpush", t0.Add(-time.Hour)
 		mustNoErr(t, e.repo.InsertDelivery(ctx, d))
 	}
 	n := e.notification(model.NotificationActive, model.PaymentKindTransaction, vo.NewId(), "")
-	mustNoErr(t, e.repo.Insert(ctx, n))
+	mustNoErr(t, e.repo.InsertLowBalance(ctx, n))
 	mustNoErr(t, e.repo.InsertDelivery(ctx, e.delivery(n.ID, model.DeliveryPending)))
 
 	due, err := e.repo.DueDeliveries(ctx, model.ProviderTelegram, t0, 2)
@@ -319,7 +319,7 @@ func TestRepo_ExpiredClaimBecomesUnknown(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
 	n := e.notification(model.NotificationActive, model.PaymentKindTransaction, vo.NewId(), "")
-	mustNoErr(t, e.repo.Insert(ctx, n))
+	mustNoErr(t, e.repo.InsertLowBalance(ctx, n))
 	d := e.delivery(n.ID, model.DeliveryPending)
 	mustNoErr(t, e.repo.InsertDelivery(ctx, d))
 	ok, err := e.repo.ClaimDelivery(ctx, n.ID, d.DestinationID, "claim-a", t0, t0.Add(2*time.Minute))
@@ -353,7 +353,7 @@ func TestRepo_SkipPendingForDestination(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
 	n := e.notification(model.NotificationActive, model.PaymentKindTransaction, vo.NewId(), "")
-	mustNoErr(t, e.repo.Insert(ctx, n))
+	mustNoErr(t, e.repo.InsertLowBalance(ctx, n))
 	d := e.delivery(n.ID, model.DeliveryPending)
 	mustNoErr(t, e.repo.InsertDelivery(ctx, d))
 	mustNoErr(t, e.repo.SkipPendingForDestination(ctx, d.DestinationID))
@@ -370,26 +370,26 @@ func TestRepo_PurgeKeepsIdentity(t *testing.T) {
 	old := e.notification(model.NotificationActive, model.PaymentKindTransaction, e.transaction(t), "")
 	oldDate := now.AddDate(0, 0, -91)
 	old.PaymentDate = &oldDate
-	mustNoErr(t, e.repo.Insert(ctx, old))
+	mustNoErr(t, e.repo.InsertLowBalance(ctx, old))
 	mustNoErr(t, e.repo.InsertDelivery(ctx, e.delivery(old.ID, model.DeliverySent)))
 
 	recent := e.notification(model.NotificationActive, model.PaymentKindTransaction, e.transaction(t), "")
 	recentDate := now.AddDate(0, 0, -89)
 	recent.PaymentDate = &recentDate
-	mustNoErr(t, e.repo.Insert(ctx, recent))
+	mustNoErr(t, e.repo.InsertLowBalance(ctx, recent))
 	mustNoErr(t, e.repo.InsertDelivery(ctx, e.delivery(recent.ID, model.DeliverySent)))
 
 	orphanTx := e.notification(model.NotificationDismissed, model.PaymentKindTransaction, vo.NewId(), "")
-	mustNoErr(t, e.repo.Insert(ctx, orphanTx))
+	mustNoErr(t, e.repo.InsertLowBalance(ctx, orphanTx))
 	orphanRecurring := e.notification(model.NotificationResolved, model.PaymentKindRecurring, vo.NewId(), "2026-12-07")
-	mustNoErr(t, e.repo.Insert(ctx, orphanRecurring))
+	mustNoErr(t, e.repo.InsertLowBalance(ctx, orphanRecurring))
 
 	staleCandidate := e.notification(model.NotificationCandidate, model.PaymentKindTransaction, e.transaction(t), "")
 	staleCandidate.FirstSeenAt = now.Add(-25 * time.Hour)
-	mustNoErr(t, e.repo.Insert(ctx, staleCandidate))
+	mustNoErr(t, e.repo.InsertLowBalance(ctx, staleCandidate))
 	freshCandidate := e.notification(model.NotificationCandidate, model.PaymentKindTransaction, e.transaction(t), "")
 	freshCandidate.FirstSeenAt = now.Add(-time.Hour)
-	mustNoErr(t, e.repo.Insert(ctx, freshCandidate))
+	mustNoErr(t, e.repo.InsertLowBalance(ctx, freshCandidate))
 
 	mustNoErr(t, e.repo.Purge(ctx, now))
 

@@ -32,10 +32,10 @@ func TestRepo_RekeyConflictTakesDeliveriesBeforeNotifications(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
 	template, txID := vo.NewId(), vo.NewId()
-	mustNoErr(t, e.repo.Insert(ctx, e.notification(model.NotificationActive, model.PaymentKindRecurring, template, "2026-12-07")))
+	mustNoErr(t, e.repo.InsertLowBalance(ctx, e.notification(model.NotificationActive, model.PaymentKindRecurring, template, "2026-12-07")))
 	conflicting := e.notification(model.NotificationActive, model.PaymentKindTransaction, txID, "")
 	assertDeliveryLockedFirst(t, e, conflicting, func(ctx context.Context) error {
-		return e.repo.Rekey(ctx, template, "2026-12-07", txID, t0)
+		return e.repo.RekeyLowBalance(ctx, template, "2026-12-07", txID, t0)
 	})
 }
 
@@ -46,7 +46,7 @@ func assertDeliveryLockedFirst(t *testing.T, e env, n *model.Notification, delet
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	mustNoErr(t, e.repo.Insert(ctx, n))
+	mustNoErr(t, e.repo.InsertLowBalance(ctx, n))
 	mustNoErr(t, e.repo.InsertDelivery(ctx, e.delivery(n.ID, model.DeliveryPending)))
 
 	// db.Raw has ONE connection, which the delete holds while it waits: every

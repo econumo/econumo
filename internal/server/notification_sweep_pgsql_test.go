@@ -43,7 +43,7 @@ func (r *deviceLockRig) pendingPush(t *testing.T, user vo.Id, id string) (*notif
 		PaymentKind: model.PaymentKindTransaction, PaymentID: vo.NewId(), PaymentDate: &date,
 		FirstSeenAt: now, ActivatedAt: &now, UpdatedAt: now,
 	}
-	if err := repo.Insert(ctx, n); err != nil {
+	if err := repo.InsertLowBalance(ctx, n); err != nil {
 		t.Fatal(err)
 	}
 	if err := repo.InsertDelivery(ctx, model.Delivery{

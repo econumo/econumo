@@ -636,7 +636,7 @@ func TestWorker_ExpiresClaimsWithoutSenders(t *testing.T) {
 		State: model.NotificationActive, PaymentKind: model.PaymentKindTransaction, PaymentID: storedPayment(h),
 		FirstSeenAt: tgNow, UpdatedAt: tgNow,
 	}
-	if err := h.repo.Insert(h.ctx, n); err != nil {
+	if err := h.repo.InsertLowBalance(h.ctx, n); err != nil {
 		t.Fatal(err)
 	}
 	dest := model.Destination{ID: vo.NewId(), UserID: h.user, Provider: model.ProviderWebPush, Address: "https://push.example/a", ConnectedAt: tgNow}

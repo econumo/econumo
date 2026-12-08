@@ -25,7 +25,7 @@ func (e env) pendingFor(t *testing.T, d model.Destination) vo.Id {
 	t.Helper()
 	n := e.notification(model.NotificationActive, model.PaymentKindTransaction, vo.NewId(), "")
 	n.UserID = d.UserID
-	mustNoErr(t, e.repo.Insert(context.Background(), n))
+	mustNoErr(t, e.repo.InsertLowBalance(context.Background(), n))
 	mustNoErr(t, e.repo.InsertDelivery(context.Background(), model.Delivery{
 		NotificationID: n.ID, DestinationID: d.ID, Provider: d.Provider, Status: model.DeliveryPending, NextAttemptAt: t0,
 	}))

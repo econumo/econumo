@@ -137,7 +137,7 @@ func (e recipientsEnv) reconcileAll(t *testing.T, now time.Time) {
 
 func (e recipientsEnv) rows(t *testing.T, user string) []*model.Notification {
 	t.Helper()
-	rows, err := e.repo.ListForUser(context.Background(), vo.MustParseId(user))
+	rows, err := e.repo.ListLowBalance(context.Background(), vo.MustParseId(user))
 	if err != nil {
 		t.Fatal(err)
 	}

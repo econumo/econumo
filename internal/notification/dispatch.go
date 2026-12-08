@@ -557,7 +557,7 @@ func (s *Service) prepare(ctx context.Context, d model.Delivery, instance string
 		return wait(nextWindowCheck(view, now))
 	}
 	if decide(n, found, uncovered, now, view) == save {
-		if err := s.repo.Save(ctx, n); err != nil {
+		if err := s.repo.SaveLowBalance(ctx, n); err != nil {
 			return nil, err
 		}
 	}
