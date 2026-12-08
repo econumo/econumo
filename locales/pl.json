@@ -3049,7 +3049,7 @@
       "app_not_approved": "Ta aplikacja wymaga Twojej zgody, zanim będzie mogła się otworzyć.",
       "app_not_installed": "Najpierw zainstaluj tę aplikację.",
       "app_global": "Oficjalne aplikacje są aktualizowane przez serwer.",
-      "app_install_disabled": "Instalowanie aplikacji według adresu nie jest dostępne na tym serwerze.",
+      "app_install_disabled": "Instalowanie aplikacji z adresu nie jest dostępne na tym serwerze.",
       "manifest_unavailable": "Econumo nie może załadować tej aplikacji. Sprawdź adres i spróbuj ponownie.",
       "manifest_invalid": "Pod tym adresem nie ma prawidłowej aplikacji Econumo.",
       "manifest_changed": "Aplikacja zmieniła się od ostatniego przeglądu. Przejrzyj ją ponownie.",

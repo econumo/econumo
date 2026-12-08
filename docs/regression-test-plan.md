@@ -4456,9 +4456,10 @@ and an MCP client — Claude Code (`claude mcp add --transport http econumo
       name, "Sends you back to <host>" (or "Runs on this computer" for a
       loopback client), "Connected <date>" and "Last used <when>".
 - [ ] 📱 An app that opens inside Econumo (12d) is ONE entry in Connected apps
-      however many devices it is signed in on: its name (with "Official" for an
-      official app), "Opens inside Econumo", a "Connected <date>" / "Last used
-      <when>" pair per connection, and Uninstall instead of Revoke. Uninstall
+      however often it was opened: its name (with "Official" for an official
+      app), "Opens inside Econumo", ONE "Connected <date>" / "Last used <when>"
+      line (connected since its first connection, last used at its latest; no
+      count), and Uninstall instead of Revoke. Uninstall
       asks "<app> will lose access to your Econumo data and leave the menu.";
       confirming removes the entry, the app's launcher leaves the sidebar, and
       an official app moves to "Available apps" in Settings > Apps.
@@ -4681,7 +4682,7 @@ in the sidebar and no Apps row in Settings, and `/apps/<id>` and
 - [ ] 📱 The app page's header shows the app's logo, its name and a gear that
       opens the app's settings page; on a phone it also has Back, which returns
       to the home list (to the menu while Getting started is not finished).
-- [ ] The app's own navigation updates `?p=` in the address bar without
+- [ ] 📱 The app's own navigation updates `?p=` in the address bar without
       reloading the app, and browser Back and Forward step through the app's
       pages. A link to `/apps/<id>?p=/x` opened while signed out lands on that
       app page, at `/x`, after sign-in.
@@ -4697,8 +4698,9 @@ in the sidebar and no Apps row in Settings, and `/apps/<id>` and
       approval again.
 - [ ] 📱 Install by address: entering the app's address and Continue shows the
       approval facts with an Install button (Allow's half-second protection
-      applies); Install opens the app. An address already installed shows "This
-      app is already installed." and Open. With
+      applies); Install opens the app, which can call the Econumo API at once
+      (no CORS refusal in the browser console for its first calls). An address
+      already installed shows "This app is already installed." and Open. With
       `ECONUMO_APPS_USER_INSTALL=false` the Install by address section is gone.
 - [ ] Uninstall (on the app's settings page or in Connected apps) of an app
       installed by address removes it from the sidebar, Settings > Apps and
@@ -4715,11 +4717,18 @@ in the sidebar and no Apps row in Settings, and `/apps/<id>` and
       app's approval screen adds "Your account is read-only, so this app can't
       change anything for now." Install by address is disabled there, with
       "Installing apps isn't available on a read-only account."
-- [ ] With the app lock on, locking the app hides the open app; unlocking
+- [ ] 📱 With the app lock on, locking the app hides the open app; unlocking
       loads it again.
-- [ ] Signing out (or into another account) in another tab replaces an open
-      app with "You signed in or out in another tab." and Reload. With the app
-      lock set up, the tab reloads instead, as it does for other pages.
+- [ ] 📱 Signing out (or into another account) in another tab replaces an open
+      app with "You signed in or out in another tab." and Reload, and the
+      notice stays: after a minute or more (the list's refresh) the app does
+      not come back by itself, for the old or the new account. The same
+      happens on an app's approval screen and on the app's settings page.
+      With the app lock set up, the tab reloads instead, as it does for other
+      pages.
+- [ ] Opening an app's own page directly in a browser tab, outside Econumo,
+      shows the app's "open this inside Econumo" state (the reference client's
+      `init` rejects with `not_in_econumo`).
 - [ ] An app page that never answers shows "The app didn't respond." with Try
       again after about 10 seconds; Try again starts it over.
 - [ ] An open app stays open when a later refresh of the apps list fails (for

@@ -213,10 +213,8 @@ is `internal/test/mcpparity/`.
   origin like an `ECONUMO_CORS_ALLOW_ORIGIN` entry; the set (`authserver.AppOriginCache`)
   reloads at most once a minute with a 5 s limit and fails closed; an install or uninstall
   invalidates it after its commit (CLI changes, another process, wait the minute).
-- Shell: the SPA frames an app at `/apps/:appId` (`?p=` is the app's path) and its settings at
-  `/settings/apps/:appId`; protocol and reference client in `docs/apps.md` and
-  `docs/apps/econumo-app.js`. The eight session app routes add `messageCode` to coded
-  refusals (`httpx.WithMessageCode`); no other route does.
+- Shell: `/apps/:appId` (`?p=` the app's path) and `/settings/apps/:appId`, guide `docs/apps.md`;
+  the eight session app routes add `messageCode` to coded refusals (`httpx.WithMessageCode`).
 
 ### Frontend
 
@@ -254,18 +252,15 @@ components with `pnpm dlx shadcn add`. Lint is oxlint, tests are vitest.
   `RequireAuth`, which renders `LockScreen` instead of its outlet. Hidden in desktop mode:
   no Settings row, its route goes home, and a stored lock is ignored.
 - **Embedded apps** (`web/src/features/apps`, spec `2026-11-29-embedded-apps-design.md`): only
-  in a tab at the issuer's origin (`appsAvailable()`: `APPS` on and the `ECONUMO_URL` origin
-  equal to the page's; elsewhere nothing about apps shows and no list is fetched). The
-  `['apps']` query is persisted with logos trimmed to a budget (`trimPersistedApps`); a frame
-  mounts only from a list fetched after mount (`useAppView`), and a failed background refetch
-  after that keeps the frame. The handshake is `frameController.ts` (generation-bound: a
-  repeated `ready` and every later frame `load` start a new one, a first `load` too after a
-  `ready` or a pending authorize; one authorize in flight; session, user, backend, app and
-  origin re-checked before and after `issue-app-code`, which is sent without an
-  `Idempotency-Key`). `protocol.ts` holds the message validator, the path rules
-  (mirror of `model.ValidAppPath`) and the `navigate` allowlist. App route refusals carry
-  `messageCode` (`appRefusalOf`); never compare messages. Every session end runs
-  `endAppsSession` (another tab's included, `installAppsSessionListener`).
+  in a tab at the issuer's origin (`appsAvailable()`; elsewhere nothing about apps shows). The
+  `['apps']` query is persisted with logos trimmed (`trimPersistedApps`); a frame mounts only
+  from a list fetched after mount (`useAppView`). `frameController.ts` binds each handshake to
+  a generation (a repeated `ready` or a later frame `load` starts one; one authorize in flight;
+  session, user, app and origin re-checked around `issue-app-code`, sent without an
+  `Idempotency-Key`). `protocol.ts` holds the validator, path rules and `navigate` allowlist;
+  refusals map by `appRefusalOf`, never by message. Every session end runs `endAppsSession`;
+  a session change in another tab is final for an open app view (notice with Reload, or the
+  app lock's reload).
 - **Onboarding / Getting started** (`web/src/features/onboarding`, `internal/onboarding`, spec
   `2026-11-01-onboarding-day-0-design.md`): steps `import`, `categories`, `accounts`, `plan`,
   then client-side `home_screen` and `connect`. The client is thin: each of
