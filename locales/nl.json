@@ -3285,7 +3285,6 @@
     "settings": {
       "menu_item": "Meldingen",
       "title": "Meldingen",
-      "about": "Econumo waarschuwt u wanneer een rekening niet genoeg geld heeft voor een komende betaling.",
       "range": "Meldingen sturen tussen",
       "range_from": "Begin",
       "range_to": "Einde",
@@ -3327,7 +3326,17 @@
       "test_sent": "Test verstuurd. Deze zou binnen enkele seconden moeten aankomen.",
       "test_unreachable_telegram": "Telegram kan u niet bereiken. Controleer of u de bot niet hebt geblokkeerd.",
       "test_unreachable_push": "Dat apparaat is niet bereikbaar. Schakel pushmeldingen op dat apparaat uit en weer in.",
-      "test_failed": "Kon niet bevestigen dat de test is afgeleverd. Probeer het later opnieuw."
+      "test_failed": "Kon niet bevestigen dat de test is afgeleverd. Probeer het later opnieuw.",
+      "push_on_here": "Aan op dit apparaat",
+      "push_off_here": "Uit op dit apparaat",
+      "push_install_short": "Voeg toe aan beginscherm om in te schakelen",
+      "push_unavailable_short": "Niet beschikbaar op dit apparaat",
+      "push_other_devices": "{count} ander apparaat | {count} andere apparaten",
+      "push_other_devices_title": "Andere apparaten",
+      "push_device_actions": "Acties voor {name}",
+      "telegram_not_connected": "Niet verbonden",
+      "telegram_enter_code": "Voer de code in",
+      "telegram_waiting_short": "Wachten op Telegram"
     },
     "prompt": {
       "title": "Ontvang waarschuwingen op dit apparaat",
