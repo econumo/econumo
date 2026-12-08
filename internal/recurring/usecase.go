@@ -21,13 +21,12 @@ type Service struct {
 	labels    LabelOwnership
 	cats      CategoryLister
 	tx        port.TxRunner
-	ops       port.OperationGuard
 	clock     port.Clock
 	posted    PostedListener
 }
 
-func NewService(repo Repository, accounts AccountResolver, grants AccountGrants, available AvailableAccounts, creator TransactionCreator, labels LabelOwnership, cats CategoryLister, tx port.TxRunner, ops port.OperationGuard, clock port.Clock) *Service {
-	return &Service{repo: repo, accounts: accounts, grants: grants, available: available, creator: creator, labels: labels, cats: cats, tx: tx, ops: ops, clock: clock}
+func NewService(repo Repository, accounts AccountResolver, grants AccountGrants, available AvailableAccounts, creator TransactionCreator, labels LabelOwnership, cats CategoryLister, tx port.TxRunner, clock port.Clock) *Service {
+	return &Service{repo: repo, accounts: accounts, grants: grants, available: available, creator: creator, labels: labels, cats: cats, tx: tx, clock: clock}
 }
 
 // SetPostedListener wires the feature told about each post inside its transaction.
@@ -125,6 +124,21 @@ func timeStr(t *time.Time) *string {
 
 func errCompleted() error {
 	return &errs.ValidationError{Msg: "recurring.completed", MsgCode: errs.CodeRecurringCompleted}
+}
+
+func errOccurrenceMoved() error {
+	return errs.NewValidation("Validation failed", errs.FieldError{
+		Key: "expectedNextPaymentAt", Message: "This payment was already posted or skipped.", Code: errs.CodeRecurringOccurrenceMoved,
+	})
+}
+
+// checkOccurrence refuses when the caller shows an occurrence other than the
+// stored one: the post or skip it meant was already done meanwhile.
+func checkOccurrence(expected *string, stored time.Time) error {
+	if expected == nil || *expected == stored.Format(datetime.Layout) {
+		return nil
+	}
+	return errOccurrenceMoved()
 }
 
 func idStr(id *vo.Id) *string {

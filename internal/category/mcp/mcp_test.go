@@ -13,7 +13,6 @@ import (
 	categoryrepo "github.com/econumo/econumo/internal/category/repo"
 	connectionrepo "github.com/econumo/econumo/internal/connection/repo"
 	"github.com/econumo/econumo/internal/infra/clock"
-	operationrepo "github.com/econumo/econumo/internal/infra/operation"
 	"github.com/econumo/econumo/internal/test/dbtest"
 	"github.com/econumo/econumo/internal/test/fixture"
 	"github.com/econumo/econumo/internal/test/mcptest"
@@ -30,7 +29,7 @@ func newWriteService(t *testing.T, db *dbtest.DB) *appcategory.Service {
 	txm := db.TX
 	repo := categoryrepo.NewRepo(db.Engine, txm)
 	accessResolver := connectionrepo.NewAccountAccessResolver(connectionrepo.NewRepo(db.Engine, txm))
-	return appcategory.NewService(repo, txm, operationrepo.NewGuard(db.Engine, txm), clock.New(), categoryrepo.NewReadRepo(db.Engine, txm), accessResolver, wiring.BudgetMerger(db.Engine, txm, clock.New()))
+	return appcategory.NewService(repo, txm, clock.New(), categoryrepo.NewReadRepo(db.Engine, txm), accessResolver, wiring.BudgetMerger(db.Engine, txm, clock.New()))
 }
 
 func connectSession(t *testing.T, ctx context.Context, read *appcategory.ReadService, write *appcategory.Service) *sdk.ClientSession {

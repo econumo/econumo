@@ -1,5 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { v7 as uuidv7 } from 'uuid'
 import * as categoryApi from '@/api/category'
 import * as labelApi from '@/api/label'
 import * as payeeApi from '@/api/payee'
@@ -18,20 +17,20 @@ import type { OwnErrorHandling } from '@/lib/appQueryClient'
 
 const byPosition = <T extends { position: number }>(items: T[]) => [...items].sort((a, b) => a.position - b.position)
 
-export function useCategories() {
-  return useQuery({ queryKey: queryKeys.categories, queryFn: categoryApi.getCategoryList, staleTime: TEN_MINUTES, select: byPosition })
+export function useCategories(enabled = true) {
+  return useQuery({ queryKey: queryKeys.categories, queryFn: categoryApi.getCategoryList, staleTime: TEN_MINUTES, select: byPosition, enabled })
 }
 
-export function usePayees() {
-  return useQuery({ queryKey: queryKeys.payees, queryFn: payeeApi.getPayeeList, staleTime: TEN_MINUTES, select: byPosition })
+export function usePayees(enabled = true) {
+  return useQuery({ queryKey: queryKeys.payees, queryFn: payeeApi.getPayeeList, staleTime: TEN_MINUTES, select: byPosition, enabled })
 }
 
-export function useTags() {
-  return useQuery({ queryKey: queryKeys.tags, queryFn: tagApi.getTagList, staleTime: TEN_MINUTES, select: byPosition })
+export function useTags(enabled = true) {
+  return useQuery({ queryKey: queryKeys.tags, queryFn: tagApi.getTagList, staleTime: TEN_MINUTES, select: byPosition, enabled })
 }
 
-export function useLabels() {
-  return useQuery({ queryKey: queryKeys.labels, queryFn: labelApi.getLabelList, staleTime: TEN_MINUTES, select: byPosition })
+export function useLabels(enabled = true) {
+  return useQuery({ queryKey: queryKeys.labels, queryFn: labelApi.getLabelList, staleTime: TEN_MINUTES, select: byPosition, enabled })
 }
 
 // The Vue stores dedupe by lowercased name among the owner's items before creating.
@@ -49,7 +48,7 @@ export function useCreateCategory({ handlesOwnErrors = false }: OwnErrorHandling
       if (existing && existing.type === form.type) {
         return existing
       }
-      const item = await categoryApi.createCategory({ id: uuidv7(), name: form.name, type: form.type, accountId: form.accountId, icon: form.icon })
+      const item = await categoryApi.createCategory({ name: form.name, type: form.type, accountId: form.accountId, icon: form.icon })
       // in mutationFn, not onSuccess: the dedupe path above is not a create
       trackEvent(METRICS.CATEGORY_CREATE)
       scheduleIconRefresh(queryClient, 'category', item.icon)
@@ -73,7 +72,7 @@ export function useCreatePayee({ handlesOwnErrors = false }: OwnErrorHandling = 
       if (existing) {
         return existing
       }
-      const item = await payeeApi.createPayee({ id: uuidv7(), name: form.name, accountId: form.accountId })
+      const item = await payeeApi.createPayee({ name: form.name, accountId: form.accountId })
       trackEvent(METRICS.PAYEE_CREATE)
       return item
     },
@@ -399,7 +398,7 @@ export function useCreateTag() {
       if (existing) {
         return existing
       }
-      const item = await tagApi.createTag({ id: uuidv7(), name: form.name, accountId: form.accountId })
+      const item = await tagApi.createTag({ name: form.name, accountId: form.accountId })
       trackEvent(METRICS.TAG_CREATE)
       return item
     },
@@ -582,7 +581,7 @@ export function useCreateLabel() {
       if (existing) {
         return existing
       }
-      const item = await labelApi.createLabel({ id: uuidv7(), name: form.name, accountId: form.accountId })
+      const item = await labelApi.createLabel({ name: form.name, accountId: form.accountId })
       trackEvent(METRICS.LABEL_CREATE)
       return item
     },

@@ -145,6 +145,11 @@
         }
       }
     },
+    "earlier_save": {
+      "reopened": "之前的保存已成功。请检查您最近的更改，然后再次保存。",
+      "unavailable": "之前的保存已成功，但该项目已不可用。",
+      "other_user": "已有其他账户登录，因此无法在此保存此表单。"
+    },
     "update": {
       "notice": "Econumo {version} 已发布",
       "dismiss": "忽略"
@@ -187,17 +192,15 @@
       },
       "kind": {
         "label": "类型",
-        "hint_none": "选择类型，以调整此账户的余额不足提醒。",
-        "hint_savings": "当即将到来的付款会使余额低于 0 时，您会收到提醒。"
+        "hint_savings": "当即将到来的付款后余额会低于 0 时，您会收到提醒。"
       },
       "limit": {
         "overdraft": "透支额度",
         "credit_limit": "信用额度",
         "placeholder": "可选",
-        "credit_hint": "未设置信用额度时，此卡不会发出余额不足提醒。",
-        "credit_hint_set": "当即将到来的付款会使余额超出此额度时，您会收到提醒。",
-        "overdraft_hint": "当即将到来的付款会使余额低于负的此金额时，您会收到提醒。留空则按 0 计算。",
-        "invalid": "请输入零或更大的数字，例如 2000。"
+        "invalid": "请输入零或更大的数字，例如 2000。",
+        "invalid_decimals": "最多使用 8 位小数。",
+        "invalid_too_large": "请输入小于 100,000,000,000 的金额。"
       }
     },
     "page": {
@@ -350,8 +353,8 @@
     "language": {
       "menu_item": "语言"
     },
-    "import_csv": {
-      "menu_item": "导入 CSV"
+    "import_file": {
+      "menu_item": "导入文件"
     },
     "export_csv": {
       "menu_item": "导出 CSV",
@@ -387,6 +390,10 @@
       "draft": {
         "message": "未完成",
         "restore": "恢复"
+      },
+      "row_edit": {
+        "header": "编辑行",
+        "new_mark": "新"
       },
       "form": {
         "date": {
@@ -447,15 +454,18 @@
         "choose": "选择文件",
         "choose_another": "选择其他文件",
         "drop_here": "或拖放到这里",
-        "hint": "表格文件（CSV），最大 10 MB",
+        "hint": "CSV 或 Excel（.xlsx）文件，最大 10 MB",
         "ai_notice": "为了识别各列，Econumo 会将文件的第一行发送给 AI。",
         "error": {
           "too_big": "此文件超过 10 MB",
+          "too_many_cells": "此表格太大，无法导入。请尝试行或列更少的工作表。",
           "empty": "此文件是空的",
-          "unreadable": "无法将此文件读取为表格（CSV）"
+          "unreadable": "无法将此文件读取为表格（CSV 或 Excel）",
+          "unsupported": "无法读取此文件。请选择 PDF、照片（JPEG、PNG 或 WebP）、文本文件、CSV 或 Excel 文件。"
         },
         "none": "还没有文件",
-        "reading": "正在读取文件…"
+        "reading": "正在读取文件…",
+        "hint_statement": "CSV、Excel、PDF、对账单照片或文本文件"
       },
       "account": {
         "skipped": "{count} 行没有账户名称，将被跳过",
@@ -499,10 +509,18 @@
         "money_in": "收入",
         "money_out": "支出",
         "separator_question": "{example} 是多少？",
-        "spending": "支出显示为：{example}",
-        "flip": "反转正负号",
+        "sign_question": "你的文件如何表示支出？",
+        "sign_minus": "带负号",
+        "sign_plain": "不带负号",
+        "sign_plain_hint": "（信用卡对账单中很常见）",
+        "sign_example_both": "{spending} 是支出，{income} 是收入",
+        "sign_example_spending": "{spending} 是支出",
+        "sign_example_income": "{income} 是收入",
+        "sign_all_positive": "文件中的所有金额都是正数。如果它们是付款，请选择“不带负号”。",
+        "sign_result": "将导入为：",
+        "sign_spending": "支出",
+        "sign_income": "收入",
         "mode": "金额的表示方式",
-        "flip_hint": "如果你的银行列出付款时不带负号，请打开",
         "example_label": "付款将显示为",
         "choose": "哪一项是金额？",
         "choose_in": "哪一项是收入？",
@@ -519,7 +537,10 @@
         "status_existing": "您现有的分类",
         "kind_expense": "支出",
         "kind_income": "收入",
-        "kind_both": "收入和支出"
+        "kind_both": "收入和支出",
+        "ai_leave_empty": "留空",
+        "ai_match": "用 AI 匹配我的分类",
+        "ai_create": "没有合适的分类时创建新分类"
       },
       "description": {
         "none": "文件中没有描述",
@@ -534,7 +555,10 @@
         "left_out": "不导入收款人。之后可以再添加。",
         "found": "您文件中的收款人",
         "status_new": "新收款人",
-        "status_existing": "您现有的收款人"
+        "status_existing": "您现有的收款人",
+        "ai_match": "用 AI 匹配我的收款人",
+        "ai_create": "为知名商户创建新收款人",
+        "ai_column_hint": "该列的文本会与您的收款人匹配"
       },
       "extras": {
         "title": "你的文件里有标签或标记吗？",
@@ -595,13 +619,33 @@
         "left_out": "不导入",
         "row": "第 {n} 行",
         "list": "将添加的交易",
-        "show_more": "再显示 {count} 行"
+        "show_more": "再显示 {count} 行",
+        "classifying_ai": "正在用 AI 查找分类和收款人…",
+        "classifying_rules": "正在按您的规则查找分类和收款人…",
+        "classifying_step": "（第 {n}/{total} 部分）",
+        "classify_done": "完成",
+        "classify_failed": "无法自动分类。",
+        "retry": "重试",
+        "ai_limited": "请求过多，AI 暂停一段时间。已应用您的规则。",
+        "ai_failed": "AI 这次未能分类。已应用您的规则。",
+        "ai_off": "此账户不使用 AI。已应用您的规则。",
+        "ai_off_payee_column": "此账户不使用 AI。已应用您的规则，收款人列将作为收款人名称导入。",
+        "ai_capped": "{count} 行未由 AI 分类：文件中的不同商户太多。",
+        "filled": "已自动填写：{list}",
+        "by_rules": "{count} 笔由您的规则",
+        "by_ai": "{count} 笔由 AI",
+        "rule_mark": "由您的规则设置",
+        "import_anyway": "仍然导入",
+        "skip_again": "重新跳过",
+        "edited": "已编辑",
+        "keep_account": "保留此行的账户（{name}）"
       },
       "skipped": {
         "no_date": "没有可识别的日期",
         "no_amount": "没有可识别的金额",
         "no_account": "没有账户名称",
         "user_skipped": "已由你跳过",
+        "rule_skipped": "已由您的规则跳过",
         "unconfirmed": "已发送，但回应丢失：请检查账户",
         "too_many_labels": "标记超过 50 个"
       },
@@ -645,13 +689,25 @@
         "from_account": "来自 {name}",
         "from_accounts": "来自 {name} 和另外 {count} 个账户",
         "nothing": "无",
-        "not_chosen_yet": "尚未选择"
+        "not_chosen_yet": "尚未选择",
+        "by_ai": "由 AI 匹配"
       },
       "from": "来自“{name}”",
       "change": "更改",
       "done": "完成",
       "names_more": "还有 {count} 个",
-      "status_left_out": "略过（共享账户）"
+      "status_left_out": "略过（共享账户）",
+      "statement": {
+        "title": "用 AI 读取这份对账单吗？",
+        "body": "Econumo 无法直接读取此文件。它可以把文件发送到此服务器上配置的 AI 服务，由其转换为交易列表供你核对。AI 会看到整个文件，包括金额、日期、说明以及其中的任何姓名或账号。在你点击导入之前，Econumo 不会保存任何内容。",
+        "confirm": "用 AI 读取",
+        "cancel": "取消",
+        "incomplete": "这份对账单太长，无法完整读取。只读取了前 {count} 笔交易；请用较短的文件导入其余部分。",
+        "currency_mismatch": "这份对账单的币种是 {statement}，账户的币种是 {account}。金额将按原样导入。",
+        "column_date": "日期",
+        "column_description": "说明",
+        "column_amount": "金额"
+      }
     },
     "import_result": {
       "success_title": "导入完成",
@@ -1542,18 +1598,18 @@
             "info_never": "绝不发送：金额、余额、预算计划、日期、备注或描述、您的姓名或电子邮箱。",
             "info_imports_shared": "“建议规则”和“自动分类”使用相同的 AI 请求；两者都关闭时，不会发出这些请求。",
             "suggest_rules_info": "为导入交易没有分类的商户建议一条导入规则。在您保存之前，不会有任何更改。",
-            "suggest_fill_info": "为没有被任何规则分类的新导入交易填写分类和收款人。",
+            "suggest_fill_info": "为没有被任何规则分类的新导入交易以及从文件导入的行填写分类和收款人。",
             "suggest_icons_label": "建议图标",
             "suggest_icons_info": "为您添加或导入时未选择图标的分类、账户或信封挑选图标，并在您输入名称时给出建议。您自己选择的图标永远不会被更改。",
             "info_icon_name": "分类、账户或信封的名称",
             "info_icon_type": "分类的类型：收入或支出",
             "info_icon_currency": "账户的货币",
             "import_files_label": "分析导入文件",
-            "import_files_info": "识别您导入的文件中的各列（日期、金额、收款人等），这样您就不必手动对应。将来读取 PDF 对账单也会使用此开关。",
+            "import_files_info": "识别您导入的文件中的各列（日期、金额、收款人等），这样您就不必手动对应。它还能让 AI 读取 PDF、照片或文本形式的对账单；每个文件都会先征求您的同意。",
             "info_import_files_row": "文件的第一行：列名；若文件没有列名，则为第一笔交易中的文本单元格",
             "info_import_files_types": "每列包含哪类值（日期、数字、文本或为空），以及其中的数字是否包含负数",
             "info_language": "您的语言",
-            "info_import_files_never": "绝不发送：文件的其他行、金额、余额、您的姓名或电子邮箱。",
+            "info_import_files_never": "识别各列绝不会发送文件的其他行、金额、余额、您的姓名或电子邮箱。您选择用 AI 读取的对账单会完整发送，且仅在您确认之后。",
             "suggest_fill_info_new_payee": "如果商户是您尚未建立收款人的知名品牌，会创建一个新的收款人。",
             "suggest_rules_info_new_payee": "建议的规则可以为知名品牌提议一个新的收款人；只有在您保存规则时才会创建。"
           }
@@ -1732,11 +1788,11 @@
     },
     "import_step": {
       "heading": "导入你的历史记录",
-      "text": "有银行或其他应用导出的 CSV 吗？它会一次性创建账户、分类和交易。",
-      "choose": "选择 CSV 文件",
+      "text": "有银行或其他应用的导出文件吗？导入它，一次性创建账户、分类和交易。",
+      "choose": "导入你的数据",
       "no_file": "我没有",
       "drop_here": "或拖放到这里",
-      "not_csv": "这里只能导入 CSV 文件。"
+      "not_csv": "这里只能导入 CSV 和 Excel（.xlsx）文件。"
     },
     "install_step": {
       "heading": "让 Econumo 触手可及",
@@ -3105,11 +3161,15 @@
       "account_deleted": "该账户已删除。",
       "category_type_mismatch": "类别类型必须与交易类型一致。",
       "day_changed": "这一天的记录已被更改。请刷新后重试。",
-      "cannot_move": "此交易无法移到其他日期。"
+      "cannot_move": "此交易无法移到其他日期。",
+      "statement_unavailable": "无法使用 AI 读取对账单。",
+      "statement_unreadable": "无法读取该对账单。请尝试其他文件，或用其他方式录入交易。",
+      "statement_unsupported": "不支持此文件类型。请使用 PDF、图片（JPEG、PNG、WebP）或文本文件。"
     },
     "recurring": {
       "completed": "这笔定期交易已结束。",
-      "ends_before_next_payment": "结束日期不能早于下一次付款日期。"
+      "ends_before_next_payment": "结束日期不能早于下一次付款日期。",
+      "occurrence_moved": "这笔付款已入账或已跳过。"
     },
     "user": {
       "report_period_invalid": "报表周期不正确。",
@@ -3131,7 +3191,10 @@
       "pairing_not_found": "此连接请求已过期，请重新连接 Telegram。",
       "pairing_code_invalid": "验证码不正确。",
       "not_found": "此通知已不存在。",
-      "channel_unsupported": "不支持此通知渠道。"
+      "channel_unsupported": "不支持此通知渠道。",
+      "device_session_required": "请在您已登录的 Econumo 应用中开启此功能。",
+      "push_unavailable": "此服务器不支持推送通知。",
+      "test_not_connected": "此渠道尚未连接。请连接后重试。"
     }
   },
   "emails": {
@@ -3212,6 +3275,13 @@
         "dec": "12月"
       }
     },
+    "push": {
+      "title": "余额不足"
+    },
+    "test": {
+      "title": "测试通知",
+      "message": "这是一条来自 Econumo 的测试通知。"
+    },
     "settings": {
       "menu_item": "通知",
       "title": "通知",
@@ -3237,7 +3307,32 @@
       "telegram_disconnect": "断开连接",
       "telegram_disconnect_question": "断开 Telegram？Econumo 将不再向此聊天发送通知。",
       "low_balance": "余额不足",
-      "low_balance_hint": "某个账户不足以支付即将到来的付款"
+      "low_balance_hint": "某个账户不足以支付即将到来的付款",
+      "push": "推送通知",
+      "push_this_device": "此设备",
+      "push_turn_on": "开启",
+      "push_turn_off": "关闭",
+      "push_on": "已开启",
+      "push_turn_on_again": "重新开启",
+      "push_remove": "移除",
+      "push_connected_on": "连接于 {date}",
+      "push_state_signed_out": "已退出登录",
+      "push_state_expired": "无法连接",
+      "push_state_repair": "需要重新开启",
+      "push_denied": "此浏览器已屏蔽 Econumo 的通知。请在浏览器设置中允许通知，然后重试。",
+      "push_ios_install": "将 Econumo 添加到主屏幕，即可在这台 iPhone 上接收通知。",
+      "push_unsupported": "此浏览器无法显示通知。",
+      "push_checking": "正在检查…",
+      "send_test": "发送测试",
+      "test_sent": "测试已发送，几秒钟内应会送达。",
+      "test_unreachable_telegram": "Telegram 无法联系到你。请检查你是否屏蔽了机器人。",
+      "test_unreachable_push": "无法连接该设备。请在该设备上关闭后重新开启推送通知。",
+      "test_failed": "无法确认测试是否已送达，请稍后重试。"
+    },
+    "prompt": {
+      "title": "在此设备上接收提醒",
+      "turn_on": "开启",
+      "not_now": "暂不"
     }
   }
 }

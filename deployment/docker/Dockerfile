@@ -22,7 +22,7 @@ COPY web/ ./
 # mirroring the repo-root layout.
 COPY locales/ /build/locales/
 COPY icons/ /build/icons/
-# Vite inlines ECONUMO_VERSION (envPrefix in vite.config.ts) as the UI version label.
+# Vite inlines ECONUMO_VERSION (`define` in vite.config.ts) as the UI version label.
 # Pass --build-arg ECONUMO_VERSION=v1.2.3 to set it; defaults to "dev".
 # ECONUMO_COMMIT is the source revision (the build has no .git to read it from).
 ARG ECONUMO_VERSION=""

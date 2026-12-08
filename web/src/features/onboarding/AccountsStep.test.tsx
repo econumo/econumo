@@ -883,10 +883,10 @@ describe('AccountsStepBody', () => {
     }
   })
 
-  it('a stored draft from a failed submit reseeds the form and replays its operation id', async () => {
+  it('a stored draft from a failed submit reseeds the form and resends its key', async () => {
     localStorage.clear()
     const rows: AccountRow[] = [{ key: 'k2', name: 'Travel fund', balance: '20', currencyId: 'cur-usd', icon: 'savings' }]
-    saveDraft('u1', { ...emptyDraft(), ops: { accounts: 'op-acc' }, rows })
+    saveDraft('u1', { ...emptyDraft(), keys: { accounts: 'key-acc' }, rows })
     const routes = stepRoutes()
     server.use(...coreHandlers({ accounts: [fixtureAccounts[0]], user: userWith('') }), ...routes.handlers)
     const user = userEvent.setup()
@@ -896,11 +896,12 @@ describe('AccountsStepBody', () => {
     expect(nameInputs()[0]).toHaveValue('Travel fund')
     await user.click(screen.getByRole('button', { name: 'Save and continue' }))
     await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
-    expect(routes.srv.calls.map((c) => [c.body.id, c.body.accounts.map((a: AccountRow) => a.key)])).toEqual([['op-acc', ['k2']]])
-    expect(loadDraft('u1')!.ops.accounts).toBeUndefined()
+    expect(routes.srv.calls.map((c) => [c.key, c.body.accounts.map((a: AccountRow) => a.key)])).toEqual([['key-acc', ['k2']]])
+    expect('id' in routes.srv.calls[0].body).toBe(false)
+    expect(loadDraft('u1')!.keys.accounts).toBeUndefined()
   })
 
-  it('a failed save shows the error, stays on the step and keeps the id for the retry', async () => {
+  it('a failed save shows the error, stays on the step and keeps the key for the retry', async () => {
     localStorage.clear()
     const routes = stepRoutes()
     routes.srv.failNext.accounts = 'http500'
@@ -913,7 +914,7 @@ describe('AccountsStepBody', () => {
     expect(onDone).not.toHaveBeenCalled()
     await user.click(screen.getByRole('button', { name: 'Save and continue' }))
     await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
-    expect(routes.srv.calls[1].body.id).toBe(routes.srv.calls[0].body.id)
+    expect(routes.srv.calls[1].key).toBe(routes.srv.calls[0].key)
   })
 })
 

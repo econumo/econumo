@@ -46,6 +46,9 @@ type Repository interface {
 
 	InsertLink(ctx context.Context, l *model.ImportTransactionLink) error
 	GetLink(ctx context.Context, id vo.Id) (*model.ImportTransactionLink, error)
+	// LockLink takes the link's row lock in the caller's transaction; read
+	// the link again after it, before deciding anything from its status.
+	LockLink(ctx context.Context, id vo.Id) error
 	UpdateLink(ctx context.Context, l *model.ImportTransactionLink) error
 	ClearSiblingAIMarks(ctx context.Context, transactionID, keepLinkID vo.Id) error
 	DeleteLink(ctx context.Context, id vo.Id) error

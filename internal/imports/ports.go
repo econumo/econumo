@@ -19,6 +19,8 @@ import (
 type AccountReader interface {
 	AccountOwner(ctx context.Context, accountID vo.Id) (vo.Id, error)
 	HasWriteGrant(ctx context.Context, accountID, userID vo.Id) (bool, error)
+	// HasAdminGrant gates what a file import may add to the owner's lists.
+	HasAdminGrant(ctx context.Context, accountID, userID vo.Id) (bool, error)
 	AccountDeleted(ctx context.Context, accountID vo.Id) (bool, error)
 	AccountCurrencyCode(ctx context.Context, accountID vo.Id) (string, error)
 	// AccountListForUser is read once a manual import has committed:
@@ -80,6 +82,14 @@ type Completer interface {
 	Complete(ctx context.Context, userID, system, user string, schema *ai.Schema) (string, error)
 }
 
+// OnceCompleter is a Completer that sends exactly one request per call and
+// returns ai.ErrSchemaRejected instead of retrying without the reply schema,
+// so a caller that re-checks consent before every request (classify-rows)
+// makes the retry itself. A completer without it gets no file-import calls.
+type OnceCompleter interface {
+	CompleteOnce(ctx context.Context, userID, system, user string, schema *ai.Schema) (string, error)
+}
+
 // Decider answers decision questions with the configured AI decision model;
 // nil = no decision model. userID names the requesting user, as for Completer.
 type Decider interface {
@@ -116,4 +126,5 @@ const (
 	RateScopeSync            = "import-sync"
 	RateScopePreviewRule     = "import-preview"
 	RateScopeSuggest         = "import-ai-suggest"
+	RateScopeClassify        = "import-classify"
 )

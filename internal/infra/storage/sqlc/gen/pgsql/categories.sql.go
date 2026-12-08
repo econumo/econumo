@@ -165,7 +165,6 @@ func (q *Queries) LockKeptCategoryRow(ctx context.Context, id string) (string, e
 }
 
 const reassignCategoryRecurring = `-- name: ReassignCategoryRecurring :exec
-
 UPDATE recurring_transactions SET category_id = $1 WHERE category_id = $2
 `
 
@@ -174,8 +173,6 @@ type ReassignCategoryRecurringParams struct {
 	CategoryID_2 *string
 }
 
-// The operation_requests_ids idempotency queries moved to operations.sql (shared
-// across modules that take a client-supplied operation id).
 func (q *Queries) ReassignCategoryRecurring(ctx context.Context, arg ReassignCategoryRecurringParams) error {
 	_, err := q.db.ExecContext(ctx, reassignCategoryRecurring, arg.CategoryID, arg.CategoryID_2)
 	return err

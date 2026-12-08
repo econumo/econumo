@@ -46,19 +46,6 @@ func (pgsqlQuerier) ReassignCategoryTransactions(ctx context.Context, db backend
 	return pgsqlgen.New(db).ReassignCategoryTransactions(ctx, pgsqlgen.ReassignCategoryTransactionsParams(p))
 }
 
-func (pgsqlQuerier) GetOperationId(ctx context.Context, db backend.DBTX, id string) (opRow, error) {
-	o, err := pgsqlgen.New(db).GetOperationId(ctx, id)
-	return opRow(o), err
-}
-
-func (pgsqlQuerier) InsertOperationId(ctx context.Context, db backend.DBTX, p insertOpParams) error {
-	return pgsqlgen.New(db).InsertOperationId(ctx, pgsqlgen.InsertOperationIdParams(p))
-}
-
-func (pgsqlQuerier) MarkOperationHandled(ctx context.Context, db backend.DBTX, p markOpParams) error {
-	return pgsqlgen.New(db).MarkOperationHandled(ctx, pgsqlgen.MarkOperationHandledParams(p))
-}
-
 func (pgsqlQuerier) ReassignCategoryRecurring(ctx context.Context, db backend.DBTX, p reassignRecParams) error {
 	return pgsqlgen.New(db).ReassignCategoryRecurring(ctx, pgsqlgen.ReassignCategoryRecurringParams(p))
 }

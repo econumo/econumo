@@ -293,52 +293,6 @@ func TestPostRecurringTransferTemplate_LabelsEmpty(t *testing.T) {
 	}
 }
 
-// TestPostRecurringTwiceDoesNotDuplicateLabels: posting is idempotent on the
-// client-supplied id — a replay with the SAME id is rejected by the
-// operation guard before any further write runs. This proves the replay
-// leaves the already-attached labels exactly as they were: not cleared, and
-// critically not duplicated (checked directly against
-// transactions_labels, not just the — unaffected — response body).
-func TestPostRecurringTwiceDoesNotDuplicateLabels(t *testing.T) {
-	h := newHarness(t)
-	tok := h.token(t)
-	cStatus, cEnv := h.do(t, http.MethodPost, "/api/v1/recurring/create-recurring-transaction", tok,
-		createRecurringReqWithLabels("0197c400-0000-7000-8000-00000000000a", "expense", "10", []string{label1ID}))
-	if cStatus != http.StatusOK {
-		t.Fatalf("create status=%d body=%s", cStatus, cEnv.raw)
-	}
-	item := mustUnmarshal[recurringItemResult](t, cEnv.Data).Item
-
-	const txOpID = "0197c500-0000-7000-8000-000000000003"
-	body := map[string]any{
-		"recurringId": item.ID, "id": txOpID, "type": "expense", "amount": "10",
-		"accountId": accountID, "categoryId": catID, "date": "2026-08-31 00:00:00",
-	}
-	status, env := h.do(t, http.MethodPost, "/api/v1/recurring/post-recurring-transaction", tok, body)
-	if status != http.StatusOK {
-		t.Fatalf("first post status=%d body=%s", status, env.raw)
-	}
-	res := mustUnmarshal[struct {
-		Item transactionItemWithLabels `json:"item"`
-	}](t, env.Data)
-	if len(res.Item.LabelIds) != 1 || res.Item.LabelIds[0] != label1ID {
-		t.Fatalf("first post labelIds = %v, want [%s]", res.Item.LabelIds, label1ID)
-	}
-
-	status2, env2 := h.do(t, http.MethodPost, "/api/v1/recurring/post-recurring-transaction", tok, body)
-	if status2 != http.StatusBadRequest {
-		t.Fatalf("replay status=%d, want 400 (operation locked); body: %s", status2, env2.raw)
-	}
-
-	var count int
-	if err := h.db.QueryRow("SELECT COUNT(*) FROM transactions_labels WHERE transaction_id = ?", res.Item.ID).Scan(&count); err != nil {
-		t.Fatalf("count query: %v", err)
-	}
-	if count != 1 {
-		t.Fatalf("transactions_labels rows for %q = %d, want 1 (no duplication from the locked replay)", res.Item.ID, count)
-	}
-}
-
 // maxTestRecurringLabels mirrors internal/recurring/usecase.go's unexported
 // maxRecurringLabels (50) -- this test package cannot see it directly, so
 // the boundary is duplicated here; keep the two in sync.

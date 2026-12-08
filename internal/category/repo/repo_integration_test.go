@@ -192,39 +192,6 @@ func TestCategoryRepo_NextIdentity(t *testing.T) {
 	}
 }
 
-func TestCategoryRepo_OperationGuard_Idempotency(t *testing.T) {
-	repo, _, db, f := newRepo(t)
-	ctx := context.Background()
-	seedUser(t, f, userA)
-	opID := vo.NewId()
-
-	already, err := repo.Claim(ctx, opID, fixedTime)
-	if err != nil {
-		t.Fatalf("Claim first: %v", err)
-	}
-	if already {
-		t.Error("first Claim should report already=false")
-	}
-	already, err = repo.Claim(ctx, opID, fixedTime)
-	if err != nil {
-		t.Fatalf("Claim second: %v", err)
-	}
-	if !already {
-		t.Error("second Claim should report already=true")
-	}
-
-	if err := repo.MarkHandled(ctx, opID, fixedTime); err != nil {
-		t.Fatalf("MarkHandled: %v", err)
-	}
-	var handled bool
-	if err := db.Raw.QueryRowContext(ctx, db.Rebind(`SELECT is_handled FROM operation_requests_ids WHERE id = ?`), opID.String()).Scan(&handled); err != nil {
-		t.Fatalf("read op row: %v", err)
-	}
-	if !handled {
-		t.Error("is_handled should be true after MarkHandled")
-	}
-}
-
 // TestCategoryRepo_SortKeyRoundTrip pins that the new ordering column survives a
 // save/load cycle on both engines.
 func TestCategoryRepo_SortKeyRoundTrip(t *testing.T) {

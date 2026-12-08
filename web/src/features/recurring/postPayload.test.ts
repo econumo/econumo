@@ -1,7 +1,7 @@
 import type { AccountDto } from '@/api/dto/account'
 import type { RecurringDto } from '@/api/dto/recurring'
 import { fixtureAccounts } from '@/test/fixtures'
-import { recurringPostPayload } from './postPayload'
+import { dialogPostPayload, recurringPostPayload } from './postPayload'
 
 const accounts = fixtureAccounts as unknown as AccountDto[]
 // doubling is enough to tell a converted leg from a passed-through one
@@ -69,11 +69,36 @@ it('posts an overdue template with today\'s date, not its missed scheduled date'
   }
 })
 
-it('mints a fresh transaction id rather than reusing the template id', () => {
+it('sends no id: the server mints the transaction id', () => {
   const first = recurringPostPayload(template(), accounts, exchangeFn)
-  const second = recurringPostPayload(template(), accounts, exchangeFn)
-  expect(first.id).not.toBe('r1')
-  expect(first.id).not.toBe(second.id)
+  expect('id' in first).toBe(false)
+})
+
+it('names the occurrence shown as expectedNextPaymentAt, apart from the posting date', () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date(2026, 7, 20, 14, 30, 45))
+  try {
+    const payload = recurringPostPayload(template({ nextPaymentAt: '2026-06-15 00:00:00' }), accounts, exchangeFn)
+    expect(payload.expectedNextPaymentAt).toBe('2026-06-15 00:00:00')
+    expect(payload.date).toBe('2026-08-20 14:30:45')
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('the dialog post drops the form id and names the occurrence it was opened for', () => {
+  const form = {
+    id: 'local-form-id', type: 'expense' as const, accountId: 'a1', accountRecipientId: null, amount: '7',
+    amountRecipient: null, categoryId: 'cat-food', description: 'edited', payeeId: null, tagId: null,
+    labelIds: [], date: '2026-08-21 09:00:00',
+  }
+  const payload = dialogPostPayload(form, template({ nextPaymentAt: '2026-08-02 00:00:00' }))
+  expect('id' in payload).toBe(false)
+  expect(payload).toEqual({
+    recurringId: 'r1', expectedNextPaymentAt: '2026-08-02 00:00:00', type: 'expense', accountId: 'a1',
+    accountRecipientId: null, amount: '7', amountRecipient: null, categoryId: 'cat-food', description: 'edited',
+    payeeId: null, tagId: null, labelIds: [], date: '2026-08-21 09:00:00',
+  })
 })
 
 it('mirrors the amount on a same-currency transfer and drops classifications', () => {

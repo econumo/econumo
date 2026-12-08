@@ -18,6 +18,9 @@ func RegisterAPI(h *Handlers, authn middleware.TokenAuthenticator) router.Regist
 		mux.Handle("POST /api/v1/notification/confirm-channel-link", auth(h.ConfirmChannelLink))
 		mux.Handle("POST /api/v1/notification/cancel-channel-link", auth(h.CancelChannelLink))
 		mux.Handle("POST /api/v1/notification/disconnect-channel", auth(h.DisconnectChannel))
+		mux.Handle("POST /api/v1/notification/add-channel-device", auth(h.AddChannelDevice))
+		mux.Handle("POST /api/v1/notification/remove-channel-device", auth(h.RemoveChannelDevice))
+		mux.Handle("POST /api/v1/notification/send-test-notification", auth(h.SendTestNotification))
 		mux.Handle("GET /api/v1/notification/get-notification-list", auth(h.GetNotificationList))
 		mux.Handle("POST /api/v1/notification/dismiss-notification", auth(h.DismissNotification))
 	}

@@ -23,7 +23,8 @@ it('on a phone it opens the picker sheet, with no search, and a pick closes it',
   mockPhone(true)
   const user = userEvent.setup()
   const { onValueChange } = renderSelect()
-  const trigger = screen.getByRole('button', { name: 'Schedule' })
+  // the visible choice is part of the name: an aria-label alone would hide it
+  const trigger = screen.getByRole('button', { name: 'Schedule, Monthly' })
   expect(trigger).toHaveTextContent('Monthly')
   await user.click(trigger)
   const sheet = await screen.findByRole('dialog', { name: 'Schedule' })
@@ -45,7 +46,7 @@ it('on a phone ↓ and Enter pick from the sheet without a search', async () => 
   mockPhone(true)
   const user = userEvent.setup()
   const { onValueChange } = renderSelect()
-  await user.click(screen.getByRole('button', { name: 'Schedule' }))
+  await user.click(screen.getByRole('button', { name: 'Schedule, Monthly' }))
   await screen.findByRole('dialog', { name: 'Schedule' })
   await user.keyboard('{ArrowDown}{Enter}')
   expect(onValueChange).toHaveBeenCalledWith('weekly')
@@ -58,9 +59,27 @@ it('on a phone Enter right after opening keeps the current choice', async () => 
   const user = userEvent.setup()
   const onValueChange = vi.fn()
   render(<OptionSelect aria-label="Schedule" title="Schedule" value="weekly" onValueChange={onValueChange} options={OPTIONS} />)
-  await user.click(screen.getByRole('button', { name: 'Schedule' }))
+  await user.click(screen.getByRole('button', { name: 'Schedule, Weekly' }))
   await screen.findByRole('dialog', { name: 'Schedule' })
   await user.keyboard('{Enter}')
   expect(onValueChange).toHaveBeenCalledWith('weekly')
   expect(onValueChange).not.toHaveBeenCalledWith('monthly')
+})
+
+it('on a phone the trigger is named by its label alone while nothing is chosen', () => {
+  mockPhone(true)
+  render(<OptionSelect aria-label="Schedule" title="Schedule" value="" onValueChange={vi.fn()} options={OPTIONS} />)
+  expect(screen.getByRole('button', { name: 'Schedule' })).toBeInTheDocument()
+})
+
+it('a controlled open state opens the picker on both layouts', async () => {
+  for (const phone of [true, false]) {
+    mockPhone(phone)
+    const onOpenChange = vi.fn()
+    const { unmount } = render(
+      <OptionSelect aria-label="Schedule" title="Schedule" value="monthly" onValueChange={vi.fn()} options={OPTIONS} open onOpenChange={onOpenChange} />,
+    )
+    expect(await screen.findByRole(phone ? 'dialog' : 'listbox')).toBeInTheDocument()
+    unmount()
+  }
 })

@@ -57,6 +57,9 @@ interface ResponsiveDialogProps {
    *  `split` is a wide, fixed-height frame whose children lay out their own
    *  panes, scrolling and actions (no header row, padding or footer of its own) */
   size?: 'default' | 'wide' | 'large' | 'column' | 'split'
+  /** desktop `default`/`wide`: at most as tall as the viewport, the body scrolling
+   *  between the header and the footer, so a tall form keeps its actions on a short screen */
+  scrollBody?: boolean
   /** phone sheet: the top stays where it opened and the keyboard moves only
    *  the bottom edge (pickers, whose list scrolls between the two) */
   anchorTop?: boolean
@@ -71,7 +74,7 @@ interface ResponsiveDialogProps {
   onCloseAutoFocus?: (e: Event) => void
 }
 
-export function ResponsiveDialog({ open, onOpenChange, title, titleIcon, headerAction, subheader, description, children, dismissible = true, caps = false, hideHeader = false, showClose = false, fullScreen = false, footer, onCloseAutoFocus, initialFocus, noFieldFocus = false, size = 'default', anchorTop = false }: ResponsiveDialogProps) {
+export function ResponsiveDialog({ open, onOpenChange, title, titleIcon, headerAction, subheader, description, children, dismissible = true, caps = false, hideHeader = false, showClose = false, fullScreen = false, footer, onCloseAutoFocus, initialFocus, noFieldFocus = false, size = 'default', anchorTop = false, scrollBody = false }: ResponsiveDialogProps) {
   // full-screen / bottom-sheet layouts kick in only below sm (640px); at 640px
   // and up dialogs stay centred like on desktop
   const isMobile = useIsPhone()
@@ -354,6 +357,7 @@ export function ResponsiveDialog({ open, onOpenChange, title, titleIcon, headerA
   // both page-sized: a flex column whose body scrolls; overflow-hidden keeps
   // the header block inside the rounded corners (focus rings live in the body)
   const large = size === 'large' || size === 'column'
+  const capped = scrollBody && !large
   const largeWidth = size === 'column' ? 'w-[min(90vw,52rem)] max-w-[min(90vw,52rem)] sm:max-w-[min(90vw,52rem)]' : 'w-[90vw] max-w-[90vw] sm:max-w-[90vw]'
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -365,7 +369,9 @@ export function ResponsiveDialog({ open, onOpenChange, title, titleIcon, headerA
         className={
           large
             ? `flex h-[90vh] max-h-[90vh] ${largeWidth} flex-col gap-0 overflow-hidden p-0`
-            : `grid-cols-[minmax(0,1fr)] ${size === 'wide' ? 'sm:max-w-2xl' : ''}`
+            : capped
+              ? `flex max-h-[calc(100dvh-2rem)] flex-col ${size === 'wide' ? 'sm:max-w-2xl' : ''}`
+              : `grid-cols-[minmax(0,1fr)] ${size === 'wide' ? 'sm:max-w-2xl' : ''}`
         }
         onInteractOutside={onInteractOutside}
         onEscapeKeyDown={onEscapeKeyDown}
@@ -391,6 +397,11 @@ export function ResponsiveDialog({ open, onOpenChange, title, titleIcon, headerA
           // a reserved scrollbar gutter keeps the body's width, and so its
           // columns, the same whether or not the content scrolls
           <div data-slot="dialog-body" className={`min-h-0 flex-1 overflow-y-auto px-6 pb-6 ${subheader ? 'pt-4 [scrollbar-gutter:stable]' : 'pt-1'}`}>
+            {children}
+          </div>
+        ) : capped ? (
+          // the negative margins let the scroll box reach the dialog's padding, so focus rings stay unclipped
+          <div data-slot="dialog-body" className="-mx-4 -my-1 min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-1">
             {children}
           </div>
         ) : (

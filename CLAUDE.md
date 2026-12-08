@@ -113,7 +113,7 @@ internal/
     repo/                repository implementation (engine-adapter pattern)
     api/                 HTTP handlers + routes.go (RegisterAPI)
     mcp/                 MCP tools (ten features)
-  infra/                 storage (sqlc, migrations), operation, idempotency, auth, clock, ai,
+  infra/                 storage (sqlc, migrations), idempotency, auth, clock, ai,
                          mailer, i18n, ratelimit, oidc, instance, txrevision, txorder, handoff, telegram
   web/                   HTTP edge infra: middleware, router, httpx (envelope), endpoint, spa,
                          apidoc, mcp
@@ -221,12 +221,16 @@ components with `pnpm dlx shadcn add`. Lint is oxlint, tests are vitest.
   `2026-11-01-onboarding-day-0-design.md`): steps `import`, `categories`, `accounts`, `plan`,
   then client-side `home_screen` and `connect`. The client is thin: each of
   `save-categories`, `save-accounts`, `save-plan`, `finish-import` is ONE server write in one
-  transaction (user row lock, then the operation-id claim), idempotent on its `id`. Progress
+  transaction (user row lock, then the step-done check), idempotent through the `Idempotency-Key`
+  (a done step answers 200 with its mappings; no body id). Progress
   is the `onboarding` user option; `completed` is terminal and written only by
   `complete-onboarding`. Onboarding never creates debts.
 - **CSV import** (`web/src/features/csvImport`, spec `2026-11-16-csv-import-wizard-design.md`):
   the step wizard behind Getting started's Import step and Settings → Data; `prepareRows` builds
-  both the preview and the upload.
+  both the preview and the upload. With AI on it also reads a PDF, photo or text statement
+  (spec `2026-12-01-statement-file-import-design.md`) after a per-file consent dialog. The
+  mapping also takes `categoryId`, `payeeId`, `tagId` and `labelIds` keys, which carry
+  `classify-rows`' answers into the upload.
 - **Analytics** (`web/src/lib/analytics.ts`, the only file naming the vendor): identified
   only (nothing is sent without a session), hashed user id, synthetic `$host` so a
   self-hosted hostname never appears in a payload. Sent only by official builds: CI's publish
@@ -311,12 +315,14 @@ the quick-start subset. Non-obvious points:
   all-or-nothing. Apple's key is a file path (`_PRIVATE_KEY_FILE`).
   `ECONUMO_OIDC_TRUST_EMAIL` treats the custom issuer's email as verified. See
   `docs/oidc-setup.md`.
-- `ECONUMO_NOTIFY_URL`: the installation's one external notification channel, a
-  shoutrrr-style URL; only `telegram://<bot-token>@telegram` is built (no `chats`: users link
-  their own chat in Settings), any other scheme fails boot; unset = Inbox only. Telegram is
-  polling only (a bot with a webhook answers 409 and linking becomes unavailable), private
-  chats only; one worker per database under a 2-minute lease, released on shutdown; every
-  account is re-checked each `ECONUMO_NOTIFY_CHECK_INTERVAL` (default `1h`, 1m to 1h: the narrowest range is one hour). Guide `docs/telegram-setup.md`.
+- `ECONUMO_NOTIFY_TELEGRAM_TOKEN` (BotFather token) and `ECONUMO_NOTIFY_WEBPUSH_KEY` (VAPID
+  private key from `econumo notify:webpush-key`; needs an `https://` `ECONUMO_URL` origin,
+  ignored in desktop mode) switch the external channels on, independently; both unset = Inbox
+  only. A non-empty `ECONUMO_NOTIFY_URL` fails boot (replaced). Guide `docs/webpush-setup.md`.
+  Telegram is polling only (a bot with a webhook answers 409 and linking becomes unavailable),
+  private chats only; one worker per database under a 2-minute lease, released on shutdown;
+  every account is re-checked each `ECONUMO_NOTIFY_CHECK_INTERVAL` (default `1h`, 1m to 1h: the
+  narrowest range is one hour). Guide `docs/telegram-setup.md`.
 - `MAILER_DSN`: empty = console transport (stdout); `resend://<key>`, `smtp://` (STARTTLS
   required), `smtps://`. Parse errors never echo the DSN.
 - `ECONUMO_AI_DSN`: `openrouter://<key>@host` or `econumo://`
@@ -418,8 +424,11 @@ global app and prints its secret once. CLI-created users never get a trial.
   request's own DB transaction. A replay answers HTTP 409 with `common.operation_locked` and
   an additive `resourceId`. A non-2xx releases the key unless the handler pinned it
   (`reqctx.PinIdempotency`: create/update/delete-transaction, `set-limit`, accept-suggestion,
-  `create-account`).
-  Absent key = no guard (MCP, other clients).
+  create-account/category/label/payee/tag/currency/recurring, post-recurring, create-comment).
+  Those creates ignore a body `id` (the server mints it) and record the new id for the replay's
+  `resourceId` (create-budget, clone-budget, folder, envelope and import-rule creates still take
+  an entity id from the body); onboarding steps, CSV import chunks and other
+  writes with no resource replay without one. Absent key = no guard (MCP, other clients).
 - **Errors** are rendered in the caller's language when they carry a catalogue code
   (`internal/shared/errs/codes.go`); code-less errors keep literal English.
 - Responses are gzipped (`middleware.Compress`) except small or already-compressed bodies.
@@ -511,7 +520,8 @@ clean them up.
 - **Category type matches transaction type** (`transaction.category_type_mismatch`), except
   on an update keeping the stored category and type.
 - **Recurring** templates advance with month-end clamping from a persisted scheduled day;
-  posting is manual and idempotent on the client transaction id.
+  posting is manual, guarded by `Idempotency-Key` and by the optional `expectedNextPaymentAt`
+  occurrence check (`recurring.occurrence_moved`).
 
 ### Debts (`internal/debt`, `web/src/features/debts`)
 
@@ -550,29 +560,34 @@ Specs: `2026-11-13-debts-on-elements-design.md` (the current model),
 
 ### Low balance notifications (`internal/notification`, `internal/infra/telegram`)
 
-Spec `2026-12-04-low-balance-notifications-design.md`. Warns every user with WRITE access
-(the owner, or an accepted admin/user share: the transactions' write rule; read-only members
-are never told) when an account (not deleted, not in THAT user's hidden folders) cannot cover
-an upcoming payment (unposted recurring payments and transactions entered in advance). Each
+Spec `2026-12-04-low-balance-notifications-design.md`. Warns every user with WRITE access (the
+owner, or an accepted admin/user share: the transactions' write rule; read-only members are
+never told) when an account (not deleted, not in THAT user's hidden folders) cannot cover an
+upcoming payment (unposted recurring payments and transactions entered in advance). Each
 recipient has their own row, rule, range of hours (`notify_from`/`notify_to`, default 9-22),
-Inbox switch (`notify_inbox`: off hides the list only), timezone, dismissal and message;
-the look-ahead is fixed at 3 days; a share revoked or
-made read-only resolves that member's rows. A warning needs two checks at least 4 minutes
-apart; it lands in the Inbox "Low balance" section and, when linked, as at most one Telegram
-message (an ambiguous send is never retried). One external channel per installation, chosen
-by the operator (`ECONUMO_NOTIFY_URL`, Telegram only so far; the cloud will use web push, not
-Telegram). Notification copy is channel-neutral: a channel is named only in its own row and
-messages (the Telegram message links the Inbox only while that user's Inbox switch is on).
-Telegram linking is a 6-digit code and
-needs a session, not a PAT; credential reclaim and `user:deactivate` unlink it. Readonly
-users keep these settings and warnings.
+Inbox switch (`notify_inbox`: off hides the list only), timezone, dismissal and message; the
+look-ahead is fixed at 3 days; a share revoked or made read-only resolves that member's rows. A
+warning needs two checks at least 4 minutes apart; it lands in the Inbox "Low balance" section
+and goes to the user's external channels: several per installation, chosen independently per
+user (Inbox, Telegram, web push); every connected destination (the Telegram chat, each push
+device) gets at most one copy per warning (an ambiguous send is never retried). Web push is per
+device, offered once per browser profile on the cloud (spec
+`2026-12-06-web-push-notifications-design.md`, guide `docs/webpush-setup.md`); the push carries
+the full warning whatever the App lock (owner decision: "Always show a full message, accept the
+risk"); explicit sign-out removes this device's push, a revoked session reads "Signed out", and
+devices inactive for 90 days are deleted. Operators choose the channels
+(`ECONUMO_NOTIFY_TELEGRAM_TOKEN`, `ECONUMO_NOTIFY_WEBPUSH_KEY`). Notification copy is
+channel-neutral: a channel is named only in its own row and messages (the Telegram message links
+the Inbox only while that user's Inbox switch is on). Telegram linking is a 6-digit code and
+needs a session, not a PAT; credential reclaim and `user:deactivate` unlink it and delete push
+devices. Readonly users keep these settings and warnings.
 The floor is per account kind (`model.AccountKinds()`, spec `2026-12-07-account-kinds-design.md`):
 `none`/`checking` at minus the limit (0 unset), `credit_card` likewise but never warns without
 one, `savings` at 0; the account `type` field is retired (always 0).
 
 ### Transaction import (`internal/imports`)
 
-Spec `2026-08-15-transaction-import-design.md`. 33 routes under `/api/v1/import/`; no MCP
+Spec `2026-08-15-transaction-import-design.md`. 34 routes under `/api/v1/import/`; no MCP
 surface.
 
 - One `import_sources` row per user per provider. Apple Wallet is a push provider (scope
@@ -614,7 +629,9 @@ surface.
 Two kinds of call, each with its own model (`model=` chat, `decision_model=` decisions, via
 OpenRouter). **Chat** (completions): step 1 of the import job (rule suggestions and automatic
 category/payee assignment), `suggest-match-text`, the CSV import wizard's
-`suggest-import-columns`. **Decisions** (`/api/alpha/decisions`, one yes/no or pick-one answer
+`suggest-import-columns`, `read-statement` and `import/classify-rows` (rules plus AI
+category/payee for the rows of a file import; Auto-categorize also covers file imports, and the
+`ai` and `ai_suggest_fill` options gate it as they gate the import job). **Decisions** (`/api/alpha/decisions`, one yes/no or pick-one answer
 per question with a confidence): onboarding savings detection (one 0-1 yes/no probability per
 account, threshold 0.5), icon suggestions while typing plus the onboarding/import icon review
 (one choice per item over the 255-icon catalogue, described in `icons/descriptions.json`,
@@ -624,12 +641,17 @@ files in the top-level `prompts/`; reply schemas live in `internal/{imports,onbo
 and `internal/transaction/suggest_columns.go`.
 
 - **Data allowlist, every prompt**: category names and types; payee, tag, label, envelope and
-  account names; currency codes; language; timezone; a transaction's type and the bank's payee text;
+  account names; currency codes; language; timezone; a transaction's type and the bank's payee text (for file imports, the row's merchant text from
+  `classify-rows`, sanitized by `merchantText`: amounts, emails, dates and long digit runs removed);
   opaque per-request keys (`a1`, `c1`, `p1`); CSV column header names and browser-computed
   column types (accepted exception, decided 2026-11-27: with no header row, first-row cells may
   reach the AI when they read as neither dates nor numbers; the content check in
   `web/src/features/csvImport` catches the rest). NEVER amounts, balances, plans, dates, descriptions/memos, entity ids, user
-  names or emails.
+  names or emails. **One explicit exception, statement reading** (`transaction/read-statement`,
+  `internal/transaction/read_statement.go`): the WHOLE statement file (dates, amounts,
+  descriptions, holder names) goes to the AI, only after the user confirms the per-file consent
+  dialog, only while Import files is on, and only on `openrouter://`/`econumo://` (flag
+  `AI_STATEMENTS_ENABLED`). Nothing of it is stored or logged; failures are shown, not swallowed.
 - **Icons**: every new category, envelope and account starts on the placeholder
   `radio_button_unchecked` (catalogue entry 256, never an AI choice) in the API, MCP, CSV import
   and SPA. A category never gets an AI icon another non-archived category of the user shows
@@ -638,9 +660,9 @@ and `internal/transaction/suggest_columns.go`.
   `envelope`) avoid only the same budget's other envelopes (client `exclude`) and may share with
   categories; accounts may share icons (top pick). Spec `2026-11-29-distinct-ai-icons-design.md`.
 - **Import files switch**: the AI reading of imported files (the CSV wizard's
-  `suggest-import-columns` today, PDF statements later) runs only while
+  `suggest-import-columns` and `read-statement`) runs only while
   `AIFactsInfo.ImportFilesAIInactive()` is false: AI active and user option `ai_import_files`
-  (`update-ai-suggestions`, absent = on); off answers empty roles (`outcome=opted_out`).
+  (`update-ai-suggestions`, absent = on); off answers empty roles (`outcome=opted_out`; `read-statement` answers `statement_unavailable`).
 - **Icon switch and on-create icons** (spec `2026-11-30-ai-suggest-icons-design.md`): every
   icon request (typing suggestion, import review, new items) passes ONE gate,
   `onboarding.mayAskIcons`: decision model, AI active, user option `ai_suggest_icons`

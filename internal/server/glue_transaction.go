@@ -181,7 +181,6 @@ func (a *TransactionImportAccounts) CreateAccount(ctx context.Context, userID vo
 		return model.ImportAccount{}, err
 	}
 	res, err := a.svc.CreateAccount(ctx, userID, model.CreateAccountRequest{
-		Id:         vo.NewId().String(),
 		Name:       name,
 		CurrencyId: currencyID,
 		FolderId:   folderID,
@@ -236,7 +235,7 @@ func (c *TransactionImportCategories) CreateCategory(ctx context.Context, ownerI
 	}
 	icon := model.ImportCategoryIcon
 	res, err := c.svc.CreateCategory(ctx, ownerID, model.CreateCategoryRequest{
-		Id: vo.NewId().String(), Name: name, Type: typ, Icon: &icon,
+		Name: name, Type: typ, Icon: &icon,
 	})
 	if err != nil {
 		return model.ImportNamed{}, err
@@ -281,7 +280,7 @@ func (t *TransactionImportTags) TagsByOwner(ctx context.Context, ownerID vo.Id) 
 
 func (t *TransactionImportTags) CreateTag(ctx context.Context, ownerID vo.Id, name string) (model.ImportNamed, error) {
 	res, err := t.svc.CreateTag(ctx, ownerID, model.CreateTagRequest{
-		Id: vo.NewId().String(), Name: name,
+		Name: name,
 	})
 	if err != nil {
 		return model.ImportNamed{}, err
@@ -326,7 +325,7 @@ func (p *TransactionImportPayees) PayeesByOwner(ctx context.Context, ownerID vo.
 
 func (p *TransactionImportPayees) CreatePayee(ctx context.Context, ownerID vo.Id, name string) (model.ImportNamed, error) {
 	res, err := p.svc.CreatePayee(ctx, ownerID, model.CreatePayeeRequest{
-		Id: vo.NewId().String(), Name: name,
+		Name: name,
 	})
 	if err != nil {
 		return model.ImportNamed{}, err
@@ -374,7 +373,7 @@ func (l *TransactionImportLabels) LabelsByOwner(ctx context.Context, ownerID vo.
 // CreateCategory/CreatePayee/CreateTag return.
 func (l *TransactionImportLabels) CreateLabel(ctx context.Context, ownerID vo.Id, name string) (vo.Id, error) {
 	res, err := l.svc.CreateLabel(ctx, ownerID, model.CreateLabelRequest{
-		Id: vo.NewId().String(), Name: name,
+		Name: name,
 	})
 	if err != nil {
 		return vo.Id{}, err

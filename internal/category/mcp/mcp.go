@@ -9,7 +9,6 @@ import (
 	appcategory "github.com/econumo/econumo/internal/category"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/reqctx"
-	"github.com/econumo/econumo/internal/shared/vo"
 	webmcp "github.com/econumo/econumo/internal/web/mcp"
 )
 
@@ -78,7 +77,6 @@ func Register(read *appcategory.ReadService, write *appcategory.Service) webmcp.
 					return nil, model.CreateCategoryResult{}, err
 				}
 				res, err := write.CreateCategory(ctx, userID, model.CreateCategoryRequest{
-					Id:   vo.NewId().String(), // operation id, minted server-side for MCP
 					Name: in.Name,
 					Type: in.Type,
 					Icon: strPtr(in.Icon),

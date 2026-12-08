@@ -16,7 +16,6 @@ import (
 type Service struct {
 	repo     Repository
 	tx       port.TxRunner
-	ops      port.OperationGuard
 	clock    port.Clock
 	read     ReadModel
 	access   AccountAccess
@@ -45,9 +44,9 @@ func (s *Service) NamesByOwner(ctx context.Context, ownerID vo.Id) ([]string, er
 // NewService wires the label service. read is the own+shared label view (the
 // same ReadModel get-label-list uses); move-label and sort-label-list return
 // that full available list. access resolves shared-account ownership for
-// create-label-for-account. ops backs create-label's request-id idempotency.
-func NewService(repo Repository, tx port.TxRunner, ops port.OperationGuard, clock port.Clock, read ReadModel, access AccountAccess) *Service {
-	return &Service{repo: repo, tx: tx, ops: ops, clock: clock, read: read, access: access}
+// create-label-for-account.
+func NewService(repo Repository, tx port.TxRunner, clock port.Clock, read ReadModel, access AccountAccess) *Service {
+	return &Service{repo: repo, tx: tx, clock: clock, read: read, access: access}
 }
 
 // resolveAccountOwner returns the user a label created in the context of

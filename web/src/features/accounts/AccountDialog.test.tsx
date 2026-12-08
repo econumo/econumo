@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { http, HttpResponse } from 'msw'
@@ -10,7 +10,6 @@ import { AccountDialog } from './AccountDialog'
 import type { AccountDto } from '@/api/dto/account'
 import * as metrics from '@/lib/metrics'
 
-const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 
 function mockMatchMedia() {
   window.matchMedia = vi.fn().mockImplementation((q: string) => ({
@@ -40,7 +39,7 @@ beforeEach(() => {
   useUiStore.setState({ accountModal: null })
 })
 
-it('creates an account with a UUIDv7 op id and numeric balance; correction lands in the transactions cache', async () => {
+it('creates an account with no body id and a numeric balance; correction lands in the transactions cache', async () => {
   let body: Record<string, unknown> | undefined
   const createdAccount = { ...fixtureAccounts[0], id: 'a-created', name: 'New Wallet', balance: '25' }
   const correction = {
@@ -68,7 +67,7 @@ it('creates an account with a UUIDv7 op id and numeric balance; correction lands
   await user.click(screen.getByRole('button', { name: 'Add' }))
 
   await waitFor(() => expect(body).toBeDefined())
-  expect(body!.id).toMatch(UUID_V7)
+  expect(body).not.toHaveProperty('id')
   expect(body!.balance).toBe('25')
   expect(body!.folderId).toBe('f1')
   expect(body!.name).toBe('New Wallet')
@@ -476,30 +475,98 @@ describe('account type and limit', () => {
     expect(await screen.findByRole('combobox', { name: 'Type' })).toHaveTextContent('Not set')
     expect(screen.queryByLabelText('Credit limit')).toBeNull()
     expect(screen.queryByLabelText('Overdraft limit')).toBeNull()
-    expect(screen.getByText('Choose a type to tune low balance warnings for this account.')).toBeInTheDocument()
+    const noneHint = screen.getByText("You're warned when upcoming payments would leave the balance below 0.")
+    expect(screen.getByRole('combobox', { name: 'Type' })).toHaveAttribute('aria-describedby', noneHint.id)
 
     await pickKind(user, 'Savings')
     expect(screen.queryByLabelText('Credit limit')).toBeNull()
     expect(screen.queryByLabelText('Overdraft limit')).toBeNull()
-    expect(screen.getByText("You're warned when upcoming payments would take the balance below 0.")).toBeInTheDocument()
-    expect(screen.queryByText('Choose a type to tune low balance warnings for this account.')).toBeNull()
+    expect(screen.getByText("You're warned when upcoming payments would leave the balance below 0.")).toBeInTheDocument()
 
     await pickKind(user, 'Credit card')
-    expect(screen.queryByText("You're warned when upcoming payments would take the balance below 0.")).toBeNull()
+    expect(screen.queryByText("You're warned when upcoming payments would leave the balance below 0.")).toBeNull()
     const creditLimit = screen.getByLabelText('Credit limit')
     expect(creditLimit).toHaveAttribute('inputmode', 'decimal')
     expect(creditLimit).toHaveAttribute('placeholder', 'Optional')
-    const blankHint = screen.getByText('Without a credit limit, low balance warnings are off for this card.')
-    expect(creditLimit).toHaveAttribute('aria-describedby', blankHint.id)
-    expect(screen.getByText('USD')).toBeInTheDocument()
+    // no note under the field: its currency describes it
+    const currency = screen.getByText('USD')
+    expect(creditLimit).toHaveAttribute('aria-describedby', currency.id)
     await user.type(creditLimit, '2000')
-    expect(screen.queryByText('Without a credit limit, low balance warnings are off for this card.')).toBeNull()
-    expect(screen.getByText("You're warned when upcoming payments would take the balance past this limit.")).toBeInTheDocument()
 
     await pickKind(user, 'Checking')
-    expect(screen.getByLabelText('Overdraft limit')).toBeInTheDocument()
-    expect(screen.getByText("You're warned when upcoming payments would take the balance below minus this amount. Leave it empty to use 0.")).toBeInTheDocument()
+    expect(screen.getByLabelText('Overdraft limit')).toHaveAttribute('aria-describedby', currency.id)
     expect(screen.queryByLabelText('Credit limit')).toBeNull()
+  })
+
+  it('a click anywhere on the Type card opens the picker', async () => {
+    const user = userEvent.setup()
+    await renderReady([base])
+    await openNew()
+    const trigger = await screen.findByRole('combobox', { name: 'Type' })
+    const card = trigger.closest('.cursor-pointer') as HTMLElement
+    await user.click(card)
+    await user.click(await screen.findByRole('option', { name: 'Checking' }))
+    expect(screen.getByLabelText('Overdraft limit')).toBeInTheDocument()
+    // a mouse click on the trigger once must not stop the card from opening it later
+    await pickKind(user, 'Savings')
+    await user.click(screen.getByText('Type'))
+    expect(await screen.findByRole('option', { name: 'Credit card' })).toBeInTheDocument()
+  })
+
+  it('a stored limit the check would refuse is neither checked nor sent on a rename', async () => {
+    const user = userEvent.setup()
+    const big = card('100000000000')
+    await renderReady([big])
+    await openEdit(big)
+    const name = screen.getByLabelText('Name')
+    await user.clear(name)
+    await user.type(name, 'Visa Gold')
+    await user.click(screen.getByRole('button', { name: 'Update' }))
+    await waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).toMatchObject({ name: 'Visa Gold' })
+    expect(bodies[0]).not.toHaveProperty('negativeLimit')
+    expect(bodies[0]).not.toHaveProperty('kind')
+    expect(screen.queryByText('Enter an amount below 100,000,000,000.')).toBeNull()
+  })
+
+  it('a stored limit carries over to another kind that takes one, unchecked and unsent', async () => {
+    const user = userEvent.setup()
+    const big = card('100000000000')
+    await renderReady([big])
+    await openEdit(big)
+    await pickKind(user, 'Checking')
+    expect(screen.getByLabelText('Overdraft limit')).toHaveValue('100000000000')
+    await user.click(screen.getByRole('button', { name: 'Update' }))
+    await waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).toMatchObject({ kind: 'checking' })
+    expect(bodies[0]).not.toHaveProperty('negativeLimit')
+    expect(screen.queryByText('Enter an amount below 100,000,000,000.')).toBeNull()
+  })
+
+  it('on a phone a click-only pick in the sheet selects and leaves the sheet closed', async () => {
+    window.matchMedia = vi.fn().mockImplementation((q: string) => ({
+      matches: true, media: q, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }))
+    const user = userEvent.setup()
+    await renderReady([base])
+    await openNew()
+    await user.click(await screen.findByRole('button', { name: 'Type, Not set' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Type' })
+    // assistive tech may activate a row with a click alone, no pointer-down first
+    fireEvent.click(within(sheet).getByRole('option', { name: 'Checking' }))
+    expect(await screen.findByRole('button', { name: 'Type, Checking' })).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Type' })).toBeNull())
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(screen.queryByRole('dialog', { name: 'Type' })).toBeNull()
+  })
+
+  it('on a phone the Type button is named with its choice', async () => {
+    window.matchMedia = vi.fn().mockImplementation((q: string) => ({
+      matches: true, media: q, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }))
+    await renderReady([base])
+    await openNew()
+    expect(await screen.findByRole('button', { name: 'Type, Not set' })).toHaveTextContent('Not set')
   })
 
   it('creates a credit card with its limit', async () => {
@@ -558,14 +625,21 @@ describe('account type and limit', () => {
     expect(kindEvents()).toHaveLength(0)
   })
 
-  it.each(['-5', '1-5', '0.000000009', '100000000000', 'abc'])('refuses the limit %s and posts nothing', async (limit) => {
+  it.each([
+    ['-5', 'Enter a number of zero or more, like 2000.'],
+    ['1-5', 'Enter a number of zero or more, like 2000.'],
+    ['abc', 'Enter a number of zero or more, like 2000.'],
+    ['0.000000009', 'Use at most 8 decimal places.'],
+    ['100000000000', 'Enter an amount below 100,000,000,000.'],
+  ])('refuses the limit %s with "%s" and posts nothing', async (limit, message) => {
     const user = userEvent.setup()
     await createCard(user, limit)
-    const error = await screen.findByText('Enter a number of zero or more, like 2000.')
+    const error = await screen.findByText(message)
     const field = screen.getByLabelText('Credit limit')
     expect(field).toHaveAttribute('aria-invalid', 'true')
-    expect(field).toHaveAttribute('aria-describedby', error.id)
-    expect(screen.queryByText("You're warned when upcoming payments would take the balance past this limit.")).toBeNull()
+    expect(field).toHaveAttribute('aria-describedby', `${error.id} ${screen.getByText('USD').id}`)
+    // the rejected submit hands focus to the field, so its error is read out
+    await waitFor(() => expect(document.activeElement).toBe(document.getElementById('account-limit')))
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(bodies).toHaveLength(0)
   })

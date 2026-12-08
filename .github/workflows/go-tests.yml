@@ -155,6 +155,8 @@ jobs:
             # pgsql adapters + generated pgsql queries are exercised, not just the
             # sqlite-vs-pgsql parity catalogue.
             - name: Repo suite on PostgreSQL
+              env:
+                  GOFLAGS: -v
               run: make test-repo-pgsql
 
     # UPGRADE: upgrades databases written by the published release binaries

@@ -6,6 +6,8 @@
 package apiparity
 
 import (
+	"encoding/json"
+	"fmt"
 	"net/url"
 	"testing"
 )
@@ -29,8 +31,9 @@ type Call struct {
 
 	// Auth selects which seeded user's token to attach: "owner", "guest",
 	// "readonly" (the lapsed-trial user), "ingest" (the owner's ingest-scoped
-	// PAT), "read" (the owner's read-scoped OAuth token), or "" (public/no
-	// token).
+	// PAT), "read" (the owner's read-scoped OAuth token), "" (public/no
+	// token), and in a WithWebPush harness "owner2" (the owner's second
+	// session) or "pat" (the owner's full-scope PAT).
 	Auth string
 
 	Body any // JSON-marshalled when non-nil
@@ -60,9 +63,49 @@ type Call struct {
 	// for an id the response nests deeper than data.item.id.
 	CapturePath string
 
+	// IdempotencyKey is sent as the Idempotency-Key header; empty sends none.
+	IdempotencyKey string
+	// ExpectStatus, when non-zero, replaces the default status check (2xx, or
+	// non-2xx for an "err:" label) with an exact one.
+	ExpectStatus int
+	// ExpectResourceID and ExpectNoResourceID assert the raw response's
+	// resourceId (a replay answer's additive field) before ids are normalised.
+	ExpectResourceID   *string
+	ExpectNoResourceID bool
+
 	// Setup, when set, runs against the harness right before the request: for
 	// state no API call can create (a Telegram pairing the bot would make).
 	Setup func(t *testing.T, h *Harness)
+}
+
+// expectationFailures lists every unmet Expect* field against a raw response.
+func (c Call) expectationFailures(status int, body []byte) []string {
+	var out []string
+	if c.ExpectStatus != 0 && status != c.ExpectStatus {
+		out = append(out, fmt.Sprintf("status %d, want %d", status, c.ExpectStatus))
+	}
+	if c.ExpectResourceID == nil && !c.ExpectNoResourceID {
+		return out
+	}
+	var env struct {
+		ResourceID *string `json:"resourceId"`
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(body, &raw); err != nil {
+		return append(out, fmt.Sprintf("body is not a JSON object: %v", err))
+	}
+	_ = json.Unmarshal(body, &env)
+	if c.ExpectResourceID != nil && (env.ResourceID == nil || *env.ResourceID != *c.ExpectResourceID) {
+		got := "<absent>"
+		if env.ResourceID != nil {
+			got = *env.ResourceID
+		}
+		out = append(out, fmt.Sprintf("resourceId %s, want %s", got, *c.ExpectResourceID))
+	}
+	if _, present := raw["resourceId"]; c.ExpectNoResourceID && present {
+		out = append(out, fmt.Sprintf("resourceId %s, want none", raw["resourceId"]))
+	}
+	return out
 }
 
 // Scenario returns the ordered list of calls to replay. Calls is a func (not a
@@ -73,14 +116,20 @@ type Scenario struct {
 	Calls func() []Call
 	// Telegram runs the scenario with a fake Telegram bot (WithTelegram).
 	Telegram bool
+	// WebPush runs the scenario with web push offered (WithWebPush).
+	WebPush bool
 }
 
 // HarnessOptions are the NewHarness options this scenario needs.
 func (s Scenario) HarnessOptions() []HarnessOption {
+	var opts []HarnessOption
 	if s.Telegram {
-		return []HarnessOption{WithTelegram()}
+		opts = append(opts, WithTelegram())
 	}
-	return nil
+	if s.WebPush {
+		opts = append(opts, WithWebPush())
+	}
+	return opts
 }
 
 var catalogue []Scenario

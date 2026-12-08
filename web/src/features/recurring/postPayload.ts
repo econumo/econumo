@@ -1,6 +1,7 @@
-import { v7 as uuidv7 } from 'uuid'
 import type { AccountDto } from '@/api/dto/account'
 import type { PostRecurringPayload, RecurringDto } from '@/api/dto/recurring'
+import type { CreateTransactionDto } from '@/api/dto/transaction'
+import { transactionBody } from '@/api/transaction'
 import { formatDateTime } from '@/lib/datetime'
 import { normalize } from '@/lib/decimal'
 
@@ -28,8 +29,8 @@ export function recurringPostPayload(
     isTransfer && from && to && from.currency.id !== to.currency.id ? exchangeFn(from.currency.id, to.currency.id, amount) : amount
 
   return {
-    id: uuidv7(),
     recurringId: recurring.id,
+    expectedNextPaymentAt: recurring.nextPaymentAt,
     type: recurring.type,
     accountId: recurring.accountId,
     accountRecipientId: isTransfer ? recurring.accountRecipientId : null,
@@ -47,4 +48,10 @@ export function recurringPostPayload(
     // missed one they are only catching up on today.
     date: formatDateTime(new Date()),
   }
+}
+
+// The dialog's post: the edited form, under the occurrence the dialog was opened
+// for. The form's local id never reaches the wire; the server mints the row's id.
+export function dialogPostPayload(form: CreateTransactionDto, recurring: RecurringDto): PostRecurringPayload {
+  return { ...transactionBody(form), recurringId: recurring.id, expectedNextPaymentAt: recurring.nextPaymentAt }
 }

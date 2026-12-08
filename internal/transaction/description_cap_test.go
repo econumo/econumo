@@ -22,7 +22,7 @@ func TestDescriptionCap_CreateRefusesLongerNote(t *testing.T) {
 	h := newHandEditFixture(t)
 	long := strings.Repeat("я", model.DescriptionMaxRunes+1)
 	_, err := h.svc.CreateTransaction(context.Background(), h.uid, model.CreateTransactionRequest{
-		Id: vo.NewId().String(), Type: "expense", Amount: vo.NewFlexString("1"), AccountId: h.account,
+		Type: "expense", Amount: vo.NewFlexString("1"), AccountId: h.account,
 		Date: "2024-04-01 00:00:00", Description: &long,
 	})
 	requireTooLong(t, err)

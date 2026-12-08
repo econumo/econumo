@@ -13,7 +13,6 @@ import (
 	connectionrepo "github.com/econumo/econumo/internal/connection/repo"
 	currencyrepo "github.com/econumo/econumo/internal/currency/repo"
 	"github.com/econumo/econumo/internal/infra/clock"
-	operationrepo "github.com/econumo/econumo/internal/infra/operation"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/server"
 	"github.com/econumo/econumo/internal/shared/errs"
@@ -34,9 +33,8 @@ func newAccessSvc(t *testing.T, db *dbtest.DB) *appaccount.Service {
 	curLookup := currencyrepo.New(db.Engine, txm)
 	accCur := server.NewAccountCurrencyLookup(curLookup)
 	accUser := server.NewUserOwnerLookup(userrepo.NewRepo(db.Engine, txm))
-	opGuard := operationrepo.NewGuard(db.Engine, txm)
 	connections := connectionrepo.NewAccountAccessResolver(connectionrepo.NewRepo(db.Engine, txm))
-	return appaccount.NewService(repo, folderRepo, accessRepo, accCur, accUser, connections, txm, opGuard, clock.New())
+	return appaccount.NewService(repo, folderRepo, accessRepo, accCur, accUser, connections, txm, clock.New())
 }
 
 const (

@@ -163,16 +163,27 @@ func TestCreateLabel_NoToken_401(t *testing.T) {
 	}
 }
 
-func TestCreateLabel_DuplicateId_Idempotency_400(t *testing.T) {
+func TestCreateLabel_BodyIdIgnored(t *testing.T) {
 	h := newHarness(t)
 	token := h.issueToken(t)
-
-	if st, env := h.do(t, http.MethodPost, "/api/v1/label/create-label", token, createReq(labelID1, "#first")); st != http.StatusOK {
-		t.Fatalf("first create status = %d; body: %s", st, env.raw)
+	created := func(env envelope) string {
+		return mustUnmarshal[struct {
+			Item struct {
+				Id string `json:"id"`
+			} `json:"item"`
+		}](t, env.Data).Item.Id
 	}
-	status, env := h.do(t, http.MethodPost, "/api/v1/label/create-label", token, createReq(labelID1, "#other"))
-	if status != http.StatusBadRequest {
-		t.Fatalf("duplicate-id create status = %d, want 400; body: %s", status, env.raw)
+	st, first := h.do(t, http.MethodPost, "/api/v1/label/create-label", token, createReq(labelID1, "#first"))
+	if st != http.StatusOK {
+		t.Fatalf("first create = %d; body: %s", st, first.raw)
+	}
+	st, second := h.do(t, http.MethodPost, "/api/v1/label/create-label", token, createReq(labelID1, "#other"))
+	if st != http.StatusOK {
+		t.Fatalf("second create with the same body id = %d, want 200; body: %s", st, second.raw)
+	}
+	a, b := created(first), created(second)
+	if a == b || a == labelID1 || b == labelID1 {
+		t.Fatalf("ids = %s, %s; want two fresh ids, neither the body id %s", a, b, labelID1)
 	}
 }
 

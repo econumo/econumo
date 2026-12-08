@@ -23,7 +23,6 @@ import (
 	connectionrepo "github.com/econumo/econumo/internal/connection/repo"
 	currencyrepo "github.com/econumo/econumo/internal/currency/repo"
 	"github.com/econumo/econumo/internal/infra/clock"
-	operationrepo "github.com/econumo/econumo/internal/infra/operation"
 	applabel "github.com/econumo/econumo/internal/label"
 	labelrepo "github.com/econumo/econumo/internal/label/repo"
 	apppayee "github.com/econumo/econumo/internal/payee"
@@ -100,7 +99,7 @@ func newHarness(t *testing.T) *harness {
 		accountrepo.NewAccessRepo("sqlite", txm),
 		server.NewAccountCurrencyLookup(curLookup), server.NewUserOwnerLookup(userrepo.NewRepo("sqlite", txm)),
 		connectionrepo.NewAccountAccessResolver(connectionrepo.NewRepo("sqlite", txm)),
-		txm, operationrepo.NewGuard("sqlite", txm), clock.New(),
+		txm, clock.New(),
 	)
 	accountAccessResolver := connectionrepo.NewAccountAccessResolver(connectionrepo.NewRepo("sqlite", txm))
 	txRepo := transactionrepo.NewRepo("sqlite", txm)
@@ -108,11 +107,11 @@ func newHarness(t *testing.T) *harness {
 	tgRepo := tagrepo.NewRepo("sqlite", txm)
 	pyRepo := payeerepo.NewRepo("sqlite", txm)
 	labelRepo := labelrepo.NewRepo("sqlite", txm)
-	labelSvc := applabel.NewService(labelRepo, txm, operationrepo.NewGuard("sqlite", txm), clock.New(), labelrepo.NewReadRepo("sqlite", txm), connectionrepo.NewAccountAccessResolver(connectionrepo.NewRepo("sqlite", txm)))
+	labelSvc := applabel.NewService(labelRepo, txm, clock.New(), labelrepo.NewReadRepo("sqlite", txm), connectionrepo.NewAccountAccessResolver(connectionrepo.NewRepo("sqlite", txm)))
 	txExport := transactionrepo.NewExportLookup(txRepo, server.NewTransactionCategoryNameLookup(catRepo), server.NewTransactionTagNameLookup(tgRepo), server.NewTransactionPayeeNameLookup(pyRepo), server.NewTransactionLabelNameLookup(labelRepo))
-	catSvc := appcategory.NewService(catRepo, txm, catRepo, clock.New(), categoryrepo.NewReadRepo("sqlite", txm), connectionrepo.NewAccountAccessResolver(connectionrepo.NewRepo("sqlite", txm)), wiring.BudgetMerger("sqlite", txm, clock.New()))
-	tgSvc := apptag.NewService(tgRepo, txm, operationrepo.NewGuard("sqlite", txm), clock.New(), tagrepo.NewReadRepo("sqlite", txm), connectionrepo.NewAccountAccessResolver(connectionrepo.NewRepo("sqlite", txm)), wiring.BudgetMerger("sqlite", txm, clock.New()))
-	pySvc := apppayee.NewService(pyRepo, txm, operationrepo.NewGuard("sqlite", txm), clock.New(), payeerepo.NewReadRepo("sqlite", txm), connectionrepo.NewAccountAccessResolver(connectionrepo.NewRepo("sqlite", txm)))
+	catSvc := appcategory.NewService(catRepo, txm, clock.New(), categoryrepo.NewReadRepo("sqlite", txm), connectionrepo.NewAccountAccessResolver(connectionrepo.NewRepo("sqlite", txm)), wiring.BudgetMerger("sqlite", txm, clock.New()))
+	tgSvc := apptag.NewService(tgRepo, txm, clock.New(), tagrepo.NewReadRepo("sqlite", txm), connectionrepo.NewAccountAccessResolver(connectionrepo.NewRepo("sqlite", txm)), wiring.BudgetMerger("sqlite", txm, clock.New()))
+	pySvc := apppayee.NewService(pyRepo, txm, clock.New(), payeerepo.NewReadRepo("sqlite", txm), connectionrepo.NewAccountAccessResolver(connectionrepo.NewRepo("sqlite", txm)))
 	txImportAccounts := server.NewTransactionImportAccounts(
 		accountSvc, accountrepo.NewRepo("sqlite", txm), accountrepo.NewFolderRepo("sqlite", txm), curLookup, "USD",
 	)
@@ -124,7 +123,6 @@ func newHarness(t *testing.T) *harness {
 		txImportAccounts, connectionrepo.NewAccountAccessResolver(connectionrepo.NewRepo("sqlite", txm)),
 		txImportCategories, txImportPayees, txImportTags, txImportLabels, txRepo,
 	)
-	opGuard := operationrepo.NewGuard("sqlite", txm)
 	clk := clock.New()
 	labelOwnership := server.NewTransactionLabelOwnership(labelRepo)
 	transactionSvc := apptransaction.NewService(
@@ -132,11 +130,11 @@ func newHarness(t *testing.T) *harness {
 		accountAccessResolver,
 		accountSvc,
 		server.NewUserOwnerLookup(userrepo.NewRepo("sqlite", txm)), txExport, txImport, labelOwnership,
-		server.NewTransactionAccountZeroer(accountSvc), txm, opGuard, clk,
+		server.NewTransactionAccountZeroer(accountSvc), txm, clk,
 	)
 
 	recurringRepo := recurringrepo.NewRepo("sqlite", txm)
-	recurringSvc := apprecurring.NewService(recurringRepo, accountSvc, accountAccessResolver, accountSvc, transactionSvc, labelOwnership, txImportCategories, txm, opGuard, clk)
+	recurringSvc := apprecurring.NewService(recurringRepo, accountSvc, accountAccessResolver, accountSvc, transactionSvc, labelOwnership, txImportCategories, txm, clk)
 	handlers := handlerrecurring.NewHandlers(recurringSvc)
 
 	cfg := config.Config{CORSAllowedOrigins: []string{"*"}}

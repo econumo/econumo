@@ -19,6 +19,8 @@ import {
   useUpdateNotificationSettings,
 } from './queries'
 import { ChannelsSection } from './ChannelsSection'
+import { PushPromptCard } from './PushPromptCard'
+import { usePushHealth } from './push/usePushHealth'
 
 const rowClass = 'flex items-center justify-between gap-4 rounded-lg bg-econumo-card px-4 py-3.5'
 const groupClass = 'px-1 pb-1 pt-4 text-xs font-medium uppercase text-muted-foreground'
@@ -52,6 +54,7 @@ export function NotificationsPage() {
   const offline = useUnavailableOffline(settingsQuery)
   const update = useUpdateNotificationSettings()
   const data = settingsQuery.data
+  usePushHealth()
 
   // built from the newest values, not this render's: a quick second change must not undo the first
   const save = (change: Partial<UpdateNotificationSettingsDto>) => {
@@ -78,6 +81,7 @@ export function NotificationsPage() {
 
       {data ? (
         <div className="flex max-w-md flex-col gap-2">
+          <PushPromptCard />
           <div className="flex flex-col gap-1">
             <div className={`${rowClass} flex-wrap`}>
               <span className="text-sm">{t('notifications.settings.range')}</span>

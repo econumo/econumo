@@ -58,6 +58,13 @@ let fetchMock: ReturnType<typeof vi.fn>
 let caches: ReturnType<typeof makeCaches>
 let handlers: Record<string, Handler>
 let immediateTimers = false
+let showNotification: ReturnType<typeof vi.fn>
+let matchAll: ReturnType<typeof vi.fn>
+let openWindow: ReturnType<typeof vi.fn>
+
+function fakeClient(url: string) {
+  return { url, focus: vi.fn(async () => {}), navigate: vi.fn(async () => {}) }
+}
 
 function boot(buildHash = 'v1', files = FILES) {
   handlers = {}
@@ -67,7 +74,8 @@ function boot(buildHash = 'v1', files = FILES) {
     location: { origin: ORIGIN },
     addEventListener: (type: string, fn: Handler) => (handlers[type] = fn),
     skipWaiting: vi.fn(async () => {}),
-    clients: { claim: vi.fn(async () => {}) },
+    registration: { showNotification },
+    clients: { claim: vi.fn(async () => {}), matchAll, openWindow },
   }
   const timer = (fn: () => void, ms: number) => setTimeout(fn, immediateTimers ? 0 : ms)
   // the worker builds relative Requests, which Node's Request cannot resolve
@@ -101,6 +109,9 @@ const offline = () => vi.fn(async () => Promise.reject(new TypeError('Failed to 
 
 beforeEach(async () => {
   immediateTimers = false
+  showNotification = vi.fn(async () => {})
+  matchAll = vi.fn(async () => [])
+  openWindow = vi.fn(async () => {})
   caches = undefined as unknown as ReturnType<typeof makeCaches>
   fetchMock = sameBuild('v1')
   boot()
@@ -392,4 +403,96 @@ it('a failed refresh keeps the offline copy', async () => {
   fetchMock = vi.fn(async (r: Req) => (new URL(r.url).pathname === '/' ? new Response('down', { status: 502 }) : new Response('v2')))
   expect(await refresh()).toEqual({ ok: false })
   expect(await (await caches.api.match('/'))!.text()).toBe(page('v1'))
+})
+
+const ICON = '/icons/android-chrome-192x192-precomposed.png'
+const FALLBACK = ['Econumo', { body: "Open Econumo to see what's new.", data: { url: '/' }, icon: ICON, badge: ICON }]
+const future = () => Math.floor(Date.now() / 1000) + 3600
+
+async function push(data: string | undefined) {
+  let done: Promise<unknown> = Promise.resolve()
+  handlers.push({ data: data === undefined ? null : { text: () => data }, waitUntil: (p: Promise<unknown>) => (done = p) })
+  await done
+}
+
+const payload = (extra: object = {}) =>
+  JSON.stringify({ v: 1, tag: 'low-1', title: 'Low balance', body: 'Cash is short', url: '/account/1', expires: future(), ...extra })
+
+it('shows a push with its localized title and body', async () => {
+  await push(payload())
+  expect(showNotification).toHaveBeenCalledWith('Low balance', { body: 'Cash is short', tag: 'low-1', data: { url: '/account/1' }, icon: ICON, badge: ICON })
+})
+
+it('shows a push without a body', async () => {
+  await push(payload({ body: undefined }))
+  expect(showNotification).toHaveBeenCalledWith('Low balance', { tag: 'low-1', data: { url: '/account/1' }, icon: ICON, badge: ICON })
+})
+
+it.each([
+  ['expired', payload({ expires: 1 })],
+  ['without expires', payload({ expires: undefined })],
+  ['a text expires', payload({ expires: 'x' })],
+  ['version 2', payload({ v: 2 })],
+  ['an offsite url', payload({ url: 'https://evil.test/x' })],
+  ['empty data', ''],
+  ['garbage', 'not json'],
+])('shows the fallback for a push %s', async (_, data) => {
+  await push(data)
+  expect(showNotification).toHaveBeenCalledWith(...FALLBACK)
+})
+
+it('shows the fallback for a push with no data', async () => {
+  await push(undefined)
+  expect(showNotification).toHaveBeenCalledWith(...FALLBACK)
+})
+
+async function click(url: unknown) {
+  let done: Promise<unknown> = Promise.resolve()
+  const close = vi.fn()
+  handlers.notificationclick({ notification: { close, data: { url } }, waitUntil: (p: Promise<unknown>) => (done = p) })
+  await done
+  expect(close).toHaveBeenCalled()
+}
+
+it.each(['https://evil.test/x', '//evil.test/x', 42, undefined])('opens the app root for a click carrying %s', async (url) => {
+  await click(url)
+  expect(openWindow).toHaveBeenCalledWith('/')
+})
+
+it('focuses an open window and navigates it', async () => {
+  const other = fakeClient('https://other.test/')
+  const mine = fakeClient(ORIGIN + '/budget')
+  matchAll = vi.fn(async () => [other, mine])
+  // boot captures matchAll when it runs, so the new fake needs a fresh worker
+  boot()
+  await click('/account/1')
+  expect(mine.focus).toHaveBeenCalled()
+  expect(mine.navigate).toHaveBeenCalledWith(ORIGIN + '/account/1')
+  expect(other.focus).not.toHaveBeenCalled()
+  expect(openWindow).not.toHaveBeenCalled()
+})
+
+it('opens a window when the open one cannot be navigated', async () => {
+  const mine = fakeClient(ORIGIN + '/budget')
+  mine.navigate = vi.fn(async () => Promise.reject(new TypeError('uncontrolled')))
+  matchAll = vi.fn(async () => [mine])
+  boot()
+  await click('/account/1')
+  expect(mine.focus).toHaveBeenCalled()
+  expect(openWindow).toHaveBeenCalledWith('/account/1')
+})
+
+it('opens a window when none is open', async () => {
+  await click('/account/1')
+  expect(openWindow).toHaveBeenCalledWith('/account/1')
+})
+
+async function ask(type: string): Promise<unknown> {
+  let reply: unknown
+  handlers.message({ data: { type }, ports: [{ postMessage: (m: unknown) => (reply = m) }], waitUntil() {} })
+  return reply
+}
+
+it('reports its capabilities', async () => {
+  expect(await ask('capabilities')).toEqual({ push: 1 })
 })

@@ -1,7 +1,4 @@
 // Package repo implements label.Repository.
-//
-// Idempotency for create-label is NOT here — it is the shared
-// internal/infra/operation.Guard, wired alongside this repo.
 package repo
 
 import (

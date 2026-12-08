@@ -163,7 +163,11 @@ func (e recipientsEnv) dispatch(t *testing.T, now time.Time) []int64 {
 	t.Helper()
 	e.clock.t = now
 	before := len(e.client.Sent())
-	if err := e.svc.DispatchOnce(context.Background(), now, e.fence); err != nil {
+	lease := appnotification.LeaseHold{Generation: 1, Fence: e.fence}
+	if err := e.svc.MaintainOnce(context.Background(), now, lease); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.DispatchOnce(context.Background(), model.ProviderTelegram, now, lease); err != nil {
 		t.Fatal(err)
 	}
 	var chats []int64

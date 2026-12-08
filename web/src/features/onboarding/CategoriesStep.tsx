@@ -43,7 +43,7 @@ interface CategoriesStepProps {
   existing: ExistingCategory[]
   // icons picked for existing categories in the last submit
   initialIcons?: Record<Id, string>
-  // the rows last submitted, so a retry keeps their keys (and their operation ids)
+  // the rows last submitted, so a retry keeps their keys
   initialRows?: CategoryRow[]
   // the order last submitted after a reorder: existing category ids and row keys
   initialOrder?: string[]

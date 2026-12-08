@@ -15,7 +15,7 @@ var _ = model.CreatePayeeResult{}
 // CreatePayee handles POST /api/v1/payee/create-payee (auth).
 //
 // @Summary     Create a payee
-// @Description Creates a payee for the authenticated user. Idempotent on the request id; the name must be unique among the user's payees.
+// @Description Creates a payee for the authenticated user. A repeated Idempotency-Key answers HTTP 409 with the created payee id as resourceId; the name must be unique among the user's payees.
 // @Tags        Payee
 // @Accept      json
 // @Produce     json
