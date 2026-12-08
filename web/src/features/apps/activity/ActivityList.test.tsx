@@ -115,6 +115,30 @@ it('shows a read summary with counts per outcome', () => {
   expect(within(rows[1]).queryByText(/Refused|Failed/)).toBeNull()
 })
 
+it('a denial does not repeat Refused under "Request: denied"', () => {
+  renderList(query({ pages: [page([
+    write({ subject: 'request', verb: 'denied', outcome: 'refused' }),
+    write({ subject: 'transaction', verb: 'added', outcome: 'refused' }),
+  ])] }))
+  const rows = screen.getAllByRole('listitem')
+  expect(within(rows[0]).getByText('Request: denied')).toBeInTheDocument()
+  expect(within(rows[0]).queryByText(/Refused/)).toBeNull()
+  expect(within(rows[1]).getByText('Refused')).toBeInTheDocument()
+})
+
+it('a summary whose reads were all refused shows no Refused count, but a partial one and Failed still show', () => {
+  renderList(query({ pages: [page([
+    reads({ subject: 'request', verb: 'denied', count: 6, counts: { ok: 0, refused: 6, failed: 0 } }),
+    reads({ subject: 'request', verb: 'denied', count: 7, counts: { ok: 0, refused: 6, failed: 1 } }),
+    reads({ count: 6, counts: { ok: 2, refused: 4, failed: 0 } }),
+  ])] }))
+  const rows = screen.getAllByRole('listitem')
+  expect(within(rows[0]).getByText('Requests: denied 6 times')).toBeInTheDocument()
+  expect(within(rows[0]).queryByText(/Refused|Failed/)).toBeNull()
+  expect(within(rows[1]).getByText('Refused: 6 · Failed: 1')).toBeInTheDocument()
+  expect(within(rows[2]).getByText('Refused: 4')).toBeInTheDocument()
+})
+
 it('groups entries under day headings', () => {
   renderList(query({
     pages: [

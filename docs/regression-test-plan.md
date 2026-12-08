@@ -4751,11 +4751,12 @@ Activity section with the latest five entries and "See all activity".
 - [ ] A write the app was allowed to make but that failed validation (for example
       `create-transaction` with no account) keeps its own name, "Transaction: added", with
       "Refused" under it.
-- [ ] A request refused before it ran shows as "Request: denied" with "Refused": an app
-      token sent with an `Origin` header of another website, or a `read` app token calling
-      `POST /api/v1/tag/create-tag`. Reads refused this way (a `GET` with the other
-      website's `Origin`) are summed per day as "Requests: denied N times" with
-      "Refused: N" under it.
+- [ ] A request refused before it ran shows as "Request: denied" with no "Refused" under it:
+      an app token sent with an `Origin` header of another website, or a `read` app token
+      calling `POST /api/v1/tag/create-tag`. Reads refused this way (a `GET` with the other
+      website's `Origin`) are summed per day as "Requests: denied N times", with no
+      "Refused: N" under it when every read of that line was refused; a "Failed: N" still
+      shows.
 - [ ] An account the app creates shows "Account: added" and opens that account's page when
       tapped; after the account is deleted (or no longer shared with you) the same entry is
       plain text.
@@ -4770,6 +4771,14 @@ Activity section with the latest five entries and "See all activity".
       entries until there are no more. With no activity it shows "No activity yet."
 - [ ] `/settings/apps/activity?app=<unknown or another user's app id>` shows the "All apps"
       placeholder in the select and "No activity yet.", with no error.
+- [ ] Opening `/settings/apps/activity?app=<an app with history>` on a slow connection
+      (DevTools throttling "Slow 3G"): until the list loads the "App" select is greyed out
+      and shows no app and not "All apps"; then it shows that app's name.
+- [ ] With the combined page open, sign out in a second tab and sign in there as another
+      user: the first tab at once shows "You signed in or out in another tab." with
+      "Reload" instead of the select and the list, and none of the first user's entries or
+      app names stay on screen (also with the select open). Reload shows the second
+      user's activity.
 - [ ] With every app uninstalled, Settings > Apps still has the Activity row, and an
       uninstalled app's entries stay listed and filterable.
 - [ ] Connected apps shows an "Activity" link under each app (Claude included) that opens
