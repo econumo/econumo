@@ -76,7 +76,13 @@ Microsoft Store Policies 7.20 (effective 2026-10-22).
   services in highly regulated fields such as banking and financial services should come
   from the legal entity providing them. Econumo provides no financial service (it records
   what the user types or imports), and the listing and review notes say so plainly. This
-  is a review risk we accept, not a rule we are sure of passing.
+  is a review risk we accept, not a rule we are sure of passing; 3.2.1(viii) on money
+  management is answered the same way. Microsoft has two tests for an individual account:
+  10.8.3 (shown by budgeting by hand with no bank details) and 10.14, which wants a company
+  account for trade or professional activity or branding that reads as a business. Econumo
+  sells a cloud subscription under the same name, so 10.14 is the likelier objection; the
+  owner checks it when reserving the name. Full trust (`runFullTrust`) is a restricted
+  capability an individual may request, with a justification.
 - Not confirmed from the text: that App Review accepts `network.server` for a loopback-only
   listener without friction. One developer reported a rejection when the reviewer could not
   see the listener used; here every screen uses it, and the review notes say so.
@@ -103,18 +109,20 @@ Microsoft Store Policies 7.20 (effective 2026-10-22).
 **Windows: what is submitted**
 
 - **A. Full-trust MSIX around the existing exe. CHOSEN.** The Store signs it and updates
-  it, so no certificate is needed. Picked because the owner has individual accounts and no
-  certificate: Microsoft's own signing service has paused onboarding for individuals
-  (one Microsoft Q&A answer, March 2026, not an official policy page), and the free
-  open-source route needs an application and shows another publisher's name. Costs: a
-  manifest, data in the package's own storage (removed on uninstall), a new way for
-  Terminal and Claude Desktop to start the exe (an execution alias instead of a fixed
-  path), and packaged behaviour to prove on CI and a throwaway VM.
+  it, so no certificate is needed. Picked because the owner has no certificate and the
+  Store's own updates are worth having. Costs: a manifest, data in the package's own
+  storage (removed on uninstall), a new way for Terminal and Claude Desktop to start the
+  exe (an execution alias instead of a fixed path), and packaged behaviour to prove on CI
+  and a throwaway VM.
 - **B. The existing NSIS installer, signed, submitted as an EXE app.** Keeps today's paths,
   CLI and relay untouched, but needs a trusted certificate for the installer, the exe, the
   generated uninstaller and the installer's plug-in DLLs, an immutable versioned URL per
   build, and the Store pushes no updates. Rejected for now: no certificate. It stays the
-  shape of the direct download.
+  shape of the direct download. Certificates an individual could get later, for the direct
+  installer's SmartScreen warning (none checked beyond the vendors' pages): Microsoft's
+  signing service (documented for individuals in the US and Canada, about $10 a month;
+  one Microsoft Q&A answer from March 2026 says individual sign-ups are paused), Certum's
+  open-source certificate (about EUR 49), SignPath Foundation (free, its name as publisher).
 
 ## Decisions
 
@@ -195,25 +203,39 @@ It is the only thing code may branch on. Uses in this step:
   runner with the Windows SDK's packaging tool; `desktop-windows.yml` gains an input
   `channel` (`direct` | `msstore`) and keeps the unsigned `.msix` as a run artifact.
   Uploading it to Partner Center and submitting stay manual steps.
-- **Data folder.** A packaged desktop app's new files under `%LOCALAPPDATA%` are kept in
-  the package's own per-user storage. Econumo keeps asking for `%LOCALAPPDATA%\Econumo`
-  and lets Windows place it; the window, the CLI and the relay all run with the package's
-  identity and so see the same folder. Two consequences are accepted: the Store build and
-  a direct install have separate data (as on the Mac), and **uninstalling the Store app
-  removes its data**, where the installer's uninstaller keeps it. The guide says so and
-  describes copying a database snapshot out first; the manual move from a direct install is
-  documented like the Mac one.
+- **Data folder.** Relying on Windows to redirect `%LOCALAPPDATA%\Econumo` is not safe:
+  new files are redirected into the package's storage, but files that already exist there
+  (a direct install's budget) are opened in place. The `msstore` build therefore asks
+  Windows for the package's own local data folder and keeps `Econumo\` inside it: the
+  database and its sidecar files, the lock, `port`, `listening`, logs, backups and
+  WebView2's profile. The window, the CLI and the relay resolve it the same way. Two
+  consequences are accepted: the Store build and a direct install have separate data (as
+  on the Mac), and **uninstalling the Store app removes its data**, where the installer's
+  uninstaller keeps it. The guide says so and describes copying a database snapshot out
+  first; the manual move from a direct install is documented like the Mac one.
 - **CLI and MCP relay.** The install path of a Store app is versioned and not meant to be
-  used directly, so the package declares an execution alias, `econumo.exe`. In the
-  `msstore` channel "Connect an AI app" and the recovery instructions show that alias
-  (through `DESKTOP_EXECUTABLE`) instead of a path. Spike 2 proves that Terminal gets the
-  command's output and that Claude Desktop can start `econumo.exe mcp` over pipes.
+  used directly, so the package declares an execution alias, `econumo.exe`. A bare alias
+  name can be shadowed or switched off, so in the `msstore` channel "Connect an AI app" and
+  the recovery instructions show the full per-package alias path
+  (`%LOCALAPPDATA%\Microsoft\WindowsApps\<package family>\econumo.exe`, through
+  `DESKTOP_EXECUTABLE`). Started that way the process has the package's identity and the
+  same data folder. Spike 2 proves Terminal output, redirected output, the exit codes and
+  Claude Desktop's pipes. If the windowed exe cannot serve them through the alias, the
+  next thing to try is a small console launcher inside the package, before decision 7.
+- **Two builds on one PC.** The window class name differs per channel, so a second launch
+  of one build never finds the other build's window.
+- **Manifest.** x64, desktop only, minimum Windows 10 2004 (10.0.19041), full trust,
+  identity and display names matching Partner Center, the required logos and languages,
+  and a short justification for full trust (a Win32 shell with a local server and relay).
+  The version is `X.Y.Z.0` and grows with every release.
 - **WebView2.** Unchanged: a PC without the runtime gets today's message and Microsoft's
   page. The listing states the requirement at its top (policy 10.2.4).
-- **Tests.** The Windows smoke job installs the package (signed there with a throwaway
-  certificate the runner is told to trust, only for the test) and runs the existing smoke
-  tests through the alias: version output, second launch, `/health`, the relay over pipes,
-  clean quit, uninstall.
+- **Tests.** The Windows smoke job builds the package with the SDK's tool, signs a test
+  copy with a throwaway certificate whose subject matches the manifest's publisher, trusts
+  it on the runner, installs it and runs the smoke tests through the alias, looking for the
+  lock and `listening` in the package's folder: version output, second launch, `/health`
+  from an ordinary unpackaged `curl`, the relay over pipes, clean quit, uninstall. The
+  unsigned original is the artifact that goes to Partner Center.
 - **Direct download.** The NSIS installer is unchanged and stays `direct`.
 
 ### 3a. Release assets
@@ -224,8 +246,10 @@ release, the Linux assets, R2 and the edge re-dispatch finish as today, and the 
 workflows then run (dispatched for the exact tag, from `main` or a `release/*` branch) and
 add their assets once. A failed desktop build never holds back or breaks a release. This
 relies on GitHub releases staying editable after publishing, as they are today (the
-workflow already uploads the Linux assets after publishing). The release notes link both
-files; the update notice in `direct` builds leads there.
+workflow already uploads the Linux assets after publishing). The desktop runs check out
+the exact tag and add only assets that are missing. The econumo.com release page the
+update notice opens links both files once they exist. Once the direct downloads are
+public, the guide's "move to the store build" steps are for real users, not only testers.
 
 ### 4. Analytics in store builds: opt-in
 
@@ -233,15 +257,31 @@ The Mac CI build is an official build and sends product analytics (hashed user i
 default with a per-user opt-out. Apple 5.1.1(ii) asks for consent before collecting even
 anonymous usage data. The owner's decision (2026-12-07): the store build asks first.
 
-- In the `mas` and `msstore` channels the per-user `analytics` option reads as OFF while it
-  is absent (everywhere else absent stays on, unchanged).
+- The existing `analytics` option cannot carry consent: every new user is created with it
+  on, and a migration backfilled it. Store builds add a separate per-user marker, "has
+  answered", written together with the choice by `update-analytics`. Until a user has
+  answered yes in a store build, their analytics reads as off everywhere it is exposed
+  (the user payload, MCP `get_user`), however the user was created (the app, the CLI, a
+  copied database). A no is kept. This is decided by desktop-mode policy keyed on the
+  channel; server mode, its wire shape and its goldens do not change.
 - A user who has not answered sees one question after their first sign-in: what is shared
-  (which screens and actions are used, never amounts, names or anything typed), that it can
-  be changed in Settings, and two equal buttons, share or don't. The answer is stored with
-  the existing `update-analytics`; the question never returns. Nothing is sent before a
-  yes. The existing Settings switch withdraws it.
-- The `mas` build is stamped with analytics on (so a yes can send); the Windows build's
-  stamp is unchanged by this design.
+  (which screens and actions are used, a stable hashed account id and an installation id,
+  never amounts, names or anything typed), with whom, that it can be changed in Settings,
+  and two equal buttons, share or don't. The question never returns.
+- Nothing may leave before a yes. Today the client assumes "on" until it learns
+  otherwise, loads the collector and queues calls. In store builds the collector is not
+  loaded, nothing is queued and no id is set until the signed-in user has consented;
+  anything pending is dropped on switching user, logging out, a 401 and on withdrawal. The
+  collector's client code ships inside the reviewed bundle (Apple 2.4.5 forbids fetching
+  code). Tests cover reloads and a slow collector load across two users.
+- Both store builds are stamped with analytics on, so a yes can send.
+- Deleting a user (decision 6) must also erase that user's records at the collector, and so
+  must withdrawing consent if the listing promises it; #513's wipe leaves analytics out
+  today. The Mac submission waits for this.
+- Privacy label: at least a user id and product interaction, used for analytics and linked
+  to the user (a stable account hash is not anonymous in Apple's terms). Microsoft 10.5.2
+  asks for the purpose, the recipients, express permission and a way to withdraw, which the
+  question and the Settings switch give.
 - The privacy label is filled in after checking everything else the build can send: the
   feedback form posts its text and an optional email on its own, and SimpleFIN talks to the
   user's bridge. The privacy policy is linked in the listing and reachable in the app. The
@@ -303,8 +343,11 @@ reset and the same route for `user:change-email`.
    brings the window forward; `econumo.exe user:change-password` from Terminal prints its
    output and changes the same database; `econumo.exe mcp` started the way Claude Desktop
    does makes an authenticated tool call; a machine without the WebView2 Runtime gets the
-   message; uninstall removes the app and its data. If the alias cannot serve the CLI or
-   the relay, decision 7's fallbacks apply to `msstore` as well.
+   message; uninstall removes the app and its data. Both install orders with the direct
+   build are tried, and the direct build's budget must be untouched throughout. If the
+   alias cannot serve the CLI or the relay, a console launcher in the package is tried
+   next; only then decision 7's fallbacks (recovery behind a Windows sign-in prompt, and
+   the owner's agreement before dropping the relay).
 
 ## Left to the builder
 
