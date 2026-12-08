@@ -282,11 +282,13 @@ switch.
   which rewrites the file. Each user's own analytics switch stays as it is and still opts
   that user out while the computer's answer is yes.
 - **Stamps.** Both store builds are stamped with analytics on, so a yes can send.
-- **No fetched code.** The collector's script is loaded from a URL today. Apple 2.4.5(iv)
-  forbids downloading code, so the `mas` build ships it inside the reviewed bundle.
-- **Deletion.** Deleting a user (decision 6) should also erase that user's records at the
-  collector; #513's wipe leaves analytics out today. Raised with #513, and checked before
-  the Mac submission.
+- **The collector's script** keeps loading from its URL, as on the web. Apple 2.4.5(iv)
+  forbids downloading code that adds functionality or significantly changes the app; a web
+  view running a page's scripts is ordinary web content, and step 2's cloud window depends
+  on the same reading.
+- **Deleting a user** does not erase that user's analytics records (owner's decision,
+  2026-12-07). Apple 5.1.1(v) is about the account and its data in the app; the collector
+  holds only a hash of an id that no longer exists once the user is deleted.
 - **Privacy label.** At least a user id and product interaction, used for analytics and
   linked to the user (a stable account hash is not anonymous in Apple's terms). Microsoft
   10.5.2 asks for the purpose, the recipients, express permission and a way to withdraw,
