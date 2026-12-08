@@ -444,7 +444,10 @@ DEBUG transport line. Enrich the operation line with `reqctx.AddLogAttr(ctx, key
 - **Migrations** live in `internal/infra/storage/migrations/{sqlite,pgsql}` and run on boot;
   both engines keep the same version set. A new migration needs a version above every
   RELEASED one; on a `release/*` hotfix branch, above every migration on `main` (production
-  runs `main`). A dropped SQLite column is repaired with a table rebuild.
+  runs `main`). A dropped SQLite column is repaired with a table rebuild. A SQLite rebuild's
+  `PRAGMA foreign_key_check` covers the whole database: test a rebuild through the production
+  opener (`sqlite.New().Open`, foreign keys on) with seeded child rows, and a migration test
+  whose seed dangles foreign keys stops at its own version (`runThrough`).
 - **Command steps** (`migrations.RegisterCommand(version, "migration:<slug>")`) run a CLI
   command between SQL files with no surrounding transaction, so they must be idempotent. They
   run TODAY's code against the schema at their version: number a step above every migration
@@ -668,6 +671,12 @@ channel-neutral: a channel is named only in its own row and messages (the Telegr
 the Inbox only while that user's Inbox switch is on). Telegram linking is a 6-digit code and
 needs a session, not a PAT; credential reclaim and `user:deactivate` unlink it and delete push
 devices. Readonly users keep these settings and warnings.
+`notifications` is shared by kinds (migration `20261212000000`): `low_balance` is the only kind
+with a handler (`internal/notification/kind*.go`, `Service.kinds`); every low-balance statement
+carries `kind = 'low_balance'`, a row of another kind hydrates with its common fields only, and
+a delivery of an unhandled kind is never rendered as a payment: it stays pending, rescheduled
+every 15 minutes with a rate-limited WARN, and is skipped (`error_kind` `kind`) 24 hours after
+its activation.
 The floor is per account kind (`model.AccountKinds()`, spec `2026-12-07-account-kinds-design.md`):
 `none`/`checking` at minus the limit (0 unset), `credit_card` likewise but never warns without
 one, `savings` at 0; the account `type` field is retired (always 0).

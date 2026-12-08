@@ -1004,7 +1004,8 @@ this table: `client_id`, `approval_id` (the approved generation that accepted th
 a captured value, not a foreign key), `app_notification_id` (the app's own key, opaque
 text), `app_text`, `app_path`, `expires_at`. A JSON column and per-kind side tables were
 weighed and declined (two known kinds; moving the existing facts would enlarge the
-migration and the rekey).
+migration and the rekey). The app columns are the last six columns on both engines
+(PostgreSQL can only append, and the adapters convert whole rows).
 
 - One CHECK constraint states the shape per kind: a `low_balance` row has the account and
   the payment identity and no app column; an `app` row has the client, approval, app key,
@@ -1027,7 +1028,9 @@ migration and the rekey).
   `INSERT OR REPLACE` is used.
 - PostgreSQL: `ALTER TABLE` in the migration's transaction (drop three `NOT NULL`s, add
   columns, the constraint, the foreign key, replace the identity index, add the app
-  indexes). No rebuild and no rewrite of stored values.
+  indexes). No rebuild and no rewrite of stored values. The file starts with
+  `SET LOCAL lock_timeout = '5s'`: a boot that cannot get its locks fails with nothing
+  applied and is retried at the next start.
 - Destination `data` is never re-encoded (its raw text takes part in compare-and-set).
   Lease, cursors, claims and outcomes are not reset; a `sending` row stays `sending`.
 - Because every old column, name and value is kept, the previous binary keeps working
@@ -1045,7 +1048,9 @@ whose destination is already gone (legal: there is no destination foreign key); 
 above zero, claim fields, error kinds, sent times, deferred attempts; and a retained
 notification whose amounts were cleared. The seeded lease is held in the future so nothing
 moves the fixture; the ordinary move of an expired `sending` claim to `unknown` after the
-upgrade has its own test.
+upgrade has its own test. The SQLite test opens the database as production does, with
+foreign keys on; with them off a dropped parent cannot cascade and a broken rebuild would
+pass.
 
 **Kind seams.** A small registry of kind handlers plus explicitly named low-balance
 operations; an unknown kind never falls through to payment rendering: its delivery is held
@@ -1061,7 +1066,8 @@ warning), then skipped once the delivery lifetime has passed. Per place:
 - One effective-lifetime function used by hold, park, prepare and retry; low balance keeps
   activation plus 24 hours.
 - `get-notification-list` selects low-balance rows explicitly and keeps its DTO; dismissal
-  is a common ownership and state transition.
+  is a common ownership and state transition. Dismissal writes only the state and its time
+  (`Save` rewrites the low-balance facts).
 - Not kind-specific and left alone: the push-device sweep, the test send, the settings
   (the range and channels are common, `lowBalance` belongs to its kind), and the revocation
   of destinations on reclaim and deactivation.
