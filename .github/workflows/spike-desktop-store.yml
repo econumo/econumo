@@ -1,0 +1,86 @@
+name: SPIKE desktop store packaging (throwaway)
+
+# THROWAWAY: lives only on feature/desktop-store-spike and is never merged. It
+# answers the two questions of docs/superpowers/specs/2026-12-07-desktop-store-packaging-design.md
+# before the plan is written. It publishes nothing.
+on:
+  push:
+    branches: [feature/desktop-store-spike]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: spike-desktop-store
+  cancel-in-progress: true
+
+jobs:
+  mac-sandbox:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - run: npm install -g pnpm@11
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Build the app (ad-hoc signed)
+        run: make desktop-mac DESKTOP_VERSION=v0.0.1
+      - name: Run the sandbox spike
+        run: bash deploy/desktop/spike/mac.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: spike-mac
+          path: spike-out
+          if-no-files-found: warn
+          retention-days: 7
+
+  windows-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - run: npm install -g pnpm@11
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: sudo apt-get update -q && sudo apt-get install -y -q nsis
+      - run: make desktop-windows DESKTOP_VERSION=v0.0.1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: spike-windows-exe
+          path: dist/desktop/windows/Econumo.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  windows-msix:
+    needs: windows-build
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: spike-windows-exe
+          path: exe
+      - name: Run the MSIX spike
+        shell: pwsh
+        run: ./deploy/desktop/spike/windows.ps1 -Exe exe\Econumo.exe
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: spike-windows
+          path: spike-out
+          if-no-files-found: warn
+          retention-days: 7
