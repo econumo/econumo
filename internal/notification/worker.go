@@ -189,6 +189,9 @@ func (w *Worker) reconcileLoop(ctx context.Context, lease LeaseHold, lost func()
 		if !w.handled(ctx, w.svc.SweepDevices(ctx, w.clock.Now(), lease), lost, "notification device sweep failed") {
 			return
 		}
+		if !w.handled(ctx, w.svc.SweepExpiredAppNotifications(ctx, w.clock.Now(), lease), lost, "app notification sweep failed") {
+			return
+		}
 		if now := w.clock.Now(); lastPurge.IsZero() || now.Sub(lastPurge) >= w.purgeEvery {
 			err := w.svc.purge(ctx, now, lease.Fence)
 			if !w.handled(ctx, err, lost, "notification purge failed") {

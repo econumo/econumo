@@ -23,6 +23,7 @@ import (
 	appnotification "github.com/econumo/econumo/internal/notification"
 	handlernotification "github.com/econumo/econumo/internal/notification/api"
 	notificationrepo "github.com/econumo/econumo/internal/notification/repo"
+	"github.com/econumo/econumo/internal/shared/datetime"
 	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/vo"
 	"github.com/econumo/econumo/internal/test/dbtest"
@@ -239,7 +240,17 @@ func (c *raceCleanup) SkipPending(ctx context.Context, clientID, userID vo.Id) e
 // raceRepo parks the notification repository's app writes.
 type raceRepo struct {
 	appnotification.Repository
-	afterInsertApp, afterDeleteApp func()
+	afterInsertApp, afterDeleteApp, afterListExpiredApp func()
+	listedExpired                                       []appnotification.ExpiredApp
+}
+
+func (r *raceRepo) ListExpiredApp(ctx context.Context, now time.Time) ([]appnotification.ExpiredApp, error) {
+	rows, err := r.Repository.ListExpiredApp(ctx, now)
+	if err == nil {
+		r.listedExpired = rows
+		fireRaceHook(&r.afterListExpiredApp)
+	}
+	return rows, err
 }
 
 func (r *raceRepo) InsertApp(ctx context.Context, n *model.Notification) error {
@@ -785,4 +796,151 @@ func TestConcurrentSendsOfOneNewId_OneRow(t *testing.T) {
 	if n := r.appDeliveries(t); n != 1 {
 		t.Fatalf("%d deliveries, want one set", n)
 	}
+}
+
+func (r *notifyRaceRig) sendExpiring(s *raceSide, key, text string, at time.Time) func() error {
+	return func() error {
+		expires := at.UTC().Format(datetime.Layout)
+		_, err := s.notify.SendAppNotification(context.Background(), r.user, r.notes, r.tokenID,
+			model.SendAppNotificationRequest{ID: key, Text: text, ExpiresAt: &expires})
+		return err
+	}
+}
+
+func (r *notifyRaceRig) sweep(s *raceSide, now time.Time) func() error {
+	return func() error { return s.notify.SweepExpiredAppNotifications(context.Background(), now, raceLease) }
+}
+
+func (r *notifyRaceRig) appRow(t *testing.T, key string) (string, time.Time) {
+	t.Helper()
+	var id string
+	var expires time.Time
+	if err := r.db.Raw.QueryRow(`SELECT id, expires_at FROM notifications WHERE user_id = $1 AND app_notification_id = $2`,
+		r.user.String(), key).Scan(&id, &expires); err != nil {
+		t.Fatalf("%s: %v", key, err)
+	}
+	return id, expires
+}
+
+// wantOneLiveRow: exactly one row under key, active and unexpired at now, and
+// no delivery left without its row.
+func (r *notifyRaceRig) wantOneLiveRow(t *testing.T, key string, now time.Time) {
+	t.Helper()
+	if n := r.count(t, "SELECT COUNT(*) FROM notifications WHERE user_id = ? AND app_notification_id = ?", r.user, key); n != 1 {
+		t.Fatalf("%d rows under %s, want one", n, key)
+	}
+	if n := r.count(t, "SELECT COUNT(*) FROM notifications WHERE user_id = ? AND app_notification_id = ? AND state = 'active' AND expires_at > ?",
+		r.user, key, now); n != 1 {
+		t.Fatalf("the row under %s is not active and unexpired at %s", key, now)
+	}
+	if n := r.count(t, "SELECT COUNT(*) FROM notification_deliveries WHERE notification_id NOT IN (SELECT id FROM notifications)"); n != 0 {
+		t.Fatalf("%d orphan deliveries", n)
+	}
+}
+
+func listedID(rows []appnotification.ExpiredApp, id string) bool {
+	for _, row := range rows {
+		if row.ID.String() == id {
+			return true
+		}
+	}
+	return false
+}
+
+// expiringRig stores k1 expiring at T, ten minutes ahead, and answers T and
+// the row's id; the rig clock still reads the time of that send.
+func expiringRig(t *testing.T) (*notifyRaceRig, time.Time, string) {
+	t.Helper()
+	r := newNotifyRaceRig(t)
+	at := r.clock.Now().Add(10 * time.Minute)
+	wantNoErr(t, "first send", r.sendExpiring(r.one, "k1", "Old", at)())
+	old, _ := r.appRow(t, "k1")
+	return r, at, old
+}
+
+// The sweep runs at T; the send, one second earlier, still sees the row live.
+func TestSweepAndExpiryExtension_BothOrders(t *testing.T) {
+	t.Run("the send commits before the sweep takes the user row", func(t *testing.T) {
+		r, at, old := expiringRig(t)
+		r.clock.add(10*time.Minute - time.Second)
+		swept, release := parkRace(t, func(h func()) { r.two.repo.afterListExpiredApp = h }, r.sweep(r.two, at))
+		if !listedID(r.two.repo.listedExpired, old) {
+			t.Fatal("the sweep did not list the row")
+		}
+		wantNoErr(t, "send", r.send(r.one, "k1", "New")())
+		release()
+		wantNoErr(t, "sweep", waitDone(t, "sweep", swept))
+		id, expires := r.appRow(t, "k1")
+		if id != old || !expires.After(at) {
+			t.Fatalf("row %s expiring %s, want %s extended past %s", id, expires, old, at)
+		}
+		if n := r.count(t, "SELECT COUNT(*) FROM notification_deliveries WHERE notification_id = ?", old); n != 1 {
+			t.Fatalf("%d deliveries of the row, want its one kept", n)
+		}
+		r.wantOneLiveRow(t, "k1", at)
+	})
+	t.Run("the send waits for the sweep's delete", func(t *testing.T) {
+		r, at, old := expiringRig(t)
+		r.clock.add(10*time.Minute - time.Second)
+		swept, release := parkRace(t, func(h func()) { r.two.repo.afterDeleteApp = h }, r.sweep(r.two, at))
+		sent := background(r.send(r.one, "k1", "New"))
+		r.waitLock(t, r.one.pid, "the send", sent)
+		release()
+		wantNoErr(t, "sweep", waitDone(t, "sweep", swept))
+		wantNoErr(t, "send", waitDone(t, "send", sent))
+		id, _ := r.appRow(t, "k1")
+		if id == old {
+			t.Fatalf("row %s extended after the sweep deleted it", id)
+		}
+		if n := r.count(t, "SELECT COUNT(*) FROM notification_deliveries WHERE notification_id = ?", id); n != 1 {
+			t.Fatalf("%d deliveries of the fresh row, want 1", n)
+		}
+		if n := r.appDeliveries(t); n != 1 {
+			t.Fatalf("%d app deliveries, want the fresh row's alone", n)
+		}
+		r.wantOneLiveRow(t, "k1", at)
+	})
+}
+
+// Both run at T, when the stored row has expired for both.
+func TestSweepAndSendOfAnExpiredId_BothOrders(t *testing.T) {
+	t.Run("send first", func(t *testing.T) {
+		r, at, old := expiringRig(t)
+		r.clock.add(10 * time.Minute)
+		sent, release := parkRace(t, func(h func()) { r.one.repo.afterInsertApp = h }, r.send(r.one, "k1", "New"))
+		swept := background(r.sweep(r.two, at))
+		r.waitLock(t, r.two.pid, "the sweep", swept)
+		if !listedID(r.two.repo.listedExpired, old) {
+			t.Fatal("the sweep did not list the old row")
+		}
+		release()
+		wantNoErr(t, "send", waitDone(t, "send", sent))
+		wantNoErr(t, "sweep", waitDone(t, "sweep", swept))
+		id, _ := r.appRow(t, "k1")
+		if id == old {
+			t.Fatalf("row %s, want the send's fresh row", id)
+		}
+		if n := r.appDeliveries(t); n != 1 {
+			t.Fatalf("%d app deliveries, want the fresh row's alone", n)
+		}
+		r.wantOneLiveRow(t, "k1", at)
+	})
+	t.Run("sweep first", func(t *testing.T) {
+		r, at, old := expiringRig(t)
+		r.clock.add(10 * time.Minute)
+		swept, release := parkRace(t, func(h func()) { r.two.repo.afterDeleteApp = h }, r.sweep(r.two, at))
+		sent := background(r.send(r.one, "k1", "New"))
+		r.waitLock(t, r.one.pid, "the send", sent)
+		release()
+		wantNoErr(t, "sweep", waitDone(t, "sweep", swept))
+		wantNoErr(t, "send", waitDone(t, "send", sent))
+		id, _ := r.appRow(t, "k1")
+		if id == old {
+			t.Fatalf("row %s, want a fresh row", id)
+		}
+		if n := r.appDeliveries(t); n != 1 {
+			t.Fatalf("%d app deliveries, want the fresh row's alone", n)
+		}
+		r.wantOneLiveRow(t, "k1", at)
+	})
 }
