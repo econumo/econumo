@@ -144,11 +144,32 @@ func TestMessage_EveryLanguageAndMonthReadsCleanly(t *testing.T) {
 func TestMessage_RoundsToTheCurrencyPrecision(t *testing.T) {
 	f := rentFacts()
 	f.Amount, f.Needed, f.CurrencyCode, f.FractionDigits = vo.NewDecimal("1200.4"), vo.NewDecimal("0.30000000004"), "JPY", 0
-	if got := notification.RenderLowBalance("en", f, ""); !strings.Contains(got, "1200 JPY") || !strings.Contains(got, "Add 0 JPY") {
+	if got := notification.RenderLowBalance("en", f, ""); !strings.Contains(got, "1200 JPY") || !strings.Contains(got, "Add 1 JPY") {
 		t.Errorf("JPY = %q", got)
 	}
 	f.Amount, f.Needed, f.CurrencyCode, f.FractionDigits = vo.NewDecimal("5"), vo.NewDecimal("0.1234"), "BHD", 3
-	if got := notification.RenderLowBalance("en", f, ""); !strings.Contains(got, "5.000 BHD") || !strings.Contains(got, "0.123 BHD") {
+	if got := notification.RenderLowBalance("en", f, ""); !strings.Contains(got, "5.000 BHD") || !strings.Contains(got, "Add 0.124 BHD") {
 		t.Errorf("BHD = %q", got)
+	}
+}
+
+func TestMessage_NeededRoundsUp(t *testing.T) {
+	for needed, want := range map[string]string{
+		"0.001":       "Add 0.01 EUR",
+		"70.001":      "Add 70.01 EUR",
+		"70":          "Add 70.00 EUR",
+		"10.00000001": "Add 10.00 EUR",
+		"9.99999999":  "Add 10.00 EUR",
+	} {
+		f := rentFacts()
+		f.Needed = vo.NewDecimal(needed)
+		if got := notification.RenderLowBalance("en", f, ""); !strings.Contains(got, want) {
+			t.Errorf("needed %s: message %q lacks %q", needed, got, want)
+		}
+	}
+	f := rentFacts()
+	f.Amount = vo.NewDecimal("120.001")
+	if got := notification.RenderLowBalance("en", f, ""); !strings.Contains(got, "120.00 EUR") {
+		t.Errorf("amount must keep plain rounding: %q", got)
 	}
 }

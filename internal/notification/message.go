@@ -87,7 +87,7 @@ func RenderLowBalance(lang string, f MessageFacts, inboxURL string) string {
 		"name":    name,
 		"amount":  formatMoney(f.Amount, f.CurrencyCode, f.FractionDigits),
 		"date":    formatDay(lang, f.Date, f.Today),
-		"needed":  formatMoney(f.Needed, f.CurrencyCode, f.FractionDigits),
+		"needed":  formatNeeded(f.Needed, f.CurrencyCode, f.FractionDigits),
 	})
 	if inboxURL == "" {
 		return text
@@ -115,6 +115,25 @@ func formatMoney(d vo.DecimalNumber, code string, digits int) string {
 		return s
 	}
 	return s + " " + code
+}
+
+// formatNeeded rounds the needed amount UP to the currency's decimal places:
+// a shortfall of 0.001 must read 0.01, never 0.00. It is first rounded to 7
+// places so float noise from a summed balance (69.99999999 for 70) never
+// adds a cent.
+func formatNeeded(d vo.DecimalNumber, code string, digits int) string {
+	digits = max(digits, 0)
+	if digits < 7 {
+		d = d.Round(7)
+		if r := d.Round(digits); r.IsLessThan(d) {
+			d = r.Add(vo.NewDecimal("1").Div(pow10(digits)))
+		}
+	}
+	return formatMoney(d, code, digits)
+}
+
+func pow10(n int) vo.DecimalNumber {
+	return vo.NewDecimal("1" + strings.Repeat("0", n))
 }
 
 func formatDay(lang string, date, today time.Time) string {

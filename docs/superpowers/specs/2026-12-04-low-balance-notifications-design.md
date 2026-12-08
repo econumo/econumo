@@ -157,19 +157,29 @@ cover the last included day at 23:59 local and a DST change.
    but created (recipient tz) before today. Money spent today and entered today
    (a coffee, an account's opening-balance correction, which is dated at
    creation) reduces the running balance but is history, not an upcoming
-   payment, and never gets a warning. An account whose **opening balance**
-   (step 1, rows dated before today) is below zero is tracked negative on
-   purpose (a credit card, a loan) and produces no warnings at all, whatever
-   later credits do. Otherwise (opening zero or above) a payment is
-   **uncovered** when the running balance after it is below zero (owner
-   decision, 2026-12-06). Its **needed** amount is `-running balance` after it
-   (uncapped: what must be moved in to cover this payment and everything
-   before it). Acceptance examples: opening 60, same day real debits 70 then 20
-   in sort order: the 70 is uncovered (needs 10), the 20 is uncovered (needs
-   30). Opening 50, 60 spent today and entered today, rent 500 tomorrow: the
-   rent is uncovered (needs 510). Opening 0 and a payment of 20: uncovered
-   (needs 20). An account opening at -1200 with a monthly 15 subscription, or
-   at -50 with a payment of 20, never warns.
+   payment, and never gets a warning. The account's **kind** sets its
+   **floor** (spec `2026-12-07-account-kinds-design.md`, "Balance rules"):
+   `none` and `checking` stop at minus the below-zero limit, or 0 when none
+   is set (`none` never takes a limit); `credit_card` stops at minus its
+   limit and never warns while no limit is set; `savings` stops at 0. A limit
+   counts only for a kind that takes one; an unknown kind behaves as `none`.
+   There is no opening-balance exception: an account that opens below its
+   floor warns about its next payment. A payment is **uncovered** when the
+   running balance after it is below the floor (equal is covered). Its
+   **needed** amount is `floor - running balance` after it (uncapped: what
+   must be moved in to cover this payment and everything before it); it is
+   kept exact and shown rounded UP to the currency's decimal places, so a
+   0.001 shortfall reads 0.01. Acceptance examples (kind `none`): opening 60,
+   same day real debits 70 then 20 in sort order: the 70 is uncovered (needs
+   10), the 20 is uncovered (needs 30). Opening 50, 60 spent today and
+   entered today, rent 500 tomorrow: the rent is uncovered (needs 510).
+   Opening 0 and a payment of 20: uncovered (needs 20). Opening -50 and a
+   payment of 20: uncovered (needs 70). A credit card at -1800 with limit
+   2000: a payment of 200 is covered, 300 needs 100; the same card with no
+   limit, or at -1200 with a monthly 15 subscription and no limit, never
+   warns. A dispatch whose projection was read under another kind or limit
+   than the account has at its claim neither sends nor resolves; the next
+   dispatch projects again.
 5. **Overdue template occurrences** (`IsOverdue`, filed today) reduce the
    running balance as day-`today` history debits but never create or reopen a
    warning of their own: the Inbox "Due" section already asks about them.

@@ -62,6 +62,9 @@ func check(t *testing.T, in notification.ProjectionInput, expected []want) {
 	if in.Until.IsZero() {
 		in.Until = until(3)
 	}
+	if in.Kind == "" {
+		in.Kind = model.KindNone
+	}
 	got := notification.Project(in)
 	if len(got) != len(expected) {
 		t.Fatalf("got %d uncovered, want %d: %+v", len(got), len(expected), got)
@@ -218,29 +221,81 @@ func TestProject_WindowBoundsInOwnerZone(t *testing.T) {
 	})
 }
 
-func TestProject_NegativeOpeningNeverWarns(t *testing.T) {
-	check(t, notification.ProjectionInput{
-		Opening: dec("-50"),
-		Real:    []notification.RealTx{expense(tx1, "20", day(1), yestNow, "a")},
-	}, nil)
+func limit(v string) *vo.DecimalNumber {
+	d := dec(v)
+	return &d
 }
 
-func TestProject_CreditCardTrackedNegativeStaysQuiet(t *testing.T) {
-	check(t, notification.ProjectionInput{
-		Opening:   dec("-1200"),
-		Until:     until(40),
-		Templates: []*model.RecurringTransaction{template(tmpl1, model.TransactionTypeExpense, "15", day(1), nil)},
-	}, nil)
+func oneExpense(amount string) []notification.RealTx {
+	return []notification.RealTx{expense(tx1, amount, day(1), yestNow, "a")}
 }
 
-func TestProject_NegativeOpeningStaysQuietAfterALaterCredit(t *testing.T) {
+func payment(amount, needed string) []want {
+	return []want{{model.PaymentKindTransaction, tx1, "", day(1), amount, needed}}
+}
+
+func TestNoneOpeningNegativeNowWarns(t *testing.T) {
+	check(t, notification.ProjectionInput{Kind: model.KindNone, Opening: dec("-50"), Real: oneExpense("20")},
+		payment("20", "70"))
+}
+
+func TestNoneOpeningNegativeWarnsAfterALaterCredit(t *testing.T) {
 	check(t, notification.ProjectionInput{
 		Opening: dec("-10"),
 		Real: []notification.RealTx{
 			income(tx1, "100", day(1), "a"),
 			expense(tx2, "200", day(2), yestNow, "a"),
 		},
+	}, []want{{model.PaymentKindTransaction, tx2, "", day(2), "200", "110"}})
+}
+
+func TestNoneIgnoresStrayLimit(t *testing.T) {
+	check(t, notification.ProjectionInput{Kind: model.KindNone, NegativeLimit: limit("100"), Opening: dec("0"), Real: oneExpense("20")},
+		payment("20", "20"))
+}
+
+func TestCreditCardWithinLimit(t *testing.T) {
+	check(t, notification.ProjectionInput{Kind: model.KindCreditCard, NegativeLimit: limit("2000"), Opening: dec("-1800"), Real: oneExpense("150")}, nil)
+}
+
+func TestCreditCardExactlyAtLimit(t *testing.T) {
+	check(t, notification.ProjectionInput{Kind: model.KindCreditCard, NegativeLimit: limit("2000"), Opening: dec("-1800"), Real: oneExpense("200")}, nil)
+}
+
+func TestCreditCardOverLimit(t *testing.T) {
+	check(t, notification.ProjectionInput{Kind: model.KindCreditCard, NegativeLimit: limit("2000"), Opening: dec("-1800"), Real: oneExpense("300")},
+		payment("300", "100"))
+}
+
+func TestCreditCardWithoutLimitNeverWarns(t *testing.T) {
+	check(t, notification.ProjectionInput{
+		Kind:      model.KindCreditCard,
+		Opening:   dec("-1200"),
+		Until:     until(40),
+		Templates: []*model.RecurringTransaction{template(tmpl1, model.TransactionTypeExpense, "15", day(1), nil)},
 	}, nil)
+}
+
+func TestCreditCardZeroLimit(t *testing.T) {
+	check(t, notification.ProjectionInput{Kind: model.KindCreditCard, NegativeLimit: limit("0"), Opening: dec("10"), Real: oneExpense("20")},
+		payment("20", "10"))
+}
+
+func TestCheckingOverdraft(t *testing.T) {
+	check(t, notification.ProjectionInput{Kind: model.KindChecking, NegativeLimit: limit("100"), Opening: dec("0"), Real: oneExpense("150")},
+		payment("150", "50"))
+	check(t, notification.ProjectionInput{Kind: model.KindChecking, Opening: dec("0"), Real: oneExpense("20")},
+		payment("20", "20"))
+}
+
+func TestSavingsOpeningNegativeWarns(t *testing.T) {
+	check(t, notification.ProjectionInput{Kind: model.KindSavings, NegativeLimit: limit("100"), Opening: dec("-10"), Real: oneExpense("5")},
+		payment("5", "15"))
+}
+
+func TestUnknownKindBehavesAsNone(t *testing.T) {
+	check(t, notification.ProjectionInput{Kind: model.AccountKind("ca_tfsa"), Opening: dec("-5"), Real: oneExpense("5")},
+		payment("5", "10"))
 }
 
 func TestProject_TodaysHistoryCountsTowardTheNextPayment(t *testing.T) {
