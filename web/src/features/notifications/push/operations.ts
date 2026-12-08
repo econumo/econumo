@@ -514,7 +514,8 @@ async function closeNotifications(): Promise<void> {
  */
 export async function signOutPush(ctx: PushContext, boundMs = 3000): Promise<string[]> {
   const s = readPushState(ctx.userId)
-  const hashes = [s.remembered?.endpointHash, s.pending?.endpointHash].filter((h): h is string => !!h)
+  const hashesOf = (st: PushState) => [st.remembered?.endpointHash, st.pending?.endpointHash].filter((h): h is string => !!h)
+  const hashes = [...new Set(hashesOf(s))]
   const remove = async () => {
     if (!s.remembered || !onlineManager.isOnline()) {
       return
@@ -542,6 +543,12 @@ export async function signOutPush(ctx: PushContext, boundMs = 3000): Promise<str
     ])
   } finally {
     clearTimeout(timer)
+    // an enrolment in another tab may have written its record since the first read
+    for (const h of hashesOf(readPushState(ctx.userId))) {
+      if (!hashes.includes(h)) {
+        hashes.push(h)
+      }
+    }
     forgetPushState(ctx.userId)
   }
   return hashes

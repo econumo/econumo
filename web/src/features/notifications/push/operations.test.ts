@@ -869,6 +869,25 @@ describe('signOutPush', () => {
     expect(state()).toEqual({})
   })
 
+  test('an enrolment writing its state while the remove is in flight: its hash is returned and unsubscribed', async () => {
+    await enrolled()
+    const gate = deferred()
+    srv.removeGate = gate.promise
+    const op = signOutPush(ctx, 5000)
+    await until(() => srv.removes.length === 1)
+    const other = 'https://push.example/other-tab'
+    const otherHash = await endpointHash(other)
+    pm.adopt(other)
+    writePushState('u1', { pending: { opId: 'o2', endpointHash: otherHash, startedAt: Date.now() } })
+    gate.release()
+    const hashes = await op
+    expect(hashes).toEqual([await endpointHash('https://push.example/ep1'), otherHash])
+    expect(state()).toEqual({})
+    localStorage.removeItem('token')
+    await signOutPushLocal('u1', hashes)
+    expect(pm.unsubscribed).toContain(other)
+  })
+
   test('completes while a locked enrolment awaits a POST that never answers', async () => {
     const gate = deferred()
     srv.addGate = gate.promise
@@ -963,7 +982,7 @@ test('plain HTTP: every function resolves without push APIs', async () => {
     await expect(turnOnPush(ctx, granted())).resolves.toBe('failed')
     await expect(turnOffPush(ctx)).resolves.toBeUndefined()
     await expect(repairPush(ctx)).resolves.toBeUndefined()
-    await expect(signOutPush(ctx, 200)).resolves.toEqual(['h', 'h'])
+    await expect(signOutPush(ctx, 200)).resolves.toEqual(['h'])
     await expect(signOutPushLocal('u1', ['h'])).resolves.toBeUndefined()
     expect(state()).toEqual({})
   } finally {

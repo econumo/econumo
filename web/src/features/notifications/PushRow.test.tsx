@@ -10,7 +10,7 @@ import { PushRow } from './PushRow'
 import { PushPromptCard } from './PushPromptCard'
 import { resetPushChannelForTests } from './push/usePushChannel'
 import { queryKeys } from '@/app/queryKeys'
-import { turnOffPush, turnOnPush } from './push/operations'
+import { repairPush, turnOffPush, turnOnPush } from './push/operations'
 import { readPushState, writePushState } from './push/store'
 import { pushSupport, workerSupportsPush } from './push/support'
 
@@ -224,6 +224,30 @@ describe('PushRow', () => {
     expect(screen.queryByRole('button', { name: /Turn on/ })).toBeNull()
     await user.click(off)
     await waitFor(() => expect(turnOffPush).toHaveBeenCalledTimes(1))
+  })
+
+  it('replays a pending enrolment every minute until it settles', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      writePushState('u1', { pending: { opId: 'op1', startedAt: 1 } })
+      let calls = 0
+      vi.mocked(repairPush).mockImplementation(async () => {
+        if (++calls === 3) writePushState('u1', {})
+      })
+      renderWith(<PushRow />)
+      await waitFor(() => expect(calls).toBe(1))
+      expect(await screen.findByText('Checking…')).toBeInTheDocument()
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(calls).toBe(2)
+      expect(screen.getByText('Checking…')).toBeInTheDocument()
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(calls).toBe(3)
+      await waitFor(() => expect(screen.queryByText('Checking…')).toBeNull())
+      await vi.advanceTimersByTimeAsync(120_000)
+      expect(calls).toBe(3)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('offers no Turn off for the remembered device while an enrolment is pending', async () => {

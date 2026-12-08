@@ -12,6 +12,7 @@ import { forgetPushState } from './push/store'
 import { useThisDevice } from './push/useThisDevice'
 import { usePushChannel } from './push/usePushChannel'
 
+const PENDING_RETRY_MS = 60_000
 const rowClass = 'flex flex-col gap-3 rounded-lg bg-econumo-card px-4 py-3.5'
 const buttonClass = 'shrink-0 text-econumo-link'
 
@@ -29,7 +30,11 @@ export function PushRow() {
     if (!ctx || !pendingId || !online || device.support !== 'supported') {
       return
     }
-    void repairPush(ctx).finally(() => { void settle() })
+    const replay = () => void repairPush(ctx).finally(() => { void settle() })
+    replay()
+    // a transient failure of the replay would otherwise leave the row on "Checking…" until a remount
+    const timer = setInterval(replay, PENDING_RETRY_MS)
+    return () => clearInterval(timer)
     // a pending enrolment is settled once per attempt, not on every render
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingId, ctx?.userId, ctx?.token, online])
