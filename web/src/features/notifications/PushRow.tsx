@@ -205,7 +205,7 @@ export function PushRow() {
               {t('install.menu_item')}
             </Button>
           ) : null}
-          {device.denied || device.permission === 'denied' ? (
+          {native && (device.denied || device.permission === 'denied') ? (
             <p className={footClass}>{t('notifications.settings.push_denied')}</p>
           ) : null}
           {others.length > 0 ? (
