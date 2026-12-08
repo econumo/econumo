@@ -136,7 +136,10 @@ from inputs the account port provides; `WatchedAccount` gains `Kind` and `Limit`
 ### MCP
 
 - `list_accounts` shows `kind` and `negativeLimit`.
-- `create_account` accepts optional `kind` and `negativeLimit` (same validation).
+- `create_account` accepts optional `kind` and `negative_limit` (snake_case like its
+  other inputs; same validation) and returns both (`negative_limit` null when unset).
+- A pending-invitation placeholder in `get-account-list` never carries the limit
+  (`negativeLimit: null`, like its zero balance).
 
 ### SPA
 

@@ -6,7 +6,8 @@
 an optional "may go below zero by" amount, and the low-balance check uses the kind's rule.
 
 **Architecture:** A kind catalogue in `internal/model` (key, balance rule, whether it takes
-a limit, region, program). Two new `accounts` columns (`kind`, `negative_limit`); the old
+a limit, region, program, enabled). Two new `accounts` columns (`kind`, `negative_limit`)
+written by their own UPDATE so an unrelated account save can never overwrite them; the old
 int `type` is retired to a constant `0`. The account feature validates and stores kind +
 limit; the notification feature receives them through `WatchedAccount` and
 `notification.Project` applies the rule. The SPA reads the enabled kinds from the runtime
@@ -23,40 +24,59 @@ config and edits them in `AccountDialog`.
   the catalogue and picker: `none`, `checking`, `savings`, `credit_card`.
 - Every existing and new account starts as `none`. Nothing sets a kind automatically (CSV
   import, MCP without `kind`, onboarding, bank imports all leave `none`).
-- Rules: `none` and `checking` = floor at `-limit`, limit 0 when unset (`none` never takes a
+- Rules: `none` and `checking` = floor at `-limit`, 0 when unset (`none` never takes a
   limit); `credit_card` = floor at `-limit`, never warns when no limit is set; `savings` =
-  never below 0. No opening-negative skip for any kind.
-- `needed` = `-(running + limit)` for a floor kind with a limit, `-running` otherwise.
+  never below 0. A limit counts only for a kind that takes one. No opening-negative skip.
+- `needed` = `floor - running` where `floor` = `-limit` (limit-taking kind with a limit) or
+  0. Uncovered when `running < floor` (equal is covered).
 - Wire: `type` stays in every account result and is always `0`. New fields `kind` (string)
-  and `negativeLimit` (normalized decimal string or `null`) are additive.
+  and `negativeLimit` (normalized decimal string or `null`) are additive and always present.
+  A pending-invitation placeholder in `get-account-list` carries the real `kind` and
+  `negativeLimit: null` (like its balance "0").
 - Requests: `kind` absent on create = `none`; absent on update = unchanged.
-  `negativeLimit` absent on update = unchanged; `null` = clear. Switching to a kind without
-  a limit clears the stored limit. Any client-sent `type` is ignored.
+  `negativeLimit` absent = unchanged (update) / none (create); `null` = clear. Switching to a
+  kind without a limit clears the stored limit. Any client-sent `type` is ignored.
+- Kind validity: a kind being SET (create, or update to a different kind) must be enabled;
+  a stored kind keeps its rule from the full catalogue even if no longer enabled, and an
+  update that leaves it unchanged is accepted.
+- Limit validity: decimal, `>= 0`, at most 8 decimal places, below 10^11 (fits
+  NUMERIC(19, 8)); `0` is stored and differs from `null`.
 - Who may set kind/limit: whoever may update the account today (`requireOwnerAdmin`).
 - Changing kind/limit never bumps `transactions_revision`.
-- New migration version `20261208000000` (both engines); column `negative_limit`
-  NUMERIC(19, 8) NULL, `kind` TEXT NOT NULL DEFAULT 'none'; `UPDATE accounts SET type = 0`.
+- New migration version `20261208000000` (both engines): `kind` TEXT NOT NULL DEFAULT
+  'none', `negative_limit` NUMERIC(19, 8) NULL, `UPDATE accounts SET type = 0`. The
+  `migration:zero-deleted-accounts` command moves to `20261208000001` (it reads accounts
+  through the changed queries), leaving `SELECT 1;` at `20261101000000` on both engines.
 - SQL files ASCII-only; regenerate sqlc after query edits (`sqlc generate`, config
-  `internal/infra/storage/sqlc/sqlc.yaml`).
+  `internal/infra/storage/sqlc/sqlc.yaml`). `negative_limit` maps to `*string` through the
+  existing nullable NUMERIC(19,8) override, like `amount_recipient`; it shares the SQLite
+  precision behaviour of every money column (accepted, not changed here).
+- MCP input names follow the MCP convention (snake_case like `currency_id`): `kind`,
+  `negative_limit`. `list_accounts` returns the REST shape (`negativeLimit`).
 - i18n: every key in all 11 catalogues (`de en es fr it nl pl pt ru uk zh`), `en` the
   reference; respect each catalogue's register (de Sie, nl u, fr vous, pt European).
 - Comments: only non-obvious why; no section dividers.
 - Go toolchain: `/usr/local/go/bin/go` with `GOTOOLCHAIN=go1.27.1` if `go` is not on PATH.
 - Goldens only via `UPDATE_GOLDEN=1 go test ./internal/test/{apiparity,mcpparity}/`, then
   inspect the diff. OpenAPI docs via `make swagger`.
+- Local verification is light (the touched packages, `make go-test`, one vitest file set,
+  the typecheck); the full `make test` (engine compare, PostgreSQL, upgrade suite) runs in
+  CI on the PR.
 
 ## Review Focus
 
-- An old cached SPA (no `kind`/`negativeLimit` in its update body) renaming a credit card
-  must keep the card's kind and limit. Test in Task 3.
-- A limit sent with three-plus decimals (e.g. `1000.125` for a 3-decimal currency) or as
-  `"0"` round-trips exactly; `"-5"`, `"abc"` are refused on `negativeLimit`. Test in Task 3.
-- An account shared with a user-role member: that member cannot change the kind (same
-  error as any other update by them). Test in Task 3.
-- A `none` account already negative before today with an upcoming payment now warns, with
-  needed = shortfall below zero (the accepted behaviour change). Test in Task 5.
-- The dialog's limit field disappears when switching to Savings/Not set and the save sends
-  `negativeLimit: null`; reopening shows no stale limit. Test in Task 6.
+- An old cached SPA or an overlapping rename must never undo another save's kind/limit:
+  the account upsert does not write `kind`/`negative_limit`; only the dedicated UPDATE
+  does, and only when the request changes them. Tests in Tasks 2 and 3.
+- Limits `"0"`, `"1000.125"`, `"12.34"` round-trip; `"-5"`, `"abc"`, `true`, `"1e12"`,
+  `"0.000000001"` are refused on `negativeLimit`. Task 3.
+- A user-role member of a shared account cannot change the kind (same refusal as any
+  other update by them); a pending invitee never sees the limit. Task 3.
+- A `none` account negative before today with an upcoming payment now warns, needed =
+  shortfall below zero (the accepted behaviour change). Task 5.
+- The dialog: switching to Savings/Not set hides the limit and sends `negativeLimit: null`;
+  a negative formula (`1-5`) is refused in the field; server field errors land on the
+  field; a name-only save sends neither `kind` nor `negativeLimit`. Task 6.
 
 ---
 
@@ -65,9 +85,16 @@ config and edits them in `AccountDialog`.
 **Files:**
 - Create: `internal/model/account_kind.go`, `internal/model/account_kind_test.go`
 - Modify: `internal/model/account.go` (drop `AccountType`, `TypeCash`, `TypeCreditCard`,
-  `Type` field; add `Kind`, `NegativeLimit`, `SetKind`), `internal/test/fixture/entities.go`
-  (the `a.Type == 0` default goes; default `Kind` to `KindNone`), every compile error the
-  removal surfaces (repo `hydrateAccount`, `usecase.go` result building: set `Type: 0`).
+  `Type` field; add `Kind`, `NegativeLimit`, `SetKind`; `NewAccount` sets `KindNone`),
+  `internal/test/fixture/entities.go` (drop the `Type` field and its `a.Type == 0` default;
+  the fixture writes literal 0 into `accounts.type` and gains `Kind string` (default
+  `"none"`) and `NegativeLimit *string`), every caller that passes `Type:` to
+  `fixture.Account` (e.g. `internal/account/repo/access_integration_test.go`,
+  `internal/test/enginecompare/scenarios_test.go`; find them with
+  `grep -rn 'fixture.Account{' internal`), every compile error from the removal
+  (`internal/account/repo` hydrate, `internal/account/usecase.go`: `Type: 0`). Historical
+  migration seeds and the CLI's SQLite-import tests that insert raw legacy rows keep
+  their old values.
 
 **Interfaces:**
 - Produces:
@@ -81,150 +108,184 @@ config and edits them in `AccountDialog`.
   )
   type BalanceRule int
   const (
-      RuleFloor       BalanceRule = iota + 1 // may go below zero by the limit
-      RuleNonNegative                         // never below zero
+      RuleFloor       BalanceRule = iota + 1
+      RuleNonNegative
   )
   type AccountKindInfo struct {
       Key               AccountKind
       Rule              BalanceRule
       TakesLimit        bool   // checking, credit_card
-      WarnsWithoutLimit bool   // none, checking: true; credit_card: false
+      WarnsWithoutLimit bool   // none, checking: true; credit_card: false; savings: true
       Region            string // "" for universal kinds
       Program           string // "" now; reserved for registered-account programs
+      Enabled           bool   // universal kinds: true
   }
-  func AccountKinds() []AccountKindInfo               // ordered, enabled kinds
-  func LookupAccountKind(k AccountKind) (AccountKindInfo, bool)
+  func AccountKinds() []AccountKindInfo                    // enabled kinds, catalogue order
+  func LookupAccountKind(k AccountKind) (AccountKindInfo, bool) // full catalogue, enabled or not
+  func KindOrNone(k AccountKind) AccountKindInfo           // lookup, unknown -> none's info
   // Account gains: Kind AccountKind; NegativeLimit *vo.DecimalNumber
-  func (a *Account) SetKind(kind AccountKind, limit *vo.DecimalNumber, now time.Time)
-  // NewAccount sets Kind = KindNone.
+  func (a *Account) SetKind(kind AccountKind, limit *vo.DecimalNumber, now time.Time) (changed bool)
   ```
-  `SetKind` stores `limit` only when the kind `TakesLimit` (otherwise nil), bumps
-  `UpdatedAt` only on a real change (compare decimals by value). Validation lives in the
-  service (Task 3), not here.
+  `SetKind` stores `limit` only when the kind `TakesLimit` (else nil), compares decimals by
+  value, bumps `UpdatedAt` and returns true only on a real change.
 
 - [ ] **Step 1: Write failing tests** in `account_kind_test.go`:
-  `TestAccountKindsOrder` (keys equal `[none checking savings credit_card]`),
-  `TestLookupAccountKind` (each key found with: none Floor/no limit/warns; checking
-  Floor/limit/warns; savings NonNegative/no limit; credit_card Floor/limit/!warns; `"tfsa"`
-  not found), `TestSetKindClearsLimitForKindWithoutLimit` (credit_card+2000 then savings →
-  `NegativeLimit == nil`), `TestSetKindNoChangeKeepsUpdatedAt` (same kind, limit `2000` vs
-  `2000.00` → UpdatedAt unchanged).
+  `TestAccountKindsOrder` (keys `[none checking savings credit_card]`),
+  `TestLookupAccountKind` (none Floor/no limit/warns; checking Floor/limit/warns; savings
+  NonNegative/no limit; credit_card Floor/limit/!warns; `"tfsa"` not found;
+  `KindOrNone("tfsa").Key == KindNone`), `TestSetKindClearsLimitForKindWithoutLimit`
+  (credit_card+2000 then savings → nil, changed true), `TestSetKindNoChange` (same kind,
+  `2000` vs `2000.00` → changed false, UpdatedAt unchanged).
 - [ ] **Step 2:** `go test ./internal/model/ -run 'AccountKind|SetKind'` → FAIL (undefined).
-- [ ] **Step 3:** Implement; remove `AccountType` and fix compile errors across the repo
-  (`go build ./... && go vet ./...`).
+- [ ] **Step 3:** Implement; remove `AccountType`; fix compile errors (`go build ./... &&
+  go vet ./... && go vet -tags enginecompare,upgrade ./internal/test/...`).
 - [ ] **Step 4:** `go test ./internal/model/ ./internal/account/...` → PASS.
 - [ ] **Step 5:** Commit `feat: Account kind catalogue`.
 
 ### Task 2: Storage (migration, sqlc, repo)
 
 **Files:**
-- Create: `internal/infra/storage/migrations/sqlite/20261208000000.sql`,
-  `internal/infra/storage/migrations/pgsql/20261208000000.sql`
-- Modify: `internal/infra/storage/sqlc/query/{sqlite,pgsql}/accounts.sql` (every SELECT of
-  accounts columns adds `kind, negative_limit`; `UpsertAccount` writes `type` as literal 0
-  and sets `kind`, `negative_limit` on insert and conflict), regenerated `gen/`, 
-  `internal/account/repo/{repo.go,sqlite.go,pgsql.go}` (`accountRow` gains the two fields;
-  hydrate/save map them; read `negative_limit` the way `internal/transaction/repo` reads
-  `transactions.amount` on each engine, as a normalized decimal string),
-  `internal/test/upgradetest/snapshot.go` (`intended` entry, `before` `"v1.9.0"`, path
-  regexp matching `get-account-list $.items[...].type` and any other account-result `type`
-  the snapshot reads, why "the int account type was retired; kind replaces it").
-- Test: `internal/account/repo/*_test.go` (via `dbtest.New(t)`).
+- Create: `internal/infra/storage/migrations/{sqlite,pgsql}/20261208000000.sql`,
+  `internal/infra/storage/migrations/{sqlite,pgsql}/20261208000001.sql` (empty marker if
+  the runner needs a file for a command version; follow how `20261101000000` was set up),
+  and replace the body at `20261101000000` with `SELECT 1;` on both engines.
+- Modify: `internal/infra/storage/migrations/commands.go` (move
+  `migration:zero-deleted-accounts` to `20261208000001`, comment updated) and its order
+  test; `internal/infra/storage/sqlc/query/{sqlite,pgsql}/accounts.sql`: every SELECT of
+  account columns adds `kind, negative_limit`; `UpsertAccount` inserts `type` as literal 0
+  and `kind`, `negative_limit` from params, and its `ON CONFLICT DO UPDATE` does NOT touch
+  `type`, `kind` or `negative_limit`; new `-- name: UpdateAccountKind :exec`
+  `UPDATE accounts SET kind = ?, negative_limit = ?, updated_at = ? WHERE id = ?`;
+  regenerated `gen/`; `internal/account/repo/{repo.go,sqlite.go,pgsql.go}` (`accountRow`
+  gains `Kind string`, `NegativeLimit *string`; hydrate parses the limit to
+  `*vo.DecimalNumber`; repository gains `SaveKind(ctx, a *model.Account) error` calling
+  `UpdateAccountKind`); `internal/account/repository.go` interface;
+  `internal/test/upgradetest/snapshot.go` (`intended` entry `before: "v1.9.0"`, path regexp
+  for the account results' `.type` value, why "the int account type was retired; kind
+  replaces it") plus an upgrade-side assertion that every account after upgrade reads
+  `type 0`, `kind "none"`, `negativeLimit null` (keys present).
+- Test: `internal/account/repo/kind_test.go` (via `dbtest.New(t)`), the migrations
+  command-order test.
 
 **Interfaces:**
-- Consumes: Task 1 `Account.Kind`, `Account.NegativeLimit`.
-- Produces: repository `Save`/`GetByID`/`ListAvailable`/`ListWatched` round-trip both fields.
+- Consumes: Task 1 `Account.Kind`, `Account.NegativeLimit`, `KindNone`.
+- Produces: `Repository.SaveKind(ctx context.Context, a *model.Account) error`; `Save`
+  (upsert) persists kind/limit only on insert; `GetByID`, `ListAvailable`, `ListWatched`,
+  `ListDeleted` return both fields.
 
-- [ ] **Step 1: Write failing test** `TestAccountKindRoundTrip`: save an account with
-  `KindCreditCard` + limit `1000.125`, read back by id and via `ListWatched` → kind equal,
-  limit `"1000.125"`; save with `KindNone`/nil → nil; raw `SELECT type FROM accounts` (with
-  `db.Rebind`) = 0 for the saved row. Also `TestMigrationSetsTypeZero` if the repo has a
-  migration test pattern; otherwise covered by upgradetest.
+- [ ] **Step 1: Write failing tests** in `kind_test.go`:
+  - `TestAccountKindRoundTrip`: insert via `Save` with `KindCreditCard` + `1000.125`, read
+    back by id and via `ListWatched` → equal; raw `SELECT type FROM accounts WHERE id = ?`
+    (via `db.Rebind`) = 0.
+  - `TestUpsertDoesNotOverwriteKind`: save credit_card+500, then `SaveKind` to checking+50,
+    then `Save` a stale copy (credit_card+500, new name) → name updated, kind checking,
+    limit 50.
+  - `TestSaveKindClears`: `SaveKind` with savings/nil → NULL limit.
+  - Migration command test: the order test lists `zero-deleted-accounts` at
+    `20261208000001`; a fresh `dbtest.New` boots (columns exist before the command runs).
 - [ ] **Step 2:** run → FAIL.
-- [ ] **Step 3:** Write migrations (SQLite: `ALTER TABLE accounts ADD COLUMN kind TEXT NOT
-  NULL DEFAULT 'none'`, `ADD COLUMN negative_limit NUMERIC(19, 8) DEFAULT NULL`,
-  `UPDATE accounts SET type = 0`; PostgreSQL the same in its dialect), edit queries,
-  `sqlc generate`, update repo.
-- [ ] **Step 4:** `go test ./internal/account/... ./internal/infra/storage/...` and
-  `DBTEST_ENGINE=pgsql` equivalent via `make test-repo-pgsql` if PostgreSQL is available
-  (otherwise leave to CI) → PASS.
+- [ ] **Step 3:** Implement migrations, queries, `sqlc generate`, repo.
+- [ ] **Step 4:** `go test ./internal/account/... ./internal/infra/storage/...` → PASS
+  (PostgreSQL and upgrade suites run in CI).
 - [ ] **Step 5:** Commit `feat: Store account kind and limit`.
 
-### Task 3: API (create/update validation, results, error codes)
+### Task 3: API (create/update validation, results, error codes, goldens)
 
 **Files:**
-- Modify: `internal/model/account_dto.go` (`AccountResult` adds
-  `Kind string \`json:"kind"\``, `NegativeLimit *string \`json:"negativeLimit"\``; doc
-  comment says `type` is retired, always 0; `CreateAccountRequest` adds
-  `Kind *string \`json:"kind"\``, `NegativeLimit OptionalDecimal \`json:"negativeLimit"\``;
-  same two on `UpdateAccountRequest`), `internal/account/{create.go,update.go,usecase.go}`,
-  `internal/shared/errs/codes.go` (+ `AllCodes`), `locales/*.json` (`errors` namespace),
-  goldens + `apiparity` scenarios for create/update with kind, OpenAPI docs.
-- Create: `internal/model/optional_decimal.go` (+ test).
-- Test: `internal/account/api/account_kind_test.go`.
+- Create: `internal/model/optional_decimal.go` (+ `_test.go`),
+  `internal/account/kind.go` (resolution helper), `internal/account/kind_test.go`,
+  `internal/account/api/account_kind_test.go`.
+- Modify: `internal/model/account_dto.go` (`AccountResult` adds `Kind string
+  \`json:"kind"\``, `NegativeLimit *string \`json:"negativeLimit" swaggertype:"string"
+  extensions:"x-nullable"\``; doc comment: `type` retired, always 0; `CreateAccountRequest`
+  and `UpdateAccountRequest` add `Kind *string \`json:"kind"\`` and `NegativeLimit
+  OptionalDecimal \`json:"negativeLimit" swaggertype:"string" extensions:"x-nullable"\``,
+  with swag comments saying absent = unchanged, null = clear, decimal string or number),
+  `internal/account/{create.go,update.go,usecase.go}` (pending placeholder:
+  `NegativeLimit: nil`), `internal/shared/errs/codes.go` (+ `AllCodes`), `locales/*.json`
+  (`errors`), apiparity scenarios + goldens, mcpparity goldens (the `list_accounts` shape
+  changes here), OpenAPI docs, `internal/account/api/account_endpoints_test.go` (the
+  `type: 2` assertion becomes 0), existing onboarding and CSV-import tests (add an
+  assertion that created accounts read `kind "none"`, `negativeLimit null`).
 
 **Interfaces:**
-- Consumes: Task 1 `LookupAccountKind`, `SetKind`; Task 2 storage.
+- Consumes: Task 1 `LookupAccountKind`, `KindOrNone`, `SetKind`; Task 2 `SaveKind`.
 - Produces:
   ```go
-  // OptionalDecimal distinguishes an absent JSON key (Set=false) from null (Set=true, Value=nil).
-  type OptionalDecimal struct { Set bool; Value *string }
+  // OptionalDecimal: Set=false when the key is absent; Set=true, Value=nil for null;
+  // Value is the raw decimal text for a JSON string or number. Any other JSON type sets
+  // Invalid=true (reported as account.limit_invalid on negativeLimit, not a decode error).
+  type OptionalDecimal struct { Set bool; Value *string; Invalid bool }
   func (o *OptionalDecimal) UnmarshalJSON(b []byte) error
+  // internal/account/kind.go
+  func resolveKind(stored *model.Account, reqKind *string, reqLimit model.OptionalDecimal) (model.AccountKind, *vo.DecimalNumber, error)
   ```
-  Codes and `en` messages (field key in parentheses):
-  - `account.kind_invalid` (`kind`): "Choose an account type from the list."
-  - `account.limit_not_allowed` (`negativeLimit`): "This account type has no overdraft or credit limit."
-  - `account.limit_invalid` (`negativeLimit`): "Enter an amount of zero or more."
+  `stored` is nil on create. Rules (errors are `errs` validation errors with the field key):
+  1. kind = `*reqKind` if non-nil, else stored kind, else `none`. If kind differs from the
+     stored one (or create) and is not an enabled catalogue kind → `kind` /
+     `account.kind_invalid`.
+  2. If `reqLimit.Invalid` or its value is not a decimal, negative, has more than 8
+     decimals or is `>= 10^11` → `negativeLimit` / `account.limit_invalid`.
+  3. limit = parsed `reqLimit.Value` if `Set`; else stored limit (update) / nil (create).
+  4. If `reqLimit.Set` with a non-nil value and the kind does not take a limit →
+     `negativeLimit` / `account.limit_not_allowed`. A stored limit carried by rule 3 is
+     dropped silently by `SetKind`.
+  Codes and `en` messages:
+  - `account.kind_invalid`: "Choose an account type from the list."
+  - `account.limit_not_allowed`: "This account type has no overdraft or credit limit."
+  - `account.limit_invalid`: "Enter an amount of zero or more."
 
-  Resolution in the service (both create and update, inside the existing tx after the
-  access check): kind = request kind, else (create) `none` / (update) stored kind; unknown
-  key → `kind_invalid`. Limit = request value if `Set`, else (update, kind unchanged or
-  still `TakesLimit`) stored limit, else nil. A non-nil limit on a kind without
-  `TakesLimit` → `limit_not_allowed` — EXCEPT when `Set` is false (the stored limit is
-  silently dropped by `SetKind`). Unparsable or negative → `limit_invalid`. Then
-  `acct.SetKind(kind, limit, now)`. Result: `Kind: string(acct.Kind)`,
-  `NegativeLimit` = normalized `vo.Decimal` string or nil, `Type: 0`.
+  Service wiring: create resolves before insert and the insert carries kind/limit. Update
+  resolves after the existing `requireOwnerAdmin` + `GetByID`; when `SetKind` reports a
+  change, call `SaveKind` (in the same tx; never via the upsert). Results:
+  `Kind: string(acct.Kind)`, `NegativeLimit` normalized string or nil, `Type: 0`.
 
-- [ ] **Step 1: Write failing tests** (endpoint level, `authstub` harness used by
-  `account_endpoints_test.go`):
-  - `TestCreateAccountDefaultsToNone`: create without kind → result `kind "none"`,
-    `negativeLimit null`, `type 0`.
-  - `TestCreateCreditCardWithLimit`: kind `credit_card`, limit `"2000"` → `"2000"`.
-  - `TestUpdateWithoutKindKeepsKindAndLimit` (old client body: no `kind`, no
-    `negativeLimit`) → kind/limit unchanged after rename.
-  - `TestUpdateNullLimitClears` → `negativeLimit null`, kind unchanged.
-  - `TestSwitchToSavingsDropsLimit` (body `kind: savings`, no `negativeLimit`) → limit null.
-  - `TestLimitOnSavingsRefused` (`kind: savings`, `negativeLimit: "10"`) → 400, field
-    `negativeLimit`, code `account.limit_not_allowed`.
-  - `TestLimitValidation`: `"-5"`, `"abc"` → `account.limit_invalid`; `"0"` stored as `"0"`;
-    `"1000.125"` exact.
-  - `TestUnknownKindRefused`: `"tfsa"` → `account.kind_invalid`.
-  - `TestUserRoleMemberCannotChangeKind`: shared user-role member update → same refusal
-    as an ordinary update by them.
-  - `TestKindChangeDoesNotBumpRevision`: `transactionsRevision` unchanged.
-  - `optional_decimal_test.go`: absent / null / `"12.5"` / `12.5` (number) cases.
+- [ ] **Step 1: Write failing tests.**
+  Service level (`internal/account/kind_test.go`, table over `resolveKind`): every rule
+  above with the code asserted, including `"0"` → 0 (not nil), `"12.34"`, `"1000.125"`,
+  `"-5"`, `"abc"`, `"1e12"`, `"0.000000001"`, `Invalid` → limit_invalid; savings + `"10"` →
+  limit_not_allowed; savings with no limit in request but a stored one → ok, limit dropped;
+  `"tfsa"` → kind_invalid; a stored disabled kind kept unchanged → ok (construct the stored
+  account with a kind absent from `AccountKinds()` by using an unknown key, e.g. `"ca_tfsa"`
+  — `LookupAccountKind` fails, unchanged kind is accepted).
+  `optional_decimal_test.go`: absent / `null` / `"12.5"` / `12.5` / `true` (Invalid).
+  Endpoint level (`account_kind_test.go`, existing harness): create without kind → `kind
+  "none"`, `negativeLimit null`, `type 0`; credit card + `"2000"`; old-client update body
+  (no kind/limit) keeps both; `null` clears; switch to savings drops the limit; savings +
+  `"10"` → HTTP 400, envelope `code` 400, `errors.negativeLimit` == ["This account type has
+  no overdraft or credit limit."]; `negativeLimit: true` → `errors.negativeLimit` with the
+  limit_invalid message; user-role member update refused as before; a pending invitee's
+  list entry has `negativeLimit null` and, after accepting, the real limit; a kind-only
+  edit leaves `transactionsRevision` unchanged; a kind + balance edit bumps it exactly once.
 - [ ] **Step 2:** run → FAIL.
-- [ ] **Step 3:** Implement; add codes to `AllCodes` and all 11 catalogues; add apiparity
-  scenarios; `UPDATE_GOLDEN=1 go test ./internal/test/apiparity/` and inspect the diff
-  (only additive `kind`/`negativeLimit`, `type` → 0, new scenarios); `make swagger`.
-- [ ] **Step 4:** `make go-test` → PASS (includes i18ntest, apiparity, OpenAPI freshness,
-  coverage gate).
+- [ ] **Step 3:** Implement; codes in `AllCodes` and all 11 catalogues; apiparity scenarios
+  for create/update with kind and limit; `UPDATE_GOLDEN=1 go test
+  ./internal/test/apiparity/ ./internal/test/mcpparity/` and inspect the diff (additive
+  `kind`/`negativeLimit`, `type` → 0, the new scenarios, nothing else); `make swagger` and
+  check `negativeLimit` is a nullable string in request and result schemas.
+- [ ] **Step 4:** `make go-test` → PASS.
 - [ ] **Step 5:** Commit `feat: Set account kind and limit through the API`.
 
 ### Task 4: MCP
 
 **Files:**
-- Modify: `internal/account/mcp/mcp.go` (`createAccountInput` adds
-  `Kind string \`json:"kind,omitempty" jsonschema:"account type: none, checking, savings or credit_card; defaults to none"\``
-  and `NegativeLimit string \`json:"negative_limit,omitempty" jsonschema:"overdraft (checking) or credit limit (credit_card) as a decimal string; only for those types"\``;
-  `createAccountResult` adds `kind`, `negative_limit` (omitempty)), mcpparity scenario +
-  golden, `internal/account/mcp/mcp_test.go`.
+- Modify: `internal/account/mcp/mcp.go` (`createAccountInput` adds `Kind string
+  \`json:"kind,omitempty" jsonschema:"account type: none, checking, savings or
+  credit_card; defaults to none"\`` and `NegativeLimit *string
+  \`json:"negative_limit,omitempty" jsonschema:"overdraft (checking) or credit limit
+  (credit_card) as a decimal string, e.g. 2000.00; only for those types"\``; a nil
+  `NegativeLimit` is absent, a non-nil one (even `""`) is passed as set so validation
+  refuses `""`; `createAccountResult` adds `Kind string \`json:"kind"\`` and
+  `NegativeLimit *string \`json:"negative_limit"\`` (present, null when unset)),
+  mcpparity scenario + golden, `internal/account/mcp/mcp_test.go`.
 
 **Interfaces:**
-- Consumes: Task 3 request fields (empty MCP string → absent).
+- Consumes: Task 3 request fields and `resolveKind` behaviour.
 - [ ] **Step 1: Write failing test** `TestCreateAccountToolKind`: kind `credit_card`, limit
-  `"500"` → result kind and limit; `list_accounts` item carries `kind`, `negativeLimit`;
-  kind `savings` + limit → tool error with the `limit_not_allowed` message.
+  `"500"` → result `kind`, `negative_limit "500"`; no kind → `kind "none"`,
+  `negative_limit null`; `"0"` → `"0"`; `""` → tool error with the limit_invalid message;
+  savings + `"10"` → tool error with the limit_not_allowed message; `list_accounts` items
+  carry `kind` and `negativeLimit`; `tools/list` schema shows both new inputs.
 - [ ] **Step 2:** run → FAIL. **Step 3:** implement, `UPDATE_GOLDEN=1 go test
   ./internal/test/mcpparity/`, inspect diff. **Step 4:** `go test ./internal/account/...
   ./internal/test/mcpparity/` → PASS.
@@ -235,38 +296,45 @@ config and edits them in `AccountDialog`.
 **Files:**
 - Modify: `internal/notification/ports.go` (`WatchedAccount` adds `Kind model.AccountKind`,
   `NegativeLimit *vo.DecimalNumber`), `internal/server/glue_notification_facts.go` (fill
-  them), `internal/notification/projection.go` (`ProjectionInput` adds `Kind`,
-  `NegativeLimit`; `Project` drops the opening-negative skip and applies the rule),
+  them from the repo row), `internal/notification/projection.go` (`ProjectionInput` adds
+  `Kind`, `NegativeLimit`; `Project` drops the opening-negative skip, applies the rule),
   `internal/notification/reconcile.go` (`readAccount(ctx, a WatchedAccount, view)` copies
-  kind/limit into the input), `internal/notification/list.go` (pass the `WatchedAccount`),
-  `internal/notification/projection_test.go`, fakes in `fakes_test.go`,
+  kind/limit into the input; `readInputs` passes `a`), `internal/notification/list.go`
+  (passes its `WatchedAccount`), `internal/notification/projection_test.go`, fakes,
   `docs/superpowers/specs/2026-12-04-low-balance-notifications-design.md` (step 4: replace
-  the "tracked negative on purpose" sentences and the never-warn examples with the kind
-  rules and a pointer to the account-kinds spec).
+  the "tracked negative on purpose" sentences and never-warn examples with the kind rules
+  and a pointer to the account-kinds spec).
+- Test: `internal/notification/projection_test.go`, a server-level test next to
+  `glue_notification_facts.go` (or the existing notification integration test) using the
+  real adapter.
 
 **Interfaces:**
-- Consumes: Task 1 `LookupAccountKind`, `AccountKindInfo`; Task 2 `ListWatched` fields.
-- `Project` algorithm (unknown kind = treat as `none`):
+- Consumes: Task 1 `KindOrNone`, `AccountKindInfo`; Task 2 `ListWatched` fields.
+- `Project`:
   ```
-  info := lookup(in.Kind)
-  if info.Rule == RuleFloor && in.NegativeLimit == nil && !info.WarnsWithoutLimit { return nil }
-  floor := 0; if RuleFloor && limit != nil { floor = -limit }
+  info := KindOrNone(in.Kind)
+  limit := in.NegativeLimit; if !info.TakesLimit { limit = nil }
+  if info.Rule == RuleFloor && limit == nil && !info.WarnsWithoutLimit { return nil }
+  floor := 0; if limit != nil { floor = -limit }
   uncovered when e.Payment && running < floor; Needed = floor - running
   ```
 - [ ] **Step 1: Write failing tests** in `projection_test.go`:
-  - `TestNoneOpeningNegativeNowWarns`: opening `-50`, payment 20 → uncovered, needed 70.
-  - `TestCreditCardWithinLimit`: opening `-1800`, limit 2000, payment 150 → none.
-  - `TestCreditCardOverLimit`: opening `-1800`, limit 2000, payment 300 → needed 100.
-  - `TestCreditCardWithoutLimitNeverWarns`: opening `-1200`, payment 15 → none.
+  - `TestNoneOpeningNegativeNowWarns`: opening `-50`, payment 20 → needed 70 (replaces the
+    old "opening negative never warns" tests).
+  - `TestNoneIgnoresStrayLimit`: kind none with limit 100, opening 0, payment 20 → needed 20.
+  - `TestCreditCardWithinLimit` (−1800, limit 2000, payment 150 → none);
+    `TestCreditCardExactlyAtLimit` (−1800, limit 2000, payment 200 → none);
+    `TestCreditCardOverLimit` (payment 300 → needed 100);
+    `TestCreditCardWithoutLimitNeverWarns` (−1200, payment 15 → none);
+    `TestCreditCardZeroLimit` (opening 10, limit 0, payment 20 → needed 10).
   - `TestCheckingOverdraft`: opening 0, limit 100, payment 150 → needed 50; limit nil,
     payment 20 → needed 20.
-  - `TestSavingsOpeningNegativeWarns`: opening `-10`, payment 5 → needed 15.
-  - Existing acceptance tests (opening 60, 70 then 20; opening 50 / rent 500; opening 0 /
-    20) keep passing with `Kind: KindNone`; the existing "opening negative never warns"
-    tests are rewritten to the new expectation (`TestNoneOpeningNegativeNowWarns`
-    replaces them).
-  - Reconcile-level test: a watched credit card with limit reaches `Project` with the
-    limit (fake `AccountFacts` returns it).
+  - `TestSavingsOpeningNegativeWarns`: opening −10, payment 5 → needed 15.
+  - `TestUnknownKindBehavesAsNone`: kind `"ca_tfsa"`, opening −5, payment 5 → needed 10.
+  - Existing acceptance tests pass with `Kind: KindNone`.
+  - Server-level: a credit card with limit 2000 at −1800 and a 300 recurring payment due
+    tomorrow → the Inbox list (`list.go`) and a reconcile run both show needed 100; after
+    `SaveKind` raises the limit to 3000, the next reconcile resolves it and the list drops it.
 - [ ] **Step 2:** run → FAIL. **Step 3:** implement; update the low-balance spec.
   **Step 4:** `go test ./internal/notification/... ./internal/server/...` → PASS.
 - [ ] **Step 5:** Commit `feat: Low balance follows the account kind`.
@@ -276,54 +344,74 @@ config and edits them in `AccountDialog`.
 **Files:**
 - Modify: `internal/web/router/router.go` (override `ACCOUNT_KINDS`: array of
   `{"key": string, "limit": bool}` from `model.AccountKinds()` in order) + its test,
-  `web/public/econumo-config.js` (same four entries for `pnpm dev`), `web/src/lib/config.ts`
-  (`ACCOUNT_KINDS?: {key: string; limit: boolean}[]`; `getAccountKinds()` falling back to
-  the four universal kinds when absent), `web/src/api/dto/account.ts` (`AccountType` const
-  removed; `type: number` with a `/** @deprecated always 0 */`; `kind: string`;
-  `negativeLimit: string | null`; create/update request types gain optional `kind`,
-  `negativeLimit?: string | null`), `web/src/features/accounts/{AccountDialog.tsx,queries.ts}`,
+  `web/public/econumo-config.js` (the four entries, for `pnpm dev`), `web/src/lib/config.ts`
+  (`ACCOUNT_KINDS?: {key: string; limit: boolean}[]`; `getAccountKinds()` falls back to the
+  four universal kinds when absent), `web/src/api/dto/account.ts` (`AccountType` const
+  removed; `type: number` with `/** @deprecated always 0 */`; `kind?: string`;
+  `negativeLimit?: string | null` — optional because an older backend omits them),
+  `web/src/api/account.ts` (`CreateAccountForm` / `UpdateAccountForm` gain optional
+  `kind?: string` and `negativeLimit?: string | null`),
+  `web/src/features/accounts/{AccountDialog.tsx,queries.ts}`,
   `web/src/features/accounts/AccountDialog.test.tsx`, `web/src/lib/metrics.ts`
   (`ACCOUNT_KIND_SET: 'appAccountKindSet'`), `locales/*.json`,
-  `docs/regression-test-plan.md`, `CLAUDE.md` (one Domain line under Low balance: rules per
-  kind and that `type` is retired), any other TS compile error from the DTO change
-  (fixtures, msw handlers).
+  `internal/test/i18ntest/` (a test that every `model.AccountKinds()` key has
+  `accounts.kind.<key>` in every catalogue, since the SPA builds those keys dynamically),
+  `docs/regression-test-plan.md` (replace the item at the "never warns, even" line with the
+  per-kind behaviour; add the dialog items), `CLAUDE.md` (one line under Low balance: rules
+  per kind, `type` retired), every TS error from the DTO change (mocks/msw fixtures using
+  `type: 1|2` become `type: 0, kind: 'none', negativeLimit: null`).
 
 **Interfaces:**
 - Consumes: Task 3 wire fields; runtime `ACCOUNT_KINDS`.
-- i18n keys (`en`): `accounts.form.kind.label` "Type";
-  `accounts.kind.none` "Not set", `accounts.kind.checking` "Checking",
-  `accounts.kind.savings` "Savings", `accounts.kind.credit_card` "Credit card";
-  `accounts.form.limit.overdraft` "Overdraft", `accounts.form.limit.credit_limit`
-  "Credit limit", `accounts.form.limit.placeholder` "Optional",
-  `accounts.form.limit.credit_hint` "Without a credit limit, low balance warnings are off
-  for this card.", `accounts.form.limit.overdraft_hint` "Warnings start below minus this
-  amount."
-- Dialog: a select (the project's existing select/picker component used elsewhere in
-  dialogs) after Currency, options from `getAccountKinds()` labelled
-  `accounts.kind.<key>`; when the account's current kind is not in the list, it is shown as
-  the current value (label falls back to the key). When the chosen kind has `limit`, an
-  amount field (same `CalculatorInput` + formula validation as balance, empty allowed)
-  labelled overdraft/credit_limit by kind with the hint beneath. Save sends `kind` and
-  `negativeLimit` (evaluated amount string, or `null` when empty or the kind has no limit).
-  Disabled offline like the other fields. `trackEvent(METRICS.ACCOUNT_KIND_SET, { kind })`
-  after a successful save that changed kind or limit (create counts when kind ≠ `none`).
+- i18n keys (`en`): `accounts.form.kind.label` "Type"; `accounts.kind.none` "Not set",
+  `accounts.kind.checking` "Checking", `accounts.kind.savings` "Savings",
+  `accounts.kind.credit_card` "Credit card"; `accounts.form.limit.overdraft` "Overdraft",
+  `accounts.form.limit.credit_limit` "Credit limit", `accounts.form.limit.placeholder`
+  "Optional", `accounts.form.limit.credit_hint` "Without a credit limit, low balance
+  warnings are off for this card.", `accounts.form.limit.overdraft_hint` "Warnings start
+  below minus this amount.", `accounts.form.limit.negative` "Enter an amount of zero or
+  more."
+- Dialog behaviour:
+  - The Type select and limit field render only when the backend supports kinds: on edit,
+    the loaded account carries `kind`; on create, at least one account in the list carries
+    `kind`, or the list is empty and the API host is the page's own origin (reuse the
+    origin check `mcpUrl()` uses in `config.ts`). Otherwise the dialog works as today.
+  - Select (the project's existing select component used in other dialogs) after
+    Currency; options = `getAccountKinds()` labelled `accounts.kind.<key>`; a current kind
+    not in the list is shown as the selected value labelled by its key, and its limit field
+    shows when the account has a non-null `negativeLimit`.
+  - Limit field (kinds with `limit`): `CalculatorInput` with the selected currency's code
+    as the unit, label overdraft/credit_limit, hint beneath; empty allowed; the evaluated
+    value must be `>= 0` (else `accounts.form.limit.negative` on the field). Blank → `null`,
+    `0` → `"0"`.
+  - Save sends `kind` only when it differs from the loaded value (create: when not
+    `none`) and `negativeLimit` only when it differs numerically from the loaded value or
+    the kind change cleared it (`null`). A name-only edit sends neither.
+  - Server field errors `kind` / `negativeLimit` from the envelope are shown on the
+    matching control (extend the dialog's existing `useFormErrors` handling).
+  - `submit()` returns early when offline (the form's Enter path, not just the button).
+  - After a successful save whose sent body included `kind` or `negativeLimit` and whose
+    response `kind`/`negativeLimit` equal what was sent, fire
+    `trackEvent(METRICS.ACCOUNT_KIND_SET, { kind })` once.
 
 - [ ] **Step 1: Write failing tests** in `AccountDialog.test.tsx`:
-  - limit field hidden for Not set and Savings, shown with "Credit limit" + hint for Credit
-    card and "Overdraft" for Checking;
-  - creating a credit card with limit `2000` posts `kind: 'credit_card'`,
-    `negativeLimit: '2000'`;
-  - editing a card to Savings posts `negativeLimit: null`; reopening shows no limit field;
-  - an empty limit posts `null`;
-  - `appAccountKindSet` fired on a kind change, not on a rename;
-  - router test: `ACCOUNT_KINDS` lists the four keys in order with `limit` true for
-    checking and credit_card only.
-- [ ] **Step 2:** `pnpm --dir web vitest run src/features/accounts/AccountDialog.test.tsx` → FAIL.
-- [ ] **Step 3:** Implement; all 11 locale catalogues; regression plan items (account
-  dialog Type + limit 📱; low balance per kind: card within/over limit, card without limit,
-  Not set negative account warns); CLAUDE.md line.
-- [ ] **Step 4:** `pnpm --dir web vitest run src/features/accounts src/lib` (incl.
-  metrics/offline coverage), `pnpm --dir web exec tsc --noEmit` (or the repo's typecheck
-  script), `pnpm --dir web lint`, `go test ./internal/web/... ./internal/test/i18ntest/` →
-  PASS.
+  - limit field hidden for Not set and Savings; "Credit limit" + hint for Credit card;
+    "Overdraft" for Checking; currency code shown as the unit;
+  - create credit card with `2000` posts `kind: 'credit_card'`, `negativeLimit: '2000'`;
+  - edit card to Savings posts `kind: 'savings'`, `negativeLimit: null`; reopening shows no
+    limit field;
+  - rename only posts neither `kind` nor `negativeLimit`; `2000` → `2000.00` posts no
+    `negativeLimit` and fires no event;
+  - `1-5` shows the negative-limit error and posts nothing; `1000.125` posts `'1000.125'`;
+  - a 400 with `errors.negativeLimit` shows that message under the limit field;
+  - Enter while offline posts nothing, also after going back online;
+  - one `appAccountKindSet {kind}` on a successful limit-only edit; none on a failed save;
+  - an account without `kind` (older backend) shows no Type select;
+  - router test: `ACCOUNT_KINDS` lists the four keys in order, `limit` true only for
+    checking and credit_card; i18ntest kind-label test.
+- [ ] **Step 2:** `pnpm --dir web exec vitest run src/features/accounts/AccountDialog.test.tsx` → FAIL.
+- [ ] **Step 3:** Implement; all 11 locale catalogues; regression plan; CLAUDE.md line.
+- [ ] **Step 4:** `pnpm --dir web exec vitest run src/features/accounts src/lib`,
+  `pnpm --dir web build` (runs the app typecheck), `pnpm --dir web lint`,
+  `go test ./internal/web/... ./internal/test/i18ntest/` → PASS.
 - [ ] **Step 5:** Commit `feat: Account type and limit in the account dialog`.
