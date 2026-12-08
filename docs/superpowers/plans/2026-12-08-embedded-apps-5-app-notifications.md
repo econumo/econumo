@@ -43,6 +43,8 @@ go test ./internal/<pkg>/...                 # SQLite, light
 CGO_ENABLED=0 DBTEST_ENGINE=pgsql \
   DATABASE_TEST_PGSQL_URL='postgres://econumo:econumo@127.0.0.1:55432/econumo_test?sslmode=disable' \
   go test -tags enginecompare <pkgs>         # PostgreSQL; without the tag it silently runs SQLite
+# Flags end the package list: `go test ./a -run X ./b` never tests ./b and filters ./a.
+# Put every package before the first flag, and give a -run filter its own command.
 cd web && pnpm exec vitest run <files> && pnpm exec tsc -b && pnpm lint
 ```
 
@@ -62,7 +64,7 @@ cd web && pnpm exec vitest run <files> && pnpm exec tsc -b && pnpm lint
 2. **Approval order** in `ApproveApp`: (a) the manifest's permissions differ from the request's (`origin`, `access`, `notifications`): `manifest_changed`, as today; (b) the install is already approved for the manifest's permissions: success, nothing written (a stale tab cannot downgrade a consented install); (c) compute `stored` = the request's permissions with `Notifications = notifications && acknowledged`; (d) the install is already approved for `stored`: success, nothing written (a bundle that never sends the acknowledgement mints one approval, not one per click); (e) otherwise delete the app's notifications for this user through the port, then upsert a new approval generation. Old grants are not revoked: only the notification bit can differ here, because any other manifest change already ran `invalidateApp`.
 3. **A new approval starts with both switches on**; the upsert resets them when the approval id changes, exactly as it resets `launcher_text`. The uninstalled mark resets them too.
 4. **Both switches off deletes** that user's stored notifications of the app (the spec stores a notification "while either switch is on"). Turning Send off alone skips the pending deliveries and keeps the rows for the dot.
-5. **A refused send has one code**, `authserver.app_notifications_not_approved` (HTTP 400, like the other app refusals), for: no approved install, an install whose snapshot differs from the manifest, a manifest without the capability, a snapshot without the acknowledgement. A token that is no longer live, belongs to another client or user, or whose app is unavailable or inert gets the frozen 401 `"Invalid access token"`.
+5. **A refused send has one code**, `authserver.app_notifications_not_approved` (HTTP 400, like the other app refusals), for: no approved install, or an approved one whose stored snapshot has notifications off (the manifest never asked, or the approval came without the acknowledgement). The check reads the stored snapshot, never the live manifest (Hardening rules). A token that is no longer live, belongs to another client or user, or whose app is unavailable or inert gets the frozen 401 `"Invalid access token"`.
 6. **The limiter is its own instance** with a fixed one-minute window (`ratelimit.New`, `Reserve` only, key `<user id>:<client id>`), like the grant ceiling's. The shared `authLimiter` uses the configurable `cfg.RateLimitWindow`. A request that fails validation (HTTP 400 before any database work) is not counted; everything else is counted before the transaction, whatever the outcome.
 7. **Eviction counts active rows only**, expired ones included until the sweep removes them (the oldest go first, so an expired row is evicted before a live one). Dismissed rows are kept until they expire: that is what keeps a dismissed id dismissed.
 8. **A stored row of another approval generation** found under the same id is treated like an expired incarnation: deleted, then the id is free. It cannot normally exist (cleanup runs before every approval change); the branch keeps the invariant "a user's stored app rows belong to the current generation" self-healing.
@@ -87,8 +89,10 @@ Each line was checked against the code of this branch. Where they differ, the co
 | Cleanup runs "before the statement that removes or changes the approval". | Confirmed, and it matters more than stated: `notifications` has `FOREIGN KEY (user_id, client_id) REFERENCES oauth_app_installs ON DELETE CASCADE` and deliveries cascade from notifications, so a bare approval delete would lock notifications before deliveries, against the lock order. The uninstalled mark is an upsert that keeps the row, so nothing would cascade there at all. | Explicit deletes first, everywhere (Task 6). |
 | A migration that turns the stored permission off could make the poller invalidate apps. | `RefreshApp` compares the client's stored manifest permissions with the fetched ones, never an install row; the migration touches installs only. | No loop, no revocation. Pinned by the migration test (grant, token and code survive). |
 | Dismissal "takes the user lock before its notification lock". | `Service.Dismiss` today locks the notification row first and takes no user lock. | The low-balance path is untouched; an app row is detected by an unlocked read and dismissed in its own transaction in the right order (Task 11). |
+| `dismiss-notification` "keeps its authentication for low-balance rows". | It is `denied` in `AppAccessRoutes`: no app token reaches it for any row. Sessions and personal tokens do. | The only new refusal is a personal token on an app row (Task 11). |
+| The access check compares the install with the manifest. | Hardening rules and `CLAUDE.md`: checks read the stored snapshot, never the live manifest. | `LockForNotify`, the eligibility read, the list facts and the dot read `state` and `approved_notifications` of the install only (Decision 5). |
 | The service worker may need to learn app links. | `web/sw/sw.js` accepts any version 1 payload whose `url` starts with one `/` and opens `pathname + search + hash`. | No worker change; a test pins an app deep link (Task 16). |
-| Several goldens hold the app view. | Only `apps_lifecycle.golden` and `apps_launcher.golden` contain `"isApproved"`. | Those two change in Task 7 (two new fields per app); `apps_lifecycle` also grows in Task 3. No other existing golden may change. |
+| Several goldens hold the app view. | Only `apps_lifecycle.golden` and `apps_launcher.golden` contain `"isApproved"`. | Those two change in Task 7 (two new fields per app), and only there. Task 3 adds its own scenario and changes no existing golden. |
 
 ### After the migration: the new normal state
 
@@ -96,7 +100,7 @@ An approved install whose snapshot has notifications off while the manifest asks
 
 - `get-app-list` / `viewApp`: `isApproved` false (`IsApprovedFor(manifest permissions)` fails), `isInstalled` true. The SPA shows the approval screen in place of the frame (`AppViewBody`).
 - `issue-app-code`: refuses with `app_not_approved` (it requires `IsApprovedFor`). No new token until the user approves again.
-- Grants and tokens issued earlier keep working for data access and refresh (`token.go` checks only that the app is not inert); nothing is revoked. They cannot send: the access check requires an install approved for the manifest with notifications.
+- Grants and tokens issued earlier keep working for data access and refresh (`token.go` checks only that the app is not inert); nothing is revoked. They cannot send: the access check requires an approved install whose stored snapshot has notifications.
 - `set-app-launcher` still writes (it needs `state = 'approved'` only).
 - The daily poller and `RefreshApp`: no change detected, nothing invalidated.
 - Re-approval from the new screen: a new approval id, switches on, old grants kept, old codes die (`approvalCurrent`).
@@ -287,8 +291,8 @@ type AppFacts interface {
 	LockForDismiss(ctx context.Context, userID, clientID vo.Id) error
 	// NotifyEligibility takes no lock.
 	NotifyEligibility(ctx context.Context, userID, clientID vo.Id, lang string) (model.AppNotifyEligibility, error)
-	// NotifyingApps lists the user's apps that may notify right now (approved
-	// for the manifest with notifications, not inert); empty while apps are off.
+	// NotifyingApps lists the user's apps that may notify right now (approved,
+	// the stored snapshot has notifications, not inert); empty while apps are off.
 	NotifyingApps(ctx context.Context, userID vo.Id, lang string) ([]model.AppNotifyFacts, error)
 }
 ```
@@ -533,7 +537,7 @@ git commit -m "refactor(notification): the recipient's time range helpers move t
 - Create: `internal/infra/storage/migrations/sqlite/20261213000000.sql`, `internal/infra/storage/migrations/pgsql/20261213000000.sql`
 - Create: `internal/infra/storage/migrations/migration_20261213_test.go`, `internal/infra/storage/migrations/migration_20261213_pgsql_test.go`
 - Modify: `internal/infra/storage/sqlc/query/{sqlite,pgsql}/oauth_server.sql`, regenerate `internal/infra/storage/sqlc/gen/**`
-- Modify: `internal/model/app.go`, `internal/authserver/repository.go`, `internal/authserver/repo/{repo,sqlite,pgsql}.go`, `internal/test/fixture` (the `OAuthAppInstall` fixture gains `NotifySend`, `NotifyDot`, both defaulting to true when the fixture is built)
+- Modify: `internal/model/app.go`, `internal/authserver/repository.go`, `internal/authserver/repo/{repo,sqlite,pgsql}.go`, `internal/test/fixture/entities.go` (the `OAuthAppInstall` fixture gains `NotifySendOff`, `NotifyDotOff bool`, inverted so the zero value is the column default; the INSERT names both columns and binds `!in.NotifySendOff`, `!in.NotifyDotOff`)
 - Test: `internal/authserver/repo/repo_integration_test.go`
 
 **Interfaces:**
@@ -544,20 +548,93 @@ git commit -m "refactor(notification): the recipient's time range helpers move t
 ```go
 const appNotifySwitchesVersion = "20261213000000"
 
-func TestMigration20261213_SwitchesOnAndStoredPermissionOff(t *testing.T)       // SQLite, opened like production
-func TestMigration20261213Pgsql_SwitchesOnAndStoredPermissionOff(t *testing.T)  // //go:build enginecompare, own schema test_migration_20261213
+// migration_20261213_test.go: TestMigration20261213_SwitchesOnAndStoredPermissionOff opens SQLite like production
+// (sqlite.New().Open, "file:app_notify_switches?mode=memory&cache=shared"), runs every migration below the version,
+// then calls checkAppNotifySwitches(t, db, identity rebind, run all).
+// migration_20261213_pgsql_test.go (//go:build enginecompare): TestMigration20261213Pgsql_SwitchesOnAndStoredPermissionOff
+// does the same in its own schema test_migration_20261213 with the ?-to-$n rebind. Both drivers copy their
+// 20261212 counterparts line for line apart from the names. The shared body, as run on both engines:
 
-// checkAppNotifySwitches(t, db, rebind, migrateUp) seeds, at the schema right before the migration:
-//   users u1, u2, u3; one global client with app_origin 'https://app.test' and app_manifest '{"name":"App","notifications":true}';
-//   installs: u1 approved, approved_notifications TRUE, approval appr1, launcher_text 'hello';
-//             u2 approved, approved_notifications FALSE, approval appr2; u3 uninstalled;
-//   for u1: an unrevoked oauth_grants row, an access_tokens row of that grant, an oauth_authorization_codes row with approval_id appr1,
-//           and a notifications row kind 'app', state 'active', approval_id appr1, app_notification_id 'k1', app_text 'Hello', expires_at set.
-// then migrates up and asserts, per install, state|approved_notifications|notify_send|notify_dot|approval_id|launcher_text:
-//   u1 "approved|0|1|1|<appr1>|hello"   u2 "approved|0|1|1|<appr2>|"   u3 "uninstalled|0|1|1||"
-//   (read with CASE WHEN col THEN 1 ELSE 0 END and COALESCE(CAST(approval_id AS TEXT), '') so one query serves both engines)
-// and that exactly one row each still exists: the grant with revoked_at IS NULL, the token, the code with approval_id appr1,
-//   the notification with approval_id appr1, the client with the unchanged app_manifest.
+// Shared by both engines. Seeds, at the schema right before the migration, three
+// users, one app, an approved install that holds the notifications permission
+// with a live grant, token, code and an app notification, an approved install
+// without the permission and an uninstalled mark; then proves
+// the migration turns the permission off, adds both switches on, and touches
+// nothing else (the approval id, grants, tokens, codes, the notification).
+func checkAppNotifySwitches(t *testing.T, db *sql.DB, rebind func(string) string, migrateUp func()) {
+	t.Helper()
+	ctx := context.Background()
+	mustExec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, rebind(q), args...); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	text := func(q string, args ...any) string {
+		t.Helper()
+		var s string
+		if err := db.QueryRowContext(ctx, rebind(q), args...).Scan(&s); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+		return s
+	}
+	const (
+		ts       = "'2026-12-01 10:00:00'"
+		u1       = "00000000-0000-4000-8000-000000000001"
+		u2       = "00000000-0000-4000-8000-000000000002"
+		u3       = "00000000-0000-4000-8000-000000000003"
+		client   = "00000000-0000-4000-8000-000000000010"
+		grant    = "00000000-0000-4000-8000-000000000020"
+		token    = "00000000-0000-4000-8000-000000000030"
+		appr1    = "00000000-0000-4000-8000-000000000041"
+		appr2    = "00000000-0000-4000-8000-000000000042"
+		notif    = "00000000-0000-4000-8000-000000000050"
+		manifest = `{"name":"App","notifications":true}`
+	)
+	for i, u := range []string{u1, u2, u3} {
+		mustExec(`INSERT INTO users (id, identifier, email, name, avatar, password, salt, algorithm, created_at, updated_at, is_active)
+			VALUES (?, ?, ?, 'U', 'face:sky', 'x', 's', 'argon2id', `+ts+`, `+ts+`, TRUE)`, u, u, string(rune('a'+i))+"@x.test")
+	}
+	mustExec(`INSERT INTO oauth_clients (id, name, redirect_uris, secret_hash, created_at, last_used_at, owner_user_id, is_global, app_origin, app_manifest)
+		VALUES (?, 'App', '["https://app.test/cb"]', NULL, `+ts+`, `+ts+`, NULL, TRUE, 'https://app.test', ?)`, client, manifest)
+	mustExec(`INSERT INTO oauth_app_installs (user_id, client_id, state, approved_origin, approved_access, approved_notifications, approval_id, approved_at, launcher_text, created_at, updated_at)
+		VALUES (?, ?, 'approved', 'https://app.test', 'read', TRUE, ?, `+ts+`, 'hello', `+ts+`, `+ts+`)`, u1, client, appr1)
+	mustExec(`INSERT INTO oauth_app_installs (user_id, client_id, state, approved_origin, approved_access, approved_notifications, approval_id, approved_at, launcher_text, created_at, updated_at)
+		VALUES (?, ?, 'approved', 'https://app.test', 'write', FALSE, ?, `+ts+`, '', `+ts+`, `+ts+`)`, u2, client, appr2)
+	mustExec(`INSERT INTO oauth_app_installs (user_id, client_id, state, launcher_text, created_at, updated_at)
+		VALUES (?, ?, 'uninstalled', '', `+ts+`, `+ts+`)`, u3, client)
+	mustExec(`INSERT INTO oauth_grants (id, user_id, client_id, refresh_token_hash, created_at, last_used_at, expires_at, scope)
+		VALUES (?, ?, ?, 'refresh', `+ts+`, `+ts+`, '2027-03-01 10:00:00', 'read')`, grant, u1, client)
+	mustExec(`INSERT INTO access_tokens (id, user_id, kind, token_hash, scope, created_at, last_used_at, expires_at, grant_id)
+		VALUES (?, ?, 'oauth', 'token-hash', 'read', `+ts+`, `+ts+`, '2026-12-01 11:00:00', ?)`, token, u1, grant)
+	mustExec(`INSERT INTO oauth_authorization_codes (code_hash, client_id, user_id, redirect_uri, code_challenge, resource, credentials_generation, created_at, expires_at, scope, approval_id)
+		VALUES ('code', ?, ?, 'https://app.test', 'challenge', 'https://x.test/mcp', 2, `+ts+`, `+ts+`, 'read', ?)`, client, u1, appr1)
+	mustExec(`INSERT INTO notifications (id, user_id, kind, state, first_seen_at, activated_at, updated_at, client_id, approval_id, app_notification_id, app_text, app_path, expires_at)
+		VALUES (?, ?, 'app', 'active', `+ts+`, `+ts+`, `+ts+`, ?, ?, 'k1', 'Hello', NULL, '2026-12-08 10:00:00')`, notif, u1, client, appr1)
+
+	migrateUp()
+
+	want := map[string]string{u1: "approved|0|1|1|" + appr1 + "|hello", u2: "approved|0|1|1|" + appr2 + "|", u3: "uninstalled|0|1|1||"}
+	for u, w := range want {
+		got := text(`SELECT state || '|' || CAST(CASE WHEN approved_notifications THEN 1 ELSE 0 END AS TEXT) || '|' ||
+			CAST(CASE WHEN notify_send THEN 1 ELSE 0 END AS TEXT) || '|' || CAST(CASE WHEN notify_dot THEN 1 ELSE 0 END AS TEXT) || '|' ||
+			COALESCE(CAST(approval_id AS TEXT), '') || '|' || launcher_text FROM oauth_app_installs WHERE user_id = ?`, u)
+		if got != w {
+			t.Errorf("install of %s = %q, want %q", u, got, w)
+		}
+	}
+	for name, q := range map[string]string{
+		"grant":        `SELECT COUNT(*) FROM oauth_grants WHERE id = '` + grant + `' AND revoked_at IS NULL`,
+		"token":        `SELECT COUNT(*) FROM access_tokens WHERE id = '` + token + `'`,
+		"code":         `SELECT COUNT(*) FROM oauth_authorization_codes WHERE approval_id = '` + appr1 + `'`,
+		"notification": `SELECT COUNT(*) FROM notifications WHERE id = '` + notif + `' AND approval_id = '` + appr1 + `'`,
+		"manifest":     `SELECT COUNT(*) FROM oauth_clients WHERE app_manifest = '` + manifest + `'`,
+	} {
+		if got := text(`SELECT CAST((` + q + `) AS TEXT)`); got != "1" {
+			t.Errorf("%s rows after the migration = %s, want 1", name, got)
+		}
+	}
+}
 ```
 
 - [ ] **Step 2: Run to verify it fails**
@@ -673,6 +750,7 @@ git commit -m "feat(authserver): an approval grants notifications only when the 
 
 **Files:**
 - Create: `internal/model/app_notify.go`
+- Create: `internal/notification/app.go` (only the constants of Shared contracts for now: lifetimes, `AppNotificationsPerApp`, the two rate scopes, `appHoldRecheck`)
 - Modify: `internal/model/notification.go`, `internal/notification/ports.go`, `internal/notification/repository.go`, `internal/notification/repo/{repo,sqlite,pgsql}.go`, `internal/notification/usecase.go` (`Deps.Apps AppFacts`, kept nil-safe: with no `Apps` the app use cases answer the frozen 401 and the handler holds)
 - Modify: `internal/infra/storage/sqlc/query/{sqlite,pgsql}/notifications.sql`, regenerate
 - Test: `internal/notification/repo/kind_integration_test.go`
@@ -752,7 +830,7 @@ git commit -m "feat(notification): app notifications in the model and the reposi
 - Create: `internal/authserver/notify.go`, `internal/authserver/notify_test.go`
 - Modify: `internal/authserver/ports.go` (`Credentials.OAuthTokenGrant`), `internal/authserver/helpers_test.go` (the fake credentials), `internal/user/oauth_tokens.go`, `internal/user` tests
 - Modify: `internal/shared/errs/codes.go` (`CodeAuthServerAppNotificationsNotApproved = "authserver.app_notifications_not_approved"`, added to `AllCodes`), `locales/*.json` (the `errors.authserver.app_notifications_not_approved` row of the table)
-- Create: `internal/server/glue_notification_apps.go`; Modify: `internal/server/server.go` (`Apps: NewNotificationApps(authSrv)` in the notification `Deps`)
+- Create: `internal/server/glue_notification_apps.go`; Modify: `internal/server/server.go` (`Apps: NewNotificationApps(authSrv)` in the notification `Deps`), `internal/cli/container.go` (build `apps` before the notification service, which today is built first, and pass `Apps: server.NewNotificationApps(apps)` in its `Deps` too: the CLI never sends, but the spec wires both ports in both places and a later command must not find a nil port)
 
 **Interfaces:**
 - Consumes: `creds.OAuthTokenGrant`, `repo.GetGrant`, `repo.ShareLockClient`, `repo.GetClient`/`getApp`, `repo.GetInstall`, `repo.ListVisibleApps`, `s.Enabled()`, `s.inert(c)`.
@@ -763,12 +841,12 @@ git commit -m "feat(notification): app notifications in the model and the reposi
 2. `ShareLockClient(clientID)`; a missing client: the same 401.
 3. `OAuthTokenGrant(userID, tokenID)` not ok: 401. `GetGrant`: missing, revoked, another user or another client: 401.
 4. The client has no app, or `s.inert(c)`: 401.
-5. `GetInstall`: missing, not approved, `!IsApprovedFor(manifest permissions)`, or the manifest's `Notifications` false: `appNotificationsNotApproved()`.
+5. `GetInstall`: missing, `State != approved`, or `ApprovedNotifications` false: `appNotificationsNotApproved()`. The live manifest is not read.
 6. Return `{ApprovalID, Send: NotifySend, Dot: NotifyDot}`.
 
 `NotifyEligibility` (no lock): `!s.Enabled()` or an inert app: `AppNotifyHeld`; no client, no app, or step 5 failing: `AppNotifyGone`; otherwise `AppNotifyAllowed` with the approval id, `NotifySend` and the manifest's name for `lang` (the function `appView` uses).
 
-`NotifyingApps`: empty while `!s.Enabled()`; otherwise from `ListVisibleApps`, each app that is not inert and passes step 5, with the same name, logo and icon `appView` returns.
+`NotifyingApps`: empty while `!s.Enabled()`; otherwise from `ListVisibleApps`, each app that is not inert and whose install passes step 5, with the same name, logo and icon `appView` returns.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -782,12 +860,12 @@ func TestLockForNotify(t *testing.T) {
 	//   a session token id (not an OAuth token)                                      -> 401
 	//   the OAuth server disabled                                                    -> 401
 	//   a user-installed app while user installs are off (inert)                     -> 401
-	//   no install; uninstalled; approved without the acknowledgement;
-	//   manifest without notifications                                               -> authserver.app_notifications_not_approved
+	//   no install; uninstalled; approved with ApprovedNotifications false           -> authserver.app_notifications_not_approved
+	//   approved with notifications while the stored manifest now says false         -> allowed (the snapshot decides; a real refresh would have invalidated)
 }
 func TestNotifyEligibility(t *testing.T) {
 	// allowed (approval, send, name in the asked language); held when disabled; held when inert;
-	// gone for: unknown client, a client with no app, no install, uninstalled, snapshot differs from the manifest
+	// gone for: unknown client, a client with no app, no install, uninstalled, a snapshot without notifications
 }
 func TestNotifyingApps(t *testing.T) {
 	// two approved notifying apps, one approved app that does not ask, one unapproved, one inert:
@@ -810,7 +888,12 @@ Expected: FAIL.
 
 - [ ] **Step 4: Run**
 
-Run: `go build ./... && go vet ./... && go test ./internal/authserver/... ./internal/user/... ./internal/server/ -run 'Notif|Glue' ./internal/test/archtest/ ./internal/test/i18ntest/`
+Run, as separate commands (`go test` stops reading packages at the first flag, and a `-run` filters every package before it):
+```bash
+go build ./... && go vet ./...
+go test ./internal/authserver/... ./internal/user/... ./internal/cli/ ./internal/test/archtest/ ./internal/test/i18ntest/
+go test ./internal/server/ -run 'Notif|Glue|Wiring'
+```
 Expected: PASS (i18ntest: the new code is covered both ways in all 11 catalogues).
 
 - [ ] **Step 5: Commit**
@@ -825,7 +908,7 @@ git commit -m "feat(authserver): the locked access check, eligibility read and a
 ### Task 6: An app's notifications go wherever its approval goes [data] PG
 
 **Files:**
-- Modify: `internal/notification/app.go` (create), `internal/authserver/ports.go`, `internal/authserver/usecase.go` (`SetAppNotifications`), `internal/authserver/invalidate.go`, `internal/authserver/grants.go`, `internal/authserver/install.go`
+- Modify: `internal/notification/app.go`, `internal/authserver/ports.go`, `internal/authserver/usecase.go` (`SetAppNotifications`), `internal/authserver/invalidate.go`, `internal/authserver/grants.go`, `internal/authserver/install.go`
 - Create: `internal/server/glue_authserver_notifications.go`, `internal/server/app_notify_lock_pgsql_test.go`
 - Modify: `internal/server/server.go` (`authSrv.SetAppNotifications(NewAuthServerNotifications(notificationSvc))` right after `notificationSvc` is built), `internal/cli/container.go` (keep the notification service in a variable and wire it into `apps` the same way)
 - Test: `internal/authserver/invalidate_test.go`, `internal/server/apps_session_test.go` (or a new `internal/server/app_notify_cleanup_test.go`), `internal/cli/app_commands_test.go`, `internal/notification/repo/lockorder_pgsql_test.go`
@@ -846,6 +929,8 @@ Where the delete is called, always before the statement named:
 
 A failure of the port returns the error, so the surrounding transaction rolls back.
 
+Not a call site: the purge of never-used clients (`PurgeUnusedOAuthClients`, `PurgeExcessUnusedOAuthClients`) deletes only clients with `last_used_at IS NULL`. A token exchange marks the client used, and no notification can exist without a token, so a purged client has no app rows. `TestPurge_NeverTakesAClientThatIssuedAToken` pins it.
+
 - [ ] **Step 1: Write the failing tests**
 
 ```go
@@ -861,6 +946,9 @@ func TestInvalidation_RollsBackWhenTheDeleteFails(t *testing.T) {
 	// the install is still approved and the grant unrevoked
 }
 func TestRefreshWithoutAPermissionChange_DeletesNothing(t *testing.T)
+func TestPurge_NeverTakesAClientThatIssuedAToken(t *testing.T) {
+	// a user-installed app, one code exchange, then both purges with a cutoff in the future: the client is still there
+}
 
 // internal/server (real wiring, SQLite): one row per entry point, through the API
 func TestAppNotifications_GoWithTheApproval(t *testing.T) {
@@ -891,15 +979,21 @@ func TestUninstallWaitsForTheUserRowThenLeavesNothing(t *testing.T) {
 
 - [ ] **Step 2: Run to verify they fail**
 
-Run: `go test ./internal/authserver/ -run 'Invalidation_|RefreshWithout' ; go test ./internal/server/ -run AppNotifications_GoWith ; go test ./internal/cli/ -run AppCommands_RemoveNotifications`
+Run: `go test ./internal/authserver/ -run 'Invalidation_|RefreshWithout|Purge_NeverTakes' ; go test ./internal/server/ -run AppNotifications_GoWith ; go test ./internal/cli/ -run AppCommands_RemoveNotifications`
 Expected: FAIL.
 
 - [ ] **Step 3: Implement** the four service methods, the port, the setter, the calls of the table, the glue and both wirings.
 
 - [ ] **Step 4: Run**
 
-Run: `go build ./... && go vet ./... && go test ./internal/authserver/... ./internal/notification/... ./internal/cli/ ./internal/server/ -run 'App|Notif' ./internal/test/archtest/` and the PostgreSQL command with `./internal/notification/repo/ ./internal/server/ -run 'AppCleanupLocks|UninstallWaits'`
-Expected: PASS.
+Run, as separate commands:
+```bash
+go build ./... && go vet ./...
+go test ./internal/authserver/... ./internal/notification/... ./internal/cli/ ./internal/test/archtest/
+go test ./internal/server/ -run 'App|Notif'
+```
+and the PostgreSQL command twice: with `./internal/notification/repo/ -run AppCleanupLocks`, and with `./internal/server/ -run UninstallWaits`.
+Expected: PASS; each PostgreSQL run prints `ok` with a test count above zero under `-v`.
 
 - [ ] **Step 5: Commit**
 
@@ -915,7 +1009,7 @@ git commit -m "feat(authserver): an app's notifications are deleted before its a
 **Files:**
 - Create: `internal/authserver/notify_switches.go`, `internal/authserver/notify_switches_test.go`
 - Modify: `internal/model/app_dto.go`, `internal/authserver/install.go` (`ListUserApps`, `appView`), `internal/authserver/api/routes.go` and the handler file beside `SetAppOrder`'s
-- Modify: `internal/web/middleware/appaccess.go` (`POST /api/v1/authserver/set-app-notifications` denied, in the category `set-app-order` has), `internal/web/middleware/auth.go` (`ReadonlyAllowedPaths` gains the path)
+- Modify: `internal/web/middleware/appaccess.go` (`"POST /api/v1/authserver/set-app-notifications": denied`; `TestGuard_AppDenyCategories` already requires every `/api/v1/authserver/` route to be denied), `internal/web/middleware/auth.go` (`ReadonlyAllowedPaths` gains the path)
 - Modify: `internal/test/fixture` (`fixture.AppNotification{ID, UserID, ClientID, ApprovalID, Key, Text, Path, State, FirstSeenAt, ExpiresAt}` inserting one `kind = 'app'` row), `internal/test/apiparity/fixture_apps.go` (`SeedApprovedNotifyingApp`: Alerts approved by `owner` with the acknowledgement, an unrevoked `read` grant and its app token as Auth `appnotify`), `internal/test/apiparity/catalogue_apps.go`, goldens
 
 **Interfaces:**
@@ -924,7 +1018,7 @@ git commit -m "feat(authserver): an app's notifications are deleted before its a
 
 `SetAppNotifySwitches`, one transaction: `lockLiveSession(userID, tokenID)`; `ShareLockClient`; `visibleApp` (not found for an invisible or inert app); `SetNotifySwitches` (0 rows: `appNotApproved()`); with `send` false, `port.SkipPending(clientID, userID)`; with both false, `port.DeleteForClient(clientID, &userID)`; return `viewApp`.
 
-`HasNotifications` for one app, all of: the install is approved for the manifest's permissions and those have notifications; `NotifyDot`; the app is not inert; the user has an unrevoked grant for the client whose `ExpiresAt` is after now; the pair `{client, install.ApprovalID}` is in `port.Waiting(userID, now)`. `ListUserApps` reads the grants and the waiting pairs once each, only when at least one app passes the first three conditions. `NotificationSettings` is the install's switches, `{true, true}` when there is no install row.
+`HasNotifications` for one app, all of: the install is approved and its stored snapshot has notifications; `NotifyDot`; the app is not inert; the user has an unrevoked grant for the client whose `ExpiresAt` is after now; the pair `{client, install.ApprovalID}` is in `port.Waiting(userID, now)`. One helper, `func (s *Service) appDots(ctx context.Context, userID vo.Id, apps []<the visible-app type>, now time.Time) (map[vo.Id]bool, error)`, computes it for `ListUserApps` and for `viewApp` alike (so the view returned by `approve-app`, `install-app`, `update-app` and `set-app-notifications`, which the SPA writes into its cache, carries the same dot the list would). It reads the grants and the waiting pairs once each, and only when at least one app passes the first three conditions. `NotificationSettings` is the install's switches, `{true, true}` when there is no install row.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -951,6 +1045,7 @@ func TestHasNotifications(t *testing.T) {
 	//   the waiting pair is of another approval id -> false
 	//   the only grant is revoked / expired -> false
 	//   the install is approved without the acknowledgement -> false
+	//   viewApp (through SetAppNotifySwitches with dot on) answers the same value as ListUserApps for the same state
 	//   user installs off and the app is user-installed (inert) -> the app is not listed at all
 	//   no pair -> false, and for a user with no notifying app the port is never called
 }
@@ -1114,6 +1209,8 @@ appNotifyLimiter := ratelimit.New(ratelimit.Config{
 
 `ClearAppNotification`: steps 1 and 3, then `GetApp`; found (any state): `DeleteApp`; absent: nothing. Both return `model.AppEmptyResult{}`.
 
+Activity: neither use case calls `activity.ReportCommitted`, so the recorded row carries the action (subject `notification`, verb `sent` or `removed`, kind write) and no resource: the notification's id, text and path never reach the log. Requests with a `read` app token are recorded like any other (attribution happens when the OAuth token resolves, before the scope gate). The SPA builds `apps.activity.verb.<verb>` at run time, so the new verb needs only its 11 translations; `internal/test/i18ntest/activity_keys_test.go` fails until they exist.
+
 - [ ] **Step 1: Write the failing use case tests** (real repository on `dbtest.New(t)`, the fake `AppFacts` of Task 8, a fake limiter)
 
 ```go
@@ -1209,14 +1306,20 @@ Expected: FAIL.
 
 - [ ] **Step 4: Implement** validation, the use cases, the handlers (swag blocks: 200, 400, 401, 429; no 402), the routes, the exception, the classifications, the verb with its 11 translations, the limiter and its wiring.
 
-- [ ] **Step 5: Scenario** `app_notifications_send` (setup `SeedApprovedNotifyingApp` and `SeedAppWriteTokens`): `send` (`appnotify`), `send-again` (same id, other text), `send-with-path`, `clear`, `clear-missing`, `err:send-session` (`owner`: 401), `err:send-read-token` (`read`: 401), `err:send-app-without-notifications` (`appwrite`: the 400 code), `err:send-blank-text`, `err:send-long-text`, `err:send-control-character`, `err:send-bad-path`, `err:send-bad-id`, `err:send-bad-expiry`, `err:clear-session`. No call sends an explicit valid `expiresAt` (goldens hold no clock-dependent body).
+- [ ] **Step 5: Scenario** `app_notifications_send` (setup `SeedApprovedNotifyingApp` and `SeedAppWriteTokens`): `send` (`appnotify`), `send-again` (same id, other text), `send-with-path`, `clear`, `clear-missing`, `err:send-session` (`owner`: 401), `err:send-read-token` (`read`: 401), `err:send-app-without-notifications` (`appwrite`: the 400 code), `err:send-blank-text`, `err:send-long-text`, `err:send-control-character`, `err:send-bad-path`, `err:send-bad-id`, `err:send-bad-expiry`, `err:clear-session`. No call sends an explicit valid `expiresAt`: the harness clock is the wall clock at start (`ClockTime`), so a fixed timestamp in a request body would age out of the 30-day rule.
 
 Run: `UPDATE_GOLDEN=1 go test ./internal/test/apiparity/ && git status --short internal/test/apiparity/testdata`
 Expected: one new golden and no changed one (the activity goldens change only if a scenario there lists verbs; if `apps_activity.golden` changes, the diff must be the new verb only).
 
 - [ ] **Step 6: Run**
 
-Run: `go build ./... && go vet ./... && make swagger && go test ./internal/notification/... ./internal/web/middleware/ ./internal/shared/activity/ ./internal/test/apiparity/ ./internal/test/i18ntest/ ./internal/test/archtest/ ./internal/server/ -run 'AppNotify|RateLimit'` and the PostgreSQL command with `./internal/notification/ ./internal/server/ -run 'Send|Clear'`
+Run, as separate commands:
+```bash
+go build ./... && go vet ./... && make swagger
+go test ./internal/notification/... ./internal/model/... ./internal/web/middleware/ ./internal/shared/activity/ ./internal/test/apiparity/ ./internal/test/i18ntest/ ./internal/test/archtest/
+go test ./internal/server/ -run 'AppNotify|RateLimit'
+```
+and the PostgreSQL command twice: with `./internal/notification/ -run 'Send_|Clear'`, and with `./internal/server/ -run 'SendWaits|SendAfterDismissal|ConcurrentSends'`.
 Expected: PASS.
 
 - [ ] **Step 7: Commit**
@@ -1280,7 +1383,7 @@ Expected: FAIL.
 
 - [ ] **Step 4: Run**
 
-Run: `go build ./... && go vet ./... && go test ./internal/notification/...` and the PostgreSQL command with `./internal/notification/ ./internal/server/ -run Sweep`
+Run: `go build ./... && go vet ./... && go test ./internal/notification/...`, then the PostgreSQL command twice: with `./internal/notification/ -run Sweep`, and with `./internal/server/ -run SweepAndSend`.
 Expected: PASS.
 
 - [ ] **Step 5: Commit**
@@ -1297,7 +1400,7 @@ git commit -m "feat(notification): the leased worker deletes expired app notific
 **Files:**
 - Create: `internal/notification/app_list.go`, `internal/notification/app_list_test.go`
 - Modify: `internal/notification/list.go` (`Dismiss`), `internal/notification/api/app.go`, `internal/notification/api/routes.go`, the handler of `dismiss-notification`, `internal/model/notification_dto.go`
-- Modify: `internal/web/middleware/appaccess.go` (`GET /api/v1/notification/get-app-notification-list` denied), `internal/test/apiparity/catalogue_app_notifications.go`, `internal/server/app_notify_lock_pgsql_test.go`
+- Modify: `internal/web/middleware/appaccess.go` (`"GET /api/v1/notification/get-app-notification-list": denied`), `internal/test/apiparity/app_access_guard_test.go` (`TestGuard_AppDenyCategories`: `get-app-notification-list` joins the notification paths that must be denied), `internal/test/apiparity/catalogue_app_notifications.go`, `internal/server/app_notify_lock_pgsql_test.go`
 
 **Interfaces:**
 - Consumes: `ListActiveApp`, `AppFacts.NotifyingApps`, `AppFacts.LockForDismiss`, `UserFacts.PresenterIsLiveSession`, `NotifySettings`, `LockRow`; `reqctx.Language`.
@@ -1348,14 +1451,14 @@ Expected: FAIL.
 
 - [ ] **Step 3: Implement**, with the route, its swag block and its classification; the dismissal handler passes the token id.
 
-- [ ] **Step 4: Scenario** `app_notifications_list` (setup `SeedApprovedNotifyingApp`): `send` (`appnotify`), `get-app-notification-list` (`owner`; capture `data.items.0.id`), `err:get-app-notification-list-app-token` (`appnotify`), `err:get-app-notification-list-pat` (`fullpat`), `get-notification-list-has-no-app-rows` (`owner`), `err:dismiss-app-row-pat` (`fullpat`), `dismiss-app-row` (`owner`), `get-app-notification-list-after-dismiss`, `send-dismissed-id` (`appnotify`), `get-app-notification-list-still-empty`, `get-app-list-no-dot` (`owner`). If the harness does not already mask times in goldens the way the existing notification goldens need, mask `expiresAt` with the harness's existing mechanism; never hand-edit.
+- [ ] **Step 4: Scenario** `app_notifications_list` (setup `SeedApprovedNotifyingApp`): `send` (`appnotify`), `get-app-notification-list` (`owner`; capture `data.items.0.id`), `err:get-app-notification-list-app-token` (`appnotify`), `err:get-app-notification-list-pat` (`fullpat`), `get-notification-list-has-no-app-rows` (`owner`), `err:dismiss-app-row-pat` (`fullpat`), `dismiss-app-row` (`owner`), `get-app-notification-list-after-dismiss`, `send-dismissed-id` (`appnotify`), `get-app-notification-list-still-empty`, `get-app-list-no-dot` (`owner`). The goldens stay stable without new masking: `internal/test/apiparity/normalize.go` already replaces every UUIDv7 (the server-minted notification id) and every `YYYY-MM-DD HH:MM:SS` value (`expiresAt` reads `<datetime>`); the app id is a fixed fixture id.
 
 Run: `UPDATE_GOLDEN=1 go test ./internal/test/apiparity/ && git status --short internal/test/apiparity/testdata`
 Expected: one new golden, none changed.
 
 - [ ] **Step 5: Run**
 
-Run: `go build ./... && go vet ./... && make swagger && go test ./internal/notification/... ./internal/test/apiparity/ ./internal/test/archtest/ ./internal/web/middleware/` and the PostgreSQL command with `./internal/notification/ ./internal/server/ -run 'Dismiss|ListApp'`
+Run: `go build ./... && go vet ./... && make swagger && go test ./internal/notification/... ./internal/test/apiparity/ ./internal/test/archtest/ ./internal/web/middleware/`, then the PostgreSQL command twice: with `./internal/notification/ -run 'Dismiss|ListApp'`, and with `./internal/server/ -run 'DismissTakes|DismissAndClear'`.
 Expected: PASS.
 
 - [ ] **Step 6: Commit**
