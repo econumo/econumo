@@ -6,7 +6,7 @@ import type { NotificationChannelDto, UpdateNotificationSettingsDto } from '@/ap
 import { isInboxChannel } from './queries'
 import { PushRow } from './PushRow'
 import { TelegramRow } from './TelegramRow'
-import { rowClass } from './SettingsList'
+import { rowClass, rowLabelClass } from './SettingsList'
 
 
 interface ChannelRowProps {
@@ -20,7 +20,7 @@ function InboxRow({ channel, save }: ChannelRowProps) {
   if (!isInboxChannel(channel)) return null
   return (
     <div className={rowClass}>
-      <label htmlFor="notify-inbox" className="text-sm">
+      <label htmlFor="notify-inbox" className={rowLabelClass}>
         {t('notifications.settings.inbox')}
       </label>
       <Switch

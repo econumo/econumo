@@ -165,7 +165,7 @@ it('shows Disconnect for a stored link when unavailable', async () => {
   const user = userEvent.setup()
   renderPage()
   const sheet = await findAndOpenTelegram()
-  expect(within(sheet).getByText('Dmitry')).toBeInTheDocument()
+  expect(within(sheet).getByText('Connected · Dmitry')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Connect Telegram' })).not.toBeInTheDocument()
   await user.click(within(sheet).getByRole('button', { name: 'Disconnect' }))
   const dialog = await screen.findByRole('dialog', { name: 'Disconnect Telegram? Econumo will stop sending notifications to this chat.' })
@@ -185,7 +185,7 @@ it('shows Reconnect needed with both Connect and Disconnect for a link of anothe
   renderPage()
   expect(await screen.findByTestId('telegram-row')).toHaveTextContent('Reconnect needed · Dmitry')
   await openTelegram()
-  expect(await screen.findByText('Reconnect needed')).toBeInTheDocument()
+  expect(await within(await screen.findByRole('dialog', { name: 'Telegram' })).findByText('Reconnect needed · Dmitry')).toBeInTheDocument()
   expect(screen.getByText('The Telegram bot has changed. Connect Telegram again to keep getting notifications there.')).toBeInTheDocument()
   expect(screen.queryByText('Connected')).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Disconnect' })).toBeInTheDocument()
@@ -227,13 +227,13 @@ it('an open page notices a bot change on a settled link within 30 s', async () =
   current = settings({ available: true, connected: true, displayName: 'Dmitry' })
   renderPage()
   await findAndOpenTelegram()
-  expect(await screen.findByText('Connected')).toBeInTheDocument()
+  expect(await within(await screen.findByRole('dialog', { name: 'Telegram' })).findByText('Connected · Dmitry')).toBeInTheDocument()
 
   current = settings({ available: true, connected: true, reconnectNeeded: true, displayName: 'Dmitry' })
   await act(async () => {
     await vi.advanceTimersByTimeAsync(30_100)
   })
-  expect(await screen.findByText('Reconnect needed')).toBeInTheDocument()
+  expect(await within(await screen.findByRole('dialog', { name: 'Telegram' })).findByText('Reconnect needed · Dmitry')).toBeInTheDocument()
 })
 
 it('an open page notices a newly configured bot within 30 s', async () => {
@@ -259,13 +259,13 @@ it('a link shown as connected while checking turns into Reconnect needed once th
   current = settings({ checking: true, connected: true, displayName: 'Dmitry' })
   renderPage()
   await findAndOpenTelegram()
-  expect(await screen.findByText('Dmitry')).toBeInTheDocument()
+  expect(await within(await screen.findByRole('dialog', { name: 'Telegram' })).findByText(/Dmitry/)).toBeInTheDocument()
 
   current = settings({ available: true, connected: true, reconnectNeeded: true, displayName: 'Dmitry' })
   await act(async () => {
     await vi.advanceTimersByTimeAsync(10_100)
   })
-  expect(await screen.findByText('Reconnect needed')).toBeInTheDocument()
+  expect(await within(await screen.findByRole('dialog', { name: 'Telegram' })).findByText(/^Reconnect needed/)).toBeInTheDocument()
 })
 
 it('connect opens the deep link and shows code entry when pending appears', async () => {
@@ -368,7 +368,7 @@ it('confirm sends the provider, verificationId and code and fires appNotificatio
   await waitFor(() => expect(bodies).toHaveLength(2))
   expect(bodies[1]).toEqual({ provider: 'telegram', verificationId: 'pairing-1', code: '123456' })
   expect(await screen.findByRole('button', { name: 'Disconnect' })).toBeInTheDocument()
-  expect(within(screen.getByRole('dialog', { name: 'Telegram' })).getByText('Dmitry')).toBeInTheDocument()
+  expect(within(screen.getByRole('dialog', { name: 'Telegram' })).getByText('Connected · Dmitry')).toBeInTheDocument()
   expect(trackEvent).toHaveBeenCalledWith(METRICS.NOTIFICATION_CHANNEL_CONNECT, { provider: 'telegram' })
 })
 
@@ -873,7 +873,7 @@ describe('Telegram Send test', () => {
     current = settings({ checking: true, connected: true, displayName: 'Dmitry' })
     renderPage()
     await findAndOpenTelegram()
-    expect(await screen.findByText('Dmitry')).toBeInTheDocument()
+    expect(await within(await screen.findByRole('dialog', { name: 'Telegram' })).findByText(/Dmitry/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Send test' })).toBeInTheDocument()
   })
 

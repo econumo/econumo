@@ -9,7 +9,7 @@ import { useOnline } from '@/hooks/useOnline'
 import { apiErrorMessage } from '@/lib/apiError'
 import { getToken } from '@/lib/storage'
 import type { ChannelPendingLinkDto, TelegramChannelDto } from '@/api/dto/notification'
-import { NavRow, RowText, listClass, rowClass } from './SettingsList'
+import { NavRow, actionRowClass, listClass } from './SettingsList'
 import { channelOf, useCancelChannelLink, useConfirmChannelLink, useDisconnectChannel, useNotificationSettings, useSendTestNotification, useStartChannelLink, useTestInFlight } from './queries'
 
 const PROVIDER = 'telegram'
@@ -186,17 +186,14 @@ export function TelegramRow() {
   return (
     <>
       <NavRow testId="telegram-row" label={t('notifications.settings.telegram')} hint={summary} onClick={() => setOpen(true)} />
-      <ResponsiveDialog open={open} onOpenChange={setOpen} title={t('notifications.settings.telegram')}>
+      <ResponsiveDialog open={open} onOpenChange={setOpen} title={t('notifications.settings.telegram')} description={status ? summary : undefined}>
         <div className="flex flex-col gap-3 pb-2">
           {status ? (
             <div className={listClass}>
-              <div className={rowClass}>
-                <RowText label={status} hint={stored && telegram.displayName ? <span className="block truncate">{telegram.displayName}</span> : null} />
-              </div>
               {active ? (
                 <button
                   type="button"
-                  className={`${rowClass} w-full text-left text-sm text-econumo-link disabled:opacity-50`}
+                  className={`${actionRowClass} text-econumo-link`}
                   disabled={!online || testing || disconnect.isPending}
                   onClick={() => sendTest.mutate({ body: { provider: PROVIDER }, token: getToken() })}
                 >
@@ -206,7 +203,7 @@ export function TelegramRow() {
               {stored ? (
                 <button
                   type="button"
-                  className={`${rowClass} w-full text-left text-sm text-destructive disabled:opacity-50`}
+                  className={`${actionRowClass} text-destructive`}
                   disabled={!online || disconnect.isPending}
                   onClick={() => setConfirmDisconnect(true)}
                 >

@@ -18,7 +18,7 @@ import {
   useUpdateNotificationSettings,
 } from './queries'
 import { ChannelsSection } from './ChannelsSection'
-import { RowText, footClass, groupClass, listClass, rowClass } from './SettingsList'
+import { RowText, rowLabelClass, footClass, groupClass, listClass, rowClass } from './SettingsList'
 import { PushPromptCard } from './PushPromptCard'
 import { usePushHealth } from './push/usePushHealth'
 
@@ -85,7 +85,7 @@ export function NotificationsPage() {
             <p className={groupClass}>{t('notifications.settings.range')}</p>
             <div className={listClass}>
               <div className={rowClass}>
-                <label htmlFor="notify-from" className="flex-1 cursor-pointer text-sm">{t('notifications.settings.range_from')}</label>
+                <label htmlFor="notify-from" className={rowLabelClass}>{t('notifications.settings.range_from')}</label>
                 <OptionSelect
                   id="notify-from"
                   aria-label={t('notifications.settings.range_from')}
@@ -98,7 +98,7 @@ export function NotificationsPage() {
                 />
               </div>
               <div className={rowClass}>
-                <label htmlFor="notify-to" className="flex-1 cursor-pointer text-sm">{t('notifications.settings.range_to')}</label>
+                <label htmlFor="notify-to" className={rowLabelClass}>{t('notifications.settings.range_to')}</label>
                 <OptionSelect
                   id="notify-to"
                   aria-label={t('notifications.settings.range_to')}
@@ -118,7 +118,7 @@ export function NotificationsPage() {
             <p className={groupClass}>{t('notifications.settings.what_to_notify')}</p>
             <div className={listClass}>
               <div className={rowClass}>
-                <label htmlFor="notify-low-balance" className="min-w-0 cursor-pointer">
+                <label htmlFor="notify-low-balance" className={rowLabelClass}>
                   <RowText label={t('notifications.settings.low_balance')} hint={t('notifications.settings.low_balance_hint')} hintId="notify-low-balance-hint" />
                 </label>
                 <Switch

@@ -19,7 +19,7 @@ import { useThisDevice } from './push/useThisDevice'
 import { usePushChannel } from './push/usePushChannel'
 import { InstallInstructionsDialog } from '@/features/install/InstallInstructionsDialog'
 import { useInstallApp } from '@/features/install/useInstallApp'
-import { NavRow, RowText, footClass, groupClass, listClass, rowClass } from './SettingsList'
+import { NavRow, RowText, actionRowClass, rowLabelClass, footClass, groupClass, listClass, rowClass } from './SettingsList'
 
 const PENDING_RETRY_MS = 60_000
 
@@ -141,22 +141,22 @@ export function PushRow() {
         {turnOffOwn && device.pending ? null : (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button type="button" size="icon" variant="ghost" className="size-8 shrink-0 text-muted-foreground" aria-label={t('notifications.settings.push_device_actions', { name: d.label })}>
+              <Button type="button" size="icon" variant="ghost" className="-my-1.5 -mr-1.5 size-11 shrink-0 text-muted-foreground" aria-label={t('notifications.settings.push_device_actions', { name: d.label })}>
                 <MoreHorizontal className="size-4" aria-hidden="true" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               {testOk ? (
-                <DropdownMenuItem disabled={!testable || removing === d.id} onSelect={() => test(d.id)}>
+                <DropdownMenuItem className="min-h-11 px-3" disabled={!testable || removing === d.id} onSelect={() => test(d.id)}>
                   {t('notifications.settings.send_test')}
                 </DropdownMenuItem>
               ) : null}
               {turnOffOwn ? (
-                <DropdownMenuItem disabled={!usable} onSelect={device.turnOff}>
+                <DropdownMenuItem className="min-h-11 px-3" disabled={!usable} onSelect={device.turnOff}>
                   {t('notifications.settings.push_turn_off')}
                 </DropdownMenuItem>
               ) : (
-                <DropdownMenuItem variant="destructive" disabled={!usable || removing === d.id} onSelect={() => { void remove(d, own) }}>
+                <DropdownMenuItem className="min-h-11 px-3" variant="destructive" disabled={!usable || removing === d.id} onSelect={() => { void remove(d, own) }}>
                   {t('notifications.settings.push_remove')}
                 </DropdownMenuItem>
               )}
@@ -181,7 +181,7 @@ export function PushRow() {
         <div className="flex flex-col gap-2 pb-2">
           <div className={listClass}>
             <div className={rowClass}>
-              <label htmlFor="push-this-device" className="min-w-0">
+              <label htmlFor="push-this-device" className={rowLabelClass}>
                 <RowText label={t('notifications.settings.push_this_device')} hint={device.on ? null : line} />
               </label>
               {switchable ? (
@@ -194,14 +194,17 @@ export function PushRow() {
               ) : null}
             </div>
             {testThisDevice ? (
-              <button type="button" className={`${rowClass} w-full text-left text-sm text-econumo-link disabled:opacity-50`} disabled={!testable} onClick={() => test(testThisDevice)}>
+              <button type="button" className={`${actionRowClass} text-econumo-link`} disabled={!testable} onClick={() => test(testThisDevice)}>
                 {t('notifications.settings.send_test')}
               </button>
             ) : null}
             {mine.map(deviceRow)}
           </div>
           {device.support === 'ios-install' && install.mode && install.mode !== 'prompt' ? (
-            <Button type="button" className="h-11" onClick={() => void install.start('notifications')}>
+            <Button type="button" className="h-11" onClick={() => {
+              setOpen(false)
+              void install.start('notifications')
+            }}>
               {t('install.menu_item')}
             </Button>
           ) : null}
@@ -209,12 +212,12 @@ export function PushRow() {
             <p className={footClass}>{t('notifications.settings.push_denied')}</p>
           ) : null}
           {others.length > 0 ? (
-            <>
+            <section>
               <p className={groupClass}>{t('notifications.settings.push_other_devices_title')}</p>
               <div className={listClass}>
                 {others.map(deviceRow)}
               </div>
-            </>
+            </section>
           ) : null}
         </div>
       </ResponsiveDialog>
