@@ -3384,7 +3384,8 @@
       "readonly": "A sua conta é só de leitura, por isso esta aplicação não pode alterar nada por agora."
     },
     "sidebar": {
-      "group": "Aplicações"
+      "group": "Aplicações",
+      "hasNotifications": "{name}: notificações por ver"
     },
     "settings": {
       "menuItem": "Aplicações",

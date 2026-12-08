@@ -3384,7 +3384,8 @@
       "readonly": "Tu cuenta es de solo lectura, así que por ahora esta aplicación no puede cambiar nada."
     },
     "sidebar": {
-      "group": "Aplicaciones"
+      "group": "Aplicaciones",
+      "hasNotifications": "{name}: notificaciones pendientes"
     },
     "settings": {
       "menuItem": "Aplicaciones",

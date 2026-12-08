@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { useQueryClient, type Query, type QueryClient, type QueryKey, type UseQueryResult } from '@tanstack/react-query'
+import { useCallback, useState, useSyncExternalStore } from 'react'
+import { hashKey, notifyManager, useQueryClient, type Query, type QueryClient, type QueryKey, type UseQueryResult } from '@tanstack/react-query'
 
 // A query's last applied server answer, as a serial. Only a fetch's own success
 // sets it: setQueryData (a manual success), a restored snapshot and the answer
@@ -40,8 +40,26 @@ export function useAnsweredQuery<T>(result: UseQueryResult<T>, queryKey: QueryKe
     watchAnswers(client)
     return serial
   })
-  const query = client.getQueryCache().find({ queryKey, exact: true })
-  const at = query === undefined ? undefined : answered.get(query)
+  const cache = client.getQueryCache()
+  const hash = hashKey(queryKey)
+  // Removing the query (endAppsSession) notifies no observer, so the cache is
+  // watched too: the answer must stop counting the moment the session ends.
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      const notify = notifyManager.batchCalls(onChange)
+      return cache.subscribe((event) => {
+        if (event.query.queryHash === hash) {
+          notify()
+        }
+      })
+    },
+    [cache, hash],
+  )
+  const read = () => {
+    const query = cache.get(hash)
+    return query === undefined ? undefined : answered.get(query)
+  }
+  const at = useSyncExternalStore(subscribe, read, read)
   // The spread reads every field, so an answer equal to the cached data, which
   // moves only dataUpdatedAt, still re-renders this observer.
   return { ...result, isAnsweredAfterMount: at !== undefined && at > mountedAt }

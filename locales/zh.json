@@ -3384,7 +3384,8 @@
       "readonly": "您的账户为只读，因此此应用暂时无法更改任何内容。"
     },
     "sidebar": {
-      "group": "应用"
+      "group": "应用",
+      "hasNotifications": "{name}：有待处理的通知"
     },
     "settings": {
       "menuItem": "应用",

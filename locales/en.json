@@ -3384,7 +3384,8 @@
       "readonly": "Your account is read-only, so this app can't change anything for now."
     },
     "sidebar": {
-      "group": "Apps"
+      "group": "Apps",
+      "hasNotifications": "{name}: notifications waiting"
     },
     "settings": {
       "menuItem": "Apps",

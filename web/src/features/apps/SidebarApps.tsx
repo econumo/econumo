@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useMatch, useNavigate } from 'react-router'
@@ -6,10 +7,11 @@ import { RouterPage } from '@/app/router-pages'
 import { useSidebarStore } from '@/app/uiStore'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { useIsCompact } from '@/hooks/useIsCompact'
+import { useOnline } from '@/hooks/useOnline'
 import { appsAvailable } from '@/lib/config'
 import { AppLogo } from './AppLogo'
 import { useLauncherText } from './launcherStore'
-import { useAppList } from './queries'
+import { isUsableNow, useAppList } from './queries'
 
 const SELECTED = 'bg-gradient-to-r from-econumo-magenta to-econumo-magenta-dark'
 
@@ -17,66 +19,107 @@ function launcherTitle(name: string, text: string): string {
   return text ? `${name} — ${text}` : name
 }
 
-function RailLauncher({ app, selected, onOpen }: { app: AppDto; selected: boolean; onOpen: () => void }) {
-  const text = useLauncherText(app)
+interface LauncherProps {
+  app: AppDto
+  selected: boolean
+  dot: boolean
+  onOpen: () => void
+}
+
+function LauncherLogo({ app, dot, iconClassName }: { app: AppDto; dot: boolean; iconClassName: string }) {
   return (
-    <button
-      type="button"
-      aria-label={app.name}
-      aria-current={selected ? 'page' : undefined}
-      title={launcherTitle(app.name, text)}
-      className={`grid size-10 shrink-0 place-items-center rounded-lg ${selected ? SELECTED : 'bg-econumo-card hover:bg-econumo-hover'}`}
-      onClick={onOpen}
-    >
-      <AppLogo app={app} className="size-6" iconClassName={`text-lg ${selected ? 'text-white' : 'text-entity-icon'}`} />
-    </button>
+    <span className="relative inline-flex">
+      <AppLogo app={app} className="size-6" iconClassName={iconClassName} />
+      {dot ? <span aria-hidden="true" className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-primary" data-testid="app-dot" /> : null}
+    </span>
   )
 }
 
-function TileLauncher({ app, selected, onOpen }: { app: AppDto; selected: boolean; onOpen: () => void }) {
-  const text = useLauncherText(app)
+// Outside the button, so it describes the launcher without becoming part of its name.
+function DotDescription({ id, app }: { id: string; app: AppDto }) {
+  const { t } = useTranslation()
   return (
-    <button
-      type="button"
-      aria-current={selected ? 'page' : undefined}
-      className={`relative flex w-full flex-col items-start overflow-hidden rounded-2xl p-3 pb-2 text-left ${
-        selected ? `${SELECTED} text-white` : 'bg-econumo-card'
-      }`}
-      onClick={onOpen}
-    >
-      <AppLogo app={app} className="size-6" iconClassName={`text-2xl ${selected ? 'text-white' : 'text-entity-icon'}`} />
-      <span className="mb-1 mt-2 min-h-8 w-full truncate text-sm" title={app.name}>
-        {app.name}
-      </span>
-      <span className={`min-h-5 w-full truncate text-sm font-medium ${selected ? 'text-white/85' : 'text-muted-foreground'}`}>
-        {text}
-      </span>
-    </button>
+    <span id={id} className="sr-only">
+      {t('apps.sidebar.hasNotifications', { name: app.name })}
+    </span>
   )
 }
 
-function RowLauncher({ app, selected, onOpen }: { app: AppDto; selected: boolean; onOpen: () => void }) {
+function RailLauncher({ app, selected, dot, onOpen }: LauncherProps) {
   const text = useLauncherText(app)
+  const dotId = useId()
   return (
-    <button
-      type="button"
-      aria-current={selected ? 'page' : undefined}
-      title={launcherTitle(app.name, text)}
-      className={`flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left ${selected ? `${SELECTED} text-white` : 'hover:bg-accent'}`}
-      onClick={onOpen}
-    >
-      <span className={`grid size-9 shrink-0 place-items-center rounded-lg ${selected ? 'bg-white/20' : 'bg-econumo-card'}`}>
-        <AppLogo app={app} className="size-6" iconClassName={`text-lg ${selected ? 'text-white' : 'text-entity-icon'}`} />
-      </span>
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-sm leading-tight" title={app.name}>
+    <>
+      <button
+        type="button"
+        aria-label={app.name}
+        aria-describedby={dot ? dotId : undefined}
+        aria-current={selected ? 'page' : undefined}
+        title={launcherTitle(app.name, text)}
+        className={`grid size-10 shrink-0 place-items-center rounded-lg ${selected ? SELECTED : 'bg-econumo-card hover:bg-econumo-hover'}`}
+        onClick={onOpen}
+      >
+        <LauncherLogo app={app} dot={dot} iconClassName={`text-lg ${selected ? 'text-white' : 'text-entity-icon'}`} />
+      </button>
+      {dot ? <DotDescription id={dotId} app={app} /> : null}
+    </>
+  )
+}
+
+function TileLauncher({ app, selected, dot, onOpen }: LauncherProps) {
+  const text = useLauncherText(app)
+  const dotId = useId()
+  return (
+    <>
+      <button
+        type="button"
+        aria-describedby={dot ? dotId : undefined}
+        aria-current={selected ? 'page' : undefined}
+        className={`relative flex w-full flex-col items-start overflow-hidden rounded-2xl p-3 pb-2 text-left ${
+          selected ? `${SELECTED} text-white` : 'bg-econumo-card'
+        }`}
+        onClick={onOpen}
+      >
+        <LauncherLogo app={app} dot={dot} iconClassName={`text-2xl ${selected ? 'text-white' : 'text-entity-icon'}`} />
+        <span className="mb-1 mt-2 min-h-8 w-full truncate text-sm" title={app.name}>
           {app.name}
         </span>
-        {text ? (
-          <span className={`truncate text-[13px] leading-tight ${selected ? 'text-white/85' : 'text-muted-foreground'}`}>{text}</span>
-        ) : null}
-      </span>
-    </button>
+        <span className={`min-h-5 w-full truncate text-sm font-medium ${selected ? 'text-white/85' : 'text-muted-foreground'}`}>
+          {text}
+        </span>
+      </button>
+      {dot ? <DotDescription id={dotId} app={app} /> : null}
+    </>
+  )
+}
+
+function RowLauncher({ app, selected, dot, onOpen }: LauncherProps) {
+  const text = useLauncherText(app)
+  const dotId = useId()
+  return (
+    <>
+      <button
+        type="button"
+        aria-describedby={dot ? dotId : undefined}
+        aria-current={selected ? 'page' : undefined}
+        title={launcherTitle(app.name, text)}
+        className={`flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left ${selected ? `${SELECTED} text-white` : 'hover:bg-accent'}`}
+        onClick={onOpen}
+      >
+        <span className={`grid size-9 shrink-0 place-items-center rounded-lg ${selected ? 'bg-white/20' : 'bg-econumo-card'}`}>
+          <LauncherLogo app={app} dot={dot} iconClassName={`text-lg ${selected ? 'text-white' : 'text-entity-icon'}`} />
+        </span>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate text-sm leading-tight" title={app.name}>
+            {app.name}
+          </span>
+          {text ? (
+            <span className={`truncate text-[13px] leading-tight ${selected ? 'text-white/85' : 'text-muted-foreground'}`}>{text}</span>
+          ) : null}
+        </span>
+      </button>
+      {dot ? <DotDescription id={dotId} app={app} /> : null}
+    </>
   )
 }
 
@@ -85,15 +128,18 @@ export function SidebarApps({ collapsed }: { collapsed: boolean }) {
   const navigate = useNavigate()
   const isCompact = useIsCompact()
   const openAppId = useMatch(RouterPage.APP(':appId'))?.params.appId
-  const { data } = useAppList()
+  const query = useAppList()
+  const online = useOnline()
   const { appsOpen, toggleApps } = useSidebarStore()
 
-  const apps = data?.filter((app) => app.isInstalled) ?? []
+  const apps = query.data?.filter((app) => app.isInstalled) ?? []
+  const live = isUsableNow(query, online)
   if (!appsAvailable() || apps.length === 0) {
     return null
   }
 
   const open = (app: AppDto) => () => navigate(RouterPage.APP(app.id))
+  const dot = (app: AppDto) => live && app.hasNotifications
 
   if (collapsed) {
     return (
@@ -102,7 +148,7 @@ export function SidebarApps({ collapsed }: { collapsed: boolean }) {
       <nav className="flex flex-col items-center gap-1 px-2 pb-1">
         <div className="mx-auto my-1 h-px w-8 bg-border" />
         {apps.map((app) => (
-          <RailLauncher key={app.id} app={app} selected={app.id === openAppId} onOpen={open(app)} />
+          <RailLauncher key={app.id} app={app} selected={app.id === openAppId} dot={dot(app)} onOpen={open(app)} />
         ))}
       </nav>
     )
@@ -134,9 +180,9 @@ export function SidebarApps({ collapsed }: { collapsed: boolean }) {
             {apps.map((app) => (
               <li key={app.id}>
                 {isCompact ? (
-                  <TileLauncher app={app} selected={app.id === openAppId} onOpen={open(app)} />
+                  <TileLauncher app={app} selected={app.id === openAppId} dot={dot(app)} onOpen={open(app)} />
                 ) : (
-                  <RowLauncher app={app} selected={app.id === openAppId} onOpen={open(app)} />
+                  <RowLauncher app={app} selected={app.id === openAppId} dot={dot(app)} onOpen={open(app)} />
                 )}
               </li>
             ))}

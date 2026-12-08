@@ -3384,7 +3384,8 @@
       "readonly": "Ihr Konto ist schreibgeschützt, daher kann diese App vorerst nichts ändern."
     },
     "sidebar": {
-      "group": "Apps"
+      "group": "Apps",
+      "hasNotifications": "{name}: wartende Benachrichtigungen"
     },
     "settings": {
       "menuItem": "Apps",

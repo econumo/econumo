@@ -3384,7 +3384,8 @@
       "readonly": "Twoje konto jest tylko do odczytu, więc na razie ta aplikacja niczego nie zmieni."
     },
     "sidebar": {
-      "group": "Aplikacje"
+      "group": "Aplikacje",
+      "hasNotifications": "{name}: oczekujące powiadomienia"
     },
     "settings": {
       "menuItem": "Aplikacje",

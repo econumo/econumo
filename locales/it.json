@@ -3384,7 +3384,8 @@
       "readonly": "Il tuo account è in sola lettura, quindi per ora questa app non può modificare nulla."
     },
     "sidebar": {
-      "group": "App"
+      "group": "App",
+      "hasNotifications": "{name}: notifiche in attesa"
     },
     "settings": {
       "menuItem": "App",

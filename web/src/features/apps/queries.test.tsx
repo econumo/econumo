@@ -647,6 +647,18 @@ describe('isUsableNow', () => {
     await waitFor(() => expect(isUsableNow(second.result.current, true)).toBe(true))
   })
 
+  test('a usable list stops being usable when the session ends, with no fetch to re-render it', async () => {
+    server.use(http.get('*/api/v1/authserver/get-app-list', () => ok([app])))
+    const { queryClient, wrapper } = makeWrapper()
+    const { result } = renderHook(() => useAppList(), { wrapper })
+    await waitFor(() => expect(isUsableNow(result.current, true)).toBe(true))
+    act(() => {
+      removeToken()
+      endAppsSession(queryClient)
+    })
+    await waitFor(() => expect(isUsableNow(result.current, true)).toBe(false))
+  })
+
   test('a write answer for one app does not make the apps list usable after its refetch failed', async () => {
     let listCalls = 0
     let failing = true

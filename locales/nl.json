@@ -3384,7 +3384,8 @@
       "readonly": "Uw account is alleen-lezen, dus deze app kan voorlopig niets wijzigen."
     },
     "sidebar": {
-      "group": "Apps"
+      "group": "Apps",
+      "hasNotifications": "{name}: meldingen"
     },
     "settings": {
       "menuItem": "Apps",
