@@ -117,6 +117,21 @@ func TestDeletionSender_DataDeletedOtherLanguage(t *testing.T) {
 	}
 }
 
+// The recipient may have been deleted for inactivity, so the body confirms
+// no request ("a bien été" would).
+func TestDeletionSender_DataDeletedFrench(t *testing.T) {
+	c := &captureMailer{}
+	s := NewDeletionSender(c, "from@econumo.test", "", testAppURL)
+	if err := s.SendDataDeleted(context.Background(), "fr", "user@x.test"); err != nil {
+		t.Fatalf("send: %v", err)
+	}
+	for _, body := range []string{c.msg.Text, c.msg.HTML} {
+		if !strings.Contains(body, "Votre compte Econumo a été supprimé.") || strings.Contains(body, "bien été") {
+			t.Errorf("French body:\n%s", body)
+		}
+	}
+}
+
 func TestDeletionSender_DataDeletedLanguageFallback(t *testing.T) {
 	for _, lang := range []string{"", "xx"} {
 		c := &captureMailer{}

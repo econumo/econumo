@@ -97,6 +97,13 @@ func (s *Service) sendDeletedNotice(ctx context.Context, userID vo.Id, lang stri
 	if s.deletionSender == nil || s.deletionCfg.Desktop || !c.verified || c.email == "" {
 		return
 	}
+	// The wipe has committed: a panicking transport is a failed send, not a
+	// failed wipe. Only the panic's type is logged; its value may quote the address.
+	defer func() {
+		if r := recover(); r != nil {
+			slog.Warn("deletion: deleted notice failed", "user_id", userID.String(), "err_type", fmt.Sprintf("panic:%T", r))
+		}
+	}()
 	ctx, cancel := context.WithTimeout(ctx, deletedNoticeTimeout)
 	defer cancel()
 	if err := s.deletionSender.SendDataDeleted(ctx, lang, c.email); err != nil {

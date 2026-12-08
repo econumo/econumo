@@ -451,3 +451,66 @@ func TestDeletedNotice_FollowsAnOperatorsEmailChange(t *testing.T) {
 	}
 	e.wantNotices(t, "new@pass.test")
 }
+
+// panickingMailer panics like a broken transport would, with the address in
+// the panic value.
+type panickingMailer struct {
+	next  mailer.Mailer
+	panic string
+}
+
+func (p panickingMailer) Send(ctx context.Context, m mailer.Message) error {
+	if m.To == p.panic {
+		panic(fmt.Errorf("transport broke on %s", m.To))
+	}
+	return p.next.Send(ctx, m)
+}
+
+func wantPanicLogged(t *testing.T, out string, userID vo.Id, address string) {
+	t.Helper()
+	if !strings.Contains(out, "deletion: deleted notice failed") || !strings.Contains(out, "user_id="+userID.String()) ||
+		!strings.Contains(out, "err_type=panic:*errors.errorString") {
+		t.Fatalf("log = %s; want the failure with the user id and the panic's type", out)
+	}
+	if strings.Contains(out, address) || strings.Contains(out, "transport broke") {
+		t.Fatalf("log leaks the panic value: %s", out)
+	}
+}
+
+func TestDeletedNotice_PanickingTransportChangesNothing(t *testing.T) {
+	ctx := context.Background()
+	t.Run("the daily pass", func(t *testing.T) {
+		e := newNoticeEnv(t, inactive30)
+		first := e.user(t, "first@pass.test", 40*day)
+		second := e.user(t, "second@pass.test", 40*day)
+		e.mark(t, first, model.DeletionReasonCLI, e.clk.now.Add(-32*day))
+		e.mark(t, second, model.DeletionReasonCLI, e.clk.now.Add(-31*day))
+		e.svc.SetDeletionSender(mailer.NewDeletionSender(panickingMailer{e.mail, "first@pass.test"}, "noreply@econumo.test", "", ""))
+		logs := captureLog(t)
+
+		wiped, _, failed, err := e.svc.WipeExpired(ctx)
+		if err != nil || wiped != 2 || len(failed) != 0 {
+			t.Fatalf("WipeExpired = %d, %v, %v; want both wiped, no failure", wiped, failed, err)
+		}
+		if e.exists(t, first) || e.exists(t, second) {
+			t.Fatal("both users must be wiped")
+		}
+		e.wantNotices(t, "second@pass.test")
+		wantPanicLogged(t, logs.String(), first, "first@pass.test")
+	})
+	t.Run("user:delete", func(t *testing.T) {
+		e := newNoticeEnv(t, inactive30)
+		u := e.user(t, "gone@pass.test", time.Hour)
+		e.mark(t, u, model.DeletionReasonCLI, e.clk.now)
+		e.svc.SetDeletionSender(mailer.NewDeletionSender(panickingMailer{e.mail, "gone@pass.test"}, "noreply@econumo.test", "", ""))
+		logs := captureLog(t)
+
+		if out, err := e.svc.AdminDelete(ctx, "gone@pass.test"); err != nil || out != appuser.WipeDone {
+			t.Fatalf("AdminDelete = %q, %v; want deleted", out, err)
+		}
+		if e.exists(t, u) {
+			t.Fatal("the user must be wiped")
+		}
+		wantPanicLogged(t, logs.String(), u, "gone@pass.test")
+	})
+}

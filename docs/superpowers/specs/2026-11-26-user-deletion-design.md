@@ -583,7 +583,9 @@ review rounds:
   A wipe nested in a caller's transaction never sends, whatever that transaction does.
 - **Failure (D4)**: best effort, one attempt, no outbox and no retry, with a 30-second context
   deadline (a bound only for transports that honour it; the send is inline, so a slow
-  transport delays the next user of a pass). A failure logs a WARN `deletion: deleted notice
+  transport delays the next user of a pass). A panic in the transport is a send failure too
+  (recovered inside the send, `err_type` = `panic:<type of the value>`, never the value, which
+  may quote the address). A failure logs a WARN `deletion: deleted notice
   failed` with `user_id` and `err_type` only, and changes nothing: the outcome, the pass's
   counts, the CLI's result, the `deleted` audit row and `/admin/deleted-users` stay as they
   would be without it. The language is the `users.language` of the same locked state read;
