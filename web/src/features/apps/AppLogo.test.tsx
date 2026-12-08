@@ -1,5 +1,7 @@
 import { fireEvent, render } from '@testing-library/react'
+import { icons } from '@/lib/icons'
 import { AppLogo } from './AppLogo'
+import { APP_FALLBACK_ICON } from './protocol'
 
 const PNG = 'data:image/png;base64,QUJD'
 
@@ -21,7 +23,7 @@ test('falls back to the catalogue icon for an unsafe logo or a broken image', ()
 
   const html = render(<AppLogo app={{ logo: 'data:text/html;base64,PGI+', icon: '' }} />)
   expect(html.container.querySelector('img')).toBeNull()
-  expect(html.container).toHaveTextContent('apps')
+  expect(html.container).toHaveTextContent(APP_FALLBACK_ICON)
   html.unmount()
 
   const broken = render(<AppLogo app={{ logo: PNG, icon: 'note' }} />)
@@ -39,4 +41,8 @@ test('has a bounded default size when the caller passes no class', () => {
   const sized = render(<AppLogo app={{ logo: PNG, icon: 'note' }} className="size-12" />)
   expect(sized.container.firstElementChild).toHaveClass('size-12')
   expect(sized.container.firstElementChild).not.toHaveClass('size-8')
+})
+
+test('the fallback icon is in the catalogue, so the bundled font draws it', () => {
+  expect(icons).toContain(APP_FALLBACK_ICON)
 })

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { AppDto } from '@/api/dto/apps'
 import { EntityIcon } from '@/components/EntityIcon'
 import { cn } from '@/lib/utils'
-import { isSafeLogo } from './protocol'
+import { APP_FALLBACK_ICON, isSafeLogo } from './protocol'
 
 export function AppLogo({ app, className, iconClassName }: { app: Pick<AppDto, 'logo' | 'icon'>; className?: string; iconClassName?: string }) {
   const [brokenLogo, setBrokenLogo] = useState<string | null>(null)
@@ -18,7 +18,7 @@ export function AppLogo({ app, className, iconClassName }: { app: Pick<AppDto, '
           onError={() => setBrokenLogo(app.logo)}
         />
       ) : (
-        <EntityIcon name={app.icon || 'apps'} className={iconClassName} />
+        <EntityIcon name={app.icon || APP_FALLBACK_ICON} className={iconClassName} />
       )}
     </span>
   )

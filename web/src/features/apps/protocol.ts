@@ -2,6 +2,8 @@ import { backendHost } from '@/lib/config'
 
 export const APP_PATH_MAX = 200
 export const LAUNCHER_TEXT_MAX = 40
+// Shown for an app with no logo and no icon; must be in icons/icons.json.
+export const APP_FALLBACK_ICON = 'extension'
 export const LAUNCHER_RAW_MAX = 1000
 export const FRAME_READY_TIMEOUT_MS = 10_000
 export const FRAME_SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-popups allow-downloads'
