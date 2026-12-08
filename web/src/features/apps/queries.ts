@@ -1,4 +1,5 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient, type UseMutationResult, type UseQueryResult } from '@tanstack/react-query'
+import { useCallback } from 'react'
+import { useMutation, useQuery, useQueryClient, type MutateOptions, type QueryClient, type UseMutationResult, type UseQueryResult } from '@tanstack/react-query'
 import * as appsApi from '@/api/apps'
 import type { AppAccess, AppDto, AppPreviewDto, ApproveAppDto, InstallAppDto } from '@/api/dto/apps'
 import type { Id } from '@/api/types'
@@ -9,7 +10,7 @@ import { isOnboardingCompleted, useUserData } from '@/features/user/queries'
 import { toastWriteError } from '@/lib/apiError'
 import { appsAvailable } from '@/lib/config'
 import { METRICS, trackEvent } from '@/lib/metrics'
-import { getToken, hasToken } from '@/lib/storage'
+import { getSessionUserId, getToken, hasToken } from '@/lib/storage'
 import { SessionChangedError } from './errors'
 import { clearLauncherOverride } from './launcherStore'
 
@@ -61,8 +62,92 @@ export function useLauncherListPath(): string {
   return user !== undefined && !isOnboardingCompleted(user) ? `${RouterPage.HOME}?menu=1` : RouterPage.HOME
 }
 
-export function usePreviewApp(): UseMutationResult<AppPreviewDto, unknown, string> {
-  return useMutation({
+export interface AppSession {
+  token: string | null
+  userId: string | null
+}
+
+export type AppMutationResult<TData, TVariables> = UseMutationResult<TData, unknown, TVariables, AppSession>
+
+function currentSession(): AppSession {
+  return { token: getToken(), userId: getSessionUserId() }
+}
+
+function isSameSession(started: AppSession | undefined): boolean {
+  return started !== undefined && started.token === getToken() && started.userId === getSessionUserId()
+}
+
+function forSession<TData, TVariables>(
+  opts: MutateOptions<TData, unknown, TVariables, AppSession> | undefined,
+): MutateOptions<TData, unknown, TVariables, AppSession> | undefined {
+  if (opts === undefined) {
+    return undefined
+  }
+  const { onSuccess, onError, onSettled } = opts
+  return {
+    onSuccess: onSuccess && ((data, variables, started, context) => {
+      if (isSameSession(started)) {
+        onSuccess(data, variables, started, context)
+      }
+    }),
+    onError: onError && ((error, variables, started, context) => {
+      if (isSameSession(started)) {
+        onError(error, variables, started, context)
+      }
+    }),
+    onSettled: onSettled && ((data, error, variables, started, context) => {
+      if (isSameSession(started)) {
+        onSettled(data, error, variables, started, context)
+      }
+    }),
+  }
+}
+
+function guardedArgs<TArgs>(args: TArgs): TArgs {
+  const [variables, opts] = args as [unknown, MutateOptions<unknown, unknown, unknown, AppSession> | undefined]
+  return [variables, forSession(opts)] as TArgs
+}
+
+// Every app write goes through here. Its answer can land after a sign-out and
+// another sign-in, and the callbacks (the hook's and the page's alike) must not
+// act for the session that took over: no cache write, launcher change,
+// analytics event, toast or navigation then.
+function useAppMutation<TData, TVariables>(options: {
+  meta: { handlesOwnErrors?: boolean; skipInvalidate: true }
+  mutationFn: (variables: TVariables) => Promise<TData>
+  onSuccess?: (data: TData, variables: TVariables) => unknown
+  onError?: (error: unknown) => void
+}): AppMutationResult<TData, TVariables> {
+  const { onSuccess, onError } = options
+  const result = useMutation<TData, unknown, TVariables, AppSession>({
+    meta: options.meta,
+    mutationFn: options.mutationFn,
+    onMutate: currentSession,
+    onSuccess: (data, variables, started) => (isSameSession(started) ? onSuccess?.(data, variables) : undefined),
+    // Always set, so the shared no-response toast never fires for another session either.
+    onError: (error, _variables, started) => {
+      if (isSameSession(started)) {
+        onError?.(error)
+      }
+    },
+  })
+  const { mutate: rawMutate, mutateAsync: rawMutateAsync } = result
+  const mutate = useCallback((...args: Parameters<typeof rawMutate>) => {
+    rawMutate(...guardedArgs(args))
+  }, [rawMutate])
+  const mutateAsync = useCallback(async (...args: Parameters<typeof rawMutateAsync>) => {
+    const started = currentSession()
+    const data = await rawMutateAsync(...guardedArgs(args))
+    if (!isSameSession(started)) {
+      throw new SessionChangedError()
+    }
+    return data
+  }, [rawMutateAsync])
+  return { ...result, mutate, mutateAsync }
+}
+
+export function usePreviewApp(): AppMutationResult<AppPreviewDto, string> {
+  return useAppMutation({
     meta: { handlesOwnErrors: true, skipInvalidate: true },
     mutationFn: (url: string) => appsApi.previewApp(url),
   })
@@ -72,21 +157,9 @@ function appProps(app: AppDto): { access: AppAccess; global: boolean } {
   return { access: app.access, global: app.isGlobal }
 }
 
-function sessionContext(): { token: string | null } {
-  return { token: getToken() }
-}
-
 // A write answer is the app as it now stands: the cache takes it at once, so
-// the page goes on with it even if the list refetch after it fails. Skipped
-// when the session changed while the request was out.
-function updateCachedApps(
-  queryClient: QueryClient,
-  context: { token: string | null } | undefined,
-  update: (apps: AppDto[]) => AppDto[],
-): void {
-  if (context?.token !== getToken()) {
-    return
-  }
+// the page goes on with it even if the list refetch after it fails.
+function updateCachedApps(queryClient: QueryClient, update: (apps: AppDto[]) => AppDto[]): void {
   queryClient.setQueryData<AppDto[]>(queryKeys.apps, (apps) => apps && update(apps))
 }
 
@@ -101,29 +174,27 @@ function withoutInstalled(apps: AppDto[], target: UninstallTarget): AppDto[] {
   return apps.map((a) => (a.id === target.id ? { ...a, isInstalled: false, isApproved: false } : a))
 }
 
-export function useAppInstall(): UseMutationResult<AppDto, unknown, InstallAppDto> {
+export function useAppInstall(): AppMutationResult<AppDto, InstallAppDto> {
   const queryClient = useQueryClient()
-  return useMutation({
+  return useAppMutation({
     meta: { handlesOwnErrors: true, skipInvalidate: true },
-    onMutate: sessionContext,
     mutationFn: (req: InstallAppDto) => appsApi.installApp(req),
-    onSuccess: (app, _req, context) => {
+    onSuccess: (app) => {
       trackEvent(METRICS.APP_INSTALL, appProps(app))
-      updateCachedApps(queryClient, context, (apps) => withApp(apps, app))
+      updateCachedApps(queryClient, (apps) => withApp(apps, app))
       return queryClient.invalidateQueries({ queryKey: queryKeys.apps })
     },
   })
 }
 
-export function useAppApprove(): UseMutationResult<AppDto, unknown, ApproveAppDto> {
+export function useAppApprove(): AppMutationResult<AppDto, ApproveAppDto> {
   const queryClient = useQueryClient()
-  return useMutation({
+  return useAppMutation({
     meta: { handlesOwnErrors: true, skipInvalidate: true },
-    onMutate: sessionContext,
     mutationFn: (req: ApproveAppDto) => appsApi.approveApp(req),
-    onSuccess: (app, _req, context) => {
+    onSuccess: (app) => {
       trackEvent(METRICS.APP_APPROVE, appProps(app))
-      updateCachedApps(queryClient, context, (apps) => withApp(apps, app))
+      updateCachedApps(queryClient, (apps) => withApp(apps, app))
       return queryClient.invalidateQueries({ queryKey: queryKeys.apps })
     },
   })
@@ -135,16 +206,15 @@ export interface UninstallTarget {
   access?: AppAccess
 }
 
-export function useAppUninstall(): UseMutationResult<void, unknown, UninstallTarget> {
+export function useAppUninstall(): AppMutationResult<void, UninstallTarget> {
   const queryClient = useQueryClient()
-  return useMutation({
+  return useAppMutation({
     meta: { skipInvalidate: true },
-    onMutate: sessionContext,
     mutationFn: (target: UninstallTarget) => appsApi.uninstallApp(target.id),
-    onSuccess: (_data, target, context) => {
+    onSuccess: (_data, target) => {
       trackEvent(METRICS.APP_UNINSTALL, target.access ? { global: target.isGlobal, access: target.access } : { global: target.isGlobal })
       clearLauncherOverride(target.id)
-      updateCachedApps(queryClient, context, (apps) => withoutInstalled(apps, target))
+      updateCachedApps(queryClient, (apps) => withoutInstalled(apps, target))
       return Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.apps }),
         queryClient.invalidateQueries({ queryKey: connectedAppsKey }),
@@ -154,24 +224,23 @@ export function useAppUninstall(): UseMutationResult<void, unknown, UninstallTar
   })
 }
 
-export function useAppUpdate(): UseMutationResult<AppDto, unknown, Id> {
+export function useAppUpdate(): AppMutationResult<AppDto, Id> {
   const queryClient = useQueryClient()
-  return useMutation({
+  return useAppMutation({
     meta: { skipInvalidate: true },
-    onMutate: sessionContext,
     mutationFn: (id: Id) => appsApi.updateApp(id),
-    onSuccess: (app, _id, context) => {
+    onSuccess: (app) => {
       trackEvent(METRICS.APP_UPDATE, { access: app.access, global: false })
-      updateCachedApps(queryClient, context, (apps) => withApp(apps, app))
+      updateCachedApps(queryClient, (apps) => withApp(apps, app))
       return queryClient.invalidateQueries({ queryKey: queryKeys.apps })
     },
     onError: toastWriteError,
   })
 }
 
-export function useAppOrder(): UseMutationResult<void, unknown, Id[]> {
+export function useAppOrder(): AppMutationResult<void, Id[]> {
   const queryClient = useQueryClient()
-  return useMutation({
+  return useAppMutation({
     meta: { skipInvalidate: true },
     mutationFn: (ids: Id[]) => appsApi.setAppOrder(ids),
     onSuccess: () => {
