@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { http, HttpResponse } from 'msw'
@@ -476,16 +476,16 @@ describe('account type and limit', () => {
     expect(await screen.findByRole('combobox', { name: 'Type' })).toHaveTextContent('Not set')
     expect(screen.queryByLabelText('Credit limit')).toBeNull()
     expect(screen.queryByLabelText('Overdraft limit')).toBeNull()
-    const noneHint = screen.getByText("You're warned when upcoming payments would take the balance below 0.")
+    const noneHint = screen.getByText("You're warned when upcoming payments would leave the balance below 0.")
     expect(screen.getByRole('combobox', { name: 'Type' })).toHaveAttribute('aria-describedby', noneHint.id)
 
     await pickKind(user, 'Savings')
     expect(screen.queryByLabelText('Credit limit')).toBeNull()
     expect(screen.queryByLabelText('Overdraft limit')).toBeNull()
-    expect(screen.getByText("You're warned when upcoming payments would take the balance below 0.")).toBeInTheDocument()
+    expect(screen.getByText("You're warned when upcoming payments would leave the balance below 0.")).toBeInTheDocument()
 
     await pickKind(user, 'Credit card')
-    expect(screen.queryByText("You're warned when upcoming payments would take the balance below 0.")).toBeNull()
+    expect(screen.queryByText("You're warned when upcoming payments would leave the balance below 0.")).toBeNull()
     const creditLimit = screen.getByLabelText('Credit limit')
     expect(creditLimit).toHaveAttribute('inputmode', 'decimal')
     expect(creditLimit).toHaveAttribute('placeholder', 'Optional')
@@ -494,11 +494,11 @@ describe('account type and limit', () => {
     expect(screen.getByText('USD')).toBeInTheDocument()
     await user.type(creditLimit, '2000')
     expect(screen.queryByText('Without a credit limit, low balance warnings are off for this card.')).toBeNull()
-    expect(screen.getByText("You're warned when upcoming payments would take the balance below \u22122,000 USD. Clear the limit to turn warnings off for this card.")).toBeInTheDocument()
+    expect(screen.getByText("You're warned when upcoming payments would leave the balance below \u22122,000 USD. Clear the limit to turn warnings off for this card.")).toBeInTheDocument()
 
     await pickKind(user, 'Checking')
     expect(screen.getByLabelText('Overdraft limit')).toBeInTheDocument()
-    expect(screen.getByText("You're warned when upcoming payments would take the balance below \u22122,000 USD.")).toBeInTheDocument()
+    expect(screen.getByText("You're warned when upcoming payments would leave the balance below \u22122,000 USD.")).toBeInTheDocument()
     expect(screen.queryByLabelText('Credit limit')).toBeNull()
   })
 
@@ -508,29 +508,29 @@ describe('account type and limit', () => {
     await openNew()
     await pickKind(user, 'Checking')
     const overdraft = screen.getByLabelText('Overdraft limit')
-    expect(screen.getByText("You're warned when upcoming payments would take the balance below 0. Enter a limit if your bank lets you go below zero.")).toBeInTheDocument()
+    expect(screen.getByText("You're warned when upcoming payments would leave the balance below 0. Enter a limit if your bank lets you go below zero.")).toBeInTheDocument()
     await user.type(overdraft, '500')
-    const hint = screen.getByText("You're warned when upcoming payments would take the balance below \u2212500 USD.")
+    const hint = screen.getByText("You're warned when upcoming payments would leave the balance below \u2212500 USD.")
     expect(overdraft).toHaveAttribute('aria-describedby', hint.id)
     await user.type(overdraft, 'x')
-    expect(screen.getByText("You're warned when upcoming payments would take the balance below minus this amount. Leave it empty to use 0.")).toBeInTheDocument()
+    expect(screen.getByText("You're warned when upcoming payments would leave the balance below minus this amount. Leave it empty to use 0.")).toBeInTheDocument()
     await user.clear(overdraft)
     await user.type(overdraft, '0')
-    expect(screen.getByText("You're warned when upcoming payments would take the balance below 0 USD.")).toBeInTheDocument()
+    expect(screen.getByText("You're warned when upcoming payments would leave the balance below 0 USD.")).toBeInTheDocument()
 
     await pickKind(user, 'Credit card')
     const credit = screen.getByLabelText('Credit limit')
     await user.clear(credit)
     await user.type(credit, '1000.125')
-    expect(screen.getByText("You're warned when upcoming payments would take the balance below \u22121,000.125 USD. Clear the limit to turn warnings off for this card.")).toBeInTheDocument()
+    expect(screen.getByText("You're warned when upcoming payments would leave the balance below \u22121,000.125 USD. Clear the limit to turn warnings off for this card.")).toBeInTheDocument()
     await user.type(credit, '.5')
-    expect(screen.getByText("You're warned when upcoming payments would take the balance past this limit.")).toBeInTheDocument()
+    expect(screen.getByText("You're warned when upcoming payments would leave the balance past this limit.")).toBeInTheDocument()
     await user.clear(credit)
     await user.type(credit, '0.00000001')
-    expect(screen.getByText("You're warned when upcoming payments would take the balance below \u22120.00000001 USD. Clear the limit to turn warnings off for this card.")).toBeInTheDocument()
+    expect(screen.getByText("You're warned when upcoming payments would leave the balance below \u22120.00000001 USD. Clear the limit to turn warnings off for this card.")).toBeInTheDocument()
     await user.clear(credit)
     await user.type(credit, '99999999999.99999999')
-    expect(screen.getByText("You're warned when upcoming payments would take the balance below \u221299,999,999,999.99999999 USD. Clear the limit to turn warnings off for this card.")).toBeInTheDocument()
+    expect(screen.getByText("You're warned when upcoming payments would leave the balance below \u221299,999,999,999.99999999 USD. Clear the limit to turn warnings off for this card.")).toBeInTheDocument()
   })
 
   it('a click anywhere on the Type card opens the picker', async () => {
@@ -546,6 +546,39 @@ describe('account type and limit', () => {
     await pickKind(user, 'Savings')
     await user.click(screen.getByText('Type'))
     expect(await screen.findByRole('option', { name: 'Credit card' })).toBeInTheDocument()
+  })
+
+  it('a stored limit the check would refuse is neither checked nor sent on a rename', async () => {
+    const user = userEvent.setup()
+    const big = card('100000000000')
+    await renderReady([big])
+    await openEdit(big)
+    const name = screen.getByLabelText('Name')
+    await user.clear(name)
+    await user.type(name, 'Visa Gold')
+    await user.click(screen.getByRole('button', { name: 'Update' }))
+    await waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).toMatchObject({ name: 'Visa Gold' })
+    expect(bodies[0]).not.toHaveProperty('negativeLimit')
+    expect(bodies[0]).not.toHaveProperty('kind')
+    expect(screen.queryByText('Enter an amount below 100,000,000,000.')).toBeNull()
+  })
+
+  it('on a phone a click-only pick in the sheet selects and leaves the sheet closed', async () => {
+    window.matchMedia = vi.fn().mockImplementation((q: string) => ({
+      matches: true, media: q, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }))
+    const user = userEvent.setup()
+    await renderReady([base])
+    await openNew()
+    await user.click(await screen.findByRole('button', { name: 'Type, Not set' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Type' })
+    // assistive tech may activate a row with a click alone, no pointer-down first
+    fireEvent.click(within(sheet).getByRole('option', { name: 'Checking' }))
+    expect(await screen.findByRole('button', { name: 'Type, Checking' })).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Type' })).toBeNull())
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(screen.queryByRole('dialog', { name: 'Type' })).toBeNull()
   })
 
   it('on a phone the Type button is named with its choice', async () => {
@@ -628,7 +661,7 @@ describe('account type and limit', () => {
     expect(field).toHaveAttribute('aria-describedby', error.id)
     // the rejected submit hands focus to the field, so its error is read out
     await waitFor(() => expect(document.activeElement).toBe(document.getElementById('account-limit')))
-    expect(screen.queryByText("You're warned when upcoming payments would take the balance past this limit.")).toBeNull()
+    expect(screen.queryByText("You're warned when upcoming payments would leave the balance past this limit.")).toBeNull()
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(bodies).toHaveLength(0)
   })

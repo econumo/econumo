@@ -675,15 +675,15 @@ navigation (single-pane vs sidebar).
       anywhere on it (label, padding) opens the picker. With a screen reader the phone's
       Type button reads "Type, Not set" (the label and the choice). Checking shows an
       optional "Overdraft limit" field whose hint reads "You're warned when upcoming
-      payments would take the balance below 0. Enter a limit if your bank lets you go
+      payments would leave the balance below 0. Enter a limit if your bank lets you go
       below zero." while empty and, as you type `500` in a USD account, "You're warned
-      when upcoming payments would take the balance below −500 USD." Credit card shows an
+      when upcoming payments would leave the balance below −500 USD." Credit card shows an
       optional "Credit limit" field whose hint reads "Without a credit limit, low balance
       warnings are off for this card." while empty and "You're warned when upcoming
-      payments would take the balance below −2,000 USD. Clear the limit to turn warnings
+      payments would leave the balance below −2,000 USD. Clear the limit to turn warnings
       off for this card." with `2000`; both fields carry the account's currency code.
       Not set and Savings show no limit field but the hint "You're warned when upcoming
-      payments would take the balance below 0." under Type.
+      payments would leave the balance below 0." under Type.
       Saving a card with `2,000` stores 2000 (shown again on reopening); switching it to
       Savings removes the limit; a limit of `0` is kept as 0 and differs from an empty one.
 - [ ] 📱 Account dialog: a limit with more than 8 decimals shows "Use at most 8 decimal
@@ -692,6 +692,10 @@ navigation (single-pane vs sidebar).
       like 2000." under the field in place of its hint; nothing is saved and focus moves
       to the first field with an error. Offline the Update button is disabled and Enter
       saves nothing, also after the connection returns.
+- [ ] Account dialog: a card whose stored limit reads back as 100000000000 (SQLite
+      rounding 99999999999.99999999) can be renamed without a limit error, and the
+      save leaves the limit as it was. On a desktop window 640px high the dialog fits
+      the screen: its body scrolls and the Add/Update buttons stay visible.
 - [ ] Create a second currency account (e.g. EUR). On a fresh self-hosted DB
       (no OER token) there are no global currencies besides USD — create a
       custom currency in Settings → Currencies first (name, code, symbol,

@@ -87,9 +87,10 @@ function limitChanged(stored: string | null, sent: string | null): boolean {
 }
 
 // strips the trigger's own chrome so the card carries it; the height and the phone's
-// larger text are forced because the trigger sets them through data-size variants
+// larger text are forced because the trigger sets them through data-size variants.
+// The 16px line matches the Currency card's value row, so both cards are as tall.
 const cardSelectTriggerClass =
-  'w-full h-auto! rounded-none border-0 bg-transparent p-0 text-sm! shadow-none focus-visible:ring-0 dark:bg-transparent'
+  'w-full h-auto! rounded-none border-0 bg-transparent p-0 text-sm! leading-4! shadow-none focus-visible:ring-0 dark:bg-transparent'
 
 type FieldErrors = { name?: string; balance?: string; kind?: string; limit?: string }
 
@@ -204,7 +205,10 @@ export function AccountDialog() {
   const limitBlank = limit.trim() === ''
   // kinds with a limit field explain their rule under it
   const kindHint = kindsSupported && !takesLimit && (kind === 'none' || kind === 'savings') ? t('accounts.form.kind.hint_savings') : undefined
-  const typedLimit = limitBlank ? null : limitText(limit)
+  // a limit as the account came with it is the server's own value, so it is neither checked nor
+  // sent: SQLite may read 99999999999.99999999 back as 100000000000, which the check would refuse
+  const limitUntouched = !isNew && kind === storedKind && limit === (storedLimit ?? '')
+  const typedLimit = limitBlank ? null : limitUntouched ? limit : limitText(limit)
   // the hint names the real threshold while the field holds a valid amount
   let limitHint: string
   if (kind === 'credit_card') {
@@ -250,7 +254,7 @@ export function AccountDialog() {
         next.balance = t('common.validation.invalid_decimal_number')
       }
     }
-    if (takesLimit && !limitBlank) {
+    if (takesLimit && !limitBlank && !limitUntouched) {
       const { problem } = parseLimit(limit)
       if (problem) {
         next.limit = limitErrors[problem]
@@ -273,7 +277,7 @@ export function AccountDialog() {
       if (kind !== storedKind) {
         kindFields.kind = kind
       }
-      if (limitChanged(storedLimit, sentLimit)) {
+      if (!limitUntouched && limitChanged(storedLimit, sentLimit)) {
         kindFields.negativeLimit = sentLimit
       }
     }
@@ -324,6 +328,7 @@ export function AccountDialog() {
       open
       caps
       fullScreen
+      scrollBody
       onOpenChange={(o) => !o && close()}
       title={isNew ? t('accounts.modal.create_form.header') : t('accounts.modal.update_form.header')}
       footer={
@@ -396,7 +401,9 @@ export function AccountDialog() {
                 kindWasOpen.current = kindOpen
               }}
               onClick={(e) => {
-                if (kindWasOpen.current || (e.target as HTMLElement).closest('button')) {
+                // a click on a picker row bubbles here through the React portal: only the card's own DOM counts
+                const target = e.target as HTMLElement
+                if (kindWasOpen.current || !e.currentTarget.contains(target) || target.closest('button')) {
                   return
                 }
                 setKindOpen(true)

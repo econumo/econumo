@@ -187,18 +187,18 @@
       },
       "kind": {
         "label": "Typ",
-        "hint_savings": "Otrzymasz ostrzeżenie, gdy nadchodzące płatności obniżyłyby saldo poniżej 0."
+        "hint_savings": "Otrzymasz ostrzeżenie, gdy nadchodzące płatności pozostawiłyby saldo poniżej 0."
       },
       "limit": {
         "overdraft": "Limit debetu",
         "credit_limit": "Limit kredytowy",
         "placeholder": "Opcjonalnie",
         "credit_hint": "Bez limitu kredytowego ostrzeżenia o niskim saldzie dla tej karty są wyłączone.",
-        "credit_hint_set": "Otrzymasz ostrzeżenie, gdy nadchodzące płatności wyprowadziłyby saldo poza ten limit.",
-        "overdraft_hint": "Otrzymasz ostrzeżenie, gdy nadchodzące płatności obniżyłyby saldo poniżej minus tej kwoty. Pozostaw puste, aby użyć 0.",
-        "overdraft_hint_amount": "Otrzymasz ostrzeżenie, gdy nadchodzące płatności obniżyłyby saldo poniżej {amount}.",
-        "overdraft_hint_empty": "Otrzymasz ostrzeżenie, gdy nadchodzące płatności obniżyłyby saldo poniżej 0. Wpisz limit, jeśli bank pozwala Ci zejść poniżej zera.",
-        "credit_hint_amount": "Otrzymasz ostrzeżenie, gdy nadchodzące płatności obniżyłyby saldo poniżej {amount}. Wyczyść limit, aby wyłączyć ostrzeżenia dla tej karty.",
+        "credit_hint_set": "Otrzymasz ostrzeżenie, gdy nadchodzące płatności pozostawiłyby saldo poza tym limitem.",
+        "overdraft_hint": "Otrzymasz ostrzeżenie, gdy nadchodzące płatności pozostawiłyby saldo poniżej minus tej kwoty. Pozostaw puste, aby użyć 0.",
+        "overdraft_hint_amount": "Otrzymasz ostrzeżenie, gdy nadchodzące płatności pozostawiłyby saldo poniżej {amount}.",
+        "overdraft_hint_empty": "Otrzymasz ostrzeżenie, gdy nadchodzące płatności pozostawiłyby saldo poniżej 0. Wpisz limit, jeśli bank pozwala Ci zejść poniżej zera.",
+        "credit_hint_amount": "Otrzymasz ostrzeżenie, gdy nadchodzące płatności pozostawiłyby saldo poniżej {amount}. Wyczyść limit, aby wyłączyć ostrzeżenia dla tej karty.",
         "invalid": "Wpisz liczbę równą zero lub większą, np. 2000.",
         "invalid_decimals": "Użyj najwyżej 8 miejsc po przecinku.",
         "invalid_too_large": "Wpisz kwotę mniejszą niż 100 000 000 000."

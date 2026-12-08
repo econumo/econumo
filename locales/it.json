@@ -187,18 +187,18 @@
       },
       "kind": {
         "label": "Tipo",
-        "hint_savings": "Ricevi un avviso quando i pagamenti in arrivo porterebbero il saldo sotto 0."
+        "hint_savings": "Ricevi un avviso quando i pagamenti in arrivo lascerebbero il saldo sotto 0."
       },
       "limit": {
         "overdraft": "Limite di scoperto",
         "credit_limit": "Limite di credito",
         "placeholder": "Facoltativo",
         "credit_hint": "Senza limite di credito, gli avvisi di saldo basso sono disattivati per questa carta.",
-        "credit_hint_set": "Ricevi un avviso quando i pagamenti in arrivo porterebbero il saldo oltre questo limite.",
-        "overdraft_hint": "Ricevi un avviso quando i pagamenti in arrivo porterebbero il saldo sotto meno questo importo. Lascia vuoto per usare 0.",
-        "overdraft_hint_amount": "Ricevi un avviso quando i pagamenti in arrivo porterebbero il saldo sotto {amount}.",
-        "overdraft_hint_empty": "Ricevi un avviso quando i pagamenti in arrivo porterebbero il saldo sotto 0. Inserisci un limite se la tua banca ti consente di andare in negativo.",
-        "credit_hint_amount": "Ricevi un avviso quando i pagamenti in arrivo porterebbero il saldo sotto {amount}. Cancella il limite per disattivare gli avvisi per questa carta.",
+        "credit_hint_set": "Ricevi un avviso quando i pagamenti in arrivo lascerebbero il saldo oltre questo limite.",
+        "overdraft_hint": "Ricevi un avviso quando i pagamenti in arrivo lascerebbero il saldo sotto meno questo importo. Lascia vuoto per usare 0.",
+        "overdraft_hint_amount": "Ricevi un avviso quando i pagamenti in arrivo lascerebbero il saldo sotto {amount}.",
+        "overdraft_hint_empty": "Ricevi un avviso quando i pagamenti in arrivo lascerebbero il saldo sotto 0. Inserisci un limite se la tua banca ti consente di andare in negativo.",
+        "credit_hint_amount": "Ricevi un avviso quando i pagamenti in arrivo lascerebbero il saldo sotto {amount}. Cancella il limite per disattivare gli avvisi per questa carta.",
         "invalid": "Inserisci un numero pari o superiore a zero, ad esempio 2000.",
         "invalid_decimals": "Usa al massimo 8 decimali.",
         "invalid_too_large": "Inserisci un importo inferiore a 100.000.000.000."
