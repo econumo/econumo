@@ -14,6 +14,9 @@ export interface HeldPushChannel {
 const useStore = create<{ held: HeldPushChannel | undefined }>(() => ({ held: undefined }))
 
 let seq = 0
+// Only a newer success supersedes an answer: a newer read that fails must not throw away an older
+// one still in flight, or nothing is held until the next refresh.
+let applied = 0
 
 export async function refreshPushChannel(): Promise<void> {
   const token = getToken()
@@ -22,13 +25,14 @@ export async function refreshPushChannel(): Promise<void> {
   }
   const mine = ++seq
   const result = await fetchPushChannel({ token })
-  if (mine === seq && result.ok && getToken() === token) {
+  if (mine > applied && result.ok && getToken() === token) {
+    applied = mine
     useStore.setState({ held: { channel: result.channel, token } })
   }
 }
 
 export function resetPushChannelForTests(): void {
-  seq++
+  applied = ++seq
   useStore.setState({ held: undefined })
 }
 
