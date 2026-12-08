@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/econumo/econumo/internal/shared/activity"
 	"github.com/econumo/econumo/internal/web/middleware"
 )
 
@@ -67,7 +68,7 @@ func TestGuard_AppAccessTableHasNoStaleRoutes(t *testing.T) {
 
 func TestGuard_ReadonlyAllowedPathsAreAppDenied(t *testing.T) {
 	for path := range middleware.ReadonlyAllowedPaths {
-		if middleware.AppAccessRoutes["POST "+path] != middleware.AppDenied {
+		if middleware.AppAccessRoutes["POST "+path].Access != middleware.AppDenied {
 			t.Errorf("POST %s is on ReadonlyAllowedPaths and must be app-denied", path)
 		}
 	}
@@ -75,7 +76,7 @@ func TestGuard_ReadonlyAllowedPathsAreAppDenied(t *testing.T) {
 
 func TestGuard_ReadScopePathsAreAppAllowed(t *testing.T) {
 	for path := range middleware.ReadScopePaths {
-		if middleware.AppAccessRoutes["GET "+path] != middleware.AppAllowed {
+		if middleware.AppAccessRoutes["GET "+path].Access != middleware.AppAllowed {
 			t.Errorf("GET %s is readable with a read token and must be app-allowed", path)
 		}
 	}
@@ -108,7 +109,7 @@ func TestGuard_AppDenyCategories(t *testing.T) {
 
 	lines := appClassifiedRouteLines(t)
 	seen := map[string]bool{}
-	for route, access := range middleware.AppAccessRoutes {
+	for route, entry := range middleware.AppAccessRoutes {
 		_, path, _ := strings.Cut(route, " ")
 		seen[path] = true
 		var reason string
@@ -128,7 +129,7 @@ func TestGuard_AppDenyCategories(t *testing.T) {
 		if line, ok := lines[route]; ok && !strings.Contains(line, "auth(") {
 			reason = "it is a public route"
 		}
-		if reason != "" && access != middleware.AppDenied {
+		if reason != "" && entry.Access != middleware.AppDenied {
 			t.Errorf("%s must be app-denied: %s", route, reason)
 		}
 	}
@@ -136,5 +137,54 @@ func TestGuard_AppDenyCategories(t *testing.T) {
 		if !seen[path] {
 			t.Errorf("the deny list names %s, which is not in AppAccessRoutes", path)
 		}
+	}
+}
+
+func TestGuard_EveryAppAllowedRouteHasAnAction(t *testing.T) {
+	for route, r := range middleware.AppAccessRoutes {
+		if r.Access != middleware.AppAllowed {
+			continue
+		}
+		if !r.Subject.Valid() || !r.Verb.Valid() || (r.Kind != activity.KindRead && r.Kind != activity.KindWrite) {
+			t.Errorf("%s is app-allowed but its action %+v is not a valid subject, verb and kind", route, r)
+		}
+		if r.Subject == activity.SubjectRequest || r.Verb == activity.VerbDenied {
+			t.Errorf("%s is app-allowed but uses the generic action's subject or verb: %+v", route, r)
+		}
+	}
+}
+
+func TestGuard_AppDeniedRoutesCarryNoAction(t *testing.T) {
+	for route, r := range middleware.AppAccessRoutes {
+		if r.Access == middleware.AppDenied && (r.Subject != "" || r.Verb != "" || r.Kind != "") {
+			t.Errorf("%s is app-denied but carries an action: %+v", route, r)
+		}
+	}
+}
+
+func TestGuard_ReadKindUsesReadVerbs(t *testing.T) {
+	readVerbs := map[activity.Verb]bool{activity.VerbRead: true, activity.VerbPreviewed: true, activity.VerbExported: true}
+	for route, r := range middleware.AppAccessRoutes {
+		if r.Access != middleware.AppAllowed {
+			continue
+		}
+		if r.Kind == activity.KindRead && !readVerbs[r.Verb] {
+			t.Errorf("%s is a read but its verb is %q", route, r.Verb)
+		}
+		if r.Kind == activity.KindWrite && r.Verb == activity.VerbRead {
+			t.Errorf("%s is a write but its verb is read", route)
+		}
+	}
+}
+
+func TestGuard_AppAllowedCount(t *testing.T) {
+	n := 0
+	for _, r := range middleware.AppAccessRoutes {
+		if r.Access == middleware.AppAllowed {
+			n++
+		}
+	}
+	if n != 141 {
+		t.Fatalf("%d app-allowed routes, want 141: opening or closing a route changes this number on purpose", n)
 	}
 }

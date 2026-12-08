@@ -219,7 +219,7 @@ func AuthWith(authn TokenAuthenticator, opts AuthOptions) Middleware {
 			case p.Scope == model.TokenScopeRead && r.Method == http.MethodGet && ReadScopePaths[r.URL.Path]:
 			case (p.Scope == model.TokenScopeRead || p.Scope == model.TokenScopeWrite) && isApp &&
 				r.Method == http.MethodPost && r.URL.Path == AppLauncherPath:
-			case p.Scope == model.TokenScopeWrite && isApp && AppAccessRoutes[r.Method+" "+r.URL.Path] == AppAllowed:
+			case p.Scope == model.TokenScopeWrite && isApp && AppAccessRoutes[r.Method+" "+r.URL.Path].Access == AppAllowed:
 			default:
 				deny(errs.NewUnauthorized("Invalid access token"))
 				return
