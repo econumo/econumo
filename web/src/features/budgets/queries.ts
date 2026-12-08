@@ -858,8 +858,9 @@ export function useCreateComment(budgetId: Id) {
     onSuccess: (item, _form, context) => {
       trackEvent(METRICS.BUDGET_CREATE_COMMENT)
       if (item === null) {
-        // an earlier attempt stored it: the thread read back holds it, under its server id
-        void queryClient.invalidateQueries(filter)
+        // An earlier attempt stored it: the thread read back holds it, under its server id. A
+        // read cancelled by another post, or failed, must not leave this row waiting for good.
+        void queryClient.invalidateQueries(filter).finally(() => dropPending(context.pendingId))
         return
       }
       // only this post's row: a refetch would drop the rows of posts still waiting

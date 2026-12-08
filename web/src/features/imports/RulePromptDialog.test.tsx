@@ -1111,6 +1111,8 @@ describe('suggestion mode', () => {
       const all = [postedKeys.createPayee[0], postedKeys.create[0], postedKeys.accept[0]]
       expect(new Set(all).size).toBe(3)
       expect(vi.mocked(trackEvent)).toHaveBeenCalledWith(METRICS.IMPORT_SUGGESTION_ACCEPT, expect.objectContaining({ newPayee: true }))
+      // the replay confirmed the create its lost answer never reported: counted once
+      expect(vi.mocked(trackEvent).mock.calls.filter(([name]) => name === METRICS.PAYEE_CREATE)).toHaveLength(1)
     })
 
     it('a replay whose list read shows the payee gone makes it once more under a fresh key in the same Save', async () => {

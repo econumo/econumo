@@ -91,7 +91,16 @@ export interface SuggestionChanges {
 // under it with no settled answer (the key is then kept); and whether the payee is one this
 // suggestion's Save created. Module level, so Cancel and a reopen of the prompt keep it; dropped
 // once the suggestion is accepted, dismissed or no longer listed.
-const suggestedPayees = new Map<Id, { key: string; unsettled: boolean; created: boolean }>()
+const suggestedPayees = new Map<Id, SuggestedPayeeOp>()
+type SuggestedPayeeOp = { key: string; unsettled: boolean; created: boolean; counted?: true }
+
+// A create confirmed late (a lost answer, then a replay or the payee in the list) is counted like
+// an answered one, once per key.
+function countPayeeCreate(op: SuggestedPayeeOp): void {
+  if (op.counted) return
+  op.counted = true
+  trackEvent(METRICS.PAYEE_CREATE)
+}
 
 // The payee list read fresh, not from the cache: Save checks that a payee chosen when the list
 // loaded is still active.
@@ -134,6 +143,7 @@ export function useCreateSuggestedPayee() {
           op.unsettled = false
           op.created = true
         }
+        if (op.created) countPayeeCreate(op)
         return { payee: named.payee, created: op.created }
       }
       if (op.created) {
@@ -145,7 +155,7 @@ export function useCreateSuggestedPayee() {
           const payee = await payeeApi.createPayee({ name }, { idempotencyKey: op.key })
           op.unsettled = false
           op.created = true
-          trackEvent(METRICS.PAYEE_CREATE)
+          countPayeeCreate(op)
           return { payee, created: true }
         } catch (err) {
           const outcome = classify(err)
@@ -157,6 +167,7 @@ export function useCreateSuggestedPayee() {
             // recorded before the read: a failed read keeps the key and this, and creates nothing
             op.unsettled = false
             op.created = true
+            countPayeeCreate(op)
             const found = resolveSuggestedPayee(await readPayees(), name, ownerUserId)
             if (found.kind === 'active') return { payee: found.payee, created: true }
             if (found.kind === 'archived') return { payee: null, created: false }

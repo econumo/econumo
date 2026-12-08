@@ -149,6 +149,57 @@ it('a replay reads the thread back with no rollback and no error toast', async (
   expect(vi.mocked(trackEvent)).toHaveBeenCalledWith('appBudgetCreateComment')
 })
 
+it('a replay whose read back another post cancels drops its waiting row, so none stays locked', async () => {
+  let listReads = 0
+  server.use(
+    http.get('*/api/v1/budget/get-comment-list', async () => {
+      listReads++
+      // every read back hangs: only a cancel ends it
+      if (listReads > 1) await new Promise(() => {})
+      return HttpResponse.json({ success: true, message: '', data: { items: [], truncated: false } })
+    }),
+    http.post('*/api/v1/budget/create-comment', async ({ request }) => {
+      const body = (await request.json()) as Record<string, unknown>
+      if (body.comment === 'Second') {
+        await new Promise(() => {})
+      }
+      return HttpResponse.json({ success: false, message: 'This request was already completed.', code: 409, errors: {} }, { status: 409 })
+    }),
+  )
+  const { wrapper } = makeWrapper()
+  const listHook = renderHook(() => useBudgetComments('b1', '2026-05-01', 1), { wrapper })
+  await waitFor(() => expect(listHook.result.current.isSuccess).toBe(true))
+  const first = renderHook(() => useCreateComment('b1'), { wrapper })
+  await first.result.current.mutateAsync({ idempotencyKey: 'key-1', elementId: 'e1', period: '2026-05-01', comment: 'Trip to Lisbon' })
+  await waitFor(() => expect(listReads).toBe(2))
+  expect(listHook.result.current.items.map((c) => c.id)).toEqual(['pending:key-1'])
+
+  const second = renderHook(() => useCreateComment('b1'), { wrapper })
+  second.result.current.mutate({ idempotencyKey: 'key-2', elementId: 'e1', period: '2026-05-01', comment: 'Second' })
+  await waitFor(() => expect(listHook.result.current.items.map((c) => c.id)).toEqual(['pending:key-2']))
+  expect(toast.error).not.toHaveBeenCalled()
+})
+
+it('a replay whose read back fails drops its waiting row', async () => {
+  let listReads = 0
+  server.use(
+    http.get('*/api/v1/budget/get-comment-list', () => {
+      listReads++
+      if (listReads > 1) return HttpResponse.json({ success: false, message: 'boom', code: 0, exceptionType: 'Error' }, { status: 500 })
+      return HttpResponse.json({ success: true, message: '', data: { items: [], truncated: false } })
+    }),
+    http.post('*/api/v1/budget/create-comment', () =>
+      HttpResponse.json({ success: false, message: 'This request was already completed.', code: 409, errors: {} }, { status: 409 })),
+  )
+  const { wrapper } = makeWrapper()
+  const listHook = renderHook(() => useBudgetComments('b1', '2026-05-01', 1), { wrapper })
+  await waitFor(() => expect(listHook.result.current.isSuccess).toBe(true))
+  const create = renderHook(() => useCreateComment('b1'), { wrapper })
+  await create.result.current.mutateAsync({ idempotencyKey: 'key-1', elementId: 'e1', period: '2026-05-01', comment: 'Trip to Lisbon' })
+  await waitFor(() => expect(listReads).toBe(2))
+  await waitFor(() => expect(listHook.result.current.items).toEqual([]))
+})
+
 it('rolls back the optimistic row and toasts when create fails', async () => {
   server.use(
     http.get('*/api/v1/budget/get-comment-list', () =>
