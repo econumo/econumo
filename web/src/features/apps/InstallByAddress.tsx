@@ -9,7 +9,7 @@ import { Label } from '@/components/ui/label'
 import { useAccessState } from '@/features/user/queries'
 import { useOnline } from '@/hooks/useOnline'
 import { apiErrorMessage } from '@/lib/apiError'
-import { AppApproval, type AppApprovalFacts } from './AppApproval'
+import { AppApproval, notificationsAcknowledgement, type AppApprovalFacts } from './AppApproval'
 import { appRefusalOf } from './errors'
 import { useAppInstall, usePreviewApp } from './queries'
 
@@ -61,7 +61,7 @@ export function InstallByAddress(): JSX.Element {
     }
     setError(null)
     install.mutate(
-      { url: preview.origin, access: facts.access, notifications: facts.notifications },
+      { url: preview.origin, access: facts.access, notifications: facts.notifications, ...notificationsAcknowledgement(facts) },
       {
         onSuccess: (app) => void navigate(RouterPage.APP(app.id)),
         onError: (err) => {

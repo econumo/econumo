@@ -33,6 +33,16 @@ export interface AppApprovalProps {
 const primaryButton = 'h-11 w-full bg-econumo-yellow text-econumo-yellow-text hover:bg-econumo-yellow/85'
 const secondaryButton = 'h-11 w-full'
 
+function showsNotificationsLine(f: AppApprovalFacts): boolean {
+  return f.notifications
+}
+
+// The server grants notifications only with this acknowledgement: it must come
+// from the facts the screen rendered and the user allowed, never from the DTO.
+export function notificationsAcknowledgement(shown: AppApprovalFacts): { notificationsAcknowledged?: true } {
+  return showsNotificationsLine(shown) ? { notificationsAcknowledged: true } : {}
+}
+
 export function approvalIdentity(f: AppApprovalFacts, language: string): string {
   return JSON.stringify([f.name, f.description, f.logo, f.icon, f.isGlobal, f.origin, f.access, f.notifications, language])
 }
@@ -74,6 +84,7 @@ export function AppApproval({
         {facts.description && <p className="[overflow-wrap:anywhere]">{facts.description}</p>}
         <div className="flex flex-col gap-2 text-sm text-muted-foreground">
           <p>{t(facts.access === 'write' ? 'apps.approval.writeAccess' : 'apps.approval.readAccess')}</p>
+          {showsNotificationsLine(facts) && <p data-testid="app-approval-notifications">{t('apps.approval.notifications')}</p>}
           {!facts.isGlobal && <p className="text-xs">{t('apps.approval.unverified')}</p>}
           {readonlyNote && <p>{t('apps.approval.readonly')}</p>}
         </div>

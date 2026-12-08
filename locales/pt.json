@@ -3382,6 +3382,7 @@
       "unverified": "Instalada pelo seu endereço. O Econumo não verifica o que esta aplicação faz.",
       "readAccess": "Poderá ler as suas contas, transações, categorias, tags, etiquetas, moedas e o seu perfil. Não poderá alterar nada.",
       "writeAccess": "Poderá fazer tudo o que pode fazer no Econumo, exceto alterar a forma como inicia sessão e as suas definições de segurança.",
+      "notifications": "Poderá enviar-lhe notificações.",
       "allow": "Permitir",
       "install": "Instalar",
       "notNow": "Agora não",

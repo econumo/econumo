@@ -101,7 +101,29 @@ test('Install sends the preview origin, access and notifications even after the 
   await userEvent.type(field(), 'https://other.test')
   pointerMove()
   await userEvent.click(screen.getByRole('button', { name: 'Install' }))
-  expect(installApp).toHaveBeenCalledWith({ url: 'https://notes.test', access: 'write', notifications: true })
+  expect(installApp).toHaveBeenCalledWith({ url: 'https://notes.test', access: 'write', notifications: true, notificationsAcknowledged: true })
+})
+
+test('Install sends the acknowledgement when the preview asks for notifications', async () => {
+  renderIt()
+  await previewAddress()
+  expect(await screen.findByTestId('app-approval-notifications')).toBeInTheDocument()
+  pointerMove()
+  await userEvent.click(screen.getByRole('button', { name: 'Install' }))
+  expect(vi.mocked(installApp).mock.calls[0][0]).toEqual({ url: 'https://notes.test', access: 'write', notifications: true, notificationsAcknowledged: true })
+})
+
+test('Install sends none when the preview does not', async () => {
+  vi.mocked(previewApp).mockResolvedValue({ ...preview, notifications: false })
+  renderIt()
+  await previewAddress()
+  await screen.findByRole('button', { name: 'Install' })
+  expect(screen.queryByTestId('app-approval-notifications')).not.toBeInTheDocument()
+  pointerMove()
+  await userEvent.click(screen.getByRole('button', { name: 'Install' }))
+  const body = vi.mocked(installApp).mock.calls[0][0]
+  expect(body).toEqual({ url: 'https://notes.test', access: 'write', notifications: false })
+  expect(body).not.toHaveProperty('notificationsAcknowledged')
 })
 
 test('success opens the new app page', async () => {
@@ -139,7 +161,7 @@ test('manifest_changed re-previews and shows the new facts with the changed line
   expect(screen.getByRole('button', { name: 'Install' })).toBeDisabled()
   pointerMove()
   await userEvent.click(screen.getByRole('button', { name: 'Install' }))
-  expect(installApp).toHaveBeenLastCalledWith({ url: 'https://notes.test', access: 'read', notifications: true })
+  expect(installApp).toHaveBeenLastCalledWith({ url: 'https://notes.test', access: 'read', notifications: true, notificationsAcknowledged: true })
 })
 
 test('a manifest_invalid refusal shows the server message under the field', async () => {

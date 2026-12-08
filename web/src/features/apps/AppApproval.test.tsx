@@ -80,6 +80,17 @@ test('shows the write access words for write', () => {
   expect(screen.queryByText(/read your accounts/)).not.toBeInTheDocument()
 })
 
+test('an app that asks for notifications shows the notifications sentence', () => {
+  render(<AppApproval {...props({ facts: { ...facts, notifications: true } })} />)
+  expect(screen.getByTestId('app-approval-notifications')).toHaveTextContent('It will be able to send you notifications.')
+})
+
+test('an app that does not ask shows no notifications sentence', () => {
+  render(<AppApproval {...props()} />)
+  expect(screen.queryByTestId('app-approval-notifications')).not.toBeInTheDocument()
+  expect(screen.queryByText(/send you notifications/)).not.toBeInTheDocument()
+})
+
 test('shows the changed, readonly and error lines when asked', () => {
   render(<AppApproval {...props({ changed: true, readonlyNote: true, error: 'Too many apps.' })} />)
   expect(screen.getByText(/This app changed since you looked at it/)).toBeInTheDocument()

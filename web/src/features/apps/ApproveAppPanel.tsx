@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { useAccessState } from '@/features/user/queries'
 import { useOnline } from '@/hooks/useOnline'
 import { apiErrorMessage } from '@/lib/apiError'
-import { AppApproval, approvalIdentity, type AppApprovalFacts } from './AppApproval'
+import { AppApproval, approvalIdentity, notificationsAcknowledgement, type AppApprovalFacts } from './AppApproval'
 import { appRefusalOf } from './errors'
 import { useAppApprove } from './queries'
 
@@ -76,7 +76,7 @@ export function ApproveAppPanel({
     }
     setSentFacts(approvalIdentity(shown, ''))
     approve.mutate(
-      { id: app.id, origin: shown.origin, access: shown.access, notifications: shown.notifications },
+      { id: app.id, origin: shown.origin, access: shown.access, notifications: shown.notifications, ...notificationsAcknowledgement(shown) },
       {
         onSuccess: (approved) => onApproved(approved),
         onError: (err) => {

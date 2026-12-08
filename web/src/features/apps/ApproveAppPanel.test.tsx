@@ -61,7 +61,7 @@ function renderPanel() {
       <Host />
     </QueryClientProvider>,
   )
-  return { onApproved, onGone, onNotNow }
+  return { onApproved, onGone, onNotNow, queryClient }
 }
 
 beforeEach(() => {
@@ -94,6 +94,51 @@ test('Allow sends approve-app with the shown origin, access and notifications', 
   expect(approveApp).toHaveBeenCalledWith({ id: app.id, origin: 'https://notes.example.test', access: 'read', notifications: false })
 })
 
+test('Allow sends notificationsAcknowledged true for an app that asks for notifications', async () => {
+  vi.mocked(getAppList).mockResolvedValue([{ ...app, notifications: true }])
+  vi.mocked(approveApp).mockResolvedValue({ ...app, notifications: true, isApproved: true })
+  const { onApproved } = renderPanel()
+  expect(await screen.findByTestId('app-approval-notifications')).toBeInTheDocument()
+  pointerMove(4)
+  await userEvent.click(allowButton())
+  await waitFor(() => expect(onApproved).toHaveBeenCalledTimes(1))
+  expect(vi.mocked(approveApp).mock.calls[0][0]).toEqual({
+    id: app.id, origin: app.origin, access: 'read', notifications: true, notificationsAcknowledged: true,
+  })
+})
+
+test('Allow sends no acknowledgement for an app that does not ask', async () => {
+  vi.mocked(approveApp).mockResolvedValue({ ...app, isApproved: true })
+  const { onApproved } = renderPanel()
+  await screen.findByText('Notes')
+  expect(screen.queryByTestId('app-approval-notifications')).not.toBeInTheDocument()
+  pointerMove(4)
+  await userEvent.click(allowButton())
+  await waitFor(() => expect(onApproved).toHaveBeenCalledTimes(1))
+  expect(vi.mocked(approveApp).mock.calls[0][0]).not.toHaveProperty('notificationsAcknowledged')
+})
+
+test('when the list refetches with notifications turned on, the sentence appears before Allow can be pressed again', async () => {
+  vi.mocked(approveApp).mockResolvedValue({ ...app, notifications: true, isApproved: true })
+  const { queryClient } = renderPanel()
+  await screen.findByText('Notes')
+  pointerMove(4)
+  expect(allowButton()).toBeEnabled()
+  expect(screen.queryByTestId('app-approval-notifications')).not.toBeInTheDocument()
+
+  vi.mocked(getAppList).mockResolvedValue([{ ...app, notifications: true }])
+  await act(() => queryClient.refetchQueries({ queryKey: ['apps'] }))
+  expect(await screen.findByTestId('app-approval-notifications')).toBeInTheDocument()
+  expect(allowButton()).toBeDisabled()
+
+  pointerMove(4)
+  await userEvent.click(allowButton())
+  await waitFor(() => expect(approveApp).toHaveBeenCalledTimes(1))
+  expect(vi.mocked(approveApp).mock.calls[0][0]).toEqual({
+    id: app.id, origin: app.origin, access: 'read', notifications: true, notificationsAcknowledged: true,
+  })
+})
+
 test('manifest_changed refetches the list, shows the changed line and the new facts, and re-arms', async () => {
   const changedApp = { ...app, access: 'write' as const, notifications: true }
   vi.mocked(approveApp).mockRejectedValueOnce(coded('authserver.manifest_changed')).mockResolvedValueOnce({ ...changedApp, isApproved: true })
@@ -113,7 +158,7 @@ test('manifest_changed refetches the list, shows the changed line and the new fa
   expect(allowButton()).toBeEnabled()
   await userEvent.click(allowButton())
   await waitFor(() => expect(approveApp).toHaveBeenCalledTimes(2))
-  expect(approveApp).toHaveBeenLastCalledWith({ id: app.id, origin: app.origin, access: 'write', notifications: true })
+  expect(approveApp).toHaveBeenLastCalledWith({ id: app.id, origin: app.origin, access: 'write', notifications: true, notificationsAcknowledged: true })
 })
 
 test('after manifest_changed Allow stays disabled until the refreshed facts arrived and were re-armed', async () => {

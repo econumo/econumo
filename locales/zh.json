@@ -3382,6 +3382,7 @@
       "unverified": "通过地址安装。Econumo 不检查此应用的行为。",
       "readAccess": "它将能够读取您的账户、交易、分类、标签、标记、货币和个人资料。它无法更改任何内容。",
       "writeAccess": "它将能够执行您在 Econumo 中可以执行的所有操作，但不能更改您的登录方式和安全设置。",
+      "notifications": "它将能够向您发送通知。",
       "allow": "允许",
       "install": "安装",
       "notNow": "暂不",
