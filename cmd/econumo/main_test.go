@@ -41,31 +41,39 @@ func TestWebPushKeyCommand(t *testing.T) {
 		t.Fatalf("build: %v\n%s", err, out)
 	}
 
-	run := exec.Command(bin, "notify:webpush-key", "-vvv")
-	run.Dir = t.TempDir()
-	run.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + run.Dir}
-	var stdout, stderr bytes.Buffer
-	run.Stdout, run.Stderr = &stdout, &stderr
-	if err := run.Run(); err != nil {
-		t.Fatalf("exit: %v, stderr %q", err, stderr.String())
-	}
-	if stderr.Len() != 0 {
-		t.Fatalf("stderr: %q", stderr.String())
-	}
-	lines := strings.Split(strings.TrimSuffix(stdout.String(), "\n"), "\n")
-	if len(lines) != 2 {
-		t.Fatalf("stdout: %q", stdout.String())
-	}
-	priv, ok1 := strings.CutPrefix(lines[0], "Private key: ")
-	pub, ok2 := strings.CutPrefix(lines[1], "Public key: ")
-	if !ok1 || !ok2 {
-		t.Fatalf("stdout: %q", stdout.String())
-	}
-	k, err := config.ParseWebPushKey(priv)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if webpush.PublicKeyB64(k) != pub {
-		t.Fatal("public key does not match the private key")
+	for _, args := range [][]string{{"notify:webpush-key", "-vvv"}, {"-vvv", "notify:webpush-key"}} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			run := exec.Command(bin, args...)
+			run.Dir = t.TempDir()
+			// a .env next to the binary must not be loaded or logged about
+			if err := os.WriteFile(filepath.Join(run.Dir, ".env"), []byte("PORT=1\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			run.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + run.Dir}
+			var stdout, stderr bytes.Buffer
+			run.Stdout, run.Stderr = &stdout, &stderr
+			if err := run.Run(); err != nil {
+				t.Fatalf("exit: %v, stderr %q", err, stderr.String())
+			}
+			if stderr.Len() != 0 {
+				t.Fatalf("stderr: %q", stderr.String())
+			}
+			lines := strings.Split(strings.TrimSuffix(stdout.String(), "\n"), "\n")
+			if len(lines) != 2 {
+				t.Fatalf("stdout: %q", stdout.String())
+			}
+			priv, ok1 := strings.CutPrefix(lines[0], "Private key: ")
+			pub, ok2 := strings.CutPrefix(lines[1], "Public key: ")
+			if !ok1 || !ok2 {
+				t.Fatalf("stdout: %q", stdout.String())
+			}
+			k, err := config.ParseWebPushKey(priv)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if webpush.PublicKeyB64(k) != pub {
+				t.Fatal("public key does not match the private key")
+			}
+		})
 	}
 }

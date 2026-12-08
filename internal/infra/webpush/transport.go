@@ -76,10 +76,11 @@ func (c *client) newTransport() *http.Transport {
 }
 
 // The special-purpose ranges (RFC 6890 registries) that IsGlobalUnicast/IsPrivate still report
-// as public: shared address space (CGNAT), IETF protocol assignments, documentation, benchmarking,
+// as public: "this network" (0/8), shared address space (CGNAT), IETF protocol assignments, documentation, benchmarking,
 // the 6to4 relay, class E, discard, and the NAT64, 6to4 and Teredo prefixes that can carry a
 // private IPv4 target inside IPv6. A poisoned DNS answer for a push host must not reach them.
 var reservedPrefixes = []netip.Prefix{
+	netip.MustParsePrefix("0.0.0.0/8"),
 	netip.MustParsePrefix("100.64.0.0/10"),
 	netip.MustParsePrefix("192.0.0.0/24"),
 	netip.MustParsePrefix("192.0.2.0/24"),

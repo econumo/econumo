@@ -92,6 +92,9 @@ func main() {
 		// verbosity (-v/-vv/-vvv/-q) FIRST so it also governs the startup logs (.env
 		// load, database open); it strips those flags from the args the command sees.
 		cmdArgs := cli.ConfigureLogging(args)
+		if len(cmdArgs) > 0 && cmdArgs[0] == cli.WebPushKeyCommand {
+			os.Exit(cli.RunWebPushKey(os.Stdout, os.Stderr))
+		}
 		loadDotEnv()
 		os.Exit(cli.Run(cmdArgs))
 	}
