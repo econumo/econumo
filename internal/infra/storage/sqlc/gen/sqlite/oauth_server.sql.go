@@ -665,6 +665,39 @@ func (q *Queries) ListApprovedOAuthAppInstallUsers(ctx context.Context, clientID
 	return items, nil
 }
 
+const listGrantedOAuthClientIDs = `-- name: ListGrantedOAuthClientIDs :many
+SELECT DISTINCT client_id FROM oauth_grants
+WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ?
+`
+
+type ListGrantedOAuthClientIDsParams struct {
+	UserID    string
+	ExpiresAt time.Time
+}
+
+func (q *Queries) ListGrantedOAuthClientIDs(ctx context.Context, arg ListGrantedOAuthClientIDsParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listGrantedOAuthClientIDs, arg.UserID, arg.ExpiresAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var client_id string
+		if err := rows.Scan(&client_id); err != nil {
+			return nil, err
+		}
+		items = append(items, client_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOAuthAppOrigins = `-- name: ListOAuthAppOrigins :many
 SELECT DISTINCT app_origin, is_global FROM oauth_clients WHERE app_origin IS NOT NULL ORDER BY app_origin, is_global
 `

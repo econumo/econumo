@@ -94,6 +94,7 @@ var AppAccessRoutes = map[string]AppRoute{
 	"POST /api/v1/authserver/uninstall-app":            denied,
 	"POST /api/v1/authserver/approve-app":              denied,
 	"POST /api/v1/authserver/set-app-order":            denied,
+	"POST /api/v1/authserver/set-app-notifications":    denied,
 	"POST /api/v1/authserver/issue-app-code":           denied,
 	"POST /api/v1/authserver/set-app-launcher":         denied,
 	"GET /api/v1/authserver/get-app-activity-list":     denied,

@@ -85,6 +85,10 @@ JOIN oauth_clients c ON c.id = g.client_id
 WHERE g.user_id = $1 AND g.revoked_at IS NULL
 ORDER BY g.created_at, g.id;
 
+-- name: ListGrantedOAuthClientIDs :many
+SELECT DISTINCT client_id FROM oauth_grants
+WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > $2;
+
 -- name: DeleteDeadOAuthGrants :execrows
 DELETE FROM oauth_grants
 WHERE (revoked_at IS NOT NULL AND revoked_at < $1)

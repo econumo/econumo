@@ -85,6 +85,8 @@ type Repository interface {
 	// except keepID, returning the ids it revoked.
 	RevokeOtherGrants(ctx context.Context, userID, clientID, keepID vo.Id, now time.Time) ([]vo.Id, error)
 	ListUnrevokedGrants(ctx context.Context, userID vo.Id) ([]model.ConnectedGrant, error)
+	// ListGrantedClientIDs is the clients of the user's unrevoked grants that expire after now.
+	ListGrantedClientIDs(ctx context.Context, userID vo.Id, now time.Time) ([]vo.Id, error)
 	ListClientGrants(ctx context.Context, clientID vo.Id) ([]model.OAuthGrant, error)
 	ListAllUnrevokedGrants(ctx context.Context) ([]model.OAuthGrant, error)
 	// RevokeClientGrants revokes every unrevoked grant of the client, returning the ids it revoked.

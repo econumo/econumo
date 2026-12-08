@@ -173,6 +173,26 @@ func (h *Handlers) SetAppOrder(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// SetAppNotifications handles POST /api/v1/authserver/set-app-notifications.
+//
+// @Summary     Set an app's notification switches
+// @Description Sets both switches of an approved app absolutely and answers the app view. Send off stops what is still on its way to external channels; both off also deletes every stored notification of the app for the user. Refused with authserver.app_not_approved when the app has no current approval. Allowed while the account is read-only. A session token only.
+// @Tags        AuthServer
+// @Accept      json
+// @Produce     json
+// @Param       request body     model.SetAppNotificationsRequest true "App id and both switches"
+// @Success     200     {object} apidoc.JsonResponseOk{data=model.AppView}
+// @Failure     400     {object} apidoc.JsonResponseError
+// @Failure     401     {object} apidoc.JsonResponseUnauthorized
+// @Failure     500     {object} apidoc.JsonResponseException
+// @Security    Bearer
+// @Router      /api/v1/authserver/set-app-notifications [post]
+func (h *Handlers) SetAppNotifications(w http.ResponseWriter, r *http.Request) {
+	endpoint.Handle(w, r, func(ctx context.Context, userID vo.Id, req model.SetAppNotificationsRequest) (model.AppView, error) {
+		return h.svc.SetAppNotifySwitches(ctx, userID, tokenID(ctx), req)
+	})
+}
+
 // IssueAppCode handles POST /api/v1/authserver/issue-app-code.
 //
 // @Summary     Issue an app code

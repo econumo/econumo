@@ -105,6 +105,29 @@ func init() {
 		}
 	}})
 
+	// The two switches: dot off hides the dot, both off deletes the stored
+	// notice, and turning them on again brings nothing back.
+	register(Scenario{Name: "apps_notification_switches", Calls: func() []Call {
+		set := func(send, dot bool) map[string]any {
+			return map[string]any{"id": AppAlertsClientID, "send": send, "dot": dot}
+		}
+		return []Call{
+			{Label: "get-app-list", Method: "GET", Path: base + "get-app-list", Auth: "owner", Setup: seedAlertsNotice},
+			{Label: "set-app-notifications-dot-off", Method: "POST", Path: base + "set-app-notifications", Auth: "owner", Body: set(true, false)},
+			{Label: "get-app-list-dot-off", Method: "GET", Path: base + "get-app-list", Auth: "owner"},
+			{Label: "set-app-notifications-both-off", Method: "POST", Path: base + "set-app-notifications", Auth: "owner", Body: set(false, false)},
+			{Label: "set-app-notifications-on", Method: "POST", Path: base + "set-app-notifications", Auth: "owner", Body: set(true, true)},
+			{Label: "get-app-list-after-both-off", Method: "GET", Path: base + "get-app-list", Auth: "owner"},
+			{Label: "set-app-notifications-readonly", Method: "POST", Path: base + "set-app-notifications", Auth: "readonly", Body: set(true, true),
+				ExpectStatus: 400},
+			{Label: "err:set-app-notifications-app-token", Method: "POST", Path: base + "set-app-notifications", Auth: "appnotify", Body: set(true, true)},
+			{Label: "err:set-app-notifications-pat", Method: "POST", Path: base + "set-app-notifications", Auth: "fullpat", Body: set(true, true),
+				Setup: SeedFullPAT},
+			{Label: "err:set-app-notifications-missing-dot", Method: "POST", Path: base + "set-app-notifications", Auth: "owner",
+				Body: map[string]any{"id": AppAlertsClientID, "send": true}},
+		}
+	}})
+
 	// A write token reaches ordinary data routes only: no account security, no
 	// sharing, no app routes, and no budget change that shares an account.
 	register(Scenario{Name: "app_write_scope", Calls: func() []Call {

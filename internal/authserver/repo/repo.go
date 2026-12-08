@@ -53,6 +53,7 @@ type (
 	userApprovalsParams    = sqlitegen.DeleteClientUserOAuthAppApprovalsParams
 	launcherTextParams     = sqlitegen.SetOAuthAppLauncherTextParams
 	notifySwitchesParams   = sqlitegen.SetOAuthAppNotifySwitchesParams
+	grantedClientsParams   = sqlitegen.ListGrantedOAuthClientIDsParams
 	insertActivityParams   = sqlitegen.InsertAppActivityParams
 	upsertActivityParams   = sqlitegen.UpsertFoldedAppActivityParams
 	purgeActivityParams    = sqlitegen.PurgeAppActivityParams
@@ -114,6 +115,7 @@ type querier interface {
 	RevokeUserOAuthGrants(ctx context.Context, db backend.DBTX, p revokeUserGrantsParams) (int64, error)
 	RevokeOtherOAuthGrants(ctx context.Context, db backend.DBTX, p revokeOtherGrantsParam) ([]string, error)
 	ListUnrevokedOAuthGrants(ctx context.Context, db backend.DBTX, userID string) ([]listGrantRow, error)
+	ListGrantedOAuthClientIDs(ctx context.Context, db backend.DBTX, p grantedClientsParams) ([]string, error)
 	DeleteDeadOAuthGrants(ctx context.Context, db backend.DBTX, p deleteDeadParams) (int64, error)
 	ListOAuthClientGrants(ctx context.Context, db backend.DBTX, clientID string) ([]grantRow, error)
 	ListAllUnrevokedOAuthGrants(ctx context.Context, db backend.DBTX) ([]grantRow, error)
@@ -337,6 +339,14 @@ func (r *Repo) RevokeOtherGrants(ctx context.Context, userID, clientID, keepID v
 	rows, err := r.q.RevokeOtherOAuthGrants(ctx, r.db(ctx), revokeOtherGrantsParam{
 		RevokedAt: &now, UserID: userID.String(), ClientID: clientID.String(), ID: keepID.String(),
 	})
+	if err != nil {
+		return nil, err
+	}
+	return parseIDs(rows)
+}
+
+func (r *Repo) ListGrantedClientIDs(ctx context.Context, userID vo.Id, now time.Time) ([]vo.Id, error) {
+	rows, err := r.q.ListGrantedOAuthClientIDs(ctx, r.db(ctx), grantedClientsParams{UserID: userID.String(), ExpiresAt: now})
 	if err != nil {
 		return nil, err
 	}

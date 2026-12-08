@@ -113,6 +113,8 @@ var ctxKeyAccessLevel ctxKeyAccessLevelType
 // open an approved app: the token it leads to carries the approved access,
 // and a write token's writes still get the 402. authserver/set-app-launcher
 // joins too: the app's text under its own icon adds no data.
+// authserver/set-app-notifications joins as the user's control over the app
+// notifications a readonly user keeps receiving.
 // desktop/set-password and desktop/remove-password join as the profile's own
 // credential operations, like update-password: a database copied from a
 // server may hold a lapsed trial. notification/update-settings joins too:
@@ -160,6 +162,7 @@ var ReadonlyAllowedPaths = map[string]bool{
 	"/api/v1/authserver/set-app-order":            true,
 	"/api/v1/authserver/issue-app-code":           true,
 	"/api/v1/authserver/set-app-launcher":         true,
+	"/api/v1/authserver/set-app-notifications":    true,
 	"/api/v1/notification/update-settings":        true,
 	"/api/v1/notification/start-channel-link":     true,
 	"/api/v1/notification/confirm-channel-link":   true,

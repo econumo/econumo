@@ -33,7 +33,9 @@ type Call struct {
 	// "readonly" (the lapsed-trial user), "ingest" (the owner's ingest-scoped
 	// PAT), "read" (the owner's read-scoped OAuth token), "appwrite" (the
 	// owner's write token of the Notes app; seed it with SeedAppWriteTokens),
-	// "fullpat" (the owner's full-scope PAT; seed it with SeedFullPAT), ""
+	// "fullpat" (the owner's full-scope PAT; seed it with SeedFullPAT),
+	// "appnotify" (the owner's read token of the Alerts app; seed it with
+	// SeedApprovedNotifyingApp), ""
 	// (public/no token), and in a WithWebPush harness "owner2" (the owner's
 	// second session) or "pat" (the owner's other full-scope PAT).
 	Auth string

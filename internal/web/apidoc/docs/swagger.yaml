@@ -330,6 +330,13 @@ definitions:
       id:
         type: string
     type: object
+  model.AppNotificationSettings:
+    properties:
+      dot:
+        type: boolean
+      send:
+        type: boolean
+    type: object
   model.AppPreviewResult:
     properties:
       access:
@@ -358,6 +365,10 @@ definitions:
         type: string
       description:
         type: string
+      hasNotifications:
+        description: 'HasNotifications is the launcher dot: the current approval has
+          notifications waiting.'
+        type: boolean
       icon:
         type: string
       id:
@@ -374,6 +385,11 @@ definitions:
         type: string
       name:
         type: string
+      notificationSettings:
+        allOf:
+        - $ref: '#/definitions/model.AppNotificationSettings'
+        description: NotificationSettings are the install's switches, both on when
+          there is no install.
       notifications:
         type: boolean
       origin:
@@ -3912,6 +3928,15 @@ definitions:
       text:
         type: string
     type: object
+  model.SetAppNotificationsRequest:
+    properties:
+      dot:
+        type: boolean
+      id:
+        type: string
+      send:
+        type: boolean
+    type: object
   model.SetAppOrderRequest:
     properties:
       ids:
@@ -6173,6 +6198,51 @@ paths:
       security:
       - Bearer: []
       summary: Set an app's launcher text
+      tags:
+      - AuthServer
+  /api/v1/authserver/set-app-notifications:
+    post:
+      consumes:
+      - application/json
+      description: Sets both switches of an approved app absolutely and answers the
+        app view. Send off stops what is still on its way to external channels; both
+        off also deletes every stored notification of the app for the user. Refused
+        with authserver.app_not_approved when the app has no current approval. Allowed
+        while the account is read-only. A session token only.
+      parameters:
+      - description: App id and both switches
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.SetAppNotificationsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.AppView'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Set an app's notification switches
       tags:
       - AuthServer
   /api/v1/authserver/set-app-order:

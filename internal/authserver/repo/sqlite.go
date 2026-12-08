@@ -88,6 +88,10 @@ func (sqliteQuerier) RevokeOtherOAuthGrants(ctx context.Context, db backend.DBTX
 	return sqlitegen.New(db).RevokeOtherOAuthGrants(ctx, p)
 }
 
+func (sqliteQuerier) ListGrantedOAuthClientIDs(ctx context.Context, db backend.DBTX, p grantedClientsParams) ([]string, error) {
+	return sqlitegen.New(db).ListGrantedOAuthClientIDs(ctx, p)
+}
+
 func (sqliteQuerier) ListUnrevokedOAuthGrants(ctx context.Context, db backend.DBTX, userID string) ([]listGrantRow, error) {
 	return sqlitegen.New(db).ListUnrevokedOAuthGrants(ctx, userID)
 }

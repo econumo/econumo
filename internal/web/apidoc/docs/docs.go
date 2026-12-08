@@ -2046,6 +2046,75 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/authserver/set-app-notifications": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Sets both switches of an approved app absolutely and answers the app view. Send off stops what is still on its way to external channels; both off also deletes every stored notification of the app for the user. Refused with authserver.app_not_approved when the app has no current approval. Allowed while the account is read-only. A session token only.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "AuthServer"
+                ],
+                "summary": "Set an app's notification switches",
+                "parameters": [
+                    {
+                        "description": "App id and both switches",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.SetAppNotificationsRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.AppView"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/authserver/set-app-order": {
             "post": {
                 "security": [
@@ -17811,6 +17880,17 @@ const docTemplate = `{
                 }
             }
         },
+        "model.AppNotificationSettings": {
+            "type": "object",
+            "properties": {
+                "dot": {
+                    "type": "boolean"
+                },
+                "send": {
+                    "type": "boolean"
+                }
+            }
+        },
         "model.AppPreviewResult": {
             "type": "object",
             "properties": {
@@ -17853,6 +17933,10 @@ const docTemplate = `{
                 "description": {
                     "type": "string"
                 },
+                "hasNotifications": {
+                    "description": "HasNotifications is the launcher dot: the current approval has notifications waiting.",
+                    "type": "boolean"
+                },
                 "icon": {
                     "type": "string"
                 },
@@ -17876,6 +17960,14 @@ const docTemplate = `{
                 },
                 "name": {
                     "type": "string"
+                },
+                "notificationSettings": {
+                    "description": "NotificationSettings are the install's switches, both on when there is no install.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.AppNotificationSettings"
+                        }
+                    ]
                 },
                 "notifications": {
                     "type": "boolean"
@@ -23186,6 +23278,20 @@ const docTemplate = `{
             "properties": {
                 "text": {
                     "type": "string"
+                }
+            }
+        },
+        "model.SetAppNotificationsRequest": {
+            "type": "object",
+            "properties": {
+                "dot": {
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "send": {
+                    "type": "boolean"
                 }
             }
         },

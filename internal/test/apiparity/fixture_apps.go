@@ -42,6 +42,12 @@ const (
 	MCPToken   = "eco_oat_owner-mcp-token-000000000000000000000000000"
 	MCPTokenID = "dddddddd-dddd-dddd-dddd-dddddddddddd"
 
+	// The owner's acknowledged approval of Alerts, its read grant and access token.
+	AppAlertsOwnerApprovalID = "e3000000-0000-0000-0000-000000000003"
+	AppNotifyGrantID         = "e2000000-0000-0000-0000-000000000004"
+	AppNotifyToken           = "eco_oat_owner-app-notify-token-00000000000000000000"
+	AppNotifyTokenID         = "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee"
+
 	// An owner account in no budget: the account an app would add to share it.
 	AppOwnerPrivateAccount = "a0000000-0000-0000-0000-000000000003"
 )
@@ -101,6 +107,31 @@ func SeedNotifyingApp(t *testing.T, h *Harness) {
 	if _, err := repo.SetClientApp(ctx, id, app, nil, false); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// SeedApprovedNotifyingApp adds the Alerts app approved by the owner with the
+// acknowledgement, an unrevoked read grant of it and AppNotifyToken.
+func SeedApprovedNotifyingApp(t *testing.T, h *Harness) {
+	t.Helper()
+	SeedNotifyingApp(t, h)
+	f := fixture.New(t, h.db)
+	f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: OwnerID, ClientID: AppAlertsClientID, Origin: AppAlertsOrigin,
+		Access: string(model.TokenScopeRead), Notifications: true, ApprovalID: AppAlertsOwnerApprovalID})
+	f.OAuthGrant(fixture.OAuthGrant{ID: AppNotifyGrantID, UserID: OwnerID, ClientID: AppAlertsClientID,
+		RefreshHash: "seeded-refresh-" + AppNotifyGrantID, Scope: string(model.TokenScopeRead)})
+	exp := ClockTime.AddDate(1, 0, 0)
+	f.AccessToken(fixture.AccessToken{ID: AppNotifyTokenID, UserID: OwnerID, Kind: model.TokenKindOAuth,
+		TokenHash: appuser.HashAccessToken(AppNotifyToken), Name: "Alerts", Scope: string(model.TokenScopeRead),
+		ExpiresAt: &exp, GrantID: AppNotifyGrantID})
+}
+
+// seedAlertsNotice is SeedApprovedNotifyingApp with one waiting notification
+// of the owner's current approval.
+func seedAlertsNotice(t *testing.T, h *Harness) {
+	t.Helper()
+	SeedApprovedNotifyingApp(t, h)
+	fixture.New(t, h.db).AppNotification(fixture.AppNotification{UserID: OwnerID, ClientID: AppAlertsClientID,
+		ApprovalID: AppAlertsOwnerApprovalID, FirstSeenAt: ClockTime, ExpiresAt: ClockTime.AddDate(0, 0, 7)})
 }
 
 // SeedApprovedEmbeddedApp adds the Notes app approved by the owner and by the

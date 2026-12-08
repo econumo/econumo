@@ -978,3 +978,38 @@ func TestInstall_NotifySwitches(t *testing.T) {
 	}
 	check("uninstalled", true, true, nil)
 }
+
+func TestRepo_ListGrantedClientIDs(t *testing.T) {
+	e := newAppsEnv(t)
+	const userB = "22222222-2222-2222-2222-222222222222"
+	e.f.User(fixture.User{ID: userB, Name: "b"})
+	a, b := vo.MustParseId(userA), vo.MustParseId(userB)
+	grant := func(user, client vo.Id, expires time.Time, revoked bool) {
+		t.Helper()
+		g := &model.OAuthGrant{ID: vo.NewId(), UserID: user, ClientID: client, RefreshTokenHash: vo.NewId().String(),
+			CreatedAt: e.now, LastUsedAt: e.now, ExpiresAt: expires}
+		if err := e.r.InsertGrant(e.ctx, g); err != nil {
+			t.Fatal(err)
+		}
+		if revoked {
+			if n, err := e.r.RevokeGrant(e.ctx, g.ID, e.now); err != nil || n != 1 {
+				t.Fatalf("RevokeGrant = %d %v", n, err)
+			}
+		}
+	}
+	live, revoked, expired, foreign := e.client(nil, true), e.client(nil, true), e.client(nil, true), e.client(nil, true)
+	grant(a, live, e.now.Add(time.Hour), false)
+	grant(a, live, e.now.Add(2*time.Hour), false)
+	grant(a, live, e.now.Add(time.Hour), true)
+	grant(a, revoked, e.now.Add(time.Hour), true)
+	grant(a, expired, e.now, false)
+	grant(b, foreign, e.now.Add(time.Hour), false)
+
+	got, err := e.r.ListGrantedClientIDs(e.ctx, a, e.now)
+	if err != nil || len(got) != 1 || got[0] != live {
+		t.Fatalf("ListGrantedClientIDs = %v %v, want [%s]", got, err, live)
+	}
+	if got, err := e.r.ListGrantedClientIDs(e.ctx, a, e.now.Add(-time.Second)); err != nil || len(got) != 2 {
+		t.Fatalf("before the expiry: %v %v", got, err)
+	}
+}

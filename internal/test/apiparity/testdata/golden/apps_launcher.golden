@@ -2,7 +2,7 @@
 {"success":true,"message":"","data":{}}
 
 == get-app-list GET /api/v1/authserver/get-app-list [owner] -> 200
-{"success":true,"message":"","data":[{"id":"e1000000-0000-0000-0000-000000000003","name":"Notes","description":"Shared notes","logo":"data:image/png;base64,iVBORw0KGgoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","icon":"","origin":"https://notes.example.test","page":"/","settings":"/settings","website":"","access":"write","notifications":false,"launcherText":"Dinner tonight","isGlobal":true,"isInstalled":true,"isApproved":true}]}
+{"success":true,"message":"","data":[{"id":"e1000000-0000-0000-0000-000000000003","name":"Notes","description":"Shared notes","logo":"data:image/png;base64,iVBORw0KGgoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","icon":"","origin":"https://notes.example.test","page":"/","settings":"/settings","website":"","access":"write","notifications":false,"launcherText":"Dinner tonight","notificationSettings":{"send":true,"dot":true},"hasNotifications":false,"isGlobal":true,"isInstalled":true,"isApproved":true}]}
 
 == err:set-app-launcher-session POST /api/v1/authserver/set-app-launcher [owner] -> 401
 {"success":false,"message":"Invalid access token","code":0,"errors":{}}

@@ -105,13 +105,15 @@ func (s *Service) appView(c model.OAuthClient, logo *model.AppLogo, in *model.OA
 		ID: c.ID.String(), Name: m.LocalizedName(lang), Description: m.LocalizedDescription(lang), Icon: m.Icon,
 		Origin: c.App.Origin, Page: m.Page, Settings: m.Settings, Website: m.Website, Access: string(m.Access),
 		Notifications: m.Notifications, IsGlobal: c.IsGlobal, IsInstalled: true,
-		IsApproved: in.IsApprovedFor(m.Permissions(c.App.Origin)),
+		IsApproved:           in.IsApprovedFor(m.Permissions(c.App.Origin)),
+		NotificationSettings: model.AppNotificationSettings{Send: true, Dot: true},
 	}
 	if logo != nil {
 		v.Logo = logo.DataURL()
 	}
 	if in != nil {
 		v.LauncherText = in.LauncherText
+		v.NotificationSettings = model.AppNotificationSettings{Send: in.NotifySend, Dot: in.NotifyDot}
 		v.IsInstalled = in.State != model.AppInstallUninstalled
 	}
 	return v
@@ -124,7 +126,13 @@ func (s *Service) viewApp(ctx context.Context, userID, clientID vo.Id) (model.Ap
 	}
 	for _, a := range apps {
 		if a.Client.ID.Equal(clientID) && !s.inert(&a.Client) {
-			return s.appView(a.Client, a.Logo, a.Install, reqctx.Language(ctx)), nil
+			dots, err := s.appDots(ctx, userID, []model.VisibleApp{a}, s.clock.Now().UTC())
+			if err != nil {
+				return model.AppView{}, err
+			}
+			v := s.appView(a.Client, a.Logo, a.Install, reqctx.Language(ctx))
+			v.HasNotifications = dots[clientID]
+			return v, nil
 		}
 	}
 	return model.AppView{}, userAppNotFound()
@@ -187,11 +195,17 @@ func (s *Service) ListUserApps(ctx context.Context, userID, tokenID vo.Id) ([]mo
 		}
 	}
 	apps = slices.DeleteFunc(apps, func(a model.VisibleApp) bool { return s.inert(&a.Client) })
+	dots, err := s.appDots(ctx, userID, apps, s.clock.Now().UTC())
+	if err != nil {
+		return nil, err
+	}
 	lang := reqctx.Language(ctx)
 	placed := make([]bool, len(apps))
 	place := func(i int) {
 		placed[i] = true
-		out = append(out, s.appView(apps[i].Client, apps[i].Logo, apps[i].Install, lang))
+		v := s.appView(apps[i].Client, apps[i].Logo, apps[i].Install, lang)
+		v.HasNotifications = dots[apps[i].Client.ID]
+		out = append(out, v)
 	}
 	for _, raw := range order {
 		for i, a := range apps {

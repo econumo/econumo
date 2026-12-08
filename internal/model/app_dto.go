@@ -126,6 +126,28 @@ func (r SetAppOrderRequest) Validate() error {
 	return nil
 }
 
+type AppNotificationSettings struct {
+	Send bool `json:"send"`
+	Dot  bool `json:"dot"`
+}
+
+// SetAppNotificationsRequest sets both switches absolutely, so both are required.
+type SetAppNotificationsRequest struct {
+	ID   string `json:"id"`
+	Send *bool  `json:"send"`
+	Dot  *bool  `json:"dot"`
+}
+
+func (r SetAppNotificationsRequest) Validate() error {
+	if err := appIDFieldError("id", r.ID); err != nil {
+		return err
+	}
+	if r.Send == nil || r.Dot == nil {
+		return appValidation(errs.FieldError{Key: "send", Message: "Send and dot are required"})
+	}
+	return nil
+}
+
 type IssueAppCodeRequest struct {
 	ID            string `json:"id"`
 	CodeChallenge string `json:"codeChallenge"`
@@ -175,9 +197,13 @@ type AppView struct {
 	Access        string `json:"access"`
 	Notifications bool   `json:"notifications"`
 	LauncherText  string `json:"launcherText"`
-	IsGlobal      bool   `json:"isGlobal"`
-	IsInstalled   bool   `json:"isInstalled"`
-	IsApproved    bool   `json:"isApproved"`
+	// NotificationSettings are the install's switches, both on when there is no install.
+	NotificationSettings AppNotificationSettings `json:"notificationSettings"`
+	// HasNotifications is the launcher dot: the current approval has notifications waiting.
+	HasNotifications bool `json:"hasNotifications"`
+	IsGlobal         bool `json:"isGlobal"`
+	IsInstalled      bool `json:"isInstalled"`
+	IsApproved       bool `json:"isApproved"`
 }
 
 type AppPreviewResult struct {
