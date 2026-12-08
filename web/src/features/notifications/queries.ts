@@ -7,6 +7,7 @@ import type { Id } from '@/api/types'
 import type { InboxChannelDto, NotificationChannelDto, NotificationDto, NotificationSettingsDto, SendTestNotificationBody, UpdateNotificationSettingsDto } from '@/api/dto/notification'
 import i18n from '@/app/i18n'
 import { queryKeys } from '@/app/queryKeys'
+import { currentSession, isSameSession } from '@/features/apps/session'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { toastWriteError } from '@/lib/apiError'
 import { retryPolicy } from '@/lib/appQueryClient'
@@ -82,13 +83,18 @@ export function useUpdateNotificationSettings() {
     meta: { handlesOwnErrors: true },
     mutationFn: (body: UpdateNotificationSettingsDto) => notificationApi.updateNotificationSettings(body),
     onMutate: async (body) => {
+      const started = currentSession()
       await queryClient.cancelQueries({ queryKey: queryKeys.notificationSettings })
       queryClient.setQueryData<NotificationSettingsDto>(queryKeys.notificationSettings, (prev) => (prev ? withBody(prev, body) : prev))
+      return started
     },
-    onSuccess: (server) => {
+    onSuccess: (server, _body, started) => {
       trackEvent(METRICS.NOTIFICATION_SETTINGS_UPDATE)
       // the rule and the Inbox switch decide which warnings are listed
       void queryClient.invalidateQueries({ queryKey: queryKeys.notifications })
+      if (isSameSession(started)) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.appNotifications })
+      }
       // a later save is still queued: its optimistic values must stay on screen
       // not the link channels: a poll may have stored a newer state of theirs meanwhile
       if (queryClient.isMutating({ mutationKey: updateSettingsKey }) <= 1) {

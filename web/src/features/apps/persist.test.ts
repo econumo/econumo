@@ -14,7 +14,7 @@ function app(i: number, logoChars: number): AppDto {
   return {
     id: `a${i}`, name: `App ${i}`, description: '', logo: logo(logoChars), icon: 'apps', origin: `https://a${i}.example.test`,
     page: '/', settings: '', website: '', access: 'read', notifications: false, launcherText: '',
-    isGlobal: false, isInstalled: true, isApproved: true,
+    isGlobal: false, isInstalled: true, isApproved: true, notificationSettings: { send: true, dot: true }, hasNotifications: false,
   }
 }
 
@@ -85,6 +85,14 @@ test('drops the apps query without a token or when the snapshot was queued under
     const out = trimPersistedApps(input, s)
     expect(out.clientState.queries.map((q) => q.queryKey[0])).toEqual(['accounts', 'user'])
   }
+})
+
+test('a persisted app never has hasNotifications true', () => {
+  const apps = [{ ...app(0, 100), hasNotifications: true }, { ...app(1, 87_000), hasNotifications: true }, app(2, 100)]
+  const kept = appsOf(trimPersistedApps(client(apps), session))!
+  expect(kept.map((a) => a.hasNotifications)).toEqual([false, false, false])
+  expect(kept[0].notificationSettings).toEqual({ send: true, dot: true })
+  expect(apps[0].hasNotifications).toBe(true)
 })
 
 test('a snapshot without the apps query comes back as it was', () => {

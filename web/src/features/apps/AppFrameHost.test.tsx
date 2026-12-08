@@ -27,7 +27,7 @@ vi.mock('next-themes', () => ({ useTheme: () => ({ resolvedTheme: theme.resolved
 const C1 = 'a'.repeat(43)
 const app: AppDto = {
   id: 'a1', name: 'Splitter', description: '', logo: '', icon: 'apps', origin: 'https://app.test', page: '/embed', settings: '/settings',
-  website: '', access: 'read', notifications: false, launcherText: '', isGlobal: true, isInstalled: true, isApproved: true,
+  website: '', access: 'read', notifications: false, launcherText: '', isGlobal: true, isInstalled: true, isApproved: true, notificationSettings: { send: true, dot: true }, hasNotifications: false,
 }
 
 interface Deferred {

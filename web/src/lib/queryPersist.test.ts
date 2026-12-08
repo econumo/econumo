@@ -68,6 +68,11 @@ it('never persists the transactions list: it lives in IndexedDB', () => {
   expect(should({ queryKey: ['transactions'], state: { status: 'success' } })).toBe(false)
 })
 
+it('never persists the app notification list', () => {
+  const should = createPersistOptions().dehydrateOptions.shouldDehydrateQuery
+  expect(should({ queryKey: ['appNotifications'], state: { status: 'success', data: { items: [], apps: {} } } })).toBe(false)
+})
+
 it('persists a report of up to 37 months and leaves longer ones out', () => {
   const should = createPersistOptions().dehydrateOptions.shouldDehydrateQuery
   const months = (n: number) => ({ months: Array.from({ length: n }, (_, i) => String(i)) })
@@ -375,8 +380,8 @@ describe('the apps list in the persisted snapshot', () => {
   const bigLogo = 'data:image/png;base64,' + 'A'.repeat(87_000)
   const smallLogo = 'data:image/png;base64,AAAA'
   const apps = [
-    { id: 'a1', name: 'Big', logo: bigLogo },
-    { id: 'a2', name: 'Small', logo: smallLogo },
+    { id: 'a1', name: 'Big', logo: bigLogo, hasNotifications: true },
+    { id: 'a2', name: 'Small', logo: smallLogo, hasNotifications: true },
   ]
 
   beforeEach(() => {
@@ -403,6 +408,7 @@ describe('the apps list in the persisted snapshot', () => {
     const queryClient = new QueryClient()
     queryClient.setQueryData(['apps'], apps)
     queryClient.setQueryData(['authserver', 'connected-apps'], [{ id: 'g1' }])
+    queryClient.setQueryData(['appNotifications'], { items: [{ id: 'n1', appId: 'a1', text: 'x', path: '', expiresAt: '' }], apps: {} })
     queryClient.setQueryData(['user'], fixtureUser)
     const options = createPersistOptions({ throttleTime: 0 })
     await options.persister.persistClient(snapshotOf(options, queryClient))
@@ -412,12 +418,14 @@ describe('the apps list in the persisted snapshot', () => {
     expect(roots(stored).sort()).toEqual(['apps', 'user'])
     const persistedApps = stored.clientState.queries.find((q) => q.queryKey[0] === 'apps')!.state.data as typeof apps
     expect(persistedApps.map((a) => a.logo)).toEqual(['', smallLogo])
+    expect(persistedApps.map((a) => a.hasNotifications)).toEqual([false, false])
     // the in-memory list keeps every logo
     expect(queryClient.getQueryData<typeof apps>(['apps'])![0].logo).toBe(bigLogo)
 
     await waitFor(async () => expect(roots((await tryLoadStored())?.snapshot as Stored | undefined).sort()).toEqual(['apps', 'user']))
     const copy = (await tryLoadStored())!.snapshot as Stored
     expect((copy.clientState.queries.find((q) => q.queryKey[0] === 'apps')!.state.data as typeof apps).map((a) => a.logo)).toEqual(['', smallLogo])
+    expect((copy.clientState.queries.find((q) => q.queryKey[0] === 'apps')!.state.data as typeof apps).map((a) => a.hasNotifications)).toEqual([false, false])
   })
 
   it('a throttled persist queued before sign-out never writes the apps snapshot afterwards', async () => {

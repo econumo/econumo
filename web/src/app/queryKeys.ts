@@ -40,6 +40,7 @@ export const queryKeys = {
   notificationSettings: ['notificationSettings'] as const,
   notifications: ['notifications'] as const,
   apps: ['apps'] as const,
+  appNotifications: ['appNotifications'] as const,
   // Under the 'authserver' root, which queryPersist never stores.
   appActivityAll: ['authserver', 'app-activity'] as const,
   appActivity: (appId: string | null) => ['authserver', 'app-activity', appId] as const,

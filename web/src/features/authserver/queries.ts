@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as authserverApi from '@/api/authserver'
 import type { AuthorizationRequestDto } from '@/api/dto/authserver'
 import type { Id } from '@/api/types'
+import { queryKeys } from '@/app/queryKeys'
+import { currentSession, isSameSession } from '@/features/apps/session'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { clearPostLoginRedirect } from './postLoginRedirect'
 
@@ -70,9 +72,14 @@ export function useRevokeConnectedApp() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (id: Id) => authserverApi.revokeConnectedApp(id),
-    onSuccess: () => {
+    onMutate: currentSession,
+    onSuccess: (_data, _id, started) => {
       trackEvent(METRICS.CONNECTED_APP_REVOKE, {})
-      return queryClient.invalidateQueries({ queryKey: connectedAppsKey })
+      // an embedded app's grant carries its approval, its notices and its dot
+      const appLists = isSameSession(started)
+        ? [queryClient.invalidateQueries({ queryKey: queryKeys.apps }), queryClient.invalidateQueries({ queryKey: queryKeys.appNotifications })]
+        : []
+      return Promise.all([queryClient.invalidateQueries({ queryKey: connectedAppsKey }), ...appLists])
     },
   })
 }

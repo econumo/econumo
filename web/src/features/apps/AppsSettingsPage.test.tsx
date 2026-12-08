@@ -47,7 +47,7 @@ vi.mock('@/components/SortableList', async (importOriginal) => ({
 function makeApp(id: string, over: Partial<AppDto> = {}): AppDto {
   return {
     id, name: `App ${id}`, description: `About ${id}`, logo: '', icon: 'apps', origin: `https://${id}.test`, page: '/', settings: '',
-    website: '', access: 'read', notifications: false, launcherText: '', isGlobal: false, isInstalled: true, isApproved: true, ...over,
+    website: '', access: 'read', notifications: false, launcherText: '', isGlobal: false, isInstalled: true, isApproved: true, notificationSettings: { send: true, dot: true }, hasNotifications: false, ...over,
   }
 }
 

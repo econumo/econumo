@@ -18,6 +18,19 @@ export interface AppDto {
   isGlobal: boolean
   isInstalled: boolean
   isApproved: boolean
+  notificationSettings: AppNotificationSettingsDto
+  hasNotifications: boolean
+}
+
+export interface AppNotificationSettingsDto {
+  send: boolean
+  dot: boolean
+}
+
+export interface SetAppNotificationsDto {
+  id: Id
+  send: boolean
+  dot: boolean
 }
 
 export interface AppPreviewDto {
@@ -33,13 +46,16 @@ export interface AppPreviewDto {
   existingId: string
 }
 
-export type InstallAppDto = { id: Id } | { url: string; access: AppAccess; notifications: boolean }
+// notificationsAcknowledged: the screen showed that the app may send
+// notifications; without it the server grants none.
+export type InstallAppDto = ({ id: Id } | { url: string; access: AppAccess; notifications: boolean }) & { notificationsAcknowledged?: boolean }
 
 export interface ApproveAppDto {
   id: Id
   origin: string
   access: AppAccess
   notifications: boolean
+  notificationsAcknowledged?: boolean
 }
 
 export interface IssueAppCodeDto {

@@ -20,7 +20,7 @@ const ID = '0190c4c2-7a3b-7c8d-9e0f-123456789abc'
 const app: AppDto = {
   id: ID, name: 'Splitter', description: '', logo: '', icon: 'apps', origin: 'https://app.test', page: '/embed',
   settings: '/settings', website: '', access: 'read', notifications: false, launcherText: '', isGlobal: true,
-  isInstalled: true, isApproved: true,
+  isInstalled: true, isApproved: true, notificationSettings: { send: true, dot: true }, hasNotifications: false,
 }
 
 const history: AppActivityListDto = {

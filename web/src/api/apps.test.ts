@@ -9,7 +9,7 @@ const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f
 const app: AppDto = {
   id: '0193a1b2-0000-7000-8000-000000000001', name: 'Notes', description: 'Notes on money', logo: '', icon: 'note',
   origin: 'https://notes.example.test', page: '/', settings: '', website: '', access: 'write', notifications: false,
-  launcherText: '', isGlobal: false, isInstalled: true, isApproved: true,
+  launcherText: '', isGlobal: false, isInstalled: true, isApproved: true, notificationSettings: { send: true, dot: true }, hasNotifications: false,
 }
 
 const ok = (data: unknown) => HttpResponse.json({ success: true, message: '', data })

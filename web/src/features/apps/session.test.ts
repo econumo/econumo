@@ -3,7 +3,7 @@ import { writeConfig } from '@/features/appLock/config'
 import { initAppLock, resetAppLockForTests, unlock } from '@/features/appLock/lockStore'
 import { signIn, testConfig } from '@/features/appLock/testUtils'
 import { useLauncherOverrides } from './launcherStore'
-import { installAppsSessionListener, uninstallAppsSessionListenerForTests } from './session'
+import { endAppsSession, installAppsSessionListener, uninstallAppsSessionListenerForTests } from './session'
 
 function storageEvent(key: string | null, oldValue: string | null, newValue: string | null, storageArea: Storage = localStorage): void {
   window.dispatchEvent(new StorageEvent('storage', { key, oldValue, newValue, storageArea }))
@@ -14,10 +14,12 @@ function clientWithApps(): QueryClient {
   client.setQueryData(['apps'], [{ id: 'a1' }])
   client.setQueryData(['authserver', 'app-activity', null], { pages: [], pageParams: [] })
   client.setQueryData(['authserver', 'app-activity', 'a1'], { pages: [], pageParams: [] })
+  client.setQueryData(['appNotifications'], { items: [{ id: 'n1', appId: 'a1', text: 'x', path: '', expiresAt: '' }], apps: {} })
   return client
 }
 
 const appsQueries = (client: QueryClient) => client.getQueryCache().findAll({ queryKey: ['apps'] })
+const noticeQueries = (client: QueryClient) => client.getQueryCache().findAll({ queryKey: ['appNotifications'] })
 const activityQueries = (client: QueryClient) => client.getQueryCache().findAll({ queryKey: ['authserver', 'app-activity'] })
 
 beforeEach(() => {
@@ -56,6 +58,20 @@ test.each<[string, string | null, string | null, string | null, Storage]>([
   storageEvent(key, oldValue, newValue, area)
   expect(appsQueries(client)).toHaveLength(1)
   expect(activityQueries(client)).toHaveLength(2)
+  expect(noticeQueries(client)).toHaveLength(1)
+})
+
+test('ending the session removes the app notification list', () => {
+  const client = clientWithApps()
+  endAppsSession(client)
+  expect(noticeQueries(client)).toEqual([])
+})
+
+test('a session change in another tab removes the app notification list', () => {
+  const client = clientWithApps()
+  installAppsSessionListener(client)
+  storageEvent('token', 't1', 't2')
+  expect(noticeQueries(client)).toEqual([])
 })
 
 test('the listener is installed exactly once', () => {

@@ -19,21 +19,23 @@ export function persistedAppsEpoch(): number {
   return appsEpoch
 }
 
-function trimLogos(apps: AppDto[]): AppDto[] {
+// A restored list never shows the dot: it marks notices only a live answer of
+// this session may show.
+function trimForStorage(apps: AppDto[]): AppDto[] {
   let total = 0
   return apps.map((app) => {
     // The list comes from the server unchecked; a throw here would stop the
     // persister writing anything at all.
     const logo: unknown = app.logo
     if (typeof logo !== 'string') {
-      return { ...app, logo: '' }
+      return { ...app, logo: '', hasNotifications: false }
     }
     const size = logo.length
     if (size <= PERSISTED_LOGO_MAX_CHARS && total + size <= PERSISTED_LOGOS_BUDGET_CHARS) {
       total += size
-      return app
+      return { ...app, hasNotifications: false }
     }
-    return { ...app, logo: '' }
+    return { ...app, logo: '', hasNotifications: false }
   })
 }
 
@@ -51,7 +53,7 @@ export function trimPersistedApps(
       if (q.queryKey[0] !== APPS_ROOT || !Array.isArray(q.state.data)) {
         return q
       }
-      return { ...q, state: { ...q.state, data: trimLogos(q.state.data as AppDto[]) } }
+      return { ...q, state: { ...q.state, data: trimForStorage(q.state.data as AppDto[]) } }
     })
     : queries.filter((q) => q.queryKey[0] !== APPS_ROOT)
   return { ...client, clientState: { ...client.clientState, queries: next } }

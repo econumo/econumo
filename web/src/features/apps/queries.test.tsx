@@ -1,23 +1,29 @@
-import { renderHook, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, renderHook, waitFor } from '@testing-library/react'
+import { focusManager, onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { http, HttpResponse } from 'msw'
 import type { ReactNode } from 'react'
 import { server } from '@/test/msw'
 import type { AppDto } from '@/api/dto/apps'
+import type { AppNotificationDto, AppNotificationListDto } from '@/api/dto/notification'
 import { toast } from 'sonner'
 import { removeToken, setToken } from '@/lib/storage'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { SessionChangedError } from './errors'
 import { setLauncherOverride, useLauncherOverrides } from './launcherStore'
 import {
+  APPS_REFETCH_MS,
   endAppsSession,
+  isUsableNow,
   useApp,
   useAppApprove,
   useAppInstall,
   useAppList,
+  useAppNotificationList,
   useAppOrder,
   useAppUninstall,
   useAppUpdate,
+  useDismissAppNotification,
+  useSetAppNotifications,
 } from './queries'
 
 vi.mock('@/lib/metrics', async (importOriginal) => ({
@@ -29,6 +35,7 @@ const app: AppDto = {
   id: '0193a1b2-0000-7000-8000-000000000001', name: 'Notes', description: '', logo: '', icon: 'note',
   origin: 'https://notes.example.test', page: '/', settings: '', website: '', access: 'write', notifications: false,
   launcherText: '', isGlobal: true, isInstalled: true, isApproved: true,
+  notificationSettings: { send: true, dot: true }, hasNotifications: false,
 }
 
 const ok = (data: unknown) => HttpResponse.json({ success: true, message: '', data })
@@ -387,4 +394,299 @@ describe('an answer that lands after the session changed', () => {
     await waitFor(() => expect(w.perCall.onError).toHaveBeenCalled())
     expect(toastError).toHaveBeenCalled()
   })
+})
+
+const notice: AppNotificationDto = {
+  id: '0193a1b2-0000-7000-8000-0000000000a1', appId: app.id, text: 'Rent is due', path: '/rent', expiresAt: '2026-12-20 10:00:00',
+}
+const otherNotice: AppNotificationDto = { ...notice, id: '0193a1b2-0000-7000-8000-0000000000a2', text: 'Groceries' }
+const noticeList: AppNotificationListDto = { items: [notice, otherNotice], apps: { [app.id]: { name: app.name, logo: '', icon: app.icon } } }
+
+function deferredNotificationList() {
+  let release: (data: unknown) => void = () => {}
+  let calls = 0
+  server.use(
+    http.get('*/api/v1/notification/get-app-notification-list', async () => {
+      calls++
+      const data = await new Promise((resolve) => { release = resolve })
+      return ok(data)
+    }),
+  )
+  return { release: (data: unknown) => release(data), calls: () => calls }
+}
+
+describe('the app notification list', () => {
+  afterEach(() => {
+    focusManager.setFocused(undefined)
+    onlineManager.setOnline(true)
+  })
+
+  test('the app notification list polls each minute and refetches on focus and reconnect', async () => {
+    let calls = 0
+    server.use(http.get('*/api/v1/notification/get-app-notification-list', () => { calls++; return ok(noticeList) }))
+    const { queryClient, wrapper } = makeWrapper()
+    const { result } = renderHook(() => useAppNotificationList(), { wrapper })
+    await waitFor(() => expect(result.current.data).toEqual(noticeList))
+    const options = queryClient.getQueryCache().find({ queryKey: ['appNotifications'] })!.observers[0].options
+    expect(options.refetchInterval).toBe(APPS_REFETCH_MS)
+    expect(APPS_REFETCH_MS).toBe(60_000)
+    expect(options.refetchOnMount).toBe('always')
+    expect(options.refetchOnWindowFocus).toBe(true)
+    expect(options.refetchOnReconnect).toBe(true)
+
+    act(() => focusManager.setFocused(false))
+    act(() => focusManager.setFocused(true))
+    await waitFor(() => expect(calls).toBe(2))
+
+    act(() => onlineManager.setOnline(false))
+    act(() => onlineManager.setOnline(true))
+    await waitFor(() => expect(calls).toBe(3))
+  })
+
+  test('the app notification list does not fetch while apps are unavailable', async () => {
+    let calls = 0
+    server.use(http.get('*/api/v1/notification/get-app-notification-list', () => { calls++; return ok(noticeList) }))
+    window.econumoConfig = { APPS: false, MCP_URL: `${window.location.origin}/mcp` }
+    const { wrapper } = makeWrapper()
+    const { result } = renderHook(() => useAppNotificationList(), { wrapper })
+    await new Promise((r) => setTimeout(r, 20))
+    expect(result.current.fetchStatus).toBe('idle')
+    expect(calls).toBe(0)
+  })
+
+  test('a 404 from get-app-notification-list is an empty list', async () => {
+    server.use(http.get('*/api/v1/notification/get-app-notification-list', () => HttpResponse.json({ success: false, message: 'Not found', code: 0, errors: {} }, { status: 404 })))
+    const { wrapper } = makeWrapper()
+    const { result } = renderHook(() => useAppNotificationList(), { wrapper })
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(result.current.data).toEqual({ items: [], apps: {} })
+  })
+
+  test('an answer that arrives after the session ended is dropped', async () => {
+    const list = deferredNotificationList()
+    const { queryClient, wrapper } = makeWrapper()
+    renderHook(() => useAppNotificationList(), { wrapper })
+    await waitFor(() => expect(list.calls()).toBe(1))
+    removeToken()
+    endAppsSession(queryClient)
+    list.release(noticeList)
+    await new Promise((r) => setTimeout(r, 20))
+    expect(queryClient.getQueryData(['appNotifications'])).toBeUndefined()
+  })
+
+  test('an answer that arrives after another sign-in is a SessionChangedError', async () => {
+    const list = deferredNotificationList()
+    const { queryClient, wrapper } = makeWrapper()
+    renderHook(() => useAppNotificationList(), { wrapper })
+    await waitFor(() => expect(list.calls()).toBe(1))
+    setToken('another', 'u2')
+    list.release(noticeList)
+    await waitFor(() => expect(queryClient.getQueryState(['appNotifications'])?.status).toBe('error'))
+    expect(queryClient.getQueryData(['appNotifications'])).toBeUndefined()
+    expect(queryClient.getQueryState(['appNotifications'])?.error).toBeInstanceOf(SessionChangedError)
+    expect(list.calls()).toBe(1)
+  })
+})
+
+describe('isUsableNow', () => {
+  type Row = [string, boolean]
+  const failing = () => server.use(http.get('*/api/v1/notification/get-app-notification-list', () => HttpResponse.error()))
+  const answering = () => server.use(http.get('*/api/v1/notification/get-app-notification-list', () => ok(noticeList)))
+
+  async function observe(setup: 'cached-pending' | 'fresh' | 'cached-failed' | 'first-failed') {
+    const { queryClient, wrapper } = makeWrapper()
+    if (setup === 'cached-pending') {
+      deferredNotificationList()
+    } else if (setup === 'fresh') {
+      answering()
+    } else {
+      failing()
+    }
+    if (setup === 'cached-pending' || setup === 'cached-failed') {
+      queryClient.setQueryData(['appNotifications'], noticeList)
+    }
+    const { result } = renderHook(() => useAppNotificationList(), { wrapper })
+    if (setup === 'cached-pending') {
+      await waitFor(() => expect(result.current.fetchStatus).toBe('fetching'))
+    } else {
+      await waitFor(() => expect(result.current.isFetchedAfterMount).toBe(true))
+      await waitFor(() => expect(result.current.fetchStatus).toBe('idle'))
+    }
+    return result.current
+  }
+
+  test.each<Row>([
+    ['a cached success before the mount fetch answered', false],
+    ['a success after mount, online', true],
+    ['a success after mount, then offline', false],
+    ['a cached success whose refetch failed', false],
+    ['a first fetch that failed', false],
+  ])('isUsableNow: %s -> %s', async (name, usable) => {
+    const setups: Record<string, [Parameters<typeof observe>[0], boolean]> = {
+      'a cached success before the mount fetch answered': ['cached-pending', true],
+      'a success after mount, online': ['fresh', true],
+      'a success after mount, then offline': ['fresh', false],
+      'a cached success whose refetch failed': ['cached-failed', true],
+      'a first fetch that failed': ['first-failed', true],
+    }
+    const [setup, online] = setups[name]
+    const query = await observe(setup)
+    if (setup === 'cached-pending' || setup === 'cached-failed') {
+      expect(query.data).toEqual(noticeList)
+    }
+    expect(isUsableNow(query, online)).toBe(usable)
+  })
+})
+
+describe('the app notification switches', () => {
+  const muted: AppDto = { ...app, notificationSettings: { send: false, dot: true } }
+
+  test('setting the switches replaces the cached app and invalidates the notification list', async () => {
+    let body: unknown
+    server.use(http.post('*/api/v1/authserver/set-app-notifications', async ({ request }) => {
+      body = await request.json()
+      return ok(muted)
+    }))
+    const { queryClient, wrapper } = makeWrapper()
+    queryClient.setQueryData(['apps'], [app, userApp])
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+    const { result } = renderHook(() => useSetAppNotifications(), { wrapper })
+    result.current.mutate({ id: app.id, send: false, dot: true })
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(body).toEqual({ id: app.id, send: false, dot: true })
+    expect(queryClient.getQueryData(['apps'])).toEqual([muted, userApp])
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['appNotifications'] })
+  })
+
+  test('only the switch that changed fires its event, with enabled', async () => {
+    server.use(http.post('*/api/v1/authserver/set-app-notifications', () => ok(muted)))
+    const { queryClient, wrapper } = makeWrapper()
+    queryClient.setQueryData(['apps'], [app])
+    const { result } = renderHook(() => useSetAppNotifications(), { wrapper })
+    result.current.mutate({ id: app.id, send: false, dot: true })
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_NOTIFICATION_SEND_CHANGE, { enabled: false }]])
+
+    vi.mocked(trackEvent).mockClear()
+    const quiet: AppDto = { ...muted, notificationSettings: { send: false, dot: false } }
+    server.use(http.post('*/api/v1/authserver/set-app-notifications', () => ok(quiet)))
+    result.current.mutate({ id: app.id, send: false, dot: false })
+    await waitFor(() => expect(trackEvent).toHaveBeenCalled())
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_NOTIFICATION_DOT_CHANGE, { enabled: false }]])
+  })
+
+  test('the switches before the call are those cached when it started, not after a refetch', async () => {
+    let answer: () => void = () => {}
+    server.use(http.post('*/api/v1/authserver/set-app-notifications', async () => {
+      await new Promise<void>((resolve) => { answer = resolve })
+      return ok(muted)
+    }))
+    const { queryClient, wrapper } = makeWrapper()
+    queryClient.setQueryData(['apps'], [app])
+    const { result } = renderHook(() => useSetAppNotifications(), { wrapper })
+    result.current.mutate({ id: app.id, send: false, dot: true })
+    await waitFor(() => expect(result.current.isPending).toBe(true))
+    await new Promise((r) => setTimeout(r, 20))
+    queryClient.setQueryData(['apps'], [muted])
+    answer()
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_NOTIFICATION_SEND_CHANGE, { enabled: false }]])
+  })
+
+  test('a switches answer that arrives after the session changed writes nothing and invalidates nothing', async () => {
+    let answer: () => void = () => {}
+    server.use(http.post('*/api/v1/authserver/set-app-notifications', async () => {
+      await new Promise<void>((resolve) => { answer = resolve })
+      return ok(muted)
+    }))
+    const { queryClient, wrapper } = makeWrapper()
+    queryClient.setQueryData(['apps'], [app])
+    const { result } = renderHook(() => useSetAppNotifications(), { wrapper })
+    result.current.mutate({ id: app.id, send: false, dot: true })
+    await waitFor(() => expect(result.current.isPending).toBe(true))
+    await new Promise((r) => setTimeout(r, 20))
+    setToken('another', 'u2')
+    const newApps = [userApp]
+    queryClient.setQueryData(['apps'], newApps)
+    queryClient.setQueryData(['appNotifications'], noticeList)
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+    answer()
+    await waitFor(() => expect(result.current.isPending).toBe(false))
+    await new Promise((r) => setTimeout(r, 20))
+    expect(queryClient.getQueryData(['apps'])).toEqual(newApps)
+    expect(queryClient.getQueryData(['appNotifications'])).toEqual(noticeList)
+    expect(invalidate).not.toHaveBeenCalled()
+    expect(trackEvent).not.toHaveBeenCalled()
+  })
+})
+
+describe('dismissing an app notification', () => {
+  test('dismissing removes the item, invalidates both lists and fires the event', async () => {
+    let body: unknown
+    server.use(http.post('*/api/v1/notification/dismiss-notification', async ({ request }) => {
+      body = await request.json()
+      return ok({})
+    }))
+    const { queryClient, wrapper } = makeWrapper()
+    queryClient.setQueryData(['appNotifications'], noticeList)
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+    const { result } = renderHook(() => useDismissAppNotification(), { wrapper })
+    result.current.mutate(notice)
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(body).toEqual({ id: notice.id })
+    expect(queryClient.getQueryData<AppNotificationListDto>(['appNotifications'])?.items).toEqual([otherNotice])
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['appNotifications'] })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['apps'] })
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_NOTIFICATION_DISMISS]])
+  })
+
+  test('a dismissal answer that arrives after the session changed leaves the new session\'s list untouched', async () => {
+    let answer: () => void = () => {}
+    server.use(http.post('*/api/v1/notification/dismiss-notification', async () => {
+      await new Promise<void>((resolve) => { answer = resolve })
+      return ok({})
+    }))
+    const { queryClient, wrapper } = makeWrapper()
+    queryClient.setQueryData(['appNotifications'], noticeList)
+    const { result } = renderHook(() => useDismissAppNotification(), { wrapper })
+    result.current.mutate(notice)
+    await waitFor(() => expect(result.current.isPending).toBe(true))
+    await new Promise((r) => setTimeout(r, 20))
+    setToken('another', 'u2')
+    const theirs: AppNotificationListDto = { items: [notice], apps: noticeList.apps }
+    queryClient.setQueryData(['appNotifications'], theirs)
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+    answer()
+    await waitFor(() => expect(result.current.isPending).toBe(false))
+    await new Promise((r) => setTimeout(r, 20))
+    expect(queryClient.getQueryData(['appNotifications'])).toEqual(theirs)
+    expect(invalidate).not.toHaveBeenCalled()
+    expect(trackEvent).not.toHaveBeenCalled()
+  })
+})
+
+test('approve, install, uninstall and update invalidate the notification list', async () => {
+  server.use(
+    http.post('*/api/v1/authserver/approve-app', () => ok(app)),
+    http.post('*/api/v1/authserver/install-app', () => ok(app)),
+    http.post('*/api/v1/authserver/uninstall-app', () => ok({})),
+    http.post('*/api/v1/authserver/update-app', () => ok(app)),
+  )
+  const { queryClient, wrapper } = makeWrapper()
+  const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+  const writes = renderHook(() => ({
+    approve: useAppApprove(), install: useAppInstall(), uninstall: useAppUninstall(), update: useAppUpdate(),
+  }), { wrapper }).result
+  const runs: [string, () => void, () => boolean][] = [
+    ['approve', () => writes.current.approve.mutate({ id: app.id, origin: app.origin, access: 'write', notifications: true, notificationsAcknowledged: true }), () => writes.current.approve.isSuccess],
+    ['install', () => writes.current.install.mutate({ id: app.id, notificationsAcknowledged: true }), () => writes.current.install.isSuccess],
+    ['uninstall', () => writes.current.uninstall.mutate(app), () => writes.current.uninstall.isSuccess],
+    ['update', () => writes.current.update.mutate(app.id), () => writes.current.update.isSuccess],
+  ]
+  for (const [name, run, done] of runs) {
+    invalidate.mockClear()
+    run()
+    await waitFor(() => expect(done(), name).toBe(true))
+    expect(invalidate, name).toHaveBeenCalledWith({ queryKey: ['appNotifications'] })
+  }
 })
