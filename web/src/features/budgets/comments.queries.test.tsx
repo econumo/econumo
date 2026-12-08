@@ -149,20 +149,28 @@ it('a replay reads the thread back with no rollback and no error toast', async (
   expect(vi.mocked(trackEvent)).toHaveBeenCalledWith('appBudgetCreateComment')
 })
 
-it('a replay whose read back another post cancels drops its waiting row, so none stays locked', async () => {
+it('a replay whose read back another post cancels reads the thread again once that post settles', async () => {
+  let listed: typeof comment[] = []
   let listReads = 0
+  let releaseSecond: () => void = () => {}
   server.use(
     http.get('*/api/v1/budget/get-comment-list', async () => {
       listReads++
-      // every read back hangs: only a cancel ends it
-      if (listReads > 1) await new Promise(() => {})
-      return HttpResponse.json({ success: true, message: '', data: { items: [], truncated: false } })
+      // the replay's read back hangs: only a cancel ends it
+      if (listReads === 2) await new Promise(() => {})
+      return HttpResponse.json({ success: true, message: '', data: { items: listed, truncated: false } })
     }),
     http.post('*/api/v1/budget/create-comment', async ({ request }) => {
       const body = (await request.json()) as Record<string, unknown>
       if (body.comment === 'Second') {
-        await new Promise(() => {})
+        await new Promise<void>((resolve) => {
+          releaseSecond = resolve
+        })
+        const second = { ...comment, id: 'cm2', comment: 'Second' }
+        listed = [...listed, second]
+        return HttpResponse.json({ success: true, message: '', data: { item: second } })
       }
+      listed = [comment]
       return HttpResponse.json({ success: false, message: 'This request was already completed.', code: 409, errors: {} }, { status: 409 })
     }),
   )
@@ -176,7 +184,12 @@ it('a replay whose read back another post cancels drops its waiting row, so none
 
   const second = renderHook(() => useCreateComment('b1'), { wrapper })
   second.result.current.mutate({ idempotencyKey: 'key-2', elementId: 'e1', period: '2026-05-01', comment: 'Second' })
+  // the cancelled read back no longer holds a row waiting with Edit and Delete off
   await waitFor(() => expect(listHook.result.current.items.map((c) => c.id)).toEqual(['pending:key-2']))
+  releaseSecond()
+  // read again after the other post settled: the replayed comment shows
+  await waitFor(() => expect(listHook.result.current.items.map((c) => c.id)).toEqual(['cm1', 'cm2']))
+  expect(listReads).toBe(3)
   expect(toast.error).not.toHaveBeenCalled()
 })
 

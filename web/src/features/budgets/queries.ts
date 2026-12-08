@@ -830,6 +830,8 @@ export function useCreateComment(budgetId: Id) {
       }
     },
     onMutate: async (form) => {
+      // a read cancelled here (a replay's read back among them) is started again once this post settles
+      const interrupted = queryClient.isFetching(filter) > 0
       await queryClient.cancelQueries(filter)
       // a cache peek, never a fetch: subscribing via useUserData() here would pull in
       // getUserData's side effect of probing get-identity-list on every comment created
@@ -849,7 +851,10 @@ export function useCreateComment(budgetId: Id) {
       queryClient.setQueriesData<CommentListData>(filter, (data) =>
         data ? { ...data, items: [...data.items.filter((c) => c.id !== pendingId), optimistic] } : data,
       )
-      return { pendingId }
+      return { pendingId, interrupted }
+    },
+    onSettled: (_item, _err, _form, context) => {
+      if (context?.interrupted) void queryClient.invalidateQueries(filter)
     },
     onError: (err, _form, context) => {
       if (context) dropPending(context.pendingId)
