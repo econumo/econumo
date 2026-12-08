@@ -4455,10 +4455,17 @@ and an MCP client — Claude Code (`claude mcp add --transport http econumo
 - [ ] 📱 Settings > Profile > Connected apps lists each approved app with its
       name, "Sends you back to <host>" (or "Runs on this computer" for a
       loopback client), "Connected <date>" and "Last used <when>".
+- [ ] 📱 An app that opens inside Econumo (12d) is ONE entry in Connected apps
+      however many devices it is signed in on: its name (with "Official" for an
+      official app), "Opens inside Econumo", a "Connected <date>" / "Last used
+      <when>" pair per connection, and Uninstall instead of Revoke. Uninstall
+      asks "<app> will lose access to your Econumo data and leave the menu.";
+      confirming removes the entry, the app's launcher leaves the sidebar, and
+      an official app moves to "Available apps" in Settings > Apps.
 - [ ] Connecting the same app again (for example Claude Code: `/mcp` > Clear
       authentication, then Authenticate) leaves ONE entry for it under Connected
       apps, not two, and the old connection's tokens stop working.
-- [ ] Revoke on a connected app asks for confirmation ("<app> will lose access
+- [ ] Revoke on a connected app (an ordinary client such as Claude or Codex) asks for confirmation ("<app> will lose access
       to your Econumo data."); confirming removes it from the list and the
       client's next tool call is rejected with 401 and it prompts to sign in
       again; Cancel keeps it. Works on a read-only account too.
@@ -4564,12 +4571,12 @@ items need `ECONUMO_NOTIFY_URL=telegram://<bot-token>@telegram` of a bot with no
 - [ ] Turning the Low balance toggle off stops new warnings and Telegram
       messages.
 
-## 12c. Embedded apps (platform, server only)
+## 12c. Embedded apps (platform)
 
 Needs `ECONUMO_URL` set as in 12a and a small static site serving
 `/.well-known/econumo.json` (the app). Requests go straight to the API with a
 session token (`login`), or with the app's own token from `issue-app-code` and
-the `/oauth/token` exchange. There is no app UI in this release.
+the `/oauth/token` exchange. The app UI is checked in 12d.
 
 - [ ] `app:register Notes --app-url https://<app>` prints `client_secret: none`;
       `app:show <id>` prints `Embeddable: yes`, the origin, the access and the
@@ -4629,6 +4636,88 @@ the `/oauth/token` exchange. There is no app UI in this release.
       user's approval: the next `issue-app-code` for the app answers "This app
       needs your approval before it can open." Revoking an ordinary MCP
       client's grant behaves as before.
+
+## 12d. Embedded apps (shell)
+
+Same setup as 12c, plus one official app (`app:register ... --app-url`) whose
+page uses the reference client `docs/apps/econumo-app.js` (guide
+`docs/apps.md`) and can send `route`, `navigate` and `launcher`. A second app
+served from another origin is installed by address. With `ECONUMO_URL` unset
+there is no "Apps" group in the sidebar and no Apps row in Settings, and
+`/apps/<id>` and `/settings/apps` show "Apps aren't available on this server."
+
+- [ ] 📱 An official app appears for every user with no action: on desktop as a
+      row under the collapsible "Apps" group below the accounts, on a phone as a
+      tile in the home list's "Apps" group, and in the collapsed rail as an
+      icon below a separator after the accounts. Logos are shown, or the app's
+      icon when it has none.
+- [ ] 📱 The first tap shows the approval screen in place of the app (never over
+      it): "Open an app in Econumo", the logo, the name, "Official", the
+      description and the read sentence ("It will be able to read your
+      accounts, ... It can't change anything."); a `write` app shows "It will be
+      able to do everything you can do in Econumo, except change how you sign in
+      and your security settings." An app installed by address shows "From
+      <host>" and "Installed by its address. Econumo doesn't check what this app
+      does." instead of "Official".
+- [ ] Allow is disabled for about half a second after the approval screen
+      appears (or until you move the mouse or press a key), and again after the
+      window loses focus until it is focused again; Not now works at once.
+- [ ] 📱 Allow opens the app in the page; Not now returns to the page you came
+      from (the home list when the app was opened directly).
+- [ ] After `app:update <id> --refresh` with a changed `access` in the
+      manifest, the next tap on the app (or the open app's next sign-in)
+      shows the approval screen again with the new access sentence.
+- [ ] 📱 Text the app sends with `launcher` appears on the second line of its
+      sidebar row (on a phone under the tile name; in the collapsed rail in the
+      icon's tooltip), cut to 40 characters; an app that is not allowed yet
+      shows no such line.
+- [ ] 📱 The app page's header shows the app's logo, its name and a gear that
+      opens the app's settings page; on a phone it also has Back, which returns
+      to the home list (to the menu while Getting started is not finished).
+- [ ] The app's own navigation updates `?p=` in the address bar without
+      reloading the app, and browser Back and Forward step through the app's
+      pages. A link to `/apps/<id>?p=/x` opened while signed out lands on that
+      app page, at `/x`, after sign-in.
+- [ ] An app's `navigate` to `/budget` opens the Budget; `navigate` to
+      `/settings/profile/sessions` (or any page outside home, an account,
+      Budget, Plan, Reports and Inbox) does nothing.
+- [ ] 📱 Settings > Apps lists the installed apps in the sidebar's order, with
+      "Official" on official apps and "Not allowed yet" on apps not approved;
+      dragging a row reorders the sidebar too. Dragging is unavailable offline
+      and while the page is still loading its own list.
+- [ ] 📱 An uninstalled official app is listed under "Available apps" with
+      Install; Install brings its launcher back, and the next tap asks for
+      approval again.
+- [ ] 📱 Install by address: entering the app's address and Continue shows the
+      approval facts with an Install button (Allow's half-second protection
+      applies); Install opens the app. An address already installed shows "This
+      app is already installed." and Open. With
+      `ECONUMO_APPS_USER_INSTALL=false` the Install by address section is gone.
+- [ ] Uninstall (on the app's settings page or in Connected apps) of an app
+      installed by address removes it from the sidebar, Settings > Apps and
+      Connected apps; opening its `/apps/<id>` link afterwards shows "This app
+      isn't installed."
+- [ ] 📱 The app's settings page (Settings > Apps > the app) shows its access
+      in words ("Can read your data" or "Can read and change your data"), Open,
+      Check for updates (apps installed by address only; it reports "Checked
+      for updates."), Uninstall with a confirmation, and the app's own settings
+      frame using the full width of the page.
+- [ ] 📱 Offline, an app page and an app settings page show the offline notice
+      and no app; the sidebar still lists the launchers with their logos.
+- [ ] A read-only (lapsed trial) account can approve and open apps; a `write`
+      app's approval screen adds "Your account is read-only, so this app can't
+      change anything for now." Install by address is disabled there, with
+      "Installing apps isn't available on a read-only account."
+- [ ] With the app lock on, locking the app hides the open app; unlocking
+      loads it again.
+- [ ] Signing out (or into another account) in another tab replaces an open
+      app with "You signed in or out in another tab." and Reload. With the app
+      lock set up, the tab reloads instead, as it does for other pages.
+- [ ] An app page that never answers shows "The app didn't respond." with Try
+      again after about 10 seconds; Try again starts it over.
+- [ ] An open app stays open when a later refresh of the apps list fails (for
+      example a short network drop); an app page whose list never loaded shows
+      "Your apps couldn't be loaded." with Try again.
 
 ## 13. Cross-cutting & platform
 

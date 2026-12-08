@@ -212,6 +212,10 @@ is `internal/test/mcpparity/`.
 - CORS: only while the OAuth server is enabled, `/api/v1/` answers every embeddable client's
   origin like an `ECONUMO_CORS_ALLOW_ORIGIN` entry; the set (`authserver.AppOriginCache`)
   reloads at most once a minute with a 5 s limit and fails closed.
+- Shell: the SPA frames an app at `/apps/:appId` (`?p=` is the app's path) and its settings at
+  `/settings/apps/:appId`; protocol and reference client in `docs/apps.md` and
+  `docs/apps/econumo-app.js`. The eight session app routes add `messageCode` to coded
+  refusals (`httpx.WithMessageCode`); no other route does.
 
 ### Frontend
 
@@ -248,6 +252,17 @@ components with `pnpm dlx shadcn add`. Lint is oxlint, tests are vitest.
   PIN or pattern, frontend only, never sent to the server, no biometrics. The gate is in
   `RequireAuth`, which renders `LockScreen` instead of its outlet. Hidden in desktop mode:
   no Settings row, its route goes home, and a stored lock is ignored.
+- **Embedded apps** (`web/src/features/apps`, spec `2026-11-29-embedded-apps-design.md`): the
+  `['apps']` query is persisted with logos trimmed to a budget (`trimPersistedApps`); a frame
+  mounts only from a list fetched after mount (`useAppView`), and a failed background refetch
+  after that keeps the frame. The handshake is `frameController.ts` (generation-bound: a
+  repeated `ready` and every later frame `load` start a new one, a first `load` too after a
+  `ready` or a pending authorize; one authorize in flight; session, user, backend, app and
+  origin re-checked before and after `issue-app-code`, which is sent without an
+  `Idempotency-Key`). `protocol.ts` holds the message validator, the path rules
+  (mirror of `model.ValidAppPath`) and the `navigate` allowlist. App route refusals carry
+  `messageCode` (`appRefusalOf`); never compare messages. Every session end runs
+  `endAppsSession` (another tab's included, `installAppsSessionListener`).
 - **Onboarding / Getting started** (`web/src/features/onboarding`, `internal/onboarding`, spec
   `2026-11-01-onboarding-day-0-design.md`): steps `import`, `categories`, `accounts`, `plan`,
   then client-side `home_screen` and `connect`. The client is thin: each of
