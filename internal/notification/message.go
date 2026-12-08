@@ -120,13 +120,19 @@ func formatMoney(d vo.DecimalNumber, code string, digits int) string {
 // formatNeeded rounds the needed amount UP to the currency's decimal places:
 // a shortfall of 0.001 must read 0.01, never 0.00. It is first rounded to 7
 // places so float noise from a summed balance (69.99999999 for 70) never
-// adds a cent.
+// adds a cent; a positive shortfall that rounding would erase still shows
+// one smallest unit.
 func formatNeeded(d vo.DecimalNumber, code string, digits int) string {
 	digits = max(digits, 0)
 	if digits < 7 {
+		unit := vo.NewDecimal("1").Div(pow10(digits))
+		positive := d.IsGreaterThan(vo.NewDecimal("0"))
 		d = d.Round(7)
 		if r := d.Round(digits); r.IsLessThan(d) {
-			d = r.Add(vo.NewDecimal("1").Div(pow10(digits)))
+			d = r.Add(unit)
+		}
+		if positive && d.IsZero() {
+			d = unit
 		}
 	}
 	return formatMoney(d, code, digits)

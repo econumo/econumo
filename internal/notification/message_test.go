@@ -160,12 +160,18 @@ func TestMessage_NeededRoundsUp(t *testing.T) {
 		"70":          "Add 70.00 EUR",
 		"10.00000001": "Add 10.00 EUR",
 		"9.99999999":  "Add 10.00 EUR",
+		"0.00000001":  "Add 0.01 EUR",
 	} {
 		f := rentFacts()
 		f.Needed = vo.NewDecimal(needed)
 		if got := notification.RenderLowBalance("en", f, ""); !strings.Contains(got, want) {
 			t.Errorf("needed %s: message %q lacks %q", needed, got, want)
 		}
+	}
+	jpy := rentFacts()
+	jpy.Needed, jpy.CurrencyCode, jpy.FractionDigits = vo.NewDecimal("0.00000001"), "JPY", 0
+	if got := notification.RenderLowBalance("en", jpy, ""); !strings.Contains(got, "Add 1 JPY") {
+		t.Errorf("tiny JPY shortfall: %q", got)
 	}
 	f := rentFacts()
 	f.Amount = vo.NewDecimal("120.001")
