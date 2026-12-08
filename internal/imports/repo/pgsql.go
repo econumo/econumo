@@ -432,7 +432,3 @@ func (pgsqlQuerier) ClearImportLinkAppliedRuleOfUser(ctx context.Context, db bac
 func (pgsqlQuerier) LockImportTransactionRow(ctx context.Context, db backend.DBTX, transactionID string) error {
 	return pgsqlgen.New(db).LockImportTransactionRow(ctx, transactionID)
 }
-
-func (pgsqlQuerier) LockImportLinksAppliedToUserForWipe(ctx context.Context, db backend.DBTX, userID string) ([]string, error) {
-	return pgsqlgen.New(db).LockImportLinksAppliedToUserForWipe(ctx, userID)
-}

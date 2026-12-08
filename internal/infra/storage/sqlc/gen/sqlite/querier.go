@@ -778,10 +778,6 @@ type Querier interface {
 	ListWipeConnectedUserIDs(ctx context.Context, userID string) ([]string, error)
 	// No row lock on SQLite: the one connection already serializes writers.
 	LockImportLink(ctx context.Context, id string) (string, error)
-	// The other users' links the ClearImportLinkApplied*OfUser statements will
-	// rewrite, locked by the wipe in id order before it locks the user's
-	// accounts: a queue writer locks its link and then writes on the account.
-	LockImportLinksAppliedToUserForWipe(ctx context.Context, userID string) ([]string, error)
 	LockImportSuggestion(ctx context.Context, id string) (int64, error)
 	LockNotificationRow(ctx context.Context, id string) error
 	// A no-op UPDATE so the operator transaction takes the write lock before it

@@ -130,7 +130,6 @@ type querier interface {
 	ClearImportLinkAppliedPayeeOfUser(ctx context.Context, db backend.DBTX, userID string) error
 	ClearImportLinkAppliedTagOfUser(ctx context.Context, db backend.DBTX, userID string) error
 	ClearImportLinkAppliedRuleOfUser(ctx context.Context, db backend.DBTX, userID string) error
-	LockImportLinksAppliedToUserForWipe(ctx context.Context, db backend.DBTX, userID string) ([]string, error)
 }
 
 type Repo struct {

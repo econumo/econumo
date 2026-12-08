@@ -617,10 +617,6 @@ type Querier interface {
 	// Taken before a link changes status, so two writers cannot both act on the
 	// status they read.
 	LockImportLink(ctx context.Context, id string) (string, error)
-	// The other users' links the ClearImportLinkApplied*OfUser statements will
-	// rewrite, locked by the wipe in id order before it locks the user's
-	// accounts: a queue writer locks its link and then writes on the account.
-	LockImportLinksAppliedToUserForWipe(ctx context.Context, userID string) ([]string, error)
 	LockImportSuggestion(ctx context.Context, id string) (int64, error)
 	// The AI assignment reads the transaction and writes it back whole: the row
 	// lock keeps a concurrent edit from landing between the read and the write.

@@ -582,8 +582,7 @@ Specs: `2026-11-13-debts-on-elements-design.md` (the current model),
   (`model.InactivityChoices`, `update-inactivity-period`); a stored value outside them stays
   valid (lifetime accounts were seeded 36). Partners are measured against the candidate's period.
 - The wipe (daily after `ECONUMO_USER_DELETION_DAYS`, or `user:delete`) is one transaction:
-  the global wipe lock, the budget rows in id order, the user row, the other users' import
-  links it rewrites (id order), then the owned accounts;
+  the global wipe lock, the budget rows in id order, the user row, then the owned accounts;
   notification deliveries go before their notifications (the dispatcher's order), never by
   the cascade.
   Every cross-feature step is a method on the owning feature, sequenced in
