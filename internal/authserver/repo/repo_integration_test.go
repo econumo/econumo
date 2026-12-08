@@ -810,13 +810,13 @@ func TestRepo_GetGrantApp(t *testing.T) {
 	e.setApp(userApp, testApp("https://mine.test", nil, e.now), nil)
 	userGrant := e.f.OAuthGrant(fixture.OAuthGrant{UserID: userA, ClientID: userApp.String(), RefreshHash: "g3"})
 
-	if g, err := e.r.GetGrantApp(e.ctx, vo.MustParseId(appGrant)); err != nil || g != (model.GrantApp{ClientID: app, AppOrigin: "https://reports.test", IsGlobal: true}) {
+	if g, err := e.r.GetGrantApp(e.ctx, vo.MustParseId(appGrant)); err != nil || g != (model.GrantApp{ClientID: app, AppOrigin: "https://reports.test", IsGlobal: true, Name: "Reports"}) {
 		t.Fatalf("app grant = %+v %v", g, err)
 	}
-	if g, err := e.r.GetGrantApp(e.ctx, vo.MustParseId(plainGrant)); err != nil || g != (model.GrantApp{ClientID: plain, IsGlobal: true}) {
+	if g, err := e.r.GetGrantApp(e.ctx, vo.MustParseId(plainGrant)); err != nil || g != (model.GrantApp{ClientID: plain, IsGlobal: true, Name: "app"}) {
 		t.Fatalf("plain grant = %+v %v", g, err)
 	}
-	if g, err := e.r.GetGrantApp(e.ctx, vo.MustParseId(userGrant)); err != nil || g != (model.GrantApp{ClientID: userApp, AppOrigin: "https://mine.test"}) {
+	if g, err := e.r.GetGrantApp(e.ctx, vo.MustParseId(userGrant)); err != nil || g != (model.GrantApp{ClientID: userApp, AppOrigin: "https://mine.test", Name: "Reports"}) {
 		t.Fatalf("user app grant = %+v %v", g, err)
 	}
 	if _, err := e.r.GetGrantApp(e.ctx, vo.NewId()); !isNotFound(err) {

@@ -398,22 +398,30 @@ func (q *Queries) GetOAuthGrant(ctx context.Context, id string) (OauthGrant, err
 }
 
 const getOAuthGrantApp = `-- name: GetOAuthGrantApp :one
-SELECT c.id, c.app_origin, c.is_global
+SELECT c.id, c.app_origin, c.is_global, c.name, c.app_manifest
 FROM oauth_grants g
 JOIN oauth_clients c ON c.id = g.client_id
 WHERE g.id = $1
 `
 
 type GetOAuthGrantAppRow struct {
-	ID        string
-	AppOrigin *string
-	IsGlobal  bool
+	ID          string
+	AppOrigin   *string
+	IsGlobal    bool
+	Name        string
+	AppManifest *string
 }
 
 func (q *Queries) GetOAuthGrantApp(ctx context.Context, id string) (GetOAuthGrantAppRow, error) {
 	row := q.db.QueryRowContext(ctx, getOAuthGrantApp, id)
 	var i GetOAuthGrantAppRow
-	err := row.Scan(&i.ID, &i.AppOrigin, &i.IsGlobal)
+	err := row.Scan(
+		&i.ID,
+		&i.AppOrigin,
+		&i.IsGlobal,
+		&i.Name,
+		&i.AppManifest,
+	)
 	return i, err
 }
 

@@ -341,11 +341,12 @@ func (i *OAuthAppInstall) IsApprovedFor(p AppPermissions) bool {
 }
 
 // GrantApp is an OAuth grant's client; AppOrigin is "" when the client is not
-// embeddable.
+// embeddable. Name is the app name the activity log records.
 type GrantApp struct {
 	ClientID  vo.Id
 	AppOrigin string
 	IsGlobal  bool
+	Name      string
 }
 
 type VisibleApp struct {

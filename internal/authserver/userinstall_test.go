@@ -91,7 +91,7 @@ func TestUserInstallOff_UserAppIsInert(t *testing.T) {
 	if origins, err := r.s.AppOrigins(ctx); err != nil || !slices.Equal(origins, []string{notesOrigin}) {
 		t.Errorf("origins %v %v", origins, err)
 	}
-	if _, _, err := r.s.GrantApp(ctx, r.calGrant); !isNotFound(err) {
+	if _, err := r.s.GrantApp(ctx, r.calGrant); !isNotFound(err) {
 		t.Errorf("grant of an inert app: %v", err)
 	}
 	codes := codeCount(t, r.db, r.user)
@@ -112,8 +112,8 @@ func TestUserInstallOff_UserAppIsInert(t *testing.T) {
 	if _, err := exchangeApp(r.s, r.notes, notesOrigin, r.notesCode); err != nil {
 		t.Errorf("global exchange: %v", err)
 	}
-	if id, origin, err := r.s.GrantApp(ctx, r.notesGrant); err != nil || !id.Equal(r.notes) || origin != notesOrigin {
-		t.Errorf("global grant: %v %q %v", id, origin, err)
+	if g, err := r.s.GrantApp(ctx, r.notesGrant); err != nil || !g.ClientID.Equal(r.notes) || g.AppOrigin != notesOrigin {
+		t.Errorf("global grant: %+v %v", g, err)
 	}
 	if _, err := r.s.IssueAppCode(ctx, r.user, session, appCodeReq(r.notes, notesOrigin)); err != nil {
 		t.Errorf("global issue-app-code: %v", err)
@@ -136,7 +136,7 @@ func TestUserInstallOff_UserAppIsInert(t *testing.T) {
 	if origins, _ := r.s.AppOrigins(ctx); !slices.Contains(origins, calendarOrigin) {
 		t.Errorf("back on: origins %v", origins)
 	}
-	if _, _, err := r.s.GrantApp(ctx, r.calGrant); err != nil {
+	if _, err := r.s.GrantApp(ctx, r.calGrant); err != nil {
 		t.Errorf("back on: grant %v", err)
 	}
 	if _, err := exchangeApp(r.s, r.calendar, calendarOrigin, r.calCode); err != nil {
@@ -205,8 +205,8 @@ func TestUserInstallOff_RegisteredClientsUnaffected(t *testing.T) {
 	if err != nil || len(grants) != 1 {
 		t.Fatalf("%+v %v", grants, err)
 	}
-	if id, origin, err := r.s.GrantApp(ctx, grants[0].ID); err != nil || id.String() != clientID || origin != "" {
-		t.Fatalf("%v %q %v", id, origin, err)
+	if g, err := r.s.GrantApp(ctx, grants[0].ID); err != nil || g.ClientID.String() != clientID || g.AppOrigin != "" {
+		t.Fatalf("%+v %v", g, err)
 	}
 }
 

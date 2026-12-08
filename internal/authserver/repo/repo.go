@@ -662,9 +662,14 @@ func (r *Repo) GetGrantApp(ctx context.Context, grantID vo.Id) (model.GrantApp, 
 		return model.GrantApp{}, err
 	}
 	out := model.GrantApp{ClientID: clientID, IsGlobal: row.IsGlobal}
+	var manifest []byte
 	if row.AppOrigin != nil {
 		out.AppOrigin = *row.AppOrigin
+		if row.AppManifest != nil {
+			manifest = []byte(*row.AppManifest)
+		}
 	}
+	out.Name = model.AppActivityName(row.Name, manifest)
 	return out, nil
 }
 

@@ -49,6 +49,10 @@ func RouteAction(method, path string) activity.Action {
 	if r := AppAccessRoutes[method+" "+path]; r.Access == AppAllowed {
 		return activity.Action{Subject: r.Subject, Verb: r.Verb, Kind: r.Kind}
 	}
+	return genericAction(method)
+}
+
+func genericAction(method string) activity.Action {
 	if method == http.MethodGet {
 		return activity.Generic(activity.KindRead)
 	}

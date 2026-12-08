@@ -56,6 +56,8 @@ type Principal struct {
 	// decorator; AppOrigin is "" when the client is not embeddable.
 	ClientID  *vo.Id
 	AppOrigin string
+	// AppName is the grant's app name for the activity log (model.AppActivityName).
+	AppName string
 }
 
 // AccessToken is one opaque bearer credential. Only the sha256 hash of the

@@ -42,6 +42,8 @@ func (w *logResponseWriter) Write(b []byte) (int, error) {
 	return w.ResponseWriter.Write(b)
 }
 
+func (w *logResponseWriter) Status() int { return w.status }
+
 // Flush forwards to the underlying writer when it supports flushing.
 func (w *logResponseWriter) Flush() {
 	if f, ok := w.ResponseWriter.(http.Flusher); ok {

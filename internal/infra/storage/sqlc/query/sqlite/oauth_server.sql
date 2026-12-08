@@ -193,7 +193,7 @@ LIMIT 1;
 SELECT COUNT(*) FROM oauth_clients WHERE owner_user_id = ? AND is_global = false AND app_origin IS NOT NULL;
 
 -- name: GetOAuthGrantApp :one
-SELECT c.id, c.app_origin, c.is_global
+SELECT c.id, c.app_origin, c.is_global, c.name, c.app_manifest
 FROM oauth_grants g
 JOIN oauth_clients c ON c.id = g.client_id
 WHERE g.id = ?;

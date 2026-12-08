@@ -9,10 +9,10 @@ import (
 	"github.com/econumo/econumo/internal/web/middleware"
 )
 
-// GrantAppResolver resolves an OAuth grant to its client and the client's app
-// origin ("" when the client is not embeddable).
+// GrantAppResolver resolves an OAuth grant to its client, the client's app
+// origin ("" when the client is not embeddable) and its app name.
 type GrantAppResolver interface {
-	GrantApp(ctx context.Context, grantID vo.Id) (clientID vo.Id, appOrigin string, err error)
+	GrantApp(ctx context.Context, grantID vo.Id) (model.GrantApp, error)
 }
 
 // oauthScopeGate stops admitting already-issued read and write tokens once the
@@ -56,14 +56,14 @@ func (g *oauthScopeGate) Authenticate(ctx context.Context, token string) (model.
 	}
 	// A principal left unresolved would skip the app's Origin check, so any
 	// failure refuses the token.
-	clientID, origin, err := g.apps.GrantApp(ctx, *p.GrantID)
+	app, err := g.apps.GrantApp(ctx, *p.GrantID)
 	if err != nil {
 		if _, ok := errs.AsNotFound(err); ok {
 			return model.Principal{}, errs.NewUnauthorized("Invalid access token")
 		}
 		return model.Principal{}, err
 	}
-	p.ClientID, p.AppOrigin = &clientID, origin
+	p.ClientID, p.AppOrigin, p.AppName = &app.ClientID, app.AppOrigin, app.Name
 	return p, nil
 }
 

@@ -20,6 +20,7 @@ type scopedAuthn struct {
 	grantID   *vo.Id
 	clientID  *vo.Id
 	appOrigin string
+	appName   string
 }
 
 func (a scopedAuthn) Authenticate(context.Context, string) (model.Principal, error) {
@@ -33,7 +34,7 @@ func (a scopedAuthn) Authenticate(context.Context, string) (model.Principal, err
 	}
 	return model.Principal{
 		UserID: id, TokenID: id, Level: level, Scope: a.scope,
-		GrantID: a.grantID, ClientID: a.clientID, AppOrigin: a.appOrigin,
+		GrantID: a.grantID, ClientID: a.clientID, AppOrigin: a.appOrigin, AppName: a.appName,
 	}, nil
 }
 

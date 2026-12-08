@@ -2,7 +2,7 @@
 // API. Each middleware is a plain func(http.Handler) http.Handler (stdlib only
 // — no router dependency). The chain order (outer -> inner) is:
 //
-//	requestid -> accesslog -> recover -> cors -> timezone -> language -> [auth]
+//	requestid -> accesslog -> activity -> recover -> cors -> timezone -> language -> [auth]
 //
 // The router wraps the whole tree, SPA included, in SecurityHeaders and then
 // Compress, outside every per-group chain.
@@ -24,6 +24,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/econumo/econumo/internal/shared/activity"
 	"github.com/econumo/econumo/internal/shared/reqctx"
 	"github.com/econumo/econumo/internal/web/httpx"
 )
@@ -115,6 +116,7 @@ func Recover(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {
 			if rec := recover(); rec != nil {
+				activity.FromContext(r.Context()).MarkPanic()
 				stack := debug.Stack()
 				slog.Error("panic recovered",
 					"request_id", RequestIDFromCtx(r.Context()),

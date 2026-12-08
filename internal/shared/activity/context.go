@@ -213,8 +213,12 @@ func (c *Call) Resource() (Subject, string) {
 }
 
 // ReportResource names the thing the operation touched. Call it only after
-// the access check passed and the write committed.
+// the access check passed and the write committed. A report with an unknown
+// type or no id is dropped: only codes from the closed set are ever stored.
 func ReportResource(ctx context.Context, typ Subject, id vo.Id) {
+	if !typ.Valid() || id.IsZero() {
+		return
+	}
 	if c := callFrom(ctx); c != nil {
 		c.mu.Lock()
 		defer c.mu.Unlock()
@@ -228,7 +232,12 @@ func ReportResource(ctx context.Context, typ Subject, id vo.Id) {
 	}
 }
 
+// SetVerb overrides the action's verb at run time; a verb outside the closed
+// set is dropped.
 func SetVerb(ctx context.Context, v Verb) {
+	if !v.Valid() {
+		return
+	}
 	if c := callFrom(ctx); c != nil {
 		c.mu.Lock()
 		defer c.mu.Unlock()

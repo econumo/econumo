@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/activity"
 	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/reqctx"
 	"github.com/econumo/econumo/internal/shared/vo"
@@ -203,6 +204,12 @@ func AuthWith(authn TokenAuthenticator, opts AuthOptions) Middleware {
 			if p.GrantID != nil {
 				reqctx.AddLogAttr(r.Context(), "grant_id", p.GrantID.String())
 			}
+			entry := activity.FromContext(r.Context())
+			if p.GrantID != nil && p.ClientID != nil {
+				entry.Attribute(activity.Attribution{
+					UserID: p.UserID, ClientID: *p.ClientID, GrantID: *p.GrantID, AppName: p.AppName,
+				}, nil)
+			}
 			// Allowlist, not a denylist: full anywhere; ingest only under
 			// IngestPathPrefix; mcp only on /mcp while OAuth is enabled; read only on
 			// GET of ReadScopePaths; an app's read or write token on the launcher;
@@ -259,6 +266,7 @@ func AuthWith(authn TokenAuthenticator, opts AuthOptions) Middleware {
 				ctx = context.WithValue(ctx, ctxKeyClientID, *p.ClientID)
 			}
 			r = r.WithContext(ctx)
+			entry.Admit()
 			if store, key, ok := idempotencyGuard(authn, r, p.Scope); ok {
 				serveIdempotent(w, r, next, store, userID, key)
 				return

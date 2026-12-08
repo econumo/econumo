@@ -23,7 +23,8 @@
 //
 // The auth middleware itself is built in the user module and is applied by
 // the API registration func to the authenticated sub-group — the router only
-// supplies the global chain (requestid -> recover -> cors -> timezone -> language).
+// supplies the global chain (requestid -> accesslog -> activity -> recover ->
+// cors -> timezone -> language).
 package router
 
 import (
@@ -32,6 +33,7 @@ import (
 	"strings"
 
 	"github.com/econumo/econumo/internal/config"
+	"github.com/econumo/econumo/internal/shared/activity"
 	"github.com/econumo/econumo/internal/web/middleware"
 	"github.com/econumo/econumo/internal/web/spa"
 	"github.com/econumo/econumo/web"
@@ -139,6 +141,10 @@ type Deps struct {
 	// of a configured ECONUMO_CORS_ALLOW_ORIGIN entry on /api/v1/. Nil = none.
 	AppOrigins middleware.OriginSet
 
+	// Activity receives the finished activity events of OAuth requests. Nil =
+	// nothing is recorded.
+	Activity activity.Sink
+
 	// InstanceID is the per-deployment digest merged into the served
 	// econumo-config.js as INSTANCE_ID (instance.ID, resolved by the
 	// composition root against the migrated database). Empty (an unmigrated
@@ -153,13 +159,16 @@ func New(deps Deps) http.Handler {
 
 	// Global middleware chain applied to the server-side route groups
 	// (internal + API). Order is outer -> inner: requestid -> accesslog ->
-	// recover -> cors -> timezone -> language. (auth is added per-group inside
-	// RegisterAPI by the user module — see package doc.) AccessLog sits inside
-	// RequestID (so the request_id is in context) and outside Recover (so it
-	// observes the 500 that Recover writes for a panic).
+	// activity -> recover -> cors -> timezone -> language. (auth is added
+	// per-group inside RegisterAPI by the user module — see package doc.)
+	// AccessLog sits inside RequestID (so the request_id is in context) and
+	// outside Recover (so it observes the 500 that Recover writes for a panic);
+	// Activity sits between them for the same reason and reads the status from
+	// AccessLog's writer.
 	global := middleware.Chain(
 		middleware.RequestID,
 		middleware.AccessLog,
+		middleware.Activity(deps.Activity),
 		middleware.Recover,
 		middleware.CORSWithApps(deps.Cfg.CORSAllowedOrigins, deps.AppOrigins),
 		middleware.Timezone,

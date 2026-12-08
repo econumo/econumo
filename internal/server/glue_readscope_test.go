@@ -99,13 +99,17 @@ func (a grantAuthenticator) Authenticate(context.Context, string) (model.Princip
 type fakeGrantApps struct {
 	client vo.Id
 	origin string
+	name   string
 	err    error
 	calls  int
 }
 
-func (f *fakeGrantApps) GrantApp(context.Context, vo.Id) (vo.Id, string, error) {
+func (f *fakeGrantApps) GrantApp(context.Context, vo.Id) (model.GrantApp, error) {
 	f.calls++
-	return f.client, f.origin, f.err
+	if f.err != nil {
+		return model.GrantApp{}, f.err
+	}
+	return model.GrantApp{ClientID: f.client, AppOrigin: f.origin, Name: f.name}, nil
 }
 
 func requireInvalidToken(t *testing.T, err error) {
@@ -133,10 +137,10 @@ func TestOAuthScopeGate_DropsWriteWhenDisabled(t *testing.T) {
 
 func TestOAuthScopeGate_ResolvesGrantApp(t *testing.T) {
 	grant := vo.NewId()
-	apps := &fakeGrantApps{client: vo.NewId(), origin: "https://notes.example.test"}
+	apps := &fakeGrantApps{client: vo.NewId(), origin: "https://notes.example.test", name: "Notes"}
 	for _, scope := range []model.TokenScope{model.TokenScopeWrite, model.TokenScopeRead, model.TokenScopeMCP} {
 		p, err := NewOAuthScopeGate(grantAuthenticator{scope: scope, grant: &grant}, true, apps).Authenticate(context.Background(), "t")
-		if err != nil || p.ClientID == nil || !p.ClientID.Equal(apps.client) || p.AppOrigin != apps.origin {
+		if err != nil || p.ClientID == nil || !p.ClientID.Equal(apps.client) || p.AppOrigin != apps.origin || p.AppName != "Notes" {
 			t.Fatalf("%s: %+v %v", scope, p, err)
 		}
 	}
@@ -160,7 +164,7 @@ func TestOAuthScopeGate_NoGrantNoLookup(t *testing.T) {
 	apps := &fakeGrantApps{err: errors.New("must not be called")}
 	for _, scope := range []model.TokenScope{model.TokenScopeFull, model.TokenScopeIngest, model.TokenScopeRead} {
 		p, err := NewOAuthScopeGate(grantAuthenticator{scope: scope}, true, apps).Authenticate(context.Background(), "t")
-		if err != nil || p.ClientID != nil || p.AppOrigin != "" {
+		if err != nil || p.ClientID != nil || p.AppOrigin != "" || p.AppName != "" {
 			t.Fatalf("%s: %+v %v", scope, p, err)
 		}
 	}

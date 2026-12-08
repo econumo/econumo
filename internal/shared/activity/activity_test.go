@@ -229,3 +229,35 @@ func TestReserveCall_FirstFree(t *testing.T) {
 		}
 	}
 }
+
+func TestSetVerb_InvalidDropped(t *testing.T) {
+	ctx, e := activity.With(context.Background())
+	activity.SetVerb(ctx, activity.VerbRemoved)
+	activity.SetVerb(ctx, activity.Verb("exploded"))
+	activity.SetVerb(ctx, "")
+	if e.Verb() != activity.VerbRemoved {
+		t.Fatalf("an invalid verb is dropped and keeps the earlier one, got %q", e.Verb())
+	}
+	callCtx, call := activity.WithCall(ctx, activity.Action{Subject: activity.SubjectCategory, Verb: activity.VerbArchived, Kind: activity.KindWrite})
+	activity.SetVerb(callCtx, activity.Verb("exploded"))
+	if call.Action().Verb != activity.VerbArchived {
+		t.Fatalf("an invalid verb never reaches a call, got %q", call.Action().Verb)
+	}
+}
+
+func TestReportResource_InvalidDropped(t *testing.T) {
+	ctx, e := activity.With(context.Background())
+	id := vo.NewId()
+	activity.ReportResource(ctx, activity.SubjectAccount, id)
+	activity.ReportResource(ctx, "", vo.NewId())
+	activity.ReportResource(ctx, activity.Subject("secret text"), vo.NewId())
+	activity.ReportResource(ctx, activity.SubjectAccount, vo.Id{})
+	if typ, got := e.Resource(); typ != activity.SubjectAccount || got != id.String() {
+		t.Fatalf("an invalid report is dropped without clearing, got %q %q", typ, got)
+	}
+	callCtx, call := activity.WithCall(ctx, activity.Generic(activity.KindWrite))
+	activity.ReportResource(callCtx, "", vo.NewId())
+	if typ, got := call.Resource(); typ != "" || got != "" {
+		t.Fatalf("an invalid report never reaches a call, got %q %q", typ, got)
+	}
+}

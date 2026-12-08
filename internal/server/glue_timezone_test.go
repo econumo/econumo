@@ -108,8 +108,8 @@ func TestTimezoneTrackingAuthenticator_ReadScopeWritesNothing(t *testing.T) {
 
 type stubGrantApp struct{}
 
-func (stubGrantApp) GrantApp(context.Context, vo.Id) (vo.Id, string, error) {
-	return vo.NewId(), "https://app.example.test", nil
+func (stubGrantApp) GrantApp(context.Context, vo.Id) (model.GrantApp, error) {
+	return model.GrantApp{ClientID: vo.NewId(), AppOrigin: "https://app.example.test"}, nil
 }
 
 func TestTimezoneTrackingAuthenticator_WriteScopeWritesNothing(t *testing.T) {
