@@ -683,32 +683,47 @@ func TestSendTestNotificationWhileOneIsInFlight(t *testing.T) {
 	h := newPushServer(t, nil)
 	token, device := h.pushTestDevice("in-flight")
 	started, release := make(chan struct{}), make(chan struct{})
-	var once sync.Once
+	var startOnce, releaseOnce sync.Once
+	unblock := func() { releaseOnce.Do(func() { close(release) }) }
+	t.Cleanup(unblock)
 	h.push.Result = func(webpush.Message) error {
-		once.Do(func() { close(started) })
+		startOnce.Do(func() { close(started) })
 		<-release
 		return nil
 	}
 	body := map[string]any{"provider": model.ProviderWebPush, "deviceId": device}
-	first := make(chan int, 1)
-	go func() {
-		status, _, _ := h.do("POST", sendTestPath, token, newKey(t), body)
-		first <- status
-	}()
-	<-started
-
 	raw, err := json.Marshal(body)
 	if err != nil {
 		t.Fatal(err)
 	}
-	req, err := http.NewRequest("POST", h.ts.URL+sendTestPath, strings.NewReader(string(raw)))
-	if err != nil {
-		t.Fatal(err)
+	send := func(key string) (*http.Response, error) {
+		req, err := http.NewRequest("POST", h.ts.URL+sendTestPath, strings.NewReader(string(raw)))
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Idempotency-Key", key)
+		return http.DefaultClient.Do(req)
 	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+token)
-	req.Header.Set("Idempotency-Key", newKey(t))
-	resp, err := http.DefaultClient.Do(req)
+	firstKey := newKey(t)
+	first := make(chan int, 1)
+	go func() {
+		resp, err := send(firstKey)
+		if err != nil {
+			first <- 0
+			return
+		}
+		resp.Body.Close()
+		first <- resp.StatusCode
+	}()
+	select {
+	case <-started:
+	case status := <-first:
+		t.Fatalf("first test never reached the push client: %d", status)
+	}
+
+	resp, err := send(newKey(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -717,7 +732,7 @@ func TestSendTestNotificationWhileOneIsInFlight(t *testing.T) {
 		t.Fatal(err)
 	}
 	resp.Body.Close()
-	close(release)
+	unblock()
 	if resp.StatusCode != http.StatusTooManyRequests || resp.Header.Get("Retry-After") != "5" ||
 		out["message"] != "Too many attempts. Try again later." || out["code"] != float64(http.StatusTooManyRequests) {
 		t.Fatalf("second: %d Retry-After %q %v", resp.StatusCode, resp.Header.Get("Retry-After"), out)

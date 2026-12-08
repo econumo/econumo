@@ -580,6 +580,9 @@ func TestSendTest_OneInFlightPerUser(t *testing.T) {
 	e.telegramDest(t, e.alice, aliceChat, tgBot.ID)
 	e.telegramDest(t, e.bob, bobChat, tgBot.ID)
 	started, release := make(chan struct{}), make(chan struct{})
+	var releaseOnce sync.Once
+	unblock := func() { releaseOnce.Do(func() { close(release) }) }
+	t.Cleanup(unblock)
 	e.svc.AddSenderForTest(fnSender{provider: model.ProviderWebPush, instance: webpush.SenderInstance(e.key),
 		send: func(context.Context, notification.Recipient, notification.Message) error {
 			close(started)
@@ -594,11 +597,15 @@ func TestSendTest_OneInFlightPerUser(t *testing.T) {
 		}
 		done <- err
 	}()
-	<-started
+	select {
+	case <-started:
+	case err := <-done:
+		t.Fatalf("first test never reached the sender: %v", err)
+	}
 	_, err := e.send(e.alice, model.ProviderTelegram, "")
 	requireTooMany(t, err, 5)
 	e.sent(t, e.bob, model.ProviderTelegram, "")
-	close(release)
+	unblock()
 	if err := <-done; err != nil {
 		t.Fatalf("first test: %v", err)
 	}
