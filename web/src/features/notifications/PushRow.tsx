@@ -151,7 +151,7 @@ export function PushRow() {
               </span>
             </div>
             <div className="flex shrink-0 items-center gap-1">
-              {d.state === 'active' && d.id !== device.pendingRemoval && !(own && device.pending) ? (
+              {d.state === 'active' && !own && d.id !== device.pendingRemoval ? (
                 <Button type="button" size="sm" variant="ghost" className={buttonClass} disabled={!testable || removing === d.id} onClick={() => test(d.id)}>
                   {t('notifications.settings.send_test')}
                 </Button>

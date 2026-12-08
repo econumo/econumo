@@ -14,7 +14,7 @@ export interface PushContext {
   token: string
 }
 
-export type TurnOnResult = 'on' | 'denied' | 'failed'
+export type TurnOnResult = 'on' | 'denied' | 'dismissed' | 'failed'
 
 export type PushChannelRead = { ok: true; channel: WebPushChannelDto | null } | { ok: false }
 
@@ -340,10 +340,10 @@ export async function turnOnPush(ctx: PushContext, permission: Promise<Notificat
   try {
     granted = await permission
   } catch {
-    return 'denied'
+    return 'dismissed'
   }
   if (granted !== 'granted') {
-    return 'denied'
+    return granted === 'denied' ? 'denied' : 'dismissed'
   }
   try {
     return await withLock(async (): Promise<TurnOnResult> => {

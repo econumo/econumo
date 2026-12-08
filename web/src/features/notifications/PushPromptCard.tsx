@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { useOnline } from '@/hooks/useOnline'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { isPushOffered, markPushOffered } from './push/store'
+import { pushSupport } from './push/support'
 import { useThisDevice } from './push/useThisDevice'
 import { usePushChannel } from './push/usePushChannel'
 
@@ -56,5 +57,7 @@ function Card() {
 export function PushPromptCard() {
   // read once: the flag is set by this very card's first render and must not hide it again
   const [offeredBefore] = useState(isPushOffered)
-  return offeredBefore ? null : <Card />
+  // the card reads the push channel from the server: skip it where it could never show
+  const [possible] = useState(() => pushSupport() === 'supported' && Notification.permission === 'default')
+  return offeredBefore || !possible ? null : <Card />
 }

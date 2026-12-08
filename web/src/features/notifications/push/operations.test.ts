@@ -313,9 +313,10 @@ describe('turnOnPush', () => {
     expect(state()).toEqual({ remembered: { deviceId: 'd1', endpointHash: await endpointHash('https://push.example/ep1') } })
   })
 
-  test('denied: nothing stored, nothing sent', async () => {
+  test('denied or dismissed: nothing stored, nothing sent', async () => {
     expect(await turnOnPush(ctx, Promise.resolve('denied'))).toBe('denied')
-    expect(await turnOnPush(ctx, Promise.reject(new Error('dismissed')))).toBe('denied')
+    expect(await turnOnPush(ctx, Promise.resolve('default'))).toBe('dismissed')
+    expect(await turnOnPush(ctx, Promise.reject(new Error('dismissed')))).toBe('dismissed')
     expect(pm.subscribed).toEqual([])
     expect(srv.adds).toEqual([])
     expect(state()).toEqual({})

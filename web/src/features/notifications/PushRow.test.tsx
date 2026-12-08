@@ -561,14 +561,24 @@ describe('PushPromptCard', () => {
   it.each([
     ['no webpush channel', () => { channel = null }],
     ['push off on the server', () => { channel!.available = false }],
-    ['permission not default', () => { permission = 'granted' }],
     ['worker check false', () => { vi.mocked(workerSupportsPush).mockResolvedValue(false) }],
-    ['unsupported', () => { vi.mocked(pushSupport).mockReturnValue('unsupported') }],
   ])('is hidden with %s and leaves the offered flag alone', async (_n, setup) => {
     setup()
     renderWith(<PushPromptCard />)
     await waitFor(() => expect(reads).toBe(1))
     await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryByText('Get warnings on this device')).toBeNull()
+    expect(localStorage.getItem('econumo.push.offered')).toBeNull()
+  })
+
+  it.each([
+    ['permission not default', () => { permission = 'granted' }],
+    ['unsupported', () => { vi.mocked(pushSupport).mockReturnValue('unsupported') }],
+  ])('is hidden with %s without reading the channel', async (_n, setup) => {
+    setup()
+    renderWith(<PushPromptCard />)
+    await new Promise((r) => setTimeout(r, 50))
+    expect(reads).toBe(0)
     expect(screen.queryByText('Get warnings on this device')).toBeNull()
     expect(localStorage.getItem('econumo.push.offered')).toBeNull()
   })
