@@ -64,13 +64,6 @@ function limitText(raw: string): string | null {
   return parseLimit(raw).text ?? null
 }
 
-/** the balance below which a warning comes: minus the limit, "−500 USD" */
-function thresholdText(limit: string, currencyCode: string | undefined): string {
-  const amount = moneyFormat(limit, null, { showCurrency: false, useNativePrecision: false })
-  const signed = cmp(limit, '0') === 0 ? amount : `\u2212${amount}`
-  return currencyCode ? `${signed} ${currencyCode}` : signed
-}
-
 const FIELD_IDS: Record<keyof FieldErrors, string> = {
   name: 'account-name',
   balance: 'account-balance',
@@ -203,29 +196,14 @@ export function AccountDialog() {
   }
   const takesLimit = kindsSupported && (kindOptions.find((k) => k.key === kind)?.limit ?? false)
   const limitBlank = limit.trim() === ''
-  // kinds with a limit field explain their rule under it
+  // kinds without a limit field explain their rule under Type
   const kindHint = kindsSupported && !takesLimit && (kind === 'none' || kind === 'savings') ? t('accounts.form.kind.hint_savings') : undefined
   // a limit as the account came with it is the server's own value, so it is neither checked nor
-  // sent: SQLite may read 99999999999.99999999 back as 100000000000, which the check would refuse
-  const limitUntouched = !isNew && kind === storedKind && limit === (storedLimit ?? '')
-  const typedLimit = limitBlank ? null : limitUntouched ? limit : limitText(limit)
-  // the hint names the real threshold while the field holds a valid amount
-  let limitHint: string
-  if (kind === 'credit_card') {
-    if (limitBlank) {
-      limitHint = t('accounts.form.limit.credit_hint')
-    } else if (typedLimit !== null) {
-      limitHint = t('accounts.form.limit.credit_hint_amount', { amount: thresholdText(typedLimit, currencyCode) })
-    } else {
-      limitHint = t('accounts.form.limit.credit_hint_set')
-    }
-  } else if (limitBlank) {
-    limitHint = t('accounts.form.limit.overdraft_hint_empty')
-  } else if (typedLimit !== null) {
-    limitHint = t('accounts.form.limit.overdraft_hint_amount', { amount: thresholdText(typedLimit, currencyCode) })
-  } else {
-    limitHint = t('accounts.form.limit.overdraft_hint')
-  }
+  // sent: SQLite may read 99999999999.99999999 back as 100000000000, which the check would refuse.
+  // Between two kinds that both take a limit the server carries the stored one over.
+  const storedTakesLimit = kindOptions.find((k) => k.key === storedKind)?.limit ?? false
+  const limitUntouched =
+    !isNew && limit === (storedLimit ?? '') && (kind === storedKind || (storedTakesLimit && takesLimit))
   const limitErrors = {
     invalid: t('accounts.form.limit.invalid'),
     decimals: t('accounts.form.limit.invalid_decimals'),
@@ -438,37 +416,34 @@ export function AccountDialog() {
         ) : null}
 
         {takesLimit ? (
-          <div className="flex flex-col gap-1">
-            <CardField
-              label={kind === 'credit_card' ? t('accounts.form.limit.credit_limit') : t('accounts.form.limit.overdraft')}
-              htmlFor="account-limit"
-              error={errors.limit}
-              errorId="account-limit-error"
-            >
-              <div className="flex items-center gap-2">
-                <Input
-                  id="account-limit"
-                  className={cn(cardFieldControlClass, 'min-w-0 flex-1')}
-                  inputMode="decimal"
-                  autoComplete="off"
-                  placeholder={t('accounts.form.limit.placeholder')}
-                  aria-describedby={errors.limit ? 'account-limit-error' : 'account-limit-hint'}
-                  aria-invalid={errors.limit ? true : undefined}
-                  value={limit}
-                  onChange={(e) => {
-                    clearError('limit')
-                    setLimit(e.target.value)
-                  }}
-                />
-                {currencyCode ? <span className="shrink-0 text-sm text-muted-foreground">{currencyCode}</span> : null}
-              </div>
-            </CardField>
-            {errors.limit ? null : (
-              <p id="account-limit-hint" className="px-1 text-xs text-muted-foreground">
-                {limitHint}
-              </p>
-            )}
-          </div>
+          <CardField
+            label={kind === 'credit_card' ? t('accounts.form.limit.credit_limit') : t('accounts.form.limit.overdraft')}
+            htmlFor="account-limit"
+            error={errors.limit}
+            errorId="account-limit-error"
+          >
+            <div className="flex items-center gap-2">
+              <Input
+                id="account-limit"
+                className={cn(cardFieldControlClass, 'min-w-0 flex-1')}
+                inputMode="decimal"
+                autoComplete="off"
+                placeholder={t('accounts.form.limit.placeholder')}
+                aria-describedby={[errors.limit ? 'account-limit-error' : '', currencyCode ? 'account-limit-currency' : ''].filter(Boolean).join(' ') || undefined}
+                aria-invalid={errors.limit ? true : undefined}
+                value={limit}
+                onChange={(e) => {
+                  clearError('limit')
+                  setLimit(e.target.value)
+                }}
+              />
+              {currencyCode ? (
+                <span id="account-limit-currency" className="shrink-0 text-sm text-muted-foreground">
+                  {currencyCode}
+                </span>
+              ) : null}
+            </div>
+          </CardField>
         ) : null}
 
         {canShare && liveAccount ? (

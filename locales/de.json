@@ -193,12 +193,6 @@
         "overdraft": "Dispolimit",
         "credit_limit": "Kreditrahmen",
         "placeholder": "Optional",
-        "credit_hint": "Ohne Kreditrahmen gibt es für diese Karte keine Warnungen bei niedrigem Kontostand.",
-        "credit_hint_set": "Sie werden gewarnt, wenn der Kontostand nach anstehenden Zahlungen über diesen Kreditrahmen hinaus ginge.",
-        "overdraft_hint": "Sie werden gewarnt, wenn der Kontostand nach anstehenden Zahlungen unter minus diesem Betrag läge. Lassen Sie das Feld leer, um 0 zu verwenden.",
-        "overdraft_hint_amount": "Sie werden gewarnt, wenn der Kontostand nach anstehenden Zahlungen unter {amount} läge.",
-        "overdraft_hint_empty": "Sie werden gewarnt, wenn der Kontostand nach anstehenden Zahlungen unter 0 läge. Geben Sie ein Limit ein, wenn Ihre Bank Ihnen erlaubt, ins Minus zu gehen.",
-        "credit_hint_amount": "Sie werden gewarnt, wenn der Kontostand nach anstehenden Zahlungen unter {amount} läge. Leeren Sie das Feld, um die Warnungen für diese Karte auszuschalten.",
         "invalid": "Geben Sie eine Zahl von null oder mehr ein, z. B. 2000.",
         "invalid_decimals": "Verwenden Sie höchstens 8 Nachkommastellen.",
         "invalid_too_large": "Geben Sie einen Betrag unter 100.000.000.000 ein."
