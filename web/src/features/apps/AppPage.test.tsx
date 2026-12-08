@@ -7,9 +7,14 @@ import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios'
 import { approveApp, getAppList, installApp, issueAppCode } from '@/api/apps'
 import type { AppDto, IssueAppCodeResultDto } from '@/api/dto/apps'
 import { queryKeys, TEN_MINUTES } from '@/app/queryKeys'
+import { writeConfig } from '@/features/appLock/config'
+import { initAppLock, resetAppLockForTests, unlock } from '@/features/appLock/lockStore'
+import { testConfig } from '@/features/appLock/testUtils'
 import { resetNavTracking } from '@/lib/navigation'
 import { removeToken, setToken } from '@/lib/storage'
 import { AppPage } from './AppPage'
+import { APPS_REFETCH_MS } from './queries'
+import { installAppsSessionListener, uninstallAppsSessionListenerForTests } from './session'
 
 vi.mock('@/api/apps')
 vi.mock('@/api/user', () => ({ getUserData: () => new Promise(() => {}), getBillingAccess: () => new Promise(() => {}) }))
@@ -526,4 +531,87 @@ test('desktop has no Back button', async () => {
   renderPage()
   await findFrame()
   expect(screen.queryByRole('button', { name: 'back' })).not.toBeInTheDocument()
+})
+
+describe('a session change in another tab', () => {
+  const NOTICE = 'You signed in or out in another tab.'
+
+  function switchSessionInOtherTab(): void {
+    localStorage.setItem('token', 't2')
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: 'token', oldValue: 't1', newValue: 't2', storageArea: localStorage }))
+    })
+  }
+
+  async function passRefetchInterval(): Promise<void> {
+    await act(() => vi.advanceTimersByTimeAsync(APPS_REFETCH_MS + 1_000))
+  }
+
+  function expectFinalNotice(): void {
+    expect(screen.getByText(NOTICE)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument()
+    expect(frameEl()).toBeNull()
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(issueAppCode).not.toHaveBeenCalled()
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+  })
+
+  afterEach(() => {
+    uninstallAppsSessionListenerForTests()
+    resetAppLockForTests()
+    vi.useRealTimers()
+  })
+
+  test('with the app lock configured, the lock reloads the tab and the page shows nothing meanwhile', async () => {
+    const reload = vi.fn()
+    resetAppLockForTests({ reload })
+    writeConfig(testConfig({ userId: 'u1' }))
+    const client = makeClient()
+    installAppsSessionListener(client)
+    initAppLock()
+    unlock()
+    renderPage(undefined, client)
+    await readyFrame()
+    switchSessionInOtherTab()
+    expect(reload).toHaveBeenCalledOnce()
+    expect(frameEl()).toBeNull()
+    expect(screen.queryByText(NOTICE)).toBeNull()
+    await passRefetchInterval()
+    expect(frameEl()).toBeNull()
+    expect(screen.queryByText(NOTICE)).toBeNull()
+    expect(issueAppCode).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    ['opened with a cached list', true],
+    ['opened directly', false],
+  ])('the notice stays after the refetch interval and no frame comes back (%s)', async (_name, cached) => {
+    const client = makeClient()
+    if (cached) {
+      client.setQueryData(queryKeys.apps, [app])
+    }
+    installAppsSessionListener(client)
+    renderPage(`/apps/${ID}`, client)
+    await readyFrame()
+    switchSessionInOtherTab()
+    expect(screen.getByText(NOTICE)).toBeInTheDocument()
+    await passRefetchInterval()
+    await passRefetchInterval()
+    expectFinalNotice()
+  })
+
+  test('from the approval screen, the notice replaces it and stays', async () => {
+    vi.mocked(getAppList).mockResolvedValue([{ ...app, isApproved: false }])
+    const client = makeClient()
+    installAppsSessionListener(client)
+    renderPage(`/apps/${ID}`, client)
+    expect(await screen.findByRole('button', { name: 'Allow' })).toBeInTheDocument()
+    switchSessionInOtherTab()
+    await passRefetchInterval()
+    expect(screen.queryByRole('button', { name: 'Allow' })).toBeNull()
+    expectFinalNotice()
+  })
 })

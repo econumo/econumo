@@ -26,7 +26,7 @@ function AppSettingsView({ appId }: { appId: string }): JSX.Element {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const view = useAppView(appId)
-  const app = view.available ? view.app : undefined
+  const app = view.available && !view.sessionChanged ? view.app : undefined
   // Owned here, not by the header: the refetch the uninstall waits for drops
   // the app from the list and unmounts the header before the mutation settles.
   const uninstall = useAppUninstall()

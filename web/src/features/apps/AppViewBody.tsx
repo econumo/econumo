@@ -32,6 +32,16 @@ export function AppViewBody({ view, surface, path, onAppRoute, onNotNow, offline
     install.mutate({ id })
   }
 
+  if (view.reloading) {
+    return null
+  }
+  if (view.sessionChanged) {
+    return (
+      <AppNotice text={t('apps.frame.sessionChanged')}>
+        <Button variant="outline" onClick={() => window.location.reload()}>{t('apps.frame.reload')}</Button>
+      </AppNotice>
+    )
+  }
   if (!available) {
     return <AppNotice text={t('apps.page.unavailable')} />
   }

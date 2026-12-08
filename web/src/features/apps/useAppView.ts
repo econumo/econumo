@@ -1,12 +1,15 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { useIsRestoring, useQueryClient, type QueryClient, type UseQueryResult } from '@tanstack/react-query'
 import type { AppDto } from '@/api/dto/apps'
 import { queryKeys } from '@/app/queryKeys'
 import { appsAvailable } from '@/lib/config'
-import { getToken } from '@/lib/storage'
+import { onBeforeAppLockReload } from '@/features/appLock/lockStore'
+import { getSessionUserId, getToken } from '@/lib/storage'
 import type { AppFrameHostProps } from './AppFrameHost'
 import type { AppSurface } from './protocol'
 import { useApp } from './queries'
+import { useSessionSnapshot } from './sessionSnapshot'
 
 type PageRefusal = Parameters<AppFrameHostProps['onRefusal']>[0]
 
@@ -25,6 +28,11 @@ export interface AppView {
   app: AppDto | undefined
   available: boolean
   fresh: boolean
+  // Another tab changed who is signed in since this view mounted; only a
+  // reload or leaving the page ends it.
+  sessionChanged: boolean
+  // The app lock reloads the tab after a session change; nothing shows meanwhile.
+  reloading: boolean
   listError: boolean
   listFetching: boolean
   forcedApproval: boolean
@@ -42,7 +50,21 @@ export function useAppView(appId: string): AppView {
   const queryClient = useQueryClient()
   const restoring = useIsRestoring()
   const { query, app } = useApp(appId, { fresh: true })
-  const [mounted] = useState(() => ({ at: Date.now(), dataCount: listCounts(queryClient).data }))
+  const [mounted] = useState(() => ({
+    at: Date.now(),
+    dataCount: listCounts(queryClient).data,
+    token: getToken(),
+    userId: getSessionUserId(),
+  }))
+  const session = useSessionSnapshot()
+  const [sessionChanged, setSessionChanged] = useState(false)
+  const differs = session.token !== mounted.token
+    || (session.userId !== null && mounted.userId !== null && session.userId !== mounted.userId)
+  if (differs && !sessionChanged) {
+    setSessionChanged(true)
+  }
+  const [reloading, setReloading] = useState(false)
+  useEffect(() => onBeforeAppLockReload(() => flushSync(() => setReloading(true))), [])
   const [forcedApproval, setForcedApproval] = useState(false)
   const [gone, setGone] = useState<ListCounts | null>(null)
 
@@ -62,6 +84,8 @@ export function useAppView(appId: string): AppView {
     app,
     available: appsAvailable(),
     fresh,
+    sessionChanged: sessionChanged || differs,
+    reloading,
     listError: isError,
     listFetching: isFetching,
     forcedApproval,

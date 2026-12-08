@@ -11,6 +11,8 @@ import { METRICS, trackEvent } from '@/lib/metrics'
 import { resetNavTracking } from '@/lib/navigation'
 import { removeToken, setToken } from '@/lib/storage'
 import { AppSettingsPage } from './AppSettingsPage'
+import { APPS_REFETCH_MS } from './queries'
+import { installAppsSessionListener, uninstallAppsSessionListenerForTests } from './session'
 
 vi.mock('@/api/apps')
 vi.mock('@/api/user', () => ({ getUserData: () => new Promise(() => {}), getBillingAccess: () => new Promise(() => {}) }))
@@ -313,4 +315,71 @@ test('the settings frame is not capped to the settings column', async () => {
   renderPage()
   const iframe = await findFrame()
   expect(iframe.closest('.lg\\:max-w-xl')).toBeNull()
+})
+
+describe('a session change in another tab', () => {
+  const NOTICE = 'You signed in or out in another tab.'
+
+  function switchSessionInOtherTab(): void {
+    localStorage.setItem('token', 't2')
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: 'token', oldValue: 't1', newValue: 't2', storageArea: localStorage }))
+    })
+  }
+
+  async function passRefetchInterval(): Promise<void> {
+    await act(() => vi.advanceTimersByTimeAsync(APPS_REFETCH_MS + 1_000))
+  }
+
+  function expectFinalNotice(): void {
+    expect(screen.getByText(NOTICE)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument()
+    expect(frameEl()).toBeNull()
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Uninstall' })).toBeNull()
+    expect(issueAppCode).not.toHaveBeenCalled()
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+  })
+
+  afterEach(() => {
+    uninstallAppsSessionListenerForTests()
+    vi.useRealTimers()
+  })
+
+  test.each([
+    ['opened with a cached list', true],
+    ['opened directly', false],
+  ])('the notice stays after the refetch interval and no frame comes back (%s)', async (_name, cached) => {
+    const client = makeClient()
+    if (cached) {
+      client.setQueryData(queryKeys.apps, [app])
+    }
+    installAppsSessionListener(client)
+    renderPage(client)
+    const iframe = await findFrame()
+    vi.spyOn(iframe.contentWindow!, 'postMessage').mockImplementation(() => {})
+    act(() => {
+      window.dispatchEvent(new MessageEvent('message', { data: { econumo: 1, type: 'ready' }, origin: 'https://app.test', source: iframe.contentWindow }))
+    })
+    switchSessionInOtherTab()
+    expect(screen.getByText(NOTICE)).toBeInTheDocument()
+    await passRefetchInterval()
+    await passRefetchInterval()
+    expectFinalNotice()
+  })
+
+  test('from the approval screen, the notice replaces it and stays', async () => {
+    vi.mocked(getAppList).mockResolvedValue([{ ...app, isApproved: false }])
+    const client = makeClient()
+    installAppsSessionListener(client)
+    renderPage(client)
+    expect(await screen.findByRole('button', { name: 'Allow' })).toBeInTheDocument()
+    switchSessionInOtherTab()
+    await passRefetchInterval()
+    expect(screen.queryByRole('button', { name: 'Allow' })).toBeNull()
+    expectFinalNotice()
+  })
 })

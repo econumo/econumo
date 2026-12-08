@@ -21,7 +21,7 @@ function AppPageView({ appId }: { appId: string }): JSX.Element {
   const launcherList = useLauncherListPath()
   const [searchParams, setSearchParams] = useSearchParams()
   const view = useAppView(appId)
-  const { app, available } = view
+  const { app, available, sessionChanged } = view
 
   const p = readAppPath(searchParams)
   const dropP = p === null && searchParams.has('p')
@@ -35,7 +35,7 @@ function AppPageView({ appId }: { appId: string }): JSX.Element {
     void (previousPathname() !== null ? navigate(-1) : navigate(launcherList))
   }
 
-  const headerApp = available ? (app ?? null) : null
+  const headerApp = available && !sessionChanged ? (app ?? null) : null
   return (
     <div className={cn('flex h-full flex-col', isCompact && 'pb-[env(safe-area-inset-bottom)]')}>
       <AppHeader app={headerApp} showSettings={headerApp !== null && app?.isInstalled === true} />
