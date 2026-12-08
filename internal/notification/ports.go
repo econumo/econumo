@@ -35,9 +35,11 @@ type AccountFacts interface {
 }
 
 type WatchedAccount struct {
-	ID         vo.Id
-	Name       string
-	CurrencyID vo.Id
+	ID            vo.Id
+	Name          string
+	CurrencyID    vo.Id
+	Kind          model.AccountKind
+	NegativeLimit *vo.DecimalNumber
 }
 
 type NameKind string

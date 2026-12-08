@@ -7,6 +7,7 @@ import type { Id } from '@/api/types'
 import type { TransactionDto } from '@/api/dto/transaction'
 import { queryKeys, TEN_MINUTES } from '@/app/queryKeys'
 import { useLocalDay } from '@/hooks/useLocalDay'
+import { cmp } from '@/lib/decimal'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { applyMove } from '@/lib/ordering'
 import { isPendingForMe } from '@/features/connections/shared'
@@ -129,15 +130,39 @@ export function useAccountItemEffects() {
   }
 }
 
+type KindFields = Pick<accountApi.CreateAccountForm, 'kind' | 'negativeLimit'>
+
+// Fired only when the server stored what was sent: a limit it echoes as "2000"
+// for a typed "2000.00" is the same limit.
+function trackKindSet(sent: KindFields, item: AccountDto): void {
+  const sentKind = 'kind' in sent
+  const sentLimit = 'negativeLimit' in sent
+  if (!sentKind && !sentLimit) {
+    return
+  }
+  if (sentKind && item.kind !== sent.kind) {
+    return
+  }
+  if (sentLimit) {
+    const want = sent.negativeLimit ?? null
+    const got = item.negativeLimit ?? null
+    if ((want === null) !== (got === null) || (want !== null && got !== null && cmp(want, got) !== 0)) {
+      return
+    }
+  }
+  trackEvent(METRICS.ACCOUNT_KIND_SET, { kind: item.kind ?? '' })
+}
+
 export function useCreateAccount() {
   const queryClient = useQueryClient()
   const applyItem = useAccountItemEffects()
   return useMutation({
     mutationFn: (form: accountApi.CreateAccountForm) => accountApi.createAccount(form),
-    onSuccess: (result) => {
+    onSuccess: (result, form) => {
       applyItem(result, { checkFirstFolder: true })
       scheduleIconRefresh(queryClient, 'account', result.item.icon)
       trackEvent(METRICS.ACCOUNT_CREATE)
+      trackKindSet(form, result.item)
     },
   })
 }
@@ -146,9 +171,10 @@ export function useUpdateAccount() {
   const applyItem = useAccountItemEffects()
   return useMutation({
     mutationFn: accountApi.updateAccount,
-    onSuccess: (result) => {
+    onSuccess: (result, form) => {
       applyItem(result)
       trackEvent(METRICS.ACCOUNT_UPDATE)
+      trackKindSet(form, result.item)
     },
   })
 }

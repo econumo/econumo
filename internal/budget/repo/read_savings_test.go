@@ -27,10 +27,10 @@ func TestAccountsNetByMonth(t *testing.T) {
 	s1 := "aaaa2222-0000-0000-0000-00000000005a"
 	s2 := "aaaa2222-0000-0000-0000-00000000005b"
 	x := "aaaa2222-0000-0000-0000-0000000000c1"
-	f.Account(fixture.Account{ID: e2, UserID: userA, CurrencyID: usdID, Name: "E2", Type: 2})
+	f.Account(fixture.Account{ID: e2, UserID: userA, CurrencyID: usdID, Name: "E2"})
 	f.Account(fixture.Account{ID: s1, UserID: userA, CurrencyID: usdID, Name: "S1"})
 	f.Account(fixture.Account{ID: s2, UserID: userA, CurrencyID: eurID, Name: "S2"})
-	f.Account(fixture.Account{ID: x, UserID: userA, CurrencyID: usdID, Name: "X", Type: 2})
+	f.Account(fixture.Account{ID: x, UserID: userA, CurrencyID: usdID, Name: "X"})
 
 	// S1 March: +500 (in) -120 (out) = 380
 	f.Transaction(fixture.Transaction{ID: "7d000000-0000-0000-0000-000000000001", UserID: userA, AccountID: e1, AccountRecipientID: s1, Type: 2, Amount: "500.00", AmountRecipient: "500.00", SpentAt: "2026-03-10 00:00:00"})

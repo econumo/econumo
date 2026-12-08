@@ -31,8 +31,8 @@ func newAccessRepo(t *testing.T) (*accountrepo.AccessRepo, *dbtest.DB, *fixture.
 	f := fixture.New(t, db)
 	f.User(fixture.User{ID: accessUserA, Name: "u"})
 	f.User(fixture.User{ID: accessUserB, Name: "u"})
-	f.Account(fixture.Account{ID: accessAcctA, UserID: accessUserA, CurrencyID: accessUsdID, Name: "A", Type: 2, Icon: "x"})
-	f.Account(fixture.Account{ID: accessAcctB, UserID: accessUserB, CurrencyID: accessUsdID, Name: "B", Type: 2, Icon: "x"})
+	f.Account(fixture.Account{ID: accessAcctA, UserID: accessUserA, CurrencyID: accessUsdID, Name: "A", Icon: "x"})
+	f.Account(fixture.Account{ID: accessAcctB, UserID: accessUserB, CurrencyID: accessUsdID, Name: "B", Icon: "x"})
 	return accountrepo.NewAccessRepo(db.Engine, db.TX), db, f
 }
 
@@ -183,7 +183,7 @@ func TestAccessRepo_ListPendingReceived_Ordering(t *testing.T) {
 	repo, _, f := newAccessRepo(t)
 	ctx := context.Background()
 
-	f.Account(fixture.Account{ID: accessAcctC, UserID: accessUserA, CurrencyID: accessUsdID, Name: "C", Type: 2, Icon: "x"})
+	f.Account(fixture.Account{ID: accessAcctC, UserID: accessUserA, CurrencyID: accessUsdID, Name: "C", Icon: "x"})
 
 	// Grant on acctA (lexicographically LARGER id) created first.
 	first := model.NewAccountAccess(vo.MustParseId(accessAcctA), vo.MustParseId(accessUserB), model.RoleUser, accessFixedTime)

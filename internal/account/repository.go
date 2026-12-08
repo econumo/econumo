@@ -40,7 +40,11 @@ type AccountStore interface {
 	// new account's position when no options rows exist).
 	CountAvailable(ctx context.Context, userID vo.Id) (int, error)
 
+	// Save upserts the account; kind and limit are written only on insert.
 	Save(ctx context.Context, a *model.Account) error
+
+	// SaveKind writes the account's kind and limit (and updated_at).
+	SaveKind(ctx context.Context, a *model.Account) error
 
 	// SaveCorrection inserts a balance-correction transaction (type income/expense
 	// by sign; amount is the absolute value).

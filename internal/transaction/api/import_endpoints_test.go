@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"bytes"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"mime/multipart"
@@ -124,9 +125,13 @@ func TestImport_NewAccount_PrefersOwnCustomCurrencyOverGlobalCode(t *testing.T) 
 		t.Fatalf("imported=%d want 1; errors=%v", res.Imported, res.Errors)
 	}
 
-	var currencyID string
-	if err := h.db.QueryRow("SELECT currency_id FROM accounts WHERE user_id = ? AND name = ?", seedUserID, "Savings").Scan(&currencyID); err != nil {
+	var currencyID, kind string
+	var limit sql.NullString
+	if err := h.db.QueryRow("SELECT currency_id, kind, negative_limit FROM accounts WHERE user_id = ? AND name = ?", seedUserID, "Savings").Scan(&currencyID, &kind, &limit); err != nil {
 		t.Fatalf("query new account currency: %v", err)
+	}
+	if kind != "none" || limit.Valid {
+		t.Fatalf("new account kind = %q, limit = %v, want none with no limit", kind, limit)
 	}
 	if currencyID != ownUSD {
 		t.Fatalf("new account currency = %q, want own custom USD %q (not the global one)", currencyID, ownUSD)

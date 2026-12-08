@@ -2,19 +2,19 @@
 -- the sqlite variant for documentation.
 
 -- name: GetAccountByID :one
-SELECT id, currency_id, user_id, name, type, icon, is_deleted, created_at, updated_at, transactions_revision
+SELECT id, currency_id, user_id, name, type, icon, is_deleted, created_at, updated_at, transactions_revision, kind, negative_limit
 FROM accounts
 WHERE id = $1;
 
 -- name: ListDeletedAccounts :many
-SELECT id, currency_id, user_id, name, type, icon, is_deleted, created_at, updated_at, transactions_revision
+SELECT id, currency_id, user_id, name, type, icon, is_deleted, created_at, updated_at, transactions_revision, kind, negative_limit
 FROM accounts WHERE is_deleted = TRUE ORDER BY id;
 
 -- name: ListAvailableAccounts :many
 -- Available accounts: own OR ACCEPTED shared via accounts_access, not deleted
 -- (see the sqlite variant, incl. the pending-grant and ORDER BY rationale). $1
 -- is reused for both sides so the param stays single.
-SELECT DISTINCT a.id, a.currency_id, a.user_id, a.name, a.type, a.icon, a.is_deleted, a.created_at, a.updated_at, a.transactions_revision
+SELECT DISTINCT a.id, a.currency_id, a.user_id, a.name, a.type, a.icon, a.is_deleted, a.created_at, a.updated_at, a.transactions_revision, a.kind, a.negative_limit
 FROM accounts a
 LEFT JOIN accounts_access aa ON aa.account_id = a.id
 WHERE a.is_deleted = false AND (a.user_id = $1 OR (aa.user_id = $1 AND aa.is_accepted = true))
@@ -32,15 +32,20 @@ SELECT COUNT(*) FROM (
 SELECT transactions_revision FROM accounts WHERE id = $1;
 
 -- name: UpsertAccount :exec
-INSERT INTO accounts (id, currency_id, user_id, name, type, icon, is_deleted, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+-- type is retired and always 0. kind and negative_limit are written here only
+-- on insert: UpdateAccountKind is their one later write, so a copy of the
+-- account loaded before a kind change cannot bring the old kind back.
+INSERT INTO accounts (id, currency_id, user_id, name, type, icon, is_deleted, created_at, updated_at, kind, negative_limit)
+VALUES ($1, $2, $3, $4, 0, $5, $6, $7, $8, $9, $10)
 ON CONFLICT (id) DO UPDATE SET
     currency_id = excluded.currency_id,
     name        = excluded.name,
-    type        = excluded.type,
     icon        = excluded.icon,
     is_deleted  = excluded.is_deleted,
     updated_at  = excluded.updated_at;
+
+-- name: UpdateAccountKind :exec
+UPDATE accounts SET kind = $1, negative_limit = $2, updated_at = $3 WHERE id = $4;
 
 -- name: GetAccountOption :one
 SELECT account_id, user_id, created_at, updated_at, sort_key
@@ -73,7 +78,7 @@ WHERE id = $3 AND user_id = $4 AND icon = $5 AND is_deleted = FALSE;
 -- The live accounts the user may write to (owned, or an accepted admin/user
 -- grant: the transaction feature's write-access rule) outside the user's
 -- hidden folders: the accounts low balance warnings watch for this user.
-SELECT a.id, a.currency_id, a.user_id, a.name, a.type, a.icon, a.is_deleted, a.created_at, a.updated_at, a.transactions_revision
+SELECT a.id, a.currency_id, a.user_id, a.name, a.type, a.icon, a.is_deleted, a.created_at, a.updated_at, a.transactions_revision, a.kind, a.negative_limit
 FROM accounts a
 WHERE a.is_deleted = false
   AND (a.user_id = $1 OR EXISTS (
