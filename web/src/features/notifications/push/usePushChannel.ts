@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { onlineManager } from '@tanstack/react-query'
 import { create } from 'zustand'
 import type { WebPushChannelDto } from '@/api/dto/notification'
 import { getToken } from '@/lib/storage'
@@ -17,6 +18,22 @@ let seq = 0
 // Only a newer success supersedes an answer: a newer read that fails must not throw away an older
 // one still in flight, or nothing is held until the next refresh.
 let applied = 0
+let inFlight = 0
+
+const RETRY_MS = 30_000
+
+function holdsCurrent(): boolean {
+  const held = useStore.getState().held
+  return !!held && held.token === getToken()
+}
+
+// Until one guarded read succeeds the push controls stay hidden, so a failed first read is retried
+// on reconnect and on a timer rather than left for the page's lifetime.
+function retryIfEmpty(): void {
+  if (inFlight === 0 && !holdsCurrent() && onlineManager.isOnline()) {
+    void refreshPushChannel()
+  }
+}
 
 export async function refreshPushChannel(): Promise<void> {
   const token = getToken()
@@ -24,7 +41,10 @@ export async function refreshPushChannel(): Promise<void> {
     return
   }
   const mine = ++seq
-  const result = await fetchPushChannel({ token })
+  inFlight++
+  const result = await fetchPushChannel({ token }).finally(() => {
+    inFlight--
+  })
   if (mine > applied && result.ok && getToken() === token) {
     applied = mine
     useStore.setState({ held: { channel: result.channel, token } })
@@ -42,6 +62,14 @@ export function usePushChannel(): { held: HeldPushChannel | undefined; refresh: 
 
   useEffect(() => {
     void refreshPushChannel()
+    const unsubscribe = onlineManager.subscribe((online) => {
+      if (online) retryIfEmpty()
+    })
+    const timer = setInterval(retryIfEmpty, RETRY_MS)
+    return () => {
+      unsubscribe()
+      clearInterval(timer)
+    }
   }, [])
 
   return { held, refresh: refreshPushChannel }

@@ -1,4 +1,5 @@
-import { renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
+import { onlineManager } from '@tanstack/react-query'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
 import { setToken } from '@/lib/storage'
@@ -56,4 +57,39 @@ it('lets a newer success supersede an older one that answers later', async () =>
   slow.release()
   await new Promise((r) => setTimeout(r, 30))
   expect(result.current.held?.channel?.publicKey).toBe('NEW')
+})
+
+describe('a failed first read', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    onlineManager.setOnline(true)
+  })
+
+  it('is read again on reconnect', async () => {
+    answers.push(async () => HttpResponse.json({}, { status: 500 }))
+    answers.push(async () => settings('BACK'))
+    const { result } = renderHook(() => usePushChannel())
+    await waitFor(() => expect(answers).toHaveLength(1))
+    await new Promise((r) => setTimeout(r, 20))
+    expect(result.current.held).toBeUndefined()
+    act(() => onlineManager.setOnline(false))
+    act(() => onlineManager.setOnline(true))
+    await waitFor(() => expect(result.current.held?.channel?.publicKey).toBe('BACK'))
+  })
+
+  it('is read again on a timer, and only while nothing is held', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    answers.push(async () => HttpResponse.json({}, { status: 500 }))
+    answers.push(async () => settings('LATER'))
+    const { result } = renderHook(() => usePushChannel())
+    await waitFor(() => expect(answers).toHaveLength(1))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_000)
+    })
+    await waitFor(() => expect(result.current.held?.channel?.publicKey).toBe('LATER'))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000)
+    })
+    expect(answers).toHaveLength(0)
+  })
 })

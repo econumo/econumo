@@ -75,18 +75,26 @@ func (c *client) newTransport() *http.Transport {
 	}
 }
 
-// reservedPrefixes and publicAddress are copied from
-// internal/imports/simplefin/client.go (infra cannot import a feature).
-// The ranges IsGlobalUnicast/IsPrivate still report as public: shared
-// address space (CGNAT), IETF protocol assignments, benchmarking, class E,
-// and the NAT64 prefixes that map a private IPv4 target into IPv6.
+// The special-purpose ranges (RFC 6890 registries) that IsGlobalUnicast/IsPrivate still report
+// as public: shared address space (CGNAT), IETF protocol assignments, documentation, benchmarking,
+// the 6to4 relay, class E, discard, and the NAT64, 6to4 and Teredo prefixes that can carry a
+// private IPv4 target inside IPv6. A poisoned DNS answer for a push host must not reach them.
 var reservedPrefixes = []netip.Prefix{
 	netip.MustParsePrefix("100.64.0.0/10"),
 	netip.MustParsePrefix("192.0.0.0/24"),
+	netip.MustParsePrefix("192.0.2.0/24"),
+	netip.MustParsePrefix("192.88.99.0/24"),
 	netip.MustParsePrefix("198.18.0.0/15"),
+	netip.MustParsePrefix("198.51.100.0/24"),
+	netip.MustParsePrefix("203.0.113.0/24"),
 	netip.MustParsePrefix("240.0.0.0/4"),
 	netip.MustParsePrefix("64:ff9b::/96"),
 	netip.MustParsePrefix("64:ff9b:1::/48"),
+	netip.MustParsePrefix("100::/64"),
+	netip.MustParsePrefix("2001::/23"),
+	netip.MustParsePrefix("2001:db8::/32"),
+	netip.MustParsePrefix("2002::/16"),
+	netip.MustParsePrefix("3fff::/20"),
 }
 
 func publicAddress(ip netip.Addr) bool {
