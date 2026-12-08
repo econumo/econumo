@@ -22,7 +22,13 @@ export function persistedAppsEpoch(): number {
 function trimLogos(apps: AppDto[]): AppDto[] {
   let total = 0
   return apps.map((app) => {
-    const size = app.logo.length
+    // The list comes from the server unchecked; a throw here would stop the
+    // persister writing anything at all.
+    const logo: unknown = app.logo
+    if (typeof logo !== 'string') {
+      return { ...app, logo: '' }
+    }
+    const size = logo.length
     if (size <= PERSISTED_LOGO_MAX_CHARS && total + size <= PERSISTED_LOGOS_BUDGET_CHARS) {
       total += size
       return app

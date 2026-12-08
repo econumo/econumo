@@ -91,3 +91,9 @@ test('a snapshot without the apps query comes back as it was', () => {
   const input = { buster: 'b', timestamp: 1, clientState: { mutations: [], queries: [] } } as PersistedClient
   expect(trimPersistedApps(input, session)).toBe(input)
 })
+
+test.each([null, undefined, 42, { src: 'x' }])('a logo that is not a string (%s) is persisted as empty, the rest as usual', (bad) => {
+  const apps = [{ ...app(0, 4096), logo: bad } as unknown as AppDto, app(1, 4096)]
+  const kept = appsOf(trimPersistedApps(client(apps), session))!
+  expect(kept.map((a) => a.logo)).toEqual(['', apps[1].logo])
+})
