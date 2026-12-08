@@ -173,7 +173,10 @@ from the document the `load` replaced, so the shell counts the new document as n
 responding until it hears from it.
 
 `authorize()` rejects with `timeout` when neither attempt got an answer within 5 seconds
-of the last one, and with `not_approved` on that reply. Calling `authorize()` again is
+of the last one, with `not_approved` on that reply, and with `pkce_unavailable` at once
+when the page cannot compute a PKCE challenge (`crypto.subtle` exists only in a secure
+context, so not when Econumo frames the app over plain http on a host other than
+`localhost`). Calling `authorize()` again is
 safe; each request that reaches the server costs one code from the rate limit.
 
 `init` rejects with `not_in_econumo` at once when the page is not in a frame
@@ -254,7 +257,8 @@ grant_type=authorization_code&code=…&redirect_uri=<your origin>&client_id=<ini
 - Store tokens keyed by the issuer that issued them and send them only to that issuer:
   another instance may frame the app later, and the issuer in its `init` is not the one
   your stored tokens belong to. `exchangeCode` and `refreshTokens` return the `issuer` with
-  the tokens.
+  the tokens, and `refreshTokens(tokens, { clientId })` refreshes at the issuer `tokens`
+  carry, never one you pass separately.
 - Tokens stop working (401) when the user uninstalls the app, revokes it under Connected
   apps, resets their password, or must approve a changed manifest. Call `authorize()`
   again: it gets a code only while the app is approved, and otherwise the shell shows the
@@ -299,8 +303,8 @@ Text under the app's sidebar entry, at most 40 characters of plain text:
 - Text stored with `set-app-launcher` reaches a tab that is already open on the shell's next
   list refresh (up to a minute) or on reload; send the `launcher` message as well to change
   the current tab at once.
-- The reference client's `frame.setLauncherText(tokens, text)` does both: the message
-  for this tab at once, and `set-app-launcher` for every device. It takes the result of
+- The reference client's `frame.setLauncherText(tokens, text)` does both: `set-app-launcher`
+  for every device and, once the server stored the text, the message for this tab. It takes the result of
   `exchangeCode`/`refreshTokens`, which carries the `issuer`, and sends nothing (rejecting
   with `issuer_mismatch`) when the instance framing the app now is not that issuer.
 
@@ -402,7 +406,7 @@ A browser-only app on one instance, with the reference client next to the page:
   frame.on('theme', (theme) => { document.documentElement.dataset.theme = theme })
 
   const tokens = await exchangeCode(await frame.authorize())
-  const res = await fetch(`${info.issuer}/api/v1/user/get-user-data`, {
+  const res = await fetch(`${tokens.issuer}/api/v1/user/get-user-data`, {
     headers: { Authorization: `Bearer ${tokens.access_token}`, 'X-Timezone': info.timezone },
   })
   const { data } = await res.json()

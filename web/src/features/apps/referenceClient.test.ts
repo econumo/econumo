@@ -67,6 +67,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers()
+  vi.unstubAllGlobals()
   warn.mockRestore()
 })
 
@@ -219,6 +220,7 @@ describe('connectEconumoFrame', () => {
     const done = frame.setLauncherText({ issuer: ISSUER, access_token: 'eco_oat_a' }, '3 due')
     expect(fetch).not.toHaveBeenCalled()
     f.send(INIT)
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1))
     await done
     expect(f.posted().at(-1)).toEqual({ message: { econumo: 1, type: 'launcher', text: '3 due' }, target: ISSUER })
     const [url, init] = fetch.mock.calls[0]
@@ -249,6 +251,21 @@ describe('connectEconumoFrame', () => {
     const frame = connectEconumoFrame({ window: f.window, trustedIssuers: [ISSUER], fetch })
     f.send(INIT)
     await expect(frame.setLauncherText({ issuer: ISSUER, access_token: 'eco_oat_a' }, 'x'.repeat(41))).rejects.toMatchObject({ message: 'http_400', description: 'Too long' })
+    expect(f.postedOfType('launcher')).toHaveLength(0)
+  })
+
+  test('setLauncherText posts the launcher message only after the server stored the text', async () => {
+    const f = fakeFrame()
+    let answer: (r: Response) => void = () => {}
+    const fetch = vi.fn(() => new Promise<Response>((resolve) => { answer = resolve }))
+    const frame = connectEconumoFrame({ window: f.window, trustedIssuers: [ISSUER], fetch })
+    f.send(INIT)
+    const done = frame.setLauncherText({ issuer: ISSUER, access_token: 'eco_oat_a' }, '3 due')
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1))
+    expect(f.postedOfType('launcher')).toHaveLength(0)
+    answer(new Response(JSON.stringify({ success: true, message: '', data: {} }), { status: 200 }))
+    await done
+    expect(f.postedOfType('launcher')).toHaveLength(1)
   })
 
   test('nothing but ready is posted before init', async () => {
@@ -374,6 +391,25 @@ describe('connectEconumoFrame', () => {
     await expect(result).rejects.toThrow('not_approved')
   })
 
+  test('authorize rejects with pkce_unavailable without crypto.subtle, and a later call starts afresh', async () => {
+    const f = fakeFrame()
+    const frame = connectEconumoFrame({ window: f.window })
+    f.send(INIT)
+    const realCrypto = globalThis.crypto
+    vi.stubGlobal('crypto', { getRandomValues: (a: Uint8Array) => realCrypto.getRandomValues(a) })
+    const first = frame.authorize()
+    await expect(first).rejects.toThrow('pkce_unavailable')
+    expect(f.postedOfType('authorize')).toHaveLength(0)
+    vi.unstubAllGlobals()
+
+    const second = frame.authorize()
+    expect(second).not.toBe(first)
+    await vi.waitFor(() => expect(f.postedOfType('authorize')).toHaveLength(1))
+    const challenge = f.postedOfType('authorize')[0][0].codeChallenge
+    f.send({ econumo: 1, type: 'code', codeChallenge: challenge, code: 'the-code' })
+    await expect(second).resolves.toMatchObject({ code: 'the-code' })
+  })
+
   test('navigate and launcher go to the pinned shell origin', async () => {
     const f = fakeFrame()
     const frame = connectEconumoFrame({ window: f.window })
@@ -440,10 +476,10 @@ describe('token calls', () => {
     )).rejects.toThrow('invalid_grant')
   })
 
-  test('refreshTokens posts grant_type=refresh_token with refresh_token and client_id', async () => {
+  test('refreshTokens posts the tokens\' refresh_token with client_id to the tokens\' issuer', async () => {
     const fetch = fakeFetch(TOKENS)
-    const tokens = await refreshTokens({ issuer: ISSUER, clientId: 'client-1', refreshToken: 'r0' }, { fetch, clientSecret: 's3' })
-    expect(tokens.issuer).toBe(ISSUER)
+    const tokens = await refreshTokens({ ...TOKENS, refresh_token: 'r0', issuer: ISSUER }, { clientId: 'client-1', fetch, clientSecret: 's3' })
+    expect(tokens).toEqual({ ...TOKENS, issuer: ISSUER })
     expect(fetch.mock.calls[0][0]).toBe('https://e.test/oauth/token')
     const [url, maybeInit] = fetch.mock.calls[0]
     const init = maybeInit!
@@ -455,6 +491,12 @@ describe('token calls', () => {
       client_id: 'client-1',
       client_secret: 's3',
     })
+  })
+
+  test('refreshTokens sends nothing when the tokens carry a non-canonical issuer', async () => {
+    const fetch = fakeFetch(TOKENS)
+    await expect(refreshTokens({ issuer: 'https://e.test/x', refresh_token: 'r0' }, { clientId: 'c', fetch })).rejects.toThrow('invalid_issuer')
+    expect(fetch).not.toHaveBeenCalled()
   })
 })
 

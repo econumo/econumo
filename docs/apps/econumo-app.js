@@ -221,10 +221,21 @@ export function connectEconumoFrame(opts = {}) {
       // needs a new challenge, the shell answers each one once.
       const attempt = async () => {
         tries++
-        const { verifier, challenge } = await pkcePair()
+        let pair
+        try {
+          pair = await pkcePair()
+        } catch {
+          // crypto.subtle exists only in a secure context: not on a shell
+          // reached over plain http on a non-loopback host.
+          if (current === self) {
+            self.fail('pkce_unavailable')
+          }
+          return
+        }
         if (current !== self) {
           return
         }
+        const { verifier, challenge } = pair
         self.verifiers.set(challenge, verifier)
         send({ type: 'authorize', codeChallenge: challenge })
         timer = setTimeout(() => {
@@ -269,7 +280,6 @@ export function connectEconumoFrame(opts = {}) {
         throw new Error('issuer_mismatch')
       }
       const token = tokens.access_token
-      send({ type: 'launcher', text })
       const doFetch = opts.fetch ?? globalThis.fetch
       const res = await doFetch(`${info.issuer}/api/v1/authserver/set-app-launcher`, {
         method: 'POST',
@@ -285,6 +295,7 @@ export function connectEconumoFrame(opts = {}) {
         err.description = isRecord(json) && typeof json.message === 'string' ? json.message : ''
         throw err
       }
+      send({ type: 'launcher', text })
     },
     on(type, fn) {
       listeners[type].add(fn)
@@ -338,17 +349,18 @@ export function exchangeCode(auth, opts = {}) {
 }
 
 /**
- * Trades a refresh token for new tokens. The refresh token rotates: keep the
- * new one, and never send an old one again (a replay revokes the connection).
- * issuer must be the one the refresh token was issued by (the tokens' issuer).
- * @param {{ issuer: string, clientId: string, refreshToken: string }} args
- * @param {{ fetch?: typeof fetch, clientSecret?: string }} [opts]
+ * Trades the refresh token of tokens (from exchangeCode or an earlier
+ * refreshTokens) for new tokens, at the issuer those tokens carry, so a refresh
+ * token never reaches another instance. The refresh token rotates: keep the new
+ * tokens, and never send an old one again (a replay revokes the connection).
+ * @param {Pick<import('./econumo-app').EconumoTokens, 'issuer' | 'refresh_token'>} tokens
+ * @param {{ clientId: string, fetch?: typeof fetch, clientSecret?: string }} opts
  * @returns {Promise<import('./econumo-app').EconumoTokens>}
  */
-export function refreshTokens(args, opts = {}) {
-  return tokenRequest(args.issuer, {
+export function refreshTokens(tokens, opts) {
+  return tokenRequest(tokens.issuer, {
     grant_type: 'refresh_token',
-    refresh_token: args.refreshToken,
-    client_id: args.clientId,
+    refresh_token: tokens.refresh_token,
+    client_id: opts.clientId,
   }, opts)
 }

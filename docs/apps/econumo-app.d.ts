@@ -37,19 +37,20 @@ export interface EconumoFrame {
    * Waits for init, then asks for a code; without one in timeoutMs (default 5000) it
    * asks once more with a new verifier, keeping the first attempt open, and resolves
    * with the verifier of whichever attempt is answered. Rejects with
-   * Error('not_approved'), Error('timeout') or init's error. Concurrent calls share
-   * one promise; calling again later is safe.
+   * Error('not_approved'), Error('timeout'), Error('pkce_unavailable') (no
+   * crypto.subtle: the page is not a secure context) or init's error. Concurrent calls
+   * share one promise; calling again later is safe.
    */
   authorize(opts?: { timeoutMs?: number }): Promise<EconumoAuthorization>
   route(path: string, opts?: { replace?: boolean }): void
   navigate(to: string): void
   launcher(text: string): void
   /**
-   * Waits for init, posts the launcher message (this tab, at once) and stores the text
-   * with set-app-launcher using the app's own access token (every device, on the shell's
-   * next list refresh). Rejects with Error('issuer_mismatch'), sending nothing, when the
+   * Waits for init, stores the text with set-app-launcher using the app's own access
+   * token (every device, on the shell's next list refresh) and, once it is stored, posts
+   * the launcher message (this tab, at once). Rejects with Error('issuer_mismatch'), sending nothing, when the
    * tokens were issued by another instance than the one framing the app now, and with
-   * Error('http_<status>') when the server refuses the text.
+   * Error('http_<status>'), posting nothing, when the server refuses the text.
    */
   setLauncherText(tokens: Pick<EconumoTokens, 'issuer' | 'access_token'>, text: string): Promise<void>
   on(type: 'route' | 'theme' | 'language', fn: (value: string) => void): () => void
@@ -72,7 +73,8 @@ export interface EconumoFrameOptions {
 export function connectEconumoFrame(opts?: EconumoFrameOptions): EconumoFrame
 export function isCanonicalIssuer(issuer: string): boolean
 export function exchangeCode(auth: EconumoAuthorization, opts?: { fetch?: typeof fetch; clientSecret?: string }): Promise<EconumoTokens>
+/** Refreshes at tokens.issuer; the new tokens carry the same issuer. */
 export function refreshTokens(
-  args: { issuer: string; clientId: string; refreshToken: string },
-  opts?: { fetch?: typeof fetch; clientSecret?: string },
+  tokens: Pick<EconumoTokens, 'issuer' | 'refresh_token'>,
+  opts: { clientId: string; fetch?: typeof fetch; clientSecret?: string },
 ): Promise<EconumoTokens>
