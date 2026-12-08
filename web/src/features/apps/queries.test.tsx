@@ -4,6 +4,7 @@ import { http, HttpResponse } from 'msw'
 import type { ReactNode } from 'react'
 import { server } from '@/test/msw'
 import type { AppDto } from '@/api/dto/apps'
+import { toast } from 'sonner'
 import { removeToken, setToken } from '@/lib/storage'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { SessionChangedError } from './errors'
@@ -273,38 +274,117 @@ test('uninstall drops a user app and marks an official one not installed even wh
   await waitFor(() => expect(list.current.data).toEqual([{ ...app, isInstalled: false, isApproved: false }]))
 })
 
-type AppWrite = 'install' | 'update' | 'uninstall' | 'approve'
+type AppWrite = 'install' | 'update' | 'uninstall' | 'approve' | 'order'
 
-function useAppWrite(name: AppWrite) {
-  const writes = { install: useAppInstall(), update: useAppUpdate(), uninstall: useAppUninstall(), approve: useAppApprove() }
-  const run = {
-    install: () => writes.install.mutate({ id: app.id }),
-    update: () => writes.update.mutate(app.id),
-    uninstall: () => writes.uninstall.mutate(app),
-    approve: () => writes.approve.mutate({ id: app.id, origin: app.origin, access: 'read', notifications: false }),
+function useAppWrite(name: AppWrite, perCall: { onSuccess: () => void; onError: () => void; onSettled: () => void }) {
+  const writes = {
+    install: useAppInstall(), update: useAppUpdate(), uninstall: useAppUninstall(), approve: useAppApprove(), order: useAppOrder(),
   }
-  return { run: run[name], isSuccess: writes[name].isSuccess }
+  const run = {
+    install: () => writes.install.mutate({ id: app.id }, perCall),
+    update: () => writes.update.mutate(app.id, perCall),
+    uninstall: () => writes.uninstall.mutate(app, perCall),
+    approve: () => writes.approve.mutate({ id: app.id, origin: app.origin, access: 'read', notifications: false }, perCall),
+    order: () => writes.order.mutate([app.id], perCall),
+  }
+  return { run: run[name], isIdle: writes[name].isIdle, isPending: writes[name].isPending }
 }
 
-test.each<[AppWrite, string, unknown]>([
+const WRITES: [AppWrite, string, unknown][] = [
   ['install', '*/api/v1/authserver/install-app', app],
   ['update', '*/api/v1/authserver/update-app', { ...app, access: 'read' }],
   ['uninstall', '*/api/v1/authserver/uninstall-app', {}],
   ['approve', '*/api/v1/authserver/approve-app', { ...app, access: 'read' }],
-])('%s writes nothing into the list when the session changed meanwhile', async (name, url, data) => {
+  ['order', '*/api/v1/authserver/set-app-order', {}],
+]
+
+function startHeldWrite(name: AppWrite, url: string, respond: () => Response) {
   let answer: () => void = () => {}
   server.use(http.post(url, async () => {
     await new Promise<void>((resolve) => { answer = resolve })
-    return ok(data)
+    return respond()
   }))
   const before = [{ ...app, isInstalled: false, isApproved: false }]
   const { queryClient, wrapper } = makeWrapper()
   queryClient.setQueryData(['apps'], before)
-  const { result } = renderHook(() => useAppWrite(name), { wrapper })
+  const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+  const perCall = { onSuccess: vi.fn(), onError: vi.fn(), onSettled: vi.fn() }
+  const { result } = renderHook(() => useAppWrite(name, perCall), { wrapper })
   result.current.run()
-  await new Promise((r) => setTimeout(r, 20))
-  setToken('another', 'u2')
-  answer()
-  await waitFor(() => expect(result.current.isSuccess).toBe(true))
-  expect(queryClient.getQueryData(['apps'])).toEqual(before)
+  return { queryClient, invalidate, perCall, before, result, answer: () => answer() }
+}
+
+describe('an answer that lands after the session changed', () => {
+  let toastError: ReturnType<typeof vi.spyOn>
+  beforeEach(() => {
+    toastError = vi.spyOn(toast, 'error').mockImplementation(() => '')
+  })
+  afterEach(() => {
+    toastError.mockRestore()
+  })
+
+  test.each(WRITES)('%s: a success does nothing for the new session', async (name, url, data) => {
+    const w = startHeldWrite(name, url, () => ok(data))
+    await waitFor(() => expect(w.result.current.isPending).toBe(true))
+    await new Promise((r) => setTimeout(r, 20))
+    setToken('another', 'u2')
+    setLauncherOverride(app.id, 'new session text')
+    w.answer()
+    await waitFor(() => expect(w.result.current.isPending).toBe(false))
+    await new Promise((r) => setTimeout(r, 20))
+    expect(trackEvent).not.toHaveBeenCalled()
+    expect(useLauncherOverrides.getState().texts).toEqual({ [app.id]: 'new session text' })
+    expect(w.queryClient.getQueryData(['apps'])).toEqual(w.before)
+    expect(w.invalidate).not.toHaveBeenCalled()
+    expect(w.perCall.onSuccess).not.toHaveBeenCalled()
+    expect(w.perCall.onSettled).not.toHaveBeenCalled()
+    expect(toastError).not.toHaveBeenCalled()
+  })
+
+  test.each(WRITES)('%s: a failure shows nothing for the new session', async (name, url) => {
+    const w = startHeldWrite(name, url, () => HttpResponse.json({ success: false, message: 'x', code: 500, exceptionType: 'x' }, { status: 500 }))
+    await waitFor(() => expect(w.result.current.isPending).toBe(true))
+    await new Promise((r) => setTimeout(r, 20))
+    setToken('another', 'u2')
+    w.answer()
+    await waitFor(() => expect(w.result.current.isPending).toBe(false))
+    await new Promise((r) => setTimeout(r, 20))
+    expect(toastError).not.toHaveBeenCalled()
+    expect(w.perCall.onError).not.toHaveBeenCalled()
+    expect(w.perCall.onSettled).not.toHaveBeenCalled()
+  })
+
+  test('the same user signing in again with a new token is another session too', async () => {
+    const w = startHeldWrite('uninstall', '*/api/v1/authserver/uninstall-app', () => ok({}))
+    await waitFor(() => expect(w.result.current.isPending).toBe(true))
+    setToken('tok2', 'u1')
+    w.answer()
+    await waitFor(() => expect(w.result.current.isPending).toBe(false))
+    expect(trackEvent).not.toHaveBeenCalled()
+    expect(w.perCall.onSuccess).not.toHaveBeenCalled()
+  })
+
+  test.each(WRITES)('%s: with the session unchanged, the hook and the page callbacks all run', async (name, url, data) => {
+    const w = startHeldWrite(name, url, () => ok(data))
+    await waitFor(() => expect(w.result.current.isPending).toBe(true))
+    w.answer()
+    await waitFor(() => expect(w.perCall.onSettled).toHaveBeenCalled())
+    expect(w.perCall.onSuccess).toHaveBeenCalled()
+    expect(trackEvent).toHaveBeenCalled()
+    expect(w.invalidate).toHaveBeenCalledWith({ queryKey: ['apps'] })
+    if (name === 'install') {
+      expect(w.queryClient.getQueryData(['apps'])).toEqual([app])
+    }
+    if (name === 'uninstall') {
+      expect(w.queryClient.getQueryData(['apps'])).toEqual([{ ...app, isInstalled: false, isApproved: false }])
+    }
+  })
+
+  test('with the session unchanged, a failure toasts and reaches the page callback', async () => {
+    const w = startHeldWrite('uninstall', '*/api/v1/authserver/uninstall-app', () => HttpResponse.json({ success: false, message: 'x', code: 500, exceptionType: 'x' }, { status: 500 }))
+    await waitFor(() => expect(w.result.current.isPending).toBe(true))
+    w.answer()
+    await waitFor(() => expect(w.perCall.onError).toHaveBeenCalled())
+    expect(toastError).toHaveBeenCalled()
+  })
 })
