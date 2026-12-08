@@ -244,7 +244,10 @@ func TestActivityRecording_SharedAccountIsolation(t *testing.T) {
 	}
 }
 
-func TestActivityRecording_BulkWriteHasNoResource(t *testing.T) {
+// bulk_update_transactions writes through the repository, not a reporting use
+// case: this proves a bulk write reports nothing. Two distinct reports in one
+// request are covered by TestActivityRecording_TwoReportsInOneRequestNameNothing.
+func TestActivityRecording_BulkWriteReportsNothing(t *testing.T) {
 	h, db := newHarness(t)
 	apiparity.SeedMCPToken(t, h)
 
@@ -367,11 +370,15 @@ func TestActivityRecording_NoContentReachesRows(t *testing.T) {
 			t.Fatalf("row %d: a denied or refused row names nothing, got %+v", i, r)
 		}
 	}
-	if got[2].action() != "request/denied/write/refused" {
-		t.Fatalf("the denied route is the generic action, got %+v", got[2])
+	want := []string{"transaction/added/write/ok", "category/added/write/ok", "request/denied/write/refused",
+		"transaction/added/write/refused", "category/added/write/ok"}
+	for i, r := range got {
+		if r.action() != want[i] {
+			t.Fatalf("row %d: got %s, want %s (%+v)", i, r.action(), want[i], r)
+		}
 	}
-	if got[3].action() != "transaction/added/write/refused" {
-		t.Fatalf("an invalid body keeps the route's action, refused, got %+v", got[3])
+	if got[0].ResourceType.String != "transaction" || !got[0].ResourceID.Valid || got[1].ResourceType.Valid || got[4].ResourceType.Valid {
+		t.Fatalf("only the created transaction is named, got %+v", got)
 	}
 }
 
@@ -481,5 +488,98 @@ func TestActivityRecording_CSVImportCreatingAnAccountNamesNothing(t *testing.T) 
 	got := rows(t, h, db)
 	if len(got) != 1 || got[0].action() != "transaction/imported/write/ok" || got[0].ResourceType.Valid || got[0].ResourceID.Valid {
 		t.Fatalf("an import that created an account and rows names nothing, got %+v", got)
+	}
+}
+
+// ApplyRule runs AutomatedUpdateTransaction once per matching row, each inside
+// its own per-row transaction, and every call reports its transaction after
+// that commit (transaction/update.go, ReportCommitted after its WithTx). A rule
+// matching one row names that transaction, the control; a rule matching two
+// rows makes two distinct reports in one request and names nothing. The
+// response's "updated" count and the rows' tags prove the use case ran for
+// each row.
+func TestActivityRecording_TwoReportsInOneRequestNameNothing(t *testing.T) {
+	h, db := newHarness(t)
+	apiparity.SeedAppWriteTokens(t, h)
+	f := fixture.New(t, db)
+	second := f.Transaction(fixture.Transaction{UserID: apiparity.OwnerID, AccountID: apiparity.OwnerAccount,
+		CategoryID: apiparity.CatFood, Type: 0, Amount: "4.00000000", Description: "second"})
+	for i, l := range []struct{ tx, payee string }{{apiparity.Txn1, "Activity Cafe A"}, {second, "Activity Cafe B"}} {
+		f.ImportTransactionLink(fixture.ImportTransactionLink{SourceID: apiparity.ImportSourcePhone,
+			ExternalAccountID: "wallet", ExternalTransactionID: fmt.Sprintf("activity-%d", i), TransactionID: l.tx,
+			ExternalPayee: l.payee, ExternalAmount: "4.00000000", ExternalPostedAt: apiparity.ClockTime})
+	}
+	apply := func(match string, target map[string]any, wantUpdated int) {
+		t.Helper()
+		ruleID := vo.NewId().String()
+		rule := map[string]any{"id": ruleID, "action": "classify", "matchField": "external_payee", "matchType": "contains",
+			"matchValue": match, "priority": 1}
+		for k, v := range target {
+			rule[k] = v
+		}
+		status, body := post(t, h, apiparity.OwnerToken, "/api/v1/import/create-rule", rule)
+		wantStatus(t, "create-rule "+match, status, 200, body)
+		status, body = post(t, h, apiparity.AppWriteToken, "/api/v1/import/apply-rule",
+			map[string]any{"ruleId": ruleID, "scope": "all", "includeEdited": true})
+		wantStatus(t, "apply-rule "+match, status, 200, body)
+		var applied struct {
+			Data struct {
+				Updated int `json:"updated"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(body, &applied); err != nil || applied.Data.Updated != wantUpdated {
+			t.Fatalf("%s: want %d rows updated, got %s (%v)", match, wantUpdated, body, err)
+		}
+	}
+	apply("Activity Cafe A", map[string]any{"labelIds": []string{apiparity.LabelPersonal}}, 1)
+	apply("Activity Cafe", map[string]any{"tagId": apiparity.TagWork}, 2)
+
+	var tagged int
+	if err := db.Raw.QueryRow(db.Rebind(`SELECT COUNT(*) FROM transactions WHERE tag_id = ? AND id IN (?, ?)`),
+		apiparity.TagWork, apiparity.Txn1, second).Scan(&tagged); err != nil {
+		t.Fatal(err)
+	}
+	if tagged != 2 {
+		t.Fatalf("both transactions must carry the tag, %d do", tagged)
+	}
+
+	got := rows(t, h, db)
+	if len(got) != 2 || got[0].action() != "import_rule/applied/write/ok" || got[1].action() != "import_rule/applied/write/ok" {
+		t.Fatalf("want two import_rule/applied rows, got %+v", got)
+	}
+	if got[0].ResourceType.String != "transaction" || got[0].ResourceID.String != apiparity.Txn1 {
+		t.Fatalf("one updated row names its transaction, got %+v", got[0])
+	}
+	if got[1].ResourceType.Valid || got[1].ResourceID.Valid {
+		t.Fatalf("two distinct reports in one request name nothing, got %+v", got[1])
+	}
+}
+
+func TestActivityRecording_MCPCreateTransactionNamesIt(t *testing.T) {
+	h, db := newHarness(t)
+	apiparity.SeedMCPToken(t, h)
+
+	status, out := postMCP(t, h, apiparity.MCPToken, toolCall("create_transaction",
+		`{"type":"expense","amount":"12.50","account_id":"`+apiparity.OwnerAccount+`","date":"2024-04-02","category_id":"`+apiparity.CatFood+`"}`))
+	if status != 200 || strings.Contains(out, `"isError":true`) {
+		t.Fatalf("create_transaction: %d %s", status, out)
+	}
+	var res struct {
+		Result struct {
+			StructuredContent struct {
+				Item struct {
+					ID string `json:"id"`
+				} `json:"item"`
+			} `json:"structuredContent"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal([]byte(out), &res); err != nil || res.Result.StructuredContent.Item.ID == "" {
+		t.Fatalf("no created id in %s (%v)", out, err)
+	}
+
+	got := rows(t, h, db)
+	if len(got) != 1 || got[0].action() != "transaction/added/write/ok" || got[0].ResourceType.String != "transaction" ||
+		got[0].ResourceID.String != res.Result.StructuredContent.Item.ID {
+		t.Fatalf("want one transaction/added row naming %s, got %+v", res.Result.StructuredContent.Item.ID, got)
 	}
 }

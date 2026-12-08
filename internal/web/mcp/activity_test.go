@@ -259,9 +259,20 @@ func TestToolActivity_SchemaInvalidArgsRefused(t *testing.T) {
 	}
 }
 
+// The SDK (v1.8.0, stateless JSON) neither cancels a tool's context nor
+// returns from ServeHTTP when the client hangs up: it waits for the tool. What
+// does end is the HTTP request's context, so the test waits for that before
+// letting the tool finish: the event is recorded after the server saw the
+// disconnect.
 func TestToolActivity_ClientGoneMidCallStillRecorded(t *testing.T) {
 	sink := newFakeSink()
-	ts := activityServer(t, sink, nil)
+	requests := make(chan context.Context, 1)
+	inner := attributed(webmcp.NewHandler(webmcp.Compose(registerActivityTools), sink), nil)
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests <- r.Context()
+		inner.ServeHTTP(w, r)
+	}))
+	t.Cleanup(ts.Close)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, ts.URL, strings.NewReader(callTool("act_write", `{"mode":"block"}`)))
@@ -279,8 +290,18 @@ func TestToolActivity_ClientGoneMidCallStillRecorded(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the tool never started")
 	}
+	reqCtx := <-requests
 	cancel()
 	<-done
+	select {
+	case <-reqCtx.Done():
+	case <-time.After(5 * time.Second):
+		toolRelease <- struct{}{}
+		t.Fatal("the server must see the client hang up")
+	}
+	if evs := sink.all(); len(evs) != 0 {
+		t.Fatalf("nothing is recorded before the tool finishes, got %+v", evs)
+	}
 	toolRelease <- struct{}{}
 	select {
 	case <-sink.got:
