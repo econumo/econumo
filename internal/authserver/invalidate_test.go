@@ -580,14 +580,13 @@ func TestInstallOfAnApprovedGlobalApp_DeletesNothing(t *testing.T) {
 	}
 }
 
-// App notifications need a token, and a client that issued one is never purged
-// as unused, so the purges need no cleanup of their own.
-func TestPurge_NeverTakesAClientThatIssuedAToken(t *testing.T) {
+// A user install stamps the client's last_used_at, and the purges take only
+// clients never used, so an app that can hold notifications is never purged and
+// the purges need no cleanup of their own. No token is exchanged here: the
+// install alone must keep the client.
+func TestPurge_NeverTakesAUserInstalledApp(t *testing.T) {
 	a := newAppsFixture(t)
 	calendar := a.installCalendar(t, a.user)
-	if _, err := exchangeApp(a.s, calendar, calendarOrigin, a.issue(t, calendar, calendarOrigin)); err != nil {
-		t.Fatal(err)
-	}
 	future := a.s.clock.Now().Add(365 * 24 * time.Hour)
 	if _, err := a.s.repo.PurgeUnusedClients(ctx, future); err != nil {
 		t.Fatal(err)

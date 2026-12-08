@@ -400,13 +400,13 @@ func (r SendAppNotificationRequest) Validate() error {
 
 const appZeroWidthJoiner = '\u200d'
 
-// IsBlankFiller reports the Hangul fillers and the braille blank: letters
-// and symbols, not control or format characters, that still render as
-// nothing. Only an app notification refuses them; widening isAppInvisible
+// IsBlankFiller reports the Hangul fillers (the halfwidth one included) and
+// the braille blank: letters and symbols, not control or format characters,
+// that still render as nothing. Only an app notification refuses them; widening isAppInvisible
 // would also refuse manifests already stored.
 func IsBlankFiller(r rune) bool {
 	switch r {
-	case '\u115f', '\u1160', '\u3164', '\u2800':
+	case '\u115f', '\u1160', '\u3164', '\uffa0', '\u2800':
 		return true
 	}
 	return false
@@ -431,12 +431,15 @@ func appTextBlank(s string) bool {
 	}, s)) == ""
 }
 
+// validAppNotificationPath is ValidAppPath plus a check of the whole path,
+// query and fragment included, after percent-decoding: it must decode, and
+// what it decodes to holds no invisible character or blank filler.
 func validAppNotificationPath(p string) bool {
 	if !ValidAppPath(p) || strings.ContainsFunc(p, IsBlankFiller) {
 		return false
 	}
 	unescaped, err := url.PathUnescape(p)
-	return err != nil || !strings.ContainsFunc(unescaped, IsBlankFiller)
+	return err == nil && !HasAppInvisible(unescaped) && !strings.ContainsFunc(unescaped, IsBlankFiller)
 }
 
 // AppPath is the path to store, "" when the app gave none.

@@ -9,7 +9,8 @@ import (
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
-// SetAppNotifySwitches sets the user's two switches of an approved app. Send
+// SetAppNotifySwitches sets the user's two switches of an app approved to
+// notify; an approval without the notifications permission is refused. Send
 // off skips what is still pending; both off deletes every stored notification
 // of the app for the user, dismissed ones included, so their ids are free.
 func (s *Service) SetAppNotifySwitches(ctx context.Context, userID, tokenID vo.Id, req model.SetAppNotificationsRequest) (model.AppView, error) {
@@ -28,6 +29,16 @@ func (s *Service) SetAppNotifySwitches(ctx context.Context, userID, tokenID vo.I
 		}
 		if _, err := s.visibleApp(ctx, userID, id); err != nil {
 			return err
+		}
+		in, err := s.repo.GetInstall(ctx, userID, id)
+		if err != nil && !isNotFound(err) {
+			return err
+		}
+		if err != nil || in.State != model.AppInstallApproved {
+			return appNotApproved()
+		}
+		if !notifyApproved(in) {
+			return appNotificationsNotApproved()
 		}
 		now := s.clock.Now().UTC().Truncate(time.Second)
 		n, err := s.repo.SetNotifySwitches(ctx, userID, id, send, dot, now.Add(time.Second), now)

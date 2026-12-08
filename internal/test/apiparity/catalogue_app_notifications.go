@@ -56,6 +56,7 @@ func init() {
 			{Label: "err:get-app-notification-list-pat", Method: "GET", Path: base + "get-app-notification-list", Auth: "fullpat", Setup: SeedFullPAT},
 			{Label: "get-notification-list-has-no-app-rows", Method: "GET", Path: base + "get-notification-list", Auth: "owner"},
 			{Label: "err:dismiss-app-row-pat", Method: "POST", Path: base + "dismiss-notification", Auth: "fullpat", Body: dismiss},
+			{Label: "err:dismiss-app-row-app-token", Method: "POST", Path: base + "dismiss-notification", Auth: "appnotify", Body: dismiss},
 			{Label: "dismiss-app-row", Method: "POST", Path: base + "dismiss-notification", Auth: "owner", Body: dismiss},
 			{Label: "get-app-notification-list-after-dismiss", Method: "GET", Path: base + "get-app-notification-list", Auth: "owner"},
 			{Label: "send-dismissed-id", Method: "POST", Path: base + "send-app-notification", Auth: "appnotify",

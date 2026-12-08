@@ -35,6 +35,8 @@ import (
 
 // A send holds the user's row while it stores an app notification; an
 // uninstall that starts meanwhile waits for it and then leaves nothing behind.
+// It proves the wait and that no deadlock follows, not the delete order: on
+// PostgreSQL the cascade alone would also leave nothing.
 func TestUninstallWaitsForTheUserRowThenLeavesNothing(t *testing.T) {
 	db := dbtest.New(t)
 	if db.Engine != "postgresql" {
@@ -250,8 +252,23 @@ func (c *raceCleanup) SkipPending(ctx context.Context, clientID, userID vo.Id) e
 // raceRepo parks the notification repository's app writes.
 type raceRepo struct {
 	appnotification.Repository
-	afterInsertApp, afterUpdateApp, afterDeleteApp, afterListExpiredApp, afterDismiss func()
-	listedExpired                                                                     []appnotification.ExpiredApp
+	afterInsertApp, afterUpdateApp, afterDeleteApp, afterListExpiredApp, afterDismiss, afterClaim func()
+	mu                                                                                            sync.Mutex
+	listedExpired                                                                                 []appnotification.ExpiredApp
+}
+
+func (r *raceRepo) expiredListed() []appnotification.ExpiredApp {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.listedExpired
+}
+
+func (r *raceRepo) ClaimDelivery(ctx context.Context, notificationID, destinationID vo.Id, claimID string, now, until time.Time) (bool, error) {
+	ok, err := r.Repository.ClaimDelivery(ctx, notificationID, destinationID, claimID, now, until)
+	if err == nil && ok {
+		fireRaceHook(&r.afterClaim)
+	}
+	return ok, err
 }
 
 func (r *raceRepo) UpdateActiveApp(ctx context.Context, id vo.Id, text, path string, expiresAt, now time.Time) (int64, error) {
@@ -273,7 +290,9 @@ func (r *raceRepo) Dismiss(ctx context.Context, id vo.Id, now time.Time) error {
 func (r *raceRepo) ListExpiredApp(ctx context.Context, now time.Time) ([]appnotification.ExpiredApp, error) {
 	rows, err := r.Repository.ListExpiredApp(ctx, now)
 	if err == nil {
+		r.mu.Lock()
 		r.listedExpired = rows
+		r.mu.Unlock()
 		fireRaceHook(&r.afterListExpiredApp)
 	}
 	return rows, err
@@ -899,7 +918,7 @@ func TestSweepAndExpiryExtension_BothOrders(t *testing.T) {
 		r, at, old := expiringRig(t)
 		r.clock.add(10*time.Minute - time.Second)
 		swept, release := parkRace(t, func(h func()) { r.two.repo.afterListExpiredApp = h }, r.sweep(r.two, at))
-		if !listedID(r.two.repo.listedExpired, old) {
+		if !listedID(r.two.repo.expiredListed(), old) {
 			t.Fatal("the sweep did not list the row")
 		}
 		wantNoErr(t, "send", r.send(r.one, "k1", "New")())
@@ -920,7 +939,7 @@ func TestSweepAndExpiryExtension_BothOrders(t *testing.T) {
 		sent, release := parkRace(t, func(h func()) { r.one.repo.afterUpdateApp = h }, r.send(r.one, "k1", "New"))
 		swept := background(r.sweep(r.two, at))
 		r.waitLock(t, r.two.pid, "the sweep", swept)
-		if !listedID(r.two.repo.listedExpired, old) {
+		if !listedID(r.two.repo.expiredListed(), old) {
 			t.Fatal("the sweep did not list the row")
 		}
 		release()
@@ -1009,7 +1028,7 @@ func TestSweepAndSendOfAnExpiredId_BothOrders(t *testing.T) {
 		sent, release := parkRace(t, func(h func()) { r.one.repo.afterInsertApp = h }, r.send(r.one, "k1", "New"))
 		swept := background(r.sweep(r.two, at))
 		r.waitLock(t, r.two.pid, "the sweep", swept)
-		if !listedID(r.two.repo.listedExpired, old) {
+		if !listedID(r.two.repo.expiredListed(), old) {
 			t.Fatal("the sweep did not list the old row")
 		}
 		release()
@@ -1191,5 +1210,106 @@ func TestSendAfterDismissalInFlightChangesNothing(t *testing.T) {
 		wantDismissedAs(t, r, id, "New", deliveries)
 		wantNoErr(t, "send after the dismissal", r.send(r.two, "k1", "Newer")())
 		wantDismissedAs(t, r, id, "New", deliveries)
+	})
+}
+
+// evictionRig stores twenty active rows of Notes, the oldest one second
+// earlier with the text "Evicted"; only that row's delivery is still due, so a
+// dispatcher takes nothing else. It answers the oldest row's id.
+func evictionRig(t *testing.T) (*notifyRaceRig, string) {
+	t.Helper()
+	r := newNotifyRaceRig(t)
+	oldest := r.sentRow(t, "evicted", "Evicted")
+	r.clock.add(time.Second)
+	for i := range appnotification.AppNotificationsPerApp - 1 {
+		wantNoErr(t, "send", r.send(r.one, fmt.Sprintf("k%d", i), "Kept")())
+	}
+	if _, err := r.db.Raw.Exec(`UPDATE notification_deliveries SET status = 'sent' WHERE notification_id <> $1`, oldest); err != nil {
+		t.Fatal(err)
+	}
+	r.clock.add(time.Second)
+	return r, oldest
+}
+
+func (r *notifyRaceRig) sentTexts(s *raceSide, part string) int {
+	n := 0
+	for _, m := range s.tg.Sent() {
+		if strings.Contains(m.Text, part) {
+			n++
+		}
+	}
+	return n
+}
+
+// wantEvicted: the cap holds, the oldest row and its delivery are gone and
+// the new row is stored.
+func (r *notifyRaceRig) wantEvicted(t *testing.T, oldest string) {
+	t.Helper()
+	if n := r.count(t, "SELECT COUNT(*) FROM notifications WHERE user_id = ? AND kind = 'app' AND state = 'active'", r.user); n != appnotification.AppNotificationsPerApp {
+		t.Fatalf("%d active app rows, want %d", n, appnotification.AppNotificationsPerApp)
+	}
+	if n := r.count(t, "SELECT COUNT(*) FROM notifications WHERE id = ?", oldest); n != 0 {
+		t.Fatal("the oldest row was not evicted")
+	}
+	if n := r.count(t, "SELECT COUNT(*) FROM notification_deliveries WHERE notification_id = ?", oldest); n != 0 {
+		t.Fatalf("%d deliveries of the evicted row left", n)
+	}
+	if n := r.count(t, "SELECT COUNT(*) FROM notification_deliveries WHERE notification_id NOT IN (SELECT id FROM notifications)"); n != 0 {
+		t.Fatalf("%d orphan deliveries", n)
+	}
+	r.appRow(t, "fresh")
+}
+
+func TestEvictionAndDispatch_BothOrders(t *testing.T) {
+	// A claim that committed before the eviction is a message on its way: it is
+	// sent once, and nothing sends the evicted row again.
+	t.Run("the dispatcher holds the delivery first", func(t *testing.T) {
+		r, oldest := evictionRig(t)
+		dispatched, releaseClaim := parkRace(t, func(h func()) { r.two.repo.afterClaim = h }, r.dispatch(r.two))
+		sent := background(r.send(r.one, "fresh", "Fresh"))
+		r.waitLock(t, r.one.pid, "the evicting send", sent)
+		inSender, releaseSender := make(chan struct{}), make(chan struct{})
+		t.Cleanup(func() {
+			select {
+			case <-releaseSender:
+			default:
+				close(releaseSender)
+			}
+		})
+		r.two.tg.inSender = func() {
+			close(inSender)
+			<-releaseSender
+		}
+		releaseClaim()
+		select {
+		case <-inSender:
+		case <-time.After(10 * time.Second):
+			t.Fatal("the dispatcher never reached the sender")
+		}
+		wantNoErr(t, "send", waitDone(t, "send", sent))
+		r.wantEvicted(t, oldest)
+		close(releaseSender)
+		wantNoErr(t, "dispatch", waitDone(t, "dispatch", dispatched))
+		r.clock.add(2 * time.Minute)
+		wantNoErr(t, "next dispatch", r.dispatch(r.two)())
+		if n := r.sentTexts(r.two, "Evicted"); n != 1 {
+			t.Fatalf("the evicted row was sent %d times, want once", n)
+		}
+		r.wantEvicted(t, oldest)
+	})
+	t.Run("the eviction holds the delivery first", func(t *testing.T) {
+		r, oldest := evictionRig(t)
+		sent, release := parkRace(t, func(h func()) { r.one.repo.afterDeleteApp = h }, r.send(r.one, "fresh", "Fresh"))
+		dispatched := background(r.dispatch(r.two))
+		r.waitLock(t, r.two.pid, "the dispatcher's claim", dispatched)
+		release()
+		wantNoErr(t, "send", waitDone(t, "send", sent))
+		wantNoErr(t, "dispatch", waitDone(t, "dispatch", dispatched))
+		r.clock.add(2 * time.Minute)
+		wantNoErr(t, "next dispatch", r.dispatch(r.two)())
+		if n := r.sentTexts(r.two, "Evicted"); n != 0 {
+			t.Fatalf("the evicted row was sent %d times after the eviction", n)
+		}
+		r.wantEvicted(t, oldest)
 	})
 }

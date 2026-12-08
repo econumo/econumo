@@ -139,8 +139,9 @@ func notificationNotFound() error {
 // Dismiss hides one of the caller's notifications for good. Only the
 // notification row is written and no delivery is touched: the dispatcher
 // locks a delivery before its notification, so touching deliveries here would
-// invert that order. A pending delivery of a dismissed row is skipped by the dispatcher's
-// claim check. A candidate was never shown, so it reads as not found.
+// invert that order. A pending delivery of a dismissed row is skipped by the
+// dispatcher's claim check. A candidate was never shown, so it reads as not
+// found.
 func (s *Service) Dismiss(ctx context.Context, userID, tokenID vo.Id, req model.DismissNotificationRequest) (*struct{}, error) {
 	id, err := vo.ParseId(req.Id)
 	if err != nil {

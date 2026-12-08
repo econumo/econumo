@@ -372,3 +372,21 @@ func TestLockForDismiss_NotFoundWhenTheClientIsGone(t *testing.T) {
 		t.Fatalf("want NotFound, got %v", lock(n.alerts))
 	}
 }
+
+// Dismissal only hides a row, so it stays allowed while the app is inert: the
+// lock checks only that the client exists.
+func TestLockForDismiss_AllowsAnInertApp(t *testing.T) {
+	n := newNotifyFixture(t)
+	ping := n.userPing(t)
+	lock := func(client vo.Id) error {
+		return n.s.tx.WithTx(ctx, func(ctx context.Context) error { return n.s.LockForDismiss(ctx, n.user, client) })
+	}
+	n.s.SetUserInstall(false)
+	if err := lock(ping); err != nil {
+		t.Fatalf("apps installed by address off: %v", err)
+	}
+	n.s.issuer = ""
+	if err := lock(n.alerts); err != nil {
+		t.Fatalf("OAuth server off: %v", err)
+	}
+}

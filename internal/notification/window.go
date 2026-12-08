@@ -21,8 +21,8 @@ type recipientView struct {
 
 // timeRange is the recipient's range of hours and clock, read from the user's
 // settings and location only: unlike a low-balance warning's view it does not
-// depend on the low balance switch.
-func (s *Service) timeRange(ctx context.Context, userID vo.Id, now time.Time) (recipientView, error) {
+// depend on the low balance switch, and it leaves the projection days unset.
+func (s *Service) timeRange(ctx context.Context, userID vo.Id) (recipientView, error) {
 	ns, err := s.users.NotifySettings(ctx, userID)
 	if err != nil {
 		return recipientView{}, err
@@ -31,8 +31,7 @@ func (s *Service) timeRange(ctx context.Context, userID vo.Id, now time.Time) (r
 	if err != nil {
 		return recipientView{}, err
 	}
-	today, until := localDay(now, loc)
-	return recipientView{inbox: ns.Inbox, from: ns.From, to: ns.To, loc: loc, today: today, until: until}, nil
+	return recipientView{inbox: ns.Inbox, from: ns.From, to: ns.To, loc: loc}, nil
 }
 
 func (v recipientView) inWindow(now time.Time) bool {

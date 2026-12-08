@@ -20,7 +20,7 @@
 {"success":false,"message":"Invalid access token","code":0,"errors":{}}
 
 == err:send-app-without-notifications POST /api/v1/notification/send-app-notification [appwrite] -> 400
-{"success":false,"message":"This app isn't approved to send notifications.","code":400,"errors":{}}
+{"success":false,"message":"This app isn't approved to send notifications.","code":400,"errors":{},"messageCode":"authserver.app_notifications_not_approved"}
 
 == err:send-blank-text POST /api/v1/notification/send-app-notification [appnotify] -> 400
 {"success":false,"message":"Form validation error","code":400,"errors":{"text":["Text must not be empty"]}}

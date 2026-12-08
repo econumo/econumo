@@ -345,16 +345,16 @@ Content-Type: application/json
 
 | Field | Rules |
 |---|---|
-| `id` | your own key for the notice: 1 to 200 characters, compared exactly, never trimmed. No control or format character (a tab, a bidi override, a zero-width character, U+0000), no U+2028 or U+2029, no U+FFFD (what is left of invalid UTF-8), none of the blank fillers U+115F, U+1160, U+3164 and U+2800 |
+| `id` | your own key for the notice: 1 to 200 characters, compared exactly, never trimmed. No control or format character (a tab, a bidi override, a zero-width character, U+0000), no U+2028 or U+2029, no U+FFFD (what is left of invalid UTF-8), none of the blank fillers U+115F, U+1160, U+3164, U+FFA0 and U+2800 |
 | `text` | plain text, at most 200 characters, refused on the same characters as the id except the zero-width joiner U+200D, which emoji sequences need. A text made only of spaces, joiners, variation selectors (U+FE00 to U+FE0F) and fillers is refused as empty. Econumo never renders it as markup |
-| `path` | a path in your app, opened in the frame when the user taps the notice. The manifest's path rules: at most 200 bytes, starts with one `/`, no backslash, no `..` segment, no control, format or separator character in the raw string nor, after percent-decoding, in the part before `?` or `#`. And none of the four fillers, raw or percent-encoded. A percent-encoded control or format character in the query or fragment is not refused: do not send one |
+| `path` | a path in your app, opened in the frame when the user taps the notice. The manifest's path rules: at most 200 bytes, starts with one `/`, no backslash, no `..` segment, no control, format or separator character in the raw string. And none of the five fillers in the raw string. The whole path, query and fragment included, must percent-decode, and the decoded string is checked too: no control, format or separator character and no filler in it |
 | `expiresAt` | UTC, exactly `YYYY-MM-DD HH:MM:SS` (no fraction, zone or surrounding space), in the future and at most 30 days ahead. Default: 7 days from now |
 
 A refused field answers 400 with that field in `errors`. A live token of an app whose install
 is not approved with the notifications permission (the manifest does not ask, or the user has
 not approved since it does) answers HTTP 400 with the message "This app isn't approved to
-send notifications." in the user's language, `errors` empty and no stable code string to
-match on; after the upgrade
+send notifications." in the user's language, `errors` empty and the stable
+`"messageCode": "authserver.app_notifications_not_approved"` to match on; after the upgrade
 that adds this feature every earlier approval counts as not approved until the user approves
 the app again, while its data access keeps working. A token that is no longer live (the app
 uninstalled or revoked, a changed manifest, a password reset, deactivation, apps off on the

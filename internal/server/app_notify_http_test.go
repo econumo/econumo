@@ -505,7 +505,8 @@ func TestAppNotify_OAuthServerDisabledAnswersTheFrozen401(t *testing.T) {
 }
 
 // An app installed by address turns inert when user install goes off: both
-// routes refuse its token.
+// routes refuse its token, and the user can still dismiss its row, since a
+// dismissal only hides it.
 func TestAppNotify_InertAppAnswersTheFrozen401(t *testing.T) {
 	r := newNotifyRig(t)
 	session, _ := r.user(t)
@@ -537,6 +538,21 @@ func TestAppNotify_InertAppAnswersTheFrozen401(t *testing.T) {
 	wantFrozen401Body(t, "send", sendStatus, body)
 	sendStatus, body = r.clear(t, token, "k1")
 	wantFrozen401Body(t, "clear", sendStatus, body)
+
+	var id string
+	if err := r.db.Raw.QueryRow(r.db.Rebind(`SELECT id FROM notifications WHERE client_id = ? AND app_notification_id = 'k1'`), calendar).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	if status, out := r.json(t, "POST", "/api/v1/notification/dismiss-notification", session, map[string]any{"id": id}); status != 200 {
+		t.Fatalf("dismiss-notification of the inert app's row: %d %v", status, out)
+	}
+	var state string
+	if err := r.db.Raw.QueryRow(r.db.Rebind(`SELECT state FROM notifications WHERE id = ?`), id).Scan(&state); err != nil {
+		t.Fatal(err)
+	}
+	if state != string(model.NotificationDismissed) {
+		t.Fatalf("state %s, want dismissed", state)
+	}
 }
 
 func TestAppNotify_CORSPreflightAnswersTheAppOriginOnly(t *testing.T) {
@@ -550,8 +566,17 @@ func TestAppNotify_CORSPreflightAnswersTheAppOriginOnly(t *testing.T) {
 		return rec.Header()
 	}
 	for _, path := range []string{middleware.AppNotifySendPath, middleware.AppNotifyClearPath} {
-		if got := preflight(path, rigNotes).Get("Access-Control-Allow-Origin"); got != rigNotes {
+		own := preflight(path, rigNotes)
+		if got := own.Get("Access-Control-Allow-Origin"); got != rigNotes {
 			t.Errorf("%s from the app's origin: Allow-Origin=%q, want %q", path, got, rigNotes)
+		}
+		if got := own.Get("Access-Control-Allow-Methods"); !headerListHas(got, "POST") {
+			t.Errorf("%s from the app's origin: Allow-Methods=%q, want POST in it", path, got)
+		}
+		for _, want := range []string{"Authorization", "Content-Type"} {
+			if got := own.Get("Access-Control-Allow-Headers"); !headerListHas(got, want) {
+				t.Errorf("%s from the app's origin: Allow-Headers=%q, want %s in it", path, got, want)
+			}
 		}
 		hdr := preflight(path, "https://evil.example.test")
 		for _, h := range []string{"Access-Control-Allow-Origin", "Access-Control-Allow-Methods", "Access-Control-Allow-Headers"} {
@@ -560,6 +585,15 @@ func TestAppNotify_CORSPreflightAnswersTheAppOriginOnly(t *testing.T) {
 			}
 		}
 	}
+}
+
+func headerListHas(list, want string) bool {
+	for v := range strings.SplitSeq(list, ",") {
+		if strings.EqualFold(strings.TrimSpace(v), want) {
+			return true
+		}
+	}
+	return false
 }
 
 // A user whose trial ended still lists and dismisses an app's notification.

@@ -108,6 +108,13 @@ func TestSetAppNotifySwitches(t *testing.T) {
 	if _, err := n.s.ApproveApp(ctx, n.user, session, approveReq(notes, notesApproval())); err != nil {
 		t.Fatal(err)
 	}
+	p.ops = nil
+	if _, err := n.s.SetAppNotifySwitches(ctx, n.user, session, switches(notes, false, false)); !hasCode(err, errs.CodeAuthServerAppNotificationsNotApproved) {
+		t.Fatalf("approved without the notifications permission: %v", err)
+	}
+	if in := mustInstall(t, n.s, n.user, notes); !in.NotifySend || !in.NotifyDot || len(p.ops) != 0 {
+		t.Fatalf("a refused call changed something: %+v %v", in, p.ops)
+	}
 	if _, err := n.s.UninstallApp(ctx, n.user, session, model.AppIDRequest{ID: notes.String()}); err != nil {
 		t.Fatal(err)
 	}

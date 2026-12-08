@@ -40,7 +40,8 @@ func TestMigration20261213_SwitchesOnAndStoredPermissionOff(t *testing.T) {
 // with a live grant, token, code and an app notification with a delivery, an
 // approved install without the permission and an uninstalled mark; then proves
 // the migration turns the permission off, adds both switches on, and touches
-// nothing else (the approval id, grants, tokens, codes, the notification).
+// nothing else (the approval id, approved access, updated_at, grants, tokens,
+// codes, the notification and its delivery).
 func checkAppNotifySwitches(t *testing.T, db *sql.DB, rebind func(string) string, migrateUp func()) {
 	t.Helper()
 	ctx := context.Background()
@@ -91,15 +92,22 @@ func checkAppNotifySwitches(t *testing.T, db *sql.DB, rebind func(string) string
 		VALUES ('code', ?, ?, 'https://app.test', 'challenge', 'https://x.test/mcp', 2, `+ts+`, `+ts+`, 'read', ?)`, client, u1, appr1)
 	mustExec(`INSERT INTO notifications (id, user_id, kind, state, first_seen_at, activated_at, updated_at, client_id, approval_id, app_notification_id, app_text, app_path, expires_at)
 		VALUES (?, ?, 'app', 'active', `+ts+`, `+ts+`, `+ts+`, ?, ?, 'k1', 'Hello', NULL, '2026-12-08 10:00:00')`, notif, u1, client, appr1)
+	mustExec(`INSERT INTO notification_deliveries (notification_id, destination_id, provider, status, next_attempt_at)
+		VALUES (?, '00000000-0000-4000-8000-000000000060', 'telegram', 'pending', `+ts+`)`, notif)
 
 	migrateUp()
 
-	want := map[string]string{u1: "approved|0|1|1|none|" + appr1 + "|hello", u2: "approved|0|1|1|none|" + appr2 + "|", u3: "uninstalled|0|1|1|none||"}
+	want := map[string]string{
+		u1: "approved|0|1|1|none|" + appr1 + "|hello|read|2026-12-01 10:00:00",
+		u2: "approved|0|1|1|none|" + appr2 + "||write|2026-12-01 10:00:00",
+		u3: "uninstalled|0|1|1|none|||-|2026-12-01 10:00:00",
+	}
 	for u, w := range want {
 		got := text(`SELECT state || '|' || CAST(CASE WHEN approved_notifications THEN 1 ELSE 0 END AS TEXT) || '|' ||
 			CAST(CASE WHEN notify_send THEN 1 ELSE 0 END AS TEXT) || '|' || CAST(CASE WHEN notify_dot THEN 1 ELSE 0 END AS TEXT) || '|' ||
 			CASE WHEN notify_send_since IS NULL THEN 'none' ELSE 'set' END || '|' ||
-			COALESCE(CAST(approval_id AS TEXT), '') || '|' || launcher_text FROM oauth_app_installs WHERE user_id = ?`, u)
+			COALESCE(CAST(approval_id AS TEXT), '') || '|' || launcher_text || '|' || COALESCE(approved_access, '-') || '|' ||
+			CAST(updated_at AS TEXT) FROM oauth_app_installs WHERE user_id = ?`, u)
 		if got != w {
 			t.Errorf("install of %s = %q, want %q", u, got, w)
 		}
@@ -114,6 +122,7 @@ func checkAppNotifySwitches(t *testing.T, db *sql.DB, rebind func(string) string
 		"code":         `SELECT COUNT(*) FROM oauth_authorization_codes WHERE approval_id = '` + appr1 + `'`,
 		"notification": `SELECT COUNT(*) FROM notifications WHERE id = '` + notif + `' AND approval_id = '` + appr1 + `'`,
 		"manifest":     `SELECT COUNT(*) FROM oauth_clients WHERE app_manifest = '` + manifest + `'`,
+		"delivery":     `SELECT COUNT(*) FROM notification_deliveries WHERE notification_id = '` + notif + `' AND status = 'pending'`,
 	} {
 		if got := text(`SELECT CAST((` + q + `) AS TEXT)`); got != "1" {
 			t.Errorf("%s rows after the migration = %s, want 1", name, got)

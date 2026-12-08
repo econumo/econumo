@@ -1212,18 +1212,17 @@ first, and so frees their ids; with only one switch off nothing is deleted.
 control and format character (U+0000 included, which PostgreSQL cannot store; bidi
 controls and zero-width characters included), the line and paragraph separators U+2028 and
 U+2029, U+FFFD (what the JSON decoder leaves of invalid UTF-8) and the blank fillers U+115F,
-U+1160, U+3164 and U+2800 (`model.IsBlankFiller`, used by notification validation only, so
-no stored manifest becomes invalid; U+FFA0 is not in it). The id: 1 to 200 code points,
+U+1160, U+3164, U+FFA0 and U+2800 (`model.IsBlankFiller`, used by notification validation
+only, so no stored manifest becomes invalid). The id: 1 to 200 code points,
 compared exactly, never trimmed, refused on the whole set. The text: at most 200 code
 points, refused on the whole set except U+200D, the zero-width joiner, so emoji sequences
 work; a text that renders as nothing (only spaces, joiners, variation selectors U+FE00 to
 U+FE0F and fillers) is refused as empty. The path, absent stored as NULL:
 `model.ValidAppPath` (at most 200 bytes, one leading `/`, no backslash; the set minus the
 fillers refused in the raw string, and in the part before `?` or `#` once percent-decoded;
-no `..` segment raw, decoded once or twice), plus the fillers refused in the raw string
-and in the whole string percent-decoded. Not unescaped, so not refused: a percent-encoded
-control or format character in the query or fragment; and the decoded filler check is
-skipped when the whole string does not percent-decode (a malformed escape in the query).
+no `..` segment raw, decoded once or twice), plus the fillers refused in the raw string;
+and the whole path, query and fragment included, must percent-decode and is checked
+decoded: the decoded string holds nothing of the set and no filler.
 Expiry: `YYYY-MM-DD HH:MM:SS` exactly (it must re-format to the string sent: no fraction,
 no surrounding space), UTC, default 7 days from now, an explicit one in the future and at
 most 30 days ahead. The activity log never holds the id, text or path.

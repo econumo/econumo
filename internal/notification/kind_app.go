@@ -54,7 +54,7 @@ func (k appKind) prepare(ctx context.Context, p preparing) (verdict, error) {
 	if !model.AppSendEligible(e.Send, e.SendSince, *n.ActivatedAt) {
 		return skipDelivery("off"), nil
 	}
-	view, err := s.timeRange(ctx, n.UserID, now)
+	view, err := s.timeRange(ctx, n.UserID)
 	if err != nil {
 		return verdict{}, err
 	}

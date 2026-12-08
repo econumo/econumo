@@ -16,6 +16,9 @@
 == err:dismiss-app-row-pat POST /api/v1/notification/dismiss-notification [fullpat] -> 401
 {"success":false,"message":"Invalid access token","code":0,"errors":{}}
 
+== err:dismiss-app-row-app-token POST /api/v1/notification/dismiss-notification [appnotify] -> 401
+{"success":false,"message":"Invalid access token","code":0,"errors":{}}
+
 == dismiss-app-row POST /api/v1/notification/dismiss-notification [owner] -> 200
 {"success":true,"message":"","data":{}}
 
