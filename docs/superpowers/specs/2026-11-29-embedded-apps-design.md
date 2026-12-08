@@ -910,6 +910,18 @@ run time and invisible to the `t()` scanner.
   a panic in a tool handler ended the process.
 - With the OAuth server disabled, `mcp`-scoped OAuth tokens are refused at resolution like
   the other OAuth scopes; the 401 on the wire is unchanged.
+- The app filter accepts any client id that appears in the caller's own history, so a
+  removed app stays filterable; any other id gives the empty result, with no lookup outside
+  the caller's rows. (This replaces "a deleted app id gives the empty result" above.)
+- The cursor is not signed. Editing it can only change the editor's own paging, since every
+  query is scoped to the caller; it is validated strictly all the same.
+- The ceiling bounds one grant, not one app: each sign-in is a new grant, up to ten live
+  per app per user. Ceiling refusals are folded in memory before any database work, so a
+  flooding grant cannot fill the recorder's queue.
+- A request refused before dispatch by authorization (scope gate, Origin check, the 402
+  rule, the ceiling) is recorded under the generic action even on an app-allowed route; a
+  request refused by the operation itself keeps the route's action.
+- Activity is not shown offline, even when a list was cached.
 
 ## Build order
 
