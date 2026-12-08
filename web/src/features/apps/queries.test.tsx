@@ -221,3 +221,89 @@ test('endAppsSession cancels and removes the apps queries and clears launcher ov
   await new Promise((r) => setTimeout(r, 20))
   expect(queryClient.getQueryData(['apps'])).toBeUndefined()
 })
+
+function failingListWith(apps: AppDto[]) {
+  let calls = 0
+  server.use(http.get('*/api/v1/authserver/get-app-list', () => { calls++; return HttpResponse.error() }))
+  const { queryClient, wrapper } = makeWrapper()
+  queryClient.setQueryData(['apps'], apps)
+  const list = renderHook(() => useAppList(), { wrapper }).result
+  return { queryClient, wrapper, list, calls: () => calls }
+}
+
+const userApp: AppDto = { ...app, id: '0193a1b2-0000-7000-8000-000000000002', name: 'Split', isGlobal: false, access: 'read' }
+
+test('install writes the returned app into the list even when the refetch fails', async () => {
+  server.use(http.post('*/api/v1/authserver/install-app', () => ok(app)))
+  const { wrapper, list, calls } = failingListWith([{ ...app, isInstalled: false, isApproved: false }])
+  await waitFor(() => expect(list.current.isError).toBe(true))
+  const install = renderHook(() => useAppInstall(), { wrapper }).result
+  const before = calls()
+  install.current.mutate({ id: app.id })
+  await waitFor(() => expect(install.current.isSuccess).toBe(true))
+  expect(calls()).toBeGreaterThan(before)
+  await waitFor(() => expect(list.current.isFetching).toBe(false))
+  expect(list.current.data).toEqual([app])
+
+  server.use(http.post('*/api/v1/authserver/install-app', () => ok(userApp)))
+  install.current.mutate({ url: userApp.origin, access: 'read', notifications: false })
+  await waitFor(() => expect(list.current.data).toEqual([app, userApp]))
+})
+
+test('update writes the returned app into the list even when the refetch fails', async () => {
+  const updated = { ...userApp, access: 'write' as const, isApproved: false }
+  server.use(http.post('*/api/v1/authserver/update-app', () => ok(updated)))
+  const { wrapper, list } = failingListWith([app, userApp])
+  await waitFor(() => expect(list.current.isError).toBe(true))
+  const update = renderHook(() => useAppUpdate(), { wrapper }).result
+  update.current.mutate(userApp.id)
+  await waitFor(() => expect(update.current.isSuccess).toBe(true))
+  await waitFor(() => expect(list.current.isFetching).toBe(false))
+  expect(list.current.data).toEqual([app, updated])
+})
+
+test('uninstall drops a user app and marks an official one not installed even when the refetch fails', async () => {
+  server.use(http.post('*/api/v1/authserver/uninstall-app', () => ok({})))
+  const { wrapper, list } = failingListWith([app, userApp])
+  await waitFor(() => expect(list.current.isError).toBe(true))
+  const uninstall = renderHook(() => useAppUninstall(), { wrapper }).result
+  uninstall.current.mutate(userApp)
+  await waitFor(() => expect(list.current.data).toEqual([app]))
+  uninstall.current.mutate(app)
+  await waitFor(() => expect(list.current.data).toEqual([{ ...app, isInstalled: false, isApproved: false }]))
+})
+
+test.each([
+  ['install', '*/api/v1/authserver/install-app', ok(app)],
+  ['update', '*/api/v1/authserver/update-app', ok({ ...app, access: 'read' })],
+  ['uninstall', '*/api/v1/authserver/uninstall-app', ok({})],
+  ['approve', '*/api/v1/authserver/approve-app', ok({ ...app, access: 'read' })],
+] as const)('%s writes nothing into the list when the session changed meanwhile', async (name, url, response) => {
+  let answer: () => void = () => {}
+  server.use(http.post(url, async () => {
+    await new Promise<void>((resolve) => { answer = resolve })
+    return response.clone()
+  }))
+  const before = [{ ...app, isInstalled: false, isApproved: false }]
+  const { queryClient, wrapper } = makeWrapper()
+  queryClient.setQueryData(['apps'], before)
+  const hooks = {
+    install: () => useAppInstall(),
+    update: () => useAppUpdate(),
+    uninstall: () => useAppUninstall(),
+    approve: () => useAppApprove(),
+  }
+  const result = renderHook(hooks[name], { wrapper }).result
+  const args = {
+    install: { id: app.id },
+    update: app.id,
+    uninstall: app,
+    approve: { id: app.id, origin: app.origin, access: 'read', notifications: false },
+  }
+  ;(result.current.mutate as (v: unknown) => void)(args[name])
+  await new Promise((r) => setTimeout(r, 20))
+  setToken('another', 'u2')
+  answer()
+  await waitFor(() => expect(result.current.isSuccess).toBe(true))
+  expect(queryClient.getQueryData(['apps'])).toEqual(before)
+})

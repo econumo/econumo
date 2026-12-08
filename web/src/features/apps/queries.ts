@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient, type UseMutationResult, type UseQueryResult } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, type QueryClient, type UseMutationResult, type UseQueryResult } from '@tanstack/react-query'
 import * as appsApi from '@/api/apps'
 import type { AppAccess, AppDto, AppPreviewDto, ApproveAppDto, InstallAppDto } from '@/api/dto/apps'
 import type { Id } from '@/api/types'
@@ -72,13 +72,44 @@ function appProps(app: AppDto): { access: AppAccess; global: boolean } {
   return { access: app.access, global: app.isGlobal }
 }
 
+function sessionContext(): { token: string | null } {
+  return { token: getToken() }
+}
+
+// A write answer is the app as it now stands: the cache takes it at once, so
+// the page goes on with it even if the list refetch after it fails. Skipped
+// when the session changed while the request was out.
+function updateCachedApps(
+  queryClient: QueryClient,
+  context: { token: string | null } | undefined,
+  update: (apps: AppDto[]) => AppDto[],
+): void {
+  if (context?.token !== getToken()) {
+    return
+  }
+  queryClient.setQueryData<AppDto[]>(queryKeys.apps, (apps) => apps && update(apps))
+}
+
+function withApp(apps: AppDto[], app: AppDto): AppDto[] {
+  return apps.some((a) => a.id === app.id) ? apps.map((a) => (a.id === app.id ? app : a)) : [...apps, app]
+}
+
+function withoutInstalled(apps: AppDto[], target: UninstallTarget): AppDto[] {
+  if (!target.isGlobal) {
+    return apps.filter((a) => a.id !== target.id)
+  }
+  return apps.map((a) => (a.id === target.id ? { ...a, isInstalled: false, isApproved: false } : a))
+}
+
 export function useAppInstall(): UseMutationResult<AppDto, unknown, InstallAppDto> {
   const queryClient = useQueryClient()
   return useMutation({
     meta: { handlesOwnErrors: true, skipInvalidate: true },
+    onMutate: sessionContext,
     mutationFn: (req: InstallAppDto) => appsApi.installApp(req),
-    onSuccess: (app) => {
+    onSuccess: (app, _req, context) => {
       trackEvent(METRICS.APP_INSTALL, appProps(app))
+      updateCachedApps(queryClient, context, (apps) => withApp(apps, app))
       return queryClient.invalidateQueries({ queryKey: queryKeys.apps })
     },
   })
@@ -88,15 +119,11 @@ export function useAppApprove(): UseMutationResult<AppDto, unknown, ApproveAppDt
   const queryClient = useQueryClient()
   return useMutation({
     meta: { handlesOwnErrors: true, skipInvalidate: true },
-    onMutate: () => ({ token: getToken() }),
+    onMutate: sessionContext,
     mutationFn: (req: ApproveAppDto) => appsApi.approveApp(req),
     onSuccess: (app, _req, context) => {
       trackEvent(METRICS.APP_APPROVE, appProps(app))
-      // The approve answer is the app as it now stands: the page goes on with
-      // it even if the list refetch below fails.
-      if (context?.token === getToken()) {
-        queryClient.setQueryData<AppDto[]>(queryKeys.apps, (apps) => apps?.map((a) => (a.id === app.id ? app : a)))
-      }
+      updateCachedApps(queryClient, context, (apps) => withApp(apps, app))
       return queryClient.invalidateQueries({ queryKey: queryKeys.apps })
     },
   })
@@ -112,10 +139,12 @@ export function useAppUninstall(): UseMutationResult<void, unknown, UninstallTar
   const queryClient = useQueryClient()
   return useMutation({
     meta: { skipInvalidate: true },
+    onMutate: sessionContext,
     mutationFn: (target: UninstallTarget) => appsApi.uninstallApp(target.id),
-    onSuccess: (_data, target) => {
+    onSuccess: (_data, target, context) => {
       trackEvent(METRICS.APP_UNINSTALL, target.access ? { global: target.isGlobal, access: target.access } : { global: target.isGlobal })
       clearLauncherOverride(target.id)
+      updateCachedApps(queryClient, context, (apps) => withoutInstalled(apps, target))
       return Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.apps }),
         queryClient.invalidateQueries({ queryKey: connectedAppsKey }),
@@ -129,9 +158,11 @@ export function useAppUpdate(): UseMutationResult<AppDto, unknown, Id> {
   const queryClient = useQueryClient()
   return useMutation({
     meta: { skipInvalidate: true },
+    onMutate: sessionContext,
     mutationFn: (id: Id) => appsApi.updateApp(id),
-    onSuccess: (app) => {
+    onSuccess: (app, _id, context) => {
       trackEvent(METRICS.APP_UPDATE, { access: app.access, global: false })
+      updateCachedApps(queryClient, context, (apps) => withApp(apps, app))
       return queryClient.invalidateQueries({ queryKey: queryKeys.apps })
     },
     onError: toastWriteError,
