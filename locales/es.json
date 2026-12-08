@@ -145,6 +145,11 @@
         }
       }
     },
+    "earlier_save": {
+      "reopened": "Un guardado anterior se completó. Revisa tus últimos cambios y vuelve a guardar.",
+      "unavailable": "Un guardado anterior se completó, pero ya no está disponible.",
+      "other_user": "Se ha iniciado sesión con otra cuenta, así que este formulario no se puede guardar aquí."
+    },
     "update": {
       "notice": "Ya está disponible Econumo {version}",
       "dismiss": "Descartar"
@@ -3163,7 +3168,8 @@
     },
     "recurring": {
       "completed": "Esta transacción recurrente ha finalizado.",
-      "ends_before_next_payment": "La fecha de finalización debe ser igual o posterior al próximo pago."
+      "ends_before_next_payment": "La fecha de finalización debe ser igual o posterior al próximo pago.",
+      "occurrence_moved": "Este pago ya se registró o se omitió."
     },
     "user": {
       "report_period_invalid": "El periodo del informe es incorrecto.",

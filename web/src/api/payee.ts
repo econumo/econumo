@@ -1,4 +1,4 @@
-import { api, apiUrl } from './client'
+import { api, apiUrl, writeConfig, type WriteOptions } from './client'
 import type { Id } from './types'
 import type { PayeeDto } from './dto/payee'
 
@@ -11,8 +11,8 @@ export async function getPayeeList(): Promise<PayeeDto[]> {
   return response.data.data.items
 }
 
-export async function createPayee(form: { id: Id; name: string; accountId?: Id }): Promise<PayeeDto> {
-  const response = await api.post<Envelope<{ item: PayeeDto }>>(apiUrl('/api/v1/payee/create-payee'), form)
+export async function createPayee(form: { name: string; accountId?: Id }, opts?: WriteOptions): Promise<PayeeDto> {
+  const response = await api.post<Envelope<{ item: PayeeDto }>>(apiUrl('/api/v1/payee/create-payee'), form, writeConfig(opts))
   return response.data.data.item
 }
 

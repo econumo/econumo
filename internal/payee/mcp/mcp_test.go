@@ -10,7 +10,6 @@ import (
 
 	connectionrepo "github.com/econumo/econumo/internal/connection/repo"
 	"github.com/econumo/econumo/internal/infra/clock"
-	operationrepo "github.com/econumo/econumo/internal/infra/operation"
 	apppayee "github.com/econumo/econumo/internal/payee"
 	payeemcp "github.com/econumo/econumo/internal/payee/mcp"
 	payeerepo "github.com/econumo/econumo/internal/payee/repo"
@@ -29,7 +28,7 @@ func newWriteService(t *testing.T, db *dbtest.DB) *apppayee.Service {
 	txm := db.TX
 	repo := payeerepo.NewRepo(db.Engine, txm)
 	accessResolver := connectionrepo.NewAccountAccessResolver(connectionrepo.NewRepo(db.Engine, txm))
-	return apppayee.NewService(repo, txm, operationrepo.NewGuard(db.Engine, txm), clock.New(), payeerepo.NewReadRepo(db.Engine, txm), accessResolver)
+	return apppayee.NewService(repo, txm, clock.New(), payeerepo.NewReadRepo(db.Engine, txm), accessResolver)
 }
 
 func connectSession(t *testing.T, ctx context.Context, read *apppayee.ReadService, write *apppayee.Service) *sdk.ClientSession {

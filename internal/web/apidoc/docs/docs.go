@@ -97,7 +97,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Creates an account (idempotent on the request id), optionally seeding its balance, in the given folder.",
+                "description": "Creates an account, optionally seeding its balance, in the given folder. A repeated Idempotency-Key answers HTTP 409 with the created account id as resourceId.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3947,7 +3947,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Creates a category for the authenticated user. Idempotent on the request id.",
+                "description": "Creates a category for the authenticated user. A repeated Idempotency-Key answers HTTP 409 with the created category id as resourceId.",
                 "consumes": [
                     "application/json"
                 ],
@@ -4856,7 +4856,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Creates a per-user custom currency. Idempotent on the request id.",
+                "description": "Creates a per-user custom currency. A repeated Idempotency-Key answers HTTP 409 with the created currency id as resourceId.",
                 "consumes": [
                     "application/json"
                 ],
@@ -9297,7 +9297,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Creates a label for the authenticated user. Idempotent on the request id; the name must be unique among the user's labels.",
+                "description": "Creates a label for the authenticated user. A repeated Idempotency-Key answers HTTP 409 with the created label id as resourceId; the name must be unique among the user's labels.",
                 "consumes": [
                     "application/json"
                 ],
@@ -11134,7 +11134,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "In one transaction: creates the budget when the user has none (over their live accounts outside hidden folders, in the profile currency, named in the request language; no budget without such an account) and marks the import step done. The categories and accounts steps stay open for review. After the commit, when the server has an AI provider, a background job sends the user's active categories still on a default icon (names and types) and live accounts (names and currencies), with the caller's timezone and language, and applies the icons it picks from the app's icon catalogue (only to items still on a default icon that has not changed since) and flags the savings accounts it picks in the budget this call created. Idempotent on the operation id like onboarding/save-categories.",
+                "description": "In one transaction: creates the budget when the user has none (over their live accounts outside hidden folders, in the profile currency, named in the request language; no budget without such an account) and marks the import step done. The categories and accounts steps stay open for review. After the commit, when the server has an AI provider, a background job sends the user's active categories still on a default icon (names and types) and live accounts (names and currencies), with the caller's timezone and language, and applies the icons it picks from the app's icon catalogue (only to items still on a default icon that has not changed since) and flags the savings accounts it picks in the budget this call created. A call after the step is done writes nothing and answers with the current state; a repeated Idempotency-Key answers HTTP 409 without a resourceId, like onboarding/save-categories.",
                 "consumes": [
                     "application/json"
                 ],
@@ -11278,7 +11278,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "In one transaction: creates the accounts (validated like account/create-account, opening balance as a correction; the first account of a user with no folder creates one), moves each existing account in currencies (the caller's own live accounts and a currency they may use, else a 400 on currencies) to its currency and sets each existing account in balances (same rules, else a 400 on balances) to its balance, both through account/update-account with the account's name and icon unchanged (a changed balance books a Balance adjustment correction dated now in the caller's timezone, an untouched one none), sets the profile currency to mainCurrencyId, keeps only the main, listed and account currencies visible, moves the accounts in hide into the user's hidden archive folder (named in the request language; created hidden when missing, with a number appended when a visible folder holds the name) and those in unhide into the first visible folder (a \"General\" folder when there is none; the caller's own live accounts only, another id is a 400 on that list), then creates the budget over the user's live accounts outside hidden folders when they have none, else adds the new and unhidden accounts to their default budget and removes the hidden ones from it (an account that has transactions in a past period, or a savings member with plans or comments, stays a member), and switches that budget to mainCurrencyId when the caller owns it alone (no participant, invited or accepted) and it has no limit in any period yet, and marks the accounts step done. After the commit, when the server has an AI provider, a background job sends the new accounts' names and currencies with the caller's timezone and language to it and flags the ones it judges savings in that budget. Idempotent on the operation id like onboarding/save-categories.",
+                "description": "In one transaction: creates the accounts (validated like account/create-account, opening balance as a correction; the first account of a user with no folder creates one), moves each existing account in currencies (the caller's own live accounts and a currency they may use, else a 400 on currencies) to its currency and sets each existing account in balances (same rules, else a 400 on balances) to its balance, both through account/update-account with the account's name and icon unchanged (a changed balance books a Balance adjustment correction dated now in the caller's timezone, an untouched one none), sets the profile currency to mainCurrencyId, keeps only the main, listed and account currencies visible, moves the accounts in hide into the user's hidden archive folder (named in the request language; created hidden when missing, with a number appended when a visible folder holds the name) and those in unhide into the first visible folder (a \"General\" folder when there is none; the caller's own live accounts only, another id is a 400 on that list), then creates the budget over the user's live accounts outside hidden folders when they have none, else adds the new and unhidden accounts to their default budget and removes the hidden ones from it (an account that has transactions in a past period, or a savings member with plans or comments, stays a member), and switches that budget to mainCurrencyId when the caller owns it alone (no participant, invited or accepted) and it has no limit in any period yet, and marks the accounts step done. After the commit, when the server has an AI provider, a background job sends the new accounts' names and currencies with the caller's timezone and language to it and flags the ones it judges savings in that budget. A call after the step is done writes nothing and answers with the current state; a repeated Idempotency-Key answers HTTP 409 without a resourceId, like onboarding/save-categories.",
                 "consumes": [
                     "application/json"
                 ],
@@ -11359,7 +11359,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "In one transaction: creates the categories in display order (validated like category/create-category; a row named like an active category of its type, or like an earlier row, maps to that category instead), applies the optional order (existing category ids and row keys, each type ordered on its own), archives the categories in archive and restores those in restore (the caller's own; another id is a 400 on that list), creates the budget when the user owns a live account but has no budget, and marks the categories step done. The operation id makes it idempotent: a replay, or a call after the step is done, writes nothing and answers with the current state (row keys matched by name).",
+                "description": "In one transaction: creates the categories in display order (validated like category/create-category; a row named like an active category of its type, or like an earlier row, maps to that category instead), applies the optional order (existing category ids and row keys, each type ordered on its own), archives the categories in archive and restores those in restore (the caller's own; another id is a 400 on that list), creates the budget when the user owns a live account but has no budget, and marks the categories step done. A call after the step is done (a resend under a fresh Idempotency-Key, another tab) writes nothing and answers with the current state (row keys matched by name); a repeated Idempotency-Key answers HTTP 409 without a resourceId. A body id is ignored.",
                 "consumes": [
                     "application/json"
                 ],
@@ -11434,7 +11434,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "In one transaction: writes each amount as the category's limit for the budget's current period (budgetId, else the user's default budget; the caller must be able to update it) like budget/set-limit, and marks the plan step done. Idempotent on the operation id like onboarding/save-categories.",
+                "description": "In one transaction: writes each amount as the category's limit for the budget's current period (budgetId, else the user's default budget; the caller must be able to update it) like budget/set-limit, and marks the plan step done. A call after the step is done writes nothing and answers with the current state; a repeated Idempotency-Key answers HTTP 409 without a resourceId, like onboarding/save-categories.",
                 "consumes": [
                     "application/json"
                 ],
@@ -11679,7 +11679,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Creates a payee for the authenticated user. Idempotent on the request id; the name must be unique among the user's payees.",
+                "description": "Creates a payee for the authenticated user. A repeated Idempotency-Key answers HTTP 409 with the created payee id as resourceId; the name must be unique among the user's payees.",
                 "consumes": [
                     "application/json"
                 ],
@@ -12328,7 +12328,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Creates a recurring transaction template. Idempotent on the request id.",
+                "description": "Creates a recurring transaction template. A repeated Idempotency-Key answers HTTP 409 with the created template id as resourceId.",
                 "consumes": [
                     "application/json"
                 ],
@@ -12527,7 +12527,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Materializes one instance of a recurring transaction template as a real transaction and advances its schedule. Idempotent on the request id.",
+                "description": "Materializes one instance of a recurring transaction template as a real transaction and advances its schedule. A repeated Idempotency-Key answers HTTP 409 with the posted transaction id as resourceId. When expectedNextPaymentAt is sent and differs from the template's stored next payment, nothing is posted and the field error expectedNextPaymentAt (recurring.occurrence_moved) is returned.",
                 "consumes": [
                     "application/json"
                 ],
@@ -12602,7 +12602,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Advances a recurring transaction template's schedule without posting a transaction.",
+                "description": "Advances a recurring transaction template's schedule without posting a transaction. When expectedNextPaymentAt is sent and differs from the template's stored next payment, nothing changes and the field error expectedNextPaymentAt (recurring.occurrence_moved) is returned.",
                 "consumes": [
                     "application/json"
                 ],
@@ -13123,7 +13123,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Creates a tag for the authenticated user. Idempotent on the request id; the name must be unique among the user's tags.",
+                "description": "Creates a tag for the authenticated user. A repeated Idempotency-Key answers HTTP 409 with the created tag id as resourceId; the name must be unique among the user's tags.",
                 "consumes": [
                     "application/json"
                 ],
@@ -13697,7 +13697,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Creates a transaction (idempotent on the request id) and returns it plus the refreshed account list.",
+                "description": "Creates a transaction and returns it plus the refreshed account list. A repeated Idempotency-Key answers HTTP 409 with the created transaction id as resourceId.",
                 "consumes": [
                     "application/json"
                 ],
@@ -17943,9 +17943,6 @@ const docTemplate = `{
                 "icon": {
                     "type": "string"
                 },
-                "id": {
-                    "type": "string"
-                },
                 "kind": {
                     "description": "Kind is the account kind key; absent means none.",
                     "type": "string"
@@ -18065,9 +18062,6 @@ const docTemplate = `{
                 "icon": {
                     "type": "string"
                 },
-                "id": {
-                    "type": "string"
-                },
                 "name": {
                     "type": "string"
                 },
@@ -18096,9 +18090,6 @@ const docTemplate = `{
                 "elementId": {
                     "type": "string"
                 },
-                "id": {
-                    "type": "string"
-                },
                 "period": {
                     "type": "string"
                 }
@@ -18120,9 +18111,6 @@ const docTemplate = `{
                 },
                 "fractionDigits": {
                     "type": "integer"
-                },
-                "id": {
-                    "type": "string"
                 },
                 "name": {
                     "type": "string"
@@ -18299,9 +18287,6 @@ const docTemplate = `{
                 "accountId": {
                     "type": "string"
                 },
-                "id": {
-                    "type": "string"
-                },
                 "name": {
                     "type": "string"
                 }
@@ -18319,9 +18304,6 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "accountId": {
-                    "type": "string"
-                },
-                "id": {
                     "type": "string"
                 },
                 "name": {
@@ -18410,9 +18392,6 @@ const docTemplate = `{
                     "description": "EndsAt absent, null or \"\" means the series has no end.",
                     "type": "string"
                 },
-                "id": {
-                    "type": "string"
-                },
                 "labelIds": {
                     "description": "LabelIds is ignored for a transfer (transfers never carry labels); each\nentry is validated (parses as an id, exists, owned by the template's\naccount owner) by the service, not here.",
                     "type": "array",
@@ -18455,9 +18434,6 @@ const docTemplate = `{
                 "accountId": {
                     "type": "string"
                 },
-                "id": {
-                    "type": "string"
-                },
                 "name": {
                     "type": "string"
                 }
@@ -18493,10 +18469,6 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "description": {
-                    "type": "string"
-                },
-                "id": {
-                    "description": "Id is optional: when blank the server mints the transaction id and the\nrequest is guarded by Idempotency-Key instead of an operation id.",
                     "type": "string"
                 },
                 "labelIds": {
@@ -20915,12 +20887,7 @@ const docTemplate = `{
             }
         },
         "model.OnboardingFinishImportRequest": {
-            "type": "object",
-            "properties": {
-                "id": {
-                    "type": "string"
-                }
-            }
+            "type": "object"
         },
         "model.OnboardingFinishImportResult": {
             "type": "object",
@@ -21019,9 +20986,6 @@ const docTemplate = `{
                         "$ref": "#/definitions/model.OnboardingIconChange"
                     }
                 },
-                "id": {
-                    "type": "string"
-                },
                 "mainCurrencyId": {
                     "type": "string"
                 },
@@ -21071,9 +21035,6 @@ const docTemplate = `{
                         "$ref": "#/definitions/model.OnboardingIconChange"
                     }
                 },
-                "id": {
-                    "type": "string"
-                },
                 "order": {
                     "type": "array",
                     "items": {
@@ -21115,9 +21076,6 @@ const docTemplate = `{
                     }
                 },
                 "budgetId": {
-                    "type": "string"
-                },
-                "id": {
                     "type": "string"
                 }
             }
@@ -21562,7 +21520,8 @@ const docTemplate = `{
                 "description": {
                     "type": "string"
                 },
-                "id": {
+                "expectedNextPaymentAt": {
+                    "description": "ExpectedNextPaymentAt is the occurrence the caller shows; a stored\nnextPaymentAt that differs refuses the post. Omitted means no check.",
                     "type": "string"
                 },
                 "labelIds": {
@@ -22301,6 +22260,10 @@ const docTemplate = `{
         "model.SkipRecurringTransactionRequest": {
             "type": "object",
             "properties": {
+                "expectedNextPaymentAt": {
+                    "description": "ExpectedNextPaymentAt is the occurrence the caller shows; a stored nextPaymentAt that differs refuses the skip. Omitted means no check.",
+                    "type": "string"
+                },
                 "id": {
                     "type": "string"
                 }

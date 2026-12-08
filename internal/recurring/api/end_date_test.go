@@ -118,20 +118,14 @@ func TestPost_CompletedSeriesRefused(t *testing.T) {
 		t.Fatalf("post status=%d body=%s", status, env.raw)
 	}
 
-	// A replay of the final post still answers the operation lock, not "ended".
-	status, env := h.do(t, http.MethodPost, postRoute, tok, postFinal(item.ID, lastOp))
-	assertValidationDenied(t, status, env, "Operation is locked")
-
-	status, env = h.do(t, http.MethodPost, postRoute, tok, postFinal(item.ID, "0197c401-0000-7000-8000-000000000014"))
-	assertValidationDenied(t, status, env, completedMsg)
-
-	// The refused post left no claim behind: the id is still usable.
-	status, env = h.do(t, http.MethodPost, "/api/v1/transaction/create-transaction", tok, map[string]any{
-		"id": "0197c401-0000-7000-8000-000000000014", "type": "expense", "amount": "1",
-		"accountId": accountID, "categoryId": catID, "date": "2026-08-31 00:00:00",
-	})
-	if status != http.StatusOK {
-		t.Fatalf("operation id was claimed by the refused post: status=%d body=%s", status, env.raw)
+	// The body id is no guard: a second post of the final payment, even with the
+	// same id, is refused as an ended series and posts nothing.
+	for _, op := range []string{lastOp, "0197c401-0000-7000-8000-000000000014"} {
+		status, env := h.do(t, http.MethodPost, postRoute, tok, postFinal(item.ID, op))
+		assertValidationDenied(t, status, env, completedMsg)
+	}
+	if n := h.postedCount(t, item.ID); n != 1 {
+		t.Fatalf("posted transactions = %d, want only the final one", n)
 	}
 }
 
@@ -316,5 +310,40 @@ func TestPost_CompletedWhilePostingRollsBack(t *testing.T) {
 	}
 	if got := h.listedTemplate(t, tok, item.ID); got.CompletedAt != nil || got.NextPaymentAt != "2026-08-31 00:00:00" {
 		t.Fatalf("template changed by the refused post: completedAt=%s next=%s", strOrNil(got.CompletedAt), got.NextPaymentAt)
+	}
+}
+
+// Another post or skip that commits between this post's insert and its
+// template lock: the re-read under the lock sees the occurrence moved, and the
+// refusal rolls back everything, the trigger's own update included.
+func TestPost_OccurrenceMovedWhilePostingRollsBack(t *testing.T) {
+	variants := []struct{ name, set, opID string }{
+		{"moved", `next_payment_at = '2026-09-30 00:00:00'`, "0197c401-0000-7000-8000-000000000007"},
+		{"moved and completed", `next_payment_at = '2026-09-30 00:00:00', completed_at = '2026-08-01 00:00:00'`, "0197c401-0000-7000-8000-000000000017"},
+	}
+	for _, v := range variants {
+		t.Run(v.name, func(t *testing.T) {
+			h := newHarness(t)
+			tok := h.token(t)
+			item := createEndingTemplate(t, h, tok, "0197c400-0000-7000-8000-000000000007", nil)
+			if _, err := h.db.Exec(`CREATE TRIGGER move_mid_post AFTER INSERT ON transactions
+				WHEN NEW.recurring_id = '` + item.ID + `'
+				BEGIN UPDATE recurring_transactions SET ` + v.set + ` WHERE id = NEW.recurring_id; END`); err != nil {
+				t.Fatalf("create trigger: %v", err)
+			}
+			body := postFinal(item.ID, v.opID)
+			body["expectedNextPaymentAt"] = "2026-08-31 00:00:00"
+			status, env := h.do(t, http.MethodPost, postRoute, tok, body)
+			msgs := env.errorsMap()["expectedNextPaymentAt"]
+			if status != http.StatusBadRequest || len(msgs) == 0 || msgs[0] != "This payment was already posted or skipped." {
+				t.Fatalf("status=%d body=%s", status, env.raw)
+			}
+			if n := h.postedCount(t, item.ID); n != 0 {
+				t.Fatalf("posted transactions = %d, want 0 after the rollback", n)
+			}
+			if got := h.listedTemplate(t, tok, item.ID); got.CompletedAt != nil || got.NextPaymentAt != "2026-08-31 00:00:00" {
+				t.Fatalf("template changed by the refused post: completedAt=%s next=%s", strOrNil(got.CompletedAt), got.NextPaymentAt)
+			}
+		})
 	}
 }

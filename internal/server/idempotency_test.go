@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -39,7 +40,7 @@ type idempotencyHarness struct {
 	ts *httptest.Server
 }
 
-func newIdempotencyHarness(t *testing.T) idempotencyHarness {
+func newIdempotencyHarness(t *testing.T, opts ...func(*server.Seams)) idempotencyHarness {
 	t.Helper()
 	db := dbtest.New(t)
 	cfg := config.Config{
@@ -47,7 +48,11 @@ func newIdempotencyHarness(t *testing.T) idempotencyHarness {
 		CurrencyBase:    "USD",
 		RateLimitWindow: 15 * time.Minute,
 	}
-	ts := httptest.NewServer(server.BuildAPI(cfg, db.Raw, server.Seams{Avatars: appuser.FixedAvatarPicker(appuser.DefaultAvatar)}))
+	seams := server.Seams{Avatars: appuser.FixedAvatarPicker(appuser.DefaultAvatar)}
+	for _, opt := range opts {
+		opt(&seams)
+	}
+	ts := httptest.NewServer(server.BuildAPI(cfg, db.Raw, seams))
 	t.Cleanup(ts.Close)
 	return idempotencyHarness{t: t, db: db, f: fixture.New(t, db), ts: ts}
 }
@@ -169,24 +174,6 @@ func TestReplayWithANewBodyIdIsStillRefused(t *testing.T) {
 
 	if n := h.count("SELECT COUNT(*) FROM transactions WHERE account_id = ?", accountID); n != 1 {
 		t.Fatalf("transactions = %d, want 1", n)
-	}
-}
-
-func TestNewKeyWithARepeatedBodyIdKeepsItsLockedError(t *testing.T) {
-	h := newIdempotencyHarness(t)
-	token, userID, accountID := h.seedUser()
-	body := createBody(accountID)
-
-	status, resp := h.do(http.MethodPost, createTransactionPath, token, newKey(t), body)
-	wantStatus(t, status, resp, http.StatusOK)
-
-	status, resp = h.do(http.MethodPost, createTransactionPath, token, newKey(t), body)
-	wantStatus(t, status, resp, http.StatusBadRequest)
-	if resp["message"] != operationLocked {
-		t.Fatalf("message = %v, want %q", resp["message"], operationLocked)
-	}
-	if n := h.count("SELECT COUNT(*) FROM idempotency_keys WHERE user_id = ?", userID); n != 1 {
-		t.Fatalf("keys = %d, want only the successful request's", n)
 	}
 }
 
@@ -315,19 +302,6 @@ func TestCreateWithoutIdMintsAnId(t *testing.T) {
 	itemID(t, resp)
 }
 
-func TestCreateWithIdKeepsItsLockedReplay(t *testing.T) {
-	h := newIdempotencyHarness(t)
-	token, _, accountID := h.seedUser()
-	body := createBody(accountID)
-	status, resp := h.do(http.MethodPost, createTransactionPath, token, "", body)
-	wantStatus(t, status, resp, http.StatusOK)
-	status, resp = h.do(http.MethodPost, createTransactionPath, token, "", body)
-	wantStatus(t, status, resp, http.StatusBadRequest)
-	if resp["message"] != operationLocked {
-		t.Fatalf("message = %v", resp["message"])
-	}
-}
-
 func TestReplayReturnsResourceIdForCreateWithoutBodyId(t *testing.T) {
 	h := newIdempotencyHarness(t)
 	token, _, accountID := h.seedUser()
@@ -447,7 +421,7 @@ func TestFailureInsideTheTransactionReleasesTheKey(t *testing.T) {
 }
 
 // The CSV import resends a create-account whose response was lost with the same
-// key and request id; the replay must name the account the first attempt made.
+// key; the replay must name the account the first attempt made.
 func TestCreateAccountReplayReturnsTheAccountId(t *testing.T) {
 	h := newIdempotencyHarness(t)
 	token, userID, _ := h.seedUser()
@@ -468,48 +442,436 @@ func TestCreateAccountReplayReturnsTheAccountId(t *testing.T) {
 
 // The CSV import resends a chunk whose response was lost with the same key; the
 // replay must refuse it rather than import its rows a second time.
+func (h idempotencyHarness) sendCSV(token, key, accountID, csv, mapping string) (int, map[string]any) {
+	h.t.Helper()
+	var buf strings.Builder
+	form := multipart.NewWriter(&buf)
+	part, err := form.CreateFormFile("file", "chunk_0.csv")
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	_, _ = io.WriteString(part, csv)
+	_ = form.WriteField("mapping", mapping)
+	_ = form.WriteField("accountId", accountID)
+	if err := form.Close(); err != nil {
+		h.t.Fatal(err)
+	}
+	req, err := http.NewRequest(http.MethodPost, h.ts.URL+"/api/v1/transaction/import-transaction-list", strings.NewReader(buf.String()))
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", form.FormDataContentType())
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Idempotency-Key", key)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var parsed map[string]any
+	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
+		h.t.Fatal(err)
+	}
+	return resp.StatusCode, parsed
+}
+
+// The CSV import resends a chunk whose response was lost with the same key; the
+// replay must refuse it rather than import its rows a second time, and names no
+// resource: a chunk is not one entity.
 func TestImportTransactionListReplayImportsOnce(t *testing.T) {
 	h := newIdempotencyHarness(t)
 	token, _, accountID := h.seedUser()
 	key := newKey(t)
 	send := func() (int, map[string]any) {
-		var buf strings.Builder
-		form := multipart.NewWriter(&buf)
-		part, err := form.CreateFormFile("file", "chunk_0.csv")
-		if err != nil {
-			t.Fatal(err)
-		}
-		_, _ = io.WriteString(part, "date,amount\n2026-01-02,-10\n2026-01-03,-20\n")
-		_ = form.WriteField("mapping", `{"date":"date","amount":"amount"}`)
-		_ = form.WriteField("accountId", accountID)
-		if err := form.Close(); err != nil {
-			t.Fatal(err)
-		}
-		req, err := http.NewRequest(http.MethodPost, h.ts.URL+"/api/v1/transaction/import-transaction-list", strings.NewReader(buf.String()))
-		if err != nil {
-			t.Fatal(err)
-		}
-		req.Header.Set("Content-Type", form.FormDataContentType())
-		req.Header.Set("Authorization", "Bearer "+token)
-		req.Header.Set("Idempotency-Key", key)
-		resp, err := http.DefaultClient.Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer resp.Body.Close()
-		var parsed map[string]any
-		if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
-			t.Fatal(err)
-		}
-		return resp.StatusCode, parsed
+		return h.sendCSV(token, key, accountID, "date,amount\n2026-01-02,-10\n2026-01-03,-20\n", `{"date":"date","amount":"amount"}`)
 	}
 
 	status, first := send()
 	wantStatus(t, status, first, http.StatusOK)
 	status, resp := send()
 	wantReplay(t, status, resp)
+	if _, ok := resp["resourceId"]; ok {
+		t.Fatalf("chunk replay resourceId = %v, want none", resp["resourceId"])
+	}
 	if n := h.count("SELECT COUNT(*) FROM transactions WHERE account_id = ?", accountID); n != 2 {
 		t.Fatalf("transactions = %d, want 2", n)
+	}
+}
+
+type createRoute struct {
+	name, path, table string
+	// body builds a valid request; n tells two bodies of one test apart (names,
+	// currency codes) and bodyID, when set, rides along as an ignored "id".
+	body func(fx createFixture, n int, bodyID string) string
+}
+
+type createFixture struct{ accountID, folderID string }
+
+func (h idempotencyHarness) seedCreateFixture() (token, userID string, fx createFixture) {
+	h.t.Helper()
+	token, userID, fx.accountID = h.seedUser()
+	fx.folderID = h.f.Folder(fixture.Folder{UserID: userID})
+	return token, userID, fx
+}
+
+func withBodyID(fields, bodyID string) string {
+	if bodyID == "" {
+		return "{" + fields + "}"
+	}
+	return fmt.Sprintf(`{"id":%q,%s}`, bodyID, fields)
+}
+
+var createRoutes = []createRoute{
+	{"account", "/api/v1/account/create-account", "accounts", func(fx createFixture, n int, id string) string {
+		return withBodyID(fmt.Sprintf(`"name":"Account %d","currencyId":%q,"balance":"0","icon":"wallet","folderId":%q`, n, fixture.USD, fx.folderID), id)
+	}},
+	{"category", "/api/v1/category/create-category", "categories", func(_ createFixture, n int, id string) string {
+		return withBodyID(fmt.Sprintf(`"name":"Category %d","type":"expense","icon":"food"`, n), id)
+	}},
+	{"label", "/api/v1/label/create-label", "labels", func(_ createFixture, n int, id string) string {
+		return withBodyID(fmt.Sprintf(`"name":"Label %d"`, n), id)
+	}},
+	{"payee", "/api/v1/payee/create-payee", "payees", func(_ createFixture, n int, id string) string {
+		return withBodyID(fmt.Sprintf(`"name":"Payee %d"`, n), id)
+	}},
+	{"tag", "/api/v1/tag/create-tag", "tags", func(_ createFixture, n int, id string) string {
+		return withBodyID(fmt.Sprintf(`"name":"Tag %d"`, n), id)
+	}},
+	{"currency", "/api/v1/currency/create-currency", "currencies", func(_ createFixture, n int, id string) string {
+		return withBodyID(fmt.Sprintf(`"code":"PT%c","name":"Points %d","rate":"1"`, 'A'+n, n), id)
+	}},
+	{"recurring", "/api/v1/recurring/create-recurring-transaction", "recurring_transactions", func(fx createFixture, n int, id string) string {
+		return withBodyID(fmt.Sprintf(`"type":"expense","amount":"10","accountId":%q,"schedule":"monthly","nextPaymentAt":"2026-08-31 00:00:00","description":"Rent %d"`, fx.accountID, n), id)
+	}},
+	{"transaction", createTransactionPath, "transactions", func(fx createFixture, n int, id string) string {
+		return withBodyID(fmt.Sprintf(`"type":"expense","amount":"10","accountId":%q,"date":"2026-01-02 10:00:00","description":"Coffee %d"`, fx.accountID, n), id)
+	}},
+}
+
+func (h idempotencyHarness) rowExists(table, id string) bool {
+	h.t.Helper()
+	return h.count("SELECT COUNT(*) FROM "+table+" WHERE id = ?", id) == 1
+}
+
+func TestCreateReplayNamesTheCreatedEntity(t *testing.T) {
+	h := newIdempotencyHarness(t)
+	for _, r := range createRoutes {
+		t.Run(r.name, func(t *testing.T) {
+			token, userID, fx := h.seedCreateFixture()
+			before := h.count("SELECT COUNT(*) FROM "+r.table+" WHERE user_id = ?", userID)
+			key, body := newKey(t), r.body(fx, 0, "")
+
+			status, first := h.do(http.MethodPost, r.path, token, key, body)
+			wantStatus(t, status, first, http.StatusOK)
+			status, resp := h.do(http.MethodPost, r.path, token, key, body)
+			wantReplay(t, status, resp)
+			if resp["resourceId"] != itemID(t, first) {
+				t.Fatalf("resourceId = %v, want %s", resp["resourceId"], itemID(t, first))
+			}
+			if n := h.count("SELECT COUNT(*) FROM "+r.table+" WHERE user_id = ?", userID); n != before+1 {
+				t.Fatalf("%s rows = %d, want %d", r.table, n, before+1)
+			}
+		})
+	}
+}
+
+// #443: a client-supplied id never becomes an entity id, and it no longer
+// guards anything either.
+func TestCreateIgnoresTheBodyId(t *testing.T) {
+	h := newIdempotencyHarness(t)
+	for _, r := range createRoutes {
+		t.Run(r.name, func(t *testing.T) {
+			token, _, fx := h.seedCreateFixture()
+			bodyID := uuid.NewString()
+
+			status, first := h.do(http.MethodPost, r.path, token, newKey(t), r.body(fx, 1, bodyID))
+			wantStatus(t, status, first, http.StatusOK)
+			status, second := h.do(http.MethodPost, r.path, token, newKey(t), r.body(fx, 2, bodyID))
+			wantStatus(t, status, second, http.StatusOK)
+
+			a, b := itemID(t, first), itemID(t, second)
+			if a == b || a == bodyID || b == bodyID {
+				t.Fatalf("ids = %s, %s; want two fresh ids, neither the body id %s", a, b, bodyID)
+			}
+			if !h.rowExists(r.table, a) || !h.rowExists(r.table, b) || h.rowExists(r.table, bodyID) {
+				t.Fatalf("%s rows: want %s and %s stored, nothing under %s", r.table, a, b, bodyID)
+			}
+		})
+	}
+}
+
+const recurringPath = "/api/v1/recurring/post-recurring-transaction"
+
+// createTemplate makes a monthly template due 2026-08-31 carrying labelID;
+// endsAt, when set, makes that payment its last.
+func (h idempotencyHarness) createTemplate(token, accountID, labelID, endsAt string) string {
+	h.t.Helper()
+	ends := "null"
+	if endsAt != "" {
+		ends = fmt.Sprintf("%q", endsAt)
+	}
+	body := fmt.Sprintf(`{"type":"expense","amount":"10","accountId":%q,"schedule":"monthly","nextPaymentAt":"2026-08-31 00:00:00","endsAt":%s,"labelIds":[%q]}`, accountID, ends, labelID)
+	status, resp := h.do(http.MethodPost, "/api/v1/recurring/create-recurring-transaction", token, newKey(h.t), body)
+	wantStatus(h.t, status, resp, http.StatusOK)
+	return itemID(h.t, resp)
+}
+
+func postBody(rtID, accountID, expected string) string {
+	exp := ""
+	if expected != "" {
+		exp = fmt.Sprintf(`,"expectedNextPaymentAt":%q`, expected)
+	}
+	return fmt.Sprintf(`{"recurringId":%q,"type":"expense","amount":"10","accountId":%q,"date":"2026-08-31 00:00:00"%s}`, rtID, accountID, exp)
+}
+
+func TestPostRecurringReplayNamesThePostedTransaction(t *testing.T) {
+	for _, final := range []bool{false, true} {
+		t.Run(fmt.Sprintf("final=%v", final), func(t *testing.T) {
+			h := newIdempotencyHarness(t)
+			token, userID, accountID := h.seedUser()
+			labelID := h.f.Label(fixture.Label{UserID: userID, Name: "Home"})
+			endsAt := ""
+			if final {
+				endsAt = "2026-08-31 00:00:00"
+			}
+			rtID := h.createTemplate(token, accountID, labelID, endsAt)
+			key, body := newKey(t), postBody(rtID, accountID, "2026-08-31 00:00:00")
+
+			status, first := h.do(http.MethodPost, recurringPath, token, key, body)
+			wantStatus(t, status, first, http.StatusOK)
+			txID := itemID(t, first)
+			status, resp := h.do(http.MethodPost, recurringPath, token, key, body)
+			wantReplay(t, status, resp)
+			if resp["resourceId"] != txID {
+				t.Fatalf("resourceId = %v, want %s", resp["resourceId"], txID)
+			}
+			if n := h.count("SELECT COUNT(*) FROM transactions WHERE recurring_id = ?", rtID); n != 1 {
+				t.Fatalf("posted transactions = %d, want 1", n)
+			}
+			if n := h.count("SELECT COUNT(*) FROM transactions_labels WHERE transaction_id = ?", txID); n != 1 {
+				t.Fatalf("label rows = %d, want 1", n)
+			}
+		})
+	}
+}
+
+// A fresh key on a series whose final payment landed reads as that payment
+// already done to a caller showing the old occurrence, as the ended series
+// otherwise; either way nothing more is posted.
+func TestPostRecurringAfterTheFinalPayment(t *testing.T) {
+	h := newIdempotencyHarness(t)
+	token, userID, accountID := h.seedUser()
+	labelID := h.f.Label(fixture.Label{UserID: userID, Name: "Home"})
+	rtID := h.createTemplate(token, accountID, labelID, "2026-08-31 00:00:00")
+	status, resp := h.do(http.MethodPost, recurringPath, token, newKey(t), postBody(rtID, accountID, "2026-08-31 00:00:00"))
+	wantStatus(t, status, resp, http.StatusOK)
+
+	status, resp = h.do(http.MethodPost, recurringPath, token, newKey(t), postBody(rtID, accountID, "2026-08-31 00:00:00"))
+	wantStatus(t, status, resp, http.StatusBadRequest)
+	fields, _ := resp["errors"].(map[string]any)
+	if msgs, _ := fields["expectedNextPaymentAt"].([]any); len(msgs) != 1 || msgs[0] != "This payment was already posted or skipped." {
+		t.Fatalf("stale occurrence errors = %v, want the occurrence_moved message on expectedNextPaymentAt", resp["errors"])
+	}
+	for _, expected := range []string{"2026-09-30 00:00:00", ""} {
+		status, resp = h.do(http.MethodPost, recurringPath, token, newKey(t), postBody(rtID, accountID, expected))
+		wantStatus(t, status, resp, http.StatusBadRequest)
+		if resp["message"] != "This recurring transaction has ended." {
+			t.Fatalf("expected %q: message = %v, want the ended series", expected, resp["message"])
+		}
+	}
+	if n := h.count("SELECT COUNT(*) FROM transactions WHERE recurring_id = ?", rtID); n != 1 {
+		t.Fatalf("posted transactions = %d, want 1", n)
+	}
+}
+
+// A fraction in nextPaymentAt is dropped before storing: PostgreSQL would
+// round it up while the response drops it, and the returned value sent back as
+// the occurrence would then read as moved.
+func TestRecurringNextPaymentFractionIsDropped(t *testing.T) {
+	h := newIdempotencyHarness(t)
+	token, _, accountID := h.seedUser()
+	body := fmt.Sprintf(`{"type":"expense","amount":"10","accountId":%q,"schedule":"monthly","nextPaymentAt":"2026-08-31 12:00:00.900","endsAt":null,"labelIds":[]}`, accountID)
+	status, resp := h.do(http.MethodPost, "/api/v1/recurring/create-recurring-transaction", token, newKey(t), body)
+	wantStatus(t, status, resp, http.StatusOK)
+	item, _ := resp["data"].(map[string]any)["item"].(map[string]any)
+	if item["nextPaymentAt"] != "2026-08-31 12:00:00" {
+		t.Fatalf("nextPaymentAt = %v, want 2026-08-31 12:00:00", item["nextPaymentAt"])
+	}
+	skip := fmt.Sprintf(`{"id":%q,"expectedNextPaymentAt":"2026-08-31 12:00:00"}`, item["id"])
+	status, resp = h.do(http.MethodPost, "/api/v1/recurring/skip-recurring-transaction", token, newKey(t), skip)
+	wantStatus(t, status, resp, http.StatusOK)
+}
+
+func TestCreateCategoryThatCommittedKeepsItsKeyWhenTheResponseFails(t *testing.T) {
+	var broken atomic.Bool
+	broken.Store(true)
+	h := newIdempotencyHarness(t, func(s *server.Seams) {
+		s.CategoryLists = func(read server.CategoryListRead) server.CategoryListRead {
+			return func(ctx context.Context, userID string) ([]model.CategoryViewRow, error) {
+				if broken.Load() {
+					return nil, errors.New("category list unavailable")
+				}
+				return read(ctx, userID)
+			}
+		}
+	})
+	token, userID, _ := h.seedUser()
+	key, body := newKey(t), `{"name":"Groceries","type":"expense","icon":"food"}`
+
+	status, resp := h.do(http.MethodPost, "/api/v1/category/create-category", token, key, body)
+	wantStatus(t, status, resp, http.StatusInternalServerError)
+	broken.Store(false)
+
+	status, resp = h.do(http.MethodPost, "/api/v1/category/create-category", token, key, body)
+	wantReplay(t, status, resp)
+	var id string
+	if err := h.db.Raw.QueryRow(h.db.Rebind("SELECT id FROM categories WHERE user_id = ? AND name = ?"), userID, "Groceries").Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	if resp["resourceId"] != id {
+		t.Fatalf("resourceId = %v, want %s", resp["resourceId"], id)
+	}
+	if n := h.count("SELECT COUNT(*) FROM categories WHERE user_id = ? AND name = ?", userID, "Groceries"); n != 1 {
+		t.Fatalf("categories = %d, want 1", n)
+	}
+}
+
+// failTransactionInserts makes every INSERT into transactions fail until the
+// returned func is called.
+func (h idempotencyHarness) failTransactionInserts() (restore func()) {
+	h.t.Helper()
+	stmts, undo := []string{
+		`CREATE TRIGGER fail_tx_insert BEFORE INSERT ON transactions BEGIN SELECT RAISE(ABORT, 'injected'); END`,
+	}, []string{`DROP TRIGGER fail_tx_insert`}
+	if h.db.Engine == "postgresql" {
+		stmts = []string{
+			`CREATE FUNCTION fail_tx_insert() RETURNS trigger AS 'BEGIN RAISE EXCEPTION ''injected''; END' LANGUAGE plpgsql`,
+			`CREATE TRIGGER fail_tx_insert BEFORE INSERT ON transactions FOR EACH ROW EXECUTE FUNCTION fail_tx_insert()`,
+		}
+		undo = []string{`DROP TRIGGER fail_tx_insert ON transactions`, `DROP FUNCTION fail_tx_insert()`}
+	}
+	for _, s := range stmts {
+		if _, err := h.db.Raw.Exec(s); err != nil {
+			h.t.Fatal(err)
+		}
+	}
+	var once sync.Once
+	restore = func() {
+		once.Do(func() {
+			for _, s := range undo {
+				if _, err := h.db.Raw.Exec(s); err != nil {
+					h.t.Error(err)
+				}
+			}
+		})
+	}
+	h.t.Cleanup(restore)
+	return restore
+}
+
+// A row's category create pins the key inside the chunk's transaction; when a
+// later write fails, the rollback takes the key with it and the same key runs
+// again.
+func TestImportTransactionListFailureRollsBackItsNestedCreates(t *testing.T) {
+	h := newIdempotencyHarness(t)
+	token, userID, accountID := h.seedUser()
+	key := newKey(t)
+	send := func() (int, map[string]any) {
+		return h.sendCSV(token, key, accountID, "date,amount,category\n2026-01-02,-10,Imported Food\n", `{"date":"date","amount":"amount","category":"category"}`)
+	}
+	categories := func() int {
+		return h.count("SELECT COUNT(*) FROM categories WHERE user_id = ? AND name = ?", userID, "Imported Food")
+	}
+
+	restore := h.failTransactionInserts()
+	status, resp := send()
+	if status < 400 {
+		t.Fatalf("status = %d, want a failure; body: %v", status, resp)
+	}
+	if categories() != 0 || h.count("SELECT COUNT(*) FROM transactions WHERE account_id = ?", accountID) != 0 {
+		t.Fatal("the failed chunk left rows behind")
+	}
+	if n := h.count("SELECT COUNT(*) FROM idempotency_keys WHERE user_id = ?", userID); n != 0 {
+		t.Fatalf("keys = %d, want 0", n)
+	}
+	restore()
+
+	status, resp = send()
+	wantStatus(t, status, resp, http.StatusOK)
+	if data, _ := resp["data"].(map[string]any); data["imported"] != float64(1) {
+		t.Fatalf("data = %v, want one imported row", resp["data"])
+	}
+	status, resp = send()
+	wantReplay(t, status, resp)
+	if _, ok := resp["resourceId"]; ok {
+		t.Fatalf("chunk replay resourceId = %v, want none", resp["resourceId"])
+	}
+	if categories() != 1 || h.count("SELECT COUNT(*) FROM transactions WHERE account_id = ?", accountID) != 1 {
+		t.Fatal("want one category and one transaction")
+	}
+}
+
+const createCommentPath = "/api/v1/budget/create-comment"
+
+func (h idempotencyHarness) seedBudgetElement(userID string) (budgetID, element string) {
+	h.t.Helper()
+	started := time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC)
+	budgetID = h.f.Budget(fixture.Budget{UserID: userID, StartedAt: &started})
+	element = uuid.NewString()
+	h.f.BudgetElement(fixture.BudgetElement{BudgetID: budgetID, ExternalID: element, Type: int(model.ElementCategory)})
+	return budgetID, element
+}
+
+func commentBody(bodyID, budgetID, element, text string) string {
+	return fmt.Sprintf(`{"id":%q,"budgetId":%q,"elementId":%q,"period":"2026-05-01","comment":%q}`, bodyID, budgetID, element, text)
+}
+
+func TestCreateCommentReplayNamesTheComment(t *testing.T) {
+	h := newIdempotencyHarness(t)
+	token, userID, _ := h.seedUser()
+	budgetID, element := h.seedBudgetElement(userID)
+	bodyID := uuid.NewString()
+	body := commentBody(bodyID, budgetID, element, "note")
+	key := newKey(t)
+
+	status, first := h.do(http.MethodPost, createCommentPath, token, key, body)
+	wantStatus(t, status, first, http.StatusOK)
+	if itemID(t, first) == bodyID {
+		t.Fatalf("comment id = the body id %s", bodyID)
+	}
+	status, resp := h.do(http.MethodPost, createCommentPath, token, key, body)
+	wantReplay(t, status, resp)
+	if resp["resourceId"] != itemID(t, first) {
+		t.Fatalf("resourceId = %v, want %s", resp["resourceId"], itemID(t, first))
+	}
+	if n := h.count("SELECT COUNT(*) FROM budgets_elements_comments WHERE user_id = ?", userID); n != 1 {
+		t.Fatalf("comment rows = %d, want 1", n)
+	}
+}
+
+// #443: a body id never becomes the comment id, even when it names another
+// author's comment, whose row stays as it was.
+func TestCreateCommentIgnoresTheBodyId(t *testing.T) {
+	h := newIdempotencyHarness(t)
+	token, userID, _ := h.seedUser()
+	budgetID, element := h.seedBudgetElement(userID)
+
+	status, own := h.do(http.MethodPost, createCommentPath, token, newKey(t), commentBody(uuid.NewString(), budgetID, element, "owner's"))
+	wantStatus(t, status, own, http.StatusOK)
+	ownerComment := itemID(t, own)
+
+	for _, bodyID := range []string{uuid.NewString(), ownerComment} {
+		status, resp := h.do(http.MethodPost, createCommentPath, token, newKey(t), commentBody(bodyID, budgetID, element, "second"))
+		wantStatus(t, status, resp, http.StatusOK)
+		if id := itemID(t, resp); id == bodyID || id == ownerComment {
+			t.Fatalf("comment id = %s, want a fresh id (body id %s)", id, bodyID)
+		}
+	}
+	if n := h.count("SELECT COUNT(*) FROM budgets_elements_comments WHERE user_id = ?", userID); n != 3 {
+		t.Fatalf("comment rows = %d, want 3", n)
+	}
+	if n := h.count("SELECT COUNT(*) FROM budgets_elements_comments WHERE id = ? AND comment = ?", ownerComment, "owner's"); n != 1 {
+		t.Fatalf("the first comment changed")
 	}
 }
 

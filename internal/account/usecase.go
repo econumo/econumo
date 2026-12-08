@@ -43,7 +43,6 @@ type Service struct {
 	access      AccessStore
 	connections Connections
 	tx          port.TxRunner
-	ops         port.OperationGuard
 	clock       port.Clock
 	icons       CreatedIcons
 }
@@ -52,8 +51,7 @@ type Service struct {
 // icon; unset, nobody does.
 func (s *Service) SetCreatedIcons(c CreatedIcons) { s.icons = c }
 
-// NewService wires the account+folder service. ops backs create-account's
-// request-id idempotency.
+// NewService wires the account+folder service.
 func NewService(
 	repo Repository,
 	folders FolderRepository,
@@ -62,13 +60,12 @@ func NewService(
 	users UserLookup,
 	connections Connections,
 	tx port.TxRunner,
-	ops port.OperationGuard,
 	clock port.Clock,
 ) *Service {
 	return &Service{
 		accounts: repo, positions: repo, balances: repo,
 		folders: folders, memberships: folders,
-		currency: currency, users: users, access: access, connections: connections, tx: tx, ops: ops, clock: clock,
+		currency: currency, users: users, access: access, connections: connections, tx: tx, clock: clock,
 	}
 }
 

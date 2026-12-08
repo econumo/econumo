@@ -1,5 +1,4 @@
-// Package repo implements category.Repository and the app-layer
-// OperationGuard.
+// Package repo implements category.Repository.
 package repo
 
 import (
@@ -22,9 +21,6 @@ import (
 type (
 	categoryRow       = sqlitegen.Category
 	upsertParams      = sqlitegen.UpsertCategoryParams
-	opRow             = sqlitegen.OperationRequestsID
-	insertOpParams    = sqlitegen.InsertOperationIdParams
-	markOpParams      = sqlitegen.MarkOperationHandledParams
 	reassignParams    = sqlitegen.ReassignCategoryTransactionsParams
 	reassignRecParams = sqlitegen.ReassignCategoryRecurringParams
 	replaceIconParams = sqlitegen.ReplaceCategoryIconParams
@@ -41,9 +37,6 @@ type querier interface {
 	ReplaceCategoryIcon(ctx context.Context, db backend.DBTX, p replaceIconParams) (int64, error)
 	ReassignCategoryTransactions(ctx context.Context, db backend.DBTX, p reassignParams) error
 	ReassignCategoryRecurring(ctx context.Context, db backend.DBTX, p reassignRecParams) error
-	GetOperationId(ctx context.Context, db backend.DBTX, id string) (opRow, error)
-	InsertOperationId(ctx context.Context, db backend.DBTX, p insertOpParams) error
-	MarkOperationHandled(ctx context.Context, db backend.DBTX, p markOpParams) error
 }
 
 type Repo struct {
@@ -180,40 +173,6 @@ func (r *Repo) ReassignTransactions(ctx context.Context, oldID, newID vo.Id) err
 	return r.q.ReassignCategoryTransactions(ctx, r.db(ctx), reassignParams{
 		CategoryID:   &newStr,
 		CategoryID_2: &oldStr,
-	})
-}
-
-// OperationGuard (category.OperationGuard): row-based idempotency on
-// operation_requests_ids. Claim reads an existing row first (a duplicate
-// request); if absent it inserts a fresh, not-yet-handled row. The pre-check +
-// insert run inside the caller's tx (or savepoint), so concurrent duplicates
-// either see the existing row or collide on the PK insert (surfaced as an error
-// and rolled back) — either way only one create wins. The row is the durable
-// dedup, valid cross-process.
-func (r *Repo) Claim(ctx context.Context, id vo.Id, now time.Time) (bool, error) {
-	db := r.db(ctx)
-	if _, err := r.q.GetOperationId(ctx, db, id.String()); err == nil {
-		return true, nil
-	} else if !errors.Is(err, sql.ErrNoRows) {
-		return false, err
-	}
-	if err := r.q.InsertOperationId(ctx, db, insertOpParams{
-		ID:        id.String(),
-		IsHandled: false,
-		CreatedAt: now,
-		UpdatedAt: now,
-	}); err != nil {
-		return false, err
-	}
-	return false, nil
-}
-
-// MarkHandled flips is_handled to true once the operation succeeds.
-func (r *Repo) MarkHandled(ctx context.Context, id vo.Id, now time.Time) error {
-	return r.q.MarkOperationHandled(ctx, r.db(ctx), markOpParams{
-		IsHandled: true,
-		UpdatedAt: now,
-		ID:        id.String(),
 	})
 }
 

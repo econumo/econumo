@@ -31,7 +31,7 @@ func (s *Service) FinishImport(ctx context.Context, userID vo.Id, req model.Onbo
 	var savingsBudget *vo.Id
 	err := s.steps.Tx.WithTx(ctx, func(ctx context.Context) error {
 		review, savingsBudget = false, nil
-		user, proceed, err := s.begin(ctx, userID, req.Id, StepImport)
+		user, proceed, err := s.begin(ctx, userID, StepImport)
 		if err != nil {
 			return err
 		}
@@ -59,7 +59,7 @@ func (s *Service) FinishImport(ctx context.Context, userID vo.Id, req model.Onbo
 				savingsBudget = &id
 			}
 		}
-		done, err := s.finish(ctx, userID, req.Id, StepImport)
+		done, err := s.finish(ctx, userID, StepImport)
 		if err != nil {
 			return err
 		}

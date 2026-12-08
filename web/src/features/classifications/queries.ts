@@ -1,5 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { v7 as uuidv7 } from 'uuid'
 import * as categoryApi from '@/api/category'
 import * as labelApi from '@/api/label'
 import * as payeeApi from '@/api/payee'
@@ -49,7 +48,7 @@ export function useCreateCategory({ handlesOwnErrors = false }: OwnErrorHandling
       if (existing && existing.type === form.type) {
         return existing
       }
-      const item = await categoryApi.createCategory({ id: uuidv7(), name: form.name, type: form.type, accountId: form.accountId, icon: form.icon })
+      const item = await categoryApi.createCategory({ name: form.name, type: form.type, accountId: form.accountId, icon: form.icon })
       // in mutationFn, not onSuccess: the dedupe path above is not a create
       trackEvent(METRICS.CATEGORY_CREATE)
       scheduleIconRefresh(queryClient, 'category', item.icon)
@@ -73,7 +72,7 @@ export function useCreatePayee({ handlesOwnErrors = false }: OwnErrorHandling = 
       if (existing) {
         return existing
       }
-      const item = await payeeApi.createPayee({ id: uuidv7(), name: form.name, accountId: form.accountId })
+      const item = await payeeApi.createPayee({ name: form.name, accountId: form.accountId })
       trackEvent(METRICS.PAYEE_CREATE)
       return item
     },
@@ -399,7 +398,7 @@ export function useCreateTag() {
       if (existing) {
         return existing
       }
-      const item = await tagApi.createTag({ id: uuidv7(), name: form.name, accountId: form.accountId })
+      const item = await tagApi.createTag({ name: form.name, accountId: form.accountId })
       trackEvent(METRICS.TAG_CREATE)
       return item
     },
@@ -582,7 +581,7 @@ export function useCreateLabel() {
       if (existing) {
         return existing
       }
-      const item = await labelApi.createLabel({ id: uuidv7(), name: form.name, accountId: form.accountId })
+      const item = await labelApi.createLabel({ name: form.name, accountId: form.accountId })
       trackEvent(METRICS.LABEL_CREATE)
       return item
     },

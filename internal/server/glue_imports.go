@@ -336,3 +336,12 @@ var (
 	_ imports.OwnerFacts          = (*ImportsOwnerFacts)(nil)
 	_ appuser.AISuggestionClearer = (*imports.Service)(nil)
 )
+
+type importsAccountListOverride struct {
+	imports.AccountReader
+	read AccountListRead
+}
+
+func (r importsAccountListOverride) AccountListForUser(ctx context.Context, userID vo.Id) ([]model.AccountResult, error) {
+	return r.read(ctx, userID)
+}

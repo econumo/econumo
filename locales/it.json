@@ -145,6 +145,11 @@
         }
       }
     },
+    "earlier_save": {
+      "reopened": "Un salvataggio precedente è andato a buon fine. Controlla le ultime modifiche e salva di nuovo.",
+      "unavailable": "Un salvataggio precedente è andato a buon fine, ma l’elemento non è più disponibile.",
+      "other_user": "È stato effettuato l'accesso con un altro account, quindi questo modulo non può essere salvato qui."
+    },
     "update": {
       "notice": "È disponibile Econumo {version}",
       "dismiss": "Ignora"
@@ -3163,7 +3168,8 @@
     },
     "recurring": {
       "completed": "Questa transazione ricorrente è terminata.",
-      "ends_before_next_payment": "La data di fine deve coincidere con il prossimo pagamento o essere successiva."
+      "ends_before_next_payment": "La data di fine deve coincidere con il prossimo pagamento o essere successiva.",
+      "occurrence_moved": "Questo pagamento è già stato registrato o saltato."
     },
     "user": {
       "report_period_invalid": "Il periodo del report non è corretto",

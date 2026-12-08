@@ -15,7 +15,6 @@ import (
 	currencyrepo "github.com/econumo/econumo/internal/currency/repo"
 	appdebt "github.com/econumo/econumo/internal/debt"
 	debtrepo "github.com/econumo/econumo/internal/debt/repo"
-	operationrepo "github.com/econumo/econumo/internal/infra/operation"
 	"github.com/econumo/econumo/internal/model"
 	payeerepo "github.com/econumo/econumo/internal/payee/repo"
 	"github.com/econumo/econumo/internal/server"
@@ -82,7 +81,6 @@ func newDebtHarness(t *testing.T) *debtHarness {
 		server.NewBudgetCurrencyLookup(currencyLookup),
 		budgetrepo.NewMetadataLookup(server.NewBudgetCategoryMetadataLookup(categoryRepo), server.NewBudgetTagMetadataLookup(tagrepo.NewRepo(engine, txm)), server.NewBudgetPayeeMetadataLookup(payeerepo.NewRepo(engine, txm))),
 		connectionrepo.NewAccountAccessResolver(connectionrepo.NewRepo(engine, txm)),
-		operationrepo.NewGuard(engine, txm),
 		txm, clk,
 	)
 	debts := appdebt.NewService(debtrepo.NewRepo(engine, txm), txm, clk,

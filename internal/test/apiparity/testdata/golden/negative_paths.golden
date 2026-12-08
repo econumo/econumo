@@ -35,7 +35,7 @@
 {"success":false,"message":"Form validation error","code":400,"errors":{"type":["The value you selected is not a valid choice."]}}
 
 == err:create-account-blank POST /api/v1/account/create-account [owner] -> 400
-{"success":false,"message":"Form validation error","code":400,"errors":{"currencyId":["This value should not be blank."],"icon":["This value should not be blank."],"id":["This value should not be blank."],"name":["This value should not be blank."]}}
+{"success":false,"message":"Form validation error","code":400,"errors":{"currencyId":["This value should not be blank."],"icon":["This value should not be blank."],"name":["This value should not be blank."]}}
 
 == err:update-account-blank POST /api/v1/account/update-account [owner] -> 400
 {"success":false,"message":"Form validation error","code":400,"errors":{"icon":["This value should not be blank."],"id":["This value should not be blank."],"name":["This value should not be blank."],"updatedAt":["This value should not be blank."]}}

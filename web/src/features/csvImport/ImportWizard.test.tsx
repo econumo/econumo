@@ -8,6 +8,7 @@ import { METRICS, trackEvent } from '@/lib/metrics'
 import { queryKeys } from '@/app/queryKeys'
 import { finishImportStep } from '@/features/onboarding/finishImport'
 import { ImportWizard } from './ImportWizard'
+import { setToken } from '@/lib/storage'
 import { xlsxFile } from '@/test/xlsx'
 import { STATEMENT_ACCEPT, TABLE_ACCEPT } from './statement'
 import type { ClassifyRowResultDto, ClassifyRowsRequestDto, ClassifyRowsResultDto } from '@/api/dto/imports'
@@ -892,6 +893,27 @@ it('rows answered as a replay settle the onboarding import step like imported on
   const user = userEvent.setup()
   await clickImport(user, 'Import 2 transactions')
   await waitFor(() => expect(finishImportStep).toHaveBeenCalled())
+})
+
+it('a retry after a lost answer sends nothing once another account has signed in', async () => {
+  setToken('eco_ses_a', 'u1')
+  let creates = 0
+  server.use(
+    http.post('*/api/v1/account/create-account', () => {
+      creates++
+      return HttpResponse.json({ success: false, message: 'Lost', code: 0 }, { status: 500 })
+    }),
+  )
+  renderWizard({ initialFile: PER_ROW('a1,Travel,USD,Food,,,,,-4.5,2026-11-08 14:05:09\n') })
+  const user = userEvent.setup()
+  const importButton = await screen.findByRole('button', { name: 'Import 1 transaction' })
+  await user.click(importButton)
+  await screen.findByRole('alert')
+  await waitFor(() => expect(importButton).toBeEnabled())
+  setToken('eco_ses_b', 'u2')
+  await user.click(importButton)
+  expect(await screen.findByText("Another account has signed in, so this form can't be saved here.")).toBeInTheDocument()
+  expect(creates).toBe(1)
 })
 
 it('a visible folder made by an attempt whose answer was lost is not made again', async () => {

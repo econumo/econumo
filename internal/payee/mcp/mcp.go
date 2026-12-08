@@ -9,7 +9,6 @@ import (
 	"github.com/econumo/econumo/internal/model"
 	apppayee "github.com/econumo/econumo/internal/payee"
 	"github.com/econumo/econumo/internal/shared/reqctx"
-	"github.com/econumo/econumo/internal/shared/vo"
 	webmcp "github.com/econumo/econumo/internal/web/mcp"
 )
 
@@ -68,7 +67,6 @@ func Register(read *apppayee.ReadService, write *apppayee.Service) webmcp.Regist
 					return nil, model.CreatePayeeResult{}, err
 				}
 				res, err := write.CreatePayee(ctx, userID, model.CreatePayeeRequest{
-					Id:   vo.NewId().String(), // operation id, minted server-side for MCP
 					Name: in.Name,
 				})
 				if err != nil {

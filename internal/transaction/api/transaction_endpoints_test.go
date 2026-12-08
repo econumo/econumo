@@ -105,15 +105,27 @@ func TestCreateTransaction_NumericAmount_Accepted(t *testing.T) {
 	}
 }
 
-func TestCreateTransaction_DuplicateId_400(t *testing.T) {
+func TestCreateTransaction_BodyIdIgnored(t *testing.T) {
 	h := newHarness(t)
 	tok := h.token(t)
-	if st, e := h.do(t, http.MethodPost, "/api/v1/transaction/create-transaction", tok, createReq(txID1, "income", "10")); st != 200 {
-		t.Fatalf("first=%d body=%s", st, e.raw)
+	created := func(env envelope) string {
+		return mustUnmarshal[struct {
+			Item struct {
+				Id string `json:"id"`
+			} `json:"item"`
+		}](t, env.Data).Item.Id
 	}
-	st, _ := h.do(t, http.MethodPost, "/api/v1/transaction/create-transaction", tok, createReq(txID1, "income", "99"))
-	if st != http.StatusBadRequest {
-		t.Fatalf("dup=%d want 400", st)
+	st, first := h.do(t, http.MethodPost, "/api/v1/transaction/create-transaction", tok, createReq(txID1, "income", "10"))
+	if st != http.StatusOK {
+		t.Fatalf("first create = %d; body: %s", st, first.raw)
+	}
+	st, second := h.do(t, http.MethodPost, "/api/v1/transaction/create-transaction", tok, createReq(txID1, "income", "99"))
+	if st != http.StatusOK {
+		t.Fatalf("second create with the same body id = %d, want 200; body: %s", st, second.raw)
+	}
+	a, b := created(first), created(second)
+	if a == b || a == txID1 || b == txID1 {
+		t.Fatalf("ids = %s, %s; want two fresh ids, neither the body id %s", a, b, txID1)
 	}
 }
 

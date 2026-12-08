@@ -145,6 +145,11 @@
         }
       }
     },
+    "earlier_save": {
+      "reopened": "Een eerdere opslag is gelukt. Controleer uw laatste wijzigingen en sla opnieuw op.",
+      "unavailable": "Een eerdere opslag is gelukt, maar het item is niet meer beschikbaar.",
+      "other_user": "Er is met een ander account ingelogd, dus dit formulier kan hier niet worden opgeslagen."
+    },
     "update": {
       "notice": "Econumo {version} is beschikbaar",
       "dismiss": "Sluiten"
@@ -3163,7 +3168,8 @@
     },
     "recurring": {
       "completed": "Deze terugkerende transactie is beëindigd.",
-      "ends_before_next_payment": "De einddatum moet op of na de volgende betaling liggen."
+      "ends_before_next_payment": "De einddatum moet op of na de volgende betaling liggen.",
+      "occurrence_moved": "Deze betaling is al geboekt of overgeslagen."
     },
     "user": {
       "report_period_invalid": "De rapportageperiode is onjuist.",

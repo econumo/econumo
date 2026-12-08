@@ -16,6 +16,7 @@ import (
 	"github.com/econumo/econumo/internal/imports/simplefin"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/errs"
+	"github.com/econumo/econumo/internal/shared/reqctx"
 	"github.com/econumo/econumo/internal/shared/vo"
 	"github.com/econumo/econumo/internal/test/authstub"
 	"github.com/econumo/econumo/internal/test/dbtest"
@@ -81,19 +82,23 @@ func (f *fakeTxns) CreateTransaction(ctx context.Context, userID vo.Id, req mode
 	if req.Description != nil {
 		desc = *req.Description
 	}
+	id := vo.NewId().String()
 	q := f.db.TX.Querier(ctx)
 	query := f.db.Rebind(
 		`INSERT INTO transactions (id, user_id, account_id, account_recipient_id, category_id, payee_id, tag_id, type, amount, amount_recipient, description, spent_at, created_at, updated_at)
 			VALUES (?, ?, ?, NULL, ?, ?, ?, 0, ?, NULL, ?, ?, ?, ?)`)
 	if _, err := q.ExecContext(ctx, query,
-		req.Id, userID.String(), req.AccountId, optID(req.CategoryId), optID(req.PayeeId), optID(req.TagId),
+		id, userID.String(), req.AccountId, optID(req.CategoryId), optID(req.PayeeId), optID(req.TagId),
 		req.Amount.String(), desc, req.Date, req.Date, req.Date); err != nil {
 		return nil, err
 	}
-	if err := f.replaceLabels(ctx, req.Id, req.LabelIds); err != nil {
+	if err := f.replaceLabels(ctx, id, req.LabelIds); err != nil {
 		return nil, err
 	}
-	return &model.CreateTransactionResult{Item: model.TransactionResult{Id: req.Id, AccountId: req.AccountId, Amount: req.Amount.String()}}, nil
+	// the real create-transaction records its id on the Idempotency-Key and pins it
+	reqctx.SetIdempotencyResource(ctx, id)
+	reqctx.PinIdempotency(ctx)
+	return &model.CreateTransactionResult{Item: model.TransactionResult{Id: id, AccountId: req.AccountId, Amount: req.Amount.String()}}, nil
 }
 
 // optID keeps a nil/blank optional id out of an FK column as NULL.
@@ -269,13 +274,14 @@ func TestFakeTxnsRoundTripsClassification(t *testing.T) {
 	labelID := f.Label(fixture.Label{UserID: userB, Name: "Work"})
 
 	txns := &fakeTxns{db: db}
-	txID := vo.NewId()
-	if _, err := txns.CreateTransaction(ctx, vo.MustParseId(userB), model.CreateTransactionRequest{
-		Id: txID.String(), Type: "expense", Amount: vo.NewFlexString("4.75"), AccountId: acct1,
+	res, err := txns.CreateTransaction(ctx, vo.MustParseId(userB), model.CreateTransactionRequest{
+		Type: "expense", Amount: vo.NewFlexString("4.75"), AccountId: acct1,
 		Date: "2026-08-20 10:42:03", CategoryId: &catID, PayeeId: &payeeID, LabelIds: []string{labelID},
-	}); err != nil {
+	})
+	if err != nil {
 		t.Fatalf("CreateTransaction: %v", err)
 	}
+	txID := vo.MustParseId(res.Item.Id)
 
 	got, err := txns.GetByID(ctx, txID)
 	if err != nil {

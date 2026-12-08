@@ -181,11 +181,10 @@ describe('ensureAccounts', () => {
     expect(vi.mocked(createAccount).mock.calls[0][0]).toMatchObject({ name: 'Cash', balance: '0', folderId: null })
   })
 
-  // the request id only guards the operation: the server mints the account's own id
-  it('imports into the id the server gave the new account', async () => {
+  it('imports into the id the server gave the new account, and sends no id of its own', async () => {
     const result = await ensureAccounts(answers({ kind: 'new', name: 'Cash', currencyId: 'c1' }), new Map(), new Set())
     expect(result.accountId).toBe('server-id')
-    expect(vi.mocked(createAccount).mock.calls[0][0].id).not.toBe('server-id')
+    expect(vi.mocked(createAccount).mock.calls[0][0]).not.toHaveProperty('id')
   })
 
   it('creates column accounts missing from existing names and created', async () => {
@@ -198,14 +197,13 @@ describe('ensureAccounts', () => {
     expect(vi.mocked(createAccount).mock.calls[0][0]).toMatchObject({ name: 'a', currencyId: 'c1' })
   })
 
-  it('retries a failed create with the same request id and key', async () => {
+  it('retries a failed create with the same key', async () => {
     vi.mocked(createAccount).mockRejectedValueOnce(new Error('timeout'))
     const created = new Map<string, string>()
     const a = answers({ kind: 'new', name: 'Cash', currencyId: 'c1' })
     await expect(ensureAccounts(a, created, new Set())).rejects.toThrow('timeout')
     expect(await ensureAccounts(a, created, new Set())).toEqual({ accountId: 'server-id' })
     const [first, second] = vi.mocked(createAccount).mock.calls
-    expect(second[0].id).toBe(first[0].id)
     expect(second[1]?.idempotencyKey).toBe(first[1]?.idempotencyKey)
     expect(first[1]?.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/)
   })
@@ -220,7 +218,6 @@ describe('ensureAccounts', () => {
     const calls = vi.mocked(createAccount).mock.calls
     expect(calls.map((call) => [call[0].name, call[0].currencyId])).toEqual([['Cash', 'c1'], ['Wallet', 'c1'], ['Wallet', 'c2']])
     expect(new Set(calls.map((call) => call[1]?.idempotencyKey)).size).toBe(3)
-    expect(new Set(calls.map((call) => call[0].id)).size).toBe(3)
   })
 
   it('imports into the account a lost create made, as the replay names it', async () => {

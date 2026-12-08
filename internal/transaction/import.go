@@ -13,6 +13,7 @@ import (
 
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/errs"
+	"github.com/econumo/econumo/internal/shared/reqctx"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
@@ -66,7 +67,13 @@ func (s *Service) ImportTransactionList(ctx context.Context, userID vo.Id, req m
 	var created *importCreated
 	if err := s.tx.WithTx(ctx, func(ctx context.Context) error {
 		created = &importCreated{user: userID}
-		return s.runImport(withImportCreated(ctx, created), userID, req, overrideAccountID, overrideDateStr, dualMode, header, records, result)
+		if ierr := s.runImport(withImportCreated(ctx, created), userID, req, overrideAccountID, overrideDateStr, dualMode, header, records, result); ierr != nil {
+			return ierr
+		}
+		// The rows' own creates recorded their ids on the Idempotency-Key; a chunk
+		// is not one resource, so its replay names none.
+		reqctx.SetIdempotencyResource(ctx, "")
+		return nil
 	}); err != nil {
 		return nil, err
 	}

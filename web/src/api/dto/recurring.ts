@@ -1,11 +1,10 @@
 import type { Id } from '../types'
 import type { AccountDto } from './account'
-import type { CreateTransactionDto, TransactionDto, TransactionType } from './transaction'
+import type { TransactionBodyDto, TransactionDto, TransactionType } from './transaction'
 
 export type RecurringSchedule = 'weekly' | 'biweekly' | 'monthly' | 'bimonthly' | 'quarterly' | 'yearly'
 
 export interface CreateRecurringDto {
-  id: Id
   type: TransactionType
   accountId: Id
   accountRecipientId: Id | null
@@ -25,7 +24,10 @@ export interface CreateRecurringDto {
   sourceTransactionId?: Id
 }
 
+export type UpdateRecurringDto = CreateRecurringDto & { id: Id }
+
 export interface RecurringDto extends CreateRecurringDto {
+  id: Id
   ownerUserId: Id
   completedAt: string | null
 }
@@ -36,9 +38,17 @@ export interface RecurringDto extends CreateRecurringDto {
  *  []       -> it gets none
  *  So a surface that lets the user edit the chips must always send the field
  *  (even empty), and one that does not must omit it rather than guess. */
-export interface PostRecurringPayload extends Omit<CreateTransactionDto, 'labelIds'> {
+export interface PostRecurringPayload extends Omit<TransactionBodyDto, 'labelIds'> {
   recurringId: Id
   labelIds?: Id[]
+  /** the occurrence the user acted on (the template's nextPaymentAt as shown);
+   *  a different stored date refuses with recurring.occurrence_moved */
+  expectedNextPaymentAt: string
+}
+
+export interface SkipRecurringPayload {
+  id: Id
+  expectedNextPaymentAt: string
 }
 
 export interface PostRecurringResult {

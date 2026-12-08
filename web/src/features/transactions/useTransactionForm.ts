@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
+import { useTrackedForm } from '@/lib/useTrackedForm'
 import { v7 as uuidv7 } from 'uuid'
 import type { AccountDto } from '@/api/dto/account'
 import type { CategoryDto } from '@/api/dto/category'
@@ -11,6 +12,7 @@ import { formatDateTime, isFuture } from '@/lib/datetime'
 import { moneyFormat } from '@/lib/money'
 import { evaluateFormula, sanitizeInput } from '@/lib/calculator'
 import { normalize, tryNormalize } from '@/lib/decimal'
+import { isNotEmpty, isValidDecimalNumber, isValidFormula, isValidNumber } from '@/lib/validation'
 
 export interface TransactionFormState {
   id: Id
@@ -138,6 +140,26 @@ export const evaluatedAmount = (raw: string): string => {
     return normalize(sanitized)
   }
   return normalize(evaluateFormula(sanitized + '='))
+}
+
+export type AmountError = 'required_field' | 'invalid_formula' | 'invalid_number' | 'invalid_decimal_number'
+
+// The submit validator for an amount input: a formula field (the calculator)
+// or a plain decimal one (a transfer's recipient amount).
+export function amountError(raw: string, withFormula: boolean): AmountError | null {
+  if (!isNotEmpty(raw)) {
+    return 'required_field'
+  }
+  if (withFormula) {
+    if (!isValidFormula(raw)) {
+      return 'invalid_formula'
+    }
+    return tryNormalize(evaluatedAmount(raw)) === null ? 'invalid_number' : null
+  }
+  if (!isValidNumber(raw)) {
+    return 'invalid_number'
+  }
+  return isValidDecimalNumber(raw) ? null : 'invalid_decimal_number'
 }
 
 interface OwnedRow {
@@ -316,16 +338,26 @@ export function canChangeAccountData(account: AccountDto | undefined, myUserId: 
   return account.sharedAccess.some((access) => access.user.id === myUserId && access.role === 'admin')
 }
 
-export function useTransactionForm(params: OpenTransactionParams, accounts: AccountDto[], routeAccountId: Id | null, initial?: TransactionFormState) {
-  const [form, setForm] = useState<TransactionFormState>(() => initial ?? initialFormState(params, accounts, routeAccountId))
-  const patch = (partial: Partial<TransactionFormState>) => setForm((prev) => ({ ...prev, ...partial }))
+export type TransactionField = keyof TransactionFormState
+
+export function useTransactionForm(
+  params: OpenTransactionParams,
+  accounts: AccountDto[],
+  routeAccountId: Id | null,
+  initial?: TransactionFormState,
+  onEdit?: (field: TransactionField) => void,
+) {
+  const { form, patch, edit, current } = useTrackedForm<TransactionFormState>(
+    () => initial ?? { ...initialFormState(params, accounts, routeAccountId), ...params.overlay },
+    onEdit,
+  )
 
   const account = useMemo(() => accounts.find((a) => a.id === form.accountId), [accounts, form.accountId])
   const accountRecipient = useMemo(() => accounts.find((a) => a.id === form.accountRecipientId), [accounts, form.accountRecipientId])
 
   const setType = (type: TransactionType) => {
     // switching type clears the category (Vue parity)
-    patch({ type, categoryId: null })
+    edit({ type, categoryId: null }, ['type', 'categoryId'])
   }
 
   const recomputeRecipientAmount = (
@@ -344,14 +376,17 @@ export function useTransactionForm(params: OpenTransactionParams, accounts: Acco
   }
 
   const swapAccounts = (exchangeFn: (fromId: string, toId: string, amount: string) => string) => {
-    patch({
-      accountId: form.accountRecipientId,
-      accountRecipientId: form.accountId,
-      // the entered amount now belongs to the other side — the saved recipient
-      // amount is for the OLD direction, so re-derive it even when editing
-      amountRecipient: recomputeRecipientAmount(form.amount, accountRecipient, account, exchangeFn),
-    })
+    edit(
+      (prev) => ({
+        accountId: prev.accountRecipientId,
+        accountRecipientId: prev.accountId,
+        // the entered amount now belongs to the other side — the saved recipient
+        // amount is for the OLD direction, so re-derive it even when editing
+        amountRecipient: recomputeRecipientAmount(prev.amount, accountRecipient, account, exchangeFn),
+      }),
+      ['accountId', 'accountRecipientId'],
+    )
   }
 
-  return { form, patch, setType, account, accountRecipient, recomputeRecipientAmount, swapAccounts }
+  return { form, patch, edit, current, setType, account, accountRecipient, recomputeRecipientAmount, swapAccounts }
 }

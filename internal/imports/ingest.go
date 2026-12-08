@@ -7,6 +7,7 @@ import (
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/datetime"
 	"github.com/econumo/econumo/internal/shared/errs"
+	"github.com/econumo/econumo/internal/shared/reqctx"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
@@ -44,6 +45,8 @@ func (s *Service) IngestAppleWallet(ctx context.Context, userID vo.Id, payload [
 		if err != nil {
 			return err
 		}
+		// The answer is an event, not the transaction a nested create recorded.
+		reqctx.SetIdempotencyResource(ctx, "")
 		created = link
 		res = &model.IngestEventResult{Status: status, EventId: ev.ID.String()}
 		return nil
@@ -78,6 +81,7 @@ func (s *Service) RetryEvent(ctx context.Context, userID vo.Id, req model.RetryI
 		if err != nil {
 			return err
 		}
+		reqctx.SetIdempotencyResource(ctx, "")
 		res = &model.IngestEventResult{Status: status, EventId: ev.ID.String()}
 		return nil
 	})
@@ -131,6 +135,7 @@ func (s *Service) ReimportLink(ctx context.Context, userID vo.Id, req model.Impo
 		if err := s.recountReimport(ctx, link.RunID, status); err != nil {
 			return err
 		}
+		reqctx.SetIdempotencyResource(ctx, "")
 		res = &model.IngestEventResult{Status: status, EventId: ev.ID.String()}
 		return nil
 	})
@@ -467,7 +472,7 @@ func (s *Service) place(ctx context.Context, src *model.ImportSource, ev model.I
 		description = nil
 	}
 	res, err := s.txns.CreateTransaction(ctx, src.UserID, model.CreateTransactionRequest{
-		Id: vo.NewId().String(), Type: ev.Type.Alias(), Amount: vo.NewFlexString(r.amount), AccountId: r.accountID.String(),
+		Type: ev.Type.Alias(), Amount: vo.NewFlexString(r.amount), AccountId: r.accountID.String(),
 		Date: at.Format(datetime.Layout), Description: description,
 		CategoryId: idString2(c.CategoryID), PayeeId: idString2(c.PayeeID), TagId: idString2(c.TagID), LabelIds: idStrings(c.LabelIDs),
 	})

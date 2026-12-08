@@ -54,7 +54,7 @@ func (l *countingLimiter) Allow(context.Context, string, string) error {
 func (l *countingLimiter) Reserve(string, string) error { l.reserved++; return nil }
 
 func statementService(c apptransaction.StatementCompleter, facts apptransaction.AIFactsInfo, limiter apptransaction.AttemptLimiter) *apptransaction.Service {
-	svc := apptransaction.NewService(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	svc := apptransaction.NewService(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	if c != nil {
 		svc.SetStatementReader(c, columnsFacts{info: facts}, limiter)
 	}
@@ -289,7 +289,7 @@ func (failingFacts) AIFacts(context.Context, vo.Id) (apptransaction.AIFactsInfo,
 func TestStatement_FactsError(t *testing.T) {
 	c := &statementCompleter{reply: stopReply(`{"rows":[` + oneRow + `]}`)}
 	limiter := &countingLimiter{}
-	svc := apptransaction.NewService(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	svc := apptransaction.NewService(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	svc.SetStatementReader(c, failingFacts{}, limiter)
 	_, err := readStatement(svc, []byte("text"))
 	requireCode(t, err, errs.CodeTransactionStatementUnreadable)

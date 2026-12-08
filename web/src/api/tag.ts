@@ -11,7 +11,7 @@ export async function getTagList(): Promise<TagDto[]> {
   return response.data.data.items
 }
 
-export async function createTag(form: { id: Id; name: string; accountId?: Id }): Promise<TagDto> {
+export async function createTag(form: { name: string; accountId?: Id }): Promise<TagDto> {
   const response = await api.post<Envelope<{ item: TagDto }>>(apiUrl('/api/v1/tag/create-tag'), form)
   return response.data.data.item
 }

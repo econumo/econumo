@@ -15,7 +15,6 @@ import (
 type Service struct {
 	repo   Repository
 	tx     port.TxRunner
-	ops    port.OperationGuard
 	clock  port.Clock
 	read   ReadModel
 	access AccountAccess
@@ -24,9 +23,9 @@ type Service struct {
 // NewService wires the payee service. read is the own+shared payee view (the
 // same ReadModel get-payee-list uses); order-payee-list returns that full
 // available list. access resolves shared-account ownership for
-// create-payee-for-account. ops backs create-payee's request-id idempotency.
-func NewService(repo Repository, tx port.TxRunner, ops port.OperationGuard, clock port.Clock, read ReadModel, access AccountAccess) *Service {
-	return &Service{repo: repo, tx: tx, ops: ops, clock: clock, read: read, access: access}
+// create-payee-for-account.
+func NewService(repo Repository, tx port.TxRunner, clock port.Clock, read ReadModel, access AccountAccess) *Service {
+	return &Service{repo: repo, tx: tx, clock: clock, read: read, access: access}
 }
 
 // resolveAccountOwner returns the user a payee created in the context of

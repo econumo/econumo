@@ -4,21 +4,13 @@ import (
 	"context"
 
 	"github.com/econumo/econumo/internal/model"
-	"github.com/econumo/econumo/internal/shared/errs"
+	"github.com/econumo/econumo/internal/shared/reqctx"
 	"github.com/econumo/econumo/internal/shared/sortkey"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
-// CreatePayee is idempotent on the request id: inside the tx we Claim the id in
-// operation_requests_ids; a second request with the same id finds the row
-// already present and is rejected ("Operation is locked"). The new payee's
-// position is count(user's existing payees).
+// CreatePayee adds a payee at the end of the owner's list.
 func (s *Service) CreatePayee(ctx context.Context, userID vo.Id, req model.CreatePayeeRequest) (*model.CreatePayeeResult, error) {
-	// The request id is the OPERATION id; the entity gets a fresh UUIDv7.
-	opID, err := vo.ParseId(req.Id)
-	if err != nil {
-		return nil, err
-	}
 	id := vo.NewId()
 	name, err := newPayeeName(req.Name)
 	if err != nil {
@@ -44,14 +36,6 @@ func (s *Service) CreatePayee(ctx context.Context, userID vo.Id, req model.Creat
 
 	var created *model.Payee
 	if err := s.tx.WithTx(ctx, func(txCtx context.Context) error {
-		already, cerr := s.ops.Claim(txCtx, opID, s.clock.Now())
-		if cerr != nil {
-			return cerr
-		}
-		if already {
-			return &errs.ValidationError{Msg: "Operation is locked", MsgCode: errs.CodeOperationLocked}
-		}
-
 		if lerr := s.repo.LockOwner(txCtx, ownerID); lerr != nil {
 			return lerr
 		}
@@ -73,9 +57,10 @@ func (s *Service) CreatePayee(ctx context.Context, userID vo.Id, req model.Creat
 		if serr := s.repo.Save(txCtx, p); serr != nil {
 			return serr
 		}
-		if merr := s.ops.MarkHandled(txCtx, opID, now); merr != nil {
-			return merr
-		}
+		// Pinned because the list read that builds the response runs after the
+		// commit and can still fail; a resend then learns the id from the replay.
+		reqctx.SetIdempotencyResource(txCtx, id.String())
+		reqctx.PinIdempotency(txCtx)
 		created = p
 		return nil
 	}); err != nil {
