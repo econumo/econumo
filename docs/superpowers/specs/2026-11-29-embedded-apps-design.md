@@ -983,6 +983,121 @@ run time and invisible to the `t()` scanner.
   429 and leaves no row (that path is never recorded); `X-Timezone: Local` is accepted by the
   existing timezone middleware, so days are then the server's.
 
+### Universal notifications rules (Codex review of 2026-12-08 for pull request 4, against the code as built)
+
+These take precedence over "Notifications from apps" and the notification parts of
+"Hardening rules" above where they differ. The baseline changed after those were written:
+a notification now fans out to every destination of every offered provider (Telegram and
+web push, chosen per user; the Inbox is a switch), `Sender` takes
+`Message{Text, Push, Lifetime, Deadline}`, the low-balance floor depends on the account
+kind, and the approved snapshot with its `approval_id` exists since pull request 1.
+
+**Scope of pull request 4.** One migration per engine, kind-aware reading and writing, and
+the worker's kind seams, with `low_balance` as the only kind that exists. No app rows, no
+route, no setting, no string and no user-visible change. It is not a new notification
+framework: the delivery machinery is not rewritten.
+
+**Table shape: typed nullable columns in the same table.** `notifications` keeps its name,
+its columns and every stored value. `account_id`, `payment_kind` and `payment_id` become
+nullable, and the app columns are added now so pull request 5 needs no second migration of
+this table: `client_id`, `approval_id` (the approved generation that accepted the message,
+a captured value, not a foreign key), `app_notification_id` (the app's own key, opaque
+text), `app_text`, `app_path`, `expires_at`. A JSON column and per-kind side tables were
+weighed and declined (two known kinds; moving the existing facts would enlarge the
+migration and the rekey).
+
+- One CHECK constraint states the shape per kind: a `low_balance` row has the account and
+  the payment identity and no app column; an `app` row has the client, approval, app key,
+  text (1 to 200 characters), expiry and `activated_at`, no account or payment fact, state
+  `active` or `dismissed` only. Low-balance amounts stay nullable (retention clears them).
+- Foreign keys: user and account as today; `(user_id, client_id)` to `oauth_app_installs`
+  with cascade, as a backstop only. No payment foreign key (payment ids are polymorphic
+  and posting rekeys them).
+- Indexes: `notifications_identity_uniq` becomes partial (`WHERE kind = 'low_balance'`);
+  `notifications_user_state_idx` and `notifications_payment_idx` stay; new partial indexes
+  for apps: unique `(user_id, client_id, app_notification_id)`, `(user_id, client_id,
+  first_seen_at, id)` over active rows (the cap of 20), `(expires_at, id)` (cleanup).
+- Full path validation stays in Go (the shared path validator); SQL checks only length and
+  the leading slash.
+
+**Migration.** Version above every migration on this stack and on `main` at build time.
+- SQLite: a rebuild (`notifications_new`, explicit column-by-column copy, drop, rename,
+  indexes), with the plain `PRAGMA foreign_keys = OFF/ON` statements the migrator hoists;
+  `notification_deliveries` is not touched, the old table is never renamed first, and no
+  `INSERT OR REPLACE` is used.
+- PostgreSQL: `ALTER TABLE` in the migration's transaction (drop three `NOT NULL`s, add
+  columns, the constraint, the foreign key, replace the identity index, add the app
+  indexes). No rebuild and no rewrite of stored values.
+- Destination `data` is never re-encoded (its raw text takes part in compare-and-set).
+  Lease, cursors, claims and outcomes are not reset; a `sending` row stays `sending`.
+- Because every old column, name and value is kept, the previous binary keeps working
+  against the new schema until pull request 5 writes app rows. From then a rollback past
+  pull request 4 is unsafe; pull request 5 says so in its description.
+
+**Proof of the migration.** The notification tables are in no published release, so the
+release upgrade suite cannot seed them. A migration test on both engines builds the schema
+up to the version before this one, seeds it, applies the migration and compares every old
+column of every row exactly (and again after a second boot). The seed holds: each
+notification state; each delivery status; both payment identities (a transaction with an
+empty `due_at_key`, a recurring occurrence with a date key); several recipients for one
+payment; Telegram plus several push destinations for one notification; delivery history
+whose destination is already gone (legal: there is no destination foreign key); attempts
+above zero, claim fields, error kinds, sent times, deferred attempts; and a retained
+notification whose amounts were cleared. The seeded lease is held in the future so nothing
+moves the fixture; the ordinary move of an expired `sending` claim to `unknown` after the
+upgrade has its own test.
+
+**Kind seams.** A small registry of kind handlers plus explicitly named low-balance
+operations; an unknown kind never falls through to payment rendering (it is skipped and
+logged). Per place:
+- Reconciliation, rekey, conflict subqueries (both sides), candidate and orphan cleanup and
+  the 90-day clearing of facts: low-balance only, with `kind = 'low_balance'` in the SQL.
+- Hydration: common fields first, then the facts of the row's kind; an app row's NULL
+  account or payment is never parsed.
+- Dispatch preparation, eligibility, the stale rule (payment date before the user's today)
+  and rendering (text and push payload): per kind. The low-balance consistent snapshot and
+  its rule-change check between projection and claim stay as they are.
+- One effective-lifetime function used by hold, park, prepare and retry; low balance keeps
+  activation plus 24 hours.
+- `get-notification-list` selects low-balance rows explicitly and keeps its DTO; dismissal
+  is a common ownership and state transition.
+- Not kind-specific and left alone: the push-device sweep, the test send, the settings
+  (the range and channels are common, `lowBalance` belongs to its kind), and the revocation
+  of destinations on reclaim and deactivation.
+- Untouched: lease fencing, destination and sender identity, the
+  delivery-before-notification lock order, claim fencing, detached outcome writes and
+  terminal outcomes for ambiguous sends.
+
+**Byte-identical behaviour.** The six notification goldens do not move
+(`notification_settings`, `notification_channels`, `notification_channel_link`,
+`notification_list`, `notification_push_devices`, `notification_test_send`), nor does any
+other golden. Deterministic fixtures of the exact Telegram text and the exact push payload
+bytes are added BEFORE the refactor and must be equal after it. Engine comparison stays
+green.
+
+**Decided now for pull request 5** (so the table fits; built there, not here):
+- Econumo's `id` is the UUID of one incarnation; the app's key is separate. An active
+  repeat updates text, path and expiry in place, keeps the id, the activation time and
+  every delivery outcome, and creates no delivery. A repeat of a dismissed key succeeds
+  and changes nothing. Withdrawal, expiry and eviction delete the incarnation, deliveries
+  first, which frees the key; an expired incarnation of the same key is deleted in the
+  sending transaction before the lookup.
+- The cap of 20 counts unexpired active rows, evicts by `(first_seen_at, id)`, and a
+  repeat does not refresh that order. Send, clear, the cap and switch changes are
+  serialized per user and app.
+- A dismissed row is kept until its expiry even when both switches go off; this narrows
+  "dropped when both are off" above, which would let a dismissed key come back.
+- Sending off skips pending deliveries and never resets a finished outcome; turning it
+  back on sends no backlog.
+- An app notification is eligible only while the install is approved with notifications
+  and its `approval_id` equals the row's. Lists and the dot filter expiry at read time.
+- An app's external lifetime is the earlier of its expiry and activation plus 24 hours.
+- Invalidation of an app removes its notifications through a port wired in
+  `internal/server`: users locked in id order, then the client, as today; deliveries
+  deleted before notifications; then the approval or client. Dispatch takes no user or
+  client lock after a delivery or notification lock; its capability read during
+  preparation is the cutoff, and a send already admitted may finish.
+
 ## Build order
 
 A stack of pull requests, each green in CI and safe to deploy alone, since `main` is
