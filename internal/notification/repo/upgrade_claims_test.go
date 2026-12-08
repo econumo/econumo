@@ -82,6 +82,16 @@ func checkClaimSurvivesTheUpgrade(t *testing.T, db *sql.DB, driver string, rebin
 	delivery(destC, "pending", 2, "'2026-12-01 10:20:00'", "", "NULL")
 
 	migrate()
+	for q, want := range map[string]int{
+		`SELECT COUNT(*) FROM schema_migrations WHERE version = '` + universalNotificationsVersion + `'`: 1,
+		`SELECT COUNT(app_path) FROM notifications`:                                                      0,
+		`SELECT COUNT(*) FROM notification_deliveries WHERE notification_id = '` + notification + `'`:    3,
+	} {
+		var n int
+		if err := db.QueryRowContext(ctx, q).Scan(&n); err != nil || n != want {
+			t.Fatalf("after the upgrade, %s = %d, want %d (err %v)", q, n, want, err)
+		}
+	}
 
 	repo := notificationrepo.NewRepo(driver, backend.NewTxManager(db))
 	if err := repo.ExpireClaims(ctx, time.Date(2026, 12, 1, 10, 5, 0, 0, time.UTC)); err != nil {

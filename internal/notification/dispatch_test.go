@@ -38,16 +38,34 @@ func (n *namingFacts) Currency(context.Context, vo.Id) (string, int, error) {
 	return "USD", 2, nil
 }
 
+// The two name lookups share one label map, so each refuses an id it knows
+// to be of the other kind: a swap of the lookups fails the fixtures.
 func (n *namingFacts) PaymentName(_ context.Context, _, id vo.Id) (notification.PaymentLabel, error) {
-	if v, ok := n.labels[id]; ok {
-		return v, nil
+	for _, ts := range n.templates {
+		for _, tpl := range ts {
+			if tpl.ID.Equal(id) {
+				return notification.PaymentLabel{}, errors.New("PaymentName asked for a recurring template")
+			}
+		}
 	}
-	rent := "Rent"
-	return notification.PaymentLabel{Kind: notification.NameKindPayment, Name: &rent}, nil
+	return n.label(id), nil
 }
 
-func (n *namingFacts) TemplateName(ctx context.Context, viewer, id vo.Id) (notification.PaymentLabel, error) {
-	return n.PaymentName(ctx, viewer, id)
+func (n *namingFacts) TemplateName(_ context.Context, _, id vo.Id) (notification.PaymentLabel, error) {
+	for _, tx := range n.txs {
+		if tx.ID.Equal(id) {
+			return notification.PaymentLabel{}, errors.New("TemplateName asked for a transaction")
+		}
+	}
+	return n.label(id), nil
+}
+
+func (n *namingFacts) label(id vo.Id) notification.PaymentLabel {
+	if v, ok := n.labels[id]; ok {
+		return v
+	}
+	rent := "Rent"
+	return notification.PaymentLabel{Kind: notification.NameKindPayment, Name: &rent}
 }
 
 // countingClient counts every send attempt; the fake records only the ones

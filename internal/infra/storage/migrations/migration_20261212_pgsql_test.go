@@ -63,11 +63,20 @@ func TestMigration20261212Pgsql_KeepsNotificationsAndDeliveries(t *testing.T) {
 	exact := func(col string) string { return "pg_typeof(" + col + ")::text || ':' || " + col + "::text" }
 	checkUniversalNotifications(t, db, rebind, exact, func() { run("") })
 
-	got := indexNames(t, db, `SELECT indexname || CASE WHEN indexdef LIKE '%WHERE%' THEN ' partial' ELSE '' END FROM pg_indexes
-		WHERE schemaname = '`+schema+`' AND tablename = 'notifications' AND indexname <> 'notifications_pkey' ORDER BY 1`)
-	if !slices.Equal(got, notificationIndexes) {
-		t.Fatalf("indexes = %v, want %v", got, notificationIndexes)
+	got := indexDefinitions(t, db, `SELECT replace(indexdef, '`+schema+`.', '') FROM pg_indexes
+		WHERE schemaname = '`+schema+`' AND tablename = 'notifications' AND indexname <> 'notifications_pkey' ORDER BY indexname`)
+	if !slices.Equal(got, notificationIndexesPgsql) {
+		t.Fatalf("indexes:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(notificationIndexesPgsql, "\n"))
 	}
+}
+
+var notificationIndexesPgsql = []string{
+	"CREATE INDEX notifications_app_expiry_idx ON notifications USING btree (expires_at, id) WHERE (kind = 'app'::text)",
+	"CREATE UNIQUE INDEX notifications_app_identity_uniq ON notifications USING btree (user_id, client_id, app_notification_id) WHERE (kind = 'app'::text)",
+	"CREATE INDEX notifications_app_oldest_idx ON notifications USING btree (user_id, client_id, first_seen_at, id) WHERE ((kind = 'app'::text) AND (state = 'active'::text))",
+	"CREATE UNIQUE INDEX notifications_identity_uniq ON notifications USING btree (user_id, payment_kind, payment_id, due_at_key) WHERE (kind = 'low_balance'::text)",
+	"CREATE INDEX notifications_payment_idx ON notifications USING btree (payment_kind, payment_id)",
+	"CREATE INDEX notifications_user_state_idx ON notifications USING btree (user_id, state)",
 }
 
 // A session that holds notifications makes the migration give up at its lock

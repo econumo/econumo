@@ -6,9 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/econumo/econumo/internal/infra/telegram"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/notification"
 	"github.com/econumo/econumo/internal/shared/errs"
@@ -274,5 +276,68 @@ func TestDispatch_UnhandledKindDoesNotStarveLowBalance(t *testing.T) {
 	}
 	if got := countMessage(logs.warnings(), unhandledWarning); got != 1 {
 		t.Fatalf("warnings = %d, want 1", got)
+	}
+}
+
+// projectionReads counts the reads a low-balance projection starts with.
+type projectionReads struct{ n atomic.Int32 }
+
+type countingUsers struct {
+	notification.UserFacts
+	reads *projectionReads
+}
+
+func (c countingUsers) IsActive(ctx context.Context, userID vo.Id) (bool, error) {
+	c.reads.n.Add(1)
+	return c.UserFacts.IsActive(ctx, userID)
+}
+
+func (c countingUsers) NotifySettings(ctx context.Context, userID vo.Id) (model.NotifySettings, error) {
+	c.reads.n.Add(1)
+	return c.UserFacts.NotifySettings(ctx, userID)
+}
+
+func (c countingUsers) Location(ctx context.Context, userID vo.Id) (*time.Location, error) {
+	c.reads.n.Add(1)
+	return c.UserFacts.Location(ctx, userID)
+}
+
+type countingAccounts struct {
+	notification.AccountFacts
+	reads *projectionReads
+}
+
+func (c countingAccounts) WatchedAccounts(ctx context.Context, userID vo.Id) ([]notification.WatchedAccount, error) {
+	c.reads.n.Add(1)
+	return c.AccountFacts.WatchedAccounts(ctx, userID)
+}
+
+// The snapshot read before the claim stops at a kind with no handler: an app
+// row's empty account never reaches the low-balance projection.
+func TestDispatch_UnhandledKindReadsNoProjection(t *testing.T) {
+	e := newDispatchEnv(t)
+	reads := &projectionReads{}
+	e.svc = notification.NewService(notification.Deps{
+		Repo: hookedRepo{Repository: e.repo, e: e}, Destinations: e.tg.r, Users: countingUsers{UserFacts: e.users, reads: reads}, Clock: e.clock, TelegramAvailable: true,
+		Tx: e.db.TX, Accounts: countingAccounts{AccountFacts: e.names, reads: reads}, Transactions: e.names, Recurring: e.names,
+		TelegramClient: e.client, AppURL: "https://user:secret@econumo.example/app?x=1",
+	})
+	e.svc.SetBot(telegram.Bot{ID: testBotID, Username: "econumo_test_bot"})
+	captureWarnings(t)
+	link := e.link()
+	client, approval := installApp(e.harness)
+	start := e.at(2026, 12, 5, 10, 0)
+	app := plantApp(e.harness, client, approval, "k1", start, link.ID, model.ProviderTelegram)
+
+	at := start.Add(6 * time.Minute)
+	e.clock.t = at
+	if err := e.svc.DispatchOnce(e.ctx, model.ProviderTelegram, at, e.lease()); err != nil {
+		t.Fatal(err)
+	}
+	if d := e.delivery(app); d.Status != model.DeliveryPending || !d.NextAttemptAt.Equal(at.Add(15*time.Minute)) {
+		t.Fatalf("delivery = %+v, want held until %s", d, at.Add(15*time.Minute))
+	}
+	if got := reads.n.Load(); got != 0 {
+		t.Fatalf("projection reads = %d, want 0", got)
 	}
 }

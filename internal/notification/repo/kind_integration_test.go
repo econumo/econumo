@@ -119,6 +119,7 @@ func TestRepo_LowBalanceReadsLeaveOutAnotherKind(t *testing.T) {
 	}
 }
 
+// The CHECK alone already keeps app rows out of these predicates; this pins it against a later relaxation.
 func TestRepo_PurgeAndRekeyLeaveAnotherKind(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()

@@ -850,7 +850,7 @@ func (b *Builder) OAuthGrant(g OAuthGrant) string {
 }
 
 // AppNotification seeds one notifications row of kind 'app'; the user's
-// install of the client must exist. No production code writes such a row yet.
+// install of the client must exist.
 type AppNotification struct {
 	ID, UserID, ClientID, ApprovalID string    // ID "" = a new id
 	State                            string    // "" = "active"

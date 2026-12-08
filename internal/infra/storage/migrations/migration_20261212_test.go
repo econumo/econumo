@@ -44,10 +44,10 @@ func TestMigration20261212_KeepsNotificationsAndDeliveries(t *testing.T) {
 	if err := db.QueryRowContext(ctx, `PRAGMA foreign_keys`).Scan(&fk); err != nil || fk != 1 {
 		t.Fatalf("foreign_keys after the migration = %d, err %v", fk, err)
 	}
-	got := indexNames(t, db, `SELECT name || CASE WHEN sql LIKE '%WHERE%' THEN ' partial' ELSE '' END FROM sqlite_master
-		WHERE type = 'index' AND tbl_name = 'notifications' AND sql IS NOT NULL ORDER BY 1`)
+	got := indexDefinitions(t, db, `SELECT sql FROM sqlite_master
+		WHERE type = 'index' AND tbl_name = 'notifications' AND sql IS NOT NULL ORDER BY name`)
 	if !slices.Equal(got, notificationIndexes) {
-		t.Fatalf("indexes = %v, want %v", got, notificationIndexes)
+		t.Fatalf("indexes:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(notificationIndexes, "\n"))
 	}
 	var leftovers int
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE name = 'notifications_new' OR sql LIKE '%notifications_new%'`).Scan(&leftovers); err != nil || leftovers != 0 {
@@ -116,12 +116,22 @@ func TestMigration20261212_RollsBackWholeOnAForeignKeyViolation(t *testing.T) {
 }
 
 var notificationIndexes = []string{
-	"notifications_app_expiry_idx partial",
-	"notifications_app_identity_uniq partial",
-	"notifications_app_oldest_idx partial",
-	"notifications_identity_uniq partial",
-	"notifications_payment_idx",
-	"notifications_user_state_idx",
+	"CREATE INDEX notifications_app_expiry_idx ON notifications (expires_at, id) WHERE kind = 'app'",
+	"CREATE UNIQUE INDEX notifications_app_identity_uniq ON notifications (user_id, client_id, app_notification_id) WHERE kind = 'app'",
+	"CREATE INDEX notifications_app_oldest_idx ON notifications (user_id, client_id, first_seen_at, id) WHERE kind = 'app' AND state = 'active'",
+	"CREATE UNIQUE INDEX notifications_identity_uniq ON notifications (user_id, payment_kind, payment_id, due_at_key) WHERE kind = 'low_balance'",
+	"CREATE INDEX notifications_payment_idx ON notifications (payment_kind, payment_id)",
+	"CREATE INDEX notifications_user_state_idx ON notifications (user_id, state)",
+}
+
+// indexDefinitions reads one definition per row with its whitespace collapsed.
+func indexDefinitions(t *testing.T, db *sql.DB, q string) []string {
+	t.Helper()
+	defs := indexNames(t, db, q)
+	for i, d := range defs {
+		defs[i] = strings.Join(strings.Fields(d), " ")
+	}
+	return defs
 }
 
 // notificationDumps lists every column the tables had before the migration.
