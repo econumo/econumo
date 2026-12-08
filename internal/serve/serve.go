@@ -110,10 +110,12 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 	// (or a listener failure) and is awaited before the deferred DB close, so a
 	// shutdown never renews a lease or sends on a closing pool. Desktop mode
 	// runs it too: without an external channel it still keeps the Inbox
-	// low-balance warnings current.
+	// low-balance warnings current. The activity purge stops and is awaited the
+	// same way.
 	workerCtx, stopWorker := context.WithCancel(ctx)
 	defer stopWorker()
 	notificationsDone := workers.Notifications.Start(workerCtx)
+	purgeDone := workers.ActivityPurge.Start(workerCtx)
 
 	// The activity writer outlives ctx so requests still finishing during the
 	// shutdown are recorded; it stops after the listeners and drains, bounded,
@@ -215,6 +217,11 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 	case <-notificationsDone:
 	case <-shutdownCtx.Done():
 		slog.Warn("notification worker did not stop before the shutdown deadline")
+	}
+	select {
+	case <-purgeDone:
+	case <-shutdownCtx.Done():
+		slog.Warn("app activity purge did not stop before the shutdown deadline")
 	}
 	select {
 	case <-recorderDone:

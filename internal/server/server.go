@@ -172,6 +172,7 @@ type Workers struct {
 	Notifications *appnotification.Worker
 	Apps          *appauthserver.ManifestRefresher
 	Activity      *appauthserver.ActivityRecorder
+	ActivityPurge *appauthserver.ActivityPurger
 }
 
 // OnboardingService returns the onboarding service wired exactly as serve wires
@@ -768,7 +769,8 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		transactionmcp.Register(transactionSvc),
 		labelmcp.Register(labelReadSvc, labelSvc),
 	)
-	activityRecorder := appauthserver.NewActivityRecorder(authserverrepo.NewActivityRepo(cfg.DatabaseDriver, txm), clk, appauthserver.ActivityRecorderOptions{})
+	activityRepo := authserverrepo.NewActivityRepo(cfg.DatabaseDriver, txm)
+	activityRecorder := appauthserver.NewActivityRecorder(activityRepo, clk, appauthserver.ActivityRecorderOptions{})
 	mcpHandler := middleware.Chain(
 		middleware.AuthWith(authn, middleware.AuthOptions{Challenge: oauthhttp.Challenge(authSrv), AllowMCPScope: authSrv.Enabled()}),
 		timezoneFallback(userSvc),
@@ -811,7 +813,7 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 		InstanceID:         instanceID,
 		AppOrigins:         appOrigins,
 		Activity:           activityRecorder,
-	}), adminHandler, Workers{Rates: rateUpdater, Notifications: notificationWorker, Apps: appauthserver.NewManifestRefresher(authSrv), Activity: activityRecorder}, nil
+	}), adminHandler, Workers{Rates: rateUpdater, Notifications: notificationWorker, Apps: appauthserver.NewManifestRefresher(authSrv), Activity: activityRecorder, ActivityPurge: appauthserver.NewActivityPurger(activityRepo, clk)}, nil
 }
 
 type pinger struct{ db *sql.DB }
