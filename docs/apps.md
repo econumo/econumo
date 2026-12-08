@@ -263,7 +263,8 @@ What a token reaches:
 ## Calling the API from the browser
 
 - `/api/v1/` answers CORS for the origin of every embeddable app while the OAuth server is
-  on (the set reloads at most once a minute, so a just-installed app may wait that long).
+  on. Installing or uninstalling an app in Econumo applies at once; an app registered or
+  changed with the CLI may wait up to a minute (the server reloads the set at most once a minute).
   `/oauth/token` answers `Access-Control-Allow-Origin: *`.
 - An app token sent with an `Origin` header other than the app's origin is refused with the
   401. Calls from your server send no `Origin` and are fine.

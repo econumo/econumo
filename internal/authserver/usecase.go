@@ -40,6 +40,8 @@ type Service struct {
 	order   AppOrderStore
 	// userInstall lets users install apps by their address (ECONUMO_APPS_USER_INSTALL).
 	userInstall bool
+	// originsChanged tells this process's CORS origin set to reload.
+	originsChanged func()
 
 	hkMu   sync.Mutex
 	hkLast time.Time

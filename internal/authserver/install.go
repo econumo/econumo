@@ -274,8 +274,11 @@ func (s *Service) InstallApp(ctx context.Context, userID, tokenID vo.Id, req mod
 			if n >= model.AppOrderMax {
 				return coded("You have reached the limit of installed apps. Uninstall one to add another.", errs.CodeAuthServerTooManyApps)
 			}
-			id, err = s.insertUserApp(ctx, userID, origin, fetched, perms)
-			return err
+			if id, err = s.insertUserApp(ctx, userID, origin, fetched, perms); err != nil {
+				return err
+			}
+			s.appOriginsChanged(ctx)
+			return nil
 		})
 		if err != nil {
 			return model.AppView{}, err
@@ -391,8 +394,11 @@ func (s *Service) UninstallApp(ctx context.Context, userID, tokenID vo.Id, req m
 			}
 		} else {
 			inv.after = func(ctx context.Context) error {
-				_, err := s.repo.DeleteClient(ctx, id)
-				return err
+				if _, err := s.repo.DeleteClient(ctx, id); err != nil {
+					return err
+				}
+				s.appOriginsChanged(ctx)
+				return nil
 			}
 		}
 		_, err = s.invalidateApp(ctx, id, inv)

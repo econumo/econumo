@@ -174,3 +174,49 @@ func TestAppOriginCache_HungReloadTimesOut(t *testing.T) {
 		t.Fatalf("source calls=%d, want 3: the next interval reloads again", src.calls)
 	}
 }
+
+func TestAppOriginCache_InvalidateReloadsOnTheNextRequest(t *testing.T) {
+	ctx := context.Background()
+	src := &stubOriginSource{origins: []string{"https://notes.example"}}
+	clock := &fixedClock{t: time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)}
+	c := NewAppOriginCache(src, clock)
+	if c.HasOrigin(ctx, "https://other.example") {
+		t.Fatal("unknown origin allowed")
+	}
+	src.origins = []string{"https://notes.example", "https://other.example"}
+	c.Invalidate()
+	if !c.HasOrigin(ctx, "https://other.example") {
+		t.Fatal("an origin added before Invalidate not allowed on the next request")
+	}
+	if !c.HasOrigin(ctx, "https://other.example") || src.calls != 2 {
+		t.Fatalf("source calls=%d, want 2: Invalidate reloads once", src.calls)
+	}
+
+	c.Invalidate()
+	src.origins, src.err = nil, errors.New("database is down")
+	if !c.HasOrigin(ctx, "https://other.example") {
+		t.Fatal("a failed reload after Invalidate dropped the previous set")
+	}
+	if c.HasOrigin(ctx, "https://other.example"); src.calls != 3 {
+		t.Fatalf("source calls=%d, want 3: a failed reload waits the interval", src.calls)
+	}
+}
+
+func TestAppOriginCache_InvalidateDuringALoadReloadsAgain(t *testing.T) {
+	src := &blockingOriginSource{entered: make(chan struct{}, 2), release: make(chan struct{}, 2)}
+	clock := &fixedClock{t: time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)}
+	c := NewAppOriginCache(src, clock)
+	done := make(chan bool)
+	go func() { done <- c.HasOrigin(context.Background(), "https://notes.example") }()
+	<-src.entered
+	c.Invalidate()
+	src.release <- struct{}{}
+	<-done
+	src.release <- struct{}{}
+	c.HasOrigin(context.Background(), "https://notes.example")
+	select {
+	case <-src.entered:
+	default:
+		t.Fatal("an Invalidate during a load did not make the next request reload")
+	}
+}

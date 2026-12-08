@@ -19,13 +19,35 @@ func (s *Service) AppOrigins(ctx context.Context) ([]string, error) {
 	return s.repo.ListAppOrigins(ctx, !s.userInstall)
 }
 
+func (s *Service) SetAppOriginsChanged(fn func()) { s.originsChanged = fn }
+
+type afterCommitter interface {
+	AfterCommit(ctx context.Context, key any, fn func(ctx context.Context)) bool
+}
+
+type appOriginsChangedKey struct{}
+
+// appOriginsChanged runs inside the transaction that adds or removes an app
+// origin; the set is told only once that transaction commits, since a reload
+// before the commit would read the old rows on another connection.
+func (s *Service) appOriginsChanged(ctx context.Context) {
+	fn := s.originsChanged
+	if fn == nil {
+		return
+	}
+	if ac, ok := s.tx.(afterCommitter); ok && ac.AfterCommit(ctx, appOriginsChangedKey{}, func(context.Context) { fn() }) {
+		return
+	}
+	fn()
+}
+
 type AppOriginSource interface {
 	AppOrigins(ctx context.Context) ([]string, error)
 }
 
 // AppOriginCache is the origin set the CORS middleware consults on every
 // cross-origin API request, so it reads the database at most once per
-// AppOriginReload.
+// AppOriginReload, or on the next request after Invalidate.
 type AppOriginCache struct {
 	src           AppOriginSource
 	clock         port.Clock
@@ -39,6 +61,10 @@ type AppOriginCache struct {
 	set      map[string]struct{}
 	loadedAt time.Time
 	tried    bool
+	// gen moves on Invalidate; a load records the gen it started at, so an
+	// invalidation during a running load still makes the next request reload.
+	gen       uint64
+	loadedGen uint64
 }
 
 func NewAppOriginCache(src AppOriginSource, clock port.Clock) *AppOriginCache {
@@ -61,11 +87,20 @@ func (c *AppOriginCache) HasOrigin(ctx context.Context, origin string) bool {
 	return ok
 }
 
+// Invalidate makes the next request reload the set: this process just added
+// or removed an app origin. Changes made by the CLI run in another process
+// and wait for the regular reload.
+func (c *AppOriginCache) Invalidate() {
+	c.mu.Lock()
+	c.gen++
+	c.mu.Unlock()
+}
+
 func (c *AppOriginCache) due() bool {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	now := c.clock.Now()
-	return !c.tried || now.Sub(c.loadedAt) >= AppOriginReload || now.Before(c.loadedAt)
+	return !c.tried || c.gen != c.loadedGen || now.Sub(c.loadedAt) >= AppOriginReload || now.Before(c.loadedAt)
 }
 
 // A failed reload keeps the previous set (none before the first success, so
@@ -73,6 +108,9 @@ func (c *AppOriginCache) due() bool {
 // The reload outlives a cancelled request but not a hung database: it holds
 // the reload lock, so without its own deadline no reload would run again.
 func (c *AppOriginCache) load(ctx context.Context) {
+	c.mu.RLock()
+	gen := c.gen
+	c.mu.RUnlock()
 	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), c.reloadTimeout)
 	defer cancel()
 	origins, err := c.src.AppOrigins(rctx)
@@ -80,7 +118,7 @@ func (c *AppOriginCache) load(ctx context.Context) {
 	if err != nil {
 		slog.WarnContext(ctx, "app origin reload failed", "err_type", fmt.Sprintf("%T", err))
 		c.mu.Lock()
-		c.tried, c.loadedAt = true, now
+		c.tried, c.loadedAt, c.loadedGen = true, now, gen
 		c.mu.Unlock()
 		return
 	}
@@ -91,6 +129,6 @@ func (c *AppOriginCache) load(ctx context.Context) {
 		}
 	}
 	c.mu.Lock()
-	c.set, c.tried, c.loadedAt = set, true, now
+	c.set, c.tried, c.loadedAt, c.loadedGen = set, true, now, gen
 	c.mu.Unlock()
 }

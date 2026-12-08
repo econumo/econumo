@@ -211,7 +211,8 @@ is `internal/test/mcpparity/`.
   other than its app's gets the frozen 401.
 - CORS: only while the OAuth server is enabled, `/api/v1/` answers every embeddable client's
   origin like an `ECONUMO_CORS_ALLOW_ORIGIN` entry; the set (`authserver.AppOriginCache`)
-  reloads at most once a minute with a 5 s limit and fails closed.
+  reloads at most once a minute with a 5 s limit and fails closed; an install or uninstall
+  invalidates it after its commit (CLI changes, another process, wait the minute).
 - Shell: the SPA frames an app at `/apps/:appId` (`?p=` is the app's path) and its settings at
   `/settings/apps/:appId`; protocol and reference client in `docs/apps.md` and
   `docs/apps/econumo-app.js`. The eight session app routes add `messageCode` to coded

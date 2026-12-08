@@ -777,7 +777,9 @@ func Build(cfg config.Config, db *sql.DB, seams Seams) (http.Handler, http.Handl
 	var appOrigins middleware.OriginSet
 	if authSrv.Enabled() {
 		mcpURL = authSrv.ResourceURL()
-		appOrigins = appauthserver.NewAppOriginCache(authSrv, clk)
+		originCache := appauthserver.NewAppOriginCache(authSrv, clk)
+		authSrv.SetAppOriginsChanged(originCache.Invalidate)
+		appOrigins = originCache
 	}
 	return router.New(router.Deps{
 		Cfg:                cfg,

@@ -35,3 +35,42 @@ func TestAppCORS_EmbeddableAppOriginAllowed(t *testing.T) {
 		t.Fatalf("non-app origin: Allow-Origin=%q want empty", got)
 	}
 }
+
+// The origin set reloads at most once a minute, but the process that installs
+// or uninstalls an app answers the change on the very next request.
+func TestAppCORS_InstallAndUninstallApplyAtOnce(t *testing.T) {
+	r := newAppRig(t, dbtest.New(t))
+	r.register(t, "cors@example.test", "cors-password-1")
+	session := r.login(t, "cors@example.test", "cors-password-1")
+	preflight := func(origin string) string {
+		req := httptest.NewRequest(http.MethodOptions, "/api/v1/account/get-account-list", nil)
+		req.Header.Set("Origin", origin)
+		rec := httptest.NewRecorder()
+		r.h.ServeHTTP(rec, req)
+		return rec.Header().Get("Access-Control-Allow-Origin")
+	}
+	if got := preflight(rigCalendar); got != "" {
+		t.Fatalf("before install: Allow-Origin=%q", got)
+	}
+
+	status, out := r.json(t, "POST", "/api/v1/authserver/install-app", session,
+		map[string]any{"url": rigCalendar, "access": "write", "notifications": false})
+	data, _ := out["data"].(map[string]any)
+	calendar, _ := data["id"].(string)
+	if status != 200 || calendar == "" {
+		t.Fatalf("install-app: %d %v", status, out)
+	}
+	if got := preflight(rigCalendar); got != rigCalendar {
+		t.Fatalf("right after install: Allow-Origin=%q want %q", got, rigCalendar)
+	}
+
+	if status, out := r.json(t, "POST", "/api/v1/authserver/uninstall-app", session, map[string]any{"id": calendar}); status != 200 {
+		t.Fatalf("uninstall-app: %d %v", status, out)
+	}
+	if got := preflight(rigCalendar); got != "" {
+		t.Fatalf("right after uninstall: Allow-Origin=%q", got)
+	}
+	if got := preflight(rigNotes); got != rigNotes {
+		t.Fatalf("global app origin: Allow-Origin=%q", got)
+	}
+}
