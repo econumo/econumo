@@ -1,0 +1,201 @@
+import type { ReactNode } from 'react'
+import { act, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { createMemoryRouter, RouterProvider } from 'react-router'
+import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios'
+import { getAppList, installApp, setAppOrder } from '@/api/apps'
+import type { AppDto } from '@/api/dto/apps'
+import { queryKeys } from '@/app/queryKeys'
+import { METRICS, trackEvent } from '@/lib/metrics'
+import { removeToken, setToken } from '@/lib/storage'
+import { AppsSettingsPage } from './AppsSettingsPage'
+
+vi.mock('@/api/apps')
+vi.mock('@/api/user', () => ({ getUserData: () => new Promise(() => {}), getBillingAccess: () => new Promise(() => {}) }))
+vi.mock('@/lib/metrics', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/metrics')>()),
+  trackEvent: vi.fn(),
+}))
+
+// jsdom cannot drive dnd-kit pointer drags (no layout): this stands in for a
+// completed drop that moves the row to the end, through the real onReorder.
+vi.mock('@/components/SortableList', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/components/SortableList')>()),
+  SortableList: <T extends { id: string }>({ items, onReorder, renderItem, disabled }: {
+    items: T[]
+    onReorder: (ids: string[], movedId: string) => void
+    renderItem: (item: T, handle: { attributes: Record<string, never>; listeners: undefined }) => ReactNode
+    disabled?: boolean
+  }) => (
+    <ul>
+      {items.map((item) => (
+        <li key={item.id} data-testid="installed-row">
+          {renderItem(item, { attributes: {}, listeners: undefined })}
+          <button
+            type="button"
+            aria-label={`drop-last ${item.id}`}
+            disabled={disabled}
+            onClick={() => onReorder([...items.filter((i) => i.id !== item.id).map((i) => i.id), item.id], item.id)}
+          />
+        </li>
+      ))}
+    </ul>
+  ),
+}))
+
+function makeApp(id: string, over: Partial<AppDto> = {}): AppDto {
+  return {
+    id, name: `App ${id}`, description: `About ${id}`, logo: '', icon: 'apps', origin: `https://${id}.test`, page: '/', settings: '',
+    website: '', access: 'read', notifications: false, launcherText: '', isGlobal: false, isInstalled: true, isApproved: true, ...over,
+  }
+}
+
+const a = makeApp('a', { isGlobal: true })
+const b = makeApp('b', { isApproved: false })
+const c = makeApp('c')
+const offer = makeApp('offer', { isGlobal: true, isInstalled: false, isApproved: false })
+
+function renderPage() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  client.setQueryDefaults(queryKeys.apps, { retryDelay: 0 })
+  const router = createMemoryRouter(
+    [{ path: '/settings/apps', element: <AppsSettingsPage /> }],
+    { initialEntries: ['/settings/apps'] },
+  )
+  render(
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  )
+  return client
+}
+
+function rowNames(): string[] {
+  return screen.getAllByTestId('installed-row').map((row) => row.querySelector('.truncate.text-sm')?.textContent ?? '')
+}
+
+beforeEach(() => {
+  localStorage.clear()
+  window.matchMedia = vi.fn().mockImplementation((q: string) => ({
+    matches: false, media: q, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+  }))
+  window.econumoConfig = { APPS: true, APPS_USER_INSTALL: true, MCP_URL: 'https://e.test/mcp' }
+  setToken('t1', 'u1')
+  onlineManager.setOnline(true)
+  vi.mocked(trackEvent).mockClear()
+  vi.mocked(getAppList).mockReset().mockResolvedValue([a, b, c, offer])
+  vi.mocked(installApp).mockReset()
+  vi.mocked(setAppOrder).mockReset()
+})
+
+afterEach(() => {
+  onlineManager.setOnline(true)
+  removeToken()
+})
+
+test('lists installed apps in server order with Official and Not allowed yet marks', async () => {
+  renderPage()
+  await screen.findByText('App a')
+  expect(rowNames()).toEqual(['App a', 'App b', 'App c'])
+  const rows = screen.getAllByTestId('installed-row')
+  expect(rows[0]).toHaveTextContent('Official')
+  expect(rows[1]).toHaveTextContent('Not allowed yet')
+  expect(rows[2]).not.toHaveTextContent('Not allowed yet')
+  expect(rows[0].querySelector('a')).toHaveAttribute('href', '/settings/apps/a')
+})
+
+test('list rows show the app description', async () => {
+  renderPage()
+  expect(await screen.findByText('About a')).toBeInTheDocument()
+  expect(screen.getByText('About offer')).toBeInTheDocument()
+})
+
+test('dragging sends set-app-order with the new ids and fires appAppReorder', async () => {
+  vi.mocked(setAppOrder).mockResolvedValue(undefined)
+  renderPage()
+  await screen.findByText('App a')
+  vi.mocked(getAppList).mockResolvedValue([b, c, a, offer])
+  await userEvent.click(screen.getByRole('button', { name: 'drop-last a' }))
+  expect(setAppOrder).toHaveBeenCalledWith(['b', 'c', 'a'])
+  await waitFor(() => expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_REORDER, {}))
+  await waitFor(() => expect(rowNames()).toEqual(['App b', 'App c', 'App a']))
+})
+
+test('a failed reorder returns the rows to the server order', async () => {
+  let fail: (e: unknown) => void = () => {}
+  vi.mocked(setAppOrder).mockImplementation(() => new Promise((_resolve, reject) => { fail = reject }))
+  renderPage()
+  await screen.findByText('App a')
+  await userEvent.click(screen.getByRole('button', { name: 'drop-last a' }))
+  expect(rowNames()).toEqual(['App b', 'App c', 'App a'])
+  expect(screen.getByRole('button', { name: 'drop-last a' })).toBeDisabled()
+  const response = { status: 400, statusText: '', headers: {}, config: { headers: new AxiosHeaders() }, data: { success: false, message: 'No', code: 400, errors: {} } } as AxiosResponse
+  await act(async () => {
+    fail(new AxiosError('refused', 'ERR_BAD_REQUEST', undefined, undefined, response))
+  })
+  await waitFor(() => expect(rowNames()).toEqual(['App a', 'App b', 'App c']))
+  expect(trackEvent).not.toHaveBeenCalledWith(METRICS.APP_REORDER, {})
+})
+
+test('drag handles are disabled offline', async () => {
+  renderPage()
+  await screen.findByText('App a')
+  act(() => onlineManager.setOnline(false))
+  expect(screen.getByTestId('offline-notice')).toBeInTheDocument()
+  for (const handle of screen.getAllByRole('button', { name: 'Drag to reorder' })) {
+    expect(handle).toBeDisabled()
+  }
+  expect(screen.getByRole('button', { name: 'drop-last a' })).toBeDisabled()
+})
+
+test('available official apps offer Install, which sends install-app with the id', async () => {
+  vi.mocked(installApp).mockResolvedValue({ ...offer, isInstalled: true, isApproved: true })
+  renderPage()
+  expect(await screen.findByText('Available apps')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Install' }))
+  expect(installApp).toHaveBeenCalledWith({ id: 'offer' })
+  await waitFor(() => expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_INSTALL, { access: 'read', global: true }))
+})
+
+test('Install is disabled offline', async () => {
+  renderPage()
+  await screen.findByText('Available apps')
+  act(() => onlineManager.setOnline(false))
+  expect(screen.getByRole('button', { name: 'Install' })).toBeDisabled()
+})
+
+test('no installed apps shows the empty line', async () => {
+  vi.mocked(getAppList).mockResolvedValue([offer])
+  renderPage()
+  expect(await screen.findByText('No apps are installed.')).toBeInTheDocument()
+})
+
+test('a failed list shows Try again, which refetches', async () => {
+  vi.mocked(getAppList).mockRejectedValue(new Error('down'))
+  renderPage()
+  expect(await screen.findByText("Your apps couldn't be loaded.")).toBeInTheDocument()
+  vi.mocked(getAppList).mockResolvedValue([a])
+  await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  expect(await screen.findByText('App a')).toBeInTheDocument()
+})
+
+test('without apps on the server the page says so and never loads the list', async () => {
+  window.econumoConfig = {}
+  renderPage()
+  expect(await screen.findByText("Apps aren't available on this server.")).toBeInTheDocument()
+  expect(getAppList).not.toHaveBeenCalled()
+})
+
+test('the install-by-address section is absent when the server turned it off', async () => {
+  window.econumoConfig = { APPS: true, MCP_URL: 'https://e.test/mcp' }
+  renderPage()
+  await screen.findByText('App a')
+  expect(screen.queryByText('Install by address')).not.toBeInTheDocument()
+})
+
+test('the install-by-address section shows when the server allows it', async () => {
+  renderPage()
+  await screen.findByText('App a')
+  expect(screen.getByText('Install by address')).toBeInTheDocument()
+})

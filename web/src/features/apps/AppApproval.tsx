@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { useOnline } from '@/hooks/useOnline'
 import { useInteractionArmed } from '@/features/authserver/useInteractionArmed'
 import { AppLogo } from './AppLogo'
+import { originHost } from './protocol'
 
 export interface AppApprovalFacts {
   name: string
@@ -31,14 +32,6 @@ export interface AppApprovalProps {
 
 const primaryButton = 'h-11 w-full bg-econumo-yellow text-econumo-yellow-text hover:bg-econumo-yellow/85'
 const secondaryButton = 'h-11 w-full'
-
-function hostOf(origin: string): string {
-  try {
-    return new URL(origin).host
-  } catch {
-    return origin
-  }
-}
 
 export function approvalIdentity(f: AppApprovalFacts, language: string): string {
   return JSON.stringify([f.name, f.description, f.logo, f.icon, f.isGlobal, f.origin, f.access, f.notifications, language])
@@ -73,7 +66,7 @@ export function AppApproval({
               </Badge>
             ) : (
               <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
-                {t('apps.approval.from', { host: hostOf(facts.origin) })}
+                {t('apps.approval.from', { host: originHost(facts.origin) })}
               </p>
             )}
           </div>

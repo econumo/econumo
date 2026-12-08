@@ -1,0 +1,118 @@
+import type { JSX, ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { CoinLoader } from '@/components/CoinLoader'
+import { Button } from '@/components/ui/button'
+import { useOnline } from '@/hooks/useOnline'
+import { apiErrorMessage } from '@/lib/apiError'
+import { AppFrameHost } from './AppFrameHost'
+import { ApproveAppPanel } from './ApproveAppPanel'
+import { isShellOrigin, shellOrigins, type AppSurface } from './protocol'
+import { useAppInstall } from './queries'
+import { appFrameKey, type AppView } from './useAppView'
+
+interface AppViewBodyProps {
+  view: AppView
+  surface: AppSurface
+  // the page surface's `p`; otherwise the surface's manifest path
+  path?: string | null
+  onAppRoute?: (path: string, replace: boolean) => void
+  onNotNow: () => void
+  offline: ReactNode
+  frameClassName?: string
+}
+
+export function AppViewBody({ view, surface, path, onAppRoute, onNotNow, offline, frameClassName }: AppViewBodyProps): ReactNode {
+  const { t } = useTranslation()
+  const online = useOnline()
+  const install = useAppInstall()
+  const { query, app, available, fresh, forcedApproval, gone, counts } = view
+
+  const onInstall = (id: string) => {
+    view.clearRefusals()
+    install.mutate({ id })
+  }
+
+  if (!available) {
+    return <AppNotice text={t('apps.page.unavailable')} />
+  }
+  if (!online) {
+    return offline
+  }
+  if (query.isError && !fresh) {
+    // After this view's own fresh list, a failed background refetch keeps the
+    // last good list: a network blip must not close the app in use.
+    return (
+      <AppNotice text={t('apps.page.listFailed')}>
+        <Button variant="outline" disabled={query.isFetching} onClick={() => void query.refetch()}>{t('apps.frame.retry')}</Button>
+      </AppNotice>
+    )
+  }
+  if (!fresh) {
+    return <AppLoader />
+  }
+  if (!app) {
+    return <AppNotice text={t('apps.page.missing')} />
+  }
+  if (!app.isInstalled) {
+    return (
+      <AppNotice text={t('apps.page.uninstalled')}>
+        <>
+          <Button variant="outline" disabled={!online || install.isPending} onClick={() => onInstall(app.id)}>
+            {t('apps.page.install')}
+          </Button>
+          {install.error ? <p className="text-sm text-destructive">{apiErrorMessage(install.error)}</p> : null}
+        </>
+      </AppNotice>
+    )
+  }
+  if (isShellOrigin(app.origin, shellOrigins())) {
+    return <AppNotice text={t('apps.frame.sameOrigin')} />
+  }
+  if (!app.isApproved || forcedApproval) {
+    return <ApproveAppPanel key={app.id} app={app} onApproved={view.clearRefusals} onGone={view.refetchApps} onNotNow={onNotNow} />
+  }
+  if (gone !== null) {
+    // The server said the app is gone but the refreshed list still shows it:
+    // remounting on its own would loop, so the user decides.
+    const settled = counts.data > gone.data || counts.error > gone.error
+    return settled ? (
+      <AppNotice text={t('apps.frame.failed')}>
+        <Button variant="outline" onClick={view.retryGone}>{t('apps.frame.retry')}</Button>
+      </AppNotice>
+    ) : (
+      <AppLoader />
+    )
+  }
+  const surfacePath = surface === 'page' ? app.page : app.settings
+  if (surfacePath === '') {
+    return null
+  }
+  return (
+    <AppFrameHost
+      key={appFrameKey(app, surface)}
+      app={app}
+      surface={surface}
+      path={path ?? surfacePath}
+      onAppRoute={onAppRoute}
+      onRefusal={view.onRefusal}
+      className={frameClassName}
+    />
+  )
+}
+
+function AppLoader(): JSX.Element {
+  return (
+    <div className="flex flex-1 items-center justify-center">
+      <CoinLoader />
+    </div>
+  )
+}
+
+function AppNotice({ text, children }: { text: string; children?: JSX.Element }): JSX.Element {
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+      <p className="text-sm text-muted-foreground">{text}</p>
+      {children}
+    </div>
+  )
+}

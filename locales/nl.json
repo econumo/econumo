@@ -3259,6 +3259,36 @@
     },
     "sidebar": {
       "group": "Apps"
+    },
+    "settings": {
+      "menuItem": "Apps",
+      "title": "Apps",
+      "description": "Apps openen in Econumo met de toegang die u toestaat. Sleep ze om hun volgorde in het menu te wijzigen.",
+      "empty": "Er zijn geen apps geïnstalleerd.",
+      "available": "Beschikbare apps",
+      "install": "Installeren",
+      "official": "Officieel",
+      "notAllowed": "Nog niet toegestaan",
+      "drag": "Sleep om de volgorde te wijzigen",
+      "address": {
+        "title": "Installeren via adres",
+        "label": "App-adres",
+        "placeholder": "https://app.example.com",
+        "continue": "Doorgaan",
+        "hint": "Installeer alleen apps die u vertrouwt.",
+        "existing": "Deze app is al geïnstalleerd.",
+        "open": "Openen",
+        "readonly": "Apps installeren is niet mogelijk met een alleen-lezen account."
+      }
+    },
+    "app": {
+      "readAccess": "Kan uw gegevens lezen",
+      "writeAccess": "Kan uw gegevens lezen en wijzigen",
+      "uninstall": "Verwijderen",
+      "uninstallConfirm": "{name} verliest de toegang tot uw Econumo-gegevens en verdwijnt uit het menu.",
+      "checkUpdates": "Controleren op updates",
+      "updated": "Gecontroleerd op updates.",
+      "open": "Openen"
     }
   }
 }

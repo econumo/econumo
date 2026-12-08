@@ -1,0 +1,264 @@
+import { act, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { createMemoryRouter, RouterProvider } from 'react-router'
+import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios'
+import { getAppList, installApp, issueAppCode, uninstallApp, updateApp } from '@/api/apps'
+import type { AppDto, IssueAppCodeResultDto } from '@/api/dto/apps'
+import { queryKeys, TEN_MINUTES } from '@/app/queryKeys'
+import { Toaster } from '@/components/ui/sonner'
+import { METRICS, trackEvent } from '@/lib/metrics'
+import { resetNavTracking } from '@/lib/navigation'
+import { removeToken, setToken } from '@/lib/storage'
+import { AppSettingsPage } from './AppSettingsPage'
+
+vi.mock('@/api/apps')
+vi.mock('@/api/user', () => ({ getUserData: () => new Promise(() => {}), getBillingAccess: () => new Promise(() => {}) }))
+vi.mock('next-themes', () => ({ useTheme: () => ({ resolvedTheme: 'light' }) }))
+vi.mock('@/lib/metrics', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/metrics')>()),
+  trackEvent: vi.fn(),
+}))
+
+const ID = '0190c4c2-7a3b-7c8d-9e0f-123456789abc'
+const C1 = 'a'.repeat(43)
+
+const app: AppDto = {
+  id: ID, name: 'Splitter', description: 'Split bills.', logo: '', icon: 'apps', origin: 'https://app.test', page: '/embed',
+  settings: '/settings', website: '', access: 'read', notifications: false, launcherText: '', isGlobal: true,
+  isInstalled: true, isApproved: true,
+}
+const byAddress: AppDto = { ...app, isGlobal: false, access: 'write' }
+
+let codes: { resolve(v: IssueAppCodeResultDto): void; reject(e: unknown): void }[] = []
+
+function refusal(messageCode: string): AxiosError {
+  const response = {
+    status: 400, statusText: '', headers: {}, config: { headers: new AxiosHeaders() },
+    data: { success: false, message: 'Translated text', code: 400, errors: {}, messageCode },
+  } as AxiosResponse
+  return new AxiosError('refused', 'ERR_BAD_REQUEST', undefined, undefined, response)
+}
+
+function makeClient(staleTime?: number): QueryClient {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime }, mutations: { retry: false } } })
+  client.setQueryDefaults(queryKeys.apps, { retryDelay: 0 })
+  client.setQueryData(['user'], { id: 'u1', options: [{ name: 'onboarding', value: 'completed' }] })
+  return client
+}
+
+function renderPage(client = makeClient()) {
+  const router = createMemoryRouter(
+    [
+      { path: '/settings/apps/:appId', element: <><AppSettingsPage /><Toaster /></> },
+      { path: '/settings/apps', element: <div>APPS SETTINGS</div> },
+      { path: '/apps/:appId', element: <div>APP PAGE</div> },
+    ],
+    { initialEntries: [`/settings/apps/${ID}`] },
+  )
+  render(
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  )
+  return { router, client }
+}
+
+function frameEl(): HTMLIFrameElement | null {
+  return document.querySelector('iframe')
+}
+
+async function findFrame(): Promise<HTMLIFrameElement> {
+  await waitFor(() => expect(frameEl()).not.toBeNull())
+  return frameEl()!
+}
+
+async function refetchApps(client: QueryClient, apps: AppDto[]): Promise<void> {
+  vi.mocked(getAppList).mockResolvedValue(apps)
+  await act(() => client.invalidateQueries({ queryKey: queryKeys.apps }))
+}
+
+beforeEach(() => {
+  localStorage.clear()
+  sessionStorage.clear()
+  resetNavTracking()
+  window.matchMedia = vi.fn().mockImplementation((q: string) => ({
+    matches: false, media: q, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+  }))
+  window.econumoConfig = { APPS: true, MCP_URL: 'https://e.test/mcp' }
+  setToken('t1', 'u1')
+  onlineManager.setOnline(true)
+  codes = []
+  vi.mocked(trackEvent).mockClear()
+  vi.mocked(getAppList).mockReset().mockResolvedValue([app])
+  vi.mocked(installApp).mockReset()
+  vi.mocked(uninstallApp).mockReset()
+  vi.mocked(updateApp).mockReset()
+  vi.mocked(issueAppCode).mockReset().mockImplementation(() => new Promise((resolve, reject) => { codes.push({ resolve, reject }) }))
+})
+
+afterEach(() => {
+  onlineManager.setOnline(true)
+  removeToken()
+  vi.restoreAllMocks()
+})
+
+test('header shows name, access in words, Uninstall, and Check for updates only for an app installed by address', async () => {
+  renderPage()
+  await findFrame()
+  expect(screen.getAllByText('Splitter').length).toBeGreaterThan(0)
+  expect(screen.getByText('Can read your data')).toBeInTheDocument()
+  expect(screen.getByText('Official')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Uninstall' })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Open' })).toHaveAttribute('href', `/apps/${ID}`)
+  expect(screen.queryByRole('button', { name: 'Check for updates' })).not.toBeInTheDocument()
+})
+
+test('Check for updates on an app installed by address sends update-app and confirms', async () => {
+  vi.mocked(getAppList).mockResolvedValue([byAddress])
+  vi.mocked(updateApp).mockResolvedValue(byAddress)
+  renderPage()
+  expect(await screen.findByText('Can read and change your data')).toBeInTheDocument()
+  expect(screen.getByText('From app.test')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Check for updates' }))
+  expect(updateApp).toHaveBeenCalledWith(ID)
+  expect(await screen.findByText('Checked for updates.')).toBeInTheDocument()
+})
+
+test.each([
+  ['an app installed by address, which leaves the list', byAddress, [] as AppDto[], { global: false, access: 'write' }],
+  ['an official app, which stays listed as not installed', app, [{ ...app, isInstalled: false, isApproved: false }], { global: true, access: 'read' }],
+])('Uninstall confirms, sends uninstall-app, returns to Settings > Apps and fires appAppUninstall: %s', async (_name, target, after, props) => {
+  vi.mocked(getAppList).mockResolvedValue([target])
+  vi.mocked(uninstallApp).mockResolvedValue(undefined)
+  const { router } = renderPage()
+  await findFrame()
+  await userEvent.click(screen.getByRole('button', { name: 'Uninstall' }))
+  const dialog = await screen.findByRole('dialog')
+  expect(within(dialog).getByText('Splitter will lose access to your Econumo data and leave the menu.')).toBeInTheDocument()
+  vi.mocked(getAppList).mockResolvedValue(after)
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Uninstall' }))
+  expect(uninstallApp).toHaveBeenCalledWith(ID)
+  await waitFor(() => expect(router.state.location.pathname).toBe('/settings/apps'))
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_UNINSTALL, props)
+})
+
+test('the settings frame mounts only for an approved app with a settings path, after a fresh fetch', async () => {
+  const client = makeClient(TEN_MINUTES)
+  client.setQueryData(queryKeys.apps, [app])
+  let release: (apps: AppDto[]) => void = () => {}
+  vi.mocked(getAppList).mockImplementation(() => new Promise((resolve) => { release = resolve }))
+  renderPage(client)
+  await waitFor(() => expect(getAppList).toHaveBeenCalledTimes(1))
+  expect(screen.getByText('Can read your data')).toBeInTheDocument()
+  expect(screen.getByRole('status')).toBeInTheDocument()
+  expect(frameEl()).toBeNull()
+  await act(async () => {
+    release([app])
+  })
+  expect((await findFrame()).getAttribute('src')).toBe('https://app.test/settings')
+})
+
+test('an unapproved app shows the approval screen, not the frame', async () => {
+  vi.mocked(getAppList).mockResolvedValue([{ ...app, isApproved: false }])
+  renderPage()
+  expect(await screen.findByText('Open an app in Econumo')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Allow' })).toBeInTheDocument()
+  expect(frameEl()).toBeNull()
+})
+
+test('an app without a settings surface shows the header alone', async () => {
+  vi.mocked(getAppList).mockResolvedValue([{ ...app, settings: '' }])
+  const { client } = renderPage()
+  expect(await screen.findByText('Can read your data')).toBeInTheDocument()
+  await waitFor(() => expect(client.getQueryState(queryKeys.apps)?.dataUpdateCount).toBeGreaterThan(0))
+  expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  expect(frameEl()).toBeNull()
+})
+
+test('loading, list error with Try again, missing and uninstalled states', async () => {
+  let fail: (e: unknown) => void = () => {}
+  vi.mocked(getAppList).mockRejectedValue(new Error('down')).mockImplementationOnce(() => new Promise((_resolve, reject) => { fail = reject }))
+  const { client } = renderPage()
+  expect(await screen.findByRole('status')).toBeInTheDocument()
+  await act(async () => {
+    fail(new Error('down'))
+  })
+  expect(await screen.findByText("Your apps couldn't be loaded.")).toBeInTheDocument()
+
+  vi.mocked(getAppList).mockResolvedValue([])
+  await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  expect(await screen.findByText("This app isn't installed.")).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Uninstall' })).not.toBeInTheDocument()
+
+  vi.mocked(installApp).mockResolvedValue(app)
+  await refetchApps(client, [{ ...app, isInstalled: false, isApproved: false }])
+  expect(await screen.findByText('You uninstalled this app. Install it again to open it.')).toBeInTheDocument()
+  expect(screen.getByText('Can read your data')).toBeInTheDocument()
+  vi.mocked(getAppList).mockResolvedValue([app])
+  await userEvent.click(screen.getByRole('button', { name: 'Install' }))
+  expect(installApp).toHaveBeenCalledWith({ id: ID })
+  await findFrame()
+})
+
+test('a not_approved refusal from the settings frame swaps it for the approval screen', async () => {
+  renderPage()
+  const iframe = await findFrame()
+  vi.spyOn(iframe.contentWindow!, 'postMessage').mockImplementation(() => {})
+  const send = (data: object) => act(() => {
+    window.dispatchEvent(new MessageEvent('message', { data: { econumo: 1, ...data }, origin: 'https://app.test', source: iframe.contentWindow }))
+  })
+  send({ type: 'ready' })
+  send({ type: 'authorize', codeChallenge: C1 })
+  await waitFor(() => expect(codes).toHaveLength(1))
+  await act(async () => {
+    codes[0].reject(refusal('authserver.app_not_approved'))
+  })
+  expect(await screen.findByText('Open an app in Econumo')).toBeInTheDocument()
+  expect(iframe).not.toBeInTheDocument()
+})
+
+test('a changed settings path re-keys the frame; a lost approval removes it', async () => {
+  const { client } = renderPage()
+  const iframe = await findFrame()
+  await refetchApps(client, [{ ...app, settings: '/prefs' }])
+  await waitFor(() => expect(frameEl()?.getAttribute('src')).toBe('https://app.test/prefs'))
+  expect(iframe).not.toBeInTheDocument()
+  await refetchApps(client, [{ ...app, settings: '/prefs', isApproved: false }])
+  expect(await screen.findByText('Open an app in Econumo')).toBeInTheDocument()
+  expect(frameEl()).toBeNull()
+})
+
+test('a failed background refetch keeps the settings frame', async () => {
+  const { client } = renderPage()
+  const iframe = await findFrame()
+  vi.mocked(getAppList).mockRejectedValue(new Error('down'))
+  await act(() => client.invalidateQueries({ queryKey: queryKeys.apps }))
+  await waitFor(() => expect(client.getQueryState(queryKeys.apps)?.status).toBe('error'))
+  expect(screen.queryByText("Your apps couldn't be loaded.")).not.toBeInTheDocument()
+  expect(frameEl()).toBe(iframe)
+})
+
+test('offline shows the offline notice and no frame, with the header actions disabled', async () => {
+  onlineManager.setOnline(false)
+  vi.mocked(getAppList).mockResolvedValue([byAddress])
+  const client = makeClient()
+  client.setQueryData(queryKeys.apps, [byAddress])
+  renderPage(client)
+  expect(await screen.findByTestId('offline-notice')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Uninstall' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Check for updates' })).toBeDisabled()
+  expect(frameEl()).toBeNull()
+})
+
+test('list rows and the header show the app description', async () => {
+  renderPage()
+  await findFrame()
+  expect(screen.getByText('Split bills.')).toBeInTheDocument()
+})
+
+test('the settings frame is not capped to the settings column', async () => {
+  renderPage()
+  const iframe = await findFrame()
+  expect(iframe.closest('.lg\\:max-w-xl')).toBeNull()
+})

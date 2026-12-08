@@ -1,0 +1,84 @@
+import { useState } from 'react'
+import { useIsRestoring, useQueryClient, type QueryClient, type UseQueryResult } from '@tanstack/react-query'
+import type { AppDto } from '@/api/dto/apps'
+import { queryKeys } from '@/app/queryKeys'
+import { appsAvailable } from '@/lib/config'
+import { getToken } from '@/lib/storage'
+import type { AppFrameHostProps } from './AppFrameHost'
+import type { AppSurface } from './protocol'
+import { useApp } from './queries'
+
+type PageRefusal = Parameters<AppFrameHostProps['onRefusal']>[0]
+
+interface ListCounts {
+  data: number
+  error: number
+}
+
+function listCounts(queryClient: QueryClient): ListCounts {
+  const state = queryClient.getQueryState(queryKeys.apps)
+  return { data: state?.dataUpdateCount ?? 0, error: state?.errorUpdateCount ?? 0 }
+}
+
+export interface AppView {
+  query: UseQueryResult<AppDto[]>
+  app: AppDto | undefined
+  available: boolean
+  fresh: boolean
+  forcedApproval: boolean
+  gone: ListCounts | null
+  counts: ListCounts
+  onRefusal: (refusal: PageRefusal) => void
+  clearRefusals: () => void
+  refetchApps: () => void
+  retryGone: () => void
+}
+
+// The state both app surfaces share: a frame mounts only from a list this view
+// fetched itself, and a host refusal swaps the frame for the state it maps to.
+export function useAppView(appId: string): AppView {
+  const queryClient = useQueryClient()
+  const restoring = useIsRestoring()
+  const { query, app } = useApp(appId, { fresh: true })
+  const [mounted] = useState(() => ({ at: Date.now(), dataCount: listCounts(queryClient).data }))
+  const [forcedApproval, setForcedApproval] = useState(false)
+  const [gone, setGone] = useState<ListCounts | null>(null)
+
+  // Read up front so a refetch that returns identical data still re-renders.
+  const { dataUpdatedAt, isFetchedAfterMount } = query
+  const counts = listCounts(queryClient)
+  // A cached or restored list carries isApproved from an earlier session state:
+  // only a response that landed after this mount may start a frame. A restored
+  // snapshot brings its own update counts, so its old timestamp gives it away.
+  const fresh = !restoring && isFetchedAfterMount && counts.data > mounted.dataCount && dataUpdatedAt >= mounted.at
+  const refetchApps = () => void queryClient.invalidateQueries({ queryKey: queryKeys.apps })
+
+  return {
+    query,
+    app,
+    available: appsAvailable(),
+    fresh,
+    forcedApproval,
+    gone,
+    counts,
+    onRefusal: (refusal) => {
+      if (refusal === 'not_approved' || refusal === 'manifest_changed') {
+        setForcedApproval(true)
+      } else {
+        setGone(listCounts(queryClient))
+      }
+      refetchApps()
+    },
+    clearRefusals: () => {
+      setForcedApproval(false)
+      setGone(null)
+    },
+    refetchApps,
+    retryGone: () => setGone(null),
+  }
+}
+
+export function appFrameKey(app: AppDto, surface: AppSurface): string {
+  const surfacePath = surface === 'page' ? app.page : app.settings
+  return JSON.stringify([app.id, app.origin, app.access, app.notifications, surface, surfacePath, getToken()])
+}

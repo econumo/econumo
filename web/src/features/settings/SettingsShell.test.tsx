@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { recordPathname, resetNavTracking } from '@/lib/navigation'
@@ -92,4 +92,22 @@ it('desktop shows no breadcrumb row for a page outside Settings (empty crumbs)',
   renderDesktopShell([])
   expect(screen.getByText('BODY')).toBeInTheDocument()
   expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
+})
+
+it('wide drops the lg:max-w-xl cap', () => {
+  window.matchMedia = vi.fn().mockImplementation((q: string) => ({
+    matches: false, media: q, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+  }))
+  const router = createMemoryRouter(
+    [
+      { path: '/narrow', element: <SettingsShell title="Narrow" backTo="/"><div data-testid="body">BODY</div></SettingsShell> },
+      { path: '/wide', element: <SettingsShell wide title="Wide" backTo="/"><div data-testid="body">BODY</div></SettingsShell> },
+    ],
+    { initialEntries: ['/narrow'] },
+  )
+  render(<RouterProvider router={router} />)
+  expect(screen.getByTestId('body').closest('.lg\\:max-w-xl')).not.toBeNull()
+  act(() => void router.navigate('/wide'))
+  expect(screen.getByTestId('body').closest('.lg\\:max-w-xl')).toBeNull()
+  expect(screen.getByTestId('body').parentElement).toHaveClass('flex', 'h-full', 'min-h-0', 'flex-col')
 })

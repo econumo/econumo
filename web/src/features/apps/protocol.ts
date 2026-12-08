@@ -130,6 +130,14 @@ export function appFrameSrc(origin: string, path: string): string | null {
   }
 }
 
+export function originHost(origin: string): string {
+  try {
+    return new URL(origin).host
+  } catch {
+    return origin
+  }
+}
+
 export function isShellOrigin(origin: string, shellOrigins: readonly string[]): boolean {
   return shellOrigins.includes(origin)
 }

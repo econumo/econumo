@@ -3259,6 +3259,36 @@
     },
     "sidebar": {
       "group": "Apps"
+    },
+    "settings": {
+      "menuItem": "Apps",
+      "title": "Apps",
+      "description": "Apps open inside Econumo with the access you allow. Drag to change their order in the menu.",
+      "empty": "No apps are installed.",
+      "available": "Available apps",
+      "install": "Install",
+      "official": "Official",
+      "notAllowed": "Not allowed yet",
+      "drag": "Drag to reorder",
+      "address": {
+        "title": "Install by address",
+        "label": "App address",
+        "placeholder": "https://app.example.com",
+        "continue": "Continue",
+        "hint": "Install only apps you trust.",
+        "existing": "This app is already installed.",
+        "open": "Open",
+        "readonly": "Installing apps isn't available on a read-only account."
+      }
+    },
+    "app": {
+      "readAccess": "Can read your data",
+      "writeAccess": "Can read and change your data",
+      "uninstall": "Uninstall",
+      "uninstallConfirm": "{name} will lose access to your Econumo data and leave the menu.",
+      "checkUpdates": "Check for updates",
+      "updated": "Checked for updates.",
+      "open": "Open"
     }
   }
 }

@@ -3259,6 +3259,36 @@
     },
     "sidebar": {
       "group": "Aplicações"
+    },
+    "settings": {
+      "menuItem": "Aplicações",
+      "title": "Aplicações",
+      "description": "As aplicações abrem dentro do Econumo com o acesso que permitir. Arraste-as para mudar a sua ordem no menu.",
+      "empty": "Não há aplicações instaladas.",
+      "available": "Aplicações disponíveis",
+      "install": "Instalar",
+      "official": "Oficial",
+      "notAllowed": "Ainda não permitida",
+      "drag": "Arraste para reordenar",
+      "address": {
+        "title": "Instalar por endereço",
+        "label": "Endereço da aplicação",
+        "placeholder": "https://app.example.com",
+        "continue": "Continuar",
+        "hint": "Instale apenas aplicações em que confia.",
+        "existing": "Esta aplicação já está instalada.",
+        "open": "Abrir",
+        "readonly": "Não é possível instalar aplicações numa conta só de leitura."
+      }
+    },
+    "app": {
+      "readAccess": "Pode ler os seus dados",
+      "writeAccess": "Pode ler e alterar os seus dados",
+      "uninstall": "Desinstalar",
+      "uninstallConfirm": "{name} perderá o acesso aos seus dados do Econumo e sairá do menu.",
+      "checkUpdates": "Procurar atualizações",
+      "updated": "Atualizações verificadas.",
+      "open": "Abrir"
     }
   }
 }
