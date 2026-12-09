@@ -31,6 +31,7 @@ export const METRICS = {
   USER_ANALYTICS_SETTINGS_OPEN: 'appUserAnalyticsSettingsOpen',
   USER_UPDATE_AI: 'appUserUpdateAi',
   USER_UPDATE_INACTIVITY_PERIOD: 'appUserUpdateInactivityPeriod',
+  NUMBER_FORMAT_CHANGE: 'appNumberFormatChange',
   USER_AI_SUGGESTIONS_UPDATE: 'appUserAiSuggestionsUpdate',
   USER_AI_SETTINGS_OPEN: 'appUserAiSettingsOpen',
   USER_AI_INFO_OPEN: 'appUserAiInfoOpen',

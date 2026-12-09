@@ -13,6 +13,7 @@ export const UserOptions = {
   AI_SUGGEST_ICONS: 'ai_suggest_icons',
   AI_IMPORT_FILES: 'ai_import_files',
   LAST_SEEN_VERSION: 'last_seen_version',
+  NUMBER_FORMAT: 'number_format',
 } as const
 export type UserOptions = (typeof UserOptions)[keyof typeof UserOptions]
 

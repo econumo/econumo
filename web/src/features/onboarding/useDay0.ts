@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
+import { writeUser } from '@/features/user/userCache'
 import { useQueryClient } from '@tanstack/react-query'
 import type { CurrentUserDto } from '@/api/dto/user'
 import {
@@ -85,7 +86,7 @@ export function useDay0() {
           void queryClient.invalidateQueries()
           throw err
         }
-        queryClient.setQueryData(queryKeys.user, result.user)
+        writeUser(queryClient, result.user, 'mutation')
         const done = current()
         answered?.(done, result)
         delete done.keys[step]

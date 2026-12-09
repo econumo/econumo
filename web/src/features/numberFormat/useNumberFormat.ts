@@ -1,0 +1,45 @@
+import { useMemo } from 'react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import * as userApi from '@/api/user'
+import { UserOptions } from '@/api/dto/user'
+import { queryKeys } from '@/app/queryKeys'
+import { useUserData, userOption } from '@/features/user/queries'
+import { beginUserWrite, writeUser } from '@/features/user/userCache'
+import { METRICS, trackEvent } from '@/lib/metrics'
+import { canonicalLocale, deriveRecipe, parseRecipe, type NumberRecipe } from '@/lib/numberFormat/recipe'
+
+let derived: { language: string; recipe: NumberRecipe } | null = null
+
+export function browserRecipe(): NumberRecipe {
+  const language = navigator.language
+  if (derived?.language !== language) {
+    derived = { language, recipe: deriveRecipe(canonicalLocale(language)) }
+  }
+  return derived.recipe
+}
+
+export function useNumberRecipe(): NumberRecipe {
+  const { data: user } = useUserData()
+  const stored = userOption(user, UserOptions.NUMBER_FORMAT)
+  return useMemo(() => parseRecipe(stored) ?? browserRecipe(), [stored])
+}
+
+export function useUpdateNumberFormat() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (recipe: NumberRecipe) => {
+      const seq = beginUserWrite()
+      const user = await userApi.updateNumberFormat(recipe, false)
+      return { user, seq }
+    },
+    onSuccess: ({ user, seq }) => {
+      writeUser(queryClient, user, { format: seq })
+      trackEvent(METRICS.NUMBER_FORMAT_CHANGE)
+    },
+    // onSettled rather than onError keeps the global no-response toast; the refetch learns which
+    // value the server kept.
+    onSettled: (_data, error) => {
+      if (error) void queryClient.invalidateQueries({ queryKey: queryKeys.user })
+    },
+  })
+}

@@ -1,7 +1,7 @@
 import type { QueryCacheNotifyEvent, QueryClient } from '@tanstack/react-query'
+import { fetchUser } from '@/features/user/userCache'
 import * as accountApi from '@/api/account'
 import * as transactionApi from '@/api/transaction'
-import { getUserData } from '@/api/user'
 import type { AccountDto } from '@/api/dto/account'
 import type { TransactionDto } from '@/api/dto/transaction'
 import type { CurrentUserDto, UserDto } from '@/api/dto/user'
@@ -325,7 +325,7 @@ export async function transactionsQueryFn(
   }
   // a clear (logout, login) while this runs makes every store call below a no-op
   const at = storeEpoch()
-  const user = await queryClient.fetchQuery({ queryKey: queryKeys.user, queryFn: getUserData, staleTime: TEN_MINUTES })
+  const user = await queryClient.fetchQuery({ queryKey: queryKeys.user, queryFn: () => fetchUser(queryClient), staleTime: TEN_MINUTES })
   const raw = await queryClient.fetchQuery({ queryKey: queryKeys.accounts, queryFn: accountApi.getAccountList, staleTime: TEN_MINUTES })
   if (superseded()) {
     return []

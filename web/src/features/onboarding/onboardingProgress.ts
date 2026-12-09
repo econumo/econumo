@@ -1,4 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query'
+import { writeUser } from '@/features/user/userCache'
 import { UserOptions, type CurrentUserDto } from '@/api/dto/user'
 import { updateOnboarding } from '@/api/user'
 import { queryKeys } from '@/app/queryKeys'
@@ -57,14 +58,11 @@ export async function writeStepState(queryClient: QueryClient, key: StoredStepKe
   const option = onboardingProgress(user)
   if (!user || option === null || storedStepState(option, key) === state) return
   const value = withStepState(option, key, state)
-  queryClient.setQueryData<CurrentUserDto>(queryKeys.user, {
-    ...user,
-    options: user.options.map((o) => (o.name === UserOptions.ONBOARDING ? { ...o, value } : o)),
-  })
+  writeUser(queryClient, { ...user, options: user.options.map((o) => (o.name === UserOptions.ONBOARDING ? { ...o, value } : o)) }, 'mutation')
   writesInFlight++
   try {
     const saved = await updateOnboarding(value)
-    if (writesInFlight === 1) queryClient.setQueryData(queryKeys.user, saved)
+    if (writesInFlight === 1) writeUser(queryClient, saved, 'mutation')
   } catch {
     // the refetch below restores the stored value
   } finally {

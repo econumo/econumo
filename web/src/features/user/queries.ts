@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import * as userApi from '@/api/user'
-import { getUserData } from '@/api/user'
 import { UserOptions } from '@/api/dto/user'
 import type { CurrentUserDto } from '@/api/dto/user'
 import type { Id } from '@/api/types'
@@ -11,10 +10,12 @@ import { rememberAnalyticsPreference } from '@/lib/analyticsPreference'
 import { getBillingUrl } from '@/lib/config'
 import { accessDaysLeft, deriveAccessState, isFutureUtc, isRenewing } from '@/lib/access'
 import { toastWriteError } from '@/lib/apiError'
+import { fetchUser, writeUser } from './userCache'
 import type { AccessState } from '@/lib/access'
 
 export function useUserData() {
-  return useQuery({ queryKey: queryKeys.user, queryFn: getUserData, staleTime: TEN_MINUTES })
+  const queryClient = useQueryClient()
+  return useQuery({ queryKey: queryKeys.user, queryFn: () => fetchUser(queryClient), staleTime: TEN_MINUTES })
 }
 
 // The payment portal's view of the subscription, asked only where billing is
@@ -105,7 +106,7 @@ export function useUpdateName() {
     meta: { handlesOwnErrors: true },
     mutationFn: (name: string) => userApi.updateName(name),
     onSuccess: (user) => {
-      queryClient.setQueryData(queryKeys.user, user)
+      writeUser(queryClient, user, 'mutation')
       trackEvent(METRICS.USER_UPDATE_NAME)
     },
   })
@@ -116,7 +117,7 @@ export function useUpdateAvatar() {
   return useMutation({
     mutationFn: ({ icon, color }: { icon: string; color: string }) => userApi.updateAvatar(icon, color),
     onSuccess: (user) => {
-      queryClient.setQueryData(queryKeys.user, user)
+      writeUser(queryClient, user, 'mutation')
       // The avatar is denormalized into other payloads (transaction authors,
       // connections, account access), so every cached list may hold the old
       // value — refetch them all; avatar changes are rare enough.
@@ -149,7 +150,7 @@ export function useConfirmEmailChange() {
     meta: { handlesOwnErrors: true },
     mutationFn: ({ code }: { code: string }) => userApi.confirmEmailChange(code),
     onSuccess: (user) => {
-      queryClient.setQueryData(queryKeys.user, user)
+      writeUser(queryClient, user, 'mutation')
       trackEvent(METRICS.USER_CHANGE_EMAIL)
     },
   })
@@ -200,7 +201,7 @@ export function useUpdateCurrency() {
   return useMutation({
     mutationFn: ({ currency }: { currency: string }) => userApi.updateCurrency(currency),
     onSuccess: (user) => {
-      queryClient.setQueryData(queryKeys.user, user)
+      writeUser(queryClient, user, 'mutation')
       trackEvent(METRICS.USER_UPDATE_CURRENCY)
     },
   })
@@ -211,7 +212,7 @@ export function useCompleteOnboarding() {
   return useMutation({
     mutationFn: () => userApi.completeOnboarding(),
     onSuccess: (user) => {
-      queryClient.setQueryData(queryKeys.user, user)
+      writeUser(queryClient, user, 'mutation')
       trackEvent(METRICS.USER_COMPLETE_ONBOARDING)
     },
   })
@@ -234,7 +235,7 @@ export function useUpdateAnalytics() {
       return user
     },
     onSuccess: (user) => {
-      queryClient.setQueryData(queryKeys.user, user)
+      writeUser(queryClient, user, 'mutation')
     },
   })
 }
@@ -257,7 +258,7 @@ export function useUpdateAi() {
     // Only the ai row: a whole user from this write could revert another write in between, such as
     // a suggestion switch.
     onSuccess: (user, enabled) => {
-      queryClient.setQueryData<CurrentUserDto>(queryKeys.user, (current) => withOptionsFrom(current, user, [UserOptions.AI]))
+      writeUser(queryClient, withOptionsFrom(queryClient.getQueryData<CurrentUserDto>(queryKeys.user), user, [UserOptions.AI]), 'mutation')
       // the server drops an opted-out user's open suggestions on the next read
       void queryClient.invalidateQueries({ queryKey: queryKeys.importSuggestions })
       trackEvent(METRICS.USER_UPDATE_AI, { enabled })
@@ -270,7 +271,7 @@ export function useUpdateInactivityPeriod() {
   return useMutation({
     mutationFn: (months: number) => userApi.updateInactivityPeriod(months),
     onSuccess: (user, months) => {
-      queryClient.setQueryData(queryKeys.user, user)
+      writeUser(queryClient, user, 'mutation')
       trackEvent(METRICS.USER_UPDATE_INACTIVITY_PERIOD, { months })
     },
   })
@@ -366,7 +367,7 @@ export function useUpdateAiSuggestions() {
     const batch = suggestionBatches.get(queryClient)
     suggestionBatches.delete(queryClient)
     const server = batch?.server
-    if (server) queryClient.setQueryData<CurrentUserDto>(queryKeys.user, (current) => withAiSuggestionOptions(current, server))
+    if (server) writeUser(queryClient, withAiSuggestionOptions(queryClient.getQueryData<CurrentUserDto>(queryKeys.user), server), 'mutation')
     if (batch?.error) {
       void queryClient.invalidateQueries({ queryKey: queryKeys.user })
       toastWriteError(batch.error.err)
@@ -394,7 +395,7 @@ export function useUpdateAiSuggestions() {
           [UserOptions.AI_IMPORT_FILES, importFiles],
         ]
         const next = switches.reduce((user, [name, on]) => withOption(user, name, on ? '1' : '0'), previous)
-        queryClient.setQueryData(queryKeys.user, next)
+        writeUser(queryClient, next, 'mutation')
       }
     },
     // While a later toggle is queued, the cache keeps the optimistic state; the last write of the
@@ -423,7 +424,7 @@ export function useUpdateLastSeenVersion() {
   return useMutation({
     mutationFn: (version: string) => userApi.updateLastSeenVersion(version),
     onSuccess: (user) => {
-      queryClient.setQueryData(queryKeys.user, user)
+      writeUser(queryClient, user, 'mutation')
     },
   })
 }
@@ -433,7 +434,7 @@ export function useUpdateDefaultBudget() {
   return useMutation({
     mutationFn: (budgetId: Id) => userApi.updateDefaultBudget(budgetId),
     onSuccess: (user) => {
-      queryClient.setQueryData(queryKeys.user, user)
+      writeUser(queryClient, user, 'mutation')
       void queryClient.invalidateQueries({ queryKey: queryKeys.budget })
       trackEvent(METRICS.USER_UPDATE_DEFAULT_BUDGET)
     },
