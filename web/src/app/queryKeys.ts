@@ -37,6 +37,7 @@ export const queryKeys = {
   importCredentialKey: ['importCredentialKey'] as const,
   importExternalAccounts: (sourceId: string) => ['importExternalAccounts', sourceId] as const,
   importLocalKey: ['importLocalKey'] as const,
+  importBridges: (apiBase: string) => ['importBridges', apiBase] as const,
   notificationSettings: ['notificationSettings'] as const,
   notifications: ['notifications'] as const,
 }

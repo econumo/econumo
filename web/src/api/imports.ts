@@ -1,3 +1,5 @@
+import axios from 'axios'
+import { backendHost } from '@/lib/config'
 import { api, apiUrl, writeConfig, type WriteOptions } from './client'
 import type { Id } from './types'
 import type {
@@ -8,6 +10,7 @@ import type {
   ClassifyRowsResultDto,
   ImportSuggestionDto,
   ExternalAccountDto,
+  ImportBridgeDto,
   ImportCredentialKeyDto,
   ImportProvider,
   ImportQueueDto,
@@ -22,6 +25,7 @@ import type {
   ImportSourceHistoryDto,
   IngestEventDto,
   PreviewImportRuleDto,
+  PullProvider,
   SyncImportSourceResultDto,
   TransactionImportLinkDto,
   UpdateImportAccountDto,
@@ -45,9 +49,29 @@ export async function createImportSource(provider: ImportProvider, name: string,
   return response.data.data.item
 }
 
-export async function claimSetupToken(setupToken: string): Promise<string> {
-  const response = await api.post<Envelope<{ accessUrl: string }>>(apiUrl('/api/v1/import/claim-setup-token'), { setupToken })
+// An older server reads a body without provider as SimpleFIN, so SimpleFIN's body stays { setupToken }.
+export async function claimSetupToken(setupToken: string, provider: PullProvider): Promise<string> {
+  const body = provider === 'simplefin' ? { setupToken } : { setupToken, provider }
+  const response = await api.post<Envelope<{ accessUrl: string }>>(apiUrl('/api/v1/import/claim-setup-token'), body)
   return response.data.data.accessUrl
+}
+
+// apiBase is the address the list is cached under; when the app has moved to another server
+// since, the request would carry that server's session to this one, so nothing is sent.
+// A server older than bridges has no such route: its 404 means no bridges.
+export async function getBridgeList(apiBase: string, opts?: { signal?: AbortSignal }): Promise<ImportBridgeDto[]> {
+  if (backendHost() !== apiBase) {
+    throw new axios.CanceledError('the app no longer talks to this server')
+  }
+  try {
+    const response = await api.get<Envelope<{ items: ImportBridgeDto[] }>>(`${apiBase}/api/v1/import/get-bridge-list`, { signal: opts?.signal })
+    return response.data.data.items
+  } catch (err) {
+    if (axios.isAxiosError(err) && err.response?.status === 404) {
+      return []
+    }
+    throw err
+  }
 }
 
 // No key yet comes back as 200 with an empty wrappedDataKey — the ordinary

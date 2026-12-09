@@ -142,6 +142,63 @@ it('useUnlinkImportAccount fires the unmap event', async () => {
   expect(trackEventMock).toHaveBeenCalledWith(METRICS.IMPORT_ACCOUNT_UNMAP, { provider: 'apple-wallet' })
 })
 
+describe('a bridge source in analytics', () => {
+  const bridgeSource: ImportSourceDto = { ...wireSource, id: 'b1', provider: 'bridge:monobank', name: 'Monobank', cards: [card] }
+  const mappedTo = (accountId: string): ImportSourceDto => ({ ...bridgeSource, cards: [{ ...card, state: 'mapped', accountId, queuedCount: 0 }] })
+
+  it('connect tracks the provider as bridge', async () => {
+    server.use(http.post('*/api/v1/import/create-source', () => HttpResponse.json({ success: true, data: { item: bridgeSource } })))
+    const { wrapper } = makeWrapper()
+    const { result } = renderHook(() => useCreateImportSource(), { wrapper })
+    await act(() => result.current.mutateAsync({ provider: 'bridge:monobank', name: 'Monobank', credentialCiphertext: 'c' }))
+    expect(trackEventMock.mock.calls).toEqual([[METRICS.IMPORT_SOURCE_CONNECT, { provider: 'bridge' }]])
+  })
+
+  it('map, remap and unmap track the provider as bridge', async () => {
+    server.use(
+      http.post('*/api/v1/import/link-account', async ({ request }) => {
+        const { accountId } = await request.json() as { accountId: string }
+        return HttpResponse.json({ success: true, message: '', data: { item: mappedTo(accountId), run: null } })
+      }),
+      http.post('*/api/v1/import/unlink-account', () => HttpResponse.json({ success: true, message: '', data: { item: bridgeSource, run: null } })),
+    )
+    const { queryClient, wrapper } = makeWrapper()
+    const { result } = renderHook(() => ({ link: useLinkImportAccount(), unlink: useUnlinkImportAccount() }), { wrapper })
+    const counts = { imported: 0, matched: 0 }
+    queryClient.setQueryData<ImportSourceDto[]>(queryKeys.importSources, [bridgeSource])
+    await act(() => result.current.link.mutateAsync({ sourceId: 'b1', externalAccountId: 'wallet', accountId: 'a1' }))
+    await act(() => result.current.link.mutateAsync({ sourceId: 'b1', externalAccountId: 'wallet', accountId: 'a2' }))
+    await act(() => result.current.unlink.mutateAsync({ sourceId: 'b1', externalAccountId: 'wallet' }))
+    expect(trackEventMock.mock.calls.filter(([metric]) => metric !== METRICS.IMPORT_ACCOUNT_LINK)).toEqual([
+      [METRICS.IMPORT_ACCOUNT_MAP, { provider: 'bridge', from: 'unmapped', ...counts }],
+      [METRICS.IMPORT_ACCOUNT_REMAP, { provider: 'bridge', ...counts }],
+      [METRICS.IMPORT_ACCOUNT_UNMAP, { provider: 'bridge' }],
+    ])
+    expect(JSON.stringify(trackEventMock.mock.calls)).not.toContain('monobank')
+  })
+
+  it('simplefin keeps its own value', async () => {
+    const simplefin: ImportSourceDto = { ...bridgeSource, provider: 'simplefin', name: 'SimpleFIN' }
+    server.use(http.post('*/api/v1/import/create-source', () => HttpResponse.json({ success: true, data: { item: simplefin } })))
+    const { wrapper } = makeWrapper()
+    const { result } = renderHook(() => useCreateImportSource(), { wrapper })
+    await act(() => result.current.mutateAsync({ provider: 'simplefin', name: 'SimpleFIN', credentialCiphertext: 'c' }))
+    expect(trackEventMock).toHaveBeenCalledWith(METRICS.IMPORT_SOURCE_CONNECT, { provider: 'simplefin' })
+  })
+
+  it('a disconnect tracks the provider even when the source list changed during the request', async () => {
+    const { queryClient, wrapper } = makeWrapper()
+    queryClient.setQueryData<ImportSourceDto[]>(queryKeys.importSources, [bridgeSource])
+    server.use(http.post('*/api/v1/import/delete-source', () => {
+      queryClient.setQueryData<ImportSourceDto[]>(queryKeys.importSources, [])
+      return HttpResponse.json({ success: true, data: { items: [] } })
+    }))
+    const { result } = renderHook(() => useDeleteImportSource(), { wrapper })
+    await act(() => result.current.mutateAsync('b1'))
+    expect(trackEventMock.mock.calls).toEqual([[METRICS.IMPORT_SOURCE_DISCONNECT, { provider: 'bridge' }]])
+  })
+})
+
 it('useImportQueuedEvent prepends the transaction and drops the queue row', async () => {
   const wireTx = {
     id: 't1', author: { id: 'u1', name: 'U', avatar: 'face:fuchsia' }, type: 'expense',

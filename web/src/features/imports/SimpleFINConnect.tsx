@@ -65,7 +65,7 @@ export function SimpleFINConnect({ keyState, onConnected, onCancel, reconnect = 
       } else if (keyState.status === 'locked') {
         await unlockKey(passphrase, keyState.wrapped)
       }
-      const accessUrl = await claim.mutateAsync(setupToken.trim())
+      const accessUrl = await claim.mutateAsync({ setupToken: setupToken.trim(), provider: 'simplefin' })
       const credentialCiphertext = await encryptCredential(accessUrl)
       await create.mutateAsync({ provider: 'simplefin', name: SOURCE_NAME, credentialCiphertext })
       onConnected(accessUrl)

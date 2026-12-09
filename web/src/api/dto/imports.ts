@@ -2,11 +2,18 @@ import type { Id } from '../types'
 import type { AccountDto } from './account'
 import type { TransactionBodyDto, TransactionDto, TransactionType } from './transaction'
 
-export type ImportProvider = 'apple-wallet' | 'simplefin'
+export type BridgeProvider = `bridge:${string}`
+export type PullProvider = 'simplefin' | BridgeProvider
+export type ImportProvider = 'apple-wallet' | PullProvider
 export type ImportCardState = 'mapped' | 'ignored' | 'unmapped'
 export type ImportQueueReason = 'unmapped' | 'account_deleted' | 'no_access' | 'no_rate'
 export type IngestStatus = 'created' | 'queued' | 'skipped' | 'duplicate' | 'failed'
 export type ImportRunStatus = 'running' | 'completed' | 'partial' | 'failed'
+
+export interface ImportBridgeDto {
+  provider: BridgeProvider
+  name: string
+}
 
 export interface ImportCardDto {
   externalAccountId: string

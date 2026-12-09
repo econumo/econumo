@@ -16,6 +16,7 @@ import type {
   ImportRuleSpecDto,
   ImportSourceDto,
   ImportSuggestionDto,
+  PullProvider,
   UpdateImportAccountDto,
 } from '@/api/dto/imports'
 import { queryKeys, TEN_MINUTES } from '@/app/queryKeys'
@@ -26,6 +27,7 @@ import { invalidateAfterWrite, retryPolicy, type OwnErrorHandling } from '@/lib/
 import { classify } from '@/lib/keptKey'
 import { invalidateAfterRecurringWrite, type Keyed } from '@/features/recurring/queries'
 import { afterFailedPullSync, afterPullSync } from './sidebarSync'
+import { analyticsProvider } from './providers'
 import { resolveSuggestedPayee } from './suggestionRule'
 import { refetchPayeesIfUnknown } from '@/features/classifications/unknownPayees'
 
@@ -287,7 +289,7 @@ export function useCreateImportSource({ handlesOwnErrors = false }: OwnErrorHand
         const items = prev ?? []
         return items.some((s) => s.id === item.id) ? items.map((s) => (s.id === item.id ? item : s)) : [...items, item]
       })
-      trackEvent(METRICS.IMPORT_SOURCE_CONNECT, { provider: item.provider })
+      trackEvent(METRICS.IMPORT_SOURCE_CONNECT, { provider: analyticsProvider(item.provider) })
     },
   })
 }
@@ -297,12 +299,15 @@ export function useDeleteImportSource({ handlesOwnErrors = false }: OwnErrorHand
   return useMutation({
     meta: { handlesOwnErrors },
     mutationFn: importsApi.deleteImportSource,
-    onSuccess: (items, id) => {
-      const source = queryClient.getQueryData<ImportSourceDto[]>(queryKeys.importSources)?.find((item) => item.id === id)
+    // Read before the request: the cache may lose the source while it runs.
+    onMutate: (id) => ({
+      provider: queryClient.getQueryData<ImportSourceDto[]>(queryKeys.importSources)?.find((item) => item.id === id)?.provider,
+    }),
+    onSuccess: (items, _id, context) => {
       queryClient.setQueryData(queryKeys.importSources, items)
       void queryClient.invalidateQueries({ queryKey: queryKeys.importQueue })
       void queryClient.invalidateQueries({ queryKey: queryKeys.importSuggestions })
-      trackEvent(METRICS.IMPORT_SOURCE_DISCONNECT, source ? { provider: source.provider } : {})
+      trackEvent(METRICS.IMPORT_SOURCE_DISCONNECT, context?.provider ? { provider: analyticsProvider(context.provider) } : {})
     },
   })
 }
@@ -349,7 +354,7 @@ export function useLinkImportAccount() {
       const imported = result.run?.importedCount ?? 0
       const matched = result.run?.matchedCount ?? 0
       trackEvent(METRICS.IMPORT_ACCOUNT_LINK, { imported, matched })
-      const provider = result.item.provider
+      const provider = analyticsProvider(result.item.provider)
       if (before?.state === 'mapped') {
         if (before.accountId !== accountId) {
           trackEvent(METRICS.IMPORT_ACCOUNT_REMAP, { provider, imported, matched })
@@ -382,7 +387,7 @@ export function useUnlinkImportAccount() {
       importsApi.unlinkImportAccount(sourceId, externalAccountId),
     onSuccess: (result) => {
       apply(result)
-      trackEvent(METRICS.IMPORT_ACCOUNT_UNMAP, { provider: result.item.provider })
+      trackEvent(METRICS.IMPORT_ACCOUNT_UNMAP, { provider: analyticsProvider(result.item.provider) })
     },
   })
 }
@@ -524,7 +529,10 @@ export function useSetImportCredentialKey() {
 }
 
 export function useClaimSetupToken() {
-  return useMutation({ meta: { handlesOwnErrors: true, skipInvalidate: true }, mutationFn: importsApi.claimSetupToken })
+  return useMutation({
+    meta: { handlesOwnErrors: true, skipInvalidate: true },
+    mutationFn: ({ setupToken, provider }: { setupToken: string; provider: PullProvider }) => importsApi.claimSetupToken(setupToken, provider),
+  })
 }
 
 // The access URL is a per-request secret: it is the query's input, never
