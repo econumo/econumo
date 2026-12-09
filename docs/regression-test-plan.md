@@ -5261,6 +5261,15 @@ the `/oauth/token` exchange. There is no app UI in this release.
       user's connected apps (MCP clients included; they did not before) and
       clear app approvals: the next `issue-app-code` answers "This app needs
       your approval before it can open."
+- [ ] User deletion and apps: a user who approved an official app and installed
+      another by address, with the app's token in hand, is marked
+      (`user:mark-deleted`): the app's token gets "Invalid access token" and its
+      refresh token is refused at `/oauth/token`; a sign-in cancels the mark and
+      the next `issue-app-code` answers "This app needs your approval before it
+      can open." Marked again and wiped (`user:delete`): `app:list` no longer
+      shows the app installed by address, the official app is still there, and
+      another user's approval of the official app still opens it (`issue-app-code`
+      returns a code).
 - [ ] `revoke-connected-app` on a grant of an embeddable app also clears that
       user's approval: the next `issue-app-code` for the app answers "This app
       needs your approval before it can open." Revoking an ordinary MCP

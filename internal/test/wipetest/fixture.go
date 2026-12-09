@@ -59,6 +59,8 @@ type Fixture struct {
 	D1, D2, D3                  string
 	D3Baseline                  string
 	App, TGrant                 string
+	OfficialApp, UEmbeddedApp   string
+	TOfficialGrant              string
 	IdempotencyKey, OAuthState  string
 	OtherAccounts               []string
 	MovedAccounts               []string
@@ -151,6 +153,21 @@ func Seed(t *testing.T, db *dbtest.DB, b *server.Built) Fixture {
 
 	fx.App = f.OAuthClient(fixture.OAuthClient{Name: "U app", RedirectURIs: []string{"https://app.wipe.test/cb"}, OwnerUserID: fx.U})
 	fx.TGrant = f.OAuthGrant(fixture.OAuthGrant{UserID: fx.T, ClientID: fx.App, RefreshHash: "t-refresh-hash"})
+	official := "https://official.wipe.test"
+	fx.OfficialApp = f.OAuthClient(fixture.OAuthClient{Name: "Official", RedirectURIs: []string{official}, IsGlobal: true, AppOrigin: official, AppManifest: "{}"})
+	uninstalled := f.OAuthClient(fixture.OAuthClient{Name: "Other official", RedirectURIs: []string{"https://other.wipe.test"}, IsGlobal: true, AppOrigin: "https://other.wipe.test", AppManifest: "{}"})
+	f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: fx.U, ClientID: fx.OfficialApp, Origin: official, Access: "write", ApprovalID: fixture.NewID()})
+	f.OAuthGrant(fixture.OAuthGrant{UserID: fx.U, ClientID: fx.OfficialApp, RefreshHash: "u-official-refresh-hash", Scope: "write"})
+	f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: fx.U, ClientID: uninstalled, State: "uninstalled"})
+	f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: fx.T, ClientID: fx.OfficialApp, Origin: official, Access: "read", ApprovalID: fixture.NewID()})
+	fx.TOfficialGrant = f.OAuthGrant(fixture.OAuthGrant{UserID: fx.T, ClientID: fx.OfficialApp, RefreshHash: "t-official-refresh-hash", Scope: "read"})
+	byAddress := "https://mine.wipe.test"
+	fx.UEmbeddedApp = f.OAuthClient(fixture.OAuthClient{Name: "U embedded", RedirectURIs: []string{byAddress}, OwnerUserID: fx.U, AppOrigin: byAddress, AppManifest: "{}"})
+	uApproval := fixture.NewID()
+	f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: fx.U, ClientID: fx.UEmbeddedApp, Origin: byAddress, Access: "write", ApprovalID: uApproval})
+	db.Exec(t, db.Rebind(`INSERT INTO oauth_authorization_codes (code_hash, client_id, user_id, redirect_uri, code_challenge, resource, credentials_generation, created_at, expires_at, scope, approval_id)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+		"u-app-code-hash", fx.UEmbeddedApp, fx.U, byAddress, "challenge", "https://econumo.wipe.test/mcp", 0, Today, Today.Add(time.Minute), "write", uApproval)
 	fx.IdempotencyKey = fixture.NewID()
 	db.Exec(t, db.Rebind(`INSERT INTO idempotency_keys (user_id, idempotency_key, resource_id, created_at) VALUES (?, ?, ?, ?)`),
 		fx.U, fx.IdempotencyKey, fx.UToPTransfer, Today)

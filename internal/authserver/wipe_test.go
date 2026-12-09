@@ -285,3 +285,46 @@ func TestDeleteAppsOwnedBy_FailsWhenAGranteeIsMissing(t *testing.T) {
 		t.Error("a token was revoked by a failed delete")
 	}
 }
+
+func installCount(t *testing.T, db *dbtest.DB, clientID string) int {
+	t.Helper()
+	var n int
+	if err := db.Raw.QueryRowContext(ctx, db.Rebind("SELECT COUNT(*) FROM oauth_app_installs WHERE client_id = ?"), clientID).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// An embedded app the user installed by address goes like any other app they
+// own: every user with only an approval on it is locked and loses it too.
+func TestDeleteAppsOwnedBy_EmbeddedAppWithApprovals(t *testing.T) {
+	s, db := newWipeService(t, nil)
+	w := &wipeWorld{f: fixture.New(t, db), db: db}
+	gone := newUser(t, db, fixture.User{Email: "gone@example.test"}).String()
+	other := newUser(t, db, fixture.User{Email: "other@example.test"}).String()
+
+	origin := "https://app.example.test"
+	owned := w.f.OAuthClient(fixture.OAuthClient{Name: "App", RedirectURIs: []string{appCallback}, OwnerUserID: gone, AppOrigin: origin, AppManifest: "{}"})
+	w.f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: gone, ClientID: owned, Origin: origin, Access: "write", ApprovalID: vo.NewId().String()})
+	w.f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: other, ClientID: owned, Origin: origin, Access: "read", ApprovalID: vo.NewId().String()})
+	goneToken := w.token(t, gone, w.grant(t, gone, owned))
+
+	global := w.f.OAuthClient(fixture.OAuthClient{Name: "Official", RedirectURIs: []string{appCallback}, IsGlobal: true, AppOrigin: "https://official.example.test", AppManifest: "{}"})
+	w.f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: other, ClientID: global, Origin: "https://official.example.test", Access: "write", ApprovalID: vo.NewId().String()})
+
+	if err := s.DeleteAppsOwnedBy(ctx, vo.MustParseId(gone)); err != nil {
+		t.Fatalf("DeleteAppsOwnedBy: %v", err)
+	}
+	if clientExists(t, s, owned) {
+		t.Error("the app the user installed by address is still there")
+	}
+	if n := installCount(t, db, owned); n != 0 {
+		t.Errorf("%d install rows survived on the deleted app", n)
+	}
+	if !tokenRevoked(t, db, goneToken) {
+		t.Error("the user's token on the deleted app is still live")
+	}
+	if !clientExists(t, s, global) || installCount(t, db, global) != 1 {
+		t.Error("the official app or another user's approval of it was touched")
+	}
+}
