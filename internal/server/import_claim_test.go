@@ -120,7 +120,7 @@ func TestClaim_MessageNamesTheProvider(t *testing.T) {
 		t.Errorf("simplefin: %d %s", status, body)
 	}
 	status, body = s.do(http.MethodPost, claimPath, claimBody(t, map[string]string{"setupToken": "tok", "provider": "bridge:monobank"}))
-	want := "Monobank rejected this setup token. It may have been used already; create a new one in Monobank Bridge."
+	want := "Monobank did not accept this token. Check that you copied the current token for Monobank."
 	if status != http.StatusForbidden || decodeClaim(t, body).Message != want {
 		t.Errorf("monobank: %d %s", status, body)
 	}
@@ -178,7 +178,7 @@ func TestClaim_RealClientRoundTrip(t *testing.T) {
 
 	const pasted = "a/b+c=d?e#f g"
 	status, body := s.do(http.MethodPost, claimPath, claimBody(t, map[string]string{"setupToken": pasted, "provider": "bridge:example"}))
-	want := "Example rejected this setup token. It may have been used already; create a new one in Example Bridge."
+	want := "Example did not accept this token. Check that you copied the current token for Example."
 	if status != http.StatusForbidden || decodeClaim(t, body).Message != want {
 		t.Errorf("pasted %q: %d %s", pasted, status, body)
 	}

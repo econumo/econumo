@@ -2166,8 +2166,9 @@ Run the section once with SimpleFIN on; run the items marked **(SimpleFIN off)**
       a path, a doubled comma, two entries on one address, 11 entries) stops the server with
       `ECONUMO_IMPORT_BRIDGES: entry N: …`, and the message never contains the URL.
 - [ ] First connect, no key yet 📱: Example's page shows "Set up syncing through Example
-      Bridge…", the disclaimer naming Example, the token field with "Paste the token set in
-      Example Bridge's configuration." under it (no link), and Passphrase + Repeat
+      Bridge…", the disclaimer naming Example, the token field with no placeholder and "Paste
+      the token set for Example. If someone else runs it, ask them for the token." under it
+      (no link), and Passphrase + Repeat
       passphrase. Pasting token A (the bare token, no Base64) and a passphrase connects: the
       bridge's "Checking" and "Savings" accounts list under "Needs mapping" and the source
       reads "Never synced". While Connect runs, the token and passphrase fields are disabled.
@@ -2180,13 +2181,13 @@ Run the section once with SimpleFIN on; run the items marked **(SimpleFIN off)**
       again." under it. Ticking it and connecting with a new passphrase works; afterwards
       every other connection made under the old passphrase (the other bridge, SimpleFIN)
       shows its reconnect form, which also offers "Disconnect <name>".
-- [ ] Wrong token 📱: pasting token B on Example's page shows "Example rejected this setup
-      token. It may have been used already; create a new one in Example Bridge." and creates
+- [ ] Wrong token 📱: pasting token B on Example's page shows "Example did not accept this
+      token. Check that you copied the current token for Example." and creates
       nothing. With Example's bridge stopped, Connect shows "Example could not be reached.
       Try again in a few minutes."
 - [ ] Standard setup token: `printf '%s' "http://localhost:8192/claim/<token A>" | base64`
       pasted on Example's page connects; the same for port 8193 pasted on Example's page is
-      rejected with the "rejected this setup token" message and the 8193 bridge receives
+      rejected with the "did not accept this token" message and the 8193 bridge receives
       no request.
 - [ ] Mapping 📱: Map to account on Example's "Checking" opens the account picker and maps it
       (USD account), Remap, Unmap and Ignore work as on SimpleFIN's page. Mapping onto an

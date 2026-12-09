@@ -167,8 +167,8 @@ and a password, is on the bridge's configured origin, and has no query or fragme
 have a path. The address is usually the one the request came to (its `Host` header); a
 bridge behind a TLS-terminating proxy needs the original scheme and host from the proxy.
 
-- **403**: the token was rejected. The user reads "Example rejected this setup token. It
-  may have been used already; create a new one in Example Bridge."
+- **403**: the token was rejected. The user reads "Example did not accept this token. Check
+  that you copied the current token for Example."
 - **Any other non-2xx**, or an answer Econumo cannot use (for example an access URL on
   another origin): "temporarily unavailable". The user reads "Example could not be reached.
   Try again in a few minutes." Nothing is sent to an off-origin address.

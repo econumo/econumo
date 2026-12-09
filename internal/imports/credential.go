@@ -28,7 +28,7 @@ func (s *Service) ClaimSetupToken(ctx context.Context, userID vo.Id, req model.C
 	}
 	accessURL, err := c.ClaimSetupToken(ctx, strings.TrimSpace(req.SetupToken))
 	if err != nil {
-		return nil, mapProviderErr(err, s.providerName(provider))
+		return nil, s.mapProviderErr(err, provider)
 	}
 	return &model.ClaimSetupTokenResult{AccessUrl: accessURL}, nil
 }
@@ -37,11 +37,17 @@ func (s *Service) ClaimSetupToken(ctx context.Context, userID vo.Id, req model.C
 // message names the provider. Any other error is passed through unchanged
 // (500 at the edge) — it never carries the credential because the client
 // never formats it into an error.
-func mapProviderErr(err error, displayName string) error {
-	params := map[string]any{"name": displayName}
+func (s *Service) mapProviderErr(err error, provider string) error {
+	params := map[string]any{"name": s.providerName(provider)}
 	switch {
 	case errors.Is(err, ErrSetupTokenRejected):
-		return &errs.AccessDeniedError{Msg: "Setup token rejected", Code: errs.CodeImportSetupTokenRejected, Params: params}
+		// A bridge's token is set by whoever runs the bridge and is not
+		// one-use, so SimpleFIN's "used already, create a new one" is wrong there.
+		code := errs.CodeImportSetupTokenRejected
+		if _, bridge := model.ImportBridgeProviderID(provider); bridge {
+			code = errs.CodeImportBridgeTokenRejected
+		}
+		return &errs.AccessDeniedError{Msg: "Setup token rejected", Code: code, Params: params}
 	case errors.Is(err, ErrCredentialInvalid):
 		return &errs.ValidationError{Msg: "Access URL is invalid", MsgCode: errs.CodeImportAccessUrlInvalid, MsgParams: params}
 	case errors.Is(err, ErrProviderUnavailable):
@@ -97,7 +103,7 @@ func (s *Service) ListExternalAccounts(ctx context.Context, userID vo.Id, req mo
 	}
 	accounts, err := p.ListAccounts(ctx, Credential{AccessURL: req.AccessUrl})
 	if err != nil {
-		return nil, mapProviderErr(err, s.providerName(src.Provider))
+		return nil, s.mapProviderErr(err, src.Provider)
 	}
 	items, err := s.externalAccountResults(ctx, src, accounts)
 	if err != nil {

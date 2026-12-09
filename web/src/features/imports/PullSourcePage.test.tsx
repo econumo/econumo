@@ -135,6 +135,7 @@ it('the setup token help links to SimpleFIN Bridge in a new tab', async () => {
   expect(link.parentElement).toHaveTextContent('SimpleFIN Bridge → New connection → copy the setup token. A token can be used once.')
   expect(screen.getByText(/^Set up syncing through SimpleFIN Bridge\. Your SimpleFIN credentials/)).toBeInTheDocument()
   expect(screen.getAllByText(/^Econumo is not affiliated with SimpleFIN\./)).toHaveLength(1)
+  expect(screen.getByLabelText('Setup token')).toHaveAttribute('placeholder', 'aHR0cHM6Ly9…')
   expectNoPlaceholder()
 })
 
@@ -323,7 +324,9 @@ it("a bridge page shows the bridge's name in every text and the bridge token hel
   expect(await screen.findByLabelText('Setup token')).toBeInTheDocument()
   expect(screen.getByRole('heading', { level: 1, name: 'Monobank' })).toBeInTheDocument()
   expect(screen.getByText(/^Set up syncing through Monobank Bridge\. Your Monobank credentials/)).toBeInTheDocument()
-  expect(screen.getByText("Paste the token set in Monobank Bridge's configuration.")).toBeInTheDocument()
+  expect(screen.getByText('Paste the token set for Monobank. If someone else runs it, ask them for the token.')).toBeInTheDocument()
+  // a bridge takes a bare token, not SimpleFIN's Base64 setup token
+  expect(screen.getByLabelText('Setup token')).not.toHaveAttribute('placeholder')
   expect(screen.getByText(/^Econumo is not affiliated with Monobank\. Monobank Bridge is a third-party service/)).toBeInTheDocument()
   expect(screen.queryAllByRole('link').filter((a) => a.getAttribute('href')?.includes('bridge.simplefin.org'))).toEqual([])
   expect(document.body.textContent).not.toContain('SimpleFIN')

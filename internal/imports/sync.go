@@ -63,7 +63,7 @@ func (s *Service) Sync(ctx context.Context, userID vo.Id, req model.SyncImportSo
 		if err := s.repo.TouchSource(fin, src.ID, s.clk.Now().UTC()); err != nil {
 			reqctx.AddLogAttr(ctx, "touch_source_error", true)
 		}
-		return nil, mapProviderErr(ferr, s.providerName(src.Provider))
+		return nil, s.mapProviderErr(ferr, src.Provider)
 	}
 	for _, w := range fetched.Warnings {
 		run.Errors = append(run.Errors, model.ImportRunError{Message: w})

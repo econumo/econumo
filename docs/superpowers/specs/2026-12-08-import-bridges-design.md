@@ -191,7 +191,7 @@ Each bridge gets its own `simplefin.Client`, built with a new option carrying it
   the access URL of every list and sync must be on the bridge's origin (as defined under
   Setting). The claim URL must carry no user, password or fragment; an access URL must
   carry no query or fragment.
-  - A setup token or request access URL off-origin: `import.setup_token_rejected` (claim) or
+  - A setup token or request access URL off-origin: `import.bridge_token_rejected` (claim) or
     `import.access_url_invalid` (list, sync), and **no request is sent**.
   - A claim that answers an off-origin access URL: one POST went to the bridge, nothing goes
     to the returned host, and the error is `import.provider_unavailable` (as for any
@@ -247,7 +247,9 @@ credentials under that key, so losing or replacing it must never destroy anythin
   and `access_url_invalid` name SimpleFIN today; the word becomes `{name}` there too, and
   the errors carry the provider's display name as a message parameter (`SimpleFIN` for
   SimpleFIN, so its messages read as today). The error renderers pass message parameters
-  for these statuses.
+  for these statuses. A bridge's rejected token answers its own code,
+  `import.bridge_token_rejected` ("{name} did not accept this token. Check that you copied
+  the current token for {name}."): a bridge token is set by its operator and is not one-use.
 
 ### SPA
 
@@ -281,7 +283,7 @@ credentials under that key, so losing or replacing it must never destroy anythin
   "{name} Bridge", which reads correctly for both ("Monobank Bridge is a third-party
   service"). The one SimpleFIN-only string is `connect.token_help` (the steps on the
   SimpleFIN Bridge site, agreed as different): bridges show one new string in its place,
-  `connect.token_help_bridge`, "Paste the token set in {name} Bridge's configuration." SimpleFIN's rendered texts stay identical.
+  `connect.token_help_bridge`, "Paste the token set for {name}. If someone else runs it, ask them for the token.", and no Base64 placeholder. SimpleFIN's rendered texts stay identical.
 - The credential-holding page is keyed by provider so nothing carries over when moving
   between two providers. The secure-context rule and the offline behaviour are unchanged.
 - **Everything that today tests `provider === 'simplefin'`** treats every pull provider

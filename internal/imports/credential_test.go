@@ -60,15 +60,15 @@ func TestProviderErrors_CarryTheDisplayName(t *testing.T) {
 	h.svc.RegisterProvider("bridge:monobank", bridge)
 	ctx := context.Background()
 	for _, tc := range []struct {
-		provider, source, want string
-		p                      *fakeProvider
+		provider, source, want, rejected string
+		p                                *fakeProvider
 	}{
-		{"bridge:monobank", bridgeSource, "Monobank", bridge},
-		{model.ImportProviderSimpleFIN, bankSource, "SimpleFIN", simple},
+		{"bridge:monobank", bridgeSource, "Monobank", errs.CodeImportBridgeTokenRejected, bridge},
+		{model.ImportProviderSimpleFIN, bankSource, "SimpleFIN", errs.CodeImportSetupTokenRejected, simple},
 	} {
 		_, err := h.svc.ClaimSetupToken(ctx, vo.MustParseId(userA), model.ClaimSetupTokenRequest{SetupToken: "used", Provider: tc.provider})
 		var denied *errs.AccessDeniedError
-		if !errorsAs(err, &denied) || denied.Code != errs.CodeImportSetupTokenRejected || denied.Params["name"] != tc.want {
+		if !errorsAs(err, &denied) || denied.Code != tc.rejected || denied.Params["name"] != tc.want {
 			t.Errorf("%s claim: %#v", tc.provider, err)
 		}
 

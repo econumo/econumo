@@ -140,7 +140,7 @@ export function PullSourceConnect({ descriptor, keyState, onConnected, onCancel,
               }
             }}
             className={`${cardFieldControlClass} min-h-16 resize-none break-all`}
-            placeholder={t('imports.simplefin.connect.token_placeholder')}
+            placeholder={descriptor.site ? t('imports.simplefin.connect.token_placeholder') : undefined}
           />
         </CardField>
         {descriptor.site ? (
