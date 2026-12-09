@@ -79,6 +79,8 @@ type ImportAccountLink struct {
 	Mode              string
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
+	PendingCheckedAt  *time.Time // set only by a complete view
+	PendingAppliedSeq int64      // the fetch number of the last pending write
 }
 
 type ImportEvent struct {
@@ -235,6 +237,32 @@ type ExternalPendingTransaction struct {
 	Payee             string
 	Description       string
 	At                *time.Time // UTC; nil when the bank gave no time
+}
+
+// ImportPendingTransaction is a stored hold of one account mapping.
+type ImportPendingTransaction struct {
+	ID            vo.Id
+	AccountLinkID vo.Id
+	ExternalID    string
+	Amount        string // verbatim
+	Currency      string
+	Payee         string
+	Description   string
+	TransactedAt  *time.Time
+	FirstSeenAt   time.Time
+	LastSeenAt    time.Time
+}
+
+// ImportPendingView is one stored row with what the read needs about its
+// mapping and source.
+type ImportPendingView struct {
+	ImportPendingTransaction
+	AccountID        vo.Id
+	Mode             string
+	PendingCheckedAt *time.Time
+	SourceID         vo.Id
+	SourceUserID     vo.Id
+	Provider         string
 }
 
 const (

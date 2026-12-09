@@ -94,4 +94,35 @@ type Repository interface {
 	// scope=all for preview/apply
 	ListLinksByUser(ctx context.Context, userID vo.Id) ([]model.ImportTransactionLink, error)
 	ListLinksIntoUserAccounts(ctx context.Context, userID vo.Id) ([]model.ImportTransactionLink, error)
+
+	// NextPendingFetchSeq increments the source's fetch counter in ONE statement
+	// and returns the new value; run outside any transaction, before the fetch is
+	// sent.
+	NextPendingFetchSeq(ctx context.Context, sourceID vo.Id) (int64, error)
+	// LockSourceForPending takes the source row lock (FOR NO KEY UPDATE on
+	// PostgreSQL) and returns its ciphertext (nil when none) and its current
+	// pending_fetch_seq; errs.NotFound when the source is gone.
+	LockSourceForPending(ctx context.Context, sourceID vo.Id) (credential *string, fetchSeq int64, err error)
+	// KeyShareUser / KeyShareAccount take FOR KEY SHARE on the users / accounts
+	// row (a plain read on SQLite); errs.NotFound when the row is gone.
+	KeyShareUser(ctx context.Context, userID vo.Id) error
+	KeyShareAccount(ctx context.Context, accountID vo.Id) error
+	// LockAccountLink takes the link's row lock (FOR UPDATE on PostgreSQL) and
+	// returns the full current row; errs.NotFound when gone.
+	LockAccountLink(ctx context.Context, linkID vo.Id) (*model.ImportAccountLink, error)
+	SetAccountLinkPendingAppliedSeq(ctx context.Context, linkID vo.Id, seq int64) error
+	SetAccountLinkPendingCheckedAt(ctx context.Context, linkID vo.Id, at time.Time) error
+	// UpsertPendingTransaction keys on (account link, external id): an existing
+	// row keeps its id and first_seen_at; every other column is replaced.
+	UpsertPendingTransaction(ctx context.Context, p *model.ImportPendingTransaction) error
+	ListPendingByAccountLink(ctx context.Context, linkID vo.Id) ([]model.ImportPendingTransaction, error)
+	DeletePendingTransaction(ctx context.Context, id vo.Id) error
+	// ClearPendingByAccountLink deletes the link's rows and sets its
+	// pending_checked_at NULL (pending_applied_seq is kept).
+	ClearPendingByAccountLink(ctx context.Context, linkID vo.Id) error
+	// ClearPendingBySource does the same for every link of the source.
+	ClearPendingBySource(ctx context.Context, sourceID vo.Id) error
+	// ListPendingByAccount returns the rows of every link (any mode) whose
+	// account_id is accountID.
+	ListPendingByAccount(ctx context.Context, accountID vo.Id) ([]model.ImportPendingView, error)
 }

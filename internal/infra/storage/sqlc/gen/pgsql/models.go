@@ -252,6 +252,8 @@ type ImportAccountLink struct {
 	Mode              string
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
+	PendingCheckedAt  *time.Time
+	PendingAppliedSeq int64
 }
 
 type ImportCredentialKey struct {
@@ -276,6 +278,19 @@ type ImportEvent struct {
 type ImportLinkAppliedLabel struct {
 	LinkID  string
 	LabelID string
+}
+
+type ImportPendingTransaction struct {
+	ID            string
+	AccountLinkID string
+	ExternalID    string
+	Amount        string
+	Currency      string
+	Payee         string
+	Description   string
+	TransactedAt  *time.Time
+	FirstSeenAt   time.Time
+	LastSeenAt    time.Time
 }
 
 type ImportRule struct {
@@ -329,6 +344,7 @@ type ImportSource struct {
 	LastSyncedAt         *time.Time
 	CreatedAt            time.Time
 	UpdatedAt            time.Time
+	PendingFetchSeq      int64
 }
 
 type ImportSuggestion struct {

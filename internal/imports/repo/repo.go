@@ -60,6 +60,12 @@ type (
 	insertSuggestionLinkPs    = sqlitegen.InsertImportSuggestionLinkParams
 	touchSuggestionParams     = sqlitegen.TouchOpenImportSuggestionParams
 	deleteSuggestionLinkPs    = sqlitegen.DeleteImportSuggestionLinkParams
+	pendingRow                = sqlitegen.ImportPendingTransaction
+	pendingViewRow            = sqlitegen.ListImportPendingTransactionsByAccountRow
+	upsertPendingParams       = sqlitegen.UpsertImportPendingTransactionParams
+	sourcePendingLockRow      = sqlitegen.LockImportSourceForPendingRow
+	linkAppliedSeqParams      = sqlitegen.SetImportAccountLinkPendingAppliedSeqParams
+	linkCheckedAtParams       = sqlitegen.SetImportAccountLinkPendingCheckedAtParams
 )
 
 // querier method signatures mirror the sqlc-generated ones exactly, including
@@ -142,6 +148,22 @@ type querier interface {
 	ClearImportLinkAppliedPayeeOfUser(ctx context.Context, db backend.DBTX, userID string) error
 	ClearImportLinkAppliedTagOfUser(ctx context.Context, db backend.DBTX, userID string) error
 	ClearImportLinkAppliedRuleOfUser(ctx context.Context, db backend.DBTX, userID string) error
+
+	NextImportSourcePendingFetchSeq(ctx context.Context, db backend.DBTX, id string) (int64, error)
+	LockImportSourceForPending(ctx context.Context, db backend.DBTX, id string) (sourcePendingLockRow, error)
+	KeyShareImportUser(ctx context.Context, db backend.DBTX, id string) (string, error)
+	KeyShareImportAccount(ctx context.Context, db backend.DBTX, id string) (string, error)
+	LockImportAccountLink(ctx context.Context, db backend.DBTX, id string) (accountLinkRow, error)
+	SetImportAccountLinkPendingAppliedSeq(ctx context.Context, db backend.DBTX, p linkAppliedSeqParams) error
+	SetImportAccountLinkPendingCheckedAt(ctx context.Context, db backend.DBTX, p linkCheckedAtParams) error
+	UpsertImportPendingTransaction(ctx context.Context, db backend.DBTX, p upsertPendingParams) error
+	ListImportPendingTransactionsByAccountLink(ctx context.Context, db backend.DBTX, accountLinkID string) ([]pendingRow, error)
+	DeleteImportPendingTransaction(ctx context.Context, db backend.DBTX, id string) error
+	DeleteImportPendingTransactionsByAccountLink(ctx context.Context, db backend.DBTX, accountLinkID string) error
+	ClearImportAccountLinkPendingCheckedAt(ctx context.Context, db backend.DBTX, id string) error
+	DeleteImportPendingTransactionsBySource(ctx context.Context, db backend.DBTX, sourceID string) error
+	ClearImportAccountLinksPendingCheckedAtBySource(ctx context.Context, db backend.DBTX, sourceID string) error
+	ListImportPendingTransactionsByAccount(ctx context.Context, db backend.DBTX, accountID *string) ([]pendingViewRow, error)
 }
 
 type Repo struct {
@@ -558,6 +580,7 @@ func accountLinkFromRow(row accountLinkRow) (*model.ImportAccountLink, error) {
 	return &model.ImportAccountLink{
 		ID: id, SourceID: sourceID, ExternalAccountID: row.ExternalAccountID, ExternalName: row.ExternalName,
 		ExternalCurrency: row.ExternalCurrency, AccountID: accountID, Mode: row.Mode, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
+		PendingCheckedAt: row.PendingCheckedAt, PendingAppliedSeq: row.PendingAppliedSeq,
 	}, nil
 }
 

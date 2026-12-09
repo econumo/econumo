@@ -10,6 +10,24 @@ import (
 	"time"
 )
 
+const clearImportAccountLinkPendingCheckedAt = `-- name: ClearImportAccountLinkPendingCheckedAt :exec
+UPDATE import_account_links SET pending_checked_at = NULL WHERE id = $1
+`
+
+func (q *Queries) ClearImportAccountLinkPendingCheckedAt(ctx context.Context, id string) error {
+	_, err := q.db.ExecContext(ctx, clearImportAccountLinkPendingCheckedAt, id)
+	return err
+}
+
+const clearImportAccountLinksPendingCheckedAtBySource = `-- name: ClearImportAccountLinksPendingCheckedAtBySource :exec
+UPDATE import_account_links SET pending_checked_at = NULL WHERE source_id = $1
+`
+
+func (q *Queries) ClearImportAccountLinksPendingCheckedAtBySource(ctx context.Context, sourceID string) error {
+	_, err := q.db.ExecContext(ctx, clearImportAccountLinksPendingCheckedAtBySource, sourceID)
+	return err
+}
+
 const clearImportLinkAppliedCategoryOfUser = `-- name: ClearImportLinkAppliedCategoryOfUser :exec
 
 UPDATE import_transaction_links SET applied_category_id = NULL
@@ -123,6 +141,33 @@ func (q *Queries) DeleteImportLinkAppliedLabels(ctx context.Context, linkID stri
 	return err
 }
 
+const deleteImportPendingTransaction = `-- name: DeleteImportPendingTransaction :exec
+DELETE FROM import_pending_transactions WHERE id = $1
+`
+
+func (q *Queries) DeleteImportPendingTransaction(ctx context.Context, id string) error {
+	_, err := q.db.ExecContext(ctx, deleteImportPendingTransaction, id)
+	return err
+}
+
+const deleteImportPendingTransactionsByAccountLink = `-- name: DeleteImportPendingTransactionsByAccountLink :exec
+DELETE FROM import_pending_transactions WHERE account_link_id = $1
+`
+
+func (q *Queries) DeleteImportPendingTransactionsByAccountLink(ctx context.Context, accountLinkID string) error {
+	_, err := q.db.ExecContext(ctx, deleteImportPendingTransactionsByAccountLink, accountLinkID)
+	return err
+}
+
+const deleteImportPendingTransactionsBySource = `-- name: DeleteImportPendingTransactionsBySource :exec
+DELETE FROM import_pending_transactions WHERE account_link_id IN (SELECT id FROM import_account_links WHERE source_id = $1)
+`
+
+func (q *Queries) DeleteImportPendingTransactionsBySource(ctx context.Context, sourceID string) error {
+	_, err := q.db.ExecContext(ctx, deleteImportPendingTransactionsBySource, sourceID)
+	return err
+}
+
 const deleteImportRule = `-- name: DeleteImportRule :exec
 DELETE FROM import_rules WHERE id = $1
 `
@@ -197,7 +242,7 @@ func (q *Queries) DeleteQueuedImportTransactionLinksByExternalAccount(ctx contex
 }
 
 const getImportAccountLinkByID = `-- name: GetImportAccountLinkByID :one
-SELECT id, source_id, external_account_id, external_name, external_currency, account_id, mode, created_at, updated_at
+SELECT id, source_id, external_account_id, external_name, external_currency, account_id, mode, created_at, updated_at, pending_checked_at, pending_applied_seq
 FROM import_account_links
 WHERE id = $1
 `
@@ -215,6 +260,8 @@ func (q *Queries) GetImportAccountLinkByID(ctx context.Context, id string) (Impo
 		&i.Mode,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PendingCheckedAt,
+		&i.PendingAppliedSeq,
 	)
 	return i, err
 }
@@ -338,7 +385,7 @@ func (q *Queries) GetImportRunByID(ctx context.Context, id string) (GetImportRun
 }
 
 const getImportSourceByID = `-- name: GetImportSourceByID :one
-SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at
+SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq
 FROM import_sources
 WHERE id = $1
 `
@@ -356,12 +403,13 @@ func (q *Queries) GetImportSourceByID(ctx context.Context, id string) (ImportSou
 		&i.LastSyncedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PendingFetchSeq,
 	)
 	return i, err
 }
 
 const getImportSourceByUserProvider = `-- name: GetImportSourceByUserProvider :one
-SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at
+SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq
 FROM import_sources
 WHERE user_id = $1 AND provider = $2
 ORDER BY created_at, id
@@ -386,6 +434,7 @@ func (q *Queries) GetImportSourceByUserProvider(ctx context.Context, arg GetImpo
 		&i.LastSyncedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PendingFetchSeq,
 	)
 	return i, err
 }
@@ -811,8 +860,28 @@ func (q *Queries) InsertImportTransactionLink(ctx context.Context, arg InsertImp
 	return err
 }
 
+const keyShareImportAccount = `-- name: KeyShareImportAccount :one
+SELECT id FROM accounts WHERE id = $1 FOR KEY SHARE
+`
+
+func (q *Queries) KeyShareImportAccount(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRowContext(ctx, keyShareImportAccount, id)
+	err := row.Scan(&id)
+	return id, err
+}
+
+const keyShareImportUser = `-- name: KeyShareImportUser :one
+SELECT id FROM users WHERE id = $1 FOR KEY SHARE
+`
+
+func (q *Queries) KeyShareImportUser(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRowContext(ctx, keyShareImportUser, id)
+	err := row.Scan(&id)
+	return id, err
+}
+
 const listImportAccountLinksBySource = `-- name: ListImportAccountLinksBySource :many
-SELECT id, source_id, external_account_id, external_name, external_currency, account_id, mode, created_at, updated_at
+SELECT id, source_id, external_account_id, external_name, external_currency, account_id, mode, created_at, updated_at, pending_checked_at, pending_applied_seq
 FROM import_account_links
 WHERE source_id = $1
 ORDER BY created_at, id
@@ -837,6 +906,8 @@ func (q *Queries) ListImportAccountLinksBySource(ctx context.Context, sourceID s
 			&i.Mode,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.PendingCheckedAt,
+			&i.PendingAppliedSeq,
 		); err != nil {
 			return nil, err
 		}
@@ -944,6 +1015,115 @@ func (q *Queries) ListImportLinkAppliedLabels(ctx context.Context, linkID string
 	for rows.Next() {
 		var i ImportLinkAppliedLabel
 		if err := rows.Scan(&i.LinkID, &i.LabelID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listImportPendingTransactionsByAccount = `-- name: ListImportPendingTransactionsByAccount :many
+SELECT p.id, p.account_link_id, p.external_id, p.amount, p.currency, p.payee, p.description, p.transacted_at, p.first_seen_at, p.last_seen_at, l.account_id, l.mode, l.pending_checked_at, l.source_id, s.user_id AS source_user_id, s.provider
+FROM import_pending_transactions p
+JOIN import_account_links l ON l.id = p.account_link_id
+JOIN import_sources s ON s.id = l.source_id
+WHERE l.account_id = $1
+ORDER BY p.id
+`
+
+type ListImportPendingTransactionsByAccountRow struct {
+	ID               string
+	AccountLinkID    string
+	ExternalID       string
+	Amount           string
+	Currency         string
+	Payee            string
+	Description      string
+	TransactedAt     *time.Time
+	FirstSeenAt      time.Time
+	LastSeenAt       time.Time
+	AccountID        *string
+	Mode             string
+	PendingCheckedAt *time.Time
+	SourceID         string
+	SourceUserID     string
+	Provider         string
+}
+
+func (q *Queries) ListImportPendingTransactionsByAccount(ctx context.Context, accountID *string) ([]ListImportPendingTransactionsByAccountRow, error) {
+	rows, err := q.db.QueryContext(ctx, listImportPendingTransactionsByAccount, accountID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListImportPendingTransactionsByAccountRow{}
+	for rows.Next() {
+		var i ListImportPendingTransactionsByAccountRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.AccountLinkID,
+			&i.ExternalID,
+			&i.Amount,
+			&i.Currency,
+			&i.Payee,
+			&i.Description,
+			&i.TransactedAt,
+			&i.FirstSeenAt,
+			&i.LastSeenAt,
+			&i.AccountID,
+			&i.Mode,
+			&i.PendingCheckedAt,
+			&i.SourceID,
+			&i.SourceUserID,
+			&i.Provider,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listImportPendingTransactionsByAccountLink = `-- name: ListImportPendingTransactionsByAccountLink :many
+SELECT id, account_link_id, external_id, amount, currency, payee, description, transacted_at, first_seen_at, last_seen_at
+FROM import_pending_transactions
+WHERE account_link_id = $1
+ORDER BY id
+`
+
+func (q *Queries) ListImportPendingTransactionsByAccountLink(ctx context.Context, accountLinkID string) ([]ImportPendingTransaction, error) {
+	rows, err := q.db.QueryContext(ctx, listImportPendingTransactionsByAccountLink, accountLinkID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ImportPendingTransaction{}
+	for rows.Next() {
+		var i ImportPendingTransaction
+		if err := rows.Scan(
+			&i.ID,
+			&i.AccountLinkID,
+			&i.ExternalID,
+			&i.Amount,
+			&i.Currency,
+			&i.Payee,
+			&i.Description,
+			&i.TransactedAt,
+			&i.FirstSeenAt,
+			&i.LastSeenAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1233,7 +1413,7 @@ func (q *Queries) ListImportSourceIDsByProvider(ctx context.Context, provider st
 }
 
 const listImportSourcesByUser = `-- name: ListImportSourcesByUser :many
-SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at
+SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq
 FROM import_sources
 WHERE user_id = $1
 ORDER BY created_at, id
@@ -1258,6 +1438,7 @@ func (q *Queries) ListImportSourcesByUser(ctx context.Context, userID string) ([
 			&i.LastSyncedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.PendingFetchSeq,
 		); err != nil {
 			return nil, err
 		}
@@ -1686,6 +1867,31 @@ func (q *Queries) ListOpenImportSuggestionsByUser(ctx context.Context, userID st
 	return items, nil
 }
 
+const lockImportAccountLink = `-- name: LockImportAccountLink :one
+SELECT id, source_id, external_account_id, external_name, external_currency, account_id, mode, created_at, updated_at, pending_checked_at, pending_applied_seq
+FROM import_account_links
+WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockImportAccountLink(ctx context.Context, id string) (ImportAccountLink, error) {
+	row := q.db.QueryRowContext(ctx, lockImportAccountLink, id)
+	var i ImportAccountLink
+	err := row.Scan(
+		&i.ID,
+		&i.SourceID,
+		&i.ExternalAccountID,
+		&i.ExternalName,
+		&i.ExternalCurrency,
+		&i.AccountID,
+		&i.Mode,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.PendingCheckedAt,
+		&i.PendingAppliedSeq,
+	)
+	return i, err
+}
+
 const lockImportLink = `-- name: LockImportLink :one
 SELECT id FROM import_transaction_links WHERE id = $1 FOR UPDATE
 `
@@ -1696,6 +1902,24 @@ func (q *Queries) LockImportLink(ctx context.Context, id string) (string, error)
 	row := q.db.QueryRowContext(ctx, lockImportLink, id)
 	err := row.Scan(&id)
 	return id, err
+}
+
+const lockImportSourceForPending = `-- name: LockImportSourceForPending :one
+SELECT credential_ciphertext, pending_fetch_seq FROM import_sources WHERE id = $1 FOR NO KEY UPDATE
+`
+
+type LockImportSourceForPendingRow struct {
+	CredentialCiphertext *string
+	PendingFetchSeq      int64
+}
+
+// NO KEY UPDATE: rows inserted under the source (runs, events) take FOR KEY
+// SHARE in their foreign-key checks, which FOR UPDATE would block.
+func (q *Queries) LockImportSourceForPending(ctx context.Context, id string) (LockImportSourceForPendingRow, error) {
+	row := q.db.QueryRowContext(ctx, lockImportSourceForPending, id)
+	var i LockImportSourceForPendingRow
+	err := row.Scan(&i.CredentialCiphertext, &i.PendingFetchSeq)
+	return i, err
 }
 
 const lockImportSuggestion = `-- name: LockImportSuggestion :execrows
@@ -1735,6 +1959,17 @@ type MarkImportSourceSyncedParams struct {
 func (q *Queries) MarkImportSourceSynced(ctx context.Context, arg MarkImportSourceSyncedParams) error {
 	_, err := q.db.ExecContext(ctx, markImportSourceSynced, arg.LastSyncedAt, arg.UpdatedAt, arg.ID)
 	return err
+}
+
+const nextImportSourcePendingFetchSeq = `-- name: NextImportSourcePendingFetchSeq :one
+UPDATE import_sources SET pending_fetch_seq = pending_fetch_seq + 1 WHERE id = $1 RETURNING pending_fetch_seq
+`
+
+func (q *Queries) NextImportSourcePendingFetchSeq(ctx context.Context, id string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, nextImportSourcePendingFetchSeq, id)
+	var pending_fetch_seq int64
+	err := row.Scan(&pending_fetch_seq)
+	return pending_fetch_seq, err
 }
 
 const reconnectImportSource = `-- name: ReconnectImportSource :exec
@@ -1788,6 +2023,34 @@ func (q *Queries) RenameImportSourcesProvider(ctx context.Context, arg RenameImp
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const setImportAccountLinkPendingAppliedSeq = `-- name: SetImportAccountLinkPendingAppliedSeq :exec
+UPDATE import_account_links SET pending_applied_seq = $1 WHERE id = $2
+`
+
+type SetImportAccountLinkPendingAppliedSeqParams struct {
+	PendingAppliedSeq int64
+	ID                string
+}
+
+func (q *Queries) SetImportAccountLinkPendingAppliedSeq(ctx context.Context, arg SetImportAccountLinkPendingAppliedSeqParams) error {
+	_, err := q.db.ExecContext(ctx, setImportAccountLinkPendingAppliedSeq, arg.PendingAppliedSeq, arg.ID)
+	return err
+}
+
+const setImportAccountLinkPendingCheckedAt = `-- name: SetImportAccountLinkPendingCheckedAt :exec
+UPDATE import_account_links SET pending_checked_at = $1 WHERE id = $2
+`
+
+type SetImportAccountLinkPendingCheckedAtParams struct {
+	PendingCheckedAt *time.Time
+	ID               string
+}
+
+func (q *Queries) SetImportAccountLinkPendingCheckedAt(ctx context.Context, arg SetImportAccountLinkPendingCheckedAtParams) error {
+	_, err := q.db.ExecContext(ctx, setImportAccountLinkPendingCheckedAt, arg.PendingCheckedAt, arg.ID)
+	return err
 }
 
 const touchImportSource = `-- name: TouchImportSource :exec
@@ -1998,6 +2261,41 @@ func (q *Queries) UpsertImportCredentialKey(ctx context.Context, arg UpsertImpor
 		arg.Kdf,
 		arg.CreatedAt,
 		arg.UpdatedAt,
+	)
+	return err
+}
+
+const upsertImportPendingTransaction = `-- name: UpsertImportPendingTransaction :exec
+INSERT INTO import_pending_transactions (id, account_link_id, external_id, amount, currency, payee, description, transacted_at, first_seen_at, last_seen_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+ON CONFLICT (account_link_id, external_id) DO UPDATE SET amount = excluded.amount, currency = excluded.currency, payee = excluded.payee, description = excluded.description, transacted_at = excluded.transacted_at, last_seen_at = excluded.last_seen_at
+`
+
+type UpsertImportPendingTransactionParams struct {
+	ID            string
+	AccountLinkID string
+	ExternalID    string
+	Amount        string
+	Currency      string
+	Payee         string
+	Description   string
+	TransactedAt  *time.Time
+	FirstSeenAt   time.Time
+	LastSeenAt    time.Time
+}
+
+func (q *Queries) UpsertImportPendingTransaction(ctx context.Context, arg UpsertImportPendingTransactionParams) error {
+	_, err := q.db.ExecContext(ctx, upsertImportPendingTransaction,
+		arg.ID,
+		arg.AccountLinkID,
+		arg.ExternalID,
+		arg.Amount,
+		arg.Currency,
+		arg.Payee,
+		arg.Description,
+		arg.TransactedAt,
+		arg.FirstSeenAt,
+		arg.LastSeenAt,
 	)
 	return err
 }
