@@ -4,7 +4,7 @@ import { UserAvatar } from '@/components/UserAvatar'
 import { moneyFormat } from '@/lib/money'
 import { useFitLevel } from '@/hooks/useFitLevel'
 import type { AccountDto } from '@/api/dto/account'
-import { type AmountFit, accountCredit, fitMoney, hasLeftLine, kindLabel, leftText } from './accountCredit'
+import { type AmountFit, accountCredit, hasLeftLine, kindLabel, leftText, shortMoney } from './accountCredit'
 import { CreditStrip } from './CreditStrip'
 
 const FITS: AmountFit[] = ['full', 'whole', 'compact']
@@ -36,7 +36,7 @@ export function AccountTile({ account, onOpen }: { account: AccountDto; onOpen: 
   const fullBalance = moneyFormat(account.balance, account.currency)
   const [fitLevel, fitRef] = useFitLevel(FITS.length, 0, `${fullBalance}|${fullLeft}`, undefined, anyLineOverflows)
   const fit = FITS[fitLevel]
-  const balance = fit === 'full' ? fullBalance : fitMoney(account.balance, account.currency, fit)
+  const balance = fit === 'full' ? fullBalance : (shortMoney(account.balance, account.currency, fit) ?? fullBalance)
   const kind = kindLabel(account, t)
 
   return (

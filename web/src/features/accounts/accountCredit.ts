@@ -18,8 +18,9 @@ export function accountCredit(account: AccountDto): AccountCredit | null {
   if (account.kind !== 'credit_card' && account.kind !== 'checking') return null
   if (account.negativeLimit == null || account.negativeLimit === '') return null
   const limit = normalize(account.negativeLimit)
-  // SQLite sums leave noise at the 8th decimal (-299.99999999): a card exactly at its limit is not over it
-  const balance = normalize(round(account.balance, 6))
+  // SQLite sums leave noise past the 8th decimal (-1000.0000000001): a card exactly at its limit is not over it,
+  // stored amounts carry 8 real decimals, and a currency may have up to 18
+  const balance = normalize(round(account.balance, Math.max(8, account.currency.fractionDigits)))
   const available = add(limit, balance)
   const inUse = isNegative(balance)
   const used = inUse ? abs(balance) : '0'
@@ -57,15 +58,20 @@ export function wholeMoney(amount: string, currency: CurrencyDto): string | null
 /** "1.2M $" in the reader's language when the amount is at least 1 either way; null for smaller ones */
 export function compactMoney(amount: string, currency: CurrencyDto): string | null {
   if (cmp(abs(amount), 1) < 0) return null
+  // compactAmount keeps a decimal under 1000, which is wider than the whole units
+  if (cmp(abs(amount), 1000) < 0) return wholeMoney(amount, currency)
   return withSymbol(compactAmount(amount, i18n.language), currency)
 }
 
 /** each step narrower than the last: native digits, whole units, compact */
 export type AmountFit = 'full' | 'whole' | 'compact'
 
+export function shortMoney(amount: string, currency: CurrencyDto, fit: AmountFit): string | null {
+  return fit === 'whole' ? wholeMoney(amount, currency) : fit === 'compact' ? compactMoney(amount, currency) : null
+}
+
 export function fitMoney(amount: string, currency: CurrencyDto, fit: AmountFit): string {
-  const short = fit === 'whole' ? wholeMoney(amount, currency) : fit === 'compact' ? compactMoney(amount, currency) : null
-  return short ?? money(amount, currency, 'native')
+  return shortMoney(amount, currency, fit) ?? money(amount, currency, 'native')
 }
 
 export function leftText(credit: AccountCredit, account: AccountDto, t: TFunction, fit: AmountFit = 'full'): string {

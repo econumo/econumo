@@ -39,11 +39,21 @@ describe('accountCredit', () => {
     expect(credit({ balance: '100' })).toMatchObject({ available: '1100', ratio: 0, inUse: false })
   })
 
-  it('ignores SQLite float noise beyond 6 decimals', () => {
-    expect(credit({ balance: '-999.99999999' })).toMatchObject({ available: '0', ratio: 1, over: false })
-    expect(credit({ balance: '-1000.00000001' })).toMatchObject({ available: '0', ratio: 1, over: false })
-    expect(credit({ balance: '-299.99999999' })).toMatchObject({ available: '700', ratio: 0.3 })
+  it('ignores SQLite float noise beyond 8 decimals', () => {
+    expect(credit({ balance: '-1000.0000000001' })).toMatchObject({ available: '0', ratio: 1, over: false })
+    expect(credit({ balance: '-300.0000000001' })).toMatchObject({ available: '700', ratio: 0.3 })
     expect(credit({ negativeLimit: '999.999', balance: '-1000' })).toMatchObject({ available: '-0.001', over: true })
+  })
+
+  it('keeps the 8 stored decimals of a 2-digit currency', () => {
+    expect(credit({ negativeLimit: '2000000', balance: '-765432.12345678' }).available).toBe('1234567.87654322')
+  })
+
+  it('keeps every digit of a currency with more than 6', () => {
+    const btc = { ...fixtureUsd, code: 'BTC', symbol: '₿', fractionDigits: 8 }
+    const o = { currency: btc, negativeLimit: '1', balance: '-0.12345678' }
+    expect(credit(o).available).toBe('0.87654322')
+    expect(plain(leftText(credit(o), account(o), t))).toBe('0.87654322 ₿ left')
   })
 
   it('handles a zero limit', () => {
@@ -152,5 +162,10 @@ describe('compactMoney', () => {
     expect(compactMoney('-1765432', fixtureUsd)).toBe('-1.8M\u00a0$')
     expect(compactMoney('1234567.89', fixtureUsd)).toBe('1.2M\u00a0$')
     expect(compactMoney('-0.5', fixtureUsd)).toBeNull()
+  })
+
+  it('stays whole under 1000, where a decimal would be wider', () => {
+    expect(compactMoney('765.43', fixtureUsd)).toBe('765\u00a0$')
+    expect(compactMoney('-999.6', fixtureUsd)).toBe('-1,000\u00a0$')
   })
 })
