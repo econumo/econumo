@@ -32,16 +32,16 @@ export function SimpleFINRoute({ screen }: { screen: Screen }) {
 export function BridgeRoute({ screen }: { screen: Screen }) {
   const { t } = useTranslation()
   const { bridge = '' } = useParams()
-  const { gate, error, retry } = useBridgeGate(`bridge:${bridge}` as BridgeProvider)
+  const { gate, retry } = useBridgeGate(`bridge:${bridge}` as BridgeProvider)
   if (gate.kind === 'ready') {
     // a failed refresh of a list that still has this bridge keeps the page and what was typed in it
-    const notice = gate.failed ? <BridgeListError error={error} retry={retry} /> : undefined
+    const notice = gate.failed ? <BridgeListError retry={retry} /> : undefined
     return <PullScreen key={gate.descriptor.provider} screen={screen} descriptor={gate.descriptor} notice={notice} />
   }
   return (
     <SettingsShell backTo={RouterPage.SETTINGS} title={t('settings.page.header')}>
       <div className="mx-auto flex w-full max-w-xl flex-col gap-2">
-        <BridgeListStatus gate={gate} error={error} retry={retry} />
+        <BridgeListStatus gate={gate} retry={retry} />
       </div>
     </SettingsShell>
   )

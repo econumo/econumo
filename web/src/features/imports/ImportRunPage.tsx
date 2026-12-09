@@ -109,11 +109,11 @@ function RunElsewhere({ run }: { run: ImportRunDto }) {
 }
 
 function BridgeRunElsewhere({ provider, id }: { provider: BridgeProvider; id: string }) {
-  const { gate, error, retry } = useBridgeGate(provider)
+  const { gate, retry } = useBridgeGate(provider)
   if (gate.kind === 'ready') {
     return <Navigate replace to={gate.descriptor.run(id)} />
   }
-  return <BridgeListStatus gate={gate} error={error} retry={retry} />
+  return <BridgeListStatus gate={gate} retry={retry} />
 }
 
 // A deleted row opens a dialog that can import it again; the others have

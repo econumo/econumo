@@ -1007,6 +1007,7 @@
   },
   "imports": {
     "badge": "Importiert",
+    "bridge_list_failed": "Die Liste der Bankverbindungen konnte nicht aktualisiert werden.",
     "data_page": {
       "menu_item": "Import & Export",
       "header": "Import & Export",

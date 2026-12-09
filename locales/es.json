@@ -1007,6 +1007,7 @@
   },
   "imports": {
     "badge": "Importada",
+    "bridge_list_failed": "No se pudo actualizar la lista de conexiones bancarias.",
     "data_page": {
       "menu_item": "Importar y exportar",
       "header": "Importar y exportar",

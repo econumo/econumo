@@ -15,7 +15,7 @@ import { SettingsShell } from '@/features/settings/SettingsShell'
 import { apiErrorMessage } from '@/lib/apiError'
 import { formatDate, formatDateTime, parseDateTime } from '@/lib/datetime'
 import { TransactionDatePicker } from '@/features/transactions/TransactionDatePicker'
-import { BridgeListError } from './BridgeListStatus'
+import { ErrorRow } from './BridgeListStatus'
 import { ImportCards } from './ImportCards'
 import { ImportRunSummary } from './ImportRunSummary'
 import { isBridgeProvider, type PullProviderDescriptor } from './providers'
@@ -137,7 +137,7 @@ function PullSourceSettings({ descriptor, notice }: { descriptor: PullProviderDe
 
   const body = () => {
     if (keyState.status === 'error') {
-      return <BridgeListError error={remoteKey.error} retry={retryKey} />
+      return <ErrorRow message={apiErrorMessage(remoteKey.error)} retry={retryKey} />
     }
     if (sourcesPending || keyState.status === 'loading') {
       if (unavailableOffline) {

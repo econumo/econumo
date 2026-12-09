@@ -16,6 +16,9 @@ import { createKey, encryptCredential } from '@/lib/importCrypto'
 import type { ImportBridgeDto } from '@/api/dto/imports'
 import { bridgeListFailed } from './bridgeGate'
 
+// the bridge-list error row says what failed, whatever the server's message
+const LIST_FAILED = 'The list of bank connections could not be refreshed.'
+
 vi.mock('@/features/imports/sidebarSync', () => ({ syncPullSourcesIfDue: vi.fn(async () => null) }))
 
 const monobank: ImportBridgeDto = { provider: 'bridge:monobank', name: 'Monobank' }
@@ -105,7 +108,7 @@ it('a restored list without the bridge shows the error with retry when the refre
   const router = renderApp('/settings/bridges/monobank', { seed: restore([citybank]), bridgeList })
   await waitFor(() => expect(pageLoadingLines()).toHaveLength(1))
   release()
-  expect(await screen.findByText('Bridges are down')).toBeInTheDocument()
+  expect(await screen.findByText(LIST_FAILED)).toBeInTheDocument()
   expect(await screen.findByRole('button', { name: 'Retry' })).toBeInTheDocument()
   expect(router.state.location.pathname).toBe('/settings/bridges/monobank')
 })
@@ -213,12 +216,12 @@ it('a failed bridge list offers retry and does not leave the page', async () => 
   const router = renderApp('/settings/bridges/monobank', { data: { importSources: [] }, seed: restore([monobank]), bridgeList })
   await userEvent.type(await screen.findByLabelText('Setup token'), 'mono-token')
   release()
-  expect(await screen.findByText('Bridges are down')).toBeInTheDocument()
+  expect(await screen.findByText(LIST_FAILED)).toBeInTheDocument()
   expect(screen.getByLabelText('Setup token')).toHaveValue('mono-token')
   expect(router.state.location.pathname).toBe('/settings/bridges/monobank')
   server.use(http.get('*/api/v1/import/get-bridge-list', answer([monobank])))
   await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
-  await waitFor(() => expect(screen.queryByText('Bridges are down')).toBeNull())
+  await waitFor(() => expect(screen.queryByText(LIST_FAILED)).toBeNull())
   expect(screen.getByLabelText('Setup token')).toHaveValue('mono-token')
 })
 
@@ -248,7 +251,7 @@ it('after a page load the persisted list neither fails nor closes the page befor
   const { router } = renderPersisted('/settings/bridges/monobank', bridgeList)
   await waitFor(() => expect(bridgeRequests).toBe(1))
   await waitFor(() => expect(pageLoadingLines()).toHaveLength(1))
-  expect(screen.queryByText(/Something went wrong/)).toBeNull()
+  expect(screen.queryByText(LIST_FAILED)).toBeNull()
   expect(screen.queryByRole('button', { name: 'Retry', hidden: true })).toBeNull()
   expect(router.state.location.pathname).toBe('/settings/bridges/monobank')
   release()
@@ -261,7 +264,7 @@ it('a list that failed to refresh survives the next page loads: Settings keeps t
   await waitFor(() => expect(localStorage.getItem(QUERY_CACHE_KEY) ?? '').toContain('Monobank'), { timeout: 3000 })
   server.use(http.get('*/api/v1/import/get-bridge-list', failure))
   await queryClient.refetchQueries({ queryKey: ['importBridges'] })
-  expect(await screen.findByText('Bridges are down', {}, { timeout: 3000 })).toBeInTheDocument()
+  expect(await screen.findByText(LIST_FAILED, {}, { timeout: 3000 })).toBeInTheDocument()
   // the snapshot written after the failure still holds the list
   const persistedList = () => (JSON.parse(localStorage.getItem(QUERY_CACHE_KEY) ?? '{}') as { clientState?: { queries: { queryKey: unknown[]; state: { errorUpdateCount: number; data?: unknown } }[] } })
     .clientState?.queries.find((q) => q.queryKey[0] === 'importBridges')?.state
@@ -274,7 +277,7 @@ it('a list that failed to refresh survives the next page loads: Settings keeps t
   await waitFor(() => expect(bridgeRequests).toBe(1))
   expect(screen.queryByRole('button', { name: 'Retry', hidden: true })).toBeNull()
   release()
-  expect(await screen.findByText('Bridges are down')).toBeInTheDocument()
+  expect(await screen.findByText(LIST_FAILED)).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Retry', hidden: true })).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Monobank', hidden: true })).toHaveAttribute('href', '/settings/bridges/monobank')
   cleanup()
@@ -285,6 +288,6 @@ it('a list that failed to refresh survives the next page loads: Settings keeps t
     return failure()
   }))
   expect(await screen.findByRole('heading', { level: 1, name: 'Monobank', hidden: true })).toBeInTheDocument()
-  expect(await screen.findByText('Bridges are down')).toBeInTheDocument()
+  expect(await screen.findByText(LIST_FAILED)).toBeInTheDocument()
   expect(router.state.location.pathname).toBe('/settings/bridges/monobank')
 })

@@ -1007,6 +1007,7 @@
   },
   "imports": {
     "badge": "Geïmporteerd",
+    "bridge_list_failed": "De lijst met bankverbindingen kon niet worden vernieuwd.",
     "data_page": {
       "menu_item": "Import & export",
       "header": "Import & export",

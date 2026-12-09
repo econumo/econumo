@@ -207,7 +207,7 @@ export function SettingsPage() {
               <MenuRow key={bridge.provider} label={t('imports.simplefin.menu_item', { name: bridge.name })} to={bridgeDescriptor(bridge).page} />
             ))}
             {/* rows restored from an earlier visit stay; a failed read must not pass for "no bridges" */}
-            {online && bridgeListFailed ? <BridgeListError error={bridgeList.query.error} retry={bridgeList.refetch} /> : null}
+            {online && bridgeListFailed ? <BridgeListError retry={bridgeList.refetch} /> : null}
             <MenuRow label={t('imports.rules.page.menu_item')} to={RouterPage.SETTINGS_IMPORT_RULES} />
             <MenuRow
               label={t('settings.data.reload_all')}

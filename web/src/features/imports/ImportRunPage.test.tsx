@@ -13,6 +13,9 @@ import type { ImportBridgeDto } from '@/api/dto/imports'
 import { SimpleFINRoute } from './PullProviderRoute'
 import { BridgeRoute } from './PullProviderRoute'
 
+// the bridge-list error row says what failed, whatever the server's message
+const LIST_FAILED = 'The list of bank connections could not be refreshed.'
+
 const compact = vi.hoisted(() => ({ value: false }))
 vi.mock('@/hooks/useIsCompact', () => ({ useIsCompact: () => compact.value }))
 
@@ -217,7 +220,7 @@ describe('a run opened under the wrong provider redirects to its own page', () =
 
   it('a run of a bridge that a restored list lacks, with the refresh failed, shows the error with retry', async () => {
     const router = renderAt('/settings/simplefin/history/r1', { runProvider: 'bridge:citybank', restored: [monobank], bridgeListFails: true })
-    expect(await screen.findByText('Bridges are down')).toBeInTheDocument()
+    expect(await screen.findByText(LIST_FAILED)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/settings/simplefin/history/r1')
     server.use(http.get('*/api/v1/import/get-bridge-list', () => HttpResponse.json({ success: true, message: '', data: { items: [monobank, citybank] } })))
@@ -227,16 +230,16 @@ describe('a run opened under the wrong provider redirects to its own page', () =
 
   it('on a listed bridge\'s route, a failed refresh and a run of an unlisted bridge show one error row', async () => {
     const router = renderAt('/settings/bridges/monobank/history/r1', { runProvider: 'bridge:citybank', restored: [monobank], bridgeListFails: true })
-    expect(await screen.findByText('Bridges are down')).toBeInTheDocument()
+    expect(await screen.findByText(LIST_FAILED)).toBeInTheDocument()
     await waitFor(() => expect(screen.queryByText('Loading your data')).toBeNull())
-    expect(screen.getAllByText('Bridges are down')).toHaveLength(1)
+    expect(screen.getAllByText(LIST_FAILED)).toHaveLength(1)
     expect(screen.getAllByRole('button', { name: 'Retry' })).toHaveLength(1)
     expect(router.state.location.pathname).toBe('/settings/bridges/monobank/history/r1')
   })
 
   it('with the bridge list failed and nothing held it does not redirect', async () => {
     const router = renderAt('/settings/simplefin/history/r1', { runProvider: 'bridge:citybank', bridgeListFails: true })
-    expect(await screen.findByText('Bridges are down')).toBeInTheDocument()
+    expect(await screen.findByText(LIST_FAILED)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/settings/simplefin/history/r1')
   })

@@ -28,7 +28,7 @@ export type BridgeGate =
 // A bridge counts as removed only when this mount's own read answered without it: a list
 // restored from an earlier visit, or cached within its stale time, may predate a removal or
 // a rename, and a failed read says nothing either way.
-export function useBridgeGate(provider: BridgeProvider): { gate: BridgeGate; error: unknown; retry: () => void } {
+export function useBridgeGate(provider: BridgeProvider): { gate: BridgeGate; retry: () => void } {
   const online = useOnline()
   const { bridges, confirmed, query, refetch } = useBridges()
   const bridge = bridges.find((b) => b.provider === provider)
@@ -62,5 +62,5 @@ export function useBridgeGate(provider: BridgeProvider): { gate: BridgeGate; err
   } else {
     gate = { kind: 'loading' }
   }
-  return { gate, error: query.error, retry: refetch }
+  return { gate, retry: refetch }
 }

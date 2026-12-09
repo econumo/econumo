@@ -2314,7 +2314,8 @@ Run the section once with SimpleFIN on; run the items marked **(SimpleFIN off)**
       after unblocking shows the usual form.
 - [ ] Failed bridge list 📱: block `get-bridge-list` in DevTools while online, then reload a
       bridge page visited before (a bridge page always reads the list again): the page
-      still shows its form, with the error row and "Retry" above it. Back in
+      still shows its form, with the error row ("The list of bank connections could not be
+      refreshed.") and "Retry" above it. Back in
       Settings the Data group shows the same error with "Retry" below the bridge rows from
       the earlier visit (never as "no bridges"). Still blocked, reload Settings and the
       bridge page again, more than once: the rows and the page title ("Example") stay, with the

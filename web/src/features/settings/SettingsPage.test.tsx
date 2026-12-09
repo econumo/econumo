@@ -19,6 +19,9 @@ import type { AvailableUpdate } from '@/hooks/useAvailableUpdate'
 import { createPersistOptions } from '@/lib/queryPersist'
 import { SettingsPage } from './SettingsPage'
 
+// the bridge-list error row says what failed, whatever the server's message
+const LIST_FAILED = 'The list of bank connections could not be refreshed.'
+
 const mockUpdate = vi.hoisted(() => ({ value: null as AvailableUpdate | null }))
 vi.mock('@/hooks/useAvailableUpdate', () => ({
   useAvailableUpdate: () => mockUpdate.value,
@@ -625,24 +628,24 @@ describe('bridges', () => {
   it('a failed bridge list shows an error row with Retry, and Retry loads the rows', async () => {
     failBridgeList()
     renderPage(false, { retryDelay: 0 })
-    expect(await screen.findByText('Bridges are down')).toBeInTheDocument()
+    expect(await screen.findByText(LIST_FAILED)).toBeInTheDocument()
     server.use(...coreHandlers({ importBridges: [monobank] }))
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
     expect(await screen.findByRole('link', { name: 'Monobank' })).toBeInTheDocument()
-    await waitFor(() => expect(screen.queryByText('Bridges are down')).toBeNull())
+    await waitFor(() => expect(screen.queryByText(LIST_FAILED)).toBeNull())
   })
 
   it('a restored empty list whose refresh fails still shows the error row with Retry', async () => {
     failBridgeList()
     renderPage(false, { retryDelay: 0, seed: restore([]) })
-    expect(await screen.findByText('Bridges are down')).toBeInTheDocument()
+    expect(await screen.findByText(LIST_FAILED)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
   })
 
   it('restored rows stay next to the error row when the refresh fails', async () => {
     failBridgeList()
     renderPage(false, { retryDelay: 0, seed: restore([monobank]) })
-    expect(await screen.findByText('Bridges are down')).toBeInTheDocument()
+    expect(await screen.findByText(LIST_FAILED)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Monobank' })).toHaveAttribute('href', '/settings/bridges/monobank')
   })
 

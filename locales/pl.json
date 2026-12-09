@@ -1007,6 +1007,7 @@
   },
   "imports": {
     "badge": "Zaimportowana",
+    "bridge_list_failed": "Nie udało się odświeżyć listy połączeń z bankami.",
     "data_page": {
       "menu_item": "Import i eksport",
       "header": "Import i eksport",

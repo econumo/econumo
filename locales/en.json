@@ -1007,6 +1007,7 @@
   },
   "imports": {
     "badge": "Imported",
+    "bridge_list_failed": "The list of bank connections could not be refreshed.",
     "data_page": {
       "menu_item": "Import & export",
       "header": "Import & export",

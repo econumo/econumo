@@ -1007,6 +1007,7 @@
   },
   "imports": {
     "badge": "已导入",
+    "bridge_list_failed": "无法刷新银行连接列表。",
     "data_page": {
       "menu_item": "导入与导出",
       "header": "导入与导出",
