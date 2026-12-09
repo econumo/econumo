@@ -1,20 +1,24 @@
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { ImportRunLinkDto } from '@/api/dto/imports'
+import type { BridgeProvider, ImportRunDto, ImportRunLinkDto } from '@/api/dto/imports'
 import { OfflineUnavailable } from '@/components/OfflineUnavailable'
 import { useUnavailableOffline } from '@/lib/offlineQuery'
-import { useParams } from 'react-router'
+import { Navigate, useParams } from 'react-router'
 import { RouterPage } from '@/app/router-pages'
 import { SettingsShell } from '@/features/settings/SettingsShell'
 import { apiErrorMessage } from '@/lib/apiError'
+import { isAppleWalletImportEnabled } from '@/lib/config'
 import { dayKey, formatDayHeading } from '@/lib/datetime'
 import { moneyFormat } from '@/lib/money'
+import { useBridgeGate } from './bridgeGate'
+import { BridgeListStatus } from './BridgeListStatus'
 import { ImportedTapDialog } from './ImportedTapDialog'
 import { ImportRunSummary } from './ImportRunSummary'
 import { useImportRun, useImportSources } from './queries'
+import { descriptorFor, isBridgeProvider, type PullProviderDescriptor } from './providers'
 import { rowStatus } from './runRows'
 
-export function ImportRunPage() {
+export function ImportRunPage({ descriptor, notice }: { descriptor: PullProviderDescriptor; notice?: ReactNode }) {
   const { t, i18n } = useTranslation()
   const { id = '' } = useParams()
   const detail = useImportRun(id)
@@ -29,18 +33,20 @@ export function ImportRunPage() {
   return (
     <SettingsShell
       title={t('imports.runs.detail_header')}
-      backTo={RouterPage.SETTINGS_SIMPLEFIN_HISTORY}
+      backTo={descriptor.history}
       crumbs={[
         { label: t('settings.page.header_desktop'), to: RouterPage.SETTINGS },
-        { label: t('imports.simplefin.title'), to: RouterPage.SETTINGS_SIMPLEFIN },
-        { label: t('imports.runs.header'), to: RouterPage.SETTINGS_SIMPLEFIN_HISTORY },
+        { label: t('imports.simplefin.title', { name: descriptor.name }), to: descriptor.page },
+        { label: t('imports.runs.header'), to: descriptor.history },
       ]}
     >
       <div className="mx-auto flex w-full max-w-xl flex-col gap-2">
+        {notice}
         {offline ? <OfflineUnavailable /> : null}
         {detail.isPending && !offline ? <p className="text-sm text-muted-foreground">{t('common.app.modal.loading.data_loading')}</p> : null}
         {detail.isError && !offline ? <p role="alert" className="text-sm text-destructive">{apiErrorMessage(detail.error)}</p> : null}
-        {detail.data ? (
+        {detail.data && detail.data.item.provider !== descriptor.provider ? <RunElsewhere run={detail.data.item} /> : null}
+        {detail.data && detail.data.item.provider === descriptor.provider ? (
           <>
             <ImportRunSummary run={detail.data.item} accountName={accountName} />
             <p className="px-1 pt-2 text-xs uppercase text-muted-foreground">{t('imports.runs.rows_header')}</p>
@@ -71,6 +77,27 @@ export function ImportRunPage() {
       />
     </SettingsShell>
   )
+}
+
+// A run link can be opened under another provider's address (an old link, a hand-typed
+// one); it moves to its own provider's page, or to Settings when that provider is gone.
+function RunElsewhere({ run }: { run: ImportRunDto }) {
+  if (isBridgeProvider(run.provider)) {
+    return <BridgeRunElsewhere provider={run.provider} id={run.id} />
+  }
+  if (run.provider === 'apple-wallet') {
+    return <Navigate replace to={isAppleWalletImportEnabled() ? RouterPage.SETTINGS_APPLE_WALLET : RouterPage.SETTINGS} />
+  }
+  const own = descriptorFor(run.provider, [])
+  return <Navigate replace to={own ? own.run(run.id) : RouterPage.SETTINGS} />
+}
+
+function BridgeRunElsewhere({ provider, id }: { provider: BridgeProvider; id: string }) {
+  const { gate, error, retry } = useBridgeGate(provider)
+  if (gate.kind === 'ready') {
+    return <Navigate replace to={gate.descriptor.run(id)} />
+  }
+  return <BridgeListStatus gate={gate} error={error} retry={retry} />
 }
 
 // A deleted row opens a dialog that can import it again; the others have

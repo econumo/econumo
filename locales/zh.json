@@ -1119,22 +1119,23 @@
       }
     },
     "simplefin": {
-      "menu_item": "SimpleFIN",
-      "title": "SimpleFIN",
-      "intro": "通过 SimpleFIN Bridge 设置同步。您的 SimpleFIN 凭据会在此设备上使用只有您知道的密码加密；服务器只存储加密后的凭据。",
-      "disclaimer": "Econumo 与 SimpleFIN 没有关联。SimpleFIN Bridge 是第三方服务，适用其自身条款；使用风险由您自行承担。",
-      "insecure": "SimpleFIN 需要通过 https（或在 localhost 上）打开 Econumo：浏览器仅在安全页面上加密您的 SimpleFIN 凭据。请让管理员通过 https 提供 Econumo。",
+      "menu_item": "{name}",
+      "title": "{name}",
+      "intro": "通过 {name} Bridge 设置同步。您的 {name} 凭据会在此设备上使用只有您知道的密码加密；服务器只存储加密后的凭据。",
+      "disclaimer": "Econumo 与 {name} 没有关联。{name} Bridge 是第三方服务，适用其自身条款；使用风险由您自行承担。",
+      "insecure": "{name} 需要通过 https（或在 localhost 上）打开 Econumo：浏览器仅在安全页面上加密您的 {name} 凭据。请让管理员通过 https 提供 Econumo。",
       "disconnect": "断开连接",
-      "disconnect_full": "断开 SimpleFIN",
+      "disconnect_full": "断开 {name}",
       "disconnect_modal": {
-        "title": "断开 SimpleFIN？",
-        "question": "SimpleFIN 连接将从 Econumo 中移除。之前导入的交易会保留。"
+        "title": "断开 {name}？",
+        "question": "{name} 连接将从 Econumo 中移除。之前导入的交易会保留。"
       },
       "connect": {
-        "reconnect_intro": "粘贴 SimpleFIN Bridge 提供的新设置令牌。之前的连接将被替换；您的账户映射会保留。",
+        "reconnect_intro": "粘贴 {name} Bridge 提供的新设置令牌。之前的连接将被替换；您的账户映射会保留。",
         "token_label": "设置令牌",
         "token_placeholder": "aHR0cHM6Ly9…",
         "token_help": "{bridge} → 新建连接 → 复制设置令牌。令牌只能使用一次。",
+        "token_help_bridge": "粘贴 {name} Bridge 配置中设置的令牌。",
         "forgot_passphrase": "我忘记了密码，设置新密码",
         "passphrase_new": "密码",
         "passphrase_existing": "您的密码",
@@ -1149,17 +1150,17 @@
         }
       },
       "unlock": {
-        "intro": "输入您的密码以在此设备上使用 SimpleFIN。",
+        "intro": "输入您的密码以在此设备上使用 {name}。",
         "passphrase": "密码",
         "submit": "解锁",
         "reconnect": "重新连接",
         "wrong_passphrase": "密码错误。",
         "forgot_help": "忘记了？使用新的设置令牌和新密码重新连接。",
-        "stale_intro": "您的密码已在其他设备上更改。请输入新密码以继续在此设备上使用 SimpleFIN。"
+        "stale_intro": "您的密码已在其他设备上更改。请输入新密码以继续在此设备上使用 {name}。"
       },
       "accounts": {
         "header": "账户",
-        "empty": "SimpleFIN 尚未报告任何账户。",
+        "empty": "{name} 尚未报告任何账户。",
         "needs_mapping": "未映射",
         "state": {
           "ignored": "已忽略"

@@ -1119,22 +1119,23 @@
       }
     },
     "simplefin": {
-      "menu_item": "SimpleFIN",
-      "title": "SimpleFIN",
-      "intro": "Richten Sie die Synchronisierung über SimpleFIN Bridge ein. Ihre SimpleFIN-Zugangsdaten werden auf diesem Gerät mit einer Passphrase verschlüsselt, die nur Sie kennen; der Server speichert sie verschlüsselt.",
-      "disclaimer": "Econumo steht in keiner Verbindung zu SimpleFIN. SimpleFIN Bridge ist ein Dienst eines Drittanbieters mit eigenen Bedingungen; Sie nutzen ihn auf eigenes Risiko.",
-      "insecure": "SimpleFIN setzt voraus, dass Econumo über https (oder auf localhost) geöffnet wird: Der Browser verschlüsselt Ihre SimpleFIN-Zugangsdaten nur auf einer sicheren Seite. Bitten Sie Ihre Administration, Econumo über https bereitzustellen.",
+      "menu_item": "{name}",
+      "title": "{name}",
+      "intro": "Richten Sie die Synchronisierung über {name} Bridge ein. Ihre {name}-Zugangsdaten werden auf diesem Gerät mit einer Passphrase verschlüsselt, die nur Sie kennen; der Server speichert sie verschlüsselt.",
+      "disclaimer": "Econumo steht in keiner Verbindung zu {name}. {name} Bridge ist ein Dienst eines Drittanbieters mit eigenen Bedingungen; Sie nutzen ihn auf eigenes Risiko.",
+      "insecure": "{name} setzt voraus, dass Econumo über https (oder auf localhost) geöffnet wird: Der Browser verschlüsselt Ihre {name}-Zugangsdaten nur auf einer sicheren Seite. Bitten Sie Ihre Administration, Econumo über https bereitzustellen.",
       "disconnect": "Trennen",
-      "disconnect_full": "SimpleFIN trennen",
+      "disconnect_full": "{name} trennen",
       "disconnect_modal": {
-        "title": "SimpleFIN trennen?",
-        "question": "Die SimpleFIN-Verbindung wird aus Econumo entfernt. Bereits importierte Transaktionen bleiben erhalten."
+        "title": "{name} trennen?",
+        "question": "Die {name}-Verbindung wird aus Econumo entfernt. Bereits importierte Transaktionen bleiben erhalten."
       },
       "connect": {
-        "reconnect_intro": "Fügen Sie ein neues Setup-Token von SimpleFIN Bridge ein. Die vorherige Verbindung wird ersetzt; Ihre Kontozuordnungen bleiben erhalten.",
+        "reconnect_intro": "Fügen Sie ein neues Setup-Token von {name} Bridge ein. Die vorherige Verbindung wird ersetzt; Ihre Kontozuordnungen bleiben erhalten.",
         "token_label": "Setup-Token",
         "token_placeholder": "aHR0cHM6Ly9…",
         "token_help": "{bridge} → Neue Verbindung → Setup-Token kopieren. Ein Token kann nur einmal verwendet werden.",
+        "token_help_bridge": "Fügen Sie das Token ein, das in der Konfiguration von {name} Bridge festgelegt ist.",
         "forgot_passphrase": "Ich habe meine Passphrase vergessen, neue festlegen",
         "passphrase_new": "Passphrase",
         "passphrase_existing": "Ihre Passphrase",
@@ -1149,17 +1150,17 @@
         }
       },
       "unlock": {
-        "intro": "Geben Sie Ihre Passphrase ein, um SimpleFIN auf diesem Gerät zu nutzen.",
+        "intro": "Geben Sie Ihre Passphrase ein, um {name} auf diesem Gerät zu nutzen.",
         "passphrase": "Passphrase",
         "submit": "Entsperren",
         "reconnect": "Erneut verbinden",
         "wrong_passphrase": "Falsche Passphrase.",
         "forgot_help": "Vergessen? Verbinden Sie sich erneut mit einem neuen Setup-Token und einer neuen Passphrase.",
-        "stale_intro": "Ihre Passphrase wurde auf einem anderen Gerät geändert. Geben Sie die neue Passphrase ein, um SimpleFIN hier weiter zu nutzen."
+        "stale_intro": "Ihre Passphrase wurde auf einem anderen Gerät geändert. Geben Sie die neue Passphrase ein, um {name} hier weiter zu nutzen."
       },
       "accounts": {
         "header": "Konten",
-        "empty": "SimpleFIN hat noch keine Konten gemeldet.",
+        "empty": "{name} hat noch keine Konten gemeldet.",
         "needs_mapping": "Nicht zugeordnet",
         "state": {
           "ignored": "Ignoriert"

@@ -6,8 +6,11 @@ import { createMemoryRouter, RouterProvider } from 'react-router'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
 import { coreHandlers } from '@/test/fixtures'
-import { ImportRunPage } from './ImportRunPage'
-import { SimpleFINHistoryPage } from './SimpleFINHistoryPage'
+import { queryKeys } from '@/app/queryKeys'
+import { backendHost } from '@/lib/config'
+import type { ImportBridgeDto } from '@/api/dto/imports'
+import { SimpleFINRoute } from './PullProviderRoute'
+import { BridgeRoute } from './PullProviderRoute'
 
 vi.mock('@/hooks/useIsCompact', () => ({ useIsCompact: () => false }))
 
@@ -22,21 +25,39 @@ const links = [
   { id: 'l2', externalAccountId: 'ACT-CHK', externalTransactionId: 'chk-2', transactionId: '', status: 'linked', externalPayee: 'Payroll', externalAmount: '2500', externalCurrency: 'USD', externalPostedAt: '2026-09-05 09:00:00' },
   { id: 'l3', externalAccountId: 'ACT-SAV', externalTransactionId: 'sav-1', transactionId: '', status: 'queued', externalPayee: 'Transfer', externalAmount: '-100', externalCurrency: 'USD', externalPostedAt: '2026-09-04 09:00:00' },
 ]
+const monobank: ImportBridgeDto = { provider: 'bridge:monobank', name: 'Monobank' }
+const citybank: ImportBridgeDto = { provider: 'bridge:citybank', name: 'Citybank' }
+const LONG_AGO = Date.now() - 60 * 60_000
 
-function renderAt(path: string) {
+function renderAt(path: string, opts: { runProvider?: string; bridges?: ImportBridgeDto[]; restored?: ImportBridgeDto[]; bridgeListFails?: boolean } = {}) {
+  const item = { ...run, provider: opts.runProvider ?? 'simplefin' }
   server.use(
-    ...coreHandlers({ importRuns: [run], importSources: [bank] }),
+    ...coreHandlers({ importRuns: [item], importSources: [bank, { ...bank, id: 'sm', provider: 'bridge:monobank', name: 'Monobank' }], importBridges: opts.bridges ?? [] }),
     http.get('*/api/v1/import/get-run', ({ request }) =>
       new URL(request.url).searchParams.get('id') === 'r1'
-        ? HttpResponse.json({ success: true, message: '', data: { item: run, links } })
+        ? HttpResponse.json({ success: true, message: '', data: { item, links } })
         : HttpResponse.json({ success: false, message: 'Run not found', code: 400, errors: {} }, { status: 400 })),
   )
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  if (opts.bridgeListFails) {
+    server.use(http.get('*/api/v1/import/get-bridge-list', () => HttpResponse.json({ success: false, message: 'Bridges are down', code: 0, errors: {} }, { status: 500 })))
+  }
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0 } } })
+  if (opts.restored) {
+    queryClient.setQueryData(queryKeys.importBridges(backendHost()), opts.restored, { updatedAt: LONG_AGO })
+  }
   const router = createMemoryRouter(
-    [{ path: '/settings/simplefin/history', element: <SimpleFINHistoryPage /> }, { path: '/settings/simplefin/history/:id', element: <ImportRunPage /> }],
+    [
+      { path: '/settings', element: <div>SETTINGS PAGE</div> },
+      { path: '/settings/apple-wallet', element: <div>WALLET PAGE</div> },
+      { path: '/settings/simplefin/history', element: <SimpleFINRoute screen="history" /> },
+      { path: '/settings/simplefin/history/:id', element: <SimpleFINRoute screen="run" /> },
+      { path: '/settings/bridges/:bridge/history', element: <BridgeRoute screen="history" /> },
+      { path: '/settings/bridges/:bridge/history/:id', element: <BridgeRoute screen="run" /> },
+    ],
     { initialEntries: [path] },
   )
   render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>)
+  return router
 }
 
 beforeEach(() => {
@@ -124,4 +145,68 @@ it('offline with nothing loaded on this device, the SimpleFIN history says so in
   onTestFinished(() => onlineManager.setOnline(true))
   renderAt('/settings/simplefin/history')
   expect(await screen.findByTestId('offline-unavailable')).toHaveTextContent('Not available offline')
+})
+
+describe('a run opened under the wrong provider redirects to its own page', () => {
+  it('a bridge run under the SimpleFIN URL goes to its bridge', async () => {
+    const router = renderAt('/settings/simplefin/history/r1', { runProvider: 'bridge:monobank', bridges: [monobank] })
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/bridges/monobank/history/r1'))
+    expect(await screen.findByText('Blue Bottle')).toBeInTheDocument()
+  })
+
+  it('a SimpleFIN run under a bridge URL goes to SimpleFIN', async () => {
+    const router = renderAt('/settings/bridges/monobank/history/r1', { runProvider: 'simplefin', bridges: [monobank] })
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/simplefin/history/r1'))
+    expect(await screen.findByText('Blue Bottle')).toBeInTheDocument()
+  })
+
+  it('a SimpleFIN run goes to Settings while SimpleFIN is off', async () => {
+    window.econumoConfig = {}
+    const router = renderAt('/settings/bridges/monobank/history/r1', { runProvider: 'simplefin', bridges: [monobank] })
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings'))
+  })
+
+  it('an Apple Wallet run goes to Apple Wallet, or to Settings while Apple Wallet is off', async () => {
+    const router = renderAt('/settings/simplefin/history/r1', { runProvider: 'apple-wallet' })
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/apple-wallet'))
+    window.econumoConfig = { IMPORT_SIMPLEFIN: true, IMPORT_APPLE_WALLET: false }
+    const second = renderAt('/settings/simplefin/history/r1', { runProvider: 'apple-wallet' })
+    await waitFor(() => expect(second.state.location.pathname).toBe('/settings'))
+  })
+
+  it('a run of a bridge that a confirmed list lacks goes to Settings', async () => {
+    const router = renderAt('/settings/bridges/monobank/history/r1', { runProvider: 'bridge:citybank', bridges: [monobank] })
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings'))
+  })
+
+  it('a run of a bridge that a restored list lacks, with the refresh failed, shows the error with retry', async () => {
+    const router = renderAt('/settings/simplefin/history/r1', { runProvider: 'bridge:citybank', restored: [monobank], bridgeListFails: true })
+    expect(await screen.findByText('Bridges are down')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/settings/simplefin/history/r1')
+    server.use(http.get('*/api/v1/import/get-bridge-list', () => HttpResponse.json({ success: true, message: '', data: { items: [monobank, citybank] } })))
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/bridges/citybank/history/r1'))
+  })
+
+  it('with the bridge list failed and nothing held it does not redirect', async () => {
+    const router = renderAt('/settings/simplefin/history/r1', { runProvider: 'bridge:citybank', bridgeListFails: true })
+    expect(await screen.findByText('Bridges are down')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/settings/simplefin/history/r1')
+  })
+})
+
+it("breadcrumbs show the provider's name and lead to its pages", async () => {
+  renderAt('/settings/bridges/monobank/history/r1', { runProvider: 'bridge:monobank', bridges: [monobank] })
+  expect(await screen.findByText('Blue Bottle')).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Monobank' })).toHaveAttribute('href', '/settings/bridges/monobank')
+  expect(screen.getByRole('link', { name: 'Import history' })).toHaveAttribute('href', '/settings/bridges/monobank/history')
+  expect(document.body.textContent).not.toContain('SimpleFIN')
+})
+
+it('a bridge history lists its runs linking under the bridge', async () => {
+  renderAt('/settings/bridges/monobank/history', { runProvider: 'bridge:monobank', bridges: [monobank] })
+  expect(await screen.findByRole('link', { name: /Completed with errors/ })).toHaveAttribute('href', '/settings/bridges/monobank/history/r1')
+  expect(screen.getByRole('link', { name: 'Monobank' })).toHaveAttribute('href', '/settings/bridges/monobank')
 })

@@ -8,11 +8,10 @@ import { Textarea } from '@/components/ui/textarea'
 import { useOnline } from '@/hooks/useOnline'
 import { apiErrorMessage } from '@/lib/apiError'
 import { WrongPassphraseError, createKey, encryptCredential, unlockKey } from '@/lib/importCrypto'
-import { SIMPLEFIN_BRIDGE_URL } from './simplefinBridge'
+import type { ImportSourceDto } from '@/api/dto/imports'
+import type { PullProviderDescriptor } from './providers'
 import type { ImportKeyState } from './useImportKey'
 import { useClaimSetupToken, useCreateImportSource, useSetImportCredentialKey } from './queries'
-
-const SOURCE_NAME = 'SimpleFIN'
 
 // the form is itself a card, so its fields take the page background
 const onCard = 'bg-background'
@@ -21,11 +20,12 @@ const onCard = 'bg-background'
 // key — create one (first device), unlock the existing one, or, when the
 // passphrase is lost, replace it; (2) claim the setup token (the server
 // returns the access URL and forgets it); (3) encrypt the URL here and store
-// only the ciphertext. The access URL is held in component state and handed
-// to the parent — never persisted.
-export function SimpleFINConnect({ keyState, onConnected, onCancel, reconnect = false }: {
+// only the ciphertext. The parent gets the source the server saved, never the
+// access URL, which is not persisted.
+export function PullSourceConnect({ descriptor, keyState, onConnected, onCancel, reconnect = false }: {
+  descriptor: PullProviderDescriptor
   keyState: Exclude<ImportKeyState, { status: 'loading' }>
-  onConnected: (accessUrl: string) => void
+  onConnected: (source: ImportSourceDto) => void
   onCancel?: () => void
   reconnect?: boolean
 }) {
@@ -65,10 +65,10 @@ export function SimpleFINConnect({ keyState, onConnected, onCancel, reconnect = 
       } else if (keyState.status === 'locked') {
         await unlockKey(passphrase, keyState.wrapped)
       }
-      const accessUrl = await claim.mutateAsync({ setupToken: setupToken.trim(), provider: 'simplefin' })
+      const accessUrl = await claim.mutateAsync({ setupToken: setupToken.trim(), provider: descriptor.provider })
       const credentialCiphertext = await encryptCredential(accessUrl)
-      await create.mutateAsync({ provider: 'simplefin', name: SOURCE_NAME, credentialCiphertext })
-      onConnected(accessUrl)
+      const saved = await create.mutateAsync({ provider: descriptor.provider, name: descriptor.name, credentialCiphertext })
+      onConnected(saved)
     } catch (err) {
       setError(err instanceof WrongPassphraseError ? t('imports.simplefin.unlock.wrong_passphrase') : apiErrorMessage(err))
     } finally {
@@ -85,18 +85,22 @@ export function SimpleFINConnect({ keyState, onConnected, onCancel, reconnect = 
       }}
     >
       <div className="flex flex-col gap-2">
-        <p className="text-muted-foreground">{t(reconnect ? 'imports.simplefin.connect.reconnect_intro' : 'imports.simplefin.intro')}</p>
-        <p className="text-xs text-muted-foreground">{t('imports.simplefin.disclaimer')}</p>
+        <p className="text-muted-foreground">{t(reconnect ? 'imports.simplefin.connect.reconnect_intro' : 'imports.simplefin.intro', { name: descriptor.name })}</p>
+        <p className="text-xs text-muted-foreground">{t('imports.simplefin.disclaimer', { name: descriptor.name })}</p>
       </div>
       <div className="flex flex-col gap-1.5">
-        <CardField className={onCard} label={t('imports.simplefin.connect.token_label')} htmlFor="simplefin-token">
+        <CardField className={onCard} label={t('imports.simplefin.connect.token_label')} htmlFor="pull-token">
           <Textarea
-            id="simplefin-token" rows={3} value={setupToken} onChange={(e) => setSetupToken(e.target.value)}
+            id="pull-token" rows={3} value={setupToken} onChange={(e) => setSetupToken(e.target.value)}
             className={`${cardFieldControlClass} min-h-16 resize-none break-all`}
             placeholder={t('imports.simplefin.connect.token_placeholder')}
           />
         </CardField>
-        <TokenHelp text={t('imports.simplefin.connect.token_help', { bridge: '\u0000' })} />
+        {descriptor.site ? (
+          <TokenHelp site={descriptor.site} text={t('imports.simplefin.connect.token_help', { bridge: '\u0000' })} />
+        ) : (
+          <p className="px-1 text-xs text-muted-foreground">{t('imports.simplefin.connect.token_help_bridge', { name: descriptor.name })}</p>
+        )}
       </div>
       {keyState.status === 'locked' && !resetKey ? (
         <label className="flex items-center gap-2">
@@ -109,18 +113,18 @@ export function SimpleFINConnect({ keyState, onConnected, onCancel, reconnect = 
           <CardField
             className={onCard}
             label={t(needsNewKey ? 'imports.simplefin.connect.passphrase_new' : 'imports.simplefin.connect.passphrase_existing')}
-            htmlFor="simplefin-passphrase"
+            htmlFor="pull-passphrase"
           >
             <PasswordInput
-              id="simplefin-passphrase" value={passphrase} onChange={(e) => setPassphrase(e.target.value)}
+              id="pull-passphrase" value={passphrase} onChange={(e) => setPassphrase(e.target.value)}
               autoComplete="new-password" className={`${cardFieldControlClass} pr-8`}
             />
           </CardField>
           {needsNewKey ? (
             <>
-              <CardField className={onCard} label={t('imports.simplefin.connect.passphrase_confirm')} htmlFor="simplefin-passphrase-confirm">
+              <CardField className={onCard} label={t('imports.simplefin.connect.passphrase_confirm')} htmlFor="pull-passphrase-confirm">
                 <PasswordInput
-                  id="simplefin-passphrase-confirm" value={confirm} onChange={(e) => setConfirm(e.target.value)}
+                  id="pull-passphrase-confirm" value={confirm} onChange={(e) => setConfirm(e.target.value)}
                   autoComplete="new-password" className={`${cardFieldControlClass} pr-8`}
                 />
               </CardField>
@@ -141,12 +145,12 @@ export function SimpleFINConnect({ keyState, onConnected, onCancel, reconnect = 
 }
 
 // The catalogue holds {bridge} where the link goes, so every language places it itself.
-function TokenHelp({ text }: { text: string }) {
+function TokenHelp({ site, text }: { site: string; text: string }) {
   const [before, after = ''] = text.split('\u0000')
   return (
     <p className="px-1 text-xs text-muted-foreground">
       {before}
-      <a href={SIMPLEFIN_BRIDGE_URL} target="_blank" rel="noopener" className="text-econumo-link underline-offset-2 hover:underline">SimpleFIN Bridge</a>
+      <a href={site} target="_blank" rel="noopener" className="text-econumo-link underline-offset-2 hover:underline">SimpleFIN Bridge</a>
       {after}
     </p>
   )

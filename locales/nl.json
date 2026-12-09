@@ -1119,22 +1119,23 @@
       }
     },
     "simplefin": {
-      "menu_item": "SimpleFIN",
-      "title": "SimpleFIN",
-      "intro": "Stel synchronisatie in via SimpleFIN Bridge. Uw SimpleFIN-gegevens worden op dit apparaat versleuteld met een wachtwoordzin die alleen u kent; de server bewaart ze versleuteld.",
-      "disclaimer": "Econumo is niet verbonden aan SimpleFIN. SimpleFIN Bridge is een dienst van derden met eigen voorwaarden; u gebruikt deze op eigen risico.",
-      "insecure": "SimpleFIN vereist dat Econumo via https (of op localhost) wordt geopend: de browser versleutelt uw SimpleFIN-gegevens alleen op een beveiligde pagina. Vraag uw beheerder Econumo via https aan te bieden.",
+      "menu_item": "{name}",
+      "title": "{name}",
+      "intro": "Stel synchronisatie in via {name} Bridge. Uw {name}-gegevens worden op dit apparaat versleuteld met een wachtwoordzin die alleen u kent; de server bewaart ze versleuteld.",
+      "disclaimer": "Econumo is niet verbonden aan {name}. {name} Bridge is een dienst van derden met eigen voorwaarden; u gebruikt deze op eigen risico.",
+      "insecure": "{name} vereist dat Econumo via https (of op localhost) wordt geopend: de browser versleutelt uw {name}-gegevens alleen op een beveiligde pagina. Vraag uw beheerder Econumo via https aan te bieden.",
       "disconnect": "Loskoppelen",
-      "disconnect_full": "SimpleFIN loskoppelen",
+      "disconnect_full": "{name} loskoppelen",
       "disconnect_modal": {
-        "title": "SimpleFIN loskoppelen?",
-        "question": "De SimpleFIN-verbinding wordt uit Econumo verwijderd. Eerder geïmporteerde transacties blijven behouden."
+        "title": "{name} loskoppelen?",
+        "question": "De {name}-verbinding wordt uit Econumo verwijderd. Eerder geïmporteerde transacties blijven behouden."
       },
       "connect": {
-        "reconnect_intro": "Plak een nieuw installatietoken van SimpleFIN Bridge. De vorige verbinding wordt vervangen; uw rekeningkoppelingen blijven behouden.",
+        "reconnect_intro": "Plak een nieuw installatietoken van {name} Bridge. De vorige verbinding wordt vervangen; uw rekeningkoppelingen blijven behouden.",
         "token_label": "Installatietoken",
         "token_placeholder": "aHR0cHM6Ly9…",
         "token_help": "{bridge} → Nieuwe verbinding → kopieer het installatietoken. Een token kan één keer worden gebruikt.",
+        "token_help_bridge": "Plak het token dat in de configuratie van {name} Bridge is ingesteld.",
         "forgot_passphrase": "Ik ben mijn wachtwoordzin vergeten, nieuwe instellen",
         "passphrase_new": "Wachtwoordzin",
         "passphrase_existing": "Uw wachtwoordzin",
@@ -1149,17 +1150,17 @@
         }
       },
       "unlock": {
-        "intro": "Voer uw wachtwoordzin in om SimpleFIN op dit apparaat te gebruiken.",
+        "intro": "Voer uw wachtwoordzin in om {name} op dit apparaat te gebruiken.",
         "passphrase": "Wachtwoordzin",
         "submit": "Ontgrendelen",
         "reconnect": "Opnieuw verbinden",
         "wrong_passphrase": "Onjuiste wachtwoordzin.",
         "forgot_help": "Vergeten? Maak opnieuw verbinding met een nieuw installatietoken en een nieuwe wachtwoordzin.",
-        "stale_intro": "Uw wachtwoordzin is op een ander apparaat gewijzigd. Voer de nieuwe wachtwoordzin in om SimpleFIN hier te blijven gebruiken."
+        "stale_intro": "Uw wachtwoordzin is op een ander apparaat gewijzigd. Voer de nieuwe wachtwoordzin in om {name} hier te blijven gebruiken."
       },
       "accounts": {
         "header": "Rekeningen",
-        "empty": "SimpleFIN heeft nog geen rekeningen gemeld.",
+        "empty": "{name} heeft nog geen rekeningen gemeld.",
         "needs_mapping": "Niet gekoppeld",
         "state": {
           "ignored": "Genegeerd"

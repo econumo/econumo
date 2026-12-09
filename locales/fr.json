@@ -1119,22 +1119,23 @@
       }
     },
     "simplefin": {
-      "menu_item": "SimpleFIN",
-      "title": "SimpleFIN",
-      "intro": "Configurez la synchronisation via SimpleFIN Bridge. Vos identifiants SimpleFIN sont chiffrés sur cet appareil avec une phrase secrète que vous seul connaissez ; le serveur les stocke chiffrés.",
-      "disclaimer": "Econumo n’est pas affilié à SimpleFIN. SimpleFIN Bridge est un service tiers soumis à ses propres conditions ; vous l’utilisez à vos propres risques.",
-      "insecure": "SimpleFIN nécessite qu’Econumo soit ouvert en https (ou sur localhost) : le navigateur ne chiffre vos identifiants SimpleFIN que sur une page sécurisée. Demandez à votre administrateur de servir Econumo en https.",
+      "menu_item": "{name}",
+      "title": "{name}",
+      "intro": "Configurez la synchronisation via {name} Bridge. Vos identifiants {name} sont chiffrés sur cet appareil avec une phrase secrète que vous seul connaissez ; le serveur les stocke chiffrés.",
+      "disclaimer": "Econumo n’est pas affilié à {name}. {name} Bridge est un service tiers soumis à ses propres conditions ; vous l’utilisez à vos propres risques.",
+      "insecure": "{name} nécessite qu’Econumo soit ouvert en https (ou sur localhost) : le navigateur ne chiffre vos identifiants {name} que sur une page sécurisée. Demandez à votre administrateur de servir Econumo en https.",
       "disconnect": "Déconnecter",
-      "disconnect_full": "Déconnecter SimpleFIN",
+      "disconnect_full": "Déconnecter {name}",
       "disconnect_modal": {
-        "title": "Déconnecter SimpleFIN ?",
-        "question": "La connexion SimpleFIN sera supprimée d’Econumo. Les transactions déjà importées seront conservées."
+        "title": "Déconnecter {name} ?",
+        "question": "La connexion {name} sera supprimée d’Econumo. Les transactions déjà importées seront conservées."
       },
       "connect": {
-        "reconnect_intro": "Collez un nouveau jeton de configuration de SimpleFIN Bridge. La connexion précédente sera remplacée ; vos associations de comptes sont conservées.",
+        "reconnect_intro": "Collez un nouveau jeton de configuration de {name} Bridge. La connexion précédente sera remplacée ; vos associations de comptes sont conservées.",
         "token_label": "Jeton de configuration",
         "token_placeholder": "aHR0cHM6Ly9…",
         "token_help": "{bridge} → Nouvelle connexion → copiez le jeton de configuration. Un jeton ne peut être utilisé qu’une fois.",
+        "token_help_bridge": "Collez le jeton défini dans la configuration de {name} Bridge.",
         "forgot_passphrase": "J’ai oublié ma phrase secrète, en définir une nouvelle",
         "passphrase_new": "Phrase secrète",
         "passphrase_existing": "Votre phrase secrète",
@@ -1149,17 +1150,17 @@
         }
       },
       "unlock": {
-        "intro": "Saisissez votre phrase secrète pour utiliser SimpleFIN sur cet appareil.",
+        "intro": "Saisissez votre phrase secrète pour utiliser {name} sur cet appareil.",
         "passphrase": "Phrase secrète",
         "submit": "Déverrouiller",
         "reconnect": "Se reconnecter",
         "wrong_passphrase": "Phrase secrète incorrecte.",
         "forgot_help": "Oubliée ? Reconnectez-vous avec un nouveau jeton de configuration et une nouvelle phrase secrète.",
-        "stale_intro": "Votre phrase secrète a été modifiée sur un autre appareil. Saisissez la nouvelle phrase secrète pour continuer à utiliser SimpleFIN ici."
+        "stale_intro": "Votre phrase secrète a été modifiée sur un autre appareil. Saisissez la nouvelle phrase secrète pour continuer à utiliser {name} ici."
       },
       "accounts": {
         "header": "Comptes",
-        "empty": "SimpleFIN n’a encore signalé aucun compte.",
+        "empty": "{name} n’a encore signalé aucun compte.",
         "needs_mapping": "Non associés",
         "state": {
           "ignored": "Ignoré"

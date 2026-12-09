@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { queryKeys } from '@/app/queryKeys'
@@ -9,7 +9,8 @@ import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
 import { coreHandlers } from '@/test/fixtures'
 import { createKey, encryptCredential } from '@/lib/importCrypto'
-import { SimpleFINPage } from './SimpleFINPage'
+import { bridgeDescriptor, simplefinDescriptor, type PullProviderDescriptor } from './providers'
+import { PullSourcePage } from './PullSourcePage'
 
 vi.mock('@/hooks/useIsCompact', () => ({ useIsCompact: () => false }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
@@ -25,11 +26,29 @@ const run = (over: Record<string, unknown> = {}) => ({
   errors: [], startedAt: '2026-09-07 10:00:00', finishedAt: '2026-09-07 10:00:02', ...over,
 })
 
-function renderPage(data: Record<string, unknown>) {
+const monobank = bridgeDescriptor({ provider: 'bridge:monobank', name: 'Monobank' })
+const citybank = bridgeDescriptor({ provider: 'bridge:citybank', name: 'Citybank' })
+
+function renderPage(data: Record<string, unknown>, descriptor: PullProviderDescriptor = simplefinDescriptor) {
   server.use(...coreHandlers(data))
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
-  const router = createMemoryRouter([{ path: '/settings/simplefin', element: <SimpleFINPage /> }], { initialEntries: ['/settings/simplefin'] })
+  const router = createMemoryRouter([{ path: descriptor.page, element: <PullSourcePage descriptor={descriptor} /> }], { initialEntries: [descriptor.page] })
   render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>)
+}
+
+// a {name} the call site forgot to fill renders literally
+function expectNoPlaceholder() {
+  expect(document.body.textContent).not.toContain('{name}')
+}
+
+function listByAccessUrl(names: Record<string, string>) {
+  return http.post('*/api/v1/import/list-external-accounts', async ({ request }) => {
+    const { accessUrl } = (await request.json()) as { accessUrl: string }
+    const name = names[accessUrl]
+    return HttpResponse.json({ success: true, message: '', data: { items: name ? [
+      { externalAccountId: `ACT-${name}`, externalName: name, externalCurrency: 'USD', balance: '1', orgName: 'Bank', state: 'unmapped', accountId: '' },
+    ] : [] } })
+  })
 }
 
 beforeEach(() => {
@@ -83,6 +102,9 @@ it('the setup token help links to SimpleFIN Bridge in a new tab', async () => {
   expect(link).toHaveAttribute('href', 'https://bridge.simplefin.org/')
   expect(link).toHaveAttribute('target', '_blank')
   expect(link.parentElement).toHaveTextContent('SimpleFIN Bridge → New connection → copy the setup token. A token can be used once.')
+  expect(screen.getByText(/^Set up syncing through SimpleFIN Bridge\. Your SimpleFIN credentials/)).toBeInTheDocument()
+  expect(screen.getAllByText(/^Econumo is not affiliated with SimpleFIN\./)).toHaveLength(1)
+  expectNoPlaceholder()
 })
 
 it('locked device: wrong passphrase is rejected, right one unlocks and lists bridge accounts', async () => {
@@ -102,6 +124,8 @@ it('locked device: wrong passphrase is rejected, right one unlocks and lists bri
   await user.type(await screen.findByLabelText('Passphrase'), 'nope')
   await user.click(screen.getByRole('button', { name: 'Unlock' }))
   expect(await screen.findByRole('alert', {}, { timeout: 15_000 })).toHaveTextContent('Wrong passphrase.')
+  expect(screen.getByText('Enter your passphrase to use SimpleFIN on this device.')).toBeInTheDocument()
+  expectNoPlaceholder()
   await user.clear(screen.getByLabelText('Passphrase'))
   await user.type(screen.getByLabelText('Passphrase'), 'pw')
   await user.click(screen.getByRole('button', { name: 'Unlock' }))
@@ -119,7 +143,8 @@ it('stale device: a key reset elsewhere asks for the new passphrase instead of a
   globalThis.indexedDB = thisDevice
   resetDbForTests()
   renderPage({ importSources: [source({ credentialCiphertext: ciphertext })], importCredentialKey: { ...replacement, updatedAt: '2026-09-08 10:00:00' } })
-  expect(await screen.findByText(/passphrase was changed on another device/)).toBeInTheDocument()
+  expect(await screen.findByText('Your passphrase was changed on another device. Enter the new passphrase to keep using SimpleFIN here.')).toBeInTheDocument()
+  expectNoPlaceholder()
   expect(screen.queryByPlaceholderText('aHR0cHM6Ly9…')).not.toBeInTheDocument()
   const user = userEvent.setup()
   await user.type(screen.getByLabelText('Passphrase'), 'new')
@@ -207,11 +232,16 @@ it('connected page: Reconnect can be cancelled, Disconnect asks first and a refu
   const user = userEvent.setup()
   await user.click(await screen.findByRole('button', { name: 'Reconnect' }))
   expect(screen.getByLabelText('Setup token')).toBeInTheDocument()
+  expect(screen.getByText(/^Paste a new setup token from SimpleFIN Bridge\./)).toBeInTheDocument()
+  expectNoPlaceholder()
   await user.click(screen.getByRole('button', { name: 'Cancel' }))
   expect(await screen.findByRole('button', { name: 'Sync now' })).toBeInTheDocument()
 
   await user.click(screen.getByRole('button', { name: 'Disconnect SimpleFIN' }))
   expect(screen.getByText('Disconnect SimpleFIN?')).toBeInTheDocument()
+  expect(screen.getByText(/^The SimpleFIN connection will be removed from Econumo\./)).toBeInTheDocument()
+  expect(screen.getByText('SimpleFIN has not reported any accounts yet.')).toBeInTheDocument()
+  expectNoPlaceholder()
   expect(deleted).toBe(0)
   await user.click(screen.getByRole('button', { name: 'Disconnect' }))
   await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Source not found'))
@@ -222,9 +252,177 @@ it('on a plain-http page it explains that SimpleFIN needs https instead of showi
   Object.defineProperty(window, 'isSecureContext', { value: false, configurable: true })
   onTestFinished(() => { Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true }) })
   renderPage({ importSources: [], importCredentialKey: null, importRuns: [] })
-  expect(await screen.findByRole('alert')).toHaveTextContent(/needs Econumo opened over https/)
+  expect(await screen.findByRole('alert')).toHaveTextContent('SimpleFIN needs Econumo opened over https (or on localhost): the browser only encrypts your SimpleFIN credentials on a secure page.')
+  expect(screen.getByRole('heading', { name: 'SimpleFIN' })).toBeInTheDocument()
+  expectNoPlaceholder()
   expect(screen.queryByLabelText('Setup token')).not.toBeInTheDocument()
 })
+
+it('a SimpleFIN source keeps its stored name in the heading', async () => {
+  const wrapped = await createKey('pw')
+  const ciphertext = await encryptCredential(ACCESS_URL)
+  server.use(listByAccessUrl({}))
+  renderPage({ importSources: [source({ name: 'Bank 2', credentialCiphertext: ciphertext })], importCredentialKey: { ...wrapped, updatedAt: '2026-09-07 10:00:00' } })
+  expect(await screen.findByRole('heading', { level: 2, name: 'Bank 2' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { level: 1, name: 'SimpleFIN' })).toBeInTheDocument()
+})
+
+it('a bridge source is headed by the bridge name it has now', async () => {
+  const wrapped = await createKey('pw')
+  const ciphertext = await encryptCredential(ACCESS_URL)
+  server.use(listByAccessUrl({}))
+  renderPage({
+    importSources: [source({ id: 'sm', provider: 'bridge:monobank', name: 'Mono old', credentialCiphertext: ciphertext })],
+    importCredentialKey: { ...wrapped, updatedAt: '2026-09-07 10:00:00' },
+  }, monobank)
+  expect(await screen.findByRole('heading', { level: 2, name: 'Monobank' })).toBeInTheDocument()
+  expect(screen.queryByText('Mono old')).toBeNull()
+})
+
+it("a bridge page shows the bridge's name in every text and the bridge token help", async () => {
+  Object.defineProperty(window, 'isSecureContext', { value: false, configurable: true })
+  onTestFinished(() => { Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true }) })
+  renderPage({ importSources: [], importCredentialKey: null, importRuns: [] }, monobank)
+  expect(await screen.findByRole('alert')).toHaveTextContent('Monobank needs Econumo opened over https (or on localhost): the browser only encrypts your Monobank credentials on a secure page.')
+  expectNoPlaceholder()
+  cleanup()
+  Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true })
+
+  renderPage({ importSources: [] }, monobank)
+  expect(await screen.findByLabelText('Setup token')).toBeInTheDocument()
+  expect(screen.getByRole('heading', { level: 1, name: 'Monobank' })).toBeInTheDocument()
+  expect(screen.getByText(/^Set up syncing through Monobank Bridge\. Your Monobank credentials/)).toBeInTheDocument()
+  expect(screen.getByText("Paste the token set in Monobank Bridge's configuration.")).toBeInTheDocument()
+  expect(screen.getByText(/^Econumo is not affiliated with Monobank\. Monobank Bridge is a third-party service/)).toBeInTheDocument()
+  expect(screen.queryAllByRole('link').filter((a) => a.getAttribute('href')?.includes('bridge.simplefin.org'))).toEqual([])
+  expect(document.body.textContent).not.toContain('SimpleFIN')
+  expectNoPlaceholder()
+  cleanup()
+
+  const wrapped = await createKey('pw')
+  const ciphertext = await encryptCredential(ACCESS_URL)
+  server.use(listByAccessUrl({}))
+  const connected = { importSources: [source({ id: 'sm', provider: 'bridge:monobank', name: 'Monobank', credentialCiphertext: ciphertext })], importCredentialKey: { ...wrapped, updatedAt: '2026-09-07 10:00:00' }, importRuns: [] }
+  renderPage(connected, monobank)
+  const user = userEvent.setup()
+  expect(await screen.findByText('Monobank has not reported any accounts yet.')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Disconnect Monobank' }))
+  expect(screen.getByText('Disconnect Monobank?')).toBeInTheDocument()
+  expect(screen.getByText(/^The Monobank connection will be removed from Econumo\./)).toBeInTheDocument()
+  expectNoPlaceholder()
+  await user.click(screen.getByRole('button', { name: 'Cancel' }))
+  await user.click(screen.getByRole('button', { name: 'Reconnect' }))
+  expect(screen.getByText(/^Paste a new setup token from Monobank Bridge\./)).toBeInTheDocument()
+  expect(document.body.textContent).not.toContain('SimpleFIN')
+  expectNoPlaceholder()
+  cleanup()
+
+  globalThis.indexedDB = new IDBFactory()
+  resetDbForTests()
+  renderPage(connected, monobank)
+  expect(await screen.findByText('Enter your passphrase to use Monobank on this device.')).toBeInTheDocument()
+  expectNoPlaceholder()
+}, 30_000)
+
+it('a bridge connect claims and saves under its own provider', async () => {
+  const SAVED_URL = 'https://u:p@mono-bridge.example/simplefin'
+  const posted: Record<string, unknown> = {}
+  server.use(
+    http.post('*/api/v1/import/set-credential-key', async ({ request }) => {
+      posted.key = await request.json()
+      return HttpResponse.json({ success: true, message: '', data: { ...(posted.key as object), updatedAt: '2026-09-07 10:00:00' } })
+    }),
+    http.post('*/api/v1/import/claim-setup-token', async ({ request }) => {
+      posted.claim = await request.json()
+      return HttpResponse.json({ success: true, message: '', data: { accessUrl: ACCESS_URL } })
+    }),
+    // what the server acknowledged, not what the form posted, is where the page reads the URL from
+    http.post('*/api/v1/import/create-source', async ({ request }) => {
+      posted.source = await request.json()
+      const saved = await encryptCredential(SAVED_URL)
+      return HttpResponse.json({ success: true, message: '', data: { item: source({ id: 'sm', provider: 'bridge:monobank', name: 'Monobank', credentialCiphertext: saved }) } })
+    }),
+    http.post('*/api/v1/import/list-external-accounts', async ({ request }) => {
+      posted.list = await request.json()
+      return HttpResponse.json({ success: true, message: '', data: { items: [] } })
+    }),
+  )
+  renderPage({ importSources: [] }, monobank)
+  const user = userEvent.setup()
+  await user.type(await screen.findByLabelText('Setup token'), 'tok-1')
+  await user.type(screen.getByLabelText('Passphrase'), 'correct horse')
+  await user.type(screen.getByLabelText('Repeat passphrase'), 'correct horse')
+  await user.click(screen.getByRole('button', { name: 'Connect' }))
+  await waitFor(() => expect(posted.list).toBeDefined(), { timeout: 15_000 })
+  expect(posted.claim).toEqual({ setupToken: 'tok-1', provider: 'bridge:monobank' })
+  const src = posted.source as Record<string, string>
+  expect(src.provider).toBe('bridge:monobank')
+  expect(src.name).toBe('Monobank')
+  expect(posted.list).toEqual({ sourceId: 'sm', accessUrl: SAVED_URL })
+}, 20_000)
+
+it('one unlock serves SimpleFIN and two bridges', async () => {
+  const urls = { s: 'https://u:p@s.example/simplefin', m: 'https://u:p@m.example/simplefin', c: 'https://u:p@c.example/simplefin' }
+  const wrapped = await createKey('pw')
+  const sources = [
+    source({ credentialCiphertext: await encryptCredential(urls.s) }),
+    source({ id: 'sm', provider: 'bridge:monobank', name: 'Monobank', credentialCiphertext: await encryptCredential(urls.m) }),
+    source({ id: 'sc', provider: 'bridge:citybank', name: 'Citybank', credentialCiphertext: await encryptCredential(urls.c) }),
+  ]
+  globalThis.indexedDB = new IDBFactory()
+  resetDbForTests()
+  server.use(listByAccessUrl({ [urls.s]: 'Simple Checking', [urls.m]: 'Mono Checking', [urls.c]: 'City Checking' }))
+  const data = { importSources: sources, importCredentialKey: { ...wrapped, updatedAt: '2026-09-07 10:00:00' }, importRuns: [] }
+  renderPage(data)
+  const user = userEvent.setup()
+  await user.type(await screen.findByLabelText('Passphrase'), 'pw')
+  await user.click(screen.getByRole('button', { name: 'Unlock' }))
+  expect(await screen.findByText('Simple Checking', {}, { timeout: 15_000 })).toBeInTheDocument()
+  cleanup()
+
+  renderPage(data, monobank)
+  expect(await screen.findByText('Mono Checking', {}, { timeout: 15_000 })).toBeInTheDocument()
+  expect(screen.queryByLabelText('Passphrase')).toBeNull()
+  expect(screen.queryByText('Simple Checking')).toBeNull()
+  cleanup()
+
+  renderPage(data, citybank)
+  expect(await screen.findByText('City Checking', {}, { timeout: 15_000 })).toBeInTheDocument()
+  expect(screen.queryByLabelText('Passphrase')).toBeNull()
+}, 40_000)
+
+it('a bridge named SimpleFIN keeps its own page and source', async () => {
+  const lookalike = bridgeDescriptor({ provider: 'bridge:simplefin', name: 'SimpleFIN' })
+  const wrapped = await createKey('pw')
+  const ciphertext = await encryptCredential(ACCESS_URL)
+  const synced: string[] = []
+  server.use(
+    listByAccessUrl({}),
+    http.post('*/api/v1/import/sync-source', async ({ request }) => {
+      synced.push(((await request.json()) as { sourceId: string }).sourceId)
+      return HttpResponse.json({ success: true, message: '', data: { run: run(), accounts: [] } })
+    }),
+  )
+  const data = {
+    importSources: [
+      source({ credentialCiphertext: ciphertext, lastSyncedAt: '2026-09-05 08:00:00' }),
+      source({ id: 's3', provider: 'bridge:simplefin', name: 'SimpleFIN', credentialCiphertext: ciphertext, lastSyncedAt: '2026-09-06 08:00:00' }),
+    ],
+    importCredentialKey: { ...wrapped, updatedAt: '2026-09-07 10:00:00' },
+    importRuns: [],
+  }
+  const user = userEvent.setup()
+  for (const [descriptor, lastSynced, id] of [[simplefinDescriptor, '2026-09-05', 's2'], [lookalike, '2026-09-06', 's3']] as const) {
+    renderPage(data, descriptor)
+    expect(await screen.findByText(`Last synced ${lastSynced} 08:00:00`)).toBeInTheDocument()
+    const syncButton = screen.getByRole('button', { name: 'Sync now' })
+    await waitFor(() => expect(syncButton).toBeEnabled())
+    await user.click(syncButton)
+    await waitFor(() => expect(synced.at(-1)).toBe(id))
+    cleanup()
+  }
+  expect(synced).toEqual(['s2', 's3'])
+}, 20_000)
 
 describe('offline', () => {
   function renderCached(seed: (qc: QueryClient) => void) {
@@ -232,7 +430,7 @@ describe('offline', () => {
     onTestFinished(() => onlineManager.setOnline(true))
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
     seed(queryClient)
-    const router = createMemoryRouter([{ path: '/settings/simplefin', element: <SimpleFINPage /> }], { initialEntries: ['/settings/simplefin'] })
+    const router = createMemoryRouter([{ path: '/settings/simplefin', element: <PullSourcePage descriptor={simplefinDescriptor} /> }], { initialEntries: ['/settings/simplefin'] })
     render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>)
   }
 

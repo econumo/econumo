@@ -1119,22 +1119,23 @@
       }
     },
     "simplefin": {
-      "menu_item": "SimpleFIN",
-      "title": "SimpleFIN",
-      "intro": "Set up syncing through SimpleFIN Bridge. Your SimpleFIN credentials are encrypted on this device with a passphrase only you know; the server stores them encrypted.",
-      "disclaimer": "Econumo is not affiliated with SimpleFIN. SimpleFIN Bridge is a third-party service with its own terms; you use it at your own risk.",
-      "insecure": "SimpleFIN needs Econumo opened over https (or on localhost): the browser only encrypts your SimpleFIN credentials on a secure page. Ask your administrator to serve Econumo over https.",
+      "menu_item": "{name}",
+      "title": "{name}",
+      "intro": "Set up syncing through {name} Bridge. Your {name} credentials are encrypted on this device with a passphrase only you know; the server stores them encrypted.",
+      "disclaimer": "Econumo is not affiliated with {name}. {name} Bridge is a third-party service with its own terms; you use it at your own risk.",
+      "insecure": "{name} needs Econumo opened over https (or on localhost): the browser only encrypts your {name} credentials on a secure page. Ask your administrator to serve Econumo over https.",
       "disconnect": "Disconnect",
-      "disconnect_full": "Disconnect SimpleFIN",
+      "disconnect_full": "Disconnect {name}",
       "disconnect_modal": {
-        "title": "Disconnect SimpleFIN?",
-        "question": "The SimpleFIN connection will be removed from Econumo. Previously imported transactions will remain."
+        "title": "Disconnect {name}?",
+        "question": "The {name} connection will be removed from Econumo. Previously imported transactions will remain."
       },
       "connect": {
-        "reconnect_intro": "Paste a new setup token from SimpleFIN Bridge. The previous connection will be replaced; your account mappings are kept.",
+        "reconnect_intro": "Paste a new setup token from {name} Bridge. The previous connection will be replaced; your account mappings are kept.",
         "token_label": "Setup token",
         "token_placeholder": "aHR0cHM6Ly9…",
         "token_help": "{bridge} → New connection → copy the setup token. A token can be used once.",
+        "token_help_bridge": "Paste the token set in {name} Bridge's configuration.",
         "forgot_passphrase": "I forgot my passphrase, set a new one",
         "passphrase_new": "Passphrase",
         "passphrase_existing": "Your passphrase",
@@ -1149,17 +1150,17 @@
         }
       },
       "unlock": {
-        "intro": "Enter your passphrase to use SimpleFIN on this device.",
+        "intro": "Enter your passphrase to use {name} on this device.",
         "passphrase": "Passphrase",
         "submit": "Unlock",
         "reconnect": "Reconnect",
         "wrong_passphrase": "Wrong passphrase.",
         "forgot_help": "Forgot it? Reconnect with a new setup token and a new passphrase.",
-        "stale_intro": "Your passphrase was changed on another device. Enter the new passphrase to keep using SimpleFIN here."
+        "stale_intro": "Your passphrase was changed on another device. Enter the new passphrase to keep using {name} here."
       },
       "accounts": {
         "header": "Accounts",
-        "empty": "SimpleFIN has not reported any accounts yet.",
+        "empty": "{name} has not reported any accounts yet.",
         "needs_mapping": "Needs mapping",
         "state": {
           "ignored": "Ignored"

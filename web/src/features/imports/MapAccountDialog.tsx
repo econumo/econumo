@@ -11,12 +11,13 @@ import { useUserData } from '@/features/user/queries'
 import { apiErrorMessage } from '@/lib/apiError'
 import { EntitySelect } from '@/features/transactions/EntitySelect'
 import { SelectCard } from '@/features/transactions/SelectCard'
+import { isPullProvider } from './providers'
 import { useLinkImportAccount } from './queries'
 
 export function MapAccountDialog({ sourceId, provider, card, onClose }: { sourceId: string; provider: ImportProvider | undefined; card: ImportCardDto | null; onClose: () => void }) {
   const { t } = useTranslation()
   const online = useOnline()
-  const ns = provider === 'simplefin' ? 'imports.simplefin.accounts' : 'imports.apple_wallet.cards'
+  const ns = isPullProvider(provider) ? 'imports.simplefin.accounts' : 'imports.apple_wallet.cards'
   const { data: accounts = [] } = useAccounts()
   const { data: user } = useUserData()
   const link = useLinkImportAccount()

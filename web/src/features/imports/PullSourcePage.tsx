@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight } from 'lucide-react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
-import type { ImportCardDto } from '@/api/dto/imports'
+import type { ImportCardDto, ImportSourceDto } from '@/api/dto/imports'
 import { queryKeys } from '@/app/queryKeys'
 import { RouterPage } from '@/app/router-pages'
 import { Button } from '@/components/ui/button'
@@ -19,8 +19,9 @@ import { TransactionDatePicker } from '@/features/transactions/TransactionDatePi
 import { decryptCredential } from '@/lib/importCrypto'
 import { ImportCards } from './ImportCards'
 import { ImportRunSummary } from './ImportRunSummary'
-import { SimpleFINConnect } from './SimpleFINConnect'
-import { SimpleFINUnlock } from './SimpleFINUnlock'
+import { isBridgeProvider, type PullProviderDescriptor } from './providers'
+import { PullSourceConnect } from './PullSourceConnect'
+import { PullSourceUnlock } from './PullSourceUnlock'
 import { syncStartDate } from './syncWindow'
 import { useImportKey } from './useImportKey'
 import { useDeleteImportSource, useExternalAccounts, useImportRuns, useImportSources, useSyncImportSource } from './queries'
@@ -28,22 +29,24 @@ import { useDeleteImportSource, useExternalAccounts, useImportRuns, useImportSou
 // The browser only offers WebCrypto (which encrypts the access URL) on a secure
 // page, so a plain-http instance gets an explanation instead of a form that
 // would fail on submit.
-export function SimpleFINPage() {
+export function PullSourcePage({ descriptor, notice }: { descriptor: PullProviderDescriptor; notice?: ReactNode }) {
   const { t } = useTranslation()
   if (!window.isSecureContext) {
     return (
-      <SettingsShell title={t('imports.simplefin.title')} backTo={RouterPage.SETTINGS}>
+      <SettingsShell title={t('imports.simplefin.title', { name: descriptor.name })} backTo={RouterPage.SETTINGS}>
         <div className="mx-auto flex w-full max-w-xl flex-col gap-2">
-          <p role="alert" className="rounded-lg bg-econumo-card px-4 py-3.5 text-sm text-muted-foreground">{t('imports.simplefin.insecure')}</p>
+          {notice}
+          <p role="alert" className="rounded-lg bg-econumo-card px-4 py-3.5 text-sm text-muted-foreground">{t('imports.simplefin.insecure', { name: descriptor.name })}</p>
         </div>
       </SettingsShell>
     )
   }
-  return <SimpleFINSettings />
+  return <PullSourceSettings descriptor={descriptor} notice={notice} />
 }
 
-function SimpleFINSettings() {
+function PullSourceSettings({ descriptor, notice }: { descriptor: PullProviderDescriptor; notice?: ReactNode }) {
   const { t } = useTranslation()
+  const name = descriptor.name
   const online = useOnline()
   const queryClient = useQueryClient()
   const sourcesQuery = useImportSources()
@@ -51,7 +54,7 @@ function SimpleFINSettings() {
   const { state: keyState, refresh: refreshKey, remote: remoteKey } = useImportKey()
   // only network data counts: the local key read settles offline too
   const unavailableOffline = useUnavailableOffline(sourcesQuery, remoteKey)
-  const source = sources.find((s) => s.provider === 'simplefin') ?? null
+  const source = sources.find((s) => s.provider === descriptor.provider) ?? null
   const [accessUrl, setAccessUrl] = useState<string | null>(null)
   const [reconnecting, setReconnecting] = useState(false)
   // a reconnect forced by a credential this key cannot decrypt has nothing to go back to
@@ -119,17 +122,16 @@ function SimpleFINSettings() {
 
   // A reconnect can point at a different bridge account set, and the access
   // url is deliberately not part of the query key, so the cached list has to
-  // be dropped explicitly.
-  const onConnected = (url: string) => {
-    setAccessUrl(url)
+  // be dropped explicitly. The URL itself is decrypted again from what the
+  // server saved, the one place an access URL is ever taken from.
+  const onConnected = (saved: ImportSourceDto) => {
+    setAccessUrl(null)
     setReconnecting(false)
     setUserReconnect(false)
     // the source may have gone elsewhere (another tab); a new one starts from its own default
     setStartDate('')
     setEditingDate(false)
-    if (source) {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.importExternalAccounts(source.id) })
-    }
+    void queryClient.invalidateQueries({ queryKey: queryKeys.importExternalAccounts(saved.id) })
     refreshKey()
   }
 
@@ -142,24 +144,25 @@ function SimpleFINSettings() {
     }
     if (!source || reconnecting) {
       return (
-        <SimpleFINConnect
-          keyState={keyState} reconnect={reconnecting} onConnected={onConnected}
+        <PullSourceConnect
+          descriptor={descriptor} keyState={keyState} reconnect={reconnecting} onConnected={onConnected}
           onCancel={source && userReconnect ? () => { setReconnecting(false); setUserReconnect(false) } : undefined}
         />
       )
     }
     if (keyState.status === 'locked') {
-      return <SimpleFINUnlock wrapped={keyState.wrapped} stale={keyState.stale} onUnlocked={refreshKey} onReconnect={() => { setReconnecting(true); setUserReconnect(true) }} />
+      return <PullSourceUnlock descriptor={descriptor} wrapped={keyState.wrapped} stale={keyState.stale} onUnlocked={refreshKey} onReconnect={() => { setReconnecting(true); setUserReconnect(true) }} />
     }
     if (keyState.status === 'none') {
       // a source exists but its key was deleted server-side (never happens through the UI); reconnect
-      return <SimpleFINConnect keyState={keyState} reconnect onConnected={onConnected} />
+      return <PullSourceConnect descriptor={descriptor} keyState={keyState} reconnect onConnected={onConnected} />
     }
     return (
       <>
         <div className="rounded-lg bg-econumo-card px-4 py-3 text-sm">
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border pb-3">
-            <h2 className="font-medium">{source.name}</h2>
+            {/* a bridge goes by the name its operator gives it now; a SimpleFIN source keeps its own */}
+            <h2 className="font-medium">{isBridgeProvider(descriptor.provider) ? name : source.name}</h2>
             <span className="text-xs text-muted-foreground">
               {source.lastSyncedAt ? t('imports.simplefin.sync.last_synced', { date: formatDateTime(parseDateTime(source.lastSyncedAt)) }) : t('imports.simplefin.sync.never')}
             </span>
@@ -188,10 +191,10 @@ function SimpleFINSettings() {
             </Button>
           </div>
         </div>
-        {lastRun ? <ImportRunSummary run={lastRun} accountName={accountName} to={RouterPage.SETTINGS_SIMPLEFIN_RUN.replace(':id', lastRun.id)} /> : null}
+        {lastRun ? <ImportRunSummary run={lastRun} accountName={accountName} to={descriptor.run(lastRun.id)} /> : null}
         {lastRun ? (
           <Link
-            to={RouterPage.SETTINGS_SIMPLEFIN_HISTORY}
+            to={descriptor.history}
             className="flex items-center justify-between gap-2 rounded-lg bg-econumo-card px-4 py-3 text-sm hover:bg-econumo-hover"
           >
             <span>{t('imports.runs.history_link')}</span>
@@ -199,14 +202,14 @@ function SimpleFINSettings() {
           </Link>
         ) : null}
         {external.isError ? <p role="alert" className="px-1 text-sm text-destructive">{apiErrorMessage(external.error)}</p> : null}
-        <ImportCards source={source} cards={cards} variant="account" />
+        <ImportCards source={source} cards={cards} variant="account" providerName={name} />
         <div className="flex flex-wrap justify-center gap-2 pt-4">
           <Button type="button" variant="ghost" disabled={!online || disconnect.isPending} onClick={() => { setReconnecting(true); setUserReconnect(true) }}>{t('imports.simplefin.unlock.reconnect')}</Button>
           <Button type="button" variant="ghost" className="text-destructive hover:text-destructive" disabled={!online || sync.isPending || disconnect.isPending} onClick={() => setDisconnectOpen(true)}>
-            {t('imports.simplefin.disconnect_full')}
+            {t('imports.simplefin.disconnect_full', { name })}
           </Button>
         </div>
-        <p className="px-1 pt-2 text-center text-xs text-muted-foreground">{t('imports.simplefin.disclaimer')}</p>
+        <p className="px-1 pt-2 text-center text-xs text-muted-foreground">{t('imports.simplefin.disclaimer', { name })}</p>
         <ConfirmDialog
           open={disconnectOpen}
           onClose={() => setDisconnectOpen(false)}
@@ -226,8 +229,8 @@ function SimpleFINSettings() {
               onError: (err) => toast.error(apiErrorMessage(err)),
             })
           }}
-          title={t('imports.simplefin.disconnect_modal.title')}
-          question={t('imports.simplefin.disconnect_modal.question')}
+          title={t('imports.simplefin.disconnect_modal.title', { name })}
+          question={t('imports.simplefin.disconnect_modal.question', { name })}
           confirmLabel={t('imports.simplefin.disconnect')}
           confirmDisabled={disconnect.isPending}
           cancelLabel={t('common.button.cancel.label')}
@@ -238,8 +241,9 @@ function SimpleFINSettings() {
   }
 
   return (
-    <SettingsShell title={t('imports.simplefin.title')} backTo={RouterPage.SETTINGS}>
+    <SettingsShell title={t('imports.simplefin.title', { name })} backTo={RouterPage.SETTINGS}>
       <div className="mx-auto flex w-full max-w-xl flex-col gap-2">
+        {notice}
         {body()}
       </div>
     </SettingsShell>

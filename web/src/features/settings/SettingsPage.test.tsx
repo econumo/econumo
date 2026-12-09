@@ -7,6 +7,7 @@ import { createMemoryRouter, RouterProvider, useLocation } from 'react-router'
 import { server } from '@/test/msw'
 import { coreHandlers, fixtureAccounts, fixtureUser } from '@/test/fixtures'
 import { queryKeys } from '@/app/queryKeys'
+import { backendHost } from '@/lib/config'
 import { Toaster } from '@/components/ui/sonner'
 import { useTransactions } from '@/features/transactions/queries'
 import { resetRevisions } from '@/features/transactions/revisionTracking'
@@ -46,8 +47,9 @@ function mockViewport(compact: boolean) {
   }))
 }
 
-function renderPage(retry: boolean | number = false) {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry, retryDelay: 60_000 }, mutations: { retry: false } } })
+function renderPage(retry: boolean | number = false, { retryDelay = 60_000, seed }: { retryDelay?: number; seed?: (qc: QueryClient) => void } = {}) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry, retryDelay }, mutations: { retry: false } } })
+  seed?.(queryClient)
   const router = createMemoryRouter(
     [
       { path: '/settings', element: <><SettingsPage /><TransactionsMounted /><Toaster /></> },
@@ -567,5 +569,71 @@ describe('desktop mode', () => {
     await user.click(await screen.findByRole('button', { name: 'Log out' }))
     expect(await screen.findByText('LOGOUT ROUTE')).toBeInTheDocument()
     expect(screen.getByTestId('logout-state')).toBeEmptyDOMElement()
+  })
+})
+
+describe('bridges', () => {
+  const monobank = { provider: 'bridge:monobank', name: 'Monobank' }
+  const citybank = { provider: 'bridge:citybank', name: 'Citybank' }
+  const LONG_AGO = Date.now() - 60 * 60_000
+  const restore = (items: unknown[]) => (qc: QueryClient) => qc.setQueryData(queryKeys.importBridges(backendHost()), items, { updatedAt: LONG_AGO })
+  const failBridgeList = () =>
+    server.use(http.get('*/api/v1/import/get-bridge-list', () => HttpResponse.json({ success: false, message: 'Bridges are down', code: 0, errors: {} }, { status: 500 })))
+  const dataLinks = () => screen.getAllByRole('link').map((a) => a.getAttribute('href')).filter((h) => h === '/settings/simplefin' || h?.startsWith('/settings/bridges/') || h === '/settings/import-rules')
+
+  beforeEach(() => {
+    window.econumoConfig = { IMPORT_SIMPLEFIN: true }
+  })
+
+  it('lists one row per bridge under SimpleFIN, titled with its name', async () => {
+    server.use(...coreHandlers({ importBridges: [monobank, citybank] }))
+    renderPage()
+    expect(await screen.findByRole('link', { name: 'Monobank' })).toHaveAttribute('href', '/settings/bridges/monobank')
+    expect(screen.getByRole('link', { name: 'Citybank' })).toHaveAttribute('href', '/settings/bridges/citybank')
+    expect(dataLinks()).toEqual(['/settings/simplefin', '/settings/bridges/monobank', '/settings/bridges/citybank', '/settings/import-rules'])
+  })
+
+  it('a bridge named SimpleFIN gives two rows with different links', async () => {
+    server.use(...coreHandlers({ importBridges: [{ provider: 'bridge:simplefin', name: 'SimpleFIN' }] }))
+    renderPage()
+    await waitFor(() => expect(screen.getAllByRole('link', { name: 'SimpleFIN' })).toHaveLength(2))
+    expect(screen.getAllByRole('link', { name: 'SimpleFIN' }).map((a) => a.getAttribute('href'))).toEqual(['/settings/simplefin', '/settings/bridges/simplefin'])
+  })
+
+  it('no bridge rows with an empty list', async () => {
+    renderPage()
+    expect(await screen.findByRole('link', { name: 'SimpleFIN' })).toBeInTheDocument()
+    await waitFor(() => expect(dataLinks()).toEqual(['/settings/simplefin', '/settings/import-rules']))
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
+  })
+
+  it('a failed bridge list shows an error row with Retry, and Retry loads the rows', async () => {
+    failBridgeList()
+    renderPage(false, { retryDelay: 0 })
+    expect(await screen.findByText('Bridges are down')).toBeInTheDocument()
+    server.use(...coreHandlers({ importBridges: [monobank] }))
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(await screen.findByRole('link', { name: 'Monobank' })).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByText('Bridges are down')).toBeNull())
+  })
+
+  it('a restored empty list whose refresh fails still shows the error row with Retry', async () => {
+    failBridgeList()
+    renderPage(false, { retryDelay: 0, seed: restore([]) })
+    expect(await screen.findByText('Bridges are down')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+  })
+
+  it('restored rows stay next to the error row when the refresh fails', async () => {
+    failBridgeList()
+    renderPage(false, { retryDelay: 0, seed: restore([monobank]) })
+    expect(await screen.findByText('Bridges are down')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Monobank' })).toHaveAttribute('href', '/settings/bridges/monobank')
+  })
+
+  it('a restored row disappears after the server stops listing it', async () => {
+    renderPage(false, { seed: restore([monobank]) })
+    expect(screen.getByRole('link', { name: 'Monobank' })).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'Monobank' })).toBeNull())
   })
 })
