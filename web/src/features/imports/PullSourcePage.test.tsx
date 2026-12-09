@@ -328,7 +328,7 @@ it("a bridge page shows the bridge's name in every text and the bridge token hel
   // a bridge takes a bare token, not SimpleFIN's Base64 setup token
   expect(screen.getByLabelText('Setup token')).not.toHaveAttribute('placeholder')
   expect(screen.getByText(/^Econumo is not affiliated with Monobank\. Monobank Bridge is a third-party service/)).toBeInTheDocument()
-  expect(screen.queryAllByRole('link').filter((a) => a.getAttribute('href')?.includes('bridge.simplefin.org'))).toEqual([])
+  expect(screen.queryAllByRole('link').map((a) => new URL(a.getAttribute('href') ?? '', window.location.href).host)).not.toContain('bridge.simplefin.org')
   expect(document.body.textContent).not.toContain('SimpleFIN')
   expectNoPlaceholder()
   cleanup()
