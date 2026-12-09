@@ -89,31 +89,31 @@ afterEach(() => {
 it('headline: the latest total and its change over the chosen period', async () => {
   openNetWorth()
   await screen.findByRole('table')
-  expect(plain(headline().textContent)).toContain('6,200.00 $')
-  expect(plain(headline().textContent)).toContain('+3,100.00 $ in the last 3 years')
+  expect(plain(headline().textContent)).toContain('$6,200.00')
+  expect(plain(headline().textContent)).toContain('+$3,100.00 in the last 3 years')
 })
 
 it('my accounts: folders, debts included, all-zero accounts hidden', async () => {
   openNetWorth()
   await screen.findByRole('table')
-  expect(cells(await waitFor(() => rowNamed('Savings')))).toEqual(['Savings', '5,100.00 $', '6,200.00 $', '+1,100.00 $'])
-  expect(cells(rowNamed('General'))).toEqual(['General', '1,000.00 $', '2,000.00 $', '+1,000.00 $'])
-  expect(cells(rowNamed('No folder'))).toEqual(['No folder', '−3,000.00 $', '−2,000.00 $', '+1,000.00 $'])
+  expect(cells(await waitFor(() => rowNamed('Savings')))).toEqual(['Savings', '$5,100.00', '$6,200.00', '+$1,100.00'])
+  expect(cells(rowNamed('General'))).toEqual(['General', '$1,000.00', '$2,000.00', '+$1,000.00'])
+  expect(cells(rowNamed('No folder'))).toEqual(['No folder', '−$3,000.00', '−$2,000.00', '+$1,000.00'])
   expect(screen.queryByText('Empty wallet')).not.toBeInTheDocument()
 })
 
 it('the total row equals the sum of the groups', async () => {
   openNetWorth()
   await screen.findByRole('table')
-  expect(cells(rowNamed('Total'))).toEqual(['Total', '3,100.00 $', '6,200.00 $', '+3,100.00 $'])
+  expect(cells(rowNamed('Total'))).toEqual(['Total', '$3,100.00', '$6,200.00', '+$3,100.00'])
 })
 
 it('on a phone the table shows whole amounts in Now and Change; the headline keeps cents', async () => {
   setViewport(true)
   openNetWorth({}, report([acc('a1', 'Cash', ['1000.40', '1500', '27286.73'])]))
   await screen.findByRole('table')
-  expect(cells(rowNamed('Total'))).toEqual(['Total', '1,000 $', '27,287 $', '+26,287 $'])
-  expect(plain(headline().textContent)).toContain('27,286.73 $')
+  expect(cells(rowNamed('Total'))).toEqual(['Total', '$1,000', '$27,287', '+$26,287'])
+  expect(plain(headline().textContent)).toContain('$27,286.73')
 })
 
 it('All: the chart starts at the first month with transactions; the change still counts from zero', async () => {
@@ -121,8 +121,8 @@ it('All: the chart starts at the first month with transactions; the change still
   openNetWorth({ period: 'all' }, all)
   await screen.findByRole('table')
   expect(plain(headline().textContent)).toMatch(/^Q1 2026/)
-  expect(plain(headline().textContent)).toContain('+300.00 $ since the start')
-  expect(cells(rowNamed('Total'))).toEqual(['Total', '0.00 $', '300.00 $', '+300.00 $'])
+  expect(plain(headline().textContent)).toContain('+$300.00 since the start')
+  expect(cells(rowNamed('Total'))).toEqual(['Total', '$0.00', '$300.00', '+$300.00'])
   const axis = () => [...document.querySelectorAll('svg text')].map((e) => e.textContent)
   await waitFor(() => expect(axis()).toContain('Jan 2026'))
   expect(axis()).not.toContain('Dec 2025')
@@ -143,7 +143,7 @@ it('All: a range dragged on the shortened chart keeps its months', async () => {
   fireEvent.mouseUp(surface, { clientX: 390, clientY: 100 })
   // from January's close to March's: the change comes from February and March
   await waitFor(() => expect(plain(headline().textContent)).toMatch(/^Feb\s*–\s*Mar 2026/))
-  expect(cells(rowNamed('Total'))).toEqual(['Total', '100.00 $', '300.00 $', '+200.00 $'])
+  expect(cells(rowNamed('Total'))).toEqual(['Total', '$100.00', '$300.00', '+$200.00'])
 })
 
 describe('a selection across a refetch', () => {
@@ -170,7 +170,7 @@ describe('a selection across a refetch', () => {
     await screen.findByRole('table')
     await selectAll()
     await refetch(data(['2026-07-01', '2026-08-01', '2026-09-01'], ['0', '100', '300']), queryClient)
-    await waitFor(() => expect(cells(rowNamed('Total')).slice(1)).toEqual(['100.00 $', '300.00 $', '+200.00 $']))
+    await waitFor(() => expect(cells(rowNamed('Total')).slice(1)).toEqual(['$100.00', '$300.00', '+$200.00']))
   })
 
   it('a selected month the report no longer holds ends the selection', async () => {
@@ -218,8 +218,8 @@ it('a folder expands to its accounts', async () => {
   await screen.findByRole('table')
   expect(screen.queryByText('Euro Stash')).not.toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Show the accounts in Savings' }))
-  expect(cells(rowNamed('Bank'))).toEqual(['Bank', '5,000.00 $', '6,000.00 $', '+1,000.00 $'])
-  expect(cells(rowNamed('Euro Stash'))).toEqual(['Euro Stash', '100.00 $', '200.00 $', '+100.00 $'])
+  expect(cells(rowNamed('Bank'))).toEqual(['Bank', '$5,000.00', '$6,000.00', '+$1,000.00'])
+  expect(cells(rowNamed('Euro Stash'))).toEqual(['Euro Stash', '$100.00', '$200.00', '+$100.00'])
   expect(trackEvent).toHaveBeenCalledWith(METRICS.REPORTS_NETWORTH_EXPAND, { scope: 'mine' })
   await userEvent.click(screen.getByRole('button', { name: 'Hide the accounts in Savings' }))
   expect(screen.queryByText('Euro Stash')).not.toBeInTheDocument()
@@ -263,9 +263,9 @@ it('dragging across the chart shows the change over the selected range', async (
   // the range names itself above the chart, and the headline names it too
   expect(screen.getByRole('button', { name: 'Clear the selection' })).toBeInTheDocument()
   expect(plain(headline().textContent)).toMatch(/^Jan\s*–\s*May 2026/)
-  expect(plain(headline().textContent)).toContain('4,100.00 $')
-  expect(plain(headline().textContent)).toContain('+1,000.00 $ since Dec 2025')
-  expect(cells(rowNamed('Total'))).toEqual(['Total', '3,100.00 $', '4,100.00 $', '+1,000.00 $'])
+  expect(plain(headline().textContent)).toContain('$4,100.00')
+  expect(plain(headline().textContent)).toContain('+$1,000.00 since Dec 2025')
+  expect(cells(rowNamed('Total'))).toEqual(['Total', '$3,100.00', '$4,100.00', '+$1,000.00'])
   expect(trackEvent).toHaveBeenCalledWith(METRICS.REPORTS_NETWORTH_RANGE, { scope: 'mine' })
   // the range's own transaction list: every account of the report over the selected months
   await userEvent.click(screen.getByRole('button', { name: 'Transactions' }))
@@ -278,7 +278,7 @@ it('dragging across the chart shows the change over the selected range', async (
   expect(plain(headline().textContent)).toMatch(/^Jan\s*–\s*Oct 2026/)
   expect(screen.queryByRole('button', { name: 'Clear the selection' })).not.toBeInTheDocument()
   expect(screen.getByText('Drag across the chart to pick a period')).toBeInTheDocument()
-  expect(cells(rowNamed('Total'))).toEqual(['Total', '3,100.00 $', '6,200.00 $', '+3,100.00 $'])
+  expect(cells(rowNamed('Total'))).toEqual(['Total', '$3,100.00', '$6,200.00', '+$3,100.00'])
   // a range dragged on one period does not come back after a switch away and back
   await at(45)
   fireEvent.mouseDown(surface, { clientX: 45, clientY: 100 })
@@ -312,10 +312,10 @@ it('budget scope: one row per person, partners first and me last; a partner open
   expect(hasRow('Savings')).toBe(false)
 
   await userEvent.click(screen.getByRole('button', { name: 'Show the accounts in Bob' }))
-  expect(cells(rowNamed('Bob savings')).slice(1)).toEqual(['700.00 $', '900.00 $', '+200.00 $'])
+  expect(cells(rowNamed('Bob savings')).slice(1)).toEqual(['$700.00', '$900.00', '+$200.00'])
   // a shared account counts in the group, not by name
   expect(hasRow('Bob shared')).toBe(false)
-  expect(cells(rowNamed('Everyday accounts')).slice(1)).toEqual(['55.00 $', '75.00 $', '+20.00 $'])
+  expect(cells(rowNamed('Everyday accounts')).slice(1)).toEqual(['$55.00', '$75.00', '+$20.00'])
   expect(asked[asked.length - 1].get('budgetId')).toBe('b1')
 })
 
@@ -401,7 +401,7 @@ it('empty state when no account holds a balance', async () => {
 it('a single-month report shows the balance without a change line', async () => {
   openNetWorth({}, { currencyId: 'cur-usd', months: ['2026-10-01'], accounts: [acc('a1', 'Cash', ['2000'])] })
   await screen.findByRole('table')
-  expect(plain(headline().textContent)).toContain('2,000.00 $')
+  expect(plain(headline().textContent)).toContain('$2,000.00')
   expect(plain(headline().textContent)).not.toContain('in the last')
 })
 
@@ -455,4 +455,19 @@ it('a failed refresh keeps the figures and says when they were fetched', async (
   await act(() => queryClient.refetchQueries({ queryKey: ['reportNetWorth'] }))
   expect(await screen.findByText(/^Updated /)).toBeInTheDocument()
   expect(screen.getByRole('table')).toBeInTheDocument()
+})
+
+it("the chart's tooltip formats the balances as the report sent them", async () => {
+  openNetWorth({}, report([acc('a1', 'Cash', ['0', '100', '12345678901.00499999'])]))
+  await screen.findByRole('table')
+  const surface = document.querySelector('.recharts-wrapper') as HTMLElement
+  fireEvent.mouseMove(surface, { clientX: 390, clientY: 100 })
+  await act(() => new Promise((r) => setTimeout(r, 50)))
+  const tooltip = await waitFor(() => {
+    const box = document.querySelector('.recharts-tooltip-wrapper')
+    expect(box?.textContent).toContain('Total')
+    return box!
+  })
+  // the folder's band and the total, both from the decimal string, not a rounded float
+  expect(plain(tooltip.textContent).match(/12,345,678,901\.\d\d/g)).toEqual(['12,345,678,901.00', '12,345,678,901.00'])
 })

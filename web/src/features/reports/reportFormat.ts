@@ -1,48 +1,45 @@
-import { useMemo } from 'react'
 import type { Id } from '@/api/types'
 import { useCurrencies } from '@/features/currencies/queries'
-import { abs, cmp, isNegative, isZero, round } from '@/lib/decimal'
-import { compactAmount, moneyFormat } from '@/lib/money'
+import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
+import { abs, cmp, round } from '@/lib/decimal'
+import type { MoneyCurrency, MoneyFormatter } from '@/lib/money'
+import { currencyLabel, recipeKey } from '@/lib/numberFormat/recipe'
 
-// the minus sign signedMoney uses, so a balance and its change read alike
-const minus = (amount: string, format: (a: string) => string) => (isNegative(amount) ? `−${format(abs(amount))}` : format(amount))
-
-/** `whole` rounds to whole units, for narrow columns */
-export function useMoney(currencyId: Id | undefined, { whole = false }: { whole?: boolean } = {}) {
-  const { data: currencies } = useCurrencies()
-  const currency = currencies?.find((c) => c.id === currencyId)
-  const shape = { symbol: currency?.symbol ?? '', fractionDigits: whole ? 0 : (currency?.fractionDigits ?? 2) }
-  // rounded before the sign is chosen, so an amount that shows as zero has none
-  return (amount: string) => minus(round(amount, shape.fractionDigits), (a) => moneyFormat(a, shape, { showCurrency: !!currency }))
+export interface ReportMoney {
+  format: MoneyFormatter
+  exact: (amount: string) => string
+  /** whole units, for narrow columns and the report cards */
+  whole: (amount: string) => string
+  /** "371.4B IRR": a short form for columns too narrow for the whole amount */
+  compact: (amount: string) => string
+  /** a chart's axis: short forms with no label */
+  axis: (value: number) => string
+  /** what changes every figure's width: the number format, the language, the label and the decimals */
+  key: string
 }
 
-/** "371.4B IRR": a short form for columns too narrow for the whole amount */
-export function useCompactMoney(currencyId: Id | undefined, lang: string) {
+/** The amounts of a report in its currency; until the currency loads, two decimals and no label. */
+export function useReportMoney(currencyId: Id | undefined): ReportMoney {
+  const format = useMoneyFormat()
   const { data: currencies } = useCurrencies()
-  const currency = currencies?.find((c) => c.id === currencyId)
-  const symbol = currency?.symbol
-  const short = useMemo(() => compactNumber(lang), [lang])
-  const exact = useMoney(currencyId)
-  // below one unit "0" would hide a nonzero amount (and its sign); above it, the
-  // amount is first rounded like the exact one, so "1.5 IRR" never stands for 1 IRR
-  return (amount: string) => {
-    const v = round(amount, currency?.fractionDigits ?? 2)
-    if (cmp(abs(v), '1') < 0) return exact(amount)
-    return minus(v, (a) => (symbol ? `${short(Number(a))} ${symbol}` : short(Number(a))))
+  const found = currencies?.find((c) => c.id === currencyId)
+  const currency: MoneyCurrency | null = found ? { symbol: found.symbol, code: found.code, fractionDigits: found.fractionDigits } : null
+  const digits = currency?.fractionDigits ?? 2
+  const exact = (amount: string) => format.exact(amount, currency, { decimals: digits })
+  return {
+    format,
+    exact,
+    whole: (amount) => format.whole(amount, currency),
+    // below one unit a short form would only round, and could hide a nonzero amount (and its sign);
+    // above it the amount is rounded like the exact one first, so "1.5 IRR" never stands for 1 IRR
+    compact: (amount) => {
+      const v = round(amount, digits)
+      return cmp(abs(v), '1') < 0 ? exact(amount) : format.short(v, currency)
+    },
+    axis: (value) => {
+      const v = String(value)
+      return cmp(abs(v), '1') < 0 ? format.exact(v, null, { extraDigits: true }) : format.short(v, null)
+    },
+    key: `${recipeKey(format.recipe)}|${format.lang}|${currency ? currencyLabel(currency.symbol, currency.code) : ''}|${digits}`,
   }
-}
-
-export function compactNumber(lang: string) {
-  return (v: number) => compactAmount(v, lang)
-}
-
-export function percent(value: number, language: string, signed = false): string {
-  const precision = value !== 0 && Math.abs(value) < 1 ? { maximumSignificantDigits: 1 } : { maximumFractionDigits: 0 }
-  return new Intl.NumberFormat(language, { style: 'percent', signDisplay: signed ? 'exceptZero' : 'auto', ...precision }).format(value / 100)
-}
-
-export function signedMoney(diff: string, money: (a: string) => string): string {
-  const zero = money('0')
-  if (isZero(diff) || money(abs(diff)) === zero) return zero
-  return `${isNegative(diff) ? '−' : '+'}${money(abs(diff))}`
 }

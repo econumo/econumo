@@ -29,8 +29,8 @@ import type { ViewTransaction } from '@/features/transactions/useAccountTransact
 import { ViewTransactionDialog } from '@/features/transactions/ViewTransactionDialog'
 import { useUserData } from '@/features/user/queries'
 import { dayKey, formatDate } from '@/lib/datetime'
-import { add, cmp } from '@/lib/decimal'
-import { moneyFormat } from '@/lib/money'
+import { add, cmp, round, sub } from '@/lib/decimal'
+import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
 import { usePeriodLabels } from './usePeriodLabels'
 import { budgetSelector, matches } from './reportRows'
 import type { DrillRow } from './reportRows'
@@ -89,6 +89,7 @@ function useBudgetRows(budgetId: Id | null, selectors: BudgetSelector[], from: s
   const { data: tags } = useTags()
   const { data: currencies } = useCurrencies()
   const ops = usePendingOps()
+  const money = useMoneyFormat()
   // a transfer between two listed accounts comes back once per account
   const fetched = [...new Map(results.flatMap((r) => r.data?.items ?? []).map((w) => [w.id, w])).values()]
   const { data: budgets } = useBudgets()
@@ -102,7 +103,7 @@ function useBudgetRows(budgetId: Id | null, selectors: BudgetSelector[], from: s
       currencyId: w.currencyId,
       // no account on this device to read the sign and the symbol from
       amount: view.account ? undefined : {
-        text: moneyFormat(w.direction === 'in' ? w.amount : -w.amount, currency, { useNativePrecision: false, maxPrecision: currency?.fractionDigits ?? 2 }),
+        text: money.exact(round(w.direction === 'in' ? w.amount : sub('0', w.amount), currency?.fractionDigits ?? 2), currency, { extraDigits: true }),
         direction: w.direction === 'in' ? 'in' as const : 'out' as const,
       },
     }

@@ -16,7 +16,6 @@ import { compareYearsOf, flowQueryArgs, lastReportingMonth } from './reportPerio
 import { usePeriodLabels } from './usePeriodLabels'
 import { seriesColors } from './reportColors'
 import { findRow, spendingRowName, rowKey } from './reportRows'
-import { useMoney } from './reportFormat'
 import { useReportFit } from './useReportFit'
 import { Breakdown, SpendingTrend } from './SpendingCharts'
 import { Change } from './SpendingChange'
@@ -64,10 +63,9 @@ export function SpendingReport({ tab }: { tab: ReportTab }) {
   const selectedKey = found ? rowKey(found.row, found.parent) : null
   const view = p.mode === 'compare' ? 'compare' : found ? 'trend' : p.spendingView
   const summary = found?.row ?? side?.summary
-  const money = useMoney(report.data?.currencyId)
-  const whole = useMoney(report.data?.currencyId, { whole: true })
   // the Details amounts step down to whole, then short ones, when they do not fit
   const fit = useReportFit(report.data?.currencyId, `${report.dataUpdatedAt}|${p.budgetId}|${p.side}|${p.groupBy}|${p.selectedId}|${p.mode}|${p.step}`)
+  const { exact: money, whole } = fit
   const labels = usePeriodLabels()
   const topColors = seriesColors(side?.rows.slice(0, 5).map((row) => row.id) ?? [])
   const colors: Record<string, string> = {}
@@ -186,9 +184,9 @@ export function SpendingReport({ tab }: { tab: ReportTab }) {
           : !data || !side ? <p className="py-6 text-sm text-muted-foreground">{t('common.app.error')}</p>
           : !side.rows.length ? <p className="py-6 text-sm text-muted-foreground">{t('reports.insight.empty')}</p>
           : <div className="py-3">
-            {view === 'breakdown' ? <Breakdown key={`${p.budgetId}|${p.groupBy}|${p.side}`} side={side} colors={colors} amount={whole} compact={fit.compact} nameOf={nameOf} direction={p.side} comparable={data.comparable} onSelect={select} />
+            {view === 'breakdown' ? <Breakdown key={`${p.budgetId}|${p.groupBy}|${p.side}`} side={side} colors={colors} money={fit} nameOf={nameOf} direction={p.side} comparable={data.comparable} onSelect={select} />
               : <>
-                <SpendingTrend data={data} side={side} found={found} colors={colors} params={p} money={money} nameOf={nameOf} onSelect={select} onDrillBucket={openBucket} />
+                <SpendingTrend data={data} side={side} found={found} colors={colors} params={p} money={money} axis={fit.axis} nameOf={nameOf} onSelect={select} onDrillBucket={openBucket} />
               </>}
           </div>}
       </div>

@@ -6,7 +6,7 @@ import { coreHandlers, fixtureBudgets, fixtureUser } from '@/test/fixtures'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { useUiStore } from '@/app/uiStore'
 import { defaultParams, useReportTabs } from './reportTabs'
-import { flowReport, renderReports, reportHandlers, setViewport } from './reportsTestUtils'
+import { flowReport, renderReports, reportHandlers, setViewport, spendingRow, spendingSide } from './reportsTestUtils'
 
 vi.mock('@/lib/metrics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/metrics')>()),
@@ -29,16 +29,31 @@ it('first visit shows one New tab with the report list and this year’s headlin
   expect(await screen.findByRole('tab', { name: 'New tab' })).toHaveAttribute('aria-selected', 'true')
   expect(screen.getAllByRole('tab')).toHaveLength(1)
   const spending = screen.getByRole('button', { name: /What do I spend money on/ })
-  expect(await within(spending).findByText('550 $')).toBeInTheDocument()
+  expect(await within(spending).findByText('$550')).toBeInTheDocument()
   expect(within(spending).getByText(`spent in ${year}`)).toBeInTheDocument()
-  expect(within(spending).getByText('Groceries is the largest: 500 $, 91% of the total')).toBeInTheDocument()
+  expect(within(spending).getByText('Groceries is the largest: $500, 91% of the total')).toBeInTheDocument()
   const cashflow = screen.getByRole('button', { name: /Do I earn more than I spend/ })
-  expect(within(cashflow).getByText('2,450 $')).toBeInTheDocument()
+  expect(within(cashflow).getByText('$2,450')).toBeInTheDocument()
   expect(within(cashflow).getByText('82% of income')).toBeInTheDocument()
   const networth = screen.getByRole('button', { name: /Am I getting richer or poorer/ })
-  expect(await within(networth).findByText('2,500 $')).toBeInTheDocument()
-  expect(within(networth).getByText('Up 1,500 $ this year')).toBeInTheDocument()
+  expect(await within(networth).findByText('$2,500')).toBeInTheDocument()
+  expect(within(networth).getByText('Up $1,500 this year')).toBeInTheDocument()
   expect(trackEvent).toHaveBeenCalledWith(METRICS.REPORTS_OPEN)
+})
+
+it("the cards' percentages are written in the number format, the catalogue adds the sign", async () => {
+  const refunds = {
+    ...flowReport,
+    expense: [{ ...flowReport.expense[0], amounts: ['-1000', '0', '0'] }],
+    income: [{ ...flowReport.income[0], amounts: ['10', '0', '0'] }],
+    spending: { ...flowReport.spending, expense: spendingSide('-1000', [spendingRow('cat-food', 'Groceries', '-1000', { share: -12.6 })]) },
+  }
+  server.use(...coreHandlers(), ...reportHandlers(refunds))
+  renderReports()
+  const spending = await screen.findByRole('button', { name: /What do I spend money on/ })
+  expect(await within(spending).findByText('Groceries is the largest: \u2212$1,000, \u221213% of the total')).toBeInTheDocument()
+  const cashflow = screen.getByRole('button', { name: /Do I earn more than I spend/ })
+  expect(await within(cashflow).findByText('10,100% of income')).toBeInTheDocument()
 })
 
 it('clicking a card turns the tab into that report', async () => {

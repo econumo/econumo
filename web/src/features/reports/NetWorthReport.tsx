@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { OfflineUnavailable } from '@/components/OfflineUnavailable'
 import { useUnavailableOffline } from '@/lib/offlineQuery'
 import type { ReactNode } from 'react'
@@ -20,7 +20,6 @@ import { netWorthGroupOf } from './reportMath'
 import { netWorthQueryArgs } from './reportPeriod'
 import { usePeriodLabels } from './usePeriodLabels'
 import { useNetWorthReport, useReportBudgets } from './queries'
-import { compactNumber, signedMoney, useMoney } from './reportFormat'
 import { useReportFit } from './useReportFit'
 import { ReportUpdatedAt } from './ReportUpdatedAt'
 import { NAME_COL } from '@/features/budgets/monthLayout'
@@ -76,12 +75,10 @@ const lineOf = (id: string, name: string, start: string, now: string): Line => (
 const byNow = (a: Line, b: Line) => cmp(b.now, a.now) || a.name.localeCompare(b.name)
 
 export function NetWorthReport({ tab }: { tab: ReportTab }) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const labels = usePeriodLabels()
   const p = tab.params
   const report = useNetWorthReport(netWorthQueryArgs(p))
-  const money = useMoney(report.data?.currencyId)
-  const compact = useMemo(() => compactNumber(i18n.language), [i18n.language])
   const { data: user } = useUserData()
   const accountsQuery = useAccounts()
   const accounts = accountsQuery.data
@@ -183,7 +180,7 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
     })
   // a window too narrow for the amounts (big numbers in a currency like IRR) steps down
   // until the table fits its width, and scrolls past the last step
-  const { fit, ref: fitRef, money: cellMoney, whole: wholeMoney, compact: compactMoney } = useReportFit(report.data?.currencyId, `${report.dataUpdatedAt}|${accountsQuery.dataUpdatedAt}|${foldersQuery.dataUpdatedAt}|${me}|${p.budgetId}|${lo}-${hi}|${[...open].join()}`)
+  const { fit, ref: fitRef, money: cellMoney, exact: money, whole: wholeMoney, compact: compactMoney, axis, format } = useReportFit(report.data?.currencyId, `${report.dataUpdatedAt}|${accountsQuery.dataUpdatedAt}|${foldersQuery.dataUpdatedAt}|${me}|${p.budgetId}|${lo}-${hi}|${[...open].join()}`)
   // with compact amounts the names have the least room: a phone's account rows give up most of their indent
   const childIndent = fit === 2 ? 'pl-5 sm:pl-12' : 'pl-9 sm:pl-12'
   // Lines styled like the Budget/Plan rows: rounded hover, no rules between rows.
@@ -192,8 +189,8 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
     const change = fit === 1 ? sub(round(l.now, 0), round(l.start, 0)) : l.change
     // a shortened amount keeps the exact one on hover
     const cell = (v: string, signed = false) => {
-      const text = signed ? signedMoney(v, cellMoney) : cellMoney(v)
-      return { children: text, title: fit === 0 ? undefined : signed ? signedMoney(l.change, money) : money(v) }
+      const text = signed ? format.signed(v, cellMoney) : cellMoney(v)
+      return { children: text, title: fit === 0 ? undefined : signed ? format.signed(l.change, money) : money(v) }
     }
     const changeCell = cell(change, true)
     return (
@@ -324,11 +321,13 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
   // All opens at the zero close before the first transaction: the figures start
   // from it, but the chart starts at the first month that has transactions.
   const chartFrom = p.period === 'all' && n > 2 && isZero(total[0]) ? 1 : 0
+  // the area is drawn from a number; the tooltip formats the balances as sent
   const chartData = data
     ? data.months.map((m, i) => ({
         label: labels.month(m),
         value: Number(total[i]),
-        ...Object.fromEntries(bands.map((b, bi) => [`b${bi}`, Number(b.balances[i])])),
+        total: total[i],
+        ...Object.fromEntries(bands.map((b, bi) => [`b${bi}`, b.balances[i]])),
       })).slice(chartFrom)
     : []
   const config: ChartConfig = {
@@ -358,7 +357,7 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
         amount={data ? [money(totalLine.now), wholeMoney(totalLine.now), compactMoney(totalLine.now)] : unavailable ? '\u00a0' : '…'}
         context={data && n > 1 ? (
           <>
-            <span className={changeClass(signedMoney(totalLine.change, money))}>{signedMoney(totalLine.change, money)}</span>{' '}
+            <span className={changeClass(format.signed(totalLine.change, money))}>{format.signed(totalLine.change, money)}</span>{' '}
             {selected || !PERIOD_WORDS[p.period] ? t('reports.networth.range_words', { from: labels.month(data.months[lo]) }) : t(PERIOD_WORDS[p.period]!)}
           </>
         ) : null}
@@ -447,7 +446,7 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
               >
                 <CartesianGrid {...GRID} />
                 <XAxis dataKey="label" tick={AXIS_TICK} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={40} />
-                <YAxis width="auto" tick={AXIS_TICK} tickLine={false} axisLine={false} tickFormatter={compact} />
+                <YAxis width="auto" tick={AXIS_TICK} tickLine={false} axisLine={false} tickFormatter={axis} />
                 {selected ? (
                   <ReferenceArea x1={chartData[Math.max(lo - chartFrom, 0)].label} x2={chartData[hi - chartFrom].label} fill={STROKE} fillOpacity={0.08} stroke={STROKE} strokeOpacity={0.3} />
                 ) : null}
@@ -459,7 +458,7 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
                       {...(props as { active?: boolean; payload?: readonly TooltipEntry[] })}
                       money={(v) => money(v)}
                       series={bands.map((b, bi) => ({ id: `b${bi}`, name: b.name, color: colorOf(b.id) }))}
-                      total={(d) => ({ label: t('reports.networth.total'), value: money(String(d.value)) })}
+                      total={(d) => ({ label: t('reports.networth.total'), value: money(String(d.total)) })}
                     />
                   )}
                 />
