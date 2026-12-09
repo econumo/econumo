@@ -89,10 +89,10 @@ it('shows a dash for Spent and no state sentence in a future month', () => {
 it('tags every amount of a foreign-currency item and adds the converted line and rate note', () => {
   const spending: BudgetElementDto = { ...living, spent: '10', budgetSpent: '11.11' }
   renderSheet({ target: { kind: 'expense', element: spending } })
-  expect(screen.getByTestId('sheet-figure-budget')).toHaveTextContent('90.00 EUR')
-  expect(screen.getByTestId('sheet-figure-spent')).toHaveTextContent('10.00 EUR')
-  expect(screen.getByTestId('sheet-converted')).toHaveTextContent('≈ $11.11')
-  expect(screen.getByTestId('sheet-rate')).toHaveTextContent(new RegExp(`^Average rate for ${july}: \\$1 = €[\\d.,]+$`))
+  expect(screen.getByTestId('sheet-figure-budget')).toHaveTextContent('EUR 90.00')
+  expect(screen.getByTestId('sheet-figure-spent')).toHaveTextContent('EUR 10.00')
+  expect(screen.getByTestId('sheet-converted')).toHaveTextContent('≈ USD 11.11')
+  expect(screen.getByTestId('sheet-rate')).toHaveTextContent(new RegExp(`^Average rate for ${july}: USD 1 = EUR [\\d.,]+$`))
 })
 
 it('writes the converted line and both sides of the rate as whole amounts in the number format', () => {
@@ -102,8 +102,8 @@ it('writes the converted line and both sides of the rate as whole amounts in the
     userClient(fixtureDeRecipe),
   )
   // the rate keeps its own digits (0,9, not 0,90): it is no amount of the currency
-  expect(screen.getByTestId('sheet-converted').textContent).toBe('≈ 1.234,50\u00a0$')
-  expect(screen.getByTestId('sheet-rate').textContent).toBe(`Average rate for ${july}: 1\u00a0$ = 0,9\u00a0€`)
+  expect(screen.getByTestId('sheet-converted').textContent).toBe('≈ 1.234,50\u00a0USD')
+  expect(screen.getByTestId('sheet-rate').textContent).toBe(`Average rate for ${july}: 1\u00a0USD = 0,9\u00a0EUR`)
 })
 
 it('measures the figures again when the number format changes at the same width', async () => {
@@ -127,7 +127,20 @@ it('takes the rate note from the exchange it is given (a Plan column month)', ()
     month: '2026-05-01',
     exchange: (from, to, amount) => (from === 'cur-usd' && to === 'cur-eur' ? '0.5' : amount),
   })
-  expect(screen.getByTestId('sheet-rate')).toHaveTextContent(`Average rate for ${formatPlanMonth('2026-05-01', 'en')}: $1 = €0.5`)
+  expect(screen.getByTestId('sheet-rate')).toHaveTextContent(`Average rate for ${formatPlanMonth('2026-05-01', 'en')}: USD 1 = EUR 0.5`)
+})
+
+it('names both currencies of a rate by code: two dollars share a symbol', () => {
+  const cad = { id: 'cur-cad', code: 'CAD', name: 'Canadian Dollar', symbol: '$', fractionDigits: 2 }
+  const cadRow = planElement({ id: 'env-cad', type: 0, name: 'Canada trip', currencyId: 'cur-cad' })
+  renderSheet({
+    target: { kind: 'plan', cell: { element: cadRow, planned: '100', actual: '35' } },
+    month: '2026-05-01',
+    currencies: [usd, eur, cad],
+    exchange: (from, to, amount) => (from === 'cur-usd' && to === 'cur-cad' ? '1.37' : amount),
+  })
+  expect(screen.getByTestId('sheet-rate').textContent).toBe(`Average rate for ${formatPlanMonth('2026-05-01', 'en')}: USD\u00a01 = CAD\u00a01.37`)
+  expect(screen.getByTestId('sheet-figure-budget').textContent).toContain('CAD\u00a0100.00')
 })
 
 it('previews the two latest comments, oldest first, and links to the thread', async () => {
