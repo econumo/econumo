@@ -391,6 +391,42 @@ it('one unlock serves SimpleFIN and two bridges', async () => {
   expect(screen.queryByLabelText('Passphrase')).toBeNull()
 }, 40_000)
 
+it('a reconnect reads the access URL from the source the server saved', async () => {
+  const NEW_URL = 'https://u:p@bridge.example/simplefin-new'
+  const wrapped = await createKey('pw')
+  const ciphertext = await encryptCredential(ACCESS_URL)
+  const listed: string[] = []
+  let syncBody: unknown
+  server.use(
+    http.post('*/api/v1/import/list-external-accounts', async ({ request }) => {
+      listed.push(((await request.json()) as { accessUrl: string }).accessUrl)
+      return HttpResponse.json({ success: true, message: '', data: { items: [] } })
+    }),
+    http.post('*/api/v1/import/claim-setup-token', () => HttpResponse.json({ success: true, message: '', data: { accessUrl: 'https://u:p@claimed.example/simplefin' } })),
+    http.post('*/api/v1/import/create-source', async () =>
+      HttpResponse.json({ success: true, message: '', data: { item: source({ credentialCiphertext: await encryptCredential(NEW_URL), lastSyncedAt: '2026-09-05 08:00:00' }) } })),
+    http.post('*/api/v1/import/sync-source', async ({ request }) => {
+      syncBody = await request.json()
+      return HttpResponse.json({ success: true, message: '', data: { run: run(), accounts: [] } })
+    }),
+  )
+  renderPage({
+    importSources: [source({ credentialCiphertext: ciphertext, lastSyncedAt: '2026-09-05 08:00:00' })],
+    importCredentialKey: { ...wrapped, updatedAt: '2026-09-07 10:00:00' },
+    importRuns: [],
+  })
+  const user = userEvent.setup()
+  await waitFor(() => expect(listed).toEqual([ACCESS_URL]))
+  await user.click(await screen.findByRole('button', { name: 'Reconnect' }))
+  await user.type(screen.getByLabelText('Setup token'), 'tok-2')
+  await user.click(screen.getByRole('button', { name: 'Reconnect' }))
+  await waitFor(() => expect(listed.at(-1)).toBe(NEW_URL), { timeout: 15_000 })
+  const syncButton = await screen.findByRole('button', { name: 'Sync now' })
+  await waitFor(() => expect(syncButton).toBeEnabled())
+  await user.click(syncButton)
+  await waitFor(() => expect(syncBody).toMatchObject({ sourceId: 's2', accessUrl: NEW_URL }))
+}, 20_000)
+
 it('a bridge named SimpleFIN keeps its own page and source', async () => {
   const lookalike = bridgeDescriptor({ provider: 'bridge:simplefin', name: 'SimpleFIN' })
   const wrapped = await createKey('pw')

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react'
-import type { FetchStatus } from '@tanstack/react-query'
+import { useIsRestoring, type FetchStatus } from '@tanstack/react-query'
 import type { BridgeProvider } from '@/api/dto/imports'
 import { useOnline } from '@/hooks/useOnline'
 import { bridgeDescriptor, type PullProviderDescriptor } from './providers'
@@ -9,6 +9,13 @@ import { useBridges } from './useBridges'
 // error; nothing loads it again by itself, so it is offered for retry like a failure.
 export function bridgeListFailed(query: { data?: unknown; fetchStatus: FetchStatus; isError: boolean }): boolean {
   return query.isError || (query.data === undefined && query.fetchStatus === 'idle')
+}
+
+// While a page load restores the persisted cache, the list reads as nothing loaded and idle,
+// which is not a failure.
+export function useBridgeListFailed(query: { data?: unknown; fetchStatus: FetchStatus; isError: boolean }): boolean {
+  const restoring = useIsRestoring()
+  return !restoring && bridgeListFailed(query)
 }
 
 export type BridgeGate =
@@ -27,22 +34,25 @@ export function useBridgeGate(provider: BridgeProvider): { gate: BridgeGate; err
   const bridge = bridges.find((b) => b.provider === provider)
   const name = bridge?.name
   const descriptor = useMemo(() => (name === undefined ? null : bridgeDescriptor({ provider, name })), [provider, name])
-  const failed = bridgeListFailed(query)
+  const restoring = useIsRestoring()
+  const failed = useBridgeListFailed(query)
 
   // one refresh per page, joined to a read already running and never repeated after a failure
   const asked = useRef<string | null>(null)
   const { refetch: refetchQuery } = query
   useEffect(() => {
-    if (confirmed || asked.current === provider) {
+    if (restoring || confirmed || asked.current === provider) {
       return
     }
     asked.current = provider
     void refetchQuery({ cancelRefetch: false })
-  }, [confirmed, provider, refetchQuery])
+  }, [restoring, confirmed, provider, refetchQuery])
 
   let gate: BridgeGate
   if (descriptor) {
     gate = { kind: 'ready', descriptor, failed: online && failed }
+  } else if (restoring) {
+    gate = { kind: 'loading' }
   } else if ((!online || query.fetchStatus === 'paused') && !confirmed) {
     gate = { kind: 'offline' }
   } else if (failed) {

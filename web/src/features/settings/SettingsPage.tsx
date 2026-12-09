@@ -21,7 +21,7 @@ import { InstallInstructionsDialog } from '@/features/install/InstallInstruction
 import { useUiStore } from '@/app/uiStore'
 import { OfflineNotice } from '@/components/OfflineNotice'
 import { useOnline } from '@/hooks/useOnline'
-import { bridgeListFailed } from '@/features/imports/bridgeGate'
+import { useBridgeListFailed } from '@/features/imports/bridgeGate'
 import { BridgeListError } from '@/features/imports/BridgeListStatus'
 import { bridgeDescriptor, simplefinDescriptor } from '@/features/imports/providers'
 import { useBridges } from '@/features/imports/useBridges'
@@ -92,6 +92,7 @@ export function SettingsPage() {
   const openFeedback = useUiStore((s) => s.openFeedback)
   const online = useOnline()
   const bridgeList = useBridges()
+  const bridgeListFailed = useBridgeListFailed(bridgeList.query)
 
   return (
     <div className="flex h-full flex-col gap-3 p-4">
@@ -206,7 +207,7 @@ export function SettingsPage() {
               <MenuRow key={bridge.provider} label={t('imports.simplefin.menu_item', { name: bridge.name })} to={bridgeDescriptor(bridge).page} />
             ))}
             {/* rows restored from an earlier visit stay; a failed read must not pass for "no bridges" */}
-            {online && bridgeListFailed(bridgeList.query) ? <BridgeListError error={bridgeList.query.error} retry={bridgeList.refetch} /> : null}
+            {online && bridgeListFailed ? <BridgeListError error={bridgeList.query.error} retry={bridgeList.refetch} /> : null}
             <MenuRow label={t('imports.rules.page.menu_item')} to={RouterPage.SETTINGS_IMPORT_RULES} />
             <MenuRow
               label={t('settings.data.reload_all')}

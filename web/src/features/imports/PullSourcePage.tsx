@@ -122,8 +122,9 @@ function PullSourceSettings({ descriptor, notice }: { descriptor: PullProviderDe
 
   // A reconnect can point at a different bridge account set, and the access
   // url is deliberately not part of the query key, so the cached list has to
-  // be dropped explicitly. The URL itself is decrypted again from what the
-  // server saved, the one place an access URL is ever taken from.
+  // be dropped explicitly: removed, not invalidated, since a refetch now would
+  // still run with the old URL. The URL itself is decrypted again from what
+  // the server saved, the one place an access URL is ever taken from.
   const onConnected = (saved: ImportSourceDto) => {
     setAccessUrl(null)
     setReconnecting(false)
@@ -131,7 +132,7 @@ function PullSourceSettings({ descriptor, notice }: { descriptor: PullProviderDe
     // the source may have gone elsewhere (another tab); a new one starts from its own default
     setStartDate('')
     setEditingDate(false)
-    void queryClient.invalidateQueries({ queryKey: queryKeys.importExternalAccounts(saved.id) })
+    queryClient.removeQueries({ queryKey: queryKeys.importExternalAccounts(saved.id) })
     refreshKey()
   }
 

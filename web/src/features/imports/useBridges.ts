@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { queryOptions, useQuery, type UseQueryResult } from '@tanstack/react-query'
 import axios from 'axios'
 import { getBridgeList } from '@/api/imports'
@@ -50,10 +51,13 @@ export function useBridges(): {
   query: UseQueryResult<ImportBridgeDto[]>
 } {
   const query = useQuery(bridgesQueryOptions())
+  // A restore of the persisted cache lands after the observer mounted, which isFetchedAfterMount
+  // alone counts as this mount's own answer; restored data is older than the mount.
+  const [mountedAt] = useState(() => Date.now())
   return {
     bridges: query.data ?? [],
     loaded: query.data !== undefined,
-    confirmed: query.isSuccess && query.isFetchedAfterMount,
+    confirmed: query.isSuccess && query.isFetchedAfterMount && query.dataUpdatedAt >= mountedAt,
     isPending: query.isPending,
     isError: query.isError,
     refetch: () => void query.refetch(),

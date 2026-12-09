@@ -1,6 +1,7 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { IDBFactory } from 'fake-indexeddb'
 import { http, HttpResponse } from 'msw'
@@ -10,6 +11,7 @@ import { queryKeys } from '@/app/queryKeys'
 import { appRoutes } from '@/app/routes'
 import { backendHost } from '@/lib/config'
 import { resetDbForTests } from '@/lib/db'
+import { QUERY_CACHE_KEY, createPersistOptions, refreshRestoredQueries } from '@/lib/queryPersist'
 import { createKey, encryptCredential } from '@/lib/importCrypto'
 import type { ImportBridgeDto } from '@/api/dto/imports'
 import { bridgeListFailed } from './bridgeGate'
@@ -56,6 +58,20 @@ function renderApp(path: string, { data = {}, seed, bridgeList }: { data?: Recor
   return router
 }
 
+// a page load on the app's own persisted cache: a fresh client restores what the last one wrote
+function renderPersisted(path: string, bridgeList: ReturnType<typeof http.get>) {
+  server.use(...coreHandlers())
+  server.use(bridgeList)
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0 }, mutations: { retry: false } } })
+  const router = createMemoryRouter(appRoutes(), { initialEntries: [path] })
+  render(
+    <PersistQueryClientProvider client={queryClient} persistOptions={createPersistOptions({ throttleTime: 0 })} onSuccess={() => refreshRestoredQueries(queryClient)}>
+      <RouterProvider router={router} />
+    </PersistQueryClientProvider>,
+  )
+  return router
+}
+
 const restore = (items: ImportBridgeDto[], updatedAt = LONG_AGO) => (qc: QueryClient) =>
   qc.setQueryData(queryKeys.importBridges(backendHost()), items, { updatedAt })
 
@@ -75,7 +91,7 @@ beforeEach(() => {
   resetDbForTests()
 })
 
-it('a restored list without the bridge waits for the refresh: it redirects after a successful answer and shows the error with retry after a failed one', async () => {
+it('a restored list without the bridge waits for the refresh and redirects after a successful answer', async () => {
   const [release, bridgeList] = holdBridgeList(answer([citybank]))
   const router = renderApp('/settings/bridges/monobank', { seed: restore([citybank]), bridgeList })
   await waitFor(() => expect(pageLoadingLines()).toHaveLength(1))
@@ -211,4 +227,30 @@ it('a list that ended with nothing and no error (its server address changed) cou
   expect(bridgeListFailed({ data: undefined, fetchStatus: 'fetching', isError: false })).toBe(false)
   expect(bridgeListFailed({ data: [], fetchStatus: 'idle', isError: false })).toBe(false)
   expect(bridgeListFailed({ data: [], fetchStatus: 'idle', isError: true })).toBe(true)
+})
+
+it('a bridge in a list cached within its stale time is asked again, and its page closes once the server drops it', async () => {
+  const [release, bridgeList] = holdBridgeList(answer([]))
+  const router = renderApp('/settings/bridges/monobank', { seed: restore([monobank], Date.now()), bridgeList })
+  expect(await pageTitle('Monobank')).toBeInTheDocument()
+  await waitFor(() => expect(bridgeRequests).toBe(1))
+  release()
+  await waitFor(() => expect(router.state.location.pathname).toBe('/settings'))
+})
+
+it('after a page load the persisted list neither fails nor closes the page before the server answers', async () => {
+  const first = renderPersisted('/settings', http.get('*/api/v1/import/get-bridge-list', answer([citybank])))
+  await waitFor(() => expect(localStorage.getItem(QUERY_CACHE_KEY) ?? '').toContain('Citybank'), { timeout: 3000 })
+  expect(first.state.location.pathname).toBe('/settings')
+  cleanup()
+
+  const [release, bridgeList] = holdBridgeList(answer([citybank]))
+  const router = renderPersisted('/settings/bridges/monobank', bridgeList)
+  await waitFor(() => expect(bridgeRequests).toBe(1))
+  await waitFor(() => expect(pageLoadingLines()).toHaveLength(1))
+  expect(screen.queryByText(/Something went wrong/)).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Retry', hidden: true })).toBeNull()
+  expect(router.state.location.pathname).toBe('/settings/bridges/monobank')
+  release()
+  await waitFor(() => expect(router.state.location.pathname).toBe('/settings'))
 })
