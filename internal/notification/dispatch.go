@@ -630,7 +630,11 @@ func (s *Service) messageFacts(ctx context.Context, n *model.Notification, view 
 	if err != nil {
 		return MessageFacts{}, err
 	}
-	code, digits, err := s.accounts.Currency(ctx, n.AccountID)
+	currency, err := s.accounts.Currency(ctx, n.AccountID)
+	if err != nil {
+		return MessageFacts{}, err
+	}
+	recipe, hasRecipe, err := s.users.NumberFormat(ctx, n.UserID)
 	if err != nil {
 		return MessageFacts{}, err
 	}
@@ -645,8 +649,11 @@ func (s *Service) messageFacts(ctx context.Context, n *model.Notification, view 
 	}
 	f := MessageFacts{
 		Account: account, Transfer: label.Kind == NameKindTransfer,
-		Amount: *n.Amount, Needed: *n.Needed, CurrencyCode: code, FractionDigits: digits,
-		Date: *n.PaymentDate, Today: view.today,
+		Amount: *n.Amount, Needed: *n.Needed, CurrencyCode: currency.Code, FractionDigits: currency.FractionDigits,
+		Symbol: currency.Symbol, Date: *n.PaymentDate, Today: view.today,
+	}
+	if hasRecipe {
+		f.Recipe = &recipe
 	}
 	if label.Name != nil {
 		f.Name = *label.Name

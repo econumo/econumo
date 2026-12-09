@@ -20,16 +20,23 @@ import (
 // carry the fresh date, amount and needed amount. Nothing is written: the
 // next reconciliation resolves what was left out.
 func (s *Service) List(ctx context.Context, userID vo.Id) (*model.GetNotificationListResult, error) {
-	items := []model.NotificationListItem{}
+	res := &model.GetNotificationListResult{Items: []model.NotificationListItem{}}
 	err := s.tx.WithReadSnapshot(ctx, func(ctx context.Context) error {
-		var rerr error
-		items, rerr = s.listItems(ctx, userID)
-		return rerr
+		recipe, ok, err := s.users.NumberFormat(ctx, userID)
+		if err != nil {
+			return err
+		}
+		if ok {
+			raw := recipe.JSON()
+			res.NumberFormat = &raw
+		}
+		res.Items, err = s.listItems(ctx, userID)
+		return err
 	})
 	if err != nil {
 		return nil, err
 	}
-	return &model.GetNotificationListResult{Items: items}, nil
+	return res, nil
 }
 
 func (s *Service) listItems(ctx context.Context, userID vo.Id) ([]model.NotificationListItem, error) {
@@ -112,23 +119,26 @@ func (s *Service) listItem(ctx context.Context, n *model.Notification, account W
 	if err != nil {
 		return model.NotificationListItem{}, err
 	}
-	_, digits, err := s.accounts.Currency(ctx, n.AccountID)
+	currency, err := s.accounts.Currency(ctx, n.AccountID)
 	if err != nil {
 		return model.NotificationListItem{}, err
 	}
+	digits := currency.FractionDigits
 	return model.NotificationListItem{
-		Id:          n.ID.String(),
-		Kind:        string(n.Kind),
-		AccountId:   account.ID.String(),
-		AccountName: CleanName(account.Name),
-		CurrencyId:  account.CurrencyID.String(),
-		PaymentKind: string(n.PaymentKind),
-		PaymentId:   n.PaymentID.String(),
-		PaymentDate: u.Date.Format(time.DateOnly),
-		NameKind:    string(label.Kind),
-		Name:        label.Name,
-		Amount:      formatMoney(u.Amount, "", digits),
-		Needed:      formatNeeded(u.Needed, "", digits),
+		Id:             n.ID.String(),
+		Kind:           string(n.Kind),
+		AccountId:      account.ID.String(),
+		AccountName:    CleanName(account.Name),
+		CurrencyId:     account.CurrencyID.String(),
+		CurrencyCode:   currency.Code,
+		CurrencySymbol: currency.Symbol,
+		PaymentKind:    string(n.PaymentKind),
+		PaymentId:      n.PaymentID.String(),
+		PaymentDate:    u.Date.Format(time.DateOnly),
+		NameKind:       string(label.Kind),
+		Name:           label.Name,
+		Amount:         formatMoney(u.Amount, "", digits),
+		Needed:         formatNeeded(u.Needed, "", digits),
 	}, nil
 }
 

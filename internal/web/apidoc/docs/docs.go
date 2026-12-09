@@ -20028,6 +20028,10 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/model.NotificationListItem"
                     }
+                },
+                "numberFormat": {
+                    "description": "NumberFormat is the caller's stored recipe as canonical JSON, null when\nnone is stored.",
+                    "type": "string"
                 }
             }
         },
@@ -21127,7 +21131,13 @@ const docTemplate = `{
                 "amount": {
                     "type": "string"
                 },
+                "currencyCode": {
+                    "type": "string"
+                },
                 "currencyId": {
+                    "type": "string"
+                },
+                "currencySymbol": {
                     "type": "string"
                 },
                 "id": {

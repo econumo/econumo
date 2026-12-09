@@ -79,16 +79,16 @@ func (n *NotificationAccounts) AccountName(ctx context.Context, viewerID, accoun
 	return appnotification.CleanName(a.Name), slices.ContainsFunc(ids, accountID.Equal), nil
 }
 
-func (n *NotificationAccounts) Currency(ctx context.Context, accountID vo.Id) (string, int, error) {
+func (n *NotificationAccounts) Currency(ctx context.Context, accountID vo.Id) (appnotification.CurrencyInfo, error) {
 	a, err := n.repo.GetByID(ctx, accountID)
 	if err != nil {
-		return "", 0, err
+		return appnotification.CurrencyInfo{}, err
 	}
 	c, err := n.currencies.GetByID(ctx, a.CurrencyID.String())
 	if err != nil {
-		return "", 0, err
+		return appnotification.CurrencyInfo{}, err
 	}
-	return c.Code, c.FractionDigits, nil
+	return appnotification.CurrencyInfo{Code: c.Code, Symbol: c.Symbol, FractionDigits: c.FractionDigits}, nil
 }
 
 type notificationTransactionRepo interface {

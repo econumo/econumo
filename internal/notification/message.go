@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/econumo/econumo/internal/infra/i18n"
+	"github.com/econumo/econumo/internal/shared/moneyfmt"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
@@ -28,6 +29,10 @@ type MessageFacts struct {
 	Amount, Needed vo.DecimalNumber
 	CurrencyCode   string
 	FractionDigits int
+	// Symbol and Recipe are the currency symbol and the recipient's number
+	// format; a nil Recipe keeps the plain "12.50 USD" form.
+	Symbol string
+	Recipe *moneyfmt.Recipe
 	// Date is the payment date and Today the warned user's local date, both as
 	// calendar midnights in the repo's wall clock.
 	Date, Today time.Time
@@ -85,9 +90,9 @@ func RenderLowBalance(lang string, f MessageFacts, inboxURL string) string {
 	text := i18n.T(lang, "notifications.lowBalance.message", map[string]any{
 		"account": CleanName(f.Account),
 		"name":    name,
-		"amount":  formatMoney(f.Amount, f.CurrencyCode, f.FractionDigits),
+		"amount":  f.money(f.Amount),
 		"date":    formatDay(lang, f.Date, f.Today),
-		"needed":  formatNeeded(f.Needed, f.CurrencyCode, f.FractionDigits),
+		"needed":  f.money(neededAmount(f.Needed, f.FractionDigits)),
 	})
 	if inboxURL == "" {
 		return text
@@ -97,6 +102,13 @@ func RenderLowBalance(lang string, f MessageFacts, inboxURL string) string {
 		return text
 	}
 	return withLink
+}
+
+func (f MessageFacts) money(d vo.DecimalNumber) string {
+	if f.Recipe == nil {
+		return formatMoney(d, f.CurrencyCode, f.FractionDigits)
+	}
+	return moneyfmt.Format(d, *f.Recipe, moneyfmt.Label(f.Symbol, f.CurrencyCode), f.FractionDigits, false)
 }
 
 // formatMoney rounds to the currency's decimal places, so float noise from
@@ -117,12 +129,16 @@ func formatMoney(d vo.DecimalNumber, code string, digits int) string {
 	return s + " " + code
 }
 
-// formatNeeded rounds the needed amount UP to the currency's decimal places:
+func formatNeeded(d vo.DecimalNumber, code string, digits int) string {
+	return formatMoney(neededAmount(d, digits), code, digits)
+}
+
+// neededAmount rounds the needed amount UP to the currency's decimal places:
 // a shortfall of 0.001 must read 0.01, never 0.00. It is first rounded to 7
 // places so float noise from a summed balance (69.99999999 for 70) never
 // adds a cent; a positive shortfall that rounding would erase still shows
 // one smallest unit.
-func formatNeeded(d vo.DecimalNumber, code string, digits int) string {
+func neededAmount(d vo.DecimalNumber, digits int) vo.DecimalNumber {
 	digits = max(digits, 0)
 	unit := vo.NewDecimal("1").Div(pow10(digits))
 	positive := d.IsGreaterThan(vo.NewDecimal("0"))
@@ -135,7 +151,7 @@ func formatNeeded(d vo.DecimalNumber, code string, digits int) string {
 	if positive && d.Round(digits).IsZero() {
 		d = unit
 	}
-	return formatMoney(d, code, digits)
+	return d
 }
 
 func pow10(n int) vo.DecimalNumber {

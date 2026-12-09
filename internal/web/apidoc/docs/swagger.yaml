@@ -2068,6 +2068,11 @@ definitions:
         items:
           $ref: '#/definitions/model.NotificationListItem'
         type: array
+      numberFormat:
+        description: |-
+          NumberFormat is the caller's stored recipe as canonical JSON, null when
+          none is stored.
+        type: string
     type: object
   model.GetOptionListResult:
     properties:
@@ -2786,7 +2791,11 @@ definitions:
         type: string
       amount:
         type: string
+      currencyCode:
+        type: string
       currencyId:
+        type: string
+      currencySymbol:
         type: string
       id:
         type: string
