@@ -172,7 +172,7 @@ export function SidebarAccountTree({ collapsed = false }: { collapsed?: boolean 
                             >
                               <span>{balance}</span>
                               {left && (
-                                <span className={`text-[11px] tabular-nums ${leftTone}`}>
+                                <span className={`whitespace-nowrap text-[11px] tabular-nums ${leftTone}`}>
                                   <span aria-hidden="true">·</span> {left}
                                 </span>
                               )}
