@@ -354,7 +354,7 @@ fork. It is both the reference for the protocol and the template to copy.
     data for a fictional bank.
   - `main.go`: the two endpoints and the token check. Nothing bank-specific.
   - No subcommands and no flags: the program only serves.
-  - Three settings: `BRIDGE_URL`, `BRIDGE_TOKEN` and `PORT` (default 8192).
+  - Two settings: `BRIDGE_TOKEN` and `PORT` (default 8192).
 - **One bridge, one feed, one operator-owned token** (Dmitry's rule). The operator sets
   `BRIDGE_TOKEN` (at least 32 characters; the bridge refuses to start without it) next to
   the connector's own settings, such as the bank token, and pastes the same value into
@@ -364,8 +364,10 @@ fork. It is both the reference for the protocol and the template to copy.
 - **Protocol**: SimpleFIN's two endpoints, exactly what
   `internal/imports/simplefin/client.go` sends and reads.
   - Claim: an empty `POST /claim/<BRIDGE_TOKEN>`. 200 with the access URL as plain text,
-    `<BRIDGE_URL>` with user `bridge` and an access password, and no path ending in
-    `/accounts` (Econumo appends `/accounts`). The access password is not `BRIDGE_TOKEN`
+    the address the request came to (its `Host` header; scheme `https` when the request
+    arrived over TLS or carries `X-Forwarded-Proto: https`, else `http`) with user `bridge`
+    and an access password, and no path ending in `/accounts` (Econumo appends
+    `/accounts`). Econumo checks that address against the configured origin. The access password is not `BRIDGE_TOKEN`
     but a value derived from it (an HMAC), so the exchange is real and nothing is stored;
     the claim can be repeated. 403 for a wrong token.
   - Accounts: `GET /accounts` with Basic auth carrying that access password.
@@ -373,8 +375,8 @@ fork. It is both the reference for the protocol and the template to copy.
     end exclusive. 403 for a wrong credential (Econumo treats 401 and 403 as "reconnect",
     anything else non-2xx as a temporary outage). The JSON is the document of the guide.
   - Comparisons are constant-time.
-  - `BRIDGE_URL` is the address Econumo reaches the bridge at; the README shows how to make
-    a standard setup token from it for other SimpleFIN clients.
+  - The README shows how to make a standard setup token for other SimpleFIN clients, and
+    notes that a TLS-terminating proxy in front must send `X-Forwarded-Proto`.
 - **Packaging**: Dockerfile, a Compose example with Econumo and
   `ECONUMO_IMPORT_BRIDGES=Example=http://bridge:8192`, GitHub Actions running `go vet` and
   `go test`.
