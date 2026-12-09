@@ -1114,6 +1114,11 @@ green.
   notifications before their deliveries, the reverse of the dispatcher's order, so the
   cleanup port deletes deliveries, then notifications, BEFORE those statements, in the
   same transaction.
+- User deletion meets the same rule: the mark runs `RevokeAllForUser` (`DeleteForUser`,
+  then the approvals); the wipe's `DeleteAppsOwnedBy` runs invalidation (`DeleteForClient`
+  for every user of each app the user owned, then approvals and the client), and its last
+  notification step (`DeleteForUserWipe`) removes any row of any kind still held by the
+  user, deliveries first, before the users row goes.
 - Uninstall keeps the install row (`state = 'uninstalled'`), so the cascade does nothing
   there: the cleanup port removes the app's notifications explicitly.
 - Invalidation removes dismissed rows too: after the user approves the app again, a key

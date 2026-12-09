@@ -3,6 +3,7 @@ package authserver
 import (
 	"context"
 	"database/sql"
+	"slices"
 	"testing"
 	"time"
 
@@ -354,5 +355,58 @@ func TestDeleteAppsOwnedBy_KeepsOtherUsersActivityOfTheApp(t *testing.T) {
 	}
 	if n != 1 {
 		t.Errorf("another user's activity of the deleted app: %d rows, want 1 kept as their history", n)
+	}
+}
+
+type callLog struct{ calls []string }
+
+type recordingAppNotifications struct {
+	AppNotifications
+	log *callLog
+}
+
+func (r recordingAppNotifications) DeleteForClient(_ context.Context, clientID vo.Id, userID *vo.Id) error {
+	call := "notifications " + clientID.String()
+	if userID != nil {
+		call += " for " + userID.String()
+	}
+	r.log.calls = append(r.log.calls, call)
+	return nil
+}
+
+type recordingClientRepo struct {
+	Repository
+	log *callLog
+}
+
+func (r recordingClientRepo) DeleteClientApprovals(ctx context.Context, clientID vo.Id, userID *vo.Id) (int64, error) {
+	r.log.calls = append(r.log.calls, "approvals "+clientID.String())
+	return r.Repository.DeleteClientApprovals(ctx, clientID, userID)
+}
+
+func (r recordingClientRepo) DeleteClient(ctx context.Context, id vo.Id) (int64, error) {
+	r.log.calls = append(r.log.calls, "client "+id.String())
+	return r.Repository.DeleteClient(ctx, id)
+}
+
+// Every user's notifications from an app deleted with its owner go first,
+// through the port that deletes deliveries before notifications: the
+// cascade from the approvals or the client row would lock them the other way.
+func TestDeleteAppsOwnedBy_DropsTheAppsNotificationsFirst(t *testing.T) {
+	log := &callLog{}
+	s, db := newWipeService(t, func(r Repository) Repository { return recordingClientRepo{Repository: r, log: log} })
+	s.SetAppNotifications(recordingAppNotifications{log: log})
+	w := &wipeWorld{f: fixture.New(t, db), db: db}
+	gone := newUser(t, db, fixture.User{Email: "gone@example.test"}).String()
+	other := newUser(t, db, fixture.User{Email: "other@example.test"}).String()
+	owned := w.app(gone, false)
+	w.grant(t, other, owned)
+
+	if err := s.DeleteAppsOwnedBy(ctx, vo.MustParseId(gone)); err != nil {
+		t.Fatalf("DeleteAppsOwnedBy: %v", err)
+	}
+	want := []string{"notifications " + owned, "approvals " + owned, "client " + owned}
+	if !slices.Equal(log.calls, want) {
+		t.Errorf("calls = %q, want %q", log.calls, want)
 	}
 }
