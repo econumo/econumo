@@ -26,6 +26,7 @@ func TestAdminRoutesAreNotOnThePublicMux(t *testing.T) {
 			{http.MethodGet, "/admin/user-context"},
 			{http.MethodGet, "/admin/user-context?userId=" + OwnerID},
 			{http.MethodGet, "/admin/affiliate-users?program=affonso&since=2026-01-01+00:00:00"},
+			{http.MethodGet, "/admin/deleted-users?since=2026-01-01+00:00:00"},
 			{http.MethodGet, "/admin/marketing-users"},
 		} {
 			// Present the admin bearer: if the admin chain were mounted here it
@@ -47,6 +48,7 @@ func TestAdminRoutesAreNotOnThePublicMux(t *testing.T) {
 			{http.MethodGet, "/api/v1/admin/user-context"},
 			{http.MethodGet, "/api/v1/admin/user-context?userId=" + OwnerID},
 			{http.MethodGet, "/api/v1/admin/affiliate-users?program=affonso&since=2026-01-01+00:00:00"},
+			{http.MethodGet, "/api/v1/admin/deleted-users?since=2026-01-01+00:00:00"},
 			{http.MethodGet, "/api/v1/admin/marketing-users"},
 		} {
 			status, body := h.Call(t, tc.method, tc.path, adminBearer, nil)

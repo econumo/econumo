@@ -20,6 +20,10 @@ func (r *Repo) ListMarketingUsers(ctx context.Context, afterUserID string, limit
 		if row.Onboarding != nil {
 			onboarding = *row.Onboarding
 		}
+		lastActive := row.LastActiveAt
+		if lastActive == nil {
+			lastActive = row.LastUsedAt
+		}
 		out = append(out, model.AdminMarketingUserRecord{
 			ID:            row.ID,
 			Email:         model.NormalizeEmail(row.Email),
@@ -30,7 +34,7 @@ func (r *Repo) ListMarketingUsers(ctx context.Context, afterUserID string, limit
 			AccessLevel:   model.AccessLevel(row.AccessLevel),
 			AccessUntil:   row.AccessUntil,
 			CreatedAt:     row.CreatedAt,
-			LastActiveAt:  row.LastUsedAt,
+			LastActiveAt:  lastActive,
 			Onboarding:    onboarding,
 		})
 	}

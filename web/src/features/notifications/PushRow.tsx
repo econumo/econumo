@@ -1,21 +1,27 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { MoreHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Switch } from '@/components/ui/switch'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { ResponsiveDialog } from '@/components/ResponsiveDialog'
 import { removeChannelDevice } from '@/api/notification'
 import type { PushDeviceDto } from '@/api/dto/notification'
 import { useOnline } from '@/hooks/useOnline'
 import { parseDateTime } from '@/lib/datetime'
+import { pluralPick } from '@/lib/plural'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { useSendTestNotification, useTestInFlight } from './queries'
 import { repairPush } from './push/operations'
 import { forgetPushState } from './push/store'
 import { useThisDevice } from './push/useThisDevice'
 import { usePushChannel } from './push/usePushChannel'
+import { InstallInstructionsDialog } from '@/features/install/InstallInstructionsDialog'
+import { useInstallApp } from '@/features/install/useInstallApp'
+import { NavRow, RowText, actionRowClass, rowLabelClass, footClass, groupClass, listClass, rowClass } from './SettingsList'
 
 const PENDING_RETRY_MS = 60_000
-const rowClass = 'flex flex-col gap-3 rounded-lg bg-econumo-card px-4 py-3.5'
-const buttonClass = 'shrink-0 text-econumo-link'
 
 export function PushRow() {
   const { t, i18n } = useTranslation()
@@ -25,6 +31,8 @@ export function PushRow() {
   const device = useThisDevice(channel, refresh)
   const { ctx, settle, setBusy } = device
   const [removing, setRemoving] = useState<string | null>(null)
+  const [open, setOpen] = useState(false)
+  const install = useInstallApp()
   const sendTest = useSendTestNotification(() => { void settle() })
   const testing = useTestInFlight()
   const pendingId = device.pending?.opId
@@ -116,61 +124,113 @@ export function PushRow() {
     if (!device.workerOk) line = t('notifications.settings.push_unsupported')
   }
 
-  return (
-    <div className={rowClass}>
-      <span className="text-sm">{t('notifications.settings.push')}</span>
-      <div className="flex items-center justify-between gap-4">
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <span className="text-sm">{t('notifications.settings.push_this_device')}</span>
-          {line ? <span className="text-xs text-muted-foreground">{line}</span> : null}
-        </div>
-        <div className="flex shrink-0 items-center gap-1">
-          {testThisDevice ? (
-            <Button type="button" size="sm" variant="ghost" className={buttonClass} disabled={!testable} onClick={() => test(testThisDevice)}>
-              {t('notifications.settings.send_test')}
-            </Button>
-          ) : null}
-          {action ? (
-            <Button type="button" size="sm" variant={device.on ? 'ghost' : 'default'} className={device.on ? buttonClass : 'shrink-0'} disabled={action.disabled} onClick={action.run}>
-              {action.label}
-            </Button>
-          ) : null}
-        </div>
-      </div>
-      {device.denied || device.permission === 'denied' ? (
-        <p className="text-xs text-muted-foreground">{t('notifications.settings.push_denied')}</p>
-      ) : null}
-      {listed.map((d) => {
-        const own = d.id === device.remembered?.deviceId
-        return (
-          <div key={d.id} data-testid={`push-device-${d.id}`} className="flex items-center justify-between gap-4">
-            <div className="flex min-w-0 flex-col gap-0.5">
-              <span className="truncate text-sm">{d.label}</span>
-              <span className="text-xs text-muted-foreground">
-                {stateText(d)}
-              </span>
-            </div>
-            <div className="flex shrink-0 items-center gap-1">
-              {d.state === 'active' && !own && d.id !== device.pendingRemoval ? (
-                <Button type="button" size="sm" variant="ghost" className={buttonClass} disabled={!testable || removing === d.id} onClick={() => test(d.id)}>
+  // without the push APIs a switch could not turn anything off, and while an enrolment is
+  // checking it must not be undone halfway
+  const switchable = native && !device.pending && (action !== null || device.on)
+  // rows of this browser (one needing repair, or one this browser can no longer turn off) sit
+  // under "This device"; only the rest are "Other devices"
+  const isMine = (d: PushDeviceDto) => d.thisSession || d.id === device.remembered?.deviceId
+  const mine = listed.filter(isMine)
+  const others = listed.filter((d) => !isMine(d))
+  const reachable = others.filter((d) => d.state === 'active').length
+  const deviceRow = (d: PushDeviceDto) => {
+    const own = d.id === device.remembered?.deviceId
+    const testOk = d.state === 'active' && !own && d.id !== device.pendingRemoval
+    const turnOffOwn = own && native
+    return (
+      <div key={d.id} data-testid={`push-device-${d.id}`} className={rowClass}>
+        <RowText label={<span className="block truncate">{d.label}</span>} hint={stateText(d)} />
+        {turnOffOwn && device.pending ? null : (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button type="button" size="icon" variant="ghost" className="-my-1.5 -mr-1.5 size-11 shrink-0 text-muted-foreground" aria-label={t('notifications.settings.push_device_actions', { name: d.label })}>
+                <MoreHorizontal className="size-4" aria-hidden="true" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {testOk ? (
+                <DropdownMenuItem className="min-h-11 px-3" disabled={!testable || removing === d.id} onSelect={() => test(d.id)}>
                   {t('notifications.settings.send_test')}
-                </Button>
+                </DropdownMenuItem>
               ) : null}
-              {own && native ? (
-                device.pending ? null : (
-                  <Button type="button" size="sm" variant="ghost" className={buttonClass} disabled={!usable} onClick={device.turnOff}>
-                    {t('notifications.settings.push_turn_off')}
-                  </Button>
-                )
+              {turnOffOwn ? (
+                <DropdownMenuItem className="min-h-11 px-3" disabled={!usable} onSelect={device.turnOff}>
+                  {t('notifications.settings.push_turn_off')}
+                </DropdownMenuItem>
               ) : (
-                <Button type="button" size="sm" variant="ghost" className={buttonClass} disabled={!usable || removing === d.id} onClick={() => { void remove(d, own) }}>
+                <DropdownMenuItem className="min-h-11 px-3" variant="destructive" disabled={!usable || removing === d.id} onSelect={() => { void remove(d, own) }}>
                   {t('notifications.settings.push_remove')}
-                </Button>
+                </DropdownMenuItem>
               )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+      </div>
+    )
+  }
+  // the server's word wins over this browser's memory: an active row of this sign-in receives
+  // pushes even when the local state was cleared
+  const onHere = device.on || mine.some((d) => d.state === 'active' && d.thisSession)
+  let hereText: string
+  if (device.support === 'ios-install') hereText = t('notifications.settings.push_install_short')
+  else if (device.support === 'unsupported') hereText = t('notifications.settings.push_unavailable_short')
+  else if (!held || device.pending || device.workerOk === null) hereText = t('notifications.settings.push_checking')
+  else if (onHere) hereText = t('notifications.settings.push_on_here')
+  else if (device.workerOk === false || !canEnrol) hereText = t('notifications.settings.push_unavailable_short')
+  else hereText = t('notifications.settings.push_off_here')
+  const summary = [
+    hereText,
+    reachable > 0 ? pluralPick(t('notifications.settings.push_other_devices'), reachable, i18n.language) : null,
+  ].filter(Boolean).join(' · ')
+
+  return (
+    <>
+      <NavRow testId="push-row" label={t('notifications.settings.push')} hint={summary} onClick={() => setOpen(true)} />
+      <ResponsiveDialog open={open} onOpenChange={setOpen} title={t('notifications.settings.push')} scrollBody>
+        <div className="flex flex-col gap-2 pb-2">
+          <div className={listClass}>
+            <div className={rowClass}>
+              <label htmlFor="push-this-device" className={rowLabelClass}>
+                <RowText label={t('notifications.settings.push_this_device')} hint={switchable && device.on ? null : line} />
+              </label>
+              {switchable ? (
+                <Switch
+                  id="push-this-device"
+                  checked={device.on || !!device.pending}
+                  disabled={device.on ? !usable : !action || action.disabled}
+                  onCheckedChange={(checked) => (checked ? action?.run() : device.turnOff())}
+                />
+              ) : null}
             </div>
+            {testThisDevice ? (
+              <button type="button" className={`${actionRowClass} text-econumo-link`} disabled={!testable} onClick={() => test(testThisDevice)}>
+                {t('notifications.settings.send_test')}
+              </button>
+            ) : null}
+            {mine.map(deviceRow)}
           </div>
-        )
-      })}
-    </div>
+          {device.support === 'ios-install' && install.mode && install.mode !== 'prompt' ? (
+            <Button type="button" className="h-11" onClick={() => {
+              setOpen(false)
+              void install.start('notifications')
+            }}>
+              {t('install.menu_item')}
+            </Button>
+          ) : null}
+          {native && (device.denied || device.permission === 'denied') ? (
+            <p className={footClass}>{t('notifications.settings.push_denied')}</p>
+          ) : null}
+          {others.length > 0 ? (
+            <section>
+              <p className={groupClass}>{t('notifications.settings.push_other_devices_title')}</p>
+              <div className={listClass}>
+                {others.map(deviceRow)}
+              </div>
+            </section>
+          ) : null}
+        </div>
+      </ResponsiveDialog>
+      {install.instructions ? <InstallInstructionsDialog mode={install.instructions} open onClose={install.closeInstructions} /> : null}
+    </>
   )
 }

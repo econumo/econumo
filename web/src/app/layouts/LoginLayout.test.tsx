@@ -42,6 +42,13 @@ it('keeps the session-expired reason on the way', () => {
   expect(router.state.location.search).toBe('?reason=expired')
 })
 
+it('keeps the deletion reason on the way', () => {
+  sessionStorage.setItem('econumo.desktopKey', 'k')
+  const router = renderAt('/login?reason=deletion-scheduled')
+  expect(router.state.location.pathname).toBe('/profiles')
+  expect(router.state.location.search).toBe('?reason=deletion-scheduled')
+})
+
 it('keeps the sign-in page for a browser tab without the desktop key', () => {
   renderAt('/login')
   expect(screen.getByText('LOGIN FORM')).toBeInTheDocument()

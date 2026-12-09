@@ -58,6 +58,14 @@ type Service struct {
 	notificationChannels  NotificationChannels
 	autoConnect           UserConnector
 	appVersion            string
+	deletion              DeletionStore
+	audit                 AuditLog
+	deletionRequests      DeletionRequests
+	deletionCfg           DeletionConfig
+	deletionSender        *mailer.DeletionSender
+	wipeRetrySleep        func(ctx context.Context, d time.Duration) error
+	wiper                 DataWiper
+	txState               TxState
 }
 
 func NewService(
@@ -149,6 +157,46 @@ func (s *Service) SetAISuggestionClearer(c AISuggestionClearer) { s.aiSuggestion
 
 func (s *Service) SetAppVersion(v string) { s.appVersion = v }
 
+type DeletionConfig struct {
+	InactiveMonths int
+	DeletionDays   int
+	Exclude        map[string]bool // model.NormalizeEmail-ed addresses
+	// Desktop: no email, the request is stored confirmed and its code returned,
+	// and the schedule marks and wipes in one transaction.
+	Desktop bool
+}
+
+// SetDeletion installs the deletion stores. Until it is called the passive
+// hooks (the activity stamp, the cancel on sign-in, the deletion-code sweep)
+// are no-ops, which keeps unrelated tests untouched, while an explicit mark
+// fails with an error rather than reporting a success it did not perform.
+func (s *Service) SetDeletion(store DeletionStore, audit AuditLog, requests DeletionRequests, cfg DeletionConfig) {
+	s.deletion = store
+	s.audit = audit
+	s.deletionRequests = requests
+	s.deletionCfg = cfg
+}
+
+// SetWipeRetrySleep replaces the wait between wipe attempts (tests).
+func (s *Service) SetWipeRetrySleep(f func(ctx context.Context, d time.Duration) error) {
+	s.wipeRetrySleep = f
+}
+
+func (s *Service) SetDeletionSender(sender *mailer.DeletionSender) { s.deletionSender = sender }
+
+// TxState tells whether a context already carries a transaction.
+type TxState interface {
+	InTx(ctx context.Context) bool
+}
+
+// SetTxState lets a top-level wipe know its commit is final. Unset, every
+// wipe counts as nested and sends no deleted notice.
+func (s *Service) SetTxState(t TxState) { s.txState = t }
+
+// SetDataWiper installs the other features' part of a wipe. nil leaves the
+// wipe unwired, which the wipe reports as an error.
+func (s *Service) SetDataWiper(w DataWiper) { s.wiper = w }
+
 // Logout revokes the presenting session. The "test" literal is a frozen wire
 // constant clients depend on (see LogoutResult).
 func (s *Service) Logout(ctx context.Context, tokenID vo.Id) (*model.LogoutResult, error) {
@@ -189,9 +237,10 @@ func (s *Service) mutate(ctx context.Context, userID vo.Id, fn func(u *model.Use
 	err := s.tx.WithTx(ctx, func(ctx context.Context) error {
 		// The lock comes before the read, because the write below is the WHOLE
 		// aggregate: a row read before a reclaim committed would otherwise be
-		// saved back over it, restoring the password it just replaced. The users
-		// row is the first lock every path takes (the reclaim included), so
-		// these serialize and cannot deadlock.
+		// saved back over it, restoring the password it just replaced. Paths
+		// that lock several rows take budget rows first, then user rows,
+		// ascending by id within each pass (the reclaim takes this one row
+		// only).
 		if err := s.repo.LockRow(ctx, userID); err != nil {
 			return err
 		}
@@ -253,19 +302,26 @@ func (s *Service) toCurrentUserWithEmail(ctx context.Context, u *model.User, ema
 	}
 	cid := currencyID
 	options = append(options, model.OptionResult{Name: model.OptionCurrencyID, Value: &cid})
+	var stored *string
+	if o := u.Option(model.OptionInactivityMonths); o != nil {
+		stored = o.Value
+	}
+	months, choices := model.CurrentInactivity(stored, s.deletionCfg.InactiveMonths)
 
 	return model.CurrentUserResult{
-		Id:           u.ID.String(),
-		Name:         u.Name,
-		Email:        email,
-		Avatar:       u.Avatar,
-		CreatedAt:    datetime.FormatOrEmpty(&u.CreatedAt),
-		Options:      options,
-		Currency:     code,
-		ReportPeriod: u.ReportPeriod(),
-		AccessLevel:  string(u.EffectiveAccessLevel(s.clock.Now())),
-		AccessUntil:  datetime.FormatOrEmpty(u.AccessUntil),
-		HasPassword:  u.HasPassword(),
+		Id:                u.ID.String(),
+		Name:              u.Name,
+		Email:             email,
+		Avatar:            u.Avatar,
+		CreatedAt:         datetime.FormatOrEmpty(&u.CreatedAt),
+		Options:           options,
+		Currency:          code,
+		ReportPeriod:      u.ReportPeriod(),
+		AccessLevel:       string(u.EffectiveAccessLevel(s.clock.Now())),
+		AccessUntil:       datetime.FormatOrEmpty(u.AccessUntil),
+		HasPassword:       u.HasPassword(),
+		InactivityMonths:  months,
+		InactivityChoices: choices,
 	}, nil
 }
 

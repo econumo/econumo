@@ -23,6 +23,7 @@ export const RouterPage = {
   SETTINGS_APPS: '/settings/apps',
   SETTINGS_APP: (id: string) => `/settings/apps/${id}`,
   SETTINGS_LINKED_ACCOUNTS: '/settings/profile/linked-accounts',
+  SETTINGS_DELETE_DATA: '/settings/profile/delete-data',
   SETTINGS_ACCOUNTS: '/settings/accounts',
   SETTINGS_CATEGORIES: '/settings/categories',
   SETTINGS_PAYEES: '/settings/payees',

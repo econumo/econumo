@@ -413,6 +413,22 @@ func (pgsqlQuerier) DeleteImportSuggestion(ctx context.Context, db backend.DBTX,
 	return pgsqlgen.New(db).DeleteImportSuggestion(ctx, id)
 }
 
+func (pgsqlQuerier) ClearImportLinkAppliedCategoryOfUser(ctx context.Context, db backend.DBTX, userID string) error {
+	return pgsqlgen.New(db).ClearImportLinkAppliedCategoryOfUser(ctx, userID)
+}
+
+func (pgsqlQuerier) ClearImportLinkAppliedPayeeOfUser(ctx context.Context, db backend.DBTX, userID string) error {
+	return pgsqlgen.New(db).ClearImportLinkAppliedPayeeOfUser(ctx, userID)
+}
+
+func (pgsqlQuerier) ClearImportLinkAppliedTagOfUser(ctx context.Context, db backend.DBTX, userID string) error {
+	return pgsqlgen.New(db).ClearImportLinkAppliedTagOfUser(ctx, userID)
+}
+
+func (pgsqlQuerier) ClearImportLinkAppliedRuleOfUser(ctx context.Context, db backend.DBTX, userID string) error {
+	return pgsqlgen.New(db).ClearImportLinkAppliedRuleOfUser(ctx, userID)
+}
+
 func (pgsqlQuerier) LockImportTransactionRow(ctx context.Context, db backend.DBTX, transactionID string) error {
 	return pgsqlgen.New(db).LockImportTransactionRow(ctx, transactionID)
 }

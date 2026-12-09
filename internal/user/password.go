@@ -110,6 +110,9 @@ func (s *Service) replaceCredential(ctx context.Context, u *model.User, currentT
 		if err := s.emailChangeRequests.DeleteByUser(ctx, u.ID); err != nil {
 			return err
 		}
+		if err := s.deleteDeletionRequests(ctx, u.ID); err != nil {
+			return err
+		}
 		return s.revokeTokens(ctx, u.ID, currentTokenID, now, model.TokenKindSession)
 	})
 }
@@ -266,6 +269,9 @@ func (s *Service) ResetPassword(ctx context.Context, req model.ResetPasswordRequ
 			return &errs.ValidationError{Msg: "Reset password error", MsgCode: errs.CodeUserResetPasswordError}
 		}
 		u.UpdatePassword(newHash, model.AlgorithmArgon2id, s.clock.Now())
+		if rerr := s.regrantOnFirstProof(ctx, u, s.clock.Now()); rerr != nil {
+			return rerr
+		}
 		// Completing a reset proves mailbox ownership, so it also satisfies the
 		// email-verification gate.
 		wasVerified := u.EmailVerified

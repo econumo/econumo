@@ -304,6 +304,7 @@ export function AccountDialog() {
       open
       caps
       fullScreen
+      noFieldFocus={!isNew}
       scrollBody
       onOpenChange={(o) => !o && close()}
       title={isNew ? t('accounts.modal.create_form.header') : t('accounts.modal.update_form.header')}
