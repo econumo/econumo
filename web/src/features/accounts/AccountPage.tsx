@@ -22,6 +22,7 @@ import { queryKeys } from '@/app/queryKeys'
 import { useAccounts } from './queries'
 import { accountCredit, headerCreditText, kindLabel } from './accountCredit'
 import { TransactionHistory } from './TransactionHistory'
+import { HeaderBalance } from './HeaderBalance'
 import { HistoryDragProvider, SortableHistoryEntry } from './HistoryDrag'
 import { entryKey } from './historyDrop'
 import type { HistoryDrop } from './historyDrop'
@@ -221,9 +222,7 @@ export function AccountPage() {
                   </h1>
                   {sharedAvatars}
                 </div>
-                <p className="text-2xl leading-8 tabular-nums" data-testid="account-balance">
-                  {money.exact(account.balance, account.currency, { extraDigits: true })}
-                </p>
+                <HeaderBalance compact text={money.exact(account.balance, account.currency, { extraDigits: true })} />
                 {detail ? (
                   <p className="text-xs text-muted-foreground tabular-nums" data-testid="account-detail">
                     {detail}
@@ -268,10 +267,8 @@ export function AccountPage() {
               {sharedAvatars}
             </div>
             <div className="flex items-end justify-between gap-3">
-              <div className="flex flex-col">
-                <p className="text-3xl leading-9 tabular-nums" data-testid="account-balance">
-                  {money.exact(account.balance, account.currency, { extraDigits: true })}
-                </p>
+              <div className="flex min-w-0 flex-col">
+                <HeaderBalance compact={false} text={money.exact(account.balance, account.currency, { extraDigits: true })} />
                 {detail ? (
                   <p className="text-[13px] text-muted-foreground tabular-nums" data-testid="account-detail">
                     {detail}

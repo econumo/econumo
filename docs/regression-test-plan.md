@@ -735,7 +735,10 @@ navigation (single-pane vs sidebar).
       "Credit card · 50.00 over limit" (checking past its overdraft: "Checking · 100.00
       over limit"); a checking account in the black reads "Checking · Overdraft 500.00".
       A card without a limit shows only the type; a Not set account shows no line. On a
-      narrow phone the line wraps between words. No bar is drawn in the header.
+      narrow phone the line wraps between words. No bar is drawn in the header. A very
+      long balance (−1,234,567,890.12345678) keeps every digit and steps down in size to
+      fit; only on the narrowest phone is it cut with "…" (the full amount on hover), and
+      it never runs under the settings button.
 - [ ] 📱 Account page rows show the signed amount without the currency symbol
       ("−1,469.27", "+453.13"), for a currency written before the number (English
       (Canada)) and after it (Deutsch) alike; the header names the currency once. Global
