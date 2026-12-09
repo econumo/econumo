@@ -42,6 +42,9 @@ describe('accountCredit', () => {
   it('ignores SQLite float noise beyond 8 decimals', () => {
     expect(credit({ balance: '-1000.0000000001' })).toMatchObject({ available: '0', ratio: 1, over: false })
     expect(credit({ balance: '-300.0000000001' })).toMatchObject({ available: '700', ratio: 0.3 })
+    expect(credit({ balance: '-1000.00000001' })).toMatchObject({ over: false })
+    expect(plain(leftText(credit({ balance: '-1000.00000001' }), account({ balance: '-1000.00000001' }), t))).toBe('0.00 $ left')
+    expect(plain(leftText(credit({ balance: '-999.99999999' }), account({ balance: '-999.99999999' }), t))).toBe('0.00 $ left')
     expect(credit({ negativeLimit: '999.999', balance: '-1000' })).toMatchObject({ available: '-0.001', over: true })
   })
 

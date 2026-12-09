@@ -14,20 +14,22 @@ export interface AccountCredit {
   inUse: boolean
 }
 
+const NOISE_DIGITS = 6
+
 export function accountCredit(account: AccountDto): AccountCredit | null {
   if (account.kind !== 'credit_card' && account.kind !== 'checking') return null
   if (account.negativeLimit == null || account.negativeLimit === '') return null
   const limit = normalize(account.negativeLimit)
-  // SQLite sums leave noise past the 8th decimal (-1000.0000000001): a card exactly at its limit is not over it,
-  // stored amounts carry 8 real decimals, and a currency may have up to 18
-  const balance = normalize(round(account.balance, Math.max(8, account.currency.fractionDigits)))
+  const balance = normalize(account.balance)
   const available = add(limit, balance)
   const inUse = isNegative(balance)
   const used = inUse ? abs(balance) : '0'
   let ratio = 0
   if (isZero(limit)) ratio = inUse ? 1 : 0
   else ratio = Math.min(1, Number(div(used, limit)))
-  return { kind: account.kind, limit, available, ratio, over: isNegative(available), inUse }
+  // SQLite sums can land a hair past the limit (-1000.00000001): that card is at its limit, not over it
+  const over = isNegative(round(available, NOISE_DIGITS))
+  return { kind: account.kind, limit, available, ratio, over, inUse }
 }
 
 /** card: always when credit exists; checking: only while inUse */
@@ -45,7 +47,7 @@ function withSymbol(number: string, currency: CurrencyDto): string {
 }
 
 function money(value: string, currency: CurrencyDto, precision: Precision): string {
-  const native = precision === 'native' && (isZero(value) || !isZero(round(value, currency.fractionDigits)))
+  const native = precision === 'native' && (isZero(round(value, NOISE_DIGITS)) || !isZero(round(value, currency.fractionDigits)))
   return withSymbol(moneyFormat(value, currency, { showCurrency: false, useNativePrecision: native }), currency)
 }
 
