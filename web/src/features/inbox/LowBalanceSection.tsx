@@ -14,7 +14,7 @@ import { useDismissNotification } from '@/features/notifications/queries'
 import { useRecurring } from '@/features/recurring/queries'
 import { useOnline } from '@/hooks/useOnline'
 import { formatDate, isToday, parseDateTime } from '@/lib/datetime'
-import { moneyFormatter, type MoneyCurrency } from '@/lib/money'
+import { moneyFormatter, type CurrencyLike } from '@/lib/money'
 import { parseRecipe } from '@/lib/numberFormat/recipe'
 import { useNumberRecipe } from '@/features/numberFormat/useNumberFormat'
 
@@ -29,7 +29,7 @@ function isTomorrow(day: string): boolean {
 const wireDecimals = (amount: string) => amount.split('.')[1]?.length ?? 0
 
 /** the item's own label; one from an older server takes the cached currency's */
-function itemCurrency(n: NotificationDto, currencies: CurrencyListItemDto[] | undefined): MoneyCurrency | null {
+function itemCurrency(n: NotificationDto, currencies: CurrencyListItemDto[] | undefined): CurrencyLike | null {
   if (n.currencySymbol !== undefined || n.currencyCode !== undefined) {
     return { symbol: n.currencySymbol ?? '', code: n.currencyCode ?? '', fractionDigits: 0 }
   }
@@ -45,7 +45,7 @@ export function LowBalanceSection({ list }: { list: NotificationListDto }) {
     () => moneyFormatter({ recipe: parseRecipe(list.numberFormat) ?? profileRecipe, lang: i18n.language }),
     [list.numberFormat, profileRecipe, i18n.language],
   )
-  const amountText = (amount: string, currency: MoneyCurrency | null) => money.exact(amount, currency, { decimals: wireDecimals(amount) })
+  const amountText = (amount: string, currency: CurrencyLike | null) => money.exact(amount, currency, { decimals: wireDecimals(amount) })
   const navigate = useNavigate()
   const online = useOnline()
   const { data: currencies } = useCurrencies()

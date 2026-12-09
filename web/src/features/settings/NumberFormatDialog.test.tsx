@@ -10,7 +10,7 @@ import type { CurrentUserDto } from '@/api/dto/user'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { applyRecipe } from '@/lib/numberFormat/apply'
 import { currencyLabel, deriveRecipe, recipeJson, type NumberRecipe } from '@/lib/numberFormat/recipe'
-import type { MoneyCurrency } from '@/lib/money'
+import type { CurrencyLike } from '@/lib/money'
 import { CURATED_LOCALES } from '@/features/numberFormat/locales'
 import { NumberFormatDialog } from './NumberFormatDialog'
 
@@ -19,8 +19,8 @@ vi.mock('@/lib/metrics', async (importOriginal) => ({
   trackEvent: vi.fn(),
 }))
 
-const USD: MoneyCurrency = { symbol: '$', code: 'USD', fractionDigits: 2 }
-const JPY: MoneyCurrency = { symbol: '¥', code: 'JPY', fractionDigits: 0 }
+const USD: CurrencyLike = { symbol: '$', code: 'USD', fractionDigits: 2 }
+const JPY: CurrencyLike = { symbol: '¥', code: 'JPY', fractionDigits: 0 }
 
 type Post = { recipe: NumberRecipe; onlyIfUnset: boolean }
 
@@ -29,7 +29,7 @@ function userWith(format: string | null): CurrentUserDto {
   return { ...fixtureUser, hasPassword: true, options: format === null ? options : [...options, { name: 'number_format', value: format }] } as CurrentUserDto
 }
 
-function setup(opts: { stored?: NumberRecipe; currency?: MoneyCurrency } = {}) {
+function setup(opts: { stored?: NumberRecipe; currency?: CurrencyLike } = {}) {
   const posts: Post[] = []
   server.use(
     http.post('*/api/v1/user/update-number-format', async ({ request }) => {
@@ -49,7 +49,7 @@ function setup(opts: { stored?: NumberRecipe; currency?: MoneyCurrency } = {}) {
   return { posts, onClose }
 }
 
-const sample = (tag: string, c: MoneyCurrency) => applyRecipe('1234.56', deriveRecipe(tag), currencyLabel(c.symbol, c.code), c.fractionDigits)
+const sample = (tag: string, c: CurrencyLike) => applyRecipe('1234.56', deriveRecipe(tag), currencyLabel(c.symbol, c.code), c.fractionDigits)
 
 beforeEach(() => {
   window.matchMedia = vi.fn().mockImplementation((q: string) => ({

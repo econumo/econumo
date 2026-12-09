@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { EntityIcon } from '@/components/EntityIcon'
 import { UserAvatar } from '@/components/UserAvatar'
 import { sub } from '@/lib/decimal'
-import type { MoneyCurrency, MoneyFormatter } from '@/lib/money'
+import type { CurrencyLike, MoneyFormatter } from '@/lib/money'
 import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
 import type { AccountDto } from '@/api/dto/account'
 import { isIncomeForAccount, transactionTitleInfo } from './useAccountTransactions'
@@ -11,7 +11,7 @@ import type { TitleInfo, ViewTransaction } from './useAccountTransactions'
 
 // The side shown is the page account's (the received side of a transfer into it); global mode
 // shows a transfer unsigned, from its source unless that account is hidden.
-function shownSide(tx: ViewTransaction, pageAccountId?: string): { amount: string; currency?: MoneyCurrency; sign: 'minus' | 'plus' | null } {
+function shownSide(tx: ViewTransaction, pageAccountId?: string): { amount: string; currency?: CurrencyLike; sign: 'minus' | 'plus' | null } {
   const sent = { amount: tx.amount, currency: tx.account?.currency }
   const received = { amount: tx.amountRecipient ?? tx.amount, currency: tx.accountRecipient?.currency }
   if (tx.type !== 'transfer') return { ...sent, sign: tx.type === 'expense' ? 'minus' : 'plus' }
@@ -19,7 +19,7 @@ function shownSide(tx: ViewTransaction, pageAccountId?: string): { amount: strin
   return tx.accountId === pageAccountId ? { ...sent, sign: 'minus' } : { ...received, sign: 'plus' }
 }
 
-export function displayAmount(money: MoneyFormatter, tx: ViewTransaction, pageAccount?: AccountDto) {
+function displayAmount(money: MoneyFormatter, tx: ViewTransaction, pageAccount?: AccountDto) {
   const { amount, currency, sign } = shownSide(tx, pageAccount?.id)
   // the page account is the shown side's account: it labels the row while lookups still load
   return money.parts(sign === 'minus' ? sub('0', amount) : amount, currency ?? pageAccount?.currency, { extraDigits: true, signed: sign === 'plus' })

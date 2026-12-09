@@ -4,14 +4,14 @@ import { useCurrencies } from '@/features/currencies/queries'
 import { useUserData } from '@/features/user/queries'
 import { isNegative } from '@/lib/decimal'
 import { placeholderIcon } from '@/lib/icons'
-import type { MoneyCurrency, MoneyFormatter } from '@/lib/money'
+import type { CurrencyLike, MoneyFormatter } from '@/lib/money'
 import type { PreparedRow, WizardAnswers } from './prepare'
 import { nameKey, writableAccounts } from './wizard'
 
 export interface AccountView {
   name: string | null
   icon: string
-  currency: (MoneyCurrency & { id: string }) | null
+  currency: (CurrencyLike & { id: string }) | null
 }
 
 /** the account (name, icon, currency) a prepared row lands in under the current answers */
@@ -62,6 +62,6 @@ export function formatShortDay(date: string, language: string): string {
 }
 
 /** a signed amount as it will be added: "−€4.50", income with a plus */
-export function formatSigned(money: MoneyFormatter, amount: string, currency: MoneyCurrency | null): { income: boolean; text: string } {
+export function formatSigned(money: MoneyFormatter, amount: string, currency: CurrencyLike | null): { income: boolean; text: string } {
   return { income: !isNegative(amount), text: money.signed(amount, (a) => money.exact(a, currency, { extraDigits: true })) }
 }

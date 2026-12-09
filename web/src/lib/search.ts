@@ -1,5 +1,5 @@
 import { fuzzyMatch } from './fuzzy'
-import { exact, type MoneyCurrency } from './money'
+import { exact, type CurrencyLike } from './money'
 import type { NumberRecipe } from './numberFormat/recipe'
 
 export type ClassificationType = 'category' | 'payee' | 'tag' | 'label'
@@ -59,7 +59,7 @@ function plainText(text: string): string {
 /** the wire value, the display without its label, and that display ungrouped, so whatever the
  *  user reads off a row (or the stored value) finds it; never a display with its marks stripped,
  *  which would make 12,50 match 1250 */
-export function amountSearchKeys(amount: string, currency: MoneyCurrency | null | undefined, recipe: NumberRecipe): string[] {
+export function amountSearchKeys(amount: string, currency: CurrencyLike | null | undefined, recipe: NumberRecipe): string[] {
   const ctx = { recipe, lang: '' }
   const shown = exact(ctx, amount, currency, { label: false, extraDigits: true })
   const ungrouped = exact({ ...ctx, recipe: { ...recipe, group: '' } }, amount, currency, { label: false, extraDigits: true })

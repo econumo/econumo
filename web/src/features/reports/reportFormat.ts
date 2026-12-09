@@ -3,7 +3,7 @@ import type { Id } from '@/api/types'
 import { useCurrencies } from '@/features/currencies/queries'
 import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
 import { abs, cmp, round } from '@/lib/decimal'
-import type { MoneyCurrency, MoneyFormatter } from '@/lib/money'
+import type { CurrencyLike, MoneyFormatter } from '@/lib/money'
 import { currencyLabel, recipeKey } from '@/lib/numberFormat/recipe'
 
 export interface ReportMoney {
@@ -29,7 +29,7 @@ export function useReportMoney(currencyId: Id | undefined): ReportMoney {
   const fractionDigits = found?.fractionDigits
   // stable between renders: a chart re-renders on every pointer move
   return useMemo(() => {
-    const currency: MoneyCurrency | null =
+    const currency: CurrencyLike | null =
       code !== undefined ? { symbol: symbol ?? '', code, fractionDigits: fractionDigits ?? 2 } : null
     const digits = currency?.fractionDigits ?? 2
     const exact = (amount: string) => format.exact(amount, currency, { decimals: digits })

@@ -46,6 +46,10 @@ end-to-end journeys.
      that A/B's data never leaks to an unrelated user.
 5. Optionally verify CLI user creation too:
    `./econumo user:create "Carol" carol@example.test secret123`.
+6. Amounts quoted in this plan are written in the **English (United States)**
+   number format (Settings → Profile → Number format): `$1,234.56`, a minus
+   as `−$5.00`. With another format the same amounts follow it
+   (`1.234,56 €`, `1 234,56 ₽`).
 
 ### Viewport matrix
 
@@ -700,8 +704,8 @@ navigation (single-pane vs sidebar).
       save leaves the limit as it was. On a desktop window 640px high the dialog fits
       the screen: its body scrolls and the Add/Update buttons stay visible.
 - [ ] 📱 Phone home tiles: every account tile is the same fixed height. Under the name
-      and balance a credit card with a limit shows a light-grey "700.00 $ left" line
-      (balance -300.00 $, limit 1,000.00 $); over the limit the line reads "50.00 $ over
+      and balance a credit card with a limit shows a light-grey "$700.00 left" line
+      (balance −$300.00, limit $1,000.00); over the limit the line reads "$50.00 over
       limit" in the regular grey, with the amount positive. The footer shows the account
       icon, the type (Checking, Savings, Credit card; nothing for Not set) and, on a shared
       account, the owner and members as small avatars at the bottom right (screen reader:
@@ -710,31 +714,31 @@ navigation (single-pane vs sidebar).
       shows no left line and no strip, only "Credit card" in the footer. A checking account
       with an overdraft shows the line and the strip only while its balance is below 0.
       A very long balance and its left line step down together, first to whole units, then
-      to short amounts ("-1.8M $" over "765.4K $ over limit", in the app's language),
+      to short amounts ("−$1.8M" over "$765.4K over limit", in the app's language),
       instead of being cut off; a currency symbol never sits alone on a line. The left
-      amount has the same decimals as the balance (limit 2,000,000.00 $, balance
-      -765,432.12345678 reads "1,234,567.88 $ left"). A card exactly at its limit whose stored balance carries float noise
-      (-1000.00000001) reads "0.00 $ left" with a grey, not red, strip. No tile shows a
+      amount has the same decimals as the balance (limit $2,000,000.00, balance
+      -765,432.12345678 reads "$1,234,567.88 left"). A card exactly at its limit whose stored balance carries float noise
+      (-1000.00000001) reads "$0.00 left" with a grey, not red, strip. No tile shows a
       warning icon.
-- [ ] Desktop sidebar: a card with a limit reads "-300.00 $ · 700.00 $ left" with the left
-      part in a lighter grey than the balance; over the limit "-1,050.00 $ · 50.00 $ over
+- [ ] Desktop sidebar: a card with a limit reads "−$300.00 · $700.00 left" with the left
+      part in a lighter grey than the balance; over the limit "−$1,050.00 · $50.00 over
       limit" in a slightly darker grey. On a narrow sidebar the part after the dot wraps
       under the balance as a whole and no amount is cut. No strip, type or extra icon is
       shown. On the selected (magenta) row both parts stay legible in white. The row's
       hover tooltip includes the left text. An account without a limit shows only the
       balance.
 - [ ] 📱 Account header: under the name a line shows the type (none for Not set). Desktop,
-      a card with a limit reads "-300.00 $ · 700.00 $ left of 1,000.00 $" on the balance
-      line; over the limit "-1,050.00 $ · 50.00 $ over the 1,000.00 $ limit" (checking:
-      "over the 500.00 $ overdraft"); a checking account in the black reads
-      "2,340.50 $ · Overdraft 500.00 $". On a phone the same text sits on its own line
+      a card with a limit reads "−$300.00 · $700.00 left of $1,000.00" on the balance
+      line; over the limit "−$1,050.00 · $50.00 over the $1,000.00 limit" (checking:
+      "over the $500.00 overdraft"); a checking account in the black reads
+      "$2,340.50 · Overdraft $500.00". On a phone the same text sits on its own line
       under the balance without the dot, and the avatars of a shared account stay beside
       the balance; on a narrow phone the line wraps between words, never leaving the
       currency symbol alone on a line. A card without a limit and every other account show
       the type only. No bar is drawn in the header.
 - [ ] 📱 Settings → Accounts: the second line of a row reads
-      "-300.00 $ · Credit card · limit 1,000.00 $" for a card with a limit,
-      "50.00 $ · Checking · overdraft 500.00 $" for checking, "limit 0.00 $" for a card with
+      "−$300.00 · Credit card · limit $1,000.00" for a card with a limit,
+      "$50.00 · Checking · overdraft $500.00" for checking, "limit $0.00" for a card with
       a limit of 0, only the type for a card without a limit or a savings account, and only
       the balance for Not set. The limit has the currency's decimals, like the balance. On a
       320px phone a row too narrow for the whole line puts "· limit …" on its own line
@@ -953,7 +957,7 @@ navigation (single-pane vs sidebar).
       details) opens on the
       answer as a settings-style row (a rounded box): the answer in plain words
       about the money — Date "Nov 3, 2026 · Nov 5, 2026 · Nov 7, 2026 …",
-      Amount "−12.50 € · +2,500.00 € · −4.99 € …" (income green), Category
+      Amount "−€12.50 · +€2,500.00 · −€4.99 …" (income green), Category
       "Strata · Interest · Car Insurance …", Description "REWE Markt Berlin ·
       Gehalt November · Spotify …", Payee "WealthSimple · ICBC · IFS Premium
       …", the per-row account
@@ -2589,7 +2593,7 @@ and on tablet/phone only with a hardware keyboard.
       emptying the input and saving removes the plan (dash again). An expense
       plan of 0 with a payment still due shows red. In the Plan grid, copying
       or fill-dragging an empty cell clears the target months.
-      A carry-over beside an empty plan shows no "+" ("-412.61 —"). Clicking
+      A carry-over beside an empty plan shows no "+" ("−412.61 —"). Clicking
       the dash opens the plan editor, never comments; the editor closing
       leaves no focus ring on the cell. The add-comment corner shows while the
       Budget row is hovered and stays shown on the way to it.
@@ -3393,7 +3397,7 @@ and on tablet/phone only with a hardware keyboard.
       the two read as one figure, e.g. "530.00 + 700.00" — on phone rows and in the Budget table (desktop and
       tablet, with a "Left from earlier months" tooltip); only the budget is
       editable. Nothing shows when nothing is left; an earlier overspend shows
-      as a red negative amount ("-30.00 +").
+      as a red negative amount ("−30.00 +").
 - [ ] 📱 The Total row (desktop and tablet) leads its budget with the sum of
       what earlier months left, in the budget currency ("2,530.00 +
       3,725.00"); on a phone the Totals card's Budget line reads "left +
@@ -3730,7 +3734,7 @@ a second budget member account in USD, before running these.
       filled, Add creates the debt in one request and opens its review already set up (no Finish setup; the
       Balance tab is there). With any other repeat a payment of 0 or empty is refused. The last date reads
       "Return by" (Settings and Overview). With 3,000.00 borrowed and a return-by date in December 2027 the Overview top
-      reads "3,000.00 $ left · return by Dec 2027" (no "payments left", no progress bar) with "≈ N a month to
+      reads "$3,000.00 left · return by Dec 2027" (no "payments left", no progress bar) with "≈ N a month to
       finish on time" under it, N being the balance over the budget's periods from the current one through the
       one holding the return-by date; Paid extra and Next payment are not listed; the budget row line and the
       item sheet read the same "X left · return by <month>" and the plan is never red for it. Planning
@@ -3772,13 +3776,13 @@ a second budget member account in USD, before running these.
       desktop and on a phone. Overview is
       read-only. Top: "N payments left" in large text (or "Paid off"), a
       progress bar whose grey track is the whole loan and whose filled part
-      is what is paid, captioned "77 of 360 paid (110.00 $ of 1,200.00 $)":
+      is what is paid, captioned "77 of 360 paid ($110.00 of $1,200.00)":
       the principal repaid (amount borrowed less what is owed, never below 0)
       of the amount borrowed (hidden when both counts are 0); no "Owed now"
       or "Paid off by" line. Once paid off: "Paid off", "N of N paid" with no
-      amounts, and "Owed now 0.00 $".
+      amounts, and "Owed now $0.00".
       The "Loan" card (no Edit button) lists first Balance today (the amount owed
-      now · the rate in force, e.g. "588,465.22 CA$ · 3.69%"; the amount alone for
+      now · the rate in force, e.g. "CA$588,465.22 · 3.69%"; the amount alone for
       a Return-by-a-date debt; no such row once paid off), then Borrowed (the amount · the start
       date), payment · repeats, next payment, Last payment, Paid extra and
       Planned extra (no interest, Owed now, Left to pay or Currency row; interest
@@ -3972,7 +3976,7 @@ tag, and a budget with a planned limit on one category.
 - [ ] **Long numbers, every report** (a user in IRR with amounts in the
       billions, at 390px and in a ~1100px window): every table (Net worth,
       Spending Details and a selected row's periods, Cash flow) shows exact
-      amounts while they fit, then whole ones, then short ones ("26.7B IRR"),
+      amounts while they fit, then whole ones, then short ones ("IRR 26.7B"),
       the whole table at one level; a phone starts at whole amounts; hovering
       a shortened amount shows the exact one; at whole amounts a row's
       Change / Saved is taken from the rounded figures, so it adds up.
@@ -4092,7 +4096,7 @@ tag, and a budget with a planned limit on one category.
       table stay readable. 📱 At 390px the controls wrap, the chart fits
       the width and the table shows Name, the later period and Change %.
 - [ ] **Cash flow, layout**: the answer comes first, as on Net worth: the
-      period ("Jan – Dec 2026"), then the amount large ("13,379.36 $ saved";
+      period ("Jan – Dec 2026"), then the amount large ("$13,379.36 saved";
       red "… overspent" when spending is higher), then "N% of income" (left
       out when overspent or there is no income) with the Income and Spent
       totals. Layout as in "One layout for every report": the period in the
@@ -4231,17 +4235,17 @@ tag, and a budget with a planned limit on one category.
       months instead of an error; a Custom range longer than 240 months is
       refused.
 - [ ] 📱 Net worth on a phone: the table's Now and Change show whole amounts
-      (no cents, the currency kept, e.g. "+48,450 CA$") and never run into
+      (no cents, the currency kept, e.g. "+CA$48,450") and never run into
       each other; Change equals Now minus Start as shown; the headline keeps
       cents. With amounts too big even for that (a user in IRR with balances
-      in the billions) they show short, e.g. "371.4B IRR", the names keep
+      in the billions) they show short, e.g. "IRR 371.4B", the names keep
       at least a few letters, and nothing overlaps or scrolls sideways.
 - [ ] Net worth on desktop with large numbers (a user whose currency is AMD,
       IDR or IRR, balances in the billions), in a ~1100px window with the
       sidebar open and at 768px: Start, Now and Change never overlap or
       spill into the name; each column is as wide as its longest amount and
       lines up across rows. When the exact amounts do not fit, the table
-      shows whole amounts, then short ones ("371.4B IRR"); hovering a
+      shows whole amounts, then short ones ("IRR 371.4B"); hovering a
       shortened amount shows the exact one. Widening the window brings the
       exact amounts back, with no flicker. A change too small to show reads
       "0.00" in grey, never a red "−0.00". In Russian the chart's value
@@ -4340,6 +4344,61 @@ User C sees none of it.
 - [ ] Name inline edit with validation (length limits).
 - [ ] Default currency picker and language dialog persist (language also
       server-side — a relogin/other device keeps it).
+- [ ] 📱 **Number format** (Settings → Profile → Preferences, right after
+      Language): the row's value is a sample in the default currency
+      (`$1,234.56`, `1.234,56 €`; a JPY default shows no decimals).
+      **Capture**: a new user signing in on a browser set to German (Germany)
+      gets that format stored once, without any action: the row reads
+      `1.234,56 €`-style at once, and signing in on a second browser set to
+      English keeps the German format (a stored format is never overwritten by
+      a browser's). Signed in offline for the first time, the app uses the
+      browser's format and stores it once back online.
+      **Picker**: the row opens a searchable list (a bottom sheet on a phone)
+      of regions named in the UI language, with the language where a region
+      has several ("Switzerland (German)", in German "Schweiz (Deutsch)"),
+      each with a sample amount; the current one is checked and first. Typing
+      a region or language finds it. Picking one closes the list, updates the
+      sample and fires `appNumberFormatChange` once (never on capture). The
+      row and the list are disabled offline. A read-only user (lapsed trial)
+      can still change it.
+      **App-wide**: after picking German (Germany), Russian (Russia) and
+      English (India) in turn, every amount follows at once without a reload
+      (account tiles, sidebar, account header, transaction rows, Budget, Plan,
+      the item sheet, debts, Reports tables, cards, chart axes and tooltips,
+      Inbox, the CSV import wizard): `1.234,56 €`; `12 345,67 ₽` with a
+      four-digit `1234,56 ₽` left ungrouped; `₹12,34,567.50`. A minus is the
+      "−" sign in front of everything (`−$5.00`, `−5,00 €`); an amount that
+      rounds to zero has no sign; a currency whose symbol is letters or empty
+      is set apart by a space (`CHF 1'234.56`, `12 345,67 zł`). Short forms
+      take the UI language's words and the format's marks (`$1.2M`;
+      `1,2 Mio. €` in German; `1,2 млн ₽` in Russian). A second signed-in
+      device shows the new format on its next load.
+      **Fit**: switching the format with the window size unchanged re-fits
+      Budget, Plan, the item sheet, report tables and account tiles: with
+      amounts in the billions and with many decimals, at 390px and 1440px,
+      nothing overflows or stays cut and no column overlaps its neighbour.
+      **Notifications**: a low-balance warning for a user with a stored format
+      writes the amounts in Telegram and web push exactly as the Inbox shows
+      them (`1.234,56 €`), also when the format was changed on another device;
+      a user who never stored one (never opened the app since) gets the old
+      text (`12.50 USD`).
+      **Typing and paste**: an amount field opens with the plain stored value
+      (`-1234.5`: ASCII minus, `.` decimal, no groups), and saving a form with
+      that amount untouched leaves it exactly as stored (a balance of
+      -1000000000.00000001 included). In German format, pasting `−1.234,50 €`
+      into a transaction amount, a Plan cell, a debt field or a credit limit
+      gives -1234.5; pasting `1.234` (a thousand, or 1.234?) is refused (the
+      Plan grid says so in a toast; a form field keeps its value); a short
+      form (`1,2M`) is refused; a cell copied in the Plan grid pastes back as
+      the same amount. Typing in a Plan cell or a credit limit refuses
+      characters it does not read (a typed "−50" with the U+2212 minus,
+      `1,2M`): the value is shown as invalid and nothing is saved, instead of
+      the characters being dropped silently.
+      **Search**: in German format, global search (Ctrl/⌘+K) and an account's
+      search find a 1250 transaction by `1.250,00`, `1250,00` and `1250`, and
+      a 12.50 expense by `12,50`, `−12,50` and `-12,50`; `12,50` never finds
+      1250. In Russian format `1 250,00` typed with a space is one term and
+      finds the 1250 transaction.
 - [ ] **Change password**: wrong old password rejected. Changing the password
       from Settings signs out the other sessions, keeps this one and personal
       tokens, cancels a pending email change and any outstanding reset code,

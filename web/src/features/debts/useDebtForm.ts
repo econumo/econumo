@@ -6,7 +6,7 @@ import { tryNormalize } from '@/lib/decimal'
 import { canonicalAmountText } from '@/lib/amountText'
 import { editable } from '@/lib/money'
 import type { NumberRecipe } from '@/lib/numberFormat/recipe'
-import type { MoneyCurrency, MoneyFormatter } from '@/lib/money'
+import type { CurrencyLike, MoneyFormatter } from '@/lib/money'
 import { isNotEmpty } from '@/lib/validation'
 import { formatDate } from '@/lib/datetime'
 
@@ -109,10 +109,10 @@ function amountOf(raw: string, recipe: NumberRecipe): number | null {
   return Number.isFinite(n) ? n : null
 }
 
-/** How a typed amount with a "," or "." is read, in the display format ("= 1,500.00 $"):
+/** How a typed amount with a "," or "." is read, written back in the display format ("= " and the amount):
     "1,500" and "1.500" read differently, and this shows which. null without a
     separator or when it is no amount. */
-export function amountEcho(raw: string, currency: MoneyCurrency | undefined, money: MoneyFormatter): string | null {
+export function amountEcho(raw: string, currency: CurrencyLike | undefined, money: MoneyFormatter): string | null {
   const plain = /[.,]/.test(raw) ? plainAmount(raw, money.recipe) : null
   return plain === null ? null : `= ${money.exact(plain, currency)}`
 }

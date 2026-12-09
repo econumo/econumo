@@ -597,7 +597,7 @@ it('posting a recurring template: regular add dialog + date prefill, submits to 
   expect(screen.getByRole('button', { name: 'date' })).toHaveTextContent(dueDay)
   // the account list hasn't resolved yet at the moment the form seeds its
   // initial state (TransactionForm only mounts once the modal opens), so the
-  // amount echoes normalizeNumber's un-padded value rather than the account's
+  // amount echoes the normalized, un-padded value rather than the account's
   // fraction digits — same limitation the edit-mode seed already has
   expect(screen.getByLabelText('Amount')).toHaveValue('42.5')
 

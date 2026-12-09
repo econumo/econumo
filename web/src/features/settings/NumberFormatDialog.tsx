@@ -6,7 +6,7 @@ import { useOnline } from '@/hooks/useOnline'
 import { rankByName } from '@/lib/search'
 import { applyRecipe } from '@/lib/numberFormat/apply'
 import { currencyLabel, deriveRecipe, recipeJson } from '@/lib/numberFormat/recipe'
-import type { MoneyCurrency } from '@/lib/money'
+import type { CurrencyLike } from '@/lib/money'
 import { UserOptions } from '@/api/dto/user'
 import { useUserData, userOption } from '@/features/user/queries'
 import { localeEntries } from '@/features/numberFormat/locales'
@@ -15,7 +15,7 @@ import { useNumberRecipe, useUpdateNumberFormat } from '@/features/numberFormat/
 interface NumberFormatDialogProps {
   open: boolean
   onClose: () => void
-  currency: MoneyCurrency | null
+  currency: CurrencyLike | null
 }
 
 const SAMPLE = '1234.56'

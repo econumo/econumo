@@ -13,7 +13,7 @@ import { useOnline } from '@/hooks/useOnline'
 import { usePendingOpForTransaction } from '@/features/pendingWrites/hooks'
 import { formatDateTime, formatShortDay, formatShortInstantDay, parseDateTime } from '@/lib/datetime'
 import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
-import type { MoneyCurrency } from '@/lib/money'
+import type { CurrencyLike } from '@/lib/money'
 import { sub } from '@/lib/decimal'
 import type { ViewTransaction } from './useAccountTransactions'
 import { TransactionNote } from './TransactionNote'
@@ -29,7 +29,7 @@ interface ViewTransactionDialogProps {
   /** shield against dismissal while a stacked dialog (delete confirm) is open */
   dismissible?: boolean
   /** amount currency when the account isn't visible to the caller (budget rows) */
-  fallbackCurrency?: MoneyCurrency | null
+  fallbackCurrency?: CurrencyLike | null
   /** callback to make a recurring transaction from this one */
   onMakeRecurring?: () => void
   /** the schedule to show in the recurring row. For a posted transaction this is
