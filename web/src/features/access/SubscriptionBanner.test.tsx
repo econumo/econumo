@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
-import { coreHandlers, fixtureUser } from '@/test/fixtures'
+import { coreHandlers, fixtureDeRecipe, fixtureUser, userWithRecipe } from '@/test/fixtures'
 import { formatDate } from '@/lib/datetime'
 import i18n from '@/app/i18n'
 import { SubscriptionBanner, useSubscriptionBanner } from './SubscriptionBanner'
@@ -302,12 +302,20 @@ describe('sale variant', () => {
     expect(screen.getByText('Black Friday: 40% off')).toBeInTheDocument()
   })
 
+  it('writes the sale percent with the number format\'s decimal mark', async () => {
+    vi.mocked(getSaleBanner).mockResolvedValue({ ...sale(), percent: 12.5 })
+    server.use(...coreHandlers())
+    renderBanner()
+    expect(await screen.findByText('Black Friday: 12.5% off')).toBeInTheDocument()
+  })
+
   it('writes the banner in the user\'s language around billing\'s promo name', async () => {
     await i18n.changeLanguage('ru')
     try {
       vi.mocked(getSaleBanner).mockResolvedValue({ ...sale(), name: 'Чёрная пятница', percent: 12.5 })
-      server.use(...coreHandlers())
+      server.use(...coreHandlers({ user: userWithRecipe(fixtureDeRecipe) }))
       renderBanner()
+      // the words follow the language, the decimal mark the number format
       expect(await screen.findByText('Чёрная пятница: скидка 12,5%')).toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Купить со скидкой' })).toBeInTheDocument()
     } finally {

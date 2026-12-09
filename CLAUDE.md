@@ -425,7 +425,7 @@ global app and prints its secret once. CLI-created users never get a trial.
   before the body or bearer.
 - **Read-only access**: a `readonly` caller gets HTTP 402 on any `POST` outside the
   middleware's allowlist (account security actions, `update-analytics`, `update-ai`,
-  `update-ai-suggestions`, `update-last-seen-version`, `update-inactivity-period`,
+  `update-ai-suggestions`, `update-number-format`, `update-last-seen-version`, `update-inactivity-period`,
   `request-user-deletion`/`confirm-user-deletion`/`schedule-user-deletion`,
   `delete-connection`, declining or approving a `read` authorization). `GET` is never restricted.
 - **`Idempotency-Key`** (`internal/web/middleware/idempotency.go`): the SPA sends a UUIDv7 on

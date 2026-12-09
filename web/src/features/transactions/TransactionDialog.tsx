@@ -15,7 +15,8 @@ import { CalculatorInput } from '@/components/CalculatorInput'
 import { amountCardInputClass, CardField, cardFieldControlClass } from '@/components/CardField'
 import { ResponsiveDialog, dialogActionsClass } from '@/components/ResponsiveDialog'
 import { formatDate, parseDateTime, formatDateTime, dayKey } from '@/lib/datetime'
-import { moneyFormat } from '@/lib/money'
+import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
+import { codeCurrency } from '@/lib/money'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { isValidCategoryName, isValidPayeeName } from '@/lib/validation'
 import { useUiStore } from '@/app/uiStore'
@@ -74,6 +75,9 @@ import {
   pendingValue,
   type DraftOptions,
 } from './rowDraft'
+import { currencyLabels } from '@/lib/numberFormat/parseAmountInput'
+import { pasteAmount } from '@/lib/numberFormat/pasteAmount'
+import { useNumberRecipe } from '@/features/numberFormat/useNumberFormat'
 
 export type { DraftOptions, DraftValues, DraftPick, DraftKeepAccount } from './rowDraft'
 
@@ -93,6 +97,7 @@ const samePicks = (a: Id | null | Id[], b: Id | null | Id[]) => JSON.stringify(a
  */
 export function TransactionForm({ params, onDone, draft }: { params: OpenTransactionParams; onDone: () => void; draft?: DraftOptions }) {
   const { t } = useTranslation()
+  const money = useMoneyFormat()
   const { id: routeAccountId } = useParams()
   const accountPageId = useMatch('/account/:id')?.params.id ?? null
   // a draft brings its own accounts and lists
@@ -128,6 +133,7 @@ export function TransactionForm({ params, onDone, draft }: { params: OpenTransac
   const [draftInitial] = useState(() => (draft ? draftFormState(draft.initial) : undefined))
   // a draft's trip to another owner's account: what to give back if the row returns
   const draftTrip = useRef<DraftTrip | null>(null)
+  const recipe = useNumberRecipe()
   const { form, patch, edit, current, setType, account, accountRecipient, recomputeRecipientAmount, swapAccounts } = useTransactionForm(
     params,
     visibleAccountsFirst(draft ? draft.accounts : accounts, folders),
@@ -499,7 +505,7 @@ export function TransactionForm({ params, onDone, draft }: { params: OpenTransac
 
   const accountToOption = (a: (typeof accounts)[number]) => ({
     value: a.id,
-    label: `${a.name} (${moneyFormat(a.balance, a.currency)})`,
+    label: `${a.name} (${money.exact(a.balance, a.currency)})`,
     searchText: a.name,
     icon: a.icon,
     disabled: !canWriteToAccount(a, user?.id),
@@ -622,15 +628,14 @@ export function TransactionForm({ params, onDone, draft }: { params: OpenTransac
           <Label htmlFor="tx-amount" className="sr-only">
             {t('transactions.modal.form.amount.label')}
           </Label>
-          <CalculatorInput id="tx-amount" autoFocus placeholder={t('transactions.modal.form.amount.label')} value={form.amount} onChange={setAmount} />
+          <CalculatorInput id="tx-amount" autoFocus placeholder={t('transactions.modal.form.amount.label')} value={form.amount} onChange={setAmount} labels={currencyLabels(account?.currency)} />
         </div>
         {errors.amount ? <p className="pb-1 text-sm text-destructive">{errors.amount}</p> : null}
         {params.importQueued ? (
           <p className="break-words pb-1 text-sm text-muted-foreground">
             {params.importQueued.origin ? `${params.importQueued.origin} · ` : ''}
             {t(params.importQueued.pull ? 'imports.queue.account_amount' : 'imports.queue.card_amount', {
-              amount: moneyFormat(params.importQueued.amount, null, { showCurrency: false, useNativePrecision: false }),
-              currency: params.importQueued.currency,
+              amount: money.exact(params.importQueued.amount, codeCurrency(params.importQueued.currency), { extraDigits: true }),
             })}
           </p>
         ) : null}
@@ -654,6 +659,12 @@ export function TransactionForm({ params, onDone, draft }: { params: OpenTransac
                   clearError('amountRecipient')
                   edit({ amountRecipient: e.target.value }, ['amountRecipient'])
                 }}
+                onPaste={(e) =>
+                  pasteAmount(e, recipe, { labels: currencyLabels(accountRecipient?.currency) }, (amountRecipient) => {
+                    clearError('amountRecipient')
+                    edit({ amountRecipient }, ['amountRecipient'])
+                  })
+                }
               />
             </CardField>
           ) : null}

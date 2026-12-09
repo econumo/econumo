@@ -13,7 +13,7 @@ import { UserAvatar } from '@/components/UserAvatar'
 import { InfoBox } from '@/components/InfoBox'
 import { PromptDialog } from '@/components/PromptDialog'
 import { ResponsiveDialog, dialogActionsClass } from '@/components/ResponsiveDialog'
-import { moneyFormat } from '@/lib/money'
+import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
 import { afterIdFromDrop } from '@/lib/ordering'
 import { getItem, setItem } from '@/lib/storage'
 import { isNotEmpty, isValidFolderName } from '@/lib/validation'
@@ -51,11 +51,12 @@ const COLLAPSED_FOLDERS_KEY = 'settings.accounts.collapsedFolders'
 
 function AccountRow({ account, onPreview }: { account: AccountDto; onPreview: () => void }) {
   const { t } = useTranslation()
+  const money = useMoneyFormat()
   const isCompact = useIsCompact()
   const online = useOnline()
   const [menuOpen, setMenuOpen] = useState(false)
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: account.id, disabled: !online })
-  const [type, ...amounts] = settingsParts(account, t)
+  const [type, ...amounts] = settingsParts(money, account, t)
   return (
     <li ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }} className={isDragging ? 'opacity-60' : undefined}>
       {/* the whole row is the click target: compact opens the preview sheet, desktop the context menu */}
@@ -83,7 +84,7 @@ function AccountRow({ account, onPreview }: { account: AccountDto; onPreview: ()
           </span>
           <span className="flex min-w-0 flex-wrap items-baseline gap-x-1 text-[13px] leading-tight text-muted-foreground">
             <span className="flex min-w-0 max-w-full items-baseline gap-x-1">
-              <span className="whitespace-nowrap">{moneyFormat(account.balance, account.currency)}</span>
+              <span className="whitespace-nowrap">{money.exact(account.balance, account.currency)}</span>
               {type ? (
                 <>
                   <span aria-hidden="true">·</span>
@@ -258,6 +259,7 @@ function FolderSection({
 
 export function AccountsSettingsPage() {
   const { t } = useTranslation()
+  const money = useMoneyFormat()
   const online = useOnline()
   const { data: accounts = [] } = useAccounts()
   const { data: folders = [] } = useFolders()
@@ -541,7 +543,7 @@ export function AccountsSettingsPage() {
             <span className="flex min-w-0 flex-col">
               <span className="truncate text-sm font-medium">{previewLive.name}</span>
               <span className="text-xs text-muted-foreground">
-                {moneyFormat(previewLive.balance, previewLive.currency, { useNativePrecision: false })}
+                {money.exact(previewLive.balance, previewLive.currency, { extraDigits: true })}
               </span>
             </span>
           </div>

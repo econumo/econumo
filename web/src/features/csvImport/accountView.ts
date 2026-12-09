@@ -2,16 +2,17 @@ import { useMemo } from 'react'
 import { useAccounts } from '@/features/accounts/queries'
 import { useCurrencies } from '@/features/currencies/queries'
 import { useUserData } from '@/features/user/queries'
-import { abs, isNegative } from '@/lib/decimal'
+import { applyDecimalText } from '@/lib/numberFormat/apply'
+import { currencyLabel } from '@/lib/numberFormat/recipe'
 import { placeholderIcon } from '@/lib/icons'
-import { moneyFormat, type CurrencyLike } from '@/lib/money'
+import type { CurrencyLike, MoneyFormatter } from '@/lib/money'
 import type { PreparedRow, WizardAnswers } from './prepare'
 import { nameKey, writableAccounts } from './wizard'
 
 export interface AccountView {
   name: string | null
   icon: string
-  currency: (CurrencyLike & { id: string; code?: string }) | null
+  currency: (CurrencyLike & { id: string }) | null
 }
 
 /** the account (name, icon, currency) a prepared row lands in under the current answers */
@@ -61,9 +62,13 @@ export function formatShortDay(date: string, language: string): string {
   return new Intl.DateTimeFormat(language, { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, d)))
 }
 
-/** a signed amount as it will be added: "−4.50 €", income with a plus */
-export function formatSigned(amount: string, currency: CurrencyLike | null): { income: boolean; text: string } {
-  const income = !isNegative(amount)
-  const value = moneyFormat(abs(amount), currency, { showCurrency: false, useNativePrecision: false })
-  return { income, text: `${income ? '+' : '−'}${value}${currency ? ` ${currency.symbol}` : ''}` }
+/** a signed amount as it will be added: "−€4.50", income with a plus */
+export function formatSigned(money: MoneyFormatter, amount: string, currency: CurrencyLike | null): { income: boolean; text: string } {
+  // the text, not a decimal: a file's amount may carry more digits than the money path keeps
+  const label = currency ? currencyLabel(currency.symbol, currency.code) : ''
+  const text = applyDecimalText(amount, money.recipe, label, currency?.fractionDigits ?? 0, 20)
+  const zero = applyDecimalText('0', money.recipe, label, currency?.fractionDigits ?? 0, 20)
+  if (text === zero) return { income: true, text }
+  // the sign from the text too: the decimal helper reads a spend below 1e-8 as zero
+  return text.startsWith('\u2212') ? { income: false, text } : { income: true, text: `+${text}` }
 }

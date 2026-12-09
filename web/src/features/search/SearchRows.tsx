@@ -5,7 +5,7 @@ import { CommandItem } from '@/components/ui/command'
 import { EntityIcon } from '@/components/EntityIcon'
 import { UserAvatar } from '@/components/UserAvatar'
 import { dayKey, isFuture } from '@/lib/datetime'
-import { moneyFormat } from '@/lib/money'
+import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
 import type { ClassificationType } from '@/lib/search'
 import type { AccountDto } from '@/api/dto/account'
 import type { CategoryDto } from '@/api/dto/category'
@@ -44,6 +44,7 @@ function classificationIcon(type: ClassificationType, item: ClassificationItem):
 
 export function AccountResult({ account, folderName, folderHidden, onSelect }: { account: AccountDto; folderName?: string; folderHidden?: boolean; onSelect: () => void }) {
   const { t } = useTranslation()
+  const money = useMoneyFormat()
   return (
     <CommandItem value={`account:${account.id}`} onSelect={onSelect} data-testid={`search-account-${account.id}`} className={NO_CHECK}>
       <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-econumo-card">
@@ -53,7 +54,7 @@ export function AccountResult({ account, folderName, folderHidden, onSelect }: {
         <span className="truncate">{account.name}</span>
         <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
           <span className="truncate">
-            {moneyFormat(account.balance, account.currency)}
+            {money.exact(account.balance, account.currency)}
             {folderName ? ` · ${folderName}` : ''}
           </span>
           {folderHidden ? (

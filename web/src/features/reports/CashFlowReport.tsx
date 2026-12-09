@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { OfflineUnavailable } from '@/components/OfflineUnavailable'
 import { useUnavailableOffline } from '@/lib/offlineQuery'
@@ -19,7 +19,6 @@ import { flowQueryArgs, lastMonthOf } from './reportPeriod'
 import type { MonthRange } from './reportPeriod'
 import { usePeriodLabels } from './usePeriodLabels'
 import { useFlowReport, useReportBudgets } from './queries'
-import { compactNumber, signedMoney, useMoney } from './reportFormat'
 import { useReportFit } from './useReportFit'
 import { TooltipBox } from './ReportTooltip'
 import type { TooltipEntry } from './ReportTooltip'
@@ -47,7 +46,7 @@ interface CashFlowBucket {
 }
 
 export function CashFlowReport({ tab }: { tab: ReportTab }) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const labels = usePeriodLabels()
   const isPhone = useIsMobile()
   const p = tab.params
@@ -64,11 +63,10 @@ export function CashFlowReport({ tab }: { tab: ReportTab }) {
   })
   // offline, a period or scope with nothing cached: never the previous report's figures
   const unavailable = useUnavailableOffline(report)
-  const money = useMoney(report.data?.currencyId)
   const [showAll, setShowAll] = useState(false)
   // the table's amounts step down to whole, then short ones, when they do not fit
   const fit = useReportFit(report.data?.currencyId, `${report.dataUpdatedAt}|${p.budgetId}|${p.step}|${p.period}|${showAll}`)
-  const compact = useMemo(() => compactNumber(i18n.language), [i18n.language])
+  const money = fit.exact
   const flowView = !isPhone && p.view === 'flow'
 
   const controls = (
@@ -158,7 +156,7 @@ export function CashFlowReport({ tab }: { tab: ReportTab }) {
   const windowRange: MonthRange = [months[0], months[months.length - 1]]
   const overspent = isNegative(saved)
   // no income (or refunds outweighing it), no share of it to quote
-  const rate = overspent || cmp(income, 0) <= 0 ? null : Math.round(Number(div(mul(saved, 100), income)))
+  const rate = overspent || cmp(income, 0) <= 0 ? null : fit.format.percent(div(mul(saved, 100), income), 'whole', { numberOnly: true })
   // savings activity alone is not a transfer across the scope
   const transfersOnly = isZero(income) && isZero(spent) && flow.some((m) => !isZero(m.transfersIn) || !isZero(m.transfersOut))
 
@@ -218,7 +216,7 @@ export function CashFlowReport({ tab }: { tab: ReportTab }) {
             <ComposedChart data={chartData} margin={{ top: 8, right: 4, left: 0, bottom: 0 }} stackOffset="sign" barCategoryGap="28%">
               <CartesianGrid {...GRID} />
               <XAxis dataKey="label" tick={AXIS_TICK} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={isPhone ? 24 : 12} />
-              <YAxis width={44} tick={AXIS_TICK} tickLine={false} axisLine={false} tickFormatter={compact} />
+              <YAxis width={44} tick={AXIS_TICK} tickLine={false} axisLine={false} tickFormatter={fit.axis} />
               <ReferenceLine y={0} stroke="var(--muted-foreground)" strokeOpacity={0.6} />
               <ChartTooltip
                 cursor={{ fillOpacity: 0.4 }}
@@ -230,7 +228,7 @@ export function CashFlowReport({ tab }: { tab: ReportTab }) {
                       { id: 'incomeExact', name: t('reports.cashflow.income'), color: INCOME },
                       { id: 'spent', name: t('reports.cashflow.spent'), color: SPENDING },
                     ]}
-                    extra={(d) => [{ label: t('reports.cashflow.saved'), value: signedMoney(String(d.saved ?? '0'), money) }]}
+                    extra={(d) => [{ label: t('reports.cashflow.saved'), value: fit.format.signed(String(d.saved ?? '0'), money) }]}
                   />
                 )}
               />

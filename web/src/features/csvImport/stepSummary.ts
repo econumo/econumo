@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next'
 import { pluralPick } from '@/lib/plural'
-import { abs, isNegative } from '@/lib/decimal'
+import { applyDecimalText } from '@/lib/numberFormat/apply'
+import type { NumberRecipe } from '@/lib/numberFormat/recipe'
 import { formatDay } from './accountView'
 import { inPhrase, roleLabel } from './columnLabels'
 import type { AiChoices, PreparedRow, StepId, WizardAnswers } from './prepare'
@@ -12,14 +13,21 @@ const SUMMARY_NAMES = 2
 export interface SummaryContext {
   answers: WizardAnswers
   rows: PreparedRow[]
-  /** an existing account's name and currency code */
-  account: (id: string) => { name: string; code: string } | null
-  /** a currency's code */
-  currencyCode: (id: string) => string | null
+  /** an existing account's name and currency */
+  account: (id: string) => { name: string; code: string; fractionDigits: number } | null
+  currency: (id: string) => { code: string; fractionDigits: number } | null
   t: TFunction
   language: string
+  recipe: NumberRecipe
   /** what the AI is asked for, as the import offers it */
   ai?: AiChoices
+}
+
+// Rows spread over accounts named in a column have no one currency: two decimals then.
+function amountDecimals({ answers: { account }, ...ctx }: SummaryContext): number {
+  if (account?.kind === 'existing') return ctx.account(account.accountId)?.fractionDigits ?? 2
+  if (account?.kind === 'new') return ctx.currency(account.currencyId)?.fractionDigits ?? 2
+  return 2
 }
 
 /** a step's answer in plain words, shown under its name in the step list */
@@ -29,7 +37,7 @@ export function stepSummary(step: Exclude<StepId, 'file'>, ctx: SummaryContext):
   switch (step) {
     case 'account': {
       const { account } = answers
-      if (account?.kind === 'new') return account.name.trim() === '' ? k('name_new_account') : k('new_account', { name: account.name, currency: ctx.currencyCode(account.currencyId) ?? '' })
+      if (account?.kind === 'new') return account.name.trim() === '' ? k('name_new_account') : k('new_account', { name: account.name, currency: ctx.currency(account.currencyId)?.code ?? '' })
       if (account?.kind === 'existing') {
         const found = ctx.account(account.accountId)
         return found ? `${found.name} · ${found.code}` : k('not_chosen')
@@ -50,11 +58,16 @@ export function stepSummary(step: Exclude<StepId, 'file'>, ctx: SummaryContext):
     }
     case 'amount': {
       if (missingAnswer('amount', answers)) return k('not_chosen')
-      const format = new Intl.NumberFormat(language, { minimumFractionDigits: 2, maximumFractionDigits: 20 })
+      const decimals = amountDecimals(ctx)
+      // the text, not a decimal: a file's amount may carry more digits than the money path keeps
       const amounts = rows
         .filter((row) => row.amount !== null)
         .slice(0, SUMMARY_AMOUNTS)
-        .map((row) => `${isNegative(row.amount as string) ? '−' : '+'}${format.format(Number(abs(row.amount as string)))}`)
+        .map((row) => {
+          const amount = row.amount as string
+          const plus = !amount.startsWith('-') && /[1-9]/.test(amount) ? '+' : ''
+          return plus + applyDecimalText(amount, ctx.recipe, '', decimals, 20)
+        })
       return amounts.length > 0 ? amounts.join(' · ') : k('not_chosen')
     }
     case 'description': {

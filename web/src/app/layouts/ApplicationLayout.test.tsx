@@ -24,6 +24,8 @@ import { useBudgetPeriodStore } from '@/features/budgets/budgetStore'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { syncPullSourcesIfDue } from '@/features/imports/sidebarSync'
 import { ApplicationLayout } from './ApplicationLayout'
+import { resetNumberFormatCapture } from '@/features/numberFormat/useCaptureNumberFormat'
+import { resetUserCacheSession } from '@/features/user/userCache'
 
 vi.mock('@/lib/metrics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/metrics')>()),
@@ -133,6 +135,8 @@ beforeEach(() => {
   useSidebarStore.setState({ collapsed: false })
   useUiStore.setState({ searchOpen: false })
   useBudgetPeriodStore.setState({ lastMode: 'budget' })
+  resetNumberFormatCapture()
+  resetUserCacheSession()
 })
 
 afterEach(() => {
@@ -140,6 +144,18 @@ afterEach(() => {
   server.events.removeAllListeners()
   uninstalls.splice(0).forEach((u) => u())
   vi.restoreAllMocks()
+})
+
+it('stores the browser number format once for a user without one', async () => {
+  const posts: unknown[] = []
+  server.events.on('request:start', ({ request }) => {
+    if (request.url.includes('/api/v1/user/update-number-format')) posts.push(request.url)
+  })
+  mockViewport(false)
+  renderShell('/')
+  await waitFor(() => expect(posts).toHaveLength(1))
+  await screen.findByRole('link', { name: 'Budget & Plan' })
+  expect(posts).toHaveLength(1)
 })
 
 it('the Budget & Plan link opens the budget view last opened on this device', async () => {
@@ -217,9 +233,9 @@ it('shows the loading gate, then the sidebar tree with folder totals', async () 
   expect(screen.queryByText('Hidden')).not.toBeInTheDocument()
   expect(screen.queryByText('Under the mattress')).not.toBeInTheDocument()
   // mixed-currency folder total: 2000 USD + 90 EUR / 0.9 = 2100 USD
-  expect(screen.getByText('2,100.00 $')).toBeInTheDocument()
+  expect(screen.getByText('$2,100.00')).toBeInTheDocument()
   // single-currency folder total (and the matching account row): native
-  expect(screen.getAllByText('100.50 $').length).toBeGreaterThanOrEqual(2)
+  expect(screen.getAllByText('$100.50').length).toBeGreaterThanOrEqual(2)
   // top row + nav
   expect(screen.queryByText('Ada')).not.toBeInTheDocument()
   expect(screen.queryByText(fixtureUser.email)).not.toBeInTheDocument()

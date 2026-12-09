@@ -1,4 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
+import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
+import { recipeKey } from '@/lib/numberFormat/recipe'
 
 /**
  * A secondary figure in a cell that gives way to its neighbour: the first of
@@ -15,7 +17,8 @@ export function CutAmount({ forms }: { forms: string[] }) {
 
 function FittedForms({ forms }: { forms: string[] }) {
   const ref = useRef<HTMLSpanElement>(null)
-  const key = forms.join('|')
+  const money = useMoneyFormat()
+  const key = `${recipeKey(money.recipe)}|${forms.join('|')}`
   // the forms this step was chosen for: new forms start again from the full one
   const [state, setState] = useState({ key, step: 0 })
   const step = state.key === key ? state.step : 0

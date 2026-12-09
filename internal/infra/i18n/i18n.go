@@ -76,8 +76,32 @@ func Lookup(lang, key string, params map[string]any) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	for k, v := range params {
-		val = strings.ReplaceAll(val, "{"+k+"}", fmt.Sprint(v))
+	return interpolate(val, params), true
+}
+
+// interpolate fills {name} placeholders in one left-to-right pass: a value is
+// never scanned again, so a value holding "{other}" stays literal.
+func interpolate(tmpl string, params map[string]any) string {
+	if len(params) == 0 {
+		return tmpl
 	}
-	return val, true
+	var b strings.Builder
+	for {
+		i := strings.IndexByte(tmpl, '{')
+		if i < 0 {
+			b.WriteString(tmpl)
+			return b.String()
+		}
+		b.WriteString(tmpl[:i])
+		tmpl = tmpl[i:]
+		if j := strings.IndexByte(tmpl, '}'); j > 0 {
+			if v, ok := params[tmpl[1:j]]; ok {
+				b.WriteString(fmt.Sprint(v))
+				tmpl = tmpl[j+1:]
+				continue
+			}
+		}
+		b.WriteByte('{')
+		tmpl = tmpl[1:]
+	}
 }

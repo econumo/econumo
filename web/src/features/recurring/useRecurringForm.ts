@@ -7,7 +7,7 @@ import type { Id } from '@/api/types'
 import type { TransactionType } from '@/api/dto/transaction'
 import type { OpenRecurringParams } from '@/app/uiStore'
 import { formatDate, formatDateTime, parseDateTime } from '@/lib/datetime'
-import { normalizeNumber } from '@/lib/money'
+import { editable } from '@/lib/money'
 import { realIdOf } from '@/features/pendingWrites/tempIds'
 import { evaluatedAmount } from '@/features/transactions/useTransactionForm'
 
@@ -65,11 +65,7 @@ export function nextFromAnchor(anchor: string, schedule: RecurringSchedule): str
   return `${formatDate(d)} 00:00:00`
 }
 
-// unlike TransactionForm's seedAmount, this does NOT pad to the account's
-// fraction digits — a recurring template's amount is re-entered on every
-// post, so the prefill should echo the stored value verbatim (42.5 stays
-// "42.5", not "42.50"), trimmed of float noise via normalizeNumber
-const seedAmount = (value: string | null | undefined): string => (value === null || value === undefined ? '' : normalizeNumber(value))
+const seedAmount = (value: string | null | undefined): string => (value === null || value === undefined ? '' : editable(value))
 
 export function initialRecurringFormState(params: OpenRecurringParams, accounts: AccountDto[]): RecurringFormState {
   const rt = params.recurring

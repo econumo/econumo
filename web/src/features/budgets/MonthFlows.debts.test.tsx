@@ -1,9 +1,14 @@
-import { render, screen } from '@testing-library/react'
+import type { ReactElement } from 'react'
+import { render as rtlRender, screen } from '@testing-library/react'
+import { userClientWrapper } from '@/test/moneyFormat'
 import { coerceBudgetFixture } from '@/test/coerceBudget'
 import { fixtureElementDebt, fixtureWireBudget } from '@/test/fixtures'
 import { useBudgetPeriodStore } from './budgetStore'
 import { MonthFlows } from './MonthFlows'
 import { DebtExtraNote } from './debtRow'
+
+// the month's figures follow the stored number format: the user is in the query cache
+const render = (ui: ReactElement) => rtlRender(ui, { wrapper: userClientWrapper() })
 
 const usd = { id: 'cur-usd', code: 'USD', name: 'US Dollar', symbol: '$', fractionDigits: 2 }
 const eur = { id: 'cur-eur', code: 'EUR', name: 'Euro', symbol: '€', fractionDigits: 2 }
@@ -38,7 +43,7 @@ describe('the extra payment note', () => {
   it('says how much earlier the debt is paid off and how much overpayment it saves', () => {
     render(<DebtExtraNote row={fixtureElementDebt({ payoffDate: '2027-08-05', overpaymentLeft: '1500' })} currency={usd} />)
     // base payoff 2028-10-05, 2,000 overpayment left
-    expect(screen.getByTestId('debt-extra-effect')).toHaveTextContent('Paid off 14 months earlier, 500.00 $ less overpayment')
+    expect(screen.getByTestId('debt-extra-effect')).toHaveTextContent('Paid off 14 months earlier, $500.00 less overpayment')
   })
 
   it('an interest-free debt only gets paid off earlier', () => {

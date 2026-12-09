@@ -73,9 +73,9 @@ it('lists payments and offers spent + still due', async () => {
   expect(await screen.findByText('Rent')).toBeInTheDocument()
   expect(screen.getByText('Gym')).toBeInTheDocument()
   expect(screen.getByText('Coming up')).toBeInTheDocument()
-  expect(screen.getByTestId('upcoming-spent')).toHaveTextContent(/^Already spent300\.00 \$$/)
-  expect(screen.getByTestId('upcoming-total')).toHaveTextContent(/^Total850\.00 \$$/)
-  expect(screen.getByRole('button', { name: 'Total 850.00 $' })).toBeInTheDocument()
+  expect(screen.getByTestId('upcoming-spent')).toHaveTextContent(/^Already spent\$300\.00$/)
+  expect(screen.getByTestId('upcoming-total')).toHaveTextContent(/^Total\$850\.00$/)
+  expect(screen.getByRole('button', { name: 'Total $850.00' })).toBeInTheDocument()
   // a press anywhere on the list fills the editor
   fireEvent.click(screen.getByText('Gym'))
   expect(onUse).toHaveBeenCalledWith('850')
@@ -103,8 +103,8 @@ it('signs a savings row by direction', async () => {
     upcomingRow({ id: 'r2', description: 'Withdrawal', amount: '100', direction: 'out' }),
   ])
   renderPanel(query({ target: { id: 'acc-s', type: BudgetElementType.SAVINGS, name: 'Savings', icon: 'savings', currencyId: 'cur-usd' } }))
-  expect(await screen.findByText('300.00 $')).toBeInTheDocument()
-  expect(screen.getByText('-100.00 $')).toBeInTheDocument()
+  expect(await screen.findByText('$300.00')).toBeInTheDocument()
+  expect(screen.getByText('\u2212$100.00')).toBeInTheDocument()
 })
 
 it('shows a row in its own currency, with its symbol', async () => {
@@ -115,8 +115,8 @@ it('shows a row in its own currency, with its symbol', async () => {
   const exchange = vi.fn((from: string, to: string, amount: string) => (from === 'cur-eur' && to === 'cur-usd' ? String(Number(amount) * 1.1) : amount))
   renderPanel(query({ exchange }))
   // a row in another currency keeps its own amount and symbol
-  expect(await screen.findByText('100.00 €')).toBeInTheDocument()
-  expect(screen.getByText('500.00 $')).toBeInTheDocument()
+  expect(await screen.findByText('€100.00')).toBeInTheDocument()
+  expect(screen.getByText('$500.00')).toBeInTheDocument()
   expect(exchange).not.toHaveBeenCalled()
 })
 
@@ -137,7 +137,7 @@ it('lists a real transaction dated later this month without counting it twice', 
   expect(names[0]).toContain('Dentist')
   expect(names[1]).toContain('Rent')
   // 100 + 250 listed, 200 already spent: 550
-  expect(screen.getByTestId('upcoming-spent')).toHaveTextContent(/^Already spent200\.00 \$$/)
+  expect(screen.getByTestId('upcoming-spent')).toHaveTextContent(/^Already spent\$200\.00$/)
   fireEvent.click(screen.getByTestId('upcoming-total'))
   expect(onUse).toHaveBeenCalledWith('550')
 })
@@ -146,7 +146,7 @@ it('lists future real transactions with nothing due', async () => {
   serve([], [itemRow({ id: 't-future', description: 'Concert', amount: '80', spentAt: '2026-07-28 20:00:00' })])
   renderPanel(query({ spent: '0', upcoming: '80' }), vi.fn())
   expect(await screen.findByText('Concert')).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Total 80.00 $' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Total $80.00' })).toBeInTheDocument()
 })
 
 describe('wantsUpcomingPanel', () => {
@@ -172,11 +172,11 @@ it('totals in the cell currency with its symbol; rows in another currency keep t
   const exchange = (from: string, to: string, amount: string) => (from === 'cur-eur' && to === 'cur-usd' ? String(Number(amount) * 1.1) : amount)
   renderPanel(query({ exchange, spent: '0', upcoming: '330' }), vi.fn())
   const [streaming, hotel] = await screen.findAllByRole('listitem')
-  expect(streaming).toHaveTextContent('100.00 €')
-  expect(hotel).toHaveTextContent('200.00 €')
+  expect(streaming).toHaveTextContent('€100.00')
+  expect(hotel).toHaveTextContent('€200.00')
   // nothing is behind us yet
   expect(screen.queryByTestId('upcoming-spent')).not.toBeInTheDocument()
-  expect(screen.getByTestId('upcoming-total')).toHaveTextContent('330.00 $')
+  expect(screen.getByTestId('upcoming-total')).toHaveTextContent('$330.00')
 })
 
 it('names the money already in by the row kind', async () => {

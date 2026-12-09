@@ -2,15 +2,13 @@ import type { ReactNode } from 'react'
 import { OfflineUnavailable } from '@/components/OfflineUnavailable'
 import { useUnavailableOffline } from '@/lib/offlineQuery'
 import { useTranslation } from 'react-i18next'
-import type { CurrencyDto } from '@/api/dto/currency'
 import type { Id } from '@/api/types'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { useCurrencies } from '@/features/currencies/queries'
 import { abs, add, div, isNegative, isZero, mul, sub } from '@/lib/decimal'
 import { useUiStore } from '@/app/uiStore'
 import { isFeedbackEnabled } from '@/lib/config'
 import { METRICS, trackEvent } from '@/lib/metrics'
-import { moneyFormat } from '@/lib/money'
+import { useReportMoney } from './reportFormat'
 import { cashFlow, netWorthInsight, netWorthSeries } from './reportMath'
 import { useFlowReport, useNetWorthReport, useReportBudgets } from './queries'
 import { REPORT_QUESTION, defaultParams } from './reportTabs'
@@ -22,14 +20,6 @@ import { flowQueryArgs, lastReportingMonth } from './reportPeriod'
 import type { BudgetMetaDto } from '@/api/dto/budget'
 
 const MINE = 'mine'
-
-function useMoney(currencyId: Id | undefined) {
-  const { data: currencies } = useCurrencies()
-  const currency: CurrencyDto | undefined = currencies?.find((c) => c.id === currencyId)
-  // headline figures are whole units: cents add nothing to "how much this year"
-  return (amount: string) =>
-    moneyFormat(amount, { symbol: currency?.symbol ?? '', fractionDigits: 0 }, { showCurrency: !!currency })
-}
 
 function Card({ question, onClick, children }: { question: string; onClick: () => void; children: ReactNode }) {
   return (
@@ -84,11 +74,12 @@ function Figure({ isPending, offline, isError, empty, amount, caption, series, s
 
 const sum = (xs: string[]) => xs.reduce((acc, x) => add(acc, x), '0')
 
+// The cards' headline figures are whole units: cents add nothing to "how much this year".
 function SpendingCard({ budgetId, year, ready, onChoose }: { budgetId: Id | null; year: number; ready: boolean; onChoose: () => void }) {
   const { t } = useTranslation()
   const report = useFlowReport({ budgetId, from: `${year}-01-01`, step: 'month', compareYear: String(year - 1), enabled: ready })
   const unavailable = useUnavailableOffline(report)
-  const money = useMoney(report.data?.currencyId)
+  const { whole: money, format } = useReportMoney(report.data?.currencyId)
   const data = report.isPlaceholderData ? undefined : report.data?.spending
   const side = data?.expense
   const top = side?.rows[0]
@@ -103,7 +94,7 @@ function SpendingCard({ budgetId, year, ready, onChoose }: { budgetId: Id | null
         caption={t('reports.list.spent_caption', { year: data?.to.slice(0, 4) ?? year })}
         series={side?.summary.buckets.map((b) => b.total)}
         seriesClass="text-orange-500 dark:text-orange-400"
-        note={top && t('reports.insight.spending_top', { name: rowDisplayName(top, t), share: Math.round(top.share), amount: money(top.total) })}
+        note={top && t('reports.insight.spending_top', { name: rowDisplayName(top, t), share: format.percent(top.share, 'whole', { numberOnly: true }), amount: money(top.total) })}
       />
     </Card>
   )
@@ -114,7 +105,7 @@ function CashFlowCard({ budgetId, budget, year, ready, onChoose }: { budgetId: I
   // the request the report makes when the card opens it, so both quote the same months
   const report = useFlowReport({ ...flowQueryArgs({ ...defaultParams(budgetId), period: 'thisYear', step: 'month' }, new Date(), budget), enabled: ready })
   const unavailable = useUnavailableOffline(report)
-  const money = useMoney(report.data?.currencyId)
+  const { whole: money, format } = useReportMoney(report.data?.currencyId)
   const months = report.data ? cashFlow(report.data) : []
   const income = sum(months.map((m) => m.income))
   const saved = sum(months.map((m) => m.saved))
@@ -122,7 +113,7 @@ function CashFlowCard({ budgetId, budget, year, ready, onChoose }: { budgetId: I
   const moved = months.some((m) => !isZero(m.transfersIn) || !isZero(m.transfersOut)) || (report.data?.savings ?? []).some((r) => r.amounts.some((a) => !isZero(a)))
   const empty = isZero(income) && isZero(sum(months.map((m) => m.spent))) && !moved
   const overspent = isNegative(saved)
-  const rate = isZero(income) ? null : Math.round(Number(div(mul(saved, 100), income)))
+  const rate = isZero(income) ? null : format.percent(div(mul(saved, 100), income), 'whole', { numberOnly: true })
   return (
     <Card question={t(REPORT_QUESTION.cashflow)} onClick={onChoose}>
       <Figure
@@ -152,7 +143,7 @@ function NetWorthCard({ budgetId, year, onChoose }: { budgetId: Id | null; year:
   const report = useNetWorthReport({ budgetId, from: `${year - 1}-12-01` })
   // offline with nothing cached for this scope: never the previous scope's figures
   const unavailable = useUnavailableOffline(report)
-  const money = useMoney(report.data?.currencyId)
+  const { whole: money } = useReportMoney(report.data?.currencyId)
   const total = report.data ? netWorthSeries(report.data, (a) => ({ id: a.id, name: a.name })).total : []
   const insight = netWorthInsight(total)
   const noteKey = NETWORTH_NOTE[insight.key]

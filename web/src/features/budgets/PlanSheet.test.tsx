@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { delay, http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
-import { coreHandlers, fixtureEur, fixtureOwner, fixtureUsd, fixtureUser, fixtureWireBudget, fixtureWirePlan, planHandler } from '@/test/fixtures'
+import { clipboardData, coreHandlers, fixtureDeRecipe, fixtureEur, fixtureOwner, fixtureUsd, fixtureUser, fixtureWireBudget, fixtureWirePlan, planHandler } from '@/test/fixtures'
 import type { BudgetPlanDto } from '@/api/dto/budget'
 import { BudgetPage } from './BudgetPage'
 import { useBudgetPeriodStore } from './budgetStore'
@@ -13,9 +13,14 @@ import { METRICS, trackEvent } from '@/lib/metrics'
 import { toast } from 'sonner'
 import { balanceRow, formatPlanMonth, makePlanExchange, planGroupSums, planTotals } from './planMath'
 import { isZero } from '@/lib/decimal'
-import { moneyFormat } from '@/lib/money'
+import { moneyFormatter } from '@/lib/money'
+import { AMOUNT_MIME } from '@/lib/numberFormat/parseAmountInput'
+import { EN_US_RECIPE, recipeJson } from '@/lib/numberFormat/recipe'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+
+// what the grid shows under the browser's number format in the tests (en-US)
+const enMoney = moneyFormatter({ recipe: EN_US_RECIPE, lang: 'en' })
 
 vi.mock('@/lib/metrics', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/metrics')>()
@@ -573,24 +578,24 @@ it('totals block renders one effective value per cell for income/expenses/transf
   const [incomeRow, expensesRow, transfersRow] = rows
   const augTotals = totals[2]
 
-  expect(within(incomeRow).getByText(moneyFormat(augTotals.effectiveIncome, fixtureUsd, { showCurrency: false, useNativePrecision: false }))).toBeInTheDocument()
+  expect(within(incomeRow).getByText(enMoney.exact(augTotals.effectiveIncome, fixtureUsd, { label: false, extraDigits: true }))).toBeInTheDocument()
   expect(within(incomeRow).queryByTestId('cell-actual')).not.toBeInTheDocument()
   expect(within(incomeRow).queryByTestId('cell-planned')).not.toBeInTheDocument()
 
-  expect(within(expensesRow).getByText(moneyFormat(augTotals.effectiveExpense, fixtureUsd, { showCurrency: false, useNativePrecision: false }))).toBeInTheDocument()
+  expect(within(expensesRow).getByText(enMoney.exact(augTotals.effectiveExpense, fixtureUsd, { label: false, extraDigits: true }))).toBeInTheDocument()
   expect(within(expensesRow).queryByTestId('cell-actual')).not.toBeInTheDocument()
   expect(within(expensesRow).queryByTestId('cell-planned')).not.toBeInTheDocument()
 
   // Aug is the last visible column (index 2); nothing crossed, so assert the cell by
   // testid — the formatted 0.00 repeats across the row
   expect(within(transfersRow).getByTestId('plan-totals-transfers-2')).toHaveTextContent(
-    moneyFormat(augTotals.transfersNet, fixtureUsd, { showCurrency: false, useNativePrecision: false }),
+    enMoney.exact(augTotals.transfersNet, fixtureUsd, { label: false, extraDigits: true }),
   )
   expect(within(transfersRow).queryByTestId('cell-actual')).not.toBeInTheDocument()
   expect(within(transfersRow).queryByTestId('cell-planned')).not.toBeInTheDocument()
 
   // effectiveNet is no longer a footer line of its own; the running balance chains on it
-  const expected = moneyFormat(balance[3], fixtureUsd, { showCurrency: false, useNativePrecision: false })
+  const expected = enMoney.exact(balance[3], fixtureUsd, { label: false, extraDigits: true })
   expect(screen.getByTestId('plan-balance-2')).toHaveTextContent(expected)
 })
 
@@ -628,7 +633,7 @@ it('section and folder sums read actual · plan up to the selected month, plan a
   await screen.findByTestId('plan-sheet')
   const plan = fixtureWirePlan as unknown as BudgetPlanDto
   const ex = makePlanExchange(plan, [fixtureUsd, fixtureEur])
-  const fmt = (v: string) => moneyFormat(v, fixtureUsd, { showCurrency: false, useNativePrecision: false })
+  const fmt = (v: string) => enMoney.exact(v, fixtureUsd, { label: false, extraDigits: true })
   // window Jun/Jul/Aug = fetched months 1..3; Essentials (bf1) holds pe1 alone
   const pe1 = plan.structure.elements.find((el) => el.id === 'pe1')!
   const sums = planGroupSums([pe1], plan.months, (m) => plan.months.indexOf(m), ex)
@@ -754,7 +759,7 @@ describe('upcoming recurring as a plan hint', () => {
     const base = fixtureWirePlan as unknown as BudgetPlanDto
     const ex = makePlanExchange(base, [fixtureUsd, fixtureEur])
     const balance = balanceRow(base, planTotals(base, ex), ex)
-    const fmt = (v: string) => moneyFormat(v, fixtureUsd, { showCurrency: false, useNativePrecision: false })
+    const fmt = (v: string) => enMoney.exact(v, fixtureUsd, { label: false, extraDigits: true })
     expect(screen.getByTestId('plan-balance-2')).toHaveTextContent(fmt(balance[2]))
   })
 
@@ -1207,8 +1212,8 @@ it('cells expose the aria label and aria-selected', async () => {
   expect(cell).toHaveAttribute('role', 'gridcell')
   expect(cell).toHaveAttribute('aria-selected', 'false')
   const monthLabel = formatPlanMonth('2026-07-01', 'en')
-  const actualLabel = moneyFormat('45', fixtureUsd, { showCurrency: false, useNativePrecision: false })
-  const plannedLabel = moneyFormat('250', fixtureUsd, { showCurrency: false, useNativePrecision: false })
+  const actualLabel = enMoney.exact('45', fixtureUsd, { label: false, extraDigits: true })
+  const plannedLabel = enMoney.exact('250', fixtureUsd, { label: false, extraDigits: true })
   expect(cell).toHaveAttribute('aria-label', `Living, ${monthLabel}: actual ${actualLabel}, planned ${plannedLabel}`)
 
   await user.click(cell)
@@ -2098,9 +2103,9 @@ describe('fill handle', () => {
 })
 
 describe('clipboard and keyboard fill', () => {
-  function useCapturingHandlers(bodies: unknown[]) {
+  function useCapturingHandlers(bodies: unknown[], user: typeof userWithBudget = userWithBudget) {
     server.use(
-      ...coreHandlers({ user: userWithBudget }),
+      ...coreHandlers({ user }),
       http.get('*/api/v1/budget/get-budget', () => HttpResponse.json({ success: true, message: '', data: { item: fixtureWireBudget } })),
       planHandler(),
       http.post('*/api/v1/budget/set-limit', async ({ request }) => {
@@ -2111,8 +2116,15 @@ describe('clipboard and keyboard fill', () => {
     )
   }
 
-  function clipboard(text = ''): { setData: ReturnType<typeof vi.fn>; getData: () => string } {
-    return { setData: vi.fn(), getData: () => text }
+  // one text per MIME type, as a real clipboard: a stub answering every type alike
+  // would hide which type a paste reads
+  function clipboard(text?: string) {
+    return clipboardData(text === undefined ? {} : { 'text/plain': text })
+  }
+
+  const deUser = {
+    ...userWithBudget,
+    options: [...userWithBudget.options.filter((o) => o.name !== 'number_format'), { name: 'number_format', value: recipeJson(fixtureDeRecipe) }],
   }
 
   it('copy writes the selected cell: planned amount, nothing for an unset cell; a name is never copied', async () => {
@@ -2134,6 +2146,7 @@ describe('clipboard and keyboard fill', () => {
     const jun = clipboard()
     expect(fireEvent.copy(grid, { clipboardData: jun })).toBe(false)
     expect(jun.setData).toHaveBeenCalledWith('text/plain', '200')
+    expect(jun.setData).toHaveBeenCalledWith(AMOUNT_MIME, '200')
 
     // pe1 Aug planned '' copies as empty: pasting it clears
     await user.click(screen.getByTestId('plan-cell-pe1:2'))
@@ -2157,7 +2170,7 @@ describe('clipboard and keyboard fill', () => {
     await user.click(screen.getAllByTestId('plan-cell-uncategorized:0')[0])
     const uncat = clipboard()
     fireEvent.copy(grid, { clipboardData: uncat })
-    expect(uncat.setData).toHaveBeenCalledTimes(1)
+    expect(uncat.setData).toHaveBeenCalledTimes(2)
   })
 
   it('paste writes a single amount into the selected editable cell through set-limit', async () => {
@@ -2225,10 +2238,117 @@ describe('clipboard and keyboard fill', () => {
     await user.click(cell)
     await user.keyboard('{Enter}')
     const input = (await screen.findByRole('textbox', { name: 'Plan for Living, June' })) as HTMLInputElement
-    expect(fireEvent.paste(input as HTMLInputElement, { clipboardData: clipboard('150') })).toBe(true)
+    input.setSelectionRange(0, input.value.length)
+    fireEvent.paste(input as HTMLInputElement, { clipboardData: clipboard('150') })
+    expect(input).toHaveValue('150')
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(bodies).toHaveLength(0)
     expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  describe('under a "," decimal format', () => {
+    function useDeGrid(bodies: unknown[], plan?: unknown) {
+      useCapturingHandlers(bodies, deUser)
+      if (plan) {
+        server.use(planHandler(plan))
+      }
+      useBudgetPeriodStore.setState({ selectedDate: '2026-07-01' })
+      renderPage()
+    }
+
+    async function gridReady() {
+      const grid = await screen.findByTestId('plan-sheet')
+      await waitFor(() => expect(within(screen.getByTestId('plan-cell-pe1:0')).getByTestId('cell-planned')).toBeInTheDocument())
+      return grid
+    }
+
+    it('a copy then paste round trip writes the copied amount', async () => {
+      const bodies: unknown[] = []
+      const user = userEvent.setup()
+      useDeGrid(bodies)
+      const grid = await gridReady()
+      await user.click(screen.getByTestId('plan-cell-pe1:0'))
+      const board = clipboard()
+      fireEvent.copy(grid, { clipboardData: board })
+      await user.click(screen.getByTestId('plan-cell-pe1:2'))
+      fireEvent.paste(grid, { clipboardData: board })
+      await waitFor(() => expect(bodies).toHaveLength(1))
+      expect(bodies[0]).toMatchObject({ elementId: 'pe1', period: '2026-08-01', amount: '200' })
+    })
+
+    it('a marked 1.234 writes 1.234; an unmarked one, or a short form, writes nothing', async () => {
+      const bodies: unknown[] = []
+      const user = userEvent.setup()
+      useDeGrid(bodies)
+      const grid = await gridReady()
+      await user.click(screen.getByTestId('plan-cell-pe1:0'))
+
+      fireEvent.paste(grid, { clipboardData: clipboard('1.234') })
+      fireEvent.paste(grid, { clipboardData: clipboard('1,2M') })
+      expect(toast.error).toHaveBeenCalledTimes(2)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(bodies).toHaveLength(0)
+
+      fireEvent.paste(grid, { clipboardData: clipboardData({ 'text/plain': '1.234', [AMOUNT_MIME]: '1.234' }) })
+      await waitFor(() => expect(bodies).toHaveLength(1))
+      expect(bodies[0]).toMatchObject({ elementId: 'pe1', period: '2026-06-01', amount: '1.234' })
+
+      fireEvent.paste(grid, { clipboardData: clipboard('−1.234,5 $') })
+      await waitFor(() => expect(bodies).toHaveLength(2))
+      expect(bodies[1]).toMatchObject({ amount: '-1234.5' })
+
+      // a paste commits what typing the same value would: nine decimals are cut to eight
+      fireEvent.paste(grid, { clipboardData: clipboard('0.123456789') })
+      await waitFor(() => expect(bodies).toHaveLength(3))
+      expect(bodies[2]).toMatchObject({ amount: '0.12345678' })
+    })
+
+    it('in the open cell editor: a marked paste commits, an unmarked ambiguous one and a short form commit nothing', async () => {
+      const bodies: unknown[] = []
+      const user = userEvent.setup()
+      useDeGrid(bodies)
+      await gridReady()
+      await user.click(screen.getByTestId('plan-cell-pe1:0'))
+      await user.keyboard('{Enter}')
+      let input = (await screen.findByRole('textbox', { name: 'Plan for Living, June' })) as HTMLInputElement
+      input.setSelectionRange(0, input.value.length)
+      fireEvent.paste(input, { clipboardData: clipboard('1.234') })
+      expect(input).toHaveValue('200')
+      await user.clear(input)
+      await user.type(input, '1,2M{Enter}')
+      expect(screen.getByRole('alert')).toBeInTheDocument()
+      await user.keyboard('{Escape}')
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(bodies).toHaveLength(0)
+
+      await user.click(screen.getByTestId('plan-cell-pe1:0'))
+      await user.keyboard('{Enter}')
+      input = (await screen.findByRole('textbox', { name: 'Plan for Living, June' })) as HTMLInputElement
+      input.setSelectionRange(0, input.value.length)
+      fireEvent.paste(input, { clipboardData: clipboardData({ 'text/plain': '1.234', [AMOUNT_MIME]: '1.234' }) })
+      expect(input).toHaveValue('1.234')
+      await user.keyboard('{Enter}')
+      await waitFor(() => expect(bodies).toHaveLength(1))
+      expect(bodies[0]).toMatchObject({ elementId: 'pe1', period: '2026-06-01', amount: '1.234' })
+    })
+
+    it('an untouched seeded 2.125 commits nothing on Enter and leaves no error', async () => {
+      const bodies: unknown[] = []
+      const elements = fixtureWirePlan.structure.elements.map((el) =>
+        el.id === 'pe1' ? { ...el, cells: el.cells.map((c, i) => (i === 1 ? { ...c, planned: '2.125' } : c)) } : el,
+      )
+      const user = userEvent.setup()
+      useDeGrid(bodies, { ...fixtureWirePlan, structure: { ...fixtureWirePlan.structure, elements } })
+      await gridReady()
+      await user.click(screen.getByTestId('plan-cell-pe1:0'))
+      await user.keyboard('{Enter}')
+      const input = (await screen.findByRole('textbox', { name: 'Plan for Living, June' })) as HTMLInputElement
+      expect(input).toHaveValue('2.125')
+      await user.keyboard('{Enter}')
+      expect(screen.queryByRole('alert')).toBeNull()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(bodies).toHaveLength(0)
+    })
   })
 
   it('Shift+ArrowRight extends a fill range from the selected cell; releasing Shift copies the value into it', async () => {
@@ -2507,7 +2627,7 @@ it('transfers line: signed net per month, a tooltip with the in/out split, and a
 
   // window Jun/Jul/Aug; the fixture's June crossed 50 in / 150 out
   const junLink = screen.getByTestId('plan-totals-transfers-link-0')
-  expect(junLink).toHaveTextContent('-100.00')
+  expect(junLink).toHaveTextContent('\u2212100.00')
   // money leaving the budget is no problem in itself: only a negative Balance is red
   expect(junLink.closest('[data-col]')!.className).not.toContain('text-expense')
   expect(junLink).toHaveAttribute('title', 'In 50.00 · Out 150.00. Show transactions')
@@ -2525,7 +2645,7 @@ it('transfers line: signed net per month, a tooltip with the in/out split, and a
   // June is fetched index 1, and the window starts at June, so it is visible column 0
   const expected = balanceRow(plan, totals, ex)[1]
   expect(screen.getByTestId('plan-balance-0')).toHaveTextContent(
-    moneyFormat(expected, fixtureUsd, { showCurrency: false, useNativePrecision: false }),
+    enMoney.exact(expected, fixtureUsd, { label: false, extraDigits: true }),
   )
 })
 

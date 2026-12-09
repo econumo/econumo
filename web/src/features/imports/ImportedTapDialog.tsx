@@ -7,7 +7,8 @@ import { Button } from '@/components/ui/button'
 import { useOnline } from '@/hooks/useOnline'
 import { apiErrorMessage } from '@/lib/apiError'
 import { parseDateTime } from '@/lib/datetime'
-import { moneyFormat } from '@/lib/money'
+import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
+import { codeCurrency } from '@/lib/money'
 import { useReimportImportLink } from './queries'
 import { rowStatus } from './runRows'
 
@@ -28,6 +29,7 @@ interface ImportedTapDialogProps {
 // A deleted one can be imported again: nothing else brings it back.
 export function ImportedTapDialog({ row, cardName, cardLabel, onCreate, onClose }: ImportedTapDialogProps) {
   const { t } = useTranslation()
+  const money = useMoneyFormat()
   const online = useOnline()
   const reimport = useReimportImportLink()
   if (!row) {
@@ -65,7 +67,7 @@ export function ImportedTapDialog({ row, cardName, cardLabel, onCreate, onClose 
         : status === 'imported' ? t('imports.history.unavailable')
           : t('imports.history.not_added')
   const details: [string, string][] = [
-    [t('transactions.modal.form.amount.label'), `${moneyFormat(row.externalAmount, null, { showCurrency: false, useNativePrecision: false })} ${row.externalCurrency}`],
+    [t('transactions.modal.form.amount.label'), money.exact(row.externalAmount, codeCurrency(row.externalCurrency), { extraDigits: true })],
     [cardLabel ?? t('imports.history.card'), cardName],
     [t('imports.history.date'), when],
   ]

@@ -1235,8 +1235,8 @@
       }
     },
     "queue": {
-      "card_amount": "Card amount: {amount} {currency}",
-      "account_amount": "Bank amount: {amount} {currency}",
+      "card_amount": "Card amount: {amount}",
+      "account_amount": "Bank amount: {amount}",
       "reason": {
         "unmapped": "Card not mapped",
         "unmapped_account": "Account not mapped",
@@ -1558,6 +1558,11 @@
           },
           "currency": {
             "label": "Currency"
+          },
+          "number_format": {
+            "label": "Number format",
+            "title": "Number format",
+            "search_placeholder": "Country or language"
           },
           "change_password": {
             "menu_item": "Change password",
@@ -1984,7 +1989,7 @@
         "description": "You need to accept the invitation before accessing this budget."
       },
       "expense_widget": {
-        "conversion_rate": "Average rate for {period}: 1 {defaultCurrency} = {rate}"
+        "conversion_rate": "Average rate for {period}: {base} = {rate}"
       },
       "duplicate_budget_form": {
         "header": "Duplicate budget",
@@ -2272,7 +2277,7 @@
         "transactions": "Transactions",
         "set_plan": "Set plan",
         "balance": "Balance",
-        "converted": "≈ {amount} {currency}"
+        "converted": "≈ {amount}"
       },
       "settings": {
         "menu_item": "Budgets & Plans",
@@ -2662,7 +2667,7 @@
           "create_currency": "Create currency",
           "my_currencies": "My currencies",
           "global_currencies": "Econumo currencies",
-          "rate_caption": "1 {base} = {rate} {code}",
+          "rate_caption": "{base} = {rate}",
           "locked_base": "The base currency is always enabled",
           "locked_profile": "Your profile currency is always enabled",
           "disable_currency": "Disable",

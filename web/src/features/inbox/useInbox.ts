@@ -3,7 +3,7 @@ import type { AccountDto } from '@/api/dto/account'
 import type { ConnectionDto } from '@/api/dto/connection'
 import { useUnavailableOffline } from '@/lib/offlineQuery'
 import type { ImportFailedEventDto, ImportQueuedEventDto, ImportSourceDto, ImportSuggestionDto } from '@/api/dto/imports'
-import type { NotificationDto } from '@/api/dto/notification'
+import type { NotificationListDto } from '@/api/dto/notification'
 import type { RecurringDto } from '@/api/dto/recurring'
 import type { Id } from '@/api/types'
 import { useAccounts, useFolders } from '@/features/accounts/queries'
@@ -23,8 +23,8 @@ import { isFuture } from '@/lib/datetime'
 export interface Inbox {
   /** changes made on this device that the server refused */
   failedWrites: PendingOp[]
-  /** upcoming payments an account won't cover, as the server lists them */
-  lowBalance: NotificationDto[]
+  /** upcoming payments an account won't cover, as the server lists them, with the format its push text uses */
+  lowBalance: NotificationListDto
   /** templates due today or earlier on an account I can post to, oldest first */
   dueRecurring: RecurringDto[]
   invites: PendingInvite[]
@@ -79,6 +79,8 @@ export function formatInboxCount(count: number): string {
   return count > 99 ? '99+' : String(count)
 }
 
+const NO_WARNINGS: NotificationListDto = { items: [], numberFormat: null }
+
 export function useInbox(): Inbox {
   const failedWrites = useFailedWrites()
   const storedQueueSettled = useStoredQueueSettled()
@@ -115,7 +117,7 @@ export function useInbox(): Inbox {
   const suggestionsGone = isNotFound(suggestionList)
   const suggestions = noRuleSuggestions || suggestionsGone ? [] : (suggestionList.data ?? [])
   const suggestionsError = !noRuleSuggestions && suggestionList.isError && !suggestionsGone
-  const lowBalance = notificationsGone ? [] : (notificationList.data ?? [])
+  const lowBalance: NotificationListDto = notificationsGone || !notificationList.data ? NO_WARNINGS : notificationList.data
   const notificationsError = notificationList.isError && !notificationsGone
   return {
     failedWrites,
@@ -128,7 +130,7 @@ export function useInbox(): Inbox {
     queued,
     skipped,
     suggestions,
-    count: failedWrites.length + lowBalance.length + dueRecurring.length + invites.length + syncProblems.length + failed.length + queued.length + suggestions.length,
+    count: failedWrites.length + lowBalance.items.length + dueRecurring.length + invites.length + syncProblems.length + failed.length + queued.length + suggestions.length,
     isLoaded:
       storedQueueSettled &&
       (queue.data !== undefined || queue.isError) &&

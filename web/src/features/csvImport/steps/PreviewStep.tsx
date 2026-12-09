@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ListChecks, Loader2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
 import type { ClassifyBy } from '@/api/dto/imports'
 import { InfoBox } from '@/components/InfoBox'
 import { Button } from '@/components/ui/button'
@@ -62,9 +63,10 @@ function TransactionRow({ row, edit, names, account, perRow, onEdit, setFix, pen
   pending: boolean
 }) {
   const { t, i18n } = useTranslation()
+  const money = useMoneyFormat()
   // back under the skip rule; a typed date or amount and the row's edit stay
   const skipAgain = () => setFix((fix) => (fix === undefined || fix === 'skip' ? fix : compactFix({ ...fix, importAnyway: false })))
-  const signed = row.amount === null ? null : formatSigned(row.amount, account.currency)
+  const signed = row.amount === null ? null : formatSigned(money, row.amount, account.currency)
   const details: { text: string; by?: ClassifyBy; pending?: boolean }[] = [
     // a row moved to another account says where it goes
     ...((perRow || row.accountId) && account.name ? [{ text: account.name }] : []),

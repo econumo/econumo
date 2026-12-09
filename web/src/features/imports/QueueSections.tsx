@@ -9,7 +9,9 @@ import { useOnline } from '@/hooks/useOnline'
 import { useAccounts } from '@/features/accounts/queries'
 import { apiErrorMessage } from '@/lib/apiError'
 import { formatDateTime, parseDateTime } from '@/lib/datetime'
-import { moneyFormat } from '@/lib/money'
+import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
+import { codeCurrency, type MoneyFormatter } from '@/lib/money'
+import { sub } from '@/lib/decimal'
 import { MapAccountDialog } from './MapAccountDialog'
 import { descriptorFor, isPullProvider, sourceDisplayName } from './providers'
 import { useBridges } from './useBridges'
@@ -57,14 +59,15 @@ function usePullOrigin(row: ImportQueuedEventDto): { pull: boolean; source: stri
   }
 }
 
-// no CurrencyLike (symbol/fractionDigits) travels with a queue row, only the
-// ISO code, so moneyFormat gets no currency and the code is appended as text
-function rowAmount(r: ImportQueuedEventDto): string {
-  return `${r.type === 'expense' ? '-' : '+'}${moneyFormat(r.amount, null, { showCurrency: false, useNativePrecision: false })} ${r.currency}`
+// a queue row carries only the ISO code, so the code is the label
+function rowAmount(money: MoneyFormatter, r: ImportQueuedEventDto): string {
+  const format = (amount: string) => money.exact(amount, codeCurrency(r.currency), { extraDigits: true })
+  return r.type === 'expense' ? format(sub('0', r.amount)) : money.signed(r.amount, format)
 }
 
 function QueueRow({ row, action, cardName }: { row: ImportQueuedEventDto; action: ReactNode; cardName?: string }) {
   const { t } = useTranslation()
+  const money = useMoneyFormat()
   const openTransactionModal = useUiStore((s) => s.openTransactionModal)
   const origin = usePullOrigin(row)
   const pull = origin.pull
@@ -83,7 +86,7 @@ function QueueRow({ row, action, cardName }: { row: ImportQueuedEventDto; action
           {cardName ? `${cardName} · ` : ''}{formatDateTime(parseDateTime(row.postedAt))} · {reasonText(t, row, pull)}
         </span>
       </button>
-      <div className={`shrink-0 ${row.type === 'expense' ? 'text-expense' : 'text-income'}`}>{rowAmount(row)}</div>
+      <div className={`shrink-0 ${row.type === 'expense' ? 'text-expense' : 'text-income'}`}>{rowAmount(money, row)}</div>
       {action}
     </div>
   )

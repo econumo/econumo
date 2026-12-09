@@ -597,7 +597,7 @@ it('posting a recurring template: regular add dialog + date prefill, submits to 
   expect(screen.getByRole('button', { name: 'date' })).toHaveTextContent(dueDay)
   // the account list hasn't resolved yet at the moment the form seeds its
   // initial state (TransactionForm only mounts once the modal opens), so the
-  // amount echoes normalizeNumber's un-padded value rather than the account's
+  // amount echoes the normalized, un-padded value rather than the account's
   // fraction digits — same limitation the edit-mode seed already has
   expect(screen.getByLabelText('Amount')).toHaveValue('42.5')
 
@@ -961,9 +961,9 @@ it('a queued import posts import-queued-event with the link id and the edited tr
   })
 
   await screen.findByRole('heading', { name: 'Add transaction' })
-  expect(screen.getByLabelText('Amount')).toHaveValue('12.50')
+  expect(screen.getByLabelText('Amount')).toHaveValue('12.5')
   // same-currency card amount line is shown regardless
-  expect(screen.getByText('Card amount: 12.5 USD')).toBeInTheDocument()
+  expect(screen.getByText('Card amount: USD 12.5')).toBeInTheDocument()
   await user.click(screen.getByRole('combobox', { name: 'Category' }))
   await user.click(await screen.findByText('Food'))
   await user.click(screen.getByRole('button', { name: 'Add' }))
@@ -991,7 +991,7 @@ it('a queued import in a foreign currency opens with an empty amount and shows t
   await screen.findByRole('heading', { name: 'Add transaction' })
   // a1 is USD: the EUR tap amount must NOT be prefilled as if it were USD
   expect(screen.getByLabelText('Amount')).toHaveValue('')
-  expect(screen.getByText('Card amount: 12.5 EUR')).toBeInTheDocument()
+  expect(screen.getByText('Card amount: EUR 12.5')).toBeInTheDocument()
   await user.type(screen.getByLabelText('Amount'), '11')
   expect(screen.getByLabelText('Amount')).toHaveValue('11')
 })
@@ -1003,7 +1003,7 @@ it('a queued pull row shows "Bank amount" and a wallet row "Card amount"', async
     importQueued: { linkId: 'l1', type: 'expense', accountId: 'a1', amount: '12.5', currency: 'EUR', payee: 'Blue Bottle', date: '2026-08-20 10:42:03', pull: true, origin: 'Example Two · Savings' },
   })
   await screen.findByRole('heading', { name: 'Add transaction' })
-  const line = screen.getByText('Example Two · Savings · Bank amount: 12.5 EUR')
+  const line = screen.getByText('Example Two · Savings · Bank amount: EUR 12.5')
   // wraps on a phone rather than cutting off where the row came from
   expect(line).toHaveClass('break-words')
   for (let el: HTMLElement | null = line; el; el = el.parentElement) {

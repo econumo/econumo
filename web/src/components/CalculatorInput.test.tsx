@@ -1,7 +1,24 @@
-import { useState } from 'react'
-import { render, screen } from '@testing-library/react'
+import { useState, type ReactNode } from 'react'
+import { fireEvent, render as rtlRender, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { queryKeys } from '@/app/queryKeys'
+import type { CurrentUserDto } from '@/api/dto/user'
+import { fixtureUser } from '@/test/fixtures'
+import { recipeJson, type NumberRecipe } from '@/lib/numberFormat/recipe'
 import { CalculatorInput } from './CalculatorInput'
+
+const RU: NumberRecipe = { locale: 'ru-RU', decimal: ',', group: '\u00a0', groupSizes: [3], minGrouping: 2, symbol: 'after', space: true }
+
+function render(ui: ReactNode, recipe?: NumberRecipe) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
+  const options = fixtureUser.options.filter((o) => o.name !== 'number_format')
+  queryClient.setQueryData(queryKeys.user, {
+    ...fixtureUser,
+    options: recipe ? [...options, { name: 'number_format', value: recipeJson(recipe) }] : options,
+  } as CurrentUserDto)
+  return rtlRender(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>)
+}
 
 function mockViewport(mobile: boolean) {
   window.matchMedia = vi.fn().mockImplementation((query: string) => ({
@@ -12,8 +29,8 @@ function mockViewport(mobile: boolean) {
   }))
 }
 
-function Harness({ onSubmit = () => {} }: { onSubmit?: () => void }) {
-  const [value, setValue] = useState('')
+function Harness({ onSubmit = () => {}, initial = '', labels }: { onSubmit?: () => void; initial?: string; labels?: string[] }) {
+  const [value, setValue] = useState(initial)
   return (
     <form
       onSubmit={(e) => {
@@ -21,7 +38,7 @@ function Harness({ onSubmit = () => {} }: { onSubmit?: () => void }) {
         onSubmit()
       }}
     >
-      <CalculatorInput aria-label="Amount" value={value} onChange={setValue} />
+      <CalculatorInput aria-label="Amount" value={value} onChange={setValue} labels={labels} />
       <button type="submit">save</button>
     </form>
   )
@@ -78,4 +95,61 @@ it('mobile keypad appends operators and = evaluates', async () => {
   await user.type(input, '7')
   await user.click(screen.getByRole('button', { name: '=' }))
   expect(input).toHaveValue('42')
+})
+
+describe('a plain literal keeps every digit', () => {
+  const literal = '-1000000000.00000001'
+
+  it('Enter submits it unchanged', async () => {
+    mockViewport(false)
+    const onSubmit = vi.fn()
+    const user = userEvent.setup()
+    render(<Harness initial={literal} onSubmit={onSubmit} />)
+    await user.type(screen.getByLabelText('Amount'), '{Enter}')
+    expect(screen.getByLabelText('Amount')).toHaveValue(literal)
+    expect(onSubmit).toHaveBeenCalled()
+  })
+
+  it('typed = keeps it', async () => {
+    mockViewport(false)
+    const user = userEvent.setup()
+    render(<Harness initial={literal} />)
+    await user.type(screen.getByLabelText('Amount'), '=')
+    expect(screen.getByLabelText('Amount')).toHaveValue(literal)
+  })
+
+  it('keypad = keeps it', async () => {
+    mockViewport(true)
+    const user = userEvent.setup()
+    render(<Harness initial={literal} />)
+    await user.click(screen.getByRole('button', { name: '=' }))
+    expect(screen.getByLabelText('Amount')).toHaveValue(literal)
+  })
+})
+
+describe('paste reads the number format', () => {
+  function paste(input: HTMLElement, text: string) {
+    return fireEvent.paste(input, { clipboardData: { getData: (type: string) => (type === 'text/plain' ? text : ''), types: ['text/plain'] } })
+  }
+
+  it('a display amount with the field label lands as its plain value', () => {
+    render(<Harness labels={['€', 'EUR']} />, RU)
+    const input = screen.getByLabelText('Amount')
+    expect(paste(input, '−12,50 €')).toBe(false)
+    expect(input).toHaveValue('-12.5')
+  })
+
+  it('a short form or a foreign label is refused and leaves the field as it was', () => {
+    render(<Harness initial="7" labels={['€', 'EUR']} />, RU)
+    const input = screen.getByLabelText('Amount')
+    expect(paste(input, '1,2 млн')).toBe(false)
+    expect(paste(input, '12 $')).toBe(false)
+    expect(input).toHaveValue('7')
+  })
+
+  it('a formula is pasted as text', () => {
+    render(<Harness />, RU)
+    const input = screen.getByLabelText('Amount')
+    expect(paste(input, '5+5')).toBe(true)
+  })
 })

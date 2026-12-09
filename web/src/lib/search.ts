@@ -1,4 +1,6 @@
 import { fuzzyMatch } from './fuzzy'
+import { exact, type CurrencyLike } from './money'
+import type { NumberRecipe } from './numberFormat/recipe'
 
 export type ClassificationType = 'category' | 'payee' | 'tag' | 'label'
 
@@ -49,20 +51,46 @@ export interface TermFields {
   exact: string[]
 }
 
+// A typed space never matches a no-break one, and either minus may be typed.
+function plainText(text: string): string {
+  return text.replace(/\u2212/g, '-').replace(/[\u00a0\u202f]/g, ' ')
+}
+
+/** the wire value, the display without its label, and that display ungrouped, so whatever the
+ *  user reads off a row (or the stored value) finds it; never a display with its marks stripped,
+ *  which would make 12,50 match 1250 */
+export function amountSearchKeys(amount: string, currency: CurrencyLike | null | undefined, recipe: NumberRecipe): string[] {
+  const ctx = { recipe, lang: '' }
+  const shown = exact(ctx, amount, currency, { label: false, extraDigits: true })
+  const ungrouped = exact({ ...ctx, recipe: { ...recipe, group: '' } }, amount, currency, { label: false, extraDigits: true })
+  return [...new Set([amount, shown, ungrouped].map(plainText))]
+}
+
+/** lowercased terms; with a format that groups by a space, "1 250,00" stays one term */
+export function searchTerms(query: string, recipe?: NumberRecipe): string[] {
+  let q = plainText(query.toLowerCase())
+  const joiner = '\u0000'
+  if (recipe && /^\s$/.test(recipe.group)) {
+    const group = recipe.groupSizes.length === 2 ? '\\d{2,3}' : '\\d{3}'
+    q = q.replace(new RegExp(`(\\d)\\s(?=${group}(?!\\d))`, 'g'), `$1${joiner}`)
+  }
+  return q.split(/\s+/).filter(Boolean).map((term) => term.replaceAll(joiner, ' '))
+}
+
 // Subsequence matching is confined to single words: across one joined
 // haystack a short term like "cofe" would match "come for elections".
-export function matchesTerms(fields: TermFields, query: string): boolean {
-  const terms = query.toLowerCase().split(/\s+/).filter(Boolean)
+export function matchesTerms(fields: TermFields, query: string, recipe?: NumberRecipe): boolean {
+  const terms = searchTerms(query, recipe)
   if (terms.length === 0) {
     return true
   }
   const text = fields.text.map((f) => f.toLowerCase())
-  const exact = fields.exact.map((f) => f.toLowerCase())
+  const exactKeys = fields.exact.map((f) => plainText(f.toLowerCase()))
   const words = text.flatMap((f) => f.split(/\s+/).filter(Boolean))
   return terms.every(
     (term) =>
       text.some((f) => f.includes(term)) ||
-      exact.some((f) => f.includes(term)) ||
+      exactKeys.some((f) => f.includes(term)) ||
       words.some((w) => fuzzyMatch(w, term)),
   )
 }

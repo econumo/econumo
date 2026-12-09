@@ -64,17 +64,17 @@ it('opens on ranked groups with shares and the same periods in the headline and 
   expect(within(breakdown).getByRole('button', { name: /Pets/ })).toBeInTheDocument()
   const rankedRow = within(breakdown).getByRole('button', { name: /Groceries/ })
   expect(rankedRow).toHaveTextContent('75%')
-  expect(rankedRow).toHaveTextContent('+500 $')
+  expect(rankedRow).toHaveTextContent('+$500')
   expect(rankedRow).not.toHaveTextContent('.00')
   const summary = await headline()
   // the headline gives the exact figure, as every report's does
-  expect(within(summary).getByText('2,000.00 $')).toBeInTheDocument()
-  expect(within(summary).getByText('−1.04 $')).toBeInTheDocument()
-  expect(within(summary).getByText('(-0.05%)')).toBeInTheDocument()
+  expect(within(summary).getByText('$2,000.00')).toBeInTheDocument()
+  expect(within(summary).getByText('−$1.04')).toBeInTheDocument()
+  expect(within(summary).getByText('(\u22120.05%)')).toBeInTheDocument()
   const table = screen.getByRole('table')
   expect(within(table).getByRole('columnheader', { name: /Jan.*Oct 2026/ })).toBeInTheDocument()
   expect(within(table).getByRole('columnheader', { name: /Jan.*Oct 2025/ })).toBeInTheDocument()
-  expect(within(table).getByText('1,500.00 $')).toBeInTheDocument()
+  expect(within(table).getByText('$1,500.00')).toBeInTheDocument()
   expect(requests[0].get('step')).toBe('year')
 })
 
@@ -82,7 +82,7 @@ it.each(['last3y', 'all'] as const)('shows the history note throughout an incomp
   openSpending({ period }, sample({ comparable: false, previousFrom: '', previousTo: '' }))
   expect(await screen.findByText(/enough earlier history/)).toBeInTheDocument()
   expect(within(screen.getByRole('table')).getAllByText('—').length).toBeGreaterThan(0)
-  expect(await headline()).not.toHaveTextContent('-0.05%')
+  expect(await headline()).not.toHaveTextContent('\u22120.05%')
 })
 
 it('switches to top-five Trend, labels projections and narrows from the legend', async () => {
@@ -98,7 +98,7 @@ it('switches to top-five Trend, labels projections and narrows from the legend',
   await user.click(within(legend).getByRole('button', { name: 'Groceries' }))
   expect(params().selectedId).toBe(rowKey(groceries))
   expect(await screen.findByRole('tab', { name: 'Groceries' })).toBeInTheDocument()
-  expect(within(await headline()).getByText('1,500.00 $')).toBeInTheDocument()
+  expect(within(await headline()).getByText('$1,500.00')).toBeInTheDocument()
 })
 
 it('a ranked bar opens its trend and clearing it returns to Breakdown', async () => {
@@ -122,7 +122,7 @@ it('the category under a budget tag narrows and drills into the intersection', a
   await user.click(within(table).getByRole('button', { name: 'Show what Vacation is made of' }))
   await user.click(within(table).getAllByRole('button', { name: 'Groceries' })[1])
   expect(params().selectedId).toBe(rowKey(tag.children[0], tag))
-  expect(within(await headline()).getAllByText('22.15 $')[0]).toBeInTheDocument()
+  expect(within(await headline()).getAllByText('$22.15')[0]).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Show transactions' }))
   expect(await screen.findByRole('dialog')).toBeInTheDocument()
   await waitFor(() => expect(asked.length).toBeGreaterThan(0))
@@ -222,8 +222,8 @@ it('sorts detail rows and replaces them with the selected periods and their annu
   expect(within(table).getAllByRole('row')[1]).toHaveTextContent(tag.name)
   await user.click(within(table).getByRole('button', { name: groceries.name }))
   const periods = await screen.findByRole('table', { name: groceries.name })
-  expect(periods).toHaveTextContent('85.00 $')
-  expect(periods).toHaveTextContent('+15.00 $')
+  expect(periods).toHaveTextContent('$85.00')
+  expect(periods).toHaveTextContent('+$15.00')
   expect(periods).toHaveTextContent('+20%')
   expect(periods).not.toHaveTextContent(tag.name)
   await user.click(within(periods).getByRole('button', { name: 'Jan 2026' }))
@@ -281,8 +281,8 @@ it('distinguishes unchanged, new and sub-unit baselines in the ranked list', asy
   openSpending({}, sample({ expense: spendingSide('2440', [flat, fresh, small]) }))
   const list = within(await screen.findByRole('list', { name: 'Breakdown' }))
   expect(within(list.getByRole('button', { name: /Fixed cost/ })).getByText('—')).toHaveClass('text-muted-foreground')
-  expect(list.getByRole('button', { name: /First purchase/ })).toHaveTextContent('+2,400 $New')
-  expect(list.getByRole('button', { name: /Small baseline/ })).toHaveTextContent(/\+20 \$$/)
+  expect(list.getByRole('button', { name: /First purchase/ })).toHaveTextContent('+$2,400New')
+  expect(list.getByRole('button', { name: /Small baseline/ })).toHaveTextContent(/\+\$20$/)
 })
 
 it('keeps the range total in the headline and compares the two full years in Details', async () => {
@@ -293,14 +293,14 @@ it('keeps the range total in the headline and compares the two full years in Det
     expense: { ...spendingSide('1500', [row]), summary: row },
   }))
   const summary = await headline()
-  expect(summary).toHaveTextContent('1,500.00 $')
+  expect(summary).toHaveTextContent('$1,500.00')
   expect(summary).toHaveTextContent('2025 vs 2024')
-  expect(summary).toHaveTextContent('+200.00 $')
+  expect(summary).toHaveTextContent('+$200.00')
   const table = within(screen.getByRole('table'))
   expect(table.getByRole('columnheader', { name: '2025' })).toBeInTheDocument()
   expect(table.getByRole('columnheader', { name: '2024' })).toBeInTheDocument()
-  expect(table.getByText('600.00 $')).toBeInTheDocument()
-  expect(table.getByText('400.00 $')).toBeInTheDocument()
+  expect(table.getByText('$600.00')).toBeInTheDocument()
+  expect(table.getByText('$400.00')).toBeInTheDocument()
 })
 
 it('restores visible labels, searches archived ones and keeps the selection across views', async () => {
@@ -354,4 +354,21 @@ it('offline uses the saved label combination and hides totals for an uncached on
   await chooseHealth()
   expect(await headline()).toBeInTheDocument()
   expect(screen.queryByText("This data isn't available without an internet connection.")).toBeNull()
+})
+
+it("the trend's tooltip formats the amounts as the report sent them", async () => {
+  const big = spendingRow('cat-food', 'Groceries', '12345678901.00499999', {
+    buckets: [{ first: from, last: to, total: '12345678901.00499999', previous: '0', projected: '12345678902.00499999', planned: null }],
+  })
+  openSpending({ spendingView: 'trend', selectedId: rowKey(big) }, sample({ expense: spendingSide('12345678901.00499999', [big]) }))
+  await screen.findByRole('list', { name: 'Legend' })
+  const surface = document.querySelector('.recharts-wrapper') as HTMLElement
+  fireEvent.mouseMove(surface, { clientX: 200, clientY: 100 })
+  const tooltip = await waitFor(() => {
+    const box = document.querySelector('.recharts-tooltip-wrapper')
+    expect(box?.textContent).toContain('Estimate')
+    return box!
+  })
+  const text = (tooltip.textContent ?? '').replace(/ /g, ' ')
+  expect(text.match(/12,345,678,90\d\.\d\d/g)).toEqual(['12,345,678,901.00', '12,345,678,902.00'])
 })

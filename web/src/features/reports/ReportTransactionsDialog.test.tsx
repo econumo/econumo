@@ -2,7 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
-import { coreHandlers, fixtureAccounts, fixtureOwner, fixtureTransactions } from '@/test/fixtures'
+import { coreHandlers, fixtureAccounts, fixtureOwner, fixtureTransactions, fixtureUsd } from '@/test/fixtures'
 import { mutate } from '@/features/pendingWrites/store'
 import type { PendingOp } from '@/features/pendingWrites/types'
 import { ReportTransactionsDialog } from './ReportTransactionsDialog'
@@ -104,8 +104,20 @@ it("a partner's savings row shows its signed amount and currency", async () => {
     ] } })),
   )
   renderDialog({ budgetId: 'b1', row: { id: 'b-sav', kind: 'savings', name: 'Bob savings' }, from: '2026-07-01', to: '2026-07-01' })
-  expect(await screen.findByText('100.00 $')).toBeInTheDocument()
-  expect(screen.getByText('-40.00 $')).toBeInTheDocument()
+  expect(await screen.findByText('$100.00')).toBeInTheDocument()
+  expect(screen.getByText('\u2212$40.00')).toBeInTheDocument()
+})
+
+it("a savings row's outgoing amount keeps its digits, and a blank symbol falls back to the code", async () => {
+  const blank = { ...fixtureUsd, id: 'cur-xts', code: 'XTS', symbol: '\u200b' }
+  server.use(
+    ...coreHandlers({ accounts, transactions, currencies: [fixtureUsd, blank] }),
+    http.get('*/api/v1/budget/get-transaction-list', () => HttpResponse.json({ success: true, message: '', data: { items: [
+      { id: 'w-out', author: partner, currencyId: 'cur-xts', amount: '12345678901.00499999', direction: 'out', description: 'out', category: null, payee: null, tag: null, labelIds: [], spentAt: '2026-07-03 12:00:00' },
+    ] } })),
+  )
+  renderDialog({ budgetId: 'b1', row: { id: 'b-sav', kind: 'savings', name: 'Bob savings' }, from: '2026-07-01', to: '2026-07-01' })
+  expect(await screen.findByText('\u2212XTS\u00a012,345,678,901.00', { normalizer: (s) => s })).toBeInTheDocument()
 })
 
 it('a range lists the savings only the budget knows next to the local rows', async () => {

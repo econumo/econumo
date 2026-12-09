@@ -1,0 +1,664 @@
+[
+  {
+    "name": "en-US positive",
+    "amount": "1234567.891",
+    "recipe": {
+      "locale": "en-US",
+      "decimal": ".",
+      "group": ",",
+      "groupSizes": [
+        3
+      ],
+      "minGrouping": 1,
+      "symbol": "before",
+      "space": false
+    },
+    "symbol": "$",
+    "code": "USD",
+    "decimals": 2,
+    "signed": false,
+    "want": "$1,234,567.89"
+  },
+  {
+    "name": "en-US negative",
+    "amount": "-1234.5",
+    "recipe": {
+      "locale": "en-US",
+      "decimal": ".",
+      "group": ",",
+      "groupSizes": [
+        3
+      ],
+      "minGrouping": 1,
+      "symbol": "before",
+      "space": false
+    },
+    "symbol": "$",
+    "code": "USD",
+    "decimals": 2,
+    "signed": false,
+    "want": "\u2212$1,234.50"
+  },
+  {
+    "name": "en-US signed positive",
+    "amount": "12",
+    "recipe": {
+      "locale": "en-US",
+      "decimal": ".",
+      "group": ",",
+      "groupSizes": [
+        3
+      ],
+      "minGrouping": 1,
+      "symbol": "before",
+      "space": false
+    },
+    "symbol": "$",
+    "code": "USD",
+    "decimals": 2,
+    "signed": true,
+    "want": "+$12.00"
+  },
+  {
+    "name": "en-US signed negative",
+    "amount": "-12",
+    "recipe": {
+      "locale": "en-US",
+      "decimal": ".",
+      "group": ",",
+      "groupSizes": [
+        3
+      ],
+      "minGrouping": 1,
+      "symbol": "before",
+      "space": false
+    },
+    "symbol": "$",
+    "code": "USD",
+    "decimals": 2,
+    "signed": true,
+    "want": "\u2212$12.00"
+  },
+  {
+    "name": "de-DE negative after space",
+    "amount": "-1234.5",
+    "recipe": {
+      "locale": "de-DE",
+      "decimal": ",",
+      "group": ".",
+      "groupSizes": [
+        3
+      ],
+      "minGrouping": 1,
+      "symbol": "after",
+      "space": true
+    },
+    "symbol": "\u20ac",
+    "code": "EUR",
+    "decimals": 2,
+    "signed": false,
+    "want": "\u22121.234,50\u00a0\u20ac"
+  },
+  {
+    "name": "en-IN lakh grouping",
+    "amount": "1234567",
+    "recipe": {
+      "locale": "en-IN",
+      "decimal": ".",
+      "group": ",",
+      "groupSizes": [
+        3,
+        2
+      ],
+      "minGrouping": 1,
+      "symbol": "before",
+      "space": false
+    },
+    "symbol": "\u20b9",
+    "code": "INR",
+    "decimals": 0,
+    "signed": false,
+    "want": "\u20b912,34,567"
+  },
+  {
+    "name": "en-IN crore grouping",
+    "amount": "123456789",
+    "recipe": {
+      "locale": "en-IN",
+      "decimal": ".",
+      "group": ",",
+      "groupSizes": [
+        3,
+        2
+      ],
+      "minGrouping": 1,
+      "symbol": "before",
+      "space": false
+    },
+    "symbol": "\u20b9",
+    "code": "INR",
+    "decimals": 0,
+    "signed": false,
+    "want": "\u20b912,34,56,789"
+  },
+  {
+    "name": "pl-PL four digits not grouped",
+    "amount": "1234.5",
+    "recipe": {
+      "locale": "pl-PL",
+      "decimal": ",",
+      "group": "\u00a0",
+      "groupSizes": [
+        3
+      ],
+      "minGrouping": 2,
+      "symbol": "after",
+      "space": true
+    },
+    "symbol": "z\u0142",
+    "code": "PLN",
+    "decimals": 2,
+    "signed": false,
+    "want": "1234,50\u00a0z\u0142"
+  },
+  {
+    "name": "pl-PL five digits grouped",
+    "amount": "12345.5",
+    "recipe": {
+      "locale": "pl-PL",
+      "decimal": ",",
+      "group": "\u00a0",
+      "groupSizes": [
+        3
+      ],
+      "minGrouping": 2,
+      "symbol": "after",
+      "space": true
+    },
+    "symbol": "z\u0142",
+    "code": "PLN",
+    "decimals": 2,
+    "signed": false,
+    "want": "12\u00a0345,50\u00a0z\u0142"
+  },
+  {
+    "name": "letter label before no space flag",
+    "amount": "1234",
+    "recipe": {
+      "locale": "en-US",
+      "decimal": ".",
+      "group": ",",
+      "groupSizes": [
+        3
+      ],
+      "minGrouping": 1,
+      "symbol": "before",
+      "space": false
+    },
+    "symbol": "CHF",
+    "code": "CHF",
+    "decimals": 2,
+    "signed": false,
+    "want": "CHF\u00a01,234.00"
+  },
+  {
+    "name": "letter label after",
+    "amount": "1234.5",
+    "recipe": {
+      "locale": "de-DE",
+      "decimal": ",",
+      "group": ".",
+      "groupSizes": [
+        3
+      ],
+      "minGrouping": 1,
+      "symbol": "after",
+      "space": true
+    },
+    "symbol": "zl",
+    "code": "PLN",
+    "decimals": 2,
+    "signed": false,
+    "want": "1.234,50\u00a0zl"
+  },
+  {
+    "name": "digit-edged label before",
+    "amount": "5",
+    "recipe": {
+      "locale": "en-US",
+      "decimal": ".",
+      "group": ",",
+      "groupSizes": [
+        3
+      ],
+      "minGrouping": 1,
+      "symbol": "before",
+      "space": false
+    },
+    "symbol": "x2",
+    "code": "XYZ",
+    "decimals": 2,
+    "signed": false,
+    "want": "x2\u00a05.00"
+  },
+  {
+    "name": "punctuation label after no space",
+    "amount": "1234.5",
+    "recipe": {
+      "locale": "de-DE",
+      "decimal": ",",
+      "group": ".",
+      "groupSizes": [
+        3
+      ],
+      "minGrouping": 1,
+      "symbol": "after",
+      "space": false
+    },
+    "symbol": "\u20ac",
+    "code": "EUR",
+    "decimals": 2,
+    "signed": false,
+    "want": "1.234,50\u20ac"
+  },
+  {
+    "name": "group apostrophe",
+    "amount": "1234567",
+    "recipe": {
+      "locale": "en-US",
+      "decimal": ".",
+      "group": "'",
+      "groupSizes": [
+        3
+      ],
+      "minGrouping": 1,
+      "symbol": "before",
+      "space": false
+    },
+    "symbol": "",
+    "code": "",
+    "decimals": 2,
+    "signed": false,
+    "want": "1'234'567.00"
+  },
+  {
+    "name": "group right quote",
+    "amount": "1234567",
+    "recipe": {
+      "locale": "en-US",
+      "decimal": ".",
+      "group": "\u2019",
+      "groupSizes": [
+        3
+      ],
+      "minGrouping": 1,
+      "symbol": "before",
+      "space": false
+    },
+    "symbol": "",
+    "code": "",
+    "decimals": 2,
+    "signed": false,
+    "want": "1\u2019234\u2019567.00"
+  },
+  {
+    "name": "group narrow nbsp",
+    "amount": "1234567",
+    "recipe": {
+      "locale": "en-US",
+      "decimal": ".",
+      "group": "\u202f",
+      "groupSizes": [
+        3
+      ],
+      "minGrouping": 1,
+      "symbol": "before",
+      "space": false
+    },
+    "symbol": "",
+    "code": "",
+    "decimals": 2,
+    "signed": false,
+    "want": "1\u202f234\u202f567.00"
+  },
+  {
+    "name": "group space",
+    "amount": "1234567",
+    "recipe": {
+      "locale": "en-US",
+      "decimal": ".",
+      "group": " ",
+      "groupSizes": [
+        3
+      ],
+      "minGrouping": 1,
+      "symbol": "before",
+      "space": false
+    },
+    "symbol": "",
+    "code": "",
+    "decimals": 2,
+    "signed": false,
+    "want": "1 234 567.00"
+  },
+  {
+    "name": "group none",
+    "amount": "1234567",
+    "recipe": {
+      "locale": "en-US",
+      "decimal": ".",
+      "group": "",
+      "groupSizes": [
+        3
+      ],
+      "minGrouping": 1,
+      "symbol": "before",
+      "space": false
+    },
+    "symbol": "",
+    "code": "",
+    "decimals": 2,
+    "signed": false,
+    "want": "1234567.00"
+  },
+  {
+    "name": "control char label",
+    "amount": "10",
+    "recipe": {
+      "locale": "en-US",
+      "decimal": ".",
+      "group": ",",
+      "groupSizes": [
+        3
+      ],
+      "minGrouping": 1,
+      "symbol": "before",
+      "space": false
+    },
+    "symbol": "\u0007$",
+    "code": "USD",
+    "decimals": 2,
+    "signed": false,
+    "want": "$10.00"
+  },
+  {
+    "name": "bidi override label",
+    "amount": "10",
+    "recipe": {
+      "locale": "en-US",
+      "decimal": ".",
+      "group": ",",
+      "groupSizes": [
+        3
+      ],
+      "minGrouping": 1,
+      "symbol": "before",
+      "space": false
+    },
+    "symbol": "\u202e$",
+    "code": "USD",
+    "decimals": 2,
+    "signed": false,
+    "want": "$10.00"
+  },
+  {
+    "name": "zero width symbol falls back to code",
+    "amount": "10",
+    "recipe": {
+      "locale": "en-US",
+      "decimal": ".",
+      "group": ",",
+      "groupSizes": [
+        3
+      ],
+      "minGrouping": 1,
+      "symbol": "before",
+      "space": false
+    },
+    "symbol": "\u200b",
+    "code": "XYZ",
+    "decimals": 2,
+    "signed": false,
+    "want": "XYZ\u00a010.00"
+  },
+  {
+    "name": "braces label kept",
+    "amount": "10",
+    "recipe": {
+      "locale": "en-US",
+      "decimal": ".",
+      "group": ",",
+      "groupSizes": [
+        3
+      ],
+      "minGrouping": 1,
+      "symbol": "before",
+      "space": false
+    },
+    "symbol": "{needed}",
+    "code": "USD",
+    "decimals": 2,
+    "signed": false,
+    "want": "{needed}10.00"
+  },
+  {
+    "name": "negative rounds to zero no sign",
+    "amount": "-0.001",
+    "recipe": {
+      "locale": "en-US",
+      "decimal": ".",
+      "group": ",",
+      "groupSizes": [
+        3
+      ],
+      "minGrouping": 1,
+      "symbol": "before",
+      "space": false
+    },
+    "symbol": "$",
+    "code": "USD",
+    "decimals": 2,
+    "signed": false,
+    "want": "$0.00"
+  },
+  {
+    "name": "signed zero no sign",
+    "amount": "0",
+    "recipe": {
+      "locale": "en-US",
+      "decimal": ".",
+      "group": ",",
+      "groupSizes": [
+        3
+      ],
+      "minGrouping": 1,
+      "symbol": "before",
+      "space": false
+    },
+    "symbol": "$",
+    "code": "USD",
+    "decimals": 2,
+    "signed": true,
+    "want": "$0.00"
+  },
+  {
+    "name": "signed rounds to zero no sign",
+    "amount": "0.001",
+    "recipe": {
+      "locale": "en-US",
+      "decimal": ".",
+      "group": ",",
+      "groupSizes": [
+        3
+      ],
+      "minGrouping": 1,
+      "symbol": "before",
+      "space": false
+    },
+    "symbol": "$",
+    "code": "USD",
+    "decimals": 2,
+    "signed": true,
+    "want": "$0.00"
+  },
+  {
+    "name": "half away from zero positive",
+    "amount": "2.345",
+    "recipe": {
+      "locale": "en-US",
+      "decimal": ".",
+      "group": ",",
+      "groupSizes": [
+        3
+      ],
+      "minGrouping": 1,
+      "symbol": "before",
+      "space": false
+    },
+    "symbol": "$",
+    "code": "USD",
+    "decimals": 2,
+    "signed": false,
+    "want": "$2.35"
+  },
+  {
+    "name": "half away from zero negative",
+    "amount": "-2.345",
+    "recipe": {
+      "locale": "en-US",
+      "decimal": ".",
+      "group": ",",
+      "groupSizes": [
+        3
+      ],
+      "minGrouping": 1,
+      "symbol": "before",
+      "space": false
+    },
+    "symbol": "$",
+    "code": "USD",
+    "decimals": 2,
+    "signed": false,
+    "want": "\u2212$2.35"
+  },
+  {
+    "name": "empty label number only",
+    "amount": "1234.5",
+    "recipe": {
+      "locale": "en-US",
+      "decimal": ".",
+      "group": ",",
+      "groupSizes": [
+        3
+      ],
+      "minGrouping": 1,
+      "symbol": "before",
+      "space": false
+    },
+    "symbol": "",
+    "code": "",
+    "decimals": 2,
+    "signed": false,
+    "want": "1,234.50"
+  },
+  {
+    "name": "whole units",
+    "amount": "999.5",
+    "recipe": {
+      "locale": "en-US",
+      "decimal": ".",
+      "group": ",",
+      "groupSizes": [
+        3
+      ],
+      "minGrouping": 1,
+      "symbol": "before",
+      "space": false
+    },
+    "symbol": "$",
+    "code": "USD",
+    "decimals": 0,
+    "signed": false,
+    "want": "$1,000"
+  },
+  {
+    "name": "three digits not grouped",
+    "amount": "999",
+    "recipe": {
+      "locale": "en-US",
+      "decimal": ".",
+      "group": ",",
+      "groupSizes": [
+        3
+      ],
+      "minGrouping": 1,
+      "symbol": "before",
+      "space": false
+    },
+    "symbol": "$",
+    "code": "USD",
+    "decimals": 0,
+    "signed": false,
+    "want": "$999"
+  },
+  {
+    "name": "four digits grouped minGrouping 1",
+    "amount": "1000",
+    "recipe": {
+      "locale": "en-US",
+      "decimal": ".",
+      "group": ",",
+      "groupSizes": [
+        3
+      ],
+      "minGrouping": 1,
+      "symbol": "before",
+      "space": false
+    },
+    "symbol": "$",
+    "code": "USD",
+    "decimals": 0,
+    "signed": false,
+    "want": "$1,000"
+  },
+  {
+    "name": "small fraction",
+    "amount": "0.5",
+    "recipe": {
+      "locale": "en-US",
+      "decimal": ".",
+      "group": ",",
+      "groupSizes": [
+        3
+      ],
+      "minGrouping": 1,
+      "symbol": "before",
+      "space": false
+    },
+    "symbol": "$",
+    "code": "USD",
+    "decimals": 2,
+    "signed": false,
+    "want": "$0.50"
+  },
+  {
+    "name": "minGrouping 2 six digits",
+    "amount": "123456",
+    "recipe": {
+      "locale": "es-ES",
+      "decimal": ",",
+      "group": ".",
+      "groupSizes": [
+        3
+      ],
+      "minGrouping": 2,
+      "symbol": "after",
+      "space": true
+    },
+    "symbol": "\u20ac",
+    "code": "EUR",
+    "decimals": 0,
+    "signed": false,
+    "want": "123.456\u00a0\u20ac"
+  }
+]

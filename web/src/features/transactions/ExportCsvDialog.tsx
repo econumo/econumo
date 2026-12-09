@@ -5,7 +5,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { EntityIcon } from '@/components/EntityIcon'
 import { FailDialog } from '@/components/FailDialog'
 import { ResponsiveDialog, dialogActionsClass } from '@/components/ResponsiveDialog'
-import { moneyFormat } from '@/lib/money'
+import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
 import { downloadBlob, localDateStamp } from '@/lib/download'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { exportTransactionList } from '@/api/transaction'
@@ -14,6 +14,7 @@ import { useUserData } from '@/features/user/queries'
 
 export function ExportCsvDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useTranslation()
+  const money = useMoneyFormat()
   const { data: accounts = [] } = useAccounts()
   const { data: user } = useUserData()
 
@@ -75,7 +76,7 @@ export function ExportCsvDialog({ open, onClose }: { open: boolean; onClose: () 
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate text-sm">{account.name}</span>
                   <span className="text-xs text-muted-foreground">
-                    {moneyFormat(account.balance, account.currency)}
+                    {money.exact(account.balance, account.currency)}
                     {hasShared ? <em className="ml-2 not-italic text-muted-foreground/80">{account.owner.name}</em> : null}
                   </span>
                 </span>

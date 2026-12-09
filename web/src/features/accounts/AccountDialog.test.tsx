@@ -3,12 +3,16 @@ import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
-import { coreHandlers, fixtureAccounts, fixtureConnections, fixtureOwner } from '@/test/fixtures'
+import { clipboardData, coreHandlers, fixtureAccounts, fixtureConnections, fixtureDeRecipe, fixtureOwner, userWithRecipe } from '@/test/fixtures'
+import { AMOUNT_MIME } from '@/lib/numberFormat/parseAmountInput'
 import { queryKeys } from '@/app/queryKeys'
 import { useUiStore } from '@/app/uiStore'
 import { AccountDialog } from './AccountDialog'
 import type { AccountDto } from '@/api/dto/account'
 import * as metrics from '@/lib/metrics'
+import type { CurrentUserDto } from '@/api/dto/user'
+import { beginUserWrite, writeUser } from '@/features/user/userCache'
+import { EN_US_RECIPE, recipeJson } from '@/lib/numberFormat/recipe'
 
 
 function mockMatchMedia() {
@@ -37,6 +41,30 @@ beforeEach(() => {
   server.use(...coreHandlers())
   mockMatchMedia()
   useUiStore.setState({ accountModal: null })
+})
+
+// a capture answer landing while the form is being edited: the user object changes, nothing else
+async function landCapture(queryClient: QueryClient) {
+  const user = queryClient.getQueryData<CurrentUserDto>(queryKeys.user)!
+  await act(async () => {
+    writeUser(queryClient, { ...user, options: [...user.options, { name: 'number_format', value: recipeJson(EN_US_RECIPE) }] }, { format: beginUserWrite() })
+    // the query observers notify on a timer
+    await new Promise((r) => setTimeout(r, 20))
+  })
+}
+
+it('a capture answer landing while a new account is typed keeps the typed fields', async () => {
+  const user = userEvent.setup()
+  const queryClient = renderDialog()
+  queryClient.setQueryData(queryKeys.folders, [{ id: 'f1', name: 'General', position: 0, isVisible: 1 }])
+  await waitFor(() => expect(queryClient.getQueryData(queryKeys.user)).toBeDefined())
+  act(() => useUiStore.getState().openAccountModal({ folderId: 'f1' }))
+  await screen.findByText('New account')
+  await user.type(screen.getByLabelText('Name'), 'New Wallet')
+  await user.type(screen.getByLabelText('Balance'), '25')
+  await landCapture(queryClient)
+  expect(screen.getByLabelText('Name')).toHaveValue('New Wallet')
+  expect(screen.getByLabelText('Balance')).toHaveValue('25')
 })
 
 it('creates an account with no body id and a numeric balance; correction lands in the transactions cache', async () => {
@@ -184,6 +212,47 @@ it('the currency field searches and picks like a category; the picked currency i
   expect(body!.currencyId).toBe('cur-eur')
 })
 
+it('untouched seeded balance saves unchanged', async () => {
+  let body: Record<string, unknown> | undefined
+  server.use(
+    http.post('*/api/v1/account/update-account', async ({ request }) => {
+      body = (await request.json()) as Record<string, unknown>
+      return HttpResponse.json({ success: true, message: '', data: { item: fixtureAccounts[0], transaction: null } })
+    }),
+  )
+  const user = userEvent.setup()
+  const account = { ...fixtureAccounts[0], balance: '-1000000000.00000001' } as unknown as AccountDto
+  renderDialog([account])
+  useUiStore.getState().openAccountModal({ account })
+
+  await screen.findByText('Edit account')
+  expect(screen.getByLabelText('Balance')).toHaveValue('-1000000000.00000001')
+  await user.click(screen.getByRole('button', { name: 'Update' }))
+  await waitFor(() => expect(body).toBeDefined())
+  expect(body!.balance).toBe('-1000000000.00000001')
+})
+
+it('a balance of -0.00000001 passes validation and is sent as typed', async () => {
+  let body: Record<string, unknown> | undefined
+  server.use(
+    http.post('*/api/v1/account/create-account', async ({ request }) => {
+      body = (await request.json()) as Record<string, unknown>
+      return HttpResponse.json({ success: true, message: '', data: { item: { ...fixtureAccounts[0], id: 'a-new' }, transaction: null } })
+    }),
+  )
+  const user = userEvent.setup()
+  const queryClient = renderDialog([])
+  queryClient.setQueryData(queryKeys.folders, [{ id: 'f1', name: 'General', position: 0, isVisible: 1 }])
+  useUiStore.getState().openAccountModal({ folderId: 'f1' })
+  await screen.findByText('New account')
+  await waitFor(() => expect(queryClient.getQueryState(queryKeys.user)?.status).toBe('success'))
+  await user.type(screen.getByLabelText('Name'), 'Wallet')
+  await user.type(screen.getByLabelText('Balance'), '-0.00000001')
+  await user.click(screen.getByRole('button', { name: 'Add' }))
+  await waitFor(() => expect(body).toBeDefined())
+  expect(body!.balance).toBe('-0.00000001')
+})
+
 it('edit mode seeds the raw balance and posts updatedAt in Y-m-d H:i:s', async () => {
   let body: Record<string, unknown> | undefined
   server.use(
@@ -198,7 +267,7 @@ it('edit mode seeds the raw balance and posts updatedAt in Y-m-d H:i:s', async (
   useUiStore.getState().openAccountModal({ account })
 
   await screen.findByText('Edit account')
-  expect(screen.getByLabelText('Balance')).toHaveValue('1234.50')
+  expect(screen.getByLabelText('Balance')).toHaveValue('1234.5')
   await user.click(screen.getByRole('button', { name: 'Update' }))
   await waitFor(() => expect(body).toBeDefined())
   expect(body!.id).toBe(account.id)
@@ -292,10 +361,10 @@ it('follows the stored balance when a waiting change is confirmed while the dial
   const queryClient = renderDialog([{ ...fixtureAccounts[0], balance: '100.5' }])
   useUiStore.getState().openAccountModal({ account: { ...fixtureAccounts[0], balance: '90.5' } as unknown as AccountDto })
   await screen.findByText('Edit account')
-  expect(screen.getByLabelText('Balance')).toHaveValue('100.50')
+  expect(screen.getByLabelText('Balance')).toHaveValue('100.5')
 
   act(() => queryClient.setQueryData(queryKeys.accounts, [{ ...fixtureAccounts[0], balance: '90.5' }]))
-  expect(screen.getByLabelText('Balance')).toHaveValue('90.50')
+  expect(screen.getByLabelText('Balance')).toHaveValue('90.5')
 
   await user.click(screen.getByRole('button', { name: 'Update' }))
   await waitFor(() => expect(body).toBeDefined())
@@ -331,7 +400,7 @@ it('renaming an account with a waiting change sends the stored balance, not the 
   useUiStore.getState().openAccountModal({ account: { ...fixtureAccounts[0], balance: '90.5' } as unknown as AccountDto })
 
   await screen.findByText('Edit account')
-  expect(screen.getByLabelText('Balance')).toHaveValue('100.50')
+  expect(screen.getByLabelText('Balance')).toHaveValue('100.5')
   await user.type(screen.getByLabelText('Name'), ' 2')
   await user.click(screen.getByRole('button', { name: 'Update' }))
   await waitFor(() => expect(body).toBeDefined())
@@ -657,6 +726,33 @@ describe('account type and limit', () => {
     await createCard(user, limit)
     await waitFor(() => expect(bodies).toHaveLength(1))
     expect(bodies[0].negativeLimit).toBe(sent)
+  })
+
+  describe('under a "," decimal format', () => {
+    beforeEach(() => server.use(...coreHandlers({ user: userWithRecipe(fixtureDeRecipe) })))
+
+    it('a typed lone comma is the decimal mark', async () => {
+      const user = userEvent.setup()
+      await createCard(user, '1,234')
+      await waitFor(() => expect(bodies).toHaveLength(1))
+      expect(bodies[0].negativeLimit).toBe('1.234')
+    })
+
+    it('an unmarked ambiguous paste is refused; the Plan grid\'s marked copy lands as it is', async () => {
+      const user = userEvent.setup()
+      await renderReady([base])
+      await openNew()
+      await user.type(screen.getByLabelText('Name'), 'Visa')
+      await pickKind(user, 'Credit card')
+      const field = screen.getByLabelText('Credit limit')
+      expect(fireEvent.paste(field, { clipboardData: clipboardData({ 'text/plain': '1.234' }) })).toBe(false)
+      expect(field).toHaveValue('')
+      fireEvent.paste(field, { clipboardData: clipboardData({ 'text/plain': '1.234', [AMOUNT_MIME]: '1.234' }) })
+      expect(field).toHaveValue('1.234')
+      await user.click(screen.getByRole('button', { name: 'Add' }))
+      await waitFor(() => expect(bodies).toHaveLength(1))
+      expect(bodies[0].negativeLimit).toBe('1.234')
+    })
   })
 
   it('a card limit of 0 differs from no limit, both ways', async () => {

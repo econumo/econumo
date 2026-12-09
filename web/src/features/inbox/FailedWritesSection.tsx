@@ -12,7 +12,7 @@ import { enrichTransaction, useTransactionLookups } from '@/features/transaction
 import { useTransactions } from '@/features/transactions/queries'
 import { TransactionRow } from '@/features/transactions/TransactionRow'
 import { useUserData } from '@/features/user/queries'
-import { moneyFormat } from '@/lib/money'
+import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
 
 function elementName(budgets: [unknown, BudgetDto | undefined][], elementId: Id): string | undefined {
   for (const [, budget] of budgets) {
@@ -35,6 +35,7 @@ function periodLabel(period: string, lang: string): string {
 
 function LimitText({ op }: { op: Extract<PendingOp, { kind: 'limit' }> }) {
   const { t, i18n } = useTranslation()
+  const money = useMoneyFormat()
   const queryClient = useQueryClient()
   // read-only subscription to the budget the user was on, so the name appears when it arrives
   const { data: current } = useQuery<BudgetDto>({ queryKey: [...queryKeys.budget, op.budgetId, op.period], queryFn: skipToken })
@@ -44,7 +45,7 @@ function LimitText({ op }: { op: Extract<PendingOp, { kind: 'limit' }> }) {
   if (op.amount === null) {
     return t(name ? 'inbox.failed_writes.limit_cleared' : 'inbox.failed_writes.limit_cleared_generic', { name, period })
   }
-  const amount = moneyFormat(op.amount, null, { showCurrency: false, useNativePrecision: false })
+  const amount = money.exact(op.amount, null, { extraDigits: true })
   return t(name ? 'inbox.failed_writes.limit' : 'inbox.failed_writes.limit_generic', { name, amount, period })
 }
 

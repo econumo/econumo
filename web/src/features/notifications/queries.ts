@@ -4,7 +4,7 @@ import { isAxiosError, isCancel } from 'axios'
 import { toast } from 'sonner'
 import * as notificationApi from '@/api/notification'
 import type { Id } from '@/api/types'
-import type { InboxChannelDto, NotificationChannelDto, NotificationDto, NotificationSettingsDto, SendTestNotificationBody, UpdateNotificationSettingsDto } from '@/api/dto/notification'
+import type { InboxChannelDto, NotificationChannelDto, NotificationDto, NotificationListDto, NotificationSettingsDto, SendTestNotificationBody, UpdateNotificationSettingsDto } from '@/api/dto/notification'
 import i18n from '@/app/i18n'
 import { queryKeys } from '@/app/queryKeys'
 import { METRICS, trackEvent } from '@/lib/metrics'
@@ -217,10 +217,16 @@ function notificationListRetry(failureCount: number, error: unknown): boolean {
   return !isNotFound(error) && retryPolicy(failureCount, error)
 }
 
+// A build before the number format cached the bare item array, and the cache outlives an upgrade.
+function toNotificationList(data: NotificationListDto | NotificationDto[]): NotificationListDto {
+  return Array.isArray(data) ? { items: data, numberFormat: null } : { items: data.items, numberFormat: data.numberFormat ?? null }
+}
+
 export function useNotificationList() {
-  return useQuery({
+  return useQuery<NotificationListDto | NotificationDto[], Error, NotificationListDto>({
     queryKey: queryKeys.notifications,
     queryFn: notificationApi.getNotificationList,
+    select: toNotificationList,
     refetchOnWindowFocus: true,
     // paused while the app is in the background (refetchIntervalInBackground is off)
     refetchInterval: (query) => (isNotFound(query.state.error) ? false : 60_000),
@@ -235,7 +241,11 @@ export function useDismissNotification() {
     mutationFn: (id: Id) => notificationApi.dismissNotification(id),
     onSuccess: (_res, id) => {
       trackEvent(METRICS.NOTIFICATION_DISMISS)
-      queryClient.setQueryData<NotificationDto[]>(queryKeys.notifications, (prev) => prev?.filter((n) => n.id !== id))
+      queryClient.setQueryData<NotificationListDto | NotificationDto[]>(queryKeys.notifications, (prev) => {
+        if (prev === undefined) return prev
+        const list = toNotificationList(prev)
+        return { ...list, items: list.items.filter((n) => n.id !== id) }
+      })
     },
     onError: toastWriteError,
     onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.notifications }),

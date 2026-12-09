@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
-import type { NotificationDto } from '@/api/dto/notification'
+import type { CurrencyListItemDto } from '@/api/dto/currency'
+import type { NotificationDto, NotificationListDto } from '@/api/dto/notification'
 import { RouterPage } from '@/app/router-pages'
 import { useUiStore } from '@/app/uiStore'
 import { Button } from '@/components/ui/button'
@@ -13,7 +14,9 @@ import { useDismissNotification } from '@/features/notifications/queries'
 import { useRecurring } from '@/features/recurring/queries'
 import { useOnline } from '@/hooks/useOnline'
 import { formatDate, isToday, parseDateTime } from '@/lib/datetime'
-import { moneyFormat } from '@/lib/money'
+import { moneyFormatter, type CurrencyLike } from '@/lib/money'
+import { parseRecipe } from '@/lib/numberFormat/recipe'
+import { useNumberRecipe } from '@/features/numberFormat/useNumberFormat'
 
 function isTomorrow(day: string): boolean {
   const d = new Date()
@@ -21,8 +24,28 @@ function isTomorrow(day: string): boolean {
   return day === formatDate(d)
 }
 
-export function LowBalanceSection({ items }: { items: NotificationDto[] }) {
+// The server rounded both amounts to the currency's current precision: the Inbox shows exactly the
+// digits it sent, so it never disagrees with a push over a day-old cached currency.
+const wireDecimals = (amount: string) => amount.split('.')[1]?.length ?? 0
+
+/** the item's own label; one from an older server takes the cached currency's */
+function itemCurrency(n: NotificationDto, currencies: CurrencyListItemDto[] | undefined): CurrencyLike | null {
+  if (n.currencySymbol !== undefined || n.currencyCode !== undefined) {
+    return { symbol: n.currencySymbol ?? '', code: n.currencyCode ?? '', fractionDigits: 0 }
+  }
+  return currencies?.find((c) => c.id === n.currencyId) ?? null
+}
+
+export function LowBalanceSection({ list }: { list: NotificationListDto }) {
+  const { items } = list
   const { t, i18n } = useTranslation()
+  // the format the push text uses, so a format changed on another device shows here as soon as there
+  const profileRecipe = useNumberRecipe()
+  const money = useMemo(
+    () => moneyFormatter({ recipe: parseRecipe(list.numberFormat) ?? profileRecipe, lang: i18n.language }),
+    [list.numberFormat, profileRecipe, i18n.language],
+  )
+  const amountText = (amount: string, currency: CurrencyLike | null) => money.exact(amount, currency, { decimals: wireDecimals(amount) })
   const navigate = useNavigate()
   const online = useOnline()
   const { data: currencies } = useCurrencies()
@@ -70,7 +93,7 @@ export function LowBalanceSection({ items }: { items: NotificationDto[] }) {
     <div className="flex flex-col gap-2">
       {items.length > 0 ? <PushPromptCard /> : null}
       {items.map((n) => {
-        const currency = currencies?.find((c) => c.id === n.currencyId)
+        const currency = itemCurrency(n, currencies)
         // until the list answers a recurring row cannot tell its editor from the account page
         const waiting = n.paymentKind === 'recurring' && (recurringLoading || rereading === n.id)
         return (
@@ -83,11 +106,11 @@ export function LowBalanceSection({ items }: { items: NotificationDto[] }) {
             >
               <span className="flex items-baseline gap-2">
                 <span className="min-w-0 flex-1 truncate">{paymentName(n)}</span>
-                <span className="shrink-0 tabular-nums">{moneyFormat(n.amount, currency)}</span>
+                <span className="shrink-0 tabular-nums">{amountText(n.amount, currency)}</span>
               </span>
               <span className="flex items-baseline gap-2 text-sm">
                 <span className="min-w-0 flex-1 truncate text-muted-foreground">{n.accountName} · {dateText(n.paymentDate)}</span>
-                <span className="shrink-0 text-destructive">{t('inbox.low_balance.needed', { amount: moneyFormat(n.needed, currency) })}</span>
+                <span className="shrink-0 text-destructive">{t('inbox.low_balance.needed', { amount: amountText(n.needed, currency) })}</span>
               </span>
             </button>
             <Button

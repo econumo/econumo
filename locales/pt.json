@@ -1235,8 +1235,8 @@
       }
     },
     "queue": {
-      "card_amount": "Valor do cartão: {amount} {currency}",
-      "account_amount": "Valor do banco: {amount} {currency}",
+      "card_amount": "Valor do cartão: {amount}",
+      "account_amount": "Valor do banco: {amount}",
       "reason": {
         "unmapped": "Cartão sem associação",
         "unmapped_account": "Conta sem associação",
@@ -1558,6 +1558,11 @@
           },
           "currency": {
             "label": "Moeda"
+          },
+          "number_format": {
+            "label": "Formato dos números",
+            "title": "Formato dos números",
+            "search_placeholder": "País ou idioma"
           },
           "change_password": {
             "menu_item": "Alterar palavra-passe",
@@ -1984,7 +1989,7 @@
         "description": "Precisa de aceitar o convite antes de aceder a este orçamento."
       },
       "expense_widget": {
-        "conversion_rate": "Taxa média de {period}: 1 {defaultCurrency} = {rate}"
+        "conversion_rate": "Taxa média de {period}: {base} = {rate}"
       },
       "duplicate_budget_form": {
         "header": "Duplicar orçamento",
@@ -2272,7 +2277,7 @@
         "transactions": "Transações",
         "set_plan": "Definir plano",
         "balance": "Saldo",
-        "converted": "≈ {amount} {currency}"
+        "converted": "≈ {amount}"
       },
       "settings": {
         "menu_item": "Orçamentos e planos",
@@ -2662,7 +2667,7 @@
           "create_currency": "Criar moeda",
           "my_currencies": "As minhas moedas",
           "global_currencies": "Moedas do Econumo",
-          "rate_caption": "1 {base} = {rate} {code}",
+          "rate_caption": "{base} = {rate}",
           "locked_base": "A moeda base está sempre ativada",
           "locked_profile": "A moeda do seu perfil está sempre ativada",
           "disable_currency": "Desativar",

@@ -15,6 +15,9 @@ import { ThemeProvider } from '@/app/ThemeProvider'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { writeConfig } from '@/features/appLock/config'
 import { signIn, testConfig } from '@/features/appLock/testUtils'
+import type { CurrentUserDto } from '@/api/dto/user'
+import { beginUserWrite, writeUser } from '@/features/user/userCache'
+import { EN_US_RECIPE, recipeJson, type NumberRecipe } from '@/lib/numberFormat/recipe'
 
 vi.mock('@/lib/metrics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/metrics')>()),
@@ -74,6 +77,26 @@ beforeEach(() => {
   server.use(...coreHandlers())
   mockViewport()
   resetNavTracking()
+})
+
+// a capture answer landing while the form is being edited: the user object changes, nothing else
+async function landCapture(queryClient: QueryClient) {
+  const user = queryClient.getQueryData<CurrentUserDto>(queryKeys.user)!
+  await act(async () => {
+    writeUser(queryClient, { ...user, options: [...user.options, { name: 'number_format', value: recipeJson(EN_US_RECIPE) }] }, { format: beginUserWrite() })
+    // the query observers notify on a timer
+    await new Promise((r) => setTimeout(r, 20))
+  })
+}
+
+it('a capture answer landing while the name is typed keeps the typed name', async () => {
+  const user = userEvent.setup()
+  const queryClient = renderPage()
+  const field = await screen.findByDisplayValue('Ada')
+  await user.clear(field)
+  await user.type(field, 'Grace')
+  await landCapture(queryClient)
+  expect(field).toHaveValue('Grace')
 })
 
 it('titles the page "Personal settings"', async () => {
@@ -987,4 +1010,32 @@ describe('desktop profile controls', () => {
     expect(screen.queryByRole('button', { name: 'Remove password' })).not.toBeInTheDocument()
     expect(screen.getByText('Change password')).toBeInTheDocument()
   })
+})
+
+it('the Number format row shows a sample in the stored format and the default currency', async () => {
+  const de: NumberRecipe = { locale: 'de-DE', decimal: ',', group: '.', groupSizes: [3], minGrouping: 1, symbol: 'after', space: true }
+  server.use(...coreHandlers({ user: { ...fixtureUser, options: [...fixtureUser.options, { name: 'number_format', value: recipeJson(de) }] } }))
+  renderPage()
+  const row = await screen.findByRole('button', { name: /Number format/ })
+  await waitFor(() => expect(row.textContent).toContain('1.234,56\u00a0$'))
+})
+
+it('the Number format row opens its picker and is disabled offline', async () => {
+  const user = userEvent.setup()
+  renderPage()
+  const row = await screen.findByRole('button', { name: /Number format/ })
+  await user.click(row)
+  expect(await screen.findByRole('dialog', { name: 'Number format' })).toBeInTheDocument()
+  await user.keyboard('{Escape}')
+  act(() => onlineManager.setOnline(false))
+  onTestFinished(() => act(() => onlineManager.setOnline(true)))
+  expect(screen.getByRole('button', { name: /Number format/ })).toBeDisabled()
+})
+
+it('the Number format sample keeps two decimals before the currency list answers', async () => {
+  server.use(http.get('*/api/v1/currency/get-currency-list', () => new Promise(() => {})))
+  renderPage()
+  const row = await screen.findByRole('button', { name: /Number format/ })
+  expect(row).toHaveTextContent('1,234.56')
+  expect(row.textContent).not.toContain('1,234.560')
 })

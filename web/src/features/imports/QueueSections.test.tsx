@@ -5,7 +5,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router'
 import { http, HttpResponse } from 'msw'
 import { toast } from 'sonner'
 import { server } from '@/test/msw'
-import { coreHandlers, fixtureAccounts } from '@/test/fixtures'
+import { coreHandlers, fixtureAccounts, fixtureDeRecipe, userWithRecipe } from '@/test/fixtures'
 import { useUiStore } from '@/app/uiStore'
 import { useImportQueue } from './queries'
 import { FailedImportsSection, SkippedSection, ToReviewSection } from './QueueSections'
@@ -27,8 +27,8 @@ function Sections() {
   return <>{data ? <><ToReviewSection queued={data.queued} /><SkippedSection skipped={data.skipped} /><FailedImportsSection failed={data.failed} /></> : null}</>
 }
 
-function renderSections(importQueue: unknown, importSources: unknown[] = [source]) {
-  server.use(...coreHandlers({ importSources, importQueue, importBridges: [{ provider: 'bridge:monobank', name: 'Monobank' }] }))
+function renderSections(importQueue: unknown, importSources: unknown[] = [source], user?: unknown) {
+  server.use(...coreHandlers({ importSources, importQueue, importBridges: [{ provider: 'bridge:monobank', name: 'Monobank' }], ...(user ? { user } : {}) }))
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   const router = createMemoryRouter(
     [{ path: '/', element: <Sections /> }, { path: '/settings/apple-wallet', element: <div>WALLET PAGE</div> }],
@@ -52,13 +52,19 @@ beforeEach(() => {
   vi.mocked(toast.success).mockClear()
 })
 
-it('groups queued rows by card, formats amounts with moneyFormat, and opens the prefilled transaction dialog on tap', async () => {
+it('labels a queued amount with its currency code, placed by the number format', async () => {
+  renderSections({ queued: [queued({ amount: '1234.5' }), queued({ linkId: 'l2', type: 'income', amount: '7' })], skipped: [], failed: [] }, [source], userWithRecipe(fixtureDeRecipe))
+  expect(await screen.findByText('\u22121.234,5 USD')).toBeInTheDocument()
+  expect(screen.getByText('+7 USD')).toBeInTheDocument()
+})
+
+it('groups queued rows by card, formats amounts with the money helper, and opens the prefilled transaction dialog on tap', async () => {
   renderSections({ queued: [queued(), queued({ linkId: 'l2', payee: 'Whole Foods', amount: '1234.5' })], skipped: [], failed: [] })
   const user = userEvent.setup()
   expect(await screen.findByText('Apple Card')).toBeInTheDocument()
   expect(screen.getAllByText(/Card not mapped/)).toHaveLength(2)
-  // thousand separator only shows up once amounts route through moneyFormat
-  expect(screen.getByText('-1,234.5 USD')).toBeInTheDocument()
+  // thousand separator only shows up once amounts route through the money helper
+  expect(screen.getByText('\u2212USD 1,234.5')).toBeInTheDocument()
   await user.click(screen.getByText('Blue Bottle'))
   const params = useUiStore.getState().transactionModal
   expect(params?.importQueued).toEqual({ linkId: 'l1', type: 'expense', accountId: '', amount: '12.5', currency: 'USD', payee: 'Blue Bottle', date: '2026-08-20 10:42:03', pull: false })

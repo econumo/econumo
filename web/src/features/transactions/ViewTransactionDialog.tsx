@@ -12,8 +12,9 @@ import { useTransactionImportLinks } from '@/features/imports/queries'
 import { useOnline } from '@/hooks/useOnline'
 import { usePendingOpForTransaction } from '@/features/pendingWrites/hooks'
 import { formatDateTime, formatShortDay, formatShortInstantDay, parseDateTime } from '@/lib/datetime'
-import { moneyFormat } from '@/lib/money'
+import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
 import type { CurrencyLike } from '@/lib/money'
+import { sub } from '@/lib/decimal'
 import type { ViewTransaction } from './useAccountTransactions'
 import { TransactionNote } from './TransactionNote'
 
@@ -57,6 +58,7 @@ function canMakeRecurring(tx: ViewTransaction, onMakeRecurring?: () => void): bo
 
 export function ViewTransactionDialog({ transaction: tx, onClose, onEdit, onDelete, canChange, isShared, dismissible = true, fallbackCurrency, onMakeRecurring, recurringSchedule, onOpenRecurring, recurringEndedAt, recurringEndsAt, footer }: ViewTransactionDialogProps) {
   const { t, i18n } = useTranslation()
+  const money = useMoneyFormat()
   // a completed series has ended, so its stale end date says nothing more
   const recurringRowText = () => {
     const schedule = t(`recurring.schedule.${recurringSchedule}`)
@@ -96,7 +98,10 @@ export function ViewTransactionDialog({ transaction: tx, onClose, onEdit, onDele
       <Sparkles className="size-3" role="img" aria-label={t('transactions.ai_assigned')} />
     </span>
   )
-  const sign = tx.type === 'expense' ? '-' : tx.type === 'income' ? '+' : ''
+  const txCurrency = tx.account?.currency ?? fallbackCurrency
+  const exactAmount = (amount: string) => money.exact(amount, txCurrency, { extraDigits: true })
+  const headline =
+    tx.type === 'expense' ? exactAmount(sub('0', tx.amount)) : tx.type === 'income' ? money.signed(tx.amount, exactAmount) : exactAmount(tx.amount)
   const amountClass = tx.type === 'expense' ? 'text-expense' : tx.type === 'income' ? 'text-income' : ''
 
   const accountRow = (account: ViewTransaction['account'], amount: string | null) => (
@@ -104,7 +109,7 @@ export function ViewTransactionDialog({ transaction: tx, onClose, onEdit, onDele
       <EntityIcon name={account?.icon} className="text-base text-muted-foreground" />
       <span className="flex-1 truncate">{account?.name ?? t('accounts.account.name_hidden')}</span>
       <span className="tabular-nums">
-        {amount !== null ? moneyFormat(amount, account?.currency ?? fallbackCurrency, { useNativePrecision: false }) : ''}
+        {amount !== null ? money.exact(amount, account?.currency ?? fallbackCurrency, { extraDigits: true }) : ''}
       </span>
     </span>
   )
@@ -254,8 +259,7 @@ export function ViewTransactionDialog({ transaction: tx, onClose, onEdit, onDele
           {showMakeRecurring ? <span aria-hidden="true" className="size-11 shrink-0" /> : null}
           {isPostedFromRecurring ? <span aria-hidden="true" className="size-6 shrink-0" /> : null}
           <span className={`text-2xl font-semibold tabular-nums ${amountClass}`}>
-            {sign}
-            {moneyFormat(tx.amount, tx.account?.currency ?? fallbackCurrency, { useNativePrecision: false })}
+            {headline}
           </span>
           {showMakeRecurring ? (
             <Button

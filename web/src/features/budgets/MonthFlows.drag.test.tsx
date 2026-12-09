@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react'
-import { act, render, screen, within } from '@testing-library/react'
+import type { ReactElement, ReactNode } from 'react'
+import { act, render as rtlRender, screen, within } from '@testing-library/react'
+import { userClientWrapper } from '@/test/moneyFormat'
 import { coerceBudgetFixture } from '@/test/coerceBudget'
 import { fixtureWireBudget, fixtureWirePlan } from '@/test/fixtures'
 import type { BudgetPlanDto } from '@/api/dto/budget'
@@ -8,6 +9,9 @@ import { MonthFlows } from './MonthFlows'
 import { planMonthFigures } from './phoneMonth'
 import { addChange } from '@/features/pendingWrites/queue'
 import { loadPendingWrites, mutate, resetPendingWritesForTests } from '@/features/pendingWrites/store'
+
+// the month's figures follow the stored number format: the user is in the query cache
+const render = (ui: ReactElement) => rtlRender(ui, { wrapper: userClientWrapper() })
 
 // dnd-kit stand-in: each section's onDragStart/onDragEnd is captured and fired
 // directly, in render order (income first, then savings)

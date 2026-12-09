@@ -16,7 +16,8 @@ import { ViewTransactionDialog } from '@/features/transactions/ViewTransactionDi
 import { useUserData } from '@/features/user/queries'
 import { apiErrorMessage } from '@/lib/apiError'
 import { formatDate, formatDayHeading, parseDateTime } from '@/lib/datetime'
-import { moneyFormat } from '@/lib/money'
+import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
+import { codeCurrency } from '@/lib/money'
 import { ImportedTapDialog } from './ImportedTapDialog'
 import { rowStatus } from './runRows'
 import { useImportQueue, useImportSourceHistory, useImportSources } from './queries'
@@ -35,6 +36,7 @@ function localTime(posted: string): string {
 
 export function AppleWalletHistoryPage() {
   const { t, i18n } = useTranslation()
+  const money = useMoneyFormat()
   const sourcesQuery = useImportSources()
   const { data: sources } = sourcesQuery
   const wallet = sources?.find((s) => s.provider === 'apple-wallet')
@@ -131,7 +133,7 @@ export function AppleWalletHistoryPage() {
                           {cardName(row.externalAccountId)} · {localTime(row.externalPostedAt)} · {t(`imports.runs.row_status.${status}`)}
                         </div>
                       </div>
-                      <div className="shrink-0 tabular-nums">{moneyFormat(row.externalAmount, null, { showCurrency: false, useNativePrecision: false })} {row.externalCurrency}</div>
+                      <div className="shrink-0 tabular-nums">{money.exact(row.externalAmount, codeCurrency(row.externalCurrency), { extraDigits: true })}</div>
                     </button>
                   </li>
                 )

@@ -1235,8 +1235,8 @@
       }
     },
     "queue": {
-      "card_amount": "Kaartbedrag: {amount} {currency}",
-      "account_amount": "Bankbedrag: {amount} {currency}",
+      "card_amount": "Kaartbedrag: {amount}",
+      "account_amount": "Bankbedrag: {amount}",
       "reason": {
         "unmapped": "Kaart niet gekoppeld",
         "unmapped_account": "Rekening niet gekoppeld",
@@ -1558,6 +1558,11 @@
           },
           "currency": {
             "label": "Valuta"
+          },
+          "number_format": {
+            "label": "Getalnotatie",
+            "title": "Getalnotatie",
+            "search_placeholder": "Land of taal"
           },
           "change_password": {
             "menu_item": "Wachtwoord wijzigen",
@@ -1984,7 +1989,7 @@
         "description": "U moet de uitnodiging accepteren voordat u toegang krijgt tot dit budget."
       },
       "expense_widget": {
-        "conversion_rate": "Gemiddelde koers voor {period}: 1 {defaultCurrency} = {rate}"
+        "conversion_rate": "Gemiddelde koers voor {period}: {base} = {rate}"
       },
       "duplicate_budget_form": {
         "header": "Budget dupliceren",
@@ -2272,7 +2277,7 @@
         "transactions": "Transacties",
         "set_plan": "Plan instellen",
         "balance": "Saldo",
-        "converted": "≈ {amount} {currency}"
+        "converted": "≈ {amount}"
       },
       "settings": {
         "menu_item": "Budgetten & plannen",
@@ -2662,7 +2667,7 @@
           "create_currency": "Valuta toevoegen",
           "my_currencies": "Mijn valuta's",
           "global_currencies": "Econumo-valuta's",
-          "rate_caption": "1 {base} = {rate} {code}",
+          "rate_caption": "{base} = {rate}",
           "locked_base": "De basisvaluta is altijd ingeschakeld",
           "locked_profile": "De valuta van uw profiel is altijd ingeschakeld",
           "disable_currency": "Uitschakelen",

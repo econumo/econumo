@@ -12,7 +12,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { EntityIcon } from '@/components/EntityIcon'
 import { UserAvatar } from '@/components/UserAvatar'
-import { moneyFormat } from '@/lib/money'
+import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
 import { useIsCompact } from '@/hooks/useIsCompact'
 import { useOnline } from '@/hooks/useOnline'
 import { usePendingOps } from '@/features/pendingWrites/hooks'
@@ -45,6 +45,7 @@ export interface AccountPageState {
 
 export function AccountPage() {
   const { t, i18n } = useTranslation()
+  const money = useMoneyFormat()
   const navigate = useNavigate()
   const isCompact = useIsCompact()
   const online = useOnline()
@@ -184,7 +185,7 @@ export function AccountPage() {
   }
 
   const credit = accountCredit(account)
-  const creditText = credit ? headerCreditText(credit, account, t) : null
+  const creditText = credit ? headerCreditText(money, credit, account, t) : null
   const kindText = kindLabel(account, t)
   const kindLine = kindText ? <p className="text-xs text-muted-foreground">{kindText}</p> : null
 
@@ -219,7 +220,7 @@ export function AccountPage() {
                 {kindLine}
                 <span className="flex items-center gap-2">
                   <p className="text-sm text-muted-foreground" data-testid="account-balance">
-                    {moneyFormat(account.balance, account.currency, { useNativePrecision: false })}
+                    {money.exact(account.balance, account.currency, { extraDigits: true })}
                   </p>
                   {sharedAvatars}
                 </span>
@@ -266,7 +267,7 @@ export function AccountPage() {
             <div className="flex items-end justify-between gap-3">
               <div className="flex flex-wrap items-baseline gap-x-1.5">
                 <p className="text-[15px] font-medium" data-testid="account-balance">
-                  {moneyFormat(account.balance, account.currency, { useNativePrecision: false })}
+                  {money.exact(account.balance, account.currency, { extraDigits: true })}
                 </p>
                 {creditText ? <span className="text-[13px] text-muted-foreground/70 tabular-nums">· {creditText}</span> : null}
               </div>

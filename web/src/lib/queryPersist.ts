@@ -8,6 +8,8 @@ import { queryKeys } from '@/app/queryKeys'
 import { isPendingForMe } from '@/features/connections/shared'
 import { resetRevisions, seedRevisions } from '@/features/transactions/revisionTracking'
 import { clearTransactionDraft } from '@/features/transactions/transactionDraft'
+import { resetUserCacheSession } from '@/features/user/userCache'
+import { resetNumberFormatCapture } from '@/features/numberFormat/useCaptureNumberFormat'
 import { assemble, hasRevisions } from '@/features/transactions/sync'
 import { CACHE_MAX_AGE_MS } from './appQueryClient'
 import { getSessionUserId, hasToken } from './storage'
@@ -244,6 +246,8 @@ export async function clearPersistedQueryCache(): Promise<void> {
   localStorage.removeItem(QUERY_CACHE_KEY)
   clearTransactionDraft()
   resetRevisions()
+  resetUserCacheSession()
+  resetNumberFormatCapture()
   await Promise.all([clearTransactions(), forgetImportKey()])
 }
 

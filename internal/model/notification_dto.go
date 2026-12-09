@@ -201,22 +201,27 @@ func (r DisconnectChannelRequest) Validate() error {
 }
 
 type NotificationListItem struct {
-	Id          string  `json:"id"`
-	Kind        string  `json:"kind"`
-	AccountId   string  `json:"accountId"`
-	AccountName string  `json:"accountName"`
-	CurrencyId  string  `json:"currencyId"`
-	PaymentKind string  `json:"paymentKind"`
-	PaymentId   string  `json:"paymentId"`
-	PaymentDate string  `json:"paymentDate"`
-	NameKind    string  `json:"nameKind"`
-	Name        *string `json:"name"`
-	Amount      string  `json:"amount"`
-	Needed      string  `json:"needed"`
+	Id             string  `json:"id"`
+	Kind           string  `json:"kind"`
+	AccountId      string  `json:"accountId"`
+	AccountName    string  `json:"accountName"`
+	CurrencyId     string  `json:"currencyId"`
+	CurrencyCode   string  `json:"currencyCode"`
+	CurrencySymbol string  `json:"currencySymbol"`
+	PaymentKind    string  `json:"paymentKind"`
+	PaymentId      string  `json:"paymentId"`
+	PaymentDate    string  `json:"paymentDate"`
+	NameKind       string  `json:"nameKind"`
+	Name           *string `json:"name"`
+	Amount         string  `json:"amount"`
+	Needed         string  `json:"needed"`
 }
 
 type GetNotificationListResult struct {
 	Items []NotificationListItem `json:"items"`
+	// NumberFormat is the caller's stored recipe as canonical JSON, null when
+	// none is stored.
+	NumberFormat *string `json:"numberFormat"`
 }
 
 type DismissNotificationRequest struct {

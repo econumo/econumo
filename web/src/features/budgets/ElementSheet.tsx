@@ -3,12 +3,14 @@ import { Pencil } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ResponsiveDialog } from '@/components/ResponsiveDialog'
 import { EntityIcon } from '@/components/EntityIcon'
-import { moneyFormat } from '@/lib/money'
+import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
+import { recipeKey } from '@/lib/numberFormat/recipe'
 import { useFitLevel } from '@/hooks/useFitLevel'
-import { cmp, sub } from '@/lib/decimal'
+import { cmp, round, sub } from '@/lib/decimal'
 import type { BudgetCommentDto } from '@/api/dto/budget'
 import { BudgetElementType, isIncomeType, UNCATEGORIZED_ID } from '@/api/dto/budget'
 import type { CurrencyDto } from '@/api/dto/currency'
+import { sumMoney } from './cellMoney'
 import type { Id } from '@/api/types'
 import { carryOver, displayAvailable, elementDisplayName, rowState } from './budgetMath'
 import type { DebtDetailsTab } from '@/app/uiStore'
@@ -80,10 +82,11 @@ export function ElementSheet({
 }: ElementSheetProps) {
   const { t, i18n } = useTranslation()
   const debtSummary = useDebtSummaryText({ lines: true })
+  const money = useMoneyFormat()
   // the figures share one line; too long for it, they stack, one label and amount per line,
   // so the sheet keeps every digit the row had to shorten
   const fitCell = target ? sheetCell(target, baseCurrencyId) : null
-  const [stacked, fitRef] = useFitLevel(2, 0, `${JSON.stringify(fitCell)}|${month}|${i18n.language}|${currencies.map((c) => `${c.id}:${c.fractionDigits}`).join()}`)
+  const [stacked, fitRef] = useFitLevel(2, 0, `${JSON.stringify(fitCell)}|${month}|${i18n.language}|${recipeKey(money.recipe)}|${currencies.map((c) => `${c.id}:${c.fractionDigits}`).join()}`)
   if (!target) {
     return null
   }
@@ -97,10 +100,11 @@ export function ElementSheet({
   const isUncategorized = cell.id === UNCATEGORIZED_ID
   // a label is not a budget cell: no comment thread
   const hasThread = !isUncategorized && target.kind !== 'label'
-  const fmtIn = (amount: string, c: CurrencyDto | undefined) =>
-    moneyFormat(amount, c, { showCurrency: false, useNativePrecision: false, maxPrecision: c?.fractionDigits ?? 2 })
-  // the sheet repeats a foreign item's code beside every amount (the row only tags its name)
-  const fmt = (amount: string) => `${fmtIn(amount, currency)}${foreign && currency ? ` ${currency.code}` : ''}`
+  // a foreign item's amounts, its converted total and the rate are labelled by currency code:
+  // symbols repeat across currencies ($ for several dollars), a rate between two would not say which
+  const byCode = (c: CurrencyDto) => ({ ...c, symbol: c.code })
+  const fmt = (amount: string) =>
+    foreign && currency ? money.exact(round(amount, currency.fractionDigits), byCode(currency), { extraDigits: true }) : sumMoney(money, amount, currency)
   const actual = (amount: string) => (future ? EMPTY : fmt(amount))
   const hint = sheetPlanHint(target, { month, startDay })
   const debt = sheetDebt(target)
@@ -218,15 +222,18 @@ export function ElementSheet({
           <div className="flex flex-col gap-0.5 text-xs text-muted-foreground">
             {!future ? (
               <span data-testid="sheet-converted">
-                {t('budgets.page.sheet.converted', { amount: fmtIn(actualInBase, baseCurrency), currency: baseCurrency.code })}
+                {t('budgets.page.sheet.converted', {
+                  amount: money.exact(round(actualInBase, baseCurrency.fractionDigits), byCode(baseCurrency), { extraDigits: true }),
+                })}
               </span>
             ) : null}
             {rate !== null && currency ? (
               <span data-testid="sheet-rate">
                 {t('budgets.modal.expense_widget.conversion_rate', {
                   period: monthLabel,
-                  defaultCurrency: baseCurrency.code,
-                  rate: `${moneyFormat(rate, null, { showCurrency: false, useNativePrecision: false, maxPrecision: 4 })} ${currency.code}`,
+                  base: money.exact('1', byCode(baseCurrency), { decimals: 0 }),
+                  // a rate is no amount of the currency: its own digits, up to four
+                  rate: money.exact(round(rate, 4), { ...byCode(currency), fractionDigits: 0 }, { extraDigits: true }),
                 })}
               </span>
             ) : null}

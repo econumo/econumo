@@ -1235,8 +1235,8 @@
       }
     },
     "queue": {
-      "card_amount": "Kartenbetrag: {amount} {currency}",
-      "account_amount": "Bankbetrag: {amount} {currency}",
+      "card_amount": "Kartenbetrag: {amount}",
+      "account_amount": "Bankbetrag: {amount}",
       "reason": {
         "unmapped": "Karte nicht zugeordnet",
         "unmapped_account": "Konto nicht zugeordnet",
@@ -1558,6 +1558,11 @@
           },
           "currency": {
             "label": "Währung"
+          },
+          "number_format": {
+            "label": "Zahlenformat",
+            "title": "Zahlenformat",
+            "search_placeholder": "Land oder Sprache"
           },
           "change_password": {
             "menu_item": "Passwort ändern",
@@ -1984,7 +1989,7 @@
         "description": "Sie müssen die Einladung annehmen, bevor Sie auf dieses Budget zugreifen können."
       },
       "expense_widget": {
-        "conversion_rate": "Durchschnittskurs für {period}: 1 {defaultCurrency} = {rate}"
+        "conversion_rate": "Durchschnittskurs für {period}: {base} = {rate}"
       },
       "duplicate_budget_form": {
         "header": "Budget duplizieren",
@@ -2272,7 +2277,7 @@
         "transactions": "Transaktionen",
         "set_plan": "Plan festlegen",
         "balance": "Saldo",
-        "converted": "≈ {amount} {currency}"
+        "converted": "≈ {amount}"
       },
       "settings": {
         "menu_item": "Budgets & Pläne",
@@ -2662,7 +2667,7 @@
           "create_currency": "Währung erstellen",
           "my_currencies": "Meine Währungen",
           "global_currencies": "Econumo-Währungen",
-          "rate_caption": "1 {base} = {rate} {code}",
+          "rate_caption": "{base} = {rate}",
           "locked_base": "Die Basiswährung ist immer aktiviert",
           "locked_profile": "Die Währung Ihres Profils ist immer aktiviert",
           "disable_currency": "Deaktivieren",

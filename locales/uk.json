@@ -1235,8 +1235,8 @@
       }
     },
     "queue": {
-      "card_amount": "Сума за карткою: {amount} {currency}",
-      "account_amount": "Сума за банком: {amount} {currency}",
+      "card_amount": "Сума за карткою: {amount}",
+      "account_amount": "Сума за банком: {amount}",
       "reason": {
         "unmapped": "Картка не прив'язана",
         "unmapped_account": "Рахунок не прив'язаний",
@@ -1558,6 +1558,11 @@
           },
           "currency": {
             "label": "Валюта"
+          },
+          "number_format": {
+            "label": "Формат чисел",
+            "title": "Формат чисел",
+            "search_placeholder": "Країна або мова"
           },
           "change_password": {
             "menu_item": "Змінити пароль",
@@ -1984,7 +1989,7 @@
         "description": "Щоб отримати доступ до цього бюджету, спочатку прийміть запрошення."
       },
       "expense_widget": {
-        "conversion_rate": "Середній курс за {period}: 1 {defaultCurrency} = {rate}"
+        "conversion_rate": "Середній курс за {period}: {base} = {rate}"
       },
       "duplicate_budget_form": {
         "header": "Дублювати бюджет",
@@ -2272,7 +2277,7 @@
         "transactions": "Транзакції",
         "set_plan": "Задати план",
         "balance": "Баланс",
-        "converted": "≈ {amount} {currency}"
+        "converted": "≈ {amount}"
       },
       "settings": {
         "menu_item": "Бюджети й плани",
@@ -2662,7 +2667,7 @@
           "create_currency": "Додати валюту",
           "my_currencies": "Мої валюти",
           "global_currencies": "Валюти Econumo",
-          "rate_caption": "1 {base} = {rate} {code}",
+          "rate_caption": "{base} = {rate}",
           "locked_base": "Базова валюта завжди увімкнена",
           "locked_profile": "Валюта вашого профілю завжди увімкнена",
           "disable_currency": "Вимкнути",

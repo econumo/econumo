@@ -7,7 +7,7 @@ import type { PayeeDto } from '@/api/dto/payee'
 import type { TagDto } from '@/api/dto/tag'
 import type { Id } from '@/api/types'
 import { dayKey } from '@/lib/datetime'
-import { moneyFormat, type CurrencyLike } from '@/lib/money'
+import type { NumberRecipe } from '@/lib/numberFormat/recipe'
 import { matchesTerms, rankByName, type ClassificationType, type TermFields } from '@/lib/search'
 import { recurringAsTransaction } from '@/features/recurring/asTransaction'
 import { useActiveRecurring } from '@/features/recurring/queries'
@@ -16,10 +16,12 @@ import { useTransactions } from '@/features/transactions/queries'
 import {
   enrichTransaction,
   groupByDay,
+  transactionAmountKeys,
   useTransactionLookups,
   type DailyListEntry,
   type ViewTransaction,
 } from '@/features/transactions/useAccountTransactions'
+import { useNumberRecipe } from '@/features/numberFormat/useNumberFormat'
 import { useUserData } from '@/features/user/queries'
 
 export type SearchScope = { kind: 'all' } | { kind: ClassificationType; id: Id }
@@ -36,17 +38,7 @@ export interface GlobalSearchResult {
   transactionCount: number
 }
 
-// the wire value ("1250") plus the row's display ("1,250.00") with and without
-// separators, so whatever the user reads off a row finds it
-function amountForms(amount: string | null | undefined, currency: CurrencyLike | undefined): string[] {
-  if (amount === null || amount === undefined || amount === '') {
-    return []
-  }
-  const shown = moneyFormat(amount, currency, { showCurrency: false, useNativePrecision: false })
-  return [amount, shown, shown.replaceAll(',', '')]
-}
-
-export function transactionFields(tx: ViewTransaction): TermFields {
+export function transactionFields(tx: ViewTransaction, recipe: NumberRecipe): TermFields {
   return {
     text: [
       tx.description,
@@ -60,8 +52,7 @@ export function transactionFields(tx: ViewTransaction): TermFields {
       tx.type,
     ],
     exact: [
-      ...amountForms(tx.amount, tx.account?.currency),
-      ...amountForms(tx.amountRecipient, tx.accountRecipient?.currency),
+      ...transactionAmountKeys(tx, recipe),
       tx.date,
       // transfers are listed unsigned
       tx.type === 'expense' ? '-' : tx.type === 'income' ? '+' : '',
@@ -105,24 +96,25 @@ export function useGlobalSearch(query: string, scope: SearchScope): GlobalSearch
   const { data: recurring } = useActiveRecurring()
   const { data: user } = useUserData()
   const lookups = useTransactionLookups()
+  const recipe = useNumberRecipe()
 
-  // fields are built once per list, not per keystroke: amounts go through moneyFormat
+  // fields are built once per list and format, not per keystroke
   const enriched = useMemo(
     () =>
       (transactions ?? []).map((raw) => {
         const tx = enrichTransaction(raw, lookups)
-        return { tx, fields: transactionFields(tx) }
+        return { tx, fields: transactionFields(tx, recipe) }
       }),
-    [transactions, lookups],
+    [transactions, lookups, recipe],
   )
   const templates = useMemo(
     () =>
       (recurring ?? []).map((rt) => {
         const tx = recurringAsTransaction(rt, lookups)
-        const fields = transactionFields(tx)
+        const fields = transactionFields(tx, recipe)
         return { tx, fields: { ...fields, text: [...fields.text, t(`recurring.schedule.${rt.schedule}`)] } }
       }),
-    [recurring, lookups, t],
+    [recurring, lookups, t, recipe],
   )
 
   return useMemo(() => {
@@ -131,7 +123,7 @@ export function useGlobalSearch(query: string, scope: SearchScope): GlobalSearch
     // the unfiltered feed is "recent"; a query or drill-down still reaches scheduled ones
     const recentFeed = groups && !query.trim()
     const matched = enriched
-      .filter(({ tx, fields }) => !(recentFeed && tx.isInFuture) && inScope(tx, scope) && matchesTerms(fields, query))
+      .filter(({ tx, fields }) => !(recentFeed && tx.isInFuture) && inScope(tx, scope) && matchesTerms(fields, query, recipe))
       .map(({ tx }, index) => ({ tx, index }))
       .sort((a, b) => compareTransactions(a.tx, b.tx) || a.index - b.index)
       .map(({ tx }) => ({ tx, groupDay: dayKey(tx.date) }))
@@ -143,9 +135,9 @@ export function useGlobalSearch(query: string, scope: SearchScope): GlobalSearch
       payees: groups ? ownActiveFirst(lookups.payees, me, query) : [],
       tags: groups ? ownActiveFirst(lookups.tags, me, query) : [],
       labels: groups ? ownActiveFirst(lookups.labels, me, query) : [],
-      recurring: templatesShown.filter(({ tx, fields }) => inScope(tx, scope) && matchesTerms(fields, query)).map(({ tx }) => tx),
+      recurring: templatesShown.filter(({ tx, fields }) => inScope(tx, scope) && matchesTerms(fields, query, recipe)).map(({ tx }) => tx),
       transactions: groupByDay(matched),
       transactionCount: matched.length,
     }
-  }, [enriched, templates, lookups, user?.id, query, scope])
+  }, [enriched, templates, lookups, user?.id, query, scope, recipe])
 }

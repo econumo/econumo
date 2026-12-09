@@ -89,7 +89,7 @@ it('run detail shows imported, tombstone and queued rows; only the tombstone ope
   expect(screen.getByText('Payroll')).toHaveClass('line-through')
   expect(screen.getByText(/Deleted since$/)).toBeInTheDocument()
   expect(screen.getByText(/Waiting for review$/)).toBeInTheDocument()
-  expect(screen.getByText('-12.5 USD')).toBeInTheDocument()
+  expect(screen.getByText('\u2212USD 12.5')).toBeInTheDocument()
   expect(screen.getAllByRole('button')).toHaveLength(1)
   expect(screen.getByRole('button', { name: /Payroll/ })).toBeInTheDocument()
 })

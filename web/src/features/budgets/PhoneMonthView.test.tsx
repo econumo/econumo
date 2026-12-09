@@ -1,4 +1,6 @@
-import { render, screen, within } from '@testing-library/react'
+import type { ReactElement } from 'react'
+import { render as rtlRender, screen, within } from '@testing-library/react'
+import { userClientWrapper } from '@/test/moneyFormat'
 import userEvent from '@testing-library/user-event'
 import { coerceBudgetFixture } from '@/test/coerceBudget'
 import { fixtureWireBudget } from '@/test/fixtures'
@@ -10,6 +12,9 @@ import { PhoneMonthView } from './PhoneMonthView'
 import type { PhoneMonthViewProps } from './PhoneMonthView'
 import { addChange } from '@/features/pendingWrites/queue'
 import { loadPendingWrites, mutate, resetPendingWritesForTests } from '@/features/pendingWrites/store'
+
+// the month's figures follow the stored number format: the user is in the query cache
+const render = (ui: ReactElement) => rtlRender(ui, { wrapper: userClientWrapper() })
 
 const usd = { id: 'cur-usd', code: 'USD', name: 'US Dollar', symbol: '$', fractionDigits: 2 }
 const eur = { id: 'cur-eur', code: 'EUR', name: 'Euro', symbol: '€', fractionDigits: 2 }
@@ -260,7 +265,7 @@ it('shows no carry-over when earlier months left nothing, and a negative one in 
   })
   expect(within(screen.getByTestId('phone-row-cat-food')).queryByTestId('phone-carry')).toBeNull()
   const debt = within(screen.getByTestId('phone-row-env-1')).getByTestId('phone-carry')
-  expect(debt).toHaveTextContent('-30.00 +')
+  expect(debt).toHaveTextContent('\u221230.00 +')
   expect(debt.className).toContain('text-expense')
 })
 
@@ -475,7 +480,7 @@ it('Budget shows only this month\'s budget when earlier months left nothing, and
   expect(budgetLine).not.toHaveTextContent('+')
   const available = within(budgetLine).getByTestId('phone-budget-available')
   // -145.50 (Food) + 100.00 (Living, 90 EUR)
-  expect(available).toHaveTextContent('-45.50 available')
+  expect(available).toHaveTextContent('\u221245.50 available')
   expect(available.className).toContain('text-expense')
 })
 
@@ -488,7 +493,7 @@ it('a future month shows dashes for what has not happened yet', () => {
 
 it('shows Transfers when money crossed the budget boundary', () => {
   renderView({ planMonth: { ...planMonth, transfersNet: '-100' } })
-  expect(screen.getByTestId('phone-total-transfers')).toHaveTextContent('-100.00')
+  expect(screen.getByTestId('phone-total-transfers')).toHaveTextContent('\u2212100.00')
 })
 
 it('lists savings rows with Planned and Saved, and the totals card adds the savings lines', async () => {
