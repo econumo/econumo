@@ -334,8 +334,8 @@ func TestImportBridges_RemovedBridge(t *testing.T) {
 		{"/api/v1/import/reimport-link", fmt.Sprintf(`{"linkId":%q}`, tomb)},
 		{"/api/v1/import/import-queued-event", txBody},
 	} {
-		if status, body := back.do(http.MethodPost, c.path, c.body); strings.Contains(body, unsupportedMessage) {
-			t.Errorf("%s with the bridge back: %d %s", c.path, status, body)
+		if status, body := back.do(http.MethodPost, c.path, c.body); status != http.StatusOK || strings.Contains(body, unsupportedMessage) {
+			t.Errorf("%s with the bridge back: %d %s, want 200", c.path, status, body)
 		}
 	}
 }

@@ -366,7 +366,7 @@ SELECT id FROM transactions WHERE id = $1 FOR NO KEY UPDATE;
 SELECT provider, COUNT(*) AS connections FROM import_sources
 WHERE provider LIKE 'bridge:%'
 GROUP BY provider
-ORDER BY provider;
+ORDER BY provider COLLATE "C";
 
 -- name: ListImportSourceIDsByProvider :many
 SELECT id FROM import_sources WHERE provider = $1 ORDER BY id;

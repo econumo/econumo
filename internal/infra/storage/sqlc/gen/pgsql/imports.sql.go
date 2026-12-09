@@ -855,7 +855,7 @@ const listImportBridgeConnections = `-- name: ListImportBridgeConnections :many
 SELECT provider, COUNT(*) AS connections FROM import_sources
 WHERE provider LIKE 'bridge:%'
 GROUP BY provider
-ORDER BY provider
+ORDER BY provider COLLATE "C"
 `
 
 type ListImportBridgeConnectionsRow struct {

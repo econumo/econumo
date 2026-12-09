@@ -184,17 +184,23 @@ func bridgeDelete(ctx context.Context, c *container, w io.Writer, name string, f
 		fmt.Fprintln(w, "Run again with --force.")
 		return nil
 	}
+	var deleted int
 	err = c.tx.WithTx(ctx, func(ctx context.Context) error {
+		ids, err := c.bridges.ListSourceIDsByProvider(ctx, provider)
+		if err != nil {
+			return err
+		}
 		for _, id := range ids {
 			if err := c.bridges.DeleteSource(ctx, id); err != nil {
 				return err
 			}
 		}
+		deleted = len(ids)
 		return nil
 	})
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(w, "Deleted %d connection(s).\n", len(ids))
+	fmt.Fprintf(w, "Deleted %d connection(s).\n", deleted)
 	return nil
 }

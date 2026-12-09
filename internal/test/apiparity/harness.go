@@ -146,8 +146,7 @@ func NewHarness(t *testing.T, db *dbtest.DB, opts ...HarnessOption) *Harness {
 		RateLimitIngest:          60,
 		RateLimitClaimSetupToken: 5,
 		RateLimitSync:            10,
-		// SimpleFIN is off by default; the catalogue covers it.
-		ImportBridges: []model.ImportBridge{{ID: "example", Name: "Example", Origin: model.BridgeOrigin{Scheme: "https", Host: "bridge.example", Port: 443}}},
+		ImportBridges:            []model.ImportBridge{{ID: "example", Name: "Example", Origin: model.BridgeOrigin{Scheme: "https", Host: "bridge.example", Port: 443}}},
 		// Production matcher defaults so the seeded queued tap adopts Txn1 by
 		// the same rules a real instance applies.
 		ImportMatchDays:       3,

@@ -100,6 +100,23 @@ func TestBridgeList_ConfiguredAndNotConfigured(t *testing.T) {
 	}
 }
 
+// A non-C PostgreSQL collation ignores the hyphen and would put citybank first;
+// SQLite compares bytes, and both engines must print the same list.
+func TestBridgeList_NotConfiguredInByteOrder(t *testing.T) {
+	c, _, f := bridgeEnv(t)
+	f.ImportSource(fixture.ImportSource{UserID: bridgeUserA, Provider: "bridge:citybank", Name: "Citybank"})
+	f.ImportSource(fixture.ImportSource{UserID: bridgeUserA, Provider: "bridge:city-zank", Name: "City Zank"})
+
+	var out bytes.Buffer
+	if err := bridgeList(context.Background(), c, &out); err != nil {
+		t.Fatal(err)
+	}
+	want := bridgeLine("city-zank", "not configured", 1) + bridgeLine("citybank", "not configured", 1)
+	if out.String() != want {
+		t.Fatalf("bridge:list output\n%s\nwant\n%s", out.String(), want)
+	}
+}
+
 func TestBridgeList_Empty(t *testing.T) {
 	c, _, f := bridgeEnv(t)
 	f.ImportSource(fixture.ImportSource{UserID: bridgeUserA, Provider: model.ImportProviderSimpleFIN, Name: "SimpleFIN"})
@@ -333,6 +350,39 @@ func TestBridgeDelete_ForcePrintsThePlanThenDeletes(t *testing.T) {
 			t.Fatalf("rows changed after a failed delete: %+v -> %+v", before, after)
 		}
 	})
+	t.Run("a connection made after the plan is deleted and counted", func(t *testing.T) {
+		c, db, f := bridgeEnv(t, "Monobank")
+		f.ImportSource(fixture.ImportSource{UserID: bridgeUserA, Provider: "bridge:oldbank", Name: "Oldbank"})
+		late := func() {
+			f.User(fixture.User{ID: "0b000000-0000-0000-0000-000000000003", Email: "bridge-c@example.test", Name: "C"})
+			f.ImportSource(fixture.ImportSource{UserID: "0b000000-0000-0000-0000-000000000003", Provider: "bridge:oldbank", Name: "Oldbank"})
+		}
+		c.bridges = &afterFirstListStore{bridgeStore: c.bridges, hook: late}
+		var out bytes.Buffer
+		if err := bridgeDelete(context.Background(), c, &out, "Oldbank", true); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.HasSuffix(out.String(), "Deleted 2 connection(s).\n") {
+			t.Fatalf("output %q, want it to end with the 2 deleted", out.String())
+		}
+		if got := bridgeRows(t, db, "SELECT provider FROM import_sources"); len(got) != 0 {
+			t.Fatalf("sources left = %v", got)
+		}
+	})
+}
+
+type afterFirstListStore struct {
+	bridgeStore
+	hook func()
+}
+
+func (s *afterFirstListStore) ListSourceIDsByProvider(ctx context.Context, provider string) ([]vo.Id, error) {
+	ids, err := s.bridgeStore.ListSourceIDsByProvider(ctx, provider)
+	if s.hook != nil {
+		s.hook()
+		s.hook = nil
+	}
+	return ids, err
 }
 
 type disconnectOutcome struct {
