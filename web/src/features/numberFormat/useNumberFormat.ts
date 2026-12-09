@@ -38,10 +38,11 @@ export function useUpdateNumberFormat() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.notifications })
       trackEvent(METRICS.NUMBER_FORMAT_CHANGE)
     },
-    // onSettled rather than onError keeps the global no-response toast; the refetch learns which
-    // value the server kept.
-    onSettled: (_data, error) => {
-      if (error) void queryClient.invalidateQueries({ queryKey: queryKeys.user })
+    // Sequence numbers follow request start, not commit order: two overlapping saves (or a failed
+    // one) can leave the cache on a value the server did not keep, so every save ends with a
+    // refetch. onSettled rather than onError keeps the global no-response toast.
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.user })
     },
   })
 }

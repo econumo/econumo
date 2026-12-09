@@ -200,6 +200,22 @@ describe('cache rule', () => {
     expect(formatOf(queryClient)).toBe(recipeJson(DE))
   })
 
+  it('two overlapping picks committed out of order end on the value the server kept', async () => {
+    const srv = formatServer({ hold: (_b, n) => n === 0 })
+    const { queryClient, wrapper } = makeWrapper(userWith(null))
+    const { result } = renderHook(() => ({ format: useUpdateNumberFormat(), recipe: useNumberRecipe() }), { wrapper })
+    const first = result.current.format.mutateAsync(DE)
+    await waitFor(() => expect(srv.held).toHaveLength(1))
+    await act(() => result.current.format.mutateAsync(RU))
+    expect(formatOf(queryClient)).toBe(recipeJson(RU))
+    // the first pick reached the database last
+    srv.state.stored = recipeJson(DE)
+    srv.held[0]()
+    await act(() => first)
+    await waitFor(() => expect(formatOf(queryClient)).toBe(recipeJson(DE)))
+    expect(result.current.recipe).toEqual(DE)
+  })
+
   it('a name save answering with an older format keeps the newer one', async () => {
     const srv = formatServer({ stored: recipeJson(RU) })
     const { queryClient, wrapper } = makeWrapper(userWith(recipeJson(RU)))
