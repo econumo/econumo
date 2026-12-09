@@ -20,6 +20,7 @@ import { useUiStore } from '@/app/uiStore'
 import { RouterPage } from '@/app/router-pages'
 import { queryKeys } from '@/app/queryKeys'
 import { useAccounts } from './queries'
+import { accountCredit, headerCreditText, kindLabel } from './accountCredit'
 import { TransactionHistory } from './TransactionHistory'
 import { HistoryDragProvider, SortableHistoryEntry } from './HistoryDrag'
 import { entryKey } from './historyDrop'
@@ -182,6 +183,11 @@ export function AccountPage() {
     openTransactionModal({ transaction: tx })
   }
 
+  const credit = accountCredit(account)
+  const creditText = credit ? headerCreditText(credit, account, t) : null
+  const kindText = kindLabel(account, t)
+  const kindLine = kindText ? <p className="text-xs text-muted-foreground">{kindText}</p> : null
+
   const sharedAvatars =
     account.sharedAccess.length > 0 ? (
       <span className="flex items-center gap-0.5">
@@ -210,12 +216,14 @@ export function AccountPage() {
                 <h1 className="truncate text-lg uppercase" title={account.name}>
                   {account.name}
                 </h1>
+                {kindLine}
                 <span className="flex items-center gap-2">
                   <p className="text-sm text-muted-foreground" data-testid="account-balance">
                     {moneyFormat(account.balance, account.currency, { useNativePrecision: false })}
                   </p>
                   {sharedAvatars}
                 </span>
+                {creditText ? <p className="text-xs text-muted-foreground/70 tabular-nums">{creditText}</p> : null}
               </div>
               {canUpdateSettings ? (
                 <Button
@@ -254,10 +262,14 @@ export function AccountPage() {
               </span>
               {sharedAvatars}
             </div>
+            {kindLine}
             <div className="flex items-end justify-between gap-3">
-              <p className="text-[15px] font-medium" data-testid="account-balance">
-                {moneyFormat(account.balance, account.currency, { useNativePrecision: false })}
-              </p>
+              <div className="flex flex-wrap items-baseline gap-x-1.5">
+                <p className="text-[15px] font-medium" data-testid="account-balance">
+                  {moneyFormat(account.balance, account.currency, { useNativePrecision: false })}
+                </p>
+                {creditText ? <span className="text-[13px] text-muted-foreground/70 tabular-nums">· {creditText}</span> : null}
+              </div>
               {canUpdateSettings ? (
                 // the budget page's Configure button, minus the dropdown
                 <Button

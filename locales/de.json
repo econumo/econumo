@@ -288,6 +288,16 @@
       "checking": "Girokonto",
       "savings": "Sparkonto",
       "credit_card": "Kreditkarte"
+    },
+    "credit": {
+      "left": "{amount} übrig",
+      "over_limit": "{amount} über dem Limit",
+      "left_of": "{amount} übrig von {limit}",
+      "over_the_limit": "{amount} über dem Limit von {limit}",
+      "over_the_overdraft": "{amount} über dem Dispo von {limit}",
+      "overdraft": "Dispo {amount}",
+      "limit_short": "Limit {amount}",
+      "overdraft_short": "Dispo {amount}"
     }
   },
   "settings": {
@@ -3327,7 +3337,7 @@
     "data_deleted": {
       "subject": "Ihr Econumo-Konto wurde gelöscht",
       "heading": "Ihr Econumo-Konto wurde gelöscht",
-      "body": "Ihr Econumo-Konto ist gelöscht worden.",
+      "body": "Ihr Econumo-Konto ist gelöscht worden.\n\nWir würden uns freuen, Sie wiederzusehen. Hier finden Sie die Econumo-Website und unser GitHub-Repository:",
       "note": "Dies lässt sich nicht rückgängig machen. Sie müssen nichts weiter tun."
     }
   },

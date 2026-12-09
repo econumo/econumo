@@ -288,6 +288,16 @@
       "checking": "Conto corrente",
       "savings": "Conto di risparmio",
       "credit_card": "Carta di credito"
+    },
+    "credit": {
+      "left": "{amount} disponibili",
+      "over_limit": "{amount} oltre il limite",
+      "left_of": "{amount} disponibili su {limit}",
+      "over_the_limit": "{amount} oltre il limite di {limit}",
+      "over_the_overdraft": "{amount} oltre lo scoperto di {limit}",
+      "overdraft": "Scoperto {amount}",
+      "limit_short": "limite {amount}",
+      "overdraft_short": "scoperto {amount}"
     }
   },
   "settings": {
@@ -3327,7 +3337,7 @@
     "data_deleted": {
       "subject": "Il tuo account Econumo è stato eliminato",
       "heading": "Il tuo account Econumo è stato eliminato",
-      "body": "Il tuo account Econumo è stato eliminato.",
+      "body": "Il tuo account Econumo è stato eliminato.\n\nSperiamo di rivederti. Qui trovi il sito di Econumo e il nostro repository su GitHub:",
       "note": "L'operazione non può essere annullata. Non devi fare nulla."
     }
   },
