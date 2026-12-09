@@ -85,7 +85,7 @@ export function AppleWalletHistoryPage() {
   const createFromDetail = queued
     ? () => {
         openTransactionModal({
-          importQueued: { linkId: queued.linkId, type: queued.type, accountId: queued.accountId, amount: queued.amount, currency: queued.currency, payee: queued.payee, date: queued.postedAt },
+          importQueued: { linkId: queued.linkId, type: queued.type, accountId: queued.accountId, amount: queued.amount, currency: queued.currency, payee: queued.payee, date: queued.postedAt, pull: false },
         })
         setDetail(null)
       }

@@ -20,6 +20,11 @@ import { useInstallApp } from '@/features/install/useInstallApp'
 import { InstallInstructionsDialog } from '@/features/install/InstallInstructionsDialog'
 import { useUiStore } from '@/app/uiStore'
 import { OfflineNotice } from '@/components/OfflineNotice'
+import { useOnline } from '@/hooks/useOnline'
+import { useBridgeListFailed } from '@/features/imports/bridgeGate'
+import { BridgeListError } from '@/features/imports/BridgeListStatus'
+import { bridgeDescriptor, simplefinDescriptor } from '@/features/imports/providers'
+import { useBridges } from '@/features/imports/useBridges'
 
 function MenuGroup({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -85,6 +90,9 @@ export function SettingsPage() {
   const reloading = useFullReloadPending()
   const install = useInstallApp()
   const openFeedback = useUiStore((s) => s.openFeedback)
+  const online = useOnline()
+  const bridgeList = useBridges()
+  const bridgeListFailed = useBridgeListFailed(bridgeList.query)
 
   return (
     <div className="flex h-full flex-col gap-3 p-4">
@@ -194,7 +202,12 @@ export function SettingsPage() {
           <MenuGroup label={t('settings.page.groups.data')}>
             <MenuRow label={t('imports.data_page.menu_item')} to={RouterPage.SETTINGS_DATA} />
             {isAppleWalletImportEnabled() ? <MenuRow label={t('imports.apple_wallet.menu_item')} to={RouterPage.SETTINGS_APPLE_WALLET} /> : null}
-            {isSimpleFINImportEnabled() ? <MenuRow label={t('imports.simplefin.menu_item')} to={RouterPage.SETTINGS_SIMPLEFIN} /> : null}
+            {isSimpleFINImportEnabled() ? <MenuRow label={t('imports.simplefin.menu_item', { name: simplefinDescriptor.name })} to={RouterPage.SETTINGS_SIMPLEFIN} /> : null}
+            {bridgeList.bridges.map((bridge) => (
+              <MenuRow key={bridge.provider} label={t('imports.simplefin.menu_item', { name: bridge.name })} to={bridgeDescriptor(bridge).page} />
+            ))}
+            {/* rows restored from an earlier visit stay; a failed read must not pass for "no bridges" */}
+            {online && bridgeListFailed ? <BridgeListError retry={bridgeList.refetch} /> : null}
             <MenuRow label={t('imports.rules.page.menu_item')} to={RouterPage.SETTINGS_IMPORT_RULES} />
             <MenuRow
               label={t('settings.data.reload_all')}

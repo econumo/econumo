@@ -73,6 +73,8 @@ type AccessDeniedError struct {
 	// Code is an optional errors.* catalogue key; when set the HTTP edge
 	// renders Msg in the caller's language, otherwise the literal text is kept.
 	Code string
+	// Params are the values interpolated into Code's catalogue message.
+	Params map[string]any
 	// RetryAfter, when > 0, is emitted as the Retry-After response header
 	// (seconds). The response envelope is frozen, so a denial that carries
 	// timing information rides on the standard header instead of a new body field.

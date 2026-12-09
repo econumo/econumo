@@ -1,11 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight } from 'lucide-react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
-import type { ImportCardDto } from '@/api/dto/imports'
-import { queryKeys } from '@/app/queryKeys'
+import type { ImportCardDto, ImportSourceDto } from '@/api/dto/imports'
 import { RouterPage } from '@/app/router-pages'
 import { Button } from '@/components/ui/button'
 import { OfflineUnavailable } from '@/components/OfflineUnavailable'
@@ -16,46 +15,55 @@ import { SettingsShell } from '@/features/settings/SettingsShell'
 import { apiErrorMessage } from '@/lib/apiError'
 import { formatDate, formatDateTime, parseDateTime } from '@/lib/datetime'
 import { TransactionDatePicker } from '@/features/transactions/TransactionDatePicker'
-import { decryptCredential } from '@/lib/importCrypto'
+import { ErrorRow } from './BridgeListStatus'
 import { ImportCards } from './ImportCards'
 import { ImportRunSummary } from './ImportRunSummary'
-import { SimpleFINConnect } from './SimpleFINConnect'
-import { SimpleFINUnlock } from './SimpleFINUnlock'
+import { isBridgeProvider, type PullProviderDescriptor } from './providers'
+import { PullSourceConnect } from './PullSourceConnect'
+import { PullSourceUnlock } from './PullSourceUnlock'
 import { syncStartDate } from './syncWindow'
 import { useImportKey } from './useImportKey'
+import { usePullCredential } from './usePullCredential'
 import { useDeleteImportSource, useExternalAccounts, useImportRuns, useImportSources, useSyncImportSource } from './queries'
 
 // The browser only offers WebCrypto (which encrypts the access URL) on a secure
 // page, so a plain-http instance gets an explanation instead of a form that
 // would fail on submit.
-export function SimpleFINPage() {
+export function PullSourcePage({ descriptor, notice }: { descriptor: PullProviderDescriptor; notice?: ReactNode }) {
   const { t } = useTranslation()
   if (!window.isSecureContext) {
     return (
-      <SettingsShell title={t('imports.simplefin.title')} backTo={RouterPage.SETTINGS}>
+      <SettingsShell title={t('imports.simplefin.title', { name: descriptor.name })} backTo={RouterPage.SETTINGS}>
         <div className="mx-auto flex w-full max-w-xl flex-col gap-2">
-          <p role="alert" className="rounded-lg bg-econumo-card px-4 py-3.5 text-sm text-muted-foreground">{t('imports.simplefin.insecure')}</p>
+          {notice}
+          <p role="alert" className="rounded-lg bg-econumo-card px-4 py-3.5 text-sm text-muted-foreground">{t('imports.simplefin.insecure', { name: descriptor.name })}</p>
         </div>
       </SettingsShell>
     )
   }
-  return <SimpleFINSettings />
+  return <PullSourceSettings descriptor={descriptor} notice={notice} />
 }
 
-function SimpleFINSettings() {
+function PullSourceSettings({ descriptor, notice }: { descriptor: PullProviderDescriptor; notice?: ReactNode }) {
   const { t } = useTranslation()
+  const name = descriptor.name
   const online = useOnline()
   const queryClient = useQueryClient()
   const sourcesQuery = useImportSources()
   const { data: sources = [], isPending: sourcesPending } = sourcesQuery
-  const { state: keyState, refresh: refreshKey, remote: remoteKey } = useImportKey()
+  const { state: keyState, refresh: refreshKey, retry: retryKey, remote: remoteKey } = useImportKey()
   // only network data counts: the local key read settles offline too
   const unavailableOffline = useUnavailableOffline(sourcesQuery, remoteKey)
-  const source = sources.find((s) => s.provider === 'simplefin') ?? null
-  const [accessUrl, setAccessUrl] = useState<string | null>(null)
+  const source = sources.find((s) => s.provider === descriptor.provider) ?? null
+  const credential = usePullCredential(source, keyState.status === 'unlocked' ? keyState.wrapped.wrappedDataKey : null)
+  const { accessUrl, binding } = credential
   const [reconnecting, setReconnecting] = useState(false)
-  // a reconnect forced by a credential this key cannot decrypt has nothing to go back to
-  const [userReconnect, setUserReconnect] = useState(false)
+  // A source with no key on the server can only be reconnected. The form saves a new key before
+  // the source, which turns the key state to locked mid-submit, so while the form holds (a submit
+  // runs, or it saved a key) it stays mounted with its claimed URL and its error. Otherwise the
+  // page follows the key state: a "no key" read from a stale cache gives way to Unlock.
+  const [formHeld, setFormHeld] = useState(false)
+  const forcedReconnect = credential.undecryptable || (source !== null && (keyState.status === 'none' || (formHeld && !reconnecting)))
   // '' = the source's default window, computed during render so a new source
   // (after a disconnect) starts from its own first-sync default
   const [pickedDate, setStartDate] = useState('')
@@ -65,31 +73,26 @@ function SimpleFINSettings() {
   const disconnect = useDeleteImportSource({ handlesOwnErrors: true })
   const [disconnectOpen, setDisconnectOpen] = useState(false)
   const { data: runs = [] } = useImportRuns(source?.id)
-  const external = useExternalAccounts(source?.id ?? '', accessUrl)
-
-  // Decrypt the stored credential once the device key is available. The
-  // plaintext stays in React state for this page's lifetime only.
-  useEffect(() => {
-    if (!source?.credentialCiphertext || keyState.status !== 'unlocked' || accessUrl !== null) {
-      return
-    }
-    let cancelled = false
-    decryptCredential(source.credentialCiphertext)
-      .then((url) => { if (!cancelled) setAccessUrl(url) })
-      .catch(() => { if (!cancelled) setReconnecting(true) })  // ciphertext from another key: reconnect
-    return () => { cancelled = true }
-  }, [source?.credentialCiphertext, keyState.status, accessUrl])
+  const external = useExternalAccounts(source?.id ?? '', accessUrl && binding ? { accessUrl, binding } : null)
 
   // Bridge accounts merged over the server's mapping rows: an account the
-  // bridge reports that no row exists for yet shows up unmapped.
+  // bridge reports that no row exists for yet shows up unmapped. The server
+  // knows no bank name for an account that was never mapped and names it by
+  // its id, so the bank's name wins there.
   const cards: ImportCardDto[] = useMemo(() => {
     if (!source) {
       return []
     }
     const byId = new Map(source.cards.map((c) => [c.externalAccountId, c]))
-    const merged = (external.data ?? []).map((a) => byId.get(a.externalAccountId) ?? {
-      externalAccountId: a.externalAccountId, externalName: a.externalName, externalCurrency: a.externalCurrency,
-      state: a.state, accountId: a.accountId, queuedCount: 0, tapCount: 0, lastSeenAt: '',
+    const merged = (external.data ?? []).map((a) => {
+      const card = byId.get(a.externalAccountId)
+      if (card) {
+        return card.externalName === card.externalAccountId && a.externalName ? { ...card, externalName: a.externalName } : card
+      }
+      return {
+        externalAccountId: a.externalAccountId, externalName: a.externalName, externalCurrency: a.externalCurrency,
+        state: a.state, accountId: a.accountId, queuedCount: 0, tapCount: 0, lastSeenAt: '',
+      }
     })
     const seen = new Set(merged.map((c) => c.externalAccountId))
     return [...merged, ...source.cards.filter((c) => !seen.has(c.externalAccountId))]
@@ -99,10 +102,10 @@ function SimpleFINSettings() {
   const lastRun = runs[0]
 
   const runSync = () => {
-    if (!source || !accessUrl) {
+    if (!source || !accessUrl || !binding) {
       return
     }
-    sync.mutate({ sourceId: source.id, accessUrl, startDate }, {
+    sync.mutate({ sourceId: source.id, accessUrl, binding, startDate }, {
       onSuccess: (result) => {
         // a failed run does not move the server's lastSyncedAt, so the window stays put
         if (result.run.status !== 'failed') {
@@ -117,49 +120,54 @@ function SimpleFINSettings() {
     })
   }
 
-  // A reconnect can point at a different bridge account set, and the access
-  // url is deliberately not part of the query key, so the cached list has to
-  // be dropped explicitly.
-  const onConnected = (url: string) => {
-    setAccessUrl(url)
+  // The saved source reaches the credential through the sources cache, and its
+  // new ciphertext is a new binding, so the list is asked again under it. The
+  // older lists are removed, not invalidated: a refetch now would still run
+  // with the old URL. The local key is read again because the form may have
+  // just stored a new one.
+  const onConnected = (saved: ImportSourceDto) => {
     setReconnecting(false)
-    setUserReconnect(false)
+    setFormHeld(false)
     // the source may have gone elsewhere (another tab); a new one starts from its own default
     setStartDate('')
     setEditingDate(false)
-    if (source) {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.importExternalAccounts(source.id) })
-    }
+    queryClient.removeQueries({ queryKey: ['importExternalAccounts', saved.id] })
     refreshKey()
   }
 
   const body = () => {
+    if (keyState.status === 'error') {
+      return <ErrorRow message={apiErrorMessage(remoteKey.error)} retry={retryKey} />
+    }
     if (sourcesPending || keyState.status === 'loading') {
       if (unavailableOffline) {
         return <OfflineUnavailable />
       }
       return <p className="text-sm text-muted-foreground">{t('common.app.modal.loading.data_loading')}</p>
     }
-    if (!source || reconnecting) {
+    // a credential this key cannot decrypt, or no key at all, forces a reconnect with nothing to go back to
+    if (!source || reconnecting || forcedReconnect) {
       return (
-        <SimpleFINConnect
-          keyState={keyState} reconnect={reconnecting} onConnected={onConnected}
-          onCancel={source && userReconnect ? () => { setReconnecting(false); setUserReconnect(false) } : undefined}
+        <PullSourceConnect
+          descriptor={descriptor} keyState={keyState} reconnect={Boolean(source)} onConnected={onConnected} onHold={setFormHeld}
+          onCancel={source && reconnecting && !forcedReconnect ? () => {
+            setReconnecting(false)
+            setFormHeld(false)
+          } : undefined}
+          onDisconnect={source && forcedReconnect ? () => setDisconnectOpen(true) : undefined}
+          disconnecting={disconnect.isPending}
         />
       )
     }
     if (keyState.status === 'locked') {
-      return <SimpleFINUnlock wrapped={keyState.wrapped} stale={keyState.stale} onUnlocked={refreshKey} onReconnect={() => { setReconnecting(true); setUserReconnect(true) }} />
-    }
-    if (keyState.status === 'none') {
-      // a source exists but its key was deleted server-side (never happens through the UI); reconnect
-      return <SimpleFINConnect keyState={keyState} reconnect onConnected={onConnected} />
+      return <PullSourceUnlock descriptor={descriptor} wrapped={keyState.wrapped} stale={keyState.stale} onUnlocked={refreshKey} onReconnect={() => setReconnecting(true)} />
     }
     return (
       <>
         <div className="rounded-lg bg-econumo-card px-4 py-3 text-sm">
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border pb-3">
-            <h2 className="font-medium">{source.name}</h2>
+            {/* a bridge goes by the name its operator gives it now; a SimpleFIN source keeps its own */}
+            <h2 className="font-medium">{isBridgeProvider(descriptor.provider) ? name : source.name}</h2>
             <span className="text-xs text-muted-foreground">
               {source.lastSyncedAt ? t('imports.simplefin.sync.last_synced', { date: formatDateTime(parseDateTime(source.lastSyncedAt)) }) : t('imports.simplefin.sync.never')}
             </span>
@@ -188,10 +196,10 @@ function SimpleFINSettings() {
             </Button>
           </div>
         </div>
-        {lastRun ? <ImportRunSummary run={lastRun} accountName={accountName} to={RouterPage.SETTINGS_SIMPLEFIN_RUN.replace(':id', lastRun.id)} /> : null}
+        {lastRun ? <ImportRunSummary run={lastRun} sourceName={name} accountName={accountName} to={descriptor.run(lastRun.id)} /> : null}
         {lastRun ? (
           <Link
-            to={RouterPage.SETTINGS_SIMPLEFIN_HISTORY}
+            to={descriptor.history}
             className="flex items-center justify-between gap-2 rounded-lg bg-econumo-card px-4 py-3 text-sm hover:bg-econumo-hover"
           >
             <span>{t('imports.runs.history_link')}</span>
@@ -199,49 +207,49 @@ function SimpleFINSettings() {
           </Link>
         ) : null}
         {external.isError ? <p role="alert" className="px-1 text-sm text-destructive">{apiErrorMessage(external.error)}</p> : null}
-        <ImportCards source={source} cards={cards} variant="account" />
+        <ImportCards source={source} cards={cards} variant="account" providerName={name} />
         <div className="flex flex-wrap justify-center gap-2 pt-4">
-          <Button type="button" variant="ghost" disabled={!online || disconnect.isPending} onClick={() => { setReconnecting(true); setUserReconnect(true) }}>{t('imports.simplefin.unlock.reconnect')}</Button>
+          <Button type="button" variant="ghost" disabled={!online || disconnect.isPending} onClick={() => setReconnecting(true)}>{t('imports.simplefin.unlock.reconnect')}</Button>
           <Button type="button" variant="ghost" className="text-destructive hover:text-destructive" disabled={!online || sync.isPending || disconnect.isPending} onClick={() => setDisconnectOpen(true)}>
-            {t('imports.simplefin.disconnect_full')}
+            {t('imports.simplefin.disconnect_full', { name })}
           </Button>
         </div>
-        <p className="px-1 pt-2 text-center text-xs text-muted-foreground">{t('imports.simplefin.disclaimer')}</p>
-        <ConfirmDialog
-          open={disconnectOpen}
-          onClose={() => setDisconnectOpen(false)}
-          onConfirm={() => {
-            if (disconnect.isPending) {
-              return
-            }
-            setDisconnectOpen(false)
-            disconnect.mutate(source.id, {
-              onSuccess: () => {
-                setAccessUrl(null)
-                setStartDate('')
-                setEditingDate(false)
-                setReconnecting(false)
-                setUserReconnect(false)
-              },
-              onError: (err) => toast.error(apiErrorMessage(err)),
-            })
-          }}
-          title={t('imports.simplefin.disconnect_modal.title')}
-          question={t('imports.simplefin.disconnect_modal.question')}
-          confirmLabel={t('imports.simplefin.disconnect')}
-          confirmDisabled={disconnect.isPending}
-          cancelLabel={t('common.button.cancel.label')}
-          destructive
-        />
+        <p className="px-1 pt-2 text-center text-xs text-muted-foreground">{t('imports.simplefin.disclaimer', { name })}</p>
       </>
     )
   }
 
   return (
-    <SettingsShell title={t('imports.simplefin.title')} backTo={RouterPage.SETTINGS}>
+    <SettingsShell title={t('imports.simplefin.title', { name })} backTo={RouterPage.SETTINGS}>
       <div className="mx-auto flex w-full max-w-xl flex-col gap-2">
+        {notice}
         {body()}
       </div>
+      <ConfirmDialog
+        open={disconnectOpen && source !== null}
+        onClose={() => setDisconnectOpen(false)}
+        onConfirm={() => {
+          if (disconnect.isPending || !source) {
+            return
+          }
+          setDisconnectOpen(false)
+          disconnect.mutate(source.id, {
+            onSuccess: () => {
+              setStartDate('')
+              setEditingDate(false)
+              setReconnecting(false)
+              setFormHeld(false)
+            },
+            onError: (err) => toast.error(apiErrorMessage(err)),
+          })
+        }}
+        title={t('imports.simplefin.disconnect_modal.title', { name })}
+        question={t('imports.simplefin.disconnect_modal.question', { name })}
+        confirmLabel={t('imports.simplefin.disconnect')}
+        confirmDisabled={disconnect.isPending}
+        cancelLabel={t('common.button.cancel.label')}
+        destructive
+      />
     </SettingsShell>
   )
 }

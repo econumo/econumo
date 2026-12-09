@@ -435,6 +435,7 @@ func classifyAISetup(t *testing.T) (*harness, *fileAI, fakeFacts) {
 
 func (h *harness) withClassifyLimiter(l imports.AttemptLimiter, f *fileAI, facts fakeFacts) {
 	h.svc = imports.NewService(h.repo, h.accounts, h.conv, h.txns, h.txns, h.entities, l, h.db.TX, clock{now}, imports.DefaultMatcherConfig())
+	registerParsers(h.svc)
 	h.svc.SetSuggester(f, facts)
 	h.svc.SetDecider(f)
 }

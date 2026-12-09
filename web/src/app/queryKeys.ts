@@ -35,8 +35,11 @@ export const queryKeys = {
   importRun: (id: string) => ['importRun', id] as const,
   importSourceHistory: (sourceId: string) => ['importSourceHistory', sourceId] as const,
   importCredentialKey: ['importCredentialKey'] as const,
-  importExternalAccounts: (sourceId: string) => ['importExternalAccounts', sourceId] as const,
+  // binding: what the access URL was decrypted from, so a list asked with an older credential
+  // lands under a key nobody reads
+  importExternalAccounts: (sourceId: string, binding: string) => ['importExternalAccounts', sourceId, binding] as const,
   importLocalKey: ['importLocalKey'] as const,
+  importBridges: (apiBase: string) => ['importBridges', apiBase] as const,
   notificationSettings: ['notificationSettings'] as const,
   notifications: ['notifications'] as const,
 }

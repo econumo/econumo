@@ -13,7 +13,12 @@ type Repository interface {
 	GetSource(ctx context.Context, id vo.Id) (*model.ImportSource, error)
 	GetSourceByUserProvider(ctx context.Context, userID vo.Id, provider string) (*model.ImportSource, error)
 	ListSourcesByUser(ctx context.Context, userID vo.Id) ([]model.ImportSource, error)
-	UpdateSource(ctx context.Context, s *model.ImportSource) error
+	// MarkSourceSynced writes last_synced_at and updated_at, TouchSource
+	// updated_at alone, ReconnectSource the name and credential: each leaves
+	// the others' columns to a concurrent writer.
+	MarkSourceSynced(ctx context.Context, id vo.Id, at time.Time) error
+	TouchSource(ctx context.Context, id vo.Id, at time.Time) error
+	ReconnectSource(ctx context.Context, id vo.Id, name, credentialCiphertext string, at time.Time) error
 	DeleteSource(ctx context.Context, id vo.Id) error
 
 	// UpsertCredentialKey/GetCredentialKey/DeleteCredentialKey manage the

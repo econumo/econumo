@@ -280,10 +280,19 @@ export type Metric = (typeof METRICS)[keyof typeof METRICS]
 
 const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi
 
-// Route with UUID segments templated to ":id": no instance data may ride
-// along on an analytics event.
+// A bridge's route segment is the id of a name the operator chose.
+const BRIDGE_ROUTE_RE = /^\/settings\/bridges\/[^/]+/
+
+// Route with UUID segments templated to ":id" and a bridge's segment to
+// ":bridge": no instance data may ride along on an analytics event.
 export function scrubbedPage(pathname: string): string {
-  return pathname.substring(1).replace(UUID_RE, ':id')
+  return pathname.replace(BRIDGE_ROUTE_RE, '/settings/bridges/:bridge').substring(1).replace(UUID_RE, ':id')
+}
+
+// The SDK dedupes page views on this argument, so it stays the raw path (two
+// accounts are two views) except where the path itself names a bridge.
+export function pageViewPath(pathname: string): string {
+  return BRIDGE_ROUTE_RE.test(pathname) ? `/${scrubbedPage(pathname)}` : pathname
 }
 
 // Collector names: the app-prefixed camelCase becomes snake_case,
@@ -406,7 +415,7 @@ export function trackEvent(metric: Metric, eventData: Record<string, unknown> = 
     // A real view, not a product event, so it lands in the views dashboards.
     // No $referrer: a self-hosted instance's own domain would be stored as a
     // referral source, since it never matches the synthetic $host.
-    capturePageView(pathname, { $path, $referrer: null })
+    capturePageView(pageViewPath(pathname), { $path, $referrer: null })
     return
   }
   capture(analyticsEventName(metric), { ...eventData, $path })

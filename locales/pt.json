@@ -1017,10 +1017,11 @@
   },
   "imports": {
     "badge": "Importada",
+    "bridge_list_failed": "Não foi possível atualizar a lista de ligações bancárias.",
     "data_page": {
       "menu_item": "Importar e exportar",
       "header": "Importar e exportar",
-      "sync_all": "Sincronizar o SimpleFIN",
+      "sync_all": "Sincronizar o {name}",
       "history": "Histórico de importações",
       "sync_all_done": "{imported} importadas, {matched} correspondidas, {failed} falhadas"
     },
@@ -1129,29 +1130,32 @@
       }
     },
     "simplefin": {
-      "menu_item": "SimpleFIN",
-      "title": "SimpleFIN",
-      "intro": "Configure a sincronização através do SimpleFIN Bridge. As suas credenciais do SimpleFIN são cifradas neste dispositivo com uma frase-passe que só você conhece; o servidor guarda-as cifradas.",
-      "disclaimer": "O Econumo não está associado ao SimpleFIN. O SimpleFIN Bridge é um serviço de terceiros com os seus próprios termos; utiliza-o por sua conta e risco.",
-      "insecure": "O SimpleFIN requer que o Econumo seja aberto por https (ou em localhost): o navegador só cifra as suas credenciais do SimpleFIN numa página segura. Peça ao seu administrador para disponibilizar o Econumo por https.",
+      "menu_item": "{name}",
+      "title": "{name}",
+      "intro": "Configure a sincronização através do {name} Bridge. As suas credenciais do {name} são cifradas neste dispositivo com uma frase-passe que só você conhece; o servidor guarda-as cifradas.",
+      "disclaimer": "O Econumo não está associado ao {name}. O {name} Bridge é um serviço de terceiros com os seus próprios termos; utiliza-o por sua conta e risco.",
+      "insecure": "O {name} requer que o Econumo seja aberto por https (ou em localhost): o navegador só cifra as suas credenciais do {name} numa página segura. Peça ao seu administrador para disponibilizar o Econumo por https.",
       "disconnect": "Desligar",
-      "disconnect_full": "Desligar o SimpleFIN",
+      "disconnect_full": "Desligar o {name}",
       "disconnect_modal": {
-        "title": "Desligar o SimpleFIN?",
-        "question": "A ligação ao SimpleFIN será removida do Econumo. As transações já importadas serão mantidas."
+        "title": "Desligar o {name}?",
+        "question": "As associações de contas, o histórico de importações e os itens por rever de {name} serão removidos. As transações que já estão no Econumo mantêm-se, mas perdem os detalhes de importação."
       },
       "connect": {
-        "reconnect_intro": "Cole um novo token de configuração do SimpleFIN Bridge. A ligação anterior será substituída; as suas associações de contas são mantidas.",
+        "reconnect_intro": "Cole um novo token de configuração do {name} Bridge. A ligação anterior será substituída; as suas associações de contas são mantidas.",
         "token_label": "Token de configuração",
         "token_placeholder": "aHR0cHM6Ly9…",
         "token_help": "{bridge} → Nova ligação → copie o token de configuração. Um token só pode ser usado uma vez.",
+        "token_help_bridge": "Cole o token definido para o {name}. Se for outra pessoa a geri-lo, peça-lhe o token.",
         "forgot_passphrase": "Esqueci a minha frase-passe, definir uma nova",
+        "forgot_passphrase_note": "Isto define uma nova frase-passe para todas as suas ligações bancárias. As outras terão de ser ligadas novamente.",
         "passphrase_new": "Frase-passe",
         "passphrase_existing": "A sua frase-passe",
         "passphrase_confirm": "Repita a frase-passe",
         "passphrase_help": "Pelo menos 8 caracteres. Não recuperável: ninguém, nem nós, a pode restaurar.",
         "submit": "Ligar",
         "submit_reconnect": "Ligar novamente",
+        "submit_reset": "Definir uma nova frase-passe e ligar",
         "errors": {
           "token_required": "Cole primeiro o token de configuração.",
           "passphrase_short": "A frase-passe deve ter pelo menos 8 caracteres.",
@@ -1159,17 +1163,17 @@
         }
       },
       "unlock": {
-        "intro": "Introduza a sua frase-passe para usar o SimpleFIN neste dispositivo.",
+        "intro": "Introduza a sua frase-passe para usar o {name} neste dispositivo.",
         "passphrase": "Frase-passe",
         "submit": "Desbloquear",
         "reconnect": "Ligar novamente",
         "wrong_passphrase": "Frase-passe incorreta.",
         "forgot_help": "Esqueceu-se? Volte a ligar-se com um novo token de configuração e uma nova frase-passe.",
-        "stale_intro": "A sua frase-passe foi alterada noutro dispositivo. Introduza a nova frase-passe para continuar a usar o SimpleFIN aqui."
+        "stale_intro": "A sua frase-passe foi alterada noutro dispositivo. Introduza a nova frase-passe para continuar a usar o {name} aqui."
       },
       "accounts": {
         "header": "Contas",
-        "empty": "O SimpleFIN ainda não reportou nenhuma conta.",
+        "empty": "O {name} ainda não reportou nenhuma conta.",
         "needs_mapping": "Sem associação",
         "state": {
           "ignored": "Ignorada"
@@ -1206,11 +1210,16 @@
     "runs": {
       "header": "Histórico de importações",
       "detail_header": "Importação",
+      "not_found": "Esta importação já não existe.",
+      "back_to_source": "Voltar a {name}",
       "history_link": "Histórico de importações",
       "empty": "Ainda não há importações.",
       "load_more": "Mostrar mais",
       "rows_header": "Transações",
       "rows_empty": "Esta importação não afetou nenhuma transação.",
+      "failed_no_reason": "A sincronização não foi concluída.",
+      "failed_unreachable": "Não foi possível contactar o {name} durante esta sincronização.",
+      "failed_rejected": "O {name} recusou a ligação guardada durante esta sincronização.",
       "status": {
         "running": "Em curso",
         "completed": "Concluído",
@@ -1227,8 +1236,10 @@
     },
     "queue": {
       "card_amount": "Valor do cartão: {amount}",
+      "account_amount": "Valor do banco: {amount}",
       "reason": {
         "unmapped": "Cartão sem associação",
+        "unmapped_account": "Conta sem associação",
         "account_deleted": "Conta eliminada",
         "no_access": "Sem acesso à conta",
         "no_rate": "Sem taxa de câmbio para {currency}"
@@ -3165,10 +3176,11 @@
       "link_not_skipped": "Este evento não está ignorado.",
       "event_not_failed": "Este evento não falhou.",
       "link_not_deleted": "Esta transação não foi eliminada.",
-      "setup_token_rejected": "O SimpleFIN rejeitou este token de configuração. Pode já ter sido usado; crie um novo no SimpleFIN Bridge.",
-      "provider_unavailable": "Não foi possível contactar o SimpleFIN. Tente novamente dentro de alguns minutos.",
+      "setup_token_rejected": "O {name} rejeitou este token de configuração. Pode já ter sido usado; crie um novo no {name} Bridge.",
+      "bridge_token_rejected": "O {name} não aceitou este token. Verifique se copiou o token atual do {name}.",
+      "provider_unavailable": "Não foi possível contactar o {name}. Tente novamente dentro de alguns minutos.",
       "sync_range_invalid": "O intervalo de datas é inválido: o início não pode ser posterior ao fim, e o intervalo não pode exceder 400 dias.",
-      "access_url_invalid": "A ligação ao SimpleFIN guardada não é válida. Volte a ligar o SimpleFIN com um novo token de configuração.",
+      "access_url_invalid": "A ligação ao {name} guardada não é válida. Volte a ligar o {name} com um novo token de configuração.",
       "rule_skip_not_applicable": "Uma regra de ignorar não pode ser aplicada a transações existentes"
     },
     "label": {

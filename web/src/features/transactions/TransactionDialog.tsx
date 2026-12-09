@@ -632,8 +632,11 @@ export function TransactionForm({ params, onDone, draft }: { params: OpenTransac
         </div>
         {errors.amount ? <p className="pb-1 text-sm text-destructive">{errors.amount}</p> : null}
         {params.importQueued ? (
-          <p className="pb-1 text-sm text-muted-foreground">
-            {t('imports.queue.card_amount', { amount: money.exact(params.importQueued.amount, codeCurrency(params.importQueued.currency), { extraDigits: true }) })}
+          <p className="break-words pb-1 text-sm text-muted-foreground">
+            {params.importQueued.origin ? `${params.importQueued.origin} · ` : ''}
+            {t(params.importQueued.pull ? 'imports.queue.account_amount' : 'imports.queue.card_amount', {
+              amount: money.exact(params.importQueued.amount, codeCurrency(params.importQueued.currency), { extraDigits: true }),
+            })}
           </p>
         ) : null}
       </div>

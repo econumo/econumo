@@ -11,35 +11,47 @@ import (
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
-// ClaimSetupToken exchanges a one-time SimpleFIN setup token for the access
-// URL and hands it straight back: the browser encrypts it, the server never
-// keeps it.
+// ClaimSetupToken exchanges a one-time setup token with a pull provider
+// (SimpleFIN or a bridge) for the access URL and hands it straight back: the
+// browser encrypts it, the server never keeps it.
 func (s *Service) ClaimSetupToken(ctx context.Context, userID vo.Id, req model.ClaimSetupTokenRequest) (*model.ClaimSetupTokenResult, error) {
 	if err := s.countAttempt(ctx, RateScopeClaimSetupToken, userID); err != nil {
 		return nil, err
 	}
-	c, ok := s.claimer(model.ImportProviderSimpleFIN)
-	if !ok {
+	provider := req.Provider
+	if provider == "" {
+		provider = model.ImportProviderSimpleFIN
+	}
+	c, ok := s.claimer(provider)
+	if model.ImportProviderIsPush(provider) || !ok || !s.providerEnabled(provider) {
 		return nil, &errs.ValidationError{Msg: "Provider is not supported", MsgCode: errs.CodeImportProviderUnsupported}
 	}
 	accessURL, err := c.ClaimSetupToken(ctx, strings.TrimSpace(req.SetupToken))
 	if err != nil {
-		return nil, mapProviderErr(err)
+		return nil, s.mapProviderErr(err, provider)
 	}
 	return &model.ClaimSetupTokenResult{AccessUrl: accessURL}, nil
 }
 
-// mapProviderErr turns the provider sentinels into coded edge errors. Any
-// other error is passed through unchanged (500 at the edge) — it never
-// carries the credential because the client never formats it into an error.
-func mapProviderErr(err error) error {
+// mapProviderErr turns the provider sentinels into coded edge errors whose
+// message names the provider. Any other error is passed through unchanged
+// (500 at the edge) — it never carries the credential because the client
+// never formats it into an error.
+func (s *Service) mapProviderErr(err error, provider string) error {
+	params := map[string]any{"name": s.providerName(provider)}
 	switch {
 	case errors.Is(err, ErrSetupTokenRejected):
-		return &errs.AccessDeniedError{Msg: "Setup token rejected", Code: errs.CodeImportSetupTokenRejected}
+		// A bridge's token is set by whoever runs the bridge and is not
+		// one-use, so SimpleFIN's "used already, create a new one" is wrong there.
+		code := errs.CodeImportSetupTokenRejected
+		if _, bridge := model.ImportBridgeProviderID(provider); bridge {
+			code = errs.CodeImportBridgeTokenRejected
+		}
+		return &errs.AccessDeniedError{Msg: "Setup token rejected", Code: code, Params: params}
 	case errors.Is(err, ErrCredentialInvalid):
-		return &errs.ValidationError{Msg: "Access URL is invalid", MsgCode: errs.CodeImportAccessUrlInvalid}
+		return &errs.ValidationError{Msg: "Access URL is invalid", MsgCode: errs.CodeImportAccessUrlInvalid, MsgParams: params}
 	case errors.Is(err, ErrProviderUnavailable):
-		return &errs.ValidationError{Msg: "Provider unavailable", MsgCode: errs.CodeImportProviderUnavailable}
+		return &errs.ValidationError{Msg: "Provider unavailable", MsgCode: errs.CodeImportProviderUnavailable, MsgParams: params}
 	}
 	return err
 }
@@ -78,7 +90,7 @@ func (s *Service) pullSource(ctx context.Context, userID vo.Id, rawID string) (*
 		return nil, nil, err
 	}
 	p, ok := s.provider(src.Provider)
-	if model.ImportProviderIsPush(src.Provider) || !ok {
+	if model.ImportProviderIsPush(src.Provider) || !ok || !s.providerEnabled(src.Provider) {
 		return nil, nil, &errs.ValidationError{Msg: "Provider is not supported", MsgCode: errs.CodeImportProviderUnsupported}
 	}
 	return src, p, nil
@@ -91,7 +103,7 @@ func (s *Service) ListExternalAccounts(ctx context.Context, userID vo.Id, req mo
 	}
 	accounts, err := p.ListAccounts(ctx, Credential{AccessURL: req.AccessUrl})
 	if err != nil {
-		return nil, mapProviderErr(err)
+		return nil, s.mapProviderErr(err, src.Provider)
 	}
 	items, err := s.externalAccountResults(ctx, src, accounts)
 	if err != nil {

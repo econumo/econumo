@@ -957,7 +957,7 @@ it('a queued import posts import-queued-event with the link id and the edited tr
   // the currency-match check below does not race the accounts fetch
   queryClient.setQueryData(queryKeys.accounts, fixtureAccounts)
   useUiStore.getState().openTransactionModal({
-    importQueued: { linkId: 'l1', type: 'expense', accountId: 'a1', amount: '12.5', currency: 'USD', payee: 'Blue Bottle', date: '2026-08-20 10:42:03' },
+    importQueued: { linkId: 'l1', type: 'expense', accountId: 'a1', amount: '12.5', currency: 'USD', payee: 'Blue Bottle', date: '2026-08-20 10:42:03', pull: false },
   })
 
   await screen.findByRole('heading', { name: 'Add transaction' })
@@ -985,7 +985,7 @@ it('a queued import in a foreign currency opens with an empty amount and shows t
   const queryClient = renderDialog('/')
   queryClient.setQueryData(queryKeys.accounts, fixtureAccounts)
   useUiStore.getState().openTransactionModal({
-    importQueued: { linkId: 'l1', type: 'expense', accountId: 'a1', amount: '12.5', currency: 'EUR', payee: 'Blue Bottle', date: '2026-08-20 10:42:03' },
+    importQueued: { linkId: 'l1', type: 'expense', accountId: 'a1', amount: '12.5', currency: 'EUR', payee: 'Blue Bottle', date: '2026-08-20 10:42:03', pull: false },
   })
 
   await screen.findByRole('heading', { name: 'Add transaction' })
@@ -994,6 +994,22 @@ it('a queued import in a foreign currency opens with an empty amount and shows t
   expect(screen.getByText('Card amount: EUR 12.5')).toBeInTheDocument()
   await user.type(screen.getByLabelText('Amount'), '11')
   expect(screen.getByLabelText('Amount')).toHaveValue('11')
+})
+
+it('a queued pull row shows "Bank amount" and a wallet row "Card amount"', async () => {
+  const queryClient = renderDialog('/')
+  queryClient.setQueryData(queryKeys.accounts, fixtureAccounts)
+  useUiStore.getState().openTransactionModal({
+    importQueued: { linkId: 'l1', type: 'expense', accountId: 'a1', amount: '12.5', currency: 'EUR', payee: 'Blue Bottle', date: '2026-08-20 10:42:03', pull: true, origin: 'Example Two · Savings' },
+  })
+  await screen.findByRole('heading', { name: 'Add transaction' })
+  const line = screen.getByText('Example Two · Savings · Bank amount: EUR 12.5')
+  // wraps on a phone rather than cutting off where the row came from
+  expect(line).toHaveClass('break-words')
+  for (let el: HTMLElement | null = line; el; el = el.parentElement) {
+    expect(el.className).not.toMatch(/\btruncate\b|whitespace-nowrap/)
+  }
+  expect(screen.queryByText(/Card amount/)).toBeNull()
 })
 
 it('an edit that only queued does not prompt for a rule: the server has not taken it yet', async () => {
@@ -1353,7 +1369,7 @@ describe('unfinished new transaction', () => {
     const before = localStorage.getItem(draftKey)
 
     useUiStore.getState().openTransactionModal({
-      importQueued: { linkId: 'l1', accountId: 'a1', amount: '5.00', currency: 'USD', type: 'expense', payee: 'Shop', date: '2026-07-03 10:00:00' },
+      importQueued: { linkId: 'l1', accountId: 'a1', amount: '5.00', currency: 'USD', type: 'expense', payee: 'Shop', date: '2026-07-03 10:00:00', pull: false },
     })
     await screen.findByRole('heading', { name: 'Add transaction' })
     expect(offer()).not.toBeInTheDocument()

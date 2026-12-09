@@ -176,18 +176,41 @@ function isLongReport(key: readonly unknown[], data: unknown): boolean {
   return !Array.isArray(months) || months.length > PERSISTED_REPORT_MONTHS
 }
 
+// The bridge list names Settings' bridge rows and each bridge page's title, so a list that
+// failed to refresh is kept as the list it held: otherwise a reload during an outage would show
+// the error row alone. It is stored as a stale success, never with its error, which carries the
+// request's headers (the session token among them).
+function isHeldBridgeList(query: { queryKey: readonly unknown[]; state: { status: string; data?: unknown } }): boolean {
+  return query.queryKey[0] === queryKeys.importBridges('')[0] && query.state.status === 'error' && query.state.data !== undefined
+}
+
+function withHeldBridgeList(inner: Persister): Persister {
+  return {
+    ...inner,
+    persistClient: (client) => inner.persistClient({
+      ...client,
+      clientState: {
+        ...client.clientState,
+        queries: client.clientState.queries.map((q) => (isHeldBridgeList(q)
+          ? { ...q, state: { ...q.state, status: 'success', error: null, fetchFailureCount: 0, fetchFailureReason: null } }
+          : q)),
+      },
+    }),
+  }
+}
+
 // throttleTime: tests pass 0 — the persister's 1 s default equals waitFor's
 // default timeout, so asserting on the written snapshot would race it.
 export function createPersistOptions({ throttleTime = 1000 }: { throttleTime?: number } = {}) {
   // a build may change response shapes; never restore across builds
   const buster = storeBuster()
   return {
-    persister: withTransactionRestore(
+    persister: withHeldBridgeList(withTransactionRestore(
       createSyncStoragePersister({ storage: window.localStorage, key: QUERY_CACHE_KEY, throttleTime }),
       CACHE_MAX_AGE_MS,
       buster,
       throttleTime,
-    ),
+    )),
     maxAge: CACHE_MAX_AGE_MS,
     buster,
     dehydrateOptions: {
@@ -203,7 +226,7 @@ export function createPersistOptions({ throttleTime = 1000 }: { throttleTime?: n
         query.queryKey[0] !== queryKeys.billingAccess[0] &&
         // read before any session; whether a profile has a password must be current
         query.queryKey[0] !== queryKeys.desktopProfiles[0] &&
-        query.state.status === 'success' &&
+        (query.state.status === 'success' || isHeldBridgeList(query)) &&
         !isLongReport(query.queryKey, query.state.data),
       // A paused login carries the password, and a restored mutation has no
       // function to resume with anyway.

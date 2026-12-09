@@ -1,31 +1,40 @@
 import { Link } from 'react-router'
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import type { ImportSourceDto } from '@/api/dto/imports'
 import { RouterPage } from '@/app/router-pages'
+import { descriptorFor, isPullProvider, sourceDisplayName } from '@/features/imports/providers'
+import { runErrorMessage } from '@/features/imports/runErrors'
+import { useBridges } from '@/features/imports/useBridges'
 import { formatDateTime, parseDateTime } from '@/lib/datetime'
 
-function runErrorText(s: ImportSourceDto): string {
-  if (!s.lastRunError) return ''
-  if (!s.lastRunErrorAccountId) return s.lastRunError
+function runErrorText(t: TFunction, s: ImportSourceDto, providerName: string): string {
+  if (!s.lastRunError) return s.lastRunStatus === 'failed' ? t('imports.runs.failed_no_reason') : ''
+  const message = runErrorMessage(t, { message: s.lastRunError, code: s.lastRunErrorCode }, providerName)
+  if (!s.lastRunErrorAccountId) return message
   const card = s.cards.find((c) => c.externalAccountId.toLowerCase() === s.lastRunErrorAccountId.toLowerCase())
-  return `${card?.externalName || s.lastRunErrorAccountId}: ${s.lastRunError}`
+  return `${card?.externalName || s.lastRunErrorAccountId}: ${message}`
 }
 
 export function SyncProblemsSection({ sources }: { sources: ImportSourceDto[] }) {
   const { t } = useTranslation()
+  const { bridges } = useBridges()
   return (
     <div className="flex flex-col gap-2">
-      {sources.map((s) => (
-        <Link
-          key={s.id}
-          to={s.provider === 'simplefin' ? RouterPage.SETTINGS_SIMPLEFIN : RouterPage.SETTINGS_APPLE_WALLET}
-          className="flex flex-col gap-1 rounded-lg bg-econumo-card px-4 py-3 text-sm hover:bg-econumo-hover"
-        >
-          <span className="font-medium">{t(s.lastRunStatus === 'partial' ? 'inbox.sync.partial' : 'inbox.sync.failed', { source: s.name })}</span>
-          {s.lastRunAt ? <span className="text-xs text-muted-foreground">{t('inbox.sync.when', { date: formatDateTime(parseDateTime(s.lastRunAt)) })}</span> : null}
-          {s.lastRunError ? <span className="text-xs text-destructive">{runErrorText(s)}</span> : null}
-        </Link>
-      ))}
+      {sources.map((s) => {
+        const descriptor = isPullProvider(s.provider) ? descriptorFor(s.provider, bridges) : null
+        return (
+          <Link
+            key={s.id}
+            to={descriptor?.page ?? RouterPage.SETTINGS}
+            className="flex flex-col gap-1 rounded-lg bg-econumo-card px-4 py-3 text-sm hover:bg-econumo-hover"
+          >
+            <span className="font-medium">{t(s.lastRunStatus === 'partial' ? 'inbox.sync.partial' : 'inbox.sync.failed', { source: sourceDisplayName(s, descriptor) })}</span>
+            {s.lastRunAt ? <span className="text-xs text-muted-foreground">{t('inbox.sync.when', { date: formatDateTime(parseDateTime(s.lastRunAt)) })}</span> : null}
+            {s.lastRunError || s.lastRunStatus === 'failed' ? <span className="text-xs text-destructive">{runErrorText(t, s, descriptor?.name ?? s.name)}</span> : null}
+          </Link>
+        )
+      })}
     </div>
   )
 }

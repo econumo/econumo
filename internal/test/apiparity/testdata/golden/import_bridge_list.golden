@@ -1,0 +1,15 @@
+== get-bridge-list GET /api/v1/import/get-bridge-list [owner] -> 200
+{"success":true,"message":"","data":{"items":[{"provider":"bridge:example","name":"Example"}]}}
+
+== get-bridge-list-readonly GET /api/v1/import/get-bridge-list [readonly] -> 200
+{"success":true,"message":"","data":{"items":[{"provider":"bridge:example","name":"Example"}]}}
+
+== err:get-bridge-list-no-token GET /api/v1/import/get-bridge-list [] -> 401
+{"success":false,"message":"Access token not found","code":0,"errors":{}}
+
+== err:get-bridge-list-ingest GET /api/v1/import/get-bridge-list [ingest] -> 401
+{"success":false,"message":"Invalid access token","code":0,"errors":{}}
+
+== err:get-bridge-list-read GET /api/v1/import/get-bridge-list [read] -> 401
+{"success":false,"message":"Invalid access token","code":0,"errors":{}}
+

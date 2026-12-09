@@ -1017,10 +1017,11 @@
   },
   "imports": {
     "badge": "Importiert",
+    "bridge_list_failed": "Die Liste der Bankverbindungen konnte nicht aktualisiert werden.",
     "data_page": {
       "menu_item": "Import & Export",
       "header": "Import & Export",
-      "sync_all": "SimpleFIN synchronisieren",
+      "sync_all": "{name} synchronisieren",
       "history": "Importverlauf",
       "sync_all_done": "{imported} importiert, {matched} abgeglichen, {failed} fehlgeschlagen"
     },
@@ -1129,29 +1130,32 @@
       }
     },
     "simplefin": {
-      "menu_item": "SimpleFIN",
-      "title": "SimpleFIN",
-      "intro": "Richten Sie die Synchronisierung über SimpleFIN Bridge ein. Ihre SimpleFIN-Zugangsdaten werden auf diesem Gerät mit einer Passphrase verschlüsselt, die nur Sie kennen; der Server speichert sie verschlüsselt.",
-      "disclaimer": "Econumo steht in keiner Verbindung zu SimpleFIN. SimpleFIN Bridge ist ein Dienst eines Drittanbieters mit eigenen Bedingungen; Sie nutzen ihn auf eigenes Risiko.",
-      "insecure": "SimpleFIN setzt voraus, dass Econumo über https (oder auf localhost) geöffnet wird: Der Browser verschlüsselt Ihre SimpleFIN-Zugangsdaten nur auf einer sicheren Seite. Bitten Sie Ihre Administration, Econumo über https bereitzustellen.",
+      "menu_item": "{name}",
+      "title": "{name}",
+      "intro": "Richten Sie die Synchronisierung über {name} Bridge ein. Ihre {name}-Zugangsdaten werden auf diesem Gerät mit einer Passphrase verschlüsselt, die nur Sie kennen; der Server speichert sie verschlüsselt.",
+      "disclaimer": "Econumo steht in keiner Verbindung zu {name}. {name} Bridge ist ein Dienst eines Drittanbieters mit eigenen Bedingungen; Sie nutzen ihn auf eigenes Risiko.",
+      "insecure": "{name} setzt voraus, dass Econumo über https (oder auf localhost) geöffnet wird: Der Browser verschlüsselt Ihre {name}-Zugangsdaten nur auf einer sicheren Seite. Bitten Sie Ihre Administration, Econumo über https bereitzustellen.",
       "disconnect": "Trennen",
-      "disconnect_full": "SimpleFIN trennen",
+      "disconnect_full": "{name} trennen",
       "disconnect_modal": {
-        "title": "SimpleFIN trennen?",
-        "question": "Die SimpleFIN-Verbindung wird aus Econumo entfernt. Bereits importierte Transaktionen bleiben erhalten."
+        "title": "{name} trennen?",
+        "question": "Kontozuordnungen, Importverlauf und zu prüfende Einträge von {name} werden entfernt. Transaktionen, die bereits in Econumo sind, bleiben erhalten, verlieren aber ihre Importdetails."
       },
       "connect": {
-        "reconnect_intro": "Fügen Sie ein neues Setup-Token von SimpleFIN Bridge ein. Die vorherige Verbindung wird ersetzt; Ihre Kontozuordnungen bleiben erhalten.",
+        "reconnect_intro": "Fügen Sie ein neues Setup-Token von {name} Bridge ein. Die vorherige Verbindung wird ersetzt; Ihre Kontozuordnungen bleiben erhalten.",
         "token_label": "Setup-Token",
         "token_placeholder": "aHR0cHM6Ly9…",
         "token_help": "{bridge} → Neue Verbindung → Setup-Token kopieren. Ein Token kann nur einmal verwendet werden.",
+        "token_help_bridge": "Fügen Sie das für {name} festgelegte Token ein. Wenn jemand anderes es betreibt, fragen Sie diese Person nach dem Token.",
         "forgot_passphrase": "Ich habe meine Passphrase vergessen, neue festlegen",
+        "forgot_passphrase_note": "Damit legen Sie eine neue Passphrase für alle Ihre Bankverbindungen fest. Die anderen müssen erneut verbunden werden.",
         "passphrase_new": "Passphrase",
         "passphrase_existing": "Ihre Passphrase",
         "passphrase_confirm": "Passphrase wiederholen",
         "passphrase_help": "Mindestens 8 Zeichen. Nicht wiederherstellbar: Niemand, auch wir nicht, kann sie wiederherstellen.",
         "submit": "Verbinden",
         "submit_reconnect": "Erneut verbinden",
+        "submit_reset": "Neue Passphrase festlegen und verbinden",
         "errors": {
           "token_required": "Fügen Sie zuerst das Setup-Token ein.",
           "passphrase_short": "Die Passphrase muss mindestens 8 Zeichen lang sein.",
@@ -1159,17 +1163,17 @@
         }
       },
       "unlock": {
-        "intro": "Geben Sie Ihre Passphrase ein, um SimpleFIN auf diesem Gerät zu nutzen.",
+        "intro": "Geben Sie Ihre Passphrase ein, um {name} auf diesem Gerät zu nutzen.",
         "passphrase": "Passphrase",
         "submit": "Entsperren",
         "reconnect": "Erneut verbinden",
         "wrong_passphrase": "Falsche Passphrase.",
         "forgot_help": "Vergessen? Verbinden Sie sich erneut mit einem neuen Setup-Token und einer neuen Passphrase.",
-        "stale_intro": "Ihre Passphrase wurde auf einem anderen Gerät geändert. Geben Sie die neue Passphrase ein, um SimpleFIN hier weiter zu nutzen."
+        "stale_intro": "Ihre Passphrase wurde auf einem anderen Gerät geändert. Geben Sie die neue Passphrase ein, um {name} hier weiter zu nutzen."
       },
       "accounts": {
         "header": "Konten",
-        "empty": "SimpleFIN hat noch keine Konten gemeldet.",
+        "empty": "{name} hat noch keine Konten gemeldet.",
         "needs_mapping": "Nicht zugeordnet",
         "state": {
           "ignored": "Ignoriert"
@@ -1206,11 +1210,16 @@
     "runs": {
       "header": "Importverlauf",
       "detail_header": "Importlauf",
+      "not_found": "Dieser Importlauf existiert nicht mehr.",
+      "back_to_source": "Zurück zu {name}",
       "history_link": "Importverlauf",
       "empty": "Noch keine Importe.",
       "load_more": "Mehr anzeigen",
       "rows_header": "Transaktionen",
       "rows_empty": "Dieser Lauf betraf keine Transaktionen.",
+      "failed_no_reason": "Die Synchronisierung wurde nicht abgeschlossen.",
+      "failed_unreachable": "{name} war während dieser Synchronisierung nicht erreichbar.",
+      "failed_rejected": "{name} hat die gespeicherte Verbindung während dieser Synchronisierung abgelehnt.",
       "status": {
         "running": "Läuft",
         "completed": "Abgeschlossen",
@@ -1227,8 +1236,10 @@
     },
     "queue": {
       "card_amount": "Kartenbetrag: {amount}",
+      "account_amount": "Bankbetrag: {amount}",
       "reason": {
         "unmapped": "Karte nicht zugeordnet",
+        "unmapped_account": "Konto nicht zugeordnet",
         "account_deleted": "Konto gelöscht",
         "no_access": "Kein Zugriff auf das Konto",
         "no_rate": "Kein Wechselkurs für {currency}"
@@ -3165,10 +3176,11 @@
       "link_not_skipped": "Dieses Ereignis ist nicht übersprungen.",
       "event_not_failed": "Dieses Ereignis ist nicht fehlgeschlagen.",
       "link_not_deleted": "Diese Transaktion wurde nicht gelöscht.",
-      "setup_token_rejected": "SimpleFIN hat dieses Setup-Token abgelehnt. Möglicherweise wurde es bereits verwendet; erstellen Sie ein neues in SimpleFIN Bridge.",
-      "provider_unavailable": "SimpleFIN ist nicht erreichbar. Versuchen Sie es in einigen Minuten erneut.",
+      "setup_token_rejected": "{name} hat dieses Setup-Token abgelehnt. Möglicherweise wurde es bereits verwendet; erstellen Sie ein neues in {name} Bridge.",
+      "bridge_token_rejected": "{name} hat dieses Token nicht akzeptiert. Prüfen Sie, ob Sie das aktuelle Token für {name} kopiert haben.",
+      "provider_unavailable": "{name} ist nicht erreichbar. Versuchen Sie es in einigen Minuten erneut.",
       "sync_range_invalid": "Der Zeitraum ist ungültig: Der Beginn darf nicht nach dem Ende liegen, und der Zeitraum darf 400 Tage nicht überschreiten.",
-      "access_url_invalid": "Die gespeicherte SimpleFIN-Verbindung ist ungültig. Verbinden Sie SimpleFIN mit einem neuen Setup-Token erneut.",
+      "access_url_invalid": "Die gespeicherte {name}-Verbindung ist ungültig. Verbinden Sie {name} mit einem neuen Setup-Token erneut.",
       "rule_skip_not_applicable": "Eine Ausschlussregel kann nicht auf vorhandene Transaktionen angewendet werden"
     },
     "label": {
