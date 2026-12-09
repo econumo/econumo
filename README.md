@@ -64,7 +64,7 @@ $ docker compose exec econumo /app/econumo user:create "Name" user@example.com p
 
 ### Connect a bank Econumo does not support
 
-Econumo syncs transactions through [SimpleFIN Bridge](https://beta-bridge.simplefin.org/).
+Econumo syncs transactions through [SimpleFIN Bridge](https://bridge.simplefin.org/).
 For a bank it does not cover, run a **bridge**: a small server of your own that
 reads the bank and answers in the SimpleFIN protocol. List your bridges in
 `.env`, and each one shows up in Settings next to SimpleFIN, with its own
