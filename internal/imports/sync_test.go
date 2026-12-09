@@ -440,6 +440,11 @@ func (r *closingWriteRepo) ReconnectSource(ctx context.Context, id vo.Id, name, 
 	return r.Repository.ReconnectSource(ctx, id, name, credentialCiphertext, at)
 }
 
+func (r *closingWriteRepo) InsertSource(ctx context.Context, s *model.ImportSource) error {
+	r.t.Errorf("Sync inserted a source")
+	return r.Repository.InsertSource(ctx, s)
+}
+
 func TestSync_ReconnectRightBeforeTheClosingWriteKeepsTheNewCredential(t *testing.T) {
 	h, p, _ := syncedBankHarness(t)
 	rec := &closingWriteRepo{Repository: h.repo, t: t}
