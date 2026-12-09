@@ -73,3 +73,32 @@ it('200 with an empty wrappedDataKey is no key', async () => {
   const { result } = renderHook(() => useImportKey(), { wrapper })
   await waitFor(() => expect(result.current.state.status).toBe('none'))
 })
+
+it('a restored "no key" whose refresh fails is an error, not "no key"', async () => {
+  serve(() => HttpResponse.json({ success: false, message: 'boom', code: 0 }, { status: 500 }))
+  const { client, wrapper } = makeWrapper()
+  client.setQueryData(queryKeys.importCredentialKey, null, { updatedAt: 1 })
+  const { result } = renderHook(() => useImportKey(), { wrapper })
+  await waitFor(() => expect(result.current.state.status).toBe('error'))
+  serve(() => HttpResponse.json({ success: true, message: '', data: wrapped }))
+  act(() => result.current.retry())
+  await waitFor(() => expect(result.current.state.status).toBe('locked'))
+})
+
+it('a restored "no key" with no answer after the retries is an error', async () => {
+  serve(() => HttpResponse.error())
+  const { client, wrapper } = makeWrapper()
+  client.setQueryData(queryKeys.importCredentialKey, null, { updatedAt: 1 })
+  const { result } = renderHook(() => useImportKey(), { wrapper })
+  await waitFor(() => expect(result.current.state.status).toBe('error'))
+  expect(requests).toBe(3)
+})
+
+it('a cached key whose refresh fails keeps working', async () => {
+  serve(() => HttpResponse.json({ success: false, message: 'boom', code: 0 }, { status: 500 }))
+  const { client, wrapper } = makeWrapper()
+  client.setQueryData(queryKeys.importCredentialKey, wrapped, { updatedAt: 1 })
+  const { result } = renderHook(() => useImportKey(), { wrapper })
+  await waitFor(() => expect(client.getQueryState(queryKeys.importCredentialKey)?.status).toBe('error'))
+  expect(result.current.state.status).toBe('locked')
+})

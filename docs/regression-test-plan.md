@@ -1923,7 +1923,10 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
 - [ ] Failed key read 📱: in a browser profile that never loaded the key (a private window),
       sign in with `get-credential-key` blocked in DevTools: Settings → SimpleFIN shows the
       error with a "Retry" button and no passphrase fields, never the "create a passphrase"
-      form; Retry after unblocking shows the usual form.
+      form; Retry after unblocking shows the usual form. The same holds in a profile that
+      last saw "no passphrase yet" (a second device, before the first one set it): with the
+      key request blocked, more than 10 minutes later, the page shows the error and "Retry",
+      not the "create a passphrase" form.
 - [ ] Connected page layout 📱: the sync card has the source name and last-synced time
       over a divider, then "Sync now" and, before the first sync, "From" with a calendar
       date picker (a sheet on a phone); after it, "Syncs transactions since <date>" (3 days

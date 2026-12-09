@@ -11,8 +11,9 @@ export type ImportKeyState =
   // form describes — the passphrase was reset on another device.
   | { status: 'locked'; wrapped: ImportCredentialKeyDto; stale: boolean }
   | { status: 'unlocked'; wrapped: ImportCredentialKeyDto }
-  // the key request failed and nothing is cached: never read as "no key", which would offer a
-  // new passphrase and replace a key the server holds
+  // the key request failed and no key is cached: never read as "no key", which would offer a
+  // new passphrase and replace a key the server holds. A cached "no key" counts as nothing:
+  // another device may have set one since.
   | { status: 'error' }
 
 // Server half: the passphrase-wrapped key (shared by every device). Local
@@ -33,7 +34,7 @@ export function useImportKey(): {
   const refresh = () => void queryClient.invalidateQueries({ queryKey: queryKeys.importLocalKey })
   const retry = () => void remote.refetch()
   const result = (state: ImportKeyState) => ({ state, refresh, retry, remote })
-  if (remote.isError && remote.data === undefined) {
+  if (remote.isError && !remote.data) {
     return result({ status: 'error' })
   }
   if (remote.isPending || local.isPending) {
