@@ -43,8 +43,9 @@ Everything else in this document is the designer's call unless marked otherwise.
   account mapping, sync, history, disconnect).
 - Several bridges work side by side, with and without SimpleFIN.
 - A bridge provider talks only to its configured address.
-- With the setting empty (the default, and the cloud) nothing a user can see or do changes:
-  the one new read answers an empty list and no bridge row appears.
+- With the setting empty (the default, and the cloud) no bridge row appears and the one new
+  read answers an empty list. SimpleFIN users see two changes, both fixes to its form: the
+  extra sentence on the "forgot passphrase" choice and a retry after a failed key read.
 
 ## Non-goals
 
@@ -57,15 +58,16 @@ Everything else in this document is the designer's call unless marked otherwise.
 - Changing SimpleFIN's own network rules or `ECONUMO_IMPORT_ALLOW_PRIVATE_HOSTS`.
 - Bridges in the packaged desktop app: its launcher clears every `ECONUMO_*` variable
   (`cmd/desktop/datadir.go`), so the setting never reaches it. Unchanged.
-- Guarding one user's two devices racing through first-time passphrase setup, and a page
-  switched to another (older) server mid-form. Both end in a connection that asks to be
-  reconnected; nothing leaks or is lost.
+- Guarding one user's two devices racing through first-time passphrase setup: one
+  connection ends up asking to be reconnected, as with SimpleFIN today.
+- Guarding a form against the app being switched to another server while it is open. A
+  server the user points the app at receives what they then submit, as with every form.
 
 ## Anti-goals
 
 - No bank-specific code, name or logo in this repository.
-- A bridge credential (its token, the access URL) never reaches a host other than that
-  bridge's configured address.
+- Econumo never sends what was entered for a bridge, or that bridge's access URL, to a host
+  other than that bridge's configured address.
 - Enabling bridges never switches on anything of a disabled SimpleFIN.
 - A bridge's name never appears in analytics.
 
@@ -129,8 +131,8 @@ The provider string stored in `import_sources.provider` and `import_runs.provide
 `bridge:<id>` (both columns are TEXT). Renaming a bridge therefore makes a new provider: the
 old connection is hidden and the user connects again. Putting the old name back brings the
 old connection back with its mappings and history. A name therefore stands for one feed:
-the guide tells operators to keep names stable and to pick a new name when an entry is
-pointed at a different bank, because a reconnect under the same name keeps the mappings and
+the guide tells operators to keep names stable and, when an entry is pointed at a different
+bank, to pick a name with a different id (`City Bank` and `City-Bank` share one), because a reconnect under the same name keeps the mappings and
 the already-seen ledger. Renaming without losing connections, and removing a bridge's
 connections for good, are CLI commands (below).
 
@@ -174,14 +176,15 @@ the service's check.
 Each bridge gets its own `simplefin.Client`, built with a new option carrying its origin:
 
 - **Scheme**: the bridge's own (`http` allowed when configured so).
-- **A bridge is a full SimpleFIN server** (Dmitry's rule): connecting exchanges a setup
-  token for an access URL through the claim request, exactly as with SimpleFIN, so any
-  SimpleFIN client can use a bridge and Econumo's claim code is the same for both.
-- **What the user pastes.** A standard setup token (Base64 of the claim URL) works. Because
-  Econumo already knows a bridge's address, the bridge's field also takes the bare token
-  the operator set in the bridge: a value that does not decode to a claim URL is claimed at
-  `<origin>/claim/<value>`. This is the one bridge-only convenience, and it follows from
-  the option that pins the origin.
+- **A bridge speaks SimpleFIN's exchange** (Dmitry's rule): connecting trades a setup token
+  for an access URL through the claim request, exactly as with SimpleFIN, so Econumo's
+  claim code is the same for both. A bridge implements the two SimpleFIN endpoints Econumo
+  uses (claim and accounts), not the whole SimpleFIN server specification.
+- **What the user pastes.** If the value decodes (Base64) to a URL, it is a standard setup
+  token: used when that URL is on the bridge's origin, rejected otherwise. Any other value
+  is the bare token the operator set in the bridge, claimed at `<origin>/claim/<value>`.
+  This is the one bridge-only convenience, and it follows from the option that pins the
+  origin.
 - **Origin check before any request**: the claim URL, the access URL the claim returns, and
   the access URL of every list and sync must be on the bridge's origin (as defined under
   Setting). The claim URL must carry no user, password or fragment; an access URL must
@@ -191,12 +194,13 @@ Each bridge gets its own `simplefin.Client`, built with a new option carrying it
   - A claim that answers an off-origin access URL: one POST went to the bridge, nothing goes
     to the returned host, and the error is `import.provider_unavailable` (as for any
     unusable claim answer today).
-- **Transport**: always the client's own, also when a test injects an `http.Client` (only
-  its `RoundTripper` is used, wrapped by the checks): no environment proxy; requests go to
-  the configured host and port by name, so DNS, the `Host` header and the TLS server name
-  are the operator's; no public-address check (the operator chose the address); default TLS
-  verification for `https`; redirects refused. Tests reach it through `httptest` servers
-  and a dial hook that records and redirects connections; no test replaces the transport.
+- **Transport**: a bridge instance always builds its own and takes no injected client: no
+  environment proxy; requests go to the configured host and port by name, so DNS, the
+  `Host` header and the TLS server name are the operator's; no public-address check (the
+  operator chose the address); default TLS verification for `https`; redirects refused.
+  Tests reach it through `httptest` servers and a dial hook that records and redirects
+  connections.
+
 The SimpleFIN client keeps today's behaviour, plus refusing redirects on an injected client.
 
 **One implementation.** `internal/imports/simplefin` stays the single protocol package:
@@ -217,7 +221,7 @@ credentials under that key, so losing or replacing it must never destroy anythin
   simply cannot be decrypted; the page of such a source already shows the reconnect form in
   that case, and that stays the one recovery path. Sync-all skips such sources.
 - **The "forgot passphrase" choice** gains one sentence (a new string): every bank
-  connection will need a new setup token.
+  connection will need to be connected again.
 - **What a page holds in memory is bound to what it was made from.** The decrypted access
   URL and the account list are kept per (source id, ciphertext, key); when any of them
   changes while the page stays open (a reconnect or key change elsewhere), they are dropped
@@ -233,7 +237,8 @@ credentials under that key, so losing or replacing it must never destroy anythin
   implementation. Sources doubled before this change (none known) keep today's behaviour:
   the oldest is the one reconnect updates.
 - **Sync and reconnect each write only their own columns**, on both engines: closing a sync
-  writes `last_synced_at` and `updated_at` (run status stays on the run row); a reconnect
+  writes `updated_at` and, unless the run failed, `last_synced_at`, as today (run status
+  stays on the run row); a reconnect
   writes `credential_ciphertext`, `name` and `updated_at`. So neither can put the other's
   old value back.
 - **Errors name the provider.** `errors.import.setup_token_rejected`, `provider_unavailable`
@@ -304,12 +309,14 @@ credentials under that key, so losing or replacing it must never destroy anythin
     deletes the connection's mappings and import history there and does not revoke anything
     at the bridge or the bank; two feeds mapped to one Econumo account are matched against
     each other like any two import sources.
-  - For bridge authors: the two endpoints and the JSON Econumo reads; every request
-    needs the bridge's token, which its operator owns; one bridge instance serves one
-    person's feed, so whoever holds its token reads that feed; account ids stable and unique after Econumo's normalization
-    (trimmed, inner whitespace collapsed, case folded); transaction ids stable and unique
-    within an account; rows inside the requested dates; responses under 16 MiB; no secrets
-    in any response or error text other than the claim's access URL.
+  - For bridge authors: the two endpoints and the JSON Econumo reads; the claim needs the
+    bridge's token, which its operator owns, and accounts need the access password the
+    claim returned; one bridge instance serves one person's feed, so whoever holds its
+    token reads that feed; account ids stable, with no leading, trailing or repeated
+    spaces, and unique ignoring case; transaction ids stable, with no surrounding spaces,
+    and unique within an account; rows inside the requested dates; responses under 16 MiB;
+    no secrets in any response or error text other than the claim's access URL; how it
+    differs from full SimpleFIN (two endpoints only, a repeatable claim, `http` allowed).
   - The maintenance order for the CLI commands (below).
 - `docs/full.env.example`, `docs/regression-test-plan.md` (a "Imports — Bridges" section, 📱
   markers), `CLAUDE.md` (Configuration and Transaction import), Swagger.
@@ -335,8 +342,11 @@ setting (the id is derived the same way).
   prints the number of connections it will delete and needs `--force` to do it.
 
 The CLI cannot see what a running server loaded at start, so both commands print, and the
-guide gives, the order: stop the server, run the command, change the setting, start the
-server.
+guide gives, the order. Rename: stop the server, run the command, change the name in the
+setting, start the server. Delete: stop the server, remove the entry from the setting, run
+the command, start the server. A rename onto a name already listed with a different
+address leaves credentials that address rejects; the guide says to rename only the same
+bridge.
 
 Neither command talks to a bridge. Documented in `docs/import-bridges.md` and in
 `CLAUDE.md`'s command list.
