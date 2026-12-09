@@ -43,8 +43,12 @@ content.
 - Pending row read rules: `id` required (trimmed, non-empty); `amount` a trimmed string
   matching `^-?[0-9]+(\.[0-9]+)?$`, stored VERBATIM (`"-4.50"` stays `"-4.50"`, never through
   `vo.Decimal`); time = `transacted_at` if an integer above 0, else `posted` if above 0, else
-  none; `payee` and `description` trimmed and cut to 255 runes; anything that is not the
-  expected JSON type reads as absent. An unreadable pending row is dropped silently.
+  none, where a time counts only when `1 <= n <= 253402300799` (9999-12-31 23:59:59 UTC,
+  the last second both engines' timestamp columns hold), so an out-of-range `transacted_at`
+  falls back to `posted`, then to none; an `id` containing a NUL byte (`\x00`) drops the
+  row (PostgreSQL text cannot hold it); `payee` and `description` have every NUL removed,
+  are trimmed and cut to 255 runes; anything that is not the expected JSON type reads as
+  absent. An unreadable pending row is dropped silently, and never fails the booked rows.
 - Currency of a stored row: the bank account's `currency` as fetched (`ExternalAccount.Currency`,
   trimmed), never converted.
 - Fetch number: for a bridge source, before the transaction fetch is dispatched and outside
@@ -53,7 +57,10 @@ content.
   Each link stores `pending_applied_seq`, written on EVERY pending write by a sync (upsert or
   inactive-mapping clear). A write applies only when `seq > pending_applied_seq` of the link
   as read under its lock; otherwise it writes nothing. Two fetches sent within one second
-  still get distinct, ordered numbers.
+  still get distinct, ordered numbers. A link that link-account or ignore-account creates
+  or changes (remap, relink after unlink, map over ignore) gets
+  `pending_applied_seq = ` the source's CURRENT `pending_fetch_seq`, read under the source
+  lock, so a fetch already in flight can never publish its holds on the new mapping.
 - Fetch-sent moment: `sentAt := s.clk.Now().UTC().Truncate(time.Second)`, taken right
   before the fetch. Used for `first_seen_at`/`last_seen_at`, the 14-day rule, the
   completeness test and `pending_checked_at`; never for ordering.
@@ -61,13 +68,32 @@ content.
   `credential_ciphertext` read under the source row lock differs from the one read before
   the fetch. Booked rows are processed either way.
 - Lock order wherever pending rows of a bridge source are touched (sync, link, ignore,
-  unlink, reconnect, disconnect): the source row first (`LockSourceCredential`,
-  `FOR NO KEY UPDATE` on PostgreSQL), then the link (`LockAccountLink`, which returns the
-  full current row the decision is made from), then transaction rows, then pending rows. In
-  sync both locks are taken at the START of the account's transaction, before
-  `lockTipTargets`. Non-bridge sources take no new lock.
+  unlink, reconnect, disconnect), on PostgreSQL:
+  1. `FOR KEY SHARE` on the source owner's `users` row (`KeyShareUser`);
+  2. the source row (`LockSourceForPending`, `FOR NO KEY UPDATE`, returns the ciphertext and
+     the current `pending_fetch_seq`);
+  3. `FOR KEY SHARE` on every account the step will touch, in id order (`KeyShareAccount`:
+     sync the link's mapped account; link-account the old and the new account; ignore and
+     unlink the old account);
+  4. the link (`LockAccountLink`, which returns the full current row the decision is made
+     from), then transaction rows (`lockTipTargets`), then pending rows.
+  Why: the user wipe (`internal/user/deletion_wipe.go` `lockForWipe` then
+  `internal/server/glue_user_wipe.go` `Erase`) takes the user row `FOR UPDATE`, then the
+  user's accounts `FOR UPDATE` (`LockAccountsByOwner`), then deletes, and the delete cascades
+  `users` → `import_sources` → `import_account_links` and `accounts` →
+  `import_account_links`. A sync holding the source or the link and then inserting a booked
+  transaction (`transactions.user_id` and `account_id` foreign keys take `FOR KEY SHARE`)
+  would wait on the wipe while the wipe waits on its source or link: a deadlock. Taking the
+  key-share locks first makes both orders user → source/account → link. `FOR KEY SHARE`
+  conflicts only with `FOR UPDATE`/delete, so it never waits on `LockRow` (`FOR NO KEY
+  UPDATE`) or on other syncs. SQLite has no row locks: the four lock queries are plain
+  SELECTs there. In sync these locks are taken at the START of the account's transaction.
+  Non-bridge sources (SimpleFIN, Apple Wallet ingest) take no new lock.
 - Activity checks (account deleted, owner write access) that fail with a database error
   fail the account's transaction; only a definite answer makes a mapping inactive.
+- A pending fetch whose answer reported errors (`ErrorsReported`) but none readable as a
+  warning adds one generic run error `"The bridge reported a problem with this sync"`
+  (`bridgeErrorsMessage` in `sync.go`), so the run is `partial` and the sync messages say so.
 - Complete view of now: the fetch's `ErrorsReported` is false (the answer's `errors` list was
   empty) AND the request's exclusive end (`FetchRequest.EndDate`) is not before `sentAt`.
   Only a complete view removes rows and sets `pending_checked_at = sentAt`
@@ -136,7 +162,9 @@ content.
    PostgreSQL connections both finish. Tests: Task 3
    (`TestPendingSync_ReconnectDuringFetchWritesNothing`, `TestPendingSync_ReversedCompletion`,
    `TestPendingSync_AppliedSeqSkips`, `TestPendingSync_FailedFetchOrMissingAccountChangesNothing`,
-   `TestPendingSync_ActivityErrorKeepsRows`, `TestPendingLock_RemapVersusSync`).
+   `TestPendingSync_ActivityErrorKeepsRows`, `TestPendingSync_ReversedCompletionWarningOnly`,
+   `TestPendingSync_RemapDuringFetch`, `TestPendingSync_UnlinkRelinkDuringFetch`,
+   `TestPendingLock_RemapVersusSync`, `TestWipe_PendingSyncVersusAccountOwnerWipe`).
 4. **Who sees what.** The read lists only rows of active mappings of enabled bridges on
    accounts the caller can read (own or accepted share, read-only included); a removed
    bridge, an ignored/unmapped mapping, a deleted account, or a source owner who lost write
@@ -256,8 +284,11 @@ Behaviour:
 - `readPending(accountID string, raw json.RawMessage) (model.ExternalPendingTransaction, bool)`
   decodes into a struct of `json.RawMessage` fields (`id`, `amount`, `posted`,
   `transacted_at`, `payee`, `description`); a string field that is not a JSON string reads
-  as `""`; a time field counts only when it is a JSON number with an integer value above 0
-  (decode through `json.Number`, `strconv.ParseInt`). Rules: see Global Constraints.
+  as `""`; a time field counts only when it is a JSON number with an integer value in
+  `1..253402300799` (decode through `json.Number`, `strconv.ParseInt`; an out-of-range
+  `transacted_at` falls back to `posted`, then to no time); an `id` containing `"\x00"`
+  drops the row; `strings.ReplaceAll(v, "\x00", "")` on payee and description before trimming
+  and cutting. Rules: see Global Constraints.
 
 - [ ] **Step 1: Write failing tests** in `internal/imports/simplefin/pending_test.go`. Use an
   `httptest.Server` serving `GET /simplefin/accounts` with Basic auth `user:s3cret` (the
@@ -295,6 +326,15 @@ Behaviour:
     // compare field by field (At by value, nil vs non-nil); res.PendingAsked == true
     ```
   - `TestPending_LongTextIsCut`: payee and description of 300 `"é"` → each exactly 255 runes.
+  - `TestPending_HostileValuesDoNotSpoilBookedRows`: one account with the valid booked row
+    `TRN-1` and holds `{"id":"P\u0000X","amount":"-1","pending":true}` (dropped),
+    `{"id":"P-N","amount":"-1","payee":"Cor\u0000ner","description":"a\u0000b","pending":true}`
+    (payee `"Corner"`, description `"ab"`),
+    `{"id":"P-T","amount":"-1","transacted_at":253402300800,"posted":1755900000,"pending":true}`
+    (time = posted), `{"id":"P-U","amount":"-1","transacted_at":253402300800,"posted":9999999999999,"pending":true}`
+    (no time), `{"id":"P-M","amount":"-1","transacted_at":253402300799,"pending":true}`
+    (time = 9999-12-31 23:59:59 UTC) → `res.Transactions` is exactly `[TRN-1]` and the four
+    holds read as stated.
   - `TestPending_ErrorsReported`: `"errors":[{"code":1}]` → `len(res.Warnings) == 0` and
     `res.ErrorsReported == true`; `"errors":[]` → `false`; `"errors":["x"]` → `true`.
   - `TestPending_SimpleFINUnchanged` (Review Focus 1): a client built with
@@ -341,7 +381,7 @@ here bumps `txrevision`.
   `internal/infra/storage/sqlc/gen/{sqlite,pgsql}/*`
 - Modify: `internal/model/imports.go` (`ImportAccountLink.PendingCheckedAt`,
   `ImportAccountLink.PendingAppliedSeq`, two new types)
-- Modify: `internal/imports/repository.go` (eleven methods)
+- Modify: `internal/imports/repository.go` (thirteen methods)
 - Modify: `internal/imports/repo/repo.go` (aliases, `querier`, `accountLinkFromRow`),
   `internal/imports/repo/sqlite.go`, `internal/imports/repo/pgsql.go`
 - Create: `internal/imports/repo/pending.go`, `internal/imports/repo/pending_test.go`
@@ -392,9 +432,14 @@ here bumps `txrevision`.
   // NextPendingFetchSeq increments the source's fetch counter in ONE statement and returns
   // the new value; run outside any transaction, before the fetch is sent.
   NextPendingFetchSeq(ctx context.Context, sourceID vo.Id) (int64, error)
-  // LockSourceCredential takes the source row lock (FOR NO KEY UPDATE on PostgreSQL) and
-  // returns its ciphertext (nil when none); errs.NotFound when the source is gone.
-  LockSourceCredential(ctx context.Context, sourceID vo.Id) (*string, error)
+  // LockSourceForPending takes the source row lock (FOR NO KEY UPDATE on PostgreSQL) and
+  // returns its ciphertext (nil when none) and its current pending_fetch_seq;
+  // errs.NotFound when the source is gone.
+  LockSourceForPending(ctx context.Context, sourceID vo.Id) (credential *string, fetchSeq int64, err error)
+  // KeyShareUser / KeyShareAccount take FOR KEY SHARE on the users / accounts row (a plain
+  // read on SQLite); errs.NotFound when the row is gone.
+  KeyShareUser(ctx context.Context, userID vo.Id) error
+  KeyShareAccount(ctx context.Context, accountID vo.Id) error
   // LockAccountLink takes the link's row lock (FOR UPDATE on PostgreSQL) and returns the
   // full current row; errs.NotFound when gone.
   LockAccountLink(ctx context.Context, linkID vo.Id) (*model.ImportAccountLink, error)
@@ -465,13 +510,16 @@ Queries (write each in both files; SQLite `?`, PostgreSQL `$n`):
   `UPDATE import_sources SET pending_fetch_seq = pending_fetch_seq + 1 WHERE id = ? RETURNING pending_fetch_seq;`
   (both engines support `RETURNING`; one statement, so two concurrent syncs never draw the
   same number).
-- `LockImportSourceCredential :one`: `SELECT credential_ciphertext FROM import_sources WHERE id = ?`
-  plus ` FOR NO KEY UPDATE` on PostgreSQL. `FOR NO KEY UPDATE`, not `FOR UPDATE`: the
+- `LockImportSourceForPending :one`: `SELECT credential_ciphertext, pending_fetch_seq FROM import_sources WHERE id = ?`
+  plus ` FOR NO KEY UPDATE` on PostgreSQL.
+- `KeyShareImportUser :one`: `SELECT id FROM users WHERE id = ?` plus ` FOR KEY SHARE` on
+  PostgreSQL; `KeyShareImportAccount :one`: the same on `accounts` (the shape of
+  `notifications.sql`'s key-share queries). `FOR NO KEY UPDATE`, not `FOR UPDATE`: the
   foreign-key checks of rows inserted under the source (`import_runs`, `import_events`) take
   `FOR KEY SHARE`, which `FOR UPDATE` would block.
 - `LockImportAccountLink :one`: every column of `import_account_links` in table order
   (so it returns `ImportAccountLink`) `WHERE id = ?`, plus ` FOR UPDATE` on PostgreSQL.
-- The SQLite copies of the two lock queries carry
+- The SQLite copies of the four lock queries carry
   `-- No row lock on SQLite: the one connection already serializes writers.` as
   `LockImportLink` does.
 - `SetImportAccountLinkPendingAppliedSeq :exec`: `UPDATE import_account_links SET pending_applied_seq = ? WHERE id = ?`
@@ -519,13 +567,16 @@ transaction (`r.db(ctx)`); the service always calls them inside one.
   - `TestRepo_NextPendingFetchSeq`: a new source → 1, then 2, then 3; another source starts at
     1; `GetSource` still works (the full-row SELECTs carry the new column); an unknown id is
     `errs.AsNotFound`.
-  - `TestRepo_LockSourceCredential`: returns the seeded ciphertext; `nil` for a source
-    without one; `errs.AsNotFound` true for an unknown id.
+  - `TestRepo_LockSourceForPending`: returns the seeded ciphertext and the source's
+    `pending_fetch_seq` (3 after three `NextPendingFetchSeq` calls); `nil` ciphertext for a
+    source without one; `errs.AsNotFound` true for an unknown id.
+  - `TestRepo_KeyShare`: `KeyShareUser(userA)` and `KeyShareAccount(acct1)` return nil;
+    unknown ids are `errs.AsNotFound`.
   - `TestRepo_LockAccountLink`: returns the full row (mode, account id, external id,
     `PendingCheckedAt`, `PendingAppliedSeq` as set by `SetAccountLinkPendingCheckedAt` /
     `SetAccountLinkPendingAppliedSeq`); `GetAccountLink` and `ListAccountLinksBySource`
     carry the same two values; an unknown id is `errs.AsNotFound`.
-- [ ] **Step 2: Run** `go test ./internal/imports/repo/ -run 'Pending|LockSourceCredential|LockAccountLink' -count=1`.
+- [ ] **Step 2: Run** `go test ./internal/imports/repo/ -run 'Pending|LockSourceForPending|LockAccountLink|KeyShare' -count=1`.
   Expected: FAIL (undefined methods).
 - [ ] **Step 3: Implement** the migrations, queries (then regenerate and run the `Row struct`
   grep above), model fields and types, `Repository` additions, `repo/pending.go` (methods
@@ -547,7 +598,9 @@ transaction (`r.db(ctx)`); the service always calls them inside one.
 **Files:**
 - Create: `internal/imports/pending.go` (sync-side helpers), `internal/imports/pending_sync_test.go`
   (package `imports_test`), `internal/imports/pending_lock_pgsql_test.go`
-  (`//go:build enginecompare`, package `imports_test`)
+  (`//go:build enginecompare`, package `imports_test`),
+  `internal/test/wipetest/pending_lock_pgsql_test.go` (`//go:build enginecompare`, package
+  `wipetest`)
 - Modify: `internal/imports/sync.go`, `internal/imports/accountlink.go` (`LinkAccount`,
   `IgnoreAccount`, `UnlinkAccount`), `internal/imports/source.go` (`CreateSource`,
   `DeleteSource`)
@@ -563,9 +616,11 @@ transaction (`r.db(ctx)`); the service always calls them inside one.
   `imports.FetchResult{Accounts, Transactions, Warnings, Pending []model.ExternalPendingTransaction, PendingAsked bool, ErrorsReported bool}`;
   `model.ExternalPendingTransaction{ExternalAccountID, ID, Amount, Payee, Description string; At *time.Time}`;
   `model.ImportPendingTransaction`, `model.ImportAccountLink.{PendingCheckedAt *time.Time, PendingAppliedSeq int64}`;
-  repository methods `NextPendingFetchSeq`, `LockSourceCredential` (source row,
-  `FOR NO KEY UPDATE` on PostgreSQL, returns the ciphertext), `LockAccountLink` (link row,
-  returns the full current row), `SetAccountLinkPendingAppliedSeq`,
+  repository methods `NextPendingFetchSeq`, `LockSourceForPending` (source row,
+  `FOR NO KEY UPDATE` on PostgreSQL, returns the ciphertext and the current
+  `pending_fetch_seq`), `KeyShareUser`, `KeyShareAccount` (`FOR KEY SHARE`; plain reads on
+  SQLite; NotFound when gone), `LockAccountLink` (link row, returns the full current row),
+  `SetAccountLinkPendingAppliedSeq`,
   `SetAccountLinkPendingCheckedAt`, `UpsertPendingTransaction`, `ListPendingByAccountLink`,
   `DeletePendingTransaction`, `ClearPendingByAccountLink`, `ClearPendingBySource`; fixture
   builders `f.ImportPendingTransaction(fixture.ImportPendingTransaction{…})`,
@@ -584,15 +639,29 @@ transaction (`r.db(ctx)`); the service always calls them inside one.
   account transaction COMMITTED, the number of that mapping's stored rows after removal and
   the cap (older kept rows included), summed; 0 when the fetch did not ask.
 
-**Lock order (every path that touches pending rows of a bridge source):** the source row
-(`LockSourceCredential`) first, then the link (`LockAccountLink`), then transaction rows,
-then pending rows. "Bridge source" = `_, ok := model.ImportBridgeProviderID(src.Provider); ok`.
-Non-bridge sources take no new lock anywhere.
+**Lock order (every path that touches pending rows of a bridge source):**
+`KeyShareUser(src.UserID)` → `LockSourceForPending(src.ID)` → `KeyShareAccount` on each
+account the step touches, in id order → `LockAccountLink` / the link write → transaction
+rows → pending rows. Why: the PostgreSQL user wipe locks the user row `FOR UPDATE`, then the
+user's accounts `FOR UPDATE`, then its delete cascades into `import_sources` and (from
+`accounts`) into `import_account_links`; a sync that held the source or the link and then
+inserted a booked transaction (key-share on `transactions.user_id` / `account_id`) would
+deadlock with it. Key-share first makes every order user → source → account → link.
+`KeyShare*` conflicts only with `FOR UPDATE`/delete, so it never waits on `LockRow` (`FOR NO
+KEY UPDATE`), `lockTipTargets` or another sync. "Bridge source" =
+`_, ok := model.ImportBridgeProviderID(src.Provider); ok`. Non-bridge sources (SimpleFIN,
+Apple Wallet ingest) take no new lock anywhere, so their paths keep today's order.
 
 **Algorithm (`Sync` / `syncAccount`):**
 - In `Sync`, only for a bridge source, right before the fetch and outside any transaction
   (use `fin`): `seq, err := s.repo.NextPendingFetchSeq(fin, src.ID)` (an error fails the run
-  like a fetch error would, after `finishRun`; follow the fetch-error branch). Then
+  like a fetch error would, after `finishRun`; follow the fetch-error branch).
+- After a successful fetch, when the source is a bridge, `fetched.PendingAsked`,
+  `fetched.ErrorsReported` and `len(fetched.Warnings) == 0` (the bridge sent `errors`
+  entries that are not readable strings): append
+  `model.ImportRunError{Message: bridgeErrorsMessage}` with
+  `const bridgeErrorsMessage = "The bridge reported a problem with this sync"` next to
+  `accountFailedMessage`, so the run ends `partial`. Then
   `sentAt := s.clk.Now().UTC().Truncate(time.Second)` and
   `fetchReq := FetchRequest{StartDate: start, EndDate: end.AddDate(0, 0, 1)}` (pass
   `fetchReq` to the fetch).
@@ -617,12 +686,17 @@ Non-bridge sources take no new lock anywhere.
   `n, err := s.storePending(ctx, gate, account, ps)`. Add `n` to `ps.count` only after
   `WithTx` returned nil (next to `*created = append(...)`).
 - `pendingGate` (in `pending.go`) returns `gate{link *model.ImportAccountLink, write, clear bool}`:
-  1. `cred, err := s.repo.LockSourceCredential(ctx, src.ID)`; NotFound → empty gate (the
+  0. `s.repo.KeyShareUser(ctx, src.UserID)`; NotFound → empty gate (the user is gone);
+     other error → return it.
+  1. `cred, _, err := s.repo.LockSourceForPending(ctx, src.ID)`; NotFound → empty gate (the
      source was deleted); any other error → return it.
   2. `!equalCredential(cred, ps.credential)` (both nil, or both non-nil and equal) → empty
      gate (a reconnect happened since the fetch was sent).
-  3. Under the source lock no link of this source can change: `links := ListAccountLinksBySource`,
+  3. Under the source lock no link of this source can change except by an account-delete
+     cascade: `links := ListAccountLinksBySource`,
      `l := findAccountLink(links, NormalizeExternalAccountID(account.ID))`; none → empty gate.
+  3a. If `l.AccountID != nil`: `s.repo.KeyShareAccount(ctx, *l.AccountID)`; NotFound →
+     empty gate (the account and, by cascade, the link are gone); other error → return it.
   4. `cur, err := s.repo.LockAccountLink(ctx, l.ID)`; NotFound → empty gate. Decide ONLY from
      `cur` from here on.
   5. `cur.PendingAppliedSeq >= ps.seq` → empty gate (a fetch sent later already wrote).
@@ -656,18 +730,26 @@ Non-bridge sources take no new lock anywhere.
   returns before any of this. No `txrevision`, no run counter, no event, no ledger link.
 
 **Cleanup on mapping changes** (same transaction as the change; bridge sources only; the
-source lock first, then the link):
-- `LinkAccount`: right after `ownedSource` (before the links are listed),
-  `LockSourceCredential(src.ID)`; existing-link branch: after `UpdateAccountLink`,
-  `ClearPendingByAccountLink(existing.ID)` (a remap or an ignored card mapped: the next sync
-  refills it). With the source lock taken first, `convertQueued`'s `import_runs` insert
-  (a `FOR KEY SHARE` check on the source) never waits on a sync that holds the link.
-- `IgnoreAccount`: source lock first; existing-link branch, after `UpdateAccountLink`:
-  `ClearPendingByAccountLink(existing.ID)`.
-- `UnlinkAccount`: source lock first; the rows cascade with the link.
+lock order above):
+- `LinkAccount`: right after `ownedSource` (before the links are listed):
+  `KeyShareUser(src.UserID)`, `_, fetchSeq, err := LockSourceForPending(src.ID)`; after the
+  links are listed: `KeyShareAccount` on the existing link's account (if any) and the
+  target account, in id order (one call when equal); then the link write. Existing-link
+  branch, after `UpdateAccountLink`: `ClearPendingByAccountLink(existing.ID)` and
+  `SetAccountLinkPendingAppliedSeq(existing.ID, fetchSeq)`. New-link branch, after
+  `InsertAccountLink`: `SetAccountLinkPendingAppliedSeq(newID, fetchSeq)` (a relink after
+  unlink). Every fetch drawn before this moment has a number ≤ `fetchSeq`, so none of them
+  can publish holds on the new mapping; the next sync refills it. With the source lock
+  taken first, `convertQueued`'s `import_runs` insert (a `FOR KEY SHARE` check on the
+  source) is compatible with it and never waits on a sync that holds the link.
+- `IgnoreAccount`: the same locks (old account only); existing-link branch, after
+  `UpdateAccountLink`: `ClearPendingByAccountLink(existing.ID)` and
+  `SetAccountLinkPendingAppliedSeq(existing.ID, fetchSeq)`; new-link branch:
+  `SetAccountLinkPendingAppliedSeq(newID, fetchSeq)`.
+- `UnlinkAccount`: the same locks (old account only); the rows cascade with the link.
 - `CreateSource` reconnect branch (after `userLock.LockRow`, before `ReconnectSource`):
-  source lock; after `ReconnectSource`: `ClearPendingBySource(src.ID)`.
-- `DeleteSource`: source lock before `DeleteSource` (rows cascade).
+  `KeyShareUser`, `LockSourceForPending`; after `ReconnectSource`: `ClearPendingBySource(src.ID)`.
+- `DeleteSource`: `KeyShareUser`, `LockSourceForPending` before `DeleteSource` (rows cascade).
 
 - [ ] **Step 1: Write failing tests** in `internal/imports/pending_sync_test.go`. Helper
   `bridgeHarness(t) (*harness, *fakeProvider, string)`: `setup(t)`, source
@@ -692,8 +774,8 @@ source lock first, then the link):
   - `TestPendingSync_NotAskedWritesNothing` (Review Focus 1): SimpleFIN `bankHarness` with
     `p.pending` set but `pendingAsked = false` → `PendingCount == 0`, no stored rows,
     `PendingCheckedAt == nil`, and a decorating repo (`lockSpyRepo` embedding
-    `imports.Repository`, counting `NextPendingFetchSeq`, `LockSourceCredential` and
-    `LockAccountLink`) records 0 calls. Also a SimpleFIN `LinkAccount` records 0 calls.
+    `imports.Repository`, counting `NextPendingFetchSeq`, `LockSourceForPending`,
+    `KeyShareUser`, `KeyShareAccount` and `LockAccountLink`) records 0 calls. Also a SimpleFIN `LinkAccount` records 0 calls.
   - `TestPendingSync_RemovalRule` (Review Focus 2): seed stored rows with
     `f.ImportPendingTransaction`: `U` undated; `START` dated exactly 2026-08-01 00:00
     (inclusive start: dropped); `END` dated exactly 2026-09-01 00:00 (exclusive end, seen
@@ -720,6 +802,21 @@ source lock first, then the link):
     stored ids `{B1}` (A drew number 1, B number 2; A's write is skipped because the link's
     applied seq 2 ≥ 1, so A neither adds `A1` nor removes anything), `PendingAppliedSeq == 2`,
     A's result `PendingCount == 0`, B's `== 1`; A's booked rows still imported.
+  - `TestPendingSync_ReversedCompletionWarningOnly` (Review Focus 3): as above, but B's
+    answer is `{B1}` with `errorsReported = true` (incomplete, upsert only) and A's is a
+    complete `{A1}` → stored ids `{OLD1, B1}`: B upserted without removing, A (older) wrote
+    nothing and removed nothing; `PendingAppliedSeq == 2`; `PendingCheckedAt` nil.
+  - `TestPendingSync_RemapDuringFetch` (Review Focus 3): seed `OLD1`; `p.onFetch` calls
+    `h.svc.LinkAccount` remapping `ACT-1` to `acctB` (`h.accounts.shared = true`, so userA
+    writes it) → after the sync the link points at `acctB`, holds NO rows (the in-flight
+    fetch drew 1, the remap set applied seq to the source's current 1), `PendingCount == 0`.
+  - `TestPendingSync_UnlinkRelinkDuringFetch`: `p.onFetch` calls `UnlinkAccount` then
+    `LinkAccount` of `ACT-1` to `acct1` → the new link holds no rows after the sync and
+    its `PendingAppliedSeq` equals the source's `pending_fetch_seq` at relink time; the next
+    sync (draws 2) stores the answer's rows.
+  - `TestPendingSync_BridgeErrorsWithoutWarnings`: `p.errorsReported = true`, no warnings,
+    one hold → the run is `partial` with one error whose message is
+    `"The bridge reported a problem with this sync"`, the hold is stored, `PendingCount == 1`.
   - `TestPendingSync_AppliedSeqSkips`: `f.ImportSourcePendingFetchSeq(bankSource, 4)` and
     `f.ImportAccountLinkPendingState(link, 9, nil)`, seed `OLD1` → the sync draws 5 ≤ 9:
     nothing changes. Then `ImportAccountLinkPendingState(link, 5, nil)` → the next sync draws
@@ -755,25 +852,45 @@ source lock first, then the link):
     the source empty and nil; `DeleteSource` → gone. Use the request DTOs the existing
     `accountlink_test.go` / `source_test.go` use.
   In `internal/imports/pending_lock_pgsql_test.go`, following
-  `internal/imports/link_lock_pgsql_test.go` (`onePool`, `secondWriter`, `waitOnLock`):
+  `internal/imports/link_lock_pgsql_test.go` (`onePool`, `waitOnLock`):
   - `TestPendingLock_RemapVersusSync` (Review Focus 3): sync parked inside its account
     transaction right after `LockAccountLink` (a decorating repo that blocks on a channel
-    there); on the second pool `LinkAccount` remaps `ACT-1` to another account → it is
-    blocked on a lock (on the source row) while the sync is parked; release the sync → both
-    finish without error (no deadlock, no 40P01), the link points at the new account and
-    holds no rows. Skips unless `DBTEST_ENGINE=pgsql` as the neighbouring file does.
+    there); on the second pool `LinkAccount` remaps `ACT-1` to `acctB` → it is blocked on a
+    lock (the source row) while the sync is parked; release the sync → both finish without
+    error (no deadlock, no 40P01), the link points at `acctB` and holds no rows. The second
+    service is NOT `secondWriter` as is: that helper enables only Apple Wallet and SimpleFIN
+    and builds `&fakeAccounts{db: db2}`, which denies userA write access to `acctB`. Build a
+    `secondBridgeWriter` beside it: the same pool setup, `&fakeAccounts{db: db2, shared: true}`,
+    `registerParsers(svc)` plus `svc.EnableProvider("bridge:example", "Example", simplefin.Parser{})`
+    and `svc.RegisterProvider("bridge:example", p)`. Skips unless `DBTEST_ENGINE=pgsql` as the
+    neighbouring file does.
+  In `internal/test/wipetest/pending_lock_pgsql_test.go` (`//go:build enginecompare`), following
+  `TestWipe_ImportQueueWriterWins` in `import_lock_pgsql_test.go` (its `lockRig`, `wipe`,
+  `sqlState`; the wipe lives outside `internal/imports`, so the race is tested here):
+  - `TestWipe_PendingSyncVersusAccountOwnerWipe` (Review Focus 3): userA's `bridge:example`
+    source maps `ACT-1` to an account owned by user B and shared to userA with write
+    access; the bridge answer has one booked row and one hold. Park the sync inside its
+    account transaction right after `LockAccountLink`; start user B's wipe on the rig's
+    other pool and wait until it is blocked (it waits on the account key-share the sync
+    took, not on the link); release the sync. Assert the sync returns no error and
+    `sqlState` of neither side is `40P01`, the booked transaction was written, then the
+    wipe completes (`wipeResult` without error, retries allowed) and the account, the link
+    and the hold are gone.
+  - `TestWipe_PendingSyncVersusSourceOwnerWipe`: the same with userA (the source owner)
+    wiped while the sync is parked after `LockSourceForPending` → no 40P01; the wipe
+    finishes after the sync commits; source, links and holds are gone.
 - [ ] **Step 2: Run** `go test ./internal/imports/ -run 'PendingSync|PendingCleanup' -count=1`.
   Expected: FAIL (`PendingCount` undefined, fake fields unused).
 - [ ] **Step 3: Implement** the DTO field, `pending.go` (`pendingSync`, `gate`,
   `pendingGate`, `storePending`, `equalCredential`), the `Sync`/`syncAccount` changes and
-  the five lock/cleanup changes. Keep the existing comments of `Sync`; add one short
+  the five lock/cleanup changes, and `bridgeErrorsMessage`. Keep the existing comments of `Sync`; add one short
   why-comment on the fetch number and one on the lock order.
 - [ ] **Step 4: Run** `go test ./internal/imports/... -count=1`, then `make swagger`, then
   `UPDATE_GOLDEN=1 go test ./internal/test/apiparity/ -count=1` and
   `git diff --stat internal/test/apiparity/testdata` (only sync results gain
   `"pendingCount": 0`), then `go test ./internal/test/apiparity/ ./internal/test/mcpparity/ ./internal/test/revisionguard/ -count=1`
   and `make go-lint`. With a PostgreSQL URL available:
-  `DBTEST_ENGINE=pgsql go test -tags enginecompare ./internal/imports/ -run PendingLock -count=1`
+  `DBTEST_ENGINE=pgsql go test -tags enginecompare ./internal/imports/ ./internal/test/wipetest/ -run 'PendingLock|PendingSync' -count=1`
   (otherwise CI runs it). Expected: PASS.
 - [ ] **Step 5: Commit**
   `git add internal/imports internal/model/imports_dto.go internal/test/apiparity/testdata internal/web/apidoc/docs`,
@@ -957,6 +1074,11 @@ pending answer). The normaliser rewrites datetimes and UUIDv7 ids by shape, so `
     the bridge answers the booked row (same id `P-1`, no pending) → one transaction, the list
     is empty; a third identical sync → still one transaction. Repeat the settlement with a
     different booked id.
+  - `TestImportPending_HostileHoldKeepsBookedRow`: the bridge answers a valid booked row
+    and holds with a NUL in the payee and `transacted_at` 253402300800 → the sync returns
+    200, the booked row is imported, the holds are listed (payee without NUL, `date` from
+    `posted` or `""`). Runs on both engines in CI (PostgreSQL rejects NUL in text and
+    years past 9999).
   - `TestImportPending_ReconnectClears`: after a sync with a hold, `create-source` for the
     same bridge with a new `credentialCiphertext` → the list is empty.
   - `TestImportPending_SimpleFINServerSendsNoPending`: the same document served to the
@@ -1014,7 +1136,7 @@ All paths are under `web/src/` unless they start with `locales/`; run `pnpm` fro
     amount: string; currency: string; date: string; checkedAt: string // UTC "YYYY-MM-DD HH:mm:ss" or ""
   }
   // api/imports.ts: 404 (a server without the route) reads as no rows, like getBridgeList
-  export async function getPendingTransactionList(): Promise<ImportPendingTransactionDto[]>
+  export async function getPendingTransactionList(opts?: { signal?: AbortSignal }): Promise<ImportPendingTransactionDto[]> // passes opts.signal to api.get, as getBridgeList does
   // app/queryKeys.ts
   importPending: ['importPending'] as const,
   // features/imports/queries.ts
@@ -1026,12 +1148,21 @@ All paths are under `web/src/` unless they start with `locales/`; run `pnpm` fro
   // features/imports/sidebarSync.ts
   export interface SidebarSyncTotals { imported: number; matched: number; failed: number; pending: number }
   ```
-- `usePendingBankTransactions`: `useQuery({ queryKey: queryKeys.importPending, queryFn: importsApi.getPendingTransactionList, staleTime: TEN_MINUTES, refetchOnWindowFocus: true })`
+- `usePendingBankTransactions`: `useQuery({ queryKey: queryKeys.importPending, queryFn: ({ signal }) => importsApi.getPendingTransactionList({ signal }), staleTime: TEN_MINUTES, refetchOnWindowFocus: true })`
   (use the `t` type and `TEN_MINUTES` import the neighbouring hooks use). The account page,
   tiles and sidebar (later work) all read this one hook.
-- Invalidate `queryKeys.importPending` in: `afterPullSync`; `useApplyImportAccount` (shared
+- Refresh `queryKeys.importPending` in: `afterPullSync`; `useApplyImportAccount` (shared
   by link, ignore and unlink); `useCreateImportSource` and `useDeleteImportSource`
-  `onSuccess`. The sidebar sync button already invalidates every query.
+  `onSuccess`. Each refresh is one helper in `queries.ts`:
+  ```ts
+  export async function refreshPendingBank(queryClient: QueryClient): Promise<void> {
+    // a GET started before the write would otherwise land after it and be taken as fresh
+    await queryClient.cancelQueries({ queryKey: queryKeys.importPending, exact: true })
+    await queryClient.invalidateQueries({ queryKey: queryKeys.importPending, exact: true })
+  }
+  ```
+  called as `void refreshPendingBank(queryClient)` (`sidebarSync.ts` imports it). The
+  sidebar sync button already invalidates every query.
 - `queryPersist.ts`: add `query.queryKey[0] !== queryKeys.importPending[0] &&` with the
   comment `// a hold is "now" at the bank: a restored list would show holds long settled`.
 - `afterPullSync`: `trackEvent(METRICS.IMPORT_SYNC, { trigger, imported, matched, pending: result.pendingCount ?? 0, from })`.
@@ -1084,6 +1215,11 @@ de Sie, nl u, fr vous, pt European; "pending at bank" = the bank has not booked 
     query is not dehydrated, and a client restored from the persisted state has no
     `['importPending']` data (follow the file's existing exclusion tests, e.g.
     `importMatchText`).
+  - `features/imports/queries.test.tsx`, stale-GET case: hold a first
+    `get-pending-transaction-list` response (an msw handler awaiting a promise) that would
+    return one hold, run a successful `useIgnoreImportAccount` while it is outstanding, then
+    release it and let the refetch answer `[]` → the hook's data ends `[]` (the held request
+    was aborted: its `request.signal.aborted` is true in the handler).
   - `features/imports/queries.test.tsx`: `['importPending']` is invalidated after a
     successful link (`useLinkImportAccount`), ignore, unlink, `useCreateImportSource`
     (reconnect: an existing source id with a new ciphertext) and `useDeleteImportSource`
@@ -1153,7 +1289,7 @@ All paths are under `web/src/` unless they start with `locales/`; run `pnpm` fro
   description (truncate), the date (`formatShortInstantDay(row.date, lang)`, or
   `t('accounts.pending.no_date')` when `date === ''`), the source name when
   `showsSourceNames(rows)`, and the signed amount
-  `money.signed(row.amount, (a) => money.exact(a, cur))` with
+  `money.signed(row.amount, (a) => money.exact(a, cur, { extraDigits: true }))` with
   `cur = row.currency === account.currency.code ? account.currency : codeCurrency(row.currency)`
   (a refund hold reads `+…`, a purchase `−…`),
   `tabular-nums`.
@@ -1174,7 +1310,7 @@ the desktop header's `<div className="flex flex-wrap items-baseline gap-x-1.5">`
 balance and credit text, are horizontal flex rows, so the hint goes after that element, not
 inside it; the balance text itself is untouched): a `<p data-testid="account-pending-hint">`,
 `text-xs text-muted-foreground/70` (compact) / `text-[13px] text-muted-foreground/70`
-(desktop): `pendingHint` `sum` → `t('accounts.pending.balance_sum', { amount: money.signed(sum, (a) => money.exact(a, account.currency)) })`;
+(desktop): `pendingHint` `sum` → `t('accounts.pending.balance_sum', { amount: money.signed(sum, (a) => money.exact(a, account.currency, { extraDigits: true })) })`;
 `count` → `t('accounts.pending.balance_count', { count })`; null → nothing.
 
 **Catalogue keys** (`en` text; translate for the other ten with the same placeholders; every
@@ -1212,6 +1348,9 @@ a translation that would need one rephrases to keep the number standalone):
     `sourceId` shows none. Warm offline: after the card rendered, set
     `onlineManager.setOnline(false)` and trigger a refetch/focus → the card is still shown
     (restore online in cleanup).
+    Fractional foreign hold: a USD account with an `EUR` row `"-0.40"` → the row reads a
+    formatted `0.40` with the EUR label and a minus (not `0`): `codeCurrency` has
+    `fractionDigits: 0` and only `extraDigits` keeps the cents; the hint reads "1 pending".
 - [ ] **Step 2: Run** `pnpm vitest run src/features/accounts/pendingBank.test.ts src/features/accounts/AccountPage.test.tsx`.
   Expected: FAIL.
 - [ ] **Step 3: Implement** `pendingBank.ts`, `PendingBankCard.tsx`, the page changes, the
@@ -1382,6 +1521,12 @@ Readings this plan chose where the spec left room or could not be built as writt
     a bridge serves one person's feed whatever the credential, booked rows have the same
     exposure today, and the spec asks for no client change.
 12. **Partial sync with holds** gets its own warning toast ("Synced with problems: …");
-    a partial or failed sync without holds keeps today's silence.
+    a partial or failed sync without holds keeps today's silence. A bridge whose `errors`
+    entries are unreadable still makes the run partial (`bridgeErrorsMessage`).
+14. **Wipe lock order**: pending paths key-share the source owner's user row and the
+    mapped account before the source/link locks, matching the wipe's user → accounts →
+    cascade order (`deletion_wipe.go`, `glue_user_wipe.go`). The wipe already sets a 400 ms
+    `lock_timeout` and retries, so before this the likely outcome was a wipe retry rather
+    than a stuck pair; the order removes the cycle itself.
 13. **Source names on rows** are decided by distinct `sourceId` (additive wire field), not
     by name: two users can connect bridges of the same name to one shared account.
