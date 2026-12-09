@@ -809,3 +809,54 @@ it('anchors on the asked-for day when the connection drops during the sync', asy
     expect(within(screen.getByRole('banner')).getByRole('button', { name: 'Jump to month' })).toHaveTextContent('December 2099'),
   )
 })
+
+describe('header type and credit line', () => {
+  const useAccount = (patch: Record<string, unknown>) =>
+    server.use(...coreHandlers({ accounts: [{ ...fixtureAccounts[0], ...patch }] }))
+  const card = { kind: 'credit_card', negativeLimit: '1000', balance: '-300' }
+
+  it('desktop: type line, and the credit text after a dot on the balance line', async () => {
+    mockViewport(false)
+    useAccount(card)
+    renderPage()
+    expect(await screen.findByText('Credit card')).toBeInTheDocument()
+    const credit = screen.getByText(/700\.00 \$ left of 1,000\.00 \$/)
+    expect(credit).toHaveTextContent('· 700.00 $ left of 1,000.00 $')
+    expect(credit.parentElement).toContainElement(screen.getByTestId('account-balance'))
+  })
+
+  it('phone: credit text on its own line, no dot, avatars stay beside the balance', async () => {
+    mockViewport(true)
+    useAccount({ ...card, sharedAccess: [{ user: { id: 'u2', avatar: 'pets:sky', name: 'Partner' }, role: 'user' }] })
+    renderPage()
+    expect(await screen.findByText('Credit card')).toBeInTheDocument()
+    const credit = screen.getByText('700.00 $ left of 1,000.00 $')
+    expect(credit.textContent).not.toContain('·')
+    const row = screen.getByTestId('account-balance').parentElement as HTMLElement
+    expect(within(row).getAllByTestId('user-avatar')).toHaveLength(2)
+    expect(row).not.toContainElement(credit)
+  })
+
+  it('names an overdrawn card and a checking overdraft', async () => {
+    mockViewport(false)
+    useAccount({ ...card, balance: '-1050' })
+    renderPage()
+    expect(await screen.findByText(/50\.00 \$ over the 1,000\.00 \$ limit/)).toBeInTheDocument()
+  })
+
+  it('checking in the black reads Overdraft', async () => {
+    mockViewport(false)
+    useAccount({ kind: 'checking', negativeLimit: '500', balance: '2340.5' })
+    renderPage()
+    expect(await screen.findByText('Checking')).toBeInTheDocument()
+    expect(screen.getByText(/Overdraft 500\.00 \$/)).toBeInTheDocument()
+  })
+
+  it('shows neither line for a plain account', async () => {
+    mockViewport(false)
+    renderPage()
+    await screen.findByRole('heading', { name: 'Cash' })
+    expect(screen.queryByText(/·/)).not.toBeInTheDocument()
+    expect(screen.queryByText('Checking')).not.toBeInTheDocument()
+  })
+})
