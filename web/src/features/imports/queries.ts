@@ -12,6 +12,7 @@ import type {
   ImportQueueDto,
   ImportQueuedEventPayload,
   ImportRuleDto,
+  ImportRunDetailDto,
   ImportRuleScopeDto,
   ImportRuleSpecDto,
   ImportSourceDto,
@@ -304,8 +305,14 @@ export function useDeleteImportSource({ handlesOwnErrors = false }: OwnErrorHand
     onMutate: (id) => ({
       provider: queryClient.getQueryData<ImportSourceDto[]>(queryKeys.importSources)?.find((item) => item.id === id)?.provider,
     }),
-    onSuccess: (items, _id, context) => {
+    onSuccess: (items, id, context) => {
       queryClient.setQueryData(queryKeys.importSources, items)
+      // the source's runs went with it: a cached one must not show as a finished import
+      queryClient.removeQueries({ queryKey: queryKeys.importRuns(id), exact: true })
+      queryClient.removeQueries({
+        queryKey: ['importRun'],
+        predicate: (q) => (q.state.data as ImportRunDetailDto | undefined)?.item.sourceId === id,
+      })
       void queryClient.invalidateQueries({ queryKey: queryKeys.importQueue })
       void queryClient.invalidateQueries({ queryKey: queryKeys.importSuggestions })
       trackEvent(METRICS.IMPORT_SOURCE_DISCONNECT, context?.provider ? { provider: analyticsProvider(context.provider) } : {})

@@ -1,9 +1,10 @@
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { isAxiosError } from 'axios'
 import type { BridgeProvider, ImportRunDto, ImportRunLinkDto } from '@/api/dto/imports'
 import { OfflineUnavailable } from '@/components/OfflineUnavailable'
 import { useUnavailableOffline } from '@/lib/offlineQuery'
-import { Navigate, useParams } from 'react-router'
+import { Link, Navigate, useParams } from 'react-router'
 import { RouterPage } from '@/app/router-pages'
 import { SettingsShell } from '@/features/settings/SettingsShell'
 import { apiErrorMessage } from '@/lib/apiError'
@@ -23,6 +24,9 @@ export function ImportRunPage({ descriptor, notice }: { descriptor: PullProvider
   const { id = '' } = useParams()
   const detail = useImportRun(id)
   const offline = useUnavailableOffline(detail)
+  // get-run answers a run that is gone (its source disconnected) with a 400; a summary cached
+  // before must not pass for it
+  const gone = detail.isError && isAxiosError(detail.error) && detail.error.response?.status === 400
   const { data: sources = [] } = useImportSources()
   const source = sources.find((s) => s.id === detail.data?.item.sourceId)
   const [deleted, setDeleted] = useState<ImportRunLinkDto | null>(null)
@@ -40,36 +44,45 @@ export function ImportRunPage({ descriptor, notice }: { descriptor: PullProvider
         { label: t('imports.runs.header'), to: descriptor.history },
       ]}
     >
-      <div className="mx-auto flex w-full max-w-xl flex-col gap-2">
-        {/* a run of another provider leaves for its own page, or shows that list's state itself */}
-        {detail.data && detail.data.item.provider !== descriptor.provider ? null : notice}
-        {offline ? <OfflineUnavailable /> : null}
-        {detail.isPending && !offline ? <p className="text-sm text-muted-foreground">{t('common.app.modal.loading.data_loading')}</p> : null}
-        {detail.isError && !offline ? <p role="alert" className="text-sm text-destructive">{apiErrorMessage(detail.error)}</p> : null}
-        {detail.data && detail.data.item.provider !== descriptor.provider ? <RunElsewhere run={detail.data.item} /> : null}
-        {detail.data && detail.data.item.provider === descriptor.provider ? (
-          <>
-            <ImportRunSummary run={detail.data.item} sourceName={descriptor.name} accountName={accountName} />
-            <p className="px-1 pt-2 text-xs uppercase text-muted-foreground">{t('imports.runs.rows_header')}</p>
-            {detail.data.links.length === 0 ? (
-              <p className="rounded-lg bg-econumo-card px-4 py-3.5 text-sm text-muted-foreground">{t('imports.runs.rows_empty')}</p>
-            ) : detail.data.links.map((link) => {
-              const status = rowStatus(link)
-              return (
-                <RunRow key={link.id} onOpen={status === 'deleted' ? () => setDeleted(link) : undefined}>
-                  <div className="min-w-0">
-                    <div className={status === 'deleted' ? 'truncate line-through text-muted-foreground' : 'truncate'}>{link.externalPayee || link.externalTransactionId}</div>
-                    <div className="text-xs text-muted-foreground">
-                      {accountName(link.externalAccountId)} · {formatDayHeading(dayKey(link.externalPostedAt), i18n.language)} · {t(`imports.runs.row_status.${status}`)}
+      {gone ? (
+        <div className="mx-auto flex w-full max-w-xl flex-col gap-2">
+          <p className="rounded-lg bg-econumo-card px-4 py-3.5 text-sm text-muted-foreground">{t('imports.runs.not_found')}</p>
+          <Link to={descriptor.page} className="px-1 text-sm text-econumo-link underline-offset-2 hover:underline">
+            {t('imports.runs.back_to_source', { name: descriptor.name })}
+          </Link>
+        </div>
+      ) : (
+        <div className="mx-auto flex w-full max-w-xl flex-col gap-2">
+          {/* a run of another provider leaves for its own page, or shows that list's state itself */}
+          {detail.data && detail.data.item.provider !== descriptor.provider ? null : notice}
+          {offline ? <OfflineUnavailable /> : null}
+          {detail.isPending && !offline ? <p className="text-sm text-muted-foreground">{t('common.app.modal.loading.data_loading')}</p> : null}
+          {detail.isError && !offline ? <p role="alert" className="text-sm text-destructive">{apiErrorMessage(detail.error)}</p> : null}
+          {detail.data && detail.data.item.provider !== descriptor.provider ? <RunElsewhere run={detail.data.item} /> : null}
+          {detail.data && detail.data.item.provider === descriptor.provider ? (
+            <>
+              <ImportRunSummary run={detail.data.item} sourceName={descriptor.name} accountName={accountName} />
+              <p className="px-1 pt-2 text-xs uppercase text-muted-foreground">{t('imports.runs.rows_header')}</p>
+              {detail.data.links.length === 0 ? (
+                <p className="rounded-lg bg-econumo-card px-4 py-3.5 text-sm text-muted-foreground">{t('imports.runs.rows_empty')}</p>
+              ) : detail.data.links.map((link) => {
+                const status = rowStatus(link)
+                return (
+                  <RunRow key={link.id} onOpen={status === 'deleted' ? () => setDeleted(link) : undefined}>
+                    <div className="min-w-0">
+                      <div className={status === 'deleted' ? 'truncate line-through text-muted-foreground' : 'truncate'}>{link.externalPayee || link.externalTransactionId}</div>
+                      <div className="text-xs text-muted-foreground">
+                        {accountName(link.externalAccountId)} · {formatDayHeading(dayKey(link.externalPostedAt), i18n.language)} · {t(`imports.runs.row_status.${status}`)}
+                      </div>
                     </div>
-                  </div>
-                  <div className="shrink-0 tabular-nums">{moneyFormat(link.externalAmount, null, { showCurrency: false, useNativePrecision: false })} {link.externalCurrency}</div>
-                </RunRow>
-              )
-            })}
-          </>
-        ) : null}
-      </div>
+                    <div className="shrink-0 tabular-nums">{moneyFormat(link.externalAmount, null, { showCurrency: false, useNativePrecision: false })} {link.externalCurrency}</div>
+                  </RunRow>
+                )
+              })}
+            </>
+          ) : null}
+        </div>
+      )}
       <ImportedTapDialog
         row={deleted}
         cardName={deleted ? accountName(deleted.externalAccountId) : ''}

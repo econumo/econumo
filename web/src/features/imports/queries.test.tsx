@@ -197,6 +197,22 @@ describe('a bridge source in analytics', () => {
     await act(() => result.current.mutateAsync('b1'))
     expect(trackEventMock.mock.calls).toEqual([[METRICS.IMPORT_SOURCE_DISCONNECT, { provider: 'bridge' }]])
   })
+
+  it('a disconnect drops the cached runs of that source only', async () => {
+    const { queryClient, wrapper } = makeWrapper()
+    const runOf = (id: string, sourceId: string) => ({ item: { id, sourceId }, links: [] })
+    queryClient.setQueryData(queryKeys.importRuns('b1'), [runOf('r1', 'b1').item])
+    queryClient.setQueryData(queryKeys.importRuns('s1'), [runOf('r2', 's1').item])
+    queryClient.setQueryData(queryKeys.importRun('r1'), runOf('r1', 'b1'))
+    queryClient.setQueryData(queryKeys.importRun('r2'), runOf('r2', 's1'))
+    server.use(http.post('*/api/v1/import/delete-source', () => HttpResponse.json({ success: true, data: { items: [] } })))
+    const { result } = renderHook(() => useDeleteImportSource(), { wrapper })
+    await act(() => result.current.mutateAsync('b1'))
+    expect(queryClient.getQueryData(queryKeys.importRuns('b1'))).toBeUndefined()
+    expect(queryClient.getQueryData(queryKeys.importRun('r1'))).toBeUndefined()
+    expect(queryClient.getQueryData(queryKeys.importRuns('s1'))).toEqual([runOf('r2', 's1').item])
+    expect(queryClient.getQueryData(queryKeys.importRun('r2'))).toEqual(runOf('r2', 's1'))
+  })
 })
 
 it('useImportQueuedEvent prepends the transaction and drops the queue row', async () => {

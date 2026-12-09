@@ -1199,6 +1199,8 @@
     "runs": {
       "header": "Importverlauf",
       "detail_header": "Importlauf",
+      "not_found": "Dieser Importlauf existiert nicht mehr.",
+      "back_to_source": "Zurück zu {name}",
       "history_link": "Importverlauf",
       "empty": "Noch keine Importe.",
       "load_more": "Mehr anzeigen",

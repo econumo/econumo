@@ -29,7 +29,7 @@ const monobank: ImportBridgeDto = { provider: 'bridge:monobank', name: 'Monobank
 const citybank: ImportBridgeDto = { provider: 'bridge:citybank', name: 'Citybank' }
 const LONG_AGO = Date.now() - 60 * 60_000
 
-function renderAt(path: string, opts: { runProvider?: string; bridges?: ImportBridgeDto[]; restored?: ImportBridgeDto[]; bridgeListFails?: boolean; item?: Record<string, unknown>; links?: unknown[] } = {}) {
+function renderAt(path: string, opts: { runProvider?: string; bridges?: ImportBridgeDto[]; restored?: ImportBridgeDto[]; bridgeListFails?: boolean; item?: Record<string, unknown>; links?: unknown[]; seed?: (qc: QueryClient) => void } = {}) {
   const item = { ...run, provider: opts.runProvider ?? 'simplefin', ...opts.item }
   const runLinks = opts.links ?? links
   server.use(
@@ -43,6 +43,7 @@ function renderAt(path: string, opts: { runProvider?: string; bridges?: ImportBr
     server.use(http.get('*/api/v1/import/get-bridge-list', () => HttpResponse.json({ success: false, message: 'Bridges are down', code: 0, errors: {} }, { status: 500 })))
   }
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0 } } })
+  opts.seed?.(queryClient)
   if (opts.restored) {
     queryClient.setQueryData(queryKeys.importBridges(backendHost()), opts.restored, { updatedAt: LONG_AGO })
   }
@@ -129,9 +130,23 @@ it('a refused reimport shows the server message and keeps the dialog open', asyn
   expect(screen.getByRole('button', { name: 'Import again' })).toBeEnabled()
 })
 
-it('an unknown run id shows the server error', async () => {
+it('an unknown run id says the run no longer exists and links back to the source page', async () => {
   renderAt('/settings/simplefin/history/nope')
-  expect(await screen.findByRole('alert')).toHaveTextContent('Run not found')
+  expect(await screen.findByText('This import run no longer exists.')).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Back to SimpleFIN' })).toHaveAttribute('href', '/settings/simplefin')
+})
+
+it('a run deleted since it was cached (its source disconnected) shows only that it no longer exists', async () => {
+  const router = renderAt('/settings/bridges/monobank/history/gone', {
+    bridges: [monobank],
+    seed: (qc) => qc.setQueryData(queryKeys.importRun('gone'), { item: { ...run, id: 'gone', sourceId: 'sm', provider: 'bridge:monobank' }, links }, { updatedAt: LONG_AGO }),
+  })
+  expect(await screen.findByText('This import run no longer exists.')).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Back to Monobank' })).toHaveAttribute('href', '/settings/bridges/monobank')
+  expect(screen.queryByText('Blue Bottle')).toBeNull()
+  expect(screen.queryByText('Completed with errors')).toBeNull()
+  expect(screen.queryByText(/imported · /)).toBeNull()
+  expect(router.state.location.pathname).toBe('/settings/bridges/monobank/history/gone')
 })
 
 it('offline with nothing loaded on this device, a run says so instead of an empty or loading page', async () => {

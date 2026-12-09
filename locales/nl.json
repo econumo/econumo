@@ -1199,6 +1199,8 @@
     "runs": {
       "header": "Importgeschiedenis",
       "detail_header": "Import",
+      "not_found": "Deze import bestaat niet meer.",
+      "back_to_source": "Terug naar {name}",
       "history_link": "Importgeschiedenis",
       "empty": "Nog geen imports.",
       "load_more": "Meer tonen",

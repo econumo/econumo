@@ -1199,6 +1199,8 @@
     "runs": {
       "header": "Historia importów",
       "detail_header": "Import",
+      "not_found": "Ten import już nie istnieje.",
+      "back_to_source": "Wróć do {name}",
       "history_link": "Historia importów",
       "empty": "Brak importów.",
       "load_more": "Pokaż więcej",

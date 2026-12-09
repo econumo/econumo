@@ -1199,6 +1199,8 @@
     "runs": {
       "header": "Cronologia importazioni",
       "detail_header": "Importazione",
+      "not_found": "Questa importazione non esiste più.",
+      "back_to_source": "Torna a {name}",
       "history_link": "Cronologia importazioni",
       "empty": "Ancora nessuna importazione.",
       "load_more": "Mostra altro",

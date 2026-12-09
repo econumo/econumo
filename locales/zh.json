@@ -1199,6 +1199,8 @@
     "runs": {
       "header": "导入历史",
       "detail_header": "导入记录",
+      "not_found": "此导入记录已不存在。",
+      "back_to_source": "返回 {name}",
       "history_link": "导入历史",
       "empty": "暂无导入记录。",
       "load_more": "显示更多",
