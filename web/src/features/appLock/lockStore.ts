@@ -239,7 +239,7 @@ function tick(): void {
   lockSeen = true
   if (gap < 0 || gap >= Math.max(config.lockAfterMs, MIN_SLEEP_MS)) {
     lock()
-  } else {
+  } else if (document.visibilityState === 'visible') {
     rememberSeen(now)
   }
 }
@@ -310,16 +310,25 @@ export function initAppLock(): void {
   }
   lockSeen = readConfig() !== null
   const config = activeConfig()
-  const recent = config !== null && !tabLocked() && seenRecently(now, config)
+  const wasTabLocked = tabLocked()
+  const recent = config !== null && !wasTabLocked && seenRecently(now, config)
   const locked = !fresh && !recent && config !== null
-  useLockStore.setState({ locked, obscured: false })
+  // A tab opened in the background has not been on screen: it neither renews
+  // the shared record nor skips the time-away check when first shown.
+  const hidden = document.visibilityState === 'hidden'
+  useLockStore.setState({ locked, obscured: hidden && config !== null })
   markTabLocked(locked)
-  if (locked) {
+  // With the tab's own flag set, the record belongs to another tab in use.
+  if (locked && !wasTabLocked) {
     forgetSeen()
-  } else {
+  } else if (!locked && !hidden) {
     rememberSeen(now)
   }
   createCover()
+  if (hidden && config !== null) {
+    hiddenAt = now
+    setCover(true)
+  }
   listen(document, 'visibilitychange', onVisibilityChange)
   listen(window, 'pagehide', onHide)
   listen(window, 'pageshow', (event) => {

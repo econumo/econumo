@@ -44,7 +44,6 @@ function startAppLockSession(userId: string | undefined): void {
   } catch {
     // Without the marker the reload after a password login asks for the PIN once.
   }
-  signInListener?.()
 }
 
 export function setToken(token: string, userId?: string): void {
@@ -55,6 +54,8 @@ export function setToken(token: string, userId?: string): void {
   } else {
     localStorage.removeItem(SESSION_USER_KEY)
   }
+  // After the session is stored, so the app lock sees who is signed in.
+  signInListener?.()
 }
 
 export function removeToken(): void {

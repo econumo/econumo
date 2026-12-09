@@ -197,6 +197,45 @@ describe('cold start', () => {
     expect(locked()).toBe(true)
   })
 
+  it('a tab opened in the background neither renews the record nor skips the time away', () => {
+    configure(900_000)
+    initAppLock()
+    act(() => unlock())
+    const seen = localStorage.getItem('econumo.appLock.seen')
+    resetAppLockForTests({ reload })
+    sessionStorage.clear()
+    visibility = 'hidden'
+    vi.advanceTimersByTime(1_000)
+    initAppLock()
+    expect(locked()).toBe(false)
+    expect(localStorage.getItem('econumo.appLock.seen')).toBe(seen)
+    vi.advanceTimersByTime(60_000)
+    expect(localStorage.getItem('econumo.appLock.seen')).toBe(seen)
+    vi.advanceTimersByTime(900_000)
+    setVisibility('visible')
+    expect(locked()).toBe(true)
+  })
+
+  it('a locked tab\'s reload leaves another tab\'s record alone', () => {
+    configure(60_000)
+    initAppLock()
+    expect(locked()).toBe(true)
+    const record = JSON.stringify({ userId: 'u1', at: Date.now() })
+    localStorage.setItem('econumo.appLock.seen', record)
+    resetAppLockForTests({ reload })
+    initAppLock()
+    expect(locked()).toBe(true)
+    expect(localStorage.getItem('econumo.appLock.seen')).toBe(record)
+  })
+
+  it('a sign-in without a reload starts the shared window', () => {
+    writeConfig(testConfig({ lockAfterMs: 60_000 }))
+    initAppLock()
+    act(() => setToken('tok', 'u1'))
+    expect(locked()).toBe(false)
+    expect(localStorage.getItem('econumo.appLock.seen')).not.toBeNull()
+  })
+
   it('signing out or turning the lock off forgets the record', async () => {
     const { removeToken } = await import('@/lib/storage')
     const { clearConfig } = await import('./config')
