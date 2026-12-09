@@ -188,10 +188,13 @@ Wiring registers the instances in one loop over a list of pull providers, Simple
   descriptor (its existing paths `/settings/simplefin...` keep working, plus its link to the
   SimpleFIN Bridge site as an extra); each bridge is another. The hooks, queries, sync and
   crypto code are shared the same way. No component or hook exists in two variants.
-- **One set of texts.** The texts these screens share move to one namespace with a `{name}`
-  placeholder (`SimpleFIN` or the bridge's name), in all 11 catalogues; only what is true of
-  SimpleFIN alone (its intro and site link) keeps a SimpleFIN key. Sentences are phrased so
-  the name needs no inflection.
+- **One set of texts** (Dmitry's rule). The existing 55 `imports.simplefin.*` strings are
+  reused as they are: the literal `SimpleFIN` in them (12 strings in `en`) becomes a `{name}`
+  placeholder, filled with `SimpleFIN` or the bridge's name, in all 11 catalogues. Nothing
+  is reworded and no parallel bridge namespace is added. "SimpleFIN Bridge" becomes
+  "{name} Bridge", which reads correctly for both ("Monobank Bridge is a third-party
+  service"). The one SimpleFIN-only string is `connect.token_help` (the steps on the
+  SimpleFIN Bridge site): bridges do not show it. SimpleFIN's rendered texts stay identical.
 - The credential-holding page is keyed by provider so nothing carries over when moving
   between two providers. The secure-context rule and the offline behaviour are unchanged.
 - **Everything that today tests `provider === 'simplefin'`** treats every pull provider
@@ -229,5 +232,4 @@ Wiring registers the instances in one loop over a list of pull providers, Simple
 ## Left to the builder
 
 - Names of the new Go option, config field and helper functions.
-- The new names of the provider-neutral components and of the shared text namespace, and
-  the translations (each catalogue's register).
+- The new names of the provider-neutral components.
