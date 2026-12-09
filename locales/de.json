@@ -1978,7 +1978,7 @@
         "description": "Sie müssen die Einladung annehmen, bevor Sie auf dieses Budget zugreifen können."
       },
       "expense_widget": {
-        "conversion_rate": "Durchschnittskurs für {period}: 1 {defaultCurrency} = {rate}"
+        "conversion_rate": "Durchschnittskurs für {period}: {base} = {rate}"
       },
       "duplicate_budget_form": {
         "header": "Budget duplizieren",
@@ -2266,7 +2266,7 @@
         "transactions": "Transaktionen",
         "set_plan": "Plan festlegen",
         "balance": "Saldo",
-        "converted": "≈ {amount} {currency}"
+        "converted": "≈ {amount}"
       },
       "settings": {
         "menu_item": "Budgets & Pläne",

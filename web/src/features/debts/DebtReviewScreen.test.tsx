@@ -148,7 +148,7 @@ it('set-up debt shows payments left first with an X of Y progress', async () => 
   const top = screen.getByTestId('debt-review-top')
   expect(within(top).getByTestId('debt-review-payments-left')).toHaveTextContent('283 payments left')
   // the payments, then the principal repaid of the amount borrowed (1,200 less the 1,090 owed)
-  expect(top).toHaveTextContent('77 of 360 paid (110.00 $ of 1,200.00 $)')
+  expect(top).toHaveTextContent('77 of 360 paid ($110.00 of $1,200.00)')
   expect(top).not.toHaveTextContent('Owed now')
   expect(top).not.toHaveTextContent('Paid off by')
   // the count leads the screen, before the loan's details
@@ -189,7 +189,7 @@ it('a paid-off debt says so instead of counting payments', async () => {
   // unchanged once paid off: the count alone, and what is owed
   expect(top).toHaveTextContent('77 of 77 paid')
   expect(top).not.toHaveTextContent('(')
-  expect(top).toHaveTextContent('Owed now 0.00 $')
+  expect(top).toHaveTextContent('Owed now $0.00')
 })
 
 it('the Loan card shows the payment in force, not the contract\'s', async () => {
@@ -209,7 +209,7 @@ it('the Loan card shows the payment in force, not the contract\'s', async () => 
   await openScreen()
 
   const loan = screen.getByRole('region', { name: 'Loan' })
-  expect(within(loan).getByText('Payment').nextElementSibling).toHaveTextContent('120.00 $ · Monthly')
+  expect(within(loan).getByText('Payment').nextElementSibling).toHaveTextContent('$120.00 · Monthly')
 })
 
 it('the principal repaid never reads below zero', async () => {
@@ -217,7 +217,7 @@ it('the principal repaid never reads below zero', async () => {
   renderScreen()
   await openScreen()
 
-  expect(screen.getByTestId('debt-review-top')).toHaveTextContent('77 of 360 paid (0.00 $ of 1,200.00 $)')
+  expect(screen.getByTestId('debt-review-top')).toHaveTextContent('77 of 360 paid ($0.00 of $1,200.00)')
 })
 
 it('the Loan card holds the loan\'s figures and nothing to edit', async () => {
@@ -231,13 +231,13 @@ it('the Loan card holds the loan\'s figures and nothing to edit', async () => {
     'Balance today', 'Borrowed', 'Payment', 'Next payment', 'Last payment', 'Paid extra',
   ])
   // the balance today first, with the rate in force
-  expect(figure('Balance today')).toHaveTextContent('1,090.00 $ · 0.00%')
-  expect(figure('Borrowed')).toHaveTextContent('1,200.00 $ · Oct 1, 2026')
-  expect(figure('Payment')).toHaveTextContent('100.00 $ · Monthly')
+  expect(figure('Balance today')).toHaveTextContent('$1,090.00 · 0.00%')
+  expect(figure('Borrowed')).toHaveTextContent('$1,200.00 · Oct 1, 2026')
+  expect(figure('Payment')).toHaveTextContent('$100.00 · Monthly')
   expect(figure('Next payment')).toHaveTextContent('Dec 5, 2026')
   // without the forecast it is the contract's last payment date, with nothing beside it
   expect(figure('Last payment')).toHaveTextContent(/^Jul 5, 2050$/)
-  expect(figure('Paid extra')).toHaveTextContent('40.00 $')
+  expect(figure('Paid extra')).toHaveTextContent('$40.00')
   // interest is the payments table's; the currency shows on every amount
   for (const gone of ['Owed now', 'Left to pay', 'Currency', 'Start date', 'Overpaid', 'Planned overpayment', 'Planned extra']) {
     expect(within(loan).queryByText(gone)).toBeNull()
@@ -250,7 +250,7 @@ it('Paid extra shows 0 rather than hiding', async () => {
   renderScreen()
   await openScreen()
 
-  expect(within(screen.getByRole('region', { name: 'Loan' })).getByText('Paid extra').nextElementSibling).toHaveTextContent('0.00 $')
+  expect(within(screen.getByRole('region', { name: 'Loan' })).getByText('Paid extra').nextElementSibling).toHaveTextContent('$0.00')
 })
 
 it('a debt not set up keeps its Loan card: payment, start and currency', async () => {
@@ -287,13 +287,13 @@ describe('the Overview follows the budget\'s plans', () => {
     expect(asked).toHaveLength(1)
     expect([...asked[0].keys()]).toEqual(['id'])
     // the principal repaid does not depend on plans
-    expect(top).toHaveTextContent('77 of 277 paid (110.00 $ of 1,200.00 $)')
+    expect(top).toHaveTextContent('77 of 277 paid ($110.00 of $1,200.00)')
     expect(top).not.toHaveTextContent('Paid off by')
     const loan = screen.getByRole('region', { name: 'Loan' })
     expect(within(loan).getAllByRole('term').map((dt) => dt.textContent)).toEqual([
       'Balance today', 'Borrowed', 'Payment', 'Next payment', 'Last payment', 'Paid extra', 'Planned extra',
     ])
-    expect(within(loan).getByText('Planned extra').nextElementSibling).toHaveTextContent('3,000.00 $')
+    expect(within(loan).getByText('Planned extra').nextElementSibling).toHaveTextContent('$3,000.00')
     // the plans pay the loan off before the contract's date, which stays beside it
     expect(within(loan).getByText('Last payment').nextElementSibling).toHaveTextContent('Feb 5, 2043contract: Jul 5, 2050')
     expect(within(loan).queryByText('Planned overpayment')).toBeNull()
@@ -319,7 +319,7 @@ describe('the Overview follows the budget\'s plans', () => {
     await openScreen()
 
     const top = screen.getByTestId('debt-review-top')
-    await waitFor(() => expect(top).toHaveTextContent('77 of 360 paid (110.00 $ of 1,200.00 $)'))
+    await waitFor(() => expect(top).toHaveTextContent('77 of 360 paid ($110.00 of $1,200.00)'))
     expect(within(top).getByTestId('debt-review-payments-left')).toHaveTextContent('283 payments left')
     expect(within(screen.getByRole('region', { name: 'Loan' })).queryByText('Planned extra')).toBeNull()
     expect(screen.queryByRole('alert')).toBeNull()
@@ -359,7 +359,7 @@ describe('the Overview follows the budget\'s plans', () => {
     expect(within(loan).queryByText('Planned extra')).toBeNull()
     answer()
     // with no plans it is 0, shown like Paid extra
-    await waitFor(() => expect(within(loan).getByText('Planned extra').nextElementSibling).toHaveTextContent('0.00 $'))
+    await waitFor(() => expect(within(loan).getByText('Planned extra').nextElementSibling).toHaveTextContent('$0.00'))
   })
 
   it('a paid-off debt or one not set up asks for no forecast', async () => {
@@ -465,8 +465,8 @@ it('shows interest, principal and the balance left after each payment, newest fi
   expect(screen.getByRole('columnheader', { name: 'Balance' })).toBeInTheDocument()
   const rows = screen.getAllByTestId('debt-payment')
   expect(rows).toHaveLength(2)
-  expect(within(rows[0]).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Nov 5, 2026', '100.00 $', '10.00 $', '90.00 $', '1,090.00 $'])
-  expect(within(rows[1]).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Oct 5, 2026', '100.00 $', '5.50 $', '94.50 $', '1,180.00 $'])
+  expect(within(rows[0]).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Nov 5, 2026', '$100.00', '$10.00', '$90.00', '$1,090.00'])
+  expect(within(rows[1]).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Oct 5, 2026', '$100.00', '$5.50', '$94.50', '$1,180.00'])
 })
 
 it('not-set-up debt shows Finish setup and no balance', async () => {
@@ -476,7 +476,7 @@ it('not-set-up debt shows Finish setup and no balance', async () => {
 
   const top = screen.getByTestId('debt-review-top')
   expect(top).toHaveTextContent('Paid so far')
-  expect(top).toHaveTextContent('150.50 $')
+  expect(top).toHaveTextContent('$150.50')
   expect(within(top).getByRole('button', { name: 'Finish setup' })).toBeInTheDocument()
   expect(top).toHaveTextContent("Add the amount borrowed and the loan's dates to see payments left")
   expect(screen.queryByText(/\d+ payments? left/)).toBeNull()
@@ -485,7 +485,7 @@ it('not-set-up debt shows Finish setup and no balance', async () => {
   // the payments carry no split before the terms exist
   expect(screen.queryByRole('columnheader', { name: 'Interest' })).toBeNull()
   expect(screen.queryByRole('columnheader', { name: 'Balance' })).toBeNull()
-  expect(within(screen.getAllByTestId('debt-payment')[0]).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Nov 5, 2026', '100.00 $'])
+  expect(within(screen.getAllByTestId('debt-payment')[0]).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Nov 5, 2026', '$100.00'])
   // no terms, no projection
   expect(screen.queryByRole('button', { name: 'Show future payments' })).toBeNull()
 })
@@ -500,7 +500,7 @@ it('Paid so far counts only payments dated up to today; the list keeps the futur
   await openScreen()
 
   // today is pinned to 2026-11-08: the Nov 20 payment has not happened yet
-  expect(screen.getByTestId('debt-review-top')).toHaveTextContent('150.50 $')
+  expect(screen.getByTestId('debt-review-top')).toHaveTextContent('$150.50')
   expect(screen.getAllByTestId('debt-payment')).toHaveLength(3)
 })
 
@@ -934,8 +934,8 @@ describe('future payments', () => {
     // the next due, a Recorded line, then the booked payments
     expect(screen.getAllByRole('table')).toHaveLength(1)
     expect(screen.queryByRole('heading', { name: 'Future payments' })).toBeNull()
-    expect(within(rows[0]).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Jan 5, 2027', '100.00 $', '5.83 $', '94.17 $', '604.91 $'])
-    expect(within(rows[1]).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Dec 5, 2026', '400.00 $', '9.08 $', '390.92 $', '699.08 $'])
+    expect(within(rows[0]).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Jan 5, 2027', '$100.00', '$5.83', '$94.17', '$604.91'])
+    expect(within(rows[1]).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Dec 5, 2026', '$400.00', '$9.08', '$390.92', '$699.08'])
     const today = screen.getByTestId('debt-payments-recorded')
     expect(today).toHaveTextContent('Recorded')
     const booked = screen.getAllByTestId('debt-payment')
@@ -1079,7 +1079,7 @@ it('the Balance tab is one card: balance today, a hint with the button, and the 
   const panel = await openBalance(user)
 
   const card = within(panel).getByTestId('debt-balance-card')
-  expect(within(card).getByTestId('debt-balance-summary')).toHaveTextContent('990.00 $')
+  expect(within(card).getByTestId('debt-balance-summary')).toHaveTextContent('$990.00')
   expect(within(card).getByTestId('debt-balance-hint')).toHaveTextContent('Compare it with your bank statement.')
   expect(within(card).getByRole('button', { name: 'Add a statement' })).toBeInTheDocument()
   expect(within(card).getByTestId('debt-balance-hint')).not.toContainElement(within(card).getByRole('button', { name: 'Add a statement' }))
@@ -1088,7 +1088,7 @@ it('the Balance tab is one card: balance today, a hint with the button, and the 
   expect(rows[0]).toHaveTextContent('Oct 1, 2026')
   expect(rows[0]).toHaveTextContent('Amount borrowed')
   expect(within(rows[0]).queryByRole('button')).toBeNull()
-  expect(within(rows[1]).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Oct 31, 2026', '1,000.00 $', '1,120.00 $', '-120.00 $', ''])
+  expect(within(rows[1]).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Oct 31, 2026', '$1,000.00', '$1,120.00', '\u2212$120.00', ''])
 })
 
 it('the statements table values, dashes included, align like their headers', async () => {
@@ -1247,7 +1247,7 @@ describe('Rate changes on the Balance tab', () => {
     expect(rows).toHaveLength(1)
     expect(rows[0]).toHaveTextContent('From the start')
     expect(rows[0]).toHaveTextContent('3.44%')
-    expect(rows[0]).toHaveTextContent('100.00 $')
+    expect(rows[0]).toHaveTextContent('$100.00')
     expect(rows[0]).toHaveTextContent("from your loan's terms")
     expect(within(rows[0]).queryByRole('button')).toBeNull()
   })
@@ -1267,7 +1267,7 @@ describe('Rate changes on the Balance tab', () => {
     const panel = await openBalance(user)
 
     expect(within(panel).getByTestId('debt-rate-summary')).toHaveTextContent('3.69%')
-    expect(within(panel).getByTestId('debt-rate-summary')).toHaveTextContent('120.00 $ a month')
+    expect(within(panel).getByTestId('debt-rate-summary')).toHaveTextContent('$120.00 a month')
     await user.click(within(panel).getByRole('button', { name: 'Add a rate change' }))
     const rate = within(panel).getByLabelText('Rate, % a year')
     const payment = within(panel).getByLabelText('Payment')
@@ -1554,8 +1554,8 @@ describe('a loan with no fixed payments', () => {
     await openScreen()
 
     const top = screen.getByTestId('debt-review-top')
-    expect(within(top).getByTestId('debt-review-payments-left')).toHaveTextContent('3,000.00 $ left · return by Dec 2027')
-    expect(within(top).getByTestId('debt-review-monthly')).toHaveTextContent('≈ 250.00 $ a month to finish on time')
+    expect(within(top).getByTestId('debt-review-payments-left')).toHaveTextContent('$3,000.00 left · return by Dec 2027')
+    expect(within(top).getByTestId('debt-review-monthly')).toHaveTextContent('≈ $250.00 a month to finish on time')
     expect(top).not.toHaveTextContent('payments left')
     expect(screen.queryByRole('progressbar')).toBeNull()
     const loan = screen.getByRole('region', { name: 'Loan' })

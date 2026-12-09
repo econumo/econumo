@@ -4,9 +4,9 @@ import type { DebtSchedule } from '@/api/dto/debt'
 import type { OpenDebtParams } from '@/app/uiStore'
 import { tryNormalize } from '@/lib/decimal'
 import { canonicalAmountText } from '@/lib/amountText'
-import { editable, moneyFormat } from '@/lib/money'
+import { editable } from '@/lib/money'
 import type { NumberRecipe } from '@/lib/numberFormat/recipe'
-import type { CurrencyLike } from '@/lib/money'
+import type { MoneyCurrency, MoneyFormatter } from '@/lib/money'
 import { isNotEmpty } from '@/lib/validation'
 import { formatDate } from '@/lib/datetime'
 
@@ -112,9 +112,9 @@ function amountOf(raw: string, recipe: NumberRecipe): number | null {
 /** How a typed amount with a "," or "." is read, in the display format ("= 1,500.00 $"):
     "1,500" and "1.500" read differently, and this shows which. null without a
     separator or when it is no amount. */
-export function amountEcho(raw: string, currency: CurrencyLike | undefined, recipe: NumberRecipe): string | null {
-  const plain = /[.,]/.test(raw) ? plainAmount(raw, recipe) : null
-  return plain === null ? null : `= ${moneyFormat(plain, currency)}`
+export function amountEcho(raw: string, currency: MoneyCurrency | undefined, money: MoneyFormatter): string | null {
+  const plain = /[.,]/.test(raw) ? plainAmount(raw, money.recipe) : null
+  return plain === null ? null : `= ${money.exact(plain, currency)}`
 }
 
 /** a typed amount as sent: the plain decimal, or the text as typed for the server to refuse */

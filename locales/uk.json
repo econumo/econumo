@@ -1978,7 +1978,7 @@
         "description": "Щоб отримати доступ до цього бюджету, спочатку прийміть запрошення."
       },
       "expense_widget": {
-        "conversion_rate": "Середній курс за {period}: 1 {defaultCurrency} = {rate}"
+        "conversion_rate": "Середній курс за {period}: {base} = {rate}"
       },
       "duplicate_budget_form": {
         "header": "Дублювати бюджет",
@@ -2266,7 +2266,7 @@
         "transactions": "Транзакції",
         "set_plan": "Задати план",
         "balance": "Баланс",
-        "converted": "≈ {amount} {currency}"
+        "converted": "≈ {amount}"
       },
       "settings": {
         "menu_item": "Бюджети й плани",

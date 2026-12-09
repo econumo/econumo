@@ -5,7 +5,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { CalculatorInput } from '@/components/CalculatorInput'
 import { amountCardInputClass, CardField } from '@/components/CardField'
 import { Button } from '@/components/ui/button'
-import { moneyFormat, normalizeNumber } from '@/lib/money'
+import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
+import { editable } from '@/lib/money'
 import type { CurrencyDto } from '@/api/dto/currency'
 import { limitAmountFromInput } from './limitAmount'
 import { PlanDash } from './monthLines'
@@ -34,6 +35,7 @@ export function LimitEditor({ id, name, value: currentValue, currency, onCommit,
   // the table's fit level: exact keeps the plan as entered, the narrower levels shorten it with the rest
   const fit = useContext(CellFitContext)
   const cell = useCellMoney()
+  const money = useMoneyFormat()
   const [open, setOpen] = useState(false)
   const [value, setValue] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -54,7 +56,7 @@ export function LimitEditor({ id, name, value: currentValue, currency, onCommit,
       onOpenChange={(next) => {
         setOpen(next)
         if (next) {
-          setValue(currentValue === '' ? '' : normalizeNumber(currentValue))
+          setValue(currentValue === '' ? '' : editable(currentValue))
           setError(null)
         }
       }}
@@ -67,7 +69,7 @@ export function LimitEditor({ id, name, value: currentValue, currency, onCommit,
           className={`w-full min-w-12 text-right underline-offset-2 hover:underline ${planHintClass(hint)}`}
           aria-label={`limit ${name}`}
         >
-          {currentValue === '' ? <PlanDash /> : fit === 0 ? moneyFormat(currentValue, currency, { showCurrency: false, useNativePrecision: false }) : cell(currentValue, currency)}
+          {currentValue === '' ? <PlanDash /> : fit === 0 ? money.exact(currentValue, currency, { label: false, extraDigits: true }) : cell(currentValue, currency)}
         </button>
       </PopoverTrigger>
       <PopoverContent

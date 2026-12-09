@@ -1,4 +1,5 @@
 import type { DebtRateChangeDto } from '@/api/dto/debt'
+import type { MoneyFormatter } from '@/lib/money'
 
 /** the latest rate change dated on or before today, oldest-first input */
 export function rateChangeInForce(rateChanges: DebtRateChangeDto[], today: string): DebtRateChangeDto | undefined {
@@ -11,5 +12,4 @@ export function paymentInForce(rateChanges: DebtRateChangeDto[], today: string, 
 }
 
 /** a yearly rate in percent ("3.69") as the UI shows it, "" for none */
-export const percent = (rate: string, lang: string) =>
-  rate === '' ? '' : new Intl.NumberFormat(lang, { style: 'percent', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(rate) / 100)
+export const ratePercent = (money: MoneyFormatter, rate: string) => (rate === '' ? '' : money.percent(rate, 'rate2'))

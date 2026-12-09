@@ -1978,7 +1978,7 @@
         "description": "Tienes que aceptar la invitación antes de acceder a este presupuesto."
       },
       "expense_widget": {
-        "conversion_rate": "Tipo de cambio promedio de {period}: 1 {defaultCurrency} = {rate}"
+        "conversion_rate": "Tipo de cambio promedio de {period}: {base} = {rate}"
       },
       "duplicate_budget_form": {
         "header": "Duplicar presupuesto",
@@ -2266,7 +2266,7 @@
         "transactions": "Transacciones",
         "set_plan": "Definir el plan",
         "balance": "Saldo",
-        "converted": "≈ {amount} {currency}"
+        "converted": "≈ {amount}"
       },
       "settings": {
         "menu_item": "Presupuestos y planes",

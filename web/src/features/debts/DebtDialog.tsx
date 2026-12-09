@@ -25,6 +25,7 @@ import type { FieldErrors } from './debtFields'
 import { suggestedPayment } from './suggestedPayment'
 import { amountEcho, buildCreatePayload, isNoFixed, paymentError, returnByErrors, useDebtCreateForm } from './useDebtForm'
 import { useNumberRecipe } from '@/features/numberFormat/useNumberFormat'
+import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
 
 // the fields a server refusal can name; anything else lands in the form's alert
 const SERVER_FIELDS = ['elementId', 'startDate', 'payment', 'schedule', 'amountBorrowed', 'lastPaymentDate']
@@ -38,6 +39,7 @@ const SERVER_FIELDS = ['elementId', 'startDate', 'payment', 'schedule', 'amountB
 function DebtCreateForm({ params, onDone }: { params: OpenDebtParams; onDone: () => void }) {
   const { t } = useTranslation()
   const recipe = useNumberRecipe()
+  const money = useMoneyFormat()
   const online = useOnline()
   const { data: categories = [] } = useCategories()
   const { data: currencies } = useCurrencies()
@@ -176,7 +178,7 @@ function DebtCreateForm({ params, onDone }: { params: OpenDebtParams; onDone: ()
             code={currency?.code}
             schedule={form.schedule}
             error={errors.amountBorrowed ?? errors.schedule}
-            echo={amountEcho(form.amountBorrowed, currency, recipe)}
+            echo={amountEcho(form.amountBorrowed, currency, money)}
             onChange={(amountBorrowed) => {
               clearError('amountBorrowed')
               patch({ amountBorrowed })
@@ -194,7 +196,7 @@ function DebtCreateForm({ params, onDone }: { params: OpenDebtParams; onDone: ()
             code={currency?.code}
             schedule={form.schedule}
             error={errors.payment ?? errors.schedule}
-            echo={amountEcho(form.payment, currency, recipe)}
+            echo={amountEcho(form.payment, currency, money)}
             onChange={(payment) => {
               clearError('payment')
               typed.current = true

@@ -1978,7 +1978,7 @@
         "description": "Чтобы получить доступ к этому бюджету, сначала примите приглашение."
       },
       "expense_widget": {
-        "conversion_rate": "Средний курс за {period}: 1 {defaultCurrency} = {rate}"
+        "conversion_rate": "Средний курс за {period}: {base} = {rate}"
       },
       "duplicate_budget_form": {
         "header": "Дублировать бюджет",
@@ -2266,7 +2266,7 @@
         "transactions": "Транзакции",
         "set_plan": "Задать план",
         "balance": "Баланс",
-        "converted": "≈ {amount} {currency}"
+        "converted": "≈ {amount}"
       },
       "settings": {
         "menu_item": "Бюджеты и планы",

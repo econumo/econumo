@@ -13,7 +13,7 @@ import { useOnline } from '@/hooks/useOnline'
 import { apiErrorMessage } from '@/lib/apiError'
 import { formatDate } from '@/lib/datetime'
 import { pluralPick } from '@/lib/plural'
-import { add, isNegative, sub } from '@/lib/decimal'
+import { add, cmp, isNegative, sub } from '@/lib/decimal'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { useUiStore } from '@/app/uiStore'
 import type { DebtDetailsTab } from '@/app/uiStore'
@@ -23,7 +23,8 @@ import { debtDay, debtMonth } from './debtDates'
 import { isNoFixed } from './useDebtForm'
 import { DebtBalanceTab } from './DebtBalanceTab'
 import { DebtSettingsForm } from './DebtSettingsForm'
-import { paymentInForce, percent } from './rateChanges'
+import { paymentInForce, ratePercent } from './rateChanges'
+import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
 import { useDebt, useDebtForecast, useFetchDebtForEdit } from './queries'
 import { useDebtDangerActions } from './useDebtDangerActions'
 import { useDebtMoney, usePaymentsLeft } from './useDebtMoney'
@@ -125,7 +126,7 @@ function paymentChangedSince(details: DebtDetailsDto | undefined, debt: DebtDto)
     return undefined
   }
   const now = paymentInForce(details.rateChanges, formatDate(new Date()), debt.payment)
-  return Number(now) === Number(debt.payment) ? undefined : now
+  return cmp(now, debt.payment) === 0 ? undefined : now
 }
 
 function DebtReview({ debtId, initialTab, onClose }: { debtId: string; initialTab: DebtDetailsTab; onClose: () => void }) {
@@ -520,6 +521,7 @@ function PaymentsSection({ payments, splits, canForecast, forecast, amount, lang
 function ReviewContent({ details, lang, onFinishSetup }: { details: DebtDetailsDto; lang: string; onFinishSetup: () => void }) {
   const { t } = useTranslation()
   const money = useDebtMoney()
+  const format = useMoneyFormat()
   const paymentsLeft = usePaymentsLeft()
   const { data: currencies } = useCurrencies()
   const loanHeadingId = useId()
@@ -612,7 +614,7 @@ function ReviewContent({ details, lang, onFinishSetup }: { details: DebtDetailsD
           {/* a paid-off debt's balance is the top card's "Owed now" */}
           {setUp && item.status === 'active' ? (
             <Figure label={t('debts.balance.econumo')}>
-              {noFixed || item.annualRate === '' ? amount(item.currentBalance) : `${amount(item.currentBalance)} · ${percent(item.annualRate, lang)}`}
+              {noFixed || item.annualRate === '' ? amount(item.currentBalance) : `${amount(item.currentBalance)} · ${ratePercent(format, item.annualRate)}`}
             </Figure>
           ) : null}
           {setUp ? (

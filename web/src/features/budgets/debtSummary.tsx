@@ -5,7 +5,7 @@ import type { DebtDto } from '@/api/dto/debt'
 import { useCurrencies } from '@/features/currencies/queries'
 import { debtMonth } from '@/features/debts/debtDates'
 import { useDebts } from '@/features/debts/queries'
-import { moneyFormat } from '@/lib/money'
+import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
 import { pluralPick } from '@/lib/plural'
 
 /** "24 payments left · Paid off by Oct 2028", "Paid off", or null for a debt not set up */
@@ -42,6 +42,7 @@ function SummaryText({ text, lines }: { text: string | null; lines: boolean }) {
 /** "3,000.00 $ left · return by Dec 2027" for a loan with no fixed payments, from the debt list */
 function NoFixedText({ debt, fallback, lines }: { debt: ElementDebtDto; fallback: string | null; lines: boolean }) {
   const { t, i18n } = useTranslation()
+  const money = useMoneyFormat()
   const { data: currencies } = useCurrencies()
   const { data } = useDebts()
   // until the list answers the schedule is unknown: show nothing rather than "0 payments left"
@@ -52,7 +53,7 @@ function NoFixedText({ debt, fallback, lines }: { debt: ElementDebtDto; fallback
   if (listed?.schedule !== 'none') {
     return <SummaryText text={fallback} lines={lines} />
   }
-  const amount = moneyFormat(listed.currentBalance, currencies?.find((c) => c.id === listed.currencyId))
+  const amount = money.exact(listed.currentBalance, currencies?.find((c) => c.id === listed.currencyId))
   const text =
     listed.lastPaymentDate === ''
       ? t('budgets.page.debts.left', { amount })

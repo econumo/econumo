@@ -113,7 +113,7 @@ it('a loan with no fixed payments reads what is left and its return-by month', a
     food(b).debt = fixtureElementDebt({ paymentsLeft: 0, scheduledTotal: '0', upcoming: '0', payoffDate: '' })
   })
   const line = within(screen.getByTestId('element-cat-food')).getByTestId('element-debt-line')
-  expect(await within(line).findByText('3,000.00 $ left · return by Dec 2027')).toBeInTheDocument()
+  expect(await within(line).findByText('$3,000.00 left · return by Dec 2027')).toBeInTheDocument()
   expect(line).not.toHaveTextContent('payments left')
 })
 

@@ -1978,7 +1978,7 @@
         "description": "You need to accept the invitation before accessing this budget."
       },
       "expense_widget": {
-        "conversion_rate": "Average rate for {period}: 1 {defaultCurrency} = {rate}"
+        "conversion_rate": "Average rate for {period}: {base} = {rate}"
       },
       "duplicate_budget_form": {
         "header": "Duplicate budget",
@@ -2266,7 +2266,7 @@
         "transactions": "Transactions",
         "set_plan": "Set plan",
         "balance": "Balance",
-        "converted": "≈ {amount} {currency}"
+        "converted": "≈ {amount}"
       },
       "settings": {
         "menu_item": "Budgets & Plans",

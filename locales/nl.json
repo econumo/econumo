@@ -1978,7 +1978,7 @@
         "description": "U moet de uitnodiging accepteren voordat u toegang krijgt tot dit budget."
       },
       "expense_widget": {
-        "conversion_rate": "Gemiddelde koers voor {period}: 1 {defaultCurrency} = {rate}"
+        "conversion_rate": "Gemiddelde koers voor {period}: {base} = {rate}"
       },
       "duplicate_budget_form": {
         "header": "Budget dupliceren",
@@ -2266,7 +2266,7 @@
         "transactions": "Transacties",
         "set_plan": "Plan instellen",
         "balance": "Saldo",
-        "converted": "≈ {amount} {currency}"
+        "converted": "≈ {amount}"
       },
       "settings": {
         "menu_item": "Budgetten & plannen",

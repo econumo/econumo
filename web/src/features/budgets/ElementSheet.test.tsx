@@ -1,7 +1,8 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { coerceBudgetFixture } from '@/test/coerceBudget'
-import { fixtureElementDebt, fixtureElementDebtNotSetUp, fixtureWireBudget } from '@/test/fixtures'
+import { setStoredRecipe, userClient, userClientWrapper } from '@/test/moneyFormat'
+import { fixtureDeRecipe, fixtureElementDebt, fixtureElementDebtNotSetUp, fixtureWireBudget } from '@/test/fixtures'
 import type { BudgetCommentDto, BudgetElementDto, PlanElementDto } from '@/api/dto/budget'
 import { makeBudgetExchange } from './budgetMath'
 import { ElementSheet } from './ElementSheet'
@@ -23,7 +24,7 @@ const comment = (id: string, text: string, createdAt: string): BudgetCommentDto 
 const planElement = (over: Partial<PlanElementDto>): PlanElementDto =>
   ({ id: 'x', type: 1, name: 'X', icon: 'tag', currencyId: 'cur-usd', isArchived: 0, folderId: null, position: 0, ownerUserId: null, cells: [], children: [], ...over }) as PlanElementDto
 
-function renderSheet(overrides: Partial<ElementSheetProps> = {}) {
+function renderSheet(overrides: Partial<ElementSheetProps> = {}, client = userClient()) {
   const props: ElementSheetProps = {
     target: { kind: 'expense', element: food },
     month: '2026-07-01',
@@ -40,7 +41,7 @@ function renderSheet(overrides: Partial<ElementSheetProps> = {}) {
     onShowTransactions: vi.fn(),
     ...overrides,
   }
-  render(<ElementSheet {...props} />)
+  render(<ElementSheet {...props} />, { wrapper: userClientWrapper(client) })
   return props
 }
 
@@ -70,7 +71,7 @@ it('adds no sentence for an overspend: the red Available already says it', () =>
   const over: BudgetElementDto = { ...food, budgeted: '100', spent: '150', budgetSpent: '150', available: '-120' }
   renderSheet({ target: { kind: 'expense', element: over } })
   expect(screen.queryByTestId('sheet-state')).toBeNull()
-  expect(screen.getByTestId('sheet-figure-available')).toHaveTextContent('-20.00')
+  expect(screen.getByTestId('sheet-figure-available')).toHaveTextContent('\u221220.00')
 })
 
 it('centres each figure in its column', () => {
@@ -90,8 +91,33 @@ it('tags every amount of a foreign-currency item and adds the converted line and
   renderSheet({ target: { kind: 'expense', element: spending } })
   expect(screen.getByTestId('sheet-figure-budget')).toHaveTextContent('90.00 EUR')
   expect(screen.getByTestId('sheet-figure-spent')).toHaveTextContent('10.00 EUR')
-  expect(screen.getByTestId('sheet-converted')).toHaveTextContent('≈ 11.11 USD')
-  expect(screen.getByTestId('sheet-rate')).toHaveTextContent(new RegExp(`^Average rate for ${july}: 1 USD = [\\d.,]+ EUR$`))
+  expect(screen.getByTestId('sheet-converted')).toHaveTextContent('≈ $11.11')
+  expect(screen.getByTestId('sheet-rate')).toHaveTextContent(new RegExp(`^Average rate for ${july}: \\$1 = €[\\d.,]+$`))
+})
+
+it('writes the converted line and both sides of the rate as whole amounts in the number format', () => {
+  const spending: BudgetElementDto = { ...living, spent: '10', budgetSpent: '1234.5' }
+  renderSheet(
+    { target: { kind: 'expense', element: spending }, exchange: (from, to, amount) => (from === 'cur-usd' && to === 'cur-eur' ? '0.9' : amount) },
+    userClient(fixtureDeRecipe),
+  )
+  // the rate keeps its own digits (0,9, not 0,90): it is no amount of the currency
+  expect(screen.getByTestId('sheet-converted').textContent).toBe('≈ 1.234,50\u00a0$')
+  expect(screen.getByTestId('sheet-rate').textContent).toBe(`Average rate for ${july}: 1\u00a0$ = 0,9\u00a0€`)
+})
+
+it('measures the figures again when the number format changes at the same width', async () => {
+  let overflowing = true
+  vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(() => (overflowing ? 200 : 50))
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => 100)
+  const client = userClient()
+  renderSheet({}, client)
+  const figures = () => screen.getByTestId('sheet-figure-budget').parentElement!
+  expect(figures().className).toContain('flex-col')
+  overflowing = false
+  act(() => setStoredRecipe(client, fixtureDeRecipe))
+  await waitFor(() => expect(figures().className).not.toContain('flex-col'))
+  vi.restoreAllMocks()
 })
 
 it('takes the rate note from the exchange it is given (a Plan column month)', () => {
@@ -101,7 +127,7 @@ it('takes the rate note from the exchange it is given (a Plan column month)', ()
     month: '2026-05-01',
     exchange: (from, to, amount) => (from === 'cur-usd' && to === 'cur-eur' ? '0.5' : amount),
   })
-  expect(screen.getByTestId('sheet-rate')).toHaveTextContent(`Average rate for ${formatPlanMonth('2026-05-01', 'en')}: 1 USD = 0.5 EUR`)
+  expect(screen.getByTestId('sheet-rate')).toHaveTextContent(`Average rate for ${formatPlanMonth('2026-05-01', 'en')}: $1 = €0.5`)
 })
 
 it('previews the two latest comments, oldest first, and links to the thread', async () => {

@@ -16,6 +16,7 @@ import { useDeleteDebtReconciliation, useReconcileDebt } from './queries'
 import { RateChangesCard } from './RateChangesCard'
 import { amountEcho, amountError, isNoFixed, plainAmount } from './useDebtForm'
 import { useNumberRecipe } from '@/features/numberFormat/useNumberFormat'
+import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
 
 // the card is econumo-card, so its fields take the dialog's own surface
 const raisedField = 'bg-background'
@@ -42,6 +43,7 @@ function statementDifference(snapshot: DebtSnapshotDto): string {
 export function DebtBalanceTab({ details, amount, lang, readOnly = false }: { details: DebtDetailsDto; amount: (value: string) => string; lang: string; readOnly?: boolean }) {
   const { t } = useTranslation()
   const recipe = useNumberRecipe()
+  const money = useMoneyFormat()
   const formId = useId()
   const online = useOnline()
   const { item, snapshots } = details
@@ -176,7 +178,7 @@ export function DebtBalanceTab({ details, amount, lang, readOnly = false }: { de
                     code={currency?.code}
                     error={errors.balance}
                     cardClassName={raisedField}
-                    echo={amountEcho(balance, currency, recipe)}
+                    echo={amountEcho(balance, currency, money)}
                     onChange={(value) => {
                       setErrors((prev) => ({ ...prev, balance: undefined }))
                       setBalance(value)

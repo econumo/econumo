@@ -1,4 +1,6 @@
-import { render, screen, within } from '@testing-library/react'
+import type { ReactElement } from 'react'
+import { render as rtlRender, screen, within } from '@testing-library/react'
+import { userClientWrapper } from '@/test/moneyFormat'
 import userEvent from '@testing-library/user-event'
 import { coerceBudgetFixture } from '@/test/coerceBudget'
 import { fixtureElementDebt, fixtureElementDebtNotSetUp, fixtureWireBudget } from '@/test/fixtures'
@@ -8,6 +10,9 @@ import { bucketElements, makeBudgetExchange } from './budgetMath'
 import { useBudgetPeriodStore } from './budgetStore'
 import { PhoneMonthView } from './PhoneMonthView'
 import type { PhoneMonthViewProps } from './PhoneMonthView'
+
+// the month's figures follow the stored number format: the user is in the query cache
+const render = (ui: ReactElement) => rtlRender(ui, { wrapper: userClientWrapper() })
 
 const usd = { id: 'cur-usd', code: 'USD', name: 'US Dollar', symbol: '$', fractionDigits: 2 }
 const eur = { id: 'cur-eur', code: 'EUR', name: 'Euro', symbol: '€', fractionDigits: 2 }

@@ -2,7 +2,9 @@ import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { CurrencyDto } from '@/api/dto/currency'
 import { cmp, isZero } from '@/lib/decimal'
-import { moneyFormat } from '@/lib/money'
+import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
+import type { MoneyFormatter } from '@/lib/money'
+import { sumMoney } from './cellMoney'
 import { PLAN_SECTION_RULE } from './monthLayout'
 import { Dash, TotalLine } from './monthLines'
 import type { PlanMonthTotals } from './planMath'
@@ -13,9 +15,6 @@ interface MonthColumns {
   currency: CurrencyDto | undefined
 }
 
-// sums: rounded to the currency like the Budget view's (a float SUM can carry noise past it)
-const formatter = (currency: CurrencyDto | undefined) => (v: string) =>
-  moneyFormat(v, currency, { showCurrency: false, useNativePrecision: false, maxPrecision: currency?.fractionDigits ?? 2 })
 
 function PlanTotalRow(props: Parameters<typeof TotalLine>[0]) {
   return (
@@ -26,8 +25,8 @@ function PlanTotalRow(props: Parameters<typeof TotalLine>[0]) {
 }
 
 /** one figure per visible month, a dash for a month the plan has no data for */
-function monthValues({ visibleMonths, monthIndex, currency }: MonthColumns, values: (idx: number) => string | undefined, testId: string): ReactNode[] {
-  const fmt = formatter(currency)
+function monthValues({ visibleMonths, monthIndex, currency }: MonthColumns, money: MoneyFormatter, values: (idx: number) => string | undefined, testId: string): ReactNode[] {
+  const fmt = (v: string) => sumMoney(money, v, currency)
   return visibleMonths.map((m, i) => {
     const idx = monthIndex(m)
     const value = idx >= 0 ? values(idx) : undefined
@@ -58,7 +57,8 @@ export function PlanTotals({
   onTransfersClick: (month: string) => void
 }) {
   const { t } = useTranslation()
-  const fmt = formatter(cols.currency)
+  const money = useMoneyFormat()
+  const fmt = (v: string) => sumMoney(money, v, cols.currency)
   const at = (idx: number) => totals[idx] as PlanMonthTotals | undefined
   const visibleTotals = cols.visibleMonths.map((m) => at(cols.monthIndex(m))).filter((row) => row !== undefined)
   const showTransfers = visibleTotals.some((row) => !isZero(row.transfersIn) || !isZero(row.transfersOut))
@@ -95,13 +95,13 @@ export function PlanTotals({
       <PlanTotalRow
         testId="plan-total-income"
         label={t('budgets.page.plan.totals.income')}
-        values={monthValues(cols, (idx) => at(idx)?.effectiveIncome, 'plan-totals-income')}
+        values={monthValues(cols, money, (idx) => at(idx)?.effectiveIncome, 'plan-totals-income')}
         actionsColumn={false}
       />
       <PlanTotalRow
         testId="plan-total-expenses"
         label={t('budgets.page.plan.totals.expenses')}
-        values={monthValues(cols, (idx) => at(idx)?.effectiveExpense, 'plan-totals-expenses')}
+        values={monthValues(cols, money, (idx) => at(idx)?.effectiveExpense, 'plan-totals-expenses')}
         actionsColumn={false}
       />
       {showTransfers ? (
@@ -111,7 +111,7 @@ export function PlanTotals({
         <PlanTotalRow
           testId="plan-total-savings"
           label={t('budgets.page.plan.totals.savings')}
-          values={monthValues(cols, (idx) => at(idx)?.effectiveSavings, 'plan-totals-savings')}
+          values={monthValues(cols, money, (idx) => at(idx)?.effectiveSavings, 'plan-totals-savings')}
           actionsColumn={false}
         />
       ) : null}
@@ -119,7 +119,7 @@ export function PlanTotals({
         <PlanTotalRow
           testId="plan-total-savings-balance"
           label={t('budgets.page.plan.totals.savings_balance')}
-          values={monthValues(cols, (idx) => savingsBalance[idx], 'plan-savings-balance')}
+          values={monthValues(cols, money, (idx) => savingsBalance[idx], 'plan-savings-balance')}
           actionsColumn={false}
         />
       ) : null}
@@ -131,6 +131,7 @@ export function PlanTotals({
  *  plan it is the everyday part, and Total savings above holds the rest. */
 export function PlanBalanceRow({ balance, ...cols }: MonthColumns & { balance: string[] }) {
   const { t } = useTranslation()
+  const money = useMoneyFormat()
   const negative = cols.visibleMonths.map((m) => {
     const value = balance[cols.monthIndex(m)]
     return value !== undefined && cmp(value, '0') < 0
@@ -140,7 +141,7 @@ export function PlanBalanceRow({ balance, ...cols }: MonthColumns & { balance: s
       <PlanTotalRow
         testId="plan-total-balance"
         label={t('budgets.page.plan.totals.balance')}
-        values={monthValues(cols, (idx) => balance[idx], 'plan-balance')}
+        values={monthValues(cols, money, (idx) => balance[idx], 'plan-balance')}
         strong
         negative={negative}
         actionsColumn={false}

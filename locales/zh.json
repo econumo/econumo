@@ -1978,7 +1978,7 @@
         "description": "访问此预算前，请先接受邀请。"
       },
       "expense_widget": {
-        "conversion_rate": "{period} 平均汇率：1 {defaultCurrency} = {rate}"
+        "conversion_rate": "{period} 平均汇率：{base} = {rate}"
       },
       "duplicate_budget_form": {
         "header": "复制预算",
@@ -2266,7 +2266,7 @@
         "transactions": "交易",
         "set_plan": "设置计划",
         "balance": "余额",
-        "converted": "≈ {amount} {currency}"
+        "converted": "≈ {amount}"
       },
       "settings": {
         "menu_item": "预算与计划",

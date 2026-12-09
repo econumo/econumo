@@ -3,6 +3,7 @@ import { ChevronDown, ChevronRight } from 'lucide-react'
 import { PendingLimitMark } from '@/features/pendingWrites/NotSavedIcon'
 import { useTranslation } from 'react-i18next'
 import { EntityIcon } from '@/components/EntityIcon'
+import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
 import { cellMoney, useCellMoney } from './cellMoney'
 import { MonthFit } from './MonthFit'
 import { METRICS, trackEvent } from '@/lib/metrics'
@@ -389,9 +390,10 @@ export function PhoneMonthView({
   const base = budget.meta.currencyId
   const currencyOf = (id: Id | null) => currencies.find((c) => c.id === (id ?? base))
   const cell = useCellMoney()
+  const money = useMoneyFormat()
   const fmt = (amount: string, currencyId: Id | null = base) => cell(amount, currencyOf(currencyId))
   // a row's spoken name has no width to fit: always the exact amount, whatever the table shows
-  const exact = (amount: string, currencyId: Id | null = base) => cellMoney(amount, currencyOf(currencyId), 0, i18n.language)
+  const exact = (amount: string, currencyId: Id | null = base) => cellMoney(amount, currencyOf(currencyId), 0, money)
   const tagOf = (currencyId: Id | null) => (currencyId && currencyId !== base ? currencyOf(currencyId)?.code : undefined)
   const planFigure = (target: SheetTarget, planned: string, currencyId: Id | null) => {
     const hint = sheetPlanHint(target, { month: selectedDate, startDay: periodStartDayOf(budget.meta) })

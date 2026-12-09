@@ -5,8 +5,8 @@ import { useTranslation } from 'react-i18next'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { EntityIcon } from '@/components/EntityIcon'
 import { isZero } from '@/lib/decimal'
-import { moneyFormat } from '@/lib/money'
-import { cutForms } from './cellMoney'
+import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
+import { cutForms, sumMoney } from './cellMoney'
 import { CutAmount } from './CutAmount'
 import { pluralPick } from '@/lib/plural'
 import { METRICS, trackEvent } from '@/lib/metrics'
@@ -181,7 +181,7 @@ export function SumCell({
   sum,
   month,
   ctx,
-  fmt,
+  currency,
   balance = false,
   emptyDash = false,
 }: {
@@ -189,13 +189,14 @@ export function SumCell({
   sum: { actual: string; planned: string } | null
   month: string
   ctx: Pick<GridCtx, 'selected'>
-  fmt: (v: string) => string
+  currency: CurrencyDto | undefined
   /** the Savings line: its figure is the total month-end balance, in every month */
   balance?: boolean
   /** a sum the user asked for: with nothing to sum it reads as a dash, so the ask shows */
   emptyDash?: boolean
 }) {
-  const { i18n } = useTranslation()
+  const money = useMoneyFormat()
+  const fmt = (v: string) => sumMoney(money, v, currency)
   const plan = sum && !isZero(sum.planned) ? sum.planned : null
   const { actual, dash } = balance
     ? { actual: sum ? sum.actual : null, dash: false }
@@ -204,7 +205,7 @@ export function SumCell({
     <span data-testid={`plan-sum-${index}`} className="flex min-w-0 flex-1 items-baseline justify-between gap-1 text-muted-foreground tabular-nums">
       {actual !== null ? (
         <span className="min-w-0 truncate text-xs" title={fmt(actual)}>
-          <CutAmount forms={cutForms(actual, i18n.language, fmt)} />
+          <CutAmount forms={cutForms(actual, currency, money)} />
         </span>
       ) : dash || (emptyDash && plan === null) ? (
         <span className="text-xs">
@@ -234,13 +235,14 @@ export const ChildRow = memo(function ChildRow({
   ctx: GridCtx
   menu?: MenuAction[]
 }) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const level = useRowLevel()
   const displayName = elementDisplayName(child.id, child.name, t)
   const rk = `${child.id}:${child.type}`
   const crosshairKey = `child:${parentKey}:${rk}`
-  // a sum: rounded to the currency like the Budget view's (a float SUM can carry noise past it)
-  const fmtSum = (v: string) => moneyFormat(v, parentCurrency, { showCurrency: false, useNativePrecision: false, maxPrecision: parentCurrency?.fractionDigits ?? 2 })
+  const money = useMoneyFormat()
+  // a sum: rounded to the currency like the Budget view's
+  const fmtSum = (v: string) => sumMoney(money, v, parentCurrency)
   return (
     <div
       role="row"
@@ -272,7 +274,7 @@ export const ChildRow = memo(function ChildRow({
             <span className="flex min-w-0 flex-1">
               {actual !== null ? (
                 <span data-testid="cell-actual" className="min-w-0 truncate text-xs tabular-nums" title={fmtSum(actual)}>
-                  <CutAmount forms={cutForms(actual, i18n.language, fmtSum)} />
+                  <CutAmount forms={cutForms(actual, parentCurrency, money)} />
                 </span>
               ) : null}
             </span>
@@ -298,8 +300,6 @@ export function PlanTagGroup({ groupKey, name, rows, ctx, children }: { groupKey
     ctx.baseCurrencyId,
   )
   const currency = ctx.currencies.find((c) => c.id === currencyId)
-  // the group's sums: rounded to the currency (a float SUM can carry noise past it)
-  const fmt = (v: string) => moneyFormat(v, currency, { showCurrency: false, useNativePrecision: false, maxPrecision: currency?.fractionDigits ?? 2 })
   const Chevron = open ? ChevronDown : ChevronRight
   return (
     <div data-testid={`plan-tag-group-${groupKey}`}>
@@ -333,7 +333,7 @@ export function PlanTagGroup({ groupKey, name, rows, ctx, children }: { groupKey
           </div>
           <FigureCells
             cells={ctx.visibleMonths.map((m, i) => (
-              <SumCell key={m} index={i} sum={ctx.monthIndex(m) >= 0 ? (sums[i] ?? null) : null} month={m} ctx={ctx} fmt={fmt} />
+              <SumCell key={m} index={i} sum={ctx.monthIndex(m) >= 0 ? (sums[i] ?? null) : null} month={m} ctx={ctx} currency={currency} />
             ))}
           />
         </div>
@@ -365,9 +365,10 @@ export const ElementRow = memo(function ElementRow({ row, ctx, grouped = false }
   // dragged right without first clicking the cell to select it. Row-local state, so a
   // hover re-renders this row only, never the grid.
   const [hoverCol, setHoverCol] = useState<number | null>(null)
-  const fmt = (v: string) => moneyFormat(v, currency, { showCurrency: false, useNativePrecision: false })
-  // a sum: rounded to the currency like the Budget view's (a float SUM can carry noise past it)
-  const fmtSum = (v: string) => moneyFormat(v, currency, { showCurrency: false, useNativePrecision: false, maxPrecision: currency?.fractionDigits ?? 2 })
+  const money = useMoneyFormat()
+  const fmt = (v: string) => money.exact(v, currency, { label: false, extraDigits: true })
+  // a sum: rounded to the currency like the Budget view's
+  const fmtSum = (v: string) => sumMoney(money, v, currency)
   const childList = open ? (
     <div>
       {el.children.length === 0 ? (
@@ -492,7 +493,7 @@ export const ElementRow = memo(function ElementRow({ row, ctx, grouped = false }
                     ctx.openTransactions(el, m)
                   }}
                 >
-                  <CutAmount forms={cutForms(actual, i18n.language, fmtSum)} />
+                  <CutAmount forms={cutForms(actual, currency, money)} />
                 </button>
               ) : (
                 <span
@@ -501,7 +502,7 @@ export const ElementRow = memo(function ElementRow({ row, ctx, grouped = false }
                   className={`min-w-0 truncate text-xs tabular-nums ${actualColor}`}
                   title={view.balance ? `${fmtSum(actual)}. ${balanceHint}` : fmtSum(actual)}
                 >
-                  <CutAmount forms={cutForms(actual, i18n.language, fmtSum)} />
+                  <CutAmount forms={cutForms(actual, currency, money)} />
                 </span>
               )}
               {editing ? (

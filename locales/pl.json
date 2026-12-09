@@ -1978,7 +1978,7 @@
         "description": "Aby uzyskać dostęp do tego budżetu, najpierw przyjmij zaproszenie."
       },
       "expense_widget": {
-        "conversion_rate": "Średni kurs za {period}: 1 {defaultCurrency} = {rate}"
+        "conversion_rate": "Średni kurs za {period}: {base} = {rate}"
       },
       "duplicate_budget_form": {
         "header": "Duplikuj budżet",
@@ -2266,7 +2266,7 @@
         "transactions": "Transakcje",
         "set_plan": "Ustaw plan",
         "balance": "Saldo",
-        "converted": "≈ {amount} {currency}"
+        "converted": "≈ {amount}"
       },
       "settings": {
         "menu_item": "Budżety i plany",

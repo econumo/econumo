@@ -2,8 +2,9 @@ import { useLayoutEffect, useRef } from 'react'
 import type { RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { CurrencyDto } from '@/api/dto/currency'
-import { moneyFormat } from '@/lib/money'
+import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
 import { pluralPick } from '@/lib/plural'
+import { sumMoney } from './cellMoney'
 import type { PlanSelectionSum } from './planMath'
 
 const GAP_PX = 4
@@ -25,8 +26,8 @@ export function PlanSelectionHint({
 }) {
   const { t, i18n } = useTranslation()
   const ref = useRef<HTMLDivElement | null>(null)
-  // a sum of cells: rounded to the currency (a float SUM can carry noise past it)
-  const fmt = (v: string) => moneyFormat(v, currency, { showCurrency: false, useNativePrecision: false, maxPrecision: currency?.fractionDigits ?? 2 })
+  const money = useMoneyFormat()
+  const fmt = (v: string) => sumMoney(money, v, currency)
 
   // Placed by measuring rather than by layout: the selection can be any set of cells
   // across rows and folders, so only their rendered boxes say where it ends.

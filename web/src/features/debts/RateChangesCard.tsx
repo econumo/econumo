@@ -9,10 +9,11 @@ import { formatDate } from '@/lib/datetime'
 import type { DebtDetailsDto, DebtRateChangeDto } from '@/api/dto/debt'
 import { debtDay } from './debtDates'
 import { AmountField, DateField } from './debtFields'
-import { paymentInForce, percent } from './rateChanges'
+import { paymentInForce, ratePercent } from './rateChanges'
 import { useAddDebtRateChange, useDeleteDebtRateChange } from './queries'
 import { amountEcho, amountError, plainAmount } from './useDebtForm'
 import { useNumberRecipe } from '@/features/numberFormat/useNumberFormat'
+import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
 
 const raisedField = 'bg-background'
 
@@ -124,7 +125,7 @@ function RateForm({ details, symbol, amountEchoOf, rate: initialRate, payment: i
  */
 export function RateChangesCard({ details, amount, symbol, currency, lang, readOnly }: { details: DebtDetailsDto; amount: (value: string) => string; symbol: string; currency: Parameters<typeof amountEcho>[1]; lang: string; readOnly: boolean }) {
   const { t } = useTranslation()
-  const recipe = useNumberRecipe()
+  const money = useMoneyFormat()
   const online = useOnline()
   const remove = useDeleteDebtRateChange()
   const [deleting, setDeleting] = useState<DebtRateChangeDto | null>(null)
@@ -143,7 +144,7 @@ export function RateChangesCard({ details, amount, symbol, currency, lang, readO
         <div data-testid="debt-rate-summary" className="flex items-center justify-between gap-3 pb-3 pt-1.5">
           <span className="text-sm text-muted-foreground">{t('debts.rates.title')}</span>
           <span className="flex shrink-0 flex-col items-end gap-0.5">
-            <span className="text-2xl tabular-nums">{percent(prefillRate, lang)}</span>
+            <span className="text-2xl tabular-nums">{ratePercent(money, prefillRate)}</span>
             <span className="text-sm text-muted-foreground">{t('debts.rates.per_month', { amount: amount(prefillPayment) })}</span>
           </span>
         </div>
@@ -173,7 +174,7 @@ export function RateChangesCard({ details, amount, symbol, currency, lang, readO
                   {t('debts.rates.from_start')}
                   <span className="ml-1.5 text-xs text-muted-foreground">{t('debts.rates.from_terms')}</span>
                 </td>
-                <td className="whitespace-nowrap py-1.5 pl-2 text-right">{percent(item.impliedAnnualRate, lang)}</td>
+                <td className="whitespace-nowrap py-1.5 pl-2 text-right">{ratePercent(money, item.impliedAnnualRate)}</td>
                 <td className="whitespace-nowrap py-1.5 pl-2 text-right">{amount(originPayment)}</td>
                 {readOnly ? null : <td className="w-10" />}
               </tr>
@@ -181,7 +182,7 @@ export function RateChangesCard({ details, amount, symbol, currency, lang, readO
             {rateChanges.map((r) => (
               <tr key={r.id} data-testid="debt-rate-change" className="border-t border-border">
                 <td className="py-1.5 text-left">{debtDay(r.date, lang)}</td>
-                <td className="whitespace-nowrap py-1.5 pl-2 text-right">{percent(r.annualRate, lang)}</td>
+                <td className="whitespace-nowrap py-1.5 pl-2 text-right">{ratePercent(money, r.annualRate)}</td>
                 <td className="whitespace-nowrap py-1.5 pl-2 text-right">{amount(r.payment)}</td>
                 {readOnly ? null : (
                   <td className="w-10 py-1.5 text-right">
@@ -204,7 +205,7 @@ export function RateChangesCard({ details, amount, symbol, currency, lang, readO
         </table>
         {readOnly ? null : formOpen ? (
           <section aria-label={t('debts.rates.add')} className="border-t border-border py-3">
-            <RateForm key={prefillRate + '|' + prefillPayment} details={details} symbol={symbol} amountEchoOf={(raw) => amountEcho(raw, currency, recipe)} rate={prefillRate} payment={prefillPayment} onClose={() => setFormOpen(false)} />
+            <RateForm key={prefillRate + '|' + prefillPayment} details={details} symbol={symbol} amountEchoOf={(raw) => amountEcho(raw, currency, money)} rate={prefillRate} payment={prefillPayment} onClose={() => setFormOpen(false)} />
           </section>
         ) : (
           <div className="border-t border-border py-1.5">

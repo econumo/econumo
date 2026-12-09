@@ -14,7 +14,7 @@ import { CoinLoader } from '@/components/CoinLoader'
 import { OfflineUnavailable } from '@/components/OfflineUnavailable'
 import { useUnavailableOffline } from '@/lib/offlineQuery'
 import { cmp, isZero } from '@/lib/decimal'
-import { editable, moneyFormat, normalizeNumber } from '@/lib/money'
+import { editable } from '@/lib/money'
 import type {
   BudgetDto,
   BudgetFolderSide,
@@ -858,7 +858,7 @@ export function PlanSheet({ budget, currencies, userId, editMode, onOpenSettings
         return
       }
       const planned = entry.el.cells[idx]?.planned ?? ''
-      const initial = opts.replace ? (opts.text ?? '') : unsetPlan(planned) ? '' : normalizeNumber(planned)
+      const initial = opts.replace ? (opts.text ?? '') : unsetPlan(planned) ? '' : editable(planned)
       setSelection({ rowKey: rk, col })
       setPicked([])
       // a second double-click inside an open editor must not reset what was typed
@@ -1128,11 +1128,9 @@ export function PlanSheet({ budget, currencies, userId, editMode, onOpenSettings
   const savingsLive = savingsRows.filter(isDraggableRow)
   const savingsDeleted = savingsRows.filter((r) => !isDraggableRow(r))
 
-  // section and folder sums: rounded to the currency (a float SUM can carry noise past it)
-  const fmtBudget = (v: string) => moneyFormat(v, planCurrency, { showCurrency: false, useNativePrecision: false, maxPrecision: planCurrency?.fractionDigits ?? 2 })
   const sumCells = (sums: GroupSums | undefined, balance = false): ReactNode[] =>
     visibleMonths.map((m, i) => (
-      <SumCell key={m} index={i} sum={sums && monthIndex(m) >= 0 ? sums[i] : null} month={m} ctx={ctx} fmt={fmtBudget} balance={balance} emptyDash={!balance && monthIndex(m) >= 0} />
+      <SumCell key={m} index={i} sum={sums && monthIndex(m) >= 0 ? sums[i] : null} month={m} ctx={ctx} currency={planCurrency} balance={balance} emptyDash={!balance && monthIndex(m) >= 0} />
     ))
 
   const folderMenu = (f: PlanFolderSection, side: BudgetFolderSide) =>

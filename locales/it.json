@@ -1978,7 +1978,7 @@
         "description": "Devi accettare l'invito prima di poter accedere a questo budget."
       },
       "expense_widget": {
-        "conversion_rate": "Tasso medio per {period}: 1 {defaultCurrency} = {rate}"
+        "conversion_rate": "Tasso medio per {period}: {base} = {rate}"
       },
       "duplicate_budget_form": {
         "header": "Duplica budget",
@@ -2266,7 +2266,7 @@
         "transactions": "Transazioni",
         "set_plan": "Imposta il piano",
         "balance": "Saldo",
-        "converted": "≈ {amount} {currency}"
+        "converted": "≈ {amount}"
       },
       "settings": {
         "menu_item": "Budget e piani",

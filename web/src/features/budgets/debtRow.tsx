@@ -4,7 +4,7 @@ import type { CurrencyDto } from '@/api/dto/currency'
 import { useUiStore } from '@/app/uiStore'
 import { debtMonth } from '@/features/debts/debtDates'
 import { isZero } from '@/lib/decimal'
-import { moneyFormat } from '@/lib/money'
+import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
 import { pluralPick } from '@/lib/plural'
 import { debtExtraEffect } from './budgetMath'
 import type { PayoffFigures } from './budgetMath'
@@ -13,6 +13,7 @@ import { useDebtSummary, useDebtSummaryText } from './debtSummary'
 /** "Paid off 14 months earlier, $21,000.00 less overpayment", or nothing */
 export function DebtExtraNote({ row, currency, className = 'text-xs text-muted-foreground' }: { row: PayoffFigures; currency: CurrencyDto | undefined; className?: string }) {
   const { t, i18n } = useTranslation()
+  const money = useMoneyFormat()
   const effect = debtExtraEffect(row)
   if (!effect) {
     return null
@@ -20,7 +21,7 @@ export function DebtExtraNote({ row, currency, className = 'text-xs text-muted-f
   const text = pluralPick(
     isZero(effect.saved)
       ? t('budgets.page.debts.extra_effect_earlier', { months: effect.months })
-      : t('budgets.page.debts.extra_effect', { months: effect.months, amount: moneyFormat(effect.saved, currency) }),
+      : t('budgets.page.debts.extra_effect', { months: effect.months, amount: money.exact(effect.saved, currency) }),
     effect.months,
     i18n.language,
   )

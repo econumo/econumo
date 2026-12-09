@@ -6,7 +6,6 @@ import { OfflineNotice } from '@/components/OfflineNotice'
 import { useFormErrors } from '@/hooks/useFormErrors'
 import { useOnline } from '@/hooks/useOnline'
 import { apiErrorMessage, apiFieldErrors } from '@/lib/apiError'
-import { moneyFormat } from '@/lib/money'
 import { isNotEmpty } from '@/lib/validation'
 import type { DebtDto } from '@/api/dto/debt'
 import { useCurrencies } from '@/features/currencies/queries'
@@ -16,6 +15,7 @@ import { AmountField, DatesRow, PaymentField } from './debtFields'
 import type { FieldErrors } from './debtFields'
 import { amountEcho, amountError, buildTermsPayload, factsAsked, isNoFixed, paymentError, useDebtTermsForm } from './useDebtForm'
 import { useNumberRecipe } from '@/features/numberFormat/useNumberFormat'
+import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
 
 // the fields a server refusal can name here; anything else lands in the form's alert
 const SERVER_FIELDS = [
@@ -48,6 +48,7 @@ export interface DebtSettingsFormProps {
 export function DebtSettingsForm({ debt, onSaved, onDirtyChange, focusMissing = false, onFocused, paymentNow }: DebtSettingsFormProps) {
   const { t } = useTranslation()
   const recipe = useNumberRecipe()
+  const money = useMoneyFormat()
   const online = useOnline()
   const formId = useId()
   const { data: currencies } = useCurrencies()
@@ -140,7 +141,7 @@ export function DebtSettingsForm({ debt, onSaved, onDirtyChange, focusMissing = 
             symbol={symbol}
             code={currency?.code}
             error={errors.amountBorrowed}
-            echo={amountEcho(form.amountBorrowed, currency, recipe)}
+            echo={amountEcho(form.amountBorrowed, currency, money)}
             onChange={(amountBorrowed) => {
               clearError('amountBorrowed')
               patch({ amountBorrowed })
@@ -176,7 +177,7 @@ export function DebtSettingsForm({ debt, onSaved, onDirtyChange, focusMissing = 
             code={currency?.code}
           schedule={form.schedule}
           error={errors.payment ?? errors.schedule}
-          echo={amountEcho(form.payment, currency, recipe)}
+          echo={amountEcho(form.payment, currency, money)}
           onChange={(payment) => {
             clearError('payment')
             patch({ payment })
@@ -188,7 +189,7 @@ export function DebtSettingsForm({ debt, onSaved, onDirtyChange, focusMissing = 
         />
         {paymentNow !== undefined ? (
           <p data-testid="debt-payment-now" className="px-1 text-xs text-muted-foreground">
-            {t('debts.form.payment.now', { amount: moneyFormat(paymentNow, currency) })}
+            {t('debts.form.payment.now', { amount: money.exact(paymentNow, currency) })}
           </p>
         ) : null}
         </div>

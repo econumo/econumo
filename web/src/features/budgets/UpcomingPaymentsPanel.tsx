@@ -5,10 +5,11 @@ import type { BudgetDto, BudgetTransactionDto, BudgetUpcomingDto } from '@/api/d
 import { BudgetElementType, isIncomeType } from '@/api/dto/budget'
 import type { CurrencyDto } from '@/api/dto/currency'
 import type { Id } from '@/api/types'
-import { cmp, isZero, sub } from '@/lib/decimal'
+import { cmp, isZero, round, sub } from '@/lib/decimal'
 import { dayKey, isFuture, parseDateTime } from '@/lib/datetime'
 import { METRICS, trackEvent } from '@/lib/metrics'
-import { moneyFormat, normalizeNumber } from '@/lib/money'
+import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
+import { editable } from '@/lib/money'
 import { useCurrencies } from '@/features/currencies/queries'
 import type { BudgetTransactionsTarget } from './BudgetTransactionsDialog'
 import { budgetTransactionsParams } from './budgetTransactionsParams'
@@ -48,6 +49,7 @@ interface Row {
  *  into the editor. */
 export function UpcomingPaymentsPanel({ query, onUse }: { query: UpcomingQuery; onUse?: (amount: string) => void }): ReactElement | null {
   const { t, i18n } = useTranslation()
+  const money = useMoneyFormat()
   const { data } = useBudgetTransactions(budgetTransactionsParams(query.budget.meta.id, query.target, query.periodStart))
   const { data: currencies = [] } = useCurrencies()
   const currency = query.currency
@@ -61,14 +63,13 @@ export function UpcomingPaymentsPanel({ query, onUse }: { query: UpcomingQuery; 
     const amount = row.currencyId !== currency.id ? query.exchange(row.currencyId, currency.id, row.amount) : row.amount
     return signedAmount(amount, row, savings)
   }
-  const numberOpts = { useNativePrecision: false, maxPrecision: currency.fractionDigits }
-  const fmt = (v: string) => moneyFormat(v, currency, { ...numberOpts, showCurrency: true })
+  const fmt = (v: string) => money.exact(round(v, currency.fractionDigits), currency, { extraDigits: true })
   const shownAmount = (row: BudgetTransactionDto): string => {
     const own = row.currencyId === currency.id ? undefined : currencies.find((c) => c.id === row.currencyId)
     if (!own) {
       return fmt(cellAmount(row))
     }
-    return moneyFormat(signedAmount(row.amount, row, savings), own, { useNativePrecision: false, maxPrecision: own.fractionDigits, showCurrency: true })
+    return money.exact(round(signedAmount(row.amount, row, savings), own.fractionDigits), own, { extraDigits: true })
   }
   const later = (data?.items ?? []).filter((r) => isFuture(r.spentAt))
   const rows: Row[] = [
@@ -91,7 +92,7 @@ export function UpcomingPaymentsPanel({ query, onUse }: { query: UpcomingQuery; 
   const fill =
     onUse && cmp(need, '0') > 0
       ? () => {
-          onUse(normalizeNumber(need))
+          onUse(editable(need))
           trackEvent(METRICS.BUDGET_PLAN_USE_UPCOMING)
         }
       : null

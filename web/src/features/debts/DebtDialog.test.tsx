@@ -98,7 +98,7 @@ it('a category row set to another currency shows that currency\'s symbol on the 
   renderDialog()
   await openCreate()
   await user.type(screen.getByLabelText('Payment'), '1,5')
-  expect(await screen.findByText(/= 1\.50 €/)).toBeInTheDocument()
+  expect(await screen.findByText(/= €1\.50/)).toBeInTheDocument()
 })
 
 it('sends the budget, the element, the payment and the schedule', async () => {
