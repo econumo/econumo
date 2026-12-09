@@ -699,6 +699,44 @@ navigation (single-pane vs sidebar).
       rounding 99999999999.99999999) can be renamed without a limit error, and the
       save leaves the limit as it was. On a desktop window 640px high the dialog fits
       the screen: its body scrolls and the Add/Update buttons stay visible.
+- [ ] 📱 Phone home tiles: every account tile is the same fixed height. Under the name
+      and balance a credit card with a limit shows a light-grey "700.00 $ left" line
+      (balance -300.00 $, limit 1,000.00 $); over the limit the line reads "50.00 $ over
+      limit" in the regular grey, with the amount positive. The footer shows the account
+      icon, the type (Checking, Savings, Credit card; nothing for Not set) and, on a shared
+      account, the owner and members as small avatars at the bottom right (screen reader:
+      "Shared account"). A 4px strip along the bottom edge fills with the share of the limit
+      used: grey below 90%, amber from 90%, red over the limit. A card without a limit
+      shows no left line and no strip, only "Credit card" in the footer. A checking account
+      with an overdraft shows the line and the strip only while its balance is below 0.
+      A very long balance and its left line step down to whole units together instead of
+      being cut off. No tile shows a warning icon.
+- [ ] Desktop sidebar: a card with a limit reads "-300.00 $ · 700.00 $ left" with the left
+      part in a lighter grey than the balance; over the limit "-1,050.00 $ · 50.00 $ over
+      limit" in a slightly darker grey. On a narrow sidebar the part after the dot wraps
+      under the balance as a whole and no amount is cut. No strip, type or extra icon is
+      shown. On the selected (magenta) row both parts stay legible in white. The row's
+      hover tooltip includes the left text. An account without a limit shows only the
+      balance.
+- [ ] 📱 Account header: under the name a line shows the type (none for Not set). Desktop,
+      a card with a limit reads "-300.00 $ · 700.00 $ left of 1,000.00 $" on the balance
+      line; over the limit "-1,050.00 $ · 50.00 $ over the 1,000.00 $ limit" (checking:
+      "over the 500.00 $ overdraft"); a checking account in the black reads
+      "2,340.50 $ · Overdraft 500.00 $". On a phone the same text sits on its own line
+      under the balance without the dot, and the avatars of a shared account stay beside
+      the balance. A card without a limit and every other account show the type only. No
+      bar is drawn in the header.
+- [ ] 📱 Settings → Accounts: the second line of a row reads
+      "-300.00 $ · Credit card · limit 1,000.00 $" for a card with a limit,
+      "50.00 $ · Checking · overdraft 500.00 $" for checking, "limit 0.00 $" for a card with
+      a limit of 0, only the type for a card without a limit or a savings account, and only
+      the balance for Not set. A long type name is cut with an ellipsis before the amounts.
+- [ ] 📱 Dark mode: the tile (left line, footer, strip colours), the sidebar line and the
+      account header text are all legible, and the amber and red strips stand out from
+      the tile background.
+- [ ] 📱 No account surface (tile, sidebar, header, Settings list) shows a warning icon for
+      an account near or over its limit; the state is told by words, and on tiles by the
+      strip colour in addition.
 - [ ] Create a second currency account (e.g. EUR). On a fresh self-hosted DB
       (no OER token) there are no global currencies besides USD — create a
       custom currency in Settings → Currencies first (name, code, symbol,

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { DndContext, DragOverlay, KeyboardSensor, MeasuringStrategy, PointerSensor, closestCenter, useSensor, useSensors, useDroppable } from '@dnd-kit/core'
 import type { DragEndEvent, DragOverEvent, DragStartEvent } from '@dnd-kit/core'
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
@@ -39,6 +39,7 @@ import {
   useMoveFolder,
   useMoveAccount,
 } from './queries'
+import { settingsParts } from './accountCredit'
 import { AccountActionsMenu } from './AccountActions'
 import { useAccountActions } from './useAccountActions'
 import type { FolderBucket } from './accountOrdering'
@@ -49,6 +50,7 @@ const COLLAPSED_FOLDERS_KEY = 'settings.accounts.collapsedFolders'
 
 
 function AccountRow({ account, onPreview }: { account: AccountDto; onPreview: () => void }) {
+  const { t } = useTranslation()
   const isCompact = useIsCompact()
   const online = useOnline()
   const [menuOpen, setMenuOpen] = useState(false)
@@ -78,7 +80,15 @@ function AccountRow({ account, onPreview }: { account: AccountDto; onPreview: ()
           <span className="truncate text-sm leading-tight" title={account.name}>
             {account.name}
           </span>
-          <span className="text-[13px] leading-tight text-muted-foreground">{moneyFormat(account.balance, account.currency)}</span>
+          <span className="flex min-w-0 items-baseline gap-x-1 text-[13px] leading-tight text-muted-foreground">
+            <span className="whitespace-nowrap">{moneyFormat(account.balance, account.currency)}</span>
+            {settingsParts(account, t).map((part, index) => (
+              <Fragment key={index}>
+                <span aria-hidden="true">·</span>
+                <span className={index === 0 ? 'min-w-0 truncate' : 'whitespace-nowrap'}>{part}</span>
+              </Fragment>
+            ))}
+          </span>
         </span>
         {account.sharedAccess.length > 0 ? (
           <span className="flex items-center -space-x-2" data-testid={`shared-avatars-${account.name}`}>
