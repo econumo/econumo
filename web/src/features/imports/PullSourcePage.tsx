@@ -58,6 +58,14 @@ function PullSourceSettings({ descriptor, notice }: { descriptor: PullProviderDe
   const credential = usePullCredential(source, keyState.status === 'unlocked' ? keyState.wrapped.wrappedDataKey : null)
   const { accessUrl, binding } = credential
   const [reconnecting, setReconnecting] = useState(false)
+  // A source with no key on the server can only be reconnected. The form saves a new key before
+  // the source, which turns the key state to locked mid-submit, so this choice is latched: the
+  // form stays mounted with its claimed URL and its error until the connect or a disconnect ends it.
+  const [keyGone, setKeyGone] = useState(false)
+  if (source && keyState.status === 'none' && !keyGone) {
+    setKeyGone(true)
+  }
+  const forcedReconnect = credential.undecryptable || (keyGone && source !== null)
   // '' = the source's default window, computed during render so a new source
   // (after a disconnect) starts from its own first-sync default
   const [pickedDate, setStartDate] = useState('')
@@ -113,6 +121,7 @@ function PullSourceSettings({ descriptor, notice }: { descriptor: PullProviderDe
   // just stored a new one.
   const onConnected = (saved: ImportSourceDto) => {
     setReconnecting(false)
+    setKeyGone(false)
     // the source may have gone elsewhere (another tab); a new one starts from its own default
     setStartDate('')
     setEditingDate(false)
@@ -130,23 +139,19 @@ function PullSourceSettings({ descriptor, notice }: { descriptor: PullProviderDe
       }
       return <p className="text-sm text-muted-foreground">{t('common.app.modal.loading.data_loading')}</p>
     }
-    // a credential this key cannot decrypt forces a reconnect, with nothing to go back to
-    if (!source || reconnecting || credential.undecryptable) {
+    // a credential this key cannot decrypt, or no key at all, forces a reconnect with nothing to go back to
+    if (!source || reconnecting || forcedReconnect) {
       return (
         <PullSourceConnect
           descriptor={descriptor} keyState={keyState} reconnect={Boolean(source)} onConnected={onConnected}
-          onCancel={source && reconnecting && !credential.undecryptable ? () => setReconnecting(false) : undefined}
-          onDisconnect={source && credential.undecryptable ? () => setDisconnectOpen(true) : undefined}
+          onCancel={source && reconnecting && !forcedReconnect ? () => setReconnecting(false) : undefined}
+          onDisconnect={source && forcedReconnect ? () => setDisconnectOpen(true) : undefined}
           disconnecting={disconnect.isPending}
         />
       )
     }
     if (keyState.status === 'locked') {
       return <PullSourceUnlock descriptor={descriptor} wrapped={keyState.wrapped} stale={keyState.stale} onUnlocked={refreshKey} onReconnect={() => setReconnecting(true)} />
-    }
-    if (keyState.status === 'none') {
-      // a source exists but its key was deleted server-side (never happens through the UI); reconnect
-      return <PullSourceConnect descriptor={descriptor} keyState={keyState} reconnect onConnected={onConnected} />
     }
     return (
       <>
@@ -224,6 +229,7 @@ function PullSourceSettings({ descriptor, notice }: { descriptor: PullProviderDe
               setStartDate('')
               setEditingDate(false)
               setReconnecting(false)
+              setKeyGone(false)
             },
             onError: (err) => toast.error(apiErrorMessage(err)),
           })

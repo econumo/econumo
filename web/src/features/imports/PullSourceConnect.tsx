@@ -131,7 +131,7 @@ export function PullSourceConnect({ descriptor, keyState, onConnected, onCancel,
       <div className="flex flex-col gap-1.5">
         <CardField className={onCard} label={t('imports.simplefin.connect.token_label')} htmlFor="pull-token">
           <Textarea
-            id="pull-token" rows={3} value={setupToken}
+            id="pull-token" rows={3} value={setupToken} disabled={busy}
             onChange={(e) => {
               setSetupToken(e.target.value)
               if (attempt.current.token !== e.target.value.trim()) {
@@ -153,7 +153,7 @@ export function PullSourceConnect({ descriptor, keyState, onConnected, onCancel,
         <div className="flex flex-col gap-1">
           {!resetKey ? (
             <label className="flex items-center gap-2">
-              <Checkbox checked={resetKey} onCheckedChange={(v) => setResetKey(v === true)} />
+              <Checkbox checked={resetKey} disabled={busy} onCheckedChange={(v) => setResetKey(v === true)} />
               {t('imports.simplefin.connect.forgot_passphrase')}
             </label>
           ) : null}
@@ -168,7 +168,7 @@ export function PullSourceConnect({ descriptor, keyState, onConnected, onCancel,
             htmlFor="pull-passphrase"
           >
             <PasswordInput
-              id="pull-passphrase" value={passphrase}
+              id="pull-passphrase" value={passphrase} disabled={busy}
               onChange={(e) => {
                 setPassphrase(e.target.value)
                 attempt.current.prepared = null
@@ -181,7 +181,7 @@ export function PullSourceConnect({ descriptor, keyState, onConnected, onCancel,
             <>
               <CardField className={onCard} label={t('imports.simplefin.connect.passphrase_confirm')} htmlFor="pull-passphrase-confirm">
                 <PasswordInput
-                  id="pull-passphrase-confirm" value={confirm} onChange={(e) => setConfirm(e.target.value)}
+                  id="pull-passphrase-confirm" value={confirm} disabled={busy} onChange={(e) => setConfirm(e.target.value)}
                   autoComplete="new-password" className={`${cardFieldControlClass} pr-8`}
                 />
               </CardField>

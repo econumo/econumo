@@ -11,6 +11,7 @@ import { setToken } from '@/lib/storage'
 import { queryKeys } from '@/app/queryKeys'
 import { backendHost } from '@/lib/config'
 import { ImportsDataPage } from './ImportsDataPage'
+import { useImportSources } from './queries'
 
 vi.mock('@/hooks/useIsCompact', () => ({ useIsCompact: () => false }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
@@ -46,14 +47,20 @@ function syncRecorder() {
   return { synced, handler }
 }
 
-function renderPage(overrides: Parameters<typeof coreHandlers>[0] = {}, handlers: RequestHandler[] = []) {
+// Observes the page's own source list: it renders in the same commit as the page's reaction to it.
+function SourcesProbe() {
+  const { data } = useImportSources()
+  return data ? <span data-testid="sources-ready" /> : null
+}
+
+function renderPage(overrides: Parameters<typeof coreHandlers>[0] = {}, handlers: RequestHandler[] = [], probe = false) {
   server.use(...coreHandlers(overrides))
   // a later use() is matched first
   server.use(...handlers)
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0 }, mutations: { retry: false } } })
   const router = createMemoryRouter(
     [
-      { path: '/settings/data', element: <ImportsDataPage /> },
+      { path: '/settings/data', element: <><ImportsDataPage />{probe ? <SourcesProbe /> : null}</> },
       { path: '/settings/simplefin', element: <div>SIMPLEFIN PAGE</div> },
       { path: '/settings/bridges/:bridge', element: <div>BRIDGE PAGE</div> },
     ],
@@ -113,23 +120,17 @@ it('Sync all is hidden without a pull source and routes to SimpleFIN settings wh
 
 it('with no pull source the key is never requested', async () => {
   let keyRequests = 0
-  let sourcesAnswered = false
-  renderPage({ importSources: [] }, [
+  const queryClient = renderPage({ importSources: [] }, [
     http.get('*/api/v1/import/get-credential-key', () => {
       keyRequests += 1
       return HttpResponse.json({ success: true, message: '', data: wrappedKey })
     }),
-    http.get('*/api/v1/import/get-source-list', () => {
-      sourcesAnswered = true
-      return HttpResponse.json({ success: true, message: '', data: { items: [] } })
-    }),
-  ])
-  expect(await screen.findByText('Import & export')).toBeInTheDocument()
-  await waitFor(() => expect(sourcesAnswered).toBe(true))
-  // the page has rendered with the answered (empty) list
-  await new Promise((resolve) => setTimeout(resolve, 50))
-  expect(screen.queryByText('Sync SimpleFIN')).toBeNull()
+  ], true)
+  expect(await screen.findByTestId('sources-ready')).toBeInTheDocument()
+  // a key read starts in the render that reacts to the list, so the query would exist by now
+  expect(queryClient.getQueryCache().find({ queryKey: queryKeys.importCredentialKey })).toBeUndefined()
   expect(keyRequests).toBe(0)
+  expect(screen.queryByText('Sync SimpleFIN')).toBeNull()
 })
 
 it('with a pull source the key is requested', async () => {

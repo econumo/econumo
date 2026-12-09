@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import type { ImportSourceDto } from '@/api/dto/imports'
-import { decryptCredential } from '@/lib/importCrypto'
+import { queryKeys } from '@/app/queryKeys'
+import { KeyLockedError, decryptCredential } from '@/lib/importCrypto'
 
 // A non-secret tag of what a decrypted access URL was made from: both halves are server-stored
 // values already in the query cache, neither is the access URL.
@@ -27,6 +29,7 @@ export function usePullCredential(source: ImportSourceDto | null, keyTag: string
   const ciphertext = source?.credentialCiphertext ?? ''
   const binding = sourceId && ciphertext && keyTag ? credentialBinding({ credentialCiphertext: ciphertext }, keyTag) : null
   const [decrypted, setDecrypted] = useState<Decrypted | null>(null)
+  const queryClient = useQueryClient()
 
   useEffect(() => {
     if (binding === null) {
@@ -35,10 +38,22 @@ export function usePullCredential(source: ImportSourceDto | null, keyTag: string
     let current = true
     decryptCredential(ciphertext).then(
       (accessUrl) => { if (current) setDecrypted({ sourceId, binding, accessUrl }) },
-      () => { if (current) setDecrypted({ sourceId, binding, accessUrl: null }) },
+      (err) => {
+        if (!current) {
+          return
+        }
+        // No key on this device at all (forgotten in another tab while this page's cached read
+        // still says unlocked) is not a ciphertext under another key: reading the key again turns
+        // the page to Unlock instead of a reconnect that would spend a setup token.
+        if (err instanceof KeyLockedError) {
+          void queryClient.invalidateQueries({ queryKey: queryKeys.importLocalKey })
+          return
+        }
+        setDecrypted({ sourceId, binding, accessUrl: null })
+      },
     )
     return () => { current = false }
-  }, [sourceId, ciphertext, binding])
+  }, [sourceId, ciphertext, binding, queryClient])
 
   const result = binding !== null && decrypted?.sourceId === sourceId && decrypted.binding === binding ? decrypted : null
   return {

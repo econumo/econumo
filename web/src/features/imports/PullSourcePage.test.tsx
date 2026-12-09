@@ -8,8 +8,9 @@ import { resetDbForTests } from '@/lib/db'
 import { http, HttpResponse, type RequestHandler } from 'msw'
 import { server } from '@/test/msw'
 import { coreHandlers } from '@/test/fixtures'
-import { createKey, encryptCredential, loadStoredKey } from '@/lib/importCrypto'
+import { createKey, encryptCredential, forgetKey, loadStoredKey } from '@/lib/importCrypto'
 import { bridgeDescriptor, simplefinDescriptor, type PullProviderDescriptor } from './providers'
+import { credentialBinding } from './usePullCredential'
 import { PullSourcePage } from './PullSourcePage'
 
 vi.mock('@/hooks/useIsCompact', () => ({ useIsCompact: () => false }))
@@ -784,7 +785,8 @@ describe('key and credential safety', () => {
     const ciphertext = await encryptCredential(ACCESS_URL)
     const held = deferred()
     let oldDelivered = false
-    renderPage({
+    let saved: string | undefined
+    const queryClient = renderPage({
       importSources: [source({ credentialCiphertext: ciphertext, lastSyncedAt: '2026-09-05 08:00:00' })],
       importCredentialKey: { ...wrapped, updatedAt: '2026-09-07 10:00:00' },
       importRuns: [],
@@ -799,24 +801,31 @@ describe('key and credential safety', () => {
         return ok({ items: [account('New Checking')] })
       }),
       http.post('*/api/v1/import/claim-setup-token', () => ok({ accessUrl: 'https://u:p@claimed.example/simplefin' })),
-      http.post('*/api/v1/import/create-source', async () =>
-        ok({ item: source({ credentialCiphertext: await encryptCredential(NEW_URL), lastSyncedAt: '2026-09-05 08:00:00' }) })),
+      http.post('*/api/v1/import/create-source', async () => {
+        saved = await encryptCredential(NEW_URL)
+        return ok({ item: source({ credentialCiphertext: saved, lastSyncedAt: '2026-09-05 08:00:00' }) })
+      }),
     ])
     const user = userEvent.setup()
     await user.click(await screen.findByRole('button', { name: 'Reconnect' }))
     await user.type(screen.getByLabelText('Setup token'), 'tok-2')
     await user.click(screen.getByRole('button', { name: 'Reconnect' }))
     expect(await screen.findByText('New Checking', {}, { timeout: 15_000 })).toBeInTheDocument()
+    // the reconnect removed the old credential's list, the held request's query with it: its
+    // answer has no query to land in, and the page reads only the new credential's list
+    const lists = () => queryClient.getQueryCache().findAll({ queryKey: ['importExternalAccounts', 's2'] })
+    expect(lists().map((q) => q.queryKey[2])).toEqual([credentialBinding({ credentialCiphertext: saved! }, wrapped.wrappedDataKey)])
     held.resolve()
     await waitFor(() => expect(oldDelivered).toBe(true))
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(lists().map((q) => q.state.data)).toEqual([[account('New Checking')]])
     expect(screen.queryByText('Old Checking')).toBeNull()
     expect(screen.getByText('New Checking')).toBeInTheDocument()
   }, 20_000)
 
   it('a sync that finishes after a reconnect does not put the old accounts back', async () => {
     const wrapped = await createKey('pw')
-    let sources = [source({ credentialCiphertext: await encryptCredential(ACCESS_URL), lastSyncedAt: '2026-09-05 08:00:00' })]
+    const oldCiphertext = await encryptCredential(ACCESS_URL)
+    let sources = [source({ credentialCiphertext: oldCiphertext, lastSyncedAt: '2026-09-05 08:00:00' })]
     const held = deferred()
     let synced = false
     const queryClient = renderPage({ importCredentialKey: { ...wrapped, updatedAt: '2026-09-07 10:00:00' }, importRuns: [] }, simplefinDescriptor, [
@@ -832,6 +841,8 @@ describe('key and credential safety', () => {
     expect(await screen.findByText('Old Checking', {}, { timeout: 15_000 })).toBeInTheDocument()
     const syncButton = screen.getByRole('button', { name: 'Sync now' })
     await waitFor(() => expect(syncButton).toBeEnabled())
+    const { toast } = await import('sonner')
+    vi.mocked(toast.success).mockClear()
     await user.click(syncButton)
     expect(await screen.findByRole('button', { name: 'Syncing…' })).toBeInTheDocument()
     sources = [source({ credentialCiphertext: await encryptCredential(NEW_URL), lastSyncedAt: '2026-09-05 08:00:00' })]
@@ -839,8 +850,13 @@ describe('key and credential safety', () => {
     expect(await screen.findByText('New Checking', {}, { timeout: 15_000 })).toBeInTheDocument()
     held.resolve()
     await waitFor(() => expect(synced).toBe(true))
+    // the per-call success toast runs after the mutation's own onSuccess, which wrote the accounts
+    await waitFor(() => expect(toast.success).toHaveBeenCalled())
+    expect(queryClient.getQueryData(queryKeys.importExternalAccounts('s2', credentialBinding({ credentialCiphertext: oldCiphertext }, wrapped.wrappedDataKey))))
+      .toEqual([account('Old Checking')])
+    expect(queryClient.getQueryData(queryKeys.importExternalAccounts('s2', credentialBinding(sources[0], wrapped.wrappedDataKey))))
+      .toEqual([account('New Checking')])
     expect(await screen.findByRole('button', { name: 'Sync now' })).toBeInTheDocument()
-    await new Promise((resolve) => setTimeout(resolve, 50))
     expect(screen.queryByText('Old Checking')).toBeNull()
     expect(screen.getByText('New Checking')).toBeInTheDocument()
   }, 20_000)
@@ -856,4 +872,99 @@ describe('key and credential safety', () => {
     expect(screen.getByText(note)).toBeInTheDocument()
     expect(screen.getByLabelText('Repeat passphrase')).toBeInTheDocument()
   })
+})
+
+describe('a source whose key is gone', () => {
+  const okSource = async ({ request }: { request: Request }) =>
+    ok({ item: source({ credentialCiphertext: ((await request.json()) as { credentialCiphertext: string }).credentialCiphertext }) })
+
+  it('with no key on the server, the reconnect form stays through a new key and a failed save', async () => {
+    let claims = 0
+    let keySaves = 0
+    let creates = 0
+    renderPage({ importSources: [source({ credentialCiphertext: 'v1:AAAAAAAAAAAAAAAA:AAAA' })], importCredentialKey: null, importRuns: [] }, simplefinDescriptor, [
+      http.post('*/api/v1/import/set-credential-key', async ({ request }) => {
+        keySaves += 1
+        return ok({ ...((await request.json()) as object), updatedAt: '2026-09-07 10:00:00' })
+      }),
+      http.post('*/api/v1/import/claim-setup-token', () => {
+        claims += 1
+        return ok({ accessUrl: ACCESS_URL })
+      }),
+      http.post('*/api/v1/import/create-source', async (info) => {
+        creates += 1
+        return creates === 1 ? refused('Save failed') : okSource(info)
+      }),
+      http.post('*/api/v1/import/list-external-accounts', () => ok({ items: [] })),
+    ])
+    const user = userEvent.setup()
+    expect(await screen.findByText(/^Paste a new setup token from SimpleFIN Bridge\./)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Disconnect SimpleFIN' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull()
+    await user.type(screen.getByLabelText('Setup token'), 'tok-1')
+    await user.type(screen.getByLabelText('Passphrase'), 'correct horse')
+    await user.type(screen.getByLabelText('Repeat passphrase'), 'correct horse')
+    await user.click(screen.getByRole('button', { name: 'Reconnect' }))
+    expect(await screen.findByRole('alert', {}, { timeout: 15_000 })).toHaveTextContent('Save failed')
+    expect(screen.getByLabelText('Setup token')).toHaveValue('tok-1')
+    await user.click(screen.getByRole('button', { name: 'Reconnect' }))
+    expect(await screen.findByRole('button', { name: 'Sync now' }, { timeout: 15_000 })).toBeInTheDocument()
+    expect({ claims, keySaves, creates }).toEqual({ claims: 1, keySaves: 1, creates: 2 })
+  }, 30_000)
+
+  it('with no key on the server, the source can be disconnected from the reconnect form', async () => {
+    let items: unknown[] = [source({ credentialCiphertext: 'v1:AAAAAAAAAAAAAAAA:AAAA' })]
+    const deleted: unknown[] = []
+    renderPage({ importCredentialKey: null, importRuns: [] }, simplefinDescriptor, [
+      sourceList(() => items),
+      http.post('*/api/v1/import/delete-source', async ({ request }) => {
+        deleted.push(await request.json())
+        items = []
+        return ok({ items })
+      }),
+    ])
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Disconnect SimpleFIN' }))
+    expect(screen.getByText('Disconnect SimpleFIN?')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Disconnect' }))
+    await waitFor(() => expect(deleted).toEqual([{ id: 's2' }]))
+    expect(await screen.findByRole('button', { name: 'Connect' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Disconnect SimpleFIN' })).toBeNull()
+  })
+
+  it('a key forgotten elsewhere on this device asks to unlock, not to reconnect', async () => {
+    const wrapped = await createKey('pw')
+    const first = await encryptCredential(ACCESS_URL)
+    const second = await encryptCredential(ACCESS_URL)
+    const queryClient = renderPage({
+      importSources: [source({ credentialCiphertext: first, lastSyncedAt: '2026-09-05 08:00:00' })],
+      importCredentialKey: { ...wrapped, updatedAt: '2026-09-07 10:00:00' },
+      importRuns: [],
+    }, simplefinDescriptor, [listByAccessUrl({})])
+    const syncButton = await screen.findByRole('button', { name: 'Sync now' })
+    await waitFor(() => expect(syncButton).toBeEnabled())
+    // another tab forgot the key: this page's cached local-key read still says unlocked
+    await forgetKey()
+    queryClient.setQueryData(queryKeys.importSources, [source({ credentialCiphertext: second, lastSyncedAt: '2026-09-05 08:00:00' })])
+    expect(await screen.findByText('Enter your passphrase to use SimpleFIN on this device.')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Setup token')).toBeNull()
+  }, 20_000)
+})
+
+it('the connect form cannot be edited while a connect runs', async () => {
+  const wrapped = await createKey('pw')
+  const held = deferred()
+  renderPage({ importSources: [], importCredentialKey: { ...wrapped, updatedAt: '2026-09-07 10:00:00' } }, simplefinDescriptor, [
+    http.post('*/api/v1/import/claim-setup-token', async () => {
+      await held.promise
+      return refused('Setup token rejected', 403)
+    }),
+  ])
+  const user = userEvent.setup()
+  await user.type(await screen.findByLabelText('Setup token'), 'tok-1')
+  await user.click(screen.getByRole('button', { name: 'Connect' }))
+  await waitFor(() => expect(screen.getByLabelText('Setup token')).toBeDisabled())
+  held.resolve()
+  expect(await screen.findByRole('alert')).toHaveTextContent('Setup token rejected')
+  expect(screen.getByLabelText('Setup token')).toBeEnabled()
 })
