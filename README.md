@@ -49,7 +49,7 @@ Then visit `http://localhost:8181` and create the first user.
 
 Everything is configured through environment variables in `.env`.
 [`.env.example`](.env.example) holds the settings most setups need (database,
-port, registration, currencies, update check, single sign-on), and the
+port, registration, currencies, update check, bank sync, single sign-on), and the
 defaults work out of the box: SQLite storage and registration enabled.
 [`docs/full.env.example`](docs/full.env.example) is the full, commented
 reference for every other setting (email, sign-in options, imports, AI, rate
@@ -61,6 +61,22 @@ inside the container, e.g.:
 ```console
 $ docker compose exec econumo /app/econumo user:create "Name" user@example.com password
 ```
+
+### Connect a bank Econumo does not support
+
+Econumo syncs transactions through [SimpleFIN Bridge](https://bridge.simplefin.org/).
+For a bank it does not cover, run a **bridge**: a small server of your own that
+reads the bank and answers in the SimpleFIN protocol. List your bridges in
+`.env`, and each one shows up in Settings next to SimpleFIN, with its own
+account mapping and import history:
+
+```ini
+ECONUMO_IMPORT_BRIDGES=Monobank=http://localhost:8192,Citybank=http://localhost:8193
+```
+
+Start from [econumo/bridge-example](https://github.com/econumo/bridge-example)
+(a template in Go, plus the list of community bridges), and see
+[docs/import-bridges.md](docs/import-bridges.md) for the setup guide.
 
 ### Run without Docker (single binary)
 

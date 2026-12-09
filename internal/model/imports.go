@@ -35,10 +35,13 @@ const (
 
 // ImportRunError is one entry of a run's error list: a bridge-level message
 // (ExternalAccountId "") or a per-account failure that left the rest of the
-// run intact.
+// run intact. Code is an error catalogue code ("" for text the bridge sent
+// or a per-account failure): Message is then only an English fallback, and
+// the client renders the code, with the source's name, in the user's language.
 type ImportRunError struct {
 	ExternalAccountId string `json:"externalAccountId"`
 	Message           string `json:"message"`
+	Code              string `json:"code"`
 }
 
 // Push providers deliver one event per tap and see the transaction before

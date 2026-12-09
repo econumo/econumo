@@ -1017,10 +1017,11 @@
   },
   "imports": {
     "badge": "Geïmporteerd",
+    "bridge_list_failed": "De lijst met bankverbindingen kon niet worden vernieuwd.",
     "data_page": {
       "menu_item": "Import & export",
       "header": "Import & export",
-      "sync_all": "SimpleFIN synchroniseren",
+      "sync_all": "{name} synchroniseren",
       "history": "Importgeschiedenis",
       "sync_all_done": "{imported} geïmporteerd, {matched} gematcht, {failed} mislukt"
     },
@@ -1129,29 +1130,32 @@
       }
     },
     "simplefin": {
-      "menu_item": "SimpleFIN",
-      "title": "SimpleFIN",
-      "intro": "Stel synchronisatie in via SimpleFIN Bridge. Uw SimpleFIN-gegevens worden op dit apparaat versleuteld met een wachtwoordzin die alleen u kent; de server bewaart ze versleuteld.",
-      "disclaimer": "Econumo is niet verbonden aan SimpleFIN. SimpleFIN Bridge is een dienst van derden met eigen voorwaarden; u gebruikt deze op eigen risico.",
-      "insecure": "SimpleFIN vereist dat Econumo via https (of op localhost) wordt geopend: de browser versleutelt uw SimpleFIN-gegevens alleen op een beveiligde pagina. Vraag uw beheerder Econumo via https aan te bieden.",
+      "menu_item": "{name}",
+      "title": "{name}",
+      "intro": "Stel synchronisatie in via {name} Bridge. Uw {name}-gegevens worden op dit apparaat versleuteld met een wachtwoordzin die alleen u kent; de server bewaart ze versleuteld.",
+      "disclaimer": "Econumo is niet verbonden aan {name}. {name} Bridge is een dienst van derden met eigen voorwaarden; u gebruikt deze op eigen risico.",
+      "insecure": "{name} vereist dat Econumo via https (of op localhost) wordt geopend: de browser versleutelt uw {name}-gegevens alleen op een beveiligde pagina. Vraag uw beheerder Econumo via https aan te bieden.",
       "disconnect": "Loskoppelen",
-      "disconnect_full": "SimpleFIN loskoppelen",
+      "disconnect_full": "{name} loskoppelen",
       "disconnect_modal": {
-        "title": "SimpleFIN loskoppelen?",
-        "question": "De SimpleFIN-verbinding wordt uit Econumo verwijderd. Eerder geïmporteerde transacties blijven behouden."
+        "title": "{name} loskoppelen?",
+        "question": "Rekeningkoppelingen, importgeschiedenis en te controleren items van {name} worden verwijderd. Transacties die al in Econumo staan, blijven behouden, maar verliezen hun importgegevens."
       },
       "connect": {
-        "reconnect_intro": "Plak een nieuw installatietoken van SimpleFIN Bridge. De vorige verbinding wordt vervangen; uw rekeningkoppelingen blijven behouden.",
+        "reconnect_intro": "Plak een nieuw installatietoken van {name} Bridge. De vorige verbinding wordt vervangen; uw rekeningkoppelingen blijven behouden.",
         "token_label": "Installatietoken",
         "token_placeholder": "aHR0cHM6Ly9…",
         "token_help": "{bridge} → Nieuwe verbinding → kopieer het installatietoken. Een token kan één keer worden gebruikt.",
+        "token_help_bridge": "Plak het token dat voor {name} is ingesteld. Als iemand anders het beheert, vraag die persoon dan om het token.",
         "forgot_passphrase": "Ik ben mijn wachtwoordzin vergeten, nieuwe instellen",
+        "forgot_passphrase_note": "Hiermee stelt u een nieuwe wachtwoordzin in voor al uw bankverbindingen. De andere moeten opnieuw worden gekoppeld.",
         "passphrase_new": "Wachtwoordzin",
         "passphrase_existing": "Uw wachtwoordzin",
         "passphrase_confirm": "Herhaal de wachtwoordzin",
         "passphrase_help": "Minstens 8 tekens. Niet herstelbaar: niemand, ook wij niet, kan deze terughalen.",
         "submit": "Verbinden",
         "submit_reconnect": "Opnieuw verbinden",
+        "submit_reset": "Nieuwe wachtwoordzin instellen en verbinden",
         "errors": {
           "token_required": "Plak eerst het installatietoken.",
           "passphrase_short": "De wachtwoordzin moet minstens 8 tekens lang zijn.",
@@ -1159,17 +1163,17 @@
         }
       },
       "unlock": {
-        "intro": "Voer uw wachtwoordzin in om SimpleFIN op dit apparaat te gebruiken.",
+        "intro": "Voer uw wachtwoordzin in om {name} op dit apparaat te gebruiken.",
         "passphrase": "Wachtwoordzin",
         "submit": "Ontgrendelen",
         "reconnect": "Opnieuw verbinden",
         "wrong_passphrase": "Onjuiste wachtwoordzin.",
         "forgot_help": "Vergeten? Maak opnieuw verbinding met een nieuw installatietoken en een nieuwe wachtwoordzin.",
-        "stale_intro": "Uw wachtwoordzin is op een ander apparaat gewijzigd. Voer de nieuwe wachtwoordzin in om SimpleFIN hier te blijven gebruiken."
+        "stale_intro": "Uw wachtwoordzin is op een ander apparaat gewijzigd. Voer de nieuwe wachtwoordzin in om {name} hier te blijven gebruiken."
       },
       "accounts": {
         "header": "Rekeningen",
-        "empty": "SimpleFIN heeft nog geen rekeningen gemeld.",
+        "empty": "{name} heeft nog geen rekeningen gemeld.",
         "needs_mapping": "Niet gekoppeld",
         "state": {
           "ignored": "Genegeerd"
@@ -1206,11 +1210,16 @@
     "runs": {
       "header": "Importgeschiedenis",
       "detail_header": "Import",
+      "not_found": "Deze import bestaat niet meer.",
+      "back_to_source": "Terug naar {name}",
       "history_link": "Importgeschiedenis",
       "empty": "Nog geen imports.",
       "load_more": "Meer tonen",
       "rows_header": "Transacties",
       "rows_empty": "Deze import raakte geen transacties.",
+      "failed_no_reason": "De synchronisatie is niet voltooid.",
+      "failed_unreachable": "{name} was tijdens deze synchronisatie niet bereikbaar.",
+      "failed_rejected": "{name} heeft de opgeslagen verbinding tijdens deze synchronisatie geweigerd.",
       "status": {
         "running": "Bezig",
         "completed": "Voltooid",
@@ -1227,8 +1236,10 @@
     },
     "queue": {
       "card_amount": "Kaartbedrag: {amount} {currency}",
+      "account_amount": "Bankbedrag: {amount} {currency}",
       "reason": {
         "unmapped": "Kaart niet gekoppeld",
+        "unmapped_account": "Rekening niet gekoppeld",
         "account_deleted": "Rekening verwijderd",
         "no_access": "Geen toegang tot de rekening",
         "no_rate": "Geen wisselkoers voor {currency}"
@@ -3160,10 +3171,11 @@
       "link_not_skipped": "Deze gebeurtenis is niet overgeslagen.",
       "event_not_failed": "Deze gebeurtenis is niet mislukt.",
       "link_not_deleted": "Deze transactie is niet verwijderd.",
-      "setup_token_rejected": "SimpleFIN heeft dit installatietoken geweigerd. Mogelijk is het al gebruikt; maak een nieuw token aan in SimpleFIN Bridge.",
-      "provider_unavailable": "SimpleFIN is niet bereikbaar. Probeer het over een paar minuten opnieuw.",
+      "setup_token_rejected": "{name} heeft dit installatietoken geweigerd. Mogelijk is het al gebruikt; maak een nieuw token aan in {name} Bridge.",
+      "bridge_token_rejected": "{name} heeft dit token niet geaccepteerd. Controleer of u het huidige token voor {name} hebt gekopieerd.",
+      "provider_unavailable": "{name} is niet bereikbaar. Probeer het over een paar minuten opnieuw.",
       "sync_range_invalid": "De datumreeks is ongeldig: de startdatum mag niet na de einddatum liggen en de reeks mag niet langer dan 400 dagen zijn.",
-      "access_url_invalid": "De opgeslagen SimpleFIN-verbinding is ongeldig. Verbind SimpleFIN opnieuw met een nieuw installatietoken.",
+      "access_url_invalid": "De opgeslagen {name}-verbinding is ongeldig. Verbind {name} opnieuw met een nieuw installatietoken.",
       "rule_skip_not_applicable": "Een overslaan-regel kan niet worden toegepast op bestaande transacties"
     },
     "label": {

@@ -40,7 +40,7 @@ vi.mock('@/lib/metrics', async (importOriginal) => {
 const trackEventMock = vi.mocked(trackEvent)
 
 const card = { externalAccountId: 'wallet', externalName: 'Apple Card', externalCurrency: 'USD', state: 'unmapped' as const, accountId: '', queuedCount: 1, tapCount: 1, lastSeenAt: '2026-08-20 17:42:03' }
-const wireSource: ImportSourceDto = { id: 's1', provider: 'apple-wallet', name: 'iPhone', status: 'active', createdAt: '2026-08-01 00:00:00', lastSyncedAt: '', lastRunStatus: '', lastRunAt: '', lastRunError: '', lastRunErrorAccountId: '', credentialCiphertext: '', cards: [card] }
+const wireSource: ImportSourceDto = { id: 's1', provider: 'apple-wallet', name: 'iPhone', status: 'active', createdAt: '2026-08-01 00:00:00', lastSyncedAt: '', lastRunStatus: '', lastRunAt: '', lastRunError: '', lastRunErrorAccountId: '', lastRunErrorCode: '', credentialCiphertext: '', cards: [card] }
 const queued = { linkId: 'l1', sourceId: 's1', externalAccountId: 'wallet', accountId: '', payee: 'Blue Bottle', amount: '4.75', currency: 'USD', type: 'expense' as const, postedAt: '2026-08-20 17:42:03', reason: 'unmapped' as const }
 const wireQueue: ImportQueueDto = { queued: [queued], skipped: [], failed: [] }
 
@@ -142,6 +142,79 @@ it('useUnlinkImportAccount fires the unmap event', async () => {
   expect(trackEventMock).toHaveBeenCalledWith(METRICS.IMPORT_ACCOUNT_UNMAP, { provider: 'apple-wallet' })
 })
 
+describe('a bridge source in analytics', () => {
+  const bridgeSource: ImportSourceDto = { ...wireSource, id: 'b1', provider: 'bridge:monobank', name: 'Monobank', cards: [card] }
+  const mappedTo = (accountId: string): ImportSourceDto => ({ ...bridgeSource, cards: [{ ...card, state: 'mapped', accountId, queuedCount: 0 }] })
+
+  it('connect tracks the provider as bridge', async () => {
+    server.use(http.post('*/api/v1/import/create-source', () => HttpResponse.json({ success: true, data: { item: bridgeSource } })))
+    const { wrapper } = makeWrapper()
+    const { result } = renderHook(() => useCreateImportSource(), { wrapper })
+    await act(() => result.current.mutateAsync({ provider: 'bridge:monobank', name: 'Monobank', credentialCiphertext: 'c' }))
+    expect(trackEventMock.mock.calls).toEqual([[METRICS.IMPORT_SOURCE_CONNECT, { provider: 'bridge' }]])
+  })
+
+  it('map, remap and unmap track the provider as bridge', async () => {
+    server.use(
+      http.post('*/api/v1/import/link-account', async ({ request }) => {
+        const { accountId } = await request.json() as { accountId: string }
+        return HttpResponse.json({ success: true, message: '', data: { item: mappedTo(accountId), run: null } })
+      }),
+      http.post('*/api/v1/import/unlink-account', () => HttpResponse.json({ success: true, message: '', data: { item: bridgeSource, run: null } })),
+    )
+    const { queryClient, wrapper } = makeWrapper()
+    const { result } = renderHook(() => ({ link: useLinkImportAccount(), unlink: useUnlinkImportAccount() }), { wrapper })
+    const counts = { imported: 0, matched: 0 }
+    queryClient.setQueryData<ImportSourceDto[]>(queryKeys.importSources, [bridgeSource])
+    await act(() => result.current.link.mutateAsync({ sourceId: 'b1', externalAccountId: 'wallet', accountId: 'a1' }))
+    await act(() => result.current.link.mutateAsync({ sourceId: 'b1', externalAccountId: 'wallet', accountId: 'a2' }))
+    await act(() => result.current.unlink.mutateAsync({ sourceId: 'b1', externalAccountId: 'wallet' }))
+    expect(trackEventMock.mock.calls.filter(([metric]) => metric !== METRICS.IMPORT_ACCOUNT_LINK)).toEqual([
+      [METRICS.IMPORT_ACCOUNT_MAP, { provider: 'bridge', from: 'unmapped', ...counts }],
+      [METRICS.IMPORT_ACCOUNT_REMAP, { provider: 'bridge', ...counts }],
+      [METRICS.IMPORT_ACCOUNT_UNMAP, { provider: 'bridge' }],
+    ])
+    expect(JSON.stringify(trackEventMock.mock.calls)).not.toContain('monobank')
+  })
+
+  it('simplefin keeps its own value', async () => {
+    const simplefin: ImportSourceDto = { ...bridgeSource, provider: 'simplefin', name: 'SimpleFIN' }
+    server.use(http.post('*/api/v1/import/create-source', () => HttpResponse.json({ success: true, data: { item: simplefin } })))
+    const { wrapper } = makeWrapper()
+    const { result } = renderHook(() => useCreateImportSource(), { wrapper })
+    await act(() => result.current.mutateAsync({ provider: 'simplefin', name: 'SimpleFIN', credentialCiphertext: 'c' }))
+    expect(trackEventMock).toHaveBeenCalledWith(METRICS.IMPORT_SOURCE_CONNECT, { provider: 'simplefin' })
+  })
+
+  it('a disconnect tracks the provider even when the source list changed during the request', async () => {
+    const { queryClient, wrapper } = makeWrapper()
+    queryClient.setQueryData<ImportSourceDto[]>(queryKeys.importSources, [bridgeSource])
+    server.use(http.post('*/api/v1/import/delete-source', () => {
+      queryClient.setQueryData<ImportSourceDto[]>(queryKeys.importSources, [])
+      return HttpResponse.json({ success: true, data: { items: [] } })
+    }))
+    const { result } = renderHook(() => useDeleteImportSource(), { wrapper })
+    await act(() => result.current.mutateAsync('b1'))
+    expect(trackEventMock.mock.calls).toEqual([[METRICS.IMPORT_SOURCE_DISCONNECT, { provider: 'bridge' }]])
+  })
+
+  it('a disconnect drops the cached runs of that source only', async () => {
+    const { queryClient, wrapper } = makeWrapper()
+    const runOf = (id: string, sourceId: string) => ({ item: { id, sourceId }, links: [] })
+    queryClient.setQueryData(queryKeys.importRuns('b1'), [runOf('r1', 'b1').item])
+    queryClient.setQueryData(queryKeys.importRuns('s1'), [runOf('r2', 's1').item])
+    queryClient.setQueryData(queryKeys.importRun('r1'), runOf('r1', 'b1'))
+    queryClient.setQueryData(queryKeys.importRun('r2'), runOf('r2', 's1'))
+    server.use(http.post('*/api/v1/import/delete-source', () => HttpResponse.json({ success: true, data: { items: [] } })))
+    const { result } = renderHook(() => useDeleteImportSource(), { wrapper })
+    await act(() => result.current.mutateAsync('b1'))
+    expect(queryClient.getQueryData(queryKeys.importRuns('b1'))).toBeUndefined()
+    expect(queryClient.getQueryData(queryKeys.importRun('r1'))).toBeUndefined()
+    expect(queryClient.getQueryData(queryKeys.importRuns('s1'))).toEqual([runOf('r2', 's1').item])
+    expect(queryClient.getQueryData(queryKeys.importRun('r2'))).toEqual(runOf('r2', 's1'))
+  })
+})
+
 it('useImportQueuedEvent prepends the transaction and drops the queue row', async () => {
   const wireTx = {
     id: 't1', author: { id: 'u1', name: 'U', avatar: 'face:fuchsia' }, type: 'expense',
@@ -208,7 +281,7 @@ it('useSyncImportSource refreshes ledger caches only when the run wrote somethin
   queryClient.setQueryData(queryKeys.transactions, { stale: true })
   queryClient.setQueryData(queryKeys.debts, [])
   const { result } = renderHook(() => useSyncImportSource(), { wrapper })
-  await act(() => result.current.mutateAsync({ sourceId: 's2', accessUrl: 'https://u:p@b/x', startDate: '2026-08-01' }))
+  await act(() => result.current.mutateAsync({ sourceId: 's2', accessUrl: 'https://u:p@b/x', binding: 'v1:c v1:k', startDate: '2026-08-01' }))
   expect(body).toEqual({ sourceId: 's2', accessUrl: 'https://u:p@b/x', startDate: '2026-08-01' })
   expect(queryClient.getQueryState(queryKeys.transactions)?.isInvalidated).toBe(true)
   expect(queryClient.getQueryState(queryKeys.debts)?.isInvalidated).toBe(true)
@@ -225,7 +298,7 @@ it('a sync refreshes the payees with the suggestions', async () => {
   const { queryClient, wrapper } = makeWrapper()
   queryClient.setQueryData(queryKeys.payees, [])
   const { result } = renderHook(() => useSyncImportSource(), { wrapper })
-  await act(() => result.current.mutateAsync({ sourceId: 's2', accessUrl: 'https://u:p@b/x', startDate: '2026-08-01' }))
+  await act(() => result.current.mutateAsync({ sourceId: 's2', accessUrl: 'https://u:p@b/x', binding: 'v1:c v1:k', startDate: '2026-08-01' }))
   expect(queryClient.getQueryState(queryKeys.payees)?.isInvalidated).toBe(true)
 })
 
@@ -437,7 +510,7 @@ describe('suggestion refresh after a sync', () => {
     server.use(http.post('*/api/v1/import/sync-source', () => HttpResponse.json({ success: true, message: '', data: { run, accounts: [] } })))
     const { queryClient, wrapper } = makeWrapper()
     const { result } = renderHook(() => useSyncImportSource(), { wrapper })
-    await act(() => result.current.mutateAsync({ sourceId: 's2', accessUrl: 'https://u:p@b/x', startDate: '2026-08-01' }))
+    await act(() => result.current.mutateAsync({ sourceId: 's2', accessUrl: 'https://u:p@b/x', binding: 'v1:c v1:k', startDate: '2026-08-01' }))
     queryClient.setQueryData(queryKeys.importSuggestions, [])
     expect(queryClient.getQueryState(queryKeys.importSuggestions)?.isInvalidated).toBe(false)
     vi.advanceTimersByTime(15_000)
@@ -452,7 +525,7 @@ it('useSyncImportSource invalidates the source list on a failed sync (a failed r
   queryClient.setQueryData(queryKeys.importSources, [wireSource])
   const { result } = renderHook(() => useSyncImportSource(), { wrapper })
   await act(() =>
-    result.current.mutateAsync({ sourceId: 's1', accessUrl: 'https://u:p@b/x', startDate: '2026-08-01' }).catch(() => {}),
+    result.current.mutateAsync({ sourceId: 's1', accessUrl: 'https://u:p@b/x', binding: 'v1:c v1:k', startDate: '2026-08-01' }).catch(() => {}),
   )
   await waitFor(() => expect(result.current.isError).toBe(true))
   expect(queryClient.getQueryState(queryKeys.importSources)?.isInvalidated).toBe(true)

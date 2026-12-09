@@ -129,7 +129,7 @@ per-launch key check and thin handlers; credential use cases stay in `user`. `au
 Econumo as an OAuth SERVER for MCP clients; `oauth` is Econumo as a CLIENT of
 Google/Apple/OIDC. `imports` (not `import`, a keyword) keeps
 each provider in a subpackage (`applewallet`, `simplefin`) registered in
-`internal/server/server.go`. Reports are hosted by `budget` (`report_*.go`).
+`internal/server/services.go`. Reports are hosted by `budget` (`report_*.go`).
 
 **Dependency rule**: features never import features. The consuming feature declares a small
 interface in its own package (typed in `model`) and `internal/server` wires an adapter
@@ -333,6 +333,10 @@ the quick-start subset. Non-obvious points:
   one boot WARN, `decision_model` refused). Unset = AI off.
 - `ECONUMO_IMPORT_SIMPLEFIN` (default on) switches the SimpleFIN provider; Apple Wallet import
   is always on. `ECONUMO_IMPORT_ALLOW_PRIVATE_HOSTS` lifts the SimpleFIN SSRF guard.
+- `ECONUMO_IMPORT_BRIDGES`: up to 10 `Name=URL` operator bridges (SimpleFIN-protocol
+  services), each the provider `bridge:<id>` (id = name lowercased, spaces to dashes) pinned
+  to its origin (`http` and private hosts allowed, no SSRF guard, proxy or redirects).
+  Errors name the entry's position, never its URL. Guide `docs/import-bridges.md`.
 - Rate limits (`ECONUMO_RATE_LIMIT_*`) are in-memory. **No limit may be shared by unrelated
   callers**: email-keyed limits count per address AND client IP under a per-address ceiling;
   `ECONUMO_RATE_LIMIT_IP` is per endpoint per client IP. The client IP comes from
@@ -399,6 +403,7 @@ token:purge [days]
 data:remove-salt            # decrypt legacy salted emails; run with the old salt still set
 data:import-sqlite [--force] <sqlite-path>   # copy a SQLite database into PostgreSQL
 app:register|list|show|update|make-global|rotate-secret|disconnect|delete   # MCP OAuth clients
+bridge:list|rename|delete   # import bridge connections; rename/delete with the server stopped (docs/import-bridges.md)
 icons:reassign --categories (<email>|--all) [--dry-run]   # AI re-picks category icons
 migration:*                 # idempotent boot steps, also runnable by hand
 ```
@@ -624,7 +629,7 @@ one, `savings` at 0; the account `type` field is retired (always 0).
 
 ### Transaction import (`internal/imports`)
 
-Spec `2026-08-15-transaction-import-design.md`. 34 routes under `/api/v1/import/`; no MCP
+Spec `2026-08-15-transaction-import-design.md`. 35 routes under `/api/v1/import/`; no MCP
 surface.
 
 - One `import_sources` row per user per provider. Apple Wallet is a push provider (scope
@@ -633,6 +638,13 @@ surface.
 - SimpleFIN is a pull provider: the browser encrypts the access URL with a
   passphrase-wrapped key; the server stores only ciphertext. The plaintext URL travels in
   request bodies and is never persisted, logged or put in an error.
+- **Bridges** (spec `2026-12-08-import-bridges-design.md`): enabled providers are a positive
+  registry wired in `internal/server/services.go` (SimpleFIN, then each `bridge:<id>`, one
+  `simplefin.Client` each); a source whose provider is not enabled is hidden and refused with
+  `import.provider_unsupported`, its data kept. `claim-setup-token` takes an optional
+  `provider` (empty = `simplefin`), the five pull routes mount while SimpleFIN or any bridge
+  is enabled, and `get-bridge-list` (always mounted) returns names, never addresses. A bridge source is shown under its CONFIGURED name everywhere (the server
+  fills it into results); one passphrase-wrapped key serves SimpleFIN and every bridge.
 - The matcher (a pure function of event, candidates and `ECONUMO_IMPORT_*` thresholds)
   adopts an existing transaction before creating one. Deleting an imported transaction leaves
   a tombstone so it never comes back; `reimport-link` undoes that.

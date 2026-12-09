@@ -615,22 +615,76 @@ func TestRepo_CredentialKeyUpsert(t *testing.T) {
 	}
 }
 
-func TestRepo_UpdateSource(t *testing.T) {
-	repo, _ := setup(t)
-	ctx := context.Background()
-	src := newSource("0c000000-0000-0000-0000-000000000032")
-	if err := repo.InsertSource(ctx, src); err != nil {
+// seedSyncedSource stores a pull source written at fixedTime: name A,
+// ciphertext v1:a, last synced and updated at fixedTime.
+func seedSyncedSource(t *testing.T, repo *importsrepo.Repo, id string) *model.ImportSource {
+	t.Helper()
+	src := newSource(id)
+	ct, synced := "v1:a", fixedTime
+	src.Provider, src.Name, src.CredentialCiphertext, src.LastSyncedAt = model.ImportProviderSimpleFIN, "A", &ct, &synced
+	if err := repo.InsertSource(context.Background(), src); err != nil {
 		t.Fatal(err)
 	}
-	ct := "v1:a:b"
-	synced := fixedTime.Add(time.Hour)
-	src.Name, src.CredentialCiphertext, src.LastSyncedAt, src.UpdatedAt = "Renamed", &ct, &synced, synced
-	if err := repo.UpdateSource(ctx, src); err != nil {
+	return src
+}
+
+func TestRepo_MarkSourceSynced_LeavesNameAndCredential(t *testing.T) {
+	repo, _ := setup(t)
+	ctx := context.Background()
+	src := seedSyncedSource(t, repo, "0c000000-0000-0000-0000-000000000032")
+	at := fixedTime.Add(time.Hour)
+	if err := repo.MarkSourceSynced(ctx, src.ID, at); err != nil {
 		t.Fatal(err)
 	}
 	got, err := repo.GetSource(ctx, src.ID)
-	if err != nil || got.Name != "Renamed" || got.CredentialCiphertext == nil || *got.CredentialCiphertext != ct || got.LastSyncedAt == nil || !got.LastSyncedAt.Equal(synced) {
-		t.Fatalf("update lost data: %+v, err %v", got, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.LastSyncedAt == nil || !got.LastSyncedAt.Equal(at) || !got.UpdatedAt.Equal(at) {
+		t.Errorf("timestamps = last_synced_at %v, updated_at %v; want both %v", got.LastSyncedAt, got.UpdatedAt, at)
+	}
+	if got.Name != "A" || got.CredentialCiphertext == nil || *got.CredentialCiphertext != "v1:a" || got.Status != model.ImportSourceStatusActive {
+		t.Errorf("mark-synced touched other columns: %+v", got)
+	}
+}
+
+func TestRepo_TouchSource_WritesOnlyUpdatedAt(t *testing.T) {
+	repo, _ := setup(t)
+	ctx := context.Background()
+	src := seedSyncedSource(t, repo, "0c000000-0000-0000-0000-000000000033")
+	at := fixedTime.Add(time.Hour)
+	if err := repo.TouchSource(ctx, src.ID, at); err != nil {
+		t.Fatal(err)
+	}
+	got, err := repo.GetSource(ctx, src.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.UpdatedAt.Equal(at) {
+		t.Errorf("updated_at = %v, want %v", got.UpdatedAt, at)
+	}
+	if got.LastSyncedAt == nil || !got.LastSyncedAt.Equal(fixedTime) || got.Name != "A" || got.CredentialCiphertext == nil || *got.CredentialCiphertext != "v1:a" {
+		t.Errorf("touch changed other columns: %+v", got)
+	}
+}
+
+func TestRepo_ReconnectSource_LeavesLastSyncedAt(t *testing.T) {
+	repo, _ := setup(t)
+	ctx := context.Background()
+	src := seedSyncedSource(t, repo, "0c000000-0000-0000-0000-000000000034")
+	at := fixedTime.Add(time.Hour)
+	if err := repo.ReconnectSource(ctx, src.ID, "B", "v1:b", at); err != nil {
+		t.Fatal(err)
+	}
+	got, err := repo.GetSource(ctx, src.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Name != "B" || got.CredentialCiphertext == nil || *got.CredentialCiphertext != "v1:b" || !got.UpdatedAt.Equal(at) {
+		t.Errorf("reconnect = %+v, want name B, ciphertext v1:b, updated_at %v", got, at)
+	}
+	if got.LastSyncedAt == nil || !got.LastSyncedAt.Equal(fixedTime) || got.Status != model.ImportSourceStatusActive {
+		t.Errorf("reconnect changed last_synced_at or status: %+v", got)
 	}
 }
 

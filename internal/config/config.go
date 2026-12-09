@@ -78,6 +78,7 @@ type Config struct {
 	// the server being used to probe its own network. A self-hosted bridge on
 	// a LAN needs it on.
 	ImportAllowPrivateHosts bool
+	ImportBridges           []model.ImportBridge // ECONUMO_IMPORT_BRIDGES: operator-named bridges, in setting order
 
 	// Admin listener for the payment portal. Both empty on a self-hosted
 	// instance, so the listener never opens and its routes exist on no mux.
@@ -119,7 +120,7 @@ type Config struct {
 	RateLimitRequestEmailChange  int            // ECONUMO_RATE_LIMIT_REQUEST_EMAIL_CHANGE: change-email code sends per user (every send counts)
 	RateLimitConfirmEmailChange  int            // ECONUMO_RATE_LIMIT_CONFIRM_EMAIL_CHANGE: failed confirm-email-change attempts per user
 	RateLimitIngest              int            // ECONUMO_RATE_LIMIT_INGEST: ingest pushes per user (every request counts)
-	RateLimitClaimSetupToken     int            // ECONUMO_RATE_LIMIT_CLAIM_SETUP_TOKEN: SimpleFIN setup-token claims per user (every request counts)
+	RateLimitClaimSetupToken     int            // ECONUMO_RATE_LIMIT_CLAIM_SETUP_TOKEN: setup-token claims per user across SimpleFIN and every bridge (every request counts)
 	RateLimitSync                int            // ECONUMO_RATE_LIMIT_SYNC: pull syncs per user (every request counts)
 	RateLimitPreviewRule         int            // ECONUMO_RATE_LIMIT_PREVIEW_RULE: rule previews per user (fired from a typing debounce; every request counts)
 	RateLimitRequestUserDeletion int            // ECONUMO_RATE_LIMIT_REQUEST_USER_DELETION: account-deletion code sends per user (every send counts)
@@ -374,6 +375,12 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 	c.ImportAllowPrivateHosts = allowPrivateHosts
+
+	bridges, err := parseImportBridges(os.Getenv("ECONUMO_IMPORT_BRIDGES"))
+	if err != nil {
+		return Config{}, fmt.Errorf("ECONUMO_IMPORT_BRIDGES: %w", err)
+	}
+	c.ImportBridges = bridges
 
 	c.AdminPort = getEnv("ECONUMO_ADMIN_PORT", "")
 	c.AdminToken = getEnv("ECONUMO_ADMIN_TOKEN", "")
@@ -1027,4 +1034,50 @@ func parseAffiliates(raw string) ([]model.AffiliateCookie, error) {
 func validCookieName(name string) bool {
 	c := &http.Cookie{Name: name, Value: "x"}
 	return c.Valid() == nil
+}
+
+// parseImportBridges splits the raw value itself: getStringList drops empty
+// entries, and a doubled or trailing comma must fail boot. Errors name the
+// entry's position only, since a URL may carry credentials.
+func parseImportBridges(raw string) ([]model.ImportBridge, error) {
+	if strings.TrimSpace(raw) == "" {
+		return nil, nil
+	}
+	var bridges []model.ImportBridge
+	ids := map[string]bool{}
+	origins := map[model.BridgeOrigin]bool{}
+	for i, entry := range strings.Split(raw, ",") {
+		fail := func(reason string) ([]model.ImportBridge, error) {
+			return nil, fmt.Errorf("entry %d: %s", i+1, reason)
+		}
+		if i >= model.ImportBridgesMax {
+			return fail(fmt.Sprintf("is over the limit of %d", model.ImportBridgesMax))
+		}
+		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			return fail("is empty")
+		}
+		name, rawURL, found := strings.Cut(entry, "=")
+		if !found {
+			return fail("is not Name=URL")
+		}
+		name, rawURL = strings.TrimSpace(name), strings.TrimSpace(rawURL)
+		id, ok := model.ImportBridgeID(name)
+		if !ok {
+			return fail("has an invalid name")
+		}
+		origin, err := model.ParseBridgeOrigin(rawURL)
+		if err != nil {
+			return fail("has an invalid address")
+		}
+		if ids[id] {
+			return fail("repeats a name")
+		}
+		if origins[origin] {
+			return fail("repeats an address")
+		}
+		ids[id], origins[origin] = true, true
+		bridges = append(bridges, model.ImportBridge{ID: id, Name: name, Origin: origin})
+	}
+	return bridges, nil
 }

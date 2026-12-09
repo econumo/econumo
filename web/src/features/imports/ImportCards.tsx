@@ -32,7 +32,14 @@ function CardRow({ tile, title, sub, actions, attention = false }: { tile: React
 
 const tileClass = 'flex size-10 shrink-0 items-center justify-center rounded-lg'
 
-export function ImportCards({ source, cards = source.cards, variant = 'card', footnote }: { source: ImportSourceDto; cards?: ImportCardDto[]; variant?: 'card' | 'account'; footnote?: ReactNode }) {
+// An account list names its provider in its texts, so it cannot be rendered without one.
+type ImportCardsProps = {
+  source: ImportSourceDto
+  cards?: ImportCardDto[]
+  footnote?: ReactNode
+} & ({ variant?: 'card'; providerName?: undefined } | { variant: 'account'; providerName: string })
+
+export function ImportCards({ source, cards = source.cards, variant = 'card', footnote, providerName }: ImportCardsProps) {
   const { t, i18n } = useTranslation()
   const online = useOnline()
   const ns = variant === 'account' ? 'imports.simplefin.accounts' : 'imports.apple_wallet.cards'
@@ -133,7 +140,7 @@ export function ImportCards({ source, cards = source.cards, variant = 'card', fo
         <section className="flex flex-col gap-2">
           <h2 className="px-1 pt-2 text-xs uppercase text-muted-foreground">{t(`${ns}.header`)}</h2>
           {settled.length === 0 ? (
-            <p className="rounded-lg bg-econumo-card px-4 py-3.5 text-sm text-muted-foreground">{t(`${ns}.empty`)}</p>
+            <p className="rounded-lg bg-econumo-card px-4 py-3.5 text-sm text-muted-foreground">{t(`${ns}.empty`, { name: providerName })}</p>
           ) : (
             <ul className="flex flex-col gap-2">{settled.map(settledRow)}</ul>
           )}

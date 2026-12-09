@@ -12,7 +12,7 @@ vi.mock('@/lib/metrics', async (original) => ({ ...await original<typeof import(
 
 const source: ImportSourceDto = {
   id: 's1', provider: 'apple-wallet', name: 'iPhone', status: 'active', createdAt: '2026-08-01 00:00:00',
-  lastSyncedAt: '', lastRunStatus: '', lastRunAt: '', lastRunError: '', lastRunErrorAccountId: '', credentialCiphertext: '', cards: [],
+  lastSyncedAt: '', lastRunStatus: '', lastRunAt: '', lastRunError: '', lastRunErrorAccountId: '', lastRunErrorCode: '', credentialCiphertext: '', cards: [],
 }
 const paidSource: ImportSourceDto = {
   ...source, cards: [{ externalAccountId: 'private-card-id', externalName: 'Private card name', externalCurrency: 'USD', state: 'unmapped', accountId: '', queuedCount: 1, tapCount: 1, lastSeenAt: '2026-08-20 10:42:03' }],

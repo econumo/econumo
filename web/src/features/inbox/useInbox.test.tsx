@@ -54,6 +54,16 @@ it.each([
   expect(isSyncProblem(src({ provider: 'apple-wallet', lastRunStatus: status }) as never)).toBe(expected)
 })
 
+it('a failed bridge sync is a sync problem', () => {
+  expect(isSyncProblem(src({ provider: 'bridge:monobank', lastRunStatus: 'failed' }) as never)).toBe(true)
+  expect(isSyncProblem(src({ provider: 'bridge:monobank', lastRunStatus: 'partial' }) as never)).toBe(true)
+  expect(isSyncProblem(src({ provider: 'bridge:monobank', lastRunStatus: 'completed' }) as never)).toBe(false)
+})
+
+it('an Apple Wallet partial run is still not a sync problem', () => {
+  expect(isSyncProblem(src({ provider: 'apple-wallet', lastRunStatus: 'partial' }) as never)).toBe(false)
+})
+
 it('formats the badge count', () => {
   expect(formatInboxCount(1)).toBe('1')
   expect(formatInboxCount(99)).toBe('99')

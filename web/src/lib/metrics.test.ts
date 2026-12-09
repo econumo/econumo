@@ -5,6 +5,7 @@ import {
   analyticsHost,
   deploymentKind,
   isCloudHost,
+  pageViewPath,
   scrubbedPage,
   trackEvent,
   setAnalyticsAccessState,
@@ -207,8 +208,45 @@ describe('scrubbedPage', () => {
       'budgets/:id/tags/:id',
     ],
     ['/', ''],
+    ['/settings/bridges/monobank', 'settings/bridges/:bridge'],
+    ['/settings/bridges/monobank/history', 'settings/bridges/:bridge/history'],
+    ['/settings/bridges/monobank/history/01980e2c-1111-7000-8000-123456789abc', 'settings/bridges/:bridge/history/:id'],
   ])('%s -> %s', (path, expected) => {
     expect(scrubbedPage(path)).toBe(expected)
+  })
+})
+
+describe('bridge routes', () => {
+  it.each([
+    ['/settings/bridges/monobank', '/settings/bridges/:bridge'],
+    ['/settings/bridges/monobank/history', '/settings/bridges/:bridge/history'],
+    ['/settings/bridges/monobank/history/01980e2c-1111-7000-8000-123456789abc', '/settings/bridges/:bridge/history/:id'],
+  ])('a page view on %s sends only the templated path', (path, templated) => {
+    window.history.replaceState({}, '', path)
+    trackEvent(METRICS.PAGE_VIEW)
+    expect(capturePageView).toHaveBeenCalledWith(templated, { $path: templated, $referrer: null })
+    expect(JSON.stringify(vi.mocked(capturePageView).mock.calls)).not.toContain('monobank')
+  })
+
+  it('keeps the raw path as the page view key elsewhere', () => {
+    window.history.replaceState({}, '', '/account/01980e2c-1111-7000-8000-123456789abc')
+    trackEvent(METRICS.PAGE_VIEW)
+    expect(vi.mocked(capturePageView).mock.calls.at(-1)?.[0]).toBe('/account/01980e2c-1111-7000-8000-123456789abc')
+  })
+
+  it('a product event on a bridge page carries no bridge name', () => {
+    window.history.replaceState({}, '', '/settings/bridges/monobank/history/01980e2c-1111-7000-8000-123456789abc')
+    trackEvent(METRICS.IMPORT_SOURCE_CONNECT, { provider: 'bridge' })
+    const [, props] = vi.mocked(capture).mock.calls.at(-1)!
+    expect(props).toMatchObject({ $path: '/settings/bridges/:bridge/history/:id' })
+    expect(JSON.stringify(vi.mocked(capture).mock.calls)).not.toContain('monobank')
+  })
+})
+
+describe('pageViewPath', () => {
+  it('templates a bridge route and leaves any other route raw', () => {
+    expect(pageViewPath('/settings/bridges/monobank')).toBe('/settings/bridges/:bridge')
+    expect(pageViewPath('/account/01980e2c-1111-7000-8000-123456789abc')).toBe('/account/01980e2c-1111-7000-8000-123456789abc')
   })
 })
 

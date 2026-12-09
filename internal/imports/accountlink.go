@@ -20,6 +20,9 @@ func (s *Service) LinkAccount(ctx context.Context, userID vo.Id, req model.LinkI
 		if err != nil {
 			return err
 		}
+		if err := s.requireEnabled(src); err != nil {
+			return err
+		}
 		accountID, err := vo.ParseId(strings.TrimSpace(req.AccountId))
 		if err != nil {
 			return errs.NewNotFound("Account not found")

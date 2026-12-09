@@ -108,8 +108,9 @@ export function capture(event: string, properties: Record<string, unknown> = {})
   run((s) => s.track(event, attrs))
 }
 
-// path is the raw location, which is what the SDK dedupes on (a masked one
-// would collapse /account/1 -> /account/2 into one view); properties must
+// path is the raw location (pageViewPath), which is what the SDK dedupes on (a
+// masked one would collapse /account/1 -> /account/2 into one view), except on
+// bridge routes, where the operator's bridge id is templated away; properties must
 // carry the masked $host and $path that are actually stored.
 export function capturePageView(path: string, properties: Record<string, unknown>): void {
   const attrs = { ...context, ...properties }

@@ -445,8 +445,8 @@ func (h *harness) withRepo(repo imports.Repository) {
 }
 
 func registerParsers(svc *imports.Service) {
-	svc.RegisterParser(model.ImportProviderAppleWallet, applewallet.Parser{})
-	svc.RegisterParser(model.ImportProviderSimpleFIN, simplefin.Parser{})
+	svc.EnableProvider(model.ImportProviderAppleWallet, "Apple Wallet", applewallet.Parser{})
+	svc.EnableProvider(model.ImportProviderSimpleFIN, model.ImportProviderSimpleFINName, simplefin.Parser{})
 }
 
 func (h *harness) mapCard(t *testing.T, card string) {

@@ -106,6 +106,45 @@ func TestClaimAndListRequests_Validate(t *testing.T) {
 	}
 }
 
+func TestClaimSetupTokenRequest_Provider(t *testing.T) {
+	if err := (model.ClaimSetupTokenRequest{SetupToken: "tok"}).Validate(); err != nil {
+		t.Fatalf("absent provider: %v", err)
+	}
+	for _, p := range []string{"", "simplefin", "bridge:monobank"} {
+		if err := (model.ClaimSetupTokenRequest{SetupToken: "tok", Provider: p}).Validate(); err != nil {
+			t.Errorf("provider %q: %v", p, err)
+		}
+	}
+	for _, p := range []string{"apple-wallet", "csv", "bridge:", "bridge:Mono", "bridge:a b", "monobank"} {
+		codes := fieldCodes(t, model.ClaimSetupTokenRequest{SetupToken: "tok", Provider: p}.Validate())
+		if codes["provider"] != errs.CodeImportProviderUnsupported {
+			t.Errorf("provider %q: codes %v", p, codes)
+		}
+	}
+}
+
+func TestCreateImportSourceRequest_Bridge(t *testing.T) {
+	if err := (model.CreateImportSourceRequest{Provider: "bridge:monobank", Name: "Monobank", CredentialCiphertext: "v1:a:b"}).Validate(); err != nil {
+		t.Fatalf("bridge with ciphertext: %v", err)
+	}
+	if codes := fieldCodes(t, model.CreateImportSourceRequest{Provider: "bridge:monobank", Name: "Monobank"}.Validate()); codes["credentialCiphertext"] != errs.CodeIsBlank {
+		t.Errorf("missing ciphertext: %v", codes)
+	}
+	if codes := fieldCodes(t, model.CreateImportSourceRequest{Provider: "bridge:monobank", Name: "Monobank", CredentialCiphertext: "https://u:p@bridge-a.test/x"}.Validate()); codes["credentialCiphertext"] != errs.CodeInvalidFormat {
+		t.Errorf("no v1: prefix: %v", codes)
+	}
+	long := "v1:" + strings.Repeat("a", 4097)
+	if codes := fieldCodes(t, model.CreateImportSourceRequest{Provider: "bridge:monobank", Name: "Monobank", CredentialCiphertext: long}.Validate()); codes["credentialCiphertext"] != errs.CodeTooLong {
+		t.Errorf("over the cap: %v", codes)
+	}
+	for _, p := range []string{"bridge:", "bridge:Mono", "bridge:a b"} {
+		codes := fieldCodes(t, model.CreateImportSourceRequest{Provider: p, Name: "x", CredentialCiphertext: "v1:a:b"}.Validate())
+		if codes["provider"] != errs.CodeImportProviderUnsupported {
+			t.Errorf("provider %q: %v", p, codes)
+		}
+	}
+}
+
 func classifySpec() model.ImportRuleSpec {
 	cat := "0192d6d4-0000-7000-8000-000000000001"
 	return model.ImportRuleSpec{

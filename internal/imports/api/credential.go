@@ -13,8 +13,8 @@ var _ = model.ClaimSetupTokenResult{}
 
 // ClaimSetupToken handles POST /api/v1/import/claim-setup-token (auth).
 //
-// @Summary     Claim a SimpleFIN setup token
-// @Description Exchanges a one-time SimpleFIN setup token for the bridge access URL. The URL is returned to the client and never stored server-side; the client encrypts it with its credential key and sends the ciphertext to create-source. 403 when the bridge rejects the token (already claimed or expired).
+// @Summary     Claim a setup token
+// @Description Exchanges a one-time setup token with a pull provider for its access URL. provider is "simplefin" (the default when absent or empty) or "bridge:<id>" for a bridge configured in ECONUMO_IMPORT_BRIDGES; a bridge token is claimed only at that bridge's own address. The URL is returned to the client and never stored server-side; the client encrypts it with its credential key and sends the ciphertext to create-source. 400 import.provider_unsupported for any other provider or one that is not enabled; 403 when the provider rejects the token (already claimed or expired).
 // @Tags        Import
 // @Accept      json
 // @Produce     json
@@ -35,11 +35,10 @@ func (h *Handlers) ClaimSetupToken(w http.ResponseWriter, r *http.Request) {
 // GetCredentialKey handles GET /api/v1/import/get-credential-key (auth).
 //
 // @Summary     Get the wrapped import credential key
-// @Description Returns the caller's passphrase-wrapped data key and KDF parameters. The server cannot unwrap it. 400 (coded not-found) when no key has been set.
+// @Description Returns the caller's passphrase-wrapped data key and KDF parameters. The server cannot unwrap it. When no key has been set it answers 200 with an empty wrappedDataKey.
 // @Tags        Import
 // @Produce     json
 // @Success     200 {object} apidoc.JsonResponseOk{data=model.GetImportCredentialKeyResult}
-// @Failure     400 {object} apidoc.JsonResponseError
 // @Failure     401 {object} apidoc.JsonResponseUnauthorized
 // @Failure     500 {object} apidoc.JsonResponseException
 // @Security    Bearer

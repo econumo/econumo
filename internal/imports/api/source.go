@@ -14,7 +14,7 @@ var _ = model.CreateImportSourceResult{}
 // CreateSource handles POST /api/v1/import/create-source (auth).
 //
 // @Summary     Connect an import source
-// @Description Creates an import source (currently only the "apple-wallet" provider) for the authenticated user. One source per provider per user.
+// @Description Creates an import source for the authenticated user. provider is "apple-wallet", "simplefin" or "bridge:<id>"; the last two require credentialCiphertext (the access URL encrypted by the client, "v1:" prefix). One source per provider per user.
 // @Tags        Import
 // @Accept      json
 // @Produce     json
@@ -43,6 +43,21 @@ func (h *Handlers) CreateSource(w http.ResponseWriter, r *http.Request) {
 // @Router      /api/v1/import/get-source-list [get]
 func (h *Handlers) GetSourceList(w http.ResponseWriter, r *http.Request) {
 	endpoint.HandleNoBody(w, r, h.svc.GetSourceList)
+}
+
+// GetBridgeList handles GET /api/v1/import/get-bridge-list (auth).
+//
+// @Summary     List the configured import bridges
+// @Description Returns the import bridges the server is configured with (ECONUMO_IMPORT_BRIDGES), in the setting's order: each one's provider ("bridge:<id>") and display name. Bridge addresses are never returned. Empty when none is configured.
+// @Tags        Import
+// @Produce     json
+// @Success     200 {object} apidoc.JsonResponseOk{data=model.GetImportBridgeListResult}
+// @Failure     401 {object} apidoc.JsonResponseUnauthorized
+// @Failure     500 {object} apidoc.JsonResponseException
+// @Security    Bearer
+// @Router      /api/v1/import/get-bridge-list [get]
+func (h *Handlers) GetBridgeList(w http.ResponseWriter, r *http.Request) {
+	endpoint.HandleNoBody(w, r, h.svc.GetBridgeList)
 }
 
 // DeleteSource handles POST /api/v1/import/delete-source (auth).

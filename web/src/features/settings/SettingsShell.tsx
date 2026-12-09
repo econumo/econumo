@@ -19,6 +19,8 @@ interface SettingsShellProps {
   title: string
   /** desktop heading (defaults to title) */
   heading?: string
+  /** a second line under the mobile title, which has no breadcrumbs to say whose page it is */
+  subtitle?: string
   /** the page's parent; one of the two pages the mobile back button may return to */
   backTo: string
   /** desktop breadcrumbs shown above the heading */
@@ -32,7 +34,7 @@ interface SettingsShellProps {
   children: ReactNode
 }
 
-export function SettingsShell({ title, heading, backTo, crumbs, actions, titleAction, editableOffline = false, children }: SettingsShellProps) {
+export function SettingsShell({ title, heading, subtitle, backTo, crumbs, actions, titleAction, editableOffline = false, children }: SettingsShellProps) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const isCompact = useIsCompact()
@@ -58,7 +60,14 @@ export function SettingsShell({ title, heading, backTo, crumbs, actions, titleAc
           <Button type="button" variant="ghost" size="icon" aria-label="back" title={t('common.button.back.label')} onClick={goBack}>
             <ChevronLeft className="size-5" />
           </Button>
-          <h1 className="flex-1 truncate text-center text-lg">{title}</h1>
+          {subtitle ? (
+            <div className="min-w-0 flex-1 text-center">
+              <h1 className="truncate text-lg">{title}</h1>
+              <p className="break-words text-xs text-muted-foreground">{subtitle}</p>
+            </div>
+          ) : (
+            <h1 className="flex-1 truncate text-center text-lg">{title}</h1>
+          )}
           <div className="flex min-w-9 justify-end">{actions}</div>
         </header>
       ) : (

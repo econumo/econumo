@@ -29,6 +29,12 @@ type AccountReader interface {
 	AccountListForUser(ctx context.Context, userID vo.Id) ([]model.AccountResult, error)
 }
 
+// UserRowLocker is the user feature's row lock; CreateSource takes it before its
+// first read so two connects cannot insert two sources for one provider.
+type UserRowLocker interface {
+	LockRow(ctx context.Context, userID vo.Id) error
+}
+
 // CurrencyConverter re-denominates amount (decimal text) from code `from`
 // into `to` at `at`. ok=false means "no rate for that pair and date" (or an
 // unknown code) — the event queues; the shared convertor's silent 1:1

@@ -667,6 +667,7 @@ type Querier interface {
 	ListFoldersByUser(ctx context.Context, userID string) ([]Folder, error)
 	ListIdentitiesByUser(ctx context.Context, userID string) ([]UsersIdentity, error)
 	ListImportAccountLinksBySource(ctx context.Context, sourceID string) ([]ImportAccountLink, error)
+	ListImportBridgeConnections(ctx context.Context) ([]ListImportBridgeConnectionsRow, error)
 	ListImportEventsBySourceStatus(ctx context.Context, arg ListImportEventsBySourceStatusParams) ([]ImportEvent, error)
 	ListImportLinkAppliedLabels(ctx context.Context, linkID string) ([]ImportLinkAppliedLabel, error)
 	ListImportRuleLabels(ctx context.Context, ruleID string) ([]ImportRuleLabel, error)
@@ -674,6 +675,7 @@ type Querier interface {
 	ListImportRulesByUser(ctx context.Context, userID string) ([]ImportRule, error)
 	ListImportRunsBySource(ctx context.Context, arg ListImportRunsBySourceParams) ([]ListImportRunsBySourceRow, error)
 	ListImportRunsByUser(ctx context.Context, arg ListImportRunsByUserParams) ([]ListImportRunsByUserRow, error)
+	ListImportSourceIDsByProvider(ctx context.Context, provider string) ([]string, error)
 	ListImportSourcesByUser(ctx context.Context, userID string) ([]ImportSource, error)
 	ListImportSuggestionLinks(ctx context.Context, suggestionID string) ([]ImportSuggestionLink, error)
 	ListImportTransactionLinksByRun(ctx context.Context, runID *string) ([]ImportTransactionLink, error)
@@ -797,6 +799,7 @@ type Querier interface {
 	// SQLite has no row lock modes: the same no-op UPDATE as LockUserRow.
 	LockUserRowForWipe(ctx context.Context, id string) error
 	MakeOAuthClientGlobal(ctx context.Context, id string) (int64, error)
+	MarkImportSourceSynced(ctx context.Context, arg MarkImportSourceSyncedParams) error
 	MarkOAuthClientUsed(ctx context.Context, arg MarkOAuthClientUsedParams) error
 	MarkUserForDeletion(ctx context.Context, arg MarkUserForDeletionParams) (int64, error)
 	MoveCurrency(ctx context.Context, arg MoveCurrencyParams) error
@@ -833,6 +836,7 @@ type Querier interface {
 	// collides on the (transaction_id, label_id) primary key. The source rows
 	// themselves cascade away when the label is deleted.
 	ReassignTransactionLabels(ctx context.Context, arg ReassignTransactionLabelsParams) error
+	ReconnectImportSource(ctx context.Context, arg ReconnectImportSourceParams) error
 	// A posted recurring template becomes a transaction: the row keeps its state
 	// and deliveries and only changes identity.
 	RekeyNotification(ctx context.Context, arg RekeyNotificationParams) (int64, error)
@@ -842,6 +846,8 @@ type Querier interface {
 	RemoveBudgetAccount(ctx context.Context, arg RemoveBudgetAccountParams) error
 	RemoveBudgetAccountsOwnedBy(ctx context.Context, arg RemoveBudgetAccountsOwnedByParams) error
 	RemoveEnvelopeCategory(ctx context.Context, arg RemoveEnvelopeCategoryParams) error
+	RenameImportRunsProvider(ctx context.Context, arg RenameImportRunsProviderParams) error
+	RenameImportSourcesProvider(ctx context.Context, arg RenameImportSourcesProviderParams) (int64, error)
 	RenewNotificationLease(ctx context.Context, arg RenewNotificationLeaseParams) (int64, error)
 	// A compare-and-set on the icon of a live account: one whose icon changed since
 	// it was read, or that was deleted, is left alone and nothing is written.
@@ -898,6 +904,7 @@ type Querier interface {
 	// reclaim has revoked: a request that read the row before the revoke must not
 	// be able to write a stale NULL back.
 	TouchAccessToken(ctx context.Context, arg TouchAccessTokenParams) (int64, error)
+	TouchImportSource(ctx context.Context, arg TouchImportSourceParams) error
 	TouchOpenImportSuggestion(ctx context.Context, arg TouchOpenImportSuggestionParams) (int64, error)
 	// Blind and monotonic: the stamp only moves forward, and at most once a day.
 	TouchUserLastActive(ctx context.Context, arg TouchUserLastActiveParams) error
@@ -916,7 +923,6 @@ type Querier interface {
 	UpdateImportEventStatus(ctx context.Context, arg UpdateImportEventStatusParams) error
 	UpdateImportRule(ctx context.Context, arg UpdateImportRuleParams) error
 	UpdateImportRun(ctx context.Context, arg UpdateImportRunParams) error
-	UpdateImportSource(ctx context.Context, arg UpdateImportSourceParams) error
 	UpdateImportTransactionLink(ctx context.Context, arg UpdateImportTransactionLinkParams) error
 	UpdateNotification(ctx context.Context, arg UpdateNotificationParams) (int64, error)
 	// A compare-and-set on the mutable fields: a row whose data or display name

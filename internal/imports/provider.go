@@ -66,13 +66,6 @@ func EncodePullEvent(tx model.ExternalTransaction) []byte {
 	return b
 }
 
-func (s *Service) RegisterParser(name string, p EventParser) {
-	if s.parsers == nil {
-		s.parsers = map[string]EventParser{}
-	}
-	s.parsers[name] = p
-}
-
 func (s *Service) RegisterProvider(name string, p Provider) {
 	if s.providers == nil {
 		s.providers = map[string]Provider{}

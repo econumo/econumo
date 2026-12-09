@@ -155,7 +155,7 @@ const template = (over: Partial<RecurringDto> = {}): RecurringDto => ({
 })
 
 const queuedRow = (over: Partial<ImportQueuedPrefill> = {}): ImportQueuedPrefill => ({
-  linkId: 'l1', type: 'expense', accountId: 'a1', amount: '12.5', currency: 'USD', payee: 'Blue Bottle', date: '2030-08-20 10:42:03', ...over,
+  linkId: 'l1', type: 'expense', accountId: 'a1', amount: '12.5', currency: 'USD', payee: 'Blue Bottle', date: '2030-08-20 10:42:03', pull: false, ...over,
 })
 
 function open(flow: Flow, over: Record<string, unknown> = {}) {

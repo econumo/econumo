@@ -6,11 +6,13 @@ import { PasswordInput } from '@/components/PasswordInput'
 import { Button } from '@/components/ui/button'
 import { apiErrorMessage } from '@/lib/apiError'
 import { WrongPassphraseError, unlockKey } from '@/lib/importCrypto'
+import type { PullProviderDescriptor } from './providers'
 
 // the form is itself a card, so its field takes the page background
 const onCard = 'bg-background'
 
-export function SimpleFINUnlock({ wrapped, stale, onUnlocked, onReconnect }: {
+export function PullSourceUnlock({ descriptor, wrapped, stale, onUnlocked, onReconnect }: {
+  descriptor: PullProviderDescriptor
   wrapped: ImportCredentialKeyDto
   stale: boolean
   onUnlocked: () => void
@@ -45,11 +47,11 @@ export function SimpleFINUnlock({ wrapped, stale, onUnlocked, onReconnect }: {
         void submit()
       }}
     >
-      <p className="text-muted-foreground">{t(stale ? 'imports.simplefin.unlock.stale_intro' : 'imports.simplefin.unlock.intro')}</p>
+      <p className="text-muted-foreground">{t(stale ? 'imports.simplefin.unlock.stale_intro' : 'imports.simplefin.unlock.intro', { name: descriptor.name })}</p>
       <div>
-        <CardField className={onCard} label={t('imports.simplefin.unlock.passphrase')} htmlFor="simplefin-unlock">
+        <CardField className={onCard} label={t('imports.simplefin.unlock.passphrase')} htmlFor="pull-unlock">
           <PasswordInput
-            id="simplefin-unlock" value={passphrase} onChange={(e) => setPassphrase(e.target.value)}
+            id="pull-unlock" value={passphrase} onChange={(e) => setPassphrase(e.target.value)}
             autoComplete="current-password" className={`${cardFieldControlClass} pr-8`}
           />
         </CardField>

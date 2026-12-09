@@ -76,10 +76,10 @@ func (r CreateImportSourceRequest) Validate() error {
 	if err := requireNonBlank("provider", r.Provider, "name", r.Name); err != nil {
 		return err
 	}
-	switch r.Provider {
-	case ImportProviderAppleWallet:
+	switch {
+	case r.Provider == ImportProviderAppleWallet:
 		return nil
-	case ImportProviderSimpleFIN:
+	case importPullProviderValid(r.Provider):
 		// a pull source is unusable without the encrypted access URL
 		if err := requireNonBlank("credentialCiphertext", r.CredentialCiphertext); err != nil {
 			return err
@@ -92,15 +92,37 @@ func (r CreateImportSourceRequest) Validate() error {
 		}
 		return nil
 	default:
-		return errs.NewValidation("Validation failed", errs.FieldError{Key: "provider", Message: "This import provider is not supported.", Code: errs.CodeImportProviderUnsupported})
+		return unsupportedProviderField()
 	}
+}
+
+func unsupportedProviderField() error {
+	return errs.NewValidation("Validation failed", errs.FieldError{Key: "provider", Message: "This import provider is not supported.", Code: errs.CodeImportProviderUnsupported})
+}
+
+func importPullProviderValid(provider string) bool {
+	if provider == ImportProviderSimpleFIN {
+		return true
+	}
+	_, ok := ImportBridgeProviderID(provider)
+	return ok
 }
 
 type ClaimSetupTokenRequest struct {
 	SetupToken string `json:"setupToken"`
+	// Provider is "simplefin" or "bridge:<id>"; absent or empty means simplefin.
+	Provider string `json:"provider"`
 }
 
-func (r ClaimSetupTokenRequest) Validate() error { return requireNonBlank("setupToken", r.SetupToken) }
+func (r ClaimSetupTokenRequest) Validate() error {
+	if err := requireNonBlank("setupToken", r.SetupToken); err != nil {
+		return err
+	}
+	if r.Provider != "" && !importPullProviderValid(r.Provider) {
+		return unsupportedProviderField()
+	}
+	return nil
+}
 
 type ClaimSetupTokenResult struct {
 	AccessUrl string `json:"accessUrl"`
@@ -213,6 +235,7 @@ type ImportSourceResult struct {
 	LastRunAt             string             `json:"lastRunAt"`
 	LastRunError          string             `json:"lastRunError"`
 	LastRunErrorAccountId string             `json:"lastRunErrorAccountId"`
+	LastRunErrorCode      string             `json:"lastRunErrorCode"`
 	CredentialCiphertext  string             `json:"credentialCiphertext"`
 	Cards                 []ImportCardResult `json:"cards"`
 }
@@ -223,6 +246,16 @@ type CreateImportSourceResult struct {
 
 type GetImportSourceListResult struct {
 	Items []ImportSourceResult `json:"items"`
+}
+
+// ImportBridgeResult names a configured bridge; its address is never sent.
+type ImportBridgeResult struct {
+	Provider string `json:"provider"`
+	Name     string `json:"name"`
+}
+
+type GetImportBridgeListResult struct {
+	Items []ImportBridgeResult `json:"items"`
 }
 
 type DeleteImportSourceRequest struct {

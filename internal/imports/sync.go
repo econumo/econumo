@@ -3,6 +3,7 @@ package imports
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"time"
@@ -57,10 +58,16 @@ func (s *Service) Sync(ctx context.Context, userID vo.Id, req model.SyncImportSo
 	fetched, ferr := p.FetchTransactions(ctx, Credential{AccessURL: req.AccessUrl}, FetchRequest{StartDate: start, EndDate: end.AddDate(0, 0, 1)})
 	if ferr != nil {
 		run.Status = model.ImportRunStatusFailed
+		if e, ok := fetchRunError(ferr); ok {
+			run.Errors = append(run.Errors, e)
+		}
 		if err := s.finishRun(fin, run); err != nil {
 			reqctx.AddLogAttr(ctx, "finish_run_error", true)
 		}
-		return nil, mapProviderErr(ferr)
+		if err := s.repo.TouchSource(fin, src.ID, s.clk.Now().UTC()); err != nil {
+			reqctx.AddLogAttr(ctx, "touch_source_error", true)
+		}
+		return nil, s.mapProviderErr(ferr, src.Provider)
 	}
 	for _, w := range fetched.Warnings {
 		run.Errors = append(run.Errors, model.ImportRunError{Message: w})
@@ -93,20 +100,16 @@ func (s *Service) Sync(ctx context.Context, userID vo.Id, req model.SyncImportSo
 		return nil, err
 	}
 	s.startSuggestJob(created)
-	if run.Status != model.ImportRunStatusFailed {
-		// Re-read the source: the fetch may have run for seconds, and writing
-		// back the row loaded before it would revert a concurrent reconnect
-		// (create-source overwriting the ciphertext/name in the meantime).
-		fresh, err := s.repo.GetSource(fin, src.ID)
-		if err != nil {
-			return nil, err
-		}
-		synced := s.clk.Now().UTC()
-		fresh.LastSyncedAt, fresh.UpdatedAt = &synced, synced
-		if err := s.repo.UpdateSource(fin, fresh); err != nil {
-			return nil, err
-		}
-		src = fresh
+	// One narrow statement, never the row read before the fetch: a reconnect
+	// during the fetch owns the name and the credential.
+	closed := s.clk.Now().UTC()
+	if run.Status == model.ImportRunStatusFailed {
+		err = s.repo.TouchSource(fin, src.ID, closed)
+	} else {
+		err = s.repo.MarkSourceSynced(fin, src.ID, closed)
+	}
+	if err != nil {
+		return nil, err
 	}
 	accounts, err := s.externalAccountResults(ctx, src, fetched.Accounts)
 	if err != nil {
@@ -255,6 +258,22 @@ func (s *Service) lockTipTargets(ctx context.Context, src *model.ImportSource, e
 		}
 	}
 	return nil
+}
+
+// fetchRunError keeps a failed fetch's reason on the run as its catalogue
+// code. An error that is not one of the provider sentinels is left out: its
+// text may carry the access URL, credentials included.
+func fetchRunError(err error) (model.ImportRunError, bool) {
+	var code, msg string
+	switch {
+	case errors.Is(err, ErrCredentialInvalid):
+		code, msg = errs.CodeImportAccessUrlInvalid, "The saved connection is not valid"
+	case errors.Is(err, ErrProviderUnavailable):
+		code, msg = errs.CodeImportProviderUnavailable, "The provider could not be reached"
+	default:
+		return model.ImportRunError{}, false
+	}
+	return model.ImportRunError{Message: msg, Code: code}, true
 }
 
 func (s *Service) finishRun(ctx context.Context, run *model.ImportRun) error {

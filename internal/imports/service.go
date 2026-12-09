@@ -24,13 +24,17 @@ type Service struct {
 	decider   Decider
 	facts     OwnerFacts
 	payees    PayeeCreator
+	userLock  UserRowLocker
 	run       func(func())
 	tx        port.TxRunner
 	clk       port.Clock
 	cfg       MatcherConfig
 	providers map[string]Provider
 	parsers   map[string]EventParser
-	disabled  map[string]bool
+	// enabled maps each switched-on provider to its display name; a provider
+	// absent from it is off, whatever sources the database holds.
+	enabled map[string]string
+	bridges []model.ImportBridgeResult
 	// suggestLocks runs one owner's suggestion jobs one at a time, so two
 	// imports landing together cannot each open a suggestion for the same
 	// merchant.
@@ -42,13 +46,44 @@ func NewService(repo Repository, accounts AccountReader, converter CurrencyConve
 	return &Service{repo: repo, accounts: accounts, converter: converter, txns: txns, lister: lister, entities: entities, limiter: limiter, tx: tx, clk: clk, cfg: cfg, providers: map[string]Provider{}, parsers: map[string]EventParser{}}
 }
 
-// DisableProvider switches a provider off (ECONUMO_IMPORT_SIMPLEFIN): its sources can no longer be created, and sources
-// left from when it was on drop out of the source list and the queue.
-func (s *Service) DisableProvider(name string) {
-	if s.disabled == nil {
-		s.disabled = map[string]bool{}
+// EnableProvider switches a provider on. displayName is what coded errors
+// show as {name}; parser may be nil for a provider whose events are never
+// reprocessed.
+func (s *Service) EnableProvider(name, displayName string, parser EventParser) {
+	if s.enabled == nil {
+		s.enabled = map[string]string{}
 	}
-	s.disabled[name] = true
+	s.enabled[name] = displayName
+	if parser != nil {
+		if s.parsers == nil {
+			s.parsers = map[string]EventParser{}
+		}
+		s.parsers[name] = parser
+	}
+}
+
+func (s *Service) providerEnabled(name string) bool {
+	_, ok := s.enabled[name]
+	return ok
+}
+
+func (s *Service) providerName(name string) string { return s.enabled[name] }
+
+func (s *Service) SetBridgeList(items []model.ImportBridgeResult) {
+	s.bridges = append([]model.ImportBridgeResult{}, items...)
+}
+
+func (s *Service) GetBridgeList(context.Context, vo.Id) (*model.GetImportBridgeListResult, error) {
+	return &model.GetImportBridgeListResult{Items: append([]model.ImportBridgeResult{}, s.bridges...)}, nil
+}
+
+// sourceDisplayName follows the setting for an enabled bridge, so a rename
+// there shows at once without rewriting the stored name.
+func (s *Service) sourceDisplayName(src *model.ImportSource) string {
+	if _, ok := model.ImportBridgeProviderID(src.Provider); ok && s.providerEnabled(src.Provider) {
+		return s.providerName(src.Provider)
+	}
+	return src.Name
 }
 
 // enabledSources lists the caller's sources whose provider is switched on.
@@ -59,7 +94,7 @@ func (s *Service) enabledSources(ctx context.Context, userID vo.Id) ([]model.Imp
 	}
 	out := sources[:0]
 	for _, src := range sources {
-		if !s.disabled[src.Provider] {
+		if s.providerEnabled(src.Provider) {
 			out = append(out, src)
 		}
 	}
@@ -76,6 +111,9 @@ func (s *Service) SetPayeeCreator(p PayeeCreator) { s.payees = p }
 // SetDecider lets the suggestions pick an existing payee for a row (step 2),
 // which also needs the suggester's chat model; nil turns step 2 off.
 func (s *Service) SetDecider(d Decider) { s.decider = d }
+
+// SetUserRowLocker wires the user row lock; nil (tests) takes none.
+func (s *Service) SetUserRowLocker(l UserRowLocker) { s.userLock = l }
 
 // SetJobRunner replaces how background jobs start (tests run them inline).
 func (s *Service) SetJobRunner(run func(func())) { s.run = run }
@@ -266,7 +304,7 @@ func (s *Service) sourceResult(ctx context.Context, src *model.ImportSource) (*m
 	if err != nil {
 		return nil, err
 	}
-	var lastStatus, lastAt, lastErr, lastErrAccountId string
+	var lastStatus, lastAt, lastErr, lastErrAccountId, lastErrCode string
 	if len(runs) > 0 {
 		r := runs[0]
 		lastStatus, lastAt = r.Status, r.StartedAt.UTC().Format(datetime.Layout)
@@ -276,12 +314,13 @@ func (s *Service) sourceResult(ctx context.Context, src *model.ImportSource) (*m
 		if len(r.Errors) > 0 {
 			lastErr = r.Errors[0].Message
 			lastErrAccountId = r.Errors[0].ExternalAccountId
+			lastErrCode = r.Errors[0].Code
 		}
 	}
 	return &model.ImportSourceResult{
-		Id: src.ID.String(), Provider: src.Provider, Name: src.Name, Status: src.Status,
+		Id: src.ID.String(), Provider: src.Provider, Name: s.sourceDisplayName(src), Status: src.Status,
 		CreatedAt: src.CreatedAt.Format(datetime.Layout), LastSyncedAt: optionalTime(src.LastSyncedAt),
-		LastRunStatus: lastStatus, LastRunAt: lastAt, LastRunError: lastErr, LastRunErrorAccountId: lastErrAccountId,
+		LastRunStatus: lastStatus, LastRunAt: lastAt, LastRunError: lastErr, LastRunErrorAccountId: lastErrAccountId, LastRunErrorCode: lastErrCode,
 		CredentialCiphertext: derefString(src.CredentialCiphertext), Cards: cards,
 	}, nil
 }
