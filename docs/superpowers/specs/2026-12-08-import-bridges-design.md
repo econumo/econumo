@@ -286,7 +286,7 @@ credentials under that key, so losing or replacing it must never destroy anythin
   between two providers. The secure-context rule and the offline behaviour are unchanged.
 - **Everything that today tests `provider === 'simplefin'`** treats every pull provider
   alike: Inbox sync problems and their link (to the source's own page), `MapAccountDialog`
-  and Inbox queue wording, the locked Data page's target (the first eligible source's page),
+  and Inbox queue wording, the locked Data page's target (the page of the source whose button was pressed),
   run breadcrumbs.
 - **Sync** on the Data page is one "Sync {name}" button per connected pull source (the
   existing string with the name as a variable). The sidebar sync covers every source with a

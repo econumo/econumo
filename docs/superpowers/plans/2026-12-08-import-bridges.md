@@ -2214,3 +2214,22 @@ the PR ready.
    this feature yet (`docker-compose.yml:10` in this repository uses `:latest`), so the
    example takes the image from `ECONUMO_IMAGE` and says so. Its comment should name the
    first release with bridges once that release exists.
+
+---
+
+## Amendments (third review round)
+
+These override the task text above where they differ. Each is handed to the task's implementer with its brief.
+
+- **Task 2 (applied as a fix round):** `fetch` appends `/accounts` while keeping the access URL's escaped path (`/feed%2Fone` is requested as `/feed%2Fone/accounts`), for SimpleFIN and bridges alike. Request URLs built from the configured origin leave out the scheme's default port, so `Host` is `h`, not `h:80`.
+- **Task 7:** the CLI trims `<old>`, `<new>` and `<name>` before deriving ids and before storing the new display name, exactly as the config parser trims names.
+- **Task 8:**
+  - `getBridgeList(apiBase)` sends nothing when the app's current API base differs from `apiBase` at the moment the request would run (the query is cancelled, not failed), so a request built for one server never carries a session of another.
+  - The bridge-list read retries a failure without an HTTP response at most twice and then reports `isError`, so Retry appears while the browser is online and the server is unreachable. (Task 10 does the same for the credential-key read.)
+  - The compile-only `@ts-expect-error` helper is referenced with `void checkProviderType` so `noUnusedLocals` passes.
+- **Task 9:**
+  - When the cached list contains the open bridge and a refresh fails, the page stays mounted (form input kept) and shows the error row with Retry beside it.
+  - A run whose provider has no descriptor (SimpleFIN switched off, a removed bridge) redirects to Settings.
+  - A bridge's heading uses the current descriptor's name; SimpleFIN keeps the stored source name.
+- **Task 10:** the credential-key read is bounded the same way as the bridge list (two retries on no-response failures, then the error state with Retry).
+- **Task 11:** Inbox rows and sync-error toasts name a bridge by its current descriptor; SimpleFIN keeps the stored source name. A locked key sends the user to the page of the source whose button was pressed (the spec is aligned to this).
