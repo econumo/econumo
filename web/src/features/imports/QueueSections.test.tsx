@@ -183,6 +183,15 @@ it('a pull source\'s group is headed by the account and the source, so two bridg
   expect(await screen.findByText('Checking · Monobank')).toBeInTheDocument()
   expect(screen.getByText('savings · Monobank')).toBeInTheDocument()
   expect(screen.getByText('savings · Citybank')).toBeInTheDocument()
+  // on a phone a long heading wraps, account first: truncated, it would lose the source's name
+  const heading = screen.getByText('savings · Citybank')
+  expect(heading).toHaveClass('break-words')
+  for (let el: HTMLElement | null = heading; el; el = el.parentElement) {
+    expect(el.className).not.toMatch(/\btruncate\b|whitespace-nowrap/)
+  }
+  for (const map of screen.getAllByRole('button', { name: 'Map to account' })) {
+    expect(map.parentElement).toHaveClass('shrink-0')
+  }
   // Apple Wallet's cards keep their wording
   expect(screen.getByText('Apple Card')).toBeInTheDocument()
   const user = userEvent.setup()

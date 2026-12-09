@@ -91,7 +91,9 @@ function QueueRow({ row, action, cardName }: { row: ImportQueuedEventDto; action
 
 function GroupHeading({ row }: { row: ImportQueuedEventDto }) {
   const origin = usePullOrigin(row)
-  return <span className="min-w-0 truncate font-medium">{origin.pull ? `${origin.account} · ${origin.source}` : row.externalAccountId}</span>
+  // wraps rather than truncates: on a phone the end that would be cut is the source's name,
+  // the only thing telling two bridges' same-named accounts apart
+  return <span className="min-w-0 flex-1 break-words font-medium">{origin.pull ? `${origin.account} · ${origin.source}` : row.externalAccountId}</span>
 }
 
 export function ToReviewSection({ queued }: { queued: ImportQueuedEventDto[] }) {
@@ -124,7 +126,7 @@ export function ToReviewSection({ queued }: { queued: ImportQueuedEventDto[] }) 
             <div className="flex items-center justify-between gap-2 px-1 pt-2 text-sm">
               <GroupHeading row={first} />
               {state === 'unmapped' ? (
-                <span className="flex gap-3">
+                <span className="flex shrink-0 gap-3">
                   <button type="button" className="text-econumo-link underline-offset-2 hover:underline disabled:opacity-50" disabled={!online} onClick={() => setMapTarget({ sourceId: first.sourceId, card })}>
                     {t(`${ns}.map`)}
                   </button>

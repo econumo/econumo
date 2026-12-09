@@ -1003,7 +1003,12 @@ it('a queued pull row shows "Bank amount" and a wallet row "Card amount"', async
     importQueued: { linkId: 'l1', type: 'expense', accountId: 'a1', amount: '12.5', currency: 'EUR', payee: 'Blue Bottle', date: '2026-08-20 10:42:03', pull: true, origin: 'Example Two · Savings' },
   })
   await screen.findByRole('heading', { name: 'Add transaction' })
-  expect(screen.getByText('Example Two · Savings · Bank amount: 12.5 EUR')).toBeInTheDocument()
+  const line = screen.getByText('Example Two · Savings · Bank amount: 12.5 EUR')
+  // wraps on a phone rather than cutting off where the row came from
+  expect(line).toHaveClass('break-words')
+  for (let el: HTMLElement | null = line; el; el = el.parentElement) {
+    expect(el.className).not.toMatch(/\btruncate\b|whitespace-nowrap/)
+  }
   expect(screen.queryByText(/Card amount/)).toBeNull()
 })
 

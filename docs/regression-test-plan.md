@@ -2238,7 +2238,9 @@ Run the section once with SimpleFIN on; run the items marked **(SimpleFIN off)**
       named by the bank's name once it was mapped, else by its id. On Example's page the
       same account under "Needs mapping" reads the bank's name ("Savings"). Tapping a row
       opens the add-transaction dialog with "Example · <account> · Bank amount: <amount>
-      USD" under the amount (never "Card amount"). Mapping "Savings" replays the queue.
+      USD" under the amount (never "Card amount"). On a 390 px phone with a long bridge name
+      the group heading and that line wrap onto a second line (the source's name is never cut
+      off), and "Map to account"/"Ignore" keep their size. Mapping "Savings" replays the queue.
 - [ ] History 📱: Example → "Import history" (`/settings/bridges/example/history`; crumbs
       Settings › Example) lists Example's runs only, never Second Bank's or SimpleFIN's; a
       run opens at `/settings/bridges/example/history/<id>` with crumbs Settings › Example ›
