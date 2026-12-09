@@ -298,6 +298,9 @@ why, never one restating a name or signature.
 - Create: `internal/imports/simplefin/bridge_test.go` (package `simplefin_test`),
   `internal/imports/simplefin/bridge_internal_test.go` (package `simplefin`)
 - Test (existing, must stay green untouched): `client_test.go`, `guard_test.go`
+- `simplefin.New` and `simplefin.Options` have these users only: ten keyed literals in
+  `client_test.go` (lines 59-219) and `internal/server/services.go:543`. `Options` only
+  gains a field and `New` keeps its signature, so all of them compile unchanged.
 
 **Interfaces:**
 - Consumes (already in `internal/model/import_bridge.go`):
@@ -339,10 +342,13 @@ Behaviour to implement:
   on the origin, no query (`RawQuery == "" && !ForceQuery`), no `#` in the text; otherwise
   `imports.ErrCredentialInvalid` before any request (the claim path maps that to
   `ErrProviderUnavailable`, as line 193-195 does today).
-- **Where a bridge request goes.** Every bridge request URL is rebuilt on
-  `Origin.BaseURL()` (plus the checked URL's path and the query the client adds), so the
-  dialled address, the `Host` header and the TLS server name are always the configured
-  host and port, whatever spelling of the same origin the token or access URL used.
+- **Where a bridge request goes.** In every bridge request URL only the scheme and the
+  authority are replaced by the configured origin's (`Origin.BaseURL()`); everything else
+  of the validated URL is kept as it was: its escaped path and, for a claim URL, its
+  `RawQuery` and `ForceQuery` (a standard setup token may encode `/activate?ticket=abc`;
+  the no-query rule applies to access URLs only). So the dialled address, the `Host`
+  header and the TLS server name are always the configured host and port, whatever
+  spelling of the same origin the token or access URL used.
 - **SimpleFIN instance**: unchanged, except that an injected `Client` is copied and its
   `CheckRedirect` replaced by the refusing one (never mutate the caller's client).
 - No per-provider branch in `fetch`, the status mapping or the parser: the two instances
@@ -368,6 +374,10 @@ Behaviour to implement:
     `ErrSetupTokenRejected`.
   - `TestBridge_PastedValueIsTrimmed`: `"  tok-123\n"` is claimed at `/claim/tok-123`.
   - `TestBridge_StandardSetupTokenOnOrigin`: Base64 of `<origin>/claim/abc` → one POST there.
+  - `TestBridge_SetupTokenKeepsItsPathAndQuery`: Base64 of
+    `<origin>/activate%2Fx?ticket=abc` → the server sees `r.URL.EscapedPath() ==
+    "/activate%2Fx"` and `r.URL.RawQuery == "ticket=abc"`; written with another spelling of
+    the origin's host, the dial address and `r.Host` are still the configured ones.
   - `TestBridge_OffOriginSetupTokenSendsNothing`: Base64 of `http://other.example/claim/x`,
     of `https://<origin host>/claim/x` (scheme differs), of `<origin>:1/claim/x`, of
     `http://u:p@<origin host:port>/claim/x`, of `<origin>/claim/x#f`, of
@@ -434,6 +444,18 @@ why, never one restating a name or signature.
   `internal/imports/link_lock_pgsql_test.go:77-78`,
   `internal/test/wipetest/import_lock_pgsql_test.go:253`,
   `internal/server/transaction_import_test.go` (helper, route table)
+- Every other caller of what changes here, to be updated in this task so `go build ./...`
+  and `go vet ./...` stay green. The default flips from "every provider is on" to "only
+  enabled providers are on", so every `imports.NewService(` site in a test must enable the
+  providers it uses, and `RegisterParser` no longer enables anything:
+  `internal/imports/ingest_test.go:429,436,443` (constructors next to `registerParsers`),
+  `internal/imports/classify_test.go:437,1294`,
+  `internal/imports/suggest_job_test.go:328,528,555,972`,
+  `internal/imports/suggestion_test.go:203,847,901,918`. Production callers:
+  `internal/server/services.go:518` (the constructor), `:534-541` (`DisableProvider`
+  calls, removed) and `:653` (`Providers{SimpleFIN: …}`). Run
+  `grep -rn "DisableProvider\|Providers{\|\.SimpleFIN\b" internal/ --include=*.go` before
+  the commit: it must list only what this task wrote.
 - Test: `internal/imports/source_test.go`, `internal/server/transaction_import_test.go`
 
 **Interfaces:**
@@ -517,8 +539,11 @@ test relies on that (`internal/test/apiparity/harness.go:173` supplies `simplefi
 - [ ] **Step 1: Write failing tests.**
   - `internal/imports/source_test.go`: `TestProviderRegistry_UnknownProviderIsNotEnabled`:
     a service with only `apple-wallet` enabled and a seeded `simplefin` source with a queued
-    link: `CreateSource{provider: simplefin}` → validation field error code
-    `import.provider_unsupported`; `GetSourceList` and `GetQueuedEventList` omit it;
+    link and a tombstoned link: `CreateSource{provider: simplefin}` → validation field error code
+    `import.provider_unsupported`; `GetSourceList` and `GetQueue` (the service method;
+    `GetQueuedEventList` is its HTTP handler) omit it; also seed one `failed` event for
+    that source and pass its id to `RetryEvent` (without an event the call fails on the
+    event lookup, `ingest.go:69`, before the provider check);
     `RetryEvent`, `ReimportLink`, `ImportQueuedEvent`, `LinkAccount`,
     `ListExternalAccounts`, `Sync` each → `MsgCode == errs.CodeImportProviderUnsupported`;
     the source and link rows are still in the table afterwards.
@@ -552,14 +577,21 @@ why, never one restating a name or signature.
 **Files:**
 - Modify: `internal/model/imports_dto.go:75-103` (`CreateImportSourceRequest.Validate`,
   `ClaimSetupTokenRequest`), `internal/imports/credential.go:15-45` (`ClaimSetupToken`,
-  `mapProviderErr`), `internal/imports/sync.go:64` and `credential.go:94` (callers of
-  `mapProviderErr`), `internal/shared/errs/errs.go:70-80` (`AccessDeniedError`),
-  `internal/web/httpx/errors.go:50`, `internal/imports/api/credential.go:16-33` (Swagger
-  block), `locales/*.json` (three `errors.import.*` strings, 11 files),
+  `mapProviderErr`), `internal/imports/sync.go:63` and `credential.go:27,94` (the three
+  callers of `mapProviderErr`, all of which gain the display name), `internal/shared/errs/errs.go:70-80` (`AccessDeniedError`),
+  `internal/web/httpx/errors.go:50`, `internal/imports/api/credential.go:16-42` (two
+  Swagger blocks), `internal/imports/api/source.go:14-22` (Swagger block), `locales/*.json` (three `errors.import.*` strings, 11 files),
   `internal/web/apidoc/docs/*` (regenerated)
 - Create: `internal/server/import_claim_test.go`
 - Test: `internal/model/imports_dto_test.go`, `internal/imports/credential_test.go`,
   `internal/web/httpx/errors_test.go`
+- Existing tests that call what changes here and must be adapted in this task:
+  `internal/imports/credential_test.go:16,20,29` (`ClaimSetupToken` requests gain
+  `Provider`), `internal/model/imports_dto_test.go:101` (`ClaimSetupTokenRequest`
+  validation), `internal/web/httpx/errors_test.go:127,249` (`AccessDeniedError` literals
+  and the rendered message). The parity stub
+  (`internal/test/apiparity/stubprovider.go:68`) already implements `ClaimSetupToken` and
+  needs no change.
 
 **Interfaces:**
 - Consumes (already in the tree): `(*imports.Service).providerEnabled(name) bool`,
@@ -638,8 +670,10 @@ into the test below as its expected SimpleFIN strings.
     - `TestClaim_RealClientRoundTrip` (Review Focus 1), no seam: the setting is
       `Example=<an httptest server's URL>`. The server answers 200 with
       `http://bridge:pw@<its host:port>` when the last path segment equals its token and
-      403 otherwise, and records `r.URL.EscapedPath()`. With token
-      `Ab0._~-Ab0._~-Ab0._~-Ab0._~-Ab0._~-`: `claim-setup-token` (`provider:
+      403 otherwise, and records `r.URL.EscapedPath()`. Run the accepting case
+      for two tokens: `0123456789abcdef0123456789abcdef` (32 hex characters, the only one
+      that takes the client's successful Base64-decoding branch and must still be claimed
+      as a bare token) and `Ab0._~-Ab0._~-Ab0._~-Ab0._~-Ab0._~-`. For each: `claim-setup-token` (`provider:
       bridge:example`, the token surrounded by spaces) answers 200 with that access URL and
       the recorded path is `/claim/` + the token unchanged. Pasting `a/b+c=d?e#f g`
       instead: the recorded path is `/claim/` + `url.PathEscape` of it (one segment, no
@@ -648,8 +682,14 @@ into the test below as its expected SimpleFIN strings.
     `AccessDeniedError` with `Params` renders the interpolated catalogue text.
 - [ ] **Step 2: Run** `go test ./internal/model/ ./internal/imports/... ./internal/web/httpx/ ./internal/server/ -run 'ClaimSetupToken|CreateImportSourceRequest_Bridge|ProviderErrors|AccessDeniedParams|TestClaim_' -count=1`.
   Expected: FAIL.
-- [ ] **Step 3: Implement.** Update the Swagger block (summary "Claim a setup token",
-  the `provider` field, bridges) and run `make swagger`.
+- [ ] **Step 3: Implement.** Update three Swagger blocks, then run `make swagger`:
+  `claim-setup-token` (summary "Claim a setup token", the `provider` field, bridges);
+  `create-source` (`internal/imports/api/source.go:17` says "currently only the
+  "apple-wallet" provider": list `apple-wallet`, `simplefin` and `bridge:<id>`, the last
+  two with a credential ciphertext); `get-credential-key`
+  (`internal/imports/api/credential.go:38-42` advertises a 400 when no key is set: the
+  real answer is 200 with an empty `wrappedDataKey`, so fix the description and drop that
+  `@Failure 400` line).
 - [ ] **Step 4: Edit the 11 catalogues.** Then run
   `go test ./internal/test/i18ntest/ ./internal/test/apiparity/ -count=1`. Expected: PASS
   with zero golden diff (SimpleFIN's rendered messages are unchanged).
@@ -680,6 +720,11 @@ own line; after a query edit run `(cd internal/infra/storage/sqlc && ~/go/bin/sq
 - Test: `internal/imports/repo/repo_integration_test.go:618-634` (`TestRepo_UpdateSource`
   calls the removed method: replace it in this task), `internal/imports/source_test.go`,
   `internal/imports/sync_test.go`
+- `UpdateSource` has exactly these callers, all listed above: `source.go:36`,
+  `sync.go:106`, the interface at `repository.go:16`, the implementation at
+  `repo/repo.go:676`, and the test at `repo_integration_test.go:618,628`. The test
+  repositories in `internal/imports` wrap the real one by embedding the interface, so
+  none of them implements `UpdateSource` by hand.
 
 **Interfaces:**
 - Produces:
@@ -721,7 +766,9 @@ on every closed sync):
 - a run that ends `failed` because the fetch returned errors and no accounts:
   `TouchSource`;
 - every other run: `MarkSourceSynced(fin, src.ID, now)`.
-The result's source fields come from the in-memory `src` with the new timestamps set.
+`SyncImportSourceResult` carries only `run` and `accounts`
+(`internal/model/imports_dto.go:189-192`), so nothing of the source is returned: tests
+read the source's timestamps from the stored row.
 
 - [ ] **Step 1: Write failing tests.** Seeded and written times always differ (seed at
   `T`, write at `T+1h`).
@@ -752,11 +799,15 @@ The result's source fields come from the in-memory `src` with the new timestamps
     `failed`, `updated_at` moved, `last_synced_at` as seeded);
     `TestSync_CompletedRunMarksTheSourceSynced`.
   - `import_source_lock_pgsql_test.go`:
-    `TestCreateSource_SecondConnectWaitsForTheFirst`: one PostgreSQL database, an outside
-    transaction holds the user row (`SELECT … FOR UPDATE`, as
-    `debt_lock_pgsql_test.go:149-188` holds its row); two goroutines call
-    `Built.Imports.CreateSource` for that user and `simplefin`; the test observes both
-    waiting on a lock (`pg_stat_activity.wait_event_type = 'Lock'`) before it releases;
+    `TestCreateSource_SecondConnectWaitsForTheFirst`: one PostgreSQL database and four
+    separate connections to it, because `dbtest`'s pool is capped at one connection
+    (`internal/test/dbtest/pgsql.go:61`) and two calls sharing it could never both wait in
+    PostgreSQL: a blocker connection whose transaction holds the user row (`SELECT … FOR
+    UPDATE`, as `debt_lock_pgsql_test.go:149-188` holds its row); two more pools, each
+    behind its own `BuildWithServices` instance, one `CreateSource` call for that user and
+    `simplefin` on each; and an observer connection that polls
+    `pg_stat_activity.wait_event_type = 'Lock'` (the helper at
+    `debt_lock_pgsql_test.go:171`) until it sees both waiting. Then the blocker releases;
     afterwards there is exactly one `import_sources` row, both calls returned the same id
     and no error.
 - [ ] **Step 2: Run** `go test ./internal/imports/... -run 'MarkSourceSynced|TouchSource|ReconnectSource|CreateSource_|TestSync_' -count=1`.
@@ -917,10 +968,11 @@ everywhere, and the stored name is never rewritten by a read.
     &bridgeSource`, which reads `data.item.id`); `get-source-list`;
     `list-external-accounts` with `stubAccessURL` and `"sourceId": &bridgeSource` (a
     `*string` body value, as `catalogue_budget_debts.go` does); `sync-source` with
-    `stubAccessURL`, `"startDate": start`, `"endDate": end`; `err:sync-source-down` (400)
-    with `stubDownURL` and the same dates. `startDate` is required: without it both sync
-    calls record the validation error and never reach the provider. No fixture row is
-    added.
+    `"sourceId": &bridgeSource`, `stubAccessURL`, `"startDate": start`, `"endDate": end`;
+    `err:sync-source-down` (400) with `"sourceId": &bridgeSource`, `stubDownURL` and the
+    same dates. `sourceId` and `startDate` are both required
+    (`internal/model/imports_dto.go:170`): without either, both sync calls record a
+    validation error and never reach the provider. No fixture row is added.
 - [ ] **Step 6: Generate and inspect goldens.**
   `UPDATE_GOLDEN=1 go test ./internal/test/apiparity/ -count=1`, then
   `git status --short internal/test/apiparity/testdata/golden`: only the two new files; no
@@ -945,7 +997,8 @@ own line; after a query edit run `(cd internal/infra/storage/sqlc && ~/go/bin/sq
 - Modify: both `internal/infra/storage/sqlc/query/{sqlite,pgsql}/imports.sql` (four
   queries), generated code, `internal/imports/repo/{repo.go,sqlite.go,pgsql.go}` (querier
   entries), `internal/cli/cli.go:23-34`, `internal/cli/container.go:36-49,158-170`
-  (fields + wiring)
+  (fields + wiring; the `Container` literal at 158-170 is keyed and is the only one, so
+  new fields break no other constructor)
 - Create: `internal/imports/repo/bridge.go`, `internal/imports/repo/bridge_test.go`,
   `internal/cli/bridge_commands.go`, `internal/cli/bridge_commands_test.go`
 
@@ -1090,6 +1143,20 @@ heredoc.
 - Create: `web/src/features/imports/providers.ts`, `providers.test.ts`, `useBridges.ts`,
   `useBridges.test.tsx`
 - Test: `web/src/lib/metrics.test.ts`, `web/src/features/imports/queries.test.tsx`
+- Every user of what changes here, to be checked or updated in this task so
+  `pnpm exec tsc -b` (which compiles the tests) stays green:
+  - `ImportProvider` (widened): `web/src/api/dto/imports.ts:5,26,54,170`,
+    `web/src/api/imports.ts:12,39,48`, `queries.ts:11,283`, `MapAccountDialog.tsx:4,16,19`,
+    `SimpleFINConnect.tsx:34`. No `Record<ImportProvider, …>` exists in the tree
+    (`ConnectStep.tsx:17-20` is keyed by `ConnectOption`; `analyticsProfile.ts:100`
+    compares strings), so the widening breaks no exhaustive map.
+  - `claimSetupToken` / `useClaimSetupToken` (a required `provider`):
+    `web/src/api/imports.ts:48`, `queries.ts:526-527`, `SimpleFINConnect.tsx:68`.
+  - `useDeleteImportSource` (its analytics event depends on the provider):
+    `queries.ts:295-305`, `AppleWalletSetup.tsx:420`, `SimpleFINPage.tsx`,
+    `queries.test.tsx:74`.
+  - Metrics keys: `web/src/lib/metrics.ts:284,403-408`, asserted at
+    `metrics.test.ts:154,201-211` and `analytics.test.ts:136`.
 
 **Interfaces:**
 - Consumes (the server already answers): `GET /api/v1/import/get-bridge-list` →
@@ -1133,9 +1200,10 @@ heredoc.
   export function bridgesQueryOptions(apiBase?: string): { queryKey; queryFn; staleTime }  // shared with non-hook code; default backendHost()
   export function useBridges(): {
     bridges: ImportBridgeDto[]   // [] until a list has loaded
-    loaded: boolean              // a successful read is held (fresh or restored from the persisted cache)
+    loaded: boolean              // a list is held (fresh or restored from the persisted cache)
+    confirmed: boolean           // the held list is this mount's own successful answer: isSuccess && isFetchedAfterMount
     isPending: boolean
-    isError: boolean
+    isError: boolean             // the last read failed; true with a held list too (React Query keeps stale data)
     refetch: () => void
     query: UseQueryResult<ImportBridgeDto[]>
   }
@@ -1149,9 +1217,13 @@ Decisions:
   (`getBridgeList(apiBase)` builds `${apiBase}/api/v1/import/get-bridge-list` itself and
   does not call `apiUrl()`, which would read the address again when the function finally
   runs). A 404 resolves to `[]`; `staleTime: TEN_MINUTES`.
-- **A failed read is not an empty list.** Consumers treat a bridge as removed only when
-  `loaded` is true and the list lacks it. Pending or failed with nothing held, they show a
-  loading or error state.
+- **A failed read is not an empty list, held data or not.** React Query v5 keeps a held
+  list when a refetch fails, so `loaded` alone says nothing about the server's present
+  answer (a restored `[]` followed by a 500 is still `loaded`). The rule, the same one the
+  Inbox follows (`web/src/features/inbox/InboxPage.tsx:38-40`, which checks its error flag
+  next to its loaded flag): while online, `isError` always shows the error with Retry,
+  beside whatever is held; a bridge counts as removed only when `confirmed` is true and
+  the list lacks it.
 - `claimSetupToken` sends `provider` for a bridge and omits it only for `'simplefin'`, whose
   request body stays `{ setupToken }` as an older server expects and the existing tests
   assert. Its parameter is `PullProvider`: `'apple-wallet'` does not compile.
@@ -1186,12 +1258,17 @@ Decisions:
   - `useBridges.test.tsx` (msw): `lists bridges in server order`; `a 404 counts as no
     bridges and is loaded, not an error`; `a 500 while online is an error with retry and is
     not loaded` (`isError`, `loaded` false, `refetch` re-requests);
+    `a restored list followed by a failed refetch is loaded, an error, and not confirmed`
+    (hydrate `[]`, the server answers 500: `loaded` true, `isError` true, `confirmed`
+    false; after a successful `refetch` `confirmed` is true);
     `a list from one API address is never shown for another` (Review Focus 4: seed the
     cache under address A, switch `backendHost` to B → `loaded` is false until B's own
     answer, and the request URL starts with B);
-    `a request started for A still goes to A after the app switched to B` (hold A's
-    response, switch `backendHost` to B, release: the held request's URL starts with A, its
-    data lands under A's key only, and B's key holds only B's answer);
+    `a query built for A still goes to A after the app switched to B` (build
+    `const a = bridgesQueryOptions()` while the address is A, switch `backendHost` to B,
+    and only then run it with `queryClient.fetchQuery(a)`: the request URL starts with A
+    and the data lands under A's key only. Switching after the request has started proves
+    nothing: the URL is already chosen and the old mutable-address code passes);
     `a restored list that the server has since shortened loses the row after the refetch`
     (Review Focus 4: hydrate `[Monobank, Citybank]`, the server answers `[Citybank]`).
   - `metrics.test.ts`: `scrubbedPage('/settings/bridges/monobank') ===
@@ -1207,8 +1284,9 @@ Decisions:
     `simplefin` and `apple-wallet` values unchanged; `a disconnect tracks the provider even
     when the source list changed during the request` (the sources cache is replaced before
     the response arrives: the event still has `{ provider: 'bridge' }`).
-  - A compile-time check in `providers.test.ts`:
-    `// @ts-expect-error` on `claimSetupToken('t', 'apple-wallet')`.
+  - A compile-time check in `providers.test.ts`: `// @ts-expect-error` on
+    `claimSetupToken('t', 'apple-wallet')`, inside a function that is declared and never
+    called (a bare call would send a real POST when Vitest evaluates the file).
 - [ ] **Step 2: Run** (in `web/`) `pnpm vitest run src/features/imports/providers.test.ts src/features/imports/useBridges.test.tsx src/lib/metrics.test.ts src/features/imports/queries.test.tsx`.
   Expected: FAIL.
 - [ ] **Step 3: Implement.**
@@ -1237,6 +1315,23 @@ heredoc.
   `web/src/app/routes.tsx:36-37,48-49,100-106`,
   `web/src/features/settings/SettingsPage.tsx:197`, `SettingsPage.test.tsx`,
   `locales/*.json` (12 strings + 1 new key, 11 files)
+- Every importer of a renamed file or user of a changed prop, to be updated in this task
+  so `pnpm exec tsc -b` stays green:
+  - Imports of the renamed modules: `web/src/app/routes.tsx:36-39,48,102-104`,
+    `ImportRunPage.tsx` (the history page's breadcrumb helpers),
+    `ImportRunPage.test.tsx:9-10` (imports `SimpleFINHistoryPage`),
+    `SimpleFINPage.test.tsx:12,31,235` (moves with its file).
+  - The new required `descriptor` prop: every render of the four screens and of
+    `ImportRunPage`, in `routes.tsx` (through the route wrappers) and in the tests
+    (`ImportRunPage.test.tsx:36` renders `<ImportRunPage />` with no props;
+    `PullSourcePage.test.tsx` renders the page directly).
+  - `appRoutes()` is new and `createRouter()` keeps its signature, so
+    `web/src/main.tsx:27` needs no change.
+  - Call sites of the 12 rewritten strings: `SimpleFINConnect.tsx:88-89`,
+    `SimpleFINPage.tsx:35,37,206,209,229,230,241`, `SimpleFINUnlock.tsx:48`,
+    `SimpleFINHistoryPage.tsx:25`, `ImportRunPage.tsx:35`, `SettingsPage.tsx:197`.
+  - `RouterPage.SETTINGS_SIMPLEFIN` stays (used by
+    `web/src/features/onboarding/ConnectStep.tsx:19`).
 
 **Interfaces:**
 - Consumes (already in the tree):
@@ -1244,8 +1339,10 @@ heredoc.
   `simplefinDescriptor`, `bridgeDescriptor(bridge)`,
   `descriptorFor(provider, bridges): PullProviderDescriptor | null`, `isPullProvider`
   (`features/imports/providers.ts`);
-  `useBridges(): { bridges, loaded, isPending, isError, refetch, query }` (`loaded` = a
-  successful list is held; a bridge counts as removed only when `loaded` and absent);
+  `useBridges(): { bridges, loaded, confirmed, isPending, isError, refetch, query }`
+  (`loaded` = a list is held, possibly restored; `confirmed` = the held list is this
+  mount's own successful answer; `isError` = the last read failed, with or without a held
+  list. A bridge counts as removed only when `confirmed` and absent);
   `RouterPage.SETTINGS_BRIDGE`, `SETTINGS_BRIDGE_HISTORY`, `SETTINGS_BRIDGE_RUN`;
   `useClaimSetupToken` mutating `{ setupToken, provider }`; the MSW `coreHandlers` option
   `importBridges`. The server returns a bridge source's configured display name as
@@ -1291,10 +1388,18 @@ Decisions:
 - Element ids in the forms lose the `simplefin-` prefix in favour of `pull-…`.
 - `BridgeRoute` reads `:bridge` and calls `useBridges()`. Nothing held and pending → a
   `<SettingsShell backTo={RouterPage.SETTINGS} title=…>` with the loading line (and
-  `<OfflineUnavailable />` when `useUnavailableOffline(query)`); nothing held and failed →
-  the shell with the error line and a retry button; `loaded` without that id →
-  `<Navigate to={RouterPage.SETTINGS} replace />`; otherwise the screen with
-  `key={descriptor.provider}`, so nothing carries over when moving between two providers.
+  `<OfflineUnavailable />` when `useUnavailableOffline(query)`); the held list has the id →
+  the screen with `key={descriptor.provider}`, so nothing carries over when moving between
+  two providers. When the id is absent, the first matching rule of these four applies, in
+  this order: (1) offline (`useOnline()` false or the query's `fetchStatus` is `'paused'`)
+  and not `confirmed` → the shell with `<OfflineUnavailable />` (the helper
+  `useUnavailableOffline` answers false for a query that holds data,
+  `web/src/lib/offlineQuery.ts:17-22`, so this case is checked here); (2) `isError` → the
+  shell with the error line and a retry button, never a redirect; (3) `confirmed` →
+  `<Navigate to={RouterPage.SETTINGS} replace />`; (4) otherwise (a restored list, or one
+  cached within its stale time, with no failure yet) → the loading line while one
+  `refetch()` runs, started once in an effect and not again after a failure, and no
+  redirect until it succeeded.
   `SettingsShell` requires `title`: the bridge's name when known, otherwise
   `t('settings.page.header')`. The loading line is `common.app.modal.loading.data_loading`
   (what the page shows today), the error line is `apiErrorMessage(query.error)` and the
@@ -1312,17 +1417,23 @@ Decisions:
   below are the real check.
 - Run page: once the run has loaded, if `run.provider !== descriptor.provider` render
   `<Navigate replace to=…>`: for a pull provider, its own descriptor's `run(id)` when the
-  bridge list is `loaded` (or the run is SimpleFIN's) and `descriptorFor` is non-null;
+  held bridge list has it (or the run is SimpleFIN's) and `descriptorFor` is non-null;
   `RouterPage.SETTINGS_APPLE_WALLET` for an `apple-wallet` run while
-  `isAppleWalletImportEnabled()`; otherwise `RouterPage.SETTINGS`. A bridge run waits for
-  the list (loading line), and a failed list shows the error with retry, never a redirect.
+  `isAppleWalletImportEnabled()`; `RouterPage.SETTINGS` for a bridge run only when the
+  list is `confirmed` and lacks that bridge. A bridge run whose bridge is absent from the
+  held list follows `BridgeRoute`'s four rules in the same order (offline notice, error
+  with retry, redirect only when `confirmed`, otherwise the loading line with one
+  `refetch()`).
 - Settings: under SimpleFIN's row, one `MenuRow` per bridge from `useBridges().bridges`,
   label `t('imports.simplefin.menu_item', { name: bridge.name })`, to the bridge's page.
-  When the list failed and nothing is held (online), a row in their place shows
-  `apiErrorMessage(query.error)` with a `t('imports.queue.retry')` action; it never renders
-  as "no bridges". SimpleFIN's own row passes `{ name: 'SimpleFIN' }`.
-- `ImportCards` and `MapAccountDialog`: `ns` is chosen with `isPullProvider`/`variant` as
-  today; `accounts.empty` gets `{ name: providerName }`.
+  When the read failed while online (`isError`), with or without a held list, a row under
+  the held rows shows `apiErrorMessage(query.error)` with a `t('imports.queue.retry')`
+  action: a restored empty list plus a failed refresh must not read as "no bridges".
+  SimpleFIN's own row passes `{ name: 'SimpleFIN' }`.
+- `ImportCards`: `ns` is chosen by `variant` as today; `accounts.empty` gets
+  `{ name: providerName }`. `MapAccountDialog.tsx:19` picks `ns` with
+  `isPullProvider(provider)` instead of `provider === 'simplefin'`: this task owns that
+  change, because a bridge page opens the dialog from here on.
 - `ImportsDataPage.tsx`, `SyncProblemsSection.tsx` and `sidebarSync.ts` keep their current
   behaviour in this task; only the call sites of the 12 changed strings are touched.
 
@@ -1357,7 +1468,11 @@ assert rendered text.
   - `a bridge named SimpleFIN keeps its own page and source` (Review Focus 3: sources for
     `simplefin` and `bridge:simplefin`; each descriptor's page shows its own source's last
     sync and syncs its own source id).
-  `PullProviderRoute.test.tsx` (`createMemoryRouter(appRoutes(), { initialEntries })`):
+  `PullProviderRoute.test.tsx` (`createMemoryRouter(appRoutes(), { initialEntries })`;
+  seed a signed-in session first, the way the other real-router suites do, or
+  `RequireAuth` (`web/src/app/RequireAuth.tsx:15`) sends every test to the login page):
+  - `a restored list without the bridge waits for the refresh: it redirects after a
+    successful answer and shows the error with retry after a failed one`;
   - `both bridges' pages render and switching between them carries nothing over` (type a
     token on Monobank's connect form, navigate to Citybank: the field is empty; with both
     connected, the account list of one is not shown on the other);
@@ -1375,14 +1490,18 @@ assert rendered text.
   page` (a `bridge:monobank` run under `/settings/simplefin/history/:id` →
   `/settings/bridges/monobank/history/:id`; a `simplefin` run under a bridge URL → the
   SimpleFIN URL; an `apple-wallet` run → `/settings/apple-wallet`, and → `/settings` when
-  Apple Wallet is off; a run of a bridge that a loaded list lacks → `/settings`; with the
-  bridge list failed → no redirect); breadcrumbs show the descriptor's name.
+  Apple Wallet is off; a run of a bridge that a confirmed list lacks → `/settings`; a run of
+  a bridge that a restored list lacks, with the refresh failed → the error with retry and
+  no redirect; with the bridge list failed and nothing held → no redirect); breadcrumbs
+  show the descriptor's name.
   `SettingsPage.test.tsx`: `lists one row per bridge under SimpleFIN, titled with its
   name`; `a bridge named SimpleFIN gives two rows with different links` (Review Focus 3:
   two links named `SimpleFIN`, `href` exactly `/settings/simplefin` and
   `/settings/bridges/simplefin`); `no bridge rows with an empty list`; `a failed bridge
-  list shows an error row with Retry, and Retry loads the rows`; `a restored row
-  disappears after the server stops listing it` (Review Focus 4).
+  list shows an error row with Retry, and Retry loads the rows`; `a restored empty list
+  whose refresh fails still shows the error row with Retry`; `restored rows stay next to
+  the error row when the refresh fails`; `a restored row disappears after the server stops
+  listing it` (Review Focus 4).
 - [ ] **Step 2: Run** (in `web/`) `pnpm vitest run src/features/imports/PullSourcePage.test.tsx src/features/imports/PullProviderRoute.test.tsx src/features/imports/ImportRunPage.test.tsx src/features/settings/SettingsPage.test.tsx`.
   Expected: FAIL.
 - [ ] **Step 3: Rename and generalize the components, add the routes, edit the 11
@@ -1410,6 +1529,21 @@ heredoc.
   `ImportsDataPage.tsx:28-84`, `ImportsDataPage.test.tsx`,
   `web/src/app/queryKeys.ts:38`, `web/src/lib/importCrypto.ts:209-214`,
   `web/src/lib/importCrypto.test.ts`, `locales/*.json` (1 new key)
+- Callers of what changes here, all to be updated in this task so `pnpm exec tsc -b`
+  (which compiles the tests) stays green:
+  - `useSyncImportSource`'s variables gain the required `binding`:
+    `queries.test.tsx:211,228,440,455` (add `binding` to each `mutate` argument; the HTTP
+    body assertion at line 212 stays as it is, `binding` never leaves the client),
+    `PullSourcePage.tsx` (old `SimpleFINPage.tsx:105`), `ImportsDataPage.tsx:60`.
+  - `afterPullSync` gains `binding`: `queries.ts:548`, `sidebarSync.ts:97`.
+  - `queryKeys.importExternalAccounts` gains `binding`: `queries.ts:534`,
+    `sidebarSync.ts:38`, `PullSourcePage.tsx` (old `SimpleFINPage.tsx:131`, which becomes
+    the prefix invalidation).
+  - `useExternalAccounts`'s second parameter: `PullSourcePage.tsx` (old line 68).
+  - `ImportKeyState` gains `'error'`: `PullSourcePage.tsx`, `ImportsDataPage.tsx:36`,
+    `PullSourceConnect.tsx:27` (its `Exclude`), `useImportKey.test.tsx`.
+  - `createKey` keeps its signature (used by `PullSourcePage.test.tsx`,
+    `importCrypto.test.ts`, `queryPersist.test.ts:285`).
 - Create: `web/src/features/imports/usePullCredential.ts`, `usePullCredential.test.tsx`
 
 **Interfaces:**
@@ -1454,8 +1588,13 @@ Decisions:
   effect in `PullSourcePage.tsx`. When any of the three changes it drops the URL at once
   and decrypts again; a decrypt that resolves for an older triple is discarded; a failed
   decrypt sets `undecryptable` and the page shows the reconnect form. After a connect the
-  page does nothing special: the saved source reaches it through `onConnected` and the
-  sources cache, and the hook decrypts the new ciphertext.
+  saved source reaches the page through `onConnected` and the sources cache, and the hook
+  decrypts the new ciphertext. The page's `onConnected` keeps its existing `refreshKey()`
+  call (old `SimpleFINPage.tsx:133`), and the unlock form keeps `onUnlocked={refreshKey}` (old
+  line 152): `commit()` and `unlockKey()` write IndexedDB, the key
+  mutation updates only the remote query, and the local-key query has
+  `staleTime: Infinity`, so without the refresh a first connect shows Unlock again and
+  never asks for the accounts.
 - **Reads and writes carry the binding.** `credentialBinding` is the ciphertext and the
   key tag joined (both are server-stored values already in the query cache, neither is the
   access URL). It is part of the account-list query key, so a list requested with an older
@@ -1510,6 +1649,9 @@ Decisions:
     changed is discarded`; `a ciphertext under an old key reports undecryptable`.
   - `PullSourcePage.test.tsx`: `a failed key read offers retry and no passphrase fields`;
     `a source under an old key shows the reconnect form`;
+    `a first connect goes straight to the account list` (no key yet: after Connect the
+    page shows the accounts, not the unlock form, and `list-external-accounts` was
+    requested);
     `connect claims before replacing the key` (with "forgot passphrase" checked and the
     claim answering 403: `set-credential-key` was never called and the device key is
     unchanged);
@@ -1529,8 +1671,11 @@ Decisions:
     `a sync that finishes after a reconnect does not put the old accounts back` (hold
     `sync-source`, change the source's ciphertext in the cache, release);
     `the forgot-passphrase choice says every bank connection must be connected again`.
-  - `ImportsDataPage.test.tsx`: `with no pull source the key is never requested` (no
-    handler for `get-credential-key` is registered, so a request would fail the test).
+  - `ImportsDataPage.test.tsx`: `with no pull source the key is never requested`: the
+    suite's `coreHandlers()` already answers `get-credential-key`
+    (`web/src/test/fixtures.ts:423`), so override that handler with one that counts
+    requests, wait until the source list has resolved and the page has rendered, and
+    assert the count is 0.
   - `sidebarSync.test.ts`: the existing tests pass with the new `afterPullSync` signature;
     `a sidebar sync writes the account list under the credential it used`.
 - [ ] **Step 2: Run** (in `web/`) `pnpm vitest run src/lib/importCrypto.test.ts src/features/imports/useImportKey.test.tsx src/features/imports/usePullCredential.test.tsx src/features/imports/PullSourcePage.test.tsx src/features/imports/ImportsDataPage.test.tsx src/features/imports/sidebarSync.test.ts`.
@@ -1551,21 +1696,38 @@ heredoc.
 **Files:**
 - Modify: `web/src/features/imports/sidebarSync.ts`, `sidebarSync.test.ts`,
   `queries.ts:540-549` (`useSyncImportSource`), `ImportsDataPage.tsx`,
-  `ImportsDataPage.test.tsx`, `MapAccountDialog.tsx:19`,
+  `ImportsDataPage.test.tsx`,
   `QueueSections.tsx:25-32,46,93,126-131`, `QueueSections.test.tsx`,
-  `web/src/app/uiStore.ts:34` (`ImportQueuedPrefill`),
-  `web/src/features/transactions/TransactionDialog.tsx:630`, its test,
+  `web/src/app/uiStore.ts:16-34` (`ImportQueuedPrefill`),
+  `web/src/features/transactions/TransactionDialog.tsx:630`,
   `web/src/features/inbox/useInbox.ts:49-57`, `useInbox.test.tsx`,
   `SyncProblemsSection.tsx:14-31`, `InboxPage.test.tsx`,
   `web/src/app/layouts/ApplicationLayout.test.tsx` (only if its sync expectations name the
   old storage key), `locales/*.json` (`imports.data_page.sync_all` and two new keys, 11
   files)
+- Callers of what changes here, all to be updated in this task so `pnpm exec tsc -b`
+  (which compiles the tests) and the existing suites stay green:
+  - `ImportQueuedPrefill.pull` is required. Producers: `QueueSections.tsx:46` (from the
+    row's source) and `AppleWalletHistoryPage.tsx:86` (`pull: false`). Fixtures that build
+    the object, each gaining `pull: false`: `TransactionDialog.test.tsx:960,988,1356`,
+    `TransactionDialog.keptKey.test.tsx:157`, `useTransactionForm.test.ts:328,344,353,362`.
+    The exact-object assertion at `QueueSections.test.tsx:64` gains `pull: false`
+    (`AppleWalletHistoryPage.test.tsx:105` uses `toMatchObject` and needs no change).
+  - `notePullSync` takes a source id: `sidebarSync.test.ts:42`, `sidebarSync.ts`.
+  - Rendered texts that existing tests assert: `Sync SimpleFIN` at
+    `ImportsDataPage.test.tsx:62,68,86` (still true for a SimpleFIN source);
+    `Card not mapped` at `QueueSections.test.tsx:59` and `Card amount: …` at
+    `TransactionDialog.test.tsx:966,994` (wallet fixtures: unchanged).
+  - `provider === 'simplefin'` tests that become `isPullProvider` or a descriptor lookup:
+    `useInbox.ts:55`, `SyncProblemsSection.tsx:21`,
+    `ImportsDataPage.tsx:40`, `sidebarSync.ts:79`.
 
 **Interfaces:**
 - Consumes (already in the tree): `isPullProvider`, `descriptorFor(provider, bridges)`
   (null when the provider is not available), `simplefinDescriptor`
   (`features/imports/providers.ts`); `bridgesQueryOptions()` and
-  `useBridges(): { bridges, loaded, isError, … }` (`features/imports/useBridges.ts`);
+  `useBridges(): { bridges, loaded, confirmed, isError, … }`
+  (`features/imports/useBridges.ts`; a bridge is gone only when `confirmed` and absent);
   `credentialBinding(source, keyTag)` (`usePullCredential.ts`);
   `afterPullSync(queryClient, sourceId, binding, result, from)`;
   `useSyncImportSource` with variables `{ sourceId, accessUrl, binding, startDate, endDate? }`;
@@ -1614,20 +1776,26 @@ Decisions:
   title keeps `source: s.name` (a SimpleFIN source named `Bank` still reads
   `Bank sync failed`); the link goes to the source's own page
   (`descriptorFor(provider, bridges)?.page`, Settings when null).
-- **Queue wording.** A queued row and the review dialog say "card" for every source today.
+- **Queue wording** (decided: the spec lists it as the third change SimpleFIN users see,
+  and the two English strings below are final). A queued row and the review dialog say
+  "card" for every source today.
   For a pull source they use two new keys, added to all 11 catalogues:
   `imports.queue.reason.unmapped_account` (`en`: `Account not mapped`) in `reasonText`, and
   `imports.queue.account_amount` (`en`: `Bank amount: {amount} {currency}`) in
   `TransactionDialog`, chosen by `ImportQueuedPrefill.pull`, which `QueueSections` sets
   from the row's source. The row's Map button takes its label from the same namespace as
   the dialog (`imports.simplefin.accounts.map` for a pull source). Apple Wallet rows keep
-  `Card not mapped` and `Card amount: …`. `MapAccountDialog` picks `ns` by
-  `isPullProvider(provider)`; its English header is the same string in both namespaces, so
+  `Card not mapped` and `Card amount: …`. `MapAccountDialog` already picks `ns` by
+  `isPullProvider(provider)` (Task 9); its English header is the same string in both namespaces, so
   a header assertion proves nothing.
 
 - [ ] **Step 1: Write failing tests.**
   - `sidebarSync.test.ts` (existing tests adapted to the per-source key; the API module
-    stays mocked here): add
+    stays mocked here, and its explicit `vi.mock('@/api/imports', …)` list at lines 10-14
+    gains `getBridgeList`, resolved to `[]` by default). The timers now also live in
+    memory, which the suite's `localStorage.clear()` does not reach: give each test its own
+    source ids (or export a test-only reset of the in-memory map and call it in
+    `beforeEach`). Add
     `syncs SimpleFIN and bridge sources when any pull provider is enabled`;
     `with SimpleFIN off and one bridge listed it still syncs`;
     `with SimpleFIN off and no bridges it does nothing and requests no key`;
@@ -1641,9 +1809,11 @@ Decisions:
     `a failing early source does not starve the later ones` (the first source answers 500
     on every pass and the third 429 on the first pass: the second pass starts with the
     third);
-    `more sources than the allowance are all reached within two passes` (twelve sources,
-    the server answers 429 from the eleventh request on: after the second pass every
-    source was requested at least once);
+    `more sources than the allowance are all reached within two passes` (twelve sources;
+    the mock grants ten syncs per pass and answers 429 after them, and its allowance is
+    refilled before the second pass, which runs later than the interval. A 429 that never
+    lifts would stop pass two at the same source as pass one and leave the twelfth
+    unreachable. After the second pass every source was requested at least once);
     `a source this device cannot decrypt is skipped, not failed, and does not delay the
     others` (Review Focus 5);
     `the old global timer key is ignored` (Review Focus 5: `econumo.simplefinSyncAt` set to
@@ -1763,7 +1933,8 @@ existing 5a/5b items that the queue wording and the forgot-passphrase sentence c
   Transaction import, one line `bridge:list|rename|delete` in the command list).
 - [ ] **Step 3: Verify** `make go-lint` (build, vet, gofmt, OpenAPI docs fresh). Expected:
   PASS. `git grep -n "34 routes" CLAUDE.md` returns nothing;
-  `grep -c "^## 5c\. " docs/regression-test-plan.md` prints 1.
+  `grep -c "^## 5d\. Imports — Bridges" docs/regression-test-plan.md` prints 1, and so does
+  `grep -c "^## 5c\. Imports — Rules" docs/regression-test-plan.md`.
 - [ ] **Step 4: Commit** `docs: import bridges guide, regression plan, CLAUDE.md`.
 
 ### Task 13: Example bridge repository
@@ -1875,8 +2046,9 @@ Decisions:
 - [ ] **Step 1: `git init`** the directory (branch `main`) and write `go.mod`.
 - [ ] **Step 2: Write failing tests.** `main_test.go` (`httptest`, token
   `0123456789abcdef0123456789abcdef` unless stated):
-  `TestLoadSettings` (missing, 31 characters, 40 characters with a `/`, with a space, with
-  `+`, with `=` → error whose text does not contain the value; 32 hex characters ok;
+  `TestLoadSettings` (a missing token → an error; 31 characters, 40 characters with a
+  `/`, with a space, with `+`, with `=` → an error whose text does not contain the value,
+  an assertion that would be empty for the missing token; 32 hex characters ok;
   `Ab0._~-Ab0._~-Ab0._~-Ab0._~-Ab0._~-` ok; `PORT` default `8192`);
   `TestClaim_ReturnsAccessURLForTheRequestHost` (`Host: bridge:8192` → body
   `http://bridge:<accessPassword>@bridge:8192`); `TestClaim_HTTPSBehindProxy`
@@ -1911,14 +2083,19 @@ Decisions:
   `LICENSE`, `.gitignore`. Verify `docker build -t bridge-example .` succeeds.
 - [ ] **Step 7: Run the Compose example.** Build an Econumo image from the branch, in the
   Econumo worktree: `docker build -f deployment/docker/Dockerfile -t econumo:bridges .`
-  Then here, with a token in a shell variable that is never printed:
-  `ECONUMO_IMAGE=econumo:bridges BRIDGE_TOKEN="$T" docker compose -f compose.example.yml up -d --build`.
+  Every `docker compose` command parses the file's required `${…:?…}` expressions again
+  (`up`, `exec` and `down` alike), and variables do not carry from one command to the
+  next here, so write both to a file outside the repository, once and without printing
+  the token: `<scratch>/compose.env` with `ECONUMO_IMAGE=econumo:bridges` and
+  `BRIDGE_TOKEN=` followed by `openssl rand -hex 32`'s output, and pass
+  `--env-file <scratch>/compose.env` to every command of this step:
+  `docker compose --env-file <scratch>/compose.env -f compose.example.yml up -d --build`.
   Check `curl -fsS localhost:8181/health`, then that Econumo reaches the bridge by its
   service name: create a user
-  (`docker compose -f compose.example.yml exec econumo /app/econumo user:create "Demo" demo@example.test secret123`),
+  (`docker compose --env-file <scratch>/compose.env -f compose.example.yml exec econumo /app/econumo user:create "Demo" demo@example.test secret123`),
   sign in through the API and `GET /api/v1/import/get-bridge-list` returns `Example`;
   `claim-setup-token` with `provider: bridge:example` and the token returns an access URL
-  on `bridge:8192`. Then `docker compose -f compose.example.yml down -v`. If port 8181 is
+  on `bridge:8192`. Then `docker compose --env-file <scratch>/compose.env -f compose.example.yml down -v`. If port 8181 is
   taken on this machine, map another host port for the check only.
 - [ ] **Step 8: Commit** `Example import bridge for Econumo`, then create the private
   repository and push: `gh repo create econumo/bridge-example --private --source . --push`.
@@ -1953,7 +2130,11 @@ anyway, since Econumo polls its release feed at boot. Do not report on it from l
 - [ ] **Step 2: Start two bridges** from `<scratch>/demo` (detached with `setsid nohup`,
   two distinct tokens from `openssl rand -hex 32`): `PORT=8292` and `PORT=8293`. Port 8192
   is taken by another demo on this machine. Check both with a `curl` claim.
-- [ ] **Step 3: Start Econumo** from `<scratch>/demo` with an `env.sh` holding
+- [ ] **Step 3: Start Econumo** from `<scratch>/demo`. The binary loads a `.env` file from
+  its working directory (`cmd/econumo/main.go:137`), and variables do not carry from one
+  command to the next here, so the settings go into `<scratch>/demo/.env` and every later
+  `./econumo` command (serve, `user:create`, the `bridge:*` commands, each restart) is run
+  from that directory; changing the setting means editing that file. `.env` holds
   `DATABASE_URL=sqlite://<scratch>/demo/db.sqlite`, `PORT=8281`,
   `ECONUMO_IMPORT_BRIDGES="Example One=http://localhost:8292,Example Two=http://127.0.0.1:8293"`,
   SimpleFIN left on. After `curl localhost:8281/health` answers, create the user:
@@ -1984,7 +2165,9 @@ anyway, since Econumo polls its release feed at boot. Do not report on it from l
   9. Reconnect `Example One` (the existing passphrase is only unlocked, never re-created),
      map and sync again: this connection is what Step 5's commands work on.
   10. SimpleFIN's page still reads as before (title, intro, the link to SimpleFIN Bridge).
-- [ ] **Step 5: CLI.** Stop Econumo; `bridge:list` shows both configured with their
+- [ ] **Step 5: CLI.** Every command here and in Step 7 runs from `<scratch>/demo`, so it
+  reads the same `.env`; "change the setting" means editing that file. Stop Econumo;
+  `bridge:list` shows both configured with their
   counts (1 and 0); run `bridge:rename "Example One" "Example Bank With A Very Long Nm"`
   (32 characters), change the setting to that name, start: the connection, mappings and
   history are under the new name, and the imported transactions' details show it.
@@ -2012,31 +2195,22 @@ the PR ready.
 
 ## Open points
 
-1. **Queue wording changes for SimpleFIN users too.** The spec's Goals say SimpleFIN users
-   see two changes (the forgot-passphrase sentence and the key-read retry,
-   `docs/superpowers/specs/2026-12-08-import-bridges-design.md:45-47`). Task 11 makes
-   queued rows of every pull source read "Account not mapped" and "Bank amount" instead of
-   "Card not mapped" and "Card amount" (`web/src/features/imports/QueueSections.tsx:25-32`,
-   `web/src/features/transactions/TransactionDialog.tsx:630`, `locales/en.json:1219-1221`).
-   That is a third visible change for SimpleFIN, a fix of wrong wording; the Goals line was
-   left as it is. The two English strings are this plan's choice: say so if others are
-   wanted.
-2. **Transaction provenance of a removed bridge shows the stored name.** The server
+1. **Transaction provenance of a removed bridge shows the stored name.** The server
    substitutes the configured name wherever a result carries a source name
    (`internal/imports/service.go:282`, `internal/imports/queue.go:319`); those are the only
    two. For a source whose bridge is no longer in the setting there is no configured name,
    so the provenance line keeps the name stored at connect or at the last `bridge:rename`.
    No result was found where the substitution is impractical.
-3. **Connect order.** The spec says "claim the setup token first". Task 10 checks the
+2. **Connect order.** The spec says "claim the setup token first". Task 10 checks the
    passphrase of an existing key locally (`unlockKey`, no request) before the claim, so a
    mistyped passphrase does not spend a one-time SimpleFIN token; everything the spec
    orders (claim, then key replacement, then save) is unchanged. Task 10 also stops
    replacing the device key before the server has acknowledged the new one
    (`web/src/lib/importCrypto.ts:209-214` does that today), which the retry rule needs.
-4. **Creating `econumo/bridge-example` on GitHub** needs organization rights; Task 13 stops
+3. **Creating `econumo/bridge-example` on GitHub** needs organization rights; Task 13 stops
    and reports if `gh repo create` is refused. Local two-bridge acceptance (Task 14) can
    still run; the repository deliverable stays open until it is pushed and its CI is green.
-5. **The Compose example has no published image to point at.** No Econumo release contains
+4. **The Compose example has no published image to point at.** No Econumo release contains
    this feature yet (`docker-compose.yml:10` in this repository uses `:latest`), so the
    example takes the image from `ECONUMO_IMAGE` and says so. Its comment should name the
    first release with bridges once that release exists.
