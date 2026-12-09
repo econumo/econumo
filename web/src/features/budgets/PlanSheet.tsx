@@ -2163,6 +2163,7 @@ export function PlanSheet({ budget, currencies, userId, editMode, onOpenSettings
           }
         }}
         plan={planLimitTarget ? isPlannedType(planLimitTarget.el.type) : false}
+        labels={planLimitTarget ? currencyLabels(currencies.find((c) => c.id === planLimitTarget.el.currencyId)) : undefined}
         note={dialogDebt && planLimitTarget ? <DebtExtraNote row={dialogDebt} currency={currencies.find((c) => c.id === planLimitTarget.el.currencyId)} /> : null}
         upcoming={
           planLimitTarget &&

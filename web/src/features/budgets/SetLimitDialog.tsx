@@ -19,10 +19,12 @@ interface SetLimitDialogProps {
   upcoming?: UpcomingQuery | null
   /** a line under the amount: what the plan buys (a debt's earlier payoff) */
   note?: ReactNode
+  /** currency labels pasted text may carry (the element's symbol and code) */
+  labels?: string[]
 }
 
 // Compact viewports' amount dialog (Vue's BudgetSetLimitModal), same unified amount rule.
-export function SetLimitDialog({ target, onClose, onCommit, plan = false, upcoming = null, note = null }: SetLimitDialogProps) {
+export function SetLimitDialog({ target, onClose, onCommit, plan = false, upcoming = null, note = null, labels }: SetLimitDialogProps) {
   const { t } = useTranslation()
   const [value, setValue] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -76,7 +78,7 @@ export function SetLimitDialog({ target, onClose, onCommit, plan = false, upcomi
         {/* the transaction dialog's amount card: label inside, borderless oversized input */}
         <CardField label={plan ? t('budgets.form.budget_limit.plan.label') : t('budgets.form.budget_limit.limit.label')} htmlFor="set-limit-amount" error={error}>
           <div className={amountCardInputClass}>
-            <CalculatorInput id="set-limit-amount" autoFocus value={value} onChange={setValue} />
+            <CalculatorInput id="set-limit-amount" autoFocus value={value} onChange={setValue} labels={labels} />
           </div>
         </CardField>
         {note}
