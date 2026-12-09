@@ -59,13 +59,11 @@ function PullSourceSettings({ descriptor, notice }: { descriptor: PullProviderDe
   const { accessUrl, binding } = credential
   const [reconnecting, setReconnecting] = useState(false)
   // A source with no key on the server can only be reconnected. The form saves a new key before
-  // the source, which turns the key state to locked mid-submit, so this choice is latched: the
-  // form stays mounted with its claimed URL and its error until the connect or a disconnect ends it.
-  const [keyGone, setKeyGone] = useState(false)
-  if (source && keyState.status === 'none' && !keyGone) {
-    setKeyGone(true)
-  }
-  const forcedReconnect = credential.undecryptable || (keyGone && source !== null)
+  // the source, which turns the key state to locked mid-submit, so while the form holds (a submit
+  // runs, or it saved a key) it stays mounted with its claimed URL and its error. Otherwise the
+  // page follows the key state: a "no key" read from a stale cache gives way to Unlock.
+  const [formHeld, setFormHeld] = useState(false)
+  const forcedReconnect = credential.undecryptable || (source !== null && (keyState.status === 'none' || (formHeld && !reconnecting)))
   // '' = the source's default window, computed during render so a new source
   // (after a disconnect) starts from its own first-sync default
   const [pickedDate, setStartDate] = useState('')
@@ -129,7 +127,7 @@ function PullSourceSettings({ descriptor, notice }: { descriptor: PullProviderDe
   // just stored a new one.
   const onConnected = (saved: ImportSourceDto) => {
     setReconnecting(false)
-    setKeyGone(false)
+    setFormHeld(false)
     // the source may have gone elsewhere (another tab); a new one starts from its own default
     setStartDate('')
     setEditingDate(false)
@@ -151,8 +149,11 @@ function PullSourceSettings({ descriptor, notice }: { descriptor: PullProviderDe
     if (!source || reconnecting || forcedReconnect) {
       return (
         <PullSourceConnect
-          descriptor={descriptor} keyState={keyState} reconnect={Boolean(source)} onConnected={onConnected}
-          onCancel={source && reconnecting && !forcedReconnect ? () => setReconnecting(false) : undefined}
+          descriptor={descriptor} keyState={keyState} reconnect={Boolean(source)} onConnected={onConnected} onHold={setFormHeld}
+          onCancel={source && reconnecting && !forcedReconnect ? () => {
+            setReconnecting(false)
+            setFormHeld(false)
+          } : undefined}
           onDisconnect={source && forcedReconnect ? () => setDisconnectOpen(true) : undefined}
           disconnecting={disconnect.isPending}
         />
@@ -237,7 +238,7 @@ function PullSourceSettings({ descriptor, notice }: { descriptor: PullProviderDe
               setStartDate('')
               setEditingDate(false)
               setReconnecting(false)
-              setKeyGone(false)
+              setFormHeld(false)
             },
             onError: (err) => toast.error(apiErrorMessage(err)),
           })

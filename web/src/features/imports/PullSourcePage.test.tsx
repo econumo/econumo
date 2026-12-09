@@ -31,11 +31,12 @@ const monobank = bridgeDescriptor({ provider: 'bridge:monobank', name: 'Monobank
 const citybank = bridgeDescriptor({ provider: 'bridge:citybank', name: 'Citybank' })
 
 // handlers override the core ones; retryDelay 0 keeps the key read's own bounded retries quick
-function renderPage(data: Record<string, unknown>, descriptor: PullProviderDescriptor = simplefinDescriptor, handlers: RequestHandler[] = []) {
+function renderPage(data: Record<string, unknown>, descriptor: PullProviderDescriptor = simplefinDescriptor, handlers: RequestHandler[] = [], seed?: (queryClient: QueryClient) => void) {
   server.use(...coreHandlers(data))
   // a later use() is matched first
   server.use(...handlers)
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0 }, mutations: { retry: false } } })
+  seed?.(queryClient)
   const router = createMemoryRouter([{ path: descriptor.page, element: <PullSourcePage descriptor={descriptor} /> }], { initialEntries: [descriptor.page] })
   render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>)
   return queryClient
@@ -985,6 +986,28 @@ describe('a source whose key is gone', () => {
     expect(await screen.findByRole('button', { name: 'Connect' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Disconnect SimpleFIN' })).toBeNull()
   })
+
+  it('a "no key" cached before another device set one gives way to Unlock once the real key arrives', async () => {
+    const wrapped = await serverKeyFromAnotherDevice('pw from device A')
+    const keyHeld = deferred()
+    let claims = 0
+    renderPage({ importSources: [source({ credentialCiphertext: 'v1:AAAAAAAAAAAAAAAA:AAAA' })], importRuns: [] }, simplefinDescriptor, [
+      http.get('*/api/v1/import/get-credential-key', async () => {
+        await keyHeld.promise
+        return ok({ ...wrapped, updatedAt: '2026-09-07 10:00:00' })
+      }),
+      http.post('*/api/v1/import/claim-setup-token', () => {
+        claims += 1
+        return ok({ accessUrl: ACCESS_URL })
+      }),
+    ], (queryClient) => queryClient.setQueryData(queryKeys.importCredentialKey, null, { updatedAt: 1 }))
+    // the source list answers first, while this device still reads its old "no key"
+    expect(await screen.findByLabelText('Setup token')).toBeInTheDocument()
+    keyHeld.resolve()
+    expect(await screen.findByText('Enter your passphrase to use SimpleFIN on this device.')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Setup token')).toBeNull()
+    expect(claims).toBe(0)
+  }, 20_000)
 
   it('a key forgotten elsewhere on this device asks to unlock, not to reconnect', async () => {
     const wrapped = await createKey('pw')

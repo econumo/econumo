@@ -35,10 +35,13 @@ const freshAttempt = (): Attempt => ({ token: null, accessUrl: null, passphrase:
 // claimed URL and an acknowledged or prepared key are kept for the same token
 // and passphrase. The parent gets the source the server saved, never the
 // access URL, which is not persisted.
-export function PullSourceConnect({ descriptor, keyState, onConnected, onCancel, onDisconnect, disconnecting = false, reconnect = false }: {
+export function PullSourceConnect({ descriptor, keyState, onConnected, onHold, onCancel, onDisconnect, disconnecting = false, reconnect = false }: {
   descriptor: PullProviderDescriptor
   keyState: Exclude<ImportKeyState, { status: 'loading' } | { status: 'error' }>
   onConnected: (source: ImportSourceDto) => void
+  // true while a submit runs or after this attempt saved a key: the key state then changes under
+  // the form (none turns locked mid-submit), and the parent must keep it mounted regardless
+  onHold?: (held: boolean) => void
   onCancel?: () => void
   // a source that cannot be reconnected (its token is lost) must still be removable
   onDisconnect?: () => void
@@ -57,7 +60,17 @@ export function PullSourceConnect({ descriptor, keyState, onConnected, onCancel,
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const attempt = useRef<Attempt>(freshAttempt())
-  useEffect(() => () => { attempt.current = freshAttempt() }, [])
+  const holdRef = useRef(onHold)
+  holdRef.current = onHold
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      attempt.current = freshAttempt()
+      holdRef.current?.(false)
+    }
+  }, [])
 
   // once the server took a key from this form, this device holds it, though keyState reads
   // locked until the parent refreshes it: a retry asks only for what is still missing
@@ -94,6 +107,8 @@ export function PullSourceConnect({ descriptor, keyState, onConnected, onCancel,
     const current = attempt.current
     const token = setupToken.trim()
     setBusy(true)
+    onHold?.(true)
+    let connected = false
     try {
       if (!current.keyAcked && keyState.status === 'locked' && !resetKey) {
         await unlockKey(passphrase, keyState.wrapped)
@@ -119,11 +134,16 @@ export function PullSourceConnect({ descriptor, keyState, onConnected, onCancel,
       }
       const credentialCiphertext = await encryptCredential(accessUrl)
       const saved = await create.mutateAsync({ provider: descriptor.provider, name: descriptor.name, credentialCiphertext })
+      connected = true
       onConnected(saved)
     } catch (err) {
       setError(err instanceof WrongPassphraseError ? t('imports.simplefin.unlock.wrong_passphrase') : apiErrorMessage(err))
     } finally {
       setBusy(false)
+      // an unmounted form (a disconnect, a route change) has already released its hold
+      if (!connected && mounted.current) {
+        onHold?.(current.keyAcked)
+      }
     }
   }
 

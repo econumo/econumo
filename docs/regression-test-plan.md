@@ -1907,6 +1907,12 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
 - [ ] Second device (or the same browser after its site data is cleared): the page shows
       the unlock prompt; a wrong passphrase reads "Wrong passphrase."; the right
       one lists the accounts. 📱
+- [ ] Two devices, no passphrase yet: open Settings → SimpleFIN on device B (it shows the
+      "create a passphrase" form), then set a passphrase and connect on device A. More than
+      10 minutes later (or after a tap of the sidebar sync button), open Settings → SimpleFIN
+      on device B: the page settles on the unlock prompt ("Enter your passphrase to use
+      SimpleFIN on this device."); the reconnect form, if it shows for a moment, does not
+      stay. 📱
 - [ ] "Reconnect"
       from the unlock prompt with "I forgot my passphrase" ticked accepts a new
       setup token + new passphrase and replaces the connection (account mappings
