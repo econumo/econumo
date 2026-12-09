@@ -12,7 +12,8 @@ import type { ImportBridgeDto } from '@/api/dto/imports'
 import { SimpleFINRoute } from './PullProviderRoute'
 import { BridgeRoute } from './PullProviderRoute'
 
-vi.mock('@/hooks/useIsCompact', () => ({ useIsCompact: () => false }))
+const compact = vi.hoisted(() => ({ value: false }))
+vi.mock('@/hooks/useIsCompact', () => ({ useIsCompact: () => compact.value }))
 
 const run = {
   id: 'r1', sourceId: 's2', provider: 'simplefin', status: 'partial', trigger: 'manual',
@@ -63,6 +64,7 @@ function renderAt(path: string, opts: { runProvider?: string; bridges?: ImportBr
 }
 
 beforeEach(() => {
+  compact.value = false
   localStorage.clear()
   window.econumoConfig = { IMPORT_SIMPLEFIN: true }
   window.matchMedia = vi.fn().mockImplementation((q: string) => ({ matches: false, media: q, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
@@ -219,6 +221,32 @@ describe('a run opened under the wrong provider redirects to its own page', () =
     expect(await screen.findByText('Bridges are down')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/settings/simplefin/history/r1')
+  })
+})
+
+describe('on a phone, with no breadcrumbs', () => {
+  beforeEach(() => {
+    compact.value = true
+  })
+
+  it('the history names its source under the title', async () => {
+    renderAt('/settings/bridges/monobank/history', { runProvider: 'bridge:monobank', bridges: [monobank, citybank] })
+    expect(await screen.findByRole('heading', { level: 1, name: 'Import history' })).toBeInTheDocument()
+    expect(await screen.findByText('Monobank')).not.toHaveRole('heading')
+    expect(screen.queryByText('Citybank')).toBeNull()
+  })
+
+  it('a run page names its source under the title', async () => {
+    renderAt('/settings/bridges/monobank/history/r1', { runProvider: 'bridge:monobank', bridges: [monobank] })
+    expect(await screen.findByText('Blue Bottle')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Import run' })).toBeInTheDocument()
+    expect(screen.getByText('Monobank')).toBeInTheDocument()
+  })
+
+  it('SimpleFIN\'s pages are named the same way', async () => {
+    renderAt('/settings/simplefin/history')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Import history' })).toBeInTheDocument()
+    expect(screen.getByText('SimpleFIN')).toBeInTheDocument()
   })
 })
 

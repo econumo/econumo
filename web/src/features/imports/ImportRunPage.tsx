@@ -37,6 +37,7 @@ export function ImportRunPage({ descriptor, notice }: { descriptor: PullProvider
   return (
     <SettingsShell
       title={t('imports.runs.detail_header')}
+      subtitle={t('imports.simplefin.title', { name: descriptor.name })}
       backTo={descriptor.history}
       crumbs={[
         { label: t('settings.page.header_desktop'), to: RouterPage.SETTINGS },

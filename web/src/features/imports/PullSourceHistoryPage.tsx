@@ -21,6 +21,7 @@ export function PullSourceHistoryPage({ descriptor, notice }: { descriptor: Pull
   return (
     <SettingsShell
       title={t('imports.runs.header')}
+      subtitle={t('imports.simplefin.title', { name: descriptor.name })}
       backTo={descriptor.page}
       crumbs={[
         { label: t('settings.page.header_desktop'), to: RouterPage.SETTINGS },

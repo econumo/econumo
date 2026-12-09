@@ -2244,7 +2244,9 @@ Run the section once with SimpleFIN on; run the items marked **(SimpleFIN off)**
 - [ ] History 📱: Example → "Import history" (`/settings/bridges/example/history`; crumbs
       Settings › Example) lists Example's runs only, never Second Bank's or SimpleFIN's; a
       run opens at `/settings/bridges/example/history/<id>` with crumbs Settings › Example ›
-      Import history. Opening that run's id under another provider's address
+      Import history. On a phone (no breadcrumbs) both pages read "Example" under the
+      "Import history" / "Import run" title, and Second Bank's read "Second Bank" (SimpleFIN's
+      read "SimpleFIN"). Opening that run's id under another provider's address
       (`/settings/bridges/second-bank/history/<id>` or `/settings/simplefin/history/<id>`)
       redirects to `/settings/bridges/example/history/<id>`; a SimpleFIN run opened under
       Example's address redirects to SimpleFIN's. After "Disconnect Example", the browser's
