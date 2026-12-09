@@ -39,6 +39,7 @@ import {
   useMoveFolder,
   useMoveAccount,
 } from './queries'
+import { settingsParts } from './accountCredit'
 import { AccountActionsMenu } from './AccountActions'
 import { useAccountActions } from './useAccountActions'
 import type { FolderBucket } from './accountOrdering'
@@ -49,10 +50,12 @@ const COLLAPSED_FOLDERS_KEY = 'settings.accounts.collapsedFolders'
 
 
 function AccountRow({ account, onPreview }: { account: AccountDto; onPreview: () => void }) {
+  const { t } = useTranslation()
   const isCompact = useIsCompact()
   const online = useOnline()
   const [menuOpen, setMenuOpen] = useState(false)
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: account.id, disabled: !online })
+  const [type, ...amounts] = settingsParts(account, t)
   return (
     <li ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }} className={isDragging ? 'opacity-60' : undefined}>
       {/* the whole row is the click target: compact opens the preview sheet, desktop the context menu */}
@@ -78,7 +81,23 @@ function AccountRow({ account, onPreview }: { account: AccountDto; onPreview: ()
           <span className="truncate text-sm leading-tight" title={account.name}>
             {account.name}
           </span>
-          <span className="text-[13px] leading-tight text-muted-foreground">{moneyFormat(account.balance, account.currency)}</span>
+          <span className="flex min-w-0 flex-wrap items-baseline gap-x-1 text-[13px] leading-tight text-muted-foreground">
+            <span className="flex min-w-0 max-w-full items-baseline gap-x-1">
+              <span className="whitespace-nowrap">{moneyFormat(account.balance, account.currency)}</span>
+              {type ? (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="min-w-0 truncate">{type}</span>
+                </>
+              ) : null}
+            </span>
+            {amounts.map((part, index) => (
+              <span key={index} className="inline-flex gap-x-1 whitespace-nowrap">
+                <span aria-hidden="true">·</span>
+                {part}
+              </span>
+            ))}
+          </span>
         </span>
         {account.sharedAccess.length > 0 ? (
           <span className="flex items-center -space-x-2" data-testid={`shared-avatars-${account.name}`}>

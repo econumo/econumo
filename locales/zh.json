@@ -288,6 +288,16 @@
       "checking": "活期账户",
       "savings": "储蓄账户",
       "credit_card": "信用卡"
+    },
+    "credit": {
+      "left": "剩余 {amount}",
+      "over_limit": "超出额度 {amount}",
+      "left_of": "剩余 {amount}，额度 {limit}",
+      "over_the_limit": "超出 {limit} 额度 {amount}",
+      "over_the_overdraft": "超出 {limit} 透支额度 {amount}",
+      "overdraft": "透支额度 {amount}",
+      "limit_short": "额度 {amount}",
+      "overdraft_short": "透支额度 {amount}"
     }
   },
   "settings": {
