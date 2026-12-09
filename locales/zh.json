@@ -3317,7 +3317,7 @@
     "data_deleted": {
       "subject": "您的 Econumo 账户已被删除",
       "heading": "您的 Econumo 账户已被删除",
-      "body": "您的 Econumo 账户已删除。\n\n很遗憾您离开了。如果您想再次使用 Econumo，可以访问我们的网站或 GitHub 仓库：",
+      "body": "您的 Econumo 账户已删除。\n\n希望以后还能再见到您。您可以访问 Econumo 项目网站或 GitHub 仓库：",
       "note": "此操作无法撤销。您无需进行任何操作。"
     }
   },

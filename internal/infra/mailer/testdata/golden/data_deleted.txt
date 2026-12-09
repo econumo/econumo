@@ -2,7 +2,7 @@ Hi,
 
 Your Econumo account has been deleted.
 
-We're sorry to see you go. If you ever want to use Econumo again, here are our website and GitHub repository:
+We hope to see you again. Here are the Econumo website and our GitHub repository:
 
 https://econumo.com
 https://github.com/econumo/econumo

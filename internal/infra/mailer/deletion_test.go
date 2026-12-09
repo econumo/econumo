@@ -111,7 +111,7 @@ func TestDeletionSender_DataDeletedEnglish(t *testing.T) {
 	if first, second := strings.Index(m.HTML, `href="https://econumo.com"`), strings.Index(m.HTML, `href="https://github.com/econumo/econumo"`); first < 0 || second < first || strings.Contains(m.HTML[first:second], "<br>") {
 		t.Error("the two links must be separate buttons, not stacked lines")
 	}
-	body := strings.Index(m.Text, "here are our website and GitHub repository:")
+	body := strings.Index(m.Text, "Here are the Econumo website and our GitHub repository:")
 	links := strings.Index(m.Text, "https://econumo.com\nhttps://github.com/econumo/econumo\n")
 	note := strings.Index(m.Text, "This cannot be undone.")
 	if body < 0 || links < 0 || note < 0 || !(body < links && links < note) {
@@ -122,6 +122,13 @@ func TestDeletionSender_DataDeletedEnglish(t *testing.T) {
 	}
 	if !strings.Contains(m.HTML, `<html lang="en">`) {
 		t.Error("html lang is not en")
+	}
+	// The recipient may not have chosen to leave (inactivity, an operator),
+	// so the goodbye assumes no departure.
+	for _, body := range []string{m.Text, m.HTML} {
+		if strings.Contains(body, "sorry to see you go") {
+			t.Errorf("message assumes the recipient chose to leave:\n%s", body)
+		}
 	}
 }
 

@@ -4852,7 +4852,8 @@ User C sees none of it.
       reports the deletion, exactly one email "Your Econumo account was deleted" reaches the
       address the row held, in the user's language (English for an empty or unknown one),
       greeting with no name, no code, no "Open Econumo" button and no link to this
-      installation, no CC; below the text "We're sorry to see you go…" two separate buttons,
+      installation, no CC; below the text "We hope to see you again. Here are the Econumo
+      website and our GitHub repository:" two separate buttons,
       "econumo.com" and "GitHub" (the console transport prints both full URLs on their own
       lines). An operator's
       `user:change-email` after the mark sends it to the new address. Running `user:delete`
