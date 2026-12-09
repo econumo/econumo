@@ -47,7 +47,7 @@ export function localeEntries(uiLang: string, currentTag: string | null): Locale
     const region = displayName(regions, regionOf(tag))
     const language = displayName(languages, tag.split('-').slice(0, -1).join('-'))
     const label = (perRegion.get(regionOf(tag)) ?? 0) > 1 ? `${region} (${language})` : region
-    return { tag, label, names: [label, region, language, tag] }
+    return { tag, label, names: [region, language, tag] }
   })
   const collator = new Intl.Collator(uiLang)
   return entries.sort((a, b) => collator.compare(a.label, b.label))

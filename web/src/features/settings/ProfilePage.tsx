@@ -212,7 +212,7 @@ export function ProfilePage() {
       >
         {t('user.page.settings.profile.number_format.label')}
         <span className="flex items-center gap-2 text-xs text-muted-foreground">
-          {money.exact('1234.56', defaultCurrency)}
+          {money.exact('1234.56', defaultCurrency, { decimals: defaultCurrency?.fractionDigits ?? 2 })}
           <ChevronRight className="size-4" />
         </span>
       </button>

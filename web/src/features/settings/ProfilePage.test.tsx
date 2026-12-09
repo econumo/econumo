@@ -1031,3 +1031,11 @@ it('the Number format row opens its picker and is disabled offline', async () =>
   onTestFinished(() => act(() => onlineManager.setOnline(true)))
   expect(screen.getByRole('button', { name: /Number format/ })).toBeDisabled()
 })
+
+it('the Number format sample keeps two decimals before the currency list answers', async () => {
+  server.use(http.get('*/api/v1/currency/get-currency-list', () => new Promise(() => {})))
+  renderPage()
+  const row = await screen.findByRole('button', { name: /Number format/ })
+  expect(row).toHaveTextContent('1,234.56')
+  expect(row.textContent).not.toContain('1,234.560')
+})

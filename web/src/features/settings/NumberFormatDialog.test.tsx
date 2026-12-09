@@ -123,3 +123,8 @@ it('going offline while the picker is open makes a choice send nothing', async (
   expect(posts).toHaveLength(0)
   expect(trackEvent).not.toHaveBeenCalledWith(METRICS.NUMBER_FORMAT_CHANGE)
 })
+
+it('every curated tag is unique and keeps its own tag when derived', () => {
+  expect(new Set(CURATED_LOCALES).size).toBe(CURATED_LOCALES.length)
+  expect(CURATED_LOCALES.filter((tag) => deriveRecipe(tag).locale !== tag)).toEqual([])
+})
