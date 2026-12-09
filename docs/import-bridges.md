@@ -284,8 +284,15 @@ bridge. `bridge:list` only reads, so it works on a running server:
 For `bridge:rename` and `bridge:delete`, stop the server first and start it afterwards:
 
 ```sh
+# rename: run the command, then change the name in .env
 docker compose stop econumo
-# edit .env as the order below says, then:
+docker compose run --rm --entrypoint /app/econumo econumo bridge:rename Monobank "Mono Bank"
+# now change Monobank to "Mono Bank" in ECONUMO_IMPORT_BRIDGES in .env
+docker compose up -d
+
+# delete: remove the entry from .env, then run the command
+docker compose stop econumo
+# now remove "Old Bank" from ECONUMO_IMPORT_BRIDGES in .env
 docker compose run --rm --entrypoint /app/econumo econumo bridge:delete "Old Bank"
 docker compose up -d
 ```
