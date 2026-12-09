@@ -112,7 +112,7 @@ it('colours the amount like a regular expense', async () => {
   const amount = document.querySelector('.text-2xl.text-expense')
   expect(amount).not.toBeNull()
   expect(amount?.textContent).toContain('50.5')
-  expect(amount?.textContent).toMatch(/^-/)
+  expect(amount?.textContent).toMatch(/^\u2212/)
 })
 
 it('offline: post and skip are disabled', async () => {

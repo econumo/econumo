@@ -75,6 +75,14 @@ describe('applyDecimalText', () => {
     expect(applyDecimalText('1234.5', EN_US_RECIPE, '', 2, 20)).toBe('1,234.50')
     expect(applyDecimalText('-1234.500', EN_US_RECIPE, '$', 2, 20)).toBe('−$1,234.50')
   })
+  it('carries a rounding into a new integer digit', () => {
+    expect(applyDecimalText('999.995', EN_US_RECIPE, '', 2, 2)).toBe('1,000.00')
+    expect(applyDecimalText('-9.996', EN_US_RECIPE, '$', 0, 2)).toBe('−$10')
+  })
+  it('a value that rounds to zero carries no sign', () => {
+    expect(applyDecimalText('-0.004', EN_US_RECIPE, '', 2, 2)).toBe('0.00')
+    expect(applyDecimalText('-0', EN_US_RECIPE, '$', 2, 20)).toBe('$0.00')
+  })
 })
 
 describe('canonicalLocale', () => {

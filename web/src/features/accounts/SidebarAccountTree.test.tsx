@@ -74,7 +74,7 @@ beforeEach(() => {
 it('a credit card tile names the credit left and the type, at the fixed height', async () => {
   renderTree()
   const button = await tile('Visa')
-  expect(button).toHaveAccessibleName(expect.stringContaining('700.00\u00a0$ left'))
+  expect(button).toHaveAccessibleName(expect.stringContaining('$700.00 left'))
   expect(button).toHaveAccessibleName(expect.stringContaining('Credit card'))
   expect(button).toHaveClass('h-[108px]')
   const fill = stripFill(button)
@@ -95,7 +95,7 @@ it('the strip turns amber at 90% used and stays full at the limit', async () => 
 it('over the limit says so in words and fills the strip red', async () => {
   renderTree()
   const button = await tile('Gas card')
-  expect(button).toHaveTextContent('50.00 $ over limit')
+  expect(button).toHaveTextContent('$50.00 over limit')
   const fill = stripFill(button)
   expect(fill).toHaveStyle({ width: '100%' })
   expect(fill).toHaveClass('bg-destructive')
@@ -112,7 +112,7 @@ it('a checking account in the black shows its type but no left line or strip', a
 it('a checking account below 0 shows the overdraft left and its strip', async () => {
   renderTree()
   const button = await tile('Overdraft')
-  expect(button).toHaveTextContent('300.00 $ left')
+  expect(button).toHaveTextContent('$300.00 left')
   expect(stripFill(button)).toHaveStyle({ width: '40%' })
 })
 
@@ -147,16 +147,16 @@ describe('desktop sidebar row', () => {
   it('a card row shows the credit left after the balance in a faint grey', async () => {
     renderTree()
     const button = await row('Visa')
-    expect(button).toHaveTextContent('700.00 $ left')
+    expect(button).toHaveTextContent('$700.00 left')
     expect(button).toHaveTextContent('·')
-    expect(leftSpan(button, '700.00 \\$ left')).toHaveClass('text-muted-foreground/40')
-    expect(button).toHaveAttribute('title', expect.stringContaining('· 700.00\u00a0$ left'))
+    expect(leftSpan(button, '\\$700.00 left')).toHaveClass('text-muted-foreground/40')
+    expect(button).toHaveAttribute('title', expect.stringContaining('· $700.00 left'))
   })
 
   it('over the limit says so in a stronger grey', async () => {
     renderTree()
     const button = await row('Gas card')
-    expect(button).toHaveTextContent('50.00 $ over limit')
+    expect(button).toHaveTextContent('$50.00 over limit')
     expect(leftSpan(button, 'over limit')).toHaveClass('text-muted-foreground/70')
   })
 

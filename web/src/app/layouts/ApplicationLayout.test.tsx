@@ -233,9 +233,9 @@ it('shows the loading gate, then the sidebar tree with folder totals', async () 
   expect(screen.queryByText('Hidden')).not.toBeInTheDocument()
   expect(screen.queryByText('Under the mattress')).not.toBeInTheDocument()
   // mixed-currency folder total: 2000 USD + 90 EUR / 0.9 = 2100 USD
-  expect(screen.getByText('2,100.00 $')).toBeInTheDocument()
+  expect(screen.getByText('$2,100.00')).toBeInTheDocument()
   // single-currency folder total (and the matching account row): native
-  expect(screen.getAllByText('100.50 $').length).toBeGreaterThanOrEqual(2)
+  expect(screen.getAllByText('$100.50').length).toBeGreaterThanOrEqual(2)
   // top row + nav
   expect(screen.queryByText('Ada')).not.toBeInTheDocument()
   expect(screen.queryByText(fixtureUser.email)).not.toBeInTheDocument()

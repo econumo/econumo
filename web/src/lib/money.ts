@@ -89,6 +89,12 @@ export interface MoneyCurrency {
   fractionDigits: number
 }
 
+/** a currency known only by its code (an external one): the code is its label, and no decimals are
+ *  forced, so with `extraDigits` an amount keeps the digits it came with */
+export function codeCurrency(code: string): MoneyCurrency {
+  return { symbol: '', code, fractionDigits: 0 }
+}
+
 export interface MoneyCtx {
   recipe: NumberRecipe
   lang: string

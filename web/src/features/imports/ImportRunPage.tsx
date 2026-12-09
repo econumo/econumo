@@ -8,7 +8,8 @@ import { RouterPage } from '@/app/router-pages'
 import { SettingsShell } from '@/features/settings/SettingsShell'
 import { apiErrorMessage } from '@/lib/apiError'
 import { dayKey, formatDayHeading } from '@/lib/datetime'
-import { moneyFormat } from '@/lib/money'
+import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
+import { codeCurrency } from '@/lib/money'
 import { ImportedTapDialog } from './ImportedTapDialog'
 import { ImportRunSummary } from './ImportRunSummary'
 import { useImportRun, useImportSources } from './queries'
@@ -16,6 +17,7 @@ import { rowStatus } from './runRows'
 
 export function ImportRunPage() {
   const { t, i18n } = useTranslation()
+  const money = useMoneyFormat()
   const { id = '' } = useParams()
   const detail = useImportRun(id)
   const offline = useUnavailableOffline(detail)
@@ -56,7 +58,7 @@ export function ImportRunPage() {
                       {accountName(link.externalAccountId)} · {formatDayHeading(dayKey(link.externalPostedAt), i18n.language)} · {t(`imports.runs.row_status.${status}`)}
                     </div>
                   </div>
-                  <div className="shrink-0 tabular-nums">{moneyFormat(link.externalAmount, null, { showCurrency: false, useNativePrecision: false })} {link.externalCurrency}</div>
+                  <div className="shrink-0 tabular-nums">{money.exact(link.externalAmount, codeCurrency(link.externalCurrency), { extraDigits: true })}</div>
                 </RunRow>
               )
             })}

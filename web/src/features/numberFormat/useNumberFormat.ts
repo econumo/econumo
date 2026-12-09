@@ -34,6 +34,8 @@ export function useUpdateNumberFormat() {
     },
     onSuccess: ({ user, seq }) => {
       writeUser(queryClient, user, { format: seq })
+      // the low balance list carries the format its push text uses
+      void queryClient.invalidateQueries({ queryKey: queryKeys.notifications })
       trackEvent(METRICS.NUMBER_FORMAT_CHANGE)
     },
     // onSettled rather than onError keeps the global no-response toast; the refetch learns which

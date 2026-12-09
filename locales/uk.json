@@ -1226,7 +1226,7 @@
       }
     },
     "queue": {
-      "card_amount": "Сума за карткою: {amount} {currency}",
+      "card_amount": "Сума за карткою: {amount}",
       "reason": {
         "unmapped": "Картка не прив'язана",
         "account_deleted": "Рахунок видалено",
@@ -2656,7 +2656,7 @@
           "create_currency": "Додати валюту",
           "my_currencies": "Мої валюти",
           "global_currencies": "Валюти Econumo",
-          "rate_caption": "1 {base} = {rate} {code}",
+          "rate_caption": "{base} = {rate}",
           "locked_base": "Базова валюта завжди увімкнена",
           "locked_profile": "Валюта вашого профілю завжди увімкнена",
           "disable_currency": "Вимкнути",

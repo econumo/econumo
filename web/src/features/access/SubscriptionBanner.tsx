@@ -10,6 +10,7 @@ import { useAccessState, useRenewingConnectionIds } from '@/features/user/querie
 import { useConnections } from '@/features/connections/queries'
 import { useOpenBillingPortal } from './useOpenBillingPortal'
 import { useSaleBanner } from './useSaleBanner'
+import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
 
 // Dismissal persists for the local calendar day: the banner stays hidden
 // across reloads and returns the next day (the countdown has moved by then).
@@ -73,6 +74,7 @@ export function useSubscriptionBanner() {
 
 export function SubscriptionBanner({ banner }: { banner: SubscriptionBannerState }) {
   const { t, i18n } = useTranslation()
+  const money = useMoneyFormat()
   const { variant, sale, partner, daysLeft, billingEnabled, dismiss } = banner
   const portal = useOpenBillingPortal()
 
@@ -118,7 +120,7 @@ export function SubscriptionBanner({ banner }: { banner: SubscriptionBannerState
         <span className="font-medium">
           {t('subscription.banner.sale', {
             name: sale!.name,
-            percent: new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 2 }).format(sale!.percent),
+            percent: money.percent(sale!.percent, 'sale'),
           })}
         </span>
         <span className="sm:order-last">{close}</span>

@@ -60,15 +60,15 @@ it('renders the header balance and the grouped transaction rows', async () => {
   mockViewport(false)
   renderPage()
   expect(await screen.findByRole('heading', { name: 'Cash' })).toBeInTheDocument()
-  expect(screen.getByTestId('account-balance')).toHaveTextContent('100.50 $')
+  expect(screen.getByTestId('account-balance')).toHaveTextContent('$100.50')
   expect(await within(screen.getByRole('banner')).findByRole('button', { name: 'Jump to month' })).toHaveTextContent('July 2026')
   // expense row: category title + separate description; sign and symbol
   const expenseRow = await screen.findByTestId('tx-t1')
   expect(expenseRow).toHaveTextContent('Food')
   expect(expenseRow).toHaveTextContent('coffee beans')
-  expect(expenseRow).toHaveTextContent(/-9\.99\s*\$/)
+  expect(expenseRow).toHaveTextContent('\u2212$9.99')
   // income row
-  expect(screen.getByTestId('tx-t2')).toHaveTextContent(/\+500\.00\s*\$/)
+  expect(screen.getByTestId('tx-t2')).toHaveTextContent('+$500.00')
 })
 
 it('search narrows the list', async () => {
@@ -137,7 +137,7 @@ it('delete flow: confirm dialog fires the API and applies the returned accounts'
   await user.click(screen.getByRole('button', { name: 'Delete' }))
   await waitFor(() => expect(deleted).toEqual({ id: 't1' }))
   await waitFor(() => expect(screen.queryByTestId('tx-t1')).not.toBeInTheDocument())
-  await waitFor(() => expect(screen.getByTestId('account-balance')).toHaveTextContent('110.49 $'))
+  await waitFor(() => expect(screen.getByTestId('account-balance')).toHaveTextContent('$110.49'))
 })
 
 it('edit opens the transaction dialog prefilled', async () => {
@@ -592,7 +592,7 @@ it('compact viewport: row click opens the preview dialog with details', async ()
   // hero: category name with its icon and the signed amount
   expect(within(dialog).getByText('Food')).toBeInTheDocument()
   expect(within(dialog).getByText('restaurant')).toBeInTheDocument()
-  expect(within(dialog).getByText(/-9\.99\s*\$/)).toBeInTheDocument()
+  expect(within(dialog).getByText('\u2212$9.99')).toBeInTheDocument()
   // private account: no author avatar anywhere in the preview
   expect(within(dialog).queryByTestId('user-avatar')).not.toBeInTheDocument()
   // footer is one row: delete icon, wide Edit, collapse icon (no full Cancel button)
@@ -820,8 +820,8 @@ describe('header type and credit line', () => {
     useAccount(card)
     renderPage()
     expect(await screen.findByText('Credit card')).toBeInTheDocument()
-    const credit = screen.getByText(/700\.00 \$ left of 1,000\.00 \$/)
-    expect(credit).toHaveTextContent('· 700.00 $ left of 1,000.00 $')
+    const credit = screen.getByText(/\$700\.00 left of \$1,000\.00/)
+    expect(credit).toHaveTextContent('· $700.00 left of $1,000.00')
     expect(credit.parentElement).toContainElement(screen.getByTestId('account-balance'))
   })
 
@@ -830,7 +830,7 @@ describe('header type and credit line', () => {
     useAccount({ ...card, sharedAccess: [{ user: { id: 'u2', avatar: 'pets:sky', name: 'Partner' }, role: 'user' }] })
     renderPage()
     expect(await screen.findByText('Credit card')).toBeInTheDocument()
-    const credit = screen.getByText('700.00 $ left of 1,000.00 $')
+    const credit = screen.getByText('$700.00 left of $1,000.00')
     expect(credit.textContent).not.toContain('·')
     const row = screen.getByTestId('account-balance').parentElement as HTMLElement
     expect(within(row).getAllByTestId('user-avatar')).toHaveLength(2)
@@ -841,14 +841,14 @@ describe('header type and credit line', () => {
     mockViewport(false)
     useAccount({ ...card, balance: '-1050' })
     renderPage()
-    expect(await screen.findByText(/50\.00 \$ over the 1,000\.00 \$ limit/)).toBeInTheDocument()
+    expect(await screen.findByText(/\$50\.00 over the \$1,000\.00 limit/)).toBeInTheDocument()
   })
 
   it('names an overdrawn checking overdraft', async () => {
     mockViewport(false)
     useAccount({ kind: 'checking', negativeLimit: '500', balance: '-600' })
     renderPage()
-    expect(await screen.findByText(/100\.00 \$ over the 500\.00 \$ overdraft/)).toBeInTheDocument()
+    expect(await screen.findByText(/\$100\.00 over the \$500\.00 overdraft/)).toBeInTheDocument()
   })
 
   it('checking in the black reads Overdraft', async () => {
@@ -856,7 +856,7 @@ describe('header type and credit line', () => {
     useAccount({ kind: 'checking', negativeLimit: '500', balance: '2340.5' })
     renderPage()
     expect(await screen.findByText('Checking')).toBeInTheDocument()
-    expect(screen.getByText(/Overdraft 500\.00 \$/)).toBeInTheDocument()
+    expect(screen.getByText(/Overdraft \$500\.00/)).toBeInTheDocument()
   })
 
   it('shows neither line for a plain account', async () => {

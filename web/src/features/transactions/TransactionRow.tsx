@@ -2,32 +2,46 @@ import { ArrowDownToLine, Repeat, Sparkles } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { EntityIcon } from '@/components/EntityIcon'
 import { UserAvatar } from '@/components/UserAvatar'
-import { moneyFormat } from '@/lib/money'
+import { sub } from '@/lib/decimal'
+import type { MoneyCurrency, MoneyFormatter } from '@/lib/money'
+import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
 import type { AccountDto } from '@/api/dto/account'
-import type { Id } from '@/api/types'
 import { isIncomeForAccount, transactionTitleInfo } from './useAccountTransactions'
 import type { TitleInfo, ViewTransaction } from './useAccountTransactions'
 
-// Amount text per the Vue transactionDisplayAmount: sign prepended manually,
-// number formatted with the TRANSACTION account's currency, while the trailing
-// symbol is the PAGE account's (a Vue quirk kept for parity).
-export function displayAmount(tx: ViewTransaction, pageAccountId?: Id): string {
-  const opts = { showCurrency: false, useNativePrecision: false } as const
-  if (tx.type === 'transfer') {
-    // global mode: a transfer is not income or expense of any one account
-    if (!pageAccountId) {
-      // a hidden source account leaves only the received side to show
-      return tx.account
-        ? moneyFormat(tx.amount, tx.account.currency, opts)
-        : moneyFormat(tx.amountRecipient ?? tx.amount, tx.accountRecipient?.currency, opts)
-    }
-    if (tx.accountId === pageAccountId) {
-      return '-' + moneyFormat(tx.amount, tx.account?.currency, opts)
-    }
-    return '+' + moneyFormat(tx.amountRecipient ?? tx.amount, tx.accountRecipient?.currency, opts)
-  }
-  const sign = tx.type === 'expense' ? '-' : '+'
-  return sign + moneyFormat(tx.amount, tx.account?.currency, opts)
+// The side shown is the page account's (the received side of a transfer into it); global mode
+// shows a transfer unsigned, from its source unless that account is hidden.
+function shownSide(tx: ViewTransaction, pageAccountId?: string): { amount: string; currency?: MoneyCurrency; sign: 'minus' | 'plus' | null } {
+  const sent = { amount: tx.amount, currency: tx.account?.currency }
+  const received = { amount: tx.amountRecipient ?? tx.amount, currency: tx.accountRecipient?.currency }
+  if (tx.type !== 'transfer') return { ...sent, sign: tx.type === 'expense' ? 'minus' : 'plus' }
+  if (!pageAccountId) return { ...(tx.account ? sent : received), sign: null }
+  return tx.accountId === pageAccountId ? { ...sent, sign: 'minus' } : { ...received, sign: 'plus' }
+}
+
+export function displayAmount(money: MoneyFormatter, tx: ViewTransaction, pageAccount?: AccountDto) {
+  const { amount, currency, sign } = shownSide(tx, pageAccount?.id)
+  // the page account is the shown side's account: it labels the row while lookups still load
+  return money.parts(sign === 'minus' ? sub('0', amount) : amount, currency ?? pageAccount?.currency, { extraDigits: true, signed: sign === 'plus' })
+}
+
+function AmountText({ parts }: { parts: ReturnType<MoneyFormatter['parts']> }) {
+  const label = parts.label ? <span className="text-muted-foreground">{parts.label}</span> : null
+  return parts.labelFirst ? (
+    <>
+      {parts.sign}
+      {label}
+      {parts.separator}
+      {parts.number}
+    </>
+  ) : (
+    <>
+      {parts.sign}
+      {parts.number}
+      {parts.separator}
+      {label}
+    </>
+  )
 }
 
 interface TransactionRowProps {
@@ -66,6 +80,7 @@ function AccountName({ account, fallback }: { account?: AccountDto; fallback: st
 // row including the kebab.
 export function TransactionRow({ transaction: tx, pageAccount, dimmed, titleNote, amountNote, showAuthor: showAuthorProp, amount }: TransactionRowProps) {
   const { t } = useTranslation()
+  const money = useMoneyFormat()
   const global = !pageAccount
   const title: TitleInfo =
     global && tx.type === 'transfer'
@@ -76,7 +91,6 @@ export function TransactionRow({ transaction: tx, pageAccount, dimmed, titleNote
       : transactionTitleInfo(tx, pageAccount?.id ?? tx.accountId, t)
   const income = isIncomeForAccount(tx, pageAccount?.id ?? tx.accountId)
   const neutral = global && tx.type === 'transfer'
-  const amountAccount = pageAccount ?? tx.account ?? tx.accountRecipient
   const showAuthor = showAuthorProp ?? (global ? Boolean(tx.account?.sharedAccess.length) : (pageAccount?.sharedAccess.length ?? 0) > 0)
   const hiddenName = t('accounts.account.name_hidden')
   const icon = tx.type === 'transfer' ? 'sync_alt' : tx.category?.icon || 'question_mark'
@@ -162,8 +176,7 @@ export function TransactionRow({ transaction: tx, pageAccount, dimmed, titleNote
           <span className={`text-sm leading-6 tabular-nums ${amount.direction === 'in' ? 'text-income' : 'text-expense'}`}>{amount.text}</span>
         ) : (
           <span className={`text-sm leading-6 tabular-nums ${neutral ? 'text-muted-foreground' : income ? 'text-income' : 'text-expense'}`}>
-            {displayAmount(tx, pageAccount?.id)}
-            <span className="ml-1 text-muted-foreground">{amountAccount?.currency.symbol}</span>
+            <AmountText parts={displayAmount(money, tx, pageAccount)} />
           </span>
         )}
         {global ? (

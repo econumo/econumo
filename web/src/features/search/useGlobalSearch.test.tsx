@@ -3,7 +3,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { server } from '@/test/msw'
 import {
-  coreHandlers, fixtureAccounts, fixtureCategories, fixtureLabels, fixtureOwner, fixturePayees, fixtureTags, fixtureUser, fixtureUsd,
+  coreHandlers, fixtureAccounts, fixtureCategories, fixtureDeRecipe, fixtureLabels, fixtureOwner, fixturePayees, fixtureTags, fixtureUser, fixtureUsd,
+  userWithRecipe,
 } from '@/test/fixtures'
 import { useGlobalSearch, type SearchScope } from './useGlobalSearch'
 
@@ -216,6 +217,49 @@ describe('amounts', () => {
     const { result } = renderHook(() => useGlobalSearch('+', ALL), { wrapper })
     await waitFor(() => expect(result.current.transactionCount).toBeGreaterThan(0))
     expect(txIds(result)).toEqual(['t-in'])
+  })
+
+  it('USD 7 is found as 7.00', async () => {
+    const { result } = renderHook(() => useGlobalSearch('7.00', ALL), { wrapper })
+    await waitFor(() => expect(result.current.transactionCount).toBeGreaterThan(0))
+    expect(txIds(result)).toEqual(['t-move'])
+  })
+
+  it('an expense is found by its signed display', async () => {
+    const { result } = renderHook(() => useGlobalSearch('\u221212.50', ALL), { wrapper })
+    await waitFor(() => expect(result.current.transactionCount).toBeGreaterThan(0))
+    expect(txIds(result)).toEqual(['t-small'])
+  })
+})
+
+describe('amounts in a decimal-comma format', () => {
+  const amounts = [
+    tx({ id: 't-small', accountId: 'a1', amount: '12.5', date: '2026-07-05 10:00:00' }),
+    tx({ id: 't-big', accountId: 'a1', amount: '1250', date: '2026-07-04 10:00:00' }),
+    tx({ id: 't-move', type: 'transfer', accountId: 'a1', accountRecipientId: 'a3', amount: '30', amountRecipient: '27.6', date: '2026-07-03 10:00:00' }),
+    tx({ id: 't-lost', type: 'transfer', accountId: 'a-gone', accountRecipientId: 'a2', amount: '44', amountRecipient: null, date: '2026-07-02 10:00:00' }),
+  ]
+
+  beforeEach(() => {
+    server.use(...coreHandlers({ transactions: amounts, accounts: [...fixtureAccounts], user: userWithRecipe(fixtureDeRecipe) }))
+  })
+
+  it.each([
+    { query: '12,50', expected: ['t-small'] },
+    { query: '\u221212,50', expected: ['t-small'] },
+    { query: '-12,50', expected: ['t-small'] },
+    { query: '1.250,00', expected: ['t-big'] },
+    { query: '1250,00', expected: ['t-big'] },
+    // 12,50 must not read as 1250
+    { query: '1250', expected: ['t-big'] },
+    { query: '30,00', expected: ['t-move'] },
+    { query: '27,60', expected: ['t-move'] },
+    // the source account is unknown and the recipient side carries no amount: the wire value stays
+    { query: '44', expected: ['t-lost'] },
+  ])('"$query" finds the amount as displayed', async ({ query, expected }) => {
+    const { result } = renderHook(() => useGlobalSearch(query, ALL), { wrapper })
+    await waitFor(() => expect(result.current.transactionCount).toBeGreaterThan(0))
+    expect(txIds(result)).toEqual(expected)
   })
 })
 

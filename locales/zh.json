@@ -1226,7 +1226,7 @@
       }
     },
     "queue": {
-      "card_amount": "卡片金额：{amount} {currency}",
+      "card_amount": "卡片金额：{amount}",
       "reason": {
         "unmapped": "卡片未映射",
         "account_deleted": "账户已删除",
@@ -2656,7 +2656,7 @@
           "create_currency": "添加货币",
           "my_currencies": "我的货币",
           "global_currencies": "Econumo 货币",
-          "rate_caption": "1 {base} = {rate} {code}",
+          "rate_caption": "{base} = {rate}",
           "locked_base": "基准货币始终处于启用状态",
           "locked_profile": "您的个人资料货币始终处于启用状态",
           "disable_currency": "停用",

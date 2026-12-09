@@ -455,7 +455,7 @@ it('low balance rows count in the badge', async () => {
   }))
   const { result } = renderHook(() => useInbox(), { wrapper })
   await waitFor(() => expect(result.current.isLoaded).toBe(true))
-  expect(result.current.lowBalance.map((n) => n.id)).toEqual(['n1', 'n2'])
+  expect(result.current.lowBalance.items.map((n) => n.id)).toEqual(['n1', 'n2'])
   expect(result.current.count).toBe(1 + 2)
 })
 
@@ -494,7 +494,7 @@ it('an older server without the notification route is no failure', async () => {
   const { result } = renderHook(() => useInbox(), { wrapper })
   await waitFor(() => expect(result.current.isLoaded).toBe(true))
   expect(result.current.importsError).toBe(false)
-  expect(result.current.lowBalance).toEqual([])
+  expect(result.current.lowBalance).toEqual({ items: [], numberFormat: null })
 })
 
 it('offline, a low balance list never loaded on this device reads as unavailable', async () => {

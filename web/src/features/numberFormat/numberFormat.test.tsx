@@ -271,6 +271,15 @@ describe('cache rule', () => {
     await act(() => result.current.mutateAsync(DE))
     expect(vi.mocked(trackEvent).mock.calls.filter(([name]) => name === METRICS.NUMBER_FORMAT_CHANGE)).toHaveLength(1)
   })
+
+  it('a manual save makes the low balance list read again: it carries the format', async () => {
+    formatServer()
+    const { queryClient, wrapper } = makeWrapper(userWith(null))
+    queryClient.setQueryData(queryKeys.notifications, { items: [], numberFormat: null })
+    const { result } = renderHook(() => useUpdateNumberFormat(), { wrapper })
+    await act(() => result.current.mutateAsync(DE))
+    expect(queryClient.getQueryState(queryKeys.notifications)!.isInvalidated).toBe(true)
+  })
 })
 
 describe('useNumberRecipe', () => {

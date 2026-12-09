@@ -2,16 +2,16 @@ import { useMemo } from 'react'
 import { useAccounts } from '@/features/accounts/queries'
 import { useCurrencies } from '@/features/currencies/queries'
 import { useUserData } from '@/features/user/queries'
-import { abs, isNegative } from '@/lib/decimal'
+import { isNegative } from '@/lib/decimal'
 import { placeholderIcon } from '@/lib/icons'
-import { moneyFormat, type CurrencyLike } from '@/lib/money'
+import type { MoneyCurrency, MoneyFormatter } from '@/lib/money'
 import type { PreparedRow, WizardAnswers } from './prepare'
 import { nameKey, writableAccounts } from './wizard'
 
 export interface AccountView {
   name: string | null
   icon: string
-  currency: (CurrencyLike & { id: string; code?: string }) | null
+  currency: (MoneyCurrency & { id: string }) | null
 }
 
 /** the account (name, icon, currency) a prepared row lands in under the current answers */
@@ -61,9 +61,7 @@ export function formatShortDay(date: string, language: string): string {
   return new Intl.DateTimeFormat(language, { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, d)))
 }
 
-/** a signed amount as it will be added: "−4.50 €", income with a plus */
-export function formatSigned(amount: string, currency: CurrencyLike | null): { income: boolean; text: string } {
-  const income = !isNegative(amount)
-  const value = moneyFormat(abs(amount), currency, { showCurrency: false, useNativePrecision: false })
-  return { income, text: `${income ? '+' : '−'}${value}${currency ? ` ${currency.symbol}` : ''}` }
+/** a signed amount as it will be added: "−€4.50", income with a plus */
+export function formatSigned(money: MoneyFormatter, amount: string, currency: MoneyCurrency | null): { income: boolean; text: string } {
+  return { income: !isNegative(amount), text: money.signed(amount, (a) => money.exact(a, currency, { extraDigits: true })) }
 }

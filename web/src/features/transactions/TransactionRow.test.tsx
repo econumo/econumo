@@ -1,6 +1,9 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, render as rtlRender, screen, within } from '@testing-library/react'
+import type { ReactElement } from 'react'
 import type { AccountDto } from '@/api/dto/account'
-import { fixtureOwner } from '@/test/fixtures'
+import type { NumberRecipe } from '@/lib/numberFormat/recipe'
+import { fixtureDeRecipe, fixtureOwner } from '@/test/fixtures'
+import { userClient, userClientWrapper } from '@/test/moneyFormat'
 import { TransactionRow } from './TransactionRow'
 import type { ViewTransaction } from './useAccountTransactions'
 
@@ -36,8 +39,12 @@ const baseTx = {
   recurringId: null,
 } as unknown as ViewTransaction
 
-function renderRow(overrides: Partial<ViewTransaction> = {}) {
-  render(<TransactionRow transaction={{ ...baseTx, ...overrides } as ViewTransaction} pageAccount={pageAccount} />)
+function render(ui: ReactElement, recipe?: NumberRecipe) {
+  return rtlRender(ui, { wrapper: userClientWrapper(userClient(recipe)) })
+}
+
+function renderRow(overrides: Partial<ViewTransaction> = {}, recipe?: NumberRecipe) {
+  render(<TransactionRow transaction={{ ...baseTx, ...overrides } as ViewTransaction} pageAccount={pageAccount} />, recipe)
   return document.querySelector('[data-testid="tx-t1"]') as HTMLElement
 }
 
@@ -174,11 +181,11 @@ describe('global mode (no page account)', () => {
   it('shows the account name line and signs expense/income', () => {
     render(<TransactionRow transaction={baseTx} />)
     expect(screen.getByTestId('tx-account-t1')).toHaveTextContent('Cash')
-    expect(screen.getByText(/^-9\.99/)).toBeInTheDocument()
+    expect(screen.getByTestId('amount-col-t1').firstElementChild?.textContent).toBe('\u2212$9.99')
 
     cleanup()
     render(<TransactionRow transaction={{ ...baseTx, type: 'income' } as ViewTransaction} />)
-    expect(screen.getByText(/^\+9\.99/)).toBeInTheDocument()
+    expect(screen.getByTestId('amount-col-t1').firstElementChild?.textContent).toBe('+$9.99')
   })
 
   it('shows From → To for a transfer, its description as title, and no sign', () => {
@@ -200,7 +207,7 @@ describe('global mode (no page account)', () => {
     expect(line).toHaveTextContent('→')
     expect(screen.getByText('move money')).toBeInTheDocument()
     expect(screen.queryByText(/Transfer to/)).not.toBeInTheDocument()
-    expect(screen.getByText(/^100(\.00)?/)).toBeInTheDocument()
+    expect(screen.getByTestId('amount-col-t1').firstElementChild?.textContent).toBe('$100.00')
   })
 
   it('a transfer out of a hidden account shows the amount received, in the recipient currency', () => {
@@ -217,7 +224,7 @@ describe('global mode (no page account)', () => {
       category: undefined,
     } as unknown as ViewTransaction
     render(<TransactionRow transaction={transfer} />)
-    expect(screen.getByText(/^92\.50$/).textContent).toBe('92.50€')
+    expect(screen.getByTestId('amount-col-t1').firstElementChild?.textContent).toBe('\u20ac92.50')
   })
 
   it('falls back to the Transfer type label when a transfer has no description', () => {
@@ -247,4 +254,36 @@ it('renders no not-saved marker on a row that has a waiting change', async () =>
   await mutate((ops) => addChange(ops, { kind: 'tx-delete', txId: 't1', previous: null }, { key: 'k1', seq: 1 }, false))
   renderRow()
   expect(screen.queryByText('Not saved')).toBeNull()
+})
+
+describe('amount', () => {
+  const amountText = () => screen.getByTestId('amount-col-t1').firstElementChild?.textContent
+
+  it('places the label where the number format puts it, styled apart from the number', () => {
+    renderRow()
+    expect(amountText()).toBe('\u2212$9.99')
+    expect(screen.getByText('$').className).toContain('text-muted-foreground')
+    cleanup()
+    renderRow({}, fixtureDeRecipe)
+    expect(amountText()).toBe('\u22129,99\u00a0$')
+    expect(screen.getByText('$').className).toContain('text-muted-foreground')
+  })
+
+  it('signs income with a plus and keeps the stored digits beyond the currency', () => {
+    renderRow({ type: 'income', amount: '1234.567' } as Partial<ViewTransaction>, fixtureDeRecipe)
+    expect(amountText()).toBe('+1.234,567\u00a0$')
+  })
+
+  it('on the recipient page a cross-currency transfer shows the received side in its currency', () => {
+    const euroPage = { ...pageAccount, id: 'a2', name: 'Euro', currency: { id: 'eur', code: 'EUR', symbol: '\u20ac', fractionDigits: 2 } } as unknown as AccountDto
+    const transfer = {
+      ...baseTx, type: 'transfer', accountRecipientId: 'a2', accountRecipient: euroPage, amount: '100', amountRecipient: '92.5',
+      categoryId: null, category: undefined,
+    } as unknown as ViewTransaction
+    render(<TransactionRow transaction={transfer} pageAccount={euroPage} />, fixtureDeRecipe)
+    expect(amountText()).toBe('+92,50\u00a0\u20ac')
+    cleanup()
+    render(<TransactionRow transaction={transfer} pageAccount={pageAccount} />, fixtureDeRecipe)
+    expect(amountText()).toBe('\u2212100,00\u00a0$')
+  })
 })

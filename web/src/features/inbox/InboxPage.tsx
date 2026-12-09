@@ -46,8 +46,8 @@ export function InboxPage() {
         {inbox.failedWrites.length > 0 ? (
           <InboxSection title={t('inbox.sections.failed_writes')}><FailedWritesSection items={inbox.failedWrites} /></InboxSection>
         ) : null}
-        {inbox.lowBalance.length > 0 ? (
-          <InboxSection title={t('inbox.sections.low_balance')}><LowBalanceSection items={inbox.lowBalance} /></InboxSection>
+        {inbox.lowBalance.items.length > 0 ? (
+          <InboxSection title={t('inbox.sections.low_balance')}><LowBalanceSection list={inbox.lowBalance} /></InboxSection>
         ) : null}
         {inbox.dueRecurring.length > 0 ? (
           <InboxSection title={t('inbox.sections.due')}><DueRecurringSection items={inbox.dueRecurring} /></InboxSection>

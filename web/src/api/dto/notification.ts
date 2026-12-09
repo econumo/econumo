@@ -124,4 +124,13 @@ export interface NotificationDto {
   name: string | null
   amount: string
   needed: string
+  /** absent from a list an older build cached or an older server sent */
+  currencySymbol?: string
+  currencyCode?: string
+}
+
+export interface NotificationListDto {
+  items: NotificationDto[]
+  /** the stored number format the push text uses; null: none stored */
+  numberFormat: string | null
 }

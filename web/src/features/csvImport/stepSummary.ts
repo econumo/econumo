@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next'
 import { pluralPick } from '@/lib/plural'
-import { abs, isNegative } from '@/lib/decimal'
+import { applyDecimalText } from '@/lib/numberFormat/apply'
+import type { NumberRecipe } from '@/lib/numberFormat/recipe'
 import { formatDay } from './accountView'
 import { inPhrase, roleLabel } from './columnLabels'
 import type { AiChoices, PreparedRow, StepId, WizardAnswers } from './prepare'
@@ -18,6 +19,7 @@ export interface SummaryContext {
   currencyCode: (id: string) => string | null
   t: TFunction
   language: string
+  recipe: NumberRecipe
   /** what the AI is asked for, as the import offers it */
   ai?: AiChoices
 }
@@ -50,11 +52,14 @@ export function stepSummary(step: Exclude<StepId, 'file'>, ctx: SummaryContext):
     }
     case 'amount': {
       if (missingAnswer('amount', answers)) return k('not_chosen')
-      const format = new Intl.NumberFormat(language, { minimumFractionDigits: 2, maximumFractionDigits: 20 })
+      // the text, not a decimal: a file's amount may carry more digits than the money path keeps
       const amounts = rows
         .filter((row) => row.amount !== null)
         .slice(0, SUMMARY_AMOUNTS)
-        .map((row) => `${isNegative(row.amount as string) ? '−' : '+'}${format.format(Number(abs(row.amount as string)))}`)
+        .map((row) => {
+          const amount = row.amount as string
+          return `${amount.startsWith('-') ? '' : '+'}${applyDecimalText(amount, ctx.recipe, '', 2, 20)}`
+        })
       return amounts.length > 0 ? amounts.join(' · ') : k('not_chosen')
     }
     case 'description': {

@@ -1226,7 +1226,7 @@
       }
     },
     "queue": {
-      "card_amount": "Importe de la tarjeta: {amount} {currency}",
+      "card_amount": "Importe de la tarjeta: {amount}",
       "reason": {
         "unmapped": "Tarjeta sin asignar",
         "account_deleted": "Cuenta eliminada",
@@ -2656,7 +2656,7 @@
           "create_currency": "Añadir moneda",
           "my_currencies": "Mis monedas",
           "global_currencies": "Monedas de Econumo",
-          "rate_caption": "1 {base} = {rate} {code}",
+          "rate_caption": "{base} = {rate}",
           "locked_base": "La moneda base siempre está activada",
           "locked_profile": "La moneda de tu perfil siempre está activada",
           "disable_currency": "Desactivar",

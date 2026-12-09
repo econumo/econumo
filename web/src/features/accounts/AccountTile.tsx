@@ -1,7 +1,8 @@
 import { useTranslation } from 'react-i18next'
 import { EntityIcon } from '@/components/EntityIcon'
 import { UserAvatar } from '@/components/UserAvatar'
-import { moneyFormat } from '@/lib/money'
+import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
+import { recipeKey } from '@/lib/numberFormat/recipe'
 import { useFitLevel } from '@/hooks/useFitLevel'
 import type { AccountDto } from '@/api/dto/account'
 import { type AmountFit, accountCredit, hasLeftLine, kindLabel, leftText, shortMoney } from './accountCredit'
@@ -30,13 +31,14 @@ function TileAvatars({ account }: { account: AccountDto }) {
 
 export function AccountTile({ account, onOpen }: { account: AccountDto; onOpen: () => void }) {
   const { t } = useTranslation()
+  const money = useMoneyFormat()
   const credit = accountCredit(account)
   const showLeft = credit !== null && hasLeftLine(credit)
-  const fullLeft = showLeft ? leftText(credit, account, t) : ''
-  const fullBalance = moneyFormat(account.balance, account.currency)
-  const [fitLevel, fitRef] = useFitLevel(FITS.length, 0, `${fullBalance}|${fullLeft}`, undefined, anyLineOverflows)
+  const fullLeft = showLeft ? leftText(money, credit, account, t) : ''
+  const fullBalance = money.exact(account.balance, account.currency)
+  const [fitLevel, fitRef] = useFitLevel(FITS.length, 0, `${recipeKey(money.recipe)}|${fullBalance}|${fullLeft}`, undefined, anyLineOverflows)
   const fit = FITS[fitLevel]
-  const balance = fit === 'full' ? fullBalance : (shortMoney(account.balance, account.currency, fit) ?? fullBalance)
+  const balance = fit === 'full' ? fullBalance : (shortMoney(money, account.balance, account.currency, fit) ?? fullBalance)
   const kind = kindLabel(account, t)
 
   return (
@@ -55,7 +57,7 @@ export function AccountTile({ account, onOpen }: { account: AccountDto; onOpen: 
             credit?.over ? 'text-muted-foreground' : 'text-muted-foreground/50'
           }`}
         >
-          {showLeft ? (fit === 'full' ? fullLeft : leftText(credit, account, t, fit)) : null}
+          {showLeft ? (fit === 'full' ? fullLeft : leftText(money, credit, account, t, fit)) : null}
         </span>
       </span>
       <span className="mt-auto flex w-full min-w-0 items-center justify-between gap-2 pb-1">

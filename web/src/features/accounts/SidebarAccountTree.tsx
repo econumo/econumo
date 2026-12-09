@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate, useParams } from 'react-router'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { EntityIcon } from '@/components/EntityIcon'
-import { moneyFormat } from '@/lib/money'
+import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
 import { useIsCompact } from '@/hooks/useIsCompact'
 import { useSidebarStore, useUiStore } from '@/app/uiStore'
 import { RouterPage } from '@/app/router-pages'
@@ -27,6 +27,7 @@ function SharedMark({ account, selected }: { account: AccountDto; selected: bool
 
 export function SidebarAccountTree({ collapsed = false }: { collapsed?: boolean }) {
   const { t } = useTranslation()
+  const money = useMoneyFormat()
   const navigate = useNavigate()
   const isCompact = useIsCompact()
   const { id: selectedAccountId } = useParams()
@@ -50,7 +51,7 @@ export function SidebarAccountTree({ collapsed = false }: { collapsed?: boolean 
       <div className="px-3 py-2">
         <div className="flex items-center justify-between py-1 text-sm font-medium">
           <span>{folders[0]?.name ?? t('accounts.folders.default_folder')}</span>
-          <span className="text-muted-foreground">{userCurrency ? moneyFormat(0, userCurrency) : '0'}</span>
+          <span className="text-muted-foreground">{userCurrency ? money.exact('0', userCurrency) : '0'}</span>
         </div>
         <button
           type="button"
@@ -77,7 +78,7 @@ export function SidebarAccountTree({ collapsed = false }: { collapsed?: boolean 
               type="button"
               aria-label={account.name}
               aria-current={selected ? 'page' : undefined}
-              title={`${account.name} — ${moneyFormat(account.balance, account.currency)}`}
+              title={`${account.name} — ${money.exact(account.balance, account.currency)}`}
               className={`grid size-10 shrink-0 place-items-center rounded-lg ${
                 selected ? 'bg-gradient-to-r from-econumo-magenta to-econumo-magenta-dark' : 'bg-econumo-card hover:bg-econumo-hover'
               }`}
@@ -106,7 +107,7 @@ export function SidebarAccountTree({ collapsed = false }: { collapsed?: boolean 
                     {item.folder.name}
                   </span>
                   <span className="text-sm font-medium text-muted-foreground">
-                    {item.currency ? moneyFormat(item.total, item.currency) : moneyFormat(item.total)}
+                    {money.exact(item.total, item.currency)}
                   </span>
                 </span>
                 <span className="grid size-12 shrink-0 place-items-center rounded-lg bg-econumo-card">
@@ -123,7 +124,7 @@ export function SidebarAccountTree({ collapsed = false }: { collapsed?: boolean 
                   {item.folder.name}
                 </span>
                 <span className="text-[13px] text-muted-foreground">
-                  {item.currency ? moneyFormat(item.total, item.currency) : moneyFormat(item.total)}
+                  {money.exact(item.total, item.currency)}
                 </span>
                 {open ? (
                   <ChevronDown className="size-4 text-muted-foreground" />
@@ -137,8 +138,8 @@ export function SidebarAccountTree({ collapsed = false }: { collapsed?: boolean 
                 {item.accounts.map((account) => {
                   const selected = account.id === selectedAccountId
                   const credit = accountCredit(account)
-                  const left = credit && hasLeftLine(credit) ? leftText(credit, account, t) : null
-                  const balance = moneyFormat(account.balance, account.currency)
+                  const left = credit && hasLeftLine(credit) ? leftText(money, credit, account, t) : null
+                  const balance = money.exact(account.balance, account.currency)
                   const leftTone = credit?.over
                     ? selected ? 'text-white/70' : 'text-muted-foreground/70'
                     : selected ? 'text-white/45' : 'text-muted-foreground/40'

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ComponentType } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
+import { useNumberRecipe } from '@/features/numberFormat/useNumberFormat'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { createFolder, getAccountList, getFolderList } from '@/api/account'
@@ -105,6 +106,7 @@ const amountColumnsChanged = (a: WizardAnswers['amount'], b: WizardAnswers['amou
 
 export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportWizardProps) {
   const { t, i18n } = useTranslation()
+  const recipe = useNumberRecipe()
   const queryClient = useQueryClient()
   const online = useOnline()
   const userQuery = useUserData()
@@ -544,6 +546,7 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
                 currencyCode: (currencyId) => currencies.find((c) => c.id === currencyId)?.code ?? null,
                 t,
                 language: i18n.language,
+                recipe,
               }),
           pending,
           answered: id !== 'preview' && visited.has(id) && !missingAnswer(id, state.answers),

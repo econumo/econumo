@@ -60,7 +60,7 @@ it('lists every tap by day with its card, time and outcome, and loads older taps
   const user = userEvent.setup()
   const today = (await screen.findByText('21st August 2026')).closest('section') as HTMLElement
   expect(within(today).getByText('Blue Bottle')).toBeInTheDocument()
-  expect(within(today).getByText('6.5 USD')).toBeInTheDocument()
+  expect(within(today).getByText('USD 6.5')).toBeInTheDocument()
   expect(within(today).getAllByText(`Amex Gold · ${localTime('2026-08-21 12:00:00')} · Imported`)).toHaveLength(1)
   expect(within(today).getByText('Refunded')).toHaveClass('line-through')
   // an unknown card shows its raw name
@@ -100,7 +100,7 @@ it('a skipped tap explains it was not added and offers to create the transaction
   const dialog = await screen.findByRole('dialog')
   expect(within(dialog).getByText("This transaction wasn't added to Econumo.")).toBeInTheDocument()
   expect(within(dialog).getByText('Amex Gold')).toBeInTheDocument()
-  expect(within(dialog).getByText('3 USD')).toBeInTheDocument()
+  expect(within(dialog).getByText('USD 3')).toBeInTheDocument()
   await user.click(within(dialog).getByRole('button', { name: 'Create transaction' }))
   expect(useUiStore.getState().transactionModal).toMatchObject({ importQueued: { linkId: '4', type: 'expense', accountId: 'a1', payee: 'Parking' } })
 })

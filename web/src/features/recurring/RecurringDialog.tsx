@@ -11,7 +11,7 @@ import { CalculatorInput } from '@/components/CalculatorInput'
 import { amountCardInputClass, CardField, cardFieldControlClass } from '@/components/CardField'
 import { ResponsiveDialog, dialogActionsClass } from '@/components/ResponsiveDialog'
 import { dayKey, formatDate, formatDateTime, parseDateTime } from '@/lib/datetime'
-import { moneyFormat } from '@/lib/money'
+import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
 import { openKey, saveUnderKeptKey, settleSave, useKeptKey } from '@/lib/keptKeyRecovery'
 import { apiFieldErrors } from '@/lib/apiError'
 import { useUiStore } from '@/app/uiStore'
@@ -49,6 +49,7 @@ const SCHEDULE_ORDER: RecurringSchedule[] = ['weekly', 'biweekly', 'monthly', 'b
 
 function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone: () => void }) {
   const { t } = useTranslation()
+  const money = useMoneyFormat()
   const online = useOnline()
   const { data: accounts = [] } = useAccounts()
   const { data: folders = [] } = useFolders()
@@ -84,7 +85,7 @@ function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone
 
   const accountToOption = (a: (typeof accounts)[number]) => ({
     value: a.id,
-    label: `${a.name} (${moneyFormat(a.balance, a.currency)})`,
+    label: `${a.name} (${money.exact(a.balance, a.currency)})`,
     searchText: a.name,
     icon: a.icon,
     disabled: !canWriteToAccount(a, user?.id),

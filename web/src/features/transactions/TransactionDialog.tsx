@@ -15,7 +15,8 @@ import { CalculatorInput } from '@/components/CalculatorInput'
 import { amountCardInputClass, CardField, cardFieldControlClass } from '@/components/CardField'
 import { ResponsiveDialog, dialogActionsClass } from '@/components/ResponsiveDialog'
 import { formatDate, parseDateTime, formatDateTime, dayKey } from '@/lib/datetime'
-import { moneyFormat } from '@/lib/money'
+import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
+import { codeCurrency } from '@/lib/money'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { isValidCategoryName, isValidPayeeName } from '@/lib/validation'
 import { useUiStore } from '@/app/uiStore'
@@ -96,6 +97,7 @@ const samePicks = (a: Id | null | Id[], b: Id | null | Id[]) => JSON.stringify(a
  */
 export function TransactionForm({ params, onDone, draft }: { params: OpenTransactionParams; onDone: () => void; draft?: DraftOptions }) {
   const { t } = useTranslation()
+  const money = useMoneyFormat()
   const { id: routeAccountId } = useParams()
   const accountPageId = useMatch('/account/:id')?.params.id ?? null
   // a draft brings its own accounts and lists
@@ -503,7 +505,7 @@ export function TransactionForm({ params, onDone, draft }: { params: OpenTransac
 
   const accountToOption = (a: (typeof accounts)[number]) => ({
     value: a.id,
-    label: `${a.name} (${moneyFormat(a.balance, a.currency)})`,
+    label: `${a.name} (${money.exact(a.balance, a.currency)})`,
     searchText: a.name,
     icon: a.icon,
     disabled: !canWriteToAccount(a, user?.id),
@@ -631,10 +633,7 @@ export function TransactionForm({ params, onDone, draft }: { params: OpenTransac
         {errors.amount ? <p className="pb-1 text-sm text-destructive">{errors.amount}</p> : null}
         {params.importQueued ? (
           <p className="pb-1 text-sm text-muted-foreground">
-            {t('imports.queue.card_amount', {
-              amount: moneyFormat(params.importQueued.amount, null, { showCurrency: false, useNativePrecision: false }),
-              currency: params.importQueued.currency,
-            })}
+            {t('imports.queue.card_amount', { amount: money.exact(params.importQueued.amount, codeCurrency(params.importQueued.currency), { extraDigits: true }) })}
           </p>
         ) : null}
       </div>

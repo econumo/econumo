@@ -963,7 +963,7 @@ it('a queued import posts import-queued-event with the link id and the edited tr
   await screen.findByRole('heading', { name: 'Add transaction' })
   expect(screen.getByLabelText('Amount')).toHaveValue('12.5')
   // same-currency card amount line is shown regardless
-  expect(screen.getByText('Card amount: 12.5 USD')).toBeInTheDocument()
+  expect(screen.getByText('Card amount: USD 12.5')).toBeInTheDocument()
   await user.click(screen.getByRole('combobox', { name: 'Category' }))
   await user.click(await screen.findByText('Food'))
   await user.click(screen.getByRole('button', { name: 'Add' }))
@@ -991,7 +991,7 @@ it('a queued import in a foreign currency opens with an empty amount and shows t
   await screen.findByRole('heading', { name: 'Add transaction' })
   // a1 is USD: the EUR tap amount must NOT be prefilled as if it were USD
   expect(screen.getByLabelText('Amount')).toHaveValue('')
-  expect(screen.getByText('Card amount: 12.5 EUR')).toBeInTheDocument()
+  expect(screen.getByText('Card amount: EUR 12.5')).toBeInTheDocument()
   await user.type(screen.getByLabelText('Amount'), '11')
   expect(screen.getByLabelText('Amount')).toHaveValue('11')
 })

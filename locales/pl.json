@@ -1226,7 +1226,7 @@
       }
     },
     "queue": {
-      "card_amount": "Kwota z karty: {amount} {currency}",
+      "card_amount": "Kwota z karty: {amount}",
       "reason": {
         "unmapped": "Karta nieprzypisana",
         "account_deleted": "Konto usunięte",
@@ -2656,7 +2656,7 @@
           "create_currency": "Dodaj walutę",
           "my_currencies": "Moje waluty",
           "global_currencies": "Waluty Econumo",
-          "rate_caption": "1 {base} = {rate} {code}",
+          "rate_caption": "{base} = {rate}",
           "locked_base": "Waluta bazowa jest zawsze włączona",
           "locked_profile": "Waluta Twojego profilu jest zawsze włączona",
           "disable_currency": "Wyłącz",

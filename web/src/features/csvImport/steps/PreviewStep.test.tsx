@@ -133,12 +133,12 @@ it('the list shows each transaction the way it will be imported, read with a dec
   renderWizard('Datum;Betrag;Text\n2026-01-02;-4,50;Kaffee\n2026-01-03;100,00;Lohn\n')
   const user = userEvent.setup()
   await openCheck(user)
-  const amount = within(rowOf('Kaffee')).getByText(/^−4\.50/)
+  const amount = within(rowOf('Kaffee')).getByText(/^−\$4\.50/)
   expect(amount).toHaveClass('text-expense')
-  expect(within(rowOf('Lohn')).getByText(/^\+100\.00/)).toHaveClass('text-income')
+  expect(within(rowOf('Lohn')).getByText(/^\+\$100\.00/)).toHaveClass('text-income')
   expect(rowOf('Kaffee')).toHaveAttribute('title', '2026-01-02;-4,50;Kaffee')
   expect(within(rowOf('Kaffee')).getByTitle('Jan 2, 2026')).toHaveTextContent('Jan 2')
-  expect(rowButton('Kaffee')).toHaveTextContent(/Jan 2.*Kaffee.*−4\.50/)
+  expect(rowButton('Kaffee')).toHaveTextContent(/Jan 2.*Kaffee.*−\$4\.50/)
   expect(screen.getByText('Transactions').nextSibling).toHaveTextContent('2')
   expect(screen.queryByText('Money in')).not.toBeInTheDocument()
   expect(screen.queryByText('Money out')).not.toBeInTheDocument()
@@ -231,7 +231,7 @@ it('typing an amount on a row without one brings it into the import', async () =
   // read like the file's amounts: a point for decimals, commas group thousands
   await user.type(input, '-1,234.50{Enter}')
   expect(importButton()).toHaveTextContent('Import 8 transactions')
-  expect(within(rowOf('Nothing')).getByText(/^−1,234\.50/)).toBeInTheDocument()
+  expect(within(rowOf('Nothing')).getByText(/^−\$1,234\.50/)).toBeInTheDocument()
 })
 
 it('Skip this row keeps the row out, and Don’t skip offers it again', async () => {
@@ -328,7 +328,7 @@ describe('editing a row', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }))
     await closed()
     expect(screen.getByRole('heading', { name: 'Here is what will be added' })).toBeInTheDocument()
-    expect(rowOf('Morning latte')).toHaveTextContent(/Jan 20.*Morning latte\s*Edited.*−7\.25/)
+    expect(rowOf('Morning latte')).toHaveTextContent(/Jan 20.*Morning latte\s*Edited.*−\$7\.25/)
     expect(listItems()[0]).toBe(rowOf('Morning latte'))
     expect(within(screen.getByRole('list', { name: 'Transactions to add' })).queryByText('Coffee')).not.toBeInTheDocument()
     // the steps before Check show what the file says
@@ -367,7 +367,7 @@ describe('editing a row', () => {
     await user.click(screen.getByRole('radio', { name: 'Income' }))
     await user.click(screen.getByRole('button', { name: 'Save' }))
     await closed()
-    expect(rowOf('Latte')).toHaveTextContent(/Latte\s*Edited.*\+7\.25/)
+    expect(rowOf('Latte')).toHaveTextContent(/Latte\s*Edited.*\+\$7\.25/)
     // both values typed back: nothing is edited any more
     await user.click(rowButton('Latte'))
     await editor()
@@ -378,7 +378,7 @@ describe('editing a row', () => {
     await user.click(screen.getByRole('radio', { name: 'Expense' }))
     await user.click(screen.getByRole('button', { name: 'Save' }))
     await closed()
-    expect(rowOf('Coffee')).toHaveTextContent(/Coffee.*−5\.50/)
+    expect(rowOf('Coffee')).toHaveTextContent(/Coffee.*−\$5\.50/)
     expect(rowOf('Coffee')).not.toHaveTextContent('Edited')
     await user.click(importButton())
     await waitFor(() => expect(posted).toHaveLength(1))
@@ -445,7 +445,7 @@ describe('editing a row', () => {
     await user.click(await screen.findByRole('radio', { name: /Without a minus/ }))
     await user.click(screen.getByRole('button', { name: /^Check/ }))
     await screen.findByRole('heading', { name: 'Here is what will be added' })
-    expect(rowOf('Birthday cake')).toHaveTextContent(/Edited.*\+2\.00/)
+    expect(rowOf('Birthday cake')).toHaveTextContent(/Edited.*\+\$2\.00/)
     expect(rowOf('Birthday cake')).not.toHaveTextContent('Treats')
     await user.click(importButton())
     await waitFor(() => expect(posted).toHaveLength(1))
@@ -570,7 +570,7 @@ describe('editing a row', () => {
       await closed()
     }
     // the account's currency, and one existing account where a new one would have been
-    expect(rowOf('Coffee')).toHaveTextContent(/Euro Stash.*−5\.50 €/)
+    expect(rowOf('Coffee')).toHaveTextContent(/Euro Stash.*−€5\.50/)
     const tile = screen.getByText('Accounts', { selector: 'div' }).parentElement as HTMLElement
     expect(within(tile).getByText('1')).toBeInTheDocument()
     expect(within(tile).getByText('all existing')).toBeInTheDocument()
@@ -777,7 +777,7 @@ it('an Econumo export asks the AI nothing and goes to the Check step', async () 
   expect(screen.queryByText('Accounts in your file')).not.toBeInTheDocument()
   expect(within(rowOf('Lunch')).getByTitle('Mar 4, 2026 14:05:09')).toHaveTextContent('Mar 4')
   expect(rowOf('Lunch')).toHaveTextContent('Wallet · Cafe · Food')
-  expect(within(rowOf('Lunch')).getByText(/^−4\.50/)).toBeInTheDocument()
+  expect(within(rowOf('Lunch')).getByText(/^−€4\.50/)).toBeInTheDocument()
   expect(asked).not.toHaveBeenCalled()
 })
 

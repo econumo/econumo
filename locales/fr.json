@@ -1226,7 +1226,7 @@
       }
     },
     "queue": {
-      "card_amount": "Montant de la carte : {amount} {currency}",
+      "card_amount": "Montant de la carte : {amount}",
       "reason": {
         "unmapped": "Carte non associée",
         "account_deleted": "Compte supprimé",
@@ -2656,7 +2656,7 @@
           "create_currency": "Créer une devise",
           "my_currencies": "Mes devises",
           "global_currencies": "Devises Econumo",
-          "rate_caption": "1 {base} = {rate} {code}",
+          "rate_caption": "{base} = {rate}",
           "locked_base": "La devise de base est toujours activée",
           "locked_profile": "La devise de votre profil est toujours activée",
           "disable_currency": "Désactiver",

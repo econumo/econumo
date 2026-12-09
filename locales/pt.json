@@ -1226,7 +1226,7 @@
       }
     },
     "queue": {
-      "card_amount": "Valor do cartão: {amount} {currency}",
+      "card_amount": "Valor do cartão: {amount}",
       "reason": {
         "unmapped": "Cartão sem associação",
         "account_deleted": "Conta eliminada",
@@ -2656,7 +2656,7 @@
           "create_currency": "Criar moeda",
           "my_currencies": "As minhas moedas",
           "global_currencies": "Moedas do Econumo",
-          "rate_caption": "1 {base} = {rate} {code}",
+          "rate_caption": "{base} = {rate}",
           "locked_base": "A moeda base está sempre ativada",
           "locked_profile": "A moeda do seu perfil está sempre ativada",
           "disable_currency": "Desativar",
