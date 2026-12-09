@@ -1207,6 +1207,8 @@
       "rows_header": "Transactions",
       "rows_empty": "This run touched no transactions.",
       "failed_no_reason": "The sync did not finish.",
+      "failed_unreachable": "{name} could not be reached during this sync.",
+      "failed_rejected": "{name} rejected the saved connection during this sync.",
       "status": {
         "running": "Running",
         "completed": "Completed",

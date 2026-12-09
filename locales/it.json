@@ -1207,6 +1207,8 @@
       "rows_header": "Transazioni",
       "rows_empty": "Questa importazione non ha interessato alcuna transazione.",
       "failed_no_reason": "La sincronizzazione non è stata completata.",
+      "failed_unreachable": "{name} non era raggiungibile durante questa sincronizzazione.",
+      "failed_rejected": "{name} ha rifiutato la connessione salvata durante questa sincronizzazione.",
       "status": {
         "running": "In corso",
         "completed": "Completato",

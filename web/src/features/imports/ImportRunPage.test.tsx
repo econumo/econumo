@@ -286,23 +286,36 @@ describe('a failed run', () => {
   const failed = { status: 'failed', importedCount: 0, queuedCount: 0, failedCount: 0 }
   const unreachable = { externalAccountId: '', message: 'The provider could not be reached', code: 'import.provider_unavailable' }
 
-  it('shows its reason, naming the source, in the history and on its page', async () => {
+  it('shows its reason, naming the source, in the history and on its page, as past of this sync', async () => {
     renderAt('/settings/bridges/monobank/history', { runProvider: 'bridge:monobank', bridges: [monobank], item: { ...failed, errors: [unreachable] } })
-    expect(await screen.findByText('Monobank could not be reached. Try again in a few minutes.')).toBeInTheDocument()
+    expect(await screen.findByText('Monobank could not be reached during this sync.')).toBeInTheDocument()
     expect(screen.queryByText('The provider could not be reached')).toBeNull()
+    expect(screen.queryByText(/Try again in a few minutes/)).toBeNull()
     cleanup()
     renderAt('/settings/bridges/monobank/history/r1', { runProvider: 'bridge:monobank', bridges: [monobank], item: { ...failed, errors: [unreachable] }, links: [] })
-    expect(await screen.findByText('Monobank could not be reached. Try again in a few minutes.')).toBeInTheDocument()
+    expect(await screen.findByText('Monobank could not be reached during this sync.')).toBeInTheDocument()
+    expect(screen.queryByText('This run touched no transactions.')).toBeNull()
   })
 
-  it('a credential no longer valid asks for a reconnect', async () => {
-    renderAt('/settings/simplefin/history', { item: { ...failed, errors: [{ externalAccountId: '', message: 'The saved connection is not valid', code: 'import.access_url_invalid' }] } })
-    expect(await screen.findByText('The saved SimpleFIN connection is not valid. Reconnect SimpleFIN with a new setup token.')).toBeInTheDocument()
+  it('a rejected credential says so for that sync, without asking for a reconnect', async () => {
+    const rejected = { externalAccountId: '', message: 'The saved connection is not valid', code: 'import.access_url_invalid' }
+    renderAt('/settings/simplefin/history', { item: { ...failed, errors: [rejected] } })
+    expect(await screen.findByText('SimpleFIN rejected the saved connection during this sync.')).toBeInTheDocument()
+    expect(screen.queryByText(/Reconnect SimpleFIN/)).toBeNull()
+    cleanup()
+    renderAt('/settings/simplefin/history/r1', { item: { ...failed, errors: [rejected] }, links: [] })
+    expect(await screen.findByText('SimpleFIN rejected the saved connection during this sync.')).toBeInTheDocument()
+    expect(screen.queryByText('This run touched no transactions.')).toBeNull()
   })
 
   it('with no reason kept it still says the sync did not finish', async () => {
     renderAt('/settings/simplefin/history/r1', { item: { ...failed, errors: [] }, links: [] })
     expect(await screen.findByText('Failed')).toBeInTheDocument()
     expect(screen.getByText('The sync did not finish.')).toBeInTheDocument()
+  })
+
+  it('a completed run with no rows still says it touched none', async () => {
+    renderAt('/settings/simplefin/history/r1', { item: { status: 'completed', errors: [] }, links: [] })
+    expect(await screen.findByText('This run touched no transactions.')).toBeInTheDocument()
   })
 })

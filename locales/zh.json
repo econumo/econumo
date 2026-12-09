@@ -1207,6 +1207,8 @@
       "rows_header": "交易",
       "rows_empty": "此次导入未涉及任何交易。",
       "failed_no_reason": "同步未完成。",
+      "failed_unreachable": "本次同步期间无法连接到 {name}。",
+      "failed_rejected": "本次同步期间，{name} 拒绝了已保存的连接。",
       "status": {
         "running": "进行中",
         "completed": "已完成",

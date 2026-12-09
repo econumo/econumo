@@ -1207,6 +1207,8 @@
       "rows_header": "Transactions",
       "rows_empty": "Cet import n'a touché aucune transaction.",
       "failed_no_reason": "La synchronisation n'a pas abouti.",
+      "failed_unreachable": "{name} était injoignable pendant cette synchronisation.",
+      "failed_rejected": "{name} a refusé la connexion enregistrée pendant cette synchronisation.",
       "status": {
         "running": "En cours",
         "completed": "Terminé",

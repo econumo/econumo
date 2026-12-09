@@ -1989,14 +1989,18 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
       the run shows "Completed with errors", the failing account's error is
       listed under the run summary, other accounts' rows still import.
 - [ ] Bridge unreachable: "Sync now" toasts the server's "try again in a few
-      minutes" message, the run list shows a Failed run with "SimpleFIN could not be
-      reached. Try again in a few minutes." under it (also on its run page and in the
-      Inbox's Sync problems row, in the app's language), and the failed state stays on the
-      page until the next successful sync.
+      minutes" message; the last-run card on the page and the Inbox's Sync problems row
+      read "SimpleFIN could not be reached. Try again in a few minutes." (in the app's
+      language), and the failed state stays on the page until the next successful sync.
+      In Import history and on the run's page the Failed run reads "SimpleFIN could not be
+      reached during this sync." (no "try again"), with no "This run touched no
+      transactions." under it.
 - [ ] Access URL revoked in the bridge (or the connection deleted there): "Sync
       now" toasts the "access URL is no longer valid, reconnect" message rather
-      than the unreachable one, so the user reconnects instead of retrying. The Failed
-      run and the Inbox's Sync problems row keep that reconnect message.
+      than the unreachable one, so the user reconnects instead of retrying. The last-run
+      card and the Inbox's Sync problems row keep that reconnect message; in Import history
+      and on the run's page the Failed run reads "SimpleFIN rejected the saved connection
+      during this sync." (no "Reconnect").
 - [ ] A run where some bridge rows cannot be parsed reports "Completed with
       errors" with a non-zero failed count and no success toast (never a clean
       "Completed"); the rows are listed in the Inbox's Failed imports section.
@@ -2238,9 +2242,11 @@ Run the section once with SimpleFIN on; run the items marked **(SimpleFIN off)**
       "Example sync failed" with the time and "Example could not be reached. Try again in a
       few minutes." under Sync problems and in the badge, in the app's language; tapping it
       opens `/settings/bridges/example`. The failed run in Example's Import history and on
-      its run page shows the same reason. After Example's token changes, the reason reads
-      "The saved Example connection is not valid. Reconnect Example with a new setup
-      token." A successful sync clears it. A failed run that kept no reason (one from an
+      its run page reads "Example could not be reached during this sync." After Example's
+      token changes, the Inbox reason reads "The saved Example connection is not valid.
+      Reconnect Example with a new setup token." and the failed run "Example rejected the
+      saved connection during this sync."; under a later successful run the history never
+      asks to reconnect. A successful sync clears the Inbox row. A failed run that kept no reason (one from an
       older version) reads "The sync did not finish."
 - [ ] Queue wording 📱: with "Savings" left unmapped, a sync queues its rows under the
       Inbox's To review section under a group headed "<account> · Example", each reading

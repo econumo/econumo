@@ -1207,6 +1207,8 @@
       "rows_header": "Transacties",
       "rows_empty": "Deze import raakte geen transacties.",
       "failed_no_reason": "De synchronisatie is niet voltooid.",
+      "failed_unreachable": "{name} was tijdens deze synchronisatie niet bereikbaar.",
+      "failed_rejected": "{name} heeft de opgeslagen verbinding tijdens deze synchronisatie geweigerd.",
       "status": {
         "running": "Bezig",
         "completed": "Voltooid",

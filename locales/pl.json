@@ -1207,6 +1207,8 @@
       "rows_header": "Transakcje",
       "rows_empty": "Ten import nie dotyczył żadnych transakcji.",
       "failed_no_reason": "Synchronizacja nie została ukończona.",
+      "failed_unreachable": "Podczas tej synchronizacji nie udało się połączyć z {name}.",
+      "failed_rejected": "Podczas tej synchronizacji zapisane połączenie z {name} zostało odrzucone.",
       "status": {
         "running": "W toku",
         "completed": "Zakończono",

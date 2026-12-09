@@ -28,6 +28,9 @@ export function ImportRunPage({ descriptor, notice }: { descriptor: PullProvider
   const { data: sources = [] } = useImportSources()
   const source = sources.find((s) => s.id === detail.data?.item.sourceId)
   const [deleted, setDeleted] = useState<ImportRunLinkDto | null>(null)
+  // a failed run's summary already says why it stopped; "touched no transactions" would read as
+  // if it had finished
+  const failedWithoutRows = detail.data?.item.status === 'failed' && detail.data.links.length === 0
   // A bridge account id ("ACT-…") means nothing to the user; the source's
   // cards carry the bank's own name for it.
   const accountName = (externalAccountId: string) =>
@@ -60,9 +63,9 @@ export function ImportRunPage({ descriptor, notice }: { descriptor: PullProvider
           {detail.data && detail.data.item.provider !== descriptor.provider ? <RunElsewhere run={detail.data.item} /> : null}
           {detail.data && detail.data.item.provider === descriptor.provider ? (
             <>
-              <ImportRunSummary run={detail.data.item} sourceName={descriptor.name} accountName={accountName} />
-              <p className="px-1 pt-2 text-xs uppercase text-muted-foreground">{t('imports.runs.rows_header')}</p>
-              {detail.data.links.length === 0 ? (
+              <ImportRunSummary run={detail.data.item} sourceName={descriptor.name} accountName={accountName} past />
+              {failedWithoutRows ? null : <p className="px-1 pt-2 text-xs uppercase text-muted-foreground">{t('imports.runs.rows_header')}</p>}
+              {failedWithoutRows ? null : detail.data.links.length === 0 ? (
                 <p className="rounded-lg bg-econumo-card px-4 py-3.5 text-sm text-muted-foreground">{t('imports.runs.rows_empty')}</p>
               ) : detail.data.links.map((link) => {
                 const status = rowStatus(link)

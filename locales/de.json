@@ -1207,6 +1207,8 @@
       "rows_header": "Transaktionen",
       "rows_empty": "Dieser Lauf betraf keine Transaktionen.",
       "failed_no_reason": "Die Synchronisierung wurde nicht abgeschlossen.",
+      "failed_unreachable": "{name} war während dieser Synchronisierung nicht erreichbar.",
+      "failed_rejected": "{name} hat die gespeicherte Verbindung während dieser Synchronisierung abgelehnt.",
       "status": {
         "running": "Läuft",
         "completed": "Abgeschlossen",
