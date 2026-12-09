@@ -288,6 +288,16 @@
       "checking": "活期账户",
       "savings": "储蓄账户",
       "credit_card": "信用卡"
+    },
+    "credit": {
+      "left": "剩余 {amount}",
+      "over_limit": "超出额度 {amount}",
+      "left_of": "剩余 {amount}，额度 {limit}",
+      "over_the_limit": "超出 {limit} 额度 {amount}",
+      "over_the_overdraft": "超出 {limit} 透支额度 {amount}",
+      "overdraft": "透支额度 {amount}",
+      "limit_short": "额度 {amount}",
+      "overdraft_short": "透支额度 {amount}"
     }
   },
   "settings": {
@@ -3328,7 +3338,7 @@
     "data_deleted": {
       "subject": "您的 Econumo 账户已被删除",
       "heading": "您的 Econumo 账户已被删除",
-      "body": "您的 Econumo 账户已删除。",
+      "body": "您的 Econumo 账户已删除。\n\n希望以后还能再见到您。您可以访问 Econumo 项目网站或 GitHub 仓库：",
       "note": "此操作无法撤销。您无需进行任何操作。"
     }
   },

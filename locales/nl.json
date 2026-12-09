@@ -288,6 +288,16 @@
       "checking": "Betaalrekening",
       "savings": "Spaarrekening",
       "credit_card": "Creditcard"
+    },
+    "credit": {
+      "left": "{amount} over",
+      "over_limit": "{amount} boven de limiet",
+      "left_of": "{amount} over van {limit}",
+      "over_the_limit": "{amount} boven de limiet van {limit}",
+      "over_the_overdraft": "{amount} boven de debetlimiet van {limit}",
+      "overdraft": "Debetlimiet {amount}",
+      "limit_short": "limiet {amount}",
+      "overdraft_short": "debetlimiet {amount}"
     }
   },
   "settings": {
@@ -3328,7 +3338,7 @@
     "data_deleted": {
       "subject": "Uw Econumo-account is verwijderd",
       "heading": "Uw Econumo-account is verwijderd",
-      "body": "Uw Econumo-account is verwijderd.",
+      "body": "Uw Econumo-account is verwijderd.\n\nWe hopen u terug te zien. Hier vindt u de website van Econumo en onze GitHub-repository:",
       "note": "Dit kan niet ongedaan worden gemaakt. U hoeft niets te doen."
     }
   },
