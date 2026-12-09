@@ -1138,7 +1138,7 @@
         "token_help": "{bridge} → Nuova connessione → copia il token di configurazione. Un token può essere usato una sola volta.",
         "token_help_bridge": "Incolla il token impostato per {name}. Se lo gestisce un'altra persona, chiedile il token.",
         "forgot_passphrase": "Ho dimenticato la passphrase, impostane una nuova",
-        "forgot_passphrase_note": "Ogni connessione bancaria dovrà essere ricollegata.",
+        "forgot_passphrase_note": "Così imposti una nuova passphrase per tutte le tue connessioni bancarie. Le altre dovranno essere ricollegate.",
         "passphrase_new": "Passphrase",
         "passphrase_existing": "La tua passphrase",
         "passphrase_confirm": "Ripeti la passphrase",

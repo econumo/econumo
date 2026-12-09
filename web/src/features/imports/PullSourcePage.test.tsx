@@ -868,7 +868,7 @@ describe('key and credential safety', () => {
   it('the forgot-passphrase choice can be undone, and warns and renames the button only while ticked', async () => {
     const serverKey = await serverKeyFromAnotherDevice('pw')
     renderPage({ importSources: [], importCredentialKey: { ...serverKey, updatedAt: '2026-09-07 10:00:00' } })
-    const note = 'Every bank connection will need to be connected again.'
+    const note = 'This sets a new passphrase for all your bank connections. The others will need to be connected again.'
     const checkbox = await screen.findByRole('checkbox', { name: 'I forgot my passphrase, set a new one' })
     const unticked = () => {
       expect(checkbox).not.toBeChecked()

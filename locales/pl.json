@@ -1138,7 +1138,7 @@
         "token_help": "{bridge} → Nowe połączenie → skopiuj token konfiguracyjny. Token można wykorzystać tylko raz.",
         "token_help_bridge": "Wklej token ustawiony dla {name}. Jeśli zarządza nim ktoś inny, poproś tę osobę o token.",
         "forgot_passphrase": "Nie pamiętam hasła, ustaw nowe",
-        "forgot_passphrase_note": "Każde połączenie z bankiem trzeba będzie nawiązać ponownie.",
+        "forgot_passphrase_note": "Spowoduje to ustawienie nowego hasła dla wszystkich Twoich połączeń z bankami. Pozostałe trzeba będzie połączyć ponownie.",
         "passphrase_new": "Hasło",
         "passphrase_existing": "Twoje hasło",
         "passphrase_confirm": "Powtórz hasło",

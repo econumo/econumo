@@ -1916,8 +1916,8 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
 - [ ] "Reconnect"
       from the unlock prompt with "I forgot my passphrase" ticked accepts a new
       setup token + new passphrase and replaces the connection (account mappings
-      kept). Only while it is ticked the form reads "Every bank connection will need to be
-      connected again." under the checkbox, asks for a new passphrase twice and the button
+      kept). Only while it is ticked the form reads "This sets a new passphrase for all your
+      bank connections. The others will need to be connected again." under the checkbox, asks for a new passphrase twice and the button
       reads "Set new passphrase and connect". Unticking it brings back the single "Your
       passphrase" field (emptied) and the "Connect"/"Reconnect" button; after a failed key
       save, unticking and entering the old passphrase connects without sending a new key. 📱
@@ -2202,8 +2202,8 @@ Run the section once with SimpleFIN on; run the items marked **(SimpleFIN off)**
       locked, the form asks "Your passphrase" plus the token; a wrong passphrase reads
       "Wrong passphrase." and the token is not spent (the same token works next).
 - [ ] Forgot passphrase 📱: on a locked device the connect form offers "I forgot my
-      passphrase, set a new one"; "Every bank connection will need to be connected again."
-      shows under it only while it is ticked, the button then reads "Set new passphrase and
+      passphrase, set a new one"; "This sets a new passphrase for all your bank connections.
+      The others will need to be connected again." shows under it only while it is ticked, the button then reads "Set new passphrase and
       connect", and unticking undoes both. Ticking it and connecting with a new passphrase works; afterwards
       every other connection made under the old passphrase (the other bridge, SimpleFIN)
       shows its reconnect form, which also offers "Disconnect <name>".

@@ -1138,7 +1138,7 @@
         "token_help": "{bridge} → 新建连接 → 复制设置令牌。令牌只能使用一次。",
         "token_help_bridge": "粘贴为 {name} 设置的令牌。如果由他人运行，请向对方索取令牌。",
         "forgot_passphrase": "我忘记了密码，设置新密码",
-        "forgot_passphrase_note": "所有银行连接都需要重新连接。",
+        "forgot_passphrase_note": "这将为您的所有银行连接设置新密码。其他连接需要重新连接。",
         "passphrase_new": "密码",
         "passphrase_existing": "您的密码",
         "passphrase_confirm": "重复密码",
