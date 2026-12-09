@@ -1144,6 +1144,7 @@
         "passphrase_help": "Pelo menos 8 caracteres. Não recuperável: ninguém, nem nós, a pode restaurar.",
         "submit": "Ligar",
         "submit_reconnect": "Ligar novamente",
+        "submit_reset": "Definir uma nova frase-passe e ligar",
         "errors": {
           "token_required": "Cole primeiro o token de configuração.",
           "passphrase_short": "A frase-passe deve ter pelo menos 8 caracteres.",

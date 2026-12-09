@@ -1144,6 +1144,7 @@
         "passphrase_help": "Mindestens 8 Zeichen. Nicht wiederherstellbar: Niemand, auch wir nicht, kann sie wiederherstellen.",
         "submit": "Verbinden",
         "submit_reconnect": "Erneut verbinden",
+        "submit_reset": "Neue Passphrase festlegen und verbinden",
         "errors": {
           "token_required": "Fügen Sie zuerst das Setup-Token ein.",
           "passphrase_short": "Die Passphrase muss mindestens 8 Zeichen lang sein.",

@@ -1144,6 +1144,7 @@
         "passphrase_help": "Au moins 8 caractères. Non récupérable : personne, pas même nous, ne peut la restaurer.",
         "submit": "Connecter",
         "submit_reconnect": "Se reconnecter",
+        "submit_reset": "Définir une nouvelle phrase secrète et connecter",
         "errors": {
           "token_required": "Collez d’abord le jeton de configuration.",
           "passphrase_short": "La phrase secrète doit comporter au moins 8 caractères.",

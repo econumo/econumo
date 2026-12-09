@@ -1144,6 +1144,7 @@
         "passphrase_help": "Almeno 8 caratteri. Non recuperabile: nessuno, nemmeno noi, può ripristinarla.",
         "submit": "Connetti",
         "submit_reconnect": "Riconnetti",
+        "submit_reset": "Imposta una nuova passphrase e connetti",
         "errors": {
           "token_required": "Incolla prima il token di configurazione.",
           "passphrase_short": "La passphrase deve contenere almeno 8 caratteri.",

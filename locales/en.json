@@ -1144,6 +1144,7 @@
         "passphrase_help": "At least 8 characters. Not recoverable: nobody, including us, can restore it.",
         "submit": "Connect",
         "submit_reconnect": "Reconnect",
+        "submit_reset": "Set new passphrase and connect",
         "errors": {
           "token_required": "Paste the setup token first.",
           "passphrase_short": "The passphrase must be at least 8 characters.",

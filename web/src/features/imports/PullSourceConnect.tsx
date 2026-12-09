@@ -66,6 +66,17 @@ export function PullSourceConnect({ descriptor, keyState, onConnected, onCancel,
   const needsNewKey = !keySaved && (keyState.status === 'none' || (locked && resetKey))
   const needsPassphrase = needsNewKey || locked
 
+  // The field switches between the old passphrase and a new one, so what was typed goes, and
+  // so does a key prepared from it; a claimed access URL stays with its token.
+  const toggleReset = (on: boolean) => {
+    setResetKey(on)
+    setPassphrase('')
+    setConfirm('')
+    setError(null)
+    attempt.current.prepared = null
+    attempt.current.passphrase = null
+  }
+
   const submit = async () => {
     setError(null)
     if (!setupToken.trim()) {
@@ -151,13 +162,11 @@ export function PullSourceConnect({ descriptor, keyState, onConnected, onCancel,
       </div>
       {locked ? (
         <div className="flex flex-col gap-1">
-          {!resetKey ? (
-            <label className="flex items-center gap-2">
-              <Checkbox checked={resetKey} disabled={busy} onCheckedChange={(v) => setResetKey(v === true)} />
-              {t('imports.simplefin.connect.forgot_passphrase')}
-            </label>
-          ) : null}
-          <p className="text-xs text-muted-foreground">{t('imports.simplefin.connect.forgot_passphrase_note')}</p>
+          <label className="flex items-center gap-2">
+            <Checkbox checked={resetKey} disabled={busy} onCheckedChange={(v) => toggleReset(v === true)} />
+            {t('imports.simplefin.connect.forgot_passphrase')}
+          </label>
+          {resetKey ? <p className="text-xs text-muted-foreground">{t('imports.simplefin.connect.forgot_passphrase_note')}</p> : null}
         </div>
       ) : null}
       {needsPassphrase ? (
@@ -193,7 +202,7 @@ export function PullSourceConnect({ descriptor, keyState, onConnected, onCancel,
       {error ? <p role="alert" className="text-destructive">{error}</p> : null}
       <div className="flex flex-col gap-2 sm:flex-row-reverse sm:justify-start">
         <Button type="submit" className="h-11 sm:min-w-40" disabled={busy || !online}>
-          {t(reconnect ? 'imports.simplefin.connect.submit_reconnect' : 'imports.simplefin.connect.submit')}
+          {t(locked && resetKey ? 'imports.simplefin.connect.submit_reset' : reconnect ? 'imports.simplefin.connect.submit_reconnect' : 'imports.simplefin.connect.submit')}
         </Button>
         {onCancel ? <Button type="button" variant="secondary" className="h-11" disabled={busy} onClick={onCancel}>{t('common.button.cancel.label')}</Button> : null}
       </div>

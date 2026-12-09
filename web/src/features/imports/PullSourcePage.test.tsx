@@ -642,7 +642,7 @@ describe('key and credential safety', () => {
     await user.type(screen.getByLabelText('Setup token'), 'tok-1')
     await user.type(screen.getByLabelText('Passphrase'), 'correct horse')
     await user.type(screen.getByLabelText('Repeat passphrase'), 'correct horse')
-    await user.click(screen.getByRole('button', { name: 'Connect' }))
+    await user.click(screen.getByRole('button', { name: 'Set new passphrase and connect' }))
     expect(await screen.findByRole('alert', {}, { timeout: 15_000 })).toHaveTextContent('Setup token rejected')
     expect(keySaves).toBe(0)
     expect((await loadStoredKey())?.tag).toBe(old.wrappedDataKey)
@@ -864,17 +864,68 @@ describe('key and credential safety', () => {
     expect(screen.getByText('New Checking')).toBeInTheDocument()
   }, 20_000)
 
-  it('the forgot-passphrase choice says every bank connection must be connected again', async () => {
+  it('the forgot-passphrase choice can be undone, and warns and renames the button only while ticked', async () => {
     const serverKey = await serverKeyFromAnotherDevice('pw')
     renderPage({ importSources: [], importCredentialKey: { ...serverKey, updatedAt: '2026-09-07 10:00:00' } })
     const note = 'Every bank connection will need to be connected again.'
     const checkbox = await screen.findByRole('checkbox', { name: 'I forgot my passphrase, set a new one' })
+    const unticked = () => {
+      expect(checkbox).not.toBeChecked()
+      expect(screen.queryByText(note)).toBeNull()
+      expect(screen.getByLabelText('Your passphrase')).toBeInTheDocument()
+      expect(screen.queryByLabelText('Repeat passphrase')).toBeNull()
+      expect(screen.getByRole('button', { name: 'Connect' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Set new passphrase and connect' })).toBeNull()
+    }
+    unticked()
+    const user = userEvent.setup()
+    await user.click(checkbox)
+    expect(screen.getByRole('checkbox', { name: 'I forgot my passphrase, set a new one' })).toBeChecked()
     expect(screen.getByText(note)).toBeInTheDocument()
-    await userEvent.setup().click(checkbox)
-    expect(screen.queryByRole('checkbox')).toBeNull()
-    expect(screen.getByText(note)).toBeInTheDocument()
+    expect(screen.getByLabelText('Passphrase')).toBeInTheDocument()
     expect(screen.getByLabelText('Repeat passphrase')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Set new passphrase and connect' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Connect' })).toBeNull()
+    await user.click(checkbox)
+    unticked()
   })
+
+  it('unticking after a failed key save unlocks with the old passphrase and sends no new key', async () => {
+    const serverKey = await serverKeyFromAnotherDevice('existing pw')
+    const keys: unknown[] = []
+    let claims = 0
+    renderPage({ importSources: [], importCredentialKey: { ...serverKey, updatedAt: '2026-09-07 10:00:00' } }, simplefinDescriptor, [
+      http.post('*/api/v1/import/set-credential-key', async ({ request }) => {
+        keys.push(await request.json())
+        return refused('Key save failed')
+      }),
+      http.post('*/api/v1/import/claim-setup-token', () => {
+        claims += 1
+        return ok({ accessUrl: ACCESS_URL })
+      }),
+      http.post('*/api/v1/import/create-source', async ({ request }) =>
+        ok({ item: source({ credentialCiphertext: ((await request.json()) as { credentialCiphertext: string }).credentialCiphertext }) })),
+      http.post('*/api/v1/import/list-external-accounts', () => ok({ items: [] })),
+    ])
+    const user = userEvent.setup()
+    const checkbox = await screen.findByRole('checkbox', { name: 'I forgot my passphrase, set a new one' })
+    await user.click(checkbox)
+    await user.type(screen.getByLabelText('Setup token'), 'tok-1')
+    await user.type(screen.getByLabelText('Passphrase'), 'correct horse')
+    await user.type(screen.getByLabelText('Repeat passphrase'), 'correct horse')
+    await user.click(screen.getByRole('button', { name: 'Set new passphrase and connect' }))
+    expect(await screen.findByRole('alert', {}, { timeout: 15_000 })).toHaveTextContent('Key save failed')
+    expect(keys).toHaveLength(1)
+    await user.click(checkbox)
+    // the new passphrase typed for the reset is not offered as the old one
+    expect(screen.getByLabelText('Your passphrase')).toHaveValue('')
+    await user.type(screen.getByLabelText('Your passphrase'), 'existing pw')
+    await user.click(screen.getByRole('button', { name: 'Connect' }))
+    expect(await screen.findByRole('button', { name: 'Sync now' }, { timeout: 15_000 })).toBeInTheDocument()
+    expect(keys).toHaveLength(1)
+    expect(claims).toBe(1)
+    expect((await loadStoredKey())?.tag).toBe(serverKey.wrappedDataKey)
+  }, 30_000)
 })
 
 describe('a source whose key is gone', () => {

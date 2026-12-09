@@ -1144,6 +1144,7 @@
         "passphrase_help": "至少 8 个字符。无法找回：包括我们在内，没有人能够找回它。",
         "submit": "连接",
         "submit_reconnect": "重新连接",
+        "submit_reset": "设置新密码并连接",
         "errors": {
           "token_required": "请先粘贴设置令牌。",
           "passphrase_short": "密码必须至少 8 个字符。",

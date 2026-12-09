@@ -1144,6 +1144,7 @@
         "passphrase_help": "Co najmniej 8 znaków. Nie można go odzyskać: nikt, łącznie z nami, nie może go przywrócić.",
         "submit": "Połącz",
         "submit_reconnect": "Połącz ponownie",
+        "submit_reset": "Ustaw nowe hasło i połącz",
         "errors": {
           "token_required": "Najpierw wklej token konfiguracyjny.",
           "passphrase_short": "Hasło musi mieć co najmniej 8 znaków.",

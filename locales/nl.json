@@ -1144,6 +1144,7 @@
         "passphrase_help": "Minstens 8 tekens. Niet herstelbaar: niemand, ook wij niet, kan deze terughalen.",
         "submit": "Verbinden",
         "submit_reconnect": "Opnieuw verbinden",
+        "submit_reset": "Nieuwe wachtwoordzin instellen en verbinden",
         "errors": {
           "token_required": "Plak eerst het installatietoken.",
           "passphrase_short": "De wachtwoordzin moet minstens 8 tekens lang zijn.",
