@@ -173,6 +173,7 @@ export function DebtBalanceTab({ details, amount, lang, readOnly = false }: { de
                     label={t('debts.balance.form.balance')}
                     value={balance}
                     symbol={currency?.symbol ?? ''}
+                    code={currency?.code}
                     error={errors.balance}
                     cardClassName={raisedField}
                     echo={amountEcho(balance, currency, recipe)}

@@ -1,5 +1,5 @@
 import { EN_US_RECIPE, type NumberRecipe } from './recipe'
-import { parseAmountInput } from './parseAmountInput'
+import { currencyLabels, parseAmountInput } from './parseAmountInput'
 
 const DE: NumberRecipe = { locale: 'de-DE', decimal: ',', group: '.', groupSizes: [3], minGrouping: 1, symbol: 'after', space: true }
 const RU: NumberRecipe = { locale: 'ru-RU', decimal: ',', group: ' ', groupSizes: [3], minGrouping: 2, symbol: 'after', space: true }
@@ -66,4 +66,10 @@ describe('parseAmountInput', () => {
     expect(parseAmountInput('=2+3', DE)).toEqual({ kind: 'invalid' })
     expect(parseAmountInput('-5', EN_US_RECIPE, { allowFormula: true })).toEqual({ kind: 'amount', value: '-5' })
   })
+})
+
+it('a currency offers the label the app shows beside its raw symbol and code', () => {
+  expect(currencyLabels({ symbol: '\u200e₪', code: 'ILS' })).toEqual(['₪', '\u200e₪', 'ILS'])
+  expect(currencyLabels({ symbol: '', code: 'XYZ' })).toEqual(['XYZ'])
+  expect(currencyLabels(undefined)).toEqual([])
 })

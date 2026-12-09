@@ -14,7 +14,7 @@ import { CoinLoader } from '@/components/CoinLoader'
 import { OfflineUnavailable } from '@/components/OfflineUnavailable'
 import { useUnavailableOffline } from '@/lib/offlineQuery'
 import { cmp, isZero } from '@/lib/decimal'
-import { moneyFormat, normalizeNumber } from '@/lib/money'
+import { editable, moneyFormat, normalizeNumber } from '@/lib/money'
 import type {
   BudgetDto,
   BudgetFolderSide,
@@ -1505,8 +1505,9 @@ export function PlanSheet({ budget, currencies, userId, editMode, onOpenSettings
     if (text === null) {
       return
     }
-    e.clipboardData.setData('text/plain', text)
-    e.clipboardData.setData(AMOUNT_MIME, text)
+    const value = text === '' ? '' : editable(text)
+    e.clipboardData.setData('text/plain', value)
+    e.clipboardData.setData(AMOUNT_MIME, value)
     e.preventDefault()
   }
 

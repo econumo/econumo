@@ -10,6 +10,7 @@ import type { DebtSchedule } from '@/api/dto/debt'
 import { TransactionDatePicker } from '@/features/transactions/TransactionDatePicker'
 import { useNumberRecipe } from '@/features/numberFormat/useNumberFormat'
 import { pasteAmount } from '@/lib/numberFormat/pasteAmount'
+import { currencyLabels } from '@/lib/numberFormat/parseAmountInput'
 import { SCHEDULE_ORDER } from './useDebtForm'
 
 export type FieldErrors = Record<string, string | undefined>
@@ -17,7 +18,7 @@ export type FieldErrors = Record<string, string | undefined>
 const amountInputClass = `${cardFieldControlClass} text-base`
 
 /** a plain amount: the decimal keyboard on phones, no calculator */
-function AmountInput({ id, value, symbol, onChange }: { id: string; value: string; symbol: string; onChange: (value: string) => void }) {
+function AmountInput({ id, value, symbol, code, onChange }: { id: string; value: string; symbol: string; code?: string; onChange: (value: string) => void }) {
   const recipe = useNumberRecipe()
   return (
     <Input
@@ -27,7 +28,7 @@ function AmountInput({ id, value, symbol, onChange }: { id: string; value: strin
       autoComplete="off"
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      onPaste={(e) => pasteAmount(e, recipe, { labels: [symbol].filter(Boolean) }, onChange)}
+      onPaste={(e) => pasteAmount(e, recipe, { labels: currencyLabels({ symbol, code }) }, onChange)}
     />
   )
 }
@@ -38,6 +39,7 @@ export function AmountField({
   hint,
   value,
   symbol,
+  code,
   error,
   echo,
   onChange,
@@ -49,6 +51,8 @@ export function AmountField({
   hint?: string
   value: string
   symbol: string
+  /** the currency code, which pasted text may carry instead of the symbol */
+  code?: string
   error?: string | null
   /** how the typed amount is read (`amountEcho`), shown while there is no error */
   echo?: string | null
@@ -61,7 +65,7 @@ export function AmountField({
       <CardField label={label} htmlFor={id} error={error} className={cardClassName}>
         <div className="flex items-baseline gap-2">
           <div className="min-w-0 flex-1">
-            <AmountInput id={id} value={value} symbol={symbol} onChange={onChange} />
+            <AmountInput id={id} value={value} symbol={symbol} code={code} onChange={onChange} />
           </div>
           <span className="text-sm text-muted-foreground">{symbol}</span>
         </div>
@@ -83,6 +87,7 @@ export function PaymentField({
   label: amountLabel,
   value,
   symbol,
+  code,
   schedule,
   error,
   echo,
@@ -94,6 +99,8 @@ export function PaymentField({
   label?: string
   value: string
   symbol: string
+  /** the currency code, which pasted text may carry instead of the symbol */
+  code?: string
   schedule: DebtSchedule
   error?: string | null
   /** how the typed amount is read (`amountEcho`), shown while there is no error */
@@ -113,7 +120,7 @@ export function PaymentField({
           </Label>
           <div className="flex items-baseline gap-2">
             <div className="min-w-0 flex-1">
-              <AmountInput id={id} value={value} symbol={symbol} onChange={onChange} />
+              <AmountInput id={id} value={value} symbol={symbol} code={code} onChange={onChange} />
             </div>
             <span className="text-sm text-muted-foreground">{symbol}</span>
           </div>

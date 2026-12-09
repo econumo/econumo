@@ -1,4 +1,4 @@
-import type { NumberRecipe } from './recipe'
+import { currencyLabel, type NumberRecipe } from './recipe'
 
 export type ParsedAmountInput = { kind: 'empty' } | { kind: 'formula'; text: string } | { kind: 'amount'; value: string } | { kind: 'invalid' }
 
@@ -109,7 +109,9 @@ export function parseAmountInput(text: string, recipe: NumberRecipe, opts: Parse
   return value === null ? { kind: 'invalid' } : { kind: 'amount', value }
 }
 
-/** The labels a field with this currency may carry in pasted text. */
+/** The labels a field with this currency may carry in pasted text: what the app shows and the raw values. */
 export function currencyLabels(currency: { symbol?: string; code?: string } | null | undefined): string[] {
-  return currency ? [currency.symbol ?? '', currency.code ?? ''].map((s) => s.trim()).filter(Boolean) : []
+  if (!currency) return []
+  const all = [currencyLabel(currency.symbol, currency.code), currency.symbol ?? '', currency.code ?? ''].map((s) => s.trim())
+  return [...new Set(all.filter(Boolean))]
 }

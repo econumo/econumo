@@ -173,6 +173,7 @@ function DebtCreateForm({ params, onDone }: { params: OpenDebtParams; onDone: ()
             label={t('debts.form.amount.label')}
             value={form.amountBorrowed}
             symbol={currency?.symbol ?? ''}
+            code={currency?.code}
             schedule={form.schedule}
             error={errors.amountBorrowed ?? errors.schedule}
             echo={amountEcho(form.amountBorrowed, currency, recipe)}
@@ -190,6 +191,7 @@ function DebtCreateForm({ params, onDone }: { params: OpenDebtParams; onDone: ()
             id="debt-payment"
             value={form.payment}
             symbol={currency?.symbol ?? ''}
+            code={currency?.code}
             schedule={form.schedule}
             error={errors.payment ?? errors.schedule}
             echo={amountEcho(form.payment, currency, recipe)}

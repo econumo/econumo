@@ -32,10 +32,8 @@ export function pastedLimit(data: DataTransfer, recipe: NumberRecipe, labels: st
   const { text, raw } = clipboardAmountText(data)
   const parsed = parseAmountInput(text, recipe, { raw, allowFormula: true, labels })
   if (parsed.kind === 'empty') return null
-  if (parsed.kind === 'amount') return parsed.value
-  if (parsed.kind === 'formula') {
-    const result = limitAmountFromInput(parsed.text)
-    return result.ok ? result.amount : undefined
-  }
-  return undefined
+  if (parsed.kind === 'invalid') return undefined
+  // committed as typing the same text would be
+  const result = limitAmountFromInput(parsed.kind === 'amount' ? parsed.value : parsed.text)
+  return result.ok ? result.amount : undefined
 }

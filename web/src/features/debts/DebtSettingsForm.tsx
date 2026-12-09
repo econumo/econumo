@@ -138,6 +138,7 @@ export function DebtSettingsForm({ debt, onSaved, onDirtyChange, focusMissing = 
             label={t('debts.form.amount_borrowed.label')}
             value={form.amountBorrowed}
             symbol={symbol}
+            code={currency?.code}
             error={errors.amountBorrowed}
             echo={amountEcho(form.amountBorrowed, currency, recipe)}
             onChange={(amountBorrowed) => {
@@ -172,6 +173,7 @@ export function DebtSettingsForm({ debt, onSaved, onDirtyChange, focusMissing = 
           label={paymentNow !== undefined ? t('debts.form.payment.label_start') : undefined}
           value={form.payment}
           symbol={symbol}
+            code={currency?.code}
           schedule={form.schedule}
           error={errors.payment ?? errors.schedule}
           echo={amountEcho(form.payment, currency, recipe)}

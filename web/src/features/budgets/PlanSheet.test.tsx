@@ -2293,6 +2293,11 @@ describe('clipboard and keyboard fill', () => {
       fireEvent.paste(grid, { clipboardData: clipboard('−1.234,5 $') })
       await waitFor(() => expect(bodies).toHaveLength(2))
       expect(bodies[1]).toMatchObject({ amount: '-1234.5' })
+
+      // a paste commits what typing the same value would: nine decimals are cut to eight
+      fireEvent.paste(grid, { clipboardData: clipboard('0.123456789') })
+      await waitFor(() => expect(bodies).toHaveLength(3))
+      expect(bodies[2]).toMatchObject({ amount: '0.12345678' })
     })
 
     it('in the open cell editor: a marked paste commits, an unmarked ambiguous one and a short form commit nothing', async () => {
