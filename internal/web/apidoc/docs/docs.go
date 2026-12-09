@@ -7542,6 +7542,55 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/import/get-bridge-list": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Returns the import bridges the server is configured with (ECONUMO_IMPORT_BRIDGES), in the setting's order: each one's provider (\"bridge:\u003cid\u003e\") and display name. Bridge addresses are never returned. Empty when none is configured.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Import"
+                ],
+                "summary": "List the configured import bridges",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.GetImportBridgeListResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/import/get-credential-key": {
             "get": {
                 "security": [
@@ -19820,6 +19869,17 @@ const docTemplate = `{
                 }
             }
         },
+        "model.GetImportBridgeListResult": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.ImportBridgeResult"
+                    }
+                }
+            }
+        },
         "model.GetImportCredentialKeyResult": {
             "type": "object",
             "properties": {
@@ -20147,6 +20207,17 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "sourceId": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.ImportBridgeResult": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string"
+                },
+                "provider": {
                     "type": "string"
                 }
             }

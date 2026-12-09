@@ -534,6 +534,11 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 	if !cfg.AppleWalletDisabled {
 		importsSvc.EnableProvider(model.ImportProviderAppleWallet, "Apple Wallet", applewallet.Parser{})
 	}
+	bridgeList := make([]model.ImportBridgeResult, 0, len(cfg.ImportBridges))
+	for _, b := range cfg.ImportBridges {
+		bridgeList = append(bridgeList, model.ImportBridgeResult{Provider: b.Provider(), Name: b.Name})
+	}
+	importsSvc.SetBridgeList(bridgeList)
 	for _, p := range importPullProviders(cfg) {
 		importsSvc.EnableProvider(p.name, p.displayName, simplefin.Parser{})
 		client := seams.ImportProviders[p.name]

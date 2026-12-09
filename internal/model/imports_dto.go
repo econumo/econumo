@@ -247,6 +247,16 @@ type GetImportSourceListResult struct {
 	Items []ImportSourceResult `json:"items"`
 }
 
+// ImportBridgeResult names a configured bridge; its address is never sent.
+type ImportBridgeResult struct {
+	Provider string `json:"provider"`
+	Name     string `json:"name"`
+}
+
+type GetImportBridgeListResult struct {
+	Items []ImportBridgeResult `json:"items"`
+}
+
 type DeleteImportSourceRequest struct {
 	Id string `json:"id"`
 }

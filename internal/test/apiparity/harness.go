@@ -147,6 +147,7 @@ func NewHarness(t *testing.T, db *dbtest.DB, opts ...HarnessOption) *Harness {
 		RateLimitClaimSetupToken: 5,
 		RateLimitSync:            10,
 		// SimpleFIN is off by default; the catalogue covers it.
+		ImportBridges: []model.ImportBridge{{ID: "example", Name: "Example", Origin: model.BridgeOrigin{Scheme: "https", Host: "bridge.example", Port: 443}}},
 		// Production matcher defaults so the seeded queued tap adopts Txn1 by
 		// the same rules a real instance applies.
 		ImportMatchDays:       3,
@@ -170,7 +171,7 @@ func NewHarness(t *testing.T, db *dbtest.DB, opts ...HarnessOption) *Harness {
 		Clock:           clk,
 		Avatars:         appuser.FixedAvatarPicker(appuser.DefaultAvatar),
 		Mailer:          rec,
-		ImportProviders: map[string]appimports.Provider{model.ImportProviderSimpleFIN: stubProvider{}},
+		ImportProviders: map[string]appimports.Provider{model.ImportProviderSimpleFIN: stubProvider{}, "bridge:example": stubProvider{}},
 		// Every discovery/token/JWKS/userinfo call for the fixed issuer above is
 		// rewritten onto the fake's real loopback address.
 		OAuthHTTPClient: &http.Client{Transport: fakeIDP.Transport(), Timeout: 10 * time.Second},

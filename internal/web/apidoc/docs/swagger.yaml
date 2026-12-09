@@ -1983,6 +1983,13 @@ definitions:
           $ref: '#/definitions/model.AccountFolderResult'
         type: array
     type: object
+  model.GetImportBridgeListResult:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/model.ImportBridgeResult'
+        type: array
+    type: object
   model.GetImportCredentialKeyResult:
     properties:
       kdf:
@@ -2193,6 +2200,13 @@ definitions:
       externalName:
         type: string
       sourceId:
+        type: string
+    type: object
+  model.ImportBridgeResult:
+    properties:
+      name:
+        type: string
+      provider:
         type: string
     type: object
   model.ImportCardResult:
@@ -9442,6 +9456,36 @@ paths:
       security:
       - Bearer: []
       summary: Dismiss an import rule suggestion
+      tags:
+      - Import
+  /api/v1/import/get-bridge-list:
+    get:
+      description: 'Returns the import bridges the server is configured with (ECONUMO_IMPORT_BRIDGES),
+        in the setting''s order: each one''s provider ("bridge:<id>") and display
+        name. Bridge addresses are never returned. Empty when none is configured.'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.GetImportBridgeListResult'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: List the configured import bridges
       tags:
       - Import
   /api/v1/import/get-credential-key:

@@ -34,6 +34,7 @@ type Service struct {
 	// enabled maps each switched-on provider to its display name; a provider
 	// absent from it is off, whatever sources the database holds.
 	enabled map[string]string
+	bridges []model.ImportBridgeResult
 	// suggestLocks runs one owner's suggestion jobs one at a time, so two
 	// imports landing together cannot each open a suggestion for the same
 	// merchant.
@@ -67,6 +68,23 @@ func (s *Service) providerEnabled(name string) bool {
 }
 
 func (s *Service) providerName(name string) string { return s.enabled[name] }
+
+func (s *Service) SetBridgeList(items []model.ImportBridgeResult) {
+	s.bridges = append([]model.ImportBridgeResult{}, items...)
+}
+
+func (s *Service) GetBridgeList(context.Context, vo.Id) (*model.GetImportBridgeListResult, error) {
+	return &model.GetImportBridgeListResult{Items: append([]model.ImportBridgeResult{}, s.bridges...)}, nil
+}
+
+// sourceDisplayName follows the setting for an enabled bridge, so a rename
+// there shows at once without rewriting the stored name.
+func (s *Service) sourceDisplayName(src *model.ImportSource) string {
+	if _, ok := model.ImportBridgeProviderID(src.Provider); ok && s.providerEnabled(src.Provider) {
+		return s.providerName(src.Provider)
+	}
+	return src.Name
+}
 
 // enabledSources lists the caller's sources whose provider is switched on.
 func (s *Service) enabledSources(ctx context.Context, userID vo.Id) ([]model.ImportSource, error) {
@@ -299,7 +317,7 @@ func (s *Service) sourceResult(ctx context.Context, src *model.ImportSource) (*m
 		}
 	}
 	return &model.ImportSourceResult{
-		Id: src.ID.String(), Provider: src.Provider, Name: src.Name, Status: src.Status,
+		Id: src.ID.String(), Provider: src.Provider, Name: s.sourceDisplayName(src), Status: src.Status,
 		CreatedAt: src.CreatedAt.Format(datetime.Layout), LastSyncedAt: optionalTime(src.LastSyncedAt),
 		LastRunStatus: lastStatus, LastRunAt: lastAt, LastRunError: lastErr, LastRunErrorAccountId: lastErrAccountId,
 		CredentialCiphertext: derefString(src.CredentialCiphertext), Cards: cards,

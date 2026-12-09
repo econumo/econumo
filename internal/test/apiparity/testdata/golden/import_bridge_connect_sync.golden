@@ -1,0 +1,27 @@
+== claim-setup-token POST /api/v1/import/claim-setup-token [guest] -> 200
+{"success":true,"message":"","data":{"accessUrl":"https://u:p@bridge.example/simplefin"}}
+
+== err:claim-setup-token-used POST /api/v1/import/claim-setup-token [guest] -> 403
+{"success":false,"message":"Example rejected this setup token. It may have been used already; create a new one in Example Bridge.","code":0,"errors":[]}
+
+== err:claim-setup-token-unknown-bridge POST /api/v1/import/claim-setup-token [guest] -> 400
+{"success":false,"message":"This import provider is not supported.","code":400,"errors":{}}
+
+== err:claim-setup-token-bad-provider POST /api/v1/import/claim-setup-token [guest] -> 400
+{"success":false,"message":"Form validation error","code":400,"errors":{"provider":["This import provider is not supported."]}}
+
+== create-source POST /api/v1/import/create-source [guest] -> 200
+{"success":true,"message":"","data":{"item":{"id":"<generated-uuid>","provider":"bridge:example","name":"Example","status":"active","createdAt":"<datetime>","lastSyncedAt":"","lastRunStatus":"","lastRunAt":"","lastRunError":"","lastRunErrorAccountId":"","credentialCiphertext":"v1:aXY=:Y3Q=","cards":[]}}}
+
+== get-source-list GET /api/v1/import/get-source-list [guest] -> 200
+{"success":true,"message":"","data":{"items":[{"id":"<generated-uuid>","provider":"bridge:example","name":"Example","status":"active","createdAt":"<datetime>","lastSyncedAt":"","lastRunStatus":"","lastRunAt":"","lastRunError":"","lastRunErrorAccountId":"","credentialCiphertext":"v1:aXY=:Y3Q=","cards":[]}]}}
+
+== list-external-accounts POST /api/v1/import/list-external-accounts [guest] -> 200
+{"success":true,"message":"","data":{"items":[{"externalAccountId":"ACT-CHK","externalName":"Checking","externalCurrency":"USD","balance":"1250.10","orgName":"Example Bank","state":"unmapped","accountId":""},{"externalAccountId":"ACT-SAV","externalName":"Savings","externalCurrency":"USD","balance":"9000","orgName":"Example Bank","state":"unmapped","accountId":""}]}}
+
+== sync-source POST /api/v1/import/sync-source [guest] -> 200
+{"success":true,"message":"","data":{"run":{"id":"<generated-uuid>","sourceId":"<generated-uuid>","provider":"bridge:example","status":"partial","trigger":"manual","importedCount":0,"matchedCount":0,"amountsUpdatedCount":0,"queuedCount":3,"skippedCount":0,"failedCount":0,"errors":[{"externalAccountId":"","message":"Connection to Example Bank may need attention"}],"startedAt":"<datetime>","finishedAt":"<datetime>"},"accounts":[{"externalAccountId":"ACT-CHK","externalName":"Checking","externalCurrency":"USD","balance":"1250.10","orgName":"Example Bank","state":"unmapped","accountId":""},{"externalAccountId":"ACT-SAV","externalName":"Savings","externalCurrency":"USD","balance":"9000","orgName":"Example Bank","state":"unmapped","accountId":""}]}}
+
+== err:sync-source-down POST /api/v1/import/sync-source [guest] -> 400
+{"success":false,"message":"Example could not be reached. Try again in a few minutes.","code":400,"errors":{}}
+

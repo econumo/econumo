@@ -3,6 +3,7 @@ package imports_test
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"testing"
 	"time"
@@ -312,5 +313,52 @@ func TestCreateSource_ReconnectKeepsLastSyncedAt(t *testing.T) {
 	}
 	if src.LastSyncedAt == nil || !src.LastSyncedAt.Equal(seeded) {
 		t.Errorf("last_synced_at = %v, want the seeded %v", src.LastSyncedAt, seeded)
+	}
+}
+
+func TestSourceDisplayName(t *testing.T) {
+	h := setup(t)
+	h.svc.EnableProvider("bridge:mono-bank", "Mono Bank", nil)
+	ctx := context.Background()
+	uA := vo.MustParseId(userA)
+
+	bridge := h.f.ImportSource(fixture.ImportSource{UserID: userA, Provider: "bridge:mono-bank", Name: "Old", CredentialCiphertext: "v1:x"})
+	sf := h.f.ImportSource(fixture.ImportSource{UserID: userA, Provider: model.ImportProviderSimpleFIN, Name: "Bank 2", CredentialCiphertext: "v1:y"})
+	gone := h.f.ImportSource(fixture.ImportSource{UserID: userA, Provider: "bridge:gone", Name: "Gone Bank", CredentialCiphertext: "v1:z"})
+	txID := h.f.Transaction(fixture.Transaction{UserID: userA, AccountID: acct1, Amount: "4.5"})
+	for i, src := range []string{bridge, sf, gone} {
+		h.f.ImportTransactionLink(fixture.ImportTransactionLink{SourceID: src, ExternalAccountID: "ACT-1",
+			ExternalTransactionID: "txn-" + string(rune('a'+i)), TransactionID: txID, ExternalAmount: "4.50000000"})
+	}
+
+	list, err := h.svc.GetSourceList(ctx, uA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := map[string]string{}
+	for _, it := range list.Items {
+		names[it.Id] = it.Name
+	}
+	if names[bridge] != "Mono Bank" || names[sf] != "Bank 2" {
+		t.Errorf("source list names = %v, want the bridge as Mono Bank and SimpleFIN as Bank 2", names)
+	}
+	if _, listed := names[gone]; listed {
+		t.Errorf("a source of a bridge that is not enabled is listed: %v", names)
+	}
+
+	prov, err := h.svc.GetTransactionImportList(ctx, uA, model.TransactionImportListRequest{TransactionId: txID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, it := range prov.Items {
+		got[it.SourceId] = it.SourceName
+	}
+	if want := map[string]string{bridge: "Mono Bank", sf: "Bank 2", gone: "Gone Bank"}; !maps.Equal(got, want) {
+		t.Errorf("provenance source names = %v, want %v", got, want)
+	}
+
+	if src := storedSource(t, h, bridge); src.Name != "Old" {
+		t.Errorf("stored bridge source name = %q, want Old (a read never rewrites it)", src.Name)
 	}
 }

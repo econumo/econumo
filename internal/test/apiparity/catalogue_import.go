@@ -225,6 +225,41 @@ func init() {
 		}
 	}})
 
+	register(Scenario{Name: "import_bridge_list", Calls: func() []Call {
+		return []Call{
+			{Label: "get-bridge-list", Method: "GET", Path: "/api/v1/import/get-bridge-list", Auth: "owner"},
+			{Label: "get-bridge-list-readonly", Method: "GET", Path: "/api/v1/import/get-bridge-list", Auth: "readonly"},
+			{Label: "err:get-bridge-list-no-token", Method: "GET", Path: "/api/v1/import/get-bridge-list", Auth: "", ExpectStatus: 401},
+			{Label: "err:get-bridge-list-ingest", Method: "GET", Path: "/api/v1/import/get-bridge-list", Auth: "ingest", ExpectStatus: 401},
+			{Label: "err:get-bridge-list-read", Method: "GET", Path: "/api/v1/import/get-bridge-list", Auth: "read", ExpectStatus: 401},
+		}
+	}})
+
+	register(Scenario{Name: "import_bridge_connect_sync", Calls: func() []Call {
+		day := func(offset int) string { return ClockTime.AddDate(0, 0, offset).Format("2006-01-02") }
+		start, end := day(-30), day(0)
+		var bridgeSource string
+		return []Call{
+			{Label: "claim-setup-token", Method: "POST", Path: "/api/v1/import/claim-setup-token", Auth: "guest",
+				Body: map[string]any{"setupToken": "bridge-setup-token", "provider": "bridge:example"}},
+			{Label: "err:claim-setup-token-used", Method: "POST", Path: "/api/v1/import/claim-setup-token", Auth: "guest",
+				Body: map[string]any{"setupToken": "used", "provider": "bridge:example"}, ExpectStatus: 403},
+			{Label: "err:claim-setup-token-unknown-bridge", Method: "POST", Path: "/api/v1/import/claim-setup-token", Auth: "guest",
+				Body: map[string]any{"setupToken": "bridge-setup-token", "provider": "bridge:nope"}, ExpectStatus: 400},
+			{Label: "err:claim-setup-token-bad-provider", Method: "POST", Path: "/api/v1/import/claim-setup-token", Auth: "guest",
+				Body: map[string]any{"setupToken": "bridge-setup-token", "provider": "bridge:"}, ExpectStatus: 400},
+			{Label: "create-source", Method: "POST", Path: "/api/v1/import/create-source", Auth: "guest",
+				Body: map[string]any{"provider": "bridge:example", "name": "Example", "credentialCiphertext": "v1:aXY=:Y3Q="}, CaptureIDInto: &bridgeSource},
+			{Label: "get-source-list", Method: "GET", Path: "/api/v1/import/get-source-list", Auth: "guest"},
+			{Label: "list-external-accounts", Method: "POST", Path: "/api/v1/import/list-external-accounts", Auth: "guest",
+				Body: map[string]any{"sourceId": &bridgeSource, "accessUrl": stubAccessURL}},
+			{Label: "sync-source", Method: "POST", Path: "/api/v1/import/sync-source", Auth: "guest",
+				Body: map[string]any{"sourceId": &bridgeSource, "accessUrl": stubAccessURL, "startDate": start, "endDate": end}},
+			{Label: "err:sync-source-down", Method: "POST", Path: "/api/v1/import/sync-source", Auth: "guest",
+				Body: map[string]any{"sourceId": &bridgeSource, "accessUrl": stubDownURL, "startDate": start, "endDate": end}, ExpectStatus: 400},
+		}
+	}})
+
 	// Rules: each of these scenarios runs on its own fresh seeded DB (see
 	// smoke_test.go), so a scenario that acts on a rule creates it first as
 	// its own Call — a rule created in one scenario is NOT visible to another.
