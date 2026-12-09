@@ -78,7 +78,7 @@ func (s *Service) pullSource(ctx context.Context, userID vo.Id, rawID string) (*
 		return nil, nil, err
 	}
 	p, ok := s.provider(src.Provider)
-	if model.ImportProviderIsPush(src.Provider) || !ok {
+	if model.ImportProviderIsPush(src.Provider) || !ok || !s.providerEnabled(src.Provider) {
 		return nil, nil, &errs.ValidationError{Msg: "Provider is not supported", MsgCode: errs.CodeImportProviderUnsupported}
 	}
 	return src, p, nil

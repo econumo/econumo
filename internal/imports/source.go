@@ -11,7 +11,7 @@ import (
 // CreateSource is idempotent per (user, provider): the shortcut setup can
 // be re-run without leaving duplicate sources behind.
 func (s *Service) CreateSource(ctx context.Context, userID vo.Id, req model.CreateImportSourceRequest) (*model.CreateImportSourceResult, error) {
-	if s.disabled[req.Provider] {
+	if !s.providerEnabled(req.Provider) {
 		return nil, errs.NewValidation("Validation failed", errs.FieldError{Key: "provider", Message: "This import provider is not supported.", Code: errs.CodeImportProviderUnsupported})
 	}
 	var out *model.CreateImportSourceResult

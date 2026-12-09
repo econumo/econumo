@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/econumo/econumo/internal/imports"
+	"github.com/econumo/econumo/internal/imports/applewallet"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/datetime"
 	"github.com/econumo/econumo/internal/shared/errs"
@@ -119,4 +121,102 @@ func TestGetSourceList_CarriesLatestRun(t *testing.T) {
 			t.Fatalf("userB sees a run: %+v", it)
 		}
 	}
+}
+
+type countingProvider struct{ calls int }
+
+func (p *countingProvider) ListAccounts(context.Context, imports.Credential) ([]model.ExternalAccount, error) {
+	p.calls++
+	return nil, nil
+}
+
+func (p *countingProvider) FetchTransactions(context.Context, imports.Credential, imports.FetchRequest) (*imports.FetchResult, error) {
+	p.calls++
+	return &imports.FetchResult{}, nil
+}
+
+func wantProviderUnsupported(t *testing.T, op string, err error) {
+	t.Helper()
+	v, ok := errs.AsValidation(err)
+	if !ok || v.MsgCode != errs.CodeImportProviderUnsupported {
+		t.Errorf("%s: err = %#v, want %s", op, err, errs.CodeImportProviderUnsupported)
+	}
+}
+
+func TestProviderRegistry_UnknownProviderIsNotEnabled(t *testing.T) {
+	h := setup(t)
+	h.svc = imports.NewService(h.repo, h.accounts, h.conv, h.txns, h.txns, h.entities, nil, h.db.TX, clock{now}, imports.DefaultMatcherConfig())
+	h.svc.EnableProvider(model.ImportProviderAppleWallet, "Apple Wallet", applewallet.Parser{})
+	client := &countingProvider{}
+	h.svc.RegisterProvider(model.ImportProviderSimpleFIN, client)
+	ctx := context.Background()
+	uA := vo.MustParseId(userA)
+
+	sf := h.f.ImportSource(fixture.ImportSource{UserID: userA, Provider: model.ImportProviderSimpleFIN, Name: "Old Bank"})
+	queued := h.f.ImportTransactionLink(fixture.ImportTransactionLink{SourceID: sf, ExternalAccountID: "Checking", ExternalTransactionID: "txn-1",
+		Status: model.ImportLinkStatusQueued, ExternalPayee: "Old Coffee", ExternalAmount: "4.50000000", ExternalCurrency: "USD"})
+	event := h.f.ImportEvent(fixture.ImportEvent{SourceID: sf, Payload: `{}`, Status: model.ImportEventStatusFailed, ParseError: "boom"})
+	tomb := h.f.ImportTransactionLink(fixture.ImportTransactionLink{SourceID: sf, EventID: event, ExternalAccountID: "Checking", ExternalTransactionID: "txn-2",
+		Status: model.ImportLinkStatusLinked, ExternalAmount: "1.00000000"})
+
+	_, err := h.svc.CreateSource(ctx, uA, model.CreateImportSourceRequest{Provider: model.ImportProviderSimpleFIN, Name: "My Bank"})
+	v, ok := errs.AsValidation(err)
+	if !ok || len(v.Fields) != 1 || v.Fields[0].Key != "provider" || v.Fields[0].Code != errs.CodeImportProviderUnsupported {
+		t.Errorf("CreateSource: err = %#v", err)
+	}
+
+	list, err := h.svc.GetSourceList(ctx, uA)
+	if err != nil || len(list.Items) != 1 || list.Items[0].Id != source {
+		t.Errorf("GetSourceList = %+v, %v; want only the apple-wallet source", list, err)
+	}
+	queue, err := h.svc.GetQueue(ctx, uA)
+	if err != nil {
+		t.Fatalf("GetQueue: %v", err)
+	}
+	for _, q := range append(queue.Queued, queue.Skipped...) {
+		if q.SourceId == sf {
+			t.Errorf("queue lists a row of the disabled source: %+v", q)
+		}
+	}
+	for _, f := range queue.Failed {
+		if f.SourceId == sf {
+			t.Errorf("queue lists a failed event of the disabled source: %+v", f)
+		}
+	}
+
+	_, err = h.svc.RetryEvent(ctx, uA, model.RetryImportEventRequest{EventId: event})
+	wantProviderUnsupported(t, "RetryEvent", err)
+	_, err = h.svc.ReimportLink(ctx, uA, model.ImportLinkActionRequest{LinkId: tomb})
+	wantProviderUnsupported(t, "ReimportLink", err)
+	_, err = h.svc.ImportQueuedEvent(ctx, uA, model.ImportQueuedEventRequest{LinkId: queued, Transaction: model.CreateTransactionRequest{
+		Type: "expense", Amount: vo.NewFlexString("4.5"), AccountId: acct1, Date: "2026-08-10 10:00:00"}})
+	wantProviderUnsupported(t, "ImportQueuedEvent", err)
+	_, err = h.svc.LinkAccount(ctx, uA, model.LinkImportAccountRequest{SourceId: sf, ExternalAccountId: "Checking", AccountId: acct1})
+	wantProviderUnsupported(t, "LinkAccount", err)
+	_, err = h.svc.ListExternalAccounts(ctx, uA, model.ListExternalAccountsRequest{SourceId: sf, AccessUrl: "https://user:pass@bridge.example.test/simplefin"})
+	wantProviderUnsupported(t, "ListExternalAccounts", err)
+	_, err = h.svc.Sync(ctx, uA, model.SyncImportSourceRequest{SourceId: sf, AccessUrl: "https://user:pass@bridge.example.test/simplefin"})
+	wantProviderUnsupported(t, "Sync", err)
+	if client.calls != 0 {
+		t.Errorf("the client of a provider that is not enabled was called %d times", client.calls)
+	}
+
+	if _, err := h.repo.GetSource(ctx, vo.MustParseId(sf)); err != nil {
+		t.Errorf("source row must stay: %v", err)
+	}
+	for _, id := range []string{queued, tomb} {
+		if _, err := h.repo.GetLink(ctx, vo.MustParseId(id)); err != nil {
+			t.Errorf("link %s must stay: %v", id, err)
+		}
+	}
+	if links, err := h.repo.ListAccountLinksBySource(ctx, vo.MustParseId(sf)); err != nil || len(links) != 0 {
+		t.Errorf("LinkAccount must write nothing: %+v, %v", links, err)
+	}
+}
+
+func TestProviderRegistry_EnabledWithoutClientIsRefusedOnPull(t *testing.T) {
+	h := setup(t)
+	sf := h.f.ImportSource(fixture.ImportSource{UserID: userA, Provider: model.ImportProviderSimpleFIN, Name: "Bank"})
+	_, err := h.svc.ListExternalAccounts(context.Background(), vo.MustParseId(userA), model.ListExternalAccountsRequest{SourceId: sf, AccessUrl: "https://user:pass@bridge.example.test/simplefin"})
+	wantProviderUnsupported(t, "ListExternalAccounts", err)
 }

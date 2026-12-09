@@ -530,20 +530,16 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 			TokenMinLength:  cfg.ImportTokenMinLength,
 		},
 	)
-	if cfg.SimpleFINDisabled {
-		importsSvc.DisableProvider(model.ImportProviderSimpleFIN)
+	if !cfg.AppleWalletDisabled {
+		importsSvc.EnableProvider(model.ImportProviderAppleWallet, "Apple Wallet", applewallet.Parser{})
 	}
-	if cfg.AppleWalletDisabled {
-		importsSvc.DisableProvider(model.ImportProviderAppleWallet)
-	} else {
-		importsSvc.RegisterParser(model.ImportProviderAppleWallet, applewallet.Parser{})
-	}
-	importsSvc.RegisterParser(model.ImportProviderSimpleFIN, simplefin.Parser{})
-	if seams.ImportProviders == nil {
-		importsSvc.RegisterProvider(model.ImportProviderSimpleFIN, simplefin.New(simplefin.Options{AllowPrivateHosts: cfg.ImportAllowPrivateHosts}))
-	}
-	for name, p := range seams.ImportProviders {
-		importsSvc.RegisterProvider(name, p)
+	for _, p := range importPullProviders(cfg) {
+		importsSvc.EnableProvider(p.name, p.displayName, simplefin.Parser{})
+		client := seams.ImportProviders[p.name]
+		if client == nil {
+			client = simplefin.New(p.options)
+		}
+		importsSvc.RegisterProvider(p.name, client)
 	}
 	// The AI client is injected here, never imported by the feature:
 	// internal/imports declares the Completer and Decider interfaces and
@@ -648,10 +644,10 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 
 	authn := NewReadScopeGate(NewTimezoneTrackingAuthenticator(userSvc, userSvc, idempotencyStore), authSrv.Enabled())
 
-	// Disabled means unrouted: with SimpleFIN off its credential and sync
-	// routes 404.
+	// Disabled means unrouted: with SimpleFIN off and no bridge configured the
+	// pull credential and sync routes 404.
 	importsAPI := handlerimports.RegisterAPI(importsHandlers, authn, handlerimports.Providers{
-		SimpleFIN:   !cfg.SimpleFINDisabled,
+		Pull:        !cfg.SimpleFINDisabled || len(cfg.ImportBridges) > 0,
 		AppleWallet: !cfg.AppleWalletDisabled,
 	})
 
@@ -763,4 +759,28 @@ func DeletionConfig(cfg config.Config) appuser.DeletionConfig {
 		exclude[email] = true
 	}
 	return appuser.DeletionConfig{InactiveMonths: cfg.InactiveUserMonths, DeletionDays: cfg.UserDeletionDays, Exclude: exclude, Desktop: cfg.Desktop()}
+}
+
+type importPullProvider struct {
+	name, displayName string
+	options           simplefin.Options
+}
+
+// importPullProviders lists the pull providers the configuration switches
+// on: SimpleFIN, then every bridge in the setting's order. Each bridge client
+// is pinned to its own origin.
+func importPullProviders(cfg config.Config) []importPullProvider {
+	var out []importPullProvider
+	if !cfg.SimpleFINDisabled {
+		out = append(out, importPullProvider{
+			name:        model.ImportProviderSimpleFIN,
+			displayName: model.ImportProviderSimpleFINName,
+			options:     simplefin.Options{AllowPrivateHosts: cfg.ImportAllowPrivateHosts},
+		})
+	}
+	for _, b := range cfg.ImportBridges {
+		origin := b.Origin
+		out = append(out, importPullProvider{name: b.Provider(), displayName: b.Name, options: simplefin.Options{Origin: &origin}})
+	}
+	return out
 }

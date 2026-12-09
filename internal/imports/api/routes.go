@@ -8,9 +8,11 @@ import (
 )
 
 // Providers selects the optional provider-specific routes; the shared ones
-// (sources, queue, runs, rules, suggestions) are always mounted.
+// (sources, queue, runs, rules, suggestions) are always mounted. Pull mounts
+// the credential and sync routes every pull provider (SimpleFIN, bridges)
+// shares.
 type Providers struct {
-	SimpleFIN   bool
+	Pull        bool
 	AppleWallet bool
 }
 
@@ -52,7 +54,7 @@ func RegisterAPI(h *Handlers, authn middleware.TokenAuthenticator, providers Pro
 			// The only route an ingest-scoped PAT may call (middleware.IngestPathPrefix).
 			mux.Handle("POST /api/v1/import/ingest-apple-wallet-event", auth(h.IngestAppleWalletEvent))
 		}
-		if providers.SimpleFIN {
+		if providers.Pull {
 			mux.Handle("POST /api/v1/import/claim-setup-token", auth(h.ClaimSetupToken))
 			mux.Handle("GET /api/v1/import/get-credential-key", auth(h.GetCredentialKey))
 			mux.Handle("POST /api/v1/import/set-credential-key", auth(h.SetCredentialKey))

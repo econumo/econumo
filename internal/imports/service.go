@@ -30,7 +30,9 @@ type Service struct {
 	cfg       MatcherConfig
 	providers map[string]Provider
 	parsers   map[string]EventParser
-	disabled  map[string]bool
+	// enabled maps each switched-on provider to its display name; a provider
+	// absent from it is off, whatever sources the database holds.
+	enabled map[string]string
 	// suggestLocks runs one owner's suggestion jobs one at a time, so two
 	// imports landing together cannot each open a suggestion for the same
 	// merchant.
@@ -42,14 +44,28 @@ func NewService(repo Repository, accounts AccountReader, converter CurrencyConve
 	return &Service{repo: repo, accounts: accounts, converter: converter, txns: txns, lister: lister, entities: entities, limiter: limiter, tx: tx, clk: clk, cfg: cfg, providers: map[string]Provider{}, parsers: map[string]EventParser{}}
 }
 
-// DisableProvider switches a provider off (ECONUMO_IMPORT_SIMPLEFIN): its sources can no longer be created, and sources
-// left from when it was on drop out of the source list and the queue.
-func (s *Service) DisableProvider(name string) {
-	if s.disabled == nil {
-		s.disabled = map[string]bool{}
+// EnableProvider switches a provider on. displayName is what coded errors
+// show as {name}; parser may be nil for a provider whose events are never
+// reprocessed.
+func (s *Service) EnableProvider(name, displayName string, parser EventParser) {
+	if s.enabled == nil {
+		s.enabled = map[string]string{}
 	}
-	s.disabled[name] = true
+	s.enabled[name] = displayName
+	if parser != nil {
+		if s.parsers == nil {
+			s.parsers = map[string]EventParser{}
+		}
+		s.parsers[name] = parser
+	}
 }
+
+func (s *Service) providerEnabled(name string) bool {
+	_, ok := s.enabled[name]
+	return ok
+}
+
+func (s *Service) providerName(name string) string { return s.enabled[name] }
 
 // enabledSources lists the caller's sources whose provider is switched on.
 func (s *Service) enabledSources(ctx context.Context, userID vo.Id) ([]model.ImportSource, error) {
@@ -59,7 +75,7 @@ func (s *Service) enabledSources(ctx context.Context, userID vo.Id) ([]model.Imp
 	}
 	out := sources[:0]
 	for _, src := range sources {
-		if !s.disabled[src.Provider] {
+		if s.providerEnabled(src.Provider) {
 			out = append(out, src)
 		}
 	}
