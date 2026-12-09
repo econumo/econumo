@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"reflect"
 	"slices"
 	"time"
 
@@ -275,6 +276,11 @@ func (s *Service) RefreshApp(ctx context.Context, id vo.Id) (bool, error) {
 			return false, false, err
 		}
 		if cur.App == nil || cur.App.Origin != origin {
+			return true, false, nil
+		}
+		// A copy stored while this one was being fetched is the newer one:
+		// this answer may predate it, so it neither replaces nor judges it.
+		if !cur.App.FetchedAt.Equal(c.App.FetchedAt) || !reflect.DeepEqual(cur.App.Manifest, c.App.Manifest) {
 			return true, false, nil
 		}
 		return false, cur.App.Manifest.Permissions(origin) != perms, nil
