@@ -216,6 +216,34 @@ describe('cold start', () => {
     expect(locked()).toBe(true)
   })
 
+  it('a tab opened in the background counts time away from the last time on screen', () => {
+    configure(60_000)
+    initAppLock()
+    act(() => unlock())
+    resetAppLockForTests({ reload })
+    sessionStorage.clear()
+    visibility = 'hidden'
+    vi.advanceTimersByTime(59_000)
+    initAppLock()
+    expect(locked()).toBe(false)
+    vi.advanceTimersByTime(2_000)
+    setVisibility('visible')
+    expect(locked()).toBe(true)
+  })
+
+  it('showing a tab that is already locked leaves another tab\'s record alone', () => {
+    configure(60_000)
+    initAppLock()
+    expect(locked()).toBe(true)
+    setVisibility('hidden')
+    vi.advanceTimersByTime(120_000)
+    const record = JSON.stringify({ userId: 'u1', at: Date.now() })
+    localStorage.setItem('econumo.appLock.seen', record)
+    setVisibility('visible')
+    expect(locked()).toBe(true)
+    expect(localStorage.getItem('econumo.appLock.seen')).toBe(record)
+  })
+
   it('a locked tab\'s reload leaves another tab\'s record alone', () => {
     configure(60_000)
     initAppLock()

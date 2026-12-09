@@ -73,8 +73,8 @@ function forgetSeen(): void {
 }
 
 // Within "Lock after" of the moment the app was last unlocked and on screen, a
-// reload, a new tab or a relaunch comes back unlocked.
-function seenRecently(now: number, config: AppLockConfig): boolean {
+// reload, a new tab or a relaunch comes back unlocked. Returns that moment.
+function seenRecently(now: number, config: AppLockConfig): number | null {
   let at = Number.NaN
   try {
     const value: unknown = JSON.parse(localStorage.getItem(APP_LOCK_SEEN_KEY) ?? 'null')
@@ -82,9 +82,9 @@ function seenRecently(now: number, config: AppLockConfig): boolean {
       at = Number((value as { at?: unknown }).at)
     }
   } catch {
-    return false
+    return null
   }
-  return Number.isFinite(at) && now - at >= 0 && now - at < config.lockAfterMs
+  return Number.isFinite(at) && now - at >= 0 && now - at < config.lockAfterMs ? at : null
 }
 
 function markTabLocked(locked: boolean): void {
@@ -196,7 +196,7 @@ function onShow(): void {
     const config = activeConfig()
     const away = now - at
     // A clock set back reads as a negative time away: lock rather than trust it.
-    if (config !== null && (away < 0 || away >= config.lockAfterMs)) {
+    if (config !== null && (away < 0 || away >= config.lockAfterMs) && !useLockStore.getState().locked) {
       lock()
     }
     lastTick = now
@@ -311,8 +311,8 @@ export function initAppLock(): void {
   lockSeen = readConfig() !== null
   const config = activeConfig()
   const wasTabLocked = tabLocked()
-  const recent = config !== null && !wasTabLocked && seenRecently(now, config)
-  const locked = !fresh && !recent && config !== null
+  const seenAt = config !== null && !wasTabLocked ? seenRecently(now, config) : null
+  const locked = !fresh && seenAt === null && config !== null
   // A tab opened in the background has not been on screen: it neither renews
   // the shared record nor skips the time-away check when first shown.
   const hidden = document.visibilityState === 'hidden'
@@ -326,7 +326,8 @@ export function initAppLock(): void {
   }
   createCover()
   if (hidden && config !== null) {
-    hiddenAt = now
+    // Away since the app was last on screen, not since this tab loaded.
+    hiddenAt = !fresh && seenAt !== null ? seenAt : now
     setCover(true)
   }
   listen(document, 'visibilitychange', onVisibilityChange)
