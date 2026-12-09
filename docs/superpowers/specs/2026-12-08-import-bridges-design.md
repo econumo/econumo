@@ -39,7 +39,7 @@ Everything else in this document is the designer's call unless marked otherwise.
 ## Goals
 
 - An operator adds a bridge with one setting and no code; each user of the installation then
-  connects their own bank through it with the SimpleFIN flow (setup token, passphrase,
+  connects their own bank through it with the SimpleFIN flow (a token, passphrase,
   account mapping, sync, history, disconnect).
 - Several bridges work side by side, with and without SimpleFIN.
 - A bridge provider talks only to its configured address.
@@ -59,12 +59,12 @@ Everything else in this document is the designer's call unless marked otherwise.
   (`cmd/desktop/datadir.go`), so the setting never reaches it. Unchanged.
 - Guarding one user's two devices racing through first-time passphrase setup, and a page
   switched to another (older) server mid-form. Both end in a connection that asks to be
-  reconnected, or a spent setup token returned to its own user; nothing leaks or is lost.
+  reconnected; nothing leaks or is lost.
 
 ## Anti-goals
 
 - No bank-specific code, name or logo in this repository.
-- A bridge credential (setup token, access URL) never reaches a host other than that
+- A bridge credential (its token, the access URL) never reaches a host other than that
   bridge's configured address.
 - Enabling bridges never switches on anything of a disabled SimpleFIN.
 - A bridge's name never appears in analytics.
@@ -174,31 +174,31 @@ the service's check.
 Each bridge gets its own `simplefin.Client`, built with a new option carrying its origin:
 
 - **Scheme**: the bridge's own (`http` allowed when configured so).
-- **Origin check before any request**: the claim URL decoded from the setup token, the access
-  URL the claim returns, and the access URL of every list and sync must be on the bridge's
-  origin (as defined under Setting). The claim URL must carry no user, password or fragment;
-  an access URL must carry no query or fragment.
-  - A setup token or request access URL off-origin: `import.setup_token_rejected` (claim) or
-    `import.access_url_invalid` (list, sync), and **no request is sent**.
-  - A claim that answers an off-origin access URL: one POST went to the bridge, nothing goes
-    to the returned host, and the error is `import.provider_unavailable` (as for any
-    unusable claim answer today).
+- **Connecting needs only the bridge's token** (Dmitry's rule: the operator set it in the
+  bridge, the user copies it from there). For a bridge, what the user pastes in the same
+  field is that token as it is, not a Base64 claim URL, and there is no claim request:
+  `ClaimSetupToken` builds the access URL itself, `<origin>` with user `econumo` and the
+  token as password, then makes one `balances-only` accounts request to check it. 401 or
+  403 there is `import.setup_token_rejected`; an unreachable bridge is
+  `import.provider_unavailable`. This is the one place a bridge instance differs from
+  SimpleFIN, and it follows from the same option that pins its origin.
+- **Origin check before any request**: the access URL of every list and sync must be on the
+  bridge's origin (as defined under Setting) and carry no query or fragment. Otherwise the
+  error is `import.access_url_invalid` and **no request is sent**.
 - **Transport**: always the client's own, also when a test injects an `http.Client` (only
   its `RoundTripper` is used, wrapped by the checks): no environment proxy; requests go to
   the configured host and port by name, so DNS, the `Host` header and the TLS server name
   are the operator's; no public-address check (the operator chose the address); default TLS
   verification for `https`; redirects refused. Tests reach it through `httptest` servers
   and a dial hook that records and redirects connections; no test replaces the transport.
-- The setup token picks the POST path, so the whole origin must belong to the bridge; the
-  guide says so.
-
 The SimpleFIN client keeps today's behaviour, plus refusing redirects on an injected client.
 
 **One implementation.** `internal/imports/simplefin` stays the single protocol package:
 one `Client` type, one `Parser`, one set of tests. SimpleFIN and each bridge are instances
 of that `Client` that differ only in their network policy, passed as options (SimpleFIN:
 https, any public host, or private ones with `ECONUMO_IMPORT_ALLOW_PRIVATE_HOSTS`; a bridge:
-its configured origin). Claim, fetch, error mapping and parsing have no per-provider branch.
+its configured origin). Fetch, error mapping and parsing have no per-provider branch; the
+claim differs only as described above.
 Wiring registers the instances in one loop over a list of pull providers, SimpleFIN first.
 
 ### Source writes and the passphrase key
@@ -269,8 +269,7 @@ credentials under that key, so losing or replacing it must never destroy anythin
   "{name} Bridge", which reads correctly for both ("Monobank Bridge is a third-party
   service"). The one SimpleFIN-only string is `connect.token_help` (the steps on the
   SimpleFIN Bridge site, agreed as different): bridges show one new string in its place,
-  `connect.token_help_bridge`, "Copy the setup token from {name} Bridge. A token can be used
-  once." SimpleFIN's rendered texts stay identical.
+  `connect.token_help_bridge`, "Paste the token set in {name} Bridge's configuration." SimpleFIN's rendered texts stay identical.
 - The credential-holding page is keyed by provider so nothing carries over when moving
   between two providers. The secure-context rule and the offline behaviour are unchanged.
 - **Everything that today tests `provider === 'simplefin'`** treats every pull provider
@@ -294,18 +293,17 @@ credentials under that key, so losing or replacing it must never destroy anythin
 
 - `docs/import-bridges.md`.
   - For operators: the setting; a Docker Compose sidecar example; that `http://` sends the
-    setup token and the bridge password in clear text over that network; that the origin
+    bridge's token in clear text over that network; that the origin
     must be dedicated to the bridge; names stand for one feed; disconnecting in Econumo
     deletes the connection's mappings and import history there and does not revoke anything
     at the bridge or the bank; two feeds mapped to one Econumo account are matched against
     each other like any two import sources.
-  - For bridge authors: the two endpoints and the JSON Econumo reads; every request
+  - For bridge authors: the one endpoint and the JSON Econumo reads; every request
     needs the bridge's token, which its operator owns; one bridge instance serves one
-    person's feed, so whoever holds its token reads that feed (a bridge may instead issue
-    per-person single-use tokens, as SimpleFIN Bridge does); account ids stable and unique after Econumo's normalization
+    person's feed, so whoever holds its token reads that feed; account ids stable and unique after Econumo's normalization
     (trimmed, inner whitespace collapsed, case folded); transaction ids stable and unique
     within an account; rows inside the requested dates; responses under 16 MiB; no secrets
-    in any response or error text other than the claim's access URL; single-user bridges.
+    in any response or error text.
   - The maintenance order for the CLI commands (below).
 - `docs/full.env.example`, `docs/regression-test-plan.md` (a "Imports — Bridges" section, 📱
   markers), `CLAUDE.md` (Configuration and Transaction import), Swagger.
@@ -348,30 +346,21 @@ fork. It is both the reference for the protocol and the template to copy.
   - `connector.go`: the only file an author replaces. Two functions: list accounts, and
     list an account's transactions in a date range. Here they return deterministic made-up
     data for a fictional bank.
-  - `main.go`: the protocol (claim, accounts, the token check). Nothing bank-specific.
+  - `main.go`: the one endpoint and the token check. Nothing bank-specific.
   - No subcommands and no flags: the program only serves.
-  - Three settings: `BRIDGE_URL`, `BRIDGE_TOKEN`, `PORT` (default 8192).
+  - Two settings: `BRIDGE_TOKEN` and `PORT` (default 8192).
 - **One bridge, one feed, one operator-owned token** (Dmitry's rule). The operator sets
   `BRIDGE_TOKEN` (at least 32 characters; the bridge refuses to start without it) next to
-  the connector's own settings, such as the bank token. There are no profiles, no tickets
-  and no data file. On start the bridge prints the setup token to paste into Econumo
-  (the README also gives the one-line shell command that computes it); it can be pasted
-  again on another device or after a reset. Changing `BRIDGE_TOKEN` cuts every
-  connection off. A second person's bank is a second bridge instance with its own entry in
-  `ECONUMO_IMPORT_BRIDGES`.
-- **Protocol**, exactly what `internal/imports/simplefin/client.go` sends and reads:
-  - A setup token is the standard Base64 of the absolute claim URL,
-    `<BRIDGE_URL>/claim/<ticket>`.
-  - Claim: an empty `POST` to that URL, where the ticket is `BRIDGE_TOKEN` itself.
-    200 with the access URL as plain text, `<scheme>://bridge:<password>@<host>[:port]`
-    with no path ending in `/accounts` (Econumo appends `/accounts`); the password is
-    `BRIDGE_TOKEN`. 403 for anything else.
-  - Accounts: `GET /accounts` with Basic auth. `balances-only=1` for the account list;
-    `start-date` and `end-date` in Unix seconds, the end exclusive. 403 for a wrong
-    credential (Econumo treats 401 and 403 as "reconnect", anything else non-2xx as a
-    temporary outage). The JSON is the document of the guide.
-  - Comparisons are constant-time.
-  - `BRIDGE_URL` is the address Econumo reaches the bridge at.
+  the connector's own settings, such as the bank token, and pastes the same value into
+  Econumo. There are no profiles, no tickets, no claim endpoint and no data file. Changing
+  `BRIDGE_TOKEN` cuts every connection off. A second person's bank is a second bridge
+  instance with its own entry in `ECONUMO_IMPORT_BRIDGES`.
+- **Protocol**: one endpoint, exactly what `internal/imports/simplefin/client.go` sends
+  and reads. `GET /accounts` with Basic auth whose password is `BRIDGE_TOKEN` (any user
+  name; compared in constant time). `balances-only=1` for the account list; `start-date`
+  and `end-date` in Unix seconds, the end exclusive. 403 for a wrong token (Econumo treats
+  401 and 403 as "reconnect", anything else non-2xx as a temporary outage). The JSON is the
+  document of the guide.
 - **Packaging**: Dockerfile, a Compose example with Econumo and
   `ECONUMO_IMPORT_BRIDGES=Example=http://bridge:8192`, GitHub Actions running `go vet` and
   `go test`.
@@ -385,8 +374,8 @@ fork. It is both the reference for the protocol and the template to copy.
 
 - Config: valid lists, every rejected shape, the error never containing the URL.
 - Client: the origin table (case, default and explicit ports, IPv4 and bracketed IPv6
-  literals, rejected trailing dot and zone); an off-origin setup token or access URL sends
-  zero requests; an off-origin claim answer means one POST and nothing to the other host;
+  literals, rejected trailing dot and zone); an off-origin access URL sends zero requests;
+  a bridge connect makes one accounts request and no claim; a wrong token is rejected;
   redirects refused, also with an injected client; `http` and a private address work for
   the configured origin only; no environment proxy.
 - `server.BuildAPI` wiring for four setups: neither, SimpleFIN only, bridges only, both.
