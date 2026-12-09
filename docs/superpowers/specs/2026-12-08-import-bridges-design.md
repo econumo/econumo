@@ -26,6 +26,8 @@ shows each as its own import provider next to SimpleFIN.
   every listed bridge.
 - Having to run the bridge somewhere is accepted. In-process plugins (`.so`, WebAssembly)
   were considered and set aside.
+- SimpleFIN and bridges run on the same code, backend and UI: one implementation, with
+  SimpleFIN as one instance of it. No copied client, parser, screen or hook.
 
 Everything else in this document is the designer's call unless marked otherwise.
 
@@ -149,7 +151,13 @@ Each bridge gets its own `simplefin.Client`, built with a new option carrying it
   an injected client.
 
 The SimpleFIN client keeps today's behaviour, plus refusing redirects on an injected client.
-The same `simplefin.Parser` is registered for every bridge provider.
+
+**One implementation.** `internal/imports/simplefin` stays the single protocol package:
+one `Client` type, one `Parser`, one set of tests. SimpleFIN and each bridge are instances
+of that `Client` that differ only in their network policy, passed as options (SimpleFIN:
+https, any public host, or private ones with `ECONUMO_IMPORT_ALLOW_PRIVATE_HOSTS`; a bridge:
+its configured origin). Claim, fetch, error mapping and parsing have no per-provider branch.
+Wiring registers the instances in one loop over a list of pull providers, SimpleFIN first.
 
 ### Source creation and the passphrase key
 
@@ -174,12 +182,18 @@ The same `simplefin.Parser` is registered for every bridge provider.
 - **Routes** `/settings/bridges/:bridge`, `/settings/bridges/:bridge/history` and
   `/settings/bridges/:bridge/history/:id`, mounted always; an unknown `:bridge` goes back to
   Settings. `scrubbedPage` templates the segment to `:bridge`.
-- **Screens**: the SimpleFIN page, connect form, unlock form, history page and run page are
-  generalized to take the provider. Copy comes from a new `imports.bridge.*` namespace with
-  a `{name}` placeholder; SimpleFIN keeps its own texts and its link to the SimpleFIN Bridge
-  site, which bridges do not show. The credential-holding page is keyed by provider so
-  nothing carries over when moving between two bridges. The secure-context rule and the
-  offline behaviour are SimpleFIN's.
+- **One set of screens.** The SimpleFIN page, connect form, unlock form, history page and
+  run page become provider-neutral components (renamed accordingly) driven by a small
+  descriptor: provider, display name, route base, and optional extras. SimpleFIN is one
+  descriptor (its existing paths `/settings/simplefin...` keep working, plus its link to the
+  SimpleFIN Bridge site as an extra); each bridge is another. The hooks, queries, sync and
+  crypto code are shared the same way. No component or hook exists in two variants.
+- **One set of texts.** The texts these screens share move to one namespace with a `{name}`
+  placeholder (`SimpleFIN` or the bridge's name), in all 11 catalogues; only what is true of
+  SimpleFIN alone (its intro and site link) keeps a SimpleFIN key. Sentences are phrased so
+  the name needs no inflection.
+- The credential-holding page is keyed by provider so nothing carries over when moving
+  between two providers. The secure-context rule and the offline behaviour are unchanged.
 - **Everything that today tests `provider === 'simplefin'`** treats every pull provider
   alike: the sidebar sync and the Data page (which sync all pull sources), Inbox sync
   problems and their link (to the source's own page), `MapAccountDialog` wording, the locked
@@ -215,5 +229,5 @@ The same `simplefin.Parser` is registered for every bridge provider.
 ## Left to the builder
 
 - Names of the new Go option, config field and helper functions.
-- Whether the generalized screens are renamed files or the SimpleFIN files taking a prop.
-- The exact `imports.bridge.*` key list and translations (each catalogue's register).
+- The new names of the provider-neutral components and of the shared text namespace, and
+  the translations (each catalogue's register).
