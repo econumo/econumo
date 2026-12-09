@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useNumberRecipe } from '@/features/numberFormat/useNumberFormat'
+import { pasteAmount } from '@/lib/numberFormat/pasteAmount'
 import { limitAmountFromInput } from './limitAmount'
 import { UpcomingPaymentsPanel, type UpcomingQuery } from './UpcomingPaymentsPanel'
 
@@ -15,9 +17,12 @@ export function PlanCellInput({
   onCommit,
   onCancel,
   upcoming = null,
+  labels = [],
 }: {
   initial: string
   label: string
+  /** currency labels pasted text may carry */
+  labels?: string[]
   /** called only with a valid value; the grid decides whether it changed */
   onCommit: (raw: string, move: CellMove) => void
   onCancel: () => void
@@ -25,6 +30,7 @@ export function PlanCellInput({
   upcoming?: UpcomingQuery | null
 }) {
   const { t } = useTranslation()
+  const recipe = useNumberRecipe()
   const [value, setValue] = useState(initial)
   const [invalid, setInvalid] = useState(false)
   const ref = useRef<HTMLInputElement | null>(null)
@@ -84,6 +90,12 @@ export function PlanCellInput({
           setInvalid(false)
         }}
         onKeyDown={onKeyDown}
+        onPaste={(e) =>
+          pasteAmount(e, recipe, { allowFormula: true, labels }, (next) => {
+            setValue(next)
+            setInvalid(false)
+          })
+        }
         onBlur={() => {
           // switching windows or tabs is not leaving the cell: the browser hands focus
           // back here on return, so a half-typed value stays open rather than written

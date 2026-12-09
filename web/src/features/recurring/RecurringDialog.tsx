@@ -42,6 +42,7 @@ import { useRecurringForm, buildRecurringPayload } from './useRecurringForm'
 import { findSavedRecurring, recurringMatches, recurringOverlay } from './recurringRecovery'
 import { useFormErrors } from '@/hooks/useFormErrors'
 import { clipNote, noteCounter } from '@/features/transactions/note'
+import { currencyLabels } from '@/lib/numberFormat/parseAmountInput'
 
 const TYPE_ORDER: TransactionType[] = ['income', 'transfer', 'expense']
 const SCHEDULE_ORDER: RecurringSchedule[] = ['weekly', 'biweekly', 'monthly', 'bimonthly', 'quarterly', 'yearly']
@@ -246,6 +247,7 @@ function RecurringForm({ params, onDone }: { params: OpenRecurringParams; onDone
               autoFocus
               placeholder={t('transactions.modal.form.amount.label')}
               value={form.amount}
+              labels={currencyLabels(account?.currency)}
               onChange={(amount) => {
                 clearError('amount')
                 edit({ amount }, ['amount'])

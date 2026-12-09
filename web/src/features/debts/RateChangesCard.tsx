@@ -12,11 +12,13 @@ import { AmountField, DateField } from './debtFields'
 import { paymentInForce, percent } from './rateChanges'
 import { useAddDebtRateChange, useDeleteDebtRateChange } from './queries'
 import { amountEcho, amountError, plainAmount } from './useDebtForm'
+import { useNumberRecipe } from '@/features/numberFormat/useNumberFormat'
 
 const raisedField = 'bg-background'
 
 function RateForm({ details, symbol, amountEchoOf, rate: initialRate, payment: initialPayment, onClose }: { details: DebtDetailsDto; symbol: string; amountEchoOf: (raw: string) => string | null; rate: string; payment: string; onClose: () => void }) {
   const { t } = useTranslation()
+  const recipe = useNumberRecipe()
   const formId = useId()
   const online = useOnline()
   const add = useAddDebtRateChange()
@@ -29,13 +31,13 @@ function RateForm({ details, symbol, amountEchoOf, rate: initialRate, payment: i
 
   const submit = async () => {
     setServerError(null)
-    const next = { rate: amountError(rate, t, false), payment: amountError(payment, t, true), date: undefined }
+    const next = { rate: amountError(rate, t, false, recipe), payment: amountError(payment, t, true, recipe), date: undefined }
     setErrors(next)
     if (next.rate || next.payment) {
       return
     }
     try {
-      await add.mutateAsync({ id: details.item.id, date, annualRate: plainAmount(rate) ?? rate.trim(), payment: plainAmount(payment) ?? payment.trim() })
+      await add.mutateAsync({ id: details.item.id, date, annualRate: plainAmount(rate, recipe) ?? rate.trim(), payment: plainAmount(payment, recipe) ?? payment.trim() })
       onClose()
     } catch (err) {
       const named = { rate: apiFieldErrors(err, 'annualRate')?.[0], payment: apiFieldErrors(err, 'payment')?.[0], date: apiFieldErrors(err, 'date')?.[0] }
@@ -122,6 +124,7 @@ function RateForm({ details, symbol, amountEchoOf, rate: initialRate, payment: i
  */
 export function RateChangesCard({ details, amount, symbol, currency, lang, readOnly }: { details: DebtDetailsDto; amount: (value: string) => string; symbol: string; currency: Parameters<typeof amountEcho>[1]; lang: string; readOnly: boolean }) {
   const { t } = useTranslation()
+  const recipe = useNumberRecipe()
   const online = useOnline()
   const remove = useDeleteDebtRateChange()
   const [deleting, setDeleting] = useState<DebtRateChangeDto | null>(null)
@@ -201,7 +204,7 @@ export function RateChangesCard({ details, amount, symbol, currency, lang, readO
         </table>
         {readOnly ? null : formOpen ? (
           <section aria-label={t('debts.rates.add')} className="border-t border-border py-3">
-            <RateForm key={prefillRate + '|' + prefillPayment} details={details} symbol={symbol} amountEchoOf={(raw) => amountEcho(raw, currency)} rate={prefillRate} payment={prefillPayment} onClose={() => setFormOpen(false)} />
+            <RateForm key={prefillRate + '|' + prefillPayment} details={details} symbol={symbol} amountEchoOf={(raw) => amountEcho(raw, currency, recipe)} rate={prefillRate} payment={prefillPayment} onClose={() => setFormOpen(false)} />
           </section>
         ) : (
           <div className="border-t border-border py-1.5">

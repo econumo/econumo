@@ -60,7 +60,9 @@ import { ElementSheet } from './ElementSheet'
 import { planCellFigures } from './phoneMonth'
 import { isEnvelopeType } from './elementEdit'
 import { segmentTagGroups } from './tagGroups'
-import { limitAmountFromInput } from './limitAmount'
+import { limitAmountFromInput, pastedLimit } from './limitAmount'
+import { AMOUNT_MIME, currencyLabels } from '@/lib/numberFormat/parseAmountInput'
+import { useNumberRecipe } from '@/features/numberFormat/useNumberFormat'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { SetLimitDialog } from './SetLimitDialog'
 import { useBudgetLineMenus } from './useBudgetLineMenus'
@@ -398,6 +400,7 @@ function buildFlatRows(
 
 export function PlanSheet({ budget, currencies, userId, editMode, onOpenSettings, viewSwitch }: PlanSheetProps) {
   const { t, i18n } = useTranslation()
+  const recipe = useNumberRecipe()
   const isCompact = useIsCompact()
   const openDebtDetails = useUiStore((s) => s.openDebtDetails)
   const [planLimitTarget, setPlanLimitTarget] = useState<PlanLimitTarget | null>(null)
@@ -1503,6 +1506,7 @@ export function PlanSheet({ budget, currencies, userId, editMode, onOpenSettings
       return
     }
     e.clipboardData.setData('text/plain', text)
+    e.clipboardData.setData(AMOUNT_MIME, text)
     e.preventDefault()
   }
 
@@ -1522,12 +1526,12 @@ export function PlanSheet({ budget, currencies, userId, editMode, onOpenSettings
       toast.error(t('budgets.page.plan.paste.not_editable'), { id: 'plan-paste-blocked' })
       return
     }
-    const parsed = limitAmountFromInput(e.clipboardData.getData('text/plain'))
-    if (!parsed.ok) {
+    const amount = pastedLimit(e.clipboardData, recipe, currencyLabels(currencies.find((c) => c.id === cell.entry.el.currencyId)))
+    if (amount === undefined) {
       toast.error(t('budgets.page.plan.paste.invalid'), { id: 'plan-paste-blocked' })
       return
     }
-    commit(cell.entry.el.id, cell.month, cell.idx, parsed.amount)
+    commit(cell.entry.el.id, cell.month, cell.idx, amount)
     trackEvent(METRICS.BUDGET_PLAN_PASTE_CELL)
   }
 

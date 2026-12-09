@@ -30,6 +30,7 @@ import { planCellView, shownActual } from './planCell'
 import { DebtPayoff } from './debtRow'
 import { planHintClass } from './planHint'
 import { PlanCellInput } from './PlanCellInput'
+import { currencyLabels } from '@/lib/numberFormat/parseAmountInput'
 import type { CellMove } from './PlanCellInput'
 import { wantsUpcomingPanel } from './planHint'
 import type { MonthExchange, PlanRow } from './planMath'
@@ -510,6 +511,7 @@ export const ElementRow = memo(function ElementRow({ row, ctx, grouped = false }
                     label={t('budgets.page.plan.cell.edit_aria', { name: displayName, month: ctx.monthLabel(m) })}
                     onCommit={ctx.finishEdit}
                     onCancel={ctx.cancelEdit}
+                    labels={currencyLabels(currency)}
                     upcoming={
                       cell && wantsUpcomingPanel(m, cell.actual, cell.upcoming, el.type === BudgetElementType.SAVINGS, periodStartDayOf(ctx.meta))
                         ? {

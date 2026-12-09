@@ -961,7 +961,7 @@ it('a queued import posts import-queued-event with the link id and the edited tr
   })
 
   await screen.findByRole('heading', { name: 'Add transaction' })
-  expect(screen.getByLabelText('Amount')).toHaveValue('12.50')
+  expect(screen.getByLabelText('Amount')).toHaveValue('12.5')
   // same-currency card amount line is shown regardless
   expect(screen.getByText('Card amount: 12.5 USD')).toBeInTheDocument()
   await user.click(screen.getByRole('combobox', { name: 'Category' }))

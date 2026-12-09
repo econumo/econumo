@@ -13,6 +13,7 @@ import { CellFitContext, useCellMoney } from './cellMoney'
 import type { PlanHint } from './planHint'
 import { planHintClass } from './planHint'
 import { UpcomingPaymentsPanel, type UpcomingQuery } from './UpcomingPaymentsPanel'
+import { currencyLabels } from '@/lib/numberFormat/parseAmountInput'
 
 interface LimitEditorProps {
   id: string
@@ -86,7 +87,7 @@ export function LimitEditor({ id, name, value: currentValue, currency, onCommit,
           {/* the transaction dialog's amount card: label inside, borderless oversized input */}
           <CardField label={t('budgets.form.budget_limit.limit.label')} htmlFor={`limit-${id}`} error={error}>
             <div className={amountCardInputClass}>
-              <CalculatorInput id={`limit-${id}`} autoFocus value={value} onChange={setValue} />
+              <CalculatorInput id={`limit-${id}`} autoFocus value={value} onChange={setValue} labels={currencyLabels(currency)} />
             </div>
           </CardField>
           {note}

@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { delay, http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
-import { coreHandlers, fixtureEur, fixtureOwner, fixtureUsd, fixtureUser, fixtureWireBudget, fixtureWirePlan, planHandler } from '@/test/fixtures'
+import { clipboardData, coreHandlers, fixtureDeRecipe, fixtureEur, fixtureOwner, fixtureUsd, fixtureUser, fixtureWireBudget, fixtureWirePlan, planHandler } from '@/test/fixtures'
 import type { BudgetPlanDto } from '@/api/dto/budget'
 import { BudgetPage } from './BudgetPage'
 import { useBudgetPeriodStore } from './budgetStore'
@@ -14,6 +14,8 @@ import { toast } from 'sonner'
 import { balanceRow, formatPlanMonth, makePlanExchange, planGroupSums, planTotals } from './planMath'
 import { isZero } from '@/lib/decimal'
 import { moneyFormat } from '@/lib/money'
+import { AMOUNT_MIME } from '@/lib/numberFormat/parseAmountInput'
+import { recipeJson } from '@/lib/numberFormat/recipe'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
@@ -2098,9 +2100,9 @@ describe('fill handle', () => {
 })
 
 describe('clipboard and keyboard fill', () => {
-  function useCapturingHandlers(bodies: unknown[]) {
+  function useCapturingHandlers(bodies: unknown[], user: typeof userWithBudget = userWithBudget) {
     server.use(
-      ...coreHandlers({ user: userWithBudget }),
+      ...coreHandlers({ user }),
       http.get('*/api/v1/budget/get-budget', () => HttpResponse.json({ success: true, message: '', data: { item: fixtureWireBudget } })),
       planHandler(),
       http.post('*/api/v1/budget/set-limit', async ({ request }) => {
@@ -2111,8 +2113,15 @@ describe('clipboard and keyboard fill', () => {
     )
   }
 
-  function clipboard(text = ''): { setData: ReturnType<typeof vi.fn>; getData: () => string } {
-    return { setData: vi.fn(), getData: () => text }
+  // one text per MIME type, as a real clipboard: a stub answering every type alike
+  // would hide which type a paste reads
+  function clipboard(text?: string) {
+    return clipboardData(text === undefined ? {} : { 'text/plain': text })
+  }
+
+  const deUser = {
+    ...userWithBudget,
+    options: [...userWithBudget.options.filter((o) => o.name !== 'number_format'), { name: 'number_format', value: recipeJson(fixtureDeRecipe) }],
   }
 
   it('copy writes the selected cell: planned amount, nothing for an unset cell; a name is never copied', async () => {
@@ -2134,6 +2143,7 @@ describe('clipboard and keyboard fill', () => {
     const jun = clipboard()
     expect(fireEvent.copy(grid, { clipboardData: jun })).toBe(false)
     expect(jun.setData).toHaveBeenCalledWith('text/plain', '200')
+    expect(jun.setData).toHaveBeenCalledWith(AMOUNT_MIME, '200')
 
     // pe1 Aug planned '' copies as empty: pasting it clears
     await user.click(screen.getByTestId('plan-cell-pe1:2'))
@@ -2157,7 +2167,7 @@ describe('clipboard and keyboard fill', () => {
     await user.click(screen.getAllByTestId('plan-cell-uncategorized:0')[0])
     const uncat = clipboard()
     fireEvent.copy(grid, { clipboardData: uncat })
-    expect(uncat.setData).toHaveBeenCalledTimes(1)
+    expect(uncat.setData).toHaveBeenCalledTimes(2)
   })
 
   it('paste writes a single amount into the selected editable cell through set-limit', async () => {
@@ -2225,10 +2235,112 @@ describe('clipboard and keyboard fill', () => {
     await user.click(cell)
     await user.keyboard('{Enter}')
     const input = (await screen.findByRole('textbox', { name: 'Plan for Living, June' })) as HTMLInputElement
-    expect(fireEvent.paste(input as HTMLInputElement, { clipboardData: clipboard('150') })).toBe(true)
+    input.setSelectionRange(0, input.value.length)
+    fireEvent.paste(input as HTMLInputElement, { clipboardData: clipboard('150') })
+    expect(input).toHaveValue('150')
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(bodies).toHaveLength(0)
     expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  describe('under a "," decimal format', () => {
+    function useDeGrid(bodies: unknown[], plan?: unknown) {
+      useCapturingHandlers(bodies, deUser)
+      if (plan) {
+        server.use(planHandler(plan))
+      }
+      useBudgetPeriodStore.setState({ selectedDate: '2026-07-01' })
+      renderPage()
+    }
+
+    async function gridReady() {
+      const grid = await screen.findByTestId('plan-sheet')
+      await waitFor(() => expect(within(screen.getByTestId('plan-cell-pe1:0')).getByTestId('cell-planned')).toBeInTheDocument())
+      return grid
+    }
+
+    it('a copy then paste round trip writes the copied amount', async () => {
+      const bodies: unknown[] = []
+      const user = userEvent.setup()
+      useDeGrid(bodies)
+      const grid = await gridReady()
+      await user.click(screen.getByTestId('plan-cell-pe1:0'))
+      const board = clipboard()
+      fireEvent.copy(grid, { clipboardData: board })
+      await user.click(screen.getByTestId('plan-cell-pe1:2'))
+      fireEvent.paste(grid, { clipboardData: board })
+      await waitFor(() => expect(bodies).toHaveLength(1))
+      expect(bodies[0]).toMatchObject({ elementId: 'pe1', period: '2026-08-01', amount: '200' })
+    })
+
+    it('a marked 1.234 writes 1.234; an unmarked one, or a short form, writes nothing', async () => {
+      const bodies: unknown[] = []
+      const user = userEvent.setup()
+      useDeGrid(bodies)
+      const grid = await gridReady()
+      await user.click(screen.getByTestId('plan-cell-pe1:0'))
+
+      fireEvent.paste(grid, { clipboardData: clipboard('1.234') })
+      fireEvent.paste(grid, { clipboardData: clipboard('1,2M') })
+      expect(toast.error).toHaveBeenCalledTimes(2)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(bodies).toHaveLength(0)
+
+      fireEvent.paste(grid, { clipboardData: clipboardData({ 'text/plain': '1.234', [AMOUNT_MIME]: '1.234' }) })
+      await waitFor(() => expect(bodies).toHaveLength(1))
+      expect(bodies[0]).toMatchObject({ elementId: 'pe1', period: '2026-06-01', amount: '1.234' })
+
+      fireEvent.paste(grid, { clipboardData: clipboard('−1.234,5 $') })
+      await waitFor(() => expect(bodies).toHaveLength(2))
+      expect(bodies[1]).toMatchObject({ amount: '-1234.5' })
+    })
+
+    it('in the open cell editor: a marked paste commits, an unmarked ambiguous one and a short form commit nothing', async () => {
+      const bodies: unknown[] = []
+      const user = userEvent.setup()
+      useDeGrid(bodies)
+      await gridReady()
+      await user.click(screen.getByTestId('plan-cell-pe1:0'))
+      await user.keyboard('{Enter}')
+      let input = (await screen.findByRole('textbox', { name: 'Plan for Living, June' })) as HTMLInputElement
+      input.setSelectionRange(0, input.value.length)
+      fireEvent.paste(input, { clipboardData: clipboard('1.234') })
+      expect(input).toHaveValue('200')
+      await user.clear(input)
+      await user.type(input, '1,2M{Enter}')
+      expect(screen.getByRole('alert')).toBeInTheDocument()
+      await user.keyboard('{Escape}')
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(bodies).toHaveLength(0)
+
+      await user.click(screen.getByTestId('plan-cell-pe1:0'))
+      await user.keyboard('{Enter}')
+      input = (await screen.findByRole('textbox', { name: 'Plan for Living, June' })) as HTMLInputElement
+      input.setSelectionRange(0, input.value.length)
+      fireEvent.paste(input, { clipboardData: clipboardData({ 'text/plain': '1.234', [AMOUNT_MIME]: '1.234' }) })
+      expect(input).toHaveValue('1.234')
+      await user.keyboard('{Enter}')
+      await waitFor(() => expect(bodies).toHaveLength(1))
+      expect(bodies[0]).toMatchObject({ elementId: 'pe1', period: '2026-06-01', amount: '1.234' })
+    })
+
+    it('an untouched seeded 2.125 commits nothing on Enter and leaves no error', async () => {
+      const bodies: unknown[] = []
+      const elements = fixtureWirePlan.structure.elements.map((el) =>
+        el.id === 'pe1' ? { ...el, cells: el.cells.map((c, i) => (i === 1 ? { ...c, planned: '2.125' } : c)) } : el,
+      )
+      const user = userEvent.setup()
+      useDeGrid(bodies, { ...fixtureWirePlan, structure: { ...fixtureWirePlan.structure, elements } })
+      await gridReady()
+      await user.click(screen.getByTestId('plan-cell-pe1:0'))
+      await user.keyboard('{Enter}')
+      const input = (await screen.findByRole('textbox', { name: 'Plan for Living, June' })) as HTMLInputElement
+      expect(input).toHaveValue('2.125')
+      await user.keyboard('{Enter}')
+      expect(screen.queryByRole('alert')).toBeNull()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(bodies).toHaveLength(0)
+    })
   })
 
   it('Shift+ArrowRight extends a fill range from the selected cell; releasing Shift copies the value into it', async () => {

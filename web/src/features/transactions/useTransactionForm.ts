@@ -9,7 +9,7 @@ import type { Id } from '@/api/types'
 import type { OpenTransactionParams } from '@/app/uiStore'
 import type { ClassificationKind } from '@/lib/classificationKind'
 import { formatDateTime, isFuture } from '@/lib/datetime'
-import { moneyFormat } from '@/lib/money'
+import { editable } from '@/lib/money'
 import { evaluateFormula, sanitizeInput } from '@/lib/calculator'
 import { normalize, tryNormalize } from '@/lib/decimal'
 import { isNotEmpty, isValidDecimalNumber, isValidFormula, isValidNumber } from '@/lib/validation'
@@ -30,24 +30,18 @@ export interface TransactionFormState {
   date: string
 }
 
-const seedAmount = (value: string | null | undefined, account: AccountDto | undefined): string => {
-  if (value === null || value === undefined) {
-    return ''
-  }
-  return moneyFormat(value, account?.currency, { showCurrency: false, useNativePrecision: false, useThousandSeparator: false })
-}
+const seedAmount = (value: string | null | undefined): string => (value === null || value === undefined ? '' : editable(value))
 
 export function initialFormState(params: OpenTransactionParams, accounts: AccountDto[], routeAccountId: Id | null): TransactionFormState {
   const rt = params.postRecurring
   if (rt) {
-    const account = accounts.find((a) => a.id === rt.accountId)
     return {
       id: uuidv7(),
       isNew: true,
       type: rt.type,
       accountId: rt.accountId,
       accountRecipientId: rt.accountRecipientId,
-      amount: seedAmount(rt.amount, account),
+      amount: seedAmount(rt.amount),
       amountRecipient: '',
       categoryId: rt.categoryId,
       payeeId: rt.payeeId,
@@ -81,7 +75,7 @@ export function initialFormState(params: OpenTransactionParams, accounts: Accoun
       type: iq.type,
       accountId,
       accountRecipientId: null,
-      amount: mismatch ? '' : seedAmount(iq.amount, account),
+      amount: mismatch ? '' : seedAmount(iq.amount),
       amountRecipient: '',
       categoryId: null,
       payeeId: null,
@@ -95,16 +89,14 @@ export function initialFormState(params: OpenTransactionParams, accounts: Accoun
   }
   const tx = params.transaction
   if (tx) {
-    const account = accounts.find((a) => a.id === tx.accountId)
-    const recipient = accounts.find((a) => a.id === tx.accountRecipientId)
     return {
       id: tx.id,
       isNew: false,
       type: tx.type,
       accountId: tx.accountId,
       accountRecipientId: tx.accountRecipientId,
-      amount: seedAmount(tx.amount, account),
-      amountRecipient: seedAmount(tx.amountRecipient, recipient),
+      amount: seedAmount(tx.amount),
+      amountRecipient: seedAmount(tx.amountRecipient),
       categoryId: tx.categoryId,
       payeeId: tx.payeeId,
       tagId: tx.tagId,

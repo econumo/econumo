@@ -571,7 +571,7 @@ it('post dialog: a cross-currency edit of the amount alone keeps the server reci
 
   await screen.findByRole('heading', { name: 'Edit transaction' })
   expect(amount()).toHaveValue('110')
-  expect(screen.getByLabelText('Amount in EUR')).toHaveValue('95.00')
+  expect(screen.getByLabelText('Amount in EUR')).toHaveValue('95')
   await user.click(screen.getByRole('button', { name: 'Update' }))
   await waitFor(() => expect(srv.updates).toHaveLength(1))
   expect(srv.updates[0].body).toMatchObject({ amount: '110', amountRecipient: '95' })

@@ -42,7 +42,7 @@ it('creation defaults: v7 id, now date, expense type, route account', () => {
   expect(state.date).toBe('2026-07-03 14:30:45')
 })
 
-it('edit seeds all fields from the transaction, amounts unformatted', () => {
+it('edit seeds all fields from the transaction, amounts in the editable form', () => {
   const tx: TransactionDto = {
     id: 't1', author: owner, type: 'expense', accountId: 'a1', accountRecipientId: null,
     amount: '1234.5', amountRecipient: null, categoryId: 'cat1', description: 'x', payeeId: 'p1', tagId: null,
@@ -50,13 +50,28 @@ it('edit seeds all fields from the transaction, amounts unformatted', () => {
   }
   const state = initialFormState({ transaction: tx }, [account({})], null)
   expect(state.isNew).toBe(false)
-  expect(state.amount).toBe('1234.50')
+  expect(state.amount).toBe('1234.5')
   expect(state.categoryId).toBe('cat1')
   expect(state.date).toBe('2026-07-01 10:00:00')
   // the update write REPLACES the label set, so the edit form must start from
   // the stored ids or saving would detach them
   expect(state.labelIds).toEqual(['lb1', 'lb2'])
   expect(buildPayload(state).labelIds).toEqual(['lb1', 'lb2'])
+})
+
+it('editing a transfer seeds both amounts in the editable form and submits them unchanged', () => {
+  const eur = { id: 'eur', code: 'EUR', name: 'Euro', symbol: '€', fractionDigits: 2 }
+  const tx: TransactionDto = {
+    id: 't2', author: owner, type: 'transfer', accountId: 'a1', accountRecipientId: 'a2',
+    amount: '1000000000.5', amountRecipient: '920.12345678', categoryId: null, description: '', payeeId: null, tagId: null,
+    labelIds: [], date: '2026-07-01 10:00:00', recurringId: null, isImported: 0, isAiAssigned: 0,
+  }
+  const state = initialFormState({ transaction: tx }, [account({}), account({ id: 'a2', currency: eur })], null)
+  expect(state.amount).toBe('1000000000.5')
+  expect(state.amountRecipient).toBe('920.12345678')
+  const payload = buildPayload(state)
+  expect(payload.amount).toBe('1000000000.5')
+  expect(payload.amountRecipient).toBe('920.12345678')
 })
 
 it('toggles labels freely but keeps tags single-select', () => {
@@ -333,7 +348,7 @@ it('a queued import seeds a new transaction from the bank data, payee as descrip
   expect(state.isNew).toBe(true)
   expect(state.type).toBe('expense')
   expect(state.accountId).toBe('a1')
-  expect(state.amount).toBe('12.50')
+  expect(state.amount).toBe('12.5')
   expect(state.description).toBe('Blue Bottle')
   expect(state.date).toBe('2026-08-20 10:42:03')
   expect(state.categoryId).toBeNull()
@@ -354,7 +369,7 @@ it('seeds the amount when the queued row currency matches the account (case-inse
     [account({})],
     null,
   )
-  expect(state.amount).toBe('12.50')
+  expect(state.amount).toBe('12.5')
 })
 
 it('leaves the amount blank when the queued row currency does not match the account, so a foreign amount is never misprefilled', () => {

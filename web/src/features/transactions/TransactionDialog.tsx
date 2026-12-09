@@ -74,6 +74,9 @@ import {
   pendingValue,
   type DraftOptions,
 } from './rowDraft'
+import { currencyLabels } from '@/lib/numberFormat/parseAmountInput'
+import { pasteAmount } from '@/lib/numberFormat/pasteAmount'
+import { useNumberRecipe } from '@/features/numberFormat/useNumberFormat'
 
 export type { DraftOptions, DraftValues, DraftPick, DraftKeepAccount } from './rowDraft'
 
@@ -128,6 +131,7 @@ export function TransactionForm({ params, onDone, draft }: { params: OpenTransac
   const [draftInitial] = useState(() => (draft ? draftFormState(draft.initial) : undefined))
   // a draft's trip to another owner's account: what to give back if the row returns
   const draftTrip = useRef<DraftTrip | null>(null)
+  const recipe = useNumberRecipe()
   const { form, patch, edit, current, setType, account, accountRecipient, recomputeRecipientAmount, swapAccounts } = useTransactionForm(
     params,
     visibleAccountsFirst(draft ? draft.accounts : accounts, folders),
@@ -622,7 +626,7 @@ export function TransactionForm({ params, onDone, draft }: { params: OpenTransac
           <Label htmlFor="tx-amount" className="sr-only">
             {t('transactions.modal.form.amount.label')}
           </Label>
-          <CalculatorInput id="tx-amount" autoFocus placeholder={t('transactions.modal.form.amount.label')} value={form.amount} onChange={setAmount} />
+          <CalculatorInput id="tx-amount" autoFocus placeholder={t('transactions.modal.form.amount.label')} value={form.amount} onChange={setAmount} labels={currencyLabels(account?.currency)} />
         </div>
         {errors.amount ? <p className="pb-1 text-sm text-destructive">{errors.amount}</p> : null}
         {params.importQueued ? (
@@ -653,6 +657,12 @@ export function TransactionForm({ params, onDone, draft }: { params: OpenTransac
                   clearError('amountRecipient')
                   edit({ amountRecipient: e.target.value }, ['amountRecipient'])
                 }}
+                onPaste={(e) =>
+                  pasteAmount(e, recipe, { labels: currencyLabels(accountRecipient?.currency) }, (amountRecipient) => {
+                    clearError('amountRecipient')
+                    edit({ amountRecipient }, ['amountRecipient'])
+                  })
+                }
               />
             </CardField>
           ) : null}

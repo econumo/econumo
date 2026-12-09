@@ -8,6 +8,8 @@ import { OptionSelect } from '@/components/OptionSelect'
 import { formatDate } from '@/lib/datetime'
 import type { DebtSchedule } from '@/api/dto/debt'
 import { TransactionDatePicker } from '@/features/transactions/TransactionDatePicker'
+import { useNumberRecipe } from '@/features/numberFormat/useNumberFormat'
+import { pasteAmount } from '@/lib/numberFormat/pasteAmount'
 import { SCHEDULE_ORDER } from './useDebtForm'
 
 export type FieldErrors = Record<string, string | undefined>
@@ -15,8 +17,19 @@ export type FieldErrors = Record<string, string | undefined>
 const amountInputClass = `${cardFieldControlClass} text-base`
 
 /** a plain amount: the decimal keyboard on phones, no calculator */
-function AmountInput({ id, value, onChange }: { id: string; value: string; onChange: (value: string) => void }) {
-  return <Input id={id} className={amountInputClass} inputMode="decimal" autoComplete="off" value={value} onChange={(e) => onChange(e.target.value)} />
+function AmountInput({ id, value, symbol, onChange }: { id: string; value: string; symbol: string; onChange: (value: string) => void }) {
+  const recipe = useNumberRecipe()
+  return (
+    <Input
+      id={id}
+      className={amountInputClass}
+      inputMode="decimal"
+      autoComplete="off"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      onPaste={(e) => pasteAmount(e, recipe, { labels: [symbol].filter(Boolean) }, onChange)}
+    />
+  )
 }
 
 export function AmountField({
@@ -48,7 +61,7 @@ export function AmountField({
       <CardField label={label} htmlFor={id} error={error} className={cardClassName}>
         <div className="flex items-baseline gap-2">
           <div className="min-w-0 flex-1">
-            <AmountInput id={id} value={value} onChange={onChange} />
+            <AmountInput id={id} value={value} symbol={symbol} onChange={onChange} />
           </div>
           <span className="text-sm text-muted-foreground">{symbol}</span>
         </div>
@@ -100,7 +113,7 @@ export function PaymentField({
           </Label>
           <div className="flex items-baseline gap-2">
             <div className="min-w-0 flex-1">
-              <AmountInput id={id} value={value} onChange={onChange} />
+              <AmountInput id={id} value={value} symbol={symbol} onChange={onChange} />
             </div>
             <span className="text-sm text-muted-foreground">{symbol}</span>
           </div>

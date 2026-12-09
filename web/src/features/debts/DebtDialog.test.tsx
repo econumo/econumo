@@ -1,15 +1,16 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
-import { coreHandlers, fixtureCategories, fixtureWireBudget, fixtureWirePlan, planHandler } from '@/test/fixtures'
+import { clipboardData, coreHandlers, fixtureCategories, fixtureDeRecipe, userWithRecipe, fixtureWireBudget, fixtureWirePlan, planHandler } from '@/test/fixtures'
 import { currentPeriod } from '@/features/budgets/period'
 import { addMonths } from '@/features/budgets/planMath'
 import { queryKeys } from '@/app/queryKeys'
 import { useUiStore } from '@/app/uiStore'
 import type { OpenDebtParams } from '@/app/uiStore'
+import { AMOUNT_MIME } from '@/lib/numberFormat/parseAmountInput'
 import { DebtDialog } from './DebtDialog'
 import { wireDebtNotSetUp } from './testDebt'
 
@@ -111,6 +112,44 @@ it('sends the budget, the element, the payment and the schedule', async () => {
 
   await waitFor(() => expect(bodies).toHaveLength(1))
   expect(bodies[0]).toEqual({ budgetId: 'b2', elementId: 'cat-food', startDate: null, payment: '50', schedule: 'monthly' })
+})
+
+describe('under a "," decimal format', () => {
+  async function openDe() {
+    server.use(...coreHandlers({ user: userWithRecipe(fixtureDeRecipe) }))
+    const queryClient = renderDialog()
+    await openCreate({ elementId: 'cat-food', budgetId: 'b2' })
+    await waitFor(() => expect(queryClient.getQueryData(queryKeys.user)).toBeDefined())
+  }
+
+  it('a typed lone comma is the decimal mark in the request', async () => {
+    const bodies = captureCreate()
+    const user = userEvent.setup()
+    await openDe()
+    await user.type(screen.getByLabelText('Payment'), '1,234')
+    await user.click(screen.getByRole('button', { name: 'Add' }))
+    await waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).toMatchObject({ payment: '1.234' })
+  })
+
+  it('a paste is read by the format: an ambiguous one is refused, a display one lands plain', async () => {
+    await openDe()
+    const field = screen.getByLabelText('Payment')
+    expect(fireEvent.paste(field, { clipboardData: clipboardData({ 'text/plain': '1.234' }) })).toBe(false)
+    expect(field).toHaveValue('')
+    fireEvent.paste(field, { clipboardData: clipboardData({ 'text/plain': '1.234,50' }) })
+    expect(field).toHaveValue('1234.5')
+  })
+
+  it('the Plan grid\'s marked copy pastes as the amount it is', async () => {
+    const bodies = captureCreate()
+    const user = userEvent.setup()
+    await openDe()
+    fireEvent.paste(screen.getByLabelText('Payment'), { clipboardData: clipboardData({ 'text/plain': '1.234', [AMOUNT_MIME]: '1.234' }) })
+    await user.click(screen.getByRole('button', { name: 'Add' }))
+    await waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).toMatchObject({ payment: '1.234' })
+  })
 })
 
 it('the payment is a plain decimal input beside its repeats picker, with no calculator keypad', async () => {

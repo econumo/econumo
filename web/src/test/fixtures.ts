@@ -342,6 +342,27 @@ export const fixtureConnections: ConnectionDto[] = [
 
 const envelope = (data: unknown) => HttpResponse.json({ success: true, message: '', data })
 
+export const fixtureDeRecipe: NumberRecipe = { locale: 'de-DE', decimal: ',', group: '.', groupSizes: [3], minGrouping: 1, symbol: 'after', space: true }
+
+/** the fixture user with a stored number format */
+export function userWithRecipe(recipe: NumberRecipe, user = fixtureUser) {
+  return { ...user, options: [...user.options.filter((o) => o.name !== 'number_format'), { name: 'number_format', value: recipeJson(recipe) }] }
+}
+
+/** a paste event's clipboard, one text per MIME type */
+export function clipboardData(byType: Record<string, string> = {}) {
+  const data: Record<string, string> = { ...byType }
+  return {
+    get types() {
+      return Object.keys(data)
+    },
+    getData: (type: string) => data[type] ?? '',
+    setData: vi.fn((type: string, value: string) => {
+      data[type] = value
+    }),
+  }
+}
+
 export function coreHandlers(overrides: Partial<Record<string, unknown>> = {}) {
   const data = {
     accounts: fixtureAccounts,

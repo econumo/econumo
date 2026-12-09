@@ -15,6 +15,7 @@ import { shiftDay } from './debtDates'
 import { AmountField, DatesRow, PaymentField } from './debtFields'
 import type { FieldErrors } from './debtFields'
 import { amountEcho, amountError, buildTermsPayload, factsAsked, isNoFixed, paymentError, useDebtTermsForm } from './useDebtForm'
+import { useNumberRecipe } from '@/features/numberFormat/useNumberFormat'
 
 // the fields a server refusal can name here; anything else lands in the form's alert
 const SERVER_FIELDS = [
@@ -46,6 +47,7 @@ export interface DebtSettingsFormProps {
  */
 export function DebtSettingsForm({ debt, onSaved, onDirtyChange, focusMissing = false, onFocused, paymentNow }: DebtSettingsFormProps) {
   const { t } = useTranslation()
+  const recipe = useNumberRecipe()
   const online = useOnline()
   const formId = useId()
   const { data: currencies } = useCurrencies()
@@ -86,10 +88,10 @@ export function DebtSettingsForm({ debt, onSaved, onDirtyChange, focusMissing = 
   const validate = (): boolean => {
     const next: FieldErrors = {}
     const required = t('common.validation.required_field')
-    next.payment = paymentError(form.payment, form.schedule, t)
+    next.payment = paymentError(form.payment, form.schedule, t, recipe)
     // a debt not set up may be saved without the loan's facts, never with only some
     if (factsAsked(form, debt)) {
-      next.amountBorrowed = amountError(form.amountBorrowed, t, true)
+      next.amountBorrowed = amountError(form.amountBorrowed, t, true, recipe)
       next.startDate = form.startDate ? undefined : required
       next.lastPaymentDate = form.lastPaymentDate ? undefined : required
     }
@@ -104,7 +106,7 @@ export function DebtSettingsForm({ debt, onSaved, onDirtyChange, focusMissing = 
       return
     }
     try {
-      const saved = await updateDebt.mutateAsync(buildTermsPayload(form, initial, debt))
+      const saved = await updateDebt.mutateAsync(buildTermsPayload(form, initial, debt, recipe))
       onSaved(saved)
     } catch (err) {
       const named: FieldErrors = {}
@@ -137,7 +139,7 @@ export function DebtSettingsForm({ debt, onSaved, onDirtyChange, focusMissing = 
             value={form.amountBorrowed}
             symbol={symbol}
             error={errors.amountBorrowed}
-            echo={amountEcho(form.amountBorrowed, currency)}
+            echo={amountEcho(form.amountBorrowed, currency, recipe)}
             onChange={(amountBorrowed) => {
               clearError('amountBorrowed')
               patch({ amountBorrowed })
@@ -172,7 +174,7 @@ export function DebtSettingsForm({ debt, onSaved, onDirtyChange, focusMissing = 
           symbol={symbol}
           schedule={form.schedule}
           error={errors.payment ?? errors.schedule}
-          echo={amountEcho(form.payment, currency)}
+          echo={amountEcho(form.payment, currency, recipe)}
           onChange={(payment) => {
             clearError('payment')
             patch({ payment })
