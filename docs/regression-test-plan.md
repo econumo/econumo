@@ -1072,7 +1072,7 @@ navigation (single-pane vs sidebar).
       word still is.
 - [ ] Decimal separator: a column whose values never settle it (only
       `-1,500` or `1.500` style values) asks "How much is -1,500?" with its two
-      readings (−1.5 and −1500, in the UI language's number format) as choices; the choice moves every amount on
+      readings (−1.5 and −1500, in the user's number format with no thousands groups) as choices; the choice moves every amount on
       Check. A file with `250,00` or `2.500,00` asks nothing.
 - [ ] Flip signs: a file that writes spending as positive (`12.50` for a
       purchase): Amount asks "How does your file write spending?" with
@@ -4386,19 +4386,21 @@ User C sees none of it.
       (`-1234.5`: ASCII minus, `.` decimal, no groups), and saving a form with
       that amount untouched leaves it exactly as stored (a balance of
       -1000000000.00000001 included). In German format, pasting `−1.234,50 €`
-      into a transaction amount, a Plan cell, a debt field or a credit limit
-      gives -1234.5; pasting `1.234` (a thousand, or 1.234?) is refused (the
-      Plan grid says so in a toast; a form field keeps its value); a short
-      form (`1,2M`) is refused; a cell copied in the Plan grid pastes back as
-      the same amount. Typing in a Plan cell or a credit limit refuses
-      characters it does not read (a typed "−50" with the U+2212 minus,
-      `1,2M`): the value is shown as invalid and nothing is saved, instead of
-      the characters being dropped silently.
+      into an account balance gives -1234.5, and `1.234,50 €` into a
+      transaction amount, a Plan cell, the Set budget dialog, a debt field or
+      a credit limit gives 1234.5; pasting `1.234` (a thousand, or 1.234?) is
+      refused (the Plan grid says so in a toast; a form field keeps its
+      value); a short form (`1,2M`) is refused; a cell copied in the Plan grid
+      pastes back as the same amount. Typing a budget or plan amount (a Plan
+      cell, the Set budget / Set plan dialog) refuses characters it does not
+      read (a typed "−50" with the U+2212 minus, `1,2M`): the cell is marked
+      invalid, the dialog says the number is invalid, and nothing is saved,
+      instead of the characters being dropped silently (−50 saved as 50).
       **Search**: in German format, global search (Ctrl/⌘+K) and an account's
       search find a 1250 transaction by `1.250,00`, `1250,00` and `1250`, and
       a 12.50 expense by `12,50`, `−12,50` and `-12,50`; `12,50` never finds
-      1250. In Russian format `1 250,00` typed with a space is one term and
-      finds the 1250 transaction.
+      1250. In French (France) format `1 250,00` typed with a space is one
+      term and finds the 1250 transaction.
 - [ ] **Change password**: wrong old password rejected. Changing the password
       from Settings signs out the other sessions, keeps this one and personal
       tokens, cancels a pending email change and any outstanding reset code,
