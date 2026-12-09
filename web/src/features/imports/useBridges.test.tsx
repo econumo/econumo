@@ -169,10 +169,18 @@ it('a retry waiting on an unreachable server is dropped once the app moves to an
   serve(() => HttpResponse.error())
   const { queryClient } = makeWrapper(50)
   const a = bridgesQueryOptions()
-  const fetching = queryClient.fetchQuery(a).catch(() => undefined)
-  await waitFor(() => expect(requests).toHaveLength(1))
-  backendHost.mockReturnValue(B)
-  await fetching
+  // The switch lands on the first failure, as it is recorded and before the backoff
+  // starts: polling for the request instead could notice it only after the retry ran.
+  let switchedInBackoff = false
+  const unsubscribe = queryClient.getQueryCache().subscribe(({ query }) => {
+    if (!switchedInBackoff && query.queryHash === JSON.stringify(a.queryKey) && query.state.fetchFailureCount === 1) {
+      switchedInBackoff = true
+      backendHost.mockReturnValue(B)
+    }
+  })
+  await queryClient.fetchQuery(a).catch(() => undefined)
+  unsubscribe()
+  expect(switchedInBackoff).toBe(true)
   expect(requests).toEqual([`${A}/api/v1/import/get-bridge-list`])
   const state = queryClient.getQueryState(queryKeys.importBridges(A))
   expect(state?.fetchStatus).toBe('idle')
