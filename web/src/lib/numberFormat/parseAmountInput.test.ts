@@ -73,3 +73,14 @@ it('a currency offers the label the app shows beside its raw symbol and code', (
   expect(currencyLabels({ symbol: '', code: 'XYZ' })).toEqual(['XYZ'])
   expect(currencyLabels(undefined)).toEqual([])
 })
+
+describe('parseAmountInput signs', () => {
+  it('reads a leading plus, before or after the label, as positive; refuses a doubled or lone sign', () => {
+    expect(parseAmountInput('+$12.50', EN_US_RECIPE, { labels: ['$'] })).toEqual({ kind: 'amount', value: '12.5' })
+    expect(parseAmountInput('$+12.50', EN_US_RECIPE, { labels: ['$'] })).toEqual({ kind: 'amount', value: '12.5' })
+    expect(parseAmountInput('+12,50 €', DE, { labels: ['€'] })).toEqual({ kind: 'amount', value: '12.5' })
+    expect(parseAmountInput('+−5', DE)).toEqual({ kind: 'invalid' })
+    expect(parseAmountInput('+-5', DE)).toEqual({ kind: 'invalid' })
+    expect(parseAmountInput('+', DE)).toEqual({ kind: 'invalid' })
+  })
+})

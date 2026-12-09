@@ -79,6 +79,7 @@ describe('money helper over the number format', () => {
       expect(short(ru, '1234567', RUB)).toBe(`1,2${NB}млн${NB}₽`)
       expect(short(en, '1234567', USD)).toBe('$1.2M')
       expect(short(en, '1234567', USD, { label: false })).toBe('1.2M')
+      expect(short(ctx(DE, 'en'), '0.5', null)).toBe('0,5')
       expect(short(en, '1234567', USD, { digits: 0 })).toBe('$1M')
     })
 

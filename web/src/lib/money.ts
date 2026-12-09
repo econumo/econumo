@@ -97,11 +97,11 @@ export function short(
 ): string {
   const v = normalize(amount)
   // below one unit a short form only rounds, and could make a nonzero amount (and its sign) read 0
-  if (cmp(abs(v), '1') < 0) return exact(ctx, amount, currency, { label: opts.label })
+  if (cmp(abs(v), '1') < 0) return exact(ctx, amount, currency, { label: opts.label, extraDigits: true })
   // Intl reads a numeric string at full precision; a Number could round across a boundary
   const pieces = intl(ctx.lang, { notation: 'compact', maximumFractionDigits: opts.digits ?? 1 }).formatToParts(abs(v) as `${number}`)
   const { text, digits } = throughRecipe(pieces, ctx.recipe)
-  if (/^0*$/.test(digits)) return exact(ctx, amount, currency, { label: opts.label })
+  if (/^0*$/.test(digits)) return exact(ctx, amount, currency, { label: opts.label, extraDigits: true })
   return placeLabel(isNegative(v) ? MINUS : '', text, ctx.recipe, labelOf(currency, opts.label))
 }
 

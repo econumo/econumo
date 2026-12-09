@@ -15,6 +15,7 @@ export const AMOUNT_MIME = 'application/x-econumo-amount'
 
 const EDITABLE = /^-?\d+(\.\d+)?$/
 const MINUSES = '-−'
+const SIGNS = '+-−'
 const SPACE_MARKS = [' ', ' ', ' ']
 const APOSTROPHES = ["'", '’']
 
@@ -74,13 +75,15 @@ function stripLabel(text: string, labels: string[]): string {
 function fromDisplay(text: string, r: NumberRecipe, labels: string[]): string | null {
   let t = text
   let negative = false
-  if (MINUSES.includes(t[0])) {
-    negative = true
+  let signed = false
+  if (SIGNS.includes(t[0])) {
+    negative = MINUSES.includes(t[0])
+    signed = true
     t = t.slice(1).trim()
   }
   t = stripLabel(t, labels)
-  if (!negative && MINUSES.includes(t[0])) {
-    negative = true
+  if (!signed && SIGNS.includes(t[0])) {
+    negative = MINUSES.includes(t[0])
     t = t.slice(1).trim()
   }
   const parts = t.split(r.decimal)

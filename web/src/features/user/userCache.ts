@@ -6,7 +6,8 @@ import { queryKeys } from '@/app/queryKeys'
 // Every write of the user into the cache goes through here, so no older answer undoes a number
 // format pick on screen. `format` writes (the manual save and the capture) merge only their
 // option, and only when started after the last one applied; every other mutation answer keeps the
-// cached format; a fetch keeps it only when a format write landed after the fetch started.
+// cached format once this session has saved one (before that it adopts the answer's, which may
+// come from another device); a fetch keeps it only when a format write landed after the fetch started.
 export type UserWriteSource = 'mutation' | 'fetch' | { format: number }
 
 // Module memory, not the transaction store's epoch: a reload bumps that too, and this has to
@@ -55,7 +56,7 @@ function merged(current: CurrentUserDto | undefined, user: CurrentUserDto, sourc
   }
   enterSession(user.id)
   if (!current || current.id !== user.id) return user
-  if (source === 'mutation') return withFormatOf(user, current)
+  if (source === 'mutation') return lastFormatSeq > 0 ? withFormatOf(user, current) : user
   return fetchStartedAt !== undefined && formatAppliedAt > fetchStartedAt ? withFormatOf(user, current) : user
 }
 
