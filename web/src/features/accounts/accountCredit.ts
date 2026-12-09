@@ -75,17 +75,13 @@ export function leftText(money: MoneyFormatter, credit: AccountCredit, account: 
   return credit.over ? t('accounts.credit.over_limit', { amount: text }) : t('accounts.credit.left', { amount: text })
 }
 
-/** the balance right above names the currency, so these amounts go without it; the limit is
- *  named only once it is passed, keeping the header to one number the eye reads first */
+/** the balance right above names the currency, so these amounts go without it, and the line
+ *  carries one number in every state, so the balance stays the number the eye reads first */
 export function headerCreditText(money: MoneyFormatter, credit: AccountCredit, account: AccountDto, t: TFunction): string {
   const exact = (value: string) => exactMoney(money, value, account.currency, 'exact', false)
-  const limit = exact(credit.limit)
-  if (credit.kind === 'checking' && !credit.inUse) return t('accounts.credit.overdraft', { amount: limit })
+  if (credit.kind === 'checking' && !credit.inUse) return t('accounts.credit.overdraft', { amount: exact(credit.limit) })
   const amount = exact(credit.over ? abs(credit.available) : credit.available)
-  if (!credit.over) return t('accounts.credit.left', { amount })
-  return credit.kind === 'checking'
-    ? t('accounts.credit.over_the_overdraft', { amount, limit })
-    : t('accounts.credit.over_the_limit', { amount, limit })
+  return credit.over ? t('accounts.credit.over_limit', { amount }) : t('accounts.credit.left', { amount })
 }
 
 export function kindLabel(account: AccountDto, t: TFunction): string | null {

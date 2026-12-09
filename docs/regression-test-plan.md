@@ -727,15 +727,15 @@ navigation (single-pane vs sidebar).
       shown. On the selected (magenta) row both parts stay legible in white. The row's
       hover tooltip includes the left text. An account without a limit shows only the
       balance.
-- [ ] 📱 Account header: the balance is the large number under the name ("−$300.00"),
-      in the regular text colour. Under it one muted line joins the type and the credit
-      text with a dot, with no currency symbol: a card with a limit reads
-      "Credit card · 700.00 left" (the limit is not shown); over the limit
-      "Credit card · 50.00 over the 1,000.00 limit" (checking: "Checking · 100.00 over
-      the 500.00 overdraft"); a checking account in the black reads
-      "Checking · Overdraft 500.00". The avatars of a shared account stay beside the
-      balance. A card without a limit shows only the type; a Not set account shows no
-      line. On a narrow phone the line wraps between words. No bar is drawn in the header.
+- [ ] 📱 Account header: the name is a small uppercase line with a shared account's
+      avatars beside it; the balance under it is the large number ("−$300.00"), in the
+      regular text colour. Under the balance one muted line joins the type and the credit
+      text with a dot, with no currency symbol and one number at most: a card with a limit
+      reads "Credit card · 700.00 left" (the limit is not shown); over the limit
+      "Credit card · 50.00 over limit" (checking past its overdraft: "Checking · 100.00
+      over limit"); a checking account in the black reads "Checking · Overdraft 500.00".
+      A card without a limit shows only the type; a Not set account shows no line. On a
+      narrow phone the line wraps between words. No bar is drawn in the header.
 - [ ] 📱 Account page rows show the signed amount without the currency symbol
       ("−1,469.27", "+453.13"), for a currency written before the number (English
       (Canada)) and after it (Deutsch) alike; the header names the currency once. Global

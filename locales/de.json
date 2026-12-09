@@ -292,8 +292,6 @@
     "credit": {
       "left": "{amount} übrig",
       "over_limit": "{amount} über dem Limit",
-      "over_the_limit": "{amount} über dem Limit von {limit}",
-      "over_the_overdraft": "{amount} über dem Dispo von {limit}",
       "overdraft": "Dispo {amount}",
       "limit_short": "Limit {amount}",
       "overdraft_short": "Dispo {amount}"

@@ -826,28 +826,28 @@ describe('header type and credit line', () => {
     expect(screen.getByTestId('account-balance')).toHaveTextContent('\u2212$300.00')
   })
 
-  it('phone: the same line under the balance, avatars stay beside the balance', async () => {
+  it('phone: the same line under the balance, avatars beside the name', async () => {
     mockViewport(true)
     useAccount({ ...card, sharedAccess: [{ user: { id: 'u2', avatar: 'pets:sky', name: 'Partner' }, role: 'user' }] })
     renderPage()
     await waitFor(() => expect(detail()).toHaveTextContent('Credit card · 700.00 left'))
-    const row = screen.getByTestId('account-balance').parentElement as HTMLElement
+    const row = screen.getByRole('heading', { name: 'Cash' }).parentElement as HTMLElement
     expect(within(row).getAllByTestId('user-avatar')).toHaveLength(2)
-    expect(row).not.toContainElement(detail())
+    expect(row).not.toContainElement(screen.getByTestId('account-balance'))
   })
 
-  it('names an overdrawn card with its limit', async () => {
+  it('names an overdrawn card by how far over it is', async () => {
     mockViewport(false)
     useAccount({ ...card, balance: '-1050' })
     renderPage()
-    await waitFor(() => expect(detail()).toHaveTextContent('Credit card · 50.00 over the 1,000.00 limit'))
+    await waitFor(() => expect(detail()).toHaveTextContent('Credit card · 50.00 over limit'))
   })
 
   it('names an overdrawn checking overdraft', async () => {
     mockViewport(false)
     useAccount({ kind: 'checking', negativeLimit: '500', balance: '-600' })
     renderPage()
-    await waitFor(() => expect(detail()).toHaveTextContent('Checking · 100.00 over the 500.00 overdraft'))
+    await waitFor(() => expect(detail()).toHaveTextContent('Checking · 100.00 over limit'))
   })
 
   it('checking in the black reads Overdraft', async () => {

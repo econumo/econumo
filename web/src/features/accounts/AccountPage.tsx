@@ -215,15 +215,15 @@ export function AccountPage() {
               </Button>
               <EntityIcon name={account.icon} className="text-2xl text-muted-foreground" />
               <div className="min-w-0 flex-1">
-                <h1 className="truncate text-lg uppercase" title={account.name}>
-                  {account.name}
-                </h1>
-                <span className="flex items-center gap-2">
-                  <p className="text-xl tabular-nums" data-testid="account-balance">
-                    {money.exact(account.balance, account.currency, { extraDigits: true })}
-                  </p>
+                <div className="flex min-w-0 items-center gap-2">
+                  <h1 className="truncate text-base uppercase leading-5" title={account.name}>
+                    {account.name}
+                  </h1>
                   {sharedAvatars}
-                </span>
+                </div>
+                <p className="text-2xl leading-8 tabular-nums" data-testid="account-balance">
+                  {money.exact(account.balance, account.currency, { extraDigits: true })}
+                </p>
                 {detail ? (
                   <p className="text-xs text-muted-foreground tabular-nums" data-testid="account-detail">
                     {detail}
@@ -259,7 +259,7 @@ export function AccountPage() {
           {/* Vue workspace header: uppercase name + icon, bold balance, hairline */}
           <header className="flex flex-col gap-1">
             <div className="flex items-center gap-3">
-              <h1 className="truncate text-[22px] uppercase tracking-wide" title={account.name}>
+              <h1 className="truncate text-lg uppercase tracking-wide" title={account.name}>
                 {account.name}
               </h1>
               <span className="grid size-8 place-items-center rounded-lg bg-econumo-card">
@@ -269,7 +269,7 @@ export function AccountPage() {
             </div>
             <div className="flex items-end justify-between gap-3">
               <div className="flex flex-col">
-                <p className="text-2xl tabular-nums" data-testid="account-balance">
+                <p className="text-3xl leading-9 tabular-nums" data-testid="account-balance">
                   {money.exact(account.balance, account.currency, { extraDigits: true })}
                 </p>
                 {detail ? (
