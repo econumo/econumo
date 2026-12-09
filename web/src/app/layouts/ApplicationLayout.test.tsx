@@ -24,6 +24,8 @@ import { useBudgetPeriodStore } from '@/features/budgets/budgetStore'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { syncPullSourcesIfDue } from '@/features/imports/sidebarSync'
 import { ApplicationLayout } from './ApplicationLayout'
+import { resetNumberFormatCapture } from '@/features/numberFormat/useCaptureNumberFormat'
+import { resetUserCacheSession } from '@/features/user/userCache'
 
 vi.mock('@/lib/metrics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/metrics')>()),
@@ -133,6 +135,8 @@ beforeEach(() => {
   useSidebarStore.setState({ collapsed: false })
   useUiStore.setState({ searchOpen: false })
   useBudgetPeriodStore.setState({ lastMode: 'budget' })
+  resetNumberFormatCapture()
+  resetUserCacheSession()
 })
 
 afterEach(() => {
@@ -140,6 +144,18 @@ afterEach(() => {
   server.events.removeAllListeners()
   uninstalls.splice(0).forEach((u) => u())
   vi.restoreAllMocks()
+})
+
+it('stores the browser number format once for a user without one', async () => {
+  const posts: unknown[] = []
+  server.events.on('request:start', ({ request }) => {
+    if (request.url.includes('/api/v1/user/update-number-format')) posts.push(request.url)
+  })
+  mockViewport(false)
+  renderShell('/')
+  await waitFor(() => expect(posts).toHaveLength(1))
+  await screen.findByRole('link', { name: 'Budget & Plan' })
+  expect(posts).toHaveLength(1)
 })
 
 it('the Budget & Plan link opens the budget view last opened on this device', async () => {

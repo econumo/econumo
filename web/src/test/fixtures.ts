@@ -1,6 +1,7 @@
 import { http, HttpResponse } from 'msw'
 import type { ConnectionDto } from '@/api/dto/connection'
 import type { ElementDebtDto } from '@/api/dto/budget'
+import { recipeJson, type NumberRecipe } from '@/lib/numberFormat/recipe'
 
 export const fixtureUser = {
   id: 'u1',
@@ -411,6 +412,12 @@ export function coreHandlers(overrides: Partial<Record<string, unknown>> = {}) {
     http.get('*/api/v1/currency/get-currency-list', () => envelope({ items: data.currencies })),
     http.get('*/api/v1/currency/get-currency-rate-list', () => envelope({ items: data.rates })),
     http.get('*/api/v1/user/get-user-data', () => envelope({ user: data.user })),
+    // the number format capture of every signed-in layout: stored and answered, never kept over
+    http.post('*/api/v1/user/update-number-format', async ({ request }) => {
+      const { recipe } = (await request.json()) as { recipe: NumberRecipe }
+      const user = data.user as { options: { name: string; value: string | null }[] }
+      return envelope({ user: { ...user, options: [...user.options.filter((o) => o.name !== 'number_format'), { name: 'number_format', value: recipeJson(recipe) }] } })
+    }),
     http.get('*/api/v1/user/get-billing-access', () => envelope(data.billingAccess)),
     http.get('*/api/v1/budget/get-budget-list', () => envelope({ items: data.budgets })),
     http.get('*/api/v1/recurring/get-recurring-transaction-list', () => envelope({ items: data.recurring })),

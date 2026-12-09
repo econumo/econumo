@@ -47,6 +47,7 @@ import { useTransactions } from '@/features/transactions/queries'
 import { useCategories, usePayees, useTags } from '@/features/classifications/queries'
 import { useCurrencies, useCurrencyRates } from '@/features/currencies/queries'
 import { useUserData, isOnboardingCompleted } from '@/features/user/queries'
+import { useCaptureNumberFormat } from '@/features/numberFormat/useCaptureNumberFormat'
 import { useBudgets } from '@/features/budgets/queries'
 import { useKeepBudgetMonths } from '@/features/budgets/offlineMonths'
 import { useBudgetPeriodStore } from '@/features/budgets/budgetStore'
@@ -108,6 +109,7 @@ export function ApplicationLayout() {
   const searchTooltip = t('search.open_tooltip', { shortcut: searchShortcutLabel() })
   useSearchHotkey()
   useKeepBudgetMonths()
+  useCaptureNumberFormat()
   // the main menu returns to the budget view last opened on this device
   const budgetLink = useBudgetPeriodStore((s) => s.lastMode) === 'plan' ? RouterPage.PLAN : RouterPage.BUDGET
 
