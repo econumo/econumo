@@ -1000,10 +1000,10 @@ it('a queued pull row shows "Bank amount" and a wallet row "Card amount"', async
   const queryClient = renderDialog('/')
   queryClient.setQueryData(queryKeys.accounts, fixtureAccounts)
   useUiStore.getState().openTransactionModal({
-    importQueued: { linkId: 'l1', type: 'expense', accountId: 'a1', amount: '12.5', currency: 'EUR', payee: 'Blue Bottle', date: '2026-08-20 10:42:03', pull: true },
+    importQueued: { linkId: 'l1', type: 'expense', accountId: 'a1', amount: '12.5', currency: 'EUR', payee: 'Blue Bottle', date: '2026-08-20 10:42:03', pull: true, origin: 'Example Two · Savings' },
   })
   await screen.findByRole('heading', { name: 'Add transaction' })
-  expect(screen.getByText('Bank amount: 12.5 EUR')).toBeInTheDocument()
+  expect(screen.getByText('Example Two · Savings · Bank amount: 12.5 EUR')).toBeInTheDocument()
   expect(screen.queryByText(/Card amount/)).toBeNull()
 })
 

@@ -1964,9 +1964,10 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
       rather than duplicated.
 - [ ] Unmapped bridge account with transactions: sync queues them (the Inbox's
       To review section shows them with the "Account not mapped" reason, never "Card
-      not mapped", and the group's link reads "Map to account"); mapping the account
-      replays the queue. Tapping a queued row opens the add-transaction dialog with a
-      "Bank amount: … USD" line under the amount (Apple Wallet rows keep "Card
+      not mapped", under a group headed "<account> · SimpleFIN", and the group's link
+      reads "Map to account"); mapping the account replays the queue. Tapping a queued row
+      opens the add-transaction dialog with a "SimpleFIN · <account> · Bank amount: … USD"
+      line under the amount (Apple Wallet rows keep their card heading and "Card
       amount"). 📱
 - [ ] Per-account failure (one linked account's transaction write errors
       mid-sync while another account succeeds — not triggered by a missing
@@ -2213,10 +2214,14 @@ Run the section once with SimpleFIN on; run the items marked **(SimpleFIN off)**
       "Example sync failed" with the time and the error under Sync problems and in the
       badge; tapping it opens `/settings/bridges/example`. A successful sync clears it.
 - [ ] Queue wording 📱: with "Savings" left unmapped, a sync queues its rows under the
-      Inbox's To review section grouped by "Savings", each reading "… · Account not mapped"
-      (never "Card not mapped"); the group offers "Map to account" and "Ignore". Tapping a
-      row opens the add-transaction dialog with "Bank amount: <amount> USD" under the
-      amount (never "Card amount"). Mapping "Savings" replays the queue.
+      Inbox's To review section under a group headed "<account> · Example", each reading
+      "… · Account not mapped" (never "Card not mapped"); the group offers "Map to account"
+      and "Ignore". With Second Bank also holding an unmapped account of the same id, its
+      group is headed "<account> · Second Bank", so the two groups differ. The account is
+      named by the bank's name once it was mapped, else by its id. On Example's page the
+      same account under "Needs mapping" reads the bank's name ("Savings"). Tapping a row
+      opens the add-transaction dialog with "Example · <account> · Bank amount: <amount>
+      USD" under the amount (never "Card amount"). Mapping "Savings" replays the queue.
 - [ ] History 📱: Example → "Import history" (`/settings/bridges/example/history`; crumbs
       Settings › Example) lists Example's runs only, never Second Bank's or SimpleFIN's; a
       run opens at `/settings/bridges/example/history/<id>` with crumbs Settings › Example ›

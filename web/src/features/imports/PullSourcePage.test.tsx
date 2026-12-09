@@ -971,3 +971,19 @@ it('the connect form cannot be edited while a connect runs', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent('Setup token rejected')
   expect(screen.getByLabelText('Setup token')).toBeEnabled()
 })
+
+it("a queued account under Needs mapping goes by the bank's name, not its id", async () => {
+  const wrapped = await createKey('pw')
+  const ciphertext = await encryptCredential(ACCESS_URL)
+  const queuedCard = { externalAccountId: 'savings', externalName: 'savings', externalCurrency: '', state: 'unmapped', accountId: '', queuedCount: 2, tapCount: 2, lastSeenAt: '2026-09-06 12:00:00' }
+  renderPage({
+    importSources: [source({ id: 'sm', provider: 'bridge:monobank', name: 'Monobank', credentialCiphertext: ciphertext, cards: [queuedCard] })],
+    importCredentialKey: { ...wrapped, updatedAt: '2026-09-07 10:00:00' },
+    importRuns: [],
+  }, monobank, [http.post('*/api/v1/import/list-external-accounts', () => ok({ items: [
+    { externalAccountId: 'savings', externalName: 'Savings', externalCurrency: 'USD', balance: '1', orgName: 'Bank', state: 'unmapped', accountId: '' },
+  ] }))])
+  expect(await screen.findByText('Savings', {}, { timeout: 15_000 })).toBeInTheDocument()
+  expect(screen.queryByText('savings')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Map to account Savings' })).toBeInTheDocument()
+}, 20_000)

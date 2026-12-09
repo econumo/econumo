@@ -161,3 +161,35 @@ it('a pull source\'s row opens the map dialog for that source', async () => {
   await user.click(screen.getByRole('button', { name: 'Map' }))
   await waitFor(() => expect(body).toEqual({ sourceId: 'sm', externalAccountId: 'ACT-1', accountId: fixtureAccounts[0].id, externalName: 'Checking' }))
 })
+
+it('a pull source\'s group is headed by the account and the source, so two bridges\' groups differ', async () => {
+  const citySource = { ...bridgeSource, id: 'sc', provider: 'bridge:citybank', name: 'Citybank', cards: [
+    { ...bridgeSource.cards[0], externalAccountId: 'savings', externalName: 'savings' },
+  ] }
+  const monoSource = { ...bridgeSource, cards: [...bridgeSource.cards, { ...bridgeSource.cards[0], externalAccountId: 'savings', externalName: 'savings' }] }
+  server.use(...coreHandlers({
+    importSources: [source, monoSource, citySource],
+    importQueue: { queued: [
+      queued(),
+      queued({ linkId: 'l2', sourceId: 'sm', externalAccountId: 'ACT-1', payee: 'Payroll' }),
+      queued({ linkId: 'l3', sourceId: 'sm', externalAccountId: 'savings', payee: 'Interest' }),
+      queued({ linkId: 'l4', sourceId: 'sc', externalAccountId: 'savings', payee: 'Deposit' }),
+    ], skipped: [], failed: [] },
+    importBridges: [{ provider: 'bridge:monobank', name: 'Monobank' }, { provider: 'bridge:citybank', name: 'Citybank' }],
+  }))
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  const router = createMemoryRouter([{ path: '/', element: <Sections /> }], { initialEntries: ['/'] })
+  render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>)
+  expect(await screen.findByText('Checking · Monobank')).toBeInTheDocument()
+  expect(screen.getByText('savings · Monobank')).toBeInTheDocument()
+  expect(screen.getByText('savings · Citybank')).toBeInTheDocument()
+  // Apple Wallet's cards keep their wording
+  expect(screen.getByText('Apple Card')).toBeInTheDocument()
+  const user = userEvent.setup()
+  await user.click(screen.getByText('Deposit'))
+  expect(useUiStore.getState().transactionModal?.importQueued?.origin).toBe('Citybank · savings')
+  await user.click(screen.getByText('Payroll'))
+  expect(useUiStore.getState().transactionModal?.importQueued?.origin).toBe('Monobank · Checking')
+  await user.click(screen.getByText('Blue Bottle'))
+  expect(useUiStore.getState().transactionModal?.importQueued?.origin).toBeUndefined()
+})

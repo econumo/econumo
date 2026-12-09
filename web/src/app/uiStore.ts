@@ -23,6 +23,8 @@ export interface ImportQueuedPrefill {
   date: string
   /** from a pull source: the row is a bank account's, not a card's */
   pull: boolean
+  /** a pull row's source and bank account ("Example Two · Savings"); absent for a card's row */
+  origin?: string
 }
 
 export interface OpenTransactionParams {

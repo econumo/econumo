@@ -78,15 +78,23 @@ function PullSourceSettings({ descriptor, notice }: { descriptor: PullProviderDe
   const external = useExternalAccounts(source?.id ?? '', accessUrl && binding ? { accessUrl, binding } : null)
 
   // Bridge accounts merged over the server's mapping rows: an account the
-  // bridge reports that no row exists for yet shows up unmapped.
+  // bridge reports that no row exists for yet shows up unmapped. The server
+  // knows no bank name for an account that was never mapped and names it by
+  // its id, so the bank's name wins there.
   const cards: ImportCardDto[] = useMemo(() => {
     if (!source) {
       return []
     }
     const byId = new Map(source.cards.map((c) => [c.externalAccountId, c]))
-    const merged = (external.data ?? []).map((a) => byId.get(a.externalAccountId) ?? {
-      externalAccountId: a.externalAccountId, externalName: a.externalName, externalCurrency: a.externalCurrency,
-      state: a.state, accountId: a.accountId, queuedCount: 0, tapCount: 0, lastSeenAt: '',
+    const merged = (external.data ?? []).map((a) => {
+      const card = byId.get(a.externalAccountId)
+      if (card) {
+        return card.externalName === card.externalAccountId && a.externalName ? { ...card, externalName: a.externalName } : card
+      }
+      return {
+        externalAccountId: a.externalAccountId, externalName: a.externalName, externalCurrency: a.externalCurrency,
+        state: a.state, accountId: a.accountId, queuedCount: 0, tapCount: 0, lastSeenAt: '',
+      }
     })
     const seen = new Set(merged.map((c) => c.externalAccountId))
     return [...merged, ...source.cards.filter((c) => !seen.has(c.externalAccountId))]
