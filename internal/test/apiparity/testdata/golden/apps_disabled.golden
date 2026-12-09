@@ -1,0 +1,45 @@
+== get-app-list GET /api/v1/authserver/get-app-list [owner] -> 200
+{"success":true,"message":"","data":[]}
+
+== err:approve-app POST /api/v1/authserver/approve-app [guest] -> 400
+{"success":false,"message":"App not found.","code":400,"errors":{},"messageCode":"authserver.app_not_found"}
+
+== err:issue-app-code POST /api/v1/authserver/issue-app-code [owner] -> 400
+{"success":false,"message":"App not found.","code":400,"errors":{},"messageCode":"authserver.app_not_found"}
+
+== err:install-app-by-id POST /api/v1/authserver/install-app [owner] -> 400
+{"success":false,"message":"App not found.","code":400,"errors":{},"messageCode":"authserver.app_not_found"}
+
+== err:preview-app POST /api/v1/authserver/preview-app [owner] -> 400
+{"success":false,"message":"Installing apps by address is not available on this server.","code":400,"errors":{},"messageCode":"authserver.app_install_disabled"}
+
+== err:install-app-by-address POST /api/v1/authserver/install-app [owner] -> 400
+{"success":false,"message":"Installing apps by address is not available on this server.","code":400,"errors":{},"messageCode":"authserver.app_install_disabled"}
+
+== set-app-order POST /api/v1/authserver/set-app-order [owner] -> 200
+{"success":true,"message":"","data":{}}
+
+== err:app-token-data-route GET /api/v1/account/get-account-list [appwrite] -> 401
+{"success":false,"message":"Invalid access token","code":0,"errors":{}}
+
+== err:set-app-launcher POST /api/v1/authserver/set-app-launcher [appwrite] -> 401
+{"success":false,"message":"Invalid access token","code":0,"errors":{}}
+
+== get-app-notification-list GET /api/v1/notification/get-app-notification-list [owner] -> 200
+{"success":true,"message":"","data":{"items":[],"apps":{}}}
+
+== err:set-app-notifications POST /api/v1/authserver/set-app-notifications [owner] -> 400
+{"success":false,"message":"App not found.","code":400,"errors":{},"messageCode":"authserver.app_not_found"}
+
+== err:send-app-notification POST /api/v1/notification/send-app-notification [appnotify] -> 401
+{"success":false,"message":"Invalid access token","code":0,"errors":{}}
+
+== get-connected-app-list GET /api/v1/authserver/get-connected-app-list [owner] -> 200
+{"success":true,"message":"","data":[{"id":"e2000000-0000-0000-0000-000000000002","clientName":"Notes","redirectHost":"notes.example.test","isLoopback":false,"isGlobal":true,"createdAt":"<datetime>","lastUsedAt":"<datetime>","clientId":"e1000000-0000-0000-0000-000000000003","isEmbeddable":true},{"id":"e2000000-0000-0000-0000-000000000004","clientName":"Alerts","redirectHost":"alerts.example.test","isLoopback":false,"isGlobal":true,"createdAt":"<datetime>","lastUsedAt":"<datetime>","clientId":"e1000000-0000-0000-0000-000000000004","isEmbeddable":true},{"id":"e2000000-0000-0000-0000-000000000001","clientName":"Claude","redirectHost":"claude.ai","isLoopback":false,"isGlobal":false,"createdAt":"<datetime>","lastUsedAt":"<datetime>","clientId":"e1000000-0000-0000-0000-000000000001","isEmbeddable":false}]}
+
+== read-token-still-admitted GET /api/v1/account/get-account-list [read] -> 200
+{"success":true,"message":"","data":{"items":[{"id":"a0000000-0000-0000-0000-000000000003","owner":{"id":"11111111-1111-1111-1111-111111111111","avatar":"diamond:sky","name":"User 1111"},"folderId":"f0000000-0000-0000-0000-000000000001","name":"Private","position":2,"currency":{"id":"dffc2a06-6f29-4704-8575-31709adee926","code":"USD","name":"US Dollar","symbol":"$","fractionDigits":2},"balance":"0","type":0,"kind":"none","negativeLimit":null,"icon":"wallet","sharedAccess":[],"transactionsRevision":0,"transactionsCount":0},{"id":"a0000000-0000-0000-0000-000000000001","owner":{"id":"11111111-1111-1111-1111-111111111111","avatar":"diamond:sky","name":"User 1111"},"folderId":"f0000000-0000-0000-0000-000000000001","name":"Cash","position":1,"currency":{"id":"dffc2a06-6f29-4704-8575-31709adee926","code":"USD","name":"US Dollar","symbol":"$","fractionDigits":2},"balance":"987.5","type":0,"kind":"none","negativeLimit":null,"icon":"wallet","sharedAccess":[],"transactionsRevision":0,"transactionsCount":2},{"id":"a0000000-0000-0000-0000-000000000002","owner":{"id":"22222222-2222-2222-2222-222222222222","avatar":"diamond:sky","name":"User 2222"},"folderId":null,"name":"Shared","position":0,"currency":{"id":"dffc2a06-6f29-4704-8575-31709adee926","code":"USD","name":"US Dollar","symbol":"$","fractionDigits":2},"balance":"0","type":0,"kind":"none","negativeLimit":null,"icon":"wallet","sharedAccess":[{"user":{"id":"11111111-1111-1111-1111-111111111111","avatar":"diamond:sky","name":"User 1111"},"role":"user","isAccepted":1}],"transactionsRevision":0,"transactionsCount":0}]}}
+
+== uninstall-app-global POST /api/v1/authserver/uninstall-app [owner] -> 200
+{"success":true,"message":"","data":{}}
+

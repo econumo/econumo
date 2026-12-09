@@ -42,6 +42,8 @@ type Service struct {
 	order   AppOrderStore
 	// userInstall lets users install apps by their address (ECONUMO_APPS_USER_INSTALL).
 	userInstall bool
+	// appsDisabled is ECONUMO_APPS off: every embeddable client is inert.
+	appsDisabled bool
 	// originsChanged tells this process's CORS origin set to reload.
 	originsChanged func()
 
@@ -88,10 +90,17 @@ func secureIssuer(appURL string) string {
 
 func (s *Service) SetUserInstall(enabled bool) { s.userInstall = enabled }
 
-// inert is an app installed by address while ECONUMO_APPS_USER_INSTALL is off:
-// it is kept but neither listed, opened, refreshed nor admitted.
+func (s *Service) SetAppsEnabled(enabled bool) { s.appsDisabled = !enabled }
+
+// inert is any app while ECONUMO_APPS is off, and an app installed by address
+// while ECONUMO_APPS_USER_INSTALL is off: it is kept but neither listed,
+// opened, refreshed nor admitted, so turning the switch back on restores it.
 func (s *Service) inert(c *model.OAuthClient) bool {
-	return !s.userInstall && c.App != nil && !c.IsGlobal
+	return c.App != nil && s.inertApp(c.IsGlobal)
+}
+
+func (s *Service) inertApp(global bool) bool {
+	return s.appsDisabled || !s.userInstall && !global
 }
 func (s *Service) SetAppOrderStore(st AppOrderStore) { s.order = st }
 

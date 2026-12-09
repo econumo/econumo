@@ -17,7 +17,7 @@ func (s *Service) GrantApp(ctx context.Context, grantID vo.Id) (model.GrantApp, 
 	if err != nil {
 		return model.GrantApp{}, err
 	}
-	if !s.userInstall && g.AppOrigin != "" && !g.IsGlobal {
+	if g.AppOrigin != "" && s.inertApp(g.IsGlobal) {
 		return model.GrantApp{}, errs.NewNotFound("Grant not found")
 	}
 	return g, nil

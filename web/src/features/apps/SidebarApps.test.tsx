@@ -85,6 +85,15 @@ test('renders nothing without installed apps or when apps are unavailable', asyn
   expect(getAppList).not.toHaveBeenCalled()
 })
 
+test('renders nothing and asks for nothing while ECONUMO_APPS is off', async () => {
+  window.econumoConfig = { APPS: false, MCP_URL: window.location.origin + '/mcp' }
+  vi.mocked(getAppList).mockResolvedValue([makeApp({})])
+  const view = renderSidebar()
+  await act(async () => {})
+  expect(view.container).toBeEmptyDOMElement()
+  expect(getAppList).not.toHaveBeenCalled()
+})
+
 test('renders nothing when the page is opened at an address other than the issuer', async () => {
   window.econumoConfig = { APPS: true, MCP_URL: 'https://econumo.example.test/mcp' }
   vi.mocked(getAppList).mockResolvedValue([makeApp({})])

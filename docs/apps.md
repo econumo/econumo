@@ -10,6 +10,13 @@ client, with only the access the user approved.
 The app's code never runs on Econumo's origin and never sees the user's session. The shell
 does not forward API calls and never holds the app's tokens.
 
+Apps are off by default: the operator turns them on with `ECONUMO_APPS=true`. While it is
+off, apps do not exist for users (no sidebar group, no Settings > Apps, no app
+notifications) and the server treats every app, official ones included, as inert: none is
+listed, opened, refreshed or admitted, and its origin gets no CORS answer. Nothing is
+deleted, so turning it on restores every app, approval and token. MCP clients connected by
+URL are not affected.
+
 Apps are available only while the instance's OAuth server is on: `ECONUMO_URL` must be an
 `https://` origin with no path (plain `http://` only on `localhost`, `127.0.0.1` or `[::1]`).
 That origin is the **issuer** your app talks to. Econumo also offers apps only in a tab
@@ -419,6 +426,9 @@ limit the answer is 429. The connection's request limit (`ECONUMO_RATE_LIMIT_APP
 well.
 
 ## Installing
+
+Both ways need `ECONUMO_APPS=true` on the server. The CLI works with it off too, so an
+operator can register apps before turning them on.
 
 - **Official apps**, by the operator:
   `econumo app:register "Savings goals" --app-url https://goals.example.com` (add

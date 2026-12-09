@@ -239,6 +239,22 @@ paths) applies silently. The shell therefore never posts a code to an
 origin, or for an access, the user did not approve. "Access" here means the whole
 permission snapshot: origin, `access` and `notifications` (see Hardening rules).
 
+### Master switch (`ECONUMO_APPS`)
+
+Added after the five pull requests, at the owner's request ("we should disable apps by
+default, so they aren't visible for the end user"): `ECONUMO_APPS`, default false, stored
+inverted as `AppsDisabled` so a zero config keeps apps on in tests. Off, every embeddable
+client (global ones included) is inert exactly as an app installed by address is while
+`ECONUMO_APPS_USER_INSTALL` is off: unlisted, not approvable, launchable, updatable or
+refreshed, its tokens get the frozen 401, `/oauth/token` refuses its codes and refreshes,
+its origin gets no CORS answer, install and preview by address answer
+`authserver.app_install_disabled`, and its notifications are held (deliveries kept until
+their lifetime, nothing listed, no dots). `uninstall-app`, `revoke-connected-app`, user
+deletion and the CLI keep working; nothing is deleted. `ECONUMO_APPS_USER_INSTALL` matters
+only while it is on. The SPA config `APPS` is the OAuth server AND this switch; with it
+false the SPA shows nothing about apps, makes no apps request, and `/apps/*` and
+`/settings/apps*` go home. Clients with no app URL (MCP) are unaffected.
+
 ### Installed, initialized, uninstalled
 
 - A global app with a manifest is **installed for every user**: its launcher is in the

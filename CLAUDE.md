@@ -188,7 +188,8 @@ is `internal/test/mcpparity/`.
   revoke every grant and clear app approvals; `update-password` keeps them, like PATs.
 
 **Embedded apps** (spec `2026-11-29-embedded-apps-design.md`; routes in
-`internal/authserver/api/routes.go`): an OAuth client with an app URL is embeddable.
+`internal/authserver/api/routes.go`): an OAuth client with an app URL is embeddable. Off
+unless `ECONUMO_APPS=true` (see Configuration).
 
 - Manifest at `<origin>/.well-known/econumo.json`, validated by `model.ParseAppManifest`; the
   re-marshalled copy (and logo) is stored on `oauth_clients`, refreshed daily by a poller (an
@@ -315,7 +316,9 @@ components with `pnpm dlx shadcn add`. Lint is oxlint, tests are vitest.
   `RequireAuth`, which renders `LockScreen` instead of its outlet. Hidden in desktop mode:
   no Settings row, its route goes home, and a stored lock is ignored.
 - **Embedded apps** (`web/src/features/apps`, spec `2026-11-29-embedded-apps-design.md`): only
-  in a tab at the issuer's origin (`appsAvailable()`; elsewhere nothing about apps shows). The
+  with the config `APPS` (OAuth server on AND `ECONUMO_APPS`; off, the routes go home through
+  `AppsOnly`) and in a tab at the issuer's origin (`appsAvailable()`; elsewhere nothing about
+  apps shows). The
   `['apps']` query is persisted with logos trimmed (`trimPersistedApps`); a frame mounts only
   from a list fetched after mount (`useAppView`). `frameController.ts` binds each handshake to
   a generation (a repeated `ready` or a later frame `load` starts one; one authorize in flight;
@@ -443,8 +446,15 @@ the quick-start subset. Non-obvious points:
   one boot WARN, `decision_model` refused). Unset = AI off.
 - `ECONUMO_IMPORT_SIMPLEFIN` (default on) switches the SimpleFIN provider; Apple Wallet import
   is always on. `ECONUMO_IMPORT_ALLOW_PRIVATE_HOSTS` lifts the SimpleFIN SSRF guard.
-- `ECONUMO_APPS_USER_INSTALL` (default on) lets users install apps by
-  address (at most 50 each, `authserver.too_many_apps`); stored inverted as
+- `ECONUMO_APPS` (default OFF) is the embedded apps master switch, stored inverted as
+  `AppsDisabled` (a zero `config.Config` keeps apps on). Off makes EVERY embeddable client,
+  global ones included, inert like a by-address app in the next bullet, install/preview by address
+  answer `authserver.app_install_disabled`, app notifications are held (deliveries kept until
+  their lifetime, not listed, no dots), and the SPA's `APPS` is false: nothing about apps
+  shows, no apps request, `/apps/*` and `/settings/apps*` go home (`AppsOnly`). MCP clients
+  without an app URL, `uninstall-app`, `revoke-connected-app` and the CLI are unaffected.
+- `ECONUMO_APPS_USER_INSTALL` (default on, matters only while `ECONUMO_APPS` is on) lets
+  users install apps by address (at most 50 each, `authserver.too_many_apps`); stored inverted as
   `AppsUserInstallDisabled`, so a zero `config.Config` (tests, apiparity) has it on. Off
   leaves only global apps: an app installed by address is kept but unlisted, not approvable,
   launchable, updatable or refreshed, its origin gets no CORS answer, its tokens the frozen

@@ -166,6 +166,7 @@ func NewHarness(t *testing.T, db *dbtest.DB, opts ...HarnessOption) *Harness {
 		BillingURL: "https://pay.example.test/cloud/",
 	}
 	cfg.AppsUserInstallDisabled = hc.appsUserInstallOff
+	cfg.AppsDisabled = hc.appsOff
 	cfg.RateLimitApp = hc.appCeiling
 	if hc.oauthServerOff {
 		cfg.AppURL = "http://app.example.test"
@@ -233,8 +234,8 @@ var ParityBot = telegram.Bot{ID: 4242, Username: "econumo_parity_bot"}
 const ParityVAPIDKey = "-Q_7RehgXVaHR-WozSYI6QeALGdTDSqIBFqodhHUuug"
 
 type harnessConfig struct {
-	telegram, appsUserInstallOff, activity, oauthServerOff, webPush bool
-	appCeiling                                                      int
+	telegram, appsUserInstallOff, appsOff, activity, oauthServerOff, webPush bool
+	appCeiling                                                               int
 }
 
 // HarnessOption adjusts what NewHarness builds for one scenario.
@@ -271,6 +272,9 @@ func (h *Harness) FlushActivity(t *testing.T) {
 func WithAppsUserInstallOff() HarnessOption {
 	return func(c *harnessConfig) { c.appsUserInstallOff = true }
 }
+
+// WithAppsOff turns embedded apps off (ECONUMO_APPS=false).
+func WithAppsOff() HarnessOption { return func(c *harnessConfig) { c.appsOff = true } }
 
 // WithWebPush offers web push with a fake push client and ParityVAPIDKey, and
 // seeds the owner's second session and full-scope PAT (Auth "owner2", "pat").

@@ -16,6 +16,9 @@ const (
 )
 
 func (s *Service) AppOrigins(ctx context.Context) ([]string, error) {
+	if s.appsDisabled {
+		return nil, nil
+	}
 	return s.repo.ListAppOrigins(ctx, !s.userInstall)
 }
 

@@ -219,7 +219,7 @@ function GrantDates({ createdAt, lastUsedAt }: { createdAt: string; lastUsedAt: 
   )
 }
 
-// The activity list is served by the OAuth server, so with it off there is nothing to link to.
+// The activity page is part of the apps feature, so with apps off (or the OAuth server off) there is nothing to link to.
 function ActivityLink({ clientId }: { clientId: string }) {
   const { t } = useTranslation()
   if (!appsAvailable()) {

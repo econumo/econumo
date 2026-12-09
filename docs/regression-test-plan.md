@@ -5262,7 +5262,8 @@ phone signed in as the same user.
 
 ## 12c. Embedded apps (platform)
 
-Needs `ECONUMO_URL` set as in 12a and a small static site serving
+Needs `ECONUMO_URL` set as in 12a, `ECONUMO_APPS=true` (apps are off by default; every
+item of 12c to 12f needs it unless it says otherwise) and a small static site serving
 `/.well-known/econumo.json` (the app). Requests go straight to the API with a
 session token (`login`), or with the app's own token from `issue-app-code` and
 the `/oauth/token` exchange. The app UI is checked in 12d.
@@ -5271,6 +5272,31 @@ the `/oauth/token` exchange. The app UI is checked in 12d.
       `app:show <id>` prints `Embeddable: yes`, the origin, the access and the
       "Manifest fetched" time; `app:list` has the ORIGIN, ACCESS and FETCHED
       columns. An unreachable or invalid address fails and stores no app.
+- [ ] 📱 Off by default: with `ECONUMO_URL` as in 12a and `ECONUMO_APPS` unset, an
+      official app registered with `app:register ... --app-url` does not appear:
+      no "Apps" group in the sidebar, no Apps row in Settings, no Apps list on
+      Settings > Profile > Notifications, no Apps section in the Inbox, and no
+      `get-app-list` or `get-app-notification-list` request is made. Opening
+      `/apps/<id>`, `/settings/apps`, `/settings/apps/activity` or
+      `/settings/apps/<id>` goes to the home page. Settings > Profile > Connected
+      apps and an MCP client (12a) work as before, without "Activity" links.
+- [ ] With `ECONUMO_APPS` off, `get-app-list` answers an empty list;
+      `approve-app` and `issue-app-code` for an official app answer "App not
+      found."; `preview-app` and `install-app` by address answer "Installing apps
+      by address is not available on this server." even with
+      `ECONUMO_APPS_USER_INSTALL=true`; an app token issued before answers 401
+      "Invalid access token"; `/oauth/token` refuses the app's codes and refresh
+      tokens (`invalid_grant`); a CORS preflight from the app's origin gets no
+      `Access-Control-Allow-Origin`; the daily manifest refresh fetches nothing.
+      `uninstall-app` still works.
+- [ ] Turning it on: an instance that ran with apps on (official app approved,
+      an app installed by address, an app notification waiting) restarted with
+      `ECONUMO_APPS` unset shows nothing of them; restarted again with
+      `ECONUMO_APPS=true`, the apps, their approvals, their unexpired tokens and
+      the waiting notification (Inbox row and dot) are back. A notification sent
+      less than a day before the switch went off and turned on again within
+      that day is then delivered to the external channels; an older one is not
+      (its delivery lifetime is 24 hours).
 - [ ] `app:update <id> --refresh` after the app changes only its name keeps
       users' approvals (the next `issue-app-code` still returns a code); after it
       changes `access`, the next `issue-app-code` answers "This app needs your
@@ -5346,9 +5372,9 @@ Same setup as 12c, plus one official app (`app:register ... --app-url`) whose
 page uses the reference client `docs/apps/econumo-app.js` (guide
 `docs/apps.md`) and can send `route`, `navigate` and `launcher`. A second app
 served from another origin is installed by address. Open Econumo at the
-`ECONUMO_URL` address itself. With `ECONUMO_URL` unset there is no "Apps" group
-in the sidebar and no Apps row in Settings, and `/apps/<id>` and
-`/settings/apps` show "Apps aren't available on this server."
+`ECONUMO_URL` address itself. With `ECONUMO_URL` unset (or `ECONUMO_APPS` off)
+there is no "Apps" group in the sidebar and no Apps row in Settings, and
+`/apps/<id>` and `/settings/apps` go to the home page.
 
 - [ ] 📱 Opened at the `ECONUMO_URL` address, the apps appear (sidebar group,
       Settings > Apps). Opened at another address of the same instance (a LAN

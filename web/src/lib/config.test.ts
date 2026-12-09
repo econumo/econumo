@@ -1,4 +1,4 @@
-import { getInstanceId, backendHost, selfHosted, locale, isCustomApiAllowed, isRegistrationAllowed, getVersion, getVersionLabel, getVersionRef, getCacheBuster, getBillingUrl, getUserDeletionDays, mcpUrl, isAiDecisionsEnabled, isDesktop, isAppleWalletImportEnabled, desktopMcpUrl, desktopExecutable, appsAvailable, appsIssuer, isAppInstallByAddressEnabled, getAccountKinds, isAiStatementsEnabled } from './config'
+import { getInstanceId, backendHost, selfHosted, locale, isCustomApiAllowed, isRegistrationAllowed, getVersion, getVersionLabel, getVersionRef, getCacheBuster, getBillingUrl, getUserDeletionDays, mcpUrl, isAiDecisionsEnabled, isDesktop, isAppleWalletImportEnabled, desktopMcpUrl, desktopExecutable, appsAvailable, appsIssuer, isAppsEnabled, isAppInstallByAddressEnabled, getAccountKinds, isAiStatementsEnabled } from './config'
 
 beforeEach(() => {
   localStorage.clear()
@@ -195,6 +195,15 @@ describe('desktop keys', () => {
 
 describe('apps', () => {
   const MCP = window.location.origin + '/mcp'
+
+  it('isAppsEnabled is the server switch alone', () => {
+    window.econumoConfig = { APPS: true }
+    expect(isAppsEnabled()).toBe(true)
+    window.econumoConfig = { APPS: false, MCP_URL: MCP }
+    expect(isAppsEnabled()).toBe(false)
+    window.econumoConfig = {}
+    expect(isAppsEnabled()).toBe(false)
+  })
 
   it('appsAvailable needs APPS and an MCP_URL for this backend', () => {
     window.econumoConfig = { APPS: true, MCP_URL: MCP }

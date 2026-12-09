@@ -331,6 +331,9 @@ func (s *Service) RefreshApp(ctx context.Context, id vo.Id) (bool, error) {
 // ManifestRefreshInterval, each only after claiming it, so that of several
 // processes one fetches. It returns how many it refreshed.
 func (s *Service) RefreshDueApps(ctx context.Context) int {
+	if s.appsDisabled {
+		return 0
+	}
 	now := s.clock.Now().UTC()
 	cutoff := now.Add(-ManifestRefreshInterval)
 	due, err := s.repo.ListAppsDueForCheck(ctx, cutoff)

@@ -151,7 +151,7 @@ func (s *Service) countAppInstall(ctx context.Context, userID vo.Id) error {
 // fetchUserApp is the start of a preview and of an install by address. A
 // user-supplied address is never trusted, even when it is a global app's.
 func (s *Service) fetchUserApp(ctx context.Context, userID vo.Id, raw string) (string, model.FetchedApp, error) {
-	if !s.userInstall {
+	if s.appsDisabled || !s.userInstall {
 		return "", model.FetchedApp{}, coded("Installing apps by address is not available on this server.", errs.CodeAuthServerAppInstallDisabled)
 	}
 	if err := s.countAppInstall(ctx, userID); err != nil {
@@ -181,7 +181,7 @@ func (s *Service) ListUserApps(ctx context.Context, userID, tokenID vo.Id) ([]mo
 		return nil, err
 	}
 	out := []model.AppView{}
-	if !s.Enabled() {
+	if !s.Enabled() || s.appsDisabled {
 		return out, nil
 	}
 	apps, err := s.repo.ListVisibleApps(ctx, userID)

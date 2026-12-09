@@ -1500,6 +1500,29 @@ func TestLoad_NotifyCheckInterval(t *testing.T) {
 	}
 }
 
+func TestLoad_Apps(t *testing.T) {
+	t.Setenv("DATABASE_URL", "sqlite:///tmp/test.sqlite")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.AppsDisabled {
+		t.Error("embedded apps must default off")
+	}
+	t.Setenv("ECONUMO_APPS", "true")
+	if cfg, err = Load(); err != nil || cfg.AppsDisabled {
+		t.Errorf("explicit true must enable them: %v", err)
+	}
+	t.Setenv("ECONUMO_APPS", "false")
+	if cfg, err = Load(); err != nil || !cfg.AppsDisabled {
+		t.Errorf("explicit false must disable them: %v", err)
+	}
+	t.Setenv("ECONUMO_APPS", "maybe")
+	if _, err := Load(); err == nil {
+		t.Error("malformed ECONUMO_APPS must fail at boot")
+	}
+}
+
 func TestLoad_AppsUserInstall(t *testing.T) {
 	t.Setenv("DATABASE_URL", "sqlite:///tmp/test.sqlite")
 	cfg, err := Load()

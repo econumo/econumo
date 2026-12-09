@@ -595,6 +595,7 @@ func TestConfig_AppsFlags(t *testing.T) {
 		{"enabled", router.Deps{AppsEnabled: true}, `"APPS":true,"APPS_USER_INSTALL":true,`},
 		{"user install off", router.Deps{AppsEnabled: true, Cfg: config.Config{AppsUserInstallDisabled: true}}, `"APPS":true,"APPS_USER_INSTALL":false,`},
 		{"disabled", router.Deps{}, `"APPS":false,"APPS_USER_INSTALL":false,`},
+		{"apps off", router.Deps{AppsEnabled: true, Cfg: config.Config{AppsDisabled: true}}, `"APPS":false,"APPS_USER_INSTALL":false,`},
 	} {
 		tc.deps.SPA = os.DirFS(dir)
 		srv := httptest.NewServer(router.New(tc.deps))

@@ -104,6 +104,12 @@ it('the Settings menu shows Apps only when apps are available', async () => {
   expect(screen.queryByRole('link', { name: 'Apps' })).not.toBeInTheDocument()
   cleanup()
 
+  window.econumoConfig = { APPS: false, MCP_URL: window.location.origin + '/mcp' }
+  renderPage()
+  expect(await screen.findByText('Data')).toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: 'Apps' })).not.toBeInTheDocument()
+  cleanup()
+
   window.econumoConfig = { APPS: true, MCP_URL: window.location.origin + '/mcp' }
   renderPage()
   const row = await screen.findByRole('link', { name: 'Apps' })

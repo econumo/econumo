@@ -72,6 +72,35 @@ func init() {
 		}
 	}})
 
+	// ECONUMO_APPS off: every app, the global ones included, is kept but
+	// unlisted, not approvable or launchable, its tokens get the frozen 401 and
+	// its notifications are not listed; uninstall and MCP clients still work.
+	register(Scenario{Name: "apps_disabled", AppsOff: true, Calls: func() []Call {
+		notesID := map[string]any{"id": AppGlobalClientID}
+		return []Call{
+			{Label: "get-app-list", Method: "GET", Path: base + "get-app-list", Auth: "owner", Setup: SeedAppWriteTokens},
+			{Label: "err:approve-app", Method: "POST", Path: base + "approve-app", Auth: "guest", Body: notes("write")},
+			{Label: "err:issue-app-code", Method: "POST", Path: base + "issue-app-code", Auth: "owner",
+				Body: map[string]any{"id": AppGlobalClientID, "codeChallenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", "origin": AppNotesOrigin}},
+			{Label: "err:install-app-by-id", Method: "POST", Path: base + "install-app", Auth: "owner", Body: notesID},
+			{Label: "err:preview-app", Method: "POST", Path: base + "preview-app", Auth: "owner", Body: map[string]any{"url": AppCalendarOrigin}},
+			{Label: "err:install-app-by-address", Method: "POST", Path: base + "install-app", Auth: "owner",
+				Body: map[string]any{"url": AppCalendarOrigin, "access": "read"}},
+			{Label: "set-app-order", Method: "POST", Path: base + "set-app-order", Auth: "owner", Body: map[string]any{"ids": []any{AppGlobalClientID}}},
+			{Label: "err:app-token-data-route", Method: "GET", Path: "/api/v1/account/get-account-list", Auth: "appwrite"},
+			{Label: "err:set-app-launcher", Method: "POST", Path: base + "set-app-launcher", Auth: "appwrite", Body: map[string]any{"text": "Dinner"}},
+			{Label: "get-app-notification-list", Method: "GET", Path: "/api/v1/notification/get-app-notification-list", Auth: "owner",
+				Setup: seedAlertsNotice},
+			{Label: "err:set-app-notifications", Method: "POST", Path: base + "set-app-notifications", Auth: "owner",
+				Body: map[string]any{"id": AppAlertsClientID, "send": true, "dot": true}},
+			{Label: "err:send-app-notification", Method: "POST", Path: "/api/v1/notification/send-app-notification", Auth: "appnotify",
+				Body: map[string]any{"id": "k", "text": "While off"}},
+			{Label: "get-connected-app-list", Method: "GET", Path: base + "get-connected-app-list", Auth: "owner"},
+			{Label: "read-token-still-admitted", Method: "GET", Path: "/api/v1/account/get-account-list", Auth: "read"},
+			{Label: "uninstall-app-global", Method: "POST", Path: base + "uninstall-app", Auth: "owner", Body: notesID},
+		}
+	}})
+
 	register(Scenario{Name: "apps_launcher", Calls: func() []Call {
 		return []Call{
 			{Label: "set-app-launcher", Method: "POST", Path: base + "set-app-launcher", Auth: "appwrite", Setup: SeedAppWriteTokens,

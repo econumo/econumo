@@ -217,13 +217,19 @@ function issuerOf(url: string): string {
   }
 }
 
+// APPS is the server's ECONUMO_APPS switch, and on only while its OAuth server
+// is enabled too. Off, apps do not exist for the user: their routes go home.
+export function isAppsEnabled(): boolean {
+  return window.econumoConfig?.APPS === true
+}
+
 // Apps need the OAuth server of the backend this tab talks to, so a tab
 // pointed at another backend has none, as for Connected apps. The page must
 // also be served at the issuer's origin: an app accepts its init only from
 // there, so a tab opened under another address (a LAN one) could never
 // finish an app's sign-in.
 export function appsAvailable(): boolean {
-  const url = window.econumoConfig?.APPS === true ? mcpUrl() : ''
+  const url = isAppsEnabled() ? mcpUrl() : ''
   return url !== '' && issuerOf(url) === window.location.origin
 }
 

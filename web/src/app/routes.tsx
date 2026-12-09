@@ -29,6 +29,7 @@ import { CurrenciesPage } from '@/features/currencies/CurrenciesPage'
 import { BudgetsPage } from '@/features/budgets/BudgetsPage'
 import { ConnectionsPage } from '@/features/connections/ConnectionsPage'
 import { ServerOnly } from '@/app/ServerOnly'
+import { AppsOnly } from '@/app/AppsOnly'
 import { RecurringSettingsPage } from '@/features/recurring/RecurringSettingsPage'
 import { ImportsDataPage } from '@/features/imports/ImportsDataPage'
 import { AppleWalletHistoryPage } from '@/features/imports/AppleWalletHistoryPage'
@@ -76,7 +77,7 @@ export function createRouter() {
                 { path: '/budget', element: <BudgetPage key="budget" mode="budget" /> },
                 { path: '/plan', element: <BudgetPage key="plan" mode="plan" /> },
                 { path: '/reports', element: <ReportsPage /> },
-                { path: '/apps/:appId', element: <AppPage /> },
+                { element: <AppsOnly />, children: [{ path: '/apps/:appId', element: <AppPage /> }] },
                 { path: '/onboarding', element: <OnboardingPage /> },
                 { path: '/settings', element: <SettingsPage /> },
                 { path: '/settings/profile', element: <ProfilePage /> },
@@ -89,9 +90,14 @@ export function createRouter() {
                 { path: '/settings/profile/connected-apps', element: <ConnectedAppsPage /> },
                 { path: '/settings/profile/linked-accounts', element: <LinkedAccountsPage /> },
                 { path: '/settings/profile/delete-data', element: <DeleteDataPage /> },
-                { path: '/settings/apps', element: <AppsSettingsPage /> },
-                { path: '/settings/apps/activity', element: <AppActivityPage /> },
-                { path: '/settings/apps/:appId', element: <AppSettingsPage /> },
+                {
+                  element: <AppsOnly />,
+                  children: [
+                    { path: '/settings/apps', element: <AppsSettingsPage /> },
+                    { path: '/settings/apps/activity', element: <AppActivityPage /> },
+                    { path: '/settings/apps/:appId', element: <AppSettingsPage /> },
+                  ],
+                },
                 { path: '/settings/accounts', element: <AccountsSettingsPage /> },
                 { path: '/settings/categories', element: <CategoriesPage /> },
                 { path: '/settings/payees', element: <PayeesPage /> },

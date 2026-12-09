@@ -123,6 +123,9 @@ type Scenario struct {
 	// AppsUserInstallOff runs the scenario with ECONUMO_APPS_USER_INSTALL off
 	// (WithAppsUserInstallOff); the harness otherwise lets users install apps.
 	AppsUserInstallOff bool
+	// AppsOff runs the scenario with ECONUMO_APPS off (WithAppsOff); the
+	// harness otherwise has embedded apps on.
+	AppsOff bool
 	// WebPush runs the scenario with web push offered (WithWebPush).
 	WebPush bool
 }
@@ -135,6 +138,9 @@ func (s Scenario) HarnessOptions() []HarnessOption {
 	}
 	if s.AppsUserInstallOff {
 		opts = append(opts, WithAppsUserInstallOff())
+	}
+	if s.AppsOff {
+		opts = append(opts, WithAppsOff())
 	}
 	if s.WebPush {
 		opts = append(opts, WithWebPush())
