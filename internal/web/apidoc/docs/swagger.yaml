@@ -4625,6 +4625,18 @@ definitions:
       to:
         type: integer
     type: object
+  model.UpdateNumberFormatDoc:
+    properties:
+      onlyIfUnset:
+        type: boolean
+      recipe:
+        $ref: '#/definitions/moneyfmt.Recipe'
+    type: object
+  model.UpdateNumberFormatResult:
+    properties:
+      user:
+        $ref: '#/definitions/model.CurrentUserResult'
+    type: object
   model.UpdateOnboardingRequest:
     properties:
       value:
@@ -4767,6 +4779,25 @@ definitions:
       id:
         type: string
       name:
+        type: string
+    type: object
+  moneyfmt.Recipe:
+    properties:
+      decimal:
+        type: string
+      group:
+        type: string
+      groupSizes:
+        items:
+          type: integer
+        type: array
+      locale:
+        type: string
+      minGrouping:
+        type: integer
+      space:
+        type: boolean
+      symbol:
         type: string
     type: object
   vo.FlexString:
@@ -15237,6 +15268,49 @@ paths:
       security:
       - Bearer: []
       summary: Update name
+      tags:
+      - User
+  /api/v1/user/update-number-format:
+    post:
+      consumes:
+      - application/json
+      description: Stores how the authenticated user's amounts are written (decimal
+        and group marks, group sizes, currency symbol placement) and returns the refreshed
+        user. With onlyIfUnset a stored valid recipe is kept as is.
+      parameters:
+      - description: Update number format request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.UpdateNumberFormatDoc'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.UpdateNumberFormatResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Update number format
       tags:
       - User
   /api/v1/user/update-onboarding:

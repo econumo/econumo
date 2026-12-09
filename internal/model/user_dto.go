@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/econumo/econumo/internal/shared/errs"
+	"github.com/econumo/econumo/internal/shared/moneyfmt"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
@@ -266,6 +267,52 @@ func (r UpdateAIRequest) Validate() error {
 
 // UpdateAIResult is the update-ai response.
 type UpdateAIResult struct {
+	User CurrentUserResult `json:"user"`
+}
+
+// ---------------------------------------------------------------------------
+// update-number-format
+// ---------------------------------------------------------------------------
+
+// UpdateNumberFormatRequest is the update-number-format request body. Recipe is
+// kept raw because moneyfmt.Parse is the strict validator (every key required,
+// exact spelling); OnlyIfUnset is required.
+type UpdateNumberFormatRequest struct {
+	Recipe      *json.RawMessage `json:"recipe" swaggertype:"object"`
+	OnlyIfUnset *bool            `json:"onlyIfUnset"`
+}
+
+// UpdateNumberFormatDoc is the Swagger-only shape of the request: it documents
+// recipe with its real fields, which a raw message cannot.
+type UpdateNumberFormatDoc struct {
+	Recipe      moneyfmt.Recipe `json:"recipe"`
+	OnlyIfUnset bool            `json:"onlyIfUnset"`
+}
+
+func (r UpdateNumberFormatRequest) Validate() error {
+	var fields []errs.FieldError
+	if r.OnlyIfUnset == nil {
+		fields = append(fields, errs.FieldError{Key: "onlyIfUnset", Message: "This value should not be blank.", Code: errs.CodeIsBlank})
+	}
+	if _, ok := r.ParsedRecipe(); !ok {
+		fields = append(fields, errs.FieldError{Key: "recipe", Message: "This value is not valid.", Code: errs.CodeInvalidFormat})
+	}
+	if len(fields) > 0 {
+		return errs.NewValidation("Validation failed", fields...)
+	}
+	return nil
+}
+
+// ParsedRecipe is the validated recipe; ok is false for a missing or invalid one.
+func (r UpdateNumberFormatRequest) ParsedRecipe() (moneyfmt.Recipe, bool) {
+	if r.Recipe == nil {
+		return moneyfmt.Recipe{}, false
+	}
+	return moneyfmt.Parse(string(*r.Recipe))
+}
+
+// UpdateNumberFormatResult is the update-number-format response.
+type UpdateNumberFormatResult struct {
 	User CurrentUserResult `json:"user"`
 }
 

@@ -426,6 +426,7 @@ func init() {
 			{Label: "err:update-inactivity-period-fraction", Method: "POST", Path: "/api/v1/user/update-inactivity-period", Auth: "owner", Body: map[string]any{"months": 6.5}},
 			{Label: "err:update-inactivity-period-missing", Method: "POST", Path: "/api/v1/user/update-inactivity-period", Auth: "owner", Body: map[string]any{}},
 			{Label: "update-ai-suggestions", Method: "POST", Path: "/api/v1/user/update-ai-suggestions", Auth: "owner", Body: map[string]any{"suggestRules": false, "suggestFill": true, "suggestIcons": false, "importFiles": false}},
+			{Label: "update-number-format", Method: "POST", Path: "/api/v1/user/update-number-format", Auth: "owner", Body: map[string]any{"recipe": map[string]any{"locale": "de-DE", "decimal": ",", "group": ".", "groupSizes": []int{3}, "minGrouping": 1, "symbol": "after", "space": true}, "onlyIfUnset": false}},
 		}
 	}})
 

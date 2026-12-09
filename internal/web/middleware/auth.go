@@ -89,6 +89,8 @@ var ctxKeyAccessLevel ctxKeyAccessLevelType
 // joins it for the same reason: keeping one's data away from the AI provider.
 // update-inactivity-period too: when one's own data is deleted is no paid
 // feature.
+// update-number-format too: how amounts read is a display setting, and the SPA
+// captures it silently on first load.
 // update-last-seen-version joins it: dismissing the "what's new" notice is
 // no paid feature either, and a 402 would leave it on screen for good.
 // request-user-deletion, confirm-user-deletion and schedule-user-deletion join
@@ -141,6 +143,7 @@ var ReadonlyAllowedPaths = map[string]bool{
 	"/api/v1/user/update-analytics":               true,
 	"/api/v1/user/update-ai":                      true,
 	"/api/v1/user/update-inactivity-period":       true,
+	"/api/v1/user/update-number-format":           true,
 	"/api/v1/user/update-ai-suggestions":          true,
 	"/api/v1/user/update-last-seen-version":       true,
 	"/api/v1/desktop/set-password":                true,

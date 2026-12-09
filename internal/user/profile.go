@@ -116,6 +116,42 @@ func (s *Service) UpdateAI(ctx context.Context, userID vo.Id, req model.UpdateAI
 	return &model.UpdateAIResult{User: cur}, nil
 }
 
+// UpdateNumberFormat stores the caller's number-format recipe. With OnlyIfUnset
+// a stored valid recipe is left alone and Save is skipped entirely (the upsert
+// would rewrite the row's timestamps); a stored invalid one is replaced.
+func (s *Service) UpdateNumberFormat(ctx context.Context, userID vo.Id, req model.UpdateNumberFormatRequest) (*model.UpdateNumberFormatResult, error) {
+	recipe, ok := req.ParsedRecipe()
+	if !ok || req.OnlyIfUnset == nil {
+		return nil, req.Validate()
+	}
+	var loaded *model.User
+	err := s.tx.WithTx(ctx, func(ctx context.Context) error {
+		if err := s.repo.LockRow(ctx, userID); err != nil {
+			return err
+		}
+		u, err := s.repo.GetByID(ctx, userID)
+		if err != nil {
+			return err
+		}
+		loaded = u
+		if *req.OnlyIfUnset {
+			if _, stored := u.NumberFormat(); stored {
+				return nil
+			}
+		}
+		u.SetNumberFormat(recipe, s.repo.NextIdentity(), s.clock.Now())
+		return s.repo.Save(ctx, u)
+	})
+	if err != nil {
+		return nil, err
+	}
+	cur, err := s.toCurrentUser(ctx, loaded)
+	if err != nil {
+		return nil, err
+	}
+	return &model.UpdateNumberFormatResult{User: cur}, nil
+}
+
 // UpdateInactivityPeriod stores the caller's own inactivity period. Only today's
 // choices are accepted, so nothing is accepted while the server deletes nobody.
 func (s *Service) UpdateInactivityPeriod(ctx context.Context, userID vo.Id, req model.UpdateInactivityPeriodRequest) (*model.UpdateInactivityPeriodResult, error) {

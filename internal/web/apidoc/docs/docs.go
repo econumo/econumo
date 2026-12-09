@@ -16670,6 +16670,75 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/user/update-number-format": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Stores how the authenticated user's amounts are written (decimal and group marks, group sizes, currency symbol placement) and returns the refreshed user. With onlyIfUnset a stored valid recipe is kept as is.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "User"
+                ],
+                "summary": "Update number format",
+                "parameters": [
+                    {
+                        "description": "Update number format request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.UpdateNumberFormatDoc"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.UpdateNumberFormatResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/user/update-onboarding": {
             "post": {
                 "security": [
@@ -23811,6 +23880,25 @@ const docTemplate = `{
                 }
             }
         },
+        "model.UpdateNumberFormatDoc": {
+            "type": "object",
+            "properties": {
+                "onlyIfUnset": {
+                    "type": "boolean"
+                },
+                "recipe": {
+                    "$ref": "#/definitions/moneyfmt.Recipe"
+                }
+            }
+        },
+        "model.UpdateNumberFormatResult": {
+            "type": "object",
+            "properties": {
+                "user": {
+                    "$ref": "#/definitions/model.CurrentUserResult"
+                }
+            }
+        },
         "model.UpdateOnboardingRequest": {
             "type": "object",
             "properties": {
@@ -24016,6 +24104,35 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "moneyfmt.Recipe": {
+            "type": "object",
+            "properties": {
+                "decimal": {
+                    "type": "string"
+                },
+                "group": {
+                    "type": "string"
+                },
+                "groupSizes": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "locale": {
+                    "type": "string"
+                },
+                "minGrouping": {
+                    "type": "integer"
+                },
+                "space": {
+                    "type": "boolean"
+                },
+                "symbol": {
                     "type": "string"
                 }
             }
