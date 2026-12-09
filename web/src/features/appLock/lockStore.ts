@@ -50,34 +50,41 @@ function consumeFreshMarker(now: number): boolean {
   return value !== null && Number.isFinite(at) && now - at >= 0 && now - at < FRESH_SIGN_IN_MS
 }
 
+// Shared by every tab and kept across launches, so closing the app is no
+// lock either; bound to the lock's owner so it never vouches for another user.
 function rememberSeen(at: number): void {
+  const config = activeConfig()
+  if (config === null) {
+    return
+  }
   try {
-    sessionStorage.setItem(APP_LOCK_SEEN_KEY, String(at))
+    localStorage.setItem(APP_LOCK_SEEN_KEY, JSON.stringify({ userId: config.userId, at }))
   } catch {
-    // no sessionStorage: a reload simply locks
+    // storage full or blocked: the next launch simply locks
   }
 }
 
 function forgetSeen(): void {
   try {
-    sessionStorage.removeItem(APP_LOCK_SEEN_KEY)
+    localStorage.removeItem(APP_LOCK_SEEN_KEY)
   } catch {
     // nothing stored either
   }
 }
 
-// A reload is no new launch: within "Lock after" of the moment this tab was
-// last unlocked and on screen, it comes back unlocked.
+// Within "Lock after" of the moment the app was last unlocked and on screen, a
+// reload, a new tab or a relaunch comes back unlocked.
 function seenRecently(now: number, config: AppLockConfig): boolean {
-  let value: string | null = null
+  let at = Number.NaN
   try {
-    value = sessionStorage.getItem(APP_LOCK_SEEN_KEY)
+    const value: unknown = JSON.parse(localStorage.getItem(APP_LOCK_SEEN_KEY) ?? 'null')
+    if (typeof value === 'object' && value !== null && (value as { userId?: unknown }).userId === config.userId) {
+      at = Number((value as { at?: unknown }).at)
+    }
   } catch {
     return false
   }
-  forgetSeen()
-  const at = Number(value)
-  return value !== null && Number.isFinite(at) && now - at >= 0 && now - at < config.lockAfterMs
+  return Number.isFinite(at) && now - at >= 0 && now - at < config.lockAfterMs
 }
 
 function setLocked(): void {
@@ -282,7 +289,13 @@ export function initAppLock(): void {
   lockSeen = readConfig() !== null
   const config = activeConfig()
   const recent = config !== null && seenRecently(now, config)
-  useLockStore.setState({ locked: !fresh && !recent && config !== null, obscured: false })
+  const locked = !fresh && !recent && config !== null
+  useLockStore.setState({ locked, obscured: false })
+  if (locked) {
+    forgetSeen()
+  } else {
+    rememberSeen(now)
+  }
   createCover()
   listen(document, 'visibilitychange', onVisibilityChange)
   listen(window, 'pagehide', onHide)

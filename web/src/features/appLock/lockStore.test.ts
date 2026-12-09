@@ -65,7 +65,7 @@ describe('cold start', () => {
   })
 
   it('starts unlocked right after a sign-in, once', () => {
-    configure()
+    configure(0)
     recordFailedAttempt()
     setToken('tok', 'u1')
     initAppLock()
@@ -135,11 +135,56 @@ describe('cold start', () => {
     expect(locked()).toBe(true)
   })
 
-  it('a new tab or launch (no session record) locks, and a clock set back locks', () => {
-    configure(60_000)
-    sessionStorage.setItem('econumo.appLock.seen', String(Date.now() + 5_000))
+  it('a new tab or a relaunch within "Lock after" stays unlocked, and after it locks', () => {
+    configure(900_000)
+    initAppLock()
+    act(() => unlock())
+    window.dispatchEvent(new Event('pagehide'))
+    resetAppLockForTests({ reload })
+    sessionStorage.clear()
+    vi.advanceTimersByTime(60_000)
+    initAppLock()
+    expect(locked()).toBe(false)
+
+    window.dispatchEvent(new Event('pagehide'))
+    resetAppLockForTests({ reload })
+    sessionStorage.clear()
+    vi.advanceTimersByTime(900_000)
     initAppLock()
     expect(locked()).toBe(true)
+  })
+
+  it('a launch with no record, a time in the future or another user\'s record locks', () => {
+    configure(60_000)
+    initAppLock()
+    expect(locked()).toBe(true)
+
+    resetAppLockForTests({ reload })
+    localStorage.setItem('econumo.appLock.seen', JSON.stringify({ userId: 'u1', at: Date.now() + 5_000 }))
+    initAppLock()
+    expect(locked()).toBe(true)
+
+    resetAppLockForTests({ reload })
+    localStorage.setItem('econumo.appLock.seen', JSON.stringify({ userId: 'u2', at: Date.now() - 1_000 }))
+    initAppLock()
+    expect(locked()).toBe(true)
+  })
+
+  it('signing out or turning the lock off forgets the record', async () => {
+    const { removeToken } = await import('@/lib/storage')
+    const { clearConfig } = await import('./config')
+    configure(60_000)
+    initAppLock()
+    act(() => unlock())
+    expect(localStorage.getItem('econumo.appLock.seen')).not.toBeNull()
+    removeToken()
+    expect(localStorage.getItem('econumo.appLock.seen')).toBeNull()
+
+    signIn('u1')
+    act(() => unlock())
+    expect(localStorage.getItem('econumo.appLock.seen')).not.toBeNull()
+    clearConfig()
+    expect(localStorage.getItem('econumo.appLock.seen')).toBeNull()
   })
 
   it('a locked tab forgets that it was seen, so a reload stays locked', () => {

@@ -1,4 +1,4 @@
-import { APP_LOCK_ATTEMPTS_KEY, APP_LOCK_CONFIG_KEY, APP_LOCK_FRESH_KEY } from '@/features/appLock/keys'
+import { APP_LOCK_ATTEMPTS_KEY, APP_LOCK_CONFIG_KEY, APP_LOCK_FRESH_KEY, APP_LOCK_SEEN_KEY } from '@/features/appLock/keys'
 
 const TOKEN_KEY = 'token'
 // The user the stored token was issued to. The transaction store's owner is
@@ -58,6 +58,7 @@ export function setToken(token: string, userId?: string): void {
 }
 
 export function removeToken(): void {
+  localStorage.removeItem(APP_LOCK_SEEN_KEY)
   localStorage.removeItem(TOKEN_KEY)
   localStorage.removeItem(SESSION_USER_KEY)
 }

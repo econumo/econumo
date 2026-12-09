@@ -1,6 +1,6 @@
 import { isDesktop } from '@/lib/config'
 import { getSessionUserId, getToken } from '@/lib/storage'
-import { APP_LOCK_ATTEMPTS_KEY, APP_LOCK_CONFIG_KEY } from './keys'
+import { APP_LOCK_ATTEMPTS_KEY, APP_LOCK_CONFIG_KEY, APP_LOCK_SEEN_KEY } from './keys'
 
 export type SecretKind = 'pin' | 'pattern'
 
@@ -116,6 +116,7 @@ export function writeConfig(config: AppLockConfig): void {
 export function clearConfig(): void {
   drop(APP_LOCK_CONFIG_KEY)
   drop(APP_LOCK_ATTEMPTS_KEY)
+  drop(APP_LOCK_SEEN_KEY)
 }
 
 // Fails closed: a session that has not recorded its user yet still locks. Only
