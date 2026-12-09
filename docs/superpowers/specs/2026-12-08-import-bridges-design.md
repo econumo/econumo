@@ -126,7 +126,8 @@ old connection is hidden and the user connects again. Putting the old name back 
 old connection back with its mappings and history. A name therefore stands for one feed:
 the guide tells operators to keep names stable and to pick a new name when an entry is
 pointed at a different bank, because a reconnect under the same name keeps the mappings and
-the already-seen ledger. A hidden connection has no cleanup screen in this change.
+the already-seen ledger. Renaming without losing connections, and removing a bridge's
+connections for good, are CLI commands (below).
 
 ### Enabled providers
 
@@ -283,6 +284,30 @@ credentials under that key, so losing or replacing it must never destroy anythin
 - `docs/full.env.example`, `docs/regression-test-plan.md` (a "Imports — Bridges" section, 📱
   markers), `CLAUDE.md` (Configuration and Transaction import), Swagger.
 
+### CLI
+
+Three commands in `internal/cli` (`bridge_commands.go`), in the `resource:action` form. They
+work on stored data, for every user at once, and take bridge names as written in the
+setting (the id is derived the same way).
+
+- `bridge:list`: one line per bridge found in the setting or in stored connections: name or
+  id, whether it is in the setting, and the number of connections. A stored provider absent
+  from the setting reads `not configured`.
+- `bridge:rename <old> <new>`: moves every connection from `bridge:<old id>` to
+  `bridge:<new id>` (`import_sources.provider` and `import_runs.provider`) in one
+  transaction, keeping mappings, history, the already-seen ledger and credentials. Refused
+  when `<new>` is not a valid name, when no connection has the old id, or when any
+  connection already has the new id. It prints the number moved and reminds the operator to
+  change the setting and restart; until then those connections are hidden.
+- `bridge:delete <name>`: deletes every user's connection to that bridge with the same
+  effect as Disconnect in the app (mappings, queue and import history go; imported
+  transactions stay). Refused while the name is still in the setting, so a running server is
+  never syncing what is being deleted; the operator removes the entry first. It prints the
+  number of connections it will delete and needs `--force` to do it.
+
+Neither command talks to a bridge. Documented in `docs/import-bridges.md` and in
+`CLAUDE.md`'s command list.
+
 ### Example bridge repository
 
 A new repository, `econumo/bridge-example` (created private; Dmitry makes it public), MIT,
@@ -325,6 +350,9 @@ fork. It is both the reference for the protocol and the template to copy.
   kept; back when the name returns. Desktop mode with a bridge and an old wallet source.
 - `get-bridge-list` access matrix; `readonly` 402 on the pull POSTs.
 - Two users on one bridge; one user on two bridges.
+- CLI: list with configured and not-configured bridges; rename moving sources and runs of
+  several users and each refusal; delete refused while configured, dry print without
+  `--force`, and its effect equal to a disconnect; both engines.
 - Concurrent `create-source` on PostgreSQL leaves one row; a sync closing during a
   reconnect keeps the new credential.
 - apiparity: scenarios for `get-bridge-list` and a bridge connect and sync; goldens
