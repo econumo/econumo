@@ -3363,11 +3363,9 @@
     "settings": {
       "menu_item": "Powiadomienia",
       "title": "Powiadomienia",
-      "about": "Econumo ostrzega, gdy na koncie zabraknie pieniędzy na nadchodzącą płatność.",
       "range": "Wysyłaj powiadomienia od",
       "range_from": "Początek",
       "range_to": "Koniec",
-      "range_and": "do",
       "range_hint": "W Twojej strefie czasowej.",
       "what_to_notify": "O czym powiadamiać",
       "channels": "Kanały",
@@ -3405,7 +3403,17 @@
       "test_sent": "Test wysłany. Powinien dotrzeć w ciągu kilku sekund.",
       "test_unreachable_telegram": "Telegram nie może do Ciebie dotrzeć. Sprawdź, czy bot nie jest zablokowany.",
       "test_unreachable_push": "Nie można połączyć się z urządzeniem. Wyłącz i ponownie włącz na nim powiadomienia push.",
-      "test_failed": "Nie udało się potwierdzić dostarczenia testu. Spróbuj ponownie później."
+      "test_failed": "Nie udało się potwierdzić dostarczenia testu. Spróbuj ponownie później.",
+      "push_on_here": "Włączone na tym urządzeniu",
+      "push_off_here": "Wyłączone na tym urządzeniu",
+      "push_install_short": "Dodaj do ekranu głównego, aby włączyć",
+      "push_unavailable_short": "Niedostępne na tym urządzeniu",
+      "push_other_devices": "{count} inne urządzenie | {count} inne urządzenia | {count} innych urządzeń",
+      "push_other_devices_title": "Inne urządzenia",
+      "push_device_actions": "Działania dla {name}",
+      "telegram_not_connected": "Nie połączono",
+      "telegram_enter_code": "Wpisz kod",
+      "telegram_waiting_short": "Czekam na Telegram"
     },
     "prompt": {
       "title": "Otrzymuj ostrzeżenia na tym urządzeniu",

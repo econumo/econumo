@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { isDesktop } from '@/lib/config'
 import { setSignInListener } from '@/lib/storage'
 import { activeConfig, readConfig, resetAttempts, type AppLockConfig } from './config'
-import { APP_LOCK_CONFIG_KEY, APP_LOCK_FRESH_KEY, APP_LOCK_SEEN_KEY } from './keys'
+import { APP_LOCK_CONFIG_KEY, APP_LOCK_FRESH_KEY, APP_LOCK_SEEN_KEY, APP_LOCK_TAB_LOCKED_KEY } from './keys'
 
 interface AppLockState {
   locked: boolean
@@ -50,39 +50,67 @@ function consumeFreshMarker(now: number): boolean {
   return value !== null && Number.isFinite(at) && now - at >= 0 && now - at < FRESH_SIGN_IN_MS
 }
 
+// Shared by every tab and kept across launches, so closing the app is no
+// lock either; bound to the lock's owner so it never vouches for another user.
 function rememberSeen(at: number): void {
+  const config = activeConfig()
+  if (config === null) {
+    return
+  }
   try {
-    sessionStorage.setItem(APP_LOCK_SEEN_KEY, String(at))
+    localStorage.setItem(APP_LOCK_SEEN_KEY, JSON.stringify({ userId: config.userId, at }))
   } catch {
-    // no sessionStorage: a reload simply locks
+    // storage full or blocked: the next launch simply locks
   }
 }
 
 function forgetSeen(): void {
   try {
-    sessionStorage.removeItem(APP_LOCK_SEEN_KEY)
+    localStorage.removeItem(APP_LOCK_SEEN_KEY)
   } catch {
     // nothing stored either
   }
 }
 
-// A reload is no new launch: within "Lock after" of the moment this tab was
-// last unlocked and on screen, it comes back unlocked.
-function seenRecently(now: number, config: AppLockConfig): boolean {
-  let value: string | null = null
+// Within "Lock after" of the moment the app was last unlocked and on screen, a
+// reload, a new tab or a relaunch comes back unlocked. Returns that moment.
+function seenRecently(now: number, config: AppLockConfig): number | null {
+  let at = Number.NaN
   try {
-    value = sessionStorage.getItem(APP_LOCK_SEEN_KEY)
+    const value: unknown = JSON.parse(localStorage.getItem(APP_LOCK_SEEN_KEY) ?? 'null')
+    if (typeof value === 'object' && value !== null && (value as { userId?: unknown }).userId === config.userId) {
+      at = Number((value as { at?: unknown }).at)
+    }
+  } catch {
+    return null
+  }
+  return Number.isFinite(at) && now - at >= 0 && now - at < config.lockAfterMs ? at : null
+}
+
+function markTabLocked(locked: boolean): void {
+  try {
+    if (locked) {
+      sessionStorage.setItem(APP_LOCK_TAB_LOCKED_KEY, '1')
+    } else {
+      sessionStorage.removeItem(APP_LOCK_TAB_LOCKED_KEY)
+    }
+  } catch {
+    // no sessionStorage: the shared record alone decides
+  }
+}
+
+function tabLocked(): boolean {
+  try {
+    return sessionStorage.getItem(APP_LOCK_TAB_LOCKED_KEY) !== null
   } catch {
     return false
   }
-  forgetSeen()
-  const at = Number(value)
-  return value !== null && Number.isFinite(at) && now - at >= 0 && now - at < config.lockAfterMs
 }
 
 function setLocked(): void {
   forgetSeen()
   if (activeConfig() !== null) {
+    markTabLocked(true)
     useLockStore.setState({ locked: true })
   }
 }
@@ -95,6 +123,7 @@ export function lock(): void {
 // Every unlock is a success, PIN or pattern, so the attempt counter starts over.
 export function unlock(): void {
   resetAttempts()
+  markTabLocked(false)
   lastTick = Date.now()
   rememberSeen(lastTick)
   useLockStore.setState({ locked: false })
@@ -167,7 +196,7 @@ function onShow(): void {
     const config = activeConfig()
     const away = now - at
     // A clock set back reads as a negative time away: lock rather than trust it.
-    if (config !== null && (away < 0 || away >= config.lockAfterMs)) {
+    if (config !== null && (away < 0 || away >= config.lockAfterMs) && !useLockStore.getState().locked) {
       lock()
     }
     lastTick = now
@@ -210,7 +239,7 @@ function tick(): void {
   lockSeen = true
   if (gap < 0 || gap >= Math.max(config.lockAfterMs, MIN_SLEEP_MS)) {
     lock()
-  } else {
+  } else if (document.visibilityState === 'visible') {
     rememberSeen(now)
   }
 }
@@ -281,9 +310,26 @@ export function initAppLock(): void {
   }
   lockSeen = readConfig() !== null
   const config = activeConfig()
-  const recent = config !== null && seenRecently(now, config)
-  useLockStore.setState({ locked: !fresh && !recent && config !== null, obscured: false })
+  const wasTabLocked = tabLocked()
+  const seenAt = config !== null && !wasTabLocked ? seenRecently(now, config) : null
+  const locked = !fresh && seenAt === null && config !== null
+  // A tab opened in the background has not been on screen: it neither renews
+  // the shared record nor skips the time-away check when first shown.
+  const hidden = document.visibilityState === 'hidden'
+  useLockStore.setState({ locked, obscured: hidden && config !== null })
+  markTabLocked(locked)
+  // With the tab's own flag set, the record belongs to another tab in use.
+  if (locked && !wasTabLocked) {
+    forgetSeen()
+  } else if (!locked && !hidden) {
+    rememberSeen(now)
+  }
   createCover()
+  if (hidden && config !== null) {
+    // Away since the app was last on screen, not since this tab loaded.
+    hiddenAt = !fresh && seenAt !== null ? seenAt : now
+    setCover(true)
+  }
   listen(document, 'visibilitychange', onVisibilityChange)
   listen(window, 'pagehide', onHide)
   listen(window, 'pageshow', (event) => {

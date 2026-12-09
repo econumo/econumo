@@ -3363,11 +3363,9 @@
     "settings": {
       "menu_item": "Notifiche",
       "title": "Notifiche",
-      "about": "Econumo ti avvisa quando un conto non avrà abbastanza denaro per un pagamento in arrivo.",
       "range": "Invia notifiche tra",
       "range_from": "Inizio",
       "range_to": "Fine",
-      "range_and": "e",
       "range_hint": "Nel tuo fuso orario.",
       "what_to_notify": "Su cosa ricevere avvisi",
       "channels": "Canali",
@@ -3405,7 +3403,17 @@
       "test_sent": "Prova inviata. Dovrebbe arrivare tra pochi secondi.",
       "test_unreachable_telegram": "Telegram non riesce a raggiungerti. Controlla di non aver bloccato il bot.",
       "test_unreachable_push": "Quel dispositivo non è raggiungibile. Disattiva e riattiva le notifiche push su quel dispositivo.",
-      "test_failed": "Impossibile confermare la consegna della prova. Riprova più tardi."
+      "test_failed": "Impossibile confermare la consegna della prova. Riprova più tardi.",
+      "push_on_here": "Attive su questo dispositivo",
+      "push_off_here": "Disattivate su questo dispositivo",
+      "push_install_short": "Aggiungi alla schermata Home per attivarle",
+      "push_unavailable_short": "Non disponibili su questo dispositivo",
+      "push_other_devices": "{count} altro dispositivo | {count} altri dispositivi",
+      "push_other_devices_title": "Altri dispositivi",
+      "push_device_actions": "Azioni per {name}",
+      "telegram_not_connected": "Non connesso",
+      "telegram_enter_code": "Inserisci il codice",
+      "telegram_waiting_short": "In attesa di Telegram"
     },
     "prompt": {
       "title": "Ricevi gli avvisi su questo dispositivo",

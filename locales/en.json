@@ -3363,11 +3363,9 @@
     "settings": {
       "menu_item": "Notifications",
       "title": "Notifications",
-      "about": "Econumo warns you when an account won't have enough money for an upcoming payment.",
       "range": "Send notifications between",
       "range_from": "Start time",
       "range_to": "End time",
-      "range_and": "and",
       "range_hint": "In your time zone.",
       "what_to_notify": "What to notify about",
       "channels": "Channels",
@@ -3405,7 +3403,17 @@
       "test_sent": "Test sent. It should arrive in a few seconds.",
       "test_unreachable_telegram": "Telegram can't reach you. Check that you haven't blocked the bot.",
       "test_unreachable_push": "That device can't be reached. Turn push off and on again on that device.",
-      "test_failed": "Couldn't confirm the test was delivered. Try again later."
+      "test_failed": "Couldn't confirm the test was delivered. Try again later.",
+      "push_on_here": "On for this device",
+      "push_off_here": "Off for this device",
+      "push_install_short": "Add to Home Screen to turn on",
+      "push_unavailable_short": "Unavailable on this device",
+      "push_other_devices": "{count} other device | {count} other devices",
+      "push_other_devices_title": "Other devices",
+      "push_device_actions": "Actions for {name}",
+      "telegram_not_connected": "Not connected",
+      "telegram_enter_code": "Enter the code",
+      "telegram_waiting_short": "Waiting for Telegram"
     },
     "prompt": {
       "title": "Get warnings on this device",

@@ -3363,11 +3363,9 @@
     "settings": {
       "menu_item": "通知",
       "title": "通知",
-      "about": "当某个账户的钱不足以支付即将到来的付款时，Econumo 会提醒你。",
       "range": "通知发送时间：从",
       "range_from": "开始时间",
       "range_to": "结束时间",
-      "range_and": "到",
       "range_hint": "按你所在的时区。",
       "what_to_notify": "通知内容",
       "channels": "渠道",
@@ -3405,7 +3403,17 @@
       "test_sent": "测试已发送，几秒钟内应会送达。",
       "test_unreachable_telegram": "Telegram 无法联系到你。请检查你是否屏蔽了机器人。",
       "test_unreachable_push": "无法连接该设备。请在该设备上关闭后重新开启推送通知。",
-      "test_failed": "无法确认测试是否已送达，请稍后重试。"
+      "test_failed": "无法确认测试是否已送达，请稍后重试。",
+      "push_on_here": "此设备已开启",
+      "push_off_here": "此设备已关闭",
+      "push_install_short": "添加到主屏幕以开启",
+      "push_unavailable_short": "此设备不可用",
+      "push_other_devices": "另有 {count} 台设备",
+      "push_other_devices_title": "其他设备",
+      "push_device_actions": "{name} 的操作",
+      "telegram_not_connected": "未连接",
+      "telegram_enter_code": "输入验证码",
+      "telegram_waiting_short": "正在等待 Telegram"
     },
     "prompt": {
       "title": "在此设备上接收提醒",
