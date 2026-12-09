@@ -226,6 +226,17 @@ type ExternalTransaction struct {
 	Raw               json.RawMessage
 }
 
+// ExternalPendingTransaction is a hold the bank has not booked yet. It is never
+// a transaction: it settles under another id and often another amount.
+type ExternalPendingTransaction struct {
+	ExternalAccountID string
+	ID                string
+	Amount            string // signed decimal text as reported, trimmed
+	Payee             string
+	Description       string
+	At                *time.Time // UTC; nil when the bank gave no time
+}
+
 const (
 	ImportRuleActionClassify = "classify"
 	ImportRuleActionSkip     = "skip"

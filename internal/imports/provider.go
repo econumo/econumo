@@ -27,6 +27,12 @@ type FetchResult struct {
 	Accounts     []model.ExternalAccount
 	Transactions []model.ExternalTransaction
 	Warnings     []string
+	Pending      []model.ExternalPendingTransaction
+	// PendingAsked is whether the request carried pending=1: only then does
+	// the answer say anything about holds.
+	PendingAsked bool
+	// ErrorsReported counts entries warnings cannot read too.
+	ErrorsReported bool
 }
 
 type Provider interface {

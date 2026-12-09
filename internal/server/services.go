@@ -786,7 +786,7 @@ func importPullProviders(cfg config.Config) []importPullProvider {
 	}
 	for _, b := range cfg.ImportBridges {
 		origin := b.Origin
-		out = append(out, importPullProvider{name: b.Provider(), displayName: b.Name, options: simplefin.Options{Origin: &origin}})
+		out = append(out, importPullProvider{name: b.Provider(), displayName: b.Name, options: simplefin.Options{Origin: &origin, Pending: true}})
 	}
 	return out
 }
