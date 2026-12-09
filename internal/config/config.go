@@ -120,7 +120,7 @@ type Config struct {
 	RateLimitRequestEmailChange  int            // ECONUMO_RATE_LIMIT_REQUEST_EMAIL_CHANGE: change-email code sends per user (every send counts)
 	RateLimitConfirmEmailChange  int            // ECONUMO_RATE_LIMIT_CONFIRM_EMAIL_CHANGE: failed confirm-email-change attempts per user
 	RateLimitIngest              int            // ECONUMO_RATE_LIMIT_INGEST: ingest pushes per user (every request counts)
-	RateLimitClaimSetupToken     int            // ECONUMO_RATE_LIMIT_CLAIM_SETUP_TOKEN: SimpleFIN setup-token claims per user (every request counts)
+	RateLimitClaimSetupToken     int            // ECONUMO_RATE_LIMIT_CLAIM_SETUP_TOKEN: setup-token claims per user across SimpleFIN and every bridge (every request counts)
 	RateLimitSync                int            // ECONUMO_RATE_LIMIT_SYNC: pull syncs per user (every request counts)
 	RateLimitPreviewRule         int            // ECONUMO_RATE_LIMIT_PREVIEW_RULE: rule previews per user (fired from a typing debounce; every request counts)
 	RateLimitRequestUserDeletion int            // ECONUMO_RATE_LIMIT_REQUEST_USER_DELETION: account-deletion code sends per user (every send counts)

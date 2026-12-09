@@ -223,7 +223,9 @@ credentials under that key, so losing or replacing it must never destroy anythin
   simply cannot be decrypted; the page of such a source already shows the reconnect form in
   that case, and that stays the one recovery path. Sync-all skips such sources.
 - **The "forgot passphrase" choice** gains one sentence (a new string): every bank
-  connection will need to be connected again.
+  connection will need to be connected again. The checkbox stays and can be unticked (which
+  empties the passphrase fields and drops a prepared key); the sentence shows and the button
+  reads "Set new passphrase and connect" only while it is ticked.
 - **What a page holds in memory is bound to what it was made from.** The decrypted access
   URL and the account list are kept per (source id, ciphertext, key); when any of them
   changes while the page stays open (a reconnect or key change elsewhere), they are dropped
@@ -294,7 +296,8 @@ credentials under that key, so losing or replacing it must never destroy anythin
   existing string with the name as a variable). The sidebar sync covers every source with a
   credential this device can decrypt, when any pull provider is enabled. The ten-minute
   sidebar rule and the time of the last attempt are kept per source; a pass takes sources
-  by oldest attempt first and stops quietly when the server answers 429, so the ones left
+  by oldest attempt first and stops quietly when the server answers 429 (a sync with no
+  answer from the server is not an attempt and the pass goes on), so the ones left
   out go first next time even when earlier ones keep failing (the default allowance is 10
   syncs per 15 minutes; SimpleFIN plus 10 bridges is 11).
 - **Analytics**: the `provider` property is `bridge` for every bridge on connect,

@@ -2202,7 +2202,8 @@ Run the section once with SimpleFIN on; run the items marked **(SimpleFIN off)**
       pasted on Example's page connects; the same for port 8193 pasted on Example's page is
       rejected with the "did not accept this token" message and the 8193 bridge receives
       no request.
-- [ ] Mapping 📱: Map to account on Example's "Checking" opens the account picker and maps it
+- [ ] Mapping 📱: the "Map" button on Example's "Checking" (read aloud as "Map to account
+      Checking"; the Inbox group's link reads "Map to account") opens the account picker and maps it
       (USD account), Remap, Unmap and Ignore work as on SimpleFIN's page. Mapping onto an
       account in another currency is refused with the currency message.
 - [ ] Sync from the page 📱: Sync now on Example's page imports the mapped account's
