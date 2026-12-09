@@ -366,7 +366,14 @@ func (c *Client) fetch(ctx context.Context, cred imports.Credential, q url.Value
 		return nil, err
 	}
 	endpoint := *base
-	endpoint.Path = strings.TrimRight(endpoint.Path, "/") + "/accounts"
+	// Built on the escaped path so an escaped "/" in the access URL stays data;
+	// JoinPath would also clean "//" and dot segments inside the path.
+	escaped := strings.TrimRight(endpoint.EscapedPath(), "/") + "/accounts"
+	unescaped, err := url.PathUnescape(escaped)
+	if err != nil {
+		return nil, imports.ErrCredentialInvalid
+	}
+	endpoint.Path, endpoint.RawPath = unescaped, escaped
 	endpoint.RawQuery = q.Encode()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint.String(), nil)
 	if err != nil {

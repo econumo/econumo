@@ -584,3 +584,38 @@ func TestSimpleFIN_InjectedClientRefusesRedirects(t *testing.T) {
 		t.Fatal("the caller's client was mutated")
 	}
 }
+
+func TestFetch_AccountsPathKeepsEscapedBase(t *testing.T) {
+	cases := []struct{ path, want string }{
+		{"/feed%2Fone", "/feed%2Fone/accounts"},
+		{"/feed%2Fone/", "/feed%2Fone/accounts"},
+		{"/a%2F", "/a%2F/accounts"},
+		{"/simplefin", "/simplefin/accounts"},
+		{"/simplefin//", "/simplefin/accounts"},
+		{"/", "/accounts"},
+		{"", "/accounts"},
+	}
+	for _, tc := range cases {
+		pinnedSrv := newRecordingServer(t, func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write([]byte(accountsDoc))
+		})
+		c := newPinned(t, bridgeOrigin, newDial(pinnedSrv.addr()))
+		if _, err := c.ListAccounts(context.Background(), imports.Credential{AccessURL: "http://u:p@" + bridgeAddr + tc.path}); err != nil {
+			t.Fatalf("pinned %q: %v", tc.path, err)
+		}
+		if reqs := pinnedSrv.requests(); len(reqs) != 1 || reqs[0].EscapedPath != tc.want {
+			t.Errorf("pinned %q: requests = %+v, want path %q", tc.path, reqs, tc.want)
+		}
+
+		defaultSrv := newRecordingServer(t, func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write([]byte(accountsDoc))
+		})
+		sf := simplefin.New(simplefin.Options{AllowHTTP: true, AllowPrivateHosts: true})
+		if _, err := sf.ListAccounts(context.Background(), imports.Credential{AccessURL: "http://u:p@" + defaultSrv.addr() + tc.path}); err != nil {
+			t.Fatalf("default %q: %v", tc.path, err)
+		}
+		if reqs := defaultSrv.requests(); len(reqs) != 1 || reqs[0].EscapedPath != tc.want {
+			t.Errorf("default %q: requests = %+v, want path %q", tc.path, reqs, tc.want)
+		}
+	}
+}
