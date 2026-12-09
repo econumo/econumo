@@ -27,9 +27,12 @@ export function resetPullSyncTimers() {
   lastAttempts.clear()
 }
 
+// A time after now was written under a clock set forward: kept, it would block this source's
+// background sync until that time, and notePullSync could never write an earlier one.
 function storedPullSync(sourceId: Id): number {
   try {
-    return Number(localStorage.getItem(LAST_SYNC_PREFIX + sourceId)) || 0
+    const at = Number(localStorage.getItem(LAST_SYNC_PREFIX + sourceId)) || 0
+    return at > Date.now() ? 0 : at
   } catch {
     return 0
   }

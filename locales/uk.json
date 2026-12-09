@@ -1219,7 +1219,7 @@
     },
     "queue": {
       "card_amount": "Сума за карткою: {amount} {currency}",
-      "account_amount": "Сума в банку: {amount} {currency}",
+      "account_amount": "Сума за банком: {amount} {currency}",
       "reason": {
         "unmapped": "Картка не прив'язана",
         "unmapped_account": "Рахунок не прив'язаний",

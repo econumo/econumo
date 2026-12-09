@@ -211,6 +211,14 @@ it('a source this device cannot decrypt is skipped, not failed, and does not del
   expect(lastPullSync('b')).toBeGreaterThanOrEqual(now)
 })
 
+it('a stored time in the future (a clock once set forward) counts as never synced and is repaired', async () => {
+  localStorage.setItem('econumo.pullSyncAt.s1', String(Date.now() + 24 * 60 * MIN))
+  expect(lastPullSync('s1')).toBe(0)
+  expect(await syncPullSourcesIfDue(client())).not.toBeNull()
+  expect(requested()).toEqual(['s1'])
+  expect(Number(localStorage.getItem('econumo.pullSyncAt.s1'))).toBeLessThanOrEqual(Date.now())
+})
+
 it('the old global timer key is ignored', async () => {
   const then = String(Date.now())
   localStorage.setItem('econumo.simplefinSyncAt', then)
