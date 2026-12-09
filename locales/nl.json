@@ -1128,7 +1128,7 @@
       "disconnect_full": "{name} loskoppelen",
       "disconnect_modal": {
         "title": "{name} loskoppelen?",
-        "question": "De {name}-verbinding wordt uit Econumo verwijderd. Eerder geïmporteerde transacties blijven behouden."
+        "question": "Rekeningkoppelingen, importgeschiedenis en te controleren items van {name} worden verwijderd. Transacties die al in Econumo staan, blijven behouden, maar verliezen hun importgegevens."
       },
       "connect": {
         "reconnect_intro": "Plak een nieuw installatietoken van {name} Bridge. De vorige verbinding wordt vervangen; uw rekeningkoppelingen blijven behouden.",

@@ -1128,7 +1128,7 @@
       "disconnect_full": "Desligar o {name}",
       "disconnect_modal": {
         "title": "Desligar o {name}?",
-        "question": "A ligação ao {name} será removida do Econumo. As transações já importadas serão mantidas."
+        "question": "As associações de contas, o histórico de importações e os itens por rever de {name} serão removidos. As transações que já estão no Econumo mantêm-se, mas perdem os detalhes de importação."
       },
       "connect": {
         "reconnect_intro": "Cole um novo token de configuração do {name} Bridge. A ligação anterior será substituída; as suas associações de contas são mantidas.",

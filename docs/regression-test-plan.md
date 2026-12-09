@@ -1933,9 +1933,11 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
       review"; only Reconnect and the red "Disconnect SimpleFIN" sit centered at the
       bottom (there is no "Forget this device"). "Reconnect" there opens the reconnect form with a Cancel
       that returns to the page.
-- [ ] "Disconnect SimpleFIN" asks "Disconnect SimpleFIN?"; confirming removes the
+- [ ] "Disconnect SimpleFIN" asks "Disconnect SimpleFIN?" and says "Account links, import
+      history and items waiting for review for SimpleFIN will be removed. Transactions
+      already in Econumo stay, but lose their import details."; confirming removes the
       source (the page shows the connect form without a passphrase, the key stays on
-      the device) and keeps the previously imported transactions.
+      the device) and keeps the previously imported transactions, no longer marked as imported.
 - [ ] After that passphrase reset, a device still unlocked under the OLD
       passphrase opens Settings → SimpleFIN to the unlock prompt reading "Your
       passphrase was changed on another device…" (not the reconnect form); the
@@ -2252,7 +2254,9 @@ Run the section once with SimpleFIN on; run the items marked **(SimpleFIN off)**
       with a new setup token." Reconnect opens "Paste a new setup token from Example
       Bridge…" with Cancel (back to the page); the new token reconnects, the mappings are
       kept and Sync now works again.
-- [ ] Disconnect 📱: "Disconnect Example" asks "Disconnect Example?"; confirming removes the
+- [ ] Disconnect 📱: "Disconnect Example" asks "Disconnect Example?" with the same sentence
+      naming Example ("Account links, import history and items waiting for review for Example
+      will be removed. ..."); confirming removes the
       connection, its mappings, queue and history (the page shows the connect form without
       a passphrase) and keeps the imported transactions. Second Bank and SimpleFIN stay
       connected and unlocked.

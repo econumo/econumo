@@ -271,7 +271,7 @@ it('connected page: Reconnect can be cancelled, Disconnect asks first and a refu
 
   await user.click(screen.getByRole('button', { name: 'Disconnect SimpleFIN' }))
   expect(screen.getByText('Disconnect SimpleFIN?')).toBeInTheDocument()
-  expect(screen.getByText(/^The SimpleFIN connection will be removed from Econumo\./)).toBeInTheDocument()
+  expect(screen.getByText('Account links, import history and items waiting for review for SimpleFIN will be removed. Transactions already in Econumo stay, but lose their import details.')).toBeInTheDocument()
   expect(screen.getByText('SimpleFIN has not reported any accounts yet.')).toBeInTheDocument()
   expectNoPlaceholder()
   expect(deleted).toBe(0)
@@ -342,7 +342,7 @@ it("a bridge page shows the bridge's name in every text and the bridge token hel
   expect(await screen.findByText('Monobank has not reported any accounts yet.')).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Disconnect Monobank' }))
   expect(screen.getByText('Disconnect Monobank?')).toBeInTheDocument()
-  expect(screen.getByText(/^The Monobank connection will be removed from Econumo\./)).toBeInTheDocument()
+  expect(screen.getByText(/^Account links, import history and items waiting for review for Monobank will be removed\./)).toBeInTheDocument()
   expectNoPlaceholder()
   await user.click(screen.getByRole('button', { name: 'Cancel' }))
   await user.click(screen.getByRole('button', { name: 'Reconnect' }))
