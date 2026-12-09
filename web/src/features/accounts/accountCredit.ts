@@ -1,8 +1,9 @@
 import type { TFunction } from 'i18next'
 import type { AccountDto } from '@/api/dto/account'
 import type { CurrencyDto } from '@/api/dto/currency'
-import { abs, add, cmp, div, isNegative, isZero, normalize } from '@/lib/decimal'
-import { moneyFormat } from '@/lib/money'
+import i18n from '@/app/i18n'
+import { abs, add, cmp, div, isNegative, isZero, normalize, round } from '@/lib/decimal'
+import { compactAmount, moneyFormat } from '@/lib/money'
 
 export interface AccountCredit {
   kind: 'credit_card' | 'checking'
@@ -17,9 +18,11 @@ export function accountCredit(account: AccountDto): AccountCredit | null {
   if (account.kind !== 'credit_card' && account.kind !== 'checking') return null
   if (account.negativeLimit == null || account.negativeLimit === '') return null
   const limit = normalize(account.negativeLimit)
-  const available = add(limit, account.balance)
-  const inUse = isNegative(account.balance)
-  const used = inUse ? abs(account.balance) : '0'
+  // SQLite sums leave noise at the 8th decimal (-299.99999999): a card exactly at its limit is not over it
+  const balance = normalize(round(account.balance, 6))
+  const available = add(limit, balance)
+  const inUse = isNegative(balance)
+  const used = inUse ? abs(balance) : '0'
   let ratio = 0
   if (isZero(limit)) ratio = inUse ? 1 : 0
   else ratio = Math.min(1, Number(div(used, limit)))
@@ -32,26 +35,49 @@ export function hasLeftLine(credit: AccountCredit | null): boolean {
   return credit.kind === 'credit_card' || credit.inUse
 }
 
-function money(value: string, account: AccountDto): string {
-  return moneyFormat(value, account.currency, { useNativePrecision: false })
+/** native: the currency's own digits, like the balance beside it; exact: every stored digit, like the header balance */
+type Precision = 'native' | 'exact'
+
+/** every amount this module prints keeps its symbol on the number's line */
+function withSymbol(number: string, currency: CurrencyDto): string {
+  return `${number}\u00a0${currency.symbol}`
+}
+
+function money(value: string, currency: CurrencyDto, precision: Precision): string {
+  const native = precision === 'native' && (isZero(value) || !isZero(round(value, currency.fractionDigits)))
+  return withSymbol(moneyFormat(value, currency, { showCurrency: false, useNativePrecision: native }), currency)
 }
 
 /** the amount in whole units when it is at least 1 either way; null for smaller ones, which keep their exact digits */
 export function wholeMoney(amount: string, currency: CurrencyDto): string | null {
-  return cmp(abs(amount), 1) >= 0 ? moneyFormat(amount, { ...currency, fractionDigits: 0 }) : null
+  if (cmp(abs(amount), 1) < 0) return null
+  return withSymbol(moneyFormat(amount, { ...currency, fractionDigits: 0 }, { showCurrency: false }), currency)
 }
 
-/** whole: amounts of at least 1 in whole units; smaller ones keep their exact digits */
-export function leftText(credit: AccountCredit, account: AccountDto, t: TFunction, whole = false): string {
-  const amount = credit.over ? abs(credit.available) : credit.available
-  const text = (whole && wholeMoney(amount, account.currency)) || money(amount, account)
+/** "1.2M $" in the reader's language when the amount is at least 1 either way; null for smaller ones */
+export function compactMoney(amount: string, currency: CurrencyDto): string | null {
+  if (cmp(abs(amount), 1) < 0) return null
+  return withSymbol(compactAmount(amount, i18n.language), currency)
+}
+
+/** each step narrower than the last: native digits, whole units, compact */
+export type AmountFit = 'full' | 'whole' | 'compact'
+
+export function fitMoney(amount: string, currency: CurrencyDto, fit: AmountFit): string {
+  const short = fit === 'whole' ? wholeMoney(amount, currency) : fit === 'compact' ? compactMoney(amount, currency) : null
+  return short ?? money(amount, currency, 'native')
+}
+
+export function leftText(credit: AccountCredit, account: AccountDto, t: TFunction, fit: AmountFit = 'full'): string {
+  const text = fitMoney(credit.over ? abs(credit.available) : credit.available, account.currency, fit)
   return credit.over ? t('accounts.credit.over_limit', { amount: text }) : t('accounts.credit.left', { amount: text })
 }
 
 export function headerCreditText(credit: AccountCredit, account: AccountDto, t: TFunction): string {
-  const limit = money(credit.limit, account)
+  const exact = (value: string) => money(value, account.currency, 'exact')
+  const limit = exact(credit.limit)
   if (credit.kind === 'checking' && !credit.inUse) return t('accounts.credit.overdraft', { amount: limit })
-  const amount = money(credit.over ? abs(credit.available) : credit.available, account)
+  const amount = exact(credit.over ? abs(credit.available) : credit.available)
   if (!credit.over) return t('accounts.credit.left_of', { amount, limit })
   return credit.kind === 'checking'
     ? t('accounts.credit.over_the_overdraft', { amount, limit })
@@ -77,8 +103,9 @@ export function settingsParts(account: AccountDto, t: TFunction): string[] {
   const parts = [label]
   const limit = account.negativeLimit
   if (limit != null && limit !== '') {
-    if (account.kind === 'credit_card') parts.push(t('accounts.credit.limit_short', { amount: money(normalize(limit), account) }))
-    else if (account.kind === 'checking') parts.push(t('accounts.credit.overdraft_short', { amount: money(normalize(limit), account) }))
+    const amount = money(normalize(limit), account.currency, 'native')
+    if (account.kind === 'credit_card') parts.push(t('accounts.credit.limit_short', { amount }))
+    else if (account.kind === 'checking') parts.push(t('accounts.credit.overdraft_short', { amount }))
   }
   return parts
 }

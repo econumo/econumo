@@ -837,11 +837,18 @@ describe('header type and credit line', () => {
     expect(row).not.toContainElement(credit)
   })
 
-  it('names an overdrawn card and a checking overdraft', async () => {
+  it('names an overdrawn card', async () => {
     mockViewport(false)
     useAccount({ ...card, balance: '-1050' })
     renderPage()
     expect(await screen.findByText(/50\.00 \$ over the 1,000\.00 \$ limit/)).toBeInTheDocument()
+  })
+
+  it('names an overdrawn checking overdraft', async () => {
+    mockViewport(false)
+    useAccount({ kind: 'checking', negativeLimit: '500', balance: '-600' })
+    renderPage()
+    expect(await screen.findByText(/100\.00 \$ over the 500\.00 \$ overdraft/)).toBeInTheDocument()
   })
 
   it('checking in the black reads Overdraft', async () => {

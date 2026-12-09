@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest'
 import i18n from '@/app/i18n'
 import type { AccountDto } from '@/api/dto/account'
 import { fixtureOwner, fixtureUsd } from '@/test/fixtures'
-import { accountCredit, hasLeftLine, headerCreditText, kindLabel, leftText, settingsParts, wholeMoney } from './accountCredit'
+import { accountCredit, compactMoney, hasLeftLine, headerCreditText, kindLabel, leftText, settingsParts, wholeMoney } from './accountCredit'
 
 const t = i18n.getFixedT('en')
+
+// amounts keep their symbol on the number's line; compare with plain spaces
+const plain = (text: string | null) => text?.replace(/\u00a0/g, ' ') ?? null
 
 function account(over: Partial<AccountDto> = {}): AccountDto {
   return {
@@ -36,6 +39,13 @@ describe('accountCredit', () => {
     expect(credit({ balance: '100' })).toMatchObject({ available: '1100', ratio: 0, inUse: false })
   })
 
+  it('ignores SQLite float noise beyond 6 decimals', () => {
+    expect(credit({ balance: '-999.99999999' })).toMatchObject({ available: '0', ratio: 1, over: false })
+    expect(credit({ balance: '-1000.00000001' })).toMatchObject({ available: '0', ratio: 1, over: false })
+    expect(credit({ balance: '-299.99999999' })).toMatchObject({ available: '700', ratio: 0.3 })
+    expect(credit({ negativeLimit: '999.999', balance: '-1000' })).toMatchObject({ available: '-0.001', over: true })
+  })
+
   it('handles a zero limit', () => {
     expect(credit({ negativeLimit: '0', balance: '-5' })).toMatchObject({ available: '-5', ratio: 1, over: true })
     expect(credit({ negativeLimit: '0', balance: '0' })).toMatchObject({ ratio: 0, over: false })
@@ -54,33 +64,60 @@ describe('hasLeftLine', () => {
 describe('leftText', () => {
   it('words what is left and the excess', () => {
     const a = account({ balance: '-300' })
-    expect(leftText(credit({ balance: '-300' }), a, t)).toBe('700.00 $ left')
+    expect(plain(leftText(credit({ balance: '-300' }), a, t))).toBe('700.00 $ left')
     const b = account({ balance: '-1050' })
-    expect(leftText(credit({ balance: '-1050' }), b, t)).toBe('50.00 $ over limit')
+    expect(plain(leftText(credit({ balance: '-1050' }), b, t))).toBe('50.00 $ over limit')
   })
 
-  it('keeps exact digits for tiny amounts', () => {
-    const a = account({ negativeLimit: '999.999', balance: '-1000' })
-    expect(leftText(credit({ negativeLimit: '999.999', balance: '-1000' }), a, t)).toBe('0.001 $ over limit')
-    expect(leftText(credit({ negativeLimit: '999.999', balance: '-1000' }), a, t, true)).toBe('0.001 $ over limit')
+  it('uses the currency precision, like the balance beside it', () => {
+    const o = { negativeLimit: '2000000', balance: '-765432.12345678' }
+    expect(plain(leftText(credit(o), account(o), t))).toBe('1,234,567.88 $ left')
   })
 
-  it('rounds to whole units in whole mode', () => {
+  it('keeps exact digits for tiny amounts native rounding would print as zero', () => {
+    const o = { negativeLimit: '999.999', balance: '-1000' }
+    expect(plain(leftText(credit(o), account(o), t))).toBe('0.001 $ over limit')
+    expect(plain(leftText(credit(o), account(o), t, 'whole'))).toBe('0.001 $ over limit')
+    expect(plain(leftText(credit(o), account(o), t, 'compact'))).toBe('0.001 $ over limit')
+    expect(plain(leftText(credit({ balance: '-1000' }), account({ balance: '-1000' }), t))).toBe('0.00 $ left')
+  })
+
+  it('rounds to whole units in whole mode and shortens in compact mode', () => {
     const o = { negativeLimit: '2000000', balance: '-765432.1' }
-    expect(leftText(credit(o), account(o), t, true)).toBe('1,234,568 $ left')
+    expect(plain(leftText(credit(o), account(o), t, 'whole'))).toBe('1,234,568 $ left')
+    expect(plain(leftText(credit(o), account(o), t, 'compact'))).toBe('1.2M $ left')
+  })
+
+  it('never puts a plain space between an amount and its symbol', () => {
+    const o = { negativeLimit: '2000000', balance: '-765432.1' }
+    for (const fit of ['full', 'whole', 'compact'] as const) {
+      expect(leftText(credit(o), account(o), t, fit)).toMatch(/\S\u00a0\$/)
+      expect(leftText(credit(o), account(o), t, fit)).not.toMatch(/ \$/)
+    }
   })
 })
 
 describe('headerCreditText', () => {
   it('words the header line', () => {
     const o = { balance: '-300' }
-    expect(headerCreditText(credit(o), account(o), t)).toBe('700.00 $ left of 1,000.00 $')
+    expect(plain(headerCreditText(credit(o), account(o), t))).toBe('700.00 $ left of 1,000.00 $')
     const over = { balance: '-1050' }
-    expect(headerCreditText(credit(over), account(over), t)).toBe('50.00 $ over the 1,000.00 $ limit')
+    expect(plain(headerCreditText(credit(over), account(over), t))).toBe('50.00 $ over the 1,000.00 $ limit')
     const chk = { kind: 'checking', negativeLimit: '500', balance: '-600' }
-    expect(headerCreditText(credit(chk), account(chk), t)).toBe('100.00 $ over the 500.00 $ overdraft')
+    expect(plain(headerCreditText(credit(chk), account(chk), t))).toBe('100.00 $ over the 500.00 $ overdraft')
     const idle = { kind: 'checking', negativeLimit: '500', balance: '2340.5' }
-    expect(headerCreditText(credit(idle), account(idle), t)).toBe('Overdraft 500.00 $')
+    expect(plain(headerCreditText(credit(idle), account(idle), t))).toBe('Overdraft 500.00 $')
+  })
+
+  it('keeps every digit, like the header balance', () => {
+    const o = { negativeLimit: '2000000.5', balance: '-765432.123' }
+    expect(plain(headerCreditText(credit(o), account(o), t))).toBe('1,234,568.377 $ left of 2,000,000.50 $')
+  })
+
+  it('never puts a plain space between an amount and its symbol', () => {
+    const text = headerCreditText(credit({ balance: '-300' }), account({ balance: '-300' }), t)
+    expect(text).not.toMatch(/ \$/)
+    expect(text.match(/\d\u00a0\$/g)).toHaveLength(2)
   })
 })
 
@@ -93,9 +130,10 @@ describe('kindLabel and settingsParts', () => {
   })
 
   it('lists the settings suffix parts', () => {
-    expect(settingsParts(account(), t)).toEqual(['Credit card', 'limit 1,000.00 $'])
+    expect(settingsParts(account(), t).map(plain)).toEqual(['Credit card', 'limit 1,000.00 $'])
+    expect(settingsParts(account({ negativeLimit: '1234567.87654322' }), t).map(plain)).toEqual(['Credit card', 'limit 1,234,567.88 $'])
     expect(settingsParts(account({ negativeLimit: null }), t)).toEqual(['Credit card'])
-    expect(settingsParts(account({ kind: 'checking', negativeLimit: '500' }), t)).toEqual(['Checking', 'overdraft 500.00 $'])
+    expect(settingsParts(account({ kind: 'checking', negativeLimit: '500' }), t).map(plain)).toEqual(['Checking', 'overdraft 500.00 $'])
     expect(settingsParts(account({ kind: 'savings', negativeLimit: null }), t)).toEqual(['Savings'])
     expect(settingsParts(account({ kind: 'none', negativeLimit: null }), t)).toEqual([])
   })
@@ -103,8 +141,16 @@ describe('kindLabel and settingsParts', () => {
 
 describe('wholeMoney', () => {
   it('drops the fraction from amounts of at least 1 either way and leaves smaller ones to the exact format', () => {
-    expect(wholeMoney('-1234567.89', fixtureUsd)).toBe('-1,234,568 $')
-    expect(wholeMoney('1', fixtureUsd)).toBe('1 $')
+    expect(wholeMoney('-1234567.89', fixtureUsd)).toBe('-1,234,568\u00a0$')
+    expect(wholeMoney('1', fixtureUsd)).toBe('1\u00a0$')
     expect(wholeMoney('-0.5', fixtureUsd)).toBeNull()
+  })
+})
+
+describe('compactMoney', () => {
+  it('shortens amounts of at least 1 in the reader language and leaves smaller ones to the exact format', () => {
+    expect(compactMoney('-1765432', fixtureUsd)).toBe('-1.8M\u00a0$')
+    expect(compactMoney('1234567.89', fixtureUsd)).toBe('1.2M\u00a0$')
+    expect(compactMoney('-0.5', fixtureUsd)).toBeNull()
   })
 })

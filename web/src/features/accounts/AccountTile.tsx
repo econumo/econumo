@@ -4,8 +4,10 @@ import { UserAvatar } from '@/components/UserAvatar'
 import { moneyFormat } from '@/lib/money'
 import { useFitLevel } from '@/hooks/useFitLevel'
 import type { AccountDto } from '@/api/dto/account'
-import { accountCredit, hasLeftLine, kindLabel, leftText, wholeMoney } from './accountCredit'
+import { type AmountFit, accountCredit, fitMoney, hasLeftLine, kindLabel, leftText } from './accountCredit'
 import { CreditStrip } from './CreditStrip'
+
+const FITS: AmountFit[] = ['full', 'whole', 'compact']
 
 // the balance and the left line step down together, so whichever is longer decides
 function anyLineOverflows(el: HTMLElement) {
@@ -32,9 +34,9 @@ export function AccountTile({ account, onOpen }: { account: AccountDto; onOpen: 
   const showLeft = credit !== null && hasLeftLine(credit)
   const fullLeft = showLeft ? leftText(credit, account, t) : ''
   const fullBalance = moneyFormat(account.balance, account.currency)
-  const [fitLevel, fitRef] = useFitLevel(2, 0, `${fullBalance}|${fullLeft}`, undefined, anyLineOverflows)
-  const whole = fitLevel === 1
-  const balance = (whole && wholeMoney(account.balance, account.currency)) || fullBalance
+  const [fitLevel, fitRef] = useFitLevel(FITS.length, 0, `${fullBalance}|${fullLeft}`, undefined, anyLineOverflows)
+  const fit = FITS[fitLevel]
+  const balance = fit === 'full' ? fullBalance : fitMoney(account.balance, account.currency, fit)
   const kind = kindLabel(account, t)
 
   return (
@@ -53,7 +55,7 @@ export function AccountTile({ account, onOpen }: { account: AccountDto; onOpen: 
             credit?.over ? 'text-muted-foreground' : 'text-muted-foreground/50'
           }`}
         >
-          {showLeft ? (whole ? leftText(credit, account, t, true) : fullLeft) : null}
+          {showLeft ? (fit === 'full' ? fullLeft : leftText(credit, account, t, fit)) : null}
         </span>
       </span>
       <span className="mt-auto flex w-full min-w-0 items-center justify-between gap-2 pb-1">

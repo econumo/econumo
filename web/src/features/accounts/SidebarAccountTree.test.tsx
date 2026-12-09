@@ -74,7 +74,7 @@ beforeEach(() => {
 it('a credit card tile names the credit left and the type, at the fixed height', async () => {
   renderTree()
   const button = await tile('Visa')
-  expect(button).toHaveAccessibleName(expect.stringContaining('700.00 $ left'))
+  expect(button).toHaveAccessibleName(expect.stringContaining('700.00\u00a0$ left'))
   expect(button).toHaveAccessibleName(expect.stringContaining('Credit card'))
   expect(button).toHaveClass('h-[108px]')
   const fill = stripFill(button)
@@ -150,7 +150,7 @@ describe('desktop sidebar row', () => {
     expect(button).toHaveTextContent('700.00 $ left')
     expect(button).toHaveTextContent('·')
     expect(leftSpan(button, '700.00 \\$ left')).toHaveClass('text-muted-foreground/40')
-    expect(button).toHaveAttribute('title', expect.stringContaining('· 700.00 $ left'))
+    expect(button).toHaveAttribute('title', expect.stringContaining('· 700.00\u00a0$ left'))
   })
 
   it('over the limit says so in a stronger grey', async () => {
