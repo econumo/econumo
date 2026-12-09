@@ -87,7 +87,7 @@ func TestRenderHTML_NoLinksNoLinkParagraph(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(html, "<a ") || strings.Contains(html, "color:#876200") {
+	if strings.Contains(html, "<a ") || strings.Contains(html, "margin:4px 0 4px") {
 		t.Fatal("link paragraph rendered without links")
 	}
 }

@@ -44,7 +44,7 @@ func (s *DeletionSender) SendDataDeleted(ctx context.Context, lang, to string) e
 	c := Compose(lang, "data_deleted", nil, "", "", "")
 	c.Links = []Link{
 		{Text: "econumo.com", URL: projectWebsite},
-		{Text: "github.com/econumo/econumo", URL: projectRepository},
+		{Text: "GitHub", URL: projectRepository},
 	}
 	return s.deliver(ctx, lang, to, "data_deleted", c)
 }

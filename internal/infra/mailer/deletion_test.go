@@ -103,6 +103,14 @@ func TestDeletionSender_DataDeletedEnglish(t *testing.T) {
 	if n := strings.Count(m.HTML, "<a "); n != 2 {
 		t.Errorf("html carries %d anchors, want 2", n)
 	}
+	for _, label := range []string{">econumo.com</a>", ">GitHub</a>"} {
+		if !strings.Contains(m.HTML, label) {
+			t.Errorf("html is missing the button %s", label)
+		}
+	}
+	if first, second := strings.Index(m.HTML, `href="https://econumo.com"`), strings.Index(m.HTML, `href="https://github.com/econumo/econumo"`); first < 0 || second < first || strings.Contains(m.HTML[first:second], "<br>") {
+		t.Error("the two links must be separate buttons, not stacked lines")
+	}
 	body := strings.Index(m.Text, "here are our website and GitHub repository:")
 	links := strings.Index(m.Text, "https://econumo.com\nhttps://github.com/econumo/econumo\n")
 	note := strings.Index(m.Text, "This cannot be undone.")
