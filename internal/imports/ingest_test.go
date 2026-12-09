@@ -44,6 +44,8 @@ type fakeAccounts struct {
 	sharedAdmin bool
 	db          *dbtest.DB
 	ownerCalls  int
+	// deletedErr, when set, is what AccountDeleted answers.
+	deletedErr error
 }
 
 // AccountListForUser reports acct1 (acctB for userB) with its revision as the caller's
@@ -79,6 +81,9 @@ func (f *fakeAccounts) HasAdminGrant(_ context.Context, accountID, userID vo.Id)
 	return f.sharedAdmin && accountID.String() == acctB && userID.String() == userA, nil
 }
 func (f *fakeAccounts) AccountDeleted(_ context.Context, id vo.Id) (bool, error) {
+	if f.deletedErr != nil {
+		return false, f.deletedErr
+	}
 	if id.String() != acct1 && id.String() != acctB {
 		return false, errs.NewNotFound("Account not found")
 	}

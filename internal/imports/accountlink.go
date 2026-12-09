@@ -20,6 +20,15 @@ func (s *Service) LinkAccount(ctx context.Context, userID vo.Id, req model.LinkI
 		if err != nil {
 			return err
 		}
+		bridge := isBridgeSource(src)
+		var fetchSeq int64
+		if bridge {
+			// The source lock before any link: a sync holds it while it decides
+			// on a link and writes the link's holds.
+			if fetchSeq, err = s.lockSourceForPending(ctx, src); err != nil {
+				return err
+			}
+		}
 		if err := s.requireEnabled(src); err != nil {
 			return err
 		}
@@ -65,7 +74,17 @@ func (s *Service) LinkAccount(ctx context.Context, userID vo.Id, req model.LinkI
 			return err
 		}
 		now := s.clk.Now().UTC()
-		if existing := findAccountLink(links, ext); existing != nil {
+		existing := findAccountLink(links, ext)
+		if bridge {
+			var old *vo.Id
+			if existing != nil {
+				old = existing.AccountID
+			}
+			if err := s.keyShareAccounts(ctx, old, &accountID); err != nil {
+				return err
+			}
+		}
+		if existing != nil {
 			// Remapping moves only future taps (and any still queued); rows already
 			// imported stay on the account they were written to.
 			if existing.Mode == model.ImportAccountLinkModeImport && existing.AccountID != nil && existing.AccountID.Equal(accountID) {
@@ -78,13 +97,24 @@ func (s *Service) LinkAccount(ctx context.Context, userID vo.Id, req model.LinkI
 			if err := s.repo.UpdateAccountLink(ctx, existing); err != nil {
 				return err
 			}
+			if bridge {
+				if err := s.resetPending(ctx, existing.ID, fetchSeq, true); err != nil {
+					return err
+				}
+			}
 		} else {
+			id := vo.NewId()
 			if err := s.repo.InsertAccountLink(ctx, &model.ImportAccountLink{
-				ID: vo.NewId(), SourceID: src.ID, ExternalAccountID: ext, ExternalName: externalName(req.ExternalName, ext),
+				ID: id, SourceID: src.ID, ExternalAccountID: ext, ExternalName: externalName(req.ExternalName, ext),
 				ExternalCurrency: optionalString(cardCode), AccountID: &accountID,
 				Mode: model.ImportAccountLinkModeImport, CreatedAt: now, UpdatedAt: now,
 			}); err != nil {
 				return err
+			}
+			if bridge {
+				if err := s.resetPending(ctx, id, fetchSeq, false); err != nil {
+					return err
+				}
 			}
 		}
 		run, err := s.convertQueued(ctx, src, ext, ledger)
@@ -251,24 +281,50 @@ func (s *Service) IgnoreAccount(ctx context.Context, userID vo.Id, req model.Imp
 		if err != nil {
 			return err
 		}
+		bridge := isBridgeSource(src)
+		var fetchSeq int64
+		if bridge {
+			if fetchSeq, err = s.lockSourceForPending(ctx, src); err != nil {
+				return err
+			}
+		}
 		ext := NormalizeExternalAccountID(req.ExternalAccountId)
 		links, err := s.repo.ListAccountLinksBySource(ctx, src.ID)
 		if err != nil {
 			return err
 		}
 		now := s.clk.Now().UTC()
-		if existing := findAccountLink(links, ext); existing != nil {
+		existing := findAccountLink(links, ext)
+		if bridge && existing != nil {
+			if err := s.keyShareAccounts(ctx, existing.AccountID); err != nil {
+				return err
+			}
+		}
+		if existing != nil {
 			existing.Mode = model.ImportAccountLinkModeIgnore
 			existing.AccountID = nil
 			existing.UpdatedAt = now
 			if err := s.repo.UpdateAccountLink(ctx, existing); err != nil {
 				return err
 			}
-		} else if err := s.repo.InsertAccountLink(ctx, &model.ImportAccountLink{
-			ID: vo.NewId(), SourceID: src.ID, ExternalAccountID: ext, ExternalName: externalName(req.ExternalName, ext),
-			Mode: model.ImportAccountLinkModeIgnore, CreatedAt: now, UpdatedAt: now,
-		}); err != nil {
-			return err
+			if bridge {
+				if err := s.resetPending(ctx, existing.ID, fetchSeq, true); err != nil {
+					return err
+				}
+			}
+		} else {
+			id := vo.NewId()
+			if err := s.repo.InsertAccountLink(ctx, &model.ImportAccountLink{
+				ID: id, SourceID: src.ID, ExternalAccountID: ext, ExternalName: externalName(req.ExternalName, ext),
+				Mode: model.ImportAccountLinkModeIgnore, CreatedAt: now, UpdatedAt: now,
+			}); err != nil {
+				return err
+			}
+			if bridge {
+				if err := s.resetPending(ctx, id, fetchSeq, false); err != nil {
+					return err
+				}
+			}
 		}
 		ledger, err := s.repo.ListLinksBySource(ctx, src.ID)
 		if err != nil {
@@ -303,12 +359,24 @@ func (s *Service) UnlinkAccount(ctx context.Context, userID vo.Id, req model.Imp
 		if err != nil {
 			return err
 		}
+		bridge := isBridgeSource(src)
+		if bridge {
+			if _, err := s.lockSourceForPending(ctx, src); err != nil {
+				return err
+			}
+		}
 		ext := NormalizeExternalAccountID(req.ExternalAccountId)
 		links, err := s.repo.ListAccountLinksBySource(ctx, src.ID)
 		if err != nil {
 			return err
 		}
 		if existing := findAccountLink(links, ext); existing != nil {
+			if bridge {
+				if err := s.keyShareAccounts(ctx, existing.AccountID); err != nil {
+					return err
+				}
+			}
+			// the link's holds go with it (cascade)
 			if err := s.repo.DeleteAccountLink(ctx, existing.ID); err != nil {
 				return err
 			}

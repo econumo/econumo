@@ -4102,6 +4102,8 @@ definitions:
         items:
           $ref: '#/definitions/model.ExternalAccountResult'
         type: array
+      pendingCount:
+        type: integer
       run:
         $ref: '#/definitions/model.ImportRunResult'
     type: object

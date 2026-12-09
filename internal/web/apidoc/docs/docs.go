@@ -23149,6 +23149,9 @@ const docTemplate = `{
                         "$ref": "#/definitions/model.ExternalAccountResult"
                     }
                 },
+                "pendingCount": {
+                    "type": "integer"
+                },
                 "run": {
                     "$ref": "#/definitions/model.ImportRunResult"
                 }

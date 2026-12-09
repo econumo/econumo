@@ -36,9 +36,22 @@ func (s *Service) CreateSource(ctx context.Context, userID vo.Id, req model.Crea
 			}
 		}
 		if req.CredentialCiphertext != "" && !model.ImportProviderIsPush(req.Provider) {
+			bridge := isBridgeSource(src)
+			if bridge {
+				if _, err := s.lockSourceForPending(ctx, src); err != nil {
+					return err
+				}
+			}
 			ct, at := req.CredentialCiphertext, s.clk.Now().UTC()
 			if err := s.repo.ReconnectSource(ctx, src.ID, req.Name, ct, at); err != nil {
 				return err
+			}
+			// Holds read through the old connection may belong to another
+			// bank login; the next sync refills them.
+			if bridge {
+				if err := s.repo.ClearPendingBySource(ctx, src.ID); err != nil {
+					return err
+				}
 			}
 			src.CredentialCiphertext, src.Name, src.UpdatedAt = &ct, req.Name, at
 		}
@@ -75,6 +88,11 @@ func (s *Service) DeleteSource(ctx context.Context, userID vo.Id, req model.Dele
 		src, err := s.ownedSource(ctx, userID, req.Id)
 		if err != nil {
 			return err
+		}
+		if isBridgeSource(src) {
+			if _, err := s.lockSourceForPending(ctx, src); err != nil {
+				return err
+			}
 		}
 		return s.repo.DeleteSource(ctx, src.ID)
 	})

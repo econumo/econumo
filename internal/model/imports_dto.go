@@ -209,8 +209,9 @@ func (r SyncImportSourceRequest) Validate() error {
 }
 
 type SyncImportSourceResult struct {
-	Run      ImportRunResult         `json:"run"`
-	Accounts []ExternalAccountResult `json:"accounts"`
+	Run          ImportRunResult         `json:"run"`
+	Accounts     []ExternalAccountResult `json:"accounts"`
+	PendingCount int                     `json:"pendingCount"`
 }
 
 type ImportCardResult struct {
