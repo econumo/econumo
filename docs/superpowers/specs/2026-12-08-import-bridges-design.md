@@ -55,6 +55,11 @@ Everything else in this document is the designer's call unless marked otherwise.
 - New limits on what a bridge may return (the 16 MiB body cap stays); the rules for bridge
   authors go in the guide.
 - Changing SimpleFIN's own network rules or `ECONUMO_IMPORT_ALLOW_PRIVATE_HOSTS`.
+- Bridges in the packaged desktop app: its launcher clears every `ECONUMO_*` variable
+  (`cmd/desktop/datadir.go`), so the setting never reaches it. Unchanged.
+- Guarding one user's two devices racing through first-time passphrase setup, and a page
+  switched to another (older) server mid-form. Both end in a connection that asks to be
+  reconnected, or a spent setup token returned to its own user; nothing leaks or is lost.
 
 ## Anti-goals
 
@@ -118,7 +123,7 @@ Dmitry proposed and picked 1.
   comparison serves the setting's uniqueness check and every check under Bridge client.
 - At most 10 entries.
 - Any violation fails boot with a message naming the entry's position, never its URL.
-- Documented in `docs/full.env.example`. Not changed by desktop mode.
+- Documented in `docs/full.env.example`.
 
 The provider string stored in `import_sources.provider` and `import_runs.provider` is
 `bridge:<id>` (both columns are TEXT). Renaming a bridge therefore makes a new provider: the
@@ -182,7 +187,8 @@ Each bridge gets its own `simplefin.Client`, built with a new option carrying it
   its `RoundTripper` is used, wrapped by the checks): no environment proxy; requests go to
   the configured host and port by name, so DNS, the `Host` header and the TLS server name
   are the operator's; no public-address check (the operator chose the address); default TLS
-  verification for `https`; redirects refused.
+  verification for `https`; redirects refused. Tests reach it through `httptest` servers
+  and a dial hook that records and redirects connections; no test replaces the transport.
 - The setup token picks the POST path, so the whole origin must belong to the bridge; the
   guide says so.
 
@@ -205,8 +211,12 @@ credentials under that key, so losing or replacing it must never destroy anythin
 - **Nothing is cleared on a key replacement.** A credential encrypted under an older key
   simply cannot be decrypted; the page of such a source already shows the reconnect form in
   that case, and that stays the one recovery path. Sync-all skips such sources.
-- **The "forgot passphrase" dialog** says that every bank connection will ask for a new
-  setup token, and lists them.
+- **The "forgot passphrase" choice** gains one sentence (a new string): every bank
+  connection will need a new setup token.
+- **What a page holds in memory is bound to what it was made from.** The decrypted access
+  URL and the account list are kept per (source id, ciphertext, key); when any of them
+  changes while the page stays open (a reconnect or key change elsewhere), they are dropped
+  and derived again, or the reconnect form shows.
 - **Order in the connect form**: claim the setup token first; only after a successful claim
   replace the key (when the user chose to), then save the source. A claimed access URL is
   kept in the form's memory so a failed save can be retried without another token.
@@ -217,17 +227,25 @@ credentials under that key, so losing or replacing it must never destroy anythin
   declares the small lock port; `internal/server` wires the user feature's existing
   implementation. Sources doubled before this change (none known) keep today's behaviour:
   the oldest is the one reconnect updates.
-- **Sync no longer rewrites the credential.** The update that closes a sync writes
-  `last_synced_at` (and status) only, on both engines, so a sync finishing during a
-  reconnect cannot put the old ciphertext back.
+- **Sync and reconnect each write only their own columns**, on both engines: closing a sync
+  writes `last_synced_at` and `updated_at` (run status stays on the run row); a reconnect
+  writes `credential_ciphertext`, `name` and `updated_at`. So neither can put the other's
+  old value back.
+- **Errors name the provider.** `errors.import.setup_token_rejected`, `provider_unavailable`
+  and `access_url_invalid` name SimpleFIN today; the word becomes `{name}` there too, and
+  the errors carry the provider's display name as a message parameter (`SimpleFIN` for
+  SimpleFIN, so its messages read as today). The error renderers pass message parameters
+  for these statuses.
 
 ### SPA
 
 - Types: `ImportProvider` admits `bridge:${string}`; helpers `isPullProvider` (anything but
   `apple-wallet`) and `isBridgeProvider`.
 - `useBridges()` reads `get-bridge-list`. Its query key includes the API base address, so
-  a list from one server is never shown for another; a server without the route (an older
-  version) counts as having no bridges.
+  a list from one server is never shown for another, and the request goes to that same
+  address. A 404 (an older server) counts as no bridges; any other failure while online is
+  an error state with retry.
+- A bridge's display name always comes from this list, not from the stored source name.
 - **Settings**: one row per bridge under SimpleFIN's, titled with the bridge name.
 - **Routes** `/settings/bridges/:bridge`, `/settings/bridges/:bridge/history` and
   `/settings/bridges/:bridge/history/:id`, mounted always. `:bridge` is the id without the
@@ -235,7 +253,9 @@ credentials under that key, so losing or replacing it must never destroy anythin
   with nothing cached, the offline notice; an id absent from a successfully loaded list
   goes back to Settings.
 - **A run opens under its own provider.** The run page compares the run's provider with the
-  route's; a mismatch redirects to the run's own page (SimpleFIN's existing URLs included).
+  route's; a mismatch redirects to the run's own page (SimpleFIN's existing URLs included),
+  to the Apple Wallet page for a wallet run, and to Settings when its provider is not
+  available.
 - **One set of screens.** The SimpleFIN page, connect form, unlock form, history page and
   run page become provider-neutral components (renamed accordingly) driven by a small
   descriptor: provider, display name, route base, and optional extras. SimpleFIN is one
@@ -257,15 +277,18 @@ credentials under that key, so losing or replacing it must never destroy anythin
   alike: Inbox sync problems and their link (to the source's own page), `MapAccountDialog`
   and Inbox queue wording, the locked Data page's target (the first eligible source's page),
   run breadcrumbs.
-- **Sync all** (sidebar and Data page) is offered when any pull provider is enabled, not
-  only SimpleFIN, and covers every source with a credential this device can decrypt. The
-  ten-minute sidebar rule is kept per source. Sources are taken oldest `lastSyncedAt` first;
-  when the server answers 429 the pass stops quietly and the rest go first next time (the
-  default allowance is 10 syncs per 15 minutes, and SimpleFIN plus 10 bridges is 11).
+- **Sync** on the Data page is one "Sync {name}" button per connected pull source (the
+  existing string with the name as a variable). The sidebar sync covers every source with a
+  credential this device can decrypt, when any pull provider is enabled. The ten-minute
+  sidebar rule and the time of the last attempt are kept per source; a pass takes sources
+  by oldest attempt first and stops quietly when the server answers 429, so the ones left
+  out go first next time even when earlier ones keep failing (the default allowance is 10
+  syncs per 15 minutes; SimpleFIN plus 10 bridges is 11).
 - **Analytics**: the `provider` property is `bridge` for every bridge on connect,
-  disconnect, map and remap. Page views of bridge routes pass the templated path
-  (`settings/bridges/:bridge/...`) both as `$path` and as the pathname argument handed to
-  the SDK. No new event: the actions are the existing ones.
+  disconnect, map, remap and unmap. `scrubbedPage` templates the bridge segment
+  (`settings/bridges/:bridge/...`), which covers `$path` on every event; page views pass
+  the same templated path as the SDK's pathname argument, so moving straight from one
+  bridge's page to another's counts as one view (accepted). No new event.
 
 ### Docs
 
@@ -278,9 +301,11 @@ credentials under that key, so losing or replacing it must never destroy anythin
     each other like any two import sources.
   - For bridge authors: the two endpoints and the JSON Econumo reads; setup tokens are
     single-use and expire; one setup token and one bank feed per person, handed out by the
-    operator; revocation; account ids unique after trimming and case folding; transaction
-    ids stable; rows inside the requested dates; responses under 16 MiB; no secrets in
-    responses or error texts; single-user bridges.
+    operator; revocation; account ids stable and unique after Econumo's normalization
+    (trimmed, inner whitespace collapsed, case folded); transaction ids stable and unique
+    within an account; rows inside the requested dates; responses under 16 MiB; no secrets
+    in any response or error text other than the claim's access URL; single-user bridges.
+  - The maintenance order for the CLI commands (below).
 - `docs/full.env.example`, `docs/regression-test-plan.md` (a "Imports — Bridges" section, 📱
   markers), `CLAUDE.md` (Configuration and Transaction import), Swagger.
 
@@ -294,16 +319,19 @@ setting (the id is derived the same way).
   id, whether it is in the setting, and the number of connections. A stored provider absent
   from the setting reads `not configured`.
 - `bridge:rename <old> <new>`: moves every connection from `bridge:<old id>` to
-  `bridge:<new id>` (`import_sources.provider` and `import_runs.provider`) in one
-  transaction, keeping mappings, history, the already-seen ledger and credentials. Refused
-  when `<new>` is not a valid name, when no connection has the old id, or when any
-  connection already has the new id. It prints the number moved and reminds the operator to
-  change the setting and restart; until then those connections are hidden.
+  `bridge:<new id>` (`import_sources.provider`, `import_runs.provider`, and the stored
+  source name) in one transaction, keeping mappings, history, the already-seen ledger and
+  credentials. Refused when `<new>` is not a valid name, when both names derive the same id
+  (only the setting needs changing then), when no connection has the old id, or when any
+  connection already has the new id. It prints the number moved.
 - `bridge:delete <name>`: deletes every user's connection to that bridge with the same
   effect as Disconnect in the app (mappings, queue and import history go; imported
-  transactions stay). Refused while the name is still in the setting, so a running server is
-  never syncing what is being deleted; the operator removes the entry first. It prints the
-  number of connections it will delete and needs `--force` to do it.
+  transactions stay). Refused while the name is in the setting the command itself reads. It
+  prints the number of connections it will delete and needs `--force` to do it.
+
+The CLI cannot see what a running server loaded at start, so both commands print, and the
+guide gives, the order: stop the server, run the command, change the setting, start the
+server.
 
 Neither command talks to a bridge. Documented in `docs/import-bridges.md` and in
 `CLAUDE.md`'s command list.
@@ -323,10 +351,19 @@ fork. It is both the reference for the protocol and the template to copy.
   single-use setup token bound to that profile; claiming it mints an access credential for
   that profile only, stored hashed in the bridge's data file. `bridge revoke <profile>`
   drops its credentials. So two Econumo users on one bridge never read each other's bank.
-- **Protocol**: `POST /claim/<token>` answers the access URL as text (403 once used or
-  unknown); `GET /accounts` with Basic auth honours `start-date`, `end-date` and
-  `balances-only`, answers 403 for a bad credential. `BRIDGE_URL` is the address Econumo
-  reaches it at and is what setup tokens and access URLs carry.
+- **Protocol**, exactly what `internal/imports/simplefin/client.go` sends and reads:
+  - A setup token is the standard Base64 of the absolute claim URL,
+    `<BRIDGE_URL>/claim/<ticket>`.
+  - Claim: an empty `POST` to that URL. 200 with the access URL as plain text,
+    `<scheme>://<user>:<password>@<host>[:port]` with no path ending in `/accounts`
+    (Econumo appends `/accounts`). 403 for an unknown, used or expired ticket.
+  - Accounts: `GET /accounts` with Basic auth. `balances-only=1` for the account list;
+    `start-date` and `end-date` in Unix seconds, the end exclusive. 403 for a bad or revoked
+    credential (Econumo treats 401 and 403 as "reconnect", anything else non-2xx as a
+    temporary outage). The JSON is the document of the guide.
+  - Tickets live one hour and work once. `bridge revoke <profile>` drops that profile's
+    access credentials and its unclaimed tickets.
+  - `BRIDGE_URL` is the address Econumo reaches the bridge at.
 - **Packaging**: Dockerfile, a Compose example with Econumo and
   `ECONUMO_IMPORT_BRIDGES=Example=http://bridge:8192`, GitHub Actions running `go vet` and
   `go test`.
