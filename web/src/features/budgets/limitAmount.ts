@@ -8,7 +8,8 @@ import type { NumberRecipe } from '@/lib/numberFormat/recipe'
 // otherwise the normalized decimal string (0 included: a plan of 0 is a plan). Plain decimals skip the float
 // calculator so large limits keep every digit.
 export function limitAmountFromInput(raw: string): { ok: true; amount: string | null } | { ok: false } {
-  const trimmed = raw.trim()
+  // an apostrophe is only ever a thousands mark (de-CH, fr-CH)
+  const trimmed = raw.trim().replace(/['\u2019]/g, '')
   if (trimmed === '') {
     return { ok: true, amount: null }
   }

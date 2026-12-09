@@ -5,6 +5,7 @@ import { UserOptions } from '@/api/dto/user'
 import { queryKeys } from '@/app/queryKeys'
 import { useUserData, userOption } from '@/features/user/queries'
 import { beginUserWrite, writeUser } from '@/features/user/userCache'
+import { toastWriteError } from '@/lib/apiError'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { canonicalLocale, deriveRecipe, parseRecipe, type NumberRecipe } from '@/lib/numberFormat/recipe'
 
@@ -38,9 +39,10 @@ export function useUpdateNumberFormat() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.notifications })
       trackEvent(METRICS.NUMBER_FORMAT_CHANGE)
     },
+    onError: toastWriteError,
     // Sequence numbers follow request start, not commit order: two overlapping saves (or a failed
     // one) can leave the cache on a value the server did not keep, so every save ends with a
-    // refetch. onSettled rather than onError keeps the global no-response toast.
+    // refetch.
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.user })
     },

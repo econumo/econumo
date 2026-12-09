@@ -2,7 +2,6 @@ import { useMemo } from 'react'
 import { useAccounts } from '@/features/accounts/queries'
 import { useCurrencies } from '@/features/currencies/queries'
 import { useUserData } from '@/features/user/queries'
-import { isNegative } from '@/lib/decimal'
 import { applyDecimalText } from '@/lib/numberFormat/apply'
 import { currencyLabel } from '@/lib/numberFormat/recipe'
 import { placeholderIcon } from '@/lib/icons'
@@ -70,5 +69,6 @@ export function formatSigned(money: MoneyFormatter, amount: string, currency: Cu
   const text = applyDecimalText(amount, money.recipe, label, currency?.fractionDigits ?? 0, 20)
   const zero = applyDecimalText('0', money.recipe, label, currency?.fractionDigits ?? 0, 20)
   if (text === zero) return { income: true, text }
-  return { income: !isNegative(amount), text: text.startsWith('\u2212') ? text : `+${text}` }
+  // the sign from the text too: the decimal helper reads a spend below 1e-8 as zero
+  return text.startsWith('\u2212') ? { income: false, text } : { income: true, text: `+${text}` }
 }

@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { http, HttpResponse } from 'msw'
 import type { ReactNode } from 'react'
+import { toast } from 'sonner'
 import { server } from '@/test/msw'
 import { fixtureUser } from '@/test/fixtures'
 import { queryKeys } from '@/app/queryKeys'
@@ -12,6 +13,11 @@ import { EN_US_RECIPE, recipeJson, type NumberRecipe } from '@/lib/numberFormat/
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { useNumberRecipe, useUpdateNumberFormat } from './useNumberFormat'
 import { resetNumberFormatCapture, useCaptureNumberFormat } from './useCaptureNumberFormat'
+
+vi.mock('sonner', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('sonner')>()),
+  toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }),
+}))
 
 vi.mock('@/lib/metrics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/metrics')>()),
@@ -278,6 +284,14 @@ describe('cache rule', () => {
     srv.held[0]()
     await act(() => saved)
     expect(queryClient.getQueryData(queryKeys.user)).toBeUndefined()
+  })
+
+  it('a save the server refuses tells the user', async () => {
+    server.use(http.post('*/api/v1/user/update-number-format', () => HttpResponse.json({ success: false, message: 'Bad recipe', code: 400, errors: {} }, { status: 400 })))
+    const { wrapper } = makeWrapper(userWith(null))
+    const { result } = renderHook(() => useUpdateNumberFormat(), { wrapper })
+    await act(() => result.current.mutateAsync(DE).catch(() => undefined))
+    expect(toast.error).toHaveBeenCalled()
   })
 
   it('fires NUMBER_FORMAT_CHANGE once after a manual save', async () => {

@@ -42,4 +42,8 @@ describe('formatSigned', () => {
   it('keeps every digit the file carries, up to 20', () => {
     expect(formatSigned(money, '0.12345678901234567891', EUR).text).toBe('+0,12345678901234567891\u00a0€')
   })
+
+  it('a spend below the eighth decimal is still a spend', () => {
+    expect(formatSigned(money, '-0.000000001', EUR)).toEqual({ income: false, text: '\u22120,000000001\u00a0€' })
+  })
 })
