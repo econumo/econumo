@@ -10,6 +10,15 @@ import (
 	"time"
 )
 
+const deleteAppActivityForClient = `-- name: DeleteAppActivityForClient :exec
+DELETE FROM app_activity WHERE client_id = $1
+`
+
+func (q *Queries) DeleteAppActivityForClient(ctx context.Context, clientID string) error {
+	_, err := q.db.ExecContext(ctx, deleteAppActivityForClient, clientID)
+	return err
+}
+
 const getAppActivityWatermark = `-- name: GetAppActivityWatermark :one
 SELECT id FROM app_activity WHERE user_id = $1 ORDER BY id DESC LIMIT 1
 `

@@ -261,6 +261,18 @@ func (s *Service) deleteApp(ctx context.Context, id vo.Id, expectedOwner *vo.Id)
 		return err
 	}}
 	if expectedOwner != nil {
+		// Only the owner's user deletion passes an owner: the app goes with
+		// its owner's data, so other users' history of it goes too, in the
+		// transaction that revokes its tokens. Every other delete keeps that history.
+		inv.after = func(ctx context.Context) error {
+			if s.activity != nil {
+				if err := s.activity.DeleteActivityForClient(ctx, id); err != nil {
+					return err
+				}
+			}
+			_, err := s.repo.DeleteClient(ctx, id)
+			return err
+		}
 		inv.locked = func(ctx context.Context) error {
 			c, err := s.getApp(ctx, id)
 			if err != nil {

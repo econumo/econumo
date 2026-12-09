@@ -240,7 +240,8 @@ PATs, nor `set-app-launcher`, `/oauth/token` or a token that does not resolve.
 - One bounded queue (4096) and one writer, batches of 200, ids minted at flush. Ceiling
   refusals fold in memory into one row per grant and minute. Best effort: a crash, a full
   queue or a full fold map loses entries, counted in a once-a-minute WARN; a request never
-  waits. Purge after 90 days, on boot and hourly.
+  waits. Purge after 90 days, on boot and hourly. Uninstalling or deleting an app keeps its
+  history; a user wipe deletes the user's rows and every user's rows of the apps it deletes.
 - `get-app-activity-list` is session only (`IsLiveSession`), keyset-paged under a watermark,
   days from `X-Timezone`; SPA at `/settings/apps/activity`, queries never persisted and
   cleared by `endAppsSession`.

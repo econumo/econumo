@@ -123,6 +123,7 @@ type querier interface {
 	PurgeAppActivity(ctx context.Context, db backend.DBTX, p purgeActivityParams) (int64, error)
 	GetAppActivityWatermark(ctx context.Context, db backend.DBTX, userID string) (string, error)
 	ListAppActivityClients(ctx context.Context, db backend.DBTX, userID string) ([]activityClientRow, error)
+	DeleteAppActivityForClient(ctx context.Context, db backend.DBTX, clientID string) error
 }
 
 type Repo struct {

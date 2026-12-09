@@ -61,6 +61,9 @@ type Fixture struct {
 	App, TGrant                 string
 	OfficialApp, UEmbeddedApp   string
 	TOfficialGrant              string
+	UActivity                   string
+	TActivityOnUApp             string
+	TActivityOnOfficial         string
 	IdempotencyKey, OAuthState  string
 	OtherAccounts               []string
 	MovedAccounts               []string
@@ -168,6 +171,15 @@ func Seed(t *testing.T, db *dbtest.DB, b *server.Built) Fixture {
 	db.Exec(t, db.Rebind(`INSERT INTO oauth_authorization_codes (code_hash, client_id, user_id, redirect_uri, code_challenge, resource, credentials_generation, created_at, expires_at, scope, approval_id)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
 		"u-app-code-hash", fx.UEmbeddedApp, fx.U, byAddress, "challenge", "https://econumo.wipe.test/mcp", 0, Today, Today.Add(time.Minute), "write", uApproval)
+	activityRow := func(userID, clientID, grantID, appName string) string {
+		id := fixture.NewID()
+		db.Exec(t, db.Rebind(`INSERT INTO app_activity (id, user_id, client_id, grant_id, app_name, subject, verb, kind, outcome, count, occurred_at)
+			VALUES (?, ?, ?, ?, ?, 'transaction', 'read', 'read', 'ok', 1, ?)`), id, userID, clientID, grantID, appName, Today)
+		return id
+	}
+	fx.UActivity = activityRow(fx.U, fx.OfficialApp, fixture.NewID(), "Official")
+	fx.TActivityOnUApp = activityRow(fx.T, fx.App, fx.TGrant, "U app")
+	fx.TActivityOnOfficial = activityRow(fx.T, fx.OfficialApp, fx.TOfficialGrant, "Official")
 	fx.IdempotencyKey = fixture.NewID()
 	db.Exec(t, db.Rebind(`INSERT INTO idempotency_keys (user_id, idempotency_key, resource_id, created_at) VALUES (?, ?, ?, ?)`),
 		fx.U, fx.IdempotencyKey, fx.UToPTransfer, Today)

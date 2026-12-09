@@ -71,6 +71,7 @@ type Querier interface {
 	DeleteAccessToken(ctx context.Context, id string) error
 	DeleteAccountAccess(ctx context.Context, arg DeleteAccountAccessParams) error
 	DeleteAccountOptionForUser(ctx context.Context, arg DeleteAccountOptionForUserParams) error
+	DeleteAppActivityForClient(ctx context.Context, clientID string) error
 	DeleteBudget(ctx context.Context, id string) error
 	DeleteBudgetAccess(ctx context.Context, arg DeleteBudgetAccessParams) error
 	DeleteBudgetComment(ctx context.Context, id string) error
