@@ -41,7 +41,8 @@ export function ImportRunPage({ descriptor, notice }: { descriptor: PullProvider
       ]}
     >
       <div className="mx-auto flex w-full max-w-xl flex-col gap-2">
-        {notice}
+        {/* a run of another provider leaves for its own page, or shows that list's state itself */}
+        {detail.data && detail.data.item.provider !== descriptor.provider ? null : notice}
         {offline ? <OfflineUnavailable /> : null}
         {detail.isPending && !offline ? <p className="text-sm text-muted-foreground">{t('common.app.modal.loading.data_loading')}</p> : null}
         {detail.isError && !offline ? <p role="alert" className="text-sm text-destructive">{apiErrorMessage(detail.error)}</p> : null}

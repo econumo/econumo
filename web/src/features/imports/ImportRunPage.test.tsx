@@ -189,6 +189,15 @@ describe('a run opened under the wrong provider redirects to its own page', () =
     await waitFor(() => expect(router.state.location.pathname).toBe('/settings/bridges/citybank/history/r1'))
   })
 
+  it('on a listed bridge\'s route, a failed refresh and a run of an unlisted bridge show one error row', async () => {
+    const router = renderAt('/settings/bridges/monobank/history/r1', { runProvider: 'bridge:citybank', restored: [monobank], bridgeListFails: true })
+    expect(await screen.findByText('Bridges are down')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByText('Loading your data')).toBeNull())
+    expect(screen.getAllByText('Bridges are down')).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: 'Retry' })).toHaveLength(1)
+    expect(router.state.location.pathname).toBe('/settings/bridges/monobank/history/r1')
+  })
+
   it('with the bridge list failed and nothing held it does not redirect', async () => {
     const router = renderAt('/settings/simplefin/history/r1', { runProvider: 'bridge:citybank', bridgeListFails: true })
     expect(await screen.findByText('Bridges are down')).toBeInTheDocument()

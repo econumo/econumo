@@ -35,11 +35,14 @@ const freshAttempt = (): Attempt => ({ token: null, accessUrl: null, passphrase:
 // claimed URL and an acknowledged or prepared key are kept for the same token
 // and passphrase. The parent gets the source the server saved, never the
 // access URL, which is not persisted.
-export function PullSourceConnect({ descriptor, keyState, onConnected, onCancel, reconnect = false }: {
+export function PullSourceConnect({ descriptor, keyState, onConnected, onCancel, onDisconnect, disconnecting = false, reconnect = false }: {
   descriptor: PullProviderDescriptor
   keyState: Exclude<ImportKeyState, { status: 'loading' } | { status: 'error' }>
   onConnected: (source: ImportSourceDto) => void
   onCancel?: () => void
+  // a source that cannot be reconnected (its token is lost) must still be removable
+  onDisconnect?: () => void
+  disconnecting?: boolean
   reconnect?: boolean
 }) {
   const { t } = useTranslation()
@@ -141,7 +144,7 @@ export function PullSourceConnect({ descriptor, keyState, onConnected, onCancel,
           />
         </CardField>
         {descriptor.site ? (
-          <TokenHelp site={descriptor.site} text={t('imports.simplefin.connect.token_help', { bridge: '\u0000' })} />
+          <TokenHelp site={descriptor.site} label={`${descriptor.name} Bridge`} text={t('imports.simplefin.connect.token_help', { bridge: '\u0000' })} />
         ) : (
           <p className="px-1 text-xs text-muted-foreground">{t('imports.simplefin.connect.token_help_bridge', { name: descriptor.name })}</p>
         )}
@@ -194,17 +197,24 @@ export function PullSourceConnect({ descriptor, keyState, onConnected, onCancel,
         </Button>
         {onCancel ? <Button type="button" variant="secondary" className="h-11" disabled={busy} onClick={onCancel}>{t('common.button.cancel.label')}</Button> : null}
       </div>
+      {onDisconnect ? (
+        <div className="flex justify-center pt-2">
+          <Button type="button" variant="ghost" className="text-destructive hover:text-destructive" disabled={busy || disconnecting || !online} onClick={onDisconnect}>
+            {t('imports.simplefin.disconnect_full', { name: descriptor.name })}
+          </Button>
+        </div>
+      ) : null}
     </form>
   )
 }
 
 // The catalogue holds {bridge} where the link goes, so every language places it itself.
-function TokenHelp({ site, text }: { site: string; text: string }) {
+function TokenHelp({ site, label, text }: { site: string; label: string; text: string }) {
   const [before, after = ''] = text.split('\u0000')
   return (
     <p className="px-1 text-xs text-muted-foreground">
       {before}
-      <a href={site} target="_blank" rel="noopener" className="text-econumo-link underline-offset-2 hover:underline">SimpleFIN Bridge</a>
+      <a href={site} target="_blank" rel="noopener" className="text-econumo-link underline-offset-2 hover:underline">{label}</a>
       {after}
     </p>
   )

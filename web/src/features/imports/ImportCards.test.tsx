@@ -150,3 +150,17 @@ it('remap preselects the current account and posts link-account once another one
   // nothing was queued, so no "0 imported" toast
   expect(toast.success).not.toHaveBeenCalled()
 })
+
+it('the account variant names its provider, which the props require', () => {
+  const props = { source, variant: 'account' as const }
+  // @ts-expect-error an account list without providerName would render {name} literally
+  const missing = <ImportCards {...props} />
+  expect(missing).toBeTruthy()
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={queryClient}>
+      <ImportCards source={{ ...source, cards: [] }} variant="account" providerName="Monobank" />
+    </QueryClientProvider>,
+  )
+  expect(screen.getByText('Monobank has not reported any accounts yet.')).toBeInTheDocument()
+})

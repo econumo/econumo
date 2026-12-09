@@ -32,13 +32,14 @@ function CardRow({ tile, title, sub, actions, attention = false }: { tile: React
 
 const tileClass = 'flex size-10 shrink-0 items-center justify-center rounded-lg'
 
-export function ImportCards({ source, cards = source.cards, variant = 'card', footnote, providerName }: {
+// An account list names its provider in its texts, so it cannot be rendered without one.
+type ImportCardsProps = {
   source: ImportSourceDto
   cards?: ImportCardDto[]
-  variant?: 'card' | 'account'
   footnote?: ReactNode
-  providerName?: string
-}) {
+} & ({ variant?: 'card'; providerName?: undefined } | { variant: 'account'; providerName: string })
+
+export function ImportCards({ source, cards = source.cards, variant = 'card', footnote, providerName }: ImportCardsProps) {
   const { t, i18n } = useTranslation()
   const online = useOnline()
   const ns = variant === 'account' ? 'imports.simplefin.accounts' : 'imports.apple_wallet.cards'

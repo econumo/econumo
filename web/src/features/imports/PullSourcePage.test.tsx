@@ -554,6 +554,50 @@ describe('key and credential safety', () => {
     expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull()
   }, 20_000)
 
+  it('a source under an old key can be disconnected from the reconnect form', async () => {
+    await createKey('old')
+    const ciphertext = await encryptCredential(ACCESS_URL)
+    const current = await createKey('new')
+    let items: unknown[] = [source({ id: 'sm', provider: 'bridge:monobank', name: 'Monobank', credentialCiphertext: ciphertext })]
+    const deleted: unknown[] = []
+    renderPage({ importCredentialKey: { ...current, updatedAt: '2026-09-08 10:00:00' } }, monobank, [
+      sourceList(() => items),
+      http.post('*/api/v1/import/delete-source', async ({ request }) => {
+        deleted.push(await request.json())
+        items = []
+        return ok({ items })
+      }),
+    ])
+    const user = userEvent.setup()
+    expect(await screen.findByLabelText('Setup token', {}, { timeout: 15_000 })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Disconnect Monobank' }))
+    expect(screen.getByText('Disconnect Monobank?')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Disconnect' }))
+    await waitFor(() => expect(deleted).toEqual([{ id: 'sm' }]))
+    // the first-connect form: no reconnect wording left
+    expect(await screen.findByRole('button', { name: 'Connect' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Disconnect Monobank' })).toBeNull()
+  }, 20_000)
+
+  it('offline the reconnect form\'s Disconnect is disabled', async () => {
+    await createKey('old')
+    const ciphertext = await encryptCredential(ACCESS_URL)
+    const current = await createKey('new')
+    renderPage({ importSources: [source({ credentialCiphertext: ciphertext })], importCredentialKey: { ...current, updatedAt: '2026-09-08 10:00:00' } })
+    const button = await screen.findByRole('button', { name: 'Disconnect SimpleFIN' }, { timeout: 15_000 })
+    expect(button).toBeEnabled()
+    onlineManager.setOnline(false)
+    onTestFinished(() => onlineManager.setOnline(true))
+    await waitFor(() => expect(button).toBeDisabled())
+  }, 20_000)
+
+  it('a provider with a site links to it by the provider\'s own name', async () => {
+    renderPage({ importSources: [] }, { ...monobank, site: 'https://bridge.example/' })
+    const link = await screen.findByRole('link', { name: 'Monobank Bridge' })
+    expect(link).toHaveAttribute('href', 'https://bridge.example/')
+    expect(screen.queryByText(/SimpleFIN/)).toBeNull()
+  })
+
   it('a first connect goes straight to the account list', async () => {
     const listed: string[] = []
     renderPage({ importSources: [] }, simplefinDescriptor, [

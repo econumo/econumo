@@ -136,6 +136,8 @@ function PullSourceSettings({ descriptor, notice }: { descriptor: PullProviderDe
         <PullSourceConnect
           descriptor={descriptor} keyState={keyState} reconnect={Boolean(source)} onConnected={onConnected}
           onCancel={source && reconnecting && !credential.undecryptable ? () => setReconnecting(false) : undefined}
+          onDisconnect={source && credential.undecryptable ? () => setDisconnectOpen(true) : undefined}
+          disconnecting={disconnect.isPending}
         />
       )
     }
@@ -199,30 +201,6 @@ function PullSourceSettings({ descriptor, notice }: { descriptor: PullProviderDe
           </Button>
         </div>
         <p className="px-1 pt-2 text-center text-xs text-muted-foreground">{t('imports.simplefin.disclaimer', { name })}</p>
-        <ConfirmDialog
-          open={disconnectOpen}
-          onClose={() => setDisconnectOpen(false)}
-          onConfirm={() => {
-            if (disconnect.isPending) {
-              return
-            }
-            setDisconnectOpen(false)
-            disconnect.mutate(source.id, {
-              onSuccess: () => {
-                setStartDate('')
-                setEditingDate(false)
-                setReconnecting(false)
-              },
-              onError: (err) => toast.error(apiErrorMessage(err)),
-            })
-          }}
-          title={t('imports.simplefin.disconnect_modal.title', { name })}
-          question={t('imports.simplefin.disconnect_modal.question', { name })}
-          confirmLabel={t('imports.simplefin.disconnect')}
-          confirmDisabled={disconnect.isPending}
-          cancelLabel={t('common.button.cancel.label')}
-          destructive
-        />
       </>
     )
   }
@@ -233,6 +211,30 @@ function PullSourceSettings({ descriptor, notice }: { descriptor: PullProviderDe
         {notice}
         {body()}
       </div>
+      <ConfirmDialog
+        open={disconnectOpen && source !== null}
+        onClose={() => setDisconnectOpen(false)}
+        onConfirm={() => {
+          if (disconnect.isPending || !source) {
+            return
+          }
+          setDisconnectOpen(false)
+          disconnect.mutate(source.id, {
+            onSuccess: () => {
+              setStartDate('')
+              setEditingDate(false)
+              setReconnecting(false)
+            },
+            onError: (err) => toast.error(apiErrorMessage(err)),
+          })
+        }}
+        title={t('imports.simplefin.disconnect_modal.title', { name })}
+        question={t('imports.simplefin.disconnect_modal.question', { name })}
+        confirmLabel={t('imports.simplefin.disconnect')}
+        confirmDisabled={disconnect.isPending}
+        cancelLabel={t('common.button.cancel.label')}
+        destructive
+      />
     </SettingsShell>
   )
 }
