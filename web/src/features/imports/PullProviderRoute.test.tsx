@@ -69,7 +69,7 @@ function renderPersisted(path: string, bridgeList: ReturnType<typeof http.get>) 
       <RouterProvider router={router} />
     </PersistQueryClientProvider>,
   )
-  return router
+  return { router, queryClient }
 }
 
 const restore = (items: ImportBridgeDto[], updatedAt = LONG_AGO) => (qc: QueryClient) =>
@@ -239,13 +239,13 @@ it('a bridge in a list cached within its stale time is asked again, and its page
 })
 
 it('after a page load the persisted list neither fails nor closes the page before the server answers', async () => {
-  const first = renderPersisted('/settings', http.get('*/api/v1/import/get-bridge-list', answer([citybank])))
+  const { router: first } = renderPersisted('/settings', http.get('*/api/v1/import/get-bridge-list', answer([citybank])))
   await waitFor(() => expect(localStorage.getItem(QUERY_CACHE_KEY) ?? '').toContain('Citybank'), { timeout: 3000 })
   expect(first.state.location.pathname).toBe('/settings')
   cleanup()
 
   const [release, bridgeList] = holdBridgeList(answer([citybank]))
-  const router = renderPersisted('/settings/bridges/monobank', bridgeList)
+  const { router } = renderPersisted('/settings/bridges/monobank', bridgeList)
   await waitFor(() => expect(bridgeRequests).toBe(1))
   await waitFor(() => expect(pageLoadingLines()).toHaveLength(1))
   expect(screen.queryByText(/Something went wrong/)).toBeNull()
@@ -253,4 +253,38 @@ it('after a page load the persisted list neither fails nor closes the page befor
   expect(router.state.location.pathname).toBe('/settings/bridges/monobank')
   release()
   await waitFor(() => expect(router.state.location.pathname).toBe('/settings'))
+})
+
+it('a list that failed to refresh survives the next page loads: Settings keeps the rows and the page its title', async () => {
+  const { queryClient } = renderPersisted('/settings', http.get('*/api/v1/import/get-bridge-list', answer([monobank])))
+  expect(await screen.findByRole('link', { name: 'Monobank', hidden: true })).toBeInTheDocument()
+  await waitFor(() => expect(localStorage.getItem(QUERY_CACHE_KEY) ?? '').toContain('Monobank'), { timeout: 3000 })
+  server.use(http.get('*/api/v1/import/get-bridge-list', failure))
+  await queryClient.refetchQueries({ queryKey: ['importBridges'] })
+  expect(await screen.findByText('Bridges are down', {}, { timeout: 3000 })).toBeInTheDocument()
+  // the snapshot written after the failure still holds the list
+  const persistedList = () => (JSON.parse(localStorage.getItem(QUERY_CACHE_KEY) ?? '{}') as { clientState?: { queries: { queryKey: unknown[]; state: { errorUpdateCount: number; data?: unknown } }[] } })
+    .clientState?.queries.find((q) => q.queryKey[0] === 'importBridges')?.state
+  await waitFor(() => expect(persistedList()).toMatchObject({ errorUpdateCount: 1, data: [monobank] }), { timeout: 3000 })
+  cleanup()
+
+  const [release, bridgeList] = holdBridgeList(failure)
+  renderPersisted('/settings', bridgeList)
+  expect(await screen.findByRole('link', { name: 'Monobank', hidden: true })).toBeInTheDocument()
+  await waitFor(() => expect(bridgeRequests).toBe(1))
+  expect(screen.queryByRole('button', { name: 'Retry', hidden: true })).toBeNull()
+  release()
+  expect(await screen.findByText('Bridges are down')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Retry', hidden: true })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Monobank', hidden: true })).toHaveAttribute('href', '/settings/bridges/monobank')
+  cleanup()
+
+  bridgeRequests = 0
+  const { router } = renderPersisted('/settings/bridges/monobank', http.get('*/api/v1/import/get-bridge-list', () => {
+    bridgeRequests += 1
+    return failure()
+  }))
+  expect(await screen.findByRole('heading', { level: 1, name: 'Monobank', hidden: true })).toBeInTheDocument()
+  expect(await screen.findByText('Bridges are down')).toBeInTheDocument()
+  expect(router.state.location.pathname).toBe('/settings/bridges/monobank')
 })

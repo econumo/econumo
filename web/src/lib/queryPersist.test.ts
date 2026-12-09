@@ -357,3 +357,37 @@ it("never persists billing's subscription view", () => {
   const should = createPersistOptions().dehydrateOptions.shouldDehydrateQuery
   expect(should({ queryKey: ['billingAccess'], state: { status: 'success' } })).toBe(false)
 })
+
+describe('the bridge list after a failed refresh', () => {
+  const bridges = [{ provider: 'bridge:monobank', name: 'Monobank' }]
+  const failure = () => new AxiosError('Bridges are down', 'ERR_BAD_RESPONSE', { headers: { Authorization: 'Bearer eco_ses_secret' } } as never, null, {
+    status: 500, statusText: '', headers: {}, config: { headers: { Authorization: 'Bearer eco_ses_secret' } }, data: { success: false, message: 'Bridges are down' },
+  } as unknown as AxiosResponse)
+
+  async function persistedAfter(key: readonly unknown[], data: unknown) {
+    const client = new QueryClient()
+    client.setQueryData(key, data, { updatedAt: 1000 })
+    await client.fetchQuery({ queryKey: key, queryFn: () => Promise.reject(failure()), retry: false }).catch(() => undefined)
+    expect(client.getQueryState(key)?.status).toBe('error')
+    const options = createPersistOptions({ throttleTime: 0 })
+    await options.persister.persistClient({ timestamp: Date.now(), buster: options.buster, clientState: dehydrate(client, options.dehydrateOptions) })
+    // the storage persister writes on its own timer, even with no throttle
+    await waitFor(() => expect(localStorage.getItem(QUERY_CACHE_KEY)).not.toBeNull())
+    const raw = localStorage.getItem(QUERY_CACHE_KEY) ?? ''
+    const snapshot = JSON.parse(raw) as { clientState: { queries: { queryHash: string; state: { status: string; data: unknown; dataUpdatedAt: number; error: unknown } }[] } }
+    return { raw, query: snapshot.clientState.queries.find((q) => q.queryHash === hashKey(key)) }
+  }
+
+  beforeEach(() => localStorage.clear())
+
+  it('is kept as the list it held, stale, without the error', async () => {
+    const { raw, query } = await persistedAfter(['importBridges', 'https://econumo.example'], bridges)
+    expect(query?.state).toMatchObject({ status: 'success', data: bridges, dataUpdatedAt: 1000, error: null })
+    expect(raw).not.toContain('eco_ses_secret')
+  })
+
+  it('other queries that failed are still left out', async () => {
+    const { query } = await persistedAfter(['accounts'], fixtureAccounts)
+    expect(query).toBeUndefined()
+  })
+})

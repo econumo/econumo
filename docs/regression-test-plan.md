@@ -2291,7 +2291,10 @@ Run the section once with SimpleFIN on; run the items marked **(SimpleFIN off)**
       bridge page visited before (a bridge page always reads the list again): the page
       still shows its form, with the error row and "Retry" above it. Back in
       Settings the Data group shows the same error with "Retry" below the bridge rows from
-      the earlier visit (never as "no bridges"). Retry after unblocking removes the error.
+      the earlier visit (never as "no bridges"). Still blocked, reload Settings and the
+      bridge page again, more than once: the rows and the page title ("Example") stay, with the
+      error row and "Retry" once the read fails. Retry after unblocking removes the error.
+      In a profile that never loaded the list, blocked, Settings shows only the error row.
 - [ ] Plain http 📱: opened over plain http from another machine, a bridge's page shows only
       "Example needs Econumo opened over https (or on localhost)…", and the Data page has no
       bridge sync rows.
