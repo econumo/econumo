@@ -288,6 +288,16 @@
       "checking": "Поточний рахунок",
       "savings": "Ощадний рахунок",
       "credit_card": "Кредитна картка"
+    },
+    "credit": {
+      "left": "залишилось {amount}",
+      "over_limit": "{amount} понад ліміт",
+      "left_of": "залишилось {amount} з {limit}",
+      "over_the_limit": "{amount} понад ліміт {limit}",
+      "over_the_overdraft": "{amount} понад овердрафт {limit}",
+      "overdraft": "Овердрафт {amount}",
+      "limit_short": "ліміт {amount}",
+      "overdraft_short": "овердрафт {amount}"
     }
   },
   "settings": {
@@ -3327,7 +3337,7 @@
     "data_deleted": {
       "subject": "Ваш акаунт Econumo видалено",
       "heading": "Ваш акаунт Econumo видалено",
-      "body": "Ваш акаунт Econumo було видалено.",
+      "body": "Ваш акаунт Econumo було видалено.\n\nБудемо раді знову бачити вас в Econumo. Ось сайт проєкту й наш репозиторій на GitHub:",
       "note": "Цю дію не можна скасувати. Нічого робити не потрібно."
     }
   },

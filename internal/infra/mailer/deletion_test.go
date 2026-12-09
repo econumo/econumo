@@ -89,14 +89,46 @@ func TestDeletionSender_DataDeletedEnglish(t *testing.T) {
 	checkGolden(t, "data_deleted.html", m.HTML)
 	checkGolden(t, "data_deleted.txt", m.Text)
 	for _, body := range []string{m.Text, m.HTML} {
-		for _, banned := range []string{testAppURL, "Open Econumo", "<a href", "Confirmation code", "confirmation code"} {
+		for _, banned := range []string{testAppURL, "Open Econumo", "Confirmation code", "confirmation code"} {
 			if strings.Contains(body, banned) {
 				t.Errorf("message carries %q:\n%s", banned, body)
 			}
 		}
 	}
+	for _, href := range []string{`href="https://econumo.com"`, `href="https://github.com/econumo/econumo"`} {
+		if n := strings.Count(m.HTML, href); n != 1 {
+			t.Errorf("html carries %s %d times, want once", href, n)
+		}
+	}
+	if n := strings.Count(m.HTML, "<a "); n != 2 {
+		t.Errorf("html carries %d anchors, want 2", n)
+	}
+	for _, label := range []string{">econumo.com</a>", ">GitHub</a>"} {
+		if !strings.Contains(m.HTML, label) {
+			t.Errorf("html is missing the button %s", label)
+		}
+	}
+	if first, second := strings.Index(m.HTML, `href="https://econumo.com"`), strings.Index(m.HTML, `href="https://github.com/econumo/econumo"`); first < 0 || second < first || strings.Contains(m.HTML[first:second], "<br>") {
+		t.Error("the two links must be separate buttons, not stacked lines")
+	}
+	body := strings.Index(m.Text, "Here are the Econumo website and our GitHub repository:")
+	links := strings.Index(m.Text, "https://econumo.com\nhttps://github.com/econumo/econumo\n")
+	note := strings.Index(m.Text, "This cannot be undone.")
+	if body < 0 || links < 0 || note < 0 || !(body < links && links < note) {
+		t.Errorf("text must hold the two URLs on consecutive lines between body and note:\n%s", m.Text)
+	}
+	if !strings.Contains(m.HTML, `mso-hide:all;color:#faf6ec;">Your Econumo account has been deleted.</div>`) {
+		t.Errorf("preheader must be the first paragraph only:\n%s", m.HTML)
+	}
 	if !strings.Contains(m.HTML, `<html lang="en">`) {
 		t.Error("html lang is not en")
+	}
+	// The recipient may not have chosen to leave (inactivity, an operator),
+	// so the goodbye assumes no departure.
+	for _, body := range []string{m.Text, m.HTML} {
+		if strings.Contains(body, "sorry to see you go") {
+			t.Errorf("message assumes the recipient chose to leave:\n%s", body)
+		}
 	}
 }
 
@@ -114,6 +146,11 @@ func TestDeletionSender_DataDeletedOtherLanguage(t *testing.T) {
 	}
 	if strings.Contains(c.msg.Text, testAppURL) || strings.Contains(c.msg.HTML, testAppURL) {
 		t.Error("the app URL must not appear")
+	}
+	for _, url := range []string{"https://econumo.com", "https://github.com/econumo/econumo"} {
+		if !strings.Contains(c.msg.Text, url) || !strings.Contains(c.msg.HTML, `href="`+url+`"`) {
+			t.Errorf("German notice is missing %s", url)
+		}
 	}
 }
 

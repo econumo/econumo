@@ -2,6 +2,11 @@ Hi,
 
 Your Econumo account has been deleted.
 
+We hope to see you again. Here are the Econumo website and our GitHub repository:
+
+https://econumo.com
+https://github.com/econumo/econumo
+
 This cannot be undone. No action is needed.
 
 --
