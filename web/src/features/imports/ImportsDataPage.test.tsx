@@ -252,6 +252,18 @@ describe('one Sync button per pull source', () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Monobank: Bridge is down'))
   })
 
+  it("a failed sync's toast names the source once when the message already does", async () => {
+    unlocked()
+    const qc = renderPage({ importSources: [monobankSource], importBridges: [monobank], importCredentialKey: wrappedKey }, [
+      http.post('*/api/v1/import/sync-source', () => HttpResponse.json({ success: false, message: 'Monobank could not be reached. Try again in a few minutes.', code: 400, errors: {} }, { status: 400 })),
+    ])
+    const user = userEvent.setup()
+    const button = await screen.findByRole('button', { name: 'Sync Monobank' })
+    await keySettled(qc)
+    await user.click(button)
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Monobank could not be reached. Try again in a few minutes.'))
+  })
+
   it('no buttons on a plain-http page', async () => {
     Object.defineProperty(window, 'isSecureContext', { value: false, configurable: true })
     onTestFinished(() => {

@@ -1203,6 +1203,7 @@
       "load_more": "Afficher plus",
       "rows_header": "Transactions",
       "rows_empty": "Cet import n'a touché aucune transaction.",
+      "failed_no_reason": "La synchronisation n'a pas abouti.",
       "status": {
         "running": "En cours",
         "completed": "Terminé",

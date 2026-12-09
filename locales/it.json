@@ -1203,6 +1203,7 @@
       "load_more": "Mostra altro",
       "rows_header": "Transazioni",
       "rows_empty": "Questa importazione non ha interessato alcuna transazione.",
+      "failed_no_reason": "La sincronizzazione non è stata completata.",
       "status": {
         "running": "In corso",
         "completed": "Completato",

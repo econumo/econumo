@@ -1203,6 +1203,7 @@
       "load_more": "Show more",
       "rows_header": "Transactions",
       "rows_empty": "This run touched no transactions.",
+      "failed_no_reason": "The sync did not finish.",
       "status": {
         "running": "Running",
         "completed": "Completed",

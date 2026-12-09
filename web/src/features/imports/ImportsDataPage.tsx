@@ -83,7 +83,10 @@ function PullSyncRows({ rows }: { rows: PullRow[] }) {
         const failed = result.run.status !== 'completed' ? 1 : 0
         toast[failed ? 'error' : 'success'](t('imports.data_page.sync_all_done', { imported: result.run.importedCount, matched: result.run.matchedCount, failed }))
       } catch (err) {
-        toast.error(`${sourceDisplayName(source, descriptor)}: ${apiErrorMessage(err)}`)
+        // the server's coded messages already name the source
+        const name = sourceDisplayName(source, descriptor)
+        const message = apiErrorMessage(err)
+        toast.error(message.includes(name) ? message : `${name}: ${message}`)
       }
     } finally {
       setSyncingId(null)

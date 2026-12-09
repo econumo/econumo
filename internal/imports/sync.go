@@ -3,6 +3,7 @@ package imports
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"time"
@@ -57,6 +58,9 @@ func (s *Service) Sync(ctx context.Context, userID vo.Id, req model.SyncImportSo
 	fetched, ferr := p.FetchTransactions(ctx, Credential{AccessURL: req.AccessUrl}, FetchRequest{StartDate: start, EndDate: end.AddDate(0, 0, 1)})
 	if ferr != nil {
 		run.Status = model.ImportRunStatusFailed
+		if e, ok := fetchRunError(ferr); ok {
+			run.Errors = append(run.Errors, e)
+		}
 		if err := s.finishRun(fin, run); err != nil {
 			reqctx.AddLogAttr(ctx, "finish_run_error", true)
 		}
@@ -254,6 +258,22 @@ func (s *Service) lockTipTargets(ctx context.Context, src *model.ImportSource, e
 		}
 	}
 	return nil
+}
+
+// fetchRunError keeps a failed fetch's reason on the run as its catalogue
+// code. An error that is not one of the provider sentinels is left out: its
+// text may carry the access URL, credentials included.
+func fetchRunError(err error) (model.ImportRunError, bool) {
+	var code, msg string
+	switch {
+	case errors.Is(err, ErrCredentialInvalid):
+		code, msg = errs.CodeImportAccessUrlInvalid, "The saved connection is not valid"
+	case errors.Is(err, ErrProviderUnavailable):
+		code, msg = errs.CodeImportProviderUnavailable, "The provider could not be reached"
+	default:
+		return model.ImportRunError{}, false
+	}
+	return model.ImportRunError{Message: msg, Code: code}, true
 }
 
 func (s *Service) finishRun(ctx context.Context, run *model.ImportRun) error {

@@ -235,6 +235,7 @@ type ImportSourceResult struct {
 	LastRunAt             string             `json:"lastRunAt"`
 	LastRunError          string             `json:"lastRunError"`
 	LastRunErrorAccountId string             `json:"lastRunErrorAccountId"`
+	LastRunErrorCode      string             `json:"lastRunErrorCode"`
 	CredentialCiphertext  string             `json:"credentialCiphertext"`
 	Cards                 []ImportCardResult `json:"cards"`
 }

@@ -539,3 +539,55 @@ func TestSync_CompletedRunMarksTheSourceSynced(t *testing.T) {
 	}
 	wantSeededCredential(t, src)
 }
+
+// A failed fetch keeps its reason on the run as the error code: the stored text would be
+// English, and the client renders the code through the catalogue in the user's language.
+func TestSync_FetchErrorKeepsItsReasonOnTheRun(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+		code string
+	}{
+		{"unavailable", fmt.Errorf("%w: status 502", imports.ErrProviderUnavailable), errs.CodeImportProviderUnavailable},
+		{"credential", imports.ErrCredentialInvalid, errs.CodeImportAccessUrlInvalid},
+		{"other", errors.New("dial https://u:p@bridge.example/simplefin: refused"), ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, p := bankHarness(t)
+			p.err = tc.err
+			ctx := context.Background()
+			if _, err := h.svc.Sync(ctx, vo.MustParseId(userA), syncReq()); err == nil {
+				t.Fatal("sync succeeded, want the provider error")
+			}
+			runs, err := h.repo.ListRunsByUser(ctx, vo.MustParseId(userA), nil, 10)
+			if err != nil || len(runs) != 1 || runs[0].Status != model.ImportRunStatusFailed {
+				t.Fatalf("runs = %+v, err %v", runs, err)
+			}
+			stored, _ := json.Marshal(runs[0].Errors)
+			if strings.Contains(string(stored), "bridge.example") || strings.Contains(string(stored), "u:p") {
+				t.Fatalf("the run stores the access URL: %s", stored)
+			}
+			list, err := h.svc.GetSourceList(ctx, vo.MustParseId(userA))
+			if err != nil {
+				t.Fatal(err)
+			}
+			i := slices.IndexFunc(list.Items, func(s model.ImportSourceResult) bool { return s.Id == bankSource })
+			if i < 0 {
+				t.Fatalf("sources = %+v", list.Items)
+			}
+			src := list.Items[i]
+			if tc.code == "" {
+				if len(runs[0].Errors) != 0 || src.LastRunErrorCode != "" || src.LastRunError != "" {
+					t.Fatalf("an unknown error left %s / %q %q", stored, src.LastRunErrorCode, src.LastRunError)
+				}
+				return
+			}
+			if len(runs[0].Errors) != 1 || runs[0].Errors[0].Code != tc.code || runs[0].Errors[0].ExternalAccountId != "" || runs[0].Errors[0].Message == "" {
+				t.Fatalf("run errors = %s, want one run-level %s", stored, tc.code)
+			}
+			if src.LastRunErrorCode != tc.code || src.LastRunError != runs[0].Errors[0].Message || src.LastRunErrorAccountId != "" {
+				t.Fatalf("source = %q %q %q", src.LastRunErrorCode, src.LastRunError, src.LastRunErrorAccountId)
+			}
+		})
+	}
+}

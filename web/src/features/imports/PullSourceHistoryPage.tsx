@@ -33,7 +33,7 @@ export function PullSourceHistoryPage({ descriptor, notice }: { descriptor: Pull
         {source && runs.isPending && !offline ? <p className="text-sm text-muted-foreground">{t('common.app.modal.loading.data_loading')}</p> : null}
         {source && runs.isError && !offline ? <p role="alert" className="text-sm text-destructive">{apiErrorMessage(runs.error)}</p> : null}
         {sources && items?.length === 0 ? <p className="rounded-lg bg-econumo-card px-4 py-3.5 text-sm text-muted-foreground">{t('imports.runs.empty')}</p> : null}
-        {items?.map((run) => <ImportRunSummary key={run.id} run={run} to={descriptor.run(run.id)} />)}
+        {items?.map((run) => <ImportRunSummary key={run.id} run={run} sourceName={descriptor.name} to={descriptor.run(run.id)} />)}
       </div>
     </SettingsShell>
   )

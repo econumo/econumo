@@ -20398,6 +20398,9 @@ const docTemplate = `{
         "model.ImportRunError": {
             "type": "object",
             "properties": {
+                "code": {
+                    "type": "string"
+                },
                 "externalAccountId": {
                     "type": "string"
                 },
@@ -20513,6 +20516,9 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "lastRunErrorAccountId": {
+                    "type": "string"
+                },
+                "lastRunErrorCode": {
                     "type": "string"
                 },
                 "lastRunStatus": {

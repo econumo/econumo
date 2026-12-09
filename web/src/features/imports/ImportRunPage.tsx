@@ -49,7 +49,7 @@ export function ImportRunPage({ descriptor, notice }: { descriptor: PullProvider
         {detail.data && detail.data.item.provider !== descriptor.provider ? <RunElsewhere run={detail.data.item} /> : null}
         {detail.data && detail.data.item.provider === descriptor.provider ? (
           <>
-            <ImportRunSummary run={detail.data.item} accountName={accountName} />
+            <ImportRunSummary run={detail.data.item} sourceName={descriptor.name} accountName={accountName} />
             <p className="px-1 pt-2 text-xs uppercase text-muted-foreground">{t('imports.runs.rows_header')}</p>
             {detail.data.links.length === 0 ? (
               <p className="rounded-lg bg-econumo-card px-4 py-3.5 text-sm text-muted-foreground">{t('imports.runs.rows_empty')}</p>

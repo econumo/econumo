@@ -44,6 +44,8 @@ export interface ImportSourceDto {
   lastRunError: string
   /** external account id of the first error; '' for a run-level error or no error */
   lastRunErrorAccountId: string
+  /** error catalogue code of the first error ('' when it has none): render it, lastRunError is its English fallback */
+  lastRunErrorCode: string
   /** opaque to the server; '' for push providers */
   credentialCiphertext: string
   cards: ImportCardDto[]
@@ -53,6 +55,8 @@ export interface ImportRunErrorDto {
   /** '' for a run-level (bridge) error */
   externalAccountId: string
   message: string
+  /** error catalogue code ('' when none): render it, message is its English fallback */
+  code: string
 }
 
 export interface ImportRunDto {

@@ -20391,6 +20391,9 @@
         "model.ImportRunError": {
             "type": "object",
             "properties": {
+                "code": {
+                    "type": "string"
+                },
                 "externalAccountId": {
                     "type": "string"
                 },
@@ -20506,6 +20509,9 @@
                     "type": "string"
                 },
                 "lastRunErrorAccountId": {
+                    "type": "string"
+                },
+                "lastRunErrorCode": {
                     "type": "string"
                 },
                 "lastRunStatus": {

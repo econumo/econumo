@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import type { ImportRunDto } from '@/api/dto/imports'
 import { formatDateTime, parseDateTime } from '@/lib/datetime'
 import { cn } from '@/lib/utils'
+import { runErrorMessage } from './runErrors'
 
 // Matches the tone palette ImportResultDialog already uses for the same
 // import-outcome concept (success/partial/failure) — no dedicated
@@ -14,7 +15,7 @@ const STATUS_CLASS: Record<ImportRunDto['status'], string> = {
   failed: 'text-destructive',
 }
 
-export function ImportRunSummary({ run, accountName, to }: { run: ImportRunDto; accountName?: (externalAccountId: string) => string; to?: string }) {
+export function ImportRunSummary({ run, sourceName, accountName, to }: { run: ImportRunDto; sourceName: string; accountName?: (externalAccountId: string) => string; to?: string }) {
   const { t } = useTranslation()
   const content = (
     <div className="flex flex-col gap-1 rounded-lg bg-econumo-card px-4 py-3.5 text-sm">
@@ -30,9 +31,10 @@ export function ImportRunSummary({ run, accountName, to }: { run: ImportRunDto; 
       </div>
       {run.errors.map((e, i) => (
         <div key={i} className="text-xs text-destructive">
-          {e.externalAccountId ? `${accountName?.(e.externalAccountId) || e.externalAccountId}: ` : ''}{e.message}
+          {e.externalAccountId ? `${accountName?.(e.externalAccountId) || e.externalAccountId}: ` : ''}{runErrorMessage(t, e, sourceName)}
         </div>
       ))}
+      {run.status === 'failed' && run.errors.length === 0 ? <div className="text-xs text-destructive">{t('imports.runs.failed_no_reason')}</div> : null}
     </div>
   )
   return to ? <Link to={to} className="block rounded-lg hover:bg-econumo-hover">{content}</Link> : content

@@ -195,7 +195,7 @@ function PullSourceSettings({ descriptor, notice }: { descriptor: PullProviderDe
             </Button>
           </div>
         </div>
-        {lastRun ? <ImportRunSummary run={lastRun} accountName={accountName} to={descriptor.run(lastRun.id)} /> : null}
+        {lastRun ? <ImportRunSummary run={lastRun} sourceName={name} accountName={accountName} to={descriptor.run(lastRun.id)} /> : null}
         {lastRun ? (
           <Link
             to={descriptor.history}

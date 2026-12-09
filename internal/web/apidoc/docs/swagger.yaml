@@ -2324,6 +2324,8 @@ definitions:
     type: object
   model.ImportRunError:
     properties:
+      code:
+        type: string
       externalAccountId:
         type: string
       message:
@@ -2400,6 +2402,8 @@ definitions:
       lastRunError:
         type: string
       lastRunErrorAccountId:
+        type: string
+      lastRunErrorCode:
         type: string
       lastRunStatus:
         type: string

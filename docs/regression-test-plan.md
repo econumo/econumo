@@ -1975,11 +1975,14 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
       the run shows "Completed with errors", the failing account's error is
       listed under the run summary, other accounts' rows still import.
 - [ ] Bridge unreachable: "Sync now" toasts the server's "try again in a few
-      minutes" message, the run list shows a Failed run, and the failed state
-      stays on the page until the next successful sync.
+      minutes" message, the run list shows a Failed run with "SimpleFIN could not be
+      reached. Try again in a few minutes." under it (also on its run page and in the
+      Inbox's Sync problems row, in the app's language), and the failed state stays on the
+      page until the next successful sync.
 - [ ] Access URL revoked in the bridge (or the connection deleted there): "Sync
       now" toasts the "access URL is no longer valid, reconnect" message rather
-      than the unreachable one, so the user reconnects instead of retrying.
+      than the unreachable one, so the user reconnects instead of retrying. The Failed
+      run and the Inbox's Sync problems row keep that reconnect message.
 - [ ] A run where some bridge rows cannot be parsed reports "Completed with
       errors" with a non-zero failed count and no success toast (never a clean
       "Completed"); the rows are listed in the Inbox's Failed imports section.
@@ -1997,7 +2000,8 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
       source; with one and a locked device it navigates to Settings →
       SimpleFIN; unlocked it syncs SimpleFIN only (each connected bridge has its own
       "Sync <name>" row, §5d) and toasts "N imported, M matched, F failed"; a sync that
-      throws toasts "<source name>: <error>" instead. Every sync row is disabled (not
+      throws toasts the error, prefixed "<source name>: " only when the error does not
+      already name the source. Every sync row is disabled (not
       clickable, dimmed) while any one runs, and the running row reads "Syncing…". 📱
 - [ ] Import history is per provider; Settings → Data has no "Import history"
       row and `/imports/runs` is gone 📱.
@@ -2201,8 +2205,8 @@ Run the section once with SimpleFIN on; run the items marked **(SimpleFIN off)**
       has none). Each syncs only its own source and toasts "N imported, M matched, F failed";
       while one runs it reads "Syncing…" and every row is disabled. On a device where the key
       is locked, pressing "Sync Second Bank" opens Second Bank's page (not SimpleFIN's).
-      With Example's bridge stopped, "Sync Example" toasts "Example: Example could not be
-      reached. Try again in a few minutes."
+      With Example's bridge stopped, "Sync Example" toasts "Example could not be reached.
+      Try again in a few minutes." (the name once).
 - [ ] Sidebar sync 📱: with SimpleFIN and both bridges connected and unlocked, a tap of the
       sidebar sync button syncs every source that has not been synced in the last 10
       minutes (one new run in each source's Import history) and toasts the totals when
@@ -2211,8 +2215,13 @@ Run the section once with SimpleFIN on; run the items marked **(SimpleFIN off)**
       this device cannot decrypt (connected under an older passphrase) is skipped and the
       others still sync.
 - [ ] Inbox sync problem 📱: with Example's bridge stopped, a sync of Example lists
-      "Example sync failed" with the time and the error under Sync problems and in the
-      badge; tapping it opens `/settings/bridges/example`. A successful sync clears it.
+      "Example sync failed" with the time and "Example could not be reached. Try again in a
+      few minutes." under Sync problems and in the badge, in the app's language; tapping it
+      opens `/settings/bridges/example`. The failed run in Example's Import history and on
+      its run page shows the same reason. After Example's token changes, the reason reads
+      "The saved Example connection is not valid. Reconnect Example with a new setup
+      token." A successful sync clears it. A failed run that kept no reason (one from an
+      older version) reads "The sync did not finish."
 - [ ] Queue wording 📱: with "Savings" left unmapped, a sync queues its rows under the
       Inbox's To review section under a group headed "<account> · Example", each reading
       "… · Account not mapped" (never "Card not mapped"); the group offers "Map to account"

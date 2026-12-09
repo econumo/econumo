@@ -1203,6 +1203,7 @@
       "load_more": "显示更多",
       "rows_header": "交易",
       "rows_empty": "此次导入未涉及任何交易。",
+      "failed_no_reason": "同步未完成。",
       "status": {
         "running": "进行中",
         "completed": "已完成",

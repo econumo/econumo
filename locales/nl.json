@@ -1203,6 +1203,7 @@
       "load_more": "Meer tonen",
       "rows_header": "Transacties",
       "rows_empty": "Deze import raakte geen transacties.",
+      "failed_no_reason": "De synchronisatie is niet voltooid.",
       "status": {
         "running": "Bezig",
         "completed": "Voltooid",

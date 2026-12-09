@@ -1,5 +1,5 @@
 import { onlineManager } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
@@ -29,13 +29,14 @@ const monobank: ImportBridgeDto = { provider: 'bridge:monobank', name: 'Monobank
 const citybank: ImportBridgeDto = { provider: 'bridge:citybank', name: 'Citybank' }
 const LONG_AGO = Date.now() - 60 * 60_000
 
-function renderAt(path: string, opts: { runProvider?: string; bridges?: ImportBridgeDto[]; restored?: ImportBridgeDto[]; bridgeListFails?: boolean } = {}) {
-  const item = { ...run, provider: opts.runProvider ?? 'simplefin' }
+function renderAt(path: string, opts: { runProvider?: string; bridges?: ImportBridgeDto[]; restored?: ImportBridgeDto[]; bridgeListFails?: boolean; item?: Record<string, unknown>; links?: unknown[] } = {}) {
+  const item = { ...run, provider: opts.runProvider ?? 'simplefin', ...opts.item }
+  const runLinks = opts.links ?? links
   server.use(
     ...coreHandlers({ importRuns: [item], importSources: [bank, { ...bank, id: 'sm', provider: 'bridge:monobank', name: 'Monobank' }], importBridges: opts.bridges ?? [] }),
     http.get('*/api/v1/import/get-run', ({ request }) =>
       new URL(request.url).searchParams.get('id') === 'r1'
-        ? HttpResponse.json({ success: true, message: '', data: { item, links } })
+        ? HttpResponse.json({ success: true, message: '', data: { item, links: runLinks } })
         : HttpResponse.json({ success: false, message: 'Run not found', code: 400, errors: {} }, { status: 400 })),
   )
   if (opts.bridgeListFails) {
@@ -218,4 +219,29 @@ it('a bridge history lists its runs linking under the bridge', async () => {
   renderAt('/settings/bridges/monobank/history', { runProvider: 'bridge:monobank', bridges: [monobank] })
   expect(await screen.findByRole('link', { name: /Completed with errors/ })).toHaveAttribute('href', '/settings/bridges/monobank/history/r1')
   expect(screen.getByRole('link', { name: 'Monobank' })).toHaveAttribute('href', '/settings/bridges/monobank')
+})
+
+describe('a failed run', () => {
+  const failed = { status: 'failed', importedCount: 0, queuedCount: 0, failedCount: 0 }
+  const unreachable = { externalAccountId: '', message: 'The provider could not be reached', code: 'import.provider_unavailable' }
+
+  it('shows its reason, naming the source, in the history and on its page', async () => {
+    renderAt('/settings/bridges/monobank/history', { runProvider: 'bridge:monobank', bridges: [monobank], item: { ...failed, errors: [unreachable] } })
+    expect(await screen.findByText('Monobank could not be reached. Try again in a few minutes.')).toBeInTheDocument()
+    expect(screen.queryByText('The provider could not be reached')).toBeNull()
+    cleanup()
+    renderAt('/settings/bridges/monobank/history/r1', { runProvider: 'bridge:monobank', bridges: [monobank], item: { ...failed, errors: [unreachable] }, links: [] })
+    expect(await screen.findByText('Monobank could not be reached. Try again in a few minutes.')).toBeInTheDocument()
+  })
+
+  it('a credential no longer valid asks for a reconnect', async () => {
+    renderAt('/settings/simplefin/history', { item: { ...failed, errors: [{ externalAccountId: '', message: 'The saved connection is not valid', code: 'import.access_url_invalid' }] } })
+    expect(await screen.findByText('The saved SimpleFIN connection is not valid. Reconnect SimpleFIN with a new setup token.')).toBeInTheDocument()
+  })
+
+  it('with no reason kept it still says the sync did not finish', async () => {
+    renderAt('/settings/simplefin/history/r1', { item: { ...failed, errors: [] }, links: [] })
+    expect(await screen.findByText('Failed')).toBeInTheDocument()
+    expect(screen.getByText('The sync did not finish.')).toBeInTheDocument()
+  })
 })

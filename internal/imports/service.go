@@ -304,7 +304,7 @@ func (s *Service) sourceResult(ctx context.Context, src *model.ImportSource) (*m
 	if err != nil {
 		return nil, err
 	}
-	var lastStatus, lastAt, lastErr, lastErrAccountId string
+	var lastStatus, lastAt, lastErr, lastErrAccountId, lastErrCode string
 	if len(runs) > 0 {
 		r := runs[0]
 		lastStatus, lastAt = r.Status, r.StartedAt.UTC().Format(datetime.Layout)
@@ -314,12 +314,13 @@ func (s *Service) sourceResult(ctx context.Context, src *model.ImportSource) (*m
 		if len(r.Errors) > 0 {
 			lastErr = r.Errors[0].Message
 			lastErrAccountId = r.Errors[0].ExternalAccountId
+			lastErrCode = r.Errors[0].Code
 		}
 	}
 	return &model.ImportSourceResult{
 		Id: src.ID.String(), Provider: src.Provider, Name: s.sourceDisplayName(src), Status: src.Status,
 		CreatedAt: src.CreatedAt.Format(datetime.Layout), LastSyncedAt: optionalTime(src.LastSyncedAt),
-		LastRunStatus: lastStatus, LastRunAt: lastAt, LastRunError: lastErr, LastRunErrorAccountId: lastErrAccountId,
+		LastRunStatus: lastStatus, LastRunAt: lastAt, LastRunError: lastErr, LastRunErrorAccountId: lastErrAccountId, LastRunErrorCode: lastErrCode,
 		CredentialCiphertext: derefString(src.CredentialCiphertext), Cards: cards,
 	}, nil
 }
