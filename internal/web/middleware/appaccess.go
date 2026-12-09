@@ -348,6 +348,12 @@ var AppAccessRoutes = map[string]AppRoute{
 	"POST /api/v1/user/update-last-seen-version": denied,
 	"POST /api/v1/user/update-onboarding":        denied,
 	"POST /api/v1/user/complete-onboarding":      denied,
+	// The account's own lifetime: when it is deleted for inactivity, and
+	// deleting it, are account security.
+	"POST /api/v1/user/update-inactivity-period": denied,
+	"POST /api/v1/user/request-user-deletion":    denied,
+	"POST /api/v1/user/confirm-user-deletion":    denied,
+	"POST /api/v1/user/schedule-user-deletion":   denied,
 }
 
 type ctxKeyClientIDType struct{}

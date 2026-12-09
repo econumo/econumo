@@ -4,10 +4,12 @@ import { isAxiosError } from 'axios'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
+import { ResponsiveDialog, dialogActionsClass } from '@/components/ResponsiveDialog'
 import { useOnline } from '@/hooks/useOnline'
 import { apiErrorMessage } from '@/lib/apiError'
 import { getToken } from '@/lib/storage'
 import type { ChannelPendingLinkDto, TelegramChannelDto } from '@/api/dto/notification'
+import { NavRow, actionRowClass, listClass } from './SettingsList'
 import { channelOf, useCancelChannelLink, useConfirmChannelLink, useDisconnectChannel, useNotificationSettings, useSendTestNotification, useStartChannelLink, useTestInFlight } from './queries'
 
 const PROVIDER = 'telegram'
@@ -21,18 +23,19 @@ const CODE_LENGTH = 6
 // the server's lifetime of a link code and of a pairing
 const CODE_LIFETIME_MS = 10 * 60_000
 
-const rowClass = 'flex flex-col gap-3 rounded-lg bg-econumo-card px-4 py-3.5'
-
-function CodeEntry({ pending, error, onError }: {
+// The mutations belong to the row: closing the sheet mid-request must neither lose the answer
+// nor allow a second submission.
+function CodeEntry({ pending, code, setCode, error, onError, confirm, cancel }: {
   pending: ChannelPendingLinkDto
+  code: string
+  setCode: (code: string) => void
   error: string | null
   onError: (message: string | null) => void
+  confirm: ReturnType<typeof useConfirmChannelLink>
+  cancel: ReturnType<typeof useCancelChannelLink>
 }) {
   const { t } = useTranslation()
   const online = useOnline()
-  const confirm = useConfirmChannelLink()
-  const cancel = useCancelChannelLink()
-  const [code, setCode] = useState('')
   const busy = confirm.isPending || cancel.isPending
 
   const submit = () => {
@@ -51,7 +54,7 @@ function CodeEntry({ pending, error, onError }: {
 
   return (
     <form
-      className="flex flex-col gap-2"
+      className="flex flex-col gap-3"
       noValidate
       onSubmit={(e) => {
         e.preventDefault()
@@ -64,7 +67,7 @@ function CodeEntry({ pending, error, onError }: {
       <Input
         id="telegram-code"
         aria-label={t('notifications.settings.telegram_code_label')}
-        className="max-w-40 tracking-widest"
+        className="h-11 text-lg tracking-[0.4em]"
         inputMode="numeric"
         autoComplete="one-time-code"
         maxLength={CODE_LENGTH}
@@ -77,14 +80,10 @@ function CodeEntry({ pending, error, onError }: {
         }}
       />
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
-      <div className="flex gap-2">
-        <Button type="submit" size="sm" disabled={!online || busy || code.length !== CODE_LENGTH}>
-          {t('notifications.settings.telegram_confirm')}
-        </Button>
+      <div className={dialogActionsClass}>
         <Button
           type="button"
-          size="sm"
-          variant="ghost"
+          variant="secondary"
           disabled={!online || busy}
           onClick={() => {
             onError(null)
@@ -92,6 +91,9 @@ function CodeEntry({ pending, error, onError }: {
           }}
         >
           {t('common.button.cancel.label')}
+        </Button>
+        <Button type="submit" disabled={!online || busy || code.length !== CODE_LENGTH}>
+          {t('notifications.settings.telegram_confirm')}
         </Button>
       </div>
     </form>
@@ -110,6 +112,8 @@ export function TelegramRow() {
   const [expiredPairingId, setExpiredPairingId] = useState<string | null>(null)
   // kept here, not in CodeEntry: a failed confirm can delete the pairing, which unmounts the entry
   const [failure, setFailure] = useState<{ pairingId: string; message: string } | null>(null)
+  // kept here too: closing the sheet unmounts the entry, and the digits typed so far must survive it
+  const [typed, setTyped] = useState<{ pairingId: string; code: string } | null>(null)
   const { data } = useNotificationSettings((query) => {
     const telegram = channelOf(query.state.data, PROVIDER)
     // a link shown as active while checking may turn out to be another bot's
@@ -125,6 +129,9 @@ export function TelegramRow() {
   const sendTest = useSendTestNotification()
   const testing = useTestInFlight()
   const [confirmDisconnect, setConfirmDisconnect] = useState(false)
+  const [open, setOpen] = useState(false)
+  const confirm = useConfirmChannelLink()
+  const cancel = useCancelChannelLink()
 
   useEffect(() => {
     if (!link) return
@@ -150,6 +157,12 @@ export function TelegramRow() {
     return () => window.clearTimeout(timer)
   }, [pendingId, t])
 
+  const hidden = !telegram || (!telegram.available && !telegram.connected && !telegram.reconnectNeeded && !livePendingId && !failure)
+  // a hidden row takes its sheet with it; otherwise the sheet would pop open when the row returns
+  useEffect(() => {
+    if (hidden) setOpen(false)
+  }, [hidden])
+
   if (!telegram) return null
   const pending = telegram.pending && telegram.pending.id !== expiredPairingId ? telegram.pending : null
   const stored = telegram.connected || telegram.reconnectNeeded
@@ -173,69 +186,83 @@ export function TelegramRow() {
 
   const canConnect = telegram.available && !active && !pending
 
+  const linking = canConnect && link !== null
+  let summary: string
+  if (pending) summary = t('notifications.settings.telegram_enter_code')
+  else if (status) summary = stored && telegram.displayName ? `${status} · ${telegram.displayName}` : status
+  else if (linking) summary = t('notifications.settings.telegram_waiting_short')
+  else summary = t('notifications.settings.telegram_not_connected')
+
   return (
-    <div className={rowClass}>
-      <div className="flex items-center justify-between gap-4">
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <span className="text-sm">{t('notifications.settings.telegram')}</span>
-          {status ? <span className="text-xs text-muted-foreground">{status}</span> : null}
-          {stored && telegram.displayName ? <span className="truncate text-xs text-muted-foreground">{telegram.displayName}</span> : null}
-        </div>
-        <div className="flex shrink-0 items-center gap-1">
-          {active ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="text-econumo-link"
-              disabled={!online || testing || disconnect.isPending}
-              onClick={() => sendTest.mutate({ body: { provider: PROVIDER }, token: getToken() })}
-            >
-              {t('notifications.settings.send_test')}
+    <>
+      <NavRow testId="telegram-row" label={t('notifications.settings.telegram')} hint={summary} onClick={() => setOpen(true)} />
+      <ResponsiveDialog open={open} onOpenChange={setOpen} title={t('notifications.settings.telegram')} description={status ? summary : undefined} scrollBody>
+        <div className="flex flex-col gap-3 pb-2">
+          {status ? (
+            <div className={listClass}>
+              {active ? (
+                <button
+                  type="button"
+                  className={`${actionRowClass} text-econumo-link`}
+                  disabled={!online || testing || disconnect.isPending}
+                  onClick={() => sendTest.mutate({ body: { provider: PROVIDER }, token: getToken() })}
+                >
+                  {t('notifications.settings.send_test')}
+                </button>
+              ) : null}
+              {stored ? (
+                <button
+                  type="button"
+                  className={`${actionRowClass} text-destructive`}
+                  disabled={!online || disconnect.isPending}
+                  onClick={() => setConfirmDisconnect(true)}
+                >
+                  {t('notifications.settings.telegram_disconnect')}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+
+          {telegram.reconnectNeeded && !pending ? (
+            <p className="text-xs text-muted-foreground">{t('notifications.settings.telegram_reconnect_hint')}</p>
+          ) : null}
+
+          {pending ? (
+            <CodeEntry
+              key={pending.id}
+              pending={pending}
+              code={typed?.pairingId === pending.id ? typed.code : ''}
+              setCode={(code) => setTyped({ pairingId: pending.id, code })}
+              error={failure?.pairingId === pending.id ? failure.message : null}
+              onError={(message) => setFailure(message === null ? null : { pairingId: pending.id, message })}
+              confirm={confirm}
+              cancel={cancel}
+            />
+          ) : null}
+
+          {notice ? <p className="text-sm text-destructive">{notice}</p> : null}
+
+          {linking && link ? (
+            <div className="flex flex-col gap-2">
+              <p className="text-sm text-muted-foreground">{t('notifications.settings.telegram_waiting')}</p>
+              {/* A link the person taps, not window.open after the request: a scripted open after an
+                  await is blocked as a popup, and in an iOS home-screen app only a real tap hands
+                  t.me over to the Telegram app. */}
+              <Button asChild className="h-11">
+                <a href={link.url} target="_blank" rel="noopener noreferrer">
+                  {t('notifications.settings.telegram_open')}
+                </a>
+              </Button>
+            </div>
+          ) : null}
+
+          {canConnect && !link ? (
+            <Button type="button" className="h-11" disabled={!online || startLink.isPending} onClick={connect}>
+              {t('notifications.settings.telegram_connect')}
             </Button>
           ) : null}
-          {stored ? (
-            <Button type="button" size="sm" variant="ghost" className="text-econumo-link" disabled={!online || disconnect.isPending} onClick={() => setConfirmDisconnect(true)}>
-              {t('notifications.settings.telegram_disconnect')}
-            </Button>
-          ) : null}
         </div>
-      </div>
-
-      {telegram.reconnectNeeded && !pending ? (
-        <p className="text-xs text-muted-foreground">{t('notifications.settings.telegram_reconnect_hint')}</p>
-      ) : null}
-
-      {pending ? (
-        <CodeEntry
-          key={pending.id}
-          pending={pending}
-          error={failure?.pairingId === pending.id ? failure.message : null}
-          onError={(message) => setFailure(message === null ? null : { pairingId: pending.id, message })}
-        />
-      ) : null}
-
-      {notice ? <p className="text-sm text-destructive">{notice}</p> : null}
-
-      {canConnect && link ? (
-        <div className="flex flex-col gap-2">
-          <p className="text-xs text-muted-foreground">{t('notifications.settings.telegram_waiting')}</p>
-          {/* A link the person taps, not window.open after the request: a scripted open after an
-              await is blocked as a popup, and in an iOS home-screen app only a real tap hands
-              t.me over to the Telegram app. */}
-          <Button asChild size="sm" className="self-start">
-            <a href={link.url} target="_blank" rel="noopener noreferrer">
-              {t('notifications.settings.telegram_open')}
-            </a>
-          </Button>
-        </div>
-      ) : null}
-
-      {canConnect && !link ? (
-        <Button type="button" size="sm" className="self-start" disabled={!online || startLink.isPending} onClick={connect}>
-          {t('notifications.settings.telegram_connect')}
-        </Button>
-      ) : null}
+      </ResponsiveDialog>
 
       <ConfirmDialog
         open={confirmDisconnect}
@@ -250,6 +277,6 @@ export function TelegramRow() {
         cancelLabel={t('common.button.cancel.label')}
         destructive
       />
-    </div>
+    </>
   )
 }

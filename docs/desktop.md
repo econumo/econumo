@@ -266,6 +266,15 @@ Each person using the computer is a user of the app's own database. The window o
   browser shows the email + password sign-in instead, which works only for users with a
   password.
 
+- **Delete my data** (Settings -> Personal settings) asks for the user's password if it has
+  one (there is no emailed code), then for the download of the transactions file, as on a
+  server. The final "Delete my data" deletes the user's data right away: there is no grace
+  period and no undo in the app, and the user disappears from the list. Other users keep
+  their own data; transfers with the deleted user's accounts become corrections. The app never
+  deletes inactive users. Backups made before the deletion (`backups/`, the last 7 starts are
+  kept) still contain the user's data until newer backups replace them; removing the files in
+  `backups/` by hand removes those copies.
+
 A forgotten password is reset from Terminal (below) with
 `user:change-password <email> <new-password>`, using the email given when the user was
 created. It signs that user out everywhere.

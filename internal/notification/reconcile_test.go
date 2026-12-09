@@ -734,3 +734,36 @@ func TestReconcile_NothingLeavingSkipsTheOpeningBalance(t *testing.T) {
 		})
 	}
 }
+
+// A reconcile for a user whose users row is gone (wiped while the worker
+// listed it) writes nothing and reports no failure.
+func TestReconcile_RecipientGoneWritesNothing(t *testing.T) {
+	h := newHarness(t, "UTC")
+	h.shortOfRent()
+	gone := vo.NewId()
+	h.users.locs[gone] = time.UTC
+	h.facts.watched[gone] = h.facts.watched[h.user]
+	if err := h.svc.ReconcileUser(h.ctx, gone, h.at(2026, 12, 5, 10, 0), func(context.Context) error { return nil }); err != nil {
+		t.Fatalf("ReconcileUser for a gone user: %v", err)
+	}
+	rows, err := h.repo.ListForUser(h.ctx, gone)
+	if err != nil || len(rows) != 0 {
+		t.Fatalf("rows for the gone user = %+v, %v", rows, err)
+	}
+}
+
+// A warning on an account whose row is gone is skipped; the recipient's other
+// accounts are still reconciled.
+func TestReconcile_AccountGoneWritesNothingForIt(t *testing.T) {
+	h := newHarness(t, "UTC")
+	h.shortOfRent()
+	missing := vo.NewId()
+	h.facts.watched[h.user] = append(h.facts.watched[h.user], notification.WatchedAccount{ID: missing, Name: "Gone"})
+	h.facts.txs = append(h.facts.txs, notification.RealTx{ID: vo.NewId(), Type: model.TransactionTypeExpense, AccountID: missing,
+		Amount: vo.NewDecimal("30"), SpentAt: date(2026, 12, 6), CreatedAt: date(2026, 12, 1), SortKey: "a0"})
+	h.reconcile(h.at(2026, 12, 5, 10, 0))
+	n := h.state(model.NotificationCandidate)
+	if !n.AccountID.Equal(h.account) {
+		t.Fatalf("candidate on %s, want only the live account %s", n.AccountID, h.account)
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/econumo/econumo/internal/infra/storage/backend"
@@ -36,6 +37,10 @@ type querier interface {
 	DeleteOrphanNotificationDeliveries(ctx context.Context, db backend.DBTX) error
 	DeleteOrphanNotifications(ctx context.Context, db backend.DBTX) error
 	DeleteExpiredNotificationDeliveries(ctx context.Context, db backend.DBTX, v *time.Time) error
+	DeleteNotificationDeliveriesForUserWipe(ctx context.Context, db backend.DBTX, userID string) error
+	DeleteNotificationsForUserWipe(ctx context.Context, db backend.DBTX, userID string) error
+	ShareLockNotificationRecipient(ctx context.Context, db backend.DBTX, id string) ([]string, error)
+	ShareLockNotificationAccount(ctx context.Context, db backend.DBTX, id string) ([]string, error)
 	ClearExpiredNotificationFacts(ctx context.Context, db backend.DBTX, p sqlitegen.ClearExpiredNotificationFactsParams) error
 	InsertNotificationDelivery(ctx context.Context, db backend.DBTX, p sqlitegen.InsertNotificationDeliveryParams) error
 	ClaimNotificationDelivery(ctx context.Context, db backend.DBTX, p sqlitegen.ClaimNotificationDeliveryParams) (int64, error)
@@ -251,6 +256,43 @@ func (r *Repo) Purge(ctx context.Context, now time.Time) error {
 		}
 		return r.q.DeleteExpiredNotificationVerifications(ctx, db, now)
 	})
+}
+
+// DeleteForUserWipe deletes the user's warnings and every warning about an
+// account the user owns, whoever receives it.
+func (r *Repo) DeleteForUserWipe(ctx context.Context, userID vo.Id) error {
+	return r.tx.WithTx(ctx, func(ctx context.Context) error {
+		// Deliveries first, the dispatcher's lock order: the cascade from the
+		// users or accounts row would lock the notification first and deadlock.
+		if err := r.q.DeleteNotificationDeliveriesForUserWipe(ctx, r.db(ctx), userID.String()); err != nil {
+			return err
+		}
+		return r.q.DeleteNotificationsForUserWipe(ctx, r.db(ctx), userID.String())
+	})
+}
+
+func (r *Repo) ShareLockRecipient(ctx context.Context, userID vo.Id) (bool, error) {
+	rows, err := r.q.ShareLockNotificationRecipient(ctx, r.db(ctx), userID.String())
+	return len(rows) > 0, err
+}
+
+// ShareLockAccounts locks in id order, so every reconcile takes them alike.
+func (r *Repo) ShareLockAccounts(ctx context.Context, ids []vo.Id) (map[string]bool, error) {
+	sorted := make([]string, 0, len(ids))
+	for _, id := range ids {
+		sorted = append(sorted, id.String())
+	}
+	slices.Sort(sorted)
+	sorted = slices.Compact(sorted)
+	present := make(map[string]bool, len(sorted))
+	for _, id := range sorted {
+		rows, err := r.q.ShareLockNotificationAccount(ctx, r.db(ctx), id)
+		if err != nil {
+			return nil, err
+		}
+		present[id] = len(rows) > 0
+	}
+	return present, nil
 }
 
 func (r *Repo) InsertDelivery(ctx context.Context, d model.Delivery) error {

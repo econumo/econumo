@@ -28,3 +28,20 @@ func (s *Service) RehashLegacyPasswordForTest(ctx context.Context, u *model.User
 func (s *Service) RevokeTokensForTest(ctx context.Context, userID vo.Id, exceptTokenID vo.Id, now time.Time, kinds ...string) error {
 	return s.revokeTokens(ctx, userID, exceptTokenID, now, kinds...)
 }
+
+// CreateSessionForTest exposes createSession so a test can present a
+// credentials generation read before a concurrent write.
+func (s *Service) CreateSessionForTest(ctx context.Context, userID vo.Id, userAgent, provider string, idToken *string, now time.Time, generation int64) (string, error) {
+	return s.createSession(ctx, userID, userAgent, provider, idToken, now, generation)
+}
+
+// FailureReasonForTest exposes the classification a failed wipe logs.
+func FailureReasonForTest(err error) string { return failureReason(err) }
+
+// RetryableWipeErrorForTest exposes which wipe failures are retried.
+func RetryableWipeErrorForTest(err error) bool { return retryableWipeError(err) }
+
+// WaitBeforeWipeRetryForTest exposes the wait between wipe attempts.
+func WaitBeforeWipeRetryForTest(s *Service, ctx context.Context, d time.Duration) error {
+	return s.waitBeforeWipeRetry(ctx, d)
+}

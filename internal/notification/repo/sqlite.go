@@ -251,3 +251,19 @@ func (sqliteQuerier) CountNotificationDestinationsOfUser(ctx context.Context, db
 func (sqliteQuerier) ListOldestNotificationDestinationIDs(ctx context.Context, db backend.DBTX, p sqlitegen.ListOldestNotificationDestinationIDsParams) ([]string, error) {
 	return sqlitegen.New(db).ListOldestNotificationDestinationIDs(ctx, p)
 }
+
+func (sqliteQuerier) DeleteNotificationDeliveriesForUserWipe(ctx context.Context, db backend.DBTX, userID string) error {
+	return sqlitegen.New(db).DeleteNotificationDeliveriesForUserWipe(ctx, userID)
+}
+
+func (sqliteQuerier) DeleteNotificationsForUserWipe(ctx context.Context, db backend.DBTX, userID string) error {
+	return sqlitegen.New(db).DeleteNotificationsForUserWipe(ctx, userID)
+}
+
+func (sqliteQuerier) ShareLockNotificationRecipient(ctx context.Context, db backend.DBTX, id string) ([]string, error) {
+	return sqlitegen.New(db).ShareLockNotificationRecipient(ctx, id)
+}
+
+func (sqliteQuerier) ShareLockNotificationAccount(ctx context.Context, db backend.DBTX, id string) ([]string, error) {
+	return sqlitegen.New(db).ShareLockNotificationAccount(ctx, id)
+}

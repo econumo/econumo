@@ -996,7 +996,8 @@
       "budget": "预算",
       "choose_folder": "为此账户选择文件夹",
       "general_folder_hint": "General（将自动创建）",
-      "decline_question": "拒绝“{name}”的访问权限吗？"
+      "decline_question": "拒绝“{name}”的访问权限吗？",
+      "scheduled_for_deletion": "{name} 的数据已计划删除。其与您共享的账户和预算将会消失，与其账户之间的转账将变为调整记录。"
     },
     "sync": {
       "failed": "{source} 同步失败",
@@ -1417,6 +1418,54 @@
         }
       }
     },
+    "inactivity": {
+      "header": "不活跃后自动删除",
+      "information": "在因长期不活跃而删除您的数据之前，我们会发送邮件通知您。在删除前登录即可保留您的数据。",
+      "household": "只要与您共享的人仍在使用 Econumo，您的数据也会保留。",
+      "months": "{count} 个月"
+    },
+    "delete_data": {
+      "menu_item": "删除我的数据",
+      "header": "删除我的数据",
+      "desktop_expired": "耗时过长。请再次点击“继续”以删除您的数据。",
+      "explain": {
+        "title": "将被删除的内容",
+        "what": "这将删除您的账户及其交易，以及您的预算、分类、收款人、标签和设置。",
+        "shared_access": "与您共享的人将无法再访问您与其共享的账户和预算。",
+        "shared_kept": "他们会保留自己的数据。您在他们账户中录入的交易会保留，与您账户之间的转账会变为保留描述的调整记录。",
+        "cancel": "在数据删除前重新登录即可取消删除。"
+      },
+      "sharing": {
+        "information": "在您的数据删除前，与您共享的人仍能看到您与其共享的账户和预算。如需提前停止共享，请在继续之前自行删除关联。",
+        "action": "打开“{page}”"
+      },
+      "form": {
+        "password": { "label": "密码" },
+        "submit": { "label": "发送验证码" }
+      },
+      "code": {
+        "header": "输入验证码",
+        "action": "继续"
+      },
+      "confirm": {
+        "header": "确认删除",
+        "information": "我们已将验证码发送至您的邮箱。",
+        "pending_writes": "您的部分更改仍在等待发送。请等它们发送完成后再删除数据。",
+        "desktop_information": "您的数据将立即删除。此操作无法在应用中撤销。",
+        "action": "安排删除",
+        "export": {
+          "title": "下载您的数据",
+          "information": "下载一个包含您账户交易的文件。拿到文件后，您即可安排删除。",
+          "desktop_information": "下载一个包含您账户交易的文件。拿到文件后，您即可删除数据。",
+          "action": "下载我的交易",
+          "done": "您的交易已下载。",
+          "desktop_done": "下载已开始。删除数据前，请确认文件已保存。",
+          "failed": "交易下载失败。",
+          "none": "您没有可导出的自有账户。",
+          "skip": "不下载文件，继续"
+        }
+      }
+    },
     "form": {
       "name": {
         "label": "姓名",
@@ -1483,7 +1532,8 @@
           "groups": {
             "personal_details": "个人信息",
             "preferences": "偏好设置",
-            "security": "安全"
+            "security": "安全",
+            "danger": "危险操作"
           },
           "currency": {
             "label": "货币"
@@ -1618,6 +1668,11 @@
     }
   },
   "auth": {
+    "login": {
+      "deletion_scheduled": "您的数据将在 {count} 天后删除。在此之前登录即可保留数据。",
+      "deletion_scheduled_manual": "您的数据将在人工审核您的请求后删除。在此之前登录即可保留数据。",
+      "deletion_scheduled_unknown": "您的数据已计划删除。登录即可保留数据。"
+    },
     "sign_in_failed": {
       "header": "登录失败",
       "information": "请检查您的邮箱和密码后重试。如果问题仍然存在，请联系客服。"
@@ -2949,6 +3004,9 @@
   },
   "profiles": {
     "choose_title": "谁在使用 Econumo？",
+    "notice": {
+      "data_deleted": "您的数据已删除。"
+    },
     "add": "添加用户",
     "loading": "正在加载用户…",
     "load_failed": "无法加载用户。",
@@ -3194,7 +3252,9 @@
       "verification_code_invalid": "验证码不正确。",
       "verification_code_expired": "验证码已过期。",
       "email_unchanged": "新邮箱与当前邮箱相同。",
-      "password_login_disabled": "密码登录已停用"
+      "password_login_disabled": "密码登录已停用",
+      "deletion_already_marked": "该用户已被标记为待删除。",
+      "deletion_not_marked": "该用户未被标记为待删除。"
     },
     "notification": {
       "telegram_unavailable": "Telegram 暂时不可用，请稍后再试。",
@@ -3252,6 +3312,24 @@
       "heading": "已移除登录方式",
       "body": "您的 {provider} 账户刚刚已与您的 Econumo 账户解除关联，现在无法再用于登录。",
       "note": "如果这不是您本人的操作，请修改密码并在设置中检查已关联的账户。"
+    },
+    "inactivity_notice": {
+      "subject": "您的 Econumo 数据即将被删除",
+      "heading": "您的数据即将被删除",
+      "body": "根据我们的政策，我们会删除连续 {days} 天未活跃的用户的数据。",
+      "note": "如果您想保留数据，请登录。"
+    },
+    "delete_data": {
+      "subject": "确认删除您的数据",
+      "heading": "确认删除您的数据",
+      "body": "请使用此验证码确认您要删除您的 Econumo 数据。验证码将在 10 分钟后失效。",
+      "note": "如果这不是您本人的操作，请修改密码。"
+    },
+    "data_deleted": {
+      "subject": "您的 Econumo 账户已被删除",
+      "heading": "您的 Econumo 账户已被删除",
+      "body": "您的 Econumo 账户已删除。",
+      "note": "此操作无法撤销。您无需进行任何操作。"
     }
   },
   "notifications": {
@@ -3296,11 +3374,9 @@
     "settings": {
       "menu_item": "通知",
       "title": "通知",
-      "about": "当某个账户的钱不足以支付即将到来的付款时，Econumo 会提醒你。",
       "range": "通知发送时间：从",
       "range_from": "开始时间",
       "range_to": "结束时间",
-      "range_and": "到",
       "range_hint": "按你所在的时区。",
       "what_to_notify": "通知内容",
       "channels": "渠道",
@@ -3338,7 +3414,17 @@
       "test_sent": "测试已发送，几秒钟内应会送达。",
       "test_unreachable_telegram": "Telegram 无法联系到你。请检查你是否屏蔽了机器人。",
       "test_unreachable_push": "无法连接该设备。请在该设备上关闭后重新开启推送通知。",
-      "test_failed": "无法确认测试是否已送达，请稍后重试。"
+      "test_failed": "无法确认测试是否已送达，请稍后重试。",
+      "push_on_here": "此设备已开启",
+      "push_off_here": "此设备已关闭",
+      "push_install_short": "添加到主屏幕以开启",
+      "push_unavailable_short": "此设备不可用",
+      "push_other_devices": "另有 {count} 台设备",
+      "push_other_devices_title": "其他设备",
+      "push_device_actions": "{name} 的操作",
+      "telegram_not_connected": "未连接",
+      "telegram_enter_code": "输入验证码",
+      "telegram_waiting_short": "正在等待 Telegram"
     },
     "prompt": {
       "title": "在此设备上接收提醒",

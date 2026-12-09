@@ -26,6 +26,27 @@ func (q *Queries) DeleteIdempotencyKey(ctx context.Context, arg DeleteIdempotenc
 	return err
 }
 
+const deleteIdempotencyKeysByUser = `-- name: DeleteIdempotencyKeysByUser :exec
+;
+
+DELETE FROM idempotency_keys WHERE user_id = ?
+`
+
+func (q *Queries) DeleteIdempotencyKeysByUser(ctx context.Context, userID string) error {
+	_, err := q.db.ExecContext(ctx, deleteIdempotencyKeysByUser, userID)
+	return err
+}
+
+const deleteIdempotencyKeysOfMissingUser = `-- name: DeleteIdempotencyKeysOfMissingUser :exec
+DELETE FROM idempotency_keys WHERE user_id = ?1 AND NOT EXISTS (SELECT 1 FROM users WHERE id = ?1)
+`
+
+// Deletes nothing while the users row still exists.
+func (q *Queries) DeleteIdempotencyKeysOfMissingUser(ctx context.Context, userID string) error {
+	_, err := q.db.ExecContext(ctx, deleteIdempotencyKeysOfMissingUser, userID)
+	return err
+}
+
 const getIdempotencyKey = `-- name: GetIdempotencyKey :one
 SELECT resource_id
 FROM idempotency_keys

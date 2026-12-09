@@ -251,3 +251,6 @@ WHERE user_id = ? AND client_id = ? AND state = 'approved';
 
 -- name: DeleteUserOAuthCodes :execrows
 DELETE FROM oauth_authorization_codes WHERE user_id = ?;
+
+-- name: ListOAuthClientIDsByOwner :many
+SELECT id FROM oauth_clients WHERE owner_user_id = ? ORDER BY id;

@@ -44,6 +44,9 @@ type AdminUserView struct {
 	EffectiveAccessLevel string `json:"effectiveAccessLevel"`
 	Affiliate            string `json:"affiliate"`
 	AffiliateCode        string `json:"affiliateCode"`
+	// DeletionMarkedAt is "" for an unmarked user; DeletionReason is then "" too.
+	DeletionMarkedAt string `json:"deletionMarkedAt"`
+	DeletionReason   string `json:"deletionReason"`
 }
 
 type AdminUserContextResult struct {
@@ -60,8 +63,19 @@ type AdminAffiliateUser struct {
 	CreatedAt     string `json:"createdAt"`
 }
 
+// AdminDeletedUser is one wiped user: Id is the users_audit row id (the
+// poller's cursor), DeletedAt the wipe time in the frozen datetime layout.
+type AdminDeletedUser struct {
+	Id             string `json:"id"`
+	UserId         string `json:"userId"`
+	DeletedAt      string `json:"deletedAt"`
+	Reason         string `json:"reason"`
+	LifetimeAccess bool   `json:"lifetimeAccess"`
+}
+
 // AdminMarketingUserRecord is a users row as stored, before the access level is
-// collapsed against a clock. LastActiveAt is the newest session's last use.
+// collapsed against a clock. LastActiveAt is users.last_active_at, else the
+// newest session's last use.
 type AdminMarketingUserRecord struct {
 	ID            string
 	Email         string

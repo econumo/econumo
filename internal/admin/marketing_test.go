@@ -23,7 +23,7 @@ func TestMarketingUsersCollapsesAgainstTheClock(t *testing.T) {
 		{ID: "2", AccessLevel: model.AccessLevelFull, AccessUntil: &later, Onboarding: model.OnboardingCompleted, LastActiveAt: &now},
 		{ID: "3", AccessLevel: model.AccessLevelReadonly, Onboarding: ""},
 	}
-	svc := NewService(nil, nil, nil, stubMarketing{rows: rows}, testClock{})
+	svc := NewService(nil, nil, nil, stubMarketing{rows: rows}, nil, noDeletions{}, testClock{})
 	got, err := svc.MarketingUsers(context.Background(), "", 500)
 	if err != nil {
 		t.Fatal(err)
