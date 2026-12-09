@@ -16,7 +16,7 @@ const answers: WizardAnswers = {
 }
 
 const summary = (ai: WizardAnswers['ai'] | undefined) =>
-  stepSummary('payee', { answers, rows: prepareRows(FILE, answers, new Map()), ai, account: () => null, currencyCode: () => null, t: i18n.t, language: 'en', recipe: EN_US_RECIPE })
+  stepSummary('payee', { answers, rows: prepareRows(FILE, answers, new Map()), ai, account: () => null, currency: () => null, t: i18n.t, language: 'en', recipe: EN_US_RECIPE })
 
 describe('the Payee step summary', () => {
   it('a payee column matched with AI reads as matched, never the bank’s raw text', () => {
@@ -30,13 +30,36 @@ describe('the Payee step summary', () => {
 })
 
 describe('the Amount step summary', () => {
-  const amounts = (csv: string) => {
+  const JPY = { code: 'JPY', fractionDigits: 0 }
+  const USD = { code: 'USD', fractionDigits: 2 }
+  const amounts = (csv: string, opts: { account?: WizardAnswers['account']; currency?: { code: string; fractionDigits: number } | null } = {}) => {
     const file = parseCsvText(csv)
-    return stepSummary('amount', { answers, rows: prepareRows(file, answers, new Map()), account: () => null, currencyCode: () => null, t: i18n.t, language: 'en', recipe: fixtureDeRecipe })
+    const a = { ...answers, account: opts.account ?? answers.account }
+    const currency = opts.currency ?? null
+    return stepSummary('amount', {
+      answers: a,
+      rows: prepareRows(file, a, new Map()),
+      account: () => (currency ? { name: 'Main', ...currency } : null),
+      currency: () => currency,
+      t: i18n.t,
+      language: 'en',
+      recipe: fixtureDeRecipe,
+    })
   }
 
   it('writes signed amounts in the number format with at least two decimals', () => {
     expect(amounts('Date,Amount,Details,Shop\n2026-01-02,-1234.5,a,b\n2026-01-03,1.2,a,b\n')).toBe('\u22121.234,50 · +1,20')
+  })
+
+  it('writes at least the decimals of the account currency', () => {
+    const csv = 'Date,Amount,Details,Shop\n2026-01-02,1250,a,b\n2026-01-03,-12.5,a,b\n'
+    expect(amounts(csv, { currency: JPY })).toBe('+1.250 · \u221212,5')
+    expect(amounts(csv, { currency: USD })).toBe('+1.250,00 · \u221212,50')
+    expect(amounts(csv, { account: { kind: 'new', name: 'Cash', currencyId: 'jpy' }, currency: JPY })).toBe('+1.250 · \u221212,5')
+  })
+
+  it('a zero amount carries no sign', () => {
+    expect(amounts('Date,Amount,Details,Shop\n2026-01-02,0,a,b\n2026-01-03,-0.00,a,b\n')).toBe('0,00 · 0,00')
   })
 
   it('keeps every digit of a long amount', () => {

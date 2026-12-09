@@ -193,15 +193,6 @@ export function netWorthGroupOf(g: NetWorthGrouping) {
 
 const EMPTY: Insight = { key: 'reports.insight.empty', params: {} }
 
-export function spendingInsight(rows: ReportRowDto[]): Insight {
-  const totals = rows.map((r) => ({ id: r.id, name: r.name, total: sum(r.amounts) }))
-  const all = sum(totals.map((t) => t.total))
-  if (totals.length === 0 || cmp(all, 0) <= 0) return EMPTY
-  const top = totals.reduce((best, t) => (cmp(t.total, best.total) > 0 ? t : best))
-  const share = Math.round(Number(div(mul(top.total, 100), all)))
-  return { key: 'reports.insight.spending_top', params: { id: top.id, name: top.name, amount: top.total, share: String(share) } }
-}
-
 export function netWorthInsight(total: string[]): Insight {
   if (total.length < 2) return EMPTY
   const change = sub(total[total.length - 1], total[0])

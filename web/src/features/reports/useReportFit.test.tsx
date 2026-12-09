@@ -75,6 +75,12 @@ it('the axis reads 0 as 0, short forms above one unit, and no currency', () => {
   expect(result.current.axis(-2000)).toBe('−2K')
 })
 
+it('the axis writes a huge tick in digits, not in exponent form', () => {
+  const { result } = renderHook(() => useReportMoney('cur-usd'), { wrapper: userClientWrapper(clientWith([fixtureUsd])) })
+  expect(result.current.axis(1e21)).toBe('1,000,000,000T')
+  expect(result.current.axis(-2.5e22)).toBe('−25,000,000,000T')
+})
+
 it('without its currency an amount keeps two decimals and no label', () => {
   const { result } = renderHook(() => useReportMoney('cur-gone'), { wrapper: userClientWrapper(clientWith([fixtureUsd])) })
   expect(result.current.exact('0.004')).toBe('0.00')

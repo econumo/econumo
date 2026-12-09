@@ -95,7 +95,7 @@ it('tags every amount of a foreign-currency item and adds the converted line and
   expect(screen.getByTestId('sheet-rate')).toHaveTextContent(new RegExp(`^Average rate for ${july}: USD 1 = EUR [\\d.,]+$`))
 })
 
-it('writes the converted line and both sides of the rate as whole amounts in the number format', () => {
+it('writes the converted line and both sides of the rate in the number format, labelled by code', () => {
   const spending: BudgetElementDto = { ...living, spent: '10', budgetSpent: '1234.5' }
   renderSheet(
     { target: { kind: 'expense', element: spending }, exchange: (from, to, amount) => (from === 'cur-usd' && to === 'cur-eur' ? '0.9' : amount) },

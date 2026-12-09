@@ -541,9 +541,9 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
                 ai: classify.overlay?.ai,
                 account: (accountId) => {
                   const found = allAccounts.find((a) => a.id === accountId)
-                  return found ? { name: found.name, code: found.currency.code } : null
+                  return found ? { name: found.name, code: found.currency.code, fractionDigits: found.currency.fractionDigits } : null
                 },
-                currencyCode: (currencyId) => currencies.find((c) => c.id === currencyId)?.code ?? null,
+                currency: (currencyId) => currencies.find((c) => c.id === currencyId) ?? null,
                 t,
                 language: i18n.language,
                 recipe,

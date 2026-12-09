@@ -1,10 +1,10 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
-import { coreHandlers } from '@/test/fixtures'
+import { clipboardData, coreHandlers } from '@/test/fixtures'
 import { useUiStore } from '@/app/uiStore'
 import { queryKeys } from '@/app/queryKeys'
 import { METRICS, trackEvent } from '@/lib/metrics'
@@ -1284,6 +1284,19 @@ describe('Rate changes on the Balance tab', () => {
     expect(within(panel).queryByLabelText('Rate, % a year')).toBeNull()
     expect(bodies[0]).toEqual({ id: 'd1', date: '2026-11-08', annualRate: '4.5', payment: '130' })
     expect(trackEvent).toHaveBeenCalledWith(METRICS.DEBT_RATE_CHANGE_ADD)
+  })
+
+  it('a payment pasted with the currency code lands as the plain amount', async () => {
+    useDetails(rated)
+    const user = userEvent.setup()
+    renderScreen()
+    await openScreen()
+    const panel = await openBalance(user)
+    await user.click(within(panel).getByRole('button', { name: 'Add a rate change' }))
+    const payment = within(panel).getByLabelText('Payment')
+    await user.clear(payment)
+    fireEvent.paste(payment, { clipboardData: clipboardData({ 'text/plain': 'USD 1,130.00' }) })
+    expect(payment).toHaveValue('1130')
   })
 
   it('prefills the payment from the origin when no change is in force yet', async () => {

@@ -15,7 +15,6 @@ interface MonthColumns {
   currency: CurrencyDto | undefined
 }
 
-
 function PlanTotalRow(props: Parameters<typeof TotalLine>[0]) {
   return (
     <div role="row">

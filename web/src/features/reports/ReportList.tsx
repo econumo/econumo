@@ -8,7 +8,6 @@ import { abs, add, div, isNegative, isZero, mul, sub } from '@/lib/decimal'
 import { useUiStore } from '@/app/uiStore'
 import { isFeedbackEnabled } from '@/lib/config'
 import { METRICS, trackEvent } from '@/lib/metrics'
-import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
 import { useReportMoney } from './reportFormat'
 import { cashFlow, netWorthInsight, netWorthSeries } from './reportMath'
 import { useFlowReport, useNetWorthReport, useReportBudgets } from './queries'
@@ -21,11 +20,6 @@ import { flowQueryArgs, lastReportingMonth } from './reportPeriod'
 import type { BudgetMetaDto } from '@/api/dto/budget'
 
 const MINE = 'mine'
-
-// headline figures are whole units: cents add nothing to "how much this year"
-function useMoney(currencyId: Id | undefined) {
-  return useReportMoney(currencyId).whole
-}
 
 function Card({ question, onClick, children }: { question: string; onClick: () => void; children: ReactNode }) {
   return (
@@ -80,12 +74,12 @@ function Figure({ isPending, offline, isError, empty, amount, caption, series, s
 
 const sum = (xs: string[]) => xs.reduce((acc, x) => add(acc, x), '0')
 
+// The cards' headline figures are whole units: cents add nothing to "how much this year".
 function SpendingCard({ budgetId, year, ready, onChoose }: { budgetId: Id | null; year: number; ready: boolean; onChoose: () => void }) {
   const { t } = useTranslation()
   const report = useFlowReport({ budgetId, from: `${year}-01-01`, step: 'month', compareYear: String(year - 1), enabled: ready })
   const unavailable = useUnavailableOffline(report)
-  const money = useMoney(report.data?.currencyId)
-  const format = useMoneyFormat()
+  const { whole: money, format } = useReportMoney(report.data?.currencyId)
   const data = report.isPlaceholderData ? undefined : report.data?.spending
   const side = data?.expense
   const top = side?.rows[0]
@@ -111,8 +105,7 @@ function CashFlowCard({ budgetId, budget, year, ready, onChoose }: { budgetId: I
   // the request the report makes when the card opens it, so both quote the same months
   const report = useFlowReport({ ...flowQueryArgs({ ...defaultParams(budgetId), period: 'thisYear', step: 'month' }, new Date(), budget), enabled: ready })
   const unavailable = useUnavailableOffline(report)
-  const money = useMoney(report.data?.currencyId)
-  const format = useMoneyFormat()
+  const { whole: money, format } = useReportMoney(report.data?.currencyId)
   const months = report.data ? cashFlow(report.data) : []
   const income = sum(months.map((m) => m.income))
   const saved = sum(months.map((m) => m.saved))
@@ -150,7 +143,7 @@ function NetWorthCard({ budgetId, year, onChoose }: { budgetId: Id | null; year:
   const report = useNetWorthReport({ budgetId, from: `${year - 1}-12-01` })
   // offline with nothing cached for this scope: never the previous scope's figures
   const unavailable = useUnavailableOffline(report)
-  const money = useMoney(report.data?.currencyId)
+  const { whole: money } = useReportMoney(report.data?.currencyId)
   const total = report.data ? netWorthSeries(report.data, (a) => ({ id: a.id, name: a.name })).total : []
   const insight = netWorthInsight(total)
   const noteKey = NETWORTH_NOTE[insight.key]

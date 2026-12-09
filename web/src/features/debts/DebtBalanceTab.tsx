@@ -229,7 +229,7 @@ export function DebtBalanceTab({ details, amount, lang, readOnly = false }: { de
       </div>
 
       {isNoFixed(item.schedule) ? null : (
-        <RateChangesCard details={details} amount={amount} symbol={currency?.symbol ?? ''} currency={currency} lang={lang} readOnly={readOnly} />
+        <RateChangesCard details={details} amount={amount} currency={currency} lang={lang} readOnly={readOnly} />
       )}
 
       <ConfirmDialog

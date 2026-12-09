@@ -1,7 +1,9 @@
-import { renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { server } from '@/test/msw'
+import { queryKeys } from '@/app/queryKeys'
+import { EN_US_RECIPE } from '@/lib/numberFormat/recipe'
 import {
   coreHandlers, fixtureAccounts, fixtureCategories, fixtureDeRecipe, fixtureLabels, fixtureOwner, fixturePayees, fixtureTags, fixtureUser, fixtureUsd,
   userWithRecipe,
@@ -260,6 +262,22 @@ describe('amounts in a decimal-comma format', () => {
     const { result } = renderHook(() => useGlobalSearch(query, ALL), { wrapper })
     await waitFor(() => expect(result.current.transactionCount).toBeGreaterThan(0))
     expect(txIds(result)).toEqual(expected)
+  })
+
+  it('a change of number format re-keys the amounts', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
+    const { result, rerender } = renderHook(({ query }) => useGlobalSearch(query, ALL), {
+      wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+      initialProps: { query: '1.250,00' },
+    })
+    await waitFor(() => expect(txIds(result)).toEqual(['t-big']))
+    rerender({ query: '1,250.00' })
+    expect(txIds(result)).toEqual([])
+
+    act(() => client.setQueryData(queryKeys.user, userWithRecipe(EN_US_RECIPE)))
+    await waitFor(() => expect(txIds(result)).toEqual(['t-big']))
+    rerender({ query: '1.250,00' })
+    expect(txIds(result)).toEqual([])
   })
 })
 

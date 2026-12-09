@@ -17,7 +17,7 @@ import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
 
 const raisedField = 'bg-background'
 
-function RateForm({ details, symbol, amountEchoOf, rate: initialRate, payment: initialPayment, onClose }: { details: DebtDetailsDto; symbol: string; amountEchoOf: (raw: string) => string | null; rate: string; payment: string; onClose: () => void }) {
+function RateForm({ details, currency, amountEchoOf, rate: initialRate, payment: initialPayment, onClose }: { details: DebtDetailsDto; currency: Parameters<typeof amountEcho>[1]; amountEchoOf: (raw: string) => string | null; rate: string; payment: string; onClose: () => void }) {
   const { t } = useTranslation()
   const recipe = useNumberRecipe()
   const formId = useId()
@@ -89,7 +89,8 @@ function RateForm({ details, symbol, amountEchoOf, rate: initialRate, payment: i
             id={`${formId}-payment`}
             label={t('debts.rates.form.payment')}
             value={payment}
-            symbol={symbol}
+            symbol={currency?.symbol ?? ''}
+            code={currency?.code}
             error={errors.payment}
             cardClassName={raisedField}
             echo={amountEchoOf(payment)}
@@ -123,7 +124,7 @@ function RateForm({ details, symbol, amountEchoOf, rate: initialRate, payment: i
  * the loan's own terms (the implied rate and the origin's payment) and cannot
  * be deleted; every stored row can. `readOnly` keeps the table only.
  */
-export function RateChangesCard({ details, amount, symbol, currency, lang, readOnly }: { details: DebtDetailsDto; amount: (value: string) => string; symbol: string; currency: Parameters<typeof amountEcho>[1]; lang: string; readOnly: boolean }) {
+export function RateChangesCard({ details, amount, currency, lang, readOnly }: { details: DebtDetailsDto; amount: (value: string) => string; currency: Parameters<typeof amountEcho>[1]; lang: string; readOnly: boolean }) {
   const { t } = useTranslation()
   const money = useMoneyFormat()
   const online = useOnline()
@@ -205,7 +206,7 @@ export function RateChangesCard({ details, amount, symbol, currency, lang, readO
         </table>
         {readOnly ? null : formOpen ? (
           <section aria-label={t('debts.rates.add')} className="border-t border-border py-3">
-            <RateForm key={prefillRate + '|' + prefillPayment} details={details} symbol={symbol} amountEchoOf={(raw) => amountEcho(raw, currency, money)} rate={prefillRate} payment={prefillPayment} onClose={() => setFormOpen(false)} />
+            <RateForm key={prefillRate + '|' + prefillPayment} details={details} currency={currency} amountEchoOf={(raw) => amountEcho(raw, currency, money)} rate={prefillRate} payment={prefillPayment} onClose={() => setFormOpen(false)} />
           </section>
         ) : (
           <div className="border-t border-border py-1.5">

@@ -8,7 +8,6 @@ import {
   netWorthInsight,
   netWorthSeries,
   rollUp,
-  spendingInsight,
   topGroups,
 } from './reportMath'
 import {
@@ -371,21 +370,10 @@ describe('netWorthGroupOf', () => {
 })
 
 describe('insights', () => {
-  it('spending names the top group and its share', () => {
-    const r = spendingInsight([row('a', ['30']), row('b', ['70'])])
-    expect(r).toEqual({ key: 'reports.insight.spending_top', params: { id: 'b', name: 'B', amount: '70', share: '70' } })
-  })
-  it('spending with nothing spent is the empty insight', () => {
-    expect(spendingInsight([]).key).toBe('reports.insight.empty')
-  })
   it('net worth reports the change over the window', () => {
     expect(netWorthInsight(['100', '150'])).toEqual({ key: 'reports.insight.networth_up', params: { amount: '50' } })
     expect(netWorthInsight(['100', '70'])).toEqual({ key: 'reports.insight.networth_down', params: { amount: '30' } })
     expect(netWorthInsight(['100', '100']).key).toBe('reports.insight.networth_flat')
     expect(netWorthInsight(['100']).key).toBe('reports.insight.empty')
   })
-})
-
-it('spendingInsight names the top row by id', () => {
-  expect(spendingInsight([row('a', ['30']), row('b', ['70'])]).params.id).toBe('b')
 })

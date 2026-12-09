@@ -39,7 +39,7 @@ function SummaryText({ text, lines }: { text: string | null; lines: boolean }) {
   )
 }
 
-/** "3,000.00 $ left · return by Dec 2027" for a loan with no fixed payments, from the debt list */
+/** "<amount> left · return by Dec 2027" for a loan with no fixed payments, from the debt list */
 function NoFixedText({ debt, fallback, lines }: { debt: ElementDebtDto; fallback: string | null; lines: boolean }) {
   const { t, i18n } = useTranslation()
   const money = useMoneyFormat()
