@@ -43,7 +43,8 @@ Everything else in this document is the designer's call unless marked otherwise.
   account mapping, sync, history, disconnect).
 - Several bridges work side by side, with and without SimpleFIN.
 - A bridge provider talks only to its configured address.
-- With the setting empty (the default, and the cloud) nothing changes: no route, no UI.
+- With the setting empty (the default, and the cloud) nothing a user can see or do changes:
+  the one new read answers an empty list and no bridge row appears.
 
 ## Non-goals
 
@@ -103,28 +104,47 @@ Dmitry proposed and picked 1.
 
 `ECONUMO_IMPORT_BRIDGES`, empty by default. Comma-separated `Name=URL` entries.
 
+- Entries are split on `,`, name and URL on the first `=`; spaces around either are
+  trimmed. An empty entry (a doubled or trailing comma) fails boot.
 - **Name**: 1-32 characters, ASCII letters, digits, spaces and dashes, starting with a
   letter or digit. Shown to users as written.
-- **Id**: the name lowercased with spaces turned into dashes. Ids are unique.
-- **URL**: an origin. Scheme `http` or `https`, a host, an optional port; no user, password,
-  path (other than `/`), query or fragment. Two entries may not share an origin.
-- At most 20 entries.
+- **Id**: the name lowercased with spaces turned into dashes, so it matches
+  `[a-z0-9][a-z0-9-]{0,31}`. Ids are unique. Request validation uses the same grammar.
+- **URL**: an origin. Scheme `http` or `https`; a host that is a DNS name or an IP literal
+  (no trailing dot, no IPv6 zone); an optional port 1-65535; no user, password, query or
+  fragment, and no path other than `/`. Two entries may not share an origin.
+- **Origin** means the triple (scheme, lowercased host, effective port), where a missing
+  port is 80 for `http` and 443 for `https` and IP literals compare by value. This one
+  comparison serves the setting's uniqueness check and every check under Bridge client.
+- At most 10 entries.
 - Any violation fails boot with a message naming the entry's position, never its URL.
 - Documented in `docs/full.env.example`. Not changed by desktop mode.
 
 The provider string stored in `import_sources.provider` and `import_runs.provider` is
 `bridge:<id>` (both columns are TEXT). Renaming a bridge therefore makes a new provider: the
-old connection is hidden and the user connects again. The guide says to keep names stable.
+old connection is hidden and the user connects again. Putting the old name back brings the
+old connection back with its mappings and history. A name therefore stands for one feed:
+the guide tells operators to keep names stable and to pick a new name when an entry is
+pointed at a different bank, because a reconnect under the same name keeps the mappings and
+the already-seen ledger. A hidden connection has no cleanup screen in this change.
 
 ### Enabled providers
 
-One positive registry replaces the denylist: a provider is enabled when it is registered as
-enabled at wiring time (`apple-wallet`, `simplefin`, each `bridge:<id>`). `CreateSource`,
-`enabledSources`, `ClaimSetupToken`, `pullSource` (list and sync) and the ingest check all
-ask it. A source whose provider is not enabled is hidden from `get-source-list` and refused
-by claim, list, sync and by the queue replay in `LinkAccount`, with the existing
-`import.provider_unsupported` error; its data stays. A disabled SimpleFIN's client and parser
-are not registered at all.
+One positive registry replaces the denylist: a provider is enabled when wiring registered
+it as enabled. Wiring (`internal/server/services.go`) derives the set from config, also when
+`Seams.ImportProviders` supplies test clients:
+
+- `apple-wallet`: unless `AppleWalletDisabled` (desktop mode). Parser and push route only.
+- `simplefin`: unless `SimpleFINDisabled`. Client and parser are registered only then.
+- each `bridge:<id>`: client and the same parser.
+
+Every caller of today's `disabled` map moves to it: `CreateSource`, `enabledSources` (source
+list and queue list), `requireEnabled` (`RetryEvent`, `ReimportLink`, `ImportQueuedEvent`),
+plus `ClaimSetupToken`, `pullSource` (list and sync) and `LinkAccount`, which checks before
+it changes a mapping or replays the queue. A source whose provider is not enabled is hidden
+from the lists and refused by those operations with the existing
+`import.provider_unsupported` error; its data stays. Apple Wallet ingest keeps its own
+route-level switch.
 
 `model.CreateImportSourceRequest.Validate` accepts any provider of the shape `bridge:<id>`
 and applies the pull rules (`v1:` prefix, length cap) to it; whether that bridge exists is
@@ -133,12 +153,15 @@ the service's check.
 ### Routes
 
 - The five pull routes are mounted when SimpleFIN or at least one bridge is enabled.
-- `claim-setup-token` takes an optional `provider`; absent means `simplefin`, which is
-  refused when SimpleFIN is off.
-- New `GET /api/v1/import/get-bridge-list`, always mounted, authenticated: the configured
-  bridges as `[{ "provider": "bridge:monobank", "name": "Monobank" }]` in the setting's
-  order, `[]` when none. The address is not returned. It is not a `read`-scope path.
-- Nothing else changes: readonly callers get 402 on the POSTs as today, `ingest` tokens 401.
+- `claim-setup-token` takes an optional `provider`; absent or empty means `simplefin`,
+  which is refused when SimpleFIN is off.
+- New `GET /api/v1/import/get-bridge-list`, always mounted: the normal envelope with
+  `data.items` = `[{ "provider": "bridge:monobank", "name": "Monobank" }]` in the setting's
+  order, `[]` when none. The address is never returned. Access: a `full`-scope token gets
+  200 whether the account is full or `readonly`; no token, `read`, `ingest` and `mcp` tokens
+  get the frozen 401.
+- Nothing else changes: a `readonly` account gets 402 on the mounted pull POSTs (account
+  listing included) as today, `ingest` tokens 401 outside wallet ingest.
 
 ### Bridge client
 
@@ -146,14 +169,21 @@ Each bridge gets its own `simplefin.Client`, built with a new option carrying it
 
 - **Scheme**: the bridge's own (`http` allowed when configured so).
 - **Origin check before any request**: the claim URL decoded from the setup token, the access
-  URL the claim returns, and the access URL of every list and sync must have the configured
-  scheme, host (case-insensitive) and effective port. The claim URL must carry no user,
-  password or fragment. A mismatch is `import.setup_token_rejected` on claim and
-  `import.access_url_invalid` otherwise, and no request is sent.
-- **Transport**: its own, with no environment proxy; the dialer connects only to the
-  configured `host:port` and applies no public-address check (the operator chose the
-  address). TLS verification is the default for `https`. Redirects are refused, including on
-  an injected client.
+  URL the claim returns, and the access URL of every list and sync must be on the bridge's
+  origin (as defined under Setting). The claim URL must carry no user, password or fragment;
+  an access URL must carry no query or fragment.
+  - A setup token or request access URL off-origin: `import.setup_token_rejected` (claim) or
+    `import.access_url_invalid` (list, sync), and **no request is sent**.
+  - A claim that answers an off-origin access URL: one POST went to the bridge, nothing goes
+    to the returned host, and the error is `import.provider_unavailable` (as for any
+    unusable claim answer today).
+- **Transport**: always the client's own, also when a test injects an `http.Client` (only
+  its `RoundTripper` is used, wrapped by the checks): no environment proxy; requests go to
+  the configured host and port by name, so DNS, the `Host` header and the TLS server name
+  are the operator's; no public-address check (the operator chose the address); default TLS
+  verification for `https`; redirects refused.
+- The setup token picks the POST path, so the whole origin must belong to the bridge; the
+  guide says so.
 
 The SimpleFIN client keeps today's behaviour, plus refusing redirects on an injected client.
 
@@ -164,29 +194,47 @@ https, any public host, or private ones with `ECONUMO_IMPORT_ALLOW_PRIVATE_HOSTS
 its configured origin). Claim, fetch, error mapping and parsing have no per-provider branch.
 Wiring registers the instances in one loop over a list of pull providers, SimpleFIN first.
 
-### Source creation and the passphrase key
+### Source writes and the passphrase key
 
-- `CreateSource` takes the user row lock before its read, so two concurrent connects cannot
-  insert two sources for one provider. (If the imports feature has no port for that lock
-  yet, the builder adds one, wired in `internal/server`.)
-- A user now can hold several encrypted credentials under one key, so replacing the key
-  (the "forgot passphrase" path) must not strand the others:
-  - the connect form claims the setup token first and replaces the key only after the claim
-    succeeded;
-  - `set-credential-key`, when it replaces an existing key, clears `credential_ciphertext` of
-    the user's other pull sources in the same transaction. Those sources then read as "not
-    connected" and ask for a new setup token; their mappings and history stay. The dialog
-    that confirms the replacement says so.
+One passphrase-wrapped key per user covers SimpleFIN and every bridge (Dmitry's rule):
+whoever has a key is only ever asked to unlock it, and one unlock per device serves all.
+The server-side key API does not change. What changes is that a user can now hold several
+credentials under that key, so losing or replacing it must never destroy anything silently:
+
+- **Nothing is cleared on a key replacement.** A credential encrypted under an older key
+  simply cannot be decrypted; the page of such a source already shows the reconnect form in
+  that case, and that stays the one recovery path. Sync-all skips such sources.
+- **The "forgot passphrase" dialog** says that every bank connection will ask for a new
+  setup token, and lists them.
+- **Order in the connect form**: claim the setup token first; only after a successful claim
+  replace the key (when the user chose to), then save the source. A claimed access URL is
+  kept in the form's memory so a failed save can be retried without another token.
+- **A failed key read is not "no key".** `useImportKey` reports an error state when the key
+  request failed and nothing is cached; the forms offer retry, never "create a passphrase".
+- **`CreateSource` takes the user row lock** before its first read, in its transaction, so
+  two concurrent connects cannot insert two sources for one provider. The imports feature
+  declares the small lock port; `internal/server` wires the user feature's existing
+  implementation. Sources doubled before this change (none known) keep today's behaviour:
+  the oldest is the one reconnect updates.
+- **Sync no longer rewrites the credential.** The update that closes a sync writes
+  `last_synced_at` (and status) only, on both engines, so a sync finishing during a
+  reconnect cannot put the old ciphertext back.
 
 ### SPA
 
 - Types: `ImportProvider` admits `bridge:${string}`; helpers `isPullProvider` (anything but
   `apple-wallet`) and `isBridgeProvider`.
-- `useBridges()` reads `get-bridge-list` (query key `importBridges`).
+- `useBridges()` reads `get-bridge-list`. Its query key includes the API base address, so
+  a list from one server is never shown for another; a server without the route (an older
+  version) counts as having no bridges.
 - **Settings**: one row per bridge under SimpleFIN's, titled with the bridge name.
 - **Routes** `/settings/bridges/:bridge`, `/settings/bridges/:bridge/history` and
-  `/settings/bridges/:bridge/history/:id`, mounted always; an unknown `:bridge` goes back to
-  Settings. `scrubbedPage` templates the segment to `:bridge`.
+  `/settings/bridges/:bridge/history/:id`, mounted always. `:bridge` is the id without the
+  `bridge:` prefix. While the bridge list loads the page shows its loading state; offline
+  with nothing cached, the offline notice; an id absent from a successfully loaded list
+  goes back to Settings.
+- **A run opens under its own provider.** The run page compares the run's provider with the
+  route's; a mismatch redirects to the run's own page (SimpleFIN's existing URLs included).
 - **One set of screens.** The SimpleFIN page, connect form, unlock form, history page and
   run page become provider-neutral components (renamed accordingly) driven by a small
   descriptor: provider, display name, route base, and optional extras. SimpleFIN is one
@@ -205,18 +253,33 @@ Wiring registers the instances in one loop over a list of pull providers, Simple
 - The credential-holding page is keyed by provider so nothing carries over when moving
   between two providers. The secure-context rule and the offline behaviour are unchanged.
 - **Everything that today tests `provider === 'simplefin'`** treats every pull provider
-  alike: the sidebar sync and the Data page (which sync all pull sources), Inbox sync
-  problems and their link (to the source's own page), `MapAccountDialog` wording, the locked
-  Data page's target, run breadcrumbs.
-- **Analytics**: the `provider` property is `bridge` for every bridge. No new event: the
-  actions are the existing connect, disconnect, map and sync.
+  alike: Inbox sync problems and their link (to the source's own page), `MapAccountDialog`
+  and Inbox queue wording, the locked Data page's target (the first eligible source's page),
+  run breadcrumbs.
+- **Sync all** (sidebar and Data page) is offered when any pull provider is enabled, not
+  only SimpleFIN, and covers every source with a credential this device can decrypt. The
+  ten-minute sidebar rule is kept per source. Sources are taken oldest `lastSyncedAt` first;
+  when the server answers 429 the pass stops quietly and the rest go first next time (the
+  default allowance is 10 syncs per 15 minutes, and SimpleFIN plus 10 bridges is 11).
+- **Analytics**: the `provider` property is `bridge` for every bridge on connect,
+  disconnect, map and remap. Page views of bridge routes pass the templated path
+  (`settings/bridges/:bridge/...`) both as `$path` and as the pathname argument handed to
+  the SDK. No new event: the actions are the existing ones.
 
 ### Docs
 
-- `docs/import-bridges.md`: for operators (the setting, Docker Compose sidecar example, that
-  `http://` sends the setup token and bridge password in clear text over that network) and
-  for bridge authors (the two endpoints, the JSON Econumo reads, stable ids, one setup token
-  and one bank feed per user, single-use tokens, single-user bridges).
+- `docs/import-bridges.md`.
+  - For operators: the setting; a Docker Compose sidecar example; that `http://` sends the
+    setup token and the bridge password in clear text over that network; that the origin
+    must be dedicated to the bridge; names stand for one feed; disconnecting in Econumo
+    deletes the connection's mappings and import history there and does not revoke anything
+    at the bridge or the bank; two feeds mapped to one Econumo account are matched against
+    each other like any two import sources.
+  - For bridge authors: the two endpoints and the JSON Econumo reads; setup tokens are
+    single-use and expire; one setup token and one bank feed per person, handed out by the
+    operator; revocation; account ids unique after trimming and case folding; transaction
+    ids stable; rows inside the requested dates; responses under 16 MiB; no secrets in
+    responses or error texts; single-user bridges.
 - `docs/full.env.example`, `docs/regression-test-plan.md` (a "Imports — Bridges" section, 📱
   markers), `CLAUDE.md` (Configuration and Transaction import), Swagger.
 
@@ -251,18 +314,26 @@ fork. It is both the reference for the protocol and the template to copy.
 ## Tests
 
 - Config: valid lists, every rejected shape, the error never containing the URL.
-- Client: origin mismatch on claim URL, claim response and access URL sends zero requests;
-  redirects refused; `http` and a private address work for the configured origin only.
+- Client: the origin table (case, default and explicit ports, IPv4 and bracketed IPv6
+  literals, rejected trailing dot and zone); an off-origin setup token or access URL sends
+  zero requests; an off-origin claim answer means one POST and nothing to the other host;
+  redirects refused, also with an injected client; `http` and a private address work for
+  the configured origin only; no environment proxy.
 - `server.BuildAPI` wiring for four setups: neither, SimpleFIN only, bridges only, both.
   With bridges only, an omitted `provider` and a pre-existing SimpleFIN source are refused.
-- A removed bridge's source: hidden, claim/list/sync/replay refused, data kept.
-- Two users on one bridge; one user on two bridges, including the key replacement clearing
-  the other credential.
-- Concurrent `create-source` on PostgreSQL leaves one row.
+- A removed bridge's source: hidden, claim/list/sync/retry/reimport/link refused, data
+  kept; back when the name returns. Desktop mode with a bridge and an old wallet source.
+- `get-bridge-list` access matrix; `readonly` 402 on the pull POSTs.
+- Two users on one bridge; one user on two bridges.
+- Concurrent `create-source` on PostgreSQL leaves one row; a sync closing during a
+  reconnect keeps the new credential.
 - apiparity: scenarios for `get-bridge-list` and a bridge connect and sync; goldens
   regenerated and inspected. SimpleFIN's existing scenarios unchanged.
-- SPA: settings rows, both bridges' pages, switching between them, Inbox sync problem link,
-  sidebar sync covering bridges, analytics property and scrubbed path, all 11 catalogues.
+- SPA: settings rows, both bridges' pages, switching between them; one unlock serving
+  SimpleFIN and two bridges; a source under an old key shows reconnect and is skipped by
+  sync-all; failed key read offers retry; claimed URL survives a failed save; run opened
+  under the wrong provider redirects; unknown bridge id; Inbox sync problem link; sync-all
+  order and the 429 stop; analytics property and both path arguments; all 11 catalogues.
 
 ## Left to the builder
 
