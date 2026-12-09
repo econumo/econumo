@@ -115,26 +115,20 @@ describe('leftText', () => {
 })
 
 describe('headerCreditText', () => {
-  it('words the header line', () => {
+  it('words the header line without the symbol, naming the limit only once it is passed', () => {
     const o = { balance: '-300' }
-    expect(plain(headerCreditText(money, credit(o), account(o), t))).toBe('700.00 $ left of 1,000.00 $')
+    expect(plain(headerCreditText(money, credit(o), account(o), t))).toBe('700.00 left')
     const over = { balance: '-1050' }
-    expect(plain(headerCreditText(money, credit(over), account(over), t))).toBe('50.00 $ over the 1,000.00 $ limit')
+    expect(plain(headerCreditText(money, credit(over), account(over), t))).toBe('50.00 over the 1,000.00 limit')
     const chk = { kind: 'checking', negativeLimit: '500', balance: '-600' }
-    expect(plain(headerCreditText(money, credit(chk), account(chk), t))).toBe('100.00 $ over the 500.00 $ overdraft')
+    expect(plain(headerCreditText(money, credit(chk), account(chk), t))).toBe('100.00 over the 500.00 overdraft')
     const idle = { kind: 'checking', negativeLimit: '500', balance: '2340.5' }
-    expect(plain(headerCreditText(money, credit(idle), account(idle), t))).toBe('Overdraft 500.00 $')
+    expect(plain(headerCreditText(money, credit(idle), account(idle), t))).toBe('Overdraft 500.00')
   })
 
   it('keeps every digit, like the header balance', () => {
     const o = { negativeLimit: '2000000.5', balance: '-765432.123' }
-    expect(plain(headerCreditText(money, credit(o), account(o), t))).toBe('1,234,568.377 $ left of 2,000,000.50 $')
-  })
-
-  it('never puts a plain space between an amount and its symbol', () => {
-    const text = headerCreditText(money, credit({ balance: '-300' }), account({ balance: '-300' }), t)
-    expect(text).not.toMatch(/ \$/)
-    expect(text.match(/\d\u00a0\$/g)).toHaveLength(2)
+    expect(plain(headerCreditText(money, credit(o), account(o), t))).toBe('1,234,568.377 left')
   })
 })
 

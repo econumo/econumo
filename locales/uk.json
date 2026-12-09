@@ -292,7 +292,6 @@
     "credit": {
       "left": "залишилось {amount}",
       "over_limit": "{amount} понад ліміт",
-      "left_of": "залишилось {amount} з {limit}",
       "over_the_limit": "{amount} понад ліміт {limit}",
       "over_the_overdraft": "{amount} понад овердрафт {limit}",
       "overdraft": "Овердрафт {amount}",

@@ -40,9 +40,9 @@ export function hasLeftLine(credit: AccountCredit | null): boolean {
 /** native: the currency's own digits, like the balance beside it; exact: every stored digit, like the header balance */
 type Precision = 'native' | 'exact'
 
-function exactMoney(money: MoneyFormatter, value: string, currency: CurrencyDto, precision: Precision): string {
+function exactMoney(money: MoneyFormatter, value: string, currency: CurrencyDto, precision: Precision, label = true): string {
   const native = precision === 'native' && (isZero(round(value, NOISE_DIGITS)) || !isZero(round(value, currency.fractionDigits)))
-  return money.exact(value, currency, { extraDigits: !native })
+  return money.exact(value, currency, { extraDigits: !native, label })
 }
 
 /** the amount in whole units when it is at least 1 either way; null for smaller ones, which keep their exact digits */
@@ -75,12 +75,14 @@ export function leftText(money: MoneyFormatter, credit: AccountCredit, account: 
   return credit.over ? t('accounts.credit.over_limit', { amount: text }) : t('accounts.credit.left', { amount: text })
 }
 
+/** the balance right above names the currency, so these amounts go without it; the limit is
+ *  named only once it is passed, keeping the header to one number the eye reads first */
 export function headerCreditText(money: MoneyFormatter, credit: AccountCredit, account: AccountDto, t: TFunction): string {
-  const exact = (value: string) => exactMoney(money, value, account.currency, 'exact')
+  const exact = (value: string) => exactMoney(money, value, account.currency, 'exact', false)
   const limit = exact(credit.limit)
   if (credit.kind === 'checking' && !credit.inUse) return t('accounts.credit.overdraft', { amount: limit })
   const amount = exact(credit.over ? abs(credit.available) : credit.available)
-  if (!credit.over) return t('accounts.credit.left_of', { amount, limit })
+  if (!credit.over) return t('accounts.credit.left', { amount })
   return credit.kind === 'checking'
     ? t('accounts.credit.over_the_overdraft', { amount, limit })
     : t('accounts.credit.over_the_limit', { amount, limit })

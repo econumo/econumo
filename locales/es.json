@@ -292,7 +292,6 @@
     "credit": {
       "left": "{amount} disponibles",
       "over_limit": "{amount} por encima del límite",
-      "left_of": "{amount} disponibles de {limit}",
       "over_the_limit": "{amount} por encima del límite de {limit}",
       "over_the_overdraft": "{amount} por encima del descubierto de {limit}",
       "overdraft": "Descubierto {amount}",

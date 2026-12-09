@@ -727,15 +727,20 @@ navigation (single-pane vs sidebar).
       shown. On the selected (magenta) row both parts stay legible in white. The row's
       hover tooltip includes the left text. An account without a limit shows only the
       balance.
-- [ ] 📱 Account header: under the name a line shows the type (none for Not set). Desktop,
-      a card with a limit reads "−$300.00 · $700.00 left of $1,000.00" on the balance
-      line; over the limit "−$1,050.00 · $50.00 over the $1,000.00 limit" (checking:
-      "over the $500.00 overdraft"); a checking account in the black reads
-      "$2,340.50 · Overdraft $500.00". On a phone the same text sits on its own line
-      under the balance without the dot, and the avatars of a shared account stay beside
-      the balance; on a narrow phone the line wraps between words, never leaving the
-      currency symbol alone on a line. A card without a limit and every other account show
-      the type only. No bar is drawn in the header.
+- [ ] 📱 Account header: the balance is the large number under the name ("−$300.00"),
+      in the regular text colour. Under it one muted line joins the type and the credit
+      text with a dot, with no currency symbol: a card with a limit reads
+      "Credit card · 700.00 left" (the limit is not shown); over the limit
+      "Credit card · 50.00 over the 1,000.00 limit" (checking: "Checking · 100.00 over
+      the 500.00 overdraft"); a checking account in the black reads
+      "Checking · Overdraft 500.00". The avatars of a shared account stay beside the
+      balance. A card without a limit shows only the type; a Not set account shows no
+      line. On a narrow phone the line wraps between words. No bar is drawn in the header.
+- [ ] 📱 Account page rows show the signed amount without the currency symbol
+      ("−1,469.27", "+453.13"), for a currency written before the number (English
+      (Canada)) and after it (Deutsch) alike; the header names the currency once. Global
+      search, Inbox, recurring settings and report transaction lists keep the symbol on
+      every row.
 - [ ] 📱 Settings → Accounts: the second line of a row reads
       "−$300.00 · Credit card · limit $1,000.00" for a card with a limit,
       "$50.00 · Checking · overdraft $500.00" for checking, "limit $0.00" for a card with

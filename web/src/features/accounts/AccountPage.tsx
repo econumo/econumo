@@ -187,7 +187,8 @@ export function AccountPage() {
   const credit = accountCredit(account)
   const creditText = credit ? headerCreditText(money, credit, account, t) : null
   const kindText = kindLabel(account, t)
-  const kindLine = kindText ? <p className="text-xs text-muted-foreground">{kindText}</p> : null
+  // one muted line under the balance, so the balance is the number the eye finds first
+  const detail = [kindText, creditText].filter(Boolean).join(' · ')
 
   const sharedAvatars =
     account.sharedAccess.length > 0 ? (
@@ -217,14 +218,17 @@ export function AccountPage() {
                 <h1 className="truncate text-lg uppercase" title={account.name}>
                   {account.name}
                 </h1>
-                {kindLine}
                 <span className="flex items-center gap-2">
-                  <p className="text-sm text-muted-foreground" data-testid="account-balance">
+                  <p className="text-xl tabular-nums" data-testid="account-balance">
                     {money.exact(account.balance, account.currency, { extraDigits: true })}
                   </p>
                   {sharedAvatars}
                 </span>
-                {creditText ? <p className="text-xs text-muted-foreground/70 tabular-nums">{creditText}</p> : null}
+                {detail ? (
+                  <p className="text-xs text-muted-foreground tabular-nums" data-testid="account-detail">
+                    {detail}
+                  </p>
+                ) : null}
               </div>
               {canUpdateSettings ? (
                 <Button
@@ -263,13 +267,16 @@ export function AccountPage() {
               </span>
               {sharedAvatars}
             </div>
-            {kindLine}
             <div className="flex items-end justify-between gap-3">
-              <div className="flex flex-wrap items-baseline gap-x-1.5">
-                <p className="text-[15px] font-medium" data-testid="account-balance">
+              <div className="flex flex-col">
+                <p className="text-2xl tabular-nums" data-testid="account-balance">
                   {money.exact(account.balance, account.currency, { extraDigits: true })}
                 </p>
-                {creditText ? <span className="text-[13px] text-muted-foreground/70 tabular-nums">· {creditText}</span> : null}
+                {detail ? (
+                  <p className="text-[13px] text-muted-foreground tabular-nums" data-testid="account-detail">
+                    {detail}
+                  </p>
+                ) : null}
               </div>
               {canUpdateSettings ? (
                 // the budget page's Configure button, minus the dropdown
@@ -318,7 +325,7 @@ export function AccountPage() {
         accountId={account.id}
         entries={entries}
         onDrop={dropTransaction}
-        renderOverlay={(tx) => <TransactionRow transaction={tx} pageAccount={account} />}
+        renderOverlay={(tx) => <TransactionRow transaction={tx} pageAccount={account} omitCurrency />}
       >
       <TransactionHistory
         key={`${account.id}:${search}`}
@@ -391,6 +398,7 @@ export function AccountPage() {
                 <TransactionRow
                   transaction={entry.transaction}
                   pageAccount={account}
+                  omitCurrency
                   titleNote={scheduleNote(entry.transaction)}
                   /* the dimming says "not real yet" at a glance; this says why.
                      Red when due — those rows sit interleaved among past days
