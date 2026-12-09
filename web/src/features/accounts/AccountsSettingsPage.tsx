@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { DndContext, DragOverlay, KeyboardSensor, MeasuringStrategy, PointerSensor, closestCenter, useSensor, useSensors, useDroppable } from '@dnd-kit/core'
 import type { DragEndEvent, DragOverEvent, DragStartEvent } from '@dnd-kit/core'
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
@@ -55,6 +55,7 @@ function AccountRow({ account, onPreview }: { account: AccountDto; onPreview: ()
   const online = useOnline()
   const [menuOpen, setMenuOpen] = useState(false)
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: account.id, disabled: !online })
+  const [type, ...amounts] = settingsParts(account, t)
   return (
     <li ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }} className={isDragging ? 'opacity-60' : undefined}>
       {/* the whole row is the click target: compact opens the preview sheet, desktop the context menu */}
@@ -80,13 +81,21 @@ function AccountRow({ account, onPreview }: { account: AccountDto; onPreview: ()
           <span className="truncate text-sm leading-tight" title={account.name}>
             {account.name}
           </span>
-          <span className="flex min-w-0 items-baseline gap-x-1 text-[13px] leading-tight text-muted-foreground">
-            <span className="whitespace-nowrap">{moneyFormat(account.balance, account.currency)}</span>
-            {settingsParts(account, t).map((part, index) => (
-              <Fragment key={index}>
+          <span className="flex min-w-0 flex-wrap items-baseline gap-x-1 text-[13px] leading-tight text-muted-foreground">
+            <span className="flex min-w-0 max-w-full items-baseline gap-x-1">
+              <span className="whitespace-nowrap">{moneyFormat(account.balance, account.currency)}</span>
+              {type ? (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="min-w-0 truncate">{type}</span>
+                </>
+              ) : null}
+            </span>
+            {amounts.map((part, index) => (
+              <span key={index} className="inline-flex gap-x-1 whitespace-nowrap">
                 <span aria-hidden="true">·</span>
-                <span className={index === 0 ? 'min-w-0 truncate' : 'whitespace-nowrap'}>{part}</span>
-              </Fragment>
+                {part}
+              </span>
             ))}
           </span>
         </span>

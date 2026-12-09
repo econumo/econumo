@@ -709,8 +709,13 @@ navigation (single-pane vs sidebar).
       used: grey below 90%, amber from 90%, red over the limit. A card without a limit
       shows no left line and no strip, only "Credit card" in the footer. A checking account
       with an overdraft shows the line and the strip only while its balance is below 0.
-      A very long balance and its left line step down to whole units together instead of
-      being cut off. No tile shows a warning icon.
+      A very long balance and its left line step down together, first to whole units, then
+      to short amounts ("-1.8M $" over "765.4K $ over limit", in the app's language),
+      instead of being cut off; a currency symbol never sits alone on a line. The left
+      amount has the same decimals as the balance (limit 2,000,000.00 $, balance
+      -765,432.12345678 reads "1,234,567.88 $ left"). A card exactly at its limit whose stored balance carries float noise
+      (-1000.00000001) reads "0.00 $ left" with a grey, not red, strip. No tile shows a
+      warning icon.
 - [ ] Desktop sidebar: a card with a limit reads "-300.00 $ · 700.00 $ left" with the left
       part in a lighter grey than the balance; over the limit "-1,050.00 $ · 50.00 $ over
       limit" in a slightly darker grey. On a narrow sidebar the part after the dot wraps
@@ -724,13 +729,17 @@ navigation (single-pane vs sidebar).
       "over the 500.00 $ overdraft"); a checking account in the black reads
       "2,340.50 $ · Overdraft 500.00 $". On a phone the same text sits on its own line
       under the balance without the dot, and the avatars of a shared account stay beside
-      the balance. A card without a limit and every other account show the type only. No
-      bar is drawn in the header.
+      the balance; on a narrow phone the line wraps between words, never leaving the
+      currency symbol alone on a line. A card without a limit and every other account show
+      the type only. No bar is drawn in the header.
 - [ ] 📱 Settings → Accounts: the second line of a row reads
       "-300.00 $ · Credit card · limit 1,000.00 $" for a card with a limit,
       "50.00 $ · Checking · overdraft 500.00 $" for checking, "limit 0.00 $" for a card with
       a limit of 0, only the type for a card without a limit or a savings account, and only
-      the balance for Not set. A long type name is cut with an ellipsis before the amounts.
+      the balance for Not set. The limit has the currency's decimals, like the balance. On a
+      320px phone a row too narrow for the whole line puts "· limit …" on its own line
+      instead of overflowing; a long type name is cut with an ellipsis only when the balance
+      and type alone do not fit.
 - [ ] 📱 Dark mode: the tile (left line, footer, strip colours), the sidebar line and the
       account header text are all legible, and the amber and red strips stand out from
       the tile background.
