@@ -5029,7 +5029,7 @@ and an MCP client — Claude Code (`claude mcp add --transport http econumo
 - [ ] 📱 Settings > Profile > Connected apps lists each approved app with its
       name, "Sends you back to <host>" (or "Runs on this computer" for a
       loopback client), "Connected <date>" and "Last used <when>".
-- [ ] 📱 An app that opens inside Econumo (12d) is ONE entry in Connected apps
+- [ ] 📱 An app that opens inside Econumo (12d, needs `ECONUMO_APPS=true`) is ONE entry in Connected apps
       however often it was opened: its name (with "Official" for an official
       app), "Opens inside Econumo", ONE "Connected <date>" / "Last used <when>"
       line (connected since its first connection, last used at its latest; no
@@ -5077,7 +5077,7 @@ phone signed in as the same user.
       then "Channels" with an Inbox toggle, the Push notifications row (when a key is set) and the
       Telegram row, each of those two with a status line and a chevron, then "Apps" (one row per
       app with its logo, name and a chevron, and "These apps may send you notifications. Open an
-      app to change that." under them) only when an approved app may notify (see 12f). No text names a channel
+      app to change that." under them) only when `ECONUMO_APPS=true` and an approved app may notify (see 12f). No text names a channel
       outside its own row. There is no look-ahead setting. The layout fits the phone without
       horizontal scrolling.
 - [ ] 📱 Tapping a time row (its label or value) opens the hour picker directly (no sheet in

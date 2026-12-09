@@ -206,3 +206,20 @@ func TestAppsOff_NotificationsHeldAndHidden(t *testing.T) {
 		t.Fatalf("back on: lock for notify: %v", err)
 	}
 }
+
+func TestAppsOff_DotHiddenThenBack(t *testing.T) {
+	n := newNotifyFixture(t)
+	p := &switchesPort{waiting: []model.AppNotificationPair{{ClientID: n.alerts, ApprovalID: *mustInstall(t, n.s, n.user, n.alerts).ApprovalID}}}
+	n.s.SetAppNotifications(p)
+	n.s.SetAppsEnabled(false)
+	if listed, _ := listDot(t, n, n.alerts); listed || p.waitingCalls != 0 {
+		t.Fatalf("listed %v, waiting read %d times", listed, p.waitingCalls)
+	}
+	if _, err := n.s.SetAppNotifySwitches(ctx, n.user, session, switches(n.alerts, true, true)); !hasCode(err, errs.CodeAuthServerAppNotFound) {
+		t.Fatalf("set-app-notifications: %v", err)
+	}
+	n.s.SetAppsEnabled(true)
+	if listed, dot := listDot(t, n, n.alerts); !listed || !dot {
+		t.Fatalf("back on: listed %v, dot %v", listed, dot)
+	}
+}
