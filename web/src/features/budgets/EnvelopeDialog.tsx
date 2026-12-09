@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -61,17 +61,29 @@ export function EnvelopeDialog({ open, envelope, budgetCurrencyId, side, serverE
   const [iconPicked, setIconPicked] = useState(false)
   useApplyIconSuggestion({ kind: 'envelope', name, enabled: open && isNew && !iconPicked && takenIcons !== null, exclude: takenIcons ?? undefined }, icon, setIcon, 'dialog')
 
+  // Read at open only: a later user write (the number format capture, say) must not re-seed the
+  // form; a user that arrives after the dialog opened only fills a still-empty currency.
+  const defaultCurrencyId = userCurrencyId(user)
+  const defaultCurrencyRef = useRef(defaultCurrencyId)
+  defaultCurrencyRef.current = defaultCurrencyId
+
   useEffect(() => {
     if (open) {
       setName(envelope?.name ?? '')
       setIcon(envelope?.icon || defaultEnvelopeIcon)
-      setCurrencyId(envelope?.currencyId ?? budgetCurrencyId ?? userCurrencyId(user))
+      setCurrencyId(envelope?.currencyId ?? budgetCurrencyId ?? defaultCurrencyRef.current)
       setSelected(new Set(envelope?.children.map((c) => c.id) ?? []))
       setIsArchived(envelope?.isArchived ?? 0)
       setError(null)
       setIconPicked(false)
     }
-  }, [open, envelope, budgetCurrencyId, user])
+  }, [open, envelope, budgetCurrencyId])
+
+  useEffect(() => {
+    if (open && defaultCurrencyId) {
+      setCurrencyId((current) => current ?? defaultCurrencyId)
+    }
+  }, [open, defaultCurrencyId])
 
   // a single dialog never mixes sides: the category picker offers only the
   // side it was opened for (non-archived, matching type)

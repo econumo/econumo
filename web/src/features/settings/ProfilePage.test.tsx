@@ -15,6 +15,9 @@ import { ThemeProvider } from '@/app/ThemeProvider'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { writeConfig } from '@/features/appLock/config'
 import { signIn, testConfig } from '@/features/appLock/testUtils'
+import type { CurrentUserDto } from '@/api/dto/user'
+import { beginUserWrite, writeUser } from '@/features/user/userCache'
+import { EN_US_RECIPE, recipeJson } from '@/lib/numberFormat/recipe'
 
 vi.mock('@/lib/metrics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/metrics')>()),
@@ -74,6 +77,26 @@ beforeEach(() => {
   server.use(...coreHandlers())
   mockViewport()
   resetNavTracking()
+})
+
+// a capture answer landing while the form is being edited: the user object changes, nothing else
+async function landCapture(queryClient: QueryClient) {
+  const user = queryClient.getQueryData<CurrentUserDto>(queryKeys.user)!
+  await act(async () => {
+    writeUser(queryClient, { ...user, options: [...user.options, { name: 'number_format', value: recipeJson(EN_US_RECIPE) }] }, { format: beginUserWrite() })
+    // the query observers notify on a timer
+    await new Promise((r) => setTimeout(r, 20))
+  })
+}
+
+it('a capture answer landing while the name is typed keeps the typed name', async () => {
+  const user = userEvent.setup()
+  const queryClient = renderPage()
+  const field = await screen.findByDisplayValue('Ada')
+  await user.clear(field)
+  await user.type(field, 'Grace')
+  await landCapture(queryClient)
+  expect(field).toHaveValue('Grace')
 })
 
 it('titles the page "Personal settings"', async () => {

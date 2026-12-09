@@ -131,6 +131,12 @@ export function AccountDialog() {
     'dialog',
   )
 
+  // Read at open only: a later user write (the number format capture, say) must not re-seed the
+  // form; a user that arrives after the dialog opened only fills a still-empty currency.
+  const defaultCurrencyId = userCurrencyId(user)
+  const defaultCurrencyRef = useRef(defaultCurrencyId)
+  defaultCurrencyRef.current = defaultCurrencyId
+
   useEffect(() => {
     if (!params) {
       return
@@ -145,7 +151,7 @@ export function AccountDialog() {
     } else {
       setName('')
       setBalance('')
-      setCurrencyId(userCurrencyId(user))
+      setCurrencyId(defaultCurrencyRef.current)
       setIcon(defaultAccountIcon)
       setKind('none')
       setLimit('')
@@ -157,7 +163,13 @@ export function AccountDialog() {
     setLevelEntry(null)
     resetErrors()
     // re-seed whenever the dialog opens with new params
-  }, [params, user])
+  }, [params])
+
+  useEffect(() => {
+    if (params && !params.account && defaultCurrencyId) {
+      setCurrencyId((current) => current ?? defaultCurrencyId)
+    }
+  }, [params, defaultCurrencyId])
 
   useEffect(() => {
     if (!focusInvalid.current) {

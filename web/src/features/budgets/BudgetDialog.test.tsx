@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { http, HttpResponse } from 'msw'
@@ -6,6 +6,10 @@ import { server } from '@/test/msw'
 import { coreHandlers, fixtureBudgets } from '@/test/fixtures'
 import { BudgetDialog } from './BudgetDialog'
 import { toggleInPicker } from './budgetFormTestUtils'
+import { queryKeys } from '@/app/queryKeys'
+import type { CurrentUserDto } from '@/api/dto/user'
+import { beginUserWrite, writeUser } from '@/features/user/userCache'
+import { EN_US_RECIPE, recipeJson } from '@/lib/numberFormat/recipe'
 
 function renderDialog(onSubmit = vi.fn()) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
@@ -14,8 +18,22 @@ function renderDialog(onSubmit = vi.fn()) {
       <BudgetDialog open onClose={vi.fn()} onSubmit={onSubmit} />
     </QueryClientProvider>,
   )
+  lastClient = queryClient
   return onSubmit
 }
+
+let lastClient: QueryClient
+
+// a capture answer landing while the form is being edited: the user object changes, nothing else
+async function landCapture(queryClient: QueryClient) {
+  const user = queryClient.getQueryData<CurrentUserDto>(queryKeys.user)!
+  await act(async () => {
+    writeUser(queryClient, { ...user, options: [...user.options, { name: 'number_format', value: recipeJson(EN_US_RECIPE) }] }, { format: beginUserWrite() })
+    // the query observers notify on a timer
+    await new Promise((r) => setTimeout(r, 20))
+  })
+}
+
 
 beforeEach(() => {
   localStorage.clear()
@@ -24,6 +42,15 @@ beforeEach(() => {
   window.matchMedia = vi.fn().mockImplementation((q: string) => ({
     matches: false, media: q, addEventListener: vi.fn(), removeEventListener: vi.fn(),
   }))
+})
+
+it('a capture answer landing while the name is typed keeps the typed name', async () => {
+  const user = userEvent.setup()
+  renderDialog()
+  await waitFor(() => expect(lastClient.getQueryData(queryKeys.user)).toBeDefined())
+  await user.type(screen.getByLabelText('Name'), 'Vacation')
+  await landCapture(lastClient)
+  expect(screen.getByLabelText('Name')).toHaveValue('Vacation')
 })
 
 it('sends savingsAccountIds as a subset of accountIds', async () => {

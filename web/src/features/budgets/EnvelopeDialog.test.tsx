@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { http, HttpResponse } from 'msw'
@@ -7,6 +7,10 @@ import * as metrics from '@/lib/metrics'
 import { server } from '@/test/msw'
 import { coreHandlers } from '@/test/fixtures'
 import { EnvelopeDialog } from './EnvelopeDialog'
+import { queryKeys } from '@/app/queryKeys'
+import type { CurrentUserDto } from '@/api/dto/user'
+import { beginUserWrite, writeUser } from '@/features/user/userCache'
+import { EN_US_RECIPE, recipeJson } from '@/lib/numberFormat/recipe'
 
 function renderDialog() {
   const onSubmit = vi.fn()
@@ -16,14 +20,34 @@ function renderDialog() {
       <EnvelopeDialog open budgetCurrencyId="cur-usd" side="expense" onClose={() => {}} onSubmit={onSubmit} />
     </QueryClientProvider>,
   )
-  return { onSubmit }
+  return { onSubmit, queryClient }
 }
+
+// a capture answer landing while the form is being edited: the user object changes, nothing else
+async function landCapture(queryClient: QueryClient) {
+  const user = queryClient.getQueryData<CurrentUserDto>(queryKeys.user)!
+  await act(async () => {
+    writeUser(queryClient, { ...user, options: [...user.options, { name: 'number_format', value: recipeJson(EN_US_RECIPE) }] }, { format: beginUserWrite() })
+    // the query observers notify on a timer
+    await new Promise((r) => setTimeout(r, 20))
+  })
+}
+
 
 beforeEach(() => {
   server.use(...coreHandlers())
   window.matchMedia = vi.fn().mockImplementation((q: string) => ({
     matches: false, media: q, addEventListener: vi.fn(), removeEventListener: vi.fn(),
   }))
+})
+
+it('a capture answer landing while the name is typed keeps the typed name', async () => {
+  const user = userEvent.setup()
+  const { queryClient } = renderDialog()
+  await waitFor(() => expect(queryClient.getQueryData(queryKeys.user)).toBeDefined())
+  await user.type(screen.getByLabelText('Name'), 'Groceries')
+  await landCapture(queryClient)
+  expect(screen.getByLabelText('Name')).toHaveValue('Groceries')
 })
 
 // the categories sit behind a picker row, as a budget's accounts do: the form

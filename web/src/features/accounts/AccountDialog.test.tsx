@@ -9,6 +9,9 @@ import { useUiStore } from '@/app/uiStore'
 import { AccountDialog } from './AccountDialog'
 import type { AccountDto } from '@/api/dto/account'
 import * as metrics from '@/lib/metrics'
+import type { CurrentUserDto } from '@/api/dto/user'
+import { beginUserWrite, writeUser } from '@/features/user/userCache'
+import { EN_US_RECIPE, recipeJson } from '@/lib/numberFormat/recipe'
 
 
 function mockMatchMedia() {
@@ -37,6 +40,30 @@ beforeEach(() => {
   server.use(...coreHandlers())
   mockMatchMedia()
   useUiStore.setState({ accountModal: null })
+})
+
+// a capture answer landing while the form is being edited: the user object changes, nothing else
+async function landCapture(queryClient: QueryClient) {
+  const user = queryClient.getQueryData<CurrentUserDto>(queryKeys.user)!
+  await act(async () => {
+    writeUser(queryClient, { ...user, options: [...user.options, { name: 'number_format', value: recipeJson(EN_US_RECIPE) }] }, { format: beginUserWrite() })
+    // the query observers notify on a timer
+    await new Promise((r) => setTimeout(r, 20))
+  })
+}
+
+it('a capture answer landing while a new account is typed keeps the typed fields', async () => {
+  const user = userEvent.setup()
+  const queryClient = renderDialog()
+  queryClient.setQueryData(queryKeys.folders, [{ id: 'f1', name: 'General', position: 0, isVisible: 1 }])
+  await waitFor(() => expect(queryClient.getQueryData(queryKeys.user)).toBeDefined())
+  act(() => useUiStore.getState().openAccountModal({ folderId: 'f1' }))
+  await screen.findByText('New account')
+  await user.type(screen.getByLabelText('Name'), 'New Wallet')
+  await user.type(screen.getByLabelText('Balance'), '25')
+  await landCapture(queryClient)
+  expect(screen.getByLabelText('Name')).toHaveValue('New Wallet')
+  expect(screen.getByLabelText('Balance')).toHaveValue('25')
 })
 
 it('creates an account with no body id and a numeric balance; correction lands in the transactions cache', async () => {

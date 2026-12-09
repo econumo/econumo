@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { useOnline } from '@/hooks/useOnline'
@@ -37,16 +37,28 @@ export function BudgetDialog({ open, onClose, onSubmit }: BudgetDialogProps) {
   const [periodStartDay, setPeriodStartDay] = useState(1)
   const { errors, setErrors, clear: clearError, reset: resetErrors } = useFormErrors<{ name?: string; currency?: string; accounts?: string }>()
 
+  // Read at open only: a later user write (the number format capture, say) must not re-seed the
+  // form; a user that arrives after the dialog opened only fills a still-empty currency.
+  const defaultCurrencyId = userCurrencyId(user)
+  const defaultCurrencyRef = useRef(defaultCurrencyId)
+  defaultCurrencyRef.current = defaultCurrencyId
+
   useEffect(() => {
     if (open) {
       setName('')
-      setCurrencyId(userCurrencyId(user))
+      setCurrencyId(defaultCurrencyRef.current)
       setSelected(new Set())
       setSavings(new Set())
       setPeriodStartDay(1)
       resetErrors()
     }
-  }, [open, user])
+  }, [open])
+
+  useEffect(() => {
+    if (open && defaultCurrencyId) {
+      setCurrencyId((current) => current ?? defaultCurrencyId)
+    }
+  }, [open, defaultCurrencyId])
 
   const ownAccounts = accounts.filter((a) => !user || a.owner.id === user.id)
 

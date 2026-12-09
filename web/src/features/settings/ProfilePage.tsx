@@ -70,11 +70,14 @@ export function ProfilePage() {
   const setPasswordRow = useRef<HTMLButtonElement>(null)
   const passwordRemoved = useRef(false)
 
+  // Seeded from the saved name, not the user object: a write of another field (the number format
+  // capture, say) must not reset what is being typed.
+  const savedName = user?.name
   useEffect(() => {
-    if (user) {
-      setName(user.name)
+    if (savedName !== undefined) {
+      setName(savedName)
     }
-  }, [user])
+  }, [user?.id, savedName])
 
   useEffect(() => () => {
     if (savedTimer.current !== null) {
