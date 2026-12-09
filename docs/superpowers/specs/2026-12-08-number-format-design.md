@@ -1,6 +1,6 @@
 # Number format: one amount helper, regional output
 
-Status: draft, revised after Codex review rounds 1 and 2 (2026-12-09).
+Status: draft, revised after Codex review rounds 1-3 (2026-12-09).
 
 ## Why
 
@@ -114,12 +114,15 @@ value.**
   in-memory recipe for the browser locale. Users with no stored recipe get today's notification
   text unchanged. Parity between app and notifications is guaranteed for users with a stored
   recipe.
-- Responses: the client merges only `number_format` into the cached user. A capture response that
-  arrives after a manual save started in this session is ignored, so a late capture can't revert a
-  pick on screen.
-- The capture response must not reset any open form: forms that re-initialise from the user object
-  (Profile name, account dialog) key their initialisation to the edited record, not to every user
-  change.
+- Cache merging: the session remembers the `number_format` value of its latest *successful*
+  format save (manual or capture). Every write of the user into the cache (format saves, and the
+  name, default-currency and other profile saves that replace the whole user) keeps that value
+  over an older one in the response, so no older response undoes a pick on screen. A failed save
+  refetches the user to learn the winning value.
+- Capture must not reset any open form: every form that seeds its draft from the user object
+  (Profile name, account dialog, budget dialog, envelope dialog, and any other found while
+  migrating) seeds on open or on a change of the edited record, not on every user change. Tested
+  with a delayed capture while typing.
 
 ### Deriving the recipe (SPA)
 
@@ -216,18 +219,30 @@ Wallet `QueueSections`, the currency settings rate caption that prints `rate.rat
 translation placeholders move with them. Unsigned global transfers and the correct account side on
 cross-currency transfers stay as they are.
 
-**Paste and parsing**: the Plan paste path validates the whole pasted text before stripping
-anything. It accepts the editable form and the user's own display form, parsed with the recipe
-(label and group marks removed, the recipe's decimal mark read as the decimal point, `−` or `-`
-as minus), and rejects short forms and anything else, so `−1.234 ¥` displayed in a `.`-grouping
-recipe pastes as `-1234`, never `-1.234`. The calculator's Enter keeps a plain signed decimal
-literal verbatim instead of evaluating it through a float (an untouched seeded
-`-1000000000.00000001` saves unchanged). Nothing else in parsing changes.
+**Paste and parsing** (Plan grid and the open cell editors alike), validating the whole pasted text
+before stripping anything:
 
-**Global search**: amount search keys are generated from the signed decimal value shown on the row
-and the recipe (the grouped display form, the ungrouped form with the recipe's decimal mark, and
-the wire form), with `−` and `-` both accepted. The query tokenizer keeps a number written with
-the recipe's group marks (`1 250,00`) as one term instead of splitting it at the space. Removing every `,` from a display form is gone (it would make `12,50`
+1. Empty text clears, as today; a formula (`=…` or an expression the calculator accepts today) is
+   kept as today.
+2. Text in the editable form (`^-?\d+(\.\d+)?$`) is read as such. The grid's own copy writes the
+   editable form, so a bare `1.234` is always 1.234, never 1,234.
+3. Otherwise it is parsed as the user's display form with the recipe: label and group marks
+   removed, the recipe's decimal mark read as the decimal point, `−` or `-` as minus (`−1.234 ¥` in
+   a `.`-grouping recipe is `-1234`; `−12,50` in a `,`-decimal recipe is `-12.5`).
+4. Anything else, short forms included, is rejected.
+
+The calculator keeps a plain signed decimal literal verbatim on Enter and on both `=` paths
+(typed and keypad) instead of evaluating it through a float, and the account dialog's Save
+validation checks the decimal string, not a `Number` (`-0.00000001` is valid). Balance and other
+seeds use the editable form. An untouched seeded `-1000000000.00000001` saves unchanged. Nothing
+else in parsing changes.
+
+**Search** (global search and the account page's search share one amount-key builder): keys are
+generated from the signed decimal value and the recipe (the grouped display form, the ungrouped
+form with the recipe's decimal mark, and the wire form), with `−` and `-` both accepted. Both
+amounts of a transfer stay searchable, as today. The query tokenizer keeps a number written with
+the recipe's group marks (`1 250,00`, with an ordinary or non-breaking space) as one term instead
+of splitting it at the space. Removing every `,` from a display form is gone (it would make `12,50`
 match `1250`; the existing regression test stays). The memoised transaction and recurring indexes
 include the recipe in their keys.
 
@@ -239,7 +254,8 @@ precision.
 
 **No floats on the way to the formatter**: chart data keep the original decimal strings beside
 their numeric coordinates, and tooltips format the strings (Net worth, Spending). CSV previews and
-summaries pass parsed decimal strings, not `Number`s.
+summaries pass parsed decimal strings, not `Number`s, through a decimal-string formatter that keeps
+their current precision (up to 20 fractional digits) instead of the eight-digit money path.
 
 ### Server
 
@@ -253,9 +269,11 @@ summaries pass parsed decimal strings, not `Number`s.
   symbol alongside the code and decimals.
 - No stored recipe: today's text, byte for byte (`12.50 USD`).
 
-Inbox: `LowBalanceSection` formats `amount` and `needed` with at least as many decimals as the wire
-string carries, so a shortfall the server rounded up to `0.01` never shows as `0` because of a
-stale cached currency precision.
+Inbox: `LowBalanceSection` formats `amount` and `needed` with exactly the decimals the wire string
+carries (the server already rounded them to the currency's current precision), so Inbox never
+disagrees with push because of a cached currency. The list item gains additive `currencySymbol`
+and `currencyCode` fields (golden updated), and the label comes from them, not from the day-old
+currency cache.
 
 ### Settings → Profile
 
