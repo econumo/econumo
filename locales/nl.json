@@ -996,7 +996,8 @@
       "budget": "Budget",
       "choose_folder": "Kies een map voor deze rekening",
       "general_folder_hint": "General (wordt aangemaakt)",
-      "decline_question": "Toegang tot “{name}” weigeren?"
+      "decline_question": "Toegang tot “{name}” weigeren?",
+      "scheduled_for_deletion": "De verwijdering van de gegevens van {name} is gepland. De rekeningen en budgetten die deze persoon met u deelt, verdwijnen, en overboekingen met diens rekeningen worden correcties."
     },
     "sync": {
       "failed": "Synchronisatie van {source} mislukt",
@@ -1417,6 +1418,54 @@
         }
       }
     },
+    "inactivity": {
+      "header": "Automatisch verwijderen na inactiviteit",
+      "information": "We sturen u een e-mail voordat we uw inactieve account verwijderen. Als u vóór de verwijdering inlogt, blijven uw gegevens bewaard.",
+      "household": "Uw account wordt ook bewaard zolang iemand met wie u deelt, Econumo blijft gebruiken.",
+      "months": "{count} maand | {count} maanden"
+    },
+    "delete_data": {
+      "menu_item": "Mijn gegevens verwijderen",
+      "header": "Mijn gegevens verwijderen",
+      "desktop_expired": "Dit duurde te lang. Kies opnieuw ‘Doorgaan’ om uw gegevens te verwijderen.",
+      "explain": {
+        "title": "Wat er wordt verwijderd",
+        "what": "Hiermee worden uw rekeningen met hun transacties, uw budgetten, categorieën, begunstigden, tags en instellingen verwijderd.",
+        "shared_access": "Mensen met wie u deelt, verliezen de toegang tot de rekeningen en budgetten die u met hen hebt gedeeld.",
+        "shared_kept": "Zij behouden hun eigen gegevens. Transacties die u op hun rekeningen hebt ingevoerd, blijven staan, en overboekingen met uw rekeningen worden correcties die de omschrijving behouden.",
+        "cancel": "Als u opnieuw inlogt voordat uw gegevens zijn verwijderd, wordt de verwijdering geannuleerd."
+      },
+      "sharing": {
+        "information": "Mensen met wie u deelt, blijven de gedeelde rekeningen en budgetten zien totdat uw gegevens zijn verwijderd. Wilt u eerder stoppen met delen, verwijder de verbinding dan zelf voordat u verdergaat.",
+        "action": "{page} openen"
+      },
+      "form": {
+        "password": { "label": "Wachtwoord" },
+        "submit": { "label": "Bevestigingscode verzenden" }
+      },
+      "code": {
+        "header": "Voer de code in",
+        "action": "Doorgaan"
+      },
+      "confirm": {
+        "header": "Verwijdering bevestigen",
+        "information": "We hebben een bevestigingscode naar uw e-mailadres gestuurd.",
+        "pending_writes": "Sommige van uw wijzigingen zijn nog niet verzonden. Wacht tot ze verzonden zijn voordat u uw gegevens verwijdert.",
+        "desktop_information": "Uw gegevens worden direct verwijderd. Dit kan in de app niet ongedaan worden gemaakt.",
+        "action": "Verwijdering inplannen",
+        "export": {
+          "title": "Download uw gegevens",
+          "information": "Download een bestand met de transacties van uw rekeningen. Zodra u het hebt, kunt u de verwijdering inplannen.",
+          "desktop_information": "Download een bestand met de transacties van uw rekeningen. Zodra u het hebt, kunt u uw gegevens verwijderen.",
+          "action": "Mijn transacties downloaden",
+          "done": "Uw transacties zijn gedownload.",
+          "desktop_done": "Het downloaden is gestart. Controleer of het bestand is opgeslagen voordat u uw gegevens verwijdert.",
+          "failed": "Het downloaden van uw transacties is mislukt.",
+          "none": "U hebt geen eigen rekeningen om te exporteren.",
+          "skip": "Doorgaan zonder het bestand"
+        }
+      }
+    },
     "form": {
       "name": {
         "label": "Naam",
@@ -1483,7 +1532,8 @@
           "groups": {
             "personal_details": "Persoonlijke gegevens",
             "preferences": "Voorkeuren",
-            "security": "Beveiliging"
+            "security": "Beveiliging",
+            "danger": "Gevarenzone"
           },
           "currency": {
             "label": "Valuta"
@@ -1618,6 +1668,11 @@
     }
   },
   "auth": {
+    "login": {
+      "deletion_scheduled": "Uw gegevens worden over {count} dag verwijderd. Log vóór die tijd in om ze te behouden. | Uw gegevens worden over {count} dagen verwijderd. Log vóór die tijd in om ze te behouden.",
+      "deletion_scheduled_manual": "Uw gegevens worden verwijderd na een handmatige beoordeling van uw verzoek. Log vóór die tijd in om ze te behouden.",
+      "deletion_scheduled_unknown": "Uw gegevens staan gepland voor verwijdering. Log in om ze te behouden."
+    },
     "sign_in_failed": {
       "header": "Inloggen mislukt",
       "information": "Controleer uw e-mailadres en wachtwoord en probeer het opnieuw. Neem contact op met de klantenservice als het probleem aanhoudt."
@@ -2949,6 +3004,9 @@
   },
   "profiles": {
     "choose_title": "Wie gebruikt Econumo?",
+    "notice": {
+      "data_deleted": "Uw gegevens zijn verwijderd."
+    },
     "add": "Gebruiker toevoegen",
     "loading": "Gebruikers laden…",
     "load_failed": "Kan de gebruikers niet laden.",
@@ -3193,7 +3251,9 @@
       "verification_code_invalid": "De bevestigingscode is ongeldig.",
       "verification_code_expired": "De code is verlopen.",
       "email_unchanged": "Het nieuwe e-mailadres is hetzelfde als uw huidige e-mailadres.",
-      "password_login_disabled": "Inloggen met een wachtwoord is uitgeschakeld"
+      "password_login_disabled": "Inloggen met een wachtwoord is uitgeschakeld",
+      "deletion_already_marked": "Deze gebruiker is al gemarkeerd voor verwijdering.",
+      "deletion_not_marked": "Deze gebruiker is niet gemarkeerd voor verwijdering."
     },
     "notification": {
       "telegram_unavailable": "Telegram is op dit moment niet beschikbaar. Probeer het later opnieuw.",
@@ -3251,6 +3311,24 @@
       "heading": "Aanmeldmethode verwijderd",
       "body": "Uw {provider}-account is zojuist ontkoppeld van uw Econumo-account en kan niet meer worden gebruikt om in te loggen.",
       "note": "Als u dit niet was, wijzig dan uw wachtwoord en controleer de gekoppelde accounts in Instellingen."
+    },
+    "inactivity_notice": {
+      "subject": "Uw Econumo-gegevens staan gepland voor verwijdering",
+      "heading": "Uw gegevens staan gepland voor verwijdering",
+      "body": "Volgens ons beleid verwijderen we de gegevens van gebruikers die {days} dagen inactief zijn geweest.",
+      "note": "Als u uw gegevens wilt behouden, log dan in."
+    },
+    "delete_data": {
+      "subject": "Bevestig het verwijderen van uw gegevens",
+      "heading": "Bevestig het verwijderen van uw gegevens",
+      "body": "Gebruik deze code om te bevestigen dat u uw Econumo-gegevens wilt verwijderen. De code verloopt over 10 minuten.",
+      "note": "Als u dit niet hebt aangevraagd, wijzig dan uw wachtwoord."
+    },
+    "data_deleted": {
+      "subject": "Uw Econumo-account is verwijderd",
+      "heading": "Uw Econumo-account is verwijderd",
+      "body": "Uw Econumo-account is verwijderd.",
+      "note": "Dit kan niet ongedaan worden gemaakt. U hoeft niets te doen."
     }
   },
   "notifications": {
@@ -3295,11 +3373,9 @@
     "settings": {
       "menu_item": "Meldingen",
       "title": "Meldingen",
-      "about": "Econumo waarschuwt u wanneer een rekening niet genoeg geld heeft voor een komende betaling.",
       "range": "Meldingen sturen tussen",
       "range_from": "Begin",
       "range_to": "Einde",
-      "range_and": "en",
       "range_hint": "In uw tijdzone.",
       "what_to_notify": "Waarover melden",
       "channels": "Kanalen",
@@ -3337,7 +3413,17 @@
       "test_sent": "Test verstuurd. Deze zou binnen enkele seconden moeten aankomen.",
       "test_unreachable_telegram": "Telegram kan u niet bereiken. Controleer of u de bot niet hebt geblokkeerd.",
       "test_unreachable_push": "Dat apparaat is niet bereikbaar. Schakel pushmeldingen op dat apparaat uit en weer in.",
-      "test_failed": "Kon niet bevestigen dat de test is afgeleverd. Probeer het later opnieuw."
+      "test_failed": "Kon niet bevestigen dat de test is afgeleverd. Probeer het later opnieuw.",
+      "push_on_here": "Aan op dit apparaat",
+      "push_off_here": "Uit op dit apparaat",
+      "push_install_short": "Voeg toe aan beginscherm om in te schakelen",
+      "push_unavailable_short": "Niet beschikbaar op dit apparaat",
+      "push_other_devices": "{count} ander apparaat | {count} andere apparaten",
+      "push_other_devices_title": "Andere apparaten",
+      "push_device_actions": "Acties voor {name}",
+      "telegram_not_connected": "Niet verbonden",
+      "telegram_enter_code": "Voer de code in",
+      "telegram_waiting_short": "Wachten op Telegram"
     },
     "prompt": {
       "title": "Ontvang waarschuwingen op dit apparaat",

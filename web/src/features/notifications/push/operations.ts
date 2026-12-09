@@ -563,3 +563,8 @@ export async function signOutPushLocal(userId: string, hashes: string[]): Promis
   }
   forgetPushState(userId)
 }
+
+/** A session the server already ended (the data was deleted): no request can be sent, so only this device is cleared. */
+export async function signOutPushDevice(userId: string): Promise<void> {
+  await Promise.allSettled([signOutPushLocal(userId, []), closeNotifications()])
+}

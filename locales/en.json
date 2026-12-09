@@ -996,7 +996,8 @@
       "budget": "Budget",
       "choose_folder": "Choose a folder for this account",
       "general_folder_hint": "General (will be created)",
-      "decline_question": "Decline access to \"{name}\"?"
+      "decline_question": "Decline access to \"{name}\"?",
+      "scheduled_for_deletion": "{name}'s data is scheduled for deletion. The accounts and budgets they share with you will disappear, and transfers with their accounts will become corrections."
     },
     "sync": {
       "failed": "{source} sync failed",
@@ -1417,6 +1418,54 @@
         }
       }
     },
+    "inactivity": {
+      "header": "Automatic deletion after inactivity",
+      "information": "We'll email you before deleting your inactive account. Signing in before deletion keeps your data.",
+      "household": "Your account is also kept while someone you share with keeps using Econumo.",
+      "months": "{count} month | {count} months"
+    },
+    "delete_data": {
+      "menu_item": "Delete my data",
+      "header": "Delete my data",
+      "desktop_expired": "This took too long. Continue again to delete your data.",
+      "explain": {
+        "title": "What will be deleted",
+        "what": "This deletes your accounts with their transactions, your budgets, categories, payees, tags and settings.",
+        "shared_access": "People you share with lose access to the accounts and budgets you shared with them.",
+        "shared_kept": "They keep their own data. Transactions you entered in their accounts stay, and transfers with your accounts become corrections that keep the description.",
+        "cancel": "Signing in again before your data is deleted cancels the deletion."
+      },
+      "sharing": {
+        "information": "People you share with keep seeing the accounts and budgets you shared until your data is deleted. To stop sharing sooner, remove the connection yourself before you continue.",
+        "action": "Open {page}"
+      },
+      "form": {
+        "password": { "label": "Password" },
+        "submit": { "label": "Send confirmation code" }
+      },
+      "code": {
+        "header": "Enter the code",
+        "action": "Continue"
+      },
+      "confirm": {
+        "header": "Confirm deletion",
+        "information": "We sent a confirmation code to your email.",
+        "pending_writes": "Some of your changes are still waiting to be sent. Wait until they are sent before you delete your data.",
+        "desktop_information": "Your data is deleted right away. This cannot be undone in the app.",
+        "action": "Schedule deletion",
+        "export": {
+          "title": "Download your data",
+          "information": "Download a file with the transactions of your accounts. You can schedule the deletion once you have it.",
+          "desktop_information": "Download a file with the transactions of your accounts. You can delete your data once you have it.",
+          "action": "Download my transactions",
+          "done": "Your transactions were downloaded.",
+          "desktop_done": "The download has started. Check that the file was saved before you delete your data.",
+          "failed": "The download of your transactions failed.",
+          "none": "You have no accounts of your own to export.",
+          "skip": "Continue without the file"
+        }
+      }
+    },
     "form": {
       "name": {
         "label": "Name",
@@ -1483,7 +1532,8 @@
           "groups": {
             "personal_details": "Personal details",
             "preferences": "Preferences",
-            "security": "Security"
+            "security": "Security",
+            "danger": "Danger zone"
           },
           "currency": {
             "label": "Currency"
@@ -1618,6 +1668,11 @@
     }
   },
   "auth": {
+    "login": {
+      "deletion_scheduled": "Your data will be deleted in {count} day. Sign in before then to keep it. | Your data will be deleted in {count} days. Sign in before then to keep it.",
+      "deletion_scheduled_manual": "Your data will be deleted after a manual review of your request. Sign in before then to keep it.",
+      "deletion_scheduled_unknown": "Your data is scheduled for deletion. Sign in to keep it."
+    },
     "sign_in_failed": {
       "header": "Sign-in failed",
       "information": "Check your email and password and try again. If the problem persists, contact support."
@@ -2949,6 +3004,9 @@
   },
   "profiles": {
     "choose_title": "Who is using Econumo?",
+    "notice": {
+      "data_deleted": "Your data was deleted."
+    },
     "add": "Add user",
     "loading": "Loading users…",
     "load_failed": "Couldn't load users.",
@@ -3193,7 +3251,9 @@
       "verification_code_invalid": "The confirmation code is not valid.",
       "verification_code_expired": "The code is expired",
       "email_unchanged": "The new email is the same as your current email.",
-      "password_login_disabled": "Password sign-in is disabled"
+      "password_login_disabled": "Password sign-in is disabled",
+      "deletion_already_marked": "This user is already marked for deletion.",
+      "deletion_not_marked": "This user is not marked for deletion."
     },
     "notification": {
       "telegram_unavailable": "Telegram is not available right now. Try again later.",
@@ -3251,6 +3311,24 @@
       "heading": "Sign-in method removed",
       "body": "Your {provider} account was just unlinked from your Econumo account and can no longer be used to sign in.",
       "note": "If this wasn't you, change your password and review the linked accounts in Settings."
+    },
+    "inactivity_notice": {
+      "subject": "Your Econumo data is scheduled for deletion",
+      "heading": "Your data is scheduled for deletion",
+      "body": "Under our policy we delete the data of users inactive for {days} days.",
+      "note": "If you want to keep your data, sign in."
+    },
+    "delete_data": {
+      "subject": "Confirm deleting your data",
+      "heading": "Confirm deleting your data",
+      "body": "Use this code to confirm that you want to delete your Econumo data. The code expires in 10 minutes.",
+      "note": "If you did not request this, change your password."
+    },
+    "data_deleted": {
+      "subject": "Your Econumo account was deleted",
+      "heading": "Your Econumo account was deleted",
+      "body": "Your Econumo account has been deleted.",
+      "note": "This cannot be undone. No action is needed."
     }
   },
   "notifications": {
@@ -3295,11 +3373,9 @@
     "settings": {
       "menu_item": "Notifications",
       "title": "Notifications",
-      "about": "Econumo warns you when an account won't have enough money for an upcoming payment.",
       "range": "Send notifications between",
       "range_from": "Start time",
       "range_to": "End time",
-      "range_and": "and",
       "range_hint": "In your time zone.",
       "what_to_notify": "What to notify about",
       "channels": "Channels",
@@ -3337,7 +3413,17 @@
       "test_sent": "Test sent. It should arrive in a few seconds.",
       "test_unreachable_telegram": "Telegram can't reach you. Check that you haven't blocked the bot.",
       "test_unreachable_push": "That device can't be reached. Turn push off and on again on that device.",
-      "test_failed": "Couldn't confirm the test was delivered. Try again later."
+      "test_failed": "Couldn't confirm the test was delivered. Try again later.",
+      "push_on_here": "On for this device",
+      "push_off_here": "Off for this device",
+      "push_install_short": "Add to Home Screen to turn on",
+      "push_unavailable_short": "Unavailable on this device",
+      "push_other_devices": "{count} other device | {count} other devices",
+      "push_other_devices_title": "Other devices",
+      "push_device_actions": "Actions for {name}",
+      "telegram_not_connected": "Not connected",
+      "telegram_enter_code": "Enter the code",
+      "telegram_waiting_short": "Waiting for Telegram"
     },
     "prompt": {
       "title": "Get warnings on this device",

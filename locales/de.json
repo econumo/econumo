@@ -996,7 +996,8 @@
       "budget": "Budget",
       "choose_folder": "Wählen Sie einen Ordner für dieses Konto",
       "general_folder_hint": "General (wird erstellt)",
-      "decline_question": "Zugriff auf „{name}“ ablehnen?"
+      "decline_question": "Zugriff auf „{name}“ ablehnen?",
+      "scheduled_for_deletion": "Die Löschung der Daten von {name} ist geplant. Die Konten und Budgets, die diese Person mit Ihnen teilt, verschwinden, und Überweisungen mit ihren Konten werden zu Korrekturen."
     },
     "sync": {
       "failed": "{source}-Synchronisierung fehlgeschlagen",
@@ -1417,6 +1418,54 @@
         }
       }
     },
+    "inactivity": {
+      "header": "Automatische Löschung bei Inaktivität",
+      "information": "Wir senden Ihnen eine E-Mail, bevor wir Ihr inaktives Benutzerkonto löschen. Wenn Sie sich vor der Löschung anmelden, bleiben Ihre Daten erhalten.",
+      "household": "Ihr Benutzerkonto bleibt auch erhalten, solange eine Person, mit der Sie teilen, Econumo weiter nutzt.",
+      "months": "{count} Monat | {count} Monate"
+    },
+    "delete_data": {
+      "menu_item": "Meine Daten löschen",
+      "header": "Meine Daten löschen",
+      "desktop_expired": "Das hat zu lange gedauert. Wählen Sie erneut „Weiter“, um Ihre Daten zu löschen.",
+      "explain": {
+        "title": "Was gelöscht wird",
+        "what": "Dadurch werden Ihre Konten mit ihren Transaktionen, Ihre Budgets, Kategorien, Zahlungsempfänger, Tags und Einstellungen gelöscht.",
+        "shared_access": "Personen, mit denen Sie teilen, verlieren den Zugriff auf die Konten und Budgets, die Sie mit ihnen geteilt haben.",
+        "shared_kept": "Diese Personen behalten ihre eigenen Daten. Transaktionen, die Sie in ihren Konten erfasst haben, bleiben erhalten, und Überweisungen mit Ihren Konten werden zu Korrekturen mit unveränderter Beschreibung.",
+        "cancel": "Wenn Sie sich vor dem Löschen Ihrer Daten erneut anmelden, wird die Löschung abgebrochen."
+      },
+      "sharing": {
+        "information": "Personen, mit denen Sie teilen, sehen die geteilten Konten und Budgets weiterhin, bis Ihre Daten gelöscht sind. Wenn Sie das Teilen früher beenden möchten, löschen Sie die Verbindung selbst, bevor Sie fortfahren.",
+        "action": "„{page}“ öffnen"
+      },
+      "form": {
+        "password": { "label": "Passwort" },
+        "submit": { "label": "Bestätigungscode senden" }
+      },
+      "code": {
+        "header": "Code eingeben",
+        "action": "Weiter"
+      },
+      "confirm": {
+        "header": "Löschung bestätigen",
+        "information": "Wir haben einen Bestätigungscode an Ihre E-Mail-Adresse gesendet.",
+        "pending_writes": "Einige Ihrer Änderungen warten noch darauf, gesendet zu werden. Warten Sie, bis sie gesendet sind, bevor Sie Ihre Daten löschen.",
+        "desktop_information": "Ihre Daten werden sofort gelöscht. Das lässt sich in der App nicht rückgängig machen.",
+        "action": "Löschung vormerken",
+        "export": {
+          "title": "Laden Sie Ihre Daten herunter",
+          "information": "Laden Sie eine Datei mit den Transaktionen Ihrer Konten herunter. Sobald Sie sie haben, können Sie die Löschung vormerken.",
+          "desktop_information": "Laden Sie eine Datei mit den Transaktionen Ihrer Konten herunter. Sobald Sie sie haben, können Sie Ihre Daten löschen.",
+          "action": "Meine Transaktionen herunterladen",
+          "done": "Ihre Transaktionen wurden heruntergeladen.",
+          "desktop_done": "Der Download wurde gestartet. Prüfen Sie, ob die Datei gespeichert wurde, bevor Sie Ihre Daten löschen.",
+          "failed": "Der Download Ihrer Transaktionen ist fehlgeschlagen.",
+          "none": "Sie haben keine eigenen Konten zum Exportieren.",
+          "skip": "Ohne die Datei fortfahren"
+        }
+      }
+    },
     "form": {
       "name": {
         "label": "Name",
@@ -1483,7 +1532,8 @@
           "groups": {
             "personal_details": "Persönliche Angaben",
             "preferences": "Voreinstellungen",
-            "security": "Sicherheit"
+            "security": "Sicherheit",
+            "danger": "Gefahrenbereich"
           },
           "currency": {
             "label": "Währung"
@@ -1618,6 +1668,11 @@
     }
   },
   "auth": {
+    "login": {
+      "deletion_scheduled": "Ihre Daten werden in {count} Tag gelöscht. Melden Sie sich vorher an, um sie zu behalten. | Ihre Daten werden in {count} Tagen gelöscht. Melden Sie sich vorher an, um sie zu behalten.",
+      "deletion_scheduled_manual": "Ihre Daten werden nach einer manuellen Prüfung Ihrer Anfrage gelöscht. Melden Sie sich vorher an, um sie zu behalten.",
+      "deletion_scheduled_unknown": "Ihre Daten sind zur Löschung vorgemerkt. Melden Sie sich an, um sie zu behalten."
+    },
     "sign_in_failed": {
       "header": "Anmeldung fehlgeschlagen",
       "information": "Prüfen Sie Ihre E-Mail-Adresse und Ihr Passwort und versuchen Sie es erneut. Wenn das Problem weiterhin besteht, kontaktieren Sie den Support."
@@ -2949,6 +3004,9 @@
   },
   "profiles": {
     "choose_title": "Wer nutzt Econumo?",
+    "notice": {
+      "data_deleted": "Ihre Daten wurden gelöscht."
+    },
     "add": "Benutzer hinzufügen",
     "loading": "Benutzer werden geladen…",
     "load_failed": "Die Benutzer konnten nicht geladen werden.",
@@ -3193,7 +3251,9 @@
       "verification_code_invalid": "Der Bestätigungscode ist ungültig.",
       "verification_code_expired": "Der Code ist abgelaufen",
       "email_unchanged": "Die neue E-Mail-Adresse ist mit Ihrer aktuellen identisch.",
-      "password_login_disabled": "Die Anmeldung mit Passwort ist deaktiviert"
+      "password_login_disabled": "Die Anmeldung mit Passwort ist deaktiviert",
+      "deletion_already_marked": "Dieser Benutzer ist bereits zur Löschung vorgemerkt.",
+      "deletion_not_marked": "Dieser Benutzer ist nicht zur Löschung vorgemerkt."
     },
     "notification": {
       "telegram_unavailable": "Telegram ist gerade nicht verfügbar. Versuchen Sie es später erneut.",
@@ -3251,6 +3311,24 @@
       "heading": "Anmeldemethode entfernt",
       "body": "Die Verknüpfung Ihres {provider}-Kontos mit Ihrem Econumo-Konto wurde soeben aufgehoben. Es kann nicht mehr zur Anmeldung verwendet werden.",
       "note": "Falls Sie das nicht waren, ändern Sie Ihr Passwort und prüfen Sie die verknüpften Konten in den Einstellungen."
+    },
+    "inactivity_notice": {
+      "subject": "Ihre Econumo-Daten sind zur Löschung vorgemerkt",
+      "heading": "Ihre Daten sind zur Löschung vorgemerkt",
+      "body": "Gemäß unserer Richtlinie löschen wir die Daten von Nutzern, die {days} Tage lang inaktiv waren.",
+      "note": "Wenn Sie Ihre Daten behalten möchten, melden Sie sich an."
+    },
+    "delete_data": {
+      "subject": "Löschen Ihrer Daten bestätigen",
+      "heading": "Löschen Ihrer Daten bestätigen",
+      "body": "Verwenden Sie diesen Code, um zu bestätigen, dass Sie Ihre Econumo-Daten löschen möchten. Der Code ist 10 Minuten gültig.",
+      "note": "Falls Sie dies nicht angefordert haben, ändern Sie Ihr Passwort."
+    },
+    "data_deleted": {
+      "subject": "Ihr Econumo-Konto wurde gelöscht",
+      "heading": "Ihr Econumo-Konto wurde gelöscht",
+      "body": "Ihr Econumo-Konto ist gelöscht worden.",
+      "note": "Dies lässt sich nicht rückgängig machen. Sie müssen nichts weiter tun."
     }
   },
   "notifications": {
@@ -3295,11 +3373,9 @@
     "settings": {
       "menu_item": "Benachrichtigungen",
       "title": "Benachrichtigungen",
-      "about": "Econumo warnt Sie, wenn auf einem Konto nicht genug Geld für eine anstehende Zahlung sein wird.",
       "range": "Benachrichtigungen senden zwischen",
       "range_from": "Beginn",
       "range_to": "Ende",
-      "range_and": "und",
       "range_hint": "In Ihrer Zeitzone.",
       "what_to_notify": "Worüber benachrichtigen",
       "channels": "Kanäle",
@@ -3337,7 +3413,17 @@
       "test_sent": "Test gesendet. Er sollte in wenigen Sekunden ankommen.",
       "test_unreachable_telegram": "Telegram kann Sie nicht erreichen. Prüfen Sie, ob Sie den Bot blockiert haben.",
       "test_unreachable_push": "Das Gerät ist nicht erreichbar. Schalten Sie Push-Benachrichtigungen auf dem Gerät aus und wieder ein.",
-      "test_failed": "Die Zustellung des Tests konnte nicht bestätigt werden. Versuchen Sie es später erneut."
+      "test_failed": "Die Zustellung des Tests konnte nicht bestätigt werden. Versuchen Sie es später erneut.",
+      "push_on_here": "Auf diesem Gerät ein",
+      "push_off_here": "Auf diesem Gerät aus",
+      "push_install_short": "Zum Einschalten zum Home-Bildschirm hinzufügen",
+      "push_unavailable_short": "Auf diesem Gerät nicht verfügbar",
+      "push_other_devices": "{count} weiteres Gerät | {count} weitere Geräte",
+      "push_other_devices_title": "Weitere Geräte",
+      "push_device_actions": "Aktionen für {name}",
+      "telegram_not_connected": "Nicht verbunden",
+      "telegram_enter_code": "Code eingeben",
+      "telegram_waiting_short": "Warten auf Telegram"
     },
     "prompt": {
       "title": "Warnungen auf diesem Gerät erhalten",

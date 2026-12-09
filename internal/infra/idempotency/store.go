@@ -34,6 +34,8 @@ type querier interface {
 	Insert(ctx context.Context, db backend.DBTX, p insertParams) error
 	Delete(ctx context.Context, db backend.DBTX, p deleteParams) error
 	Purge(ctx context.Context, db backend.DBTX, before time.Time) error
+	DeleteByUser(ctx context.Context, db backend.DBTX, userID string) error
+	DeleteOfMissingUser(ctx context.Context, db backend.DBTX, userID string) error
 }
 
 // Store runs every query through TxManager.Querier(ctx), so it joins the
@@ -91,6 +93,23 @@ func (s *Store) Delete(ctx context.Context, userID vo.Id, key string) error {
 	return s.q.Delete(ctx, s.tx.Querier(ctx), deleteParams{UserID: userID.String(), IdempotencyKey: key})
 }
 
+func (s *Store) DeleteByUser(ctx context.Context, userID vo.Id) error {
+	if err := s.q.DeleteByUser(ctx, s.tx.Querier(ctx), userID.String()); err != nil {
+		return err
+	}
+	// The wipe of a user can run inside that user's own keyed request, whose
+	// commit hook inserts the key after this point; deleting again right
+	// before COMMIT leaves no row naming the deleted user. Only once the user
+	// row is gone: a hook survives a rolled-back savepoint, and a wipe undone
+	// that way must not take a living user's keys.
+	s.tx.BeforeCommit(ctx, deleteByUserKey{userID.String()}, func(ctx context.Context) error {
+		return s.q.DeleteOfMissingUser(ctx, s.tx.Querier(ctx), userID.String())
+	})
+	return nil
+}
+
+type deleteByUserKey struct{ userID string }
+
 // MaybePurge drops rows older than ninety days, at most once every ten minutes
 // per process. Best-effort: a failure is logged and never reaches the request.
 func (s *Store) MaybePurge(ctx context.Context) {
@@ -125,6 +144,14 @@ func (sqliteQuerier) Purge(ctx context.Context, db backend.DBTX, before time.Tim
 	return sqlitegen.New(db).PurgeIdempotencyKeys(ctx, before)
 }
 
+func (sqliteQuerier) DeleteByUser(ctx context.Context, db backend.DBTX, userID string) error {
+	return sqlitegen.New(db).DeleteIdempotencyKeysByUser(ctx, userID)
+}
+
+func (sqliteQuerier) DeleteOfMissingUser(ctx context.Context, db backend.DBTX, userID string) error {
+	return sqlitegen.New(db).DeleteIdempotencyKeysOfMissingUser(ctx, userID)
+}
+
 type pgsqlQuerier struct{}
 
 func (pgsqlQuerier) Get(ctx context.Context, db backend.DBTX, p getParams) (*string, error) {
@@ -141,4 +168,12 @@ func (pgsqlQuerier) Delete(ctx context.Context, db backend.DBTX, p deleteParams)
 
 func (pgsqlQuerier) Purge(ctx context.Context, db backend.DBTX, before time.Time) error {
 	return pgsqlgen.New(db).PurgeIdempotencyKeys(ctx, before)
+}
+
+func (pgsqlQuerier) DeleteByUser(ctx context.Context, db backend.DBTX, userID string) error {
+	return pgsqlgen.New(db).DeleteIdempotencyKeysByUser(ctx, userID)
+}
+
+func (pgsqlQuerier) DeleteOfMissingUser(ctx context.Context, db backend.DBTX, userID string) error {
+	return pgsqlgen.New(db).DeleteIdempotencyKeysOfMissingUser(ctx, userID)
 }
