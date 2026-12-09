@@ -2224,7 +2224,9 @@ Run the section once with SimpleFIN on; run the items marked **(SimpleFIN off)**
       while one runs it reads "Syncing…" and every row is disabled. On a device where the key
       is locked, pressing "Sync Second Bank" opens Second Bank's page (not SimpleFIN's).
       With Example's bridge stopped, "Sync Example" toasts "Example could not be reached.
-      Try again in a few minutes." (the name once).
+      Try again in a few minutes." (the name once). After Example's token changes, "Sync
+      Example" toasts "The saved Example connection is not valid. Reconnect Example with a
+      new setup token.", also without "Example:" in front.
 - [ ] Sidebar sync 📱: with SimpleFIN and both bridges connected and unlocked, a tap of the
       sidebar sync button syncs every source that has not been synced in the last 10
       minutes (one new run in each source's Import history) and toasts the totals when

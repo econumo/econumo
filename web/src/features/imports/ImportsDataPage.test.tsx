@@ -264,6 +264,19 @@ describe('one Sync button per pull source', () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Monobank could not be reached. Try again in a few minutes.'))
   })
 
+  it("a rejected saved connection's toast names the source once", async () => {
+    unlocked()
+    const message = 'The saved Monobank connection is not valid. Reconnect Monobank with a new setup token.'
+    const qc = renderPage({ importSources: [monobankSource], importBridges: [monobank], importCredentialKey: wrappedKey }, [
+      http.post('*/api/v1/import/sync-source', () => HttpResponse.json({ success: false, message, code: 400, errors: {} }, { status: 400 })),
+    ])
+    const user = userEvent.setup()
+    const button = await screen.findByRole('button', { name: 'Sync Monobank' })
+    await keySettled(qc)
+    await user.click(button)
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(message))
+  })
+
   it('no buttons on a plain-http page', async () => {
     Object.defineProperty(window, 'isSecureContext', { value: false, configurable: true })
     onTestFinished(() => {
