@@ -10,10 +10,11 @@ import { ImportWizard, type RetryFailedChunks } from '@/features/csvImport/Impor
 import type { ImportResult } from '@/features/csvImport/upload'
 import { ImportResultDialog } from '@/features/transactions/ImportResultDialog'
 import { apiErrorMessage } from '@/lib/apiError'
-import { isSimpleFINImportEnabled } from '@/lib/config'
 import { decryptCredential } from '@/lib/importCrypto'
 import type { ImportSourceDto } from '@/api/dto/imports'
+import { descriptorFor, isPullProvider, sourceDisplayName, type PullProviderDescriptor } from './providers'
 import { syncStartDate } from './syncWindow'
+import { useBridges } from './useBridges'
 import { credentialBinding } from './usePullCredential'
 import { useImportKey } from './useImportKey'
 import { useImportSources, useSyncImportSource } from './queries'
@@ -28,61 +29,79 @@ function ActionRow({ label, onClick, disabled }: { label: string; onClick: () =>
   )
 }
 
-// Pull sync: only with transaction import on. Import rules sit in the
+interface PullRow {
+  source: ImportSourceDto
+  descriptor: PullProviderDescriptor
+}
+
+// One row per connected pull source whose provider is available. Import rules sit in the
 // Settings menu and each provider's history on its own page.
 function TransactionImportRows() {
   const { data: sources = [] } = useImportSources()
+  const { bridges } = useBridges()
   // on a plain-http page the browser cannot decrypt the stored access URL
-  const pullSources = window.isSecureContext && isSimpleFINImportEnabled() ? sources.filter((s) => s.provider === 'simplefin') : []
+  const rows: PullRow[] = window.isSecureContext
+    ? sources.flatMap((source) => {
+      const descriptor = isPullProvider(source.provider) ? descriptorFor(source.provider, bridges) : null
+      return descriptor ? [{ source, descriptor }] : []
+    })
+    : []
   // the key is read only with something to sync: a server with no pull provider does not mount its route
-  return pullSources.length > 0 ? <PullSyncRow pullSources={pullSources} /> : null
+  return rows.length > 0 ? <PullSyncRows rows={rows} /> : null
 }
 
-function PullSyncRow({ pullSources }: { pullSources: ImportSourceDto[] }) {
+function PullSyncRows({ rows }: { rows: PullRow[] }) {
   const { t } = useTranslation()
   const online = useOnline()
   const navigate = useNavigate()
   const { state: keyState } = useImportKey()
   const sync = useSyncImportSource()
-  const [syncing, setSyncing] = useState(false)
+  // one sync at a time: each holds the server's single SQLite writer for a moment
+  const [syncingId, setSyncingId] = useState<string | null>(null)
 
-  // One source at a time: each sync holds the server's single SQLite writer
-  // for a moment, and the summary toast wants the totals.
-  const syncAll = async () => {
-    if (syncing) {
+  // A key this device cannot use, or a credential it cannot decrypt, is settled on the
+  // source's own page, which says why and offers the way out.
+  const syncOne = async ({ source, descriptor }: PullRow) => {
+    if (syncingId) {
       return
     }
     if (keyState.status !== 'unlocked') {
-      navigate(RouterPage.SETTINGS_SIMPLEFIN)
+      navigate(descriptor.page)
       return
     }
-    const keyTag = keyState.wrapped.wrappedDataKey
-    setSyncing(true)
-    let imported = 0
-    let matched = 0
-    let failed = 0
+    setSyncingId(source.id)
     try {
-      for (const source of pullSources) {
-        try {
-          const accessUrl = await decryptCredential(source.credentialCiphertext)
-          const result = await sync.mutateAsync({ sourceId: source.id, accessUrl, binding: credentialBinding(source, keyTag), startDate: syncStartDate(source) })
-          imported += result.run.importedCount
-          matched += result.run.matchedCount
-          if (result.run.status !== 'completed') {
-            failed += 1
-          }
-        } catch (err) {
-          failed += 1
-          toast.error(`${source.name}: ${apiErrorMessage(err)}`)
-        }
+      let accessUrl: string
+      try {
+        accessUrl = await decryptCredential(source.credentialCiphertext)
+      } catch {
+        navigate(descriptor.page)
+        return
       }
-      toast[failed ? 'error' : 'success'](t('imports.data_page.sync_all_done', { imported, matched, failed }))
+      try {
+        const result = await sync.mutateAsync({ sourceId: source.id, accessUrl, binding: credentialBinding(source, keyState.wrapped.wrappedDataKey), startDate: syncStartDate(source) })
+        const failed = result.run.status !== 'completed' ? 1 : 0
+        toast[failed ? 'error' : 'success'](t('imports.data_page.sync_all_done', { imported: result.run.importedCount, matched: result.run.matchedCount, failed }))
+      } catch (err) {
+        toast.error(`${sourceDisplayName(source, descriptor)}: ${apiErrorMessage(err)}`)
+      }
     } finally {
-      setSyncing(false)
+      setSyncingId(null)
     }
   }
 
-  return <ActionRow label={syncing ? t('imports.simplefin.sync.running') : t('imports.data_page.sync_all')} onClick={() => void syncAll()} disabled={syncing || !online} />
+  return (
+    <>
+      {rows.map((row) => (
+        <ActionRow
+          key={row.source.id}
+          label={syncingId === row.source.id ? t('imports.simplefin.sync.running') : t('imports.data_page.sync_all', { name: row.descriptor.name })}
+          onClick={() => void syncOne(row)}
+          disabled={syncingId !== null || !online}
+        />
+      ))}
+    </>
+  )
 }
 
 export function ImportsDataPage() {

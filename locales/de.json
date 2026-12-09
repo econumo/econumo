@@ -1010,7 +1010,7 @@
     "data_page": {
       "menu_item": "Import & Export",
       "header": "Import & Export",
-      "sync_all": "SimpleFIN synchronisieren",
+      "sync_all": "{name} synchronisieren",
       "history": "Importverlauf",
       "sync_all_done": "{imported} importiert, {matched} abgeglichen, {failed} fehlgeschlagen"
     },
@@ -1219,8 +1219,10 @@
     },
     "queue": {
       "card_amount": "Kartenbetrag: {amount} {currency}",
+      "account_amount": "Bankbetrag: {amount} {currency}",
       "reason": {
         "unmapped": "Karte nicht zugeordnet",
+        "unmapped_account": "Konto nicht zugeordnet",
         "account_deleted": "Konto gelöscht",
         "no_access": "Kein Zugriff auf das Konto",
         "no_rate": "Kein Wechselkurs für {currency}"

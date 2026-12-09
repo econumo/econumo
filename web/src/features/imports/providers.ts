@@ -61,3 +61,9 @@ export function descriptorFor(provider: ImportProvider, bridges: ImportBridgeDto
   const bridge = bridges.find((b) => b.provider === provider)
   return bridge ? bridgeDescriptor(bridge) : null
 }
+
+// A bridge goes by the name its operator gives it now; a SimpleFIN source keeps the one it was
+// stored with.
+export function sourceDisplayName(source: { provider: ImportProvider; name: string }, descriptor: PullProviderDescriptor | null): string {
+  return descriptor && isBridgeProvider(source.provider) ? descriptor.name : source.name
+}

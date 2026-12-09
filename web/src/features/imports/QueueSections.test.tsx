@@ -27,8 +27,8 @@ function Sections() {
   return <>{data ? <><ToReviewSection queued={data.queued} /><SkippedSection skipped={data.skipped} /><FailedImportsSection failed={data.failed} /></> : null}</>
 }
 
-function renderSections(importQueue: unknown) {
-  server.use(...coreHandlers({ importSources: [source], importQueue }))
+function renderSections(importQueue: unknown, importSources: unknown[] = [source]) {
+  server.use(...coreHandlers({ importSources, importQueue, importBridges: [{ provider: 'bridge:monobank', name: 'Monobank' }] }))
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   const router = createMemoryRouter(
     [{ path: '/', element: <Sections /> }, { path: '/settings/apple-wallet', element: <div>WALLET PAGE</div> }],
@@ -61,7 +61,7 @@ it('groups queued rows by card, formats amounts with moneyFormat, and opens the 
   expect(screen.getByText('-1,234.5 USD')).toBeInTheDocument()
   await user.click(screen.getByText('Blue Bottle'))
   const params = useUiStore.getState().transactionModal
-  expect(params?.importQueued).toEqual({ linkId: 'l1', type: 'expense', accountId: '', amount: '12.5', currency: 'USD', payee: 'Blue Bottle', date: '2026-08-20 10:42:03' })
+  expect(params?.importQueued).toEqual({ linkId: 'l1', type: 'expense', accountId: '', amount: '12.5', currency: 'USD', payee: 'Blue Bottle', date: '2026-08-20 10:42:03', pull: false })
 })
 
 it('an unmapped card header opens the map dialog in place and links the card', async () => {
@@ -125,4 +125,39 @@ it('needs-attention rows show the error and payload; retry toasts the outcome; d
   await waitFor(() => expect(retried).toEqual({ eventId: 'e9' }))
   await user.click(screen.getByRole('button', { name: /^Discard/ }))
   await waitFor(() => expect(discarded).toEqual({ eventId: 'e9' }))
+})
+
+const bridgeSource = { id: 'sm', provider: 'bridge:monobank', name: 'Monobank', status: 'active', createdAt: '2026-08-01 00:00:00', cards: [
+  { externalAccountId: 'ACT-1', externalName: 'Checking', externalCurrency: 'USD', state: 'unmapped', accountId: '', queuedCount: 1, tapCount: 0, lastSeenAt: '2026-08-20 10:42:03' },
+] }
+
+it('a pull source\'s unmapped row reads "Account not mapped" and a wallet row "Card not mapped"', async () => {
+  renderSections(
+    { queued: [queued(), queued({ linkId: 'l2', sourceId: 'sm', externalAccountId: 'ACT-1', payee: 'Payroll' })], skipped: [queued({ linkId: 'l3', sourceId: 'sm', externalAccountId: 'ACT-1', payee: 'Rent' })], failed: [] },
+    [source, bridgeSource],
+  )
+  expect(await screen.findByText('Payroll')).toBeInTheDocument()
+  // the wording follows the source, known once the source list is in
+  await waitFor(() => expect(screen.getAllByText(/Account not mapped/)).toHaveLength(2))
+  expect(screen.getAllByText(/Card not mapped/)).toHaveLength(1)
+  const user = userEvent.setup()
+  await user.click(screen.getByText('Payroll'))
+  expect(useUiStore.getState().transactionModal?.importQueued?.pull).toBe(true)
+  await user.click(screen.getByText('Blue Bottle'))
+  expect(useUiStore.getState().transactionModal?.importQueued?.pull).toBe(false)
+})
+
+it('a pull source\'s row opens the map dialog for that source', async () => {
+  let body: unknown
+  server.use(http.post('*/api/v1/import/link-account', async ({ request }) => {
+    body = await request.json()
+    return HttpResponse.json({ success: true, message: '', data: { item: { ...bridgeSource, cards: [{ ...bridgeSource.cards[0], state: 'mapped', accountId: fixtureAccounts[0].id }] }, run: null } })
+  }))
+  renderSections({ queued: [queued({ sourceId: 'sm', externalAccountId: 'ACT-1' })], skipped: [], failed: [] }, [source, bridgeSource])
+  const user = userEvent.setup()
+  await user.click(await screen.findByRole('button', { name: 'Map to account' }))
+  await user.click(await screen.findByRole('combobox', { name: 'Account' }))
+  await user.click(await screen.findByRole('option', { name: fixtureAccounts[0].name }))
+  await user.click(screen.getByRole('button', { name: 'Map' }))
+  await waitFor(() => expect(body).toEqual({ sourceId: 'sm', externalAccountId: 'ACT-1', accountId: fixtureAccounts[0].id, externalName: 'Checking' }))
 })

@@ -1010,7 +1010,7 @@
     "data_page": {
       "menu_item": "Importa ed esporta",
       "header": "Importa ed esporta",
-      "sync_all": "Sincronizza SimpleFIN",
+      "sync_all": "Sincronizza {name}",
       "history": "Cronologia importazioni",
       "sync_all_done": "{imported} importate, {matched} abbinate, {failed} non riuscite"
     },
@@ -1219,8 +1219,10 @@
     },
     "queue": {
       "card_amount": "Importo della carta: {amount} {currency}",
+      "account_amount": "Importo della banca: {amount} {currency}",
       "reason": {
         "unmapped": "Carta non associata",
+        "unmapped_account": "Conto non associato",
         "account_deleted": "Conto eliminato",
         "no_access": "Nessun accesso al conto",
         "no_rate": "Nessun tasso di cambio per {currency}"

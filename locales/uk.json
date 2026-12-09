@@ -1010,7 +1010,7 @@
     "data_page": {
       "menu_item": "Імпорт та експорт",
       "header": "Імпорт та експорт",
-      "sync_all": "Синхронізувати SimpleFIN",
+      "sync_all": "Синхронізувати {name}",
       "history": "Історія імпорту",
       "sync_all_done": "імпортовано: {imported}, зіставлено: {matched}, помилок: {failed}"
     },
@@ -1219,8 +1219,10 @@
     },
     "queue": {
       "card_amount": "Сума за карткою: {amount} {currency}",
+      "account_amount": "Сума в банку: {amount} {currency}",
       "reason": {
         "unmapped": "Картка не прив'язана",
+        "unmapped_account": "Рахунок не прив'язаний",
         "account_deleted": "Рахунок видалено",
         "no_access": "Немає доступу до рахунку",
         "no_rate": "Немає курсу для {currency}"

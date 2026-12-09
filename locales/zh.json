@@ -1010,7 +1010,7 @@
     "data_page": {
       "menu_item": "导入与导出",
       "header": "导入与导出",
-      "sync_all": "同步 SimpleFIN",
+      "sync_all": "同步 {name}",
       "history": "导入历史",
       "sync_all_done": "已导入 {imported}，已匹配 {matched}，失败 {failed}"
     },
@@ -1219,8 +1219,10 @@
     },
     "queue": {
       "card_amount": "卡片金额：{amount} {currency}",
+      "account_amount": "银行金额：{amount} {currency}",
       "reason": {
         "unmapped": "卡片未映射",
+        "unmapped_account": "账户未映射",
         "account_deleted": "账户已删除",
         "no_access": "无权访问该账户",
         "no_rate": "没有 {currency} 的汇率"

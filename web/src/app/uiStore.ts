@@ -21,6 +21,8 @@ export interface ImportQueuedPrefill {
   currency: string
   payee: string
   date: string
+  /** from a pull source: the row is a bank account's, not a card's */
+  pull: boolean
 }
 
 export interface OpenTransactionParams {

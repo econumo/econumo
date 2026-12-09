@@ -1010,7 +1010,7 @@
     "data_page": {
       "menu_item": "Import & export",
       "header": "Import & export",
-      "sync_all": "SimpleFIN synchroniseren",
+      "sync_all": "{name} synchroniseren",
       "history": "Importgeschiedenis",
       "sync_all_done": "{imported} geïmporteerd, {matched} gematcht, {failed} mislukt"
     },
@@ -1219,8 +1219,10 @@
     },
     "queue": {
       "card_amount": "Kaartbedrag: {amount} {currency}",
+      "account_amount": "Bankbedrag: {amount} {currency}",
       "reason": {
         "unmapped": "Kaart niet gekoppeld",
+        "unmapped_account": "Rekening niet gekoppeld",
         "account_deleted": "Rekening verwijderd",
         "no_access": "Geen toegang tot de rekening",
         "no_rate": "Geen wisselkoers voor {currency}"

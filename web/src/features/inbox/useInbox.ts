@@ -10,6 +10,7 @@ import { useAccounts, useFolders } from '@/features/accounts/queries'
 import { usePendingInvites, type PendingInvite } from '@/features/connections/pendingInvites'
 import { useConnections } from '@/features/connections/queries'
 import { canWriteToAccount } from '@/features/connections/shared'
+import { isPullProvider } from '@/features/imports/providers'
 import { useImportQueue, useImportSources, useImportSuggestions } from '@/features/imports/queries'
 import { useNotificationList } from '@/features/notifications/queries'
 import { useActiveRecurring } from '@/features/recurring/queries'
@@ -47,12 +48,12 @@ export interface Inbox {
 }
 
 export function isSyncProblem(source: ImportSourceDto): boolean {
-  // SimpleFIN is the only pull provider (syncs are manual, not scheduled). A
-  // push provider (Apple Wallet) never syncs at all — its only "run" is a
-  // card remap that leaves a leftover tap queued (e.g. no stored exchange
-  // rate) and marks itself "partial"; that tap already surfaces under To
-  // review, and the Apple Wallet page has no sync action to retry.
-  if (source.provider !== 'simplefin') return false
+  // Only a pull provider syncs. A push provider (Apple Wallet) never does —
+  // its only "run" is a card remap that leaves a leftover tap queued (e.g. no
+  // stored exchange rate) and marks itself "partial"; that tap already
+  // surfaces under To review, and the Apple Wallet page has no sync action to
+  // retry.
+  if (!isPullProvider(source.provider)) return false
   return source.lastRunStatus === 'failed' || source.lastRunStatus === 'partial'
 }
 

@@ -11,6 +11,7 @@ import { apiErrorMessage } from '@/lib/apiError'
 import { formatDateTime, parseDateTime } from '@/lib/datetime'
 import { moneyFormat } from '@/lib/money'
 import { MapAccountDialog } from './MapAccountDialog'
+import { isPullProvider } from './providers'
 import { useDiscardImportEvent, useIgnoreImportAccount, useImportSources, useRetryImportEvent, useSkipQueuedEvent, useUnskipQueuedEvent } from './queries'
 
 function groupByCard(rows: ImportQueuedEventDto[]): Map<string, ImportQueuedEventDto[]> {
@@ -22,14 +23,23 @@ function groupByCard(rows: ImportQueuedEventDto[]): Map<string, ImportQueuedEven
   return out
 }
 
-function reasonText(t: TFunction, row: ImportQueuedEventDto): string {
+function reasonText(t: TFunction, row: ImportQueuedEventDto, pull: boolean): string {
   return row.reason === 'no_rate'
     ? t('imports.queue.reason.no_rate', { currency: row.currency })
     : row.reason === 'account_deleted'
       ? t('imports.queue.reason.account_deleted')
       : row.reason === 'no_access'
         ? t('imports.queue.reason.no_access')
-        : t('imports.queue.reason.unmapped')
+        : pull
+          ? t('imports.queue.reason.unmapped_account')
+          : t('imports.queue.reason.unmapped')
+}
+
+// A row whose source is not known (yet) keeps the card wording every row had before pull
+// sources got their own.
+function usePullSource(sourceId: string): boolean {
+  const { data: sources = [] } = useImportSources()
+  return isPullProvider(sources.find((s) => s.id === sourceId)?.provider)
 }
 
 // no CurrencyLike (symbol/fractionDigits) travels with a queue row, only the
@@ -41,16 +51,17 @@ function rowAmount(r: ImportQueuedEventDto): string {
 function QueueRow({ row, action, cardName }: { row: ImportQueuedEventDto; action: ReactNode; cardName?: string }) {
   const { t } = useTranslation()
   const openTransactionModal = useUiStore((s) => s.openTransactionModal)
+  const pull = usePullSource(row.sourceId)
   const review = () =>
     openTransactionModal({
-      importQueued: { linkId: row.linkId, type: row.type, accountId: row.accountId, amount: row.amount, currency: row.currency, payee: row.payee, date: row.postedAt },
+      importQueued: { linkId: row.linkId, type: row.type, accountId: row.accountId, amount: row.amount, currency: row.currency, payee: row.payee, date: row.postedAt, pull },
     })
   return (
     <div className="flex items-center gap-3 rounded-lg bg-econumo-card px-4 py-3 text-sm">
       <button type="button" className="min-w-0 flex-1 text-left" title={t('imports.queue.import')} onClick={review}>
         <span className="block truncate font-medium">{row.payee}</span>
         <span className="block text-xs text-muted-foreground">
-          {cardName ? `${cardName} · ` : ''}{formatDateTime(parseDateTime(row.postedAt))} · {reasonText(t, row)}
+          {cardName ? `${cardName} · ` : ''}{formatDateTime(parseDateTime(row.postedAt))} · {reasonText(t, row, pull)}
         </span>
       </button>
       <div className={`shrink-0 ${row.type === 'expense' ? 'text-expense' : 'text-income'}`}>{rowAmount(row)}</div>
@@ -83,6 +94,7 @@ export function ToReviewSection({ queued }: { queued: ImportQueuedEventDto[] }) 
         const first = rows[0]
         const card = cardOf(first)
         const state = card.state
+        const ns = isPullProvider(sourceOf(first)?.provider) ? 'imports.simplefin.accounts' : 'imports.apple_wallet.cards'
         return (
           <div key={key} className="flex flex-col gap-2">
             <div className="flex items-center justify-between gap-2 px-1 pt-2 text-sm">
@@ -90,7 +102,7 @@ export function ToReviewSection({ queued }: { queued: ImportQueuedEventDto[] }) 
               {state === 'unmapped' ? (
                 <span className="flex gap-3">
                   <button type="button" className="text-econumo-link underline-offset-2 hover:underline disabled:opacity-50" disabled={!online} onClick={() => setMapTarget({ sourceId: first.sourceId, card })}>
-                    {t('imports.apple_wallet.cards.map')}
+                    {t(`${ns}.map`)}
                   </button>
                   <button type="button" className="text-muted-foreground underline-offset-2 hover:underline disabled:opacity-50"
                     disabled={!online || (ignore.isPending && ignore.variables?.sourceId === first.sourceId && ignore.variables?.externalAccountId === first.externalAccountId)}

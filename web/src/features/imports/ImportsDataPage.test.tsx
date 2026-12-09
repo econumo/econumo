@@ -5,25 +5,55 @@ import { createMemoryRouter, RouterProvider } from 'react-router'
 import { http, HttpResponse, type RequestHandler } from 'msw'
 import { server } from '@/test/msw'
 import { coreHandlers } from '@/test/fixtures'
+import { toast } from 'sonner'
+import { decryptCredential, loadStoredKey } from '@/lib/importCrypto'
+import { setToken } from '@/lib/storage'
 import { ImportsDataPage } from './ImportsDataPage'
 
 vi.mock('@/hooks/useIsCompact', () => ({ useIsCompact: () => false }))
+vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
+vi.mock('@/lib/importCrypto', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/importCrypto')>()),
+  loadStoredKey: vi.fn(async () => null),
+  decryptCredential: vi.fn(async (ct: string) => `https://u:p@bridge.example/${ct}`),
+}))
 
 const simplefinSource = {
   id: 's2', provider: 'simplefin', name: 'My Bank', status: 'active', createdAt: '2026-09-01 00:00:00',
   lastSyncedAt: '', credentialCiphertext: 'ciphertext', cards: [],
 }
 const wrappedKey = { wrappedDataKey: 'wrapped', kdf: 'pbkdf2', updatedAt: '2026-09-01 00:00:00' }
+const bankSource = { ...simplefinSource, name: 'Bank', credentialCiphertext: 'ct-bank' }
+const monobankSource = { ...simplefinSource, id: 'sm', provider: 'bridge:monobank', name: 'Old Monobank', credentialCiphertext: 'ct-mono' }
+const citybankSource = { ...simplefinSource, id: 'sc', provider: 'bridge:citybank', name: 'Citybank', credentialCiphertext: 'ct-city' }
+const monobank = { provider: 'bridge:monobank', name: 'Monobank' }
+const run = { id: 'r1', sourceId: 's2', provider: 'simplefin', status: 'completed', trigger: 'manual', importedCount: 3, matchedCount: 1, amountsUpdatedCount: 0, queuedCount: 0, skippedCount: 0, failedCount: 0, errors: [], startedAt: '2026-09-07 10:00:00', finishedAt: '2026-09-07 10:00:02' }
+const ok = (data: unknown) => HttpResponse.json({ success: true, message: '', data })
+
+function unlocked() {
+  vi.mocked(loadStoredKey).mockResolvedValue({ tag: 'wrapped' } as never)
+}
+
+function syncRecorder() {
+  const synced: { sourceId: string; accessUrl: string; auth: string | null }[] = []
+  const handler = http.post('*/api/v1/import/sync-source', async ({ request }) => {
+    const body = (await request.json()) as { sourceId: string; accessUrl: string }
+    synced.push({ sourceId: body.sourceId, accessUrl: body.accessUrl, auth: request.headers.get('authorization') })
+    return ok({ run: { ...run, sourceId: body.sourceId }, accounts: [] })
+  })
+  return { synced, handler }
+}
 
 function renderPage(overrides: Parameters<typeof coreHandlers>[0] = {}, handlers: RequestHandler[] = []) {
   server.use(...coreHandlers(overrides))
   // a later use() is matched first
   server.use(...handlers)
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0 }, mutations: { retry: false } } })
   const router = createMemoryRouter(
     [
       { path: '/settings/data', element: <ImportsDataPage /> },
       { path: '/settings/simplefin', element: <div>SIMPLEFIN PAGE</div> },
+      { path: '/settings/bridges/:bridge', element: <div>BRIDGE PAGE</div> },
     ],
     { initialEntries: ['/settings/data'] },
   )
@@ -36,6 +66,10 @@ function renderPage(overrides: Parameters<typeof coreHandlers>[0] = {}, handlers
 
 beforeEach(() => {
   localStorage.clear()
+  vi.mocked(loadStoredKey).mockReset().mockResolvedValue(null)
+  vi.mocked(decryptCredential).mockReset().mockImplementation(async (ct: string) => `https://u:p@bridge.example/${ct}`)
+  vi.mocked(toast.error).mockClear()
+  vi.mocked(toast.success).mockClear()
   window.econumoConfig = { IMPORT_SIMPLEFIN: true }
   window.matchMedia = vi.fn().mockImplementation((q: string) => ({
     matches: false, media: q, addEventListener: vi.fn(), removeEventListener: vi.fn(),
@@ -118,4 +152,122 @@ it('offers no SimpleFIN sync when the server turned SimpleFIN off, even with a c
   renderPage({ importSources: [simplefinSource] })
   expect(await screen.findByText('Import file')).toBeInTheDocument()
   expect(screen.queryByText('Sync SimpleFIN')).toBeNull()
+})
+
+describe('one Sync button per pull source', () => {
+  it('one Sync button per connected pull source, named by its provider', async () => {
+    renderPage({ importSources: [bankSource, monobankSource], importBridges: [monobank], importCredentialKey: wrappedKey })
+    expect(await screen.findByRole('button', { name: 'Sync Monobank' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Sync SimpleFIN' })).toBeInTheDocument()
+    expect(screen.queryByText(/Sync Bank/)).toBeNull()
+    expect(document.body.textContent).not.toContain('{name}')
+  })
+
+  it('a button syncs only its source', async () => {
+    unlocked()
+    const { synced, handler } = syncRecorder()
+    renderPage({ importSources: [bankSource, monobankSource], importBridges: [monobank], importCredentialKey: wrappedKey }, [handler])
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Sync Monobank' }))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('3 imported, 1 matched, 0 failed'))
+    expect(synced.map((s) => [s.sourceId, s.accessUrl])).toEqual([['sm', 'https://u:p@bridge.example/ct-mono']])
+  })
+
+  it('with the key locked a button opens its own source\'s page', async () => {
+    const { synced, handler } = syncRecorder()
+    renderPage({ importSources: [bankSource, monobankSource], importBridges: [monobank], importCredentialKey: wrappedKey }, [handler])
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Sync Monobank' }))
+    expect(await screen.findByText('BRIDGE PAGE')).toBeInTheDocument()
+    expect(synced).toEqual([])
+  })
+
+  it('with the key read failed a button opens its own source\'s page', async () => {
+    const { synced, handler } = syncRecorder()
+    renderPage({ importSources: [bankSource, monobankSource], importBridges: [monobank] }, [
+      handler,
+      http.get('*/api/v1/import/get-credential-key', () => HttpResponse.json({ success: false, message: 'Key store down', code: 500, errors: {} }, { status: 500 })),
+    ])
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Sync Monobank' }))
+    expect(await screen.findByText('BRIDGE PAGE')).toBeInTheDocument()
+    expect(synced).toEqual([])
+  })
+
+  it('a source under an old key opens its page instead of syncing', async () => {
+    unlocked()
+    vi.mocked(decryptCredential).mockRejectedValue(new Error('OperationError'))
+    const { synced, handler } = syncRecorder()
+    renderPage({ importSources: [bankSource, monobankSource], importBridges: [monobank], importCredentialKey: wrappedKey }, [handler])
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Sync Monobank' }))
+    expect(await screen.findByText('BRIDGE PAGE')).toBeInTheDocument()
+    expect(synced).toEqual([])
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('a source whose bridge is not listed has no button', async () => {
+    renderPage({ importSources: [bankSource, monobankSource, citybankSource], importBridges: [monobank], importCredentialKey: wrappedKey })
+    expect(await screen.findByRole('button', { name: 'Sync Monobank' })).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: /^Sync / })).toHaveLength(2)
+    expect(screen.queryByText(/Citybank/)).toBeNull()
+  })
+
+  it('a failed sync\'s toast starts with the source\'s name', async () => {
+    unlocked()
+    renderPage({ importSources: [bankSource, monobankSource], importBridges: [monobank], importCredentialKey: wrappedKey }, [
+      http.post('*/api/v1/import/sync-source', () => HttpResponse.json({ success: false, message: 'Bridge is down', code: 400, errors: {} }, { status: 400 })),
+    ])
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Sync SimpleFIN' }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Bank: Bridge is down'))
+    await user.click(screen.getByRole('button', { name: 'Sync Monobank' }))
+    // a bridge goes by the name its operator gives it now
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Monobank: Bridge is down'))
+  })
+
+  it('no buttons on a plain-http page', async () => {
+    Object.defineProperty(window, 'isSecureContext', { value: false, configurable: true })
+    onTestFinished(() => {
+      Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true })
+    })
+    renderPage({ importSources: [bankSource, monobankSource], importBridges: [monobank], importCredentialKey: wrappedKey })
+    expect(await screen.findByText('Import file')).toBeInTheDocument()
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(screen.queryByRole('button', { name: /^Sync / })).toBeNull()
+  })
+
+  it('with the timer storage throwing a sync request still carries the bearer token', async () => {
+    unlocked()
+    setToken('eco_ses_test-token')
+    const proto = Object.getPrototypeOf(localStorage) as Storage
+    const realGet = proto.getItem
+    const realSet = proto.setItem
+    let throws = 0
+    const deny = (key: string) => {
+      if (key.startsWith('econumo.pullSyncAt.')) {
+        throws += 1
+        throw new Error('denied')
+      }
+    }
+    const getSpy = vi.spyOn(proto, 'getItem').mockImplementation(function (this: Storage, key: string) {
+      deny(key)
+      return realGet.call(this, key)
+    })
+    const setSpy = vi.spyOn(proto, 'setItem').mockImplementation(function (this: Storage, key: string, value: string) {
+      deny(key)
+      realSet.call(this, key, value)
+    })
+    onTestFinished(() => {
+      getSpy.mockRestore()
+      setSpy.mockRestore()
+    })
+    const { synced, handler } = syncRecorder()
+    renderPage({ importSources: [bankSource], importCredentialKey: wrappedKey }, [handler])
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Sync SimpleFIN' }))
+    await waitFor(() => expect(toast.success).toHaveBeenCalled())
+    expect(synced).toEqual([{ sourceId: 's2', accessUrl: 'https://u:p@bridge.example/ct-bank', auth: 'Bearer eco_ses_test-token' }])
+    expect(throws).toBeGreaterThan(0)
+  })
 })
