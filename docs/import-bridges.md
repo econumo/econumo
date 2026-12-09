@@ -80,7 +80,8 @@ pulling a newer bridge, rebuild it with `docker compose build example-bridge`. T
 publishes no port: only containers on the project's network reach it. Its token stays in
 `bridge.env`, not in Econumo's `.env`.
 
-Each user then opens Settings, Example, and pastes the token (the value of `BRIDGE_TOKEN`).
+The person whose bank the bridge reads then opens Settings, Example, and pastes the token
+(the value of `BRIDGE_TOKEN`).
 The rest works as SimpleFIN does: a passphrase, account mapping, Sync now, Import history.
 The page needs Econumo opened over https or on localhost, as SimpleFIN does: the browser
 encrypts the bridge's access URL with the user's passphrase before it is stored.
@@ -179,7 +180,7 @@ example bridge derives the access password from the token (an HMAC), so it store
 
 ```
 GET <access URL path>/accounts?balances-only=1
-GET <access URL path>/accounts?start-date=1772323200&end-date=1772409600
+GET <access URL path>/accounts?start-date=1772341200&end-date=1772427600
 Authorization: Basic <user:password from the access URL>
 Accept: application/json
 ```
@@ -191,7 +192,8 @@ dropped first) and moves the user and password into the `Authorization` header.
 - `balances-only=1` asks for the account list, without transactions.
 - `start-date` and `end-date` are Unix seconds. The end is exclusive. Both are the user's
   local midnights (the start of the first day, and the start of the day after the last),
-  so they rarely fall on UTC midnight. Filter rows by their timestamp, not by their day:
+  so they rarely fall on UTC midnight. The example above is 1 March 2026 in New York:
+  `1772341200` is 00:00 EST (05:00 UTC), and `1772427600` is 00:00 on 2 March. Filter rows by their timestamp, not by their day:
   return every row with `start-date <= posted < end-date`. A user can ask for at most 400
   days (the example bridge refuses spans over 500 days, and an end before the start).
 - **401 or 403**: the credentials no longer work. The user reads "The saved Example
@@ -276,10 +278,21 @@ URL. Anything else, including a long hex token that is also valid Base64, is a b
 
 Three CLI commands work on stored connections, for every user at once. They take bridge
 names as written in the setting and derive the id the same way. They never talk to a
-bridge. In Docker, with the server stopped, run them as
-`docker compose run --rm --entrypoint /app/econumo econumo bridge:list` (the image's
-entrypoint is `serve`); `bridge:list` also works on a running server with
+bridge. `bridge:list` only reads, so it works on a running server:
 `docker compose exec econumo /app/econumo bridge:list`.
+
+For `bridge:rename` and `bridge:delete`, stop the server first and start it afterwards:
+
+```sh
+docker compose stop econumo
+# edit .env as the order below says, then:
+docker compose run --rm --entrypoint /app/econumo econumo bridge:delete "Old Bank"
+docker compose up -d
+```
+
+Use `run`, not `exec`: `run` starts a fresh container that reads the edited `.env`, while
+`exec` needs the server running and would see its old environment. The `--entrypoint` is
+needed because the image's entrypoint is `serve`.
 
 The CLI reads the setting from its own environment, not from a running server, so the
 order of the steps below matters.

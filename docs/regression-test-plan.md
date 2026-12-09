@@ -2170,7 +2170,7 @@ Run the section once with SimpleFIN on; run the items marked **(SimpleFIN off)**
       Example Bridge's configuration." under it (no link), and Passphrase + Repeat
       passphrase. Pasting token A (the bare token, no Base64) and a passphrase connects: the
       bridge's "Checking" and "Savings" accounts list under "Needs mapping" and the source
-      reads "Never synced".
+      reads "Never synced". While Connect runs, the token and passphrase fields are disabled.
 - [ ] Connect with a key already set 📱: on Second Bank's page (same user, same device, key
       unlocked) only the token is asked; token B connects. On a device where the key is
       locked, the form asks "Your passphrase" plus the token; a wrong passphrase reads
@@ -2280,7 +2280,7 @@ Run the section once with SimpleFIN on; run the items marked **(SimpleFIN off)**
       the connection, mappings and history show under "Example Two". It refuses an invalid
       new name, two names with one id, an id with no connections and a new id that already
       has connections, and changes nothing then.
-- [ ] CLI `bridge:delete "Second Bank"`: refused while the entry is in the setting
+- [ ] CLI `bridge:delete "Second Bank"` (server stopped): refused while the entry is in the setting
       (`… is still listed in ECONUMO_IMPORT_BRIDGES: remove the entry first`). With the entry
       removed it prints the count, the order line and `Run again with --force.`, deleting
       nothing; with `--force` it ends `Deleted N connection(s).`, the connections are gone
