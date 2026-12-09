@@ -1,4 +1,4 @@
-import { APP_LOCK_ATTEMPTS_KEY, APP_LOCK_CONFIG_KEY, APP_LOCK_FRESH_KEY } from '@/features/appLock/keys'
+import { APP_LOCK_ATTEMPTS_KEY, APP_LOCK_CONFIG_KEY, APP_LOCK_FRESH_KEY, APP_LOCK_SEEN_KEY } from '@/features/appLock/keys'
 
 const TOKEN_KEY = 'token'
 // The user the stored token was issued to. The transaction store's owner is
@@ -44,7 +44,6 @@ function startAppLockSession(userId: string | undefined): void {
   } catch {
     // Without the marker the reload after a password login asks for the PIN once.
   }
-  signInListener?.()
 }
 
 export function setToken(token: string, userId?: string): void {
@@ -55,9 +54,12 @@ export function setToken(token: string, userId?: string): void {
   } else {
     localStorage.removeItem(SESSION_USER_KEY)
   }
+  // After the session is stored, so the app lock sees who is signed in.
+  signInListener?.()
 }
 
 export function removeToken(): void {
+  localStorage.removeItem(APP_LOCK_SEEN_KEY)
   localStorage.removeItem(TOKEN_KEY)
   localStorage.removeItem(SESSION_USER_KEY)
 }
