@@ -1,6 +1,6 @@
 # Number format: one amount helper, regional output
 
-Status: draft, revised after Codex review round 1 (2026-12-09).
+Status: draft, revised after Codex review rounds 1 and 2 (2026-12-09).
 
 ## Why
 
@@ -66,7 +66,8 @@ canonical JSON of the recipe, keys in this order, every key required:
 {"locale":"de-DE","decimal":",","group":".","groupSizes":[3],"minGrouping":1,"symbol":"after","space":true}
 ```
 
-- `locale`: canonical BCP 47 tag, language plus region, no extensions (`de-DE`, `en-IN`).
+- `locale`: canonical BCP 47 tag, language, optional script, region, no extensions (`de-DE`,
+  `en-IN`, `sr-Latn-RS`).
 - `decimal`, `group`: the monetary marks. `group` may be empty (no grouping).
 - `groupSizes`: `[3]`, or `[3,2]` for Indian-style grouping (`12,34,567`).
 - `minGrouping`: `1`, or `2` where the locale groups only from five digits (`pl-PL`, `es-ES`
@@ -91,7 +92,7 @@ One route, `POST /api/v1/user/update-number-format` (feature `user`), body:
   from a second device that lands after a manual pick changes nothing.
 - Either way the response is the refreshed user (as `update-ai` returns), so the client adopts the
   value that won.
-- Validation (hand-written `Validate()`): locale well-formed, language-region, at most 35
+- Validation (hand-written `Validate()`): locale well-formed, language[-Script]-Region, at most 35
   characters; `decimal` is `.` or `,`; `group` is one of `,` `.` U+0020, U+00A0, U+202F, `'`,
   U+2019, or empty; `decimal` ≠ `group`; `groupSizes` `[3]` or `[3,2]`; `minGrouping` 1 or 2;
   `symbol` one of the two; `space` a boolean (missing = invalid, not false).
@@ -113,6 +114,9 @@ value.**
   in-memory recipe for the browser locale. Users with no stored recipe get today's notification
   text unchanged. Parity between app and notifications is guaranteed for users with a stored
   recipe.
+- Responses: the client merges only `number_format` into the cached user. A capture response that
+  arrives after a manual save started in this session is ignored, so a late capture can't revert a
+  pick on screen.
 - The capture response must not reset any open form: forms that re-initialise from the user object
   (Profile name, account dialog) key their initialisation to the edited record, not to every user
   change.
@@ -125,7 +129,10 @@ money with `.`, plain numbers with a space; `fr-CH` uses `.` for money) and the 
 punctuation symbol (`$`), not a letter code:
 
 - `formatToParts(-1234567.5)`: decimal and group marks, `groupSizes` from the integer parts, whether
-  the currency part comes before or after the number, and whether a literal sits between them.
+  the currency part comes before or after the number.
+- `formatToParts(1234567.5)` (positive): whether a literal sits between symbol and number. Spacing
+  comes from the positive probe because some locales drop the space next to a minus (`de-CH`
+  gives `$-1'234.50` but `$ 1'234.50`).
 - `formatToParts(1234.5)`: `minGrouping` (2 when `1234` is not grouped).
 - If the derived recipe fails validation, the `en-US` recipe is used with tag `en-US`.
 
@@ -151,13 +158,15 @@ fixed recipes (below).
 5. Sign first: `−` (U+2212) before everything (`−$1,234.56`, `−1.234,56 €`). An amount that rounds
    to zero carries no sign. A signed form puts `+` there instead for positives.
 
-The **label** is the currency symbol, cleaned by one display rule on both stacks: control and
-bidirectional-format characters removed (as notification names are cleaned today), trimmed;
-empty after cleaning → the currency code. Callers that show a code (Apple Wallet queue rows,
+The **label** comes from `label(symbol, code)`, one rule on both stacks: the symbol with control
+and bidirectional-format characters removed (as notification names are cleaned today), trimmed;
+empty after cleaning → the code. Every formatter receives both symbol and code (report formatters
+included), never a pre-chosen string. Callers that show a code (Apple Wallet queue rows,
 external currencies) pass the code as the label.
 
 **One physical vectors file**, `web/src/lib/money_vectors.json`, imported by the Vitest suite and
-read by a Go test by relative path: amount, recipe, label, decimals, signed → expected text. It
+read by a Go test by relative path: amount, recipe, symbol, code, decimals, signed → expected text
+(label resolution included, with a symbol that cleans to empty). It
 covers grouping (`[3]`, `[3,2]`, `minGrouping` 2), every group mark, letter and punctuation labels,
 both positions, zero and negative zero, rounding, and bidi/control labels. Legacy notification
 text keeps its own Go assertions.
@@ -175,15 +184,18 @@ naming is the builder's call; it must offer:
 - **short**: `Intl` compact notation on the **UI language** (its scale and words: `1.2M` in English,
   `1,2 млн` in Russian; words follow the language: shown to the owner, not objected to), with the numeric part rewritten
   through the recipe (decimal mark and grouping, so a German axis never shows `12.345` next to a
-  US-formatted amount), label placed per the recipe. Input stays a decimal string (no `Number()`).
-  Ordinary rounding may promote the unit (`999950` → `1M`); that is correct rounding, allowed;
+  US-formatted amount), label placed per the recipe.
+  Input is the decimal string **as the caller displays it** (already rounded to the caller's
+  precision, so Plan's `1049.99999999` shown as `1050` shortens to `1.1K`), never a `Number()`.
+  Ordinary rounding may promote the unit (`999950` → `1M`); that is correct rounding, allowed. When
+  shortening would make a nonzero amount read 0 (a chart tick of `0.04`), the exact form is used;
 - **signed**: `+`/`−`, like `signedMoney`;
 - **parts**: the ordered pieces (sign, number, label, separator) for rows that style the label
   separately (`TransactionRow`);
 - **percent**: `Intl` percent on the UI language with explicit precision modes for each current
   caller (debt rates two decimals, report changes as `percent()` today, sale percent), numeric part
-  through the recipe. Where a catalogue string already carries `%` (the sale banner), only the
-  number is passed;
+  through the recipe. Where a catalogue string already carries `%` (the sale banner, report
+  `spending_top` share, Cash flow `saved_rate`), a number-only form is passed;
 - **editable**: the value for pre-filling an input: ASCII `-`, no grouping, `.` decimal, every
   stored digit. This is what transaction, transfer, recurring and import seeds use, never a
   display form. Onboarding's balance prefill keeps its locale-aware format paired with its own
@@ -204,19 +216,30 @@ Wallet `QueueSections`, the currency settings rate caption that prints `rate.rat
 translation placeholders move with them. Unsigned global transfers and the correct account side on
 cross-currency transfers stay as they are.
 
-**Paste and parsing**: the Plan paste path and the calculator treat `−` (U+2212) as a minus, so
-a copied displayed negative never pastes as positive. Nothing else in parsing changes.
+**Paste and parsing**: the Plan paste path validates the whole pasted text before stripping
+anything. It accepts the editable form and the user's own display form, parsed with the recipe
+(label and group marks removed, the recipe's decimal mark read as the decimal point, `−` or `-`
+as minus), and rejects short forms and anything else, so `−1.234 ¥` displayed in a `.`-grouping
+recipe pastes as `-1234`, never `-1.234`. The calculator's Enter keeps a plain signed decimal
+literal verbatim instead of evaluating it through a float (an untouched seeded
+`-1000000000.00000001` saves unchanged). Nothing else in parsing changes.
 
-**Global search**: amount search keys are generated from the decimal value and the recipe (the
-grouped display form, the ungrouped form with the recipe's decimal mark, and the wire form), with
-`−` and `-` both accepted. Removing every `,` from a display form is gone (it would make `12,50`
+**Global search**: amount search keys are generated from the signed decimal value shown on the row
+and the recipe (the grouped display form, the ungrouped form with the recipe's decimal mark, and
+the wire form), with `−` and `-` both accepted. The query tokenizer keeps a number written with
+the recipe's group marks (`1 250,00`) as one term instead of splitting it at the space. Removing every `,` from a display form is gone (it would make `12,50`
 match `1250`; the existing regression test stays). The memoised transaction and recurring indexes
 include the recipe in their keys.
 
-**Layout after a change**: fit measurements include a stable recipe key (Budget fit key,
-`useReportFit`, account tile fit, `CutAmount`), so changing the format at a fixed width re-runs the
-fit pass. `useReportFit`'s `exact('1')` probe is replaced by something that differs between
-recipes.
+**Layout after a change**: fit measurements include a stable recipe key (Budget fit key, the
+Budget element sheet's measurement key, `useReportFit`, Spending Breakdown, account tile fit,
+`CutAmount`), so changing the format at a fixed width re-runs the fit pass. The `exact('1')` and
+`whole('1')` probes in report fit keys are replaced by the recipe key plus the currency's label and
+precision.
+
+**No floats on the way to the formatter**: chart data keep the original decimal strings beside
+their numeric coordinates, and tooltips format the strings (Net worth, Spending). CSV previews and
+summaries pass parsed decimal strings, not `Number`s.
 
 ### Server
 
@@ -229,6 +252,10 @@ recipes.
   through the Go `apply`, with the cleaned symbol as label. The account currency port carries the
   symbol alongside the code and decimals.
 - No stored recipe: today's text, byte for byte (`12.50 USD`).
+
+Inbox: `LowBalanceSection` formats `amount` and `needed` with at least as many decimals as the wire
+string carries, so a shortfall the server rounded up to `0.01` never shows as `0` because of a
+stale cached currency precision.
 
 ### Settings → Profile
 
