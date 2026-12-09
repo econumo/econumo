@@ -1513,13 +1513,11 @@ items marked so, once with `ECONUMO_IMPORT_SIMPLEFIN=false`.
 
 - [ ] Econumo opened over plain http from another machine (e.g. `http://192.168.1.10:8181`):
       Settings → SimpleFIN shows only "SimpleFIN needs Econumo opened over https (or on
-      localhost)…", no connect form; Settings → Data shows no "Sync SimpleFIN" (nor any
-      bridge's "Sync <name>"). Over https or on localhost the form shows as usual. 📱
+      localhost)…", no connect form. Over https or on localhost the form shows as usual. 📱
 - [ ] With `ECONUMO_IMPORT_SIMPLEFIN` unset, Settings lists SimpleFIN (on by default);
       with `ECONUMO_IMPORT_SIMPLEFIN=false`, Apple Wallet and Import rules are
       available; SimpleFIN stays hidden, `/settings/simplefin` shows the
-      not-found page and "Sync SimpleFIN" never appears (configured bridges still do,
-      see §5d). Apple Wallet
+      not-found page (configured bridges still show, see §5d). Apple Wallet
       has no switch: a leftover `ECONUMO_IMPORT_APPLE_WALLET=false` in the
       environment changes nothing, and `econumo-config.js` carries no
       `IMPORT_APPLE_WALLET` key.
@@ -2067,13 +2065,9 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
       next tap tries that source again. Locked on
       this device or on plain http a tap never syncs and never asks for the passphrase; with
       SimpleFIN off it never syncs SimpleFIN. The SimpleFIN page's Sync now has no limit.
-- [ ] Settings → Data: "Sync SimpleFIN" is absent without a SimpleFIN
-      source; with one and a locked device it navigates to Settings →
-      SimpleFIN; unlocked it syncs SimpleFIN only (each connected bridge has its own
-      "Sync <name>" row, §5d) and toasts "N imported, M matched, F failed"; a sync that
-      throws toasts the error, prefixed "<source name>: " only when the error does not
-      already name the source. Every sync row is disabled (not
-      clickable, dimmed) while any one runs, and the running row reads "Syncing…". 📱
+- [ ] Settings → Data → Import & export holds exactly two rows, "Import file" and
+      "Export CSV", with or without SimpleFIN or bridge connections: no "Sync <name>"
+      rows (a source syncs from its own page's Sync now and from the sidebar). 📱
 - [ ] Import history is per provider; Settings → Data has no "Import history"
       row and `/imports/runs` is gone 📱.
 - [ ] SimpleFIN → "Import history" (`/settings/simplefin/history`; crumbs
@@ -2273,15 +2267,10 @@ Run the section once with SimpleFIN on; run the items marked **(SimpleFIN off)**
 - [ ] Sync from the page 📱: Sync now on Example's page imports the mapped account's
       transactions and toasts "N imported, M matched"; the page then reads "Last synced …"
       and "Syncs transactions since <date>". A second sync of the same window imports 0.
-- [ ] Data page 📱: Settings → Data shows one row per connected source available here:
-      "Sync SimpleFIN", "Sync Example", "Sync Second Bank" (a bridge without a connection
-      has none). Each syncs only its own source and toasts "N imported, M matched, F failed";
-      while one runs it reads "Syncing…" and every row is disabled. On a device where the key
-      is locked, pressing "Sync Second Bank" opens Second Bank's page (not SimpleFIN's).
-      With Example's bridge stopped, "Sync Example" toasts "Example could not be reached.
-      Try again in a few minutes." (the name once). After Example's token changes, "Sync
-      Example" toasts "The saved Example connection is not valid. Reconnect Example with a
-      new setup token.", also without "Example:" in front.
+- [ ] Sync errors 📱: with Example's bridge stopped, Sync now on Example's page toasts
+      "Example could not be reached. Try again in a few minutes." After Example's token
+      changes, it toasts "The saved Example connection is not valid. Reconnect Example with
+      a new setup token." Settings → Data → Import & export has no sync rows.
 - [ ] Sidebar sync 📱: with SimpleFIN and both bridges connected and unlocked, a tap of the
       sidebar sync button syncs every source that has not been synced in the last 10
       minutes (one new run in each source's Import history) and toasts the totals when
@@ -2342,19 +2331,18 @@ Run the section once with SimpleFIN on; run the items marked **(SimpleFIN off)**
       (or open a second browser): each page asks for the passphrase; unlocking on one page
       unlocks the other two without asking again.
 - [ ] **(SimpleFIN off)** Bridges without SimpleFIN 📱: Settings lists Example and Second
-      Bank, no SimpleFIN row; connecting, mapping, Sync now, the Data page's "Sync
-      Example" and the sidebar sync work; "Sync SimpleFIN" never appears and
+      Bank, no SimpleFIN row; connecting, mapping, Sync now and the sidebar sync
+      work; SimpleFIN appears nowhere and
       `/settings/simplefin` shows the not-found page. A SimpleFIN connection made earlier is
       not listed and not synced, and is back when SimpleFIN is switched on again.
 - [ ] Renamed bridge, same id 📱: change the entry to `example=http://localhost:8192` and
       restart. After a reload, opening the bridge's page shows "example" as title and
       heading, the connection, mappings and history are intact, and the provenance line
-      reads "example · …". Settings, the Data page's row and the Inbox show "example" once
+      reads "example · …". Settings and the Inbox show "example" once
       the app has read the bridge list again (opening the page does it at once).
 - [ ] Removed bridge 📱: remove Second Bank from the setting and restart. An open
       `/settings/bridges/second-bank` page (or its history, or a run) returns to Settings,
-      whose Data group then has no Second Bank row; the Data page has no "Sync Second Bank"
-      and the sidebar sync leaves it out. Put the entry back and restart: the
+      whose Data group then has no Second Bank row, and the sidebar sync leaves it out. Put the entry back and restart: the
       connection, mappings and history are back.
 - [ ] Empty setting 📱: with `ECONUMO_IMPORT_BRIDGES` unset there are no bridge rows anywhere
       and `/settings/bridges/example` returns to Settings. SimpleFIN looks as before except
@@ -2373,8 +2361,7 @@ Run the section once with SimpleFIN on; run the items marked **(SimpleFIN off)**
       error row and "Retry" once the read fails. Retry after unblocking removes the error.
       In a profile that never loaded the list, blocked, Settings shows only the error row.
 - [ ] Plain http 📱: opened over plain http from another machine, a bridge's page shows only
-      "Example needs Econumo opened over https (or on localhost)…", and the Data page has no
-      bridge sync rows.
+      "Example needs Econumo opened over https (or on localhost)…".
 - [ ] Offline 📱: a bridge's page opened offline after a visit shows the cached page with
       Sync now, Connect, Reconnect, Disconnect and Map disabled; never visited on this
       device, it shows the offline notice. Settings keeps bridge rows from the last visit.

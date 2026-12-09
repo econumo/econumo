@@ -1021,7 +1021,6 @@
     "data_page": {
       "menu_item": "Importar y exportar",
       "header": "Importar y exportar",
-      "sync_all": "Sincronizar {name}",
       "history": "Historial de importaciones",
       "sync_all_done": "{imported} importadas, {matched} emparejadas, {failed} fallidas"
     },

@@ -1021,7 +1021,6 @@
     "data_page": {
       "menu_item": "Імпорт та експорт",
       "header": "Імпорт та експорт",
-      "sync_all": "Синхронізувати {name}",
       "history": "Історія імпорту",
       "sync_all_done": "імпортовано: {imported}, зіставлено: {matched}, помилок: {failed}"
     },

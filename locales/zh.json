@@ -1021,7 +1021,6 @@
     "data_page": {
       "menu_item": "导入与导出",
       "header": "导入与导出",
-      "sync_all": "同步 {name}",
       "history": "导入历史",
       "sync_all_done": "已导入 {imported}，已匹配 {matched}，失败 {failed}"
     },

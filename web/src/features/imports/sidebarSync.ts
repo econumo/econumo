@@ -135,7 +135,7 @@ export async function syncPullSourcesIfDue(queryClient: QueryClient, now = Date.
     }
     const totals: SidebarSyncTotals = { imported: 0, matched: 0, failed: 0 }
     let attempted = false
-    // one source at a time, like the Data page: each sync holds the single SQLite writer
+    // one source at a time: each sync holds the single SQLite writer
     for (const source of due) {
       let accessUrl: string
       try {
