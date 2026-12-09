@@ -355,3 +355,20 @@ it('offline uses the saved label combination and hides totals for an uncached on
   expect(await headline()).toBeInTheDocument()
   expect(screen.queryByText("This data isn't available without an internet connection.")).toBeNull()
 })
+
+it("the trend's tooltip formats the amounts as the report sent them", async () => {
+  const big = spendingRow('cat-food', 'Groceries', '12345678901.00499999', {
+    buckets: [{ first: from, last: to, total: '12345678901.00499999', previous: '0', projected: '12345678902.00499999', planned: null }],
+  })
+  openSpending({ spendingView: 'trend', selectedId: rowKey(big) }, sample({ expense: spendingSide('12345678901.00499999', [big]) }))
+  await screen.findByRole('list', { name: 'Legend' })
+  const surface = document.querySelector('.recharts-wrapper') as HTMLElement
+  fireEvent.mouseMove(surface, { clientX: 200, clientY: 100 })
+  const tooltip = await waitFor(() => {
+    const box = document.querySelector('.recharts-tooltip-wrapper')
+    expect(box?.textContent).toContain('Estimate')
+    return box!
+  })
+  const text = (tooltip.textContent ?? '').replace(/ /g, ' ')
+  expect(text.match(/12,345,678,90\d\.\d\d/g)).toEqual(['12,345,678,901.00', '12,345,678,902.00'])
+})

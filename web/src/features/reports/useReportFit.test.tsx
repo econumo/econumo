@@ -81,3 +81,13 @@ it('without its currency an amount keeps two decimals and no label', () => {
   expect(result.current.compact('0.5')).toBe('0.50')
   expect(result.current.compact('2500')).toBe('2.5K')
 })
+
+it("a report table fits again when its currency's decimals change under the same label", async () => {
+  const client = clientWith([fixtureUsd])
+  render(<Table />, { wrapper: userClientWrapper(client) })
+  await waitFor(() => expect(level()).toBe('2'))
+
+  overflowing = false
+  act(() => client.setQueryData(queryKeys.currencies, [{ ...fixtureUsd, fractionDigits: 0 }]))
+  await waitFor(() => expect(level()).toBe('0'))
+})
