@@ -32,6 +32,9 @@ func TestAppsOff_EveryAppIsInert(t *testing.T) {
 			t.Errorf("%s issue-app-code: %v", name, err)
 		}
 	}
+	if _, err := r.s.DescribeAuthorization(ctx, r.user, authReq(r.notes.String())); !hasCode(err, errs.CodeAuthServerClientNotFound) {
+		t.Errorf("redirect consent for an app: %v", err)
+	}
 	if _, err := r.s.InstallApp(ctx, r.user, session, model.InstallAppRequest{ID: r.notes.String()}); !hasCode(err, errs.CodeAuthServerAppNotFound) {
 		t.Errorf("install-app by id: %v", err)
 	}
@@ -48,11 +51,13 @@ func TestAppsOff_EveryAppIsInert(t *testing.T) {
 	if origins, err := r.s.AppOrigins(ctx); err != nil || len(origins) != 0 {
 		t.Errorf("origins %v %v", origins, err)
 	}
+	orderBefore := []string{r.notes.String()}
+	r.order.order = map[vo.Id][]string{r.user: orderBefore}
 	if _, err := r.s.SetAppOrder(ctx, r.user, session, model.SetAppOrderRequest{IDs: []string{r.calendar.String(), r.notes.String()}}); err != nil {
 		t.Fatal(err)
 	}
-	if got := r.order.order[r.user]; len(got) != 0 {
-		t.Errorf("stored order %v, want none", got)
+	if got := r.order.order[r.user]; !slices.Equal(got, orderBefore) {
+		t.Errorf("stored order %v, want it left as %v", got, orderBefore)
 	}
 	for name, g := range map[string]vo.Id{"global": r.notesGrant, "by address": r.calGrant} {
 		if _, err := r.s.GrantApp(ctx, g); !isNotFound(err) {

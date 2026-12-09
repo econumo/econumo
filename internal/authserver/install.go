@@ -515,6 +515,11 @@ func (s *Service) SetAppOrder(ctx context.Context, userID, tokenID vo.Id, req mo
 	if err := s.appRoute(ctx, userID, tokenID); err != nil {
 		return model.AppEmptyResult{}, err
 	}
+	// Every app is inert while apps are off: writing would empty the order
+	// the user gets back when they are turned on.
+	if s.appsDisabled {
+		return model.AppEmptyResult{}, nil
+	}
 	apps, err := s.repo.ListVisibleApps(ctx, userID)
 	if err != nil {
 		return model.AppEmptyResult{}, err

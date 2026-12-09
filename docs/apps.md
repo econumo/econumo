@@ -72,8 +72,10 @@ Serve a JSON document at `<origin>/.well-known/econumo.json`:
   public address; an app the operator registers may live on a private one.
 - The logo is fetched with the manifest and kept by Econumo. It must also answer 200, with
   `Content-Type: image/svg+xml`, or `Content-Type: image/png` and a body that starts with
-  the PNG signature. Any other answer drops the logo (the app is stored without one and
-  shows its `icon`). Econumo never loads anything from your server to draw its sidebar.
+  the PNG signature. With any other answer a new app is stored without a logo and shows
+  its `icon`; on a later refresh the logo Econumo already holds is kept, and only a manifest
+  that no longer names a `logo` clears it. Econumo never loads anything from your server to
+  draw its sidebar.
 - The manifest is refreshed daily. A failed fetch keeps the previous copy. A change of
   name, description, logo, icon or website applies silently. A change of `access` (or
   `notifications`) needs the user's approval again: the old approval, its codes and every

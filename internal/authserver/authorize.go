@@ -55,6 +55,10 @@ func (s *Service) validate(ctx context.Context, userID vo.Id, req model.Authoriz
 	if ownedByOther(c, userID) {
 		return nil, nil, appNotYours()
 	}
+	// Its code would only be refused at the token endpoint.
+	if s.inert(c) {
+		return nil, nil, clientNotFound()
+	}
 	if !MatchRedirectURI(c.RedirectURIs, req.RedirectURI) {
 		return nil, nil, &errs.ValidationError{Msg: "This sign-in link is not valid for this app. Start the connection again from the app.", MsgCode: errs.CodeAuthServerRedirectMismatch}
 	}
