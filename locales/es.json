@@ -3317,7 +3317,7 @@
     "data_deleted": {
       "subject": "Se eliminó tu cuenta de Econumo",
       "heading": "Se eliminó tu cuenta de Econumo",
-      "body": "Tu cuenta de Econumo ha sido eliminada.",
+      "body": "Tu cuenta de Econumo ha sido eliminada.\n\nLamentamos que te vayas. Si algún día quieres volver a usar Econumo, aquí tienes nuestro sitio web y nuestro repositorio en GitHub:",
       "note": "Esto no se puede deshacer. No tienes que hacer nada."
     }
   },

@@ -14,14 +14,14 @@ body,table,td,a,p,h1{font-family:'Plus Jakarta Sans',-apple-system,BlinkMacSyste
 }
 </style></head>
 <body style="margin:0;padding:0;background:#faf6ec;">
-<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;color:#faf6ec;">{{if .Code}}{{.CodeText}}{{else}}{{.Body}}{{end}}</div>
+<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;color:#faf6ec;">{{.Preheader}}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#faf6ec;"><tr><td align="center" style="padding:28px 0;">
 <table role="presentation" class="container" width="600" cellpadding="0" cellspacing="0" border="0" style="width:600px;max-width:600px;background:#ffffff;border-radius:16px;color:#1f1b13;">
 <tr><td class="px px-logo" style="padding:28px 40px 0 29px;"><img src="cid:econumo-logo" width="144" height="32" alt="Econumo" style="display:block;border:0;width:144px;max-width:144px;height:32px;"></td></tr>
 <tr><td class="px" style="padding:32px 40px 0;">
  <h1 class="h1" style="margin:0 0 14px;font-size:30px;line-height:36px;font-weight:800;letter-spacing:-0.5px;color:#1f1b13;">{{.Heading}}</h1>
  <p style="margin:0 0 12px;font-size:17px;line-height:27px;color:#4a4436;">{{.Greeting}}</p>
- {{range .Paragraphs}}<p style="margin:0 0 12px;font-size:17px;line-height:27px;color:#4a4436;word-break:break-word;">{{.}}</p>{{end}}
+ {{range .Paragraphs}}<p style="margin:0 0 12px;font-size:17px;line-height:27px;color:#4a4436;word-break:break-word;">{{.}}</p>{{end}}{{if .Links}}<p style="margin:0 0 12px;font-size:17px;line-height:27px;">{{range $i, $l := .Links}}{{if $i}}<br>{{end}}<a href="{{$l.URL}}" style="color:#876200;font-weight:700;text-decoration:underline;word-break:break-word;">{{$l.Text}}</a>{{end}}</p>{{end}}
 </td></tr>
 {{if .Code}}<tr><td class="px" style="padding:12px 40px 0;">
  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#fdf7e4;border:1px solid #f1e3b4;border-radius:12px;"><tr><td align="center" style="padding:22px 16px;">

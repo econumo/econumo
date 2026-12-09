@@ -11,7 +11,10 @@ import (
 // catalogue entry carries only heading, body and note.
 type Content struct {
 	Lang, Heading, Greeting, Body, Code, CodeLabel, CodeText, Note, Tagline, OpenApp, AppURL string
+	Links                                                                                    []Link
 }
+
+type Link struct{ Text, URL string }
 
 // Compose reads emails.<key>.{heading,body,note} with params and the shared
 // emails.common parts. Code parts are filled only when code is non-empty, so
@@ -51,11 +54,27 @@ func (c Content) Paragraphs() []string {
 	return out
 }
 
+// Preheader is the inbox preview: the code line, else the first paragraph,
+// so a later paragraph or the links never crowd the preview.
+func (c Content) Preheader() string {
+	if c.Code != "" {
+		return c.CodeText
+	}
+	if p := c.Paragraphs(); len(p) > 0 {
+		return p[0]
+	}
+	return ""
+}
+
 // RenderText renders the plain-text alternative; empty blocks are omitted
 // together with their blank line.
 func RenderText(c Content) string {
+	var urls []string
+	for _, l := range c.Links {
+		urls = append(urls, l.URL)
+	}
 	var blocks []string
-	for _, b := range []string{c.Greeting, c.Body, c.CodeText, c.Note} {
+	for _, b := range []string{c.Greeting, c.Body, strings.Join(urls, "\n"), c.CodeText, c.Note} {
 		if b != "" {
 			blocks = append(blocks, b)
 		}

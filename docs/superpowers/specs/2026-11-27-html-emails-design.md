@@ -91,7 +91,8 @@ up with the 20px text column.
 
 `WithAppLink` goes away: the app URL becomes a field of the content, rendered as the
 footer button and the last plain-text line, so the behaviour without `ECONUMO_URL`
-(no link) is unchanged.
+(no app link) is unchanged. The account-deleted notice alone carries two fixed project
+links (the website and the GitHub repository), whatever `ECONUMO_URL` is.
 
 **Who reads today's text**: only people (console output in the regression plan) and the
 mailer's own tests; no e2e helper scrapes the code. The plain text still carries the

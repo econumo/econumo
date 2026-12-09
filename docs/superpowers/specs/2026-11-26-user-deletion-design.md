@@ -656,8 +656,12 @@ review rounds:
   would be without it. The language is the `users.language` of the same locked state read;
   empty or unsupported reads as `en`.
 - **Text (D5)**: `emails.data_deleted` in all 11 catalogues: "Your Econumo account was
-  deleted" / "Your Econumo account has been deleted." / "This cannot be undone. No action is
-  needed." Anonymous greeting, no code, no app link or button, one recipient, no CC.
+  deleted" / "Your Econumo account has been deleted.", then a second paragraph "We're sorry to
+  see you go. If you ever want to use Econumo again, here are our website and GitHub
+  repository:" / "This cannot be undone. No action is needed." Anonymous greeting, no code, no
+  link to the instance and no button; two fixed links, https://econumo.com and
+  https://github.com/econumo/econumo, the same on every installation; the preheader is the
+  first sentence only. One recipient, no CC.
 - **Not included (D6)**: no email to the people the account shared with, no analytics event, no
   setting or opt-out, no change to `/admin/deleted-users`, and no statement about data, backups,
   billing or lifetime access in the email.

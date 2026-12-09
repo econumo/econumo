@@ -9,6 +9,11 @@ import (
 	"github.com/econumo/econumo/internal/shared/reqctx"
 )
 
+const (
+	projectWebsite    = "https://econumo.com"
+	projectRepository = "https://github.com/econumo/econumo"
+)
+
 // DeletionSender sends the user-deletion emails.
 type DeletionSender struct {
 	m       Mailer
@@ -32,10 +37,16 @@ func (s *DeletionSender) SendDeletionCode(ctx context.Context, to, name, code st
 }
 
 // SendDataDeleted is the final notice after a wipe. It carries no name, no
-// code and no link: the account it would point to no longer exists.
+// code and no link to the instance (the account is gone), only the project's
+// website and repository.
 func (s *DeletionSender) SendDataDeleted(ctx context.Context, lang, to string) error {
 	lang = supportedLang(lang)
-	return s.deliver(ctx, lang, to, "data_deleted", Compose(lang, "data_deleted", nil, "", "", ""))
+	c := Compose(lang, "data_deleted", nil, "", "", "")
+	c.Links = []Link{
+		{Text: "econumo.com", URL: projectWebsite},
+		{Text: "github.com/econumo/econumo", URL: projectRepository},
+	}
+	return s.deliver(ctx, lang, to, "data_deleted", c)
 }
 
 // supportedLang keeps an unknown stored language out of <html lang>; the
