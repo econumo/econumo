@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CardField, cardFieldControlClass } from '@/components/CardField'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { useOnline } from '@/hooks/useOnline'
 import { apiErrorMessage } from '@/lib/apiError'
-import { WrongPassphraseError, createKey, encryptCredential, unlockKey } from '@/lib/importCrypto'
+import { WrongPassphraseError, encryptCredential, prepareKey, unlockKey } from '@/lib/importCrypto'
 import type { ImportSourceDto } from '@/api/dto/imports'
 import type { PullProviderDescriptor } from './providers'
 import type { ImportKeyState } from './useImportKey'
@@ -16,15 +16,28 @@ import { useClaimSetupToken, useCreateImportSource, useSetImportCredentialKey } 
 // the form is itself a card, so its fields take the page background
 const onCard = 'bg-background'
 
-// The whole connect flow, in order: (1) make sure this device holds the data
-// key — create one (first device), unlock the existing one, or, when the
-// passphrase is lost, replace it; (2) claim the setup token (the server
-// returns the access URL and forgets it); (3) encrypt the URL here and store
-// only the ciphertext. The parent gets the source the server saved, never the
+interface Attempt {
+  token: string | null
+  accessUrl: string | null
+  passphrase: string | null
+  prepared: Awaited<ReturnType<typeof prepareKey>> | null
+  keyAcked: boolean
+}
+
+const freshAttempt = (): Attempt => ({ token: null, accessUrl: null, passphrase: null, prepared: null, keyAcked: false })
+
+// The whole connect flow, in order: (1) unlock an existing key here, which
+// sends nothing, so a wrong passphrase never spends the one-time token;
+// (2) claim the setup token (the server returns the access URL and forgets
+// it); (3) only then, when a new key is needed, send it and store it on this
+// device once the server has it; (4) encrypt the URL here and store only the
+// ciphertext. A press after a failure resumes where the last one stopped: the
+// claimed URL and an acknowledged or prepared key are kept for the same token
+// and passphrase. The parent gets the source the server saved, never the
 // access URL, which is not persisted.
 export function PullSourceConnect({ descriptor, keyState, onConnected, onCancel, reconnect = false }: {
   descriptor: PullProviderDescriptor
-  keyState: Exclude<ImportKeyState, { status: 'loading' }>
+  keyState: Exclude<ImportKeyState, { status: 'loading' } | { status: 'error' }>
   onConnected: (source: ImportSourceDto) => void
   onCancel?: () => void
   reconnect?: boolean
@@ -40,9 +53,15 @@ export function PullSourceConnect({ descriptor, keyState, onConnected, onCancel,
   const [resetKey, setResetKey] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const attempt = useRef<Attempt>(freshAttempt())
+  useEffect(() => () => { attempt.current = freshAttempt() }, [])
 
-  const needsNewKey = keyState.status === 'none' || (keyState.status === 'locked' && resetKey)
-  const needsPassphrase = keyState.status !== 'unlocked' || needsNewKey
+  // once the server took a key from this form, this device holds it, though keyState reads
+  // locked until the parent refreshes it: a retry asks only for what is still missing
+  const [keySaved, setKeySaved] = useState(false)
+  const locked = keyState.status === 'locked' && !keySaved
+  const needsNewKey = !keySaved && (keyState.status === 'none' || (locked && resetKey))
+  const needsPassphrase = needsNewKey || locked
 
   const submit = async () => {
     setError(null)
@@ -58,14 +77,32 @@ export function PullSourceConnect({ descriptor, keyState, onConnected, onCancel,
       setError(t('imports.simplefin.connect.errors.passphrase_mismatch'))
       return
     }
+    const current = attempt.current
+    const token = setupToken.trim()
     setBusy(true)
     try {
-      if (needsNewKey) {
-        await setKey.mutateAsync(await createKey(passphrase))
-      } else if (keyState.status === 'locked') {
+      if (!current.keyAcked && keyState.status === 'locked' && !resetKey) {
         await unlockKey(passphrase, keyState.wrapped)
       }
-      const accessUrl = await claim.mutateAsync({ setupToken: setupToken.trim(), provider: descriptor.provider })
+      let accessUrl = current.token === token ? current.accessUrl : null
+      if (accessUrl === null) {
+        accessUrl = await claim.mutateAsync({ setupToken: token, provider: descriptor.provider })
+        current.token = token
+        current.accessUrl = accessUrl
+      }
+      if (needsNewKey && !current.keyAcked) {
+        if (current.passphrase !== passphrase) {
+          current.prepared = null
+        }
+        current.passphrase = passphrase
+        current.prepared ??= await prepareKey(passphrase)
+        await setKey.mutateAsync(current.prepared.wrapped)
+        await current.prepared.commit()
+        current.keyAcked = true
+        current.prepared = null
+        current.passphrase = null
+        setKeySaved(true)
+      }
       const credentialCiphertext = await encryptCredential(accessUrl)
       const saved = await create.mutateAsync({ provider: descriptor.provider, name: descriptor.name, credentialCiphertext })
       onConnected(saved)
@@ -91,7 +128,14 @@ export function PullSourceConnect({ descriptor, keyState, onConnected, onCancel,
       <div className="flex flex-col gap-1.5">
         <CardField className={onCard} label={t('imports.simplefin.connect.token_label')} htmlFor="pull-token">
           <Textarea
-            id="pull-token" rows={3} value={setupToken} onChange={(e) => setSetupToken(e.target.value)}
+            id="pull-token" rows={3} value={setupToken}
+            onChange={(e) => {
+              setSetupToken(e.target.value)
+              if (attempt.current.token !== e.target.value.trim()) {
+                attempt.current.token = null
+                attempt.current.accessUrl = null
+              }
+            }}
             className={`${cardFieldControlClass} min-h-16 resize-none break-all`}
             placeholder={t('imports.simplefin.connect.token_placeholder')}
           />
@@ -102,11 +146,16 @@ export function PullSourceConnect({ descriptor, keyState, onConnected, onCancel,
           <p className="px-1 text-xs text-muted-foreground">{t('imports.simplefin.connect.token_help_bridge', { name: descriptor.name })}</p>
         )}
       </div>
-      {keyState.status === 'locked' && !resetKey ? (
-        <label className="flex items-center gap-2">
-          <Checkbox checked={resetKey} onCheckedChange={(v) => setResetKey(v === true)} />
-          {t('imports.simplefin.connect.forgot_passphrase')}
-        </label>
+      {locked ? (
+        <div className="flex flex-col gap-1">
+          {!resetKey ? (
+            <label className="flex items-center gap-2">
+              <Checkbox checked={resetKey} onCheckedChange={(v) => setResetKey(v === true)} />
+              {t('imports.simplefin.connect.forgot_passphrase')}
+            </label>
+          ) : null}
+          <p className="text-xs text-muted-foreground">{t('imports.simplefin.connect.forgot_passphrase_note')}</p>
+        </div>
       ) : null}
       {needsPassphrase ? (
         <div className="flex flex-col gap-1.5">
@@ -116,7 +165,12 @@ export function PullSourceConnect({ descriptor, keyState, onConnected, onCancel,
             htmlFor="pull-passphrase"
           >
             <PasswordInput
-              id="pull-passphrase" value={passphrase} onChange={(e) => setPassphrase(e.target.value)}
+              id="pull-passphrase" value={passphrase}
+              onChange={(e) => {
+                setPassphrase(e.target.value)
+                attempt.current.prepared = null
+                attempt.current.passphrase = null
+              }}
               autoComplete="new-password" className={`${cardFieldControlClass} pr-8`}
             />
           </CardField>

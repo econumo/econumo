@@ -28,6 +28,7 @@ import { classify } from '@/lib/keptKey'
 import { invalidateAfterRecurringWrite, type Keyed } from '@/features/recurring/queries'
 import { afterFailedPullSync, afterPullSync } from './sidebarSync'
 import { analyticsProvider } from './providers'
+import { boundedRetry } from './useBridges'
 import { resolveSuggestedPayee } from './suggestionRule'
 import { refetchPayeesIfUnknown } from '@/features/classifications/unknownPayees'
 
@@ -516,7 +517,7 @@ export function useTransactionImportLinks(transactionId: Id, enabled: boolean) {
 }
 
 export function useImportCredentialKey() {
-  return useQuery({ queryKey: queryKeys.importCredentialKey, queryFn: importsApi.getImportCredentialKey, staleTime: TEN_MINUTES })
+  return useQuery({ queryKey: queryKeys.importCredentialKey, queryFn: importsApi.getImportCredentialKey, staleTime: TEN_MINUTES, retry: boundedRetry })
 }
 
 export function useSetImportCredentialKey() {
@@ -537,11 +538,11 @@ export function useClaimSetupToken() {
 
 // The access URL is a per-request secret: it is the query's input, never
 // part of the key (keys are visible in devtools and persisted caches).
-export function useExternalAccounts(sourceId: Id, accessUrl: string | null) {
+export function useExternalAccounts(sourceId: Id, credential: { accessUrl: string; binding: string } | null) {
   return useQuery({
-    queryKey: queryKeys.importExternalAccounts(sourceId),
-    queryFn: () => importsApi.listExternalAccounts(sourceId, accessUrl ?? ''),
-    enabled: accessUrl !== null,
+    queryKey: queryKeys.importExternalAccounts(sourceId, credential?.binding ?? ''),
+    queryFn: () => importsApi.listExternalAccounts(sourceId, credential?.accessUrl ?? ''),
+    enabled: credential !== null,
     staleTime: TEN_MINUTES,
     gcTime: 0,
   })
@@ -551,9 +552,9 @@ export function useSyncImportSource() {
   const queryClient = useQueryClient()
   return useMutation({
     meta: { handlesOwnErrors: true },
-    mutationFn: ({ sourceId, accessUrl, startDate, endDate }: { sourceId: Id; accessUrl: string; startDate: string; endDate?: string }) =>
+    mutationFn: ({ sourceId, accessUrl, startDate, endDate }: { sourceId: Id; accessUrl: string; binding: string; startDate: string; endDate?: string }) =>
       importsApi.syncImportSource(sourceId, accessUrl, startDate, endDate),
-    onSuccess: (result, vars) => afterPullSync(queryClient, vars.sourceId, result, 'settings'),
+    onSuccess: (result, vars) => afterPullSync(queryClient, vars.sourceId, vars.binding, result, 'settings'),
     onError: () => afterFailedPullSync(queryClient),
   })
 }

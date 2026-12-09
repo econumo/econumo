@@ -1137,6 +1137,7 @@
         "token_help": "{bridge} → Neue Verbindung → Setup-Token kopieren. Ein Token kann nur einmal verwendet werden.",
         "token_help_bridge": "Fügen Sie das Token ein, das in der Konfiguration von {name} Bridge festgelegt ist.",
         "forgot_passphrase": "Ich habe meine Passphrase vergessen, neue festlegen",
+        "forgot_passphrase_note": "Jede Bankverbindung muss erneut verbunden werden.",
         "passphrase_new": "Passphrase",
         "passphrase_existing": "Ihre Passphrase",
         "passphrase_confirm": "Passphrase wiederholen",

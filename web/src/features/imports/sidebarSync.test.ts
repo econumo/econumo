@@ -1,6 +1,8 @@
 import { QueryClient } from '@tanstack/react-query'
 import * as importsApi from '@/api/imports'
+import { queryKeys } from '@/app/queryKeys'
 import { loadStoredKey } from '@/lib/importCrypto'
+import { credentialBinding } from './usePullCredential'
 import { notePullSync, SIDEBAR_SYNC_INTERVAL_MS, syncPullSourcesIfDue } from './sidebarSync'
 
 vi.mock('@/lib/importCrypto', () => ({
@@ -67,4 +69,13 @@ it('a failed sync counts as failed and still starts the wait', async () => {
   vi.mocked(importsApi.syncImportSource).mockRejectedValue(new Error('bridge down'))
   expect(await syncPullSourcesIfDue(new QueryClient())).toEqual({ imported: 0, matched: 0, failed: 1 })
   expect(await syncPullSourcesIfDue(new QueryClient())).toBeNull()
+})
+
+it('a sidebar sync writes the account list under the credential it used', async () => {
+  const accounts = [{ externalAccountId: 'ACT-1', externalName: 'Checking', externalCurrency: 'USD', balance: '1', orgName: 'Bank', state: 'unmapped', accountId: '' }]
+  vi.mocked(importsApi.syncImportSource).mockResolvedValue({ run, accounts } as never)
+  const client = new QueryClient()
+  expect(await syncPullSourcesIfDue(client)).not.toBeNull()
+  expect(client.getQueryData(queryKeys.importExternalAccounts('s1', credentialBinding(bank, 'wrapped')))).toEqual(accounts)
+  expect(client.getQueryCache().findAll({ queryKey: ['importExternalAccounts'] })).toHaveLength(1)
 })

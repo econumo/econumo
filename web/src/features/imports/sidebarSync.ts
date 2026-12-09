@@ -8,6 +8,7 @@ import { decryptCredential, loadStoredKey } from '@/lib/importCrypto'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { invalidateLedgerViews, scheduleSuggestionRefresh } from './suggestionRefresh'
 import { syncStartDate } from './syncWindow'
+import { credentialBinding } from './usePullCredential'
 
 // The sidebar's sync button also pulls SimpleFIN, but at most once per
 // interval: every sync is a real round trip to the bank bridge. Any sync from
@@ -32,10 +33,12 @@ function lastPullSync(): number {
   }
 }
 
-// What a sync changes, refreshed the same way whichever surface ran it.
-export function afterPullSync(queryClient: QueryClient, sourceId: Id, result: SyncImportSourceResultDto, from: 'settings' | 'sidebar') {
+// What a sync changes, refreshed the same way whichever surface ran it. The accounts go only
+// under the credential the sync was run with: one that finishes after a reconnect or a key
+// change must not replace the list of the credential the page shows now.
+export function afterPullSync(queryClient: QueryClient, sourceId: Id, binding: string, result: SyncImportSourceResultDto, from: 'settings' | 'sidebar') {
   notePullSync()
-  queryClient.setQueryData(queryKeys.importExternalAccounts(sourceId), result.accounts)
+  queryClient.setQueryData(queryKeys.importExternalAccounts(sourceId, binding), result.accounts)
   void queryClient.invalidateQueries({ queryKey: queryKeys.importSources })
   void queryClient.invalidateQueries({ queryKey: queryKeys.importQueue })
   void queryClient.invalidateQueries({ queryKey: queryKeys.importSuggestions })
@@ -94,7 +97,7 @@ export async function syncPullSourcesIfDue(queryClient: QueryClient, now = Date.
       try {
         const accessUrl = await decryptCredential(source.credentialCiphertext)
         const result = await importsApi.syncImportSource(source.id, accessUrl, syncStartDate(source))
-        afterPullSync(queryClient, source.id, result, 'sidebar')
+        afterPullSync(queryClient, source.id, credentialBinding(source, wrapped.wrappedDataKey), result, 'sidebar')
         totals.imported += result.run.importedCount
         totals.matched += result.run.matchedCount
         if (result.run.status !== 'completed') {

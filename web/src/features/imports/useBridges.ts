@@ -7,8 +7,9 @@ import { queryKeys, TEN_MINUTES } from '@/app/queryKeys'
 import { backendHost } from '@/lib/config'
 
 // The app default retries an unreachable server forever, which would hide the error and its
-// Retry while the browser is online; here it gives up after two retries.
-function bridgeListRetry(failureCount: number, error: Error): boolean {
+// Retry while the browser is online; a read that has an error state with Retry gives up after
+// two retries.
+export function boundedRetry(failureCount: number, error: Error): boolean {
   if (axios.isCancel(error)) {
     return false
   }
@@ -37,7 +38,7 @@ export function bridgesQueryOptions(apiBase: string = backendHost()) {
       }
     },
     staleTime: TEN_MINUTES,
-    retry: bridgeListRetry,
+    retry: boundedRetry,
   })
 }
 

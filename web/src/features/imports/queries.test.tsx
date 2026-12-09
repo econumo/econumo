@@ -265,7 +265,7 @@ it('useSyncImportSource refreshes ledger caches only when the run wrote somethin
   queryClient.setQueryData(queryKeys.transactions, { stale: true })
   queryClient.setQueryData(queryKeys.debts, [])
   const { result } = renderHook(() => useSyncImportSource(), { wrapper })
-  await act(() => result.current.mutateAsync({ sourceId: 's2', accessUrl: 'https://u:p@b/x', startDate: '2026-08-01' }))
+  await act(() => result.current.mutateAsync({ sourceId: 's2', accessUrl: 'https://u:p@b/x', binding: 'v1:c v1:k', startDate: '2026-08-01' }))
   expect(body).toEqual({ sourceId: 's2', accessUrl: 'https://u:p@b/x', startDate: '2026-08-01' })
   expect(queryClient.getQueryState(queryKeys.transactions)?.isInvalidated).toBe(true)
   expect(queryClient.getQueryState(queryKeys.debts)?.isInvalidated).toBe(true)
@@ -282,7 +282,7 @@ it('a sync refreshes the payees with the suggestions', async () => {
   const { queryClient, wrapper } = makeWrapper()
   queryClient.setQueryData(queryKeys.payees, [])
   const { result } = renderHook(() => useSyncImportSource(), { wrapper })
-  await act(() => result.current.mutateAsync({ sourceId: 's2', accessUrl: 'https://u:p@b/x', startDate: '2026-08-01' }))
+  await act(() => result.current.mutateAsync({ sourceId: 's2', accessUrl: 'https://u:p@b/x', binding: 'v1:c v1:k', startDate: '2026-08-01' }))
   expect(queryClient.getQueryState(queryKeys.payees)?.isInvalidated).toBe(true)
 })
 
@@ -494,7 +494,7 @@ describe('suggestion refresh after a sync', () => {
     server.use(http.post('*/api/v1/import/sync-source', () => HttpResponse.json({ success: true, message: '', data: { run, accounts: [] } })))
     const { queryClient, wrapper } = makeWrapper()
     const { result } = renderHook(() => useSyncImportSource(), { wrapper })
-    await act(() => result.current.mutateAsync({ sourceId: 's2', accessUrl: 'https://u:p@b/x', startDate: '2026-08-01' }))
+    await act(() => result.current.mutateAsync({ sourceId: 's2', accessUrl: 'https://u:p@b/x', binding: 'v1:c v1:k', startDate: '2026-08-01' }))
     queryClient.setQueryData(queryKeys.importSuggestions, [])
     expect(queryClient.getQueryState(queryKeys.importSuggestions)?.isInvalidated).toBe(false)
     vi.advanceTimersByTime(15_000)
@@ -509,7 +509,7 @@ it('useSyncImportSource invalidates the source list on a failed sync (a failed r
   queryClient.setQueryData(queryKeys.importSources, [wireSource])
   const { result } = renderHook(() => useSyncImportSource(), { wrapper })
   await act(() =>
-    result.current.mutateAsync({ sourceId: 's1', accessUrl: 'https://u:p@b/x', startDate: '2026-08-01' }).catch(() => {}),
+    result.current.mutateAsync({ sourceId: 's1', accessUrl: 'https://u:p@b/x', binding: 'v1:c v1:k', startDate: '2026-08-01' }).catch(() => {}),
   )
   await waitFor(() => expect(result.current.isError).toBe(true))
   expect(queryClient.getQueryState(queryKeys.importSources)?.isInvalidated).toBe(true)

@@ -1,7 +1,8 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
+import { http, HttpResponse, type RequestHandler } from 'msw'
 import { server } from '@/test/msw'
 import { coreHandlers } from '@/test/fixtures'
 import { ImportsDataPage } from './ImportsDataPage'
@@ -14,8 +15,10 @@ const simplefinSource = {
 }
 const wrappedKey = { wrappedDataKey: 'wrapped', kdf: 'pbkdf2', updatedAt: '2026-09-01 00:00:00' }
 
-function renderPage(overrides: Parameters<typeof coreHandlers>[0] = {}) {
+function renderPage(overrides: Parameters<typeof coreHandlers>[0] = {}, handlers: RequestHandler[] = []) {
   server.use(...coreHandlers(overrides))
+  // a later use() is matched first
+  server.use(...handlers)
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   const router = createMemoryRouter(
     [
@@ -60,6 +63,37 @@ it('Sync all is hidden without a pull source and routes to SimpleFIN settings wh
   renderPage()
   expect(await screen.findByText('Import & export')).toBeInTheDocument()
   expect(screen.queryByText('Sync SimpleFIN')).toBeNull()
+})
+
+it('with no pull source the key is never requested', async () => {
+  let keyRequests = 0
+  let sourcesAnswered = false
+  renderPage({ importSources: [] }, [
+    http.get('*/api/v1/import/get-credential-key', () => {
+      keyRequests += 1
+      return HttpResponse.json({ success: true, message: '', data: wrappedKey })
+    }),
+    http.get('*/api/v1/import/get-source-list', () => {
+      sourcesAnswered = true
+      return HttpResponse.json({ success: true, message: '', data: { items: [] } })
+    }),
+  ])
+  expect(await screen.findByText('Import & export')).toBeInTheDocument()
+  await waitFor(() => expect(sourcesAnswered).toBe(true))
+  // the page has rendered with the answered (empty) list
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  expect(screen.queryByText('Sync SimpleFIN')).toBeNull()
+  expect(keyRequests).toBe(0)
+})
+
+it('with a pull source the key is requested', async () => {
+  let keyRequests = 0
+  renderPage({ importSources: [simplefinSource] }, [http.get('*/api/v1/import/get-credential-key', () => {
+    keyRequests += 1
+    return HttpResponse.json({ success: true, message: '', data: wrappedKey })
+  })])
+  expect(await screen.findByText('Sync SimpleFIN')).toBeInTheDocument()
+  await waitFor(() => expect(keyRequests).toBe(1))
 })
 
 it('Sync all navigates to SimpleFIN settings when the device key is locked', async () => {

@@ -1,11 +1,10 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight } from 'lucide-react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 import type { ImportCardDto, ImportSourceDto } from '@/api/dto/imports'
-import { queryKeys } from '@/app/queryKeys'
 import { RouterPage } from '@/app/router-pages'
 import { Button } from '@/components/ui/button'
 import { OfflineUnavailable } from '@/components/OfflineUnavailable'
@@ -16,7 +15,7 @@ import { SettingsShell } from '@/features/settings/SettingsShell'
 import { apiErrorMessage } from '@/lib/apiError'
 import { formatDate, formatDateTime, parseDateTime } from '@/lib/datetime'
 import { TransactionDatePicker } from '@/features/transactions/TransactionDatePicker'
-import { decryptCredential } from '@/lib/importCrypto'
+import { BridgeListError } from './BridgeListStatus'
 import { ImportCards } from './ImportCards'
 import { ImportRunSummary } from './ImportRunSummary'
 import { isBridgeProvider, type PullProviderDescriptor } from './providers'
@@ -24,6 +23,7 @@ import { PullSourceConnect } from './PullSourceConnect'
 import { PullSourceUnlock } from './PullSourceUnlock'
 import { syncStartDate } from './syncWindow'
 import { useImportKey } from './useImportKey'
+import { usePullCredential } from './usePullCredential'
 import { useDeleteImportSource, useExternalAccounts, useImportRuns, useImportSources, useSyncImportSource } from './queries'
 
 // The browser only offers WebCrypto (which encrypts the access URL) on a secure
@@ -51,14 +51,13 @@ function PullSourceSettings({ descriptor, notice }: { descriptor: PullProviderDe
   const queryClient = useQueryClient()
   const sourcesQuery = useImportSources()
   const { data: sources = [], isPending: sourcesPending } = sourcesQuery
-  const { state: keyState, refresh: refreshKey, remote: remoteKey } = useImportKey()
+  const { state: keyState, refresh: refreshKey, retry: retryKey, remote: remoteKey } = useImportKey()
   // only network data counts: the local key read settles offline too
   const unavailableOffline = useUnavailableOffline(sourcesQuery, remoteKey)
   const source = sources.find((s) => s.provider === descriptor.provider) ?? null
-  const [accessUrl, setAccessUrl] = useState<string | null>(null)
+  const credential = usePullCredential(source, keyState.status === 'unlocked' ? keyState.wrapped.wrappedDataKey : null)
+  const { accessUrl, binding } = credential
   const [reconnecting, setReconnecting] = useState(false)
-  // a reconnect forced by a credential this key cannot decrypt has nothing to go back to
-  const [userReconnect, setUserReconnect] = useState(false)
   // '' = the source's default window, computed during render so a new source
   // (after a disconnect) starts from its own first-sync default
   const [pickedDate, setStartDate] = useState('')
@@ -68,20 +67,7 @@ function PullSourceSettings({ descriptor, notice }: { descriptor: PullProviderDe
   const disconnect = useDeleteImportSource({ handlesOwnErrors: true })
   const [disconnectOpen, setDisconnectOpen] = useState(false)
   const { data: runs = [] } = useImportRuns(source?.id)
-  const external = useExternalAccounts(source?.id ?? '', accessUrl)
-
-  // Decrypt the stored credential once the device key is available. The
-  // plaintext stays in React state for this page's lifetime only.
-  useEffect(() => {
-    if (!source?.credentialCiphertext || keyState.status !== 'unlocked' || accessUrl !== null) {
-      return
-    }
-    let cancelled = false
-    decryptCredential(source.credentialCiphertext)
-      .then((url) => { if (!cancelled) setAccessUrl(url) })
-      .catch(() => { if (!cancelled) setReconnecting(true) })  // ciphertext from another key: reconnect
-    return () => { cancelled = true }
-  }, [source?.credentialCiphertext, keyState.status, accessUrl])
+  const external = useExternalAccounts(source?.id ?? '', accessUrl && binding ? { accessUrl, binding } : null)
 
   // Bridge accounts merged over the server's mapping rows: an account the
   // bridge reports that no row exists for yet shows up unmapped.
@@ -102,10 +88,10 @@ function PullSourceSettings({ descriptor, notice }: { descriptor: PullProviderDe
   const lastRun = runs[0]
 
   const runSync = () => {
-    if (!source || !accessUrl) {
+    if (!source || !accessUrl || !binding) {
       return
     }
-    sync.mutate({ sourceId: source.id, accessUrl, startDate }, {
+    sync.mutate({ sourceId: source.id, accessUrl, binding, startDate }, {
       onSuccess: (result) => {
         // a failed run does not move the server's lastSyncedAt, so the window stays put
         if (result.run.status !== 'failed') {
@@ -120,39 +106,41 @@ function PullSourceSettings({ descriptor, notice }: { descriptor: PullProviderDe
     })
   }
 
-  // A reconnect can point at a different bridge account set, and the access
-  // url is deliberately not part of the query key, so the cached list has to
-  // be dropped explicitly: removed, not invalidated, since a refetch now would
-  // still run with the old URL. The URL itself is decrypted again from what
-  // the server saved, the one place an access URL is ever taken from.
+  // The saved source reaches the credential through the sources cache, and its
+  // new ciphertext is a new binding, so the list is asked again under it. The
+  // older lists are removed, not invalidated: a refetch now would still run
+  // with the old URL. The local key is read again because the form may have
+  // just stored a new one.
   const onConnected = (saved: ImportSourceDto) => {
-    setAccessUrl(null)
     setReconnecting(false)
-    setUserReconnect(false)
     // the source may have gone elsewhere (another tab); a new one starts from its own default
     setStartDate('')
     setEditingDate(false)
-    queryClient.removeQueries({ queryKey: queryKeys.importExternalAccounts(saved.id) })
+    queryClient.removeQueries({ queryKey: ['importExternalAccounts', saved.id] })
     refreshKey()
   }
 
   const body = () => {
+    if (keyState.status === 'error') {
+      return <BridgeListError error={remoteKey.error} retry={retryKey} />
+    }
     if (sourcesPending || keyState.status === 'loading') {
       if (unavailableOffline) {
         return <OfflineUnavailable />
       }
       return <p className="text-sm text-muted-foreground">{t('common.app.modal.loading.data_loading')}</p>
     }
-    if (!source || reconnecting) {
+    // a credential this key cannot decrypt forces a reconnect, with nothing to go back to
+    if (!source || reconnecting || credential.undecryptable) {
       return (
         <PullSourceConnect
-          descriptor={descriptor} keyState={keyState} reconnect={reconnecting} onConnected={onConnected}
-          onCancel={source && userReconnect ? () => { setReconnecting(false); setUserReconnect(false) } : undefined}
+          descriptor={descriptor} keyState={keyState} reconnect={Boolean(source)} onConnected={onConnected}
+          onCancel={source && reconnecting && !credential.undecryptable ? () => setReconnecting(false) : undefined}
         />
       )
     }
     if (keyState.status === 'locked') {
-      return <PullSourceUnlock descriptor={descriptor} wrapped={keyState.wrapped} stale={keyState.stale} onUnlocked={refreshKey} onReconnect={() => { setReconnecting(true); setUserReconnect(true) }} />
+      return <PullSourceUnlock descriptor={descriptor} wrapped={keyState.wrapped} stale={keyState.stale} onUnlocked={refreshKey} onReconnect={() => setReconnecting(true)} />
     }
     if (keyState.status === 'none') {
       // a source exists but its key was deleted server-side (never happens through the UI); reconnect
@@ -205,7 +193,7 @@ function PullSourceSettings({ descriptor, notice }: { descriptor: PullProviderDe
         {external.isError ? <p role="alert" className="px-1 text-sm text-destructive">{apiErrorMessage(external.error)}</p> : null}
         <ImportCards source={source} cards={cards} variant="account" providerName={name} />
         <div className="flex flex-wrap justify-center gap-2 pt-4">
-          <Button type="button" variant="ghost" disabled={!online || disconnect.isPending} onClick={() => { setReconnecting(true); setUserReconnect(true) }}>{t('imports.simplefin.unlock.reconnect')}</Button>
+          <Button type="button" variant="ghost" disabled={!online || disconnect.isPending} onClick={() => setReconnecting(true)}>{t('imports.simplefin.unlock.reconnect')}</Button>
           <Button type="button" variant="ghost" className="text-destructive hover:text-destructive" disabled={!online || sync.isPending || disconnect.isPending} onClick={() => setDisconnectOpen(true)}>
             {t('imports.simplefin.disconnect_full', { name })}
           </Button>
@@ -221,11 +209,9 @@ function PullSourceSettings({ descriptor, notice }: { descriptor: PullProviderDe
             setDisconnectOpen(false)
             disconnect.mutate(source.id, {
               onSuccess: () => {
-                setAccessUrl(null)
                 setStartDate('')
                 setEditingDate(false)
                 setReconnecting(false)
-                setUserReconnect(false)
               },
               onError: (err) => toast.error(apiErrorMessage(err)),
             })

@@ -1137,6 +1137,7 @@
         "token_help": "{bridge} → New connection → скопіюйте токен налаштування. Токен можна використати лише один раз.",
         "token_help_bridge": "Вставте токен, заданий у налаштуваннях {name} Bridge.",
         "forgot_passphrase": "Не пам’ятаю кодову фразу, встановити нову",
+        "forgot_passphrase_note": "Усі підключення до банків доведеться налаштувати знову.",
         "passphrase_new": "Кодова фраза",
         "passphrase_existing": "Ваша кодова фраза",
         "passphrase_confirm": "Повторіть кодову фразу",

@@ -1137,6 +1137,7 @@
         "token_help": "{bridge} → Nouvelle connexion → copiez le jeton de configuration. Un jeton ne peut être utilisé qu’une fois.",
         "token_help_bridge": "Collez le jeton défini dans la configuration de {name} Bridge.",
         "forgot_passphrase": "J’ai oublié ma phrase secrète, en définir une nouvelle",
+        "forgot_passphrase_note": "Chaque connexion bancaire devra être rétablie.",
         "passphrase_new": "Phrase secrète",
         "passphrase_existing": "Votre phrase secrète",
         "passphrase_confirm": "Répétez la phrase secrète",

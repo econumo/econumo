@@ -1137,6 +1137,7 @@
         "token_help": "{bridge} → Nieuwe verbinding → kopieer het installatietoken. Een token kan één keer worden gebruikt.",
         "token_help_bridge": "Plak het token dat in de configuratie van {name} Bridge is ingesteld.",
         "forgot_passphrase": "Ik ben mijn wachtwoordzin vergeten, nieuwe instellen",
+        "forgot_passphrase_note": "Elke bankverbinding moet opnieuw worden gekoppeld.",
         "passphrase_new": "Wachtwoordzin",
         "passphrase_existing": "Uw wachtwoordzin",
         "passphrase_confirm": "Herhaal de wachtwoordzin",
