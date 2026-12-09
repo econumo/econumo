@@ -299,9 +299,10 @@ credentials under that key, so losing or replacing it must never destroy anythin
     deletes the connection's mappings and import history there and does not revoke anything
     at the bridge or the bank; two feeds mapped to one Econumo account are matched against
     each other like any two import sources.
-  - For bridge authors: the two endpoints and the JSON Econumo reads; setup tokens are
-    single-use and expire; one setup token and one bank feed per person, handed out by the
-    operator; revocation; account ids stable and unique after Econumo's normalization
+  - For bridge authors: the two endpoints and the JSON Econumo reads; every request
+    needs the bridge's token, which its operator owns; one bridge instance serves one
+    person's feed, so whoever holds its token reads that feed (a bridge may instead issue
+    per-person single-use tokens, as SimpleFIN Bridge does); account ids stable and unique after Econumo's normalization
     (trimmed, inner whitespace collapsed, case folded); transaction ids stable and unique
     within an account; rows inside the requested dates; responses under 16 MiB; no secrets
     in any response or error text other than the claim's access URL; single-user bridges.
@@ -346,23 +347,25 @@ fork. It is both the reference for the protocol and the template to copy.
   bank-specific), `connector/` (the interface an author implements: list accounts, list
   transactions of an account in a date range), `example/` (a connector returning
   deterministic made-up accounts and transactions for a fictional bank), `cmd/bridge`.
-- **Profiles**: the bridge's config file lists profiles, each one person's bank settings
-  (for a real connector: that person's bank token). `bridge token <profile>` prints a
-  single-use setup token bound to that profile; claiming it mints an access credential for
-  that profile only, stored hashed in the bridge's data file. `bridge revoke <profile>`
-  drops its credentials. So two Econumo users on one bridge never read each other's bank.
+- **One bridge, one feed, one operator-owned token** (Dmitry's rule). The operator sets
+  `BRIDGE_TOKEN` (at least 32 characters; the bridge refuses to start without it) next to
+  the connector's own settings, such as the bank token. There are no profiles, no tickets
+  and no data file. `bridge token` prints the setup token to paste into Econumo; it can be
+  pasted again on another device or after a reset. Changing `BRIDGE_TOKEN` cuts every
+  connection off. A second person's bank is a second bridge instance with its own entry in
+  `ECONUMO_IMPORT_BRIDGES`.
 - **Protocol**, exactly what `internal/imports/simplefin/client.go` sends and reads:
   - A setup token is the standard Base64 of the absolute claim URL,
     `<BRIDGE_URL>/claim/<ticket>`.
-  - Claim: an empty `POST` to that URL. 200 with the access URL as plain text,
-    `<scheme>://<user>:<password>@<host>[:port]` with no path ending in `/accounts`
-    (Econumo appends `/accounts`). 403 for an unknown, used or expired ticket.
+  - Claim: an empty `POST` to that URL, where the ticket is derived from `BRIDGE_TOKEN`.
+    200 with the access URL as plain text, `<scheme>://bridge:<password>@<host>[:port]`
+    with no path ending in `/accounts` (Econumo appends `/accounts`); the password is
+    derived from `BRIDGE_TOKEN` too. 403 for anything else.
   - Accounts: `GET /accounts` with Basic auth. `balances-only=1` for the account list;
-    `start-date` and `end-date` in Unix seconds, the end exclusive. 403 for a bad or revoked
+    `start-date` and `end-date` in Unix seconds, the end exclusive. 403 for a wrong
     credential (Econumo treats 401 and 403 as "reconnect", anything else non-2xx as a
     temporary outage). The JSON is the document of the guide.
-  - Tickets live one hour and work once. `bridge revoke <profile>` drops that profile's
-    access credentials and its unclaimed tickets.
+  - Comparisons are constant-time.
   - `BRIDGE_URL` is the address Econumo reaches the bridge at.
 - **Packaging**: Dockerfile, a Compose example with Econumo and
   `ECONUMO_IMPORT_BRIDGES=Example=http://bridge:8192`, GitHub Actions running `go vet` and
