@@ -4,7 +4,7 @@ import type { NumberRecipe } from './recipe'
 const MINUS = '−'
 const NBSP = ' '
 
-function groupDigits(intPart: string, r: NumberRecipe): string {
+export function groupDigits(intPart: string, r: NumberRecipe): string {
   if (r.group === '' || intPart.length < 3 + r.minGrouping) return intPart
   const sizes: number[] = r.groupSizes
   const first = sizes[0]
@@ -64,6 +64,11 @@ export function applyRecipe(amount: string, r: NumberRecipe, label: string, deci
 
 function joinParts(p: ReturnType<typeof numberParts>): string {
   return p.sign + (p.labelFirst ? p.label + p.separator + p.number : p.number + p.separator + p.label)
+}
+
+// For number text written elsewhere (a short form), placed with applyRecipe's label rule.
+export function placeLabel(sign: string, number: string, r: NumberRecipe, label: string): string {
+  return joinParts(assemble(sign, number, r, label))
 }
 
 // Works on the digit string: @/lib/decimal truncates to 8 places.
