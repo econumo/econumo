@@ -108,6 +108,11 @@ type stubPull struct {
 	err                  error
 }
 
+var (
+	_ appimports.Provider          = (*stubPull)(nil)
+	_ appimports.SetupTokenClaimer = (*stubPull)(nil)
+)
+
 func (p *stubPull) externalAccounts() []model.ExternalAccount {
 	if p.accounts == nil {
 		return []model.ExternalAccount{{ID: "ACT-1", Name: "Checking", Currency: "USD", Balance: "100.00"}}

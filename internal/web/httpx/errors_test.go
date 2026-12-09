@@ -243,6 +243,17 @@ func TestWriteError_PaymentRequired(t *testing.T) {
 	}
 }
 
+func TestWriteError_AccessDeniedParams(t *testing.T) {
+	rec := httptest.NewRecorder()
+	WriteError(context.Background(), rec, &errs.AccessDeniedError{
+		Msg: "Setup token rejected", Code: errs.CodeImportSetupTokenRejected, Params: map[string]any{"name": "Monobank"},
+	})
+	want := `{"success":false,"message":"Monobank rejected this setup token. It may have been used already; create a new one in Monobank Bridge.","code":0,"errors":[]}`
+	if rec.Code != http.StatusForbidden || strings.TrimSpace(rec.Body.String()) != want {
+		t.Fatalf("%d %s\nwant %s", rec.Code, rec.Body.String(), want)
+	}
+}
+
 func TestWriteErrorAccessDeniedTranslatesCodedMessage(t *testing.T) {
 	rec := httptest.NewRecorder()
 	ctx := reqctx.WithLanguage(context.Background(), "ru")

@@ -14,7 +14,7 @@ var _ = model.CreateImportSourceResult{}
 // CreateSource handles POST /api/v1/import/create-source (auth).
 //
 // @Summary     Connect an import source
-// @Description Creates an import source (currently only the "apple-wallet" provider) for the authenticated user. One source per provider per user.
+// @Description Creates an import source for the authenticated user. provider is "apple-wallet", "simplefin" or "bridge:<id>"; the last two require credentialCiphertext (the access URL encrypted by the client, "v1:" prefix). One source per provider per user.
 // @Tags        Import
 // @Accept      json
 // @Produce     json

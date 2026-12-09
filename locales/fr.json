@@ -3150,10 +3150,10 @@
       "link_not_skipped": "Cet événement n'est pas ignoré.",
       "event_not_failed": "Cet événement n'a pas échoué.",
       "link_not_deleted": "Cette transaction n’a pas été supprimée.",
-      "setup_token_rejected": "SimpleFIN a refusé ce jeton de configuration. Il a peut-être déjà été utilisé ; créez-en un nouveau dans SimpleFIN Bridge.",
-      "provider_unavailable": "Impossible de joindre SimpleFIN. Réessayez dans quelques minutes.",
+      "setup_token_rejected": "{name} a refusé ce jeton de configuration. Il a peut-être déjà été utilisé ; créez-en un nouveau dans {name} Bridge.",
+      "provider_unavailable": "Impossible de joindre {name}. Réessayez dans quelques minutes.",
       "sync_range_invalid": "La plage de dates n'est pas valide : le début ne doit pas être postérieur à la fin, et la plage ne doit pas dépasser 400 jours.",
-      "access_url_invalid": "La connexion SimpleFIN enregistrée n’est pas valide. Reconnectez SimpleFIN avec un nouveau jeton de configuration.",
+      "access_url_invalid": "La connexion {name} enregistrée n’est pas valide. Reconnectez {name} avec un nouveau jeton de configuration.",
       "rule_skip_not_applicable": "Une règle d'exclusion ne peut pas être appliquée à des transactions existantes"
     },
     "label": {

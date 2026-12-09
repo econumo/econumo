@@ -6943,7 +6943,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Exchanges a one-time SimpleFIN setup token for the bridge access URL. The URL is returned to the client and never stored server-side; the client encrypts it with its credential key and sends the ciphertext to create-source. 403 when the bridge rejects the token (already claimed or expired).",
+                "description": "Exchanges a one-time setup token with a pull provider for its access URL. provider is \"simplefin\" (the default when absent or empty) or \"bridge:\u003cid\u003e\" for a bridge configured in ECONUMO_IMPORT_BRIDGES; a bridge token is claimed only at that bridge's own address. The URL is returned to the client and never stored server-side; the client encrypts it with its credential key and sends the ciphertext to create-source. 400 import.provider_unsupported for any other provider or one that is not enabled; 403 when the provider rejects the token (already claimed or expired).",
                 "consumes": [
                     "application/json"
                 ],
@@ -6953,7 +6953,7 @@ const docTemplate = `{
                 "tags": [
                     "Import"
                 ],
-                "summary": "Claim a SimpleFIN setup token",
+                "summary": "Claim a setup token",
                 "parameters": [
                     {
                         "description": "Setup token",
@@ -7186,7 +7186,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Creates an import source (currently only the \"apple-wallet\" provider) for the authenticated user. One source per provider per user.",
+                "description": "Creates an import source for the authenticated user. provider is \"apple-wallet\", \"simplefin\" or \"bridge:\u003cid\u003e\"; the last two require credentialCiphertext (the access URL encrypted by the client, \"v1:\" prefix). One source per provider per user.",
                 "consumes": [
                     "application/json"
                 ],
@@ -7549,7 +7549,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Returns the caller's passphrase-wrapped data key and KDF parameters. The server cannot unwrap it. 400 (coded not-found) when no key has been set.",
+                "description": "Returns the caller's passphrase-wrapped data key and KDF parameters. The server cannot unwrap it. When no key has been set it answers 200 with an empty wrappedDataKey.",
                 "produces": [
                     "application/json"
                 ],
@@ -7574,12 +7574,6 @@ const docTemplate = `{
                                     }
                                 }
                             ]
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/apidoc.JsonResponseError"
                         }
                     },
                     "401": {
@@ -17843,6 +17837,10 @@ const docTemplate = `{
         "model.ClaimSetupTokenRequest": {
             "type": "object",
             "properties": {
+                "provider": {
+                    "description": "Provider is \"simplefin\" or \"bridge:\u003cid\u003e\"; absent or empty means simplefin.",
+                    "type": "string"
+                },
                 "setupToken": {
                     "type": "string"
                 }

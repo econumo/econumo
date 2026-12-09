@@ -3150,10 +3150,10 @@
       "link_not_skipped": "Deze gebeurtenis is niet overgeslagen.",
       "event_not_failed": "Deze gebeurtenis is niet mislukt.",
       "link_not_deleted": "Deze transactie is niet verwijderd.",
-      "setup_token_rejected": "SimpleFIN heeft dit installatietoken geweigerd. Mogelijk is het al gebruikt; maak een nieuw token aan in SimpleFIN Bridge.",
-      "provider_unavailable": "SimpleFIN is niet bereikbaar. Probeer het over een paar minuten opnieuw.",
+      "setup_token_rejected": "{name} heeft dit installatietoken geweigerd. Mogelijk is het al gebruikt; maak een nieuw token aan in {name} Bridge.",
+      "provider_unavailable": "{name} is niet bereikbaar. Probeer het over een paar minuten opnieuw.",
       "sync_range_invalid": "De datumreeks is ongeldig: de startdatum mag niet na de einddatum liggen en de reeks mag niet langer dan 400 dagen zijn.",
-      "access_url_invalid": "De opgeslagen SimpleFIN-verbinding is ongeldig. Verbind SimpleFIN opnieuw met een nieuw installatietoken.",
+      "access_url_invalid": "De opgeslagen {name}-verbinding is ongeldig. Verbind {name} opnieuw met een nieuw installatietoken.",
       "rule_skip_not_applicable": "Een overslaan-regel kan niet worden toegepast op bestaande transacties"
     },
     "label": {

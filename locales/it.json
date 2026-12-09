@@ -3150,10 +3150,10 @@
       "link_not_skipped": "Questo evento non è stato saltato.",
       "event_not_failed": "Questo evento non è fallito.",
       "link_not_deleted": "Questa transazione non è stata eliminata.",
-      "setup_token_rejected": "SimpleFIN ha rifiutato questo token di configurazione. Potrebbe essere già stato usato; creane uno nuovo in SimpleFIN Bridge.",
-      "provider_unavailable": "Impossibile raggiungere SimpleFIN. Riprova tra qualche minuto.",
+      "setup_token_rejected": "{name} ha rifiutato questo token di configurazione. Potrebbe essere già stato usato; creane uno nuovo in {name} Bridge.",
+      "provider_unavailable": "Impossibile raggiungere {name}. Riprova tra qualche minuto.",
       "sync_range_invalid": "L'intervallo di date non è valido: la data di inizio non deve essere successiva a quella di fine e l'intervallo non deve superare i 400 giorni.",
-      "access_url_invalid": "La connessione SimpleFIN salvata non è valida. Riconnetti SimpleFIN con un nuovo token di configurazione.",
+      "access_url_invalid": "La connessione {name} salvata non è valida. Riconnetti {name} con un nuovo token di configurazione.",
       "rule_skip_not_applicable": "Una regola di esclusione non può essere applicata a transazioni esistenti"
     },
     "label": {

@@ -60,7 +60,7 @@ func (s *Service) Sync(ctx context.Context, userID vo.Id, req model.SyncImportSo
 		if err := s.finishRun(fin, run); err != nil {
 			reqctx.AddLogAttr(ctx, "finish_run_error", true)
 		}
-		return nil, mapProviderErr(ferr)
+		return nil, mapProviderErr(ferr, s.providerName(src.Provider))
 	}
 	for _, w := range fetched.Warnings {
 		run.Errors = append(run.Errors, model.ImportRunError{Message: w})

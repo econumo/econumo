@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/econumo/econumo/internal/imports"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/vo"
@@ -29,6 +30,60 @@ func TestClaimSetupToken_NoClaimer(t *testing.T) {
 	_, err := h.svc.ClaimSetupToken(context.Background(), vo.MustParseId(userA), model.ClaimSetupTokenRequest{SetupToken: "abc"})
 	if verr, ok := errs.AsValidation(err); !ok || verr.MsgCode != errs.CodeImportProviderUnsupported {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestClaimSetupToken_DefaultsToSimpleFIN(t *testing.T) {
+	h, p := bankHarness(t)
+	if _, err := h.svc.ClaimSetupToken(context.Background(), vo.MustParseId(userA), model.ClaimSetupTokenRequest{SetupToken: "abc"}); err != nil || p.claimed != "abc" {
+		t.Fatalf("err %v, simplefin claimer saw %q", err, p.claimed)
+	}
+}
+
+func TestClaimSetupToken_UsesTheNamedBridge(t *testing.T) {
+	h, simple := bankHarness(t)
+	bridge := &fakeProvider{}
+	h.svc.EnableProvider("bridge:monobank", "Monobank", nil)
+	h.svc.RegisterProvider("bridge:monobank", bridge)
+	_, err := h.svc.ClaimSetupToken(context.Background(), vo.MustParseId(userA), model.ClaimSetupTokenRequest{SetupToken: "  tok-1  ", Provider: "bridge:monobank"})
+	if err != nil || bridge.claimed != "tok-1" || simple.claimed != "" {
+		t.Fatalf("err %v, bridge saw %q, simplefin saw %q", err, bridge.claimed, simple.claimed)
+	}
+}
+
+func TestProviderErrors_CarryTheDisplayName(t *testing.T) {
+	h, simple := bankHarness(t)
+	const bridgeSource = "0192d6d4-0000-7000-8000-0000000000b2"
+	h.f.ImportSource(fixture.ImportSource{ID: bridgeSource, UserID: userA, Provider: "bridge:monobank", Name: "Monobank", CredentialCiphertext: "v1:iv:ct"})
+	bridge := &fakeProvider{}
+	h.svc.EnableProvider("bridge:monobank", "Monobank", nil)
+	h.svc.RegisterProvider("bridge:monobank", bridge)
+	ctx := context.Background()
+	for _, tc := range []struct {
+		provider, source, want string
+		p                      *fakeProvider
+	}{
+		{"bridge:monobank", bridgeSource, "Monobank", bridge},
+		{model.ImportProviderSimpleFIN, bankSource, "SimpleFIN", simple},
+	} {
+		_, err := h.svc.ClaimSetupToken(ctx, vo.MustParseId(userA), model.ClaimSetupTokenRequest{SetupToken: "used", Provider: tc.provider})
+		var denied *errs.AccessDeniedError
+		if !errorsAs(err, &denied) || denied.Code != errs.CodeImportSetupTokenRejected || denied.Params["name"] != tc.want {
+			t.Errorf("%s claim: %#v", tc.provider, err)
+		}
+
+		tc.p.err = imports.ErrCredentialInvalid
+		_, err = h.svc.ListExternalAccounts(ctx, vo.MustParseId(userA), model.ListExternalAccountsRequest{SourceId: tc.source, AccessUrl: "https://u:p@bridge.example/x"})
+		if verr, ok := errs.AsValidation(err); !ok || verr.MsgCode != errs.CodeImportAccessUrlInvalid || verr.MsgParams["name"] != tc.want {
+			t.Errorf("%s list: %#v", tc.provider, err)
+		}
+
+		tc.p.err = imports.ErrProviderUnavailable
+		_, err = h.svc.Sync(ctx, vo.MustParseId(userA), syncReq(func(r *model.SyncImportSourceRequest) { r.SourceId = tc.source }))
+		if verr, ok := errs.AsValidation(err); !ok || verr.MsgCode != errs.CodeImportProviderUnavailable || verr.MsgParams["name"] != tc.want {
+			t.Errorf("%s sync: %#v", tc.provider, err)
+		}
+		tc.p.err = nil
 	}
 }
 

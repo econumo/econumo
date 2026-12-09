@@ -3150,10 +3150,10 @@
       "link_not_skipped": "Dieses Ereignis ist nicht übersprungen.",
       "event_not_failed": "Dieses Ereignis ist nicht fehlgeschlagen.",
       "link_not_deleted": "Diese Transaktion wurde nicht gelöscht.",
-      "setup_token_rejected": "SimpleFIN hat dieses Setup-Token abgelehnt. Möglicherweise wurde es bereits verwendet; erstellen Sie ein neues in SimpleFIN Bridge.",
-      "provider_unavailable": "SimpleFIN ist nicht erreichbar. Versuchen Sie es in einigen Minuten erneut.",
+      "setup_token_rejected": "{name} hat dieses Setup-Token abgelehnt. Möglicherweise wurde es bereits verwendet; erstellen Sie ein neues in {name} Bridge.",
+      "provider_unavailable": "{name} ist nicht erreichbar. Versuchen Sie es in einigen Minuten erneut.",
       "sync_range_invalid": "Der Zeitraum ist ungültig: Der Beginn darf nicht nach dem Ende liegen, und der Zeitraum darf 400 Tage nicht überschreiten.",
-      "access_url_invalid": "Die gespeicherte SimpleFIN-Verbindung ist ungültig. Verbinden Sie SimpleFIN mit einem neuen Setup-Token erneut.",
+      "access_url_invalid": "Die gespeicherte {name}-Verbindung ist ungültig. Verbinden Sie {name} mit einem neuen Setup-Token erneut.",
       "rule_skip_not_applicable": "Eine Ausschlussregel kann nicht auf vorhandene Transaktionen angewendet werden"
     },
     "label": {

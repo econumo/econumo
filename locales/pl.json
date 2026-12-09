@@ -3150,10 +3150,10 @@
       "link_not_skipped": "To zdarzenie nie jest pominięte.",
       "event_not_failed": "To zdarzenie nie zakończyło się błędem.",
       "link_not_deleted": "Ta transakcja nie została usunięta.",
-      "setup_token_rejected": "SimpleFIN odrzucił ten token konfiguracyjny. Mógł już zostać użyty; utwórz nowy w SimpleFIN Bridge.",
-      "provider_unavailable": "Nie udało się połączyć z SimpleFIN. Spróbuj ponownie za kilka minut.",
+      "setup_token_rejected": "{name} odrzucił ten token konfiguracyjny. Mógł już zostać użyty; utwórz nowy w {name} Bridge.",
+      "provider_unavailable": "Nie udało się połączyć z {name}. Spróbuj ponownie za kilka minut.",
       "sync_range_invalid": "Zakres dat jest nieprawidłowy: data początkowa nie może być późniejsza niż końcowa, a zakres nie może przekraczać 400 dni.",
-      "access_url_invalid": "Zapisane połączenie z SimpleFIN jest nieprawidłowe. Połącz SimpleFIN ponownie, używając nowego tokenu konfiguracyjnego.",
+      "access_url_invalid": "Zapisane połączenie z {name} jest nieprawidłowe. Połącz {name} ponownie, używając nowego tokenu konfiguracyjnego.",
       "rule_skip_not_applicable": "Reguła pomijania nie może być zastosowana do istniejących transakcji"
     },
     "label": {
