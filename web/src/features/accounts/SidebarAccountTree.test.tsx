@@ -40,9 +40,12 @@ const accounts = [
   }),
 ]
 
-function renderTree() {
+function renderTree(route = '/') {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  const router = createMemoryRouter([{ path: '/', element: <SidebarAccountTree /> }], { initialEntries: ['/'] })
+  const router = createMemoryRouter(
+    [{ path: '/', element: <SidebarAccountTree /> }, { path: '/account/:id', element: <SidebarAccountTree /> }],
+    { initialEntries: [route] },
+  )
   render(
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
@@ -133,4 +136,52 @@ it('a shared account tile is named as shared', async () => {
   const button = await tile('Family')
   expect(button).toHaveAccessibleName(expect.stringContaining('Shared account'))
   expect(await tile('Cash')).not.toHaveAccessibleName(expect.stringContaining('Shared account'))
+})
+
+describe('desktop sidebar row', () => {
+  beforeEach(() => mockViewport(false))
+
+  const row = (name: string) => screen.findByRole('button', { name: new RegExp(`^${name}`) })
+  const leftSpan = (button: HTMLElement, text: string) => within(button).getByText(new RegExp(text)).closest('span.tabular-nums') as HTMLElement
+
+  it('a card row shows the credit left after the balance in a faint grey', async () => {
+    renderTree()
+    const button = await row('Visa')
+    expect(button).toHaveTextContent('700.00 $ left')
+    expect(button).toHaveTextContent('·')
+    expect(leftSpan(button, '700.00 \\$ left')).toHaveClass('text-muted-foreground/40')
+    expect(button).toHaveAttribute('title', expect.stringContaining('· 700.00 $ left'))
+  })
+
+  it('over the limit says so in a stronger grey', async () => {
+    renderTree()
+    const button = await row('Gas card')
+    expect(button).toHaveTextContent('50.00 $ over limit')
+    expect(leftSpan(button, 'over limit')).toHaveClass('text-muted-foreground/70')
+  })
+
+  it('the selected row uses white tones', async () => {
+    renderTree('/account/card')
+    expect(leftSpan(await row('Visa'), 'left')).toHaveClass('text-white/45')
+  })
+
+  it('the selected row over the limit uses the stronger white', async () => {
+    renderTree('/account/cardOver')
+    expect(leftSpan(await row('Gas card'), 'over limit')).toHaveClass('text-white/70')
+  })
+
+  it('a checking account in the black shows no left line', async () => {
+    renderTree()
+    const button = await row('Bank')
+    expect(button).not.toHaveTextContent(/left/)
+    expect(button).not.toHaveTextContent('·')
+  })
+
+  it('shows no strip and no type label', async () => {
+    renderTree()
+    const button = await row('Visa')
+    expect(stripFill(button)).toBeNull()
+    expect(button).not.toHaveTextContent('Credit card')
+    expect(screen.queryByTestId('credit-strip-fill')).toBeNull()
+  })
 })

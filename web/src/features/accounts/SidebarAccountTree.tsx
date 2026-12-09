@@ -13,6 +13,7 @@ import { useExchange } from '@/features/currencies/useExchange'
 import { useUserData, userCurrencyId } from '@/features/user/queries'
 import { buildAccountsTree } from './accountsTree'
 import { AccountTile } from './AccountTile'
+import { accountCredit, hasLeftLine, leftText } from './accountCredit'
 import type { AccountDto } from '@/api/dto/account'
 
 // Vue marks shared accounts with the Material "group" icon in the desktop
@@ -135,6 +136,12 @@ export function SidebarAccountTree({ collapsed = false }: { collapsed?: boolean 
               <ul className={isCompact ? 'grid grid-cols-2 gap-2 pt-2 sm:grid-cols-3' : 'flex flex-col gap-0.5'}>
                 {item.accounts.map((account) => {
                   const selected = account.id === selectedAccountId
+                  const credit = accountCredit(account)
+                  const left = credit && hasLeftLine(credit) ? leftText(credit, account, t) : null
+                  const balance = moneyFormat(account.balance, account.currency)
+                  const leftTone = credit?.over
+                    ? selected ? 'text-white/70' : 'text-muted-foreground/70'
+                    : selected ? 'text-white/45' : 'text-muted-foreground/40'
                   return (
                     <li key={account.id}>
                       {isCompact ? (
@@ -143,7 +150,7 @@ export function SidebarAccountTree({ collapsed = false }: { collapsed?: boolean 
                         <button
                           type="button"
                           aria-current={selected ? 'page' : undefined}
-                          title={`${account.name} — ${moneyFormat(account.balance, account.currency)}`}
+                          title={left ? `${account.name} — ${balance} · ${left}` : `${account.name} — ${balance}`}
                           className={`flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left ${
                             selected
                               ? 'bg-gradient-to-r from-econumo-magenta to-econumo-magenta-dark text-white'
@@ -160,8 +167,15 @@ export function SidebarAccountTree({ collapsed = false }: { collapsed?: boolean 
                             <span className="truncate text-sm leading-tight" title={account.name}>
                               {account.name}
                             </span>
-                            <span className={`text-[13px] leading-tight ${selected ? 'text-white/85' : 'text-muted-foreground'}`}>
-                              {moneyFormat(account.balance, account.currency)}
+                            <span
+                              className={`flex flex-wrap items-baseline gap-x-1 text-[13px] leading-tight ${selected ? 'text-white/85' : 'text-muted-foreground'}`}
+                            >
+                              <span>{balance}</span>
+                              {left && (
+                                <span className={`text-[11px] tabular-nums ${leftTone}`}>
+                                  <span aria-hidden="true">·</span> {left}
+                                </span>
+                              )}
                             </span>
                           </span>
                           <SharedMark account={account} selected={selected} />
