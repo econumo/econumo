@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate, useParams } from 'react-router'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { EntityIcon } from '@/components/EntityIcon'
-import { UserAvatar } from '@/components/UserAvatar'
 import { moneyFormat } from '@/lib/money'
 import { useIsCompact } from '@/hooks/useIsCompact'
 import { useSidebarStore, useUiStore } from '@/app/uiStore'
@@ -13,33 +12,16 @@ import { useCurrencies } from '@/features/currencies/queries'
 import { useExchange } from '@/features/currencies/useExchange'
 import { useUserData, userCurrencyId } from '@/features/user/queries'
 import { buildAccountsTree } from './accountsTree'
+import { AccountTile } from './AccountTile'
 import type { AccountDto } from '@/api/dto/account'
 
 // Vue marks shared accounts with the Material "group" icon in the desktop
-// sidebar; the compact (mobile) account cards show the avatar cluster instead.
+// sidebar; the compact (mobile) account tiles show the people instead.
 function SharedMark({ account, selected }: { account: AccountDto; selected: boolean }) {
   if (account.sharedAccess.length === 0) {
     return null
   }
   return <EntityIcon name="group" aria-label="shared" className={`text-lg ${selected ? 'text-white/80' : 'text-muted-foreground'}`} />
-}
-
-function SharedAvatars({ account }: { account: AccountDto }) {
-  if (account.sharedAccess.length === 0) {
-    return null
-  }
-  return (
-    <span className="absolute right-4 top-2.5 flex" aria-label="shared">
-      <span title={account.owner.name} className="-mr-2">
-        <UserAvatar avatar={account.owner.avatar} size="sm" className="size-7 border-2 border-econumo-card" />
-      </span>
-      {account.sharedAccess.map((access) => (
-        <span key={access.user.id} title={access.user.name} className="-mr-2">
-          <UserAvatar avatar={access.user.avatar} size="sm" className="size-7 border-2 border-econumo-card" />
-        </span>
-      ))}
-    </span>
-  )
 }
 
 export function SidebarAccountTree({ collapsed = false }: { collapsed?: boolean }) {
@@ -156,27 +138,7 @@ export function SidebarAccountTree({ collapsed = false }: { collapsed?: boolean 
                   return (
                     <li key={account.id}>
                       {isCompact ? (
-                        // Vue mobile home: account tiles — icon on top, name
-                        // and balance below, shared avatars pinned top-right.
-                        <button
-                          type="button"
-                          aria-current={selected ? 'page' : undefined}
-                          className={`relative flex w-full flex-col items-start overflow-hidden rounded-2xl p-3 pb-2 text-left ${
-                            selected
-                              ? 'bg-gradient-to-r from-econumo-magenta to-econumo-magenta-dark text-white'
-                              : 'bg-econumo-card'
-                          }`}
-                          onClick={() => navigate(RouterPage.ACCOUNT(account.id))}
-                        >
-                          <EntityIcon name={account.icon} className={`text-2xl ${selected ? 'text-white' : 'text-entity-icon'}`} />
-                          <span className="mb-1 mt-2 min-h-8 w-full truncate text-sm" title={account.name}>
-                            {account.name}
-                          </span>
-                          <span className={`text-sm font-medium ${selected ? 'text-white/85' : 'text-muted-foreground'}`}>
-                            {moneyFormat(account.balance, account.currency)}
-                          </span>
-                          <SharedAvatars account={account} />
-                        </button>
+                        <AccountTile account={account} onOpen={() => navigate(RouterPage.ACCOUNT(account.id))} />
                       ) : (
                         <button
                           type="button"
