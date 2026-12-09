@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { isAxiosError } from 'axios'
 import type { BridgeProvider, ImportRunDto, ImportRunLinkDto } from '@/api/dto/imports'
 import { OfflineUnavailable } from '@/components/OfflineUnavailable'
 import { useUnavailableOffline } from '@/lib/offlineQuery'
@@ -15,7 +14,7 @@ import { useBridgeGate } from './bridgeGate'
 import { BridgeListStatus } from './BridgeListStatus'
 import { ImportedTapDialog } from './ImportedTapDialog'
 import { ImportRunSummary } from './ImportRunSummary'
-import { useImportRun, useImportSources } from './queries'
+import { isRunGone, useImportRun, useImportSources } from './queries'
 import { descriptorFor, isBridgeProvider, type PullProviderDescriptor } from './providers'
 import { rowStatus } from './runRows'
 
@@ -24,9 +23,8 @@ export function ImportRunPage({ descriptor, notice }: { descriptor: PullProvider
   const { id = '' } = useParams()
   const detail = useImportRun(id)
   const offline = useUnavailableOffline(detail)
-  // get-run answers a run that is gone (its source disconnected) with a 400; a summary cached
-  // before must not pass for it
-  const gone = detail.isError && isAxiosError(detail.error) && detail.error.response?.status === 400
+  // a summary cached before must not pass for a run that is gone
+  const gone = detail.isError && isRunGone(detail.error)
   const { data: sources = [] } = useImportSources()
   const source = sources.find((s) => s.id === detail.data?.item.sourceId)
   const [deleted, setDeleted] = useState<ImportRunLinkDto | null>(null)

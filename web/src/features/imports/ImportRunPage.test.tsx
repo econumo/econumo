@@ -8,6 +8,7 @@ import { server } from '@/test/msw'
 import { coreHandlers } from '@/test/fixtures'
 import { queryKeys } from '@/app/queryKeys'
 import { backendHost } from '@/lib/config'
+import { retryPolicy } from '@/lib/appQueryClient'
 import type { ImportBridgeDto } from '@/api/dto/imports'
 import { SimpleFINRoute } from './PullProviderRoute'
 import { BridgeRoute } from './PullProviderRoute'
@@ -30,7 +31,7 @@ const monobank: ImportBridgeDto = { provider: 'bridge:monobank', name: 'Monobank
 const citybank: ImportBridgeDto = { provider: 'bridge:citybank', name: 'Citybank' }
 const LONG_AGO = Date.now() - 60 * 60_000
 
-function renderAt(path: string, opts: { runProvider?: string; bridges?: ImportBridgeDto[]; restored?: ImportBridgeDto[]; bridgeListFails?: boolean; item?: Record<string, unknown>; links?: unknown[]; seed?: (qc: QueryClient) => void } = {}) {
+function renderAt(path: string, opts: { runProvider?: string; bridges?: ImportBridgeDto[]; restored?: ImportBridgeDto[]; bridgeListFails?: boolean; item?: Record<string, unknown>; links?: unknown[]; seed?: (qc: QueryClient) => void; appRetry?: boolean } = {}) {
   const item = { ...run, provider: opts.runProvider ?? 'simplefin', ...opts.item }
   const runLinks = opts.links ?? links
   server.use(
@@ -43,7 +44,7 @@ function renderAt(path: string, opts: { runProvider?: string; bridges?: ImportBr
   if (opts.bridgeListFails) {
     server.use(http.get('*/api/v1/import/get-bridge-list', () => HttpResponse.json({ success: false, message: 'Bridges are down', code: 0, errors: {} }, { status: 500 })))
   }
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0 } } })
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: opts.appRetry ? retryPolicy : false, retryDelay: 0 } } })
   opts.seed?.(queryClient)
   if (opts.restored) {
     queryClient.setQueryData(queryKeys.importBridges(backendHost()), opts.restored, { updatedAt: LONG_AGO })
@@ -149,6 +150,23 @@ it('a run deleted since it was cached (its source disconnected) shows only that 
   expect(screen.queryByText('Completed with errors')).toBeNull()
   expect(screen.queryByText(/imported · /)).toBeNull()
   expect(router.state.location.pathname).toBe('/settings/bridges/monobank/history/gone')
+})
+
+it('a run cached moments ago is checked again on open, and a 400 replaces it at once, without retries', async () => {
+  let reads = 0
+  const count = ({ request }: { request: Request }) => {
+    if (new URL(request.url).pathname.endsWith('/get-run')) reads += 1
+  }
+  server.events.on('request:start', count)
+  onTestFinished(() => server.events.removeListener('request:start', count))
+  renderAt('/settings/bridges/monobank/history/gone', {
+    bridges: [monobank],
+    appRetry: true,
+    seed: (qc) => qc.setQueryData(queryKeys.importRun('gone'), { item: { ...run, id: 'gone', sourceId: 'sm', provider: 'bridge:monobank' }, links }),
+  })
+  expect(await screen.findByText('This import run no longer exists.')).toBeInTheDocument()
+  expect(screen.queryByText('Blue Bottle')).toBeNull()
+  expect(reads).toBe(1)
 })
 
 it('offline with nothing loaded on this device, a run says so instead of an empty or loading page', async () => {

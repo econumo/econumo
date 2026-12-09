@@ -2261,7 +2261,10 @@ Run the section once with SimpleFIN on; run the items marked **(SimpleFIN off)**
       redirects to `/settings/bridges/example/history/<id>`; a SimpleFIN run opened under
       Example's address redirects to SimpleFIN's. After "Disconnect Example", the browser's
       Back to a run page (or its saved address) shows only "This import run no longer
-      exists." with "Back to Example", never the run's old summary or rows.
+      exists." with "Back to Example", never the run's old summary or rows. The same holds
+      when Example is disconnected in another tab: opening the run again in this tab within
+      a few minutes may show its summary for a moment, then the same "no longer exists"
+      state, with no wait of several seconds.
 - [ ] Provenance 📱: an imported Example transaction's preview shows the import line
       starting with "Example · checking · …"; the badge and "Deleted since" / "Import
       again" work as for SimpleFIN.

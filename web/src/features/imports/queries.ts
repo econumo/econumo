@@ -581,8 +581,22 @@ export function useImportRuns(sourceId: Id | undefined) {
   })
 }
 
+// get-run answers a run that is gone (its source disconnected, perhaps in another tab) with a
+// 400; nothing else on that route does.
+export function isRunGone(err: unknown): boolean {
+  return isAxiosError(err) && err.response?.status === 400
+}
+
+// Checked on every open, so a run removed elsewhere is not shown from the cache for ten minutes;
+// a gone run is final, so it is not retried while the old summary stays on screen.
 export function useImportRun(id: Id) {
-  return useQuery({ queryKey: queryKeys.importRun(id), queryFn: () => importsApi.getImportRun(id), staleTime: TEN_MINUTES })
+  return useQuery({
+    queryKey: queryKeys.importRun(id),
+    queryFn: () => importsApi.getImportRun(id),
+    staleTime: TEN_MINUTES,
+    refetchOnMount: 'always',
+    retry: (failureCount, err) => !isRunGone(err) && retryPolicy(failureCount, err),
+  })
 }
 
 // Taps keep arriving while the page is closed, so it refetches every time it
