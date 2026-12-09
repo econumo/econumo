@@ -348,23 +348,24 @@ fork. It is both the reference for the protocol and the template to copy.
   - `connector.go`: the only file an author replaces. Two functions: list accounts, and
     list an account's transactions in a date range. Here they return deterministic made-up
     data for a fictional bank.
-  - `main.go`: the protocol (claim, accounts, the token check) and the `token` subcommand.
-    Nothing bank-specific.
+  - `main.go`: the protocol (claim, accounts, the token check). Nothing bank-specific.
+  - No subcommands and no flags: the program only serves.
   - Three settings: `BRIDGE_URL`, `BRIDGE_TOKEN`, `PORT` (default 8192).
 - **One bridge, one feed, one operator-owned token** (Dmitry's rule). The operator sets
   `BRIDGE_TOKEN` (at least 32 characters; the bridge refuses to start without it) next to
   the connector's own settings, such as the bank token. There are no profiles, no tickets
-  and no data file. `bridge token` prints the setup token to paste into Econumo; it can be
-  pasted again on another device or after a reset. Changing `BRIDGE_TOKEN` cuts every
+  and no data file. On start the bridge prints the setup token to paste into Econumo
+  (the README also gives the one-line shell command that computes it); it can be pasted
+  again on another device or after a reset. Changing `BRIDGE_TOKEN` cuts every
   connection off. A second person's bank is a second bridge instance with its own entry in
   `ECONUMO_IMPORT_BRIDGES`.
 - **Protocol**, exactly what `internal/imports/simplefin/client.go` sends and reads:
   - A setup token is the standard Base64 of the absolute claim URL,
     `<BRIDGE_URL>/claim/<ticket>`.
-  - Claim: an empty `POST` to that URL, where the ticket is derived from `BRIDGE_TOKEN`.
+  - Claim: an empty `POST` to that URL, where the ticket is `BRIDGE_TOKEN` itself.
     200 with the access URL as plain text, `<scheme>://bridge:<password>@<host>[:port]`
     with no path ending in `/accounts` (Econumo appends `/accounts`); the password is
-    derived from `BRIDGE_TOKEN` too. 403 for anything else.
+    `BRIDGE_TOKEN`. 403 for anything else.
   - Accounts: `GET /accounts` with Basic auth. `balances-only=1` for the account list;
     `start-date` and `end-date` in Unix seconds, the end exclusive. 403 for a wrong
     credential (Econumo treats 401 and 403 as "reconnect", anything else non-2xx as a
