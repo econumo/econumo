@@ -376,6 +376,29 @@ func TestRefreshApp_OriginMovedMeanwhileWritesNothing(t *testing.T) {
 	}
 }
 
+func TestRefreshApp_OlderAnswerDoesNotReplaceANewerCopy(t *testing.T) {
+	n := newNotesFixture(t)
+	n.f.serve(notesOrigin, notesManifest("Older", model.TokenScopeWrite, false), nil)
+	n.f.hook = func() {
+		n.f.hook = nil
+		n.f.serve(notesOrigin, notesManifest("Newer", model.TokenScopeRead, false), nil)
+		if _, err := n.s.RefreshApp(ctx, n.client); err != nil {
+			t.Error(err)
+		}
+		n.f.serve(notesOrigin, notesManifest("Older", model.TokenScopeWrite, false), nil)
+	}
+	changed, err := n.s.RefreshApp(ctx, n.client)
+	if err != nil || changed {
+		t.Fatalf("changed %v err %v", changed, err)
+	}
+	if c := n.stored(t); c.App.Manifest.Name != "Newer" {
+		t.Fatalf("stored app %+v", c.App)
+	}
+	if !isApproved(t, n.s, n.user, n.client) {
+		t.Fatal("an out-of-order answer dropped the approval")
+	}
+}
+
 func TestSetAppURL_MovesAndInvalidates(t *testing.T) {
 	n := newNotesFixture(t)
 	const moved = "https://moved.example.test"
