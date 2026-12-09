@@ -39,6 +39,9 @@ type (
 	markSourceSyncedParams    = sqlitegen.MarkImportSourceSyncedParams
 	touchSourceParams         = sqlitegen.TouchImportSourceParams
 	reconnectSourceParams     = sqlitegen.ReconnectImportSourceParams
+	bridgeConnectionsRow      = sqlitegen.ListImportBridgeConnectionsRow
+	renameSourcesProviderPs   = sqlitegen.RenameImportSourcesProviderParams
+	renameRunsProviderPs      = sqlitegen.RenameImportRunsProviderParams
 	credentialKeyRow          = sqlitegen.ImportCredentialKey
 	upsertCredentialKeyParams = sqlitegen.UpsertImportCredentialKeyParams
 	runsByUserParams          = sqlitegen.ListImportRunsByUserParams
@@ -99,6 +102,10 @@ type querier interface {
 	MarkImportSourceSynced(ctx context.Context, db backend.DBTX, p markSourceSyncedParams) error
 	TouchImportSource(ctx context.Context, db backend.DBTX, p touchSourceParams) error
 	ReconnectImportSource(ctx context.Context, db backend.DBTX, p reconnectSourceParams) error
+	ListImportBridgeConnections(ctx context.Context, db backend.DBTX) ([]bridgeConnectionsRow, error)
+	ListImportSourceIDsByProvider(ctx context.Context, db backend.DBTX, provider string) ([]string, error)
+	RenameImportSourcesProvider(ctx context.Context, db backend.DBTX, p renameSourcesProviderPs) (int64, error)
+	RenameImportRunsProvider(ctx context.Context, db backend.DBTX, p renameRunsProviderPs) error
 	UpsertImportCredentialKey(ctx context.Context, db backend.DBTX, p upsertCredentialKeyParams) error
 	GetImportCredentialKey(ctx context.Context, db backend.DBTX, userID string) (credentialKeyRow, error)
 	DeleteImportCredentialKey(ctx context.Context, db backend.DBTX, userID string) error

@@ -140,6 +140,22 @@ func (sqliteQuerier) ReconnectImportSource(ctx context.Context, db backend.DBTX,
 	return sqlitegen.New(db).ReconnectImportSource(ctx, p)
 }
 
+func (sqliteQuerier) ListImportBridgeConnections(ctx context.Context, db backend.DBTX) ([]bridgeConnectionsRow, error) {
+	return sqlitegen.New(db).ListImportBridgeConnections(ctx)
+}
+
+func (sqliteQuerier) ListImportSourceIDsByProvider(ctx context.Context, db backend.DBTX, provider string) ([]string, error) {
+	return sqlitegen.New(db).ListImportSourceIDsByProvider(ctx, provider)
+}
+
+func (sqliteQuerier) RenameImportSourcesProvider(ctx context.Context, db backend.DBTX, p renameSourcesProviderPs) (int64, error) {
+	return sqlitegen.New(db).RenameImportSourcesProvider(ctx, p)
+}
+
+func (sqliteQuerier) RenameImportRunsProvider(ctx context.Context, db backend.DBTX, p renameRunsProviderPs) error {
+	return sqlitegen.New(db).RenameImportRunsProvider(ctx, p)
+}
+
 func (sqliteQuerier) UpsertImportCredentialKey(ctx context.Context, db backend.DBTX, p upsertCredentialKeyParams) error {
 	return sqlitegen.New(db).UpsertImportCredentialKey(ctx, p)
 }

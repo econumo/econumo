@@ -199,6 +199,30 @@ func (pgsqlQuerier) ReconnectImportSource(ctx context.Context, db backend.DBTX, 
 	return pgsqlgen.New(db).ReconnectImportSource(ctx, pgsqlgen.ReconnectImportSourceParams(p))
 }
 
+func (pgsqlQuerier) ListImportBridgeConnections(ctx context.Context, db backend.DBTX) ([]bridgeConnectionsRow, error) {
+	rows, err := pgsqlgen.New(db).ListImportBridgeConnections(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]bridgeConnectionsRow, len(rows))
+	for i, row := range rows {
+		out[i] = bridgeConnectionsRow(row)
+	}
+	return out, nil
+}
+
+func (pgsqlQuerier) ListImportSourceIDsByProvider(ctx context.Context, db backend.DBTX, provider string) ([]string, error) {
+	return pgsqlgen.New(db).ListImportSourceIDsByProvider(ctx, provider)
+}
+
+func (pgsqlQuerier) RenameImportSourcesProvider(ctx context.Context, db backend.DBTX, p renameSourcesProviderPs) (int64, error) {
+	return pgsqlgen.New(db).RenameImportSourcesProvider(ctx, pgsqlgen.RenameImportSourcesProviderParams(p))
+}
+
+func (pgsqlQuerier) RenameImportRunsProvider(ctx context.Context, db backend.DBTX, p renameRunsProviderPs) error {
+	return pgsqlgen.New(db).RenameImportRunsProvider(ctx, pgsqlgen.RenameImportRunsProviderParams(p))
+}
+
 func (pgsqlQuerier) UpsertImportCredentialKey(ctx context.Context, db backend.DBTX, p upsertCredentialKeyParams) error {
 	return pgsqlgen.New(db).UpsertImportCredentialKey(ctx, pgsqlgen.UpsertImportCredentialKeyParams(p))
 }

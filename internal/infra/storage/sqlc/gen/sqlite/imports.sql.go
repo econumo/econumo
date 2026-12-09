@@ -851,6 +851,41 @@ func (q *Queries) ListImportAccountLinksBySource(ctx context.Context, sourceID s
 	return items, nil
 }
 
+const listImportBridgeConnections = `-- name: ListImportBridgeConnections :many
+SELECT provider, COUNT(*) AS connections FROM import_sources
+WHERE provider LIKE 'bridge:%'
+GROUP BY provider
+ORDER BY provider
+`
+
+type ListImportBridgeConnectionsRow struct {
+	Provider    string
+	Connections int64
+}
+
+func (q *Queries) ListImportBridgeConnections(ctx context.Context) ([]ListImportBridgeConnectionsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listImportBridgeConnections)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListImportBridgeConnectionsRow{}
+	for rows.Next() {
+		var i ListImportBridgeConnectionsRow
+		if err := rows.Scan(&i.Provider, &i.Connections); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listImportEventsBySourceStatus = `-- name: ListImportEventsBySourceStatus :many
 SELECT id, source_id, run_id, payload, payload_hash, status, parse_error, received_at
 FROM import_events
@@ -1160,6 +1195,33 @@ func (q *Queries) ListImportRunsByUser(ctx context.Context, arg ListImportRunsBy
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listImportSourceIDsByProvider = `-- name: ListImportSourceIDsByProvider :many
+SELECT id FROM import_sources WHERE provider = ? ORDER BY id
+`
+
+func (q *Queries) ListImportSourceIDsByProvider(ctx context.Context, provider string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listImportSourceIDsByProvider, provider)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
@@ -1681,6 +1743,38 @@ func (q *Queries) ReconnectImportSource(ctx context.Context, arg ReconnectImport
 		arg.ID,
 	)
 	return err
+}
+
+const renameImportRunsProvider = `-- name: RenameImportRunsProvider :exec
+UPDATE import_runs SET provider = ? WHERE provider = ?
+`
+
+type RenameImportRunsProviderParams struct {
+	Provider   string
+	Provider_2 string
+}
+
+func (q *Queries) RenameImportRunsProvider(ctx context.Context, arg RenameImportRunsProviderParams) error {
+	_, err := q.db.ExecContext(ctx, renameImportRunsProvider, arg.Provider, arg.Provider_2)
+	return err
+}
+
+const renameImportSourcesProvider = `-- name: RenameImportSourcesProvider :execrows
+UPDATE import_sources SET provider = ?, name = ? WHERE provider = ?
+`
+
+type RenameImportSourcesProviderParams struct {
+	Provider   string
+	Name       string
+	Provider_2 string
+}
+
+func (q *Queries) RenameImportSourcesProvider(ctx context.Context, arg RenameImportSourcesProviderParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, renameImportSourcesProvider, arg.Provider, arg.Name, arg.Provider_2)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const touchImportSource = `-- name: TouchImportSource :exec

@@ -361,3 +361,18 @@ WHERE applied_rule_id IN (SELECT x.id FROM import_rules x WHERE x.user_id = $1)
 -- lock keeps a concurrent edit from landing between the read and the write.
 -- NO KEY UPDATE, as LockTransactionRow: a link insert's FK check passes.
 SELECT id FROM transactions WHERE id = $1 FOR NO KEY UPDATE;
+
+-- name: ListImportBridgeConnections :many
+SELECT provider, COUNT(*) AS connections FROM import_sources
+WHERE provider LIKE 'bridge:%'
+GROUP BY provider
+ORDER BY provider;
+
+-- name: ListImportSourceIDsByProvider :many
+SELECT id FROM import_sources WHERE provider = $1 ORDER BY id;
+
+-- name: RenameImportSourcesProvider :execrows
+UPDATE import_sources SET provider = $1, name = $2 WHERE provider = $3;
+
+-- name: RenameImportRunsProvider :exec
+UPDATE import_runs SET provider = $1 WHERE provider = $2;

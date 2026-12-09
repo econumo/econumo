@@ -509,6 +509,7 @@ type Querier interface {
 	ListFoldersByUser(ctx context.Context, userID string) ([]Folder, error)
 	ListIdentitiesByUser(ctx context.Context, userID string) ([]UsersIdentity, error)
 	ListImportAccountLinksBySource(ctx context.Context, sourceID string) ([]ImportAccountLink, error)
+	ListImportBridgeConnections(ctx context.Context) ([]ListImportBridgeConnectionsRow, error)
 	ListImportEventsBySourceStatus(ctx context.Context, arg ListImportEventsBySourceStatusParams) ([]ImportEvent, error)
 	ListImportLinkAppliedLabels(ctx context.Context, linkID string) ([]ImportLinkAppliedLabel, error)
 	ListImportRuleLabels(ctx context.Context, ruleID string) ([]ImportRuleLabel, error)
@@ -516,6 +517,7 @@ type Querier interface {
 	ListImportRulesByUser(ctx context.Context, userID string) ([]ImportRule, error)
 	ListImportRunsBySource(ctx context.Context, arg ListImportRunsBySourceParams) ([]ListImportRunsBySourceRow, error)
 	ListImportRunsByUser(ctx context.Context, arg ListImportRunsByUserParams) ([]ListImportRunsByUserRow, error)
+	ListImportSourceIDsByProvider(ctx context.Context, provider string) ([]string, error)
 	ListImportSourcesByUser(ctx context.Context, userID string) ([]ImportSource, error)
 	ListImportSuggestionLinks(ctx context.Context, suggestionID string) ([]ImportSuggestionLink, error)
 	ListImportTransactionLinksByRun(ctx context.Context, runID *string) ([]ImportTransactionLink, error)
@@ -716,6 +718,8 @@ type Querier interface {
 	RemoveBudgetAccount(ctx context.Context, arg RemoveBudgetAccountParams) error
 	RemoveBudgetAccountsOwnedBy(ctx context.Context, arg RemoveBudgetAccountsOwnedByParams) error
 	RemoveEnvelopeCategory(ctx context.Context, arg RemoveEnvelopeCategoryParams) error
+	RenameImportRunsProvider(ctx context.Context, arg RenameImportRunsProviderParams) error
+	RenameImportSourcesProvider(ctx context.Context, arg RenameImportSourcesProviderParams) (int64, error)
 	RenewNotificationLease(ctx context.Context, arg RenewNotificationLeaseParams) (int64, error)
 	// A compare-and-set on the icon of a live account: one whose icon changed since
 	// it was read, or that was deleted, is left alone and nothing is written.

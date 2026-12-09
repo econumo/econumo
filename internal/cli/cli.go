@@ -30,6 +30,7 @@ func commandList() []command {
 	cs = append(cs, migrationCommands()...)
 	cs = append(cs, appCommands()...)
 	cs = append(cs, iconCommands()...)
+	cs = append(cs, bridgeCommands()...)
 	return cs
 }
 

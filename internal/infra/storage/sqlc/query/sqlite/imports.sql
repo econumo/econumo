@@ -321,3 +321,18 @@ WHERE applied_tag_id IN (SELECT x.id FROM tags x WHERE x.user_id = ?1)
 UPDATE import_transaction_links SET applied_rule_id = NULL
 WHERE applied_rule_id IN (SELECT x.id FROM import_rules x WHERE x.user_id = ?1)
   AND source_id NOT IN (SELECT s.id FROM import_sources s WHERE s.user_id = ?1);
+
+-- name: ListImportBridgeConnections :many
+SELECT provider, COUNT(*) AS connections FROM import_sources
+WHERE provider LIKE 'bridge:%'
+GROUP BY provider
+ORDER BY provider;
+
+-- name: ListImportSourceIDsByProvider :many
+SELECT id FROM import_sources WHERE provider = ? ORDER BY id;
+
+-- name: RenameImportSourcesProvider :execrows
+UPDATE import_sources SET provider = ?, name = ? WHERE provider = ?;
+
+-- name: RenameImportRunsProvider :exec
+UPDATE import_runs SET provider = ? WHERE provider = ?;
