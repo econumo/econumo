@@ -1548,6 +1548,11 @@
           "currency": {
             "label": "Валюта"
           },
+          "number_format": {
+            "label": "Формат чисел",
+            "title": "Формат чисел",
+            "search_placeholder": "Країна або мова"
+          },
           "change_password": {
             "menu_item": "Змінити пароль",
             "header": "Змінити пароль"

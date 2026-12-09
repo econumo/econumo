@@ -1548,6 +1548,11 @@
           "currency": {
             "label": "Waluta"
           },
+          "number_format": {
+            "label": "Format liczb",
+            "title": "Format liczb",
+            "search_placeholder": "Kraj lub język"
+          },
           "change_password": {
             "menu_item": "Zmień hasło",
             "header": "Zmień hasło"

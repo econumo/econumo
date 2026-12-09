@@ -17,7 +17,7 @@ import { writeConfig } from '@/features/appLock/config'
 import { signIn, testConfig } from '@/features/appLock/testUtils'
 import type { CurrentUserDto } from '@/api/dto/user'
 import { beginUserWrite, writeUser } from '@/features/user/userCache'
-import { EN_US_RECIPE, recipeJson } from '@/lib/numberFormat/recipe'
+import { EN_US_RECIPE, recipeJson, type NumberRecipe } from '@/lib/numberFormat/recipe'
 
 vi.mock('@/lib/metrics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/metrics')>()),
@@ -1010,4 +1010,24 @@ describe('desktop profile controls', () => {
     expect(screen.queryByRole('button', { name: 'Remove password' })).not.toBeInTheDocument()
     expect(screen.getByText('Change password')).toBeInTheDocument()
   })
+})
+
+it('the Number format row shows a sample in the stored format and the default currency', async () => {
+  const de: NumberRecipe = { locale: 'de-DE', decimal: ',', group: '.', groupSizes: [3], minGrouping: 1, symbol: 'after', space: true }
+  server.use(...coreHandlers({ user: { ...fixtureUser, options: [...fixtureUser.options, { name: 'number_format', value: recipeJson(de) }] } }))
+  renderPage()
+  const row = await screen.findByRole('button', { name: /Number format/ })
+  await waitFor(() => expect(row.textContent).toContain('1.234,56\u00a0$'))
+})
+
+it('the Number format row opens its picker and is disabled offline', async () => {
+  const user = userEvent.setup()
+  renderPage()
+  const row = await screen.findByRole('button', { name: /Number format/ })
+  await user.click(row)
+  expect(await screen.findByRole('dialog', { name: 'Number format' })).toBeInTheDocument()
+  await user.keyboard('{Escape}')
+  act(() => onlineManager.setOnline(false))
+  onTestFinished(() => act(() => onlineManager.setOnline(true)))
+  expect(screen.getByRole('button', { name: /Number format/ })).toBeDisabled()
 })

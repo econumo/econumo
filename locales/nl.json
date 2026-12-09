@@ -1548,6 +1548,11 @@
           "currency": {
             "label": "Valuta"
           },
+          "number_format": {
+            "label": "Getalnotatie",
+            "title": "Getalnotatie",
+            "search_placeholder": "Land of taal"
+          },
           "change_password": {
             "menu_item": "Wachtwoord wijzigen",
             "header": "Wachtwoord wijzigen"

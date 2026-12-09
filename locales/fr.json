@@ -1548,6 +1548,11 @@
           "currency": {
             "label": "Devise"
           },
+          "number_format": {
+            "label": "Format des nombres",
+            "title": "Format des nombres",
+            "search_placeholder": "Pays ou langue"
+          },
           "change_password": {
             "menu_item": "Changer le mot de passe",
             "header": "Changer le mot de passe"

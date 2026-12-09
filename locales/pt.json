@@ -1548,6 +1548,11 @@
           "currency": {
             "label": "Moeda"
           },
+          "number_format": {
+            "label": "Formato dos números",
+            "title": "Formato dos números",
+            "search_placeholder": "País ou idioma"
+          },
           "change_password": {
             "menu_item": "Alterar palavra-passe",
             "header": "Alterar palavra-passe"

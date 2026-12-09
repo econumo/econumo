@@ -1548,6 +1548,11 @@
           "currency": {
             "label": "货币"
           },
+          "number_format": {
+            "label": "数字格式",
+            "title": "数字格式",
+            "search_placeholder": "国家或语言"
+          },
           "change_password": {
             "menu_item": "更改密码",
             "header": "更改密码"
