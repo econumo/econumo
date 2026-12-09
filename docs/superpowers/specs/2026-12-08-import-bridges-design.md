@@ -343,10 +343,14 @@ A new repository, `econumo/bridge-example` (created private; Dmitry makes it pub
 Go with the standard library only, so a connector author can lift code from the Monobank
 fork. It is both the reference for the protocol and the template to copy.
 
-- **Layout**: `bridge/` (the protocol server: claim, accounts, credentials; nothing
-  bank-specific), `connector/` (the interface an author implements: list accounts, list
-  transactions of an account in a date range), `example/` (a connector returning
-  deterministic made-up accounts and transactions for a fictional bank), `cmd/bridge`.
+- **Small on purpose**: one Go package, standard library only, about 300 lines without
+  tests, so an author reads all of it in one sitting.
+  - `connector.go`: the only file an author replaces. Two functions: list accounts, and
+    list an account's transactions in a date range. Here they return deterministic made-up
+    data for a fictional bank.
+  - `main.go`: the protocol (claim, accounts, the token check) and the `token` subcommand.
+    Nothing bank-specific.
+  - Three settings: `BRIDGE_URL`, `BRIDGE_TOKEN`, `PORT` (default 8192).
 - **One bridge, one feed, one operator-owned token** (Dmitry's rule). The operator sets
   `BRIDGE_TOKEN` (at least 32 characters; the bridge refuses to start without it) next to
   the connector's own settings, such as the bank token. There are no profiles, no tickets
