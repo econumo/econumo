@@ -646,7 +646,7 @@ client. No destination or identity is ever taken from the request.
 **Manifest and path limits.** Name at most 60 characters, description 200, translations
 only for the 11 known languages, the document at most 64 KB. Every path (manifest, `route`,
 `navigate`, a notification's `path`) starts with `/`, has no scheme, host, backslash, `..`
-segment or control character, and is at most 200 characters. The approval screen has the
+segment or control character, and is at most 200 bytes. The approval screen has the
 same protection against a click landing on a button that just appeared as the existing
 consent page.
 

@@ -67,10 +67,13 @@ Serve a JSON document at `<origin>/.well-known/econumo.json`:
   does not start with `//`, has no backslash, no control or format character and no `..`
   segment (also checked after percent-decoding, once and twice), and is at most 200 bytes.
 - Econumo fetches the manifest with a 10-second limit and follows at most 3 redirects on
-  the same origin. An address a user installs must resolve to a public address; an app the
-  operator registers may live on a private one. The logo is fetched with the manifest and
-  kept by Econumo: PNG (by its signature) or SVG (by `Content-Type`). Econumo never
-  loads anything from your server to draw its sidebar.
+  the same origin. The answer must be HTTP 200 exactly (any other status is an unavailable
+  app); its `Content-Type` is not checked. An address a user installs must resolve to a
+  public address; an app the operator registers may live on a private one.
+- The logo is fetched with the manifest and kept by Econumo. It must also answer 200, with
+  `Content-Type: image/svg+xml`, or `Content-Type: image/png` and a body that starts with
+  the PNG signature. Any other answer drops the logo (the app is stored without one and
+  shows its `icon`). Econumo never loads anything from your server to draw its sidebar.
 - The manifest is refreshed daily. A failed fetch keeps the previous copy. A change of
   name, description, logo, icon or website applies silently. A change of `access` (or
   `notifications`) needs the user's approval again: the old approval, its codes and every
@@ -247,7 +250,17 @@ grant_type=authorization_code&code=…&redirect_uri=<your origin>&client_id=<ini
   client: no secret. A confidential app adds `client_secret` (form field or HTTP Basic) and
   must therefore exchange on its server.
 - Fields are read from the form body only, never the query string. Errors are RFC 6749
-  JSON: `{"error": "invalid_grant", "error_description": "…"}`.
+  JSON: `{"error": "invalid_grant", "error_description": "…"}`:
+
+  | Status | `error` | When |
+  |---|---|---|
+  | 400 | `invalid_grant` | the code or refresh token is unknown, expired, used, revoked, for another client, `redirect_uri` or verifier; also every code and refresh token of an app while the server has apps off (`ECONUMO_APPS`), or of an app installed by address while installing by address is off |
+  | 400 | `invalid_request` | a required field is missing, or the body is not a form |
+  | 400 | `invalid_target` | a `resource` other than the server's own was sent |
+  | 400 | `unsupported_grant_type` | `grant_type` is neither `authorization_code` nor `refresh_token` |
+  | 401 | `invalid_client` | unknown `client_id`, or a missing or wrong secret of a confidential app |
+  | 404 | `invalid_request` | the OAuth server is off (`ECONUMO_URL` is not an https origin) |
+
 - The answer: `{"access_token", "token_type": "Bearer", "expires_in": 3600, "refresh_token",
   "scope"}`, where `scope` is the approved access, `read` or `write`.
 - A code lives 2 minutes and works once; a failed exchange burns it. Ask for a new one with
@@ -292,6 +305,9 @@ What a token reaches:
   on. Installing or uninstalling an app in Econumo applies at once; an app registered or
   changed with the CLI may wait up to a minute (the server reloads the set at most once a minute).
   `/oauth/token` answers `Access-Control-Allow-Origin: *`.
+- The preflight allows the methods `GET`, `POST`, `OPTIONS` and only the request headers
+  `Content-Type`, `Authorization`, `X-Timezone` and `Idempotency-Key`: any other custom
+  header fails it. `X-Request-Id` and `Retry-After` are exposed to your script.
 - An app token sent with an `Origin` header other than the app's origin is refused with the
   401. Calls from your server send no `Origin` and are fine.
 - Send `Authorization: Bearer <access_token>`. Send `X-Timezone: <init.timezone>` for
@@ -307,7 +323,10 @@ Text under the app's sidebar entry, at most 40 characters of plain text:
 - `POST {issuer}/api/v1/authserver/set-app-launcher` with `{"text": "3 due"}` and the app's
   own token (read or write): stored for this user and app and shown on every device. Control
   and format characters are removed; longer text is refused with a validation error. Empty
-  text clears it.
+  text clears it. A token of a user whose install is not approved (any more) gets HTTP 400
+  with the message "This app needs your approval before it can open."
+  (`authserver.app_not_approved`); unlike the session app routes, this answer carries no
+  `messageCode`, so match on the status and treat it as "not approved".
 - The `launcher` message: this tab only, gone on reload.
 - Text stored with `set-app-launcher` reaches a tab that is already open on the shell's next
   list refresh (up to a minute) or on reload; send the `launcher` message as well to change
@@ -344,7 +363,8 @@ Content-Type: application/json
 {"id": "goal-7"}
 ```
 
-`path` and `expiresAt` are optional. Every accepted request answers exactly:
+`path` and `expiresAt` are optional: omit them or send `null`. An empty `"path": ""` is
+refused like any other invalid path. Every accepted request answers exactly:
 
 ```json
 {"success": true, "message": "", "data": {}}
@@ -445,8 +465,8 @@ operator can register apps before turning them on.
 Installing by address needs an https app on a public address, with no override. During
 development, register the app as an official app instead:
 
-1. Run Econumo with `ECONUMO_URL=http://localhost:<port>` (its own port) and open the
-   browser at exactly that address, not `127.0.0.1` or a LAN name.
+1. Run Econumo with `ECONUMO_APPS=true` and `ECONUMO_URL=http://localhost:<port>` (its own
+   port) and open the browser at exactly that address, not `127.0.0.1` or a LAN name.
 2. Register your dev server: `econumo app:register "My app" --app-url http://localhost:5173`.
    An address the operator registers skips the private-address check, and plain http is
    allowed on loopback.
