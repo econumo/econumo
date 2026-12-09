@@ -155,11 +155,13 @@ func TestWipe_Fixture(t *testing.T) {
 		count(t, db, `SELECT COUNT(*) FROM oauth_grants WHERE id = ? AND revoked_at IS NULL`, fx.TOfficialGrant) != 1 {
 		t.Error("the official app, T's approval of it or T's grant on it was touched")
 	}
-	if count(t, db, `SELECT COUNT(*) FROM app_activity WHERE id IN (?, ?)`, fx.UActivity, fx.TActivityOnUApp) != 0 {
-		t.Error("U's app activity, or T's activity of the app U owned, survived")
+	if count(t, db, `SELECT COUNT(*) FROM app_activity WHERE id = ?`, fx.UActivity) != 0 {
+		t.Error("U's app activity survived")
 	}
-	if count(t, db, `SELECT COUNT(*) FROM app_activity WHERE id = ?`, fx.TActivityOnOfficial) != 1 {
-		t.Error("T's activity of the official app was deleted")
+	// Another user's activity is their own audit history, also of the app
+	// deleted with U.
+	if count(t, db, `SELECT COUNT(*) FROM app_activity WHERE id IN (?, ?)`, fx.TActivityOnUApp, fx.TActivityOnOfficial) != 2 {
+		t.Error("T's app activity was deleted")
 	}
 
 	for _, c := range wipeguard.UserColumns(t, db) {

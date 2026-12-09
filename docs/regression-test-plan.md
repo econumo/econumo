@@ -5429,9 +5429,8 @@ Activity section with the latest five entries and "See all activity".
 - [ ] User deletion and activity: user A uses an app A installed by address and an official
       app, and user B has Activity entries for both (B's entries for A's app inserted into
       `app_activity` by hand if B cannot connect to it). Wipe A (`user:mark-deleted`, then
-      `user:delete`): no `app_activity` row names A, B's Activity page no longer lists A's app
-      (the "App" select has no such entry) and still lists B's official-app entries. An app
-      deleted with `app:delete` instead keeps its entries on every user's Activity page.
+      `user:delete`): no `app_activity` row names A as its user, and B's Activity page still
+      lists every entry, those of A's deleted app under its name.
 - [ ] Connected apps shows an "Activity" link under each app (Claude included) that opens
       the combined page filtered to that app. With Econumo opened at another address of the
       same instance (as in 12d), Connected apps has no "Activity" link and the combined

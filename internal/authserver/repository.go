@@ -102,6 +102,4 @@ type ActivityRepository interface {
 	// with the app name of its newest row.
 	ActivityClients(ctx context.Context, userID vo.Id) ([]model.AppActivityApp, error)
 	ListActivity(ctx context.Context, q model.AppActivityQuery) ([]model.AppActivityEntry, error)
-	// DeleteActivityForClient deletes every user's rows naming the client.
-	DeleteActivityForClient(ctx context.Context, clientID vo.Id) error
 }

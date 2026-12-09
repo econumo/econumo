@@ -251,10 +251,6 @@ func (sqliteQuerier) GetAppActivityWatermark(ctx context.Context, db backend.DBT
 	return sqlitegen.New(db).GetAppActivityWatermark(ctx, userID)
 }
 
-func (sqliteQuerier) DeleteAppActivityForClient(ctx context.Context, db backend.DBTX, clientID string) error {
-	return sqlitegen.New(db).DeleteAppActivityForClient(ctx, clientID)
-}
-
 func (sqliteQuerier) ListAppActivityClients(ctx context.Context, db backend.DBTX, userID string) ([]activityClientRow, error) {
 	return sqlitegen.New(db).ListAppActivityClients(ctx, userID)
 }

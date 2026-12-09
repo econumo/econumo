@@ -44,8 +44,8 @@ var handledLooseIDs = map[string]string{
 	"notifications.payment_id":                         "a transaction or recurring id; the row cascades with its user and its account, and a partner's row naming a wiped template resolves at the next check",
 	"notification_deliveries.destination_id":           "the delivery cascades with its notification, which cascades with its user",
 	"notification_deliveries.claim_id":                 "a worker claim token, not a row id",
-	"app_activity.client_id":                           "the row cascades with its user; other users' rows naming an app the user owned go when the wipe deletes that app (DeleteAppsOwnedBy)",
-	"app_activity.grant_id":                            "names a grant, not a row this table needs; the row cascades with its user or goes with its app",
+	"app_activity.client_id":                           "names an app, kept as its viewer's history (app_name keeps it readable once the app is gone); the row belongs to its user and cascades with them",
+	"app_activity.grant_id":                            "names a grant, kept as history like client_id; the row belongs to its user and cascades with them",
 	"app_activity.resource_id":                         "an entity the app touched in the viewer's account; shown as a link only while the viewer can still open it, so a wiped account is plain text",
 }
 

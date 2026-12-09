@@ -97,10 +97,6 @@ func (r *ActivityRepo) ActivityClients(ctx context.Context, userID vo.Id) ([]mod
 	return out, nil
 }
 
-func (r *ActivityRepo) DeleteActivityForClient(ctx context.Context, clientID vo.Id) error {
-	return r.q.DeleteAppActivityForClient(ctx, r.db(ctx), clientID.String())
-}
-
 func nullIfEmpty(s string) *string {
 	if s == "" {
 		return nil

@@ -31,6 +31,3 @@ WITH RECURSIVE c(client_id) AS (
 )
 SELECT c.client_id, (SELECT b.app_name FROM app_activity b WHERE b.user_id = sqlc.arg(user_id)::uuid AND b.client_id = c.client_id ORDER BY b.id DESC LIMIT 1) AS app_name
 FROM c WHERE c.client_id IS NOT NULL;
-
--- name: DeleteAppActivityForClient :exec
-DELETE FROM app_activity WHERE client_id = $1;

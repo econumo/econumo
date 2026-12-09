@@ -308,10 +308,6 @@ func (pgsqlQuerier) GetAppActivityWatermark(ctx context.Context, db backend.DBTX
 	return pgsqlgen.New(db).GetAppActivityWatermark(ctx, userID)
 }
 
-func (pgsqlQuerier) DeleteAppActivityForClient(ctx context.Context, db backend.DBTX, clientID string) error {
-	return pgsqlgen.New(db).DeleteAppActivityForClient(ctx, clientID)
-}
-
 func (pgsqlQuerier) ListAppActivityClients(ctx context.Context, db backend.DBTX, userID string) ([]activityClientRow, error) {
 	rows, err := pgsqlgen.New(db).ListAppActivityClients(ctx, userID)
 	if err != nil {

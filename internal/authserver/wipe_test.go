@@ -329,7 +329,7 @@ func TestDeleteAppsOwnedBy_EmbeddedAppWithApprovals(t *testing.T) {
 	}
 }
 
-func TestDeleteAppsOwnedBy_DeletesEveryUsersActivityOfTheApp(t *testing.T) {
+func TestDeleteAppsOwnedBy_KeepsOtherUsersActivityOfTheApp(t *testing.T) {
 	s, db := newWipeService(t, nil)
 	s.SetActivity(authrepo.NewActivityRepo(db.Engine, db.TX), &fakeVisibility{})
 	w := &wipeWorld{f: fixture.New(t, db), db: db}
@@ -337,42 +337,22 @@ func TestDeleteAppsOwnedBy_DeletesEveryUsersActivityOfTheApp(t *testing.T) {
 	other := newUser(t, db, fixture.User{Email: "other@example.test"}).String()
 
 	owned := w.app(gone, false)
-	global := w.app("", true)
-	othersApp := w.app(other, false)
-	activity := func(user, client string) string {
-		id := vo.NewId().String()
-		if _, err := db.Raw.ExecContext(ctx, db.Rebind(`INSERT INTO app_activity (id, user_id, client_id, grant_id, app_name, subject, verb, kind, outcome, count, occurred_at)
-			VALUES (?, ?, ?, ?, 'App', 'transaction', 'read', 'read', 'ok', 1, ?)`), id, user, client, vo.NewId().String(), time.Date(2026, 10, 3, 12, 0, 0, 0, time.UTC)); err != nil {
-			t.Fatal(err)
-		}
-		return id
+	if _, err := db.Raw.ExecContext(ctx, db.Rebind(`INSERT INTO app_activity (id, user_id, client_id, grant_id, app_name, subject, verb, kind, outcome, count, occurred_at)
+		VALUES (?, ?, ?, ?, 'App', 'transaction', 'read', 'read', 'ok', 1, ?)`), vo.NewId().String(), other, owned, vo.NewId().String(), time.Date(2026, 10, 3, 12, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatal(err)
 	}
-	otherOnOwned := activity(other, owned)
-	otherOnGlobal := activity(other, global)
-	otherOnOwn := activity(other, othersApp)
 
 	if err := s.DeleteAppsOwnedBy(ctx, vo.MustParseId(gone)); err != nil {
 		t.Fatalf("DeleteAppsOwnedBy: %v", err)
 	}
-	rowExists := func(id string) bool {
-		var n int
-		if err := db.Raw.QueryRowContext(ctx, db.Rebind("SELECT COUNT(*) FROM app_activity WHERE id = ?"), id).Scan(&n); err != nil {
-			t.Fatal(err)
-		}
-		return n == 1
+	if clientExists(t, s, owned) {
+		t.Fatal("the deleted user's app is still there")
 	}
-	if rowExists(otherOnOwned) {
-		t.Error("another user's activity of the deleted user's app survived")
+	var n int
+	if err := db.Raw.QueryRowContext(ctx, db.Rebind("SELECT COUNT(*) FROM app_activity WHERE user_id = ? AND client_id = ?"), other, owned).Scan(&n); err != nil {
+		t.Fatal(err)
 	}
-	if !rowExists(otherOnGlobal) {
-		t.Error("activity of an untouched app was deleted")
-	}
-
-	// A delete outside the owner's user deletion keeps the history.
-	if _, err := s.DeleteApp(ctx, vo.MustParseId(othersApp)); err != nil {
-		t.Fatalf("DeleteApp: %v", err)
-	}
-	if !rowExists(otherOnOwn) {
-		t.Error("DeleteApp deleted the app's activity")
+	if n != 1 {
+		t.Errorf("another user's activity of the deleted app: %d rows, want 1 kept as their history", n)
 	}
 }
