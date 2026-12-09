@@ -305,7 +305,7 @@ func (c *Client) onOrigin(u *url.URL) bool {
 func (c *Client) pinned(u *url.URL) *url.URL {
 	out := *u
 	out.Scheme = c.origin.Scheme
-	out.Host = net.JoinHostPort(c.origin.Host, strconv.Itoa(c.origin.Port))
+	out.Host = c.origin.Authority()
 	out.User = nil
 	out.Fragment, out.RawFragment = "", ""
 	return &out

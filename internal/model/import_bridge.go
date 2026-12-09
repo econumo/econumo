@@ -122,5 +122,17 @@ func BridgeOriginOf(u *url.URL) (BridgeOrigin, bool) {
 }
 
 func (o BridgeOrigin) BaseURL() string {
-	return o.Scheme + "://" + net.JoinHostPort(o.Host, strconv.Itoa(o.Port))
+	return o.Scheme + "://" + o.Authority()
+}
+
+// Authority leaves out the scheme's default port so the Host header matches
+// what a strict virtual host or reverse proxy expects.
+func (o BridgeOrigin) Authority() string {
+	if (o.Scheme == "http" && o.Port == 80) || (o.Scheme == "https" && o.Port == 443) {
+		if strings.Contains(o.Host, ":") {
+			return "[" + o.Host + "]"
+		}
+		return o.Host
+	}
+	return net.JoinHostPort(o.Host, strconv.Itoa(o.Port))
 }

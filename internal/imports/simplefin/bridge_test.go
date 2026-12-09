@@ -361,8 +361,10 @@ func TestBridge_OriginTableOnRequests(t *testing.T) {
 	}{
 		{"http://Bridge.Local:8192", "http://u:p@bridge.local:8192", "bridge.local:8192", "bridge.local:8192"},
 		{"http://Bridge.Local:8192", "http://u:p@BRIDGE.LOCAL:8192/", "bridge.local:8192", "bridge.local:8192"},
-		{"http://h", "http://u:p@h:80", "h:80", ""},
-		{"http://[::1]:8192", "http://u:p@[0:0:0:0:0:0:0:1]:8192", "[::1]:8192", ""},
+		{"http://h", "http://u:p@h:80", "h:80", "h"},
+		{"http://h:80", "http://u:p@h", "h:80", "h"},
+		{"http://[::1]:8192", "http://u:p@[0:0:0:0:0:0:0:1]:8192", "[::1]:8192", "[::1]:8192"},
+		{"http://[::1]", "http://u:p@[::1]:80", "[::1]:80", "[::1]"},
 	}
 	for _, tc := range cases {
 		rs := newRecordingServer(t, func(w http.ResponseWriter, r *http.Request) {
@@ -382,6 +384,32 @@ func TestBridge_OriginTableOnRequests(t *testing.T) {
 		}
 		if tc.host != "" && reqs[0].Host != tc.host {
 			t.Fatalf("%s: Host = %q, want %q", tc.access, reqs[0].Host, tc.host)
+		}
+	}
+}
+
+func TestBridge_ClaimHostHeaderOmitsDefaultPort(t *testing.T) {
+	cases := []struct{ origin, token, dialAddr, host string }{
+		{"http://bridge-a.test", "tok-123", "bridge-a.test:80", "bridge-a.test"},
+		{"http://bridge-a.test", b64("http://bridge-a.test:80/claim/abc"), "bridge-a.test:80", "bridge-a.test"},
+		{bridgeOrigin, "tok-123", bridgeAddr, bridgeAddr},
+		{bridgeOrigin, b64(bridgeOrigin + "/claim/abc"), bridgeAddr, bridgeAddr},
+	}
+	for _, tc := range cases {
+		rs := newRecordingServer(t, func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write([]byte("http://bridge:pw@" + r.Host))
+		})
+		d := newDial(rs.addr())
+		c := newPinned(t, tc.origin, d)
+		if _, err := c.ClaimSetupToken(context.Background(), tc.token); err != nil {
+			t.Fatalf("%s %s: %v", tc.origin, tc.token, err)
+		}
+		reqs := rs.requests()
+		if len(reqs) != 1 || reqs[0].Host != tc.host {
+			t.Fatalf("%s %s: requests = %+v, want Host %q", tc.origin, tc.token, reqs, tc.host)
+		}
+		if d.count(tc.dialAddr) != 1 || d.total() != 1 {
+			t.Fatalf("%s: dials = %v, want %s", tc.origin, d.addrs(), tc.dialAddr)
 		}
 	}
 }

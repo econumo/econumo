@@ -121,7 +121,16 @@ func TestBridgeOrigin_BaseURL(t *testing.T) {
 	if got := (BridgeOrigin{Scheme: "http", Host: "bridge", Port: 8192}).BaseURL(); got != "http://bridge:8192" {
 		t.Errorf("BaseURL = %q", got)
 	}
-	if got := (BridgeOrigin{Scheme: "https", Host: "::1", Port: 443}).BaseURL(); got != "https://[::1]:443" {
-		t.Errorf("BaseURL = %q", got)
+	for o, want := range map[BridgeOrigin]string{
+		{Scheme: "https", Host: "::1", Port: 443}:       "https://[::1]",
+		{Scheme: "https", Host: "::1", Port: 8443}:      "https://[::1]:8443",
+		{Scheme: "http", Host: "bridge", Port: 80}:      "http://bridge",
+		{Scheme: "https", Host: "bank.test", Port: 443}: "https://bank.test",
+		{Scheme: "http", Host: "bank.test", Port: 443}:  "http://bank.test:443",
+		{Scheme: "https", Host: "bank.test", Port: 80}:  "https://bank.test:80",
+	} {
+		if got := o.BaseURL(); got != want {
+			t.Errorf("%+v: BaseURL = %q, want %q", o, got, want)
+		}
 	}
 }
