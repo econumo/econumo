@@ -78,8 +78,10 @@ without another design.
 - For each such mapping whose external account the fetch returned, in the same database
   transaction as that account's booked rows:
   - **Fence.** The write is skipped when the source's credential is no longer the one the
-    fetch was made with (a reconnect happened), or when the mapping's `pending_checked_at`
-    is later than the moment this fetch was sent (a newer fetch already wrote).
+    fetch was made with (a reconnect happened), or when a later fetch already wrote this
+    mapping. "Later" is a per-source number taken from the database before each fetch is
+    sent; the mapping remembers the number of its last pending write, and only a higher
+    one writes. The source row is locked before the mapping, everywhere pending rows change.
   - **Upsert.** Every reported pending row is upserted by `(mapping, external id)`: amount,
     currency (the bank account's, as fetched), payee, description, time and `last_seen_at`
     are replaced, `first_seen_at` is kept.
@@ -91,7 +93,7 @@ without another design.
     may have filtered it out by date.
   - A fetch that is not a complete view of now (a historical range, or one with warnings)
     only upserts.
-  - `pending_checked_at` is set to the moment the fetch was sent, when the removal step ran.
+  - `pending_checked_at` is set when the removal step ran.
 - At most 200 pending rows are kept per mapping (the newest by time, undated first, then by
   id); payee and description are cut to 255 characters.
 - A failed fetch, or an account missing from the answer, changes nothing stored.
@@ -111,7 +113,7 @@ without another design.
 
   ```json
   {"items": [{
-    "id": "…", "accountId": "…", "sourceName": "Monobank",
+    "id": "…", "accountId": "…", "sourceId": "…", "sourceName": "Monobank",
     "payee": "Corner Coffee", "description": "Card payment",
     "amount": "-4.50", "currency": "USD",
     "date": "2026-12-09 13:40:00", "checkedAt": "2026-12-09 14:02:11"
@@ -119,7 +121,8 @@ without another design.
   ```
 
   `date` is empty for a row with no time. `currency` is the bank account's as fetched.
-  `checkedAt` is the mapping's `pending_checked_at` (empty if never). Rows are ordered by
+  `checkedAt` is the mapping's `pending_checked_at` (empty if never). The whole answer is
+  read in one database snapshot, so a share revoked meanwhile cannot leak rows. Rows are ordered by
   account, then undated first, then time descending, then id.
 - Everyone who can read the account sees its pending rows, like its transactions.
 - No MCP surface.
@@ -144,8 +147,8 @@ Today
   "Pending at bank · N · not counted yet". Rows are muted with a clock mark, show payee,
   description, date (or "Seen at last sync") and signed amount in the bank account's
   currency. They cannot be opened, selected, dragged or edited. The card's last line is
-  "Bank checked <time>" (the oldest `checkedAt` among its rows). With several sources on
-  one account, each row names its source. The card shows 5 rows; more are behind
+  "Bank checked <time>" (the oldest `checkedAt` among its rows). When the rows come from
+  more than one source, each row names its source. The card shows 5 rows; more are behind
   "Show all N", so the transaction list stays reachable on a phone. No pending rows: no
   card.
 - **Under the balance**: "<sum> pending", a hint only; the balance does not change. The sum
@@ -180,7 +183,8 @@ cascade), `external_id`, `amount` (text), `currency`, `payee`, `description`,
 `transacted_at` (nullable datetime), `first_seen_at`, `last_seen_at`; unique
 `(account_link_id, external_id)`.
 
-`import_account_links` gains `pending_checked_at` (nullable datetime).
+`import_account_links` gains `pending_checked_at` (nullable datetime) and the number of its
+last pending write; `import_sources` gains the fetch counter.
 
 The Econumo account is resolved at read time through the account link, so a remap needs no
 rewrite. The table has no foreign key to `users` (it cascades from the mapping, which cascades from
