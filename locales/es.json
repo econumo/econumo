@@ -996,7 +996,8 @@
       "budget": "Presupuesto",
       "choose_folder": "Elige una carpeta para esta cuenta",
       "general_folder_hint": "General (se creará)",
-      "decline_question": "¿Rechazar el acceso a «{name}»?"
+      "decline_question": "¿Rechazar el acceso a «{name}»?",
+      "scheduled_for_deletion": "La eliminación de los datos de {name} está programada. Las cuentas y los presupuestos que comparte contigo desaparecerán, y las transferencias con sus cuentas se convertirán en correcciones."
     },
     "sync": {
       "failed": "Fallo al sincronizar {source}",
@@ -1417,6 +1418,54 @@
         }
       }
     },
+    "inactivity": {
+      "header": "Eliminación automática por inactividad",
+      "information": "Te enviaremos un correo antes de eliminar tu cuenta inactiva. Si inicias sesión antes de la eliminación, tus datos se conservan.",
+      "household": "Tu cuenta también se conserva mientras alguien con quien compartes siga usando Econumo.",
+      "months": "{count} mes | {count} meses"
+    },
+    "delete_data": {
+      "menu_item": "Eliminar mis datos",
+      "header": "Eliminar mis datos",
+      "desktop_expired": "Ha pasado demasiado tiempo. Pulsa «Continuar» de nuevo para eliminar tus datos.",
+      "explain": {
+        "title": "Qué se eliminará",
+        "what": "Esto elimina tus cuentas con sus transacciones, tus presupuestos, categorías, beneficiarios, etiquetas y ajustes.",
+        "shared_access": "Las personas con las que compartes pierden el acceso a las cuentas y los presupuestos que compartiste con ellas.",
+        "shared_kept": "Conservan sus propios datos. Las transacciones que introdujiste en sus cuentas se mantienen, y las transferencias con tus cuentas pasan a ser correcciones que conservan la descripción.",
+        "cancel": "Si vuelves a iniciar sesión antes de que se eliminen tus datos, la eliminación se cancela."
+      },
+      "sharing": {
+        "information": "Las personas con las que compartes siguen viendo las cuentas y los presupuestos que compartiste hasta que se eliminen tus datos. Para dejar de compartir ya, elimina manualmente la conexión antes de continuar.",
+        "action": "Abrir «{page}»"
+      },
+      "form": {
+        "password": { "label": "Contraseña" },
+        "submit": { "label": "Enviar el código de confirmación" }
+      },
+      "code": {
+        "header": "Introduce el código",
+        "action": "Continuar"
+      },
+      "confirm": {
+        "header": "Confirmar la eliminación",
+        "information": "Hemos enviado un código de confirmación a tu correo electrónico.",
+        "pending_writes": "Algunos de tus cambios aún están pendientes de envío. Espera a que se envíen antes de eliminar tus datos.",
+        "desktop_information": "Tus datos se eliminan de inmediato. Esto no se puede deshacer en la app.",
+        "action": "Programar la eliminación",
+        "export": {
+          "title": "Descarga tus datos",
+          "information": "Descarga un archivo con las transacciones de tus cuentas. Cuando lo tengas, podrás programar la eliminación.",
+          "desktop_information": "Descarga un archivo con las transacciones de tus cuentas. Cuando lo tengas, podrás eliminar tus datos.",
+          "action": "Descargar mis transacciones",
+          "done": "Se han descargado tus transacciones.",
+          "desktop_done": "La descarga ha comenzado. Comprueba que el archivo se ha guardado antes de eliminar tus datos.",
+          "failed": "No se pudieron descargar tus transacciones.",
+          "none": "No tienes cuentas propias que exportar.",
+          "skip": "Continuar sin el archivo"
+        }
+      }
+    },
     "form": {
       "name": {
         "label": "Nombre",
@@ -1483,7 +1532,8 @@
           "groups": {
             "personal_details": "Datos personales",
             "preferences": "Preferencias",
-            "security": "Seguridad"
+            "security": "Seguridad",
+            "danger": "Zona de peligro"
           },
           "currency": {
             "label": "Moneda"
@@ -1618,6 +1668,11 @@
     }
   },
   "auth": {
+    "login": {
+      "deletion_scheduled": "Tus datos se eliminarán en {count} día. Inicia sesión antes para conservarlos. | Tus datos se eliminarán en {count} días. Inicia sesión antes para conservarlos.",
+      "deletion_scheduled_manual": "Tus datos se eliminarán tras una revisión manual de tu solicitud. Inicia sesión antes para conservarlos.",
+      "deletion_scheduled_unknown": "La eliminación de tus datos está programada. Inicia sesión para conservarlos."
+    },
     "sign_in_failed": {
       "header": "No se pudo iniciar sesión",
       "information": "Revisa tu correo electrónico y tu contraseña e inténtalo de nuevo. Si el problema continúa, ponte en contacto con soporte."
@@ -2949,6 +3004,9 @@
   },
   "profiles": {
     "choose_title": "¿Quién usa Econumo?",
+    "notice": {
+      "data_deleted": "Tus datos se han eliminado."
+    },
     "add": "Añadir usuario",
     "loading": "Cargando usuarios…",
     "load_failed": "No se pudieron cargar los usuarios.",
@@ -3183,7 +3241,9 @@
       "verification_code_invalid": "El código de confirmación no es válido.",
       "verification_code_expired": "El código ha expirado.",
       "email_unchanged": "El nuevo correo electrónico es el mismo que el actual.",
-      "password_login_disabled": "El inicio de sesión con contraseña está desactivado"
+      "password_login_disabled": "El inicio de sesión con contraseña está desactivado",
+      "deletion_already_marked": "Este usuario ya está marcado para su eliminación.",
+      "deletion_not_marked": "Este usuario no está marcado para su eliminación."
     },
     "notification": {
       "telegram_unavailable": "Telegram no está disponible ahora mismo. Inténtalo más tarde.",
@@ -3241,6 +3301,24 @@
       "heading": "Se eliminó un método de inicio de sesión",
       "body": "Tu cuenta de {provider} acaba de desvincularse de tu cuenta de Econumo y ya no puede usarse para iniciar sesión.",
       "note": "Si no fuiste tú, cambia tu contraseña y revisa las cuentas vinculadas en Configuración."
+    },
+    "inactivity_notice": {
+      "subject": "La eliminación de tus datos de Econumo está programada",
+      "heading": "La eliminación de tus datos está programada",
+      "body": "Según nuestra política, eliminamos los datos de los usuarios inactivos durante {days} días.",
+      "note": "Si quieres conservar tus datos, inicia sesión."
+    },
+    "delete_data": {
+      "subject": "Confirma la eliminación de tus datos",
+      "heading": "Confirma la eliminación de tus datos",
+      "body": "Usa este código para confirmar que quieres eliminar tus datos de Econumo. El código expira en 10 minutos.",
+      "note": "Si no lo solicitaste, cambia tu contraseña."
+    },
+    "data_deleted": {
+      "subject": "Se eliminó tu cuenta de Econumo",
+      "heading": "Se eliminó tu cuenta de Econumo",
+      "body": "Tu cuenta de Econumo ha sido eliminada.",
+      "note": "Esto no se puede deshacer. No tienes que hacer nada."
     }
   },
   "notifications": {

@@ -83,7 +83,7 @@ func (s *Service) CreateProfile(ctx context.Context, req model.CreateProfileRequ
 	if req.Password == "" {
 		u, err = s.persistNewUser(ctx, req.Name, req.Email, func(id vo.Id, encryptedEmail, avatar string, now time.Time) *model.User {
 			return model.NewPasswordlessUser(id, encryptedEmail, req.Name, avatar, now)
-		}, false, false)
+		}, false, false, true)
 	} else {
 		u, err = s.createUser(ctx, req.Name, req.Email, req.Password, false)
 	}

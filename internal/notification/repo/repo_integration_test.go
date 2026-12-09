@@ -493,3 +493,39 @@ func TestLease_Release(t *testing.T) {
 		t.Fatal("stale A release freed B's lease")
 	}
 }
+
+func TestRepo_DeleteForUserWipe(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	partner := vo.MustParseId(e.f.User(fixture.User{Email: "partner@notification.test"}))
+	partnerAccount := vo.MustParseId(e.f.Account(fixture.Account{UserID: partner.String()}))
+	insert := func(userID, accountID vo.Id) vo.Id {
+		n := e.notification(model.NotificationActive, model.PaymentKindTransaction, vo.NewId(), "")
+		n.UserID, n.AccountID = userID, accountID
+		mustNoErr(t, e.repo.Insert(ctx, n))
+		mustNoErr(t, e.repo.InsertDelivery(ctx, e.delivery(n.ID, model.DeliveryPending)))
+		return n.ID
+	}
+	own := insert(e.userID, e.account)
+	ownAboutPartner := insert(e.userID, partnerAccount)
+	partnerAboutUser := insert(partner, e.account)
+	partnerOwn := insert(partner, partnerAccount)
+
+	mustNoErr(t, e.repo.DeleteForUserWipe(ctx, e.userID))
+
+	var nf *errs.NotFoundError
+	for _, id := range []vo.Id{own, ownAboutPartner, partnerAboutUser} {
+		if _, err := e.repo.Get(ctx, id); !errors.As(err, &nf) {
+			t.Fatalf("notification %s kept: %v", id, err)
+		}
+		if _, _, ok := e.deliveryState(t, id); ok {
+			t.Fatalf("delivery of %s kept", id)
+		}
+	}
+	if _, err := e.repo.Get(ctx, partnerOwn); err != nil {
+		t.Fatalf("the partner's warning about their own account: %v", err)
+	}
+	if _, _, ok := e.deliveryState(t, partnerOwn); !ok {
+		t.Fatal("the partner's own delivery was deleted")
+	}
+}

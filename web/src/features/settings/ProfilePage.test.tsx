@@ -493,6 +493,28 @@ describe('App lock row', () => {
 
 })
 
+describe('Danger zone', () => {
+  it('holds Delete my data as its only row, the last of the page', async () => {
+    server.use(...coreHandlers())
+    renderPage()
+    const heading = await screen.findByText('Danger zone')
+    const rows = heading.nextElementSibling
+    expect(rows?.children).toHaveLength(1)
+    expect(rows?.firstElementChild).toHaveAttribute('href', '/settings/profile/delete-data')
+    const links = screen.getAllByRole('link').map((l) => l.getAttribute('href'))
+    expect(links.at(-1)).toBe('/settings/profile/delete-data')
+  })
+
+  it.each([0, 12, 36])('has no inactivity row (inactivityMonths %i)', async (inactivityMonths) => {
+    server.use(...coreHandlers({ user: { ...fixtureUser, inactivityMonths, inactivityChoices: [6, 12, 24] } }))
+    renderPage()
+    const nameInput = await screen.findByLabelText('Name')
+    await waitFor(() => expect(nameInput).toHaveValue(fixtureUser.name))
+    expect(screen.getByText('Danger zone')).toBeInTheDocument()
+    expect(screen.queryByText(/Delete my account when inactive|Automatic deletion after inactivity/)).not.toBeInTheDocument()
+  })
+})
+
 it('shows the import suggestion switches only while AI is on and saves a change', async () => {
   window.econumoConfig = { AI_ENABLED: true, AI_DECISIONS_ENABLED: true }
   vi.mocked(trackEvent).mockClear()

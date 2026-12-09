@@ -53,4 +53,7 @@ func init() {
 	// touches accounts.updated_at, so the membership seed (20260817000002) reads
 	// the same deletion times either way.
 	RegisterCommand("20261208000001", "migration:zero-deleted-accounts")
+	// Lifetime accounts that exist when per-user inactivity periods arrive get
+	// 36 months, once. A command because each option row needs a UUIDv7 id.
+	RegisterCommand("20261209000001", "migration:seed-lifetime-inactivity")
 }

@@ -996,7 +996,8 @@
       "budget": "Budget",
       "choose_folder": "Choisissez un dossier pour ce compte",
       "general_folder_hint": "General (sera créé)",
-      "decline_question": "Refuser l’accès à « {name} » ?"
+      "decline_question": "Refuser l’accès à « {name} » ?",
+      "scheduled_for_deletion": "La suppression des données de {name} est programmée. Les comptes et budgets que cette personne partage avec vous disparaîtront, et les virements avec ses comptes deviendront des corrections."
     },
     "sync": {
       "failed": "Échec de la synchronisation de {source}",
@@ -1417,6 +1418,54 @@
         }
       }
     },
+    "inactivity": {
+      "header": "Suppression automatique après inactivité",
+      "information": "Nous vous enverrons un e-mail avant de supprimer votre compte Econumo inactif. Si vous vous connectez avant la suppression, vos données seront conservées.",
+      "household": "Votre compte est également conservé tant qu’une personne avec qui vous partagez continue d’utiliser Econumo.",
+      "months": "{count} mois | {count} mois"
+    },
+    "delete_data": {
+      "menu_item": "Supprimer mes données",
+      "header": "Supprimer mes données",
+      "desktop_expired": "Cela a pris trop de temps. Cliquez à nouveau sur « Continuer » pour supprimer vos données.",
+      "explain": {
+        "title": "Ce qui sera supprimé",
+        "what": "Cela supprime vos comptes avec leurs transactions, vos budgets, catégories, bénéficiaires, tags et paramètres.",
+        "shared_access": "Les personnes avec qui vous partagez perdent l’accès aux comptes et budgets que vous avez partagés avec elles.",
+        "shared_kept": "Elles conservent leurs propres données. Les transactions que vous avez saisies dans leurs comptes restent, et les virements avec vos comptes deviennent des corrections qui gardent la description.",
+        "cancel": "Si vous vous reconnectez avant la suppression de vos données, celle-ci est annulée."
+      },
+      "sharing": {
+        "information": "Les personnes avec qui vous partagez continuent de voir les comptes et budgets que vous avez partagés jusqu’à la suppression de vos données. Pour arrêter de partager plus tôt, supprimez vous-même la connexion avant de continuer.",
+        "action": "Ouvrir « {page} »"
+      },
+      "form": {
+        "password": { "label": "Mot de passe" },
+        "submit": { "label": "Envoyer le code de confirmation" }
+      },
+      "code": {
+        "header": "Saisissez le code",
+        "action": "Continuer"
+      },
+      "confirm": {
+        "header": "Confirmer la suppression",
+        "information": "Nous avons envoyé un code de confirmation à votre adresse e-mail.",
+        "pending_writes": "Certaines de vos modifications attendent encore d’être envoyées. Attendez qu’elles soient envoyées avant de supprimer vos données.",
+        "desktop_information": "Vos données sont supprimées immédiatement. Cette action ne peut pas être annulée dans l’app.",
+        "action": "Programmer la suppression",
+        "export": {
+          "title": "Téléchargez vos données",
+          "information": "Téléchargez un fichier contenant les transactions de vos comptes. Une fois que vous l’avez, vous pouvez programmer la suppression.",
+          "desktop_information": "Téléchargez un fichier contenant les transactions de vos comptes. Une fois que vous l’avez, vous pouvez supprimer vos données.",
+          "action": "Télécharger mes transactions",
+          "done": "Vos transactions ont été téléchargées.",
+          "desktop_done": "Le téléchargement a commencé. Vérifiez que le fichier a bien été enregistré avant de supprimer vos données.",
+          "failed": "Le téléchargement de vos transactions a échoué.",
+          "none": "Vous ne possédez aucun compte à exporter.",
+          "skip": "Continuer sans le fichier"
+        }
+      }
+    },
     "form": {
       "name": {
         "label": "Nom",
@@ -1483,7 +1532,8 @@
           "groups": {
             "personal_details": "Informations personnelles",
             "preferences": "Préférences",
-            "security": "Sécurité"
+            "security": "Sécurité",
+            "danger": "Zone de danger"
           },
           "currency": {
             "label": "Devise"
@@ -1618,6 +1668,11 @@
     }
   },
   "auth": {
+    "login": {
+      "deletion_scheduled": "Vos données seront supprimées dans {count} jour. Connectez-vous d’ici là pour les conserver. | Vos données seront supprimées dans {count} jours. Connectez-vous d’ici là pour les conserver.",
+      "deletion_scheduled_manual": "Vos données seront supprimées après un examen manuel de votre demande. Connectez-vous d’ici là pour les conserver.",
+      "deletion_scheduled_unknown": "La suppression de vos données est programmée. Connectez-vous pour les conserver."
+    },
     "sign_in_failed": {
       "header": "Échec de la connexion",
       "information": "Vérifiez votre e-mail et votre mot de passe, puis réessayez. Si le problème persiste, contactez l’assistance."
@@ -2949,6 +3004,9 @@
   },
   "profiles": {
     "choose_title": "Qui utilise Econumo ?",
+    "notice": {
+      "data_deleted": "Vos données ont été supprimées."
+    },
     "add": "Ajouter un utilisateur",
     "loading": "Chargement des utilisateurs…",
     "load_failed": "Impossible de charger les utilisateurs.",
@@ -3183,7 +3241,9 @@
       "verification_code_invalid": "Le code de confirmation n’est pas valide.",
       "verification_code_expired": "Le code a expiré.",
       "email_unchanged": "Le nouvel e-mail est identique à votre e-mail actuel.",
-      "password_login_disabled": "La connexion par mot de passe est désactivée"
+      "password_login_disabled": "La connexion par mot de passe est désactivée",
+      "deletion_already_marked": "Cet utilisateur est déjà marqué pour suppression.",
+      "deletion_not_marked": "Cet utilisateur n’est pas marqué pour suppression."
     },
     "notification": {
       "telegram_unavailable": "Telegram n'est pas disponible pour le moment. Réessayez plus tard.",
@@ -3241,6 +3301,24 @@
       "heading": "Méthode de connexion supprimée",
       "body": "Votre compte {provider} vient d’être dissocié de votre compte Econumo et ne peut plus servir à vous connecter.",
       "note": "Si ce n’était pas vous, changez votre mot de passe et vérifiez les comptes associés dans les Paramètres."
+    },
+    "inactivity_notice": {
+      "subject": "Vos données Econumo vont être supprimées",
+      "heading": "Vos données vont être supprimées",
+      "body": "Conformément à notre politique, nous supprimons les données des utilisateurs inactifs depuis {days} jours.",
+      "note": "Si vous souhaitez conserver vos données, connectez-vous."
+    },
+    "delete_data": {
+      "subject": "Confirmez la suppression de vos données",
+      "heading": "Confirmez la suppression de vos données",
+      "body": "Utilisez ce code pour confirmer que vous souhaitez supprimer vos données Econumo. Le code expire dans 10 minutes.",
+      "note": "Si vous n’êtes pas à l’origine de cette demande, changez votre mot de passe."
+    },
+    "data_deleted": {
+      "subject": "Votre compte Econumo a été supprimé",
+      "heading": "Votre compte Econumo a été supprimé",
+      "body": "Votre compte Econumo a été supprimé.",
+      "note": "Cette action est irréversible. Vous n’avez rien à faire."
     }
   },
   "notifications": {

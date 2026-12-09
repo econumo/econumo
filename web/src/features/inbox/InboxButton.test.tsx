@@ -23,6 +23,7 @@ function makeInbox(over: Partial<Inbox> = {}): Inbox {
     lowBalance: [],
     dueRecurring: [],
     invites: [],
+    markedConnections: [],
     syncProblems: [],
     failed: [],
     queued: [],
