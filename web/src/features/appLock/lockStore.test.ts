@@ -170,6 +170,33 @@ describe('cold start', () => {
     expect(locked()).toBe(true)
   })
 
+  it('a locked tab reloads locked while another tab keeps the record fresh', () => {
+    configure(60_000)
+    initAppLock()
+    act(() => unlock())
+    act(() => lock())
+    // another tab, still unlocked, writes the shared record
+    localStorage.setItem('econumo.appLock.seen', JSON.stringify({ userId: 'u1', at: Date.now() }))
+    resetAppLockForTests({ reload })
+    initAppLock()
+    expect(locked()).toBe(true)
+
+    act(() => unlock())
+    resetAppLockForTests({ reload })
+    initAppLock()
+    expect(locked()).toBe(false)
+  })
+
+  it('a tab that booted locked stays locked on reload', () => {
+    configure(60_000)
+    initAppLock()
+    expect(locked()).toBe(true)
+    localStorage.setItem('econumo.appLock.seen', JSON.stringify({ userId: 'u1', at: Date.now() }))
+    resetAppLockForTests({ reload })
+    initAppLock()
+    expect(locked()).toBe(true)
+  })
+
   it('signing out or turning the lock off forgets the record', async () => {
     const { removeToken } = await import('@/lib/storage')
     const { clearConfig } = await import('./config')

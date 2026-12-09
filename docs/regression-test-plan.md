@@ -4570,8 +4570,9 @@ User C sees none of it.
       tab, opening a new tab, or closing the installed PWA (swiped away in the
       app switcher) and opening it again within 15 minutes stays unlocked;
       doing any of these after more than 15 minutes, after the app locked, or
-      with "Immediately" shows the lock screen. After signing out and back in,
-      or turning the lock off and on, the next cold start asks again.
+      with "Immediately" shows the lock screen. A tab that is locked stays
+      locked on reload even while another tab is in use, including the reload
+      that follows changing the PIN or "Lock after" in another tab.
 - [ ] App lock 📱 background timeout: with "1 minute", leaving the app for under
       a minute returns unlocked and for over a minute returns locked; with
       "Immediately" any switch away locks; a phone left asleep with the app

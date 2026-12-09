@@ -512,3 +512,10 @@ Native Face ID / fingerprint in the Capacitor app is a possible follow-up.
   (`removeToken`) and by turning the lock off (`clearConfig`). A record of
   another user, or a time in the future, never counts. "Immediately" (0)
   always locks. Accepted trade-off: the window is per browser, not per tab.
+- A tab that has locked (or booted locked) keeps sessionStorage
+  `econumo.appLock.tabLocked` until it is unlocked, and its reloads ignore
+  the shared record: another tab in use never unlocks it, including the
+  reload a lock change in another tab triggers. A relaunch has no
+  sessionStorage, so only the shared record decides there.
+- Sign-in and turning the lock on start a window like an unlock does: the
+  app is in use, unlocked, from that moment.

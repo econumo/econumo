@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { isDesktop } from '@/lib/config'
 import { setSignInListener } from '@/lib/storage'
 import { activeConfig, readConfig, resetAttempts, type AppLockConfig } from './config'
-import { APP_LOCK_CONFIG_KEY, APP_LOCK_FRESH_KEY, APP_LOCK_SEEN_KEY } from './keys'
+import { APP_LOCK_CONFIG_KEY, APP_LOCK_FRESH_KEY, APP_LOCK_SEEN_KEY, APP_LOCK_TAB_LOCKED_KEY } from './keys'
 
 interface AppLockState {
   locked: boolean
@@ -87,9 +87,30 @@ function seenRecently(now: number, config: AppLockConfig): boolean {
   return Number.isFinite(at) && now - at >= 0 && now - at < config.lockAfterMs
 }
 
+function markTabLocked(locked: boolean): void {
+  try {
+    if (locked) {
+      sessionStorage.setItem(APP_LOCK_TAB_LOCKED_KEY, '1')
+    } else {
+      sessionStorage.removeItem(APP_LOCK_TAB_LOCKED_KEY)
+    }
+  } catch {
+    // no sessionStorage: the shared record alone decides
+  }
+}
+
+function tabLocked(): boolean {
+  try {
+    return sessionStorage.getItem(APP_LOCK_TAB_LOCKED_KEY) !== null
+  } catch {
+    return false
+  }
+}
+
 function setLocked(): void {
   forgetSeen()
   if (activeConfig() !== null) {
+    markTabLocked(true)
     useLockStore.setState({ locked: true })
   }
 }
@@ -102,6 +123,7 @@ export function lock(): void {
 // Every unlock is a success, PIN or pattern, so the attempt counter starts over.
 export function unlock(): void {
   resetAttempts()
+  markTabLocked(false)
   lastTick = Date.now()
   rememberSeen(lastTick)
   useLockStore.setState({ locked: false })
@@ -288,9 +310,10 @@ export function initAppLock(): void {
   }
   lockSeen = readConfig() !== null
   const config = activeConfig()
-  const recent = config !== null && seenRecently(now, config)
+  const recent = config !== null && !tabLocked() && seenRecently(now, config)
   const locked = !fresh && !recent && config !== null
   useLockStore.setState({ locked, obscured: false })
+  markTabLocked(locked)
   if (locked) {
     forgetSeen()
   } else {
