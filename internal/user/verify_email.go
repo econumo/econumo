@@ -111,8 +111,12 @@ func (s *Service) ConfirmEmail(ctx context.Context, req model.ConfirmEmailReques
 		if taken != 1 {
 			return invalid
 		}
+		now := s.clock.Now()
+		if err := s.regrantOnFirstProof(ctx, u, now); err != nil {
+			return err
+		}
 		wasVerified := u.EmailVerified
-		u.MarkEmailVerified(s.clock.Now())
+		u.MarkEmailVerified(now)
 		if serr := s.repo.Save(ctx, u); serr != nil {
 			return serr
 		}

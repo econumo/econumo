@@ -57,6 +57,8 @@ type Repository interface {
 	DeleteUserApprovals(ctx context.Context, userID vo.Id) (int64, error)
 	ListApprovedInstallUsers(ctx context.Context, clientID vo.Id) ([]vo.Id, error)
 	SetLauncherText(ctx context.Context, userID, clientID vo.Id, text string, now time.Time) (int64, error)
+	// ListClientIDsByOwner lists the user apps the user owns, in id order.
+	ListClientIDsByOwner(ctx context.Context, userID vo.Id) ([]vo.Id, error)
 
 	InsertCode(ctx context.Context, c *model.OAuthAuthorizationCode) error
 	ConsumeCode(ctx context.Context, codeHash string) (*model.OAuthAuthorizationCode, error) // DELETE ... RETURNING; errs.NotFound when absent

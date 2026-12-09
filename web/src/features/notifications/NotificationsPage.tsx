@@ -1,7 +1,8 @@
+import { useState } from 'react'
+import type { MouseEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Switch } from '@/components/ui/switch'
-import { InfoBox } from '@/components/InfoBox'
 import { OptionSelect } from '@/components/OptionSelect'
 import { OfflineUnavailable } from '@/components/OfflineUnavailable'
 import { useOnline } from '@/hooks/useOnline'
@@ -19,11 +20,9 @@ import {
   useUpdateNotificationSettings,
 } from './queries'
 import { ChannelsSection } from './ChannelsSection'
+import { RowText, rowLabelClass, footClass, groupClass, listClass, rowClass } from './SettingsList'
 import { PushPromptCard } from './PushPromptCard'
 import { usePushHealth } from './push/usePushHealth'
-
-const rowClass = 'flex items-center justify-between gap-4 rounded-lg bg-econumo-card px-4 py-3.5'
-const groupClass = 'px-1 pb-1 pt-4 text-xs font-medium uppercase text-muted-foreground'
 
 // The browser's own clock style: "5 PM" where 12-hour time is the norm, "17" elsewhere.
 const hourFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric' })
@@ -38,6 +37,9 @@ function hourOptions(from: number, to: number) {
     return { value: String(hour), label: formatHour(hour) }
   })
 }
+
+// the picker's trigger reads as the row's value, the way a settings list shows one
+const hourTriggerClass = 'w-auto gap-1 border-0 bg-transparent px-0 py-0 text-sm text-muted-foreground max-md:text-sm max-md:data-[size=default]:h-8 shadow-none dark:bg-transparent dark:hover:bg-transparent'
 
 const fromOptions = hourOptions(NOTIFY_FROM_MIN, NOTIFY_FROM_MAX)
 
@@ -54,6 +56,12 @@ export function NotificationsPage() {
   const offline = useUnavailableOffline(settingsQuery)
   const update = useUpdateNotificationSettings()
   const data = settingsQuery.data
+  const [picker, setPicker] = useState<'from' | 'to' | null>(null)
+  // the desktop Select opens on pointerdown, which a label's forwarded click never sends
+  const openPicker = (which: 'from' | 'to') => (e: MouseEvent) => {
+    e.preventDefault()
+    if (online) setPicker(which)
+  }
   usePushHealth()
 
   // built from the newest values, not this render's: a quick second change must not undo the first
@@ -76,16 +84,16 @@ export function NotificationsPage() {
         { label: t('user.page.settings.profile.menu_item'), to: RouterPage.SETTINGS_PROFILE },
       ]}
     >
-      <InfoBox>{t('notifications.settings.about')}</InfoBox>
       {offline ? <OfflineUnavailable /> : null}
 
       {data ? (
         <div className="flex max-w-md flex-col gap-2">
           <PushPromptCard />
-          <div className="flex flex-col gap-1">
-            <div className={`${rowClass} flex-wrap`}>
-              <span className="text-sm">{t('notifications.settings.range')}</span>
-              <div className="flex items-center gap-2">
+          <div>
+            <p className={groupClass}>{t('notifications.settings.range')}</p>
+            <div className={listClass}>
+              <div className={rowClass}>
+                <label htmlFor="notify-from" className={rowLabelClass} onClick={openPicker('from')}>{t('notifications.settings.range_from')}</label>
                 <OptionSelect
                   id="notify-from"
                   aria-label={t('notifications.settings.range_from')}
@@ -93,10 +101,14 @@ export function NotificationsPage() {
                   value={String(data.range.from)}
                   onValueChange={(value) => save({ from: Number(value) })}
                   options={fromOptions}
-                  className="w-24 shrink-0"
+                  open={picker === 'from'}
+                  onOpenChange={(next) => setPicker(next ? 'from' : null)}
+                  className={hourTriggerClass}
                   disabled={!online}
                 />
-                <span className="text-sm text-muted-foreground">{t('notifications.settings.range_and')}</span>
+              </div>
+              <div className={rowClass}>
+                <label htmlFor="notify-to" className={rowLabelClass} onClick={openPicker('to')}>{t('notifications.settings.range_to')}</label>
                 <OptionSelect
                   id="notify-to"
                   aria-label={t('notifications.settings.range_to')}
@@ -104,35 +116,41 @@ export function NotificationsPage() {
                   value={String(data.range.to)}
                   onValueChange={(value) => save({ to: Number(value) })}
                   options={hourOptions(data.range.from + 1, NOTIFY_TO_MAX)}
-                  className="w-24 shrink-0"
+                  open={picker === 'to'}
+                  onOpenChange={(next) => setPicker(next ? 'to' : null)}
+                  className={hourTriggerClass}
                   disabled={!online}
                 />
               </div>
             </div>
-            <p className="px-1 text-xs text-muted-foreground">{t('notifications.settings.range_hint')}</p>
+            <p className={footClass}>{t('notifications.settings.range_hint')}</p>
           </div>
 
-          <p className={groupClass}>{t('notifications.settings.what_to_notify')}</p>
-          <div className={rowClass}>
-            <div className="flex min-w-0 flex-col gap-0.5">
-              <label htmlFor="notify-low-balance" className="text-sm">
-                {t('notifications.settings.low_balance')}
-              </label>
-              <span id="notify-low-balance-hint" className="text-xs text-muted-foreground">
-                {t('notifications.settings.low_balance_hint')}
-              </span>
+          <div>
+            <p className={groupClass}>{t('notifications.settings.what_to_notify')}</p>
+            <div className={listClass}>
+              <div className={rowClass}>
+                <label htmlFor="notify-low-balance" className={rowLabelClass}>
+                  <RowText label={t('notifications.settings.low_balance')} hint={t('notifications.settings.low_balance_hint')} hintId="notify-low-balance-hint" />
+                </label>
+                <Switch
+                  id="notify-low-balance"
+                  aria-label={t('notifications.settings.low_balance')}
+                  aria-describedby="notify-low-balance-hint"
+                  checked={data.lowBalance.enabled}
+                  disabled={!online}
+                  onCheckedChange={(lowBalance) => save({ lowBalance })}
+                />
+              </div>
             </div>
-            <Switch
-              id="notify-low-balance"
-              aria-describedby="notify-low-balance-hint"
-              checked={data.lowBalance.enabled}
-              disabled={!online}
-              onCheckedChange={(lowBalance) => save({ lowBalance })}
-            />
           </div>
 
-          <p className={groupClass}>{t('notifications.settings.channels')}</p>
-          <ChannelsSection channels={data.channels} save={save} />
+          <div>
+            <p className={groupClass}>{t('notifications.settings.channels')}</p>
+            <div className={listClass}>
+              <ChannelsSection channels={data.channels} save={save} />
+            </div>
+          </div>
         </div>
       ) : null}
     </SettingsShell>

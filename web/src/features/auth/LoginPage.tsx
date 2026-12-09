@@ -11,6 +11,7 @@ import { FailDialog } from '@/components/FailDialog'
 import { PasswordInput } from '@/components/PasswordInput'
 import * as config from '@/lib/config'
 import { isForbidden, retryAfterSeconds } from '@/lib/apiError'
+import { pluralPick } from '@/lib/plural'
 import { takePostLoginRedirect } from '@/features/authserver/postLoginRedirect'
 import { getToken } from '@/lib/storage'
 import { isNotEmpty, isValidEmail, isValidHttpUrl } from '@/lib/validation'
@@ -30,7 +31,7 @@ interface LoginForm {
 }
 
 export function LoginPage() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [searchParams] = useSearchParams()
   const login = useLogin()
   const [failOpen, setFailOpen] = useState(false)
@@ -38,6 +39,12 @@ export function LoginPage() {
   const [verifyOpen, setVerifyOpen] = useState(false)
   const [verifyCooldown, setVerifyCooldown] = useState(0)
   const sessionExpired = searchParams.get('reason') === 'expired'
+  const reason = searchParams.get('reason')
+  // data-deleted follows an immediate deletion; on desktop the interceptor's
+  // clean-up after a lost response still lands on deletion-scheduled
+  const dataDeleted = reason === 'data-deleted' || (reason === 'deletion-scheduled' && config.isDesktop())
+  const deletionScheduled = reason === 'deletion-scheduled' && !dataDeleted
+  const deletionDays = config.getUserDeletionDays()
   const oauthError = searchParams.get('oauthError')
   const customApiAllowed = config.isCustomApiAllowed()
 
@@ -109,6 +116,24 @@ export function LoginPage() {
         {sessionExpired ? (
           <Alert variant="destructive">
             <AlertDescription>{t('auth.page.sign_in.session_expired')}</AlertDescription>
+          </Alert>
+        ) : null}
+
+        {dataDeleted ? (
+          <Alert>
+            <AlertDescription>{t('profiles.notice.data_deleted')}</AlertDescription>
+          </Alert>
+        ) : null}
+
+        {deletionScheduled ? (
+          <Alert>
+            <AlertDescription>
+              {deletionDays === null
+                ? t('auth.login.deletion_scheduled_unknown')
+                : deletionDays > 0
+                  ? pluralPick(t('auth.login.deletion_scheduled'), deletionDays, i18n.language)
+                  : t('auth.login.deletion_scheduled_manual')}
+            </AlertDescription>
           </Alert>
         ) : null}
 

@@ -239,6 +239,10 @@ navigation (single-pane vs sidebar).
       different origin: the password form is shown again (the provider buttons
       are not), since the serving instance's setting says nothing about that
       backend.
+- [ ] A deleted account that had full access with no end date: registering
+      again with the same email and confirming the address gives full access
+      with no end date again; a second new account on that address later does
+      not.
 
 ## 3. Onboarding (fresh user)
 
@@ -671,6 +675,9 @@ navigation (single-pane vs sidebar).
       now; account page shows it.
 - [ ] Edit account: rename, change icon; balance edit creates a correction to
       match the new balance.
+- [ ] 📱 Opening an existing account's settings on a phone focuses no field: the
+      keyboard stays down until a field is tapped. A new account still opens with
+      the cursor in Name.
 - [ ] 📱 Account dialog (new and edit): a Type select after Currency offers Not set,
       Checking, Savings, Credit card (a new account starts on Not set); the Type card is
       as tall as the Currency card, on a desktop and on a phone, and a tap or click
@@ -2615,6 +2622,12 @@ and on tablet/phone only with a hardware keyboard.
       categories;
       transactions of member categories aggregate under the envelope; edit
       membership; delete envelope returns categories to top level.
+- [ ] Envelope in a shared budget whose currency is the owner's custom
+      currency: the partner (a member with the `user` role) creates an envelope
+      keeping the dialog's default currency (the budget's) and it is saved in
+      that currency; editing another envelope to the budget's currency also
+      saves. Picking the owner's custom currency for an envelope is refused
+      only when it is not the budget's currency.
 - [ ] Tag on a transaction: spending counts toward the **tag** element, not the
       category (tagged-spend accounting rule).
 - [ ] 📱 **Plan grid header and window** (desktop and tablet): there is
@@ -4201,6 +4214,19 @@ User C sees none of it.
       after repeated bad codes (429 toast).
 - [ ] Delete the connection (confirm) → shared grants are revoked on both
       sides.
+- [ ] 📱 A read-only account (trial ended, or `user:set-access <email> readonly`) removes a
+      connection from Settings → Shared access → ⋮ → Delete → confirm: it succeeds (no
+      read-only toast), the connection is gone on both sides and the grants are revoked.
+      "Generate invite code" and accepting an invite are still refused with the read-only
+      toast.
+- [ ] Three users: A and B are both members of C's budget. A removes the connection with B: B stays a member of C's budget with their categories and plans.
+- [ ] 📱 A connected user is marked for deletion (user:mark-deleted): the
+      partner's Inbox shows "<name>'s data is scheduled for deletion..." under
+      Sharing without changing the Inbox badge count; it disappears when that
+      user signs in.
+- [ ] Same setup, with `get-connection-list` throttled in the browser's dev tools: opening
+      the Inbox never shows "All caught up" before the "<name>'s data is scheduled for
+      deletion..." notice appears.
 - [ ] With `ECONUMO_AUTO_CONNECT=true` (separate boot): a new sign-up, a user
       created by a first provider sign-in and one made with `user:create` each
       appear at once in every existing active user's Settings → Shared access
@@ -4559,13 +4585,17 @@ User C sees none of it.
       after a wrong try and through the lockout countdown), then
       the new one twice; the next lock asks for the new PIN. Turning the lock
       off asks for the current PIN and the Profile row then reads Off.
-- [ ] App lock 📱 cold start: with the lock on, a new tab and opening the
-      installed PWA show the lock screen (logo, avatar, name, "Enter PIN") with
-      no balance or transaction visible; the right PIN opens the page that was
-      asked for.
-- [ ] App lock reload: with "1 minute", reloading an unlocked tab stays
-      unlocked; reloading after more than a minute away, reloading a locked
-      tab, or any reload with "Immediately" shows the lock screen.
+- [ ] App lock 📱 cold start: with the lock on and the app last unlocked more
+      than "Lock after" ago, a new tab and opening the installed PWA show the
+      lock screen (logo, avatar, name, "Enter PIN") with no balance or
+      transaction visible; the right PIN opens the page that was asked for.
+- [ ] App lock reload and relaunch 📱: with "15 minutes", reloading an unlocked
+      tab, opening a new tab, or closing the installed PWA (swiped away in the
+      app switcher) and opening it again within 15 minutes stays unlocked;
+      doing any of these after more than 15 minutes, after the app locked, or
+      with "Immediately" shows the lock screen. A tab that is locked stays
+      locked on reload even while another tab is in use, including the reload
+      that follows changing the PIN or "Lock after" in another tab.
 - [ ] App lock 📱 background timeout: with "1 minute", leaving the app for under
       a minute returns unlocked and for over a minute returns locked; with
       "Immediately" any switch away locks; a phone left asleep with the app
@@ -4629,6 +4659,209 @@ User C sees none of it.
 - [ ] App lock pattern with a keyboard or screen reader: Tab reaches each dot
       ("Dot 1" ... "Dot 9"); Enter or Space picks it (a single tap does the
       same), Clear and Done appear, and Done submits once 4 dots are picked.
+- [ ] Inactivity (ECONUMO_INACTIVE_USER_MONTHS=1 on a test server, a user idle for
+      32+ days): after the daily pass the user gets ONE email, is signed out
+      everywhere, and `user:list-pending-deletion` lists them with reason
+      `inactive`.
+- [ ] The same with a connected user who signed in today: the idle user is NOT
+      marked.
+- [ ] Two connected users both marked inactive; one signs in: after the next
+      daily pass the other is no longer in `user:list-pending-deletion`.
+- [ ] Per-user period (ECONUMO_INACTIVE_USER_MONTHS=2): a user who chose 4 months
+      (`update-inactivity-period` `{"months": 4}`) and is idle 70 days is NOT marked by
+      the daily pass; idle 125 days they are, and the email says 120 days. A user without
+      a choice idle 70 days is marked and the email says 60 days.
+- [ ] `update-inactivity-period` with a value outside the user's `inactivityChoices`, or any
+      value while ECONUMO_INACTIVE_USER_MONTHS=0, answers 400 "This value is not valid." on
+      `months`; get-user-data then shows `inactivityMonths` 0 and `inactivityChoices` [].
+- [ ] Upgrading a server with lifetime accounts (full access, no end date): each gets the
+      `inactivity_months` option 36 once (`migration:seed-lifetime-inactivity`, also runnable by
+      hand, a second run seeds 0); trial and read-only accounts get nothing.
+- [ ] 📱 Settings → Profile ends with a "Danger zone" group whose only row is "Delete my data";
+      the Profile page has no "Automatic deletion after inactivity" row.
+- [ ] 📱 With ECONUMO_INACTIVE_USER_MONTHS=12, Settings → Profile → Delete my data starts with
+      the row "Automatic deletion after inactivity" reading "12 months" for an account that never
+      chose; below it the box "What will be deleted" (what goes, that people you share with
+      lose access, that they keep their own data; nothing about signing in) and the password.
+      The row's dialog is titled "Automatic deletion after inactivity", says "We'll email you
+      before deleting your inactive account. Signing in before deletion keeps your data. Your
+      account is also kept while someone you share with keeps using Econumo." and
+      lists "6 months", "12 months" and "24 months" in sentence case, 12 checked; tapping 6
+      saves it, closes the dialog, the row reads "6 months" at once and still does after a
+      reload, and the page stays on its first step; tapping the checked entry closes without
+      a request; offline every entry is greyed out and nothing is saved. The row is gone on
+      the code step.
+- [ ] 📱 With ECONUMO_INACTIVE_USER_MONTHS=0 the row is absent: Delete my data starts with
+      the box "What will be deleted".
+- [ ] An account that had lifetime access at the upgrade shows 36 months on the row; its
+      dialog lists 6, 12, 24 and 36 (checked, last); tapping 36 changes nothing; after
+      choosing one of the three, 36 is no longer listed.
+- [ ] A read-only account (trial ended) can still change the period from that dialog.
+- [ ] ECONUMO_USER_DELETION_DAYS=1: a user marked 2 days ago is gone after the
+      daily pass; with the setting at 0 they stay until `user:delete`.
+- [ ] 📱 **Delete my data**: Profile → Delete my data → password → "Send confirmation code" →
+      step 2 is headed "Enter the code", says "We sent a confirmation code to your email." and
+      has the code field, focused and ready to type (no tap needed; with or without a
+      password step), and a "Continue" button in the ordinary (not red) style; the
+      inactivity row and "What will be deleted" are gone. The code from the email → Continue →
+      step 3 is headed "Confirm deletion": the card "Download your data" says "Download a file
+      with the transactions of your accounts. You can schedule the deletion once you have it."
+      (nothing about accounts deleted earlier) and offers "Download my transactions"; nothing
+      downloads by itself. "Schedule deletion" is disabled until the file is saved; tapping
+      the download saves the CSV of your own accounts, says "Your transactions were
+      downloaded." (a second tap downloads it again) and enables "Schedule deletion", which
+      sits right under "Signing in again before your data is deleted cancels the deletion." →
+      Schedule deletion → the sign-in page says in how many days the data will be deleted (the
+      server's ECONUMO_USER_DELETION_DAYS, "in 1 day" for 1).
+      Every other device is signed out; signing in again cancels the deletion and nothing is lost.
+- [ ] 📱 Delete my data, sharing note: with at least one connection, the first step's "What will
+      be deleted" box ends with "People you share with keep seeing the accounts and budgets you
+      shared until your data is deleted. To stop sharing sooner, remove the connection yourself
+      before you continue." and an "Open Shared access" link that opens Settings → Shared
+      access; the note is not on the code or "Confirm deletion" steps. Without any connection
+      the note is absent. After scheduling, the connected person still sees the shared accounts
+      and budgets, and their Inbox shows the notice that this user is scheduled for deletion.
+- [ ] Delete my data with ECONUMO_USER_DELETION_DAYS=0 (the default): the sign-in page says the
+      data will be deleted after a manual review of the request, with no number of days.
+- [ ] Delete my data on a page pointed at another server ("Use a custom server" on sign-in):
+      the sign-in page says the data is scheduled for deletion, with no timing at all.
+- [ ] Delete my data, passwordless account (provider sign-in only): no password is asked.
+- [ ] 📱 Delete my data: a wrong code is refused at step 2 ("The confirmation code is not
+      valid."); the page stays on "Enter the code" and a screen reader announces the error.
+      An empty or malformed code, and an empty password on the first step, also mark the field
+      as invalid with the error as its description. Entering the right code then moves on;
+      this browser is still signed in after step 2 (other pages still load).
+- [ ] 📱 Delete my data, step 2 with no answer: make `confirm-user-deletion` hang rather than
+      fail (a dev-tools throttling profile with a latency above 30 seconds, or a proxy that
+      holds the connection open; blocking the request fails it at once and does not test
+      this) and press Continue: Continue stays disabled, then about 30 seconds after the tap
+      the page shows "Something went wrong. Please try again.", Continue is enabled again and
+      the code is still in the field; restore the network and press Continue: it moves on to
+      "Confirm deletion".
+- [ ] Delete my data, the code's 15 minutes: reach "Confirm deletion", wait 16 minutes after
+      pressing Continue, download and press Schedule deletion: the page returns to the first
+      step with "The code is expired" and asks for the password again in an empty field (typing
+      does not append to the earlier password, and no earlier password error shows); nothing is
+      marked, and the new code's steps start over (the download is needed again).
+- [ ] Delete my data, session revoked meanwhile: reach "Confirm deletion", download, revoke
+      this session from the Sessions list on another device, then press Schedule deletion:
+      the sign-in page says the session expired (not that the data will be deleted), signing
+      in again shows the account unmarked, and changes refused earlier are still listed under
+      "Not saved" in the Inbox.
+- [ ] Delete my data with the final tap answered 502 (a proxy in front, server stopped right
+      after the request): the page shows the error and stays on "Confirm deletion"; any later
+      refused request within 10 minutes signs this browser out to "Your data will be deleted…"
+      (the mark may have committed). A refusal (400) on a first tap drops that state: a later
+      expired session reads as expired. After a tap that got no answer (dev tools: throttle to
+      offline after the request leaves, or block it), a second tap refused with 400 returns to
+      the first step with the message but keeps that state: if the first tap did mark the
+      account, the next refused request signs this browser out to "Your data will be deleted…".
+      That state still ends 10 minutes after the unanswered tap, not after the later one: more
+      than 10 minutes after it, revoke this session from the Sessions list on another device
+      (do not sign out here: a deliberate sign-out always clears local data) and open any page
+      in this browser: it lands on the sign-in page saying the session expired
+      (`/login?reason=expired`). On that page, before signing in, check in dev tools that the
+      data is still in the browser: the `econumo` IndexedDB database still has rows in
+      `accountTransactions` and `pendingWrites`. (Signing in clears the persisted query cache
+      even for the same user, so checking after sign-in proves nothing.) Then sign in as the
+      same user: the waiting changes are sent. Sending a new code from the first step drops
+      that state at once.
+- [ ] Delete my data, final tap rate-limited (429): with ECONUMO_RATE_LIMIT_IP=1, reach
+      "Confirm deletion", then from the same IP send an authenticated `schedule-user-deletion`
+      (this session's bearer token) with a well-formed but WRONG code, e.g. `{"code":"000000"}`
+      (it answers 400; an unauthenticated or blank-code request is refused before the limiter,
+      and the right code would schedule the deletion), and within the minute tap Schedule
+      deletion in the page, which answers 429: the page stays on
+      "Confirm deletion" with "Too many attempts. Try again later.", the download line and the
+      enabled "Schedule deletion" stay, and a tap a minute later, still within the 15 minutes,
+      schedules with the same code (no new code needed).
+- [ ] 📱 Delete my data, "Confirm deletion": with the download failing (block
+      `export-transaction-list` or `get-account-list` in the browser's dev tools), the card
+      says the download failed, "Schedule deletion" stays disabled and a quieter "Continue
+      without the file" appears under that line; tapping it enables "Schedule deletion" (which
+      then schedules with no file saved) and the download button still works. Without a
+      failure, and after a successful download, "Continue without the file" is not shown; a
+      download that fails after one succeeded leaves "Schedule deletion" enabled. A user
+      that owns no account sees "You have no accounts of your own to export." and "Schedule
+      deletion" enabled.
+- [ ] 📱 Delete my data, "Confirm deletion": while a download runs, "Download my transactions"
+      shows a spinner and both buttons are disabled. While changes made offline are waiting to
+      be sent, both buttons are disabled and the page says why; once they are sent the
+      download enables. Offline, "Continue" on step 2 and both buttons on step 3 are disabled.
+      After "Schedule deletion" is pressed, "Download my transactions" is disabled too.
+      Changes listed under "Not saved" do not block them.
+- [ ] Delete my data, tab closed at once: press Schedule deletion and close the tab right away,
+      before the sign-in page appears; open the app again: it starts on sign-in, or, if the tab
+      closed before that request's response arrived, its first refused request once the closed
+      tab's in-flight stamp has expired (at most 10 seconds; reload if nothing happens) lands on
+      the sign-in page saying the data is scheduled for deletion; either way this
+      browser holds none of the account's data (dev tools: no `econumo.query-cache` in Local
+      Storage, the `econumo` IndexedDB stores `accountTransactions` and `pendingWrites` are
+      empty, no `econumo.deletionCleanupOwed` key).
+- [ ] 📱 Delete my data with push on (https server with a push key, push turned on for this
+      device in Settings → Notifications, a low-balance warning showing in the system
+      notification centre): after Schedule deletion lands on the sign-in page, the warning is
+      gone from the notification centre, Local Storage holds no `econumo.push.<origin>.<id>` key
+      for the deleted account and no `econumo.deletionCleanupOwedUser` key; signing in on this
+      device as another account, Turn on works and Send test on its line brings a "Test
+      notification" push to this device.
+- [ ] API, `confirm-user-deletion` `{"code": …}` with the emailed code answers `{}` and deletes
+      nothing: `user:list-pending-deletion` does not list the user and every session and personal
+      token still works. Sending it again with the same code (within the code's 10 minutes)
+      answers `{}` again; a wrong code answers 400 "The confirmation code is not valid.".
+- [ ] API, `schedule-user-deletion` `{"code": …}` with the emailed code: before any confirm it
+      answers 400 "The confirmation code is not valid." and marks nobody; within 15 minutes of
+      the confirm it answers `{}`, the user is listed by `user:list-pending-deletion` and every
+      session is signed out, also when the code's own 10 minutes have passed (confirm at minute
+      9, schedule at minute 20); 16 minutes after the confirm it answers 400 "The code is
+      expired", marks nobody, and a new code has to be requested (the confirm with the old code
+      is refused). A blank code answers 400 "Form validation error" with "This value should not
+      be blank." under `code`. A read-only (trial-ended) account gets the same answers, never
+      402.
+- [ ] API, `schedule-user-deletion` with a wrong code after a confirm: 400 "The confirmation code
+      is not valid.", nobody marked; the same call with the right code then answers `{}`. Wrong
+      codes on schedule and on `confirm-user-deletion` add up: after five wrong codes in total
+      across the two, both answer 429 "Too many attempts. Try again later." even with the right
+      code.
+- [ ] API, schedule from a second session without the code: confirm the code with one session,
+      then call `schedule-user-deletion` from another session (or a personal token) of the same
+      user with `{}` or a guessed code: 400, nobody marked, the first session can still
+      schedule with the code.
+- [ ] API, a confirmed code is dropped by a password change, a password reset or
+      `user:change-email`: `schedule-user-deletion` then answers 400 "The confirmation code is not
+      valid."; a new `request-user-deletion` after a confirm also needs the new code confirmed
+      before scheduling works.
+- [ ] `user:delete <email>` after the above: the partner's shared accounts and budgets are gone,
+      transfers with them show as "Original transaction deleted: ..." on the same dates, and the
+      partner's balances are unchanged.
+- [ ] Low-balance warnings and `user:delete`: with a channel connected, let a low-balance warning
+      become pending for the user (their own account) and one for the partner about the user's
+      shared account, then `user:mark-deleted` and `user:delete` while the notification worker
+      runs: the command succeeds; the partner's Inbox no longer lists the warning about the
+      user's account, while a warning about the partner's own account stays (and can still be
+      sent). A send already claimed before the deletion may still arrive; no NEW message about
+      the deleted user's accounts is sent afterwards. On PostgreSQL the server log has no "deadlock detected" error from the
+      wipe or the notification worker.
+- [ ] PostgreSQL, a wipe that has to wait: in `psql`, `BEGIN; SELECT 1 FROM transactions WHERE
+      account_id = '<an account of the marked user>' LIMIT 1 FOR UPDATE;` and keep it open, then
+      run `user:delete <email>`: after a few seconds it prints a lock-timeout error
+      (`SQLSTATE 55P03`) and the user is still there; the `psql` session is not aborted and
+      can `COMMIT`. Running `user:delete` again then succeeds.
+- [ ] Deleted notice, verified address: `user:mark-deleted` then `user:delete` (or the daily pass
+      after ECONUMO_USER_DELETION_DAYS) for a user whose email is verified: once the command
+      reports the deletion, exactly one email "Your Econumo account was deleted" reaches the
+      address the row held, in the user's language (English for an empty or unknown one),
+      greeting with no name, no code, no "Open Econumo" button or link, no CC. An operator's
+      `user:change-email` after the mark sends it to the new address. Running `user:delete`
+      again fails at the address lookup: it prints "error: User not found", exits 1, and no
+      second notice arrives.
+- [ ] Deleted notice, unverified address (sign-up still behind ECONUMO_EMAIL_VERIFICATION): the
+      user is deleted as usual and no email is sent. A mark released by the household rule, or
+      cancelled by a sign-in, sends nothing either.
+- [ ] Deleted notice, send failure: with MAILER_DSN pointing at a server that refuses the
+      address, `user:delete` still succeeds and the daily pass still counts the user as wiped;
+      the log has one WARN "deletion: deleted notice failed" with `user_id` and `err_type`, never
+      the address; `/admin/deleted-users` lists the deletion exactly as without the failure.
 
 ## 12a. Connected apps (MCP OAuth)
 
@@ -4776,6 +5009,7 @@ and an MCP client — Claude Code (`claude mcp add --transport http econumo
       their next tool call still works.
 - [ ] `user:deactivate` for the account makes every connected app's next call
       fail.
+- [ ] `user:deactivate <email>` on the server: an MCP client connected as that user can no longer refresh its access.
 
 ## 12b. Notifications (low balance)
 
@@ -4785,14 +5019,16 @@ items need `ECONUMO_NOTIFY_TELEGRAM_TOKEN=<bot-token>` of a bot with no webhook 
 `ECONUMO_URL` (see `docs/webpush-setup.md`). A "second device" is another browser profile or
 phone signed in as the same user.
 
-- [ ] 📱 The page shows, top to bottom: "Send notifications between [09:00 or 9 AM, in the browser's clock style]
-      and [22:00 or 10 PM]" (time zone note under it), "What to notify about" with one
-      "Low balance" toggle ("An account can't cover an upcoming payment"), then
-      "Channels" with an Inbox toggle, the Push notifications row (when a key is set) and the Telegram row. The intro and the
-      time zone note name no channel ("... won't have enough money for an
-      upcoming payment." / "In your time zone."). There is no look-ahead setting. The layout fits the phone without horizontal
-      scrolling.
-- [ ] 📱 The start offers 05:00-22:00; the end offers only hours after the start,
+- [ ] 📱 The page shows, top to bottom, as grouped lists with no intro box and no text buttons:
+      "Send notifications between" with a Start time row [09:00 or 9 AM, in the browser's clock
+      style] and an End time row [22:00 or 10 PM] ("In your time zone." under them), "What to
+      notify about" with one "Low balance" toggle ("An account can't cover an upcoming payment"),
+      then "Channels" with an Inbox toggle, the Push notifications row (when a key is set) and the
+      Telegram row, each of those two with a status line and a chevron. No text names a channel
+      outside its own row. There is no look-ahead setting. The layout fits the phone without
+      horizontal scrolling.
+- [ ] 📱 Tapping a time row (its label or value) opens the hour picker directly (no sheet in
+      between). The start offers 05:00-22:00; the end offers only hours after the start,
       up to 23:00. Choosing a start at or after the end moves the end to the
       next hour. Each change is saved at once and survives a reload.
 - [ ] Inbox toggle off: the Low balance section disappears from the Inbox and
@@ -4800,9 +5036,17 @@ phone signed in as the same user.
       still arrive. Turning it back on shows the current warnings at once.
 - [ ] The Channels section shows only the channels the server lists, the
       Inbox first: without a bot token and without a stored link the Telegram
-      row is not shown; with a stored link it is shown with Disconnect even
+      row is not shown; with a stored link it is shown, and its sheet offers Disconnect, even
       when the server cannot connect.
-- [ ] Connect shows an "Open Telegram" link; tapping it opens the bot, Start
+- [ ] 📱 The channel rows' status lines: Push reads "On for this device" (or "Off for this
+      device", "Add to Home Screen to turn on", "Unavailable on this device", "Checking…") plus
+      "· N other device(s)" counting only other devices that are active (a signed-out one is not
+      counted); Telegram reads "Connected · <name>", "Reconnect needed", "Waiting for Telegram",
+      "Enter the code" or "Not connected". Tapping a row opens its sheet (a bottom sheet on a
+      phone, a dialog on a desktop).
+- [ ] 📱 Closing the Telegram sheet while waiting for the bot or with the code entry shown, then
+      reopening it, keeps the same step (the pairing is not lost).
+- [ ] In the Telegram sheet, Connect shows an "Open Telegram" link; tapping it opens the bot, Start
       makes the bot send a 6-digit code, entering it in Settings shows Connected.
 - [ ] Cancel during pairing returns to the Connect state.
 - [ ] A pairing that expired or was replaced (Connect again elsewhere) shows a
@@ -4871,13 +5115,14 @@ phone signed in as the same user.
 - [ ] Turning the Low balance toggle off stops new warnings and Telegram and
       push messages.
 - [ ] 📱 Push, https server with a key, browser that supports push: the
-      Push notifications row shows "This device" with Turn on. Turn on asks for the
-      browser's permission, then shows "On" with Turn off; the same device then lists
-      on a second device with "Connected <date>". Turn off removes it from that list.
-      With the permission blocked in the browser, Turn on shows "Notifications are
-      blocked for Econumo in this browser ...".
+      Push notifications sheet shows "This device" with a switch. Switching it on asks for the
+      browser's permission, then stays on and the row reads "On for this device"; the same
+      device then lists under "Other devices" on a second device with "Connected <date>".
+      Switching it off removes it from that list. With the permission blocked in the browser,
+      the switch stays off and "Notifications are blocked for Econumo in this browser ..."
+      shows under it.
 - [ ] Turn on refused by the server (e.g. a browser whose push service host is not on the
-      server's list, answered 400): the row shows an error and offers Turn on, not
+      server's list, answered 400): the sheet shows an error and the switch is off, not
       "Checking…", and the refused request is not sent again on the next app start. An answer
       that never arrives, a 408, 429 or 5xx keeps "Checking…" and is retried.
 - [ ] 📱 A device that can push, has not asked yet and has not enabled push shows a one-line
@@ -4886,29 +5131,30 @@ phone signed in as the same user.
       browser profile: after it has been shown it does not return after a reload, Not now or
       turning push on and off. It never shows when the permission is already granted or denied.
 - [ ] 📱 iOS Safari in a normal tab: the Push row says "Add Econumo to your Home Screen to
-      get notifications on this iPhone." and offers no Turn on. Installed to the Home Screen,
-      the row offers Turn on.
+      get notifications on this iPhone." in the sheet (the row: "Add to Home Screen to turn on")
+      and offers no switch, but an "Install the app" button that opens the Add to Home Screen
+      steps. Installed to the Home Screen, the sheet offers the switch.
 - [ ] 📱 Cold iOS Home Screen app (swiped away, phone locked): a warning arrives as a
       notification with the title and the full message (account, payment, needed amount);
       tapping it opens the app on that account's page.
 - [ ] 📱 With App lock on (Settings → Profile), the push still shows the full
       message (owner decision: always the full warning, the lock does not apply to push); tapping
       it opens the app, which asks for the PIN or pattern before showing anything.
-- [ ] Remove on another device's row in the list deletes that device (it
+- [ ] Remove in another device's ⋯ menu deletes that device (it
       leaves the list on both devices) and no warning is pushed to it afterwards.
 - [ ] 📱 This device's own row while it is not on (e.g. "Needs to be turned on again" after a
-      key rotation, also with push turned off on the server) is listed with its state and Turn
-      off, which removes it; no Turn off shows while "Checking…". Any other row of this sign-in
-      is listed with its state and Remove.
+      key rotation, also with push turned off on the server) is listed under "This device" (not
+      under "Other devices") with its state and Turn off in its ⋯ menu, which removes it; no ⋯
+      shows while "Checking…". Any other row of this sign-in is listed there with Remove.
 - [ ] A browser that turned push on and then lost the push APIs on the same origin and sign-in
       (e.g. in DevTools, delete `window.PushManager` and reopen Settings → Notifications): the
-      row says "This browser can't show notifications.", and this device's own row is listed with
-      Remove (no Turn off); Remove deletes it from the list on every device and clears this
+      sheet says "This browser can't show notifications.", and this device's own row is listed
+      with Remove in its ⋯ menu (no Turn off); Remove deletes it from the list on every device and clears this
       browser's push state, and a failed Remove shows an error and keeps the row.
 - [ ] 📱 Turn off that fails (connection lost during the removal), then Turn on again once
       online: the old device row is removed first and the new one turns on and reads "On";
       if the removal fails again, Turn on shows an error and nothing is turned on.
-- [ ] 📱 First visit after a deploy that ships a new service worker: the Push row's Turn on
+- [ ] 📱 First visit after a deploy that ships a new service worker: the Push sheet's switch
       becomes usable within seconds, once the new worker takes over, without a reload.
 - [ ] Telegram connected, two push devices on: a warning arrives once on Telegram and
       once on each device, and not again on later checks. With a device removed or signed
@@ -4920,42 +5166,42 @@ phone signed in as the same user.
       Settings → Sessions on another device): the sign-out finishes as usual on the login page,
       without "Your session has expired. Please sign in again."
 - [ ] Two users on one browser, online: A signs out, B signs in; the next warning for
-      A is not delivered to that browser, and B's own push state (Turn on) is separate.
+      A is not delivered to that browser, and B's own push state (the switch) is separate.
 - [ ] Password change (`update-password`) on a second device: the list shows this
       device's row now reads "Signed out" and no push reaches it. Signing in again on this
-      device (permission still granted) re-enables it without Turn on; the row reads
-      "On".
+      device (permission still granted) re-enables it without the switch; the row
+      reads "On for this device".
 - [ ] Password reclaim (`reset-password`, `user:change-password`): this user's device rows
       are gone for good. Signing in again and opening the app does not bring the device back
-      (no row, no push) until Turn on is pressed.
+      (no row, no push) until the switch is turned on.
 - [ ] Rotating `ECONUMO_NOTIFY_WEBPUSH_KEY` and restarting: before a device opens the app its
       row (on another device) reads "Needs to be turned on again" and no push reaches it;
       opening the app on the device (permission granted) re-enrols it silently and the row
-      reads "On" again.
+      reads "On for this device" again.
 - [ ] A device that stays inactive (signed out, expired or needing repair) for more than 90 days
       is deleted by the server and leaves the list.
 - [ ] Plain-http server: with `ECONUMO_URL=http://...` the server refuses to boot while a
       push key is set; without a key Settings shows no Push notifications row (only Inbox and
       Telegram, if set), and sign-out works as usual. The same https server opened over plain
-      http (not a secure context) shows the row as "This browser can't show notifications."
-      with no Turn on.
+      http (not a secure context) shows the row as "Unavailable on this device" and the sheet
+      as "This browser can't show notifications." with no switch.
 - [ ] Desktop app: no Push notifications row, also when `ECONUMO_NOTIFY_WEBPUSH_KEY` is set
       with no https `ECONUMO_URL`: the app starts and the key is ignored.
-- [ ] Telegram connected: the row shows Send test beside Disconnect (not while Reconnect needed
-      or not connected). Pressing it toasts "Test sent. It should arrive in a few seconds." and
+- [ ] Telegram connected: the sheet shows Send test above Disconnect (not while Reconnect
+      needed or not connected). Pressing it toasts "Test sent. It should arrive in a few seconds." and
       a message reading "This is a test notification from Econumo." arrives in the chat, also
       outside the notification hours and with the Low balance toggle off.
 - [ ] Telegram connected, then the bot blocked in Telegram: Send test toasts "Telegram can't
       reach you. Check that you haven't blocked the bot."
-- [ ] 📱 Push on for this device (permission granted): Send test on its line toasts "Test
-      sent…" and a "Test notification" push arrives on this device; pressed again more than 5
-      seconds later it shows a second time. No Send test while the line reads "Checking…".
-- [ ] Another listed device that is active has its own Send test, and the push arrives on that
-      device, not this one; a device that is signed out, expired or needs repair has none.
+- [ ] 📱 Push on for this device (permission granted): Send test under the switch toasts
+      "Test sent…" and a "Test notification" push arrives on this device; pressed again more
+      than 5 seconds later it shows a second time. No Send test while it reads "Checking…".
+- [ ] Another listed device that is active has Send test in its ⋯ menu, and the push arrives on
+      that device, not this one; a device that is signed out, expired or needs repair has none.
 - [ ] Offline: every Send test is disabled. While a test is on its way (Telegram or push), every
       Send test stays disabled.
-- [ ] 📱 On a narrow phone in German and in Russian, the Telegram row (Send test + Disconnect) and
-      the push lines (Send test + Turn off or Remove) fit without overflowing or hiding the names.
+- [ ] 📱 On a narrow phone in German and in Russian, the channel rows' status lines and the
+      sheets' device names fit without overflowing or hiding the names.
 - [ ] A second Send test to the same channel or device within 5 seconds, and the 11th within 15
       minutes, toast "Too many attempts. Try again later." and send nothing.
 - [ ] Boot with a leftover `ECONUMO_NOTIFY_URL` (non-empty) fails with an error naming
@@ -5023,6 +5269,15 @@ the `/oauth/token` exchange. The app UI is checked in 12d.
       user's connected apps (MCP clients included; they did not before) and
       clear app approvals: the next `issue-app-code` answers "This app needs
       your approval before it can open."
+- [ ] User deletion and apps: a user who approved an official app and installed
+      another by address, with the app's token in hand, is marked
+      (`user:mark-deleted`): the app's token gets "Invalid access token" and its
+      refresh token is refused at `/oauth/token`; a sign-in cancels the mark and
+      the next `issue-app-code` answers "This app needs your approval before it
+      can open." Marked again and wiped (`user:delete`): `app:list` no longer
+      shows the app installed by address, the official app is still there, and
+      another user's approval of the official app still opens it (`issue-app-code`
+      returns a code).
 - [ ] `revoke-connected-app` on a grant of an embeddable app also clears that
       user's approval: the next `issue-app-code` for the app answers "This app
       needs your approval before it can open." Revoking an ordinary MCP
@@ -5171,6 +5426,11 @@ Activity section with the latest five entries and "See all activity".
       user's activity.
 - [ ] With every app uninstalled, Settings > Apps still has the Activity row, and an
       uninstalled app's entries stay listed and filterable.
+- [ ] User deletion and activity: user A uses an app A installed by address and an official
+      app, and user B has Activity entries for both (B's entries for A's app inserted into
+      `app_activity` by hand if B cannot connect to it). Wipe A (`user:mark-deleted`, then
+      `user:delete`): no `app_activity` row names A as its user, and B's Activity page still
+      lists every entry, those of A's deleted app under its name.
 - [ ] Connected apps shows an "Activity" link under each app (Claude included) that opens
       the combined page filtered to that app. With Econumo opened at another address of the
       same instance (as in 12d), Connected apps has no "Activity" link and the combined
@@ -5759,6 +6019,60 @@ Every item applies to both shells unless marked Windows; the Windows-only ones a
       app is reopened (even on a new port) the next call works without
       restarting Claude Desktop. While the app is still starting (before its
       window appears) a call answers the same "not running" message.
+- [ ] Settings -> Personal settings -> Delete my data, user with a password:
+      the "What will be deleted" box without the sharing note (even with
+      other users), no "Automatic deletion after inactivity" row, the
+      Password field and a "Continue" button. A wrong password shows
+      "Password is not correct" and stays; the right one goes straight to
+      "Confirm deletion" with no code step and no email. While the request runs,
+      the loading dialog does not say "Sending confirmation code…".
+- [ ] Delete my data, user without a password: no Password field; "Continue"
+      goes straight to "Confirm deletion".
+- [ ] "Confirm deletion" keeps the required download: the card reads "You can
+      delete your data once you have it.", and "Delete my data" (red) stays
+      disabled until "Download my transactions" succeeded or, after a failed
+      download, "Continue without the file" was clicked. After step 1 the
+      focus is on "Download my transactions". After a download the line reads
+      "The download has started. Check that the file was saved before you
+      delete your data." and the file is in Downloads. Above the
+      button: "Your data is deleted right away. This cannot be undone in the
+      app."
+- [ ] If more than 15 minutes pass between "Continue" and "Delete my data",
+      the click returns to step 1 with "This took too long. Continue again to
+      delete your data." (no mention of a code); step 1's button reads
+      "Continue" and continuing again works.
+- [ ] The last step's wording follows the server's answer: a browser tab whose
+      runtime config says server but that talks to a desktop backend (a code in
+      the answer) still shows the immediate sentence, "Delete my data" and the
+      deleted notice afterwards, never "Schedule deletion".
+- [ ] If the final "Delete my data" fails with the app's own server error (HTTP
+      500 "Internal Server Error", e.g. a failing wipe), the step stays with
+      the message, the download and the unlocked button; nothing was deleted,
+      the user is still listed, later requests keep working (no sign-out), and
+      a second click deletes. A proxy error (502/503/504) or no answer instead
+      keeps the local clean-up armed: if the deletion did happen, the next
+      request signs the window out to "Your data was deleted.".
+- [ ] A personal token of a desktop user cannot request the deletion
+      (`request-user-deletion` answers 403 "Invalid credentials." and no code);
+      the window's own session can.
+- [ ] Clicking "Delete my data" deletes at once: the window lands on "Who is
+      using Econumo?" with the neutral (not red) notice "Your data was deleted.",
+      the deleted user is no longer listed (also after a restart), and
+      `user:list-pending-deletion` does not show it. Backups in `backups/` made
+      before the deletion still hold the user's data until newer starts replace
+      them (`docs/desktop.md`). Deleting from an ordinary
+      browser tab on the app's address (no desktop key) lands on the sign-in
+      page with the same "Your data was deleted." instead of the server's
+      "scheduled for deletion" text.
+- [ ] "Delete my data" in the desktop app sends no "Your Econumo account was
+      deleted" email (the app has no mail setup; with MAILER_DSN unset nothing
+      about it is printed to the app's log either).
+- [ ] Another user who shared an account with the deleted one keeps their own
+      accounts and transactions; a transfer between the two became a
+      correction on the remaining user's account that keeps the description.
+- [ ] `ECONUMO_INACTIVE_USER_MONTHS` / `ECONUMO_USER_DELETION_DAYS` set in the
+      environment have no effect in the desktop app: no inactivity row, and no
+      user is marked or wiped by the daily job.
 - [ ] The dmg built by the Desktop (macOS) workflow sends analytics: events
       carry `app_mode` `desktop` (and `server` on a server install from an
       official build). A local `make desktop-run` or a dmg built by hand

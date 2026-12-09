@@ -65,12 +65,16 @@ interface ResponsiveDialogProps {
   anchorTop?: boolean
   /** the element that takes focus on open (a mobile sheet focuses itself otherwise) */
   initialFocus?: RefObject<HTMLElement | null>
+  /** phone layouts: focus the dialog itself on open, not its first field, as a
+   *  focused field raises the keyboard over a form opened only to look.
+   *  Desktop keeps the usual first-field focus */
+  noFieldFocus?: boolean
   /** runs as the dialog hands focus back on close; preventDefault() keeps focus
    *  where an action started from the dialog put it */
   onCloseAutoFocus?: (e: Event) => void
 }
 
-export function ResponsiveDialog({ open, onOpenChange, title, titleIcon, headerAction, subheader, description, children, dismissible = true, caps = false, hideHeader = false, showClose = false, fullScreen = false, footer, onCloseAutoFocus, initialFocus, size = 'default', anchorTop = false, scrollBody = false }: ResponsiveDialogProps) {
+export function ResponsiveDialog({ open, onOpenChange, title, titleIcon, headerAction, subheader, description, children, dismissible = true, caps = false, hideHeader = false, showClose = false, fullScreen = false, footer, onCloseAutoFocus, initialFocus, noFieldFocus = false, size = 'default', anchorTop = false, scrollBody = false }: ResponsiveDialogProps) {
   // full-screen / bottom-sheet layouts kick in only below sm (640px); at 640px
   // and up dialogs stay centred like on desktop
   const isMobile = useIsPhone()
@@ -90,6 +94,10 @@ export function ResponsiveDialog({ open, onOpenChange, title, titleIcon, headerA
   // sits left of the corner X (size icon-sm, at right-2) or takes its place
   const cornerActionClass = showCloseButton ? 'right-10' : 'right-2'
   const contentRef = useRef<HTMLDivElement>(null)
+  const focusDialog = (e: Event) => {
+    e.preventDefault()
+    contentRef.current?.focus({ preventScroll: true })
+  }
   // the sheet sits on the keyboard's top edge and never grows past the visible
   // area; vaul's own repositionInputs is off because it froze a stale height
   const liveKeyboard = useKeyboardInset(open && isMobile)
@@ -253,6 +261,7 @@ export function ResponsiveDialog({ open, onOpenChange, title, titleIcon, headerA
           onInteractOutside={onInteractOutside}
           onEscapeKeyDown={onEscapeKeyDown}
           onCloseAutoFocus={onCloseAutoFocus}
+          onOpenAutoFocus={noFieldFocus && isMobile ? focusDialog : undefined}
           showCloseButton={showCloseButton}
         >
           {/* the full-viewport page sits under the status bar — keep the header (and the corner X above) clear of it */}
@@ -293,7 +302,9 @@ export function ResponsiveDialog({ open, onOpenChange, title, titleIcon, headerA
           onCloseAutoFocus={onCloseAutoFocus}
           onOpenAutoFocus={(e) => {
             const field = initialFocus?.current
-            if (field) {
+            if (noFieldFocus) {
+              focusDialog(e)
+            } else if (field) {
               e.preventDefault()
               // iOS scrolls the whole screen to reveal a field it sees near the
               // bottom (the sheet rests on the keyboard); placed far above for

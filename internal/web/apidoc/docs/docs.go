@@ -5376,12 +5376,6 @@ const docTemplate = `{
                             "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
                         }
                     },
-                    "402": {
-                        "description": "Payment Required",
-                        "schema": {
-                            "$ref": "#/definitions/apidoc.JsonResponseError"
-                        }
-                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -15359,6 +15353,81 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/user/confirm-user-deletion": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Checks the emailed code and records the confirmation; nothing is deleted and no one is signed out. Repeating it with the same code while the code is valid succeeds again. Within 15 minutes of the first confirmation, schedule-user-deletion marks the user for deletion. Returns an empty success envelope.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "User"
+                ],
+                "summary": "Confirm the code for deleting the user's data",
+                "parameters": [
+                    {
+                        "description": "Confirm user deletion request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.ConfirmUserDeletionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.ConfirmUserDeletionResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/user/create-billing-link": {
             "post": {
                 "security": [
@@ -16076,6 +16145,87 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/user/request-user-deletion": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Verifies the password (an empty one for a user without a password, or when password sign-in is disabled on the server) and emails a code that confirms the deletion. Returns an empty success envelope. In desktop mode nothing is emailed: only the user's own session may call it (403 for any other token), the request is stored confirmed, and the response carries the code for schedule-user-deletion.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "User"
+                ],
+                "summary": "Request deleting the user's data",
+                "parameters": [
+                    {
+                        "description": "Request user deletion request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.RequestUserDeletionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.RequestUserDeletionResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "403": {
+                        "description": "Desktop mode only: a full-scope token that is not the caller's own session (a personal or OAuth token). The body is the 403 envelope, with errors as an empty array. Scope-restricted tokens are refused earlier with 401.",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/user/resend-email-change-code": {
             "post": {
                 "security": [
@@ -16441,6 +16591,81 @@ const docTemplate = `{
                         "description": "Unauthorized",
                         "schema": {
                             "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/user/schedule-user-deletion": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Marks the user for deletion, which signs them out everywhere, once the emailed code was confirmed with confirm-user-deletion no more than 15 minutes earlier. Takes the same emailed code again; wrong codes count toward the same attempt limit as confirm-user-deletion. Signing in again before the wipe cancels it. Returns an empty success envelope. In desktop mode it marks AND deletes the user's data at once, in one transaction, with no grace period and no undo (the code comes from request-user-deletion; there is no confirm step); a failure changes nothing.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "User"
+                ],
+                "summary": "Schedule deleting the user's data",
+                "parameters": [
+                    {
+                        "description": "Schedule user deletion request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.ScheduleUserDeletionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.ScheduleUserDeletionResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
                         }
                     },
                     "500": {
@@ -16873,6 +17098,75 @@ const docTemplate = `{
                         "description": "Payment Required",
                         "schema": {
                             "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/user/update-inactivity-period": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Sets after how many months without activity the authenticated user's data is deleted. months must be one of the user's inactivityChoices; while the server deletes no inactive accounts every value is refused. Returns the refreshed user.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "User"
+                ],
+                "summary": "Update inactivity period",
+                "parameters": [
+                    {
+                        "description": "Update inactivity period request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.UpdateInactivityPeriodRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.UpdateInactivityPeriodResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
                         }
                     },
                     "500": {
@@ -18747,6 +19041,17 @@ const docTemplate = `{
         "model.ConfirmEmailResult": {
             "type": "object"
         },
+        "model.ConfirmUserDeletionRequest": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.ConfirmUserDeletionResult": {
+            "type": "object"
+        },
         "model.ConnectedAppResult": {
             "type": "object",
             "properties": {
@@ -18801,6 +19106,10 @@ const docTemplate = `{
                 },
                 "createdAt": {
                     "description": "CreatedAt is the connected user's register date (\"\" when unknown).",
+                    "type": "string"
+                },
+                "deletionMarkedAt": {
+                    "description": "DeletionMarkedAt is when the connected user was marked for deletion\n(\"\" when not marked), so partners can be warned before shared data goes.",
                     "type": "string"
                 },
                 "sharedAccounts": {
@@ -19551,6 +19860,16 @@ const docTemplate = `{
                 },
                 "id": {
                     "type": "string"
+                },
+                "inactivityChoices": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "inactivityMonths": {
+                    "description": "InactivityMonths is the caller's effective inactivity period, 0 when the\nserver does not delete inactive accounts; InactivityChoices are the periods\nupdate-inactivity-period accepts, empty when it does not.",
+                    "type": "integer"
                 },
                 "name": {
                     "type": "string"
@@ -22960,6 +23279,22 @@ const docTemplate = `{
         "model.RequestEmailChangeResult": {
             "type": "object"
         },
+        "model.RequestUserDeletionRequest": {
+            "type": "object",
+            "properties": {
+                "password": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.RequestUserDeletionResult": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                }
+            }
+        },
         "model.ResendEmailChangeCodeResult": {
             "type": "object"
         },
@@ -23129,6 +23464,17 @@ const docTemplate = `{
                     "type": "string"
                 }
             }
+        },
+        "model.ScheduleUserDeletionRequest": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.ScheduleUserDeletionResult": {
+            "type": "object"
         },
         "model.SendTestNotificationRequest": {
             "type": "object",
@@ -24377,6 +24723,23 @@ const docTemplate = `{
                 },
                 "tagId": {
                     "type": "string"
+                }
+            }
+        },
+        "model.UpdateInactivityPeriodRequest": {
+            "type": "object",
+            "properties": {
+                "months": {
+                    "type": "integer",
+                    "example": 6
+                }
+            }
+        },
+        "model.UpdateInactivityPeriodResult": {
+            "type": "object",
+            "properties": {
+                "user": {
+                    "$ref": "#/definitions/model.CurrentUserResult"
                 }
             }
         },

@@ -17,9 +17,11 @@ import { queryKeys } from '@/app/queryKeys'
 import { repairPush, turnOffPush, turnOnPush } from './push/operations'
 import { readPushState, writePushState } from './push/store'
 import { pushSupport, workerSupportsPush } from './push/support'
+import { useInstallMode } from '@/features/install/installPrompt'
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
 vi.mock('@/lib/metrics', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/metrics')>()), trackEvent: vi.fn() }))
+vi.mock('@/features/install/installPrompt', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/features/install/installPrompt')>()), useInstallMode: vi.fn(() => null) }))
 vi.mock('./push/support', () => ({ pushSupport: vi.fn(() => 'supported'), workerSupportsPush: vi.fn(async () => true) }))
 vi.mock('./push/operations', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./push/operations')>()),
@@ -43,6 +45,37 @@ function renderWith(ui: React.ReactNode, client = new QueryClient()) {
   return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>)
 }
 
+type User = ReturnType<typeof userEvent.setup>
+
+async function openPush(user: User) {
+  await user.click(await screen.findByTestId('push-row'))
+  return screen.findByRole('dialog', { name: 'Push notifications' })
+}
+
+async function openTelegram(user: User) {
+  await user.click(await screen.findByTestId('telegram-row'))
+  return screen.findByRole('dialog', { name: 'Telegram' })
+}
+
+// the label wraps the status hint, so the name starts with "This device"
+const thisDevice = () => screen.getByRole('switch', { name: /^This device/ })
+const findThisDevice = () => screen.findByRole('switch', { name: /^This device/ })
+
+async function openDeviceMenu(user: User, id: string) {
+  const row = await screen.findByTestId(`push-device-${id}`)
+  await user.click(within(row).getByRole('button', { name: /^Actions for / }))
+  return screen.findByRole('menu')
+}
+
+async function closeMenu(user: User) {
+  await user.keyboard('{Escape}')
+  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+}
+
+// Radix marks a disabled menu item with aria-disabled, not the disabled attribute
+const expectItemEnabled = (item: HTMLElement) => expect(item).not.toHaveAttribute('aria-disabled')
+const expectItemDisabled = (item: HTMLElement) => expect(item).toHaveAttribute('aria-disabled', 'true')
+
 beforeEach(() => {
   localStorage.clear()
   resetPushChannelForTests()
@@ -56,8 +89,10 @@ beforeEach(() => {
   Object.defineProperty(Fake, 'permission', { get: () => permission })
   Object.defineProperty(Fake, 'requestPermission', { value: requestPermission })
   vi.stubGlobal('Notification', Fake)
-  channel = { provider: 'webpush', kind: 'device', available: true, publicKey: 'KEY', devices: [] }
+  vi.stubGlobal('matchMedia', vi.fn((q: string) => ({ matches: false, media: q, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
+  channel ={ provider: 'webpush', kind: 'device', available: true, publicKey: 'KEY', devices: [] }
   vi.mocked(pushSupport).mockReturnValue('supported')
+  vi.mocked(useInstallMode).mockReturnValue(null)
   vi.mocked(workerSupportsPush).mockResolvedValue(true)
   vi.mocked(trackEvent).mockClear()
   vi.mocked(toast.error).mockClear()
@@ -73,27 +108,32 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('PushRow', () => {
-  it('keeps Turn on disabled until the channel is read, then turns on inside the click', async () => {
+  it('keeps the switch disabled until the channel is read, then turns on inside the click', async () => {
     const user = userEvent.setup()
     renderWith(<PushRow />)
-    const button = await screen.findByRole('button', { name: 'Turn on' })
+    await openPush(user)
+    const toggle = await findThisDevice()
     await waitFor(() => expect(reads).toBe(1))
-    await waitFor(() => expect(button).toBeEnabled())
+    await waitFor(() => expect(toggle).toBeEnabled())
+    expect(toggle).not.toBeChecked()
     vi.mocked(turnOnPush).mockImplementation(async () => {
       expect(requestPermission).toHaveBeenCalledTimes(1)
       return 'on'
     })
-    await user.click(button)
+    await user.click(toggle)
     await waitFor(() => expect(trackEvent).toHaveBeenCalledWith(METRICS.NOTIFICATION_CHANNEL_CONNECT, { provider: 'webpush' }))
     expect(turnOnPush).toHaveBeenCalledWith({ userId: 'u1', token: 'tok' }, expect.any(Promise))
   })
 
   it('is disabled while the worker check is pending and when it is false', async () => {
     vi.mocked(workerSupportsPush).mockResolvedValue(false)
+    const user = userEvent.setup()
     renderWith(<PushRow />)
-    expect(await screen.findByRole('button', { name: 'Turn on' })).toBeDisabled()
+    await openPush(user)
+    expect(await findThisDevice()).toBeDisabled()
     await waitFor(() => expect(screen.getByText("This browser can't show notifications.")).toBeInTheDocument())
-    expect(screen.getByRole('button', { name: 'Turn on' })).toBeDisabled()
+    expect(thisDevice()).toBeDisabled()
+    expect(thisDevice()).not.toBeChecked()
   })
 
   it('checks the worker again when a new one takes control, and stops listening on unmount', async () => {
@@ -101,13 +141,15 @@ describe('PushRow', () => {
     Object.defineProperty(navigator, 'serviceWorker', { value: container, configurable: true })
     try {
       vi.mocked(workerSupportsPush).mockResolvedValue(false)
+      const user = userEvent.setup()
       const view = renderWith(<PushRow />)
+      await openPush(user)
       await waitFor(() => expect(screen.getByText("This browser can't show notifications.")).toBeInTheDocument())
-      expect(screen.getByRole('button', { name: 'Turn on' })).toBeDisabled()
+      expect(thisDevice()).toBeDisabled()
 
       vi.mocked(workerSupportsPush).mockResolvedValue(true)
       container.dispatchEvent(new Event('controllerchange'))
-      await waitFor(() => expect(screen.getByRole('button', { name: 'Turn on' })).toBeEnabled())
+      await waitFor(() => expect(thisDevice()).toBeEnabled())
       expect(screen.queryByText("This browser can't show notifications.")).toBeNull()
 
       const calls = vi.mocked(workerSupportsPush).mock.calls.length
@@ -119,28 +161,40 @@ describe('PushRow', () => {
     }
   })
 
-  it('shows On with Turn off for this device and fires the event only on success', async () => {
+  it('shows this device on, turns it off with the switch and fires the event only on success', async () => {
     writePushState('u1', { remembered: { deviceId: 'd1', endpointHash: 'h' } })
     channel!.devices = [device({ id: 'd1', thisSession: true })]
     const user = userEvent.setup()
     renderWith(<PushRow />)
-    expect(await screen.findByText('On')).toBeInTheDocument()
-    const off = screen.getByRole('button', { name: 'Turn off' })
-    await waitFor(() => expect(off).toBeEnabled())
+    expect(await screen.findByTestId('push-row')).toHaveTextContent('On for this device')
+    await openPush(user)
+    const toggle = await findThisDevice()
+    expect(toggle).toBeChecked()
+    await waitFor(() => expect(toggle).toBeEnabled())
     vi.mocked(turnOffPush).mockRejectedValueOnce(new (await import('./push/operations')).PushOperationFailed())
-    await user.click(off)
+    await user.click(toggle)
     await waitFor(() => expect(turnOffPush).toHaveBeenCalledTimes(1))
     expect(trackEvent).not.toHaveBeenCalled()
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Turn off' })).toBeEnabled())
-    await user.click(screen.getByRole('button', { name: 'Turn off' }))
+    await waitFor(() => expect(thisDevice()).toBeEnabled())
+    expect(thisDevice()).toBeChecked()
+    await user.click(thisDevice())
     await waitFor(() => expect(trackEvent).toHaveBeenCalledWith(METRICS.NOTIFICATION_CHANNEL_DISCONNECT, { provider: 'webpush' }))
   })
 
-  it('offers Turn on again for a remembered device that is not active', async () => {
+  it('offers turning on again for a remembered device that is not active', async () => {
     writePushState('u1', { remembered: { deviceId: 'd1', endpointHash: 'h' } })
     channel!.devices = [device({ id: 'd1', thisSession: true, state: 'repair' })]
+    const user = userEvent.setup()
     renderWith(<PushRow />)
-    expect(await screen.findByRole('button', { name: 'Turn on again' })).toBeInTheDocument()
+    expect(await screen.findByTestId('push-row')).toHaveTextContent('Off for this device')
+    await openPush(user)
+    expect(await screen.findByTestId('push-device-d1')).toHaveTextContent('Needs to be turned on again')
+    const toggle = await findThisDevice()
+    expect(toggle).not.toBeChecked()
+    await waitFor(() => expect(toggle).toBeEnabled())
+    await user.click(toggle)
+    await waitFor(() => expect(turnOnPush).toHaveBeenCalledTimes(1))
+    expect(requestPermission).toHaveBeenCalledTimes(1)
   })
 
   it('removes another device even where push is unsupported, and fires the event', async () => {
@@ -153,11 +207,15 @@ describe('PushRow', () => {
     }))
     const user = userEvent.setup()
     renderWith(<PushRow />)
+    expect(await screen.findByTestId('push-row')).toHaveTextContent('Unavailable on this device')
+    await openPush(user)
     expect(await screen.findByText('Not reachable')).toBeInTheDocument()
     expect(screen.getByText("This browser can't show notifications.")).toBeInTheDocument()
-    const remove = screen.getByRole('button', { name: 'Remove' })
-    await waitFor(() => expect(remove).toBeEnabled())
-    await user.click(remove)
+    expect(screen.queryByRole('switch')).toBeNull()
+    const menu = await openDeviceMenu(user, 'd2')
+    expect(within(menu).queryByRole('menuitem', { name: 'Send test' })).toBeNull()
+    await waitFor(() => expectItemEnabled(within(menu).getByRole('menuitem', { name: 'Remove' })))
+    await user.click(within(menu).getByRole('menuitem', { name: 'Remove' }))
     await waitFor(() => expect(removed).toEqual({ provider: 'webpush', deviceId: 'd2' }))
     await waitFor(() => expect(trackEvent).toHaveBeenCalledWith(METRICS.NOTIFICATION_CHANNEL_DISCONNECT, { provider: 'webpush' }))
   })
@@ -178,45 +236,65 @@ describe('PushRow', () => {
     }))
     const user = userEvent.setup()
     renderWith(<PushRow />)
-    const row = await screen.findByTestId('push-device-d1')
-    expect(within(row).queryByRole('button', { name: 'Turn off' })).toBeNull()
-    const remove = within(row).getByRole('button', { name: 'Remove' })
-    await waitFor(() => expect(remove).toBeEnabled())
+    await openPush(user)
+    let menu = await openDeviceMenu(user, 'd1')
+    expect(within(menu).queryByRole('menuitem', { name: 'Turn off' })).toBeNull()
+    await waitFor(() => expectItemEnabled(within(menu).getByRole('menuitem', { name: 'Remove' })))
 
-    await user.click(remove)
+    await user.click(within(menu).getByRole('menuitem', { name: 'Remove' }))
     await waitFor(() => expect(removed).toHaveLength(1))
-    await waitFor(() => expect(within(row).getByRole('button', { name: 'Remove' })).toBeEnabled())
+    menu = await openDeviceMenu(user, 'd1')
+    await waitFor(() => expectItemEnabled(within(menu).getByRole('menuitem', { name: 'Remove' })))
     expect(trackEvent).not.toHaveBeenCalled()
     expect(readPushState('u1').remembered?.deviceId).toBe('d1')
     expect(turnOffPush).not.toHaveBeenCalled()
 
-    await user.click(within(row).getByRole('button', { name: 'Remove' }))
+    await user.click(within(menu).getByRole('menuitem', { name: 'Remove' }))
     await waitFor(() => expect(trackEvent).toHaveBeenCalledWith(METRICS.NOTIFICATION_CHANNEL_DISCONNECT, { provider: 'webpush' }))
     expect(removed).toEqual([{ provider: 'webpush', deviceId: 'd1' }, { provider: 'webpush', deviceId: 'd1' }])
     expect(readPushState('u1')).toEqual({})
     expect(turnOffPush).not.toHaveBeenCalled()
   })
 
-  it('with push off on the server hides Turn on but keeps Turn off and Remove', async () => {
+  it('with push off on the server offers no turning on but keeps Turn off and Remove', async () => {
     writePushState('u1', { remembered: { deviceId: 'd1', endpointHash: 'h' } })
     channel = { ...channel!, available: false, publicKey: '', devices: [device({ id: 'd1', thisSession: true }), device({})] }
+    const user = userEvent.setup()
     renderWith(<PushRow />)
-    const off = await screen.findByRole('button', { name: 'Turn off' })
-    await waitFor(() => expect(off).toBeEnabled())
-    expect(screen.queryByRole('button', { name: /Turn on/ })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Remove' })).toBeEnabled()
+    await openPush(user)
+    const toggle = await findThisDevice()
+    expect(toggle).toBeChecked()
+    await waitFor(() => expect(toggle).toBeEnabled())
+    expect(screen.queryByTestId('push-device-d1')).toBeNull()
+    const menu = await openDeviceMenu(user, 'd2')
+    expectItemEnabled(within(menu).getByRole('menuitem', { name: 'Remove' }))
+  })
+
+  it('with push off on the server and this device off, shows no switch to turn it on', async () => {
+    channel = { ...channel!, available: false, publicKey: '', devices: [device({})] }
+    const user = userEvent.setup()
+    renderWith(<PushRow />)
+    await openPush(user)
+    await screen.findByTestId('push-device-d2')
+    await waitFor(() => expect(reads).toBe(1))
+    expect(screen.queryByRole('switch')).toBeNull()
   })
 
   it('lists a row of this session that is not the remembered device, with its state and Remove', async () => {
     writePushState('u1', { remembered: { deviceId: 'd1', endpointHash: 'h' } })
     channel!.devices = [device({ id: 'd1', thisSession: true }), device({ id: 'd3', thisSession: true, state: 'expired' })]
+    const user = userEvent.setup()
     renderWith(<PushRow />)
-    expect(await screen.findByText('On')).toBeInTheDocument()
+    await openPush(user)
+    expect(await findThisDevice()).toBeChecked()
     expect(screen.queryByTestId('push-device-d1')).toBeNull()
     const row = await screen.findByTestId('push-device-d3')
     expect(row).toHaveTextContent('Not reachable')
-    await waitFor(() => expect(within(row).getByRole('button', { name: 'Remove' })).toBeEnabled())
-    expect(screen.getAllByRole('button', { name: 'Turn off' })).toHaveLength(1)
+    // a row of this browser sits under This device, not Other devices
+    expect(screen.queryByText('Other devices')).toBeNull()
+    const menu = await openDeviceMenu(user, 'd3')
+    await waitFor(() => expectItemEnabled(within(menu).getByRole('menuitem', { name: 'Remove' })))
+    expect(within(menu).queryByRole('menuitem', { name: 'Turn off' })).toBeNull()
   })
 
   it('lists the remembered device needing repair with Turn off while push is off on the server', async () => {
@@ -224,13 +302,15 @@ describe('PushRow', () => {
     channel = { ...channel!, available: false, publicKey: '', devices: [device({ id: 'd1', thisSession: true, state: 'repair' })] }
     const user = userEvent.setup()
     renderWith(<PushRow />)
+    await openPush(user)
     const row = await screen.findByTestId('push-device-d1')
     expect(row).toHaveTextContent('Needs to be turned on again')
-    expect(within(row).queryByRole('button', { name: 'Remove' })).toBeNull()
-    const off = within(row).getByRole('button', { name: 'Turn off' })
-    await waitFor(() => expect(off).toBeEnabled())
-    expect(screen.getAllByRole('button', { name: 'Turn off' })).toHaveLength(1)
-    expect(screen.queryByRole('button', { name: /Turn on/ })).toBeNull()
+    await waitFor(() => expect(reads).toBe(1))
+    expect(screen.queryByRole('switch')).toBeNull()
+    const menu = await openDeviceMenu(user, 'd1')
+    expect(within(menu).queryByRole('menuitem', { name: 'Remove' })).toBeNull()
+    const off = within(menu).getByRole('menuitem', { name: 'Turn off' })
+    await waitFor(() => expectItemEnabled(off))
     await user.click(off)
     await waitFor(() => expect(turnOffPush).toHaveBeenCalledTimes(1))
   })
@@ -262,48 +342,99 @@ describe('PushRow', () => {
   it('offers no Turn off for the remembered device while an enrolment is pending', async () => {
     writePushState('u1', { remembered: { deviceId: 'd1', endpointHash: 'h' }, pending: { opId: 'op1', startedAt: 1 } })
     channel!.devices = [device({ id: 'd1', thisSession: true, state: 'repair' }), device({})]
+    const user = userEvent.setup()
     renderWith(<PushRow />)
-    expect(await screen.findByTestId('push-device-d1')).toBeInTheDocument()
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Remove' })).toBeEnabled())
-    expect(screen.queryByRole('button', { name: 'Turn off' })).toBeNull()
+    await openPush(user)
+    const row = await screen.findByTestId('push-device-d1')
+    expect(within(row).queryByRole('button', { name: /^Actions for / })).toBeNull()
+    expect(screen.getAllByText('Checking…').length).toBeGreaterThan(0)
+    expect(screen.queryByRole('switch')).toBeNull()
+    const menu = await openDeviceMenu(user, 'd2')
+    await waitFor(() => expectItemEnabled(within(menu).getByRole('menuitem', { name: 'Remove' })))
+    expect(within(menu).queryByRole('menuitem', { name: 'Turn off' })).toBeNull()
   })
 
-  it('shows the iOS and denied texts', async () => {
+  it('shows the iOS texts', async () => {
     vi.mocked(pushSupport).mockReturnValue('ios-install')
+    const user = userEvent.setup()
     renderWith(<PushRow />)
+    expect(await screen.findByTestId('push-row')).toHaveTextContent('Add to Home Screen to turn on')
+    await openPush(user)
     expect(await screen.findByText('Add Econumo to your Home Screen to get notifications on this iPhone.')).toBeInTheDocument()
+    expect(screen.queryByRole('switch')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Install the app' })).toBeNull()
+  })
+
+  it('shows no switch, and says why, for a device still on in a browser that lost push', async () => {
+    vi.mocked(pushSupport).mockReturnValue('unsupported')
+    writePushState('u1', { remembered: { deviceId: 'd1', endpointHash: 'h' } })
+    channel!.devices = [device({ id: 'd1', thisSession: true })]
+    const user = userEvent.setup()
+    renderWith(<PushRow />)
+    const dialog = await openPush(user)
+    expect(await within(dialog).findByText("This browser can't show notifications.")).toBeInTheDocument()
+    expect(within(dialog).queryByRole('switch')).toBeNull()
+  })
+
+  it('shows no switch while an enrolment is checking, even with this device on', async () => {
+    writePushState('u1', { remembered: { deviceId: 'd1', endpointHash: 'h' }, pending: { opId: 'op1', startedAt: 1 } })
+    channel!.devices = [device({ id: 'd1', thisSession: true })]
+    const user = userEvent.setup()
+    renderWith(<PushRow />)
+    const dialog = await openPush(user)
+    expect(await within(dialog).findByText('Checking…')).toBeInTheDocument()
+    expect(within(dialog).queryByRole('switch')).toBeNull()
+  })
+
+  it('offers the install steps on an iPhone that has not added the app', async () => {
+    vi.mocked(pushSupport).mockReturnValue('ios-install')
+    vi.mocked(useInstallMode).mockReturnValue('ios')
+    const user = userEvent.setup()
+    renderWith(<PushRow />)
+    await openPush(user)
+    await user.click(await screen.findByRole('button', { name: 'Install the app' }))
+    expect(await screen.findByRole('dialog', { name: 'Install Econumo' })).toBeInTheDocument()
+    expect(trackEvent).toHaveBeenCalledWith(METRICS.INSTALL_APP_OPEN, { source: 'notifications', mode: 'ios' })
   })
 
   it('shows the denied text after a denied permission', async () => {
     vi.mocked(turnOnPush).mockResolvedValue('denied')
     const user = userEvent.setup()
     renderWith(<PushRow />)
-    const button = await screen.findByRole('button', { name: 'Turn on' })
-    await waitFor(() => expect(button).toBeEnabled())
-    await user.click(button)
+    await openPush(user)
+    const toggle = await findThisDevice()
+    await waitFor(() => expect(toggle).toBeEnabled())
+    await user.click(toggle)
     expect(await screen.findByText(/blocked for Econumo/)).toBeInTheDocument()
+    expect(thisDevice()).not.toBeChecked()
   })
 
   it('disables every write offline', async () => {
     writePushState('u1', { remembered: { deviceId: 'd1', endpointHash: 'h' } })
     channel!.devices = [device({ id: 'd1', thisSession: true }), device({})]
     onlineManager.setOnline(false)
+    const user = userEvent.setup()
     renderWith(<PushRow />)
     await waitFor(() => expect(reads).toBe(0))
-    expect(await screen.findByRole('button', { name: 'Remove' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Turn off' })).toBeDisabled()
+    await openPush(user)
+    expect(await findThisDevice()).toBeDisabled()
+    const menu = await openDeviceMenu(user, 'd2')
+    expectItemDisabled(within(menu).getByRole('menuitem', { name: 'Remove' }))
+    expectItemDisabled(within(menu).getByRole('menuitem', { name: 'Send test' }))
   })
 
-  it('keeps Turn on visible but disabled offline', async () => {
+  it('keeps the switch visible but disabled offline', async () => {
+    const user = userEvent.setup()
     renderWith(<PushRow />)
-    const button = await screen.findByRole('button', { name: 'Turn on' })
+    await openPush(user)
+    const toggle = await findThisDevice()
     await waitFor(() => expect(reads).toBe(1))
-    await waitFor(() => expect(button).toBeEnabled())
-    onlineManager.setOnline(false)
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Turn on' })).toBeDisabled())
+    await waitFor(() => expect(toggle).toBeEnabled())
+    act(() => onlineManager.setOnline(false))
+    await waitFor(() => expect(thisDevice()).toBeDisabled())
   })
 
-  it('shows On after Turn on in the prompt card, without a remount', async () => {
+  it('shows on after Turn on in the prompt card, without a remount', async () => {
     const user = userEvent.setup()
     vi.mocked(turnOnPush).mockImplementation(async () => {
       writePushState('u1', { remembered: { deviceId: 'd1', endpointHash: 'h' } })
@@ -311,11 +442,34 @@ describe('PushRow', () => {
       return 'on'
     })
     renderWith(<><PushPromptCard /><PushRow /></>)
-    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Turn on' })).toHaveLength(2))
-    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Turn on' })[0]).toBeEnabled())
-    await user.click(screen.getAllByRole('button', { name: 'Turn on' })[0])
-    expect(await screen.findByText('On')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Turn off' })).toBeInTheDocument()
+    const turnOn = await screen.findByRole('button', { name: 'Turn on' })
+    await waitFor(() => expect(turnOn).toBeEnabled())
+    await user.click(turnOn)
+    await waitFor(() => expect(screen.getByTestId('push-row')).toHaveTextContent('On for this device'))
+    await openPush(user)
+    expect(await findThisDevice()).toBeChecked()
+  })
+
+  it('summarises this device and counts only the other devices that can be reached', async () => {
+    writePushState('u1', { remembered: { deviceId: 'd1', endpointHash: 'h' } })
+    channel!.devices = [
+      device({ id: 'd1', thisSession: true }),
+      device({ id: 'd2' }),
+      device({ id: 'd3', state: 'signedOut' }),
+      device({ id: 'd4', thisSession: true, state: 'expired' }),
+    ]
+    const user = userEvent.setup()
+    renderWith(<PushRow />)
+    await waitFor(() => expect(screen.getByTestId('push-row')).toHaveTextContent('Push notificationsOn for this device · 1 other device'))
+    await openPush(user)
+    expect(await screen.findByText('Other devices')).toBeInTheDocument()
+    expect(await screen.findByTestId('push-device-d3')).toHaveTextContent('Signed out')
+  })
+
+  it('counts several reachable other devices while this one is off', async () => {
+    channel!.devices = [device({ id: 'd2' }), device({ id: 'd3' })]
+    renderWith(<PushRow />)
+    await waitFor(() => expect(screen.getByTestId('push-row')).toHaveTextContent('Off for this device · 2 other devices'))
   })
 })
 
@@ -336,11 +490,13 @@ describe('PushRow Send test', () => {
     }))
   })
 
-  async function sendTestOnThisDevice() {
-    expect(await screen.findByText('On')).toBeInTheDocument()
-    const button = screen.getAllByRole('button', { name: 'Send test' })[0]
+  // this device's Send test is a row button; other devices' sit in their ⋯ menus
+  async function sendTestOnThisDevice(user = userEvent.setup()) {
+    await openPush(user)
+    expect(await findThisDevice()).toBeChecked()
+    const button = await screen.findByRole('button', { name: 'Send test' })
     await waitFor(() => expect(button).toBeEnabled())
-    await userEvent.setup().click(button)
+    await user.click(button)
     return button
   }
 
@@ -370,10 +526,18 @@ describe('PushRow Send test', () => {
     ['the permission is not granted', () => { permission = 'default' }],
   ])('offers no Send test for this device while %s', async (_n, setup) => {
     setup()
+    const user = userEvent.setup()
     renderWith(<PushRow />)
     await waitFor(() => expect(reads).toBeGreaterThanOrEqual(1))
-    await waitFor(() => expect(screen.getByText(/On|Checking…/)).toBeInTheDocument())
-    expect(screen.queryByRole('button', { name: 'Send test' })).toBeNull()
+    const dialog = await openPush(user)
+    await within(dialog).findByText('This device')
+    expect(within(dialog).queryByRole('button', { name: 'Send test' })).toBeNull()
+    const row = within(dialog).queryByTestId('push-device-d1')
+    const actions = row ? within(row).queryByRole('button', { name: /^Actions for / }) : null
+    if (actions) {
+      await user.click(actions)
+      expect(within(await screen.findByRole('menu')).queryByRole('menuitem', { name: 'Send test' })).toBeNull()
+    }
   })
 
   it('is disabled while this device is busy', async () => {
@@ -381,9 +545,11 @@ describe('PushRow Send test', () => {
     vi.mocked(turnOffPush).mockImplementation(() => new Promise<void>((resolve) => { finish = resolve }))
     const user = userEvent.setup()
     renderWith(<PushRow />)
-    expect(await screen.findByText('On')).toBeInTheDocument()
+    await openPush(user)
+    expect(await findThisDevice()).toBeChecked()
     await waitFor(() => expect(screen.getByRole('button', { name: 'Send test' })).toBeEnabled())
-    await user.click(screen.getByRole('button', { name: 'Turn off' }))
+    await waitFor(() => expect(thisDevice()).toBeEnabled())
+    await user.click(thisDevice())
     await waitFor(() => expect(screen.getByRole('button', { name: 'Send test' })).toBeDisabled())
     finish()
   })
@@ -392,12 +558,15 @@ describe('PushRow Send test', () => {
     channel!.devices = [device({ id: 'd1', thisSession: true }), device({ id: 'd2' }), device({ id: 'd3', state: 'expired' })]
     const user = userEvent.setup()
     renderWith(<PushRow />)
-    const other = await screen.findByTestId('push-device-d2')
-    expect(within(await screen.findByTestId('push-device-d3')).queryByRole('button', { name: 'Send test' })).toBeNull()
-    expect(screen.getAllByRole('button', { name: 'Send test' })).toHaveLength(2)
-    const button = within(other).getByRole('button', { name: 'Send test' })
-    await waitFor(() => expect(button).toBeEnabled())
-    await user.click(button)
+    await openPush(user)
+    expect(await screen.findByRole('button', { name: 'Send test' })).toBeInTheDocument()
+    let menu = await openDeviceMenu(user, 'd3')
+    expect(within(menu).queryByRole('menuitem', { name: 'Send test' })).toBeNull()
+    await closeMenu(user)
+    menu = await openDeviceMenu(user, 'd2')
+    const item = within(menu).getByRole('menuitem', { name: 'Send test' })
+    await waitFor(() => expectItemEnabled(item))
+    await user.click(item)
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith(sent))
     expect(tests).toEqual([{ auth: 'Bearer tok', body: { provider: 'webpush', deviceId: 'd2' } }])
   })
@@ -406,10 +575,13 @@ describe('PushRow Send test', () => {
     writePushState('u1', {})
     permission = 'default'
     channel!.devices = [device({ id: 'd2' })]
+    const user = userEvent.setup()
     renderWith(<PushRow />)
-    const other = await screen.findByTestId('push-device-d2')
-    expect(within(other).getByRole('button', { name: 'Send test' })).toBeInTheDocument()
-    expect(screen.getAllByRole('button', { name: 'Send test' })).toHaveLength(1)
+    const dialog = await openPush(user)
+    await screen.findByTestId('push-device-d2')
+    expect(within(dialog).queryByRole('button', { name: 'Send test' })).toBeNull()
+    const menu = await openDeviceMenu(user, 'd2')
+    expect(within(menu).getByRole('menuitem', { name: 'Send test' })).toBeInTheDocument()
   })
 
   it('shows nothing and fires nothing when the answer comes after a session switch', async () => {
@@ -472,13 +644,18 @@ describe('PushRow Send test', () => {
       release = () => resolve(HttpResponse.json({ success: true, message: '', data: { result: 'sent' } }))
     })
     channel!.devices = [device({ id: 'd1', thisSession: true }), device({ id: 'd2' })]
+    const user = userEvent.setup()
     renderWith(<PushRow />)
-    await sendTestOnThisDevice()
+    const button = await sendTestOnThisDevice(user)
     await waitFor(() => expect(tests).toHaveLength(1))
-    for (const b of screen.getAllByRole('button', { name: 'Send test' })) expect(b).toBeDisabled()
+    expect(button).toBeDisabled()
+    const menu = await openDeviceMenu(user, 'd2')
+    expectItemDisabled(within(menu).getByRole('menuitem', { name: 'Send test' }))
     release()
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith(sent))
-    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Send test' })[0]).toBeEnabled())
+    await waitFor(() => expectItemEnabled(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Send test' })))
+    await closeMenu(user)
+    expect(screen.getByRole('button', { name: 'Send test' })).toBeEnabled()
   })
 
   it('disables Send test on Telegram while a push test is in flight, and on push while a Telegram test is', async () => {
@@ -487,16 +664,15 @@ describe('PushRow Send test', () => {
     answer = () => new Promise<Response>((resolve) => {
       release = () => resolve(HttpResponse.json({ success: true, message: '', data: { result: 'sent' } }))
     })
-    vi.stubGlobal('matchMedia', vi.fn((q: string) => ({ matches: false, media: q, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
     const user = userEvent.setup()
     renderWith(<><TelegramRow /><PushRow /></>)
-    expect(await screen.findByText('Dmitry')).toBeInTheDocument()
-    expect(await screen.findByText('On')).toBeInTheDocument()
-    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Send test' })).toHaveLength(2))
-    const [telegram, push] = screen.getAllByRole('button', { name: 'Send test' })
-    await waitFor(() => expect(push).toBeEnabled())
-    await user.click(push)
+    // only one sheet is open at a time: the test in flight outlives the sheet it started from
+    await sendTestOnThisDevice(user)
     await waitFor(() => expect(tests).toHaveLength(1))
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    let dialog = await openTelegram(user)
+    const telegram = within(dialog).getByRole('button', { name: 'Send test' })
     expect(telegram).toBeDisabled()
     release()
     await waitFor(() => expect(telegram).toBeEnabled())
@@ -504,6 +680,10 @@ describe('PushRow Send test', () => {
     await user.click(telegram)
     await waitFor(() => expect(tests).toHaveLength(2))
     expect(tests[1].body).toEqual({ provider: 'telegram' })
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    dialog = await openPush(user)
+    const push = within(dialog).getByRole('button', { name: 'Send test' })
     expect(push).toBeDisabled()
     release()
     await waitFor(() => expect(push).toBeEnabled())
@@ -511,11 +691,15 @@ describe('PushRow Send test', () => {
 
   it('is disabled offline', async () => {
     channel!.devices = [device({ id: 'd1', thisSession: true }), device({ id: 'd2' })]
+    const user = userEvent.setup()
     renderWith(<PushRow />)
-    expect(await screen.findByText('On')).toBeInTheDocument()
-    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Send test' })[0]).toBeEnabled())
+    await openPush(user)
+    expect(await findThisDevice()).toBeChecked()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Send test' })).toBeEnabled())
     act(() => onlineManager.setOnline(false))
-    for (const b of screen.getAllByRole('button', { name: 'Send test' })) expect(b).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Send test' })).toBeDisabled()
+    const menu = await openDeviceMenu(user, 'd2')
+    expectItemDisabled(within(menu).getByRole('menuitem', { name: 'Send test' }))
   })
 })
 

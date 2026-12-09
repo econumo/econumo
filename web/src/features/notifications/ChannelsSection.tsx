@@ -6,8 +6,8 @@ import type { NotificationChannelDto, UpdateNotificationSettingsDto } from '@/ap
 import { isInboxChannel } from './queries'
 import { PushRow } from './PushRow'
 import { TelegramRow } from './TelegramRow'
+import { rowClass, rowLabelClass } from './SettingsList'
 
-const rowClass = 'flex items-center justify-between gap-4 rounded-lg bg-econumo-card px-4 py-3.5'
 
 interface ChannelRowProps {
   channel: NotificationChannelDto
@@ -20,7 +20,7 @@ function InboxRow({ channel, save }: ChannelRowProps) {
   if (!isInboxChannel(channel)) return null
   return (
     <div className={rowClass}>
-      <label htmlFor="notify-inbox" className="text-sm">
+      <label htmlFor="notify-inbox" className={rowLabelClass}>
         {t('notifications.settings.inbox')}
       </label>
       <Switch

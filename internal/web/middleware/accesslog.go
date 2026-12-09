@@ -51,13 +51,13 @@ func (w *logResponseWriter) Flush() {
 	}
 }
 
-// Unwrap lets http.ResponseController reach the connection for deadlines.
-func (w *logResponseWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
-
 // SetError records the error that produced this response so the access log can
 // surface its message and type. Implements the errorRecorder contract that the
 // httpx package (and the panic recovery middleware) type-assert against.
 func (w *logResponseWriter) SetError(err error) { w.err = err }
+
+// Unwrap lets http.ResponseController reach the server's writer (deadlines).
+func (w *logResponseWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 // AccessLog emits structured logging for each request. It installs a request-
 // scoped log accumulator (so the auth middleware, handlers, and app services can

@@ -160,3 +160,26 @@ DELETE FROM notifications WHERE id = $1 AND kind = 'low_balance' AND state = 'ca
 
 -- name: ListUserIDsWithOpenNotifications :many
 SELECT DISTINCT user_id FROM notifications WHERE kind = 'low_balance' AND state IN ('candidate', 'active') ORDER BY user_id;
+
+-- name: DeleteNotificationDeliveriesForUserWipe :exec
+-- Every row the user holds, of any kind, and every low balance warning about
+-- an account the user owns, whoever receives it. Deliveries go before their
+-- notifications, the dispatcher's lock order.
+DELETE FROM notification_deliveries
+WHERE notification_id IN (
+  SELECT n.id FROM notifications n
+  WHERE n.user_id = sqlc.arg(user_id)
+     OR n.account_id IN (SELECT a.id FROM accounts a WHERE a.user_id = sqlc.arg(user_id)));
+
+-- name: DeleteNotificationsForUserWipe :exec
+DELETE FROM notifications
+WHERE notifications.user_id = sqlc.arg(user_id)
+   OR notifications.account_id IN (SELECT a.id FROM accounts a WHERE a.user_id = sqlc.arg(user_id));
+
+-- name: ShareLockNotificationRecipient :many
+-- A reconcile write takes this before any notification row: it waits for a
+-- wipe that holds the users row FOR UPDATE, then finds the row gone.
+SELECT id FROM users WHERE id = sqlc.arg(id) FOR KEY SHARE;
+
+-- name: ShareLockNotificationAccount :many
+SELECT id FROM accounts WHERE id = sqlc.arg(id) FOR KEY SHARE;

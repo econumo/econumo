@@ -123,8 +123,10 @@ ORDER BY u.id;
 -- The newest session is joined by its id from one ordered LIMIT 1 lookup per
 -- user (not MAX, which types as an untyped value, and not a NOT EXISTS self
 -- join, which rescans the user's tokens per candidate). Ties on last_used_at
--- fall to the higher token id.
-SELECT u.id, u.email, u.name, u.language, u.is_active, u.email_verified, u.access_level, u.access_until, u.created_at, t.last_used_at, o.value AS onboarding
+-- fall to the higher token id. The repo reports users.last_active_at (the
+-- activity stamp the inactivity rule reads) when set, else the session's
+-- last_used_at; a SQL COALESCE would be typed NOT NULL by sqlc.
+SELECT u.id, u.email, u.name, u.language, u.is_active, u.email_verified, u.access_level, u.access_until, u.created_at, t.last_used_at, u.last_active_at, o.value AS onboarding
 FROM users u
 LEFT JOIN access_tokens t ON t.id = (
     SELECT n.id FROM access_tokens n
