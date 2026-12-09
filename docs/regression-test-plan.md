@@ -4356,7 +4356,8 @@ User C sees none of it.
       **Picker**: the row opens a searchable list (a bottom sheet on a phone)
       of regions named in the UI language, with the language where a region
       has several ("Switzerland (German)", in German "Schweiz (Deutsch)"),
-      each with a sample amount; the current one is checked and first. Typing
+      each with a sample amount, in alphabetical order; the current one is checked and
+      scrolled into view. Typing
       a region or language finds it. Picking one closes the list, updates the
       sample and fires `appNumberFormatChange` once (never on capture). The
       row and the list are disabled offline. A read-only user (lapsed trial)
@@ -4365,8 +4366,9 @@ User C sees none of it.
       English (India) in turn, every amount follows at once without a reload
       (account tiles, sidebar, account header, transaction rows, Budget, Plan,
       the item sheet, debts, Reports tables, cards, chart axes and tooltips,
-      Inbox, the CSV import wizard): `1.234,56 €`; `12 345,67 ₽` with a
-      four-digit `1234,56 ₽` left ungrouped; `₹12,34,567.50`. A minus is the
+      Inbox, the CSV import wizard): `1.234,56 €`; `12 345,67 ₽`, and in
+      Polish (Poland) a four-digit amount stays ungrouped (`1234,56 zł`, but
+      `12 345,67 zł`); `₹12,34,567.50`. A minus is the
       "−" sign in front of everything (`−$5.00`, `−5,00 €`); an amount that
       rounds to zero has no sign; a currency whose symbol is letters or empty
       is set apart by a space (`CHF 1'234.56`, `12 345,67 zł`). Short forms

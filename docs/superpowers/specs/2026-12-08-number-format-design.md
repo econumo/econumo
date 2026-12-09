@@ -1,6 +1,6 @@
 # Number format: one amount helper, regional output
 
-Status: draft, revised after Codex review rounds 1-4 (2026-12-09).
+Status: implemented, revised after Codex review rounds 1-4 (2026-12-09).
 
 ## Why
 
