@@ -1,6 +1,6 @@
 # Number format: one amount helper, regional output
 
-Status: draft, revised after Codex review rounds 1-3 (2026-12-09).
+Status: draft, revised after Codex review rounds 1-4 (2026-12-09).
 
 ## Why
 
@@ -219,17 +219,25 @@ Wallet `QueueSections`, the currency settings rate caption that prints `rate.rat
 translation placeholders move with them. Unsigned global transfers and the correct account side on
 cross-currency transfers stay as they are.
 
-**Paste and parsing** (Plan grid and the open cell editors alike), validating the whole pasted text
-before stripping anything:
+**Paste and parsing.** One shared function, `parseAmountInput(text, recipe, { raw })`, is the
+only way pasted text becomes an amount in any money input: the Plan grid and its open cell editors,
+the calculator input (account balance, transaction, recurring), and the debt and credit-limit
+fields. It validates the whole text before stripping anything:
 
 1. Empty text clears, as today; a formula (`=…` or an expression the calculator accepts today) is
    kept as today.
-2. Text in the editable form (`^-?\d+(\.\d+)?$`) is read as such. The grid's own copy writes the
-   editable form, so a bare `1.234` is always 1.234, never 1,234.
-3. Otherwise it is parsed as the user's display form with the recipe: label and group marks
+2. `raw`: the grid's own copy puts the editable form on the clipboard together with a private
+   MIME type (`application/x-econumo-amount`); a paste carrying it is read as the editable form.
+3. Without the mark, text that matches the editable form (`^-?\d+(\.\d+)?$`) is read as such
+   **unless** it is also a valid grouped display under the recipe (`1.234` when the recipe groups
+   with `.`): that text is ambiguous and rejected.
+4. Otherwise it is parsed as the user's display form with the recipe: label and group marks
    removed, the recipe's decimal mark read as the decimal point, `−` or `-` as minus (`−1.234 ¥` in
-   a `.`-grouping recipe is `-1234`; `−12,50` in a `,`-decimal recipe is `-12.5`).
-4. Anything else, short forms included, is rejected.
+   a `.`-grouping recipe is `-1234`; `−12,50 €` in a `,`-decimal recipe is `-12.5`).
+5. Anything else, short forms included, is rejected.
+
+`canonicalAmountText` (typed text in the debt and credit-limit fields) becomes recipe-aware: when the
+recipe's decimal mark is `,`, a lone `,` is always the decimal mark (`1,234` is 1.234).
 
 The calculator keeps a plain signed decimal literal verbatim on Enter and on both `=` paths
 (typed and keypad) instead of evaluating it through a float, and the account dialog's Save
@@ -269,11 +277,17 @@ their current precision (up to 20 fractional digits) instead of the eight-digit 
   symbol alongside the code and decimals.
 - No stored recipe: today's text, byte for byte (`12.50 USD`).
 
+The message template is interpolated in one pass (`internal/infra/i18n` `T` replaces placeholders
+by scanning the template once, never re-scanning inserted values), so a symbol such as `{needed}`
+can't pull another value into the text.
+
 Inbox: `LowBalanceSection` formats `amount` and `needed` with exactly the decimals the wire string
 carries (the server already rounded them to the currency's current precision), so Inbox never
 disagrees with push because of a cached currency. The list item gains additive `currencySymbol`
 and `currencyCode` fields (golden updated), and the label comes from them, not from the day-old
-currency cache.
+currency cache. The list response also carries the user's effective `numberFormat` (the stored
+recipe, or null), additively at list level, and the Inbox formats with it, so a format changed on
+another device shows in the Inbox as soon as push uses it.
 
 ### Settings → Profile
 
