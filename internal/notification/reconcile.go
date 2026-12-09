@@ -3,6 +3,8 @@ package notification
 import (
 	"context"
 	"errors"
+	"fmt"
+	"log/slog"
 	"slices"
 	"time"
 
@@ -67,6 +69,9 @@ func (s *Service) UsersToReconcile(ctx context.Context) ([]vo.Id, error) {
 	return out, nil
 }
 
+// errRecipientGone wraps the not-found of the recipient's first read.
+var errRecipientGone = errors.New("notification: recipient gone")
+
 // ReconcileUser reads the user's inputs in one snapshot, projects every
 // watched account, then applies the transitions in one write transaction
 // that starts with fence.
@@ -83,6 +88,11 @@ func (s *Service) ReconcileUser(ctx context.Context, userID vo.Id, now time.Time
 		snapshotRows, rerr = s.repo.ListLowBalance(ctx, userID)
 		return rerr
 	})
+	if errors.Is(err, errRecipientGone) {
+		// Wiped after the worker listed it: nothing left to reconcile.
+		slog.Debug("notification reconcile skipped: user gone", "user_id", userID.String())
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -132,6 +142,10 @@ func (s *Service) ProjectAccount(ctx context.Context, userID vo.Id, accountID vo
 func (s *Service) readInputs(ctx context.Context, userID vo.Id, now time.Time, only *vo.Id) (recipientView, []ProjectionInput, error) {
 	active, err := s.users.IsActive(ctx, userID)
 	if err != nil {
+		var nf *errs.NotFoundError
+		if errors.As(err, &nf) {
+			return recipientView{}, nil, fmt.Errorf("%w: %w", errRecipientGone, err)
+		}
 		return recipientView{}, nil, err
 	}
 	ns, err := s.users.NotifySettings(ctx, userID)
@@ -262,16 +276,21 @@ func setFacts(n *model.Notification, found uncoveredOn, now time.Time) bool {
 	return true
 }
 
-// apply runs inside the fenced write transaction. Each row about to change is
-// locked and re-read first: SaveLowBalance rewrites the state and every
-// low-balance fact, so a dismiss or a posting rekey committed since the list
-// must not be overwritten.
+// apply runs inside the fenced write transaction. It plans from the unlocked
+// listing, share-locks the recipient's users row and the accounts the plan
+// writes on (lockScope), and only then locks each planned row, re-reads it
+// and decides again: SaveLowBalance rewrites every column, so a dismiss or a posting
+// rekey committed since the list must not be overwritten, and a row whose
+// locked state needs an account outside the locked set is left for the next
+// pass. Nothing is locked when the plan is empty.
 func (s *Service) apply(ctx context.Context, userID vo.Id, now time.Time, view recipientView, found map[identity]uncoveredOn, order []identity, rowsAtRead map[string]identity) error {
 	rows, err := s.repo.ListLowBalance(ctx, userID)
 	if err != nil {
 		return err
 	}
 	seen := map[identity]bool{}
+	var planned []*model.Notification
+	var accounts []vo.Id
 	for _, listed := range rows {
 		seen[identityOf(listed)] = true
 		if was, ok := rowsAtRead[listed.ID.String()]; ok && was != identityOf(listed) {
@@ -280,10 +299,34 @@ func (s *Service) apply(ctx context.Context, userID vo.Id, now time.Time, view r
 			seen[was] = true
 			continue
 		}
+		accountID := listed.AccountID
 		f, ok := found[identityOf(listed)]
 		if decide(listed, f, ok, now, view) == keep {
 			continue
 		}
+		planned = append(planned, listed)
+		accounts = append(accounts, accountID)
+		if ok {
+			accounts = append(accounts, f.account)
+		}
+	}
+	var inserts []identity
+	for _, key := range order {
+		if !seen[key] {
+			inserts = append(inserts, key)
+			accounts = append(accounts, found[key].account)
+		}
+	}
+	if len(planned) == 0 && len(inserts) == 0 {
+		return nil
+	}
+	locked, err := s.lockScope(ctx, userID, accounts)
+	if err != nil || locked == nil {
+		return err
+	}
+
+	rekeyed := map[identity]bool{}
+	for _, listed := range planned {
 		if err := s.repo.LockRow(ctx, listed.ID); err != nil {
 			return err
 		}
@@ -296,10 +339,13 @@ func (s *Service) apply(ctx context.Context, userID vo.Id, now time.Time, view r
 			return err
 		}
 		if identityOf(n) != identityOf(listed) {
-			seen[identityOf(n)] = true
+			rekeyed[identityOf(n)] = true
 			continue
 		}
-		f, ok = found[identityOf(n)]
+		f, ok := found[identityOf(n)]
+		if !locked[n.AccountID.String()] || (ok && !locked[f.account.String()]) {
+			continue
+		}
 		switch decide(n, f, ok, now, view) {
 		case deleteCandidate:
 			err = s.repo.DeleteLowBalanceCandidate(ctx, n.ID)
@@ -315,11 +361,11 @@ func (s *Service) apply(ctx context.Context, userID vo.Id, now time.Time, view r
 		}
 	}
 
-	for _, key := range order {
-		if seen[key] {
+	for _, key := range inserts {
+		f := found[key]
+		if rekeyed[key] || !locked[f.account.String()] {
 			continue
 		}
-		f := found[key]
 		date, amount, needed := f.u.Date, f.u.Amount, f.u.Needed
 		if err := s.repo.InsertLowBalance(ctx, &model.Notification{
 			ID: vo.NewId(), UserID: userID, AccountID: f.account,
@@ -332,6 +378,20 @@ func (s *Service) apply(ctx context.Context, userID vo.Id, now time.Time, view r
 		}
 	}
 	return nil
+}
+
+// lockScope share-locks the recipient's users row, then the planned writes'
+// accounts in id order, before any notification row. A wipe holds these rows
+// FOR UPDATE from before it deletes warnings until it commits, so the write
+// waits for it and then skips what is gone; locking a warning first would
+// deadlock with the wipe. It answers the accounts that still exist (only those
+// may be written on), nil when the recipient is gone.
+func (s *Service) lockScope(ctx context.Context, userID vo.Id, accounts []vo.Id) (map[string]bool, error) {
+	ok, err := s.repo.ShareLockRecipient(ctx, userID)
+	if err != nil || !ok {
+		return nil, err
+	}
+	return s.repo.ShareLockAccounts(ctx, accounts)
 }
 
 // createDeliveries binds a delivery to each destination the user holds of

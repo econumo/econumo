@@ -95,9 +95,12 @@ var ctxKeyAccessLevel ctxKeyAccessLevelType
 // here because withdrawing consent to product analytics is a privacy right,
 // not a paid feature — it must work regardless of access level. update-ai
 // joins it for the same reason: keeping one's data away from the AI provider.
+// update-inactivity-period too: when one's own data is deleted is no paid
+// feature.
 // update-last-seen-version joins it: dismissing the "what's new" notice is
-// no paid feature either, and a 402 would leave it on screen for good. Account
-// deletion joins this list when it exists. oauth/start-link,
+// no paid feature either, and a 402 would leave it on screen for good.
+// request-user-deletion, confirm-user-deletion and schedule-user-deletion join
+// because leaving is a right whatever the access level. oauth/start-link,
 // oauth/complete-link and oauth/unlink-identity join for the same reason as
 // the email-change flow:
 // linking/unlinking a sign-in method is an account-security operation.
@@ -115,11 +118,14 @@ var ctxKeyAccessLevel ctxKeyAccessLevelType
 // joins too: the app's text under its own icon adds no data.
 // authserver/set-app-notifications joins as the user's control over the app
 // notifications a readonly user keeps receiving.
-// desktop/set-password and desktop/remove-password join as the profile's own
-// credential operations, like update-password: a database copied from a
-// server may hold a lapsed trial. notification/update-settings joins too:
-// readonly users keep receiving low balance warnings, which change no data,
-// so they keep control over them, including connecting, confirming,
+// connection/delete-connection joins too: removing a connection only takes
+// access away, and someone leaving must be able to stop sharing first (the
+// Delete my data page tells them to). Invites and grants add access and stay
+// paid. desktop/set-password and desktop/remove-password join as the
+// profile's own credential operations, like update-password: a database
+// copied from a server may hold a lapsed trial. notification/update-settings
+// joins too: readonly users keep receiving low balance warnings, which change
+// no data, so they keep control over them, including connecting, confirming,
 // cancelling and disconnecting the notification channel they arrive in,
 // adding and removing push devices, sending a test notification, and
 // dismissing a warning. notification/send-app-notification and
@@ -147,8 +153,12 @@ var ReadonlyAllowedPaths = map[string]bool{
 	"/api/v1/user/request-email-change":           true,
 	"/api/v1/user/confirm-email-change":           true,
 	"/api/v1/user/resend-email-change-code":       true,
+	"/api/v1/user/request-user-deletion":          true,
+	"/api/v1/user/confirm-user-deletion":          true,
+	"/api/v1/user/schedule-user-deletion":         true,
 	"/api/v1/user/update-analytics":               true,
 	"/api/v1/user/update-ai":                      true,
+	"/api/v1/user/update-inactivity-period":       true,
 	"/api/v1/user/update-ai-suggestions":          true,
 	"/api/v1/user/update-last-seen-version":       true,
 	"/api/v1/desktop/set-password":                true,
@@ -165,6 +175,7 @@ var ReadonlyAllowedPaths = map[string]bool{
 	"/api/v1/authserver/issue-app-code":           true,
 	"/api/v1/authserver/set-app-launcher":         true,
 	"/api/v1/authserver/set-app-notifications":    true,
+	"/api/v1/connection/delete-connection":        true,
 	"/api/v1/notification/update-settings":        true,
 	"/api/v1/notification/start-channel-link":     true,
 	"/api/v1/notification/confirm-channel-link":   true,

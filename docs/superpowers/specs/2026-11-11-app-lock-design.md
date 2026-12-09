@@ -499,3 +499,23 @@ Native Face ID / fingerprint in the Capacitor app is a possible follow-up.
   pattern" and shows the current kind on the right.
 - Final: the change flow asks for the current secret first (no switch on
   that step); the next step shows the PIN | Pattern tabs for the new one.
+
+## Revision 8 — a relaunch honours "Lock after" too (overrides Revision 6)
+
+- Owner's report: with "15 minutes", closing the PWA and opening it right
+  away asked for the pattern. `econumo.appLock.seen` moves to localStorage
+  as `{userId, at}`: shared by every tab and kept across launches, so a
+  reload, a new tab or a relaunch within `lockAfterMs` of the last time the
+  app was unlocked and on screen starts unlocked. It is written on unlock, on
+  hide, on each heartbeat and by a boot that starts unlocked; removed by any
+  lock (in any tab), by a boot that starts locked, by sign-out
+  (`removeToken`) and by turning the lock off (`clearConfig`). A record of
+  another user, or a time in the future, never counts. "Immediately" (0)
+  always locks. Accepted trade-off: the window is per browser, not per tab.
+- A tab that has locked (or booted locked) keeps sessionStorage
+  `econumo.appLock.tabLocked` until it is unlocked, and its reloads ignore
+  the shared record: another tab in use never unlocks it, including the
+  reload a lock change in another tab triggers. A relaunch has no
+  sessionStorage, so only the shared record decides there.
+- Sign-in and turning the lock on start a window like an unlock does: the
+  app is in use, unlocked, from that moment.

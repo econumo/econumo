@@ -46,6 +46,9 @@ func ApplyDesktopMode(c *Config) error {
 	c.AutoConnect = true
 	c.PasswordLoginDisabled = false
 	c.AppleWalletDisabled = true
+	// Inactivity deletion needs an emailed notice, and a self-service deletion
+	// on desktop wipes at once, so nothing waits for an automatic wipe.
+	c.InactiveUserMonths, c.UserDeletionDays, c.InactiveUserExclude = 0, 0, nil
 	// The CLI and the app share the database file; without a wait a write
 	// racing the other process fails at once as SQLITE_BUSY.
 	if c.SQLiteBusyTimeout == 0 {

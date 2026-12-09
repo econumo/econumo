@@ -235,6 +235,22 @@ func (q *Queries) DeleteNotificationCandidate(ctx context.Context, id string) (i
 	return result.RowsAffected()
 }
 
+const deleteNotificationDeliveriesForUserWipe = `-- name: DeleteNotificationDeliveriesForUserWipe :exec
+DELETE FROM notification_deliveries
+WHERE notification_id IN (
+  SELECT n.id FROM notifications n
+  WHERE n.user_id = ?1
+     OR n.account_id IN (SELECT a.id FROM accounts a WHERE a.user_id = ?1))
+`
+
+// Every row the user holds, of any kind, and every low balance warning about
+// an account the user owns, whoever receives it. Deliveries go before their
+// notifications, the dispatcher's lock order.
+func (q *Queries) DeleteNotificationDeliveriesForUserWipe(ctx context.Context, userID string) error {
+	_, err := q.db.ExecContext(ctx, deleteNotificationDeliveriesForUserWipe, userID)
+	return err
+}
+
 const deleteNotificationRekeyConflict = `-- name: DeleteNotificationRekeyConflict :exec
 DELETE FROM notifications
 WHERE notifications.kind = 'low_balance' AND notifications.payment_kind = 'transaction' AND notifications.payment_id = ? AND notifications.due_at_key = ''
@@ -271,6 +287,17 @@ type DeleteNotificationRekeyConflictDeliveriesParams struct {
 // Deliveries go before their notification, the dispatcher's lock order.
 func (q *Queries) DeleteNotificationRekeyConflictDeliveries(ctx context.Context, arg DeleteNotificationRekeyConflictDeliveriesParams) error {
 	_, err := q.db.ExecContext(ctx, deleteNotificationRekeyConflictDeliveries, arg.PaymentID, arg.PaymentID_2, arg.DueAtKey)
+	return err
+}
+
+const deleteNotificationsForUserWipe = `-- name: DeleteNotificationsForUserWipe :exec
+DELETE FROM notifications
+WHERE notifications.user_id = ?1
+   OR notifications.account_id IN (SELECT a.id FROM accounts a WHERE a.user_id = ?1)
+`
+
+func (q *Queries) DeleteNotificationsForUserWipe(ctx context.Context, userID string) error {
+	_, err := q.db.ExecContext(ctx, deleteNotificationsForUserWipe, userID)
 	return err
 }
 
@@ -1107,6 +1134,62 @@ func (q *Queries) RenewNotificationLease(ctx context.Context, arg RenewNotificat
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const shareLockNotificationAccount = `-- name: ShareLockNotificationAccount :many
+SELECT id FROM accounts WHERE id = ?1
+`
+
+func (q *Queries) ShareLockNotificationAccount(ctx context.Context, id string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, shareLockNotificationAccount, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const shareLockNotificationRecipient = `-- name: ShareLockNotificationRecipient :many
+SELECT id FROM users WHERE id = ?1
+`
+
+// A reconcile write takes this before any notification row: it waits for a
+// wipe that holds the users row FOR UPDATE, then finds the row gone.
+func (q *Queries) ShareLockNotificationRecipient(ctx context.Context, id string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, shareLockNotificationRecipient, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const skipPendingDeliveriesForApp = `-- name: SkipPendingDeliveriesForApp :exec

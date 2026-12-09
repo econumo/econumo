@@ -17,8 +17,11 @@ type invalidation struct {
 	// actor, the caller of a user route, is locked even when it holds no grant
 	// or approval.
 	actor *vo.Id
-	// before runs under the locks once the affected user set is confirmed,
-	// before anything is dropped; after runs once everything is dropped.
+	// locked runs right after the locks, before the affected user set is
+	// checked, so its refusal wins over a retry for new users. before runs
+	// under the locks once that set is confirmed, before anything is dropped;
+	// after runs once everything is dropped.
+	locked func(ctx context.Context) error
 	before func(ctx context.Context) error
 	after  func(ctx context.Context) error
 }
@@ -45,6 +48,13 @@ var errAffectedUsersChanged = errors.New("grants or approvals for unlocked users
 // lock closes the race with a concurrent exchange: its grant either commits
 // before the lock and is revoked here, or comes after and finds its code gone.
 func (s *Service) invalidateApp(ctx context.Context, clientID vo.Id, inv invalidation) (int, error) {
+	n, err := s.invalidateAppRaw(ctx, clientID, inv)
+	return n, publicAppErr(err)
+}
+
+// invalidateAppRaw returns errAppGone, not appNotFound, when the client row is
+// gone by the time it is locked.
+func (s *Service) invalidateAppRaw(ctx context.Context, clientID vo.Id, inv invalidation) (int, error) {
 	var users []vo.Id
 	if inv.actor != nil {
 		users = addUsers(users, *inv.actor)
@@ -81,6 +91,11 @@ func (s *Service) invalidateAttempt(ctx context.Context, clientID vo.Id, inv inv
 		revoked, seen = 0, nil
 		if err := s.lockUsersAndClient(ctx, clientID, users); err != nil {
 			return err
+		}
+		if inv.locked != nil {
+			if err := inv.locked(ctx); err != nil {
+				return err
+			}
 		}
 		grants, err := s.repo.ListClientGrants(ctx, clientID)
 		if err != nil {
@@ -180,11 +195,22 @@ func (s *Service) lockUsersAndClient(ctx context.Context, id vo.Id, users []vo.I
 	}
 	if err := s.repo.LockClient(ctx, id); err != nil {
 		if _, ok := errs.AsNotFound(err); ok {
-			return appNotFound()
+			return errAppGone
 		}
 		return err
 	}
 	return nil
+}
+
+// errAppGone is the client lock finding no client row; the public operations
+// report it as appNotFound through publicAppErr.
+var errAppGone = errors.New("the app is gone")
+
+func publicAppErr(err error) error {
+	if errors.Is(err, errAppGone) {
+		return appNotFound()
+	}
+	return err
 }
 
 func affectedUsers(grants []model.OAuthGrant, approved []vo.Id) []vo.Id {

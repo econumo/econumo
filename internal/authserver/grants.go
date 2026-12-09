@@ -96,6 +96,7 @@ func (s *Service) RevokeConnectedApp(ctx context.Context, userID, grantID vo.Id)
 		_, err = s.dropClientAccess(ctx, g.ClientID, &userID, grants, now)
 		return err
 	})
+	err = publicAppErr(err)
 	if _, ok := errs.AsNotFound(err); ok {
 		return grantNotFound()
 	}

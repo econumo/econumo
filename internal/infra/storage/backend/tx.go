@@ -196,6 +196,13 @@ func dbtxFromCtx(ctx context.Context) (*txState, bool) {
 	return st, ok
 }
 
+// InTx reports whether ctx already carries a transaction, so a WithTx under it
+// would nest as a SAVEPOINT and its work commits only with the caller's.
+func (m *TxManager) InTx(ctx context.Context) bool {
+	_, ok := dbtxFromCtx(ctx)
+	return ok
+}
+
 // ContextWithTx injects an externally-managed *sql.Tx as the active transaction
 // for ctx. This is the seam the test harness uses: it opens an outer tx, calls
 // ContextWithTx, runs the request through the router, and rolls the outer tx

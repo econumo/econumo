@@ -21,6 +21,8 @@ var goldenEmails = []struct {
 	{"change_email_notice", map[string]any{"email": "new@example.test"}, ""},
 	{"identity_linked", map[string]any{"provider": "Google"}, ""},
 	{"identity_unlinked", map[string]any{"provider": "Google"}, ""},
+	{"inactivity_notice", map[string]any{"days": 365}, ""},
+	{"delete_data", nil, "482913"},
 }
 
 func checkGolden(t *testing.T, name, got string) {

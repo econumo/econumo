@@ -15,7 +15,7 @@ var (
 	ErrAppAlreadyGlobal = errors.New("the app is already global")
 	ErrAppPublic        = errors.New("the app is public: it has no secret to rotate")
 	ErrAppNameRequired  = errors.New("name is required")
-	ErrAppBusy          = errors.New("the app keeps getting new connections; try again")
+	ErrAppBusy          = errs.NewSentinel("authserver.ErrAppBusy", "the app keeps getting new connections; try again")
 )
 
 func appNotFound() error { return errs.NewNotFound("OAuth app not found") }
@@ -246,8 +246,31 @@ func (s *Service) DisconnectApp(ctx context.Context, id vo.Id, userID *vo.Id) (i
 
 // DeleteApp revokes every grant and its access tokens, then deletes the client.
 func (s *Service) DeleteApp(ctx context.Context, id vo.Id) (int, error) {
-	return s.invalidateApp(ctx, id, invalidation{after: func(ctx context.Context) error {
+	n, err := s.deleteApp(ctx, id, nil)
+	return n, publicAppErr(err)
+}
+
+var errAppOwnerChanged = errors.New("the app no longer belongs to the user")
+
+// deleteApp deletes only while the app is still expectedOwner's when that is
+// set, returning errAppOwnerChanged otherwise, and errAppGone when the client
+// row no longer exists.
+func (s *Service) deleteApp(ctx context.Context, id vo.Id, expectedOwner *vo.Id) (int, error) {
+	inv := invalidation{after: func(ctx context.Context) error {
 		_, err := s.repo.DeleteClient(ctx, id)
 		return err
-	}})
+	}}
+	if expectedOwner != nil {
+		inv.locked = func(ctx context.Context) error {
+			c, err := s.getApp(ctx, id)
+			if err != nil {
+				return err
+			}
+			if c.OwnerUserID == nil || !c.OwnerUserID.Equal(*expectedOwner) {
+				return errAppOwnerChanged
+			}
+			return nil
+		}
+	}
+	return s.invalidateAppRaw(ctx, id, inv)
 }

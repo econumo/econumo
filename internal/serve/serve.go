@@ -1,6 +1,6 @@
 // Package serve is the boot path shared by `econumo serve` and the desktop
-// app: warnings, backend selection, migrations, server.Build, listeners and
-// graceful shutdown.
+// app: warnings, backend selection, migrations, server.BuildWithServices,
+// listeners, the daily deletion job and graceful shutdown.
 package serve
 
 import (
@@ -15,11 +15,13 @@ import (
 
 	"github.com/econumo/econumo/internal/cli"
 	"github.com/econumo/econumo/internal/config"
+	"github.com/econumo/econumo/internal/infra/clock"
 	"github.com/econumo/econumo/internal/infra/storage/backend"
 	"github.com/econumo/econumo/internal/infra/storage/migrate"
 	"github.com/econumo/econumo/internal/oauth"
 	"github.com/econumo/econumo/internal/server"
 	"github.com/econumo/econumo/internal/system"
+	"github.com/econumo/econumo/internal/user"
 	"github.com/econumo/econumo/internal/web/middleware"
 )
 
@@ -98,13 +100,15 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 	slog.Info("migrations applied", "backend", be.Name())
 
 	updates := system.NewService(cfg.CheckUpdates, system.DefaultFeedURL)
-	handler, adminHandler, workers, err := server.Build(cfg, db, server.Seams{Updates: updates, OAuthProviders: oauthProviders})
+	built, err := server.BuildWithServices(cfg, db, server.Seams{Updates: updates, OAuthProviders: oauthProviders})
 	if err != nil {
 		return err
 	}
+	handler, adminHandler := built.API, built.Admin
 	updates.StartPolling(ctx)
-	workers.Rates.StartPolling(ctx)
-	workers.Apps.StartPolling(ctx)
+	built.Rates.StartPolling(ctx)
+	built.Apps.StartPolling(ctx)
+	user.NewDeletionJob(built.Users, clock.New()).StartPolling(ctx)
 
 	// The notification worker writes, sends and long-polls: it stops with ctx
 	// (or a listener failure) and is awaited before the deferred DB close, so a
@@ -114,15 +118,15 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 	// same way.
 	workerCtx, stopWorker := context.WithCancel(ctx)
 	defer stopWorker()
-	notificationsDone := workers.Notifications.Start(workerCtx)
-	purgeDone := workers.ActivityPurge.Start(workerCtx)
+	notificationsDone := built.Notifications.Start(workerCtx)
+	purgeDone := built.ActivityPurge.Start(workerCtx)
 
 	// The activity writer outlives ctx so requests still finishing during the
 	// shutdown are recorded; it stops after the listeners and drains, bounded,
 	// before the deferred DB close.
 	recorderCtx, stopRecorder := context.WithCancel(context.Background())
 	defer stopRecorder()
-	recorderDone := workers.Activity.Start(recorderCtx)
+	recorderDone := built.Activity.Start(recorderCtx)
 
 	// newServer applies the shared timeouts: a slow or stalled request body must
 	// not hold a connection/goroutine indefinitely, and WriteTimeout also bounds
@@ -211,7 +215,7 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 	}
 	// The drain gets its own budget from here, not what the HTTP shutdown left.
 	stopRecorder()
-	recorderDeadline := time.NewTimer(workers.Activity.DrainTimeout() + time.Second)
+	recorderDeadline := time.NewTimer(built.Activity.DrainTimeout() + time.Second)
 	defer recorderDeadline.Stop()
 	select {
 	case <-notificationsDone:

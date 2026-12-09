@@ -62,6 +62,8 @@ type Repository interface {
 	// SetNotifySwitches changes the switches of an approved install (0 rows
 	// otherwise); since is stored only when Send goes from off to on.
 	SetNotifySwitches(ctx context.Context, userID, clientID vo.Id, send, dot bool, since, now time.Time) (int64, error)
+	// ListClientIDsByOwner lists the user apps the user owns, in id order.
+	ListClientIDsByOwner(ctx context.Context, userID vo.Id) ([]vo.Id, error)
 
 	InsertCode(ctx context.Context, c *model.OAuthAuthorizationCode) error
 	ConsumeCode(ctx context.Context, codeHash string) (*model.OAuthAuthorizationCode, error) // DELETE ... RETURNING; errs.NotFound when absent

@@ -159,3 +159,36 @@ func TestListMarketingUsersEmpty(t *testing.T) {
 		t.Fatalf("no users must be [], got %#v", got)
 	}
 }
+
+// users.last_active_at, the stamp the inactivity rule reads, wins over the
+// session's last use; without it the session value is reported as before.
+func TestListMarketingUsersPrefersLastActiveAt(t *testing.T) {
+	db := dbtest.New(t)
+	f := fixture.New(t, db)
+	f.User(fixture.User{ID: mkU1, Email: "a@example.test", Name: "Alex"})
+	f.User(fixture.User{ID: mkU2, Email: "b@example.test", Name: "Blake"})
+	f.User(fixture.User{ID: mkU3, Email: "c@example.test", Name: "Casey"})
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.Raw.Exec(db.Rebind(q), args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, userID := range []string{mkU1, mkU2} {
+		id := f.AccessToken(fixture.AccessToken{UserID: userID, Kind: "session", TokenHash: "h-" + userID})
+		exec(`UPDATE access_tokens SET last_used_at = ? WHERE id = ?`, time.Date(2026, 11, 25, 18, 45, 10, 0, time.UTC), id)
+	}
+	exec(`UPDATE users SET last_active_at = NULL`)
+	exec(`UPDATE users SET last_active_at = ? WHERE id IN (?, ?)`, time.Date(2026, 12, 2, 7, 0, 0, 0, time.UTC), mkU1, mkU3)
+
+	got := marketingUsers(t, buildAdminHandler(t, db), "")
+	want := map[string]string{mkU1: "2026-12-02 07:00:00", mkU2: "2026-11-25 18:45:10", mkU3: "2026-12-02 07:00:00"}
+	if len(got) != len(want) {
+		t.Fatalf("got %d users: %+v", len(got), got)
+	}
+	for _, u := range got {
+		if u.LastActiveAt != want[u.UserId] {
+			t.Errorf("%s: lastActiveAt = %q, want %q", u.UserId, u.LastActiveAt, want[u.UserId])
+		}
+	}
+}

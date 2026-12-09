@@ -6,8 +6,10 @@ import (
 	"time"
 
 	"github.com/econumo/econumo/internal/infra/idempotency"
+	"github.com/econumo/econumo/internal/infra/storage/backend"
 	"github.com/econumo/econumo/internal/shared/vo"
 	"github.com/econumo/econumo/internal/test/dbtest"
+	"github.com/econumo/econumo/internal/test/fixture"
 )
 
 type fakeClock struct{ t time.Time }
@@ -129,5 +131,107 @@ func TestMaybePurgeRemovesOnlyOlderThanNinetyDays(t *testing.T) {
 	s.MaybePurge(ctx)
 	if _, found, _ := s.Find(ctx, user, "old2"); found {
 		t.Error("purge did not run after 10 minutes")
+	}
+}
+
+func TestDeleteByUser(t *testing.T) {
+	s, _, _ := newStore(t)
+	ctx := context.Background()
+	gone, kept := vo.NewId(), vo.NewId()
+	for _, k := range []string{"a", "b"} {
+		if err := s.Insert(ctx, gone, k, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Insert(ctx, kept, "a", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteByUser(ctx, gone); err != nil {
+		t.Fatalf("DeleteByUser: %v", err)
+	}
+	for _, k := range []string{"a", "b"} {
+		if _, found, err := s.Find(ctx, gone, k); err != nil || found {
+			t.Errorf("deleted user's key %q: found=%v err=%v", k, found, err)
+		}
+	}
+	if _, found, err := s.Find(ctx, kept, "a"); err != nil || !found {
+		t.Errorf("other user's key: found=%v err=%v", found, err)
+	}
+}
+
+// A wipe that runs inside a keyed request: the request's commit hook inserts
+// the key after the wipe's work, so DeleteByUser must remove it again right
+// before COMMIT, or a row naming the deleted user would outlive it.
+func TestDeleteByUserAlsoRemovesTheRequestsKeyAtCommit(t *testing.T) {
+	s, db, _ := newStore(t)
+	user, other := vo.NewId(), vo.NewId()
+	ctx := backend.WithCommitHook(context.Background(), func(txCtx context.Context) error {
+		if err := s.Insert(txCtx, user, "request-key", ""); err != nil {
+			return err
+		}
+		return s.Insert(txCtx, other, "other-key", "")
+	})
+	if err := db.TX.WithTx(ctx, func(ctx context.Context) error { return s.DeleteByUser(ctx, user) }); err != nil {
+		t.Fatalf("WithTx: %v", err)
+	}
+	if !backend.CommitHookDone(ctx) {
+		t.Fatal("the commit hook did not run")
+	}
+	if _, found, err := s.Find(context.Background(), user, "request-key"); err != nil || found {
+		t.Fatalf("the request's key for the deleted user: found=%v err=%v", found, err)
+	}
+	if _, found, err := s.Find(context.Background(), other, "other-key"); err != nil || !found {
+		t.Fatalf("another user's key: found=%v err=%v", found, err)
+	}
+}
+
+func TestDeleteByUserOutsideATransaction(t *testing.T) {
+	s, _, _ := newStore(t)
+	user := vo.NewId()
+	if err := s.Insert(context.Background(), user, "k", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteByUser(context.Background(), user); err != nil {
+		t.Fatalf("DeleteByUser: %v", err)
+	}
+	if _, found, err := s.Find(context.Background(), user, "k"); err != nil || found {
+		t.Fatalf("found=%v err=%v", found, err)
+	}
+}
+
+// Hooks outlive a rolled-back savepoint: were a wipe ever nested and undone
+// while its outer transaction committed, the deferred delete must not remove
+// the keys of a user who still exists.
+func TestDeleteByUserKeepsTheKeysOfAUserWhoStillExists(t *testing.T) {
+	s, db, _ := newStore(t)
+	user := vo.MustParseId(fixture.New(t, db).User(fixture.User{Email: "kept@idempotency.test"}))
+	ctx := backend.WithCommitHook(context.Background(), func(txCtx context.Context) error {
+		return s.Insert(txCtx, user, "request-key", "")
+	})
+	if err := db.TX.WithTx(ctx, func(ctx context.Context) error { return s.DeleteByUser(ctx, user) }); err != nil {
+		t.Fatalf("WithTx: %v", err)
+	}
+	if _, found, err := s.Find(context.Background(), user, "request-key"); err != nil || !found {
+		t.Fatalf("the key of a user who still exists: found=%v err=%v; want it kept", found, err)
+	}
+}
+
+func TestDeleteByUserRemovesTheKeysOnceTheUserRowIsGone(t *testing.T) {
+	s, db, _ := newStore(t)
+	user := vo.MustParseId(fixture.New(t, db).User(fixture.User{Email: "wiped@idempotency.test"}))
+	ctx := backend.WithCommitHook(context.Background(), func(txCtx context.Context) error {
+		return s.Insert(txCtx, user, "request-key", "")
+	})
+	if err := db.TX.WithTx(ctx, func(ctx context.Context) error {
+		if err := s.DeleteByUser(ctx, user); err != nil {
+			return err
+		}
+		_, err := db.TX.Querier(ctx).ExecContext(ctx, db.Rebind(`DELETE FROM users WHERE id = ?`), user.String())
+		return err
+	}); err != nil {
+		t.Fatalf("WithTx: %v", err)
+	}
+	if _, found, err := s.Find(context.Background(), user, "request-key"); err != nil || found {
+		t.Fatalf("the key of the deleted user: found=%v err=%v; want it gone", found, err)
 	}
 }

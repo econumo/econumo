@@ -8,7 +8,9 @@ import { queryKeys } from '@/app/queryKeys'
 import { backendHost, clearBackendHost, selfHosted } from '@/lib/config'
 import type { PushDeviceDto } from '@/api/dto/notification'
 import { endpointHash, forgetPushState, readPushState, writePushState, type PushState } from './store'
-import { fetchPushChannel, repairPush, signOutPush, signOutPushLocal, turnOffPush, turnOnPush, type PushContext } from './operations'
+import {
+  fetchPushChannel, repairPush, signOutPush, signOutPushDevice, signOutPushLocal, turnOffPush, turnOnPush, type PushContext,
+} from './operations'
 
 const KEY1 = Buffer.alloc(65, 1).toString('base64url')
 const KEY2 = Buffer.alloc(65, 2).toString('base64url')
@@ -938,6 +940,42 @@ describe('signOutPushLocal', () => {
     pm.adopt('https://push.example/foreign')
     await signOutPushLocal('u1', [await endpointHash('https://push.example/mine')])
     expect(pm.unsubscribed).toEqual([])
+  })
+})
+
+describe('signOutPushDevice', () => {
+  test('a session already ended: unsubscribes this user\'s subscription, closes notifications, forgets, sends nothing', async () => {
+    const endpoint = await enrolled()
+    notes = [{ close: vi.fn() }, { close: vi.fn() }]
+    localStorage.removeItem('token')
+    await signOutPushDevice('u1')
+    expect(pm.unsubscribed).toEqual([endpoint])
+    expect(notes.every((n) => n.close.mock.calls.length === 1)).toBe(true)
+    expect(state()).toEqual({})
+    expect(srv.removes).toEqual([])
+  })
+
+  test('a pending enrolment\'s subscription is unsubscribed too', async () => {
+    pm.adopt('https://push.example/pending')
+    writePushState('u1', { pending: { opId: 'o', endpointHash: await endpointHash('https://push.example/pending'), startedAt: Date.now() } })
+    await signOutPushDevice('u1')
+    expect(pm.unsubscribed).toEqual(['https://push.example/pending'])
+    expect(state()).toEqual({})
+  })
+
+  test('leaves a foreign subscription and another user\'s state', async () => {
+    pm.adopt('https://push.example/foreign')
+    writePushState('u9', { remembered: { deviceId: 'd9', endpointHash: await endpointHash('https://push.example/foreign') } })
+    await signOutPushDevice('u1')
+    expect(pm.unsubscribed).toEqual([])
+    expect(readPushState('u9').remembered?.deviceId).toBe('d9')
+  })
+
+  test('without push APIs: resolves and still forgets the state', async () => {
+    writePushState('u1', { remembered: { deviceId: 'd1', endpointHash: 'h' } })
+    removeBrowser()
+    await expect(signOutPushDevice('u1')).resolves.toBeUndefined()
+    expect(state()).toEqual({})
   })
 })
 

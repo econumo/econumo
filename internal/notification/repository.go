@@ -33,6 +33,13 @@ type Repository interface {
 	// UsersWithOpenLowBalance lists the users holding candidate or active rows.
 	UsersWithOpenLowBalance(ctx context.Context) ([]vo.Id, error)
 	LockRow(ctx context.Context, id vo.Id) error
+	// ShareLockRecipient and ShareLockAccounts come first in a reconcile write,
+	// before any notification row (FOR KEY SHARE on PostgreSQL, a plain read on
+	// SQLite): a wipe holds those rows FOR UPDATE before it deletes warnings, so
+	// the reconcile waits for it and then finds the rows gone. Both answer
+	// which rows still exist.
+	ShareLockRecipient(ctx context.Context, userID vo.Id) (bool, error)
+	ShareLockAccounts(ctx context.Context, ids []vo.Id) (map[string]bool, error)
 	RekeyLowBalance(ctx context.Context, templateID vo.Id, dueAtKey string, txID vo.Id, now time.Time) error
 	Purge(ctx context.Context, now time.Time) error
 	InsertDelivery(ctx context.Context, d model.Delivery) error
