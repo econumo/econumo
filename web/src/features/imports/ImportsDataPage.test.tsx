@@ -8,6 +8,8 @@ import { coreHandlers } from '@/test/fixtures'
 import { toast } from 'sonner'
 import { decryptCredential, loadStoredKey } from '@/lib/importCrypto'
 import { setToken } from '@/lib/storage'
+import { queryKeys } from '@/app/queryKeys'
+import { backendHost } from '@/lib/config'
 import { ImportsDataPage } from './ImportsDataPage'
 
 vi.mock('@/hooks/useIsCompact', () => ({ useIsCompact: () => false }))
@@ -62,6 +64,16 @@ function renderPage(overrides: Parameters<typeof coreHandlers>[0] = {}, handlers
       <RouterProvider router={router} />
     </QueryClientProvider>,
   )
+  return queryClient
+}
+
+// A click before both halves of the key are read would open the page instead of syncing.
+async function keySettled(queryClient: QueryClient, remote: 'success' | 'error' = 'success') {
+  await waitFor(() => {
+    expect(queryClient.getQueryState(queryKeys.importCredentialKey)?.status).toBe(remote)
+    expect(queryClient.getQueryState(queryKeys.importLocalKey)?.status).toBe('success')
+  })
+  await act(async () => {})
 }
 
 beforeEach(() => {
@@ -166,30 +178,36 @@ describe('one Sync button per pull source', () => {
   it('a button syncs only its source', async () => {
     unlocked()
     const { synced, handler } = syncRecorder()
-    renderPage({ importSources: [bankSource, monobankSource], importBridges: [monobank], importCredentialKey: wrappedKey }, [handler])
+    const qc = renderPage({ importSources: [bankSource, monobankSource], importBridges: [monobank], importCredentialKey: wrappedKey }, [handler])
     const user = userEvent.setup()
-    await user.click(await screen.findByRole('button', { name: 'Sync Monobank' }))
+    const button = await screen.findByRole('button', { name: 'Sync Monobank' })
+    await keySettled(qc)
+    await user.click(button)
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('3 imported, 1 matched, 0 failed'))
     expect(synced.map((s) => [s.sourceId, s.accessUrl])).toEqual([['sm', 'https://u:p@bridge.example/ct-mono']])
   })
 
   it('with the key locked a button opens its own source\'s page', async () => {
     const { synced, handler } = syncRecorder()
-    renderPage({ importSources: [bankSource, monobankSource], importBridges: [monobank], importCredentialKey: wrappedKey }, [handler])
+    const qc = renderPage({ importSources: [bankSource, monobankSource], importBridges: [monobank], importCredentialKey: wrappedKey }, [handler])
     const user = userEvent.setup()
-    await user.click(await screen.findByRole('button', { name: 'Sync Monobank' }))
+    const button = await screen.findByRole('button', { name: 'Sync Monobank' })
+    await keySettled(qc)
+    await user.click(button)
     expect(await screen.findByText('BRIDGE PAGE')).toBeInTheDocument()
     expect(synced).toEqual([])
   })
 
   it('with the key read failed a button opens its own source\'s page', async () => {
     const { synced, handler } = syncRecorder()
-    renderPage({ importSources: [bankSource, monobankSource], importBridges: [monobank] }, [
+    const qc = renderPage({ importSources: [bankSource, monobankSource], importBridges: [monobank] }, [
       handler,
       http.get('*/api/v1/import/get-credential-key', () => HttpResponse.json({ success: false, message: 'Key store down', code: 500, errors: {} }, { status: 500 })),
     ])
     const user = userEvent.setup()
-    await user.click(await screen.findByRole('button', { name: 'Sync Monobank' }))
+    const button = await screen.findByRole('button', { name: 'Sync Monobank' })
+    await keySettled(qc, 'error')
+    await user.click(button)
     expect(await screen.findByText('BRIDGE PAGE')).toBeInTheDocument()
     expect(synced).toEqual([])
   })
@@ -198,10 +216,13 @@ describe('one Sync button per pull source', () => {
     unlocked()
     vi.mocked(decryptCredential).mockRejectedValue(new Error('OperationError'))
     const { synced, handler } = syncRecorder()
-    renderPage({ importSources: [bankSource, monobankSource], importBridges: [monobank], importCredentialKey: wrappedKey }, [handler])
+    const qc = renderPage({ importSources: [bankSource, monobankSource], importBridges: [monobank], importCredentialKey: wrappedKey }, [handler])
     const user = userEvent.setup()
-    await user.click(await screen.findByRole('button', { name: 'Sync Monobank' }))
+    const button = await screen.findByRole('button', { name: 'Sync Monobank' })
+    await keySettled(qc)
+    await user.click(button)
     expect(await screen.findByText('BRIDGE PAGE')).toBeInTheDocument()
+    expect(decryptCredential).toHaveBeenCalledWith('ct-mono')
     expect(synced).toEqual([])
     expect(toast.error).not.toHaveBeenCalled()
   })
@@ -215,13 +236,17 @@ describe('one Sync button per pull source', () => {
 
   it('a failed sync\'s toast starts with the source\'s name', async () => {
     unlocked()
-    renderPage({ importSources: [bankSource, monobankSource], importBridges: [monobank], importCredentialKey: wrappedKey }, [
+    const qc = renderPage({ importSources: [bankSource, monobankSource], importBridges: [monobank], importCredentialKey: wrappedKey }, [
       http.post('*/api/v1/import/sync-source', () => HttpResponse.json({ success: false, message: 'Bridge is down', code: 400, errors: {} }, { status: 400 })),
     ])
     const user = userEvent.setup()
-    await user.click(await screen.findByRole('button', { name: 'Sync SimpleFIN' }))
+    const button = await screen.findByRole('button', { name: 'Sync SimpleFIN' })
+    await keySettled(qc)
+    await user.click(button)
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Bank: Bridge is down'))
-    await user.click(screen.getByRole('button', { name: 'Sync Monobank' }))
+    const monobankButton = screen.getByRole('button', { name: 'Sync Monobank' })
+    await waitFor(() => expect(monobankButton).toBeEnabled())
+    await user.click(monobankButton)
     // a bridge goes by the name its operator gives it now
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Monobank: Bridge is down'))
   })
@@ -231,9 +256,13 @@ describe('one Sync button per pull source', () => {
     onTestFinished(() => {
       Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true })
     })
-    renderPage({ importSources: [bankSource, monobankSource], importBridges: [monobank], importCredentialKey: wrappedKey })
+    const qc = renderPage({ importSources: [bankSource, monobankSource], importBridges: [monobank], importCredentialKey: wrappedKey })
     expect(await screen.findByText('Import file')).toBeInTheDocument()
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    await waitFor(() => {
+      expect(qc.getQueryState(queryKeys.importSources)?.status).toBe('success')
+      expect(qc.getQueryState(queryKeys.importBridges(backendHost()))?.status).toBe('success')
+    })
+    await act(async () => {})
     expect(screen.queryByRole('button', { name: /^Sync / })).toBeNull()
   })
 
@@ -263,9 +292,11 @@ describe('one Sync button per pull source', () => {
       setSpy.mockRestore()
     })
     const { synced, handler } = syncRecorder()
-    renderPage({ importSources: [bankSource], importCredentialKey: wrappedKey }, [handler])
+    const qc = renderPage({ importSources: [bankSource], importCredentialKey: wrappedKey }, [handler])
     const user = userEvent.setup()
-    await user.click(await screen.findByRole('button', { name: 'Sync SimpleFIN' }))
+    const button = await screen.findByRole('button', { name: 'Sync SimpleFIN' })
+    await keySettled(qc)
+    await user.click(button)
     await waitFor(() => expect(toast.success).toHaveBeenCalled())
     expect(synced).toEqual([{ sourceId: 's2', accessUrl: 'https://u:p@bridge.example/ct-bank', auth: 'Bearer eco_ses_test-token' }])
     expect(throws).toBeGreaterThan(0)

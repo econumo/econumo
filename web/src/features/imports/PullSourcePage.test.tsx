@@ -584,7 +584,9 @@ describe('key and credential safety', () => {
     const ciphertext = await encryptCredential(ACCESS_URL)
     const current = await createKey('new')
     renderPage({ importSources: [source({ credentialCiphertext: ciphertext })], importCredentialKey: { ...current, updatedAt: '2026-09-08 10:00:00' } })
-    const button = await screen.findByRole('button', { name: 'Disconnect SimpleFIN' }, { timeout: 15_000 })
+    // the connected view shows its own Disconnect until the decrypt fails
+    expect(await screen.findByLabelText('Setup token', {}, { timeout: 15_000 })).toBeInTheDocument()
+    const button = screen.getByRole('button', { name: 'Disconnect SimpleFIN' })
     expect(button).toBeEnabled()
     onlineManager.setOnline(false)
     onTestFinished(() => onlineManager.setOnline(true))
