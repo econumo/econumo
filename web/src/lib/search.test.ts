@@ -40,6 +40,7 @@ describe('searchTerms', () => {
     expect(searchTerms('1 250,00', frRecipe)).toEqual(['1 250,00'])
     expect(searchTerms('1\u00a0250,00 rent', frRecipe)).toEqual(['1 250,00', 'rent'])
     expect(searchTerms('1 250,00', fixtureDeRecipe)).toEqual(['1', '250,00'])
+    expect(searchTerms('1 234 567,89', frRecipe)).toEqual(['1 234 567,89'])
   })
 
   it('reads a typographic minus as a plain one', () => {

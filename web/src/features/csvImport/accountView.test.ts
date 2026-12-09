@@ -38,4 +38,8 @@ describe('formatSigned', () => {
     expect(formatSigned(money, '0', EUR).text).toBe('0,00\u00a0€')
     expect(formatSigned(money, '-0.00', EUR).text).toBe('0,00\u00a0€')
   })
+
+  it('keeps every digit the file carries, up to 20', () => {
+    expect(formatSigned(money, '0.12345678901234567891', EUR).text).toBe('+0,12345678901234567891\u00a0€')
+  })
 })

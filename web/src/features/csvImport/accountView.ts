@@ -3,6 +3,8 @@ import { useAccounts } from '@/features/accounts/queries'
 import { useCurrencies } from '@/features/currencies/queries'
 import { useUserData } from '@/features/user/queries'
 import { isNegative } from '@/lib/decimal'
+import { applyDecimalText } from '@/lib/numberFormat/apply'
+import { currencyLabel } from '@/lib/numberFormat/recipe'
 import { placeholderIcon } from '@/lib/icons'
 import type { CurrencyLike, MoneyFormatter } from '@/lib/money'
 import type { PreparedRow, WizardAnswers } from './prepare'
@@ -63,5 +65,10 @@ export function formatShortDay(date: string, language: string): string {
 
 /** a signed amount as it will be added: "−€4.50", income with a plus */
 export function formatSigned(money: MoneyFormatter, amount: string, currency: CurrencyLike | null): { income: boolean; text: string } {
-  return { income: !isNegative(amount), text: money.signed(amount, (a) => money.exact(a, currency, { extraDigits: true })) }
+  // the text, not a decimal: a file's amount may carry more digits than the money path keeps
+  const label = currency ? currencyLabel(currency.symbol, currency.code) : ''
+  const text = applyDecimalText(amount, money.recipe, label, currency?.fractionDigits ?? 0, 20)
+  const zero = applyDecimalText('0', money.recipe, label, currency?.fractionDigits ?? 0, 20)
+  if (text === zero) return { income: true, text }
+  return { income: !isNegative(amount), text: text.startsWith('\u2212') ? text : `+${text}` }
 }

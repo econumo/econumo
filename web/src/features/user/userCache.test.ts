@@ -29,3 +29,15 @@ describe('writeUser, mutation answers', () => {
     expect(formatOf(qc)).toBe('mine')
   })
 })
+
+describe('writeUser, another user', () => {
+  beforeEach(() => resetUserCacheSession())
+
+  it('a late mutation answer for a signed-out user leaves the new user in the cache', () => {
+    const qc = new QueryClient()
+    const b = { ...userWith(null), id: 'user-b', name: 'B' } as CurrentUserDto
+    qc.setQueryData(queryKeys.user, b)
+    writeUser(qc, { ...userWith(null), id: 'user-a', name: 'A' } as CurrentUserDto, 'mutation')
+    expect(qc.getQueryData<CurrentUserDto>(queryKeys.user)?.name).toBe('B')
+  })
+})

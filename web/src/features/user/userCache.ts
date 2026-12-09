@@ -54,6 +54,8 @@ function merged(current: CurrentUserDto | undefined, user: CurrentUserDto, sourc
     formatAppliedAt = ++tick
     return withFormatOf(current, user)
   }
+  // a mutation answer for a user signed out meanwhile never lands on the one signed in since
+  if (source === 'mutation' && current && current.id !== user.id) return current
   enterSession(user.id)
   if (!current || current.id !== user.id) return user
   if (source === 'mutation') return lastFormatSeq > 0 ? withFormatOf(user, current) : user
