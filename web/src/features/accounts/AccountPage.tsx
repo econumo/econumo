@@ -267,7 +267,7 @@ export function AccountPage() {
               {sharedAvatars}
             </div>
             <div className="flex items-end justify-between gap-3">
-              <div className="flex min-w-0 flex-col">
+              <div className="flex min-w-0 flex-1 flex-col">
                 <HeaderBalance compact={false} text={money.exact(account.balance, account.currency, { extraDigits: true })} />
                 {detail ? (
                   <p className="text-[13px] text-muted-foreground tabular-nums" data-testid="account-detail">
