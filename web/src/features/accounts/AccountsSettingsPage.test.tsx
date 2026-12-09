@@ -395,3 +395,43 @@ it('offline: creating a folder and dragging are disabled', async () => {
   expect(screen.getByRole('button', { name: 'Create folder' })).toBeDisabled()
   await waitFor(() => expect(screen.getAllByRole('button', { name: /^drag / })[0]).toBeDisabled())
 })
+
+describe('secondary line shows type and limit', () => {
+  const base = fixtureAccountsForAccess[0]
+  const accounts = [
+    { ...base, id: 'k1', name: 'Visa', folderId: 'f1', balance: '-300', kind: 'credit_card', negativeLimit: '1000' },
+    { ...base, id: 'k2', name: 'Current', folderId: 'f1', balance: '50', kind: 'checking', negativeLimit: '500' },
+    { ...base, id: 'k3', name: 'Plain', folderId: 'f1', balance: '7', kind: 'none', negativeLimit: null },
+    { ...base, id: 'k4', name: 'Zero card', folderId: 'f1', balance: '0', kind: 'credit_card', negativeLimit: '0' },
+    { ...base, id: 'k5', name: 'Rainy day', folderId: 'f1', balance: '900', kind: 'savings', negativeLimit: null },
+    { ...base, id: 'k6', name: 'Amex', folderId: 'f1', balance: '-20', kind: 'credit_card', negativeLimit: null },
+  ]
+
+  // amounts keep their symbol on the number's line (a no-break space); compare with plain spaces
+  function rowText(name: string) {
+    return screen.getByText(name).closest('li')!.textContent!.replace(/\u00a0/g, ' ')
+  }
+
+  it('reads balance · type · limit', async () => {
+    server.use(...coreHandlers({ accounts }))
+    renderPage()
+    await screen.findByText('Visa')
+    expect(rowText('Visa')).toContain('-300.00 $·Credit card·limit 1,000.00 $')
+    expect(rowText('Current')).toContain('50.00 $·Checking·overdraft 500.00 $')
+    expect(rowText('Plain')).toContain('7.00 $')
+    expect(rowText('Plain')).not.toContain('·')
+    expect(rowText('Zero card')).toContain('limit 0.00 $')
+    expect(rowText('Rainy day')).toContain('900.00 $·Savings')
+    expect(rowText('Rainy day')).not.toContain('limit')
+    expect(rowText('Amex')).toContain('-20.00 $·Credit card')
+    expect(rowText('Amex')).not.toContain('limit')
+  })
+
+  it('lets the limit drop to its own line instead of overflowing', async () => {
+    server.use(...coreHandlers({ accounts }))
+    renderPage()
+    const limit = await screen.findByText(/limit 1,000\.00/)
+    expect(limit).toHaveClass('whitespace-nowrap')
+    expect(limit.parentElement).toHaveClass('flex-wrap')
+  })
+})

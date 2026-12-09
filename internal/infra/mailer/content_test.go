@@ -45,3 +45,23 @@ func TestParagraphs(t *testing.T) {
 		t.Fatalf("paragraphs = %q", p)
 	}
 }
+
+func TestPreheader(t *testing.T) {
+	if got := Compose("en", "reset", nil, "Anna", "482913", "").Preheader(); got != "Your confirmation code is: 482913." {
+		t.Errorf("code email preheader = %q", got)
+	}
+	if got := (Content{Body: "one\n\ntwo"}).Preheader(); got != "one" {
+		t.Errorf("preheader = %q, want the first paragraph", got)
+	}
+	if got := (Content{}).Preheader(); got != "" {
+		t.Errorf("empty body preheader = %q", got)
+	}
+}
+
+func TestRenderText_Links(t *testing.T) {
+	c := Content{Greeting: "Hi,", Body: "Body.", Note: "Note.", Tagline: "T", Links: []Link{{"a.test", "https://a.test"}, {"b.test", "https://b.test"}}}
+	want := "Hi,\n\nBody.\n\nhttps://a.test\nhttps://b.test\n\nNote.\n\n--\nEconumo — T\n"
+	if got := RenderText(c); got != want {
+		t.Fatalf("got:\n%q\nwant:\n%q", got, want)
+	}
+}

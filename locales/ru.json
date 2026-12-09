@@ -288,6 +288,16 @@
       "checking": "Текущий счёт",
       "savings": "Сберегательный счёт",
       "credit_card": "Кредитная карта"
+    },
+    "credit": {
+      "left": "осталось {amount}",
+      "over_limit": "{amount} сверх лимита",
+      "left_of": "осталось {amount} из {limit}",
+      "over_the_limit": "{amount} сверх лимита {limit}",
+      "over_the_overdraft": "{amount} сверх овердрафта {limit}",
+      "overdraft": "Овердрафт {amount}",
+      "limit_short": "лимит {amount}",
+      "overdraft_short": "овердрафт {amount}"
     }
   },
   "settings": {
@@ -3334,7 +3344,7 @@
     "data_deleted": {
       "subject": "Ваш аккаунт Econumo удалён",
       "heading": "Ваш аккаунт Econumo удалён",
-      "body": "Ваш аккаунт Econumo был удалён.",
+      "body": "Ваш аккаунт Econumo был удалён.\n\nБудем рады снова видеть вас в Econumo. Вот сайт проекта и наш репозиторий на GitHub:",
       "note": "Это действие нельзя отменить. Ничего делать не нужно."
     }
   },
