@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/econumo/econumo/internal/imports"
 	"github.com/econumo/econumo/internal/model"
@@ -29,11 +30,17 @@ type Options struct {
 	// self-hosted bridge on a LAN needs it on.
 	AllowPrivateHosts bool
 	Client            *http.Client
+	// Origin pins the instance to one bridge. Set: the client builds its own
+	// transport and Client, AllowHTTP and AllowPrivateHosts must be zero.
+	Origin *model.BridgeOrigin
+	// Dial replaces the bridge transport's dialer (tests record and redirect it).
+	Dial func(ctx context.Context, network, addr string) (net.Conn, error)
 }
 
 type Client struct {
 	http      *http.Client
 	allowHTTP bool
+	origin    *model.BridgeOrigin
 }
 
 var (
@@ -41,14 +48,24 @@ var (
 	_ imports.SetupTokenClaimer = (*Client)(nil)
 )
 
+// A redirect could send the Basic credentials, or a bridge token, to another host.
+func refuseRedirect(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+
 func New(opts Options) *Client {
-	c := opts.Client
-	if c == nil {
-		c = &http.Client{
-			Timeout: 60 * time.Second,
-			// A redirect could send the Basic credentials to another host.
-			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	if opts.Origin != nil {
+		if opts.Client != nil || opts.AllowHTTP || opts.AllowPrivateHosts {
+			panic("simplefin: a bridge origin takes no Client, AllowHTTP or AllowPrivateHosts")
 		}
+		origin := *opts.Origin
+		return &Client{http: bridgeHTTPClient(opts.Dial), origin: &origin}
+	}
+	var c *http.Client
+	if opts.Client == nil {
+		c = &http.Client{Timeout: 60 * time.Second, CheckRedirect: refuseRedirect}
+	} else {
+		copied := *opts.Client
+		copied.CheckRedirect = refuseRedirect
+		c = &copied
 	}
 	if !opts.AllowPrivateHosts {
 		guarded := *c
@@ -56,6 +73,28 @@ func New(opts Options) *Client {
 		c = &guarded
 	}
 	return &Client{http: c, allowHTTP: opts.AllowHTTP}
+}
+
+// bridgeHTTPClient has no SSRF guard (the operator chose the address) and no
+// environment proxy, so the bridge's credentials reach its configured host
+// and nothing else.
+func bridgeHTTPClient(dial func(ctx context.Context, network, addr string) (net.Conn, error)) *http.Client {
+	if dial == nil {
+		dial = (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}).DialContext
+	}
+	return &http.Client{
+		Timeout: 60 * time.Second,
+		Transport: &http.Transport{
+			Proxy:                 nil,
+			DialContext:           dial,
+			ForceAttemptHTTP2:     true,
+			MaxIdleConns:          100,
+			IdleConnTimeout:       90 * time.Second,
+			TLSHandshakeTimeout:   10 * time.Second,
+			ExpectContinueTimeout: 1 * time.Second,
+		},
+		CheckRedirect: refuseRedirect,
+	}
 }
 
 // errBlockedAddress is deliberately static: it travels back out of
@@ -165,7 +204,7 @@ func resolveAllowed(ctx context.Context, host string) ([]net.IPAddr, error) {
 }
 
 func (c *Client) ClaimSetupToken(ctx context.Context, setupToken string) (string, error) {
-	claimURL, err := c.decodeSetupToken(setupToken)
+	claimURL, err := c.claimURL(setupToken)
 	if err != nil {
 		return "", imports.ErrSetupTokenRejected
 	}
@@ -215,32 +254,76 @@ func (c *Client) FetchTransactions(ctx context.Context, cred imports.Credential,
 	return c.fetch(ctx, cred, q)
 }
 
-func (c *Client) decodeSetupToken(tok string) (string, error) {
+func (c *Client) claimURL(tok string) (string, error) {
 	tok = strings.TrimSpace(tok)
+	text, u, isURL := decodeSetupToken(tok)
+	if c.origin == nil {
+		if !isURL || !c.schemeOK(u.Scheme) {
+			return "", errors.New("claim url invalid")
+		}
+		return u.String(), nil
+	}
+	if !isURL || !utf8.ValidString(text) {
+		return c.origin.BaseURL() + "/claim/" + url.PathEscape(tok), nil
+	}
+	// url.Parse drops an empty fragment, so only the text shows a bare "#".
+	if !c.onOrigin(u) || u.User != nil || strings.Contains(text, "#") {
+		return "", errors.New("claim url off origin")
+	}
+	return c.pinned(u).String(), nil
+}
+
+func decodeSetupToken(tok string) (string, *url.URL, bool) {
 	raw, err := base64.StdEncoding.DecodeString(tok)
 	if err != nil {
 		// tokens are often pasted without padding
 		raw, err = base64.RawStdEncoding.DecodeString(strings.TrimRight(tok, "="))
 		if err != nil {
-			return "", err
+			return "", nil, false
 		}
 	}
-	u, err := url.Parse(strings.TrimSpace(string(raw)))
-	if err != nil || u.Host == "" || !c.schemeOK(u.Scheme) {
-		return "", errors.New("claim url invalid")
+	text := strings.TrimSpace(string(raw))
+	u, err := url.Parse(text)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return "", nil, false
 	}
-	return u.String(), nil
+	return text, u, true
 }
 
 func (c *Client) schemeOK(scheme string) bool {
 	return scheme == "https" || (c.allowHTTP && scheme == "http")
 }
 
+func (c *Client) onOrigin(u *url.URL) bool {
+	o, ok := model.BridgeOriginOf(u)
+	return ok && o == *c.origin
+}
+
+// pinned sends the request to the configured host and port whatever spelling
+// of the same origin u used, so the dialled address, the Host header and the
+// TLS server name are always the operator's.
+func (c *Client) pinned(u *url.URL) *url.URL {
+	out := *u
+	out.Scheme = c.origin.Scheme
+	out.Host = net.JoinHostPort(c.origin.Host, strconv.Itoa(c.origin.Port))
+	out.User = nil
+	out.Fragment, out.RawFragment = "", ""
+	return &out
+}
+
 // splitAccessURL separates the Basic credentials from the base URL so they
 // travel in the Authorization header rather than the request line.
 func (c *Client) splitAccessURL(raw string) (base *url.URL, user *url.Userinfo, err error) {
-	u, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil || u.Host == "" || !c.schemeOK(u.Scheme) || u.User == nil {
+	raw = strings.TrimSpace(raw)
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || u.User == nil {
+		return nil, nil, imports.ErrCredentialInvalid
+	}
+	if c.origin == nil {
+		if !c.schemeOK(u.Scheme) {
+			return nil, nil, imports.ErrCredentialInvalid
+		}
+	} else if !c.onOrigin(u) || u.RawQuery != "" || u.ForceQuery || strings.Contains(raw, "#") {
 		return nil, nil, imports.ErrCredentialInvalid
 	}
 	if _, ok := u.User.Password(); !ok {
@@ -248,6 +331,9 @@ func (c *Client) splitAccessURL(raw string) (base *url.URL, user *url.Userinfo, 
 	}
 	user = u.User
 	u.User = nil
+	if c.origin != nil {
+		u = c.pinned(u)
+	}
 	return u, user, nil
 }
 
