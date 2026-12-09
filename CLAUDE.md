@@ -129,7 +129,7 @@ per-launch key check and thin handlers; credential use cases stay in `user`. `au
 Econumo as an OAuth SERVER for MCP clients; `oauth` is Econumo as a CLIENT of
 Google/Apple/OIDC. `imports` (not `import`, a keyword) keeps
 each provider in a subpackage (`applewallet`, `simplefin`) registered in
-`internal/server/server.go`. Reports are hosted by `budget` (`report_*.go`).
+`internal/server/services.go`. Reports are hosted by `budget` (`report_*.go`).
 
 **Dependency rule**: features never import features. The consuming feature declares a small
 interface in its own package (typed in `model`) and `internal/server` wires an adapter

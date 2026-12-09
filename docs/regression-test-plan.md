@@ -1917,10 +1917,10 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
       the passphrase is not replaced (another device still unlocks with the old one). With
       a good token and `create-source` failing (block it in the browser's DevTools),
       pressing Connect again after unblocking connects without a new token.
-- [ ] Failed key read 📱: with `get-credential-key` failing (stop the server, or block the
-      request) Settings → SimpleFIN shows the error with a "Retry" button and no
-      passphrase fields, never the "create a passphrase" form; Retry with the server
-      back shows the usual form.
+- [ ] Failed key read 📱: in a browser profile that never loaded the key (a private window),
+      sign in with `get-credential-key` blocked in DevTools: Settings → SimpleFIN shows the
+      error with a "Retry" button and no passphrase fields, never the "create a passphrase"
+      form; Retry after unblocking shows the usual form.
 - [ ] Connected page layout 📱: the sync card has the source name and last-synced time
       over a divider, then "Sync now" and, before the first sync, "From" with a calendar
       date picker (a sheet on a phone); after it, "Syncs transactions since <date>" (3 days
@@ -2226,6 +2226,11 @@ Run the section once with SimpleFIN on; run the items marked **(SimpleFIN off)**
 - [ ] Provenance 📱: an imported Example transaction's preview shows the import line
       starting with "Example · checking · …"; the badge and "Deleted since" / "Import
       again" work as for SimpleFIN.
+- [ ] Reconnect 📱: change the Example bridge's `BRIDGE_TOKEN` and restart it. Sync now on
+      Example's page toasts "The saved Example connection is not valid. Reconnect Example
+      with a new setup token." Reconnect opens "Paste a new setup token from Example
+      Bridge…" with Cancel (back to the page); the new token reconnects, the mappings are
+      kept and Sync now works again.
 - [ ] Disconnect 📱: "Disconnect Example" asks "Disconnect Example?"; confirming removes the
       connection, its mappings, queue and history (the page shows the connect form without
       a passphrase) and keeps the imported transactions. Second Bank and SimpleFIN stay
@@ -2252,14 +2257,14 @@ Run the section once with SimpleFIN on; run the items marked **(SimpleFIN off)**
       and `/settings/bridges/example` returns to Settings. SimpleFIN looks as before except
       the forgot-passphrase sentence, the key-read Retry and the queue wording ("Account not
       mapped", "Bank amount").
-- [ ] Failed key read 📱: with `get-credential-key` failing (block it in DevTools), a
-      bridge's page shows the error with "Retry" and no passphrase fields; Retry after
-      unblocking shows the usual form.
-- [ ] Failed bridge list 📱: with `get-bridge-list` failing (block it in DevTools) while
-      online, Settings shows the error with "Retry" in the Data group instead of the bridge
-      rows (rows from an earlier visit stay listed above it); an open bridge page keeps its
-      form and what was typed, with the error row and Retry above it. Retry after unblocking
-      removes the error.
+- [ ] Failed key read 📱: in a private window, signed in with `get-credential-key` blocked in
+      DevTools, a bridge's page shows the error with "Retry" and no passphrase fields; Retry
+      after unblocking shows the usual form.
+- [ ] Failed bridge list 📱: block `get-bridge-list` in DevTools while online, then reload a
+      bridge page visited before (a bridge page always reads the list again): the page
+      still shows its form, with the error row and "Retry" above it. Back in
+      Settings the Data group shows the same error with "Retry" below the bridge rows from
+      the earlier visit (never as "no bridges"). Retry after unblocking removes the error.
 - [ ] Plain http 📱: opened over plain http from another machine, a bridge's page shows only
       "Example needs Econumo opened over https (or on localhost)…", and the Data page has no
       bridge sync rows.

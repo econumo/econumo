@@ -75,8 +75,10 @@ In Econumo's `.env`:
 ECONUMO_IMPORT_BRIDGES=Example=http://example-bridge:8192
 ```
 
-Then `docker compose up -d --build`. The bridge publishes no port: only containers on the
-project's network reach it. Its token stays in `bridge.env`, not in Econumo's `.env`.
+Then `docker compose up -d`: Compose builds the bridge's image the first time. After
+pulling a newer bridge, rebuild it with `docker compose build example-bridge`. The bridge
+publishes no port: only containers on the project's network reach it. Its token stays in
+`bridge.env`, not in Econumo's `.env`.
 
 Each user then opens Settings, Example, and pastes the token (the value of `BRIDGE_TOKEN`).
 The rest works as SimpleFIN does: a passphrase, account mapping, Sync now, Import history.
@@ -131,8 +133,8 @@ the bridge or at the bank: change the bridge's token (or the bank token it uses)
 
 A user may map accounts of two bridges, or a bridge and SimpleFIN or Apple Wallet, to the
 same Econumo account. Their rows are matched against each other like those of any two
-import sources: a row that matches a transaction already there (same amount, a few days
-apart) is adopted instead of imported again.
+import sources: a row that matches a transaction already on the account (one another
+source imported, or one entered by hand) is adopted instead of imported again.
 
 ### Desktop app
 
