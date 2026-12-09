@@ -44,8 +44,10 @@ Everything else in this document is the designer's call unless marked otherwise.
 - Several bridges work side by side, with and without SimpleFIN.
 - A bridge provider talks only to its configured address.
 - With the setting empty (the default, and the cloud) no bridge row appears and the one new
-  read answers an empty list. SimpleFIN users see two changes, both fixes to its form: the
-  extra sentence on the "forgot passphrase" choice and a retry after a failed key read.
+  read answers an empty list. SimpleFIN users see three changes, all fixes: the extra
+  sentence on the "forgot passphrase" choice, a retry after a failed key read, and queued
+  rows of a bank connection reading "Account not mapped" and "Bank amount" where they said
+  "Card" (wording written for Apple Wallet).
 
 ## Non-goals
 
@@ -311,7 +313,9 @@ credentials under that key, so losing or replacing it must never destroy anythin
     each other like any two import sources.
   - For bridge authors: the two endpoints and the JSON Econumo reads; the claim needs the
     bridge's token, which its operator owns, and accounts need the access password the
-    claim returned; one bridge instance serves one person's feed, so whoever holds its
+    claim returned; the token is at least 32 characters from `[A-Za-z0-9._~-]`, so it is
+    one URL path segment that needs no escaping (Econumo trims what the user pastes and
+    path-escapes it once); one bridge instance serves one person's feed, so whoever holds its
     token reads that feed; account ids stable, with no leading, trailing or repeated
     spaces, and unique ignoring case; transaction ids stable, with no surrounding spaces,
     and unique within an account; rows inside the requested dates; responses under 16 MiB;
@@ -366,7 +370,8 @@ fork. It is both the reference for the protocol and the template to copy.
   - No subcommands and no flags: the program only serves.
   - Two settings: `BRIDGE_TOKEN` and `PORT` (default 8192).
 - **One bridge, one feed, one operator-owned token** (Dmitry's rule). The operator sets
-  `BRIDGE_TOKEN` (at least 32 characters; the bridge refuses to start without it) next to
+  `BRIDGE_TOKEN` (at least 32 characters, all from the URL-unreserved set
+  `[A-Za-z0-9._~-]`; the bridge refuses to start otherwise) next to
   the connector's own settings, such as the bank token, and pastes the same value into
   Econumo. There are no profiles, no stored tickets and no data file. Changing
   `BRIDGE_TOKEN` cuts every connection off. A second person's bank is a second bridge
