@@ -2,6 +2,7 @@ import { formatAccessDate } from '@/lib/access'
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
+import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client'
 import { http, HttpResponse } from 'msw'
 import { createMemoryRouter, RouterProvider, useLocation } from 'react-router'
 import { server } from '@/test/msw'
@@ -15,12 +16,26 @@ import { METRICS, trackEvent } from '@/lib/metrics'
 import { loadBuckets } from '@/lib/transactionStore'
 import { useUiStore } from '@/app/uiStore'
 import type { AvailableUpdate } from '@/hooks/useAvailableUpdate'
+import { createPersistOptions } from '@/lib/queryPersist'
 import { SettingsPage } from './SettingsPage'
 
 const mockUpdate = vi.hoisted(() => ({ value: null as AvailableUpdate | null }))
 vi.mock('@/hooks/useAvailableUpdate', () => ({
   useAvailableUpdate: () => mockUpdate.value,
 }))
+
+// counts every render of the bridge list's error row, so a one-render flash is seen too
+const bridgeErrorRenders = vi.hoisted(() => ({ count: 0 }))
+vi.mock('@/features/imports/BridgeListStatus', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/features/imports/BridgeListStatus')>()
+  return {
+    ...actual,
+    BridgeListError: (props: Parameters<typeof actual.BridgeListError>[0]) => {
+      bridgeErrorRenders.count += 1
+      return actual.BridgeListError(props)
+    },
+  }
+})
 
 vi.mock('@/lib/metrics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/metrics')>()),
@@ -629,6 +644,45 @@ describe('bridges', () => {
     renderPage(false, { retryDelay: 0, seed: restore([monobank]) })
     expect(await screen.findByText('Bridges are down')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Monobank' })).toHaveAttribute('href', '/settings/bridges/monobank')
+  })
+
+  describe('on the first load, with nothing cached and online', () => {
+    let requested = 0
+    let release: () => void = () => {}
+    beforeEach(() => {
+      requested = 0
+      bridgeErrorRenders.count = 0
+      const released = new Promise<void>((r) => { release = r })
+      server.use(http.get('*/api/v1/import/get-bridge-list', async () => {
+        requested += 1
+        await released
+        return HttpResponse.json({ success: true, message: '', data: { items: [monobank] } })
+      }))
+    })
+
+    const settle = async () => {
+      await waitFor(() => expect(requested).toBe(1))
+      expect(bridgeErrorRenders.count).toBe(0)
+      release()
+      expect(await screen.findByRole('link', { name: 'Monobank' })).toBeInTheDocument()
+      expect(bridgeErrorRenders.count).toBe(0)
+    }
+
+    it('never renders the error row before or while the list loads', async () => {
+      renderPage()
+      await settle()
+    })
+
+    it('never renders the error row under the persisted cache either', async () => {
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+      const router = createMemoryRouter([{ path: '/settings', element: <SettingsPage /> }], { initialEntries: ['/settings'] })
+      render(
+        <PersistQueryClientProvider client={queryClient} persistOptions={createPersistOptions({ throttleTime: 0 })}>
+          <RouterProvider router={router} />
+        </PersistQueryClientProvider>,
+      )
+      await settle()
+    })
   })
 
   it('a restored row disappears after the server stops listing it', async () => {

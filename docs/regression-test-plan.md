@@ -1993,7 +1993,9 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
       also syncs SimpleFIN and, when anything came in, toasts "N imported, M matched, F
       failed"; a second tap within 10 minutes (or a tap within 10 minutes of a sync from the
       SimpleFIN page) only refreshes, no new run in Import history. After 10 minutes a tap
-      syncs again. The 10 minutes count per source (bridges, §5d, have their own). Locked on
+      syncs again. The 10 minutes count per source (bridges, §5d, have their own). A sync that
+      got no answer from the server (offline, a timeout) does not start the 10 minutes: the
+      next tap tries that source again. Locked on
       this device or on plain http a tap never syncs and never asks for the passphrase; with
       SimpleFIN off it never syncs SimpleFIN. The SimpleFIN page's Sync now has no limit.
 - [ ] Settings → Data: "Sync SimpleFIN" is absent without a SimpleFIN

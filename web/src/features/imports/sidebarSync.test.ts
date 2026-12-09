@@ -27,6 +27,8 @@ const monobank = { provider: 'bridge:monobank', name: 'Monobank' }
 const MIN = 60_000
 
 const httpError = (status: number) => Object.assign(new Error(`HTTP ${status}`), { isAxiosError: true, response: { status } })
+// offline, DNS, a timeout: the request never got an answer from the server
+const noAnswer = () => Object.assign(new Error('Network Error'), { isAxiosError: true })
 
 function client() {
   return new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } })
@@ -219,6 +221,45 @@ it('a stored time in the future (a clock once set forward) counts as never synce
   expect(Number(localStorage.getItem('econumo.pullSyncAt.s1'))).toBeLessThanOrEqual(Date.now())
 })
 
+it('a time in memory later than now (a clock set back while the page lived) counts as never synced', async () => {
+  notePullSync('s1', Date.now() + 24 * 60 * MIN)
+  localStorage.clear()
+  expect(lastPullSync('s1')).toBe(0)
+  expect(await syncPullSourcesIfDue(client())).not.toBeNull()
+  expect(requested()).toEqual(['s1'])
+  expect(lastPullSync('s1')).toBeLessThanOrEqual(Date.now())
+})
+
+it('a pass that started a while ago keeps the time its sync finished', async () => {
+  const startedAt = Date.now() - 5000
+  expect(await syncPullSourcesIfDue(client(), startedAt)).not.toBeNull()
+  expect(lastPullSync('s1')).toBeGreaterThan(startedAt)
+})
+
+it('a sync the server never answered is not an attempt, and the other sources still sync', async () => {
+  const now = Date.now()
+  sources([source('a'), source('b')])
+  vi.mocked(importsApi.syncImportSource).mockImplementation(async (id) => {
+    if (id === 'a') {
+      throw noAnswer()
+    }
+    return { run, accounts: [] } as never
+  })
+  expect(await syncPullSourcesIfDue(client(), now)).toEqual({ imported: 2, matched: 1, failed: 0 })
+  expect(requested()).toEqual(['a', 'b'])
+  expect(lastPullSync('a')).toBe(0)
+  expect(localStorage.getItem('econumo.pullSyncAt.a')).toBeNull()
+})
+
+it('a pass in which no request got an answer attempted nothing', async () => {
+  vi.mocked(importsApi.syncImportSource).mockRejectedValue(noAnswer())
+  expect(await syncPullSourcesIfDue(client())).toBeNull()
+  expect(lastPullSync('s1')).toBe(0)
+  vi.mocked(importsApi.syncImportSource).mockRejectedValue(new Error('not from the server'))
+  expect(await syncPullSourcesIfDue(client())).toBeNull()
+  expect(lastPullSync('s1')).toBe(0)
+})
+
 it('the old global timer key is ignored', async () => {
   const then = String(Date.now())
   localStorage.setItem('econumo.simplefinSyncAt', then)
@@ -264,7 +305,7 @@ it('with the timer storage throwing it still syncs and still rotates', async () 
   expect(throws).toBeGreaterThan(0)
 })
 
-it('a manual sync that failed counts as that source\'s attempt, a 429 does not', async () => {
+it('a manual sync that failed counts as that source\'s attempt, a 429 or no answer does not', async () => {
   const qc = client()
   const { result } = renderHook(() => useSyncImportSource(), {
     wrapper: ({ children }) => createElement(QueryClientProvider, { client: qc }, children),
@@ -275,6 +316,9 @@ it('a manual sync that failed counts as that source\'s attempt, a 429 does not',
   vi.mocked(importsApi.syncImportSource).mockRejectedValueOnce(httpError(429))
   await expect(result.current.mutateAsync({ sourceId: 'z', accessUrl: 'u', binding: 'b', startDate: '2026-01-01' })).rejects.toThrow()
   expect(lastPullSync('z')).toBe(0)
+  vi.mocked(importsApi.syncImportSource).mockRejectedValueOnce(noAnswer())
+  await expect(result.current.mutateAsync({ sourceId: 'y', accessUrl: 'u', binding: 'b', startDate: '2026-01-01' })).rejects.toThrow()
+  expect(lastPullSync('y')).toBe(0)
 })
 
 it('a bridge named SimpleFIN and SimpleFIN keep separate timers', async () => {

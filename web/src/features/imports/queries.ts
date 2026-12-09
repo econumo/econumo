@@ -26,7 +26,7 @@ import { useApplyTransactionItem } from '@/features/transactions/queries'
 import { invalidateAfterWrite, retryPolicy, type OwnErrorHandling } from '@/lib/appQueryClient'
 import { classify } from '@/lib/keptKey'
 import { invalidateAfterRecurringWrite, type Keyed } from '@/features/recurring/queries'
-import { afterFailedPullSync, afterPullSync, isRateLimited, notePullSync } from './sidebarSync'
+import { afterFailedPullSync, afterPullSync, failedSyncWasAttempt, notePullSync } from './sidebarSync'
 import { analyticsProvider } from './providers'
 import { boundedRetry } from './useBridges'
 import { resolveSuggestedPayee } from './suggestionRule'
@@ -556,7 +556,7 @@ export function useSyncImportSource() {
       importsApi.syncImportSource(sourceId, accessUrl, startDate, endDate),
     onSuccess: (result, vars) => afterPullSync(queryClient, vars.sourceId, vars.binding, result, 'settings'),
     onError: (err, vars) => {
-      if (!isRateLimited(err)) {
+      if (failedSyncWasAttempt(err)) {
         notePullSync(vars.sourceId)
       }
       afterFailedPullSync(queryClient)

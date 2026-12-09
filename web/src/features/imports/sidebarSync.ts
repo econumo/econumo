@@ -27,23 +27,29 @@ export function resetPullSyncTimers() {
   lastAttempts.clear()
 }
 
-// A time after now was written under a clock set forward: kept, it would block this source's
-// background sync until that time, and notePullSync could never write an earlier one.
-function storedPullSync(sourceId: Id): number {
+// A time after now was written under a clock set forward, in storage or in this page's memory:
+// kept, it would block this source's background sync until that time, and notePullSync could
+// never write an earlier one.
+function notAfter(at: number, now: number): number {
+  return at > now ? 0 : at
+}
+
+function storedPullSync(sourceId: Id, now: number): number {
   try {
-    const at = Number(localStorage.getItem(LAST_SYNC_PREFIX + sourceId)) || 0
-    return at > Date.now() ? 0 : at
+    return notAfter(Number(localStorage.getItem(LAST_SYNC_PREFIX + sourceId)) || 0, now)
   } catch {
     return 0
   }
 }
 
-export function lastPullSync(sourceId: Id): number {
-  return Math.max(lastAttempts.get(sourceId) ?? 0, storedPullSync(sourceId))
+// `now` is a pass's start: a sync noted while that pass ran is later than it, not in the future.
+export function lastPullSync(sourceId: Id, now = Date.now()): number {
+  const latest = Math.max(now, Date.now())
+  return Math.max(notAfter(lastAttempts.get(sourceId) ?? 0, latest), storedPullSync(sourceId, latest))
 }
 
 export function notePullSync(sourceId: Id, now = Date.now()) {
-  const at = Math.max(now, lastPullSync(sourceId))
+  const at = Math.max(now, lastPullSync(sourceId, now))
   lastAttempts.set(sourceId, at)
   try {
     localStorage.setItem(LAST_SYNC_PREFIX + sourceId, String(at))
@@ -53,8 +59,14 @@ export function notePullSync(sourceId: Id, now = Date.now()) {
 }
 
 // A 429 is the server's rate limit, not an answer about the source: it is not an attempt.
-export function isRateLimited(err: unknown): boolean {
+function isRateLimited(err: unknown): boolean {
   return axios.isAxiosError(err) && err.response?.status === 429
+}
+
+// Only a failure the server answered says anything about the source. With no answer (offline,
+// DNS, a timeout) the sync may never have reached it, and a 429 is the rate limit.
+export function failedSyncWasAttempt(err: unknown): boolean {
+  return axios.isAxiosError(err) && err.response !== undefined && !isRateLimited(err)
 }
 
 // What a sync changes, refreshed the same way whichever surface ran it. The accounts go only
@@ -107,7 +119,7 @@ export async function syncPullSourcesIfDue(queryClient: QueryClient, now = Date.
     const bridges = await queryClient.fetchQuery(bridgesQueryOptions()).catch(() => [])
     const due = sources
       .filter((s) => s.credentialCiphertext && descriptorFor(s.provider, bridges) !== null)
-      .map((source) => ({ source, last: lastPullSync(source.id) }))
+      .map((source) => ({ source, last: lastPullSync(source.id, now) }))
       .filter(({ last }) => now - last >= SIDEBAR_SYNC_INTERVAL_MS)
       .sort((a, b) => a.last - b.last)
       .map(({ source }) => source)
@@ -145,10 +157,13 @@ export async function syncPullSourcesIfDue(queryClient: QueryClient, now = Date.
         if (isRateLimited(err)) {
           break // the rest wait for the next pass, which starts with them
         }
+        afterFailedPullSync(queryClient)
+        if (!failedSyncWasAttempt(err)) {
+          continue // stays due, and first in line next pass; a timeout on one source must not hold up the rest
+        }
         attempted = true
         notePullSync(source.id, now)
         totals.failed += 1
-        afterFailedPullSync(queryClient)
       }
     }
     return attempted ? totals : null
