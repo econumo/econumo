@@ -4,8 +4,13 @@ import { UserAvatar } from '@/components/UserAvatar'
 import { moneyFormat } from '@/lib/money'
 import { useFitLevel } from '@/hooks/useFitLevel'
 import type { AccountDto } from '@/api/dto/account'
-import { accountCredit, hasLeftLine, kindLabel, leftText } from './accountCredit'
+import { accountCredit, hasLeftLine, kindLabel, leftText, wholeMoney } from './accountCredit'
 import { CreditStrip } from './CreditStrip'
+
+// the balance and the left line step down together, so whichever is longer decides
+function anyLineOverflows(el: HTMLElement) {
+  return Array.from(el.children).some((line) => line.scrollWidth > line.clientWidth + 1)
+}
 
 function TileAvatars({ account }: { account: AccountDto }) {
   const { t } = useTranslation()
@@ -26,7 +31,10 @@ export function AccountTile({ account, onOpen }: { account: AccountDto; onOpen: 
   const credit = accountCredit(account)
   const showLeft = credit !== null && hasLeftLine(credit)
   const fullLeft = showLeft ? leftText(credit, account, t) : ''
-  const [fitLevel, fitRef] = useFitLevel(2, 0, fullLeft)
+  const fullBalance = moneyFormat(account.balance, account.currency)
+  const [fitLevel, fitRef] = useFitLevel(2, 0, `${fullBalance}|${fullLeft}`, undefined, anyLineOverflows)
+  const whole = fitLevel === 1
+  const balance = (whole && wholeMoney(account.balance, account.currency)) || fullBalance
   const kind = kindLabel(account, t)
 
   return (
@@ -38,16 +46,15 @@ export function AccountTile({ account, onOpen }: { account: AccountDto; onOpen: 
       <span className="w-full truncate text-sm leading-5" title={account.name}>
         {account.name}
       </span>
-      <span className="mt-0.5 text-sm font-medium leading-5 text-muted-foreground">
-        {moneyFormat(account.balance, account.currency)}
-      </span>
-      <span
-        ref={fitRef}
-        className={`h-4 w-full min-w-0 whitespace-nowrap text-[11px] leading-4 tabular-nums ${
-          credit?.over ? 'text-muted-foreground' : 'text-muted-foreground/50'
-        }`}
-      >
-        {showLeft ? (fitLevel === 1 ? leftText(credit, account, t, true) : fullLeft) : null}
+      <span ref={fitRef} className="mt-0.5 flex w-full min-w-0 flex-col">
+        <span className="w-full min-w-0 whitespace-nowrap text-sm font-medium leading-5 text-muted-foreground">{balance}</span>
+        <span
+          className={`h-4 w-full min-w-0 whitespace-nowrap text-[11px] leading-4 tabular-nums ${
+            credit?.over ? 'text-muted-foreground' : 'text-muted-foreground/50'
+          }`}
+        >
+          {showLeft ? (whole ? leftText(credit, account, t, true) : fullLeft) : null}
+        </span>
       </span>
       <span className="mt-auto flex w-full min-w-0 items-center justify-between gap-2 pb-1">
         <span className="flex min-w-0 items-center gap-1.5">
@@ -56,7 +63,7 @@ export function AccountTile({ account, onOpen }: { account: AccountDto; onOpen: 
         </span>
         {account.sharedAccess.length > 0 ? <TileAvatars account={account} /> : null}
       </span>
-      {showLeft ? <CreditStrip credit={credit} selected={false} /> : null}
+      {showLeft ? <CreditStrip credit={credit} /> : null}
     </button>
   )
 }

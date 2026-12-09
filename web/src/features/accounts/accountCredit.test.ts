@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import i18n from '@/app/i18n'
 import type { AccountDto } from '@/api/dto/account'
 import { fixtureOwner, fixtureUsd } from '@/test/fixtures'
-import { accountCredit, hasLeftLine, headerCreditText, kindLabel, leftText, settingsParts } from './accountCredit'
+import { accountCredit, hasLeftLine, headerCreditText, kindLabel, leftText, settingsParts, wholeMoney } from './accountCredit'
 
 const t = i18n.getFixedT('en')
 
@@ -98,5 +98,13 @@ describe('kindLabel and settingsParts', () => {
     expect(settingsParts(account({ kind: 'checking', negativeLimit: '500' }), t)).toEqual(['Checking', 'overdraft 500.00 $'])
     expect(settingsParts(account({ kind: 'savings', negativeLimit: null }), t)).toEqual(['Savings'])
     expect(settingsParts(account({ kind: 'none', negativeLimit: null }), t)).toEqual([])
+  })
+})
+
+describe('wholeMoney', () => {
+  it('drops the fraction from amounts of at least 1 either way and leaves smaller ones to the exact format', () => {
+    expect(wholeMoney('-1234567.89', fixtureUsd)).toBe('-1,234,568 $')
+    expect(wholeMoney('1', fixtureUsd)).toBe('1 $')
+    expect(wholeMoney('-0.5', fixtureUsd)).toBeNull()
   })
 })

@@ -31,6 +31,7 @@ const accounts = [
   account('cardFull', 'Store', { kind: 'credit_card', balance: '-1000', negativeLimit: '1000', position: 2 }),
   account('cardOver', 'Gas card', { kind: 'credit_card', balance: '-1050', negativeLimit: '1000', position: 3 }),
   account('check', 'Bank', { kind: 'checking', balance: '2340.5', negativeLimit: '500', position: 4 }),
+  account('checkIn', 'Overdraft', { kind: 'checking', balance: '-200', negativeLimit: '500', position: 8 }),
   account('cardNoLimit', 'Debit', { kind: 'credit_card', balance: '-20', negativeLimit: null, position: 5 }),
   account('plain', 'Cash', { kind: 'none', balance: '10', position: 6 }),
   account('shared', 'Family', {
@@ -103,6 +104,13 @@ it('a checking account in the black shows its type but no left line or strip', a
   expect(button).toHaveTextContent('Checking')
   expect(button).not.toHaveTextContent(/left/)
   expect(stripFill(button)).toBeNull()
+})
+
+it('a checking account below 0 shows the overdraft left and its strip', async () => {
+  renderTree()
+  const button = await tile('Overdraft')
+  expect(button).toHaveTextContent('300.00 $ left')
+  expect(stripFill(button)).toHaveStyle({ width: '40%' })
 })
 
 it('a credit card without a limit shows its type only', async () => {

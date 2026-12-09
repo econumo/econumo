@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next'
 import type { AccountDto } from '@/api/dto/account'
+import type { CurrencyDto } from '@/api/dto/currency'
 import { abs, add, cmp, div, isNegative, isZero, normalize } from '@/lib/decimal'
 import { moneyFormat } from '@/lib/money'
 
@@ -35,12 +36,15 @@ function money(value: string, account: AccountDto): string {
   return moneyFormat(value, account.currency, { useNativePrecision: false })
 }
 
+/** the amount in whole units when it is at least 1 either way; null for smaller ones, which keep their exact digits */
+export function wholeMoney(amount: string, currency: CurrencyDto): string | null {
+  return cmp(abs(amount), 1) >= 0 ? moneyFormat(amount, { ...currency, fractionDigits: 0 }) : null
+}
+
 /** whole: amounts of at least 1 in whole units; smaller ones keep their exact digits */
 export function leftText(credit: AccountCredit, account: AccountDto, t: TFunction, whole = false): string {
   const amount = credit.over ? abs(credit.available) : credit.available
-  const text = whole && cmp(amount, 1) >= 0
-    ? moneyFormat(amount, { ...account.currency, fractionDigits: 0 })
-    : money(amount, account)
+  const text = (whole && wholeMoney(amount, account.currency)) || money(amount, account)
   return credit.over ? t('accounts.credit.over_limit', { amount: text }) : t('accounts.credit.left', { amount: text })
 }
 
