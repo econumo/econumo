@@ -26,6 +26,11 @@ shows each as its own import provider next to SimpleFIN.
   every listed bridge.
 - Having to run the bridge somewhere is accepted. In-process plugins (`.so`, WebAssembly)
   were considered and set aside.
+- Every bridge has what SimpleFIN has: its own connect flow, account mapping, sync, import
+  history and disconnect.
+- One passphrase per user covers SimpleFIN and every bridge: a user who has set it up once
+  is never asked to create another, and unlocking once on a device unlocks them all.
+- The example bridge repository is part of this work.
 - SimpleFIN and bridges run on the same code, backend and UI: one implementation, with
   SimpleFIN as one instance of it. No copied client, parser, screen or hook.
 
@@ -44,7 +49,7 @@ Everything else in this document is the designer's call unless marked otherwise.
 
 - Several connections to one bridge for one user.
 - Bridges in the onboarding Connect step.
-- The example connector repository and the reply on #579 (follow-ups, outside this repo).
+- A real bank connector. The example bridge serves made-up data.
 - Protocol fields beyond SimpleFIN's.
 - New limits on what a bridge may return (the 16 MiB body cap stays); the rules for bridge
   authors go in the guide.
@@ -194,7 +199,9 @@ Wiring registers the instances in one loop over a list of pull providers, Simple
   is reworded and no parallel bridge namespace is added. "SimpleFIN Bridge" becomes
   "{name} Bridge", which reads correctly for both ("Monobank Bridge is a third-party
   service"). The one SimpleFIN-only string is `connect.token_help` (the steps on the
-  SimpleFIN Bridge site): bridges do not show it. SimpleFIN's rendered texts stay identical.
+  SimpleFIN Bridge site, agreed as different): bridges show one new string in its place,
+  `connect.token_help_bridge`, "Copy the setup token from {name} Bridge. A token can be used
+  once." SimpleFIN's rendered texts stay identical.
 - The credential-holding page is keyed by provider so nothing carries over when moving
   between two providers. The secure-context rule and the offline behaviour are unchanged.
 - **Everything that today tests `provider === 'simplefin'`** treats every pull provider
@@ -212,6 +219,34 @@ Wiring registers the instances in one loop over a list of pull providers, Simple
   and one bank feed per user, single-use tokens, single-user bridges).
 - `docs/full.env.example`, `docs/regression-test-plan.md` (a "Imports — Bridges" section, 📱
   markers), `CLAUDE.md` (Configuration and Transaction import), Swagger.
+
+### Example bridge repository
+
+A new repository, `econumo/bridge-example` (created private; Dmitry makes it public), MIT,
+Go with the standard library only, so a connector author can lift code from the Monobank
+fork. It is both the reference for the protocol and the template to copy.
+
+- **Layout**: `bridge/` (the protocol server: claim, accounts, credentials; nothing
+  bank-specific), `connector/` (the interface an author implements: list accounts, list
+  transactions of an account in a date range), `example/` (a connector returning
+  deterministic made-up accounts and transactions for a fictional bank), `cmd/bridge`.
+- **Profiles**: the bridge's config file lists profiles, each one person's bank settings
+  (for a real connector: that person's bank token). `bridge token <profile>` prints a
+  single-use setup token bound to that profile; claiming it mints an access credential for
+  that profile only, stored hashed in the bridge's data file. `bridge revoke <profile>`
+  drops its credentials. So two Econumo users on one bridge never read each other's bank.
+- **Protocol**: `POST /claim/<token>` answers the access URL as text (403 once used or
+  unknown); `GET /accounts` with Basic auth honours `start-date`, `end-date` and
+  `balances-only`, answers 403 for a bad credential. `BRIDGE_URL` is the address Econumo
+  reaches it at and is what setup tokens and access URLs carry.
+- **Packaging**: Dockerfile, a Compose example with Econumo and
+  `ECONUMO_IMPORT_BRIDGES=Example=http://bridge:8192`, GitHub Actions running `go vet` and
+  `go test`.
+- **README**: what a bridge is, quick start, writing a connector, the protocol rules from
+  `docs/import-bridges.md`, the security notes, and the "Community bridges" list (empty).
+- **Acceptance**: the example bridge, run locally, connects to this branch's Econumo through
+  `ECONUMO_IMPORT_BRIDGES` and completes connect, mapping, sync, history and disconnect for
+  two bridges at once.
 
 ## Tests
 
