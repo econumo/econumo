@@ -1,10 +1,10 @@
 # Pending bank transactions
 
-Date: 2026-12-09. Status: design, awaiting owner approval.
+Date: 2026-12-09. Status: approved by the owner 2026-12-09.
 
 ## Why
 
-Bank sync (SimpleFIN and bridges) drops pending transactions. A user who sees a purchase in
+Bank sync drops pending transactions. A user who sees a purchase in
 their bank app and not in Econumo concludes that sync is broken. The goal is **trust that
 sync works**, not accounting of holds.
 
@@ -52,9 +52,17 @@ sync works**, not accounting of holds.
 
 ## Behaviour
 
+### Which providers
+
+Owner decision: pending rows are read **only from operator bridges** (`bridge:<id>`).
+SimpleFIN is unchanged: no `pending=1` is sent to it, and a pending row it returns is
+dropped as today. This is one setting on the provider's client (set where
+`internal/server/services.go` builds each client), so SimpleFIN can be switched on later
+without another design.
+
 ### Sync
 
-- A transaction fetch sends `pending=1`. `balances-only` requests are unchanged.
+- A transaction fetch to a bridge sends `pending=1`. `balances-only` requests are unchanged.
 - The client looks at a row's `pending` flag before it decodes the booked fields, and
   returns pending rows apart from booked rows. They never become import events, never reach
   the matcher, rules or AI, and never count in a run's imported, matched, queued, skipped
@@ -96,8 +104,8 @@ sync works**, not accounting of holds.
 ### Read
 
 - New route `GET /api/v1/import/get-pending-transaction-list`, always mounted (like
-  `get-bridge-list`), answering `items: []` when no pull provider is enabled. It returns
-  the pending rows of every active mapping (as defined above) of an enabled provider whose
+  `get-bridge-list`), answering `items: []` when no bridge is enabled. It returns
+  the pending rows of every active mapping (as defined above) of an enabled bridge whose
   Econumo account the caller can **read** (own or an accepted share, read-only included;
   the account feature's `AvailableAccountIDs`, wired in `internal/server`):
 
