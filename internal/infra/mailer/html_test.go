@@ -82,6 +82,16 @@ func TestRenderHTML_NoAppURLNoButton(t *testing.T) {
 	}
 }
 
+func TestRenderHTML_NoLinksNoLinkParagraph(t *testing.T) {
+	html, err := RenderHTML(Compose("en", "identity_linked", map[string]any{"provider": "Google"}, "Anna", "", ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(html, "<a ") || strings.Contains(html, "margin:4px 0 4px") {
+		t.Fatal("link paragraph rendered without links")
+	}
+}
+
 func TestRenderHTML_BodyWraps(t *testing.T) {
 	html, err := RenderHTML(Compose("en", "reset", nil, "Anna", "482913", testAppURL))
 	if err != nil {

@@ -3327,7 +3327,7 @@
     "data_deleted": {
       "subject": "Your Econumo account was deleted",
       "heading": "Your Econumo account was deleted",
-      "body": "Your Econumo account has been deleted.",
+      "body": "Your Econumo account has been deleted.\n\nWe hope to see you again. Here are the Econumo website and our GitHub repository:",
       "note": "This cannot be undone. No action is needed."
     }
   },

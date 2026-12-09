@@ -4898,7 +4898,11 @@ User C sees none of it.
       after ECONUMO_USER_DELETION_DAYS) for a user whose email is verified: once the command
       reports the deletion, exactly one email "Your Econumo account was deleted" reaches the
       address the row held, in the user's language (English for an empty or unknown one),
-      greeting with no name, no code, no "Open Econumo" button or link, no CC. An operator's
+      greeting with no name, no code, no "Open Econumo" button and no link to this
+      installation, no CC; below the text "We hope to see you again. Here are the Econumo
+      website and our GitHub repository:" two separate buttons,
+      "econumo.com" and "GitHub" (the console transport prints both full URLs on their own
+      lines). An operator's
       `user:change-email` after the mark sends it to the new address. Running `user:delete`
       again fails at the address lookup: it prints "error: User not found", exits 1, and no
       second notice arrives.
