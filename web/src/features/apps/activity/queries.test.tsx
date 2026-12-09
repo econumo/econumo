@@ -146,9 +146,9 @@ it('drops an answer that lands after the session changed', async () => {
   expect(trackEvent).not.toHaveBeenCalled()
 })
 
-it('does not fetch while apps are unavailable or signed out', async () => {
+it('does not fetch while the OAuth server is off or signed out', async () => {
   const { wrapper } = makeWrapper()
-  window.econumoConfig = { APPS: false, MCP_URL: `${window.location.origin}/mcp` }
+  window.econumoConfig = { APPS: false, MCP_URL: '' }
   const off = renderHook(() => useAppActivity({ surface: 'settings' }), { wrapper })
   window.econumoConfig = { APPS: true, MCP_URL: `${window.location.origin}/mcp` }
   removeToken()

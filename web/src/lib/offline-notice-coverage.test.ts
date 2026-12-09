@@ -33,7 +33,7 @@ function routedPages(): Map<string, string> {
   const pages = new Map<string, string>()
   for (const m of routes.matchAll(/element: <(\w+)/g)) {
     const file = imports.get(m[1])
-    if (file && !m[1].endsWith('Layout') && m[1] !== 'RequireAuth' && m[1] !== 'ServerOnly' && m[1] !== 'AppsOnly') {
+    if (file && !m[1].endsWith('Layout') && m[1] !== 'RequireAuth' && m[1] !== 'ServerOnly' && m[1] !== 'AppsOnly' && m[1] !== 'AppActivityOnly') {
       pages.set(m[1], file)
     }
   }

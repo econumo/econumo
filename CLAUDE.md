@@ -317,7 +317,7 @@ components with `pnpm dlx shadcn add`. Lint is oxlint, tests are vitest.
   no Settings row, its route goes home, and a stored lock is ignored.
 - **Embedded apps** (`web/src/features/apps`, spec `2026-11-29-embedded-apps-design.md`): only
   with the config `APPS` (OAuth server on AND `ECONUMO_APPS`; off, the routes go home through
-  `AppsOnly`) and in a tab at the issuer's origin (`appsAvailable()`; elsewhere nothing about
+  `AppsOnly`, except the activity page, which needs only the OAuth server) and in a tab at the issuer's origin (`appsAvailable()`; elsewhere nothing about
   apps shows). The
   `['apps']` query is persisted with logos trimmed (`trimPersistedApps`); a frame mounts only
   from a list fetched after mount (`useAppView`). `frameController.ts` binds each handshake to
@@ -451,8 +451,11 @@ the quick-start subset. Non-obvious points:
   global ones included, inert like a by-address app in the next bullet, install/preview by address
   answer `authserver.app_install_disabled`, app notifications are held (deliveries kept until
   their lifetime, not listed, no dots), and the SPA's `APPS` is false: nothing about apps
-  shows, no apps request, `/apps/*` and `/settings/apps*` go home (`AppsOnly`). MCP clients
-  without an app URL, `uninstall-app`, `revoke-connected-app` and the CLI are unaffected.
+  shows, no apps request, `/apps/*` and `/settings/apps*` go home (`AppsOnly`). The activity
+  log is not part of the switch: it records MCP clients too, so Connected apps' Activity links
+  and `/settings/apps/activity` follow the OAuth server alone (`MCP_URL`,
+  `appActivityAvailable()`, `AppActivityOnly`). MCP clients without an app URL,
+  `uninstall-app`, `revoke-connected-app` and the CLI are unaffected.
 - `ECONUMO_APPS_USER_INSTALL` (default on, matters only while `ECONUMO_APPS` is on) lets
   users install apps by address (at most 50 each, `authserver.too_many_apps`); stored inverted as
   `AppsUserInstallDisabled`, so a zero `config.Config` (tests, apiparity) has it on. Off

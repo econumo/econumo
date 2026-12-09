@@ -29,7 +29,7 @@ import { CurrenciesPage } from '@/features/currencies/CurrenciesPage'
 import { BudgetsPage } from '@/features/budgets/BudgetsPage'
 import { ConnectionsPage } from '@/features/connections/ConnectionsPage'
 import { ServerOnly } from '@/app/ServerOnly'
-import { AppsOnly } from '@/app/AppsOnly'
+import { AppActivityOnly, AppsOnly } from '@/app/AppsOnly'
 import { RecurringSettingsPage } from '@/features/recurring/RecurringSettingsPage'
 import { ImportsDataPage } from '@/features/imports/ImportsDataPage'
 import { AppleWalletHistoryPage } from '@/features/imports/AppleWalletHistoryPage'
@@ -90,11 +90,11 @@ export function createRouter() {
                 { path: '/settings/profile/connected-apps', element: <ConnectedAppsPage /> },
                 { path: '/settings/profile/linked-accounts', element: <LinkedAccountsPage /> },
                 { path: '/settings/profile/delete-data', element: <DeleteDataPage /> },
+                { element: <AppActivityOnly />, children: [{ path: '/settings/apps/activity', element: <AppActivityPage /> }] },
                 {
                   element: <AppsOnly />,
                   children: [
                     { path: '/settings/apps', element: <AppsSettingsPage /> },
-                    { path: '/settings/apps/activity', element: <AppActivityPage /> },
                     { path: '/settings/apps/:appId', element: <AppSettingsPage /> },
                   ],
                 },

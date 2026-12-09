@@ -5277,9 +5277,12 @@ the `/oauth/token` exchange. The app UI is checked in 12d.
       no "Apps" group in the sidebar, no Apps row in Settings, no Apps list on
       Settings > Profile > Notifications, no Apps section in the Inbox, and no
       `get-app-list` or `get-app-notification-list` request is made. Opening
-      `/apps/<id>`, `/settings/apps`, `/settings/apps/activity` or
-      `/settings/apps/<id>` goes to the home page. Settings > Profile > Connected
-      apps and an MCP client (12a) work as before, without "Activity" links.
+      `/apps/<id>`, `/settings/apps` or `/settings/apps/<id>` goes to the home
+      page. Settings > Profile > Connected apps and an MCP client (12a) work as
+      before, Activity links included: the activity page lists the MCP client's
+      requests, its breadcrumb and back arrow lead to Connected apps, and it has
+      no link to Settings > Apps. With `ECONUMO_URL` unset as well,
+      `/settings/apps/activity` goes to the home page.
 - [ ] With `ECONUMO_APPS` off, `get-app-list` answers an empty list;
       `approve-app` and `issue-app-code` for an official app answer "App not
       found."; `preview-app` and `install-app` by address answer "Installing apps
@@ -5470,7 +5473,9 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
 
 Same setup as 12d, with a `write` app and Claude connected as in 12a. The combined list is
 Settings > Apps > Activity (`/settings/apps/activity`); each app's settings page has an
-Activity section with the latest five entries and "See all activity".
+Activity section with the latest five entries and "See all activity". The page is the one part of
+12e that does not need `ECONUMO_APPS=true`: with it off, MCP clients' activity is still
+reached from Connected apps (see 12c).
 
 - [ ] 📱 A transaction the app adds appears as "Transaction: added" with the time and the
       app's name, newest first, under a heading for its day.

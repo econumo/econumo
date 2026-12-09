@@ -12,7 +12,7 @@ import { RouterPage } from '@/app/router-pages'
 import { useOnline } from '@/hooks/useOnline'
 import type { ConnectedAppDto } from '@/api/dto/authserver'
 import { DesktopAiConnect } from '@/features/desktop/DesktopAiConnect'
-import { appsAvailable, isDesktop, mcpUrl } from '@/lib/config'
+import { appActivityAvailable, isDesktop, mcpUrl } from '@/lib/config'
 import { copyText } from '@/lib/clipboard'
 import { formatDate } from '@/lib/datetime'
 import { parseUtcDateTime, relativeTime } from '@/features/settings/securityFormat'
@@ -219,10 +219,10 @@ function GrantDates({ createdAt, lastUsedAt }: { createdAt: string; lastUsedAt: 
   )
 }
 
-// The activity page is part of the apps feature, so with apps off (or the OAuth server off) there is nothing to link to.
+// The activity list is served by the OAuth server, so with it off there is nothing to link to.
 function ActivityLink({ clientId }: { clientId: string }) {
   const { t } = useTranslation()
-  if (!appsAvailable()) {
+  if (!appActivityAvailable()) {
     return null
   }
   return (

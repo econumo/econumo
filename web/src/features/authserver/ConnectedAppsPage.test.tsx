@@ -248,17 +248,17 @@ describe('activity links', () => {
     expect(screen.getAllByRole('link', { name: 'Activity' })).toHaveLength(3)
   })
 
-  it('lists MCP clients with Revoke but no activity link while ECONUMO_APPS is off', async () => {
+  it('keeps Revoke and the activity link of MCP clients while ECONUMO_APPS is off', async () => {
     window.econumoConfig = { APPS: false, MCP_URL: window.location.origin + '/mcp' }
     vi.mocked(getConnectedApps).mockResolvedValue(apps)
     renderPage()
     const claude = await screen.findByTestId('connected-app-g1')
     expect(within(claude).getByRole('button', { name: 'Revoke' })).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'Activity' })).toBeNull()
+    expect(within(claude).getByRole('link', { name: 'Activity' })).toHaveAttribute('href', '/settings/apps/activity?app=c1')
     expect(getAppList).not.toHaveBeenCalled()
   })
 
-  it('offers no activity link while the server has apps off', async () => {
+  it('offers no activity link in a tab at an address other than the issuer', async () => {
     window.econumoConfig = { MCP_URL: 'https://money.example.test/mcp' }
     vi.mocked(getConnectedApps).mockResolvedValue(apps)
     renderPage()

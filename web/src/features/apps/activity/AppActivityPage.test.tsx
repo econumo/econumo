@@ -175,3 +175,23 @@ it('says apps are unavailable when the server has them off', () => {
   expect(screen.getByText("Apps aren't available on this server.")).toBeInTheDocument()
   expect(list).not.toHaveBeenCalled()
 })
+
+it('with ECONUMO_APPS off lists MCP clients and links back to Connected apps, not to Settings > Apps', async () => {
+  window.econumoConfig = { APPS: false, MCP_URL: `${window.location.origin}/mcp` }
+  const CLAUDE = 'e1000000-0000-0000-0000-000000000001'
+  list.mockReset().mockResolvedValue({
+    items: [{
+      type: 'write', clientId: CLAUDE, appName: 'Claude', subject: 'transaction', verb: 'added', day: '2026-12-08',
+      at: '2026-12-08 10:05:00', outcome: 'ok', count: 1, counts: null, link: null,
+    }],
+    apps: [{ id: CLAUDE, name: 'Claude' }],
+    timezone: 'UTC',
+    nextCursor: null,
+  })
+  renderPage('/settings/apps/activity')
+  expect(await screen.findByText('Transaction: added')).toBeInTheDocument()
+  expect(screen.getAllByText('Claude').length).toBeGreaterThan(0)
+  const hrefs = screen.getAllByRole('link').map((l) => l.getAttribute('href'))
+  expect(hrefs).toContain('/settings/profile/connected-apps')
+  expect(hrefs.some((h) => h === '/settings/apps' || h?.startsWith('/apps/'))).toBe(false)
+})

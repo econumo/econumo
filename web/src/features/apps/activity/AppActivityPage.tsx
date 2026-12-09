@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Button } from '@/components/ui/button'
 import { SettingsShell } from '@/features/settings/SettingsShell'
 import { useOnline } from '@/hooks/useOnline'
-import { appsAvailable } from '@/lib/config'
+import { appActivityAvailable, isAppsEnabled } from '@/lib/config'
 import { useSessionChangedSinceMount } from '../sessionSnapshot'
 import { ActivityList } from './ActivityList'
 import { useAppActivity } from './queries'
@@ -17,16 +17,20 @@ const ALL = 'all'
 
 export function AppActivityPage(): JSX.Element {
   const { t } = useTranslation()
+  // With apps off the page is reached from Connected apps only (MCP clients).
+  const parent = isAppsEnabled()
+    ? [{ label: t('apps.settings.title'), to: RouterPage.SETTINGS_APPS }]
+    : [
+        { label: t('user.page.settings.profile.menu_item'), to: RouterPage.SETTINGS_PROFILE },
+        { label: t('authserver.apps.title'), to: RouterPage.SETTINGS_CONNECTED_APPS },
+      ]
   return (
     <SettingsShell
       title={t('apps.activity.pageTitle')}
-      backTo={RouterPage.SETTINGS_APPS}
-      crumbs={[
-        { label: t('settings.page.header_desktop'), to: RouterPage.SETTINGS },
-        { label: t('apps.settings.title'), to: RouterPage.SETTINGS_APPS },
-      ]}
+      backTo={parent[parent.length - 1].to}
+      crumbs={[{ label: t('settings.page.header_desktop'), to: RouterPage.SETTINGS }, ...parent]}
     >
-      {appsAvailable() ? <AppActivity /> : <p className="px-1 py-2 text-sm text-muted-foreground">{t('apps.page.unavailable')}</p>}
+      {appActivityAvailable() ? <AppActivity /> : <p className="px-1 py-2 text-sm text-muted-foreground">{t('apps.page.unavailable')}</p>}
     </SettingsShell>
   )
 }

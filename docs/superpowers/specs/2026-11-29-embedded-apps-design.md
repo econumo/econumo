@@ -253,7 +253,10 @@ their lifetime, nothing listed, no dots). `uninstall-app`, `revoke-connected-app
 deletion and the CLI keep working; nothing is deleted. `ECONUMO_APPS_USER_INSTALL` matters
 only while it is on. The SPA config `APPS` is the OAuth server AND this switch; with it
 false the SPA shows nothing about apps, makes no apps request, and `/apps/*` and
-`/settings/apps*` go home. Clients with no app URL (MCP) are unaffected.
+`/settings/apps*` go home. The activity log is the exception: it records every OAuth grant,
+MCP clients included, so the Connected apps Activity links and `/settings/apps/activity`
+(path kept) need only the OAuth server (`MCP_URL`); with apps off that page leads back to
+Connected apps and asks for no apps list. Clients with no app URL (MCP) are unaffected.
 
 ### Installed, initialized, uninstalled
 
