@@ -128,8 +128,16 @@ func (sqliteQuerier) DeleteQueuedImportTransactionLinksByExternalAccount(ctx con
 	return sqlitegen.New(db).DeleteQueuedImportTransactionLinksByExternalAccount(ctx, p)
 }
 
-func (sqliteQuerier) UpdateImportSource(ctx context.Context, db backend.DBTX, p updateSourceParams) error {
-	return sqlitegen.New(db).UpdateImportSource(ctx, p)
+func (sqliteQuerier) MarkImportSourceSynced(ctx context.Context, db backend.DBTX, p markSourceSyncedParams) error {
+	return sqlitegen.New(db).MarkImportSourceSynced(ctx, p)
+}
+
+func (sqliteQuerier) TouchImportSource(ctx context.Context, db backend.DBTX, p touchSourceParams) error {
+	return sqlitegen.New(db).TouchImportSource(ctx, p)
+}
+
+func (sqliteQuerier) ReconnectImportSource(ctx context.Context, db backend.DBTX, p reconnectSourceParams) error {
+	return sqlitegen.New(db).ReconnectImportSource(ctx, p)
 }
 
 func (sqliteQuerier) UpsertImportCredentialKey(ctx context.Context, db backend.DBTX, p upsertCredentialKeyParams) error {

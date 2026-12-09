@@ -24,6 +24,7 @@ type Service struct {
 	decider   Decider
 	facts     OwnerFacts
 	payees    PayeeCreator
+	userLock  UserRowLocker
 	run       func(func())
 	tx        port.TxRunner
 	clk       port.Clock
@@ -92,6 +93,9 @@ func (s *Service) SetPayeeCreator(p PayeeCreator) { s.payees = p }
 // SetDecider lets the suggestions pick an existing payee for a row (step 2),
 // which also needs the suggester's chat model; nil turns step 2 off.
 func (s *Service) SetDecider(d Decider) { s.decider = d }
+
+// SetUserRowLocker wires the user row lock; nil (tests) takes none.
+func (s *Service) SetUserRowLocker(l UserRowLocker) { s.userLock = l }
 
 // SetJobRunner replaces how background jobs start (tests run them inline).
 func (s *Service) SetJobRunner(run func(func())) { s.run = run }

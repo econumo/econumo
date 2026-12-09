@@ -187,8 +187,16 @@ func (pgsqlQuerier) DeleteQueuedImportTransactionLinksByExternalAccount(ctx cont
 	return pgsqlgen.New(db).DeleteQueuedImportTransactionLinksByExternalAccount(ctx, pgsqlgen.DeleteQueuedImportTransactionLinksByExternalAccountParams(p))
 }
 
-func (pgsqlQuerier) UpdateImportSource(ctx context.Context, db backend.DBTX, p updateSourceParams) error {
-	return pgsqlgen.New(db).UpdateImportSource(ctx, pgsqlgen.UpdateImportSourceParams(p))
+func (pgsqlQuerier) MarkImportSourceSynced(ctx context.Context, db backend.DBTX, p markSourceSyncedParams) error {
+	return pgsqlgen.New(db).MarkImportSourceSynced(ctx, pgsqlgen.MarkImportSourceSyncedParams(p))
+}
+
+func (pgsqlQuerier) TouchImportSource(ctx context.Context, db backend.DBTX, p touchSourceParams) error {
+	return pgsqlgen.New(db).TouchImportSource(ctx, pgsqlgen.TouchImportSourceParams(p))
+}
+
+func (pgsqlQuerier) ReconnectImportSource(ctx context.Context, db backend.DBTX, p reconnectSourceParams) error {
+	return pgsqlgen.New(db).ReconnectImportSource(ctx, pgsqlgen.ReconnectImportSourceParams(p))
 }
 
 func (pgsqlQuerier) UpsertImportCredentialKey(ctx context.Context, db backend.DBTX, p upsertCredentialKeyParams) error {

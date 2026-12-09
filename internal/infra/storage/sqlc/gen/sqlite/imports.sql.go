@@ -1647,6 +1647,56 @@ func (q *Queries) LockImportSuggestion(ctx context.Context, id string) (int64, e
 	return result.RowsAffected()
 }
 
+const markImportSourceSynced = `-- name: MarkImportSourceSynced :exec
+UPDATE import_sources SET last_synced_at = ?, updated_at = ? WHERE id = ?
+`
+
+type MarkImportSourceSyncedParams struct {
+	LastSyncedAt *time.Time
+	UpdatedAt    time.Time
+	ID           string
+}
+
+func (q *Queries) MarkImportSourceSynced(ctx context.Context, arg MarkImportSourceSyncedParams) error {
+	_, err := q.db.ExecContext(ctx, markImportSourceSynced, arg.LastSyncedAt, arg.UpdatedAt, arg.ID)
+	return err
+}
+
+const reconnectImportSource = `-- name: ReconnectImportSource :exec
+UPDATE import_sources SET name = ?, credential_ciphertext = ?, updated_at = ? WHERE id = ?
+`
+
+type ReconnectImportSourceParams struct {
+	Name                 string
+	CredentialCiphertext *string
+	UpdatedAt            time.Time
+	ID                   string
+}
+
+func (q *Queries) ReconnectImportSource(ctx context.Context, arg ReconnectImportSourceParams) error {
+	_, err := q.db.ExecContext(ctx, reconnectImportSource,
+		arg.Name,
+		arg.CredentialCiphertext,
+		arg.UpdatedAt,
+		arg.ID,
+	)
+	return err
+}
+
+const touchImportSource = `-- name: TouchImportSource :exec
+UPDATE import_sources SET updated_at = ? WHERE id = ?
+`
+
+type TouchImportSourceParams struct {
+	UpdatedAt time.Time
+	ID        string
+}
+
+func (q *Queries) TouchImportSource(ctx context.Context, arg TouchImportSourceParams) error {
+	_, err := q.db.ExecContext(ctx, touchImportSource, arg.UpdatedAt, arg.ID)
+	return err
+}
+
 const touchOpenImportSuggestion = `-- name: TouchOpenImportSuggestion :execrows
 UPDATE import_suggestions SET updated_at = ? WHERE id = ? AND status = 'open'
 `
@@ -1778,31 +1828,6 @@ func (q *Queries) UpdateImportRun(ctx context.Context, arg UpdateImportRunParams
 		arg.AmountsUpdatedCount,
 		arg.Errors,
 		arg.FinishedAt,
-		arg.ID,
-	)
-	return err
-}
-
-const updateImportSource = `-- name: UpdateImportSource :exec
-UPDATE import_sources SET name = ?, credential_ciphertext = ?, status = ?, last_synced_at = ?, updated_at = ? WHERE id = ?
-`
-
-type UpdateImportSourceParams struct {
-	Name                 string
-	CredentialCiphertext *string
-	Status               string
-	LastSyncedAt         *time.Time
-	UpdatedAt            time.Time
-	ID                   string
-}
-
-func (q *Queries) UpdateImportSource(ctx context.Context, arg UpdateImportSourceParams) error {
-	_, err := q.db.ExecContext(ctx, updateImportSource,
-		arg.Name,
-		arg.CredentialCiphertext,
-		arg.Status,
-		arg.LastSyncedAt,
-		arg.UpdatedAt,
 		arg.ID,
 	)
 	return err

@@ -363,3 +363,149 @@ func TestSync_TipAdoptLocksInIDOrder(t *testing.T) {
 		t.Fatalf("lock order = %v, want %v then %v", order, first, second)
 	}
 }
+
+// seedSourceTimes sets a source's last_synced_at (nil -> NULL) and updated_at.
+func seedSourceTimes(t *testing.T, h *harness, id string, synced *time.Time, updated time.Time) {
+	t.Helper()
+	if _, err := h.db.Raw.ExecContext(context.Background(), h.db.Rebind(`UPDATE import_sources SET last_synced_at = ?, updated_at = ? WHERE id = ?`), synced, updated, id); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func storedSource(t *testing.T, h *harness, id string) *model.ImportSource {
+	t.Helper()
+	src, err := h.repo.GetSource(context.Background(), vo.MustParseId(id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return src
+}
+
+// syncedBankHarness is bankHarness with the source last synced and updated
+// an hour before the service clock, so every write Sync makes is visible.
+func syncedBankHarness(t *testing.T) (*harness, *fakeProvider, time.Time) {
+	t.Helper()
+	h, p := bankHarness(t)
+	seeded := now.Add(-time.Hour)
+	seedSourceTimes(t, h, bankSource, &seeded, seeded)
+	return h, p, seeded
+}
+
+func wantSeededCredential(t *testing.T, src *model.ImportSource) {
+	t.Helper()
+	if src.Name != "Bank" || src.CredentialCiphertext == nil || *src.CredentialCiphertext != "v1:iv:ct" {
+		t.Errorf("name/ciphertext = %q/%v, want Bank/v1:iv:ct", src.Name, src.CredentialCiphertext)
+	}
+}
+
+// closingWriteRepo reconnects the source right before Sync's closing write
+// reaches the database: a sync that writes back a row it read earlier
+// reverts the new credential.
+type closingWriteRepo struct {
+	imports.Repository
+	t           *testing.T
+	fetched     bool
+	reconnected bool
+}
+
+func (r *closingWriteRepo) reconnect(ctx context.Context, id vo.Id) {
+	if r.reconnected {
+		return
+	}
+	r.reconnected = true
+	if err := r.Repository.ReconnectSource(ctx, id, "New", "v1:new", now); err != nil {
+		r.t.Fatalf("reconnect: %v", err)
+	}
+}
+
+func (r *closingWriteRepo) MarkSourceSynced(ctx context.Context, id vo.Id, at time.Time) error {
+	r.reconnect(ctx, id)
+	return r.Repository.MarkSourceSynced(ctx, id, at)
+}
+
+func (r *closingWriteRepo) TouchSource(ctx context.Context, id vo.Id, at time.Time) error {
+	r.reconnect(ctx, id)
+	return r.Repository.TouchSource(ctx, id, at)
+}
+
+func (r *closingWriteRepo) GetSource(ctx context.Context, id vo.Id) (*model.ImportSource, error) {
+	if r.fetched {
+		r.t.Errorf("Sync read the source again after the fetch")
+	}
+	return r.Repository.GetSource(ctx, id)
+}
+
+func (r *closingWriteRepo) ReconnectSource(ctx context.Context, id vo.Id, name, credentialCiphertext string, at time.Time) error {
+	r.t.Errorf("Sync wrote the source's name or ciphertext")
+	return r.Repository.ReconnectSource(ctx, id, name, credentialCiphertext, at)
+}
+
+func TestSync_ReconnectRightBeforeTheClosingWriteKeepsTheNewCredential(t *testing.T) {
+	h, p, _ := syncedBankHarness(t)
+	rec := &closingWriteRepo{Repository: h.repo, t: t}
+	h.withRepo(rec)
+	h.svc.RegisterProvider(model.ImportProviderSimpleFIN, p)
+	p.onFetch = func() { rec.fetched = true }
+	res, err := h.svc.Sync(context.Background(), vo.MustParseId(userA), syncReq())
+	if err != nil || res.Run.Status != model.ImportRunStatusCompleted {
+		t.Fatalf("sync = %+v, err %v", res, err)
+	}
+	if !rec.reconnected {
+		t.Fatal("the closing write never reached the repository")
+	}
+	src := storedSource(t, h, bankSource)
+	if src.Name != "New" || src.CredentialCiphertext == nil || *src.CredentialCiphertext != "v1:new" {
+		t.Errorf("name/ciphertext = %q/%v, want the reconnect's New/v1:new", src.Name, src.CredentialCiphertext)
+	}
+	if src.LastSyncedAt == nil || !src.LastSyncedAt.Equal(now) {
+		t.Errorf("last_synced_at = %v, want %v", src.LastSyncedAt, now)
+	}
+}
+
+func TestSync_FetchErrorTouchesTheSource(t *testing.T) {
+	h, p, seeded := syncedBankHarness(t)
+	p.err = imports.ErrProviderUnavailable
+	_, err := h.svc.Sync(context.Background(), vo.MustParseId(userA), syncReq())
+	if verr, ok := errs.AsValidation(err); !ok || verr.MsgCode != errs.CodeImportProviderUnavailable {
+		t.Fatalf("err = %v, want the provider-unavailable code", err)
+	}
+	src := storedSource(t, h, bankSource)
+	if !src.UpdatedAt.Equal(now) {
+		t.Errorf("updated_at = %v, want %v", src.UpdatedAt, now)
+	}
+	if src.LastSyncedAt == nil || !src.LastSyncedAt.Equal(seeded) {
+		t.Errorf("last_synced_at = %v, want the seeded %v", src.LastSyncedAt, seeded)
+	}
+	wantSeededCredential(t, src)
+}
+
+func TestSync_FailedRunWithNoAccountsTouchesTheSource(t *testing.T) {
+	h, p, seeded := syncedBankHarness(t)
+	p.accounts = nil
+	p.warnings = []string{"Connection to Big Bank may need attention"}
+	res, err := h.svc.Sync(context.Background(), vo.MustParseId(userA), syncReq())
+	if err != nil || res.Run.Status != model.ImportRunStatusFailed {
+		t.Fatalf("sync = %+v, err %v; want a failed run", res, err)
+	}
+	src := storedSource(t, h, bankSource)
+	if !src.UpdatedAt.Equal(now) {
+		t.Errorf("updated_at = %v, want %v", src.UpdatedAt, now)
+	}
+	if src.LastSyncedAt == nil || !src.LastSyncedAt.Equal(seeded) {
+		t.Errorf("last_synced_at = %v, want the seeded %v", src.LastSyncedAt, seeded)
+	}
+	wantSeededCredential(t, src)
+}
+
+func TestSync_CompletedRunMarksTheSourceSynced(t *testing.T) {
+	h, _, _ := syncedBankHarness(t)
+	res, err := h.svc.Sync(context.Background(), vo.MustParseId(userA), syncReq())
+	if err != nil || res.Run.Status != model.ImportRunStatusCompleted {
+		t.Fatalf("sync = %+v, err %v", res, err)
+	}
+	src := storedSource(t, h, bankSource)
+	if src.LastSyncedAt == nil || !src.LastSyncedAt.Equal(now) || !src.UpdatedAt.Equal(now) {
+		t.Errorf("last_synced_at %v, updated_at %v; want both %v", src.LastSyncedAt, src.UpdatedAt, now)
+	}
+	wantSeededCredential(t, src)
+}

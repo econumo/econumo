@@ -530,6 +530,7 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 			TokenMinLength:  cfg.ImportTokenMinLength,
 		},
 	)
+	importsSvc.SetUserRowLocker(userRepo)
 	if !cfg.AppleWalletDisabled {
 		importsSvc.EnableProvider(model.ImportProviderAppleWallet, "Apple Wallet", applewallet.Parser{})
 	}

@@ -16,6 +16,11 @@ func (s *Service) CreateSource(ctx context.Context, userID vo.Id, req model.Crea
 	}
 	var out *model.CreateImportSourceResult
 	err := s.tx.WithTx(ctx, func(ctx context.Context) error {
+		if s.userLock != nil {
+			if err := s.userLock.LockRow(ctx, userID); err != nil {
+				return err
+			}
+		}
 		src, err := s.repo.GetSourceByUserProvider(ctx, userID, req.Provider)
 		if err != nil {
 			if _, ok := errs.AsNotFound(err); !ok {
@@ -31,11 +36,11 @@ func (s *Service) CreateSource(ctx context.Context, userID vo.Id, req model.Crea
 			}
 		}
 		if req.CredentialCiphertext != "" && !model.ImportProviderIsPush(req.Provider) {
-			ct := req.CredentialCiphertext
-			src.CredentialCiphertext, src.Name, src.UpdatedAt = &ct, req.Name, s.clk.Now().UTC()
-			if err := s.repo.UpdateSource(ctx, src); err != nil {
+			ct, at := req.CredentialCiphertext, s.clk.Now().UTC()
+			if err := s.repo.ReconnectSource(ctx, src.ID, req.Name, ct, at); err != nil {
 				return err
 			}
+			src.CredentialCiphertext, src.Name, src.UpdatedAt = &ct, req.Name, at
 		}
 		item, err := s.sourceResult(ctx, src)
 		if err != nil {

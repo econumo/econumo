@@ -1660,6 +1660,56 @@ func (q *Queries) LockImportTransactionRow(ctx context.Context, id string) error
 	return err
 }
 
+const markImportSourceSynced = `-- name: MarkImportSourceSynced :exec
+UPDATE import_sources SET last_synced_at = $1, updated_at = $2 WHERE id = $3
+`
+
+type MarkImportSourceSyncedParams struct {
+	LastSyncedAt *time.Time
+	UpdatedAt    time.Time
+	ID           string
+}
+
+func (q *Queries) MarkImportSourceSynced(ctx context.Context, arg MarkImportSourceSyncedParams) error {
+	_, err := q.db.ExecContext(ctx, markImportSourceSynced, arg.LastSyncedAt, arg.UpdatedAt, arg.ID)
+	return err
+}
+
+const reconnectImportSource = `-- name: ReconnectImportSource :exec
+UPDATE import_sources SET name = $1, credential_ciphertext = $2, updated_at = $3 WHERE id = $4
+`
+
+type ReconnectImportSourceParams struct {
+	Name                 string
+	CredentialCiphertext *string
+	UpdatedAt            time.Time
+	ID                   string
+}
+
+func (q *Queries) ReconnectImportSource(ctx context.Context, arg ReconnectImportSourceParams) error {
+	_, err := q.db.ExecContext(ctx, reconnectImportSource,
+		arg.Name,
+		arg.CredentialCiphertext,
+		arg.UpdatedAt,
+		arg.ID,
+	)
+	return err
+}
+
+const touchImportSource = `-- name: TouchImportSource :exec
+UPDATE import_sources SET updated_at = $1 WHERE id = $2
+`
+
+type TouchImportSourceParams struct {
+	UpdatedAt time.Time
+	ID        string
+}
+
+func (q *Queries) TouchImportSource(ctx context.Context, arg TouchImportSourceParams) error {
+	_, err := q.db.ExecContext(ctx, touchImportSource, arg.UpdatedAt, arg.ID)
+	return err
+}
+
 const touchOpenImportSuggestion = `-- name: TouchOpenImportSuggestion :execrows
 UPDATE import_suggestions SET updated_at = $1 WHERE id = $2 AND status = 'open'
 `
@@ -1791,31 +1841,6 @@ func (q *Queries) UpdateImportRun(ctx context.Context, arg UpdateImportRunParams
 		arg.AmountsUpdatedCount,
 		arg.Errors,
 		arg.FinishedAt,
-		arg.ID,
-	)
-	return err
-}
-
-const updateImportSource = `-- name: UpdateImportSource :exec
-UPDATE import_sources SET name = $1, credential_ciphertext = $2, status = $3, last_synced_at = $4, updated_at = $5 WHERE id = $6
-`
-
-type UpdateImportSourceParams struct {
-	Name                 string
-	CredentialCiphertext *string
-	Status               string
-	LastSyncedAt         *time.Time
-	UpdatedAt            time.Time
-	ID                   string
-}
-
-func (q *Queries) UpdateImportSource(ctx context.Context, arg UpdateImportSourceParams) error {
-	_, err := q.db.ExecContext(ctx, updateImportSource,
-		arg.Name,
-		arg.CredentialCiphertext,
-		arg.Status,
-		arg.LastSyncedAt,
-		arg.UpdatedAt,
 		arg.ID,
 	)
 	return err

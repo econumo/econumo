@@ -177,9 +177,14 @@ LIMIT sqlc.arg('limit')::bigint OFFSET sqlc.arg('offset')::bigint
 DELETE FROM import_transaction_links WHERE source_id = sqlc.arg(source_id) AND lower(external_account_id) = lower(sqlc.arg(external_account_id)) AND status = 'queued'
 ;
 
--- name: UpdateImportSource :exec
-UPDATE import_sources SET name = $1, credential_ciphertext = $2, status = $3, last_synced_at = $4, updated_at = $5 WHERE id = $6
-;
+-- name: MarkImportSourceSynced :exec
+UPDATE import_sources SET last_synced_at = $1, updated_at = $2 WHERE id = $3;
+
+-- name: TouchImportSource :exec
+UPDATE import_sources SET updated_at = $1 WHERE id = $2;
+
+-- name: ReconnectImportSource :exec
+UPDATE import_sources SET name = $1, credential_ciphertext = $2, updated_at = $3 WHERE id = $4;
 
 -- name: UpsertImportCredentialKey :exec
 INSERT INTO import_credential_keys (user_id, wrapped_data_key, kdf, created_at, updated_at)

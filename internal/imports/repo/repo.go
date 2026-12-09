@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"time"
 
 	"github.com/econumo/econumo/internal/imports"
 	"github.com/econumo/econumo/internal/infra/storage/backend"
@@ -35,7 +36,9 @@ type (
 	eventsBySourceStatusPs    = sqlitegen.ListImportEventsBySourceStatusParams
 	updateLinkParams          = sqlitegen.UpdateImportTransactionLinkParams
 	purgeQueuedLinksParams    = sqlitegen.DeleteQueuedImportTransactionLinksByExternalAccountParams
-	updateSourceParams        = sqlitegen.UpdateImportSourceParams
+	markSourceSyncedParams    = sqlitegen.MarkImportSourceSyncedParams
+	touchSourceParams         = sqlitegen.TouchImportSourceParams
+	reconnectSourceParams     = sqlitegen.ReconnectImportSourceParams
 	credentialKeyRow          = sqlitegen.ImportCredentialKey
 	upsertCredentialKeyParams = sqlitegen.UpsertImportCredentialKeyParams
 	runsByUserParams          = sqlitegen.ListImportRunsByUserParams
@@ -93,7 +96,9 @@ type querier interface {
 	ListImportTransactionLinksBySourcePage(ctx context.Context, db backend.DBTX, p linksPageParams) ([]linkRow, error)
 	DeleteQueuedImportTransactionLinksByExternalAccount(ctx context.Context, db backend.DBTX, p purgeQueuedLinksParams) error
 
-	UpdateImportSource(ctx context.Context, db backend.DBTX, p updateSourceParams) error
+	MarkImportSourceSynced(ctx context.Context, db backend.DBTX, p markSourceSyncedParams) error
+	TouchImportSource(ctx context.Context, db backend.DBTX, p touchSourceParams) error
+	ReconnectImportSource(ctx context.Context, db backend.DBTX, p reconnectSourceParams) error
 	UpsertImportCredentialKey(ctx context.Context, db backend.DBTX, p upsertCredentialKeyParams) error
 	GetImportCredentialKey(ctx context.Context, db backend.DBTX, userID string) (credentialKeyRow, error)
 	DeleteImportCredentialKey(ctx context.Context, db backend.DBTX, userID string) error
@@ -673,10 +678,17 @@ func (r *Repo) DeleteQueuedLinksByExternalAccount(ctx context.Context, sourceID 
 	return r.q.DeleteQueuedImportTransactionLinksByExternalAccount(ctx, r.db(ctx), purgeQueuedLinksParams{SourceID: sourceID.String(), ExternalAccountID: externalAccountID})
 }
 
-func (r *Repo) UpdateSource(ctx context.Context, s *model.ImportSource) error {
-	return r.q.UpdateImportSource(ctx, r.db(ctx), updateSourceParams{
-		Name: s.Name, CredentialCiphertext: s.CredentialCiphertext, Status: s.Status,
-		LastSyncedAt: s.LastSyncedAt, UpdatedAt: s.UpdatedAt, ID: s.ID.String(),
+func (r *Repo) MarkSourceSynced(ctx context.Context, id vo.Id, at time.Time) error {
+	return r.q.MarkImportSourceSynced(ctx, r.db(ctx), markSourceSyncedParams{LastSyncedAt: &at, UpdatedAt: at, ID: id.String()})
+}
+
+func (r *Repo) TouchSource(ctx context.Context, id vo.Id, at time.Time) error {
+	return r.q.TouchImportSource(ctx, r.db(ctx), touchSourceParams{UpdatedAt: at, ID: id.String()})
+}
+
+func (r *Repo) ReconnectSource(ctx context.Context, id vo.Id, name, credentialCiphertext string, at time.Time) error {
+	return r.q.ReconnectImportSource(ctx, r.db(ctx), reconnectSourceParams{
+		Name: name, CredentialCiphertext: &credentialCiphertext, UpdatedAt: at, ID: id.String(),
 	})
 }
 

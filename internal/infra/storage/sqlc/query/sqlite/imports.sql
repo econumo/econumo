@@ -149,8 +149,14 @@ LIMIT ? OFFSET ?;
 -- name: DeleteQueuedImportTransactionLinksByExternalAccount :exec
 DELETE FROM import_transaction_links WHERE source_id = sqlc.arg(source_id) AND lower(external_account_id) = lower(sqlc.arg(external_account_id)) AND status = 'queued';
 
--- name: UpdateImportSource :exec
-UPDATE import_sources SET name = ?, credential_ciphertext = ?, status = ?, last_synced_at = ?, updated_at = ? WHERE id = ?;
+-- name: MarkImportSourceSynced :exec
+UPDATE import_sources SET last_synced_at = ?, updated_at = ? WHERE id = ?;
+
+-- name: TouchImportSource :exec
+UPDATE import_sources SET updated_at = ? WHERE id = ?;
+
+-- name: ReconnectImportSource :exec
+UPDATE import_sources SET name = ?, credential_ciphertext = ?, updated_at = ? WHERE id = ?;
 
 -- name: UpsertImportCredentialKey :exec
 INSERT INTO import_credential_keys (user_id, wrapped_data_key, kdf, created_at, updated_at)

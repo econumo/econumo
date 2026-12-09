@@ -797,6 +797,7 @@ type Querier interface {
 	// SQLite has no row lock modes: the same no-op UPDATE as LockUserRow.
 	LockUserRowForWipe(ctx context.Context, id string) error
 	MakeOAuthClientGlobal(ctx context.Context, id string) (int64, error)
+	MarkImportSourceSynced(ctx context.Context, arg MarkImportSourceSyncedParams) error
 	MarkOAuthClientUsed(ctx context.Context, arg MarkOAuthClientUsedParams) error
 	MarkUserForDeletion(ctx context.Context, arg MarkUserForDeletionParams) (int64, error)
 	MoveCurrency(ctx context.Context, arg MoveCurrencyParams) error
@@ -833,6 +834,7 @@ type Querier interface {
 	// collides on the (transaction_id, label_id) primary key. The source rows
 	// themselves cascade away when the label is deleted.
 	ReassignTransactionLabels(ctx context.Context, arg ReassignTransactionLabelsParams) error
+	ReconnectImportSource(ctx context.Context, arg ReconnectImportSourceParams) error
 	// A posted recurring template becomes a transaction: the row keeps its state
 	// and deliveries and only changes identity.
 	RekeyNotification(ctx context.Context, arg RekeyNotificationParams) (int64, error)
@@ -898,6 +900,7 @@ type Querier interface {
 	// reclaim has revoked: a request that read the row before the revoke must not
 	// be able to write a stale NULL back.
 	TouchAccessToken(ctx context.Context, arg TouchAccessTokenParams) (int64, error)
+	TouchImportSource(ctx context.Context, arg TouchImportSourceParams) error
 	TouchOpenImportSuggestion(ctx context.Context, arg TouchOpenImportSuggestionParams) (int64, error)
 	// Blind and monotonic: the stamp only moves forward, and at most once a day.
 	TouchUserLastActive(ctx context.Context, arg TouchUserLastActiveParams) error
@@ -916,7 +919,6 @@ type Querier interface {
 	UpdateImportEventStatus(ctx context.Context, arg UpdateImportEventStatusParams) error
 	UpdateImportRule(ctx context.Context, arg UpdateImportRuleParams) error
 	UpdateImportRun(ctx context.Context, arg UpdateImportRunParams) error
-	UpdateImportSource(ctx context.Context, arg UpdateImportSourceParams) error
 	UpdateImportTransactionLink(ctx context.Context, arg UpdateImportTransactionLinkParams) error
 	UpdateNotification(ctx context.Context, arg UpdateNotificationParams) (int64, error)
 	// A compare-and-set on the mutable fields: a row whose data or display name

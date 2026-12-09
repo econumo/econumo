@@ -60,6 +60,9 @@ func (s *Service) Sync(ctx context.Context, userID vo.Id, req model.SyncImportSo
 		if err := s.finishRun(fin, run); err != nil {
 			reqctx.AddLogAttr(ctx, "finish_run_error", true)
 		}
+		if err := s.repo.TouchSource(fin, src.ID, s.clk.Now().UTC()); err != nil {
+			reqctx.AddLogAttr(ctx, "touch_source_error", true)
+		}
 		return nil, mapProviderErr(ferr, s.providerName(src.Provider))
 	}
 	for _, w := range fetched.Warnings {
@@ -93,20 +96,16 @@ func (s *Service) Sync(ctx context.Context, userID vo.Id, req model.SyncImportSo
 		return nil, err
 	}
 	s.startSuggestJob(created)
-	if run.Status != model.ImportRunStatusFailed {
-		// Re-read the source: the fetch may have run for seconds, and writing
-		// back the row loaded before it would revert a concurrent reconnect
-		// (create-source overwriting the ciphertext/name in the meantime).
-		fresh, err := s.repo.GetSource(fin, src.ID)
-		if err != nil {
-			return nil, err
-		}
-		synced := s.clk.Now().UTC()
-		fresh.LastSyncedAt, fresh.UpdatedAt = &synced, synced
-		if err := s.repo.UpdateSource(fin, fresh); err != nil {
-			return nil, err
-		}
-		src = fresh
+	// One narrow statement, never the row read before the fetch: a reconnect
+	// during the fetch owns the name and the credential.
+	closed := s.clk.Now().UTC()
+	if run.Status == model.ImportRunStatusFailed {
+		err = s.repo.TouchSource(fin, src.ID, closed)
+	} else {
+		err = s.repo.MarkSourceSynced(fin, src.ID, closed)
+	}
+	if err != nil {
+		return nil, err
 	}
 	accounts, err := s.externalAccountResults(ctx, src, fetched.Accounts)
 	if err != nil {

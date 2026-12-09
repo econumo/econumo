@@ -2,6 +2,8 @@ package imports_test
 
 import (
 	"context"
+	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -219,4 +221,96 @@ func TestProviderRegistry_EnabledWithoutClientIsRefusedOnPull(t *testing.T) {
 	sf := h.f.ImportSource(fixture.ImportSource{UserID: userA, Provider: model.ImportProviderSimpleFIN, Name: "Bank"})
 	_, err := h.svc.ListExternalAccounts(context.Background(), vo.MustParseId(userA), model.ListExternalAccountsRequest{SourceId: sf, AccessUrl: "https://user:pass@bridge.example.test/simplefin"})
 	wantProviderUnsupported(t, "ListExternalAccounts", err)
+}
+
+type createSourceCall struct {
+	op   string
+	inTx bool
+	q    any
+}
+
+// createSourceRecorder logs the user row lock and the source reads and
+// inserts in the order CreateSource makes them, with the transaction each
+// ran in.
+type createSourceRecorder struct {
+	imports.Repository
+	h       *harness
+	calls   []createSourceCall
+	lockErr error
+}
+
+func (r *createSourceRecorder) record(ctx context.Context, op string) {
+	r.calls = append(r.calls, createSourceCall{op: op, inTx: r.h.db.TX.InTx(ctx), q: r.h.db.TX.Querier(ctx)})
+}
+
+func (r *createSourceRecorder) LockRow(ctx context.Context, userID vo.Id) error {
+	r.record(ctx, "lock:"+userID.String())
+	return r.lockErr
+}
+
+func (r *createSourceRecorder) GetSourceByUserProvider(ctx context.Context, userID vo.Id, provider string) (*model.ImportSource, error) {
+	r.record(ctx, "get")
+	return r.Repository.GetSourceByUserProvider(ctx, userID, provider)
+}
+
+func (r *createSourceRecorder) InsertSource(ctx context.Context, s *model.ImportSource) error {
+	r.record(ctx, "insert")
+	return r.Repository.InsertSource(ctx, s)
+}
+
+func TestCreateSource_LocksTheUserRowBeforeReading(t *testing.T) {
+	h := setup(t)
+	rec := &createSourceRecorder{Repository: h.repo, h: h}
+	h.withRepo(rec)
+	h.svc.SetUserRowLocker(rec)
+	ctx := context.Background()
+	req := model.CreateImportSourceRequest{Provider: model.ImportProviderSimpleFIN, Name: "Bank", CredentialCiphertext: "v1:x"}
+
+	if _, err := h.svc.CreateSource(ctx, vo.MustParseId(userB), req); err != nil {
+		t.Fatal(err)
+	}
+	var ops []string
+	for _, c := range rec.calls {
+		ops = append(ops, c.op)
+		if !c.inTx {
+			t.Errorf("%s ran outside a transaction", c.op)
+		}
+		if c.q != rec.calls[0].q {
+			t.Errorf("%s ran in another transaction than the lock", c.op)
+		}
+	}
+	if want := []string{"lock:" + userB, "get", "insert"}; !slices.Equal(ops, want) {
+		t.Fatalf("calls = %v, want %v", ops, want)
+	}
+
+	rec.calls, rec.lockErr = nil, errors.New("lock refused")
+	if _, err := h.svc.CreateSource(ctx, vo.MustParseId(userA), req); !errors.Is(err, rec.lockErr) {
+		t.Fatalf("err = %v, want the lock error", err)
+	}
+	if len(rec.calls) != 1 || rec.calls[0].op != "lock:"+userA {
+		t.Errorf("calls after a refused lock = %+v, want the lock alone", rec.calls)
+	}
+	if _, err := h.repo.GetSourceByUserProvider(ctx, vo.MustParseId(userA), model.ImportProviderSimpleFIN); err == nil {
+		t.Error("a refused lock must insert nothing")
+	}
+}
+
+func TestCreateSource_ReconnectKeepsLastSyncedAt(t *testing.T) {
+	h := setup(t)
+	id := h.f.ImportSource(fixture.ImportSource{UserID: userA, Provider: model.ImportProviderSimpleFIN, Name: "Old", CredentialCiphertext: "v1:old"})
+	seeded := now.Add(-time.Hour)
+	seedSourceTimes(t, h, id, &seeded, seeded)
+
+	res, err := h.svc.CreateSource(context.Background(), vo.MustParseId(userA), model.CreateImportSourceRequest{
+		Provider: model.ImportProviderSimpleFIN, Name: "New", CredentialCiphertext: "v1:new"})
+	if err != nil || res.Item.Id != id || res.Item.Name != "New" {
+		t.Fatalf("reconnect = %+v, err %v; want source %s named New", res, err, id)
+	}
+	src := storedSource(t, h, id)
+	if src.Name != "New" || src.CredentialCiphertext == nil || *src.CredentialCiphertext != "v1:new" || !src.UpdatedAt.Equal(now) {
+		t.Errorf("stored = %+v, want New/v1:new updated at %v", src, now)
+	}
+	if src.LastSyncedAt == nil || !src.LastSyncedAt.Equal(seeded) {
+		t.Errorf("last_synced_at = %v, want the seeded %v", src.LastSyncedAt, seeded)
+	}
 }
