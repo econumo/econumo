@@ -10,6 +10,10 @@ import * as metrics from '@/lib/metrics'
 import { AccountsStep, AccountsStepBody, type ExistingAccount } from './AccountsStep'
 import { emptyDraft, loadDraft, saveDraft, type AccountRow } from './draft'
 import { stepRoutes, userWith } from './onboardingRoutes.test-utils'
+import { queryKeys } from '@/app/queryKeys'
+import type { CurrentUserDto } from '@/api/dto/user'
+import { beginUserWrite, writeUser } from '@/features/user/userCache'
+import { EN_US_RECIPE, recipeJson } from '@/lib/numberFormat/recipe'
 
 function renderStep(props: Partial<React.ComponentProps<typeof AccountsStep>> = {}, handlers: Parameters<typeof coreHandlers>[0] = {}) {
   server.use(...coreHandlers(handlers))
@@ -21,7 +25,7 @@ function renderStep(props: Partial<React.ComponentProps<typeof AccountsStep>> = 
       <AccountsStep existing={[]} onContinue={onContinue} onSkip={onSkip} pending={false} {...props} />
     </QueryClientProvider>,
   )
-  return { onContinue, onSkip }
+  return { onContinue, onSkip, queryClient }
 }
 
 const nameInputs = () => screen.getAllByLabelText('Account name')
@@ -63,6 +67,22 @@ it('starts a user with no accounts on a prefilled Cash row: cash icon, blank bal
   expect(onContinue.mock.calls[0][0][0]).not.toHaveProperty('savings')
   expect(onContinue.mock.calls[0][0]).toEqual([expect.objectContaining({ name: 'Cash', balance: '0', currencyId: 'cur-usd', icon: 'payments' })])
   expect(onContinue.mock.calls[0][2]).toBe('cur-usd')
+})
+
+it('a number format capture landing while a row is typed keeps the typed values', async () => {
+  const user = userEvent.setup()
+  const { queryClient } = renderStep()
+  await ready()
+  await user.clear(nameInputs()[0])
+  await user.type(nameInputs()[0], 'Wallet')
+  await user.type(balanceInputs()[0], '12')
+  const cached = queryClient.getQueryData<CurrentUserDto>(queryKeys.user)!
+  await act(async () => {
+    writeUser(queryClient, { ...cached, options: [...cached.options, { name: 'number_format', value: recipeJson(EN_US_RECIPE) }] }, { format: beginUserWrite() })
+    await new Promise((r) => setTimeout(r, 20))
+  })
+  expect(nameInputs()[0]).toHaveValue('Wallet')
+  expect(balanceInputs()[0]).toHaveValue('12')
 })
 
 describe('in the UI language', () => {

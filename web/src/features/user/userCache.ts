@@ -43,24 +43,25 @@ function withFormatOf(user: CurrentUserDto, from: CurrentUserDto): CurrentUserDt
   return { ...user, options: kept ? [...options, kept] : options }
 }
 
-function merged(current: CurrentUserDto | undefined, user: CurrentUserDto, source: UserWriteSource, fetchStartedAt?: number): CurrentUserDto {
-  const sameUser = current?.id === user.id
-  // a format answer for another user than the cached one (a sign-out in between) is dropped
-  if (typeof source === 'object' && current && !sameUser) return current
-  enterSession(user.id)
+function merged(current: CurrentUserDto | undefined, user: CurrentUserDto, source: UserWriteSource, fetchStartedAt?: number): CurrentUserDto | undefined {
   if (typeof source === 'object') {
-    if (source.format <= lastFormatSeq) return current ?? user
+    // merged into the cached user only; with none, or another one (a sign-out in between), dropped
+    if (!current || current.id !== user.id) return current
+    enterSession(user.id)
+    if (source.format <= lastFormatSeq) return current
     lastFormatSeq = source.format
     formatAppliedAt = ++tick
-    return current ? withFormatOf(current, user) : user
+    return withFormatOf(current, user)
   }
-  if (!current || !sameUser) return user
+  enterSession(user.id)
+  if (!current || current.id !== user.id) return user
   if (source === 'mutation') return withFormatOf(user, current)
   return fetchStartedAt !== undefined && formatAppliedAt > fetchStartedAt ? withFormatOf(user, current) : user
 }
 
 export function writeUser(queryClient: QueryClient, user: CurrentUserDto, source: UserWriteSource): void {
-  queryClient.setQueryData(queryKeys.user, merged(queryClient.getQueryData<CurrentUserDto>(queryKeys.user), user, source))
+  const next = merged(queryClient.getQueryData<CurrentUserDto>(queryKeys.user), user, source)
+  if (next) queryClient.setQueryData(queryKeys.user, next)
 }
 
 // The one queryFn of the user query: TanStack stores what it returns, so the fetch rule is
@@ -68,5 +69,5 @@ export function writeUser(queryClient: QueryClient, user: CurrentUserDto, source
 export async function fetchUser(queryClient: QueryClient): Promise<CurrentUserDto> {
   const startedAt = beginUserWrite()
   const user = await getUserData()
-  return merged(queryClient.getQueryData<CurrentUserDto>(queryKeys.user), user, 'fetch', startedAt)
+  return merged(queryClient.getQueryData<CurrentUserDto>(queryKeys.user), user, 'fetch', startedAt) ?? user
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { useOnline } from '@/hooks/useOnline'
@@ -37,16 +37,14 @@ export function BudgetDialog({ open, onClose, onSubmit }: BudgetDialogProps) {
   const [periodStartDay, setPeriodStartDay] = useState(1)
   const { errors, setErrors, clear: clearError, reset: resetErrors } = useFormErrors<{ name?: string; currency?: string; accounts?: string }>()
 
-  // Read at open only: a later user write (the number format capture, say) must not re-seed the
-  // form; a user that arrives after the dialog opened only fills a still-empty currency.
+  // The seed below leaves the user's default currency to the effect after it, which only fills an
+  // empty one: a later user write (the number format capture, say) must not re-seed the form.
   const defaultCurrencyId = userCurrencyId(user)
-  const defaultCurrencyRef = useRef(defaultCurrencyId)
-  defaultCurrencyRef.current = defaultCurrencyId
 
   useEffect(() => {
     if (open) {
       setName('')
-      setCurrencyId(defaultCurrencyRef.current)
+      setCurrencyId(null)
       setSelected(new Set())
       setSavings(new Set())
       setPeriodStartDay(1)

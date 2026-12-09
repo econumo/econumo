@@ -143,6 +143,29 @@ describe('capture', () => {
     expect(srv.posts).toHaveLength(1)
   })
 
+  it('a remount while the capture is in flight does not send again', async () => {
+    const srv = formatServer({ hold: () => true })
+    const { wrapper } = makeWrapper(userWith(null))
+    const first = renderHook(() => useCaptureNumberFormat(), { wrapper })
+    await waitFor(() => expect(srv.posts).toHaveLength(1))
+    first.unmount()
+    renderHook(() => useCaptureNumberFormat(), { wrapper })
+    await new Promise((r) => setTimeout(r, 30))
+    expect(srv.posts).toHaveLength(1)
+  })
+
+  it('a remount after a failed capture does not send again', async () => {
+    const srv = formatServer({ fail: () => true })
+    const { wrapper } = makeWrapper(userWith(null))
+    const first = renderHook(() => useCaptureNumberFormat(), { wrapper })
+    await waitFor(() => expect(srv.posts).toHaveLength(1))
+    await new Promise((r) => setTimeout(r, 30))
+    first.unmount()
+    renderHook(() => useCaptureNumberFormat(), { wrapper })
+    await new Promise((r) => setTimeout(r, 30))
+    expect(srv.posts).toHaveLength(1)
+  })
+
   it('an online failure is retried exactly once on the next online event, and succeeds', async () => {
     const srv = formatServer({ fail: (_b, n) => n === 0 })
     const { queryClient, wrapper } = makeWrapper(userWith(null))
@@ -227,6 +250,18 @@ describe('cache rule', () => {
     srv.held[0]()
     await waitFor(() => expect(formatOf(queryClient)).toBe(recipeJson(EN_US_RECIPE)))
     expect(queryClient.getQueryData<CurrentUserDto>(queryKeys.user)!.name).toBe('Grace')
+  })
+
+  it('a format answer landing after a sign-out cleared the cache writes nothing', async () => {
+    const srv = formatServer({ hold: () => true })
+    const { queryClient, wrapper } = makeWrapper(userWith(null))
+    const { result } = renderHook(() => useUpdateNumberFormat(), { wrapper })
+    const saved = result.current.mutateAsync(DE)
+    await waitFor(() => expect(srv.held).toHaveLength(1))
+    queryClient.removeQueries({ queryKey: queryKeys.user })
+    srv.held[0]()
+    await act(() => saved)
+    expect(queryClient.getQueryData(queryKeys.user)).toBeUndefined()
   })
 
   it('fires NUMBER_FORMAT_CHANGE once after a manual save', async () => {

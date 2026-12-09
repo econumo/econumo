@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -61,17 +61,15 @@ export function EnvelopeDialog({ open, envelope, budgetCurrencyId, side, serverE
   const [iconPicked, setIconPicked] = useState(false)
   useApplyIconSuggestion({ kind: 'envelope', name, enabled: open && isNew && !iconPicked && takenIcons !== null, exclude: takenIcons ?? undefined }, icon, setIcon, 'dialog')
 
-  // Read at open only: a later user write (the number format capture, say) must not re-seed the
-  // form; a user that arrives after the dialog opened only fills a still-empty currency.
+  // The seed below leaves the user's default currency to the effect after it, which only fills an
+  // empty one: a later user write (the number format capture, say) must not re-seed the form.
   const defaultCurrencyId = userCurrencyId(user)
-  const defaultCurrencyRef = useRef(defaultCurrencyId)
-  defaultCurrencyRef.current = defaultCurrencyId
 
   useEffect(() => {
     if (open) {
       setName(envelope?.name ?? '')
       setIcon(envelope?.icon || defaultEnvelopeIcon)
-      setCurrencyId(envelope?.currencyId ?? budgetCurrencyId ?? defaultCurrencyRef.current)
+      setCurrencyId(envelope?.currencyId ?? budgetCurrencyId ?? null)
       setSelected(new Set(envelope?.children.map((c) => c.id) ?? []))
       setIsArchived(envelope?.isArchived ?? 0)
       setError(null)
