@@ -76,7 +76,9 @@ func TestCreateSource_SecondConnectWaitsForTheFirst(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = blocker.Rollback() }()
-	if _, err := blocker.ExecContext(ctx, `SELECT id FROM users WHERE id = $1 FOR UPDATE`, owner); err != nil {
+	// LockRow's mode: FOR UPDATE would also block the source insert's foreign-key
+	// check, so a connect without the row lock would wait too.
+	if _, err := blocker.ExecContext(ctx, `SELECT id FROM users WHERE id = $1 FOR NO KEY UPDATE`, owner); err != nil {
 		t.Fatalf("hold the user row: %v", err)
 	}
 

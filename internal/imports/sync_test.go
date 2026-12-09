@@ -484,6 +484,31 @@ func TestSync_FetchErrorTouchesTheSource(t *testing.T) {
 	wantSeededCredential(t, src)
 }
 
+type failingTouchRepo struct {
+	imports.Repository
+	touched int
+}
+
+func (r *failingTouchRepo) TouchSource(context.Context, vo.Id, time.Time) error {
+	r.touched++
+	return errors.New("touch failed")
+}
+
+func TestSync_FetchErrorKeepsTheProviderErrorWhenTheTouchFails(t *testing.T) {
+	h, p, _ := syncedBankHarness(t)
+	rec := &failingTouchRepo{Repository: h.repo}
+	h.withRepo(rec)
+	h.svc.RegisterProvider(model.ImportProviderSimpleFIN, p)
+	p.err = imports.ErrProviderUnavailable
+	_, err := h.svc.Sync(context.Background(), vo.MustParseId(userA), syncReq())
+	if verr, ok := errs.AsValidation(err); !ok || verr.MsgCode != errs.CodeImportProviderUnavailable {
+		t.Fatalf("err = %v, want the provider-unavailable code", err)
+	}
+	if rec.touched != 1 {
+		t.Fatalf("TouchSource calls = %d, want 1", rec.touched)
+	}
+}
+
 func TestSync_FailedRunWithNoAccountsTouchesTheSource(t *testing.T) {
 	h, p, seeded := syncedBankHarness(t)
 	p.accounts = nil
