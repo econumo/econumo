@@ -70,11 +70,6 @@ export function fitMoney(money: MoneyFormatter, amount: string, currency: Curren
   return shortMoney(money, amount, currency, fit) ?? exactMoney(money, amount, currency, 'native')
 }
 
-export function leftText(money: MoneyFormatter, credit: AccountCredit, account: AccountDto, t: TFunction, fit: AmountFit = 'full'): string {
-  const text = fitMoney(money, credit.over ? abs(credit.available) : credit.available, account.currency, fit)
-  return credit.over ? t('accounts.credit.over_limit', { amount: text }) : t('accounts.credit.left', { amount: text })
-}
-
 /** the limit as Settings words it, without the symbol: short when that loses nothing ("13K"), a
  *  whole one without its zero decimals, one with cents in full; narrower fits may round */
 function limitAmount(money: MoneyFormatter, limit: string, currency: CurrencyDto, fit: AmountFit, precision: Precision): string {

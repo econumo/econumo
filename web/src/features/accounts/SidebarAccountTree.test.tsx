@@ -146,25 +146,32 @@ describe('desktop sidebar row', () => {
   const row = (name: string) => screen.findByRole('button', { name: new RegExp(`^${name}`) })
   const leftSpan = (button: HTMLElement, text: string) => within(button).getByText(new RegExp(text)).closest('span.tabular-nums') as HTMLElement
 
-  it('a card row shows the credit left after the balance in a faint grey', async () => {
+  it('a card row names its limit after the balance in a faint grey, as the tile does', async () => {
     renderTree()
     const button = await row('Visa')
-    expect(button).toHaveTextContent('$700.00 left')
+    expect(button).toHaveTextContent('limit 1K')
+    expect(button).not.toHaveTextContent(/left/)
     expect(button).toHaveTextContent('·')
-    expect(leftSpan(button, '\\$700.00 left')).toHaveClass('text-muted-foreground/40')
-    expect(button).toHaveAttribute('title', expect.stringContaining('· $700.00 left'))
+    expect(leftSpan(button, 'limit 1K')).toHaveClass('text-muted-foreground/40')
+    expect(button).toHaveAttribute('title', expect.stringContaining('· limit 1K'))
+  })
+
+  it('a checking row in its overdraft names the overdraft', async () => {
+    renderTree()
+    expect(await row('Overdraft')).toHaveTextContent('overdraft 500')
   })
 
   it('over the limit says so in a stronger grey', async () => {
     renderTree()
     const button = await row('Gas card')
-    expect(button).toHaveTextContent('$50.00 over limit')
+    expect(button).toHaveTextContent('50.00 over limit')
+    expect(button).not.toHaveTextContent('$50.00 over limit')
     expect(leftSpan(button, 'over limit')).toHaveClass('text-muted-foreground/70')
   })
 
   it('the selected row uses white tones', async () => {
     renderTree('/account/card')
-    expect(leftSpan(await row('Visa'), 'left')).toHaveClass('text-white/45')
+    expect(leftSpan(await row('Visa'), 'limit')).toHaveClass('text-white/45')
   })
 
   it('the selected row over the limit uses the stronger white', async () => {
@@ -172,7 +179,7 @@ describe('desktop sidebar row', () => {
     expect(leftSpan(await row('Gas card'), 'over limit')).toHaveClass('text-white/70')
   })
 
-  it('a checking account in the black shows no left line', async () => {
+  it('a checking account in the black shows no limit line', async () => {
     renderTree()
     const button = await row('Bank')
     expect(button).not.toHaveTextContent(/left/)
