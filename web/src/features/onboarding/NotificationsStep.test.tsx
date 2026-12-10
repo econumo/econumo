@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
-import { setToken } from '@/lib/storage'
+import { removeToken, setToken } from '@/lib/storage'
 import { queryKeys } from '@/app/queryKeys'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import type { NotificationSettingsDto, WebPushChannelDto } from '@/api/dto/notification'
@@ -12,7 +12,7 @@ import { turnOnPush, type TurnOnResult } from '@/features/notifications/push/ope
 import { formatHour } from '@/features/notifications/formatHour'
 import { userWith } from './onboardingRoutes.test-utils'
 import { useNotificationsStep, type NotificationsStepView } from './useNotificationsStep'
-import { NotificationsStep } from './NotificationsStep'
+import { HANDOFF_SLOW_MS, NotificationsStep } from './NotificationsStep'
 
 vi.mock('@/lib/metrics', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/metrics')>()), trackEvent: vi.fn() }))
 vi.mock('@/features/install/installPrompt', async (importOriginal) => ({
@@ -39,6 +39,9 @@ let paused: '' | 'noAccount' = ''
 let posts: { state?: string; path: string }[]
 let reminderStored: boolean
 let failSave = 0
+let range = { from: 9, to: 22 }
+let reminderUnset = false
+let settingsGate: Promise<void> | null = null
 
 const channel: WebPushChannelDto = { provider: 'webpush', kind: 'device', available: true, publicKey: 'KEY', devices: [] }
 
@@ -59,9 +62,9 @@ function viewWith(over: Partial<NotificationsStepView> = {}): NotificationsStepV
 
 function settings(): NotificationSettingsDto {
   return {
-    range: { from: 9, to: 22 },
+    range,
     lowBalance: { enabled: true },
-    reminder: { enabled: reminderStored, hour: 20, paused },
+    reminder: reminderUnset ? undefined : { enabled: reminderStored, hour: 20, paused },
     channels: [channel],
   }
 }
@@ -117,10 +120,16 @@ beforeEach(() => {
   posts = []
   reminderStored = false
   failSave = 0
+  range = { from: 9, to: 22 }
+  reminderUnset = false
+  settingsGate = null
   handoffGate = null
   handoffFails = 0
   server.use(
-    http.get('*/api/v1/notification/get-settings', () => ok(settings())),
+    http.get('*/api/v1/notification/get-settings', async () => {
+      if (settingsGate) await settingsGate
+      return ok(settings())
+    }),
     http.get('*/api/v1/user/get-user-data', () => ok({ user: userWith('categories') })),
     http.post('*/api/v1/onboarding/set-notifications-step', async ({ request }) => {
       const body = (await request.json()) as { state: string }
@@ -176,6 +185,22 @@ describe('NotificationsStep, install screen', () => {
     expect(posts.filter((p) => p.state === 'handoff')).toHaveLength(1)
   })
 
+  it('a hung marker write offers Skip after a while', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      handoffGate = new Promise(() => {})
+      const { onSkip } = renderStep()
+      await waitFor(() => expect(posts).toHaveLength(1))
+      expect(screen.queryByRole('button', { name: 'Skip' })).not.toBeInTheDocument()
+      act(() => vi.advanceTimersByTime(HANDOFF_SLOW_MS))
+      await userEvent.setup({ advanceTimers: vi.advanceTimersByTime }).click(screen.getByRole('button', { name: 'Skip' }))
+      await waitFor(() => expect(onSkip).toHaveBeenCalledTimes(1))
+      expect(screen.queryByText(/Add to Home Screen/)).not.toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('a failed marker write offers Retry and Skip and no install steps; Retry writes it again', async () => {
     handoffFails = 1
     renderStep()
@@ -227,6 +252,7 @@ describe('NotificationsStep, install screen', () => {
     vi.mocked(isAppInstalled).mockReturnValue(true)
     renderStep()
     expect(await screen.findByText('Installed. Open Econumo from your home screen.')).toBeInTheDocument()
+    expect(screen.queryByText(/Already installed\?/)).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Install app' })).not.toBeInTheDocument()
   })
 
@@ -264,6 +290,55 @@ describe('NotificationsStep, turn-on screen', () => {
     expect(screen.getByRole('button', { name: 'Skip' })).toBeInTheDocument()
     expect(trackEvent).toHaveBeenCalledWith(METRICS.ONBOARDING_REMINDER_SHOWN, { action: 'turn_on' })
     await act(async () => {})
+    expect(posts).toEqual([])
+  })
+
+  it('moves the default hour into the notification hours, and shows no time before the settings load', async () => {
+    view = viewWith({ screen: 'turnOn', reminderHour: null })
+    reminderUnset = true
+    range = { from: 8, to: 18 }
+    const gate = deferred<void>()
+    settingsGate = gate.promise
+    renderStep()
+    expect(screen.getByTestId('reminder-text-loading')).toBeInTheDocument()
+    expect(screen.queryByText(/we'll remind you after/)).not.toBeInTheDocument()
+    gate.resolve()
+    expect(await screen.findByText(new RegExp(`remind you after ${formatHour(17)} here`))).toBeInTheDocument()
+  })
+
+  it('a double click asks for permission once and saves once', async () => {
+    const enrol = deferred<TurnOnResult>()
+    vi.mocked(turnOnPush).mockReturnValue(enrol.promise)
+    const { onDone } = renderStep()
+    await userEvent.setup().dblClick(screen.getByRole('button', { name: 'Turn on daily reminder' }))
+    await act(async () => enrol.resolve('on'))
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
+    expect(requestPermission).toHaveBeenCalledTimes(1)
+    expect(turnOnPush).toHaveBeenCalledTimes(1)
+    expect(posts).toEqual([{ path: 'turn-on-reminder' }])
+  })
+
+  it('a rejected onDone after the save offers Try again, which re-runs only onDone', async () => {
+    view = viewWith({ screen: 'turnOn', pushOnHere: true })
+    const onDone = vi.fn().mockRejectedValueOnce(new Error('x')).mockResolvedValue(undefined)
+    renderStep({ onDone })
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Turn on daily reminder' }))
+    const retry = await screen.findByRole('button', { name: 'Try again' })
+    expect(retry).toBeEnabled()
+    await user.click(retry)
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(2))
+    expect(posts).toEqual([{ path: 'turn-on-reminder' }])
+  })
+
+  it('no push context: the failed state with Try again and Continue', async () => {
+    removeToken()
+    renderStep()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Turn on daily reminder' }))
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Continue' })).toBeInTheDocument()
+    expect(trackEvent).toHaveBeenCalledWith(METRICS.ONBOARDING_PUSH_PERMISSION, { result: 'failed' })
+    expect(requestPermission).not.toHaveBeenCalled()
     expect(posts).toEqual([])
   })
 

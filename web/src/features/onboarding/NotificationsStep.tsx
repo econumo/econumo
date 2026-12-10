@@ -20,6 +20,7 @@ import { markNotificationsDone, skipNotifications, turnOnReminderStep, writeHand
 import { useNotificationsStep, type NotificationsStepView } from './useNotificationsStep'
 
 const DEFAULT_REMINDER_HOUR = 20
+export const HANDOFF_SLOW_MS = 8000
 
 export function NotificationsStep(props: StepBodyProps) {
   const view = useNotificationsStep()
@@ -49,6 +50,15 @@ function InstallScreen({ onSkip }: StepBodyProps) {
   const started = useRef(false)
   const shown = useRef(false)
   const attempt = useRef(0)
+  const [slow, setSlow] = useState(false)
+
+  // a hung marker write must not trap the user: Skip appears after a while
+  useEffect(() => {
+    if (handoff !== 'writing') return
+    setSlow(false)
+    const timer = setTimeout(() => setSlow(true), HANDOFF_SLOW_MS)
+    return () => clearTimeout(timer)
+  }, [handoff])
 
   // Install steps appear only once the server holds the hand-off marker, so the installed app
   // resumes on this step.
@@ -100,6 +110,7 @@ function InstallScreen({ onSkip }: StepBodyProps) {
     return (
       <section className="flex flex-col items-start gap-2">
         <Spinner className="size-5 text-muted-foreground" />
+        {slow ? <StepFooter>{skipButton}<span /></StepFooter> : null}
       </section>
     )
   }
@@ -128,7 +139,7 @@ function InstallScreen({ onSkip }: StepBodyProps) {
         </div>
       ) : null}
       {mode === null && installed ? <p className="mt-4 text-sm">{t('onboarding.notifications_step.installed')}</p> : null}
-      <p className="mt-2 text-sm text-muted-foreground">{t('onboarding.notifications_step.already_installed')}</p>
+      {mode === null && installed ? null : <p className="mt-2 text-sm text-muted-foreground">{t('onboarding.notifications_step.already_installed')}</p>}
       <StepFooter>
         {skipButton}
         {mode === 'prompt' ? (
@@ -147,7 +158,14 @@ function InstallScreen({ onSkip }: StepBodyProps) {
 // when the reminder was already on. Latched at the tap, so an enrolment that changes the live view
 // (or a remote opt-out meanwhile) never changes which write follows.
 type Action = { enrol: boolean; save: 'turnOn' | 'done' }
-type Phase = 'idle' | 'enrolling' | 'saving' | 'saved' | 'saveFailed' | Exclude<TurnOnResult, 'on'>
+type Phase = 'idle' | 'enrolling' | 'saving' | 'saved' | 'saveFailed' | 'doneFailed' | Exclude<TurnOnResult, 'on'>
+
+// the settings' own hour wins; without one the default is moved into the notification hours,
+// and nothing is offered before the range is known
+function fallbackHour(range: { from: number; to: number } | undefined): number | null {
+  if (!range) return null
+  return Math.min(Math.max(DEFAULT_REMINDER_HOUR, range.from), Math.max(range.from, range.to - 1))
+}
 
 function actionOf(view: NotificationsStepView): Action {
   if (view.reminderOn) return { enrol: !view.pushOnHere, save: 'done' }
@@ -166,6 +184,7 @@ function TurnOnScreen({ onDone, onSkip, view }: StepBodyProps & { view: Notifica
   const [helpOpen, setHelpOpen] = useState(false)
   const action = latched ?? actionOf(view)
   const shown = useRef(false)
+  const starting = useRef(false)
 
   useEffect(() => {
     if (shown.current || view.status !== 'shown') return
@@ -182,29 +201,34 @@ function TurnOnScreen({ onDone, onSkip, view }: StepBodyProps & { view: Notifica
       setPhase('saveFailed')
       return
     }
+    await finish()
+  }
+
+  const finish = async () => {
     setPhase('saved')
-    await onDone().catch(() => undefined)
+    await onDone().catch(() => setPhase('doneFailed'))
   }
 
   const go = () => {
+    // a second click lands before the re-render that disables the button
+    if (starting.current) return
+    starting.current = true
     const act = action
     setLatched(act)
     if (!act.enrol) {
-      void save(act)
+      void save(act).finally(() => (starting.current = false))
       return
     }
-    const before = phase
     // the permission prompt is asked inside this click: nothing may be awaited before turnOn
     const enrolling = device.turnOn()
     setPhase('enrolling')
-    void enrolling.then((result) => {
-      if (result === null) {
-        setPhase(before)
-        return
-      }
-      trackEvent(METRICS.ONBOARDING_PUSH_PERMISSION, { result })
-      if (result === 'on') void save(act)
-      else setPhase(result)
+    void enrolling.then(async (result) => {
+      // null: no push context, nothing started; offered like any other failure
+      const outcome = result ?? 'failed'
+      trackEvent(METRICS.ONBOARDING_PUSH_PERMISSION, { result: outcome })
+      if (outcome === 'on') await save(act)
+      else setPhase(outcome)
+      starting.current = false
     })
   }
 
@@ -218,12 +242,18 @@ function TurnOnScreen({ onDone, onSkip, view }: StepBodyProps & { view: Notifica
 
   const busy = skipping || phase === 'enrolling' || phase === 'saving' || phase === 'saved'
   const disabled = busy || !online
-  const hour = view.reminderHour ?? settings.data?.reminder?.hour ?? DEFAULT_REMINDER_HOUR
+  const hour = view.reminderHour ?? settings.data?.reminder?.hour ?? fallbackHour(settings.data?.range)
   const noAccount = settings.data?.reminder?.paused === 'noAccount'
 
-  const header = (
-    <StepHeading heading={t('onboarding.notifications_step.reminder_heading')} text={t('onboarding.notifications_step.reminder_text', { time: formatHour(hour) })} />
-  )
+  const header =
+    hour === null ? (
+      <>
+        <h2 className="text-2xl font-normal">{t('onboarding.notifications_step.reminder_heading')}</h2>
+        <div data-testid="reminder-text-loading" className="h-4 w-3/4 animate-pulse rounded bg-muted" />
+      </>
+    ) : (
+      <StepHeading heading={t('onboarding.notifications_step.reminder_heading')} text={t('onboarding.notifications_step.reminder_text', { time: formatHour(hour) })} />
+    )
 
   if (latched === null && view.status === 'pending') {
     return (
@@ -278,7 +308,8 @@ function TurnOnScreen({ onDone, onSkip, view }: StepBodyProps & { view: Notifica
 
   const retrySave = () => latched && void save(latched)
   let primary: { label: string; onClick: () => void }
-  if (phase === 'saveFailed') primary = { label: t('onboarding.retry'), onClick: retrySave }
+  if (phase === 'doneFailed') primary = { label: t('onboarding.retry'), onClick: () => void finish() }
+  else if (phase === 'saveFailed') primary = { label: t('onboarding.retry'), onClick: retrySave }
   else if (phase === 'dismissed' || phase === 'failed') primary = { label: t('onboarding.retry'), onClick: go }
   else if (action.save === 'done' && !action.enrol) primary = { label: t('onboarding.notifications_step.continue'), onClick: go }
   else if (action.save === 'done') primary = { label: t('onboarding.notifications_step.notify_phone'), onClick: go }
