@@ -715,10 +715,11 @@ navigation (single-pane vs sidebar).
       (screen reader: "Shared account"). A 4px strip along the bottom edge fills with the
       share of the limit used: grey below 90%, amber from 90%, red over the limit. A card
       without a limit shows no limit and no strip. A checking account with an overdraft
-      shows the overdraft and the strip only while its balance is below 0. On a 320px
-      phone the footer never cuts the limit; a very long balance and the footer text step
-      down together, first to whole units, then to short amounts ("−$1.8M"), instead of
-      being cut off. A card exactly at its limit whose stored balance carries float noise
+      shows the overdraft and the strip only while its balance is below 0. A very long
+      balance steps down to whole units, then to short amounts ("−$1.8M"), instead of
+      being cut off; the footer text steps down on its own, so a shared account's avatars
+      never shrink the balance, and only on the narrowest phone, beside several avatars,
+      is the footer text cut with "…" (the full text on hover). A card exactly at its limit whose stored balance carries float noise
       (-1000.00000001) shows a grey, not red, strip. No tile shows a warning icon.
 - [ ] Desktop sidebar: a card with a limit reads "−$300.00 · $700.00 left" with the left
       part in a lighter grey than the balance; over the limit "−$1,050.00 · $50.00 over

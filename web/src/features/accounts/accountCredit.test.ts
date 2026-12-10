@@ -147,6 +147,11 @@ describe('headerCreditText', () => {
     expect(plain(creditLimitText(money, credit(o), account(o), t, 'compact'))).toBe('limit 1.2M')
   })
 
+  it('a zero limit stays 0 at every fit', () => {
+    const o = { negativeLimit: '0', balance: '0' }
+    for (const fit of ['full', 'whole', 'compact'] as const) expect(plain(creditLimitText(money, credit(o), account(o), t, fit))).toBe('limit 0')
+  })
+
   it('keeps the decimals of a limit that has them', () => {
     const o = { negativeLimit: '2500.5', balance: '-300' }
     expect(plain(headerCreditText(money, credit(o), account(o), t))).toBe('limit 2,500.50')

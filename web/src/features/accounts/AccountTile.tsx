@@ -10,11 +10,6 @@ import { CreditStrip } from './CreditStrip'
 
 const FITS: AmountFit[] = ['full', 'whole', 'compact']
 
-// the balance and the limit in the footer step down together, so whichever is longer decides
-function anyLineOverflows(el: HTMLElement) {
-  return Array.from(el.querySelectorAll<HTMLElement>('[data-fit-line]')).some((line) => line.scrollWidth > line.clientWidth + 1)
-}
-
 function TileAvatars({ account }: { account: AccountDto }) {
   const { t } = useTranslation()
   const people = [account.owner, ...account.sharedAccess.map((access) => access.user)]
@@ -36,15 +31,19 @@ export function AccountTile({ account, onOpen }: { account: AccountDto; onOpen: 
   const showLeft = credit !== null && hasLeftLine(credit)
   const fullLeft = showLeft ? creditLimitText(money, credit, account, t) : ''
   const fullBalance = money.exact(account.balance, account.currency)
-  const [fitLevel, fitRef] = useFitLevel(FITS.length, 0, `${recipeKey(money.recipe)}|${fullBalance}|${fullLeft}`, undefined, anyLineOverflows)
-  const fit = FITS[fitLevel]
+  const format = recipeKey(money.recipe)
+  // the balance and the footer fit apart, so the avatars beside a limit never cost the balance digits
+  const [balanceLevel, balanceRef] = useFitLevel(FITS.length, 0, `${format}|${fullBalance}`)
+  const [footerLevel, footerRef] = useFitLevel(FITS.length, 0, `${format}|${fullLeft}`)
+  const fit = FITS[balanceLevel]
+  const footerFit = FITS[footerLevel]
   const balance = fit === 'full' ? fullBalance : (shortMoney(money, account.balance, account.currency, fit) ?? fullBalance)
+  const left = showLeft ? (footerFit === 'full' ? fullLeft : creditLimitText(money, credit, account, t, footerFit)) : ''
   // "limit …" and "overdraft …" already say the type, and the footer has no room for both
   const kind = showLeft ? null : kindLabel(account, t)
 
   return (
     <button
-      ref={fitRef}
       type="button"
       className="relative flex h-[108px] w-full flex-col items-start overflow-hidden rounded-2xl bg-econumo-card p-3 pb-2 text-left"
       onClick={onOpen}
@@ -52,16 +51,17 @@ export function AccountTile({ account, onOpen }: { account: AccountDto; onOpen: 
       <span className="w-full truncate text-sm leading-5" title={account.name}>
         {account.name}
       </span>
-      <span data-fit-line className="mt-0.5 w-full min-w-0 whitespace-nowrap text-base leading-6 tabular-nums">
+      <span ref={balanceRef} className="mt-0.5 w-full min-w-0 whitespace-nowrap text-base leading-6 tabular-nums">
         {balance}
       </span>
       <span className="mt-auto flex w-full min-w-0 items-center justify-between gap-2 pb-1">
-        <span data-fit-line className="flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
+        <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
           <EntityIcon name={account.icon} className="shrink-0 text-xl text-entity-icon" />
           {kind ? <span className="truncate">{kind}</span> : null}
           {showLeft ? (
-            <span className={`shrink-0 whitespace-nowrap tabular-nums ${credit.over ? 'text-foreground/80' : ''}`}>
-              {fit === 'full' ? fullLeft : creditLimitText(money, credit, account, t, fit)}
+            // only the last step cuts it, beside a shared account's avatars on the narrowest phones
+            <span ref={footerRef} title={fullLeft} className={`min-w-0 truncate tabular-nums ${credit.over ? 'text-foreground/80' : ''}`}>
+              {left}
             </span>
           ) : null}
         </span>

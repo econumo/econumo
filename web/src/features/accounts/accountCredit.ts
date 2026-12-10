@@ -82,7 +82,7 @@ function limitAmount(money: MoneyFormatter, limit: string, currency: CurrencyDto
   if (isZero(sub(limit, round(limit, 0)))) {
     const exactShort = money.shortIfExact(limit, currency, plain)
     if (exactShort) return exactShort
-    if (fit !== 'compact') return money.whole(limit, currency, plain)
+    if (fit !== 'compact' || cmp(abs(limit), 1000) < 0) return money.whole(limit, currency, plain)
   }
   return shortMoney(money, limit, currency, fit, false) ?? exactMoney(money, limit, currency, precision, false)
 }
