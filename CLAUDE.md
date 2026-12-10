@@ -629,7 +629,7 @@ one, `savings` at 0; the account `type` field is retired (always 0).
 
 ### Transaction import (`internal/imports`)
 
-Spec `2026-08-15-transaction-import-design.md`. 35 routes under `/api/v1/import/`; no MCP
+Spec `2026-08-15-transaction-import-design.md`. 36 routes under `/api/v1/import/`; no MCP
 surface.
 
 - One `import_sources` row per user per provider. Apple Wallet is a push provider (scope
@@ -645,6 +645,13 @@ surface.
   `provider` (empty = `simplefin`), the five pull routes mount while SimpleFIN or any bridge
   is enabled, and `get-bridge-list` (always mounted) returns names, never addresses. A bridge source is shown under its CONFIGURED name everywhere (the server
   fills it into results); one passphrase-wrapped key serves SimpleFIN and every bridge.
+- **Pending rows** (spec `2026-12-09-pending-bank-transactions-design.md`): bridges only
+  (`simplefin.Options.Pending`), stored per mapping in `import_pending_transactions` (at most
+  200 per mapping), written under the source-then-link lock with a server credential check
+  and a per-source fetch number (`import_sources.pending_fetch_seq` vs
+  `import_account_links.pending_applied_seq`), removed only by a complete view; not
+  transactions (no revision bump, no counters, never in balances);
+  `get-pending-transaction-list` serves readable accounts' rows of active mappings.
 - The matcher (a pure function of event, candidates and `ECONUMO_IMPORT_*` thresholds)
   adopts an existing transaction before creating one. Deleting an imported transaction leaves
   a tombstone so it never comes back; `reimport-link` undoes that.
