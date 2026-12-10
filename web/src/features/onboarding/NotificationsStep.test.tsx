@@ -179,8 +179,10 @@ describe('NotificationsStep, install screen', () => {
     expect(screen.getByText('Add the app, then choose whether to get a daily reminder.')).toBeInTheDocument()
     expect(screen.getByText(/Add to Home Screen/)).toBeInTheDocument()
     expect(screen.getByText(/Open as Web App/)).toBeInTheDocument()
-    expect(screen.getByText('Open the Econumo icon on your Home Screen to continue. If asked, sign in with the same account.')).toBeInTheDocument()
-    expect(screen.getByText('Already installed? Open Econumo from your home screen to continue.')).toBeInTheDocument()
+    // one closing line on an iPhone, for the just-installed and the already-installed case alike
+    expect(screen.getByText('Once installed, open Econumo from your Home Screen to continue. If asked, sign in with the same account.')).toBeInTheDocument()
+    expect(screen.queryByText(/Already installed\?/)).not.toBeInTheDocument()
+    expect(screen.getAllByText(/Home Screen to continue/)).toHaveLength(1)
     expect(trackEvent).toHaveBeenCalledWith(METRICS.ONBOARDING_INSTALL_SHOWN, { mode: 'ios' })
     expect(posts.filter((p) => p.state === 'handoff')).toHaveLength(1)
   })
@@ -345,7 +347,28 @@ describe('NotificationsStep, turn-on screen', () => {
   it('says reminders wait for an account when there is none to log to', async () => {
     paused = 'noAccount'
     renderStep()
-    expect(await screen.findByText('Reminders start once you add an account you can log to.')).toBeInTheDocument()
+    expect(await screen.findByText('Reminders start when you add an account you can record transactions in.')).toBeInTheDocument()
+  })
+
+  it('says the reminder is already on when only this phone is left to add', async () => {
+    view = viewWith({ screen: 'turnOn', reminderOn: true })
+    renderStep()
+    expect(await screen.findByRole('button', { name: 'Notify this phone' })).toBeInTheDocument()
+    expect(screen.getByText('Your daily reminder is already on. Add this phone to receive it here.')).toBeInTheDocument()
+  })
+
+  it('does not say the reminder is already on while it is off', async () => {
+    renderStep()
+    expect(await screen.findByRole('button', { name: 'Turn on daily reminder' })).toBeInTheDocument()
+    expect(screen.queryByText(/already on/)).not.toBeInTheDocument()
+  })
+
+  it('pins the footer to the bottom on phones: the section grows and a spacer sits before the footer', async () => {
+    const { container } = renderStep()
+    await screen.findByRole('button', { name: 'Turn on daily reminder' })
+    expect(container.querySelector('section')).toHaveClass('max-sm:flex-1')
+    expect(screen.getByTestId('step-footer-spacer')).toHaveClass('max-sm:flex-1')
+    expect(screen.getByTestId('step-footer-spacer').nextElementSibling).toBe(screen.getByTestId('step-footer'))
   })
 
   it('a delayed enrolment: turn-on-reminder is posted once, after it, then the step is done', async () => {
@@ -432,12 +455,46 @@ describe('NotificationsStep, turn-on screen', () => {
     await user.click(screen.getByRole('button', { name: 'Turn on daily reminder' }))
     expect(await screen.findByText('Notifications are blocked on this phone')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'How to allow notifications' }))
-    expect(screen.getByTestId('notifications-allow-help')).toBeInTheDocument()
+    expect(screen.getByTestId('notifications-allow-help')).toHaveTextContent('Then come back to Econumo to finish setting up this phone.')
     await user.click(screen.getByRole('button', { name: 'Continue' }))
     await waitFor(() => expect(onSkip).toHaveBeenCalledTimes(1))
     expect(posts).toEqual([{ path: 'set-notifications-step', state: 'skipped' }])
     expect(onDone).not.toHaveBeenCalled()
     expect(trackEvent).toHaveBeenCalledWith(METRICS.ONBOARDING_PUSH_PERMISSION, { result: 'denied' })
+  })
+
+  it('denied, then allowed in the system settings: coming back offers the action again, asked only by its tap', async () => {
+    vi.mocked(turnOnPush).mockResolvedValueOnce('denied').mockResolvedValueOnce('on')
+    const { onDone } = renderStep()
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Turn on daily reminder' }))
+    expect(await screen.findByText('Notifications are blocked on this phone')).toBeInTheDocument()
+    // a focus while still blocked changes nothing
+    act(() => window.dispatchEvent(new Event('focus')))
+    expect(screen.getByText('Notifications are blocked on this phone')).toBeInTheDocument()
+    Object.defineProperty(globalThis, 'Notification', { configurable: true, writable: true, value: { requestPermission, permission: 'granted' } })
+    act(() => document.dispatchEvent(new Event('visibilitychange')))
+    const again = await screen.findByRole('button', { name: 'Turn on daily reminder' })
+    expect(screen.queryByText('Notifications are blocked on this phone')).not.toBeInTheDocument()
+    expect(requestPermission).toHaveBeenCalledTimes(1)
+    await user.click(again)
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
+    expect(requestPermission).toHaveBeenCalledTimes(2)
+    expect(posts).toEqual([{ path: 'turn-on-reminder' }])
+  })
+
+  it('denied with the reminder already on: coming back with permission offers Notify this phone', async () => {
+    reminderStored = true
+    view = viewWith({ screen: 'turnOn', reminderOn: true })
+    vi.mocked(turnOnPush).mockResolvedValueOnce('denied')
+    renderStep()
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Notify this phone' }))
+    expect(await screen.findByText('Notifications are blocked on this phone')).toBeInTheDocument()
+    Object.defineProperty(globalThis, 'Notification', { configurable: true, writable: true, value: { requestPermission, permission: 'granted' } })
+    act(() => window.dispatchEvent(new Event('focus')))
+    expect(await screen.findByRole('button', { name: 'Notify this phone' })).toBeInTheDocument()
+    expect(requestPermission).toHaveBeenCalledTimes(1)
   })
 
   it('dismissed: Try again asks once more, one permission request per tap', async () => {

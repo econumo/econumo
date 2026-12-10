@@ -51,7 +51,7 @@ vi.mock('@/features/install/installPrompt', async (importOriginal) => ({
 }))
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'
-const WAITING = 'Finish on your phone, or complete setup here.'
+const WAITING = "Open Econumo from your phone's Home Screen to continue, or complete setup here."
 
 // the onboarding option: "completed", else the answered steps ("" = none yet, stored as "started")
 const userWith = (steps: string, completed = false) => ({
@@ -298,7 +298,7 @@ it('Complete setup skips every open step, then completes onboarding, ending any 
 })
 
 describe('an import still being set up', () => {
-  const SETUP_FAILED = "Your transactions are in, but setting them up didn't finish."
+  const SETUP_FAILED = 'Transactions imported. Setup is incomplete.'
   const store = (state: 'pending' | 'failed') =>
     localStorage.setItem('econumo-import-finalize:u1', JSON.stringify([{ uploadId: 'up1', ids: ['a1'], key: 'key-1', state }]))
   function finishImport(fail: () => boolean) {
@@ -329,8 +329,13 @@ describe('an import still being set up', () => {
     store('failed')
     const user = userEvent.setup()
     renderPage()
-    await heading('Plan this month')
-    expect(await screen.findByRole('alert')).toHaveTextContent(SETUP_FAILED)
+    const title = await heading('Plan this month')
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent(SETUP_FAILED)
+    // below the step's content, above its footer
+    expect(title.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(alert.compareDocumentPosition(screen.getByTestId('step-footer')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.getByText("If you complete setup now, the accounts from this file won't be added to your budget.")).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Retry setup' }))
     await waitFor(() => expect(screen.queryByText(SETUP_FAILED)).not.toBeInTheDocument())
     expect(calls).toEqual([{ key: 'key-1', body: { accountIds: ['a1'] } }])
@@ -372,11 +377,14 @@ describe('install hand-off', () => {
     renderPage()
     expect(await screen.findByText(WAITING)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Notifications/ })).not.toBeInTheDocument()
-    expect(screen.queryByRole('heading', { level: 2 })).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Finish on your phone')
     await new Promise((r) => setTimeout(r, 100))
     expect(state.completeBodies).toEqual([])
     vi.mocked(trackEvent).mockClear()
-    await user.click(screen.getByRole('button', { name: 'Complete setup' }))
+    // the header keeps its button; the waiting text has its own beside it
+    const buttons = screen.getAllByRole('button', { name: 'Complete setup' })
+    expect(buttons).toHaveLength(2)
+    await user.click(buttons[1])
     expect(await screen.findByText('PLAN ROUTE')).toBeInTheDocument()
     expect(state.completeBodies).toEqual([{ skipHandoff: true }])
     // no step is on screen, so the skip names none

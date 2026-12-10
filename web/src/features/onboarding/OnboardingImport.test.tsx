@@ -18,7 +18,7 @@ import { userWith } from './onboardingRoutes.test-utils'
 // Cash is one of the user's accounts; Travel is made by the import
 const CSV = 'Account,Date,Amount,Category,Description\nCash,2026-01-02,-5.5,Food,coffee\nTravel,2026-01-03,100,Salary,pay\n'
 const SECOND_CSV = 'Account,Date,Amount,Category,Description\nTrip,2026-02-02,-7,Food,tea\nCash,2026-02-03,-3,Food,bun\n'
-const SETUP_FAILED = "Your transactions are in, but setting them up didn't finish."
+const SETUP_FAILED = 'Transactions imported. Setup is incomplete.'
 const ok = (data: unknown = {}) => HttpResponse.json({ success: true, message: '', data })
 const fail = () => HttpResponse.json({ success: false, message: 'Server down', code: 0, exceptionType: 'x' }, { status: 500 })
 const accountNamed = (id: string, name: string) => ({ ...fixtureAccounts[0], id, name })

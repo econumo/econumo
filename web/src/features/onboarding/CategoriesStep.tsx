@@ -19,7 +19,7 @@ import { cn } from '@/lib/utils'
 import type { CategoryRow } from './draft'
 import { DEFAULT_EXPENSE_CATEGORIES, DEFAULT_INCOME_CATEGORIES } from './defaults'
 import { labelled, nameLengthValid, NAME_MAX, NAME_MIN } from './names'
-import { ImportFileLink } from './ImportFileLink'
+import { ImportFileLink, ImportSetupStatus } from './ImportFileLink'
 import type { StepBodyProps } from './OnboardingPage'
 import { StepLoadError } from './StepLoadError'
 import { useDay0, type CategoryReview } from './useDay0'
@@ -352,6 +352,7 @@ export function CategoriesStep({ existing, initialRows, initialIcons, initialOrd
       </div>
       <p className="text-sm text-muted-foreground">{t('onboarding.categories_step.subtext')}</p>
       {isCompact ? importLink : null}
+      {importLink ? <ImportSetupStatus className="mt-1" /> : null}
 
       {group('expense', t('onboarding.categories_step.expenses'))}
       {group('income', t('onboarding.categories_step.income'))}

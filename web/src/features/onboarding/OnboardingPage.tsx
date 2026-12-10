@@ -26,6 +26,7 @@ import { handoffPending as handoffPendingIn, onboardingProgress } from './onboar
 import { ImportSetupStatus } from './ImportFileLink'
 import { importFinalizeStatus, useImportFinalize } from './importFinalize'
 import { PlanStep } from './PlanStep'
+import { StepFooterNote } from './stepFooterNote'
 import { Stepper } from './Stepper'
 import { isStepLocked, useOnboardingSteps, type OnboardingStepKey } from './useOnboardingSteps'
 
@@ -265,22 +266,33 @@ export function OnboardingPage() {
           ) : null}
         </div>
       ) : null}
-      {/* Categories and Accounts show it beside their Import a file link */}
-      {active !== 'categories' && active !== 'accounts' ? <ImportSetupStatus /> : null}
-      {waiting ? <p className="text-sm text-muted-foreground">{t('onboarding.notifications_step.waiting')}</p> : null}
-      {Body ? (
-        <Body
-          key={active}
-          onDone={answer(markDone)}
-          onSkip={answer(skip)}
-          onGoTo={goTo}
-          coreStepsDone={coreStepsDone}
-          handoffPending={handoffPending}
-          onCompleteSetup={completeSetup}
-          onLeave={leave}
-          onImportResult={showImportResult}
-        />
+      {waiting ? (
+        <section className="flex flex-col items-start gap-2">
+          <h2 className="text-2xl font-normal">{t('onboarding.notifications_step.waiting_heading')}</h2>
+          <p className="text-sm text-muted-foreground">{t('onboarding.notifications_step.waiting')}</p>
+          <Button type="button" className="mt-2" disabled={skippingAll || !online} onClick={() => void completeSetup()}>
+            {t('onboarding.steps_nav.complete_setup')}
+          </Button>
+        </section>
       ) : null}
+      {Body ? (
+        // Categories and Accounts show the import's status under their intro, the later steps above their footer
+        <StepFooterNote.Provider value={active === 'categories' || active === 'accounts' ? null : <ImportSetupStatus className="mt-6" />}>
+          <Body
+            key={active}
+            onDone={answer(markDone)}
+            onSkip={answer(skip)}
+            onGoTo={goTo}
+            coreStepsDone={coreStepsDone}
+            handoffPending={handoffPending}
+            onCompleteSetup={completeSetup}
+            onLeave={leave}
+            onImportResult={showImportResult}
+          />
+        </StepFooterNote.Provider>
+      ) : (
+        <ImportSetupStatus />
+      )}
       <ImportResultDialog
         open={importResult !== null}
         result={importResult?.result ?? null}

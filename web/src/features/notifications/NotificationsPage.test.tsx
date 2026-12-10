@@ -1080,6 +1080,8 @@ describe('daily reminder', () => {
     current = withReminder({ enabled: true, hour: 20, paused: 'noAccount' })
     renderPage()
     expect(await screen.findByText('The reminder is paused until you have an account you can add transactions to.')).toBeInTheDocument()
+    // read with the switch it qualifies
+    expect(screen.getByRole('switch', reminderSwitch)).toHaveAccessibleDescription(expect.stringContaining('The reminder is paused until you have an account'))
     expect(screen.queryByText(/No channel is on yet/)).not.toBeInTheDocument()
   })
 

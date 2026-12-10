@@ -17,7 +17,7 @@ interface ImportFileLinkProps {
 
 // A failed finalisation and its retry, or a hint while one is under way. Read from the shared
 // store, so the steps and the page show the same state.
-export function ImportSetupStatus({ beside = false }: { beside?: boolean }) {
+export function ImportSetupStatus({ className }: { className?: string }) {
   const { t } = useTranslation()
   const online = useOnline()
   const finalizer = useImportFinalize()
@@ -31,7 +31,7 @@ export function ImportSetupStatus({ beside = false }: { beside?: boolean }) {
   }
   if (finalizer.status === 'pending') {
     return (
-      <p role="status" className="flex items-center gap-1.5 text-sm text-muted-foreground">
+      <p role="status" className={cn('flex items-center gap-1.5 text-sm text-muted-foreground', className)}>
         <Loader2 aria-hidden className="size-4 animate-spin" />
         {t('onboarding.import_link.setting_up')}
       </p>
@@ -39,19 +39,24 @@ export function ImportSetupStatus({ beside = false }: { beside?: boolean }) {
   }
   if (finalizer.status !== 'failed') return null
   return (
-    <div className={cn('flex flex-wrap items-center gap-2', beside && 'justify-end')}>
-      <p role="alert" className="text-sm text-destructive">
-        {t(finalizer.rowsLanded ? 'onboarding.import_link.setup_failed' : 'onboarding.import_link.setup_failed_no_rows')}
-      </p>
-      <Button type="button" variant="outline" size="sm" disabled={!online || retrying} onClick={retry}>
-        {t('onboarding.import_link.retry_setup')}
-      </Button>
+    <div data-testid="import-setup-failed" className={cn('flex w-full flex-col items-start gap-1', className)}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <p role="alert" className="text-sm text-destructive">
+          {t(finalizer.rowsLanded ? 'onboarding.import_link.setup_failed' : 'onboarding.import_link.setup_failed_no_rows')}
+        </p>
+        <Button type="button" variant="outline" size="sm" className="relative after:absolute after:-inset-2 sm:after:hidden" disabled={!online || retrying} onClick={retry}>
+          {t('onboarding.import_link.retry_setup')}
+        </Button>
+      </div>
+      {/* Complete setup stays allowed: it drops this import's setup, so the user is told before */}
+      <p className="text-sm text-muted-foreground">{t('onboarding.import_link.setup_failed_consequence')}</p>
     </div>
   )
 }
 
 // The wizard finalises what it imported itself; the link only opens it. The step places it
-// beside the heading on desktop and under the intro on phones, by the same check as here.
+// beside the heading on desktop and under the intro on phones, by the same check as here, and
+// shows ImportSetupStatus under the intro itself.
 export function ImportFileLink({ step, onImportResult }: ImportFileLinkProps) {
   const { t } = useTranslation()
   const online = useOnline()
@@ -72,7 +77,6 @@ export function ImportFileLink({ step, onImportResult }: ImportFileLinkProps) {
         <FileUp className="size-4" />
         {t('onboarding.import_link.open')}
       </Button>
-      <ImportSetupStatus beside={beside} />
       <ImportWizard
         open={open}
         onClose={() => setOpen(false)}

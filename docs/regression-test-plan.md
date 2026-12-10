@@ -439,20 +439,26 @@ navigation (single-pane vs sidebar).
       upload's new accounts to the same budget; the budget and the AI savings review are made
       once. An upload that created an account but landed no rows (every chunk failed, result dialog
       closed) is still finalised, so its account joins the budget; if that setup fails the line reads
-      "Setting up your import didn't finish." (not "Your transactions are in…"). With a read-only shared budget the import still finishes, its accounts stay outside the budget
+      "Setting up your import didn't finish." (not "Transactions imported. Setup is incomplete."). With a read-only shared budget the import still finishes, its accounts stay outside the budget
       and no "Retry setup" appears.
 - [ ] Import a file, finalising: while `finish-import` runs, the link is disabled and reads
-      "Setting up your import…". If it fails (server stopped), "Your transactions are in, but
-      setting them up didn't finish." with "Retry setup" shows on every step (Categories, Accounts,
-      Budget & plan, Notifications and Connect too, also after a reload); a new upload is blocked until
-      Retry setup succeeds, and retrying never uploads rows twice. Auto-completion waits for it,
-      while the explicit "Complete setup" proceeds.
+      "Setting up your import…". If it fails (server stopped), "Transactions imported. Setup is
+      incomplete." with "Retry setup" right beside it, and under them "If you complete setup now, the
+      accounts from this file won't be added to your budget.", shows on every step (Categories, Accounts,
+      Budget & plan, Notifications and Connect too, also after a reload): on Categories and Accounts as a
+      full-width, left-aligned row under the heading and intro (the intro stays right under the heading);
+      on the later steps below the step's content, just above its buttons, never above the heading. On a
+      phone Retry setup has a 44 px tap area. A new upload is blocked until Retry setup succeeds, and
+      retrying never uploads rows twice. Auto-completion waits for it, while the explicit "Complete
+      setup" proceeds.
 - [ ] 📱 Import a file from Accounts with a typed, unsaved account of the same name (trimmed, case-insensitive
       match), e.g. type "Everyday card" with balance 100, then import a file into a new account named
       "everyday card": no duplicate account, one row, the typed balance wins with the note
       "Imported balance: {amount}". A typed currency different from the import's asks "Which currency is
-      right?" with two chips (no conversion of amounts) and Save and continue stays disabled until one is
-      picked; an untouched default currency or empty balance never overrides the imported one. A legacy
+      right?" with two chips labelled "EUR · you entered" and "USD · from file" (the codes in question) and
+      "The amount stays {amount}." (no conversion of amounts); meanwhile the row's currency button reads
+      "Choose currency", not either code, and Save and continue stays disabled until one is picked; the
+      row then shows the chosen code. On a phone each chip has a 44 px tap area; an untouched default currency or empty balance never overrides the imported one. A legacy
       imported balance of "0" against a typed balance asks "Which balance is right?".
 - [ ] 📱 Import a file with a bank statement and NO accounts (e.g.
       `Buchungstag;Betrag;Verwendungszweck` with `03.11.2026;-12,50;REWE`,
@@ -621,10 +627,12 @@ navigation (single-pane vs sidebar).
 - [ ] 📱 Notifications step, iPhone Safari (a normal tab, not yet installed): one stepper segment for
       both screens. Screen 1: heading "Install Econumo", "Add the app, then choose whether to get a daily
       reminder.", the Share → Add to Home Screen steps inline (with "If you see “Open as Web App”, keep it
-      on."), then "Open the Econumo icon on your Home Screen to continue. If asked, sign in with the same
-      account." and "Already installed? Open Econumo from your home screen to continue." Install instructions
+      on."), then one closing line "Once installed, open Econumo from your Home Screen to continue. If
+      asked, sign in with the same account." (no separate "Already installed?" line). Install instructions
       appear only after the hand-off is recorded (`set-notifications-step` `handoff`); if that write fails,
-      Retry and Skip are offered. Tapping "Done" does not mark the step done.
+      Retry and Skip are offered. Tapping "Done" does not mark the step done. On every Notifications
+      screen of a phone the Skip / primary buttons sit at the bottom of the screen, however short the
+      text (on long screens they stay pinned while the text scrolls).
 - [ ] 📱 Notifications step, iPhone installed app: open the Home Screen icon (sign in if asked); Getting started
       resumes on the Notifications step even if earlier steps are open. Screen 2: "Get a daily reminder", "On days
       with no new transactions, we'll remind you after {time} here and anywhere else you get Econumo
@@ -641,24 +649,31 @@ navigation (single-pane vs sidebar).
       "Installed. Open Econumo from your home screen." and the installed app resumes on screen 2.
 - [ ] 📱 Notifications step, permission outcomes: Block on the system prompt shows "Notifications are
       blocked on this phone", primary "Continue" (finishes the step with nothing turned on) and
-      "How to allow notifications" (the iOS or Android Settings steps); a prompt dismissed without
+      "How to allow notifications" (a 44 px tap area on a phone; the iOS or Android Settings steps, then
+      "Then come back to Econumo to finish setting up this phone."). After allowing notifications in the
+      system Settings and coming back to the app, the step offers its action again ("Turn on daily
+      reminder", or "Notify this phone" when the reminder is already on) without a reload; only tapping it
+      asks for permission. "Continue" stays available while blocked. A prompt dismissed without
       choosing offers "Try again" (not the blocked screen). A failed capability check or enrolment shows
       "Try again" and "Continue", and onboarding never waits indefinitely on it.
 - [ ] 📱 Notifications step, already on: with push already on for this phone and the reminder off, the same
       screen turns the reminder on with one tap and no permission prompt; with the reminder already on
-      (set on another device) but no push on this phone the button reads "Notify this phone"; with both
+      (set on another device) but no push on this phone the screen says "Your daily reminder is already on.
+      Add this phone to receive it here." and the button reads "Notify this phone"; with both
       already on and no hand-off pending the step is not listed at all and nothing is written; with both on
       and a pending hand-off, the installed app's step shows "Continue", whose tap sends
       `set-notifications-step` `done` (the reminder setting untouched). A user with no writable account sees
-      "Reminders start once you add an account you can log to."
+      "Reminders start when you add an account you can record transactions in."
 - [ ] Notifications step on a desktop (hand-off pending from a phone, or marker only): the step is never
-      listed; the page shows "Finish on your phone, or complete setup here." and does not
-      auto-complete. The top-right "Complete setup" and the Connect step's "Complete setup" send
+      listed; the page shows the heading "Finish on your phone" (normal weight), "Open Econumo from your
+      phone's Home Screen to continue, or complete setup here." and a "Complete setup" button right there,
+      and does not auto-complete. That button, the top-right "Complete setup" and the Connect step's
+      "Complete setup" send
       `skipHandoff`, which clears the marker and completes onboarding. The marker alone never completes
       onboarding on any device.
 - [ ] A stale desktop tab (onboarding looked finishable, but a phone recorded a hand-off meanwhile) whose
-      completion the server refuses refetches the user and shows only the waiting line "Finish on your
-      phone, or complete setup here." (no error), finishes on its own once the phone answers the step,
+      completion the server refuses refetches the user and shows only the waiting state "Finish on your
+      phone" (no error), finishes on its own once the phone answers the step,
       and Complete setup works from the refreshed state. `set-notifications-step`,
       `turn-on-reminder` and `finish-import` sent after onboarding was completed change nothing.
 - [ ] An existing user who owns accounts (upgraded instance) is not sent to
@@ -5609,7 +5624,8 @@ allow up to 5 minutes after the reminder hour. "Today" is the user's own day (th
       says no channel is on yet; turning a channel on removes it. No text names a channel
       outside its own row.
 - [ ] A readonly user can switch the reminder on and change its hour (the change saves), but the
-      page shows "The reminder is paused while your account is read-only." and no reminder is
+      page shows "The reminder is paused while your account is read-only." directly under the Daily
+      reminder switch (inside its row) and no reminder is
       ever created for them. A user whose only accounts are ones they can read but not write
       sees "The reminder is paused until you have an account you can add transactions to."
       and gets none; the line shows with the switch on, and goes once access is back.

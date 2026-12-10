@@ -25,7 +25,7 @@ import { decimalInput, parseBalance } from './balance'
 import { labelled, nameLengthValid, NAME_MAX, NAME_MIN } from './names'
 import { CurrenciesBlock, CurrencyListSheet } from './CurrenciesBlock'
 import { rowInput, rowTile } from './CategoriesStep'
-import { ImportFileLink } from './ImportFileLink'
+import { ImportFileLink, ImportSetupStatus } from './ImportFileLink'
 import { useImportFinalizeStore } from './importFinalize'
 import { mergeImportedAccounts, type MergeConflict } from './mergeImported'
 import type { StepBodyProps } from './OnboardingPage'
@@ -307,6 +307,7 @@ export function AccountsStep({
       </div>
       <p className="text-sm text-muted-foreground">{t('onboarding.accounts.subtext')}</p>
       {isCompact ? importLink : null}
+      {importLink ? <ImportSetupStatus className="mt-1" /> : null}
 
       <ul className="mt-4 divide-y divide-border/60 overflow-hidden rounded-xl border bg-card">
         {existing.map((a) => {
@@ -314,6 +315,8 @@ export function AccountsStep({
           const importedCurrency = currencies?.find((c) => c.id === a.currencyId)
           const off = isArchived(a)
           const typedBalance = balanceOf(a)
+          // an open currency question shows no code on the row, so neither side looks chosen
+          const currencyOpen = !off && openConflicts.some((c) => c.accountId === a.id && c.field === 'currency')
           return (
             <li key={a.id} className="px-3 py-2" data-testid="account-row" data-hidden={off || undefined}>
               <div className="flex items-center gap-2 sm:gap-3">
@@ -353,11 +356,11 @@ export function AccountsStep({
                     />
                     <button
                       type="button"
-                      className={cn(chip, 'hover:bg-accent')}
+                      className={cn(chip, 'hover:bg-accent', currencyOpen && 'w-auto max-w-20 min-w-14 border-dashed leading-tight sm:max-w-none sm:whitespace-nowrap')}
                       aria-label={t('onboarding.accounts.currency_title')}
                       onClick={() => setPickingAccount(a.id)}
                     >
-                      {cur?.code ?? ''}
+                      {currencyOpen ? t('onboarding.accounts.choose_currency') : (cur?.code ?? '')}
                     </button>
                   </>
                 )}
@@ -387,13 +390,28 @@ export function AccountsStep({
                   .map((c) => {
                     const prompt = t(c.field === 'currency' ? 'onboarding.accounts.which_currency' : 'onboarding.accounts.which_balance')
                     return (
-                      <div key={c.field} role="group" aria-label={prompt} className="mt-2 flex flex-wrap items-center gap-2 pl-11">
-                        <span className="text-sm">{prompt}</span>
-                        {[c.typed, c.imported].map((value) => (
-                          <Button key={value} type="button" variant="outline" size="sm" onClick={() => answer(c, value)}>
-                            {c.field === 'currency' ? codeOf(value) : money.exact(value, importedCurrency)}
-                          </Button>
-                        ))}
+                      <div key={c.field} role="group" aria-label={prompt} className="mt-2 flex flex-col gap-1 pl-11">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm">{prompt}</span>
+                          {[c.typed, c.imported].map((value) => (
+                            <Button
+                              key={value}
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="relative after:absolute after:-inset-x-1 after:-inset-y-2 sm:after:hidden"
+                              onClick={() => answer(c, value)}
+                            >
+                              {c.field === 'balance'
+                                ? money.exact(value, importedCurrency)
+                                : t(value === c.typed ? 'onboarding.accounts.currency_typed' : 'onboarding.accounts.currency_imported', { code: codeOf(value) })}
+                            </Button>
+                          ))}
+                        </div>
+                        {/* picking a currency converts nothing */}
+                        {c.field === 'currency' ? (
+                          <p className="text-sm text-muted-foreground">{t('onboarding.accounts.amount_stays', { amount: balanceInput(a) })}</p>
+                        ) : null}
                       </div>
                     )
                   })}
@@ -532,7 +550,7 @@ export function AccountsStep({
         open={editing !== undefined || editingAccount !== undefined}
         title={t('onboarding.accounts.currency_title')}
         options={usableCurrencies(currencies, editingCurrency)}
-        value={editingCurrency ?? null}
+        value={editingAccount && openConflicts.some((c) => c.accountId === editingAccount.id && c.field === 'currency') ? null : (editingCurrency ?? null)}
         onClose={() => {
           setPickingRow(null)
           setPickingAccount(null)

@@ -6,13 +6,15 @@ import { server } from '@/test/msw'
 import { coreHandlers } from '@/test/fixtures'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { setToken } from '@/lib/storage'
-import { ImportFileLink } from './ImportFileLink'
+import { ImportFileLink, ImportSetupStatus } from './ImportFileLink'
 import { resetImportFinalizeMemory } from './importFinalize'
 import { userWith } from './onboardingRoutes.test-utils'
 
 vi.mock('@/lib/metrics', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/metrics')>()), trackEvent: vi.fn() }))
 
-const SETUP_FAILED = "Your transactions are in, but setting them up didn't finish."
+const SETUP_FAILED = 'Transactions imported. Setup is incomplete.'
+
+const CONSEQUENCE = "If you complete setup now, the accounts from this file won't be added to your budget."
 
 let posts: { path: string; key: string | null; body: unknown }[]
 
@@ -33,6 +35,7 @@ function renderLink(step: 'categories' | 'accounts' = 'categories') {
   render(
     <QueryClientProvider client={queryClient}>
       <ImportFileLink step={step} />
+      <ImportSetupStatus />
     </QueryClientProvider>,
   )
 }
@@ -63,9 +66,11 @@ it('after a reload, a failed setup shows Retry setup, blocks a new upload, and t
   renderLink()
   const user = userEvent.setup()
   expect(await screen.findByRole('alert')).toHaveTextContent(SETUP_FAILED)
+  expect(screen.getByText(CONSEQUENCE)).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Import a file' })).toBeDisabled()
   await user.click(screen.getByRole('button', { name: 'Retry setup' }))
   await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+  expect(screen.queryByText(CONSEQUENCE)).not.toBeInTheDocument()
   expect(posts).toEqual([{ path: 'onboarding/finish-import', key: 'key-1', body: { accountIds: ['a1', 'a2'] } }])
   expect(screen.getByRole('button', { name: 'Import a file' })).toBeEnabled()
   expect(localStorage.getItem('econumo-import-finalize:u1')).toBeNull()

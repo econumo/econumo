@@ -1853,6 +1853,10 @@
       "balance_of": "{name} 的余额",
       "imported_balance": "导入的余额：{amount}",
       "which_currency": "哪个币种是对的？",
+      "choose_currency": "选择币种",
+      "currency_typed": "{code} · 您输入的",
+      "currency_imported": "{code} · 来自文件",
+      "amount_stays": "金额仍为 {amount}。",
       "which_balance": "哪个余额是对的？"
     },
     "categories_step": {
@@ -1894,7 +1898,7 @@
       "handoff_failed": "无法准备此步骤。请检查网络连接后重试。",
       "install_heading": "安装 Econumo",
       "install_text": "先添加应用，再选择是否接收每日提醒。",
-      "ios_then_open": "打开主屏幕上的 Econumo 图标继续。如有提示，请使用同一账户登录。",
+      "ios_then_open": "安装后，从主屏幕打开 Econumo 继续。如有提示，请使用同一账户登录。",
       "installed": "已安装。请从主屏幕打开 Econumo。",
       "already_installed": "已经安装？请从主屏幕打开 Econumo 继续。",
       "install_app": "安装应用",
@@ -1904,14 +1908,17 @@
       "no_account": "添加一个可以记账的账户后，提醒就会开始。",
       "turn_on": "开启每日提醒",
       "notify_phone": "在这部手机上通知",
+      "already_on": "您的每日提醒已开启。添加这部手机，即可在这里收到提醒。",
       "continue": "继续",
       "blocked": "这部手机已阻止通知",
       "how_to_allow": "如何允许通知",
-      "allow_ios": "打开“设置”App，轻点“通知”，再轻点 Econumo，然后打开“允许通知”。之后在 Econumo 的设置中开启每日提醒。",
-      "allow_android": "长按 Econumo 图标，轻点“应用信息”，再轻点“通知”并开启。之后在 Econumo 的设置中开启每日提醒。",
+      "allow_ios": "打开“设置”App，轻点“通知”，再轻点 Econumo，然后打开“允许通知”。",
+      "allow_android": "长按 Econumo 图标，轻点“应用信息”，再轻点“通知”并开启。",
+      "allow_return": "然后回到 Econumo，完成这部手机的设置。",
       "check_failed": "无法检查这部手机上的通知。",
       "save_failed": "无法保存你的选择。请重试。",
-      "waiting": "请在手机上继续，或在此处完成设置。"
+      "waiting_heading": "在手机上完成",
+      "waiting": "从手机主屏幕打开 Econumo 继续，或在此处完成设置。"
     },
     "connect_step": {
       "heading": "连接你的账户",
@@ -1938,8 +1945,9 @@
     },
     "import_link": {
       "open": "导入文件",
-      "setup_failed": "交易已导入，但设置未完成。",
+      "setup_failed": "交易已导入。设置尚未完成。",
       "setup_failed_no_rows": "导入设置未完成。",
+      "setup_failed_consequence": "如果现在完成设置，此文件中的账户不会加入您的预算。",
       "retry_setup": "重试设置",
       "setting_up": "正在设置导入…"
     },

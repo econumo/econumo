@@ -980,9 +980,20 @@ describe('a typed row meets an imported account of the same name', () => {
     expect(within(rowsEls()[0]).getByText('account_balance_wallet')).toBeInTheDocument()
     const prompt = screen.getByRole('group', { name: 'Which currency is right?' })
     expect(screen.getByRole('button', { name: 'Save and continue' })).toBeDisabled()
+    // neither side looks chosen while the question is open, and nothing is converted
+    expect(within(rowsEls()[0]).getByRole('button', { name: 'Currency' })).toHaveTextContent('Choose currency')
+    expect(within(prompt).getByText('The amount stays 100.')).toBeInTheDocument()
+    expect(within(prompt).getByRole('button', { name: 'USD · from file' })).toBeInTheDocument()
+    // the row's own picker opens with neither currency ticked
+    await user.click(within(rowsEls()[0]).getByRole('button', { name: 'Currency' }))
+    const sheet = await screen.findByRole('dialog')
+    expect(sheet.querySelectorAll('[data-checked="true"]')).toHaveLength(0)
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
 
-    await user.click(within(prompt).getByRole('button', { name: 'EUR' }))
+    await user.click(within(prompt).getByRole('button', { name: 'EUR · you entered' }))
     expect(screen.queryByRole('group', { name: 'Which currency is right?' })).not.toBeInTheDocument()
+    expect(within(rowsEls()[0]).getByRole('button', { name: 'Currency' })).toHaveTextContent('EUR')
     await user.click(screen.getByRole('button', { name: 'Save and continue' }))
     await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
     const body = routes.srv.calls[0].body
@@ -1009,7 +1020,8 @@ describe('a typed row meets an imported account of the same name', () => {
     await pickCurrency(user, 0, 'EUR')
     await importCash(queryClient, { ...fixtureAccounts[0], id: 'acc-imp-cash', name: 'Cash', balance: '80', currency: fixtureUsd })
     const prompt = await screen.findByRole('group', { name: 'Which currency is right?' })
-    await user.click(within(prompt).getByRole('button', { name: 'USD' }))
+    await user.click(within(prompt).getByRole('button', { name: 'USD · from file' }))
+    expect(within(rowsEls()[0]).getByRole('button', { name: 'Currency' })).toHaveTextContent('USD')
     await user.click(screen.getByRole('button', { name: 'Save and continue' }))
     await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
     const body = routes.srv.calls[0].body

@@ -15,6 +15,7 @@ import { useOnline } from '@/hooks/useOnline'
 import { toastWriteError } from '@/lib/apiError'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { isIOS } from '@/lib/platform'
+import { cn } from '@/lib/utils'
 import type { StepBodyProps } from './OnboardingPage'
 import { StepFooter } from './StepFooter'
 import { onboardingProgress, storedStepState } from './onboardingProgress'
@@ -23,6 +24,8 @@ import { useNotificationsStep, type NotificationsStepView } from './useNotificat
 
 const DEFAULT_REMINDER_HOUR = 20
 export const HANDOFF_SLOW_MS = 8000
+// grows on phones so the pinned footer reaches the bottom of the screen
+const screenClass = 'flex flex-col gap-2 max-sm:flex-1'
 
 export function NotificationsStep(props: StepBodyProps) {
   const view = useNotificationsStep()
@@ -110,18 +113,21 @@ function InstallScreen({ onSkip }: StepBodyProps) {
 
   if (handoff === 'writing') {
     return (
-      <section className="flex flex-col items-start gap-2">
+      <section className={cn(screenClass, 'items-start')}>
         <Spinner className="size-5 text-muted-foreground" />
-        {slow ? <StepFooter>{skipButton}<span /></StepFooter> : null}
+        <StepFooter pinned>
+          {slow ? skipButton : <span />}
+          <span />
+        </StepFooter>
       </section>
     )
   }
 
   if (handoff === 'failed') {
     return (
-      <section className="flex flex-col gap-2">
+      <section className={screenClass}>
         <p role="alert" className="text-sm text-muted-foreground">{t('onboarding.notifications_step.handoff_failed')}</p>
-        <StepFooter>
+        <StepFooter pinned>
           {skipButton}
           <Button type="button" disabled={pending || !online} onClick={write}>
             {t('onboarding.retry')}
@@ -133,16 +139,21 @@ function InstallScreen({ onSkip }: StepBodyProps) {
 
   const guided = mode !== null && mode !== 'prompt'
   return (
-    <section className="flex flex-col gap-2">
+    <section className={screenClass}>
       <StepHeading heading={t('onboarding.notifications_step.install_heading')} text={t('onboarding.notifications_step.install_text')} />
       {guided ? (
         <div className="mt-4 rounded-xl border bg-card p-3 [&_ol]:gap-0 [&_ol>li]:px-1 [&_ol>li]:py-2 [&_ol>li+li]:border-t [&_ol>li+li]:border-border/60 [&_li>span:first-child]:bg-primary/10 [&_li_svg]:text-muted-foreground">
-          <InstallSteps mode={mode} hint={mode === 'ios' ? t('onboarding.notifications_step.ios_then_open') : null} />
+          <InstallSteps mode={mode} hint={null} />
         </div>
       ) : null}
       {mode === null && installed ? <p className="mt-4 text-sm">{t('onboarding.notifications_step.installed')}</p> : null}
-      {mode === null && installed ? null : <p className="mt-2 text-sm text-muted-foreground">{t('onboarding.notifications_step.already_installed')}</p>}
-      <StepFooter>
+      {/* on an iPhone one closing line covers both the just-installed and the already-installed case */}
+      {mode === null && installed ? null : (
+        <p className="mt-2 text-sm text-muted-foreground">
+          {t(mode === 'ios' ? 'onboarding.notifications_step.ios_then_open' : 'onboarding.notifications_step.already_installed')}
+        </p>
+      )}
+      <StepFooter pinned>
         {skipButton}
         {mode === 'prompt' ? (
           <Button type="button" disabled={pending || !online} onClick={install}>
@@ -240,6 +251,24 @@ function TurnOnScreen({ onDone, onSkip, view }: StepBodyProps & { view: Notifica
     })
   }
 
+  // Permission is allowed in the system settings, outside the app: on coming back the step offers
+  // its action again, and the tap asks (now answered at once) as on the first try.
+  useEffect(() => {
+    if (phase !== 'denied') return
+    const recheck = () => {
+      if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return
+      setLatched(null)
+      setHelpOpen(false)
+      setPhase('idle')
+    }
+    window.addEventListener('focus', recheck)
+    document.addEventListener('visibilitychange', recheck)
+    return () => {
+      window.removeEventListener('focus', recheck)
+      document.removeEventListener('visibilitychange', recheck)
+    }
+  }, [phase])
+
   const skip = () => {
     setSkipping(true)
     skipNotifications(queryClient)
@@ -265,19 +294,23 @@ function TurnOnScreen({ onDone, onSkip, view }: StepBodyProps & { view: Notifica
 
   if (latched === null && view.status === 'pending') {
     return (
-      <section className="flex flex-col gap-2">
+      <section className={screenClass}>
         {header}
         <Spinner className="mt-4 size-5 text-muted-foreground" />
+        <StepFooter pinned>
+          <span />
+          <span />
+        </StepFooter>
       </section>
     )
   }
 
   if (latched === null && view.status === 'error') {
     return (
-      <section className="flex flex-col gap-2">
+      <section className={screenClass}>
         {header}
         <p role="alert" className="mt-2 text-sm text-muted-foreground">{t('onboarding.notifications_step.check_failed')}</p>
-        <StepFooter>
+        <StepFooter pinned>
           <Button type="button" variant="ghost" disabled={disabled} onClick={skip}>
             {t('onboarding.notifications_step.continue')}
           </Button>
@@ -291,20 +324,27 @@ function TurnOnScreen({ onDone, onSkip, view }: StepBodyProps & { view: Notifica
 
   if (phase === 'denied') {
     return (
-      <section className="flex flex-col gap-2">
+      <section className={screenClass}>
         {header}
         <p role="alert" className="mt-2 text-sm">{t('onboarding.notifications_step.blocked')}</p>
         <div>
-          <Button type="button" variant="link" className="h-auto p-0" aria-expanded={helpOpen} onClick={() => setHelpOpen((open) => !open)}>
+          <Button
+            type="button"
+            variant="link"
+            className="h-auto p-0 max-sm:min-h-11"
+            aria-expanded={helpOpen}
+            onClick={() => setHelpOpen((open) => !open)}
+          >
             {t('onboarding.notifications_step.how_to_allow')}
           </Button>
         </div>
         {helpOpen ? (
-          <p data-testid="notifications-allow-help" className="rounded-xl border bg-card p-3 text-sm text-muted-foreground">
-            {isIOS() ? t('onboarding.notifications_step.allow_ios') : t('onboarding.notifications_step.allow_android')}
-          </p>
+          <div data-testid="notifications-allow-help" className="flex flex-col gap-2 rounded-xl border bg-card p-3 text-sm text-muted-foreground">
+            <p>{isIOS() ? t('onboarding.notifications_step.allow_ios') : t('onboarding.notifications_step.allow_android')}</p>
+            <p>{t('onboarding.notifications_step.allow_return')}</p>
+          </div>
         ) : null}
-        <StepFooter>
+        <StepFooter pinned>
           <span />
           <Button type="button" disabled={disabled} onClick={skip}>
             {t('onboarding.notifications_step.continue')}
@@ -324,12 +364,13 @@ function TurnOnScreen({ onDone, onSkip, view }: StepBodyProps & { view: Notifica
   else primary = { label: t('onboarding.notifications_step.turn_on'), onClick: go }
 
   return (
-    <section className="flex flex-col gap-2">
+    <section className={screenClass}>
       {header}
+      {action.save === 'done' && action.enrol ? <p className="mt-2 text-sm">{t('onboarding.notifications_step.already_on')}</p> : null}
       <p className="text-sm text-muted-foreground">{t('onboarding.notifications_step.consent')}</p>
       {noAccount ? <p className="mt-2 text-sm">{t('onboarding.notifications_step.no_account')}</p> : null}
       {phase === 'saveFailed' ? <p role="alert" className="mt-2 text-sm text-destructive">{t('onboarding.notifications_step.save_failed')}</p> : null}
-      <StepFooter>
+      <StepFooter pinned>
         <Button type="button" variant="ghost" disabled={disabled} onClick={skip}>
           {phase === 'failed' ? t('onboarding.notifications_step.continue') : t('onboarding.skip')}
         </Button>

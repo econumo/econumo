@@ -157,7 +157,17 @@ export function NotificationsPage() {
               {reminder ? (
                 <div className={rowClass}>
                   <label htmlFor="notify-reminder" className={rowLabelClass}>
-                    <RowText label={t('notifications.settings.reminder')} hint={t('notifications.settings.reminder_hint')} hintId="notify-reminder-hint" />
+                    <RowText
+                      label={t('notifications.settings.reminder')}
+                      hint={
+                        <>
+                          {t('notifications.settings.reminder_hint')}
+                          {/* right under the switch, so an "on" that sends nothing is read with it */}
+                          {reminder.enabled && pausedKey ? <span className="mt-1 block">{t(pausedKey)}</span> : null}
+                        </>
+                      }
+                      hintId="notify-reminder-hint"
+                    />
                   </label>
                   <Switch
                     id="notify-reminder"
@@ -187,7 +197,6 @@ export function NotificationsPage() {
                 </div>
               ) : null}
             </div>
-            {reminder?.enabled && pausedKey ? <p className={footClass}>{t(pausedKey)}</p> : null}
             {reminder?.enabled && !hasChannelOn(data) ? <p className={footClass}>{t('notifications.settings.reminder_no_channel')}</p> : null}
           </div>
 

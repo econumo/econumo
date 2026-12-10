@@ -1853,6 +1853,10 @@
       "balance_of": "Saldo konta {name}",
       "imported_balance": "Zaimportowane saldo: {amount}",
       "which_currency": "Która waluta jest właściwa?",
+      "choose_currency": "Wybierz walutę",
+      "currency_typed": "{code} · wpisana przez ciebie",
+      "currency_imported": "{code} · z pliku",
+      "amount_stays": "Kwota pozostaje {amount}.",
       "which_balance": "Które saldo jest właściwe?"
     },
     "categories_step": {
@@ -1894,7 +1898,7 @@
       "handoff_failed": "Nie udało się przygotować tego kroku. Sprawdź połączenie i spróbuj ponownie.",
       "install_heading": "Zainstaluj Econumo",
       "install_text": "Dodaj aplikację, a potem zdecyduj, czy chcesz codzienne przypomnienie.",
-      "ios_then_open": "Otwórz ikonę Econumo na ekranie początkowym, aby kontynuować. Jeśli pojawi się prośba, zaloguj się na to samo konto.",
+      "ios_then_open": "Po instalacji otwórz Econumo z ekranu początkowego, aby kontynuować. Jeśli pojawi się prośba, zaloguj się na to samo konto.",
       "installed": "Zainstalowano. Otwórz Econumo z ekranu głównego.",
       "already_installed": "Masz już aplikację? Otwórz Econumo z ekranu głównego, aby kontynuować.",
       "install_app": "Zainstaluj aplikację",
@@ -1904,14 +1908,17 @@
       "no_account": "Przypomnienia zaczną się, gdy dodasz konto, na którym możesz zapisywać transakcje.",
       "turn_on": "Włącz codzienne przypomnienie",
       "notify_phone": "Powiadamiaj na tym telefonie",
+      "already_on": "Codzienne przypomnienie jest już włączone. Dodaj ten telefon, aby otrzymywać je także tutaj.",
       "continue": "Dalej",
       "blocked": "Powiadomienia są zablokowane na tym telefonie",
       "how_to_allow": "Jak zezwolić na powiadomienia",
-      "allow_ios": "Otwórz aplikację Ustawienia, stuknij Powiadomienia, potem Econumo, i włącz Zezwalaj na powiadomienia. Następnie włącz codzienne przypomnienie w Ustawieniach Econumo.",
-      "allow_android": "Przytrzymaj ikonę Econumo, stuknij Informacje o aplikacji, potem Powiadomienia, i włącz je. Następnie włącz codzienne przypomnienie w Ustawieniach Econumo.",
+      "allow_ios": "Otwórz aplikację Ustawienia, stuknij Powiadomienia, potem Econumo, i włącz Zezwalaj na powiadomienia.",
+      "allow_android": "Przytrzymaj ikonę Econumo, stuknij Informacje o aplikacji, potem Powiadomienia, i włącz je.",
+      "allow_return": "Potem wróć do Econumo, aby dokończyć konfigurację tego telefonu.",
       "check_failed": "Nie udało się sprawdzić powiadomień na tym telefonie.",
       "save_failed": "Nie udało się zapisać wyboru. Spróbuj ponownie.",
-      "waiting": "Dokończ na telefonie albo zakończ konfigurację tutaj."
+      "waiting_heading": "Dokończ na telefonie",
+      "waiting": "Otwórz Econumo z ekranu początkowego telefonu, aby kontynuować, albo zakończ konfigurację tutaj."
     },
     "connect_step": {
       "heading": "Połącz swoje konta",
@@ -1938,8 +1945,9 @@
     },
     "import_link": {
       "open": "Importuj plik",
-      "setup_failed": "Transakcje zostały zaimportowane, ale ich konfiguracja się nie zakończyła.",
+      "setup_failed": "Transakcje zaimportowane. Konfiguracja jest niepełna.",
       "setup_failed_no_rows": "Konfiguracja importu się nie zakończyła.",
+      "setup_failed_consequence": "Jeśli zakończysz konfigurację teraz, konta z tego pliku nie zostaną dodane do budżetu.",
       "retry_setup": "Ponów konfigurację",
       "setting_up": "Konfigurowanie importu…"
     },
