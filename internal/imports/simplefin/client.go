@@ -456,6 +456,17 @@ const maxPendingTime = 253402300799
 
 const maxPendingText = 255
 
+// maxPendingScale is the app's money scale: a longer amount could not be
+// shown as the bank sent it.
+const maxPendingScale = 8
+
+func fractionDigits(amount string) int {
+	if i := strings.IndexByte(amount, '.'); i >= 0 {
+		return len(amount) - i - 1
+	}
+	return 0
+}
+
 func readPending(accountID string, raw json.RawMessage) (model.ExternalPendingTransaction, bool) {
 	var r struct {
 		ID           json.RawMessage `json:"id"`
@@ -474,7 +485,7 @@ func readPending(accountID string, raw json.RawMessage) (model.ExternalPendingTr
 		return model.ExternalPendingTransaction{}, false
 	}
 	amount := strings.TrimSpace(jsonString(r.Amount))
-	if !signedDecimalRe.MatchString(amount) {
+	if !signedDecimalRe.MatchString(amount) || fractionDigits(amount) > maxPendingScale {
 		return model.ExternalPendingTransaction{}, false
 	}
 	p := model.ExternalPendingTransaction{

@@ -163,6 +163,19 @@ func TestPending_LongTextIsCut(t *testing.T) {
 	}
 }
 
+func TestPending_AmountBeyondMoneyScaleIsDropped(t *testing.T) {
+	srv, _ := newPendingBridge(t, pendingDoc(`[]`,
+		bookedRow,
+		`{"id":"P-8","amount":"-4.12345678","pending":true}`,
+		`{"id":"P-9","amount":"-4.123456789","pending":true}`,
+	))
+	res := fetchPending(t, pendingBridgeClient(t, srv, true), srv)
+	if len(res.Transactions) != 1 || len(res.Pending) != 1 {
+		t.Fatalf("transactions = %+v, pending = %+v; want the booked row and P-8 only", res.Transactions, res.Pending)
+	}
+	assertPending(t, res.Pending[0], model.ExternalPendingTransaction{ExternalAccountID: "ACT-1", ID: "P-8", Amount: "-4.12345678"})
+}
+
 func TestPending_HostileValuesDoNotSpoilBookedRows(t *testing.T) {
 	srv, _ := newPendingBridge(t, pendingDoc(`[]`,
 		bookedRow,
