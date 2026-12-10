@@ -47,6 +47,7 @@ Shell shorthands used below: `GO="GOTOOLCHAIN=go1.27.1 /usr/local/go/bin/go"`, `
 
 - [ ] **Step 1:** `git fetch origin && git rebase origin/main` (the branch carries only spec commits; main has migration `20261214000000`).
 - [ ] **Step 2:** `ls internal/infra/storage/migrations/sqlite | tail -1` prints `20261214000000.sql`. If a newer one exists, use the next free `2026121X000000` everywhere this plan says `20261215000000`.
+- [ ] **Step 3:** `git show origin/main:internal/infra/storage/migrations/sqlite/` lists no `20261212000000.sql` (PR #580). If #580 has merged, Task 1 becomes: no new column work, add `'daily_reminder'` to `notifications_kind_shape_check` (reminder shape: account/payment columns NULL, `expires_at` NOT NULL, app columns NULL) through #580's rebuild pattern, keep its indexes, add `notifications_reminder_uniq`; and Task 4 reuses #580's `kind.go` instead of creating it.
 
 ### Task 1: Migration, queries, repository
 
@@ -89,9 +90,9 @@ PostgreSQL: `ALTER COLUMN … DROP NOT NULL` on the three columns, `ADD COLUMN e
 
 - [ ] **Step 5: Repository**: implement the Interfaces above in `repo.go` + both adapters; update `querier`; `Purge` runs the two reminder deletes (deliveries first) inside its transaction. Callers of the renamed methods (`reconcile.go`, `list.go`) switch names in this task; `list.go`'s `Dismiss` calls `repo.Dismiss`.
 
-- [ ] **Step 6: Repo tests** in `repo_integration_test.go`: `TestRepo_InsertReminderOncePerDate` (second insert returns `inserted=false`), `TestRepo_ListLowBalanceSkipsReminders`, `TestRepo_ResolveReminderOnlyActive`, `TestRepo_PurgeDropsRemindersAfterSevenDays` (6-day-old kept, 8-day-old and its delivery gone), `TestRepo_ReminderNullsRoundTrip` (Get returns zero AccountID/PaymentID, `""` PaymentKind, the ExpiresAt).
+- [ ] **Step 6: Tests** `TestReconcile_LeavesActiveReminderAlone` in `internal/notification/reconcile_test.go` (fake repo holds an active `daily_reminder` row; `ReconcileUser` with low balance off leaves it `active`, no write on it), and repo tests in `repo_integration_test.go`: `TestRepo_InsertReminderOncePerDate` (second insert returns `inserted=false`), `TestRepo_ListLowBalanceSkipsReminders`, `TestRepo_ResolveReminderOnlyActive`, `TestRepo_PurgeDropsRemindersAfterSevenDays` (6-day-old kept, 8-day-old and its delivery gone), `TestRepo_ReminderNullsRoundTrip` (Get returns zero AccountID/PaymentID, `""` PaymentKind, the ExpiresAt).
 
-- [ ] **Step 7: Run** `$GO test ./internal/infra/storage/migrations/ ./internal/notification/... ./internal/test/wipetest/ ./internal/test/revisionguard/` → PASS.
+- [ ] **Step 7: Run** `$GO test ./internal/infra/storage/migrations/ ./internal/notification/... ./internal/test/wipetest/ ./internal/test/wipeguard/ ./internal/test/revisionguard/` → PASS.
 
 - [ ] **Step 8: Commit** `feat: notifications table takes a daily reminder kind`
 
@@ -175,8 +176,8 @@ func (s *Service) lifetimeOf(n *model.Notification) (time.Time, bool) // used by
 - `lowBalanceKind.lifetime` = `ActivatedAt + deliveryLifetime`; its `snapshot`/`prepare` are today's `readDispatchSnapshot` body and the part of `prepare` after the destination checks, moved verbatim. A row of an unknown kind is skipped with error kind `"kind"`.
 - `ReconcileUser`/`apply`/`UsersToReconcile` use `ListLowBalance`/`UsersWithOpenLowBalance` only.
 
-- [ ] **Step 1: Failing test** `TestReconcile_LeavesActiveReminderAlone`: fake repo holds an active `daily_reminder` row for the user; `ReconcileUser` with low balance off → the reminder row is still `active`, no `Save` on it.
-- [ ] **Step 2: Run** `$GO test ./internal/notification/ -run LeavesActiveReminder` → FAIL.
+- [ ] **Step 1: Failing test** `TestPrepare_UnknownKindSkipped` in `dispatch_test.go`: a pending delivery of a row with kind `"other"` → delivery `skipped` with error kind `kind`, nothing sent.
+- [ ] **Step 2: Run** `$GO test ./internal/notification/ -run UnknownKind` → FAIL.
 - [ ] **Step 3: Implement** the seam; `prepare` keeps the shared checks (lock, gone, dismissed, `lifetimeOf`, destination, push session/expired/repair) then calls `h.prepare`.
 - [ ] **Step 4: Run** `$GO test ./internal/notification/...` → PASS with no edits to existing expectations (the byte-identical guard).
 - [ ] **Step 5: Commit** `refactor: notification dispatch per kind, low balance unchanged`
@@ -204,6 +205,7 @@ func (s *Service) ReminderUsersToCheck(ctx context.Context) ([]vo.Id, error) // 
 func (s *Service) RemindUser(ctx context.Context, userID vo.Id, now time.Time, fence func(context.Context) error) error
 ```
 - `judgeReminder` order (cheap first): `IsActive` (not-found → `errRecipientGone`), settings, location, `reminderTimeReached`, `WriteAccess`, `HasWritableAccount`, `LoggedBetween(day.start, now)`.
+- `LoggedBetween` is called with `day.start.UTC()` and `now.UTC()` (`created_at` is a zone-less column on both engines).
 - `RemindUser`: reads in `WithReadSnapshot` (judge, `HasReminder(date)`, `OpenReminders`); then `WithTx`: `fence`, `ShareLockRecipient` (false → return nil), resolve each open reminder whose `DueAtKey != day.date`, or today's when `!due`; when `due` and none for today, `InsertReminder{ID: vo.NewId(), Kind: daily_reminder, State: active, DueAtKey: day.date, FirstSeenAt/ActivatedAt/UpdatedAt: now, ExpiresAt: &day.expires}` and, if inserted, `createDeliveries`.
 - Worker: `reminderEvery = 5 * time.Minute`; `reminderLoop(ctx, lease, lost)` started in `hold` beside `reconcileLoop`; per user, `ErrLeaseLost` stops the loop like `reconcileAll`.
 
@@ -307,11 +309,11 @@ func (s *Service) RemindUser(ctx context.Context, userID vo.Id, now time.Time, f
 - Modify: `web/src/app/layouts/ApplicationLayout.tsx`, `web/src/features/authserver/postLoginRedirect.ts`, `web/src/api/client.ts`, `web/src/app/RequireAuth.test.tsx`
 
 **Interfaces:**
-- `useAddTransactionLink(): void` (called once in `ApplicationLayout`): when `searchParams.get('add') === 'transaction'`, calls `openTransactionModal({})` once, fires `NOTIFICATION_REMINDER_OPEN` with `source` = `src` when it is `push` or `telegram`, then removes `add` and `src` with `setSearchParams(…, { replace: true })`.
+- `useAddTransactionLink(): void` (called once in `ApplicationLayout`): when `searchParams.get('add') === 'transaction'`, it first `rememberPostLoginRedirect`s the full link, waits for `useUserData()` to succeed (a confirmed session), then calls `openTransactionModal({})` once, fires `NOTIFICATION_REMINDER_OPEN` with `source` = `src` when it is `push` or `telegram`, calls `clearPostLoginRedirect()`, and removes `add` and `src` with `setSearchParams(…, { replace: true })`. An expired token therefore leaves the link remembered when the 401 sends the user to `/login?reason=expired`.
 - `postLoginRedirect.ts`: also remembers exactly `/?add=transaction`, `/?add=transaction&src=push`, `/?add=transaction&src=telegram` (exact match; anything else still refused).
 - `client.ts`: before `navigateTo('/login?reason=expired')`, `rememberPostLoginRedirect(window.location.pathname + window.location.search)`.
 
-- [ ] **Step 1: Failing tests**: the hook opens the modal once and clears the params (re-render does not reopen); `RequireAuth` without a token remembers `/?add=transaction&src=push` and refuses `/?add=transaction&src=evil`; with the app locked the modal does not open until unlock, then opens once; the 401 path remembers the current URL.
+- [ ] **Step 1: Failing tests**: the hook opens the modal once after the user query succeeds and clears the params (re-render does not reopen); flow test: stored but expired token at `/?add=transaction&src=push` → user query 401 → `/login?reason=expired` → sign-in assigns `/?add=transaction&src=push` → modal opens; `RequireAuth` without a token remembers `/?add=transaction&src=push` and refuses `/?add=transaction&src=evil`; with the app locked the modal does not open until unlock, then opens once.
 - [ ] **Step 2: Run** `pnpm vitest run src/features/transactions/useAddTransactionLink.test.tsx src/app/RequireAuth.test.tsx` → FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** the same + `pnpm exec tsc -b` → PASS.
@@ -372,9 +374,9 @@ func (s *Service) RemindUser(ctx context.Context, userID vo.Id, now time.Time, f
 - `lib/platform.ts`: `isAndroid(): boolean`, `isPhone(): boolean` (`isIPhone()` or Android UA with `Mobile`).
 - `useNotificationsStep(): { status: 'pending' | 'shown' | 'hidden'; reminderOn: boolean; pushOnHere: boolean; hour: number }` — `hidden` unless `isPhone() && !isDesktop()`, the webpush channel is `available` with a `publicKey`, `pushSupport() !== 'unsupported'`, and not (`reminderOn && pushOnHere`); `pending` while settings load, at most `NOTIFICATIONS_STEP_WAIT_MS = 5000`, then `hidden` (also on error).
 - `useOnboardingSteps`: keys `categories, accounts, plan, notifications (when shown or answered), connect`; `ready` also waits for `useNotificationsStep().status !== 'pending'`; `allResolved` is false while `handoffPending(option)`; returns `handoffPending`.
-- `OnboardingPage`: default `active` is `notifications` when `isStandalone()` and the step is open and `handoffPending`, else the first open step; `answer()` does not `finish()` while `handoffPending`; with every listed step answered and the hand-off pending, the body shows `onboarding.notifications_step.waiting` ("Continue on your phone, or choose Complete setup."); `completeSetup` also writes `!notifications` when the hand-off is pending. `STEP_BODIES` loses `import`/`home_screen`, gains `notifications: NotificationsStep` (Task 14).
+- `OnboardingPage`: default `active` is `notifications` when `isStandalone()` and the step is open and `handoffPending`, else the first open step; `answer()` does not `finish()` while `handoffPending`; with every listed step answered and the hand-off pending, the body shows `onboarding.notifications_step.waiting` ("Continue on your phone, or choose Complete setup."); only the header Complete setup (no `doneKey`) ends a pending hand-off: it writes `!notifications`, then completes. Connect's links and its finish button (`onCompleteSetup(to, 'connect')`) mark `connect` done and navigate to `to` without completing onboarding while the hand-off is pending (round 7). `STEP_BODIES` loses `import`/`home_screen`, gains `notifications: NotificationsStep` (Task 14).
 
-- [ ] **Step 1: Failing tests**: desktop list is `categories, accounts, plan, connect`; a phone with push lists `notifications` before `connect`; no auto-complete before notification settings load; auto-complete after the bounded wait times out with the step hidden; marker pending blocks auto-complete on desktop and shows the waiting line; Complete setup writes `!notifications` then completes; standalone with the marker opens on `notifications` while `categories` is open; `withStepState('categories,~notifications', 'notifications', 'done')` → `categories,notifications`.
+- [ ] **Step 1: Failing tests**: desktop list is `categories, accounts, plan, connect`; a phone with push lists `notifications` before `connect`; no auto-complete before notification settings load; auto-complete after the bounded wait times out with the step hidden; marker pending blocks auto-complete on desktop and shows the waiting line; header Complete setup writes `!notifications` then completes; with the hand-off pending, Connect's Apple Wallet link marks `connect` done, navigates, and neither completes nor writes `!notifications`; standalone with the marker opens on `notifications` while `categories` is open; `withStepState('categories,~notifications', 'notifications', 'done')` → `categories,notifications`.
 - [ ] **Step 2: Run** `pnpm vitest run src/features/onboarding/useOnboardingSteps.test.tsx src/features/onboarding/onboardingProgress.test.ts src/features/onboarding/OnboardingPage.test.tsx` → FAIL.
 - [ ] **Step 3: Implement**; delete the two steps, `homeScreen.ts` and their tests; remove their locale keys (`onboarding.import_step.*`, `onboarding.install_step.*`, `onboarding.steps_nav.import`, `onboarding.steps_nav.home_screen`) from all 11 catalogues once `rg` shows no reference; add `onboarding.steps_nav.notifications`, `onboarding.notifications_step.waiting`.
 - [ ] **Step 4: Run** the same + `$GO test ./internal/test/i18ntest/` + `pnpm exec tsc -b` → PASS.
