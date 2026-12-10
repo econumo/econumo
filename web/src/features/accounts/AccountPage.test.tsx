@@ -969,7 +969,7 @@ describe('pending at bank', () => {
     const now = new Date(2026, 6, 14, 17, 57, 0)
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(now)
-    onTestFinished(() => vi.useRealTimers())
+    onTestFinished(() => { vi.useRealTimers() })
     const checkedAt = now.toISOString().slice(0, 19).replace('T', ' ')
     usePending([pending({ checkedAt })])
     renderPage()
@@ -1012,11 +1012,18 @@ describe('pending at bank', () => {
     for (const r of single) expect(r).not.toHaveTextContent('Bank Bridge')
   })
 
-  it('a warm page keeps the card offline', async () => {
+  it('a warm page keeps the card offline and asks the server nothing', async () => {
     mockViewport(false)
     usePending(twoRows)
+    let reads = 0
+    server.events.on('request:start', ({ request }) => {
+      if (request.url.includes('/api/v1/import/get-pending-transaction-list')) reads += 1
+    })
+    onTestFinished(() => server.events.removeAllListeners('request:start'))
     const queryClient = renderPage()
     await screen.findByTestId('pending-bank-card')
+    await waitFor(() => expect(queryClient.getQueryState(['importPending'])?.fetchStatus).toBe('idle'))
+    const before = reads
     act(() => onlineManager.setOnline(false))
     onTestFinished(() => act(() => onlineManager.setOnline(true)))
     await act(async () => {
@@ -1025,6 +1032,8 @@ describe('pending at bank', () => {
       focusManager.setFocused(true)
     })
     onTestFinished(() => focusManager.setFocused(undefined))
+    await waitFor(() => expect(queryClient.getQueryState(['importPending'])?.fetchStatus).toBe('paused'))
+    expect(reads).toBe(before)
     expect(screen.getByTestId('pending-bank-card')).toBeInTheDocument()
     expect(screen.getByTestId('account-pending-hint')).toBeInTheDocument()
   })

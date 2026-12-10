@@ -14,7 +14,7 @@ import { credentialBinding } from './usePullCredential'
 import { PullSourcePage } from './PullSourcePage'
 
 vi.mock('@/hooks/useIsCompact', () => ({ useIsCompact: () => false }))
-vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
+vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() } }))
 
 const ACCESS_URL = 'https://u:p@bridge.example/simplefin'
 const source = (over: Record<string, unknown> = {}) => ({
@@ -222,6 +222,30 @@ it('unlocked device: Sync now posts the decrypted access URL and shows the run s
   expect(await screen.findByText('Completed with errors')).toBeInTheDocument()
   expect(screen.getByText(/ACT-SAV: unsupported currency/)).toBeInTheDocument()
 })
+
+it('a sync with warnings that stored holds warns, and says what it brought', async () => {
+  const { toast } = await import('sonner')
+  vi.mocked(toast.warning).mockClear()
+  vi.mocked(toast.success).mockClear()
+  const wrapped = await createKey('pw')
+  const ciphertext = await encryptCredential(ACCESS_URL)
+  server.use(
+    http.post('*/api/v1/import/list-external-accounts', () => HttpResponse.json({ success: true, message: '', data: { items: [] } })),
+    http.post('*/api/v1/import/sync-source', () =>
+      HttpResponse.json({ success: true, message: '', data: { run: run({ status: 'partial', failedCount: 1 }), accounts: [], pendingCount: 3 } })),
+  )
+  renderPage({
+    importSources: [source({ credentialCiphertext: ciphertext, lastSyncedAt: '2026-09-05 08:00:00' })],
+    importCredentialKey: { ...wrapped, updatedAt: '2026-09-07 10:00:00' },
+    importRuns: [],
+  })
+  const syncButton = await screen.findByRole('button', { name: 'Sync now' })
+  await waitFor(() => expect(syncButton).toBeEnabled())
+  await userEvent.setup().click(syncButton)
+  await waitFor(() => expect(toast.warning).toHaveBeenCalledTimes(1))
+  expect(vi.mocked(toast.warning).mock.calls[0][0]).toMatch(/3 pending/)
+  expect(toast.success).not.toHaveBeenCalled()
+}, 20_000)
 
 it('a failed sync keeps the sync window where it was', async () => {
   const wrapped = await createKey('pw')
@@ -1064,7 +1088,7 @@ it("a queued account under Needs mapping goes by the bank's name, not its id", a
 
 describe('Show pending transactions', () => {
   const label = 'Show pending transactions'
-  async function connectedBridge(over: Record<string, unknown> = {}, handlers: (bridgeSource: ReturnType<typeof source>) => RequestHandler[] = () => []) {
+  async function connectedBridge(over: Record<string, unknown> = {}, handlers: (bridgeSource: Record<string, unknown>) => RequestHandler[] = () => []) {
     const wrapped = await createKey('pw')
     const ciphertext = await encryptCredential(ACCESS_URL)
     const bridgeSource = source({ id: 'sm', provider: 'bridge:monobank', name: 'Monobank', credentialCiphertext: ciphertext, pendingEnabled: true, ...over })
@@ -1097,7 +1121,7 @@ describe('Show pending transactions', () => {
     const track = vi.spyOn(metrics, 'trackEvent').mockImplementation(() => undefined)
     onTestFinished(() => track.mockRestore())
     let posted: unknown
-    let stored: ReturnType<typeof source>
+    let stored: Record<string, unknown> = {}
     const queryClient = await connectedBridge({}, (bridgeSource) => {
       stored = bridgeSource
       return [

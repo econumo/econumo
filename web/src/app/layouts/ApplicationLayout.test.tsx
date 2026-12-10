@@ -23,6 +23,7 @@ import { useSidebarStore, useUiStore } from '@/app/uiStore'
 import { useBudgetPeriodStore } from '@/features/budgets/budgetStore'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { syncPullSourcesIfDue } from '@/features/imports/sidebarSync'
+import { toast } from 'sonner'
 import { ApplicationLayout } from './ApplicationLayout'
 import { resetNumberFormatCapture } from '@/features/numberFormat/useCaptureNumberFormat'
 import { resetUserCacheSession } from '@/features/user/userCache'
@@ -587,6 +588,17 @@ describe('the sync button', () => {
     fireEvent.click(screen.getByRole('button', { name: 'sync' }))
     expect(syncPullSourcesIfDue).toHaveBeenCalledTimes(1)
     expect(await screen.findByText(/3 imported/)).toBeInTheDocument()
+  })
+
+  it('a tap whose pull brought holds but also failed a source warns', async () => {
+    const warning = vi.spyOn(toast, 'warning')
+    const success = vi.spyOn(toast, 'success')
+    onTestFinished(() => { warning.mockRestore(); success.mockRestore() })
+    vi.mocked(syncPullSourcesIfDue).mockResolvedValueOnce({ imported: 0, matched: 0, failed: 1, pending: 2 })
+    await bootWarm()
+    fireEvent.click(screen.getByRole('button', { name: 'sync' }))
+    await waitFor(() => expect(warning).toHaveBeenCalledWith('Nothing new imported, 2 pending at bank, 1 failed'))
+    expect(success).not.toHaveBeenCalled()
   })
 
   it('a long press says so, counts the action and downloads every account again', async () => {

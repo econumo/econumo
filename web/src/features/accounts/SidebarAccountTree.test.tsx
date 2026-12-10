@@ -1,9 +1,10 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
 import { coreHandlers, fixtureOwner, fixtureUsd } from '@/test/fixtures'
+import { queryKeys } from '@/app/queryKeys'
 import { SidebarAccountTree } from './SidebarAccountTree'
 
 function mockViewport(compact: boolean) {
@@ -54,6 +55,7 @@ function renderTree(route = '/', collapsed = false) {
       <RouterProvider router={router} />
     </QueryClientProvider>,
   )
+  return queryClient
 }
 
 async function tile(name: string) {
@@ -231,8 +233,9 @@ describe('pending bank mark', () => {
   it('no holds, no mark anywhere', async () => {
     mockViewport(false)
     usePending([])
-    renderTree()
+    const queryClient = renderTree()
     await row('Cash')
+    await waitFor(() => expect(queryClient.getQueryState(queryKeys.importPending)?.status).toBe('success'))
     expect(screen.queryByRole('img', { name: mark })).toBeNull()
   })
 })
