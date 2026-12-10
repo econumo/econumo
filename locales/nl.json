@@ -292,10 +292,6 @@
     "credit": {
       "left": "{amount} over",
       "over_limit": "{amount} boven de limiet",
-      "left_of": "{amount} over van {limit}",
-      "over_the_limit": "{amount} boven de limiet van {limit}",
-      "over_the_overdraft": "{amount} boven de debetlimiet van {limit}",
-      "overdraft": "Debetlimiet {amount}",
       "limit_short": "limiet {amount}",
       "overdraft_short": "debetlimiet {amount}"
     },

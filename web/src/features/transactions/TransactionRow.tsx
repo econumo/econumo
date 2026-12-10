@@ -19,10 +19,12 @@ function shownSide(tx: ViewTransaction, pageAccountId?: string): { amount: strin
   return tx.accountId === pageAccountId ? { ...sent, sign: 'minus' } : { ...received, sign: 'plus' }
 }
 
-function displayAmount(money: MoneyFormatter, tx: ViewTransaction, pageAccount?: AccountDto) {
+function displayAmount(money: MoneyFormatter, tx: ViewTransaction, pageAccount?: AccountDto, omitCurrency = false) {
   const { amount, currency, sign } = shownSide(tx, pageAccount?.id)
   // the page account is the shown side's account: it labels the row while lookups still load
-  return money.parts(sign === 'minus' ? sub('0', amount) : amount, currency ?? pageAccount?.currency, { extraDigits: true, signed: sign === 'plus' })
+  const shown = currency ?? pageAccount?.currency
+  const label = !(omitCurrency && pageAccount && shown?.code === pageAccount.currency.code)
+  return money.parts(sign === 'minus' ? sub('0', amount) : amount, shown, { extraDigits: true, signed: sign === 'plus', label })
 }
 
 function AmountText({ parts }: { parts: ReturnType<MoneyFormatter['parts']> }) {
@@ -64,6 +66,9 @@ interface TransactionRowProps {
   /** a row with no account on this device (a partner's, from a budget's list):
       the signed amount with its symbol, as the budget wire gives it */
   amount?: { text: string; direction: 'in' | 'out' }
+  /** the list names its currency once (the account page's header): an amount in the page
+      account's currency is written without its symbol, so a column of them reads as numbers */
+  omitCurrency?: boolean
 }
 
 function AccountName({ account, fallback }: { account?: AccountDto; fallback: string }) {
@@ -78,7 +83,7 @@ function AccountName({ account, fallback }: { account?: AccountDto; fallback: st
 // Presentational only: the row wrapper on the page owns the click (menu on
 // desktop, preview sheet on mobile) so hover/active feedback covers the whole
 // row including the kebab.
-export function TransactionRow({ transaction: tx, pageAccount, dimmed, titleNote, amountNote, showAuthor: showAuthorProp, amount }: TransactionRowProps) {
+export function TransactionRow({ transaction: tx, pageAccount, dimmed, titleNote, amountNote, showAuthor: showAuthorProp, amount, omitCurrency }: TransactionRowProps) {
   const { t } = useTranslation()
   const money = useMoneyFormat()
   const global = !pageAccount
@@ -176,7 +181,7 @@ export function TransactionRow({ transaction: tx, pageAccount, dimmed, titleNote
           <span className={`text-sm leading-6 tabular-nums ${amount.direction === 'in' ? 'text-income' : 'text-expense'}`}>{amount.text}</span>
         ) : (
           <span className={`text-sm leading-6 tabular-nums ${neutral ? 'text-muted-foreground' : income ? 'text-income' : 'text-expense'}`}>
-            <AmountText parts={displayAmount(money, tx, pageAccount)} />
+            <AmountText parts={displayAmount(money, tx, pageAccount, omitCurrency)} />
           </span>
         )}
         {global ? (

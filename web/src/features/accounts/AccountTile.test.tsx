@@ -26,7 +26,7 @@ function renderTile(a: AccountDto, client = userClient()) {
   return client
 }
 
-const balance = () => screen.getByTitle('Cash').parentElement?.nextElementSibling?.firstElementChild?.textContent
+const balance = () => screen.getByTitle('Cash').parentElement?.nextElementSibling?.textContent
 
 it('the fit key carries the number format, so a format change measures again', async () => {
   const client = renderTile(account())

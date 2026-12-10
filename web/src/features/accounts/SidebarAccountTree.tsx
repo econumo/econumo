@@ -14,7 +14,7 @@ import { useUserData, userCurrencyId } from '@/features/user/queries'
 import { usePendingBankTransactions } from '@/features/imports/queries'
 import { buildAccountsTree } from './accountsTree'
 import { AccountTile } from './AccountTile'
-import { accountCredit, hasLeftLine, leftText } from './accountCredit'
+import { accountCredit, creditLimitText, hasLeftLine } from './accountCredit'
 import { accountIdsWithPending } from './pendingBank'
 import { PendingMark } from './PendingMark'
 import type { AccountDto } from '@/api/dto/account'
@@ -148,7 +148,7 @@ export function SidebarAccountTree({ collapsed = false }: { collapsed?: boolean 
                   const selected = account.id === selectedAccountId
                   const pending = withPending.has(account.id)
                   const credit = accountCredit(account)
-                  const left = credit && hasLeftLine(credit) ? leftText(money, credit, account, t) : null
+                  const left = credit && hasLeftLine(credit) ? creditLimitText(money, credit, account, t) : null
                   const balance = money.exact(account.balance, account.currency)
                   const leftTone = credit?.over
                     ? selected ? 'text-white/70' : 'text-muted-foreground/70'

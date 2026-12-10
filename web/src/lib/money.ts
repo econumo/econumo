@@ -105,6 +105,17 @@ export function short(
   return placeLabel(isNegative(v) ? MINUS : '', text, ctx.recipe, labelOf(currency, opts.label))
 }
 
+/** the short form only when it loses nothing ("13K" for 13000; null for 12750 or 13000.5) */
+export function shortIfExact(ctx: MoneyCtx, amount: string, currency?: CurrencyLike | null, opts: { label?: boolean } = {}): string | null {
+  const v = normalize(amount)
+  if (cmp(abs(v), '1') < 0) return null
+  // the compact figure at full precision shows what one decimal would round away
+  const full = intl(ctx.lang, { notation: 'compact', maximumFractionDigits: 20 }).format(abs(v) as `${number}`)
+  const rounded = intl(ctx.lang, { notation: 'compact', maximumFractionDigits: 1 }).format(abs(v) as `${number}`)
+  if (full !== rounded || !/\p{L}/u.test(full)) return null
+  return short(ctx, amount, currency, opts)
+}
+
 export function signed(amount: string, format: (a: string) => string): string {
   const zero = format('0')
   if (isZero(amount) || format(abs(amount)) === zero) return zero
@@ -152,6 +163,7 @@ export function moneyFormatter(ctx: MoneyCtx) {
     exact: (amount: string, currency?: CurrencyLike | null, opts?: ExactOptions) => exact(ctx, amount, currency, opts),
     whole: (amount: string, currency?: CurrencyLike | null, opts?: { label?: boolean }) => whole(ctx, amount, currency, opts),
     short: (amount: string, currency?: CurrencyLike | null, opts?: { label?: boolean; digits?: 0 | 1 }) => short(ctx, amount, currency, opts),
+    shortIfExact: (amount: string, currency?: CurrencyLike | null, opts?: { label?: boolean }) => shortIfExact(ctx, amount, currency, opts),
     signed,
     parts: (amount: string, currency?: CurrencyLike | null, opts?: ExactOptions & { signed?: boolean }) => parts(ctx, amount, currency, opts),
     percent: (value: string | number, mode: PercentMode, opts?: { signed?: boolean; numberOnly?: boolean }) => percent(ctx, value, mode, opts),

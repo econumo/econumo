@@ -1,5 +1,5 @@
 import { round } from './decimal'
-import { codeCurrency, exact, whole, short, signed, parts, percent, editable } from './money'
+import { codeCurrency, exact, whole, short, shortIfExact, signed, parts, percent, editable } from './money'
 import type { NumberRecipe } from './numberFormat/recipe'
 
 describe('money helper over the number format', () => {
@@ -70,6 +70,20 @@ describe('money helper over the number format', () => {
     expect(whole(de, '765.43', EUR)).toBe(`765${NB}€`)
     expect(whole(en, '-1234.5', USD)).toBe(`${M}$1,235`)
     expect(whole(en, '1234.5', USD, { label: false })).toBe('1,235')
+  })
+
+  describe('shortIfExact', () => {
+    it('shortens only when nothing is rounded away', () => {
+      expect(shortIfExact(en, '13000', USD, { label: false })).toBe('13K')
+      expect(shortIfExact(en, '12500', USD, { label: false })).toBe('12.5K')
+      expect(shortIfExact(en, '2000000', USD)).toBe('$2M')
+      expect(shortIfExact(en, '12750', USD)).toBeNull()
+      expect(shortIfExact(en, '13000.5', USD)).toBeNull()
+      expect(shortIfExact(en, '500', USD)).toBeNull()
+      expect(shortIfExact(ru, '13000', RUB, { label: false })).toBe(`13${NB}тыс.`)
+      expect(shortIfExact(ctx(DE, 'ja'), '13000', null)).toBe('1,3万')
+      expect(shortIfExact(ctx(DE, 'ja'), '12750', null)).toBeNull()
+    })
   })
 
   describe('short', () => {

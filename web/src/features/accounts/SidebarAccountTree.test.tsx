@@ -76,11 +76,12 @@ beforeEach(() => {
   mockViewport(true)
 })
 
-it('a credit card tile names the credit left and the type, at the fixed height', async () => {
+it('a credit card tile names its limit in the footer instead of the type, at the fixed height', async () => {
   renderTree()
   const button = await tile('Visa')
-  expect(button).toHaveAccessibleName(expect.stringContaining('$700.00 left'))
-  expect(button).toHaveAccessibleName(expect.stringContaining('Credit card'))
+  expect(button).toHaveAccessibleName(expect.stringContaining('limit 1K'))
+  expect(button).not.toHaveAccessibleName(expect.stringContaining('left'))
+  expect(button).not.toHaveAccessibleName(expect.stringContaining('Credit card'))
   expect(button).toHaveClass('h-[108px]')
   const fill = stripFill(button)
   expect(fill).toHaveStyle({ width: '30%' })
@@ -100,7 +101,8 @@ it('the strip turns amber at 90% used and stays full at the limit', async () => 
 it('over the limit says so in words and fills the strip red', async () => {
   renderTree()
   const button = await tile('Gas card')
-  expect(button).toHaveTextContent('$50.00 over limit')
+  expect(button).toHaveTextContent('50.00 over limit')
+  expect(button).not.toHaveTextContent('$50.00')
   const fill = stripFill(button)
   expect(fill).toHaveStyle({ width: '100%' })
   expect(fill).toHaveClass('bg-destructive')
@@ -114,10 +116,10 @@ it('a checking account in the black shows its type but no left line or strip', a
   expect(stripFill(button)).toBeNull()
 })
 
-it('a checking account below 0 shows the overdraft left and its strip', async () => {
+it('a checking account below 0 shows its overdraft and its strip', async () => {
   renderTree()
   const button = await tile('Overdraft')
-  expect(button).toHaveTextContent('$300.00 left')
+  expect(button).toHaveTextContent('overdraft 500')
   expect(stripFill(button)).toHaveStyle({ width: '40%' })
 })
 
@@ -149,25 +151,32 @@ describe('desktop sidebar row', () => {
   const row = (name: string) => screen.findByRole('button', { name: new RegExp(`^${name}`) })
   const leftSpan = (button: HTMLElement, text: string) => within(button).getByText(new RegExp(text)).closest('span.tabular-nums') as HTMLElement
 
-  it('a card row shows the credit left after the balance in a faint grey', async () => {
+  it('a card row names its limit after the balance in a faint grey, as the tile does', async () => {
     renderTree()
     const button = await row('Visa')
-    expect(button).toHaveTextContent('$700.00 left')
+    expect(button).toHaveTextContent('limit 1K')
+    expect(button).not.toHaveTextContent(/left/)
     expect(button).toHaveTextContent('·')
-    expect(leftSpan(button, '\\$700.00 left')).toHaveClass('text-muted-foreground/40')
-    expect(button).toHaveAttribute('title', expect.stringContaining('· $700.00 left'))
+    expect(leftSpan(button, 'limit 1K')).toHaveClass('text-muted-foreground/40')
+    expect(button).toHaveAttribute('title', expect.stringContaining('· limit 1K'))
+  })
+
+  it('a checking row in its overdraft names the overdraft', async () => {
+    renderTree()
+    expect(await row('Overdraft')).toHaveTextContent('overdraft 500')
   })
 
   it('over the limit says so in a stronger grey', async () => {
     renderTree()
     const button = await row('Gas card')
-    expect(button).toHaveTextContent('$50.00 over limit')
+    expect(button).toHaveTextContent('50.00 over limit')
+    expect(button).not.toHaveTextContent('$50.00 over limit')
     expect(leftSpan(button, 'over limit')).toHaveClass('text-muted-foreground/70')
   })
 
   it('the selected row uses white tones', async () => {
     renderTree('/account/card')
-    expect(leftSpan(await row('Visa'), 'left')).toHaveClass('text-white/45')
+    expect(leftSpan(await row('Visa'), 'limit')).toHaveClass('text-white/45')
   })
 
   it('the selected row over the limit uses the stronger white', async () => {
@@ -175,7 +184,7 @@ describe('desktop sidebar row', () => {
     expect(leftSpan(await row('Gas card'), 'over limit')).toHaveClass('text-white/70')
   })
 
-  it('a checking account in the black shows no left line', async () => {
+  it('a checking account in the black shows no limit line', async () => {
     renderTree()
     const button = await row('Bank')
     expect(button).not.toHaveTextContent(/left/)
