@@ -139,7 +139,7 @@ export function originHost(origin: string): string {
 }
 
 export function isShellOrigin(origin: string, shellOrigins: readonly string[]): boolean {
-  return shellOrigins.includes(origin)
+  return shellOrigins.some((shell) => shell === origin)
 }
 
 export function shellOrigins(): string[] {
