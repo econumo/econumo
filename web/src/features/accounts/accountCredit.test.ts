@@ -4,7 +4,7 @@ import type { AccountDto } from '@/api/dto/account'
 import { moneyFormatter } from '@/lib/money'
 import { EN_US_RECIPE } from '@/lib/numberFormat/recipe'
 import { fixtureDeRecipe, fixtureOwner, fixtureUsd } from '@/test/fixtures'
-import { accountCredit, compactMoney, hasLeftLine, headerCreditText, kindLabel, leftText, settingsParts, wholeMoney } from './accountCredit'
+import { accountCredit, compactMoney, creditLimitText, hasLeftLine, headerCreditText, kindLabel, leftText, settingsParts, wholeMoney } from './accountCredit'
 
 const t = i18n.getFixedT('en')
 // US marks with the label after the number, so the expectations read as the amounts always did
@@ -133,6 +133,18 @@ describe('headerCreditText', () => {
     expect(plain(headerCreditText(money, credit(o), account(o), t))).toBe('limit 12,750')
     const round = { negativeLimit: '13000', balance: '-300' }
     expect(plain(headerCreditText(money, credit(round), account(round), t))).toBe('limit 13K')
+  })
+
+  it('keeps every stored digit of a limit in the header', () => {
+    const o = { negativeLimit: '1000.125', balance: '-300' }
+    expect(plain(headerCreditText(money, credit(o), account(o), t))).toBe('limit 1,000.125')
+  })
+
+  it('a tile steps a limit with cents down to whole units, then to the short form', () => {
+    const o = { negativeLimit: '1234567.5', balance: '-300' }
+    expect(plain(creditLimitText(money, credit(o), account(o), t, 'full'))).toBe('limit 1,234,567.50')
+    expect(plain(creditLimitText(money, credit(o), account(o), t, 'whole'))).toBe('limit 1,234,568')
+    expect(plain(creditLimitText(money, credit(o), account(o), t, 'compact'))).toBe('limit 1.2M')
   })
 
   it('keeps the decimals of a limit that has them', () => {

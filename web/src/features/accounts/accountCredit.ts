@@ -76,11 +76,15 @@ export function leftText(money: MoneyFormatter, credit: AccountCredit, account: 
 }
 
 /** the limit as Settings words it, without the symbol: short when that loses nothing ("13K"), a
- *  whole one without its zero decimals, one with cents in full; a compact fit may round */
-function limitAmount(money: MoneyFormatter, limit: string, currency: CurrencyDto, fit: AmountFit): string {
+ *  whole one without its zero decimals, one with cents in full; narrower fits may round */
+function limitAmount(money: MoneyFormatter, limit: string, currency: CurrencyDto, fit: AmountFit, precision: Precision): string {
   const plain = { label: false }
-  if (!isZero(sub(limit, round(limit, 0)))) return fit === 'full' ? exactMoney(money, limit, currency, 'native', false) : money.whole(limit, currency, plain)
-  return money.shortIfExact(limit, currency, plain) ?? (fit === 'compact' ? money.short(limit, currency, plain) : money.whole(limit, currency, plain))
+  if (isZero(sub(limit, round(limit, 0)))) {
+    const exactShort = money.shortIfExact(limit, currency, plain)
+    if (exactShort) return exactShort
+    if (fit !== 'compact') return money.whole(limit, currency, plain)
+  }
+  return shortMoney(money, limit, currency, fit, false) ?? exactMoney(money, limit, currency, precision, false)
 }
 
 /** the balance next to it names the currency, so the amount goes without it: the limit, or once
@@ -98,7 +102,7 @@ export function creditLimitText(
     const amount = shortMoney(money, over, account.currency, fit, false) ?? exactMoney(money, over, account.currency, precision, false)
     return t('accounts.credit.over_limit', { amount })
   }
-  const amount = limitAmount(money, credit.limit, account.currency, fit)
+  const amount = limitAmount(money, credit.limit, account.currency, fit, precision)
   return credit.kind === 'credit_card' ? t('accounts.credit.limit_short', { amount }) : t('accounts.credit.overdraft_short', { amount })
 }
 
