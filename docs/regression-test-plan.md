@@ -2401,7 +2401,7 @@ pending rows for `pending=1`, such as the example bridge with its companion chan
 - [ ] Pending at bank 📱: before noon UTC, Sync now
       on Example's page toasts "N imported, M matched, K pending at bank". The mapped account's
       page shows "Pending at bank · <sum>" (the number of holds instead when any is in another currency) on an amber-tinted card above the transaction list, with
-      clock-marked muted rows (payee, date or "No date", signed amount) ; a row cannot be opened, dragged or selected. The balance is
+      clock-marked muted rows (payee, date or "No date", signed amount); a row cannot be opened, dragged or selected. The balance is
       the same as before the sync and "<sum> pending · not in balance" shows under it. On a phone the card is
       full width above the list.
 - [ ] More than five holds 📱: the card shows five rows and "Show all K"; after "Show all K"
