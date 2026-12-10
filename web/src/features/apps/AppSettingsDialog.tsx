@@ -1,4 +1,4 @@
-import { useRef, useState, type JSX } from 'react'
+import { useEffect, useRef, useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
@@ -11,6 +11,7 @@ import { OfflineNotice } from '@/components/OfflineNotice'
 import { ResponsiveDialog } from '@/components/ResponsiveDialog'
 import { useOnline } from '@/hooks/useOnline'
 import { isAnsweredByApiClient } from '@/lib/apiError'
+import { METRICS, trackEvent } from '@/lib/metrics'
 import { AppLogo } from './AppLogo'
 import { AppViewBody } from './AppViewBody'
 import { originHost } from './protocol'
@@ -42,6 +43,15 @@ export function AppSettingsDialog({ appId, onClose, onUninstalled, onOpen }: App
     }
   }
   const close = once(onClose)
+  const tracked = useRef(false)
+  const shown = app !== undefined
+  const inApp = onOpen !== undefined
+  useEffect(() => {
+    if (shown && !tracked.current) {
+      tracked.current = true
+      trackEvent(METRICS.APP_SETTINGS_VIEW, { inApp })
+    }
+  }, [shown, inApp])
 
   const onUninstall = (target: AppDto) => {
     uninstall.mutate({ id: target.id, isGlobal: target.isGlobal, access: target.access }, { onSuccess: once(onUninstalled) })

@@ -153,6 +153,16 @@ test('inside the app Open is a button that only closes the popup', async () => {
 })
 
 test.each([
+  ['the list', false],
+  ['the app', true],
+])('opening the popup from %s fires appAppSettingsView once', async (_name, inApp) => {
+  renderPage(makeClient(), { onOpen: inApp })
+  await screen.findByRole('button', { name: 'Uninstall' })
+  const views = vi.mocked(trackEvent).mock.calls.filter(([name]) => name === METRICS.APP_SETTINGS_VIEW)
+  expect(views).toEqual([[METRICS.APP_SETTINGS_VIEW, { inApp }]])
+})
+
+test.each([
   ['an app installed by address, which leaves the list', byAddress, [] as AppDto[], { global: false, access: 'write' }],
   ['an official app, which stays listed as not installed', app, [{ ...app, isInstalled: false, isApproved: false }], { global: true, access: 'read' }],
 ])('Uninstall confirms, sends uninstall-app, leaves through onUninstalled and fires appAppUninstall: %s', async (_name, target, after, props) => {

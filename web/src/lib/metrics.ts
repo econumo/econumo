@@ -82,6 +82,7 @@ export const METRICS = {
   APP_UPDATE: 'appAppUpdate',
   APP_REORDER: 'appAppReorder',
   APP_ACTIVITY_VIEW: 'appAppActivityView',
+  APP_SETTINGS_VIEW: 'appAppSettingsView',
   APP_NOTIFICATION_SEND_CHANGE: 'appAppNotificationSendChanged',
   APP_NOTIFICATION_DOT_CHANGE: 'appAppNotificationDotChanged',
   APP_NOTIFICATION_OPEN: 'appAppNotificationOpened',
