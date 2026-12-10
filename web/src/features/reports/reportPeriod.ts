@@ -1,21 +1,10 @@
 import type { FlowParams } from '@/api/report'
-import type { BudgetMetaDto } from '@/api/dto/budget'
-import { currentPeriod } from '@/features/budgets/period'
-import type { Id } from '@/api/types'
 import { addMonths, monthDiff } from '@/features/budgets/planMath'
 import type { Bucket, Step } from './reportMath'
 import type { ReportParams } from './reportTabs'
 
-type BudgetDates = Pick<BudgetMetaDto, 'endedAt' | 'periodStartDay'>
-
-export function lastReportingMonth(today: Date, budget?: BudgetDates) {
-  const current = currentPeriod(budget?.periodStartDay ?? 1, today)
-  const end = budget?.endedAt?.slice(0, 10)
-  return end && end < current ? end : current
-}
-
-export function compareYearsOf(p: ReportParams, today = new Date(), budget?: BudgetDates): [number, number] {
-  const end = lastReportingMonth(today, budget)
+export function compareYearsOf(p: ReportParams, today = new Date()): [number, number] {
+  const end = calendarMonth(today)
   const last = p.period === 'custom' && p.to && p.to < end ? p.to : end
   const year = Number(last.slice(0, 4))
   return p.compare && p.compare[1] <= year ? p.compare : [year - 1, year]
@@ -42,14 +31,14 @@ export function periodFrom(p: ReportParams, today: Date = new Date()): string | 
   }
 }
 
-export function flowQueryArgs(p: ReportParams, today = new Date(), budget?: BudgetDates): FlowParams {
-  const groupBy = p.budgetId === null && p.groupBy !== 'category' ? p.groupBy : undefined
-  const end = lastReportingMonth(today, budget)
+export function flowQueryArgs(p: ReportParams, today = new Date()): FlowParams {
+  const groupBy = p.groupBy !== 'category' ? p.groupBy : undefined
+  const end = calendarMonth(today)
   const last = p.period === 'custom' && p.to && p.to < end ? p.to : end
-  const args: FlowParams = { budgetId: p.budgetId, groupBy, step: p.step }
+  const args: FlowParams = { groupBy, step: p.step }
   if (p.labelIds?.length) args.labelIds = [...p.labelIds].sort().join(',')
   if (p.mode === 'compare') {
-    const [earlier, later] = compareYearsOf(p, today, budget)
+    const [earlier, later] = compareYearsOf(p, today)
     const firstMonth = p.period === 'custom' && p.from?.slice(0, 4) === last.slice(0, 4) ? p.from.slice(5) : '01-01'
     const lastMonth = later === Number(last.slice(0, 4)) || p.period === 'custom' ? last.slice(5) : '12-01'
     return { ...args, step: 'month', from: `${later}-${firstMonth}`, to: `${later}-${lastMonth}`, compareYear: String(earlier) }
@@ -58,12 +47,11 @@ export function flowQueryArgs(p: ReportParams, today = new Date(), budget?: Budg
   if (p.autoStep) args.step = p.period === 'all' || p.period === 'custom' ? 'auto' : 'month'
   if (p.period === 'thisYear') args.compareYear = String(y - 1)
   args.from = periodFrom(p, new Date(y, m - 1, 1))
-  if (p.period === 'custom' || budget?.endedAt || budget?.periodStartDay && budget.periodStartDay > 1) args.to = last
+  if (p.period === 'custom') args.to = last
   return args
 }
 
 export interface NetWorthQueryArgs {
-  budgetId: Id | null
   from?: string
   to?: string
 }
@@ -73,7 +61,7 @@ export interface NetWorthQueryArgs {
 // list's card.
 export function netWorthQueryArgs(p: ReportParams, today: Date = new Date()): NetWorthQueryArgs {
   const from = periodFrom(p, today)
-  const args: NetWorthQueryArgs = { budgetId: p.budgetId, from: from ? addMonths(from, -1) : undefined }
+  const args: NetWorthQueryArgs = { from: from ? addMonths(from, -1) : undefined }
   if (p.period === 'custom' && p.to) args.to = p.to
   return args
 }

@@ -44,7 +44,7 @@ const report = (over: Partial<FlowReportDto> = {}): FlowReportDto => ({
 function openCashFlow(patch: Partial<ReportParams> = {}, data: FlowReportDto = report()) {
   useReportTabs.setState({
     userId: 'u1',
-    tabs: [{ id: 't1', kind: 'cashflow', title: null, params: { ...defaultParams(null), period: 'thisYear', step: 'month', ...patch } }],
+    tabs: [{ id: 't1', kind: 'cashflow', title: null, params: { ...defaultParams(), period: 'thisYear', step: 'month', ...patch } }],
     activeId: 't1',
   })
   server.use(
@@ -91,12 +91,6 @@ it('headline: spending over income reads as overspent', async () => {
   expect(amount.className).toContain('text-expense')
   expect(within(headline()).getByText('overspent')).toBeInTheDocument()
   expect(within(headline()).queryByText(/of income/)).toBeNull()
-})
-
-it('the scope picker sits beside the headline, not in the controls row', async () => {
-  openCashFlow()
-  await screen.findByRole('table')
-  expect(screen.getAllByRole('combobox', { name: 'Scope' })).toHaveLength(1)
 })
 
 it('the step switch moves with the arrow keys', async () => {
@@ -218,24 +212,6 @@ it('Flow: refunds over spending in a row feed the hub, so Saved matches the head
   expect(within(saved as unknown as HTMLElement).getByText('$10,500.00')).toBeInTheDocument()
 })
 
-it('Flow in a budget without savings members draws one Saved node', async () => {
-  openCashFlow({ view: 'flow', budgetId: 'b1' })
-  const chart = await waitFor(flowChart)
-  await waitFor(() => expect(within(chart).getByText('Saved')).toBeInTheDocument())
-  expect(within(chart).queryByText('Stayed in everyday accounts')).toBeNull()
-  expect(within(chart).queryByText('Moved to savings accounts')).toBeNull()
-})
-
-it('Flow in a budget splits Saved into savings and everyday accounts', async () => {
-  const data = report({ savings: [row('acc-savings', 'Deposit', flat('500'), { kind: 'savings' })] })
-  openCashFlow({ view: 'flow', budgetId: 'b1' }, data)
-  const chart = await waitFor(flowChart)
-  await waitFor(() => expect(within(chart).getByText('Moved to savings accounts')).toBeInTheDocument())
-  expect(within(chart).getByText('$5,000.00')).toBeInTheDocument()
-  expect(within(chart).getByText('Stayed in everyday accounts')).toBeInTheDocument()
-  expect(within(chart).getByText('$3,000.00')).toBeInTheDocument()
-})
-
 it('a period with transfers only still shows its table', async () => {
   openCashFlow({}, report({ income: [], expense: [], transfersIn: months.map((m) => (m === '2026-05-01' ? '300' : '0')) }))
   expect(await screen.findByRole('table')).toBeInTheDocument()
@@ -248,16 +224,6 @@ it('an empty period says so', async () => {
   openCashFlow({}, report({ income: [], expense: [] }))
   expect(await screen.findByText('No transactions yet')).toBeInTheDocument()
   expect(screen.queryByRole('table')).toBeNull()
-})
-
-it('Flow with only money taken out of savings says so instead of drawing nothing', async () => {
-  openCashFlow({ budgetId: 'b1', view: 'flow' }, report({
-    income: [], expense: [],
-    savings: [row('acc-s', 'Deposit', months.map((m) => (m === '2026-05-01' ? '-200' : '0')), { kind: 'savings' })],
-  }))
-  expect(await screen.findByRole('table')).toBeInTheDocument()
-  expect(await screen.findByText('No transactions yet')).toBeInTheDocument()
-  expect(within(headline()).queryByText('Only transfers in this period')).toBeNull()
 })
 
 it('a quarter the period cuts is named by the months it covers', async () => {

@@ -2337,7 +2337,6 @@
     },
     "list": {
       "choose": "Choose a report",
-      "scope": "Scope",
       "scope_mine": "My accounts",
       "networth_q": "Am I getting richer or poorer?",
       "suggest_q": "Suggest a report",
@@ -2365,7 +2364,6 @@
       "expand": "Show the accounts in {name}",
       "collapse": "Hide the accounts in {name}",
       "empty": "No account balances yet",
-      "everyday": "Everyday accounts",
       "period_1y_words": "in the last year",
       "period_3y_words": "in the last 3 years",
       "period_all_words": "since the start",
@@ -2425,8 +2423,6 @@
       "no_tag": "No tag",
       "total": "Total",
       "projected": "Estimate",
-      "label_plan_note": "Plans apply to the whole budget row.",
-      "planned": "Planned",
       "legend": "Legend",
       "chart": "Chart",
       "show_all": "Show all rows",
@@ -2468,8 +2464,6 @@
       "chart": "Cash flow chart",
       "flow_chart": "Money flow",
       "from_balance": "From balance",
-      "to_savings": "Moved to savings accounts",
-      "stayed": "Stayed in everyday accounts",
       "other_income": "Other income",
       "flow_note": "Flow covers the whole period: where the income came from and where it went.",
       "caption_saved": "saved",
@@ -2481,7 +2475,6 @@
       "other_refunds": "Other refunds"
     },
     "drill": {
-      "unsupported": "These transactions can't be listed here. Open the Budget page to see them.",
       "deleted_accounts": "Transactions of deleted accounts are counted in the report but not listed here."
     }
   },

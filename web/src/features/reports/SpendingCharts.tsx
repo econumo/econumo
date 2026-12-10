@@ -2,7 +2,7 @@ import { ChevronDown } from 'lucide-react'
 import { Change } from './SpendingChange'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Bar, Rectangle, CartesianGrid, ComposedChart, Line, XAxis, YAxis } from 'recharts'
+import { Bar, Rectangle, CartesianGrid, ComposedChart, XAxis, YAxis } from 'recharts'
 import type { SpendingRowDto, SpendingSideDto, SpendingDto } from '@/api/dto/report'
 import { ChartContainer, ChartTooltip } from '@/components/ui/chart'
 import { CHART_OTHER } from '@/components/ui/chartPalette'
@@ -128,7 +128,6 @@ export function SpendingTrend({ data, side, found, colors, params, money, axis, 
     series = side.rows.slice(0, 5).map((row) => makeSeries(row))
     if (side.rows.length > 5) series.push({ id: OTHER_ID, name: t('reports.spending.other'), color: CHART_OTHER, row: side.other })
   }
-  const planned = !params.labelIds?.length && !compare && params.budgetId && found && !found.parent && params.step === 'month' && current.buckets.some((b) => b.planned !== null)
   // Older servers and caches have day-scaled estimates without a completed-month count.
   const projected = !compare && params.step !== 'month' && (data.estimateMonths ?? 0) > 0 && current.buckets.find((b) => b.projected != null)
   const unfinished = !!data.through || current.buckets.at(-1)?.projected != null
@@ -143,8 +142,6 @@ export function SpendingTrend({ data, side, found, colors, params, money, axis, 
       partial: partial(b.last),
       projected: projected === b ? Number(b.projected) : null,
       projectedAmount: projected === b ? b.projected : null,
-      planned: b.planned === null ? null : Number(b.planned),
-      plannedAmount: b.planned,
       actual: b.total,
       ...Object.fromEntries(amounts.map((a, j) => [`v${j}`, Number(a)])),
       ...Object.fromEntries(amounts.map((a, j) => [`a${j}`, a])),
@@ -168,7 +165,6 @@ export function SpendingTrend({ data, side, found, colors, params, money, axis, 
           <TooltipBox {...(props as { active?: boolean; payload?: readonly TooltipEntry[] })} series={chartSeries} money={money} extra={(d) => [
             ...(!compare && series.length > 1 ? [{ label: t('reports.spending.total'), value: money(String(d.actual)) }] : []),
             ...(projected && d.projected != null ? [{ label: t('reports.spending.projected'), value: money(String(d.projectedAmount)) }] : []),
-            ...(planned && d.planned != null ? [{ label: t('reports.spending.planned'), value: money(String(d.plannedAmount)) }] : []),
           ]} />
         )} />
         {projected && <XAxis xAxisId="outline" dataKey="label" hide />}
@@ -180,7 +176,6 @@ export function SpendingTrend({ data, side, found, colors, params, money, axis, 
               fillOpacity={mark ? 0.4 : 1} stroke={mark ? s.color : 'none'} strokeDasharray={mark ? '3 2' : undefined} />
           }} className={found || !compare && s.id !== OTHER_ID ? 'cursor-pointer' : ''}
           onClick={(_, i) => chooseBar(s.id, i)} isAnimationActive={false} />)}
-        {planned && <Line dataKey="planned" stroke="var(--foreground)" strokeWidth={2} strokeDasharray="5 4" dot={{ r: 1.5, fill: 'var(--foreground)', strokeWidth: 0 }} connectNulls={false} isAnimationActive={false} />}
       </ComposedChart>
     </ChartContainer>
     <ul aria-label={t('reports.spending.legend')} className="flex flex-wrap gap-1.5 text-xs">
@@ -190,7 +185,6 @@ export function SpendingTrend({ data, side, found, colors, params, money, axis, 
         return <li key={s.id}>{compare || s.id === OTHER_ID ? <span className={style}>{chip}</span>
           : <button type="button" className={`${style} hover:bg-accent`} onClick={() => onSelect(s.id)}>{chip}</button>}</li>
       })}
-      {planned && <li className="flex items-center gap-1"><span className="w-4 border-t-2 border-dashed" />{t('reports.spending.planned')}</li>}
     </ul>
     {projected ? <figcaption className="text-xs text-muted-foreground">{t('reports.spending.projected_note', { period: labels.bucket(projected.first, params.step) })}</figcaption>
       : unfinished && <figcaption className="text-xs text-muted-foreground">* {t('reports.spending.to_date')}</figcaption>}

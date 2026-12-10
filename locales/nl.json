@@ -2337,7 +2337,6 @@
     },
     "list": {
       "choose": "Kies een rapport",
-      "scope": "Bereik",
       "scope_mine": "Mijn rekeningen",
       "networth_q": "Word ik rijker of armer?",
       "suggest_q": "Rapport voorstellen",
@@ -2365,7 +2364,6 @@
       "expand": "Rekeningen in {name} tonen",
       "collapse": "Rekeningen in {name} verbergen",
       "empty": "Nog geen rekeningsaldi",
-      "everyday": "Betaalrekeningen",
       "period_1y_words": "in het afgelopen jaar",
       "period_3y_words": "in de afgelopen 3 jaar",
       "period_all_words": "sinds het begin",
@@ -2425,8 +2423,6 @@
       "no_tag": "Geen tag",
       "total": "Totaal",
       "projected": "Schatting",
-      "label_plan_note": "Geplande bedragen gelden voor de hele budgetregel.",
-      "planned": "Gepland",
       "legend": "Legenda",
       "chart": "Grafiek",
       "show_all": "Alle rijen tonen",
@@ -2468,8 +2464,6 @@
       "chart": "Kasstroomgrafiek",
       "flow_chart": "Geldstroom",
       "from_balance": "Uit het saldo",
-      "to_savings": "Naar spaarrekeningen",
-      "stayed": "Op betaalrekeningen gebleven",
       "other_income": "Overige inkomsten",
       "flow_note": "De stroom beslaat de hele periode: waar de inkomsten vandaan kwamen en waar ze heen gingen.",
       "caption_saved": "gespaard",
@@ -2481,7 +2475,6 @@
       "other_refunds": "Overige terugbetalingen"
     },
     "drill": {
-      "unsupported": "Deze transacties kunnen hier niet worden getoond. Open de Budget-pagina om ze te zien.",
       "deleted_accounts": "Transacties van verwijderde rekeningen tellen mee in het rapport, maar staan hier niet in de lijst."
     }
   },

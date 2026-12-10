@@ -2337,7 +2337,6 @@
     },
     "list": {
       "choose": "Escolha um relatório",
-      "scope": "Âmbito",
       "scope_mine": "As minhas contas",
       "networth_q": "Estou a ficar mais rico ou mais pobre?",
       "suggest_q": "Sugerir um relatório",
@@ -2365,7 +2364,6 @@
       "expand": "Mostrar as contas em {name}",
       "collapse": "Ocultar as contas em {name}",
       "empty": "Ainda não há saldos nas contas",
-      "everyday": "Contas do dia a dia",
       "period_1y_words": "no último ano",
       "period_3y_words": "nos últimos 3 anos",
       "period_all_words": "desde o início",
@@ -2425,8 +2423,6 @@
       "no_tag": "Sem etiqueta",
       "total": "Total",
       "projected": "Estimativa",
-      "label_plan_note": "Os montantes planeados aplicam-se à linha inteira do orçamento.",
-      "planned": "Planeado",
       "legend": "Legenda",
       "chart": "Gráfico",
       "show_all": "Mostrar todas as linhas",
@@ -2468,8 +2464,6 @@
       "chart": "Gráfico de fluxo de caixa",
       "flow_chart": "Fluxo de dinheiro",
       "from_balance": "Do saldo",
-      "to_savings": "Movido para contas poupança",
-      "stayed": "Ficou nas contas do dia a dia",
       "other_income": "Outras receitas",
       "flow_note": "O fluxo abrange todo o período: de onde veio a receita e para onde foi.",
       "caption_saved": "poupado",
@@ -2481,7 +2475,6 @@
       "other_refunds": "Outros reembolsos"
     },
     "drill": {
-      "unsupported": "Consulte estas transações na página do orçamento.",
       "deleted_accounts": "O relatório inclui as transações de contas eliminadas. Essas transações não aparecem nesta lista."
     }
   },

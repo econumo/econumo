@@ -16,30 +16,24 @@ it('first visit has one list tab, active', () => {
   expect(tabs).toHaveLength(1)
   expect(tabs[0].kind).toBe('list')
   expect(tabs[0].title).toBeNull()
-  expect(tabs[0].params).toEqual(defaultParams(null))
+  expect(tabs[0].params).toEqual(defaultParams())
   expect(activeId).toBe(tabs[0].id)
 })
 
 it('defaultParams: last 3 years by year, over time, expenses by category, ranked breakdown', () => {
-  expect(defaultParams('b1')).toEqual({
-    budgetId: 'b1', labelIds: [], period: 'last3y', step: 'year', mode: 'overTime', side: 'expense', groupBy: 'category',
+  expect(defaultParams()).toEqual({
+    labelIds: [], period: 'last3y', step: 'year', mode: 'overTime', side: 'expense', groupBy: 'category',
     selectedId: null, compare: null, spendingView: 'breakdown', view: 'bars',
   })
 })
 
-it('a new first tab starts in the given scope', () => {
-  store().ensureFor('u1', 'b1')
-  expect(store().tabs[0].params.budgetId).toBe('b1')
-})
-
-it('openNew adds a list tab, activates it and inherits the active tab scope', () => {
-  store().ensureFor('u1', 'b1')
+it('openNew adds a list tab and activates it', () => {
+  store().ensureFor('u1')
   const id = store().openNew()
   const { tabs, activeId } = store()
   expect(tabs).toHaveLength(2)
   expect(tabs[1].id).toBe(id)
   expect(tabs[1].kind).toBe('list')
-  expect(tabs[1].params.budgetId).toBe('b1')
   expect(activeId).toBe(id)
 })
 
@@ -127,8 +121,8 @@ it('move reorders tabs', () => {
 it('setParams merges a patch into one tab', () => {
   store().ensureFor('u1')
   const id = store().tabs[0].id
-  store().setParams(id, { step: 'month', budgetId: 'b2' })
-  expect(store().tabs[0].params).toMatchObject({ step: 'month', budgetId: 'b2', mode: 'overTime' })
+  store().setParams(id, { step: 'month' })
+  expect(store().tabs[0].params).toMatchObject({ step: 'month', mode: 'overTime' })
 })
 
 it('a different user resets the tabs', () => {
@@ -140,18 +134,6 @@ it('a different user resets the tabs', () => {
   expect(store().userId).toBe('u2')
   expect(store().tabs).toHaveLength(1)
   expect(store().tabs[0].kind).toBe('list')
-})
-
-it('repairs a tab whose budget is gone', () => {
-  store().ensureFor('u1', 'b-gone')
-  const id = store().tabs[0].id
-  store().setParams(id, { selectedId: 'el-1' })
-  store().repair(id, ['b1', 'b2'])
-  expect(store().tabs[0].params.budgetId).toBeNull()
-  expect(store().tabs[0].params.selectedId).toBeNull()
-  store().setParams(id, { budgetId: 'b1' })
-  store().repair(id, ['b1', 'b2'])
-  expect(store().tabs[0].params.budgetId).toBe('b1')
 })
 
 it('tolerates a malformed stored state', async () => {
@@ -166,12 +148,12 @@ it('tolerates a malformed stored state', async () => {
 
 it('fills params a stored tab is missing', async () => {
   localStorage.setItem('econumo.reportTabs', JSON.stringify({
-    state: { userId: 'u1', tabs: [{ id: 't1', kind: 'spending', title: null, params: { budgetId: 'b1' } }], activeId: 't1' },
+    state: { userId: 'u1', tabs: [{ id: 't1', kind: 'spending', title: null, params: {} }], activeId: 't1' },
     version: 0,
   }))
   await useReportTabs.persist.rehydrate()
   store().ensureFor('u1')
-  expect(store().tabs[0].params).toEqual({ ...defaultParams('b1') })
+  expect(store().tabs[0].params).toEqual(defaultParams())
 })
 
 const storedParams = async (params: unknown) => {
@@ -192,18 +174,26 @@ it('sanitises persisted label ids independently of the label catalogue', async (
 
 it('replaces unknown enum values with the defaults', async () => {
   const params = await storedParams({
-    budgetId: 'b1', period: 'forever', step: 'week', mode: 'pie', side: 'both', groupBy: 'account', view: 3,
+    period: 'forever', step: 'week', mode: 'pie', side: 'both', groupBy: 'account', view: 3,
     selectedId: 42, from: 7, to: null,
   })
-  expect(params).toEqual(defaultParams('b1'))
+  expect(params).toEqual(defaultParams())
 })
 
 it('keeps valid stored values', async () => {
   const kept = {
-    budgetId: null, labelIds: ['30000000-0000-0000-0000-000000000001'], period: 'custom', from: '2024-03-01', to: '2025-02-01', step: 'quarter', mode: 'compare',
+    labelIds: ['30000000-0000-0000-0000-000000000001'], period: 'custom', from: '2024-03-01', to: '2025-02-01', step: 'quarter', mode: 'compare',
     side: 'income', groupBy: 'payee', spendingView: 'trend', selectedId: 'cat-1', compare: [2024, 2026], view: 'flow',
   }
   expect(await storedParams(kept)).toEqual(kept)
+})
+
+it('a tab stored in a budget scope (retired) loads as My accounts without its selected row', async () => {
+  const params = await storedParams({ budgetId: 'b1', selectedId: 'x', step: 'month' })
+  expect(params).not.toHaveProperty('budgetId')
+  expect(params.selectedId).toBeNull()
+  expect(params.step).toBe('month')
+  expect((await storedParams({ selectedId: 'x' })).selectedId).toBe('x')
 })
 
 it.each([
@@ -235,7 +225,7 @@ const names = {
   versus: (later: number, earlier: number) => `${later} vs ${earlier}`,
 }
 const tab = (over: Partial<ReportTab> = {}, params: Partial<ReportTab['params']> = {}): ReportTab => ({
-  id: 't', kind: 'spending', title: null, ...over, params: { ...defaultParams(null), ...params },
+  id: 't', kind: 'spending', title: null, ...over, params: { ...defaultParams(), ...params },
 })
 
 it('tabTitle: user title wins, else generated from the report and its main parameter', () => {

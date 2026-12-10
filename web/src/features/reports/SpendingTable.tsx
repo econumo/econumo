@@ -1,6 +1,6 @@
 import { Fragment, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowDown, ArrowDownUp, ArrowUp, ChevronRight, Folder } from 'lucide-react'
+import { ArrowDown, ArrowDownUp, ArrowUp, ChevronRight } from 'lucide-react'
 import type { SpendingDto, SpendingRowDto } from '@/api/dto/report'
 import { abs, cmp } from '@/lib/decimal'
 import { METRICS, trackEvent } from '@/lib/metrics'
@@ -64,13 +64,6 @@ export function SpendingTable({ data, params, colors, nameOf, fit, onSelect }: {
     return (asc ? result : -result) || byName
   })
   const rows = orderSiblings(data[params.side].rows)
-  const grouped = new Map<string, SpendingRowDto[]>()
-  const hasFolders = !!params.budgetId && rows.some((r) => r.folderId)
-  for (const row of rows) {
-    const folder = row.folderId ?? ''
-    if (!grouped.has(folder)) grouped.set(folder, [])
-    grouped.get(folder)!.push(row)
-  }
   const period = labels.range([data.laterFrom ?? data.from, data.laterTo ?? data.to])
   const cell = 'px-1 sm:px-2 py-2 text-right whitespace-nowrap'
   const line = (row: SpendingRowDto, parent?: SpendingRowDto) => {
@@ -85,7 +78,7 @@ export function SpendingTable({ data, params, colors, nameOf, fit, onSelect }: {
             {row.children.length > 0 ? <button type="button" aria-expanded={open} aria-label={t(open ? 'reports.spending.collapse' : 'reports.spending.expand', { name })}
               className="grid size-6 shrink-0 place-items-center rounded hover:bg-accent" onClick={(e) => { e.stopPropagation(); toggle(key, row.kind) }}>
               <ChevronRight className={`size-4 text-muted-foreground ${open ? 'rotate-90' : ''}`} />
-            </button> : params.budgetId && <span className="hidden w-6 shrink-0 sm:block" />}
+            </button> : null}
             <SpendingIcon row={row} color={color} />
             <button type="button" title={name} className="min-w-0 truncate text-left"><SpendingLabel row={row} name={name} /></button>
           </div>
@@ -112,15 +105,7 @@ export function SpendingTable({ data, params, colors, nameOf, fit, onSelect }: {
         {sortHeader('change', t('reports.spending.col_change'), `${header} w-[30%] sm:w-auto`)}
         {sortHeader('monthlyAvg', t('reports.spending.col_avg'), `${header} hidden sm:table-cell`)}
       </tr></thead>
-      <tbody>{Array.from(grouped, ([id, members]) => <Fragment key={id}>
-        {hasFolders && <tr><td colSpan={6} className="bg-econumo-card/70">
-          <button type="button" aria-expanded={!expanded.has(id)} onClick={() => toggle(id, 'folder')} className="flex w-full items-center gap-2 px-2 py-2 text-left text-sm">
-            <ChevronRight className={`size-4 ${expanded.has(id) ? '' : 'rotate-90'}`} /><Folder className="size-4 text-muted-foreground" />
-            {members[0].folderName || t('reports.networth.no_folder')}
-          </button>
-        </td></tr>}
-        {(!hasFolders || !expanded.has(id)) && members.map((row) => line(row))}
-      </Fragment>)}</tbody>
+      <tbody>{rows.map((row) => line(row))}</tbody>
     </table>
     </div>
   </section>
@@ -135,7 +120,6 @@ export function SpendingPeriods({ row, params, fit, name, onOpen }: {
 }) {
   const { t } = useTranslation()
   const labels = usePeriodLabels()
-  const plan = !params.labelIds?.length && !!params.budgetId && (params.mode === 'compare' || params.step === 'month') && row.buckets.some((b) => b.planned != null)
   const heading = 'px-1 pb-2 text-right align-bottom font-normal sm:px-2'
   const money: Money = fit.money
   const exact = (v: string) => (fit.fit === 0 ? undefined : fit.exact(v))
@@ -145,7 +129,6 @@ export function SpendingPeriods({ row, params, fit, name, onOpen }: {
     <table aria-label={name} className="w-full text-right text-sm tabular-nums">
       <thead className="border-b text-xs text-muted-foreground"><tr>
         <th className="pb-2 pl-1 text-left font-normal">{t('reports.filters.period')}</th>
-        {plan && <th className={heading}>{t('reports.spending.planned')}</th>}
         <th className={heading}>{t('reports.spending.total')}</th>
         <th className={heading}>{t('reports.spending.annual_change')}</th>
       </tr></thead>
@@ -153,7 +136,6 @@ export function SpendingPeriods({ row, params, fit, name, onOpen }: {
         className="cursor-pointer border-b border-border/50 hover:bg-accent/50"
         onClick={(event) => onOpen(index, false, event.currentTarget.querySelector('button'))}>
         <td className="py-2.5 pl-1 text-left"><button type="button" className="text-left">{labels.range([bucket.first, bucket.last])}</button></td>
-        {plan && <td data-fit className="px-1 whitespace-nowrap text-muted-foreground sm:px-2" title={bucket.planned == null ? undefined : exact(bucket.planned)}>{bucket.planned == null ? '—' : money(bucket.planned)}</td>}
         <td data-fit className="px-1 whitespace-nowrap sm:px-2" title={exact(bucket.total)}>{money(bucket.total)}</td>
         <td className="max-w-28 px-1 text-xs sm:max-w-none sm:px-2 sm:text-sm">{bucket.yearChange == null ? '—'
           : <Change row={{ change: bucket.yearChange, pct: bucket.yearPct, total: bucket.total }} side={params.side} money={money} />}</td>

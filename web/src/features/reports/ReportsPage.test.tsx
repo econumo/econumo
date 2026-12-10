@@ -1,8 +1,7 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
-import { coreHandlers, fixtureBudgets, fixtureUser } from '@/test/fixtures'
+import { coreHandlers } from '@/test/fixtures'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { useUiStore } from '@/app/uiStore'
 import { defaultParams, useReportTabs } from './reportTabs'
@@ -63,50 +62,15 @@ it('clicking a card turns the tab into that report', async () => {
   expect(await screen.findByRole('tab', { name: 'Cash flow' })).toHaveAttribute('aria-selected', 'true')
   expect(screen.getByRole('heading', { name: 'Do I earn more than I spend?' })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /What do I spend money on/ })).toBeNull()
-  expect(trackEvent).toHaveBeenCalledWith(METRICS.REPORTS_OPEN_REPORT, { report: 'cashflow', scope: 'mine' })
-})
-
-it('the scope picker lists the budgets and My accounts; the chosen report inherits it', async () => {
-  server.use(...coreHandlers(), ...reportHandlers())
-  renderReports()
-  const user = userEvent.setup()
-  await user.click(await screen.findByRole('combobox', { name: 'Scope' }))
-  await user.click(await screen.findByRole('option', { name: fixtureBudgets[0].name }))
-  await user.click(screen.getByRole('button', { name: /What do I spend money on/ }))
-  expect(useReportTabs.getState().tabs[0]).toMatchObject({ kind: 'spending', params: { budgetId: 'b1' } })
-  expect(trackEvent).toHaveBeenCalledWith(METRICS.REPORTS_OPEN_REPORT, { report: 'spending', scope: 'budget' })
-})
-
-it('a fresh list starts in My accounts even with a default budget', async () => {
-  const user = { ...fixtureUser, options: fixtureUser.options.map((o) => (o.name === 'budget' ? { ...o, value: 'b2' } : o)) }
-  server.use(...coreHandlers({ user }), ...reportHandlers())
-  renderReports()
-  expect(await screen.findByRole('combobox', { name: 'Scope' })).toHaveTextContent('My accounts')
-})
-
-it('an ended budget card requests its last reporting year and labels the returned figures', async () => {
-  const budget = { ...fixtureBudgets[0], endedAt: '2022-06-01 00:00:00' }
-  const queries: URLSearchParams[] = []
-  useReportTabs.setState({ userId: 'u1', tabs: [{ id: 't1', kind: 'list', title: null, params: defaultParams(budget.id) }], activeId: 't1' })
-  server.use(...coreHandlers({ budgets: [budget] }), ...reportHandlers())
-  server.use(http.get('*/api/v1/report/get-flow-report', ({ request }) => {
-    queries.push(new URL(request.url).searchParams)
-    return HttpResponse.json({ success: true, message: '', data: { item: {
-      ...flowReport, spending: { ...flowReport.spending, from: '2022-01-01', to: '2022-06-01' },
-    } } })
-  }))
-  renderReports()
-  const card = await screen.findByRole('button', { name: /What do I spend money on/ })
-  expect(await within(card).findByText('spent in 2022')).toBeInTheDocument()
-  await waitFor(() => expect(queries.some((q) => q.get('from') === '2022-01-01' && q.get('budgetId') === budget.id)).toBe(true))
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.REPORTS_OPEN_REPORT, { report: 'cashflow' })
 })
 
 it('opening the page activates the first tab', async () => {
   useReportTabs.setState({
     userId: 'u1',
     tabs: [
-      { id: 't1', kind: 'networth', title: null, params: defaultParams(null) },
-      { id: 't2', kind: 'list', title: 'Mine', params: defaultParams(null) },
+      { id: 't1', kind: 'networth', title: null, params: defaultParams() },
+      { id: 't2', kind: 'list', title: 'Mine', params: defaultParams() },
     ],
     activeId: 't2',
   })
@@ -117,22 +81,10 @@ it('opening the page activates the first tab', async () => {
   expect(await screen.findByRole('table', { name: 'Am I getting richer or poorer?' })).toBeInTheDocument()
 })
 
-it('a tab whose budget is gone falls back to My accounts', async () => {
-  useReportTabs.setState({
-    userId: 'u1',
-    tabs: [{ id: 't1', kind: 'list', title: null, params: defaultParams('b-gone') }],
-    activeId: 't1',
-  })
-  server.use(...coreHandlers(), ...reportHandlers())
-  renderReports()
-  await waitFor(() => expect(useReportTabs.getState().tabs[0].params.budgetId).toBeNull())
-  expect(await screen.findByRole('combobox', { name: 'Scope' })).toHaveTextContent('My accounts')
-})
-
 it('another user’s stored tabs are not shown', async () => {
   useReportTabs.setState({
     userId: 'someone-else',
-    tabs: [{ id: 't1', kind: 'networth', title: 'Theirs', params: defaultParams(null) }],
+    tabs: [{ id: 't1', kind: 'networth', title: 'Theirs', params: defaultParams() }],
     activeId: 't1',
   })
   server.use(...coreHandlers(), ...reportHandlers())
