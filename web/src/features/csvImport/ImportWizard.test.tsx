@@ -928,6 +928,67 @@ it('an upload that created an account but landed no rows is still finalised duri
   expect(finalizeImport).toHaveBeenCalledWith(expect.anything(), 'u1', expect.any(String), ['made-1'], false)
 })
 
+it('accounts made before a later account create failed are still finalised during onboarding', async () => {
+  vi.mocked(finalizeImport).mockClear()
+  const bodies: unknown[] = []
+  let creates = 0
+  let imports = 0
+  server.use(
+    http.get('*/api/v1/user/get-user-data', () => HttpResponse.json({ success: true, message: '', data: { user: onboardingUser('categories') } })),
+    http.post('*/api/v1/account/create-account', () => {
+      creates++
+      if (creates > 1) return HttpResponse.json({ success: false, message: 'boom', code: 0, exceptionType: 'Error' }, { status: 500 })
+      return HttpResponse.json({ success: true, message: '', data: { item: { id: 'made-1', folderId: 'f1' }, transaction: null } })
+    }),
+    http.post('*/api/v1/transaction/import-transaction-list', () => {
+      imports++
+      return HttpResponse.json({ success: true, message: '', data: { imported: 1, skipped: 0, errors: {} } })
+    }),
+    http.post('*/api/v1/onboarding/finish-import', async ({ request }) => {
+      bodies.push(await request.json())
+      return HttpResponse.json({ success: true, message: '', data: { user: onboardingUser('categories,import'), budgetId: 'b1' } })
+    }),
+  )
+  renderWizard({ initialFile: PER_ROW('a1,Travel,USD,Food,,,,,-4.5,2026-11-08 14:05:09\na2,Savings,USD,Food,,,,,-2,2026-11-08 14:05:09\n') })
+  const user = userEvent.setup()
+  await clickImport(user, 'Import 2 transactions')
+  await waitFor(() => expect(bodies).toEqual([{ accountIds: ['made-1'] }]))
+  expect(finalizeImport).toHaveBeenCalledWith(expect.anything(), 'u1', expect.any(String), ['made-1'], false)
+  expect(creates).toBe(2)
+  expect(imports).toBe(0)
+})
+
+it('pressing Import again after the accounts step and its setup failed leaves no stale setup failure', async () => {
+  const bodies: unknown[] = []
+  let creates = 0
+  let failing = true
+  server.use(
+    http.get('*/api/v1/user/get-user-data', () => HttpResponse.json({ success: true, message: '', data: { user: onboardingUser('categories') } })),
+    http.post('*/api/v1/account/create-account', () => {
+      creates++
+      if (creates === 2 && failing) return HttpResponse.json({ success: false, message: 'boom', code: 0, exceptionType: 'Error' }, { status: 500 })
+      return HttpResponse.json({ success: true, message: '', data: { item: { id: `made-${creates}`, folderId: 'f1' }, transaction: null } })
+    }),
+    http.post('*/api/v1/transaction/import-transaction-list', () =>
+      HttpResponse.json({ success: true, message: '', data: { imported: 1, skipped: 0, errors: {} } }),
+    ),
+    http.post('*/api/v1/onboarding/finish-import', async ({ request }) => {
+      bodies.push(await request.json())
+      if (failing) return HttpResponse.json({ success: false, message: 'boom', code: 0, exceptionType: 'Error' }, { status: 500 })
+      return HttpResponse.json({ success: true, message: '', data: { user: onboardingUser('categories,import'), budgetId: 'b1' } })
+    }),
+  )
+  renderWizard({ initialFile: PER_ROW('a1,Travel,USD,Food,,,,,-4.5,2026-11-08 14:05:09\na2,Savings,USD,Food,,,,,-2,2026-11-08 14:05:09\n') })
+  const user = userEvent.setup()
+  await clickImport(user, 'Import 2 transactions')
+  await waitFor(() => expect(bodies).toEqual([{ accountIds: ['made-1'] }]))
+  await waitFor(() => expect(localStorage.getItem('econumo-import-finalize:u1')).toContain('"failed"'))
+  failing = false
+  await user.click(screen.getByRole('button', { name: 'Import 2 transactions' }))
+  await waitFor(() => expect(bodies).toEqual([{ accountIds: ['made-1'] }, { accountIds: ['made-1', 'made-3'] }]))
+  await waitFor(() => expect(localStorage.getItem('econumo-import-finalize:u1')).toBeNull())
+})
+
 it('a failed setup of an upload that landed no rows does not say transactions are in', async () => {
   server.use(
     http.get('*/api/v1/user/get-user-data', () => HttpResponse.json({ success: true, message: '', data: { user: onboardingUser('categories') } })),
@@ -968,7 +1029,7 @@ it('a failed onboarding setup of an earlier upload holds the file picker until i
   localStorage.setItem('econumo-import-finalize:u1', JSON.stringify([{ uploadId: 'up0', ids: ['a9'], key: 'key-0', state: 'failed' }]))
   renderWizard()
   const user = userEvent.setup()
-  expect(await screen.findByRole('alert')).toHaveTextContent("Your transactions are in, but setting them up didn't finish.")
+  expect(await screen.findByRole('alert')).toHaveTextContent('Transactions imported. Setup is incomplete.')
   expect(screen.getByRole('button', { name: /Choose a file/ })).toBeDisabled()
   fail = false
   await user.click(screen.getByRole('button', { name: 'Retry setup' }))

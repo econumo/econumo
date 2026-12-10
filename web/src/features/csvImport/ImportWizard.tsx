@@ -418,16 +418,19 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
   // While the importing user's onboarding is in progress, every upload that landed rows or created
   // accounts is finalised (its accounts join the budget); a failure there never fails the import
   // itself and is retried from the onboarding step or the file step.
-  const settle = async (result: ImportResult, uploadId: string) => {
-    scheduleAiRefresh(queryClient)
-    // a replayed chunk landed in an earlier attempt, so its rows count as landed
-    const landed = result.imported > 0 || (result.unconfirmed ?? 0) > 0
-    const created = result.createdAccountIds ?? []
+  const finalizeForOnboarding = async (uploadId: string, created: string[], landed: boolean) => {
     const importer = queryClient.getQueryData<CurrentUserDto>(queryKeys.user)
     const sameUser = importer !== undefined && (!runUser.current || runUser.current === importer.id)
     if ((landed || created.length > 0) && sameUser && onboardingProgress(importer) !== null) {
       await finalizeImport(queryClient, importer.id, uploadId, created, landed).catch(() => undefined)
     }
+  }
+
+  const settle = async (result: ImportResult, uploadId: string) => {
+    scheduleAiRefresh(queryClient)
+    // a replayed chunk landed in an earlier attempt, so its rows count as landed
+    const landed = result.imported > 0 || (result.unconfirmed ?? 0) > 0
+    await finalizeForOnboarding(uploadId, result.createdAccountIds ?? [], landed)
     await queryClient.invalidateQueries()
   }
 
@@ -502,7 +505,10 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
       trackEvent(METRICS.TRANSACTION_IMPORT_FAIL, { failed: importCount })
       setImportError(apiErrorMessage(error))
       // accounts (and the folder the server made for the first) may have landed before the
-      // failure; a new file or a reopened dialog forgets `created`, so they must be in the lists
+      // failure; a new file or a reopened dialog forgets `created`, so they must be in the lists,
+      // and during onboarding in the budget. An upload id of its own: a finalisation already under
+      // way keeps the ids it started with, so a later Import of this file is finalised on its own.
+      await finalizeForOnboarding(mintIdempotencyKey(), [...new Set(created.current.values())], false)
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.accounts }),
         queryClient.invalidateQueries({ queryKey: queryKeys.folders }),

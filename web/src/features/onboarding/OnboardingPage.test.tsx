@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
@@ -368,6 +368,35 @@ describe('an import still being set up', () => {
     expect(await screen.findByText('PLAN ROUTE')).toBeInTheDocument()
     expect(state.completeBodies).toEqual([{ skipHandoff: true }])
   })
+
+  it('a refused Complete setup lends its bypass only to its own Finish retry, not to a later step answer', async () => {
+    const state = serve('categories,accounts')
+    finishImport(() => true)
+    store('failed')
+    state.failComplete = true
+    // the skip Complete setup writes is lost too, so the Plan step comes back open
+    let failSkip = true
+    server.use(
+      http.post('*/api/v1/user/update-onboarding', () => {
+        if (!failSkip) return undefined
+        failSkip = false
+        return HttpResponse.json({ success: false, message: 'boom', code: 0, exceptionType: 'Error' }, { status: 500 })
+      }),
+    )
+    const user = userEvent.setup()
+    renderPage()
+    await heading('Plan this month')
+    await user.click(screen.getByRole('button', { name: 'Complete setup' }))
+    await waitFor(() => expect(state.completeBodies).toEqual([{ skipHandoff: true }]))
+    await user.click(await screen.findByRole('button', { name: 'Skip' }))
+    await waitFor(() => expect(state.stored).toContain('!plan'))
+    await new Promise((r) => setTimeout(r, 100))
+    // the automatic completion after the last answer waits for the failed setup again
+    expect(state.completeBodies).toEqual([{ skipHandoff: true }])
+    await user.click(screen.getByRole('button', { name: 'Finish' }))
+    expect(await screen.findByText('PLAN ROUTE')).toBeInTheDocument()
+    expect(state.completeBodies).toEqual([{ skipHandoff: true }, { skipHandoff: true }])
+  })
 })
 
 describe('install hand-off', () => {
@@ -525,6 +554,28 @@ describe('Connect your accounts', () => {
     await waitFor(() => expect(posts).toEqual([{ path: 'update-onboarding', value: 'import,accounts,plan,connect' }]))
     await new Promise((r) => setTimeout(r, 100))
     expect(state.completeBodies).toEqual([])
+  })
+
+  it('offline, the Apple Wallet and SimpleFIN links are disabled and write nothing', async () => {
+    window.econumoConfig = { IMPORT_SIMPLEFIN: true }
+    Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true })
+    const state = serve('import,accounts,plan')
+    const user = userEvent.setup()
+    renderPage()
+    await heading('What do you spend on?')
+    await user.click(screen.getByRole('button', { name: /Connect/ }))
+    await connectHeading()
+    act(() => onlineManager.setOnline(false))
+    try {
+      expect(screen.getByRole('button', { name: 'Set up Apple Wallet' })).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Set up SimpleFIN' })).toBeDisabled()
+      expect(screen.getByRole('link', { name: 'SimpleFIN Bridge website' })).toBeEnabled()
+      await new Promise((r) => setTimeout(r, 50))
+      expect(posts).toEqual([])
+      expect(state.completeBodies).toEqual([])
+    } finally {
+      act(() => onlineManager.setOnline(true))
+    }
   })
 
   it('with Categories only skipped, the link that answers the last step still leaves onboarding open', async () => {

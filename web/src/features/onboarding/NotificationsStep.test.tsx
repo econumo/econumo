@@ -183,7 +183,8 @@ describe('NotificationsStep, install screen', () => {
     expect(screen.getByText('Once installed, open Econumo from your Home Screen to continue. If asked, sign in with the same account.')).toBeInTheDocument()
     expect(screen.queryByText(/Already installed\?/)).not.toBeInTheDocument()
     expect(screen.getAllByText(/Home Screen to continue/)).toHaveLength(1)
-    expect(trackEvent).toHaveBeenCalledWith(METRICS.ONBOARDING_INSTALL_SHOWN, { mode: 'ios' })
+    // fired from an effect after the steps render, which a loaded runner may flush later
+    await waitFor(() => expect(trackEvent).toHaveBeenCalledWith(METRICS.ONBOARDING_INSTALL_SHOWN, { mode: 'ios' }))
     expect(posts.filter((p) => p.state === 'handoff')).toHaveLength(1)
   })
 
@@ -540,6 +541,21 @@ describe('NotificationsStep, turn-on screen', () => {
     await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
     expect(posts).toEqual([{ path: 'set-notifications-step', state: 'done' }])
     expect(reminderStored).toBe(false)
+  })
+
+  it('a failed settings read shows the heading with no placeholder for the time, and Try again and Continue', async () => {
+    server.use(
+      http.get('*/api/v1/notification/get-settings', () =>
+        HttpResponse.json({ success: false, message: 'Boom', code: 0, exceptionType: 'x' }, { status: 500 }),
+      ),
+    )
+    view = viewWith({ screen: 'turnOn', status: 'error', reminderHour: null })
+    renderStep()
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Continue' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Get a daily reminder' })).toBeInTheDocument()
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryByTestId('reminder-text-loading')).not.toBeInTheDocument()
   })
 
   it('a capability error offers Try again and Continue', async () => {

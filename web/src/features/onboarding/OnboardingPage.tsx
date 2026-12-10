@@ -79,25 +79,29 @@ export function OnboardingPage() {
   // an import's result dialog holds the page: completing would navigate away from it
   const resultShown = useRef(false)
   const finishWaiting = useRef(false)
+  // a Complete setup held by the import's result dialog stays explicit when the dialog closes
+  const waitingExplicit = useRef(false)
   const autoCompleted = useRef(false)
   // a link out of the guide answered its step: the page it leaves must not complete onboarding
   const leaving = useRef(false)
-  // whether completions from here end a pending hand-off; kept for the Finish retry
-  const skipHandoff = useRef(false)
+  // whether the last refused completion was an explicit Complete setup: only its Finish retry
+  // ends a pending hand-off and goes ahead of an import still being set up
+  const retryExplicit = useRef(false)
   // where a completion lands, kept so the Finish retry after a failure goes there too
   const landing = useRef<string>(RouterPage.PLAN)
   // a link's page: a stale tab whose completion waits for the phone still opens it
   const linkTo = useRef<string | null>(null)
 
-  const finish = useCallback(async () => {
+  const finish = useCallback(async (explicit = false) => {
     if (resultShown.current) {
       finishWaiting.current = true
+      waitingExplicit.current ||= explicit
       return
     }
     // An import still being set up would be dropped by the completion (the server sets up nothing
     // after it), so only an explicit Complete setup goes ahead; the rest waits for it to settle.
     // A link answered its step already and opens its page meanwhile.
-    if (!skipHandoff.current && userId && importFinalizeStatus(userId) !== null) {
+    if (!explicit && userId && importFinalizeStatus(userId) !== null) {
       finishWaiting.current = true
       if (linkTo.current) {
         leaving.current = true
@@ -107,12 +111,12 @@ export function OnboardingPage() {
     }
     if (completing.current) return
     completing.current = true
-    const explicit = skipHandoff.current
     try {
       await complete.mutateAsync(explicit ? { skipHandoff: true } : {})
       if (userId) clearDraft(userId)
       navigate(landing.current)
     } catch (err) {
+      retryExplicit.current = explicit
       // The refusal's code is not readable: the user it refetched tells. A hand-off this tab had
       // not seen is no error; the page waits for the phone and finishes on its own once it is answered.
       const user = queryClient.getQueryData<CurrentUserDto>(queryKeys.user)
@@ -135,7 +139,9 @@ export function OnboardingPage() {
   useEffect(() => {
     if (finalizer.status === null && finishWaiting.current && !resultShown.current) {
       finishWaiting.current = false
-      void finish().catch(() => undefined)
+      const explicit = waitingExplicit.current
+      waitingExplicit.current = false
+      void finish(explicit).catch(() => undefined)
     }
   }, [finalizer.status, finish])
 
@@ -182,7 +188,6 @@ export function OnboardingPage() {
 
   const completeSetup = async (to?: string, doneKey?: OnboardingStepKey, endHandoff = true) => {
     setSkippingAll(true)
-    skipHandoff.current = endHandoff
     if (to) {
       landing.current = to
       if (!endHandoff) linkTo.current = to
@@ -192,7 +197,7 @@ export function OnboardingPage() {
       const answered = steps.filter((s) => s.state === 'open' || (s.key === doneKey && s.state === 'skipped'))
       await Promise.all(answered.map((s) => (s.key === doneKey ? markDone(s.key) : skip(s.key))))
       autoCompleted.current = true
-      await finish()
+      await finish(endHandoff)
     } catch {
       // the completion error stays in the mutation state and is shown below
     } finally {
@@ -218,7 +223,9 @@ export function OnboardingPage() {
     resultShown.current = false
     if (finishWaiting.current) {
       finishWaiting.current = false
-      void finish().catch(() => undefined)
+      const explicit = waitingExplicit.current
+      waitingExplicit.current = false
+      void finish(explicit).catch(() => undefined)
     }
   }
 
@@ -260,7 +267,7 @@ export function OnboardingPage() {
             {apiErrorMessage(complete.error)}
           </p>
           {allResolved ? (
-            <Button type="button" disabled={complete.isPending || !online} onClick={() => void finish().catch(() => undefined)}>
+            <Button type="button" disabled={complete.isPending || !online} onClick={() => void finish(retryExplicit.current).catch(() => undefined)}>
               {t('onboarding.steps_nav.finish')}
             </Button>
           ) : null}

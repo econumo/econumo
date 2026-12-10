@@ -72,7 +72,7 @@ export function ConnectStep({ onDone, coreStepsDone, handoffPending, onCompleteS
               </div>
             ) : (
               <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
-                <Button type="button" variant="link" className="h-auto p-0" disabled={pending} onClick={() => open(option)}>
+                <Button type="button" variant="link" className="h-auto p-0" disabled={pending || !online} onClick={() => open(option)}>
                   {t(`onboarding.connect_step.${option}.link`)}
                 </Button>
                 {option === 'simplefin' ? (

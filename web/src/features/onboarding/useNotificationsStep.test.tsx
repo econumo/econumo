@@ -176,6 +176,41 @@ describe('useNotificationsStep', () => {
     expect(result.current.screen).toBe('turnOn')
   })
 
+  it('in the installed app, a failed settings read is the error, and Try again with the settings back shows the step', async () => {
+    vi.mocked(isStandalone).mockReturnValue(true)
+    vi.mocked(pushSupport).mockReturnValue('supported')
+    // the push channel's own read (the first) succeeds; only the settings query fails
+    let reads = 0
+    let failing = true
+    server.use(
+      http.get('*/api/v1/notification/get-settings', () =>
+        ++reads > 1 && failing
+          ? HttpResponse.json({ success: false, message: 'Boom', code: 0, exceptionType: 'x' }, { status: 500 })
+          : HttpResponse.json({ success: true, message: '', data: settings() }),
+      ),
+    )
+    const { result } = renderStep(clientWith('~notifications'))
+    await waitFor(() => expect(result.current.channel).toBeDefined())
+    await waitFor(() => expect(result.current.status).toBe('error'), { timeout: 2000 })
+    failing = false
+    act(() => result.current.retry())
+    expect(result.current.status).toBe('pending')
+    await waitFor(() => expect(result.current.status).toBe('shown'))
+    expect(result.current.reminderHour).toBe(20)
+  })
+
+  it('in a phone browser, where the step is optional, a failed settings read leaves it out instead of failing', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    server.use(
+      http.get('*/api/v1/notification/get-settings', () =>
+        HttpResponse.json({ success: false, message: 'Boom', code: 0, exceptionType: 'x' }, { status: 500 }),
+      ),
+    )
+    const { result } = renderStep(clientWith('categories'))
+    await act(() => vi.advanceTimersByTimeAsync(5500))
+    expect(result.current.status).toBe('hidden')
+  })
+
   it('in the installed app with no marker, reads unsettled after 5 s give an error, not hidden', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     vi.mocked(isStandalone).mockReturnValue(true)

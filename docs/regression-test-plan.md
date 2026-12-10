@@ -439,7 +439,12 @@ navigation (single-pane vs sidebar).
       upload's new accounts to the same budget; the budget and the AI savings review are made
       once. An upload that created an account but landed no rows (every chunk failed, result dialog
       closed) is still finalised, so its account joins the budget; if that setup fails the line reads
-      "Setting up your import didn't finish." (not "Transactions imported. Setup is incomplete."). With a read-only shared budget the import still finishes, its accounts stay outside the budget
+      "Setting up your import didn't finish." (not "Transactions imported. Setup is incomplete."). A per-row
+      import whose second new account fails to be created (server error on the second
+      `create-account`) still finalises the first one: the Network tab shows a `finish-import` carrying
+      that account's id, and it joins the budget. If that setup fails too and Import is pressed again
+      once the server is back, the successful import's setup also clears the earlier failure (no
+      "Setting up your import didn't finish." remains). With a read-only shared budget the import still finishes, its accounts stay outside the budget
       and no "Retry setup" appears.
 - [ ] Import a file, finalising: while `finish-import` runs, the link is disabled and reads
       "Setting up your import…". If it fails (server stopped), "Transactions imported. Setup is
@@ -450,7 +455,11 @@ navigation (single-pane vs sidebar).
       on the later steps below the step's content, just above its buttons, never above the heading. On a
       phone Retry setup has a 44 px tap area. A new upload is blocked until Retry setup succeeds, and
       retrying never uploads rows twice. Auto-completion waits for it, while the explicit "Complete
-      setup" proceeds.
+      setup" proceeds; if that Complete setup is refused, only its own Finish retry proceeds, and a step
+      answered afterwards waits for the setup again. With onboarding open in two tabs, a setup
+      failing (or still running) in one shows the same line in the other without a reload, and the
+      other tab does not auto-complete meanwhile; once the first tab's retry lands, the line leaves
+      both tabs.
 - [ ] 📱 Import a file from Accounts with a typed, unsaved account of the same name (trimmed, case-insensitive
       match), e.g. type "Everyday card" with balance 100, then import a file into a new account named
       "everyday card": no duplicate account, one row, the typed balance wins with the note
@@ -626,7 +635,8 @@ navigation (single-pane vs sidebar).
       a "Set up …" link first skips every other open step and completes onboarding, then opens
       that settings page (not `/plan`); otherwise it only opens the page. If completing fails,
       the error shows, nothing navigates, and Finish then
-      opens that settings page.
+      opens that settings page. Offline, both "Set up …" links (and the step's "Complete setup") are
+      disabled; the "SimpleFIN Bridge website" link stays usable.
 - [ ] 📱 Notifications step, iPhone Safari (a normal tab, not yet installed): one stepper segment for
       both screens. Screen 1: heading "Install Econumo", "Add the app, then choose whether to get a daily
       reminder.", the Share → Add to Home Screen steps inline (with "If you see “Open as Web App”, keep it
@@ -658,7 +668,10 @@ navigation (single-pane vs sidebar).
       reminder", or "Notify this phone" when the reminder is already on) without a reload; only tapping it
       asks for permission. "Continue" stays available while blocked. A prompt dismissed without
       choosing offers "Try again" (not the blocked screen). A failed capability check or enrolment shows
-      "Try again" and "Continue", and onboarding never waits indefinitely on it.
+      "Try again" and "Continue", and onboarding never waits indefinitely on it. In the installed app,
+      a failed `notification/get-settings` read (server error) shows the same "Try again" and "Continue"
+      (never a pulsing placeholder for the reminder time); Try again with the server back shows the
+      step with its time.
 - [ ] 📱 Notifications step, already on: with push already on for this phone and the reminder off, the same
       screen turns the reminder on with one tap and no permission prompt; with the reminder already on
       (set on another device) but no push on this phone the screen says "Your daily reminder is already on.

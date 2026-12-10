@@ -124,6 +124,8 @@ export function useNotificationsStep(): NotificationsStepView {
     if (!phone || user === undefined || progress === null || (marker && !standalone)) return null
     const expired = expiredAttempt === attempt
     const settingsKnown = settings.isSuccess || settings.isError
+    // the turn-on screen shows the reminder time, so without the settings it can only fail
+    const settingsFailed = settings.data === undefined && settings.isError && !settings.isFetching
     if (!marker) {
       // in a browser the step is optional; in the installed app the user came here for it
       if (held === undefined || !settingsKnown) return expired ? (standalone ? 'error' : 'hidden') : 'pending'
@@ -132,8 +134,9 @@ export function useNotificationsStep(): NotificationsStepView {
       if (reminder?.enabled === true && pushOnHere) return 'hidden'
       if (!standalone) return 'shown'
     }
+    if (settingsFailed) return 'error'
     const workerReady = pushSupport() === 'supported' && worker?.attempt === attempt && worker.ok
-    if (held !== undefined && settingsKnown && workerReady) return 'shown'
+    if (held !== undefined && settings.data !== undefined && workerReady) return 'shown'
     return expired ? 'error' : 'pending'
   }
 }

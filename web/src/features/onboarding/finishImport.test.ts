@@ -196,6 +196,59 @@ describe('import finalisation', () => {
     expect(stored.map((e) => e.uploadId).sort()).toEqual(['later', 'other'])
   })
 
+  it('an open tab sees another tab\'s unsettled upload as it is stored, and lets go once that tab settles it', async () => {
+    const { srv, queryClient } = setup('')
+    loadImportFinalize(queryClient, 'u1')
+    expect(importFinalizeStatus('u1')).toBeNull()
+    const KEY = 'econumo-import-finalize:u1'
+    const otherTab = (entries: unknown[] | null) => {
+      const value = entries === null ? null : JSON.stringify(entries)
+      if (value === null) localStorage.removeItem(KEY)
+      else localStorage.setItem(KEY, value)
+      window.dispatchEvent(new StorageEvent('storage', { key: KEY, newValue: value, storageArea: localStorage }))
+    }
+    otherTab([{ uploadId: 'other', ids: ['x1'], key: 'key-x', state: 'pending' }])
+    expect(importFinalizeStatus('u1')).toBe('pending')
+    otherTab([{ uploadId: 'other', ids: ['x1'], key: 'key-x', state: 'failed' }])
+    expect(importFinalizeStatus('u1')).toBe('failed')
+    // another user's key is none of this tab's business
+    window.dispatchEvent(new StorageEvent('storage', { key: 'econumo-import-finalize:u2', newValue: '[]', storageArea: localStorage }))
+    expect(importFinalizeStatus('u1')).toBe('failed')
+    otherTab(null)
+    expect(importFinalizeStatus('u1')).toBeNull()
+    // this tab's own upload never writes the settled one back
+    await finalizeImport(queryClient, 'u1', 'mine', ['a1'])
+    expect(localStorage.getItem(KEY)).toBeNull()
+    // nothing of the other tab's was sent from here
+    expect(finishCalls(srv).map((c) => c.body)).toEqual([{ accountIds: ['a1'] }])
+  })
+
+  it('Retry setup leaves an upload another tab is still finalising to that tab', async () => {
+    const { srv, queryClient } = setup('')
+    loadImportFinalize(queryClient, 'u1')
+    const KEY = 'econumo-import-finalize:u1'
+    localStorage.setItem(KEY, JSON.stringify([{ uploadId: 'other', ids: ['x1'], key: 'key-x', state: 'pending' }]))
+    window.dispatchEvent(new StorageEvent('storage', { key: KEY, storageArea: localStorage }))
+    await retryImportFinalize(queryClient, 'u1')
+    expect(finishCalls(srv)).toEqual([])
+    expect(importFinalizeStatus('u1')).toBe('pending')
+  })
+
+  it('an adopted upload is not written back over the other tab\'s newer copy', async () => {
+    const { srv, queryClient } = setup('')
+    loadImportFinalize(queryClient, 'u1')
+    const KEY = 'econumo-import-finalize:u1'
+    localStorage.setItem(KEY, JSON.stringify([{ uploadId: 'other', ids: ['x1'], key: 'key-x', state: 'failed' }]))
+    window.dispatchEvent(new StorageEvent('storage', { key: KEY, storageArea: localStorage }))
+    // the other tab's retry is under way; this tab has not heard yet
+    localStorage.setItem(KEY, JSON.stringify([{ uploadId: 'other', ids: ['x1'], key: 'key-x', state: 'pending' }]))
+    srv.failNext.import = 'http500'
+    await expect(finalizeImport(queryClient, 'u1', 'mine', ['a1'])).rejects.toBeDefined()
+    const stored = JSON.parse(localStorage.getItem(KEY) ?? '[]') as { uploadId: string; state: string }[]
+    expect(stored.find((e) => e.uploadId === 'other')?.state).toBe('pending')
+    expect(stored.find((e) => e.uploadId === 'mine')?.state).toBe('failed')
+  })
+
   it('sends nothing under another user\'s session', async () => {
     const { srv, queryClient } = setup('')
     setToken('eco_ses_other', 'u2')

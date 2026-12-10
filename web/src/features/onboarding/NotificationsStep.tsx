@@ -308,7 +308,8 @@ function TurnOnScreen({ onDone, onSkip, view }: StepBodyProps & { view: Notifica
   if (latched === null && view.status === 'error') {
     return (
       <section className={screenClass}>
-        {header}
+        {/* the error may be the settings read itself: no time is coming, so no placeholder waits for one */}
+        {hour === null ? <h2 className="text-2xl font-normal">{t('onboarding.notifications_step.reminder_heading')}</h2> : header}
         <p role="alert" className="mt-2 text-sm text-muted-foreground">{t('onboarding.notifications_step.check_failed')}</p>
         <StepFooter pinned>
           <Button type="button" variant="ghost" disabled={disabled} onClick={skip}>

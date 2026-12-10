@@ -29,7 +29,8 @@ export interface MergeResult {
   conflicts: MergeConflict[]
 }
 
-const nameKey = (name: string) => name.trim().toLocaleLowerCase()
+// locale-independent: under a Turkish locale `I` folds to dotless `ı`, and the same name would not match
+const nameKey = (name: string) => name.trim().toLowerCase()
 
 const differs = (a: string, b: string) => {
   try {

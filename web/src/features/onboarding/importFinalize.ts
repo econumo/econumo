@@ -35,9 +35,14 @@ interface FinalizeStore {
 export const useImportFinalizeStore = create<FinalizeStore>()(() => ({ entries: {} }))
 
 const loaded = new Set<Id>()
+const forgotten = new Set<Id>()
 const inFlight = new Map<string, Promise<void>>()
+// entries another tab stored and this tab has not run: storage owns them, so this tab never writes them back
+const adopted = new Set<string>()
+let listening = false
 
-const storageKey = (userId: Id) => `econumo-import-finalize:${userId}`
+const STORAGE_PREFIX = 'econumo-import-finalize:'
+const storageKey = (userId: Id) => `${STORAGE_PREFIX}${userId}`
 const entryKey = (userId: Id, uploadId: string) => `${userId}:${uploadId}`
 const ownerOf = (key: string) => key.slice(0, key.indexOf(':'))
 
@@ -64,7 +69,9 @@ function readStored(userId: Id): FinalizeEntry[] {
 // Merged with what storage holds: another tab's uploads stay, and only the ones this tab
 // settled are dropped.
 function persist(userId: Id): void {
-  const mine = Object.entries(useImportFinalizeStore.getState().entries).filter(([k]) => ownerOf(k) === userId).map(([, e]) => e)
+  const mine = Object.entries(useImportFinalizeStore.getState().entries)
+    .filter(([k]) => ownerOf(k) === userId && !adopted.has(k))
+    .map(([, e]) => e)
   const merged = new Map(readStored(userId).map((e) => [e.uploadId, e]))
   for (const e of mine) {
     if (e.state === 'done') merged.delete(e.uploadId)
@@ -86,9 +93,45 @@ function update(key: string, change: Partial<FinalizeEntry>): void {
   persist(ownerOf(key))
 }
 
+// Another tab's uploads, so this tab's onboarding waits for them too. One gone from storage was
+// settled there; while this tab is not running it, the stored copy is the truth.
+function syncFromStorage(userId: Id): void {
+  const stored = new Map(readStored(userId).map((e) => [entryKey(userId, e.uploadId), e]))
+  useImportFinalizeStore.setState((s) => {
+    const entries = { ...s.entries }
+    for (const [k, e] of Object.entries(s.entries)) {
+      if (ownerOf(k) !== userId || inFlight.has(k) || e.state === 'done') continue
+      const theirs = stored.get(k)
+      if (!theirs) {
+        delete entries[k]
+        adopted.delete(k)
+      } else if (theirs.state !== e.state || theirs.noRows !== e.noRows) {
+        entries[k] = theirs
+        adopted.add(k)
+      }
+    }
+    for (const [k, e] of stored) {
+      if (entries[k]) continue
+      entries[k] = e
+      adopted.add(k)
+    }
+    return { entries }
+  })
+}
+
+function onStorage(event: StorageEvent): void {
+  if (!event.key?.startsWith(STORAGE_PREFIX)) return
+  const userId = event.key.slice(STORAGE_PREFIX.length)
+  if (loaded.has(userId) && !forgotten.has(userId)) syncFromStorage(userId)
+}
+
 // An upload whose finalisation was in flight when the page went away is sent again: its key
 // makes that safe whether or not the first request committed.
 export function loadImportFinalize(queryClient: QueryClient, userId: Id): void {
+  if (!listening && typeof window !== 'undefined') {
+    listening = true
+    window.addEventListener('storage', onStorage)
+  }
   if (loaded.has(userId)) return
   loaded.add(userId)
   const restored = readStored(userId)
@@ -104,7 +147,9 @@ export function loadImportFinalize(queryClient: QueryClient, userId: Id): void {
 // Onboarding is over: the server finalises nothing any more, so nothing is left to retry or block.
 function forgetUser(userId: Id): void {
   useImportFinalizeStore.setState((s) => ({ entries: Object.fromEntries(Object.entries(s.entries).filter(([k]) => ownerOf(k) !== userId)) }))
+  for (const k of adopted) if (ownerOf(k) === userId) adopted.delete(k)
   loaded.add(userId)
+  forgotten.add(userId)
   try {
     localStorage.removeItem(storageKey(userId))
   } catch {
@@ -125,6 +170,8 @@ async function run(queryClient: QueryClient, key: string): Promise<void> {
   const entry = useImportFinalizeStore.getState().entries[key]
   if (!entry || entry.state === 'done') return
   const userId = ownerOf(key)
+  // retried here, the upload is this tab's from now on
+  adopted.delete(key)
   update(key, { state: 'pending' })
   // under another session the call would add this user's accounts to the signed-in user's budget
   const session = getSessionUserId()
@@ -153,7 +200,20 @@ async function run(queryClient: QueryClient, key: string): Promise<void> {
       throw err
     }
   }
+  settleCovered(key, entry.ids)
   update(key, { state: 'done' })
+}
+
+// A failed upload whose accounts a later finalisation carried (an Import pressed again after the
+// accounts step failed) has nothing left to do: the server added them with that one.
+function settleCovered(key: string, ids: Id[]): void {
+  const userId = ownerOf(key)
+  const sent = new Set(ids)
+  for (const [k, e] of Object.entries(useImportFinalizeStore.getState().entries)) {
+    if (k === key || ownerOf(k) !== userId || inFlight.has(k) || e.state !== 'failed' || !e.ids.every((id) => sent.has(id))) continue
+    adopted.delete(k)
+    update(k, { state: 'done' })
+  }
 }
 
 // Settles an upload that landed rows or created accounts during onboarding: its accounts join the
@@ -175,7 +235,10 @@ export function finalizeImport(queryClient: QueryClient, userId: Id, uploadId: s
 }
 
 export async function retryImportFinalize(queryClient: QueryClient, userId: Id): Promise<void> {
-  const open = Object.entries(useImportFinalizeStore.getState().entries).filter(([k, e]) => ownerOf(k) === userId && e.state !== 'done')
+  // another tab's upload still under way there is left to that tab
+  const open = Object.entries(useImportFinalizeStore.getState().entries).filter(
+    ([k, e]) => ownerOf(k) === userId && e.state !== 'done' && !(adopted.has(k) && e.state === 'pending'),
+  )
   const results = await Promise.allSettled(open.map(([k]) => finalize(queryClient, k)))
   const failure = results.find((r): r is PromiseRejectedResult => r.status === 'rejected')
   if (failure) throw failure.reason
@@ -225,5 +288,7 @@ export function useImportFinalize() {
 export function resetImportFinalizeMemory(): void {
   useImportFinalizeStore.setState({ entries: {} })
   loaded.clear()
+  forgotten.clear()
   inFlight.clear()
+  adopted.clear()
 }

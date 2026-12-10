@@ -26,6 +26,19 @@ it('matches the trimmed name case-insensitively', () => {
   expect(out.merged).toEqual(['acc-cash'])
 })
 
+it('matches names whatever the runtime locale folds case to', () => {
+  const native = String.prototype.toLocaleLowerCase
+  const turkish = vi.spyOn(String.prototype, 'toLocaleLowerCase').mockImplementation(function (this: string) {
+    return native.call(this, 'tr')
+  })
+  try {
+    const out = mergeImportedAccounts([row({ name: 'income' })], [{ ...usdCash, name: 'INCOME' }])
+    expect(out.merged).toEqual(['acc-cash'])
+  } finally {
+    turkish.mockRestore()
+  }
+})
+
 it('a typed balance of 100 against 80 becomes the edit, with the imported balance noted', () => {
   const out = mergeImportedAccounts([row({ balance: '100', edited: { balance: true } })], [usdCash])
   expect(out.balanceEdits).toEqual({ 'acc-cash': '100' })
