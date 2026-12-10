@@ -67,6 +67,7 @@ it('after a reload, a failed setup shows Retry setup, blocks a new upload, and t
   const user = userEvent.setup()
   expect(await screen.findByRole('alert')).toHaveTextContent(SETUP_FAILED)
   expect(screen.getByText(CONSEQUENCE)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Retry setup' })).toHaveClass('max-sm:h-11')
   expect(screen.getByRole('button', { name: 'Import a file' })).toBeDisabled()
   await user.click(screen.getByRole('button', { name: 'Retry setup' }))
   await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())

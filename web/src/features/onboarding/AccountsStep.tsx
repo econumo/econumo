@@ -236,6 +236,13 @@ export function AccountsStep({
     const digits = currencies?.find((c) => c.id === a.currencyId)?.fractionDigits ?? 2
     return decimalInput(padFraction(a.balance, digits), i18n.language)
   }
+  // what saving keeps: an emptied field keeps the stored (imported) balance
+  const keptAmount = (a: ExistingAccount) => {
+    const typed = balanceInput(a)
+    if (typed.trim() !== '') return typed
+    const digits = currencies?.find((c) => c.id === a.currencyId)?.fractionDigits ?? 2
+    return decimalInput(padFraction(a.balance, digits), i18n.language)
+  }
   // a shown account's balance as typed, '' while untouched or unchanged, null when unreadable
   const balanceOf = (a: ExistingAccount): string | null => {
     // a cleared balance on an existing account means unchanged, never zero
@@ -292,7 +299,8 @@ export function AccountsStep({
   const editingIcon = rows.find((r) => r.key === iconRowKey)
   const editingAccountIcon = existing.find((a) => a.id === iconAccount && !isArchived(a))
   const codeOf = (id: Id) => currencies?.find((c) => c.id === id)?.code ?? ''
-  const chip = 'w-14 shrink-0 rounded-md border px-1.5 py-0.5 text-center text-xs text-muted-foreground'
+  // wide enough for a two-line "Choose currency", so the column never moves when a question opens or closes
+  const chip = 'w-16 shrink-0 rounded-md border px-1.5 py-0.5 text-center text-xs text-muted-foreground'
   // balance, currency and action cells keep one width on every row, so the columns line up
   const balanceCell =
     'w-24 shrink-0 rounded-lg border bg-transparent px-2 py-1.5 text-right text-sm tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring/50 aria-invalid:border-destructive sm:w-28'
@@ -336,7 +344,7 @@ export function AccountsStep({
                 )}
                 <div className={cn('min-w-0 flex-1 truncate px-1', off && 'text-muted-foreground')}>{a.name}</div>
                 {off ? (
-                  <span className="w-40 shrink-0 text-right text-xs text-muted-foreground sm:w-[10.25rem]">
+                  <span className="w-[10.5rem] shrink-0 text-right text-xs text-muted-foreground sm:w-[10.75rem]">
                     {t('onboarding.archived')}
                   </span>
                 ) : (
@@ -356,8 +364,12 @@ export function AccountsStep({
                     />
                     <button
                       type="button"
-                      className={cn(chip, 'hover:bg-accent', currencyOpen && 'w-auto max-w-20 min-w-14 border-dashed leading-tight sm:max-w-none sm:whitespace-nowrap')}
-                      aria-label={t('onboarding.accounts.currency_title')}
+                      className={cn(chip, 'hover:bg-accent', currencyOpen && 'border-dashed px-0.5 leading-tight break-words')}
+                      aria-label={
+                        currencyOpen
+                          ? t('onboarding.accounts.choose_currency_for', { name: a.name })
+                          : t('onboarding.accounts.currency_for', { code: cur?.code ?? '', name: a.name })
+                      }
                       onClick={() => setPickingAccount(a.id)}
                     >
                       {currencyOpen ? t('onboarding.accounts.choose_currency') : (cur?.code ?? '')}
@@ -399,7 +411,7 @@ export function AccountsStep({
                               type="button"
                               variant="outline"
                               size="sm"
-                              className="relative after:absolute after:-inset-x-1 after:-inset-y-2 sm:after:hidden"
+                              className="max-sm:h-11"
                               onClick={() => answer(c, value)}
                             >
                               {c.field === 'balance'
@@ -409,8 +421,8 @@ export function AccountsStep({
                           ))}
                         </div>
                         {/* picking a currency converts nothing */}
-                        {c.field === 'currency' ? (
-                          <p className="text-sm text-muted-foreground">{t('onboarding.accounts.amount_stays', { amount: balanceInput(a) })}</p>
+                        {c.field === 'currency' && !invalidExisting.has(a.id) ? (
+                          <p className="text-sm text-muted-foreground">{t('onboarding.accounts.amount_stays', { amount: keptAmount(a) })}</p>
                         ) : null}
                       </div>
                     )

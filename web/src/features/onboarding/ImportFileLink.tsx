@@ -44,7 +44,7 @@ export function ImportSetupStatus({ className }: { className?: string }) {
         <p role="alert" className="text-sm text-destructive">
           {t(finalizer.rowsLanded ? 'onboarding.import_link.setup_failed' : 'onboarding.import_link.setup_failed_no_rows')}
         </p>
-        <Button type="button" variant="outline" size="sm" className="relative after:absolute after:-inset-2 sm:after:hidden" disabled={!online || retrying} onClick={retry}>
+        <Button type="button" variant="outline" size="sm" className="max-sm:h-11" disabled={!online || retrying} onClick={retry}>
           {t('onboarding.import_link.retry_setup')}
         </Button>
       </div>

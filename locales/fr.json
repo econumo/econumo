@@ -1857,6 +1857,8 @@
       "currency_typed": "{code} · saisie par vous",
       "currency_imported": "{code} · du fichier",
       "amount_stays": "Le montant reste {amount}.",
+      "choose_currency_for": "Choisir la devise de {name}",
+      "currency_for": "{code}, devise de {name}",
       "which_balance": "Quel solde est le bon ?"
     },
     "categories_step": {

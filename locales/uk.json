@@ -1857,6 +1857,8 @@
       "currency_typed": "{code} · введено вами",
       "currency_imported": "{code} · з файлу",
       "amount_stays": "Сума залишиться {amount}.",
+      "choose_currency_for": "Виберіть валюту для {name}",
+      "currency_for": "{code}, валюта рахунку {name}",
       "which_balance": "Який баланс правильний?"
     },
     "categories_step": {

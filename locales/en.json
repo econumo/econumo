@@ -1857,6 +1857,8 @@
       "currency_typed": "{code} · you entered",
       "currency_imported": "{code} · from file",
       "amount_stays": "The amount stays {amount}.",
+      "choose_currency_for": "Choose currency for {name}",
+      "currency_for": "{code}, currency for {name}",
       "which_balance": "Which balance is right?"
     },
     "categories_step": {

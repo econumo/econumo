@@ -1857,6 +1857,8 @@
       "currency_typed": "{code} · introduzida por si",
       "currency_imported": "{code} · do ficheiro",
       "amount_stays": "O montante mantém-se {amount}.",
+      "choose_currency_for": "Escolher moeda de {name}",
+      "currency_for": "{code}, moeda de {name}",
       "which_balance": "Qual é o saldo certo?"
     },
     "categories_step": {

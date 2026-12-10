@@ -1857,6 +1857,8 @@
       "currency_typed": "{code} · door u ingevoerd",
       "currency_imported": "{code} · uit bestand",
       "amount_stays": "Het bedrag blijft {amount}.",
+      "choose_currency_for": "Kies valuta voor {name}",
+      "currency_for": "{code}, valuta van {name}",
       "which_balance": "Welk saldo klopt?"
     },
     "categories_step": {

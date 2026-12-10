@@ -1857,6 +1857,8 @@
       "currency_typed": "{code} · 您输入的",
       "currency_imported": "{code} · 来自文件",
       "amount_stays": "金额仍为 {amount}。",
+      "choose_currency_for": "为 {name} 选择币种",
+      "currency_for": "{code}，{name} 的币种",
       "which_balance": "哪个余额是对的？"
     },
     "categories_step": {

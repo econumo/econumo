@@ -457,8 +457,11 @@ navigation (single-pane vs sidebar).
       "Imported balance: {amount}". A typed currency different from the import's asks "Which currency is
       right?" with two chips labelled "EUR · you entered" and "USD · from file" (the codes in question) and
       "The amount stays {amount}." (no conversion of amounts); meanwhile the row's currency button reads
-      "Choose currency", not either code, and Save and continue stays disabled until one is picked; the
-      row then shows the chosen code. On a phone each chip has a 44 px tap area; an untouched default currency or empty balance never overrides the imported one. A legacy
+      "Choose currency", not either code (a screen reader reads "Choose currency for {name}", then
+      "{code}, currency for {name}"), and Save and continue stays disabled until one is picked; the row
+      then shows the chosen code and the balance field does not move. Emptying the balance makes the line
+      read the imported balance that will be kept; an unreadable balance hides it. On a phone each chip is
+      its own 44 px button; an untouched default currency or empty balance never overrides the imported one. A legacy
       imported balance of "0" against a typed balance asks "Which balance is right?".
 - [ ] 📱 Import a file with a bank statement and NO accounts (e.g.
       `Buchungstag;Betrag;Verwendungszweck` with `03.11.2026;-12,50;REWE`,
