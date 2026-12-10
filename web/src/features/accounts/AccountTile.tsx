@@ -50,12 +50,12 @@ export function AccountTile({ account, onOpen, pending = false }: { account: Acc
       onClick={onOpen}
     >
       <span className="flex w-full min-w-0 items-center gap-1">
-        <span className="min-w-0 truncate text-sm leading-5" title={account.name}>
+        <span className="min-w-0 truncate text-sm leading-5 text-muted-foreground" title={account.name}>
           {account.name}
         </span>
         {pending ? <PendingMark /> : null}
       </span>
-      <span ref={balanceRef} className="mt-0.5 w-full min-w-0 whitespace-nowrap text-base leading-6 tabular-nums">
+      <span ref={balanceRef} className="mt-0.5 w-full min-w-0 whitespace-nowrap text-sm leading-5 tabular-nums">
         {balance}
       </span>
       <span className="mt-auto flex w-full min-w-0 items-center justify-between gap-2 pb-1">
