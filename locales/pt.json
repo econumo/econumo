@@ -1877,31 +1877,15 @@
       "title": "Primeiros passos",
       "progress": "Primeiros passos · {current} de {total}",
       "complete_setup": "Concluir configuração",
-      "optional": "opcional",
-      "import": "Importar",
       "categories": "Categorias",
       "accounts": "Contas",
       "plan": "Orçamento e plano",
-      "home_screen": "Instalar o app",
+      "notifications": "Notificações",
       "connect": "Ligar",
       "menu": "Menu",
       "finish": "Concluir",
       "state_done": "concluído",
       "state_skipped": "ignorado"
-    },
-    "import_step": {
-      "heading": "Traga o seu histórico",
-      "text": "Tem uma exportação do seu banco ou de outra app? Importe-a para criar contas, categorias e transações de uma só vez.",
-      "choose": "Importar os seus dados",
-      "no_file": "Não tenho",
-      "drop_here": "ou largue-o aqui",
-      "not_csv": "Aqui só é possível importar ficheiros CSV e Excel (.xlsx)."
-    },
-    "install_step": {
-      "heading": "Econumo a um toque",
-      "text": "Adicione-o ao ecrã principal para registar um café em segundos.",
-      "install": "Instalar",
-      "done": "Concluído"
     },
     "notifications_step": {
       "handoff_failed": "Não foi possível preparar este passo. Verifique a sua ligação e tente novamente.",
@@ -1923,7 +1907,8 @@
       "allow_ios": "Abra a app Definições, toque em Notificações, depois em Econumo, e ative Permitir notificações. Depois ative o lembrete diário nas Definições do Econumo.",
       "allow_android": "Mantenha premido o ícone do Econumo, toque em Informações da aplicação, depois em Notificações, e ative-as. Depois ative o lembrete diário nas Definições do Econumo.",
       "check_failed": "Não foi possível verificar as notificações neste telemóvel.",
-      "save_failed": "Não foi possível guardar a sua escolha. Tente novamente."
+      "save_failed": "Não foi possível guardar a sua escolha. Tente novamente.",
+      "waiting": "Termine no telemóvel ou conclua a configuração aqui."
     },
     "connect_step": {
       "heading": "Ligue as suas contas",

@@ -1877,31 +1877,15 @@
       "title": "Erste Schritte",
       "progress": "Erste Schritte · {current} von {total}",
       "complete_setup": "Einrichtung abschließen",
-      "optional": "optional",
-      "import": "Import",
       "categories": "Kategorien",
       "accounts": "Konten",
       "plan": "Budget & Plan",
-      "home_screen": "App installieren",
+      "notifications": "Benachrichtigungen",
       "connect": "Verbinden",
       "menu": "Menü",
       "finish": "Abschließen",
       "state_done": "erledigt",
       "state_skipped": "übersprungen"
-    },
-    "import_step": {
-      "heading": "Bringen Sie Ihre Historie mit",
-      "text": "Haben Sie einen Export Ihrer Bank oder einer anderen App? Importieren Sie ihn, um Konten, Kategorien und Buchungen in einem Schritt anzulegen.",
-      "choose": "Daten importieren",
-      "no_file": "Ich habe keine",
-      "drop_here": "oder hier ablegen",
-      "not_csv": "Hier können nur CSV- und Excel-Dateien (.xlsx) importiert werden."
-    },
-    "install_step": {
-      "heading": "Econumo immer griffbereit",
-      "text": "Fügen Sie es zum Home-Bildschirm hinzu, damit Sie einen Kaffee in Sekunden erfassen.",
-      "install": "Installieren",
-      "done": "Fertig"
     },
     "notifications_step": {
       "handoff_failed": "Dieser Schritt konnte nicht vorbereitet werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
@@ -1923,7 +1907,8 @@
       "allow_ios": "Öffnen Sie die Einstellungen-App, tippen Sie auf Mitteilungen, dann auf Econumo, und schalten Sie Mitteilungen erlauben ein. Schalten Sie danach die tägliche Erinnerung in den Econumo-Einstellungen ein.",
       "allow_android": "Halten Sie das Econumo-Symbol gedrückt, tippen Sie auf App-Info, dann auf Benachrichtigungen, und schalten Sie sie ein. Schalten Sie danach die tägliche Erinnerung in den Econumo-Einstellungen ein.",
       "check_failed": "Benachrichtigungen auf diesem Telefon konnten nicht geprüft werden.",
-      "save_failed": "Ihre Auswahl konnte nicht gespeichert werden. Versuchen Sie es erneut."
+      "save_failed": "Ihre Auswahl konnte nicht gespeichert werden. Versuchen Sie es erneut.",
+      "waiting": "Fahren Sie auf Ihrem Telefon fort oder schließen Sie die Einrichtung hier ab."
     },
     "connect_step": {
       "heading": "Verbinden Sie Ihre Konten",

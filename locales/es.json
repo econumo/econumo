@@ -1877,31 +1877,15 @@
       "title": "Primeros pasos",
       "progress": "Primeros pasos · {current} de {total}",
       "complete_setup": "Completar configuración",
-      "optional": "opcional",
-      "import": "Importar",
       "categories": "Categorías",
       "accounts": "Cuentas",
       "plan": "Presupuesto y plan",
-      "home_screen": "Instalar la app",
+      "notifications": "Notificaciones",
       "connect": "Conectar",
       "menu": "Menú",
       "finish": "Finalizar",
       "state_done": "hecho",
       "state_skipped": "omitido"
-    },
-    "import_step": {
-      "heading": "Trae tu historial",
-      "text": "¿Tienes una exportación de tu banco u otra app? Impórtala para crear cuentas, categorías y transacciones de una sola vez.",
-      "choose": "Importar tus datos",
-      "no_file": "No tengo ninguno",
-      "drop_here": "o suéltalo aquí",
-      "not_csv": "Aquí solo se pueden importar archivos CSV y Excel (.xlsx)."
-    },
-    "install_step": {
-      "heading": "Econumo a un toque",
-      "text": "Añádelo a tu pantalla de inicio para registrar un café en segundos.",
-      "install": "Instalar",
-      "done": "Hecho"
     },
     "notifications_step": {
       "handoff_failed": "No se pudo preparar este paso. Comprueba tu conexión e inténtalo de nuevo.",
@@ -1923,7 +1907,8 @@
       "allow_ios": "Abre la app Ajustes, toca Notificaciones, luego Econumo, y activa Permitir notificaciones. Después activa el recordatorio diario en los Ajustes de Econumo.",
       "allow_android": "Mantén pulsado el icono de Econumo, toca Información de la app, luego Notificaciones, y actívalas. Después activa el recordatorio diario en los Ajustes de Econumo.",
       "check_failed": "No se pudieron comprobar las notificaciones en este teléfono.",
-      "save_failed": "No se pudo guardar tu elección. Inténtalo de nuevo."
+      "save_failed": "No se pudo guardar tu elección. Inténtalo de nuevo.",
+      "waiting": "Termina en tu teléfono o completa la configuración aquí."
     },
     "connect_step": {
       "heading": "Conecta tus cuentas",

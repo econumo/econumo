@@ -10,48 +10,47 @@ function mockViewport(compact: boolean) {
 }
 
 const steps: OnboardingStep[] = [
-  { key: 'import', state: 'done' },
-  { key: 'categories', state: 'skipped' },
-  { key: 'accounts', state: 'open' },
+  { key: 'categories', state: 'done' },
+  { key: 'accounts', state: 'skipped' },
   { key: 'plan', state: 'open' },
+  { key: 'notifications', state: 'open' },
 ]
 
 it('desktop shows every step with its state and marks the selected one current', () => {
   mockViewport(false)
-  render(<Stepper steps={steps} current="accounts" onSelect={() => undefined} />)
+  render(<Stepper steps={steps} current="plan" onSelect={() => undefined} />)
   const item = (name: string) => screen.getByRole('button', { name: new RegExp(name) })
-  expect(item('Import')).toHaveAttribute('data-state', 'done')
-  expect(item('Import')).toHaveTextContent('optional')
-  expect(screen.getByTestId('step-check-import')).toBeInTheDocument()
-  expect(item('Categories')).toHaveAttribute('data-state', 'skipped')
-  expect(item('Accounts')).toHaveAttribute('data-state', 'current')
-  expect(item('Accounts')).toHaveAttribute('aria-current', 'step')
-  expect(item('Budget & plan')).toHaveAttribute('data-state', 'open')
+  expect(item('Categories')).toHaveAttribute('data-state', 'done')
+  expect(screen.getByTestId('step-check-categories')).toBeInTheDocument()
+  expect(item('Accounts')).toHaveAttribute('data-state', 'skipped')
+  expect(item('Budget & plan')).toHaveAttribute('data-state', 'current')
+  expect(item('Budget & plan')).toHaveAttribute('aria-current', 'step')
+  expect(item('Notifications')).toHaveAttribute('data-state', 'open')
   // the state is spoken, not only coloured
-  expect(item('Import')).toHaveAccessibleName(/Import.*, done/)
-  expect(item('Categories')).toHaveAccessibleName(/Categories.*, skipped/)
-  expect(item('Accounts')).not.toHaveAccessibleName(/done|skipped/)
+  expect(item('Categories')).toHaveAccessibleName(/Categories.*, done/)
+  expect(item('Accounts')).toHaveAccessibleName(/Accounts.*, skipped/)
+  expect(item('Budget & plan')).not.toHaveAccessibleName(/done|skipped/)
+  expect(screen.queryByText('optional')).not.toBeInTheDocument()
   expect(screen.queryByText(/Getting started ·/)).not.toBeInTheDocument()
 })
 
 it('selecting a step reports its key', async () => {
   mockViewport(false)
   const onSelect = vi.fn()
-  render(<Stepper steps={steps} current="accounts" onSelect={onSelect} />)
-  await userEvent.click(screen.getByRole('button', { name: /Categories/ }))
-  expect(onSelect).toHaveBeenCalledWith('categories')
+  render(<Stepper steps={steps} current="plan" onSelect={onSelect} />)
+  await userEvent.click(screen.getByRole('button', { name: /Accounts/ }))
+  expect(onSelect).toHaveBeenCalledWith('accounts')
 })
 
 it('a done step is read-only: it keeps its tick and says done, but cannot be selected', async () => {
   mockViewport(false)
   const onSelect = vi.fn()
-  render(<Stepper steps={steps} current="accounts" onSelect={onSelect} />)
-  const done = screen.getByRole('button', { name: /Import/ })
+  render(<Stepper steps={steps} current="plan" onSelect={onSelect} />)
+  const done = screen.getByRole('button', { name: /Categories/ })
   expect(done).toHaveAttribute('aria-disabled', 'true')
   expect(done).not.toHaveClass('hover:text-foreground')
   expect(done).toHaveAccessibleName(/, done/)
-  expect(screen.getByTestId('step-check-import')).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: /Categories/ })).not.toHaveAttribute('aria-disabled')
+  expect(screen.getByRole('button', { name: /Accounts/ })).not.toHaveAttribute('aria-disabled')
   await userEvent.click(done)
   expect(onSelect).not.toHaveBeenCalled()
 })
@@ -59,15 +58,22 @@ it('a done step is read-only: it keeps its tick and says done, but cannot be sel
 it('compact shows the position and a segmented bar that also selects', async () => {
   mockViewport(true)
   const onSelect = vi.fn()
-  render(<Stepper steps={steps} current="accounts" onSelect={onSelect} />)
+  render(<Stepper steps={steps} current="plan" onSelect={onSelect} />)
   expect(screen.getByText('Getting started · 3 of 4')).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Accounts' })).toHaveAttribute('data-state', 'current')
-  expect(screen.getByRole('button', { name: 'Import, done' })).toHaveAttribute('data-state', 'done')
-  expect(screen.getByRole('button', { name: 'Categories, skipped' })).toHaveAttribute('data-state', 'skipped')
+  expect(screen.getByRole('button', { name: 'Budget & plan' })).toHaveAttribute('data-state', 'current')
+  expect(screen.getByRole('button', { name: 'Categories, done' })).toHaveAttribute('data-state', 'done')
+  expect(screen.getByRole('button', { name: 'Accounts, skipped' })).toHaveAttribute('data-state', 'skipped')
   // a 24px tall tap target around the thin bar
-  expect(screen.getByRole('button', { name: 'Accounts' })).toHaveClass('h-6')
-  await userEvent.click(screen.getByRole('button', { name: 'Import, done' }))
+  expect(screen.getByRole('button', { name: 'Budget & plan' })).toHaveClass('h-6')
+  await userEvent.click(screen.getByRole('button', { name: 'Categories, done' }))
   expect(onSelect).not.toHaveBeenCalled()
-  await userEvent.click(screen.getByRole('button', { name: 'Categories, skipped' }))
-  expect(onSelect).toHaveBeenCalledWith('categories')
+  await userEvent.click(screen.getByRole('button', { name: 'Accounts, skipped' }))
+  expect(onSelect).toHaveBeenCalledWith('accounts')
+})
+
+it('with no step current (waiting on the phone), none is marked current', () => {
+  mockViewport(false)
+  const answered: OnboardingStep[] = steps.map((s) => ({ ...s, state: s.state === 'open' ? 'skipped' : s.state }))
+  render(<Stepper steps={answered} current={null} onSelect={() => undefined} />)
+  expect(screen.queryByRole('button', { current: 'step' })).not.toBeInTheDocument()
 })

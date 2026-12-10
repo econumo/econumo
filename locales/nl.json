@@ -1877,31 +1877,15 @@
       "title": "Aan de slag",
       "progress": "Aan de slag · {current} van {total}",
       "complete_setup": "Instellen voltooien",
-      "optional": "optioneel",
-      "import": "Importeren",
       "categories": "Categorieën",
       "accounts": "Rekeningen",
       "plan": "Budget & plan",
-      "home_screen": "App installeren",
+      "notifications": "Meldingen",
       "connect": "Koppelen",
       "menu": "Menu",
       "finish": "Afronden",
       "state_done": "klaar",
       "state_skipped": "overgeslagen"
-    },
-    "import_step": {
-      "heading": "Neem uw geschiedenis mee",
-      "text": "Hebt u een export van uw bank of een andere app? Importeer die om rekeningen, categorieën en transacties in één keer aan te maken.",
-      "choose": "Uw gegevens importeren",
-      "no_file": "Ik heb er geen",
-      "drop_here": "of sleep het hierheen",
-      "not_csv": "Hier kunnen alleen CSV- en Excel-bestanden (.xlsx) worden geïmporteerd."
-    },
-    "install_step": {
-      "heading": "Econumo altijd binnen handbereik",
-      "text": "Zet het op uw beginscherm, zodat een koffie loggen maar een paar seconden kost.",
-      "install": "Installeren",
-      "done": "Klaar"
     },
     "notifications_step": {
       "handoff_failed": "Deze stap kon niet worden voorbereid. Controleer uw verbinding en probeer het opnieuw.",
@@ -1923,7 +1907,8 @@
       "allow_ios": "Open de app Instellingen, tik op Berichtgeving, dan op Econumo, en zet Sta berichtgeving toe aan. Zet daarna de dagelijkse herinnering aan in de instellingen van Econumo.",
       "allow_android": "Houd het Econumo-pictogram ingedrukt, tik op App-info, dan op Meldingen, en zet ze aan. Zet daarna de dagelijkse herinnering aan in de instellingen van Econumo.",
       "check_failed": "Meldingen op deze telefoon konden niet worden gecontroleerd.",
-      "save_failed": "Uw keuze kon niet worden opgeslagen. Probeer het opnieuw."
+      "save_failed": "Uw keuze kon niet worden opgeslagen. Probeer het opnieuw.",
+      "waiting": "Ga verder op uw telefoon of voltooi het instellen hier."
     },
     "connect_step": {
       "heading": "Koppel uw rekeningen",

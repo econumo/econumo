@@ -1877,31 +1877,15 @@
       "title": "Premiers pas",
       "progress": "Premiers pas · {current} sur {total}",
       "complete_setup": "Terminer la configuration",
-      "optional": "facultatif",
-      "import": "Importer",
       "categories": "Catégories",
       "accounts": "Comptes",
       "plan": "Budget et plan",
-      "home_screen": "Installer l'app",
+      "notifications": "Notifications",
       "connect": "Connecter",
       "menu": "Menu",
       "finish": "Terminer",
       "state_done": "terminé",
       "state_skipped": "ignoré"
-    },
-    "import_step": {
-      "heading": "Importez votre historique",
-      "text": "Vous avez un export de votre banque ou d'une autre appli ? Importez-le pour créer comptes, catégories et transactions en une seule fois.",
-      "choose": "Importer vos données",
-      "no_file": "Je n'en ai pas",
-      "drop_here": "ou déposez-le ici",
-      "not_csv": "Seuls les fichiers CSV et Excel (.xlsx) peuvent être importés ici."
-    },
-    "install_step": {
-      "heading": "Econumo à portée de main",
-      "text": "Ajoutez-le à votre écran d'accueil pour noter un café en quelques secondes.",
-      "install": "Installer",
-      "done": "Terminé"
     },
     "notifications_step": {
       "handoff_failed": "Impossible de préparer cette étape. Vérifiez votre connexion et réessayez.",
@@ -1923,7 +1907,8 @@
       "allow_ios": "Ouvrez l’app Réglages, touchez Notifications, puis Econumo, et activez Autoriser les notifications. Activez ensuite le rappel quotidien dans les Paramètres d’Econumo.",
       "allow_android": "Appuyez de manière prolongée sur l’icône Econumo, touchez Infos sur l’appli, puis Notifications, et activez-les. Activez ensuite le rappel quotidien dans les Paramètres d’Econumo.",
       "check_failed": "Impossible de vérifier les notifications sur ce téléphone.",
-      "save_failed": "Impossible d’enregistrer votre choix. Réessayez."
+      "save_failed": "Impossible d’enregistrer votre choix. Réessayez.",
+      "waiting": "Poursuivez sur votre téléphone ou terminez la configuration ici."
     },
     "connect_step": {
       "heading": "Connectez vos comptes",

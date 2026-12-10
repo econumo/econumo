@@ -1877,31 +1877,15 @@
       "title": "Pierwsze kroki",
       "progress": "Pierwsze kroki · {current} z {total}",
       "complete_setup": "Zakończ konfigurację",
-      "optional": "opcjonalnie",
-      "import": "Import",
       "categories": "Kategorie",
       "accounts": "Konta",
       "plan": "Budżet i plan",
-      "home_screen": "Zainstaluj aplikację",
+      "notifications": "Powiadomienia",
       "connect": "Połącz",
       "menu": "Menu",
       "finish": "Zakończ",
       "state_done": "gotowe",
       "state_skipped": "pominięte"
-    },
-    "import_step": {
-      "heading": "Przenieś swoją historię",
-      "text": "Masz eksport z banku lub innej aplikacji? Zaimportuj go, aby za jednym razem utworzyć konta, kategorie i transakcje.",
-      "choose": "Zaimportuj swoje dane",
-      "no_file": "Nie mam",
-      "drop_here": "lub upuść go tutaj",
-      "not_csv": "Tutaj można importować tylko pliki CSV i Excel (.xlsx)."
-    },
-    "install_step": {
-      "heading": "Econumo zawsze pod ręką",
-      "text": "Dodaj go do ekranu głównego, by zapisanie kawy zajmowało sekundy.",
-      "install": "Zainstaluj",
-      "done": "Gotowe"
     },
     "notifications_step": {
       "handoff_failed": "Nie udało się przygotować tego kroku. Sprawdź połączenie i spróbuj ponownie.",
@@ -1923,7 +1907,8 @@
       "allow_ios": "Otwórz aplikację Ustawienia, stuknij Powiadomienia, potem Econumo, i włącz Zezwalaj na powiadomienia. Następnie włącz codzienne przypomnienie w Ustawieniach Econumo.",
       "allow_android": "Przytrzymaj ikonę Econumo, stuknij Informacje o aplikacji, potem Powiadomienia, i włącz je. Następnie włącz codzienne przypomnienie w Ustawieniach Econumo.",
       "check_failed": "Nie udało się sprawdzić powiadomień na tym telefonie.",
-      "save_failed": "Nie udało się zapisać wyboru. Spróbuj ponownie."
+      "save_failed": "Nie udało się zapisać wyboru. Spróbuj ponownie.",
+      "waiting": "Dokończ na telefonie albo zakończ konfigurację tutaj."
     },
     "connect_step": {
       "heading": "Połącz swoje konta",

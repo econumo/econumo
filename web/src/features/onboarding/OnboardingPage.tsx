@@ -2,10 +2,14 @@ import { useCallback, useEffect, useRef, useState, type ComponentType } from 're
 import { useTranslation } from 'react-i18next'
 import { Menu } from 'lucide-react'
 import { Link, useNavigate } from 'react-router'
+import { useQueryClient } from '@tanstack/react-query'
+import type { CurrentUserDto } from '@/api/dto/user'
+import { queryKeys } from '@/app/queryKeys'
 import { RouterPage } from '@/app/router-pages'
 import { Button } from '@/components/ui/button'
 import { OfflineNotice } from '@/components/OfflineNotice'
 import { useOnline } from '@/hooks/useOnline'
+import { isStandalone } from '@/features/install/installPrompt'
 import { useCompleteOnboarding, useUserData } from '@/features/user/queries'
 import type { RetryFailedChunks } from '@/features/csvImport/ImportWizard'
 import type { ImportResult } from '@/features/csvImport/upload'
@@ -17,8 +21,8 @@ import { AccountsStepBody } from './AccountsStep'
 import { CategoriesStepBody } from './CategoriesStep'
 import { ConnectStep } from './ConnectStep'
 import { clearDraft } from './draft'
-import { ImportStep } from './ImportStep'
-import { InstallStep } from './InstallStep'
+import { NotificationsStep } from './NotificationsStep'
+import { handoffPending as handoffPendingIn, onboardingProgress } from './onboardingProgress'
 import { PlanStep } from './PlanStep'
 import { Stepper } from './Stepper'
 import { useOnboardingSteps, type OnboardingStepKey } from './useOnboardingSteps'
@@ -29,18 +33,22 @@ export interface StepBodyProps {
   onGoTo?: (key: OnboardingStepKey) => void
   // categories and accounts are done, so the rest of the guide may be wrapped up from this step
   coreStepsDone?: boolean
-  // skips every open step but `doneKey` (marked done), completes onboarding and lands on `to`
-  onCompleteSetup?: (to: string, doneKey?: OnboardingStepKey) => Promise<void>
+  // the install hand-off waits for the phone: only an explicit Complete setup may end it
+  handoffPending?: boolean
+  // skips every open step but `doneKey` (marked done), completes onboarding and lands on `to`;
+  // skipHandoff (on by default, for an explicit Complete setup) also ends a pending install hand-off
+  onCompleteSetup?: (to: string, doneKey?: OnboardingStepKey, skipHandoff?: boolean) => Promise<void>
+  // marks `doneKey` done and leaves for `to`, completing nothing
+  onLeave?: (to: string, doneKey: OnboardingStepKey) => Promise<void>
   // an import that left rows out; shown here because the step it came from may already be done
   onImportResult?: (result: ImportResult, retry?: RetryFailedChunks) => void
 }
 
 const STEP_BODIES: Record<OnboardingStepKey, ComponentType<StepBodyProps>> = {
-  import: ImportStep,
   categories: CategoriesStepBody,
   accounts: AccountsStepBody,
   plan: PlanStep,
-  home_screen: InstallStep,
+  notifications: NotificationsStep,
   connect: ConnectStep,
 }
 
@@ -54,7 +62,8 @@ export function OnboardingPage() {
   const online = useOnline()
   const navigate = useNavigate()
   const isCompact = useIsCompact()
-  const { steps, current, allResolved, markDone, skip, ready } = useOnboardingSteps()
+  const queryClient = useQueryClient()
+  const { steps, current, allResolved, handoffPending, markDone, skip, ready } = useOnboardingSteps()
   const complete = useCompleteOnboarding()
   const { data: user } = useUserData()
   const userId = user?.id
@@ -66,6 +75,10 @@ export function OnboardingPage() {
   const resultShown = useRef(false)
   const finishWaiting = useRef(false)
   const autoCompleted = useRef(false)
+  // a link out of the guide answered its step: the page it leaves must not complete onboarding
+  const leaving = useRef(false)
+  // whether completions from here end a pending hand-off; kept for the Finish retry
+  const skipHandoff = useRef(false)
   // where a completion lands, kept so the Finish retry after a failure goes there too
   const landing = useRef<string>(RouterPage.PLAN)
 
@@ -76,19 +89,30 @@ export function OnboardingPage() {
     }
     if (completing.current) return
     completing.current = true
+    const explicit = skipHandoff.current
     try {
-      await complete.mutateAsync()
+      await complete.mutateAsync(explicit ? { skipHandoff: true } : {})
       if (userId) clearDraft(userId)
       navigate(landing.current)
+    } catch (err) {
+      // The refusal's code is not readable: the user it refetched tells. A hand-off this tab had
+      // not seen is no error; the page waits for the phone and finishes on its own once it is answered.
+      const user = queryClient.getQueryData<CurrentUserDto>(queryKeys.user)
+      if (!explicit && handoffPendingIn(onboardingProgress(user))) {
+        complete.reset()
+        autoCompleted.current = false
+        return
+      }
+      throw err
     } finally {
       completing.current = false
     }
-  }, [complete, navigate, userId])
+  }, [complete, navigate, userId, queryClient])
 
   // Steps answered elsewhere (another device, the budget page) finish the
   // flow on arrival; only once, so a failure waits for the Finish button.
   useEffect(() => {
-    if (ready && allResolved && !autoCompleted.current) {
+    if (ready && allResolved && !autoCompleted.current && !leaving.current) {
       autoCompleted.current = true
       void finish().catch(() => undefined)
     }
@@ -98,15 +122,26 @@ export function OnboardingPage() {
     return null
   }
 
-  // a done step is read-only, so a selection that became done falls back to the first open step
-  const active = steps.find((s) => s.key === selected && s.state !== 'done')?.key ?? current ?? steps[0].key
+  // the installed app was opened to finish the hand-off, so it resumes there whatever else is open
+  const resumed = isStandalone() && handoffPending && steps.some((s) => s.key === 'notifications' && s.state === 'open') ? 'notifications' : null
+  // a done step is read-only, so a selection that became done falls back to the first open step;
+  // null only while every listed step is answered (finishing, or waiting for the phone)
+  const active = steps.find((s) => s.key === selected && s.state !== 'done')?.key ?? resumed ?? current
+  const waiting = handoffPending && active === null
 
   // The steps read here are the ones rendered, so the answered step still
   // counts as open in them and is excluded by key.
   const answer = (act: (key: OnboardingStepKey) => Promise<void>) => async () => {
+    // only a rendered step answers, so there is one
+    if (active === null) return
     await act(active)
     const open = steps.filter((s) => s.key !== active && s.state === 'open')
     if (open.length === 0) {
+      // the hand-off's own answer clears the marker; the effect above finishes once it does
+      if (handoffPending) {
+        setSelected(null)
+        return
+      }
       autoCompleted.current = true
       await finish().catch(() => undefined)
       return
@@ -115,10 +150,11 @@ export function OnboardingPage() {
     setSelected((after ?? open[0]).key)
   }
 
-  const completeSetup = async (to?: string, doneKey?: OnboardingStepKey) => {
+  const completeSetup = async (to?: string, doneKey?: OnboardingStepKey, endHandoff = true) => {
     setSkippingAll(true)
+    skipHandoff.current = endHandoff
     if (to) landing.current = to
-    else trackEvent(METRICS.ONBOARDING_SKIP, { step: active })
+    else trackEvent(METRICS.ONBOARDING_SKIP, { step: active ?? 'waiting' })
     try {
       // a skipped step reopened and finished from counts as done too
       const answered = steps.filter((s) => s.state === 'open' || (s.key === doneKey && s.state === 'skipped'))
@@ -152,7 +188,13 @@ export function OnboardingPage() {
     }
   }
 
-  const Body = STEP_BODIES[active]
+  const leave = async (to: string, doneKey: OnboardingStepKey) => {
+    leaving.current = true
+    await markDone(doneKey)
+    navigate(to)
+  }
+
+  const Body = active === null || allResolved ? null : STEP_BODIES[active]
   const coreStepsDone = steps.filter((s) => s.key === 'categories' || s.key === 'accounts').every((s) => s.state === 'done')
 
   return (
@@ -190,7 +232,20 @@ export function OnboardingPage() {
           ) : null}
         </div>
       ) : null}
-      {allResolved ? null : <Body key={active} onDone={answer(markDone)} onSkip={answer(skip)} onGoTo={goTo} coreStepsDone={coreStepsDone} onCompleteSetup={completeSetup} onImportResult={showImportResult} />}
+      {waiting ? <p className="text-sm text-muted-foreground">{t('onboarding.notifications_step.waiting')}</p> : null}
+      {Body ? (
+        <Body
+          key={active}
+          onDone={answer(markDone)}
+          onSkip={answer(skip)}
+          onGoTo={goTo}
+          coreStepsDone={coreStepsDone}
+          handoffPending={handoffPending}
+          onCompleteSetup={completeSetup}
+          onLeave={leave}
+          onImportResult={showImportResult}
+        />
+      ) : null}
       <ImportResultDialog
         open={importResult !== null}
         result={importResult?.result ?? null}

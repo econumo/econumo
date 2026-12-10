@@ -1877,31 +1877,15 @@
       "title": "开始使用",
       "progress": "开始使用 · 第 {current} 步，共 {total} 步",
       "complete_setup": "完成设置",
-      "optional": "可选",
-      "import": "导入",
       "categories": "分类",
       "accounts": "账户",
       "plan": "预算与计划",
-      "home_screen": "安装应用",
+      "notifications": "通知",
       "connect": "连接",
       "menu": "菜单",
       "finish": "完成",
       "state_done": "已完成",
       "state_skipped": "已跳过"
-    },
-    "import_step": {
-      "heading": "导入你的历史记录",
-      "text": "有银行或其他应用的导出文件吗？导入它，一次性创建账户、分类和交易。",
-      "choose": "导入你的数据",
-      "no_file": "我没有",
-      "drop_here": "或拖放到这里",
-      "not_csv": "这里只能导入 CSV 和 Excel（.xlsx）文件。"
-    },
-    "install_step": {
-      "heading": "让 Econumo 触手可及",
-      "text": "添加到主屏幕，几秒钟就能记下一杯咖啡。",
-      "install": "安装",
-      "done": "完成"
     },
     "notifications_step": {
       "handoff_failed": "无法准备此步骤。请检查网络连接后重试。",
@@ -1923,7 +1907,8 @@
       "allow_ios": "打开“设置”App，轻点“通知”，再轻点 Econumo，然后打开“允许通知”。之后在 Econumo 的设置中开启每日提醒。",
       "allow_android": "长按 Econumo 图标，轻点“应用信息”，再轻点“通知”并开启。之后在 Econumo 的设置中开启每日提醒。",
       "check_failed": "无法检查这部手机上的通知。",
-      "save_failed": "无法保存你的选择。请重试。"
+      "save_failed": "无法保存你的选择。请重试。",
+      "waiting": "请在手机上继续，或在此处完成设置。"
     },
     "connect_step": {
       "heading": "连接你的账户",

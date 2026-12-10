@@ -1877,31 +1877,15 @@
       "title": "Per iniziare",
       "progress": "Per iniziare · {current} di {total}",
       "complete_setup": "Completa la configurazione",
-      "optional": "facoltativo",
-      "import": "Importa",
       "categories": "Categorie",
       "accounts": "Conti",
       "plan": "Budget e piano",
-      "home_screen": "Installa l'app",
+      "notifications": "Notifiche",
       "connect": "Collega",
       "menu": "Menu",
       "finish": "Fine",
       "state_done": "fatto",
       "state_skipped": "saltato"
-    },
-    "import_step": {
-      "heading": "Porta la tua cronologia",
-      "text": "Hai un export della tua banca o di un'altra app? Importalo per creare conti, categorie e transazioni in un colpo solo.",
-      "choose": "Importa i tuoi dati",
-      "no_file": "Non ne ho uno",
-      "drop_here": "oppure trascinalo qui",
-      "not_csv": "Qui si possono importare solo file CSV ed Excel (.xlsx)."
-    },
-    "install_step": {
-      "heading": "Econumo a portata di tap",
-      "text": "Aggiungilo alla schermata Home per registrare un caffè in pochi secondi.",
-      "install": "Installa",
-      "done": "Fatto"
     },
     "notifications_step": {
       "handoff_failed": "Impossibile preparare questo passaggio. Controlla la connessione e riprova.",
@@ -1923,7 +1907,8 @@
       "allow_ios": "Apri l'app Impostazioni, tocca Notifiche, poi Econumo, e attiva Consenti notifiche. Poi attiva il promemoria giornaliero nelle Impostazioni di Econumo.",
       "allow_android": "Tieni premuta l'icona di Econumo, tocca Informazioni app, poi Notifiche, e attivale. Poi attiva il promemoria giornaliero nelle Impostazioni di Econumo.",
       "check_failed": "Impossibile verificare le notifiche su questo telefono.",
-      "save_failed": "Impossibile salvare la tua scelta. Riprova."
+      "save_failed": "Impossibile salvare la tua scelta. Riprova.",
+      "waiting": "Finisci sul telefono oppure completa la configurazione qui."
     },
     "connect_step": {
       "heading": "Collega i tuoi conti",

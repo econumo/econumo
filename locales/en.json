@@ -1877,31 +1877,15 @@
       "title": "Getting started",
       "progress": "Getting started · {current} of {total}",
       "complete_setup": "Complete setup",
-      "optional": "optional",
-      "import": "Import",
       "categories": "Categories",
       "accounts": "Accounts",
       "plan": "Budget & plan",
-      "home_screen": "Install app",
+      "notifications": "Notifications",
       "connect": "Connect",
       "menu": "Menu",
       "finish": "Finish",
       "state_done": "done",
       "state_skipped": "skipped"
-    },
-    "import_step": {
-      "heading": "Bring in your history",
-      "text": "Have an export from your bank or another app? Import it to create accounts, categories and transactions in one go.",
-      "choose": "Import your data",
-      "no_file": "I don't have one",
-      "drop_here": "or drop it here",
-      "not_csv": "Only CSV and Excel (.xlsx) files can be imported here."
-    },
-    "install_step": {
-      "heading": "Keep Econumo one tap away",
-      "text": "Add it to your home screen so logging a coffee takes seconds.",
-      "install": "Install",
-      "done": "Done"
     },
     "notifications_step": {
       "handoff_failed": "Couldn't prepare this step. Check your connection and try again.",
@@ -1923,7 +1907,8 @@
       "allow_ios": "Open the Settings app, tap Notifications, then Econumo, and turn on Allow Notifications. Then turn the daily reminder on in Econumo's Settings.",
       "allow_android": "Touch and hold the Econumo icon, tap App info, then Notifications, and turn them on. Then turn the daily reminder on in Econumo's Settings.",
       "check_failed": "Couldn't check notifications on this phone.",
-      "save_failed": "Couldn't save your choice. Try again."
+      "save_failed": "Couldn't save your choice. Try again.",
+      "waiting": "Finish on your phone, or complete setup here."
     },
     "connect_step": {
       "heading": "Connect your accounts",
