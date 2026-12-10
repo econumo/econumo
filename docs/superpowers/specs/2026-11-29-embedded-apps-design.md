@@ -2,6 +2,16 @@
 
 Status: design, awaiting approval. Econumo side only.
 
+> **2026-12-09: the settings surface is dropped.** The manifest no longer has `settings`
+> (the parser ignores it like any unknown key), `init` no longer carries `surface`, and
+> `get-app-list` no longer returns `settings`. Econumo's own settings for an app (access,
+> notification switches, Open, Uninstall, re-approval) are a popup over Settings > Apps
+> (`/settings/apps/<id>` opens the list with it) and over the app itself (the header's gear,
+> `?settings=1` on `/apps/<id>`, Back closes it, the app's frame stays). That popup is the
+> only settings place: an app that wants settings shows them in its own page. The popup has
+> no Activity section; the log is reached from Settings > Apps > Activity only. Sections
+> below that describe a settings surface or `/settings/apps/<id>` as a page are superseded.
+
 ## Intent
 
 Econumo should become software each person can shape for themselves. The route chosen for

@@ -8,7 +8,6 @@ import { onBeforeAppLockReload } from '@/features/appLock/lockStore'
 import { getSessionUserId, getToken } from '@/lib/storage'
 import type { AnsweredQueryResult } from './answers'
 import type { AppFrameHostProps } from './AppFrameHost'
-import type { AppSurface } from './protocol'
 import { useApp } from './queries'
 import { useSessionSnapshot } from './sessionSnapshot'
 
@@ -45,7 +44,7 @@ export interface AppView {
   retryGone: () => void
 }
 
-// The state both app surfaces share: a frame mounts only from a list this view
+// The state of an app view (the page, its settings popup): a frame mounts only from a list this view
 // fetched itself, and a host refusal swaps the frame for the state it maps to.
 export function useAppView(appId: string): AppView {
   const queryClient = useQueryClient()
@@ -109,7 +108,6 @@ export function useAppView(appId: string): AppView {
   }
 }
 
-export function appFrameKey(app: AppDto, surface: AppSurface): string {
-  const surfacePath = surface === 'page' ? app.page : app.settings
-  return JSON.stringify([app.id, app.origin, app.access, app.notifications, surface, surfacePath, getToken()])
+export function appFrameKey(app: AppDto): string {
+  return JSON.stringify([app.id, app.origin, app.access, app.notifications, app.page, getToken()])
 }

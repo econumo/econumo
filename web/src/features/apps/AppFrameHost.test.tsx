@@ -26,7 +26,7 @@ vi.mock('next-themes', () => ({ useTheme: () => ({ resolvedTheme: theme.resolved
 
 const C1 = 'a'.repeat(43)
 const app: AppDto = {
-  id: 'a1', name: 'Splitter', description: '', logo: '', icon: 'apps', origin: 'https://app.test', page: '/embed', settings: '/settings',
+  id: 'a1', name: 'Splitter', description: '', logo: '', icon: 'apps', origin: 'https://app.test', page: '/embed', 
   website: '', access: 'read', notifications: false, launcherText: '', isGlobal: true, isInstalled: true, isApproved: true, notificationSettings: { send: true, dot: true }, hasNotifications: false,
 }
 
@@ -76,7 +76,7 @@ function renderHost(props: Partial<AppFrameHostProps> = {}, opts: { strict?: boo
   const onRefusal = vi.fn()
   const onAppRoute = vi.fn()
   const client = opts.client ?? makeClient()
-  const all: AppFrameHostProps = { app, surface: 'page', path: '/embed', onRefusal, onAppRoute, ...props }
+  const all: AppFrameHostProps = { app, path: '/embed', onRefusal, onAppRoute, ...props }
   let setProps: (p: AppFrameHostProps) => void = () => {}
   function Harness() {
     const [current, set] = useState(all)
@@ -176,7 +176,7 @@ test('ready shows the frame and posts init; a code reaches it with the echoed ch
   expect(frameEl().className).not.toContain('invisible')
   expect(screen.queryByRole('status')).toBeNull()
   expect(post).toHaveBeenCalledWith({
-    econumo: 1, type: 'init', issuer: window.location.origin, clientId: 'a1', userId: 'u1', surface: 'page', path: '/embed',
+    econumo: 1, type: 'init', issuer: window.location.origin, clientId: 'a1', userId: 'u1', path: '/embed',
     language: 'en', theme: 'light', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
   }, 'https://app.test')
   fromFrame({ type: 'authorize', codeChallenge: C1 })
@@ -269,13 +269,13 @@ test('a launcher message sets this app\'s override only', () => {
   expect(useLauncherOverrides.getState().texts).toEqual({ other: 'Keep', a1: '' })
 })
 
-test('fires appAppOpen once with surface, access and global only', () => {
+test('fires appAppOpen once with access and global only', () => {
   renderHost()
   spyPost()
   fromFrame({ type: 'ready' })
   fromFrame({ type: 'ready' })
   expect(trackEvent).toHaveBeenCalledTimes(1)
-  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_OPEN, { surface: 'page', access: 'read', global: true })
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_OPEN, { access: 'read', global: true })
 })
 
 test('a navigate message inside the allowlist moves the shell', () => {

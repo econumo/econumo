@@ -3533,8 +3533,6 @@
       "summary": "{subject}: {verb} {count} time | {subject}: {verb} {count} times",
       "title": "Activity",
       "pageTitle": "App activity",
-      "description": "What apps did with your data in the last 90 days: every change, and how often they read each kind of data per day.",
-      "seeAll": "See all activity",
       "link": "Activity",
       "allApps": "All apps",
       "filter": "App",

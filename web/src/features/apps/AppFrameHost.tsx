@@ -18,7 +18,7 @@ import { cn } from '@/lib/utils'
 import type { AppRefusal } from './errors'
 import { createFrameController, type FrameBinding, type FrameController, type FrameControllerDeps } from './frameController'
 import { setLauncherOverride } from './launcherStore'
-import { appFrameSrc, FRAME_SANDBOX, isShellOrigin, shellOrigins, type AppSurface, type AppTheme, type InitPayload } from './protocol'
+import { appFrameSrc, FRAME_SANDBOX, isShellOrigin, shellOrigins, type AppTheme, type InitPayload } from './protocol'
 import { endAppsSession } from './session'
 import { useSessionSnapshot } from './sessionSnapshot'
 
@@ -26,7 +26,6 @@ type PageRefusal = 'not_approved' | 'manifest_changed' | 'not_found' | 'not_inst
 
 export interface AppFrameHostProps {
   app: AppDto
-  surface: AppSurface
   path: string
   onAppRoute?: (path: string, replace: boolean) => void
   onRefusal: (refusal: PageRefusal) => void
@@ -37,10 +36,6 @@ type HostState = 'starting' | 'ready' | 'timeout' | 'failed' | 'session_changed'
 
 const PAGE_REFUSALS: readonly AppRefusal[] = ['not_approved', 'manifest_changed', 'not_found', 'not_installed']
 const APP_ROUTES_KEPT = 20
-
-function surfacePathOf(app: AppDto, surface: AppSurface): string {
-  return surface === 'page' ? app.page : app.settings
-}
 
 interface FrameInstanceProps {
   src: string
@@ -110,7 +105,7 @@ function FrameInstance({ src, title, visible, deps, liveBinding, onUnbound, cont
   )
 }
 
-export function AppFrameHost({ app, surface, path, onAppRoute, onRefusal, className }: AppFrameHostProps): JSX.Element {
+export function AppFrameHost({ app, path, onAppRoute, onRefusal, className }: AppFrameHostProps): JSX.Element {
   const { t, i18n } = useTranslation()
   const { resolvedTheme } = useTheme()
   const navigate = useNavigate()
@@ -160,10 +155,10 @@ export function AppFrameHost({ app, surface, path, onAppRoute, onRefusal, classN
     const was = mount.app
     if (!current.isInstalled || !current.isApproved || current.id !== was.id || current.origin !== was.origin
       || current.access !== was.access || current.notifications !== was.notifications
-      || surfacePathOf(current, surface) !== surfacePathOf(was, surface)) {
+      || current.page !== was.page) {
       return null
     }
-    return { token, userId, backend: backendHost(), appId: current.id, origin: current.origin, surface }
+    return { token, userId, backend: backendHost(), appId: current.id, origin: current.origin }
   }
 
   const reloadingRef = useRef(false)
@@ -231,7 +226,6 @@ export function AppFrameHost({ app, surface, path, onAppRoute, onRefusal, classN
       issuer: appsIssuer(),
       clientId: latest.current.app.id,
       userId: effectiveUserId() ?? '',
-      surface,
       path: latest.current.path,
       language: latest.current.language,
       theme: latest.current.theme,
@@ -248,7 +242,7 @@ export function AppFrameHost({ app, surface, path, onAppRoute, onRefusal, classN
     onFirstReady: () => {
       if (!openTrackedRef.current) {
         openTrackedRef.current = true
-        trackEvent(METRICS.APP_OPEN, { surface, access: latest.current.app.access, global: latest.current.app.isGlobal })
+        trackEvent(METRICS.APP_OPEN, { access: latest.current.app.access, global: latest.current.app.isGlobal })
       }
       setState('ready')
     },

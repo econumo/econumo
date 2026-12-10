@@ -3533,8 +3533,6 @@
       "summary": "{subject}: einmal {verb} | {subject}: {count}-mal {verb}",
       "title": "Aktivität",
       "pageTitle": "App-Aktivität",
-      "description": "Was Apps in den letzten 90 Tagen mit Ihren Daten getan haben: jede Änderung und wie oft sie jede Art von Daten pro Tag gelesen haben.",
-      "seeAll": "Alle Aktivitäten anzeigen",
       "link": "Aktivität",
       "allApps": "Alle Apps",
       "filter": "App",

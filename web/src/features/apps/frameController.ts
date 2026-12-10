@@ -1,7 +1,7 @@
 import type { IssueAppCodeDto, IssueAppCodeResultDto } from '@/api/dto/apps'
 import type { Id } from '@/api/types'
 import { appRefusalOf, type AppRefusal } from './errors'
-import { acceptAppMessage, FRAME_READY_TIMEOUT_MS, type AppSurface, type AppTheme, type InitPayload, type ShellMessage } from './protocol'
+import { acceptAppMessage, FRAME_READY_TIMEOUT_MS, type AppTheme, type InitPayload, type ShellMessage } from './protocol'
 
 export interface FrameBinding {
   token: string
@@ -9,7 +9,6 @@ export interface FrameBinding {
   backend: string
   appId: Id
   origin: string
-  surface: AppSurface
 }
 
 export interface FrameControllerDeps {
@@ -44,7 +43,7 @@ export function sameBinding(a: FrameBinding | null, b: FrameBinding | null): boo
     return false
   }
   return a.token === b.token && a.userId === b.userId && a.backend === b.backend
-    && a.appId === b.appId && a.origin === b.origin && a.surface === b.surface
+    && a.appId === b.appId && a.origin === b.origin
 }
 
 export function createFrameController(binding: FrameBinding, deps: FrameControllerDeps): FrameController {
@@ -171,9 +170,7 @@ export function createFrameController(binding: FrameBinding, deps: FrameControll
           onAuthorize(message.codeChallenge, win)
           return
         case 'route':
-          if (binding.surface === 'page') {
-            deps.onRoute(message.path, message.replace)
-          }
+          deps.onRoute(message.path, message.replace)
           return
         case 'navigate':
           deps.onNavigate(message.to)
@@ -206,9 +203,7 @@ export function createFrameController(binding: FrameBinding, deps: FrameControll
       postAfterInit({ econumo: 1, type: 'language', language })
     },
     sendRoute(path) {
-      if (binding.surface === 'page') {
-        postAfterInit({ econumo: 1, type: 'route', path })
-      }
+      postAfterInit({ econumo: 1, type: 'route', path })
     },
     dispose() {
       disposed = true

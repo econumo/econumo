@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { IsRestoringProvider, onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
@@ -46,7 +46,7 @@ vi.mock('@/components/SortableList', async (importOriginal) => ({
 
 function makeApp(id: string, over: Partial<AppDto> = {}): AppDto {
   return {
-    id, name: `App ${id}`, description: `About ${id}`, logo: '', icon: 'apps', origin: `https://${id}.test`, page: '/', settings: '',
+    id, name: `App ${id}`, description: `About ${id}`, logo: '', icon: 'apps', origin: `https://${id}.test`, page: '/', 
     website: '', access: 'read', notifications: false, launcherText: '', isGlobal: false, isInstalled: true, isApproved: true, notificationSettings: { send: true, dot: true }, hasNotifications: false, ...over,
   }
 }
@@ -56,15 +56,19 @@ const b = makeApp('b', { isApproved: false })
 const c = makeApp('c')
 const offer = makeApp('offer', { isGlobal: true, isInstalled: false, isApproved: false })
 
-function renderPage(opts: { cached?: AppDto[]; restoring?: boolean } = {}) {
+function renderPage(opts: { cached?: AppDto[]; restoring?: boolean; at?: string[] } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   client.setQueryDefaults(queryKeys.apps, { retryDelay: 0 })
   if (opts.cached) {
     client.setQueryData(queryKeys.apps, opts.cached)
   }
   const router = createMemoryRouter(
-    [{ path: '/settings/apps', element: <AppsSettingsPage /> }],
-    { initialEntries: ['/settings/apps'] },
+    [
+      { path: '/settings/apps', element: <AppsSettingsPage /> },
+      { path: '/settings/apps/:appId', element: <AppsSettingsPage /> },
+      { path: '/settings', element: <div>SETTINGS</div> },
+    ],
+    { initialEntries: opts.at ?? ['/settings/apps'] },
   )
   render(
     <QueryClientProvider client={client}>
@@ -73,8 +77,11 @@ function renderPage(opts: { cached?: AppDto[]; restoring?: boolean } = {}) {
       </IsRestoringProvider>
     </QueryClientProvider>,
   )
+  lastRouter = router
   return client
 }
+
+let lastRouter: ReturnType<typeof createMemoryRouter>
 
 function rowNames(): string[] {
   return screen.getAllByTestId('installed-row').map((row) => row.querySelector('.truncate.text-sm')?.textContent ?? '')
@@ -248,5 +255,53 @@ describe('the Activity link', () => {
     renderPage()
     await screen.findByText("Apps aren't available on this server.")
     expect(screen.queryByRole('link', { name: 'Activity' })).toBeNull()
+  })
+})
+
+describe('the settings popup', () => {
+  it('the grip is the first thing in a row, before the logo and the name', async () => {
+    renderPage()
+    await screen.findByText('App a')
+    const row = screen.getAllByTestId('installed-row')[0].firstElementChild as HTMLElement
+    expect(row.firstElementChild).toHaveAccessibleName('Drag to reorder')
+  })
+
+  it('tapping a row opens the popup over the list; Back closes it', async () => {
+    renderPage()
+    await userEvent.click(await screen.findByText('About a'))
+    expect(lastRouter.state.location.pathname).toBe('/settings/apps/a')
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    expect(screen.getByText('About b')).toBeInTheDocument()
+    await act(() => lastRouter.navigate(-1))
+    expect(lastRouter.state.location.pathname).toBe('/settings/apps')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('closing a popup opened from the list steps back over its entry', async () => {
+    renderPage({ at: ['/settings', '/settings/apps'] })
+    await userEvent.click(await screen.findByText('About a'))
+    await screen.findByRole('dialog')
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(lastRouter.state.location.pathname).toBe('/settings/apps'))
+    await act(() => lastRouter.navigate(-1))
+    expect(lastRouter.state.location.pathname).toBe('/settings')
+  })
+
+  it('a click on the grip does not open the popup', async () => {
+    renderPage()
+    await screen.findByText('App a')
+    await userEvent.click(screen.getAllByRole('button', { name: 'Drag to reorder' })[0])
+    expect(lastRouter.state.location.pathname).toBe('/settings/apps')
+  })
+
+  it('a deep link shows the list with the popup open; closing replaces it with the list', async () => {
+    renderPage({ at: ['/settings', '/settings/apps/c'] })
+    const dialog = await screen.findByRole('dialog')
+    expect(await within(dialog).findByRole('heading', { name: 'App c' })).toBeInTheDocument()
+    expect(screen.getByText('About a')).toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(lastRouter.state.location.pathname).toBe('/settings/apps'))
+    await act(() => lastRouter.navigate(-1))
+    expect(lastRouter.state.location.pathname).toBe('/settings')
   })
 })

@@ -3533,8 +3533,6 @@
       "summary": "{subject}: {verb} {count} vez | {subject}: {verb} {count} veces",
       "title": "Actividad",
       "pageTitle": "Actividad de las aplicaciones",
-      "description": "Lo que las aplicaciones hicieron con tus datos en los últimos 90 días: cada cambio y cuántas veces al día leyeron cada tipo de dato.",
-      "seeAll": "Ver toda la actividad",
       "link": "Actividad",
       "allApps": "Todas las aplicaciones",
       "filter": "Aplicación",

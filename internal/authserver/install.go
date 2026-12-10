@@ -103,7 +103,7 @@ func (s *Service) appView(c model.OAuthClient, logo *model.AppLogo, in *model.OA
 	m := c.App.Manifest
 	v := model.AppView{
 		ID: c.ID.String(), Name: m.LocalizedName(lang), Description: m.LocalizedDescription(lang), Icon: m.Icon,
-		Origin: c.App.Origin, Page: m.Page, Settings: m.Settings, Website: m.Website, Access: string(m.Access),
+		Origin: c.App.Origin, Page: m.Page, Website: m.Website, Access: string(m.Access),
 		Notifications: m.Notifications, IsGlobal: c.IsGlobal, IsInstalled: true,
 		IsApproved:           in.IsApprovedFor(m.Permissions(c.App.Origin)),
 		NotificationSettings: model.AppNotificationSettings{Send: true, Dot: true},

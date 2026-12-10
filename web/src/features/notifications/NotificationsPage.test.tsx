@@ -981,7 +981,7 @@ describe('the apps that may notify', () => {
   const ID2 = '0190c4c2-7a3b-7c8d-9e0f-000000000002'
   const base: AppDto = {
     id: ID1, name: 'Bills', description: '', logo: '', icon: 'apps', origin: 'https://app.test', page: '/embed',
-    settings: '', website: '', access: 'read', notifications: true, launcherText: '', isGlobal: true,
+    website: '', access: 'read', notifications: true, launcherText: '', isGlobal: true,
     isInstalled: true, isApproved: true, notificationSettings: { send: true, dot: true }, hasNotifications: false,
   }
   let apps: AppDto[]

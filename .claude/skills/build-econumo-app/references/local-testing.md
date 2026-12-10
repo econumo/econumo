@@ -98,8 +98,8 @@ frame fails with a CORS error right after registering, wait a minute.
    manifest asks). Click Allow.
 3. The frame loads your page; it must say `ready` within 10 seconds or Econumo shows an error
    with Try again.
-4. If the manifest has `settings`, the gear in Econumo's header (or Settings > Apps > your app)
-   opens the settings surface.
+4. The gear in Econumo's header opens Econumo's settings popup for the app over the frame;
+   closing it (X, Escape or Back) leaves your page exactly as it was, with no new handshake.
 
 ## 5. What to check
 

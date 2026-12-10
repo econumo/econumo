@@ -33,7 +33,7 @@ async function fetchActivityPage(appId: Id | undefined, cursor: string | undefin
   }
 }
 
-export function useAppActivity({ appId, surface }: { appId?: Id; surface: 'page' | 'settings' }): UseInfiniteQueryResult<InfiniteData<AppActivityListDto, string | undefined>> {
+export function useAppActivity({ appId }: { appId?: Id }): UseInfiniteQueryResult<InfiniteData<AppActivityListDto, string | undefined>> {
   const queryClient = useQueryClient()
   const queryKey = queryKeys.appActivity(appId ?? null)
   const query = useInfiniteQuery<AppActivityListDto, Error, InfiniteData<AppActivityListDto, string | undefined>, typeof queryKey, string | undefined>({
@@ -59,9 +59,9 @@ export function useAppActivity({ appId, surface }: { appId?: Id; surface: 'page'
   useEffect(() => {
     if (isSuccess && !tracked.current) {
       tracked.current = true
-      trackEvent(METRICS.APP_ACTIVITY_VIEW, { surface, filtered })
+      trackEvent(METRICS.APP_ACTIVITY_VIEW, { filtered })
     }
-  }, [isSuccess, surface, filtered])
+  }, [isSuccess, filtered])
 
   return query
 }

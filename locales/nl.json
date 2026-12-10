@@ -3533,8 +3533,6 @@
       "summary": "{subject}: {count} keer {verb} | {subject}: {count} keer {verb}",
       "title": "Activiteit",
       "pageTitle": "App-activiteit",
-      "description": "Wat apps de afgelopen 90 dagen met uw gegevens hebben gedaan: elke wijziging, en hoe vaak ze elk soort gegevens per dag hebben gelezen.",
-      "seeAll": "Alle activiteit bekijken",
       "link": "Activiteit",
       "allApps": "Alle apps",
       "filter": "App",

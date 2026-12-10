@@ -32,13 +32,13 @@
 {"success":true,"message":"","data":{"items":[],"apps":{}}}
 
 == get-app-list-no-dot GET /api/v1/authserver/get-app-list [owner] -> 200
-{"success":true,"message":"","data":[{"id":"e1000000-0000-0000-0000-000000000004","name":"Alerts","description":"Bill reminders","logo":"","icon":"","origin":"https://alerts.example.test","page":"/","settings":"","website":"","access":"read","notifications":true,"launcherText":"","notificationSettings":{"send":true,"dot":true},"hasNotifications":false,"isGlobal":true,"isInstalled":true,"isApproved":true}]}
+{"success":true,"message":"","data":[{"id":"e1000000-0000-0000-0000-000000000004","name":"Alerts","description":"Bill reminders","logo":"","icon":"","origin":"https://alerts.example.test","page":"/","website":"","access":"read","notifications":true,"launcherText":"","notificationSettings":{"send":true,"dot":true},"hasNotifications":false,"isGlobal":true,"isInstalled":true,"isApproved":true}]}
 
 == set-app-notifications-both-off POST /api/v1/authserver/set-app-notifications [owner] -> 200
-{"success":true,"message":"","data":{"id":"e1000000-0000-0000-0000-000000000004","name":"Alerts","description":"Bill reminders","logo":"","icon":"","origin":"https://alerts.example.test","page":"/","settings":"","website":"","access":"read","notifications":true,"launcherText":"","notificationSettings":{"send":false,"dot":false},"hasNotifications":false,"isGlobal":true,"isInstalled":true,"isApproved":true}}
+{"success":true,"message":"","data":{"id":"e1000000-0000-0000-0000-000000000004","name":"Alerts","description":"Bill reminders","logo":"","icon":"","origin":"https://alerts.example.test","page":"/","website":"","access":"read","notifications":true,"launcherText":"","notificationSettings":{"send":false,"dot":false},"hasNotifications":false,"isGlobal":true,"isInstalled":true,"isApproved":true}}
 
 == set-app-notifications-on POST /api/v1/authserver/set-app-notifications [owner] -> 200
-{"success":true,"message":"","data":{"id":"e1000000-0000-0000-0000-000000000004","name":"Alerts","description":"Bill reminders","logo":"","icon":"","origin":"https://alerts.example.test","page":"/","settings":"","website":"","access":"read","notifications":true,"launcherText":"","notificationSettings":{"send":true,"dot":true},"hasNotifications":false,"isGlobal":true,"isInstalled":true,"isApproved":true}}
+{"success":true,"message":"","data":{"id":"e1000000-0000-0000-0000-000000000004","name":"Alerts","description":"Bill reminders","logo":"","icon":"","origin":"https://alerts.example.test","page":"/","website":"","access":"read","notifications":true,"launcherText":"","notificationSettings":{"send":true,"dot":true},"hasNotifications":false,"isGlobal":true,"isInstalled":true,"isApproved":true}}
 
 == send-dismissed-id-after-both-off POST /api/v1/notification/send-app-notification [appnotify] -> 200
 {"success":true,"message":"","data":{}}
@@ -47,5 +47,5 @@
 {"success":true,"message":"","data":{"items":[{"id":"<generated-uuid>","appId":"e1000000-0000-0000-0000-000000000004","text":"Rent is due today","path":"","expiresAt":"<datetime>"}],"apps":{"e1000000-0000-0000-0000-000000000004":{"name":"Alerts","logo":"","icon":""}}}}
 
 == get-app-list-dot GET /api/v1/authserver/get-app-list [owner] -> 200
-{"success":true,"message":"","data":[{"id":"e1000000-0000-0000-0000-000000000004","name":"Alerts","description":"Bill reminders","logo":"","icon":"","origin":"https://alerts.example.test","page":"/","settings":"","website":"","access":"read","notifications":true,"launcherText":"","notificationSettings":{"send":true,"dot":true},"hasNotifications":true,"isGlobal":true,"isInstalled":true,"isApproved":true}]}
+{"success":true,"message":"","data":[{"id":"e1000000-0000-0000-0000-000000000004","name":"Alerts","description":"Bill reminders","logo":"","icon":"","origin":"https://alerts.example.test","page":"/","website":"","access":"read","notifications":true,"launcherText":"","notificationSettings":{"send":true,"dot":true},"hasNotifications":true,"isGlobal":true,"isInstalled":true,"isApproved":true}]}
 

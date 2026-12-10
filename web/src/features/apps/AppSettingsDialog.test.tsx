@@ -1,16 +1,16 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { createMemoryRouter, RouterProvider } from 'react-router'
+import { createMemoryRouter, RouterProvider, useNavigate, useParams } from 'react-router'
 import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios'
-import { getAppActivityList, getAppList, installApp, issueAppCode, setAppNotifications, uninstallApp, updateApp } from '@/api/apps'
-import type { AppDto, IssueAppCodeResultDto } from '@/api/dto/apps'
+import { getAppList, installApp, setAppNotifications, uninstallApp, updateApp } from '@/api/apps'
+import type { AppDto } from '@/api/dto/apps'
 import { queryKeys, TEN_MINUTES } from '@/app/queryKeys'
 import { Toaster } from '@/components/ui/sonner'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { resetNavTracking } from '@/lib/navigation'
 import { removeToken, setToken } from '@/lib/storage'
-import { AppSettingsPage } from './AppSettingsPage'
+import { AppSettingsDialog } from './AppSettingsDialog'
 import { APPS_REFETCH_MS } from './queries'
 import { installAppsSessionListener, uninstallAppsSessionListenerForTests } from './session'
 
@@ -23,24 +23,13 @@ vi.mock('@/lib/metrics', async (importOriginal) => ({
 }))
 
 const ID = '0190c4c2-7a3b-7c8d-9e0f-123456789abc'
-const C1 = 'a'.repeat(43)
 
 const app: AppDto = {
   id: ID, name: 'Splitter', description: 'Split bills.', logo: '', icon: 'apps', origin: 'https://app.test', page: '/embed',
-  settings: '/settings', website: '', access: 'read', notifications: false, launcherText: '', isGlobal: true,
+  website: '', access: 'read', notifications: false, launcherText: '', isGlobal: true,
   isInstalled: true, isApproved: true, notificationSettings: { send: true, dot: true }, hasNotifications: false,
 }
 const byAddress: AppDto = { ...app, isGlobal: false, access: 'write' }
-
-let codes: { resolve(v: IssueAppCodeResultDto): void; reject(e: unknown): void }[] = []
-
-function refusal(messageCode: string): AxiosError {
-  const response = {
-    status: 400, statusText: '', headers: {}, config: { headers: new AxiosHeaders() },
-    data: { success: false, message: 'Translated text', code: 400, errors: {}, messageCode },
-  } as AxiosResponse
-  return new AxiosError('refused', 'ERR_BAD_REQUEST', undefined, undefined, response)
-}
 
 function makeClient(staleTime?: number): QueryClient {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime }, mutations: { retry: false } } })
@@ -49,11 +38,27 @@ function makeClient(staleTime?: number): QueryClient {
   return client
 }
 
-function renderPage(client = makeClient()) {
+function Popup({ onOpen }: { onOpen?: boolean }) {
+  const { appId = '' } = useParams()
+  const navigate = useNavigate()
+  return (
+    <AppSettingsDialog
+      key={appId}
+      appId={appId}
+      onClose={() => void navigate('/settings/apps')}
+      onUninstalled={() => void navigate('/gone')}
+      onOpen={onOpen ? () => void navigate('/closed') : undefined}
+    />
+  )
+}
+
+function renderPage(client = makeClient(), opts: { onOpen?: boolean } = {}) {
   const router = createMemoryRouter(
     [
-      { path: '/settings/apps/:appId', element: <><AppSettingsPage /><Toaster /></> },
+      { path: '/settings/apps/:appId', element: <><Popup onOpen={opts.onOpen} /><Toaster /></> },
       { path: '/settings/apps', element: <div>APPS SETTINGS</div> },
+      { path: '/gone', element: <div>GONE</div> },
+      { path: '/closed', element: <div>CLOSED</div> },
       { path: '/apps/:appId', element: <div>APP PAGE</div> },
     ],
     { initialEntries: [`/settings/apps/${ID}`] },
@@ -64,15 +69,6 @@ function renderPage(client = makeClient()) {
     </QueryClientProvider>,
   )
   return { router, client }
-}
-
-function frameEl(): HTMLIFrameElement | null {
-  return document.querySelector('iframe')
-}
-
-async function findFrame(): Promise<HTMLIFrameElement> {
-  await waitFor(() => expect(frameEl()).not.toBeNull())
-  return frameEl()!
 }
 
 async function refetchApps(client: QueryClient, apps: AppDto[]): Promise<void> {
@@ -90,15 +86,12 @@ beforeEach(() => {
   window.econumoConfig = { APPS: true, MCP_URL: window.location.origin + '/mcp' }
   setToken('t1', 'u1')
   onlineManager.setOnline(true)
-  codes = []
   vi.mocked(trackEvent).mockClear()
   vi.mocked(getAppList).mockReset().mockResolvedValue([app])
-  vi.mocked(getAppActivityList).mockReset().mockResolvedValue({ items: [], apps: [], timezone: 'UTC', nextCursor: null })
   vi.mocked(installApp).mockReset()
   vi.mocked(uninstallApp).mockReset()
   vi.mocked(updateApp).mockReset()
   vi.mocked(setAppNotifications).mockReset()
-  vi.mocked(issueAppCode).mockReset().mockImplementation(() => new Promise((resolve, reject) => { codes.push({ resolve, reject }) }))
 })
 
 afterEach(() => {
@@ -107,15 +100,30 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-test('header shows name, access in words, Uninstall, and Check for updates only for an app installed by address', async () => {
+test('the popup shows name, Official, description, access, Open and Uninstall; Check for updates only for an app installed by address', async () => {
   renderPage()
-  await findFrame()
-  expect(screen.getAllByText('Splitter').length).toBeGreaterThan(0)
-  expect(screen.getByText('Can read your data')).toBeInTheDocument()
-  expect(screen.getByText('Official')).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Uninstall' })).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'Open' })).toHaveAttribute('href', `/apps/${ID}`)
-  expect(screen.queryByRole('button', { name: 'Check for updates' })).not.toBeInTheDocument()
+  const dialog = await screen.findByRole('dialog')
+  expect(await within(dialog).findByRole('heading', { name: 'Splitter' })).toBeInTheDocument()
+  expect(await within(dialog).findByText('Can read your data')).toBeInTheDocument()
+  expect(within(dialog).getByText('Official')).toBeInTheDocument()
+  expect(within(dialog).getByText('Split bills.')).toBeInTheDocument()
+  expect(within(dialog).getByRole('button', { name: 'Uninstall' })).toBeInTheDocument()
+  expect(within(dialog).getByRole('link', { name: 'Open' })).toHaveAttribute('href', `/apps/${ID}`)
+  expect(within(dialog).queryByRole('button', { name: 'Check for updates' })).not.toBeInTheDocument()
+  expect(document.querySelector('iframe')).toBeNull()
+})
+
+test('the popup has no Activity entry', async () => {
+  renderPage()
+  const dialog = await screen.findByRole('dialog')
+  await within(dialog).findByText('Can read your data')
+  expect(within(dialog).queryByText('Activity')).not.toBeInTheDocument()
+})
+
+test('"Official" is plain text, not a badge', async () => {
+  renderPage()
+  const official = await screen.findByText('Official')
+  expect(official.closest('[data-slot="badge"]')).toBeNull()
 })
 
 test('Check for updates on an app installed by address sends update-app and confirms', async () => {
@@ -129,55 +137,60 @@ test('Check for updates on an app installed by address sends update-app and conf
   expect(await screen.findByText('Checked for updates.')).toBeInTheDocument()
 })
 
+test('Escape closes the popup through onClose', async () => {
+  const { router } = renderPage()
+  await screen.findByText('Can read your data')
+  await userEvent.keyboard('{Escape}')
+  await waitFor(() => expect(router.state.location.pathname).toBe('/settings/apps'))
+})
+
+test('inside the app Open is a button that only closes the popup', async () => {
+  const { router } = renderPage(makeClient(), { onOpen: true })
+  await screen.findByText('Can read your data')
+  expect(screen.queryByRole('link', { name: 'Open' })).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Open' }))
+  await waitFor(() => expect(router.state.location.pathname).toBe('/closed'))
+})
+
 test.each([
   ['an app installed by address, which leaves the list', byAddress, [] as AppDto[], { global: false, access: 'write' }],
   ['an official app, which stays listed as not installed', app, [{ ...app, isInstalled: false, isApproved: false }], { global: true, access: 'read' }],
-])('Uninstall confirms, sends uninstall-app, returns to Settings > Apps and fires appAppUninstall: %s', async (_name, target, after, props) => {
+])('Uninstall confirms, sends uninstall-app, leaves through onUninstalled and fires appAppUninstall: %s', async (_name, target, after, props) => {
   vi.mocked(getAppList).mockResolvedValue([target])
   vi.mocked(uninstallApp).mockResolvedValue(undefined)
   const { router } = renderPage()
-  await findFrame()
-  await userEvent.click(screen.getByRole('button', { name: 'Uninstall' }))
-  const dialog = await screen.findByRole('dialog')
-  expect(within(dialog).getByText('Splitter will lose access to your Econumo data and leave the menu.')).toBeInTheDocument()
+  await userEvent.click(await screen.findByRole('button', { name: 'Uninstall' }))
+  const confirm = await screen.findByRole('alertdialog').catch(() => screen.getAllByRole('dialog').at(-1)!)
+  expect(within(confirm).getByText('Splitter will lose access to your Econumo data and leave the menu.')).toBeInTheDocument()
   vi.mocked(getAppList).mockResolvedValue(after)
-  await userEvent.click(within(dialog).getByRole('button', { name: 'Uninstall' }))
+  await userEvent.click(within(confirm).getByRole('button', { name: 'Uninstall' }))
   expect(uninstallApp).toHaveBeenCalledWith(ID)
-  await waitFor(() => expect(router.state.location.pathname).toBe('/settings/apps'))
+  await waitFor(() => expect(router.state.location.pathname).toBe('/gone'))
   expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_UNINSTALL, props)
 })
 
-test('the settings frame mounts only for an approved app with a settings path, after a fresh fetch', async () => {
+test('the header waits for a fresh list before the approval states', async () => {
   const client = makeClient(TEN_MINUTES)
-  client.setQueryData(queryKeys.apps, [app])
+  client.setQueryData(queryKeys.apps, [{ ...app, isApproved: false }])
   let release: (apps: AppDto[]) => void = () => {}
   vi.mocked(getAppList).mockImplementation(() => new Promise((resolve) => { release = resolve }))
   renderPage(client)
   await waitFor(() => expect(getAppList).toHaveBeenCalledTimes(1))
   expect(screen.getByText('Can read your data')).toBeInTheDocument()
-  expect(screen.getByRole('status')).toBeInTheDocument()
-  expect(frameEl()).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Allow' })).not.toBeInTheDocument()
   await act(async () => {
-    release([app])
+    release([{ ...app, isApproved: false }])
   })
-  expect((await findFrame()).getAttribute('src')).toBe('https://app.test/settings')
+  expect(await screen.findByRole('button', { name: 'Allow' })).toBeInTheDocument()
 })
 
-test('an unapproved app shows the approval screen, not the frame', async () => {
+test('an unapproved app shows the approval screen in the popup; Not now closes it', async () => {
   vi.mocked(getAppList).mockResolvedValue([{ ...app, isApproved: false }])
-  renderPage()
+  const { router } = renderPage()
   expect(await screen.findByText('Open an app in Econumo')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Allow' })).toBeInTheDocument()
-  expect(frameEl()).toBeNull()
-})
-
-test('an app without a settings surface shows the header alone', async () => {
-  vi.mocked(getAppList).mockResolvedValue([{ ...app, settings: '' }])
-  const { client } = renderPage()
-  expect(await screen.findByText('Can read your data')).toBeInTheDocument()
-  await waitFor(() => expect(client.getQueryState(queryKeys.apps)?.dataUpdateCount).toBeGreaterThan(0))
-  expect(screen.queryByRole('status')).not.toBeInTheDocument()
-  expect(frameEl()).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: 'Not now' }))
+  await waitFor(() => expect(router.state.location.pathname).toBe('/settings/apps'))
 })
 
 test('loading, list error with Try again, missing and uninstalled states', async () => {
@@ -202,100 +215,17 @@ test('loading, list error with Try again, missing and uninstalled states', async
   vi.mocked(getAppList).mockResolvedValue([app])
   await userEvent.click(screen.getByRole('button', { name: 'Install' }))
   expect(installApp).toHaveBeenCalledWith({ id: ID })
-  await findFrame()
+  expect(await screen.findByRole('button', { name: 'Uninstall' })).toBeInTheDocument()
 })
 
-test('a not_approved refusal from the settings frame swaps it for the approval screen', async () => {
-  renderPage()
-  const iframe = await findFrame()
-  await refuseFromFrame(iframe, refusal('authserver.app_not_approved'))
+test('a lost approval swaps the controls for the approval screen', async () => {
+  const { client } = renderPage()
+  expect(await screen.findByRole('button', { name: 'Uninstall' })).toBeInTheDocument()
+  await refetchApps(client, [{ ...app, isApproved: false }])
   expect(await screen.findByText('Open an app in Econumo')).toBeInTheDocument()
-  expect(iframe).not.toBeInTheDocument()
 })
 
-async function refuseFromFrame(iframe: HTMLIFrameElement, err: unknown): Promise<void> {
-  vi.spyOn(iframe.contentWindow!, 'postMessage').mockImplementation(() => {})
-  const send = (data: object) => act(() => {
-    window.dispatchEvent(new MessageEvent('message', { data: { econumo: 1, ...data }, origin: 'https://app.test', source: iframe.contentWindow }))
-  })
-  send({ type: 'ready' })
-  send({ type: 'authorize', codeChallenge: C1 })
-  await waitFor(() => expect(codes).toHaveLength(1))
-  await act(async () => {
-    codes[0].reject(err)
-  })
-}
-
-test('a not_found refusal from the settings frame follows the refetched list to the missing state', async () => {
-  renderPage()
-  const iframe = await findFrame()
-  vi.mocked(getAppList).mockResolvedValue([])
-  await refuseFromFrame(iframe, refusal('authserver.app_not_found'))
-  expect(await screen.findByText("This app isn't installed.")).toBeInTheDocument()
-  expect(frameEl()).toBeNull()
-})
-
-test('a not_installed refusal from the settings frame follows the refetched list to Install', async () => {
-  renderPage()
-  const iframe = await findFrame()
-  vi.mocked(getAppList).mockResolvedValue([{ ...app, isInstalled: false, isApproved: false }])
-  await refuseFromFrame(iframe, refusal('authserver.app_not_installed'))
-  expect(await screen.findByText('You uninstalled this app. Install it again to open it.')).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Install' })).toBeInTheDocument()
-  expect(frameEl()).toBeNull()
-})
-
-test('a not_found refusal while the list keeps failing ends in Try again, not a loader', async () => {
-  const { client } = renderPage()
-  const iframe = await findFrame()
-  vi.mocked(getAppList).mockRejectedValue(new Error('down'))
-  await act(() => client.invalidateQueries({ queryKey: queryKeys.apps }))
-  await waitFor(() => expect(client.getQueryState(queryKeys.apps)?.status).toBe('error'))
-  expect(frameEl()).toBe(iframe)
-  await refuseFromFrame(iframe, refusal('authserver.app_not_found'))
-  expect(await screen.findByText("The app couldn't be opened.")).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
-  expect(frameEl()).toBeNull()
-})
-
-test.each([
-  ['an app installed by address leaves the cached list', byAddress, (apps: AppDto[] | undefined) => expect(apps).toEqual([])],
-  ['an official app stays cached as not installed', app, (apps: AppDto[] | undefined) => expect(apps?.[0]).toMatchObject({ isInstalled: false, isApproved: false })],
-])('after Uninstall with the list refetch failing, %s', async (_name, target, check) => {
-  vi.mocked(getAppList).mockResolvedValue([target])
-  vi.mocked(uninstallApp).mockResolvedValue(undefined)
-  const { router, client } = renderPage()
-  await findFrame()
-  await userEvent.click(screen.getByRole('button', { name: 'Uninstall' }))
-  const dialog = await screen.findByRole('dialog')
-  vi.mocked(getAppList).mockRejectedValue(new Error('down'))
-  await userEvent.click(within(dialog).getByRole('button', { name: 'Uninstall' }))
-  await waitFor(() => expect(router.state.location.pathname).toBe('/settings/apps'))
-  check(client.getQueryData<AppDto[]>(queryKeys.apps))
-})
-
-test('a changed settings path re-keys the frame; a lost approval removes it', async () => {
-  const { client } = renderPage()
-  const iframe = await findFrame()
-  await refetchApps(client, [{ ...app, settings: '/prefs' }])
-  await waitFor(() => expect(frameEl()?.getAttribute('src')).toBe('https://app.test/prefs'))
-  expect(iframe).not.toBeInTheDocument()
-  await refetchApps(client, [{ ...app, settings: '/prefs', isApproved: false }])
-  expect(await screen.findByText('Open an app in Econumo')).toBeInTheDocument()
-  expect(frameEl()).toBeNull()
-})
-
-test('a failed background refetch keeps the settings frame', async () => {
-  const { client } = renderPage()
-  const iframe = await findFrame()
-  vi.mocked(getAppList).mockRejectedValue(new Error('down'))
-  await act(() => client.invalidateQueries({ queryKey: queryKeys.apps }))
-  await waitFor(() => expect(client.getQueryState(queryKeys.apps)?.status).toBe('error'))
-  expect(screen.queryByText("Your apps couldn't be loaded.")).not.toBeInTheDocument()
-  expect(frameEl()).toBe(iframe)
-})
-
-test('offline shows the offline notice and no frame, with the header actions disabled', async () => {
+test('offline shows the offline notice, with the header actions disabled', async () => {
   onlineManager.setOnline(false)
   vi.mocked(getAppList).mockResolvedValue([byAddress])
   const client = makeClient()
@@ -304,19 +234,6 @@ test('offline shows the offline notice and no frame, with the header actions dis
   expect(await screen.findByTestId('offline-notice')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Uninstall' })).toBeDisabled()
   expect(screen.getByRole('button', { name: 'Check for updates' })).toBeDisabled()
-  expect(frameEl()).toBeNull()
-})
-
-test('list rows and the header show the app description', async () => {
-  renderPage()
-  await findFrame()
-  expect(screen.getByText('Split bills.')).toBeInTheDocument()
-})
-
-test('the settings frame is not capped to the settings column', async () => {
-  renderPage()
-  const iframe = await findFrame()
-  expect(iframe.closest('.lg\\:max-w-xl')).toBeNull()
 })
 
 describe('the notification switches', () => {
@@ -536,7 +453,7 @@ describe('the notification switches', () => {
       await userEvent.click(await screen.findByRole('switch', SEND))
       expect(await screen.findByText("Couldn't save. Try again.")).toBeInTheDocument()
       await act(() => router.navigate(`/settings/apps/${OTHER}`))
-      expect(await screen.findByText('Ledger', { selector: 'p' })).toBeInTheDocument()
+      expect(await screen.findByRole('heading', { name: 'Ledger' })).toBeInTheDocument()
       expect(screen.queryByText("Couldn't save. Try again.")).not.toBeInTheDocument()
     })
 
@@ -548,7 +465,7 @@ describe('the notification switches', () => {
       await userEvent.click(send)
       await waitFor(() => expect(screen.getByRole('switch', DOT)).toBeDisabled())
       await act(() => router.navigate(`/settings/apps/${OTHER}`))
-      expect(await screen.findByText('Ledger', { selector: 'p' })).toBeInTheDocument()
+      expect(await screen.findByRole('heading', { name: 'Ledger' })).toBeInTheDocument()
       await waitFor(() => expect(screen.getByRole('switch', SEND)).toBeEnabled())
       expect(screen.getByRole('switch', DOT)).toBeEnabled()
     })
@@ -577,19 +494,6 @@ describe('a session change in another tab', () => {
     })
   }
 
-  async function passRefetchInterval(): Promise<void> {
-    await act(() => vi.advanceTimersByTimeAsync(APPS_REFETCH_MS + 1_000))
-  }
-
-  function expectFinalNotice(): void {
-    expect(screen.getByText(NOTICE)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument()
-    expect(frameEl()).toBeNull()
-    expect(screen.queryByRole('status')).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Uninstall' })).toBeNull()
-    expect(issueAppCode).not.toHaveBeenCalled()
-  }
-
   beforeEach(() => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
   })
@@ -599,26 +503,16 @@ describe('a session change in another tab', () => {
     vi.useRealTimers()
   })
 
-  test.each([
-    ['opened with a cached list', true],
-    ['opened directly', false],
-  ])('the notice stays after the refetch interval and no frame comes back (%s)', async (_name, cached) => {
+  test('the notice replaces the controls and stays after the refetch interval', async () => {
     const client = makeClient()
-    if (cached) {
-      client.setQueryData(queryKeys.apps, [app])
-    }
     installAppsSessionListener(client)
     renderPage(client)
-    const iframe = await findFrame()
-    vi.spyOn(iframe.contentWindow!, 'postMessage').mockImplementation(() => {})
-    act(() => {
-      window.dispatchEvent(new MessageEvent('message', { data: { econumo: 1, type: 'ready' }, origin: 'https://app.test', source: iframe.contentWindow }))
-    })
+    expect(await screen.findByRole('button', { name: 'Uninstall' })).toBeInTheDocument()
     switchSessionInOtherTab()
+    await act(() => vi.advanceTimersByTimeAsync(APPS_REFETCH_MS + 1_000))
     expect(screen.getByText(NOTICE)).toBeInTheDocument()
-    await passRefetchInterval()
-    await passRefetchInterval()
-    expectFinalNotice()
+    expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Uninstall' })).toBeNull()
   })
 
   test('from the approval screen, the notice replaces it and stays', async () => {
@@ -628,8 +522,8 @@ describe('a session change in another tab', () => {
     renderPage(client)
     expect(await screen.findByRole('button', { name: 'Allow' })).toBeInTheDocument()
     switchSessionInOtherTab()
-    await passRefetchInterval()
+    await act(() => vi.advanceTimersByTimeAsync(APPS_REFETCH_MS + 1_000))
     expect(screen.queryByRole('button', { name: 'Allow' })).toBeNull()
-    expectFinalNotice()
+    expect(screen.getByText(NOTICE)).toBeInTheDocument()
   })
 })

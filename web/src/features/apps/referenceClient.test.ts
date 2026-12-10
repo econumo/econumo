@@ -10,7 +10,6 @@ const INIT = {
   issuer: ISSUER,
   clientId: 'client-1',
   userId: 'user-1',
-  surface: 'page',
   path: '/start',
   language: 'en',
   theme: 'light',
@@ -96,7 +95,7 @@ describe('connectEconumoFrame', () => {
     const f = fakeFrame()
     const frame = connectEconumoFrame({ window: f.window })
     f.send(INIT)
-    await expect(frame.init).resolves.toMatchObject({ issuer: ISSUER, clientId: 'client-1', surface: 'page' })
+    await expect(frame.init).resolves.toMatchObject({ issuer: ISSUER, clientId: 'client-1' })
     vi.advanceTimersByTime(5000)
     expect(f.postedOfType('ready')).toHaveLength(1)
   })

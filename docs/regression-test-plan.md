@@ -5411,9 +5411,17 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       sidebar row (on a phone under the tile name; in the collapsed rail in the
       icon's tooltip), cut to 40 characters; an app that is not allowed yet
       shows no such line.
-- [ ] 📱 The app page's header shows the app's logo, its name and a gear that
-      opens the app's settings page; on a phone it also has Back, which returns
-      to the home list (to the menu while Getting started is not finished).
+- [ ] 📱 The app page's header shows the app's logo, its name and a gear; on a
+      phone it also has Back, which returns to the home list (to the menu while
+      Getting started is not finished).
+- [ ] 📱 The gear opens the app's settings popup over the app, without leaving it
+      (the address gains `settings=1`; on a phone the popup is a bottom sheet).
+      Move inside the app first (so `?p=` changes), then close the popup with its
+      X, Escape, a tap outside it, and (opened again) the browser's or phone's
+      Back: each time you are back in the app on the same inner page, the app is
+      not reloaded (no loader, what you typed in it is still there). Open in the
+      popup only closes it. Uninstall there (confirmed) leaves the app for the
+      home list (the menu while Getting started is not finished).
 - [ ] 📱 The app's own navigation updates `?p=` in the address bar without
       reloading the app, and browser Back and Forward step through the app's
       pages. A link to `/apps/<id>?p=/x` opened while signed out lands on that
@@ -5421,10 +5429,23 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
 - [ ] An app's `navigate` to `/budget` opens the Budget; `navigate` to
       `/settings/profile/sessions` (or any page outside home, an account,
       Budget, Plan, Reports and Inbox) does nothing.
-- [ ] 📱 Settings > Apps lists the installed apps in the sidebar's order, with
-      "Official" on official apps and "Not allowed yet" on apps not approved;
-      dragging a row reorders the sidebar too. Dragging is unavailable offline
-      and while the page is still loading its own list.
+- [ ] 📱 Settings > Apps looks like Settings > Categories: an "Activity" button
+      in the toolbar (an icon on a phone), the info card, then plain rows with
+      the drag grip on the left, the logo, the name with "Official" in small grey
+      text (not bold) on official apps, the description below it, "Not allowed
+      yet" on apps not approved, and a chevron on the right. The installed apps
+      are in the sidebar's order; dragging a row by its grip reorders the
+      sidebar too and opens nothing. The grips are greyed out offline and while
+      the page is still loading its own list.
+- [ ] 📱 Tapping a row opens that app's settings popup over the list (a bottom
+      sheet on a phone, a dialog on a desktop); the address becomes
+      `/settings/apps/<id>`. The X, Escape, a tap outside and Back close it and
+      the address returns to `/settings/apps`; Back once more leaves Settings >
+      Apps (it does not reopen the popup). Opening `/settings/apps/<id>` from a
+      link (the Notifications page's Apps list, a bookmark) shows the list with
+      the popup open; closing it leaves `/settings/apps`. Reached from
+      Settings > Apps, the phone's back arrow still returns to Settings after a
+      popup was opened and closed.
 - [ ] 📱 An uninstalled official app is listed under "Available apps" with
       Install; Install brings its launcher back, and the next tap asks for
       approval again.
@@ -5434,17 +5455,21 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       (no CORS refusal in the browser console for its first calls). An address
       already installed shows "This app is already installed." and Open. With
       `ECONUMO_APPS_USER_INSTALL=false` the Install by address section is gone.
-- [ ] Uninstall (on the app's settings page or in Connected apps) of an app
+- [ ] Uninstall (in the app's settings popup or in Connected apps) of an app
       installed by address removes it from the sidebar, Settings > Apps and
       Connected apps; opening its `/apps/<id>` link afterwards shows "This app
       isn't installed."
-- [ ] 📱 The app's settings page (Settings > Apps > the app) shows its access
-      in words ("Can read your data" or "Can read and change your data"), Open,
-      Check for updates (apps installed by address only; it reports "Checked
-      for updates."), Uninstall with a confirmation, and the app's own settings
-      frame using the full width of the page.
-- [ ] 📱 Offline, an app page and an app settings page show the offline notice
-      and no app; the sidebar still lists the launchers with their logos.
+- [ ] 📱 The app's settings popup shows the app's logo and name as its title,
+      "Official" (or "From <host>"), the description, its access in words ("Can
+      read your data" or "Can read and change your data"), the Notifications
+      switches when the app asked for them, Open, Check for updates (apps
+      installed by address only; it reports "Checked for updates."), and
+      Uninstall with a confirmation. It holds no frame of the app and no
+      Activity section. An app whose manifest changed shows its approval screen
+      ("This app changed") in the popup; Not now closes the popup.
+- [ ] 📱 Offline, an app page shows the offline notice and no app, and the
+      settings popup shows the offline notice with its buttons and switches
+      disabled; the sidebar still lists the launchers with their logos.
 - [ ] A read-only (lapsed trial) account can approve and open apps; a `write`
       app's approval screen adds "Your account is read-only, so this app can't
       change anything for now." Install by address is disabled there, with
@@ -5455,7 +5480,7 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       app with "You signed in or out in another tab." and Reload, and the
       notice stays: after a minute or more (the list's refresh) the app does
       not come back by itself, for the old or the new account. The same
-      happens on an app's approval screen and on the app's settings page.
+      happens on an app's approval screen and in the app's settings popup.
       With the app lock set up, the tab reloads instead, as it does for other
       pages.
 - [ ] Opening an app's own page directly in a browser tab, outside Econumo,
@@ -5472,8 +5497,8 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
 ## 12e. App activity
 
 Same setup as 12d, with a `write` app and Claude connected as in 12a. The combined list is
-Settings > Apps > Activity (`/settings/apps/activity`); each app's settings page has an
-Activity section with the latest five entries and "See all activity". The page is the one part of
+Settings > Apps > Activity (`/settings/apps/activity`), the only place in Settings > Apps
+that shows it: an app's settings popup has no Activity section. The page is the one part of
 12e that does not need `ECONUMO_APPS=true`: with it off, MCP clients' activity is still
 reached from Connected apps (see 12c).
 
@@ -5496,9 +5521,6 @@ reached from Connected apps (see 12c).
 - [ ] A recurring payment the app posts reads "Recurring transaction: posted" and links
       nothing. A CSV import by the app (`import-transaction-list`) reads "Transaction:
       imported" and links nothing.
-- [ ] 📱 The app's settings page shows the Activity section also before the app is approved,
-      while the app is missing and while its frame shows an error. While the "You signed in
-      or out in another tab." notice shows, the section is hidden.
 - [ ] 📱 The combined page "App activity" lists every app's entries; the "App" select
       filters to one app and "All apps" clears the filter; "Show more" loads the next 50
       entries until there are no more. With no activity it shows "No activity yet."
@@ -5525,16 +5547,15 @@ reached from Connected apps (see 12c).
       page shows "Apps aren't available on this server."
 - [ ] Another user with whom the account is shared sees none of the app's entries for
       changes it made on that account on their own Activity page.
-- [ ] 📱 Offline, the combined page shows "Not available offline" and the Activity section
-      shows "This data isn't available without an internet connection.", even when a list
-      was loaded before.
+- [ ] 📱 Offline, the combined page shows "Not available offline", even when a list was
+      loaded before.
 - [ ] With `ECONUMO_RATE_LIMIT_APP=5`, Claude's requests beyond five within a minute
       (protocol traffic counts) answer HTTP 429 "Too many attempts. Try again later." and
       the day's list shows "Requests: denied N times". A second sign-in of the same app (a
       new connection) gets its own five.
 - [ ] After the browser's timezone changes (then reload), the list groups entries by days
       in the new timezone and the times move with it.
-- [ ] 📱 On a phone the combined page and the settings section fit the screen: long app
+- [ ] 📱 On a phone the combined page fits the screen: long app
       names are cut, and the select and "Show more" are usable.
 
 ## 12f. Notifications from apps
@@ -5542,7 +5563,7 @@ reached from Connected apps (see 12c).
 Same setup as 12d, with an app whose manifest has `"notifications": true` and a page that
 sends `POST /api/v1/notification/send-app-notification` (and `clear-app-notification`) with
 its own token (guide `docs/apps.md`, section Notifications). External channels as in 12b.
-"Switches" are Send notifications and Show a dot on the icon on the app's settings page.
+"Switches" are Send notifications and Show a dot on the icon in the app's settings popup.
 
 - [ ] 📱 The approval screen of an app that asks shows "It will be able to send you
       notifications." under the access sentence; an app that does not ask shows no such
@@ -5576,7 +5597,7 @@ its own token (guide `docs/apps.md`, section Notifications). External channels a
       refreshed), and after a failed refresh, the Apps section, its part of the badge and the
       dots are absent; the Inbox never flashes "All caught up" while the app notice list is
       still loading.
-- [ ] 📱 The app's settings page shows a "Notifications" card with the two switches only for
+- [ ] 📱 The app's settings popup shows a "Notifications" card with the two switches only for
       an approved app that asks for notifications. The switches are disabled offline, while
       a change is saving and until the apps list has been refreshed after opening the page.
       A save that fails (connection lost) shows "Couldn't save. Try again." and keeps the
@@ -5602,8 +5623,8 @@ its own token (guide `docs/apps.md`, section Notifications). External channels a
 - [ ] A read-only (lapsed trial) user still receives the app's notices (the app's sends
       answer 200), and can dismiss them and change the switches.
 - [ ] 📱 The Notifications page (12b) lists under "Apps" every approved app that may notify,
-      with its logo and name, each opening the app's settings page; with no such app the
-      group is absent.
+      with its logo and name, each opening the app's settings popup over Settings > Apps;
+      with no such app the group is absent.
 - [ ] The app's sends and clears appear in its activity (12e) as "Notification: sent" and
       "Notification: removed", without the notice's id or text.
 - [ ] 21 sends of one app within a minute: the 21st answers 429 "Too many attempts. Try

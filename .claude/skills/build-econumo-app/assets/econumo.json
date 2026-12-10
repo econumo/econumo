@@ -4,7 +4,6 @@
   "description": "Shows your accounts inside Econumo.",
   "access": "read",
   "page": "/",
-  "settings": "/settings",
   "logo": "/logo.svg",
   "icon": "extension"
 }

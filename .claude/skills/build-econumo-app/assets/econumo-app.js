@@ -51,11 +51,11 @@ function readInit(data) {
   if (!strings.every((k) => typeof data[k] === 'string') || data.clientId === '') {
     return null
   }
-  if ((data.surface !== 'page' && data.surface !== 'settings') || (data.theme !== 'light' && data.theme !== 'dark')) {
+  if (data.theme !== 'light' && data.theme !== 'dark') {
     return null
   }
-  const { issuer, clientId, userId, surface, path, language, theme, timezone } = data
-  return { issuer, clientId, userId, surface, path, language, theme, timezone }
+  const { issuer, clientId, userId, path, language, theme, timezone } = data
+  return { issuer, clientId, userId, path, language, theme, timezone }
 }
 
 /**

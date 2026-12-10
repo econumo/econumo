@@ -224,7 +224,9 @@ unless `ECONUMO_APPS=true` (see Configuration).
   origin like an `ECONUMO_CORS_ALLOW_ORIGIN` entry; the set (`authserver.AppOriginCache`)
   reloads at most once a minute with a 5 s limit and fails closed; an install or uninstall
   invalidates it after its commit (CLI changes, another process, wait the minute).
-- Shell: `/apps/:appId` (`?p=` the app's path) and `/settings/apps/:appId`, guide `docs/apps.md`;
+- Shell: `/apps/:appId` (`?p=` the app's path); apps have no settings surface. Econumo's own
+  settings for an app are one popup (`AppSettingsDialog`) over the app (`?settings=1`) and over
+  Settings > Apps (`/settings/apps/:appId`), URL-driven so Back closes it; guide `docs/apps.md`;
   the ten session app routes and the two app notification routes add `messageCode` to coded
   refusals (`httpx.WithMessageCode`).
 

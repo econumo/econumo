@@ -1,6 +1,6 @@
 ---
 name: build-econumo-app
-description: Builds Econumo embedded apps according to the Econumo app standard (manifest, silent sign-in handshake, tokens, allowed API routes, launcher text, notifications, settings page, security) and checks existing apps against it. Use whenever the user wants to build, create or scaffold an Econumo app, an embedded app, a plugin or an app for Econumo, write or fix an econumo.json manifest, make an existing web app embeddable in or open inside Econumo, add Econumo sign-in, notifications or launcher text to an app, or review an app for conformance, even if they never say "embedded".
+description: Builds Econumo embedded apps according to the Econumo app standard (manifest, silent sign-in handshake, tokens, allowed API routes, launcher text, notifications, security) and checks existing apps against it. Use whenever the user wants to build, create or scaffold an Econumo app, an embedded app, a plugin or an app for Econumo, write or fix an econumo.json manifest, make an existing web app embeddable in or open inside Econumo, add Econumo sign-in, notifications or launcher text to an app, or review an app for conformance, even if they never say "embedded".
 ---
 
 # Build an Econumo embedded app
@@ -18,12 +18,12 @@ you target is the authority and wins over anything here.
 
 | File | Read it when |
 |---|---|
-| `references/contract.md` | always: manifest, frame, messages, handshake, tokens, API calling, launcher, settings, limits |
+| `references/contract.md` | always: manifest, frame, messages, handshake, tokens, API calling, launcher, Econumo's settings popup, limits |
 | `references/allowed-routes.md` | choosing `read` or `write` and before calling any route |
 | `references/notifications.md` | the app sends notifications |
 | `references/local-testing.md` | running the app against a real Econumo |
 | `assets/econumo-app.js`, `assets/econumo-app.d.ts` | Econumo's reference client, copied unchanged from `docs/apps/` in the Econumo repo; use it, do not rewrite the protocol |
-| `assets/app.js`, `assets/index.html`, `assets/econumo.json`, `assets/logo.svg`, `assets/serve.py` | the minimal browser-only starter; its handshake, exchange, refresh, 401 handling, routes and launcher text were run against a real Econumo (notifications and settings were not) |
+| `assets/app.js`, `assets/index.html`, `assets/econumo.json`, `assets/logo.svg`, `assets/serve.py` | the minimal browser-only starter; its handshake, exchange, refresh, 401 handling, routes and launcher text were run against a real Econumo (notifications were not) |
 
 ## Workflow
 
@@ -31,7 +31,9 @@ you target is the authority and wins over anything here.
 
 Write down, before any code:
 
-- **What it shows and does.** One page surface (required) and optionally a settings surface.
+- **What it shows and does.** One page. Anything the user can set in the app lives in that
+  page: Econumo has no settings surface for apps (its own settings popup covers access,
+  notification switches and Uninstall).
 - **Access.** `read` reaches exactly nine `GET` routes: user data, accounts, categories, tags,
   labels, currencies and rates, transactions. Anything else, budgets, the plan, reports,
   recurring payments, debts, payees and every write, needs `write`. Pick the smallest that works
@@ -56,7 +58,7 @@ build step and no framework:
 ```
 <app>/
   .well-known/econumo.json   manifest (from assets/econumo.json)
-  index.html                 page and settings surfaces (from assets/index.html)
+  index.html                 the page (from assets/index.html)
   app.js                     handshake, tokens, API, routes (from assets/app.js)
   econumo-app.js             reference client (assets/econumo-app.js, unchanged)
   logo.svg                   square logo, at most 64 KB
@@ -75,7 +77,7 @@ the only handshake code.
 
 Required: `version` (`1`), `name` (at most 60 characters), `access`, `page`. Optional:
 `description` (200), `names`/`descriptions` (keys `de en es fr it nl pl pt ru uk zh`),
-`settings`, `logo`, `icon` (Econumo catalogue name, fallback when there is no logo), `website`,
+`logo`, `icon` (Econumo catalogue name, fallback when there is no logo), `website`,
 `notifications`. All paths: start with one `/`, at most 200 bytes, no `..`, no backslash, no
 control characters. Field rules and refresh behavior: `contract.md` section 3. Changing
 `access`, `notifications` or the origin later makes every user approve again.
@@ -89,7 +91,7 @@ custom client must keep (`contract.md` sections 5 to 9):
   document's `load`, accepts `init` only from `window.parent` at the issuer's own origin, then
   posts only to that origin. Never accept a message from another source or origin, and never
   leave `trustedIssuers` out.
-- `await frame.init` gives `issuer`, `clientId`, `userId`, `surface`, `path`, `language`,
+- `await frame.init` gives `issuer`, `clientId`, `userId`, `path`, `language`,
   `theme`, `timezone`. It rejects with `not_in_econumo` outside a frame: show "Open this app
   inside Econumo".
 - `await frame.authorize()` makes a fresh PKCE verifier per attempt (kept only in memory) and
@@ -148,11 +150,12 @@ when the user has seen or done it; 20 sends and 120 clears per minute per user a
 answer is always the same empty success; match the refusal on
 `messageCode` `authserver.app_notifications_not_approved`, never on text.
 
-### 8. Settings surface (optional)
+### 8. Settings
 
-Add `settings` to the manifest and branch on `init.surface === "settings"`. Econumo draws the
-header, Uninstall, the activity list and the notification switches itself; the app's settings
-page holds only the app's own preferences. `route` is ignored there.
+There is no settings surface. Econumo's own settings popup for the app (the gear in its header
+above the frame, and Settings > Apps) shows access, the notification switches, Open and
+Uninstall; the app cannot add to it. Put the app's own preferences in its page, for example
+behind a route such as `/preferences` reported with `route`, so Back works.
 
 ### 9. Security requirements
 

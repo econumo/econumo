@@ -191,7 +191,6 @@ type AppView struct {
 	Icon          string `json:"icon"`
 	Origin        string `json:"origin"`
 	Page          string `json:"page"`
-	Settings      string `json:"settings"`
 	Website       string `json:"website"`
 	Access        string `json:"access"`
 	Notifications bool   `json:"notifications"`

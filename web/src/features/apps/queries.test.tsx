@@ -33,7 +33,7 @@ vi.mock('@/lib/metrics', async (importOriginal) => ({
 
 const app: AppDto = {
   id: '0193a1b2-0000-7000-8000-000000000001', name: 'Notes', description: '', logo: '', icon: 'note',
-  origin: 'https://notes.example.test', page: '/', settings: '', website: '', access: 'write', notifications: false,
+  origin: 'https://notes.example.test', page: '/', website: '', access: 'write', notifications: false,
   launcherText: '', isGlobal: true, isInstalled: true, isApproved: true,
   notificationSettings: { send: true, dot: true }, hasNotifications: false,
 }

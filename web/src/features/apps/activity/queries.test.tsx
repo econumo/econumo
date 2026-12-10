@@ -58,7 +58,7 @@ beforeEach(() => {
 it('pages with the server cursor and stops when nextCursor is null', async () => {
   list.mockResolvedValueOnce(page('c1')).mockResolvedValueOnce(page(null, 'account'))
   const { wrapper } = makeWrapper()
-  const { result } = renderHook(() => useAppActivity({ appId, surface: 'page' }), { wrapper })
+  const { result } = renderHook(() => useAppActivity({ appId }), { wrapper })
   await waitFor(() => expect(result.current.isSuccess).toBe(true))
   expect(result.current.hasNextPage).toBe(true)
   await act(() => result.current.fetchNextPage())
@@ -70,7 +70,7 @@ it('pages with the server cursor and stops when nextCursor is null', async () =>
 it('asks without a filter when no app is given', async () => {
   list.mockResolvedValueOnce(page(null))
   const { wrapper, queryClient } = makeWrapper()
-  const { result } = renderHook(() => useAppActivity({ surface: 'settings' }), { wrapper })
+  const { result } = renderHook(() => useAppActivity({}), { wrapper })
   await waitFor(() => expect(result.current.isSuccess).toBe(true))
   expect(list.mock.calls).toEqual([[{ appId: undefined, cursor: undefined }]])
   expect(queryClient.getQueryData(['authserver', 'app-activity', null])).toBeDefined()
@@ -82,7 +82,7 @@ it('starts over when the cursor is refused', async () => {
     .mockRejectedValueOnce(cursorRefused())
     .mockResolvedValueOnce(page('c2', 'account'))
   const { wrapper } = makeWrapper()
-  const { result } = renderHook(() => useAppActivity({ appId, surface: 'page' }), { wrapper })
+  const { result } = renderHook(() => useAppActivity({ appId }), { wrapper })
   await waitFor(() => expect(result.current.isSuccess).toBe(true))
   await act(async () => { await result.current.fetchNextPage() })
   await waitFor(() => expect(list).toHaveBeenCalledTimes(3))
@@ -97,7 +97,7 @@ it('starts over when the cursor is refused', async () => {
 it('treats a refusal of the first page as an ordinary error, never a reset', async () => {
   list.mockRejectedValue(cursorRefused())
   const { wrapper } = makeWrapper()
-  const { result } = renderHook(() => useAppActivity({ appId, surface: 'page' }), { wrapper })
+  const { result } = renderHook(() => useAppActivity({ appId }), { wrapper })
   await waitFor(() => expect(result.current.isError).toBe(true))
   await new Promise((r) => setTimeout(r, 20))
   expect(list).toHaveBeenCalledTimes(1)
@@ -108,28 +108,28 @@ it('treats a refusal of the first page as an ordinary error, never a reset', asy
 it('retries other failures twice, then shows the error', async () => {
   list.mockRejectedValue(new AxiosError('Network Error', 'ERR_NETWORK'))
   const { wrapper } = makeWrapper()
-  const { result } = renderHook(() => useAppActivity({ appId, surface: 'page' }), { wrapper })
+  const { result } = renderHook(() => useAppActivity({ appId }), { wrapper })
   await waitFor(() => expect(result.current.isError).toBe(true))
   expect(list).toHaveBeenCalledTimes(3)
 })
 
-it('fires appAppActivityView once with surface and filtered only', async () => {
+it('fires appAppActivityView once with filtered only', async () => {
   list.mockResolvedValueOnce(page('c1')).mockResolvedValueOnce(page(null))
   const { wrapper } = makeWrapper()
-  const { result, rerender } = renderHook(() => useAppActivity({ appId, surface: 'page' }), { wrapper })
+  const { result, rerender } = renderHook(() => useAppActivity({ appId }), { wrapper })
   await waitFor(() => expect(result.current.isSuccess).toBe(true))
   await act(() => result.current.fetchNextPage())
   rerender()
   expect(trackEvent).toHaveBeenCalledTimes(1)
-  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_ACTIVITY_VIEW, { surface: 'page', filtered: true })
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_ACTIVITY_VIEW, { filtered: true })
 })
 
 it('reports an unfiltered settings view as not filtered', async () => {
   list.mockResolvedValueOnce(page(null))
   const { wrapper } = makeWrapper()
-  const { result } = renderHook(() => useAppActivity({ surface: 'settings' }), { wrapper })
+  const { result } = renderHook(() => useAppActivity({}), { wrapper })
   await waitFor(() => expect(result.current.isSuccess).toBe(true))
-  expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_ACTIVITY_VIEW, { surface: 'settings', filtered: false }]])
+  expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_ACTIVITY_VIEW, { filtered: false }]])
 })
 
 it('drops an answer that lands after the session changed', async () => {
@@ -138,7 +138,7 @@ it('drops an answer that lands after the session changed', async () => {
     return page(null)
   })
   const { wrapper } = makeWrapper()
-  const { result } = renderHook(() => useAppActivity({ appId, surface: 'page' }), { wrapper })
+  const { result } = renderHook(() => useAppActivity({ appId }), { wrapper })
   await waitFor(() => expect(result.current.isError).toBe(true))
   expect(result.current.error).toBeInstanceOf(SessionChangedError)
   expect(result.current.data).toBeUndefined()
@@ -149,10 +149,10 @@ it('drops an answer that lands after the session changed', async () => {
 it('does not fetch while the OAuth server is off or signed out', async () => {
   const { wrapper } = makeWrapper()
   window.econumoConfig = { APPS: false, MCP_URL: '' }
-  const off = renderHook(() => useAppActivity({ surface: 'settings' }), { wrapper })
+  const off = renderHook(() => useAppActivity({}), { wrapper })
   window.econumoConfig = { APPS: true, MCP_URL: `${window.location.origin}/mcp` }
   removeToken()
-  const signedOut = renderHook(() => useAppActivity({ appId, surface: 'page' }), { wrapper })
+  const signedOut = renderHook(() => useAppActivity({ appId }), { wrapper })
   await new Promise((r) => setTimeout(r, 20))
   expect(off.result.current.fetchStatus).toBe('idle')
   expect(signedOut.result.current.fetchStatus).toBe('idle')

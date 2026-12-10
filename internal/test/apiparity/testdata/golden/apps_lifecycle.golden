@@ -1,17 +1,17 @@
 == get-app-list GET /api/v1/authserver/get-app-list [owner] -> 200
-{"success":true,"message":"","data":[{"id":"e1000000-0000-0000-0000-000000000003","name":"Notes","description":"Shared notes","logo":"data:image/png;base64,iVBORw0KGgoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","icon":"","origin":"https://notes.example.test","page":"/","settings":"/settings","website":"","access":"write","notifications":false,"launcherText":"","notificationSettings":{"send":true,"dot":true},"hasNotifications":false,"isGlobal":true,"isInstalled":true,"isApproved":false}]}
+{"success":true,"message":"","data":[{"id":"e1000000-0000-0000-0000-000000000003","name":"Notes","description":"Shared notes","logo":"data:image/png;base64,iVBORw0KGgoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","icon":"","origin":"https://notes.example.test","page":"/","website":"","access":"write","notifications":false,"launcherText":"","notificationSettings":{"send":true,"dot":true},"hasNotifications":false,"isGlobal":true,"isInstalled":true,"isApproved":false}]}
 
 == err:get-app-list-read-token GET /api/v1/authserver/get-app-list [read] -> 401
 {"success":false,"message":"Invalid access token","code":0,"errors":{}}
 
 == approve-app POST /api/v1/authserver/approve-app [owner] -> 200
-{"success":true,"message":"","data":{"id":"e1000000-0000-0000-0000-000000000003","name":"Notes","description":"Shared notes","logo":"data:image/png;base64,iVBORw0KGgoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","icon":"","origin":"https://notes.example.test","page":"/","settings":"/settings","website":"","access":"write","notifications":false,"launcherText":"","notificationSettings":{"send":true,"dot":true},"hasNotifications":false,"isGlobal":true,"isInstalled":true,"isApproved":true}}
+{"success":true,"message":"","data":{"id":"e1000000-0000-0000-0000-000000000003","name":"Notes","description":"Shared notes","logo":"data:image/png;base64,iVBORw0KGgoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","icon":"","origin":"https://notes.example.test","page":"/","website":"","access":"write","notifications":false,"launcherText":"","notificationSettings":{"send":true,"dot":true},"hasNotifications":false,"isGlobal":true,"isInstalled":true,"isApproved":true}}
 
 == err:approve-app-snapshot-mismatch POST /api/v1/authserver/approve-app [owner] -> 400
 {"success":false,"message":"The app changed since you looked at it. Review it again.","code":400,"errors":{},"messageCode":"authserver.manifest_changed"}
 
 == approve-app-readonly POST /api/v1/authserver/approve-app [readonly] -> 200
-{"success":true,"message":"","data":{"id":"e1000000-0000-0000-0000-000000000003","name":"Notes","description":"Shared notes","logo":"data:image/png;base64,iVBORw0KGgoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","icon":"","origin":"https://notes.example.test","page":"/","settings":"/settings","website":"","access":"write","notifications":false,"launcherText":"","notificationSettings":{"send":true,"dot":true},"hasNotifications":false,"isGlobal":true,"isInstalled":true,"isApproved":true}}
+{"success":true,"message":"","data":{"id":"e1000000-0000-0000-0000-000000000003","name":"Notes","description":"Shared notes","logo":"data:image/png;base64,iVBORw0KGgoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","icon":"","origin":"https://notes.example.test","page":"/","website":"","access":"write","notifications":false,"launcherText":"","notificationSettings":{"send":true,"dot":true},"hasNotifications":false,"isGlobal":true,"isInstalled":true,"isApproved":true}}
 
 == preview-app POST /api/v1/authserver/preview-app [owner] -> 200
 {"success":true,"message":"","data":{"origin":"https://calendar.example.test","name":"Calendar","description":"Bills by date","logo":"","icon":"","website":"","access":"read","notifications":false,"existingId":""}}
@@ -29,16 +29,16 @@
 {"success":false,"message":"Form validation error","code":400,"errors":{"url":["This value should not be blank."]}}
 
 == install-app POST /api/v1/authserver/install-app [owner] -> 200
-{"success":true,"message":"","data":{"id":"<generated-uuid>","name":"Calendar","description":"Bills by date","logo":"","icon":"","origin":"https://calendar.example.test","page":"/","settings":"","website":"","access":"read","notifications":false,"launcherText":"","notificationSettings":{"send":true,"dot":true},"hasNotifications":false,"isGlobal":false,"isInstalled":true,"isApproved":true}}
+{"success":true,"message":"","data":{"id":"<generated-uuid>","name":"Calendar","description":"Bills by date","logo":"","icon":"","origin":"https://calendar.example.test","page":"/","website":"","access":"read","notifications":false,"launcherText":"","notificationSettings":{"send":true,"dot":true},"hasNotifications":false,"isGlobal":false,"isInstalled":true,"isApproved":true}}
 
 == install-app-again-returns-existing POST /api/v1/authserver/install-app [owner] -> 200
-{"success":true,"message":"","data":{"id":"<generated-uuid>","name":"Calendar","description":"Bills by date","logo":"","icon":"","origin":"https://calendar.example.test","page":"/","settings":"","website":"","access":"read","notifications":false,"launcherText":"","notificationSettings":{"send":true,"dot":true},"hasNotifications":false,"isGlobal":false,"isInstalled":true,"isApproved":true}}
+{"success":true,"message":"","data":{"id":"<generated-uuid>","name":"Calendar","description":"Bills by date","logo":"","icon":"","origin":"https://calendar.example.test","page":"/","website":"","access":"read","notifications":false,"launcherText":"","notificationSettings":{"send":true,"dot":true},"hasNotifications":false,"isGlobal":false,"isInstalled":true,"isApproved":true}}
 
 == err:install-app-changed POST /api/v1/authserver/install-app [owner] -> 400
 {"success":false,"message":"The app changed since you looked at it. Review it again.","code":400,"errors":{},"messageCode":"authserver.manifest_changed"}
 
 == update-app POST /api/v1/authserver/update-app [owner] -> 200
-{"success":true,"message":"","data":{"id":"<generated-uuid>","name":"Calendar","description":"Bills by date","logo":"","icon":"","origin":"https://calendar.example.test","page":"/","settings":"","website":"","access":"read","notifications":false,"launcherText":"","notificationSettings":{"send":true,"dot":true},"hasNotifications":false,"isGlobal":false,"isInstalled":true,"isApproved":true}}
+{"success":true,"message":"","data":{"id":"<generated-uuid>","name":"Calendar","description":"Bills by date","logo":"","icon":"","origin":"https://calendar.example.test","page":"/","website":"","access":"read","notifications":false,"launcherText":"","notificationSettings":{"send":true,"dot":true},"hasNotifications":false,"isGlobal":false,"isInstalled":true,"isApproved":true}}
 
 == err:update-app-global POST /api/v1/authserver/update-app [owner] -> 400
 {"success":false,"message":"Official apps are updated by the server.","code":400,"errors":{},"messageCode":"authserver.app_global"}
@@ -47,16 +47,16 @@
 {"success":true,"message":"","data":{}}
 
 == get-app-list-ordered GET /api/v1/authserver/get-app-list [owner] -> 200
-{"success":true,"message":"","data":[{"id":"<generated-uuid>","name":"Calendar","description":"Bills by date","logo":"","icon":"","origin":"https://calendar.example.test","page":"/","settings":"","website":"","access":"read","notifications":false,"launcherText":"","notificationSettings":{"send":true,"dot":true},"hasNotifications":false,"isGlobal":false,"isInstalled":true,"isApproved":true},{"id":"e1000000-0000-0000-0000-000000000003","name":"Notes","description":"Shared notes","logo":"data:image/png;base64,iVBORw0KGgoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","icon":"","origin":"https://notes.example.test","page":"/","settings":"/settings","website":"","access":"write","notifications":false,"launcherText":"","notificationSettings":{"send":true,"dot":true},"hasNotifications":false,"isGlobal":true,"isInstalled":true,"isApproved":true}]}
+{"success":true,"message":"","data":[{"id":"<generated-uuid>","name":"Calendar","description":"Bills by date","logo":"","icon":"","origin":"https://calendar.example.test","page":"/","website":"","access":"read","notifications":false,"launcherText":"","notificationSettings":{"send":true,"dot":true},"hasNotifications":false,"isGlobal":false,"isInstalled":true,"isApproved":true},{"id":"e1000000-0000-0000-0000-000000000003","name":"Notes","description":"Shared notes","logo":"data:image/png;base64,iVBORw0KGgoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","icon":"","origin":"https://notes.example.test","page":"/","website":"","access":"write","notifications":false,"launcherText":"","notificationSettings":{"send":true,"dot":true},"hasNotifications":false,"isGlobal":true,"isInstalled":true,"isApproved":true}]}
 
 == uninstall-app-global POST /api/v1/authserver/uninstall-app [owner] -> 200
 {"success":true,"message":"","data":{}}
 
 == get-app-list-after-uninstall GET /api/v1/authserver/get-app-list [owner] -> 200
-{"success":true,"message":"","data":[{"id":"<generated-uuid>","name":"Calendar","description":"Bills by date","logo":"","icon":"","origin":"https://calendar.example.test","page":"/","settings":"","website":"","access":"read","notifications":false,"launcherText":"","notificationSettings":{"send":true,"dot":true},"hasNotifications":false,"isGlobal":false,"isInstalled":true,"isApproved":true},{"id":"e1000000-0000-0000-0000-000000000003","name":"Notes","description":"Shared notes","logo":"data:image/png;base64,iVBORw0KGgoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","icon":"","origin":"https://notes.example.test","page":"/","settings":"/settings","website":"","access":"write","notifications":false,"launcherText":"","notificationSettings":{"send":true,"dot":true},"hasNotifications":false,"isGlobal":true,"isInstalled":false,"isApproved":false}]}
+{"success":true,"message":"","data":[{"id":"<generated-uuid>","name":"Calendar","description":"Bills by date","logo":"","icon":"","origin":"https://calendar.example.test","page":"/","website":"","access":"read","notifications":false,"launcherText":"","notificationSettings":{"send":true,"dot":true},"hasNotifications":false,"isGlobal":false,"isInstalled":true,"isApproved":true},{"id":"e1000000-0000-0000-0000-000000000003","name":"Notes","description":"Shared notes","logo":"data:image/png;base64,iVBORw0KGgoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","icon":"","origin":"https://notes.example.test","page":"/","website":"","access":"write","notifications":false,"launcherText":"","notificationSettings":{"send":true,"dot":true},"hasNotifications":false,"isGlobal":true,"isInstalled":false,"isApproved":false}]}
 
 == install-app-by-id POST /api/v1/authserver/install-app [owner] -> 200
-{"success":true,"message":"","data":{"id":"e1000000-0000-0000-0000-000000000003","name":"Notes","description":"Shared notes","logo":"data:image/png;base64,iVBORw0KGgoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","icon":"","origin":"https://notes.example.test","page":"/","settings":"/settings","website":"","access":"write","notifications":false,"launcherText":"","notificationSettings":{"send":true,"dot":true},"hasNotifications":false,"isGlobal":true,"isInstalled":true,"isApproved":false}}
+{"success":true,"message":"","data":{"id":"e1000000-0000-0000-0000-000000000003","name":"Notes","description":"Shared notes","logo":"data:image/png;base64,iVBORw0KGgoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","icon":"","origin":"https://notes.example.test","page":"/","website":"","access":"write","notifications":false,"launcherText":"","notificationSettings":{"send":true,"dot":true},"hasNotifications":false,"isGlobal":true,"isInstalled":true,"isApproved":false}}
 
 == err:uninstall-app-foreign POST /api/v1/authserver/uninstall-app [guest] -> 400
 {"success":false,"message":"App not found.","code":400,"errors":{},"messageCode":"authserver.app_not_found"}
@@ -65,5 +65,5 @@
 {"success":true,"message":"","data":{}}
 
 == get-app-list-guest GET /api/v1/authserver/get-app-list [guest] -> 200
-{"success":true,"message":"","data":[{"id":"e1000000-0000-0000-0000-000000000003","name":"Notes","description":"Shared notes","logo":"data:image/png;base64,iVBORw0KGgoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","icon":"","origin":"https://notes.example.test","page":"/","settings":"/settings","website":"","access":"write","notifications":false,"launcherText":"","notificationSettings":{"send":true,"dot":true},"hasNotifications":false,"isGlobal":true,"isInstalled":true,"isApproved":false}]}
+{"success":true,"message":"","data":[{"id":"e1000000-0000-0000-0000-000000000003","name":"Notes","description":"Shared notes","logo":"data:image/png;base64,iVBORw0KGgoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","icon":"","origin":"https://notes.example.test","page":"/","website":"","access":"write","notifications":false,"launcherText":"","notificationSettings":{"send":true,"dot":true},"hasNotifications":false,"isGlobal":true,"isInstalled":true,"isApproved":false}]}
 

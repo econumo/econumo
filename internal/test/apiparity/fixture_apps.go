@@ -83,7 +83,7 @@ func SeedEmbeddedApp(t *testing.T, h *Harness) {
 	checked := ClockTime
 	app := model.OAuthClientApp{Origin: AppNotesOrigin, HasLogo: true, FetchedAt: ClockTime, CheckedAt: &checked,
 		Manifest: model.AppManifest{Version: 1, Name: "Notes", Names: map[string]string{"ru": "Заметки"},
-			Description: "Shared notes", Access: model.TokenScopeWrite, Page: "/", Settings: "/settings"}}
+			Description: "Shared notes", Access: model.TokenScopeWrite, Page: "/"}}
 	if _, err := repo.SetClientApp(ctx, id, app, appNotesLogo, false); err != nil {
 		t.Fatal(err)
 	}

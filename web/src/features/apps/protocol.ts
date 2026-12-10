@@ -10,14 +10,12 @@ export const FRAME_SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-
 
 const LOGO_MAX_CHARS = 90_000
 
-export type AppSurface = 'page' | 'settings'
 export type AppTheme = 'light' | 'dark'
 
 export interface InitPayload {
   issuer: string
   clientId: string
   userId: string
-  surface: AppSurface
   path: string
   language: string
   theme: AppTheme

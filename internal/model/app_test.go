@@ -16,8 +16,7 @@ const validManifestJSON = `{
   "icon": "share",
   "website": "https://share.econumo.com",
   "access": "read",
-  "page": "/embed",
-  "settings": "/embed/settings"
+  "page": "/embed"
 }`
 
 func manifestWith(field, value string) string {
@@ -45,7 +44,7 @@ func TestParseAppManifest_Valid(t *testing.T) {
 		t.Fatalf("ParseAppManifest: %v", err)
 	}
 	if m.Version != 1 || m.Name != "Share" || m.Access != TokenScopeRead || m.Page != "/embed" ||
-		m.Settings != "/embed/settings" || m.Logo != "/static/logo.svg" || m.Icon != "share" ||
+		m.Logo != "/static/logo.svg" || m.Icon != "share" ||
 		m.Website != "https://share.econumo.com" || m.Notifications {
 		t.Fatalf("unexpected manifest: %+v", m)
 	}
@@ -73,7 +72,6 @@ func TestParseAppManifest_Refusals(t *testing.T) {
 		"page backslash":       manifestWith("page", `"/a\\b"`),
 		"page control":         manifestWith("page", `"/a\u0001b"`),
 		"page too long":        manifestWith("page", `"/`+strings.Repeat("a", AppPathMax)+`"`),
-		"settings relative":    manifestWith("settings", `"settings"`),
 		"logo host":            manifestWith("logo", `"//evil.test/logo.svg"`),
 		"name empty":           manifestWith("name", `""`),
 		"name blank":           manifestWith("name", `" \n "`),

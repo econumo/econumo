@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react'
-import { ArrowDownUp, GripVertical, MoreVertical, Plus, Search } from 'lucide-react'
+import { ArrowDownUp, MoreVertical, Plus, Search } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { compareNames } from '@/lib/collate'
 import { Button } from '@/components/ui/button'
@@ -8,6 +8,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Switch } from '@/components/ui/switch'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { InfoBox } from '@/components/InfoBox'
+import { DragGrip, listRowClass } from '@/components/ListRow'
 import { ResponsiveDialog } from '@/components/ResponsiveDialog'
 import { EntityIcon } from '@/components/EntityIcon'
 import { SortDialog } from '@/components/SortDialog'
@@ -309,25 +310,10 @@ export function ClassificationList<T extends ClassificationItem>({
     const rowSwitchState = switchFor(item)
     return (
       <div
-        className={`flex items-center rounded-md px-1 ${
-          isCompact
-            ? `gap-3 py-3 ${actionable ? 'active:bg-accent' : ''}`
-            : `gap-2 py-1.5 ${actionable ? 'cursor-pointer hover:bg-accent' : ''}`
-        }`}
+        className={listRowClass(isCompact, actionable)}
         onClick={actionable ? () => (isCompact ? setSheetItem(item) : setOpenMenuId(item.id)) : undefined}
       >
-        {handle ? (
-          <button
-            type="button"
-            aria-label={`drag ${item.name}`}
-            className="cursor-grab touch-none text-muted-foreground"
-            onClick={(e) => e.stopPropagation()}
-            {...handle.attributes}
-            {...(handle.listeners ?? {})}
-          >
-            <GripVertical className="size-4" />
-          </button>
-        ) : null}
+        {handle ? <DragGrip label={`drag ${item.name}`} handle={handle} /> : null}
         {showIcon ? <EntityIcon name={item.icon} className={`text-base ${iconClassName?.(item) ?? 'text-muted-foreground'}`} /> : null}
         <span className="flex min-w-0 flex-1 flex-col">
           <span className={`truncate text-sm ${item.isArchived === 1 ? 'text-muted-foreground' : ''}`} title={item.name}>

@@ -2,7 +2,6 @@ export interface EconumoInit {
   issuer: string
   clientId: string
   userId: string
-  surface: 'page' | 'settings'
   path: string
   language: string
   theme: 'light' | 'dark'

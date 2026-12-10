@@ -95,7 +95,7 @@ export async function api(method, path, body) {
 
 function render(path) {
   const view = document.querySelector('#view')
-  view.textContent = path.startsWith('/settings') ? 'Settings' : `Page ${path}`
+  view.textContent = `Page ${path}`
 }
 
 async function main() {
@@ -121,7 +121,7 @@ async function main() {
   // handshake and loses the tokens held in memory) and report the path.
   document.addEventListener('click', (event) => {
     const link = event.target instanceof Element ? event.target.closest('a[data-route]') : null
-    if (link === null || info.surface !== 'page') {
+    if (link === null) {
       return
     }
     event.preventDefault()
@@ -141,9 +141,7 @@ async function main() {
       li.textContent = `${a.name}: ${a.balance} ${a.currency.code}`
       return li
     }))
-    if (info.surface === 'page') {
-      await frame.setLauncherText(tokens, `${accounts.items.length} accounts`)
-    }
+    await frame.setLauncherText(tokens, `${accounts.items.length} accounts`)
   } catch (err) {
     // not_approved: the shell is showing its approval screen; nothing to do.
     document.querySelector('#status').textContent = err.message === 'not_approved' ? '' : `Error: ${err.message}`

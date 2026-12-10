@@ -18505,9 +18505,6 @@ const docTemplate = `{
                 "page": {
                     "type": "string"
                 },
-                "settings": {
-                    "type": "string"
-                },
                 "website": {
                     "type": "string"
                 }

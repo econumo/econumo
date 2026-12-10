@@ -1,8 +1,10 @@
 # Building an embedded app
 
 An embedded app is a web app on its own origin that Econumo shows inside its own window: an
-entry in the sidebar's Apps group opens the app's page in a frame, and an optional settings
-page appears under Settings > Apps. The app signs the user in without a password screen: the
+entry in the sidebar's Apps group opens the app's page in a frame. Econumo's own settings
+for the app (access, notification switches, Uninstall) open in a popup from the gear in the
+app's header and from Settings > Apps; an app has no settings page of its own in Econumo,
+so anything the app lets the user set lives inside its page. The app signs the user in without a password screen: the
 shell (Econumo's web app around the frame) hands it a one-time OAuth code, and the app trades
 that code for its own access token. The app then calls the Econumo API like any other OAuth
 client, with only the access the user approved.
@@ -39,7 +41,6 @@ Serve a JSON document at `<origin>/.well-known/econumo.json`:
   "description": "Goals tracked against your accounts.",
   "access": "read",
   "page": "/",
-  "settings": "/settings",
   "logo": "/logo.svg",
   "icon": "savings",
   "website": "https://goals.example.com/about"
@@ -55,7 +56,6 @@ Serve a JSON document at `<origin>/.well-known/econumo.json`:
 | `descriptions` | no | translations of `description`, same keys |
 | `access` | yes | `"read"` or `"write"` (see [Tokens](#tokens)) |
 | `page` | yes | path of the app's page |
-| `settings` | no | path of the app's settings page |
 | `logo` | no | path of a PNG or SVG on the app's origin, at most 64 KB |
 | `icon` | no | a name from Econumo's icon catalogue (`icons/icons.json`), shown when there is no logo; an unknown name is dropped |
 | `website` | no | an `https://` URL (plain `http://` only on loopback) |
@@ -63,7 +63,7 @@ Serve a JSON document at `<origin>/.well-known/econumo.json`:
 
 - The document is at most 64 KB. Unknown fields are ignored. Control and format characters
   (bidi overrides, zero-width characters) are removed from names and descriptions.
-- Every path (`page`, `settings`, `logo`, and the paths in `route` messages) starts with `/`,
+- Every path (`page`, `logo`, and the paths in `route` messages) starts with `/`,
   does not start with `//`, has no backslash, no control or format character and no `..`
   segment (also checked after percent-decoding, once and twice), and is at most 200 bytes.
 - Econumo fetches the manifest with a 10-second limit and follows at most 3 redirects on
@@ -84,11 +84,10 @@ Serve a JSON document at `<origin>/.well-known/econumo.json`:
 
 ## The frame
 
-The page surface opens at `/apps/<id>` in Econumo; the settings surface at
-`/settings/apps/<id>`. The frame's address is your origin plus a path: on the page surface
+The app opens at `/apps/<id>` in Econumo. The frame's address is your origin plus a path:
 the path the app last reported with `route` (Econumo keeps it in its own URL as `?p=…`, so
-links and Back work), otherwise the manifest's `page`; on the settings surface the
-manifest's `settings`.
+links and Back work), otherwise the manifest's `page`. Opening and closing Econumo's
+settings popup over the app (`?settings=1`, Back closes it) leaves the frame as it is.
 
 The frame is sandboxed:
 
@@ -111,7 +110,8 @@ The frame is sandboxed:
   client sends `ready` after your document's `load` event, so keep the initial load small.
 - The frame is torn down, and a code in flight dropped, on sign-out, a sign-in change in
   another tab, the app lock, navigating away from the app, a change of the approval, or a
-  change of the app's origin or `page`/`settings` path. It survives changes of `?p=`.
+  change of the app's origin or `page` path. It survives changes of `?p=` and the settings
+  popup.
 
 ## Messages
 
@@ -124,10 +124,10 @@ From the shell to the app:
 
 | Type | Fields | When |
 |---|---|---|
-| `init` | `issuer`, `clientId`, `userId`, `surface` (`page`/`settings`), `path`, `language`, `theme` (`light`/`dark`), `timezone` (IANA) | after every `ready` |
+| `init` | `issuer`, `clientId`, `userId`, `path`, `language`, `theme` (`light`/`dark`), `timezone` (IANA) | after every `ready` |
 | `theme` | `theme` | the user switched theme |
 | `language` | `language` | the user switched language |
-| `route` | `path` | page surface only: the user moved through history (Back/Forward) or opened a link to the app with another path. A `route` the app sent is not echoed back. |
+| `route` | `path` | the user moved through history (Back/Forward) or opened a link to the app with another path. A `route` the app sent is not echoed back. |
 | `code` | `codeChallenge`, `code` | answer to `authorize`; `codeChallenge` echoes the request |
 | `code` | `codeChallenge`, `error: "not_approved"` | the user has not approved (or must approve again); the shell then removes the frame and shows its approval screen |
 
@@ -137,7 +137,7 @@ From the app to the shell:
 |---|---|---|
 | `ready` | none | the shell sends `init`. May be posted to `"*"`: it carries nothing. |
 | `authorize` | `codeChallenge`: base64url SHA-256 of a PKCE verifier, 43 characters | the shell asks the server for a code and answers with `code` |
-| `route` | `path`, optional `replace` (boolean) | page surface only: Econumo records the app's path in its URL; a new history entry, or a replacement with `replace: true`. The path follows the manifest's path rules. The settings surface ignores it. |
+| `route` | `path`, optional `replace` (boolean) | Econumo records the app's path in its URL; a new history entry, or a replacement with `replace: true`. The path follows the manifest's path rules. |
 | `navigate` | `to` | Econumo goes to one of exactly `/`, `/budget`, `/plan`, `/reports`, `/inbox`, `/account/<uuid>` (no query, no fragment, no trailing slash). Anything else is ignored. |
 | `launcher` | `text` | the text under the app's entry in the sidebar, for this tab only, until it reloads. Control and format characters are removed and the text cut to 40 characters; text longer than 1000 characters is ignored; empty text shows none. |
 
@@ -422,7 +422,7 @@ the key.
 
 ### Delivery
 
-- The user has two switches per app, on its settings page: **Send notifications** and **Show
+- The user has two switches per app, in its settings popup: **Send notifications** and **Show
   a dot on the icon**, both on after every approval. With Send off your notices stay out of
   the Inbox and are not sent externally, but still light the dot. With the dot off there is
   no dot. With both off nothing you send is stored, and everything stored was removed.
@@ -531,7 +531,7 @@ and no addresses or query strings. Calls to `set-app-launcher` and the token exc
 recorded. Sends and clears are recorded as "Notification: sent" and "Notification: removed",
 never with the notification's id, text or path.
 
-Users see the log under Settings > Apps > Activity, and on each app's settings page. Changes
+Users see the log under Settings > Apps > Activity, filtered by app if they like. Changes
 are listed one by one; reads are shown as one line per kind of data per day ("Transactions:
 read 14 times"). Only the user whose token made the request sees it, even for changes to an
 account shared with others. Entries are kept 90 days.

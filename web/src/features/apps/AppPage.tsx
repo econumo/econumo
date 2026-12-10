@@ -6,6 +6,8 @@ import { useIsCompact } from '@/hooks/useIsCompact'
 import { previousPathname } from '@/lib/navigation'
 import { cn } from '@/lib/utils'
 import { AppHeader } from './AppHeader'
+import { AppSettingsDialog } from './AppSettingsDialog'
+import { APP_SETTINGS_PUSHED, useCloseAppSettings } from './settingsHistory'
 import { AppViewBody } from './AppViewBody'
 import { useAppView } from './useAppView'
 import { appSearchParams, readAppPath } from './protocol'
@@ -28,9 +30,23 @@ function AppPageView({ appId }: { appId: string }): JSX.Element {
   const dropP = p === null && searchParams.has('p')
   useEffect(() => {
     if (dropP) {
-      setSearchParams({}, { replace: true })
+      setSearchParams((prev) => withSettings(new URLSearchParams(), prev), { replace: true })
     }
   }, [dropP, setSearchParams])
+
+  // The settings popup is an entry of this page's history, so Back closes it
+  // and the app's frame stays as it was.
+  const settingsOpen = searchParams.get(SETTINGS_PARAM) === '1'
+  const openSettings = () => setSearchParams((prev) => {
+    const next = new URLSearchParams(prev)
+    next.set(SETTINGS_PARAM, '1')
+    return next
+  }, { state: APP_SETTINGS_PUSHED })
+  const closeSettings = useCloseAppSettings(() => setSearchParams((prev) => {
+    const next = new URLSearchParams(prev)
+    next.delete(SETTINGS_PARAM)
+    return next
+  }, { replace: true }))
 
   // Not navigate(-1): the app's own route reports push entries for this page.
   const onNotNow = () => {
@@ -41,17 +57,33 @@ function AppPageView({ appId }: { appId: string }): JSX.Element {
   const headerApp = available && !sessionChanged ? (app ?? null) : null
   return (
     <div className={cn('flex h-full flex-col', isCompact && 'pb-[env(safe-area-inset-bottom)]')}>
-      <AppHeader app={headerApp} showSettings={headerApp !== null && app?.isInstalled === true} />
+      <AppHeader app={headerApp} onSettings={headerApp !== null && app?.isInstalled === true ? openSettings : undefined} />
       <div className="flex min-h-0 flex-1 flex-col">
         <AppViewBody
           view={view}
-          surface="page"
           path={p}
-          onAppRoute={(path, replace) => setSearchParams(appSearchParams(path), { replace })}
+          onAppRoute={(path, replace) => setSearchParams((prev) => withSettings(appSearchParams(path), prev), { replace })}
           onNotNow={onNotNow}
           offline={<OfflineNotice className="m-4" />}
         />
       </div>
+      {settingsOpen && (
+        <AppSettingsDialog
+          appId={appId}
+          onClose={closeSettings}
+          onOpen={closeSettings}
+          onUninstalled={() => void navigate(launcherList, { replace: true })}
+        />
+      )}
     </div>
   )
+}
+
+const SETTINGS_PARAM = 'settings'
+
+function withSettings(next: URLSearchParams, prev: URLSearchParams): URLSearchParams {
+  if (prev.get(SETTINGS_PARAM) === '1') {
+    next.set(SETTINGS_PARAM, '1')
+  }
+  return next
 }

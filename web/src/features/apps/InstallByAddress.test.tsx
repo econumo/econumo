@@ -18,7 +18,7 @@ const preview: AppPreviewDto = {
   access: 'write', notifications: true, existingId: '',
 }
 const installed: AppDto = {
-  id: ID, name: 'Notes', description: 'Keeps notes.', logo: '', icon: 'apps', origin: 'https://notes.test', page: '/', settings: '',
+  id: ID, name: 'Notes', description: 'Keeps notes.', logo: '', icon: 'apps', origin: 'https://notes.test', page: '/', 
   website: '', access: 'write', notifications: true, launcherText: '', isGlobal: false, isInstalled: true, isApproved: true, notificationSettings: { send: true, dot: true }, hasNotifications: false,
 }
 

@@ -46,7 +46,6 @@ import { ConnectedAppsPage } from '@/features/authserver/ConnectedAppsPage'
 import { ConsentPage } from '@/features/authserver/ConsentPage'
 import { AppPage } from '@/features/apps/AppPage'
 import { AppsSettingsPage } from '@/features/apps/AppsSettingsPage'
-import { AppSettingsPage } from '@/features/apps/AppSettingsPage'
 import { AppActivityPage } from '@/features/apps/activity/AppActivityPage'
 import { isSimpleFINImportEnabled } from '@/lib/config'
 
@@ -95,7 +94,7 @@ export function createRouter() {
                   element: <AppsOnly />,
                   children: [
                     { path: '/settings/apps', element: <AppsSettingsPage /> },
-                    { path: '/settings/apps/:appId', element: <AppSettingsPage /> },
+                    { path: '/settings/apps/:appId', element: <AppsSettingsPage /> },
                   ],
                 },
                 { path: '/settings/accounts', element: <AccountsSettingsPage /> },

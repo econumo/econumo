@@ -42,7 +42,7 @@ function AppActivity() {
   const [params, setParams] = useSearchParams()
   // The server reads an id in any letter case; the options carry the canonical one.
   const appId = params.get('app')?.toLowerCase() || undefined
-  const query = useAppActivity({ appId, surface: 'page' })
+  const query = useAppActivity({ appId })
   // Every filter has its own query, so its options are missing until it loads;
   // the last ones known keep the select readable meanwhile.
   const [apps, setApps] = useState<AppActivityListDto['apps'] | undefined>(undefined)

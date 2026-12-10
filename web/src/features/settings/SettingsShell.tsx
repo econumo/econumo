@@ -29,12 +29,10 @@ interface SettingsShellProps {
   titleAction?: ReactNode
   /** something on the page can still be changed offline (queued), so it gets no offline notice */
   editableOffline?: boolean
-  /** a page that embeds a full-size surface (an app's settings frame): no column cap, full height */
-  wide?: boolean
   children: ReactNode
 }
 
-export function SettingsShell({ title, heading, backTo, crumbs, actions, titleAction, editableOffline = false, wide = false, children }: SettingsShellProps) {
+export function SettingsShell({ title, heading, backTo, crumbs, actions, titleAction, editableOffline = false, children }: SettingsShellProps) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const isCompact = useIsCompact()
@@ -103,7 +101,7 @@ export function SettingsShell({ title, heading, backTo, crumbs, actions, titleAc
       {/* overflow-x-hidden: invisible tap-target halos (e.g. the Switch ::after)
           must not turn into a few px of horizontal scroll on mobile. */}
       <div className="-mx-1 min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-1">
-        <div className={wide ? 'flex h-full min-h-0 flex-col' : 'lg:max-w-xl'}>{children}</div>
+        <div className="lg:max-w-xl">{children}</div>
       </div>
     </div>
   )

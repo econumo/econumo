@@ -27,7 +27,7 @@ Notifications are in `notifications.md`; the route list is in `allowed-routes.md
 9. Tokens
 10. Calling the API
 11. Launcher text
-12. The settings surface
+12. Econumo's settings popup
 13. What Econumo records
 14. Limits
 15. Browser limits
@@ -85,7 +85,6 @@ send `application/json` anyway). The logo, too, must answer `200`.
   "description": "Goals tracked against your accounts.",
   "access": "read",
   "page": "/",
-  "settings": "/settings",
   "logo": "/logo.svg",
   "icon": "savings",
   "website": "https://goals.example.com/about"
@@ -101,7 +100,6 @@ send `application/json` anyway). The logo, too, must answer `200`.
 | `descriptions` | no | translations of `description`, same keys and limit |
 | `access` | yes | `"read"` or `"write"`; anything else is refused (see `allowed-routes.md`) |
 | `page` | yes | path of the app's page |
-| `settings` | no | path of the app's settings page |
 | `logo` | no | path of a PNG or SVG on the app's origin, at most 64 KB |
 | `icon` | no | a name from Econumo's icon catalogue (lowercase, digits, `_`; for example `savings`, `calendar_month`, `restaurant`, `kitchen`, `shopping_cart`, `extension`), shown when there is no logo; an unknown name is dropped silently |
 | `website` | no | an `https://` URL (plain `http://` only on loopback), no user info |
@@ -110,7 +108,7 @@ send `application/json` anyway). The logo, too, must answer `200`.
 - The document is at most 64 KB. Unknown fields are ignored (forward compatible). Control and
   format characters (bidi overrides, zero-width characters) are removed from names and
   descriptions.
-- **Path rules** (for `page`, `settings`, `logo`, and every path in a `route` message): starts
+- **Path rules** (for `page`, `logo`, and every path in a `route` message): starts
   with `/`, does not start with `//`, at most 200 bytes, no backslash, no control or format
   character and no line or paragraph separator, no `..` segment, also checked after
   percent-decoding the part before `?` or `#` once and twice. A query string is allowed.
@@ -122,19 +120,18 @@ send `application/json` anyway). The logo, too, must answer `200`.
   The logo is shown in an `<img>`, so an SVG's scripts never run; keep it a plain, square image.
 - **Refresh**: the manifest is refetched about once a day, on "Check for updates" (user apps)
   and on `app:update --refresh`. A failed or invalid fetch keeps the previous copy. A change of
-  name, description, logo, icon, website, `page` or `settings` applies silently. A change of the
+  name, description, logo, icon, website or `page` applies silently. A change of the
   **permission snapshot** (origin, `access`, `notifications`) revokes the user's approval, its
   codes and every token issued under it at once; the user sees the approval screen the next
   time they open the app.
 
 ## 4. The frame
 
-- The page surface opens at `/apps/<id>` in Econumo; the settings surface at
-  `/settings/apps/<id>`. `<id>` is the app's client id (the same value as `init.clientId`).
-- The frame's address is your origin plus a path. On the page surface: the path the app last
-  reported with `route` (Econumo keeps it in its own URL as `?p=<path>`, so links, reload and
-  Back work), otherwise the manifest's `page`. On the settings surface: the manifest's
-  `settings`.
+- The app opens at `/apps/<id>` in Econumo. `<id>` is the app's client id (the same value as
+  `init.clientId`).
+- The frame's address is your origin plus a path: the path the app last reported with `route`
+  (Econumo keeps it in its own URL as `?p=<path>`, so links, reload and Back work), otherwise
+  the manifest's `page`.
 - The frame is sandboxed exactly like this:
 
   ```html
@@ -153,8 +150,10 @@ send `application/json` anyway). The logo, too, must answer `200`.
   `load` of the frame (your document navigated or reloaded).
 - The frame is torn down, and a code in flight dropped, on sign-out, a sign-in change in another
   tab, the app lock, navigating away from the app, a change of the approval, or a change of the
-  app's origin or `page`/`settings` path. It survives changes of `?p=`.
-- Econumo draws its own header above the frame (logo, name, a gear to the settings page). The
+  app's origin or `page` path. It survives changes of `?p=` and Econumo's settings popup
+  opening and closing over it.
+- Econumo draws its own header above the frame (logo, name, a gear that opens Econumo's
+  settings popup for the app, see section 12). The
   app sets no title, size or focus; those messages do not exist.
 
 ## 5. Messages
@@ -168,10 +167,10 @@ From the shell to the app:
 
 | Type | Fields | When |
 |---|---|---|
-| `init` | `issuer`, `clientId`, `userId`, `surface` (`"page"` or `"settings"`), `path`, `language`, `theme` (`"light"` or `"dark"`), `timezone` (IANA name) | after every `ready` |
+| `init` | `issuer`, `clientId`, `userId`, `path`, `language`, `theme` (`"light"` or `"dark"`), `timezone` (IANA name) | after every `ready` |
 | `theme` | `theme` | the user switched theme |
 | `language` | `language` | the user switched language |
-| `route` | `path` | page surface only: the user moved through Econumo's history (Back/Forward) or opened a link to the app with another path. A `route` the app sent is not echoed back. |
+| `route` | `path` | the user moved through Econumo's history (Back/Forward) or opened a link to the app with another path. A `route` the app sent is not echoed back. |
 | `code` | `codeChallenge`, `code` | answer to `authorize`; `codeChallenge` echoes the request |
 | `code` | `codeChallenge`, `error: "not_approved"` | the user has not approved (or must approve again); the shell then removes the frame and shows its approval screen |
 
@@ -184,7 +183,7 @@ From the app to the shell:
 |---|---|---|
 | `ready` | none | the shell sends `init`. May be posted to `"*"`: it carries nothing. |
 | `authorize` | `codeChallenge`: base64url (no padding) SHA-256 of a PKCE verifier, exactly 43 characters of `A-Z a-z 0-9 - _` | the shell asks the server for a code and answers with `code` |
-| `route` | `path`, optional `replace` (boolean) | page surface only: Econumo records the app's path in its URL as `?p=`; a new history entry, or a replacement with `replace: true`. The path follows the path rules. The settings surface ignores it. |
+| `route` | `path`, optional `replace` (boolean) | Econumo records the app's path in its URL as `?p=`; a new history entry, or a replacement with `replace: true`. The path follows the path rules. |
 | `navigate` | `to` | Econumo goes to exactly one of `/`, `/budget`, `/plan`, `/reports`, `/inbox`, `/account/<uuid>` (no query, no fragment, no trailing slash). Anything else is ignored. |
 | `launcher` | `text` | the text under the app's sidebar entry, in this tab only, until it reloads. Control and format characters are removed and the text cut to 40 characters; text longer than 1000 characters is ignored; empty text shows none. |
 
@@ -397,20 +396,20 @@ Text under the app's sidebar entry, at most 40 characters of plain text:
 - Time-based text ("Dinner tonight") is the app's job to refresh; a server-backed app can push
   it from its server with its stored token.
 
-## 12. The settings surface
+## 12. Econumo's settings popup
 
-- Present only when the manifest has `settings`. Econumo shows it at `/settings/apps/<id>` under
-  its own header (the app's name, its access in words, Uninstall, and for a user-installed app
-  Check for updates). Econumo also shows the app's activity there and, for an app with the
-  notifications permission, the user's two notification switches. Do not rebuild any of these
-  in your settings page; the app cannot read or change them.
-- The settings frame gets `init.surface === "settings"`, the same handshake and tokens, and no
-  `route` messages (a `route` from it is ignored). Use it for the app's own preferences.
+- Apps have no settings surface; a manifest's `settings` key is ignored like any unknown field.
+- Econumo's own settings for an app are a popup, opened from the gear in its header above the
+  frame (`?settings=1`, the frame stays as it is underneath) and from Settings > Apps: the
+  app's name, "Official" or its address, description, access in words, Open, Uninstall, for a
+  user-installed app Check for updates, and for an app with the notifications permission the
+  user's two notification switches. The app cannot read or change any of it.
+- Put the app's own preferences in its page (a route of its own, reported with `route`).
 
 ## 13. What Econumo records
 
-Every request made with the app's token is logged for the user (Settings > Apps > Activity and
-the app's settings page): time, app name, action ("Transaction: added"), outcome (done, refused
+Every request made with the app's token is logged for the user (Settings > Apps > Activity):
+time, app name, action ("Transaction: added"), outcome (done, refused
 or failed) and the id of the thing changed where known. Refused requests are recorded too; reads
 are summarized per kind and day. No bodies, amounts or names. `set-app-launcher` and the token
 exchange are not recorded. Entries are kept 90 days. Design consequence: do not poll, and do not

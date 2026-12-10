@@ -1,10 +1,10 @@
 import { useState, type ReactNode } from 'react'
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { hydrate, IsRestoringProvider, onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios'
-import { approveApp, getAppList, installApp, issueAppCode } from '@/api/apps'
+import { approveApp, getAppList, installApp, issueAppCode, uninstallApp } from '@/api/apps'
 import type { AppDto, IssueAppCodeResultDto } from '@/api/dto/apps'
 import { queryKeys, TEN_MINUTES } from '@/app/queryKeys'
 import { writeConfig } from '@/features/appLock/config'
@@ -26,7 +26,7 @@ const C1 = 'a'.repeat(43)
 
 const app: AppDto = {
   id: ID, name: 'Splitter', description: 'Split bills.', logo: '', icon: 'apps', origin: 'https://app.test', page: '/embed',
-  settings: '/settings', website: '', access: 'read', notifications: false, launcherText: '', isGlobal: true,
+  website: '', access: 'read', notifications: false, launcherText: '', isGlobal: true,
   isInstalled: true, isApproved: true, notificationSettings: { send: true, dot: true }, hasNotifications: false,
 }
 
@@ -548,11 +548,10 @@ test('Not now when the recorded earlier page is this app goes to the launcher li
   expect(await screen.findByText('HOME')).toBeInTheDocument()
 })
 
-test('on phones Back goes to / after onboarding and to /?menu=1 during it; the gear links to the app settings', async () => {
+test('on phones Back goes to / after onboarding and to /?menu=1 during it', async () => {
   compact = true
   const { router } = renderPage()
   await findFrame()
-  expect(screen.getByRole('link', { name: 'App settings' })).toHaveAttribute('href', `/settings/apps/${ID}`)
   await userEvent.click(screen.getByRole('button', { name: 'back' }))
   expect(await screen.findByText('HOME')).toBeInTheDocument()
   expect(router.state.location.search).toBe('')
@@ -651,5 +650,74 @@ describe('a session change in another tab', () => {
     await passRefetchInterval()
     expect(screen.queryByRole('button', { name: 'Allow' })).toBeNull()
     expectFinalNotice()
+  })
+})
+
+describe('the settings popup inside the app', () => {
+  test('the gear opens the popup over the app as its own history entry; Back closes it and keeps the frame and its path', async () => {
+    const { router } = renderPage()
+    const { iframe, post } = await readyFrame()
+    fromFrame({ type: 'route', path: '/a' }, iframe)
+    post.mockClear()
+    await userEvent.click(screen.getByRole('button', { name: 'App settings' }))
+    expect(router.state.location.pathname).toBe(`/apps/${ID}`)
+    expect(new URLSearchParams(router.state.location.search).get('p')).toBe('/a')
+    expect(new URLSearchParams(router.state.location.search).get('settings')).toBe('1')
+    const dialog = await screen.findByRole('dialog')
+    expect(await within(dialog).findByRole('button', { name: 'Uninstall' })).toBeInTheDocument()
+    expect(document.querySelectorAll('iframe')).toHaveLength(1)
+    await act(() => router.navigate(-1))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(router.state.location.search).toBe('?p=%2Fa')
+    expect(frameEl()).toBe(iframe)
+    expect(post.mock.calls.some((c) => (c[0] as { type: string }).type === 'route')).toBe(false)
+  })
+
+  test('Escape and Open close the popup with a step back, leaving the app where it was', async () => {
+    const { router } = renderPage()
+    const { iframe } = await readyFrame()
+    await userEvent.click(screen.getByRole('button', { name: 'App settings' }))
+    await screen.findByRole('dialog')
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(router.state.location.search).toBe(''))
+    expect(frameEl()).toBe(iframe)
+    await userEvent.click(screen.getByRole('button', { name: 'App settings' }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Open' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(router.state.location.search).toBe('')
+    expect(frameEl()).toBe(iframe)
+  })
+
+  test('a link with settings=1 opens the popup; closing it replaces the entry', async () => {
+    const { router } = renderPage(['/budget', `/apps/${ID}?settings=1`])
+    await screen.findByRole('dialog')
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(router.state.location.search).toBe(''))
+    expect(router.state.historyAction).toBe('REPLACE')
+  })
+
+  test('an app route while the popup is open keeps it open', async () => {
+    const { router } = renderPage()
+    const { iframe } = await readyFrame()
+    await userEvent.click(screen.getByRole('button', { name: 'App settings' }))
+    await screen.findByRole('dialog')
+    fromFrame({ type: 'route', path: '/b', replace: true }, iframe)
+    expect(new URLSearchParams(router.state.location.search).get('settings')).toBe('1')
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
+  test('Uninstall from the popup leaves the app for the launcher list', async () => {
+    vi.mocked(uninstallApp).mockResolvedValue(undefined)
+    const { router } = renderPage()
+    await readyFrame()
+    await userEvent.click(screen.getByRole('button', { name: 'App settings' }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Uninstall' }))
+    const confirm = screen.getAllByRole('dialog').at(-1)!
+    vi.mocked(getAppList).mockResolvedValue([])
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Uninstall' }))
+    expect(await screen.findByText('HOME')).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/')
   })
 })

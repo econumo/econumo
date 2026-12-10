@@ -93,7 +93,7 @@ out the launcher dot.
 
 ## Delivery
 
-- The user has two switches per app on its settings page in Econumo: **Send notifications** and
+- The user has two switches per app in its settings popup in Econumo: **Send notifications** and
   **Show a dot on the icon**, both on after every approval. With Send off your notices stay out
   of the Inbox and are not sent externally, but still light the dot. With the dot off there is no
   dot. With both off nothing you send is stored.

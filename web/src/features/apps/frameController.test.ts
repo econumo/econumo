@@ -4,12 +4,12 @@ import type { AppRefusal } from './errors'
 import { createFrameController, sameBinding, type FrameBinding, type FrameControllerDeps } from './frameController'
 import { FRAME_READY_TIMEOUT_MS, type InitPayload, type ShellMessage } from './protocol'
 
-const binding: FrameBinding = { token: 't1', userId: 'u1', backend: 'https://e.test', appId: 'a1', origin: 'https://app.test', surface: 'page' }
+const binding: FrameBinding = { token: 't1', userId: 'u1', backend: 'https://e.test', appId: 'a1', origin: 'https://app.test' }
 const frame = {} as MessageEventSource
 const C1 = 'a'.repeat(43)
 const C2 = 'b'.repeat(43)
 const initPayload: InitPayload = {
-  issuer: 'https://e.test', clientId: 'a1', userId: 'u1', surface: 'page', path: '/', language: 'en', theme: 'light', timezone: 'UTC',
+  issuer: 'https://e.test', clientId: 'a1', userId: 'u1', path: '/', language: 'en', theme: 'light', timezone: 'UTC',
 }
 
 const msg = (data: object, over: Partial<{ origin: string; source: MessageEventSource | null }> = {}) => ({
@@ -437,23 +437,6 @@ test('route calls onRoute with replace false unless the app says true', () => {
   controller.handleMessage(msg({ type: 'route', path: '/a' }))
   controller.handleMessage(msg({ type: 'route', path: '/b', replace: true }))
   expect(vi.mocked(deps.onRoute).mock.calls).toEqual([['/a', false], ['/b', true]])
-})
-
-test('the settings surface ignores route', () => {
-  const posted: ShellMessage[] = []
-  const onRoute = vi.fn()
-  const settings = { ...binding, surface: 'settings' as const }
-  const c = createFrameController(settings, {
-    ...setup().deps,
-    post: (m) => { posted.push(m) },
-    liveBinding: () => settings,
-    onRoute,
-  })
-  c.handleMessage(msg({ type: 'ready' }))
-  c.handleMessage(msg({ type: 'route', path: '/a' }))
-  c.sendRoute('/b')
-  expect(onRoute).not.toHaveBeenCalled()
-  expect(posted.filter((m) => m.type === 'route')).toEqual([])
 })
 
 test('theme, language and route are posted only after init', () => {

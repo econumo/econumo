@@ -55,10 +55,10 @@ function refusal(messageCode?: string, status = 400): AxiosError {
   return new AxiosError('refused', 'ERR_BAD_REQUEST', undefined, undefined, response)
 }
 
-function renderList(q: Query, props: { limit?: number } = {}) {
+function renderList(q: Query) {
   return render(
     <MemoryRouter>
-      <ActivityList query={q} {...props} />
+      <ActivityList query={q} />
     </MemoryRouter>,
   )
 }
@@ -226,9 +226,3 @@ it('shows the offline state, not cached entries, after going offline', () => {
   expect(screen.queryByText('Transaction: added')).toBeNull()
 })
 
-it('renders at most limit items and no Show more when limited', () => {
-  const items = Array.from({ length: 7 }, (_, i) => write({ at: `2026-12-08 10:0${i}:00` }))
-  renderList(query({ pages: [page(items, 'c1')], hasNextPage: true }), { limit: 5 })
-  expect(screen.getAllByRole('listitem')).toHaveLength(5)
-  expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull()
-})

@@ -6,22 +6,23 @@ import { useOnline } from '@/hooks/useOnline'
 import { apiErrorMessage } from '@/lib/apiError'
 import { AppFrameHost } from './AppFrameHost'
 import { ApproveAppPanel } from './ApproveAppPanel'
-import { isShellOrigin, shellOrigins, type AppSurface } from './protocol'
+import { isShellOrigin, shellOrigins } from './protocol'
 import { useAppInstall } from './queries'
 import { appFrameKey, type AppView } from './useAppView'
 
 interface AppViewBodyProps {
   view: AppView
-  surface: AppSurface
-  // the page surface's `p`; otherwise the surface's manifest path
+  // `p`, the app's own path; null opens the manifest's page
   path?: string | null
   onAppRoute?: (path: string, replace: boolean) => void
   onNotNow: () => void
   offline: ReactNode
   frameClassName?: string
+  // The settings popup shows every state but the app itself.
+  withFrame?: boolean
 }
 
-export function AppViewBody({ view, surface, path, onAppRoute, onNotNow, offline, frameClassName }: AppViewBodyProps): ReactNode {
+export function AppViewBody({ view, path, onAppRoute, onNotNow, offline, frameClassName, withFrame = true }: AppViewBodyProps): ReactNode {
   const { t } = useTranslation()
   const online = useOnline()
   const install = useAppInstall()
@@ -93,16 +94,14 @@ export function AppViewBody({ view, surface, path, onAppRoute, onNotNow, offline
       <AppLoader />
     )
   }
-  const surfacePath = surface === 'page' ? app.page : app.settings
-  if (surfacePath === '') {
+  if (!withFrame) {
     return null
   }
   return (
     <AppFrameHost
-      key={appFrameKey(app, surface)}
+      key={appFrameKey(app)}
       app={app}
-      surface={surface}
-      path={path ?? surfacePath}
+      path={path ?? app.page}
       onAppRoute={onAppRoute}
       onRefusal={view.onRefusal}
       className={frameClassName}

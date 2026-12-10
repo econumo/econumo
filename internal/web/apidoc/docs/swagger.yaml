@@ -418,8 +418,6 @@ definitions:
         type: string
       page:
         type: string
-      settings:
-        type: string
       website:
         type: string
     type: object

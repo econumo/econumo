@@ -62,7 +62,6 @@ type AppManifest struct {
 	Website       string            `json:"website,omitempty"`
 	Access        TokenScope        `json:"access"`
 	Page          string            `json:"page"`
-	Settings      string            `json:"settings,omitempty"`
 	Notifications bool              `json:"notifications,omitempty"`
 }
 
@@ -131,9 +130,6 @@ func (m AppManifest) Validate() error {
 	}
 	if !ValidAppPath(m.Page) {
 		return invalid("page")
-	}
-	if m.Settings != "" && !ValidAppPath(m.Settings) {
-		return invalid("settings")
 	}
 	if m.Logo != "" && !ValidAppPath(m.Logo) {
 		return invalid("logo")

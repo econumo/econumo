@@ -10,7 +10,6 @@ export interface AppDto {
   icon: string
   origin: string
   page: string
-  settings: string
   website: string
   access: AppAccess
   notifications: boolean

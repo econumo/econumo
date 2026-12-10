@@ -3533,8 +3533,6 @@
       "summary": "{subject}: {verb} {count} raz | {subject}: {verb} {count} razy | {subject}: {verb} {count} razy",
       "title": "Aktywność",
       "pageTitle": "Aktywność aplikacji",
-      "description": "Co aplikacje robiły z Twoimi danymi w ciągu ostatnich 90 dni: każda zmiana oraz ile razy dziennie odczytywały każdy rodzaj danych.",
-      "seeAll": "Zobacz całą aktywność",
       "link": "Aktywność",
       "allApps": "Wszystkie aplikacje",
       "filter": "Aplikacja",
