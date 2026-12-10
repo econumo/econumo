@@ -386,7 +386,12 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
     // categories are not needed: a budget can start empty and add them from its own menus
     const hasAccounts = accounts.length > 0
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center" data-testid="budget-empty">
+      <div className="relative flex h-full flex-col items-center justify-center gap-3 p-6 text-center" data-testid="budget-empty">
+        {isCompact ? (
+          <Button type="button" variant="ghost" size="icon" aria-label="back" className="absolute top-2.5 left-2.5" onClick={() => navigate(RouterPage.HOME)}>
+            <ChevronLeft className="size-5" />
+          </Button>
+        ) : null}
         <h1 className="text-xl font-semibold">{t('budgets.page.budget.empty.header')}</h1>
         <p className="text-sm text-muted-foreground">{t('budgets.page.budget.empty.no_budget')}</p>
         {hasAccounts ? (

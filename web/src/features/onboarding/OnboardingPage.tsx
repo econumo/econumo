@@ -6,7 +6,8 @@ import { RouterPage } from '@/app/router-pages'
 import { Button } from '@/components/ui/button'
 import { OfflineNotice } from '@/components/OfflineNotice'
 import { useOnline } from '@/hooks/useOnline'
-import { useCompleteOnboarding, useUserData } from '@/features/user/queries'
+import { useCompleteOnboarding, useUserData, userOption } from '@/features/user/queries'
+import { UserOptions } from '@/api/dto/user'
 import type { RetryFailedChunks } from '@/features/csvImport/ImportWizard'
 import type { ImportResult } from '@/features/csvImport/upload'
 import { ImportResultDialog } from '@/features/transactions/ImportResultDialog'
@@ -77,13 +78,15 @@ export function OnboardingPage() {
     if (completing.current) return
     completing.current = true
     try {
-      await complete.mutateAsync()
+      const completed = await complete.mutateAsync()
       if (userId) clearDraft(userId)
-      navigate(landing.current)
+      // a phone's Plan without a budget is a dead end with no way back; its home is the account list
+      const noBudget = !userOption(completed, UserOptions.BUDGET)
+      navigate(isCompact && noBudget && landing.current === RouterPage.PLAN ? RouterPage.HOME : landing.current)
     } finally {
       completing.current = false
     }
-  }, [complete, navigate, userId])
+  }, [complete, navigate, userId, isCompact])
 
   // Steps answered elsewhere (another device, the budget page) finish the
   // flow on arrival; only once, so a failure waits for the Finish button.
