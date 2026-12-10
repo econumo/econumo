@@ -324,3 +324,18 @@ Accounts stay locked; the AI savings review runs only when finalisation creates 
   (builder picks, e.g. 7 days); no long history of no-entry days is kept.
 - **Telegram without ECONUMO_URL**: the reminder is sent as plain text; the "Add transaction"
   link is included only when a public URL is configured.
+
+## UX review round 4 (Codex) — folded in, replacing the conflicting round-3 points
+
+- **Desktop never shows the step** (Dmitry's phone-only decision; replaces "Waiting for your
+  phone"). The hand-off stays pending on the server and blocks only *automatic* completion; the
+  desktop's existing **Complete setup** action ends it explicitly (answering the step as skipped).
+- **Timing**: a reminder-only pass runs every 5 minutes (cheap: only users with the reminder on
+  whose local hour has just been reached and who have no reminder for today), so a reminder at
+  H fires by about H:05 in any timezone, including half-hour offsets.
+- **Typed account vs imported account**: when an import started from Accounts creates an account
+  whose name matches an unsaved typed row (case-insensitive), that typed row is removed and a
+  one-line note says the account came from the file, so saving never creates a duplicate or
+  double-counts its balance **(call)**.
+- **No writable account**: if the user has no account they can log to, screen 2 says reminders
+  start once they add one, and Settings shows the reminder as paused with that reason.
