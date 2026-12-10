@@ -3,10 +3,15 @@ import { toast } from 'sonner'
 import i18n from '@/app/i18n'
 import type { WebPushChannelDto } from '@/api/dto/notification'
 import { METRICS, trackEvent } from '@/lib/metrics'
-import { turnOffPush, turnOnPush } from './operations'
-import { readPushState } from './store'
+import { turnOffPush, turnOnPush, type TurnOnResult } from './operations'
+import { readPushState, type PushState } from './store'
 import { pushSupport, workerSupportsPush } from './support'
 import { usePushContext } from './usePushContext'
+
+export function isPushOnHere(state: PushState, channel: WebPushChannelDto | null | undefined): boolean {
+  const remembered = state.remembered
+  return !!remembered && !!channel?.devices.some((d) => d.id === remembered.deviceId && d.state === 'active' && d.thisSession)
+}
 
 export function useThisDevice(channel: WebPushChannelDto | null | undefined, refresh: () => Promise<void>) {
   const ctx = usePushContext()
@@ -41,7 +46,7 @@ export function useThisDevice(channel: WebPushChannelDto | null | undefined, ref
 
   const state = ctx ? readPushState(ctx.userId) : {}
   const remembered = state.remembered
-  const on = !!remembered && !!channel?.devices.some((d) => d.id === remembered.deviceId && d.state === 'active' && d.thisSession)
+  const on = isPushOnHere(state, channel)
   const permission: NotificationPermission | 'none' = typeof Notification === 'undefined' ? 'none' : Notification.permission
 
   const settle = useCallback(async () => {
@@ -49,24 +54,30 @@ export function useThisDevice(channel: WebPushChannelDto | null | undefined, ref
     rerender((n) => n + 1)
   }, [refresh])
 
-  // requestPermission must run inside the click itself: a prompt after an await is refused as not user-initiated
-  const turnOn = () => {
+  // requestPermission must run inside the click itself: a prompt after an await is refused as not user-initiated.
+  // Resolves once this device's enrolment settled and the channel was read again; null when nothing started.
+  const turnOn = (): Promise<TurnOnResult | null> => {
     if (!ctx || busy) {
-      return
+      return Promise.resolve(null)
     }
     const asked = Notification.requestPermission()
     setBusy(true)
     setDenied(false)
-    void turnOnPush(ctx, asked)
+    return turnOnPush(ctx, asked)
       .then((result) => {
         if (result === 'denied') setDenied(true)
         if (result === 'failed') toast.error(i18n.t('common.app.error'))
         if (result === 'on') trackEvent(METRICS.NOTIFICATION_CHANNEL_CONNECT, { provider: 'webpush' })
+        return result
       })
-      .catch(() => toast.error(i18n.t('common.app.error')))
-      .finally(() => {
+      .catch((): TurnOnResult => {
+        toast.error(i18n.t('common.app.error'))
+        return 'failed'
+      })
+      .then(async (result) => {
         setBusy(false)
-        void settle()
+        await settle().catch(() => undefined)
+        return result
       })
   }
 

@@ -2955,7 +2955,15 @@
         "step_install": "Wählen Sie „Installieren“ (in älteren Versionen „Zum Startbildschirm hinzufügen“).",
         "step_confirm": "Bestätigen Sie. Econumo erscheint auf Ihrem Startbildschirm."
       },
+      "android_chrome": {
+        "step_menu": "Tippen Sie in Chrome auf ⋮.",
+        "step_add": "Tippen Sie auf „Zum Startbildschirm hinzufügen“.",
+        "step_install": "Tippen Sie auf „Installieren“."
+      },
       "close": "Verstanden"
+    },
+    "steps": {
+      "ios_open_web_app": "Aktivieren Sie „Als Web-App öffnen“ und tippen Sie dann auf „Hinzufügen“."
     }
   },
   "whatsNew": {

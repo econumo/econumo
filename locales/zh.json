@@ -2955,7 +2955,15 @@
         "step_install": "选择“安装”（旧版本中为“添加到主屏幕”）。",
         "step_confirm": "确认。Econumo 将出现在你的主屏幕上。"
       },
+      "android_chrome": {
+        "step_menu": "轻点 Chrome 中的 ⋮。",
+        "step_add": "轻点“添加到主屏幕”。",
+        "step_install": "轻点“安装”。"
+      },
       "close": "知道了"
+    },
+    "steps": {
+      "ios_open_web_app": "打开“作为网页 App 打开”，然后轻点“添加”。"
     }
   },
   "whatsNew": {

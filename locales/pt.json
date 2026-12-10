@@ -2955,7 +2955,15 @@
         "step_install": "Escolha “Instalar” (em versões mais antigas, “Adicionar ao ecrã principal”).",
         "step_confirm": "Confirme. O Econumo aparece no ecrã principal."
       },
+      "android_chrome": {
+        "step_menu": "Toque em ⋮ no Chrome.",
+        "step_add": "Toque em “Adicionar ao ecrã principal”.",
+        "step_install": "Toque em “Instalar”."
+      },
       "close": "Percebi"
+    },
+    "steps": {
+      "ios_open_web_app": "Ative “Abrir como app web” e toque em “Adicionar”."
     }
   },
   "whatsNew": {

@@ -7,7 +7,11 @@ import { isOnboardingCompleted, userOption } from '@/features/user/queries'
 
 export type OnboardingStepKey = 'import' | 'categories' | 'accounts' | 'plan' | 'home_screen' | 'connect'
 // the steps whose state lives in the onboarding option; add to home screen is per device
-export type StoredStepKey = Exclude<OnboardingStepKey, 'home_screen'>
+export type StoredStepKey = Exclude<OnboardingStepKey, 'home_screen'> | 'notifications'
+// The notifications entry is written only by its own onboarding routes, never by update-onboarding.
+export type GenericStepKey = Exclude<StoredStepKey, 'notifications'>
+
+const HANDOFF_MARKER = '~notifications'
 
 export type OnboardingStepState = 'open' | 'done' | 'skipped'
 type Answer = Exclude<OnboardingStepState, 'open'>
@@ -24,6 +28,11 @@ export function storedStepState(option: string | null, key: StoredStepKey): Onbo
   return 'open'
 }
 
+// The install hand-off to the installed app is under way; it only blocks automatic completion.
+export function handoffPending(option: string | null): boolean {
+  return (option ?? '').split(',').includes(HANDOFF_MARKER)
+}
+
 // The server refuses a key listed twice, so a new state replaces the old one.
 export function withStepState(option: string | null, key: StoredStepKey, state: Answer): string {
   const rest = (option ?? '').split(',').filter((k) => k !== '' && k !== key && k !== `!${key}`)
@@ -31,6 +40,15 @@ export function withStepState(option: string | null, key: StoredStepKey, state: 
 }
 
 const ONBOARDING_STARTED = 'started'
+
+const NOTIFICATIONS_ENTRIES = new Set(['notifications', '!notifications', HANDOFF_MARKER])
+
+// The server keeps its stored notifications entry whatever update-onboarding sends, and a stale
+// tab sending one could only race the step's own routes, so the body never carries it.
+export function withoutNotificationsEntry(value: string): string {
+  const rest = value.split(',').filter((k) => k !== '' && !NOTIFICATIONS_ENTRIES.has(k))
+  return rest.length === 0 ? ONBOARDING_STARTED : rest.join(',')
+}
 
 // While onboarding is in progress the onboarding option holds "started"
 // (nothing answered) or the answered step list; "completed" (or an absent
@@ -51,7 +69,8 @@ let writesInFlight = 0
 // last write reconciles, so overlapping writes do not flicker.
 // `import` done is only ever written by finish-import (it creates the budget and starts the AI
 // review); the client never pre-marks it, or the server would find it done and do nothing.
-export async function writeStepState(queryClient: QueryClient, key: StoredStepKey, state: Answer): Promise<void> {
+export async function writeStepState(queryClient: QueryClient, key: GenericStepKey, state: Answer): Promise<void> {
+  if ((key as StoredStepKey) === 'notifications') return
   if (key === 'import' && state === 'done') return
   await queryClient.cancelQueries({ queryKey: queryKeys.user })
   const user = queryClient.getQueryData<CurrentUserDto>(queryKeys.user)
@@ -61,7 +80,7 @@ export async function writeStepState(queryClient: QueryClient, key: StoredStepKe
   writeUser(queryClient, { ...user, options: user.options.map((o) => (o.name === UserOptions.ONBOARDING ? { ...o, value } : o)) }, 'mutation')
   writesInFlight++
   try {
-    const saved = await updateOnboarding(value)
+    const saved = await updateOnboarding(withoutNotificationsEntry(value))
     if (writesInFlight === 1) writeUser(queryClient, saved, 'mutation')
   } catch {
     // the refetch below restores the stored value
@@ -73,7 +92,8 @@ export async function writeStepState(queryClient: QueryClient, key: StoredStepKe
 
 // Callable from the budget mutations without a hook of their own: nothing is
 // sent outside the flow or once the step has an answer.
-export function markOnboardingStepDone(queryClient: QueryClient, key: Exclude<StoredStepKey, 'import'>): void {
+export function markOnboardingStepDone(queryClient: QueryClient, key: Exclude<GenericStepKey, 'import'>): void {
+  if ((key as StoredStepKey) === 'notifications') return
   const option = onboardingProgress(queryClient.getQueryData<CurrentUserDto>(queryKeys.user))
   if (option === null || storedStepState(option, key) !== 'open') return
   void writeStepState(queryClient, key, 'done')

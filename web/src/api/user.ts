@@ -147,8 +147,9 @@ export async function updateLanguage(language: string): Promise<void> {
   await api.post(apiUrl('/api/v1/user/update-language'), { language })
 }
 
-export async function completeOnboarding(): Promise<CurrentUserDto> {
-  const response = await api.post<CurrentUserResponseDto>(apiUrl('/api/v1/user/complete-onboarding'))
+// skipHandoff completes over a pending install hand-off; without it the server refuses while one is pending.
+export async function completeOnboarding(body: { skipHandoff?: boolean } = {}): Promise<CurrentUserDto> {
+  const response = await api.post<CurrentUserResponseDto>(apiUrl('/api/v1/user/complete-onboarding'), body)
   return response.data.data.user
 }
 

@@ -120,6 +120,27 @@ export async function finishOnboardingImport(opts?: WriteOptions): Promise<Finis
   return response.data.data
 }
 
+export type NotificationsStepState = 'handoff' | 'skipped' | 'done'
+
+// handoff writes the pending marker only while the step is unanswered, skipped only while it is
+// not done; done leaves the daily reminder setting alone.
+export async function setOnboardingNotificationsStep(state: NotificationsStepState, opts?: WriteOptions): Promise<CurrentUserDto> {
+  const response = await api.post<Envelope<{ user: CurrentUserDto }>>(apiUrl('/api/v1/onboarding/set-notifications-step'), { state }, writeConfig(opts))
+  return response.data.data.user
+}
+
+export interface TurnOnReminderResult {
+  user: CurrentUserDto
+  // true only when this call switched the reminder on
+  turnedOn: boolean
+}
+
+// Switches the daily reminder on and marks the step done, only while the step is unanswered or its hand-off pending.
+export async function turnOnOnboardingReminder(opts?: WriteOptions): Promise<TurnOnReminderResult> {
+  const response = await api.post<Envelope<TurnOnReminderResult>>(apiUrl('/api/v1/onboarding/turn-on-reminder'), {}, writeConfig(opts))
+  return response.data.data
+}
+
 export interface PlanSuggestions {
   budgetId: Id | ''
   // a decimal string per category with spending (or income) in at least two of the last three months

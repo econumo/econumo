@@ -11,9 +11,10 @@ interface BeforeInstallPromptEvent extends Event {
 // 'prompt': the browser can install on request (Chromium). The others can
 // install only from a browser menu and have no install API, so the user is
 // shown the steps: iOS from the Share menu, macOS Safari 17+ with File → Add
-// to Dock, Firefox for Android from its ⋮ menu.
+// to Dock, Firefox for Android from its ⋮ menu, Chrome for Android from its ⋮ menu once its
+// one-shot prompt is used up or not offered yet.
 export type InstallMode = 'prompt' | InstructionMode
-export type InstructionMode = 'ios' | 'macos_safari' | 'android_firefox'
+export type InstructionMode = 'ios' | 'macos_safari' | 'android_firefox' | 'android_chrome'
 
 const DISMISSED_KEY = 'econumo.install-notice-dismissed'
 const POPUP_SHOWN_KEY = 'econumo.install-popup-shown'
@@ -72,6 +73,10 @@ export function installMode(): InstallMode | null {
   const ua = navigator.userAgent
   if (/Android/.test(ua) && /Firefox\//.test(ua)) {
     return 'android_firefox'
+  }
+  // other Chromium browsers and in-app web views name themselves next to "Chrome" and have their own menus
+  if (/Android/.test(ua) && /Chrome\//.test(ua) && !/; wv\)|EdgA\/|OPR\/|SamsungBrowser\/|YaBrowser\/|UCBrowser\/|Vivaldi|DuckDuckGo\//.test(ua)) {
+    return 'android_chrome'
   }
   // Add to Dock arrived in Safari 17; every other macOS browser names itself
   // in the user agent next to "Safari"

@@ -2955,7 +2955,15 @@
         "step_install": "Kies ‘Installeren’ (in oudere versies ‘Toevoegen aan startscherm’).",
         "step_confirm": "Bevestig. Econumo verschijnt op uw startscherm."
       },
+      "android_chrome": {
+        "step_menu": "Tik op ⋮ in Chrome.",
+        "step_add": "Tik op ‘Toevoegen aan startscherm’.",
+        "step_install": "Tik op ‘Installeren’."
+      },
       "close": "Begrepen"
+    },
+    "steps": {
+      "ios_open_web_app": "Zet ‘Open als webapp’ aan en tik dan op ‘Voeg toe’."
     }
   },
   "whatsNew": {

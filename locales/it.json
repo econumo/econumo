@@ -2955,7 +2955,15 @@
         "step_install": "Scegli «Installa» (nelle versioni precedenti, «Aggiungi a schermata Home»).",
         "step_confirm": "Conferma. Econumo comparirà nella schermata Home."
       },
+      "android_chrome": {
+        "step_menu": "Tocca ⋮ in Chrome.",
+        "step_add": "Tocca «Aggiungi a schermata Home».",
+        "step_install": "Tocca «Installa»."
+      },
       "close": "Ho capito"
+    },
+    "steps": {
+      "ios_open_web_app": "Attiva «Apri come app web», poi tocca «Aggiungi»."
     }
   },
   "whatsNew": {

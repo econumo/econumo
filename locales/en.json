@@ -2955,7 +2955,15 @@
         "step_install": "Choose “Install” (in older versions, “Add to Home screen”).",
         "step_confirm": "Confirm. Econumo appears on your home screen."
       },
+      "android_chrome": {
+        "step_menu": "Tap ⋮ in Chrome.",
+        "step_add": "Tap “Add to Home screen”.",
+        "step_install": "Tap “Install”."
+      },
       "close": "Got it"
+    },
+    "steps": {
+      "ios_open_web_app": "Turn on “Open as Web App”, then tap Add."
     }
   },
   "whatsNew": {

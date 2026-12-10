@@ -24,10 +24,13 @@ export type CategoryRow = {
   iconPicked?: boolean
 }
 export type Day0Step = 'import' | 'categories' | 'accounts' | 'plan'
+// The notifications step has several writes, each under its own key: a key never moves between them.
+export type NotificationsOp = 'handoff' | 'skipped' | 'done' | 'turnOn'
 export type Day0Draft = {
   // the Idempotency-Key of a step's submit, minted on its first Continue and kept until the
   // server answers it, so a retry after a lost response is answered as a replay
   keys: Partial<Record<Day0Step, string>>
+  notificationKeys?: Partial<Record<NotificationsOp, string>>
   // the rows last submitted by saveAccounts; a reload seeds the form from them to keep their keys
   rows: AccountRow[]
   // icons picked for existing accounts in the last submit, so a retry keeps them
@@ -59,6 +62,7 @@ export function emptyDraft(): Day0Draft {
 }
 
 const STEPS: Day0Step[] = ['import', 'categories', 'accounts', 'plan']
+const NOTIFICATIONS_OPS: NotificationsOp[] = ['handoff', 'skipped', 'done', 'turnOn']
 
 const storageKey = (userId: Id) => `econumo-day0:${userId}`
 
@@ -81,7 +85,13 @@ export function loadDraft(userId: Id): Day0Draft | null {
       const key = stored[step]
       if (typeof key === 'string') keys[step] = key
     }
-    return { ...emptyDraft(), ...rest, keys }
+    const notificationKeys: NonNullable<Day0Draft['notificationKeys']> = {}
+    const storedOps = typeof rest.notificationKeys === 'object' && rest.notificationKeys !== null ? (rest.notificationKeys as Record<string, unknown>) : {}
+    for (const op of NOTIFICATIONS_OPS) {
+      const key = storedOps[op]
+      if (typeof key === 'string') notificationKeys[op] = key
+    }
+    return { ...emptyDraft(), ...rest, keys, notificationKeys }
   } catch {
     return null
   }

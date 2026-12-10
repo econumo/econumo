@@ -2955,7 +2955,15 @@
         "step_install": "Choisissez « Installer » (dans les versions plus anciennes, « Ajouter à l’écran d’accueil »).",
         "step_confirm": "Confirmez. Econumo apparaît sur votre écran d’accueil."
       },
+      "android_chrome": {
+        "step_menu": "Touchez ⋮ dans Chrome.",
+        "step_add": "Touchez « Ajouter à l’écran d’accueil ».",
+        "step_install": "Touchez « Installer »."
+      },
       "close": "Compris"
+    },
+    "steps": {
+      "ios_open_web_app": "Activez « Ouvrir en tant qu’app web », puis touchez « Ajouter »."
     }
   },
   "whatsNew": {

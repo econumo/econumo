@@ -2955,7 +2955,15 @@
         "step_install": "Wybierz „Zainstaluj” (w starszych wersjach „Dodaj do ekranu głównego”).",
         "step_confirm": "Potwierdź. Econumo pojawi się na ekranie głównym."
       },
+      "android_chrome": {
+        "step_menu": "Stuknij ⋮ w Chrome.",
+        "step_add": "Stuknij „Dodaj do ekranu głównego”.",
+        "step_install": "Stuknij „Zainstaluj”."
+      },
       "close": "Rozumiem"
+    },
+    "steps": {
+      "ios_open_web_app": "Włącz „Otwórz jako aplikację webową”, a następnie stuknij „Dodaj”."
     }
   },
   "whatsNew": {

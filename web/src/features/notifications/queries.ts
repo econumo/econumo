@@ -49,11 +49,12 @@ function withBody(prev: NotificationSettingsDto, body: UpdateNotificationSetting
 
 type SettingsQuery = Query<NotificationSettingsDto, Error, NotificationSettingsDto, readonly unknown[]>
 
-export function useNotificationSettings(refetchInterval?: (query: SettingsQuery) => number | false) {
+export function useNotificationSettings(refetchInterval?: (query: SettingsQuery) => number | false, enabled = true) {
   return useQuery({
     queryKey: queryKeys.notificationSettings,
     queryFn: notificationApi.getNotificationSettings,
     refetchInterval,
+    enabled,
   })
 }
 
