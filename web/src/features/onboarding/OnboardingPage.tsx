@@ -6,8 +6,7 @@ import { RouterPage } from '@/app/router-pages'
 import { Button } from '@/components/ui/button'
 import { OfflineNotice } from '@/components/OfflineNotice'
 import { useOnline } from '@/hooks/useOnline'
-import { useCompleteOnboarding, useUserData, userOption } from '@/features/user/queries'
-import { UserOptions } from '@/api/dto/user'
+import { useCompleteOnboarding, useUserData } from '@/features/user/queries'
 import type { RetryFailedChunks } from '@/features/csvImport/ImportWizard'
 import type { ImportResult } from '@/features/csvImport/upload'
 import { ImportResultDialog } from '@/features/transactions/ImportResultDialog'
@@ -78,11 +77,10 @@ export function OnboardingPage() {
     if (completing.current) return
     completing.current = true
     try {
-      const completed = await complete.mutateAsync()
+      await complete.mutateAsync()
       if (userId) clearDraft(userId)
-      // a phone's Plan without a budget is a dead end with no way back; its home is the account list
-      const noBudget = !userOption(completed, UserOptions.BUDGET)
-      navigate(isCompact && noBudget && landing.current === RouterPage.PLAN ? RouterPage.HOME : landing.current)
+      // a phone's home is the account list, which is where it starts its day, not the Plan
+      navigate(isCompact && landing.current === RouterPage.PLAN ? RouterPage.HOME : landing.current)
     } finally {
       completing.current = false
     }

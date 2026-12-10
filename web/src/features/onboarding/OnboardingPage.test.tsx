@@ -239,7 +239,7 @@ it('Complete setup skips every open step, then completes onboarding', async () =
 describe('on a phone', () => {
   beforeEach(() => mockViewport(true))
 
-  it('finishing without a budget lands on the account list, not an empty Plan', async () => {
+  it('finishing lands on the account list, not the Plan', async () => {
     serve('import')
     const user = userEvent.setup()
     renderPage()
@@ -248,11 +248,11 @@ describe('on a phone', () => {
     expect(await screen.findByText('HOME ROUTE')).toBeInTheDocument()
   })
 
-  it('finishing with a budget still lands on the plan', async () => {
+  it('finishing with a budget lands on the account list too', async () => {
     const state = serve('import,!categories,accounts,!plan')
     state.defaultBudget = 'b1'
     renderPage()
-    expect(await screen.findByText('PLAN ROUTE')).toBeInTheDocument()
+    expect(await screen.findByText('HOME ROUTE')).toBeInTheDocument()
   })
 })
 
