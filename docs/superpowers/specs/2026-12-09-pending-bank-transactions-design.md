@@ -60,6 +60,28 @@ dropped as today. This is one setting on the provider's client (set where
 `internal/server/services.go` builds each client), so SimpleFIN can be switched on later
 without another design.
 
+### The per-connection switch
+
+Owner decision (2026-12-09): each bridge connection has a user-facing switch, "Show
+pending transactions", on its page in Settings. It is on by default.
+
+- Stored on the source (`import_sources.pending_enabled`, default on). Only the source's
+  owner changes it, through a new write route `POST /api/v1/import/update-source-pending`
+  (`{"id", "enabled"}`), mounted with the pull routes; refused for a source that is not an
+  enabled bridge.
+- The switch decides only what is shown (owner decision): a sync asks for, stores and
+  expires pending rows whatever its state. Off: the read route returns none of that
+  source's rows, and a sync result reports `pendingCount` 0 for it, so the card, the hint,
+  the marks and the sync messages stay silent. Other members of a shared account stop
+  seeing that source's rows too: the connection's owner decides.
+- On again: the stored rows show at once.
+- The source's result gains an additive `pendingEnabled` (true for SimpleFIN too, where it
+  has no effect and no switch is shown).
+- SPA: a switch row on the bridge's page (not on SimpleFIN's), disabled offline
+  (`useOnline`), with a one-line note "Purchases your bank has not booked yet. They are
+  shown on the account and not counted." Changing it refreshes the pending list and the
+  source list. One analytics event on a successful change, with the new state.
+
 ### Sync
 
 - A transaction fetch to a bridge sends `pending=1`. `balances-only` requests are unchanged.
@@ -87,13 +109,16 @@ without another design.
     are replaced, `first_seen_at` is kept.
   - **Remove what the bank no longer reports**, only when the answer is a complete view of
     now: it carried no warnings (`errors` empty) and the request's end is at or after the
-    current moment (or absent). Then a stored row that was not reported is deleted when it
-    has no time, or its time is inside the requested range, or its `last_seen_at` is more
-    than 14 days old. A row outside the range and seen within 14 days is kept: the server
-    may have filtered it out by date.
+    current moment (or absent). Then every stored row that was not reported is deleted,
+    whatever its date: a bridge returns the holds the bank shows now, not the holds of a
+    date range (changed after review: holds often settle days later, and a date test kept
+    them beside the booked purchase).
   - A fetch that is not a complete view of now (a historical range, or one with warnings)
-    only upserts.
-  - `pending_checked_at` is set when the removal step ran.
+    only upserts, and still deletes rows whose `last_seen_at` is more than 14 days old, so
+    a bridge that always reports a warning cannot keep dead holds forever.
+  - `pending_checked_at` is set when the complete-view removal ran.
+- A pending amount with more than 8 fractional digits is dropped like any unreadable
+  pending row (the app's money scale is 8).
 - At most 200 pending rows are kept per mapping (the newest by time, undated first, then by
   id); payee and description are cut to 255 characters.
 - A failed fetch, or an account missing from the answer, changes nothing stored.
@@ -218,4 +243,4 @@ Query and component names, the tint, the exact clock icon, how the sidebar mark 
 
 Regression plan (section 5), every locale catalogue, apiparity goldens (the new route and
 the changed sync answers), regenerated OpenAPI docs, a `METRICS` key, route count in
-`CLAUDE.md` (36), `docs/import-bridges.md`.
+`CLAUDE.md` (37), `docs/import-bridges.md`.
