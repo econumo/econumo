@@ -133,12 +133,12 @@ export function useUpdateReminder() {
       })
       return { was }
     },
-    onSuccess: (server, { reminderHour, source }, context) => {
+    onSuccess: (server, { source }, context) => {
       // the server's answer decides: an unchanged switch (another device got there first) fires nothing
       if (server.reminder && context?.was && server.reminder.enabled !== context.was.enabled) {
         trackEvent(server.reminder.enabled ? METRICS.NOTIFICATION_REMINDER_ON : METRICS.NOTIFICATION_REMINDER_OFF, { source: source ?? 'settings' })
       }
-      if (reminderHour !== undefined) trackEvent(METRICS.NOTIFICATION_REMINDER_HOUR)
+      if (server.reminder && context?.was && server.reminder.hour !== context.was.hour) trackEvent(METRICS.NOTIFICATION_REMINDER_HOUR)
       void queryClient.invalidateQueries({ queryKey: queryKeys.notifications })
       if (queryClient.isMutating({ mutationKey: updateReminderKey }) <= 1) {
         queryClient.setQueryData<NotificationSettingsDto>(queryKeys.notificationSettings, (prev) => (prev ? { ...prev, reminder: server.reminder ?? prev.reminder } : server))

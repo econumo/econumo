@@ -3426,7 +3426,7 @@
       "low_balance_hint": "Uma conta não consegue cobrir um pagamento próximo",
       "reminder": "Lembrete diário",
       "reminder_hint": "Apenas em dias sem novas transações",
-      "reminder_hour": "Lembrar-me depois das",
+      "reminder_hour": "Lembrar a partir das",
       "reminder_paused_readonly": "O lembrete está em pausa enquanto a sua conta estiver só de leitura.",
       "reminder_paused_no_account": "O lembrete está em pausa até ter uma conta à qual possa adicionar transações.",
       "reminder_no_channel": "Ainda não há nenhum canal ativo. Ative um abaixo para receber este lembrete.",

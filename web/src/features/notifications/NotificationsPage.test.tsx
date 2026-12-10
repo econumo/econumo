@@ -1050,6 +1050,17 @@ describe('daily reminder', () => {
     expect(bodies).toHaveLength(1)
   })
 
+  it('fires the hour event only when the server\'s answer changes the hour', async () => {
+    current = withReminder({ enabled: true, hour: 20 }, { from: 9, to: 21 })
+    server.use(http.post('*/api/v1/notification/update-reminder', () => ok(current)))
+    const user = userEvent.setup()
+    renderPage()
+    await user.click(await screen.findByRole('combobox', { name: 'Remind me after' }))
+    await user.click(screen.getByRole('option', { name: formatHour(18) }))
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Remind me after' })).toHaveTextContent(formatHour(20)))
+    expect(trackEvent).not.toHaveBeenCalledWith(METRICS.NOTIFICATION_REMINDER_HOUR)
+  })
+
   it('shows the hour clamped into the range', async () => {
     current = withReminder({ enabled: true, hour: 22 }, { from: 9, to: 18 })
     renderPage()
