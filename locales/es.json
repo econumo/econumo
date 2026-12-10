@@ -300,8 +300,6 @@
       "heading": "Pendiente en el banco · {count}",
       "heading_sum": "Pendiente en el banco · {amount}",
       "no_date": "Sin fecha",
-      "checked_today": "Última consulta hoy a las {time}",
-      "checked": "Última consulta el {date}",
       "show_all": "Mostrar todo ({count})",
       "balance_sum": "{amount} pendiente · fuera del saldo",
       "balance_count": "Pendientes: {count} · fuera del saldo",

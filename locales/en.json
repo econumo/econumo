@@ -300,8 +300,6 @@
       "heading": "Pending at bank · {count}",
       "heading_sum": "Pending at bank · {amount}",
       "no_date": "No date",
-      "checked_today": "Last checked today at {time}",
-      "checked": "Last checked {date}",
       "show_all": "Show all {count}",
       "balance_sum": "{amount} pending · not in balance",
       "balance_count": "{count} pending · not in balance",

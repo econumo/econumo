@@ -21,36 +21,27 @@ export function pendingHint(rows: ImportPendingTransactionDto[], accountCurrency
   return { kind: 'sum', amount: rows.reduce((sum, row) => add(sum, row.amount), '0') }
 }
 
-// the stalest mapping decides how fresh the whole card can claim to be
-export function oldestCheckedAt(rows: ImportPendingTransactionDto[]): string {
-  let oldest = ''
-  for (const row of rows) {
-    if (row.checkedAt !== '' && (oldest === '' || row.checkedAt < oldest)) oldest = row.checkedAt
-  }
-  return oldest
-}
-
 // two users can connect bridges of the same name to one shared account, so names cannot
 // tell sources apart
 export function showsSourceNames(rows: ImportPendingTransactionDto[]): boolean {
   return new Set(rows.map((row) => row.sourceId)).size > 1
 }
 
-const EXPANDED_KEY = 'econumo.pendingExpanded'
+const COLLAPSED_KEY = 'econumo.pendingCollapsed'
 
-// the Show all / Show fewer choice is kept per device, for every account
-export function pendingExpanded(): boolean {
+// folding the card to its heading is kept per device, for every account
+export function pendingCollapsed(): boolean {
   try {
-    return localStorage.getItem(EXPANDED_KEY) === '1'
+    return localStorage.getItem(COLLAPSED_KEY) === '1'
   } catch {
     return false
   }
 }
 
-export function rememberPendingExpanded(all: boolean): void {
+export function rememberPendingCollapsed(collapsed: boolean): void {
   try {
-    if (all) localStorage.setItem(EXPANDED_KEY, '1')
-    else localStorage.removeItem(EXPANDED_KEY)
+    if (collapsed) localStorage.setItem(COLLAPSED_KEY, '1')
+    else localStorage.removeItem(COLLAPSED_KEY)
   } catch {
     // a private window may refuse storage; the choice then lasts until the page closes
   }

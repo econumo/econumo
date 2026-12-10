@@ -300,8 +300,6 @@
       "heading": "In afwachting bij de bank · {count}",
       "heading_sum": "In afwachting bij de bank · {amount}",
       "no_date": "Geen datum",
-      "checked_today": "Laatst gecontroleerd vandaag om {time}",
-      "checked": "Laatst gecontroleerd op {date}",
       "show_all": "Alles tonen ({count})",
       "balance_sum": "{amount} in afwachting · niet in saldo",
       "balance_count": "In afwachting: {count} · niet in saldo",

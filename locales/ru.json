@@ -300,8 +300,6 @@
       "heading": "В ожидании в банке · {count}",
       "heading_sum": "В ожидании в банке · {amount}",
       "no_date": "Без даты",
-      "checked_today": "Последняя проверка сегодня в {time}",
-      "checked": "Последняя проверка {date}",
       "show_all": "Показать все ({count})",
       "balance_sum": "{amount} в ожидании · не входит в баланс",
       "balance_count": "В ожидании: {count} · не входит в баланс",

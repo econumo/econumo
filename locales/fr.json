@@ -300,8 +300,6 @@
       "heading": "En attente à la banque · {count}",
       "heading_sum": "En attente à la banque · {amount}",
       "no_date": "Sans date",
-      "checked_today": "Dernière vérification aujourd’hui à {time}",
-      "checked": "Dernière vérification le {date}",
       "show_all": "Tout afficher ({count})",
       "balance_sum": "{amount} en attente · hors solde",
       "balance_count": "En attente : {count} · hors solde",

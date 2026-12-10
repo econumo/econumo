@@ -300,8 +300,6 @@
       "heading": "银行待处理 · {count}",
       "heading_sum": "银行待处理 · {amount}",
       "no_date": "无日期",
-      "checked_today": "上次查询：今天 {time}",
-      "checked": "上次查询：{date}",
       "show_all": "显示全部（{count}）",
       "balance_sum": "{amount} 待处理 · 未计入余额",
       "balance_count": "待处理：{count} · 未计入余额",

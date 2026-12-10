@@ -1,6 +1,6 @@
 import type { ImportPendingTransactionDto } from '@/api/dto/imports'
 import { signed } from '@/lib/money'
-import { accountIdsWithPending, oldestCheckedAt, pendingForAccount, pendingHint, showsSourceNames } from './pendingBank'
+import { accountIdsWithPending, pendingForAccount, pendingHint, showsSourceNames } from './pendingBank'
 
 function row(over: Partial<ImportPendingTransactionDto>): ImportPendingTransactionDto {
   return {
@@ -36,22 +36,6 @@ describe('pendingHint', () => {
     const hint = pendingHint([row({ amount: '12.00' })], 'USD')
     expect(hint).toEqual({ kind: 'sum', amount: '12' })
     expect(signed(hint && hint.kind === 'sum' ? hint.amount : '0', (a) => a)).toBe('+12')
-  })
-})
-
-describe('oldestCheckedAt', () => {
-  it('skips empty values and picks the earliest', () => {
-    const rows = [
-      row({ checkedAt: '2026-07-03 10:00:00' }),
-      row({ id: 'p2', checkedAt: '' }),
-      row({ id: 'p3', checkedAt: '2026-07-01 08:00:00' }),
-    ]
-    expect(oldestCheckedAt(rows)).toBe('2026-07-01 08:00:00')
-  })
-
-  it('is empty when no row was checked', () => {
-    expect(oldestCheckedAt([row({ checkedAt: '' })])).toBe('')
-    expect(oldestCheckedAt([])).toBe('')
   })
 })
 
