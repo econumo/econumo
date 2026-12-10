@@ -71,11 +71,18 @@ func TestRepo_PendingUpsertKeepsIDAndFirstSeen(t *testing.T) {
 
 	first := pendingRow(link, "P-1", t0)
 	first.Amount = "-4.50"
+	first.Description = "a"
+	first.Currency = "EUR"
+	at := fixedTime.Add(-time.Hour)
+	first.TransactedAt = &at
 	mustUpsertPending(t, repo, first)
 
 	second := pendingRow(link, "P-1", t1)
 	second.Amount = "-4.75"
 	second.Payee = "Corner Coffee"
+	second.Description = "b"
+	second.Currency = "USD"
+	second.TransactedAt = nil
 	mustUpsertPending(t, repo, second)
 
 	rows := listPending(t, repo, link)
@@ -88,6 +95,9 @@ func TestRepo_PendingUpsertKeepsIDAndFirstSeen(t *testing.T) {
 	}
 	if got.Amount != "-4.75" || got.Payee != "Corner Coffee" {
 		t.Errorf("Amount/Payee = %q/%q, want -4.75/Corner Coffee", got.Amount, got.Payee)
+	}
+	if got.Description != "b" || got.Currency != "USD" || got.TransactedAt != nil {
+		t.Errorf("Description/Currency/TransactedAt = %q/%q/%v, want b/USD/nil", got.Description, got.Currency, got.TransactedAt)
 	}
 	if !got.FirstSeenAt.Equal(t0) || !got.LastSeenAt.Equal(t1) {
 		t.Errorf("FirstSeenAt/LastSeenAt = %v/%v, want %v/%v", got.FirstSeenAt, got.LastSeenAt, t0, t1)

@@ -174,6 +174,28 @@ func TestPendingSync_NotAskedWritesNothing(t *testing.T) {
 	}
 }
 
+// The bridge guard, not the client, keeps SimpleFIN out: even an answer that
+// says it was asked for holds stores nothing.
+func TestPendingSync_SimpleFINAskedStillWritesNothing(t *testing.T) {
+	h, p := bankHarness(t)
+	spy := &lockSpyRepo{Repository: h.repo}
+	h.withRepo(spy)
+	h.svc.RegisterProvider(model.ImportProviderSimpleFIN, p)
+	link := h.f.ImportAccountLink(fixture.ImportAccountLink{SourceID: bankSource, ExternalAccountID: "ACT-1", AccountID: acct1})
+	p.pendingAsked = true
+	p.pending = []model.ExternalPendingTransaction{pend("H-1", "-4.50", nil)}
+	if res := runSync(t, h); res.PendingCount != 0 {
+		t.Fatalf("pendingCount = %d, want 0", res.PendingCount)
+	}
+	wantPendingIDs(t, h, link)
+	if l := accountLink(t, h, link); l.PendingCheckedAt != nil || l.PendingAppliedSeq != 0 {
+		t.Fatalf("link = %+v", l)
+	}
+	if spy.calls != 0 {
+		t.Fatalf("a SimpleFIN source took %d pending lock or fence calls", spy.calls)
+	}
+}
+
 func TestPendingSync_RemovalRule(t *testing.T) {
 	h, p, link := bridgeHarness(t)
 	jul1 := time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC)
@@ -628,6 +650,25 @@ func TestPendingCleanup_MappingChanges(t *testing.T) {
 				t.Fatalf("ACT-2 checked-at rows = %d, want %d", n, want)
 			}
 		})
+	}
+}
+
+// Ignoring takes the source's current fetch number, so no fetch sent before
+// it can write holds onto the link afterwards.
+func TestPendingCleanup_IgnoreTakesFetchNumber(t *testing.T) {
+	ctx := context.Background()
+	h, _, link := bridgeHarness(t)
+	h.f.ImportSourcePendingFetchSeq(bankSource, 7)
+	for _, ext := range []string{"ACT-1", "ACT-3"} {
+		if _, err := h.svc.IgnoreAccount(ctx, vo.MustParseId(userA), model.ImportAccountActionRequest{SourceId: bankSource, ExternalAccountId: ext}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if l := accountLink(t, h, link); l.PendingAppliedSeq != 7 {
+		t.Fatalf("existing link applied seq = %d, want 7", l.PendingAppliedSeq)
+	}
+	if n := rowCount(t, h, `SELECT COUNT(*) FROM import_account_links WHERE source_id = ? AND external_account_id = 'ACT-3' AND pending_applied_seq = 7`, bankSource); n != 1 {
+		t.Fatal("the new ignored link did not take the fetch number")
 	}
 }
 

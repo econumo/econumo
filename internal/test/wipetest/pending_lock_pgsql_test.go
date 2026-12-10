@@ -239,3 +239,86 @@ func TestWipe_PendingSyncVersusSourceOwnerWipe(t *testing.T) {
 		t.Fatal("the hold survived the wipe")
 	}
 }
+
+// parkLinkWrite parks a link-account right before it writes the link.
+type parkLinkWrite struct {
+	imports.Repository
+	once   sync.Once
+	onPark func()
+}
+
+func (p *parkLinkWrite) InsertAccountLink(ctx context.Context, l *model.ImportAccountLink) error {
+	p.once.Do(p.onPark)
+	return p.Repository.InsertAccountLink(ctx, l)
+}
+
+// Mapping P's bridge account onto U's shared account takes the account's
+// key-share before the link is written, so U's wipe waits for the mapping
+// to commit instead of deleting the account under it (the link's foreign key
+// would then fail the request), and its cascade takes the new link.
+func TestWipe_LinkAccountVersusAccountOwnerWipe(t *testing.T) {
+	r := newLockRig(t)
+	s := seedPair(t, r.db)
+	ctx := context.Background()
+	f := fixture.New(t, r.db)
+	src := f.ImportSource(fixture.ImportSource{UserID: s.p, Provider: pendingBridge, Name: "Example", CredentialCiphertext: "v1:iv:ct"})
+	if err := r.one.Users.AdminMarkDeleted(ctx, s.uEmail); err != nil {
+		t.Fatalf("AdminMarkDeleted: %v", err)
+	}
+
+	parked := make(chan struct{})
+	proceed, release := gate(t)
+	repo := &parkLinkWrite{Repository: importsrepo.NewRepo(r.db.Engine, r.tx2), onPark: func() {
+		close(parked)
+		proceed()
+	}}
+	svc := imports.NewService(repo, sqlAccounts{tx: r.tx2}, nil, server.NewImportsTransactionWriter(r.two.Transactions), noTransactions{}, nil, nil,
+		r.tx2, fixedClock{}, imports.DefaultMatcherConfig())
+	svc.EnableProvider(pendingBridge, "Example", simplefin.Parser{})
+
+	linkDone := make(chan error, 1)
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		_, err := svc.LinkAccount(ctx, vo.MustParseId(s.p), model.LinkImportAccountRequest{SourceId: src, ExternalAccountId: "ACT-1", AccountId: s.uCash})
+		linkDone <- err
+	}()
+	select {
+	case <-parked:
+	case err := <-linkDone:
+		t.Fatalf("link-account ended before its pause: %v", err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("link-account never reached its pause")
+	}
+
+	wipe := make(chan wipeResult, 1)
+	wipeFinished := make(chan error, 1)
+	go func() {
+		o, err := r.one.Users.Wipe(context.Background(), vo.MustParseId(s.u), nil)
+		wipe <- wipeResult{o, err}
+		wipeFinished <- err
+	}()
+	r.blockedBy(t, "the wipe", r.pid1, r.pid2, wipeFinished)
+	release()
+
+	select {
+	case err := <-linkDone:
+		if err != nil {
+			t.Fatalf("link-account: %v", err)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("link-account hung")
+	}
+	var res wipeResult
+	select {
+	case res = <-wipe:
+	case <-time.After(20 * time.Second):
+		t.Fatal("the wipe hung")
+	}
+	if res.err != nil || res.outcome != appuser.WipeDone {
+		t.Fatalf("wipe = %q, %v", res.outcome, res.err)
+	}
+	if count(t, r.db, `SELECT COUNT(*) FROM import_account_links WHERE source_id = ?`, src) != 0 {
+		t.Fatal("the link to U's account survived the wipe")
+	}
+}
