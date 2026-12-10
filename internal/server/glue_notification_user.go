@@ -23,6 +23,7 @@ type notificationUserRepo interface {
 	LockRow(ctx context.Context, userID vo.Id) error
 	ListActiveIDsWithWritableAccounts(ctx context.Context) ([]vo.Id, error)
 	HasWritableAccount(ctx context.Context, userID vo.Id) (bool, error)
+	IsMarkedForDeletion(ctx context.Context, userID vo.Id) (bool, error)
 	ReminderCandidates(ctx context.Context) ([]model.ReminderCandidate, error)
 }
 
@@ -106,13 +107,18 @@ func (n *NotificationUsers) UsersToReconcile(ctx context.Context) ([]vo.Id, erro
 }
 
 // WriteAccess is the rule the transaction write path applies: an active user
-// whose effective access level, with any expiry applied at now, is full.
+// whose effective access level, with any expiry applied at now, is full. A
+// user marked for deletion has none here: they are never reminded.
 func (n *NotificationUsers) WriteAccess(ctx context.Context, userID vo.Id, now time.Time) (bool, error) {
 	u, err := n.repo.GetByID(ctx, userID)
 	if err != nil {
 		return false, err
 	}
-	return u.IsActive && u.EffectiveAccessLevel(now) == model.AccessLevelFull, nil
+	if !u.IsActive || u.EffectiveAccessLevel(now) != model.AccessLevelFull {
+		return false, nil
+	}
+	marked, err := n.repo.IsMarkedForDeletion(ctx, userID)
+	return !marked, err
 }
 
 func (n *NotificationUsers) HasWritableAccount(ctx context.Context, userID vo.Id) (bool, error) {

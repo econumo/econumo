@@ -20,26 +20,33 @@ func (q *Queries) DeleteTransaction(ctx context.Context, id string) error {
 }
 
 const existsTransactionCreatedForUser = `-- name: ExistsTransactionCreatedForUser :one
-SELECT EXISTS (
-  SELECT 1 FROM transactions t
-  WHERE t.created_at >= ?1 AND t.created_at < ?2
-    AND (
-      t.user_id = ?3
-      OR EXISTS (
-        SELECT 1 FROM accounts a
-        WHERE a.user_id = ?3 AND (a.id = t.account_id OR a.id = t.account_recipient_id))))
+SELECT EXISTS (SELECT 1 WHERE
+  EXISTS (
+    SELECT 1 FROM transactions t
+    WHERE t.user_id = ?1
+      AND t.created_at >= ?2 AND t.created_at < ?3)
+  OR EXISTS (
+    SELECT 1 FROM transactions t
+    WHERE t.account_id IN (SELECT a.id FROM accounts a WHERE a.user_id = ?1)
+      AND t.created_at >= ?2 AND t.created_at < ?3)
+  OR EXISTS (
+    SELECT 1 FROM transactions t
+    WHERE t.account_recipient_id IN (SELECT a.id FROM accounts a WHERE a.user_id = ?1)
+      AND t.created_at >= ?2 AND t.created_at < ?3))
 `
 
 type ExistsTransactionCreatedForUserParams struct {
+	UserID  string
 	FromAt  time.Time
 	UntilAt time.Time
-	UserID  string
 }
 
 // Whether any row was created in [from_at, until_at) that the user wrote or
-// that sits on either side of an account the user owns.
+// that sits on either side of an account the user owns. Three separate
+// EXISTS so each one is driven by its own index (user_id, account_id,
+// account_recipient_id) instead of one OR scanning the table.
 func (q *Queries) ExistsTransactionCreatedForUser(ctx context.Context, arg ExistsTransactionCreatedForUserParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, existsTransactionCreatedForUser, arg.FromAt, arg.UntilAt, arg.UserID)
+	row := q.db.QueryRowContext(ctx, existsTransactionCreatedForUser, arg.UserID, arg.FromAt, arg.UntilAt)
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err

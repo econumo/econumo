@@ -230,6 +230,17 @@ func (q *Queries) InsertUser(ctx context.Context, arg InsertUserParams) error {
 	return err
 }
 
+const isUserMarkedForDeletion = `-- name: IsUserMarkedForDeletion :one
+SELECT EXISTS (SELECT 1 FROM users WHERE id = $1 AND deletion_marked_at IS NOT NULL)
+`
+
+func (q *Queries) IsUserMarkedForDeletion(ctx context.Context, id string) (bool, error) {
+	row := q.db.QueryRowContext(ctx, isUserMarkedForDeletion, id)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const listActiveUserIDs = `-- name: ListActiveUserIDs :many
 SELECT id FROM users WHERE is_active = TRUE ORDER BY created_at, id
 `
@@ -420,7 +431,7 @@ LEFT JOIN notifications n ON n.id = (
   SELECT x.id FROM notifications x
   WHERE x.user_id = u.id AND x.kind = 'daily_reminder'
   ORDER BY x.due_at_key DESC LIMIT 1)
-WHERE u.is_active = true
+WHERE u.is_active = true AND u.deletion_marked_at IS NULL
 ORDER BY u.id
 `
 

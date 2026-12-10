@@ -139,8 +139,11 @@ LEFT JOIN notifications n ON n.id = (
   SELECT x.id FROM notifications x
   WHERE x.user_id = u.id AND x.kind = 'daily_reminder'
   ORDER BY x.due_at_key DESC LIMIT 1)
-WHERE u.is_active = 1
+WHERE u.is_active = 1 AND u.deletion_marked_at IS NULL
 ORDER BY u.id;
+
+-- name: IsUserMarkedForDeletion :one
+SELECT EXISTS (SELECT 1 FROM users WHERE id = sqlc.arg(id) AND deletion_marked_at IS NOT NULL);
 
 -- name: HasWritableAccount :one
 -- The transaction feature's write rule: an owned live account, or an accepted

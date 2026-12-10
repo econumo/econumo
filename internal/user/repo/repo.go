@@ -73,6 +73,7 @@ type querier interface {
 	ListActiveUserIDsWithWritableAccounts(ctx context.Context, db backend.DBTX) ([]string, error)
 	ListReminderCandidates(ctx context.Context, db backend.DBTX) ([]reminderRow, error)
 	HasWritableAccount(ctx context.Context, db backend.DBTX, userID string) (bool, error)
+	IsUserMarkedForDeletion(ctx context.Context, db backend.DBTX, userID string) (bool, error)
 	ListActiveUserIDs(ctx context.Context, db backend.DBTX) ([]string, error)
 	ListConnectableUserIDs(ctx context.Context, db backend.DBTX) ([]string, error)
 	ListUserIDsMissingOption(ctx context.Context, db backend.DBTX, name string) ([]string, error)

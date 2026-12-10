@@ -173,7 +173,9 @@ type Querier interface {
 	// State only, whatever the kind: the caller has already judged the row.
 	DismissNotification(ctx context.Context, arg DismissNotificationParams) (int64, error)
 	// Whether any row was created in [from_at, until_at) that the user wrote or
-	// that sits on either side of an account the user owns.
+	// that sits on either side of an account the user owns. Three separate
+	// EXISTS so each one is driven by its own index (user_id, account_id,
+	// account_recipient_id) instead of one OR scanning the table.
 	ExistsTransactionCreatedForUser(ctx context.Context, arg ExistsTransactionCreatedForUserParams) (bool, error)
 	ExistsUserByEmail(ctx context.Context, arg ExistsUserByEmailParams) (bool, error)
 	// The process that held the claim may have sent the message.
@@ -449,6 +451,7 @@ type Querier interface {
 	InsertUserOptionIfMissing(ctx context.Context, arg InsertUserOptionIfMissingParams) (int64, error)
 	InsertUserPasswordRequest(ctx context.Context, arg InsertUserPasswordRequestParams) error
 	InsertWipeCorrection(ctx context.Context, arg InsertWipeCorrectionParams) error
+	IsUserMarkedForDeletion(ctx context.Context, id string) (bool, error)
 	KeyShareImportAccount(ctx context.Context, id string) (string, error)
 	KeyShareImportUser(ctx context.Context, id string) (string, error)
 	// The one write that touches recurring_id on an existing row: an explicit

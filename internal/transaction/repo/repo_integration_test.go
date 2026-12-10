@@ -703,4 +703,17 @@ func TestTransactionRepo_ExistsCreatedBetweenForUser(t *testing.T) {
 	transfer := f.Transaction(fixture.Transaction{UserID: userB, AccountID: acctB, Type: 2, AccountRecipientID: acct2, AmountRecipient: "1"})
 	stamp(transfer, from.Add(3*time.Hour))
 	check("a transfer into an owned account", true)
+	remove(transfer)
+
+	out := f.Transaction(fixture.Transaction{UserID: userB, AccountID: acct1, Type: 2, AccountRecipientID: acctB, AmountRecipient: "1"})
+	stamp(out, from.Add(4*time.Hour))
+	check("a partner-authored transfer out of an owned account", true)
+	remove(out)
+
+	if _, err := db.Raw.ExecContext(ctx, db.Rebind("UPDATE accounts SET is_deleted = ? WHERE id = ?"), true, acct1); err != nil {
+		t.Fatal(err)
+	}
+	onDeleted := f.Transaction(fixture.Transaction{UserID: userB, AccountID: acct1})
+	stamp(onDeleted, from.Add(5*time.Hour))
+	check("a partner's row on a soft-deleted owned account still counts", true)
 }

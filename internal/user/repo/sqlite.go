@@ -115,6 +115,11 @@ func (sqliteQuerier) ListReminderCandidates(ctx context.Context, db backend.DBTX
 	return sqlitegen.New(db).ListReminderCandidates(ctx)
 }
 
+func (sqliteQuerier) IsUserMarkedForDeletion(ctx context.Context, db backend.DBTX, userID string) (bool, error) {
+	n, err := sqlitegen.New(db).IsUserMarkedForDeletion(ctx, userID)
+	return n != 0, err
+}
+
 func (sqliteQuerier) HasWritableAccount(ctx context.Context, db backend.DBTX, userID string) (bool, error) {
 	n, err := sqlitegen.New(db).HasWritableAccount(ctx, userID)
 	return n != 0, err

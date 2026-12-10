@@ -50,3 +50,9 @@ func (r *Repo) ReminderCandidates(ctx context.Context) ([]model.ReminderCandidat
 func (r *Repo) HasWritableAccount(ctx context.Context, userID vo.Id) (bool, error) {
 	return r.q.HasWritableAccount(ctx, r.db(ctx), userID.String())
 }
+
+// IsMarkedForDeletion: the user carries a deletion mark (a marked user is
+// reminded of nothing).
+func (r *Repo) IsMarkedForDeletion(ctx context.Context, userID vo.Id) (bool, error) {
+	return r.q.IsUserMarkedForDeletion(ctx, r.db(ctx), userID.String())
+}

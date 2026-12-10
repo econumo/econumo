@@ -144,6 +144,10 @@ func (pgsqlQuerier) ListReminderCandidates(ctx context.Context, db backend.DBTX)
 	return out, nil
 }
 
+func (pgsqlQuerier) IsUserMarkedForDeletion(ctx context.Context, db backend.DBTX, userID string) (bool, error) {
+	return pgsqlgen.New(db).IsUserMarkedForDeletion(ctx, userID)
+}
+
 func (pgsqlQuerier) HasWritableAccount(ctx context.Context, db backend.DBTX, userID string) (bool, error) {
 	return pgsqlgen.New(db).HasWritableAccount(ctx, userID)
 }

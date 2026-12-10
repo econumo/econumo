@@ -192,7 +192,9 @@ type Querier interface {
 	// State only, whatever the kind: the caller has already judged the row.
 	DismissNotification(ctx context.Context, arg DismissNotificationParams) (int64, error)
 	// Whether any row was created in [from_at, until_at) that the user wrote or
-	// that sits on either side of an account the user owns.
+	// that sits on either side of an account the user owns. Three separate
+	// EXISTS so each one is driven by its own index (user_id, account_id,
+	// account_recipient_id) instead of one OR scanning the table.
 	ExistsTransactionCreatedForUser(ctx context.Context, arg ExistsTransactionCreatedForUserParams) (int64, error)
 	ExistsUserByEmail(ctx context.Context, arg ExistsUserByEmailParams) (int64, error)
 	// The process that held the claim may have sent the message.
@@ -571,6 +573,7 @@ type Querier interface {
 	// without one gets a top-of-day key from txorder. Either way sort_key is
 	// bound explicitly.
 	InsertWipeCorrection(ctx context.Context, arg InsertWipeCorrectionParams) error
+	IsUserMarkedForDeletion(ctx context.Context, id string) (int64, error)
 	// No row lock on SQLite: the one connection already serializes writers.
 	KeyShareImportAccount(ctx context.Context, id string) (string, error)
 	// No row lock on SQLite: the one connection already serializes writers.

@@ -66,6 +66,11 @@ func TestUserRepo_ReminderCandidates(t *testing.T) {
 	optedOut := f.User(fixture.User{ID: "44444444-4444-4444-4444-444444444444"})
 	f.Option(optedOut, model.OptionNotifyReminder, &off)
 	f.User(fixture.User{ID: "55555555-5555-5555-5555-555555555555"})
+	marked := f.User(fixture.User{ID: "66666666-6666-6666-6666-666666666666"})
+	f.Option(marked, model.OptionNotifyReminder, &on)
+	if _, err := db.Raw.ExecContext(context.Background(), db.Rebind("UPDATE users SET deletion_marked_at = ? WHERE id = ?"), time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC), marked); err != nil {
+		t.Fatal(err)
+	}
 	inactive := f.User(fixture.User{ID: userB, Inactive: true})
 	f.Option(inactive, model.OptionNotifyReminder, &on)
 	now := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
