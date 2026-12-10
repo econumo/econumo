@@ -118,15 +118,11 @@ export function kindLabel(account: AccountDto, t: TFunction): string | null {
   }
 }
 
-export function settingsParts(money: MoneyFormatter, account: AccountDto, t: TFunction): string[] {
-  const label = kindLabel(account, t)
-  if (!label) return []
-  const parts = [label]
-  const limit = account.negativeLimit
-  if (limit != null && limit !== '') {
-    const amount = exactMoney(money, normalize(limit), account.currency, 'native')
-    if (account.kind === 'credit_card') parts.push(t('accounts.credit.limit_short', { amount }))
-    else if (account.kind === 'checking') parts.push(t('accounts.credit.overdraft_short', { amount }))
-  }
-  return parts
+/** what follows the balance on a tile, in the sidebar and in Settings: the limit line when there
+ *  is one ("limit 20K" already says the type), else the type */
+export function accountSummary(money: MoneyFormatter, account: AccountDto, t: TFunction): { text: string; over: boolean } | null {
+  const credit = accountCredit(account)
+  if (credit && hasLeftLine(credit)) return { text: creditLimitText(money, credit, account, t), over: credit.over }
+  const kind = kindLabel(account, t)
+  return kind ? { text: kind, over: false } : null
 }

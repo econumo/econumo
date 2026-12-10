@@ -4,7 +4,7 @@ import type { AccountDto } from '@/api/dto/account'
 import { moneyFormatter } from '@/lib/money'
 import { EN_US_RECIPE } from '@/lib/numberFormat/recipe'
 import { fixtureDeRecipe, fixtureOwner, fixtureUsd } from '@/test/fixtures'
-import { accountCredit, compactMoney, creditLimitText, hasLeftLine, headerCreditText, kindLabel, settingsParts, wholeMoney } from './accountCredit'
+import { accountCredit, compactMoney, creditLimitText, hasLeftLine, headerCreditText, kindLabel, accountSummary, wholeMoney } from './accountCredit'
 
 const t = i18n.getFixedT('en')
 // US marks with the label after the number, so the expectations read as the amounts always did
@@ -125,7 +125,7 @@ describe('headerCreditText', () => {
   })
 })
 
-describe('kindLabel and settingsParts', () => {
+describe('kindLabel and accountSummary', () => {
   it('labels known kinds only', () => {
     expect(kindLabel(account(), t)).toBe('Credit card')
     expect(kindLabel(account({ kind: 'brokerage' }), t)).toBeNull()
@@ -133,13 +133,14 @@ describe('kindLabel and settingsParts', () => {
     expect(kindLabel(account({ kind: undefined }), t)).toBeNull()
   })
 
-  it('lists the settings suffix parts', () => {
-    expect(settingsParts(money, account(), t).map(plain)).toEqual(['Credit card', 'limit 1,000.00 $'])
-    expect(settingsParts(money, account({ negativeLimit: '1234567.87654322' }), t).map(plain)).toEqual(['Credit card', 'limit 1,234,567.88 $'])
-    expect(settingsParts(money, account({ negativeLimit: null }), t)).toEqual(['Credit card'])
-    expect(settingsParts(money, account({ kind: 'checking', negativeLimit: '500' }), t).map(plain)).toEqual(['Checking', 'overdraft 500.00 $'])
-    expect(settingsParts(money, account({ kind: 'savings', negativeLimit: null }), t)).toEqual(['Savings'])
-    expect(settingsParts(money, account({ kind: 'none', negativeLimit: null }), t)).toEqual([])
+  it('summarizes an account as the tile footer does: the limit line, else the type', () => {
+    expect(plain(accountSummary(money, account(), t)!.text)).toBe('limit 1K')
+    expect(accountSummary(money, account({ negativeLimit: null }), t)).toEqual({ text: 'Credit card', over: false })
+    expect(accountSummary(money, account({ kind: 'checking', negativeLimit: '500' }), t)!.text).toBe('Checking')
+    expect(plain(accountSummary(money, account({ kind: 'checking', negativeLimit: '500', balance: '-100' }), t)!.text)).toBe('overdraft 500')
+    expect(accountSummary(money, account({ negativeLimit: '1000', balance: '-1200' }), t)!.over).toBe(true)
+    expect(accountSummary(money, account({ kind: 'savings', negativeLimit: null }), t)!.text).toBe('Savings')
+    expect(accountSummary(money, account({ kind: 'none', negativeLimit: null }), t)).toBeNull()
   })
 })
 
