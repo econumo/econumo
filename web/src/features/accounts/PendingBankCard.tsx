@@ -40,7 +40,7 @@ export function PendingBankCard({ account, rows }: { account: AccountDto; rows: 
       role="region"
       aria-label={heading}
       data-testid="pending-bank-card"
-      className="flex shrink-0 flex-col gap-1 rounded-xl bg-avatar-amber-tint/60 px-3 py-2.5 dark:bg-avatar-amber-tint"
+      className="flex shrink-0 flex-col gap-1 rounded-xl bg-avatar-amber-tint/35 px-3 py-2.5 dark:bg-avatar-amber-tint"
     >
       <button
         type="button"
