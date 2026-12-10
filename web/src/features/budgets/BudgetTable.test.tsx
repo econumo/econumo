@@ -68,7 +68,7 @@ it('renders column headers, folder, default and archived sections with aligned s
   expect(within(essentials).getByText('Food')).toBeInTheDocument()
   await waitFor(() => expect(within(essentials).getByTestId('stat-line')).toHaveTextContent('200.00'))
   expect(within(essentials).getByTestId('stat-line')).toHaveTextContent('45.50')
-  expect(within(essentials).getByTestId('stat-line')).not.toHaveTextContent('-45.50')
+  expect(within(essentials).getByTestId('stat-line')).not.toHaveTextContent('\u221245.50')
   expect(within(essentials).getByTestId('stat-line')).toHaveTextContent('354.50')
   const noFolder = screen.getByTestId('budget-folder-No folder')
   expect(within(noFolder).getByText('Living')).toBeInTheDocument()
@@ -152,7 +152,7 @@ it('an overspent row turns Spent red and Available a red pill, and nothing else'
     food.available = '-400'
   })
   const food = await screen.findByTestId('element-cat-food')
-  await waitFor(() => expect(within(food).getByTestId('cell-available')).toHaveTextContent('-200.00'))
+  await waitFor(() => expect(within(food).getByTestId('cell-available')).toHaveTextContent('\u2212200.00'))
   expect(within(food).getByTestId('available-pill').className).toMatch(/rounded-full.*text-expense/)
   expect(within(food).getByTestId('cell-spent').firstElementChild!.className).toContain('text-expense')
   expect(within(screen.getByTestId('element-env-1')).getByTestId('available-pill').className).toContain('text-income')
@@ -384,7 +384,7 @@ it('totals row sums all buckets in the budget currency', async () => {
   expect(totals).toHaveTextContent('Total')
   await waitFor(() => expect(totals).toHaveTextContent('300.00'))
   expect(totals).toHaveTextContent('45.50')
-  expect(totals).not.toHaveTextContent('-45.50')
+  expect(totals).not.toHaveTextContent('\u221245.50')
   expect(totals).toHaveTextContent('554.50')
   // what earlier months left leads the total budget: 200 (Food) + 90 EUR (Living) = 300.00
   await waitFor(() => expect(within(totals).getByTestId('totals-carry')).toHaveTextContent('300.00 +'))
@@ -745,7 +745,7 @@ it('shows no carry-over when earlier months left nothing, and a negative one in 
   })
   expect(within(await screen.findByTestId('element-cat-food')).queryByTestId('cell-carry')).toBeNull()
   const debt = within(screen.getByTestId('element-env-1')).getByTestId('cell-carry')
-  await waitFor(() => expect(debt).toHaveTextContent('-30.00 +'))
+  await waitFor(() => expect(debt).toHaveTextContent('\u221230.00 +'))
   expect(debt.className).toContain('text-expense')
 })
 

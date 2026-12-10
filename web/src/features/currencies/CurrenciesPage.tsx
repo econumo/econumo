@@ -5,6 +5,8 @@ import { apiErrorMessage } from '@/lib/apiError'
 import { useOnline } from '@/hooks/useOnline'
 import { ClassificationList, type RowSwitchState } from '@/features/classifications/ClassificationList'
 import { useUserData, userCurrencyId } from '@/features/user/queries'
+import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
+import { codeCurrency } from '@/lib/money'
 import { CurrencyDialog } from './CurrencyDialog'
 import {
   useCurrencies,
@@ -30,6 +32,7 @@ const enabledFirst = (a: CurrencyListItemDto, b: CurrencyListItemDto) => a.isHid
 
 export function CurrenciesPage() {
   const { t } = useTranslation()
+  const money = useMoneyFormat()
   const online = useOnline()
   const { data: user } = useUserData()
   const { data: currencies } = useCurrencies()
@@ -117,9 +120,9 @@ export function CurrenciesPage() {
               {rate ? (
                 <span className="truncate text-xs text-muted-foreground">
                   {t('classifications.currencies.pages.settings.rate_caption', {
-                    base: baseCurrency?.code ?? '',
-                    rate: rate.rate,
-                    code: c.code,
+                    base: money.exact('1', baseCurrency ? codeCurrency(baseCurrency.code) : null, { decimals: 0 }),
+                    // a rate is shown with exactly the digits stored for it
+                    rate: money.exact(rate.rate, codeCurrency(c.code), { decimals: rate.rate.split('.')[1]?.length ?? 0 }),
                   })}
                 </span>
               ) : null}

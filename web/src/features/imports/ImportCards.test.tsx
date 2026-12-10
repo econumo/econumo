@@ -11,7 +11,7 @@ import { ImportCards } from './ImportCards'
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
 
 const unmapped = { externalAccountId: 'wallet', externalName: 'Apple Card', externalCurrency: 'USD', state: 'unmapped' as const, accountId: '', queuedCount: 2, tapCount: 3, lastSeenAt: '2026-08-20 17:42:03' }
-const source: ImportSourceDto = { id: 's1', provider: 'apple-wallet', name: 'iPhone', status: 'active', createdAt: '2026-08-01 00:00:00', lastSyncedAt: '', lastRunStatus: '', lastRunAt: '', lastRunError: '', lastRunErrorAccountId: '', credentialCiphertext: '', cards: [unmapped] }
+const source: ImportSourceDto = { id: 's1', provider: 'apple-wallet', name: 'iPhone', status: 'active', createdAt: '2026-08-01 00:00:00', lastSyncedAt: '', lastRunStatus: '', lastRunAt: '', lastRunError: '', lastRunErrorAccountId: '', lastRunErrorCode: '', credentialCiphertext: '', cards: [unmapped] }
 
 function renderCards(src: ImportSourceDto) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
@@ -149,4 +149,18 @@ it('remap preselects the current account and posts link-account once another one
   await waitFor(() => expect(body).toEqual({ sourceId: 's1', externalAccountId: 'wallet', accountId: fixtureAccounts[1].id, externalName: 'Apple Card' }))
   // nothing was queued, so no "0 imported" toast
   expect(toast.success).not.toHaveBeenCalled()
+})
+
+it('the account variant names its provider, which the props require', () => {
+  const props = { source, variant: 'account' as const }
+  // @ts-expect-error an account list without providerName would render {name} literally
+  const missing = <ImportCards {...props} />
+  expect(missing).toBeTruthy()
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={queryClient}>
+      <ImportCards source={{ ...source, cards: [] }} variant="account" providerName="Monobank" />
+    </QueryClientProvider>,
+  )
+  expect(screen.getByText('Monobank has not reported any accounts yet.')).toBeInTheDocument()
 })

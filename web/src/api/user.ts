@@ -4,6 +4,7 @@ import type { BillingAccessDto, CreatedPersonalTokenDto, CurrentUserDto, Current
 import { primeSessionAnalytics } from '@/lib/sessionAnalytics'
 import { rememberSessionUser } from '@/lib/storage'
 import { refreshAuthMethodFlags } from './oauth'
+import type { NumberRecipe } from '@/lib/numberFormat/recipe'
 
 // login-user is the one endpoint that responds with a bare {token, user}
 // body instead of the standard {success, message, data} envelope.
@@ -92,6 +93,11 @@ export async function updateAnalytics(enabled: boolean): Promise<CurrentUserDto>
 
 export async function updateAi(enabled: boolean): Promise<CurrentUserDto> {
   const response = await api.post<CurrentUserResponseDto>(apiUrl('/api/v1/user/update-ai'), { enabled })
+  return response.data.data.user
+}
+
+export async function updateNumberFormat(recipe: NumberRecipe, onlyIfUnset: boolean): Promise<CurrentUserDto> {
+  const response = await api.post<CurrentUserResponseDto>(apiUrl('/api/v1/user/update-number-format'), { recipe, onlyIfUnset })
   return response.data.data.user
 }
 

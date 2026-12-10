@@ -37,16 +37,26 @@ export function BudgetDialog({ open, onClose, onSubmit }: BudgetDialogProps) {
   const [periodStartDay, setPeriodStartDay] = useState(1)
   const { errors, setErrors, clear: clearError, reset: resetErrors } = useFormErrors<{ name?: string; currency?: string; accounts?: string }>()
 
+  // The seed below leaves the user's default currency to the effect after it, which only fills an
+  // empty one: a later user write (the number format capture, say) must not re-seed the form.
+  const defaultCurrencyId = userCurrencyId(user)
+
   useEffect(() => {
     if (open) {
       setName('')
-      setCurrencyId(userCurrencyId(user))
+      setCurrencyId(null)
       setSelected(new Set())
       setSavings(new Set())
       setPeriodStartDay(1)
       resetErrors()
     }
-  }, [open, user])
+  }, [open])
+
+  useEffect(() => {
+    if (open && defaultCurrencyId) {
+      setCurrencyId((current) => current ?? defaultCurrencyId)
+    }
+  }, [open, defaultCurrencyId])
 
   const ownAccounts = accounts.filter((a) => !user || a.owner.id === user.id)
 

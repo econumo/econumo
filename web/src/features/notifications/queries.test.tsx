@@ -3,8 +3,9 @@ import { QueryClient, QueryClientProvider, timeoutManager } from '@tanstack/reac
 import { http, HttpResponse } from 'msw'
 import type { ReactNode } from 'react'
 import { server } from '@/test/msw'
+import { queryKeys } from '@/app/queryKeys'
 import { setToken } from '@/lib/storage'
-import { useNotificationList, useUpdateNotificationSettings } from './queries'
+import { useDismissNotification, useNotificationList, useUpdateNotificationSettings } from './queries'
 
 // Query intervals are recorded instead of scheduled, so a test can fire the
 // next poll or see that none is pending; timeouts stay real.
@@ -120,5 +121,36 @@ describe('the Inbox switch and the app notification list', () => {
     expect(queryClient.getQueryState(['appNotifications'])?.isInvalidated).toBe(false)
     expect(queryClient.getQueryData(['appNotifications'])).toEqual(notices)
     expect(queryClient.getQueryData(['apps'])).toEqual(apps)
+  })
+})
+
+describe('list shape', () => {
+  const item = { id: 'n1', kind: 'low_balance', accountId: 'a1', accountName: 'Cash', currencyId: 'cur-eur', paymentKind: 'transaction', paymentId: 't1', paymentDate: '2026-07-02', nameKind: 'payment', name: 'Rent', amount: '12.50', needed: '2.00' }
+
+  it('carries the items and the list-level number format', async () => {
+    server.use(http.get('*/api/v1/notification/get-notification-list', () => HttpResponse.json({ success: true, message: '', data: { items: [item], numberFormat: '{"x":1}' } })))
+    const { result } = renderList()
+    await waitFor(() => expect(result.current.data).toEqual({ items: [item], numberFormat: '{"x":1}' }))
+  })
+
+  it('reads a list stored by an earlier build (a bare array) as items with no format', () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } })
+    queryClient.setQueryData(queryKeys.notifications, [item])
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    const { result } = renderHook(() => useNotificationList(), { wrapper })
+    expect(result.current.data).toEqual({ items: [item], numberFormat: null })
+  })
+
+  it('a dismissal drops the item from a list stored by an earlier build', async () => {
+    server.use(
+      http.post('*/api/v1/notification/dismiss-notification', () => HttpResponse.json({ success: true, message: '', data: {} })),
+      http.get('*/api/v1/notification/get-notification-list', () => new Promise(() => {})),
+    )
+    const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } })
+    queryClient.setQueryData(queryKeys.notifications, [item, { ...item, id: 'n2' }])
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    const { result } = renderHook(() => useDismissNotification(), { wrapper })
+    await act(() => result.current.mutateAsync('n1'))
+    expect(queryClient.getQueryData(queryKeys.notifications)).toEqual({ items: [{ ...item, id: 'n2' }], numberFormat: null })
   })
 })

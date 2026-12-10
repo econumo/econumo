@@ -13,7 +13,7 @@ import (
 	notificationrepo "github.com/econumo/econumo/internal/notification/repo"
 )
 
-const universalNotificationsVersion = "20261212000000"
+const universalNotificationsVersion = "20261217000000"
 
 func upgradeMigrations(files []migrations.File, before string) []migrate.Migration {
 	var ms []migrate.Migration

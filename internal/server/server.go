@@ -46,9 +46,10 @@ type Seams struct {
 	// transport (console default / Resend); tests inject a recording transport to
 	// capture the emitted reset code, which is no longer readable from the DB.
 	Mailer mailer.Mailer
-	// ImportProviders overrides the pull-import providers keyed by
-	// model.ImportProvider* name. nil registers the real SimpleFIN client;
-	// tests inject a stub so no scenario reaches the network.
+	// ImportProviders replaces the client of an enabled pull provider, keyed
+	// by provider name (simplefin, bridge:<id>); tests inject a stub so no
+	// scenario reaches the network. Config alone decides which providers are
+	// enabled: an entry for a provider that is not enabled is ignored.
 	ImportProviders map[string]appimports.Provider
 	// OAuthProviders, when non-nil, are the provider clients to mount; serve
 	// builds them once (so the boot probe warms the same discovery cache the

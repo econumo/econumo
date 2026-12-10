@@ -252,6 +252,7 @@ func TestWipe_ImportQueueWriterWins(t *testing.T) {
 	}}
 	svc := imports.NewService(repo, noAccountList{}, nil, server.NewImportsTransactionWriter(r.two.Transactions), nil, nil, nil,
 		r.tx2, fixedClock{}, imports.DefaultMatcherConfig())
+	svc.EnableProvider(model.ImportProviderAppleWallet, "Apple Wallet", nil)
 	writer := make(chan error, 1)
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

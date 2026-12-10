@@ -6,7 +6,6 @@ import { OfflineNotice } from '@/components/OfflineNotice'
 import { useFormErrors } from '@/hooks/useFormErrors'
 import { useOnline } from '@/hooks/useOnline'
 import { apiErrorMessage, apiFieldErrors } from '@/lib/apiError'
-import { moneyFormat } from '@/lib/money'
 import { isNotEmpty } from '@/lib/validation'
 import type { DebtDto } from '@/api/dto/debt'
 import { useCurrencies } from '@/features/currencies/queries'
@@ -15,6 +14,8 @@ import { shiftDay } from './debtDates'
 import { AmountField, DatesRow, PaymentField } from './debtFields'
 import type { FieldErrors } from './debtFields'
 import { amountEcho, amountError, buildTermsPayload, factsAsked, isNoFixed, paymentError, useDebtTermsForm } from './useDebtForm'
+import { useNumberRecipe } from '@/features/numberFormat/useNumberFormat'
+import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
 
 // the fields a server refusal can name here; anything else lands in the form's alert
 const SERVER_FIELDS = [
@@ -46,6 +47,8 @@ export interface DebtSettingsFormProps {
  */
 export function DebtSettingsForm({ debt, onSaved, onDirtyChange, focusMissing = false, onFocused, paymentNow }: DebtSettingsFormProps) {
   const { t } = useTranslation()
+  const recipe = useNumberRecipe()
+  const money = useMoneyFormat()
   const online = useOnline()
   const formId = useId()
   const { data: currencies } = useCurrencies()
@@ -86,10 +89,10 @@ export function DebtSettingsForm({ debt, onSaved, onDirtyChange, focusMissing = 
   const validate = (): boolean => {
     const next: FieldErrors = {}
     const required = t('common.validation.required_field')
-    next.payment = paymentError(form.payment, form.schedule, t)
+    next.payment = paymentError(form.payment, form.schedule, t, recipe)
     // a debt not set up may be saved without the loan's facts, never with only some
     if (factsAsked(form, debt)) {
-      next.amountBorrowed = amountError(form.amountBorrowed, t, true)
+      next.amountBorrowed = amountError(form.amountBorrowed, t, true, recipe)
       next.startDate = form.startDate ? undefined : required
       next.lastPaymentDate = form.lastPaymentDate ? undefined : required
     }
@@ -104,7 +107,7 @@ export function DebtSettingsForm({ debt, onSaved, onDirtyChange, focusMissing = 
       return
     }
     try {
-      const saved = await updateDebt.mutateAsync(buildTermsPayload(form, initial, debt))
+      const saved = await updateDebt.mutateAsync(buildTermsPayload(form, initial, debt, recipe))
       onSaved(saved)
     } catch (err) {
       const named: FieldErrors = {}
@@ -136,8 +139,9 @@ export function DebtSettingsForm({ debt, onSaved, onDirtyChange, focusMissing = 
             label={t('debts.form.amount_borrowed.label')}
             value={form.amountBorrowed}
             symbol={symbol}
+            code={currency?.code}
             error={errors.amountBorrowed}
-            echo={amountEcho(form.amountBorrowed, currency)}
+            echo={amountEcho(form.amountBorrowed, currency, money)}
             onChange={(amountBorrowed) => {
               clearError('amountBorrowed')
               patch({ amountBorrowed })
@@ -170,9 +174,10 @@ export function DebtSettingsForm({ debt, onSaved, onDirtyChange, focusMissing = 
           label={paymentNow !== undefined ? t('debts.form.payment.label_start') : undefined}
           value={form.payment}
           symbol={symbol}
+            code={currency?.code}
           schedule={form.schedule}
           error={errors.payment ?? errors.schedule}
-          echo={amountEcho(form.payment, currency)}
+          echo={amountEcho(form.payment, currency, money)}
           onChange={(payment) => {
             clearError('payment')
             patch({ payment })
@@ -184,7 +189,7 @@ export function DebtSettingsForm({ debt, onSaved, onDirtyChange, focusMissing = 
         />
         {paymentNow !== undefined ? (
           <p data-testid="debt-payment-now" className="px-1 text-xs text-muted-foreground">
-            {t('debts.form.payment.now', { amount: moneyFormat(paymentNow, currency) })}
+            {t('debts.form.payment.now', { amount: money.exact(paymentNow, currency) })}
           </p>
         ) : null}
         </div>

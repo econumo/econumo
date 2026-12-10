@@ -1,5 +1,6 @@
 import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useNumberRecipe } from '@/features/numberFormat/useNumberFormat'
 import { cn } from '@/lib/utils'
 import { displaySamples, fromName } from './columnLabels'
 import type { ColumnProfile } from './columns'
@@ -51,6 +52,7 @@ function Dot({ on }: { on: boolean }) {
  */
 export function ColumnChoices({ profiles, label, selected, onSelect, candidates, tags = {}, noneLabel, noneChoices, unanswered = false, nothingFitsNote, onlyOneNote, noneWhenNothingFits = false, exclude = [] }: ColumnChoicesProps) {
   const { t, i18n } = useTranslation()
+  const recipe = useNumberRecipe()
   const name = useId()
   const filled = profiles.filter((p) => (p.type !== 'empty' || p.index === selected) && !exclude.includes(p.index)).map((p) => p.index)
   const likely = [...(selected === null ? [] : [selected]), ...candidates.filter((c) => c !== selected)]
@@ -68,7 +70,7 @@ export function ColumnChoices({ profiles, label, selected, onSelect, candidates,
     const on = selected === index
     const id = `${name}-${index}`
     const from = fromName(p, profiles, t)
-    const values = displaySamples(p, i18n.language)
+    const values = displaySamples(p, i18n.language, recipe)
     const reference = p.internal && values.length > 0
     const empty = values.length === 0 || reference
     return (

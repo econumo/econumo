@@ -2,7 +2,7 @@ import { IDBFactory } from 'fake-indexeddb'
 import { resetDbForTests } from './db'
 import {
   KDF_ITERATIONS, KeyLockedError, WrongPassphraseError,
-  changePassphrase, createKey, decryptCredential, encryptCredential, forgetKey, loadStoredKey, unlockKey,
+  changePassphrase, createKey, decryptCredential, encryptCredential, forgetKey, loadStoredKey, prepareKey, unlockKey,
 } from './importCrypto'
 
 beforeEach(() => {
@@ -22,6 +22,18 @@ it('createKey stores a non-extractable key and returns a wrapped key with the do
   expect(stored?.key.extractable).toBe(false)
   expect(stored?.key.usages.sort()).toEqual(['decrypt', 'encrypt'])
   expect(stored?.tag).toBe(wrapped.wrappedDataKey)
+})
+
+it('prepareKey leaves the stored key alone until commit', async () => {
+  const current = await createKey('pw')
+  const prepared = await prepareKey('new')
+  expect(prepared.wrapped.wrappedDataKey).not.toBe(current.wrappedDataKey)
+  expect((await loadStoredKey())?.tag).toBe(current.wrappedDataKey)
+  await prepared.commit()
+  expect((await loadStoredKey())?.tag).toBe(prepared.wrapped.wrappedDataKey)
+  await forgetKey()
+  await unlockKey('new', prepared.wrapped)
+  expect((await loadStoredKey())?.tag).toBe(prepared.wrapped.wrappedDataKey)
 })
 
 it('the stored key is tagged with the wrapped form it came from, so a superseded key is detectable', async () => {

@@ -4,8 +4,9 @@ import type { DebtSchedule } from '@/api/dto/debt'
 import type { OpenDebtParams } from '@/app/uiStore'
 import { tryNormalize } from '@/lib/decimal'
 import { canonicalAmountText } from '@/lib/amountText'
-import { moneyFormat, normalizeNumber } from '@/lib/money'
-import type { CurrencyLike } from '@/lib/money'
+import { editable } from '@/lib/money'
+import type { NumberRecipe } from '@/lib/numberFormat/recipe'
+import type { CurrencyLike, MoneyFormatter } from '@/lib/money'
 import { isNotEmpty } from '@/lib/validation'
 import { formatDate } from '@/lib/datetime'
 
@@ -31,28 +32,28 @@ export function initialCreateState(): DebtCreateState {
 }
 
 /** Return by a date's own fields: the amount, and a return-by day after today */
-export function returnByErrors(state: DebtCreateState, t: (key: string) => string): Record<string, string | undefined> {
+export function returnByErrors(state: DebtCreateState, t: (key: string) => string, recipe: NumberRecipe): Record<string, string | undefined> {
   const required = t('common.validation.required_field')
   let lastPaymentDate = state.returnBy ? undefined : required
   if (state.returnBy && state.returnBy <= formatDate(new Date())) {
     lastPaymentDate = t('debts.form.return_by.after_today')
   }
   return {
-    amountBorrowed: amountError(state.amountBorrowed, t, true),
+    amountBorrowed: amountError(state.amountBorrowed, t, true, recipe),
     lastPaymentDate,
   }
 }
 
 /** A new debt carries no terms (the loan's facts come with Finish setup),
     except Return by a date, which is created set up in the one request. */
-export function buildCreatePayload(state: DebtCreateState, params: OpenDebtParams): CreateDebtDto {
+export function buildCreatePayload(state: DebtCreateState, params: OpenDebtParams, recipe: NumberRecipe): CreateDebtDto {
   if (isNoFixed(state.schedule)) {
     return {
       budgetId: params.budgetId,
       elementId: params.elementId,
       schedule: state.schedule,
       payment: '0',
-      amountBorrowed: sentAmount(state.amountBorrowed),
+      amountBorrowed: sentAmount(state.amountBorrowed, recipe),
       startDate: formatDate(new Date()),
       lastPaymentDate: state.returnBy,
     }
@@ -60,7 +61,7 @@ export function buildCreatePayload(state: DebtCreateState, params: OpenDebtParam
   return {
     budgetId: params.budgetId,
     elementId: params.elementId,
-    payment: sentPayment(state.payment, state.schedule),
+    payment: sentPayment(state.payment, state.schedule, recipe),
     schedule: state.schedule,
     startDate: state.startDate || null,
   }
@@ -86,57 +87,57 @@ export interface DebtTermsState {
 
 export function initialTermsState(debt: DebtDto): DebtTermsState {
   return {
-    amountBorrowed: debt.isSetUp === 1 ? normalizeNumber(debt.amountBorrowed) : '',
+    amountBorrowed: debt.isSetUp === 1 ? editable(debt.amountBorrowed) : '',
     startDate: debt.startDate,
     lastPaymentDate: debt.lastPaymentDate,
-    payment: normalizeNumber(debt.payment),
+    payment: editable(debt.payment),
     schedule: debt.schedule,
   }
 }
 
 /** A typed amount as a plain decimal string, null when it is not one; see
     canonicalAmountText for how it is read. */
-export function plainAmount(raw: string): string | null {
-  const canonical = canonicalAmountText(raw)
+export function plainAmount(raw: string, recipe: NumberRecipe): string | null {
+  const canonical = canonicalAmountText(raw, recipe)
   return canonical === null ? null : tryNormalize(canonical)
 }
 
 /** a typed amount as a number, null while it is empty, half-typed or not a number */
-function amountOf(raw: string): number | null {
-  const plain = plainAmount(raw)
+function amountOf(raw: string, recipe: NumberRecipe): number | null {
+  const plain = plainAmount(raw, recipe)
   const n = plain === null ? NaN : Number(plain)
   return Number.isFinite(n) ? n : null
 }
 
-/** How a typed amount with a "," or "." is read, in the display format ("= 1,500.00 $"):
+/** How a typed amount with a "," or "." is read, written back in the display format ("= " and the amount):
     "1,500" and "1.500" read differently, and this shows which. null without a
     separator or when it is no amount. */
-export function amountEcho(raw: string, currency: CurrencyLike | undefined): string | null {
-  const plain = /[.,]/.test(raw) ? plainAmount(raw) : null
-  return plain === null ? null : `= ${moneyFormat(plain, currency)}`
+export function amountEcho(raw: string, currency: CurrencyLike | undefined, money: MoneyFormatter): string | null {
+  const plain = /[.,]/.test(raw) ? plainAmount(raw, money.recipe) : null
+  return plain === null ? null : `= ${money.exact(plain, currency)}`
 }
 
 /** a typed amount as sent: the plain decimal, or the text as typed for the server to refuse */
-function sentAmount(raw: string): string {
-  return plainAmount(raw) ?? raw.trim()
+function sentAmount(raw: string, recipe: NumberRecipe): string {
+  return plainAmount(raw, recipe) ?? raw.trim()
 }
 
 /** the payment as sent: no fixed payments take a blank one as 0 */
-function sentPayment(raw: string, schedule: DebtSchedule): string {
-  return isNoFixed(schedule) && raw.trim() === '' ? '0' : sentAmount(raw)
+function sentPayment(raw: string, schedule: DebtSchedule, recipe: NumberRecipe): string {
+  return isNoFixed(schedule) && raw.trim() === '' ? '0' : sentAmount(raw, recipe)
 }
 
 /** the payment's error: blank and 0 are fine without fixed payments, else it must be positive */
-export function paymentError(raw: string, schedule: DebtSchedule, t: (key: string) => string): string | undefined {
-  return isNoFixed(schedule) && raw.trim() === '' ? undefined : amountError(raw, t, !isNoFixed(schedule))
+export function paymentError(raw: string, schedule: DebtSchedule, t: (key: string) => string, recipe: NumberRecipe): string | undefined {
+  return isNoFixed(schedule) && raw.trim() === '' ? undefined : amountError(raw, t, !isNoFixed(schedule), recipe)
 }
 
 /** a required amount's error: blank, not a number, or below the floor */
-export function amountError(raw: string, t: (key: string) => string, positive: boolean): string | undefined {
+export function amountError(raw: string, t: (key: string) => string, positive: boolean, recipe: NumberRecipe): string | undefined {
   if (!isNotEmpty(raw)) {
     return t('common.validation.required_field')
   }
-  const n = amountOf(raw)
+  const n = amountOf(raw, recipe)
   if (n === null || n < 0 || (positive && n === 0)) {
     return t('common.validation.invalid_number')
   }
@@ -144,13 +145,13 @@ export function amountError(raw: string, t: (key: string) => string, positive: b
 }
 
 // "1 090" typed over a stored 1090 is the same amount
-const sameAmount = (a: string, b: string): boolean => sentAmount(a) === sentAmount(b)
+const sameAmount = (a: string, b: string, recipe: NumberRecipe): boolean => sentAmount(a, recipe) === sentAmount(b, recipe)
 
 /** a fact of the loan (other than its start date, always sent) typed differently */
-function factsTouched(form: DebtTermsState, initial: DebtTermsState): boolean {
+function factsTouched(form: DebtTermsState, initial: DebtTermsState, recipe: NumberRecipe): boolean {
   return (
-    !sameAmount(form.amountBorrowed, initial.amountBorrowed) ||
-    sentPayment(form.payment, form.schedule) !== sentPayment(initial.payment, initial.schedule) ||
+    !sameAmount(form.amountBorrowed, initial.amountBorrowed, recipe) ||
+    sentPayment(form.payment, form.schedule, recipe) !== sentPayment(initial.payment, initial.schedule, recipe) ||
     form.schedule !== initial.schedule ||
     form.lastPaymentDate !== initial.lastPaymentDate
   )
@@ -166,22 +167,22 @@ export function factsAsked(form: DebtTermsState, debt: DebtDto): boolean {
     and a set-up debt's start date only when changed (left out, the server
     keeps it). A debt not set up always sends its start date: it says which
     payments count, and null clears it. */
-export function buildTermsPayload(form: DebtTermsState, initial: DebtTermsState, debt: DebtDto): UpdateDebtDto {
+export function buildTermsPayload(form: DebtTermsState, initial: DebtTermsState, debt: DebtDto, recipe: NumberRecipe): UpdateDebtDto {
   const setUp = debt.isSetUp === 1
   const base = {
     id: debt.id,
     ...(!setUp || form.startDate !== initial.startDate ? { startDate: form.startDate || null } : {}),
   }
-  const facts = { amountBorrowed: sentAmount(form.amountBorrowed), lastPaymentDate: form.lastPaymentDate }
+  const facts = { amountBorrowed: sentAmount(form.amountBorrowed, recipe), lastPaymentDate: form.lastPaymentDate }
   if (!setUp) {
     // without the loan's facts the save only updates payment, repeats and start date
     const complete = isNotEmpty(form.amountBorrowed) && form.lastPaymentDate !== ''
-    return { ...base, payment: sentPayment(form.payment, form.schedule), schedule: form.schedule, ...(complete ? facts : {}) }
+    return { ...base, payment: sentPayment(form.payment, form.schedule, recipe), schedule: form.schedule, ...(complete ? facts : {}) }
   }
-  if (!factsTouched(form, initial)) {
+  if (!factsTouched(form, initial, recipe)) {
     return base
   }
-  return { ...base, ...facts, payment: sentPayment(form.payment, form.schedule), schedule: form.schedule }
+  return { ...base, ...facts, payment: sentPayment(form.payment, form.schedule, recipe), schedule: form.schedule }
 }
 
 export function useDebtTermsForm(debt: DebtDto) {

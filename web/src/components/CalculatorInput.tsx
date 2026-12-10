@@ -1,11 +1,15 @@
-import type { ComponentProps, KeyboardEvent } from 'react'
+import type { ClipboardEvent, ComponentProps, KeyboardEvent } from 'react'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
-import { evaluateFormula, sanitizeInput, validateFormula } from '@/lib/calculator'
+import { PLAIN_LITERAL, evaluateFormula, sanitizeInput, validateFormula } from '@/lib/calculator'
+import { useNumberRecipe } from '@/features/numberFormat/useNumberFormat'
+import { pasteAmount } from '@/lib/numberFormat/pasteAmount'
 
 interface CalculatorInputProps extends Omit<ComponentProps<typeof Input>, 'value' | 'onChange'> {
   value: string
   onChange: (value: string) => void
+  /** currency labels pasted text may carry (the field's symbol and code) */
+  labels?: string[]
 }
 
 const KEYPAD: { label: string; op: string }[] = [
@@ -16,7 +20,8 @@ const KEYPAD: { label: string; op: string }[] = [
   { label: '=', op: '=' },
 ]
 
-export function CalculatorInput({ value, onChange, ...inputProps }: CalculatorInputProps) {
+export function CalculatorInput({ value, onChange, labels, ...inputProps }: CalculatorInputProps) {
+  const recipe = useNumberRecipe()
   const handleChange = (raw: string) => {
     if (raw.endsWith('=')) {
       const sanitized = sanitizeInput(raw.slice(0, -1))
@@ -33,7 +38,7 @@ export function CalculatorInput({ value, onChange, ...inputProps }: CalculatorIn
       return
     }
     const sanitized = sanitizeInput(value)
-    if (/[+\-*/]/.test(sanitized) && validateFormula(sanitized)) {
+    if (!PLAIN_LITERAL.test(sanitized) && /[+\-*/]/.test(sanitized) && validateFormula(sanitized)) {
       // a pending formula: evaluate instead of submitting the form
       e.preventDefault()
       onChange(evaluateFormula(sanitized + '='))
@@ -61,6 +66,7 @@ export function CalculatorInput({ value, onChange, ...inputProps }: CalculatorIn
         value={value}
         onChange={(e) => handleChange(e.target.value)}
         onKeyDown={handleKeyDown}
+        onPaste={(e: ClipboardEvent<HTMLInputElement>) => pasteAmount(e, recipe, { allowFormula: true, labels }, onChange)}
       />
       {/* always mounted: showing it on focus shifted the layout mid-tap, so the
           first tap on any control below landed on moved ground and was lost */}

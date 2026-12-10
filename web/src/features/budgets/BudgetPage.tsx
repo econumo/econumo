@@ -88,6 +88,7 @@ import { CoinLoader } from '@/components/CoinLoader'
 import { OfflineUnavailable } from '@/components/OfflineUnavailable'
 import { useUnavailableOffline } from '@/lib/offlineQuery'
 import { METRICS, trackEvent } from '@/lib/metrics'
+import { currencyLabels } from '@/lib/numberFormat/parseAmountInput'
 
 type CellTarget = Pick<BudgetElementDto, 'id' | 'name' | 'budgeted'>
 
@@ -210,7 +211,7 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
   const [updateBudgetOpen, setUpdateBudgetOpen] = useState(false)
   const [configureOpen, setConfigureOpen] = useState(false)
   const [limitTarget, setLimitTarget] = useState<
-    (CellTarget & { viaPlan?: boolean; setsPlan?: boolean; upcoming?: UpcomingQuery | null; debt?: { figures: ElementDebtDto; currencyId: Id } }) | null
+    (CellTarget & { currencyId?: Id | null; viaPlan?: boolean; setsPlan?: boolean; upcoming?: UpcomingQuery | null; debt?: { figures: ElementDebtDto; currencyId: Id } }) | null
   >(null)
   const [transactionsTarget, setTransactionsTarget] = useState<BudgetTransactionsTarget | null>(null)
   const [sheetTarget, setSheetTarget] = useState<SheetTarget | null>(null)
@@ -385,7 +386,12 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
     // categories are not needed: a budget can start empty and add them from its own menus
     const hasAccounts = accounts.length > 0
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center" data-testid="budget-empty">
+      <div className="relative flex h-full flex-col items-center justify-center gap-3 p-6 text-center" data-testid="budget-empty">
+        {isCompact ? (
+          <Button type="button" variant="ghost" size="icon" aria-label="back" className="absolute top-2.5 left-2.5" onClick={() => navigate(RouterPage.HOME)}>
+            <ChevronLeft className="size-5" />
+          </Button>
+        ) : null}
         <h1 className="text-xl font-semibold">{t('budgets.page.budget.empty.header')}</h1>
         <p className="text-sm text-muted-foreground">{t('budgets.page.budget.empty.no_budget')}</p>
         {hasAccounts ? (
@@ -977,6 +983,7 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
       <SetLimitDialog
         target={limitTarget ? { id: limitTarget.id, name: elementDisplayName(limitTarget.id, limitTarget.name, t), value: limitTarget.budgeted } : null}
         plan={limitTarget?.setsPlan}
+        labels={limitTarget ? currencyLabels(currencies.find((c) => c.id === (limitTarget.currencyId ?? budget.meta.currencyId))) : undefined}
         upcoming={limitTarget?.upcoming}
         note={limitTarget?.debt ? <DebtExtraNote row={limitTarget.debt.figures} currency={currencies.find((c) => c.id === limitTarget.debt?.currencyId)} /> : undefined}
         onClose={() => setLimitTarget(null)}
@@ -1007,6 +1014,7 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
             const debt = sheetDebtOf(sheetTarget)
             setLimitTarget({
               ...sheetCellTarget(sheetTarget),
+              currencyId: sheetCell(sheetTarget, budget.meta.currencyId).currencyId,
               viaPlan: sheetTarget.kind === 'plan',
               setsPlan: sheetSetsPlan(sheetTarget),
               upcoming: upcomingQueryOf(sheetTarget),

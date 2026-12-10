@@ -10,15 +10,13 @@ import { useTranslation } from 'react-i18next'
 import type { GroupBy } from '@/api/dto/report'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { addMonths } from '@/features/budgets/planMath'
-import { calendarMonth, lastReportingMonth } from './reportPeriod'
+import { calendarMonth } from './reportPeriod'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import type { Step } from './reportMath'
 import { periodFrom } from './reportPeriod'
-import { useReportBudgets } from './queries'
 import { MAX_REPORT_LABELS, useReportTabs } from './reportTabs'
 import type { ReportParams, ReportTab } from './reportTabs'
 
-const MINE = 'mine'
 const PERIODS: ReportParams['period'][] = ['thisYear', 'last12', 'last3y', 'all', 'custom']
 const STEPS: Step[] = ['month', 'quarter', 'year']
 const GROUP_BYS: GroupBy[] = ['category', 'payee', 'tag']
@@ -58,41 +56,6 @@ export function Segmented<T extends string>({ label, value, options, onChange }:
         </button>
       ))}
     </div>
-  )
-}
-
-/** The scope as a quiet control, as Net worth shows it at the top right. */
-export function ScopePicker({ tab, onChange }: { tab: ReportTab; onChange?: () => void }) {
-  const { t } = useTranslation()
-  const { data: budgets } = useReportBudgets()
-  const p = tab.params
-  if ((budgets ?? []).length === 0) return null
-  const known = p.budgetId === null || !budgets || budgets.some((b) => b.id === p.budgetId)
-  return (
-    <Select
-      value={known && p.budgetId ? p.budgetId : MINE}
-      onValueChange={(v) => {
-        const budgetId = v === MINE ? null : v
-        onChange?.()
-        // a selected row belongs to the scope it was picked in;
-        // a custom range may fall outside the new scope's months (an ended budget)
-        useReportTabs.getState().setParams(tab.id, { budgetId, selectedId: null, ...(p.period === 'custom' && { period: 'thisYear', from: undefined, to: undefined }) })
-        trackEvent(METRICS.REPORTS_CHANGE_SCOPE, { scope: budgetId ? 'budget' : 'mine' })
-      }}
-    >
-      <SelectTrigger
-        aria-label={t('reports.list.scope')}
-        className="h-7 w-auto max-w-56 gap-1 border-0 bg-transparent px-1.5 text-sm text-muted-foreground shadow-none hover:text-foreground dark:bg-transparent"
-      >
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent align="end">
-        <SelectItem value={MINE}>{t('reports.list.scope_mine')}</SelectItem>
-        {(budgets ?? []).map((b) => (
-          <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
   )
 }
 
@@ -151,21 +114,18 @@ export function StepPicker({ tab, value = tab.params.step }: {
   )
 }
 
-export function ReportFilters({ tab, showSide = false, showGroupBy = false, showPeriod = true, calendar = false, children }: {
+export function ReportFilters({ tab, showSide = false, showGroupBy = false, showPeriod = true, children }: {
   tab: ReportTab
   showSide?: boolean
-  /** a Custom range in calendar months (balances), not the budget's own months */
-  calendar?: boolean
   /** controls of the report's own, last in the row */
   children?: ReactNode
   showGroupBy?: boolean
   showPeriod?: boolean
 }) {
   const { t } = useTranslation()
-  const { data: budgets } = useReportBudgets()
   const setParams = (patch: Partial<ReportParams>) => useReportTabs.getState().setParams(tab.id, patch)
   const p = tab.params
-  const thisMonth = calendar ? calendarMonth(new Date()) : lastReportingMonth(new Date(), budgets?.find((b) => b.id === p.budgetId))
+  const thisMonth = calendarMonth(new Date())
   const customTo = p.to && p.to < thisMonth ? p.to : thisMonth
   // the report API refuses a range longer than 240 months
   const earliestFrom = addMonths(customTo, -(REPORT_MONTHS_MAX - 1))
@@ -209,7 +169,7 @@ export function ReportFilters({ tab, showSide = false, showGroupBy = false, show
             </SelectContent>
           </Select>
         ) : null}
-        {showGroupBy && p.budgetId === null ? (
+        {showGroupBy ? (
           <Select
             value={p.groupBy}
             onValueChange={(v) => {

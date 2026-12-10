@@ -74,13 +74,14 @@ var ClockTime = time.Now().UTC().Truncate(time.Second)
 // Harness bundles the running production handler over one engine plus the
 // collaborators a scenario needs to craft authenticated requests.
 type Harness struct {
-	srv    *httptest.Server
-	client *http.Client
-	engine string
-	clock  fixedClock
-	db     *dbtest.DB
-	mail   *recordingMailer
-	minted map[string]string // userID -> raw session token minted by Token()
+	srv           *httptest.Server
+	client        *http.Client
+	engine        string
+	clock         fixedClock
+	db            *dbtest.DB
+	mail          *recordingMailer
+	minted        map[string]string // userID -> raw session token minted by Token()
+	pendingShares bool
 	// activity is the server's recorder, kept only WithActivity.
 	activity *appauthserver.ActivityRecorder
 
@@ -149,7 +150,7 @@ func NewHarness(t *testing.T, db *dbtest.DB, opts ...HarnessOption) *Harness {
 		RateLimitIngest:          60,
 		RateLimitClaimSetupToken: 5,
 		RateLimitSync:            10,
-		// SimpleFIN is off by default; the catalogue covers it.
+		ImportBridges:            []model.ImportBridge{{ID: "example", Name: "Example", Origin: model.BridgeOrigin{Scheme: "https", Host: "bridge.example", Port: 443}}},
 		// Production matcher defaults so the seeded queued tap adopts Txn1 by
 		// the same rules a real instance applies.
 		ImportMatchDays:       3,
@@ -179,7 +180,7 @@ func NewHarness(t *testing.T, db *dbtest.DB, opts ...HarnessOption) *Harness {
 		Clock:           clk,
 		Avatars:         appuser.FixedAvatarPicker(appuser.DefaultAvatar),
 		Mailer:          rec,
-		ImportProviders: map[string]appimports.Provider{model.ImportProviderSimpleFIN: stubProvider{}},
+		ImportProviders: map[string]appimports.Provider{model.ImportProviderSimpleFIN: stubProvider{}, "bridge:example": stubProvider{}},
 		// Every discovery/token/JWKS/userinfo call for the fixed issuer above is
 		// rewritten onto the fake's real loopback address.
 		OAuthHTTPClient: &http.Client{Transport: fakeIDP.Transport(), Timeout: 10 * time.Second},
@@ -192,6 +193,13 @@ func NewHarness(t *testing.T, db *dbtest.DB, opts ...HarnessOption) *Harness {
 		bot := ParityBot
 		seams.Telegram = telegram.NewFake(bot)
 		seams.TelegramBot = &bot
+	}
+	if hc.noPull {
+		cfg.SimpleFINDisabled = true
+		cfg.ImportBridges = nil
+	}
+	if hc.pendingShares {
+		SeedPendingShares(t, db)
 	}
 	if hc.webPush {
 		key, err := config.ParseWebPushKey(ParityVAPIDKey)
@@ -223,7 +231,7 @@ func NewHarness(t *testing.T, db *dbtest.DB, opts ...HarnessOption) *Harness {
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 
 	return &Harness{srv: srv, client: client, engine: db.Engine, clock: clk, db: db, mail: rec, minted: map[string]string{},
-		activity: recorder}
+		pendingShares: hc.pendingShares, activity: recorder}
 }
 
 // ParityBot is the bot a WithTelegram harness reports as known.
@@ -234,8 +242,8 @@ var ParityBot = telegram.Bot{ID: 4242, Username: "econumo_parity_bot"}
 const ParityVAPIDKey = "-Q_7RehgXVaHR-WozSYI6QeALGdTDSqIBFqodhHUuug"
 
 type harnessConfig struct {
-	telegram, appsUserInstallOff, appsOff, activity, oauthServerOff, webPush bool
-	appCeiling                                                               int
+	telegram, appsUserInstallOff, appsOff, activity, oauthServerOff, webPush, pendingShares, noPull bool
+	appCeiling                                                                                      int
 }
 
 // HarnessOption adjusts what NewHarness builds for one scenario.
@@ -279,6 +287,50 @@ func WithAppsOff() HarnessOption { return func(c *harnessConfig) { c.appsOff = t
 // WithWebPush offers web push with a fake push client and ParityVAPIDKey, and
 // seeds the owner's second session and full-scope PAT (Auth "owner2", "pat").
 func WithWebPush() HarnessOption { return func(c *harnessConfig) { c.webPush = true } }
+
+// WithPendingShares seeds two more users on SharedAccount and the owner's
+// mcp-scoped OAuth token (Auth "share_guest", "share_pending", "mcp").
+func WithPendingShares() HarnessOption { return func(c *harnessConfig) { c.pendingShares = true } }
+
+// WithoutPullProviders switches SimpleFIN and every bridge off.
+func WithoutPullProviders() HarnessOption { return func(c *harnessConfig) { c.noPull = true } }
+
+// Seeded only by a WithPendingShares harness (SeedPendingShares).
+const (
+	ShareGuestID          = "0d000000-0000-0000-0000-000000000001"
+	ShareGuestEmail       = "share-guest@example.test"
+	ShareGuestToken       = "eco_ses_share-guest-seed-token-00000000000000000000"
+	ShareGuestSessionID   = "77777777-7777-7777-7777-777777777771"
+	SharePendingID        = "0d000000-0000-0000-0000-000000000002"
+	SharePendingEmail     = "share-pending@example.test"
+	SharePendingToken     = "eco_ses_share-pending-seed-token-000000000000000000"
+	SharePendingSessionID = "77777777-7777-7777-7777-777777777772"
+	McpToken              = "eco_oat_owner-mcp-token-000000000000000000000000000"
+	McpTokenID            = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaab"
+)
+
+// SeedPendingShares adds, after Seed, a user with an accepted guest-role grant
+// on SharedAccount, a user with an unaccepted grant on it, and an mcp-scoped
+// OAuth token of the owner. The two users get no default options:
+// DefaultOptions derives option ids from the first 8 characters of the user
+// id, which these two share.
+func SeedPendingShares(t testing.TB, db *dbtest.DB) {
+	t.Helper()
+	f := fixture.New(t, db).WithCrypto("")
+	exp := ClockTime.Add(appuser.SessionTTL)
+	for _, u := range []struct{ id, email, token, session string }{
+		{ShareGuestID, ShareGuestEmail, ShareGuestToken, ShareGuestSessionID},
+		{SharePendingID, SharePendingEmail, SharePendingToken, SharePendingSessionID},
+	} {
+		f.User(fixture.User{ID: u.id, Email: u.email, Name: "User " + u.id[:4], Password: SeedPassword})
+		f.AccessToken(fixture.AccessToken{ID: u.session, UserID: u.id, Kind: model.TokenKindSession,
+			TokenHash: appuser.HashAccessToken(u.token), UserAgent: "apiparity", ExpiresAt: &exp})
+	}
+	f.AccountAccess(SharedAccount, ShareGuestID, int(model.RoleGuest))
+	f.AccountAccessPending(SharedAccount, SharePendingID, int(model.RoleUser))
+	f.AccessToken(fixture.AccessToken{ID: McpTokenID, UserID: OwnerID, Kind: model.TokenKindOAuth,
+		TokenHash: appuser.HashAccessToken(McpToken), Name: "Claude", Scope: string(model.TokenScopeMCP), ExpiresAt: &exp})
+}
 
 // Engine reports which engine ("sqlite" | "postgresql") this harness runs over.
 func (h *Harness) Engine() string { return h.engine }
@@ -426,6 +478,11 @@ func (h *Harness) Replay(t *testing.T, calls []Call) ([]int, [][]byte) {
 			tok = OwnerToken2
 		case "pat":
 			tok = OwnerPAT
+		case "share_guest", "share_pending", "mcp":
+			if !h.pendingShares {
+				t.Fatalf("[%s] auth %q needs a WithPendingShares harness", c.Label, c.Auth)
+			}
+			tok = map[string]string{"share_guest": ShareGuestToken, "share_pending": SharePendingToken, "mcp": McpToken}[c.Auth]
 		case "":
 			tok = ""
 		default:

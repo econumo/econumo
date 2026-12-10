@@ -1,6 +1,7 @@
 import { http, HttpResponse } from 'msw'
 import type { ConnectionDto } from '@/api/dto/connection'
 import type { ElementDebtDto } from '@/api/dto/budget'
+import { recipeJson, type NumberRecipe } from '@/lib/numberFormat/recipe'
 
 export const fixtureUser = {
   id: 'u1',
@@ -341,6 +342,27 @@ export const fixtureConnections: ConnectionDto[] = [
 
 const envelope = (data: unknown) => HttpResponse.json({ success: true, message: '', data })
 
+export const fixtureDeRecipe: NumberRecipe = { locale: 'de-DE', decimal: ',', group: '.', groupSizes: [3], minGrouping: 1, symbol: 'after', space: true }
+
+/** the fixture user with a stored number format */
+export function userWithRecipe(recipe: NumberRecipe, user = fixtureUser) {
+  return { ...user, options: [...user.options.filter((o) => o.name !== 'number_format'), { name: 'number_format', value: recipeJson(recipe) }] }
+}
+
+/** a paste event's clipboard, one text per MIME type */
+export function clipboardData(byType: Record<string, string> = {}) {
+  const data: Record<string, string> = { ...byType }
+  return {
+    get types() {
+      return Object.keys(data)
+    },
+    getData: (type: string) => data[type] ?? '',
+    setData: vi.fn((type: string, value: string) => {
+      data[type] = value
+    }),
+  }
+}
+
 export function coreHandlers(overrides: Partial<Record<string, unknown>> = {}) {
   const data = {
     accounts: fixtureAccounts,
@@ -364,6 +386,8 @@ export function coreHandlers(overrides: Partial<Record<string, unknown>> = {}) {
     importRules: [] as unknown[],
     importSuggestions: [] as unknown[],
     importCredentialKey: null as unknown,
+    importBridges: [] as unknown[],
+    importPending: [] as unknown[],
     personalTokens: [] as unknown[],
     debts: [] as unknown[],
     notifications: [] as unknown[],
@@ -411,10 +435,18 @@ export function coreHandlers(overrides: Partial<Record<string, unknown>> = {}) {
     http.get('*/api/v1/currency/get-currency-list', () => envelope({ items: data.currencies })),
     http.get('*/api/v1/currency/get-currency-rate-list', () => envelope({ items: data.rates })),
     http.get('*/api/v1/user/get-user-data', () => envelope({ user: data.user })),
+    // the number format capture of every signed-in layout: stored and answered, never kept over
+    http.post('*/api/v1/user/update-number-format', async ({ request }) => {
+      const { recipe } = (await request.json()) as { recipe: NumberRecipe }
+      const user = data.user as { options: { name: string; value: string | null }[] }
+      return envelope({ user: { ...user, options: [...user.options.filter((o) => o.name !== 'number_format'), { name: 'number_format', value: recipeJson(recipe) }] } })
+    }),
     http.get('*/api/v1/user/get-billing-access', () => envelope(data.billingAccess)),
     http.get('*/api/v1/budget/get-budget-list', () => envelope({ items: data.budgets })),
     http.get('*/api/v1/recurring/get-recurring-transaction-list', () => envelope({ items: data.recurring })),
     http.get('*/api/v1/import/get-source-list', () => envelope({ items: data.importSources })),
+    http.get('*/api/v1/import/get-bridge-list', () => envelope({ items: data.importBridges })),
+    http.get('*/api/v1/import/get-pending-transaction-list', () => envelope({ items: data.importPending })),
     http.get('*/api/v1/import/get-queued-event-list', () => envelope(data.importQueue)),
     http.get('*/api/v1/import/get-run-list', () => envelope({ items: data.importRuns })),
     http.get('*/api/v1/import/get-rule-list', () => envelope({ items: data.importRules })),

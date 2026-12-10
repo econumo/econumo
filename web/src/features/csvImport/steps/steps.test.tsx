@@ -5,7 +5,8 @@ import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import i18n from '@/app/i18n'
 import { server } from '@/test/msw'
-import { coreHandlers, fixtureEur, fixtureUsd } from '@/test/fixtures'
+import { coreHandlers, fixtureDeRecipe, fixtureEur, fixtureUsd } from '@/test/fixtures'
+import { setStoredRecipe } from '@/test/moneyFormat'
 import { ImportWizard } from '../ImportWizard'
 import { profileColumns } from '../columns'
 import { applyAiGuess, initialAnswers, redetectFormats } from '../guess'
@@ -486,11 +487,13 @@ it('rows whose amount cannot be read are a quiet note, not a warning', () => {
   expect(screen.getByText('1 row has no readable amount and will be skipped')).toHaveClass('text-muted-foreground')
 })
 
-it('the sign examples read the file in its own decimal notation and show it in the UI language', async () => {
+it('the sign examples read the file in its own decimal notation and show it in the number format', async () => {
   await i18n.changeLanguage('de')
+  setStoredRecipe(queryClient, fixtureDeRecipe)
   try {
     render(<StepHarness text={'Datum;Betrag\n03.11.2026;-12,50\n05.11.2026;2.500,00\n'} Step={AmountStep} roles={{ amount: 'Betrag' }} onSet={vi.fn()} />)
-    expect(screen.getByRole('radio', { name: /−12,50 .*2\.500,00/ })).toBeInTheDocument()
+    const sign = screen.getByRole('radiogroup', { name: 'Wie schreibt Ihre Datei Ausgaben?' })
+    expect(within(sign).getByRole('radio', { name: /−12,50 .*2\.500,00/ })).toBeInTheDocument()
   } finally {
     await i18n.changeLanguage('en')
   }
@@ -506,7 +509,7 @@ it('each sign example carries the currency of its own row', async () => {
   )
   await user.click(await screen.findByRole('button', { name: /^Amount/ }))
   const withMinus = await screen.findByRole('radio', { name: /With a minus/ })
-  expect(withMinus).toHaveAccessibleName(expect.stringContaining(`−4.50 ${fixtureUsd.symbol} is spending, 100.00 ${fixtureEur.symbol} is income`))
+  expect(withMinus).toHaveAccessibleName(expect.stringContaining(`−${fixtureUsd.symbol}4.50 is spending, ${fixtureEur.symbol}100.00 is income`))
 })
 
 it('the description step lists no names from the file', () => {
@@ -560,15 +563,15 @@ it('what does not fit follows the likely parts, unless it is the chosen answer, 
   const file = parseCsvText(text)
   const profiles = profileColumns(file)
   const onSelect = vi.fn()
-  const { rerender } = render(<ColumnChoices profiles={profiles} label="Which?" selected={3} onSelect={onSelect} candidates={[3]} {...notes} />)
+  const { rerender } = render(withQueries(<ColumnChoices profiles={profiles} label="Which?" selected={3} onSelect={onSelect} candidates={[3]} {...notes} />))
   expect(screen.getAllByRole('radio').map((r) => r.textContent)).toEqual([
     'Coffee · Salaryfrom “Memo”',
     'Jan 2, 2026 · Jan 3, 2026from “Date”',
-    '-5.00 · 7.00from “Amount”',
+    '−5.00 · 7.00from “Amount”',
     expect.stringMatching(/from “Ref”$/),
   ])
   expect(screen.getByRole('radio', { name: 'Coffee · Salary from “Memo”' })).toBeChecked()
-  rerender(<ColumnChoices key="fresh" profiles={profiles} label="Which?" selected={2} onSelect={onSelect} candidates={[3]} {...notes} />)
+  rerender(withQueries(<ColumnChoices key="fresh" profiles={profiles} label="Which?" selected={2} onSelect={onSelect} candidates={[3]} {...notes} />))
   expect(screen.getAllByRole('radio')[0]).toHaveAccessibleName(/from “Ref”/)
   expect(screen.getByRole('radio', { name: /from “Ref”/ })).toBeChecked()
   expect(screen.queryByRole('button', { name: 'Show all' })).not.toBeInTheDocument()
@@ -576,7 +579,7 @@ it('what does not fit follows the likely parts, unless it is the chosen answer, 
 
 it('with nothing that fits, every part of the file is listed straight away', () => {
   const file = parseCsvText('Date,Amount\n2026-01-02,-5\n')
-  render(<ColumnChoices profiles={profileColumns(file)} label="Which?" selected={null} onSelect={vi.fn()} candidates={[]} {...notes} />)
+  render(withQueries(<ColumnChoices profiles={profileColumns(file)} label="Which?" selected={null} onSelect={vi.fn()} candidates={[]} {...notes} />))
   expect(screen.getByText('Nothing fits.')).toBeInTheDocument()
   expect(screen.getAllByRole('radio')).toHaveLength(2)
   expect(screen.queryByRole('button', { name: 'Show all' })).not.toBeInTheDocument()
@@ -584,7 +587,7 @@ it('with nothing that fits, every part of the file is listed straight away', () 
 
 it('a file without a header row shows its values with no names beside them', () => {
   const file = parseCsvText('2026-01-01,-1,Tea\n2026-01-02,-5,Coffee\n2026-01-03,7,Salary\n')
-  render(<ColumnChoices profiles={profileColumns(file)} label="Which?" selected={2} onSelect={vi.fn()} candidates={[2]} {...notes} />)
+  render(withQueries(<ColumnChoices profiles={profileColumns(file)} label="Which?" selected={2} onSelect={vi.fn()} candidates={[2]} {...notes} />))
   expect(screen.getByRole('radio', { name: 'Tea · Coffee · Salary' })).toBeChecked()
   expect(screen.queryByText(/from “/)).not.toBeInTheDocument()
 })

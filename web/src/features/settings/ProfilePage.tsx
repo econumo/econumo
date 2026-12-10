@@ -31,6 +31,8 @@ import { hasDesktopProfiles } from '@/lib/desktopKey'
 import { SignOutDialog } from './SignOutDialog'
 import { SetPasswordDialog } from './SetPasswordDialog'
 import { RemovePasswordDialog } from './RemovePasswordDialog'
+import { NumberFormatDialog } from './NumberFormatDialog'
+import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
 
 
 export function ProfilePage() {
@@ -48,11 +50,14 @@ export function ProfilePage() {
   const analyticsOn = userOption(user, UserOptions.ANALYTICS) !== '0'
   const updateAi = useUpdateAi()
   const updateAiSuggestions = useUpdateAiSuggestions()
+  const money = useMoneyFormat()
+  const defaultCurrency = currencies?.find((c) => c.id === currentCurrencyId) ?? null
 
   const [name, setName] = useState('')
   const [nameError, setNameError] = useState<string | null>(null)
   const [logoutOpen, setLogoutOpen] = useState(false)
   const [languageOpen, setLanguageOpen] = useState(false)
+  const [numberFormatOpen, setNumberFormatOpen] = useState(false)
   const [themeOpen, setThemeOpen] = useState(false)
   const [analyticsOpen, setAnalyticsOpen] = useState(false)
   const [aiOpen, setAiOpen] = useState(false)
@@ -70,11 +75,14 @@ export function ProfilePage() {
   const setPasswordRow = useRef<HTMLButtonElement>(null)
   const passwordRemoved = useRef(false)
 
+  // Seeded from the saved name, not the user object: a write of another field (the number format
+  // capture, say) must not reset what is being typed.
+  const savedName = user?.name
   useEffect(() => {
-    if (user) {
-      setName(user.name)
+    if (savedName !== undefined) {
+      setName(savedName)
     }
-  }, [user])
+  }, [user?.id, savedName])
 
   useEffect(() => () => {
     if (savedTimer.current !== null) {
@@ -193,6 +201,18 @@ export function ProfilePage() {
         {t('settings.language.menu_item')}
         <span className="flex items-center gap-2 text-xs text-muted-foreground">
           {getLocaleOptions().find((o) => o.value === i18n.language)?.label ?? ''}
+          <ChevronRight className="size-4" />
+        </span>
+      </button>
+      <button
+        type="button"
+        className="mt-2 flex w-full max-w-md items-center justify-between gap-2 rounded-lg bg-econumo-card px-4 py-3.5 text-sm hover:bg-econumo-hover disabled:opacity-50"
+        disabled={!online}
+        onClick={() => setNumberFormatOpen(true)}
+      >
+        {t('user.page.settings.profile.number_format.label')}
+        <span className="flex items-center gap-2 text-xs text-muted-foreground">
+          {money.exact('1234.56', defaultCurrency, { decimals: defaultCurrency?.fractionDigits ?? 2 })}
           <ChevronRight className="size-4" />
         </span>
       </button>
@@ -364,6 +384,7 @@ export function ProfilePage() {
 
 
       <LanguageDialog open={languageOpen} onClose={() => setLanguageOpen(false)} />
+      <NumberFormatDialog open={numberFormatOpen} onClose={() => setNumberFormatOpen(false)} currency={defaultCurrency} />
       <ThemeDialog open={themeOpen} onClose={() => setThemeOpen(false)} />
 
       <AnalyticsDialog

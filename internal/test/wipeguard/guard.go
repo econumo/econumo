@@ -38,6 +38,7 @@ var handledLooseIDs = map[string]string{
 	"import_account_links.external_account_id":         "provider id, not an Econumo id",
 	"import_transaction_links.external_transaction_id": "provider id, not an Econumo id",
 	"import_transaction_links.external_account_id":     "provider id, not an Econumo id",
+	"import_pending_transactions.external_id":          "provider id, not an Econumo id",
 	"notification_cursors.sender_instance_id":          "the bot's provider id, not an Econumo id; the row holds no user data",
 	"notification_destinations.sender_instance_id":     "the bot's provider id; the row cascades with its user",
 	"notification_verifications.sender_instance_id":    "the bot's provider id; the row cascades with its user",

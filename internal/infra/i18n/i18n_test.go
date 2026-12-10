@@ -39,3 +39,17 @@ func TestLookupSignalsMiss(t *testing.T) {
 		t.Fatal("missing key must report ok=false")
 	}
 }
+
+// An inserted value is never scanned again, so the result does not depend on
+// the map's iteration order.
+func TestLookupInterpolatesInOnePass(t *testing.T) {
+	once.Do(load)
+	catalogs["en"]["test.swap"] = "{a} {b} {c} {{a}}"
+	t.Cleanup(func() { delete(catalogs["en"], "test.swap") })
+	for range 20 {
+		got, _ := Lookup("en", "test.swap", map[string]any{"a": "{b}", "b": "{a}"})
+		if got != "{b} {a} {c} {{b}}" {
+			t.Fatalf("Lookup = %q", got)
+		}
+	}
+}

@@ -1,3 +1,5 @@
+export const PLAIN_LITERAL = /^-?\d+(\.\d+)?$/
+
 export function sanitizeInput(value: string | number): string {
   let s = value.toString()
   s = s.replace(/[^0-9+\-*/=.,]/g, '')
@@ -118,6 +120,10 @@ export function evaluateFormula(value: string | number): string {
     return s
   }
   const body = s.replace('=', '')
+  // through a float a long or tiny literal would lose digits or turn into "1e-8"
+  if (PLAIN_LITERAL.test(body)) {
+    return body
+  }
   const result = evaluate(body)
   if (result === null) {
     return body

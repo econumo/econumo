@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/moneyfmt"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
@@ -14,6 +15,8 @@ type UserFacts interface {
 	// Location is the stored timezone, UTC when none is stored.
 	Location(ctx context.Context, userID vo.Id) (*time.Location, error)
 	Language(ctx context.Context, userID vo.Id) (string, error)
+	// NumberFormat is the stored recipe; ok is false when none is stored.
+	NumberFormat(ctx context.Context, userID vo.Id) (r moneyfmt.Recipe, ok bool, err error)
 	LockRow(ctx context.Context, userID vo.Id) error
 	Generation(ctx context.Context, userID vo.Id) (int64, error)
 	IsActive(ctx context.Context, userID vo.Id) (bool, error)
@@ -30,8 +33,12 @@ type AccountFacts interface {
 	WatchedAccounts(ctx context.Context, userID vo.Id) ([]WatchedAccount, error)
 	OpeningBalance(ctx context.Context, accountID vo.Id, before time.Time) (vo.DecimalNumber, error)
 	AccountName(ctx context.Context, viewerID, accountID vo.Id) (name string, visible bool, err error)
-	// Currency is the account currency's code and decimal places.
-	Currency(ctx context.Context, accountID vo.Id) (code string, fractionDigits int, err error)
+	Currency(ctx context.Context, accountID vo.Id) (CurrencyInfo, error)
+}
+
+type CurrencyInfo struct {
+	Code, Symbol   string
+	FractionDigits int
 }
 
 type WatchedAccount struct {

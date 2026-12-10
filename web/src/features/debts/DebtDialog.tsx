@@ -24,6 +24,8 @@ import { DateField, PaymentField, StartDateField } from './debtFields'
 import type { FieldErrors } from './debtFields'
 import { suggestedPayment } from './suggestedPayment'
 import { amountEcho, buildCreatePayload, isNoFixed, paymentError, returnByErrors, useDebtCreateForm } from './useDebtForm'
+import { useNumberRecipe } from '@/features/numberFormat/useNumberFormat'
+import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
 
 // the fields a server refusal can name; anything else lands in the form's alert
 const SERVER_FIELDS = ['elementId', 'startDate', 'payment', 'schedule', 'amountBorrowed', 'lastPaymentDate']
@@ -36,6 +38,8 @@ const SERVER_FIELDS = ['elementId', 'startDate', 'payment', 'schedule', 'amountB
     day borrowed and the return-by day, and creates the debt set up. */
 function DebtCreateForm({ params, onDone }: { params: OpenDebtParams; onDone: () => void }) {
   const { t } = useTranslation()
+  const recipe = useNumberRecipe()
+  const money = useMoneyFormat()
   const online = useOnline()
   const { data: categories = [] } = useCategories()
   const { data: currencies } = useCurrencies()
@@ -95,7 +99,7 @@ function DebtCreateForm({ params, onDone }: { params: OpenDebtParams; onDone: ()
 
   const returnBy = isNoFixed(form.schedule)
   const validate = (): boolean => {
-    const next: FieldErrors = returnBy ? returnByErrors(form, t) : { payment: paymentError(form.payment, form.schedule, t) }
+    const next: FieldErrors = returnBy ? returnByErrors(form, t, recipe) : { payment: paymentError(form.payment, form.schedule, t, recipe) }
     const found = Object.fromEntries(Object.entries(next).filter(([, v]) => v))
     setErrors(found)
     return Object.keys(found).length === 0
@@ -108,7 +112,7 @@ function DebtCreateForm({ params, onDone }: { params: OpenDebtParams; onDone: ()
     }
     let saved: DebtDto
     try {
-      saved = await createDebt.mutateAsync(buildCreatePayload(form, params))
+      saved = await createDebt.mutateAsync(buildCreatePayload(form, params, recipe))
     } catch (err) {
       const named: FieldErrors = {}
       for (const field of SERVER_FIELDS) {
@@ -171,9 +175,10 @@ function DebtCreateForm({ params, onDone }: { params: OpenDebtParams; onDone: ()
             label={t('debts.form.amount.label')}
             value={form.amountBorrowed}
             symbol={currency?.symbol ?? ''}
+            code={currency?.code}
             schedule={form.schedule}
             error={errors.amountBorrowed ?? errors.schedule}
-            echo={amountEcho(form.amountBorrowed, currency)}
+            echo={amountEcho(form.amountBorrowed, currency, money)}
             onChange={(amountBorrowed) => {
               clearError('amountBorrowed')
               patch({ amountBorrowed })
@@ -188,9 +193,10 @@ function DebtCreateForm({ params, onDone }: { params: OpenDebtParams; onDone: ()
             id="debt-payment"
             value={form.payment}
             symbol={currency?.symbol ?? ''}
+            code={currency?.code}
             schedule={form.schedule}
             error={errors.payment ?? errors.schedule}
-            echo={amountEcho(form.payment, currency)}
+            echo={amountEcho(form.payment, currency, money)}
             onChange={(payment) => {
               clearError('payment')
               typed.current = true

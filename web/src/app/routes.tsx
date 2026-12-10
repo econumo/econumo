@@ -1,4 +1,4 @@
-import { createBrowserRouter } from 'react-router'
+import { createBrowserRouter, type RouteObject } from 'react-router'
 import { RootLayout } from './layouts/RootLayout'
 import { RequireAuth } from './RequireAuth'
 import { LoginLayout } from './layouts/LoginLayout'
@@ -34,10 +34,9 @@ import { RecurringSettingsPage } from '@/features/recurring/RecurringSettingsPag
 import { ImportsDataPage } from '@/features/imports/ImportsDataPage'
 import { AppleWalletHistoryPage } from '@/features/imports/AppleWalletHistoryPage'
 import { AppleWalletPage } from '@/features/imports/AppleWalletPage'
-import { SimpleFINHistoryPage } from '@/features/imports/SimpleFINHistoryPage'
-import { SimpleFINPage } from '@/features/imports/SimpleFINPage'
+import { SimpleFINRoute } from '@/features/imports/PullProviderRoute'
+import { BridgeRoute } from '@/features/imports/PullProviderRoute'
 import { InboxPage } from '@/features/inbox/InboxPage'
-import { ImportRunPage } from '@/features/imports/ImportRunPage'
 import { ImportRulesPage } from '@/features/imports/ImportRulesPage'
 import { OnboardingPage } from '@/features/onboarding/OnboardingPage'
 import { BudgetPage } from '@/features/budgets/BudgetPage'
@@ -50,7 +49,11 @@ import { AppActivityPage } from '@/features/apps/activity/AppActivityPage'
 import { isSimpleFINImportEnabled } from '@/lib/config'
 
 export function createRouter() {
-  return createBrowserRouter([
+  return createBrowserRouter(appRoutes())
+}
+
+export function appRoutes(): RouteObject[] {
+  return [
     {
       element: <RootLayout />,
       children: [
@@ -112,11 +115,14 @@ export function createRouter() {
                 { path: '/settings/import-rules', element: <ImportRulesPage /> },
                 ...(isSimpleFINImportEnabled()
                   ? [
-                      { path: '/settings/simplefin', element: <SimpleFINPage /> },
-                      { path: '/settings/simplefin/history', element: <SimpleFINHistoryPage /> },
-                      { path: '/settings/simplefin/history/:id', element: <ImportRunPage /> },
+                      { path: '/settings/simplefin', element: <SimpleFINRoute screen="page" /> },
+                      { path: '/settings/simplefin/history', element: <SimpleFINRoute screen="history" /> },
+                      { path: '/settings/simplefin/history/:id', element: <SimpleFINRoute screen="run" /> },
                     ]
                   : []),
+                { path: '/settings/bridges/:bridge', element: <BridgeRoute screen="page" /> },
+                { path: '/settings/bridges/:bridge/history', element: <BridgeRoute screen="history" /> },
+                { path: '/settings/bridges/:bridge/history/:id', element: <BridgeRoute screen="run" /> },
               ],
             },
           ],
@@ -124,5 +130,5 @@ export function createRouter() {
         { path: '*', element: <NotFoundPage /> },
       ],
     },
-  ])
+  ]
 }

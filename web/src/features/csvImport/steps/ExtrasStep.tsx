@@ -1,5 +1,6 @@
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useNumberRecipe } from '@/features/numberFormat/useNumberFormat'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from '@/components/ui/native-select'
 import { firstDistinct, hasGuess, unusedColumns, type StepBodyProps } from '../wizard'
@@ -20,6 +21,7 @@ const SEPARATOR_NAMES: Record<string, string> = {
 
 export function ExtrasStep({ state, setAnswers, choosing, change, closeChoices, keepChoices }: StepBodyProps) {
   const { t, i18n } = useTranslation()
+  const recipe = useNumberRecipe()
   const customId = useId()
   const { extras } = state.answers
   const [custom, setCustom] = useState(() => (SEPARATORS.includes(extras.labelsSeparator) ? '' : extras.labelsSeparator))
@@ -49,7 +51,7 @@ export function ExtrasStep({ state, setAnswers, choosing, change, closeChoices, 
   const guessed = hasGuess('extras', state)
   const open = choosing || !guessed
   const option = (p: (typeof offered)[number]) => {
-    const values = displaySamples(p, i18n.language)
+    const values = displaySamples(p, i18n.language, recipe)
     const shown = values.length > 0 ? values.join(' · ') : t('transactions.import_wizard.column_empty')
     const from = fromName(p, state.profiles, t)
     return from ? `${shown} — ${from}` : shown

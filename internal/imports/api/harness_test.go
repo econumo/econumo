@@ -243,13 +243,13 @@ func newHarness(t *testing.T) *harness {
 	txns := &fakeTxns{db: db}
 	entities := &fakeEntities{}
 	svc := appimports.NewService(importsrepo.NewRepo(db.Engine, db.TX), fakeAccounts{}, fakeConverter{}, txns, txns, entities, nil, db.TX, clock{now}, appimports.DefaultMatcherConfig())
-	svc.RegisterParser(model.ImportProviderAppleWallet, applewallet.Parser{})
-	svc.RegisterParser(model.ImportProviderSimpleFIN, simplefin.Parser{})
+	svc.EnableProvider(model.ImportProviderAppleWallet, "Apple Wallet", applewallet.Parser{})
+	svc.EnableProvider(model.ImportProviderSimpleFIN, model.ImportProviderSimpleFINName, simplefin.Parser{})
 	provider := &stubProvider{}
 	svc.RegisterProvider(model.ImportProviderSimpleFIN, provider)
 
 	mux := http.NewServeMux()
-	handlerimports.RegisterAPI(handlerimports.NewHandlers(svc), authstub.Authenticator{}, handlerimports.Providers{SimpleFIN: true, AppleWallet: true})(mux)
+	handlerimports.RegisterAPI(handlerimports.NewHandlers(svc), authstub.Authenticator{}, handlerimports.Providers{Pull: true, AppleWallet: true})(mux)
 	srv := httptest.NewServer(middleware.Chain(middleware.RequestID, middleware.AccessLog)(mux))
 	t.Cleanup(srv.Close)
 	return &harness{srv: srv, txns: txns, entities: entities, f: f, provider: provider}

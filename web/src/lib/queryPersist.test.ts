@@ -1,6 +1,6 @@
 import { waitFor } from '@testing-library/react'
 import { AxiosError, type AxiosResponse } from 'axios'
-import { dehydrate, hashKey, QueryClient } from '@tanstack/react-query'
+import { dehydrate, hashKey, hydrate, QueryClient } from '@tanstack/react-query'
 import { IDBFactory } from 'fake-indexeddb'
 import { fixtureAccounts, fixtureOwner, fixtureUser } from '@/test/fixtures'
 import { installTransactionTracking, resetRevisions } from '@/features/transactions/revisionTracking'
@@ -500,5 +500,64 @@ describe('the apps list in the persisted snapshot', () => {
     vi.useRealTimers()
 
     expect(roots(fromLocalStorage())).toEqual(['user'])
+  })
+})
+
+describe('the bridge list after a failed refresh', () => {
+  const bridges = [{ provider: 'bridge:monobank', name: 'Monobank' }]
+  const failure = () => new AxiosError('Bridges are down', 'ERR_BAD_RESPONSE', { headers: { Authorization: 'Bearer eco_ses_secret' } } as never, null, {
+    status: 500, statusText: '', headers: {}, config: { headers: { Authorization: 'Bearer eco_ses_secret' } }, data: { success: false, message: 'Bridges are down' },
+  } as unknown as AxiosResponse)
+
+  async function persistedAfter(key: readonly unknown[], data: unknown) {
+    const client = new QueryClient()
+    client.setQueryData(key, data, { updatedAt: 1000 })
+    await client.fetchQuery({ queryKey: key, queryFn: () => Promise.reject(failure()), retry: false }).catch(() => undefined)
+    expect(client.getQueryState(key)?.status).toBe('error')
+    const options = createPersistOptions({ throttleTime: 0 })
+    await options.persister.persistClient({ timestamp: Date.now(), buster: options.buster, clientState: dehydrate(client, options.dehydrateOptions) })
+    // the storage persister writes on its own timer, even with no throttle
+    await waitFor(() => expect(localStorage.getItem(QUERY_CACHE_KEY)).not.toBeNull())
+    const raw = localStorage.getItem(QUERY_CACHE_KEY) ?? ''
+    const snapshot = JSON.parse(raw) as { clientState: { queries: { queryHash: string; state: { status: string; data: unknown; dataUpdatedAt: number; error: unknown } }[] } }
+    return { raw, query: snapshot.clientState.queries.find((q) => q.queryHash === hashKey(key)) }
+  }
+
+  beforeEach(() => localStorage.clear())
+
+  it('is kept as the list it held, stale, without the error', async () => {
+    const { raw, query } = await persistedAfter(['importBridges', 'https://econumo.example'], bridges)
+    expect(query?.state).toMatchObject({ status: 'success', data: bridges, dataUpdatedAt: 1000, error: null })
+    expect(raw).not.toContain('eco_ses_secret')
+  })
+
+  it('other queries that failed are still left out', async () => {
+    const { query } = await persistedAfter(['accounts'], fixtureAccounts)
+    expect(query).toBeUndefined()
+  })
+})
+
+describe('the pending bank rows', () => {
+  const holds = [{ id: 'h1', accountId: 'a1', sourceId: 's1', sourceName: 'Bank', payee: 'Corner Coffee', description: '', amount: '-4.50', currency: 'USD', date: '', checkedAt: '' }]
+
+  beforeEach(() => localStorage.clear())
+
+  it('are never dehydrated', () => {
+    const should = createPersistOptions().dehydrateOptions.shouldDehydrateQuery
+    expect(should({ queryKey: ['importPending'], state: { status: 'success', data: holds } })).toBe(false)
+  })
+
+  it('are absent from a client restored after a cold start', async () => {
+    const client = new QueryClient()
+    client.setQueryData(['importPending'], holds)
+    client.setQueryData(['accounts'], fixtureAccounts)
+    const options = createPersistOptions({ throttleTime: 0 })
+    await options.persister.persistClient({ timestamp: Date.now(), buster: options.buster, clientState: dehydrate(client, options.dehydrateOptions) })
+    await waitFor(() => expect(localStorage.getItem(QUERY_CACHE_KEY)).not.toBeNull())
+    const restored = await createPersistOptions().persister.restoreClient()
+    const cold = new QueryClient()
+    hydrate(cold, restored!.clientState)
+    expect(cold.getQueryData(['accounts'])).toEqual(fixtureAccounts)
+    expect(cold.getQueryData(['importPending'])).toBeUndefined()
   })
 })

@@ -23,7 +23,10 @@ import { useSidebarStore, useUiStore } from '@/app/uiStore'
 import { useBudgetPeriodStore } from '@/features/budgets/budgetStore'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { syncPullSourcesIfDue } from '@/features/imports/sidebarSync'
+import { toast } from 'sonner'
 import { ApplicationLayout } from './ApplicationLayout'
+import { resetNumberFormatCapture } from '@/features/numberFormat/useCaptureNumberFormat'
+import { resetUserCacheSession } from '@/features/user/userCache'
 
 vi.mock('@/lib/metrics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/metrics')>()),
@@ -133,6 +136,8 @@ beforeEach(() => {
   useSidebarStore.setState({ collapsed: false })
   useUiStore.setState({ searchOpen: false })
   useBudgetPeriodStore.setState({ lastMode: 'budget' })
+  resetNumberFormatCapture()
+  resetUserCacheSession()
 })
 
 afterEach(() => {
@@ -140,6 +145,18 @@ afterEach(() => {
   server.events.removeAllListeners()
   uninstalls.splice(0).forEach((u) => u())
   vi.restoreAllMocks()
+})
+
+it('stores the browser number format once for a user without one', async () => {
+  const posts: unknown[] = []
+  server.events.on('request:start', ({ request }) => {
+    if (request.url.includes('/api/v1/user/update-number-format')) posts.push(request.url)
+  })
+  mockViewport(false)
+  renderShell('/')
+  await waitFor(() => expect(posts).toHaveLength(1))
+  await screen.findByRole('link', { name: 'Budget & Plan' })
+  expect(posts).toHaveLength(1)
 })
 
 it('the Budget & Plan link opens the budget view last opened on this device', async () => {
@@ -217,9 +234,9 @@ it('shows the loading gate, then the sidebar tree with folder totals', async () 
   expect(screen.queryByText('Hidden')).not.toBeInTheDocument()
   expect(screen.queryByText('Under the mattress')).not.toBeInTheDocument()
   // mixed-currency folder total: 2000 USD + 90 EUR / 0.9 = 2100 USD
-  expect(screen.getByText('2,100.00 $')).toBeInTheDocument()
+  expect(screen.getByText('$2,100.00')).toBeInTheDocument()
   // single-currency folder total (and the matching account row): native
-  expect(screen.getAllByText('100.50 $').length).toBeGreaterThanOrEqual(2)
+  expect(screen.getAllByText('$100.50').length).toBeGreaterThanOrEqual(2)
   // top row + nav
   expect(screen.queryByText('Ada')).not.toBeInTheDocument()
   expect(screen.queryByText(fixtureUser.email)).not.toBeInTheDocument()
@@ -566,11 +583,22 @@ describe('the sync button', () => {
   })
 
   it('a tap also pulls SimpleFIN when it is due, and toasts what it brought', async () => {
-    vi.mocked(syncPullSourcesIfDue).mockResolvedValueOnce({ imported: 3, matched: 1, failed: 0 })
+    vi.mocked(syncPullSourcesIfDue).mockResolvedValueOnce({ imported: 3, matched: 1, failed: 0, pending: 0 })
     await bootWarm()
     fireEvent.click(screen.getByRole('button', { name: 'sync' }))
     expect(syncPullSourcesIfDue).toHaveBeenCalledTimes(1)
     expect(await screen.findByText(/3 imported/)).toBeInTheDocument()
+  })
+
+  it('a tap whose pull brought holds but also failed a source warns', async () => {
+    const warning = vi.spyOn(toast, 'warning')
+    const success = vi.spyOn(toast, 'success')
+    onTestFinished(() => { warning.mockRestore(); success.mockRestore() })
+    vi.mocked(syncPullSourcesIfDue).mockResolvedValueOnce({ imported: 0, matched: 0, failed: 1, pending: 2 })
+    await bootWarm()
+    fireEvent.click(screen.getByRole('button', { name: 'sync' }))
+    await waitFor(() => expect(warning).toHaveBeenCalledWith('Nothing new imported, 2 pending at bank, 1 failed'))
+    expect(success).not.toHaveBeenCalled()
   })
 
   it('a long press says so, counts the action and downloads every account again', async () => {

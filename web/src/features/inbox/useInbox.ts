@@ -4,7 +4,7 @@ import type { AccountDto } from '@/api/dto/account'
 import type { ConnectionDto } from '@/api/dto/connection'
 import { useUnavailableOffline } from '@/lib/offlineQuery'
 import type { ImportFailedEventDto, ImportQueuedEventDto, ImportSourceDto, ImportSuggestionDto } from '@/api/dto/imports'
-import type { AppNotificationDto, AppNotificationListDto, NotificationDto } from '@/api/dto/notification'
+import type { AppNotificationDto, AppNotificationListDto, NotificationListDto } from '@/api/dto/notification'
 import type { RecurringDto } from '@/api/dto/recurring'
 import type { Id } from '@/api/types'
 import { useAccounts, useFolders } from '@/features/accounts/queries'
@@ -12,6 +12,7 @@ import { isUsableNow, NO_APP_NOTIFICATIONS, useAppNotificationList } from '@/fea
 import { usePendingInvites, type PendingInvite } from '@/features/connections/pendingInvites'
 import { useConnections } from '@/features/connections/queries'
 import { canWriteToAccount } from '@/features/connections/shared'
+import { isPullProvider } from '@/features/imports/providers'
 import { useImportQueue, useImportSources, useImportSuggestions } from '@/features/imports/queries'
 import { useNotificationList } from '@/features/notifications/queries'
 import { useActiveRecurring } from '@/features/recurring/queries'
@@ -27,8 +28,8 @@ import { hasToken } from '@/lib/storage'
 export interface Inbox {
   /** changes made on this device that the server refused */
   failedWrites: PendingOp[]
-  /** upcoming payments an account won't cover, as the server lists them */
-  lowBalance: NotificationDto[]
+  /** upcoming payments an account won't cover, as the server lists them, with the format its push text uses */
+  lowBalance: NotificationListDto
   /** templates due today or earlier on an account I can post to, oldest first */
   dueRecurring: RecurringDto[]
   invites: PendingInvite[]
@@ -56,12 +57,12 @@ export interface Inbox {
 }
 
 export function isSyncProblem(source: ImportSourceDto): boolean {
-  // SimpleFIN is the only pull provider (syncs are manual, not scheduled). A
-  // push provider (Apple Wallet) never syncs at all — its only "run" is a
-  // card remap that leaves a leftover tap queued (e.g. no stored exchange
-  // rate) and marks itself "partial"; that tap already surfaces under To
-  // review, and the Apple Wallet page has no sync action to retry.
-  if (source.provider !== 'simplefin') return false
+  // Only a pull provider syncs. A push provider (Apple Wallet) never does —
+  // its only "run" is a card remap that leaves a leftover tap queued (e.g. no
+  // stored exchange rate) and marks itself "partial"; that tap already
+  // surfaces under To review, and the Apple Wallet page has no sync action to
+  // retry.
+  if (!isPullProvider(source.provider)) return false
   return source.lastRunStatus === 'failed' || source.lastRunStatus === 'partial'
 }
 
@@ -102,6 +103,8 @@ export function formatInboxCount(count: number): string {
   return count > 99 ? '99+' : String(count)
 }
 
+const NO_WARNINGS: NotificationListDto = { items: [], numberFormat: null }
+
 export function useInbox(): Inbox {
   const failedWrites = useFailedWrites()
   const storedQueueSettled = useStoredQueueSettled()
@@ -138,7 +141,7 @@ export function useInbox(): Inbox {
   const suggestionsGone = isNotFound(suggestionList)
   const suggestions = noRuleSuggestions || suggestionsGone ? [] : (suggestionList.data ?? [])
   const suggestionsError = !noRuleSuggestions && suggestionList.isError && !suggestionsGone
-  const lowBalance = notificationsGone ? [] : (notificationList.data ?? [])
+  const lowBalance: NotificationListDto = notificationsGone || !notificationList.data ? NO_WARNINGS : notificationList.data
   const notificationsError = notificationList.isError && !notificationsGone
   const appNotificationList = useAppNotificationList()
   const online = useOnline()
@@ -158,7 +161,7 @@ export function useInbox(): Inbox {
     suggestions,
     appNotifications,
     appsSettled,
-    count: failedWrites.length + lowBalance.length + dueRecurring.length + invites.length + syncProblems.length + failed.length + queued.length + suggestions.length + appNotifications.items.length,
+    count: failedWrites.length + lowBalance.items.length + dueRecurring.length + invites.length + syncProblems.length + failed.length + queued.length + suggestions.length + appNotifications.items.length,
     isLoaded:
       storedQueueSettled &&
       (queue.data !== undefined || queue.isError) &&

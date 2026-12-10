@@ -269,10 +269,10 @@ it('an amount typed with a separator shows how it is read, in the display format
   const borrowed = screen.getByLabelText('Amount borrowed')
   await user.clear(borrowed)
   await user.type(borrowed, '1.500')
-  expect(await screen.findByText('= 1.50 $')).toBeInTheDocument()
+  expect(await screen.findByText('= $1.50')).toBeInTheDocument()
   await user.clear(borrowed)
   await user.type(borrowed, '1,500')
-  expect(await screen.findByText('= 1,500.00 $')).toBeInTheDocument()
+  expect(await screen.findByText('= $1,500.00')).toBeInTheDocument()
   // nothing to tell apart without a separator
   await user.clear(borrowed)
   await user.type(borrowed, '1500')
@@ -281,7 +281,7 @@ it('an amount typed with a separator shows how it is read, in the display format
   const payment = screen.getByLabelText('Payment')
   await user.clear(payment)
   await user.type(payment, '2 000,5')
-  expect(await screen.findByText('= 2,000.50 $')).toBeInTheDocument()
+  expect(await screen.findByText('= $2,000.50')).toBeInTheDocument()
 })
 
 it('a debt not set up can drop its start date', async () => {

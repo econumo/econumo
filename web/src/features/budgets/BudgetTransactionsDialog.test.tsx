@@ -352,9 +352,9 @@ it('transfer rows are signed by direction: out negative, in positive; a foreign 
   renderDialog({ id: TRANSFERS_TARGET_ID, type: 'transfers', name: 'Transfers', icon: 'sync_alt', currencyId: null })
   const out = await screen.findByTestId('budget-tx-tx-out')
   const inn = screen.getByTestId('budget-tx-tx-in')
-  expect(out).toHaveTextContent('-150.00')
+  expect(out).toHaveTextContent('\u2212$150.00')
   expect(inn).toHaveTextContent('50.00')
-  expect(inn).not.toHaveTextContent('-50.00')
+  expect(inn).not.toHaveTextContent('\u2212$50.00')
 
   // neither row is in the user's own list -> the read-only preview is a transfer
   // (sender AND recipient cards), not an expense
@@ -432,8 +432,8 @@ it('savings rows are signed by direction, and a foreign row previews as the kind
   renderDialog({ id: 'acc-savings', type: BudgetElementType.SAVINGS, name: 'Emergency fund', icon: 'savings', currencyId: 'cur-usd' })
   const interest = await screen.findByTestId('budget-tx-tx-interest')
   expect(interest).toHaveTextContent('12.00')
-  expect(interest).not.toHaveTextContent('-12.00')
-  expect(screen.getByTestId('budget-tx-tx-fee')).toHaveTextContent('-5.00')
+  expect(interest).not.toHaveTextContent('\u2212$12.00')
+  expect(screen.getByTestId('budget-tx-tx-fee')).toHaveTextContent('\u2212$5.00')
 
   // an income, not a transfer: no Sender/Recipient cards
   await user.click(interest)
@@ -499,4 +499,27 @@ it('lists a recurring payment still due under Coming up, display only', async ()
   expect(gym.compareDocumentPosition(screen.getByTestId('budget-tx-t1')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Post' })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Skip' })).not.toBeInTheDocument()
+})
+
+it('negates an outgoing amount as a decimal: every digit of one past 2^53 is kept', async () => {
+  server.use(
+    ...coreHandlers(),
+    http.get('*/api/v1/budget/get-transaction-list', () =>
+      HttpResponse.json({
+        success: true,
+        message: '',
+        data: {
+          items: [
+            {
+              id: 'tx-big', author: fixtureOwner, currencyId: 'cur-usd', amount: '9007199254740993', description: 'to savings',
+              category: null, payee: null, tag: null, labelIds: [], spentAt: '2026-06-03 09:00:00', direction: 'out',
+            },
+          ],
+        },
+      }),
+    ),
+  )
+  renderDialog({ id: TRANSFERS_TARGET_ID, type: 'transfers', name: 'Transfers', icon: 'sync_alt', currencyId: null })
+  // a unary minus on a Number reads 9,007,199,254,740,992
+  expect((await screen.findByTestId('budget-tx-tx-big')).textContent).toContain('−$9,007,199,254,740,993.00')
 })

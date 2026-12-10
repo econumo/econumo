@@ -6,6 +6,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"encoding/base64"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -1543,5 +1544,97 @@ func TestLoad_AppsUserInstall(t *testing.T) {
 	t.Setenv("ECONUMO_APPS_USER_INSTALL", "maybe")
 	if _, err := Load(); err == nil {
 		t.Error("malformed ECONUMO_APPS_USER_INSTALL must fail at boot")
+	}
+}
+
+func bridgeEntries(n int) string {
+	entries := make([]string, n)
+	for i := range entries {
+		entries[i] = fmt.Sprintf("B%d=http://b%d.example", i, i)
+	}
+	return strings.Join(entries, ",")
+}
+
+func TestParseImportBridges(t *testing.T) {
+	for _, raw := range []string{"", "  "} {
+		got, err := parseImportBridges(raw)
+		if err != nil || got != nil {
+			t.Fatalf("parseImportBridges(%q) = %v, %v; want nil, nil", raw, got, err)
+		}
+	}
+
+	got, err := parseImportBridges("Monobank=http://localhost:8192,Citybank=http://localhost:8193")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []model.ImportBridge{
+		{ID: "monobank", Name: "Monobank", Origin: model.BridgeOrigin{Scheme: "http", Host: "localhost", Port: 8192}},
+		{ID: "citybank", Name: "Citybank", Origin: model.BridgeOrigin{Scheme: "http", Host: "localhost", Port: 8193}},
+	}
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+
+	got, err = parseImportBridges(" Mono Bank = https://b.example ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Name != "Mono Bank" || got[0].ID != "mono-bank" ||
+		got[0].Origin != (model.BridgeOrigin{Scheme: "https", Host: "b.example", Port: 443}) {
+		t.Fatalf("got %+v", got)
+	}
+
+	if got, err := parseImportBridges(bridgeEntries(10)); err != nil || len(got) != 10 {
+		t.Fatalf("ten entries: %d, %v", len(got), err)
+	}
+
+	for _, tc := range []struct{ raw, want string }{
+		{"A=http://a,,B=http://b", "entry 2: is empty"},
+		{"A=http://a,", "entry 2: is empty"},
+		{"A", "entry 1: is not Name=URL"},
+		{"=http://a", "entry 1: has an invalid name"},
+		{"A=", "entry 1: has an invalid address"},
+		{"A_1=http://a", "entry 1: has an invalid name"},
+		{"A=http://a/x", "entry 1: has an invalid address"},
+		{"A=http://a,a=http://b", "entry 2: repeats a name"},
+		{"City Bank=http://a,City-Bank=http://b", "entry 2: repeats a name"},
+		{"A=http://my_bridge:8192", "entry 1: has an invalid address"},
+		{"A=http://a:80,B=http://A", "entry 2: repeats an address"},
+		{bridgeEntries(11), "entry 11: is over the limit of 10"},
+	} {
+		_, err := parseImportBridges(tc.raw)
+		if err == nil || err.Error() != tc.want {
+			t.Errorf("parseImportBridges(%q) error = %v, want %q", tc.raw, err, tc.want)
+		}
+	}
+}
+
+func TestParseImportBridges_ErrorNeverContainsURL(t *testing.T) {
+	_, err := parseImportBridges("A=http://user:hunter2@secret-host/x")
+	if err == nil {
+		t.Fatal("want an error")
+	}
+	for _, s := range []string{"hunter2", "secret-host", "http://"} {
+		if strings.Contains(err.Error(), s) {
+			t.Fatalf("error %q contains %q", err, s)
+		}
+	}
+}
+
+func TestLoad_ImportBridges(t *testing.T) {
+	t.Setenv("DATABASE_URL", "sqlite:///tmp/x.sqlite")
+	t.Setenv("PORT", "8181")
+	t.Setenv("ECONUMO_IMPORT_BRIDGES", "Monobank=http://localhost:8192")
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(c.ImportBridges) != 1 || c.ImportBridges[0].ID != "monobank" || c.ImportBridges[0].Name != "Monobank" {
+		t.Fatalf("ImportBridges = %+v", c.ImportBridges)
+	}
+
+	t.Setenv("ECONUMO_IMPORT_BRIDGES", "Mono_bank=http://localhost:8192")
+	if _, err := Load(); err == nil || !strings.HasPrefix(err.Error(), "ECONUMO_IMPORT_BRIDGES: entry 1:") {
+		t.Fatalf("Load() error = %v", err)
 	}
 }

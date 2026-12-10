@@ -3,6 +3,15 @@
 Status: draft for review (2026-10-22). Follow-up project, not in this spec:
 "What will happen to my money?" (forecast + "can I / when can I afford X").
 
+**Decided (owner, 2026-12-09): the SPA reports cover My accounts only.** The budget
+scope is gone from every report and the report list: a budget's categories and rows
+often did not exist in its earlier months, so its history read wrong, and analytics
+showed no one choosing it on purpose (every user who picked a budget also tried My
+accounts; the only one-way switches went to My accounts). The planned line, budget
+folders, person bands and savings drills went with it. The report API still accepts
+`budgetId` (a frozen contract); removing that server path is a separate decision.
+Sections below that describe the budget scope are history.
+
 ## Why
 
 Econumo shows one month at a time (Budget) and plans forward (Plan), but has no way

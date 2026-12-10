@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
-import { coreHandlers, fixtureUser, fixtureUsd, fixtureEur } from '@/test/fixtures'
+import { coreHandlers, fixtureDeRecipe, fixtureUser, fixtureUsd, fixtureEur, userWithRecipe } from '@/test/fixtures'
 import { queryKeys } from '@/app/queryKeys'
 import { CurrenciesPage } from './CurrenciesPage'
 
@@ -57,7 +57,18 @@ it('renders My currencies and Econumo currencies sections; own customs show name
   expect(screen.getByText('Econumo currencies')).toBeInTheDocument()
   expect(await screen.findByText('Points')).toBeInTheDocument()
   expect(screen.getByText('PTS · pt')).toBeInTheDocument()
-  expect(screen.getByText('1 USD = 3.5 PTS')).toBeInTheDocument()
+  // both sides are amounts: the code is each one's label, placed by the number format
+  expect(screen.getByText('USD 1 = PTS 3.5')).toBeInTheDocument()
+})
+
+it('writes the rate caption in the stored number format, the rate with its own digits', async () => {
+  server.use(...coreHandlers({
+    currencies: [fixtureUsd, fixtureEur, fixturePts, fixtureGbp],
+    rates: [...defaultRates.slice(0, 2), { ...defaultRates[2], rate: '1234.56789' }],
+    user: userWithRecipe(fixtureDeRecipe),
+  }))
+  renderPage()
+  expect(await screen.findByText('1 USD = 1.234,56789 PTS')).toBeInTheDocument()
 })
 
 it('create flow: uppercased code posted with no id, list invalidated', async () => {

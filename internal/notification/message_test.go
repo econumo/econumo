@@ -7,8 +7,20 @@ import (
 	"unicode/utf8"
 
 	"github.com/econumo/econumo/internal/notification"
+	"github.com/econumo/econumo/internal/shared/moneyfmt"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
+
+func deRecipe() moneyfmt.Recipe {
+	return moneyfmt.Recipe{Locale: "de-DE", Decimal: ",", Group: ".", GroupSizes: []int{3}, MinGrouping: 1, Symbol: moneyfmt.SymbolAfter, Space: true}
+}
+
+func recipeFacts(symbol string) notification.MessageFacts {
+	r := deRecipe()
+	f := rentFacts()
+	f.Amount, f.Needed, f.Symbol, f.Recipe = vo.NewDecimal("1234.5"), vo.NewDecimal("0.001"), symbol, &r
+	return f
+}
 
 func rentFacts() notification.MessageFacts {
 	return notification.MessageFacts{
@@ -37,6 +49,58 @@ func TestMessage_RendersFacts(t *testing.T) {
 	f.Date = date(2026, 12, 7)
 	if got := notification.RenderLowBalance("ru", f, ""); !strings.Contains(got, "7 декабря.") {
 		t.Errorf("ru date = %q", got)
+	}
+}
+
+func TestMessage_WithoutRecipeKeepsTheLegacyText(t *testing.T) {
+	f := rentFacts()
+	f.Symbol = "€"
+	want := "Low balance ahead on Checking.\nRent: 120.50 EUR, due on Dec 7.\nAdd 70.00 EUR to cover it."
+	if got := notification.RenderLowBalance("en", f, ""); got != want {
+		t.Errorf("message = %q, want %q", got, want)
+	}
+}
+
+func TestMessage_FollowsTheRecipe(t *testing.T) {
+	got := notification.RenderLowBalance("en", recipeFacts("€"), "")
+	for _, want := range []string{"Rent: 1.234,50\u00a0€,", "Add 0,01\u00a0€ to cover"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("message %q lacks %q", got, want)
+		}
+	}
+	if strings.Contains(got, "EUR") {
+		t.Errorf("message %q names the code despite a symbol", got)
+	}
+}
+
+func TestMessage_RecipeNeededRoundsUpOnce(t *testing.T) {
+	f := recipeFacts("€")
+	f.Needed = vo.NewDecimal("69.999999")
+	if got := notification.RenderLowBalance("en", f, ""); !strings.Contains(got, "Add 70,00\u00a0€ to cover") {
+		t.Errorf("float noise added a cent: %q", got)
+	}
+	f.Needed = vo.NewDecimal("12.341")
+	if got := notification.RenderLowBalance("en", f, ""); !strings.Contains(got, "Add 12,35\u00a0€ to cover") {
+		t.Errorf("needed not rounded up: %q", got)
+	}
+}
+
+// A stored symbol is text, never a placeholder: "{needed}" stays literal and
+// the needed amount is filled in once.
+func TestMessage_SymbolIsNotAPlaceholder(t *testing.T) {
+	got := notification.RenderLowBalance("en", recipeFacts("{needed}"), "")
+	if !strings.Contains(got, "Rent: 1.234,50\u00a0{needed},") {
+		t.Errorf("payment amount lost its literal label: %q", got)
+	}
+	if n := strings.Count(got, "0,01"); n != 1 {
+		t.Errorf("needed amount appears %d times in %q", n, got)
+	}
+}
+
+func TestMessage_SymbolDropsBidiControls(t *testing.T) {
+	got := notification.RenderLowBalance("en", recipeFacts("\u202e€"), "")
+	if strings.ContainsRune(got, '\u202e') || !strings.Contains(got, "1.234,50\u00a0€") {
+		t.Errorf("message = %q", got)
 	}
 }
 

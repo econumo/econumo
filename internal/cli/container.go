@@ -15,6 +15,7 @@ import (
 	connectionrepo "github.com/econumo/econumo/internal/connection/repo"
 	appcurrency "github.com/econumo/econumo/internal/currency"
 	currencyrepo "github.com/econumo/econumo/internal/currency/repo"
+	importsrepo "github.com/econumo/econumo/internal/imports/repo"
 	"github.com/econumo/econumo/internal/infra/auth"
 	"github.com/econumo/econumo/internal/infra/clock"
 	"github.com/econumo/econumo/internal/infra/mailer"
@@ -46,6 +47,8 @@ type container struct {
 	full     *appuser.Service
 	users    *userrepo.Repo
 	links    *connectionrepo.Repo
+	bridges  bridgeStore
+	tx       *backend.TxManager
 }
 
 // newContainer loads config, opens the database, and wires the container's
@@ -172,6 +175,8 @@ func newContainerFor(cfg config.Config, db *sql.DB) *container {
 		apps:     apps,
 		users:    userRepo,
 		links:    connectionrepo.NewRepo(cfg.DatabaseDriver, txm),
+		bridges:  importsrepo.NewRepo(cfg.DatabaseDriver, txm),
+		tx:       txm,
 	}
 }
 

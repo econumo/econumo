@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import type { CurrencyDto } from '@/api/dto/currency'
 import { ChevronRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
@@ -20,7 +19,11 @@ import { apiIsPageOrigin, getAccountKinds } from '@/lib/config'
 import { cmp } from '@/lib/decimal'
 import { cn } from '@/lib/utils'
 import { defaultAccountIcon } from '@/lib/icons'
-import { moneyFormat } from '@/lib/money'
+import { editable } from '@/lib/money'
+import { currencyLabels } from '@/lib/numberFormat/parseAmountInput'
+import { pasteAmount } from '@/lib/numberFormat/pasteAmount'
+import type { NumberRecipe } from '@/lib/numberFormat/recipe'
+import { useNumberRecipe } from '@/features/numberFormat/useNumberFormat'
 import { evaluateFormula, sanitizeInput } from '@/lib/calculator'
 import { isNotEmpty, isValidAccountName, isValidDecimalNumber, isValidFormula, isValidNumber } from '@/lib/validation'
 import { useUiStore } from '@/app/uiStore'
@@ -37,16 +40,13 @@ import { useFormErrors } from '@/hooks/useFormErrors'
 import { useOnline } from '@/hooks/useOnline'
 import { OfflineNotice } from '@/components/OfflineNotice'
 
-const balanceText = (balance: string, currency: CurrencyDto) =>
-  moneyFormat(balance, currency, { showCurrency: false, useNativePrecision: false, useThousandSeparator: false })
-
 const MAX_LIMIT_INTEGER_DIGITS = 11
 
 type LimitParse = { text: string; problem?: never } | { text?: never; problem: 'decimals' | 'too_large' | 'invalid' }
 
 /** the typed limit as sent (separators resolved, digits as typed), or why it is no valid limit */
-function parseLimit(raw: string): LimitParse {
-  const canonical = canonicalAmountText(raw.trim())
+function parseLimit(raw: string, recipe: NumberRecipe): LimitParse {
+  const canonical = canonicalAmountText(raw.trim(), recipe)
   if (canonical === null || !/^\d+(\.\d+)?$/.test(canonical)) {
     return { problem: 'invalid' }
   }
@@ -59,8 +59,8 @@ function parseLimit(raw: string): LimitParse {
   return integer.length > MAX_LIMIT_INTEGER_DIGITS ? { problem: 'too_large' } : { text: canonical }
 }
 
-function limitText(raw: string): string | null {
-  return parseLimit(raw).text ?? null
+function limitText(raw: string, recipe: NumberRecipe): string | null {
+  return parseLimit(raw, recipe).text ?? null
 }
 
 const FIELD_IDS: Record<keyof FieldErrors, string> = {
@@ -89,6 +89,7 @@ type FieldErrors = { name?: string; balance?: string; kind?: string; limit?: str
 export function AccountDialog() {
   const { t } = useTranslation()
   const online = useOnline()
+  const recipe = useNumberRecipe()
   const params = useUiStore((s) => s.accountModal)
   const close = useUiStore((s) => s.closeAccountModal)
   const { data: user } = useUserData()
@@ -114,7 +115,8 @@ export function AccountDialog() {
   const [kind, setKind] = useState('none')
   const [limit, setLimit] = useState('')
   const { data: currencies } = useCurrencies()
-  const currencyCode = currencies?.find((c) => c.id === currencyId)?.code
+  const selectedCurrency = currencies?.find((c) => c.id === currencyId)
+  const currencyCode = selectedCurrency?.code
   const { errors, setErrors, clear: clearError, reset: resetErrors } = useFormErrors<FieldErrors>()
   const [shareOpen, setShareOpen] = useState(false)
   const [kindOpen, setKindOpen] = useState(false)
@@ -131,13 +133,17 @@ export function AccountDialog() {
     'dialog',
   )
 
+  // The seed below leaves the user's default currency to the effect after it, which only fills an
+  // empty one: a later user write (the number format capture, say) must not re-seed the form.
+  const defaultCurrencyId = userCurrencyId(user)
+
   useEffect(() => {
     if (!params) {
       return
     }
     if (params.account) {
       setName(params.account.name)
-      setBalance(balanceText(storedBalance ?? params.account.balance, params.account.currency))
+      setBalance(editable(storedBalance ?? params.account.balance))
       setCurrencyId(params.account.currency.id)
       setIcon(params.account.icon || defaultAccountIcon)
       setKind(params.account.kind ?? 'none')
@@ -145,7 +151,7 @@ export function AccountDialog() {
     } else {
       setName('')
       setBalance('')
-      setCurrencyId(userCurrencyId(user))
+      setCurrencyId(null)
       setIcon(defaultAccountIcon)
       setKind('none')
       setLimit('')
@@ -157,7 +163,13 @@ export function AccountDialog() {
     setLevelEntry(null)
     resetErrors()
     // re-seed whenever the dialog opens with new params
-  }, [params, user])
+  }, [params])
+
+  useEffect(() => {
+    if (params && !params.account && defaultCurrencyId) {
+      setCurrencyId((current) => current ?? defaultCurrencyId)
+    }
+  }, [params, defaultCurrencyId])
 
   useEffect(() => {
     if (!focusInvalid.current) {
@@ -174,7 +186,7 @@ export function AccountDialog() {
   // the old one would have the server write a correction undoing that change.
   useEffect(() => {
     if (params?.account && storedBalance !== undefined && !balanceTouched.current) {
-      setBalance(balanceText(storedBalance, params.account.currency))
+      setBalance(editable(storedBalance))
     }
   }, [params, storedBalance])
 
@@ -232,7 +244,7 @@ export function AccountDialog() {
       }
     }
     if (takesLimit && !limitBlank && !limitUntouched) {
-      const { problem } = parseLimit(limit)
+      const { problem } = parseLimit(limit, recipe)
       if (problem) {
         next.limit = limitErrors[problem]
       }
@@ -250,7 +262,7 @@ export function AccountDialog() {
     const balanceAmount = isNotEmpty(balance) ? evaluatedAmount(balance) : '0'
     const kindFields: { kind?: string; negativeLimit?: string | null } = {}
     if (kindsSupported) {
-      const sentLimit = takesLimit && !limitBlank ? limitText(limit) : null
+      const sentLimit = takesLimit && !limitBlank ? limitText(limit, recipe) : null
       if (kind !== storedKind) {
         kindFields.kind = kind
       }
@@ -355,6 +367,7 @@ export function AccountDialog() {
             className={cardFieldControlClass}
             placeholder={isNew ? '0' : t('accounts.form.balance.placeholder')}
             value={balance}
+            labels={currencyLabels(selectedCurrency)}
             onChange={(v) => {
               clearError('balance')
               balanceTouched.current = true
@@ -435,6 +448,12 @@ export function AccountDialog() {
                   clearError('limit')
                   setLimit(e.target.value)
                 }}
+                onPaste={(e) =>
+                  pasteAmount(e, recipe, { labels: currencyLabels(selectedCurrency) }, (next) => {
+                    clearError('limit')
+                    setLimit(next)
+                  })
+                }
               />
               {currencyCode ? (
                 <span id="account-limit-currency" className="shrink-0 text-sm text-muted-foreground">

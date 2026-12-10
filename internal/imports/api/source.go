@@ -14,7 +14,7 @@ var _ = model.CreateImportSourceResult{}
 // CreateSource handles POST /api/v1/import/create-source (auth).
 //
 // @Summary     Connect an import source
-// @Description Creates an import source (currently only the "apple-wallet" provider) for the authenticated user. One source per provider per user.
+// @Description Creates an import source for the authenticated user. provider is "apple-wallet", "simplefin" or "bridge:<id>"; the last two require credentialCiphertext (the access URL encrypted by the client, "v1:" prefix). One source per provider per user.
 // @Tags        Import
 // @Accept      json
 // @Produce     json
@@ -45,6 +45,21 @@ func (h *Handlers) GetSourceList(w http.ResponseWriter, r *http.Request) {
 	endpoint.HandleNoBody(w, r, h.svc.GetSourceList)
 }
 
+// GetBridgeList handles GET /api/v1/import/get-bridge-list (auth).
+//
+// @Summary     List the configured import bridges
+// @Description Returns the import bridges the server is configured with (ECONUMO_IMPORT_BRIDGES), in the setting's order: each one's provider ("bridge:<id>") and display name. Bridge addresses are never returned. Empty when none is configured.
+// @Tags        Import
+// @Produce     json
+// @Success     200 {object} apidoc.JsonResponseOk{data=model.GetImportBridgeListResult}
+// @Failure     401 {object} apidoc.JsonResponseUnauthorized
+// @Failure     500 {object} apidoc.JsonResponseException
+// @Security    Bearer
+// @Router      /api/v1/import/get-bridge-list [get]
+func (h *Handlers) GetBridgeList(w http.ResponseWriter, r *http.Request) {
+	endpoint.HandleNoBody(w, r, h.svc.GetBridgeList)
+}
+
 // DeleteSource handles POST /api/v1/import/delete-source (auth).
 //
 // @Summary     Disconnect an import source
@@ -62,4 +77,23 @@ func (h *Handlers) GetSourceList(w http.ResponseWriter, r *http.Request) {
 // @Router      /api/v1/import/delete-source [post]
 func (h *Handlers) DeleteSource(w http.ResponseWriter, r *http.Request) {
 	endpoint.Handle(w, r, h.svc.DeleteSource)
+}
+
+// UpdateSourcePending handles POST /api/v1/import/update-source-pending (auth).
+//
+// @Summary     Show or hide a bridge's pending transactions
+// @Description Sets the caller's bridge source's "Show pending transactions" switch (on by default). Off hides that source's pending rows from get-pending-transaction-list for everyone and makes sync-source report pendingCount 0; a sync still stores them, so switching on shows them at once. Only the source's owner; a source that is not an enabled bridge is refused with import.provider_unsupported.
+// @Tags        Import
+// @Accept      json
+// @Produce     json
+// @Param       request body     model.UpdateImportSourcePendingRequest true "Update source pending request"
+// @Success     200     {object} apidoc.JsonResponseOk{data=model.UpdateImportSourcePendingResult}
+// @Failure     400     {object} apidoc.JsonResponseError
+// @Failure     401     {object} apidoc.JsonResponseUnauthorized
+// @Failure     402     {object} apidoc.JsonResponseError
+// @Failure     500     {object} apidoc.JsonResponseException
+// @Security    Bearer
+// @Router      /api/v1/import/update-source-pending [post]
+func (h *Handlers) UpdateSourcePending(w http.ResponseWriter, r *http.Request) {
+	endpoint.Handle(w, r, h.svc.UpdateSourcePending)
 }

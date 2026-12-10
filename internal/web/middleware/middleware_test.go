@@ -907,3 +907,10 @@ func TestCORSWithApps_StaticAndAllowAllUnchanged(t *testing.T) {
 		t.Fatalf("apps asked %d times for allow-all or a static match", apps.asked)
 	}
 }
+
+func TestReadonlyMayUpdateNumberFormat(t *testing.T) {
+	rec, ran := authRequest(t, http.MethodPost, "/api/v1/user/update-number-format", readonlyStub())
+	if !ran || rec.Code == http.StatusPaymentRequired {
+		t.Fatalf("status = %d, ran = %v, want the handler to run", rec.Code, ran)
+	}
+}

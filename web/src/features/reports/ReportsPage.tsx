@@ -14,28 +14,22 @@ import { ReportList } from './ReportList'
 import { MAX_REPORT_TABS, REPORT_QUESTION, tabTitle, useReportTabs } from './reportTabs'
 import type { ReportTab } from './reportTabs'
 import { TabBar } from './TabBar'
-import { flowReportQuery, useReportBudgets } from './queries'
+import { flowReportQuery } from './queries'
 import { compareYearsOf, flowQueryArgs } from './reportPeriod'
 import { SpendingReport } from './SpendingReport'
 import { CashFlowReport } from './CashFlowReport'
 import { NetWorthReport } from './NetWorthReport'
-import { findRow, spendingRowName } from './reportRows'
+import { findRow, rowDisplayName } from './reportRows'
 
 function ReportBody({ tab }: { tab: ReportTab }) {
   const { t } = useTranslation()
-  const setParams = useReportTabs((s) => s.setParams)
   const choose = useReportTabs((s) => s.choose)
   if (tab.kind === 'list') {
     return (
       <ReportList
-        budgetId={tab.params.budgetId}
-        onScope={(budgetId) => {
-          setParams(tab.id, { budgetId, selectedId: null })
-          trackEvent(METRICS.REPORTS_CHANGE_SCOPE, { scope: budgetId ? 'budget' : 'mine' })
-        }}
         onChoose={(kind) => {
           choose(tab.id, kind)
-          trackEvent(METRICS.REPORTS_OPEN_REPORT, { report: kind, scope: tab.params.budgetId ? 'budget' : 'mine' })
+          trackEvent(METRICS.REPORTS_OPEN_REPORT, { report: kind })
         }}
       />
     )
@@ -69,7 +63,6 @@ export function ReportsPage() {
   const navigate = useNavigate()
   const isCompact = useIsCompact()
   const { data: user } = useUserData()
-  const { data: budgets } = useReportBudgets()
   const { data: labels } = useLabels()
   const store = useReportTabs()
   const userId = user?.id
@@ -90,13 +83,6 @@ export function ReportsPage() {
 
   const tabIds = store.tabs.map((tab) => tab.id).join('|')
   useEffect(() => {
-    if (!ready || !budgets) return
-    const ids = budgets.map((b) => b.id)
-    const { tabs, repair } = useReportTabs.getState()
-    for (const tab of tabs) repair(tab.id, ids)
-  }, [ready, budgets, tabIds])
-
-  useEffect(() => {
     if (!ready || !labels) return
     const visible = new Set(labels.map(l => l.id))
     const { tabs, setParams } = useReportTabs.getState()
@@ -106,22 +92,21 @@ export function ReportsPage() {
     }
   }, [ready, labels, tabIds])
 
-  // titles name a selected row; budget rows (envelopes) are only known from the
-  // report itself, so each spending tab's cached report is read, never fetched
+  // titles name a selected row, known only from the report itself, so each
+  // spending tab's cached report is read, never fetched
   const spendingTabs = store.tabs.filter((tab) => tab.kind === 'spending' && tab.params.selectedId)
   const cached = useQueries({
-    queries: spendingTabs.map((tab) => ({ ...flowReportQuery(flowQueryArgs(tab.params, new Date(), budgets?.find((b) => b.id === tab.params.budgetId))), enabled: false })),
+    queries: spendingTabs.map((tab) => ({ ...flowReportQuery(flowQueryArgs(tab.params)), enabled: false })),
   })
   const selectedNames = new Map<string, string>()
   for (const [i, tab] of spendingTabs.entries()) {
     const report = cached[i].data as FlowReportDto | undefined
     const found = findRow(report?.spending?.[tab.params.side].rows ?? [], tab.params.selectedId)
-    if (found) selectedNames.set(tab.id, spendingRowName(found.row, t, budgets?.find((b) => b.id === tab.params.budgetId), userId, report?.[tab.params.side]))
+    if (found) selectedNames.set(tab.id, rowDisplayName(found.row, t))
   }
 
   const titleOf = (tab: ReportTab) => {
-    const budget = budgets?.find((b) => b.id === tab.params.budgetId)
-    const params = tab.params.mode === 'compare' ? { ...tab.params, compare: compareYearsOf(tab.params, new Date(), budget) } : tab.params
+    const params = tab.params.mode === 'compare' ? { ...tab.params, compare: compareYearsOf(tab.params) } : tab.params
     const name = selectedNames.get(tab.id)
     return tabTitle({ ...tab, params }, {
       report: { list: t('reports.tabs.new'), spending: t('reports.kind.spending'), cashflow: t('reports.kind.cashflow'), networth: t('reports.kind.networth') },

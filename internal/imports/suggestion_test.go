@@ -201,6 +201,7 @@ func TestSuggestionListCleanupFailureStillAnswers(t *testing.T) {
 	_, links := seedSuggestion(t, h, c, cat, "")
 	h.setTx(t, links[0].TransactionID, "category_id", other)
 	h.svc = imports.NewService(failingRelease{h.repo}, h.accounts, h.conv, h.txns, h.txns, h.entities, nil, h.db.TX, clock{now}, imports.DefaultMatcherConfig())
+	registerParsers(h.svc)
 	h.wireSuggest(c, facts)
 	res, err := h.svc.GetSuggestionList(context.Background(), vo.MustParseId(userA))
 	if err != nil || len(res.Items) != 0 {
@@ -845,6 +846,7 @@ func TestDismissCommittedAnswersEvenWhenTheListFails(t *testing.T) {
 	s, _ := seedSuggestion(t, h, c, cat, "")
 	released := false
 	h.svc = imports.NewService(listFailsAfterRelease{h.repo, &released}, h.accounts, h.conv, h.txns, h.txns, h.entities, nil, h.db.TX, clock{now}, imports.DefaultMatcherConfig())
+	registerParsers(h.svc)
 	h.wireSuggest(c, facts)
 	res, err := h.svc.DismissSuggestion(context.Background(), vo.MustParseId(userA), model.DismissImportSuggestionRequest{Id: s.ID.String()})
 	if err != nil || res == nil || res.Items == nil || len(res.Items) != 0 {
@@ -901,6 +903,7 @@ func TestAcceptSeesASettleThatLandedAfterItsRead(t *testing.T) {
 		h.svc = imports.NewService(settleBeforeAccept{h.repo, func() {
 			releaseInTx(t, h, s.ID, s.LinkIDs)
 		}}, h.accounts, h.conv, h.txns, h.txns, h.entities, nil, h.db.TX, clock{now}, imports.DefaultMatcherConfig())
+		registerParsers(h.svc)
 		h.wireSuggest(c, facts)
 		_, err := h.svc.AcceptSuggestion(context.Background(), vo.MustParseId(userA), model.AcceptImportSuggestionRequest{Id: s.ID.String(), RuleId: rule})
 		wantNotFound(t, err)
@@ -918,6 +921,7 @@ func TestAcceptSeesASettleThatLandedAfterItsRead(t *testing.T) {
 		h.svc = imports.NewService(settleBeforeAccept{h.repo, func() {
 			releaseInTx(t, h, s.ID, s.LinkIDs[:1])
 		}}, h.accounts, h.conv, h.txns, h.txns, h.entities, nil, h.db.TX, clock{now}, imports.DefaultMatcherConfig())
+		registerParsers(h.svc)
 		h.wireSuggest(c, facts)
 		res, err := h.svc.AcceptSuggestion(context.Background(), vo.MustParseId(userA), model.AcceptImportSuggestionRequest{Id: s.ID.String(), RuleId: rule})
 		if err != nil || res.Updated != 1 {

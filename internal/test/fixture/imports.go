@@ -108,6 +108,48 @@ func (b *Builder) ImportAccountLink(l ImportAccountLink) string {
 	return id
 }
 
+// ImportPendingTransaction seeds one stored hold. Amount "" -> "-1.00",
+// Currency "" -> "USD"; FirstSeenAt/LastSeenAt zero -> the builder's now.
+type ImportPendingTransaction struct {
+	ID, AccountLinkID, ExternalID, Amount, Currency, Payee, Description string
+	TransactedAt                                                        *time.Time
+	FirstSeenAt, LastSeenAt                                             time.Time
+}
+
+func (b *Builder) ImportPendingTransaction(p ImportPendingTransaction) string {
+	b.t.Helper()
+	id := b.orNewID(p.ID)
+	if p.Amount == "" {
+		p.Amount = "-1.00"
+	}
+	if p.Currency == "" {
+		p.Currency = "USD"
+	}
+	now := b.now()
+	if p.FirstSeenAt.IsZero() {
+		p.FirstSeenAt = now
+	}
+	if p.LastSeenAt.IsZero() {
+		p.LastSeenAt = now
+	}
+	b.insert(`INSERT INTO import_pending_transactions (id, account_link_id, external_id, amount, currency, payee, description, transacted_at, first_seen_at, last_seen_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		id, p.AccountLinkID, p.ExternalID, p.Amount, p.Currency, p.Payee, p.Description, p.TransactedAt, p.FirstSeenAt, p.LastSeenAt)
+	return id
+}
+
+// ImportAccountLinkPendingState sets a link's pending_applied_seq and
+// pending_checked_at (nil -> NULL).
+func (b *Builder) ImportAccountLinkPendingState(linkID string, appliedSeq int64, checkedAt *time.Time) {
+	b.t.Helper()
+	b.insert(`UPDATE import_account_links SET pending_applied_seq = ?, pending_checked_at = ? WHERE id = ?`, appliedSeq, checkedAt, linkID)
+}
+
+func (b *Builder) ImportSourcePendingFetchSeq(sourceID string, seq int64) {
+	b.t.Helper()
+	b.insert(`UPDATE import_sources SET pending_fetch_seq = ? WHERE id = ?`, seq, sourceID)
+}
+
 // ImportEvent seeds one inbox row. Status defaults to "processed";
 // PayloadHash "" -> sha256(Payload); ParseError "" -> NULL; ReceivedAt zero -> now.
 type ImportEvent struct {

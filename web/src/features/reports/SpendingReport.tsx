@@ -4,19 +4,18 @@ import { ChartBar, ChartColumn, ChevronDown, Columns3, List, X } from 'lucide-re
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { OfflineUnavailable } from '@/components/OfflineUnavailable'
-import { localDate, periodWindow } from '@/features/budgets/period'
+import { localDate } from '@/features/budgets/period'
 import { useUnavailableOffline } from '@/lib/offlineQuery'
 import { METRICS, trackEvent } from '@/lib/metrics'
-import { useFlowReport, useReportBudgets } from './queries'
-import { ReportFilters, PILL, ScopePicker, StepPicker } from './ReportFilters'
+import { useFlowReport } from './queries'
+import { ReportFilters, PILL, StepPicker } from './ReportFilters'
 import { ReportCard, ReportHeadline, ViewTabs } from './ReportLayout'
 import { ReportTransactionsDialog } from './ReportTransactionsDialog'
 import { ReportUpdatedAt } from './ReportUpdatedAt'
-import { compareYearsOf, flowQueryArgs, lastReportingMonth } from './reportPeriod'
+import { calendarMonth, compareYearsOf, flowQueryArgs } from './reportPeriod'
 import { usePeriodLabels } from './usePeriodLabels'
 import { seriesColors } from './reportColors'
-import { findRow, spendingRowName, rowKey } from './reportRows'
-import { useMoney } from './reportFormat'
+import { findRow, rowDisplayName, rowKey } from './reportRows'
 import { useReportFit } from './useReportFit'
 import { Breakdown, SpendingTrend } from './SpendingCharts'
 import { Change } from './SpendingChange'
@@ -40,15 +39,10 @@ function bucketPeriod(bucket: SpendingBucketDto, earlierYear?: string): [string,
 
 export function SpendingReport({ tab }: { tab: ReportTab }) {
   const { t, i18n } = useTranslation()
-  const viewerId = useReportTabs((s) => s.userId)
   const stored = tab.params
-  const budgetsQuery = useReportBudgets()
-  const budgets = budgetsQuery.data
-  const budget = budgets?.find((b) => b.id === stored.budgetId)
   const today = new Date()
-  const args = flowQueryArgs(stored, today, budget)
-  // a budget's end month and start day shape the request, so a budget scope waits for the list
-  const report = useFlowReport({ ...args, enabled: !stored.budgetId || !!budgets || budgetsQuery.isError })
+  const args = flowQueryArgs(stored, today)
+  const report = useFlowReport(args)
   const applied = report.isPlaceholderData ? undefined : report.data?.labelIds
   useEffect(() => {
     if (!applied) return
@@ -58,16 +52,15 @@ export function SpendingReport({ tab }: { tab: ReportTab }) {
   const unavailable = useUnavailableOffline(report)
   const data = report.isPlaceholderData ? undefined : report.data?.spending
   const p = { ...stored, step: data?.step ?? (args.step === 'auto' ? stored.step : args.step ?? stored.step) }
-  const nameOf = (row: SpendingRowDto) => spendingRowName(row, t, budget, viewerId, report.data?.[p.side])
+  const nameOf = (row: SpendingRowDto) => rowDisplayName(row, t)
   const side = data?.[p.side]
   const found = findRow(side?.rows ?? [], p.selectedId)
   const selectedKey = found ? rowKey(found.row, found.parent) : null
   const view = p.mode === 'compare' ? 'compare' : found ? 'trend' : p.spendingView
   const summary = found?.row ?? side?.summary
-  const money = useMoney(report.data?.currencyId)
-  const whole = useMoney(report.data?.currencyId, { whole: true })
   // the Details amounts step down to whole, then short ones, when they do not fit
-  const fit = useReportFit(report.data?.currencyId, `${report.dataUpdatedAt}|${p.budgetId}|${p.side}|${p.groupBy}|${p.selectedId}|${p.mode}|${p.step}`)
+  const fit = useReportFit(report.data?.currencyId, `${report.dataUpdatedAt}|${p.side}|${p.groupBy}|${p.selectedId}|${p.mode}|${p.step}`)
+  const { exact: money, whole } = fit
   const labels = usePeriodLabels()
   const topColors = seriesColors(side?.rows.slice(0, 5).map((row) => row.id) ?? [])
   const colors: Record<string, string> = {}
@@ -92,7 +85,7 @@ export function SpendingReport({ tab }: { tab: ReportTab }) {
     returnFocus.current = trigger
     setDrill({ row: { id: found.row.id, kind: found.row.kind, name: nameOf(found.row), side: p.side,
       parent: found.parent ? { id: found.parent.id, kind: found.parent.kind } : undefined }, from, to, amount, through })
-    trackEvent(METRICS.REPORTS_DRILL_DOWN, { scope: p.budgetId ? 'budget' : 'mine', mode: p.mode })
+    trackEvent(METRICS.REPORTS_DRILL_DOWN, { mode: p.mode })
   }
 
   const earlierYear = view === 'compare' && data?.comparable ? data.previousFrom.slice(0, 4) : undefined
@@ -106,8 +99,8 @@ export function SpendingReport({ tab }: { tab: ReportTab }) {
   const partialBuckets = found?.row.buckets
     .map((bucket, index) => ({ bucket, index }))
     .filter(({ bucket }) => bucket.first !== data?.from || bucket.last !== data?.to) ?? []
-  const [earlier, later] = compareYearsOf(p, today, budget)
-  const endYear = Number(lastReportingMonth(today, budget).slice(0, 4))
+  const [earlier, later] = compareYearsOf(p, today)
+  const endYear = Number(calendarMonth(today).slice(0, 4))
   const yearMax = p.period === 'custom' && p.to ? Math.min(endYear, Number(p.to.slice(0, 4))) : endYear
   const years = [...new Set([...Array.from({ length: 20 }, (_, i) => yearMax - i), earlier, later])].sort((a, b) => b - a)
   const yearPicker = (isEarlier: boolean) => <Select value={String(isEarlier ? earlier : later)} onValueChange={(v) => {
@@ -119,7 +112,7 @@ export function SpendingReport({ tab }: { tab: ReportTab }) {
   </Select>
   const comparisonPeriod = data?.comparable && (data.previousThrough
     ? new Intl.DateTimeFormat(i18n.language, { day: 'numeric', month: 'short', year: 'numeric' }).formatRange(
-      localDate(periodWindow(data.previousFrom, budget?.periodStartDay ?? 1).start), localDate(data.previousThrough))
+      localDate(data.previousFrom), localDate(data.previousThrough))
     : labels.range([data.previousFrom, data.previousTo]))
   const selection = found && data && summary && <div className="mb-2 flex flex-wrap items-center gap-2">
     <button type="button" aria-label={t('reports.spending.show_all')} onClick={() => select(selectedKey!)} className="inline-flex items-center gap-1.5 rounded-md bg-primary/10 px-2 py-1 text-sm text-foreground">
@@ -149,12 +142,10 @@ export function SpendingReport({ tab }: { tab: ReportTab }) {
       </DropdownMenu>}
     </div>
   </div>
-  const scope = <ScopePicker tab={tab} />
   return <div className="flex min-w-0 flex-col gap-4">
     <ReportCard>
     <div ref={card} className="scroll-mt-3">{data && summary && side && side.rows.length > 0 ? <ReportHeadline
       label={t('reports.spending.headline')}
-      scope={scope}
       top={selection}
       caption={t(p.side === 'expense' ? 'reports.spending.spent_in' : 'reports.spending.earned_in', { period: labels.range([data.from, data.to]) })}
       amount={[money(summary.total), whole(summary.total), fit.compact(summary.total)]}
@@ -164,10 +155,9 @@ export function SpendingReport({ tab }: { tab: ReportTab }) {
         <Change row={summary} side={p.side} money={money} headline />
       </> : comparisonPeriod ? <><Change row={summary} side={p.side} money={money} headline /> {t('reports.spending.vs', { period: comparisonPeriod })}</>
         : t('reports.spending.incomplete_history')}
-    /> : <div className="flex justify-end">{scope}</div>}</div>
+    /> : null}</div>
     <div className="flex flex-col gap-1">
       <ReportFilters tab={tab} showSide showGroupBy showPeriod={view !== 'compare'} />
-      {!!p.budgetId && p.labelIds.length > 0 && <p className="text-xs text-muted-foreground">{t('reports.spending.label_plan_note')}</p>}
       <ReportUpdatedAt query={report} />
     </div>
     <div className="min-w-0">
@@ -186,20 +176,20 @@ export function SpendingReport({ tab }: { tab: ReportTab }) {
           : !data || !side ? <p className="py-6 text-sm text-muted-foreground">{t('common.app.error')}</p>
           : !side.rows.length ? <p className="py-6 text-sm text-muted-foreground">{t('reports.insight.empty')}</p>
           : <div className="py-3">
-            {view === 'breakdown' ? <Breakdown key={`${p.budgetId}|${p.groupBy}|${p.side}`} side={side} colors={colors} amount={whole} compact={fit.compact} nameOf={nameOf} direction={p.side} comparable={data.comparable} onSelect={select} />
+            {view === 'breakdown' ? <Breakdown key={`${p.groupBy}|${p.side}`} side={side} colors={colors} money={fit} nameOf={nameOf} direction={p.side} comparable={data.comparable} onSelect={select} />
               : <>
-                <SpendingTrend data={data} side={side} found={found} colors={colors} params={p} money={money} nameOf={nameOf} onSelect={select} onDrillBucket={openBucket} />
+                <SpendingTrend data={data} side={side} found={found} colors={colors} params={p} money={money} axis={fit.axis} nameOf={nameOf} onSelect={select} onDrillBucket={openBucket} />
               </>}
           </div>}
       </div>
     </div>
     </ReportCard>
     {data && side && !!side.rows.length && (found ? <SpendingPeriods row={found.row} params={p} name={nameOf(found.row)} fit={fit} onOpen={openBucket} />
-      : <SpendingTable key={`${p.budgetId}|${p.side}|${p.groupBy}`} data={data} params={p} colors={colors} nameOf={nameOf} fit={fit} onSelect={(key) => {
+      : <SpendingTable key={`${p.side}|${p.groupBy}`} data={data} params={p} colors={colors} nameOf={nameOf} fit={fit} onSelect={(key) => {
       select(key)
       if (card.current && card.current.getBoundingClientRect().top < 0) card.current.scrollIntoView({ block: 'start' })
     }} />)}
-    {drill && report.data && <ReportTransactionsDialog labelIds={p.labelIds} budgetId={p.budgetId} row={drill.row} through={drill.through} from={drill.from} to={drill.to}
+    {drill && report.data && <ReportTransactionsDialog labelIds={p.labelIds} row={drill.row} through={drill.through} from={drill.from} to={drill.to}
       expected={{ amount: drill.amount, currencyId: report.data.currencyId }} onClose={() => setDrill(null)} onCloseAutoFocus={(event) => {
         if (!returnFocus.current?.isConnected) return
         event.preventDefault()

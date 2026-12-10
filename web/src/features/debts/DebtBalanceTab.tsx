@@ -15,6 +15,8 @@ import { AmountField, DateField } from './debtFields'
 import { useDeleteDebtReconciliation, useReconcileDebt } from './queries'
 import { RateChangesCard } from './RateChangesCard'
 import { amountEcho, amountError, isNoFixed, plainAmount } from './useDebtForm'
+import { useNumberRecipe } from '@/features/numberFormat/useNumberFormat'
+import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
 
 // the card is econumo-card, so its fields take the dialog's own surface
 const raisedField = 'bg-background'
@@ -40,6 +42,8 @@ function statementDifference(snapshot: DebtSnapshotDto): string {
  */
 export function DebtBalanceTab({ details, amount, lang, readOnly = false }: { details: DebtDetailsDto; amount: (value: string) => string; lang: string; readOnly?: boolean }) {
   const { t } = useTranslation()
+  const recipe = useNumberRecipe()
+  const money = useMoneyFormat()
   const formId = useId()
   const online = useOnline()
   const { item, snapshots } = details
@@ -67,7 +71,7 @@ export function DebtBalanceTab({ details, amount, lang, readOnly = false }: { de
   const submit = async () => {
     setServerError(null)
     const next = {
-      balance: amountError(balance, t, false),
+      balance: amountError(balance, t, false, recipe),
       // the start day's balance is the amount borrowed, corrected in Settings
       date: date <= item.startDate || date > today ? t('debts.balance.form.date_range') : undefined,
     }
@@ -76,7 +80,7 @@ export function DebtBalanceTab({ details, amount, lang, readOnly = false }: { de
       return
     }
     try {
-      await reconcile.mutateAsync({ id: item.id, balance: plainAmount(balance) ?? balance.trim(), balanceDate: date })
+      await reconcile.mutateAsync({ id: item.id, balance: plainAmount(balance, recipe) ?? balance.trim(), balanceDate: date })
       closeForm()
     } catch (err) {
       const named = { balance: apiFieldErrors(err, 'balance')?.[0], date: apiFieldErrors(err, 'balanceDate')?.[0] }
@@ -171,9 +175,10 @@ export function DebtBalanceTab({ details, amount, lang, readOnly = false }: { de
                     label={t('debts.balance.form.balance')}
                     value={balance}
                     symbol={currency?.symbol ?? ''}
+                    code={currency?.code}
                     error={errors.balance}
                     cardClassName={raisedField}
-                    echo={amountEcho(balance, currency)}
+                    echo={amountEcho(balance, currency, money)}
                     onChange={(value) => {
                       setErrors((prev) => ({ ...prev, balance: undefined }))
                       setBalance(value)
@@ -224,7 +229,7 @@ export function DebtBalanceTab({ details, amount, lang, readOnly = false }: { de
       </div>
 
       {isNoFixed(item.schedule) ? null : (
-        <RateChangesCard details={details} amount={amount} symbol={currency?.symbol ?? ''} currency={currency} lang={lang} readOnly={readOnly} />
+        <RateChangesCard details={details} amount={amount} currency={currency} lang={lang} readOnly={readOnly} />
       )}
 
       <ConfirmDialog

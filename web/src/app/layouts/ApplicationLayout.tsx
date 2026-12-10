@@ -39,6 +39,7 @@ import { RulePromptDialog } from '@/features/imports/RulePromptDialog'
 import { DebtReviewScreen } from '@/features/debts/DebtReviewScreen'
 import { DebtDialog } from '@/features/debts/DebtDialog'
 import { syncPullSourcesIfDue } from '@/features/imports/sidebarSync'
+import { sidebarSyncToast } from '@/features/imports/syncMessage'
 import { RecurringDialog } from '@/features/recurring/RecurringDialog'
 import { GlobalSearchDialog } from '@/features/search/GlobalSearchDialog'
 import { FeedbackDialog } from '@/features/feedback/FeedbackDialog'
@@ -48,6 +49,7 @@ import { useTransactions } from '@/features/transactions/queries'
 import { useCategories, usePayees, useTags } from '@/features/classifications/queries'
 import { useCurrencies, useCurrencyRates } from '@/features/currencies/queries'
 import { useUserData, isOnboardingCompleted } from '@/features/user/queries'
+import { useCaptureNumberFormat } from '@/features/numberFormat/useCaptureNumberFormat'
 import { useBudgets } from '@/features/budgets/queries'
 import { useKeepBudgetMonths } from '@/features/budgets/offlineMonths'
 import { useBudgetPeriodStore } from '@/features/budgets/budgetStore'
@@ -109,6 +111,7 @@ export function ApplicationLayout() {
   const searchTooltip = t('search.open_tooltip', { shortcut: searchShortcutLabel() })
   useSearchHotkey()
   useKeepBudgetMonths()
+  useCaptureNumberFormat()
   // the main menu returns to the budget view last opened on this device
   const budgetLink = useBudgetPeriodStore((s) => s.lastMode) === 'plan' ? RouterPage.PLAN : RouterPage.BUDGET
 
@@ -158,9 +161,9 @@ export function ApplicationLayout() {
     onClick: () => {
       void queryClient.invalidateQueries()
       void syncPullSourcesIfDue(queryClient).then((totals) => {
-        // a failure stays quiet here: the Inbox lists a failing sync
-        if (totals && totals.imported + totals.matched > 0) {
-          toast.success(t('imports.data_page.sync_all_done', { imported: totals.imported, matched: totals.matched, failed: totals.failed }))
+        const msg = totals && sidebarSyncToast(t, totals)
+        if (msg) {
+          toast[msg.tone](msg.text)
         }
       })
     },

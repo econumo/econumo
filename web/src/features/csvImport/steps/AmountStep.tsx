@@ -1,5 +1,9 @@
 import { useId, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
+import { useNumberRecipe } from '@/features/numberFormat/useNumberFormat'
+import { applyDecimalText } from '@/lib/numberFormat/apply'
+import { currencyLabel, type NumberRecipe } from '@/lib/numberFormat/recipe'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { pluralPick } from '@/lib/plural'
 import { cn } from '@/lib/utils'
@@ -44,10 +48,10 @@ function signSamples(file: ParsedFile, amount: Amount, rows: PreparedRow[]): Sig
   return samples
 }
 
-function readAs(value: string, sep: DecimalSeparator, language: string): string {
+function readAs(value: string, sep: DecimalSeparator, recipe: NumberRecipe): string {
   const parsed = parseAmountCell(value, sep)
   if (parsed === null) return value
-  return new Intl.NumberFormat(language, { useGrouping: false, maximumFractionDigits: 20 }).format(Number(parsed))
+  return applyDecimalText(parsed, { ...recipe, group: '' }, '', 0, 20)
 }
 
 function amountValues(file: ParsedFile, amount: Amount): string[] {
@@ -59,6 +63,7 @@ const EXAMPLE_ROWS = 3
 
 export function AmountStep({ state, setAnswers, choosing, change, closeChoices, keepChoices }: StepBodyProps) {
   const { t, i18n } = useTranslation()
+  const money = useMoneyFormat()
   const signId = useId()
   const { amount } = state.answers
   const set = (patch: Partial<Amount>) => setAnswers('amount', { amount: { ...amount, ...patch } })
@@ -161,7 +166,7 @@ export function AmountStep({ state, setAnswers, choosing, change, closeChoices, 
           <AnswerLines
             label={t('transactions.import_wizard.amount.example_label')}
             lines={examples.map((row) => {
-              const signed = formatSigned(row.amount ?? '0', accountView(row).currency)
+              const signed = formatSigned(money, row.amount ?? '0', accountView(row).currency)
               return <span className={cn('tabular-nums', signed.income ? 'text-income' : 'text-expense')}>{signed.text}</span>
             })}
             more={readable.length - examples.length}
@@ -179,8 +184,8 @@ export function AmountStep({ state, setAnswers, choosing, change, closeChoices, 
                 label={separatorQuestion}
                 value={amount.sep}
                 options={[
-                  { value: '.', label: readAs(separatorExample, '.', i18n.language) },
-                  { value: ',', label: readAs(separatorExample, ',', i18n.language) },
+                  { value: '.', label: readAs(separatorExample, '.', money.recipe) },
+                  { value: ',', label: readAs(separatorExample, ',', money.recipe) },
                 ]}
                 onChange={(sep) => set({ sep })}
               />
@@ -198,15 +203,16 @@ export function AmountStep({ state, setAnswers, choosing, change, closeChoices, 
 }
 
 function SignQuestion({ id, samples, flip, accountView, onChange }: { id: string; samples: SignSamples; flip: boolean; accountView: (row: PreparedRow | null) => AccountView; onChange: (flip: boolean) => void }) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
+  const recipe = useNumberRecipe()
   if (samples.negative === null && samples.positive === null) return null
   const key = (name: string) => `transactions.import_wizard.amount.${name}`
-  // the UI language's number format, like the column choices; each sample carries its own row's currency
+  // the number format, like the column choices; each sample carries its own row's currency
   const render = (sample: Sample | null, negative: boolean): string | null => {
     if (sample === null) return null
     const currency = accountView(sample.row).currency
-    const number = new Intl.NumberFormat(i18n.language, { minimumFractionDigits: currency?.fractionDigits ?? 2, maximumFractionDigits: 20 }).format(sample.value as `${number}`)
-    return `${negative ? '−' : ''}${number}${currency ? ` ${currency.symbol}` : ''}`
+    const label = currency ? currencyLabel(currency.symbol, currency.code) : ''
+    return applyDecimalText(`${negative ? '-' : ''}${sample.value}`, recipe, label, currency?.fractionDigits ?? 2, 20)
   }
   const { negative, positive } = samples
   const plain = (sample: Sample | null) => render(sample, false)

@@ -30,3 +30,8 @@ it('accepts plain negative amounts without float mangling', () => {
   expect(limitAmountFromInput('-5')).toEqual({ ok: true, amount: '-5' })
   expect(limitAmountFromInput('-12345678901234567.89')).toEqual({ ok: true, amount: '-12345678901234567.89' })
 })
+
+it('accepts an apostrophe thousands mark as typed before (de-CH, fr-CH)', () => {
+  expect(limitAmountFromInput("1'234.5")).toEqual({ ok: true, amount: '1234.5' })
+  expect(limitAmountFromInput('1\u2019234.5')).toEqual({ ok: true, amount: '1234.5' })
+})

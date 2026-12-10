@@ -9,6 +9,10 @@ import type { TransactionDto, TransactionPrefill } from '@/api/dto/transaction'
 import type { UserDto } from '@/api/dto/user'
 import type { Id } from '@/api/types'
 import { dayKey, formatDate, formatDayHeading, isFuture, isToday, isYesterday } from '@/lib/datetime'
+import { sub } from '@/lib/decimal'
+import type { NumberRecipe } from '@/lib/numberFormat/recipe'
+import { amountSearchKeys, searchTerms } from '@/lib/search'
+import { useNumberRecipe } from '@/features/numberFormat/useNumberFormat'
 import { useAccounts } from '@/features/accounts/queries'
 import { useCategories, useLabels, usePayees, useTags } from '@/features/classifications/queries'
 import { useActiveRecurring } from '@/features/recurring/queries'
@@ -43,13 +47,19 @@ export function separatorText(entry: { day: string; label: 'today' | 'yesterday'
   return formatDayHeading(entry.day, lang)
 }
 
+/** an expense signed, as it is shown; a transfer's two sides unsigned, each in its own currency */
+export function transactionAmountKeys(tx: ViewTransaction, recipe: NumberRecipe): string[] {
+  const keys = tx.amount ? amountSearchKeys(tx.type === 'expense' ? sub('0', tx.amount) : tx.amount, tx.account?.currency, recipe) : []
+  if (tx.type === 'transfer' && tx.amountRecipient) keys.push(...amountSearchKeys(tx.amountRecipient, tx.accountRecipient?.currency, recipe))
+  return keys
+}
+
 // Mirrors the Vue transactions-store search haystack: amounts, @author,
 // category, description, payee, tag, sign, type, date — lowercased.
-function haystack(tx: ViewTransaction): string {
+function haystack(tx: ViewTransaction, recipe: NumberRecipe): string {
   const sign = tx.type === 'expense' ? '-' : '+'
   return [
-    tx.amount,
-    tx.amountRecipient ?? '',
+    ...transactionAmountKeys(tx, recipe),
     `@${tx.author?.name ?? ''}`,
     tx.category?.name ?? '',
     tx.description,
@@ -126,6 +136,7 @@ export function useAccountTransactions(accountId: Id | undefined, search: string
   const lookups = useTransactionLookups()
   const { accounts, categories, payees, tags, labels } = lookups
   const { data: recurring } = useActiveRecurring()
+  const recipe = useNumberRecipe()
 
   return useMemo(() => {
     if (!transactions || !accountId) {
@@ -187,14 +198,14 @@ export function useAccountTransactions(accountId: Id | undefined, search: string
       return compareTransactions(a.tx, b.tx, accountId)
     })
 
-    const terms = search.toLowerCase().split(' ').filter(Boolean)
+    const terms = searchTerms(search, recipe)
     const filtered = terms.length === 0 ? placed : placed.filter(({ tx }) => {
-      const hay = haystack(tx)
+      const hay = haystack(tx, recipe)
       return terms.every((term) => hay.includes(term))
     })
 
     return groupByDay(filtered)
-  }, [transactions, lookups, accounts, categories, payees, tags, labels, recurring, accountId, search])
+  }, [transactions, lookups, accounts, categories, payees, tags, labels, recurring, accountId, search, recipe])
 }
 
 export interface TitleInfo {

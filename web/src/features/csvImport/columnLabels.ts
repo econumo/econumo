@@ -1,4 +1,6 @@
 import type { TFunction } from 'i18next'
+import { applyDecimalText } from '@/lib/numberFormat/apply'
+import type { NumberRecipe } from '@/lib/numberFormat/recipe'
 import { formatDay } from './accountView'
 import { detectDecimalSeparator, parseAmountCell } from './amounts'
 import { headerHasValues, type ColumnProfile } from './columns'
@@ -54,9 +56,9 @@ export function fromName(profile: ColumnProfile | undefined, profiles: ColumnPro
   return name === null ? null : t('transactions.import_wizard.from', { name })
 }
 
-// A sample as a person reads it: a date in the UI language, an amount with its decimals.
+// A sample as a person reads it: a date in the UI language, an amount in the number format with its decimals.
 // A date whose day and month could swap, or a separator the samples do not settle, stays as written.
-export function displaySamples(profile: ColumnProfile, language: string): string[] {
+export function displaySamples(profile: ColumnProfile, language: string, recipe: NumberRecipe): string[] {
   const { samples, type } = profile
   if (type === 'date') {
     const { order, ambiguous } = detectDateOrder(samples, navigator.language)
@@ -69,10 +71,9 @@ export function displaySamples(profile: ColumnProfile, language: string): string
   if (type === 'number' && !profile.internal) {
     const { sep, ambiguous } = detectDecimalSeparator(samples)
     if (ambiguous) return samples
-    const format = new Intl.NumberFormat(language, { minimumFractionDigits: 2, maximumFractionDigits: 20 })
     return samples.map((v) => {
       const parsed = parseAmountCell(v, sep)
-      return parsed === null ? v : format.format(Number(parsed))
+      return parsed === null ? v : applyDecimalText(parsed, recipe, '', 2, 20)
     })
   }
   return samples.map(splitList)

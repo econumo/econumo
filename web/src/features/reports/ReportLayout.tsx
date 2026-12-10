@@ -2,7 +2,7 @@ import type { ComponentType, KeyboardEvent, ReactNode } from 'react'
 import { useFitLevel } from '@/hooks/useFitLevel'
 
 /** The answer to the report's question: what it covers, the figure, and one line of context. */
-export function ReportHeadline({ label, caption, amount, amountClass = '', aside, context, top, scope, className = '' }: {
+export function ReportHeadline({ label, caption, amount, amountClass = '', aside, context, top, className = '' }: {
   label: string
   caption: ReactNode
   /** the figure: exact, whole and short renderings, the first that fits the width is shown */
@@ -13,8 +13,6 @@ export function ReportHeadline({ label, caption, amount, amountClass = '', aside
   context?: ReactNode
   /** above the caption: a selected row and its actions */
   top?: ReactNode
-  /** the quiet scope picker, top right; on a phone it takes its own row so the figure keeps the width */
-  scope?: ReactNode
   className?: string
 }) {
   const levels = typeof amount === 'string' ? [amount] : amount
@@ -22,7 +20,6 @@ export function ReportHeadline({ label, caption, amount, amountClass = '', aside
   const [level, fitRef] = useFitLevel(levels.length, 0, levels.join('|'))
   return (
     <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
-      {scope ? <div className="flex justify-end sm:order-last">{scope}</div> : null}
       <section aria-label={label} className={`flex min-w-0 flex-col gap-0.5 ${className}`}>
         {top}
         <span className="text-sm text-muted-foreground">{caption}</span>

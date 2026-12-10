@@ -21,6 +21,7 @@ import (
 type namingFacts struct {
 	*fakeFacts
 	labels map[vo.Id]notification.PaymentLabel
+	symbol string
 	// currencyErrs fail the next Currency calls, one each.
 	currencyErrs []error
 }
@@ -29,13 +30,13 @@ func (n *namingFacts) AccountName(context.Context, vo.Id, vo.Id) (string, bool, 
 	return "Checking", true, nil
 }
 
-func (n *namingFacts) Currency(context.Context, vo.Id) (string, int, error) {
+func (n *namingFacts) Currency(context.Context, vo.Id) (notification.CurrencyInfo, error) {
 	if len(n.currencyErrs) > 0 {
 		err := n.currencyErrs[0]
 		n.currencyErrs = n.currencyErrs[1:]
-		return "", 0, err
+		return notification.CurrencyInfo{}, err
 	}
-	return "USD", 2, nil
+	return notification.CurrencyInfo{Code: "USD", Symbol: n.symbol, FractionDigits: 2}, nil
 }
 
 // The two name lookups share one label map, so each refuses an id it knows
@@ -241,6 +242,37 @@ func TestDispatch_SendsOnceAndMarksSent(t *testing.T) {
 	e.dispatch(e.at(2026, 12, 5, 12, 0))
 	if e.client.attempts() != 1 {
 		t.Fatalf("send attempts = %d, want 1", e.client.attempts())
+	}
+}
+
+// The recipient's stored number format shapes both channels' text; the
+// payment is big enough to show the group mark.
+func TestDispatch_FollowsTheRecipientsNumberFormat(t *testing.T) {
+	e := newDispatchEnv(t)
+	e.users.recipes[e.user] = deRecipe()
+	e.names.symbol = "€"
+	push := &pushSender{provider: model.ProviderWebPush}
+	e.svc.AddSenderForTest(push)
+	e.connectDevice(model.ProviderWebPush, "https://push.example/phone")
+	e.link()
+	e.addTx(model.TransactionTypeIncome, "50", date(2026, 12, 1), date(2026, 12, 1))
+	e.addTx(model.TransactionTypeExpense, "1234.5", date(2026, 12, 7), time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC))
+	e.promote()
+
+	e.dispatch(e.at(2026, 12, 5, 10, 6))
+	sent := e.client.Sent()
+	if len(sent) != 1 || len(push.msgs) != 1 || push.msgs[0].Push == nil {
+		t.Fatalf("telegram = %+v, push = %+v", sent, push.msgs)
+	}
+	for channel, text := range map[string]string{"telegram": sent[0].Text, "push": push.msgs[0].Push.Body} {
+		for _, want := range []string{"Rent: 1.234,50\u00a0€,", "Add 1.184,50\u00a0€ to cover"} {
+			if !strings.Contains(text, want) {
+				t.Errorf("%s text %q lacks %q", channel, text, want)
+			}
+		}
+		if strings.Contains(text, "USD") {
+			t.Errorf("%s text %q names the code", channel, text)
+		}
 	}
 }
 

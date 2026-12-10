@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
-import { fixtureOwner, fixtureUsd } from '@/test/fixtures'
+import { clipboardData, coreHandlers, fixtureOwner, fixtureUsd } from '@/test/fixtures'
 import { BudgetElementType } from '@/api/dto/budget'
 import type { CurrencyDto } from '@/api/dto/currency'
 import { SetLimitDialog } from './SetLimitDialog'
@@ -58,4 +58,20 @@ it('lists the upcoming payments above the amount, so the field keeps its place',
   expect(screen.queryByTestId('upcoming-spent')).not.toBeInTheDocument()
   fireEvent.click(screen.getByText('Phone plan'))
   expect(document.getElementById('set-limit-amount')).toHaveValue('70')
+})
+
+it('a paste carrying the element currency label lands as its amount and saves', async () => {
+  server.use(...coreHandlers())
+  const onCommit = vi.fn()
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={queryClient}>
+      <SetLimitDialog target={{ id: 'cat-food', name: 'Food', value: '' }} onClose={vi.fn()} onCommit={onCommit} labels={['€', 'EUR']} />
+    </QueryClientProvider>,
+  )
+  const input = document.getElementById('set-limit-amount') as HTMLInputElement
+  expect(fireEvent.paste(input, { clipboardData: clipboardData({ 'text/plain': '€12.50' }) })).toBe(false)
+  expect(input).toHaveValue('12.5')
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  expect(onCommit).toHaveBeenCalledWith('cat-food', '12.5')
 })

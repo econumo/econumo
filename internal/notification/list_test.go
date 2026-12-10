@@ -20,8 +20,8 @@ type listFacts struct {
 	digits map[vo.Id]int
 }
 
-func (l *listFacts) Currency(_ context.Context, accountID vo.Id) (string, int, error) {
-	return "", l.digits[accountID], nil
+func (l *listFacts) Currency(_ context.Context, accountID vo.Id) (notification.CurrencyInfo, error) {
+	return notification.CurrencyInfo{Code: "USD", Symbol: "$", FractionDigits: l.digits[accountID]}, nil
 }
 
 type listEnv struct {
@@ -177,6 +177,55 @@ func TestList_PrecisionFollowsTheAccountCurrency(t *testing.T) {
 	items := e.list()
 	if len(items) != 1 || items[0].Amount != "1200" || items[0].Needed != "700" {
 		t.Fatalf("items = %+v", items)
+	}
+}
+
+// Amount and Needed stay plain decimals; the SPA formats them with the
+// currency facts and the caller's recipe carried next to them.
+func TestList_CarriesTheFormattingFacts(t *testing.T) {
+	e := newListEnv(t)
+	e.addTx(model.TransactionTypeIncome, "50", date(2026, 12, 1), date(2026, 12, 1))
+	e.seed(e.user, e.account, model.NotificationActive, model.PaymentKindTransaction, date(2026, 12, 6), "1234.5", "1")
+
+	res, err := e.svc.List(e.ctx, e.user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.NumberFormat != nil {
+		t.Fatalf("numberFormat = %q, want null without a stored recipe", *res.NumberFormat)
+	}
+	if len(res.Items) != 1 {
+		t.Fatalf("items = %+v", res.Items)
+	}
+	it := res.Items[0]
+	if it.CurrencyCode != "USD" || it.CurrencySymbol != "$" || it.Amount != "1234.50" || it.Needed != "1184.50" {
+		t.Fatalf("item = %+v", it)
+	}
+
+	e.users.recipes[e.user] = deRecipe()
+	res, err = e.svc.List(e.ctx, e.user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := deRecipe().JSON()
+	if res.NumberFormat == nil || *res.NumberFormat != want {
+		t.Fatalf("numberFormat = %v, want %s", res.NumberFormat, want)
+	}
+	if res.Items[0].Amount != "1234.50" {
+		t.Fatalf("amount changed with a recipe: %q", res.Items[0].Amount)
+	}
+}
+
+// The recipe is listed even when there is nothing to list.
+func TestList_NumberFormatWithoutItems(t *testing.T) {
+	e := newListEnv(t)
+	e.users.recipes[e.user] = deRecipe()
+	res, err := e.svc.List(e.ctx, e.user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Items) != 0 || res.NumberFormat == nil || *res.NumberFormat != deRecipe().JSON() {
+		t.Fatalf("result = %+v", res)
 	}
 }
 

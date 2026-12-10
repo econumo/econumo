@@ -5,7 +5,8 @@ import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { EntityIcon } from '@/components/EntityIcon'
 import { ResponsiveDialog } from '@/components/ResponsiveDialog'
 import { METRICS, trackEvent } from '@/lib/metrics'
-import { moneyFormat } from '@/lib/money'
+import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
+import { round, sub } from '@/lib/decimal'
 import { dayKey, formatDayHeading, isFuture, isToday, isYesterday, parseDateTime } from '@/lib/datetime'
 import type { BudgetDto, BudgetTransactionDto } from '@/api/dto/budget'
 import { BudgetElementType } from '@/api/dto/budget'
@@ -73,6 +74,7 @@ function transactionsKind(type: BudgetTransactionsTarget['type']): string {
 
 export function BudgetTransactionsDialog({ budget, element, onClose, periodStart }: BudgetTransactionsDialogProps) {
   const { t, i18n } = useTranslation()
+  const money = useMoneyFormat()
   const storeSelectedDate = useBudgetPeriodStore((s) => s.selectedDate)
   const selectedDate = periodStart ?? storeSelectedDate
   const { data: currencies = [] } = useCurrencies()
@@ -129,10 +131,7 @@ export function BudgetTransactionsDialog({ budget, element, onClose, periodStart
   const signedMoney = (tx: BudgetTransactionDto) => {
     const currency = currencies.find((c) => c.id === tx.currencyId)
     // spend is negative; money arriving (direction 'in') is positive
-    return moneyFormat(tx.direction === 'in' ? tx.amount : -tx.amount, currency, {
-      useNativePrecision: false,
-      maxPrecision: currency?.fractionDigits ?? 2,
-    })
+    return money.exact(round(tx.direction === 'in' ? tx.amount : sub('0', tx.amount), currency?.fractionDigits ?? 2), currency, { extraDigits: true })
   }
   for (const tx of (transactions ?? []).filter((tx) => !isFuture(tx.spentAt))) {
     const day = dayKey(tx.spentAt)

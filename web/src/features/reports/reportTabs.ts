@@ -11,7 +11,6 @@ export const MAX_REPORT_LABELS = 50
 
 export interface ReportParams {
   labelIds: Id[]
-  budgetId: Id | null
   period: 'thisYear' | 'last12' | 'last3y' | 'all' | 'custom'
   from?: string
   to?: string
@@ -44,10 +43,9 @@ export const REPORT_QUESTION: Record<Exclude<ReportKind, 'list'>, string> = {
 
 const KINDS: ReportKind[] = ['list', 'spending', 'cashflow', 'networth']
 
-export function defaultParams(budgetId: Id | null): ReportParams {
+export function defaultParams(): ReportParams {
   return {
     labelIds: [],
-    budgetId,
     period: 'last3y',
     step: 'year',
     mode: 'overTime',
@@ -60,8 +58,8 @@ export function defaultParams(budgetId: Id | null): ReportParams {
   }
 }
 
-function listTab(budgetId: Id | null): ReportTab {
-  return { id: uuidv7(), kind: 'list', title: null, params: defaultParams(budgetId) }
+function listTab(): ReportTab {
+  return { id: uuidv7(), kind: 'list', title: null, params: defaultParams() }
 }
 
 // A stored tab comes from an older build or a hand-edited localStorage: anything
@@ -104,7 +102,7 @@ function storedLabelIds(raw: unknown): Id[] {
 
 function sanitizeParams(raw: unknown): ReportParams {
   const p = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
-  const d = defaultParams(typeof p.budgetId === 'string' ? p.budgetId : null)
+  const d = defaultParams()
   const from = typeof p.from === 'string' && MONTH.test(p.from) ? p.from : undefined
   const to = typeof p.to === 'string' && MONTH.test(p.to) ? p.to : undefined
   const period = oneOf(PERIODS, p.period, d.period)
@@ -123,7 +121,8 @@ function sanitizeParams(raw: unknown): ReportParams {
     side: oneOf(SIDES, p.side, d.side),
     groupBy: oneOf(GROUP_BYS, p.groupBy, d.groupBy),
     view: oneOf(VIEWS, p.view, d.view),
-    selectedId: typeof p.selectedId === 'string' ? p.selectedId : null,
+    // a tab stored with a budget scope (retired) selected one of that budget's rows
+    selectedId: typeof p.selectedId === 'string' && typeof p.budgetId !== 'string' ? p.selectedId : null,
     compare,
   }
   if (from) out.from = from
@@ -135,7 +134,7 @@ interface ReportTabsState {
   userId: Id | null
   tabs: ReportTab[]
   activeId: string
-  ensureFor: (userId: Id, budgetId?: Id | null) => void
+  ensureFor: (userId: Id) => void
   /** the id of the new tab, null at the tab cap */
   openNew: () => string | null
   choose: (id: string, kind: ReportKind) => void
@@ -145,7 +144,6 @@ interface ReportTabsState {
   move: (id: string, toIndex: number) => void
   activate: (id: string) => void
   setParams: (id: string, patch: Partial<ReportParams>) => void
-  repair: (id: string, budgetIds: Id[]) => void
 }
 
 export const useReportTabs = create<ReportTabsState>()(
@@ -158,11 +156,11 @@ export const useReportTabs = create<ReportTabsState>()(
         userId: null,
         tabs: [],
         activeId: '',
-        ensureFor: (userId, budgetId = null) => {
+        ensureFor: (userId) => {
           const s = get()
           const tabs = s.userId === userId && Array.isArray(s.tabs) ? s.tabs.map(sanitize).filter((t) => t !== null) : []
           if (tabs.length === 0) {
-            const tab = listTab(budgetId)
+            const tab = listTab()
             set({ userId, tabs: [tab], activeId: tab.id })
             return
           }
@@ -172,8 +170,7 @@ export const useReportTabs = create<ReportTabsState>()(
         openNew: () => {
           const s = get()
           if (s.tabs.length >= MAX_REPORT_TABS) return null
-          const active = s.tabs.find((t) => t.id === s.activeId)
-          const tab = listTab(active?.params.budgetId ?? null)
+          const tab = listTab()
           set({ tabs: [...s.tabs, tab], activeId: tab.id })
           return tab.id
         },
@@ -192,7 +189,7 @@ export const useReportTabs = create<ReportTabsState>()(
           if (index === -1) return
           const tabs = s.tabs.filter((t) => t.id !== id)
           if (tabs.length === 0) {
-            const tab = listTab(s.tabs[index].params.budgetId)
+            const tab = listTab()
             set({ tabs: [tab], activeId: tab.id })
             return
           }
@@ -222,12 +219,6 @@ export const useReportTabs = create<ReportTabsState>()(
           if (get().tabs.some((t) => t.id === id)) set({ activeId: id })
         },
         setParams: (id, patch) => patchTab(id, (t) => ({ ...t, params: { ...t.params, ...patch } })),
-        repair: (id, budgetIds) => {
-          const tab = get().tabs.find((t) => t.id === id)
-          if (!tab || tab.params.budgetId === null || budgetIds.includes(tab.params.budgetId)) return
-          // a selected row belongs to the scope it was picked in
-          patchTab(id, (t) => ({ ...t, params: { ...t.params, budgetId: null, selectedId: null } }))
-        },
       }
     },
     {

@@ -292,12 +292,18 @@
     "credit": {
       "left": "{amount} restants",
       "over_limit": "{amount} au-dessus du plafond",
-      "left_of": "{amount} restants sur {limit}",
-      "over_the_limit": "{amount} au-dessus du plafond de {limit}",
-      "over_the_overdraft": "{amount} au-dessus du découvert de {limit}",
-      "overdraft": "Découvert {amount}",
       "limit_short": "plafond {amount}",
       "overdraft_short": "découvert {amount}"
+    },
+    "pending": {
+      "show_fewer": "Afficher moins",
+      "heading": "En attente à la banque · {count}",
+      "heading_sum": "En attente à la banque · {amount}",
+      "no_date": "Sans date",
+      "show_all": "Tout afficher ({count})",
+      "balance_sum": "{amount} en attente · hors solde",
+      "balance_count": "En attente : {count} · hors solde",
+      "mark": "Opérations bancaires en attente"
     }
   },
   "settings": {
@@ -1022,12 +1028,15 @@
   },
   "imports": {
     "badge": "Importée",
+    "bridge_list_failed": "La liste des connexions bancaires n’a pas pu être actualisée.",
     "data_page": {
       "menu_item": "Import et export",
       "header": "Import et export",
-      "sync_all": "Synchroniser SimpleFIN",
       "history": "Historique des imports",
-      "sync_all_done": "{imported} importées, {matched} rapprochées, {failed} échouées"
+      "sync_all_done": "{imported} importées, {matched} rapprochées, {failed} échouées",
+      "sync_all_done_pending": "{imported} importées, {matched} rapprochées, {failed} échouées, {pending} en attente à la banque",
+      "sync_all_pending_only": "Rien de nouveau importé, {pending} en attente à la banque",
+      "sync_all_pending_failed": "Rien de nouveau importé, {pending} en attente à la banque, {failed} échouées"
     },
     "apple_wallet": {
       "header": "Apple Wallet",
@@ -1134,29 +1143,36 @@
       }
     },
     "simplefin": {
-      "menu_item": "SimpleFIN",
-      "title": "SimpleFIN",
-      "intro": "Configurez la synchronisation via SimpleFIN Bridge. Vos identifiants SimpleFIN sont chiffrés sur cet appareil avec une phrase secrète que vous seul connaissez ; le serveur les stocke chiffrés.",
-      "disclaimer": "Econumo n’est pas affilié à SimpleFIN. SimpleFIN Bridge est un service tiers soumis à ses propres conditions ; vous l’utilisez à vos propres risques.",
-      "insecure": "SimpleFIN nécessite qu’Econumo soit ouvert en https (ou sur localhost) : le navigateur ne chiffre vos identifiants SimpleFIN que sur une page sécurisée. Demandez à votre administrateur de servir Econumo en https.",
+      "pending": {
+        "label": "Afficher les opérations en attente",
+        "note": "Achats que votre banque n’a pas encore comptabilisés. Ils sont affichés sur le compte et ne sont pas comptés."
+      },
+      "menu_item": "{name}",
+      "title": "{name}",
+      "intro": "Configurez la synchronisation via {name} Bridge. Vos identifiants {name} sont chiffrés sur cet appareil avec une phrase secrète que vous seul connaissez ; le serveur les stocke chiffrés.",
+      "disclaimer": "Econumo n’est pas affilié à {name}. {name} Bridge est un service tiers soumis à ses propres conditions ; vous l’utilisez à vos propres risques.",
+      "insecure": "{name} nécessite qu’Econumo soit ouvert en https (ou sur localhost) : le navigateur ne chiffre vos identifiants {name} que sur une page sécurisée. Demandez à votre administrateur de servir Econumo en https.",
       "disconnect": "Déconnecter",
-      "disconnect_full": "Déconnecter SimpleFIN",
+      "disconnect_full": "Déconnecter {name}",
       "disconnect_modal": {
-        "title": "Déconnecter SimpleFIN ?",
-        "question": "La connexion SimpleFIN sera supprimée d’Econumo. Les transactions déjà importées seront conservées."
+        "title": "Déconnecter {name} ?",
+        "question": "Les associations de comptes, l’historique des imports et les éléments à vérifier de {name} seront supprimés. Les transactions déjà dans Econumo sont conservées, mais perdent leurs détails d’import."
       },
       "connect": {
-        "reconnect_intro": "Collez un nouveau jeton de configuration de SimpleFIN Bridge. La connexion précédente sera remplacée ; vos associations de comptes sont conservées.",
+        "reconnect_intro": "Collez un nouveau jeton de configuration de {name} Bridge. La connexion précédente sera remplacée ; vos associations de comptes sont conservées.",
         "token_label": "Jeton de configuration",
         "token_placeholder": "aHR0cHM6Ly9…",
         "token_help": "{bridge} → Nouvelle connexion → copiez le jeton de configuration. Un jeton ne peut être utilisé qu’une fois.",
+        "token_help_bridge": "Collez le jeton défini pour {name}. Si quelqu'un d'autre le gère, demandez-lui le jeton.",
         "forgot_passphrase": "J’ai oublié ma phrase secrète, en définir une nouvelle",
+        "forgot_passphrase_note": "Cela définit une nouvelle phrase secrète pour toutes vos connexions bancaires. Les autres devront être reconnectées.",
         "passphrase_new": "Phrase secrète",
         "passphrase_existing": "Votre phrase secrète",
         "passphrase_confirm": "Répétez la phrase secrète",
         "passphrase_help": "Au moins 8 caractères. Non récupérable : personne, pas même nous, ne peut la restaurer.",
         "submit": "Connecter",
         "submit_reconnect": "Se reconnecter",
+        "submit_reset": "Définir une nouvelle phrase secrète et connecter",
         "errors": {
           "token_required": "Collez d’abord le jeton de configuration.",
           "passphrase_short": "La phrase secrète doit comporter au moins 8 caractères.",
@@ -1164,17 +1180,17 @@
         }
       },
       "unlock": {
-        "intro": "Saisissez votre phrase secrète pour utiliser SimpleFIN sur cet appareil.",
+        "intro": "Saisissez votre phrase secrète pour utiliser {name} sur cet appareil.",
         "passphrase": "Phrase secrète",
         "submit": "Déverrouiller",
         "reconnect": "Se reconnecter",
         "wrong_passphrase": "Phrase secrète incorrecte.",
         "forgot_help": "Oubliée ? Reconnectez-vous avec un nouveau jeton de configuration et une nouvelle phrase secrète.",
-        "stale_intro": "Votre phrase secrète a été modifiée sur un autre appareil. Saisissez la nouvelle phrase secrète pour continuer à utiliser SimpleFIN ici."
+        "stale_intro": "Votre phrase secrète a été modifiée sur un autre appareil. Saisissez la nouvelle phrase secrète pour continuer à utiliser {name} ici."
       },
       "accounts": {
         "header": "Comptes",
-        "empty": "SimpleFIN n’a encore signalé aucun compte.",
+        "empty": "{name} n’a encore signalé aucun compte.",
         "needs_mapping": "Non associés",
         "state": {
           "ignored": "Ignoré"
@@ -1205,17 +1221,25 @@
         "change": "Modifier",
         "last_synced": "Dernière synchronisation {date}",
         "never": "Jamais synchronisé",
-        "done_toast": "{imported} importées, {matched} rapprochées"
+        "done_toast": "{imported} importées, {matched} rapprochées",
+        "done_pending_toast": "{imported} importées, {matched} rapprochées, {pending} en attente à la banque",
+        "pending_only_toast": "Rien de nouveau importé, {pending} en attente à la banque",
+        "partial_pending_toast": "Synchronisé avec des problèmes : {imported} importées, {matched} rapprochées, {pending} en attente à la banque"
       }
     },
     "runs": {
       "header": "Historique des imports",
       "detail_header": "Import",
+      "not_found": "Cet import n’existe plus.",
+      "back_to_source": "Retour à {name}",
       "history_link": "Historique des imports",
       "empty": "Aucun import pour l'instant.",
       "load_more": "Afficher plus",
       "rows_header": "Transactions",
       "rows_empty": "Cet import n'a touché aucune transaction.",
+      "failed_no_reason": "La synchronisation n'a pas abouti.",
+      "failed_unreachable": "{name} était injoignable pendant cette synchronisation.",
+      "failed_rejected": "{name} a refusé la connexion enregistrée pendant cette synchronisation.",
       "status": {
         "running": "En cours",
         "completed": "Terminé",
@@ -1231,9 +1255,11 @@
       }
     },
     "queue": {
-      "card_amount": "Montant de la carte : {amount} {currency}",
+      "card_amount": "Montant de la carte : {amount}",
+      "account_amount": "Montant de la banque : {amount}",
       "reason": {
         "unmapped": "Carte non associée",
+        "unmapped_account": "Compte non associé",
         "account_deleted": "Compte supprimé",
         "no_access": "Pas d'accès au compte",
         "no_rate": "Aucun taux de change pour {currency}"
@@ -1552,6 +1578,11 @@
           },
           "currency": {
             "label": "Devise"
+          },
+          "number_format": {
+            "label": "Format des nombres",
+            "title": "Format des nombres",
+            "search_placeholder": "Pays ou langue"
           },
           "change_password": {
             "menu_item": "Changer le mot de passe",
@@ -1978,7 +2009,7 @@
         "description": "Vous devez accepter l’invitation avant d’accéder à ce budget."
       },
       "expense_widget": {
-        "conversion_rate": "Taux moyen pour {period} : 1 {defaultCurrency} = {rate}"
+        "conversion_rate": "Taux moyen pour {period} : {base} = {rate}"
       },
       "duplicate_budget_form": {
         "header": "Dupliquer le budget",
@@ -2266,7 +2297,7 @@
         "transactions": "Transactions",
         "set_plan": "Définir le plan",
         "balance": "Solde",
-        "converted": "≈ {amount} {currency}"
+        "converted": "≈ {amount}"
       },
       "settings": {
         "menu_item": "Budgets et plans",
@@ -2331,7 +2362,6 @@
     },
     "list": {
       "choose": "Choisissez un rapport",
-      "scope": "Périmètre",
       "scope_mine": "Mes comptes",
       "networth_q": "Est-ce que je m’enrichis ou m’appauvris ?",
       "suggest_q": "Suggérer un rapport",
@@ -2359,7 +2389,6 @@
       "expand": "Afficher les comptes de {name}",
       "collapse": "Masquer les comptes de {name}",
       "empty": "Aucun solde de compte pour l'instant",
-      "everyday": "Comptes courants",
       "period_1y_words": "sur la dernière année",
       "period_3y_words": "sur les 3 dernières années",
       "period_all_words": "depuis le début",
@@ -2419,8 +2448,6 @@
       "no_tag": "Sans étiquette",
       "total": "Total",
       "projected": "Estimation",
-      "label_plan_note": "Les montants prévus concernent toute la ligne du budget.",
-      "planned": "Prévu",
       "legend": "Légende",
       "chart": "Graphique",
       "show_all": "Afficher toutes les lignes",
@@ -2462,8 +2489,6 @@
       "chart": "Graphique des flux de trésorerie",
       "flow_chart": "Flux d’argent",
       "from_balance": "Pris sur le solde",
-      "to_savings": "Versé sur les comptes d’épargne",
-      "stayed": "Resté sur les comptes courants",
       "other_income": "Autres revenus",
       "flow_note": "Le flux couvre toute la période : d’où venaient les revenus et où ils sont allés.",
       "caption_saved": "épargné",
@@ -2475,7 +2500,6 @@
       "other_refunds": "Autres remboursements"
     },
     "drill": {
-      "unsupported": "Ces transactions ne peuvent pas être listées ici. Ouvrez la page Budget pour les voir.",
       "deleted_accounts": "Les transactions des comptes supprimés sont comptées dans le rapport mais ne sont pas listées ici."
     }
   },
@@ -2656,7 +2680,7 @@
           "create_currency": "Créer une devise",
           "my_currencies": "Mes devises",
           "global_currencies": "Devises Econumo",
-          "rate_caption": "1 {base} = {rate} {code}",
+          "rate_caption": "{base} = {rate}",
           "locked_base": "La devise de base est toujours activée",
           "locked_profile": "La devise de votre profil est toujours activée",
           "disable_currency": "Désactiver",
@@ -3165,10 +3189,11 @@
       "link_not_skipped": "Cet événement n'est pas ignoré.",
       "event_not_failed": "Cet événement n'a pas échoué.",
       "link_not_deleted": "Cette transaction n’a pas été supprimée.",
-      "setup_token_rejected": "SimpleFIN a refusé ce jeton de configuration. Il a peut-être déjà été utilisé ; créez-en un nouveau dans SimpleFIN Bridge.",
-      "provider_unavailable": "Impossible de joindre SimpleFIN. Réessayez dans quelques minutes.",
+      "setup_token_rejected": "{name} a refusé ce jeton de configuration. Il a peut-être déjà été utilisé ; créez-en un nouveau dans {name} Bridge.",
+      "bridge_token_rejected": "{name} n'a pas accepté ce jeton. Vérifiez que vous avez copié le jeton actuel de {name}.",
+      "provider_unavailable": "Impossible de joindre {name}. Réessayez dans quelques minutes.",
       "sync_range_invalid": "La plage de dates n'est pas valide : le début ne doit pas être postérieur à la fin, et la plage ne doit pas dépasser 400 jours.",
-      "access_url_invalid": "La connexion SimpleFIN enregistrée n’est pas valide. Reconnectez SimpleFIN avec un nouveau jeton de configuration.",
+      "access_url_invalid": "La connexion {name} enregistrée n’est pas valide. Reconnectez {name} avec un nouveau jeton de configuration.",
       "rule_skip_not_applicable": "Une règle d'exclusion ne peut pas être appliquée à des transactions existantes"
     },
     "label": {

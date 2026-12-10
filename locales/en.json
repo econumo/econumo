@@ -292,12 +292,18 @@
     "credit": {
       "left": "{amount} left",
       "over_limit": "{amount} over limit",
-      "left_of": "{amount} left of {limit}",
-      "over_the_limit": "{amount} over the {limit} limit",
-      "over_the_overdraft": "{amount} over the {limit} overdraft",
-      "overdraft": "Overdraft {amount}",
       "limit_short": "limit {amount}",
       "overdraft_short": "overdraft {amount}"
+    },
+    "pending": {
+      "show_fewer": "Show fewer",
+      "heading": "Pending at bank · {count}",
+      "heading_sum": "Pending at bank · {amount}",
+      "no_date": "No date",
+      "show_all": "Show all {count}",
+      "balance_sum": "{amount} pending · not in balance",
+      "balance_count": "{count} pending · not in balance",
+      "mark": "Pending bank transactions"
     }
   },
   "settings": {
@@ -1022,12 +1028,15 @@
   },
   "imports": {
     "badge": "Imported",
+    "bridge_list_failed": "The list of bank connections could not be refreshed.",
     "data_page": {
       "menu_item": "Import & export",
       "header": "Import & export",
-      "sync_all": "Sync SimpleFIN",
       "history": "Import history",
-      "sync_all_done": "{imported} imported, {matched} matched, {failed} failed"
+      "sync_all_done": "{imported} imported, {matched} matched, {failed} failed",
+      "sync_all_done_pending": "{imported} imported, {matched} matched, {failed} failed, {pending} pending at bank",
+      "sync_all_pending_only": "Nothing new imported, {pending} pending at bank",
+      "sync_all_pending_failed": "Nothing new imported, {pending} pending at bank, {failed} failed"
     },
     "apple_wallet": {
       "header": "Apple Wallet",
@@ -1134,29 +1143,36 @@
       }
     },
     "simplefin": {
-      "menu_item": "SimpleFIN",
-      "title": "SimpleFIN",
-      "intro": "Set up syncing through SimpleFIN Bridge. Your SimpleFIN credentials are encrypted on this device with a passphrase only you know; the server stores them encrypted.",
-      "disclaimer": "Econumo is not affiliated with SimpleFIN. SimpleFIN Bridge is a third-party service with its own terms; you use it at your own risk.",
-      "insecure": "SimpleFIN needs Econumo opened over https (or on localhost): the browser only encrypts your SimpleFIN credentials on a secure page. Ask your administrator to serve Econumo over https.",
+      "pending": {
+        "label": "Show pending transactions",
+        "note": "Purchases your bank has not booked yet. They are shown on the account and not counted."
+      },
+      "menu_item": "{name}",
+      "title": "{name}",
+      "intro": "Set up syncing through {name} Bridge. Your {name} credentials are encrypted on this device with a passphrase only you know; the server stores them encrypted.",
+      "disclaimer": "Econumo is not affiliated with {name}. {name} Bridge is a third-party service with its own terms; you use it at your own risk.",
+      "insecure": "{name} needs Econumo opened over https (or on localhost): the browser only encrypts your {name} credentials on a secure page. Ask your administrator to serve Econumo over https.",
       "disconnect": "Disconnect",
-      "disconnect_full": "Disconnect SimpleFIN",
+      "disconnect_full": "Disconnect {name}",
       "disconnect_modal": {
-        "title": "Disconnect SimpleFIN?",
-        "question": "The SimpleFIN connection will be removed from Econumo. Previously imported transactions will remain."
+        "title": "Disconnect {name}?",
+        "question": "Account links, import history and items waiting for review for {name} will be removed. Transactions already in Econumo stay, but lose their import details."
       },
       "connect": {
-        "reconnect_intro": "Paste a new setup token from SimpleFIN Bridge. The previous connection will be replaced; your account mappings are kept.",
+        "reconnect_intro": "Paste a new setup token from {name} Bridge. The previous connection will be replaced; your account mappings are kept.",
         "token_label": "Setup token",
         "token_placeholder": "aHR0cHM6Ly9…",
         "token_help": "{bridge} → New connection → copy the setup token. A token can be used once.",
+        "token_help_bridge": "Paste the token set for {name}. If someone else runs it, ask them for the token.",
         "forgot_passphrase": "I forgot my passphrase, set a new one",
+        "forgot_passphrase_note": "This sets a new passphrase for all your bank connections. The others will need to be connected again.",
         "passphrase_new": "Passphrase",
         "passphrase_existing": "Your passphrase",
         "passphrase_confirm": "Repeat passphrase",
         "passphrase_help": "At least 8 characters. Not recoverable: nobody, including us, can restore it.",
         "submit": "Connect",
         "submit_reconnect": "Reconnect",
+        "submit_reset": "Set new passphrase and connect",
         "errors": {
           "token_required": "Paste the setup token first.",
           "passphrase_short": "The passphrase must be at least 8 characters.",
@@ -1164,17 +1180,17 @@
         }
       },
       "unlock": {
-        "intro": "Enter your passphrase to use SimpleFIN on this device.",
+        "intro": "Enter your passphrase to use {name} on this device.",
         "passphrase": "Passphrase",
         "submit": "Unlock",
         "reconnect": "Reconnect",
         "wrong_passphrase": "Wrong passphrase.",
         "forgot_help": "Forgot it? Reconnect with a new setup token and a new passphrase.",
-        "stale_intro": "Your passphrase was changed on another device. Enter the new passphrase to keep using SimpleFIN here."
+        "stale_intro": "Your passphrase was changed on another device. Enter the new passphrase to keep using {name} here."
       },
       "accounts": {
         "header": "Accounts",
-        "empty": "SimpleFIN has not reported any accounts yet.",
+        "empty": "{name} has not reported any accounts yet.",
         "needs_mapping": "Needs mapping",
         "state": {
           "ignored": "Ignored"
@@ -1205,17 +1221,25 @@
         "change": "Change",
         "last_synced": "Last synced {date}",
         "never": "Never synced",
-        "done_toast": "{imported} imported, {matched} matched"
+        "done_toast": "{imported} imported, {matched} matched",
+        "done_pending_toast": "{imported} imported, {matched} matched, {pending} pending at bank",
+        "pending_only_toast": "Nothing new imported, {pending} pending at bank",
+        "partial_pending_toast": "Synced with problems: {imported} imported, {matched} matched, {pending} pending at bank"
       }
     },
     "runs": {
       "header": "Import history",
       "detail_header": "Import run",
+      "not_found": "This import run no longer exists.",
+      "back_to_source": "Back to {name}",
       "history_link": "Import history",
       "empty": "No imports yet.",
       "load_more": "Show more",
       "rows_header": "Transactions",
       "rows_empty": "This run touched no transactions.",
+      "failed_no_reason": "The sync did not finish.",
+      "failed_unreachable": "{name} could not be reached during this sync.",
+      "failed_rejected": "{name} rejected the saved connection during this sync.",
       "status": {
         "running": "Running",
         "completed": "Completed",
@@ -1231,9 +1255,11 @@
       }
     },
     "queue": {
-      "card_amount": "Card amount: {amount} {currency}",
+      "card_amount": "Card amount: {amount}",
+      "account_amount": "Bank amount: {amount}",
       "reason": {
         "unmapped": "Card not mapped",
+        "unmapped_account": "Account not mapped",
         "account_deleted": "Account deleted",
         "no_access": "No access to the account",
         "no_rate": "No exchange rate for {currency}"
@@ -1552,6 +1578,11 @@
           },
           "currency": {
             "label": "Currency"
+          },
+          "number_format": {
+            "label": "Number format",
+            "title": "Number format",
+            "search_placeholder": "Country or language"
           },
           "change_password": {
             "menu_item": "Change password",
@@ -1978,7 +2009,7 @@
         "description": "You need to accept the invitation before accessing this budget."
       },
       "expense_widget": {
-        "conversion_rate": "Average rate for {period}: 1 {defaultCurrency} = {rate}"
+        "conversion_rate": "Average rate for {period}: {base} = {rate}"
       },
       "duplicate_budget_form": {
         "header": "Duplicate budget",
@@ -2266,7 +2297,7 @@
         "transactions": "Transactions",
         "set_plan": "Set plan",
         "balance": "Balance",
-        "converted": "≈ {amount} {currency}"
+        "converted": "≈ {amount}"
       },
       "settings": {
         "menu_item": "Budgets & Plans",
@@ -2331,7 +2362,6 @@
     },
     "list": {
       "choose": "Choose a report",
-      "scope": "Scope",
       "scope_mine": "My accounts",
       "networth_q": "Am I getting richer or poorer?",
       "suggest_q": "Suggest a report",
@@ -2359,7 +2389,6 @@
       "expand": "Show the accounts in {name}",
       "collapse": "Hide the accounts in {name}",
       "empty": "No account balances yet",
-      "everyday": "Everyday accounts",
       "period_1y_words": "in the last year",
       "period_3y_words": "in the last 3 years",
       "period_all_words": "since the start",
@@ -2419,8 +2448,6 @@
       "no_tag": "No tag",
       "total": "Total",
       "projected": "Estimate",
-      "label_plan_note": "Plans apply to the whole budget row.",
-      "planned": "Planned",
       "legend": "Legend",
       "chart": "Chart",
       "show_all": "Show all rows",
@@ -2462,8 +2489,6 @@
       "chart": "Cash flow chart",
       "flow_chart": "Money flow",
       "from_balance": "From balance",
-      "to_savings": "Moved to savings accounts",
-      "stayed": "Stayed in everyday accounts",
       "other_income": "Other income",
       "flow_note": "Flow covers the whole period: where the income came from and where it went.",
       "caption_saved": "saved",
@@ -2475,7 +2500,6 @@
       "other_refunds": "Other refunds"
     },
     "drill": {
-      "unsupported": "These transactions can't be listed here. Open the Budget page to see them.",
       "deleted_accounts": "Transactions of deleted accounts are counted in the report but not listed here."
     }
   },
@@ -2656,7 +2680,7 @@
           "create_currency": "Create currency",
           "my_currencies": "My currencies",
           "global_currencies": "Econumo currencies",
-          "rate_caption": "1 {base} = {rate} {code}",
+          "rate_caption": "{base} = {rate}",
           "locked_base": "The base currency is always enabled",
           "locked_profile": "Your profile currency is always enabled",
           "disable_currency": "Disable",
@@ -3165,10 +3189,11 @@
       "link_not_skipped": "This event is not skipped.",
       "event_not_failed": "This event did not fail.",
       "link_not_deleted": "This transaction was not deleted.",
-      "setup_token_rejected": "SimpleFIN rejected this setup token. It may have been used already; create a new one in SimpleFIN Bridge.",
-      "provider_unavailable": "SimpleFIN could not be reached. Try again in a few minutes.",
+      "setup_token_rejected": "{name} rejected this setup token. It may have been used already; create a new one in {name} Bridge.",
+      "bridge_token_rejected": "{name} did not accept this token. Check that you copied the current token for {name}.",
+      "provider_unavailable": "{name} could not be reached. Try again in a few minutes.",
       "sync_range_invalid": "The date range is invalid: the start must not be after the end, and the range must not exceed 400 days.",
-      "access_url_invalid": "The saved SimpleFIN connection is not valid. Reconnect SimpleFIN with a new setup token.",
+      "access_url_invalid": "The saved {name} connection is not valid. Reconnect {name} with a new setup token.",
       "rule_skip_not_applicable": "A skip rule cannot be applied to existing transactions"
     },
     "label": {

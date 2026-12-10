@@ -1,3 +1,5 @@
+import axios from 'axios'
+import { backendHost } from '@/lib/config'
 import { api, apiUrl, writeConfig, type WriteOptions } from './client'
 import type { Id } from './types'
 import type {
@@ -8,7 +10,9 @@ import type {
   ClassifyRowsResultDto,
   ImportSuggestionDto,
   ExternalAccountDto,
+  ImportBridgeDto,
   ImportCredentialKeyDto,
+  ImportPendingTransactionDto,
   ImportProvider,
   ImportQueueDto,
   ImportQueuedEventPayload,
@@ -22,6 +26,7 @@ import type {
   ImportSourceHistoryDto,
   IngestEventDto,
   PreviewImportRuleDto,
+  PullProvider,
   SyncImportSourceResultDto,
   TransactionImportLinkDto,
   UpdateImportAccountDto,
@@ -45,9 +50,42 @@ export async function createImportSource(provider: ImportProvider, name: string,
   return response.data.data.item
 }
 
-export async function claimSetupToken(setupToken: string): Promise<string> {
-  const response = await api.post<Envelope<{ accessUrl: string }>>(apiUrl('/api/v1/import/claim-setup-token'), { setupToken })
+// An older server reads a body without provider as SimpleFIN, so SimpleFIN's body stays { setupToken }.
+export async function claimSetupToken(setupToken: string, provider: PullProvider): Promise<string> {
+  const body = provider === 'simplefin' ? { setupToken } : { setupToken, provider }
+  const response = await api.post<Envelope<{ accessUrl: string }>>(apiUrl('/api/v1/import/claim-setup-token'), body)
   return response.data.data.accessUrl
+}
+
+// apiBase is the address the list is cached under; when the app has moved to another server
+// since, the request would carry that server's session to this one, so nothing is sent.
+// A server older than bridges has no such route: its 404 means no bridges.
+export async function getBridgeList(apiBase: string, opts?: { signal?: AbortSignal }): Promise<ImportBridgeDto[]> {
+  if (backendHost() !== apiBase) {
+    throw new axios.CanceledError('the app no longer talks to this server')
+  }
+  try {
+    const response = await api.get<Envelope<{ items: ImportBridgeDto[] }>>(`${apiBase}/api/v1/import/get-bridge-list`, { signal: opts?.signal })
+    return response.data.data.items
+  } catch (err) {
+    if (axios.isAxiosError(err) && err.response?.status === 404) {
+      return []
+    }
+    throw err
+  }
+}
+
+// A server older than pending rows has no such route: its 404 means no rows.
+export async function getPendingTransactionList(opts?: { signal?: AbortSignal }): Promise<ImportPendingTransactionDto[]> {
+  try {
+    const response = await api.get<Envelope<{ items: ImportPendingTransactionDto[] }>>(apiUrl('/api/v1/import/get-pending-transaction-list'), { signal: opts?.signal })
+    return response.data.data.items
+  } catch (err) {
+    if (axios.isAxiosError(err) && err.response?.status === 404) {
+      return []
+    }
+    throw err
+  }
 }
 
 // No key yet comes back as 200 with an empty wrappedDataKey — the ordinary
@@ -103,6 +141,11 @@ export async function getImportSourceHistory(sourceId: Id, offset: number): Prom
 export async function deleteImportSource(id: Id): Promise<ImportSourceDto[]> {
   const response = await api.post<Envelope<{ items: ImportSourceDto[] }>>(apiUrl('/api/v1/import/delete-source'), { id })
   return response.data.data.items
+}
+
+export async function updateSourcePending(id: Id, enabled: boolean): Promise<ImportSourceDto> {
+  const response = await api.post<Envelope<{ item: ImportSourceDto }>>(apiUrl('/api/v1/import/update-source-pending'), { id, enabled })
+  return response.data.data.item
 }
 
 export async function linkImportAccount(sourceId: Id, externalAccountId: string, accountId: Id, externalName?: string): Promise<UpdateImportAccountDto> {

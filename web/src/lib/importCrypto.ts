@@ -206,11 +206,19 @@ function freshParams(): KdfParams {
   return { alg: KDF_ALG, salt: b64(crypto.getRandomValues(new Uint8Array(16))), iterations: KDF_ITERATIONS }
 }
 
-export async function createKey(passphrase: string): Promise<WrappedKey> {
+// The device keeps its current key until commit, so a key the server never acknowledged is
+// never the one this device encrypts with.
+export async function prepareKey(passphrase: string): Promise<{ wrapped: WrappedKey; commit: () => Promise<void> }> {
   const raw = crypto.getRandomValues(new Uint8Array(32)).buffer
   const wrapped = await wrap(raw, passphrase, freshParams())
-  await storeKey(await importDataKey(raw), wrapped.wrappedDataKey)
-  return wrapped
+  const key = await importDataKey(raw)
+  return { wrapped, commit: () => storeKey(key, wrapped.wrappedDataKey) }
+}
+
+export async function createKey(passphrase: string): Promise<WrappedKey> {
+  const prepared = await prepareKey(passphrase)
+  await prepared.commit()
+  return prepared.wrapped
 }
 
 export async function unlockKey(passphrase: string, wrapped: WrappedKey): Promise<void> {

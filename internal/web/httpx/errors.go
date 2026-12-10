@@ -52,7 +52,7 @@ func WriteError(ctx context.Context, w http.ResponseWriter, err error) {
 		if v.RetryAfter > 0 {
 			w.Header().Set("Retry-After", strconv.Itoa(v.RetryAfter))
 		}
-		AccessDenied(w, translated(lang, v.Msg, v.Code, nil))
+		AccessDenied(w, translated(lang, v.Msg, v.Code, v.Params))
 		return
 	}
 	if v, ok := errs.AsUnauthorized(err); ok {

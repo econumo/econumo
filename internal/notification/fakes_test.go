@@ -9,6 +9,7 @@ import (
 
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/notification"
+	"github.com/econumo/econumo/internal/shared/moneyfmt"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
@@ -29,6 +30,7 @@ type fakeUsers struct {
 	reconcileLists atomic.Int32
 	gens           map[vo.Id]int64
 	langs          map[vo.Id]string
+	recipes        map[vo.Id]moneyfmt.Recipe
 	// sessions maps a live session token id to its user.
 	sessions map[vo.Id]vo.Id
 	genErr   error
@@ -39,7 +41,7 @@ type fakeUsers struct {
 func newFakeUsers() *fakeUsers {
 	return &fakeUsers{
 		settings: map[vo.Id]model.NotifySettings{}, locs: map[vo.Id]*time.Location{}, inactive: map[vo.Id]bool{},
-		gens: map[vo.Id]int64{}, langs: map[vo.Id]string{}, sessions: map[vo.Id]vo.Id{},
+		gens: map[vo.Id]int64{}, langs: map[vo.Id]string{}, recipes: map[vo.Id]moneyfmt.Recipe{}, sessions: map[vo.Id]vo.Id{},
 	}
 }
 
@@ -59,6 +61,11 @@ func (f *fakeUsers) Generation(_ context.Context, userID vo.Id) (int64, error) {
 
 func (f *fakeUsers) Language(_ context.Context, userID vo.Id) (string, error) {
 	return f.langs[userID], nil
+}
+
+func (f *fakeUsers) NumberFormat(_ context.Context, userID vo.Id) (moneyfmt.Recipe, bool, error) {
+	r, ok := f.recipes[userID]
+	return r, ok, nil
 }
 
 func (f *fakeUsers) PresenterIsLiveSession(_ context.Context, userID, tokenID vo.Id) (bool, error) {

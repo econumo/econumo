@@ -225,7 +225,7 @@ func TestNotificationFacts_Names(t *testing.T) {
 	ctx := context.Background()
 	user := f.User(fixture.User{})
 	viewer := vo.MustParseId(user)
-	eur := f.Currency(fixture.Currency{Code: "EUR"})
+	eur := f.Currency(fixture.Currency{Code: "EUR", Symbol: "€"})
 	acct := f.Account(fixture.Account{UserID: user, Name: "Check\u202eing", CurrencyID: eur})
 	seen := f.Account(fixture.Account{UserID: user, Name: "Savings"})
 	hidden := f.Account(fixture.Account{UserID: user, Name: "Secret"})
@@ -245,8 +245,8 @@ func TestNotificationFacts_Names(t *testing.T) {
 	if _, vis, _ := accounts.AccountName(ctx, viewer, vo.MustParseId(hidden)); vis {
 		t.Fatal("hidden account reported visible")
 	}
-	if code, digits, err := accounts.Currency(ctx, vo.MustParseId(acct)); err != nil || code != "EUR" || digits != 2 {
-		t.Fatalf("Currency = %q, %d, %v", code, digits, err)
+	if c, err := accounts.Currency(ctx, vo.MustParseId(acct)); err != nil || c.Code != "EUR" || c.Symbol != "€" || c.FractionDigits != 2 {
+		t.Fatalf("Currency = %+v, %v", c, err)
 	}
 
 	tx := func(ft fixture.Transaction) vo.Id {

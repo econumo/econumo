@@ -396,7 +396,7 @@ it('offline: creating a folder and dragging are disabled', async () => {
   await waitFor(() => expect(screen.getAllByRole('button', { name: /^drag / })[0]).toBeDisabled())
 })
 
-describe('secondary line shows type and limit', () => {
+describe('secondary line shows the limit or the type', () => {
   const base = fixtureAccountsForAccess[0]
   const accounts = [
     { ...base, id: 'k1', name: 'Visa', folderId: 'f1', balance: '-300', kind: 'credit_card', negativeLimit: '1000' },
@@ -412,26 +412,27 @@ describe('secondary line shows type and limit', () => {
     return screen.getByText(name).closest('li')!.textContent!.replace(/\u00a0/g, ' ')
   }
 
-  it('reads balance · type · limit', async () => {
+  it('reads balance, then the limit when one is set, else the type', async () => {
     server.use(...coreHandlers({ accounts }))
     renderPage()
     await screen.findByText('Visa')
-    expect(rowText('Visa')).toContain('-300.00 $·Credit card·limit 1,000.00 $')
-    expect(rowText('Current')).toContain('50.00 $·Checking·overdraft 500.00 $')
-    expect(rowText('Plain')).toContain('7.00 $')
+    expect(rowText('Visa')).toContain('\u2212$300.00·limit 1K')
+    expect(rowText('Visa')).not.toContain('Credit card')
+    expect(rowText('Current')).toContain('$50.00·overdraft 500')
+    expect(rowText('Current')).not.toContain('Checking')
+    expect(rowText('Plain')).toContain('$7.00')
     expect(rowText('Plain')).not.toContain('·')
-    expect(rowText('Zero card')).toContain('limit 0.00 $')
-    expect(rowText('Rainy day')).toContain('900.00 $·Savings')
-    expect(rowText('Rainy day')).not.toContain('limit')
-    expect(rowText('Amex')).toContain('-20.00 $·Credit card')
+    expect(rowText('Zero card')).toContain('limit 0')
+    expect(rowText('Rainy day')).toContain('$900.00·Savings')
+    expect(rowText('Amex')).toContain('\u2212$20.00·Credit card')
     expect(rowText('Amex')).not.toContain('limit')
   })
 
-  it('lets the limit drop to its own line instead of overflowing', async () => {
-    server.use(...coreHandlers({ accounts }))
+  it('keeps the limit, not how far over it, for a card past its limit', async () => {
+    server.use(...coreHandlers({ accounts: [{ ...accounts[0], balance: '-1200' }] }))
     renderPage()
-    const limit = await screen.findByText(/limit 1,000\.00/)
-    expect(limit).toHaveClass('whitespace-nowrap')
-    expect(limit.parentElement).toHaveClass('flex-wrap')
+    await screen.findByText('Visa')
+    expect(rowText('Visa')).toContain('\u2212$1,200.00·limit 1K')
+    expect(rowText('Visa')).not.toContain('over')
   })
 })

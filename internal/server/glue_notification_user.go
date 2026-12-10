@@ -6,6 +6,7 @@ import (
 
 	"github.com/econumo/econumo/internal/model"
 	appnotification "github.com/econumo/econumo/internal/notification"
+	"github.com/econumo/econumo/internal/shared/moneyfmt"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
@@ -63,6 +64,15 @@ func (n *NotificationUsers) Location(ctx context.Context, userID vo.Id) (*time.L
 
 func (n *NotificationUsers) Language(ctx context.Context, userID vo.Id) (string, error) {
 	return n.repo.GetLanguage(ctx, userID)
+}
+
+func (n *NotificationUsers) NumberFormat(ctx context.Context, userID vo.Id) (moneyfmt.Recipe, bool, error) {
+	u, err := n.repo.GetByID(ctx, userID)
+	if err != nil {
+		return moneyfmt.Recipe{}, false, err
+	}
+	r, ok := u.NumberFormat()
+	return r, ok, nil
 }
 
 func (n *NotificationUsers) LockRow(ctx context.Context, userID vo.Id) error {

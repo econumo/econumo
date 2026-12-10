@@ -5,7 +5,7 @@ import type { DebtDto } from '@/api/dto/debt'
 import type { Id } from '@/api/types'
 import { useCurrencies } from '@/features/currencies/queries'
 import { debtDay } from '@/features/debts/debtDates'
-import { moneyFormat } from '@/lib/money'
+import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
 
 export interface PastDebtsTarget {
   /** the element's name */
@@ -18,6 +18,7 @@ export interface PastDebtsTarget {
  *  that debt's review, which is read-only while it stays paid off. */
 export function PastDebtsDialog({ target, onClose, onOpen }: { target: PastDebtsTarget | null; onClose: () => void; onOpen: (id: Id) => void }) {
   const { t, i18n } = useTranslation()
+  const money = useMoneyFormat()
   const { data: currencies = [] } = useCurrencies()
   if (!target) {
     return null
@@ -38,7 +39,7 @@ export function PastDebtsDialog({ target, onClose, onOpen }: { target: PastDebts
                   <span className="truncate text-sm">{range}</span>
                   {debt.amountBorrowed !== '' ? (
                     <span className="truncate text-xs text-muted-foreground">
-                      {t('budgets.page.debts.borrowed', { amount: moneyFormat(debt.amountBorrowed, currencies.find((c) => c.id === debt.currencyId)) })}
+                      {t('budgets.page.debts.borrowed', { amount: money.exact(debt.amountBorrowed, currencies.find((c) => c.id === debt.currencyId)) })}
                     </span>
                   ) : null}
                 </span>

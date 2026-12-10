@@ -200,6 +200,12 @@ var AppAccessRoutes = map[string]AppRoute{
 	"POST /api/v1/import/link-account":   denied,
 	"POST /api/v1/import/ignore-account": denied,
 	"POST /api/v1/import/unlink-account": denied,
+	// Bridge setup and its holds switch: provider configuration, like sources.
+	"GET /api/v1/import/get-bridge-list":        denied,
+	"POST /api/v1/import/update-source-pending": denied,
+	// Judgement call: bank holds are no transactions and no activity subject
+	// names them yet. When unsure, deny.
+	"GET /api/v1/import/get-pending-transaction-list": denied,
 	// The queue, run history, rules and suggestions work on transactions already
 	// imported; they carry no credential and change no provider setup.
 	"GET /api/v1/import/get-queued-event-list":       reads(activity.SubjectImportEvent),
@@ -357,6 +363,7 @@ var AppAccessRoutes = map[string]AppRoute{
 	"GET /api/v1/user/get-billing-access":        denied,
 	"POST /api/v1/user/update-report-period":     writes(activity.SubjectSettings, activity.VerbChanged),
 	"POST /api/v1/user/update-language":          writes(activity.SubjectSettings, activity.VerbChanged),
+	"POST /api/v1/user/update-number-format":     denied,
 	"POST /api/v1/user/update-analytics":         denied,
 	"POST /api/v1/user/update-ai":                denied,
 	"POST /api/v1/user/update-ai-suggestions":    denied,

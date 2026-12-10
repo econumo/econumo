@@ -57,6 +57,16 @@ it.each([
   expect(isSyncProblem(src({ provider: 'apple-wallet', lastRunStatus: status }) as never)).toBe(expected)
 })
 
+it('a failed bridge sync is a sync problem', () => {
+  expect(isSyncProblem(src({ provider: 'bridge:monobank', lastRunStatus: 'failed' }) as never)).toBe(true)
+  expect(isSyncProblem(src({ provider: 'bridge:monobank', lastRunStatus: 'partial' }) as never)).toBe(true)
+  expect(isSyncProblem(src({ provider: 'bridge:monobank', lastRunStatus: 'completed' }) as never)).toBe(false)
+})
+
+it('an Apple Wallet partial run is still not a sync problem', () => {
+  expect(isSyncProblem(src({ provider: 'apple-wallet', lastRunStatus: 'partial' }) as never)).toBe(false)
+})
+
 it('formats the badge count', () => {
   expect(formatInboxCount(1)).toBe('1')
   expect(formatInboxCount(99)).toBe('99')
@@ -458,7 +468,7 @@ it('low balance rows count in the badge', async () => {
   }))
   const { result } = renderHook(() => useInbox(), { wrapper })
   await waitFor(() => expect(result.current.isLoaded).toBe(true))
-  expect(result.current.lowBalance.map((n) => n.id)).toEqual(['n1', 'n2'])
+  expect(result.current.lowBalance.items.map((n) => n.id)).toEqual(['n1', 'n2'])
   expect(result.current.count).toBe(1 + 2)
 })
 
@@ -497,7 +507,7 @@ it('an older server without the notification route is no failure', async () => {
   const { result } = renderHook(() => useInbox(), { wrapper })
   await waitFor(() => expect(result.current.isLoaded).toBe(true))
   expect(result.current.importsError).toBe(false)
-  expect(result.current.lowBalance).toEqual([])
+  expect(result.current.lowBalance).toEqual({ items: [], numberFormat: null })
 })
 
 it('offline, a low balance list never loaded on this device reads as unavailable', async () => {

@@ -132,7 +132,7 @@ per-launch key check and thin handlers; credential use cases stay in `user`. `au
 Econumo as an OAuth SERVER for MCP clients; `oauth` is Econumo as a CLIENT of
 Google/Apple/OIDC. `imports` (not `import`, a keyword) keeps
 each provider in a subpackage (`applewallet`, `simplefin`) registered in
-`internal/server/server.go`. Reports are hosted by `budget` (`report_*.go`).
+`internal/server/services.go`. Reports are hosted by `budget` (`report_*.go`).
 
 **Dependency rule**: features never import features. The consuming feature declares a small
 interface in its own package (typed in `model`) and `internal/server` wires an adapter
@@ -231,7 +231,7 @@ unless `ECONUMO_APPS=true` (see Configuration).
   refusals (`httpx.WithMessageCode`).
 
 **App notifications** (owned by `notification`; spec section "App notification rules",
-migration `20261213000000`; guide `docs/apps.md` Notifications):
+migration `20261218000000`; guide `docs/apps.md` Notifications):
 
 - Routes: `notification/send-app-notification` and `clear-app-notification` take only the
   embedded app's own `read`/`write` token (explicit exception in the auth gate, not
@@ -350,7 +350,7 @@ components with `pnpm dlx shadcn add`. Lint is oxlint, tests are vitest.
   checked on the artifact by `.github/scripts/check-analytics-build.sh`); every other build
   sends nothing. Then gated by the per-user `analytics` option
   (`update-analytics`). The per-user `ai` option (`update-ai`) is the AI opt-out.
-- **Other surfaces**: Reports (`/reports`: net worth, spending and cash flow; `get-flow-report`'s budget scope reuses `BuildBudgetPlan`, so it equals the Plan), the sidebar "What's new" card
+- **Other surfaces**: Reports (`/reports`: net worth, spending and cash flow, over My accounts only; the API's `budgetId` scope, which reuses `BuildBudgetPlan`, is no longer used by the SPA), the sidebar "What's new" card
   (`features/whatsNew`, driven by `last_seen_version`), the feedback form
   (`features/feedback`, posted from the browser).
 
@@ -465,6 +465,10 @@ the quick-start subset. Non-obvious points:
   launchable, updatable or refreshed, its origin gets no CORS answer, its tokens the frozen
   401, and `/oauth/token` refuses its codes and refreshes; `uninstall-app` still removes it.
   Nothing is deleted, so turning it back on restores everything.
+- `ECONUMO_IMPORT_BRIDGES`: up to 10 `Name=URL` operator bridges (SimpleFIN-protocol
+  services), each the provider `bridge:<id>` (id = name lowercased, spaces to dashes) pinned
+  to its origin (`http` and private hosts allowed, no SSRF guard, proxy or redirects).
+  Errors name the entry's position, never its URL. Guide `docs/import-bridges.md`.
 - Rate limits (`ECONUMO_RATE_LIMIT_*`) are in-memory. **No limit may be shared by unrelated
   callers**: email-keyed limits count per address AND client IP under a per-address ceiling;
   `ECONUMO_RATE_LIMIT_IP` is per endpoint per client IP. The client IP comes from
@@ -540,6 +544,7 @@ token:purge [days]
 data:remove-salt            # decrypt legacy salted emails; run with the old salt still set
 data:import-sqlite [--force] <sqlite-path>   # copy a SQLite database into PostgreSQL
 app:register|list|show|update|make-global|rotate-secret|disconnect|delete   # MCP OAuth clients
+bridge:list|rename|delete   # import bridge connections; rename/delete with the server stopped (docs/import-bridges.md)
 icons:reassign --categories (<email>|--all) [--dry-run]   # AI re-picks category icons
 migration:*                 # idempotent boot steps, also runnable by hand
 ```
@@ -561,7 +566,7 @@ global app and prints its secret once. CLI-created users never get a trial.
   before the body or bearer.
 - **Read-only access**: a `readonly` caller gets HTTP 402 on any `POST` outside the
   middleware's allowlist (account security actions, `update-analytics`, `update-ai`,
-  `update-ai-suggestions`, `update-last-seen-version`, `update-inactivity-period`,
+  `update-ai-suggestions`, `update-number-format`, `update-last-seen-version`, `update-inactivity-period`,
   `request-user-deletion`/`confirm-user-deletion`/`schedule-user-deletion`,
   `delete-connection`, declining or approving a `read` authorization, the app routes
   `approve-app`, `uninstall-app`, `issue-app-code`, `set-app-order`, `set-app-launcher`,
@@ -763,7 +768,7 @@ channel-neutral: a channel is named only in its own row and messages (the Telegr
 the Inbox only while that user's Inbox switch is on). Telegram linking is a 6-digit code and
 needs a session, not a PAT; credential reclaim and `user:deactivate` unlink it and delete push
 devices. Readonly users keep these settings and warnings.
-`notifications` is shared by kinds (migration `20261212000000`): `low_balance` and `app` (see
+`notifications` is shared by kinds (migration `20261217000000`): `low_balance` and `app` (see
 App notifications) have handlers (`internal/notification/kind*.go`, `Service.kinds`); every
 low-balance statement carries `kind = 'low_balance'` (`get-notification-list` returns those
 only), a row of an unknown kind hydrates with its common fields only, and
@@ -776,7 +781,7 @@ one, `savings` at 0; the account `type` field is retired (always 0).
 
 ### Transaction import (`internal/imports`)
 
-Spec `2026-08-15-transaction-import-design.md`. 34 routes under `/api/v1/import/`; no MCP
+Spec `2026-08-15-transaction-import-design.md`. 37 routes under `/api/v1/import/`; no MCP
 surface.
 
 - One `import_sources` row per user per provider. Apple Wallet is a push provider (scope
@@ -785,6 +790,23 @@ surface.
 - SimpleFIN is a pull provider: the browser encrypts the access URL with a
   passphrase-wrapped key; the server stores only ciphertext. The plaintext URL travels in
   request bodies and is never persisted, logged or put in an error.
+- **Bridges** (spec `2026-12-08-import-bridges-design.md`): enabled providers are a positive
+  registry wired in `internal/server/services.go` (SimpleFIN, then each `bridge:<id>`, one
+  `simplefin.Client` each); a source whose provider is not enabled is hidden and refused with
+  `import.provider_unsupported`, its data kept. `claim-setup-token` takes an optional
+  `provider` (empty = `simplefin`), the six pull routes mount while SimpleFIN or any bridge
+  is enabled, and `get-bridge-list` (always mounted) returns names, never addresses. A bridge source is shown under its CONFIGURED name everywhere (the server
+  fills it into results); one passphrase-wrapped key serves SimpleFIN and every bridge.
+- **Pending rows** (spec `2026-12-09-pending-bank-transactions-design.md`): bridges only
+  (`simplefin.Options.Pending`); a snapshot of the bank's holds, not transactions (no
+  revision bump, no counters, never in balances). Stored per mapping in
+  `import_pending_transactions` (at most 200), written under the source-then-link lock with
+  a server credential check and a per-source fetch number (`import_sources.pending_fetch_seq`
+  vs `import_account_links.pending_applied_seq`). Removed by a complete view (every
+  unreported row, whatever its date), by 14 days unreported (on every write), and by mapping
+  changes, reconnect and disconnect. `import_sources.pending_enabled` (owner,
+  `update-source-pending`) only hides: the sync still stores them.
+  `get-pending-transaction-list` serves readable accounts' rows of active mappings.
 - The matcher (a pure function of event, candidates and `ECONUMO_IMPORT_*` thresholds)
   adopts an existing transaction before creating one. Deleting an imported transaction leaves
   a tombstone so it never comes back; `reimport-link` undoes that.

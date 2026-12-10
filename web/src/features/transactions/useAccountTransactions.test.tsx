@@ -1,9 +1,11 @@
-import { renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
-import { coreHandlers, fixtureLabels, fixtureOwner, fixtureTransactions } from '@/test/fixtures'
+import { queryKeys } from '@/app/queryKeys'
+import { EN_US_RECIPE } from '@/lib/numberFormat/recipe'
+import { coreHandlers, fixtureDeRecipe, fixtureLabels, fixtureOwner, fixtureTransactions, userWithRecipe } from '@/test/fixtures'
 import { useAccountTransactions, transactionTitleInfo } from './useAccountTransactions'
 import type { ViewTransaction } from './useAccountTransactions'
 
@@ -93,6 +95,39 @@ it('search matches category, payee, description and amount terms', async () => {
 
   rerender({ search: 'nothing-matches' })
   expect(result.current).toHaveLength(0)
+})
+
+it('search reads amounts as the number format displays them, and that format re-keys the index', async () => {
+  const transactions = [
+    ...fixtureTransactions,
+    { ...fixtureTransactions[0], id: 't3', amount: '1250', amountRecipient: '1250', description: 'rent', date: '2026-06-30 08:00:00' },
+  ]
+  server.use(...coreHandlers({ transactions, user: userWithRecipe(fixtureDeRecipe) }))
+  const ids = (entries: ReturnType<typeof useAccountTransactions>) => entries.flatMap((e) => (e.kind === 'transaction' ? [e.transaction.id] : []))
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
+  const { result, rerender } = renderHook(({ search }) => useAccountTransactions('a1', search), {
+    wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+    initialProps: { search: '9,99' },
+  })
+  await waitFor(() => expect(ids(result.current)).toEqual(['t1']))
+
+  rerender({ search: '\u22129,99' })
+  expect(ids(result.current)).toEqual(['t1'])
+
+  rerender({ search: '1.250,00' })
+  expect(ids(result.current)).toEqual(['t3'])
+
+  rerender({ search: '999' })
+  expect(ids(result.current)).toEqual([])
+
+  rerender({ search: '1,250.00' })
+  expect(ids(result.current)).toEqual([])
+
+  act(() => client.setQueryData(queryKeys.user, userWithRecipe(EN_US_RECIPE)))
+  rerender({ search: '1,250.00' })
+  expect(ids(result.current)).toEqual(['t3'])
+  rerender({ search: '1.250,00' })
+  expect(ids(result.current)).toEqual([])
 })
 
 it('title logic: transfer direction, source priority and suppression source', () => {

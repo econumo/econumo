@@ -27,6 +27,12 @@ type FetchResult struct {
 	Accounts     []model.ExternalAccount
 	Transactions []model.ExternalTransaction
 	Warnings     []string
+	Pending      []model.ExternalPendingTransaction
+	// PendingAsked is whether the request carried pending=1: only then does
+	// the answer say anything about holds.
+	PendingAsked bool
+	// ErrorsReported counts entries warnings cannot read too.
+	ErrorsReported bool
 }
 
 type Provider interface {
@@ -64,13 +70,6 @@ type PullEvent struct {
 func EncodePullEvent(tx model.ExternalTransaction) []byte {
 	b, _ := json.Marshal(PullEvent{ExternalAccountID: tx.ExternalAccountID, Transaction: tx.Raw})
 	return b
-}
-
-func (s *Service) RegisterParser(name string, p EventParser) {
-	if s.parsers == nil {
-		s.parsers = map[string]EventParser{}
-	}
-	s.parsers[name] = p
 }
 
 func (s *Service) RegisterProvider(name string, p Provider) {

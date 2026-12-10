@@ -46,6 +46,10 @@ end-to-end journeys.
      that A/B's data never leaks to an unrelated user.
 5. Optionally verify CLI user creation too:
    `./econumo user:create "Carol" carol@example.test secret123`.
+6. Amounts quoted in this plan are written in the **English (United States)**
+   number format (Settings → Profile → Number format): `$1,234.56`, a minus
+   as `−$5.00`. With another format the same amounts follow it
+   (`1.234,56 €`, `1 234,56 ₽`).
 
 ### Viewport matrix
 
@@ -276,6 +280,11 @@ navigation (single-pane vs sidebar).
 - [ ] A user whose every visible step is already done or skipped (answered
       on another device) is completed on arrival and lands on `/plan`; if
       that request fails, the error shows with a Finish button that retries.
+- [ ] 📱 On a phone, finishing onboarding (any of the ways above that lands
+      on the Plan) lands on the account list (`/`) instead, with or without
+      a budget; the Connect step's settings links still open their page.
+- [ ] 📱 The Plan/Budget "no budget yet" screen on a phone has a back button
+      (top left) that opens the account list.
 - [ ] 📱 On a phone, the menu button at the top left of Getting started opens
       the navigation list (Settings, accounts, logout reachable) without
       completing onboarding; its "Getting started" link returns to the page.
@@ -700,46 +709,60 @@ navigation (single-pane vs sidebar).
       save leaves the limit as it was. On a desktop window 640px high the dialog fits
       the screen: its body scrolls and the Add/Update buttons stay visible.
 - [ ] 📱 Phone home tiles: every account tile is the same fixed height. Under the name
-      and balance a credit card with a limit shows a light-grey "700.00 $ left" line
-      (balance -300.00 $, limit 1,000.00 $); over the limit the line reads "50.00 $ over
-      limit" in the regular grey, with the amount positive. The footer shows the account
-      icon, the type (Checking, Savings, Credit card; nothing for Not set) and, on a shared
-      account, the owner and members as small avatars at the bottom right (screen reader:
-      "Shared account"). A 4px strip along the bottom edge fills with the share of the limit
-      used: grey below 90%, amber from 90%, red over the limit. A card without a limit
-      shows no left line and no strip, only "Credit card" in the footer. A checking account
-      with an overdraft shows the line and the strip only while its balance is below 0.
-      A very long balance and its left line step down together, first to whole units, then
-      to short amounts ("-1.8M $" over "765.4K $ over limit", in the app's language),
-      instead of being cut off; a currency symbol never sits alone on a line. The left
-      amount has the same decimals as the balance (limit 2,000,000.00 $, balance
-      -765,432.12345678 reads "1,234,567.88 $ left"). A card exactly at its limit whose stored balance carries float noise
-      (-1000.00000001) reads "0.00 $ left" with a grey, not red, strip. No tile shows a
-      warning icon.
-- [ ] Desktop sidebar: a card with a limit reads "-300.00 $ · 700.00 $ left" with the left
-      part in a lighter grey than the balance; over the limit "-1,050.00 $ · 50.00 $ over
-      limit" in a slightly darker grey. On a narrow sidebar the part after the dot wraps
-      under the balance as a whole and no amount is cut. No strip, type or extra icon is
-      shown. On the selected (magenta) row both parts stay legible in white. The row's
-      hover tooltip includes the left text. An account without a limit shows only the
-      balance.
-- [ ] 📱 Account header: under the name a line shows the type (none for Not set). Desktop,
-      a card with a limit reads "-300.00 $ · 700.00 $ left of 1,000.00 $" on the balance
-      line; over the limit "-1,050.00 $ · 50.00 $ over the 1,000.00 $ limit" (checking:
-      "over the 500.00 $ overdraft"); a checking account in the black reads
-      "2,340.50 $ · Overdraft 500.00 $". On a phone the same text sits on its own line
-      under the balance without the dot, and the avatars of a shared account stay beside
-      the balance; on a narrow phone the line wraps between words, never leaving the
-      currency symbol alone on a line. A card without a limit and every other account show
-      the type only. No bar is drawn in the header.
-- [ ] 📱 Settings → Accounts: the second line of a row reads
-      "-300.00 $ · Credit card · limit 1,000.00 $" for a card with a limit,
-      "50.00 $ · Checking · overdraft 500.00 $" for checking, "limit 0.00 $" for a card with
-      a limit of 0, only the type for a card without a limit or a savings account, and only
-      the balance for Not set. The limit has the currency's decimals, like the balance. On a
-      320px phone a row too narrow for the whole line puts "· limit …" on its own line
-      instead of overflowing; a long type name is cut with an ellipsis only when the balance
-      and type alone do not fit.
+      the balance reads in the regular text colour, a step larger than the name. The footer
+      shows the account icon and, beside it, a credit card's limit like the account header,
+      without the currency symbol: "limit 1K" (limit $1,000.00; a limit the short form
+      would round reads in whole units, "limit 12,750"); over the limit "50.00 over limit"
+      in a darker grey, with the amount positive; a checking account below 0
+      "overdraft 500". With that text the type is not shown (the wording says it); without
+      it the footer shows the type (Checking, Savings, Credit card; nothing for Not set).
+      On a shared account the owner and members sit as small avatars at the bottom right
+      (screen reader: "Shared account"). A 4px strip along the bottom edge fills with the
+      share of the limit used: grey below 90%, amber from 90%, red over the limit. A card
+      without a limit shows no limit and no strip. A checking account with an overdraft
+      shows the overdraft and the strip only while its balance is below 0. A very long
+      balance steps down to whole units, then to short amounts ("−$1.8M"), instead of
+      being cut off; the footer text steps down on its own, so a shared account's avatars
+      never shrink the balance, and only on the narrowest phone, beside several avatars,
+      is the footer text cut with "…" (the full text on hover). A card exactly at its limit whose stored balance carries float noise
+      (-1000.00000001) shows a grey, not red, strip. No tile shows a warning icon.
+- [ ] Desktop sidebar: a card with a limit names it as the phone tile does, without a
+      currency symbol: "−$300.00 · limit 1K" (no "left" amount), with the part after the
+      dot in a lighter grey than the balance; a checking account below 0 reads
+      "−$200.00 · overdraft 500"; over the limit "−$1,050.00 · 50.00 over limit" in a
+      slightly darker grey. On a narrow sidebar the part after the dot wraps under the
+      balance as a whole and no amount is cut. No strip or extra icon is shown. On
+      the selected (magenta) row both parts stay legible in white. The row's hover tooltip
+      includes the text after the dot. Like the phone tile, a row without a limit line shows
+      the type there instead ("$7.60 · Checking" for checking in the black, "· Savings", "·
+      Credit card" for a card without a limit), never the type and the limit together; an
+      account of type Not set shows only the balance.
+- [ ] 📱 Account header: the name is a small uppercase line with a shared account's
+      avatars beside it; the balance under it is the large number ("−$300.00"), in the
+      regular text colour. Only an account with a limit or overdraft gets a muted line under
+      the balance, joining the type and the limit with a dot, with no currency symbol:
+      "Credit card · limit 13K", "Checking · overdraft 500" (also while the
+      checking account is in the black). The limit is shortened only when nothing is
+      lost (13,000 → "13K", 12,500 → "12.5K", in the app's language: "13 тыс."); otherwise
+      it shows whole units ("limit 12,750") or, with cents, every decimal ("limit 2,500.50"). Past the limit the line reads "Credit card · 50.00
+      over limit" (checking: "Checking · 100.00 over limit"). Savings, Not set and a card
+      without a limit show no line, not even the type. On a narrow phone the line wraps
+      between words. No bar is drawn in the header. A very
+      long balance (−1,234,567,890.12345678) keeps every digit and steps down in size to
+      fit; only on the narrowest phone is it cut with "…" (the full amount on hover), and
+      it never runs under the settings button.
+- [ ] 📱 Account page rows show the signed amount without the currency symbol
+      ("−1,469.27", "+453.13"), for a currency written before the number (English
+      (Canada)) and after it (Deutsch) alike; the header names the currency once. Global
+      search, Inbox, recurring settings and report transaction lists keep the symbol on
+      every row.
+- [ ] 📱 Settings → Accounts: the second line of a row is the balance, then the limit
+      whenever one is set, worded short like the home tiles: "−$300.00 · limit 1K" for a
+      card (no "Credit card"), still "limit 1K" for a card past its limit (never "over
+      limit"), "$50.00 · overdraft 500" for checking with an overdraft whether or not it is
+      in use, "limit 0" for a card with a limit of 0; only the type for an account without
+      a limit (card, checking, savings), and only the balance for Not set. The line never
+      wraps: on a 320px phone a long limit or type is cut with an ellipsis, the balance never.
 - [ ] 📱 Dark mode: the tile (left line, footer, strip colours), the sidebar line and the
       account header text are all legible, and the amber and red strips stand out from
       the tile background.
@@ -953,7 +976,7 @@ navigation (single-pane vs sidebar).
       details) opens on the
       answer as a settings-style row (a rounded box): the answer in plain words
       about the money — Date "Nov 3, 2026 · Nov 5, 2026 · Nov 7, 2026 …",
-      Amount "−12.50 € · +2,500.00 € · −4.99 € …" (income green), Category
+      Amount "−€12.50 · +€2,500.00 · −€4.99 …" (income green), Category
       "Strata · Interest · Car Insurance …", Description "REWE Markt Berlin ·
       Gehalt November · Spotify …", Payee "WealthSimple · ICBC · IFS Premium
       …", the per-row account
@@ -1068,7 +1091,7 @@ navigation (single-pane vs sidebar).
       word still is.
 - [ ] Decimal separator: a column whose values never settle it (only
       `-1,500` or `1.500` style values) asks "How much is -1,500?" with its two
-      readings (−1.5 and −1500, in the UI language's number format) as choices; the choice moves every amount on
+      readings (−1.5 and −1500, in the user's number format with no thousands groups) as choices; the choice moves every amount on
       Check. A file with `250,00` or `2.500,00` asks nothing.
 - [ ] Flip signs: a file that writes spending as positive (`12.50` for a
       purchase): Amount asks "How does your file write spending?" with
@@ -1503,16 +1526,17 @@ navigation (single-pane vs sidebar).
 
 ## 5a. Imports — Apple Wallet
 
-Preconditions for §5a–5c: `ECONUMO_IMPORT_SIMPLEFIN` unset or `true` (the default).
+Preconditions: §5a–5c need `ECONUMO_IMPORT_SIMPLEFIN` unset or `true` (the default). §5d
+needs two bridges in `ECONUMO_IMPORT_BRIDGES` and is run once with SimpleFIN on and, for the
+items marked so, once with `ECONUMO_IMPORT_SIMPLEFIN=false`.
 
 - [ ] Econumo opened over plain http from another machine (e.g. `http://192.168.1.10:8181`):
       Settings → SimpleFIN shows only "SimpleFIN needs Econumo opened over https (or on
-      localhost)…", no connect form; Settings → Data shows no "Sync SimpleFIN". Over https or
-      on localhost the form shows as usual. 📱
+      localhost)…", no connect form. Over https or on localhost the form shows as usual. 📱
 - [ ] With `ECONUMO_IMPORT_SIMPLEFIN` unset, Settings lists SimpleFIN (on by default);
       with `ECONUMO_IMPORT_SIMPLEFIN=false`, Apple Wallet and Import rules are
       available; SimpleFIN stays hidden, `/settings/simplefin` shows the
-      not-found page and "Sync SimpleFIN" never appears. Apple Wallet
+      not-found page (configured bridges still show, see §5d). Apple Wallet
       has no switch: a leftover `ECONUMO_IMPORT_APPLE_WALLET=false` in the
       environment changes nothing, and `econumo-config.js` carries no
       `IMPORT_APPLE_WALLET` key.
@@ -1734,9 +1758,10 @@ Preconditions for §5a–5c: `ECONUMO_IMPORT_SIMPLEFIN` unset or `true` (the def
       it, it is gone from B's Inbox after B reloads.
 - [ ] Import data fails to load 📱: the Inbox shows an error with Retry, keeps
       any rows it already had, and never reads "All caught up".
-- [ ] Sync problem 📱: a SimpleFIN sync that fails shows "<source> sync failed",
-      the time and the error in the Inbox; tapping it opens the SimpleFIN
-      settings page; a per-account failure names the card.
+- [ ] Sync problem 📱: a SimpleFIN or bridge sync that fails shows "<source> sync failed",
+      the time and the error in the Inbox; tapping it opens that source's own settings
+      page (SimpleFIN's, or the bridge's `/settings/bridges/<id>`); a per-account failure
+      names the account.
 - [ ] Remap is not a sync problem 📱: mapping an Apple Wallet card in a
       currency with no stored rate leaves its taps under To review and adds
       nothing to Sync problems or the badge beyond those rows.
@@ -1950,10 +1975,32 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
 - [ ] Second device (or the same browser after its site data is cleared): the page shows
       the unlock prompt; a wrong passphrase reads "Wrong passphrase."; the right
       one lists the accounts. 📱
+- [ ] Two devices, no passphrase yet: open Settings → SimpleFIN on device B (it shows the
+      "create a passphrase" form), then set a passphrase and connect on device A. More than
+      10 minutes later (or after a tap of the sidebar sync button), open Settings → SimpleFIN
+      on device B: the page settles on the unlock prompt ("Enter your passphrase to use
+      SimpleFIN on this device."); the reconnect form, if it shows for a moment, does not
+      stay. 📱
 - [ ] "Reconnect"
       from the unlock prompt with "I forgot my passphrase" ticked accepts a new
       setup token + new passphrase and replaces the connection (account mappings
-      kept).
+      kept). Only while it is ticked the form reads "This sets a new passphrase for all your
+      bank connections. The others will need to be connected again." under the checkbox, asks for a new passphrase twice and the button
+      reads "Set new passphrase and connect". Unticking it brings back the single "Your
+      passphrase" field (emptied) and the "Connect"/"Reconnect" button; after a failed key
+      save, unticking and entering the old passphrase connects without sending a new key. 📱
+- [ ] "I forgot my passphrase" ticked with a used setup token: the token error shows and
+      the passphrase is not replaced (another device still unlocks with the old one). With
+      a good token and `create-source` failing (block it in the browser's DevTools),
+      pressing "Set new passphrase and connect" again after unblocking connects without a new
+      token.
+- [ ] Failed key read 📱: in a browser profile that never loaded the key (a private window),
+      sign in with `get-credential-key` blocked in DevTools: Settings → SimpleFIN shows the
+      error with a "Retry" button and no passphrase fields, never the "create a passphrase"
+      form; Retry after unblocking shows the usual form. The same holds in a profile that
+      last saw "no passphrase yet" (a second device, before the first one set it): with the
+      key request blocked, more than 10 minutes later, the page shows the error and "Retry",
+      not the "create a passphrase" form.
 - [ ] Connected page layout 📱: the sync card has the source name and last-synced time
       over a divider, then "Sync now" and, before the first sync, "From" with a calendar
       date picker (a sheet on a phone); after it, "Syncs transactions since <date>" (3 days
@@ -1963,9 +2010,11 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
       review"; only Reconnect and the red "Disconnect SimpleFIN" sit centered at the
       bottom (there is no "Forget this device"). "Reconnect" there opens the reconnect form with a Cancel
       that returns to the page.
-- [ ] "Disconnect SimpleFIN" asks "Disconnect SimpleFIN?"; confirming removes the
+- [ ] "Disconnect SimpleFIN" asks "Disconnect SimpleFIN?" and says "Account links, import
+      history and items waiting for review for SimpleFIN will be removed. Transactions
+      already in Econumo stay, but lose their import details."; confirming removes the
       source (the page shows the connect form without a passphrase, the key stays on
-      the device) and keeps the previously imported transactions.
+      the device) and keeps the previously imported transactions, no longer marked as imported.
 - [ ] After that passphrase reset, a device still unlocked under the OLD
       passphrase opens Settings → SimpleFIN to the unlock prompt reading "Your
       passphrase was changed on another device…" (not the reconnect form); the
@@ -1996,19 +2045,30 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
       bridge row, dated within a few days of it, is adopted (matched count)
       rather than duplicated.
 - [ ] Unmapped bridge account with transactions: sync queues them (the Inbox's
-      To review section shows them with "Card not mapped" reason); mapping the
-      account replays the queue.
+      To review section shows them with the "Account not mapped" reason, never "Card
+      not mapped", under a group headed "<account> · SimpleFIN", and the group's link
+      reads "Map to account"); mapping the account replays the queue. Tapping a queued row
+      opens the add-transaction dialog with a "SimpleFIN · <account> · Bank amount: USD …"
+      line under the amount (Apple Wallet rows keep their card heading and "Card
+      amount"). 📱
 - [ ] Per-account failure (one linked account's transaction write errors
       mid-sync while another account succeeds — not triggered by a missing
       rate or a deleted account, both of which queue their events instead):
       the run shows "Completed with errors", the failing account's error is
       listed under the run summary, other accounts' rows still import.
 - [ ] Bridge unreachable: "Sync now" toasts the server's "try again in a few
-      minutes" message, the run list shows a Failed run, and the failed state
-      stays on the page until the next successful sync.
+      minutes" message; the last-run card on the page and the Inbox's Sync problems row
+      read "SimpleFIN could not be reached. Try again in a few minutes." (in the app's
+      language), and the failed state stays on the page until the next successful sync.
+      In Import history and on the run's page the Failed run reads "SimpleFIN could not be
+      reached during this sync." (no "try again"), with no "This run touched no
+      transactions." under it.
 - [ ] Access URL revoked in the bridge (or the connection deleted there): "Sync
       now" toasts the "access URL is no longer valid, reconnect" message rather
-      than the unreachable one, so the user reconnects instead of retrying.
+      than the unreachable one, so the user reconnects instead of retrying. The last-run
+      card and the Inbox's Sync problems row keep that reconnect message; in Import history
+      and on the run's page the Failed run reads "SimpleFIN rejected the saved connection
+      during this sync." (no "Reconnect").
 - [ ] A run where some bridge rows cannot be parsed reports "Completed with
       errors" with a non-zero failed count and no success toast (never a clean
       "Completed"); the rows are listed in the Inbox's Failed imports section.
@@ -2019,12 +2079,14 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
       also syncs SimpleFIN and, when anything came in, toasts "N imported, M matched, F
       failed"; a second tap within 10 minutes (or a tap within 10 minutes of a sync from the
       SimpleFIN page) only refreshes, no new run in Import history. After 10 minutes a tap
-      syncs again. Locked on this device, on plain http or with SimpleFIN off, a tap never
-      syncs and never asks for the passphrase. The SimpleFIN page's Sync now has no limit.
-- [ ] Settings → Data: "Sync SimpleFIN" is absent without a SimpleFIN
-      source; with one and a locked device it navigates to Settings →
-      SimpleFIN; unlocked it syncs every pull source and toasts the totals; the
-      row is disabled (not clickable, dimmed) while the syncs run. 📱
+      syncs again. The 10 minutes count per source (bridges, §5d, have their own). A sync that
+      got no answer from the server (offline, a timeout) does not start the 10 minutes: the
+      next tap tries that source again. Locked on
+      this device or on plain http a tap never syncs and never asks for the passphrase; with
+      SimpleFIN off it never syncs SimpleFIN. The SimpleFIN page's Sync now has no limit.
+- [ ] Settings → Data → Import & export holds exactly two rows, "Import file" and
+      "Export CSV", with or without SimpleFIN or bridge connections: no "Sync <name>"
+      rows (a source syncs from its own page's Sync now and from the sidebar). 📱
 - [ ] Import history is per provider; Settings → Data has no "Import history"
       row and `/imports/runs` is gone 📱.
 - [ ] SimpleFIN → "Import history" (`/settings/simplefin/history`; crumbs
@@ -2174,6 +2236,225 @@ Preconditions: at least one import source with a completed run (§5a or §5b) wh
       (trial-ended) user gets 402 on `create-rule`/`update-rule`/`delete-rule`/
       `apply-rule` and 402 on `preview-rule` as well, and 200
       on `get-rule-list`.
+
+## 5d. Imports — Bridges
+
+Preconditions: two copies of the example bridge (`github.com/econumo/bridge-example`), e.g.
+`BRIDGE_TOKEN=<token A> PORT=8192 go run .` and `BRIDGE_TOKEN=<token B> PORT=8193 go run .`
+(each token 32+ characters from `A-Z a-z 0-9 . _ ~ -`, e.g. `openssl rand -hex 32`), and
+`ECONUMO_IMPORT_BRIDGES=Example=http://localhost:8192,Second Bank=http://localhost:8193`.
+Run the section once with SimpleFIN on; run the items marked **(SimpleFIN off)** again with
+`ECONUMO_IMPORT_SIMPLEFIN=false`. The guide is `docs/import-bridges.md`.
+
+- [ ] Settings rows 📱: the Data group lists "Example" and "Second Bank" (in the setting's
+      order) right under SimpleFIN and above Import rules; they open
+      `/settings/bridges/example` and `/settings/bridges/second-bank`, titled with the
+      bridge's name, back returns to Settings. An unknown id (`/settings/bridges/nope`)
+      returns to Settings.
+- [ ] Boot check: `ECONUMO_IMPORT_BRIDGES=Bad_Name=http://x:1` (or a host with an underscore,
+      a path, a doubled comma, two entries on one address, 11 entries) stops the server with
+      `ECONUMO_IMPORT_BRIDGES: entry N: …`, and the message never contains the URL.
+- [ ] First connect, no key yet 📱: Example's page shows "Set up syncing through Example
+      Bridge…", the disclaimer naming Example, the token field with no placeholder and "Paste
+      the token set for Example. If someone else runs it, ask them for the token." under it
+      (no link), and Passphrase + Repeat
+      passphrase. Pasting token A (the bare token, no Base64) and a passphrase connects: the
+      bridge's "Checking" and "Savings" accounts list under "Needs mapping" and the source
+      reads "Never synced". While Connect runs, the token and passphrase fields are disabled.
+- [ ] Connect with a key already set 📱: on Second Bank's page (same user, same device, key
+      unlocked) only the token is asked; token B connects. On a device where the key is
+      locked, the form asks "Your passphrase" plus the token; a wrong passphrase reads
+      "Wrong passphrase." and the token is not spent (the same token works next).
+- [ ] Forgot passphrase 📱: on a locked device the connect form offers "I forgot my
+      passphrase, set a new one"; "This sets a new passphrase for all your bank connections.
+      The others will need to be connected again." shows under it only while it is ticked, the button then reads "Set new passphrase and
+      connect", and unticking undoes both. Ticking it and connecting with a new passphrase works; afterwards
+      every other connection made under the old passphrase (the other bridge, SimpleFIN)
+      shows its reconnect form, which also offers "Disconnect <name>".
+- [ ] Wrong token 📱: pasting token B on Example's page shows "Example did not accept this
+      token. Check that you copied the current token for Example." and creates
+      nothing. With Example's bridge stopped, Connect shows "Example could not be reached.
+      Try again in a few minutes."
+- [ ] Standard setup token: `printf '%s' "http://localhost:8192/claim/<token A>" | base64`
+      pasted on Example's page connects; the same for port 8193 pasted on Example's page is
+      rejected with the "did not accept this token" message and the 8193 bridge receives
+      no request.
+- [ ] Mapping 📱: the "Map" button on Example's "Checking" (read aloud as "Map to account
+      Checking"; the Inbox group's link reads "Map to account") opens the account picker and maps it
+      (USD account), Remap, Unmap and Ignore work as on SimpleFIN's page. Mapping onto an
+      account in another currency is refused with the currency message.
+- [ ] Sync from the page 📱: Sync now on Example's page imports the mapped account's
+      transactions and toasts "N imported, M matched"; the page then reads "Last synced …"
+      and "Syncs transactions since <date>". A second sync of the same window imports 0.
+- [ ] Sync errors 📱: with Example's bridge stopped, Sync now on Example's page toasts
+      "Example could not be reached. Try again in a few minutes." After Example's token
+      changes, it toasts "The saved Example connection is not valid. Reconnect Example with
+      a new setup token." Settings → Data → Import & export has no sync rows.
+- [ ] Sidebar sync 📱: with SimpleFIN and both bridges connected and unlocked, a tap of the
+      sidebar sync button syncs every source that has not been synced in the last 10
+      minutes (one new run in each source's Import history) and toasts the totals when
+      anything came in; a second tap at once syncs none. Syncing Example from its page
+      and then tapping the sidebar syncs only the other two. A source whose credential
+      this device cannot decrypt (connected under an older passphrase) is skipped and the
+      others still sync.
+- [ ] Inbox sync problem 📱: with Example's bridge stopped, a sync of Example lists
+      "Example sync failed" with the time and "Example could not be reached. Try again in a
+      few minutes." under Sync problems and in the badge, in the app's language; tapping it
+      opens `/settings/bridges/example`. The failed run in Example's Import history and on
+      its run page reads "Example could not be reached during this sync." After Example's
+      token changes, the Inbox reason reads "The saved Example connection is not valid.
+      Reconnect Example with a new setup token." and the failed run "Example rejected the
+      saved connection during this sync."; under a later successful run the history never
+      asks to reconnect. A successful sync clears the Inbox row. A failed run that kept no reason (one from an
+      older version) reads "The sync did not finish."
+- [ ] Queue wording 📱: with "Savings" left unmapped, a sync queues its rows under the
+      Inbox's To review section under a group headed "<account> · Example", each reading
+      "… · Account not mapped" (never "Card not mapped"); the group offers "Map to account"
+      and "Ignore". With Second Bank also holding an unmapped account of the same id, its
+      group is headed "<account> · Second Bank", so the two groups differ. The account is
+      named by the bank's name once it was mapped, else by its id. On Example's page the
+      same account under "Needs mapping" reads the bank's name ("Savings"). Tapping a row
+      opens the add-transaction dialog with "Example · <account> · Bank amount: USD
+      <amount>" under the amount (never "Card amount"). On a 390 px phone with a long bridge name
+      the group heading and that line wrap onto a second line (the source's name is never cut
+      off), and "Map to account"/"Ignore" keep their size. Mapping "Savings" replays the queue.
+- [ ] History 📱: Example → "Import history" (`/settings/bridges/example/history`; crumbs
+      Settings › Example) lists Example's runs only, never Second Bank's or SimpleFIN's; a
+      run opens at `/settings/bridges/example/history/<id>` with crumbs Settings › Example ›
+      Import history. On a phone (no breadcrumbs) both pages read "Example" under the
+      "Import history" / "Import run" title, and Second Bank's read "Second Bank" (SimpleFIN's
+      read "SimpleFIN"). Opening that run's id under another provider's address
+      (`/settings/bridges/second-bank/history/<id>` or `/settings/simplefin/history/<id>`)
+      redirects to `/settings/bridges/example/history/<id>`; a SimpleFIN run opened under
+      Example's address redirects to SimpleFIN's. After "Disconnect Example", the browser's
+      Back to a run page (or its saved address) shows only "This import run no longer
+      exists." with "Back to Example", never the run's old summary or rows. The same holds
+      when Example is disconnected in another tab: opening the run again in this tab within
+      a few minutes may show its summary for a moment, then the same "no longer exists"
+      state, with no wait of several seconds.
+- [ ] Provenance 📱: an imported Example transaction's preview shows the import line
+      starting with "Example · checking · …"; the badge and "Deleted since" / "Import
+      again" work as for SimpleFIN.
+- [ ] Reconnect 📱: change the Example bridge's `BRIDGE_TOKEN` and restart it. Sync now on
+      Example's page toasts "The saved Example connection is not valid. Reconnect Example
+      with a new setup token." Reconnect opens "Paste a new setup token from Example
+      Bridge…" with Cancel (back to the page); the new token reconnects, the mappings are
+      kept and Sync now works again.
+- [ ] Disconnect 📱: "Disconnect Example" asks "Disconnect Example?" with the same sentence
+      naming Example ("Account links, import history and items waiting for review for Example
+      will be removed. ..."); confirming removes the
+      connection, its mappings, queue and history (the page shows the connect form without
+      a passphrase) and keeps the imported transactions. Second Bank and SimpleFIN stay
+      connected and unlocked.
+- [ ] One passphrase 📱: with SimpleFIN and both bridges connected, sign out and back in
+      (or open a second browser): each page asks for the passphrase; unlocking on one page
+      unlocks the other two without asking again.
+- [ ] **(SimpleFIN off)** Bridges without SimpleFIN 📱: Settings lists Example and Second
+      Bank, no SimpleFIN row; connecting, mapping, Sync now and the sidebar sync
+      work; SimpleFIN appears nowhere and
+      `/settings/simplefin` shows the not-found page. A SimpleFIN connection made earlier is
+      not listed and not synced, and is back when SimpleFIN is switched on again.
+- [ ] Renamed bridge, same id 📱: change the entry to `example=http://localhost:8192` and
+      restart. After a reload, opening the bridge's page shows "example" as title and
+      heading, the connection, mappings and history are intact, and the provenance line
+      reads "example · …". Settings and the Inbox show "example" once
+      the app has read the bridge list again (opening the page does it at once).
+- [ ] Removed bridge 📱: remove Second Bank from the setting and restart. An open
+      `/settings/bridges/second-bank` page (or its history, or a run) returns to Settings,
+      whose Data group then has no Second Bank row, and the sidebar sync leaves it out. Put the entry back and restart: the
+      connection, mappings and history are back.
+- [ ] Empty setting 📱: with `ECONUMO_IMPORT_BRIDGES` unset there are no bridge rows anywhere
+      and `/settings/bridges/example` returns to Settings. SimpleFIN looks as before except
+      the forgot-passphrase sentence, the key-read Retry and the queue wording ("Account not
+      mapped", "Bank amount").
+- [ ] Failed key read 📱: in a private window, signed in with `get-credential-key` blocked in
+      DevTools, a bridge's page shows the error with "Retry" and no passphrase fields; Retry
+      after unblocking shows the usual form.
+- [ ] Failed bridge list 📱: block `get-bridge-list` in DevTools while online, then reload a
+      bridge page visited before (a bridge page always reads the list again): the page
+      still shows its form, with the error row ("The list of bank connections could not be
+      refreshed.") and "Retry" above it. Back in
+      Settings the Data group shows the same error with "Retry" below the bridge rows from
+      the earlier visit (never as "no bridges"). Still blocked, reload Settings and the
+      bridge page again, more than once: the rows and the page title ("Example") stay, with the
+      error row and "Retry" once the read fails. Retry after unblocking removes the error.
+      In a profile that never loaded the list, blocked, Settings shows only the error row.
+- [ ] Plain http 📱: opened over plain http from another machine, a bridge's page shows only
+      "Example needs Econumo opened over https (or on localhost)…".
+- [ ] Offline 📱: a bridge's page opened offline after a visit shows the cached page with
+      Sync now, Connect, Reconnect, Disconnect and Map disabled; never visited on this
+      device, it shows the offline notice. Settings keeps bridge rows from the last visit.
+- [ ] CLI `bridge:list`: prints one line per bridge, `<name>  configured  <n>
+      connection(s)` for each entry and `<id>  not configured  <n> connection(s)` for a
+      bridge found only in stored connections; with neither, `No bridges.`
+- [ ] CLI `bridge:rename Example "Example Two"` (server stopped): prints `Moved N
+      connection(s) from bridge:example to bridge:example-two.` and the order line; after
+      changing the setting to `Example Two=http://localhost:8192` and starting the server,
+      the connection, mappings and history show under "Example Two". It refuses an invalid
+      new name, two names with one id, an id with no connections and a new id that already
+      has connections, and changes nothing then.
+- [ ] CLI `bridge:delete "Second Bank"` (server stopped): refused while the entry is in the setting
+      (`… is still listed in ECONUMO_IMPORT_BRIDGES: remove the entry first`). With the entry
+      removed it prints the count, the order line and `Run again with --force.`, deleting
+      nothing; with `--force` it ends `Deleted N connection(s).`, the connections are gone
+      as after Disconnect, and the imported transactions stay.
+
+Pending bank rows: except the SimpleFIN item, every item here needs a bridge that returns
+pending rows for `pending=1`, such as the example bridge with its companion change in
+`econumo/bridge-example` (today's row is a hold until noon UTC, then booked). Map Example's
+"Checking" onto a USD account first.
+
+- [ ] Pending at bank 📱: before noon UTC, Sync now
+      on Example's page toasts "N imported, M matched, K pending at bank". The mapped account's
+      page shows "Pending at bank · <sum>" (the number of holds instead when any is in another currency) on a grey card with an amber clock above the transaction list, with
+      clock-marked muted rows (payee, date or "No date", signed amount); a row cannot be opened, dragged or selected. The balance is
+      the same as before the sync and "<sum> pending · not in balance" shows under it. On a phone the card is
+      full width above the list.
+- [ ] More than five holds 📱: the card shows five rows and "Show all K"; after "Show all K"
+      every hold is reachable inside the card and the button reads "Show fewer".
+- [ ] Fold the card 📱: the heading line ends with "Hide"; tapping the line folds the card to
+      that one line, "Pending at bank · <sum>", now ending with "Show"; tapping again opens it. The choice is remembered on this
+      device: reload, or open another account with holds, and the card is in the same state.
+      The line under the balance and the clock marks stay either way.
+- [ ] Pending only 📱: a sync that imports nothing but finds holds toasts "Nothing new
+      imported, K pending at bank", on the source page and from the sidebar sync button.
+- [ ] Clock mark 📱: the sidebar row, the collapsed rail button and the phone account tile of
+      that account show a small amber clock; no other account does. A screen reader reads the rail
+      button as "<account> · Pending bank transactions", and the row and tile include
+      "Pending bank transactions".
+- [ ] Pending with problems 📱: a sync whose answer carries an `errors` entry but still holds
+      toasts "Synced with problems: N imported, M matched, K pending at bank". A sidebar pass
+      where one source fails (stop Second Bank) and Example finds holds toasts "Nothing new
+      imported, K pending at bank, 1 failed".
+- [ ] Pending offline 📱: with the account page open, go offline: the card and the hint stay.
+      A cold start offline (reload while offline) shows no card and no hint.
+- [ ] Hold settles 📱: after noon UTC the next sync removes the hold from the card and
+      imports the booked row once (a further sync imports 0); with no holds left the card,
+      the hint and the clock mark are gone. A hold dated days before the sync's start date
+      goes the same way once the bridge stops returning it: a clean sync covering today keeps
+      only the holds the bank still reports, whatever their dates.
+- [ ] Holds with a warning: when the bridge's answer carries an `errors` entry, the sync only
+      adds or updates holds; one the bridge stopped returning stays on the card until a clean
+      sync (or until it has gone unreported for 14 days, which the unit tests cover).
+- [ ] Mapping changes 📱: Ignore or Remap Example's "Checking" and its holds disappear from the
+      old account at once (no sync needed); Disconnect Example and they are gone; after a
+      reconnect they stay gone until the next sync.
+- [ ] SimpleFIN never pending: a SimpleFIN source never shows a pending card, hint or clock
+      mark, and its sync toasts never mention "pending at bank".
+- [ ] Shared and never counted 📱: a member with read-only access to the shared account sees the
+      same card and clock mark. A hold never appears in a budget, a report or a low-balance
+      warning.
+- [ ] Show pending transactions 📱: Example's page has a "Show pending transactions" switch,
+      on by default, with "Purchases your bank has not booked yet. They are shown on the
+      account and not counted." under it; SimpleFIN's and Apple Wallet's pages have none.
+      Offline the switch is disabled.
+- [ ] Switch off 📱: turning it off removes the card, the hint under the balance and the clock
+      marks of Example's accounts at once, for the owner and for every member of a shared
+      account (another member's own bridge on the same account still shows its holds). A
+      sync while off still runs but its toast never mentions "pending at bank". A read-only
+      user's attempt fails with the read-only message and the switch returns to its state.
+- [ ] Switch on again 📱: turning it back on shows the holds at once, with no sync (the
+      sync kept them while hidden: a hold the bank added meanwhile is there too).
 
 ## 6. Recurring transactions
 
@@ -2589,7 +2870,7 @@ and on tablet/phone only with a hardware keyboard.
       emptying the input and saving removes the plan (dash again). An expense
       plan of 0 with a payment still due shows red. In the Plan grid, copying
       or fill-dragging an empty cell clears the target months.
-      A carry-over beside an empty plan shows no "+" ("-412.61 —"). Clicking
+      A carry-over beside an empty plan shows no "+" ("−412.61 —"). Clicking
       the dash opens the plan editor, never comments; the editor closing
       leaves no focus ring on the cell. The add-comment corner shows while the
       Budget row is hovered and stays shown on the way to it.
@@ -3393,7 +3674,7 @@ and on tablet/phone only with a hardware keyboard.
       the two read as one figure, e.g. "530.00 + 700.00" — on phone rows and in the Budget table (desktop and
       tablet, with a "Left from earlier months" tooltip); only the budget is
       editable. Nothing shows when nothing is left; an earlier overspend shows
-      as a red negative amount ("-30.00 +").
+      as a red negative amount ("−30.00 +").
 - [ ] 📱 The Total row (desktop and tablet) leads its budget with the sum of
       what earlier months left, in the budget currency ("2,530.00 +
       3,725.00"); on a phone the Totals card's Budget line reads "left +
@@ -3730,7 +4011,7 @@ a second budget member account in USD, before running these.
       filled, Add creates the debt in one request and opens its review already set up (no Finish setup; the
       Balance tab is there). With any other repeat a payment of 0 or empty is refused. The last date reads
       "Return by" (Settings and Overview). With 3,000.00 borrowed and a return-by date in December 2027 the Overview top
-      reads "3,000.00 $ left · return by Dec 2027" (no "payments left", no progress bar) with "≈ N a month to
+      reads "$3,000.00 left · return by Dec 2027" (no "payments left", no progress bar) with "≈ N a month to
       finish on time" under it, N being the balance over the budget's periods from the current one through the
       one holding the return-by date; Paid extra and Next payment are not listed; the budget row line and the
       item sheet read the same "X left · return by <month>" and the plan is never red for it. Planning
@@ -3772,13 +4053,13 @@ a second budget member account in USD, before running these.
       desktop and on a phone. Overview is
       read-only. Top: "N payments left" in large text (or "Paid off"), a
       progress bar whose grey track is the whole loan and whose filled part
-      is what is paid, captioned "77 of 360 paid (110.00 $ of 1,200.00 $)":
+      is what is paid, captioned "77 of 360 paid ($110.00 of $1,200.00)":
       the principal repaid (amount borrowed less what is owed, never below 0)
       of the amount borrowed (hidden when both counts are 0); no "Owed now"
       or "Paid off by" line. Once paid off: "Paid off", "N of N paid" with no
-      amounts, and "Owed now 0.00 $".
+      amounts, and "Owed now $0.00".
       The "Loan" card (no Edit button) lists first Balance today (the amount owed
-      now · the rate in force, e.g. "588,465.22 CA$ · 3.69%"; the amount alone for
+      now · the rate in force, e.g. "CA$588,465.22 · 3.69%"; the amount alone for
       a Return-by-a-date debt; no such row once paid off), then Borrowed (the amount · the start
       date), payment · repeats, next payment, Last payment, Paid extra and
       Planned extra (no interest, Owed now, Left to pay or Currency row; interest
@@ -3938,11 +4219,13 @@ a second budget member account in USD, before running these.
       sidebar footer (expanded, collapsed rail, and the phone menu); there is no
       Reports entry under Budget & Plan 📱
 
-Seed at least two years of transactions over several categories, a payee, a
-tag, and a budget with a planned limit on one category.
+Seed at least two years of transactions over several categories, a payee and a
+tag. Every report covers My accounts: the accounts the user owns (hidden
+folders included), never a partner's shared account; there is no scope picker
+and no budget in any report.
 
 - [ ] **Tabs**: Reports opens on the FIRST tab, whichever was active last
-      time. "+" adds a New tab (report list) in the active tab's scope;
+      time. "+" adds a New tab (report list);
       double-click renames (blank name goes back to the generated title:
       report name, then the selected row and "2026 vs 2025" in Compare);
       close removes it and a last closed tab leaves one New tab; drag
@@ -3951,15 +4234,15 @@ tag, and a budget with a planned limit on one category.
       the Budget / Plan switch; the × shows on hover; renaming keeps the
       tab's width (the field grows only as the name does).
 - [ ] Tabs are per user and per device: another user on the same browser
-      sees only their own tabs; a tab whose budget was deleted or unshared
-      falls back to My accounts.
+      sees only their own tabs. A tab saved by an older build in a budget
+      scope opens in My accounts with no row selected, and the console stays
+      clear.
 - [ ] 📱 Phone: tabs are pills; long-press a pill (or Shift+click) opens the
       Rename / Duplicate / Close menu; the back arrow returns home.
 - [ ] **One layout for every report** (Net worth, Spending, Cash flow), top to
       bottom: the question; the headline (what it covers, a large exact
-      amount with cents, one line of context) with the scope as a quiet
-      "{budget} ▾" at the top right (its own row above the headline at
-      390px); the filter row (the period dropdown, plus Expenses / Income and
+      amount with cents, one line of context; no scope control anywhere);
+      the filter row (the period dropdown, plus Expenses / Income and
       Group by where they apply) with "Updated …" under it when cached; the
       chart views as underlined tabs with icons (Spending: Breakdown / Trend /
       Compare years; Cash flow: Bars / Flow, desktop only); Month / Quarter /
@@ -3967,22 +4250,21 @@ tag, and a budget with a planned limit on one category.
       chosen step is kept). The headline, filters, views and chart sit in one
       rounded card (Spending's look, light and dark); "Details" and its table
       follow below it, outside the card. Axis labels read clearly in dark mode. Choosing any card
-      from the list opens its report on This year, as the card quotes it. A
-      custom period falls back to This year when the scope changes. 📱
+      from the list opens its report on This year, as the card quotes it. 📱
 - [ ] **Long numbers, every report** (a user in IRR with amounts in the
       billions, at 390px and in a ~1100px window): every table (Net worth,
       Spending Details and a selected row's periods, Cash flow) shows exact
-      amounts while they fit, then whole ones, then short ones ("26.7B IRR"),
+      amounts while they fit, then whole ones, then short ones ("IRR 26.7B"),
       the whole table at one level; a phone starts at whole amounts; hovering
       a shortened amount shows the exact one; at whole amounts a row's
       Change / Saved is taken from the rounded figures, so it adds up.
       Spending's Breakdown amounts turn short instead of wrapping, and each
       headline figure steps down only when it would not fit on its line.
       Nothing overlaps or runs off the screen. 📱
-- [ ] A first visit starts in My accounts, including for a user with a default
-      budget. Choose Family or My accounts on the list and open Spending. The
-      filter, groups and figures use that scope. An ended budget's Spending
-      card shows spending in its last reporting year and labels that year.
+- [ ] The report list has no scope picker, also for a user with budgets
+      (archived or not). Its cards and every report count only the user's own
+      accounts: a partner's transactions on an account shared with the user
+      are left out.
 - [ ] A new user with no transactions sees “No transactions yet” on both
       report cards and inside Spending. The console stays clear on login and
       opening Reports in light and dark mode. 📱
@@ -3994,10 +4276,6 @@ tag, and a budget with a planned limit on one category.
       (the headline gives exact amounts, as every report's does).
       Expanding Everything else lists the remaining groups. Income increases
       are green and expense increases are red. 📱
-- [ ] Select a partner’s Groceries in a shared budget. Its owner name appears
-      beside the category in Breakdown, Details, the selected chip, legend,
-      chart tooltip and generated tab title. The two totals match their own
-      Plan rows. Selecting a nested category preserves its parent. 📱
 - [ ] **Trend** stacks the top five groups and Everything else. A segment or
       legend chip selects its group. Automatic steps are monthly through 36
       months and quarterly beyond. A manual step survives period changes
@@ -4005,14 +4283,12 @@ tag, and a budget with a planned limit on one category.
 - [ ] The headline and Details use the same comparison. This year uses the
       same months last year. Other fixed ranges use the preceding equal-length
       period. When the last month is open, both stop after the same number
-      of days in that budget month. The headline gives the signed exact
+      of days in that calendar month. The headline gives the signed exact
       change, percent in parentheses and one localized comparison range ending
-      at the earlier cutoff. A shifted budget uses its actual start day.
+      at the earlier cutoff.
       Later transactions are excluded from each drill. An incomplete baseline
       uses the two most recent complete January–December years inside the range
-      when available, in budget scope too: months before the budget's start count,
-      as they do in the range total, and the later year's December reporting
-      period must have closed. The headline keeps the
+      when available, and the later year's December must have closed. The headline keeps the
       range total, Breakdown keeps range shares, and their changes and the
       two Details columns compare the named years. With fewer than two full
       years, the history note and dashes remain. An unchanged amount has a neutral dash,
@@ -4020,14 +4296,12 @@ tag, and a budget with a planned limit on one category.
       no percentage. Details shows exact amounts while they fit (see Long
       numbers). 📱
 - [ ] Previous-period history is available when the first matching transaction
-      touching the scope falls in or before the baseline’s first reporting
+      touching my accounts falls in or before the baseline’s first reporting
       month. A subsequent month with no matches contributes zero. Verify the
       same cutoff in Compare years and the selected row’s annual changes.
-- [ ] Select Business and Reimbursable in either scope. All three views,
-      estimates and drills include any matching transaction once, including
-      a charge with both labels. Check a tagged category child, an envelope
-      and an income row against their budget transaction lists. Plans disappear
-      with an explanation. Clearing Labels restores the unfiltered report.
+- [ ] Select Business and Reimbursable. All three views, estimates and
+      drills include any matching transaction once, including a charge with
+      both labels. Clearing Labels restores the unfiltered report.
 - [ ] 📱 At 390px the filter controls scroll in one row. The Labels sheet
       finds archived labels by search and shows checked items. The closed
       control shows the selection compactly. Reopen a tab named “Business +1”,
@@ -4039,8 +4313,8 @@ tag, and a budget with a planned limit on one category.
 - [ ] A running quarter or year can show a dashed estimate only after a full
       reporting month ends. Future months use the average of the completed
       months. An open month already above that average keeps its actual.
-      Check the estimate caption and tooltip, the first month of a quarter,
-      a clipped start and a budget ending before the bucket ends. The
+      Check the estimate caption and tooltip, the first month of a quarter
+      and a clipped start. The
       headline and Details always show actuals. Previously cached day-scaled
       estimates fall back to actuals. 📱
 - [ ] The period presets include This year, Last 12 months, Last 3 years,
@@ -4050,49 +4324,38 @@ tag, and a budget with a planned limit on one category.
       when a comparison exists. Sort either way by name, earlier or later
       amount, change or monthly average. Only the active header shows its arrow
       at rest and announces its direction. Hover and keyboard focus reveal an
-      inactive header’s arrow and Enter sorts it. Folder membership and expanded
-      children are preserved. At 390 px, amounts and changes remain visible. 📱
+      inactive header’s arrow and Enter sorts it. Expanded children are
+      preserved. At 390 px, amounts and changes remain visible. 📱
 - [ ] Select a row. Details switches to its chronological chart periods with
-      actual amount, change from the same months one year earlier, and a plan
-      at month step where available. Activate a period using touch or keyboard
+      actual amount and change from the same months one year earlier; there
+      is no plan column. Activate a period using touch or keyboard
       to open its matching transactions. The chip’s × restores all groups. 📱
 - [ ] Switching Expenses / Income clears the selection. Category / Payee /
-      Tag grouping is available in My accounts. Unassigned payees and tags
-      have translated names. Budget scope uses the budget’s own rows.
+      Tag grouping is always offered. Unassigned payees and tags have
+      translated names.
 - [ ] **Compare years** pairs monthly bars, earlier grey and later in colour.
-      Set a custom range ending in August or open a budget that ended in
-      August in a past year. Compare uses matching months in both years,
+      Set a custom range ending in August of a past year. Compare uses matching months in both years,
       including a custom start within the same year. The headline, both
       table columns and either bar’s drill use those months. The unfinished
       month is outlined and its tooltip says “To date”. Compare a nonadjacent
       year and verify the detail periods still use the year immediately before. 📱
-- [ ] **Planned line**: in a budget scope, with one budget row selected and
-      Month step, a dashed "Planned" line follows the row's plan with gaps
-      in months without a plan; it is absent in My accounts, with no row
-      selected, and in Quarter / Year step.
-- [ ] **Budget scope matches Plan**: for one budget row and month, the
-      Spending amount in the monthly chart tooltip equals the
-      Plan actual for that row and month;
-      months before the budget start are shown too.
 - [ ] **Drill-down**: with a row selected, "Show transactions" next to the
       row chip (reachable with Tab + Enter) opens its transactions for the
       period shown. Its adjacent menu opens transactions for a single
       bucket in either comparison year using the keyboard. Closing the dialog
       returns focus to its trigger. Tapping a bar (Over time) or a
       month bar of either year (Compare) opens that row's transactions for
-      the bar's months, newest first, grouped by day. Budget scope lists
-      what the Budget page lists for the row (a partner's transactions
-      included, read-only; income Uncategorized too); My accounts lists my own accounts' matching
-      transactions only. When a deleted account of mine has transactions in
+      the bar's months, newest first, grouped by day: my own accounts'
+      matching transactions only. When a deleted account of mine has transactions in
       the bar, the listed amounts add up to less than the bar and a muted
       note says that transactions of deleted accounts are counted in the
       report but not listed. A transaction opens its preview; edit and delete
       work from there, and the report figures refresh after the write.
-- [ ] Light and dark theme: bars, outline, planned line, change colours and
+- [ ] Light and dark theme: bars, outline, change colours and
       table stay readable. 📱 At 390px the controls wrap, the chart fits
       the width and the table shows Name, the later period and Change %.
 - [ ] **Cash flow, layout**: the answer comes first, as on Net worth: the
-      period ("Jan – Dec 2026"), then the amount large ("13,379.36 $ saved";
+      period ("Jan – Dec 2026"), then the amount large ("$13,379.36 saved";
       red "… overspent" when spending is higher), then "N% of income" (left
       out when overspent or there is no income) with the Income and Spent
       totals. Layout as in "One layout for every report": the period in the
@@ -4101,8 +4364,6 @@ tag, and a budget with a planned limit on one category.
       "Only transfers in this period". Amounts show cents. 📱
 - [ ] Choosing the Cash flow card opens it on This year, by month (the
       months the card quotes); an existing Cash flow tab keeps its settings.
-      A budget that ended in a past year opens on its last reporting year,
-      as Spending does.
 - [ ] **Cash flow, Bars**: per step bucket, income (green) above the zero
       line, spending (orange) below, and a thin dashed "Net saved" line with
       no dots (a dot appears on the hovered bucket only). The running bucket
@@ -4113,45 +4374,36 @@ tag, and a budget with a planned limit on one category.
 - [ ] Cash flow table: one row per bucket, newest first: Period, Income,
       Spent, Saved (green "+", red "−" for a month that spent more than it
       earned). "Transferred in / out" columns appear only when money moved
-      in or out of the scope's accounts (hidden at 390px). The running
+      in or out of my accounts (hidden at 390px). The running
       bucket ends in "*"; nothing is projected. "Show N more" after 12 rows.
-- [ ] **Cash flow matches Plan**: in a budget scope, Month step, the Income
-      and Spent of one month equal the Plan page's income and expense row
-      totals for that month (an account's opening balance appears as
-      Uncategorized income in its creation month on both screens).
 - [ ] **Flow (Sankey)**, desktop only: Bars / Flow switch; Flow draws the
       top 5 income rows (+ "Other income") and "Transferred in" into the
       hub, then out to the top 5 expense rows (+ "Everything else"), the
       same rows, colours and Everything else total as Spending's Breakdown
-      for the period; in a budget another member's row carries their name
-      ("Salary · Sam"),
+      for the period,
       "Transferred out" and what was left; transfer nodes appear only when
       non-zero. What was left reads "Saved" and equals the headline when no
-      transfer crossed the scope, and "Remaining after transfers" when one
-      did. In a budget with savings members it splits into "Moved to
-      savings accounts" and "Stayed in everyday accounts"; a budget where
-      nothing moved to savings (no savings members, or none with money
-      moved in) shows one node. When the outflows are higher than the
+      transfer crossed my accounts' boundary, and "Remaining after transfers"
+      when one did; it is always one node. When the outflows are higher than the
       inflows, a "From balance" source covers the gap and nothing is shown
       as saved. A category whose refunds exceed its spending in the period
       feeds the hub as "{name} refunds" (an income row below zero leaves it),
       so Saved still equals income minus spending. The hub reads "Income"
       (equal to the headline Income) when only income feeds it, "Available"
       otherwise. In Flow, Month / Quarter / Year sits at the right of the
-      Details heading, as it sets only the table's rows; Group by (My
-      accounts) regroups the rows.
+      Details heading, as it sets only the table's rows; Group by regroups
+      the rows.
 - [ ] A quarter or year cut by a Custom period is named by the months it
       covers in the table and on the chart ("Feb – Mar 2026", not "Q1 2026").
-- [ ] Offline, a Cash flow or Spending tab switched to a scope or period
-      never loaded on this device says the data isn't available without a
-      connection, never the previous scope's figures.
+- [ ] Offline, a Cash flow or Spending tab switched to a period never
+      loaded on this device says the data isn't available without a
+      connection, never the previous period's figures.
 - [ ] 📱 At 390px the Bars / Flow switch is not shown, a tab left in Flow
       on desktop opens as Bars, and the chart and four table columns fit
       the width. Light and dark theme: bars, line, Sankey labels and links
       stay readable.
 - [ ] **Net worth**: one line for the total with a soft fill under it (no
-      stacked colours, no legend); hovering a month shows each folder (My
-      accounts) or person (budget) with its amount and the Total at the
+      stacked colours, no legend); hovering a month shows each folder with its amount and the Total at the
       bottom. The period is the shared dropdown (This year, Last 12 months,
       Last 3 years, All time, Custom). The headline
       shows the months the period covers (e.g. "Jan 2024 – Nov 2026"), the
@@ -4165,23 +4417,13 @@ tag, and a budget with a planned limit on one category.
       out of the current month until its day comes (earlier months are
       unchanged). A report of a single month shows its total without a
       change line.
-- [ ] Net worth in My accounts: rows are my account folders, plus "No
+- [ ] Net worth: rows are my account folders, plus "No
       folder" when such accounts carry a balance; accounts that are zero in
       every month are not listed. Columns Start,
       Now, Change (green up, red down) and a Total row equal to the
       headline; a folder opens (chevron or row tap) to its accounts, each
       with its sidebar icon, and closes again. Rows use the Budget page's
       look: rounded hover on every row, no lines between rows.
-- [ ] Net worth in a budget shared with a partner: one row per person with
-      their avatar, partners first and me last; no folder names appear.
-      Each person's row opens to their savings members by name plus "Everyday
-      accounts" (wallet icon), one total for all their other accounts in the
-      budget, shared ones included; no other account is named. A partner's
-      unshared accounts have no name or individual balance in the network
-      response either (one nameless row per person). A person without savings
-      members is a single row. With "This year"
-      figures on the report list's card, the card's total equals the
-      report's latest total.
 - [ ] Net worth, desktop: before any selection a quiet hint under the chart
       reads "Drag across the chart to pick a period" (not on touch screens).
       Dragging across the chart shades the range; a chip with × at the
@@ -4191,23 +4433,17 @@ tag, and a budget with a planned limit on one category.
       <the month before>"; a Transactions button appears under it, in the same
       row as the chip. Selecting moves nothing below the headline. The
       table's Start/Now/Change follow the range. Transactions lists every transaction of the report's
-      accounts in those months, a partner's savings accounts included with a
-      signed amount and currency; a partner's other unshared accounts are not
-      listed. A month that fails to load
-      shows an error instead of a shorter list; offline with nothing cached the
+      accounts in those months; offline with nothing cached the
       report, its card and the Transactions list say "This data isn't saved on this
       device. Connect to the internet to load it." (no endless placeholder, no "Something
       went wrong"), while a report the device already loaded still shows; online, a
       server error still shows "Something went wrong. Please try again." A plain click on the chart or
-      the chip's × clears the range; changing the period or scope drops it.
+      the chip's × clears the range; changing the period drops it.
       Clicking the chart draws no outline around it.
-- [ ] Net worth: an account row (inside an opened folder, or a budget's
-      savings account) opens its transactions over the shown period (or the
-      selected range), transfers in and out included. In a budget, every
-      savings account opens, a partner's included (the budget's own
-      transaction list, as on the Budget page); "Everyday accounts" and
-      person rows do not. In My accounts an account that is not in my
-      account list is not clickable. A transaction dated after today is not
+- [ ] Net worth: an account row inside an opened folder opens its
+      transactions over the shown period (or the selected range), transfers
+      in and out included. An account that is not in my account list is not
+      clickable. A transaction dated after today is not
       listed, as the balance does not count it yet.
 - [ ] Net worth "All" reaching back before the instance's first stored
       currency rate: a foreign-currency account (e.g. RUB in a CAD budget) is
@@ -4215,11 +4451,9 @@ tag, and a budget with a planned limit on one category.
       value (40,000 RUB is not 40,000 CA$), also when RUB's own rates start later
       or stop earlier than other currencies' (it then takes its latest earlier
       rate, else its first).
-- [ ] Net worth leaves deleted accounts out entirely, in both scopes: no row,
+- [ ] Net worth leaves deleted accounts out entirely: no row,
       none of their past balance in the chart or Total, and a deleted
       account's old transactions do not move the start of "All".
-- [ ] Archived budgets are not offered in any report's budget picker; with no
-      active budget the picker is not shown and reports cover My accounts.
 - [ ] Offline (or after a failed refresh) a report shown from the cache
       carries a muted "Updated {date and time}" line under its filters; it
       goes away after the next successful load. Reports longer than 36
@@ -4231,17 +4465,17 @@ tag, and a budget with a planned limit on one category.
       months instead of an error; a Custom range longer than 240 months is
       refused.
 - [ ] 📱 Net worth on a phone: the table's Now and Change show whole amounts
-      (no cents, the currency kept, e.g. "+48,450 CA$") and never run into
+      (no cents, the currency kept, e.g. "+CA$48,450") and never run into
       each other; Change equals Now minus Start as shown; the headline keeps
       cents. With amounts too big even for that (a user in IRR with balances
-      in the billions) they show short, e.g. "371.4B IRR", the names keep
+      in the billions) they show short, e.g. "IRR 371.4B", the names keep
       at least a few letters, and nothing overlaps or scrolls sideways.
 - [ ] Net worth on desktop with large numbers (a user whose currency is AMD,
       IDR or IRR, balances in the billions), in a ~1100px window with the
       sidebar open and at 768px: Start, Now and Change never overlap or
       spill into the name; each column is as wide as its longest amount and
       lines up across rows. When the exact amounts do not fit, the table
-      shows whole amounts, then short ones ("371.4B IRR"); hovering a
+      shows whole amounts, then short ones ("IRR 371.4B"); hovering a
       shortened amount shows the exact one. Widening the window brings the
       exact amounts back, with no flicker. A change too small to show reads
       "0.00" in grey, never a red "−0.00". In Russian the chart's value
@@ -4340,6 +4574,65 @@ User C sees none of it.
 - [ ] Name inline edit with validation (length limits).
 - [ ] Default currency picker and language dialog persist (language also
       server-side — a relogin/other device keeps it).
+- [ ] 📱 **Number format** (Settings → Profile → Preferences, right after
+      Language): the row's value is a sample in the default currency
+      (`$1,234.56`, `1.234,56 €`; a JPY default shows no decimals).
+      **Capture**: a new user signing in on a browser set to German (Germany)
+      gets that format stored once, without any action: the row reads
+      `1.234,56 €`-style at once, and signing in on a second browser set to
+      English keeps the German format (a stored format is never overwritten by
+      a browser's). Signed in offline for the first time, the app uses the
+      browser's format and stores it once back online.
+      **Picker**: the row opens a searchable list (a bottom sheet on a phone)
+      of regions named in the UI language, with the language where a region
+      has several ("Switzerland (German)", in German "Schweiz (Deutsch)"),
+      each with a sample amount, in alphabetical order; the current one is checked and
+      scrolled into view. Typing
+      a region or language finds it. Picking one closes the list, updates the
+      sample and fires `appNumberFormatChange` once (never on capture). The
+      row and the list are disabled offline. A read-only user (lapsed trial)
+      can still change it.
+      **App-wide**: after picking German (Germany), Russian (Russia) and
+      English (India) in turn, every amount follows at once without a reload
+      (account tiles, sidebar, account header, transaction rows, Budget, Plan,
+      the item sheet, debts, Reports tables, cards, chart axes and tooltips,
+      Inbox, the CSV import wizard): `1.234,56 €`; `12 345,67 ₽`, and in
+      Polish (Poland) a four-digit amount stays ungrouped (`1234,56 zł`, but
+      `12 345,67 zł`); `₹12,34,567.50`. A minus is the
+      "−" sign in front of everything (`−$5.00`, `−5,00 €`); an amount that
+      rounds to zero has no sign; a currency whose symbol is letters or empty
+      is set apart by a space (`CHF 1'234.56`, `12 345,67 zł`). Short forms
+      take the UI language's words and the format's marks (`$1.2M`;
+      `1,2 Mio. €` in German; `1,2 млн ₽` in Russian). A second signed-in
+      device shows the new format on its next load.
+      **Fit**: switching the format with the window size unchanged re-fits
+      Budget, Plan, the item sheet, report tables and account tiles: with
+      amounts in the billions and with many decimals, at 390px and 1440px,
+      nothing overflows or stays cut and no column overlaps its neighbour.
+      **Notifications**: a low-balance warning for a user with a stored format
+      writes the amounts in Telegram and web push exactly as the Inbox shows
+      them (`1.234,56 €`), also when the format was changed on another device;
+      a user who never stored one (never opened the app since) gets the old
+      text (`12.50 USD`).
+      **Typing and paste**: an amount field opens with the plain stored value
+      (`-1234.5`: ASCII minus, `.` decimal, no groups), and saving a form with
+      that amount untouched leaves it exactly as stored (a balance of
+      -1000000000.00000001 included). In German format, pasting `−1.234,50 €`
+      into an account balance gives -1234.5, and `1.234,50 €` into a
+      transaction amount, a Plan cell, the Set budget dialog, a debt field or
+      a credit limit gives 1234.5; pasting `1.234` (a thousand, or 1.234?) is
+      refused (the Plan grid says so in a toast; a form field keeps its
+      value); a short form (`1,2M`) is refused; a cell copied in the Plan grid
+      pastes back as the same amount. Typing a budget or plan amount (a Plan
+      cell, the Set budget / Set plan dialog) refuses characters it does not
+      read (a typed "−50" with the U+2212 minus, `1,2M`): the cell is marked
+      invalid, the dialog says the number is invalid, and nothing is saved,
+      instead of the characters being dropped silently (−50 saved as 50).
+      **Search**: in German format, global search (Ctrl/⌘+K) and an account's
+      search find a 1250 transaction by `1.250,00`, `1250,00` and `1250`, and
+      a 12.50 expense by `12,50`, `−12,50` and `-12,50`; `12,50` never finds
+      1250. In French (France) format `1 250,00` typed with a space is one
+      term and finds the 1250 transaction.
 - [ ] **Change password**: wrong old password rejected. Changing the password
       from Settings signs out the other sessions, keeps this one and personal
       tokens, cancels a pending email change and any outstanding reset code,
@@ -5783,9 +6076,9 @@ its own token (guide `docs/apps.md`, section Notifications). External channels a
       out", a generic error, or an empty list. Check: Budget view and phone view on a
       month never opened (the month strip stays and switching back to a loaded month works),
       the page opened on such a month, the Plan grid shifted to months never loaded (the
-      ‹ › arrows stay), Reports > Net worth and its card on a period or scope never loaded,
+      ‹ › arrows stay), Reports > Net worth and its card on a period never loaded,
       Settings > Profile > Sessions, Personal access tokens, Connected apps, Sign-in methods,
-      Import rules, Apple Wallet history, SimpleFIN history and a run, and the Inbox
+      Import rules, Apple Wallet history, SimpleFIN or a bridge's history and a run, and the Inbox
       (the same message, the other sections
       still listed). The sidebar and every page already loaded stay usable, and when the
       network returns the page loads by itself.
@@ -5794,7 +6087,7 @@ its own token (guide `docs/apps.md`, section Notifications). External channels a
       Personal settings and each of its pages (Change password, Change email, Sessions, API
       tokens, Connected apps, Sign-in methods), Accounts, Shared access, Budgets & Plans,
       Recurring transactions, Categories, Tags & labels, Payees, Currencies, Import & export (Import file
-      and Export CSV both disabled), Apple Wallet and its history, SimpleFIN and its history and
+      and Export CSV both disabled), Apple Wallet and its history, SimpleFIN and each bridge with their history and
       runs, Import rules, Getting started, the OAuth consent page, and inside the account and
       recurring dialogs. It is NOT on Home, an account page, Budget, Plan, the Inbox or Reports.
       It disappears as soon as the network returns, without a reload, and never shows online.
@@ -5811,7 +6104,7 @@ its own token (guide `docs/apps.md`, section Notifications). External channels a
 - [ ] 📱 Offline, a budget opened on a month this device never loaded keeps its header with the
       back button on a phone (the budget name next to it), so the page can be left.
 - [ ] Offline, the OAuth consent page (`/oauth/authorize?...`) says "Not available offline"
-      instead of a loader that never ends; SimpleFIN never opened on this device says the same
+      instead of a loader that never ends; SimpleFIN or a bridge never opened on this device says the same
       instead of "Loading your data"; Net worth on a period never loaded shows no "…" headline.
 - [ ] 📱 Offline, Settings > Personal settings: the Name reads as plain text in its card
       (slightly faded like the Currency picker below it, no grey bar behind the text) and
@@ -5881,7 +6174,7 @@ its own token (guide `docs/apps.md`, section Notifications). External channels a
       "Set a password" with changes waiting: after signing back in as the same user they are still waiting and get sent.
 - [ ] 📱 Budget view with a plan waiting, offline, switching to a month not yet downloaded: it says "This data isn't available without an internet connection", and switching back shows the month with the not-saved icon still on the cell.
 - [ ] Plan edits in flight on a flaky connection: edit one cell and then another before the first answers; when the requests time out both cells keep their new numbers with the not-saved icon, and discarding one in the Inbox brings back the server's number there and leaves the other.
-- [ ] 📱 Budget transaction list (Spent drill-down and a report's savings drill-down) with a transaction edited offline: a transfer shows the amount of the side listed; a new date within the period moves it under that day with no repeated day heading; a date outside the period, or another category or tag, takes it off the list until it is confirmed; a new category shows its name.
+- [ ] 📱 Budget transaction list (Spent drill-down) with a transaction edited offline: a transfer shows the amount of the side listed; a new date within the period moves it under that day with no repeated day heading; a date outside the period, or another category or tag, takes it off the list until it is confirmed; a new category shows its name.
 - [ ] Sync button tap = incremental refresh: after an edit made on another
       device, one tap shows it, and the network log shows a single
       `get-account-transaction-list` request whose `accountIds` names only the

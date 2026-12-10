@@ -7,6 +7,7 @@ import (
 
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/server"
+	"github.com/econumo/econumo/internal/shared/moneyfmt"
 	"github.com/econumo/econumo/internal/shared/vo"
 	"github.com/econumo/econumo/internal/test/dbtest"
 	"github.com/econumo/econumo/internal/test/fixture"
@@ -71,5 +72,31 @@ func TestNotificationUsers_Facts(t *testing.T) {
 	f.Account(fixture.Account{UserID: uid.String()})
 	if ids, err := facts.UsersToReconcile(ctx); err != nil || len(ids) != 1 || !ids[0].Equal(uid) {
 		t.Fatalf("owner: ids = %v, err = %v", ids, err)
+	}
+}
+
+func TestNotificationUsers_NumberFormat(t *testing.T) {
+	db := dbtest.New(t)
+	f := fixture.New(t, db)
+	uid := vo.MustParseId(f.User(fixture.User{Name: "Me"}))
+	repo := userrepo.NewRepo(db.Engine, db.TX)
+	facts := server.NewNotificationUsers(noSettings{}, repo)
+	ctx := context.Background()
+
+	if _, ok, err := facts.NumberFormat(ctx, uid); err != nil || ok {
+		t.Fatalf("none stored: ok = %v, err = %v", ok, err)
+	}
+	want := moneyfmt.Recipe{Locale: "de-DE", Decimal: ",", Group: ".", GroupSizes: []int{3}, MinGrouping: 1, Symbol: moneyfmt.SymbolAfter, Space: true}
+	u, err := repo.GetByID(ctx, uid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.SetNumberFormat(want, repo.NextIdentity(), time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC))
+	if err := repo.Save(ctx, u); err != nil {
+		t.Fatal(err)
+	}
+	got, ok, err := facts.NumberFormat(ctx, uid)
+	if err != nil || !ok || got.JSON() != want.JSON() {
+		t.Fatalf("stored: %+v, ok = %v, err = %v", got, ok, err)
 	}
 }

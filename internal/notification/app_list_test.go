@@ -224,5 +224,5 @@ func TestGetNotificationList_NeverReturnsAppRows(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantJSON(t, "get-notification-list", res, `{"items":[]}`)
+	wantJSON(t, "get-notification-list", res, `{"items":[],"numberFormat":null}`)
 }

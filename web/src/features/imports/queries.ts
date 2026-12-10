@@ -8,14 +8,17 @@ import * as payeeApi from '@/api/payee'
 import type { PayeeDto } from '@/api/dto/payee'
 import type { Id } from '@/api/types'
 import type {
+  ImportPendingTransactionDto,
   ImportProvider,
   ImportQueueDto,
   ImportQueuedEventPayload,
   ImportRuleDto,
+  ImportRunDetailDto,
   ImportRuleScopeDto,
   ImportRuleSpecDto,
   ImportSourceDto,
   ImportSuggestionDto,
+  PullProvider,
   UpdateImportAccountDto,
 } from '@/api/dto/imports'
 import { queryKeys, TEN_MINUTES } from '@/app/queryKeys'
@@ -25,7 +28,9 @@ import { useApplyTransactionItem } from '@/features/transactions/queries'
 import { invalidateAfterWrite, retryPolicy, type OwnErrorHandling } from '@/lib/appQueryClient'
 import { classify } from '@/lib/keptKey'
 import { invalidateAfterRecurringWrite, type Keyed } from '@/features/recurring/queries'
-import { afterFailedPullSync, afterPullSync } from './sidebarSync'
+import { afterFailedPullSync, afterPullSync, failedSyncWasAttempt, notePullSync } from './sidebarSync'
+import { analyticsProvider } from './providers'
+import { boundedRetry } from './useBridges'
 import { resolveSuggestedPayee } from './suggestionRule'
 import { refetchPayeesIfUnknown } from '@/features/classifications/unknownPayees'
 
@@ -38,6 +43,21 @@ export function useImportSources() {
 
 export function useImportQueue() {
   return useQuery({ queryKey: queryKeys.importQueue, queryFn: importsApi.getImportQueue, staleTime: TEN_MINUTES })
+}
+
+export function usePendingBankTransactions() {
+  return useQuery<ImportPendingTransactionDto[]>({
+    queryKey: queryKeys.importPending,
+    queryFn: ({ signal }) => importsApi.getPendingTransactionList({ signal }),
+    staleTime: TEN_MINUTES,
+    refetchOnWindowFocus: true,
+  })
+}
+
+export async function refreshPendingBank(queryClient: QueryClient): Promise<void> {
+  // a GET started before the write would otherwise land after it and be taken as fresh
+  await queryClient.cancelQueries({ queryKey: queryKeys.importPending, exact: true })
+  await queryClient.invalidateQueries({ queryKey: queryKeys.importPending, exact: true })
 }
 
 // The server writes suggestions in the background after an import answers, and an Apple Wallet
@@ -287,7 +307,8 @@ export function useCreateImportSource({ handlesOwnErrors = false }: OwnErrorHand
         const items = prev ?? []
         return items.some((s) => s.id === item.id) ? items.map((s) => (s.id === item.id ? item : s)) : [...items, item]
       })
-      trackEvent(METRICS.IMPORT_SOURCE_CONNECT, { provider: item.provider })
+      void refreshPendingBank(queryClient)
+      trackEvent(METRICS.IMPORT_SOURCE_CONNECT, { provider: analyticsProvider(item.provider) })
     },
   })
 }
@@ -297,12 +318,22 @@ export function useDeleteImportSource({ handlesOwnErrors = false }: OwnErrorHand
   return useMutation({
     meta: { handlesOwnErrors },
     mutationFn: importsApi.deleteImportSource,
-    onSuccess: (items, id) => {
-      const source = queryClient.getQueryData<ImportSourceDto[]>(queryKeys.importSources)?.find((item) => item.id === id)
+    // Read before the request: the cache may lose the source while it runs.
+    onMutate: (id) => ({
+      provider: queryClient.getQueryData<ImportSourceDto[]>(queryKeys.importSources)?.find((item) => item.id === id)?.provider,
+    }),
+    onSuccess: (items, id, context) => {
       queryClient.setQueryData(queryKeys.importSources, items)
+      // the source's runs went with it: a cached one must not show as a finished import
+      queryClient.removeQueries({ queryKey: queryKeys.importRuns(id), exact: true })
+      queryClient.removeQueries({
+        queryKey: ['importRun'],
+        predicate: (q) => (q.state.data as ImportRunDetailDto | undefined)?.item.sourceId === id,
+      })
       void queryClient.invalidateQueries({ queryKey: queryKeys.importQueue })
       void queryClient.invalidateQueries({ queryKey: queryKeys.importSuggestions })
-      trackEvent(METRICS.IMPORT_SOURCE_DISCONNECT, source ? { provider: source.provider } : {})
+      void refreshPendingBank(queryClient)
+      trackEvent(METRICS.IMPORT_SOURCE_DISCONNECT, context?.provider ? { provider: analyticsProvider(context.provider) } : {})
     },
   })
 }
@@ -316,6 +347,7 @@ function useApplyImportAccount() {
       (prev ?? []).map((s) => (s.id === result.item.id ? result.item : s)))
     void queryClient.invalidateQueries({ queryKey: queryKeys.importQueue })
     void queryClient.invalidateQueries({ queryKey: queryKeys.importSuggestions })
+    void refreshPendingBank(queryClient)
     if (result.run) {
       void queryClient.invalidateQueries({ queryKey: queryKeys.transactions })
       void queryClient.invalidateQueries({ queryKey: queryKeys.accounts })
@@ -349,7 +381,7 @@ export function useLinkImportAccount() {
       const imported = result.run?.importedCount ?? 0
       const matched = result.run?.matchedCount ?? 0
       trackEvent(METRICS.IMPORT_ACCOUNT_LINK, { imported, matched })
-      const provider = result.item.provider
+      const provider = analyticsProvider(result.item.provider)
       if (before?.state === 'mapped') {
         if (before.accountId !== accountId) {
           trackEvent(METRICS.IMPORT_ACCOUNT_REMAP, { provider, imported, matched })
@@ -382,7 +414,7 @@ export function useUnlinkImportAccount() {
       importsApi.unlinkImportAccount(sourceId, externalAccountId),
     onSuccess: (result) => {
       apply(result)
-      trackEvent(METRICS.IMPORT_ACCOUNT_UNMAP, { provider: result.item.provider })
+      trackEvent(METRICS.IMPORT_ACCOUNT_UNMAP, { provider: analyticsProvider(result.item.provider) })
     },
   })
 }
@@ -511,7 +543,7 @@ export function useTransactionImportLinks(transactionId: Id, enabled: boolean) {
 }
 
 export function useImportCredentialKey() {
-  return useQuery({ queryKey: queryKeys.importCredentialKey, queryFn: importsApi.getImportCredentialKey, staleTime: TEN_MINUTES })
+  return useQuery({ queryKey: queryKeys.importCredentialKey, queryFn: importsApi.getImportCredentialKey, staleTime: TEN_MINUTES, retry: boundedRetry })
 }
 
 export function useSetImportCredentialKey() {
@@ -524,18 +556,35 @@ export function useSetImportCredentialKey() {
 }
 
 export function useClaimSetupToken() {
-  return useMutation({ meta: { handlesOwnErrors: true, skipInvalidate: true }, mutationFn: importsApi.claimSetupToken })
+  return useMutation({
+    meta: { handlesOwnErrors: true, skipInvalidate: true },
+    mutationFn: ({ setupToken, provider }: { setupToken: string; provider: PullProvider }) => importsApi.claimSetupToken(setupToken, provider),
+  })
 }
 
 // The access URL is a per-request secret: it is the query's input, never
 // part of the key (keys are visible in devtools and persisted caches).
-export function useExternalAccounts(sourceId: Id, accessUrl: string | null) {
+export function useExternalAccounts(sourceId: Id, credential: { accessUrl: string; binding: string } | null) {
   return useQuery({
-    queryKey: queryKeys.importExternalAccounts(sourceId),
-    queryFn: () => importsApi.listExternalAccounts(sourceId, accessUrl ?? ''),
-    enabled: accessUrl !== null,
+    queryKey: queryKeys.importExternalAccounts(sourceId, credential?.binding ?? ''),
+    queryFn: () => importsApi.listExternalAccounts(sourceId, credential?.accessUrl ?? ''),
+    enabled: credential !== null,
     staleTime: TEN_MINUTES,
     gcTime: 0,
+  })
+}
+
+export function useUpdateSourcePending() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    meta: { handlesOwnErrors: true },
+    mutationFn: ({ id, enabled }: { id: Id; enabled: boolean }) => importsApi.updateSourcePending(id, enabled),
+    onSuccess: (item, { enabled }) => {
+      queryClient.setQueryData<ImportSourceDto[]>(queryKeys.importSources, (prev) => prev?.map((s) => (s.id === item.id ? item : s)))
+      void queryClient.invalidateQueries({ queryKey: queryKeys.importSources })
+      void refreshPendingBank(queryClient)
+      trackEvent(METRICS.IMPORT_PENDING_TOGGLE, { enabled })
+    },
   })
 }
 
@@ -543,10 +592,15 @@ export function useSyncImportSource() {
   const queryClient = useQueryClient()
   return useMutation({
     meta: { handlesOwnErrors: true },
-    mutationFn: ({ sourceId, accessUrl, startDate, endDate }: { sourceId: Id; accessUrl: string; startDate: string; endDate?: string }) =>
+    mutationFn: ({ sourceId, accessUrl, startDate, endDate }: { sourceId: Id; accessUrl: string; binding: string; startDate: string; endDate?: string }) =>
       importsApi.syncImportSource(sourceId, accessUrl, startDate, endDate),
-    onSuccess: (result, vars) => afterPullSync(queryClient, vars.sourceId, result, 'settings'),
-    onError: () => afterFailedPullSync(queryClient),
+    onSuccess: (result, vars) => afterPullSync(queryClient, vars.sourceId, vars.binding, result, 'settings'),
+    onError: (err, vars) => {
+      if (failedSyncWasAttempt(err)) {
+        notePullSync(vars.sourceId)
+      }
+      afterFailedPullSync(queryClient)
+    },
   })
 }
 
@@ -560,8 +614,22 @@ export function useImportRuns(sourceId: Id | undefined) {
   })
 }
 
+// get-run answers a run that is gone (its source disconnected, perhaps in another tab) with a
+// 400; nothing else on that route does.
+export function isRunGone(err: unknown): boolean {
+  return isAxiosError(err) && err.response?.status === 400
+}
+
+// Checked on every open, so a run removed elsewhere is not shown from the cache for ten minutes;
+// a gone run is final, so it is not retried while the old summary stays on screen.
 export function useImportRun(id: Id) {
-  return useQuery({ queryKey: queryKeys.importRun(id), queryFn: () => importsApi.getImportRun(id), staleTime: TEN_MINUTES })
+  return useQuery({
+    queryKey: queryKeys.importRun(id),
+    queryFn: () => importsApi.getImportRun(id),
+    staleTime: TEN_MINUTES,
+    refetchOnMount: 'always',
+    retry: (failureCount, err) => !isRunGone(err) && retryPolicy(failureCount, err),
+  })
 }
 
 // Taps keep arriving while the page is closed, so it refetches every time it

@@ -34,7 +34,7 @@ const sample = (over: Partial<SpendingDto> = {}): SpendingDto => ({
 
 let requests: URLSearchParams[]
 function openSpending(patch: Partial<ReportParams> = {}, spending = sample()) {
-  useReportTabs.setState({ userId: 'u1', tabs: [{ id: 't1', kind: 'spending', title: null, params: { ...defaultParams(null), ...patch } }], activeId: 't1' })
+  useReportTabs.setState({ userId: 'u1', tabs: [{ id: 't1', kind: 'spending', title: null, params: { ...defaultParams(), ...patch } }], activeId: 't1' })
   server.use(...coreHandlers(), http.get('*/api/v1/report/get-flow-report', ({ request }) => {
     const query = new URL(request.url).searchParams
     requests.push(query)
@@ -64,17 +64,17 @@ it('opens on ranked groups with shares and the same periods in the headline and 
   expect(within(breakdown).getByRole('button', { name: /Pets/ })).toBeInTheDocument()
   const rankedRow = within(breakdown).getByRole('button', { name: /Groceries/ })
   expect(rankedRow).toHaveTextContent('75%')
-  expect(rankedRow).toHaveTextContent('+500 $')
+  expect(rankedRow).toHaveTextContent('+$500')
   expect(rankedRow).not.toHaveTextContent('.00')
   const summary = await headline()
   // the headline gives the exact figure, as every report's does
-  expect(within(summary).getByText('2,000.00 $')).toBeInTheDocument()
-  expect(within(summary).getByText('−1.04 $')).toBeInTheDocument()
-  expect(within(summary).getByText('(-0.05%)')).toBeInTheDocument()
+  expect(within(summary).getByText('$2,000.00')).toBeInTheDocument()
+  expect(within(summary).getByText('−$1.04')).toBeInTheDocument()
+  expect(within(summary).getByText('(\u22120.05%)')).toBeInTheDocument()
   const table = screen.getByRole('table')
   expect(within(table).getByRole('columnheader', { name: /Jan.*Oct 2026/ })).toBeInTheDocument()
   expect(within(table).getByRole('columnheader', { name: /Jan.*Oct 2025/ })).toBeInTheDocument()
-  expect(within(table).getByText('1,500.00 $')).toBeInTheDocument()
+  expect(within(table).getByText('$1,500.00')).toBeInTheDocument()
   expect(requests[0].get('step')).toBe('year')
 })
 
@@ -82,7 +82,7 @@ it.each(['last3y', 'all'] as const)('shows the history note throughout an incomp
   openSpending({ period }, sample({ comparable: false, previousFrom: '', previousTo: '' }))
   expect(await screen.findByText(/enough earlier history/)).toBeInTheDocument()
   expect(within(screen.getByRole('table')).getAllByText('—').length).toBeGreaterThan(0)
-  expect(await headline()).not.toHaveTextContent('-0.05%')
+  expect(await headline()).not.toHaveTextContent('\u22120.05%')
 })
 
 it('switches to top-five Trend, labels projections and narrows from the legend', async () => {
@@ -98,7 +98,7 @@ it('switches to top-five Trend, labels projections and narrows from the legend',
   await user.click(within(legend).getByRole('button', { name: 'Groceries' }))
   expect(params().selectedId).toBe(rowKey(groceries))
   expect(await screen.findByRole('tab', { name: 'Groceries' })).toBeInTheDocument()
-  expect(within(await headline()).getByText('1,500.00 $')).toBeInTheDocument()
+  expect(within(await headline()).getByText('$1,500.00')).toBeInTheDocument()
 })
 
 it('a ranked bar opens its trend and clearing it returns to Breakdown', async () => {
@@ -108,25 +108,6 @@ it('a ranked bar opens its trend and clearing it returns to Breakdown', async ()
   expect(screen.getByRole('radio', { name: 'Trend' })).toHaveAttribute('aria-checked', 'true')
   await user.click(screen.getByRole('button', { name: 'Show all rows' }))
   expect(screen.getByRole('list', { name: 'Breakdown' })).toBeInTheDocument()
-})
-
-it('the category under a budget tag narrows and drills into the intersection', async () => {
-  openSpending({ budgetId: 'b1' })
-  const asked: URLSearchParams[] = []
-  server.use(http.get('*/api/v1/budget/get-transaction-list', ({ request }) => {
-    asked.push(new URL(request.url).searchParams)
-    return HttpResponse.json({ success: true, message: '', data: { items: [] } })
-  }))
-  const table = await screen.findByRole('table')
-  const user = userEvent.setup()
-  await user.click(within(table).getByRole('button', { name: 'Show what Vacation is made of' }))
-  await user.click(within(table).getAllByRole('button', { name: 'Groceries' })[1])
-  expect(params().selectedId).toBe(rowKey(tag.children[0], tag))
-  expect(within(await headline()).getAllByText('22.15 $')[0]).toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: 'Show transactions' }))
-  expect(await screen.findByRole('dialog')).toBeInTheDocument()
-  await waitFor(() => expect(asked.length).toBeGreaterThan(0))
-  expect(asked.every((q) => q.get('tagId') === tag.id && q.get('categoryId') === groceries.id)).toBe(true)
 })
 
 it('compares matching months and opens the corresponding earlier month', async () => {
@@ -145,16 +126,6 @@ it('preserves old comparison years in the pickers and reports view changes', asy
   await userEvent.click(await screen.findByRole('radio', { name: 'Compare years' }))
   expect(await screen.findByRole('combobox', { name: 'Earlier year' })).toHaveTextContent('2000')
   expect(trackEvent).toHaveBeenCalledWith(METRICS.REPORTS_SPENDING_MODE, { mode: 'compare' })
-})
-
-it.each([
-  ['b1', 'month', true], [null, 'month', false], ['b1', 'year', false],
-] as const)('a monthly plan is drawn only for its selected budget row (%s, %s)', async (budgetId, step, planned) => {
-  const row = { ...groceries, buckets: [{ ...groceries.buckets[0], planned: '200' }] }
-  openSpending({ budgetId, step, selectedId: groceries.id }, sample({ expense: spendingSide('1500', [row]) }))
-  await screen.findByRole('list', { name: 'Legend' })
-  expect(Boolean(within(screen.getByRole('list', { name: 'Legend' })).queryByText('Planned'))).toBe(planned)
-  expect(Boolean(document.querySelector('.recharts-line'))).toBe(planned)
 })
 
 it('a transaction edit from the keyboard-accessible drill refetches Spending', async () => {
@@ -177,12 +148,7 @@ it('opens an earlier comparison bucket by keyboard and returns focus to the peri
   const row = { ...groceries, buckets: [
     { first: '2026-07-01', last: '2026-07-01', total: '1500', previous: '1000', planned: null, projected: null },
   ] }
-  openSpending({ budgetId: 'b1', mode: 'compare', selectedId: rowKey(row) }, sample({ expense: spendingSide('1500', [row]) }))
-  const asked: URLSearchParams[] = []
-  server.use(http.get('*/api/v1/budget/get-transaction-list', ({ request }) => {
-    asked.push(new URL(request.url).searchParams)
-    return HttpResponse.json({ success: true, message: '', data: { items: [] } })
-  }))
+  openSpending({ mode: 'compare', selectedId: rowKey(row) }, sample({ expense: spendingSide('1500', [row]) }))
   const user = userEvent.setup()
   const periods = await screen.findByRole('button', { name: 'Choose transaction period' })
   periods.focus()
@@ -190,8 +156,7 @@ it('opens an earlier comparison bucket by keyboard and returns focus to the peri
   expect(await screen.findByRole('menuitem', { name: 'Jul 2026' })).toBeInTheDocument()
   await user.keyboard('{End}{Enter}')
   expect(await screen.findByRole('dialog', { name: /Groceries.*Jul 2025/ })).toBeInTheDocument()
-  await waitFor(() => expect(asked.map((q) => q.get('periodStart'))).toEqual(['2025-07-01']))
-  expect(trackEvent).toHaveBeenCalledWith(METRICS.REPORTS_DRILL_DOWN, { scope: 'budget', mode: 'compare' })
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.REPORTS_DRILL_DOWN, { mode: 'compare' })
   await user.keyboard('{Escape}')
   await waitFor(() => expect(periods).toHaveFocus())
 })
@@ -200,7 +165,7 @@ it.each([true, false])('orders expanded siblings using the same comparison rule 
   const first = spendingRow('small', 'Smaller change', '80', { change: '10' })
   const second = spendingRow('large', 'Larger change', '25', { change: '-60' })
   const parent = { ...tag, children: [first, second] }
-  openSpending({ budgetId: 'b1' }, sample({ comparable, expense: spendingSide('220', [parent]) }))
+  openSpending({}, sample({ comparable, expense: spendingSide('220', [parent]) }))
   const table = await screen.findByRole('table')
   await userEvent.click(within(table).getByRole('button', { name: 'Show what Vacation is made of' }))
   expect(within(table).getAllByRole('button', { name: /change/ }).map((button) => button.textContent))
@@ -208,8 +173,8 @@ it.each([true, false])('orders expanded siblings using the same comparison rule 
 })
 
 it('sorts detail rows and replaces them with the selected periods and their annual changes', async () => {
-  const row = { ...groceries, buckets: [{ first: from, last: from, total: '90', previous: '75', yearChange: '15', yearPct: 20, planned: '85', projected: null }] }
-  openSpending({ budgetId: 'b1', step: 'month' }, sample({ expense: spendingSide('310', [row, tag]) }))
+  const row = { ...groceries, buckets: [{ first: from, last: from, total: '90', previous: '75', yearChange: '15', yearPct: 20, planned: null, projected: null }] }
+  openSpending({ step: 'month' }, sample({ expense: spendingSide('310', [row, tag]) }))
   const user = userEvent.setup()
   const table = await screen.findByRole('table')
   const nameSort = within(table).getByRole('button', { name: 'Name' })
@@ -222,8 +187,7 @@ it('sorts detail rows and replaces them with the selected periods and their annu
   expect(within(table).getAllByRole('row')[1]).toHaveTextContent(tag.name)
   await user.click(within(table).getByRole('button', { name: groceries.name }))
   const periods = await screen.findByRole('table', { name: groceries.name })
-  expect(periods).toHaveTextContent('85.00 $')
-  expect(periods).toHaveTextContent('+15.00 $')
+  expect(periods).toHaveTextContent('+$15.00')
   expect(periods).toHaveTextContent('+20%')
   expect(periods).not.toHaveTextContent(tag.name)
   await user.click(within(periods).getByRole('button', { name: 'Jan 2026' }))
@@ -256,24 +220,6 @@ it('the step chips show the step the server picked for an automatic period', asy
   expect(screen.getByRole('radio', { name: 'Month' })).toHaveAttribute('aria-checked', 'false')
 })
 
-it('names a shared category in the breakdown, legend, tab and details', async () => {
-  const partner = { ...groceries, id: 'partner-food', ownerUserId: 'sam' }
-  openSpending({ budgetId: 'b1' }, sample({ expense: spendingSide('3000', [groceries, partner]) }))
-  server.use(http.get('*/api/v1/budget/get-budget-list', () => HttpResponse.json({
-    success: true, data: { items: [{ id: 'b1', ownerUserId: 'u1', name: 'Family', isArchived: 0, access: [
-      { user: { id: 'sam', name: 'Sam' }, isAccepted: 1 },
-    ] }] },
-  })))
-  const user = userEvent.setup()
-  const name = /Groceries.*Sam/
-  expect(await within(await screen.findByRole('list', { name: 'Breakdown' })).findByRole('button', { name })).toBeInTheDocument()
-  expect(within(screen.getByRole('table')).getByRole('button', { name })).toBeInTheDocument()
-  await user.click(screen.getByRole('radio', { name: 'Trend' }))
-  await user.click(within(screen.getByRole('list', { name: 'Legend' })).getByRole('button', { name }))
-  expect(await screen.findByRole('tab', { name })).toBeInTheDocument()
-  expect(screen.getByRole('table', { name })).toBeInTheDocument()
-})
-
 it('distinguishes unchanged, new and sub-unit baselines in the ranked list', async () => {
   const flat = spendingRow('flat', 'Fixed cost', '20', { previous: '20', change: '0', pct: 0 })
   const fresh = spendingRow('fresh', 'First purchase', '2400', { previous: '0', change: '2400', pct: null })
@@ -281,8 +227,8 @@ it('distinguishes unchanged, new and sub-unit baselines in the ranked list', asy
   openSpending({}, sample({ expense: spendingSide('2440', [flat, fresh, small]) }))
   const list = within(await screen.findByRole('list', { name: 'Breakdown' }))
   expect(within(list.getByRole('button', { name: /Fixed cost/ })).getByText('—')).toHaveClass('text-muted-foreground')
-  expect(list.getByRole('button', { name: /First purchase/ })).toHaveTextContent('+2,400 $New')
-  expect(list.getByRole('button', { name: /Small baseline/ })).toHaveTextContent(/\+20 \$$/)
+  expect(list.getByRole('button', { name: /First purchase/ })).toHaveTextContent('+$2,400New')
+  expect(list.getByRole('button', { name: /Small baseline/ })).toHaveTextContent(/\+\$20$/)
 })
 
 it('keeps the range total in the headline and compares the two full years in Details', async () => {
@@ -293,21 +239,21 @@ it('keeps the range total in the headline and compares the two full years in Det
     expense: { ...spendingSide('1500', [row]), summary: row },
   }))
   const summary = await headline()
-  expect(summary).toHaveTextContent('1,500.00 $')
+  expect(summary).toHaveTextContent('$1,500.00')
   expect(summary).toHaveTextContent('2025 vs 2024')
-  expect(summary).toHaveTextContent('+200.00 $')
+  expect(summary).toHaveTextContent('+$200.00')
   const table = within(screen.getByRole('table'))
   expect(table.getByRole('columnheader', { name: '2025' })).toBeInTheDocument()
   expect(table.getByRole('columnheader', { name: '2024' })).toBeInTheDocument()
-  expect(table.getByText('600.00 $')).toBeInTheDocument()
-  expect(table.getByText('400.00 $')).toBeInTheDocument()
+  expect(table.getByText('$600.00')).toBeInTheDocument()
+  expect(table.getByText('$400.00')).toBeInTheDocument()
 })
 
 it('restores visible labels, searches archived ones and keeps the selection across views', async () => {
   const work = '30000000-0000-0000-0000-000000000001'
   const trip = '30000000-0000-0000-0000-000000000002'
   const deleted = '30000000-0000-0000-0000-000000000003'
-  openSpending({ budgetId: 'b1', labelIds: [work, deleted] })
+  openSpending({ labelIds: [work, deleted] })
   server.use(http.get('*/api/v1/label/get-label-list', () => HttpResponse.json({ data: { items: [
     { id: work, name: 'Business', isArchived: 0, position: 0 },
     { id: trip, name: 'Reimbursable', isArchived: 1, position: 1 },
@@ -321,7 +267,6 @@ it('restores visible labels, searches archived ones and keeps the selection acro
   await user.click(sheet.getByRole('option', { name: 'Reimbursable' }))
   await user.click(sheet.getByRole('button', { name: 'OK' }))
   expect(await screen.findByRole('tab', { name: 'Business +1' })).toBeInTheDocument()
-  expect(screen.getByText('Plans apply to the whole budget row.')).toBeInTheDocument()
   expect(trackEvent).toHaveBeenCalledWith(METRICS.REPORTS_CHANGE_LABELS, { count: 2 })
   await user.click(screen.getByRole('radio', { name: 'Compare years' }))
   await waitFor(() => expect(requests.at(-1)?.get('compareYear')).toBeTruthy())
@@ -354,4 +299,21 @@ it('offline uses the saved label combination and hides totals for an uncached on
   await chooseHealth()
   expect(await headline()).toBeInTheDocument()
   expect(screen.queryByText("This data isn't available without an internet connection.")).toBeNull()
+})
+
+it("the trend's tooltip formats the amounts as the report sent them", async () => {
+  const big = spendingRow('cat-food', 'Groceries', '12345678901.00499999', {
+    buckets: [{ first: from, last: to, total: '12345678901.00499999', previous: '0', projected: '12345678902.00499999', planned: null }],
+  })
+  openSpending({ spendingView: 'trend', selectedId: rowKey(big) }, sample({ expense: spendingSide('12345678901.00499999', [big]) }))
+  await screen.findByRole('list', { name: 'Legend' })
+  const surface = document.querySelector('.recharts-wrapper') as HTMLElement
+  fireEvent.mouseMove(surface, { clientX: 200, clientY: 100 })
+  const tooltip = await waitFor(() => {
+    const box = document.querySelector('.recharts-tooltip-wrapper')
+    expect(box?.textContent).toContain('Estimate')
+    return box!
+  })
+  const text = (tooltip.textContent ?? '').replace(/ /g, ' ')
+  expect(text.match(/12,345,678,90\d\.\d\d/g)).toEqual(['12,345,678,901.00', '12,345,678,902.00'])
 })

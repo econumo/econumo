@@ -44,7 +44,7 @@ const report = (over: Partial<FlowReportDto> = {}): FlowReportDto => ({
 function openCashFlow(patch: Partial<ReportParams> = {}, data: FlowReportDto = report()) {
   useReportTabs.setState({
     userId: 'u1',
-    tabs: [{ id: 't1', kind: 'cashflow', title: null, params: { ...defaultParams(null), period: 'thisYear', step: 'month', ...patch } }],
+    tabs: [{ id: 't1', kind: 'cashflow', title: null, params: { ...defaultParams(), period: 'thisYear', step: 'month', ...patch } }],
     activeId: 't1',
   })
   server.use(
@@ -76,27 +76,21 @@ it('headline: saved and its share of income, with the income and spent totals', 
   openCashFlow()
   await screen.findByRole('table')
   // 10 * 5000 earned, 10 * 4000 + 2000 spent
-  expect(within(headline()).getByText('8,000.00 $')).toBeInTheDocument()
+  expect(within(headline()).getByText('$8,000.00')).toBeInTheDocument()
   expect(within(headline()).getByText(/^saved · /)).toBeInTheDocument()
   expect(within(headline()).getByText(/16% of income/)).toBeInTheDocument()
   expect(plain(headline().textContent)).toContain('Jan – Oct 2026')
-  expect(within(headline()).getByText('50,000.00 $')).toBeInTheDocument()
-  expect(within(headline()).getByText('42,000.00 $')).toBeInTheDocument()
+  expect(within(headline()).getByText('$50,000.00')).toBeInTheDocument()
+  expect(within(headline()).getByText('$42,000.00')).toBeInTheDocument()
 })
 
 it('headline: spending over income reads as overspent', async () => {
   openCashFlow({}, report({ income: [row('cat-salary', 'Salary', flat('100'), { kind: 'income_category' })] }))
   await screen.findByRole('table')
-  const amount = within(headline()).getByText('41,000.00 $')
+  const amount = within(headline()).getByText('$41,000.00')
   expect(amount.className).toContain('text-expense')
   expect(within(headline()).getByText('overspent')).toBeInTheDocument()
   expect(within(headline()).queryByText(/of income/)).toBeNull()
-})
-
-it('the scope picker sits beside the headline, not in the controls row', async () => {
-  openCashFlow()
-  await screen.findByRole('table')
-  expect(screen.getAllByRole('combobox', { name: 'Scope' })).toHaveLength(1)
 })
 
 it('the step switch moves with the arrow keys', async () => {
@@ -119,10 +113,10 @@ it('table: one row per bucket, newest first; a negative month shows a red saved'
   const rows = within(table).getAllByRole('row').slice(1)
   expect(rows[0]).toHaveTextContent('Oct 2026*')
   const may = rows.find((r) => r.textContent?.startsWith('May 2026'))!
-  const saved = within(may).getByText('−1,000.00 $')
+  const saved = within(may).getByText('−$1,000.00')
   expect(saved.className).toContain('text-expense')
   const apr = rows.find((r) => r.textContent?.startsWith('Apr 2026'))!
-  expect(within(apr).getByText('+1,000.00 $').className).toContain('text-income')
+  expect(within(apr).getByText('+$1,000.00').className).toContain('text-income')
   // the unfinished month is named by the chart, as Spending does
   expect(screen.getByText('* To date')).toBeInTheDocument()
 })
@@ -133,7 +127,7 @@ it('table: transfer columns appear when money moved in or out', async () => {
   expect(within(table).getAllByRole('columnheader').map((th) => th.textContent)).toEqual([
     'Period', 'Income', 'Spent', 'Saved', 'Transferred in', 'Transferred out',
   ])
-  expect(within(table).getByText('250.00 $')).toBeInTheDocument()
+  expect(within(table).getByText('$250.00')).toBeInTheDocument()
 })
 
 it('bars draw income, spending and the dashed saved line', async () => {
@@ -166,7 +160,7 @@ it('desktop: switching to Flow draws the Sankey and fires its metric', async () 
   for (const name of ['Salary', 'Income', 'Rent', 'Groceries', 'Trip']) {
     expect(within(chart).getByText(name)).toBeInTheDocument()
   }
-  expect(within(chart).getByText('8,000.00 $')).toBeInTheDocument()
+  expect(within(chart).getByText('$8,000.00')).toBeInTheDocument()
   expect(within(chart).queryByText('From balance')).toBeNull()
   // the table stays below the flow
   expect(screen.getByRole('table')).toBeInTheDocument()
@@ -178,11 +172,11 @@ it('Flow: spending over income draws from the balance, and both sides add up', a
   const chart = await waitFor(flowChart)
   await waitFor(() => expect(within(chart).getByText('From balance')).toBeInTheDocument())
   // 40,000 earned + 2,000 from balance = 42,000 available = 42,000 spent
-  expect(within(chart).getAllByText('2,000.00 $')).toHaveLength(2) // Trip and From balance
+  expect(within(chart).getAllByText('$2,000.00')).toHaveLength(2) // Trip and From balance
   const hub = within(chart).getByText('Available').closest('text')!
-  expect(within(hub as unknown as HTMLElement).getByText('42,000.00 $')).toBeInTheDocument()
+  expect(within(hub as unknown as HTMLElement).getByText('$42,000.00')).toBeInTheDocument()
   expect(within(chart).queryByText('Income')).toBeNull()
-  expect(within(headline()).getByText('40,000.00 $')).toBeInTheDocument()
+  expect(within(headline()).getByText('$40,000.00')).toBeInTheDocument()
   expect(within(chart).queryByText('Saved')).toBeNull()
 })
 
@@ -194,9 +188,9 @@ it('Flow: transfers in and out are their own nodes, and the hub reads Available'
   expect(within(chart).getByText('Transferred out')).toBeInTheDocument()
   const hub = within(chart).getByText('Available').closest('text')!
   // 50,000 earned + 1,000 transferred in
-  expect(within(hub as unknown as HTMLElement).getByText('51,000.00 $')).toBeInTheDocument()
+  expect(within(hub as unknown as HTMLElement).getByText('$51,000.00')).toBeInTheDocument()
   // 51,000 - 42,000 spent - 500 transferred out: not the headline's 8,000 saved, so named apart
-  expect(within(chart).getByText('8,500.00 $')).toBeInTheDocument()
+  expect(within(chart).getByText('$8,500.00')).toBeInTheDocument()
   expect(within(chart).getByText('Remaining after transfers')).toBeInTheDocument()
   expect(within(chart).queryByText('Saved')).toBeNull()
 })
@@ -213,27 +207,9 @@ it('Flow: refunds over spending in a row feed the hub, so Saved matches the head
   const chart = await waitFor(flowChart)
   await waitFor(() => expect(within(chart).getByText('Shopping refunds')).toBeInTheDocument())
   // 50,000 - (40,000 - 500)
-  expect(within(headline()).getByText('10,500.00 $')).toBeInTheDocument()
+  expect(within(headline()).getByText('$10,500.00')).toBeInTheDocument()
   const saved = within(chart).getByText('Saved').closest('text')!
-  expect(within(saved as unknown as HTMLElement).getByText('10,500.00 $')).toBeInTheDocument()
-})
-
-it('Flow in a budget without savings members draws one Saved node', async () => {
-  openCashFlow({ view: 'flow', budgetId: 'b1' })
-  const chart = await waitFor(flowChart)
-  await waitFor(() => expect(within(chart).getByText('Saved')).toBeInTheDocument())
-  expect(within(chart).queryByText('Stayed in everyday accounts')).toBeNull()
-  expect(within(chart).queryByText('Moved to savings accounts')).toBeNull()
-})
-
-it('Flow in a budget splits Saved into savings and everyday accounts', async () => {
-  const data = report({ savings: [row('acc-savings', 'Deposit', flat('500'), { kind: 'savings' })] })
-  openCashFlow({ view: 'flow', budgetId: 'b1' }, data)
-  const chart = await waitFor(flowChart)
-  await waitFor(() => expect(within(chart).getByText('Moved to savings accounts')).toBeInTheDocument())
-  expect(within(chart).getByText('5,000.00 $')).toBeInTheDocument()
-  expect(within(chart).getByText('Stayed in everyday accounts')).toBeInTheDocument()
-  expect(within(chart).getByText('3,000.00 $')).toBeInTheDocument()
+  expect(within(saved as unknown as HTMLElement).getByText('$10,500.00')).toBeInTheDocument()
 })
 
 it('a period with transfers only still shows its table', async () => {
@@ -248,16 +224,6 @@ it('an empty period says so', async () => {
   openCashFlow({}, report({ income: [], expense: [] }))
   expect(await screen.findByText('No transactions yet')).toBeInTheDocument()
   expect(screen.queryByRole('table')).toBeNull()
-})
-
-it('Flow with only money taken out of savings says so instead of drawing nothing', async () => {
-  openCashFlow({ budgetId: 'b1', view: 'flow' }, report({
-    income: [], expense: [],
-    savings: [row('acc-s', 'Deposit', months.map((m) => (m === '2026-05-01' ? '-200' : '0')), { kind: 'savings' })],
-  }))
-  expect(await screen.findByRole('table')).toBeInTheDocument()
-  expect(await screen.findByText('No transactions yet')).toBeInTheDocument()
-  expect(within(headline()).queryByText('Only transfers in this period')).toBeNull()
 })
 
 it('a quarter the period cuts is named by the months it covers', async () => {
@@ -282,6 +248,6 @@ it('no share of income is quoted when income nets below zero', async () => {
     expense: [row('cat-shop', 'Shopping', months.map((m) => (m === '2026-05-01' ? '-300' : '0')))],
   }))
   await screen.findByRole('table')
-  expect(within(headline()).getByText('200.00 $')).toBeInTheDocument()
+  expect(within(headline()).getByText('$200.00')).toBeInTheDocument()
   expect(within(headline()).queryByText(/of income/)).toBeNull()
 })

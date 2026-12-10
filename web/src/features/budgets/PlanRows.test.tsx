@@ -1,25 +1,27 @@
 import { fixtureElementDebt } from '@/test/fixtures'
 import { render, screen } from '@testing-library/react'
+import { userClientWrapper } from '@/test/moneyFormat'
 import type { BudgetMetaDto, PlanElementDto } from '@/api/dto/budget'
 import { isEditableCell, SumCell } from './PlanRows'
 
 const sel = '2026-07-01'
+const usd = { id: 'cur-usd', code: 'USD', name: 'US Dollar', symbol: '$', fractionDigits: 2 }
 
 function sumCell(sum: { actual: string; planned: string } | null, month = sel) {
-  render(<SumCell index={0} sum={sum} month={month} ctx={{ selected: sel }} fmt={(v) => `${v}.00`} />)
+  render(<SumCell index={0} sum={sum} month={month} ctx={{ selected: sel }} currency={usd} />, { wrapper: userClientWrapper() })
   return screen.getByTestId('plan-sum-0')
 }
 
 describe('SumCell', () => {
   it("reads actual and plan as two figures at the cell's two ends: a small truncating actual, a plan that never shrinks", () => {
     const cell = sumCell({ actual: '12445', planned: '6500' })
-    expect(cell.textContent).toBe('12445.006500.00')
+    expect(cell.textContent).toBe('12,445.006,500.00')
     expect(cell).toHaveClass('justify-between')
     // the figure sits in its own span, so it can switch to a short form before being cut
-    const actual = screen.getByText('12445.00').parentElement!
+    const actual = screen.getByText('12,445.00').parentElement!
     expect(actual).toHaveClass('text-xs', 'min-w-0', 'truncate')
-    expect(actual).toHaveAttribute('title', '12445.00')
-    expect(screen.getByText('6500.00')).toHaveClass('text-sm', 'shrink-0', 'whitespace-nowrap')
+    expect(actual).toHaveAttribute('title', '12,445.00')
+    expect(screen.getByText('6,500.00')).toHaveClass('text-sm', 'shrink-0', 'whitespace-nowrap')
   })
 
   it('a zero actual next to a plan is a dash: "— … plan"', () => {
@@ -43,7 +45,7 @@ describe('SumCell', () => {
   })
 
   it('a sum the user asked for reads as a dash when there is nothing to sum', () => {
-    render(<SumCell index={0} sum={null} month={sel} ctx={{ selected: sel }} fmt={(v) => v} emptyDash />)
+    render(<SumCell index={0} sum={null} month={sel} ctx={{ selected: sel }} currency={usd} emptyDash />, { wrapper: userClientWrapper() })
     expect(screen.getByTestId('plan-sum-0').textContent).toBe('—')
   })
 })

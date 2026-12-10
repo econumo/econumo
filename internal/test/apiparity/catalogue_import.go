@@ -225,6 +225,124 @@ func init() {
 		}
 	}})
 
+	register(Scenario{Name: "import_bridge_list", Calls: func() []Call {
+		return []Call{
+			{Label: "get-bridge-list", Method: "GET", Path: "/api/v1/import/get-bridge-list", Auth: "owner"},
+			{Label: "get-bridge-list-readonly", Method: "GET", Path: "/api/v1/import/get-bridge-list", Auth: "readonly"},
+			{Label: "err:get-bridge-list-no-token", Method: "GET", Path: "/api/v1/import/get-bridge-list", Auth: "", ExpectStatus: 401},
+			{Label: "err:get-bridge-list-ingest", Method: "GET", Path: "/api/v1/import/get-bridge-list", Auth: "ingest", ExpectStatus: 401},
+			{Label: "err:get-bridge-list-read", Method: "GET", Path: "/api/v1/import/get-bridge-list", Auth: "read", ExpectStatus: 401},
+		}
+	}})
+
+	register(Scenario{Name: "import_bridge_connect_sync", Calls: func() []Call {
+		day := func(offset int) string { return ClockTime.AddDate(0, 0, offset).Format("2006-01-02") }
+		start, end := day(-30), day(0)
+		var bridgeSource string
+		return []Call{
+			{Label: "claim-setup-token", Method: "POST", Path: "/api/v1/import/claim-setup-token", Auth: "guest",
+				Body: map[string]any{"setupToken": "bridge-setup-token", "provider": "bridge:example"}},
+			{Label: "err:claim-setup-token-used", Method: "POST", Path: "/api/v1/import/claim-setup-token", Auth: "guest",
+				Body: map[string]any{"setupToken": "used", "provider": "bridge:example"}, ExpectStatus: 403},
+			{Label: "err:claim-setup-token-unknown-bridge", Method: "POST", Path: "/api/v1/import/claim-setup-token", Auth: "guest",
+				Body: map[string]any{"setupToken": "bridge-setup-token", "provider": "bridge:nope"}, ExpectStatus: 400},
+			{Label: "err:claim-setup-token-bad-provider", Method: "POST", Path: "/api/v1/import/claim-setup-token", Auth: "guest",
+				Body: map[string]any{"setupToken": "bridge-setup-token", "provider": "bridge:"}, ExpectStatus: 400},
+			{Label: "create-source", Method: "POST", Path: "/api/v1/import/create-source", Auth: "guest",
+				Body: map[string]any{"provider": "bridge:example", "name": "Example", "credentialCiphertext": "v1:aXY=:Y3Q="}, CaptureIDInto: &bridgeSource},
+			{Label: "get-source-list", Method: "GET", Path: "/api/v1/import/get-source-list", Auth: "guest"},
+			{Label: "list-external-accounts", Method: "POST", Path: "/api/v1/import/list-external-accounts", Auth: "guest",
+				Body: map[string]any{"sourceId": &bridgeSource, "accessUrl": stubAccessURL}},
+			{Label: "sync-source", Method: "POST", Path: "/api/v1/import/sync-source", Auth: "guest",
+				Body: map[string]any{"sourceId": &bridgeSource, "accessUrl": stubAccessURL, "startDate": start, "endDate": end}},
+			{Label: "err:sync-source-down", Method: "POST", Path: "/api/v1/import/sync-source", Auth: "guest",
+				Body: map[string]any{"sourceId": &bridgeSource, "accessUrl": stubDownURL, "startDate": start, "endDate": end}, ExpectStatus: 400},
+		}
+	}})
+
+	// The guest owns SharedAccount and maps a bridge account onto it; who
+	// may read its holds follows read access to the account, and a mapping
+	// that stops being active hides them from everyone.
+	register(Scenario{Name: "import_bridge_pending", PendingShares: true, Calls: func() []Call {
+		start := ClockTime.AddDate(0, 0, -30).Format("2006-01-02")
+		var bridgeSource string
+		list := func(label, auth string) Call {
+			return Call{Label: label, Method: "GET", Path: "/api/v1/import/get-pending-transaction-list", Auth: auth}
+		}
+		denied := func(label, auth string) Call {
+			c := list(label, auth)
+			c.ExpectStatus = 401
+			return c
+		}
+		return []Call{
+			{Label: "create-source", Method: "POST", Path: "/api/v1/import/create-source", Auth: "guest",
+				Body: map[string]any{"provider": "bridge:example", "name": "Example", "credentialCiphertext": "v1:aXY=:Y3Q="}, CaptureIDInto: &bridgeSource},
+			{Label: "link-account", Method: "POST", Path: "/api/v1/import/link-account", Auth: "guest",
+				Body: map[string]any{"sourceId": &bridgeSource, "externalAccountId": "ACT-CHK", "accountId": SharedAccount}},
+			{Label: "sync-source", Method: "POST", Path: "/api/v1/import/sync-source", Auth: "guest",
+				Body: map[string]any{"sourceId": &bridgeSource, "accessUrl": stubPendingURL, "startDate": start}},
+			list("get-pending-transaction-list-source-owner", "guest"),
+			list("get-pending-transaction-list-user-share", "owner"),
+			list("get-pending-transaction-list-guest-share", "share_guest"),
+			list("get-pending-transaction-list-unaccepted-share", "share_pending"),
+			list("get-pending-transaction-list-no-access", "readonly"),
+			denied("err:get-pending-transaction-list-no-token", ""),
+			denied("err:get-pending-transaction-list-ingest", "ingest"),
+			denied("err:get-pending-transaction-list-read", "read"),
+			denied("err:get-pending-transaction-list-mcp", "mcp"),
+			{Label: "revoke-access", Method: "POST", Path: "/api/v1/account/revoke-access", Auth: "guest",
+				Body: map[string]any{"accountId": SharedAccount, "userId": OwnerID}},
+			list("get-pending-transaction-list-revoked", "owner"),
+			{Label: "ignore-account", Method: "POST", Path: "/api/v1/import/ignore-account", Auth: "guest",
+				Body: map[string]any{"sourceId": &bridgeSource, "externalAccountId": "ACT-CHK"}},
+			list("get-pending-transaction-list-ignored", "guest"),
+		}
+	}})
+
+	// The source's owner hides its holds from everyone on the account; a sync
+	// still stores them, so switching on shows them without another sync.
+	register(Scenario{Name: "import_bridge_pending_switch", PendingShares: true, Calls: func() []Call {
+		start := ClockTime.AddDate(0, 0, -30).Format("2006-01-02")
+		var bridgeSource string
+		list := func(label, auth string) Call {
+			return Call{Label: label, Method: "GET", Path: "/api/v1/import/get-pending-transaction-list", Auth: auth}
+		}
+		toggle := func(label, auth string, body map[string]any, status int) Call {
+			return Call{Label: label, Method: "POST", Path: "/api/v1/import/update-source-pending", Auth: auth, Body: body, ExpectStatus: status}
+		}
+		return []Call{
+			{Label: "create-source", Method: "POST", Path: "/api/v1/import/create-source", Auth: "guest",
+				Body: map[string]any{"provider": "bridge:example", "name": "Example", "credentialCiphertext": "v1:aXY=:Y3Q="}, CaptureIDInto: &bridgeSource},
+			{Label: "link-account", Method: "POST", Path: "/api/v1/import/link-account", Auth: "guest",
+				Body: map[string]any{"sourceId": &bridgeSource, "externalAccountId": "ACT-CHK", "accountId": SharedAccount}},
+			{Label: "sync-source", Method: "POST", Path: "/api/v1/import/sync-source", Auth: "guest",
+				Body: map[string]any{"sourceId": &bridgeSource, "accessUrl": stubPendingURL, "startDate": start}},
+			toggle("update-source-pending-off", "guest", map[string]any{"id": &bridgeSource, "enabled": false}, 0),
+			{Label: "get-source-list-off", Method: "GET", Path: "/api/v1/import/get-source-list", Auth: "guest"},
+			list("get-pending-transaction-list-off-source-owner", "guest"),
+			list("get-pending-transaction-list-off-user-share", "owner"),
+			list("get-pending-transaction-list-off-guest-share", "share_guest"),
+			{Label: "sync-source-off", Method: "POST", Path: "/api/v1/import/sync-source", Auth: "guest",
+				Body: map[string]any{"sourceId": &bridgeSource, "accessUrl": stubPendingURL, "startDate": start}},
+			toggle("update-source-pending-on", "guest", map[string]any{"id": &bridgeSource, "enabled": true}, 0),
+			list("get-pending-transaction-list-on-source-owner", "guest"),
+			list("get-pending-transaction-list-on-user-share", "owner"),
+			toggle("err:update-source-pending-foreign", "owner", map[string]any{"id": &bridgeSource, "enabled": false}, 400),
+			toggle("err:update-source-pending-unknown", "guest", map[string]any{"id": "00000000-0000-0000-0000-000000000000", "enabled": false}, 400),
+			toggle("err:update-source-pending-simplefin", "owner", map[string]any{"id": ImportSourceBank, "enabled": false}, 400),
+			toggle("err:update-source-pending-no-enabled", "guest", map[string]any{"id": &bridgeSource}, 400),
+			toggle("err:update-source-pending-readonly", "readonly", map[string]any{"id": &bridgeSource, "enabled": false}, 402),
+			toggle("err:update-source-pending-no-token", "", map[string]any{"id": &bridgeSource, "enabled": false}, 401),
+			{Label: "get-source-list-after", Method: "GET", Path: "/api/v1/import/get-source-list", Auth: "guest"},
+		}
+	}})
+
+	register(Scenario{Name: "import_pending_no_providers", NoPullProviders: true, Calls: func() []Call {
+		return []Call{
+			{Label: "get-pending-transaction-list", Method: "GET", Path: "/api/v1/import/get-pending-transaction-list", Auth: "owner"},
+		}
+	}})
+
 	// Rules: each of these scenarios runs on its own fresh seeded DB (see
 	// smoke_test.go), so a scenario that acts on a rule creates it first as
 	// its own Call — a rule created in one scenario is NOT visible to another.

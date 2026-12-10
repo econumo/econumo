@@ -568,3 +568,22 @@ it('offline: opened cold on a month never loaded, the header and month strip sta
   expect(await screen.findByRole('button', { name: /^Food, budget 200.00/ })).toBeInTheDocument()
   expect(screen.queryByTestId('offline-unavailable')).toBeNull()
 })
+
+it('the no-budget empty state has a back button home, the only way out on a phone', async () => {
+  server.use(...coreHandlers())
+  const router = createMemoryRouter(
+    [
+      { path: '/', element: <p>HOME</p> },
+      { path: '/plan', element: <BudgetPage key="plan" mode="plan" /> },
+    ],
+    { initialEntries: ['/plan'] },
+  )
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  )
+  const empty = await screen.findByTestId('budget-empty')
+  await userEvent.setup().click(within(empty).getByRole('button', { name: 'back' }))
+  expect(await screen.findByText('HOME')).toBeInTheDocument()
+})

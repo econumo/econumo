@@ -9,14 +9,17 @@ import { formatDate } from '@/lib/datetime'
 import type { DebtDetailsDto, DebtRateChangeDto } from '@/api/dto/debt'
 import { debtDay } from './debtDates'
 import { AmountField, DateField } from './debtFields'
-import { paymentInForce, percent } from './rateChanges'
+import { paymentInForce, ratePercent } from './rateChanges'
 import { useAddDebtRateChange, useDeleteDebtRateChange } from './queries'
 import { amountEcho, amountError, plainAmount } from './useDebtForm'
+import { useNumberRecipe } from '@/features/numberFormat/useNumberFormat'
+import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
 
 const raisedField = 'bg-background'
 
-function RateForm({ details, symbol, amountEchoOf, rate: initialRate, payment: initialPayment, onClose }: { details: DebtDetailsDto; symbol: string; amountEchoOf: (raw: string) => string | null; rate: string; payment: string; onClose: () => void }) {
+function RateForm({ details, currency, amountEchoOf, rate: initialRate, payment: initialPayment, onClose }: { details: DebtDetailsDto; currency: Parameters<typeof amountEcho>[1]; amountEchoOf: (raw: string) => string | null; rate: string; payment: string; onClose: () => void }) {
   const { t } = useTranslation()
+  const recipe = useNumberRecipe()
   const formId = useId()
   const online = useOnline()
   const add = useAddDebtRateChange()
@@ -29,13 +32,13 @@ function RateForm({ details, symbol, amountEchoOf, rate: initialRate, payment: i
 
   const submit = async () => {
     setServerError(null)
-    const next = { rate: amountError(rate, t, false), payment: amountError(payment, t, true), date: undefined }
+    const next = { rate: amountError(rate, t, false, recipe), payment: amountError(payment, t, true, recipe), date: undefined }
     setErrors(next)
     if (next.rate || next.payment) {
       return
     }
     try {
-      await add.mutateAsync({ id: details.item.id, date, annualRate: plainAmount(rate) ?? rate.trim(), payment: plainAmount(payment) ?? payment.trim() })
+      await add.mutateAsync({ id: details.item.id, date, annualRate: plainAmount(rate, recipe) ?? rate.trim(), payment: plainAmount(payment, recipe) ?? payment.trim() })
       onClose()
     } catch (err) {
       const named = { rate: apiFieldErrors(err, 'annualRate')?.[0], payment: apiFieldErrors(err, 'payment')?.[0], date: apiFieldErrors(err, 'date')?.[0] }
@@ -86,7 +89,8 @@ function RateForm({ details, symbol, amountEchoOf, rate: initialRate, payment: i
             id={`${formId}-payment`}
             label={t('debts.rates.form.payment')}
             value={payment}
-            symbol={symbol}
+            symbol={currency?.symbol ?? ''}
+            code={currency?.code}
             error={errors.payment}
             cardClassName={raisedField}
             echo={amountEchoOf(payment)}
@@ -120,8 +124,9 @@ function RateForm({ details, symbol, amountEchoOf, rate: initialRate, payment: i
  * the loan's own terms (the implied rate and the origin's payment) and cannot
  * be deleted; every stored row can. `readOnly` keeps the table only.
  */
-export function RateChangesCard({ details, amount, symbol, currency, lang, readOnly }: { details: DebtDetailsDto; amount: (value: string) => string; symbol: string; currency: Parameters<typeof amountEcho>[1]; lang: string; readOnly: boolean }) {
+export function RateChangesCard({ details, amount, currency, lang, readOnly }: { details: DebtDetailsDto; amount: (value: string) => string; currency: Parameters<typeof amountEcho>[1]; lang: string; readOnly: boolean }) {
   const { t } = useTranslation()
+  const money = useMoneyFormat()
   const online = useOnline()
   const remove = useDeleteDebtRateChange()
   const [deleting, setDeleting] = useState<DebtRateChangeDto | null>(null)
@@ -140,7 +145,7 @@ export function RateChangesCard({ details, amount, symbol, currency, lang, readO
         <div data-testid="debt-rate-summary" className="flex items-center justify-between gap-3 pb-3 pt-1.5">
           <span className="text-sm text-muted-foreground">{t('debts.rates.title')}</span>
           <span className="flex shrink-0 flex-col items-end gap-0.5">
-            <span className="text-2xl tabular-nums">{percent(prefillRate, lang)}</span>
+            <span className="text-2xl tabular-nums">{ratePercent(money, prefillRate)}</span>
             <span className="text-sm text-muted-foreground">{t('debts.rates.per_month', { amount: amount(prefillPayment) })}</span>
           </span>
         </div>
@@ -170,7 +175,7 @@ export function RateChangesCard({ details, amount, symbol, currency, lang, readO
                   {t('debts.rates.from_start')}
                   <span className="ml-1.5 text-xs text-muted-foreground">{t('debts.rates.from_terms')}</span>
                 </td>
-                <td className="whitespace-nowrap py-1.5 pl-2 text-right">{percent(item.impliedAnnualRate, lang)}</td>
+                <td className="whitespace-nowrap py-1.5 pl-2 text-right">{ratePercent(money, item.impliedAnnualRate)}</td>
                 <td className="whitespace-nowrap py-1.5 pl-2 text-right">{amount(originPayment)}</td>
                 {readOnly ? null : <td className="w-10" />}
               </tr>
@@ -178,7 +183,7 @@ export function RateChangesCard({ details, amount, symbol, currency, lang, readO
             {rateChanges.map((r) => (
               <tr key={r.id} data-testid="debt-rate-change" className="border-t border-border">
                 <td className="py-1.5 text-left">{debtDay(r.date, lang)}</td>
-                <td className="whitespace-nowrap py-1.5 pl-2 text-right">{percent(r.annualRate, lang)}</td>
+                <td className="whitespace-nowrap py-1.5 pl-2 text-right">{ratePercent(money, r.annualRate)}</td>
                 <td className="whitespace-nowrap py-1.5 pl-2 text-right">{amount(r.payment)}</td>
                 {readOnly ? null : (
                   <td className="w-10 py-1.5 text-right">
@@ -201,7 +206,7 @@ export function RateChangesCard({ details, amount, symbol, currency, lang, readO
         </table>
         {readOnly ? null : formOpen ? (
           <section aria-label={t('debts.rates.add')} className="border-t border-border py-3">
-            <RateForm key={prefillRate + '|' + prefillPayment} details={details} symbol={symbol} amountEchoOf={(raw) => amountEcho(raw, currency)} rate={prefillRate} payment={prefillPayment} onClose={() => setFormOpen(false)} />
+            <RateForm key={prefillRate + '|' + prefillPayment} details={details} currency={currency} amountEchoOf={(raw) => amountEcho(raw, currency, money)} rate={prefillRate} payment={prefillPayment} onClose={() => setFormOpen(false)} />
           </section>
         ) : (
           <div className="border-t border-border py-1.5">

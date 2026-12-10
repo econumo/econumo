@@ -2,11 +2,18 @@ import type { Id } from '../types'
 import type { AccountDto } from './account'
 import type { TransactionBodyDto, TransactionDto, TransactionType } from './transaction'
 
-export type ImportProvider = 'apple-wallet' | 'simplefin'
+export type BridgeProvider = `bridge:${string}`
+export type PullProvider = 'simplefin' | BridgeProvider
+export type ImportProvider = 'apple-wallet' | PullProvider
 export type ImportCardState = 'mapped' | 'ignored' | 'unmapped'
 export type ImportQueueReason = 'unmapped' | 'account_deleted' | 'no_access' | 'no_rate'
 export type IngestStatus = 'created' | 'queued' | 'skipped' | 'duplicate' | 'failed'
 export type ImportRunStatus = 'running' | 'completed' | 'partial' | 'failed'
+
+export interface ImportBridgeDto {
+  provider: BridgeProvider
+  name: string
+}
 
 export interface ImportCardDto {
   externalAccountId: string
@@ -37,15 +44,21 @@ export interface ImportSourceDto {
   lastRunError: string
   /** external account id of the first error; '' for a run-level error or no error */
   lastRunErrorAccountId: string
+  /** error catalogue code of the first error ('' when it has none): render it, lastRunError is its English fallback */
+  lastRunErrorCode: string
   /** opaque to the server; '' for push providers */
   credentialCiphertext: string
   cards: ImportCardDto[]
+  /** a bridge's "Show pending transactions" switch; true for every other provider, absent from an older server */
+  pendingEnabled?: boolean
 }
 
 export interface ImportRunErrorDto {
   /** '' for a run-level (bridge) error */
   externalAccountId: string
   message: string
+  /** error catalogue code ('' when none): render it, message is its English fallback */
+  code: string
 }
 
 export interface ImportRunDto {
@@ -109,6 +122,25 @@ export interface ImportCredentialKeyDto {
 export interface SyncImportSourceResultDto {
   run: ImportRunDto
   accounts: ExternalAccountDto[]
+  /** absent from an older server */
+  pendingCount?: number
+}
+
+/** A row the bank has not booked yet: never a transaction, never in a balance. */
+export interface ImportPendingTransactionDto {
+  id: Id
+  accountId: Id
+  sourceId: Id
+  sourceName: string
+  payee: string
+  description: string
+  /** the bank's string, verbatim */
+  amount: string
+  currency: string
+  /** UTC "YYYY-MM-DD HH:mm:ss", '' when the bank gave no time */
+  date: string
+  /** UTC "YYYY-MM-DD HH:mm:ss" of the last complete view, '' before one */
+  checkedAt: string
 }
 
 /** link-account / ignore-account / unlink-account: the refreshed source, plus

@@ -1,8 +1,7 @@
-import { useTranslation } from 'react-i18next'
 import type { Id } from '@/api/types'
 import { useFitLevel } from '@/hooks/useFitLevel'
 import { useIsPhone } from '@/hooks/useIsPhone'
-import { signedMoney, useCompactMoney, useMoney } from './reportFormat'
+import { useReportMoney } from './reportFormat'
 
 /** exact amounts, whole units, then short ones ("371.4B IRR") */
 export const FIT_LEVELS = 3
@@ -20,17 +19,14 @@ export const fitOverflows = (el: HTMLElement) =>
  * with `data-fit`.
  */
 export function useReportFit(currencyId: Id | undefined, contentKey: string, { phoneWhole = true }: { phoneWhole?: boolean } = {}) {
-  const { i18n } = useTranslation()
   const isPhone = useIsPhone()
-  const exact = useMoney(currencyId)
-  const whole = useMoney(currencyId, { whole: true })
-  const compact = useCompactMoney(currencyId, i18n.language)
-  // exact('1') stands for the currency's symbol and decimals, which may load later
-  const [fit, ref] = useFitLevel(FIT_LEVELS, phoneWhole && isPhone ? 1 : 0, `${i18n.language}|${exact('1')}|${contentKey}`, undefined, fitOverflows)
+  const report = useReportMoney(currencyId)
+  const { exact, whole, compact, format } = report
+  const [fit, ref] = useFitLevel(FIT_LEVELS, phoneWhole && isPhone ? 1 : 0, `${report.key}|${contentKey}`, undefined, fitOverflows)
   const money = fit === 2 ? compact : fit === 1 ? whole : exact
   const cell = (amount: string, signed = false) => ({
-    children: signed ? signedMoney(amount, money) : money(amount),
-    title: fit === 0 ? undefined : signed ? signedMoney(amount, exact) : exact(amount),
+    children: signed ? format.signed(amount, money) : money(amount),
+    title: fit === 0 ? undefined : signed ? format.signed(amount, exact) : exact(amount),
   })
-  return { fit, ref, money, exact, whole, compact, cell }
+  return { ...report, fit, ref, money, cell }
 }

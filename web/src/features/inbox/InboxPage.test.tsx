@@ -206,6 +206,40 @@ it('a failed sync problem links to SimpleFIN settings and shows the run error', 
   expect(screen.getByRole('link', { name: /Bank sync failed/ })).toHaveAttribute('href', '/settings/simplefin')
 })
 
+it('a failed bridge sync is a sync problem', async () => {
+  server.use(...coreHandlers({
+    importSources: [syncProblemSource({ id: 'sm', provider: 'bridge:monobank', name: 'Monobank' })],
+    importBridges: [{ provider: 'bridge:monobank', name: 'Monobank' }],
+  }))
+  renderInbox()
+  expect(await screen.findByText('Monobank sync failed')).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Sync problems' })).toBeInTheDocument()
+})
+
+it("its link opens the bridge's page and its title uses the bridge's current name", async () => {
+  server.use(...coreHandlers({
+    importSources: [syncProblemSource({ id: 'sm', provider: 'bridge:monobank', name: 'Old Monobank', lastRunStatus: 'partial' })],
+    importBridges: [{ provider: 'bridge:monobank', name: 'Monobank' }],
+  }))
+  renderInbox()
+  // until the bridge list is in, the row goes by the stored name and leads to Settings
+  await waitFor(() => expect(screen.getByRole('link', { name: /^Monobank synced with errors/ })).toHaveAttribute('href', '/settings/bridges/monobank'))
+  expect(screen.queryByText(/Old Monobank/)).toBeNull()
+})
+
+it('a sync problem of a bridge that is not listed links to Settings under its stored name', async () => {
+  server.use(...coreHandlers({ importSources: [syncProblemSource({ id: 'sc', provider: 'bridge:citybank', name: 'Citybank' })] }))
+  renderInbox()
+  expect(await screen.findByRole('link', { name: /Citybank sync failed/ })).toHaveAttribute('href', '/settings')
+})
+
+it('an Apple Wallet partial run is still not a sync problem', async () => {
+  server.use(...coreHandlers({ importSources: [syncProblemSource({ provider: 'apple-wallet', name: 'iPhone', lastRunStatus: 'partial' })] }))
+  renderInbox()
+  expect(await screen.findByText('All caught up')).toBeInTheDocument()
+  expect(screen.queryByText(/iPhone synced with errors/)).toBeNull()
+})
+
 it('a per-account run error names the card by its external name', async () => {
   server.use(...coreHandlers({
     importSources: [syncProblemSource({
@@ -224,6 +258,28 @@ it('a per-account run error falls back to the raw external id when the card is u
   }))
   renderInbox()
   expect(await screen.findByText('acct-9: Import failed for this account')).toBeInTheDocument()
+})
+
+it("a failed sync's reason is shown in the user's words, naming the source once", async () => {
+  server.use(...coreHandlers({
+    importSources: [
+      syncProblemSource({ id: 'sm', provider: 'bridge:monobank', name: 'Monobank', lastRunError: 'The provider could not be reached', lastRunErrorCode: 'import.provider_unavailable' }),
+      syncProblemSource({ lastRunError: 'The saved connection is not valid', lastRunErrorCode: 'import.access_url_invalid' }),
+    ],
+    importBridges: [{ provider: 'bridge:monobank', name: 'Monobank' }],
+  }))
+  renderInbox()
+  expect(await screen.findByText('Monobank could not be reached. Try again in a few minutes.')).toBeInTheDocument()
+  // a credential that no longer works says the source needs connecting again
+  expect(screen.getByText('The saved SimpleFIN connection is not valid. Reconnect SimpleFIN with a new setup token.')).toBeInTheDocument()
+  expect(screen.queryByText('The provider could not be reached')).toBeNull()
+})
+
+it('a failed sync that kept no reason says the sync did not finish', async () => {
+  server.use(...coreHandlers({ importSources: [syncProblemSource({ lastRunError: '' })] }))
+  renderInbox()
+  expect(await screen.findByText('Bank sync failed')).toBeInTheDocument()
+  expect(screen.getByText('The sync did not finish.')).toBeInTheDocument()
 })
 
 it('a partial sync problem is worded differently', async () => {

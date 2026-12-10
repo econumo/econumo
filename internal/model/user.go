@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/econumo/econumo/internal/shared/moneyfmt"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
@@ -30,6 +31,9 @@ const (
 	// OptionAI is the user's consent to AI features ("0" off, "1" on); absent
 	// reads as on, so no backfill is needed.
 	OptionAI = "ai"
+	// OptionNumberFormat holds the canonical JSON of the user's moneyfmt.Recipe;
+	// absent = the app's default rendering.
+	OptionNumberFormat = "number_format"
 	// OptionAISuggestRules and OptionAISuggestFill switch the two kinds of AI
 	// import suggestion, OptionAISuggestIcons the AI icons for categories,
 	// accounts and envelopes, OptionAIImportFiles the AI reading of imported
@@ -361,6 +365,27 @@ func (u *User) SetAI(enabled bool, id vo.Id, now time.Time) {
 		return
 	}
 	u.Options = append(u.Options, NewUserOption(id, OptionAI, &v, now))
+}
+
+// NumberFormat is the stored recipe; ok is false when none is stored or the
+// stored value no longer parses (callers treat both as unset).
+func (u *User) NumberFormat() (moneyfmt.Recipe, bool) {
+	o := u.Option(OptionNumberFormat)
+	if o == nil || o.Value == nil {
+		return moneyfmt.Recipe{}, false
+	}
+	return moneyfmt.Parse(*o.Value)
+}
+
+// SetNumberFormat writes the recipe in its canonical JSON, appending the option
+// row when absent (like SetAnalytics).
+func (u *User) SetNumberFormat(r moneyfmt.Recipe, id vo.Id, now time.Time) {
+	v := r.JSON()
+	if o := u.Option(OptionNumberFormat); o != nil {
+		o.setValue(&v, now)
+		return
+	}
+	u.Options = append(u.Options, NewUserOption(id, OptionNumberFormat, &v, now))
 }
 
 // SetInactivityMonths writes the inactivity period, appending the option row

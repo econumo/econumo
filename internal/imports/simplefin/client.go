@@ -4,17 +4,20 @@
 package simplefin
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/econumo/econumo/internal/imports"
 	"github.com/econumo/econumo/internal/infra/safefetch"
@@ -29,11 +32,21 @@ type Options struct {
 	// self-hosted bridge on a LAN needs it on.
 	AllowPrivateHosts bool
 	Client            *http.Client
+	// Origin pins the instance to one bridge. Set: the client builds its own
+	// transport and Client, AllowHTTP and AllowPrivateHosts must be zero.
+	Origin *model.BridgeOrigin
+	// Dial replaces the bridge transport's dialer (tests record and redirect it).
+	Dial func(ctx context.Context, network, addr string) (net.Conn, error)
+	// Pending asks for holds (pending=1) on the transaction fetch and returns
+	// them apart from the booked rows.
+	Pending bool
 }
 
 type Client struct {
 	http      *http.Client
 	allowHTTP bool
+	origin    *model.BridgeOrigin
+	pending   bool
 }
 
 var (
@@ -41,25 +54,57 @@ var (
 	_ imports.SetupTokenClaimer = (*Client)(nil)
 )
 
+// A redirect could send the Basic credentials, or a bridge token, to another host.
+func refuseRedirect(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+
 func New(opts Options) *Client {
-	c := opts.Client
-	if c == nil {
-		c = &http.Client{
-			Timeout: 60 * time.Second,
-			// A redirect could send the Basic credentials to another host.
-			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	if opts.Origin != nil {
+		if opts.Client != nil || opts.AllowHTTP || opts.AllowPrivateHosts {
+			panic("simplefin: a bridge origin takes no Client, AllowHTTP or AllowPrivateHosts")
 		}
+		origin := *opts.Origin
+		return &Client{http: bridgeHTTPClient(opts.Dial), origin: &origin, pending: opts.Pending}
+	}
+	var c *http.Client
+	if opts.Client == nil {
+		c = &http.Client{Timeout: 60 * time.Second, CheckRedirect: refuseRedirect}
+	} else {
+		copied := *opts.Client
+		copied.CheckRedirect = refuseRedirect
+		c = &copied
 	}
 	if !opts.AllowPrivateHosts {
 		guarded := *c
 		guarded.Transport = safefetch.GuardTransport(c.Transport)
 		c = &guarded
 	}
-	return &Client{http: c, allowHTTP: opts.AllowHTTP}
+	return &Client{http: c, allowHTTP: opts.AllowHTTP, pending: opts.Pending}
+}
+
+// bridgeHTTPClient has no SSRF guard (the operator chose the address) and no
+// environment proxy, so the bridge's credentials reach its configured host
+// and nothing else.
+func bridgeHTTPClient(dial func(ctx context.Context, network, addr string) (net.Conn, error)) *http.Client {
+	if dial == nil {
+		dial = (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}).DialContext
+	}
+	return &http.Client{
+		Timeout: 60 * time.Second,
+		Transport: &http.Transport{
+			Proxy:                 nil,
+			DialContext:           dial,
+			ForceAttemptHTTP2:     true,
+			MaxIdleConns:          100,
+			IdleConnTimeout:       90 * time.Second,
+			TLSHandshakeTimeout:   10 * time.Second,
+			ExpectContinueTimeout: 1 * time.Second,
+		},
+		CheckRedirect: refuseRedirect,
+	}
 }
 
 func (c *Client) ClaimSetupToken(ctx context.Context, setupToken string) (string, error) {
-	claimURL, err := c.decodeSetupToken(setupToken)
+	claimURL, err := c.claimURL(setupToken)
 	if err != nil {
 		return "", imports.ErrSetupTokenRejected
 	}
@@ -106,35 +151,82 @@ func (c *Client) FetchTransactions(ctx context.Context, cred imports.Credential,
 	if !req.EndDate.IsZero() {
 		q.Set("end-date", strconv.FormatInt(req.EndDate.Unix(), 10))
 	}
+	if c.pending {
+		q.Set("pending", "1")
+	}
 	return c.fetch(ctx, cred, q)
 }
 
-func (c *Client) decodeSetupToken(tok string) (string, error) {
+func (c *Client) claimURL(tok string) (string, error) {
 	tok = strings.TrimSpace(tok)
+	text, u, isURL := decodeSetupToken(tok)
+	if c.origin == nil {
+		if !isURL || !c.schemeOK(u.Scheme) {
+			return "", errors.New("claim url invalid")
+		}
+		return u.String(), nil
+	}
+	if !isURL || !utf8.ValidString(text) {
+		return c.origin.BaseURL() + "/claim/" + url.PathEscape(tok), nil
+	}
+	// url.Parse drops an empty fragment, so only the text shows a bare "#".
+	if !c.onOrigin(u) || u.User != nil || strings.Contains(text, "#") {
+		return "", errors.New("claim url off origin")
+	}
+	return c.pinned(u).String(), nil
+}
+
+func decodeSetupToken(tok string) (string, *url.URL, bool) {
 	raw, err := base64.StdEncoding.DecodeString(tok)
 	if err != nil {
 		// tokens are often pasted without padding
 		raw, err = base64.RawStdEncoding.DecodeString(strings.TrimRight(tok, "="))
 		if err != nil {
-			return "", err
+			return "", nil, false
 		}
 	}
-	u, err := url.Parse(strings.TrimSpace(string(raw)))
-	if err != nil || u.Host == "" || !c.schemeOK(u.Scheme) {
-		return "", errors.New("claim url invalid")
+	text := strings.TrimSpace(string(raw))
+	u, err := url.Parse(text)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return "", nil, false
 	}
-	return u.String(), nil
+	return text, u, true
 }
 
 func (c *Client) schemeOK(scheme string) bool {
 	return scheme == "https" || (c.allowHTTP && scheme == "http")
 }
 
+func (c *Client) onOrigin(u *url.URL) bool {
+	o, ok := model.BridgeOriginOf(u)
+	return ok && o == *c.origin
+}
+
+// pinned sends the request to the configured host and port whatever spelling
+// of the same origin u used, so the dialled address, the Host header and the
+// TLS server name are always the operator's.
+func (c *Client) pinned(u *url.URL) *url.URL {
+	out := *u
+	out.Scheme = c.origin.Scheme
+	out.Host = c.origin.Authority()
+	out.User = nil
+	out.Fragment, out.RawFragment = "", ""
+	return &out
+}
+
 // splitAccessURL separates the Basic credentials from the base URL so they
 // travel in the Authorization header rather than the request line.
 func (c *Client) splitAccessURL(raw string) (base *url.URL, user *url.Userinfo, err error) {
-	u, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil || u.Host == "" || !c.schemeOK(u.Scheme) || u.User == nil {
+	raw = strings.TrimSpace(raw)
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || u.User == nil {
+		return nil, nil, imports.ErrCredentialInvalid
+	}
+	if c.origin == nil {
+		if !c.schemeOK(u.Scheme) {
+			return nil, nil, imports.ErrCredentialInvalid
+		}
+	} else if !c.onOrigin(u) || u.RawQuery != "" || u.ForceQuery || strings.Contains(raw, "#") {
 		return nil, nil, imports.ErrCredentialInvalid
 	}
 	if _, ok := u.User.Password(); !ok {
@@ -142,6 +234,9 @@ func (c *Client) splitAccessURL(raw string) (base *url.URL, user *url.Userinfo, 
 	}
 	user = u.User
 	u.User = nil
+	if c.origin != nil {
+		u = c.pinned(u)
+	}
 	return u, user, nil
 }
 
@@ -174,7 +269,14 @@ func (c *Client) fetch(ctx context.Context, cred imports.Credential, q url.Value
 		return nil, err
 	}
 	endpoint := *base
-	endpoint.Path = strings.TrimRight(endpoint.Path, "/") + "/accounts"
+	// Built on the escaped path so an escaped "/" in the access URL stays data;
+	// JoinPath would also clean "//" and dot segments inside the path.
+	escaped := strings.TrimRight(endpoint.EscapedPath(), "/") + "/accounts"
+	unescaped, err := url.PathUnescape(escaped)
+	if err != nil {
+		return nil, imports.ErrCredentialInvalid
+	}
+	endpoint.Path, endpoint.RawPath = unescaped, escaped
 	endpoint.RawQuery = q.Encode()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint.String(), nil)
 	if err != nil {
@@ -204,10 +306,26 @@ func (c *Client) fetch(ctx context.Context, cred imports.Credential, q url.Value
 	if err := json.NewDecoder(io.LimitReader(resp.Body, maxBody)).Decode(&doc); err != nil {
 		return nil, imports.ErrProviderUnavailable
 	}
-	out := &imports.FetchResult{Accounts: []model.ExternalAccount{}, Transactions: []model.ExternalTransaction{}, Warnings: warnings(doc.Errors)}
+	out := &imports.FetchResult{
+		Accounts: []model.ExternalAccount{}, Transactions: []model.ExternalTransaction{}, Warnings: warnings(doc.Errors),
+		PendingAsked: q.Get("pending") == "1", ErrorsReported: len(doc.Errors) > 0,
+	}
 	for _, a := range doc.Accounts {
 		out.Accounts = append(out.Accounts, model.ExternalAccount{ID: a.ID, Name: a.Name, Currency: a.Currency, Balance: a.Balance, OrgName: a.Org.Name})
 		for _, raw := range a.Transactions {
+			if out.PendingAsked {
+				// Read before the typed decode: a malformed hold must not
+				// become a failed event, it is dropped instead.
+				var flag struct {
+					Pending bool `json:"pending"`
+				}
+				if json.Unmarshal(raw, &flag) == nil && flag.Pending {
+					if p, ok := readPending(a.ID, raw); ok {
+						out.Pending = append(out.Pending, p)
+					}
+					continue
+				}
+			}
 			var t transaction
 			if err := json.Unmarshal(raw, &t); err != nil {
 				// A row the client cannot read is still forwarded so the
@@ -225,6 +343,99 @@ func (c *Client) fetch(ctx context.Context, cred imports.Credential, q url.Value
 		}
 	}
 	return out, nil
+}
+
+// maxPendingTime is 9999-12-31 23:59:59 UTC, the last second both engines'
+// timestamp columns hold.
+const maxPendingTime = 253402300799
+
+const maxPendingText = 255
+
+// maxPendingScale is the app's money scale: a longer amount could not be
+// shown as the bank sent it.
+const maxPendingScale = 8
+
+func fractionDigits(amount string) int {
+	if i := strings.IndexByte(amount, '.'); i >= 0 {
+		return len(amount) - i - 1
+	}
+	return 0
+}
+
+func readPending(accountID string, raw json.RawMessage) (model.ExternalPendingTransaction, bool) {
+	var r struct {
+		ID           json.RawMessage `json:"id"`
+		Amount       json.RawMessage `json:"amount"`
+		Posted       json.RawMessage `json:"posted"`
+		TransactedAt json.RawMessage `json:"transacted_at"`
+		Payee        json.RawMessage `json:"payee"`
+		Description  json.RawMessage `json:"description"`
+	}
+	if json.Unmarshal(raw, &r) != nil {
+		return model.ExternalPendingTransaction{}, false
+	}
+	id := strings.TrimSpace(jsonString(r.ID))
+	// PostgreSQL text cannot hold a NUL byte, and its unique index refuses a
+	// very long key: either would fail the account's booked rows too.
+	if id == "" || len(id) > maxPendingText || strings.Contains(id, "\x00") {
+		return model.ExternalPendingTransaction{}, false
+	}
+	amount := strings.TrimSpace(jsonString(r.Amount))
+	if !signedDecimalRe.MatchString(amount) || fractionDigits(amount) > maxPendingScale {
+		return model.ExternalPendingTransaction{}, false
+	}
+	p := model.ExternalPendingTransaction{
+		ExternalAccountID: accountID,
+		ID:                id,
+		Amount:            amount,
+		Payee:             pendingText(jsonString(r.Payee)),
+		Description:       pendingText(jsonString(r.Description)),
+	}
+	if n, ok := pendingTime(r.TransactedAt); ok {
+		p.At = &n
+	} else if n, ok := pendingTime(r.Posted); ok {
+		p.At = &n
+	}
+	return p, true
+}
+
+func jsonString(raw json.RawMessage) string {
+	var s string
+	if len(raw) == 0 || json.Unmarshal(raw, &s) != nil {
+		return ""
+	}
+	return s
+}
+
+func pendingText(s string) string {
+	s = strings.TrimSpace(strings.ReplaceAll(s, "\x00", ""))
+	if utf8.RuneCountInString(s) <= maxPendingText {
+		return s
+	}
+	return string([]rune(s)[:maxPendingText])
+}
+
+// pendingTime accepts only a JSON number: json.Number alone would also take a
+// numeric string.
+func pendingTime(raw json.RawMessage) (time.Time, bool) {
+	if len(raw) == 0 {
+		return time.Time{}, false
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var v any
+	if dec.Decode(&v) != nil {
+		return time.Time{}, false
+	}
+	num, ok := v.(json.Number)
+	if !ok {
+		return time.Time{}, false
+	}
+	n, err := strconv.ParseInt(num.String(), 10, 64)
+	if err != nil || n < 1 || n > maxPendingTime {
+		return time.Time{}, false
+	}
+	return time.Unix(n, 0).UTC(), true
 }
 
 // drain keeps the connection reusable: an unread body forces a new one.

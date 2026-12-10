@@ -41,4 +41,7 @@ export const RouterPage = {
   INBOX: '/inbox',
   SETTINGS_SIMPLEFIN_HISTORY: '/settings/simplefin/history',
   SETTINGS_SIMPLEFIN_RUN: '/settings/simplefin/history/:id',
+  SETTINGS_BRIDGE: '/settings/bridges/:bridge',
+  SETTINGS_BRIDGE_HISTORY: '/settings/bridges/:bridge/history',
+  SETTINGS_BRIDGE_RUN: '/settings/bridges/:bridge/history/:id',
 } as const

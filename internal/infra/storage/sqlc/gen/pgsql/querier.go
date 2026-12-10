@@ -25,6 +25,8 @@ type Querier interface {
 	// Conditional, so of two processes polling in the same cycle exactly one fetches.
 	ClaimOAuthClientAppCheck(ctx context.Context, arg ClaimOAuthClientAppCheckParams) (int64, error)
 	ClearExpiredNotificationFacts(ctx context.Context, arg ClearExpiredNotificationFactsParams) error
+	ClearImportAccountLinkPendingCheckedAt(ctx context.Context, id string) error
+	ClearImportAccountLinksPendingCheckedAtBySource(ctx context.Context, sourceID string) error
 	// Clearing other users' import links that point at a deleted user's entities.
 	// The four applied_* columns have no foreign key; the user's own links go
 	// with the import_sources cascade.
@@ -119,6 +121,9 @@ type Querier interface {
 	DeleteImportCredentialKey(ctx context.Context, userID string) error
 	DeleteImportEvent(ctx context.Context, id string) error
 	DeleteImportLinkAppliedLabels(ctx context.Context, linkID string) error
+	DeleteImportPendingTransaction(ctx context.Context, id string) error
+	DeleteImportPendingTransactionsByAccountLink(ctx context.Context, accountLinkID string) error
+	DeleteImportPendingTransactionsBySource(ctx context.Context, sourceID string) error
 	DeleteImportRule(ctx context.Context, id string) error
 	DeleteImportRuleLabels(ctx context.Context, ruleID string) error
 	DeleteImportSource(ctx context.Context, id string) error
@@ -459,6 +464,8 @@ type Querier interface {
 	InsertUserOptionIfMissing(ctx context.Context, arg InsertUserOptionIfMissingParams) (int64, error)
 	InsertUserPasswordRequest(ctx context.Context, arg InsertUserPasswordRequestParams) error
 	InsertWipeCorrection(ctx context.Context, arg InsertWipeCorrectionParams) error
+	KeyShareImportAccount(ctx context.Context, id string) (string, error)
+	KeyShareImportUser(ctx context.Context, id string) (string, error)
 	// The one write that touches recurring_id on an existing row: an explicit
 	// "make recurring from this transaction" link. UpsertTransaction deliberately
 	// never updates the column, so the link needs its own statement.
@@ -547,13 +554,17 @@ type Querier interface {
 	ListGrantedOAuthClientIDs(ctx context.Context, arg ListGrantedOAuthClientIDsParams) ([]string, error)
 	ListIdentitiesByUser(ctx context.Context, userID string) ([]UsersIdentity, error)
 	ListImportAccountLinksBySource(ctx context.Context, sourceID string) ([]ImportAccountLink, error)
+	ListImportBridgeConnections(ctx context.Context) ([]ListImportBridgeConnectionsRow, error)
 	ListImportEventsBySourceStatus(ctx context.Context, arg ListImportEventsBySourceStatusParams) ([]ImportEvent, error)
 	ListImportLinkAppliedLabels(ctx context.Context, linkID string) ([]ImportLinkAppliedLabel, error)
+	ListImportPendingTransactionsByAccount(ctx context.Context, accountID *string) ([]ListImportPendingTransactionsByAccountRow, error)
+	ListImportPendingTransactionsByAccountLink(ctx context.Context, accountLinkID string) ([]ImportPendingTransaction, error)
 	ListImportRuleLabels(ctx context.Context, ruleID string) ([]ImportRuleLabel, error)
 	ListImportRuleLabelsByUser(ctx context.Context, userID string) ([]ImportRuleLabel, error)
 	ListImportRulesByUser(ctx context.Context, userID string) ([]ImportRule, error)
 	ListImportRunsBySource(ctx context.Context, arg ListImportRunsBySourceParams) ([]ListImportRunsBySourceRow, error)
 	ListImportRunsByUser(ctx context.Context, arg ListImportRunsByUserParams) ([]ListImportRunsByUserRow, error)
+	ListImportSourceIDsByProvider(ctx context.Context, provider string) ([]string, error)
 	ListImportSourcesByUser(ctx context.Context, userID string) ([]ImportSource, error)
 	ListImportSuggestionLinks(ctx context.Context, suggestionID string) ([]ImportSuggestionLink, error)
 	ListImportTransactionLinksByRun(ctx context.Context, runID *string) ([]ImportTransactionLink, error)
@@ -659,9 +670,13 @@ type Querier interface {
 	// unblocked.
 	LockDebtBudget(ctx context.Context, id string) (string, error)
 	LockDeletionWipes(ctx context.Context) error
+	LockImportAccountLink(ctx context.Context, id string) (ImportAccountLink, error)
 	// Taken before a link changes status, so two writers cannot both act on the
 	// status they read.
 	LockImportLink(ctx context.Context, id string) (string, error)
+	// NO KEY UPDATE: rows inserted under the source (runs, events) take FOR KEY
+	// SHARE in their foreign-key checks, which FOR UPDATE would block.
+	LockImportSourceForPending(ctx context.Context, id string) (LockImportSourceForPendingRow, error)
 	LockImportSuggestion(ctx context.Context, id string) (int64, error)
 	// The AI assignment reads the transaction and writes it back whole: the row
 	// lock keeps a concurrent edit from landing between the read and the write.
@@ -724,11 +739,13 @@ type Querier interface {
 	// success, as LockUserRow does.
 	LockUserRowForWipe(ctx context.Context, id string) (string, error)
 	MakeOAuthClientGlobal(ctx context.Context, id string) (int64, error)
+	MarkImportSourceSynced(ctx context.Context, arg MarkImportSourceSyncedParams) error
 	MarkOAuthClientAppChecked(ctx context.Context, arg MarkOAuthClientAppCheckedParams) error
 	MarkOAuthClientUsed(ctx context.Context, arg MarkOAuthClientUsedParams) error
 	MarkUserForDeletion(ctx context.Context, arg MarkUserForDeletionParams) (int64, error)
 	MoveCurrency(ctx context.Context, arg MoveCurrencyParams) error
 	MoveDebtsToElement(ctx context.Context, arg MoveDebtsToElementParams) error
+	NextImportSourcePendingFetchSeq(ctx context.Context, id string) (int64, error)
 	// Deleted customs release their code, so they must not block a re-create.
 	OwnerCurrencyCodeExists(ctx context.Context, arg OwnerCurrencyCodeExistsParams) (int64, error)
 	PurgeAppActivity(ctx context.Context, arg PurgeAppActivityParams) (int64, error)
@@ -749,6 +766,7 @@ type Querier interface {
 	ReassignTagTransactions(ctx context.Context, arg ReassignTagTransactionsParams) error
 	// See the sqlite variant; ON CONFLICT DO NOTHING is this engine INSERT OR IGNORE.
 	ReassignTransactionLabels(ctx context.Context, arg ReassignTransactionLabelsParams) error
+	ReconnectImportSource(ctx context.Context, arg ReconnectImportSourceParams) error
 	// A posted recurring template becomes a transaction: the row keeps its state
 	// and deliveries and only changes identity.
 	RekeyNotification(ctx context.Context, arg RekeyNotificationParams) (int64, error)
@@ -758,6 +776,8 @@ type Querier interface {
 	RemoveBudgetAccount(ctx context.Context, arg RemoveBudgetAccountParams) error
 	RemoveBudgetAccountsOwnedBy(ctx context.Context, arg RemoveBudgetAccountsOwnedByParams) error
 	RemoveEnvelopeCategory(ctx context.Context, arg RemoveEnvelopeCategoryParams) error
+	RenameImportRunsProvider(ctx context.Context, arg RenameImportRunsProviderParams) error
+	RenameImportSourcesProvider(ctx context.Context, arg RenameImportSourcesProviderParams) (int64, error)
 	RenewNotificationLease(ctx context.Context, arg RenewNotificationLeaseParams) (int64, error)
 	// A compare-and-set on the icon of a live account: one whose icon changed since
 	// it was read, or that was deleted, is left alone and nothing is written.
@@ -788,6 +808,9 @@ type Querier interface {
 	// comment: dropping the element (flag off or member removed) deletes both.
 	SavingsElementHasData(ctx context.Context, arg SavingsElementHasDataParams) (bool, error)
 	SetBudgetAccountSavings(ctx context.Context, arg SetBudgetAccountSavingsParams) error
+	SetImportAccountLinkPendingAppliedSeq(ctx context.Context, arg SetImportAccountLinkPendingAppliedSeqParams) error
+	SetImportAccountLinkPendingCheckedAt(ctx context.Context, arg SetImportAccountLinkPendingCheckedAtParams) error
+	SetImportSourcePendingEnabled(ctx context.Context, arg SetImportSourcePendingEnabledParams) error
 	SetOAuthAppInstallUninstalled(ctx context.Context, arg SetOAuthAppInstallUninstalledParams) error
 	SetOAuthAppLauncherText(ctx context.Context, arg SetOAuthAppLauncherTextParams) (int64, error)
 	// notify_send_since moves only when Send goes from off to on.
@@ -815,6 +838,7 @@ type Querier interface {
 	SoftDeleteCurrency(ctx context.Context, id string) error
 	// See the sqlite sibling.
 	TouchAccessToken(ctx context.Context, arg TouchAccessTokenParams) (int64, error)
+	TouchImportSource(ctx context.Context, arg TouchImportSourceParams) error
 	TouchOpenImportSuggestion(ctx context.Context, arg TouchOpenImportSuggestionParams) (int64, error)
 	TouchUserLastActive(ctx context.Context, arg TouchUserLastActiveParams) error
 	UnmarkUserDeletion(ctx context.Context, id string) (int64, error)
@@ -834,7 +858,6 @@ type Querier interface {
 	UpdateImportEventStatus(ctx context.Context, arg UpdateImportEventStatusParams) error
 	UpdateImportRule(ctx context.Context, arg UpdateImportRuleParams) error
 	UpdateImportRun(ctx context.Context, arg UpdateImportRunParams) error
-	UpdateImportSource(ctx context.Context, arg UpdateImportSourceParams) error
 	UpdateImportTransactionLink(ctx context.Context, arg UpdateImportTransactionLinkParams) error
 	UpdateNotification(ctx context.Context, arg UpdateNotificationParams) (int64, error)
 	// A compare-and-set on the mutable fields: a row whose data or display name
@@ -885,6 +908,7 @@ type Querier interface {
 	UpsertFoldedAppActivity(ctx context.Context, arg UpsertFoldedAppActivityParams) error
 	UpsertFolder(ctx context.Context, arg UpsertFolderParams) error
 	UpsertImportCredentialKey(ctx context.Context, arg UpsertImportCredentialKeyParams) error
+	UpsertImportPendingTransaction(ctx context.Context, arg UpsertImportPendingTransactionParams) error
 	UpsertLabel(ctx context.Context, arg UpsertLabelParams) error
 	UpsertPayee(ctx context.Context, arg UpsertPayeeParams) error
 	UpsertRecurringTransaction(ctx context.Context, arg UpsertRecurringTransactionParams) error

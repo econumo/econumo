@@ -12,16 +12,13 @@ const simplefinSource = {
   id: 's2', provider: 'simplefin', name: 'My Bank', status: 'active', createdAt: '2026-09-01 00:00:00',
   lastSyncedAt: '', credentialCiphertext: 'ciphertext', cards: [],
 }
-const wrappedKey = { wrappedDataKey: 'wrapped', kdf: 'pbkdf2', updatedAt: '2026-09-01 00:00:00' }
+const monobankSource = { ...simplefinSource, id: 'sm', provider: 'bridge:monobank', name: 'Monobank' }
 
 function renderPage(overrides: Parameters<typeof coreHandlers>[0] = {}) {
   server.use(...coreHandlers(overrides))
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const router = createMemoryRouter(
-    [
-      { path: '/settings/data', element: <ImportsDataPage /> },
-      { path: '/settings/simplefin', element: <div>SIMPLEFIN PAGE</div> },
-    ],
+    [{ path: '/settings/data', element: <ImportsDataPage /> }],
     { initialEntries: ['/settings/data'] },
   )
   render(
@@ -32,7 +29,6 @@ function renderPage(overrides: Parameters<typeof coreHandlers>[0] = {}) {
 }
 
 beforeEach(() => {
-  localStorage.clear()
   window.econumoConfig = { IMPORT_SIMPLEFIN: true }
   window.matchMedia = vi.fn().mockImplementation((q: string) => ({
     matches: false, media: q, addEventListener: vi.fn(), removeEventListener: vi.fn(),
@@ -48,27 +44,16 @@ it('renders the CSV rows and opens the import dialog', async () => {
   expect(await screen.findByText('A CSV or Excel (.xlsx) file, up to 10 MB')).toBeInTheDocument()
 })
 
-it('holds no Apple Wallet section, import history or import rules — they have their own pages', async () => {
-  renderPage()
+it('holds only Import file and Export CSV, even with connected pull sources', async () => {
+  renderPage({ importSources: [simplefinSource, monobankSource], importBridges: [{ provider: 'bridge:monobank', name: 'Monobank' }] })
   await screen.findByText('Import & export')
+  const rows = screen.getAllByRole('button').filter((b) => b.closest('.max-w-xl'))
+  expect(rows.map((b) => b.textContent)).toEqual(['Import file', 'Export CSV'])
+  expect(screen.queryByText(/^Sync /)).toBeNull()
   expect(screen.queryByText('Apple Wallet')).not.toBeInTheDocument()
   expect(screen.queryByText('Import rules')).not.toBeInTheDocument()
   expect(screen.queryByText('Import history')).not.toBeInTheDocument()
 })
-
-it('Sync all is hidden without a pull source and routes to SimpleFIN settings while the device is locked', async () => {
-  renderPage()
-  expect(await screen.findByText('Import & export')).toBeInTheDocument()
-  expect(screen.queryByText('Sync SimpleFIN')).toBeNull()
-})
-
-it('Sync all navigates to SimpleFIN settings when the device key is locked', async () => {
-  const user = userEvent.setup()
-  renderPage({ importSources: [simplefinSource], importCredentialKey: wrappedKey })
-  await user.click(await screen.findByText('Sync SimpleFIN'))
-  expect(await screen.findByText('SIMPLEFIN PAGE')).toBeInTheDocument()
-})
-
 
 it('offline: Import and Export CSV are disabled (both need the server)', async () => {
   renderPage()
@@ -77,11 +62,4 @@ it('offline: Import and Export CSV are disabled (both need the server)', async (
   onTestFinished(() => act(() => onlineManager.setOnline(true)))
   expect(screen.getByRole('button', { name: 'Import file' })).toBeDisabled()
   expect(screen.getByRole('button', { name: 'Export CSV' })).toBeDisabled()
-})
-
-it('offers no SimpleFIN sync when the server turned SimpleFIN off, even with a cached source', async () => {
-  window.econumoConfig = { IMPORT_SIMPLEFIN: false }
-  renderPage({ importSources: [simplefinSource] })
-  expect(await screen.findByText('Import file')).toBeInTheDocument()
-  expect(screen.queryByText('Sync SimpleFIN')).toBeNull()
 })

@@ -11,7 +11,11 @@ import { BudgetPage } from './BudgetPage'
 import { useBudgetPeriodStore } from './budgetStore'
 import { toast } from 'sonner'
 import { balanceRow, everydayBalanceRow, makePlanExchange, planGroupSums, planTotals, savingsAsPlanElement, savingsBalanceRow } from './planMath'
-import { moneyFormat } from '@/lib/money'
+import { moneyFormatter } from '@/lib/money'
+import { EN_US_RECIPE } from '@/lib/numberFormat/recipe'
+
+// what the grid shows under the browser's number format in the tests (en-US)
+const enMoney = moneyFormatter({ recipe: EN_US_RECIPE, lang: 'en' })
 
 vi.mock('@/lib/metrics', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/metrics')>()
@@ -173,7 +177,7 @@ it('the Savings line sums every row listed under it, a deleted account\'s actual
   const liveOnly = planGroupSums(rows.filter((r) => r.isArchived === 0), plan.months, (m) => plan.months.indexOf(m), ex)
   // window May/Jun/Jul: Closed deposit (deleted) saved 10 EUR in May
   expect(sums[0].actual).not.toBe(liveOnly[0].actual)
-  const fmt = (v: string) => moneyFormat(v, fixtureUsd, { showCurrency: false, useNativePrecision: false })
+  const fmt = (v: string) => enMoney.exact(v, fixtureUsd, { label: false, extraDigits: true })
   expect(within(line).getByTestId('plan-sum-0')).toHaveTextContent(fmt(sums[0].actual))
 })
 
@@ -338,7 +342,7 @@ it('totals gain a Savings line after Expenses and a Total savings line; the stic
   const combined = balanceRow(plan, totals, ex)
   const savings = savingsBalanceRow(plan, totals, ex)
   const everyday = everydayBalanceRow(combined, savings)
-  const fmt = (v: string) => moneyFormat(v, fixtureUsd, { showCurrency: false, useNativePrecision: false })
+  const fmt = (v: string) => enMoney.exact(v, fixtureUsd, { label: false, extraDigits: true })
 
   // the Budget view's order: Transfers before Savings
   expect(totalLines()).toEqual(['income', 'expenses', 'transfers', 'savings', 'savings-balance'])
@@ -407,7 +411,7 @@ it('without savings rows: no Savings section, totals line or balance row, and Ba
   const combined = balanceRow(plan, planTotals(plan, ex), ex)
   for (let col = 0; col < 3; col++) {
     expect(screen.getByTestId(`plan-balance-${col}`)).toHaveTextContent(
-      moneyFormat(combined[col + 1], fixtureUsd, { showCurrency: false, useNativePrecision: false }),
+      enMoney.exact(combined[col + 1], fixtureUsd, { label: false, extraDigits: true }),
     )
   }
 })
@@ -433,7 +437,7 @@ it('a deleted savings account with only an opening balance splits the balance wi
   const combined = balanceRow(plan, totals, ex)
   const savings = savingsBalanceRow(plan, totals, ex)
   const everyday = everydayBalanceRow(combined, savings)
-  const fmt = (v: string) => moneyFormat(v, fixtureUsd, { showCurrency: false, useNativePrecision: false })
+  const fmt = (v: string) => enMoney.exact(v, fixtureUsd, { label: false, extraDigits: true })
 
   expect(within(screen.getByTestId('plan-balance-row')).getByText('Balance')).toBeInTheDocument()
   expect(within(screen.getByTestId('plan-totals')).getByText('Total savings')).toBeInTheDocument()

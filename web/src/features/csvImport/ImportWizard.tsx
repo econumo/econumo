@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ComponentType } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
+import { useNumberRecipe } from '@/features/numberFormat/useNumberFormat'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { createFolder, getAccountList, getFolderList } from '@/api/account'
@@ -105,6 +106,7 @@ const amountColumnsChanged = (a: WizardAnswers['amount'], b: WizardAnswers['amou
 
 export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportWizardProps) {
   const { t, i18n } = useTranslation()
+  const recipe = useNumberRecipe()
   const queryClient = useQueryClient()
   const online = useOnline()
   const userQuery = useUserData()
@@ -539,11 +541,12 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
                 ai: classify.overlay?.ai,
                 account: (accountId) => {
                   const found = allAccounts.find((a) => a.id === accountId)
-                  return found ? { name: found.name, code: found.currency.code } : null
+                  return found ? { name: found.name, code: found.currency.code, fractionDigits: found.currency.fractionDigits } : null
                 },
-                currencyCode: (currencyId) => currencies.find((c) => c.id === currencyId)?.code ?? null,
+                currency: (currencyId) => currencies.find((c) => c.id === currencyId) ?? null,
                 t,
                 language: i18n.language,
+                recipe,
               }),
           pending,
           answered: id !== 'preview' && visited.has(id) && !missingAnswer(id, state.answers),

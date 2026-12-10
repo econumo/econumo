@@ -4,7 +4,8 @@ import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react
 import { createMemoryRouter, RouterProvider, useLocation } from 'react-router'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
-import { coreHandlers } from '@/test/fixtures'
+import { coreHandlers, fixtureDeRecipe } from '@/test/fixtures'
+import { recipeJson } from '@/lib/numberFormat/recipe'
 import { queryKeys } from '@/app/queryKeys'
 import { useUiStore } from '@/app/uiStore'
 import { formatDate, formatDateTime } from '@/lib/datetime'
@@ -83,10 +84,45 @@ it('section renders before Due with needed in red', async () => {
   expect(row).toHaveTextContent('Cash')
   expect(row).toHaveTextContent('Tomorrow')
   // the account's own currency, never converted
-  await waitFor(() => expect(row).toHaveTextContent('120.00 €'))
-  const needed = within(row).getByText('Add 40.00 € to cover it')
+  await waitFor(() => expect(row).toHaveTextContent('€120.00'))
+  const needed = within(row).getByText('Add €40.00 to cover it')
   expect(needed.className).toContain('text-destructive')
   expect(screen.queryByRole('button', { name: 'Post' })).toBeNull()
+})
+
+describe('amounts', () => {
+  const listWith = (items: unknown[], numberFormat: string | null) =>
+    http.get('*/api/v1/notification/get-notification-list', () => HttpResponse.json({ success: true, message: '', data: { items, numberFormat } }))
+
+  it('formats with the list number format, the item label and exactly the wire decimals', async () => {
+    server.use(listWith([warning({ currencySymbol: 'Fr.', currencyCode: 'CHF', amount: '120.125', needed: '40.5' })], recipeJson(fixtureDeRecipe)), ...coreHandlers())
+    renderInbox()
+    const row = await screen.findByTestId('low-balance-n1')
+    expect(row.textContent).toContain('120,125\u00a0Fr.')
+    expect(row.textContent).toContain('Add 40,5\u00a0Fr. to cover it')
+  })
+
+  it('without a list format, uses the profile format', async () => {
+    server.use(listWith([warning({ currencySymbol: '€', currencyCode: 'EUR' })], null), ...coreHandlers())
+    renderInbox()
+    const row = await screen.findByTestId('low-balance-n1')
+    expect(row.textContent).toContain('€120.00')
+  })
+
+  it('labels with the code when the symbol is blank', async () => {
+    server.use(listWith([warning({ currencySymbol: '', currencyCode: 'EUR' })], null), ...coreHandlers())
+    renderInbox()
+    const row = await screen.findByTestId('low-balance-n1')
+    expect(row.textContent).toContain('EUR\u00a0120.00')
+  })
+
+  it('an item from an older server takes its label from the cached currency, keeping the wire decimals', async () => {
+    server.use(listWith([warning({ amount: '120.5' })], null), ...coreHandlers())
+    renderInbox()
+    const row = await screen.findByTestId('low-balance-n1')
+    await waitFor(() => expect(row.textContent).toContain('€120.5'))
+    expect(row.textContent).not.toContain('€120.50')
+  })
 })
 
 it('names today, a later date, a blank payment and a visible transfer recipient', async () => {
@@ -270,7 +306,7 @@ describe('push prompt', () => {
 
   const renderSection = (items: ReturnType<typeof warning>[]) => render(
     <QueryClientProvider client={new QueryClient()}>
-      <RouterProvider router={createMemoryRouter([{ path: '/', element: <LowBalanceSection items={items as never} /> }])} />
+      <RouterProvider router={createMemoryRouter([{ path: '/', element: <LowBalanceSection list={{ items: items as never, numberFormat: null }} /> }])} />
     </QueryClientProvider>,
   )
 

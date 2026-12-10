@@ -31,6 +31,7 @@ export const METRICS = {
   USER_ANALYTICS_SETTINGS_OPEN: 'appUserAnalyticsSettingsOpen',
   USER_UPDATE_AI: 'appUserUpdateAi',
   USER_UPDATE_INACTIVITY_PERIOD: 'appUserUpdateInactivityPeriod',
+  NUMBER_FORMAT_CHANGE: 'appNumberFormatChange',
   USER_AI_SUGGESTIONS_UPDATE: 'appUserAiSuggestionsUpdate',
   USER_AI_SETTINGS_OPEN: 'appUserAiSettingsOpen',
   USER_AI_INFO_OPEN: 'appUserAiInfoOpen',
@@ -96,6 +97,7 @@ export const METRICS = {
   // one key for every way of moving through the account page's timeline,
   // discriminated by the `method` property
   ACCOUNT_HISTORY_JUMP: 'appAccountHistoryJump',
+  ACCOUNT_PENDING_SHOW: 'appAccountPendingShow',
   ACCOUNT_FOLDER_EXPAND: 'appAccountFolderExpand',
   ACCOUNT_FOLDER_COLLAPSE: 'appAccountFolderCollapse',
   ACCOUNT_FOLDER_CREATE: 'appAccountFolderCreate',
@@ -239,6 +241,7 @@ export const METRICS = {
   IMPORT_SETUP_GUIDE_OPEN: 'appImportSetupGuideOpen',
   IMPORT_SETUP_SHORTCUTS_OPEN: 'appImportSetupShortcutsOpen',
   IMPORT_SYNC: 'appImportSync',
+  IMPORT_PENDING_TOGGLE: 'appImportPendingToggle',
   IMPORT_RULE_CREATE: 'appImportRuleCreate',
   IMPORT_RULE_APPLY: 'appImportRuleApply',
   IMPORT_RULE_AI_MATCH_USED: 'appImportRuleAiMatchUsed',
@@ -263,7 +266,6 @@ export const METRICS = {
   REPORTS_SPENDING_VIEW: 'appReportsSpendingView',
   REPORTS_SPENDING_EXPAND: 'appReportsSpendingExpand',
   REPORTS_SPENDING_MODE: 'appReportsSpendingMode',
-  REPORTS_CHANGE_SCOPE: 'appReportsChangeScope',
   REPORTS_CHANGE_PERIOD: 'appReportsChangePeriod',
   REPORTS_CHANGE_STEP: 'appReportsChangeStep',
   REPORTS_CHANGE_SIDE: 'appReportsChangeSide',
@@ -291,10 +293,19 @@ export type Metric = (typeof METRICS)[keyof typeof METRICS]
 
 const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi
 
-// Route with UUID segments templated to ":id": no instance data may ride
-// along on an analytics event.
+// A bridge's route segment is the id of a name the operator chose.
+const BRIDGE_ROUTE_RE = /^\/settings\/bridges\/[^/]+/
+
+// Route with UUID segments templated to ":id" and a bridge's segment to
+// ":bridge": no instance data may ride along on an analytics event.
 export function scrubbedPage(pathname: string): string {
-  return pathname.substring(1).replace(UUID_RE, ':id')
+  return pathname.replace(BRIDGE_ROUTE_RE, '/settings/bridges/:bridge').substring(1).replace(UUID_RE, ':id')
+}
+
+// The SDK dedupes page views on this argument, so it stays the raw path (two
+// accounts are two views) except where the path itself names a bridge.
+export function pageViewPath(pathname: string): string {
+  return BRIDGE_ROUTE_RE.test(pathname) ? `/${scrubbedPage(pathname)}` : pathname
 }
 
 // Collector names: the app-prefixed camelCase becomes snake_case,
@@ -417,7 +428,7 @@ export function trackEvent(metric: Metric, eventData: Record<string, unknown> = 
     // A real view, not a product event, so it lands in the views dashboards.
     // No $referrer: a self-hosted instance's own domain would be stored as a
     // referral source, since it never matches the synthetic $host.
-    capturePageView(pathname, { $path, $referrer: null })
+    capturePageView(pageViewPath(pathname), { $path, $referrer: null })
     return
   }
   capture(analyticsEventName(metric), { ...eventData, $path })

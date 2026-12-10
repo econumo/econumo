@@ -12,7 +12,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { EntityIcon } from '@/components/EntityIcon'
 import { UserAvatar } from '@/components/UserAvatar'
-import { moneyFormat } from '@/lib/money'
+import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
 import { useIsCompact } from '@/hooks/useIsCompact'
 import { useOnline } from '@/hooks/useOnline'
 import { usePendingOps } from '@/features/pendingWrites/hooks'
@@ -22,6 +22,7 @@ import { queryKeys } from '@/app/queryKeys'
 import { useAccounts } from './queries'
 import { accountCredit, headerCreditText, kindLabel } from './accountCredit'
 import { TransactionHistory } from './TransactionHistory'
+import { HeaderBalance } from './HeaderBalance'
 import { HistoryDragProvider, SortableHistoryEntry } from './HistoryDrag'
 import { entryKey } from './historyDrop'
 import type { HistoryDrop } from './historyDrop'
@@ -37,6 +38,9 @@ import { TransactionRow } from '@/features/transactions/TransactionRow'
 import { ViewTransactionDialog } from '@/features/transactions/ViewTransactionDialog'
 import { canTouchTransaction } from '@/features/transactions/canTouchTransaction'
 import { canWriteToAccount } from '@/features/connections/shared'
+import { usePendingBankTransactions } from '@/features/imports/queries'
+import { PendingBankCard } from './PendingBankCard'
+import { pendingForAccount, pendingHint } from './pendingBank'
 
 export interface AccountPageState {
   /** a day (Y-m-d) the page first scrolls to instead of today */
@@ -45,6 +49,7 @@ export interface AccountPageState {
 
 export function AccountPage() {
   const { t, i18n } = useTranslation()
+  const money = useMoneyFormat()
   const navigate = useNavigate()
   const isCompact = useIsCompact()
   const online = useOnline()
@@ -54,6 +59,7 @@ export function AccountPage() {
   const queryClient = useQueryClient()
   const { data: accounts } = useAccounts()
   const { data: user } = useUserData()
+  const { data: pendingItems } = usePendingBankTransactions()
   const deleteTransaction = useDeleteTransaction()
   const moveTransaction = useMoveTransaction()
   const skipRecurring = useSkipRecurring()
@@ -184,9 +190,21 @@ export function AccountPage() {
   }
 
   const credit = accountCredit(account)
-  const creditText = credit ? headerCreditText(credit, account, t) : null
+  const creditText = credit ? headerCreditText(money, credit, account, t) : null
   const kindText = kindLabel(account, t)
-  const kindLine = kindText ? <p className="text-xs text-muted-foreground">{kindText}</p> : null
+  // one muted line under the balance, only next to a limit: the type alone repeats what the balance shows
+  const detail = creditText ? [kindText, creditText].filter(Boolean).join(' · ') : ''
+
+  const pendingRows = pendingForAccount(pendingItems, account.id)
+  const hint = pendingHint(pendingRows, account.currency.code)
+  const hintText =
+    hint === null
+      ? null
+      : hint.kind === 'sum'
+        ? t('accounts.pending.balance_sum', {
+            amount: money.signed(hint.amount, (a) => money.exact(a, account.currency, { extraDigits: true })),
+          })
+        : t('accounts.pending.balance_count', { count: hint.count })
 
   const sharedAvatars =
     account.sharedAccess.length > 0 ? (
@@ -213,17 +231,23 @@ export function AccountPage() {
               </Button>
               <EntityIcon name={account.icon} className="text-2xl text-muted-foreground" />
               <div className="min-w-0 flex-1">
-                <h1 className="truncate text-lg uppercase" title={account.name}>
-                  {account.name}
-                </h1>
-                {kindLine}
-                <span className="flex items-center gap-2">
-                  <p className="text-sm text-muted-foreground" data-testid="account-balance">
-                    {moneyFormat(account.balance, account.currency, { useNativePrecision: false })}
-                  </p>
+                <div className="flex min-w-0 items-center gap-2">
+                  <h1 className="truncate text-base uppercase leading-5" title={account.name}>
+                    {account.name}
+                  </h1>
                   {sharedAvatars}
-                </span>
-                {creditText ? <p className="text-xs text-muted-foreground/70 tabular-nums">{creditText}</p> : null}
+                </div>
+                <HeaderBalance compact text={money.exact(account.balance, account.currency, { extraDigits: true })} />
+                {detail ? (
+                  <p className="text-xs text-muted-foreground tabular-nums" data-testid="account-detail">
+                    {detail}
+                  </p>
+                ) : null}
+                {hintText ? (
+                  <p className="text-xs text-muted-foreground tabular-nums" data-testid="account-pending-hint">
+                    {hintText}
+                  </p>
+                ) : null}
               </div>
               {canUpdateSettings ? (
                 <Button
@@ -254,7 +278,7 @@ export function AccountPage() {
           {/* Vue workspace header: uppercase name + icon, bold balance, hairline */}
           <header className="flex flex-col gap-1">
             <div className="flex items-center gap-3">
-              <h1 className="truncate text-[22px] uppercase tracking-wide" title={account.name}>
+              <h1 className="truncate text-lg uppercase tracking-wide" title={account.name}>
                 {account.name}
               </h1>
               <span className="grid size-8 place-items-center rounded-lg bg-econumo-card">
@@ -262,13 +286,14 @@ export function AccountPage() {
               </span>
               {sharedAvatars}
             </div>
-            {kindLine}
             <div className="flex items-end justify-between gap-3">
-              <div className="flex flex-wrap items-baseline gap-x-1.5">
-                <p className="text-[15px] font-medium" data-testid="account-balance">
-                  {moneyFormat(account.balance, account.currency, { useNativePrecision: false })}
-                </p>
-                {creditText ? <span className="text-[13px] text-muted-foreground/70 tabular-nums">· {creditText}</span> : null}
+              <div className="flex min-w-0 flex-1 flex-col">
+                <HeaderBalance compact={false} text={money.exact(account.balance, account.currency, { extraDigits: true })} />
+                {detail ? (
+                  <p className="text-[13px] text-muted-foreground tabular-nums" data-testid="account-detail">
+                    {detail}
+                  </p>
+                ) : null}
               </div>
               {canUpdateSettings ? (
                 // the budget page's Configure button, minus the dropdown
@@ -286,6 +311,11 @@ export function AccountPage() {
                 </Button>
               ) : null}
             </div>
+            {hintText ? (
+              <p className="text-[13px] text-muted-foreground tabular-nums" data-testid="account-pending-hint">
+                {hintText}
+              </p>
+            ) : null}
             <div ref={setHistoryNavigationTarget} className="relative h-3 border-b" />
           </header>
           <div className="flex items-center justify-between gap-3">
@@ -313,11 +343,13 @@ export function AccountPage() {
         </>
       )}
 
+      <PendingBankCard account={account} rows={pendingRows} />
+
       <HistoryDragProvider
         accountId={account.id}
         entries={entries}
         onDrop={dropTransaction}
-        renderOverlay={(tx) => <TransactionRow transaction={tx} pageAccount={account} />}
+        renderOverlay={(tx) => <TransactionRow transaction={tx} pageAccount={account} omitCurrency />}
       >
       <TransactionHistory
         key={`${account.id}:${search}`}
@@ -390,6 +422,7 @@ export function AccountPage() {
                 <TransactionRow
                   transaction={entry.transaction}
                   pageAccount={account}
+                  omitCurrency
                   titleNote={scheduleNote(entry.transaction)}
                   /* the dimming says "not real yet" at a glance; this says why.
                      Red when due — those rows sit interleaved among past days

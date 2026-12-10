@@ -1,7 +1,7 @@
 import type { Query, QueryClient } from '@tanstack/react-query'
+import { fetchUser, writeUser } from '@/features/user/userCache'
 import { mintIdempotencyKey } from '@/api/client'
 import { finishOnboardingImport } from '@/api/onboarding'
-import { getUserData } from '@/api/user'
 import { getSessionUserId } from '@/lib/storage'
 import type { CurrentUserDto } from '@/api/dto/user'
 import { queryKeys } from '@/app/queryKeys'
@@ -51,7 +51,7 @@ export async function sendStep<T>(queryClient: QueryClient, userId: string, step
     if (classify(err) !== 'replay') throw err
     // a refetch of the user started before the replay may predate the commit
     await queryClient.cancelQueries({ queryKey: queryKeys.user })
-    const user = await queryClient.fetchQuery({ queryKey: queryKeys.user, queryFn: getUserData, staleTime: 0 })
+    const user = await queryClient.fetchQuery({ queryKey: queryKeys.user, queryFn: () => fetchUser(queryClient), staleTime: 0 })
     if (user.id !== userId) throw err
     const progress = onboardingProgress(user)
     if (progress !== null && storedStepState(progress, step) !== 'done') throw err
@@ -118,7 +118,7 @@ async function run(queryClient: QueryClient): Promise<boolean> {
     throw err
   }
   await queryClient.cancelQueries({ queryKey: queryKeys.user })
-  queryClient.setQueryData(queryKeys.user, result.user)
+  writeUser(queryClient, result.user, 'mutation')
   const done = loadDraft(user.id) ?? emptyDraft()
   done.budgetId = result.budgetId || done.budgetId
   delete done.keys.import

@@ -14,7 +14,7 @@ import { CoinLoader } from '@/components/CoinLoader'
 import { OfflineUnavailable } from '@/components/OfflineUnavailable'
 import { useUnavailableOffline } from '@/lib/offlineQuery'
 import { cmp, isZero } from '@/lib/decimal'
-import { moneyFormat, normalizeNumber } from '@/lib/money'
+import { editable } from '@/lib/money'
 import type {
   BudgetDto,
   BudgetFolderSide,
@@ -60,7 +60,9 @@ import { ElementSheet } from './ElementSheet'
 import { planCellFigures } from './phoneMonth'
 import { isEnvelopeType } from './elementEdit'
 import { segmentTagGroups } from './tagGroups'
-import { limitAmountFromInput } from './limitAmount'
+import { limitAmountFromInput, pastedLimit } from './limitAmount'
+import { AMOUNT_MIME, currencyLabels } from '@/lib/numberFormat/parseAmountInput'
+import { useNumberRecipe } from '@/features/numberFormat/useNumberFormat'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { SetLimitDialog } from './SetLimitDialog'
 import { useBudgetLineMenus } from './useBudgetLineMenus'
@@ -398,6 +400,7 @@ function buildFlatRows(
 
 export function PlanSheet({ budget, currencies, userId, editMode, onOpenSettings, viewSwitch }: PlanSheetProps) {
   const { t, i18n } = useTranslation()
+  const recipe = useNumberRecipe()
   const isCompact = useIsCompact()
   const openDebtDetails = useUiStore((s) => s.openDebtDetails)
   const [planLimitTarget, setPlanLimitTarget] = useState<PlanLimitTarget | null>(null)
@@ -855,7 +858,7 @@ export function PlanSheet({ budget, currencies, userId, editMode, onOpenSettings
         return
       }
       const planned = entry.el.cells[idx]?.planned ?? ''
-      const initial = opts.replace ? (opts.text ?? '') : unsetPlan(planned) ? '' : normalizeNumber(planned)
+      const initial = opts.replace ? (opts.text ?? '') : unsetPlan(planned) ? '' : editable(planned)
       setSelection({ rowKey: rk, col })
       setPicked([])
       // a second double-click inside an open editor must not reset what was typed
@@ -1125,11 +1128,9 @@ export function PlanSheet({ budget, currencies, userId, editMode, onOpenSettings
   const savingsLive = savingsRows.filter(isDraggableRow)
   const savingsDeleted = savingsRows.filter((r) => !isDraggableRow(r))
 
-  // section and folder sums: rounded to the currency (a float SUM can carry noise past it)
-  const fmtBudget = (v: string) => moneyFormat(v, planCurrency, { showCurrency: false, useNativePrecision: false, maxPrecision: planCurrency?.fractionDigits ?? 2 })
   const sumCells = (sums: GroupSums | undefined, balance = false): ReactNode[] =>
     visibleMonths.map((m, i) => (
-      <SumCell key={m} index={i} sum={sums && monthIndex(m) >= 0 ? sums[i] : null} month={m} ctx={ctx} fmt={fmtBudget} balance={balance} emptyDash={!balance && monthIndex(m) >= 0} />
+      <SumCell key={m} index={i} sum={sums && monthIndex(m) >= 0 ? sums[i] : null} month={m} ctx={ctx} currency={planCurrency} balance={balance} emptyDash={!balance && monthIndex(m) >= 0} />
     ))
 
   const folderMenu = (f: PlanFolderSection, side: BudgetFolderSide) =>
@@ -1502,7 +1503,9 @@ export function PlanSheet({ budget, currencies, userId, editMode, onOpenSettings
     if (text === null) {
       return
     }
-    e.clipboardData.setData('text/plain', text)
+    const value = text === '' ? '' : editable(text)
+    e.clipboardData.setData('text/plain', value)
+    e.clipboardData.setData(AMOUNT_MIME, value)
     e.preventDefault()
   }
 
@@ -1522,12 +1525,12 @@ export function PlanSheet({ budget, currencies, userId, editMode, onOpenSettings
       toast.error(t('budgets.page.plan.paste.not_editable'), { id: 'plan-paste-blocked' })
       return
     }
-    const parsed = limitAmountFromInput(e.clipboardData.getData('text/plain'))
-    if (!parsed.ok) {
+    const amount = pastedLimit(e.clipboardData, recipe, currencyLabels(currencies.find((c) => c.id === cell.entry.el.currencyId)))
+    if (amount === undefined) {
       toast.error(t('budgets.page.plan.paste.invalid'), { id: 'plan-paste-blocked' })
       return
     }
-    commit(cell.entry.el.id, cell.month, cell.idx, parsed.amount)
+    commit(cell.entry.el.id, cell.month, cell.idx, amount)
     trackEvent(METRICS.BUDGET_PLAN_PASTE_CELL)
   }
 
@@ -2158,6 +2161,7 @@ export function PlanSheet({ budget, currencies, userId, editMode, onOpenSettings
           }
         }}
         plan={planLimitTarget ? isPlannedType(planLimitTarget.el.type) : false}
+        labels={planLimitTarget ? currencyLabels(currencies.find((c) => c.id === planLimitTarget.el.currencyId)) : undefined}
         note={dialogDebt && planLimitTarget ? <DebtExtraNote row={dialogDebt} currency={currencies.find((c) => c.id === planLimitTarget.el.currencyId)} /> : null}
         upcoming={
           planLimitTarget &&

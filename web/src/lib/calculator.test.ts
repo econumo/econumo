@@ -58,3 +58,9 @@ describe('evaluateFormula', () => {
     expect(evaluateFormula('5+=')).toBe('5+')
   })
 })
+
+describe('a plain decimal literal is kept verbatim', () => {
+  it.each(['-1000000000.00000001', '-0.00000001', '12.50'])('%s', (literal) => {
+    expect(evaluateFormula(literal + '=')).toBe(literal)
+  })
+})

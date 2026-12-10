@@ -2,13 +2,13 @@ import { ChevronDown } from 'lucide-react'
 import { Change } from './SpendingChange'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Bar, Rectangle, CartesianGrid, ComposedChart, Line, XAxis, YAxis } from 'recharts'
+import { Bar, Rectangle, CartesianGrid, ComposedChart, XAxis, YAxis } from 'recharts'
 import type { SpendingRowDto, SpendingSideDto, SpendingDto } from '@/api/dto/report'
 import { ChartContainer, ChartTooltip } from '@/components/ui/chart'
 import { CHART_OTHER } from '@/components/ui/chartPalette'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { EntityIcon } from '@/components/EntityIcon'
-import { compactNumber, percent } from './reportFormat'
+import type { ReportMoney } from './reportFormat'
 import { OTHER_ID } from './reportColors'
 import { rowKey, rowDisplayName } from './reportRows'
 import type { Found } from './reportRows'
@@ -36,21 +36,21 @@ export function SpendingLabel({ row, name }: { row: SpendingRowDto; name: string
   </span>
 }
 
-export function Breakdown({ side, colors, amount: whole, compact, nameOf, comparable, direction, onSelect }: {
+export function Breakdown({ side, colors, money, nameOf, comparable, direction, onSelect }: {
   side: SpendingSideDto
   colors: Record<string, string>
   nameOf: (row: SpendingRowDto) => string
   comparable: boolean
   /** whole units, then the short form when a row's amount does not fit its column */
-  amount: (value: string) => string
-  compact: (value: string) => string
+  money: ReportMoney
   direction: ReportParams['side']
   onSelect: (key: string) => void
 }) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const [expanded, setExpanded] = useState(false)
   const tail = side.rows.slice(5)
-  const [level, fitRef] = useFitLevel(2, 0, `${whole('1')}|${side.summary.total}|${side.rows.length}|${expanded}`, undefined, fitOverflows)
+  const { whole, compact } = money
+  const [level, fitRef] = useFitLevel(2, 0, `${money.key}|${side.summary.total}|${side.rows.length}|${expanded}`, undefined, fitOverflows)
   const amount = level === 1 ? compact : whole
   const line = (row: SpendingRowDto, other = false) => {
     const key = rowKey(row)
@@ -74,7 +74,7 @@ export function Breakdown({ side, colors, amount: whole, compact, nameOf, compar
         </span>
         <span data-fit className="grid w-32 shrink-0 justify-items-end gap-1 text-right tabular-nums sm:w-36">
           <span className="flex items-baseline gap-2 text-sm whitespace-nowrap" title={level === 1 ? whole(row.total) : undefined}>{amount(row.total)}
-            <span className="text-xs text-muted-foreground">{percent(row.share, i18n.language)}</span>
+            <span className="text-xs text-muted-foreground">{money.format.percent(row.share, 'change')}</span>
           </span>
           {comparable && <span className="text-xs"><Change row={row} side={direction} money={amount} /></span>}
         </span>
@@ -95,7 +95,7 @@ interface ChartSeries {
   row: SpendingRowDto
 }
 
-export function SpendingTrend({ data, side, found, colors, params, money, nameOf, onSelect, onDrillBucket }: {
+export function SpendingTrend({ data, side, found, colors, params, money, axis, nameOf, onSelect, onDrillBucket }: {
   nameOf: (row: SpendingRowDto) => string
   data: SpendingDto
   side: SpendingSideDto
@@ -103,10 +103,11 @@ export function SpendingTrend({ data, side, found, colors, params, money, nameOf
   colors: Record<string, string>
   params: ReportParams
   money: (value: string) => string
+  axis: (value: number) => string
   onSelect: (key: string) => void
   onDrillBucket: (index: number, earlier: boolean) => void
 }) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const labels = usePeriodLabels()
   const compare = params.mode === 'compare'
   const current = found?.row ?? side.summary
@@ -127,22 +128,26 @@ export function SpendingTrend({ data, side, found, colors, params, money, nameOf
     series = side.rows.slice(0, 5).map((row) => makeSeries(row))
     if (side.rows.length > 5) series.push({ id: OTHER_ID, name: t('reports.spending.other'), color: CHART_OTHER, row: side.other })
   }
-  const planned = !params.labelIds?.length && !compare && params.budgetId && found && !found.parent && params.step === 'month' && current.buckets.some((b) => b.planned !== null)
   // Older servers and caches have day-scaled estimates without a completed-month count.
   const projected = !compare && params.step !== 'month' && (data.estimateMonths ?? 0) > 0 && current.buckets.find((b) => b.projected != null)
   const unfinished = !!data.through || current.buckets.at(-1)?.projected != null
   const partial = (last: string) => unfinished && last === data.to
-  const points = current.buckets.map((b, i) => ({
-    label: (compare ? labels.monthShort(Number(b.first.slice(5, 7))) : labels.bucket(b.first, params.step))
-      + (partial(b.last) ? '*' : ''),
-    title: [compare && found && nameOf(found.row), labels.range([b.first, b.last]), partial(b.last) && t('reports.spending.to_date')].filter(Boolean).join(' · '),
-    partial: partial(b.last),
-    projected: projected === b ? Number(b.projected) : null,
-    planned: b.planned === null ? null : Number(b.planned),
-    actual: b.total,
-    ...Object.fromEntries(series.map((s, j) => [`v${j}`, Number(s.id === 'earlier' ? b.previous : s.row.buckets[i].total)])),
-  }))
-  const chartSeries = series.map((s, j) => ({ ...s, id: `v${j}` }))
+  // the bars and the line are drawn from numbers; the tooltip formats the amounts as sent
+  const points = current.buckets.map((b, i) => {
+    const amounts = series.map((s) => (s.id === 'earlier' ? b.previous : s.row.buckets[i].total))
+    return {
+      label: (compare ? labels.monthShort(Number(b.first.slice(5, 7))) : labels.bucket(b.first, params.step))
+        + (partial(b.last) ? '*' : ''),
+      title: [compare && found && nameOf(found.row), labels.range([b.first, b.last]), partial(b.last) && t('reports.spending.to_date')].filter(Boolean).join(' · '),
+      partial: partial(b.last),
+      projected: projected === b ? Number(b.projected) : null,
+      projectedAmount: projected === b ? b.projected : null,
+      actual: b.total,
+      ...Object.fromEntries(amounts.map((a, j) => [`v${j}`, Number(a)])),
+      ...Object.fromEntries(amounts.map((a, j) => [`a${j}`, a])),
+    }
+  })
+  const chartSeries = series.map((s, j) => ({ ...s, id: `a${j}` }))
   const chooseBar = (id: string, index: number) => {
     if (!found) {
       if (!compare && id !== OTHER_ID) onSelect(id)
@@ -155,12 +160,11 @@ export function SpendingTrend({ data, side, found, colors, params, money, nameOf
       <ComposedChart data={points} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} stackOffset="sign" barCategoryGap={compare ? '14%' : '22%'} barGap={2}>
         <CartesianGrid {...GRID} />
         <XAxis dataKey="label" tick={AXIS_TICK} tickLine={false} axisLine={false} minTickGap={15} interval="preserveStartEnd" />
-        <YAxis width={41} tick={AXIS_TICK} tickLine={false} axisLine={false} tickCount={4} tickFormatter={compactNumber(i18n.language)} />
+        <YAxis width={41} tick={AXIS_TICK} tickLine={false} axisLine={false} tickCount={4} tickFormatter={axis} />
         <ChartTooltip cursor={{ fill: 'var(--accent)', opacity: 0.4 }} content={(props) => (
           <TooltipBox {...(props as { active?: boolean; payload?: readonly TooltipEntry[] })} series={chartSeries} money={money} extra={(d) => [
             ...(!compare && series.length > 1 ? [{ label: t('reports.spending.total'), value: money(String(d.actual)) }] : []),
-            ...(projected && d.projected != null ? [{ label: t('reports.spending.projected'), value: money(String(d.projected)) }] : []),
-            ...(planned && d.planned != null ? [{ label: t('reports.spending.planned'), value: money(String(d.planned)) }] : []),
+            ...(projected && d.projected != null ? [{ label: t('reports.spending.projected'), value: money(String(d.projectedAmount)) }] : []),
           ]} />
         )} />
         {projected && <XAxis xAxisId="outline" dataKey="label" hide />}
@@ -172,7 +176,6 @@ export function SpendingTrend({ data, side, found, colors, params, money, nameOf
               fillOpacity={mark ? 0.4 : 1} stroke={mark ? s.color : 'none'} strokeDasharray={mark ? '3 2' : undefined} />
           }} className={found || !compare && s.id !== OTHER_ID ? 'cursor-pointer' : ''}
           onClick={(_, i) => chooseBar(s.id, i)} isAnimationActive={false} />)}
-        {planned && <Line dataKey="planned" stroke="var(--foreground)" strokeWidth={2} strokeDasharray="5 4" dot={{ r: 1.5, fill: 'var(--foreground)', strokeWidth: 0 }} connectNulls={false} isAnimationActive={false} />}
       </ComposedChart>
     </ChartContainer>
     <ul aria-label={t('reports.spending.legend')} className="flex flex-wrap gap-1.5 text-xs">
@@ -182,7 +185,6 @@ export function SpendingTrend({ data, side, found, colors, params, money, nameOf
         return <li key={s.id}>{compare || s.id === OTHER_ID ? <span className={style}>{chip}</span>
           : <button type="button" className={`${style} hover:bg-accent`} onClick={() => onSelect(s.id)}>{chip}</button>}</li>
       })}
-      {planned && <li className="flex items-center gap-1"><span className="w-4 border-t-2 border-dashed" />{t('reports.spending.planned')}</li>}
     </ul>
     {projected ? <figcaption className="text-xs text-muted-foreground">{t('reports.spending.projected_note', { period: labels.bucket(projected.first, params.step) })}</figcaption>
       : unfinished && <figcaption className="text-xs text-muted-foreground">* {t('reports.spending.to_date')}</figcaption>}

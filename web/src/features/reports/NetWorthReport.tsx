@@ -1,9 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { OfflineUnavailable } from '@/components/OfflineUnavailable'
 import { useUnavailableOffline } from '@/lib/offlineQuery'
 import type { ReactNode } from 'react'
 import { EntityIcon } from '@/components/EntityIcon'
-import { UserAvatar } from '@/components/UserAvatar'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight, List, X } from 'lucide-react'
 import { Area, CartesianGrid, ComposedChart, ReferenceArea, ReferenceLine, XAxis, YAxis } from 'recharts'
@@ -19,15 +18,14 @@ import { METRICS, trackEvent } from '@/lib/metrics'
 import { netWorthGroupOf } from './reportMath'
 import { netWorthQueryArgs } from './reportPeriod'
 import { usePeriodLabels } from './usePeriodLabels'
-import { useNetWorthReport, useReportBudgets } from './queries'
-import { compactNumber, signedMoney, useMoney } from './reportFormat'
+import { useNetWorthReport } from './queries'
 import { useReportFit } from './useReportFit'
 import { ReportUpdatedAt } from './ReportUpdatedAt'
 import { NAME_COL } from '@/features/budgets/monthLayout'
 import { addMonths } from '@/features/budgets/planMath'
 import { ReportTransactionsDialog } from './ReportTransactionsDialog'
 import type { AccountsDrill } from './ReportTransactionsDialog'
-import { ReportFilters, ScopePicker } from './ReportFilters'
+import { ReportFilters } from './ReportFilters'
 import { AXIS_TICK, GRID } from './chartTheme'
 import { DetailsHeading, ReportCard, ReportHeadline } from './ReportLayout'
 import { TooltipBox } from './ReportTooltip'
@@ -41,7 +39,6 @@ const PERIOD_WORDS: Partial<Record<ReportParams['period'], string>> = {
   last3y: 'reports.networth.period_3y_words',
   all: 'reports.networth.period_all_words',
 }
-const MINE = 'mine'
 // figure columns as wide as their longest amount, aligned across rows (each row a subgrid);
 // the name takes the rest down to a floor (it holds the account rows' indent), below which the amounts get shorter (useReportFit)
 const TABLE = 'grid gap-x-3 sm:gap-x-6'
@@ -56,16 +53,13 @@ const BANDS = ['#a78bfa', '#7dd3fc', '#6ee7b7', '#fcd34d', '#f9a8d4', '#cbd5e1']
 
 // coloured by the sign as shown: a change too small to show stays muted
 const changeClass = (shown: string) => (shown.startsWith('+') ? 'text-income' : shown.startsWith('−') ? 'text-expense' : 'text-muted-foreground')
-// another member's unshared everyday accounts: one nameless sum per owner
-const isEverydaySum = (a: NetWorthAccountDto) => a.id === `everyday-${a.ownerUserId}`
 const allZero = (a: NetWorthAccountDto) => a.balances.every((b) => isZero(b))
 const sumAt = (rows: NetWorthAccountDto[], i: number) => rows.reduce((s, a) => add(s, a.balances[i] ?? '0'), '0')
 
 interface Line {
   icon?: ReactNode
-  /** an account the user can list the transactions of: a budget's savings
-   *  member through the budget's list, any other from the local store */
-  drill?: { id: string; kind: 'account' | 'savings' }
+  /** an account the user can list the transactions of, from the local store */
+  drill?: { id: string; kind: 'account' }
   id: string
   name: string
   start: string
@@ -76,62 +70,42 @@ const lineOf = (id: string, name: string, start: string, now: string): Line => (
 const byNow = (a: Line, b: Line) => cmp(b.now, a.now) || a.name.localeCompare(b.name)
 
 export function NetWorthReport({ tab }: { tab: ReportTab }) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const labels = usePeriodLabels()
   const p = tab.params
   const report = useNetWorthReport(netWorthQueryArgs(p))
-  const money = useMoney(report.data?.currencyId)
-  const compact = useMemo(() => compactNumber(i18n.language), [i18n.language])
   const { data: user } = useUserData()
   const accountsQuery = useAccounts()
   const accounts = accountsQuery.data
-  const { data: budgets } = useReportBudgets()
   const foldersQuery = useFolders()
   const folders = foldersQuery.data
   const [open, setOpen] = useState<Set<string>>(new Set())
   // a dragged range of months (a refetch can move their indices); `key` ignores it
-  // on a tab whose scope or period just changed from elsewhere
-  const rangeKey = `${p.budgetId ?? MINE}|${p.period}|${p.from ?? ''}|${p.to ?? ''}`
+  // on a tab whose period just changed from elsewhere
+  const rangeKey = `${p.period}|${p.from ?? ''}|${p.to ?? ''}`
   const [range, setRange] = useState<{ key: string; a: string; b: string } | null>(null)
   // a range belongs to the period it was dragged on: changing the period drops it for good
   if (range && range.key !== rangeKey) setRange(null)
   const [dragFrom, setDragFrom] = useState<number | null>(null)
   const [drill, setDrill] = useState<AccountsDrill | null>(null)
-  const scopePicker = <ScopePicker tab={tab} onChange={() => setRange(null)} />
   const controls = (
     <div className="flex flex-col gap-1">
-      <ReportFilters tab={tab} calendar />
+      <ReportFilters tab={tab} />
       <ReportUpdatedAt query={report} />
     </div>
   )
 
-  // offline, a period or scope with nothing cached has no figures: never the
+  // offline, a period with nothing cached has no figures: never the
   // previous report's under this one's labels
   const unavailable = useUnavailableOffline(report)
   const data = unavailable ? undefined : report.data
   const shown = data ? data.accounts.filter((a) => !allZero(a)) : []
   const me = user?.id ?? ''
-  const budget = budgets?.find((b) => b.id === p.budgetId)
-  const scopeName = budget?.name ?? t('reports.list.scope_mine')
-  const ownerAvatar = (id: string) =>
-    id === me
-      ? user?.avatar
-      : (budget?.access.find((a) => a.user.id === id)?.user.avatar ?? (accounts ?? []).find((a) => a.owner.id === id)?.owner.avatar)
   const accountLine = (a: NetWorthAccountDto): Line => ({
     ...lineOf(a.id, a.name, a.balances[lo], a.balances[hi]),
     icon: <EntityIcon name={a.icon} className="text-base text-muted-foreground" />,
-    drill:
-      p.budgetId && a.isSavings === 1
-        ? { id: a.id, kind: 'savings' }
-        : (accounts ?? []).some((x) => x.id === a.id)
-          ? { id: a.id, kind: 'account' }
-          : undefined,
+    drill: (accounts ?? []).some((x) => x.id === a.id) ? { id: a.id, kind: 'account' } : undefined,
   })
-  const ownerName = (id: string) =>
-    budget?.access.find((a) => a.user.id === id)?.user.name ??
-    (accounts ?? []).find((a) => a.owner.id === id)?.owner.name ??
-    t('reports.networth.other_owner')
-
   const n = data?.months.length ?? 0
   const liveFrom = range && range.key === rangeKey && data ? data.months.indexOf(range.a) : -1
   const liveTo = range && range.key === rangeKey && data ? data.months.indexOf(range.b) : -1
@@ -143,15 +117,8 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
   const hi = selected ? Math.max(live.a, live.b) : n - 1
   const total = data ? data.months.map((_, i) => sumAt(shown, i)) : []
   const totalLine = lineOf('total', t('reports.networth.total'), total[lo] ?? '0', total[hi] ?? '0')
-  const partnerIds = [...new Set(shown.filter((a) => a.ownerUserId !== me).map((a) => a.ownerUserId))]
-  const partners = partnerIds
-    .map((id) => {
-      const rows = shown.filter((a) => a.ownerUserId === id)
-      return lineOf(id, ownerName(id), sumAt(rows, lo), sumAt(rows, hi))
-    })
-    .sort(byNow)
 
-  // My accounts: folders, each expandable to its accounts (as before).
+  // folders, each expandable to its accounts
   const groupOf = netWorthGroupOf({
     me,
     folderOf: Object.fromEntries((accounts ?? []).map((a) => [a.id, a.folderId])),
@@ -159,9 +126,7 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
     owners: {},
     names: { noFolder: t('reports.networth.no_folder'), otherOwner: t('reports.networth.other_owner') },
   })
-  const folderGroups = p.budgetId
-    ? []
-    : [...new Set(shown.map((a) => groupOf(a).id))]
+  const folderGroups = [...new Set(shown.map((a) => groupOf(a).id))]
         .map((id) => {
           const rows = shown.filter((a) => groupOf(a).id === id)
           return {
@@ -177,13 +142,13 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
       if (next.has(id)) next.delete(id)
       else {
         next.add(id)
-        trackEvent(METRICS.REPORTS_NETWORTH_EXPAND, { scope: 'mine' })
+        trackEvent(METRICS.REPORTS_NETWORTH_EXPAND)
       }
       return next
     })
   // a window too narrow for the amounts (big numbers in a currency like IRR) steps down
   // until the table fits its width, and scrolls past the last step
-  const { fit, ref: fitRef, money: cellMoney, whole: wholeMoney, compact: compactMoney } = useReportFit(report.data?.currencyId, `${report.dataUpdatedAt}|${accountsQuery.dataUpdatedAt}|${foldersQuery.dataUpdatedAt}|${me}|${p.budgetId}|${lo}-${hi}|${[...open].join()}`)
+  const { fit, ref: fitRef, money: cellMoney, exact: money, whole: wholeMoney, compact: compactMoney, axis, format } = useReportFit(report.data?.currencyId, `${report.dataUpdatedAt}|${accountsQuery.dataUpdatedAt}|${foldersQuery.dataUpdatedAt}|${me}|${lo}-${hi}|${[...open].join()}`)
   // with compact amounts the names have the least room: a phone's account rows give up most of their indent
   const childIndent = fit === 2 ? 'pl-5 sm:pl-12' : 'pl-9 sm:pl-12'
   // Lines styled like the Budget/Plan rows: rounded hover, no rules between rows.
@@ -192,8 +157,8 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
     const change = fit === 1 ? sub(round(l.now, 0), round(l.start, 0)) : l.change
     // a shortened amount keeps the exact one on hover
     const cell = (v: string, signed = false) => {
-      const text = signed ? signedMoney(v, cellMoney) : cellMoney(v)
-      return { children: text, title: fit === 0 ? undefined : signed ? signedMoney(l.change, money) : money(v) }
+      const text = signed ? format.signed(v, cellMoney) : cellMoney(v)
+      return { children: text, title: fit === 0 ? undefined : signed ? format.signed(l.change, money) : money(v) }
     }
     const changeCell = cell(change, true)
     return (
@@ -245,7 +210,7 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
             const show = target
               ? () => {
                   setDrill({ ...target, name: acc.name })
-                  trackEvent(METRICS.REPORTS_DRILL_DOWN, { scope: p.budgetId ? 'budget' : 'mine', mode: 'networth' })
+                  trackEvent(METRICS.REPORTS_DRILL_DOWN, { mode: 'networth' })
                 }
               : undefined
             return (
@@ -281,14 +246,7 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
     ]
   })
 
-  const meRows = shown.filter((a) => a.ownerUserId === me)
-  const series = (rows: NetWorthAccountDto[]) => Array.from({ length: n }, (_, i) => sumAt(rows, i))
-  const bands = p.budgetId
-    ? [
-        ...partners.map((l) => ({ id: l.id, name: l.name, balances: series(shown.filter((a) => a.ownerUserId === l.id)) })),
-        ...(meRows.length > 0 ? [{ id: me, name: user?.name ?? '', balances: series(meRows) }] : []),
-      ]
-    : folderGroups.map((g) => ({ id: g.line.id, name: g.line.name, balances: g.balances }))
+  const bands = folderGroups.map((g) => ({ id: g.line.id, name: g.line.name, balances: g.balances }))
   const DEBT = '#fda4af'
   const assets = bands.filter((b) => !isNegative(b.balances[n - 1] ?? '0'))
   const colorOf = (id: string) => {
@@ -296,39 +254,17 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
     return i < 0 ? DEBT : BANDS[i % BANDS.length]
   }
   const folderRows = groupRows(folderGroups)
-  // Each person: their savings members by name, everything else summed as "Other";
-  // partners first, the user last.
-  const personGroup = (id: string, name: string) => {
-    const rows = shown.filter((a) => a.ownerUserId === id)
-    // savings members by name, everything else as one total: all the server
-    // sends of a partner's unshared accounts, and shared ones join them here
-    const listed = rows.filter((a) => a.isSavings === 1)
-    const rest = rows.filter((a) => a.isSavings !== 1)
-    const children = listed.map(accountLine).sort(byNow)
-    if (listed.length > 0 && rest.length > 0) children.push({ ...lineOf(`${id}-other`, t('reports.networth.everyday'), sumAt(rest, lo), sumAt(rest, hi)), icon: <EntityIcon name="account_balance_wallet" className="text-base text-muted-foreground" /> })
-    const avatar = ownerAvatar(id)
-    return {
-      line: { ...lineOf(id, name, sumAt(rows, lo), sumAt(rows, hi)), icon: avatar ? <UserAvatar avatar={avatar} size="xs" /> : undefined },
-      accounts: listed.length > 0 ? children : [],
-    }
-  }
-  const personRows = p.budgetId
-    ? groupRows(
-        [
-          ...partners.map((l) => personGroup(l.id, l.name)),
-          ...(meRows.length > 0 ? [personGroup(me, user?.name ?? '')] : []),
-        ],
-      )
-    : []
 
   // All opens at the zero close before the first transaction: the figures start
   // from it, but the chart starts at the first month that has transactions.
   const chartFrom = p.period === 'all' && n > 2 && isZero(total[0]) ? 1 : 0
+  // the area is drawn from a number; the tooltip formats the balances as sent
   const chartData = data
     ? data.months.map((m, i) => ({
         label: labels.month(m),
         value: Number(total[i]),
-        ...Object.fromEntries(bands.map((b, bi) => [`b${bi}`, Number(b.balances[i])])),
+        total: total[i],
+        ...Object.fromEntries(bands.map((b, bi) => [`b${bi}`, b.balances[i]])),
       })).slice(chartFrom)
     : []
   const config: ChartConfig = {
@@ -352,13 +288,12 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
       <ReportHeadline
         label={t('reports.networth.headline')}
         className={dim}
-        scope={scopePicker}
         // the months the figures cover, the whole window or the dragged range; the space holds the line while loading
         caption={drillRange ? labels.range([drillRange[0], drillRange[1]]) : '\u00a0'}
         amount={data ? [money(totalLine.now), wholeMoney(totalLine.now), compactMoney(totalLine.now)] : unavailable ? '\u00a0' : '…'}
         context={data && n > 1 ? (
           <>
-            <span className={changeClass(signedMoney(totalLine.change, money))}>{signedMoney(totalLine.change, money)}</span>{' '}
+            <span className={changeClass(format.signed(totalLine.change, money))}>{format.signed(totalLine.change, money)}</span>{' '}
             {selected || !PERIOD_WORDS[p.period] ? t('reports.networth.range_words', { from: labels.month(data.months[lo]) }) : t(PERIOD_WORDS[p.period]!)}
           </>
         ) : null}
@@ -385,15 +320,13 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
                   variant="outline"
                   size="xs"
                   onClick={() => {
-                    const onDevice = (id: string) => (accounts ?? []).some((x) => x.id === id)
                     setDrill({
                       id: 'range',
                       kind: 'accounts',
-                      name: scopeName,
-                      accountIds: shown.filter((a) => !isEverydaySum(a)).map((a) => a.id),
-                      savingsIds: shown.filter((a) => a.isSavings === 1 && !onDevice(a.id)).map((a) => a.id),
+                      name: t('reports.list.scope_mine'),
+                      accountIds: shown.map((a) => a.id),
                     })
-                    trackEvent(METRICS.REPORTS_DRILL_DOWN, { scope: p.budgetId ? 'budget' : 'mine', mode: 'networth_range' })
+                    trackEvent(METRICS.REPORTS_DRILL_DOWN, { mode: 'networth_range' })
                   }}
                 >
                   <List />
@@ -440,14 +373,14 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
                   if (dragFrom === null) return
                   setDragFrom(null)
                   // a plain click (no drag) clears the selection
-                  if (live && live.a !== live.b) trackEvent(METRICS.REPORTS_NETWORTH_RANGE, { scope: p.budgetId ? 'budget' : 'mine' })
+                  if (live && live.a !== live.b) trackEvent(METRICS.REPORTS_NETWORTH_RANGE)
                   else setRange(null)
                 }}
                 onMouseLeave={() => setDragFrom(null)}
               >
                 <CartesianGrid {...GRID} />
                 <XAxis dataKey="label" tick={AXIS_TICK} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={40} />
-                <YAxis width="auto" tick={AXIS_TICK} tickLine={false} axisLine={false} tickFormatter={compact} />
+                <YAxis width="auto" tick={AXIS_TICK} tickLine={false} axisLine={false} tickFormatter={axis} />
                 {selected ? (
                   <ReferenceArea x1={chartData[Math.max(lo - chartFrom, 0)].label} x2={chartData[hi - chartFrom].label} fill={STROKE} fillOpacity={0.08} stroke={STROKE} strokeOpacity={0.3} />
                 ) : null}
@@ -459,7 +392,7 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
                       {...(props as { active?: boolean; payload?: readonly TooltipEntry[] })}
                       money={(v) => money(v)}
                       series={bands.map((b, bi) => ({ id: `b${bi}`, name: b.name, color: colorOf(b.id) }))}
-                      total={(d) => ({ label: t('reports.networth.total'), value: money(String(d.value)) })}
+                      total={(d) => ({ label: t('reports.networth.total'), value: money(String(d.total)) })}
                     />
                   )}
                 />
@@ -490,7 +423,7 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
               <span role="columnheader" className={COL}>{t('reports.networth.col_now')}</span>
               <span role="columnheader" className={COL}>{t('reports.networth.col_change')}</span>
             </div>
-            {p.budgetId ? personRows : folderRows}
+            {folderRows}
             <div className="col-span-full mt-1 grid grid-cols-subgrid border-t pt-1">
               <div role="row" className={`${ROW} min-h-10 rounded-md py-1.5 pl-6 text-[15px] hover:bg-accent/50`}>
                 <span role="cell" className={NAME_COL}>{totalLine.name}</span>
@@ -502,7 +435,6 @@ export function NetWorthReport({ tab }: { tab: ReportTab }) {
       ) : null}
       {drill && drillRange ? (
         <ReportTransactionsDialog
-          budgetId={p.budgetId}
           row={drill}
           from={drillRange[0]}
           to={drillRange[1]}

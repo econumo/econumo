@@ -44,6 +44,11 @@ type fakeAccounts struct {
 	sharedAdmin bool
 	db          *dbtest.DB
 	ownerCalls  int
+	// deletedErr, when set, is what AccountDeleted answers.
+	deletedErr   error
+	deletedCalls int
+	// ownerErr, when set, is what AccountOwner answers.
+	ownerErr error
 }
 
 // AccountListForUser reports acct1 (acctB for userB) with its revision as the caller's
@@ -64,6 +69,9 @@ func (f *fakeAccounts) AccountListForUser(ctx context.Context, userID vo.Id) ([]
 
 func (f *fakeAccounts) AccountOwner(_ context.Context, id vo.Id) (vo.Id, error) {
 	f.ownerCalls++
+	if f.ownerErr != nil {
+		return vo.Id{}, f.ownerErr
+	}
 	switch id.String() {
 	case acct1:
 		return vo.MustParseId(userA), nil
@@ -79,6 +87,10 @@ func (f *fakeAccounts) HasAdminGrant(_ context.Context, accountID, userID vo.Id)
 	return f.sharedAdmin && accountID.String() == acctB && userID.String() == userA, nil
 }
 func (f *fakeAccounts) AccountDeleted(_ context.Context, id vo.Id) (bool, error) {
+	f.deletedCalls++
+	if f.deletedErr != nil {
+		return false, f.deletedErr
+	}
 	if id.String() != acct1 && id.String() != acctB {
 		return false, errs.NewNotFound("Account not found")
 	}
@@ -445,8 +457,8 @@ func (h *harness) withRepo(repo imports.Repository) {
 }
 
 func registerParsers(svc *imports.Service) {
-	svc.RegisterParser(model.ImportProviderAppleWallet, applewallet.Parser{})
-	svc.RegisterParser(model.ImportProviderSimpleFIN, simplefin.Parser{})
+	svc.EnableProvider(model.ImportProviderAppleWallet, "Apple Wallet", applewallet.Parser{})
+	svc.EnableProvider(model.ImportProviderSimpleFIN, model.ImportProviderSimpleFINName, simplefin.Parser{})
 }
 
 func (h *harness) mapCard(t *testing.T, card string) {

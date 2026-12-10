@@ -1,17 +1,17 @@
 == get-notification-list GET /api/v1/notification/get-notification-list [owner] -> 200
-{"success":true,"message":"","data":{"items":[{"id":"40000000-0000-4000-8000-00000000b001","kind":"low_balance","accountId":"a0000000-0000-0000-0000-000000000001","accountName":"Cash","currencyId":"dffc2a06-6f29-4704-8575-31709adee926","paymentKind":"transaction","paymentId":"d0000000-0000-0000-0000-000000000001","paymentDate":"<date>","nameKind":"payment","name":"Shop","amount":"1012.50","needed":"12.50"}]}}
+{"success":true,"message":"","data":{"items":[{"id":"40000000-0000-4000-8000-00000000b001","kind":"low_balance","accountId":"a0000000-0000-0000-0000-000000000001","accountName":"Cash","currencyId":"dffc2a06-6f29-4704-8575-31709adee926","currencyCode":"USD","currencySymbol":"$","paymentKind":"transaction","paymentId":"d0000000-0000-0000-0000-000000000001","paymentDate":"<date>","nameKind":"payment","name":"Shop","amount":"1012.50","needed":"12.50"}],"numberFormat":null}}
 
 == update-settings-inbox-off POST /api/v1/notification/update-settings [owner] -> 200
 {"success":true,"message":"","data":{"range":{"from":9,"to":22},"lowBalance":{"enabled":true},"channels":[{"provider":"inbox","kind":"toggle","toggleable":true,"enabled":false}]}}
 
 == get-notification-list-inbox-off GET /api/v1/notification/get-notification-list [owner] -> 200
-{"success":true,"message":"","data":{"items":[]}}
+{"success":true,"message":"","data":{"items":[],"numberFormat":null}}
 
 == update-settings-inbox-on POST /api/v1/notification/update-settings [owner] -> 200
 {"success":true,"message":"","data":{"range":{"from":9,"to":22},"lowBalance":{"enabled":true},"channels":[{"provider":"inbox","kind":"toggle","toggleable":true,"enabled":true}]}}
 
 == get-notification-list-inbox-on GET /api/v1/notification/get-notification-list [owner] -> 200
-{"success":true,"message":"","data":{"items":[{"id":"40000000-0000-4000-8000-00000000b001","kind":"low_balance","accountId":"a0000000-0000-0000-0000-000000000001","accountName":"Cash","currencyId":"dffc2a06-6f29-4704-8575-31709adee926","paymentKind":"transaction","paymentId":"d0000000-0000-0000-0000-000000000001","paymentDate":"<date>","nameKind":"payment","name":"Shop","amount":"1012.50","needed":"12.50"}]}}
+{"success":true,"message":"","data":{"items":[{"id":"40000000-0000-4000-8000-00000000b001","kind":"low_balance","accountId":"a0000000-0000-0000-0000-000000000001","accountName":"Cash","currencyId":"dffc2a06-6f29-4704-8575-31709adee926","currencyCode":"USD","currencySymbol":"$","paymentKind":"transaction","paymentId":"d0000000-0000-0000-0000-000000000001","paymentDate":"<date>","nameKind":"payment","name":"Shop","amount":"1012.50","needed":"12.50"}],"numberFormat":null}}
 
 == err:dismiss-notification-blank POST /api/v1/notification/dismiss-notification [owner] -> 400
 {"success":false,"message":"Form validation error","code":400,"errors":{"id":["This value should not be blank."]}}
@@ -26,7 +26,7 @@
 {"success":true,"message":"","data":{}}
 
 == get-notification-list-after-dismiss GET /api/v1/notification/get-notification-list [owner] -> 200
-{"success":true,"message":"","data":{"items":[]}}
+{"success":true,"message":"","data":{"items":[],"numberFormat":null}}
 
 == err:dismiss-notification-readonly-unknown POST /api/v1/notification/dismiss-notification [readonly] -> 400
 {"success":false,"message":"This notification no longer exists.","code":400,"errors":{}}

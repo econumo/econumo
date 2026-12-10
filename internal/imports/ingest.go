@@ -199,9 +199,9 @@ func (s *Service) processEvent(ctx context.Context, src *model.ImportSource, ev 
 }
 
 // requireEnabled refuses the shared operations on a source whose provider is
-// switched off (a database copied from a server that had it on).
+// not switched on (a database copied from a server that had it on).
 func (s *Service) requireEnabled(src *model.ImportSource) error {
-	if s.disabled[src.Provider] {
+	if !s.providerEnabled(src.Provider) {
 		return &errs.ValidationError{Msg: "Provider is not supported", MsgCode: errs.CodeImportProviderUnsupported}
 	}
 	return nil

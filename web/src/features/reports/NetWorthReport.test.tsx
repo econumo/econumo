@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import type { NetWorthAccountDto, NetWorthReportDto } from '@/api/dto/report'
 import { server } from '@/test/msw'
-import { coreHandlers, fixtureBudgets, fixtureOwner } from '@/test/fixtures'
+import { coreHandlers } from '@/test/fixtures'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { defaultParams, useReportTabs } from './reportTabs'
 import type { ReportParams } from './reportTabs'
@@ -34,12 +34,6 @@ const mine = [
   acc('zero', 'Empty wallet', ['0', '0', '0']),
 ]
 
-const bob = { id: 'u2', avatar: 'face:sky', name: 'Bob' }
-const sharedBudget = {
-  ...fixtureBudgets[0],
-  access: [{ user: fixtureOwner, role: 'owner', isAccepted: 1 }, { user: bob, role: 'user', isAccepted: 1 }],
-}
-
 const report = (accounts: NetWorthAccountDto[] = mine): NetWorthReportDto => ({ currencyId: 'cur-usd', months, accounts })
 
 let asked: URLSearchParams[] = []
@@ -47,7 +41,7 @@ let asked: URLSearchParams[] = []
 function openNetWorth(patch: Partial<ReportParams> = {}, data: NetWorthReportDto = report(), overrides: Record<string, unknown> = {}) {
   useReportTabs.setState({
     userId: 'u1',
-    tabs: [{ id: 't1', kind: 'networth', title: null, params: { ...defaultParams(null), ...patch } }],
+    tabs: [{ id: 't1', kind: 'networth', title: null, params: { ...defaultParams(), ...patch } }],
     activeId: 't1',
   })
   server.use(
@@ -71,7 +65,6 @@ const rowNamed = (name: string) => {
   if (!row) throw new Error(`no row ${name}`)
   return row
 }
-const hasRow = (name: string) => screen.queryAllByRole('row').some((r) => within(r).queryAllByRole('cell').length > 0 && cells(r)[0] === name)
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
@@ -89,31 +82,31 @@ afterEach(() => {
 it('headline: the latest total and its change over the chosen period', async () => {
   openNetWorth()
   await screen.findByRole('table')
-  expect(plain(headline().textContent)).toContain('6,200.00 $')
-  expect(plain(headline().textContent)).toContain('+3,100.00 $ in the last 3 years')
+  expect(plain(headline().textContent)).toContain('$6,200.00')
+  expect(plain(headline().textContent)).toContain('+$3,100.00 in the last 3 years')
 })
 
 it('my accounts: folders, debts included, all-zero accounts hidden', async () => {
   openNetWorth()
   await screen.findByRole('table')
-  expect(cells(await waitFor(() => rowNamed('Savings')))).toEqual(['Savings', '5,100.00 $', '6,200.00 $', '+1,100.00 $'])
-  expect(cells(rowNamed('General'))).toEqual(['General', '1,000.00 $', '2,000.00 $', '+1,000.00 $'])
-  expect(cells(rowNamed('No folder'))).toEqual(['No folder', '−3,000.00 $', '−2,000.00 $', '+1,000.00 $'])
+  expect(cells(await waitFor(() => rowNamed('Savings')))).toEqual(['Savings', '$5,100.00', '$6,200.00', '+$1,100.00'])
+  expect(cells(rowNamed('General'))).toEqual(['General', '$1,000.00', '$2,000.00', '+$1,000.00'])
+  expect(cells(rowNamed('No folder'))).toEqual(['No folder', '−$3,000.00', '−$2,000.00', '+$1,000.00'])
   expect(screen.queryByText('Empty wallet')).not.toBeInTheDocument()
 })
 
 it('the total row equals the sum of the groups', async () => {
   openNetWorth()
   await screen.findByRole('table')
-  expect(cells(rowNamed('Total'))).toEqual(['Total', '3,100.00 $', '6,200.00 $', '+3,100.00 $'])
+  expect(cells(rowNamed('Total'))).toEqual(['Total', '$3,100.00', '$6,200.00', '+$3,100.00'])
 })
 
 it('on a phone the table shows whole amounts in Now and Change; the headline keeps cents', async () => {
   setViewport(true)
   openNetWorth({}, report([acc('a1', 'Cash', ['1000.40', '1500', '27286.73'])]))
   await screen.findByRole('table')
-  expect(cells(rowNamed('Total'))).toEqual(['Total', '1,000 $', '27,287 $', '+26,287 $'])
-  expect(plain(headline().textContent)).toContain('27,286.73 $')
+  expect(cells(rowNamed('Total'))).toEqual(['Total', '$1,000', '$27,287', '+$26,287'])
+  expect(plain(headline().textContent)).toContain('$27,286.73')
 })
 
 it('All: the chart starts at the first month with transactions; the change still counts from zero', async () => {
@@ -121,8 +114,8 @@ it('All: the chart starts at the first month with transactions; the change still
   openNetWorth({ period: 'all' }, all)
   await screen.findByRole('table')
   expect(plain(headline().textContent)).toMatch(/^Q1 2026/)
-  expect(plain(headline().textContent)).toContain('+300.00 $ since the start')
-  expect(cells(rowNamed('Total'))).toEqual(['Total', '0.00 $', '300.00 $', '+300.00 $'])
+  expect(plain(headline().textContent)).toContain('+$300.00 since the start')
+  expect(cells(rowNamed('Total'))).toEqual(['Total', '$0.00', '$300.00', '+$300.00'])
   const axis = () => [...document.querySelectorAll('svg text')].map((e) => e.textContent)
   await waitFor(() => expect(axis()).toContain('Jan 2026'))
   expect(axis()).not.toContain('Dec 2025')
@@ -143,7 +136,7 @@ it('All: a range dragged on the shortened chart keeps its months', async () => {
   fireEvent.mouseUp(surface, { clientX: 390, clientY: 100 })
   // from January's close to March's: the change comes from February and March
   await waitFor(() => expect(plain(headline().textContent)).toMatch(/^Feb\s*–\s*Mar 2026/))
-  expect(cells(rowNamed('Total'))).toEqual(['Total', '100.00 $', '300.00 $', '+200.00 $'])
+  expect(cells(rowNamed('Total'))).toEqual(['Total', '$100.00', '$300.00', '+$200.00'])
 })
 
 describe('a selection across a refetch', () => {
@@ -170,7 +163,7 @@ describe('a selection across a refetch', () => {
     await screen.findByRole('table')
     await selectAll()
     await refetch(data(['2026-07-01', '2026-08-01', '2026-09-01'], ['0', '100', '300']), queryClient)
-    await waitFor(() => expect(cells(rowNamed('Total')).slice(1)).toEqual(['100.00 $', '300.00 $', '+200.00 $']))
+    await waitFor(() => expect(cells(rowNamed('Total')).slice(1)).toEqual(['$100.00', '$300.00', '+$200.00']))
   })
 
   it('a selected month the report no longer holds ends the selection', async () => {
@@ -186,8 +179,8 @@ it('a selection stays on its own tab', async () => {
   useReportTabs.setState({
     userId: 'u1',
     tabs: [
-      { id: 't1', kind: 'networth', title: 'One', params: defaultParams(null) },
-      { id: 't2', kind: 'networth', title: 'Two', params: defaultParams(null) },
+      { id: 't1', kind: 'networth', title: 'One', params: defaultParams() },
+      { id: 't2', kind: 'networth', title: 'Two', params: defaultParams() },
     ],
     activeId: 't1',
   })
@@ -218,9 +211,9 @@ it('a folder expands to its accounts', async () => {
   await screen.findByRole('table')
   expect(screen.queryByText('Euro Stash')).not.toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Show the accounts in Savings' }))
-  expect(cells(rowNamed('Bank'))).toEqual(['Bank', '5,000.00 $', '6,000.00 $', '+1,000.00 $'])
-  expect(cells(rowNamed('Euro Stash'))).toEqual(['Euro Stash', '100.00 $', '200.00 $', '+100.00 $'])
-  expect(trackEvent).toHaveBeenCalledWith(METRICS.REPORTS_NETWORTH_EXPAND, { scope: 'mine' })
+  expect(cells(rowNamed('Bank'))).toEqual(['Bank', '$5,000.00', '$6,000.00', '+$1,000.00'])
+  expect(cells(rowNamed('Euro Stash'))).toEqual(['Euro Stash', '$100.00', '$200.00', '+$100.00'])
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.REPORTS_NETWORTH_EXPAND)
   await userEvent.click(screen.getByRole('button', { name: 'Hide the accounts in Savings' }))
   expect(screen.queryByText('Euro Stash')).not.toBeInTheDocument()
   expect(vi.mocked(trackEvent).mock.calls.filter(([m]) => m === METRICS.REPORTS_NETWORTH_EXPAND)).toHaveLength(1)
@@ -234,7 +227,7 @@ it('an account opens its transactions over the shown period', async () => {
   const dialog = await screen.findByRole('dialog')
   expect(within(dialog).getByText(/^Cash · /)).toBeInTheDocument()
   expect(await within(dialog).findByText('coffee beans')).toBeInTheDocument()
-  expect(trackEvent).toHaveBeenCalledWith(METRICS.REPORTS_DRILL_DOWN, { scope: 'mine', mode: 'networth' })
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.REPORTS_DRILL_DOWN, { mode: 'networth' })
 })
 
 it('an account outside my account list is not clickable', async () => {
@@ -263,22 +256,22 @@ it('dragging across the chart shows the change over the selected range', async (
   // the range names itself above the chart, and the headline names it too
   expect(screen.getByRole('button', { name: 'Clear the selection' })).toBeInTheDocument()
   expect(plain(headline().textContent)).toMatch(/^Jan\s*–\s*May 2026/)
-  expect(plain(headline().textContent)).toContain('4,100.00 $')
-  expect(plain(headline().textContent)).toContain('+1,000.00 $ since Dec 2025')
-  expect(cells(rowNamed('Total'))).toEqual(['Total', '3,100.00 $', '4,100.00 $', '+1,000.00 $'])
-  expect(trackEvent).toHaveBeenCalledWith(METRICS.REPORTS_NETWORTH_RANGE, { scope: 'mine' })
+  expect(plain(headline().textContent)).toContain('$4,100.00')
+  expect(plain(headline().textContent)).toContain('+$1,000.00 since Dec 2025')
+  expect(cells(rowNamed('Total'))).toEqual(['Total', '$3,100.00', '$4,100.00', '+$1,000.00'])
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.REPORTS_NETWORTH_RANGE)
   // the range's own transaction list: every account of the report over the selected months
   await userEvent.click(screen.getByRole('button', { name: 'Transactions' }))
   const dialog = await screen.findByRole('dialog')
   expect(within(dialog).getByText(/^My accounts · /)).toBeInTheDocument()
-  expect(trackEvent).toHaveBeenCalledWith(METRICS.REPORTS_DRILL_DOWN, { scope: 'mine', mode: 'networth_range' })
+  expect(trackEvent).toHaveBeenCalledWith(METRICS.REPORTS_DRILL_DOWN, { mode: 'networth_range' })
   await userEvent.keyboard('{Escape}')
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   await userEvent.click(screen.getByRole('button', { name: 'Clear the selection' }))
   expect(plain(headline().textContent)).toMatch(/^Jan\s*–\s*Oct 2026/)
   expect(screen.queryByRole('button', { name: 'Clear the selection' })).not.toBeInTheDocument()
   expect(screen.getByText('Drag across the chart to pick a period')).toBeInTheDocument()
-  expect(cells(rowNamed('Total'))).toEqual(['Total', '3,100.00 $', '6,200.00 $', '+3,100.00 $'])
+  expect(cells(rowNamed('Total'))).toEqual(['Total', '$3,100.00', '$6,200.00', '+$3,100.00'])
   // a range dragged on one period does not come back after a switch away and back
   await at(45)
   fireEvent.mouseDown(surface, { clientX: 45, clientY: 100 })
@@ -290,74 +283,6 @@ it('dragging across the chart shows the change over the selected range', async (
   await screen.findByRole('table')
   expect(screen.queryByRole('button', { name: 'Clear the selection' })).not.toBeInTheDocument()
 }, 20_000)
-
-it('budget scope: one row per person, partners first and me last; a partner opens to savings by name and one Everyday total', async () => {
-  const data = report([
-    acc('a1', 'Cash', ['1000', '1500', '2000']),
-    acc('dep', 'Deposit', ['200', '300', '400'], { isSavings: 1 }),
-    acc('b-sav', 'Bob savings', ['700', '800', '900'], { ownerUserId: 'u2', isSavings: 1 }),
-    acc('b-shared', 'Bob shared', ['5', '5', '5'], { ownerUserId: 'u2' }),
-    acc('everyday-u2', '', ['50', '60', '70'], { ownerUserId: 'u2' }),
-  ])
-  openNetWorth({ budgetId: 'b1' }, data, { budgets: [sharedBudget, fixtureBudgets[1]] })
-  await screen.findByRole('table')
-  const names = await waitFor(() => {
-    const list = screen.getAllByRole('row').slice(1).map((r) => cells(r)[0])
-    expect(list.length).toBe(3)
-    return list
-  })
-  expect(names[0]).toBe('Bob')
-  expect(names[1]).toBe('Ada')
-  expect(names[2]).toBe('Total')
-  expect(hasRow('Savings')).toBe(false)
-
-  await userEvent.click(screen.getByRole('button', { name: 'Show the accounts in Bob' }))
-  expect(cells(rowNamed('Bob savings')).slice(1)).toEqual(['700.00 $', '900.00 $', '+200.00 $'])
-  // a shared account counts in the group, not by name
-  expect(hasRow('Bob shared')).toBe(false)
-  expect(cells(rowNamed('Everyday accounts')).slice(1)).toEqual(['55.00 $', '75.00 $', '+20.00 $'])
-  expect(asked[asked.length - 1].get('budgetId')).toBe('b1')
-})
-
-it("budget scope: a savings account, a partner's too, lists its transactions from the budget's list", async () => {
-  const data = report([
-    acc('a1', 'Cash', ['1000', '1500', '2000']),
-    acc('b-sav', 'Bob savings', ['700', '800', '900'], { ownerUserId: 'u2', isSavings: 1 }),
-    acc('everyday-u2', '', ['50', '60', '70'], { ownerUserId: 'u2' }),
-  ])
-  const listed: string[] = []
-  openNetWorth({ budgetId: 'b1' }, data, { budgets: [sharedBudget, fixtureBudgets[1]] })
-  server.use(
-    http.get('*/api/v1/budget/get-transaction-list', ({ request }) => {
-      const q = new URL(request.url).searchParams
-      listed.push(`${q.get('periodStart')}|${q.get('accountId')}`)
-      const items = q.get('periodStart') === '2026-07-01'
-        ? [{
-            id: 'w1', author: bob, currencyId: 'cur-usd', amount: '100', description: 'monthly saving',
-            category: null, payee: null, tag: null, labelIds: [], spentAt: '2026-07-04 12:00:00',
-          }]
-        : []
-      return HttpResponse.json({ success: true, message: '', data: { items } })
-    }),
-  )
-  await screen.findByRole('table')
-  await userEvent.click(await screen.findByRole('button', { name: 'Show the accounts in Bob' }))
-  expect(screen.queryByRole('button', { name: 'Show the transactions of Everyday accounts' })).not.toBeInTheDocument()
-  await userEvent.click(screen.getByRole('button', { name: 'Show the transactions of Bob savings' }))
-  expect(await screen.findByText('monthly saving')).toBeInTheDocument()
-  // the change from Dec 2025 covers the months after it
-  expect(listed).toContain('2026-01-01|b-sav')
-  expect(listed).toContain('2026-10-01|b-sav')
-  expect(listed).not.toContain('2025-12-01|b-sav')
-})
-
-it('budget scope: a person with nothing to name is a single row', async () => {
-  const data = report([acc('a1', 'Cash', ['1000', '1500', '2000']), acc('everyday-u2', '', ['50', '60', '70'], { ownerUserId: 'u2' })])
-  openNetWorth({ budgetId: 'b1' }, data, { budgets: [sharedBudget] })
-  await screen.findByRole('table')
-  await waitFor(() => expect(screen.getAllByRole('row')).toHaveLength(4))
-  expect(screen.queryByRole('button', { name: /Show the accounts/ })).not.toBeInTheDocument()
-})
 
 // the period is the shared dropdown every report has
 async function pickPeriod(name: string) {
@@ -384,12 +309,6 @@ it('period presets map onto the tab and fetch from the close before the period',
   await waitFor(() => expect(asked[asked.length - 1].get('from')).toBeNull())
 })
 
-it('the budget picker lists active budgets only and disappears without any', async () => {
-  openNetWorth({}, report(), { budgets: [{ ...fixtureBudgets[0], isArchived: 1 }] })
-  await screen.findByRole('table')
-  expect(screen.queryByRole('combobox', { name: 'Scope' })).not.toBeInTheDocument()
-})
-
 it('empty state when no account holds a balance', async () => {
   openNetWorth({}, report([acc('zero', 'Empty wallet', ['0', '0', '0'])]))
   expect(await screen.findByText('No account balances yet')).toBeInTheDocument()
@@ -401,7 +320,7 @@ it('empty state when no account holds a balance', async () => {
 it('a single-month report shows the balance without a change line', async () => {
   openNetWorth({}, { currencyId: 'cur-usd', months: ['2026-10-01'], accounts: [acc('a1', 'Cash', ['2000'])] })
   await screen.findByRole('table')
-  expect(plain(headline().textContent)).toContain('2,000.00 $')
+  expect(plain(headline().textContent)).toContain('$2,000.00')
   expect(plain(headline().textContent)).not.toContain('in the last')
 })
 
@@ -455,4 +374,19 @@ it('a failed refresh keeps the figures and says when they were fetched', async (
   await act(() => queryClient.refetchQueries({ queryKey: ['reportNetWorth'] }))
   expect(await screen.findByText(/^Updated /)).toBeInTheDocument()
   expect(screen.getByRole('table')).toBeInTheDocument()
+})
+
+it("the chart's tooltip formats the balances as the report sent them", async () => {
+  openNetWorth({}, report([acc('a1', 'Cash', ['0', '100', '12345678901.00499999'])]))
+  await screen.findByRole('table')
+  const surface = document.querySelector('.recharts-wrapper') as HTMLElement
+  fireEvent.mouseMove(surface, { clientX: 390, clientY: 100 })
+  await act(() => new Promise((r) => setTimeout(r, 50)))
+  const tooltip = await waitFor(() => {
+    const box = document.querySelector('.recharts-tooltip-wrapper')
+    expect(box?.textContent).toContain('Total')
+    return box!
+  })
+  // the folder's band and the total, both from the decimal string, not a rounded float
+  expect(plain(tooltip.textContent).match(/12,345,678,901\.\d\d/g)).toEqual(['12,345,678,901.00', '12,345,678,901.00'])
 })

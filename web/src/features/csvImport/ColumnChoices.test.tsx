@@ -1,7 +1,11 @@
-import { render, screen, within } from '@testing-library/react'
+import { render as rtlRender, screen, within } from '@testing-library/react'
+import type { ReactElement } from 'react'
+import { userClientWrapper } from '@/test/moneyFormat'
 import { ColumnChoices } from './ColumnChoices'
 import { profileColumns } from './columns'
 import { parseCsvText } from './parse'
+
+const render = (ui: ReactElement) => rtlRender(ui, { wrapper: userClientWrapper() })
 
 const CSV =
   'Memo,Merchant,Ref,Note\n' +
