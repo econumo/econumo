@@ -5,7 +5,7 @@ import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
 import { recipeKey } from '@/lib/numberFormat/recipe'
 import { useFitLevel } from '@/hooks/useFitLevel'
 import type { AccountDto } from '@/api/dto/account'
-import { type AmountFit, accountCredit, hasLeftLine, kindLabel, leftText, shortMoney } from './accountCredit'
+import { type AmountFit, accountCredit, creditLimitText, hasLeftLine, kindLabel, shortMoney } from './accountCredit'
 import { CreditStrip } from './CreditStrip'
 
 const FITS: AmountFit[] = ['full', 'whole', 'compact']
@@ -34,12 +34,13 @@ export function AccountTile({ account, onOpen }: { account: AccountDto; onOpen: 
   const money = useMoneyFormat()
   const credit = accountCredit(account)
   const showLeft = credit !== null && hasLeftLine(credit)
-  const fullLeft = showLeft ? leftText(money, credit, account, t) : ''
+  const fullLeft = showLeft ? creditLimitText(money, credit, account, t) : ''
   const fullBalance = money.exact(account.balance, account.currency)
   const [fitLevel, fitRef] = useFitLevel(FITS.length, 0, `${recipeKey(money.recipe)}|${fullBalance}|${fullLeft}`, undefined, anyLineOverflows)
   const fit = FITS[fitLevel]
   const balance = fit === 'full' ? fullBalance : (shortMoney(money, account.balance, account.currency, fit) ?? fullBalance)
-  const kind = kindLabel(account, t)
+  // like the account header: the type says something the balance does not only next to a limit
+  const kind = credit ? kindLabel(account, t) : null
 
   return (
     <button
@@ -51,13 +52,13 @@ export function AccountTile({ account, onOpen }: { account: AccountDto; onOpen: 
         {account.name}
       </span>
       <span ref={fitRef} className="mt-0.5 flex w-full min-w-0 flex-col">
-        <span className="w-full min-w-0 whitespace-nowrap text-sm font-medium leading-5 text-muted-foreground">{balance}</span>
+        <span className="w-full min-w-0 whitespace-nowrap text-base leading-6 tabular-nums">{balance}</span>
         <span
           className={`h-4 w-full min-w-0 whitespace-nowrap text-[11px] leading-4 tabular-nums ${
             credit?.over ? 'text-muted-foreground' : 'text-muted-foreground/50'
           }`}
         >
-          {showLeft ? (fit === 'full' ? fullLeft : leftText(money, credit, account, t, fit)) : null}
+          {showLeft ? (fit === 'full' ? fullLeft : creditLimitText(money, credit, account, t, fit)) : null}
         </span>
       </span>
       <span className="mt-auto flex w-full min-w-0 items-center justify-between gap-2 pb-1">

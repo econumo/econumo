@@ -71,10 +71,11 @@ beforeEach(() => {
   mockViewport(true)
 })
 
-it('a credit card tile names the credit left and the type, at the fixed height', async () => {
+it('a credit card tile names its limit and the type, at the fixed height', async () => {
   renderTree()
   const button = await tile('Visa')
-  expect(button).toHaveAccessibleName(expect.stringContaining('$700.00 left'))
+  expect(button).toHaveAccessibleName(expect.stringContaining('limit 1K'))
+  expect(button).not.toHaveAccessibleName(expect.stringContaining('left'))
   expect(button).toHaveAccessibleName(expect.stringContaining('Credit card'))
   expect(button).toHaveClass('h-[108px]')
   const fill = stripFill(button)
@@ -95,7 +96,8 @@ it('the strip turns amber at 90% used and stays full at the limit', async () => 
 it('over the limit says so in words and fills the strip red', async () => {
   renderTree()
   const button = await tile('Gas card')
-  expect(button).toHaveTextContent('$50.00 over limit')
+  expect(button).toHaveTextContent('50.00 over limit')
+  expect(button).not.toHaveTextContent('$50.00')
   const fill = stripFill(button)
   expect(fill).toHaveStyle({ width: '100%' })
   expect(fill).toHaveClass('bg-destructive')
@@ -109,17 +111,17 @@ it('a checking account in the black shows its type but no left line or strip', a
   expect(stripFill(button)).toBeNull()
 })
 
-it('a checking account below 0 shows the overdraft left and its strip', async () => {
+it('a checking account below 0 shows its overdraft and its strip', async () => {
   renderTree()
   const button = await tile('Overdraft')
-  expect(button).toHaveTextContent('$300.00 left')
+  expect(button).toHaveTextContent('overdraft 500')
   expect(stripFill(button)).toHaveStyle({ width: '40%' })
 })
 
-it('a credit card without a limit shows its type only', async () => {
+it('a credit card without a limit shows neither its type nor a line', async () => {
   renderTree()
   const button = await tile('Debit')
-  expect(button).toHaveTextContent('Credit card')
+  expect(button).not.toHaveTextContent('Credit card')
   expect(button).not.toHaveTextContent(/left/)
   expect(stripFill(button)).toBeNull()
 })
