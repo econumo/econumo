@@ -238,14 +238,14 @@ export function AccountPage() {
                   {sharedAvatars}
                 </div>
                 <HeaderBalance compact text={money.exact(account.balance, account.currency, { extraDigits: true })} />
-                {hintText ? (
-                  <p className="text-xs text-muted-foreground tabular-nums" data-testid="account-pending-hint">
-                    {hintText}
-                  </p>
-                ) : null}
                 {detail ? (
                   <p className="text-xs text-muted-foreground tabular-nums" data-testid="account-detail">
                     {detail}
+                  </p>
+                ) : null}
+                {hintText ? (
+                  <p className="text-xs text-muted-foreground tabular-nums" data-testid="account-pending-hint">
+                    {hintText}
                   </p>
                 ) : null}
               </div>
