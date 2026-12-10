@@ -168,7 +168,7 @@ Today
    Streamly             Subscription        −$12.99
 ```
 
-- **Account page**: a tinted card pinned above the transaction list, heading
+- **Account page**: a neutral grey card (the search field's grey, with an amber clock) pinned above the transaction list, heading
   "Pending at bank · <sum>" (the number of holds when any is in another currency). The
   heading line folds the card to that one line and opens it again; the choice is remembered
   per device (`localStorage`), for every account. Rows are muted with a clock mark, show

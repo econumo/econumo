@@ -40,7 +40,7 @@ export function PendingBankCard({ account, rows }: { account: AccountDto; rows: 
       role="region"
       aria-label={heading}
       data-testid="pending-bank-card"
-      className="flex shrink-0 flex-col gap-1 rounded-xl bg-avatar-amber-tint/35 px-3 py-2.5 dark:bg-avatar-amber-tint"
+      className="flex shrink-0 flex-col gap-1 rounded-xl bg-econumo-card px-3 py-2.5"
     >
       <button
         type="button"
@@ -51,7 +51,7 @@ export function PendingBankCard({ account, rows }: { account: AccountDto; rows: 
           setCollapsed(!collapsed)
         }}
       >
-        <Clock className="size-4 shrink-0 text-avatar-amber" aria-hidden />
+        <Clock className="size-4 shrink-0 text-amber-600 dark:text-avatar-amber" aria-hidden />
         <span className="min-w-0 flex-1 truncate">{heading}</span>
         <span className="shrink-0 text-xs uppercase tracking-wide text-muted-foreground">
           {collapsed ? t('common.button.show.label') : t('common.button.hide.label')}
