@@ -4,7 +4,7 @@ import type { AccountDto } from '@/api/dto/account'
 import { moneyFormatter } from '@/lib/money'
 import { EN_US_RECIPE } from '@/lib/numberFormat/recipe'
 import { fixtureDeRecipe, fixtureOwner, fixtureUsd } from '@/test/fixtures'
-import { accountCredit, compactMoney, hasLeftLine, headerCreditText, kindLabel, leftText, settingsParts, wholeMoney } from './accountCredit'
+import { accountCredit, compactMoney, creditLimitText, hasLeftLine, headerCreditText, kindLabel, leftText, settingsParts, wholeMoney } from './accountCredit'
 
 const t = i18n.getFixedT('en')
 // US marks with the label after the number, so the expectations read as the amounts always did
@@ -115,26 +115,51 @@ describe('leftText', () => {
 })
 
 describe('headerCreditText', () => {
-  it('words the header line', () => {
+  it('names the limit as Settings does, or how far over it the account is, without the symbol', () => {
     const o = { balance: '-300' }
-    expect(plain(headerCreditText(money, credit(o), account(o), t))).toBe('700.00 $ left of 1,000.00 $')
+    expect(plain(headerCreditText(money, credit(o), account(o), t))).toBe('limit 1K')
     const over = { balance: '-1050' }
-    expect(plain(headerCreditText(money, credit(over), account(over), t))).toBe('50.00 $ over the 1,000.00 $ limit')
+    expect(plain(headerCreditText(money, credit(over), account(over), t))).toBe('50.00 over limit')
     const chk = { kind: 'checking', negativeLimit: '500', balance: '-600' }
-    expect(plain(headerCreditText(money, credit(chk), account(chk), t))).toBe('100.00 $ over the 500.00 $ overdraft')
+    expect(plain(headerCreditText(money, credit(chk), account(chk), t))).toBe('100.00 over limit')
+    const inUse = { kind: 'checking', negativeLimit: '500', balance: '-200' }
+    expect(plain(headerCreditText(money, credit(inUse), account(inUse), t))).toBe('overdraft 500')
     const idle = { kind: 'checking', negativeLimit: '500', balance: '2340.5' }
-    expect(plain(headerCreditText(money, credit(idle), account(idle), t))).toBe('Overdraft 500.00 $')
+    expect(plain(headerCreditText(money, credit(idle), account(idle), t))).toBe('overdraft 500')
   })
 
-  it('keeps every digit, like the header balance', () => {
-    const o = { negativeLimit: '2000000.5', balance: '-765432.123' }
-    expect(plain(headerCreditText(money, credit(o), account(o), t))).toBe('1,234,568.377 $ left of 2,000,000.50 $')
+  it('shortens a limit only when nothing is lost', () => {
+    const o = { negativeLimit: '12750', balance: '-300' }
+    expect(plain(headerCreditText(money, credit(o), account(o), t))).toBe('limit 12,750')
+    const round = { negativeLimit: '13000', balance: '-300' }
+    expect(plain(headerCreditText(money, credit(round), account(round), t))).toBe('limit 13K')
   })
 
-  it('never puts a plain space between an amount and its symbol', () => {
-    const text = headerCreditText(money, credit({ balance: '-300' }), account({ balance: '-300' }), t)
-    expect(text).not.toMatch(/ \$/)
-    expect(text.match(/\d\u00a0\$/g)).toHaveLength(2)
+  it('keeps every stored digit of a limit in the header', () => {
+    const o = { negativeLimit: '1000.125', balance: '-300' }
+    expect(plain(headerCreditText(money, credit(o), account(o), t))).toBe('limit 1,000.125')
+  })
+
+  it('a tile steps a limit with cents down to whole units, then to the short form', () => {
+    const o = { negativeLimit: '1234567.5', balance: '-300' }
+    expect(plain(creditLimitText(money, credit(o), account(o), t, 'full'))).toBe('limit 1,234,567.50')
+    expect(plain(creditLimitText(money, credit(o), account(o), t, 'whole'))).toBe('limit 1,234,568')
+    expect(plain(creditLimitText(money, credit(o), account(o), t, 'compact'))).toBe('limit 1.2M')
+  })
+
+  it('a zero limit stays 0 at every fit', () => {
+    const o = { negativeLimit: '0', balance: '0' }
+    for (const fit of ['full', 'whole', 'compact'] as const) expect(plain(creditLimitText(money, credit(o), account(o), t, fit))).toBe('limit 0')
+  })
+
+  it('keeps the decimals of a limit that has them', () => {
+    const o = { negativeLimit: '2500.5', balance: '-300' }
+    expect(plain(headerCreditText(money, credit(o), account(o), t))).toBe('limit 2,500.50')
+  })
+
+  it('keeps every digit of an amount over the limit, like the header balance', () => {
+    const o = { negativeLimit: '1000', balance: '-1000.123' }
+    expect(plain(headerCreditText(money, credit(o), account(o), t))).toBe('0.123 over limit')
   })
 })
 

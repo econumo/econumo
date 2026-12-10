@@ -286,4 +286,21 @@ describe('amount', () => {
     render(<TransactionRow transaction={transfer} pageAccount={pageAccount} />, fixtureDeRecipe)
     expect(amountText()).toBe('\u2212100,00\u00a0$')
   })
+
+  it('omitCurrency drops the symbol only for the page account currency, on both sides of a cross-currency transfer', () => {
+    const euroPage = { ...pageAccount, id: 'a2', name: 'Euro', currency: { id: 'eur', code: 'EUR', symbol: '\u20ac', fractionDigits: 2 } } as unknown as AccountDto
+    const transfer = {
+      ...baseTx, type: 'transfer', accountRecipientId: 'a2', accountRecipient: euroPage, amount: '100', amountRecipient: '92.5',
+      categoryId: null, category: undefined,
+    } as unknown as ViewTransaction
+    render(<TransactionRow transaction={transfer} pageAccount={euroPage} omitCurrency />, fixtureDeRecipe)
+    expect(amountText()).toBe('+92,50')
+    cleanup()
+    render(<TransactionRow transaction={transfer} pageAccount={pageAccount} omitCurrency />, fixtureDeRecipe)
+    expect(amountText()).toBe('\u2212100,00')
+    cleanup()
+    // a row whose shown side is in another currency than the page keeps its symbol
+    render(<TransactionRow transaction={{ ...transfer, accountRecipient: { ...euroPage, currency: { id: 'gbp', code: 'GBP', symbol: '\u00a3', fractionDigits: 2 } } } as unknown as ViewTransaction} pageAccount={euroPage} omitCurrency />, fixtureDeRecipe)
+    expect(amountText()).toBe('+92,50\u00a0\u00a3')
+  })
 })
