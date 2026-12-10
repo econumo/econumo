@@ -1850,7 +1850,10 @@
       "currency_title": "Valuta",
       "add": "Rekening toevoegen",
       "default_cash": "Contant",
-      "balance_of": "Saldo van {name}"
+      "balance_of": "Saldo van {name}",
+      "imported_balance": "Geïmporteerd saldo: {amount}",
+      "which_currency": "Welke valuta klopt?",
+      "which_balance": "Welk saldo klopt?"
     },
     "categories_step": {
       "heading": "Waaraan geeft u geld uit?",

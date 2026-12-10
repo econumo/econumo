@@ -1850,7 +1850,10 @@
       "currency_title": "Valuta",
       "add": "Aggiungi conto",
       "default_cash": "Contanti",
-      "balance_of": "Saldo di {name}"
+      "balance_of": "Saldo di {name}",
+      "imported_balance": "Saldo importato: {amount}",
+      "which_currency": "Qual è la valuta giusta?",
+      "which_balance": "Qual è il saldo giusto?"
     },
     "categories_step": {
       "heading": "In cosa spendi?",

@@ -1850,7 +1850,10 @@
       "currency_title": "Devise",
       "add": "Ajouter un compte",
       "default_cash": "Espèces",
-      "balance_of": "Solde de {name}"
+      "balance_of": "Solde de {name}",
+      "imported_balance": "Solde importé : {amount}",
+      "which_currency": "Quelle devise est la bonne ?",
+      "which_balance": "Quel solde est le bon ?"
     },
     "categories_step": {
       "heading": "Où va votre argent ?",

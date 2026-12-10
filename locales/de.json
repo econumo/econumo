@@ -1850,7 +1850,10 @@
       "currency_title": "Währung",
       "add": "Konto hinzufügen",
       "default_cash": "Bargeld",
-      "balance_of": "Kontostand von {name}"
+      "balance_of": "Kontostand von {name}",
+      "imported_balance": "Importierter Kontostand: {amount}",
+      "which_currency": "Welche Währung stimmt?",
+      "which_balance": "Welcher Kontostand stimmt?"
     },
     "categories_step": {
       "heading": "Wofür geben Sie Geld aus?",

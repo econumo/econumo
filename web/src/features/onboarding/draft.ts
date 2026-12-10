@@ -3,6 +3,9 @@ import type { Id } from '@/api/types'
 // accountId: the row stands for an account the user already has, so it is never created
 // labelKey: a default the user has not renamed; its name follows the UI language
 // iconPicked: the icon was chosen by hand, so no suggestion replaces it
+// edited: what the user typed or picked themselves, the only fields carried onto an imported
+// account of the same name; 'ambiguous' is a row from a draft written before the flags existed
+export type EditFlag = true | 'ambiguous'
 export type AccountRow = {
   key: string
   name: string
@@ -12,6 +15,7 @@ export type AccountRow = {
   accountId?: Id
   labelKey?: string
   iconPicked?: boolean
+  edited?: { balance?: EditFlag; currency?: EditFlag; icon?: true }
 }
 // iconPicked: as on an account row
 export type CategoryRow = {
@@ -66,6 +70,18 @@ const NOTIFICATIONS_OPS: NotificationsOp[] = ['handoff', 'skipped', 'done', 'tur
 
 const storageKey = (userId: Id) => `econumo-day0:${userId}`
 
+// A row stored without flags keeps only unambiguous evidence: a hand-picked icon and a non-zero
+// balance. A "0" may be a blank the submit turned into zero, and a currency may be the prefilled
+// one, so both are left for the user to choose when an import disagrees.
+export function withEditFlags(row: AccountRow): AccountRow {
+  if (row.accountId || row.edited) return row
+  const edited: NonNullable<AccountRow['edited']> = { currency: 'ambiguous' }
+  if (row.iconPicked) edited.icon = true
+  const balance = typeof row.balance === 'string' ? row.balance.trim() : ''
+  if (balance !== '') edited.balance = Number(balance) === 0 ? 'ambiguous' : true
+  return { ...row, edited }
+}
+
 export function loadDraft(userId: Id): Day0Draft | null {
   try {
     const raw = localStorage.getItem(storageKey(userId))
@@ -91,7 +107,8 @@ export function loadDraft(userId: Id): Day0Draft | null {
       const key = storedOps[op]
       if (typeof key === 'string') notificationKeys[op] = key
     }
-    return { ...emptyDraft(), ...rest, keys, notificationKeys }
+    const rows = Array.isArray(rest.rows) ? rest.rows.map(withEditFlags) : []
+    return { ...emptyDraft(), ...rest, rows, keys, notificationKeys }
   } catch {
     return null
   }

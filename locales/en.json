@@ -1850,7 +1850,10 @@
       "currency_title": "Currency",
       "add": "Add account",
       "default_cash": "Cash",
-      "balance_of": "Balance of {name}"
+      "balance_of": "Balance of {name}",
+      "imported_balance": "Imported balance: {amount}",
+      "which_currency": "Which currency is right?",
+      "which_balance": "Which balance is right?"
     },
     "categories_step": {
       "heading": "What do you spend on?",

@@ -1850,7 +1850,10 @@
       "currency_title": "Waluta",
       "add": "Dodaj konto",
       "default_cash": "Gotówka",
-      "balance_of": "Saldo konta {name}"
+      "balance_of": "Saldo konta {name}",
+      "imported_balance": "Zaimportowane saldo: {amount}",
+      "which_currency": "Która waluta jest właściwa?",
+      "which_balance": "Które saldo jest właściwe?"
     },
     "categories_step": {
       "heading": "Na co wydajesz pieniądze?",

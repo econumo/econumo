@@ -1850,7 +1850,10 @@
       "currency_title": "Валюта",
       "add": "Додати рахунок",
       "default_cash": "Готівка",
-      "balance_of": "Баланс рахунку {name}"
+      "balance_of": "Баланс рахунку {name}",
+      "imported_balance": "Імпортований баланс: {amount}",
+      "which_currency": "Яка валюта правильна?",
+      "which_balance": "Який баланс правильний?"
     },
     "categories_step": {
       "heading": "На що ви витрачаєте?",

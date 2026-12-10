@@ -1850,7 +1850,10 @@
       "currency_title": "币种",
       "add": "添加账户",
       "default_cash": "现金账户",
-      "balance_of": "{name} 的余额"
+      "balance_of": "{name} 的余额",
+      "imported_balance": "导入的余额：{amount}",
+      "which_currency": "哪个币种是对的？",
+      "which_balance": "哪个余额是对的？"
     },
     "categories_step": {
       "heading": "你的钱花在哪里？",

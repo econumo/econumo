@@ -1850,7 +1850,10 @@
       "currency_title": "Валюта",
       "add": "Добавить счёт",
       "default_cash": "Наличные",
-      "balance_of": "Баланс счёта {name}"
+      "balance_of": "Баланс счёта {name}",
+      "imported_balance": "Импортированный баланс: {amount}",
+      "which_currency": "Какая валюта верна?",
+      "which_balance": "Какой баланс верен?"
     },
     "categories_step": {
       "heading": "На что вы тратите?",

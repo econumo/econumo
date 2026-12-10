@@ -1850,7 +1850,10 @@
       "currency_title": "Moneda",
       "add": "Añadir cuenta",
       "default_cash": "Efectivo",
-      "balance_of": "Saldo de {name}"
+      "balance_of": "Saldo de {name}",
+      "imported_balance": "Saldo importado: {amount}",
+      "which_currency": "¿Qué moneda es la correcta?",
+      "which_balance": "¿Qué saldo es el correcto?"
     },
     "categories_step": {
       "heading": "¿En qué gastas?",

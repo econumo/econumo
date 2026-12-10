@@ -14,6 +14,7 @@ import { queryKeys } from '@/app/queryKeys'
 import type { CurrentUserDto } from '@/api/dto/user'
 import { beginUserWrite, writeUser } from '@/features/user/userCache'
 import { EN_US_RECIPE, recipeJson } from '@/lib/numberFormat/recipe'
+import { resetImportFinalizeMemory, useImportFinalizeStore } from './importFinalize'
 
 function renderStep(props: Partial<React.ComponentProps<typeof AccountsStep>> = {}, handlers: Parameters<typeof coreHandlers>[0] = {}) {
   server.use(...coreHandlers(handlers))
@@ -935,6 +936,137 @@ describe('AccountsStepBody', () => {
     await user.click(screen.getByRole('button', { name: 'Save and continue' }))
     await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
     expect(routes.srv.calls[1].key).toBe(routes.srv.calls[0].key)
+  })
+})
+
+describe('a typed row meets an imported account of the same name', () => {
+  afterEach(() => resetImportFinalizeMemory())
+
+  const importCash = async (queryClient: QueryClient, account: (typeof fixtureAccounts)[number]) => {
+    server.use(http.get('*/api/v1/account/get-account-list', () => HttpResponse.json({ success: true, message: '', data: { items: [account] } })))
+    act(() => {
+      useImportFinalizeStore.setState({ entries: { 'u1:up-1': { uploadId: 'up-1', ids: [account.id], key: 'k-up', state: 'done' } } })
+    })
+    await act(() => queryClient.invalidateQueries({ queryKey: ['accounts'] }))
+  }
+
+  it('becomes the imported account\'s row: no new Cash, its edits sent on the imported id, Save waits for the currency', async () => {
+    localStorage.clear()
+    const routes = stepRoutes({ option: 'categories' })
+    server.use(...coreHandlers({ accounts: [], user: userWith('categories') }), ...routes.handlers)
+    const user = userEvent.setup()
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const onDone = vi.fn(() => Promise.resolve())
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AccountsStepBody onDone={onDone} onSkip={() => Promise.resolve()} />
+      </QueryClientProvider>,
+    )
+    await ready()
+    expect(nameInputs()[0]).toHaveValue('Cash')
+    await user.type(balanceInputs()[0], '100')
+    await pickCurrency(user, 0, 'EUR')
+    await user.click(within(rowsEls()[0]).getByRole('button', { name: 'Change icon' }))
+    await user.click(within(await screen.findByRole('dialog')).getByRole('option', { name: 'account_balance_wallet' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+    const importedCash = { ...fixtureAccounts[0], id: 'acc-imp-cash', name: 'Cash', balance: '80', currency: fixtureUsd, icon: 'wallet' }
+    await importCash(queryClient, importedCash)
+
+    await waitFor(() => expect(screen.queryByLabelText('Account name')).not.toBeInTheDocument())
+    expect(rowsEls()).toHaveLength(1)
+    expect(screen.getByLabelText('Balance of Cash')).toHaveValue('100')
+    expect(screen.getByText('Imported balance: $80.00')).toBeInTheDocument()
+    expect(within(rowsEls()[0]).getByText('account_balance_wallet')).toBeInTheDocument()
+    const prompt = screen.getByRole('group', { name: 'Which currency is right?' })
+    expect(screen.getByRole('button', { name: 'Save and continue' })).toBeDisabled()
+
+    await user.click(within(prompt).getByRole('button', { name: 'EUR' }))
+    expect(screen.queryByRole('group', { name: 'Which currency is right?' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Save and continue' }))
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
+    const body = routes.srv.calls[0].body
+    expect(body.accounts).toEqual([])
+    expect(body.balances).toEqual([{ accountId: 'acc-imp-cash', balance: '100' }])
+    expect(body.currencies).toEqual([{ accountId: 'acc-imp-cash', currencyId: 'cur-eur' }])
+    expect(body.icons).toEqual([{ id: 'acc-imp-cash', icon: 'account_balance_wallet' }])
+  })
+
+  it('choosing the imported currency keeps it and converts nothing', async () => {
+    localStorage.clear()
+    const routes = stepRoutes({ option: 'categories' })
+    server.use(...coreHandlers({ accounts: [], user: userWith('categories') }), ...routes.handlers)
+    const user = userEvent.setup()
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const onDone = vi.fn(() => Promise.resolve())
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AccountsStepBody onDone={onDone} onSkip={() => Promise.resolve()} />
+      </QueryClientProvider>,
+    )
+    await ready()
+    await user.type(balanceInputs()[0], '100')
+    await pickCurrency(user, 0, 'EUR')
+    await importCash(queryClient, { ...fixtureAccounts[0], id: 'acc-imp-cash', name: 'Cash', balance: '80', currency: fixtureUsd })
+    const prompt = await screen.findByRole('group', { name: 'Which currency is right?' })
+    await user.click(within(prompt).getByRole('button', { name: 'USD' }))
+    await user.click(screen.getByRole('button', { name: 'Save and continue' }))
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
+    const body = routes.srv.calls[0].body
+    expect(body.currencies).toBeUndefined()
+    expect(body.balances).toEqual([{ accountId: 'acc-imp-cash', balance: '100' }])
+  })
+
+  it('an untouched row merges silently: the imported values stand', async () => {
+    localStorage.clear()
+    const routes = stepRoutes({ option: 'categories' })
+    server.use(...coreHandlers({ accounts: [], user: userWith('categories') }), ...routes.handlers)
+    const user = userEvent.setup()
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const onDone = vi.fn(() => Promise.resolve())
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AccountsStepBody onDone={onDone} onSkip={() => Promise.resolve()} />
+      </QueryClientProvider>,
+    )
+    await ready()
+    await addAccount(user)
+    await user.type(nameInputs()[1], 'Bank')
+    await importCash(queryClient, { ...fixtureAccounts[1], id: 'acc-imp-bank', name: 'bank', currency: fixtureEur })
+    // the Bank row became the imported account's, and the untouched Cash row withdrew
+    await waitFor(() => expect(screen.queryByLabelText('Account name')).not.toBeInTheDocument())
+    expect(rowsEls()).toHaveLength(1)
+    expect(screen.queryByRole('group', { name: 'Which currency is right?' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/^Imported balance/)).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Save and continue' }))
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
+    const body = routes.srv.calls[0].body
+    expect(body.accounts).toEqual([])
+    expect(body.balances).toBeUndefined()
+    expect(body.currencies).toBeUndefined()
+  })
+
+  it('a legacy draft row of 0 against an imported 80 asks which balance and sends the one chosen', async () => {
+    localStorage.clear()
+    localStorage.setItem('econumo-day0:u1', JSON.stringify({ keys: {}, rows: [{ key: 'k1', name: 'Cash', balance: '0', currencyId: 'cur-usd', icon: 'payments' }] }))
+    const routes = stepRoutes({ option: 'categories' })
+    server.use(...coreHandlers({ accounts: [], user: userWith('categories') }), ...routes.handlers)
+    const user = userEvent.setup()
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const onDone = vi.fn(() => Promise.resolve())
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AccountsStepBody onDone={onDone} onSkip={() => Promise.resolve()} />
+      </QueryClientProvider>,
+    )
+    await ready()
+    await importCash(queryClient, { ...fixtureAccounts[0], id: 'acc-imp-cash', name: 'Cash', balance: '80', currency: fixtureUsd })
+    const prompt = await screen.findByRole('group', { name: 'Which balance is right?' })
+    expect(screen.getByRole('button', { name: 'Save and continue' })).toBeDisabled()
+    await user.click(within(prompt).getByRole('button', { name: '$0.00' }))
+    await user.click(screen.getByRole('button', { name: 'Save and continue' }))
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
+    expect(routes.srv.calls[0].body.balances).toEqual([{ accountId: 'acc-imp-cash', balance: '0' }])
   })
 })
 
