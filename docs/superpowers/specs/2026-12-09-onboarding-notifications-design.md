@@ -333,9 +333,17 @@ Accounts stay locked; the AI savings review runs only when finalisation creates 
 - **Timing**: a reminder-only pass runs every 5 minutes (cheap: only users with the reminder on
   whose local hour has just been reached and who have no reminder for today), so a reminder at
   H fires by about H:05 in any timezone, including half-hour offsets.
-- **Typed account vs imported account**: when an import started from Accounts creates an account
-  whose name matches an unsaved typed row (case-insensitive), that typed row is removed and a
-  one-line note says the account came from the file, so saving never creates a duplicate or
-  double-counts its balance **(call)**.
+- **Typed account vs imported account** (round 5): when an import started from Accounts creates
+  an account whose name matches an unsaved typed row (case-insensitive), the two become ONE row:
+  the imported account's review row, carrying the user's typed currency and balance as edits
+  (the existing review row already edits currency and balance through a correction). If the
+  typed balance differs from the imported one, the row shows both before saving and the typed one
+  wins unless changed. Never a duplicate account, never a lost edit **(call)**.
 - **No writable account**: if the user has no account they can log to, screen 2 says reminders
   start once they add one, and Settings shows the reminder as paused with that reason.
+
+## Round 5 (Codex) — folded in
+
+- Typed vs imported account: see the round-4 bullet, rewritten.
+- Screen 1 always shows "Already installed? Open Econumo from your home screen to continue." so
+  people the browser cannot detect as having installed are not stuck.
