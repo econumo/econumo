@@ -3,6 +3,8 @@ package notification
 import (
 	"context"
 	"time"
+
+	"github.com/econumo/econumo/internal/model"
 )
 
 // SetTimingsForTest shortens every interval so tests run in milliseconds.
@@ -48,3 +50,6 @@ func (s *Service) AddSenderForTest(snd Sender) { s.senders[snd.Provider()] = snd
 var NewTelegramSenderForTest = newTelegramSender
 
 var NewWebpushSenderForTest = newWebpushSender
+
+// DropKindForTest makes the service a build that has no handler for kind.
+func (s *Service) DropKindForTest(kind model.NotificationKind) { delete(s.kinds, kind) }

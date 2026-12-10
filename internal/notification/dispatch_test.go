@@ -1164,6 +1164,7 @@ func TestDispatch_RetryBeyondLifetimeExpires(t *testing.T) {
 // has one, and gives up only once the row's delivery lifetime is over.
 func TestPrepare_UnhandledKindWaitsThenSkips(t *testing.T) {
 	e := newDispatchEnv(t)
+	e.svc.DropKindForTest(model.NotificationKindDailyReminder)
 	link := e.link()
 	now := e.at(2026, 12, 5, 10, 0)
 	expires := now.Add(12 * time.Hour)
