@@ -79,11 +79,12 @@ export function OnboardingPage() {
     try {
       await complete.mutateAsync()
       if (userId) clearDraft(userId)
-      navigate(landing.current)
+      // a phone's home is the account list, which is where it starts its day, not the Plan
+      navigate(isCompact && landing.current === RouterPage.PLAN ? RouterPage.HOME : landing.current)
     } finally {
       completing.current = false
     }
-  }, [complete, navigate, userId])
+  }, [complete, navigate, userId, isCompact])
 
   // Steps answered elsewhere (another device, the budget page) finish the
   // flow on arrival; only once, so a failure waits for the Finish button.

@@ -16,9 +16,11 @@ vi.mock('@/features/csvImport/ImportWizard', () => ({
 }))
 
 // the onboarding option: "completed", else the answered steps ("" = none yet, stored as "started")
-const userWith = (steps: string, completed = false) => ({
+const userWith = (steps: string, completed = false, budget: string | null = null) => ({
   ...fixtureUser,
-  options: fixtureUser.options.map((o) => (o.name === 'onboarding' ? { ...o, value: completed ? 'completed' : steps || 'started' } : o)),
+  options: fixtureUser.options.map((o) =>
+    o.name === 'onboarding' ? { ...o, value: completed ? 'completed' : steps || 'started' } : o.name === 'budget' ? { ...o, value: budget } : o,
+  ),
 })
 
 function renderPage() {
@@ -26,6 +28,7 @@ function renderPage() {
   const router = createMemoryRouter(
     [
       { path: '/onboarding', element: <OnboardingPage /> },
+      { path: '/', element: <div>HOME ROUTE</div> },
       { path: '/plan', element: <div>PLAN ROUTE</div> },
       { path: '/settings/categories', element: <div>CATEGORIES SETTINGS</div> },
       { path: '/settings/apple-wallet', element: <div>WALLET SETTINGS</div> },
@@ -50,7 +53,7 @@ const markStep = (stored: string, step: string) =>
 // get-user-data serves the stored option, an update-onboarding POST replaces it
 function serve(initial: string) {
   posts = []
-  const state = { stored: initial, completed: false, failComplete: false, budgets: [fixtureWireBudget.meta] as { id: string }[], categoryListCalls: 0, imported: false }
+  const state = { stored: initial, completed: false, failComplete: false, defaultBudget: null as string | null, budgets: [fixtureWireBudget.meta] as { id: string }[], categoryListCalls: 0, imported: false }
   server.use(...coreHandlers({ budgets: [], categories: [] }))
   // added later, so these answer ahead of the core handlers
   server.use(
@@ -92,7 +95,7 @@ function serve(initial: string) {
       }
       posts.push({ path: 'complete-onboarding' })
       state.completed = true
-      return ok({ user: userWith(state.stored, true) })
+      return ok({ user: userWith(state.stored, true, state.defaultBudget) })
     }),
   )
   return state
@@ -231,6 +234,26 @@ it('Complete setup skips every open step, then completes onboarding', async () =
   expect(await screen.findByText('PLAN ROUTE')).toBeInTheDocument()
   expect(posts.at(-1)).toEqual({ path: 'complete-onboarding' })
   await waitFor(() => expect(state.stored.split(',').sort()).toEqual(['!accounts', '!categories', '!plan', 'import']))
+})
+
+describe('on a phone', () => {
+  beforeEach(() => mockViewport(true))
+
+  it('finishing lands on the account list, not the Plan', async () => {
+    serve('import')
+    const user = userEvent.setup()
+    renderPage()
+    await heading('What do you spend on?')
+    await user.click(screen.getByRole('button', { name: 'Complete setup' }))
+    expect(await screen.findByText('HOME ROUTE')).toBeInTheDocument()
+  })
+
+  it('finishing with a budget lands on the account list too', async () => {
+    const state = serve('import,!categories,accounts,!plan')
+    state.defaultBudget = 'b1'
+    renderPage()
+    expect(await screen.findByText('HOME ROUTE')).toBeInTheDocument()
+  })
 })
 
 describe('Connect your accounts', () => {

@@ -280,6 +280,11 @@ navigation (single-pane vs sidebar).
 - [ ] A user whose every visible step is already done or skipped (answered
       on another device) is completed on arrival and lands on `/plan`; if
       that request fails, the error shows with a Finish button that retries.
+- [ ] 📱 On a phone, finishing onboarding (any of the ways above that lands
+      on the Plan) lands on the account list (`/`) instead, with or without
+      a budget; the Connect step's settings links still open their page.
+- [ ] 📱 The Plan/Budget "no budget yet" screen on a phone has a back button
+      (top left) that opens the account list.
 - [ ] 📱 On a phone, the menu button at the top left of Getting started opens
       the navigation list (Settings, accounts, logout reachable) without
       completing onboarding; its "Getting started" link returns to the page.
