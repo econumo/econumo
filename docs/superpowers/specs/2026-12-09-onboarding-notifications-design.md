@@ -275,3 +275,28 @@ edits and scroll position with the imported rows visible. The wizard already cal
 `finish-import`; keep its partial-result dialog and offer "Retry setup" when finalisation fails
 so successful rows are never uploaded twice. Categories already completed before an import from
 Accounts stay locked; the AI savings review runs only when finalisation creates the budget.
+
+## UX review round 2 (Codex) — also folded in, overriding the above
+
+- **Push expiry**: iOS requires a visible notification for every push received, so the service
+  worker does NOT drop expired reminders. Expiry is enforced before dispatch and through the push
+  TTL only; the spec promises a send cutoff, not a display cutoff.
+- **Capability**: the step shows screen 2 only when this browser's push support check (the
+  existing device checks: push APIs, service worker) passes, not merely when the server has a
+  key. Capability lookup or enrolment failure shows "Try again" and "Continue"; onboarding never
+  waits indefinitely (a bounded wait, then the step behaves as unavailable).
+- **Import from Accounts**: visible accounts created by an import started on the Accounts step
+  join the onboarding budget even when Categories already created it (`FinishImport` /
+  `SaveAccounts` must add them).
+- **Hour clamping**: the reminder hour is clamped into the notification hours on first enable as
+  well as on later range edits, so the offered "{time}" is always one that can fire. The new
+  settings fields are optional on `update-settings`: a client that omits them keeps the saved
+  reminder choice and hour.
+- **Durable resume**: starting the install hand-off is recorded on the server for the user (the
+  builder picks how, e.g. a marker in the onboarding option that is not a done/skip answer), and
+  the installed app resumes on the notifications step even if earlier steps are unanswered.
+- **Offline boundary**: eligibility counts transactions the server has received by dispatch time.
+  The client hides the Inbox reminder while a transaction add is waiting to be sent, and a cached
+  reminder card or badge from an earlier local day is hidden.
+- **Consent copy**: screen 2 also says "This phone will get your other Econumo notifications too,
+  such as low-balance warnings." before the permission prompt.
