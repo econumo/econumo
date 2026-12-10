@@ -1933,6 +1933,11 @@
       "later": "U kunt dit later altijd instellen via Instellingen.",
       "finish": "Instellen voltooien"
     },
+    "import_link": {
+      "open": "Bestand importeren",
+      "setup_failed": "Uw transacties zijn binnen, maar het instellen ervan is niet afgerond.",
+      "retry_setup": "Instellen opnieuw proberen"
+    },
     "retry": "Opnieuw proberen",
     "save_continue": "Opslaan en doorgaan",
     "skip": "Overslaan",

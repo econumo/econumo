@@ -1933,6 +1933,11 @@
       "later": "Sie können dies jederzeit später in den Einstellungen einrichten.",
       "finish": "Einrichtung abschließen"
     },
+    "import_link": {
+      "open": "Datei importieren",
+      "setup_failed": "Ihre Transaktionen sind da, aber die Einrichtung wurde nicht abgeschlossen.",
+      "retry_setup": "Einrichtung erneut versuchen"
+    },
     "retry": "Erneut versuchen",
     "save_continue": "Speichern und weiter",
     "skip": "Überspringen",

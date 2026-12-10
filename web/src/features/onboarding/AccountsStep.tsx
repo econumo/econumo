@@ -13,6 +13,7 @@ import { IconSuggestion } from '@/features/iconSuggestion/useIconSuggestion'
 import { defaultAccountIcon } from '@/lib/icons'
 import { usableCurrencies } from '@/features/currencies/selectable'
 import { useUserData, userCurrencyId } from '@/features/user/queries'
+import { useIsCompact } from '@/hooks/useIsCompact'
 import { apiErrorMessage } from '@/lib/apiError'
 import { cmp } from '@/lib/decimal'
 import { guessCurrencyCode } from '@/lib/regionCurrency'
@@ -23,6 +24,7 @@ import { decimalInput, parseBalance } from './balance'
 import { labelled, nameLengthValid, NAME_MAX, NAME_MIN } from './names'
 import { CurrenciesBlock, CurrencyListSheet } from './CurrenciesBlock'
 import { rowInput, rowTile } from './CategoriesStep'
+import { ImportFileLink } from './ImportFileLink'
 import type { StepBodyProps } from './OnboardingPage'
 import { StepLoadError } from './StepLoadError'
 import { useDay0, type AccountReview } from './useDay0'
@@ -52,6 +54,8 @@ interface AccountsStepProps {
   onSkip: () => void
   pending: boolean
   error?: ReactNode
+  // the Import a file link, placed by the step
+  importLink?: ReactNode
 }
 
 // "1234.5" in a two-digit currency reads "1234.50"; a longer fraction is never cut
@@ -64,8 +68,9 @@ function padFraction(value: string, digits: number): string {
 // currencyId '' = the row shows the default currency until the user picks one
 const emptyRow = (): AccountRow => ({ key: uuidv7(), name: '', balance: '', currencyId: '', icon: defaultAccountIcon })
 
-export function AccountsStep({ existing, initialRows, initialIcons, initialExtraCurrencyIds, onContinue, onSkip, pending, error }: AccountsStepProps) {
+export function AccountsStep({ existing, initialRows, initialIcons, initialExtraCurrencyIds, onContinue, onSkip, pending, error, importLink }: AccountsStepProps) {
   const { t, i18n } = useTranslation()
+  const isCompact = useIsCompact()
   const { data: currencies } = useCurrencies()
   const { data: user } = useUserData()
 
@@ -235,8 +240,12 @@ export function AccountsStep({ existing, initialRows, initialIcons, initialExtra
 
   return (
     <section className="flex flex-col gap-2">
-      <h2 className="text-2xl font-normal">{t('onboarding.accounts.heading')}</h2>
+      <div className="flex items-start justify-between gap-4">
+        <h2 className="text-2xl font-normal">{t('onboarding.accounts.heading')}</h2>
+        {isCompact ? null : importLink}
+      </div>
       <p className="text-sm text-muted-foreground">{t('onboarding.accounts.subtext')}</p>
+      {isCompact ? importLink : null}
 
       <ul className="mt-4 divide-y divide-border/60 overflow-hidden rounded-xl border bg-card">
         {existing.map((a) => {
@@ -449,7 +458,7 @@ export function AccountsStep({ existing, initialRows, initialIcons, initialExtra
   )
 }
 
-export function AccountsStepBody({ onDone, onSkip }: StepBodyProps) {
+export function AccountsStepBody({ onDone, onSkip, onImportResult }: StepBodyProps) {
   const { data: user } = useUserData()
   const accounts = useAccounts()
   const folders = useFolders()
@@ -477,6 +486,7 @@ export function AccountsStepBody({ onDone, onSkip }: StepBodyProps) {
       initialRows={day0.draft?.rows}
       initialIcons={day0.draft?.accountIcons}
       initialExtraCurrencyIds={day0.draft?.extraCurrencyIds}
+      importLink={<ImportFileLink step="accounts" onImportResult={onImportResult} />}
       pending={day0.pending || skipping}
       error={
         day0.error != null ? (

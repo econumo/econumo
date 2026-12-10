@@ -4,8 +4,14 @@ import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
 import { fixtureUser } from '@/test/fixtures'
 import { setToken } from '@/lib/storage'
+import { queryKeys } from '@/app/queryKeys'
+import { METRICS, trackEvent } from '@/lib/metrics'
 import { sendStep, StepSessionChangedError } from './finishImport'
-import { userWith } from './onboardingRoutes.test-utils'
+import { finalizeImport, importFinalizeStatus, loadImportFinalize, resetImportFinalizeMemory, retryImportFinalize } from './importFinalize'
+import { loadDraft } from './draft'
+import { stepRoutes, userWith } from './onboardingRoutes.test-utils'
+
+vi.mock('@/lib/metrics', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/metrics')>()), trackEvent: vi.fn() }))
 
 const replayError = () => {
   const response = { status: 409, statusText: 'Conflict', headers: {}, config: { headers: new AxiosHeaders() }, data: { success: false, message: '', code: 409, errors: {} } }
@@ -29,6 +35,8 @@ function stepCall() {
 
 beforeEach(() => {
   localStorage.clear()
+  resetImportFinalizeMemory()
+  vi.mocked(trackEvent).mockClear()
   window.econumoConfig = {}
   setToken('eco_ses_test', 'u1')
 })
@@ -70,5 +78,111 @@ describe('sendStep after a replay', () => {
     const { call } = stepCall()
     await expect(sendStep(new QueryClient(), 'u1', 'categories', call)).resolves.toBe('mappings')
     expect(call).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('import finalisation', () => {
+  function setup(option = '') {
+    const routes = stepRoutes({ option })
+    server.use(routes.userHandler, ...routes.handlers)
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    queryClient.setQueryData(queryKeys.user, userWith(option))
+    return { srv: routes.srv, queryClient }
+  }
+  const finishCalls = (srv: ReturnType<typeof setup>['srv']) => srv.calls.filter((c) => c.path === 'finish-import')
+
+  it('sends the upload\'s accounts under its own key, takes the user and keeps the budget for the plan step', async () => {
+    const { srv, queryClient } = setup('')
+    await finalizeImport(queryClient, 'u1', 'up1', ['a1', 'a2'])
+    expect(finishCalls(srv)).toEqual([{ path: 'finish-import', key: expect.any(String), body: { accountIds: ['a1', 'a2'] } }])
+    expect(queryClient.getQueryData<{ options: { name: string; value: string }[] }>(queryKeys.user)?.options.find((o) => o.name === 'onboarding')?.value).toBe('import')
+    expect(loadDraft('u1')!.budgetId).toBe('b-onb')
+    expect(loadDraft('u1')!.keys).not.toHaveProperty('import')
+    expect(trackEvent).toHaveBeenCalledWith(METRICS.ONBOARDING_IMPORT_FINISHED, { budget: true })
+    expect(importFinalizeStatus('u1')).toBeNull()
+  })
+
+  it('a second import while the first is settling finalises separately with its own ids', async () => {
+    const { srv, queryClient } = setup('')
+    await Promise.all([finalizeImport(queryClient, 'u1', 'up1', ['a1']), finalizeImport(queryClient, 'u1', 'up2', ['b1'])])
+    const calls = finishCalls(srv)
+    expect(calls.map((c) => c.body)).toEqual([{ accountIds: ['a1'] }, { accountIds: ['b1'] }])
+    expect(calls[0].key).not.toBe(calls[1].key)
+  })
+
+  it('only calls for the same upload share one request', async () => {
+    const { srv, queryClient } = setup('')
+    await Promise.all([finalizeImport(queryClient, 'u1', 'up1', ['a1']), finalizeImport(queryClient, 'u1', 'up1', ['a1'])])
+    expect(finishCalls(srv)).toHaveLength(1)
+    // a retried chunk of a finalised upload sends nothing more
+    await finalizeImport(queryClient, 'u1', 'up1', ['a1'])
+    expect(finishCalls(srv)).toHaveLength(1)
+  })
+
+  it('a failure marks the upload failed; the retry resends the same key and ids', async () => {
+    const { srv, queryClient } = setup('')
+    srv.failNext.import = 'http500'
+    await expect(finalizeImport(queryClient, 'u1', 'up1', ['a1'])).rejects.toBeDefined()
+    expect(importFinalizeStatus('u1')).toBe('failed')
+    expect(trackEvent).not.toHaveBeenCalledWith(METRICS.ONBOARDING_IMPORT_FINISHED, expect.anything())
+    await retryImportFinalize(queryClient, 'u1')
+    const calls = finishCalls(srv)
+    expect(calls).toHaveLength(2)
+    expect(calls[1]).toEqual(calls[0])
+    expect(importFinalizeStatus('u1')).toBeNull()
+  })
+
+  it('a lost answer: the retry under the same key replays, which counts as finalised', async () => {
+    const { srv, queryClient } = setup('')
+    srv.failNext.import = 'lost'
+    await expect(finalizeImport(queryClient, 'u1', 'up1', ['a1'])).rejects.toBeDefined()
+    await retryImportFinalize(queryClient, 'u1')
+    const calls = finishCalls(srv)
+    expect(calls.map((c) => c.key)).toEqual([calls[0].key, calls[0].key])
+    expect(importFinalizeStatus('u1')).toBeNull()
+  })
+
+  it('after a reload the failed upload is restored and its retry sends only finish-import, with the same key and ids', async () => {
+    const { srv, queryClient } = setup('')
+    srv.failNext.import = 'http500'
+    await expect(finalizeImport(queryClient, 'u1', 'up1', ['a1'])).rejects.toBeDefined()
+    const [first] = finishCalls(srv)
+    resetImportFinalizeMemory()
+    expect(importFinalizeStatus('u1')).toBeNull()
+    loadImportFinalize(queryClient, 'u1')
+    expect(importFinalizeStatus('u1')).toBe('failed')
+    await retryImportFinalize(queryClient, 'u1')
+    expect(srv.calls).toEqual([first, first])
+    expect(importFinalizeStatus('u1')).toBeNull()
+  })
+
+  it('an upload whose finalisation was under way at the reload is sent again on load', async () => {
+    const { srv, queryClient } = setup('')
+    // the page goes away with the request still in flight: it never answers
+    let sent = 0
+    server.use(
+      http.post('*/api/v1/onboarding/finish-import', () => {
+        sent++
+        return new Promise<Response>(() => {})
+      }),
+    )
+    void finalizeImport(queryClient, 'u1', 'up1', ['a1']).catch(() => undefined)
+    await vi.waitFor(() => expect(sent).toBe(1))
+    expect(importFinalizeStatus('u1')).toBe('pending')
+    resetImportFinalizeMemory()
+    server.resetHandlers()
+    const fresh = setup('')
+    loadImportFinalize(fresh.queryClient, 'u1')
+    await vi.waitFor(() => expect(finishCalls(fresh.srv)).toHaveLength(1))
+    expect(finishCalls(fresh.srv)[0].body).toEqual({ accountIds: ['a1'] })
+    await vi.waitFor(() => expect(importFinalizeStatus('u1')).toBeNull())
+    expect(srv.calls).toEqual([])
+  })
+
+  it('sends nothing under another user\'s session', async () => {
+    const { srv, queryClient } = setup('')
+    setToken('eco_ses_other', 'u2')
+    await expect(finalizeImport(queryClient, 'u1', 'up1', ['a1'])).rejects.toBeInstanceOf(StepSessionChangedError)
+    expect(srv.calls).toEqual([])
   })
 })

@@ -19,6 +19,7 @@ import { cn } from '@/lib/utils'
 import type { CategoryRow } from './draft'
 import { DEFAULT_EXPENSE_CATEGORIES, DEFAULT_INCOME_CATEGORIES } from './defaults'
 import { labelled, nameLengthValid, NAME_MAX, NAME_MIN } from './names'
+import { ImportFileLink } from './ImportFileLink'
 import type { StepBodyProps } from './OnboardingPage'
 import { StepLoadError } from './StepLoadError'
 import { useDay0, type CategoryReview } from './useDay0'
@@ -52,6 +53,8 @@ interface CategoriesStepProps {
   onSkip: () => void
   pending: boolean
   error?: ReactNode
+  // the Import a file link, placed by the step
+  importLink?: ReactNode
 }
 
 const nameKey = (type: CategoryType, name: string) => `${type}:${name.trim().toLowerCase()}`
@@ -60,7 +63,7 @@ export const rowTile = 'grid size-8 shrink-0 place-items-center rounded-lg bg-pr
 export const rowInput =
   'min-w-0 flex-1 rounded-md bg-transparent px-1 py-1 outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/50 aria-invalid:ring-2 aria-invalid:ring-destructive/40'
 
-export function CategoriesStep({ existing, initialRows, initialIcons, initialOrder, onContinue, onSkip, pending, error }: CategoriesStepProps) {
+export function CategoriesStep({ existing, initialRows, initialIcons, initialOrder, onContinue, onSkip, pending, error, importLink }: CategoriesStepProps) {
   const { t } = useTranslation()
   const isCompact = useIsCompact()
   const taken = new Set(existing.map((c) => nameKey(c.type, c.name)))
@@ -343,8 +346,12 @@ export function CategoriesStep({ existing, initialRows, initialIcons, initialOrd
 
   return (
     <section className="flex flex-col gap-2">
-      <h2 className="text-2xl font-normal">{t('onboarding.categories_step.heading')}</h2>
+      <div className="flex items-start justify-between gap-4">
+        <h2 className="text-2xl font-normal">{t('onboarding.categories_step.heading')}</h2>
+        {isCompact ? null : importLink}
+      </div>
       <p className="text-sm text-muted-foreground">{t('onboarding.categories_step.subtext')}</p>
+      {isCompact ? importLink : null}
 
       {group('expense', t('onboarding.categories_step.expenses'))}
       {group('income', t('onboarding.categories_step.income'))}
@@ -394,7 +401,7 @@ export function CategoriesStep({ existing, initialRows, initialIcons, initialOrd
   )
 }
 
-export function CategoriesStepBody({ onDone, onSkip }: StepBodyProps) {
+export function CategoriesStepBody({ onDone, onSkip, onImportResult }: StepBodyProps) {
   const { data: user } = useUserData()
   const categories = useCategories()
   const day0 = useDay0()
@@ -410,6 +417,7 @@ export function CategoriesStepBody({ onDone, onSkip }: StepBodyProps) {
       initialRows={day0.draft?.categoryRows}
       initialIcons={day0.draft?.categoryIcons}
       initialOrder={day0.draft?.categoryOrder}
+      importLink={<ImportFileLink step="categories" onImportResult={onImportResult} />}
       pending={day0.pending || skipping}
       error={
         day0.error != null ? (

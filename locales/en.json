@@ -1933,6 +1933,11 @@
       "later": "You can set these up any time later in Settings.",
       "finish": "Complete setup"
     },
+    "import_link": {
+      "open": "Import a file",
+      "setup_failed": "Your transactions are in, but setting them up didn't finish.",
+      "retry_setup": "Retry setup"
+    },
     "retry": "Try again",
     "save_continue": "Save and continue",
     "skip": "Skip",

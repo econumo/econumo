@@ -81,6 +81,8 @@ export function OnboardingPage() {
   const skipHandoff = useRef(false)
   // where a completion lands, kept so the Finish retry after a failure goes there too
   const landing = useRef<string>(RouterPage.PLAN)
+  // a link's page: a stale tab whose completion waits for the phone still opens it
+  const linkTo = useRef<string | null>(null)
 
   const finish = useCallback(async () => {
     if (resultShown.current) {
@@ -101,6 +103,10 @@ export function OnboardingPage() {
       if (!explicit && handoffPendingIn(onboardingProgress(user))) {
         complete.reset()
         autoCompleted.current = false
+        if (linkTo.current) {
+          leaving.current = true
+          navigate(linkTo.current)
+        }
         return
       }
       throw err
@@ -153,8 +159,10 @@ export function OnboardingPage() {
   const completeSetup = async (to?: string, doneKey?: OnboardingStepKey, endHandoff = true) => {
     setSkippingAll(true)
     skipHandoff.current = endHandoff
-    if (to) landing.current = to
-    else trackEvent(METRICS.ONBOARDING_SKIP, { step: active ?? 'waiting' })
+    if (to) {
+      landing.current = to
+      if (!endHandoff) linkTo.current = to
+    } else trackEvent(METRICS.ONBOARDING_SKIP, active ? { step: active } : {})
     try {
       // a skipped step reopened and finished from counts as done too
       const answered = steps.filter((s) => s.state === 'open' || (s.key === doneKey && s.state === 'skipped'))

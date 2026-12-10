@@ -59,6 +59,7 @@ export const METRICS = {
   ONBOARDING_CATEGORY_REMOVED: 'appOnboardingCategoryRemoved',
   ONBOARDING_PLAN_COMPLETE: 'appOnboardingPlanComplete',
   ONBOARDING_IMPORT_FINISHED: 'appOnboardingImportFinished',
+  ONBOARDING_IMPORT_OPEN: 'appOnboardingImportOpen',
   ONBOARDING_STEP_DONE: 'appOnboardingStepDone',
   ONBOARDING_STEP_SKIP: 'appOnboardingStepSkip',
   ICON_SUGGESTION_APPLIED: 'appIconSuggestionApplied',

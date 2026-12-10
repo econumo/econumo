@@ -10,6 +10,9 @@ import { isStandalone } from '@/features/install/installPrompt'
 import type { StepBodyProps } from './OnboardingPage'
 import { OnboardingPage } from './OnboardingPage'
 import type { NotificationsStepStatus } from './useNotificationsStep'
+import { METRICS, trackEvent } from '@/lib/metrics'
+
+vi.mock('@/lib/metrics', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/metrics')>()), trackEvent: vi.fn() }))
 
 // The notifications step's checks and screens have their own tests; here only its status and answers matter.
 const notifications = vi.hoisted(() => {
@@ -167,9 +170,12 @@ it('opens on the first open step with the stepper above it, offering neither Imp
   renderPage()
   expect(await heading('What do you spend on?')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /Categories/ })).toHaveAttribute('aria-current', 'step')
-  expect(screen.queryByRole('button', { name: /Import/ })).not.toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: /Install/ })).not.toBeInTheDocument()
+  const stepper = within(screen.getByRole('navigation'))
+  expect(stepper.queryByRole('button', { name: /Import/ })).not.toBeInTheDocument()
+  expect(stepper.queryByRole('button', { name: /Install/ })).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Complete setup' })).toBeInTheDocument()
+  // importing is a link on the step instead
+  expect(screen.getByRole('button', { name: 'Import a file' })).toBeInTheDocument()
 })
 
 it('a user saved on the removed Import step lands on the next open step', async () => {
@@ -299,9 +305,12 @@ describe('install hand-off', () => {
     expect(screen.queryByRole('heading', { level: 2 })).not.toBeInTheDocument()
     await new Promise((r) => setTimeout(r, 100))
     expect(state.completeBodies).toEqual([])
+    vi.mocked(trackEvent).mockClear()
     await user.click(screen.getByRole('button', { name: 'Complete setup' }))
     expect(await screen.findByText('PLAN ROUTE')).toBeInTheDocument()
     expect(state.completeBodies).toEqual([{ skipHandoff: true }])
+    // no step is on screen, so the skip names none
+    expect(vi.mocked(trackEvent).mock.calls.filter(([name]) => name === METRICS.ONBOARDING_SKIP)).toEqual([[METRICS.ONBOARDING_SKIP, {}]])
   })
 
   it('answering the last listed step while the hand-off is pending waits instead of completing', async () => {
@@ -395,6 +404,19 @@ describe('Connect your accounts', () => {
     expect(state.stored.split(',').sort()).toEqual(['!plan', 'accounts', 'categories', 'connect', 'import'])
     // a link never ends a hand-off it did not see
     expect(state.completeBodies).toEqual([{}])
+  })
+
+  it('a stale tab refused for a hand-off it had not seen still opens the link\'s settings, with Connect done', async () => {
+    const state = serve('import,categories,accounts,plan')
+    state.refuseHandoff = true
+    const user = userEvent.setup()
+    renderPage()
+    await connectHeading()
+    await user.click(screen.getByRole('button', { name: 'Set up Apple Wallet' }))
+    expect(await screen.findByText('WALLET SETTINGS')).toBeInTheDocument()
+    expect(state.completeBodies).toEqual([{}])
+    expect(state.completed).toBe(false)
+    expect(state.stored.split(',')).toContain('connect')
   })
 
   it('with Categories not done, the link marks Connect done, opens the settings and leaves onboarding open', async () => {

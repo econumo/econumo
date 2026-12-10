@@ -28,6 +28,8 @@ export interface ImportResult {
   unconfirmed?: number
   errors: { message: string; rows: number[] }[]
   failedChunks: number[]
+  // the accounts this upload created; during onboarding they join the budget
+  createdAccountIds?: string[]
 }
 
 type Upload = ReturnType<typeof buildUpload>
@@ -154,6 +156,7 @@ export function mergeRetry(previous: ImportResult, retry: ImportResult, upload: 
     ...(unconfirmed > 0 ? { unconfirmed } : {}),
     errors: [...errors.entries()].map(([message, rows]) => ({ message, rows: [...rows].sort((a, b) => a - b) })),
     failedChunks: retry.failedChunks,
+    ...(previous.createdAccountIds ? { createdAccountIds: previous.createdAccountIds } : {}),
   }
 }
 
@@ -192,22 +195,26 @@ export async function ensureAccounts(
   iconFor?: AccountIconFor,
   // checked right before each write: true, or the message to fail with
   mayWrite: () => true | string = () => true,
-): Promise<{ accountId?: string }> {
+): Promise<{ accountId?: string; createdAccountIds: string[] }> {
   let folder = folderId
   const attempts = attemptsOf(created)
-  const wanted: { slot: string; name: string; currencyId: string }[] = []
+  type Wanted = { slot: string; name: string; currencyId: string }
+  const keyOf = (w: Wanted) => JSON.stringify([w.slot, w.name.trim(), w.currencyId])
+  const wanted: Wanted[] = []
   const choice = answers.account
   if (choice?.kind === 'new') {
     wanted.push({ slot: NEW_ACCOUNT, name: choice.name, currencyId: choice.currencyId })
   } else if (choice?.kind === 'column') {
     for (const name of names ? names.keys() : Object.keys(choice.currencies)) {
       const key = name.toLowerCase()
-      if (existingNames.has(key)) continue
       const currencyId = Object.hasOwn(choice.currencies, key) ? choice.currencies[key] : choice.currencyId
-      wanted.push({ slot: `${PER_ROW}${key}`, name: names?.get(key) ?? name, currencyId })
+      const w = { slot: `${PER_ROW}${key}`, name: names?.get(key) ?? name, currencyId }
+      // An account this upload already asked for is settled under its own key first: one whose
+      // answer was lost shows among the existing names by now, and only its replay says this upload made it.
+      if (existingNames.has(key) && !attempts.has(keyOf(w))) continue
+      wanted.push(w)
     }
   }
-  const keyOf = (w: (typeof wanted)[number]) => JSON.stringify([w.slot, w.name.trim(), w.currencyId])
   // asked before the first create (the suggester limits how many run at once); a failed suggestion is no icon, never a failed import
   const icons = await Promise.all(
     wanted.map((w) => (iconFor && !created.has(keyOf(w)) ? iconFor(w.name, w.currencyId).catch(() => '') : Promise.resolve(''))),
@@ -242,5 +249,6 @@ export async function ensureAccounts(
     created.set(key, id)
     accountId = id
   }
-  return choice?.kind === 'new' ? { accountId } : {}
+  const createdAccountIds = wanted.flatMap((w) => created.get(keyOf(w)) ?? [])
+  return choice?.kind === 'new' ? { accountId, createdAccountIds } : { createdAccountIds }
 }

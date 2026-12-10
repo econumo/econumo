@@ -1,0 +1,210 @@
+import { useEffect } from 'react'
+import { create } from 'zustand'
+import { useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { mintIdempotencyKey } from '@/api/client'
+import { finishOnboardingImport } from '@/api/onboarding'
+import type { Id } from '@/api/types'
+import { queryKeys } from '@/app/queryKeys'
+import { useUserData } from '@/features/user/queries'
+import { writeUser } from '@/features/user/userCache'
+import { classify } from '@/lib/keptKey'
+import { METRICS, trackEvent } from '@/lib/metrics'
+import { getSessionUserId } from '@/lib/storage'
+import { emptyDraft, loadDraft, saveDraft } from './draft'
+import { notUser, scheduleAiRefresh, StepSessionChangedError } from './finishImport'
+import { onboardingProgress } from './onboardingProgress'
+
+export type FinalizeState = 'pending' | 'failed' | 'done'
+
+// `key` is the finish-import Idempotency-Key of this upload: every retry sends it again, so a
+// lost answer comes back as a replay instead of a second finalisation.
+export interface FinalizeEntry {
+  uploadId: string
+  ids: Id[]
+  key: string
+  state: FinalizeState
+}
+
+interface FinalizeStore {
+  // by `${userId}:${uploadId}`
+  entries: Record<string, FinalizeEntry>
+}
+
+export const useImportFinalizeStore = create<FinalizeStore>()(() => ({ entries: {} }))
+
+const loaded = new Set<Id>()
+const inFlight = new Map<string, Promise<void>>()
+
+const storageKey = (userId: Id) => `econumo-import-finalize:${userId}`
+const entryKey = (userId: Id, uploadId: string) => `${userId}:${uploadId}`
+const ownerOf = (key: string) => key.slice(0, key.indexOf(':'))
+
+function readStored(userId: Id): FinalizeEntry[] {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(storageKey(userId)) ?? '[]')
+    if (!Array.isArray(parsed)) return []
+    return parsed.filter(
+      (e): e is FinalizeEntry =>
+        typeof e === 'object' &&
+        e !== null &&
+        typeof e.uploadId === 'string' &&
+        typeof e.key === 'string' &&
+        Array.isArray(e.ids) &&
+        e.ids.every((id: unknown) => typeof id === 'string') &&
+        (e.state === 'pending' || e.state === 'failed'),
+    )
+  } catch {
+    return []
+  }
+}
+
+function persist(userId: Id): void {
+  const open = Object.entries(useImportFinalizeStore.getState().entries)
+    .filter(([k, e]) => ownerOf(k) === userId && e.state !== 'done')
+    .map(([, e]) => e)
+  try {
+    if (open.length === 0) localStorage.removeItem(storageKey(userId))
+    else localStorage.setItem(storageKey(userId), JSON.stringify(open))
+  } catch {
+    // storage unavailable: after a reload the failed upload is no longer offered a retry
+  }
+}
+
+function update(key: string, change: Partial<FinalizeEntry>): void {
+  useImportFinalizeStore.setState((s) => {
+    const entry = s.entries[key]
+    return entry ? { entries: { ...s.entries, [key]: { ...entry, ...change } } } : s
+  })
+  persist(ownerOf(key))
+}
+
+// An upload whose finalisation was in flight when the page went away is sent again: its key
+// makes that safe whether or not the first request committed.
+export function loadImportFinalize(queryClient: QueryClient, userId: Id): void {
+  if (loaded.has(userId)) return
+  loaded.add(userId)
+  const restored = readStored(userId)
+  if (restored.length === 0) return
+  useImportFinalizeStore.setState((s) => ({
+    entries: { ...Object.fromEntries(restored.map((e) => [entryKey(userId, e.uploadId), e])), ...s.entries },
+  }))
+  for (const e of restored) {
+    if (e.state === 'pending') void finalize(queryClient, entryKey(userId, e.uploadId)).catch(() => undefined)
+  }
+}
+
+// Onboarding is over: the server finalises nothing any more, so nothing is left to retry or block.
+function forgetUser(userId: Id): void {
+  useImportFinalizeStore.setState((s) => ({ entries: Object.fromEntries(Object.entries(s.entries).filter(([k]) => ownerOf(k) !== userId)) }))
+  loaded.add(userId)
+  try {
+    localStorage.removeItem(storageKey(userId))
+  } catch {
+    // nothing stored either
+  }
+}
+
+function finalize(queryClient: QueryClient, key: string): Promise<void> {
+  let running = inFlight.get(key)
+  if (!running) {
+    running = run(queryClient, key).finally(() => inFlight.delete(key))
+    inFlight.set(key, running)
+  }
+  return running
+}
+
+async function run(queryClient: QueryClient, key: string): Promise<void> {
+  const entry = useImportFinalizeStore.getState().entries[key]
+  if (!entry || entry.state === 'done') return
+  const userId = ownerOf(key)
+  update(key, { state: 'pending' })
+  // under another session the call would add this user's accounts to the signed-in user's budget
+  const session = getSessionUserId()
+  if (session !== null && session !== userId) {
+    update(key, { state: 'failed' })
+    throw new StepSessionChangedError()
+  }
+  try {
+    const result = await finishOnboardingImport({ accountIds: entry.ids }, { idempotencyKey: entry.key })
+    await queryClient.cancelQueries({ queryKey: queryKeys.user })
+    writeUser(queryClient, result.user, 'mutation')
+    if (onboardingProgress(result.user) !== null) {
+      const draft = loadDraft(userId) ?? emptyDraft()
+      draft.budgetId = result.budgetId || draft.budgetId
+      saveDraft(userId, draft)
+    }
+    void queryClient.invalidateQueries({ predicate: notUser })
+    trackEvent(METRICS.ONBOARDING_IMPORT_FINISHED, { budget: result.budgetId !== '' })
+    scheduleAiRefresh(queryClient)
+  } catch (err) {
+    // the call may have committed with its answer lost: the lists and the user are read again
+    void queryClient.invalidateQueries()
+    // a replay is this upload's finalisation, committed earlier
+    if (classify(err) !== 'replay') {
+      update(key, { state: 'failed' })
+      throw err
+    }
+  }
+  update(key, { state: 'done' })
+}
+
+// Settles an upload that landed rows during onboarding: its accounts join the budget, and the first
+// one also creates the budget and starts the AI review. A retried chunk of the same upload reuses
+// its entry, so it is never finalised twice.
+export function finalizeImport(queryClient: QueryClient, userId: Id, uploadId: string, ids: Id[]): Promise<void> {
+  loadImportFinalize(queryClient, userId)
+  const key = entryKey(userId, uploadId)
+  const existing = useImportFinalizeStore.getState().entries[key]
+  if (existing?.state === 'done') return Promise.resolve()
+  if (!existing) {
+    useImportFinalizeStore.setState((s) => ({ entries: { ...s.entries, [key]: { uploadId, ids, key: mintIdempotencyKey(), state: 'pending' } } }))
+    persist(userId)
+  }
+  return finalize(queryClient, key)
+}
+
+export async function retryImportFinalize(queryClient: QueryClient, userId: Id): Promise<void> {
+  const open = Object.entries(useImportFinalizeStore.getState().entries).filter(([k, e]) => ownerOf(k) === userId && e.state !== 'done')
+  const results = await Promise.allSettled(open.map(([k]) => finalize(queryClient, k)))
+  const failure = results.find((r): r is PromiseRejectedResult => r.status === 'rejected')
+  if (failure) throw failure.reason
+}
+
+function statusOf(entries: Record<string, FinalizeEntry>, userId: Id | undefined): 'failed' | 'pending' | null {
+  if (!userId) return null
+  let status: 'failed' | 'pending' | null = null
+  for (const [k, e] of Object.entries(entries)) {
+    if (ownerOf(k) !== userId) continue
+    if (e.state === 'failed') return 'failed'
+    if (e.state === 'pending') status = 'pending'
+  }
+  return status
+}
+
+export function importFinalizeStatus(userId: Id): 'failed' | 'pending' | null {
+  return statusOf(useImportFinalizeStore.getState().entries, userId)
+}
+
+// The signed-in user's unsettled uploads, only while their onboarding is in progress.
+export function useImportFinalize() {
+  const queryClient = useQueryClient()
+  const { data: user } = useUserData()
+  const userId = user?.id
+  const active = onboardingProgress(user) !== null
+  const status = useImportFinalizeStore((s) => statusOf(s.entries, userId))
+  useEffect(() => {
+    if (!userId) return
+    if (active) loadImportFinalize(queryClient, userId)
+    else forgetUser(userId)
+  }, [userId, active, queryClient])
+  return {
+    status: active ? status : null,
+    retry: () => (userId ? retryImportFinalize(queryClient, userId) : Promise.resolve()),
+  }
+}
+
+export function resetImportFinalizeMemory(): void {
+  useImportFinalizeStore.setState({ entries: {} })
+  loaded.clear()
+  inFlight.clear()
+}

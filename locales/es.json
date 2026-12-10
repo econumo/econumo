@@ -1933,6 +1933,11 @@
       "later": "Puedes configurarlos más tarde en Ajustes.",
       "finish": "Completar configuración"
     },
+    "import_link": {
+      "open": "Importar un archivo",
+      "setup_failed": "Tus transacciones ya están dentro, pero su configuración no terminó.",
+      "retry_setup": "Reintentar la configuración"
+    },
     "retry": "Reintentar",
     "save_continue": "Guardar y continuar",
     "skip": "Omitir",

@@ -6,16 +6,16 @@ import { readMultipart, server } from '@/test/msw'
 import { coreHandlers, fixtureAccounts, fixtureEur, fixtureUsd, fixtureUser } from '@/test/fixtures'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { queryKeys } from '@/app/queryKeys'
-import { finishImportStep } from '@/features/onboarding/finishImport'
+import { finalizeImport, resetImportFinalizeMemory } from '@/features/onboarding/importFinalize'
 import { ImportWizard } from './ImportWizard'
 import { setToken } from '@/lib/storage'
 import { xlsxFile } from '@/test/xlsx'
 import { STATEMENT_ACCEPT, TABLE_ACCEPT } from './statement'
 import type { ClassifyRowResultDto, ClassifyRowsRequestDto, ClassifyRowsResultDto } from '@/api/dto/imports'
 
-vi.mock('@/features/onboarding/finishImport', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/features/onboarding/finishImport')>()
-  return { ...actual, finishImportStep: vi.fn(actual.finishImportStep) }
+vi.mock('@/features/onboarding/importFinalize', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/features/onboarding/importFinalize')>()
+  return { ...actual, finalizeImport: vi.fn(actual.finalizeImport) }
 })
 vi.mock('@/lib/metrics', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/metrics')>()), trackEvent: vi.fn() }))
 
@@ -61,6 +61,7 @@ async function clickImport(user: ReturnType<typeof userEvent.setup>, name: strin
 
 beforeEach(() => {
   localStorage.clear()
+  resetImportFinalizeMemory()
   window.econumoConfig = {}
   window.matchMedia = vi.fn().mockImplementation((q: string) => ({
     matches: false, media: q, addEventListener: vi.fn(), removeEventListener: vi.fn(),
@@ -883,16 +884,65 @@ it('the accounts in the file leave out a name only skipped rows carry', async ()
   expect(screen.queryByText('Ghost')).not.toBeInTheDocument()
 })
 
+const onboardingUser = (value: string) => ({ ...fixtureUser, options: fixtureUser.options.map((o) => (o.name === 'onboarding' ? { ...o, value } : o)) })
+
 // a chunk the server took before its answer was lost comes back as a replay: those rows landed
-it('rows answered as a replay settle the onboarding import step like imported ones', async () => {
-  vi.mocked(finishImportStep).mockClear()
-  server.use(http.post('*/api/v1/transaction/import-transaction-list', () =>
-    HttpResponse.json({ success: false, message: 'Operation is locked', code: 409, errors: {} }, { status: 409 }),
-  ))
+it('rows answered as a replay are finalised during onboarding like imported ones', async () => {
+  vi.mocked(finalizeImport).mockClear()
+  const bodies: unknown[] = []
+  server.use(
+    http.get('*/api/v1/user/get-user-data', () => HttpResponse.json({ success: true, message: '', data: { user: onboardingUser('categories') } })),
+    http.post('*/api/v1/transaction/import-transaction-list', () =>
+      HttpResponse.json({ success: false, message: 'Operation is locked', code: 409, errors: {} }, { status: 409 }),
+    ),
+    http.post('*/api/v1/onboarding/finish-import', async ({ request }) => {
+      bodies.push(await request.json())
+      return HttpResponse.json({ success: true, message: '', data: { user: onboardingUser('categories,import'), budgetId: 'b1' } })
+    }),
+  )
   renderWizard({ initialFile: csv(EXPORT, 'econumo.csv') })
   const user = userEvent.setup()
   await clickImport(user, 'Import 2 transactions')
-  await waitFor(() => expect(finishImportStep).toHaveBeenCalled())
+  await waitFor(() => expect(bodies).toHaveLength(1))
+  expect(finalizeImport).toHaveBeenCalledWith(expect.anything(), 'u1', expect.any(String), [])
+})
+
+it('an import after onboarding finalises nothing', async () => {
+  vi.mocked(finalizeImport).mockClear()
+  const onComplete = vi.fn()
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  render(
+    <QueryClientProvider client={queryClient}>
+      <ImportWizard open onClose={() => {}} onComplete={onComplete} initialFile={csv(EXPORT, 'econumo.csv')} />
+    </QueryClientProvider>,
+  )
+  const user = userEvent.setup()
+  await clickImport(user, 'Import 2 transactions')
+  await waitFor(() => expect(onComplete).toHaveBeenCalled())
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  expect(finalizeImport).not.toHaveBeenCalled()
+})
+
+it('a failed onboarding setup of an earlier upload holds the file picker until its retry lands', async () => {
+  let fail = true
+  const keys: string[] = []
+  server.use(
+    http.get('*/api/v1/user/get-user-data', () => HttpResponse.json({ success: true, message: '', data: { user: onboardingUser('categories') } })),
+    http.post('*/api/v1/onboarding/finish-import', ({ request }) => {
+      keys.push(request.headers.get('Idempotency-Key') ?? '')
+      if (fail) return HttpResponse.json({ success: false, message: 'boom', code: 0, exceptionType: 'Error' }, { status: 500 })
+      return HttpResponse.json({ success: true, message: '', data: { user: onboardingUser('categories,import'), budgetId: 'b1' } })
+    }),
+  )
+  localStorage.setItem('econumo-import-finalize:u1', JSON.stringify([{ uploadId: 'up0', ids: ['a9'], key: 'key-0', state: 'failed' }]))
+  renderWizard()
+  const user = userEvent.setup()
+  expect(await screen.findByRole('alert')).toHaveTextContent("Your transactions are in, but setting them up didn't finish.")
+  expect(screen.getByRole('button', { name: /Choose a file/ })).toBeDisabled()
+  fail = false
+  await user.click(screen.getByRole('button', { name: 'Retry setup' }))
+  await waitFor(() => expect(screen.getByRole('button', { name: /Choose a file/ })).toBeEnabled())
+  expect(keys).toEqual(['key-0'])
 })
 
 it('a retry after a lost answer sends nothing once another account has signed in', async () => {

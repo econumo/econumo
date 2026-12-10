@@ -23,7 +23,7 @@ export type CategoryRow = {
   defaultKey?: string
   iconPicked?: boolean
 }
-export type Day0Step = 'import' | 'categories' | 'accounts' | 'plan'
+export type Day0Step = 'categories' | 'accounts' | 'plan'
 // The notifications step has several writes, each under its own key: a key never moves between them.
 export type NotificationsOp = 'handoff' | 'skipped' | 'done' | 'turnOn'
 export type Day0Draft = {
@@ -45,7 +45,7 @@ export type Day0Draft = {
   categoryOrder: string[]
   // catalogue keys of the defaults the first submit offered, kept across retries for the analytics event
   offeredDefaults?: string[]
-  // the budget the import, categories or accounts step answered with; the plan step plans it
+  // the budget an import's finalisation, the categories or the accounts step answered with; the plan step plans it
   budgetId: Id | null
 }
 
@@ -61,7 +61,7 @@ export function emptyDraft(): Day0Draft {
   }
 }
 
-const STEPS: Day0Step[] = ['import', 'categories', 'accounts', 'plan']
+const STEPS: Day0Step[] = ['categories', 'accounts', 'plan']
 const NOTIFICATIONS_OPS: NotificationsOp[] = ['handoff', 'skipped', 'done', 'turnOn']
 
 const storageKey = (userId: Id) => `econumo-day0:${userId}`

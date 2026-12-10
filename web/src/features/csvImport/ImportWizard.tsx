@@ -10,7 +10,11 @@ import { importTransactionList } from '@/api/transaction'
 import { queryKeys } from '@/app/queryKeys'
 import { useAccounts, useFolders } from '@/features/accounts/queries'
 import { useCurrencies } from '@/features/currencies/queries'
-import { finishImportStep, scheduleAiRefresh } from '@/features/onboarding/finishImport'
+import { mintIdempotencyKey } from '@/api/client'
+import type { CurrentUserDto } from '@/api/dto/user'
+import { scheduleAiRefresh } from '@/features/onboarding/finishImport'
+import { finalizeImport, useImportFinalize } from '@/features/onboarding/importFinalize'
+import { onboardingProgress } from '@/features/onboarding/onboardingProgress'
 import { useUserData, userAiImportFilesActive, userCurrencyId } from '@/features/user/queries'
 import { useOnline } from '@/hooks/useOnline'
 import { useIsPhone } from '@/hooks/useIsPhone'
@@ -150,7 +154,9 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
   const sendChunk: typeof importTransactionList = (...args) =>
     sameSession() ? importTransactionList(...args) : Promise.reject(new Error(t('common.earlier_save.other_user')))
   // what the last import sent and got back: "Try the rest again" re-sends its failed chunks
-  const lastRun = useRef<{ upload: Upload; result: ImportResult } | null>(null)
+  const lastRun = useRef<{ upload: Upload; result: ImportResult; uploadId: string } | null>(null)
+  const finalizer = useImportFinalize()
+  const [retryingSetup, setRetryingSetup] = useState(false)
   const statementsOffered = useStatementsOffered()
   const statement = useStatementRead(statementsOffered, (dto, picked) => {
     const info: StatementInfo = { kind: picked.kind, currency: dto.currency, complete: dto.complete === 1, rows: dto.rows.length }
@@ -408,26 +414,40 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
     importCount > 0 &&
     !(['account', 'date', 'amount'] as const).some((s) => missingAnswer(s, state.answers))
 
-  // the server asks the AI for icons for what the import created; show them once they land.
-  // During onboarding, rows landing settle the import step through finish-import (budget + AI
-  // savings); a failure there is retried by the Import step and never fails the import itself.
-  const settle = async (result: ImportResult) => {
+  // The server asks the AI for icons for what the import created; show them once they land.
+  // While the importing user's onboarding is in progress, every upload that landed rows is
+  // finalised (its accounts join the budget); a failure there never fails the import itself
+  // and is retried from the onboarding step or the file step.
+  const settle = async (result: ImportResult, uploadId: string) => {
     scheduleAiRefresh(queryClient)
-    // a replayed chunk landed in an earlier attempt: onboarding must not offer the import again
-    if (result.imported > 0 || (result.unconfirmed ?? 0) > 0) await finishImportStep(queryClient).catch(() => undefined)
+    // a replayed chunk landed in an earlier attempt, so its rows count as landed
+    const landed = result.imported > 0 || (result.unconfirmed ?? 0) > 0
+    const importer = queryClient.getQueryData<CurrentUserDto>(queryKeys.user)
+    const sameUser = importer !== undefined && (!runUser.current || runUser.current === importer.id)
+    if (landed && sameUser && onboardingProgress(importer) !== null) {
+      await finalizeImport(queryClient, importer.id, uploadId, result.createdAccountIds ?? []).catch(() => undefined)
+    }
     await queryClient.invalidateQueries()
   }
 
   const retryFailed: RetryFailedChunks = async () => {
-    const run = lastRun.current
-    if (!run || run.result.failedChunks.length === 0) return run?.result ?? { imported: 0, failed: 0, errors: [], failedChunks: [] }
-    const chunks = run.result.failedChunks
-    const again = await runChunks(run.upload, sendChunk, { chunks })
+    const last = lastRun.current
+    if (!last || last.result.failedChunks.length === 0) return last?.result ?? { imported: 0, failed: 0, errors: [], failedChunks: [] }
+    const chunks = last.result.failedChunks
+    const again = await runChunks(last.upload, sendChunk, { chunks })
     reportRun(again)
-    const result = mergeRetry(run.result, again, run.upload, chunks)
-    lastRun.current = { upload: run.upload, result }
-    await settle(again).catch(() => undefined)
+    const result = mergeRetry(last.result, again, last.upload, chunks)
+    lastRun.current = { ...last, result }
+    await settle({ ...again, createdAccountIds: result.createdAccountIds }, last.uploadId).catch(() => undefined)
     return result
+  }
+
+  const retrySetup = () => {
+    setRetryingSetup(true)
+    void finalizer
+      .retry()
+      .catch(() => undefined)
+      .finally(() => setRetryingSetup(false))
   }
 
   const startImport = async () => {
@@ -460,6 +480,7 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
         ? new Map(distinctNames(file, current.account.column).filter((name) => importedNames.has(nameKey(name))).map((name) => [nameKey(name), name]))
         : undefined
     let accountId: string | undefined
+    let createdAccountIds: string[] = []
     try {
       let folderId = newAccountFolderId(foldersQuery.data)
       // every folder is hidden: an account put in one would be hidden too
@@ -472,7 +493,9 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
       const iconFor = newAccountIconSuggester(queryClient, (id) => currencyList.find((c) => c.id === id)?.code ?? null)
       // every row moved to an existing account: the new account would stay empty
       if (current.account?.kind !== 'new' || rows.some(goesToImportAccount)) {
-        accountId = (await ensureAccounts(current, created.current, existing, names, folderId, iconFor, () => sameSession() || t('common.earlier_save.other_user'))).accountId
+        const made = await ensureAccounts(current, created.current, existing, names, folderId, iconFor, () => sameSession() || t('common.earlier_save.other_user'))
+        accountId = made.accountId
+        createdAccountIds = made.createdAccountIds
       }
     } catch (error) {
       trackEvent(METRICS.TRANSACTION_IMPORT_FAIL, { failed: importCount })
@@ -491,13 +514,17 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
       const upload = buildUpload(rows, current)
       if (accountId) upload.fields.accountId = accountId
       const skipped = rows.filter(countsAsFailed)
-      const result = await runChunks(upload, sendChunk, { skipped, onProgress: (done, total) => setProgress({ done, total }) })
+      const uploadId = mintIdempotencyKey()
+      const result: ImportResult = {
+        ...(await runChunks(upload, sendChunk, { skipped, onProgress: (done, total) => setProgress({ done, total }) })),
+        createdAccountIds,
+      }
       reportRun(result)
-      lastRun.current = { upload, result }
-      // the result first: settling an onboarding import step can finish onboarding and leave the page
+      lastRun.current = { upload, result, uploadId }
+      // the result first: a finalisation can resolve the last open step and leave the page
       onClose()
       onComplete(result, result.failedChunks.length > 0 ? retryFailed : undefined)
-      await settle(result).catch(() => undefined)
+      await settle(result, uploadId).catch(() => undefined)
     } finally {
       setImporting(false)
     }
@@ -644,7 +671,19 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
             statements={statementsOffered}
             onCancelReading={statement.reading ? reset : undefined}
             onFile={(f) => void handleFile(f)}
+            // the rows of the upload whose setup failed are in: a file picked before its retry could bring them in twice
+            disabled={finalizer.status === 'failed'}
           />
+          {finalizer.status === 'failed' ? (
+            <div className="flex items-center justify-between gap-4">
+              <p role="alert" className="text-sm text-destructive">
+                {t('onboarding.import_link.setup_failed')}
+              </p>
+              <Button type="button" variant="outline" disabled={!online || retryingSetup} onClick={retrySetup}>
+                {t('onboarding.import_link.retry_setup')}
+              </Button>
+            </div>
+          ) : null}
           <StatementConsent
             open={open && statement.pending !== null && !statement.reading}
             fileName={statement.pending?.name ?? ''}
