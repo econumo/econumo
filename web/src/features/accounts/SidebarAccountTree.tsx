@@ -14,7 +14,7 @@ import { useUserData, userCurrencyId } from '@/features/user/queries'
 import { usePendingBankTransactions } from '@/features/imports/queries'
 import { buildAccountsTree } from './accountsTree'
 import { AccountTile } from './AccountTile'
-import { accountCredit, creditLimitText, hasLeftLine } from './accountCredit'
+import { accountCredit, creditLimitText, hasLeftLine, kindLabel } from './accountCredit'
 import { accountIdsWithPending } from './pendingBank'
 import { PendingMark } from './PendingMark'
 import type { AccountDto } from '@/api/dto/account'
@@ -149,6 +149,8 @@ export function SidebarAccountTree({ collapsed = false }: { collapsed?: boolean 
                   const pending = withPending.has(account.id)
                   const credit = accountCredit(account)
                   const left = credit && hasLeftLine(credit) ? creditLimitText(money, credit, account, t) : null
+                  // like the phone tile's footer: the limit line already says the type, so one or the other
+                  const detail = left ?? kindLabel(account, t)
                   const balance = money.exact(account.balance, account.currency)
                   const leftTone = credit?.over
                     ? selected ? 'text-white/70' : 'text-muted-foreground/70'
@@ -161,7 +163,7 @@ export function SidebarAccountTree({ collapsed = false }: { collapsed?: boolean 
                         <button
                           type="button"
                           aria-current={selected ? 'page' : undefined}
-                          title={left ? `${account.name} — ${balance} · ${left}` : `${account.name} — ${balance}`}
+                          title={detail ? `${account.name} — ${balance} · ${detail}` :`${account.name} — ${balance}`}
                           className={`flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left ${
                             selected
                               ? 'bg-gradient-to-r from-econumo-magenta to-econumo-magenta-dark text-white'
@@ -185,9 +187,9 @@ export function SidebarAccountTree({ collapsed = false }: { collapsed?: boolean 
                               className={`flex flex-wrap items-baseline gap-x-1 text-[13px] leading-tight ${selected ? 'text-white/85' : 'text-muted-foreground'}`}
                             >
                               <span>{balance}</span>
-                              {left && (
+                              {detail && (
                                 <span className={`whitespace-nowrap text-[11px] tabular-nums ${leftTone}`}>
-                                  <span aria-hidden="true">·</span> {left}
+                                  <span aria-hidden="true">·</span> {detail}
                                 </span>
                               )}
                             </span>

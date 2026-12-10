@@ -731,10 +731,12 @@ navigation (single-pane vs sidebar).
       dot in a lighter grey than the balance; a checking account below 0 reads
       "−$200.00 · overdraft 500"; over the limit "−$1,050.00 · 50.00 over limit" in a
       slightly darker grey. On a narrow sidebar the part after the dot wraps under the
-      balance as a whole and no amount is cut. No strip, type or extra icon is shown. On
+      balance as a whole and no amount is cut. No strip or extra icon is shown. On
       the selected (magenta) row both parts stay legible in white. The row's hover tooltip
-      includes the limit text. An account without a limit, or a checking account in the
-      black, shows only the balance.
+      includes the text after the dot. Like the phone tile, a row without a limit line shows
+      the type there instead ("$7.60 · Checking" for checking in the black, "· Savings", "·
+      Credit card" for a card without a limit), never the type and the limit together; an
+      account of type Not set shows only the balance.
 - [ ] 📱 Account header: the name is a small uppercase line with a shared account's
       avatars beside it; the balance under it is the large number ("−$300.00"), in the
       regular text colour. Only an account with a limit or overdraft gets a muted line under
