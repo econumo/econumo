@@ -253,9 +253,9 @@ func (p *parkLinkWrite) InsertAccountLink(ctx context.Context, l *model.ImportAc
 }
 
 // Mapping P's bridge account onto U's shared account takes the account's
-// key-share before the link is written, so U's wipe waits for the mapping
-// to commit instead of deleting the account under it (the link's foreign key
-// would then fail the request), and its cascade takes the new link.
+// key-share before the link is written, so U's wipe waits for the mapping to
+// commit instead of deleting the account under it; its cascade then takes the
+// new link.
 func TestWipe_LinkAccountVersusAccountOwnerWipe(t *testing.T) {
 	r := newLockRig(t)
 	s := seedPair(t, r.db)

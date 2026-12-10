@@ -642,7 +642,7 @@ surface.
   registry wired in `internal/server/services.go` (SimpleFIN, then each `bridge:<id>`, one
   `simplefin.Client` each); a source whose provider is not enabled is hidden and refused with
   `import.provider_unsupported`, its data kept. `claim-setup-token` takes an optional
-  `provider` (empty = `simplefin`), the five pull routes mount while SimpleFIN or any bridge
+  `provider` (empty = `simplefin`), the six pull routes mount while SimpleFIN or any bridge
   is enabled, and `get-bridge-list` (always mounted) returns names, never addresses. A bridge source is shown under its CONFIGURED name everywhere (the server
   fills it into results); one passphrase-wrapped key serves SimpleFIN and every bridge.
 - **Pending rows** (spec `2026-12-09-pending-bank-transactions-design.md`): bridges only
