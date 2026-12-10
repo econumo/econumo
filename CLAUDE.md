@@ -219,25 +219,24 @@ components with `pnpm dlx shadcn add`. Lint is oxlint, tests are vitest.
   no Settings row, its route goes home, and a stored lock is ignored.
 - **Onboarding / Getting started** (`web/src/features/onboarding`, `internal/onboarding`, specs
   `2026-11-01-onboarding-day-0-design.md`, `2026-12-09-onboarding-notifications-design.md`): steps
-  `categories`, `accounts`, `plan`, then client-side `notifications` (phone only, never listed on
-  desktop) and `connect`; no Import and no home-screen step (the server still accepts `import` /
-  `!import` and `finish-import`). The client is thin: each of
+  `categories`, `accounts`, `plan`, then client-side `notifications` (phone only) and `connect` (the server still accepts
+  `import` / `!import`).
+  The client is thin: each of
   `save-categories`, `save-accounts`, `save-plan`, `finish-import` is ONE server write in one
   transaction (user row lock, then the step-done check), idempotent through the `Idempotency-Key`
-  (a done step answers 200 with its mappings; no body id). `finish-import` takes `accountIds` and
-  adds only those (visible, owned) accounts to the budget. Progress
+  (a done step answers 200 with its mappings; no body id). `finish-import` adds the upload's
+  `accountIds` to the budget (the first call with no budget builds it over every visible own
+  account). Progress
   is the `onboarding` user option; `completed` is terminal and written only by
-  `complete-onboarding`. The `notifications` entry (`notifications`, `!notifications`,
-  `~notifications` = hand-off pending) is written only by `set-notifications-step`
-  (`handoff|skipped|done`), `turn-on-reminder` (the explicit "Turn on daily reminder" tap, the only
-  place push permission is requested) and `complete-onboarding` with `skipHandoff`; a pending
-  marker blocks only auto-completion and the client refetches the user when a completion is refused.
+  `complete-onboarding`. The `notifications` entry (`~notifications` = hand-off pending, which
+  blocks only auto-completion) is written only by `set-notifications-step`, `turn-on-reminder` and
+  `complete-onboarding` with `skipHandoff`; a skip survives a later turn-on, so a skipped step is
+  locked. Push permission is asked only by `useThisDevice.turnOn`, inside the tap.
   Onboarding never creates debts.
 - **CSV import** (`web/src/features/csvImport`, spec `2026-11-16-csv-import-wizard-design.md`):
   the step wizard behind Getting started's "Import a file" link and Settings → Data; `prepareRows` builds
-  both the preview and the upload. Finalisation (`finish-import` with the upload's created `accountIds`) is
-  keyed per upload, persisted per user and retried across reloads ("Retry setup"); a new upload is blocked
-  while one failed. A typed unsaved account meets an imported one of the same name in `mergeImported.ts`.
+  both the preview and the upload. During onboarding every upload that landed rows or created
+  accounts is finalised (`importFinalize.ts`, keyed per upload, persisted per user).
   With AI on it also reads a PDF, photo or text statement
   (spec `2026-12-01-statement-file-import-design.md`) after a per-file consent dialog. The
   mapping also takes `categoryId`, `payeeId`, `tagId` and `labelIds` keys, which carry

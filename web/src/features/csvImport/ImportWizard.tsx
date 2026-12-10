@@ -415,17 +415,18 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
     !(['account', 'date', 'amount'] as const).some((s) => missingAnswer(s, state.answers))
 
   // The server asks the AI for icons for what the import created; show them once they land.
-  // While the importing user's onboarding is in progress, every upload that landed rows is
-  // finalised (its accounts join the budget); a failure there never fails the import itself
-  // and is retried from the onboarding step or the file step.
+  // While the importing user's onboarding is in progress, every upload that landed rows or created
+  // accounts is finalised (its accounts join the budget); a failure there never fails the import
+  // itself and is retried from the onboarding step or the file step.
   const settle = async (result: ImportResult, uploadId: string) => {
     scheduleAiRefresh(queryClient)
     // a replayed chunk landed in an earlier attempt, so its rows count as landed
     const landed = result.imported > 0 || (result.unconfirmed ?? 0) > 0
+    const created = result.createdAccountIds ?? []
     const importer = queryClient.getQueryData<CurrentUserDto>(queryKeys.user)
     const sameUser = importer !== undefined && (!runUser.current || runUser.current === importer.id)
-    if (landed && sameUser && onboardingProgress(importer) !== null) {
-      await finalizeImport(queryClient, importer.id, uploadId, result.createdAccountIds ?? []).catch(() => undefined)
+    if ((landed || created.length > 0) && sameUser && onboardingProgress(importer) !== null) {
+      await finalizeImport(queryClient, importer.id, uploadId, created, landed).catch(() => undefined)
     }
     await queryClient.invalidateQueries()
   }
@@ -671,13 +672,13 @@ export function ImportWizard({ open, onClose, onComplete, initialFile }: ImportW
             statements={statementsOffered}
             onCancelReading={statement.reading ? reset : undefined}
             onFile={(f) => void handleFile(f)}
-            // the rows of the upload whose setup failed are in: a file picked before its retry could bring them in twice
+            // what the upload whose setup failed brought is in: a file picked before its retry could bring it in twice
             disabled={finalizer.status === 'failed'}
           />
           {finalizer.status === 'failed' ? (
             <div className="flex items-center justify-between gap-4">
               <p role="alert" className="text-sm text-destructive">
-                {t('onboarding.import_link.setup_failed')}
+                {t(finalizer.rowsLanded ? 'onboarding.import_link.setup_failed' : 'onboarding.import_link.setup_failed_no_rows')}
               </p>
               <Button type="button" variant="outline" disabled={!online || retryingSetup} onClick={retrySetup}>
                 {t('onboarding.import_link.retry_setup')}

@@ -27,7 +27,7 @@ import { ImportSetupStatus } from './ImportFileLink'
 import { importFinalizeStatus, useImportFinalize } from './importFinalize'
 import { PlanStep } from './PlanStep'
 import { Stepper } from './Stepper'
-import { useOnboardingSteps, type OnboardingStepKey } from './useOnboardingSteps'
+import { isStepLocked, useOnboardingSteps, type OnboardingStepKey } from './useOnboardingSteps'
 
 export interface StepBodyProps {
   onDone: () => Promise<void>
@@ -153,9 +153,9 @@ export function OnboardingPage() {
 
   // the installed app was opened to finish the hand-off, so it resumes there whatever else is open
   const resumed = isStandalone() && handoffPending && steps.some((s) => s.key === 'notifications' && s.state === 'open') ? 'notifications' : null
-  // a done step is read-only, so a selection that became done falls back to the first open step;
+  // a locked step is read-only, so a selection that became locked falls back to the first open step;
   // null only while every listed step is answered (finishing, or waiting for the phone)
-  const active = steps.find((s) => s.key === selected && s.state !== 'done')?.key ?? resumed ?? current
+  const active = steps.find((s) => s.key === selected && !isStepLocked(s))?.key ?? resumed ?? current
   const waiting = handoffPending && active === null
 
   // The steps read here are the ones rendered, so the answered step still

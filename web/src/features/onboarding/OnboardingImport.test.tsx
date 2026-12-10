@@ -159,19 +159,20 @@ it('a successful import finalises with the accounts it made, never marks import 
   expect(screen.getByRole('button', { name: 'Import a file' })).toBeEnabled()
 })
 
-it('an import that left rows out shows the result, and Try the rest again sends them and finalises', { timeout: 20000 }, async () => {
+it('an import that left every row out finalises the account it made; Try the rest again sends the rows, not a second finalisation', { timeout: 20000 }, async () => {
   const state = serve({ option: 'started', chunk: (call) => (call === 1 ? fail() : ok({ imported: 2, skipped: 0, errors: {} })) })
   renderPage()
   const user = userEvent.setup()
   await categoriesHeading()
   await importFile(user)
   expect(await screen.findByText('Import failed')).toBeInTheDocument()
-  // the account it made is in, the rows are not: nothing to finalise yet
-  expect(state.finishes).toEqual([])
+  // the account it made is in, the rows are not: the account still joins the budget
+  await waitFor(() => expect(state.finishes.map((f) => f.body)).toEqual([{ accountIds: ['acc-travel'] }]))
   await user.click(screen.getByRole('button', { name: 'Try the rest again' }))
   expect(await screen.findByText('Import complete')).toBeInTheDocument()
   expect(screen.getByText('2 transactions imported')).toBeInTheDocument()
-  await waitFor(() => expect(state.finishes.map((f) => f.body)).toEqual([{ accountIds: ['acc-travel'] }]))
+  await new Promise((resolve) => setTimeout(resolve, 100))
+  expect(state.finishes.map((f) => f.body)).toEqual([{ accountIds: ['acc-travel'] }])
   await user.click(screen.getByRole('button', { name: 'OK' }))
   expect(await categoriesHeading()).toBeInTheDocument()
 })
@@ -215,6 +216,7 @@ it('a failed finalisation after a chunk retry shows Retry setup on Accounts too,
   await user.click(await screen.findByRole('button', { name: 'Try the rest again' }))
   expect(await screen.findByText('Import complete')).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'OK' }))
+  // the rows landed by the retry: the failure copy now says the transactions are in
   expect(await screen.findByText(SETUP_FAILED)).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Import a file' })).toBeDisabled()
 
@@ -227,8 +229,10 @@ it('a failed finalisation after a chunk retry shows Retry setup on Accounts too,
   await user.click(screen.getByRole('button', { name: 'Retry setup' }))
   await waitFor(() => expect(screen.queryByText(SETUP_FAILED)).not.toBeInTheDocument())
   expect(screen.getByRole('button', { name: 'Import a file' })).toBeEnabled()
-  expect(state.finishes).toHaveLength(2)
+  // the zero-row run, the chunk retry and Retry setup all send the same upload's finalisation
+  expect(state.finishes).toHaveLength(3)
   expect(state.finishes[1]).toEqual(state.finishes[0])
+  expect(state.finishes[2]).toEqual(state.finishes[0])
   expect(state.finishes[0].body).toEqual({ accountIds: ['acc-travel'] })
 })
 
@@ -269,15 +273,14 @@ it('rows typed on Categories survive an import', { timeout: 20000 }, async () =>
   expect(screen.getByDisplayValue('Coffee beans')).toBeInTheDocument()
 })
 
-it('an import that brought nothing in finalises nothing', { timeout: 20000 }, async () => {
+it('an import that brought no rows in still finalises the account it made', { timeout: 20000 }, async () => {
   const state = serve({ option: 'started', chunk: () => ok({ imported: 0, skipped: 2, errors: { 'Invalid amount format': [2, 3] } }) })
   renderPage()
   const user = userEvent.setup()
   await categoriesHeading()
   await importFile(user)
   expect(await screen.findByText('Import failed')).toBeInTheDocument()
-  await new Promise((resolve) => setTimeout(resolve, 100))
-  expect(state.finishes).toEqual([])
+  await waitFor(() => expect(state.finishes.map((f) => f.body)).toEqual([{ accountIds: ['acc-travel'] }]))
   expect(state.writes).toEqual([])
 })
 

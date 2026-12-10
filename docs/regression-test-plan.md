@@ -431,11 +431,15 @@ navigation (single-pane vs sidebar).
       `accountIds` (it creates the budget when the user has none), the step the link sits on stays
       open and the imported categories and accounts show in the step's review rows; the Network
       tab shows no `update-onboarding` carrying `import`.
-- [ ] Import a file, budget membership: only the accounts this upload created join the onboarding
-      budget (finish-import `accountIds`); accounts the user already had stay out of it, and an
-      account the import found by name is not added. Importing again later from Accounts (or Categories) adds that
+- [ ] Import a file, budget membership: the FIRST finish-import, when the user has no budget yet,
+      builds the budget over every visible account the user owns (accounts made earlier in Settings
+      or by Apple Wallet included). Once a budget exists, only the accounts an upload created join it
+      (finish-import `accountIds`): accounts the user already had stay out, and an account the import
+      found by name is not added. Importing again later from Accounts (or Categories) adds that
       upload's new accounts to the same budget; the budget and the AI savings review are made
-      once. With a read-only shared budget the import still finishes, its accounts stay outside the budget
+      once. An upload that created an account but landed no rows (every chunk failed, result dialog
+      closed) is still finalised, so its account joins the budget; if that setup fails the line reads
+      "Setting up your import didn't finish." (not "Your transactions are in…"). With a read-only shared budget the import still finishes, its accounts stay outside the budget
       and no "Retry setup" appears.
 - [ ] Import a file, finalising: while `finish-import` runs, the link is disabled and reads
       "Setting up your import…". If it fails (server stopped), "Your transactions are in, but
@@ -628,7 +632,9 @@ navigation (single-pane vs sidebar).
       warnings." Tapping "Turn on daily reminder" shows the system permission prompt right on the tap;
       after Allow, one `onboarding/turn-on-reminder` saves the reminder (the Settings notification sheet shows
       Daily reminder on, this device's Push on) and the step is done. If the save fails, only the save is
-      retried ("Couldn't save your choice. Try again."). "Skip" sends `set-notifications-step` `skipped`.
+      retried ("Couldn't save your choice. Try again."). "Skip" sends `set-notifications-step` `skipped`;
+      a skipped Notifications step is then locked in the stepper like a done one (tapping it opens
+      nothing, the installed app does not resume on it) and the reminder is turned on from Settings.
 - [ ] 📱 Notifications step, Android Chrome: while the browser's install prompt is available the primary
       button is "Install app" (accepting it does not mark the step done); without it (Firefox, a dismissed
       one-shot prompt) the menu steps show instead. After the install (`appinstalled`) the step reads
@@ -641,16 +647,19 @@ navigation (single-pane vs sidebar).
 - [ ] 📱 Notifications step, already on: with push already on for this phone and the reminder off, the same
       screen turns the reminder on with one tap and no permission prompt; with the reminder already on
       (set on another device) but no push on this phone the button reads "Notify this phone"; with both
-      already on the step is answered without a tap (`set-notifications-step` `done`, the reminder setting
-      untouched). A user with no writable account sees "Reminders start once you add an account you can log to."
+      already on and no hand-off pending the step is not listed at all and nothing is written; with both on
+      and a pending hand-off, the installed app's step shows "Continue", whose tap sends
+      `set-notifications-step` `done` (the reminder setting untouched). A user with no writable account sees
+      "Reminders start once you add an account you can log to."
 - [ ] Notifications step on a desktop (hand-off pending from a phone, or marker only): the step is never
       listed; the page shows "Finish on your phone, or complete setup here." and does not
       auto-complete. The top-right "Complete setup" and the Connect step's "Complete setup" send
       `skipHandoff`, which clears the marker and completes onboarding. The marker alone never completes
       onboarding on any device.
 - [ ] A stale desktop tab (onboarding looked finishable, but a phone recorded a hand-off meanwhile) whose
-      completion the server refuses shows "Finish setting up on your phone, or skip it." after refetching
-      the user, and Complete setup then works from the refreshed state. `set-notifications-step`,
+      completion the server refuses refetches the user and shows only the waiting line "Finish on your
+      phone, or complete setup here." (no error), finishes on its own once the phone answers the step,
+      and Complete setup works from the refreshed state. `set-notifications-step`,
       `turn-on-reminder` and `finish-import` sent after onboarding was completed change nothing.
 - [ ] An existing user who owns accounts (upgraded instance) is not sent to
       onboarding.

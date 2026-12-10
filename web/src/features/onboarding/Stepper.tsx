@@ -1,7 +1,7 @@
 import { Check } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useIsCompact } from '@/hooks/useIsCompact'
-import type { OnboardingStep, OnboardingStepKey } from './useOnboardingSteps'
+import { isStepLocked, type OnboardingStep, type OnboardingStepKey } from './useOnboardingSteps'
 
 type ItemState = 'done' | 'skipped' | 'current' | 'open'
 
@@ -36,8 +36,7 @@ export function Stepper({ steps, current, onSelect }: StepperProps) {
   // the dot and bar colours carry done/skipped for the eye; screen readers get it in words
   const stateWord = (step: OnboardingStep) => (step.state === 'open' ? null : t(`onboarding.steps_nav.state_${step.state}`))
   const spoken = (step: OnboardingStep) => [label(step.key), stateWord(step)].filter(Boolean).join(', ')
-  // a finished step is read-only: its work is saved and is changed from the app itself
-  const locked = (step: OnboardingStep) => step.state === 'done'
+  const locked = isStepLocked
   const select = (step: OnboardingStep) => {
     if (!locked(step)) onSelect(step.key)
   }

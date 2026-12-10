@@ -380,6 +380,36 @@ describe('NotificationsStep, turn-on screen', () => {
     expect(posts).toEqual([{ path: 'turn-on-reminder' }])
   })
 
+  it('a turn-on answered as a no-op over a skip stored meanwhile moves on as skipped, not done', async () => {
+    view = viewWith({ screen: 'turnOn', pushOnHere: true })
+    server.use(
+      http.post('*/api/v1/onboarding/turn-on-reminder', () => {
+        posts.push({ path: 'turn-on-reminder' })
+        return ok({ user: userWith('!notifications,categories'), turnedOn: false })
+      }),
+    )
+    const { onDone, onSkip } = renderStep()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Turn on daily reminder' }))
+    await waitFor(() => expect(onSkip).toHaveBeenCalledTimes(1))
+    expect(onDone).not.toHaveBeenCalled()
+    expect(posts).toEqual([{ path: 'turn-on-reminder' }])
+    expect(trackEvent).not.toHaveBeenCalledWith(METRICS.NOTIFICATION_REMINDER_ON, expect.anything())
+  })
+
+  it('a turn-on that finds the reminder already on (turnedOn false) still answers the step done', async () => {
+    view = viewWith({ screen: 'turnOn', pushOnHere: true })
+    server.use(
+      http.post('*/api/v1/onboarding/turn-on-reminder', () => {
+        posts.push({ path: 'turn-on-reminder' })
+        return ok({ user: userWith('notifications,categories'), turnedOn: false })
+      }),
+    )
+    const { onDone, onSkip } = renderStep()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Turn on daily reminder' }))
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
+    expect(onSkip).not.toHaveBeenCalled()
+  })
+
   it('enrolment succeeds but the save fails: Try again retries only the save', async () => {
     failSave = 1
     vi.mocked(turnOnPush).mockResolvedValue('on')

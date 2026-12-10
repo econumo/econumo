@@ -23,6 +23,8 @@ export interface FinalizeEntry {
   ids: Id[]
   key: string
   state: FinalizeState
+  // the upload only created accounts, every row failed: its failure copy must not claim rows landed
+  noRows?: boolean
 }
 
 interface FinalizeStore {
@@ -51,7 +53,8 @@ function readStored(userId: Id): FinalizeEntry[] {
         typeof e.key === 'string' &&
         Array.isArray(e.ids) &&
         e.ids.every((id: unknown) => typeof id === 'string') &&
-        (e.state === 'pending' || e.state === 'failed'),
+        (e.state === 'pending' || e.state === 'failed') &&
+        (e.noRows === undefined || typeof e.noRows === 'boolean'),
     )
   } catch {
     return []
@@ -153,17 +156,20 @@ async function run(queryClient: QueryClient, key: string): Promise<void> {
   update(key, { state: 'done' })
 }
 
-// Settles an upload that landed rows during onboarding: its accounts join the budget, and the first
-// one also creates the budget and starts the AI review. A retried chunk of the same upload reuses
-// its entry, so it is never finalised twice.
-export function finalizeImport(queryClient: QueryClient, userId: Id, uploadId: string, ids: Id[]): Promise<void> {
+// Settles an upload that landed rows or created accounts during onboarding: its accounts join the
+// budget, and the first one also creates the budget and starts the AI review. A retried chunk of the
+// same upload reuses its entry, so it is never finalised twice.
+export function finalizeImport(queryClient: QueryClient, userId: Id, uploadId: string, ids: Id[], landed = true): Promise<void> {
   loadImportFinalize(queryClient, userId)
   const key = entryKey(userId, uploadId)
   const existing = useImportFinalizeStore.getState().entries[key]
   if (existing?.state === 'done') return Promise.resolve()
   if (!existing) {
-    useImportFinalizeStore.setState((s) => ({ entries: { ...s.entries, [key]: { uploadId, ids, key: mintIdempotencyKey(), state: 'pending' } } }))
+    const entry: FinalizeEntry = { uploadId, ids, key: mintIdempotencyKey(), state: 'pending', ...(landed ? {} : { noRows: true }) }
+    useImportFinalizeStore.setState((s) => ({ entries: { ...s.entries, [key]: entry } }))
     persist(userId)
+  } else if (landed && existing.noRows) {
+    update(key, { noRows: false })
   }
   return finalize(queryClient, key)
 }
@@ -186,6 +192,11 @@ function statusOf(entries: Record<string, FinalizeEntry>, userId: Id | undefined
   return status
 }
 
+// Whether a failed upload landed rows, which picks the failure copy.
+function failedWithRows(entries: Record<string, FinalizeEntry>, userId: Id | undefined): boolean {
+  return Object.entries(entries).some(([k, e]) => ownerOf(k) === userId && e.state === 'failed' && !e.noRows)
+}
+
 export function importFinalizeStatus(userId: Id): 'failed' | 'pending' | null {
   return statusOf(useImportFinalizeStore.getState().entries, userId)
 }
@@ -197,6 +208,7 @@ export function useImportFinalize() {
   const userId = user?.id
   const active = onboardingProgress(user) !== null
   const status = useImportFinalizeStore((s) => statusOf(s.entries, userId))
+  const rowsLanded = useImportFinalizeStore((s) => failedWithRows(s.entries, userId))
   useEffect(() => {
     if (!userId) return
     if (active) loadImportFinalize(queryClient, userId)
@@ -204,6 +216,8 @@ export function useImportFinalize() {
   }, [userId, active, queryClient])
   return {
     status: active ? status : null,
+    // with status 'failed': whether the failure copy may say the transactions are in
+    rowsLanded,
     retry: () => (userId ? retryImportFinalize(queryClient, userId) : Promise.resolve()),
   }
 }

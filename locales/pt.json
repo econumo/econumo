@@ -1939,6 +1939,7 @@
     "import_link": {
       "open": "Importar um ficheiro",
       "setup_failed": "As suas transações já foram importadas, mas a configuração não terminou.",
+      "setup_failed_no_rows": "A configuração da sua importação não terminou.",
       "retry_setup": "Repetir a configuração",
       "setting_up": "A configurar a sua importação…"
     },

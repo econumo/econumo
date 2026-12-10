@@ -434,6 +434,22 @@ describe('install hand-off', () => {
     expect(state.completeBodies).toEqual([])
   })
 
+  it('a skipped notifications step cannot be reopened, from the stepper or in the installed app', async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(IPHONE)
+    vi.mocked(isStandalone).mockReturnValue(true)
+    notifications.set('shown')
+    const state = serve('categories,accounts,!notifications')
+    const user = userEvent.setup()
+    renderPage()
+    expect(await heading('Plan this month')).toBeInTheDocument()
+    const step = screen.getByRole('button', { name: /Notifications/ })
+    expect(step).toHaveAttribute('aria-disabled', 'true')
+    await user.click(step)
+    expect(screen.getByRole('heading', { name: 'Plan this month' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Get a daily reminder' })).not.toBeInTheDocument()
+    expect(state.completeBodies).toEqual([])
+  })
+
   it('the installed app with the hand-off pending opens on the notifications step, before earlier open steps', async () => {
     vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(IPHONE)
     vi.mocked(isStandalone).mockReturnValue(true)

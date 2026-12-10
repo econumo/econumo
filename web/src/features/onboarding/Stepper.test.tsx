@@ -55,6 +55,20 @@ it('a done step is read-only: it keeps its tick and says done, but cannot be sel
   expect(onSelect).not.toHaveBeenCalled()
 })
 
+it('a skipped Notifications step is locked like a done one; other skipped steps stay selectable', async () => {
+  mockViewport(false)
+  const onSelect = vi.fn()
+  const withSkippedNotifications: OnboardingStep[] = [...steps.slice(0, 3), { key: 'notifications', state: 'skipped' }]
+  render(<Stepper steps={withSkippedNotifications} current="plan" onSelect={onSelect} />)
+  const notifications = screen.getByRole('button', { name: /Notifications/ })
+  expect(notifications).toHaveAttribute('aria-disabled', 'true')
+  expect(notifications).toHaveAttribute('data-state', 'skipped')
+  await userEvent.click(notifications)
+  expect(onSelect).not.toHaveBeenCalled()
+  await userEvent.click(screen.getByRole('button', { name: /Accounts/ }))
+  expect(onSelect).toHaveBeenCalledWith('accounts')
+})
+
 it('compact shows the position and a segmented bar that also selects', async () => {
   mockViewport(true)
   const onSelect = vi.fn()

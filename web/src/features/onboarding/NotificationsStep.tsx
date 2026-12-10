@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
+import type { CurrentUserDto } from '@/api/dto/user'
 import { Spinner } from '@/components/ui/spinner'
 import { InstallSteps } from '@/features/install/InstallSteps'
 import { isAppInstalled, markInstallPopupShown, subscribeInstallState, useStepInstallMode } from '@/features/install/installPrompt'
@@ -16,6 +17,7 @@ import { METRICS, trackEvent } from '@/lib/metrics'
 import { isIOS } from '@/lib/platform'
 import type { StepBodyProps } from './OnboardingPage'
 import { StepFooter } from './StepFooter'
+import { onboardingProgress, storedStepState } from './onboardingProgress'
 import { markNotificationsDone, skipNotifications, turnOnReminderStep, writeHandoff } from './notificationsStepApi'
 import { useNotificationsStep, type NotificationsStepView } from './useNotificationsStep'
 
@@ -185,6 +187,7 @@ function TurnOnScreen({ onDone, onSkip, view }: StepBodyProps & { view: Notifica
   const action = latched ?? actionOf(view)
   const shown = useRef(false)
   const starting = useRef(false)
+  const settledAs = useRef<'done' | 'skipped'>('done')
 
   useEffect(() => {
     if (shown.current || view.status !== 'shown') return
@@ -194,19 +197,24 @@ function TurnOnScreen({ onDone, onSkip, view }: StepBodyProps & { view: Notifica
 
   const save = async (act: Action) => {
     setPhase('saving')
+    let user: CurrentUserDto
     try {
-      if (act.save === 'turnOn') await turnOnReminderStep(queryClient)
-      else await markNotificationsDone(queryClient)
+      if (act.save === 'turnOn') user = (await turnOnReminderStep(queryClient)).user
+      else user = await markNotificationsDone(queryClient)
     } catch {
       setPhase('saveFailed')
       return
     }
+    // A turn-on the server answered as a no-op (turnedOn false) settles on the progress it returned:
+    // a skip stored meanwhile (another tab) stays a skip, so the step moves on as skipped.
+    const progress = onboardingProgress(user)
+    settledAs.current = progress !== null && storedStepState(progress, 'notifications') === 'skipped' ? 'skipped' : 'done'
     await finish()
   }
 
   const finish = async () => {
     setPhase('saved')
-    await onDone().catch(() => setPhase('doneFailed'))
+    await (settledAs.current === 'skipped' ? onSkip() : onDone()).catch(() => setPhase('doneFailed'))
   }
 
   const go = () => {

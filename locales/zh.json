@@ -1939,6 +1939,7 @@
     "import_link": {
       "open": "导入文件",
       "setup_failed": "交易已导入，但设置未完成。",
+      "setup_failed_no_rows": "导入设置未完成。",
       "retry_setup": "重试设置",
       "setting_up": "正在设置导入…"
     },

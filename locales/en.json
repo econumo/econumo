@@ -1939,6 +1939,7 @@
     "import_link": {
       "open": "Import a file",
       "setup_failed": "Your transactions are in, but setting them up didn't finish.",
+      "setup_failed_no_rows": "Setting up your import didn't finish.",
       "retry_setup": "Retry setup",
       "setting_up": "Setting up your import…"
     },

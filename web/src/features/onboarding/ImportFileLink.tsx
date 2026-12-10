@@ -41,7 +41,7 @@ export function ImportSetupStatus({ beside = false }: { beside?: boolean }) {
   return (
     <div className={cn('flex flex-wrap items-center gap-2', beside && 'justify-end')}>
       <p role="alert" className="text-sm text-destructive">
-        {t('onboarding.import_link.setup_failed')}
+        {t(finalizer.rowsLanded ? 'onboarding.import_link.setup_failed' : 'onboarding.import_link.setup_failed_no_rows')}
       </p>
       <Button type="button" variant="outline" size="sm" disabled={!online || retrying} onClick={retry}>
         {t('onboarding.import_link.retry_setup')}
@@ -58,7 +58,7 @@ export function ImportFileLink({ step, onImportResult }: ImportFileLinkProps) {
   const beside = !useIsCompact()
   const finalizer = useImportFinalize()
   const [open, setOpen] = useState(false)
-  // the rows of an unsettled upload are in: a new upload now could import them twice
+  // an unsettled upload's rows or accounts are in: a new upload now could bring them in twice
   const blocked = finalizer.status !== null
 
   const openWizard = () => {

@@ -904,7 +904,38 @@ it('rows answered as a replay are finalised during onboarding like imported ones
   const user = userEvent.setup()
   await clickImport(user, 'Import 2 transactions')
   await waitFor(() => expect(bodies).toHaveLength(1))
-  expect(finalizeImport).toHaveBeenCalledWith(expect.anything(), 'u1', expect.any(String), [])
+  expect(finalizeImport).toHaveBeenCalledWith(expect.anything(), 'u1', expect.any(String), [], true)
+})
+
+it('an upload that created an account but landed no rows is still finalised during onboarding', async () => {
+  vi.mocked(finalizeImport).mockClear()
+  recordCreates()
+  const bodies: unknown[] = []
+  server.use(
+    http.get('*/api/v1/user/get-user-data', () => HttpResponse.json({ success: true, message: '', data: { user: onboardingUser('categories') } })),
+    http.post('*/api/v1/transaction/import-transaction-list', () =>
+      HttpResponse.json({ success: false, message: 'boom', code: 0, exceptionType: 'Error' }, { status: 500 }),
+    ),
+    http.post('*/api/v1/onboarding/finish-import', async ({ request }) => {
+      bodies.push(await request.json())
+      return HttpResponse.json({ success: true, message: '', data: { user: onboardingUser('categories,import'), budgetId: 'b1' } })
+    }),
+  )
+  renderWizard({ initialFile: PER_ROW('a1,Travel,USD,Food,,,,,-4.5,2026-11-08 14:05:09\n') })
+  const user = userEvent.setup()
+  await clickImport(user, 'Import 1 transaction')
+  await waitFor(() => expect(bodies).toEqual([{ accountIds: ['made-1'] }]))
+  expect(finalizeImport).toHaveBeenCalledWith(expect.anything(), 'u1', expect.any(String), ['made-1'], false)
+})
+
+it('a failed setup of an upload that landed no rows does not say transactions are in', async () => {
+  server.use(
+    http.get('*/api/v1/user/get-user-data', () => HttpResponse.json({ success: true, message: '', data: { user: onboardingUser('categories') } })),
+  )
+  localStorage.setItem('econumo-import-finalize:u1', JSON.stringify([{ uploadId: 'up0', ids: ['a9'], key: 'key-0', state: 'failed', noRows: true }]))
+  renderWizard()
+  expect(await screen.findByRole('alert')).toHaveTextContent("Setting up your import didn't finish.")
+  expect(screen.queryByText(/Your transactions are in/)).not.toBeInTheDocument()
 })
 
 it('an import after onboarding finalises nothing', async () => {

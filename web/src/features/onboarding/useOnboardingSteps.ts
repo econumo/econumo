@@ -26,6 +26,13 @@ export interface OnboardingSteps {
   ready: boolean
 }
 
+// A done step is read-only. A skipped Notifications step is too: the server keeps a skip against a
+// later turn-on (a stale tab must not undo it), so reopening it could only end in a silent no-op;
+// the reminder is turned on from Settings instead.
+export function isStepLocked(step: OnboardingStep): boolean {
+  return step.state === 'done' || (step.key === 'notifications' && step.state === 'skipped')
+}
+
 export type ConnectOption = 'apple_wallet' | 'simplefin' | 'mcp'
 
 // What the Connect step offers on this device and server; with none it is left out.

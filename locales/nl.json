@@ -1939,6 +1939,7 @@
     "import_link": {
       "open": "Bestand importeren",
       "setup_failed": "Uw transacties zijn binnen, maar het instellen ervan is niet afgerond.",
+      "setup_failed_no_rows": "Het instellen van uw import is niet afgerond.",
       "retry_setup": "Instellen opnieuw proberen",
       "setting_up": "Uw import wordt ingesteld…"
     },
