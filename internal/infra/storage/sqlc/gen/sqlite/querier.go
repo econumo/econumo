@@ -902,6 +902,7 @@ type Querier interface {
 	SetBudgetAccountSavings(ctx context.Context, arg SetBudgetAccountSavingsParams) error
 	SetImportAccountLinkPendingAppliedSeq(ctx context.Context, arg SetImportAccountLinkPendingAppliedSeqParams) error
 	SetImportAccountLinkPendingCheckedAt(ctx context.Context, arg SetImportAccountLinkPendingCheckedAtParams) error
+	SetImportSourcePendingEnabled(ctx context.Context, arg SetImportSourcePendingEnabledParams) error
 	SetOAuthClientSecret(ctx context.Context, arg SetOAuthClientSecretParams) (int64, error)
 	SetUserEmail(ctx context.Context, arg SetUserEmailParams) error
 	ShareLockNotificationAccount(ctx context.Context, id string) ([]string, error)

@@ -9301,6 +9301,81 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/import/update-source-pending": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Sets the caller's bridge source's \"Show pending transactions\" switch (on by default). Off hides that source's pending rows from get-pending-transaction-list for everyone and makes sync-source report pendingCount 0; a sync still stores them, so switching on shows them at once. Only the source's owner; a source that is not an enabled bridge is refused with import.provider_unsupported.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Import"
+                ],
+                "summary": "Show or hide a bridge's pending transactions",
+                "parameters": [
+                    {
+                        "description": "Update source pending request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.UpdateImportSourcePendingRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.UpdateImportSourcePendingResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "402": {
+                        "description": "Payment Required",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/label/archive-label": {
             "post": {
                 "security": [
@@ -20698,6 +20773,10 @@ const docTemplate = `{
                 "name": {
                     "type": "string"
                 },
+                "pendingEnabled": {
+                    "description": "PendingEnabled is a bridge's \"Show pending transactions\" switch; true\nfor every provider that has none.",
+                    "type": "boolean"
+                },
                 "provider": {
                     "type": "string"
                 },
@@ -23959,6 +24038,25 @@ const docTemplate = `{
                 },
                 "tagId": {
                     "type": "string"
+                }
+            }
+        },
+        "model.UpdateImportSourcePendingRequest": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.UpdateImportSourcePendingResult": {
+            "type": "object",
+            "properties": {
+                "item": {
+                    "$ref": "#/definitions/model.ImportSourceResult"
                 }
             }
         },

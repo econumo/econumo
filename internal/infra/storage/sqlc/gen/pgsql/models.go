@@ -345,6 +345,7 @@ type ImportSource struct {
 	CreatedAt            time.Time
 	UpdatedAt            time.Time
 	PendingFetchSeq      int64
+	PendingEnabled       bool
 }
 
 type ImportSuggestion struct {

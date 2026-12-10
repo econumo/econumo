@@ -239,6 +239,9 @@ type ImportSourceResult struct {
 	LastRunErrorCode      string             `json:"lastRunErrorCode"`
 	CredentialCiphertext  string             `json:"credentialCiphertext"`
 	Cards                 []ImportCardResult `json:"cards"`
+	// PendingEnabled is a bridge's "Show pending transactions" switch; true
+	// for every provider that has none.
+	PendingEnabled bool `json:"pendingEnabled"`
 }
 
 type CreateImportSourceResult struct {
@@ -284,6 +287,28 @@ type DeleteImportSourceRequest struct {
 }
 
 func (r DeleteImportSourceRequest) Validate() error { return requireNonBlank("id", r.Id) }
+
+// UpdateImportSourcePendingRequest sets a bridge source's "Show pending
+// transactions" switch. Enabled is a pointer so an absent field is a
+// validation error rather than a silent false.
+type UpdateImportSourcePendingRequest struct {
+	Id      string `json:"id"`
+	Enabled *bool  `json:"enabled"`
+}
+
+func (r UpdateImportSourcePendingRequest) Validate() error {
+	if err := requireNonBlank("id", r.Id); err != nil {
+		return err
+	}
+	if r.Enabled == nil {
+		return errs.NewValidation("Validation failed", blankField("enabled"))
+	}
+	return nil
+}
+
+type UpdateImportSourcePendingResult struct {
+	Item ImportSourceResult `json:"item"`
+}
 
 type LinkImportAccountRequest struct {
 	SourceId          string `json:"sourceId"`

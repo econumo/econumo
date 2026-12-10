@@ -299,6 +299,44 @@ func init() {
 		}
 	}})
 
+	// The source's owner hides its holds from everyone on the account; a sync
+	// still stores them, so switching on shows them without another sync.
+	register(Scenario{Name: "import_bridge_pending_switch", PendingShares: true, Calls: func() []Call {
+		start := ClockTime.AddDate(0, 0, -30).Format("2006-01-02")
+		var bridgeSource string
+		list := func(label, auth string) Call {
+			return Call{Label: label, Method: "GET", Path: "/api/v1/import/get-pending-transaction-list", Auth: auth}
+		}
+		toggle := func(label, auth string, body map[string]any, status int) Call {
+			return Call{Label: label, Method: "POST", Path: "/api/v1/import/update-source-pending", Auth: auth, Body: body, ExpectStatus: status}
+		}
+		return []Call{
+			{Label: "create-source", Method: "POST", Path: "/api/v1/import/create-source", Auth: "guest",
+				Body: map[string]any{"provider": "bridge:example", "name": "Example", "credentialCiphertext": "v1:aXY=:Y3Q="}, CaptureIDInto: &bridgeSource},
+			{Label: "link-account", Method: "POST", Path: "/api/v1/import/link-account", Auth: "guest",
+				Body: map[string]any{"sourceId": &bridgeSource, "externalAccountId": "ACT-CHK", "accountId": SharedAccount}},
+			{Label: "sync-source", Method: "POST", Path: "/api/v1/import/sync-source", Auth: "guest",
+				Body: map[string]any{"sourceId": &bridgeSource, "accessUrl": stubPendingURL, "startDate": start}},
+			toggle("update-source-pending-off", "guest", map[string]any{"id": &bridgeSource, "enabled": false}, 0),
+			{Label: "get-source-list-off", Method: "GET", Path: "/api/v1/import/get-source-list", Auth: "guest"},
+			list("get-pending-transaction-list-off-source-owner", "guest"),
+			list("get-pending-transaction-list-off-user-share", "owner"),
+			list("get-pending-transaction-list-off-guest-share", "share_guest"),
+			{Label: "sync-source-off", Method: "POST", Path: "/api/v1/import/sync-source", Auth: "guest",
+				Body: map[string]any{"sourceId": &bridgeSource, "accessUrl": stubPendingURL, "startDate": start}},
+			toggle("update-source-pending-on", "guest", map[string]any{"id": &bridgeSource, "enabled": true}, 0),
+			list("get-pending-transaction-list-on-source-owner", "guest"),
+			list("get-pending-transaction-list-on-user-share", "owner"),
+			toggle("err:update-source-pending-foreign", "owner", map[string]any{"id": &bridgeSource, "enabled": false}, 400),
+			toggle("err:update-source-pending-unknown", "guest", map[string]any{"id": "00000000-0000-0000-0000-000000000000", "enabled": false}, 400),
+			toggle("err:update-source-pending-simplefin", "owner", map[string]any{"id": ImportSourceBank, "enabled": false}, 400),
+			toggle("err:update-source-pending-no-enabled", "guest", map[string]any{"id": &bridgeSource}, 400),
+			toggle("err:update-source-pending-readonly", "readonly", map[string]any{"id": &bridgeSource, "enabled": false}, 402),
+			toggle("err:update-source-pending-no-token", "", map[string]any{"id": &bridgeSource, "enabled": false}, 401),
+			{Label: "get-source-list-after", Method: "GET", Path: "/api/v1/import/get-source-list", Auth: "guest"},
+		}
+	}})
+
 	register(Scenario{Name: "import_pending_no_providers", NoPullProviders: true, Calls: func() []Call {
 		return []Call{
 			{Label: "get-pending-transaction-list", Method: "GET", Path: "/api/v1/import/get-pending-transaction-list", Auth: "owner"},

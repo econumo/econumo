@@ -29,7 +29,7 @@ func (s *Service) CreateSource(ctx context.Context, userID vo.Id, req model.Crea
 			now := s.clk.Now().UTC()
 			src = &model.ImportSource{
 				ID: vo.NewId(), UserID: userID, Provider: req.Provider, Name: req.Name,
-				Status: model.ImportSourceStatusActive, CreatedAt: now, UpdatedAt: now,
+				Status: model.ImportSourceStatusActive, CreatedAt: now, UpdatedAt: now, PendingEnabled: true,
 			}
 			if err := s.repo.InsertSource(ctx, src); err != nil {
 				return err
@@ -100,4 +100,41 @@ func (s *Service) DeleteSource(ctx context.Context, userID vo.Id, req model.Dele
 		return nil, err
 	}
 	return s.GetSourceList(ctx, userID)
+}
+
+// UpdateSourcePending sets a bridge source's "Show pending transactions"
+// switch. It only hides: a sync keeps storing and expiring the holds, so
+// switching on again shows the stored ones at once.
+func (s *Service) UpdateSourcePending(ctx context.Context, userID vo.Id, req model.UpdateImportSourcePendingRequest) (*model.UpdateImportSourcePendingResult, error) {
+	var out *model.UpdateImportSourcePendingResult
+	err := s.tx.WithTx(ctx, func(ctx context.Context) error {
+		src, err := s.ownedSource(ctx, userID, req.Id)
+		if err != nil {
+			return err
+		}
+		if !isBridgeSource(src) {
+			return &errs.ValidationError{Msg: "Provider is not supported", MsgCode: errs.CodeImportProviderUnsupported}
+		}
+		if err := s.requireEnabled(src); err != nil {
+			return err
+		}
+		if _, err := s.lockSourceForPending(ctx, src); err != nil {
+			return err
+		}
+		if err := s.repo.SetSourcePendingEnabled(ctx, src.ID, *req.Enabled, s.clk.Now().UTC()); err != nil {
+			return err
+		}
+		// Re-read under the lock: a reconnect may have changed the row since
+		// the plain read above.
+		if src, err = s.repo.GetSource(ctx, src.ID); err != nil {
+			return err
+		}
+		item, err := s.sourceResult(ctx, src)
+		if err != nil {
+			return err
+		}
+		out = &model.UpdateImportSourcePendingResult{Item: *item}
+		return nil
+	})
+	return out, err
 }

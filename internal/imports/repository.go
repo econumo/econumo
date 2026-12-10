@@ -19,6 +19,7 @@ type Repository interface {
 	MarkSourceSynced(ctx context.Context, id vo.Id, at time.Time) error
 	TouchSource(ctx context.Context, id vo.Id, at time.Time) error
 	ReconnectSource(ctx context.Context, id vo.Id, name, credentialCiphertext string, at time.Time) error
+	SetSourcePendingEnabled(ctx context.Context, id vo.Id, enabled bool, at time.Time) error
 	DeleteSource(ctx context.Context, id vo.Id) error
 
 	// UpsertCredentialKey/GetCredentialKey/DeleteCredentialKey manage the

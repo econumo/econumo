@@ -1,4 +1,5 @@
 ALTER TABLE import_sources ADD COLUMN pending_fetch_seq INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE import_sources ADD COLUMN pending_enabled BOOLEAN DEFAULT '1' NOT NULL;
 ALTER TABLE import_account_links ADD COLUMN pending_checked_at DATETIME DEFAULT NULL;
 ALTER TABLE import_account_links ADD COLUMN pending_applied_seq INTEGER NOT NULL DEFAULT 0;
 CREATE TABLE import_pending_transactions

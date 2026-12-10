@@ -11,10 +11,10 @@
 {"success":false,"message":"Form validation error","code":400,"errors":{"provider":["This import provider is not supported."]}}
 
 == create-source POST /api/v1/import/create-source [guest] -> 200
-{"success":true,"message":"","data":{"item":{"id":"<generated-uuid>","provider":"bridge:example","name":"Example","status":"active","createdAt":"<datetime>","lastSyncedAt":"","lastRunStatus":"","lastRunAt":"","lastRunError":"","lastRunErrorAccountId":"","lastRunErrorCode":"","credentialCiphertext":"v1:aXY=:Y3Q=","cards":[]}}}
+{"success":true,"message":"","data":{"item":{"id":"<generated-uuid>","provider":"bridge:example","name":"Example","status":"active","createdAt":"<datetime>","lastSyncedAt":"","lastRunStatus":"","lastRunAt":"","lastRunError":"","lastRunErrorAccountId":"","lastRunErrorCode":"","credentialCiphertext":"v1:aXY=:Y3Q=","cards":[],"pendingEnabled":true}}}
 
 == get-source-list GET /api/v1/import/get-source-list [guest] -> 200
-{"success":true,"message":"","data":{"items":[{"id":"<generated-uuid>","provider":"bridge:example","name":"Example","status":"active","createdAt":"<datetime>","lastSyncedAt":"","lastRunStatus":"","lastRunAt":"","lastRunError":"","lastRunErrorAccountId":"","lastRunErrorCode":"","credentialCiphertext":"v1:aXY=:Y3Q=","cards":[]}]}}
+{"success":true,"message":"","data":{"items":[{"id":"<generated-uuid>","provider":"bridge:example","name":"Example","status":"active","createdAt":"<datetime>","lastSyncedAt":"","lastRunStatus":"","lastRunAt":"","lastRunError":"","lastRunErrorAccountId":"","lastRunErrorCode":"","credentialCiphertext":"v1:aXY=:Y3Q=","cards":[],"pendingEnabled":true}]}}
 
 == list-external-accounts POST /api/v1/import/list-external-accounts [guest] -> 200
 {"success":true,"message":"","data":{"items":[{"externalAccountId":"ACT-CHK","externalName":"Checking","externalCurrency":"USD","balance":"1250.10","orgName":"Example Bank","state":"unmapped","accountId":""},{"externalAccountId":"ACT-SAV","externalName":"Savings","externalCurrency":"USD","balance":"9000","orgName":"Example Bank","state":"unmapped","accountId":""}]}}

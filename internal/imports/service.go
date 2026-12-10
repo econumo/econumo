@@ -332,6 +332,7 @@ func (s *Service) sourceResult(ctx context.Context, src *model.ImportSource) (*m
 		CreatedAt: src.CreatedAt.Format(datetime.Layout), LastSyncedAt: optionalTime(src.LastSyncedAt),
 		LastRunStatus: lastStatus, LastRunAt: lastAt, LastRunError: lastErr, LastRunErrorAccountId: lastErrAccountId, LastRunErrorCode: lastErrCode,
 		CredentialCiphertext: derefString(src.CredentialCiphertext), Cards: cards,
+		PendingEnabled: src.PendingEnabled || !isBridgeSource(src),
 	}, nil
 }
 

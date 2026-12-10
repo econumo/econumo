@@ -62,6 +62,9 @@ type ImportSource struct {
 	LastSyncedAt         *time.Time
 	CreatedAt            time.Time
 	UpdatedAt            time.Time
+	// PendingEnabled is the owner's "Show pending transactions" switch: it
+	// hides a bridge's holds, never stops a sync from storing them.
+	PendingEnabled bool
 }
 
 // ImportAccountLink is the user's decision for one external account (a
@@ -263,6 +266,7 @@ type ImportPendingView struct {
 	SourceID         vo.Id
 	SourceUserID     vo.Id
 	Provider         string
+	SourcePending    bool
 }
 
 const (

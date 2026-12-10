@@ -6,7 +6,7 @@ INSERT INTO import_sources (id, user_id, provider, name, credential_ciphertext, 
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: GetImportSourceByID :one
-SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq
+SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq, pending_enabled
 FROM import_sources
 WHERE id = ?;
 
@@ -71,14 +71,14 @@ WHERE transaction_id = ?
 ORDER BY imported_at, id;
 
 -- name: GetImportSourceByUserProvider :one
-SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq
+SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq, pending_enabled
 FROM import_sources
 WHERE user_id = ? AND provider = ?
 ORDER BY created_at, id
 LIMIT 1;
 
 -- name: ListImportSourcesByUser :many
-SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq
+SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq, pending_enabled
 FROM import_sources
 WHERE user_id = ?
 ORDER BY created_at, id;
@@ -391,9 +391,12 @@ DELETE FROM import_pending_transactions WHERE account_link_id IN (SELECT id FROM
 UPDATE import_account_links SET pending_checked_at = NULL WHERE source_id = ?;
 
 -- name: ListImportPendingTransactionsByAccount :many
-SELECT p.id, p.account_link_id, p.external_id, p.amount, p.currency, p.payee, p.description, p.transacted_at, p.first_seen_at, p.last_seen_at, l.account_id, l.mode, l.pending_checked_at, l.source_id, s.user_id AS source_user_id, s.provider
+SELECT p.id, p.account_link_id, p.external_id, p.amount, p.currency, p.payee, p.description, p.transacted_at, p.first_seen_at, p.last_seen_at, l.account_id, l.mode, l.pending_checked_at, l.source_id, s.user_id AS source_user_id, s.provider, s.pending_enabled AS source_pending_enabled
 FROM import_pending_transactions p
 JOIN import_account_links l ON l.id = p.account_link_id
 JOIN import_sources s ON s.id = l.source_id
 WHERE l.account_id = ?
 ORDER BY p.id;
+
+-- name: SetImportSourcePendingEnabled :exec
+UPDATE import_sources SET pending_enabled = ?, updated_at = ? WHERE id = ?;

@@ -78,3 +78,22 @@ func (h *Handlers) GetBridgeList(w http.ResponseWriter, r *http.Request) {
 func (h *Handlers) DeleteSource(w http.ResponseWriter, r *http.Request) {
 	endpoint.Handle(w, r, h.svc.DeleteSource)
 }
+
+// UpdateSourcePending handles POST /api/v1/import/update-source-pending (auth).
+//
+// @Summary     Show or hide a bridge's pending transactions
+// @Description Sets the caller's bridge source's "Show pending transactions" switch (on by default). Off hides that source's pending rows from get-pending-transaction-list for everyone and makes sync-source report pendingCount 0; a sync still stores them, so switching on shows them at once. Only the source's owner; a source that is not an enabled bridge is refused with import.provider_unsupported.
+// @Tags        Import
+// @Accept      json
+// @Produce     json
+// @Param       request body     model.UpdateImportSourcePendingRequest true "Update source pending request"
+// @Success     200     {object} apidoc.JsonResponseOk{data=model.UpdateImportSourcePendingResult}
+// @Failure     400     {object} apidoc.JsonResponseError
+// @Failure     401     {object} apidoc.JsonResponseUnauthorized
+// @Failure     402     {object} apidoc.JsonResponseError
+// @Failure     500     {object} apidoc.JsonResponseException
+// @Security    Bearer
+// @Router      /api/v1/import/update-source-pending [post]
+func (h *Handlers) UpdateSourcePending(w http.ResponseWriter, r *http.Request) {
+	endpoint.Handle(w, r, h.svc.UpdateSourcePending)
+}

@@ -195,6 +195,10 @@ func (pgsqlQuerier) TouchImportSource(ctx context.Context, db backend.DBTX, p to
 	return pgsqlgen.New(db).TouchImportSource(ctx, pgsqlgen.TouchImportSourceParams(p))
 }
 
+func (pgsqlQuerier) SetImportSourcePendingEnabled(ctx context.Context, db backend.DBTX, p setSourcePendingParams) error {
+	return pgsqlgen.New(db).SetImportSourcePendingEnabled(ctx, pgsqlgen.SetImportSourcePendingEnabledParams(p))
+}
+
 func (pgsqlQuerier) ReconnectImportSource(ctx context.Context, db backend.DBTX, p reconnectSourceParams) error {
 	return pgsqlgen.New(db).ReconnectImportSource(ctx, pgsqlgen.ReconnectImportSourceParams(p))
 }

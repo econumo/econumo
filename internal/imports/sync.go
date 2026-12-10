@@ -141,7 +141,8 @@ func (s *Service) Sync(ctx context.Context, userID vo.Id, req model.SyncImportSo
 	}
 	reqctx.AddLogAttr(ctx, "run_status", run.Status)
 	out := &model.SyncImportSourceResult{Run: runResult(run), Accounts: accounts}
-	if ps != nil {
+	// The owner's switch only hides: the holds were stored all the same.
+	if ps != nil && src.PendingEnabled {
 		out.PendingCount = ps.count
 	}
 	return out, nil

@@ -63,6 +63,7 @@ func RegisterAPI(h *Handlers, authn middleware.TokenAuthenticator, providers Pro
 			// POST, not GET: the access URL rides in the body, never a query string.
 			mux.Handle("POST /api/v1/import/list-external-accounts", auth(h.ListExternalAccounts))
 			mux.Handle("POST /api/v1/import/sync-source", auth(h.SyncSource))
+			mux.Handle("POST /api/v1/import/update-source-pending", auth(h.UpdateSourcePending))
 		}
 	}
 }

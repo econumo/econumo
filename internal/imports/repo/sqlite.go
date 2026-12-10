@@ -136,6 +136,10 @@ func (sqliteQuerier) TouchImportSource(ctx context.Context, db backend.DBTX, p t
 	return sqlitegen.New(db).TouchImportSource(ctx, p)
 }
 
+func (sqliteQuerier) SetImportSourcePendingEnabled(ctx context.Context, db backend.DBTX, p setSourcePendingParams) error {
+	return sqlitegen.New(db).SetImportSourcePendingEnabled(ctx, p)
+}
+
 func (sqliteQuerier) ReconnectImportSource(ctx context.Context, db backend.DBTX, p reconnectSourceParams) error {
 	return sqlitegen.New(db).ReconnectImportSource(ctx, p)
 }

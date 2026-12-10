@@ -149,7 +149,7 @@ func pendingViewFromRow(row pendingViewRow) (model.ImportPendingView, error) {
 	if err != nil {
 		return model.ImportPendingView{}, err
 	}
-	v := model.ImportPendingView{ImportPendingTransaction: p, Mode: row.Mode, PendingCheckedAt: row.PendingCheckedAt, Provider: row.Provider}
+	v := model.ImportPendingView{ImportPendingTransaction: p, Mode: row.Mode, PendingCheckedAt: row.PendingCheckedAt, Provider: row.Provider, SourcePending: row.SourcePendingEnabled}
 	// Never NULL: the query filters on account_id.
 	if row.AccountID != nil {
 		if v.AccountID, err = vo.ParseId(*row.AccountID); err != nil {

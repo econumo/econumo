@@ -42,7 +42,7 @@ func (s *Service) GetPendingTransactionList(ctx context.Context, userID vo.Id) (
 				if _, bridge := model.ImportBridgeProviderID(v.Provider); !bridge || !s.providerEnabled(v.Provider) {
 					continue
 				}
-				if v.Mode != model.ImportAccountLinkModeImport {
+				if v.Mode != model.ImportAccountLinkModeImport || !v.SourcePending {
 					continue
 				}
 				alive, seen := live[v.AccountID.String()]

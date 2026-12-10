@@ -2446,6 +2446,11 @@ definitions:
         type: string
       name:
         type: string
+      pendingEnabled:
+        description: |-
+          PendingEnabled is a bridge's "Show pending transactions" switch; true
+          for every provider that has none.
+        type: boolean
       provider:
         type: string
       status:
@@ -4623,6 +4628,18 @@ definitions:
         type: string
       tagId:
         type: string
+    type: object
+  model.UpdateImportSourcePendingRequest:
+    properties:
+      enabled:
+        type: boolean
+      id:
+        type: string
+    type: object
+  model.UpdateImportSourcePendingResult:
+    properties:
+      item:
+        $ref: '#/definitions/model.ImportSourceResult'
     type: object
   model.UpdateInactivityPeriodRequest:
     properties:
@@ -10628,6 +10645,55 @@ paths:
       security:
       - Bearer: []
       summary: Update an import rule
+      tags:
+      - Import
+  /api/v1/import/update-source-pending:
+    post:
+      consumes:
+      - application/json
+      description: Sets the caller's bridge source's "Show pending transactions" switch
+        (on by default). Off hides that source's pending rows from get-pending-transaction-list
+        for everyone and makes sync-source report pendingCount 0; a sync still stores
+        them, so switching on shows them at once. Only the source's owner; a source
+        that is not an enabled bridge is refused with import.provider_unsupported.
+      parameters:
+      - description: Update source pending request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.UpdateImportSourcePendingRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.UpdateImportSourcePendingResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Show or hide a bridge's pending transactions
       tags:
       - Import
   /api/v1/label/archive-label:

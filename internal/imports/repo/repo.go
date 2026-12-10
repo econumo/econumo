@@ -39,6 +39,7 @@ type (
 	markSourceSyncedParams    = sqlitegen.MarkImportSourceSyncedParams
 	touchSourceParams         = sqlitegen.TouchImportSourceParams
 	reconnectSourceParams     = sqlitegen.ReconnectImportSourceParams
+	setSourcePendingParams    = sqlitegen.SetImportSourcePendingEnabledParams
 	bridgeConnectionsRow      = sqlitegen.ListImportBridgeConnectionsRow
 	renameSourcesProviderPs   = sqlitegen.RenameImportSourcesProviderParams
 	renameRunsProviderPs      = sqlitegen.RenameImportRunsProviderParams
@@ -108,6 +109,7 @@ type querier interface {
 	MarkImportSourceSynced(ctx context.Context, db backend.DBTX, p markSourceSyncedParams) error
 	TouchImportSource(ctx context.Context, db backend.DBTX, p touchSourceParams) error
 	ReconnectImportSource(ctx context.Context, db backend.DBTX, p reconnectSourceParams) error
+	SetImportSourcePendingEnabled(ctx context.Context, db backend.DBTX, p setSourcePendingParams) error
 	ListImportBridgeConnections(ctx context.Context, db backend.DBTX) ([]bridgeConnectionsRow, error)
 	ListImportSourceIDsByProvider(ctx context.Context, db backend.DBTX, provider string) ([]string, error)
 	RenameImportSourcesProvider(ctx context.Context, db backend.DBTX, p renameSourcesProviderPs) (int64, error)
@@ -219,7 +221,7 @@ func sourceFromRow(row sourceRow) (*model.ImportSource, error) {
 	return &model.ImportSource{
 		ID: id, UserID: userID, Provider: row.Provider, Name: row.Name,
 		CredentialCiphertext: row.CredentialCiphertext, Status: row.Status, LastSyncedAt: row.LastSyncedAt,
-		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
+		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, PendingEnabled: row.PendingEnabled,
 	}, nil
 }
 
@@ -720,6 +722,10 @@ func (r *Repo) ReconnectSource(ctx context.Context, id vo.Id, name, credentialCi
 	return r.q.ReconnectImportSource(ctx, r.db(ctx), reconnectSourceParams{
 		Name: name, CredentialCiphertext: &credentialCiphertext, UpdatedAt: at, ID: id.String(),
 	})
+}
+
+func (r *Repo) SetSourcePendingEnabled(ctx context.Context, id vo.Id, enabled bool, at time.Time) error {
+	return r.q.SetImportSourcePendingEnabled(ctx, r.db(ctx), setSourcePendingParams{PendingEnabled: enabled, UpdatedAt: at, ID: id.String()})
 }
 
 func (r *Repo) UpsertCredentialKey(ctx context.Context, k *model.ImportCredentialKey) error {
