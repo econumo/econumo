@@ -2406,8 +2406,8 @@ pending rows for `pending=1`, such as the example bridge with its companion chan
       full width above the list.
 - [ ] More than five holds 📱: the card shows five rows and "Show all K"; after "Show all K"
       every hold is reachable inside the card and the button reads "Show fewer".
-- [ ] Fold the card 📱: tapping the heading line folds the card to that one line (the sum
-      stays, the chevron turns); tapping again opens it. The choice is remembered on this
+- [ ] Fold the card 📱: the heading line ends with "Hide"; tapping the line folds the card to
+      that one line, "Pending at bank · <sum>", now ending with "Show"; tapping again opens it. The choice is remembered on this
       device: reload, or open another account with holds, and the card is in the same state.
       The line under the balance and the clock marks stay either way.
 - [ ] Pending only 📱: a sync that imports nothing but finds holds toasts "Nothing new

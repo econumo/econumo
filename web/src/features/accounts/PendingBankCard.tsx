@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ChevronDown, Clock } from 'lucide-react'
+import { Clock } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { AccountDto } from '@/api/dto/account'
 import type { ImportPendingTransactionDto } from '@/api/dto/imports'
@@ -53,7 +53,9 @@ export function PendingBankCard({ account, rows }: { account: AccountDto; rows: 
       >
         <Clock className="size-4 shrink-0 text-avatar-amber" aria-hidden />
         <span className="min-w-0 flex-1 truncate">{heading}</span>
-        <ChevronDown className={collapsed ? 'size-4 shrink-0 text-muted-foreground' : 'size-4 shrink-0 rotate-180 text-muted-foreground'} aria-hidden />
+        <span className="shrink-0 text-xs uppercase tracking-wide text-muted-foreground">
+          {collapsed ? t('common.button.show.label') : t('common.button.hide.label')}
+        </span>
       </button>
       {collapsed ? null : (
         <>
