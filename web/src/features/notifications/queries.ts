@@ -4,7 +4,7 @@ import { isAxiosError, isCancel } from 'axios'
 import { toast } from 'sonner'
 import * as notificationApi from '@/api/notification'
 import type { Id } from '@/api/types'
-import type { InboxChannelDto, NotificationChannelDto, NotificationDto, NotificationListDto, NotificationSettingsDto, SendTestNotificationBody, UpdateNotificationSettingsDto } from '@/api/dto/notification'
+import type { InboxChannelDto, NotificationChannelDto, NotificationDto, NotificationListDto, NotificationSettingsDto, SendTestNotificationBody, UpdateNotificationSettingsDto, UpdateReminderDto } from '@/api/dto/notification'
 import i18n from '@/app/i18n'
 import { queryKeys } from '@/app/queryKeys'
 import { METRICS, trackEvent } from '@/lib/metrics'
@@ -58,6 +58,7 @@ export function useNotificationSettings(refetchInterval?: (query: SettingsQuery)
 }
 
 const updateSettingsKey = ['updateNotificationSettings'] as const
+const updateReminderKey = ['updateNotificationReminder'] as const
 
 /**
  * The newest settings body: a save still in flight wins over the cache, whose
@@ -92,7 +93,55 @@ export function useUpdateNotificationSettings() {
       // a later save is still queued: its optimistic values must stay on screen
       // not the link channels: a poll may have stored a newer state of theirs meanwhile
       if (queryClient.isMutating({ mutationKey: updateSettingsKey }) <= 1) {
-        queryClient.setQueryData<NotificationSettingsDto>(queryKeys.notificationSettings, (prev) => (prev ? withBody(prev, toBody(server)) : server))
+        // the server re-clamps the reminder hour into a changed range
+        const reminder = queryClient.isMutating({ mutationKey: updateReminderKey }) === 0 ? server.reminder : undefined
+        queryClient.setQueryData<NotificationSettingsDto>(queryKeys.notificationSettings, (prev) => {
+          if (!prev) return server
+          const next = withBody(prev, toBody(server))
+          return reminder ? { ...next, reminder } : next
+        })
+      }
+    },
+    onError: (err) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.notificationSettings })
+      toastWriteError(err)
+    },
+  })
+}
+
+export type ReminderSource = 'settings' | 'onboarding'
+
+export type UpdateReminderVariables = UpdateReminderDto & { source?: ReminderSource }
+
+/**
+ * Sends only the edited field, so another device's low-balance or range change
+ * stands; the settings body never carries the reminder.
+ */
+export function useUpdateReminder() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationKey: updateReminderKey,
+    scope: { id: 'notification-update-reminder' },
+    meta: { handlesOwnErrors: true },
+    mutationFn: ({ reminder, reminderHour }: UpdateReminderVariables) => notificationApi.updateReminder({ reminder, reminderHour }),
+    onMutate: async ({ reminder, reminderHour }) => {
+      await queryClient.cancelQueries({ queryKey: queryKeys.notificationSettings })
+      const was = queryClient.getQueryData<NotificationSettingsDto>(queryKeys.notificationSettings)?.reminder
+      queryClient.setQueryData<NotificationSettingsDto>(queryKeys.notificationSettings, (prev) => {
+        if (!prev?.reminder) return prev
+        return { ...prev, reminder: { ...prev.reminder, enabled: reminder ?? prev.reminder.enabled, hour: reminderHour ?? prev.reminder.hour } }
+      })
+      return { was }
+    },
+    onSuccess: (server, { reminderHour, source }, context) => {
+      // the server's answer decides: an unchanged switch (another device got there first) fires nothing
+      if (server.reminder && context?.was && server.reminder.enabled !== context.was.enabled) {
+        trackEvent(server.reminder.enabled ? METRICS.NOTIFICATION_REMINDER_ON : METRICS.NOTIFICATION_REMINDER_OFF, { source: source ?? 'settings' })
+      }
+      if (reminderHour !== undefined) trackEvent(METRICS.NOTIFICATION_REMINDER_HOUR)
+      void queryClient.invalidateQueries({ queryKey: queryKeys.notifications })
+      if (queryClient.isMutating({ mutationKey: updateReminderKey }) <= 1) {
+        queryClient.setQueryData<NotificationSettingsDto>(queryKeys.notificationSettings, (prev) => (prev ? { ...prev, reminder: server.reminder ?? prev.reminder } : server))
       }
     },
     onError: (err) => {

@@ -4,7 +4,7 @@ import { http, HttpResponse } from 'msw'
 import type { ReactNode } from 'react'
 import { server } from '@/test/msw'
 import { queryKeys } from '@/app/queryKeys'
-import { useDismissNotification, useNotificationList } from './queries'
+import { useDismissNotification, useNotificationList, useUpdateReminder } from './queries'
 
 // Query intervals are recorded instead of scheduled, so a test can fire the
 // next poll or see that none is pending; timeouts stay real.
@@ -96,5 +96,23 @@ describe('list shape', () => {
     const { result } = renderHook(() => useDismissNotification(), { wrapper })
     await act(() => result.current.mutateAsync('n1'))
     expect(queryClient.getQueryData(queryKeys.notifications)).toEqual({ items: [{ ...item, id: 'n2' }], numberFormat: null })
+  })
+})
+
+describe('useUpdateReminder', () => {
+  it('sends only the given field and keeps the other cached fields', async () => {
+    const queryClient = new QueryClient()
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    const base = { range: { from: 9, to: 20 }, lowBalance: { enabled: true }, channels: [], reminder: { enabled: false, hour: 20, paused: '' as const } }
+    queryClient.setQueryData(queryKeys.notificationSettings, base)
+    const bodies: unknown[] = []
+    server.use(http.post('*/api/v1/notification/update-reminder', async ({ request }) => {
+      bodies.push(await request.json())
+      return HttpResponse.json({ success: true, message: '', data: { ...base, reminder: { enabled: true, hour: 19, paused: '' } } })
+    }))
+    const { result } = renderHook(() => useUpdateReminder(), { wrapper })
+    await act(() => result.current.mutateAsync({ reminder: true, source: 'onboarding' }))
+    expect(bodies).toEqual([{ reminder: true }])
+    expect(queryClient.getQueryData<typeof base>(queryKeys.notificationSettings)?.reminder).toEqual({ enabled: true, hour: 19, paused: '' })
   })
 })
