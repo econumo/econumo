@@ -988,6 +988,17 @@ describe('pending at bank', () => {
     expect(within(await screen.findByTestId('pending-bank-card')).getAllByTestId('pending-bank-row')).toHaveLength(5)
   })
 
+  it('a remembered Show all leaves a short card unscrolled', async () => {
+    mockViewport(false)
+    localStorage.setItem('econumo.pendingExpanded', '1')
+    onTestFinished(() => localStorage.removeItem('econumo.pendingExpanded'))
+    usePending(twoRows)
+    renderPage()
+    const card = await screen.findByTestId('pending-bank-card')
+    const list = within(card).getAllByTestId('pending-bank-row')[0].parentElement
+    expect(list?.className).not.toContain('overflow-y-auto')
+  })
+
   it('says when the bank was last checked today, in the app\'s time format', async () => {
     mockViewport(false)
     const now = new Date(2026, 6, 14, 17, 57, 0)

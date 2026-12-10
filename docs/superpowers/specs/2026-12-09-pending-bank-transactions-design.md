@@ -169,10 +169,10 @@ Today
 ```
 
 - **Account page**: a tinted card pinned above the transaction list, always open, heading
-  "Pending at bank · N · not counted yet". Rows are muted with a clock mark, show payee,
-  description, date (or "Seen at last sync") and signed amount in the bank account's
-  currency. They cannot be opened, selected, dragged or edited. The card's last line is
-  "Bank checked <time>" (the oldest `checkedAt` among its rows). When the rows come from
+  "Pending at bank · <sum>" (the number of holds when any is in another currency). Rows are
+  muted with a clock mark, show payee, description, date (or "No date") and signed amount in
+  the bank account's currency. They cannot be opened, selected, dragged or edited. The
+  card's last line is "Last checked <time>" (the oldest `checkedAt` among its rows). When the rows come from
   more than one source, each row names its source. The card shows 5 rows; more are behind
   "Show all N", so the transaction list stays reachable on a phone. The Show all / Show
   fewer choice is remembered per device (`localStorage`), for every account. With several

@@ -13,7 +13,7 @@ import { firstPendingShow, oldestCheckedAt, PENDING_CARD_ROWS, pendingExpanded, 
 export function PendingBankCard({ account, rows }: { account: AccountDto; rows: ImportPendingTransactionDto[] }) {
   const { t, i18n } = useTranslation()
   const money = useMoneyFormat()
-  const [showAll, setShowAll] = useState(pendingExpanded)
+  const [wantsAll, setShowAll] = useState(pendingExpanded)
 
   useEffect(() => {
     if (rows.length === 0 || !firstPendingShow()) return
@@ -32,6 +32,8 @@ export function PendingBankCard({ account, rows }: { account: AccountDto; rows: 
         })
       : t('accounts.pending.heading', { count: rows.length })
   const withSource = showsSourceNames(rows)
+  // a remembered Show all means nothing on a card short enough to show whole
+  const showAll = wantsAll && rows.length > PENDING_CARD_ROWS
   const visible = showAll ? rows : rows.slice(0, PENDING_CARD_ROWS)
   const checkedAt = oldestCheckedAt(rows)
   let checkedText: string | null = null
