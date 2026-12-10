@@ -249,6 +249,53 @@ describe('import finalisation', () => {
     expect(stored.find((e) => e.uploadId === 'mine')?.state).toBe('failed')
   })
 
+  it('a restored upload is not written back after another tab settled it', async () => {
+    const { srv, queryClient } = setup('')
+    const KEY = 'econumo-import-finalize:u1'
+    localStorage.setItem(KEY, JSON.stringify([{ uploadId: 'other', ids: ['x1'], key: 'key-x', state: 'failed' }]))
+    loadImportFinalize(queryClient, 'u1')
+    expect(importFinalizeStatus('u1')).toBe('failed')
+    // the other tab's retry settled it; this tab has not heard yet
+    localStorage.removeItem(KEY)
+    srv.failNext.import = 'http500'
+    await expect(finalizeImport(queryClient, 'u1', 'mine', ['a1'])).rejects.toBeDefined()
+    const stored = JSON.parse(localStorage.getItem(KEY) ?? '[]') as { uploadId: string }[]
+    expect(stored.map((e) => e.uploadId)).toEqual(['mine'])
+  })
+
+  it('an upload another tab left pending with no word for 30 s becomes retryable here, under its own key', async () => {
+    const { srv, queryClient } = setup('')
+    loadImportFinalize(queryClient, 'u1')
+    const KEY = 'econumo-import-finalize:u1'
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      localStorage.setItem(KEY, JSON.stringify([{ uploadId: 'other', ids: ['x1'], key: 'key-x', state: 'pending' }]))
+      window.dispatchEvent(new StorageEvent('storage', { key: KEY, storageArea: localStorage }))
+      vi.advanceTimersByTime(20_000)
+      // a write about another upload is no word about this one
+      localStorage.setItem(
+        KEY,
+        JSON.stringify([
+          { uploadId: 'other', ids: ['x1'], key: 'key-x', state: 'pending' },
+          { uploadId: 'later', ids: ['y1'], key: 'key-y', state: 'failed' },
+        ]),
+      )
+      window.dispatchEvent(new StorageEvent('storage', { key: KEY, storageArea: localStorage }))
+      localStorage.setItem(KEY, JSON.stringify([{ uploadId: 'other', ids: ['x1'], key: 'key-x', state: 'pending' }]))
+      window.dispatchEvent(new StorageEvent('storage', { key: KEY, storageArea: localStorage }))
+      expect(importFinalizeStatus('u1')).toBe('pending')
+      vi.advanceTimersByTime(10_000)
+      expect(importFinalizeStatus('u1')).toBe('failed')
+    } finally {
+      vi.useRealTimers()
+    }
+    await retryImportFinalize(queryClient, 'u1')
+    const calls = finishCalls(srv)
+    expect(calls.map((c) => c.body)).toEqual([{ accountIds: ['x1'] }])
+    expect(calls[0].key).toBe('key-x')
+    expect(importFinalizeStatus('u1')).toBeNull()
+  })
+
   it('sends nothing under another user\'s session', async () => {
     const { srv, queryClient } = setup('')
     setToken('eco_ses_other', 'u2')

@@ -37,9 +37,16 @@ export const useImportFinalizeStore = create<FinalizeStore>()(() => ({ entries: 
 const loaded = new Set<Id>()
 const forgotten = new Set<Id>()
 const inFlight = new Map<string, Promise<void>>()
-// entries another tab stored and this tab has not run: storage owns them, so this tab never writes them back
+// entries this tab only read from storage (another tab's, or restored) and has not run: storage owns them, so this tab never writes them back
 const adopted = new Set<string>()
+// the stored copy each adopted entry was last taken from, so a write about another upload is no word about it
+const seen = new Map<string, string>()
+const staleTimers = new Map<string, ReturnType<typeof setTimeout>>()
 let listening = false
+
+// A tab closed mid-request never settles its upload: after this long with no word in storage, this
+// tab offers Retry setup, whose resend under the upload's own key replays if that request committed.
+export const ADOPTED_PENDING_STALE_MS = 30_000
 
 const STORAGE_PREFIX = 'econumo-import-finalize:'
 const storageKey = (userId: Id) => `${STORAGE_PREFIX}${userId}`
@@ -85,6 +92,33 @@ function persist(userId: Id): void {
   }
 }
 
+function release(key: string): void {
+  adopted.delete(key)
+  seen.delete(key)
+  const timer = staleTimers.get(key)
+  if (timer !== undefined) clearTimeout(timer)
+  staleTimers.delete(key)
+}
+
+function adopt(key: string, entry: FinalizeEntry): void {
+  release(key)
+  adopted.add(key)
+  const copy = JSON.stringify(entry)
+  seen.set(key, copy)
+  if (entry.state !== 'pending') return
+  staleTimers.set(
+    key,
+    setTimeout(() => {
+      staleTimers.delete(key)
+      if (!adopted.has(key) || seen.get(key) !== copy || inFlight.has(key)) return
+      useImportFinalizeStore.setState((s) => {
+        const e = s.entries[key]
+        return e?.state === 'pending' ? { entries: { ...s.entries, [key]: { ...e, state: 'failed' } } } : s
+      })
+    }, ADOPTED_PENDING_STALE_MS),
+  )
+}
+
 function update(key: string, change: Partial<FinalizeEntry>): void {
   useImportFinalizeStore.setState((s) => {
     const entry = s.entries[key]
@@ -104,16 +138,18 @@ function syncFromStorage(userId: Id): void {
       const theirs = stored.get(k)
       if (!theirs) {
         delete entries[k]
-        adopted.delete(k)
+        release(k)
+      } else if (adopted.has(k) && seen.get(k) === JSON.stringify(theirs)) {
+        continue
       } else if (theirs.state !== e.state || theirs.noRows !== e.noRows) {
         entries[k] = theirs
-        adopted.add(k)
+        adopt(k, theirs)
       }
     }
     for (const [k, e] of stored) {
       if (entries[k]) continue
       entries[k] = e
-      adopted.add(k)
+      adopt(k, e)
     }
     return { entries }
   })
@@ -136,10 +172,14 @@ export function loadImportFinalize(queryClient: QueryClient, userId: Id): void {
   loaded.add(userId)
   const restored = readStored(userId)
   if (restored.length === 0) return
+  const current = useImportFinalizeStore.getState().entries
+  const fresh = restored.filter((e) => !current[entryKey(userId, e.uploadId)])
   useImportFinalizeStore.setState((s) => ({
-    entries: { ...Object.fromEntries(restored.map((e) => [entryKey(userId, e.uploadId), e])), ...s.entries },
+    entries: { ...Object.fromEntries(fresh.map((e) => [entryKey(userId, e.uploadId), e])), ...s.entries },
   }))
-  for (const e of restored) {
+  // only read here: storage owns them until this tab runs one
+  for (const e of fresh) adopt(entryKey(userId, e.uploadId), e)
+  for (const e of fresh) {
     if (e.state === 'pending') void finalize(queryClient, entryKey(userId, e.uploadId)).catch(() => undefined)
   }
 }
@@ -147,7 +187,7 @@ export function loadImportFinalize(queryClient: QueryClient, userId: Id): void {
 // Onboarding is over: the server finalises nothing any more, so nothing is left to retry or block.
 function forgetUser(userId: Id): void {
   useImportFinalizeStore.setState((s) => ({ entries: Object.fromEntries(Object.entries(s.entries).filter(([k]) => ownerOf(k) !== userId)) }))
-  for (const k of adopted) if (ownerOf(k) === userId) adopted.delete(k)
+  for (const k of [...adopted]) if (ownerOf(k) === userId) release(k)
   loaded.add(userId)
   forgotten.add(userId)
   try {
@@ -171,7 +211,7 @@ async function run(queryClient: QueryClient, key: string): Promise<void> {
   if (!entry || entry.state === 'done') return
   const userId = ownerOf(key)
   // retried here, the upload is this tab's from now on
-  adopted.delete(key)
+  release(key)
   update(key, { state: 'pending' })
   // under another session the call would add this user's accounts to the signed-in user's budget
   const session = getSessionUserId()
@@ -211,7 +251,7 @@ function settleCovered(key: string, ids: Id[]): void {
   const sent = new Set(ids)
   for (const [k, e] of Object.entries(useImportFinalizeStore.getState().entries)) {
     if (k === key || ownerOf(k) !== userId || inFlight.has(k) || e.state !== 'failed' || !e.ids.every((id) => sent.has(id))) continue
-    adopted.delete(k)
+    release(k)
     update(k, { state: 'done' })
   }
 }
@@ -290,5 +330,5 @@ export function resetImportFinalizeMemory(): void {
   loaded.clear()
   forgotten.clear()
   inFlight.clear()
-  adopted.clear()
+  for (const k of [...adopted]) release(k)
 }

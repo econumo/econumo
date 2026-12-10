@@ -178,6 +178,18 @@ export function AccountsStep({
   const markEdited = (key: string, field: keyof NonNullable<AccountRow['edited']>, patch: Partial<AccountRow>) =>
     setRows((prev) => prev.map((r) => (r.key === key ? { ...r, ...patch, edited: { ...r.edited, [field]: true } } : r)))
 
+  // a field emptied again is no typed balance: a later import's balance stands
+  const typeBalance = (key: string, balance: string) => {
+    if (balance.trim() !== '') return markEdited(key, 'balance', { balance })
+    setRows((prev) =>
+      prev.map((r) => {
+        if (r.key !== key) return r
+        const { balance: _dropped, ...edited } = r.edited ?? {}
+        return { ...r, balance, edited }
+      }),
+    )
+  }
+
   const rename = (row: AccountRow, name: string) => {
     update(row.key, { name, labelKey: undefined })
   }
@@ -203,8 +215,9 @@ export function AccountsStep({
   const parse = (raw: string) => parseBalance(raw, i18n.language)
 
   // Merged while rendering, so the duplicate row is never shown; an account is offered once, so a
-  // row typed later under its name stays a new account.
-  const arrived = existing.filter((a) => importedIds.includes(a.id) && !considered.has(a.id))
+  // row typed later under its name stays a new account. A hidden one is not offered while hidden:
+  // its row would vanish with the edits on an account the form does not show.
+  const arrived = existing.filter((a) => importedIds.includes(a.id) && !considered.has(a.id) && !isArchived(a))
   if (arrived.length > 0) {
     setConsidered((prev) => new Set([...prev, ...arrived.map((a) => a.id)]))
     const merge = mergeImportedAccounts(rows, arrived, parse)
@@ -274,7 +287,7 @@ export function AccountsStep({
           icon: iconOfExisting(a),
           accountId: a.id,
         })),
-        ...active.map((r) => ({ ...r, name: r.name.trim(), balance: parse(r.balance) ?? '0', currencyId: currencyOf(r) })),
+        ...active.map((r) => ({ ...r, name: r.name.trim(), balance: r.balance.trim() === '' ? '' : (parse(r.balance) ?? ''), currencyId: currencyOf(r) })),
       ],
       extras,
       mainId,
@@ -469,7 +482,7 @@ export function AccountsStep({
                   placeholder="0"
                   value={row.balance}
                   aria-invalid={invalid.has(row.key)}
-                  onChange={(e) => markEdited(row.key, 'balance', { balance: e.target.value })}
+                  onChange={(e) => typeBalance(row.key, e.target.value)}
                 />
                 <button
                   type="button"

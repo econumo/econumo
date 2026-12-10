@@ -1,5 +1,6 @@
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { StrictMode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import i18n from '@/app/i18n'
 import { server } from '@/test/msw'
@@ -69,7 +70,7 @@ it('starts a user with no accounts on a prefilled Cash row: cash icon, blank bal
   expect(screen.queryByRole('button', { name: 'Account details' })).not.toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Save and continue' }))
   expect(onContinue.mock.calls[0][0][0]).not.toHaveProperty('savings')
-  expect(onContinue.mock.calls[0][0]).toEqual([expect.objectContaining({ name: 'Cash', balance: '0', currencyId: 'cur-usd', icon: 'payments' })])
+  expect(onContinue.mock.calls[0][0]).toEqual([expect.objectContaining({ name: 'Cash', balance: '', currencyId: 'cur-usd', icon: 'payments' })])
   expect(onContinue.mock.calls[0][2]).toBe('cur-usd')
 })
 
@@ -193,7 +194,9 @@ it('treats a blank balance as 0 and rejects garbage', async () => {
   expect(screen.getByRole('button', { name: 'Save and continue' })).toBeDisabled()
   await user.clear(balanceInputs()[0])
   await user.click(screen.getByRole('button', { name: 'Save and continue' }))
-  expect(onContinue.mock.calls[0][0][0].balance).toBe('0')
+  // '' is zero to the server, and a draft of it is no typed balance to carry onto an imported account
+  expect(onContinue.mock.calls[0][0][0].balance).toBe('')
+  expect(onContinue.mock.calls[0][0][0].edited?.balance).toBeUndefined()
 })
 
 it('reads a comma as the en group mark, so 2,500 is two and a half thousand', async () => {
@@ -723,6 +726,45 @@ it('withdraws the untouched Cash row once accounts of the user arrive', async ()
   rerender(ui([imported]))
   expect(screen.queryByLabelText('Account name')).not.toBeInTheDocument()
   expect(rowsEls()).toHaveLength(1)
+})
+
+describe('an imported account arriving under a typed row\'s name', () => {
+  function mount(initialRows: AccountRow[], strict = false) {
+    server.use(...coreHandlers())
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const props = { onContinue: vi.fn(), onSkip: vi.fn(), pending: false, initialRows }
+    const ui = (existing: ExistingAccount[], importedIds: string[] = []) => {
+      const tree = (
+        <QueryClientProvider client={queryClient}>
+          <AccountsStep existing={existing} importedIds={importedIds} {...props} />
+        </QueryClientProvider>
+      )
+      return strict ? <StrictMode>{tree}</StrictMode> : tree
+    }
+    const view = render(ui([]))
+    return { ...view, ui, onContinue: props.onContinue }
+  }
+  const typed: AccountRow = { key: 'k1', name: 'Bank', balance: '100', currencyId: 'cur-usd', icon: 'payments', edited: { balance: 'ambiguous', currency: true } }
+  const bank: ExistingAccount = { id: 'acc-bank', name: 'Bank', icon: 'wallet', balance: '80', currencyId: 'cur-eur' }
+
+  it('a hidden one leaves the typed row a new account with its edits', async () => {
+    const user = userEvent.setup()
+    const { rerender, ui, onContinue } = mount([typed])
+    await ready()
+    rerender(ui([{ ...bank, hidden: true }], ['acc-bank']))
+    expect(nameInputs()[0]).toHaveValue('Bank')
+    expect(balanceInputs()[0]).toHaveValue('100')
+    await user.click(screen.getByRole('button', { name: 'Save and continue' }))
+    expect(onContinue.mock.calls[0][0].filter((r: AccountRow) => !r.accountId)).toMatchObject([{ name: 'Bank', balance: '100' }])
+  })
+
+  it('under StrictMode, each question is asked once', async () => {
+    const { rerender, ui } = mount([typed], true)
+    await ready()
+    rerender(ui([bank], ['acc-bank']))
+    expect(await screen.findAllByRole('group', { name: 'Which currency is right?' })).toHaveLength(1)
+    expect(screen.getAllByRole('group', { name: 'Which balance is right?' })).toHaveLength(1)
+  })
 })
 
 it('reseeds from a stored draft: rows standing for existing accounts stay locked, the rest stay editable', async () => {

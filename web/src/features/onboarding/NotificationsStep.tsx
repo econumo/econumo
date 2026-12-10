@@ -272,7 +272,10 @@ function TurnOnScreen({ onDone, onSkip, view }: StepBodyProps & { view: Notifica
   const skip = () => {
     setSkipping(true)
     skipNotifications(queryClient)
-      .then(() => onSkip())
+      .then(async () => {
+        markInstallPopupShown()
+        await onSkip()
+      })
       .catch(toastWriteError)
       .finally(() => setSkipping(false))
   }

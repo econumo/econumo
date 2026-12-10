@@ -288,7 +288,8 @@ navigation (single-pane vs sidebar).
 - [ ] 📱 While onboarding is incomplete neither the "Econumo works best as an
       app" banner nor the one-time install popup appears in the app; both
       appear once onboarding is completed, except that a phone which skipped
-      the Notifications step never gets the install popup (the banner still appears).
+      the Notifications step (in the browser or in the installed app) never gets the install popup
+      (the banner still appears).
 - [ ] The main button on Categories, Accounts and Plan reads "Save and continue"
       (translated), whether or not anything changed.
 - [ ] Every step's skip button reads "Skip" (Plan and Notifications included, translated).
@@ -459,7 +460,8 @@ navigation (single-pane vs sidebar).
       answered afterwards waits for the setup again. With onboarding open in two tabs, a setup
       failing (or still running) in one shows the same line in the other without a reload, and the
       other tab does not auto-complete meanwhile; once the first tab's retry lands, the line leaves
-      both tabs.
+      both tabs. Close the first tab while its setup is still running: within about 30 seconds the
+      other tab offers Retry setup, and retrying finishes the setup once.
 - [ ] 📱 Import a file from Accounts with a typed, unsaved account of the same name (trimmed, case-insensitive
       match), e.g. type "Everyday card" with balance 100, then import a file into a new account named
       "everyday card": no duplicate account, one row, the typed balance wins with the note
@@ -470,7 +472,9 @@ navigation (single-pane vs sidebar).
       "{code}, currency for {name}"), and Save and continue stays disabled until one is picked; the row
       then shows the chosen code and the balance field does not move. Emptying the balance makes the line
       read the imported balance that will be kept; an unreadable balance hides it. On a phone each chip is
-      its own 44 px button; an untouched default currency or empty balance never overrides the imported one. A legacy
+      its own 44 px button; an untouched default currency or empty balance never overrides the imported one, nor
+      does a balance typed and then cleared again (also after a failed Save and continue). An imported account
+      that lands in a hidden folder takes over no row: the typed row stays a new account with its edits. A legacy
       imported balance of "0" against a typed balance asks "Which balance is right?".
 - [ ] 📱 Import a file with a bank statement and NO accounts (e.g.
       `Buchungstag;Betrag;Verwendungszweck` with `03.11.2026;-12,50;REWE`,

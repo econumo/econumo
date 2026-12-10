@@ -296,6 +296,15 @@ describe('NotificationsStep, turn-on screen', () => {
     expect(posts).toEqual([])
   })
 
+  it('Skip answers the step as skipped and marks the install popup shown, as on the install screen', async () => {
+    const { onSkip } = renderStep()
+    expect(shouldShowInstallPopup()).toBe(true)
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Skip' }))
+    await waitFor(() => expect(onSkip).toHaveBeenCalledTimes(1))
+    expect(posts).toEqual([{ path: 'set-notifications-step', state: 'skipped' }])
+    expect(shouldShowInstallPopup()).toBe(false)
+  })
+
   it('moves the default hour into the notification hours, and shows no time before the settings load', async () => {
     view = viewWith({ screen: 'turnOn', reminderHour: null })
     reminderUnset = true
