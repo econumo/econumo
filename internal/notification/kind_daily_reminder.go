@@ -3,14 +3,10 @@ package notification
 import (
 	"context"
 	"errors"
-	"net/url"
-	"strings"
 	"time"
 
-	"github.com/econumo/econumo/internal/infra/i18n"
 	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/errs"
-	"github.com/econumo/econumo/internal/shared/vo"
 )
 
 // dailyReminderKind only judges its own claimed delivery (Invariant A): the
@@ -100,49 +96,11 @@ func (k dailyReminderKind) sendable(ctx context.Context, n *model.Notification, 
 		}
 		return "", time.Time{}, err
 	}
+	// The clock is read after the reads, as close to the send as it gets.
+	now = s.timeNow(now)
 	expiry = effectiveExpiry(cur, reminderDayOf(now, loc, ns.To))
 	if !now.Before(expiry) {
 		return "expired", time.Time{}, nil
 	}
 	return "", expiry, nil
-}
-
-// AddTransactionURL is the add-transaction deep link on the origin of
-// ECONUMO_URL, tagged with where it was opened from; "" when unset.
-func AddTransactionURL(appURL, src string) string {
-	if appURL == "" {
-		return ""
-	}
-	u, err := url.Parse(appURL)
-	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
-		return ""
-	}
-	clean := url.URL{Scheme: u.Scheme, Host: u.Host, Path: "/", RawQuery: addTransactionQuery(src)}
-	return clean.String()
-}
-
-func addTransactionQuery(src string) string {
-	return "add=transaction&src=" + url.QueryEscape(src)
-}
-
-// RenderReminder is the reminder as plain text, with the deep link line only
-// when there is a link.
-func RenderReminder(lang, link string) string {
-	text := i18n.T(lang, "notifications.reminder.title", nil) + "\n" + i18n.T(lang, "notifications.reminder.body", nil)
-	if strings.TrimSpace(link) == "" {
-		return text
-	}
-	return text + "\n\n" + i18n.T(lang, "notifications.reminder.open", map[string]any{"url": link})
-}
-
-// RenderReminderPush opens the add-transaction form of the app the push
-// belongs to, so it carries a path rather than ECONUMO_URL.
-func RenderReminderPush(lang string, notificationID vo.Id, expires time.Time) PushContent {
-	return PushContent{
-		Tag:     notificationID.String(),
-		Title:   i18n.T(lang, "notifications.reminder.title", nil),
-		Body:    i18n.T(lang, "notifications.reminder.body", nil),
-		URL:     "/?" + addTransactionQuery("push"),
-		Expires: expires.Unix(),
-	}
 }

@@ -170,3 +170,31 @@ func formatDay(lang string, date, today time.Time) string {
 		"month": i18n.T(lang, "notifications.lowBalance.months."+monthKeys[date.Month()-1], nil),
 	})
 }
+
+// AddTransactionURL is the add-transaction deep link on the origin of
+// ECONUMO_URL, tagged with where it was opened from; "" when unset.
+func AddTransactionURL(appURL, src string) string {
+	if appURL == "" {
+		return ""
+	}
+	u, err := url.Parse(appURL)
+	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+		return ""
+	}
+	clean := url.URL{Scheme: u.Scheme, Host: u.Host, Path: "/", RawQuery: addTransactionQuery(src)}
+	return clean.String()
+}
+
+func addTransactionQuery(src string) string {
+	return "add=transaction&src=" + url.QueryEscape(src)
+}
+
+// RenderReminder is the reminder as plain text, with the deep link line only
+// when there is a link.
+func RenderReminder(lang, link string) string {
+	text := i18n.T(lang, "notifications.reminder.title", nil) + "\n" + i18n.T(lang, "notifications.reminder.body", nil)
+	if strings.TrimSpace(link) == "" {
+		return text
+	}
+	return text + "\n\n" + i18n.T(lang, "notifications.reminder.open", map[string]any{"url": link})
+}

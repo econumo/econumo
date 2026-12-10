@@ -76,7 +76,6 @@ type Service struct {
 	tests        *testGate
 	kinds        map[model.NotificationKind]kindHandler
 	unhandled    unhandledWarnings
-	hooks        testHooks
 }
 
 // botState is what getMe and getUpdates last reported. The worker writes it,

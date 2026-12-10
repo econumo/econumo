@@ -98,6 +98,43 @@ type dispatchEnv struct {
 	// unknown) for a destination, standing in for an outcome write that keeps
 	// failing.
 	finishErr map[vo.Id]error
+	// beforeClaim runs between a delivery's snapshot read and its claim
+	// transaction; beforeSend at the first row read after the claim committed,
+	// which is the pre-send re-read.
+	beforeClaim, beforeSend func()
+	snapshotRead, claimed   bool
+}
+
+// hookedTx runs the env's beforeClaim when a transaction follows a snapshot
+// read, and arms beforeSend once that transaction commits.
+type hookedTx struct {
+	notification.TxManager
+	e *dispatchEnv
+}
+
+func (t hookedTx) WithReadSnapshot(ctx context.Context, fn func(ctx context.Context) error) error {
+	err := t.TxManager.WithReadSnapshot(ctx, fn)
+	t.e.snapshotRead = err == nil
+	return err
+}
+
+func (t hookedTx) WithTx(ctx context.Context, fn func(ctx context.Context) error) error {
+	claim := t.e.snapshotRead
+	t.e.snapshotRead = false
+	if claim && t.e.beforeClaim != nil {
+		t.e.beforeClaim()
+	}
+	err := t.TxManager.WithTx(ctx, fn)
+	t.e.claimed = claim && err == nil
+	return err
+}
+
+func (r hookedRepo) Get(ctx context.Context, id vo.Id) (*model.Notification, error) {
+	if r.e.claimed && r.e.beforeSend != nil {
+		r.e.claimed = false
+		r.e.beforeSend()
+	}
+	return r.Repository.Get(ctx, id)
 }
 
 // hookedRepo fails the outcome writes listed in the env's finishErr.
@@ -129,7 +166,7 @@ func newDispatchEnv(t *testing.T) *dispatchEnv {
 	}
 	h.svc = notification.NewService(notification.Deps{
 		Repo: hookedRepo{Repository: h.repo, e: e}, Destinations: h.tg.r, Users: h.users, Clock: e.clock, TelegramAvailable: true,
-		Tx: h.db.TX, Accounts: e.names, Transactions: e.names, Recurring: e.names,
+		Tx: hookedTx{TxManager: h.db.TX, e: e}, Accounts: e.names, Transactions: e.names, Recurring: e.names,
 		TelegramClient: e.client, AppURL: "https://user:secret@econumo.example/app?x=1",
 	})
 	h.svc.SetBot(telegram.Bot{ID: testBotID, Username: "econumo_test_bot"})
@@ -1341,7 +1378,7 @@ func TestDispatch_ReminderSendsTelegramWithLink(t *testing.T) {
 func TestDispatch_ReminderLoggedBeforeClaim(t *testing.T) {
 	push := &pushSender{provider: model.ProviderWebPush}
 	e, n := reminderEnv(t, func(e *dispatchEnv) { withTelegram(e); withPush(push)(e) })
-	e.svc.SetBeforeClaimForTest(func() { e.logged(e.at(2026, 12, 10, 20, 11)) })
+	e.beforeClaim = func() { e.logged(e.at(2026, 12, 10, 20, 11)) }
 	e.dispatchTo(model.ProviderTelegram, e.at(2026, 12, 10, 20, 12))
 	if got := e.client.attempts(); got != 0 {
 		t.Fatalf("telegram attempts = %d, want 0", got)
@@ -1354,7 +1391,7 @@ func TestDispatch_ReminderLoggedBeforeClaim(t *testing.T) {
 
 func TestDispatch_ReminderSwitchedOffBeforeClaim(t *testing.T) {
 	e, n := reminderEnv(t, withTelegram)
-	e.svc.SetBeforeClaimForTest(func() { e.setReminderSettings(func(s *model.NotifySettings) { s.Reminder = false }) })
+	e.beforeClaim = func() { e.setReminderSettings(func(s *model.NotifySettings) { s.Reminder = false }) }
 	e.dispatchTo(model.ProviderTelegram, e.at(2026, 12, 10, 20, 12))
 	if got := e.client.attempts(); got != 0 {
 		t.Fatalf("telegram attempts = %d, want 0", got)
@@ -1394,7 +1431,7 @@ func TestDispatch_ReminderSendContextEndsAtExpiry(t *testing.T) {
 
 func TestDispatch_ClockPassesExpiryAfterClaim(t *testing.T) {
 	e, n := reminderEnv(t, withTelegram)
-	e.svc.SetBeforeSendForTest(func() { e.clock.t = e.at(2026, 12, 10, 22, 0) })
+	e.beforeSend = func() { e.clock.t = e.at(2026, 12, 10, 22, 0) }
 	e.dispatchTo(model.ProviderTelegram, e.at(2026, 12, 10, 21, 59))
 	if got := e.client.attempts(); got != 0 {
 		t.Fatalf("telegram attempts = %d, want 0", got)
@@ -1412,7 +1449,7 @@ func TestDispatch_OptOutOrShorterCloseAfterClaim(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			e, n := reminderEnv(t, withTelegram)
-			e.svc.SetBeforeSendForTest(func() { e.setReminderSettings(tc.change) })
+			e.beforeSend = func() { e.setReminderSettings(tc.change) }
 			e.dispatchTo(model.ProviderTelegram, e.at(2026, 12, 10, 21, 30))
 			if got := e.client.attempts(); got != 0 {
 				t.Fatalf("telegram attempts = %d, want 0", got)

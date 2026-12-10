@@ -87,10 +87,6 @@ type sendChecker interface {
 	sendable(ctx context.Context, n *model.Notification, now time.Time) (reason string, expiry time.Time, err error)
 }
 
-// testHooks run at fixed points of dispatchOne, so a test can commit a change
-// exactly there; nil in production.
-type testHooks struct{ beforeClaim, beforeSend func() }
-
 // DispatchOnce sends provider's deliveries due at now, each claimed right
 // before its send in a transaction that starts with the lease fence and
 // re-checks the warning against a projection read just before, at the
@@ -240,9 +236,6 @@ func (s *Service) dispatchOne(ctx context.Context, sender Sender, instance strin
 	claimID := vo.NewId().String()
 	var job *sendJob
 	snap, err := s.readDispatchSnapshot(ctx, d.NotificationID, now)
-	if err == nil && s.hooks.beforeClaim != nil {
-		s.hooks.beforeClaim()
-	}
 	if err == nil {
 		err = s.tx.WithTx(ctx, func(ctx context.Context) error {
 			if err := lease.Fence(ctx); err != nil {
@@ -268,13 +261,11 @@ func (s *Service) dispatchOne(ctx context.Context, sender Sender, instance strin
 
 	timeout := sendTimeout
 	if job.check != nil {
-		if s.hooks.beforeSend != nil {
-			s.hooks.beforeSend()
-		}
 		now = s.timeNow(now)
 		if done, err := s.checkBeforeSend(ctx, job, now, lease); done || err != nil {
 			return time.Time{}, "", err
 		}
+		now = s.timeNow(now)
 		// The deadline is on the service clock and the context runs on the
 		// wall clock: what carries over is the time left.
 		timeout = min(timeout, job.msg.Deadline.Sub(now))
