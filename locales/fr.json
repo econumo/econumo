@@ -300,13 +300,16 @@
       "overdraft_short": "découvert {amount}"
     },
     "pending": {
-      "heading": "En attente à la banque · {count} · pas encore comptabilisé",
-      "no_date": "Vu lors de la dernière synchronisation",
-      "checked_today": "Banque consultée aujourd’hui à {time}",
-      "checked": "Banque consultée le {date}",
+      "oldest_checked_today": "Vérification la plus ancienne aujourd’hui à {time}",
+      "oldest_checked": "Vérification la plus ancienne le {date}",
+      "show_fewer": "Afficher moins",
+      "heading": "En attente à la banque · {count}",
+      "no_date": "Sans date",
+      "checked_today": "Dernière vérification aujourd’hui à {time}",
+      "checked": "Dernière vérification le {date}",
       "show_all": "Tout afficher ({count})",
-      "balance_sum": "{amount} en attente",
-      "balance_count": "En attente : {count}",
+      "balance_sum": "{amount} en attente · hors solde",
+      "balance_count": "En attente : {count} · hors solde",
       "mark": "Opérations bancaires en attente"
     }
   },

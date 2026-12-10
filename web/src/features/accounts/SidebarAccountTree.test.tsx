@@ -203,7 +203,7 @@ describe('pending bank mark', () => {
     usePending([hold])
     renderTree()
     const cash = await row('Cash')
-    expect(await within(cash).findByRole('img', { name: mark })).toBeInTheDocument()
+    expect(await within(cash).findByRole('img', { name: mark })).toHaveAttribute('title', mark)
     expect(within(await row('Bank')).queryByRole('img', { name: mark })).toBeNull()
     expect(screen.getAllByRole('img', { name: mark })).toHaveLength(1)
   })

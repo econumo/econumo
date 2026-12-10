@@ -300,13 +300,16 @@
       "overdraft_short": "scoperto {amount}"
     },
     "pending": {
-      "heading": "In sospeso in banca · {count} · non ancora conteggiato",
-      "no_date": "Visto all'ultima sincronizzazione",
-      "checked_today": "Banca controllata oggi alle {time}",
-      "checked": "Banca controllata il {date}",
+      "oldest_checked_today": "Controllo più vecchio oggi alle {time}",
+      "oldest_checked": "Controllo più vecchio il {date}",
+      "show_fewer": "Mostra meno",
+      "heading": "In sospeso in banca · {count}",
+      "no_date": "Nessuna data",
+      "checked_today": "Ultimo controllo oggi alle {time}",
+      "checked": "Ultimo controllo il {date}",
       "show_all": "Mostra tutti ({count})",
-      "balance_sum": "{amount} in sospeso",
-      "balance_count": "In sospeso: {count}",
+      "balance_sum": "{amount} in sospeso · non nel saldo",
+      "balance_count": "In sospeso: {count} · non nel saldo",
       "mark": "Transazioni bancarie in sospeso"
     }
   },

@@ -31,9 +31,13 @@ export function PendingBankCard({ account, rows }: { account: AccountDto; rows: 
   let checkedText: string | null = null
   if (checkedAt !== '') {
     const at = parseUtcDateTime(checkedAt)
-    checkedText = isToday(formatDate(at))
-      ? t('accounts.pending.checked_today', { time: new Intl.DateTimeFormat(lang, { hour: '2-digit', minute: '2-digit' }).format(at) })
-      : t('accounts.pending.checked', { date: formatShortInstantDay(checkedAt, lang) })
+    if (isToday(formatDate(at))) {
+      const time = new Intl.DateTimeFormat(lang, { hour: 'numeric', minute: '2-digit' }).format(at)
+      checkedText = withSource ? t('accounts.pending.oldest_checked_today', { time }) : t('accounts.pending.checked_today', { time })
+    } else {
+      const date = formatShortInstantDay(checkedAt, lang)
+      checkedText = withSource ? t('accounts.pending.oldest_checked', { date }) : t('accounts.pending.checked', { date })
+    }
   }
 
   return (
@@ -41,10 +45,10 @@ export function PendingBankCard({ account, rows }: { account: AccountDto; rows: 
       role="region"
       aria-label={heading}
       data-testid="pending-bank-card"
-      className="flex shrink-0 flex-col gap-1 rounded-xl bg-econumo-card px-3 py-2.5"
+      className="flex shrink-0 flex-col gap-1 rounded-xl bg-avatar-amber-tint px-3 py-2.5"
     >
-      <p className="flex items-center gap-2 text-sm text-muted-foreground">
-        <Clock className="size-4 shrink-0" aria-hidden />
+      <p className="flex items-center gap-2 text-base text-foreground">
+        <Clock className="size-4 shrink-0 text-avatar-amber" aria-hidden />
         <span>{heading}</span>
       </p>
       <div className={`flex flex-col ${showAll ? 'max-h-[40vh] overflow-y-auto' : ''}`}>
@@ -73,22 +77,22 @@ export function PendingBankCard({ account, rows }: { account: AccountDto; rows: 
                   {withSource ? ` · ${row.sourceName}` : null}
                 </p>
               </div>
-              <span className="shrink-0 tabular-nums">
+              <span className="shrink-0 tabular-nums text-foreground">
                 {money.signed(row.amount, format)}
               </span>
             </div>
           )
         })}
       </div>
-      {rows.length > PENDING_CARD_ROWS && !showAll ? (
+      {rows.length > PENDING_CARD_ROWS ? (
         <Button
           type="button"
           variant="ghost"
           size="sm"
           className="self-start text-muted-foreground"
-          onClick={() => setExpanded({ accountId: account.id, all: true })}
+          onClick={() => setExpanded({ accountId: account.id, all: !showAll })}
         >
-          {t('accounts.pending.show_all', { count: rows.length })}
+          {showAll ? t('accounts.pending.show_fewer') : t('accounts.pending.show_all', { count: rows.length })}
         </Button>
       ) : null}
       {checkedText ? <p className="text-xs text-muted-foreground/70">{checkedText}</p> : null}

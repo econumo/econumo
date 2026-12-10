@@ -892,23 +892,27 @@ describe('pending at bank', () => {
     renderPage()
     const card = await screen.findByTestId('pending-bank-card')
     expect(card).toHaveAttribute('role', 'region')
-    expect(card).toHaveAccessibleName('Pending at bank · 2 · not counted yet')
+    expect(card).toHaveAccessibleName('Pending at bank · 2')
     expect(within(card).getByText('Corner Coffee')).toBeInTheDocument()
     expect(within(card).getByText('Green Grocer')).toBeInTheDocument()
     expect(within(card).queryByText('Elsewhere Inc')).not.toBeInTheDocument()
-    expect(within(card).getByText('Seen at last sync')).toBeInTheDocument()
+    expect(within(card).getByText('No date')).toBeInTheDocument()
     expect(within(card).getByText(formatShortInstantDay('2026-07-02 09:30:00', 'en'))).toBeInTheDocument()
     expect(within(card).getAllByTestId('pending-bank-row')).toHaveLength(2)
     expect(within(card).queryAllByRole('button')).toHaveLength(0)
     expect(within(card).queryAllByRole('link')).toHaveLength(0)
-    expect(within(card).getByText(`Bank checked ${formatShortInstantDay('2026-07-01 08:00:00', 'en')}`)).toBeInTheDocument()
+    expect(within(card).getByText(`Last checked ${formatShortInstantDay('2026-07-01 08:00:00', 'en')}`)).toBeInTheDocument()
     expect(within(card).getAllByTestId('pending-bank-row')[0]).toHaveTextContent('−$4.50')
 
     const hint = screen.getByTestId('account-pending-hint')
-    expect(hint).toHaveTextContent('−$66.68 pending')
+    expect(hint).toHaveTextContent('−$66.68 pending · not in balance')
     const balance = screen.getByTestId('account-balance')
     expect(balance).toHaveTextContent('$100.50')
     expect(balance.parentElement).not.toContainElement(hint)
+    // Configure stays on the balance line, not pushed down to the hint's
+    const configure = screen.getByRole('button', { name: 'Configure' })
+    expect(configure.parentElement).toContainElement(balance)
+    expect(configure.parentElement).not.toContainElement(hint)
   })
 
   it('phone: the hint is its own line below the balance row', async () => {
@@ -916,7 +920,7 @@ describe('pending at bank', () => {
     usePending(twoRows)
     renderPage()
     const hint = await screen.findByTestId('account-pending-hint')
-    expect(hint).toHaveTextContent('−$66.68 pending')
+    expect(hint).toHaveTextContent('−$66.68 pending · not in balance')
     expect(screen.getByTestId('account-balance').parentElement).not.toContainElement(hint)
     expect(screen.getByTestId('pending-bank-card')).toBeInTheDocument()
   })
@@ -955,6 +959,30 @@ describe('pending at bank', () => {
     await user.click(within(card).getByRole('button', { name: 'Show all 7' }))
     expect(within(card).getAllByTestId('pending-bank-row')).toHaveLength(7)
     expect(within(card).queryByRole('button', { name: 'Show all 7' })).not.toBeInTheDocument()
+    await user.click(within(card).getByRole('button', { name: 'Show fewer' }))
+    expect(within(card).getAllByTestId('pending-bank-row')).toHaveLength(5)
+    expect(within(card).getByRole('button', { name: 'Show all 7' })).toBeInTheDocument()
+  })
+
+  it('says when the bank was last checked today, in the app\'s time format', async () => {
+    mockViewport(false)
+    const now = new Date(2026, 6, 14, 17, 57, 0)
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(now)
+    onTestFinished(() => vi.useRealTimers())
+    const checkedAt = now.toISOString().slice(0, 19).replace('T', ' ')
+    usePending([pending({ checkedAt })])
+    renderPage()
+    const card = await screen.findByTestId('pending-bank-card')
+    expect(within(card).getByText('Last checked today at 5:57 PM')).toBeInTheDocument()
+  })
+
+  it('with two sources the footer names the oldest check', async () => {
+    mockViewport(false)
+    usePending([pending({}), pending({ id: 'p2', sourceId: 's2', checkedAt: '2026-06-30 08:00:00' })])
+    renderPage()
+    const card = await screen.findByTestId('pending-bank-card')
+    expect(within(card).getByText(`Oldest check ${formatShortInstantDay('2026-06-30 08:00:00', 'en')}`)).toBeInTheDocument()
   })
 
   it('tracks the first show once, with only the row count', async () => {
@@ -1007,7 +1035,7 @@ describe('pending at bank', () => {
     renderPage()
     const [r] = await screen.findAllByTestId('pending-bank-row')
     expect(r.textContent).toMatch(/−(EUR\s?0\.40|0\.40\s?EUR)$/)
-    expect(screen.getByTestId('account-pending-hint')).toHaveTextContent('1 pending')
+    expect(screen.getByTestId('account-pending-hint')).toHaveTextContent('1 pending · not in balance')
   })
 
   it('a foreign hold of whole cents keeps its trailing zero', async () => {

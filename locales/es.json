@@ -300,13 +300,16 @@
       "overdraft_short": "descubierto {amount}"
     },
     "pending": {
-      "heading": "Pendiente en el banco · {count} · aún no contabilizado",
-      "no_date": "Visto en la última sincronización",
-      "checked_today": "Banco consultado hoy a las {time}",
-      "checked": "Banco consultado el {date}",
+      "oldest_checked_today": "Consulta más antigua hoy a las {time}",
+      "oldest_checked": "Consulta más antigua el {date}",
+      "show_fewer": "Mostrar menos",
+      "heading": "Pendiente en el banco · {count}",
+      "no_date": "Sin fecha",
+      "checked_today": "Última consulta hoy a las {time}",
+      "checked": "Última consulta el {date}",
       "show_all": "Mostrar todo ({count})",
-      "balance_sum": "{amount} pendiente",
-      "balance_count": "Pendientes: {count}",
+      "balance_sum": "{amount} pendiente · fuera del saldo",
+      "balance_count": "Pendientes: {count} · fuera del saldo",
       "mark": "Transacciones bancarias pendientes"
     }
   },

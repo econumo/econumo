@@ -300,13 +300,16 @@
       "overdraft_short": "debetlimiet {amount}"
     },
     "pending": {
-      "heading": "In afwachting bij de bank · {count} · nog niet meegeteld",
-      "no_date": "Gezien bij de laatste synchronisatie",
-      "checked_today": "Bank vandaag om {time} gecontroleerd",
-      "checked": "Bank gecontroleerd op {date}",
+      "oldest_checked_today": "Oudste controle vandaag om {time}",
+      "oldest_checked": "Oudste controle op {date}",
+      "show_fewer": "Minder tonen",
+      "heading": "In afwachting bij de bank · {count}",
+      "no_date": "Geen datum",
+      "checked_today": "Laatst gecontroleerd vandaag om {time}",
+      "checked": "Laatst gecontroleerd op {date}",
       "show_all": "Alles tonen ({count})",
-      "balance_sum": "{amount} in afwachting",
-      "balance_count": "In afwachting: {count}",
+      "balance_sum": "{amount} in afwachting · niet in saldo",
+      "balance_count": "In afwachting: {count} · niet in saldo",
       "mark": "Banktransacties in afwachting"
     }
   },

@@ -300,13 +300,16 @@
       "overdraft_short": "Dispo {amount}"
     },
     "pending": {
-      "heading": "Bei der Bank ausstehend · {count} · noch nicht berücksichtigt",
-      "no_date": "Beim letzten Abgleich gesehen",
-      "checked_today": "Bank heute um {time} geprüft",
-      "checked": "Bank geprüft am {date}",
+      "oldest_checked_today": "Älteste Prüfung heute um {time}",
+      "oldest_checked": "Älteste Prüfung am {date}",
+      "show_fewer": "Weniger anzeigen",
+      "heading": "Bei der Bank ausstehend · {count}",
+      "no_date": "Kein Datum",
+      "checked_today": "Zuletzt heute um {time} geprüft",
+      "checked": "Zuletzt geprüft am {date}",
       "show_all": "Alle anzeigen ({count})",
-      "balance_sum": "{amount} ausstehend",
-      "balance_count": "Ausstehend: {count}",
+      "balance_sum": "{amount} ausstehend · nicht im Saldo",
+      "balance_count": "Ausstehend: {count} · nicht im Saldo",
       "mark": "Ausstehende Bankbuchungen"
     }
   },

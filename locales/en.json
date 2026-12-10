@@ -300,13 +300,16 @@
       "overdraft_short": "overdraft {amount}"
     },
     "pending": {
-      "heading": "Pending at bank · {count} · not counted yet",
-      "no_date": "Seen at last sync",
-      "checked_today": "Bank checked today at {time}",
-      "checked": "Bank checked {date}",
+      "oldest_checked_today": "Oldest check today at {time}",
+      "oldest_checked": "Oldest check {date}",
+      "show_fewer": "Show fewer",
+      "heading": "Pending at bank · {count}",
+      "no_date": "No date",
+      "checked_today": "Last checked today at {time}",
+      "checked": "Last checked {date}",
       "show_all": "Show all {count}",
-      "balance_sum": "{amount} pending",
-      "balance_count": "{count} pending",
+      "balance_sum": "{amount} pending · not in balance",
+      "balance_count": "{count} pending · not in balance",
       "mark": "Pending bank transactions"
     }
   },

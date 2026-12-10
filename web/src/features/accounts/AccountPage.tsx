@@ -285,18 +285,11 @@ export function AccountPage() {
             </div>
             {kindLine}
             <div className="flex items-end justify-between gap-3">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-baseline gap-x-1.5">
-                  <p className="text-[15px] font-medium" data-testid="account-balance">
-                    {money.exact(account.balance, account.currency, { extraDigits: true })}
-                  </p>
-                  {creditText ? <span className="text-[13px] text-muted-foreground/70 tabular-nums">· {creditText}</span> : null}
-                </div>
-                {hintText ? (
-                  <p className="text-[13px] text-muted-foreground/70 tabular-nums" data-testid="account-pending-hint">
-                    {hintText}
-                  </p>
-                ) : null}
+              <div className="flex flex-wrap items-baseline gap-x-1.5">
+                <p className="text-[15px] font-medium" data-testid="account-balance">
+                  {money.exact(account.balance, account.currency, { extraDigits: true })}
+                </p>
+                {creditText ? <span className="text-[13px] text-muted-foreground/70 tabular-nums">· {creditText}</span> : null}
               </div>
               {canUpdateSettings ? (
                 // the budget page's Configure button, minus the dropdown
@@ -314,6 +307,11 @@ export function AccountPage() {
                 </Button>
               ) : null}
             </div>
+            {hintText ? (
+              <p className="text-[13px] text-muted-foreground/70 tabular-nums" data-testid="account-pending-hint">
+                {hintText}
+              </p>
+            ) : null}
             <div ref={setHistoryNavigationTarget} className="relative h-3 border-b" />
           </header>
           <div className="flex items-center justify-between gap-3">

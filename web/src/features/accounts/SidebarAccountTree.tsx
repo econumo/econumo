@@ -92,7 +92,7 @@ export function SidebarAccountTree({ collapsed = false }: { collapsed?: boolean 
             >
               <EntityIcon name={account.icon} className={`text-lg ${selected ? 'text-white' : 'text-entity-icon'}`} />
               {pendingSuffix ? (
-                <PendingMark className={`absolute right-0.5 top-0.5 size-3 ${selected ? 'text-white/70' : 'text-muted-foreground'}`} />
+                <PendingMark className={`absolute right-0.5 top-0.5 [&>svg]:size-3 ${selected ? 'text-econumo-yellow' : ''}`} />
               ) : null}
             </button>
           )
@@ -179,7 +179,7 @@ export function SidebarAccountTree({ collapsed = false }: { collapsed?: boolean 
                               <span className="truncate text-sm leading-tight" title={account.name}>
                                 {account.name}
                               </span>
-                              {pending ? <PendingMark className={selected ? 'text-white/70' : 'text-muted-foreground'} /> : null}
+                              {pending ? <PendingMark className={selected ? 'text-econumo-yellow' : undefined} /> : null}
                             </span>
                             <span
                               className={`flex flex-wrap items-baseline gap-x-1 text-[13px] leading-tight ${selected ? 'text-white/85' : 'text-muted-foreground'}`}

@@ -52,7 +52,7 @@ export function AccountTile({ account, onOpen, pending = false }: { account: Acc
         <span className="min-w-0 truncate text-sm leading-5" title={account.name}>
           {account.name}
         </span>
-        {pending ? <PendingMark className="text-muted-foreground" /> : null}
+        {pending ? <PendingMark /> : null}
       </span>
       <span ref={fitRef} className="mt-0.5 flex w-full min-w-0 flex-col">
         <span className="w-full min-w-0 whitespace-nowrap text-sm font-medium leading-5 text-muted-foreground">{balance}</span>
