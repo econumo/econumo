@@ -36,24 +36,36 @@ Tasks cite these by letter; a task that seems to need an exception is wrong, not
 
 **A. Reminder lifecycle.**
 - **Judging.** `judgeReminder(user, now)` answers "is today's reminder still due for this user now?"; it is the only judge. The only expiry is `effectiveExpiry(n, settings, now) = min(stored expires_at, today's current notify_to close, next local midnight)`. The pass, dispatch, the list read, push TTL and the Telegram send all use these two.
-- **Who resolves.** Only the reminder pass and the settings write resolve rows. Each does it in its own transaction: user row lock first, then the row's pending deliveries skipped, then the notification resolved (the order in `repo/lockorder_pgsql_test.go`). The settings write resolves in the same transaction as the settings change.
+- **Pre-send re-read.** Right before the provider call, dispatch re-reads the reminder row's status and the user's reminder settings (a plain read, with no cross-instance lock) and recomputes `effectiveExpiry`. It abandons the send (marks the delivery skipped) when the row is resolved, the user opted out, or the expiry has passed. The remaining millisecond window between that read and the send is accepted; low balance has the same shape.
+- **Who resolves.** Only the reminder pass and the reminder settings write (`update-reminder`) resolve rows. Each does it in its own transaction: user row lock first, then the row's pending deliveries skipped, then the notification resolved (the order in `repo/lockorder_pgsql_test.go`). `update-reminder` resolves in the same transaction as the settings change.
 - **Who only judges.** Dispatch skips its own claimed delivery when the reminder is not due or `now >= effectiveExpiry`. The list read hides the card and returns `effectiveExpiry` as `expiresAt`. Neither touches sibling deliveries or the row.
 - **Telegram.** The Telegram send context's deadline is bounded by the expiry, which is checked again right before the provider call.
 - **The pass, open rows.** Every open reminder row is re-judged and resolved when no longer due.
 - **The pass, new candidates.** They come from one batched read of opted-in users with their settings, timezone and latest reminder date. Hour and date are filtered in Go. Inside the fenced write, under the user row lock, eligibility is re-checked before the insert, and `createDeliveries` gets the inserted notification id and the user id.
 
 **B. Onboarding progress.**
-- **Who writes the entry.** The stored `notifications` entry (`notifications`, `!notifications`, `~notifications`) changes only through its own endpoints: `turn-on-reminder` (done), `set-notifications-step` (marker or skip) and `complete-onboarding` with `skipHandoff`. `keepServerSteps` keeps the stored entry in all three forms whatever `update-onboarding` sends, so an omission or a stale entry in another step's save changes nothing.
+- **Who writes the entry.** The stored `notifications` entry (`notifications`, `!notifications`, `~notifications`) changes only through its own endpoints:
+  - `set-notifications-step` `{handoff | skipped | done}`, where `done` completes the step without touching the reminder setting (device-only enrolment);
+  - `turn-on-reminder`, used only by the explicit "Turn on daily reminder" tap;
+  - `complete-onboarding` with `skipHandoff`.
+
+  These write through a direct model method (`SetNotificationsStep`) that bypasses the progress merger. `keepServerSteps` keeps the stored entry in all three forms whatever `update-onboarding` sends.
+- **Terminal states.** Under the user lock, when onboarding is completed or the option is absent, `set-notifications-step`, the step part of `turn-on-reminder` and `finish-import` return the current state and write nothing.
+- **Replays.** Hand-off, skip, done and turn-on each use their own Idempotency-Key. On a 409 replay the client fetches the user and settles against that operation's postcondition (`~`, `!` or done).
 - **What the client trusts.** The client adopts the progress every response returns. On any refusal of `complete-onboarding` it refetches the user. It never branches on an error code, because the envelope carries only an int code and a localized message.
-- **Reachability.** A pending hand-off (`~notifications`) stays listed and reachable until a confirmed write, whatever the device's capability does meanwhile.
+- **Reachability.** The phone check comes first: the step is never listed on desktop, even with a pending marker. On a phone, a pending hand-off stays listed and reachable until a confirmed write, whatever the capability does. On any device the marker only blocks auto-completion; desktop Complete setup (`skipHandoff`) clears it.
 - **Permission request.** `useThisDevice.turnOn` is the only code that requests push permission, and it does so inside the tap.
 - **Connect links.** `coreStepsDone` stays the independent guard for finishing from the Connect links: the Apple Wallet and SimpleFIN links never complete onboarding while a core step is open.
 - **Install hand-off.** Install instructions and actions appear only after the marker write succeeds; on failure the step offers Retry and Skip. Android after `appinstalled` (`installMode()` is null) gets its own "Installed. Open Econumo from your home screen" state.
 
 **C. Import finalisation.**
-- **Keyed by upload.** Finalisation is keyed by user + upload id, not by the `import` step. Its state lives in a module store that survives switching between Categories and Accounts. Only retries of the same upload coalesce.
+- **Keyed by upload.** Finalisation is keyed by user + upload id, not by the `import` step.
+  - Each upload record (`{uploadId, accountIds, key, state}`) is persisted in localStorage per user.
+  - Pending and failed records are restored after a reload, and only `finish-import` is retried; a new upload stays blocked while one has failed.
+  - Only retries of the same upload coalesce.
+  - The wizard calls this shared finaliser for either entry point (onboarding link or Settings → Data) whenever the importing user's onboarding is active (regression item at `docs/regression-test-plan.md:468`).
 - **Which ids count.** `createdAccountIds` comes from the upload's own account-create attempts. Outstanding attempts are recovered (replayed under their retained keys) before existing names are filtered out, so a lost create response still counts.
-- **Server side.** `finish-import` ignores ids that no longer qualify (deleted, hidden, not the caller's) and adds the rest. There is no id cap of its own beyond the request body limit.
+- **Server side.** `finish-import` writes nothing once onboarding is completed (Invariant B). It ignores ids that no longer qualify (deleted, hidden, not the caller's) and adds the rest. There is no id cap of its own beyond the request body limit.
 
 ## Review Focus
 
@@ -167,7 +179,7 @@ CONSTRAINT notifications_kind_shape_check CHECK (
   - Reads clamp the hour into the returned range; `SetNotifySettings` writes both options, with the hour clamped.
 - **DTOs:**
   - `NotificationReminder{Enabled, Hour, Paused}`, with `Paused` one of `""`, `"readonly"`, `"noAccount"`, carried in `NotificationSettings.Reminder`.
-  - `UpdateNotificationSettingsRequest` gains `Reminder *bool` and `ReminderHour *int` (both `omitempty`), plus `Apply(cur NotifySettings) NotifySettings`: omitted fields keep their current value, and the hour is clamped.
+  - `UpdateReminderRequest{Reminder *bool; ReminderHour *int}` with `Apply(cur NotifySettings) NotifySettings`: omitted fields keep their current value, and the hour is clamped. `UpdateNotificationSettingsRequest` stays the full replace of the existing fields, carries no reminder fields, and its `Apply` keeps the stored reminder (hour re-clamped).
   - `NotificationReminderItem{Id, Date, ExpiresAt}` in `GetNotificationListResult.Reminder`.
   - `Settings()` stays until Task 3 moves its caller.
 - **Validation:** `reminderHour` outside 5..22 returns `errs.CodeOutOfRange`.
@@ -176,7 +188,7 @@ CONSTRAINT notifications_kind_shape_check CHECK (
   - `TestNotifySettings_ReminderDefaultsOff`
   - `…ReminderHourClampedToRange`
   - `TestSetNotifySettings_ClampsHour`
-  - `TestUpdateNotificationSettingsRequest_ApplyKeepsOmitted`
+  - `TestUpdateReminderRequest_ApplyKeepsOmitted`, `TestUpdateNotificationSettingsRequest_ApplyKeepsReminder`
   - `…_ValidateReminderHour`
 - [ ] **Step 2: Run** `"$GO" test ./internal/model/` → FAIL.
 - [ ] **Step 3: Implement.**
@@ -289,7 +301,7 @@ CONSTRAINT notifications_kind_shape_check CHECK (
   - `lifetime` = `*n.ExpiresAt`.
   - `prepare` uses `s.timeNow()` and calls `judgeReminder`. It returns `skipDelivery("resolved")` when the row is not active, not due or not today, and `skipDelivery("expired")` when `now >= effectiveExpiry` or the push TTL is empty. Otherwise it sends `Message{Deadline: effectiveExpiry}`.
   - It never resolves the row or touches siblings.
-- **Send boundary:** `dispatch` bounds the send context with `context.WithDeadline(ctx, msg.Deadline)` when the deadline is set, and re-checks `timeNow() < msg.Deadline` right before calling the sender. The Telegram adapter honours the context deadline, and a `Retry-After` past the deadline skips as `expired`.
+- **Send boundary:** `dispatch` bounds the send context with `context.WithDeadline(ctx, msg.Deadline)` when the deadline is set, and, right before calling the sender, does the pre-send re-read of Invariant A (`ReminderSendable(ctx, n, now)`: row status, reminder settings, recomputed expiry), skipping the delivery when it fails. Low-balance messages skip this hook. The Telegram adapter honours the context deadline, and a `Retry-After` past the deadline skips as `expired`.
 - **Rendering:**
   - `AddTransactionURL(appURL, src)` is the origin of `ECONUMO_URL` plus `/?add=transaction&src=<src>`, or `""` when unset.
   - `RenderReminder(lang, url)` adds the line `notifications.reminder.open` only when the URL is set.
@@ -303,6 +315,7 @@ CONSTRAINT notifications_kind_shape_check CHECK (
   - `TestDispatch_ReminderSwitchedOffBeforeClaim`
   - `TestDispatch_ReminderShortenedWindow`: the push TTL ends at the new close.
   - `TestDispatch_ClockPassesExpiryAfterClaim`: advance the clock between the claim and the send → zero Telegram requests.
+  - `TestDispatch_OptOutOrShorterCloseAfterClaim`: an opt-out, or a close moved from 22 to 21 after the claim → the delivery is skipped and nothing is sent.
   - `TestDispatch_ReminderTelegramRetryAfterPastExpiry`
   - Run both engines: the dispatch tests through `dbtest.New`, and with `DBTEST_ENGINE=pgsql`.
 - [ ] **Step 2: Run** `"$GO" test ./internal/notification/... -run 'Reminder|AddTransactionURL|ExpiryAfterClaim' && "$GO" test ./internal/test/i18ntest/` → FAIL.
@@ -315,14 +328,16 @@ CONSTRAINT notifications_kind_shape_check CHECK (
 **Files:**
 - Modify:
   - `internal/notification/{settings.go,list.go}`
-  - `internal/notification/api/{settings.go,list.go}` (swag)
+  - `internal/notification/api/{settings.go,list.go,routes.go}` (swag)
+  - `internal/web/middleware` readonly allowlist: unchanged (readonly users get no reminder, so `update-reminder` is refused like other writes)
   - `internal/test/apiparity/{harness.go,catalogue_notification.go}`, goldens, OpenAPI docs
 - Test: `internal/notification/{settings_test.go,list_test.go}`
 
 **Interfaces:**
 - **`GetSettings`** fills `Reminder.Paused`: `"readonly"` without write access, `"noAccount"` without a writable account.
-- **`UpdateSettings`** runs one transaction (Invariant A):
-  1. `UpdateNotifySettings(req.Apply)`, which takes the user row lock;
+- **`UpdateSettings`** keeps today's full-replace contract for the existing fields; the stored reminder is kept and its hour re-clamped. When the narrowed range ends today's reminder early, the pass resolves the row and dispatch already respects the new close (Invariant A).
+- **`UpdateReminder`** (`POST /api/v1/notification/update-reminder` `{reminder?, reminderHour?}`, Idempotency-Key like any POST) runs one transaction:
+  1. `UpdateNotifySettings(req.Apply)`, which merges only the given fields under the user row lock;
   2. a re-judge of today's open reminder against the new settings;
   3. `ResolveReminderTx` when it is no longer due.
 - **`List`** only judges:
@@ -332,17 +347,19 @@ CONSTRAINT notifications_kind_shape_check CHECK (
 
 - [ ] **Step 1: Failing tests:**
   - `TestGetSettings_ReminderPausedReadonly`, `…NoAccount`
-  - `TestUpdateSettings_OmittedReminderKept`, `…RangeNarrowMovesHour`
-  - `TestUpdateSettings_SwitchOffResolvesInSameTx`: with two destinations, both are skipped. An overlapping on-write from another device, committed after the off-write, does not revive the row.
+  - `TestUpdateSettings_KeepsReminder`, `…RangeNarrowMovesHour`
+  - `TestUpdateReminder_HourOnlyKeepsLowBalanceAndRange`
+  - `TestUpdateReminder_SwitchOffResolvesInSameTx`: with two destinations, both are skipped. An overlapping on-write from another device, committed after the off-write, does not revive the row.
   - `TestList_ExpiresAtIsEffective`: shortening `to` moves `expiresAt` earlier; extending it never moves it past the stored value.
   - `TestList_NotDueHidesWithoutWriting`
   - `TestList_ReminderHiddenWhenInboxOff`
-- [ ] **Step 2: Run** `"$GO" test ./internal/notification/... -run 'Reminder|Omitted|RangeNarrow|SwitchOff|ExpiresAt|NotDue'` → FAIL.
+- [ ] **Step 2: Run** `"$GO" test ./internal/notification/... -run 'Reminder|RangeNarrow|SwitchOff|ExpiresAt|NotDue'` → FAIL.
 - [ ] **Step 3: Implement.** Add these scenarios:
   - `get-notification-list-reminder`: the pinned clock, an opted-in writable user, and an active row for that date. Assert the reminder id and the low-balance `items` separately before regenerating.
-  - `update-settings-reminder-on`
-  - `update-settings-reminder-hour-clamped`
-  - `err:update-settings-reminder-hour-range`
+  - `update-reminder-on`
+  - `update-reminder-hour-clamped`
+  - `err:update-reminder-hour-range`
+  - `err:update-reminder-readonly` (402)
 - [ ] **Step 4:** `make swagger && UPDATE_GOLDEN=1 "$GO" test ./internal/test/apiparity/`. Inspect the diff: it adds only `reminder` fields.
 - [ ] **Step 5: Run** `"$GO" test ./internal/notification/... ./internal/test/apiparity/` → PASS.
 - [ ] **Step 6: Commit** `feat: reminder fields on notification settings and list`
@@ -357,12 +374,11 @@ CONSTRAINT notifications_kind_shape_check CHECK (
 - **DTOs:**
   - `NotificationReminderDto {enabled, hour, paused}`
   - `NotificationSettingsDto.reminder?`, optional because older cached shapes lack it
-  - `UpdateNotificationSettingsDto.reminder?` and `reminderHour?`
+  - `UpdateReminderDto {reminder?, reminderHour?}`
   - `NotificationListDto.reminder?`
 - **Saving:**
-  - `toBody` never includes the reminder fields.
-  - `latestSettings` strips `reminder` and `reminderHour` from a pending mutation's variables before the initiating control's edit is applied.
-  - Only the reminder switch and the hour picker add their own field.
+  - `toBody` and `latestSettings` are unchanged; the settings body never carries reminder fields.
+  - The reminder switch and the hour picker use a separate `useUpdateReminder` mutation that sends only the edited field to `update-reminder`.
   - The hour shown is the server's answer.
 - **Page:**
   - The switch `notify-reminder` ("Daily reminder", hint "Only on days with no new transactions").
@@ -376,7 +392,7 @@ CONSTRAINT notifications_kind_shape_check CHECK (
 
 - [ ] **Step 1: Failing tests:**
   - **Switch on:** it sends `reminder: true` and fires ON with `source`.
-  - **Inbox toggle:** an Inbox toggle queued behind a pending `reminder: true` sends no reminder fields, so a remote opt-out between the two commits stands.
+  - **Narrow saves:** an hour edit sends only `reminderHour`, so another device's low-balance or range change stands; an Inbox toggle sends no reminder fields.
   - **Picker:** it offers 9..19.
   - **Clamping:** the hour shown is clamped from the server's answer.
   - **Paused:** the paused line shows.
@@ -427,7 +443,7 @@ CONSTRAINT notifications_kind_shape_check CHECK (
   - `web/src/app/RequireAuth.test.tsx`
 
 **Interfaces:**
-- **Landing URLs:** `/?add=transaction&src=push|telegram`, used only by external links. `postLoginRedirect` remembers exactly these two and nothing else.
+- **Landing URLs:** `/?add=transaction&src=push|telegram`, used only by external links. `postLoginRedirect` extends its existing allowlist (which keeps `/oauth/authorize`) with these two, in both save and restore.
 - **`useAddTransactionLink()`:**
   1. Remember the link at once.
   2. Wait for a fresh, token-bound user fetch (`staleTime: 0`, tagged with the token it was sent with); a success served from the persisted cache does not count.
@@ -436,7 +452,7 @@ CONSTRAINT notifications_kind_shape_check CHECK (
 
 - [ ] **Step 1: Failing tests:**
   - **Expired token:** an expired token with a populated cache and a delayed 401 → login → the modal opens once.
-  - **Allowlist:** an unknown `src` is not remembered.
+  - **Allowlist:** an unknown `src` is not remembered; a signed-out `/oauth/authorize?…` still returns there after login.
   - **App lock:** locked → no modal; unlock → it opens once.
   - **Re-render:** it does not reopen the modal.
 - [ ] **Step 2: Run** `pnpm vitest run src/features/transactions/useAddTransactionLink.test.tsx src/app/RequireAuth.test.tsx` → FAIL.
@@ -449,7 +465,7 @@ CONSTRAINT notifications_kind_shape_check CHECK (
 **Files:** `docs/regression-test-plan.md` (12b), `CLAUDE.md` (the low balance notifications paragraph)
 
 - [ ] **Step 1: Regression plan, 12b items** (📱 where relevant):
-  - Settings: the switch, the hour picker, clamping and the paused states.
+  - Settings: the switch, the hour picker, clamping and the paused states; an hour edit leaves another device's low-balance and range changes intact; readonly users cannot switch it on.
   - Inbox: add (also offline), dismiss, cleared on save, hidden at the close and at midnight.
   - Push and Telegram taps when signed out, expired or locked.
   - Telegram with and without `ECONUMO_URL`.
@@ -487,12 +503,13 @@ CONSTRAINT notifications_kind_shape_check CHECK (
   - `onboardingSteps` gains `"notifications"`, and `Validate` accepts `~notifications`.
   - `keepServerSteps` keeps the stored `notifications` entry in any of its three forms and drops whatever `next` carries for it (Invariant B).
   - `MarkOnboardingStep` drops a pending `~notifications`.
-- **`set-notifications-step` `{state: "handoff" | "skipped"}`** (`POST /api/v1/onboarding/set-notifications-step`), under the user row lock:
+- **`set-notifications-step` `{state: "handoff" | "skipped" | "done"}`** (`POST /api/v1/onboarding/set-notifications-step`), under the user row lock, through `model.User.SetNotificationsStep` (no merger). With onboarding completed or the option absent it writes nothing (Invariant B). Otherwise:
   - `handoff` writes `~notifications` only when there is no entry;
   - `skipped` writes `!notifications` unless the step is done;
+  - `done` writes `notifications` and never touches the reminder setting;
   - it returns the user.
 - **`turn-on-reminder`** (`POST /api/v1/onboarding/turn-on-reminder`):
-  - In one transaction it calls `begin(StepNotifications)`. Only while the step is open (absent or `~`) does it call `Users.TurnOnReminder` and `finish`.
+  - In one transaction it calls `begin(StepNotifications)`. Only while onboarding is active and the step is open (absent or `~`) does it call `Users.TurnOnReminder` and write `notifications` through `SetNotificationsStep`.
   - It returns `{user, turnedOn bool}`; `turnedOn` is true only when this call flipped the setting.
   - A skipped, done, completed or replayed call returns the current state and changes nothing.
 - **`complete-onboarding`** takes an optional `{skipHandoff bool}`; a missing body is accepted.
@@ -501,6 +518,7 @@ CONSTRAINT notifications_kind_shape_check CHECK (
 - **`finish-import` `{accountIds}`:**
   - It validates the UUID format only.
   - It adds every id that is the caller's own live, visible account to the writable `DefaultBudget`, and ignores the rest (Invariant C).
+  - With onboarding completed or the option absent it writes nothing and returns the current state.
   - Creating the budget and `startReview` stay first-call only.
   - A read-only budget adds nothing and the call still succeeds.
 
@@ -510,6 +528,8 @@ CONSTRAINT notifications_kind_shape_check CHECK (
   - `TestSetNotificationsStep_HandoffOnlyFromAbsent`, `…SkipNotOverDone`
   - `TestCompleteOnboarding_RefusedWhileHandoffPending`, `…SkipHandoffCompletes`, `…NoBodyStillWorks`
   - `TestTurnOnReminder_OpenStep`, `…ReplayChangesNothing`
+  - `TestSetNotificationsStep_DoneKeepsReminderOff`: reminder switched off elsewhere, then `done` → it stays off
+  - `TestLateHandoffAfterCompletion_WritesNothing`, `TestFinishImport_AfterCompletion_WritesNothing`
   - `TestFinishImport_OnlyGivenAccounts`: two imports and a replay; an unrelated account stays out.
   - `TestFinishImport_IgnoresHiddenAndForeign`
   - `TestFinishImport_ManyAccounts`: 150 ids.
@@ -543,14 +563,15 @@ CONSTRAINT notifications_kind_shape_check CHECK (
 **Interfaces:**
 - **Keys:** `Day0Step` and `StoredStepKey` add `'notifications'`; `StoredStepKey` keeps `'import'`. The client never puts `notifications` in an `update-onboarding` body.
 - **`notificationsStepApi.ts`:**
-  - `writeHandoff`, `skipNotifications` and `turnOnReminderStep` call the Task 12 routes through `sendStep`.
+  - `writeHandoff`, `skipNotifications`, `markNotificationsDone` and `turnOnReminderStep` call the Task 12 routes, each under its own Idempotency-Key (never shared between operations).
+  - On a 409 replay each fetches the user and settles against its own postcondition: `~notifications`, `!notifications`, or done.
   - Each writes the returned user into the cache (Invariant B).
   - `turnOnReminderStep` fires `NOTIFICATION_REMINDER_ON {source: 'onboarding'}` only when `turnedOn` is true.
 - **`completeOnboarding({skipHandoff?})`:** on any non-2xx it invalidates and refetches the user, then rethrows.
 - **`lib/platform.ts`:** `isAndroid()`, `isPhone()`.
 - **Install modes:** `InstructionMode` adds `'android_chrome'` (the ⋮ menu path); the iOS steps gain the line `install.steps.ios_open_web_app`.
 - **`useNotificationsStep()`** returns `{ status: 'pending' | 'shown' | 'hidden' | 'error'; screen: 'install' | 'turnOn'; … }`.
-  - It is `shown` when the stored entry is `~notifications`, whatever the capability (Invariant B).
+  - It is `hidden` off a phone, always. On a phone it is `shown` when the stored entry is `~notifications`, whatever the capability (Invariant B).
   - Otherwise it is `shown` only when `isPhone() && !isDesktop()`, webpush is available, and not (reminder on and push on here).
   - Screen 2 needs `isStandalone()`, a token-bound channel read and `workerSupportsPush()`, bounded at 5 s; then `error` (Try again / Continue).
 - **`useThisDevice().turnOn`** returns its result. It stays the only permission request (Invariant B).
@@ -562,11 +583,13 @@ CONSTRAINT notifications_kind_shape_check CHECK (
   - `useNotificationsStep`:
     - desktop → `hidden`;
     - a phone with push → `shown/install`;
-    - with the marker pending, after the server key is removed → still `shown`;
+    - a phone with the marker pending, after the server key is removed → still `shown`;
+    - desktop with the marker pending → `hidden`;
     - a handshake failure → `error` after 5 s;
     - an iPad → `hidden`.
   - `installMode()` on Android Chrome with no prompt → `android_chrome`
   - `turnOnReminderStep` does not fire ON for a replay
+  - a lost hand-off response: the retry gets a 409 and settles on `~notifications`; a following Skip uses a new key
 - [ ] **Step 2: Run** `pnpm vitest run src/features/onboarding/onboardingProgress.test.ts src/features/onboarding/useNotificationsStep.test.tsx src/features/install/installPrompt.test.ts` → FAIL.
 - [ ] **Step 3: Implement**, with keys in all 11 catalogues.
 - [ ] **Step 4: Run** the same plus `pnpm exec tsc -b` → PASS.
@@ -592,10 +615,10 @@ CONSTRAINT notifications_kind_shape_check CHECK (
   - No button there marks the step done. Every button is disabled offline.
 - **Screen 2, turn on:** the heading, the text with `{time}`, the consent line, and the no-account line when paused.
   - **Primary button:**
-    - push already on here → "Turn on", which only saves;
-    - otherwise it awaits `useThisDevice().turnOn()`.
+    - reminder off → "Turn on daily reminder": `useThisDevice().turnOn()` unless push is already on here, then `turnOnReminderStep`;
+    - reminder already on, this phone not enrolled → "Notify this phone": `useThisDevice().turnOn()`, then `markNotificationsDone`, never `turn-on-reminder`.
   - **Outcomes:**
-    - `on` → `turnOnReminderStep`, then `onDone`;
+    - `on` → the button's save (above), then `onDone`;
     - `denied` → the blocked line, with Continue (= skip) and "How to allow";
     - `dismissed` → Try again;
     - `failed` → Try again plus Continue;
@@ -614,6 +637,7 @@ CONSTRAINT notifications_kind_shape_check CHECK (
   - **Enrolment succeeds but the save fails:** Try again stays visible, and a retry does not re-enrol.
   - **Permission:** denied → Continue skips; dismissed → Try again.
   - **Permission request count:** one per tap, made only by `useThisDevice`.
+  - **Notify this phone after a remote opt-out:** enrolment finishes → `set-notifications-step done`, no `turn-on-reminder`, the reminder stays off.
   - **Offline:** disables every button.
 - [ ] **Step 2: Run** `pnpm vitest run src/features/onboarding/NotificationsStep.test.tsx` → FAIL.
 - [ ] **Step 3: Implement**, with keys in all 11 catalogues.
@@ -629,7 +653,7 @@ CONSTRAINT notifications_kind_shape_check CHECK (
 
 **Interfaces:**
 - **Step list:** `OnboardingStepKey = 'categories' | 'accounts' | 'plan' | 'notifications' | 'connect'`.
-  - `notifications` is listed while `useNotificationsStep().status !== 'hidden'`.
+  - `notifications` is listed only on a phone (`isPhone() && !isDesktop()`) and while `useNotificationsStep().status !== 'hidden'`; never on desktop, even with a pending marker.
   - `ready` waits while that status is `pending`.
   - `allResolved` is false while the hand-off is pending.
 - **`OnboardingPage`:**
@@ -643,7 +667,7 @@ CONSTRAINT notifications_kind_shape_check CHECK (
 - **Keys:** remove `onboarding.import_step.*`, `onboarding.install_step.*`, `steps_nav.import` and `steps_nav.home_screen` once `rg` finds no use. Add `steps_nav.notifications` and `notifications_step.waiting`.
 
 - [ ] **Step 1: Failing tests:**
-  - **Desktop:** with a phone's `!notifications` it lists no step; with `~notifications` it lists the step as waiting.
+  - **Desktop:** it lists no `notifications` step with any stored entry; with `~notifications` it does not auto-complete, shows the waiting line, and Complete setup (`skipHandoff`) clears the marker.
   - **Phone:** with push, the step comes before `connect`.
   - **Auto-complete:** none before the status settles, and none while the hand-off is pending.
   - **Explicit completion:** the header and the Connect footer post `skipHandoff`.
@@ -669,11 +693,12 @@ CONSTRAINT notifications_kind_shape_check CHECK (
 - **`upload.ts`:**
   - `ensureAccounts` first replays outstanding create attempts under their retained keys and only then filters existing names.
   - `ImportResult.createdAccountIds` lists every account this upload created, a failed-chunk retry's included.
-- **`importFinalize.ts`** is a Zustand store keyed by `${userId}:${uploadId}`:
-  - each entry holds `{ids, state: 'pending' | 'failed' | 'done'}`;
+- **`importFinalize.ts`** is a Zustand store persisted to localStorage per user, keyed by `${userId}:${uploadId}`:
+  - each entry holds `{uploadId, ids, key, state: 'pending' | 'failed' | 'done'}`, where `key` is the finalisation Idempotency-Key;
+  - on load it restores pending and failed entries and retries only `finish-import`;
   - `finalize(key)` coalesces only calls for the same key, and calls `finishImportStep(queryClient, ids)`;
   - the old module-wide `inFlight` and the `import` draft key go away.
-- **When finalisation runs:** `ImportWizard` gains an `uploadId` per upload and an `onLanded(result)` prop. Every path that landed rows calls it: `imported > 0`, `unconfirmed > 0`, or a retried chunk. Settings → Data passes nothing.
+- **When finalisation runs:** `ImportWizard` mints an `uploadId` per upload and, whatever its entry point (onboarding link or Settings → Data), calls the shared finaliser whenever the importing user's onboarding is active, on every path that landed rows: `imported > 0`, `unconfirmed > 0`, or a retried chunk. The wizard's drop area stays disabled while that user has a failed entry.
 - **`ImportFileLink({ step })`** is the text button "Import a file":
   - it reads the store, so a failure still shows after switching steps;
   - while any entry is `pending` or `failed`, it shows the error and "Retry setup", and blocks a new upload;
@@ -685,6 +710,8 @@ CONSTRAINT notifications_kind_shape_check CHECK (
   - **Replay-only result:** it finalises.
   - **Failed finalisation:** after a chunk retry, the failure shows Retry setup on Accounts too, after switching steps, and the link stays blocked until the retry succeeds.
   - **A second import while the first is settling:** it finalises separately with its own ids.
+  - **Reload after a failed finalisation:** Retry setup is restored, the upload stays blocked, and the retry sends only `finish-import`.
+  - **Settings → Data mid-onboarding:** it finalises (budget created, review started).
   - **Typed rows on Categories:** they survive.
 - [ ] **Step 2: Run** `pnpm vitest run src/features/onboarding/ImportFileLink.test.tsx src/features/onboarding/finishImport.test.ts src/features/onboarding/OnboardingImport.test.tsx src/features/csvImport/upload.test.ts` → FAIL.
 - [ ] **Step 3: Implement**, with keys in all 11 catalogues.
@@ -701,7 +728,7 @@ CONSTRAINT notifications_kind_shape_check CHECK (
 **Interfaces:**
 - **`AccountRow.edited?: {balance?, currency?, icon?}`:**
   - Set only by the user's own input handlers.
-  - Legacy drafts are normalized on load: a non-empty balance counts as `balance`, and `iconPicked: true` as `icon`. Currency is never inferred.
+  - Legacy drafts are normalized on load: only unambiguous evidence counts, i.e. `iconPicked: true` as `icon` and a non-zero typed balance as `balance`. A legacy `"0"` balance, or a legacy currency that differs from the import, is ambiguous and shows the conflict choice; it is never silently applied or dropped.
   - The Cash filter keeps a row with any flag.
 - **`mergeImportedAccounts(rows, imported)`** returns `{rows, balanceEdits, iconEdits, conflicts}`.
   - `imported` holds only this session's `createdAccountIds` accounts.
@@ -720,7 +747,8 @@ CONSTRAINT notifications_kind_shape_check CHECK (
     - an icon → appears in `iconEdits`;
     - a non-imported account never merges;
     - two rows against one account → the second stays a row;
-    - a legacy draft keeps its balance and icon.
+    - a legacy draft keeps a non-zero balance and its icon;
+    - a legacy `"0"` against an imported 80, or a legacy EUR against USD, shows the choice instead of submitting either.
   - **Component test:** the `save-accounts` body has no new Cash, and the `balances`, `currencies` and `icons` entries share the imported Cash's id. Save stays disabled until the currency is chosen.
 - [ ] **Step 2: Run** `pnpm vitest run src/features/onboarding/mergeImported.test.ts src/features/onboarding/AccountsStep.test.tsx` → FAIL.
 - [ ] **Step 3: Implement**, with keys in all 11 catalogues.
@@ -753,7 +781,7 @@ CONSTRAINT notifications_kind_shape_check CHECK (
     - the step list;
     - `import` kept server-side;
     - Invariant B in one sentence;
-    - `turn-on-reminder` and `set-notifications-step`;
+    - `turn-on-reminder` (explicit tap only) and `set-notifications-step` (handoff, skip, done);
     - `finish-import` `accountIds`.
   - CSV import paragraph: replace "Getting started's Import step" with the Import a file link.
 - [ ] **Step 4:** `make go-lint && (cd web && pnpm lint)` → OK.
