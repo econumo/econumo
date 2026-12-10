@@ -731,8 +731,10 @@ navigation (single-pane vs sidebar).
       avatars beside it; the balance under it is the large number ("−$300.00"), in the
       regular text colour. Only an account with a limit or overdraft gets a muted line under
       the balance, joining the type and the limit with a dot, with no currency symbol:
-      "Credit card · limit 1,000.00", "Checking · overdraft 500.00" (also while the
-      checking account is in the black). Past the limit the line reads "Credit card · 50.00
+      "Credit card · limit 13K", "Checking · overdraft 500" (also while the
+      checking account is in the black). The limit is shortened only when nothing is
+      lost (13,000 → "13K", 12,500 → "12.5K", in the app's language: "13 тыс."); otherwise
+      it shows whole units ("limit 12,750") or, with cents, every decimal ("limit 2,500.50"). Past the limit the line reads "Credit card · 50.00
       over limit" (checking: "Checking · 100.00 over limit"). Savings, Not set and a card
       without a limit show no line, not even the type. On a narrow phone the line wraps
       between words. No bar is drawn in the header. A very

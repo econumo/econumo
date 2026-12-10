@@ -821,7 +821,7 @@ describe('header type and credit line', () => {
     mockViewport(false)
     useAccount(card)
     renderPage()
-    await waitFor(() => expect(detail()).toHaveTextContent('Credit card · limit 1,000.00'))
+    await waitFor(() => expect(detail()).toHaveTextContent('Credit card · limit 1K'))
     expect(detail().textContent).not.toContain('$')
     expect(screen.getByTestId('account-balance')).toHaveTextContent('\u2212$300.00')
   })
@@ -830,7 +830,7 @@ describe('header type and credit line', () => {
     mockViewport(true)
     useAccount({ ...card, sharedAccess: [{ user: { id: 'u2', avatar: 'pets:sky', name: 'Partner' }, role: 'user' }] })
     renderPage()
-    await waitFor(() => expect(detail()).toHaveTextContent('Credit card · limit 1,000.00'))
+    await waitFor(() => expect(detail()).toHaveTextContent('Credit card · limit 1K'))
     const row = screen.getByRole('heading', { name: 'Cash' }).parentElement as HTMLElement
     expect(within(row).getAllByTestId('user-avatar')).toHaveLength(2)
     expect(row).not.toContainElement(screen.getByTestId('account-balance'))
@@ -854,7 +854,7 @@ describe('header type and credit line', () => {
     mockViewport(false)
     useAccount({ kind: 'checking', negativeLimit: '500', balance: '2340.5' })
     renderPage()
-    await waitFor(() => expect(detail()).toHaveTextContent('Checking · overdraft 500.00'))
+    await waitFor(() => expect(detail()).toHaveTextContent('Checking · overdraft 500'))
   })
 
   it('shows no line for a plain account', async () => {

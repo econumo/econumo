@@ -1,7 +1,7 @@
 import type { TFunction } from 'i18next'
 import type { AccountDto } from '@/api/dto/account'
 import type { CurrencyDto } from '@/api/dto/currency'
-import { abs, add, cmp, div, isNegative, isZero, normalize, round } from '@/lib/decimal'
+import { abs, add, cmp, div, isNegative, isZero, normalize, round, sub } from '@/lib/decimal'
 import type { MoneyFormatter } from '@/lib/money'
 
 export interface AccountCredit {
@@ -76,10 +76,14 @@ export function leftText(money: MoneyFormatter, credit: AccountCredit, account: 
 }
 
 /** the balance right above names the currency, so the amount goes without it: the limit, as
- *  Settings words it, or once it is passed, how far over it the account is */
+ *  Settings words it (short when that loses nothing, "13K"; a whole one without its zero
+ *  decimals), or once it is passed, how far over it the account is */
 export function headerCreditText(money: MoneyFormatter, credit: AccountCredit, account: AccountDto, t: TFunction): string {
   if (credit.over) return t('accounts.credit.over_limit', { amount: exactMoney(money, abs(credit.available), account.currency, 'exact', false) })
-  const amount = exactMoney(money, credit.limit, account.currency, 'native', false)
+  const whole = isZero(sub(credit.limit, round(credit.limit, 0)))
+  const amount = whole
+    ? (money.shortIfExact(credit.limit, account.currency, { label: false }) ?? money.whole(credit.limit, account.currency, { label: false }))
+    : exactMoney(money, credit.limit, account.currency, 'native', false)
   return credit.kind === 'credit_card' ? t('accounts.credit.limit_short', { amount }) : t('accounts.credit.overdraft_short', { amount })
 }
 
