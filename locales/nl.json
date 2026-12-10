@@ -987,6 +987,7 @@
       "reason_unknown": "De server heeft deze wijziging geweigerd."
     },
     "sections": {
+      "today": "Vandaag",
       "low_balance": "Laag saldo",
       "due": "Geplande transacties",
       "sharing": "Gedeeld",
@@ -996,6 +997,12 @@
       "failed_writes": "Niet opgeslagen",
       "skipped": "Overgeslagen ({count})",
       "suggested_rules": "Voorgestelde regels"
+    },
+    "reminder": {
+      "title": "Iets te noteren vandaag?",
+      "text": "U hebt vandaag nog geen uitgaven toegevoegd. Het kost maar een minuut.",
+      "add": "Transactie toevoegen",
+      "dismiss": "Voor vandaag negeren"
     },
     "low_balance": {
       "tomorrow": "Morgen",

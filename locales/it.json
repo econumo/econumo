@@ -987,6 +987,7 @@
       "reason_unknown": "Il server ha rifiutato questa modifica."
     },
     "sections": {
+      "today": "Oggi",
       "low_balance": "Saldo basso",
       "due": "Transazioni programmate",
       "sharing": "Condivisioni",
@@ -996,6 +997,12 @@
       "failed_writes": "Non salvato",
       "skipped": "Saltati ({count})",
       "suggested_rules": "Regole suggerite"
+    },
+    "reminder": {
+      "title": "C'è qualcosa da registrare oggi?",
+      "text": "Oggi non hai aggiunto nessuna spesa. Ci vuole un minuto.",
+      "add": "Aggiungi transazione",
+      "dismiss": "Nascondi per oggi"
     },
     "low_balance": {
       "tomorrow": "Domani",

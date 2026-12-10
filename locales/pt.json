@@ -987,6 +987,7 @@
       "reason_unknown": "O servidor recusou esta alteração."
     },
     "sections": {
+      "today": "Hoje",
       "low_balance": "Saldo baixo",
       "due": "Transações agendadas",
       "sharing": "Partilhas",
@@ -996,6 +997,12 @@
       "failed_writes": "Não guardado",
       "skipped": "Ignorados ({count})",
       "suggested_rules": "Regras sugeridas"
+    },
+    "reminder": {
+      "title": "Algo para registar hoje?",
+      "text": "Ainda não adicionou nenhuma despesa hoje. Demora um minuto.",
+      "add": "Adicionar transação",
+      "dismiss": "Dispensar por hoje"
     },
     "low_balance": {
       "tomorrow": "Amanhã",

@@ -987,6 +987,7 @@
       "reason_unknown": "Der Server hat diese Änderung abgelehnt."
     },
     "sections": {
+      "today": "Heute",
       "low_balance": "Niedriger Kontostand",
       "due": "Geplante Transaktionen",
       "sharing": "Freigaben",
@@ -996,6 +997,12 @@
       "failed_writes": "Nicht gespeichert",
       "skipped": "Übersprungen ({count})",
       "suggested_rules": "Vorgeschlagene Regeln"
+    },
+    "reminder": {
+      "title": "Heute etwas zu erfassen?",
+      "text": "Sie haben heute noch keine Ausgaben erfasst. Das dauert nur eine Minute.",
+      "add": "Transaktion hinzufügen",
+      "dismiss": "Für heute ausblenden"
     },
     "low_balance": {
       "tomorrow": "Morgen",

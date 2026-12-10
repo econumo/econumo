@@ -987,6 +987,7 @@
       "reason_unknown": "服务器拒绝了此更改。"
     },
     "sections": {
+      "today": "今天",
       "low_balance": "余额不足",
       "due": "计划交易",
       "sharing": "共享",
@@ -996,6 +997,12 @@
       "failed_writes": "未保存",
       "skipped": "已跳过（{count}）",
       "suggested_rules": "建议的规则"
+    },
+    "reminder": {
+      "title": "今天有什么要记的吗？",
+      "text": "你今天还没有记录任何支出。只需一分钟。",
+      "add": "添加交易",
+      "dismiss": "今天不再提醒"
     },
     "low_balance": {
       "tomorrow": "明天",

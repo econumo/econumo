@@ -987,6 +987,7 @@
       "reason_unknown": "The server did not accept this change."
     },
     "sections": {
+      "today": "Today",
       "low_balance": "Low balance",
       "due": "Scheduled transactions",
       "sharing": "Sharing",
@@ -996,6 +997,12 @@
       "failed_writes": "Not saved",
       "skipped": "Skipped ({count})",
       "suggested_rules": "Suggested rules"
+    },
+    "reminder": {
+      "title": "Anything to log today?",
+      "text": "You haven't added any spending today. It takes a minute.",
+      "add": "Add transaction",
+      "dismiss": "Dismiss for today"
     },
     "low_balance": {
       "tomorrow": "Tomorrow",

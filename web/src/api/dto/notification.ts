@@ -144,10 +144,17 @@ export interface NotificationDto {
   currencyCode?: string
 }
 
+export interface NotificationReminderCardDto {
+  id: Id
+  date: string
+  /** UTC server datetime after which the card is no longer worth showing */
+  expiresAt: string
+}
+
 export interface NotificationListDto {
   items: NotificationDto[]
   /** today's open daily reminder, never part of items; absent from an older cached list */
-  reminder?: { id: Id; date: string; expiresAt: string } | null
+  reminder?: NotificationReminderCardDto | null
   /** the stored number format the push text uses; null: none stored */
   numberFormat: string | null
 }

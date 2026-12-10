@@ -74,7 +74,7 @@ describe('list shape', () => {
   it('carries the items and the list-level number format', async () => {
     server.use(http.get('*/api/v1/notification/get-notification-list', () => HttpResponse.json({ success: true, message: '', data: { items: [item], numberFormat: '{"x":1}' } })))
     const { result } = renderList()
-    await waitFor(() => expect(result.current.data).toEqual({ items: [item], numberFormat: '{"x":1}' }))
+    await waitFor(() => expect(result.current.data).toEqual({ items: [item], reminder: null, numberFormat: '{"x":1}' }))
   })
 
   it('reads a list stored by an earlier build (a bare array) as items with no format', () => {
@@ -82,7 +82,7 @@ describe('list shape', () => {
     queryClient.setQueryData(queryKeys.notifications, [item])
     const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
     const { result } = renderHook(() => useNotificationList(), { wrapper })
-    expect(result.current.data).toEqual({ items: [item], numberFormat: null })
+    expect(result.current.data).toEqual({ items: [item], reminder: null, numberFormat: null })
   })
 
   it('a dismissal drops the item from a list stored by an earlier build', async () => {
@@ -95,7 +95,38 @@ describe('list shape', () => {
     const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
     const { result } = renderHook(() => useDismissNotification(), { wrapper })
     await act(() => result.current.mutateAsync('n1'))
-    expect(queryClient.getQueryData(queryKeys.notifications)).toEqual({ items: [{ ...item, id: 'n2' }], numberFormat: null })
+    expect(queryClient.getQueryData(queryKeys.notifications)).toEqual({ items: [{ ...item, id: 'n2' }], reminder: null, numberFormat: null })
+  })
+})
+
+describe('the reminder', () => {
+  const reminder = { id: 'r1', date: '2026-12-10', expiresAt: '2026-12-10 21:00:00' }
+
+  it('is carried next to the items, and reads as null when the list has none', async () => {
+    server.use(http.get('*/api/v1/notification/get-notification-list', () => HttpResponse.json({ success: true, message: '', data: { items: [], reminder, numberFormat: null } })))
+    const { result } = renderList()
+    await waitFor(() => expect(result.current.data?.reminder).toEqual(reminder))
+  })
+
+  it('reads as null from a list an older server sent', async () => {
+    server.use(http.get('*/api/v1/notification/get-notification-list', () => HttpResponse.json({ success: true, message: '', data: { items: [], numberFormat: null } })))
+    const { result } = renderList()
+    await waitFor(() => expect(result.current.data).toEqual({ items: [], reminder: null, numberFormat: null }))
+  })
+
+  it('a dismissal clears the matching reminder and keeps another one', async () => {
+    server.use(
+      http.post('*/api/v1/notification/dismiss-notification', () => HttpResponse.json({ success: true, message: '', data: {} })),
+      http.get('*/api/v1/notification/get-notification-list', () => new Promise(() => {})),
+    )
+    const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } })
+    queryClient.setQueryData(queryKeys.notifications, { items: [], reminder, numberFormat: null })
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    const { result } = renderHook(() => useDismissNotification(), { wrapper })
+    await act(() => result.current.mutateAsync('other'))
+    expect(queryClient.getQueryData<{ reminder: unknown }>(queryKeys.notifications)?.reminder).toEqual(reminder)
+    await act(() => result.current.mutateAsync('r1'))
+    expect(queryClient.getQueryData<{ reminder: unknown }>(queryKeys.notifications)?.reminder).toBeNull()
   })
 })
 

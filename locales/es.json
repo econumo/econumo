@@ -987,6 +987,7 @@
       "reason_unknown": "El servidor rechazó este cambio."
     },
     "sections": {
+      "today": "Hoy",
       "low_balance": "Saldo bajo",
       "due": "Transacciones programadas",
       "sharing": "Compartidos",
@@ -996,6 +997,12 @@
       "failed_writes": "Sin guardar",
       "skipped": "Omitidos ({count})",
       "suggested_rules": "Reglas sugeridas"
+    },
+    "reminder": {
+      "title": "¿Algo que registrar hoy?",
+      "text": "Hoy no has añadido ningún gasto. Solo lleva un minuto.",
+      "add": "Añadir transacción",
+      "dismiss": "Ocultar por hoy"
     },
     "low_balance": {
       "tomorrow": "Mañana",

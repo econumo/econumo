@@ -268,7 +268,7 @@ function notificationListRetry(failureCount: number, error: unknown): boolean {
 
 // A build before the number format cached the bare item array, and the cache outlives an upgrade.
 function toNotificationList(data: NotificationListDto | NotificationDto[]): NotificationListDto {
-  return Array.isArray(data) ? { items: data, numberFormat: null } : { items: data.items, numberFormat: data.numberFormat ?? null }
+  return Array.isArray(data) ? { items: data, reminder: null, numberFormat: null } : { items: data.items, reminder: data.reminder ?? null, numberFormat: data.numberFormat ?? null }
 }
 
 export function useNotificationList() {
@@ -293,7 +293,7 @@ export function useDismissNotification() {
       queryClient.setQueryData<NotificationListDto | NotificationDto[]>(queryKeys.notifications, (prev) => {
         if (prev === undefined) return prev
         const list = toNotificationList(prev)
-        return { ...list, items: list.items.filter((n) => n.id !== id) }
+        return { ...list, items: list.items.filter((n) => n.id !== id), reminder: list.reminder?.id === id ? null : list.reminder }
       })
     },
     onError: toastWriteError,

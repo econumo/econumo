@@ -987,6 +987,7 @@
       "reason_unknown": "Le serveur a refusé cette modification."
     },
     "sections": {
+      "today": "Aujourd'hui",
       "low_balance": "Solde insuffisant",
       "due": "Transactions planifiées",
       "sharing": "Partages",
@@ -996,6 +997,12 @@
       "failed_writes": "Non enregistré",
       "skipped": "Ignorés ({count})",
       "suggested_rules": "Règles suggérées"
+    },
+    "reminder": {
+      "title": "Quelque chose à noter aujourd'hui ?",
+      "text": "Vous n'avez ajouté aucune dépense aujourd'hui. Cela prend une minute.",
+      "add": "Ajouter une transaction",
+      "dismiss": "Ignorer pour aujourd'hui"
     },
     "low_balance": {
       "tomorrow": "Demain",

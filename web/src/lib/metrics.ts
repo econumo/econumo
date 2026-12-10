@@ -41,6 +41,7 @@ export const METRICS = {
   NOTIFICATION_REMINDER_ON: 'appNotificationReminderOn',
   NOTIFICATION_REMINDER_OFF: 'appNotificationReminderOff',
   NOTIFICATION_REMINDER_HOUR: 'appNotificationReminderHour',
+  NOTIFICATION_REMINDER_OPEN: 'appNotificationReminderOpened',
   NOTIFICATION_DISMISS: 'appNotificationDismissed',
   NOTIFICATION_PUSH_PROMPT_DISMISS: 'appNotificationPushPromptDismissed',
   NOTIFICATION_TEST_SENT: 'appNotificationTestSent',

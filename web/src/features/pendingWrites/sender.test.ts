@@ -202,6 +202,37 @@ it('a replay resolves the temporary id, reads the data back and leaves one row',
   expect(getOps()).toEqual([])
 })
 
+describe('the Inbox reminder', () => {
+  const list = { items: [], reminder: { id: 'r1', date: '2026-12-10', expiresAt: '2099-01-01 00:00:00' }, numberFormat: null }
+  const reminderOf = () => client.getQueryData<typeof list>(queryKeys.notifications)?.reminder
+
+  beforeEach(() => client.setQueryData(queryKeys.notifications, list))
+
+  it('goes once a queued add is confirmed', async () => {
+    answerWith(() => undefined)
+    await queue({ kind: 'tx-create', txId: 'temp', payload: payload('temp') }, 'k1', 1)
+    await kickPendingWrites()
+    expect(reminderOf()).toBeNull()
+    expect(invalidated(queryKeys.notifications)).toBe(true)
+  })
+
+  it('goes once a replayed add is read back', async () => {
+    answerWith(() => replay('real'))
+    serverRows = [row('real')]
+    await queue({ kind: 'tx-create', txId: 'temp', payload: payload('temp') }, 'k1', 1)
+    await kickPendingWrites()
+    expect(reminderOf()).toBeNull()
+    expect(invalidated(queryKeys.notifications)).toBe(true)
+  })
+
+  it('stays for a plan change', async () => {
+    answerWith(() => undefined)
+    await queue(limit('e1'), 'k1', 1)
+    await kickPendingWrites()
+    expect(reminderOf()).toEqual(list.reminder)
+  })
+})
+
 describe('a replay of a transaction change', () => {
   const shown = () => overlayTransactions(client.getQueryData<TransactionDto[]>(queryKeys.transactions) ?? [], getOps(), me)
   const heldReads = () => {

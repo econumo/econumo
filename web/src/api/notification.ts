@@ -40,7 +40,8 @@ export async function disconnectChannel(provider: string): Promise<void> {
 
 export async function getNotificationList(): Promise<NotificationListDto> {
   const response = await api.get<Envelope<Partial<NotificationListDto>>>(apiUrl('/api/v1/notification/get-notification-list'))
-  return { items: response.data.data.items ?? [], numberFormat: response.data.data.numberFormat ?? null }
+  const data = response.data.data
+  return { items: data.items ?? [], reminder: data.reminder ?? null, numberFormat: data.numberFormat ?? null }
 }
 
 export async function dismissNotification(id: Id): Promise<void> {
