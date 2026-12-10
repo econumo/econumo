@@ -1857,7 +1857,7 @@
       "currency_typed": "{code} · von Ihnen eingegeben",
       "currency_imported": "{code} · aus der Datei",
       "amount_stays": "Der Betrag bleibt {amount}.",
-      "choose_currency_for": "Währung für {name} wählen",
+      "choose_currency_for": "Währung wählen ({name})",
       "currency_for": "{code}, Währung für {name}",
       "which_balance": "Welcher Kontostand stimmt?"
     },
