@@ -435,7 +435,7 @@ func (u *User) NotifySettings() NotifySettings {
 	if o := u.Option(OptionNotifyReminder); o != nil && o.Value != nil && *o.Value == "1" {
 		s.Reminder = true
 	}
-	s.ReminderHour = ClampReminderHour(u.intOptionInRange(OptionNotifyReminderHour, NotifyFromMin, NotifyToMax, NotifyReminderHourDef), s.From, s.To)
+	s.ReminderHour = ClampReminderHour(u.intOptionInRange(OptionNotifyReminderHour, ReminderHourMin, ReminderHourMax, NotifyReminderHourDef), s.From, s.To)
 	return s
 }
 

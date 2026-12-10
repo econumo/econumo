@@ -49,6 +49,8 @@ const (
 	NotifyToMin         = 6
 	NotifyToMax         = 23
 	NotifyToDef         = 22
+	ReminderHourMin     = 5
+	ReminderHourMax     = 22
 	// NotifyReminderHourDef is the hour a daily reminder fires when none is stored.
 	NotifyReminderHourDef = 20
 

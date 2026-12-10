@@ -1,6 +1,7 @@
 package model
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/econumo/econumo/internal/shared/errs"
@@ -31,10 +32,10 @@ func TestUpdateNotificationSettingsRequest_ApplyKeepsReminder(t *testing.T) {
 
 func TestUpdateReminderRequest_ValidateReminderHour(t *testing.T) {
 	for _, h := range []int{4, 23} {
-		if err := (UpdateReminderRequest{ReminderHour: &h}).Validate(); err == nil {
-			t.Fatalf("hour %d accepted", h)
-		} else if v, ok := err.(*errs.ValidationError); ok && v == nil {
-			t.Fatal("nil")
+		err := (UpdateReminderRequest{ReminderHour: &h}).Validate()
+		var v *errs.ValidationError
+		if !errors.As(err, &v) || len(v.Fields) != 1 || v.Fields[0].Key != "reminderHour" || v.Fields[0].Code != errs.CodeOutOfRange {
+			t.Fatalf("hour %d: %v", h, err)
 		}
 	}
 	for _, h := range []int{5, 22} {

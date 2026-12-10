@@ -149,7 +149,7 @@ func (r UpdateReminderRequest) Apply(cur NotifySettings) NotifySettings {
 }
 
 func (r UpdateReminderRequest) Validate() error {
-	if r.ReminderHour != nil && (*r.ReminderHour < NotifyFromMin || *r.ReminderHour > NotifyFromMax) {
+	if r.ReminderHour != nil && (*r.ReminderHour < ReminderHourMin || *r.ReminderHour > ReminderHourMax) {
 		return errs.NewValidation("Validation failed", errs.FieldError{Key: "reminderHour", Message: "This value is out of range.", Code: errs.CodeOutOfRange})
 	}
 	return nil
