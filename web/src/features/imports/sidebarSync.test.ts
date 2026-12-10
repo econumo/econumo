@@ -349,6 +349,14 @@ it('a failed sync counts as failed and still starts the wait', async () => {
   expect(await syncPullSourcesIfDue(client())).toBeNull()
 })
 
+it('a failed sync refreshes the holds: it may have committed some accounts first', async () => {
+  vi.mocked(importsApi.syncImportSource).mockRejectedValue(httpError(502))
+  const qc = client()
+  qc.setQueryData(queryKeys.importPending, [])
+  expect(await syncPullSourcesIfDue(qc)).toEqual({ imported: 0, matched: 0, failed: 1, pending: 0 })
+  await vi.waitFor(() => expect(qc.getQueryState(queryKeys.importPending)?.isInvalidated).toBe(true))
+})
+
 it('a sidebar sync writes the account list under the credential it used', async () => {
   const accounts = [{ externalAccountId: 'ACT-1', externalName: 'Checking', externalCurrency: 'USD', balance: '1', orgName: 'Bank', state: 'unmapped', accountId: '' }]
   vi.mocked(importsApi.syncImportSource).mockResolvedValue({ run, accounts } as never)

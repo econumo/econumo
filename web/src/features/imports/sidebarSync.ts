@@ -90,10 +90,12 @@ export function afterPullSync(queryClient: QueryClient, sourceId: Id, binding: s
 }
 
 // a failed sync still wrote a run row, and the source's lastRunStatus must
-// reach the Inbox badge immediately
+// reach the Inbox badge immediately; a run that failed after committing some
+// accounts may have changed their holds
 export function afterFailedPullSync(queryClient: QueryClient) {
   void queryClient.invalidateQueries({ queryKey: ['importRuns'] })
   void queryClient.invalidateQueries({ queryKey: queryKeys.importSources })
+  void refreshPendingBank(queryClient)
 }
 
 let running = false
