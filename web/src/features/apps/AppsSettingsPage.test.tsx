@@ -297,7 +297,7 @@ describe('the settings popup', () => {
   it('a deep link shows the list with the popup open; closing replaces it with the list', async () => {
     renderPage({ at: ['/settings', '/settings/apps/c'] })
     const dialog = await screen.findByRole('dialog')
-    expect(await within(dialog).findByRole('heading', { name: 'App c' })).toBeInTheDocument()
+    expect(await within(dialog).findByText('App c')).toBeInTheDocument()
     expect(screen.getByText('About a')).toBeInTheDocument()
     await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(lastRouter.state.location.pathname).toBe('/settings/apps'))

@@ -1,21 +1,22 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
+import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import type { AppDto } from '@/api/dto/apps'
 import { RouterPage } from '@/app/router-pages'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Button } from '@/components/ui/button'
+import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { OfflineNotice } from '@/components/OfflineNotice'
-import { ResponsiveDialog } from '@/components/ResponsiveDialog'
+import { ResponsiveDialog, dialogActionsClass } from '@/components/ResponsiveDialog'
 import { useOnline } from '@/hooks/useOnline'
 import { isAnsweredByApiClient } from '@/lib/apiError'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { AppLogo } from './AppLogo'
 import { AppViewBody } from './AppViewBody'
 import { originHost } from './protocol'
-import { useAppView } from './useAppView'
+import { showsApproval, useAppView } from './useAppView'
 import { appNotificationSettings, isUsableNow, useAppUninstall, useAppUpdate, useSetAppNotifications } from './queries'
 
 interface AppSettingsDialogProps {
@@ -28,6 +29,7 @@ interface AppSettingsDialogProps {
 
 export function AppSettingsDialog({ appId, onClose, onUninstalled, onOpen }: AppSettingsDialogProps): JSX.Element {
   const { t } = useTranslation()
+  const navigate = useNavigate()
   const online = useOnline()
   const view = useAppView(appId)
   const app = view.available && !view.sessionChanged ? view.app : undefined
@@ -53,99 +55,114 @@ export function AppSettingsDialog({ appId, onClose, onUninstalled, onOpen }: App
     }
   }, [shown, inApp])
 
+  const approving = app !== undefined && showsApproval(view, online)
+  const [actions, setActions] = useState<HTMLDivElement | null>(null)
+  const [confirming, setConfirming] = useState(false)
+  const uninstallDisabled = !online || uninstall.isPending
+
   const onUninstall = (target: AppDto) => {
     uninstall.mutate({ id: target.id, isGlobal: target.isGlobal, access: target.access }, { onSuccess: once(onUninstalled) })
+  }
+
+  let footer: JSX.Element | undefined
+  if (approving) {
+    // The consent's own Not now / Allow land here, so it keeps its state and arming.
+    footer = <div ref={setActions} className={dialogActionsClass} />
+  } else if (app?.isInstalled) {
+    footer = (
+      <div className={dialogActionsClass}>
+        <Button type="button" variant="secondary" disabled={uninstallDisabled} onClick={() => setConfirming(true)}>
+          {t('apps.app.uninstall')}
+        </Button>
+        <Button type="button" onClick={onOpen === undefined ? () => void navigate(RouterPage.APP(app.id)) : once(onOpen)}>
+          {t('apps.app.open')}
+        </Button>
+      </div>
+    )
   }
 
   return (
     <ResponsiveDialog
       open
+      caps
+      fullScreen
       scrollBody
       noFieldFocus
       onOpenChange={(open) => !open && close()}
-      title={app?.name ?? t('apps.settings.title')}
-      titleIcon={app ? <AppLogo app={app} className="size-6 rounded" iconClassName="text-xl text-muted-foreground" /> : undefined}
+      title={t('apps.page.settings')}
+      footer={footer}
     >
-      <div className="flex flex-col gap-3 pb-1">
+      <div className="flex flex-col gap-4">
         <OfflineNotice />
-        {app && (
-          <AppSettingsHeader
-            key={app.id}
-            app={app}
-            listUsable={isUsableNow(view.query, online)}
-            uninstalling={uninstall.isPending}
-            onUninstall={() => onUninstall(app)}
-            onOpen={onOpen === undefined ? undefined : once(onOpen)}
-          />
+        {app && <AppIdentity app={app} />}
+        {app && !approving && <AppSettingsBody key={app.id} app={app} listUsable={isUsableNow(view.query, online)} />}
+        <AppViewBody view={view} onNotNow={close} offline={null} withFrame={false} approvalActions={actions} />
+        {app && approving && (
+          <button type="button" className={cardRowClass} disabled={uninstallDisabled} onClick={() => setConfirming(true)}>
+            <span className="text-sm text-destructive">{t('apps.app.uninstall')}</span>
+          </button>
         )}
-        <AppViewBody view={view} onNotNow={close} offline={null} withFrame={false} />
       </div>
+      {app && (
+        <ConfirmDialog
+          open={confirming}
+          onClose={() => setConfirming(false)}
+          onConfirm={() => {
+            setConfirming(false)
+            onUninstall(app)
+          }}
+          question={t('apps.app.uninstallConfirm', { name: app.name })}
+          title={t('apps.app.uninstall')}
+          confirmLabel={t('apps.app.uninstall')}
+          cancelLabel={t('common.button.cancel.label')}
+          destructive
+        />
+      )}
     </ResponsiveDialog>
   )
 }
 
-function AppSettingsHeader({ app, listUsable, uninstalling, onUninstall, onOpen }: { app: AppDto; listUsable: boolean; uninstalling: boolean; onUninstall: () => void; onOpen?: () => void }) {
+// The edit-account popup's Access control row.
+const cardRowClass = 'flex w-full items-center justify-between gap-3 rounded-lg bg-econumo-card px-4 py-2.5 text-left hover:bg-econumo-hover disabled:opacity-50'
+
+function AppIdentity({ app }: { app: AppDto }) {
+  const { t } = useTranslation()
+  return (
+    <div className="flex items-center gap-3 rounded-lg bg-econumo-card px-4 py-2.5">
+      <AppLogo app={app} className="size-8 shrink-0 rounded-md" iconClassName="text-2xl text-muted-foreground" />
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <span className="truncate text-sm">{app.name}</span>
+        <span className="truncate text-[11px] text-muted-foreground">
+          {app.isGlobal ? t('apps.settings.official') : t('apps.approval.from', { host: originHost(app.origin) })}
+        </span>
+      </div>
+    </div>
+  )
+}
+
+function AppSettingsBody({ app, listUsable }: { app: AppDto; listUsable: boolean }) {
   const { t } = useTranslation()
   const online = useOnline()
   const update = useAppUpdate()
-  const [confirming, setConfirming] = useState(false)
 
   return (
-    <div className="flex flex-col gap-3">
-      <p className="truncate text-xs text-muted-foreground">
-        {app.isGlobal ? t('apps.settings.official') : t('apps.approval.from', { host: originHost(app.origin) })}
-      </p>
-      {app.description && <p className="text-sm [overflow-wrap:anywhere]">{app.description}</p>}
-      <p className="text-sm text-muted-foreground">{t(app.access === 'write' ? 'apps.app.writeAccess' : 'apps.app.readAccess')}</p>
+    <>
+      <div className="flex flex-col gap-1 px-1">
+        {app.description && <p className="text-sm [overflow-wrap:anywhere]">{app.description}</p>}
+        <p className="text-xs text-muted-foreground">{t(app.access === 'write' ? 'apps.app.writeAccess' : 'apps.app.readAccess')}</p>
+      </div>
       {app.isApproved && app.notifications && <AppNotificationSwitches app={app} listUsable={listUsable} />}
-      {app.isInstalled && (
-        <div className="flex flex-wrap gap-2">
-          {onOpen ? (
-            <Button type="button" variant="secondary" size="sm" onClick={onOpen}>
-              {t('apps.app.open')}
-            </Button>
-          ) : (
-            <Button asChild variant="secondary" size="sm">
-              <Link to={RouterPage.APP(app.id)}>{t('apps.app.open')}</Link>
-            </Button>
-          )}
-          {!app.isGlobal && (
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={!online || update.isPending}
-              onClick={() => update.mutate(app.id, { onSuccess: () => toast.success(t('apps.app.updated')) })}
-            >
-              {t('apps.app.checkUpdates')}
-            </Button>
-          )}
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="text-destructive hover:text-destructive"
-            disabled={!online || uninstalling}
-            onClick={() => setConfirming(true)}
-          >
-            {t('apps.app.uninstall')}
-          </Button>
-        </div>
+      {app.isInstalled && !app.isGlobal && (
+        <button
+          type="button"
+          className={cardRowClass}
+          disabled={!online || update.isPending}
+          onClick={() => update.mutate(app.id, { onSuccess: () => toast.success(t('apps.app.updated')) })}
+        >
+          <span className="text-sm">{t('apps.app.checkUpdates')}</span>
+        </button>
       )}
-      <ConfirmDialog
-        open={confirming}
-        onClose={() => setConfirming(false)}
-        onConfirm={() => {
-          setConfirming(false)
-          onUninstall()
-        }}
-        question={t('apps.app.uninstallConfirm', { name: app.name })}
-        title={t('apps.app.uninstall')}
-        confirmLabel={t('apps.app.uninstall')}
-        cancelLabel={t('common.button.cancel.label')}
-        destructive
-      />
-    </div>
+    </>
   )
 }
 
@@ -164,10 +181,10 @@ function AppNotificationSwitches({ app, listUsable }: { app: AppDto; listUsable:
   ]
 
   return (
-    <section className="flex flex-col gap-3 rounded-lg border p-3">
-      <h2 className="text-xs uppercase text-muted-foreground">{t('apps.app.notifications')}</h2>
+    <div className="flex flex-col gap-2">
+      <Label>{t('apps.app.notifications')}</Label>
       {rows.map((row) => (
-        <div key={row.id} className="flex items-center justify-between gap-4">
+        <div key={row.id} className="flex items-center justify-between gap-4 rounded-lg bg-econumo-card px-4 py-3.5">
           <div className="flex min-w-0 flex-col gap-0.5">
             <label htmlFor={row.id} className="text-sm">
               {row.label}
@@ -185,7 +202,7 @@ function AppNotificationSwitches({ app, listUsable }: { app: AppDto; listUsable:
           />
         </div>
       ))}
-      {save.isError && !isAnsweredByApiClient(save.error) && <p role="alert" className="text-xs text-destructive">{t('apps.app.notifyFailed')}</p>}
-    </section>
+      {save.isError && !isAnsweredByApiClient(save.error) && <p role="alert" className="px-1 text-xs text-destructive">{t('apps.app.notifyFailed')}</p>}
+    </div>
   )
 }

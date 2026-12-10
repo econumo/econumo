@@ -39,7 +39,8 @@ export function AppsSettingsPage(): JSX.Element {
       </Link>
     </Button>
   ) : (
-    <Button asChild variant="secondary" size="sm">
+    // SettingsShell widens only <button> actions; this one is a link.
+    <Button asChild variant="secondary" size="sm" className="min-w-44">
       <Link to={RouterPage.SETTINGS_APPS_ACTIVITY}>
         <History className="size-4" />
         {t('apps.activity.title')}

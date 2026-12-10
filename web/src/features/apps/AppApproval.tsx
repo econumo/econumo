@@ -1,6 +1,6 @@
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { AppAccess } from '@/api/dto/apps'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useOnline } from '@/hooks/useOnline'
 import { useInteractionArmed } from '@/features/authserver/useInteractionArmed'
@@ -26,6 +26,10 @@ export interface AppApprovalProps {
   changed?: boolean
   awaitingFacts?: boolean
   readonlyNote?: boolean
+  // Inside the settings popup, which shows the logo, name and Official itself.
+  embedded?: boolean
+  // The popup's footer: an embedded consent renders Not now and Allow there.
+  actionsTarget?: HTMLElement | null
   onAllow: (facts: AppApprovalFacts) => void
   onNotNow: () => void
 }
@@ -55,12 +59,49 @@ export function AppApproval({
   changed,
   awaitingFacts,
   readonlyNote,
+  embedded,
+  actionsTarget,
   onAllow,
   onNotNow,
 }: AppApprovalProps) {
   const { t, i18n } = useTranslation()
   const online = useOnline()
   const armed = useInteractionArmed(approvalIdentity(facts, i18n.language))
+
+  const source = facts.isGlobal ? t('apps.approval.official') : t('apps.approval.from', { host: originHost(facts.origin) })
+  const allowDisabled = pending || !!awaitingFacts || !online || !armed
+  const details = (
+    <>
+      {facts.description && <p className={embedded ? 'text-sm [overflow-wrap:anywhere]' : '[overflow-wrap:anywhere]'}>{facts.description}</p>}
+      <div className={embedded ? 'flex flex-col gap-1 text-xs text-muted-foreground' : 'flex flex-col gap-2 text-sm text-muted-foreground'}>
+        <p>{t(facts.access === 'write' ? 'apps.approval.writeAccess' : 'apps.approval.readAccess')}</p>
+        {showsNotificationsLine(facts) && <p data-testid="app-approval-notifications">{t('apps.approval.notifications')}</p>}
+        {!facts.isGlobal && <p className="text-xs">{t('apps.approval.unverified')}</p>}
+        {readonlyNote && <p>{t('apps.approval.readonly')}</p>}
+      </div>
+      {changed && <p className="rounded-md bg-amber-500/15 px-3 py-2 text-sm text-amber-700 dark:text-amber-300">{t('apps.approval.changed')}</p>}
+      {error && <p className="text-sm text-destructive">{error}</p>}
+    </>
+  )
+
+  if (embedded) {
+    return (
+      <div className="flex flex-col gap-2 px-1">
+        {details}
+        {actionsTarget && createPortal(
+          <>
+            <Button type="button" variant="secondary" onClick={onNotNow}>
+              {t('apps.approval.notNow')}
+            </Button>
+            <Button type="button" disabled={allowDisabled} onClick={() => onAllow(facts)}>
+              {allowLabel}
+            </Button>
+          </>,
+          actionsTarget,
+        )}
+      </div>
+    )
+  }
 
   return (
     <div className="flex flex-1 items-center justify-center p-4">
@@ -70,32 +111,12 @@ export function AppApproval({
           <AppLogo app={facts} className="size-12 rounded-lg" iconClassName="text-3xl text-muted-foreground" />
           <div className="flex min-w-0 flex-col gap-1">
             <p className="min-w-0 text-xl font-medium [overflow-wrap:anywhere]">{facts.name}</p>
-            {facts.isGlobal ? (
-              <Badge variant="secondary" className="w-fit">
-                {t('apps.approval.official')}
-              </Badge>
-            ) : (
-              <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
-                {t('apps.approval.from', { host: originHost(facts.origin) })}
-              </p>
-            )}
+            <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">{source}</p>
           </div>
         </div>
-        {facts.description && <p className="[overflow-wrap:anywhere]">{facts.description}</p>}
-        <div className="flex flex-col gap-2 text-sm text-muted-foreground">
-          <p>{t(facts.access === 'write' ? 'apps.approval.writeAccess' : 'apps.approval.readAccess')}</p>
-          {showsNotificationsLine(facts) && <p data-testid="app-approval-notifications">{t('apps.approval.notifications')}</p>}
-          {!facts.isGlobal && <p className="text-xs">{t('apps.approval.unverified')}</p>}
-          {readonlyNote && <p>{t('apps.approval.readonly')}</p>}
-        </div>
-        {changed && <p className="rounded-md bg-amber-500/15 px-3 py-2 text-sm text-amber-700 dark:text-amber-300">{t('apps.approval.changed')}</p>}
-        {error && <p className="text-sm text-destructive">{error}</p>}
+        {details}
         <div className="flex flex-col gap-3">
-          <Button
-            className={primaryButton}
-            disabled={pending || !!awaitingFacts || !online || !armed}
-            onClick={() => onAllow(facts)}
-          >
+          <Button className={primaryButton} disabled={allowDisabled} onClick={() => onAllow(facts)}>
             {allowLabel}
           </Button>
           <Button variant="secondary" className={secondaryButton} onClick={onNotNow}>

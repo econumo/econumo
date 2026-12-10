@@ -8,6 +8,7 @@ import { onBeforeAppLockReload } from '@/features/appLock/lockStore'
 import { getSessionUserId, getToken } from '@/lib/storage'
 import type { AnsweredQueryResult } from './answers'
 import type { AppFrameHostProps } from './AppFrameHost'
+import { isShellOrigin, shellOrigins } from './protocol'
 import { useApp } from './queries'
 import { useSessionSnapshot } from './sessionSnapshot'
 
@@ -110,4 +111,13 @@ export function useAppView(appId: string): AppView {
 
 export function appFrameKey(app: AppDto): string {
   return JSON.stringify([app.id, app.origin, app.access, app.notifications, app.page, getToken()])
+}
+
+// Whether AppViewBody shows the approval panel: the settings popup then shows
+// that consent once instead of its own settings.
+export function showsApproval(view: AppView, online: boolean): boolean {
+  const { app } = view
+  return !view.reloading && !view.sessionChanged && view.available && online && view.fresh
+    && app !== undefined && app.isInstalled && !isShellOrigin(app.origin, shellOrigins())
+    && (!app.isApproved || view.forcedApproval)
 }

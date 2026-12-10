@@ -5459,14 +5459,20 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       installed by address removes it from the sidebar, Settings > Apps and
       Connected apps; opening its `/apps/<id>` link afterwards shows "This app
       isn't installed."
-- [ ] 📱 The app's settings popup shows the app's logo and name as its title,
-      "Official" (or "From <host>"), the description, its access in words ("Can
-      read your data" or "Can read and change your data"), the Notifications
-      switches when the app asked for them, Open, Check for updates (apps
-      installed by address only; it reports "Checked for updates."), and
-      Uninstall with a confirmation. It holds no frame of the app and no
-      Activity section. An app whose manifest changed shows its approval screen
-      ("This app changed") in the popup; Not now closes the popup.
+- [ ] 📱 The app's settings popup looks like Edit account: an "App settings"
+      title (a full-screen page on a phone), a card with the app's logo, name and
+      "Official" (or "From <host>") in small grey text, the description, its
+      access in words ("Can read your data" or "Can read and change your data"),
+      the Notifications switches (one card per switch) when the app asked for
+      them, Check for updates (apps installed by address only; it reports
+      "Checked for updates."), and Uninstall and Open side by side at the bottom;
+      Uninstall asks first. It holds no frame of the app and no Activity section.
+- [ ] 📱 For an app not allowed yet (or one whose manifest changed: "This app
+      changed") the popup shows the app's card, then the consent once: the
+      description, what it can do, the notifications sentence when it asks for
+      them, an Uninstall row, and Not now and Allow at the bottom. There is no
+      Open and no second logo, name or "Open an app in Econumo" heading. Allow
+      turns the popup into the settings above in place; Not now closes it.
 - [ ] 📱 Offline, an app page shows the offline notice and no app, and the
       settings popup shows the offline notice with its buttons and switches
       disabled; the sidebar still lists the launchers with their logos.

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider, useNavigate, useParams } from 'react-router'
 import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios'
-import { getAppList, installApp, setAppNotifications, uninstallApp, updateApp } from '@/api/apps'
+import { approveApp, getAppList, installApp, setAppNotifications, uninstallApp, updateApp } from '@/api/apps'
 import type { AppDto } from '@/api/dto/apps'
 import { queryKeys, TEN_MINUTES } from '@/app/queryKeys'
 import { Toaster } from '@/components/ui/sonner'
@@ -103,14 +103,20 @@ afterEach(() => {
 test('the popup shows name, Official, description, access, Open and Uninstall; Check for updates only for an app installed by address', async () => {
   renderPage()
   const dialog = await screen.findByRole('dialog')
-  expect(await within(dialog).findByRole('heading', { name: 'Splitter' })).toBeInTheDocument()
+  expect(within(dialog).getByRole('heading', { name: 'App settings' })).toBeInTheDocument()
   expect(await within(dialog).findByText('Can read your data')).toBeInTheDocument()
+  expect(within(dialog).getByText('Splitter')).toBeInTheDocument()
   expect(within(dialog).getByText('Official')).toBeInTheDocument()
   expect(within(dialog).getByText('Split bills.')).toBeInTheDocument()
   expect(within(dialog).getByRole('button', { name: 'Uninstall' })).toBeInTheDocument()
-  expect(within(dialog).getByRole('link', { name: 'Open' })).toHaveAttribute('href', `/apps/${ID}`)
   expect(within(dialog).queryByRole('button', { name: 'Check for updates' })).not.toBeInTheDocument()
   expect(document.querySelector('iframe')).toBeNull()
+})
+
+test('Open goes to the app', async () => {
+  const { router } = renderPage()
+  await userEvent.click(await screen.findByRole('button', { name: 'Open' }))
+  await waitFor(() => expect(router.state.location.pathname).toBe(`/apps/${ID}`))
 })
 
 test('the popup has no Activity entry', async () => {
@@ -194,13 +200,58 @@ test('the header waits for a fresh list before the approval states', async () =>
   expect(await screen.findByRole('button', { name: 'Allow' })).toBeInTheDocument()
 })
 
-test('an unapproved app shows the approval screen in the popup; Not now closes it', async () => {
-  vi.mocked(getAppList).mockResolvedValue([{ ...app, isApproved: false }])
-  const { router } = renderPage()
-  expect(await screen.findByText('Open an app in Econumo')).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Allow' })).toBeInTheDocument()
-  await userEvent.click(screen.getByRole('button', { name: 'Not now' }))
-  await waitFor(() => expect(router.state.location.pathname).toBe('/settings/apps'))
+describe('an app that is not allowed yet', () => {
+  const asking: AppDto = { ...app, notifications: true, isApproved: false }
+
+  beforeEach(() => {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+    vi.mocked(approveApp).mockReset()
+  })
+
+  test('the popup shows the consent once, Uninstall after it, Not now and Allow, and no Open', async () => {
+    vi.mocked(getAppList).mockResolvedValue([asking])
+    renderPage(makeClient(), { onOpen: true })
+    const allow = await screen.findByRole('button', { name: 'Allow' })
+    expect(screen.queryByText('Open an app in Econumo')).not.toBeInTheDocument()
+    expect(screen.getAllByText('Official')).toHaveLength(1)
+    expect(screen.getAllByText('Split bills.')).toHaveLength(1)
+    expect(screen.getAllByText('Splitter')).toHaveLength(1)
+    expect(screen.getByText(/read your accounts, transactions/)).toBeInTheDocument()
+    expect(screen.queryByText('Can read your data')).not.toBeInTheDocument()
+    expect(screen.getByText('It will be able to send you notifications.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Open' })).not.toBeInTheDocument()
+    const uninstall = screen.getByRole('button', { name: 'Uninstall' })
+    const consent = screen.getByText('It will be able to send you notifications.')
+    expect(consent.compareDocumentPosition(uninstall) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Not now' })).toBeInTheDocument()
+    expect(allow).toBeInTheDocument()
+  })
+
+  test('Not now closes the popup', async () => {
+    vi.mocked(getAppList).mockResolvedValue([asking])
+    const { router } = renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: 'Not now' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/apps'))
+  })
+
+  test('Allow approves what was shown and the popup turns into the settings in place', async () => {
+    vi.mocked(getAppList).mockResolvedValue([asking])
+    const approved = { ...asking, isApproved: true }
+    vi.mocked(approveApp).mockImplementation(async () => {
+      vi.mocked(getAppList).mockResolvedValue([approved])
+      return approved
+    })
+    const { router } = renderPage()
+    const allow = await screen.findByRole('button', { name: 'Allow' })
+    await waitFor(() => expect(allow).toBeEnabled())
+    await userEvent.click(allow)
+    expect(approveApp).toHaveBeenCalledWith({ id: ID, origin: 'https://app.test', access: 'read', notifications: true, notificationsAcknowledged: true })
+    expect(await screen.findByRole('button', { name: 'Open' })).toBeInTheDocument()
+    expect(screen.getByText('Can read your data')).toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: 'Send notifications' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Allow' })).not.toBeInTheDocument()
+    expect(router.state.location.pathname).toBe(`/settings/apps/${ID}`)
+  })
 })
 
 test('loading, list error with Try again, missing and uninstalled states', async () => {
@@ -232,7 +283,8 @@ test('a lost approval swaps the controls for the approval screen', async () => {
   const { client } = renderPage()
   expect(await screen.findByRole('button', { name: 'Uninstall' })).toBeInTheDocument()
   await refetchApps(client, [{ ...app, isApproved: false }])
-  expect(await screen.findByText('Open an app in Econumo')).toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: 'Allow' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Open' })).not.toBeInTheDocument()
 })
 
 test('offline shows the offline notice, with the header actions disabled', async () => {
@@ -282,7 +334,7 @@ describe('the notification switches', () => {
   ])('an app that %s shows no notifications card', async (_name, target) => {
     stored = target
     renderPage()
-    expect(await screen.findByText('Can read your data')).toBeInTheDocument()
+    expect(await screen.findByText('Split bills.')).toBeInTheDocument()
     expect(screen.queryByRole('switch')).not.toBeInTheDocument()
     expect(screen.queryByText('Send notifications')).not.toBeInTheDocument()
   })
@@ -463,7 +515,7 @@ describe('the notification switches', () => {
       await userEvent.click(await screen.findByRole('switch', SEND))
       expect(await screen.findByText("Couldn't save. Try again.")).toBeInTheDocument()
       await act(() => router.navigate(`/settings/apps/${OTHER}`))
-      expect(await screen.findByRole('heading', { name: 'Ledger' })).toBeInTheDocument()
+      expect(await screen.findByText('Ledger')).toBeInTheDocument()
       expect(screen.queryByText("Couldn't save. Try again.")).not.toBeInTheDocument()
     })
 
@@ -475,7 +527,7 @@ describe('the notification switches', () => {
       await userEvent.click(send)
       await waitFor(() => expect(screen.getByRole('switch', DOT)).toBeDisabled())
       await act(() => router.navigate(`/settings/apps/${OTHER}`))
-      expect(await screen.findByRole('heading', { name: 'Ledger' })).toBeInTheDocument()
+      expect(await screen.findByText('Ledger')).toBeInTheDocument()
       await waitFor(() => expect(screen.getByRole('switch', SEND)).toBeEnabled())
       expect(screen.getByRole('switch', DOT)).toBeEnabled()
     })

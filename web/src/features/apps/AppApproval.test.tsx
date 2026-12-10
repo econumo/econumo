@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useLayoutEffect } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -65,6 +65,33 @@ test('shows name, Official for a global app, description and the read access wor
   expect(screen.getByText(/read your accounts, transactions/)).toBeInTheDocument()
   expect(screen.queryByText(/Installed by its address/)).not.toBeInTheDocument()
   expect(screen.queryByText(/^From /)).not.toBeInTheDocument()
+})
+
+function renderEmbedded(over: Partial<AppApprovalProps>) {
+  const footer = document.createElement('div')
+  document.body.append(footer)
+  render(<AppApproval {...props({ embedded: true, actionsTarget: footer, ...over })} />)
+  return footer
+}
+
+test('embedded: no heading, logo, name or source, and Not now / Allow in the given footer', () => {
+  const footer = renderEmbedded({ facts: { ...facts, notifications: true } })
+  expect(screen.queryByText('Open an app in Econumo')).not.toBeInTheDocument()
+  expect(screen.queryByText('Notes')).not.toBeInTheDocument()
+  expect(screen.queryByText('Official')).not.toBeInTheDocument()
+  expect(screen.queryByRole('img')).not.toBeInTheDocument()
+  expect(screen.getByText('Keeps notes next to your money.')).toBeInTheDocument()
+  expect(screen.getByText(/read your accounts, transactions/)).toBeInTheDocument()
+  expect(screen.getByTestId('app-approval-notifications')).toBeInTheDocument()
+  expect(within(footer).getAllByRole('button').map((b) => b.textContent)).toEqual(['Not now', 'Allow'])
+  footer.remove()
+})
+
+test('embedded shows the changed notice and the unverified line', () => {
+  const footer = renderEmbedded({ changed: true, facts: { ...facts, isGlobal: false, origin: 'https://notes.example.test' } })
+  expect(screen.getByText(/This app changed since you looked at it/)).toBeInTheDocument()
+  expect(screen.getByText(/Installed by its address/)).toBeInTheDocument()
+  footer.remove()
 })
 
 test('shows "From <host>" and the unverified line for an app installed by address', () => {
