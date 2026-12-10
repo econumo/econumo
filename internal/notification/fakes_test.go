@@ -41,6 +41,8 @@ type fakeUsers struct {
 	latestReminder func(vo.Id) string
 	// candidateLists counts the reminder passes' candidate reads.
 	candidateLists atomic.Int32
+	// onUpdate runs inside UpdateNotifySettings with the caller's context.
+	onUpdate func(ctx context.Context)
 }
 
 func newFakeUsers() *fakeUsers {
@@ -131,6 +133,9 @@ func (f *fakeUsers) NotifySettings(_ context.Context, userID vo.Id) (model.Notif
 }
 
 func (f *fakeUsers) UpdateNotifySettings(ctx context.Context, userID vo.Id, apply func(model.NotifySettings) model.NotifySettings) (model.NotifySettings, model.NotifySettings, error) {
+	if f.onUpdate != nil {
+		f.onUpdate(ctx)
+	}
 	before, _ := f.NotifySettings(ctx, userID)
 	after := apply(before)
 	f.updates++

@@ -11,6 +11,7 @@ import (
 	"github.com/econumo/econumo/internal/notification"
 	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/vo"
+	"github.com/econumo/econumo/internal/test/fixture"
 )
 
 var (
@@ -248,4 +249,221 @@ func tgOf(t *testing.T, s *model.NotificationSettings) model.TelegramChannel {
 func inboxOf(s *model.NotificationSettings) model.InboxChannel {
 	inbox, _ := s.Channels[0].(model.InboxChannel)
 	return inbox
+}
+
+func TestGetSettings_ReminderDefaults(t *testing.T) {
+	svc, _, _ := newSettingsService(false)
+	got, err := svc.GetSettings(context.Background(), settingsUser, settingsSession)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Reminder != (model.NotificationReminder{Enabled: false, Hour: 20, Paused: ""}) {
+		t.Fatalf("reminder = %+v", got.Reminder)
+	}
+}
+
+func TestGetSettings_ReminderPausedReadonly(t *testing.T) {
+	svc, users, _ := newSettingsService(false)
+	users.readonly[settingsUser] = true
+	users.noAccount[settingsUser] = true
+	got, err := svc.GetSettings(context.Background(), settingsUser, settingsSession)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Reminder.Paused != "readonly" {
+		t.Fatalf("paused = %q, want readonly", got.Reminder.Paused)
+	}
+}
+
+func TestGetSettings_ReminderPausedNoAccount(t *testing.T) {
+	svc, users, _ := newSettingsService(false)
+	users.noAccount[settingsUser] = true
+	got, err := svc.GetSettings(context.Background(), settingsUser, settingsSession)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Reminder.Paused != "noAccount" {
+		t.Fatalf("paused = %q, want noAccount", got.Reminder.Paused)
+	}
+}
+
+func TestUpdateSettings_KeepsReminder(t *testing.T) {
+	svc, users, _ := newSettingsService(false)
+	s := model.DefaultNotifySettings()
+	s.Reminder, s.ReminderHour = true, 19
+	users.settings[settingsUser] = s
+	got, err := svc.UpdateSettings(context.Background(), settingsUser, settingsSession,
+		model.UpdateNotificationSettingsRequest{From: 8, To: 22, LowBalance: false, Inbox: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Reminder != (model.NotificationReminder{Enabled: true, Hour: 19}) {
+		t.Fatalf("reminder = %+v", got.Reminder)
+	}
+}
+
+func TestUpdateSettings_RangeNarrowMovesHour(t *testing.T) {
+	svc, users, _ := newSettingsService(false)
+	s := model.DefaultNotifySettings()
+	s.Reminder, s.ReminderHour = true, 21
+	users.settings[settingsUser] = s
+	got, err := svc.UpdateSettings(context.Background(), settingsUser, settingsSession,
+		model.UpdateNotificationSettingsRequest{From: 9, To: 20, LowBalance: true, Inbox: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Reminder.Hour != 19 || users.settings[settingsUser].ReminderHour != 19 {
+		t.Fatalf("hour = %d (stored %d), want 19", got.Reminder.Hour, users.settings[settingsUser].ReminderHour)
+	}
+}
+
+func noDestinations(*dispatchEnv) {}
+
+func (e *dispatchEnv) updateReminder(now time.Time, req model.UpdateReminderRequest) *model.NotificationSettings {
+	e.t.Helper()
+	e.clock.t = now
+	got, err := e.svc.UpdateReminder(e.ctx, e.user, settingsSession, req)
+	if err != nil {
+		e.t.Fatalf("UpdateReminder at %s: %v", now, err)
+	}
+	return got
+}
+
+func TestUpdateReminder_HourOnlyKeepsLowBalanceAndRange(t *testing.T) {
+	e, _ := reminderEnv(t, noDestinations)
+	e.setReminderSettings(func(s *model.NotifySettings) { s.LowBalance, s.Inbox, s.From, s.To = false, false, 8, 21 })
+	hour := 18
+	got := e.updateReminder(e.at(2026, 12, 10, 20, 20), model.UpdateReminderRequest{ReminderHour: &hour})
+	want := model.NotifySettings{LowBalance: false, Inbox: false, From: 8, To: 21, Reminder: true, ReminderHour: 18}
+	if stored := e.users.settings[e.user]; stored != want {
+		t.Fatalf("stored = %+v, want %+v", stored, want)
+	}
+	if got.Reminder != (model.NotificationReminder{Enabled: true, Hour: 18}) || got.LowBalance.Enabled || got.Range != (model.NotificationRange{From: 8, To: 21}) {
+		t.Fatalf("result = %+v", got)
+	}
+}
+
+func TestUpdateReminder_HourClampedToRange(t *testing.T) {
+	e, _ := reminderEnv(t, noDestinations)
+	hour := 22
+	got := e.updateReminder(e.at(2026, 12, 10, 20, 20), model.UpdateReminderRequest{ReminderHour: &hour})
+	if got.Reminder.Hour != 21 {
+		t.Fatalf("hour = %d, want 21 (the range ends at 22)", got.Reminder.Hour)
+	}
+}
+
+func TestUpdateReminder_RefusesHourOutOfRange(t *testing.T) {
+	e, _ := reminderEnv(t, noDestinations)
+	hour := 4
+	before := e.users.updates
+	_, err := e.svc.UpdateReminder(e.ctx, e.user, settingsSession, model.UpdateReminderRequest{ReminderHour: &hour})
+	ve, ok := errs.AsValidation(err)
+	if !ok || len(ve.Fields) != 1 || ve.Fields[0].Key != "reminderHour" {
+		t.Fatalf("err = %v", err)
+	}
+	if e.users.updates != before {
+		t.Fatal("an invalid request was written")
+	}
+}
+
+// The off-write resolves today's row and skips both destinations' deliveries
+// in its own transaction; an on-write from another device committed after it
+// does not bring the row back, and the pass makes no second one that day.
+func TestUpdateReminder_SwitchOffResolvesInSameTx(t *testing.T) {
+	push := &pushSender{provider: model.ProviderWebPush}
+	e, n := reminderEnv(t, func(e *dispatchEnv) { withTelegram(e); withPush(push)(e) })
+	if ds := e.deliveries(n.ID); len(ds) != 2 {
+		t.Fatalf("deliveries = %d, want 2", len(ds))
+	}
+	inTx := false
+	e.users.onUpdate = func(ctx context.Context) { inTx = e.db.TX.InTx(ctx) }
+	txs := e.txs
+	off, on := false, true
+	got := e.updateReminder(e.at(2026, 12, 10, 20, 20), model.UpdateReminderRequest{Reminder: &off})
+	if !inTx || e.txs-txs != 1 {
+		t.Fatalf("settings write in a transaction = %v, write transactions = %d, want one shared", inTx, e.txs-txs)
+	}
+	if got.Reminder.Enabled {
+		t.Fatalf("reminder = %+v, want off", got.Reminder)
+	}
+	if s := e.get(n.ID).State; s != model.NotificationResolved {
+		t.Fatalf("state = %s, want resolved", s)
+	}
+	for _, d := range e.deliveries(n.ID) {
+		if d.Status != model.DeliverySkipped {
+			t.Fatalf("delivery = %+v, want skipped", d)
+		}
+	}
+
+	e.updateReminder(e.at(2026, 12, 10, 20, 21), model.UpdateReminderRequest{Reminder: &on})
+	if s := e.get(n.ID).State; s != model.NotificationResolved {
+		t.Fatalf("after the on-write: state = %s, want resolved", s)
+	}
+	e.remind(e.at(2026, 12, 10, 20, 25))
+	if open := e.openReminders(); len(open) != 0 {
+		t.Fatalf("open reminders = %+v, want none", open)
+	}
+	if r := e.listReminder(e.at(2026, 12, 10, 20, 26)); r != nil {
+		t.Fatalf("list reminder = %+v, want none", r)
+	}
+}
+
+// Moving the hour past now ends today's reminder too; a write that leaves it
+// due changes nothing.
+func TestUpdateReminder_KeepsDueRow(t *testing.T) {
+	e, n := reminderEnv(t, withTelegram)
+	hour := 19
+	e.updateReminder(e.at(2026, 12, 10, 20, 20), model.UpdateReminderRequest{ReminderHour: &hour})
+	if s := e.get(n.ID).State; s != model.NotificationActive {
+		t.Fatalf("state = %s, want active", s)
+	}
+	if d := e.deliveryVia(n.ID, model.ProviderTelegram); d.Status != model.DeliveryPending {
+		t.Fatalf("delivery = %+v, want pending", d)
+	}
+	hour = 21
+	e.updateReminder(e.at(2026, 12, 10, 20, 21), model.UpdateReminderRequest{ReminderHour: &hour})
+	if s := e.get(n.ID).State; s != model.NotificationResolved {
+		t.Fatalf("hour moved past now: state = %s, want resolved", s)
+	}
+}
+
+// Dismiss for today: the caller's own reminder is dismissed, nothing more is
+// sent for it, the list drops it and the pass makes no second one that day.
+func TestDismiss_Reminder(t *testing.T) {
+	e, n := reminderEnv(t, withTelegram)
+	e.clock.t = e.at(2026, 12, 10, 20, 11)
+	if _, err := e.svc.Dismiss(e.ctx, e.user, model.DismissNotificationRequest{Id: n.ID.String()}); err != nil {
+		t.Fatal(err)
+	}
+	got := e.get(n.ID)
+	if got.State != model.NotificationDismissed || got.Kind != model.NotificationKindDailyReminder || got.DueAtKey != n.DueAtKey ||
+		got.ExpiresAt == nil || !got.ExpiresAt.Equal(*n.ExpiresAt) {
+		t.Fatalf("row = %+v", got)
+	}
+	e.dispatchTo(model.ProviderTelegram, e.at(2026, 12, 10, 20, 12))
+	if a := e.client.attempts(); a != 0 {
+		t.Fatalf("telegram attempts = %d, want 0", a)
+	}
+	if d := e.deliveryVia(n.ID, model.ProviderTelegram); d.Status != model.DeliverySkipped {
+		t.Fatalf("delivery = %+v, want skipped", d)
+	}
+	if r := e.listReminder(e.at(2026, 12, 10, 20, 13)); r != nil {
+		t.Fatalf("list reminder = %+v, want none", r)
+	}
+	e.remind(e.at(2026, 12, 10, 20, 15))
+	if open := e.openReminders(); len(open) != 0 {
+		t.Fatalf("open reminders = %+v, want none", open)
+	}
+}
+
+func TestDismiss_ForeignReminderNotFound(t *testing.T) {
+	e, n := reminderEnv(t, noDestinations)
+	other := vo.MustParseId(e.f.User(fixture.User{Email: "other@example.test"}))
+	_, err := e.svc.Dismiss(e.ctx, other, model.DismissNotificationRequest{Id: n.ID.String()})
+	if ve, ok := errs.AsValidation(err); !ok || ve.MsgCode != errs.CodeNotificationNotFound {
+		t.Fatalf("err = %v, want not found", err)
+	}
+	if s := e.get(n.ID).State; s != model.NotificationActive {
+		t.Fatalf("state = %s, want active", s)
+	}
 }

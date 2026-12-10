@@ -39,6 +39,10 @@ func (f *fakeUsers) UpdateNotifySettings(_ context.Context, _ vo.Id, apply func(
 	return before, f.s, nil
 }
 
+func (f *fakeUsers) WriteAccess(context.Context, vo.Id, time.Time) (bool, error) { return true, nil }
+
+func (f *fakeUsers) HasWritableAccount(context.Context, vo.Id) (bool, error) { return true, nil }
+
 type fakeDestinations struct {
 	appnotification.DestinationRepository
 }

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/url"
 	"testing"
+	"time"
 )
 
 // Call is one request in a scenario plus a label for diff messages.
@@ -79,6 +80,9 @@ type Call struct {
 	// Setup, when set, runs against the harness right before the request: for
 	// state no API call can create (a Telegram pairing the bot would make).
 	Setup func(t *testing.T, h *Harness)
+	// Check, when set, asserts on the raw response before normalisation, for
+	// a property the redacted golden cannot show.
+	Check func(t *testing.T, body []byte)
 }
 
 // expectationFailures lists every unmet Expect* field against a raw response.
@@ -125,6 +129,9 @@ type Scenario struct {
 	PendingShares bool
 	// NoPullProviders runs with SimpleFIN and every bridge off (WithoutPullProviders).
 	NoPullProviders bool
+	// Clock, when non-zero, is the instant the server runs at instead of
+	// ClockTime (WithClock).
+	Clock time.Time
 }
 
 // HarnessOptions are the NewHarness options this scenario needs.
@@ -141,6 +148,9 @@ func (s Scenario) HarnessOptions() []HarnessOption {
 	}
 	if s.NoPullProviders {
 		opts = append(opts, WithoutPullProviders())
+	}
+	if !s.Clock.IsZero() {
+		opts = append(opts, WithClock(s.Clock))
 	}
 	return opts
 }

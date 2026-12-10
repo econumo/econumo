@@ -10272,7 +10272,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Hides one of the caller's warnings for good; it is never shown or sent again. Dismissing an already dismissed warning succeeds.",
+                "description": "Hides one of the caller's warnings or today's daily reminder for good; it is never shown or sent again. Dismissing an already dismissed one succeeds.",
                 "consumes": [
                     "application/json"
                 ],
@@ -10329,7 +10329,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Returns the caller's active low balance warnings (none while their Inbox switch is off), ordered by payment date, then account name, then id. Amounts are decimal strings in the warned account's currency. nameKind is payment or transfer; name is the payee, else category, else description of a payment (empty when it has none), the recipient account of a transfer, or null for a transfer to an account the caller cannot see. A warning whose payment no longer takes money from an account the caller can write to (owner, or an accepted admin/user share) is left out.",
+                "description": "Returns the caller's active low balance warnings (none while their Inbox switch is off), ordered by payment date, then account name, then id. Amounts are decimal strings in the warned account's currency. nameKind is payment or transfer; name is the payee, else category, else description of a payment (empty when it has none), the recipient account of a transfer, or null for a transfer to an account the caller cannot see. A warning whose payment no longer takes money from an account the caller can write to (owner, or an accepted admin/user share) is left out. reminder is today's daily reminder, {id, date (the caller's local day), expiresAt (UTC datetime, the earliest of the stored end, today's range end and local midnight)}, or null when there is none still due, the Inbox switch is off or it has ended; it is never one of the items.",
                 "produces": [
                     "application/json"
                 ],
@@ -10378,7 +10378,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Returns the caller's notification settings (range: the whole hours [from, to) in the caller's timezone in which notifications are shown and sent; lowBalance: the low balance warning switch) and channels, a list whose entries all carry provider and kind (\"toggle\", \"link\" or \"device\") plus the provider's own fields. The Inbox comes first: {provider: \"inbox\", kind: \"toggle\", toggleable, enabled}, enabled being whether warnings are listed in the Inbox. Then web push, then the link channels; each external channel is listed when the installation offers it or the caller still has a stored destination of it (listed so it can be removed), others are omitted; web push is never listed by the desktop app. webpush: {provider, kind: \"device\", available, publicKey, devices: [{id, label, connectedAt, state, thisSession}]}; available is whether the server offers push, publicKey its VAPID public key (base64url, empty unless available), state one of active, signedOut (its session ended), expired (the push service dropped it) or repair (subscribe again), thisSession whether the device is bound to the session making this request. telegram: {provider, kind: \"link\", available, checking, connected, reconnectNeeded, displayName, connectedAt, pending: {id, displayName, expiresAt} or null}; available is whether connecting works right now (the bot is known and no other consumer holds its updates), checking is true while that is not settled yet.",
+                "description": "Returns the caller's notification settings (range: the whole hours [from, to) in the caller's timezone in which notifications are shown and sent; lowBalance: the low balance warning switch; reminder: {enabled, hour, paused}, the daily reminder sent at or after hour (within the range) on a day the caller added no transaction, paused being \"\" or why it cannot fire now: \"readonly\" without full access, \"noAccount\" without an account the caller can write to) and channels, a list whose entries all carry provider and kind (\"toggle\", \"link\" or \"device\") plus the provider's own fields. The Inbox comes first: {provider: \"inbox\", kind: \"toggle\", toggleable, enabled}, enabled being whether warnings are listed in the Inbox. Then web push, then the link channels; each external channel is listed when the installation offers it or the caller still has a stored destination of it (listed so it can be removed), others are omitted; web push is never listed by the desktop app. webpush: {provider, kind: \"device\", available, publicKey, devices: [{id, label, connectedAt, state, thisSession}]}; available is whether the server offers push, publicKey its VAPID public key (base64url, empty unless available), state one of active, signedOut (its session ended), expired (the push service dropped it) or repair (subscribe again), thisSession whether the device is bound to the session making this request. telegram: {provider, kind: \"link\", available, checking, connected, reconnectNeeded, displayName, connectedAt, pending: {id, displayName, expiresAt} or null}; available is whether connecting works right now (the bot is known and no other consumer holds its updates), checking is true while that is not settled yet.",
                 "produces": [
                     "application/json"
                 ],
@@ -10621,6 +10621,81 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/notification/update-reminder": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Sets the daily reminder switch (reminder) and the hour it is sent at or after (reminderHour, 5-22), each only when given; the hour is moved into the notification range [from, to-1]. Today's reminder ends at once when the new setting no longer makes it due. Returns the refreshed settings.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Notification"
+                ],
+                "summary": "Update the daily reminder",
+                "parameters": [
+                    {
+                        "description": "Update reminder request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.UpdateReminderRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.NotificationSettings"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "402": {
+                        "description": "Payment Required",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/notification/update-settings": {
             "post": {
                 "security": [
@@ -10628,7 +10703,7 @@ const docTemplate = `{
                         "Bearer": []
                     }
                 ],
-                "description": "Sets the notification range (whole hours in the caller's timezone: from 5-22, to 6-23, from before to), the low balance warning switch and the Inbox switch (inbox), all together; returns the refreshed settings.",
+                "description": "Sets the notification range (whole hours in the caller's timezone: from 5-22, to 6-23, from before to), the low balance warning switch and the Inbox switch (inbox), all together; returns the refreshed settings. The daily reminder setting is kept; its hour is moved into the new range when it falls outside.",
                 "consumes": [
                     "application/json"
                 ],
@@ -20225,6 +20300,14 @@ const docTemplate = `{
                 "numberFormat": {
                     "description": "NumberFormat is the caller's stored recipe as canonical JSON, null when\nnone is stored.",
                     "type": "string"
+                },
+                "reminder": {
+                    "description": "Reminder is today's open daily reminder, never part of Items.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.NotificationReminderItem"
+                        }
+                    ]
                 }
             }
         },
@@ -21426,6 +21509,34 @@ const docTemplate = `{
                 }
             }
         },
+        "model.NotificationReminder": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean"
+                },
+                "hour": {
+                    "type": "integer"
+                },
+                "paused": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.NotificationReminderItem": {
+            "type": "object",
+            "properties": {
+                "date": {
+                    "type": "string"
+                },
+                "expiresAt": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                }
+            }
+        },
         "model.NotificationSettings": {
             "type": "object",
             "properties": {
@@ -21441,6 +21552,9 @@ const docTemplate = `{
                 },
                 "range": {
                     "$ref": "#/definitions/model.NotificationRange"
+                },
+                "reminder": {
+                    "$ref": "#/definitions/model.NotificationReminder"
                 }
             }
         },
@@ -24278,6 +24392,17 @@ const docTemplate = `{
             "properties": {
                 "item": {
                     "$ref": "#/definitions/model.RecurringTransactionResult"
+                }
+            }
+        },
+        "model.UpdateReminderRequest": {
+            "type": "object",
+            "properties": {
+                "reminder": {
+                    "type": "boolean"
+                },
+                "reminderHour": {
+                    "type": "integer"
                 }
             }
         },

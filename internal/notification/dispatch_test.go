@@ -103,6 +103,8 @@ type dispatchEnv struct {
 	// which is the pre-send re-read.
 	beforeClaim, beforeSend func()
 	snapshotRead, claimed   bool
+	// txs counts the service's top-level write transactions.
+	txs int
 }
 
 // hookedTx runs the env's beforeClaim when a transaction follows a snapshot
@@ -119,6 +121,7 @@ func (t hookedTx) WithReadSnapshot(ctx context.Context, fn func(ctx context.Cont
 }
 
 func (t hookedTx) WithTx(ctx context.Context, fn func(ctx context.Context) error) error {
+	t.e.txs++
 	claim := t.e.snapshotRead
 	t.e.snapshotRead = false
 	if claim && t.e.beforeClaim != nil {

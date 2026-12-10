@@ -96,6 +96,11 @@ type WebPushChannel struct {
 
 // NotificationReminder is the daily reminder's setting. Paused says why it
 // cannot fire now: "", "readonly" or "noAccount".
+const (
+	ReminderPausedReadonly  = "readonly"
+	ReminderPausedNoAccount = "noAccount"
+)
+
 type NotificationReminder struct {
 	Enabled bool   `json:"enabled"`
 	Hour    int    `json:"hour"`

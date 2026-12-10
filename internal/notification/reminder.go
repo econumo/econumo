@@ -181,24 +181,30 @@ func (s *Service) resolveStale(ctx context.Context, userID vo.Id, now time.Time,
 		if err := s.users.LockRow(ctx, userID); err != nil {
 			return err
 		}
-		day, _, due, err := s.judgeReminder(ctx, userID, now)
-		if err != nil {
-			return err
-		}
-		rows, err := s.repo.OpenReminders(ctx, userID)
-		if err != nil {
-			return err
-		}
-		for _, n := range rows {
-			if !reminderStale(n, day, due, now) {
-				continue
-			}
-			if _, err := s.repo.ResolveReminderTx(ctx, n.ID, now); err != nil {
-				return err
-			}
-		}
-		return nil
+		return s.resolveStaleLocked(ctx, userID, now)
 	})
+}
+
+// resolveStaleLocked re-judges and resolves the user's open reminders that are
+// no longer due. The caller holds the user row lock inside its transaction.
+func (s *Service) resolveStaleLocked(ctx context.Context, userID vo.Id, now time.Time) error {
+	day, _, due, err := s.judgeReminder(ctx, userID, now)
+	if err != nil {
+		return err
+	}
+	rows, err := s.repo.OpenReminders(ctx, userID)
+	if err != nil {
+		return err
+	}
+	for _, n := range rows {
+		if !reminderStale(n, day, due, now) {
+			continue
+		}
+		if _, err := s.repo.ResolveReminderTx(ctx, n.ID, now); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // createReminder pre-judges with the candidate row's settings and timezone;
