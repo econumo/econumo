@@ -3391,6 +3391,11 @@
     "push": {
       "title": "Laag saldo"
     },
+    "reminder": {
+      "title": "Iets te noteren vandaag?",
+      "body": "U hebt vandaag nog geen uitgaven toegevoegd. Het kost maar een minuut.",
+      "open": "Transactie toevoegen: {url}"
+    },
     "test": {
       "title": "Testmelding",
       "message": "Dit is een testmelding van Econumo."

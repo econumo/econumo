@@ -248,3 +248,42 @@ func TestMessage_NeededRoundsUp(t *testing.T) {
 		t.Errorf("amount must keep plain rounding: %q", got)
 	}
 }
+
+func TestAddTransactionURL(t *testing.T) {
+	for in, want := range map[string]string{
+		"": "",
+		"https://user:secret@econumo.example/app?x=1#f": "https://econumo.example/?add=transaction&src=telegram",
+		"http://localhost:8181":                         "http://localhost:8181/?add=transaction&src=telegram",
+		"ftp://econumo.example":                         "",
+		"econumo.example":                               "",
+	} {
+		if got := notification.AddTransactionURL(in, "telegram"); got != want {
+			t.Errorf("AddTransactionURL(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestRenderReminder_WithAndWithoutURL(t *testing.T) {
+	plain := "Anything to log today?\nYou haven't added any spending today. It takes a minute."
+	if got := notification.RenderReminder("en", ""); got != plain {
+		t.Fatalf("without url = %q, want %q", got, plain)
+	}
+	url := "https://econumo.example/?add=transaction&src=telegram"
+	if got, want := notification.RenderReminder("en", url), plain+"\n\nAdd transaction: "+url; got != want {
+		t.Fatalf("with url = %q, want %q", got, want)
+	}
+	for _, lang := range []string{"de", "en", "es", "fr", "it", "nl", "pl", "pt", "ru", "uk", "zh"} {
+		text := notification.RenderReminder(lang, url)
+		if strings.Contains(text, "notifications.reminder") || !strings.Contains(text, url) {
+			t.Errorf("%s: %q", lang, text)
+		}
+		for _, channel := range []string{"telegram", "push", "inbox"} {
+			if strings.Contains(strings.ToLower(strings.ReplaceAll(text, url, "")), channel) {
+				t.Errorf("%s names a channel (%s): %q", lang, channel, text)
+			}
+		}
+		if lang != "en" && text == notification.RenderReminder("en", url) {
+			t.Errorf("%s is not translated", lang)
+		}
+	}
+}

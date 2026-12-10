@@ -3391,6 +3391,11 @@
     "push": {
       "title": "Niedriger Kontostand"
     },
+    "reminder": {
+      "title": "Gibt es heute etwas zu erfassen?",
+      "body": "Sie haben heute noch keine Ausgaben erfasst. Es dauert nur eine Minute.",
+      "open": "Transaktion hinzufügen: {url}"
+    },
     "test": {
       "title": "Testbenachrichtigung",
       "message": "Dies ist eine Testbenachrichtigung von Econumo."

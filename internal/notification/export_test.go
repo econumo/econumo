@@ -68,3 +68,7 @@ func EffectiveExpiryForTest(n *model.Notification, now time.Time, loc *time.Loca
 func (w *Worker) ReminderLoopForTest(ctx context.Context, fence func(context.Context) error, lost func()) {
 	w.reminderLoop(ctx, LeaseHold{Fence: fence}, lost)
 }
+
+func (s *Service) SetBeforeClaimForTest(f func()) { s.hooks.beforeClaim = f }
+
+func (s *Service) SetBeforeSendForTest(f func()) { s.hooks.beforeSend = f }

@@ -3391,6 +3391,11 @@
     "push": {
       "title": "Low balance"
     },
+    "reminder": {
+      "title": "Anything to log today?",
+      "body": "You haven't added any spending today. It takes a minute.",
+      "open": "Add transaction: {url}"
+    },
     "test": {
       "title": "Test notification",
       "message": "This is a test notification from Econumo."

@@ -58,11 +58,16 @@ type countingClient struct {
 	mu     sync.Mutex
 	calls  int
 	onSend func()
+	// budget is the time the last send's context had left when it was called.
+	budget time.Duration
 }
 
 func (c *countingClient) SendMessage(ctx context.Context, chatID int64, text string) error {
 	c.mu.Lock()
 	c.calls++
+	if dl, ok := ctx.Deadline(); ok {
+		c.budget = time.Until(dl)
+	}
 	hook := c.onSend
 	c.mu.Unlock()
 	if hook != nil {
@@ -1249,4 +1254,187 @@ func TestDispatch_ParkedUnhandledKindEndsAsKind(t *testing.T) {
 	if sender.sentTo("x") != 1 {
 		t.Fatalf("sent = %d, want 1", sender.sentTo("x"))
 	}
+}
+
+// reminderEnv opts the dispatch env's user in to a 20:00 reminder and runs the
+// pass at 20:10 local, which creates today's row closing at 22:00.
+func reminderEnv(t *testing.T, connect func(e *dispatchEnv)) (*dispatchEnv, *model.Notification) {
+	t.Helper()
+	e := newDispatchEnv(t)
+	optInReminder(e.harness)
+	connect(e)
+	now := e.at(2026, 12, 10, 20, 10)
+	e.clock.t = now
+	e.remind(now)
+	open := e.openReminders()
+	if len(open) != 1 {
+		t.Fatalf("open reminders = %d, want 1", len(open))
+	}
+	return e, open[0]
+}
+
+func withTelegram(e *dispatchEnv) { e.link() }
+
+func withPush(sender *pushSender) func(e *dispatchEnv) {
+	return func(e *dispatchEnv) {
+		e.svc.AddSenderForTest(sender)
+		e.connectDevice(model.ProviderWebPush, "https://push.example/phone")
+	}
+}
+
+// dispatchTo polls one provider at now, the clock reading now.
+func (e *dispatchEnv) dispatchTo(provider string, now time.Time) {
+	e.t.Helper()
+	e.clock.t = now
+	if err := e.svc.DispatchOnce(e.ctx, provider, now, e.lease()); err != nil {
+		e.t.Fatalf("DispatchOnce(%s) at %s: %v", provider, now, err)
+	}
+}
+
+func (e *dispatchEnv) deliveryVia(id vo.Id, provider string) model.Delivery {
+	e.t.Helper()
+	for _, d := range e.deliveries(id) {
+		if d.Provider == provider {
+			return d
+		}
+	}
+	e.t.Fatalf("no %s delivery for %s", provider, id)
+	return model.Delivery{}
+}
+
+func (e *dispatchEnv) setReminderSettings(change func(*model.NotifySettings)) {
+	s := e.users.settings[e.user]
+	change(&s)
+	e.users.settings[e.user] = s
+}
+
+// requireSkipped checks the delivery was skipped for reason and the row left
+// to the pass: dispatch only judges.
+func (e *dispatchEnv) requireSkipped(n *model.Notification, provider, reason string) {
+	e.t.Helper()
+	if d := e.deliveryVia(n.ID, provider); d.Status != model.DeliverySkipped || d.ErrorKind != reason {
+		e.t.Fatalf("delivery = %+v, want skipped %q", d, reason)
+	}
+	if got := e.get(n.ID); got.State != model.NotificationActive {
+		e.t.Fatalf("dispatch changed the row: state = %s", got.State)
+	}
+}
+
+func TestDispatch_ReminderSendsTelegramWithLink(t *testing.T) {
+	e, n := reminderEnv(t, withTelegram)
+	e.dispatchTo(model.ProviderTelegram, e.at(2026, 12, 10, 20, 11))
+	want := "Anything to log today?\nYou haven't added any spending today. It takes a minute.\n\n" +
+		"Add transaction: https://econumo.example/?add=transaction&src=telegram"
+	if got := lastText(t, e.client.Fake); got != want {
+		t.Fatalf("text = %q, want %q", got, want)
+	}
+	if d := e.deliveryVia(n.ID, model.ProviderTelegram); d.Status != model.DeliverySent {
+		t.Fatalf("delivery = %+v, want sent", d)
+	}
+	if got := e.get(n.ID); got.State != model.NotificationActive {
+		t.Fatalf("state = %s, want active", got.State)
+	}
+}
+
+// A transaction committed after the snapshot read and before the claim: the
+// claim's own judgement sees it, and only this delivery is skipped.
+func TestDispatch_ReminderLoggedBeforeClaim(t *testing.T) {
+	push := &pushSender{provider: model.ProviderWebPush}
+	e, n := reminderEnv(t, func(e *dispatchEnv) { withTelegram(e); withPush(push)(e) })
+	e.svc.SetBeforeClaimForTest(func() { e.logged(e.at(2026, 12, 10, 20, 11)) })
+	e.dispatchTo(model.ProviderTelegram, e.at(2026, 12, 10, 20, 12))
+	if got := e.client.attempts(); got != 0 {
+		t.Fatalf("telegram attempts = %d, want 0", got)
+	}
+	e.requireSkipped(n, model.ProviderTelegram, "resolved")
+	if d := e.deliveryVia(n.ID, model.ProviderWebPush); d.Status != model.DeliveryPending {
+		t.Fatalf("sibling delivery = %+v, want pending", d)
+	}
+}
+
+func TestDispatch_ReminderSwitchedOffBeforeClaim(t *testing.T) {
+	e, n := reminderEnv(t, withTelegram)
+	e.svc.SetBeforeClaimForTest(func() { e.setReminderSettings(func(s *model.NotifySettings) { s.Reminder = false }) })
+	e.dispatchTo(model.ProviderTelegram, e.at(2026, 12, 10, 20, 12))
+	if got := e.client.attempts(); got != 0 {
+		t.Fatalf("telegram attempts = %d, want 0", got)
+	}
+	e.requireSkipped(n, model.ProviderTelegram, "resolved")
+}
+
+// The window now closes at 21:00, before the stored 22:00: the push expires
+// at the new close.
+func TestDispatch_ReminderShortenedWindow(t *testing.T) {
+	push := &pushSender{provider: model.ProviderWebPush}
+	e, n := reminderEnv(t, withPush(push))
+	e.setReminderSettings(func(s *model.NotifySettings) { s.To = 21 })
+	e.dispatchTo(model.ProviderWebPush, e.at(2026, 12, 10, 20, 15))
+	if len(push.msgs) != 1 {
+		t.Fatalf("push sends = %d, want 1", len(push.msgs))
+	}
+	m, closes := push.msgs[0], e.at(2026, 12, 10, 21, 0)
+	if !m.Deadline.Equal(closes) || m.Push == nil || m.Push.Expires != closes.Unix() {
+		t.Fatalf("message = %+v, want deadline and expiry %s", m, closes)
+	}
+	if m.Push.URL != "/?add=transaction&src=push" || m.Push.Tag != n.ID.String() || m.Push.Title != "Anything to log today?" {
+		t.Fatalf("push = %+v", *m.Push)
+	}
+}
+
+func TestDispatch_ReminderSendContextEndsAtExpiry(t *testing.T) {
+	e, _ := reminderEnv(t, withTelegram)
+	e.dispatchTo(model.ProviderTelegram, e.at(2026, 12, 10, 21, 59).Add(50*time.Second))
+	if got := e.client.attempts(); got != 1 {
+		t.Fatalf("telegram attempts = %d, want 1", got)
+	}
+	if e.client.budget <= 0 || e.client.budget > 10*time.Second {
+		t.Fatalf("send context budget = %s, want at most the 10s left", e.client.budget)
+	}
+}
+
+func TestDispatch_ClockPassesExpiryAfterClaim(t *testing.T) {
+	e, n := reminderEnv(t, withTelegram)
+	e.svc.SetBeforeSendForTest(func() { e.clock.t = e.at(2026, 12, 10, 22, 0) })
+	e.dispatchTo(model.ProviderTelegram, e.at(2026, 12, 10, 21, 59))
+	if got := e.client.attempts(); got != 0 {
+		t.Fatalf("telegram attempts = %d, want 0", got)
+	}
+	e.requireSkipped(n, model.ProviderTelegram, "expired")
+}
+
+func TestDispatch_OptOutOrShorterCloseAfterClaim(t *testing.T) {
+	for name, tc := range map[string]struct {
+		change func(*model.NotifySettings)
+		reason string
+	}{
+		"opt-out":        {func(s *model.NotifySettings) { s.Reminder = false }, "resolved"},
+		"close 22 to 21": {func(s *model.NotifySettings) { s.To = 21 }, "expired"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, n := reminderEnv(t, withTelegram)
+			e.svc.SetBeforeSendForTest(func() { e.setReminderSettings(tc.change) })
+			e.dispatchTo(model.ProviderTelegram, e.at(2026, 12, 10, 21, 30))
+			if got := e.client.attempts(); got != 0 {
+				t.Fatalf("telegram attempts = %d, want 0", got)
+			}
+			e.requireSkipped(n, model.ProviderTelegram, tc.reason)
+		})
+	}
+}
+
+func TestDispatch_ReminderTelegramRetryAfterPastExpiry(t *testing.T) {
+	t.Run("past the expiry", func(t *testing.T) {
+		e, n := reminderEnv(t, withTelegram)
+		e.client.QueueSendError(&telegram.RetryAfterError{After: 2 * time.Hour})
+		e.dispatchTo(model.ProviderTelegram, e.at(2026, 12, 10, 20, 15))
+		e.requireSkipped(n, model.ProviderTelegram, "expired")
+	})
+	t.Run("inside the window", func(t *testing.T) {
+		e, n := reminderEnv(t, withTelegram)
+		e.client.QueueSendError(&telegram.RetryAfterError{After: 10 * time.Minute})
+		e.dispatchTo(model.ProviderTelegram, e.at(2026, 12, 10, 20, 15))
+		if d := e.deliveryVia(n.ID, model.ProviderTelegram); d.Status != model.DeliveryPending || !d.NextAttemptAt.Equal(e.at(2026, 12, 10, 20, 25)) {
+			t.Fatalf("delivery = %+v, want pending until 20:25", d)
+		}
+	})
 }

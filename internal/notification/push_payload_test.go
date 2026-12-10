@@ -109,3 +109,20 @@ func TestPushTTL(t *testing.T) {
 		}
 	}
 }
+
+func TestRenderReminderPush(t *testing.T) {
+	id := vo.NewId()
+	expires := time.Date(2026, 12, 10, 21, 0, 0, 0, time.UTC)
+	c := RenderReminderPush("en", id, expires)
+	want := PushContent{
+		Tag: id.String(), Title: "Anything to log today?",
+		Body: "You haven't added any spending today. It takes a minute.",
+		URL:  "/?add=transaction&src=push", Expires: expires.Unix(),
+	}
+	if c != want {
+		t.Fatalf("content = %+v, want %+v", c, want)
+	}
+	if ru := RenderReminderPush("ru", id, expires); ru.Title == c.Title || ru.Body == c.Body || ru.URL != c.URL {
+		t.Fatalf("ru content = %+v", ru)
+	}
+}

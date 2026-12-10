@@ -3391,6 +3391,11 @@
     "push": {
       "title": "余额不足"
     },
+    "reminder": {
+      "title": "今天有要记录的吗？",
+      "body": "您今天还没有添加任何支出。只需一分钟。",
+      "open": "添加交易：{url}"
+    },
     "test": {
       "title": "测试通知",
       "message": "这是一条来自 Econumo 的测试通知。"

@@ -3391,6 +3391,11 @@
     "push": {
       "title": "Saldo basso"
     },
+    "reminder": {
+      "title": "Qualcosa da registrare oggi?",
+      "body": "Oggi non hai aggiunto nessuna spesa. Ci vuole solo un minuto.",
+      "open": "Aggiungi transazione: {url}"
+    },
     "test": {
       "title": "Notifica di prova",
       "message": "Questa è una notifica di prova da Econumo."

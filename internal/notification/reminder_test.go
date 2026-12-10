@@ -80,6 +80,13 @@ func TestEffectiveExpiry_ShortenedAndExtended(t *testing.T) {
 func reminderHarness(t *testing.T) *harness {
 	t.Helper()
 	h := newHarness(t, "Europe/Berlin")
+	optInReminder(h)
+	return h
+}
+
+// optInReminder turns on a 20:00 reminder for the harness user.
+func optInReminder(h *harness) {
+	t := h.t
 	s := model.DefaultNotifySettings()
 	s.Reminder, s.ReminderHour = true, 20
 	h.users.settings[h.user] = s
@@ -91,7 +98,6 @@ func reminderHarness(t *testing.T) *harness {
 		}
 		return d.String
 	}
-	return h
 }
 
 // remind runs one pass and answers how many write transactions it fenced.
