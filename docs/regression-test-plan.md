@@ -2380,13 +2380,12 @@ Run the section once with SimpleFIN on; run the items marked **(SimpleFIN off)**
       nothing; with `--force` it ends `Deleted N connection(s).`, the connections are gone
       as after Disconnect, and the imported transactions stay.
 
-Pending bank rows: except the SimpleFIN item, these need holds from a bridge that answers
-`pending=1`. The example bridge does so (today's row is a hold until noon UTC, then booked)
-only after its separate companion change in `econumo/bridge-example`; the items marked
-**(needs bridge-example with pending rows)** depend on that transition. Map Example's
+Pending bank rows: except the SimpleFIN item, every item here needs a bridge that returns
+pending rows for `pending=1`, such as the example bridge with its companion change in
+`econumo/bridge-example` (today's row is a hold until noon UTC, then booked). Map Example's
 "Checking" onto a USD account first.
 
-- [ ] Pending at bank 📱 **(needs bridge-example with pending rows)**: before noon UTC, Sync now
+- [ ] Pending at bank 📱: before noon UTC, Sync now
       on Example's page toasts "N imported, M matched, K pending at bank". The mapped account's
       page shows "Pending at bank · K · not counted yet" above the transaction list, with
       clock-marked muted rows (payee, date or "Seen at last sync", signed amount) and "Bank
@@ -2405,9 +2404,14 @@ only after its separate companion change in `econumo/bridge-example`; the items 
       imported, K pending at bank, 1 failed".
 - [ ] Pending offline 📱: with the account page open, go offline: the card and the hint stay.
       A cold start offline (reload while offline) shows no card and no hint.
-- [ ] Hold settles 📱 **(needs bridge-example with pending rows)**: after noon UTC the next sync
-      removes the hold from the card and imports the booked row once (a further sync imports
-      0); with no holds left the card, the hint and the clock mark are gone.
+- [ ] Hold settles 📱: after noon UTC the next sync removes the hold from the card and
+      imports the booked row once (a further sync imports 0); with no holds left the card,
+      the hint and the clock mark are gone. A hold dated days before the sync's start date
+      goes the same way once the bridge stops returning it: a clean sync covering today keeps
+      only the holds the bank still reports, whatever their dates.
+- [ ] Holds with a warning: when the bridge's answer carries an `errors` entry, the sync only
+      adds or updates holds; one the bridge stopped returning stays on the card until a clean
+      sync (or until it has gone unreported for 14 days, which the unit tests cover).
 - [ ] Mapping changes 📱: Ignore or Remap Example's "Checking" and its holds disappear from the
       old account at once (no sync needed); Disconnect Example and they are gone; after a
       reconnect they stay gone until the next sync.
@@ -2416,6 +2420,17 @@ only after its separate companion change in `econumo/bridge-example`; the items 
 - [ ] Shared and never counted 📱: a member with read-only access to the shared account sees the
       same card and clock mark. A hold never appears in a budget, a report or a low-balance
       warning.
+- [ ] Show pending transactions 📱: Example's page has a "Show pending transactions" switch,
+      on by default, with "Purchases your bank has not booked yet. They are shown on the
+      account and not counted." under it; SimpleFIN's and Apple Wallet's pages have none.
+      Offline the switch is disabled.
+- [ ] Switch off 📱: turning it off removes the card, the hint under the balance and the clock
+      marks of Example's accounts at once, for the owner and for every member of a shared
+      account (another member's own bridge on the same account still shows its holds). A
+      sync while off still runs but its toast never mentions "pending at bank". A read-only
+      user's attempt fails with the read-only message and the switch returns to its state.
+- [ ] Switch on again 📱: turning it back on shows the holds at once, with no sync (the
+      sync kept them while hidden: a hold the bank added meanwhile is there too).
 
 ## 6. Recurring transactions
 

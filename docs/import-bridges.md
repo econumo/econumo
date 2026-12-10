@@ -237,11 +237,15 @@ The answer is JSON. Econumo reads these fields and ignores everything else:
   same `transactions` list with `"pending": true`: `id` required, `amount` a signed decimal
   string, optionally `transacted_at` or `posted` in Unix seconds, `payee` and
   `description`. A pending row's id may differ from the settled row's, but never return
-  the same id as both pending and booked in one answer. Econumo shows them read-only on
-  the mapped account, replaces them on every sync whose answer has no `errors` and whose
-  range reaches now, keeps at most 200 per mapped bank account (per mapping: each Econumo
-  mapping of an external account has its own 200), and never counts them in balances. A
-  bridge without support ignores `pending=1` and returns booked rows only. Plain
+  the same id as both pending and booked in one answer. Return the holds the bank shows now:
+  after a sync whose answer has no `errors` and whose range reaches now, every hold the
+  bridge no longer returns disappears, whatever its date. With an `errors` entry in the
+  answer holds are only added or updated, and one not returned for 14 days is dropped.
+  Econumo shows them read-only on the mapped account, keeps at most 200 per mapped bank
+  account (per mapping: each Econumo mapping of an external account has its own 200), and
+  never counts them in balances. Each connection's page has a "Show pending transactions"
+  switch, on by default; off only hides that connection's holds (syncs keep them up to
+  date). A bridge without support ignores `pending=1` and returns booked rows only. Plain
   SimpleFIN is never asked.
 - Strings in `errors` are listed with the sync's run in Import history.
 - A booked transaction Econumo cannot read is recorded as a failed row in the run; an
