@@ -1,0 +1,214 @@
+# Onboarding: install the app, turn on notifications, and an evening reminder
+
+Status: design, 2026-12-09. Owner decisions are marked **(Dmitry)**; calls made while writing are
+marked **(call)** and may be overruled.
+
+## Why
+
+Analytics (Twillingate project 9, new users first seen 2026-09-20..11-30, analytics opt-outs and
+dev/test/beta builds left out, N=212; "stayed" = active 7+ days after the first day):
+
+- Entering transactions on **2+ different days in week 1**: 82% stayed, against 17% for one day
+  and 10% for none. 5+ transactions in the first 3 days: 71% against 12% with none.
+- A transaction entered **on a phone** in week 1: 63% stayed; desktop only: 16%.
+- Importing a file: 22% stayed, the same as not importing.
+- The onboarding Import step (since 2026-11-10): cloud 19 reached it, 0 imported; self-hosted
+  72 reached it, 12 imported. The median time before skipping it was about 10 seconds. Several
+  users who skipped it imported from Settings → Data a few hours later.
+
+So onboarding should get people onto their phone and back the next day, not ask for a file
+first. The evening reminder is the "come back and log" nudge, and it gives a concrete reason to
+install the app and allow notifications.
+
+## Goals
+
+1. An **evening reminder** notification: "you haven't logged anything today", sent through every
+   channel the user has connected, only on days with nothing logged.
+2. Onboarding drops the **Import** and **Add to home screen** steps; a small "Import a file" link
+   sits on the Categories and Accounts steps.
+3. A phone-only onboarding step, **Install the app**, then **Turn on notifications** inside the
+   installed app, which also switches the evening reminder on.
+
+## Non-goals
+
+- Telegram or any other channel in onboarding **(Dmitry)**. Self-hosters set Telegram up
+  themselves and switch the reminder on in Settings.
+- Desktop installs **(Dmitry)**: desktop never sees the new step.
+- Changing Plan or Connect **(Dmitry)**.
+- Other notification kinds (payment due, weekly summary). The step copy may say "and more later"
+  only in general terms.
+- Analytics of installed-app usage (an "opened as installed app" tag): offered, not decided;
+  out of this design unless Dmitry asks.
+
+## Anti-goals
+
+- Nobody gets the reminder without asking for it **(Dmitry: the most deliberate option)**.
+- No reminder on a day the user already logged something, and none outside their notification
+  hours.
+- Onboarding must not promise notifications the installation cannot send.
+
+## Approaches
+
+**Reminder.**
+1. *A second notification kind in the existing notification system* (chosen, **Dmitry**). It
+   reuses the per-user timezone and hours, the reconcile loop, deliveries to every connected
+   destination with retries and at-most-once per destination, the Inbox list and the lease that
+   keeps one worker per database. Costs a schema change because today's `notifications` rows are
+   shaped around an account and a payment.
+2. *A separate small timer that sends straight to the senders.* Less code, but it re-implements
+   delivery and its guarantees, has no Inbox entry and no record of what was sent, so a restart
+   near the reminder hour can double-send or skip. Rejected.
+3. *A reminder scheduled on the device.* Web apps cannot schedule local notifications. Dropped.
+
+**Onboarding step.** One sensible way: replace the `home_screen` step with a `notifications`
+step holding two screens (install, then notifications), so progress, skip and done work as
+for every other step.
+
+## Part 1: the evening reminder (first PR)
+
+### Behaviour
+
+- New notification kind `daily_reminder` next to `low_balance`.
+- New user options:
+  - `notify_reminder`: on/off. Absent = **off** for every user, existing and new **(Dmitry)**.
+    Switched on by the onboarding notifications step (Part 2) or by the new switch in Settings.
+  - `notify_reminder_hour`: whole hour in the user's timezone, default **20** **(call)**.
+- When the reconcile pass sees, for a user with the reminder on, that the user-local time is at
+  or after the reminder hour, inside the user's notification hours (`notify_from`/`notify_to`),
+  and **nothing was logged today**, it creates at most **one** reminder for that user-local date.
+  It goes active at once (no 4-minute candidate wait: nothing is half-entered here) **(call)**.
+- "Nothing logged today" **(call)**: no transaction row created during the user's local today
+  (by `created_at`, read in the user's timezone) that the user authored, or that landed on an
+  account the user owns (so an Apple Wallet tap or bridge import counts as logged). The builder
+  picks the cheapest correct query; a recurring post by the user counts too.
+- The reminder **resolves** when something is logged later that day (next reconcile pass, or
+  sooner if the transaction write path can poke it cheaply; not required), and at the end of the
+  user-local day. Pending deliveries of a resolved reminder are not sent, as for low balance.
+- The hour picker in Settings offers only hours inside the user's notification hours **(call)**;
+  if the user later narrows the hours so the reminder hour falls outside, no reminder is sent and
+  Settings shows the reminder hour as clamped to the nearest allowed hour on the next save.
+- Who gets it **(call)**: active users with the reminder on and **full or trial access**. A
+  `readonly` user (expired trial, writes refused) gets no reminder, since they cannot log; their
+  switch stays visible but the reminder is not created.
+- Timing **(call)**: the reminder rides the existing reconcile pass (`ECONUMO_NOTIFY_CHECK_INTERVAL`,
+  default 1 h), so "20:00" arrives between 20:00 and the next pass. Acceptable; the cloud can lower
+  the interval.
+- Channels: every destination the user has connected (web push devices, Telegram), plus the
+  Inbox when the user's Inbox switch is on **(Dmitry: all channels; user picks which to connect)**.
+- Inbox: a "Today" item, "You haven't logged anything today", with an **Add transaction**
+  action; it disappears when resolved and can be dismissed for the day.
+- Lifetime **(call)**: a reminder's deliveries expire at the user's local midnight on **every**
+  channel (push TTL, and Telegram/any held delivery is skipped after it), never sent the next day.
+  The existing push cut at the `notify_to` hour also applies.
+- Copy is channel-neutral outside each channel's own message (see the notification copy rule):
+  title "Anything to log today?", body "You haven't added any spending today. It takes a
+  minute." **(call, wording open to Dmitry)**. All 11 catalogues get the keys.
+- A push or Telegram tap opens the app on the transaction form (or the home page with the form
+  open) **(call)**.
+
+### Data and code paths
+
+Today a `notifications` row carries `account_id`, `payment_kind`, `payment_id`, `due_at_key`,
+and its unique index `notifications_identity_uniq` is `(user_id, payment_kind, payment_id,
+due_at_key)` without `kind`. **(call)** Keep one table: the reminder's identity is
+`(user_id, kind = daily_reminder, local_date)`, guaranteed unique by the index (add `kind` to it,
+or a partial unique index for reminders; the builder picks, both engines identical). The
+payment-shaped columns become nullable for reminders, or hold non-NULL placeholders; the builder
+picks whichever keeps the existing low-balance code simplest. Check the user-wipe and
+revisionguard tests.
+
+This is more than a schema change: the dispatch path is account-shaped today
+(`readDispatchSnapshot` re-projects the account, `prepare` calls `eligibleAccount` which needs
+low balance on and treats a missing account as covered, `prepare` skips a nil `PaymentDate` as
+past, `messageFacts` dereferences `Amount`/`Needed`, `RenderPush` links `/account/<id>`), and
+`readInputs` returns nothing when low balance is off. Reconcile, dispatch, rendering and the
+`get-notification-list` rows each need a per-kind branch. Keep low-balance behaviour
+byte-identical (goldens must not change for it).
+
+`UsersToReconcile` today lists users who can write to a live account and keep warnings on; it
+must also list users with the reminder on.
+
+### Settings → Notifications
+
+Routes are `GET /api/v1/notification/get-settings` and `POST /api/v1/notification/update-settings`
+(a full replace of `from`, `to`, `lowBalance`, `inbox`); they gain `reminder` and `reminderHour`
+(additive). The onboarding Turn on writes through the same route with the full object
+**(call)**, or the builder may add a narrow route if that is cleaner.
+
+Under the existing "Low balance" toggle, a **Daily reminder** toggle and, while on, an hour
+picker ("Remind me at 20:00"). The send-test buttons stay as they are.
+
+### Analytics
+
+New `METRICS` keys (names the builder's): reminder switched on/off (with `source`:
+`settings` | `onboarding`), reminder hour changed, and a reminder opened from a push or Telegram
+tap if the landing URL can carry a marker. Server-side sends are not analytics events.
+
+## Part 2: onboarding (second PR, after Part 1 is merged)
+
+### Step list
+
+`categories`, `accounts`, `plan`, `notifications` (new, conditional), `connect`.
+
+- `import` leaves the list. The server keeps accepting `import` and `!import` answers so saved
+  progress and `finish-import` keep working; the client no longer offers the step.
+- `home_screen` (a per-device, client-only step) is removed, on every server. Servers without push
+  get no install step in onboarding; the install banner and the after-onboarding popup still
+  nudge phones **(Dmitry: "Add to home screen … we can leave outside"; the new step only where
+  push works)**.
+- **Import a file** link: a small text button in a corner of the Categories and Accounts steps
+  (top right on desktop, under the heading on phones **(call)**). It opens the same import wizard
+  the Import step used. After a successful import the flow behaves as the Import step does today
+  (budget, review of the imported categories and accounts, AI icons/savings), so the step the
+  user is on shows the imported rows. The builder decides how `finish-import` is reached from
+  there; nothing about the import wizard itself changes.
+
+### The `notifications` step
+
+Shown only when **all** hold:
+- the server offers web push (the push channel is available with a public key; today only the
+  cloud configures it **(Dmitry)**);
+- the device is a phone (iPhone or Android; not iPad **(call)**, not desktop, not the desktop app);
+- the user's reminder is off (if push is already on for this device but the reminder is off,
+  screen 2 becomes a one-tap "Turn on the evening reminder") **(call)**.
+
+Screens:
+
+| Where the user is | Screen |
+|---|---|
+| Phone browser, app not installed | **Install the app**: on Android the browser's install dialog; on iPhone the existing install instructions. One line on why: an evening reminder to log the day and warnings before a payment can't go through. After installing: "Open Econumo from your home screen to continue." |
+| Installed app (standalone) | **Turn on notifications**: "Turn on" asks the browser's permission, enrols this device as a push destination and switches `notify_reminder` on. Then the step is done. |
+
+- Notifications are turned on only in the installed app **(Dmitry)**. On iPhone that is a platform
+  limit; on Android a browser tab could enrol, so the step enforces it as a product rule: screen 2
+  never appears in a browser tab. (The existing Settings push row and home-page push card keep
+  their current behaviour.)
+- Progress is on the server, so opening the installed app resumes at screen 2. On iPhone the
+  installed app may need a fresh sign-in; this is checked on a real device during the build
+  and, if so, the screen 1 text says so.
+- Skip works as on any other step and leaves the reminder off. Permission denied = the step stays
+  open with a short explanation and Skip **(call)**.
+- Step state is stored like the others (`notifications` / `!notifications` in the onboarding
+  option). The server's list of valid step keys gains `notifications`.
+
+### Analytics
+
+Reuse `onboarding_step_done` / `onboarding_step_skip` with `step: notifications`; add events for
+screen 1 shown, install accepted (existing `install_app_open`/`install_app_accept` with
+`source: onboarding`), screen 2 shown, permission granted/denied.
+
+## Shared rules this touches
+
+- `docs/regression-test-plan.md`: new items for the reminder (Settings, Inbox, push, Telegram,
+  nothing-logged rule, hours) and the new step list; remove the Import and home screen step items.
+- i18n: every catalogue gets every new key; plurals none.
+- Offline: the Settings switch and hour picker read `useOnline`; the onboarding Turn on button
+  too.
+- Env vars: none new.
+- Goldens: `notification/get-settings`, `notification/update-settings` and `get-notification-list` gain fields; regenerate
+  with `UPDATE_GOLDEN=1`.
+
+## Left to the builder
+
+Query shapes, the migration details, where exactly the reminder check sits in reconcile, the
+Inbox component, push payload fields, the exact METRICS names, and test layout.
