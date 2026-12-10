@@ -1,0 +1,92 @@
+import { useEffect, useState } from 'react'
+import { Clock } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import type { AccountDto } from '@/api/dto/account'
+import type { ImportPendingTransactionDto } from '@/api/dto/imports'
+import { Button } from '@/components/ui/button'
+import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
+import { formatDate, formatShortInstantDay, isToday, parseUtcDateTime } from '@/lib/datetime'
+import { METRICS, trackEvent } from '@/lib/metrics'
+import { codeCurrency } from '@/lib/money'
+import { firstPendingShow, oldestCheckedAt, PENDING_CARD_ROWS, showsSourceNames } from './pendingBank'
+
+export function PendingBankCard({ account, rows }: { account: AccountDto; rows: ImportPendingTransactionDto[] }) {
+  const { t, i18n } = useTranslation()
+  const money = useMoneyFormat()
+  const [expanded, setExpanded] = useState<{ accountId: string; all: boolean }>({ accountId: account.id, all: false })
+  const showAll = expanded.accountId === account.id && expanded.all
+
+  useEffect(() => {
+    if (rows.length === 0 || !firstPendingShow()) return
+    trackEvent(METRICS.ACCOUNT_PENDING_SHOW, { rows: rows.length })
+  }, [rows.length])
+
+  if (rows.length === 0) return null
+
+  const lang = i18n.language
+  const heading = t('accounts.pending.heading', { count: rows.length })
+  const withSource = showsSourceNames(rows)
+  const visible = showAll ? rows : rows.slice(0, PENDING_CARD_ROWS)
+  const checkedAt = oldestCheckedAt(rows)
+  let checkedText: string | null = null
+  if (checkedAt !== '') {
+    const at = parseUtcDateTime(checkedAt)
+    checkedText = isToday(formatDate(at))
+      ? t('accounts.pending.checked_today', { time: new Intl.DateTimeFormat(lang, { hour: '2-digit', minute: '2-digit' }).format(at) })
+      : t('accounts.pending.checked', { date: formatShortInstantDay(checkedAt, lang) })
+  }
+
+  return (
+    <section
+      role="region"
+      aria-label={heading}
+      data-testid="pending-bank-card"
+      className="flex shrink-0 flex-col gap-1 rounded-xl bg-econumo-card px-3 py-2.5"
+    >
+      <p className="flex items-center gap-2 text-sm text-muted-foreground">
+        <Clock className="size-4 shrink-0" aria-hidden />
+        <span>{heading}</span>
+      </p>
+      <div className={`flex flex-col ${showAll ? 'max-h-[40vh] overflow-y-auto' : ''}`}>
+        {visible.map((row) => {
+          const currency = row.currency === account.currency.code ? account.currency : codeCurrency(row.currency)
+          const date = row.date === '' ? t('accounts.pending.no_date') : formatShortInstantDay(row.date, lang)
+          return (
+            <div
+              key={`${row.sourceId}:${row.id}`}
+              data-testid="pending-bank-row"
+              className="flex items-start gap-2 py-1.5 text-sm text-muted-foreground"
+            >
+              <Clock className="mt-0.5 size-4 shrink-0 opacity-60" aria-hidden />
+              <div className="min-w-0 flex-1">
+                <p className="flex min-w-0 gap-1.5">
+                  {row.payee !== '' ? <span className="shrink-0 truncate text-foreground/80">{row.payee}</span> : null}
+                  {row.description !== '' ? <span className="truncate">{row.description}</span> : null}
+                </p>
+                <p className="truncate text-xs text-muted-foreground/80">
+                  {date}
+                  {withSource ? ` · ${row.sourceName}` : null}
+                </p>
+              </div>
+              <span className="shrink-0 tabular-nums">
+                {money.signed(row.amount, (a) => money.exact(a, currency, { extraDigits: true }))}
+              </span>
+            </div>
+          )
+        })}
+      </div>
+      {rows.length > PENDING_CARD_ROWS && !showAll ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="self-start text-muted-foreground"
+          onClick={() => setExpanded({ accountId: account.id, all: true })}
+        >
+          {t('accounts.pending.show_all', { count: rows.length })}
+        </Button>
+      ) : null}
+      {checkedText ? <p className="text-xs text-muted-foreground/70">{checkedText}</p> : null}
+    </section>
+  )
+}

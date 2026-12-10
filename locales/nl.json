@@ -298,6 +298,15 @@
       "overdraft": "Debetlimiet {amount}",
       "limit_short": "limiet {amount}",
       "overdraft_short": "debetlimiet {amount}"
+    },
+    "pending": {
+      "heading": "In afwachting bij de bank · {count} · nog niet meegeteld",
+      "no_date": "Gezien bij de laatste synchronisatie",
+      "checked_today": "Bank vandaag om {time} gecontroleerd",
+      "checked": "Bank gecontroleerd op {date}",
+      "show_all": "Alles tonen ({count})",
+      "balance_sum": "{amount} in afwachting",
+      "balance_count": "In afwachting: {count}"
     }
   },
   "settings": {

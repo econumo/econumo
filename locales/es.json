@@ -298,6 +298,15 @@
       "overdraft": "Descubierto {amount}",
       "limit_short": "límite {amount}",
       "overdraft_short": "descubierto {amount}"
+    },
+    "pending": {
+      "heading": "Pendiente en el banco · {count} · aún no contabilizado",
+      "no_date": "Visto en la última sincronización",
+      "checked_today": "Banco consultado hoy a las {time}",
+      "checked": "Banco consultado el {date}",
+      "show_all": "Mostrar todo ({count})",
+      "balance_sum": "{amount} pendiente",
+      "balance_count": "Pendientes: {count}"
     }
   },
   "settings": {

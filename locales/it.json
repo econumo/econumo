@@ -298,6 +298,15 @@
       "overdraft": "Scoperto {amount}",
       "limit_short": "limite {amount}",
       "overdraft_short": "scoperto {amount}"
+    },
+    "pending": {
+      "heading": "In sospeso in banca · {count} · non ancora conteggiato",
+      "no_date": "Visto all'ultima sincronizzazione",
+      "checked_today": "Banca controllata oggi alle {time}",
+      "checked": "Banca controllata il {date}",
+      "show_all": "Mostra tutti ({count})",
+      "balance_sum": "{amount} in sospeso",
+      "balance_count": "In sospeso: {count}"
     }
   },
   "settings": {

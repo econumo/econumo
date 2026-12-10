@@ -298,6 +298,15 @@
       "overdraft": "Overdraft {amount}",
       "limit_short": "limit {amount}",
       "overdraft_short": "overdraft {amount}"
+    },
+    "pending": {
+      "heading": "Pending at bank · {count} · not counted yet",
+      "no_date": "Seen at last sync",
+      "checked_today": "Bank checked today at {time}",
+      "checked": "Bank checked {date}",
+      "show_all": "Show all {count}",
+      "balance_sum": "{amount} pending",
+      "balance_count": "{count} pending"
     }
   },
   "settings": {

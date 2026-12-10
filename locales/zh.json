@@ -298,6 +298,15 @@
       "overdraft": "透支额度 {amount}",
       "limit_short": "额度 {amount}",
       "overdraft_short": "透支额度 {amount}"
+    },
+    "pending": {
+      "heading": "银行待处理 · {count} · 尚未计入",
+      "no_date": "上次同步时看到",
+      "checked_today": "今天 {time} 已查询银行",
+      "checked": "{date} 已查询银行",
+      "show_all": "显示全部（{count}）",
+      "balance_sum": "{amount} 待处理",
+      "balance_count": "待处理：{count}"
     }
   },
   "settings": {

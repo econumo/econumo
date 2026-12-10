@@ -298,6 +298,15 @@
       "overdraft": "Овердрафт {amount}",
       "limit_short": "ліміт {amount}",
       "overdraft_short": "овердрафт {amount}"
+    },
+    "pending": {
+      "heading": "Очікує в банку · {count} · ще не враховано",
+      "no_date": "Помічено під час останньої синхронізації",
+      "checked_today": "Банк перевірено сьогодні о {time}",
+      "checked": "Банк перевірено {date}",
+      "show_all": "Показати всі ({count})",
+      "balance_sum": "{amount} в очікуванні",
+      "balance_count": "В очікуванні: {count}"
     }
   },
   "settings": {

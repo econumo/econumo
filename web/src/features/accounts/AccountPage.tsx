@@ -37,6 +37,9 @@ import { TransactionRow } from '@/features/transactions/TransactionRow'
 import { ViewTransactionDialog } from '@/features/transactions/ViewTransactionDialog'
 import { canTouchTransaction } from '@/features/transactions/canTouchTransaction'
 import { canWriteToAccount } from '@/features/connections/shared'
+import { usePendingBankTransactions } from '@/features/imports/queries'
+import { PendingBankCard } from './PendingBankCard'
+import { pendingForAccount, pendingHint } from './pendingBank'
 
 export interface AccountPageState {
   /** a day (Y-m-d) the page first scrolls to instead of today */
@@ -55,6 +58,7 @@ export function AccountPage() {
   const queryClient = useQueryClient()
   const { data: accounts } = useAccounts()
   const { data: user } = useUserData()
+  const { data: pendingItems } = usePendingBankTransactions()
   const deleteTransaction = useDeleteTransaction()
   const moveTransaction = useMoveTransaction()
   const skipRecurring = useSkipRecurring()
@@ -189,6 +193,17 @@ export function AccountPage() {
   const kindText = kindLabel(account, t)
   const kindLine = kindText ? <p className="text-xs text-muted-foreground">{kindText}</p> : null
 
+  const pendingRows = pendingForAccount(pendingItems, account.id)
+  const hint = pendingHint(pendingRows, account.currency.code)
+  const hintText =
+    hint === null
+      ? null
+      : hint.kind === 'sum'
+        ? t('accounts.pending.balance_sum', {
+            amount: money.signed(hint.amount, (a) => money.exact(a, account.currency, { extraDigits: true })),
+          })
+        : t('accounts.pending.balance_count', { count: hint.count })
+
   const sharedAvatars =
     account.sharedAccess.length > 0 ? (
       <span className="flex items-center gap-0.5">
@@ -224,6 +239,11 @@ export function AccountPage() {
                   </p>
                   {sharedAvatars}
                 </span>
+                {hintText ? (
+                  <p className="text-xs text-muted-foreground/70 tabular-nums" data-testid="account-pending-hint">
+                    {hintText}
+                  </p>
+                ) : null}
                 {creditText ? <p className="text-xs text-muted-foreground/70 tabular-nums">{creditText}</p> : null}
               </div>
               {canUpdateSettings ? (
@@ -265,11 +285,18 @@ export function AccountPage() {
             </div>
             {kindLine}
             <div className="flex items-end justify-between gap-3">
-              <div className="flex flex-wrap items-baseline gap-x-1.5">
-                <p className="text-[15px] font-medium" data-testid="account-balance">
-                  {money.exact(account.balance, account.currency, { extraDigits: true })}
-                </p>
-                {creditText ? <span className="text-[13px] text-muted-foreground/70 tabular-nums">· {creditText}</span> : null}
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-baseline gap-x-1.5">
+                  <p className="text-[15px] font-medium" data-testid="account-balance">
+                    {money.exact(account.balance, account.currency, { extraDigits: true })}
+                  </p>
+                  {creditText ? <span className="text-[13px] text-muted-foreground/70 tabular-nums">· {creditText}</span> : null}
+                </div>
+                {hintText ? (
+                  <p className="text-[13px] text-muted-foreground/70 tabular-nums" data-testid="account-pending-hint">
+                    {hintText}
+                  </p>
+                ) : null}
               </div>
               {canUpdateSettings ? (
                 // the budget page's Configure button, minus the dropdown
@@ -313,6 +340,8 @@ export function AccountPage() {
           </div>
         </>
       )}
+
+      <PendingBankCard account={account} rows={pendingRows} />
 
       <HistoryDragProvider
         accountId={account.id}

@@ -85,6 +85,7 @@ export const METRICS = {
   // one key for every way of moving through the account page's timeline,
   // discriminated by the `method` property
   ACCOUNT_HISTORY_JUMP: 'appAccountHistoryJump',
+  ACCOUNT_PENDING_SHOW: 'appAccountPendingShow',
   ACCOUNT_FOLDER_EXPAND: 'appAccountFolderExpand',
   ACCOUNT_FOLDER_COLLAPSE: 'appAccountFolderCollapse',
   ACCOUNT_FOLDER_CREATE: 'appAccountFolderCreate',

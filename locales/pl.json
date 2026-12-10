@@ -298,6 +298,15 @@
       "overdraft": "Limit debetu {amount}",
       "limit_short": "limit {amount}",
       "overdraft_short": "limit debetu {amount}"
+    },
+    "pending": {
+      "heading": "Oczekujące w banku · {count} · jeszcze nieuwzględnione",
+      "no_date": "Widoczne przy ostatniej synchronizacji",
+      "checked_today": "Bank sprawdzony dziś o {time}",
+      "checked": "Bank sprawdzony {date}",
+      "show_all": "Pokaż wszystkie ({count})",
+      "balance_sum": "{amount} oczekuje",
+      "balance_count": "Oczekujące: {count}"
     }
   },
   "settings": {

@@ -298,6 +298,15 @@
       "overdraft": "Dispo {amount}",
       "limit_short": "Limit {amount}",
       "overdraft_short": "Dispo {amount}"
+    },
+    "pending": {
+      "heading": "Bei der Bank ausstehend · {count} · noch nicht berücksichtigt",
+      "no_date": "Beim letzten Abgleich gesehen",
+      "checked_today": "Bank heute um {time} geprüft",
+      "checked": "Bank geprüft am {date}",
+      "show_all": "Alle anzeigen ({count})",
+      "balance_sum": "{amount} ausstehend",
+      "balance_count": "Ausstehend: {count}"
     }
   },
   "settings": {
