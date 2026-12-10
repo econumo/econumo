@@ -531,6 +531,8 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 		},
 	)
 	importsSvc.SetUserRowLocker(userRepo)
+	importsSvc.SetReadableAccounts(accountSvc)
+	importsSvc.SetReadSnapshot(txm)
 	if !cfg.AppleWalletDisabled {
 		importsSvc.EnableProvider(model.ImportProviderAppleWallet, "Apple Wallet", applewallet.Parser{})
 	}

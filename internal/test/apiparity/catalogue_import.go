@@ -260,6 +260,51 @@ func init() {
 		}
 	}})
 
+	// The guest owns SharedAccount and maps a bridge account onto it; who
+	// may read its holds follows read access to the account, and a mapping
+	// that stops being active hides them from everyone.
+	register(Scenario{Name: "import_bridge_pending", PendingShares: true, Calls: func() []Call {
+		start := ClockTime.AddDate(0, 0, -30).Format("2006-01-02")
+		var bridgeSource string
+		list := func(label, auth string) Call {
+			return Call{Label: label, Method: "GET", Path: "/api/v1/import/get-pending-transaction-list", Auth: auth}
+		}
+		denied := func(label, auth string) Call {
+			c := list(label, auth)
+			c.ExpectStatus = 401
+			return c
+		}
+		return []Call{
+			{Label: "create-source", Method: "POST", Path: "/api/v1/import/create-source", Auth: "guest",
+				Body: map[string]any{"provider": "bridge:example", "name": "Example", "credentialCiphertext": "v1:aXY=:Y3Q="}, CaptureIDInto: &bridgeSource},
+			{Label: "link-account", Method: "POST", Path: "/api/v1/import/link-account", Auth: "guest",
+				Body: map[string]any{"sourceId": &bridgeSource, "externalAccountId": "ACT-CHK", "accountId": SharedAccount}},
+			{Label: "sync-source", Method: "POST", Path: "/api/v1/import/sync-source", Auth: "guest",
+				Body: map[string]any{"sourceId": &bridgeSource, "accessUrl": stubPendingURL, "startDate": start}},
+			list("get-pending-transaction-list-source-owner", "guest"),
+			list("get-pending-transaction-list-user-share", "owner"),
+			list("get-pending-transaction-list-guest-share", "share_guest"),
+			list("get-pending-transaction-list-unaccepted-share", "share_pending"),
+			list("get-pending-transaction-list-no-access", "readonly"),
+			denied("err:get-pending-transaction-list-no-token", ""),
+			denied("err:get-pending-transaction-list-ingest", "ingest"),
+			denied("err:get-pending-transaction-list-read", "read"),
+			denied("err:get-pending-transaction-list-mcp", "mcp"),
+			{Label: "revoke-access", Method: "POST", Path: "/api/v1/account/revoke-access", Auth: "guest",
+				Body: map[string]any{"accountId": SharedAccount, "userId": OwnerID}},
+			list("get-pending-transaction-list-revoked", "owner"),
+			{Label: "ignore-account", Method: "POST", Path: "/api/v1/import/ignore-account", Auth: "guest",
+				Body: map[string]any{"sourceId": &bridgeSource, "externalAccountId": "ACT-CHK"}},
+			list("get-pending-transaction-list-ignored", "guest"),
+		}
+	}})
+
+	register(Scenario{Name: "import_pending_no_providers", NoPullProviders: true, Calls: func() []Call {
+		return []Call{
+			{Label: "get-pending-transaction-list", Method: "GET", Path: "/api/v1/import/get-pending-transaction-list", Auth: "owner"},
+		}
+	}})
+
 	// Rules: each of these scenarios runs on its own fresh seeded DB (see
 	// smoke_test.go), so a scenario that acts on a rule creates it first as
 	// its own Call — a rule created in one scenario is NOT visible to another.

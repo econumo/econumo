@@ -3,6 +3,7 @@ package apiparity
 import (
 	"context"
 	"encoding/json"
+	"time"
 
 	"github.com/econumo/econumo/internal/imports"
 	"github.com/econumo/econumo/internal/model"
@@ -13,14 +14,16 @@ import (
 // so one scenario can exercise both the healthy and the failing bridge.
 //
 //   - access URL "https://u:p@bridge.example/simplefin"  -> two accounts, three rows
+//   - access URL "https://u:p@bridge.example/pending"    -> two accounts, no booked rows, two holds
 //   - access URL "https://u:p@bridge.example/down"       -> ErrProviderUnavailable
 //   - anything else                                       -> ErrCredentialInvalid
 //   - setup token "used"                                  -> ErrSetupTokenRejected
 type stubProvider struct{}
 
 const (
-	stubAccessURL = "https://u:p@bridge.example/simplefin"
-	stubDownURL   = "https://u:p@bridge.example/down"
+	stubAccessURL  = "https://u:p@bridge.example/simplefin"
+	stubDownURL    = "https://u:p@bridge.example/down"
+	stubPendingURL = "https://u:p@bridge.example/pending"
 )
 
 func stubAccounts() []model.ExternalAccount {
@@ -37,7 +40,7 @@ func stubRow(account, id, amount string, posted int64, payee string) model.Exter
 
 func (stubProvider) ListAccounts(_ context.Context, cred imports.Credential) ([]model.ExternalAccount, error) {
 	switch cred.AccessURL {
-	case stubAccessURL:
+	case stubAccessURL, stubPendingURL:
 		return stubAccounts(), nil
 	case stubDownURL:
 		return nil, imports.ErrProviderUnavailable
@@ -58,6 +61,17 @@ func (stubProvider) FetchTransactions(_ context.Context, cred imports.Credential
 				stubRow("ACT-SAV", "sav-1", "-100", ClockTime.AddDate(0, 0, -3).Unix(), "Transfer"),
 			},
 			Warnings: []string{"Connection to Example Bank may need attention"},
+		}, nil
+	case stubPendingURL:
+		at := ClockTime.Add(-2 * time.Hour).UTC().Truncate(time.Second)
+		return &imports.FetchResult{
+			Accounts:     stubAccounts(),
+			Transactions: []model.ExternalTransaction{},
+			PendingAsked: true,
+			Pending: []model.ExternalPendingTransaction{
+				{ExternalAccountID: "ACT-CHK", ID: "chk-p1", Amount: "-4.50", Payee: "Corner Coffee", Description: "Corner Coffee", At: &at},
+				{ExternalAccountID: "ACT-CHK", ID: "chk-p2", Amount: "-62.18", Payee: "Green Grocer", Description: "Green Grocer"},
+			},
 		}, nil
 	case stubDownURL:
 		return nil, imports.ErrProviderUnavailable

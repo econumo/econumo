@@ -7640,6 +7640,55 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/import/get-pending-transaction-list": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Returns the pending (not yet booked) transactions operator bridges reported at their last sync, for every account the caller can read. Read-only: they are not transactions and change no balance.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Import"
+                ],
+                "summary": "List pending bank transactions",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.GetImportPendingTransactionListResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/import/get-queued-event-list": {
             "get": {
                 "security": [
@@ -19963,6 +20012,17 @@ const docTemplate = `{
                 }
             }
         },
+        "model.GetImportPendingTransactionListResult": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.ImportPendingTransactionResult"
+                    }
+                }
+            }
+        },
         "model.GetImportQueueResult": {
             "type": "object",
             "properties": {
@@ -20348,6 +20408,41 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "linkId": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.ImportPendingTransactionResult": {
+            "type": "object",
+            "properties": {
+                "accountId": {
+                    "type": "string"
+                },
+                "amount": {
+                    "type": "string"
+                },
+                "checkedAt": {
+                    "type": "string"
+                },
+                "currency": {
+                    "type": "string"
+                },
+                "date": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "payee": {
+                    "type": "string"
+                },
+                "sourceId": {
+                    "type": "string"
+                },
+                "sourceName": {
                     "type": "string"
                 }
             }

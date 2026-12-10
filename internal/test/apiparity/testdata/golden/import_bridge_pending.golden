@@ -1,0 +1,48 @@
+== create-source POST /api/v1/import/create-source [guest] -> 200
+{"success":true,"message":"","data":{"item":{"id":"<generated-uuid>","provider":"bridge:example","name":"Example","status":"active","createdAt":"<datetime>","lastSyncedAt":"","lastRunStatus":"","lastRunAt":"","lastRunError":"","lastRunErrorAccountId":"","lastRunErrorCode":"","credentialCiphertext":"v1:aXY=:Y3Q=","cards":[]}}}
+
+== link-account POST /api/v1/import/link-account [guest] -> 200
+{"success":true,"message":"","data":{"item":{"id":"<generated-uuid>","provider":"bridge:example","name":"Example","status":"active","createdAt":"<datetime>","lastSyncedAt":"","lastRunStatus":"completed","lastRunAt":"<datetime>","lastRunError":"","lastRunErrorAccountId":"","lastRunErrorCode":"","credentialCiphertext":"v1:aXY=:Y3Q=","cards":[{"externalAccountId":"ACT-CHK","externalName":"ACT-CHK","externalCurrency":"","state":"mapped","accountId":"a0000000-0000-0000-0000-000000000002","queuedCount":0,"tapCount":0,"lastSeenAt":""}]},"run":{"id":"<generated-uuid>","sourceId":"<generated-uuid>","provider":"bridge:example","status":"completed","trigger":"manual","importedCount":0,"matchedCount":0,"amountsUpdatedCount":0,"queuedCount":0,"skippedCount":0,"failedCount":0,"errors":[],"startedAt":"<datetime>","finishedAt":"<datetime>"}}}
+
+== sync-source POST /api/v1/import/sync-source [guest] -> 200
+{"success":true,"message":"","data":{"run":{"id":"<generated-uuid>","sourceId":"<generated-uuid>","provider":"bridge:example","status":"completed","trigger":"manual","importedCount":0,"matchedCount":0,"amountsUpdatedCount":0,"queuedCount":0,"skippedCount":0,"failedCount":0,"errors":[],"startedAt":"<datetime>","finishedAt":"<datetime>"},"accounts":[{"externalAccountId":"ACT-CHK","externalName":"Checking","externalCurrency":"USD","balance":"1250.10","orgName":"Example Bank","state":"mapped","accountId":"a0000000-0000-0000-0000-000000000002"},{"externalAccountId":"ACT-SAV","externalName":"Savings","externalCurrency":"USD","balance":"9000","orgName":"Example Bank","state":"unmapped","accountId":""}],"pendingCount":2}}
+
+== get-pending-transaction-list-source-owner GET /api/v1/import/get-pending-transaction-list [guest] -> 200
+{"success":true,"message":"","data":{"items":[{"id":"<generated-uuid>","accountId":"a0000000-0000-0000-0000-000000000002","sourceId":"<generated-uuid>","sourceName":"Example","payee":"Green Grocer","description":"Green Grocer","amount":"-62.18","currency":"USD","date":"","checkedAt":"<datetime>"},{"id":"<generated-uuid>","accountId":"a0000000-0000-0000-0000-000000000002","sourceId":"<generated-uuid>","sourceName":"Example","payee":"Corner Coffee","description":"Corner Coffee","amount":"-4.50","currency":"USD","date":"<datetime>","checkedAt":"<datetime>"}]}}
+
+== get-pending-transaction-list-user-share GET /api/v1/import/get-pending-transaction-list [owner] -> 200
+{"success":true,"message":"","data":{"items":[{"id":"<generated-uuid>","accountId":"a0000000-0000-0000-0000-000000000002","sourceId":"<generated-uuid>","sourceName":"Example","payee":"Green Grocer","description":"Green Grocer","amount":"-62.18","currency":"USD","date":"","checkedAt":"<datetime>"},{"id":"<generated-uuid>","accountId":"a0000000-0000-0000-0000-000000000002","sourceId":"<generated-uuid>","sourceName":"Example","payee":"Corner Coffee","description":"Corner Coffee","amount":"-4.50","currency":"USD","date":"<datetime>","checkedAt":"<datetime>"}]}}
+
+== get-pending-transaction-list-guest-share GET /api/v1/import/get-pending-transaction-list [share_guest] -> 200
+{"success":true,"message":"","data":{"items":[{"id":"<generated-uuid>","accountId":"a0000000-0000-0000-0000-000000000002","sourceId":"<generated-uuid>","sourceName":"Example","payee":"Green Grocer","description":"Green Grocer","amount":"-62.18","currency":"USD","date":"","checkedAt":"<datetime>"},{"id":"<generated-uuid>","accountId":"a0000000-0000-0000-0000-000000000002","sourceId":"<generated-uuid>","sourceName":"Example","payee":"Corner Coffee","description":"Corner Coffee","amount":"-4.50","currency":"USD","date":"<datetime>","checkedAt":"<datetime>"}]}}
+
+== get-pending-transaction-list-unaccepted-share GET /api/v1/import/get-pending-transaction-list [share_pending] -> 200
+{"success":true,"message":"","data":{"items":[]}}
+
+== get-pending-transaction-list-no-access GET /api/v1/import/get-pending-transaction-list [readonly] -> 200
+{"success":true,"message":"","data":{"items":[]}}
+
+== err:get-pending-transaction-list-no-token GET /api/v1/import/get-pending-transaction-list [] -> 401
+{"success":false,"message":"Access token not found","code":0,"errors":{}}
+
+== err:get-pending-transaction-list-ingest GET /api/v1/import/get-pending-transaction-list [ingest] -> 401
+{"success":false,"message":"Invalid access token","code":0,"errors":{}}
+
+== err:get-pending-transaction-list-read GET /api/v1/import/get-pending-transaction-list [read] -> 401
+{"success":false,"message":"Invalid access token","code":0,"errors":{}}
+
+== err:get-pending-transaction-list-mcp GET /api/v1/import/get-pending-transaction-list [mcp] -> 401
+{"success":false,"message":"Invalid access token","code":0,"errors":{}}
+
+== revoke-access POST /api/v1/account/revoke-access [guest] -> 200
+{"success":true,"message":"","data":{}}
+
+== get-pending-transaction-list-revoked GET /api/v1/import/get-pending-transaction-list [owner] -> 200
+{"success":true,"message":"","data":{"items":[]}}
+
+== ignore-account POST /api/v1/import/ignore-account [guest] -> 200
+{"success":true,"message":"","data":{"item":{"id":"<generated-uuid>","provider":"bridge:example","name":"Example","status":"active","createdAt":"<datetime>","lastSyncedAt":"<datetime>","lastRunStatus":"completed","lastRunAt":"<datetime>","lastRunError":"","lastRunErrorAccountId":"","lastRunErrorCode":"","credentialCiphertext":"v1:aXY=:Y3Q=","cards":[{"externalAccountId":"ACT-CHK","externalName":"ACT-CHK","externalCurrency":"","state":"ignored","accountId":"","queuedCount":0,"tapCount":0,"lastSeenAt":""}]},"run":null}}
+
+== get-pending-transaction-list-ignored GET /api/v1/import/get-pending-transaction-list [guest] -> 200
+{"success":true,"message":"","data":{"items":[]}}
+

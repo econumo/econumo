@@ -24,6 +24,7 @@ func RegisterAPI(h *Handlers, authn middleware.TokenAuthenticator, providers Pro
 		mux.Handle("POST /api/v1/import/create-source", auth(h.CreateSource))
 		mux.Handle("GET /api/v1/import/get-source-list", auth(h.GetSourceList))
 		mux.Handle("GET /api/v1/import/get-bridge-list", auth(h.GetBridgeList))
+		mux.Handle("GET /api/v1/import/get-pending-transaction-list", auth(h.GetPendingTransactionList))
 		mux.Handle("POST /api/v1/import/delete-source", auth(h.DeleteSource))
 		mux.Handle("POST /api/v1/import/link-account", auth(h.LinkAccount))
 		mux.Handle("POST /api/v1/import/ignore-account", auth(h.IgnoreAccount))

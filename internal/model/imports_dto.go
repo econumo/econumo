@@ -259,6 +259,26 @@ type GetImportBridgeListResult struct {
 	Items []ImportBridgeResult `json:"items"`
 }
 
+// ImportPendingTransactionResult is one hold a bridge reported at its last
+// sync: not a transaction, never in a balance. Date and CheckedAt are UTC
+// "2006-01-02 15:04:05" or "".
+type ImportPendingTransactionResult struct {
+	Id          string `json:"id"`
+	AccountId   string `json:"accountId"`
+	SourceId    string `json:"sourceId"`
+	SourceName  string `json:"sourceName"`
+	Payee       string `json:"payee"`
+	Description string `json:"description"`
+	Amount      string `json:"amount"`
+	Currency    string `json:"currency"`
+	Date        string `json:"date"`
+	CheckedAt   string `json:"checkedAt"`
+}
+
+type GetImportPendingTransactionListResult struct {
+	Items []ImportPendingTransactionResult `json:"items"`
+}
+
 type DeleteImportSourceRequest struct {
 	Id string `json:"id"`
 }
