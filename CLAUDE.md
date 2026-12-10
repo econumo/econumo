@@ -623,6 +623,24 @@ channel-neutral: a channel is named only in its own row and messages (the Telegr
 the Inbox only while that user's Inbox switch is on). Telegram linking is a 6-digit code and
 needs a session, not a PAT; credential reclaim and `user:deactivate` unlink it and delete push
 devices. Readonly users keep these settings and warnings.
+**Daily reminder** (`kind` `daily_reminder`, spec `2026-12-09-onboarding-notifications-design.md`):
+opt-in, per user, one row per user-local day (`due_at_key` = the date, unique per user) on the same
+`notifications` table and channels; about no account or payment. Options `notify_reminder`
+(absent = off) and `notify_reminder_hour` (default 20, clamped on every read into
+`[notify_from, notify_to-1]`); the hour gates only CREATION, so moving it later never takes back a
+shown reminder. `RemindPass` runs every 5 minutes: it creates today's row (under the user row
+lock, re-judged) for an opted-in, active, unmarked user with full access, a writable account and
+no transaction created today (`created_at`, by the user or on an account they own: Wallet taps
+count), and `expires_at` is the day's `notify_to` close or the local midnight. Lifecycle, one
+rule: only the pass and `update-reminder` resolve rows; dispatch and the list only JUDGE
+(`openReminderVerdict`) and never write, and the dispatcher re-reads the row and settings right
+before the provider call (`sendable`). Settings go through their own route `update-reminder`
+(also open to readonly users, who are shown the reminder as paused and never get one); the full
+settings save keeps the reminder fields. The daily purge deletes reminder rows (and their
+deliveries) 7 days after `first_seen_at`. A per-kind `CHECK` (`notifications_kind_shape_check`)
+pins each kind's columns: a reminder has no account, payment or amounts, and is born `active` with
+`activated_at` and `expires_at`. Reminder links are `<ECONUMO_URL>/?add=transaction&src=…`
+(`useAddTransactionLink` opens the form after sign-in and unlock).
 The floor is per account kind (`model.AccountKinds()`, spec `2026-12-07-account-kinds-design.md`):
 `none`/`checking` at minus the limit (0 unset), `credit_card` likewise but never warns without
 one, `savings` at 0; the account `type` field is retired (always 0).

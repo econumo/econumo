@@ -5341,7 +5341,7 @@ and an MCP client — Claude Code (`claude mcp add --transport http econumo
       fail.
 - [ ] `user:deactivate <email>` on the server: an MCP client connected as that user can no longer refresh its access.
 
-## 12b. Notifications (low balance)
+## 12b. Notifications (low balance and daily reminder)
 
 Settings → Profile → Preferences → Notifications (`/settings/profile/notifications`). Telegram
 items need `ECONUMO_NOTIFY_TELEGRAM_TOKEN=<bot-token>` of a bot with no webhook (see
@@ -5536,6 +5536,73 @@ phone signed in as the same user.
       minutes, toast "Too many attempts. Try again later." and send nothing.
 - [ ] Boot with a leftover `ECONUMO_NOTIFY_URL` (non-empty) fails with an error naming
       `ECONUMO_NOTIFY_TELEGRAM_TOKEN`.
+
+### Daily reminder
+
+The reminder is opt-in (off by default). It is created by a pass that runs every 5 minutes, so
+allow up to 5 minutes after the reminder hour. "Today" is the user's own day (their timezone).
+
+- [ ] 📱 Settings → Notifications shows a "Daily reminder" switch (hint "Only on days with no new
+      transactions") under "What to notify about", off for a user who never set it. Switching it
+      on shows a "Remind me after" row with the hour (default 20:00 or 8 PM); tapping the row
+      opens the hour picker directly. Each change is saved at once and survives a reload.
+- [ ] The reminder hour is always inside the notification hours: with the range 9-22 it offers
+      the hours from the start to one before the end; moving the End time to 18:00 with the hour
+      at 21 shows and stores 17:00, and moving the Start time past the hour moves it up to the
+      start.
+- [ ] With the switch on and no channel on (Inbox off, no Telegram chat, no push device), a line
+      says no channel is on yet; turning a channel on removes it. No text names a channel
+      outside its own row.
+- [ ] A readonly user can switch the reminder on and change its hour (the change saves), but the
+      page shows "The reminder is paused while your account is read-only." and no reminder is
+      ever created for them. A user whose only accounts are ones they can read but not write
+      sees "The reminder is paused until you have an account you can add transactions to."
+      and gets none; the line shows with the switch on, and goes once access is back.
+- [ ] Changing the reminder switch or hour on one device leaves another device's Low balance
+      toggle, Inbox toggle and Start/End times intact (the reminder is saved by its own
+      request): on device A open the page, on device B change the End time, then on A change
+      the reminder hour; reload both and B's End time is still there. Saving the Start or End
+      time or a toggle keeps the reminder switch and hour.
+- [ ] On a day with no transaction created by the user (or on an account they own), once the hour
+      has come the user gets one reminder: a card in the Inbox (title, text, "Add transaction",
+      "Dismiss"), and one message on Telegram and on each push device that is on. It is not
+      sent again later the same day, after a restart, or after Dismiss.
+- [ ] 📱 Add transaction on the card opens the new-transaction form (also offline: the add
+      queues and sends on reconnect). Saving a transaction clears the card, and a Telegram or push
+      message sent earlier stays but no further one comes.
+- [ ] Dismiss removes the card for the day and no new reminder is created that day; the next day
+      brings a new one. Dismiss is disabled offline.
+- [ ] Nothing is sent, and no card shows, on a day with any transaction already created that day
+      (including an Apple Wallet tap or a bank import adding a row, and a transaction dated
+      another day but created today); the same for a transaction logged by a member on an
+      account the user owns.
+- [ ] Hours: nothing is created before the reminder hour or at/after the End time. A card shown
+      earlier disappears from the Inbox at the End time and at the local midnight (also when a
+      page was left open); a push that arrives after that is not shown.
+- [ ] Moving the reminder hour later after today's reminder has been shown keeps today's reminder
+      (the card stays; the hour only governs creation); the next day waits for the new hour.
+      Moving the End time earlier than now closes today's card at once.
+- [ ] Switching the reminder off removes today's card at once and stops Telegram and push; turning
+      it on again before the hour creates nothing, and after the hour (no transaction yet) creates
+      today's reminder within 5 minutes unless one was already created today.
+- [ ] Turning the Inbox toggle off hides the reminder card (the Telegram and push messages still
+      go).
+- [ ] A user marked for deletion (Settings → Delete my data, or `user:mark-deleted`) gets no
+      reminder; one who signs in again and cancels the mark gets them again. A deactivated user
+      gets none.
+- [ ] 📱 Telegram connected: the message reads the reminder with a link line "Open Econumo" to
+      `<ECONUMO_URL>/?add=transaction&src=telegram` when `ECONUMO_URL` is an http(s) address,
+      and has no link line when it is empty. Tapping the link signed in opens the new-transaction
+      form once and the address bar is cleaned of `add` and `src`.
+- [ ] 📱 Push: a reminder arrives as a notification with the reminder title and text; tapping it
+      with the app signed in opens the new-transaction form. Signed out or with an expired
+      session: the sign-in page shows first and, after signing in, the form opens. With App lock
+      on, the PIN or pattern is asked first and the form opens after unlocking. A link tapped
+      offline opens the form once the connection is back.
+- [ ] Reminder rows are kept for 7 days after creation and then deleted by the daily purge (an
+      old card is never listed anyway: a reminder is only ever shown on its own day).
+- [ ] Two devices on at the same time, and a server restart at the reminder hour: still one
+      reminder per day, one message per channel.
 
 ## 13. Cross-cutting & platform
 
