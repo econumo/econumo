@@ -32,6 +32,9 @@ type pendingBridge struct {
 	queries []url.Values
 	booked  []string
 	holds   []string
+	// alwaysHolds serves the holds whatever the query asked, as a SimpleFIN
+	// server that ignores the parameter would.
+	alwaysHolds bool
 }
 
 func newPendingBridge(t *testing.T) *pendingBridge {
@@ -48,7 +51,7 @@ func newPendingBridge(t *testing.T) *pendingBridge {
 		rows := []string{}
 		if q.Get("balances-only") != "1" {
 			rows = append(rows, b.booked...)
-			if q.Get("pending") == "1" {
+			if q.Get("pending") == "1" || b.alwaysHolds {
 				rows = append(rows, b.holds...)
 			}
 		}
@@ -303,6 +306,7 @@ func TestImportPending_ReconnectClears(t *testing.T) {
 
 func TestImportPending_SimpleFINServerSendsNoPending(t *testing.T) {
 	b := newPendingBridge(t)
+	b.alwaysHolds = true
 	now := time.Now().UTC().Truncate(time.Second)
 	b.answer([]string{bookedRow("B-1", "-12.50", now.AddDate(0, 0, -1))}, []string{holdRow("P-1", "-4.50", now.Add(-2*time.Hour))})
 	s := newPendingServer(t, func(c *config.Config) { c.SimpleFINDisabled = false }, server.Seams{
@@ -327,5 +331,12 @@ func TestImportPending_SimpleFINServerSendsNoPending(t *testing.T) {
 	}
 	if items := c.pending(); len(items) != 0 {
 		t.Fatalf("pending = %+v", items)
+	}
+	var stored int
+	if err := s.db.Raw.QueryRow(`SELECT COUNT(*) FROM import_pending_transactions`).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if stored != 0 {
+		t.Fatalf("stored holds = %d, want 0", stored)
 	}
 }
