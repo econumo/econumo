@@ -184,14 +184,23 @@ describe('desktop sidebar row', () => {
     expect(leftSpan(await row('Gas card'), 'over limit')).toHaveClass('text-white/70')
   })
 
-  it('a checking account in the black shows no limit line', async () => {
+  it('a checking account in the black names its type instead of the overdraft', async () => {
     renderTree()
     const button = await row('Bank')
-    expect(button).not.toHaveTextContent(/left/)
-    expect(button).not.toHaveTextContent('·')
+    expect(button).toHaveTextContent('Checking')
+    expect(button).not.toHaveTextContent('overdraft')
+    expect(leftSpan(button, 'Checking')).toHaveClass('text-muted-foreground/40')
+    expect(button).toHaveAttribute('title', expect.stringContaining('· Checking'))
   })
 
-  it('shows no strip and no type label', async () => {
+  it('a card without a limit names its type; an account of kind none shows only the balance', async () => {
+    renderTree()
+    expect(await row('Debit')).toHaveTextContent('Credit card')
+    const cash = await row('Cash')
+    expect(cash).not.toHaveTextContent('·')
+  })
+
+  it('shows no strip, and no type beside a limit', async () => {
     renderTree()
     const button = await row('Visa')
     expect(stripFill(button)).toBeNull()
