@@ -80,6 +80,10 @@ export function AppSettingsDialog({ appId, onClose, onUninstalled, onOpen, onApp
   // (or after it failed) an unapproved one shows the body's loader or notice.
   const approved = app !== undefined && app.isInstalled && app.isApproved && !view.forcedApproval
   const showSettings = app !== undefined && !approving && (approved || !app.isInstalled)
+  // An installed app that is neither approved nor offered for approval (its
+  // origin is the shell's, or the popup is offline) must still be removable.
+  const uninstallRow = app !== undefined && app.isInstalled && !approved
+    && (approving || (view.fresh && view.available && !view.sessionChanged && !view.reloading))
   const [actions, setActions] = useState<HTMLDivElement | null>(null)
   const [confirming, setConfirming] = useState(false)
   const uninstallDisabled = !online || uninstall.isPending
@@ -127,7 +131,7 @@ export function AppSettingsDialog({ appId, onClose, onUninstalled, onOpen, onApp
         {app && <AppIdentity app={app} />}
         {app && showSettings && <AppSettingsBody key={app.id} app={app} listUsable={isUsableNow(view.query, online)} />}
         <AppViewBody view={view} onNotNow={close} offline={null} withFrame={false} approvalActions={actions} onApproved={onApproved} />
-        {app && approving && (
+        {uninstallRow && (
           <button type="button" className={cardRowClass} disabled={uninstallDisabled} onClick={() => setConfirming(true)}>
             <span className="text-sm text-destructive">{t('apps.app.uninstall')}</span>
           </button>

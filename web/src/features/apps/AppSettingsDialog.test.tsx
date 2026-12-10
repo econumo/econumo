@@ -247,6 +247,27 @@ test('the header waits for a fresh list before the approval states', async () =>
   expect(screen.queryByRole('button', { name: 'Open' })).not.toBeInTheDocument()
 })
 
+test.each([
+  ['not allowed yet', { isApproved: false }],
+  ['allowed', { isApproved: true }],
+])('an app on the shell origin, %s, can still be uninstalled from the popup, and the pending-uninstall rules apply', async (_what, over) => {
+  let finish: () => void = () => {}
+  vi.mocked(uninstallApp).mockImplementation(() => new Promise<void>((resolve) => { finish = resolve }))
+  vi.mocked(getAppList).mockResolvedValue([{ ...app, ...over, origin: window.location.origin }])
+  renderPage(makeClient(), { onOpen: true })
+  expect(await screen.findByText("This app can't be opened: it uses Econumo's own address.")).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Allow' })).not.toBeInTheDocument()
+  const uninstalls = screen.getAllByRole('button', { name: 'Uninstall' })
+  expect(uninstalls).toHaveLength(1)
+  await userEvent.click(uninstalls[0])
+  await userEvent.click(within(screen.getAllByRole('dialog').at(-1)!).getByRole('button', { name: 'Uninstall' }))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Uninstall' })).toBeDisabled())
+  await userEvent.keyboard('{Escape}')
+  expect(screen.getByRole('dialog')).toBeInTheDocument()
+  await act(async () => finish())
+  expect(await screen.findByText('GONE')).toBeInTheDocument()
+})
+
 test('a cached app that is not allowed yet never shows Open when the fresh list fails', async () => {
   const client = makeClient(TEN_MINUTES)
   client.setQueryData(queryKeys.apps, [{ ...app, isApproved: false }])

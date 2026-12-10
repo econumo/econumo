@@ -5422,8 +5422,11 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       browser's or phone's Back: each time you are back in the app on the same
       inner page, the app is not reloaded (no loader, what you typed in it is
       still there), and Back after closing never reopens the popup. When the
-      app changed its own page while the popup was open, closing the popup (X
-      or Escape) keeps the app on that new page. Open in the popup only
+      app changed its own page while the popup was open, the address keeps the
+      old `?p=` until the popup is gone; closing it any way (X, Escape, Open,
+      Back) keeps the app on its new page without reloading or moving it, and
+      the next Back steps through the app's pages as if the popup had never
+      been there. Open in the popup only
       closes it. Uninstall there (confirmed) leaves the app for the home list
       (the menu while Getting started is not finished), also when you pressed
       Back while it ran and are still on the app page; when Back took you
@@ -5487,7 +5490,10 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       turns the popup into the settings above in place; Not now closes it.
       Until the app list has been checked with the server the popup shows a
       loader (never Open); when that check fails it shows "Your apps couldn't
-      be loaded." and Try again, still without Open.
+      be loaded." and Try again, still without Open. An app not allowed yet
+      whose address is Econumo's own shows "This app can't be opened: it uses
+      Econumo's own address." and an Uninstall row (no Allow), which works like
+      the others.
 - [ ] 📱 Offline, an app page shows the offline notice and no app, and the
       settings popup shows the offline notice with its buttons and switches
       disabled; the sidebar still lists the launchers with their logos.

@@ -1,5 +1,5 @@
 import { useEffect, useRef, type JSX } from 'react'
-import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
+import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { RouterPage } from '@/app/router-pages'
 import { OfflineNotice } from '@/components/OfflineNotice'
 import { useIsCompact } from '@/hooks/useIsCompact'
@@ -20,7 +20,6 @@ export function AppPage(): JSX.Element {
 
 function AppPageView({ appId }: { appId: string }): JSX.Element {
   const navigate = useNavigate()
-  const location = useLocation()
   const isCompact = useIsCompact()
   const launcherList = useLauncherListPath()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -42,16 +41,38 @@ function AppPageView({ appId }: { appId: string }): JSX.Element {
     const next = new URLSearchParams(prev)
     next.set(SETTINGS_PARAM, '1')
     return next
-  }, { state: { ...APP_SETTINGS_PUSHED, appPath: p } satisfies OpenedAt })
-  // A step back would return to the page the popup was opened on and send that
-  // route to the live frame; after the app moved on, the entry is replaced.
-  const openedAt = location.state as OpenedAt | null
-  const appMoved = openedAt !== null && 'appPath' in openedAt && openedAt.appPath !== p
+  }, { state: APP_SETTINGS_PUSHED })
   const closeSettings = useCloseAppSettings(() => setSearchParams((prev) => {
     const next = new URLSearchParams(prev)
     next.delete(SETTINGS_PARAM)
     return next
-  }, { replace: true }), !appMoved)
+  }, { replace: true }))
+
+  // Routes the app reports under the open popup stay out of the address until
+  // the popup is gone, however it closed (X, Escape, Open, Back): written into
+  // the popup's entry, a Back would land on the stale `p` and send it to the
+  // frame. The frame host knows these paths as the app's own, so applying one
+  // sends nothing back. Leaving the page drops it with the component.
+  const pendingRoute = useRef<{ path: string; replace: boolean } | null>(null)
+  useEffect(() => {
+    const pending = pendingRoute.current
+    if (settingsOpen || pending === null) {
+      return
+    }
+    pendingRoute.current = null
+    if (pending.path !== p) {
+      setSearchParams(appSearchParams(pending.path), { replace: pending.replace })
+    }
+  }, [settingsOpen, p, setSearchParams])
+  const onAppRoute = (path: string, replace: boolean) => {
+    if (settingsOpen) {
+      const prior = pendingRoute.current
+      pendingRoute.current = { path, replace: (prior?.replace ?? true) && replace }
+      return
+    }
+    setSearchParams((prev) => withSettings(appSearchParams(path), prev), { replace })
+  }
+
   const pageMounted = useRef(true)
   useEffect(() => {
     pageMounted.current = true
@@ -74,12 +95,7 @@ function AppPageView({ appId }: { appId: string }): JSX.Element {
         <AppViewBody
           view={view}
           path={p}
-          // Under the open popup a route replaces its entry and keeps its state,
-          // so closing the popup still steps back over it.
-          onAppRoute={(path, replace) => setSearchParams(
-            (prev) => withSettings(appSearchParams(path), prev),
-            settingsOpen ? { replace: true, state: location.state } : { replace },
-          )}
+          onAppRoute={onAppRoute}
           onNotNow={onNotNow}
           offline={<OfflineNotice className="m-4" />}
         />
@@ -103,8 +119,6 @@ function AppPageView({ appId }: { appId: string }): JSX.Element {
 }
 
 const SETTINGS_PARAM = 'settings'
-
-type OpenedAt = typeof APP_SETTINGS_PUSHED & { appPath?: string | null }
 
 function withSettings(next: URLSearchParams, prev: URLSearchParams): URLSearchParams {
   if (prev.get(SETTINGS_PARAM) === '1') {

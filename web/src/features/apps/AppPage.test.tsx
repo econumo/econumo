@@ -707,36 +707,67 @@ describe('the settings popup inside the app', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 
-  test('an app route while the popup is open replaces its entry, and closing keeps the new page instead of stepping back', async () => {
-    const { router } = renderPage()
-    const { iframe, post } = await readyFrame()
-    fromFrame({ type: 'route', path: '/a' }, iframe)
+  // Reloading while the popup is open keeps the page it was opened on: the
+  // app's routes under the popup reach the address only once it is gone.
+  describe.each([
+    ['the X', async () => userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }))],
+    ['Back', async (router: ReturnType<typeof renderPage>['router']) => act(() => router.navigate(-1))],
+  ])('app routes under the popup, closed with %s', (_how, closePopup) => {
+    const routedPosts = (post: ReturnType<typeof vi.fn>) => post.mock.calls.filter((c) => (c[0] as { type: string }).type === 'route').map((c) => (c[0] as { path: string }).path)
+
+    async function openAtA() {
+      const rendered = renderPage(['/budget', `/apps/${ID}`])
+      const { iframe, post } = await readyFrame()
+      fromFrame({ type: 'route', path: '/a' }, iframe)
+      await userEvent.click(screen.getByRole('button', { name: 'App settings' }))
+      await screen.findByRole('dialog')
+      return { ...rendered, iframe, post }
+    }
+
+    test.each([
+      ['a push', [{ path: '/b' }], '/b', 'PUSH', '?p=%2Fa'],
+      ['a replace', [{ path: '/b', replace: true }], '/b', 'REPLACE', ''],
+      ['a push then a replace', [{ path: '/b' }, { path: '/c', replace: true }], '/c', 'PUSH', '?p=%2Fa'],
+    ])('after %s, the address takes the latest page once the popup is gone, with no route sent back to the app', async (_what, routes, latest, action, below) => {
+      const { router, iframe, post } = await openAtA()
+      for (const r of routes) {
+        fromFrame({ type: 'route', ...r }, iframe)
+      }
+      expect(router.state.location.search).toBe('?p=%2Fa&settings=1')
+      post.mockClear()
+      await closePopup(router)
+      await waitFor(() => expect(router.state.location.search).toBe(`?p=${encodeURIComponent(latest)}`))
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(router.state.historyAction).toBe(action)
+      expect(frameEl()).toBe(iframe)
+      expect(routedPosts(post)).toEqual([])
+      await act(() => router.navigate(-1))
+      expect(router.state.location.pathname).toBe(`/apps/${ID}`)
+      expect(router.state.location.search).toBe(below)
+    })
+
+    test('with no route reported, closing steps back to the page it was opened on', async () => {
+      const { router, iframe, post } = await openAtA()
+      post.mockClear()
+      await closePopup(router)
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      expect(router.state.historyAction).toBe('POP')
+      expect(router.state.location.search).toBe('?p=%2Fa')
+      expect(frameEl()).toBe(iframe)
+      expect(routedPosts(post)).toEqual([])
+    })
+  })
+
+  test('leaving the app page with the popup open drops the route the app reported under it', async () => {
+    const { router } = renderPage(['/budget', `/apps/${ID}`])
+    const { iframe } = await readyFrame()
     await userEvent.click(screen.getByRole('button', { name: 'App settings' }))
     await screen.findByRole('dialog')
     fromFrame({ type: 'route', path: '/b' }, iframe)
-    await waitFor(() => expect(new URLSearchParams(router.state.location.search).get('p')).toBe('/b'))
-    expect(router.state.historyAction).toBe('REPLACE')
-    expect(new URLSearchParams(router.state.location.search).get('settings')).toBe('1')
-    post.mockClear()
-    await userEvent.keyboard('{Escape}')
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-    expect(router.state.historyAction).toBe('REPLACE')
-    expect(router.state.location.search).toBe('?p=%2Fb')
-    expect(frameEl()).toBe(iframe)
-    expect(post.mock.calls.some((c) => (c[0] as { type: string }).type === 'route')).toBe(false)
-  })
-
-  test('closing with the app still on the page it opened at steps back over the popup', async () => {
-    const { router } = renderPage()
-    const { iframe } = await readyFrame()
-    fromFrame({ type: 'route', path: '/a' }, iframe)
-    await userEvent.click(screen.getByRole('button', { name: 'App settings' }))
-    await screen.findByRole('dialog')
-    fromFrame({ type: 'route', path: '/a', replace: true }, iframe)
-    await userEvent.keyboard('{Escape}')
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-    expect(router.state.historyAction).toBe('POP')
-    expect(router.state.location.search).toBe('?p=%2Fa')
+    await act(() => router.navigate(-2))
+    expect(await screen.findByText('BUDGET')).toBeInTheDocument()
+    await act(async () => {})
+    expect(router.state.location.pathname).toBe('/budget')
   })
 
   describe('Back while an uninstall is in flight', () => {
