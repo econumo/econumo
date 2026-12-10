@@ -1903,6 +1903,28 @@
       "install": "Install",
       "done": "Done"
     },
+    "notifications_step": {
+      "handoff_failed": "Couldn't prepare this step. Check your connection and try again.",
+      "install_heading": "Install Econumo",
+      "install_text": "Add the app, then choose whether to get a daily reminder.",
+      "ios_then_open": "Open the Econumo icon on your Home Screen to continue. If asked, sign in with the same account.",
+      "installed": "Installed. Open Econumo from your home screen.",
+      "already_installed": "Already installed? Open Econumo from your home screen to continue.",
+      "install_app": "Install app",
+      "reminder_heading": "Get a daily reminder",
+      "reminder_text": "On days with no new transactions, we'll remind you after {time} here and anywhere else you get Econumo notifications.",
+      "consent": "This phone will get your other Econumo notifications too, such as low-balance warnings.",
+      "no_account": "Reminders start once you add an account you can log to.",
+      "turn_on": "Turn on daily reminder",
+      "notify_phone": "Notify this phone",
+      "continue": "Continue",
+      "blocked": "Notifications are blocked on this phone",
+      "how_to_allow": "How to allow notifications",
+      "allow_ios": "Open the Settings app, tap Notifications, then Econumo, and turn on Allow Notifications. Then turn the daily reminder on in Econumo's Settings.",
+      "allow_android": "Touch and hold the Econumo icon, tap App info, then Notifications, and turn them on. Then turn the daily reminder on in Econumo's Settings.",
+      "check_failed": "Couldn't check notifications on this phone.",
+      "save_failed": "Couldn't save your choice. Try again."
+    },
     "connect_step": {
       "heading": "Connect your accounts",
       "text": "Let your transactions come in on their own instead of typing them in.",

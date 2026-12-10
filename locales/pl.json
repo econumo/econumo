@@ -1903,6 +1903,28 @@
       "install": "Zainstaluj",
       "done": "Gotowe"
     },
+    "notifications_step": {
+      "handoff_failed": "Nie udało się przygotować tego kroku. Sprawdź połączenie i spróbuj ponownie.",
+      "install_heading": "Zainstaluj Econumo",
+      "install_text": "Dodaj aplikację, a potem zdecyduj, czy chcesz codzienne przypomnienie.",
+      "ios_then_open": "Otwórz ikonę Econumo na ekranie początkowym, aby kontynuować. Jeśli pojawi się prośba, zaloguj się na to samo konto.",
+      "installed": "Zainstalowano. Otwórz Econumo z ekranu głównego.",
+      "already_installed": "Masz już aplikację? Otwórz Econumo z ekranu głównego, aby kontynuować.",
+      "install_app": "Zainstaluj aplikację",
+      "reminder_heading": "Otrzymuj codzienne przypomnienie",
+      "reminder_text": "W dni bez nowych transakcji przypomnimy Ci po {time} tutaj i wszędzie, gdzie otrzymujesz powiadomienia Econumo.",
+      "consent": "Ten telefon będzie też otrzymywać Twoje inne powiadomienia Econumo, np. ostrzeżenia o niskim saldzie.",
+      "no_account": "Przypomnienia zaczną się, gdy dodasz konto, na którym możesz zapisywać transakcje.",
+      "turn_on": "Włącz codzienne przypomnienie",
+      "notify_phone": "Powiadamiaj na tym telefonie",
+      "continue": "Dalej",
+      "blocked": "Powiadomienia są zablokowane na tym telefonie",
+      "how_to_allow": "Jak zezwolić na powiadomienia",
+      "allow_ios": "Otwórz aplikację Ustawienia, stuknij Powiadomienia, potem Econumo, i włącz Zezwalaj na powiadomienia. Następnie włącz codzienne przypomnienie w Ustawieniach Econumo.",
+      "allow_android": "Przytrzymaj ikonę Econumo, stuknij Informacje o aplikacji, potem Powiadomienia, i włącz je. Następnie włącz codzienne przypomnienie w Ustawieniach Econumo.",
+      "check_failed": "Nie udało się sprawdzić powiadomień na tym telefonie.",
+      "save_failed": "Nie udało się zapisać wyboru. Spróbuj ponownie."
+    },
     "connect_step": {
       "heading": "Połącz swoje konta",
       "text": "Niech transakcje pojawiają się same, bez ręcznego wpisywania.",

@@ -1903,6 +1903,28 @@
       "install": "Instalar",
       "done": "Concluído"
     },
+    "notifications_step": {
+      "handoff_failed": "Não foi possível preparar este passo. Verifique a sua ligação e tente novamente.",
+      "install_heading": "Instalar o Econumo",
+      "install_text": "Adicione a aplicação e depois escolha se quer receber um lembrete diário.",
+      "ios_then_open": "Abra o ícone do Econumo no ecrã principal para continuar. Se lhe for pedido, inicie sessão com a mesma conta.",
+      "installed": "Instalada. Abra o Econumo a partir do ecrã principal.",
+      "already_installed": "Já está instalada? Abra o Econumo a partir do ecrã principal para continuar.",
+      "install_app": "Instalar aplicação",
+      "reminder_heading": "Receber um lembrete diário",
+      "reminder_text": "Nos dias sem novas transações, lembramos-lhe depois das {time} aqui e em qualquer outro sítio onde receba notificações do Econumo.",
+      "consent": "Este telemóvel também vai receber as suas outras notificações do Econumo, como avisos de saldo baixo.",
+      "no_account": "Os lembretes começam quando adicionar uma conta onde possa registar movimentos.",
+      "turn_on": "Ativar lembrete diário",
+      "notify_phone": "Notificar este telemóvel",
+      "continue": "Continuar",
+      "blocked": "As notificações estão bloqueadas neste telemóvel",
+      "how_to_allow": "Como permitir notificações",
+      "allow_ios": "Abra a app Definições, toque em Notificações, depois em Econumo, e ative Permitir notificações. Depois ative o lembrete diário nas Definições do Econumo.",
+      "allow_android": "Mantenha premido o ícone do Econumo, toque em Informações da aplicação, depois em Notificações, e ative-as. Depois ative o lembrete diário nas Definições do Econumo.",
+      "check_failed": "Não foi possível verificar as notificações neste telemóvel.",
+      "save_failed": "Não foi possível guardar a sua escolha. Tente novamente."
+    },
     "connect_step": {
       "heading": "Ligue as suas contas",
       "text": "Deixe as suas transações chegarem sozinhas em vez de as escrever.",

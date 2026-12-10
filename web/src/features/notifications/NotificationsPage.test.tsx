@@ -10,7 +10,8 @@ import { METRICS, trackEvent } from '@/lib/metrics'
 import type { InboxChannelDto, NotificationChannelDto, NotificationSettingsDto, TelegramChannelDto, UpdateNotificationSettingsDto } from '@/api/dto/notification'
 import { queryKeys } from '@/app/queryKeys'
 import { rangeValid } from './queries'
-import { NotificationsPage, formatHour } from './NotificationsPage'
+import { NotificationsPage } from './NotificationsPage'
+import { formatHour } from './formatHour'
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
 

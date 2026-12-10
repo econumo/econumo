@@ -1903,6 +1903,28 @@
       "install": "Installieren",
       "done": "Fertig"
     },
+    "notifications_step": {
+      "handoff_failed": "Dieser Schritt konnte nicht vorbereitet werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
+      "install_heading": "Econumo installieren",
+      "install_text": "Fügen Sie die App hinzu und entscheiden Sie dann, ob Sie eine tägliche Erinnerung erhalten möchten.",
+      "ios_then_open": "Öffnen Sie das Econumo-Symbol auf Ihrem Home-Bildschirm, um fortzufahren. Melden Sie sich bei Bedarf mit demselben Konto an.",
+      "installed": "Installiert. Öffnen Sie Econumo über Ihren Startbildschirm.",
+      "already_installed": "Bereits installiert? Öffnen Sie Econumo über Ihren Startbildschirm, um fortzufahren.",
+      "install_app": "App installieren",
+      "reminder_heading": "Tägliche Erinnerung erhalten",
+      "reminder_text": "An Tagen ohne neue Buchungen erinnern wir Sie nach {time} hier und überall, wo Sie Econumo-Benachrichtigungen erhalten.",
+      "consent": "Dieses Telefon erhält auch Ihre anderen Econumo-Benachrichtigungen, etwa Warnungen bei niedrigem Kontostand.",
+      "no_account": "Erinnerungen beginnen, sobald Sie ein Konto hinzufügen, in dem Sie buchen können.",
+      "turn_on": "Tägliche Erinnerung einschalten",
+      "notify_phone": "Dieses Telefon benachrichtigen",
+      "continue": "Weiter",
+      "blocked": "Benachrichtigungen sind auf diesem Telefon blockiert",
+      "how_to_allow": "So erlauben Sie Benachrichtigungen",
+      "allow_ios": "Öffnen Sie die Einstellungen-App, tippen Sie auf Mitteilungen, dann auf Econumo, und schalten Sie Mitteilungen erlauben ein. Schalten Sie danach die tägliche Erinnerung in den Econumo-Einstellungen ein.",
+      "allow_android": "Halten Sie das Econumo-Symbol gedrückt, tippen Sie auf App-Info, dann auf Benachrichtigungen, und schalten Sie sie ein. Schalten Sie danach die tägliche Erinnerung in den Econumo-Einstellungen ein.",
+      "check_failed": "Benachrichtigungen auf diesem Telefon konnten nicht geprüft werden.",
+      "save_failed": "Ihre Auswahl konnte nicht gespeichert werden. Versuchen Sie es erneut."
+    },
     "connect_step": {
       "heading": "Verbinden Sie Ihre Konten",
       "text": "Lassen Sie Ihre Transaktionen von selbst eintreffen, statt sie einzutippen.",

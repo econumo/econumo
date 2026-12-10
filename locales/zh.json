@@ -1903,6 +1903,28 @@
       "install": "安装",
       "done": "完成"
     },
+    "notifications_step": {
+      "handoff_failed": "无法准备此步骤。请检查网络连接后重试。",
+      "install_heading": "安装 Econumo",
+      "install_text": "先添加应用，再选择是否接收每日提醒。",
+      "ios_then_open": "打开主屏幕上的 Econumo 图标继续。如有提示，请使用同一账户登录。",
+      "installed": "已安装。请从主屏幕打开 Econumo。",
+      "already_installed": "已经安装？请从主屏幕打开 Econumo 继续。",
+      "install_app": "安装应用",
+      "reminder_heading": "接收每日提醒",
+      "reminder_text": "在没有新交易的日子里，我们会在 {time} 之后在这里以及你接收 Econumo 通知的其他地方提醒你。",
+      "consent": "这部手机也会收到你的其他 Econumo 通知，例如余额不足提醒。",
+      "no_account": "添加一个可以记账的账户后，提醒就会开始。",
+      "turn_on": "开启每日提醒",
+      "notify_phone": "在这部手机上通知",
+      "continue": "继续",
+      "blocked": "这部手机已阻止通知",
+      "how_to_allow": "如何允许通知",
+      "allow_ios": "打开“设置”App，轻点“通知”，再轻点 Econumo，然后打开“允许通知”。之后在 Econumo 的设置中开启每日提醒。",
+      "allow_android": "长按 Econumo 图标，轻点“应用信息”，再轻点“通知”并开启。之后在 Econumo 的设置中开启每日提醒。",
+      "check_failed": "无法检查这部手机上的通知。",
+      "save_failed": "无法保存你的选择。请重试。"
+    },
     "connect_step": {
       "heading": "连接你的账户",
       "text": "交易自动导入，无需手动录入。",

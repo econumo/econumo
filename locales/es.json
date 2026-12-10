@@ -1903,6 +1903,28 @@
       "install": "Instalar",
       "done": "Hecho"
     },
+    "notifications_step": {
+      "handoff_failed": "No se pudo preparar este paso. Comprueba tu conexión e inténtalo de nuevo.",
+      "install_heading": "Instala Econumo",
+      "install_text": "Añade la app y luego elige si quieres un recordatorio diario.",
+      "ios_then_open": "Abre el icono de Econumo en tu pantalla de inicio para continuar. Si te lo pide, inicia sesión con la misma cuenta.",
+      "installed": "Instalada. Abre Econumo desde tu pantalla de inicio.",
+      "already_installed": "¿Ya la tienes instalada? Abre Econumo desde tu pantalla de inicio para continuar.",
+      "install_app": "Instalar app",
+      "reminder_heading": "Recibe un recordatorio diario",
+      "reminder_text": "Los días sin transacciones nuevas, te lo recordaremos después de las {time} aquí y en cualquier otro lugar donde recibas notificaciones de Econumo.",
+      "consent": "Este teléfono también recibirá tus otras notificaciones de Econumo, como los avisos de saldo bajo.",
+      "no_account": "Los recordatorios empiezan cuando añadas una cuenta en la que puedas registrar movimientos.",
+      "turn_on": "Activar recordatorio diario",
+      "notify_phone": "Avisar en este teléfono",
+      "continue": "Continuar",
+      "blocked": "Las notificaciones están bloqueadas en este teléfono",
+      "how_to_allow": "Cómo permitir las notificaciones",
+      "allow_ios": "Abre la app Ajustes, toca Notificaciones, luego Econumo, y activa Permitir notificaciones. Después activa el recordatorio diario en los Ajustes de Econumo.",
+      "allow_android": "Mantén pulsado el icono de Econumo, toca Información de la app, luego Notificaciones, y actívalas. Después activa el recordatorio diario en los Ajustes de Econumo.",
+      "check_failed": "No se pudieron comprobar las notificaciones en este teléfono.",
+      "save_failed": "No se pudo guardar tu elección. Inténtalo de nuevo."
+    },
     "connect_step": {
       "heading": "Conecta tus cuentas",
       "text": "Deja que tus transacciones lleguen solas en lugar de escribirlas.",

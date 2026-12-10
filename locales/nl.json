@@ -1903,6 +1903,28 @@
       "install": "Installeren",
       "done": "Klaar"
     },
+    "notifications_step": {
+      "handoff_failed": "Deze stap kon niet worden voorbereid. Controleer uw verbinding en probeer het opnieuw.",
+      "install_heading": "Econumo installeren",
+      "install_text": "Voeg de app toe en kies daarna of u een dagelijkse herinnering wilt.",
+      "ios_then_open": "Open het Econumo-pictogram op uw beginscherm om verder te gaan. Log zo nodig in met hetzelfde account.",
+      "installed": "Geïnstalleerd. Open Econumo vanaf uw startscherm.",
+      "already_installed": "Al geïnstalleerd? Open Econumo vanaf uw startscherm om verder te gaan.",
+      "install_app": "App installeren",
+      "reminder_heading": "Ontvang een dagelijkse herinnering",
+      "reminder_text": "Op dagen zonder nieuwe transacties herinneren we u na {time} hier en overal waar u Econumo-meldingen ontvangt.",
+      "consent": "Deze telefoon ontvangt ook uw andere Econumo-meldingen, zoals waarschuwingen bij een laag saldo.",
+      "no_account": "Herinneringen starten zodra u een rekening toevoegt waarop u kunt boeken.",
+      "turn_on": "Dagelijkse herinnering aanzetten",
+      "notify_phone": "Meldingen op deze telefoon",
+      "continue": "Doorgaan",
+      "blocked": "Meldingen zijn geblokkeerd op deze telefoon",
+      "how_to_allow": "Zo staat u meldingen toe",
+      "allow_ios": "Open de app Instellingen, tik op Berichtgeving, dan op Econumo, en zet Sta berichtgeving toe aan. Zet daarna de dagelijkse herinnering aan in de instellingen van Econumo.",
+      "allow_android": "Houd het Econumo-pictogram ingedrukt, tik op App-info, dan op Meldingen, en zet ze aan. Zet daarna de dagelijkse herinnering aan in de instellingen van Econumo.",
+      "check_failed": "Meldingen op deze telefoon konden niet worden gecontroleerd.",
+      "save_failed": "Uw keuze kon niet worden opgeslagen. Probeer het opnieuw."
+    },
     "connect_step": {
       "heading": "Koppel uw rekeningen",
       "text": "Laat uw transacties vanzelf binnenkomen in plaats van ze in te typen.",
