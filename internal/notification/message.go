@@ -171,8 +171,9 @@ func formatDay(lang string, date, today time.Time) string {
 	})
 }
 
-// AddTransactionURL is the add-transaction deep link on the origin of
-// ECONUMO_URL, tagged with where it was opened from; "" when unset.
+// AddTransactionURL is the add-transaction deep link under ECONUMO_URL,
+// keeping its path like InboxURL, tagged with where it was opened from; ""
+// when unset.
 func AddTransactionURL(appURL, src string) string {
 	if appURL == "" {
 		return ""
@@ -181,7 +182,7 @@ func AddTransactionURL(appURL, src string) string {
 	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
 		return ""
 	}
-	clean := url.URL{Scheme: u.Scheme, Host: u.Host, Path: "/", RawQuery: addTransactionQuery(src)}
+	clean := url.URL{Scheme: u.Scheme, Host: u.Host, Path: strings.TrimRight(u.Path, "/") + "/", RawQuery: addTransactionQuery(src)}
 	return clean.String()
 }
 

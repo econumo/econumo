@@ -3393,7 +3393,7 @@
     },
     "reminder": {
       "title": "Des dépenses à noter aujourd’hui ?",
-      "body": "Vous n'avez ajouté aucune dépense aujourd’hui. Cela ne prend qu'une minute.",
+      "body": "Vous n’avez ajouté aucune dépense aujourd’hui. Cela ne prend qu’une minute.",
       "open": "Ajouter une transaction : {url}"
     },
     "test": {

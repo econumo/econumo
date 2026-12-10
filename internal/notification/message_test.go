@@ -252,7 +252,8 @@ func TestMessage_NeededRoundsUp(t *testing.T) {
 func TestAddTransactionURL(t *testing.T) {
 	for in, want := range map[string]string{
 		"": "",
-		"https://user:secret@econumo.example/app?x=1#f": "https://econumo.example/?add=transaction&src=telegram",
+		"https://user:secret@econumo.example/app?x=1#f": "https://econumo.example/app/?add=transaction&src=telegram",
+		"https://econumo.example/app/":                  "https://econumo.example/app/?add=transaction&src=telegram",
 		"http://localhost:8181":                         "http://localhost:8181/?add=transaction&src=telegram",
 		"ftp://econumo.example":                         "",
 		"econumo.example":                               "",

@@ -1361,7 +1361,7 @@ func TestDispatch_ReminderSendsTelegramWithLink(t *testing.T) {
 	e, n := reminderEnv(t, withTelegram)
 	e.dispatchTo(model.ProviderTelegram, e.at(2026, 12, 10, 20, 11))
 	want := "Anything to log today?\nYou haven't added any spending today. It takes a minute.\n\n" +
-		"Add transaction: https://econumo.example/?add=transaction&src=telegram"
+		"Add transaction: https://econumo.example/app/?add=transaction&src=telegram"
 	if got := lastText(t, e.client.Fake); got != want {
 		t.Fatalf("text = %q, want %q", got, want)
 	}
@@ -1373,8 +1373,10 @@ func TestDispatch_ReminderSendsTelegramWithLink(t *testing.T) {
 	}
 }
 
-// A transaction committed after the snapshot read and before the claim: the
-// claim's own judgement sees it, and only this delivery is skipped.
+// A transaction logged (in the fake facts) after the snapshot read and before
+// the claim: the judgement runs in prepare, inside the claim, so it sees it,
+// and only this delivery is skipped. This is not a real-commit race; the
+// notification tests have no real transaction store.
 func TestDispatch_ReminderLoggedBeforeClaim(t *testing.T) {
 	push := &pushSender{provider: model.ProviderWebPush}
 	e, n := reminderEnv(t, func(e *dispatchEnv) { withTelegram(e); withPush(push)(e) })
@@ -1415,6 +1417,22 @@ func TestDispatch_ReminderShortenedWindow(t *testing.T) {
 	}
 	if m.Push.URL != "/?add=transaction&src=push" || m.Push.Tag != n.ID.String() || m.Push.Title != "Anything to log today?" {
 		t.Fatalf("push = %+v", *m.Push)
+	}
+}
+
+// The close moves from 22 to 21 after the claim, still in the future: the
+// message goes, held to the new close.
+func TestDispatch_ReminderCloseMovedEarlierAfterClaim(t *testing.T) {
+	push := &pushSender{provider: model.ProviderWebPush}
+	e, _ := reminderEnv(t, withPush(push))
+	e.beforeSend = func() { e.setReminderSettings(func(s *model.NotifySettings) { s.To = 21 }) }
+	e.dispatchTo(model.ProviderWebPush, e.at(2026, 12, 10, 20, 30))
+	if len(push.msgs) != 1 {
+		t.Fatalf("push sends = %d, want 1", len(push.msgs))
+	}
+	m, closes := push.msgs[0], e.at(2026, 12, 10, 21, 0)
+	if !m.Deadline.Equal(closes) || !m.Lifetime.Equal(closes) || m.Push == nil || m.Push.Expires != closes.Unix() {
+		t.Fatalf("message = %+v, want deadline, lifetime and expiry %s", m, closes)
 	}
 }
 
