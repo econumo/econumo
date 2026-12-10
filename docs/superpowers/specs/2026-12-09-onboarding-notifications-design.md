@@ -347,3 +347,13 @@ Accounts stay locked; the AI savings review runs only when finalisation creates 
 - Typed vs imported account: see the round-4 bullet, rewritten.
 - Screen 1 always shows "Already installed? Open Econumo from your home screen to continue." so
   people the browser cannot detect as having installed are not stuck.
+
+## Round 6 (Codex) — folded in
+
+- Merge carries only the typed fields the user actually changed. An untouched default currency or
+  empty balance never overrides the imported account's. If the user explicitly chose a different
+  currency than the import's, the row shows both and asks which is right; currency changes never
+  convert amounts.
+- Budget membership per import applies only to a budget the user can write; with a read-only
+  shared budget the import still finishes and its accounts stay outside it (as the Accounts step
+  already does), never a stuck "Retry setup".
