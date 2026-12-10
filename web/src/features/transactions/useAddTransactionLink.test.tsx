@@ -1,6 +1,6 @@
 import { StrictMode } from 'react'
 import { act, render, screen, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, Outlet, RouterProvider } from 'react-router'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
@@ -61,6 +61,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  onlineManager.setOnline(true)
   setRouter(null)
   resetAppLockForTests()
 })
@@ -168,4 +169,27 @@ it('does not reopen the form on a re-render after it was closed', async () => {
   })
   expect(useUiStore.getState().transactionModal).toBeNull()
   expect(opened()).toHaveLength(1)
+})
+
+it('waits while offline and opens once when the connection returns', async () => {
+  let fetched = 0
+  server.use(
+    http.get('*/api/v1/user/get-user-data', () => {
+      fetched++
+      return userResponse()
+    }),
+  )
+  setToken('tok')
+  onlineManager.setOnline(false)
+  const { router } = renderAt('/?add=transaction&src=push')
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  })
+  expect(fetched).toBe(0)
+  expect(useUiStore.getState().transactionModal).toBeNull()
+
+  act(() => onlineManager.setOnline(true))
+  await waitFor(() => expect(useUiStore.getState().transactionModal).toEqual({}))
+  expect(opened()).toEqual([[METRICS.NOTIFICATION_REMINDER_OPEN, { source: 'push' }]])
+  expect(router.state.location.search).toBe('')
 })

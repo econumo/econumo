@@ -70,3 +70,17 @@ export function clearPostLoginRedirect(): void {
     // nothing to clear
   }
 }
+
+// A reminder's link belongs to the session that was signed out; an app's
+// authorization request in progress is not, so it stays.
+export function clearAddTransactionLink(): void {
+  try {
+    const raw = sessionStorage.getItem(KEY)
+    const path = raw ? (JSON.parse(raw) as { path?: unknown }).path : undefined
+    if (typeof path === 'string' && addTransactionLink(path) !== null) {
+      sessionStorage.removeItem(KEY)
+    }
+  } catch {
+    // unreadable entry: never restored either
+  }
+}

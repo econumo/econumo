@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest'
-import { clearPostLoginRedirect, rememberPostLoginRedirect, takePostLoginRedirect } from './postLoginRedirect'
+import { clearAddTransactionLink, clearPostLoginRedirect, rememberPostLoginRedirect, takePostLoginRedirect } from './postLoginRedirect'
 
 beforeEach(() => {
   sessionStorage.clear()
@@ -62,4 +62,13 @@ test('a rejected link leaves the remembered consent URL alone', () => {
 test('restores no stored link the allowlist would not have kept', () => {
   sessionStorage.setItem('econumo.postLoginRedirect', JSON.stringify({ path: '/?add=transaction&src=push&x=1', at: Date.now() }))
   expect(takePostLoginRedirect()).toBe('/')
+})
+
+test('clearing the reminder link forgets it but keeps a consent URL', () => {
+  rememberPostLoginRedirect('/?add=transaction&src=push')
+  clearAddTransactionLink()
+  expect(takePostLoginRedirect()).toBe('/')
+  rememberPostLoginRedirect('/oauth/authorize?x=1')
+  clearAddTransactionLink()
+  expect(takePostLoginRedirect()).toBe('/oauth/authorize?x=1')
 })
