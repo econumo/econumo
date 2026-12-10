@@ -93,6 +93,16 @@ it('once onboarding is over a stored failure neither shows nor blocks, and is fo
   expect(posts).toEqual([])
 })
 
+it('while a setup is under way the link waits and says why', async () => {
+  serve()
+  server.use(http.post('*/api/v1/onboarding/finish-import', () => new Promise<Response>(() => {})))
+  localStorage.setItem('econumo-import-finalize:u1', JSON.stringify([{ uploadId: 'up1', ids: ['a1'], key: 'key-1', state: 'pending' }]))
+  renderLink()
+  expect(await screen.findByRole('status')).toHaveTextContent('Setting up your import…')
+  expect(screen.getByRole('button', { name: 'Import a file' })).toBeDisabled()
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+})
+
 it('is disabled offline', async () => {
   serve()
   onlineManager.setOnline(false)

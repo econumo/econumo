@@ -179,6 +179,23 @@ describe('import finalisation', () => {
     expect(srv.calls).toEqual([])
   })
 
+  it('a tab keeps the uploads another tab stored, and drops only the ones it settled', async () => {
+    const { queryClient } = setup('')
+    localStorage.setItem('econumo-import-finalize:u1', JSON.stringify([{ uploadId: 'other', ids: ['x1'], key: 'key-x', state: 'failed' }]))
+    loadImportFinalize(queryClient, 'u1')
+    // the other tab's newer failure arrives after this tab loaded
+    localStorage.setItem(
+      'econumo-import-finalize:u1',
+      JSON.stringify([
+        { uploadId: 'other', ids: ['x1'], key: 'key-x', state: 'failed' },
+        { uploadId: 'later', ids: ['y1'], key: 'key-y', state: 'failed' },
+      ]),
+    )
+    await finalizeImport(queryClient, 'u1', 'mine', ['a1'])
+    const stored = JSON.parse(localStorage.getItem('econumo-import-finalize:u1') ?? '[]') as { uploadId: string }[]
+    expect(stored.map((e) => e.uploadId).sort()).toEqual(['later', 'other'])
+  })
+
   it('sends nothing under another user\'s session', async () => {
     const { srv, queryClient } = setup('')
     setToken('eco_ses_other', 'u2')

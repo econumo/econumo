@@ -1936,7 +1936,8 @@
     "import_link": {
       "open": "Bestand importeren",
       "setup_failed": "Uw transacties zijn binnen, maar het instellen ervan is niet afgerond.",
-      "retry_setup": "Instellen opnieuw proberen"
+      "retry_setup": "Instellen opnieuw proberen",
+      "setting_up": "Uw import wordt ingesteld…"
     },
     "retry": "Opnieuw proberen",
     "save_continue": "Opslaan en doorgaan",

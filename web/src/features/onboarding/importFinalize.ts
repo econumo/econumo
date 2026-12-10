@@ -58,13 +58,18 @@ function readStored(userId: Id): FinalizeEntry[] {
   }
 }
 
+// Merged with what storage holds: another tab's uploads stay, and only the ones this tab
+// settled are dropped.
 function persist(userId: Id): void {
-  const open = Object.entries(useImportFinalizeStore.getState().entries)
-    .filter(([k, e]) => ownerOf(k) === userId && e.state !== 'done')
-    .map(([, e]) => e)
+  const mine = Object.entries(useImportFinalizeStore.getState().entries).filter(([k]) => ownerOf(k) === userId).map(([, e]) => e)
+  const merged = new Map(readStored(userId).map((e) => [e.uploadId, e]))
+  for (const e of mine) {
+    if (e.state === 'done') merged.delete(e.uploadId)
+    else merged.set(e.uploadId, e)
+  }
   try {
-    if (open.length === 0) localStorage.removeItem(storageKey(userId))
-    else localStorage.setItem(storageKey(userId), JSON.stringify(open))
+    if (merged.size === 0) localStorage.removeItem(storageKey(userId))
+    else localStorage.setItem(storageKey(userId), JSON.stringify([...merged.values()]))
   } catch {
     // storage unavailable: after a reload the failed upload is no longer offered a retry
   }

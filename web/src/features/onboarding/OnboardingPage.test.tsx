@@ -9,6 +9,7 @@ import { HomePage } from '@/features/home/HomePage'
 import { isStandalone } from '@/features/install/installPrompt'
 import type { StepBodyProps } from './OnboardingPage'
 import { OnboardingPage } from './OnboardingPage'
+import { resetImportFinalizeMemory } from './importFinalize'
 import type { NotificationsStepStatus } from './useNotificationsStep'
 import { METRICS, trackEvent } from '@/lib/metrics'
 
@@ -158,6 +159,7 @@ beforeEach(() => {
   notifications.set('hidden')
   vi.mocked(isStandalone).mockReturnValue(false)
   localStorage.clear()
+  resetImportFinalizeMemory()
   window.econumoConfig = {}
   mockViewport(false)
 })
@@ -293,6 +295,74 @@ it('Complete setup skips every open step, then completes onboarding, ending any 
   expect(posts.at(-1)).toEqual({ path: 'complete-onboarding' })
   expect(state.completeBodies).toEqual([{ skipHandoff: true }])
   await waitFor(() => expect(state.stored.split(',').sort()).toEqual(['!accounts', '!categories', '!plan', 'import']))
+})
+
+describe('an import still being set up', () => {
+  const SETUP_FAILED = "Your transactions are in, but setting them up didn't finish."
+  const store = (state: 'pending' | 'failed') =>
+    localStorage.setItem('econumo-import-finalize:u1', JSON.stringify([{ uploadId: 'up1', ids: ['a1'], key: 'key-1', state }]))
+  function finishImport(fail: () => boolean) {
+    const calls: { key: string | null; body: unknown }[] = []
+    server.use(
+      http.post('*/api/v1/onboarding/finish-import', async ({ request }) => {
+        calls.push({ key: request.headers.get('Idempotency-Key'), body: await request.json() })
+        if (fail()) return HttpResponse.json({ success: false, message: 'boom', code: 0, exceptionType: 'Error' }, { status: 500 })
+        return ok({ user: userWith('import,categories,accounts'), budgetId: 'b1' })
+      }),
+    )
+    return calls
+  }
+
+  it('a reload on Plan sends again the setup that was under way', async () => {
+    serve('categories,accounts')
+    const calls = finishImport(() => false)
+    store('pending')
+    renderPage()
+    await heading('Plan this month')
+    await waitFor(() => expect(calls).toEqual([{ key: 'key-1', body: { accountIds: ['a1'] } }]))
+    expect(localStorage.getItem('econumo-import-finalize:u1')).toBeNull()
+  })
+
+  it('a failed setup shows Retry setup on Plan, and the retry sends it under its key', async () => {
+    serve('categories,accounts')
+    const calls = finishImport(() => false)
+    store('failed')
+    const user = userEvent.setup()
+    renderPage()
+    await heading('Plan this month')
+    expect(await screen.findByRole('alert')).toHaveTextContent(SETUP_FAILED)
+    await user.click(screen.getByRole('button', { name: 'Retry setup' }))
+    await waitFor(() => expect(screen.queryByText(SETUP_FAILED)).not.toBeInTheDocument())
+    expect(calls).toEqual([{ key: 'key-1', body: { accountIds: ['a1'] } }])
+  })
+
+  it('the automatic completion waits for a failed setup, and completes once its retry lands', async () => {
+    const state = serve('categories,accounts,plan,!connect')
+    let failing = true
+    finishImport(() => failing)
+    store('failed')
+    const user = userEvent.setup()
+    renderPage()
+    expect(await screen.findByText(SETUP_FAILED)).toBeInTheDocument()
+    await new Promise((r) => setTimeout(r, 100))
+    expect(state.completeBodies).toEqual([])
+    failing = false
+    await user.click(screen.getByRole('button', { name: 'Retry setup' }))
+    expect(await screen.findByText('PLAN ROUTE')).toBeInTheDocument()
+    expect(state.completeBodies).toEqual([{}])
+  })
+
+  it('an explicit Complete setup goes ahead', async () => {
+    const state = serve('categories,accounts')
+    finishImport(() => true)
+    store('failed')
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText(SETUP_FAILED)
+    await user.click(screen.getByRole('button', { name: 'Complete setup' }))
+    expect(await screen.findByText('PLAN ROUTE')).toBeInTheDocument()
+    expect(state.completeBodies).toEqual([{ skipHandoff: true }])
+  })
 })
 
 describe('install hand-off', () => {

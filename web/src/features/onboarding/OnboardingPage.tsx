@@ -23,6 +23,8 @@ import { ConnectStep } from './ConnectStep'
 import { clearDraft } from './draft'
 import { NotificationsStep } from './NotificationsStep'
 import { handoffPending as handoffPendingIn, onboardingProgress } from './onboardingProgress'
+import { ImportSetupStatus } from './ImportFileLink'
+import { importFinalizeStatus, useImportFinalize } from './importFinalize'
 import { PlanStep } from './PlanStep'
 import { Stepper } from './Stepper'
 import { useOnboardingSteps, type OnboardingStepKey } from './useOnboardingSteps'
@@ -67,6 +69,8 @@ export function OnboardingPage() {
   const complete = useCompleteOnboarding()
   const { data: user } = useUserData()
   const userId = user?.id
+  // loads the user's unsettled imports on every step and sends again one that was under way
+  const finalizer = useImportFinalize()
   const [selected, setSelected] = useState<OnboardingStepKey | null>(null)
   const [skippingAll, setSkippingAll] = useState(false)
   const [importResult, setImportResult] = useState<{ result: ImportResult; retry?: RetryFailedChunks } | null>(null)
@@ -87,6 +91,17 @@ export function OnboardingPage() {
   const finish = useCallback(async () => {
     if (resultShown.current) {
       finishWaiting.current = true
+      return
+    }
+    // An import still being set up would be dropped by the completion (the server sets up nothing
+    // after it), so only an explicit Complete setup goes ahead; the rest waits for it to settle.
+    // A link answered its step already and opens its page meanwhile.
+    if (!skipHandoff.current && userId && importFinalizeStatus(userId) !== null) {
+      finishWaiting.current = true
+      if (linkTo.current) {
+        leaving.current = true
+        navigate(linkTo.current)
+      }
       return
     }
     if (completing.current) return
@@ -112,8 +127,16 @@ export function OnboardingPage() {
       throw err
     } finally {
       completing.current = false
+      linkTo.current = null
     }
   }, [complete, navigate, userId, queryClient])
+
+  useEffect(() => {
+    if (finalizer.status === null && finishWaiting.current && !resultShown.current) {
+      finishWaiting.current = false
+      void finish().catch(() => undefined)
+    }
+  }, [finalizer.status, finish])
 
   // Steps answered elsewhere (another device, the budget page) finish the
   // flow on arrival; only once, so a failure waits for the Finish button.
@@ -172,6 +195,8 @@ export function OnboardingPage() {
     } catch {
       // the completion error stays in the mutation state and is shown below
     } finally {
+      // a later refused completion must not open this link's page
+      if (!completing.current) linkTo.current = null
       setSkippingAll(false)
     }
   }
@@ -240,6 +265,8 @@ export function OnboardingPage() {
           ) : null}
         </div>
       ) : null}
+      {/* Categories and Accounts show it beside their Import a file link */}
+      {active !== 'categories' && active !== 'accounts' ? <ImportSetupStatus /> : null}
       {waiting ? <p className="text-sm text-muted-foreground">{t('onboarding.notifications_step.waiting')}</p> : null}
       {Body ? (
         <Body

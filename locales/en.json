@@ -1936,7 +1936,8 @@
     "import_link": {
       "open": "Import a file",
       "setup_failed": "Your transactions are in, but setting them up didn't finish.",
-      "retry_setup": "Retry setup"
+      "retry_setup": "Retry setup",
+      "setting_up": "Setting up your import…"
     },
     "retry": "Try again",
     "save_continue": "Save and continue",

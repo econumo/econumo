@@ -1936,7 +1936,8 @@
     "import_link": {
       "open": "Importa un file",
       "setup_failed": "Le tue transazioni sono state importate, ma la configurazione non è stata completata.",
-      "retry_setup": "Riprova la configurazione"
+      "retry_setup": "Riprova la configurazione",
+      "setting_up": "Configurazione dell'importazione…"
     },
     "retry": "Riprova",
     "save_continue": "Salva e continua",
