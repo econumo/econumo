@@ -18,7 +18,7 @@ const (
 
 // AppLauncherPath is the one route a read- or write-scoped app token reaches
 // although AppAccessRoutes denies it, and only with POST.
-const AppLauncherPath = "/api/v1/authserver/set-app-launcher"
+const AppLauncherPath = "/api/v1/apps/set-app-launcher"
 
 // AppNotifySendPath and AppNotifyClearPath are where an app's read or write
 // token sends and clears its own notifications, only with POST. They are
@@ -26,8 +26,8 @@ const AppLauncherPath = "/api/v1/authserver/set-app-launcher"
 // readonly-allowed: a user with read-only access keeps receiving
 // notifications.
 const (
-	AppNotifySendPath  = "/api/v1/notification/send-app-notification"
-	AppNotifyClearPath = "/api/v1/notification/clear-app-notification"
+	AppNotifySendPath  = "/api/v1/apps/send-app-notification"
+	AppNotifyClearPath = "/api/v1/apps/clear-app-notification"
 )
 
 // AppRoute is a route's classification for app tokens and, when allowed, the
@@ -73,7 +73,9 @@ func genericAction(method string) activity.Action {
 // app tokens, keyed "METHOD /path". A route missing here is denied (the zero
 // value); the apiparity guard requires every registered route to be listed.
 // No app reaches sign-in, sessions, tokens, credentials, billing, privacy
-// switches, sharing or the authserver and oauth routes, whatever it was granted.
+// switches, sharing, the authserver and oauth routes, or the apps routes other
+// than set-app-launcher, send-app-notification and clear-app-notification,
+// whatever it was granted.
 var AppAccessRoutes = map[string]AppRoute{
 	"POST /api/v1/account/create-account":  writes(activity.SubjectAccount, activity.VerbAdded),
 	"POST /api/v1/account/update-account":  writes(activity.SubjectAccount, activity.VerbChanged),
@@ -92,22 +94,32 @@ var AppAccessRoutes = map[string]AppRoute{
 	"GET /api/v1/account/get-folder-list":  reads(activity.SubjectFolder),
 	"POST /api/v1/account/move-folder":     writes(activity.SubjectFolder, activity.VerbMoved),
 
+	// The apps module: the SPA's app management, session only, and the three
+	// routes an app calls with its own token. Of those, send and clear are
+	// app-allowed (every ReadonlyAllowedPaths route is app-denied, except
+	// these two); set-app-launcher stays denied here and is reached only
+	// through AppLauncherPath's exception. Every other apps/ route is closed
+	// to app tokens.
+	"GET /api/v1/apps/get-app-list":              denied,
+	"POST /api/v1/apps/preview-app":              denied,
+	"POST /api/v1/apps/install-app":              denied,
+	"POST /api/v1/apps/update-app":               denied,
+	"POST /api/v1/apps/uninstall-app":            denied,
+	"POST /api/v1/apps/approve-app":              denied,
+	"POST /api/v1/apps/set-app-order":            denied,
+	"POST /api/v1/apps/set-app-notifications":    denied,
+	"POST /api/v1/apps/issue-app-code":           denied,
+	"GET /api/v1/apps/get-app-activity-list":     denied,
+	"GET /api/v1/apps/get-app-notification-list": denied,
+	"POST /api/v1/apps/set-app-launcher":         denied,
+	"POST /api/v1/apps/send-app-notification":    writes(activity.SubjectNotification, activity.VerbSent),
+	"POST /api/v1/apps/clear-app-notification":   writes(activity.SubjectNotification, activity.VerbRemoved),
+
 	"GET /api/v1/authserver/get-authorization-request": denied,
 	"POST /api/v1/authserver/approve-authorization":    denied,
 	"POST /api/v1/authserver/decline-authorization":    denied,
 	"GET /api/v1/authserver/get-connected-app-list":    denied,
 	"POST /api/v1/authserver/revoke-connected-app":     denied,
-	"GET /api/v1/authserver/get-app-list":              denied,
-	"POST /api/v1/authserver/preview-app":              denied,
-	"POST /api/v1/authserver/install-app":              denied,
-	"POST /api/v1/authserver/update-app":               denied,
-	"POST /api/v1/authserver/uninstall-app":            denied,
-	"POST /api/v1/authserver/approve-app":              denied,
-	"POST /api/v1/authserver/set-app-order":            denied,
-	"POST /api/v1/authserver/set-app-notifications":    denied,
-	"POST /api/v1/authserver/issue-app-code":           denied,
-	"POST /api/v1/authserver/set-app-launcher":         denied,
-	"GET /api/v1/authserver/get-app-activity-list":     denied,
 
 	"POST /api/v1/budget/create-budget": writes(activity.SubjectBudget, activity.VerbAdded),
 	// Its accountIds can add the caller's private accounts to a shared budget,
@@ -262,12 +274,7 @@ var AppAccessRoutes = map[string]AppRoute{
 	"POST /api/v1/notification/send-test-notification": denied,
 	// Reading Inbox warnings is user data, not a notification setting.
 	"GET /api/v1/notification/get-notification-list": reads(activity.SubjectNotification),
-	// Every ReadonlyAllowedPaths route is app-denied, except the app's own
-	// notification routes below.
-	"POST /api/v1/notification/dismiss-notification":     denied,
-	"POST /api/v1/notification/send-app-notification":    writes(activity.SubjectNotification, activity.VerbSent),
-	"POST /api/v1/notification/clear-app-notification":   writes(activity.SubjectNotification, activity.VerbRemoved),
-	"GET /api/v1/notification/get-app-notification-list": denied,
+	"POST /api/v1/notification/dismiss-notification": denied,
 
 	"GET /api/v1/oauth/get-provider-list": denied,
 	"POST /api/v1/oauth/start-login":      denied,

@@ -193,10 +193,10 @@ func (r *appRig) codeRequest() map[string]any {
 // writeToken approves Notes and exchanges an app code for a real OAuth token.
 func (r *appRig) writeToken(t *testing.T, session string) string {
 	t.Helper()
-	if status, out := r.json(t, "POST", "/api/v1/authserver/approve-app", session, r.notesApproval(model.TokenScopeWrite)); status != 200 {
+	if status, out := r.json(t, "POST", "/api/v1/apps/approve-app", session, r.notesApproval(model.TokenScopeWrite)); status != 200 {
 		t.Fatalf("approve-app: %d %v", status, out)
 	}
-	status, out := r.json(t, "POST", "/api/v1/authserver/issue-app-code", session, r.codeRequest())
+	status, out := r.json(t, "POST", "/api/v1/apps/issue-app-code", session, r.codeRequest())
 	data, _ := out["data"].(map[string]any)
 	code, _ := data["code"].(string)
 	if status != 200 || code == "" {
@@ -252,12 +252,12 @@ func TestAppSessionRoutes_RealTokens(t *testing.T) {
 	}
 	for _, rt := range routes {
 		for name, tok := range map[string]string{"pat": pat, "oauth": oauth} {
-			status, out := r.json(t, rt.method, "/api/v1/authserver/"+rt.path, tok, rt.body)
+			status, out := r.json(t, rt.method, "/api/v1/apps/"+rt.path, tok, rt.body)
 			wantFrozen401(t, rt.path+" with "+name, status, out)
 		}
 	}
 	for _, rt := range routes {
-		if status, out := r.json(t, rt.method, "/api/v1/authserver/"+rt.path, session, rt.body); status != rt.status {
+		if status, out := r.json(t, rt.method, "/api/v1/apps/"+rt.path, session, rt.body); status != rt.status {
 			t.Errorf("%s with the session: %d %v, want %d", rt.path, status, out, rt.status)
 		}
 	}

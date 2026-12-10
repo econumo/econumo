@@ -360,7 +360,7 @@ it('the Apps section is last', async () => {
   setToken('t1', 'u1')
   try {
     server.use(...coreHandlers({ budgets: [pendingBudget], importQueue: { queued: [queued()], skipped: [], failed: [] } }))
-    server.use(http.get('*/api/v1/notification/get-app-notification-list', () => HttpResponse.json({
+    server.use(http.get('*/api/v1/apps/get-app-notification-list', () => HttpResponse.json({
       success: true, message: '', data: {
         items: [{ id: 'an1', appId, text: 'Rent is due', path: '', expiresAt: '2099-12-20 10:00:00' }],
         apps: { [appId]: { name: 'Notes', logo: '', icon: 'note' } },
@@ -395,7 +395,7 @@ describe('All caught up waits for the app notice list', () => {
   function heldAppList() {
     let release: (data: unknown) => void = () => {}
     let calls = 0
-    server.use(http.get('*/api/v1/notification/get-app-notification-list', async () => {
+    server.use(http.get('*/api/v1/apps/get-app-notification-list', async () => {
       calls++
       const data = await new Promise((resolve) => { release = resolve })
       return HttpResponse.json({ success: true, message: '', data })

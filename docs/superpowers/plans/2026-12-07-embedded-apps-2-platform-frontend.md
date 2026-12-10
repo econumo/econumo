@@ -105,14 +105,14 @@ export interface IssueAppCodeResultDto { code: string }
 //   clientId: Id; isEmbeddable: boolean
 
 // web/src/api/apps.ts
-export function getAppList(): Promise<AppDto[]>                              // GET  /api/v1/authserver/get-app-list
-export function previewApp(url: string): Promise<AppPreviewDto>              // POST /api/v1/authserver/preview-app {url}
-export function installApp(req: InstallAppDto): Promise<AppDto>              // POST /api/v1/authserver/install-app
-export function updateApp(id: Id): Promise<AppDto>                           // POST /api/v1/authserver/update-app {id}
-export function uninstallApp(id: Id): Promise<void>                          // POST /api/v1/authserver/uninstall-app {id}
-export function approveApp(req: ApproveAppDto): Promise<AppDto>             // POST /api/v1/authserver/approve-app
-export function setAppOrder(ids: Id[]): Promise<void>                        // POST /api/v1/authserver/set-app-order {ids}
-export function issueAppCode(req: IssueAppCodeDto): Promise<IssueAppCodeResultDto> // POST /api/v1/authserver/issue-app-code, NO Idempotency-Key
+export function getAppList(): Promise<AppDto[]>                              // GET  /api/v1/apps/get-app-list
+export function previewApp(url: string): Promise<AppPreviewDto>              // POST /api/v1/apps/preview-app {url}
+export function installApp(req: InstallAppDto): Promise<AppDto>              // POST /api/v1/apps/install-app
+export function updateApp(id: Id): Promise<AppDto>                           // POST /api/v1/apps/update-app {id}
+export function uninstallApp(id: Id): Promise<void>                          // POST /api/v1/apps/uninstall-app {id}
+export function approveApp(req: ApproveAppDto): Promise<AppDto>             // POST /api/v1/apps/approve-app
+export function setAppOrder(ids: Id[]): Promise<void>                        // POST /api/v1/apps/set-app-order {ids}
+export function issueAppCode(req: IssueAppCodeDto): Promise<IssueAppCodeResultDto> // POST /api/v1/apps/issue-app-code, NO Idempotency-Key
 
 // web/src/app/queryKeys.ts
 apps: ['apps'] as const
@@ -237,7 +237,7 @@ Expected: FAIL (undefined `WithMessageCode`, missing fields, old default).
 
 - [ ] **Step 3: Implement**
 
-`WithMessageCode` stores a private context flag; `WriteError` checks it only in the `AsValidation` branch and writes a separate `codedEnvelope` struct (the `replayEnvelope` precedent) so `errEnvelope` stays frozen. In `routes.go` wrap exactly `get-app-list`, `preview-app`, `install-app`, `update-app`, `uninstall-app`, `approve-app`, `set-app-order`, `issue-app-code` through a second local helper beside `auth` in `RegisterAPI`: `coded := func(fn http.HandlerFunc) http.Handler { return authMw(httpx.WithMessageCode(fn)) }` (auth runs first, then the flag; `auth`'s own signature `func(http.HandlerFunc) http.Handler` is unchanged), so `mux.Handle("POST /api/v1/authserver/issue-app-code", coded(h.IssueAppCode))`. The shared `errEnvelope` and `Err` stay untouched; not the consent routes, not `revoke-connected-app`, not `set-app-launcher`. Regenerate sqlc with `~/go/bin/sqlc generate -f internal/infra/storage/sqlc/sqlc.yaml` (keep the `.sql` ASCII-only, `;` on the last line of the statement). `ClientIsEmbeddable` = the selected `app_origin` is non-NULL. `docs/full.env.example` entry becomes:
+`WithMessageCode` stores a private context flag; `WriteError` checks it only in the `AsValidation` branch and writes a separate `codedEnvelope` struct (the `replayEnvelope` precedent) so `errEnvelope` stays frozen. In `routes.go` wrap exactly `get-app-list`, `preview-app`, `install-app`, `update-app`, `uninstall-app`, `approve-app`, `set-app-order`, `issue-app-code` through a second local helper beside `auth` in `RegisterAPI`: `coded := func(fn http.HandlerFunc) http.Handler { return authMw(httpx.WithMessageCode(fn)) }` (auth runs first, then the flag; `auth`'s own signature `func(http.HandlerFunc) http.Handler` is unchanged), so `mux.Handle("POST /api/v1/apps/issue-app-code", coded(h.IssueAppCode))`. The shared `errEnvelope` and `Err` stay untouched; not the consent routes, not `revoke-connected-app`, not `set-app-launcher`. Regenerate sqlc with `~/go/bin/sqlc generate -f internal/infra/storage/sqlc/sqlc.yaml` (keep the `.sql` ASCII-only, `;` on the last line of the statement). `ClientIsEmbeddable` = the selected `app_origin` is non-NULL. `docs/full.env.example` entry becomes:
 
 ```
 # Let users install apps by their address (Settings > Apps), at most 50 each.
@@ -290,7 +290,7 @@ The Shared contracts and Review Focus sections are part of them; names listed th
 - Produces (beyond the Shared contracts' api, dto, config, keys, routes, metrics, errors):
   ```ts
   // web/src/api/client.ts
-  export const NO_IDEMPOTENCY_KEY_PATHS: readonly string[] // ['/api/v1/authserver/issue-app-code']
+  export const NO_IDEMPOTENCY_KEY_PATHS: readonly string[] // ['/api/v1/apps/issue-app-code']
 
   // web/src/features/apps/queries.ts
   export const APPS_REFETCH_MS = 60_000 // the Inbox's polling interval
@@ -330,7 +330,7 @@ The Shared contracts and Review Focus sections are part of them; names listed th
 // web/src/api/apps.test.ts (msw)
 test('issueAppCode posts {id, codeChallenge, origin} with no Idempotency-Key')   // request.headers.get('Idempotency-Key') === null
 test('approveApp, installApp, uninstallApp, setAppOrder send an Idempotency-Key') // non-null, UUIDv7 shape
-test('each function calls its exact method and path and unwraps data')           // e.g. getAppList -> GET */api/v1/authserver/get-app-list -> AppDto[]
+test('each function calls its exact method and path and unwraps data')           // e.g. getAppList -> GET */api/v1/apps/get-app-list -> AppDto[]
 
 // web/src/lib/config.test.ts
 test('appsAvailable needs APPS and an MCP_URL for this backend')   // {APPS:true, MCP_URL:'https://m.test/mcp'} -> true; APPS false -> false; MCP_URL '' -> false

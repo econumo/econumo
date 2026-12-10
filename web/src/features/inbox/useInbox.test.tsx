@@ -530,7 +530,7 @@ describe('app notifications', () => {
   const APP_ID = '0190c4c2-7a3b-7c8d-9e0f-123456789abc'
   const notice = (id: string) => ({ id, appId: APP_ID, text: 'Rent is due', path: '/bills/7', expiresAt: '2099-12-20 10:00:00' })
   const noticeList = (...ids: string[]) => ({ items: ids.map(notice), apps: { [APP_ID]: { name: 'Notes', logo: '', icon: 'note' } } })
-  const LIST_URL = '*/api/v1/notification/get-app-notification-list'
+  const LIST_URL = '*/api/v1/apps/get-app-notification-list'
   const ok = (data: unknown) => HttpResponse.json({ success: true, message: '', data })
   const fail = () => HttpResponse.json({ success: false, message: 'boom', code: 0 }, { status: 500 })
 

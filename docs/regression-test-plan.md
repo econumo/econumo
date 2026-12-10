@@ -5605,7 +5605,7 @@ the `/oauth/token` exchange. The app UI is checked in 12d.
 - [ ] `app:register Notes --app-url https://<app>:0443` stores the origin
       `https://<app>` (no port), and the app's CORS preflight and code exchange
       work.
-- [ ] With `ECONUMO_APPS_USER_INSTALL=false`, `POST /api/v1/authserver/preview-app`
+- [ ] With `ECONUMO_APPS_USER_INSTALL=false`, `POST /api/v1/apps/preview-app`
       answers "Installing apps by address is not available on this server.";
       with it unset (on by default), an address on a private network (for example
       `https://192.168.1.10`) answers "Econumo couldn't load this app. Check the
@@ -5633,9 +5633,9 @@ the `/oauth/token` exchange. The app UI is checked in 12d.
       `import/suggest-match-text`, `import/classify-rows`,
       `transaction/suggest-import-columns`, `transaction/read-statement`,
       `notification/add-channel-device`, `notification/dismiss-notification`,
-      `notification/get-app-notification-list` and `/mcp`, and 200 on `tag/create-tag`
+      `apps/get-app-notification-list` and `/mcp`, and 200 on `tag/create-tag`
       and (for an app approved with notifications, see 12f) on
-      `notification/send-app-notification` and `clear-app-notification`, which a `read`
+      `apps/send-app-notification` and `clear-app-notification`, which a `read`
       app token also reaches; with an `Origin` header other than the app's origin
       it answers 401 everywhere; for a user whose trial lapsed its writes answer
       402, except `set-app-launcher` and the two notification routes. A request with a `write` app token and an `X-Timezone` header, admitted
@@ -5881,7 +5881,7 @@ reached from Connected apps (see 12c).
 ## 12f. Notifications from apps
 
 Same setup as 12d, with an app whose manifest has `"notifications": true` and a page that
-sends `POST /api/v1/notification/send-app-notification` (and `clear-app-notification`) with
+sends `POST /api/v1/apps/send-app-notification` (and `clear-app-notification`) with
 its own token (guide `docs/apps.md`, section Notifications). External channels as in 12b.
 "Switches" are Send notifications and Show a dot on the icon in the app's settings popup.
 

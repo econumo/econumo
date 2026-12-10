@@ -371,12 +371,12 @@ Glue: `internal/server/glue_notification_apps.go` (`NewNotificationApps(*appauth
 
 | Method and path | Token | `AppAccessRoutes` | Readonly | Body | Answer |
 |---|---|---|---|---|---|
-| `POST /api/v1/notification/send-app-notification` | the app's own OAuth token, `read` or `write` | `writes(activity.SubjectNotification, activity.VerbSent)` | allowed | `{"id","text","path"?,"expiresAt"?}` | `{}` |
-| `POST /api/v1/notification/clear-app-notification` | the same | `writes(activity.SubjectNotification, activity.VerbRemoved)` | allowed | `{"id"}` | `{}` |
-| `GET /api/v1/notification/get-app-notification-list` | live session | denied | n/a | none | `{"items":[...],"apps":{...}}` |
+| `POST /api/v1/apps/send-app-notification` | the app's own OAuth token, `read` or `write` | `writes(activity.SubjectNotification, activity.VerbSent)` | allowed | `{"id","text","path"?,"expiresAt"?}` | `{}` |
+| `POST /api/v1/apps/clear-app-notification` | the same | `writes(activity.SubjectNotification, activity.VerbRemoved)` | allowed | `{"id"}` | `{}` |
+| `GET /api/v1/apps/get-app-notification-list` | live session | denied | n/a | none | `{"items":[...],"apps":{...}}` |
 | `POST /api/v1/notification/dismiss-notification` (existing) | unchanged; an app row needs a live session | unchanged | unchanged | `{"id"}` | unchanged |
-| `POST /api/v1/authserver/set-app-notifications` | live session | denied | allowed | `{"id","send","dot"}` | the app view |
-| `POST /api/v1/authserver/approve-app`, `install-app` (existing) | unchanged | unchanged | unchanged | gain `"notificationsAcknowledged"` | unchanged |
+| `POST /api/v1/apps/set-app-notifications` | live session | denied | allowed | `{"id","send","dot"}` | the app view |
+| `POST /api/v1/apps/approve-app`, `install-app` (existing) | unchanged | unchanged | unchanged | gain `"notificationsAcknowledged"` | unchanged |
 
 Wire shapes:
 
@@ -1107,7 +1107,7 @@ git commit -m "feat(authserver): an app's notifications are deleted before its a
 **Files:**
 - Create: `internal/authserver/notify_switches.go`, `internal/authserver/notify_switches_test.go`
 - Modify: `internal/model/app_dto.go`, `internal/authserver/install.go` (`ListUserApps`, `appView`), `internal/authserver/api/routes.go`, `internal/authserver/api/apps.go` (`Handlers.SetAppNotifications`, beside `Handlers.SetAppOrder`), `internal/authserver/repository.go`, `internal/authserver/repo/{repo,sqlite,pgsql}.go`, `internal/infra/storage/sqlc/query/{sqlite,pgsql}/oauth_server.sql` (`ListGrantedOAuthClientIDs`), regenerate
-- Modify: `internal/web/middleware/appaccess.go` (`"POST /api/v1/authserver/set-app-notifications": denied`; `TestGuard_AppDenyCategories` already requires every `/api/v1/authserver/` route to be denied), `internal/web/middleware/auth.go` (`ReadonlyAllowedPaths` gains the path)
+- Modify: `internal/web/middleware/appaccess.go` (`"POST /api/v1/apps/set-app-notifications": denied`; `TestGuard_AppDenyCategories` already requires every `/api/v1/authserver/` route to be denied), `internal/web/middleware/auth.go` (`ReadonlyAllowedPaths` gains the path)
 - Modify: `internal/test/apiparity/fixture_apps.go` (`SeedApprovedNotifyingApp`: Alerts approved by `owner` with the acknowledgement, an unrevoked `read` grant and its app token as Auth `appnotify`), `internal/test/apiparity/catalogue_apps.go`, goldens
 
 **Interfaces:**
@@ -1458,8 +1458,8 @@ func (s *Service) ChargeAppNotify(scope string, userID, clientID vo.Id) error
 func (h *Handlers) SendAppNotification(w http.ResponseWriter, r *http.Request)
 func (h *Handlers) ClearAppNotification(w http.ResponseWriter, r *http.Request)
 // middleware
-const AppNotifySendPath = "/api/v1/notification/send-app-notification"
-const AppNotifyClearPath = "/api/v1/notification/clear-app-notification"
+const AppNotifySendPath = "/api/v1/apps/send-app-notification"
+const AppNotifyClearPath = "/api/v1/apps/clear-app-notification"
 ```
 
 The middleware exception, beside the launcher's: a token of scope `read` or `write` that belongs to an app (`isApp`) is admitted on `POST` of exactly these two paths; `ReadScopePaths` is not touched.
@@ -1703,7 +1703,7 @@ git commit -m "feat(notification): the leased worker deletes expired app notific
 - Create: `internal/notification/app_list.go`, `internal/notification/app_list_test.go`
 - Modify: `internal/notification/list.go` (`Dismiss`), `internal/notification/api/app.go` (`Handlers.GetAppNotificationList`), `internal/notification/api/routes.go`, `internal/notification/api/list.go` (`Handlers.DismissNotification` passes `middleware.TokenIDFromCtx`), `internal/model/notification_dto.go`
 - Modify: every caller of `Service.Dismiss`, which gains a parameter (find them with `grep -rn '\.Dismiss(' internal --include='*.go'`): the tests of `internal/notification` (`TestDismiss_IsCommonAcrossKinds` in `other_kind_test.go` among them), `internal/server` and the MCP or CLI callers if the grep shows any
-- Modify: `internal/web/middleware/appaccess.go` (`"GET /api/v1/notification/get-app-notification-list": denied`), `internal/test/apiparity/app_access_guard_test.go` (`TestGuard_AppDenyCategories`: `get-app-notification-list` joins the notification paths that must be denied), `internal/test/apiparity/catalogue_app_notifications.go`, `internal/server/app_notify_lock_pgsql_test.go`
+- Modify: `internal/web/middleware/appaccess.go` (`"GET /api/v1/apps/get-app-notification-list": denied`), `internal/test/apiparity/app_access_guard_test.go` (`TestGuard_AppDenyCategories`: `get-app-notification-list` joins the notification paths that must be denied), `internal/test/apiparity/catalogue_app_notifications.go`, `internal/server/app_notify_lock_pgsql_test.go`
 
 **Interfaces:**
 - Consumes: `ListActiveApp`, `AppFacts.NotifyingApps`, `AppFacts.LockForDismiss`, `UserFacts.PresenterIsLiveSession`, `NotifySettings`, `LockRow`; `reqctx.Language`.
@@ -1813,9 +1813,9 @@ export interface AppNotificationAppDto { name: string; logo: string; icon: strin
 export interface AppNotificationListDto { items: AppNotificationDto[]; apps: Record<string, AppNotificationAppDto> }
 
 // api/apps.ts
-export async function setAppNotifications(body: SetAppNotificationsDto): Promise<AppDto>   // POST authserver/set-app-notifications
+export async function setAppNotifications(body: SetAppNotificationsDto): Promise<AppDto>   // POST apps/set-app-notifications
 // api/notification.ts
-export async function getAppNotificationList(): Promise<AppNotificationListDto>            // GET notification/get-app-notification-list
+export async function getAppNotificationList(): Promise<AppNotificationListDto>            // GET apps/get-app-notification-list
 
 // app/queryKeys.ts
 appNotifications: ['appNotifications'] as const

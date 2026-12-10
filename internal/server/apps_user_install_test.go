@@ -20,14 +20,14 @@ func TestUserInstallOff_UserAppTokenAndOriginRefused(t *testing.T) {
 	session := r.login(t, "inert@example.test", "inert-password-1")
 	notesToken := r.writeToken(t, session)
 
-	status, out := r.json(t, "POST", "/api/v1/authserver/install-app", session,
+	status, out := r.json(t, "POST", "/api/v1/apps/install-app", session,
 		map[string]any{"url": rigCalendar, "access": "write", "notifications": false})
 	data, _ := out["data"].(map[string]any)
 	calendar, _ := data["id"].(string)
 	if status != 200 || calendar == "" {
 		t.Fatalf("install-app: %d %v", status, out)
 	}
-	status, out = r.json(t, "POST", "/api/v1/authserver/issue-app-code", session,
+	status, out = r.json(t, "POST", "/api/v1/apps/issue-app-code", session,
 		map[string]any{"id": calendar, "codeChallenge": rigChallenge, "origin": rigCalendar})
 	data, _ = out["data"].(map[string]any)
 	code, _ := data["code"].(string)

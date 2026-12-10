@@ -24,7 +24,7 @@ external channels (Telegram, web push), always attributed to the app.
 ## Send
 
 ```
-POST {issuer}/api/v1/notification/send-app-notification
+POST {issuer}/api/v1/apps/send-app-notification
 Authorization: Bearer <access_token>
 Content-Type: application/json
 
@@ -34,7 +34,7 @@ Content-Type: application/json
 ## Clear
 
 ```
-POST {issuer}/api/v1/notification/clear-app-notification
+POST {issuer}/api/v1/apps/clear-app-notification
 Authorization: Bearer <access_token>
 Content-Type: application/json
 

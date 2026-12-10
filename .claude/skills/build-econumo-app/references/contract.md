@@ -382,7 +382,7 @@ grant_type=authorization_code&code=…&redirect_uri=<your origin>&client_id=<ini
 
 Text under the app's sidebar entry, at most 40 characters of plain text:
 
-- `POST {issuer}/api/v1/authserver/set-app-launcher` with `{"text": "3 due"}` and the app's own
+- `POST {issuer}/api/v1/apps/set-app-launcher` with `{"text": "3 due"}` and the app's own
   token (read or write): stored for this user and app and shown on every device. Control and
   format characters are removed; text over 40 characters is refused with a validation error
   (`errors.text`). Empty text clears it. Refused (400, no `messageCode`) when the app's install

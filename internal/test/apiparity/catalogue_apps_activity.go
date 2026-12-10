@@ -3,7 +3,7 @@ package apiparity
 // The activity log: the owner's writes in full and reads per day, only the
 // visible account linked; the guest sees only its own row; a session only.
 func init() {
-	const base = "/api/v1/authserver/"
+	const base = "/api/v1/apps/"
 	register(Scenario{Name: "apps_activity", Calls: func() []Call {
 		return []Call{
 			{Label: "get-app-activity-list", Method: "GET", Path: base + "get-app-activity-list", Auth: "owner", Setup: SeedAppActivity},

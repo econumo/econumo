@@ -215,8 +215,20 @@ unless `ECONUMO_APPS=true` (see Configuration).
   `approval_id`; the exchange refuses a code whose approval is no longer current. Every app
   route takes only a live `session` token (`IsLiveSession`, checked before the
   disabled-server check), except `set-app-launcher`, which takes the app's own token.
+- Routes: every app-specific route is in the path module `/api/v1/apps/` (swagger tag `Apps`;
+  no Go package of its own: handlers stay in `authserver/api` and `notification/api`). The
+  module's session-only routes are the SPA's app management (`get-app-list`, `preview-app`,
+  `install-app`, `update-app`, `uninstall-app`, `approve-app`, `set-app-order`,
+  `set-app-notifications`, `issue-app-code`, `get-app-activity-list`,
+  `get-app-notification-list`); the only ones an app's own token may call are
+  `set-app-launcher`, `send-app-notification` and `clear-app-notification`. A new app-only
+  route goes there too. The OAuth server's consent and connections
+  (`get-authorization-request`, `approve-authorization`, `decline-authorization`,
+  `get-connected-app-list`, `revoke-connected-app`) stay in `/api/v1/authserver/`.
 - Scope `write` (OAuth only, never a PAT) is admitted only on routes `middleware.AppAccessRoutes`
-  allows: default deny, no account-security, sharing, billing or authserver route. Every new
+  allows: default deny, no account-security, sharing, billing or authserver route, and no
+  `apps/` route but `send-app-notification` and `clear-app-notification` (`set-app-launcher`
+  is listed as denied and admitted by its own exception, for read tokens too). Every new
   `/api/v1` route must be classified there (guard
   `internal/test/apiparity/app_access_guard_test.go`). An app token with an `Origin` header
   other than its app's gets the frozen 401.
@@ -233,12 +245,12 @@ unless `ECONUMO_APPS=true` (see Configuration).
 **App notifications** (owned by `notification`; spec section "App notification rules",
 migration `20261218000000`; guide `docs/apps.md` Notifications):
 
-- Routes: `notification/send-app-notification` and `clear-app-notification` take only the
+- Routes: `apps/send-app-notification` and `apps/clear-app-notification` take only the
   embedded app's own `read`/`write` token (explicit exception in the auth gate, not
   `ReadScopePaths`), are app-allowed and readonly-allowed, ignore `Idempotency-Key`, and
   answer the same empty success whatever happened. Their own limiter (20 sends / 120 clears
   per user and app per sliding minute) is charged in the handler BEFORE the body is
-  decoded. `get-app-notification-list`, `authserver/set-app-notifications` and dismissal
+  decoded. `apps/get-app-notification-list`, `apps/set-app-notifications` and dismissal
   of an app row need a live session; `get-notification-list` never returns app rows.
 - Consent: only a snapshot approved with `notificationsAcknowledged` grants notifications
   (the migration turned every earlier one off); checks read the install, per user and app,

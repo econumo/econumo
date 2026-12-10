@@ -249,7 +249,7 @@ export function writeConfig(opts?: WriteOptions): AxiosRequestConfig {
 
 // A code request is not a retried write: a replay must return a code, not 409,
 // and a key per call would only fill idempotency_keys.
-export const NO_IDEMPOTENCY_KEY_PATHS: readonly string[] = ['/api/v1/authserver/issue-app-code']
+export const NO_IDEMPOTENCY_KEY_PATHS: readonly string[] = ['/api/v1/apps/issue-app-code']
 
 function wantsIdempotencyKey(url: string | undefined): boolean {
   const path = url ?? ''

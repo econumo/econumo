@@ -54,7 +54,7 @@ function deferredList() {
   let release: (data: unknown) => void = () => {}
   let calls = 0
   server.use(
-    http.get('*/api/v1/authserver/get-app-list', async () => {
+    http.get('*/api/v1/apps/get-app-list', async () => {
       calls++
       const data = await new Promise((resolve) => { release = resolve })
       return ok(data)
@@ -73,7 +73,7 @@ beforeEach(() => {
 
 test('useAppList does not fetch while apps are unavailable', async () => {
   let calls = 0
-  server.use(http.get('*/api/v1/authserver/get-app-list', () => { calls++; return ok([app]) }))
+  server.use(http.get('*/api/v1/apps/get-app-list', () => { calls++; return ok([app]) }))
   window.econumoConfig = { APPS: false, MCP_URL: `${window.location.origin}/mcp` }
   const { wrapper } = makeWrapper()
   const { result } = renderHook(() => useAppList(), { wrapper })
@@ -83,7 +83,7 @@ test('useAppList does not fetch while apps are unavailable', async () => {
 })
 
 test('useAppList fetches the list when apps are available', async () => {
-  server.use(http.get('*/api/v1/authserver/get-app-list', () => ok([app])))
+  server.use(http.get('*/api/v1/apps/get-app-list', () => ok([app])))
   const { wrapper } = makeWrapper()
   const { result } = renderHook(() => useAppList(), { wrapper })
   await waitFor(() => expect(result.current.data).toEqual([app]))
@@ -103,7 +103,7 @@ test('a get-app-list response that lands after sign-out never fills the cache', 
 
 test('a network failure ends in an error after two retries; SessionChangedError is not retried', async () => {
   let calls = 0
-  server.use(http.get('*/api/v1/authserver/get-app-list', () => { calls++; return HttpResponse.error() }))
+  server.use(http.get('*/api/v1/apps/get-app-list', () => { calls++; return HttpResponse.error() }))
   const first = makeWrapper()
   const { result } = renderHook(() => useAppList(), { wrapper: first.wrapper })
   await waitFor(() => expect(result.current.isError).toBe(true))
@@ -123,7 +123,7 @@ test('a network failure ends in an error after two retries; SessionChangedError 
 test('a failure that lands after sign-out is a SessionChangedError and is not retried', async () => {
   let calls = 0
   let fail: () => void = () => {}
-  server.use(http.get('*/api/v1/authserver/get-app-list', async () => {
+  server.use(http.get('*/api/v1/apps/get-app-list', async () => {
     calls++
     await new Promise<void>((resolve) => { fail = resolve })
     return HttpResponse.error()
@@ -140,7 +140,7 @@ test('a failure that lands after sign-out is a SessionChangedError and is not re
 
 test('useApp with fresh refetches on mount over a cached list and finds the app', async () => {
   let calls = 0
-  server.use(http.get('*/api/v1/authserver/get-app-list', () => { calls++; return ok([app]) }))
+  server.use(http.get('*/api/v1/apps/get-app-list', () => { calls++; return ok([app]) }))
   const { queryClient, wrapper } = makeWrapper()
   queryClient.setQueryData(['apps'], [{ ...app, isApproved: false }])
   const { result } = renderHook(() => useApp(app.id, { fresh: true }), { wrapper })
@@ -153,7 +153,7 @@ test('useApp with fresh refetches on mount over a cached list and finds the app'
 })
 
 test('install fires appAppInstall with access and global only', async () => {
-  server.use(http.post('*/api/v1/authserver/install-app', () => ok(app)))
+  server.use(http.post('*/api/v1/apps/install-app', () => ok(app)))
   const { queryClient, wrapper } = makeWrapper()
   const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
   const { result } = renderHook(() => useAppInstall(), { wrapper })
@@ -166,7 +166,7 @@ test('install fires appAppInstall with access and global only', async () => {
 })
 
 test('approve fires appAppApprove and invalidates apps', async () => {
-  server.use(http.post('*/api/v1/authserver/approve-app', () => ok({ ...app, access: 'read', isGlobal: false })))
+  server.use(http.post('*/api/v1/apps/approve-app', () => ok({ ...app, access: 'read', isGlobal: false })))
   const { queryClient, wrapper } = makeWrapper()
   const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
   const { result } = renderHook(() => useAppApprove(), { wrapper })
@@ -177,7 +177,7 @@ test('approve fires appAppApprove and invalidates apps', async () => {
 })
 
 test('uninstall invalidates apps and connected apps, clears the launcher override, fires appAppUninstall', async () => {
-  server.use(http.post('*/api/v1/authserver/uninstall-app', () => ok({})))
+  server.use(http.post('*/api/v1/apps/uninstall-app', () => ok({})))
   const { queryClient, wrapper } = makeWrapper()
   const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
   setLauncherOverride(app.id, '3 new')
@@ -198,8 +198,8 @@ test('uninstall invalidates apps and connected apps, clears the launcher overrid
 
 test('update fires appAppUpdate; reorder fires appAppReorder with no properties', async () => {
   server.use(
-    http.post('*/api/v1/authserver/update-app', () => ok({ ...app, isGlobal: false, access: 'read' })),
-    http.post('*/api/v1/authserver/set-app-order', () => ok({})),
+    http.post('*/api/v1/apps/update-app', () => ok({ ...app, isGlobal: false, access: 'read' })),
+    http.post('*/api/v1/apps/set-app-order', () => ok({})),
   )
   const { queryClient, wrapper } = makeWrapper()
   const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
@@ -232,7 +232,7 @@ test('endAppsSession cancels and removes the apps queries and clears launcher ov
 
 function failingListWith(apps: AppDto[]) {
   let calls = 0
-  server.use(http.get('*/api/v1/authserver/get-app-list', () => { calls++; return HttpResponse.error() }))
+  server.use(http.get('*/api/v1/apps/get-app-list', () => { calls++; return HttpResponse.error() }))
   const { queryClient, wrapper } = makeWrapper()
   queryClient.setQueryData(['apps'], apps)
   const list = renderHook(() => useAppList(), { wrapper }).result
@@ -242,7 +242,7 @@ function failingListWith(apps: AppDto[]) {
 const userApp: AppDto = { ...app, id: '0193a1b2-0000-7000-8000-000000000002', name: 'Split', isGlobal: false, access: 'read' }
 
 test('install writes the returned app into the list even when the refetch fails', async () => {
-  server.use(http.post('*/api/v1/authserver/install-app', () => ok(app)))
+  server.use(http.post('*/api/v1/apps/install-app', () => ok(app)))
   const { wrapper, list, calls } = failingListWith([{ ...app, isInstalled: false, isApproved: false }])
   await waitFor(() => expect(list.current.isError).toBe(true))
   const install = renderHook(() => useAppInstall(), { wrapper }).result
@@ -253,14 +253,14 @@ test('install writes the returned app into the list even when the refetch fails'
   await waitFor(() => expect(list.current.isFetching).toBe(false))
   expect(list.current.data).toEqual([app])
 
-  server.use(http.post('*/api/v1/authserver/install-app', () => ok(userApp)))
+  server.use(http.post('*/api/v1/apps/install-app', () => ok(userApp)))
   install.current.mutate({ url: userApp.origin, access: 'read', notifications: false })
   await waitFor(() => expect(list.current.data).toEqual([app, userApp]))
 })
 
 test('update writes the returned app into the list even when the refetch fails', async () => {
   const updated = { ...userApp, access: 'write' as const, isApproved: false }
-  server.use(http.post('*/api/v1/authserver/update-app', () => ok(updated)))
+  server.use(http.post('*/api/v1/apps/update-app', () => ok(updated)))
   const { wrapper, list } = failingListWith([app, userApp])
   await waitFor(() => expect(list.current.isError).toBe(true))
   const update = renderHook(() => useAppUpdate(), { wrapper }).result
@@ -271,7 +271,7 @@ test('update writes the returned app into the list even when the refetch fails',
 })
 
 test('uninstall drops a user app and marks an official one not installed even when the refetch fails', async () => {
-  server.use(http.post('*/api/v1/authserver/uninstall-app', () => ok({})))
+  server.use(http.post('*/api/v1/apps/uninstall-app', () => ok({})))
   const { wrapper, list } = failingListWith([app, userApp])
   await waitFor(() => expect(list.current.isError).toBe(true))
   const uninstall = renderHook(() => useAppUninstall(), { wrapper }).result
@@ -298,11 +298,11 @@ function useAppWrite(name: AppWrite, perCall: { onSuccess: () => void; onError: 
 }
 
 const WRITES: [AppWrite, string, unknown][] = [
-  ['install', '*/api/v1/authserver/install-app', app],
-  ['update', '*/api/v1/authserver/update-app', { ...app, access: 'read' }],
-  ['uninstall', '*/api/v1/authserver/uninstall-app', {}],
-  ['approve', '*/api/v1/authserver/approve-app', { ...app, access: 'read' }],
-  ['order', '*/api/v1/authserver/set-app-order', {}],
+  ['install', '*/api/v1/apps/install-app', app],
+  ['update', '*/api/v1/apps/update-app', { ...app, access: 'read' }],
+  ['uninstall', '*/api/v1/apps/uninstall-app', {}],
+  ['approve', '*/api/v1/apps/approve-app', { ...app, access: 'read' }],
+  ['order', '*/api/v1/apps/set-app-order', {}],
 ]
 
 function startHeldWrite(name: AppWrite, url: string, respond: () => Response) {
@@ -362,7 +362,7 @@ describe('an answer that lands after the session changed', () => {
   })
 
   test('the same user signing in again with a new token is another session too', async () => {
-    const w = startHeldWrite('uninstall', '*/api/v1/authserver/uninstall-app', () => ok({}))
+    const w = startHeldWrite('uninstall', '*/api/v1/apps/uninstall-app', () => ok({}))
     await waitFor(() => expect(w.result.current.isPending).toBe(true))
     setToken('tok2', 'u1')
     w.answer()
@@ -388,7 +388,7 @@ describe('an answer that lands after the session changed', () => {
   })
 
   test('with the session unchanged, a failure toasts and reaches the page callback', async () => {
-    const w = startHeldWrite('uninstall', '*/api/v1/authserver/uninstall-app', () => HttpResponse.json({ success: false, message: 'x', code: 500, exceptionType: 'x' }, { status: 500 }))
+    const w = startHeldWrite('uninstall', '*/api/v1/apps/uninstall-app', () => HttpResponse.json({ success: false, message: 'x', code: 500, exceptionType: 'x' }, { status: 500 }))
     await waitFor(() => expect(w.result.current.isPending).toBe(true))
     w.answer()
     await waitFor(() => expect(w.perCall.onError).toHaveBeenCalled())
@@ -406,7 +406,7 @@ function deferredNotificationList() {
   let release: (data: unknown) => void = () => {}
   let calls = 0
   server.use(
-    http.get('*/api/v1/notification/get-app-notification-list', async () => {
+    http.get('*/api/v1/apps/get-app-notification-list', async () => {
       calls++
       const data = await new Promise((resolve) => { release = resolve })
       return ok(data)
@@ -423,7 +423,7 @@ describe('the app notification list', () => {
 
   test('the app notification list polls each minute and refetches on focus and reconnect', async () => {
     let calls = 0
-    server.use(http.get('*/api/v1/notification/get-app-notification-list', () => { calls++; return ok(noticeList) }))
+    server.use(http.get('*/api/v1/apps/get-app-notification-list', () => { calls++; return ok(noticeList) }))
     const { queryClient, wrapper } = makeWrapper()
     const { result } = renderHook(() => useAppNotificationList(), { wrapper })
     await waitFor(() => expect(result.current.data).toEqual(noticeList))
@@ -445,7 +445,7 @@ describe('the app notification list', () => {
 
   test('the app notification list does not fetch while apps are unavailable', async () => {
     let calls = 0
-    server.use(http.get('*/api/v1/notification/get-app-notification-list', () => { calls++; return ok(noticeList) }))
+    server.use(http.get('*/api/v1/apps/get-app-notification-list', () => { calls++; return ok(noticeList) }))
     window.econumoConfig = { APPS: false, MCP_URL: `${window.location.origin}/mcp` }
     const { wrapper } = makeWrapper()
     const { result } = renderHook(() => useAppNotificationList(), { wrapper })
@@ -455,7 +455,7 @@ describe('the app notification list', () => {
   })
 
   test('a 404 from get-app-notification-list is an empty list', async () => {
-    server.use(http.get('*/api/v1/notification/get-app-notification-list', () => HttpResponse.json({ success: false, message: 'Not found', code: 0, errors: {} }, { status: 404 })))
+    server.use(http.get('*/api/v1/apps/get-app-notification-list', () => HttpResponse.json({ success: false, message: 'Not found', code: 0, errors: {} }, { status: 404 })))
     const { wrapper } = makeWrapper()
     const { result } = renderHook(() => useAppNotificationList(), { wrapper })
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
@@ -490,8 +490,8 @@ describe('the app notification list', () => {
 
 describe('isUsableNow', () => {
   type Row = [string, boolean]
-  const failing = () => server.use(http.get('*/api/v1/notification/get-app-notification-list', () => HttpResponse.error()))
-  const answering = () => server.use(http.get('*/api/v1/notification/get-app-notification-list', () => ok(noticeList)))
+  const failing = () => server.use(http.get('*/api/v1/apps/get-app-notification-list', () => HttpResponse.error()))
+  const answering = () => server.use(http.get('*/api/v1/apps/get-app-notification-list', () => ok(noticeList)))
 
   async function observe(setup: 'cached-pending' | 'fresh' | 'cached-failed' | 'first-failed') {
     const { queryClient, wrapper } = makeWrapper()
@@ -541,7 +541,7 @@ describe('isUsableNow', () => {
     const held: ((answer: Response) => void)[] = []
     let failing = false
     server.use(
-      http.get('*/api/v1/notification/get-app-notification-list', () => (
+      http.get('*/api/v1/apps/get-app-notification-list', () => (
         failing ? HttpResponse.error() : new Promise<Response>((resolve) => { held.push(resolve) })
       )),
     )
@@ -648,7 +648,7 @@ describe('isUsableNow', () => {
   })
 
   test('a usable list stops being usable when the session ends, with no fetch to re-render it', async () => {
-    server.use(http.get('*/api/v1/authserver/get-app-list', () => ok([app])))
+    server.use(http.get('*/api/v1/apps/get-app-list', () => ok([app])))
     const { queryClient, wrapper } = makeWrapper()
     const { result } = renderHook(() => useAppList(), { wrapper })
     await waitFor(() => expect(isUsableNow(result.current, true)).toBe(true))
@@ -773,7 +773,7 @@ describe('isUsableNow', () => {
     let failing = true
     let release: () => void = () => {}
     server.use(
-      http.get('*/api/v1/authserver/get-app-list', async () => {
+      http.get('*/api/v1/apps/get-app-list', async () => {
         listCalls++
         if (failing) {
           return HttpResponse.error()
@@ -781,7 +781,7 @@ describe('isUsableNow', () => {
         await new Promise<void>((resolve) => { release = resolve })
         return ok([app, userApp])
       }),
-      http.post('*/api/v1/authserver/set-app-notifications', () => ok({ ...app, notificationSettings: { send: false, dot: true } })),
+      http.post('*/api/v1/apps/set-app-notifications', () => ok({ ...app, notificationSettings: { send: false, dot: true } })),
     )
     const { queryClient, wrapper } = makeWrapper()
     queryClient.setQueryData(['apps'], [app, userApp])
@@ -803,7 +803,7 @@ describe('the app notification switches', () => {
 
   test('setting the switches replaces the cached app and invalidates the notification list', async () => {
     let body: unknown
-    server.use(http.post('*/api/v1/authserver/set-app-notifications', async ({ request }) => {
+    server.use(http.post('*/api/v1/apps/set-app-notifications', async ({ request }) => {
       body = await request.json()
       return ok(muted)
     }))
@@ -819,7 +819,7 @@ describe('the app notification switches', () => {
   })
 
   test('setting the switches invalidates the apps list, so a restored list never reads as fresh after the write', async () => {
-    server.use(http.post('*/api/v1/authserver/set-app-notifications', () => ok(muted)))
+    server.use(http.post('*/api/v1/apps/set-app-notifications', () => ok(muted)))
     const { queryClient, wrapper } = makeWrapper()
     queryClient.setQueryData(['apps'], [app, userApp])
     const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
@@ -832,8 +832,8 @@ describe('the app notification switches', () => {
 
   test('the save settles on its own answer, without waiting for the apps list refetch', async () => {
     server.use(
-      http.post('*/api/v1/authserver/set-app-notifications', () => ok(muted)),
-      http.get('*/api/v1/authserver/get-app-list', () => new Promise<Response>(() => {})),
+      http.post('*/api/v1/apps/set-app-notifications', () => ok(muted)),
+      http.get('*/api/v1/apps/get-app-list', () => new Promise<Response>(() => {})),
     )
     const { queryClient, wrapper } = makeWrapper()
     queryClient.setQueryData(['apps'], [app])
@@ -847,7 +847,7 @@ describe('the app notification switches', () => {
   test('a failed save toasts nothing: the settings card shows it inline', async () => {
     const toastError = vi.spyOn(toast, 'error').mockImplementation(() => '')
     try {
-      server.use(http.post('*/api/v1/authserver/set-app-notifications', () => HttpResponse.json({ success: false, message: 'x', code: 500, exceptionType: 'x' }, { status: 500 })))
+      server.use(http.post('*/api/v1/apps/set-app-notifications', () => HttpResponse.json({ success: false, message: 'x', code: 500, exceptionType: 'x' }, { status: 500 })))
       const { queryClient, wrapper } = makeWrapper()
       queryClient.setQueryData(['apps'], [app])
       const { result } = renderHook(() => useSetAppNotifications(), { wrapper })
@@ -861,7 +861,7 @@ describe('the app notification switches', () => {
   })
 
   test('a failed save invalidates the apps list and the notification list: the server may have committed it', async () => {
-    server.use(http.post('*/api/v1/authserver/set-app-notifications', () => HttpResponse.json({ success: false, message: 'x', code: 500, exceptionType: 'x' }, { status: 500 })))
+    server.use(http.post('*/api/v1/apps/set-app-notifications', () => HttpResponse.json({ success: false, message: 'x', code: 500, exceptionType: 'x' }, { status: 500 })))
     const { queryClient, wrapper } = makeWrapper()
     queryClient.setQueryData(['apps'], [app])
     const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
@@ -873,7 +873,7 @@ describe('the app notification switches', () => {
   })
 
   test('only the switch that changed fires its event, with enabled', async () => {
-    server.use(http.post('*/api/v1/authserver/set-app-notifications', () => ok(muted)))
+    server.use(http.post('*/api/v1/apps/set-app-notifications', () => ok(muted)))
     const { queryClient, wrapper } = makeWrapper()
     queryClient.setQueryData(['apps'], [app])
     const { result } = renderHook(() => useSetAppNotifications(), { wrapper })
@@ -883,7 +883,7 @@ describe('the app notification switches', () => {
 
     vi.mocked(trackEvent).mockClear()
     const quiet: AppDto = { ...muted, notificationSettings: { send: false, dot: false } }
-    server.use(http.post('*/api/v1/authserver/set-app-notifications', () => ok(quiet)))
+    server.use(http.post('*/api/v1/apps/set-app-notifications', () => ok(quiet)))
     result.current.mutate({ id: app.id, send: false, dot: false })
     await waitFor(() => expect(trackEvent).toHaveBeenCalled())
     expect(vi.mocked(trackEvent).mock.calls).toEqual([[METRICS.APP_NOTIFICATION_DOT_CHANGE, { enabled: false }]])
@@ -891,7 +891,7 @@ describe('the app notification switches', () => {
 
   test('the switches before the call are those cached when it started, not after a refetch', async () => {
     let answer: () => void = () => {}
-    server.use(http.post('*/api/v1/authserver/set-app-notifications', async () => {
+    server.use(http.post('*/api/v1/apps/set-app-notifications', async () => {
       await new Promise<void>((resolve) => { answer = resolve })
       return ok(muted)
     }))
@@ -909,7 +909,7 @@ describe('the app notification switches', () => {
 
   test('a switches answer that arrives after the session changed writes nothing and invalidates nothing', async () => {
     let answer: () => void = () => {}
-    server.use(http.post('*/api/v1/authserver/set-app-notifications', async () => {
+    server.use(http.post('*/api/v1/apps/set-app-notifications', async () => {
       await new Promise<void>((resolve) => { answer = resolve })
       return ok(muted)
     }))
@@ -999,10 +999,10 @@ describe('dismissing an app notification', () => {
 
 test('approve, install, uninstall and update invalidate the notification list', async () => {
   server.use(
-    http.post('*/api/v1/authserver/approve-app', () => ok(app)),
-    http.post('*/api/v1/authserver/install-app', () => ok(app)),
-    http.post('*/api/v1/authserver/uninstall-app', () => ok({})),
-    http.post('*/api/v1/authserver/update-app', () => ok(app)),
+    http.post('*/api/v1/apps/approve-app', () => ok(app)),
+    http.post('*/api/v1/apps/install-app', () => ok(app)),
+    http.post('*/api/v1/apps/uninstall-app', () => ok({})),
+    http.post('*/api/v1/apps/update-app', () => ok(app)),
   )
   const { queryClient, wrapper } = makeWrapper()
   const invalidate = vi.spyOn(queryClient, 'invalidateQueries')

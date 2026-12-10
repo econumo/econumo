@@ -27,29 +27,29 @@ func tokenID(ctx context.Context) vo.Id {
 	return id
 }
 
-// GetAppList handles GET /api/v1/authserver/get-app-list.
+// GetAppList handles GET /api/v1/apps/get-app-list.
 //
 // @Summary     List apps
 // @Description Returns the embedded apps the caller sees (official ones and the ones they installed by address), in their launcher order. A session token only.
-// @Tags        AuthServer
+// @Tags        Apps
 // @Produce     json
 // @Success     200 {object} apidoc.JsonResponseOk{data=[]model.AppView}
 // @Failure     400 {object} apidoc.JsonResponseError
 // @Failure     401 {object} apidoc.JsonResponseUnauthorized
 // @Failure     500 {object} apidoc.JsonResponseException
 // @Security    Bearer
-// @Router      /api/v1/authserver/get-app-list [get]
+// @Router      /api/v1/apps/get-app-list [get]
 func (h *Handlers) GetAppList(w http.ResponseWriter, r *http.Request) {
 	endpoint.HandleNoBody(w, r, func(ctx context.Context, userID vo.Id) ([]model.AppView, error) {
 		return h.svc.ListUserApps(ctx, userID, tokenID(ctx))
 	})
 }
 
-// PreviewApp handles POST /api/v1/authserver/preview-app.
+// PreviewApp handles POST /api/v1/apps/preview-app.
 //
 // @Summary     Preview an app by its address
 // @Description Fetches the app's manifest and returns what the install screen shows. Stores nothing. A session token only.
-// @Tags        AuthServer
+// @Tags        Apps
 // @Accept      json
 // @Produce     json
 // @Param       request body     model.PreviewAppRequest true "App address"
@@ -60,18 +60,18 @@ func (h *Handlers) GetAppList(w http.ResponseWriter, r *http.Request) {
 // @Failure     429     {object} apidoc.JsonResponseError
 // @Failure     500     {object} apidoc.JsonResponseException
 // @Security    Bearer
-// @Router      /api/v1/authserver/preview-app [post]
+// @Router      /api/v1/apps/preview-app [post]
 func (h *Handlers) PreviewApp(w http.ResponseWriter, r *http.Request) {
 	endpoint.Handle(w, r, func(ctx context.Context, userID vo.Id, req model.PreviewAppRequest) (model.AppPreviewResult, error) {
 		return h.svc.PreviewApp(ctx, userID, tokenID(ctx), req)
 	})
 }
 
-// InstallApp handles POST /api/v1/authserver/install-app.
+// InstallApp handles POST /api/v1/apps/install-app.
 //
 // @Summary     Install an app
 // @Description Puts an official app back on the launcher (id), or installs and approves the app at an address (url) with the access and notifications the user was shown. A session token only.
-// @Tags        AuthServer
+// @Tags        Apps
 // @Accept      json
 // @Produce     json
 // @Param       request body     model.InstallAppRequest true "Install request"
@@ -82,18 +82,18 @@ func (h *Handlers) PreviewApp(w http.ResponseWriter, r *http.Request) {
 // @Failure     429     {object} apidoc.JsonResponseError
 // @Failure     500     {object} apidoc.JsonResponseException
 // @Security    Bearer
-// @Router      /api/v1/authserver/install-app [post]
+// @Router      /api/v1/apps/install-app [post]
 func (h *Handlers) InstallApp(w http.ResponseWriter, r *http.Request) {
 	endpoint.Handle(w, r, func(ctx context.Context, userID vo.Id, req model.InstallAppRequest) (model.AppView, error) {
 		return h.svc.InstallApp(ctx, userID, tokenID(ctx), req)
 	})
 }
 
-// UpdateApp handles POST /api/v1/authserver/update-app.
+// UpdateApp handles POST /api/v1/apps/update-app.
 //
 // @Summary     Update an app
 // @Description Fetches the manifest of an app the user installed by address again. A change to its access, notifications or origin clears the approval. A session token only.
-// @Tags        AuthServer
+// @Tags        Apps
 // @Accept      json
 // @Produce     json
 // @Param       request body     model.AppIDRequest true "App id"
@@ -104,7 +104,7 @@ func (h *Handlers) InstallApp(w http.ResponseWriter, r *http.Request) {
 // @Failure     429     {object} apidoc.JsonResponseError
 // @Failure     500     {object} apidoc.JsonResponseException
 // @Security    Bearer
-// @Router      /api/v1/authserver/update-app [post]
+// @Router      /api/v1/apps/update-app [post]
 func (h *Handlers) UpdateApp(w http.ResponseWriter, r *http.Request) {
 	endpoint.Handle(w, r, func(ctx context.Context, userID vo.Id, req model.AppIDRequest) (model.AppView, error) {
 		v, err := h.svc.UpdateUserApp(ctx, userID, tokenID(ctx), req)
@@ -112,11 +112,11 @@ func (h *Handlers) UpdateApp(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// UninstallApp handles POST /api/v1/authserver/uninstall-app.
+// UninstallApp handles POST /api/v1/apps/uninstall-app.
 //
 // @Summary     Uninstall an app
 // @Description Ends the user's access to the app: its approval, codes and connections go. An app installed by address is deleted; an official one stays available to install again. A session token only.
-// @Tags        AuthServer
+// @Tags        Apps
 // @Accept      json
 // @Produce     json
 // @Param       request body     model.AppIDRequest true "App id"
@@ -125,7 +125,7 @@ func (h *Handlers) UpdateApp(w http.ResponseWriter, r *http.Request) {
 // @Failure     401     {object} apidoc.JsonResponseUnauthorized
 // @Failure     500     {object} apidoc.JsonResponseException
 // @Security    Bearer
-// @Router      /api/v1/authserver/uninstall-app [post]
+// @Router      /api/v1/apps/uninstall-app [post]
 func (h *Handlers) UninstallApp(w http.ResponseWriter, r *http.Request) {
 	endpoint.Handle(w, r, func(ctx context.Context, userID vo.Id, req model.AppIDRequest) (model.AppEmptyResult, error) {
 		v, err := h.svc.UninstallApp(ctx, userID, tokenID(ctx), req)
@@ -133,11 +133,11 @@ func (h *Handlers) UninstallApp(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// ApproveApp handles POST /api/v1/authserver/approve-app.
+// ApproveApp handles POST /api/v1/apps/approve-app.
 //
 // @Summary     Approve an app
 // @Description Records the user's approval of the origin, access and notifications they were shown; refused with authserver.manifest_changed when the app's stored ones differ. A session token only.
-// @Tags        AuthServer
+// @Tags        Apps
 // @Accept      json
 // @Produce     json
 // @Param       request body     model.ApproveAppRequest true "Approval"
@@ -146,18 +146,18 @@ func (h *Handlers) UninstallApp(w http.ResponseWriter, r *http.Request) {
 // @Failure     401     {object} apidoc.JsonResponseUnauthorized
 // @Failure     500     {object} apidoc.JsonResponseException
 // @Security    Bearer
-// @Router      /api/v1/authserver/approve-app [post]
+// @Router      /api/v1/apps/approve-app [post]
 func (h *Handlers) ApproveApp(w http.ResponseWriter, r *http.Request) {
 	endpoint.Handle(w, r, func(ctx context.Context, userID vo.Id, req model.ApproveAppRequest) (model.AppView, error) {
 		return h.svc.ApproveApp(ctx, userID, tokenID(ctx), req)
 	})
 }
 
-// SetAppOrder handles POST /api/v1/authserver/set-app-order.
+// SetAppOrder handles POST /api/v1/apps/set-app-order.
 //
 // @Summary     Order the app launcher
 // @Description Stores the launcher order; ids of apps the user does not see are dropped. A session token only.
-// @Tags        AuthServer
+// @Tags        Apps
 // @Accept      json
 // @Produce     json
 // @Param       request body     model.SetAppOrderRequest true "App ids in launcher order"
@@ -166,18 +166,18 @@ func (h *Handlers) ApproveApp(w http.ResponseWriter, r *http.Request) {
 // @Failure     401     {object} apidoc.JsonResponseUnauthorized
 // @Failure     500     {object} apidoc.JsonResponseException
 // @Security    Bearer
-// @Router      /api/v1/authserver/set-app-order [post]
+// @Router      /api/v1/apps/set-app-order [post]
 func (h *Handlers) SetAppOrder(w http.ResponseWriter, r *http.Request) {
 	endpoint.Handle(w, r, func(ctx context.Context, userID vo.Id, req model.SetAppOrderRequest) (model.AppEmptyResult, error) {
 		return h.svc.SetAppOrder(ctx, userID, tokenID(ctx), req)
 	})
 }
 
-// SetAppNotifications handles POST /api/v1/authserver/set-app-notifications.
+// SetAppNotifications handles POST /api/v1/apps/set-app-notifications.
 //
 // @Summary     Set an app's notification switches
 // @Description Sets both switches of an approved app absolutely and answers the app view. Send off stops what is still on its way to external channels; both off also deletes every stored notification of the app for the user. Refused with authserver.app_not_approved when the app has no current approval, and with authserver.app_notifications_not_approved when the approval does not include notifications. Allowed while the account is read-only. A session token only.
-// @Tags        AuthServer
+// @Tags        Apps
 // @Accept      json
 // @Produce     json
 // @Param       request body     model.SetAppNotificationsRequest true "App id and both switches"
@@ -186,18 +186,18 @@ func (h *Handlers) SetAppOrder(w http.ResponseWriter, r *http.Request) {
 // @Failure     401     {object} apidoc.JsonResponseUnauthorized
 // @Failure     500     {object} apidoc.JsonResponseException
 // @Security    Bearer
-// @Router      /api/v1/authserver/set-app-notifications [post]
+// @Router      /api/v1/apps/set-app-notifications [post]
 func (h *Handlers) SetAppNotifications(w http.ResponseWriter, r *http.Request) {
 	endpoint.Handle(w, r, func(ctx context.Context, userID vo.Id, req model.SetAppNotificationsRequest) (model.AppView, error) {
 		return h.svc.SetAppNotifySwitches(ctx, userID, tokenID(ctx), req)
 	})
 }
 
-// IssueAppCode handles POST /api/v1/authserver/issue-app-code.
+// IssueAppCode handles POST /api/v1/apps/issue-app-code.
 //
 // @Summary     Issue an app code
 // @Description Mints a one-time authorization code for an app the user approved, bound to the approved origin and to that approval; the app exchanges it at /oauth/token with redirect_uri set to its origin. Refused with authserver.app_not_approved when there is no current approval for this origin. Sent without an Idempotency-Key: a replay issues another code. A session token only.
-// @Tags        AuthServer
+// @Tags        Apps
 // @Accept      json
 // @Produce     json
 // @Param       request body     model.IssueAppCodeRequest true "App id, PKCE challenge and the app's origin"
@@ -207,18 +207,18 @@ func (h *Handlers) SetAppNotifications(w http.ResponseWriter, r *http.Request) {
 // @Failure     429     {object} apidoc.JsonResponseError
 // @Failure     500     {object} apidoc.JsonResponseException
 // @Security    Bearer
-// @Router      /api/v1/authserver/issue-app-code [post]
+// @Router      /api/v1/apps/issue-app-code [post]
 func (h *Handlers) IssueAppCode(w http.ResponseWriter, r *http.Request) {
 	endpoint.Handle(w, r, func(ctx context.Context, userID vo.Id, req model.IssueAppCodeRequest) (model.IssueAppCodeResult, error) {
 		return h.svc.IssueAppCode(ctx, userID, tokenID(ctx), req)
 	})
 }
 
-// SetAppLauncher handles POST /api/v1/authserver/set-app-launcher.
+// SetAppLauncher handles POST /api/v1/apps/set-app-launcher.
 //
 // @Summary     Set an app's launcher text
 // @Description Called by an embedded app with its own read or write app token (never a session) to set the short text under its own launcher entry; an empty text clears it. Invisible and control characters are removed. Refused with authserver.app_not_approved when the app's install is not approved.
-// @Tags        AuthServer
+// @Tags        Apps
 // @Accept      json
 // @Produce     json
 // @Param       request body     model.SetAppLauncherRequest true "Launcher text, at most 40 characters"
@@ -228,7 +228,7 @@ func (h *Handlers) IssueAppCode(w http.ResponseWriter, r *http.Request) {
 // @Failure     429     {object} apidoc.JsonResponseError
 // @Failure     500     {object} apidoc.JsonResponseException
 // @Security    Bearer
-// @Router      /api/v1/authserver/set-app-launcher [post]
+// @Router      /api/v1/apps/set-app-launcher [post]
 func (h *Handlers) SetAppLauncher(w http.ResponseWriter, r *http.Request) {
 	endpoint.Handle(w, r, func(ctx context.Context, userID vo.Id, req model.SetAppLauncherRequest) (model.AppEmptyResult, error) {
 		clientID, ok := middleware.ClientIDFromCtx(ctx)

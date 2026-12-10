@@ -330,7 +330,8 @@ Connected apps and asks for no apps list. Clients with no app URL (MCP) are unaf
   `/mcp`.
 - App-denied: everything that changes or reveals how the account is signed into or who may
   act for it: password, email change, sessions, personal tokens, linked sign-in providers,
-  the `authserver` and `oauth` routes, account deletion, and `import/ingest-*`. The builder
+  the `authserver` and `oauth` routes, every `apps/` route but the three an app calls with its
+  own token, account deletion, and `import/ingest-*`. The builder
   proposes the full list in the plan for Dmitry to read; when unsure, deny.
 - The classification is a table in `internal/web/middleware` beside `ReadScopePaths`, with a
   guard test (in the manner of the apiparity route guard) that fails when a registered route
@@ -382,7 +383,7 @@ Built as its own step after the access classification, which it depends on.
   grammatical agreement, with the time, the app, the outcome when it is not `ok`, and a
   link to the thing when it still exists and has a page. A read summary reads "Transactions:
   read 14 times". Subjects and verbs are catalogue keys in all 11 locales.
-- **Route.** `GET /api/v1/authserver/get-app-activity-list` (optional app id, cursor), session
+- **Route.** `GET /api/v1/apps/get-app-activity-list` (optional app id, cursor), session
   only, app-denied.
 - One new table on both engines; `enginecompare` covers the list.
 
@@ -394,7 +395,7 @@ Inbox as the authoritative list, one external channel per installation chosen by
 `ECONUMO_NOTIFY_URL` with Telegram first, verified destinations, a `Sender` per provider,
 and a leased worker that delivers inside the user's time range).
 
-- **Sending.** `POST /api/v1/notification/send-app-notification`, called by the app with its
+- **Sending.** `POST /api/v1/apps/send-app-notification`, called by the app with its
   own token (`read` or `write`; an explicit exception like `set-app-launcher`):
   `{id, text, path?, expiresAt?}`. `text` is plain, at most 200 characters. `path` is a
   path inside the app, opened at `/apps/:appId?p=<path>`. `id` is the app's own key: sending
@@ -452,7 +453,14 @@ and a leased worker that delivers inside the user's time range).
 - **No content from Econumo's data** is added to the message by Econumo; the text is the
   app's own. The AI allowlist is not involved.
 
-### Routes (all under `/api/v1/authserver/`)
+### Routes (all under `/api/v1/apps/`)
+
+Every app-specific route is in the path module `/api/v1/apps/` (swagger tag `Apps`); the
+handlers stay in `internal/authserver/api` and `internal/notification/api`. The module holds
+Econumo's own app management, session only, and the routes an app calls with its own token
+(`set-app-launcher`, `send-app-notification`, `clear-app-notification`); a new app-only route
+goes there too. The OAuth server's consent and connections stay under
+`/api/v1/authserver/`.
 
 | Route | Purpose |
 |---|---|
@@ -478,7 +486,7 @@ and a leased worker that delivers inside the user's time range).
   takes the user row lock and captures the generation like `approve-authorization`.
 - `set-app-launcher` is admitted for a `read` or `write` token of an embeddable app and for
   nothing else (not a session): an explicit exception in the scope gate, since `read`
-  otherwise admits only `GET`, and in the app-denied rule for `authserver`. It writes only the caller's own launcher text: up to 40
+  otherwise admits only `GET`, and in the app-denied rule for the `apps/` module. It writes only the caller's own launcher text: up to 40
   characters, plain text. It is allowed for a readonly user.
 - `approve-app`, `uninstall-app`, `issue-app-code`, `set-app-order`, `set-app-notifications`
   and `set-app-launcher`
@@ -629,7 +637,8 @@ desktop routes the parity scanner skips today), to be classified exactly once. D
 without discussion, besides sign-in and security: anything that delegates or shares access
 (connections, account and budget access grants and invites), import credentials and
 provider setup (not only `ingest-*`), billing links, notification settings and channel
-controls, the analytics and AI privacy switches, every `authserver` and `oauth` route.
+controls, the analytics and AI privacy switches, every `authserver` and `oauth` route, and
+every `apps/` route but `send-app-notification` and `clear-app-notification`.
 
 **Notifications need the approved capability.** `send-app-notification` and
 `clear-app-notification` require a current approved install whose snapshot has
@@ -1198,7 +1207,7 @@ re-approval may send after it.
 **Switches.** `notify_send` and `notify_dot` on `oauth_app_installs`, both on by default
 (a new migration on both engines; shipped migrations are not edited). `get-app-list`
 gains, per app, `notificationSettings: {send, dot}` and the computed `hasNotifications`;
-`notifications` stays the manifest capability. `POST /api/v1/authserver/set-app-notifications`
+`notifications` stays the manifest capability. `POST /api/v1/apps/set-app-notifications`
 (live session, app-denied, readonly-allowed) sets both absolutely. A new approval starts
 with both on: the user has just been shown "It will be able to send you notifications."
 again. Turning Send off skips that app's pending deliveries at once, with error kind `off`. Turning it on sends no backlog, whatever
@@ -1220,7 +1229,7 @@ of that user's stored notifications of the app, dismissed ones included, deliver
 first, and so frees their ids; with only one switch off nothing is deleted.
 
 **Routes** (all under `/api/v1`):
-- `POST notification/send-app-notification` and `POST notification/clear-app-notification`:
+- `POST apps/send-app-notification` and `POST apps/clear-app-notification`:
   the embedded app's own OAuth token, `read` or `write`, through an explicit
   method-and-path exception (`ReadScopePaths` is not enlarged); a session or personal
   token fails the own-app check. Classified app-allowed with activity "Notification: sent"
@@ -1236,7 +1245,7 @@ first, and so frees their ids; with only one switch off nothing is deleted.
   revokes the app's tokens, so a send after an uninstall answers the frozen 401, not
   `app_notifications_not_approved`; that code is for a live token whose install lacks the
   permission.
-- `GET notification/get-app-notification-list`: live session, app-denied.
+- `GET apps/get-app-notification-list`: live session, app-denied.
 - `POST notification/dismiss-notification` (existing): keeps its authentication for
   low-balance rows; an app row needs a live session. Dismissing a row of an inert app is
   allowed: it only hides.

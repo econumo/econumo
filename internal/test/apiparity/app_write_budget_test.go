@@ -115,7 +115,7 @@ func TestReadonlyUsersAppTokenSetsLauncher(t *testing.T) {
 	h := NewHarness(t, db)
 	SeedAppWriteTokens(t, h)
 
-	if status, body := appPost(t, h, AppReadonlyWriteToken, "/api/v1/authserver/set-app-launcher",
+	if status, body := appPost(t, h, AppReadonlyWriteToken, "/api/v1/apps/set-app-launcher",
 		map[string]any{"text": "3 due"}); status != http.StatusOK {
 		t.Fatalf("set-app-launcher = %d %s", status, body)
 	}

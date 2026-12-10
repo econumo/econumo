@@ -1,45 +1,45 @@
-== send POST /api/v1/notification/send-app-notification [appnotify] -> 200
+== send POST /api/v1/apps/send-app-notification [appnotify] -> 200
 {"success":true,"message":"","data":{}}
 
-== send-again POST /api/v1/notification/send-app-notification [appnotify] -> 200
+== send-again POST /api/v1/apps/send-app-notification [appnotify] -> 200
 {"success":true,"message":"","data":{}}
 
-== send-with-path POST /api/v1/notification/send-app-notification [appnotify] -> 200
+== send-with-path POST /api/v1/apps/send-app-notification [appnotify] -> 200
 {"success":true,"message":"","data":{}}
 
-== clear POST /api/v1/notification/clear-app-notification [appnotify] -> 200
+== clear POST /api/v1/apps/clear-app-notification [appnotify] -> 200
 {"success":true,"message":"","data":{}}
 
-== clear-missing POST /api/v1/notification/clear-app-notification [appnotify] -> 200
+== clear-missing POST /api/v1/apps/clear-app-notification [appnotify] -> 200
 {"success":true,"message":"","data":{}}
 
-== err:send-session POST /api/v1/notification/send-app-notification [owner] -> 401
+== err:send-session POST /api/v1/apps/send-app-notification [owner] -> 401
 {"success":false,"message":"Invalid access token","code":0,"errors":{}}
 
-== err:send-read-token POST /api/v1/notification/send-app-notification [read] -> 401
+== err:send-read-token POST /api/v1/apps/send-app-notification [read] -> 401
 {"success":false,"message":"Invalid access token","code":0,"errors":{}}
 
-== err:send-app-without-notifications POST /api/v1/notification/send-app-notification [appwrite] -> 400
+== err:send-app-without-notifications POST /api/v1/apps/send-app-notification [appwrite] -> 400
 {"success":false,"message":"This app isn't approved to send notifications.","code":400,"errors":{},"messageCode":"authserver.app_notifications_not_approved"}
 
-== err:send-blank-text POST /api/v1/notification/send-app-notification [appnotify] -> 400
+== err:send-blank-text POST /api/v1/apps/send-app-notification [appnotify] -> 400
 {"success":false,"message":"Form validation error","code":400,"errors":{"text":["Text must not be empty"]}}
 
-== err:send-long-text POST /api/v1/notification/send-app-notification [appnotify] -> 400
+== err:send-long-text POST /api/v1/apps/send-app-notification [appnotify] -> 400
 {"success":false,"message":"Form validation error","code":400,"errors":{"text":["Text must be at most 200 characters"]}}
 
-== err:send-control-character POST /api/v1/notification/send-app-notification [appnotify] -> 400
+== err:send-control-character POST /api/v1/apps/send-app-notification [appnotify] -> 400
 {"success":false,"message":"Form validation error","code":400,"errors":{"text":["Text must not contain control characters"]}}
 
-== err:send-bad-path POST /api/v1/notification/send-app-notification [appnotify] -> 400
+== err:send-bad-path POST /api/v1/apps/send-app-notification [appnotify] -> 400
 {"success":false,"message":"Form validation error","code":400,"errors":{"path":["Path is not valid"]}}
 
-== err:send-bad-id POST /api/v1/notification/send-app-notification [appnotify] -> 400
+== err:send-bad-id POST /api/v1/apps/send-app-notification [appnotify] -> 400
 {"success":false,"message":"Form validation error","code":400,"errors":{"id":["Id must be 1 to 200 characters"]}}
 
-== err:send-bad-expiry POST /api/v1/notification/send-app-notification [appnotify] -> 400
+== err:send-bad-expiry POST /api/v1/apps/send-app-notification [appnotify] -> 400
 {"success":false,"message":"Form validation error","code":400,"errors":{"expiresAt":["Expiry is not valid"]}}
 
-== err:clear-session POST /api/v1/notification/clear-app-notification [owner] -> 401
+== err:clear-session POST /api/v1/apps/clear-app-notification [owner] -> 401
 {"success":false,"message":"Invalid access token","code":0,"errors":{}}
 

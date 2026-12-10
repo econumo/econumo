@@ -53,7 +53,7 @@ func TestAppCORS_InstallAndUninstallApplyAtOnce(t *testing.T) {
 		t.Fatalf("before install: Allow-Origin=%q", got)
 	}
 
-	status, out := r.json(t, "POST", "/api/v1/authserver/install-app", session,
+	status, out := r.json(t, "POST", "/api/v1/apps/install-app", session,
 		map[string]any{"url": rigCalendar, "access": "write", "notifications": false})
 	data, _ := out["data"].(map[string]any)
 	calendar, _ := data["id"].(string)
@@ -64,7 +64,7 @@ func TestAppCORS_InstallAndUninstallApplyAtOnce(t *testing.T) {
 		t.Fatalf("right after install: Allow-Origin=%q want %q", got, rigCalendar)
 	}
 
-	if status, out := r.json(t, "POST", "/api/v1/authserver/uninstall-app", session, map[string]any{"id": calendar}); status != 200 {
+	if status, out := r.json(t, "POST", "/api/v1/apps/uninstall-app", session, map[string]any{"id": calendar}); status != 200 {
 		t.Fatalf("uninstall-app: %d %v", status, out)
 	}
 	if got := preflight(rigCalendar); got != "" {

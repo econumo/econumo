@@ -137,7 +137,7 @@ log).
 
 At most 40 characters of plain text under the app's sidebar entry:
 `frame.setLauncherText(tokens, text)` stores it for every device
-(`POST /api/v1/authserver/set-app-launcher`) and updates this tab at once. Keep it a short
+(`POST /api/v1/apps/set-app-launcher`) and updates this tab at once. Keep it a short
 status ("3 due"), not marketing. Empty text clears it.
 
 ### 7. Notifications (only if the shape needs them)

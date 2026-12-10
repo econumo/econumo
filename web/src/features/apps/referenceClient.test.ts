@@ -223,7 +223,7 @@ describe('connectEconumoFrame', () => {
     await done
     expect(f.posted().at(-1)).toEqual({ message: { econumo: 1, type: 'launcher', text: '3 due' }, target: ISSUER })
     const [url, init] = fetch.mock.calls[0]
-    expect(url).toBe('https://e.test/api/v1/authserver/set-app-launcher')
+    expect(url).toBe('https://e.test/api/v1/apps/set-app-launcher')
     expect(init!.method).toBe('POST')
     expect(init!.credentials).toBe('omit')
     expect(init!.redirect).toBe('error')

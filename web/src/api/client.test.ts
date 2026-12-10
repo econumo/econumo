@@ -640,15 +640,15 @@ it('a 401 from open-profile reaches the caller without clearing the token or nav
 })
 
 it('sends no Idempotency-Key to issue-app-code, whatever the backend host', async () => {
-  expect(NO_IDEMPOTENCY_KEY_PATHS).toEqual(['/api/v1/authserver/issue-app-code'])
+  expect(NO_IDEMPOTENCY_KEY_PATHS).toEqual(['/api/v1/apps/issue-app-code'])
   let captured: Headers | undefined
   server.use(
-    http.post('*/api/v1/authserver/issue-app-code', ({ request }) => {
+    http.post('*/api/v1/apps/issue-app-code', ({ request }) => {
       captured = request.headers
       return HttpResponse.json({ success: true, message: '', data: { code: 'c' } })
     }),
   )
-  await api.post(apiUrl('/api/v1/authserver/issue-app-code'), {})
+  await api.post(apiUrl('/api/v1/apps/issue-app-code'), {})
   expect(captured!.has('idempotency-key')).toBe(false)
 })
 

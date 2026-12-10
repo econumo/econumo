@@ -284,14 +284,14 @@ func TestRevokeConnectedApp_EmbeddableEndpoint(t *testing.T) {
 }
 
 var appRoutes = []struct{ method, path string }{
-	{"GET", "/api/v1/authserver/get-app-list"},
-	{"POST", "/api/v1/authserver/preview-app"},
-	{"POST", "/api/v1/authserver/install-app"},
-	{"POST", "/api/v1/authserver/update-app"},
-	{"POST", "/api/v1/authserver/uninstall-app"},
-	{"POST", "/api/v1/authserver/approve-app"},
-	{"POST", "/api/v1/authserver/set-app-order"},
-	{"POST", "/api/v1/authserver/set-app-launcher"},
+	{"GET", "/api/v1/apps/get-app-list"},
+	{"POST", "/api/v1/apps/preview-app"},
+	{"POST", "/api/v1/apps/install-app"},
+	{"POST", "/api/v1/apps/update-app"},
+	{"POST", "/api/v1/apps/uninstall-app"},
+	{"POST", "/api/v1/apps/approve-app"},
+	{"POST", "/api/v1/apps/set-app-order"},
+	{"POST", "/api/v1/apps/set-app-launcher"},
 }
 
 func TestAppEndpoints_RequireAuth(t *testing.T) {
@@ -309,7 +309,7 @@ func TestAppEndpoints_RequireAuth(t *testing.T) {
 
 func TestAppEndpoints_RefusePersonalToken(t *testing.T) {
 	h := newHarness(t, appURL)
-	if status, env := h.do(t, "GET", "/api/v1/authserver/get-app-list", h.user, nil); status != 200 || string(env.Data) != "[]" {
+	if status, env := h.do(t, "GET", "/api/v1/apps/get-app-list", h.user, nil); status != 200 || string(env.Data) != "[]" {
 		t.Fatalf("session: %d %s", status, env.raw)
 	}
 	h.creds.notSession = true
@@ -318,8 +318,8 @@ func TestAppEndpoints_RefusePersonalToken(t *testing.T) {
 		method, path string
 		body         any
 	}{
-		{"GET", "/api/v1/authserver/get-app-list", nil},
-		{"POST", "/api/v1/authserver/approve-app", approve},
+		{"GET", "/api/v1/apps/get-app-list", nil},
+		{"POST", "/api/v1/apps/approve-app", approve},
 	} {
 		status, env := h.do(t, c.method, c.path, h.user, c.body)
 		if status != 401 || env.Message != "Invalid access token" {
@@ -330,7 +330,7 @@ func TestAppEndpoints_RefusePersonalToken(t *testing.T) {
 
 func TestSetAppLauncher_SessionRefused(t *testing.T) {
 	h := newHarness(t, appURL)
-	status, env := h.do(t, "POST", "/api/v1/authserver/set-app-launcher", h.user, map[string]any{"text": "Hi"})
+	status, env := h.do(t, "POST", "/api/v1/apps/set-app-launcher", h.user, map[string]any{"text": "Hi"})
 	if status != 401 || env.Message != "Invalid access token" {
 		t.Fatalf("%d %s", status, env.raw)
 	}
@@ -361,7 +361,7 @@ func TestUninstallApp_BusyIsCoded(t *testing.T) {
 			t.Error(err)
 		}
 	}
-	status, env := h.do(t, "POST", "/api/v1/authserver/uninstall-app", h.user, map[string]any{"id": client.ID.String()})
+	status, env := h.do(t, "POST", "/api/v1/apps/uninstall-app", h.user, map[string]any{"id": client.ID.String()})
 	if status != 400 || env.Message != "This app is being updated. Try again in a moment." || !strings.Contains(string(env.raw), `"code"`) {
 		t.Fatalf("%d %s", status, env.raw)
 	}
@@ -385,7 +385,7 @@ func TestGetAppActivityList_Timezone(t *testing.T) {
 		t.Fatal(err)
 	}
 	for header, want := range map[string]string{"": "UTC", "Not/A_Zone": "UTC", "Europe/Berlin": "Europe/Berlin"} {
-		req, err := http.NewRequest("GET", h.srv.URL+"/api/v1/authserver/get-app-activity-list", nil)
+		req, err := http.NewRequest("GET", h.srv.URL+"/api/v1/apps/get-app-activity-list", nil)
 		if err != nil {
 			t.Fatal(err)
 		}

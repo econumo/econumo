@@ -1,30 +1,30 @@
-== get-app-list GET /api/v1/authserver/get-app-list [owner] -> 200
+== get-app-list GET /api/v1/apps/get-app-list [owner] -> 200
 {"success":true,"message":"","data":[{"id":"e1000000-0000-0000-0000-000000000004","name":"Alerts","description":"Bill reminders","logo":"","icon":"","origin":"https://alerts.example.test","page":"/","website":"","access":"read","notifications":true,"launcherText":"","notificationSettings":{"send":true,"dot":true},"hasNotifications":true,"isGlobal":true,"isInstalled":true,"isApproved":true}]}
 
-== set-app-notifications-dot-off POST /api/v1/authserver/set-app-notifications [owner] -> 200
+== set-app-notifications-dot-off POST /api/v1/apps/set-app-notifications [owner] -> 200
 {"success":true,"message":"","data":{"id":"e1000000-0000-0000-0000-000000000004","name":"Alerts","description":"Bill reminders","logo":"","icon":"","origin":"https://alerts.example.test","page":"/","website":"","access":"read","notifications":true,"launcherText":"","notificationSettings":{"send":true,"dot":false},"hasNotifications":false,"isGlobal":true,"isInstalled":true,"isApproved":true}}
 
-== get-app-list-dot-off GET /api/v1/authserver/get-app-list [owner] -> 200
+== get-app-list-dot-off GET /api/v1/apps/get-app-list [owner] -> 200
 {"success":true,"message":"","data":[{"id":"e1000000-0000-0000-0000-000000000004","name":"Alerts","description":"Bill reminders","logo":"","icon":"","origin":"https://alerts.example.test","page":"/","website":"","access":"read","notifications":true,"launcherText":"","notificationSettings":{"send":true,"dot":false},"hasNotifications":false,"isGlobal":true,"isInstalled":true,"isApproved":true}]}
 
-== set-app-notifications-both-off POST /api/v1/authserver/set-app-notifications [owner] -> 200
+== set-app-notifications-both-off POST /api/v1/apps/set-app-notifications [owner] -> 200
 {"success":true,"message":"","data":{"id":"e1000000-0000-0000-0000-000000000004","name":"Alerts","description":"Bill reminders","logo":"","icon":"","origin":"https://alerts.example.test","page":"/","website":"","access":"read","notifications":true,"launcherText":"","notificationSettings":{"send":false,"dot":false},"hasNotifications":false,"isGlobal":true,"isInstalled":true,"isApproved":true}}
 
-== set-app-notifications-on POST /api/v1/authserver/set-app-notifications [owner] -> 200
+== set-app-notifications-on POST /api/v1/apps/set-app-notifications [owner] -> 200
 {"success":true,"message":"","data":{"id":"e1000000-0000-0000-0000-000000000004","name":"Alerts","description":"Bill reminders","logo":"","icon":"","origin":"https://alerts.example.test","page":"/","website":"","access":"read","notifications":true,"launcherText":"","notificationSettings":{"send":true,"dot":true},"hasNotifications":false,"isGlobal":true,"isInstalled":true,"isApproved":true}}
 
-== get-app-list-after-both-off GET /api/v1/authserver/get-app-list [owner] -> 200
+== get-app-list-after-both-off GET /api/v1/apps/get-app-list [owner] -> 200
 {"success":true,"message":"","data":[{"id":"e1000000-0000-0000-0000-000000000004","name":"Alerts","description":"Bill reminders","logo":"","icon":"","origin":"https://alerts.example.test","page":"/","website":"","access":"read","notifications":true,"launcherText":"","notificationSettings":{"send":true,"dot":true},"hasNotifications":false,"isGlobal":true,"isInstalled":true,"isApproved":true}]}
 
-== set-app-notifications-readonly POST /api/v1/authserver/set-app-notifications [readonly] -> 400
+== set-app-notifications-readonly POST /api/v1/apps/set-app-notifications [readonly] -> 400
 {"success":false,"message":"This app needs your approval before it can open.","code":400,"errors":{},"messageCode":"authserver.app_not_approved"}
 
-== err:set-app-notifications-app-token POST /api/v1/authserver/set-app-notifications [appnotify] -> 401
+== err:set-app-notifications-app-token POST /api/v1/apps/set-app-notifications [appnotify] -> 401
 {"success":false,"message":"Invalid access token","code":0,"errors":{}}
 
-== err:set-app-notifications-pat POST /api/v1/authserver/set-app-notifications [fullpat] -> 401
+== err:set-app-notifications-pat POST /api/v1/apps/set-app-notifications [fullpat] -> 401
 {"success":false,"message":"Invalid access token","code":0,"errors":{}}
 
-== err:set-app-notifications-missing-dot POST /api/v1/authserver/set-app-notifications [owner] -> 400
+== err:set-app-notifications-missing-dot POST /api/v1/apps/set-app-notifications [owner] -> 400
 {"success":false,"message":"Form validation error","code":400,"errors":{"send":["Send and dot are required"]}}
 

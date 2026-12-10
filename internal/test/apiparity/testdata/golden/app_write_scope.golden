@@ -16,10 +16,10 @@
 == err:generate-invite POST /api/v1/connection/generate-invite [appwrite] -> 401
 {"success":false,"message":"Invalid access token","code":0,"errors":{}}
 
-== err:get-app-list GET /api/v1/authserver/get-app-list [appwrite] -> 401
+== err:get-app-list GET /api/v1/apps/get-app-list [appwrite] -> 401
 {"success":false,"message":"Invalid access token","code":0,"errors":{}}
 
-== err:issue-app-code POST /api/v1/authserver/issue-app-code [appwrite] -> 401
+== err:issue-app-code POST /api/v1/apps/issue-app-code [appwrite] -> 401
 {"success":false,"message":"Invalid access token","code":0,"errors":{}}
 
 == err:update-budget-with-account-ids POST /api/v1/budget/update-budget [appwrite] -> 401

@@ -13,7 +13,7 @@ func RegisterAPI(h *Handlers, authn middleware.TokenAuthenticator) router.Regist
 		authMw := middleware.Auth(authn)
 		auth := func(fn http.HandlerFunc) http.Handler { return authMw(fn) }
 		// An app tells the user's refusal apart from a validation error by the
-		// additive messageCode, as on the authserver app routes.
+		// additive messageCode, as on the other apps routes.
 		coded := func(fn http.HandlerFunc) http.HandlerFunc { return httpx.WithMessageCode(fn).ServeHTTP }
 
 		mux.Handle("GET /api/v1/notification/get-settings", auth(h.GetSettings))
@@ -27,8 +27,8 @@ func RegisterAPI(h *Handlers, authn middleware.TokenAuthenticator) router.Regist
 		mux.Handle("POST /api/v1/notification/send-test-notification", auth(h.SendTestNotification))
 		mux.Handle("GET /api/v1/notification/get-notification-list", auth(h.GetNotificationList))
 		mux.Handle("POST /api/v1/notification/dismiss-notification", auth(h.DismissNotification))
-		mux.Handle("POST /api/v1/notification/send-app-notification", auth(coded(h.SendAppNotification)))
-		mux.Handle("POST /api/v1/notification/clear-app-notification", auth(coded(h.ClearAppNotification)))
-		mux.Handle("GET /api/v1/notification/get-app-notification-list", auth(h.GetAppNotificationList))
+		mux.Handle("POST /api/v1/apps/send-app-notification", auth(coded(h.SendAppNotification)))
+		mux.Handle("POST /api/v1/apps/clear-app-notification", auth(coded(h.ClearAppNotification)))
+		mux.Handle("GET /api/v1/apps/get-app-notification-list", auth(h.GetAppNotificationList))
 	}
 }

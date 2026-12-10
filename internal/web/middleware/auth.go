@@ -112,13 +112,13 @@ var ctxKeyAccessLevel ctxKeyAccessLevelType
 // the app back with a refusal. authserver/approve-authorization joins so a
 // restricted owner can still approve a read-only app; the service
 // itself refuses every non-read approval for a restricted caller with the
-// same 402. authserver/approve-app, uninstall-app and set-app-order join
+// same 402. apps/approve-app, uninstall-app and set-app-order join
 // too: approving an app, removing an app's access and ordering the launcher
-// add no data. authserver/issue-app-code joins so a restricted user can still
+// add no data. apps/issue-app-code joins so a restricted user can still
 // open an approved app: the token it leads to carries the approved access,
-// and a write token's writes still get the 402. authserver/set-app-launcher
+// and a write token's writes still get the 402. apps/set-app-launcher
 // joins too: the app's text under its own icon adds no data.
-// authserver/set-app-notifications joins as the user's control over the app
+// apps/set-app-notifications joins as the user's control over the app
 // notifications a readonly user keeps receiving.
 // connection/delete-connection joins too: removing a connection only takes
 // access away, and someone leaving must be able to stop sharing first (the
@@ -130,7 +130,7 @@ var ctxKeyAccessLevel ctxKeyAccessLevelType
 // no data, so they keep control over them, including connecting, confirming,
 // cancelling and disconnecting the notification channel they arrive in,
 // adding and removing push devices, sending a test notification, and
-// dismissing a warning. notification/send-app-notification and
+// dismissing a warning. apps/send-app-notification and
 // clear-app-notification join for the same reason: an app's notices are
 // what a readonly user keeps receiving, and they change no data.
 //
@@ -172,12 +172,12 @@ var ReadonlyAllowedPaths = map[string]bool{
 	"/api/v1/authserver/revoke-connected-app":     true,
 	"/api/v1/authserver/decline-authorization":    true,
 	"/api/v1/authserver/approve-authorization":    true,
-	"/api/v1/authserver/approve-app":              true,
-	"/api/v1/authserver/uninstall-app":            true,
-	"/api/v1/authserver/set-app-order":            true,
-	"/api/v1/authserver/issue-app-code":           true,
-	"/api/v1/authserver/set-app-launcher":         true,
-	"/api/v1/authserver/set-app-notifications":    true,
+	"/api/v1/apps/approve-app":                    true,
+	"/api/v1/apps/uninstall-app":                  true,
+	"/api/v1/apps/set-app-order":                  true,
+	"/api/v1/apps/issue-app-code":                 true,
+	"/api/v1/apps/set-app-launcher":               true,
+	"/api/v1/apps/set-app-notifications":          true,
 	"/api/v1/connection/delete-connection":        true,
 	"/api/v1/notification/update-settings":        true,
 	"/api/v1/notification/start-channel-link":     true,

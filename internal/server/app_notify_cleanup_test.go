@@ -101,7 +101,7 @@ func (r *notifyingRig) wantOnlyTheAppRowGone(t *testing.T) {
 func TestAppNotifications_GoWithTheApproval(t *testing.T) {
 	cases := map[string]func(t *testing.T, r *notifyingRig){
 		"uninstall-app": func(t *testing.T, r *notifyingRig) {
-			if status, out := r.json(t, "POST", "/api/v1/authserver/uninstall-app", r.session, map[string]any{"id": r.notes.String()}); status != 200 {
+			if status, out := r.json(t, "POST", "/api/v1/apps/uninstall-app", r.session, map[string]any{"id": r.notes.String()}); status != 200 {
 				t.Fatalf("uninstall-app: %d %v", status, out)
 			}
 		},
@@ -156,7 +156,7 @@ func TestRepeatedInstallOfAnApprovedGlobalApp_KeepsItsNotifications(t *testing.T
 		{"url": rigNotes, "access": "write", "notifications": true, "notificationsAcknowledged": true},
 		{"url": rigNotes, "access": "write", "notifications": true, "notificationsAcknowledged": true},
 	} {
-		if status, out := r.json(t, "POST", "/api/v1/authserver/install-app", r.session, body); status != 200 {
+		if status, out := r.json(t, "POST", "/api/v1/apps/install-app", r.session, body); status != 200 {
 			t.Fatalf("install-app %v: %d %v", body, status, out)
 		}
 	}

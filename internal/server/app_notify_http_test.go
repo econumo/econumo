@@ -121,11 +121,11 @@ func (r *notifyRig) userWithEmail(t *testing.T) (session, email string, id vo.Id
 // app code for a new token; every call adds one more grant.
 func (r *notifyRig) grant(t *testing.T, session string, client vo.Id, origin string) string {
 	t.Helper()
-	if status, out := r.json(t, "POST", "/api/v1/authserver/approve-app", session, map[string]any{"id": client.String(), "origin": origin,
+	if status, out := r.json(t, "POST", "/api/v1/apps/approve-app", session, map[string]any{"id": client.String(), "origin": origin,
 		"access": "write", "notifications": true, "notificationsAcknowledged": true}); status != 200 {
 		t.Fatalf("approve-app: %d %v", status, out)
 	}
-	status, out := r.json(t, "POST", "/api/v1/authserver/issue-app-code", session,
+	status, out := r.json(t, "POST", "/api/v1/apps/issue-app-code", session,
 		map[string]any{"id": client.String(), "codeChallenge": rigChallenge, "origin": origin})
 	data, _ := out["data"].(map[string]any)
 	code, _ := data["code"].(string)
@@ -166,7 +166,7 @@ func (r *notifyRig) clear(t *testing.T, token, id string) (int, string) {
 
 func (r *notifyRig) switches(t *testing.T, session string, send, dot bool) {
 	t.Helper()
-	if status, out := r.json(t, "POST", "/api/v1/authserver/set-app-notifications", session,
+	if status, out := r.json(t, "POST", "/api/v1/apps/set-app-notifications", session,
 		map[string]any{"id": r.notes.String(), "send": send, "dot": dot}); status != 200 {
 		t.Fatalf("set-app-notifications %v %v: %d %v", send, dot, status, out)
 	}
@@ -510,14 +510,14 @@ func TestAppNotify_OAuthServerDisabledAnswersTheFrozen401(t *testing.T) {
 func TestAppNotify_InertAppAnswersTheFrozen401(t *testing.T) {
 	r := newNotifyRig(t)
 	session, _ := r.user(t)
-	status, out := r.json(t, "POST", "/api/v1/authserver/install-app", session,
+	status, out := r.json(t, "POST", "/api/v1/apps/install-app", session,
 		map[string]any{"url": rigCalendar, "access": "write", "notifications": true, "notificationsAcknowledged": true})
 	data, _ := out["data"].(map[string]any)
 	calendar, _ := data["id"].(string)
 	if status != 200 || calendar == "" {
 		t.Fatalf("install-app: %d %v", status, out)
 	}
-	status, out = r.json(t, "POST", "/api/v1/authserver/issue-app-code", session,
+	status, out = r.json(t, "POST", "/api/v1/apps/issue-app-code", session,
 		map[string]any{"id": calendar, "codeChallenge": rigChallenge, "origin": rigCalendar})
 	data, _ = out["data"].(map[string]any)
 	code, _ := data["code"].(string)
@@ -606,7 +606,7 @@ func TestAppNotify_ReadonlyUserListsAndDismisses(t *testing.T) {
 	if _, err := r.db.Raw.Exec(r.db.Rebind(`UPDATE users SET access_level = 'readonly' WHERE id = ?`), user.String()); err != nil {
 		t.Fatal(err)
 	}
-	status, out := r.json(t, "GET", "/api/v1/notification/get-app-notification-list", session, nil)
+	status, out := r.json(t, "GET", "/api/v1/apps/get-app-notification-list", session, nil)
 	data, _ := out["data"].(map[string]any)
 	items, _ := data["items"].([]any)
 	if status != 200 || len(items) != 1 {

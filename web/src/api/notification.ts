@@ -39,7 +39,7 @@ export async function getNotificationList(): Promise<NotificationListDto> {
 }
 
 export async function getAppNotificationList(): Promise<AppNotificationListDto> {
-  const response = await api.get<Envelope<AppNotificationListDto>>(apiUrl('/api/v1/notification/get-app-notification-list'))
+  const response = await api.get<Envelope<AppNotificationListDto>>(apiUrl('/api/v1/apps/get-app-notification-list'))
   return response.data.data
 }
 

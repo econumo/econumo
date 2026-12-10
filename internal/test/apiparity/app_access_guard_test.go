@@ -90,7 +90,13 @@ func TestGuard_ReadScopePathsAreAppAllowed(t *testing.T) {
 
 func TestGuard_AppDenyCategories(t *testing.T) {
 	deniedPrefixes := []string{
-		"/api/v1/authserver/", "/api/v1/oauth/", "/api/v1/connection/", "/api/v1/desktop/", "/api/v1/import/ingest-",
+		"/api/v1/authserver/", "/api/v1/apps/", "/api/v1/oauth/", "/api/v1/connection/", "/api/v1/desktop/", "/api/v1/import/ingest-",
+	}
+	// The apps module is the SPA's app management (session only) plus the
+	// routes an app calls with its own token; of those, only these two are
+	// app-allowed (set-app-launcher is reached through its own exception).
+	appTokenRoutes := map[string]bool{
+		middleware.AppNotifySendPath: true, middleware.AppNotifyClearPath: true,
 	}
 	deniedActions := []string{"grant-access", "accept-access", "decline-access", "revoke-access"}
 	deniedPaths := map[string]bool{}
@@ -109,7 +115,6 @@ func TestGuard_AppDenyCategories(t *testing.T) {
 	}
 	for _, a := range []string{
 		"get-settings", "update-settings", "start-channel-link", "confirm-channel-link", "cancel-channel-link", "disconnect-channel",
-		"get-app-notification-list",
 	} {
 		deniedPaths["/api/v1/notification/"+a] = true
 	}
@@ -121,7 +126,7 @@ func TestGuard_AppDenyCategories(t *testing.T) {
 		seen[path] = true
 		var reason string
 		for _, p := range deniedPrefixes {
-			if strings.HasPrefix(path, p) {
+			if strings.HasPrefix(path, p) && !appTokenRoutes[path] {
 				reason = "its route family " + p
 			}
 		}

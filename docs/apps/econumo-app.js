@@ -281,7 +281,7 @@ export function connectEconumoFrame(opts = {}) {
       }
       const token = tokens.access_token
       const doFetch = opts.fetch ?? globalThis.fetch
-      const res = await doFetch(`${info.issuer}/api/v1/authserver/set-app-launcher`, {
+      const res = await doFetch(`${info.issuer}/api/v1/apps/set-app-launcher`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ text }),

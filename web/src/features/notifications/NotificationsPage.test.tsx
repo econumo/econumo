@@ -991,7 +991,7 @@ describe('the apps that may notify', () => {
     setToken('t1', 'u1')
     apps = []
     server.use(
-      http.get('*/api/v1/authserver/get-app-list', () => ok(apps)),
+      http.get('*/api/v1/apps/get-app-list', () => ok(apps)),
       http.get('*/api/v1/user/get-user-data', () => ok({ user: fixtureUser })),
       http.get('*/api/v1/oauth/get-identity-list', () => ok([])),
     )

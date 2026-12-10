@@ -13,7 +13,7 @@ import (
 
 func (r *notifyingRig) notesDot(t *testing.T) bool {
 	t.Helper()
-	status, out := r.json(t, "GET", "/api/v1/authserver/get-app-list", r.session, nil)
+	status, out := r.json(t, "GET", "/api/v1/apps/get-app-list", r.session, nil)
 	if status != 200 {
 		t.Fatalf("get-app-list: %d %v", status, out)
 	}
@@ -29,7 +29,7 @@ func (r *notifyingRig) notesDot(t *testing.T) bool {
 
 func (r *notifyingRig) setSwitches(t *testing.T, send, dot bool) {
 	t.Helper()
-	if status, out := r.json(t, "POST", "/api/v1/authserver/set-app-notifications", r.session,
+	if status, out := r.json(t, "POST", "/api/v1/apps/set-app-notifications", r.session,
 		map[string]any{"id": r.notes.String(), "send": send, "dot": dot}); status != 200 {
 		t.Fatalf("set-app-notifications %v %v: %d %v", send, dot, status, out)
 	}

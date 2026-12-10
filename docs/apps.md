@@ -294,9 +294,11 @@ What a token reaches:
   (`internal/web/middleware/appaccess.go`). Sign-in, sessions, tokens, passwords, email,
   billing, privacy switches, sharing and every `authserver`/`oauth` route are closed to
   apps whatever they were granted.
-- Both: `POST /api/v1/authserver/set-app-launcher`, and
-  `POST /api/v1/notification/send-app-notification` and `clear-app-notification` (see
-  [Notifications](#notifications)).
+- Both: the routes an app calls with its own token, all in the `/api/v1/apps/` module:
+  `POST /api/v1/apps/set-app-launcher`, and `POST /api/v1/apps/send-app-notification`
+  and `POST /api/v1/apps/clear-app-notification` (see [Notifications](#notifications)).
+  Every other `/api/v1/apps/` route is Econumo's own app management and takes only a
+  signed-in user's session: an app token gets the frozen 401 there.
 - Anything else answers the frozen 401 `"Invalid access token"`.
 - For a user whose account is read-only (trial over), every `POST` from a `write` token
   answers 402; reads, `set-app-launcher` and the two notification routes still work.
@@ -322,7 +324,7 @@ What a token reaches:
 
 Text under the app's sidebar entry, at most 40 characters of plain text:
 
-- `POST {issuer}/api/v1/authserver/set-app-launcher` with `{"text": "3 due"}` and the app's
+- `POST {issuer}/api/v1/apps/set-app-launcher` with `{"text": "3 due"}` and the app's
   own token (read or write): stored for this user and app and shown on every device. Control
   and format characters are removed; longer text is refused with a validation error. Empty
   text clears it. A token of a user whose install is not approved (any more) gets HTTP 400
@@ -350,7 +352,7 @@ Both are `POST` with the app's own access token, `read` or `write` (a session or
 token answers 401), and a JSON body:
 
 ```
-POST {issuer}/api/v1/notification/send-app-notification
+POST {issuer}/api/v1/apps/send-app-notification
 Authorization: Bearer <access_token>
 Content-Type: application/json
 
@@ -358,7 +360,7 @@ Content-Type: application/json
 ```
 
 ```
-POST {issuer}/api/v1/notification/clear-app-notification
+POST {issuer}/api/v1/apps/clear-app-notification
 Authorization: Bearer <access_token>
 Content-Type: application/json
 
@@ -393,7 +395,7 @@ Consent belongs to the user and the app, not to a connection: a token minted bef
 approved the notifications permission may send once they have.
 
 ```js
-await fetch(`${tokens.issuer}/api/v1/notification/send-app-notification`, {
+await fetch(`${tokens.issuer}/api/v1/apps/send-app-notification`, {
   method: 'POST',
   headers: { Authorization: `Bearer ${tokens.access_token}`, 'Content-Type': 'application/json' },
   body: JSON.stringify({ id: 'goal-7', text: 'Holiday fund reached its goal', path: '/goals/7' }),

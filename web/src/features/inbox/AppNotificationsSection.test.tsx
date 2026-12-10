@@ -121,7 +121,7 @@ test('an unusable stored path opens the app page without p', async () => {
 test('Dismiss calls dismiss-notification with the item id and the row leaves', async () => {
   server.use(...coreHandlers())
   let served = list([notice({ id: 'n1' }), notice({ id: 'n2', text: 'Groceries' })])
-  server.use(http.get('*/api/v1/notification/get-app-notification-list', () => HttpResponse.json({ success: true, message: '', data: served })))
+  server.use(http.get('*/api/v1/apps/get-app-notification-list', () => HttpResponse.json({ success: true, message: '', data: served })))
   renderWith(<InboxApps />)
   await screen.findByTestId('app-notification-n1')
   served = list([notice({ id: 'n2', text: 'Groceries' })])

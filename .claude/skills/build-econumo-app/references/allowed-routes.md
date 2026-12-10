@@ -58,12 +58,14 @@ A `write` token reaches these nine too (they are all in the `write` list).
 
 ## Routes both `read` and `write` tokens may call
 
-`POST` only, with the app's own token (a session or personal token gets 401):
+`POST` only, with the app's own token (a session or personal token gets 401). These are
+the routes an app calls for itself, and they live in the `/api/v1/apps/` module; every
+other `/api/v1/apps/` route is Econumo's own app management, closed to app tokens:
 
-- `POST /api/v1/authserver/set-app-launcher` (listed as denied in `AppAccessRoutes`, admitted by
+- `POST /api/v1/apps/set-app-launcher` (listed as denied in `AppAccessRoutes`, admitted by
   this explicit exception)
-- `POST /api/v1/notification/send-app-notification`
-- `POST /api/v1/notification/clear-app-notification`
+- `POST /api/v1/apps/send-app-notification`
+- `POST /api/v1/apps/clear-app-notification`
 
 ### Routes a `write` token may call
 
@@ -83,6 +85,11 @@ A `write` token reaches these nine too (they are all in the `write` list).
 - `POST /api/v1/account/replace-folder`
 - `GET /api/v1/account/get-folder-list`
 - `POST /api/v1/account/move-folder`
+
+**apps**
+
+- `POST /api/v1/apps/send-app-notification`
+- `POST /api/v1/apps/clear-app-notification`
 
 **budget**
 
@@ -194,8 +201,6 @@ A `write` token reaches these nine too (they are all in the `write` list).
 **notification**
 
 - `GET /api/v1/notification/get-notification-list`
-- `POST /api/v1/notification/send-app-notification`
-- `POST /api/v1/notification/clear-app-notification`
 
 **payee**
 
@@ -256,17 +261,18 @@ A `write` token reaches these nine too (they are all in the `write` list).
 
 ### Routes no app token may call
 
-111 routes, denied to `read` and `write` tokens alike (the three `POST` exceptions above aside). A call answers the frozen 401.
+115 routes, denied to `read` and `write` tokens alike (the three `POST` exceptions above aside). A call answers the frozen 401.
 
 - **account** (`/api/v1/account/...`): `POST grant-access`, `POST accept-access`, `POST decline-access`, `POST revoke-access`
-- **authserver** (`/api/v1/authserver/...`): `GET get-authorization-request`, `POST approve-authorization`, `POST decline-authorization`, `GET get-connected-app-list`, `POST revoke-connected-app`, `GET get-app-list`, `POST preview-app`, `POST install-app`, `POST update-app`, `POST uninstall-app`, `POST approve-app`, `POST set-app-order`, `POST set-app-notifications`, `POST issue-app-code`, `POST set-app-launcher`, `GET get-app-activity-list`
+- **apps** (`/api/v1/apps/...`): `GET get-app-list`, `POST preview-app`, `POST install-app`, `POST update-app`, `POST uninstall-app`, `POST approve-app`, `POST set-app-order`, `POST set-app-notifications`, `POST issue-app-code`, `GET get-app-activity-list`, `GET get-app-notification-list`, `POST set-app-launcher`
+- **authserver** (`/api/v1/authserver/...`): `GET get-authorization-request`, `POST approve-authorization`, `POST decline-authorization`, `GET get-connected-app-list`, `POST revoke-connected-app`
 - **budget** (`/api/v1/budget/...`): `POST update-budget`, `POST clone-budget`, `POST grant-access`, `POST accept-access`, `POST revoke-access`, `POST decline-access`, `POST add-account`
 - **connection** (`/api/v1/connection/...`): `GET get-connection-list`, `POST generate-invite`, `POST delete-invite`, `POST accept-invite`, `POST delete-connection`
 - **desktop** (`/api/v1/desktop/...`): `GET get-profile-list`, `POST open-profile`, `POST create-profile`, `POST set-password`, `POST remove-password`
-- **import** (`/api/v1/import/...`): `POST create-source`, `GET get-source-list`, `POST delete-source`, `POST link-account`, `POST ignore-account`, `POST unlink-account`, `POST suggest-match-text`, `POST classify-rows`, `POST ingest-apple-wallet-event`, `POST claim-setup-token`, `GET get-credential-key`, `POST set-credential-key`, `POST list-external-accounts`, `POST sync-source`
-- **notification** (`/api/v1/notification/...`): `GET get-settings`, `POST update-settings`, `POST start-channel-link`, `POST confirm-channel-link`, `POST cancel-channel-link`, `POST disconnect-channel`, `POST add-channel-device`, `POST remove-channel-device`, `POST send-test-notification`, `POST dismiss-notification`, `GET get-app-notification-list`
+- **import** (`/api/v1/import/...`): `POST create-source`, `GET get-source-list`, `POST delete-source`, `POST link-account`, `POST ignore-account`, `POST unlink-account`, `GET get-bridge-list`, `POST update-source-pending`, `GET get-pending-transaction-list`, `POST suggest-match-text`, `POST classify-rows`, `POST ingest-apple-wallet-event`, `POST claim-setup-token`, `GET get-credential-key`, `POST set-credential-key`, `POST list-external-accounts`, `POST sync-source`
+- **notification** (`/api/v1/notification/...`): `GET get-settings`, `POST update-settings`, `POST start-channel-link`, `POST confirm-channel-link`, `POST cancel-channel-link`, `POST disconnect-channel`, `POST add-channel-device`, `POST remove-channel-device`, `POST send-test-notification`, `POST dismiss-notification`
 - **oauth** (`/api/v1/oauth/...`): `GET get-provider-list`, `POST start-login`, `GET callback-google`, `GET callback-oidc`, `POST callback-apple`, `POST exchange-handoff`, `POST start-link`, `POST complete-link`, `GET get-identity-list`, `POST unlink-identity`
 - **onboarding** (`/api/v1/onboarding/...`): `POST save-categories`, `POST save-accounts`, `POST save-plan`, `POST finish-import`, `GET get-plan-suggestions`, `GET suggest-icon`, `POST apply-suggested-icon`
 - **system** (`/api/v1/system/...`): `GET get-update-info`
 - **transaction** (`/api/v1/transaction/...`): `GET suggest-import-columns`, `POST read-statement`
-- **user** (`/api/v1/user/...`): `POST login-user`, `POST register-user`, `POST remind-password`, `POST reset-password`, `POST confirm-email`, `POST resend-verification-code`, `POST logout-user`, `GET get-session-list`, `POST revoke-session`, `POST revoke-other-sessions`, `GET get-personal-token-list`, `POST create-personal-token`, `POST revoke-personal-token`, `POST update-password`, `POST request-email-change`, `POST confirm-email-change`, `POST resend-email-change-code`, `POST create-billing-link`, `GET get-billing-access`, `POST update-analytics`, `POST update-ai`, `POST update-ai-suggestions`, `POST update-last-seen-version`, `POST update-onboarding`, `POST complete-onboarding`, `POST update-inactivity-period`, `POST request-user-deletion`, `POST confirm-user-deletion`, `POST schedule-user-deletion`
+- **user** (`/api/v1/user/...`): `POST login-user`, `POST register-user`, `POST remind-password`, `POST reset-password`, `POST confirm-email`, `POST resend-verification-code`, `POST logout-user`, `GET get-session-list`, `POST revoke-session`, `POST revoke-other-sessions`, `GET get-personal-token-list`, `POST create-personal-token`, `POST revoke-personal-token`, `POST update-password`, `POST request-email-change`, `POST confirm-email-change`, `POST resend-email-change-code`, `POST create-billing-link`, `GET get-billing-access`, `POST update-number-format`, `POST update-analytics`, `POST update-ai`, `POST update-ai-suggestions`, `POST update-last-seen-version`, `POST update-onboarding`, `POST complete-onboarding`, `POST update-inactivity-period`, `POST request-user-deletion`, `POST confirm-user-deletion`, `POST schedule-user-deletion`

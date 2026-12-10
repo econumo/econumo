@@ -756,7 +756,7 @@ Also read: the Global Constraints and Decisions sections at the top of this plan
   )
   // AppAccessRoutes classifies every registered /api/v1 route for app tokens, keyed "METHOD /path".
   var AppAccessRoutes = map[string]AppAccess{ /* the table below, every row */ }
-  const AppLauncherPath = "/api/v1/authserver/set-app-launcher"
+  const AppLauncherPath = "/api/v1/apps/set-app-launcher"
   func ClientIDFromCtx(ctx context.Context) (vo.Id, bool)
 
   // package authserver
@@ -961,13 +961,13 @@ Also read: the Global Constraints and Decisions sections at the top of this plan
   ```
   Routes (in `routes.go`, all wrapped in `auth(...)`):
   ```
-  GET  /api/v1/authserver/get-app-list      -> model.AppView list (HandleNoBody)
-  POST /api/v1/authserver/preview-app       -> model.AppPreviewResult
-  POST /api/v1/authserver/install-app       -> model.AppView
-  POST /api/v1/authserver/update-app        -> model.AppView
-  POST /api/v1/authserver/uninstall-app     -> model.AppEmptyResult
-  POST /api/v1/authserver/approve-app       -> model.AppView
-  POST /api/v1/authserver/set-app-order     -> model.AppEmptyResult
+  GET  /api/v1/apps/get-app-list      -> model.AppView list (HandleNoBody)
+  POST /api/v1/apps/preview-app       -> model.AppPreviewResult
+  POST /api/v1/apps/install-app       -> model.AppView
+  POST /api/v1/apps/update-app        -> model.AppView
+  POST /api/v1/apps/uninstall-app     -> model.AppEmptyResult
+  POST /api/v1/apps/approve-app       -> model.AppView
+  POST /api/v1/apps/set-app-order     -> model.AppEmptyResult
   ```
   Handlers read `tokenID` from `middleware.TokenIDFromCtx`. Swagger: `@Tags AuthServer`, 200/400/401/500 on every route; 402 only on `preview-app`, `install-app`, `update-app` (the ordinary writes); NO 402 on `approve-app`, `uninstall-app`, `set-app-order`, which join `ReadonlyAllowedPaths` (`TestGuard_EveryRestrictedPostDocuments402` rejects a 402 there); 429 on `preview-app`, `install-app`, `update-app`.
 
@@ -1066,7 +1066,7 @@ Also read: the Global Constraints and Decisions sections at the top of this plan
 - Create: `internal/authserver/appcode.go`, `internal/authserver/appcode_test.go`
 - Modify: `internal/authserver/token.go` (`exchange`)
 - Modify: `internal/authserver/api/apps.go`, `internal/authserver/api/routes.go`
-- Modify: `internal/web/middleware/auth.go` (`ReadonlyAllowedPaths` += `issue-app-code`), `internal/web/middleware/appaccess.go` (`POST /api/v1/authserver/issue-app-code`: `AppDenied`)
+- Modify: `internal/web/middleware/auth.go` (`ReadonlyAllowedPaths` += `issue-app-code`), `internal/web/middleware/appaccess.go` (`POST /api/v1/apps/issue-app-code`: `AppDenied`)
 - Create: `internal/server/apps_session_test.go`, `internal/server/apps_race_pgsql_test.go`
 - Modify: `internal/test/apiparity/catalogue_apps.go`, `internal/test/apiparity/normalize.go` (redact a 43-character string value of a JSON `"code"` key), new goldens
 - Regenerate: Swagger docs
@@ -1076,7 +1076,7 @@ Also read: the Global Constraints and Decisions sections at the top of this plan
 - Produces:
   ```go
   func (s *Service) IssueAppCode(ctx context.Context, userID, tokenID vo.Id, req model.IssueAppCodeRequest) (model.IssueAppCodeResult, error)
-  // POST /api/v1/authserver/issue-app-code -> model.IssueAppCodeResult (Swagger: 200/400/401/429/500; no 402: the route is in `ReadonlyAllowedPaths`)
+  // POST /api/v1/apps/issue-app-code -> model.IssueAppCodeResult (Swagger: 200/400/401/429/500; no 402: the route is in `ReadonlyAllowedPaths`)
   ```
   `IssueAppCode`: `!Enabled()` -> `CodeAuthServerDisabled`; `!validChallenge` -> field error `codeChallenge` "This value is not valid." `errs.CodeInvalidFormat`; limiter `RateScopeAppCode` keyed by user id; one transaction: `gen := lockLiveSession`, `ShareLockClient` (NotFound -> `CodeAuthServerAppNotFound`), `visibleApp`, `GetInstall`; refuse with `CodeAuthServerAppNotApproved` unless the install is approved, `ApprovalID != nil`, `Approved.Origin == req.Origin` by exact string comparison, and `install.IsApprovedFor(client.App.Manifest.Permissions(client.App.Origin))`; `InsertCode{RedirectURI: Approved.Origin, Scope: Approved.Access, Resource: s.ResourceURL(), CodeChallenge: req.CodeChallenge, ApprovalID, CredentialsGeneration: gen, ExpiresAt: now+CodeTTL}`; `MarkClientUsed`; `reqctx.AddLogAttr(ctx, "client_id", ...)`. A replay simply issues another code.
 
@@ -1162,7 +1162,7 @@ Also read: the Global Constraints and Decisions sections at the top of this plan
 **Files:**
 - Create: `internal/authserver/launcher.go`, `internal/authserver/launcher_test.go`
 - Modify: `internal/authserver/api/apps.go`, `internal/authserver/api/routes.go`, `internal/authserver/api/endpoints_test.go`
-- Modify: `internal/web/middleware/auth.go` (`ReadonlyAllowedPaths` += `set-app-launcher`), `internal/web/middleware/appaccess.go` (`POST /api/v1/authserver/set-app-launcher`: `AppDenied`; admitted only by the explicit exception of Task 6)
+- Modify: `internal/web/middleware/auth.go` (`ReadonlyAllowedPaths` += `set-app-launcher`), `internal/web/middleware/appaccess.go` (`POST /api/v1/apps/set-app-launcher`: `AppDenied`; admitted only by the explicit exception of Task 6)
 - Create: `internal/test/apiparity/app_write_budget_test.go`
 - Modify: `internal/test/apiparity/fixture_apps.go` (owner write grant + token), `harness.go` (`Auth: "appwrite"`), `apiparity.go` (doc of `Auth`), `catalogue_apps.go`, new goldens
 - Regenerate: Swagger docs
@@ -1172,7 +1172,7 @@ Also read: the Global Constraints and Decisions sections at the top of this plan
 - Produces:
   ```go
   func (s *Service) SetAppLauncher(ctx context.Context, userID, clientID vo.Id, req model.SetAppLauncherRequest) (model.AppEmptyResult, error)
-  // POST /api/v1/authserver/set-app-launcher -> model.AppEmptyResult (Swagger: 200/400/401/429/500; Security Bearer, described as an app token)
+  // POST /api/v1/apps/set-app-launcher -> model.AppEmptyResult (Swagger: 200/400/401/429/500; Security Bearer, described as an app token)
   // apiparity fixture constants:
   const AppWriteGrantID = "e2000000-0000-0000-0000-000000000002"
   const AppWriteToken   = "eco_oat_owner-app-write-token-0000000000000000000"
@@ -1311,7 +1311,7 @@ Also read: the Global Constraints and Decisions sections at the top of this plan
 - [ ] **Step 2: Add regression items** (verifiable without a frontend, no 📱):
   - `app:register Notes --app-url https://<app>` prints `client_secret: none`; `app:show` prints `Embeddable: yes`, the origin, the access and the fetch time; `app:list` shows the ORIGIN/ACCESS/FETCHED columns; an unreachable address fails and stores nothing.
   - `app:update <id> --refresh` after the app changes only its name keeps users' approvals; after it changes `access` the next `issue-app-code` answers "This app needs your approval before it can open." and the app's tokens answer 401.
-  - With `ECONUMO_APPS_USER_INSTALL` unset, `POST /api/v1/authserver/preview-app` answers "Installing apps by address is not available on this server."; with it `true`, an address on a private network answers "Econumo couldn't load this app. ..." and nothing reaches that host.
+  - With `ECONUMO_APPS_USER_INSTALL` unset, `POST /api/v1/apps/preview-app` answers "Installing apps by address is not available on this server."; with it `true`, an address on a private network answers "Econumo couldn't load this app. ..." and nothing reaches that host.
   - A `write` app token answers 401 on `user/update-password`, `user/get-session-list`, `connection/generate-invite` and `/mcp`, and 200 on `tag/create-tag`; with a foreign `Origin` header it answers 401 everywhere; for a lapsed-trial user its writes answer 402.
   - A preflight from the app's origin to `/api/v1/...` is answered with the origin reflected; from any other origin it is not; `ECONUMO_CORS_ALLOW_ORIGIN` behaves as before.
   - `user:change-password` and `user:deactivate` from the CLI revoke the user's connected apps (they did not before) and clear app approvals.
