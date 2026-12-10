@@ -49,6 +49,8 @@ export interface ImportSourceDto {
   /** opaque to the server; '' for push providers */
   credentialCiphertext: string
   cards: ImportCardDto[]
+  /** a bridge's "Show pending transactions" switch; true for every other provider, absent from an older server */
+  pendingEnabled?: boolean
 }
 
 export interface ImportRunErrorDto {

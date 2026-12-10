@@ -1142,6 +1142,10 @@
       }
     },
     "simplefin": {
+      "pending": {
+        "label": "Transacties in afwachting tonen",
+        "note": "Aankopen die uw bank nog niet heeft geboekt. Ze worden bij de rekening getoond en niet meegeteld."
+      },
       "menu_item": "{name}",
       "title": "{name}",
       "intro": "Stel synchronisatie in via {name} Bridge. Uw {name}-gegevens worden op dit apparaat versleuteld met een wachtwoordzin die alleen u kent; de server bewaart ze versleuteld.",

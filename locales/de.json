@@ -1142,6 +1142,10 @@
       }
     },
     "simplefin": {
+      "pending": {
+        "label": "Ausstehende Transaktionen anzeigen",
+        "note": "Käufe, die Ihre Bank noch nicht gebucht hat. Sie werden beim Konto angezeigt und nicht mitgezählt."
+      },
       "menu_item": "{name}",
       "title": "{name}",
       "intro": "Richten Sie die Synchronisierung über {name} Bridge ein. Ihre {name}-Zugangsdaten werden auf diesem Gerät mit einer Passphrase verschlüsselt, die nur Sie kennen; der Server speichert sie verschlüsselt.",

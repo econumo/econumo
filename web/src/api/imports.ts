@@ -143,6 +143,11 @@ export async function deleteImportSource(id: Id): Promise<ImportSourceDto[]> {
   return response.data.data.items
 }
 
+export async function updateSourcePending(id: Id, enabled: boolean): Promise<ImportSourceDto> {
+  const response = await api.post<Envelope<{ item: ImportSourceDto }>>(apiUrl('/api/v1/import/update-source-pending'), { id, enabled })
+  return response.data.data.item
+}
+
 export async function linkImportAccount(sourceId: Id, externalAccountId: string, accountId: Id, externalName?: string): Promise<UpdateImportAccountDto> {
   const body: Record<string, string> = { sourceId, externalAccountId, accountId }
   if (externalName) {

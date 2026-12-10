@@ -1142,6 +1142,10 @@
       }
     },
     "simplefin": {
+      "pending": {
+        "label": "Show pending transactions",
+        "note": "Purchases your bank has not booked yet. They are shown on the account and not counted."
+      },
       "menu_item": "{name}",
       "title": "{name}",
       "intro": "Set up syncing through {name} Bridge. Your {name} credentials are encrypted on this device with a passphrase only you know; the server stores them encrypted.",

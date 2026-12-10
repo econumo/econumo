@@ -574,6 +574,20 @@ export function useExternalAccounts(sourceId: Id, credential: { accessUrl: strin
   })
 }
 
+export function useUpdateSourcePending() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    meta: { handlesOwnErrors: true },
+    mutationFn: ({ id, enabled }: { id: Id; enabled: boolean }) => importsApi.updateSourcePending(id, enabled),
+    onSuccess: (item, { enabled }) => {
+      queryClient.setQueryData<ImportSourceDto[]>(queryKeys.importSources, (prev) => prev?.map((s) => (s.id === item.id ? item : s)))
+      void queryClient.invalidateQueries({ queryKey: queryKeys.importSources })
+      void refreshPendingBank(queryClient)
+      trackEvent(METRICS.IMPORT_PENDING_TOGGLE, { enabled })
+    },
+  })
+}
+
 export function useSyncImportSource() {
   const queryClient = useQueryClient()
   return useMutation({

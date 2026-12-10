@@ -1142,6 +1142,10 @@
       }
     },
     "simplefin": {
+      "pending": {
+        "label": "Afficher les opérations en attente",
+        "note": "Achats que votre banque n’a pas encore comptabilisés. Ils sont affichés sur le compte et ne sont pas comptés."
+      },
       "menu_item": "{name}",
       "title": "{name}",
       "intro": "Configurez la synchronisation via {name} Bridge. Vos identifiants {name} sont chiffrés sur cet appareil avec une phrase secrète que vous seul connaissez ; le serveur les stocke chiffrés.",

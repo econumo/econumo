@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import type { ImportCardDto, ImportSourceDto } from '@/api/dto/imports'
 import { RouterPage } from '@/app/router-pages'
 import { Button } from '@/components/ui/button'
+import { Switch } from '@/components/ui/switch'
 import { OfflineUnavailable } from '@/components/OfflineUnavailable'
 import { useOnline } from '@/hooks/useOnline'
 import { useUnavailableOffline } from '@/lib/offlineQuery'
@@ -25,7 +26,7 @@ import { pageSyncToast } from './syncMessage'
 import { syncStartDate } from './syncWindow'
 import { useImportKey } from './useImportKey'
 import { usePullCredential } from './usePullCredential'
-import { useDeleteImportSource, useExternalAccounts, useImportRuns, useImportSources, useSyncImportSource } from './queries'
+import { useDeleteImportSource, useExternalAccounts, useImportRuns, useImportSources, useSyncImportSource, useUpdateSourcePending } from './queries'
 
 // The browser only offers WebCrypto (which encrypts the access URL) on a secure
 // page, so a plain-http instance gets an explanation instead of a form that
@@ -72,6 +73,7 @@ function PullSourceSettings({ descriptor, notice }: { descriptor: PullProviderDe
   const [editingDate, setEditingDate] = useState(false)
   const sync = useSyncImportSource()
   const disconnect = useDeleteImportSource({ handlesOwnErrors: true })
+  const updatePending = useUpdateSourcePending()
   const [disconnectOpen, setDisconnectOpen] = useState(false)
   const { data: runs = [] } = useImportRuns(source?.id)
   const external = useExternalAccounts(source?.id ?? '', accessUrl && binding ? { accessUrl, binding } : null)
@@ -210,6 +212,21 @@ function PullSourceSettings({ descriptor, notice }: { descriptor: PullProviderDe
         ) : null}
         {external.isError ? <p role="alert" className="px-1 text-sm text-destructive">{apiErrorMessage(external.error)}</p> : null}
         <ImportCards source={source} cards={cards} variant="account" providerName={name} />
+        {isBridgeProvider(descriptor.provider) ? (
+          <div className="flex items-center justify-between gap-4 rounded-lg bg-econumo-card px-4 py-3.5">
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <label htmlFor="import-pending-enabled" className="text-sm">{t('imports.simplefin.pending.label')}</label>
+              <p id="import-pending-enabled-note" className="text-xs text-muted-foreground">{t('imports.simplefin.pending.note')}</p>
+            </div>
+            <Switch
+              id="import-pending-enabled"
+              aria-describedby="import-pending-enabled-note"
+              checked={updatePending.isPending ? updatePending.variables.enabled : source.pendingEnabled !== false}
+              disabled={!online || updatePending.isPending}
+              onCheckedChange={(enabled) => updatePending.mutate({ id: source.id, enabled }, { onError: (err) => toast.error(apiErrorMessage(err)) })}
+            />
+          </div>
+        ) : null}
         <div className="flex flex-wrap justify-center gap-2 pt-4">
           <Button type="button" variant="ghost" disabled={!online || disconnect.isPending} onClick={() => setReconnecting(true)}>{t('imports.simplefin.unlock.reconnect')}</Button>
           <Button type="button" variant="ghost" className="text-destructive hover:text-destructive" disabled={!online || sync.isPending || disconnect.isPending} onClick={() => setDisconnectOpen(true)}>

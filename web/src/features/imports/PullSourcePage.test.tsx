@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { queryKeys } from '@/app/queryKeys'
@@ -1061,3 +1061,90 @@ it("a queued account under Needs mapping goes by the bank's name, not its id", a
   expect(screen.queryByText('savings')).toBeNull()
   expect(screen.getByRole('button', { name: 'Map to account Savings' })).toBeInTheDocument()
 }, 20_000)
+
+describe('Show pending transactions', () => {
+  const label = 'Show pending transactions'
+  async function connectedBridge(over: Record<string, unknown> = {}, handlers: (bridgeSource: ReturnType<typeof source>) => RequestHandler[] = () => []) {
+    const wrapped = await createKey('pw')
+    const ciphertext = await encryptCredential(ACCESS_URL)
+    const bridgeSource = source({ id: 'sm', provider: 'bridge:monobank', name: 'Monobank', credentialCiphertext: ciphertext, pendingEnabled: true, ...over })
+    return renderPage({
+      importSources: [bridgeSource],
+      importCredentialKey: { ...wrapped, updatedAt: '2026-09-07 10:00:00' },
+      importRuns: [],
+    }, monobank, [listByAccessUrl({}), ...handlers(bridgeSource)])
+  }
+
+  it("a bridge page shows the switch with its note and the stored state; SimpleFIN's does not", async () => {
+    await connectedBridge({ pendingEnabled: false })
+    const toggle = await screen.findByRole('switch', { name: label })
+    expect(toggle).not.toBeChecked()
+    expect(screen.getByText('Purchases your bank has not booked yet. They are shown on the account and not counted.')).toBeInTheDocument()
+    cleanup()
+
+    const wrapped = await createKey('pw')
+    renderPage({
+      importSources: [source({ credentialCiphertext: await encryptCredential(ACCESS_URL), lastSyncedAt: '2026-09-05 08:00:00' })],
+      importCredentialKey: { ...wrapped, updatedAt: '2026-09-07 10:00:00' },
+      importRuns: [],
+    }, simplefinDescriptor, [listByAccessUrl({})])
+    expect(await screen.findByText('Last synced 2026-09-05 08:00:00')).toBeInTheDocument()
+    expect(screen.queryByRole('switch', { name: label })).toBeNull()
+  })
+
+  it('turning it off posts the new state, refreshes the sources and the holds, and counts the change', async () => {
+    const metrics = await import('@/lib/metrics')
+    const track = vi.spyOn(metrics, 'trackEvent').mockImplementation(() => undefined)
+    onTestFinished(() => track.mockRestore())
+    let posted: unknown
+    let stored: ReturnType<typeof source>
+    const queryClient = await connectedBridge({}, (bridgeSource) => {
+      stored = bridgeSource
+      return [
+        sourceList(() => [stored]),
+        http.post('*/api/v1/import/update-source-pending', async ({ request }) => {
+          posted = await request.json()
+          stored = { ...stored, pendingEnabled: false }
+          return ok({ item: stored })
+        }),
+      ]
+    })
+    const toggle = await screen.findByRole('switch', { name: label })
+    expect(toggle).toBeChecked()
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+    await userEvent.setup().click(toggle)
+    await waitFor(() => expect(posted).toEqual({ id: 'sm', enabled: false }))
+    await waitFor(() => expect(track).toHaveBeenCalledWith('appImportPendingToggle', { enabled: false }))
+    expect(invalidate).toHaveBeenCalledWith(expect.objectContaining({ queryKey: queryKeys.importSources }))
+    expect(invalidate).toHaveBeenCalledWith(expect.objectContaining({ queryKey: queryKeys.importPending }))
+    expect(screen.getByRole('switch', { name: label })).not.toBeChecked()
+  })
+
+  it('a refusal shows the error and the switch goes back to the stored state', async () => {
+    const { toast } = await import('sonner')
+    vi.mocked(toast.error).mockClear()
+    const held = deferred()
+    await connectedBridge({}, () => [
+      http.post('*/api/v1/import/update-source-pending', async () => {
+        await held.promise
+        return refused('This import provider is not supported.')
+      }),
+    ])
+    const toggle = await screen.findByRole('switch', { name: label })
+    await userEvent.setup().click(toggle)
+    await waitFor(() => expect(toggle).not.toBeChecked())
+    held.resolve()
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('This import provider is not supported.'))
+    expect(toast.error).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(toggle).toBeChecked())
+  })
+
+  it('offline the switch is disabled', async () => {
+    await connectedBridge()
+    const toggle = await screen.findByRole('switch', { name: label })
+    expect(toggle).toBeEnabled()
+    act(() => onlineManager.setOnline(false))
+    onTestFinished(() => act(() => onlineManager.setOnline(true)))
+    expect(toggle).toBeDisabled()
+  })
+})

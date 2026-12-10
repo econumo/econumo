@@ -1142,6 +1142,10 @@
       }
     },
     "simplefin": {
+      "pending": {
+        "label": "Mostrar transacciones pendientes",
+        "note": "Compras que tu banco aún no ha contabilizado. Se muestran en la cuenta y no se cuentan."
+      },
       "menu_item": "{name}",
       "title": "{name}",
       "intro": "Configura la sincronización a través de {name} Bridge. Tus credenciales de {name} se cifran en este dispositivo con una frase de contraseña que solo tú conoces; el servidor las almacena cifradas.",
