@@ -22,9 +22,10 @@ interface AppViewBodyProps {
   withFrame?: boolean
   // The settings popup's footer, where its consent puts Not now and Allow.
   approvalActions?: HTMLElement | null
+  onApproved?: () => void
 }
 
-export function AppViewBody({ view, path, onAppRoute, onNotNow, offline, frameClassName, withFrame = true, approvalActions }: AppViewBodyProps): ReactNode {
+export function AppViewBody({ view, path, onAppRoute, onNotNow, offline, frameClassName, withFrame = true, approvalActions, onApproved }: AppViewBodyProps): ReactNode {
   const { t } = useTranslation()
   const online = useOnline()
   const install = useAppInstall()
@@ -82,7 +83,10 @@ export function AppViewBody({ view, path, onAppRoute, onNotNow, offline, frameCl
     return <AppNotice text={t('apps.frame.sameOrigin')} />
   }
   if (!app.isApproved || forcedApproval) {
-    return <ApproveAppPanel key={app.id} app={app} onApproved={view.clearRefusals} onGone={view.refetchApps} onNotNow={onNotNow} embedded={!withFrame} actionsTarget={approvalActions} />
+    return <ApproveAppPanel key={app.id} app={app} onApproved={() => {
+      view.clearRefusals()
+      onApproved?.()
+    }} onGone={view.refetchApps} onNotNow={onNotNow} embedded={!withFrame} actionsTarget={approvalActions} />
   }
   if (gone !== null) {
     // The server said the app is gone but the refreshed list still shows it:

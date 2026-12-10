@@ -5416,13 +5416,17 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       phone it also has Back, which returns to the home list (to the menu while
       Getting started is not finished).
 - [ ] 📱 The gear opens the app's settings popup over the app, without leaving it
-      (the address gains `settings=1`; on a phone the popup is a bottom sheet).
-      Move inside the app first (so `?p=` changes), then close the popup with its
-      X, Escape, a tap outside it, and (opened again) the browser's or phone's
-      Back: each time you are back in the app on the same inner page, the app is
-      not reloaded (no loader, what you typed in it is still there). Open in the
-      popup only closes it. Uninstall there (confirmed) leaves the app for the
-      home list (the menu while Getting started is not finished).
+      (the address gains `settings=1`; on a phone the popup is a full-screen
+      page). Move inside the app first (so `?p=` changes), then close the popup
+      with its X, Escape, a tap outside it (desktop), and (opened again) the
+      browser's or phone's Back: each time you are back in the app on the same
+      inner page, the app is not reloaded (no loader, what you typed in it is
+      still there), and Back after closing never reopens the popup, even when
+      the app changed its page while the popup was open. Open in the popup only
+      closes it. Uninstall there (confirmed) leaves the app for the home list
+      (the menu while Getting started is not finished). When the app shows its
+      approval screen because its approval was lost, one Allow in the popup is
+      enough: closing it shows the app again, not a second approval screen.
 - [ ] 📱 The app's own navigation updates `?p=` in the address bar without
       reloading the app, and browser Back and Forward step through the app's
       pages. A link to `/apps/<id>?p=/x` opened while signed out lands on that
@@ -5460,15 +5464,17 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       installed by address removes it from the sidebar, Settings > Apps and
       Connected apps; opening its `/apps/<id>` link afterwards shows "This app
       isn't installed."
-- [ ] 📱 The app's settings popup looks like Edit account: an "App settings"
-      title (a full-screen page on a phone), a card with the app's logo, name and
-      "Official" (or "From <host>") in small grey text, the description, an
-      "Access" list of what was approved (read-only grey rows: "Read your data"
-      or "Read and change your data" with its hint, and "Send you
-      notifications" when notifications were approved), then the
-      Notifications switches (one card per switch) only when they were, Check for updates (apps installed by address only; it reports
+- [ ] 📱 The app's settings popup looks like Edit account: an "App settings" title (a
+      full-screen page on a phone), a card with the app's logo, name and "Official"
+      (or "From <host>") in small grey text, the description, an "Access" list of
+      what was approved (read-only grey rows: "Read your data" or "Read and change
+      your data" with its hint, and "Send you notifications" when notifications were
+      approved), then the Notifications switches (one card per switch) only when
+      they were, Check for updates (apps installed by address only; it reports
       "Checked for updates."), and Uninstall and Open side by side at the bottom;
-      Uninstall asks first. It holds no frame of the app and no Activity section.
+      Uninstall asks first; while it runs the popup cannot be closed and Open is
+      disabled, and a failed uninstall gives them back. It holds no frame of the app
+      and no Activity section.
 - [ ] 📱 For an app not allowed yet (or one whose manifest changed: "This app
       changed") the popup shows the app's card, then the consent once: the
       description, the same "Access" list showing what Allow grants (the

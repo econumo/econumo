@@ -197,6 +197,37 @@ test.each([
   expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_UNINSTALL, props)
 })
 
+describe('while an uninstall is in flight', () => {
+  async function confirmUninstall() {
+    await userEvent.click(await screen.findByRole('button', { name: 'Uninstall' }))
+    const confirm = await screen.findByRole('alertdialog').catch(() => screen.getAllByRole('dialog').at(-1)!)
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Uninstall' }))
+  }
+
+  test('the popup cannot be dismissed and Open is disabled; success still leaves', async () => {
+    let finish: () => void = () => {}
+    vi.mocked(uninstallApp).mockImplementation(() => new Promise<void>((resolve) => { finish = resolve }))
+    const { router } = renderPage()
+    await confirmUninstall()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Open' })).toBeDisabled())
+    expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+    expect(router.state.location.pathname).toBe(`/settings/apps/${ID}`)
+    vi.mocked(getAppList).mockResolvedValue([])
+    await act(async () => finish())
+    await waitFor(() => expect(router.state.location.pathname).toBe('/gone'))
+  })
+
+  test('a failed uninstall gives the controls back', async () => {
+    vi.mocked(uninstallApp).mockRejectedValue(new Error('down'))
+    const { router } = renderPage()
+    await confirmUninstall()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Open' })).toBeEnabled())
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/apps'))
+  })
+})
+
 test('the header waits for a fresh list before the approval states', async () => {
   const client = makeClient(TEN_MINUTES)
   client.setQueryData(queryKeys.apps, [{ ...app, isApproved: false }])

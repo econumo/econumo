@@ -707,6 +707,47 @@ describe('the settings popup inside the app', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 
+  test('an app route while the popup is open replaces its entry, so closing it still steps back over the popup', async () => {
+    const { router } = renderPage()
+    const { iframe } = await readyFrame()
+    await userEvent.click(screen.getByRole('button', { name: 'App settings' }))
+    await screen.findByRole('dialog')
+    fromFrame({ type: 'route', path: '/b' }, iframe)
+    await waitFor(() => expect(new URLSearchParams(router.state.location.search).get('p')).toBe('/b'))
+    expect(router.state.historyAction).toBe('REPLACE')
+    expect(router.state.location.state).toEqual({ appSettingsPushed: true })
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(router.state.historyAction).toBe('POP')
+    expect(new URLSearchParams(router.state.location.search).get('settings')).toBeNull()
+  })
+
+  test('one Allow in the popup clears the page refusal as well', async () => {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+    renderPage()
+    const { iframe } = await readyFrame()
+    vi.mocked(getAppList).mockResolvedValue([{ ...app, isApproved: false }])
+    await refuseCode(iframe, refusal({ messageCode: 'authserver.app_not_approved' }))
+    expect(await screen.findByText('Open an app in Econumo')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'App settings' }))
+    const dialog = await screen.findByRole('dialog')
+    const allow = await within(dialog).findByRole('button', { name: 'Allow' })
+    vi.mocked(approveApp).mockImplementation(async () => {
+      vi.mocked(getAppList).mockResolvedValue([app])
+      return app
+    })
+    pointerMove(4)
+    await waitFor(() => expect(allow).toBeEnabled())
+    await userEvent.click(allow)
+    expect(await within(dialog).findByRole('button', { name: 'Open' })).toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(await findFrame()).not.toBe(iframe)
+    expect(screen.queryByText('Open an app in Econumo')).not.toBeInTheDocument()
+    expect(approveApp).toHaveBeenCalledTimes(1)
+  })
+
   test('Uninstall from the popup leaves the app for the launcher list', async () => {
     vi.mocked(uninstallApp).mockResolvedValue(undefined)
     const { router } = renderPage()

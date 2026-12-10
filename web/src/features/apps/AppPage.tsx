@@ -1,5 +1,5 @@
 import { useEffect, type JSX } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router'
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { RouterPage } from '@/app/router-pages'
 import { OfflineNotice } from '@/components/OfflineNotice'
 import { useIsCompact } from '@/hooks/useIsCompact'
@@ -20,6 +20,7 @@ export function AppPage(): JSX.Element {
 
 function AppPageView({ appId }: { appId: string }): JSX.Element {
   const navigate = useNavigate()
+  const location = useLocation()
   const isCompact = useIsCompact()
   const launcherList = useLauncherListPath()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -62,7 +63,12 @@ function AppPageView({ appId }: { appId: string }): JSX.Element {
         <AppViewBody
           view={view}
           path={p}
-          onAppRoute={(path, replace) => setSearchParams((prev) => withSettings(appSearchParams(path), prev), { replace })}
+          // Under the open popup a route replaces its entry and keeps its state,
+          // so closing the popup still steps back over it.
+          onAppRoute={(path, replace) => setSearchParams(
+            (prev) => withSettings(appSearchParams(path), prev),
+            settingsOpen ? { replace: true, state: location.state } : { replace },
+          )}
           onNotNow={onNotNow}
           offline={<OfflineNotice className="m-4" />}
         />
@@ -72,6 +78,7 @@ function AppPageView({ appId }: { appId: string }): JSX.Element {
           appId={appId}
           onClose={closeSettings}
           onOpen={closeSettings}
+          onApproved={view.clearRefusals}
           onUninstalled={() => void navigate(launcherList, { replace: true })}
         />
       )}

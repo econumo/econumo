@@ -26,9 +26,11 @@ interface AppSettingsDialogProps {
   onUninstalled: () => void
   // Inside the app Open only closes the popup.
   onOpen?: () => void
+  // Inside the app: an Allow here must also clear the page's own refusal.
+  onApproved?: () => void
 }
 
-export function AppSettingsDialog({ appId, onClose, onUninstalled, onOpen }: AppSettingsDialogProps): JSX.Element {
+export function AppSettingsDialog({ appId, onClose, onUninstalled, onOpen, onApproved }: AppSettingsDialogProps): JSX.Element {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const online = useOnline()
@@ -45,7 +47,14 @@ export function AppSettingsDialog({ appId, onClose, onUninstalled, onOpen }: App
       leave()
     }
   }
-  const close = once(onClose)
+  // While an uninstall is in flight the popup stays: leaving would spend the
+  // latch, and its success could no longer move off the uninstalled app.
+  const closeOnce = once(onClose)
+  const close = () => {
+    if (!uninstall.isPending) {
+      closeOnce()
+    }
+  }
   const tracked = useRef(false)
   const shown = app !== undefined
   const inApp = onOpen !== undefined
@@ -75,7 +84,7 @@ export function AppSettingsDialog({ appId, onClose, onUninstalled, onOpen }: App
         <Button type="button" variant="secondary" disabled={uninstallDisabled} onClick={() => setConfirming(true)}>
           {t('apps.app.uninstall')}
         </Button>
-        <Button type="button" onClick={onOpen === undefined ? () => void navigate(RouterPage.APP(app.id)) : once(onOpen)}>
+        <Button type="button" disabled={uninstall.isPending} onClick={onOpen === undefined ? () => void navigate(RouterPage.APP(app.id)) : once(onOpen)}>
           {t('apps.app.open')}
         </Button>
       </div>
@@ -89,6 +98,7 @@ export function AppSettingsDialog({ appId, onClose, onUninstalled, onOpen }: App
       fullScreen
       scrollBody
       noFieldFocus
+      dismissible={!uninstall.isPending}
       onOpenChange={(open) => !open && close()}
       title={t('apps.page.settings')}
       footer={footer}
@@ -97,7 +107,7 @@ export function AppSettingsDialog({ appId, onClose, onUninstalled, onOpen }: App
         <OfflineNotice />
         {app && <AppIdentity app={app} />}
         {app && !approving && <AppSettingsBody key={app.id} app={app} listUsable={isUsableNow(view.query, online)} />}
-        <AppViewBody view={view} onNotNow={close} offline={null} withFrame={false} approvalActions={actions} />
+        <AppViewBody view={view} onNotNow={close} offline={null} withFrame={false} approvalActions={actions} onApproved={onApproved} />
         {app && approving && (
           <button type="button" className={cardRowClass} disabled={uninstallDisabled} onClick={() => setConfirming(true)}>
             <span className="text-sm text-destructive">{t('apps.app.uninstall')}</span>
