@@ -71,12 +71,12 @@ beforeEach(() => {
   mockViewport(true)
 })
 
-it('a credit card tile names its limit and the type, at the fixed height', async () => {
+it('a credit card tile names its limit in the footer instead of the type, at the fixed height', async () => {
   renderTree()
   const button = await tile('Visa')
   expect(button).toHaveAccessibleName(expect.stringContaining('limit 1K'))
   expect(button).not.toHaveAccessibleName(expect.stringContaining('left'))
-  expect(button).toHaveAccessibleName(expect.stringContaining('Credit card'))
+  expect(button).not.toHaveAccessibleName(expect.stringContaining('Credit card'))
   expect(button).toHaveClass('h-[108px]')
   const fill = stripFill(button)
   expect(fill).toHaveStyle({ width: '30%' })
@@ -118,10 +118,10 @@ it('a checking account below 0 shows its overdraft and its strip', async () => {
   expect(stripFill(button)).toHaveStyle({ width: '40%' })
 })
 
-it('a credit card without a limit shows neither its type nor a line', async () => {
+it('a credit card without a limit shows its type only', async () => {
   renderTree()
   const button = await tile('Debit')
-  expect(button).not.toHaveTextContent('Credit card')
+  expect(button).toHaveTextContent('Credit card')
   expect(button).not.toHaveTextContent(/left/)
   expect(stripFill(button)).toBeNull()
 })

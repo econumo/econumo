@@ -10,9 +10,9 @@ import { CreditStrip } from './CreditStrip'
 
 const FITS: AmountFit[] = ['full', 'whole', 'compact']
 
-// the balance and the left line step down together, so whichever is longer decides
+// the balance and the limit in the footer step down together, so whichever is longer decides
 function anyLineOverflows(el: HTMLElement) {
-  return Array.from(el.children).some((line) => line.scrollWidth > line.clientWidth + 1)
+  return Array.from(el.querySelectorAll<HTMLElement>('[data-fit-line]')).some((line) => line.scrollWidth > line.clientWidth + 1)
 }
 
 function TileAvatars({ account }: { account: AccountDto }) {
@@ -39,11 +39,12 @@ export function AccountTile({ account, onOpen }: { account: AccountDto; onOpen: 
   const [fitLevel, fitRef] = useFitLevel(FITS.length, 0, `${recipeKey(money.recipe)}|${fullBalance}|${fullLeft}`, undefined, anyLineOverflows)
   const fit = FITS[fitLevel]
   const balance = fit === 'full' ? fullBalance : (shortMoney(money, account.balance, account.currency, fit) ?? fullBalance)
-  // like the account header: the type says something the balance does not only next to a limit
-  const kind = credit ? kindLabel(account, t) : null
+  // "limit …" and "overdraft …" already say the type, and the footer has no room for both
+  const kind = showLeft ? null : kindLabel(account, t)
 
   return (
     <button
+      ref={fitRef}
       type="button"
       className="relative flex h-[108px] w-full flex-col items-start overflow-hidden rounded-2xl bg-econumo-card p-3 pb-2 text-left"
       onClick={onOpen}
@@ -51,20 +52,18 @@ export function AccountTile({ account, onOpen }: { account: AccountDto; onOpen: 
       <span className="w-full truncate text-sm leading-5" title={account.name}>
         {account.name}
       </span>
-      <span ref={fitRef} className="mt-0.5 flex w-full min-w-0 flex-col">
-        <span className="w-full min-w-0 whitespace-nowrap text-base leading-6 tabular-nums">{balance}</span>
-        <span
-          className={`h-4 w-full min-w-0 whitespace-nowrap text-[11px] leading-4 tabular-nums ${
-            credit?.over ? 'text-muted-foreground' : 'text-muted-foreground/50'
-          }`}
-        >
-          {showLeft ? (fit === 'full' ? fullLeft : creditLimitText(money, credit, account, t, fit)) : null}
-        </span>
+      <span data-fit-line className="mt-0.5 w-full min-w-0 whitespace-nowrap text-base leading-6 tabular-nums">
+        {balance}
       </span>
       <span className="mt-auto flex w-full min-w-0 items-center justify-between gap-2 pb-1">
-        <span className="flex min-w-0 items-center gap-1.5">
-          <EntityIcon name={account.icon} className="text-xl text-entity-icon" />
-          {kind ? <span className="truncate text-[11px] text-muted-foreground">{kind}</span> : null}
+        <span data-fit-line className="flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
+          <EntityIcon name={account.icon} className="shrink-0 text-xl text-entity-icon" />
+          {kind ? <span className="truncate">{kind}</span> : null}
+          {showLeft ? (
+            <span className={`shrink-0 whitespace-nowrap tabular-nums ${credit.over ? 'text-foreground/80' : ''}`}>
+              {fit === 'full' ? fullLeft : creditLimitText(money, credit, account, t, fit)}
+            </span>
+          ) : null}
         </span>
         {account.sharedAccess.length > 0 ? <TileAvatars account={account} /> : null}
       </span>

@@ -704,23 +704,22 @@ navigation (single-pane vs sidebar).
       save leaves the limit as it was. On a desktop window 640px high the dialog fits
       the screen: its body scrolls and the Add/Update buttons stay visible.
 - [ ] 📱 Phone home tiles: every account tile is the same fixed height. Under the name
-      the balance reads in the regular text colour, a step larger than the name. Under the
-      balance a credit card with a limit shows its limit like the account header, without
-      the currency symbol: "limit 1K" (balance −$300.00, limit $1,000.00; a limit with
-      something after the short form's one decimal reads in whole units, "limit 12,750");
-      over the limit the line reads "50.00 over limit" in the regular grey, with the amount
-      positive. A checking account below 0 shows "overdraft 500". The footer shows the
-      account icon, the type only next to a limit (Credit card, Checking; a savings, Not set
-      or limitless account shows the icon alone) and, on a shared account, the owner and
-      members as small avatars at the bottom right (screen reader: "Shared account"). A 4px
-      strip along the bottom edge fills with the share of the limit used: grey below 90%,
-      amber from 90%, red over the limit. A card without a limit shows no line and no
-      strip. A checking account with an overdraft shows the line and the strip only while
-      its balance is below 0. A very long balance and its line step down together, first
-      to whole units, then to short amounts ("−$1.8M"), instead of being cut off; a
-      currency symbol never sits alone on a line. A card exactly at its limit whose stored
-      balance carries float noise (-1000.00000001) shows a grey, not red, strip. No tile
-      shows a warning icon.
+      the balance reads in the regular text colour, a step larger than the name. The footer
+      shows the account icon and, beside it, a credit card's limit like the account header,
+      without the currency symbol: "limit 1K" (limit $1,000.00; a limit the short form
+      would round reads in whole units, "limit 12,750"); over the limit "50.00 over limit"
+      in a darker grey, with the amount positive; a checking account below 0
+      "overdraft 500". With that text the type is not shown (the wording says it); without
+      it the footer shows the type (Checking, Savings, Credit card; nothing for Not set).
+      On a shared account the owner and members sit as small avatars at the bottom right
+      (screen reader: "Shared account"). A 4px strip along the bottom edge fills with the
+      share of the limit used: grey below 90%, amber from 90%, red over the limit. A card
+      without a limit shows no limit and no strip. A checking account with an overdraft
+      shows the overdraft and the strip only while its balance is below 0. On a 320px
+      phone the footer never cuts the limit; a very long balance and the footer text step
+      down together, first to whole units, then to short amounts ("−$1.8M"), instead of
+      being cut off. A card exactly at its limit whose stored balance carries float noise
+      (-1000.00000001) shows a grey, not red, strip. No tile shows a warning icon.
 - [ ] Desktop sidebar: a card with a limit reads "−$300.00 · $700.00 left" with the left
       part in a lighter grey than the balance; over the limit "−$1,050.00 · $50.00 over
       limit" in a slightly darker grey. On a narrow sidebar the part after the dot wraps
