@@ -63,7 +63,9 @@ func (s *Service) FinishImport(ctx context.Context, userID vo.Id, req model.Onbo
 			savingsBudget = &id
 		case found && writable:
 			for _, id := range importedAccounts(req.AccountIds, visible) {
-				if _, err := s.steps.Budgets.AddAccount(ctx, userID, model.AddAccountRequest{BudgetId: out.BudgetId, AccountId: id}); err != nil {
+				// An account deleted since the read no longer qualifies: it is
+				// ignored like any other id, never a failed finalisation.
+				if _, err := s.steps.Budgets.AddAccount(ctx, userID, model.AddAccountRequest{BudgetId: out.BudgetId, AccountId: id}); err != nil && !refusal(err) {
 					return err
 				}
 			}
