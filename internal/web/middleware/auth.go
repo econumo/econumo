@@ -114,7 +114,9 @@ var ctxKeyAccessLevel ctxKeyAccessLevelType
 // balance warnings, which change no data, so they keep control over them,
 // including connecting, confirming, cancelling and disconnecting the
 // notification channel they arrive in, adding and removing push devices,
-// sending a test notification, and dismissing a warning.
+// sending a test notification, and dismissing a warning. update-reminder
+// joins for the same reason: the setting is kept while the reminder stays
+// paused, and a lapsed user can still switch it off.
 //
 // Exported so a guard test (internal/test/apiparity) can assert every path
 // here is still a real registered route, catching a route rename that would
@@ -156,6 +158,7 @@ var ReadonlyAllowedPaths = map[string]bool{
 	"/api/v1/authserver/approve-authorization":    true,
 	"/api/v1/connection/delete-connection":        true,
 	"/api/v1/notification/update-settings":        true,
+	"/api/v1/notification/update-reminder":        true,
 	"/api/v1/notification/start-channel-link":     true,
 	"/api/v1/notification/confirm-channel-link":   true,
 	"/api/v1/notification/cancel-channel-link":    true,

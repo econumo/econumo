@@ -408,22 +408,42 @@ func TestUpdateReminder_SwitchOffResolvesInSameTx(t *testing.T) {
 	}
 }
 
-// Moving the hour past now ends today's reminder too; a write that leaves it
-// due changes nothing.
-func TestUpdateReminder_KeepsDueRow(t *testing.T) {
+// The hour governs creation only: moving it past now leaves today's reminder
+// active, listed and pending; narrowing the range still ends it at the new
+// close.
+func TestUpdateReminder_HourMovedLaterKeepsTodays(t *testing.T) {
 	e, n := reminderEnv(t, withTelegram)
-	hour := 19
-	e.updateReminder(e.at(2026, 12, 10, 20, 20), model.UpdateReminderRequest{ReminderHour: &hour})
+	hour := 21
+	e.updateReminder(e.at(2026, 12, 10, 20, 30), model.UpdateReminderRequest{ReminderHour: &hour})
 	if s := e.get(n.ID).State; s != model.NotificationActive {
 		t.Fatalf("state = %s, want active", s)
 	}
 	if d := e.deliveryVia(n.ID, model.ProviderTelegram); d.Status != model.DeliveryPending {
 		t.Fatalf("delivery = %+v, want pending", d)
 	}
-	hour = 21
-	e.updateReminder(e.at(2026, 12, 10, 20, 21), model.UpdateReminderRequest{ReminderHour: &hour})
+	if r := e.listReminder(e.at(2026, 12, 10, 20, 31)); r == nil || r.Id != n.ID.String() {
+		t.Fatalf("list reminder = %+v, want today's", r)
+	}
+	e.remind(e.at(2026, 12, 10, 20, 35))
+	if s := e.get(n.ID).State; s != model.NotificationActive {
+		t.Fatalf("after the pass: state = %s, want active", s)
+	}
+	e.dispatchTo(model.ProviderTelegram, e.at(2026, 12, 10, 20, 36))
+	if d := e.deliveryVia(n.ID, model.ProviderTelegram); d.Status != model.DeliverySent {
+		t.Fatalf("delivery = %+v, want sent", d)
+	}
+
+	e.clock.t = e.at(2026, 12, 10, 20, 40)
+	if _, err := e.svc.UpdateSettings(e.ctx, e.user, settingsSession,
+		model.UpdateNotificationSettingsRequest{From: 9, To: 21, LowBalance: true, Inbox: true}); err != nil {
+		t.Fatal(err)
+	}
+	if r := e.listReminder(e.at(2026, 12, 10, 20, 41)); r == nil || r.ExpiresAt != e.utc(e.at(2026, 12, 10, 21, 0)) {
+		t.Fatalf("narrowed: list reminder = %+v, want expiry at 21:00", r)
+	}
+	e.remind(e.at(2026, 12, 10, 21, 0))
 	if s := e.get(n.ID).State; s != model.NotificationResolved {
-		t.Fatalf("hour moved past now: state = %s, want resolved", s)
+		t.Fatalf("at the new close: state = %s, want resolved", s)
 	}
 }
 

@@ -37,13 +37,10 @@ func (k dailyReminderKind) prepare(ctx context.Context, p preparing) (verdict, e
 	if err != nil {
 		return verdict{}, err
 	}
-	if !due || n.DueAtKey != day.date {
-		return skipDelivery("resolved"), nil
+	if reason := openReminderVerdict(n, day, due, now); reason != "" {
+		return skipDelivery(reason), nil
 	}
 	expiry := effectiveExpiry(n, day)
-	if !now.Before(expiry) {
-		return skipDelivery("expired"), nil
-	}
 	msg := Message{Lifetime: expiry, Deadline: expiry}
 	lang := s.language(ctx, n.UserID)
 	if p.dest.Provider == model.ProviderWebPush {

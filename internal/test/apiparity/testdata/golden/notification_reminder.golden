@@ -16,6 +16,6 @@
 == err:update-reminder-hour-range POST /api/v1/notification/update-reminder [owner] -> 400
 {"success":false,"message":"Form validation error","code":400,"errors":{"reminderHour":["This value is out of range."]}}
 
-== err:update-reminder-readonly POST /api/v1/notification/update-reminder [readonly] -> 402
-{"success":false,"message":"Read-only access. Write operations are disabled.","code":402,"errors":{}}
+== update-reminder-readonly POST /api/v1/notification/update-reminder [readonly] -> 200
+{"success":true,"message":"","data":{"range":{"from":9,"to":22},"lowBalance":{"enabled":true},"reminder":{"enabled":true,"hour":20,"paused":"readonly"},"channels":[{"provider":"inbox","kind":"toggle","toggleable":true,"enabled":true}]}}
 

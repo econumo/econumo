@@ -423,8 +423,8 @@ func checkListReminder(want string) func(t *testing.T, body []byte) {
 // window, switching the reminder on answers the settings; today's active row
 // is listed apart from the owner's warning and, once dismissed, is gone from
 // the list while the warning stays; an hour past the range is moved to its last hour, an hour outside 5-22
-// is refused, and a readonly caller is refused with 402 (the route is not on
-// the read-only allowlist).
+// is refused, and a readonly caller may switch it on (the route is on the
+// read-only allowlist) and reads it as paused.
 func init() {
 	register(Scenario{Name: "notification_reminder", Clock: parityReminderClock, Calls: func() []Call {
 		const (
@@ -441,8 +441,7 @@ func init() {
 				Check: checkListReminder("")},
 			{Label: "update-reminder-hour-clamped", Method: "POST", Path: update, Auth: "owner", Body: map[string]any{"reminderHour": 22}},
 			{Label: "err:update-reminder-hour-range", Method: "POST", Path: update, Auth: "owner", Body: map[string]any{"reminderHour": 4}},
-			{Label: "err:update-reminder-readonly", Method: "POST", Path: update, Auth: "readonly", Body: map[string]any{"reminder": true},
-				ExpectStatus: 402},
+			{Label: "update-reminder-readonly", Method: "POST", Path: update, Auth: "readonly", Body: map[string]any{"reminder": true}},
 		}
 	}})
 }

@@ -39,10 +39,11 @@ func (d reminderDay) sendEnd() time.Time {
 	return d.close
 }
 
-// reminderDue is the clock part of the judgement: on, and the local hour in
+// reminderHourCame gates creation only: on, and the local hour in
 // [reminder hour, notify_to). Every settings read clamps the hour into
-// [From, To-1].
-func reminderDue(ns model.NotifySettings, now time.Time, loc *time.Location) bool {
+// [From, To-1]. An existing row ignores the hour, so moving it later never
+// takes back a reminder already shown.
+func reminderHourCame(ns model.NotifySettings, now time.Time, loc *time.Location) bool {
 	h := now.In(loc).Hour()
 	return ns.Reminder && h >= ns.ReminderHour && h < ns.To
 }
@@ -57,8 +58,10 @@ func effectiveExpiry(n *model.Notification, day reminderDay) time.Time {
 	return exp
 }
 
-// judgeReminder answers whether today's reminder is still due for the user at
-// now. A user gone since the listing is never due.
+// judgeReminder answers whether the user still needs today's reminder at now:
+// on, full access, a writable account and nothing logged today. The reminder
+// hour is not part of it (see reminderHourCame). A user gone since the
+// listing is never due.
 func (s *Service) judgeReminder(ctx context.Context, userID vo.Id, now time.Time) (reminderDay, model.NotifySettings, bool, error) {
 	day, ns, due, err := s.judgeReminderStrict(ctx, userID, now)
 	if err != nil {
@@ -91,7 +94,7 @@ func (s *Service) judgeReminderStrict(ctx context.Context, userID vo.Id, now tim
 // judgeWith judges with settings and a location the caller already holds.
 func (s *Service) judgeWith(ctx context.Context, userID vo.Id, ns model.NotifySettings, loc *time.Location, now time.Time) (reminderDay, bool, error) {
 	day := reminderDayOf(now, loc, ns.To)
-	if !reminderDue(ns, now, loc) {
+	if !ns.Reminder {
 		return day, false, nil
 	}
 	if ok, err := s.users.WriteAccess(ctx, userID, now); err != nil || !ok {
@@ -107,9 +110,21 @@ func (s *Service) judgeWith(ctx context.Context, userID vo.Id, ns model.NotifySe
 	return day, !logged, nil
 }
 
-// reminderStale: the row is no longer today's due reminder.
+// openReminderVerdict is the one rule for an existing row, used by the pass,
+// update-reminder, dispatch and the list: "" while it is still today's due
+// reminder, else why not ("resolved" or "expired"). due is judgeReminder's.
+func openReminderVerdict(n *model.Notification, day reminderDay, due bool, now time.Time) string {
+	if !due || n.DueAtKey != day.date {
+		return "resolved"
+	}
+	if !now.Before(effectiveExpiry(n, day)) {
+		return "expired"
+	}
+	return ""
+}
+
 func reminderStale(n *model.Notification, day reminderDay, due bool, now time.Time) bool {
-	return !due || n.DueAtKey != day.date || !now.Before(effectiveExpiry(n, day))
+	return openReminderVerdict(n, day, due, now) != ""
 }
 
 // RemindPass resolves open reminders that are no longer due and creates
@@ -134,7 +149,7 @@ func (s *Service) RemindPass(ctx context.Context, now time.Time, fence func(cont
 	for _, c := range cands {
 		loc := locationOf(c.Timezone)
 		day := reminderDayOf(now, loc, c.Settings.To)
-		if !reminderDue(c.Settings, now, loc) || c.LatestReminderDate >= day.date {
+		if !reminderHourCame(c.Settings, now, loc) || c.LatestReminderDate >= day.date {
 			continue
 		}
 		if err := s.passUser(ctx, c.UserID, func() error { return s.createReminder(ctx, c, loc, now, fence) }); err != nil {
@@ -211,6 +226,9 @@ func (s *Service) resolveStaleLocked(ctx context.Context, userID vo.Id, now time
 // the re-judge under the lock reads them fresh.
 func (s *Service) createReminder(ctx context.Context, c model.ReminderCandidate, loc *time.Location, now time.Time, fence func(context.Context) error) error {
 	userID := c.UserID
+	if !reminderHourCame(c.Settings, now, loc) {
+		return nil
+	}
 	if _, due, err := s.judgeWith(ctx, userID, c.Settings, loc, now); err != nil || !due {
 		return ignoreNotFound(err)
 	}
@@ -224,8 +242,8 @@ func (s *Service) createReminder(ctx context.Context, c model.ReminderCandidate,
 		// A settings write (an opt-out) takes the same lock, so one committed
 		// since the unlocked judgement is seen here and none can land before
 		// COMMIT.
-		day, _, due, err := s.judgeReminder(ctx, userID, now)
-		if err != nil || !due {
+		day, ns, due, err := s.judgeReminder(ctx, userID, now)
+		if err != nil || !due || !reminderHourCame(ns, now, day.loc) {
 			return err
 		}
 		expires := day.sendEnd().UTC()

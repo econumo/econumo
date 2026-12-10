@@ -55,6 +55,7 @@ func (h *Handlers) UpdateSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 // UpdateReminder handles POST /api/v1/notification/update-reminder (auth).
+// It documents no 402: the route is on the read-only allowlist.
 //
 // @Summary     Update the daily reminder
 // @Description Sets the daily reminder switch (reminder) and the hour it is sent at or after (reminderHour, 5-22), each only when given; the hour is moved into the notification range [from, to-1]. Today's reminder ends at once when the new setting no longer makes it due. Returns the refreshed settings.
@@ -65,7 +66,6 @@ func (h *Handlers) UpdateSettings(w http.ResponseWriter, r *http.Request) {
 // @Success     200     {object} apidoc.JsonResponseOk{data=model.NotificationSettings}
 // @Failure     400     {object} apidoc.JsonResponseError
 // @Failure     401     {object} apidoc.JsonResponseUnauthorized
-// @Failure     402     {object} apidoc.JsonResponseError
 // @Failure     500     {object} apidoc.JsonResponseException
 // @Security    Bearer
 // @Router      /api/v1/notification/update-reminder [post]
