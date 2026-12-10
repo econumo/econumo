@@ -480,8 +480,9 @@ func readPending(accountID string, raw json.RawMessage) (model.ExternalPendingTr
 		return model.ExternalPendingTransaction{}, false
 	}
 	id := strings.TrimSpace(jsonString(r.ID))
-	// PostgreSQL text cannot hold a NUL byte.
-	if id == "" || strings.Contains(id, "\x00") {
+	// PostgreSQL text cannot hold a NUL byte, and its unique index refuses a
+	// very long key: either would fail the account's booked rows too.
+	if id == "" || len(id) > maxPendingText || strings.Contains(id, "\x00") {
 		return model.ExternalPendingTransaction{}, false
 	}
 	amount := strings.TrimSpace(jsonString(r.Amount))

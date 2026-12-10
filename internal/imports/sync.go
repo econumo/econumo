@@ -141,9 +141,16 @@ func (s *Service) Sync(ctx context.Context, userID vo.Id, req model.SyncImportSo
 	}
 	reqctx.AddLogAttr(ctx, "run_status", run.Status)
 	out := &model.SyncImportSourceResult{Run: runResult(run), Accounts: accounts}
-	// The owner's switch only hides: the holds were stored all the same.
-	if ps != nil && src.PendingEnabled {
-		out.PendingCount = ps.count
+	// The owner's switch only hides: the holds were stored all the same. It is
+	// read again because it may have been turned off during the fetch.
+	if ps != nil && ps.count > 0 {
+		now, err := s.repo.GetSource(ctx, src.ID)
+		if err != nil {
+			return nil, err
+		}
+		if now != nil && now.PendingEnabled {
+			out.PendingCount = ps.count
+		}
 	}
 	return out, nil
 }

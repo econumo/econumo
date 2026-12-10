@@ -680,3 +680,27 @@ func rowCount(t *testing.T, h *harness, query string, args ...any) int {
 	}
 	return n
 }
+
+func TestPendingSync_SwitchTurnedOffDuringFetchHidesCount(t *testing.T) {
+	h, p, link := bridgeHarness(t)
+	p.pending = []model.ExternalPendingTransaction{pend("H-1", "-4.50", nil)}
+	p.onFetch = func() {
+		if _, err := h.db.Raw.ExecContext(context.Background(), h.db.Rebind(`UPDATE import_sources SET pending_enabled = ? WHERE id = ?`), false, bankSource); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if res := runSync(t, h); res.PendingCount != 0 {
+		t.Fatalf("pendingCount = %d, want 0", res.PendingCount)
+	}
+	wantPendingIDs(t, h, link, "H-1")
+}
+
+func TestPendingSync_NULCurrencyStoresNoHolds(t *testing.T) {
+	h, p, link := bridgeHarness(t)
+	p.accounts[0].Currency = "US\x00D"
+	p.pending = []model.ExternalPendingTransaction{pend("H-1", "-4.50", nil)}
+	if res := runSync(t, h); res.PendingCount != 0 || len(res.Run.Errors) != 0 {
+		t.Fatalf("pendingCount = %d, errors = %v; want none", res.PendingCount, res.Run.Errors)
+	}
+	wantPendingIDs(t, h, link)
+}

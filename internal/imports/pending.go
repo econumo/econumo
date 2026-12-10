@@ -171,6 +171,11 @@ func (s *Service) storePending(ctx context.Context, gate pendingGate, account mo
 	case !gate.write:
 		return 0, nil
 	}
+	// PostgreSQL text cannot hold a NUL byte: storing it would fail the
+	// account's booked rows too.
+	if strings.Contains(account.Currency, "\x00") {
+		return 0, nil
+	}
 	linkID := gate.link.ID
 	answered := map[string]bool{}
 	for _, row := range ps.rows[account.ID] {
