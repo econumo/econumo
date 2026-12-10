@@ -1159,3 +1159,46 @@ func TestDispatch_RetryBeyondLifetimeExpires(t *testing.T) {
 		}
 	})
 }
+
+// A build without a handler for a kind leaves its deliveries for a build that
+// has one, and gives up only once the row's delivery lifetime is over.
+func TestPrepare_UnhandledKindWaitsThenSkips(t *testing.T) {
+	e := newDispatchEnv(t)
+	link := e.link()
+	now := e.at(2026, 12, 5, 10, 0)
+	expires := now.Add(12 * time.Hour)
+	reminder := &model.Notification{
+		ID: vo.NewId(), UserID: e.user, Kind: model.NotificationKindDailyReminder, State: model.NotificationActive,
+		DueAtKey: "2026-12-05", FirstSeenAt: now, ActivatedAt: &now, UpdatedAt: now, ExpiresAt: &expires,
+	}
+	if ok, err := e.repo.InsertReminder(e.ctx, reminder); err != nil || !ok {
+		t.Fatalf("insert reminder: %v %v", ok, err)
+	}
+	if err := e.repo.InsertDelivery(e.ctx, model.Delivery{
+		NotificationID: reminder.ID, DestinationID: link.ID, Provider: model.ProviderTelegram,
+		Status: model.DeliveryPending, NextAttemptAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	e.dispatch(now)
+	d := e.delivery(reminder.ID)
+	if d.Status != model.DeliveryPending || d.Attempts != 0 || !d.NextAttemptAt.Equal(now.Add(15*time.Minute)) {
+		t.Fatalf("delivery = %+v, want pending until %s", d, now.Add(15*time.Minute))
+	}
+
+	e.dispatch(now.Add(15 * time.Minute))
+	if d := e.delivery(reminder.ID); d.Status != model.DeliveryPending || !d.NextAttemptAt.Equal(now.Add(30*time.Minute)) {
+		t.Fatalf("delivery = %+v, want pending again", d)
+	}
+
+	end := now.Add(24 * time.Hour)
+	e.dispatch(end)
+	d = e.delivery(reminder.ID)
+	if d.Status != model.DeliverySkipped || d.ErrorKind != "kind" || d.Attempts != 0 {
+		t.Fatalf("delivery = %+v, want skipped as kind", d)
+	}
+	if e.client.attempts() != 0 {
+		t.Fatalf("send attempts = %d, want 0", e.client.attempts())
+	}
+}
