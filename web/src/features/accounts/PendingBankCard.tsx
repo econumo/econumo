@@ -51,7 +51,10 @@ export function PendingBankCard({ account, rows }: { account: AccountDto; rows: 
         <Clock className="size-4 shrink-0 text-avatar-amber" aria-hidden />
         <span>{heading}</span>
       </p>
-      <div className={`flex flex-col ${showAll ? 'max-h-[40vh] overflow-y-auto' : ''}`}>
+      {/* the expanded list scrolls inside the card; the fade says there is more below */}
+      <div
+        className={`flex flex-col ${showAll ? 'max-h-[40vh] overflow-y-auto pb-6 [mask-image:linear-gradient(to_bottom,black_calc(100%-1.5rem),transparent)]' : ''}`}
+      >
         {visible.map((row) => {
           const own = row.currency === account.currency.code
           // a code-only currency has no known precision, and the signed format strips trailing
@@ -89,7 +92,7 @@ export function PendingBankCard({ account, rows }: { account: AccountDto; rows: 
           type="button"
           variant="ghost"
           size="sm"
-          className="self-start text-muted-foreground"
+          className="-ml-2.5 self-start text-muted-foreground"
           onClick={() => setExpanded({ accountId: account.id, all: !showAll })}
         >
           {showAll ? t('accounts.pending.show_fewer') : t('accounts.pending.show_all', { count: rows.length })}

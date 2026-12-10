@@ -300,16 +300,16 @@
       "overdraft_short": "овердрафт {amount}"
     },
     "pending": {
-      "oldest_checked_today": "Самая давняя проверка сегодня в {time}",
-      "oldest_checked": "Самая давняя проверка {date}",
+      "oldest_checked_today": "Давнее всего проверено сегодня в {time}",
+      "oldest_checked": "Давнее всего проверено {date}",
       "show_fewer": "Показать меньше",
       "heading": "В ожидании в банке · {count}",
       "no_date": "Без даты",
       "checked_today": "Последняя проверка сегодня в {time}",
       "checked": "Последняя проверка {date}",
       "show_all": "Показать все ({count})",
-      "balance_sum": "{amount} в ожидании · не в балансе",
-      "balance_count": "В ожидании: {count} · не в балансе",
+      "balance_sum": "{amount} в ожидании · не входит в баланс",
+      "balance_count": "В ожидании: {count} · не входит в баланс",
       "mark": "Ожидающие банковские операции"
     }
   },

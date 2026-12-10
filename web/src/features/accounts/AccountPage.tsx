@@ -240,7 +240,7 @@ export function AccountPage() {
                   {sharedAvatars}
                 </span>
                 {hintText ? (
-                  <p className="text-xs text-muted-foreground/70 tabular-nums" data-testid="account-pending-hint">
+                  <p className="text-xs text-muted-foreground tabular-nums" data-testid="account-pending-hint">
                     {hintText}
                   </p>
                 ) : null}
@@ -308,7 +308,7 @@ export function AccountPage() {
               ) : null}
             </div>
             {hintText ? (
-              <p className="text-[13px] text-muted-foreground/70 tabular-nums" data-testid="account-pending-hint">
+              <p className="text-[13px] text-muted-foreground tabular-nums" data-testid="account-pending-hint">
                 {hintText}
               </p>
             ) : null}
