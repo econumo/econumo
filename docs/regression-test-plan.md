@@ -5421,10 +5421,13 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       with its X, Escape, a tap outside it (desktop), and (opened again) the
       browser's or phone's Back: each time you are back in the app on the same
       inner page, the app is not reloaded (no loader, what you typed in it is
-      still there), and Back after closing never reopens the popup, even when
-      the app changed its page while the popup was open. Open in the popup only
+      still there), and Back after closing never reopens the popup. When the
+      app changed its own page while the popup was open, closing the popup (X
+      or Escape) keeps the app on that new page. Open in the popup only
       closes it. Uninstall there (confirmed) leaves the app for the home list
-      (the menu while Getting started is not finished). When the app shows its
+      (the menu while Getting started is not finished), also when you pressed
+      Back while it ran and are still on the app page; when Back took you
+      somewhere else, you stay there. When the app shows its
       approval screen because its approval was lost, one Allow in the popup is
       enough: closing it shows the app again, not a second approval screen.
 - [ ] 📱 The app's own navigation updates `?p=` in the address bar without
@@ -5473,14 +5476,18 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       they were, Check for updates (apps installed by address only; it reports
       "Checked for updates."), and Uninstall and Open side by side at the bottom;
       Uninstall asks first; while it runs the popup cannot be closed and Open is
-      disabled, and a failed uninstall gives them back. It holds no frame of the app
-      and no Activity section.
+      disabled, and a failed uninstall gives them back; Back while it runs from
+      Settings > Apps closes the popup and leaves you on the list. It holds no
+      frame of the app and no Activity section.
 - [ ] 📱 For an app not allowed yet (or one whose manifest changed: "This app
       changed") the popup shows the app's card, then the consent once: the
       description, the same "Access" list showing what Allow grants (the
       notifications row only when the app asks), an Uninstall row, and Not now and Allow at the bottom. There is no
       Open and no second logo, name or "Open an app in Econumo" heading. Allow
       turns the popup into the settings above in place; Not now closes it.
+      Until the app list has been checked with the server the popup shows a
+      loader (never Open); when that check fails it shows "Your apps couldn't
+      be loaded." and Try again, still without Open.
 - [ ] 📱 Offline, an app page shows the offline notice and no app, and the
       settings popup shows the offline notice with its buttons and switches
       disabled; the sidebar still lists the launchers with their logos.

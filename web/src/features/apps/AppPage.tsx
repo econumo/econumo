@@ -1,4 +1,4 @@
-import { useEffect, type JSX } from 'react'
+import { useEffect, useRef, type JSX } from 'react'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { RouterPage } from '@/app/router-pages'
 import { OfflineNotice } from '@/components/OfflineNotice'
@@ -42,12 +42,23 @@ function AppPageView({ appId }: { appId: string }): JSX.Element {
     const next = new URLSearchParams(prev)
     next.set(SETTINGS_PARAM, '1')
     return next
-  }, { state: APP_SETTINGS_PUSHED })
+  }, { state: { ...APP_SETTINGS_PUSHED, appPath: p } satisfies OpenedAt })
+  // A step back would return to the page the popup was opened on and send that
+  // route to the live frame; after the app moved on, the entry is replaced.
+  const openedAt = location.state as OpenedAt | null
+  const appMoved = openedAt !== null && 'appPath' in openedAt && openedAt.appPath !== p
   const closeSettings = useCloseAppSettings(() => setSearchParams((prev) => {
     const next = new URLSearchParams(prev)
     next.delete(SETTINGS_PARAM)
     return next
-  }, { replace: true }))
+  }, { replace: true }), !appMoved)
+  const pageMounted = useRef(true)
+  useEffect(() => {
+    pageMounted.current = true
+    return () => {
+      pageMounted.current = false
+    }
+  }, [])
 
   // Not navigate(-1): the app's own route reports push entries for this page.
   const onNotNow = () => {
@@ -79,6 +90,11 @@ function AppPageView({ appId }: { appId: string }): JSX.Element {
           onClose={closeSettings}
           onOpen={closeSettings}
           onApproved={view.clearRefusals}
+          onUninstalledAway={() => {
+            if (pageMounted.current) {
+              void navigate(launcherList, { replace: true })
+            }
+          }}
           onUninstalled={() => void navigate(launcherList, { replace: true })}
         />
       )}
@@ -87,6 +103,8 @@ function AppPageView({ appId }: { appId: string }): JSX.Element {
 }
 
 const SETTINGS_PARAM = 'settings'
+
+type OpenedAt = typeof APP_SETTINGS_PUSHED & { appPath?: string | null }
 
 function withSettings(next: URLSearchParams, prev: URLSearchParams): URLSearchParams {
   if (prev.get(SETTINGS_PARAM) === '1') {

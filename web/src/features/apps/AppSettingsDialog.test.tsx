@@ -235,13 +235,26 @@ test('the header waits for a fresh list before the approval states', async () =>
   vi.mocked(getAppList).mockImplementation(() => new Promise((resolve) => { release = resolve }))
   renderPage(client)
   await waitFor(() => expect(getAppList).toHaveBeenCalledTimes(1))
-  expect(screen.getByText('Split bills.')).toBeInTheDocument()
+  expect(screen.getByRole('status')).toBeInTheDocument()
+  expect(screen.queryByText('Split bills.')).not.toBeInTheDocument()
   expect(screen.queryByRole('list', { name: 'Access' })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Allow' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Open' })).not.toBeInTheDocument()
   await act(async () => {
     release([{ ...app, isApproved: false }])
   })
   expect(await screen.findByRole('button', { name: 'Allow' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Open' })).not.toBeInTheDocument()
+})
+
+test('a cached app that is not allowed yet never shows Open when the fresh list fails', async () => {
+  const client = makeClient(TEN_MINUTES)
+  client.setQueryData(queryKeys.apps, [{ ...app, isApproved: false }])
+  vi.mocked(getAppList).mockRejectedValue(new Error('down'))
+  renderPage(client, { onOpen: true })
+  expect(await screen.findByText("Your apps couldn't be loaded.")).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Open' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Allow' })).not.toBeInTheDocument()
 })
 
 describe('an app that is not allowed yet', () => {

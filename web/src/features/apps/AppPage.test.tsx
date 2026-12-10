@@ -707,19 +707,72 @@ describe('the settings popup inside the app', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 
-  test('an app route while the popup is open replaces its entry, so closing it still steps back over the popup', async () => {
+  test('an app route while the popup is open replaces its entry, and closing keeps the new page instead of stepping back', async () => {
     const { router } = renderPage()
-    const { iframe } = await readyFrame()
+    const { iframe, post } = await readyFrame()
+    fromFrame({ type: 'route', path: '/a' }, iframe)
     await userEvent.click(screen.getByRole('button', { name: 'App settings' }))
     await screen.findByRole('dialog')
     fromFrame({ type: 'route', path: '/b' }, iframe)
     await waitFor(() => expect(new URLSearchParams(router.state.location.search).get('p')).toBe('/b'))
     expect(router.state.historyAction).toBe('REPLACE')
-    expect(router.state.location.state).toEqual({ appSettingsPushed: true })
+    expect(new URLSearchParams(router.state.location.search).get('settings')).toBe('1')
+    post.mockClear()
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(router.state.historyAction).toBe('REPLACE')
+    expect(router.state.location.search).toBe('?p=%2Fb')
+    expect(frameEl()).toBe(iframe)
+    expect(post.mock.calls.some((c) => (c[0] as { type: string }).type === 'route')).toBe(false)
+  })
+
+  test('closing with the app still on the page it opened at steps back over the popup', async () => {
+    const { router } = renderPage()
+    const { iframe } = await readyFrame()
+    fromFrame({ type: 'route', path: '/a' }, iframe)
+    await userEvent.click(screen.getByRole('button', { name: 'App settings' }))
+    await screen.findByRole('dialog')
+    fromFrame({ type: 'route', path: '/a', replace: true }, iframe)
     await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(router.state.historyAction).toBe('POP')
-    expect(new URLSearchParams(router.state.location.search).get('settings')).toBeNull()
+    expect(router.state.location.search).toBe('?p=%2Fa')
+  })
+
+  describe('Back while an uninstall is in flight', () => {
+    async function pendingUninstall() {
+      let finish: () => void = () => {}
+      vi.mocked(uninstallApp).mockImplementation(() => new Promise<void>((resolve) => { finish = resolve }))
+      const rendered = renderPage(['/budget', `/apps/${ID}`])
+      await readyFrame()
+      await userEvent.click(screen.getByRole('button', { name: 'App settings' }))
+      const dialog = await screen.findByRole('dialog')
+      await userEvent.click(await within(dialog).findByRole('button', { name: 'Uninstall' }))
+      const confirm = screen.getAllByRole('dialog').at(-1)!
+      await userEvent.click(within(confirm).getByRole('button', { name: 'Uninstall' }))
+      await waitFor(() => expect(uninstallApp).toHaveBeenCalledTimes(1))
+      await act(() => rendered.router.navigate(-1))
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      vi.mocked(getAppList).mockResolvedValue([])
+      return { ...rendered, finish: () => act(async () => finish()) }
+    }
+
+    test('still on the app page, success leaves for the launcher list', async () => {
+      const { router, finish } = await pendingUninstall()
+      expect(router.state.location.pathname).toBe(`/apps/${ID}`)
+      await finish()
+      expect(await screen.findByText('HOME')).toBeInTheDocument()
+      expect(router.state.location.pathname).toBe('/')
+    })
+
+    test('after leaving the app page, success navigates nowhere', async () => {
+      const { router, finish } = await pendingUninstall()
+      await act(() => router.navigate(-1))
+      expect(await screen.findByText('BUDGET')).toBeInTheDocument()
+      await finish()
+      await act(async () => {})
+      expect(router.state.location.pathname).toBe('/budget')
+    })
   })
 
   test('one Allow in the popup clears the page refusal as well', async () => {

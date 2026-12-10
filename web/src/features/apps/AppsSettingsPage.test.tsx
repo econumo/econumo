@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { IsRestoringProvider, onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios'
-import { getAppList, installApp, setAppOrder } from '@/api/apps'
+import { getAppList, installApp, setAppOrder, uninstallApp } from '@/api/apps'
 import type { AppDto } from '@/api/dto/apps'
 import { queryKeys } from '@/app/queryKeys'
 import { METRICS, trackEvent } from '@/lib/metrics'
@@ -285,6 +285,24 @@ describe('the settings popup', () => {
     await waitFor(() => expect(lastRouter.state.location.pathname).toBe('/settings/apps'))
     await act(() => lastRouter.navigate(-1))
     expect(lastRouter.state.location.pathname).toBe('/settings')
+  })
+
+  it('Back while an uninstall is in flight leaves the list where it is when the uninstall succeeds', async () => {
+    let finish: () => void = () => {}
+    vi.mocked(uninstallApp).mockReset().mockImplementation(() => new Promise<void>((resolve) => { finish = resolve }))
+    renderPage({ at: ['/settings', '/settings/apps'] })
+    await userEvent.click(await screen.findByText('About a'))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Uninstall' }))
+    await userEvent.click(within(screen.getAllByRole('dialog').at(-1)!).getByRole('button', { name: 'Uninstall' }))
+    await waitFor(() => expect(uninstallApp).toHaveBeenCalledTimes(1))
+    await act(() => lastRouter.navigate(-1))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(lastRouter.state.location.pathname).toBe('/settings/apps')
+    vi.mocked(getAppList).mockResolvedValue([b, c, offer])
+    await act(async () => finish())
+    await waitFor(() => expect(screen.queryByText('About a')).toBeNull())
+    expect(lastRouter.state.location.pathname).toBe('/settings/apps')
   })
 
   it('a click on the grip does not open the popup', async () => {

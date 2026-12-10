@@ -10,9 +10,9 @@ export const APP_SETTINGS_PUSHED: AppSettingsState = { appSettingsPushed: true }
 
 // Closes a popup opened by its own history entry with a step back; one opened
 // by a link from elsewhere (a deep link) goes to `fallback` instead.
-export function useCloseAppSettings(fallback: () => void): () => void {
+export function useCloseAppSettings(fallback: () => void, mayStepBack = true): () => void {
   const navigate = useNavigate()
   const location = useLocation()
   const pushed = (location.state as AppSettingsState | null)?.appSettingsPushed === true
-  return () => (pushed ? void navigate(-1) : fallback())
+  return () => (pushed && mayStepBack ? void navigate(-1) : fallback())
 }

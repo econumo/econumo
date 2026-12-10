@@ -28,9 +28,11 @@ interface AppSettingsDialogProps {
   onOpen?: () => void
   // Inside the app: an Allow here must also clear the page's own refusal.
   onApproved?: () => void
+  // An uninstall that succeeds after the popup was left by a history step.
+  onUninstalledAway?: () => void
 }
 
-export function AppSettingsDialog({ appId, onClose, onUninstalled, onOpen, onApproved }: AppSettingsDialogProps): JSX.Element {
+export function AppSettingsDialog({ appId, onClose, onUninstalled, onOpen, onApproved, onUninstalledAway }: AppSettingsDialogProps): JSX.Element {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const online = useOnline()
@@ -65,20 +67,37 @@ export function AppSettingsDialog({ appId, onClose, onUninstalled, onOpen, onApp
     }
   }, [shown, inApp])
 
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+
   const approving = app !== undefined && showsApproval(view, online)
+  // Open and the settings only for an app approved now: before the fresh list
+  // (or after it failed) an unapproved one shows the body's loader or notice.
+  const approved = app !== undefined && app.isInstalled && app.isApproved && !view.forcedApproval
+  const showSettings = app !== undefined && !approving && (approved || !app.isInstalled)
   const [actions, setActions] = useState<HTMLDivElement | null>(null)
   const [confirming, setConfirming] = useState(false)
   const uninstallDisabled = !online || uninstall.isPending
 
   const onUninstall = (target: AppDto) => {
-    uninstall.mutate({ id: target.id, isGlobal: target.isGlobal, access: target.access }, { onSuccess: once(onUninstalled) })
+    // mutateAsync, not mutate's callbacks: a history Back can unmount the popup
+    // while the request runs, and where the user is then decides what follows.
+    uninstall.mutateAsync({ id: target.id, isGlobal: target.isGlobal, access: target.access }).then(
+      () => (mounted.current ? once(onUninstalled)() : onUninstalledAway?.()),
+      () => {},
+    )
   }
 
   let footer: JSX.Element | undefined
   if (approving) {
     // The consent's own Not now / Allow land here, so it keeps its state and arming.
     footer = <div ref={setActions} className={dialogActionsClass} />
-  } else if (app?.isInstalled) {
+  } else if (app && approved) {
     footer = (
       <div className={dialogActionsClass}>
         <Button type="button" variant="secondary" disabled={uninstallDisabled} onClick={() => setConfirming(true)}>
@@ -106,7 +125,7 @@ export function AppSettingsDialog({ appId, onClose, onUninstalled, onOpen, onApp
       <div className="flex flex-col gap-4">
         <OfflineNotice />
         {app && <AppIdentity app={app} />}
-        {app && !approving && <AppSettingsBody key={app.id} app={app} listUsable={isUsableNow(view.query, online)} />}
+        {app && showSettings && <AppSettingsBody key={app.id} app={app} listUsable={isUsableNow(view.query, online)} />}
         <AppViewBody view={view} onNotNow={close} offline={null} withFrame={false} approvalActions={actions} onApproved={onApproved} />
         {app && approving && (
           <button type="button" className={cardRowClass} disabled={uninstallDisabled} onClick={() => setConfirming(true)}>
