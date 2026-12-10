@@ -399,15 +399,16 @@ type UpdateAISuggestionsResult struct {
 
 // UpdateOnboardingRequest is the update-onboarding request body. Value is
 // "started" (nothing answered) or a comma-separated list of steps (import,
-// categories, accounts, plan, connect, and apple_wallet, which clients before the
-// connect step wrote), each at most once with an optional
-// "!" prefix meaning skipped. "completed" is refused: completion goes through
-// complete-onboarding.
+// categories, accounts, plan, notifications, connect, and apple_wallet, which
+// clients before the connect step wrote), each at most once with an optional
+// "!" prefix meaning skipped ("~" pending, for notifications only).
+// "completed" is refused: completion goes through complete-onboarding. The
+// stored notifications entry is kept whatever this carries for it.
 type UpdateOnboardingRequest struct {
 	Value *string `json:"value"`
 }
 
-var onboardingSteps = map[string]bool{"plan": true, "import": true, "apple_wallet": true, "connect": true, "categories": true, "accounts": true}
+var onboardingSteps = map[string]bool{"plan": true, "import": true, "apple_wallet": true, "connect": true, "categories": true, "accounts": true, OnboardingStepNotifications: true}
 
 func (r UpdateOnboardingRequest) Validate() error {
 	if r.Value == nil || *r.Value == "" {
@@ -420,6 +421,12 @@ func (r UpdateOnboardingRequest) Validate() error {
 	seen := map[string]bool{}
 	for _, item := range strings.Split(*r.Value, ",") {
 		key := strings.TrimPrefix(item, "!")
+		if pending, ok := strings.CutPrefix(item, "~"); ok {
+			key = pending
+			if key != OnboardingStepNotifications {
+				return invalid
+			}
+		}
 		if !onboardingSteps[key] || seen[key] {
 			return invalid
 		}
@@ -560,6 +567,15 @@ type RemovePasswordResult struct{}
 // ---------------------------------------------------------------------------
 // complete-onboarding
 // ---------------------------------------------------------------------------
+
+// CompleteOnboardingRequest is the optional complete-onboarding body.
+// SkipHandoff completes over a pending install hand-off to a phone; a missing
+// body is a request without it.
+type CompleteOnboardingRequest struct {
+	SkipHandoff bool `json:"skipHandoff"`
+}
+
+func (r CompleteOnboardingRequest) Validate() error { return nil }
 
 // CompleteOnboardingResult is the complete-onboarding response.
 type CompleteOnboardingResult struct {

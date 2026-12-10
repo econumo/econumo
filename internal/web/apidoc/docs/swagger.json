@@ -11357,7 +11357,7 @@
                         "Bearer": []
                     }
                 ],
-                "description": "In one transaction: creates the budget when the user has none (over their live accounts outside hidden folders, in the profile currency, named in the request language; no budget without such an account) and marks the import step done. The categories and accounts steps stay open for review. After the commit, when the server has an AI provider, a background job sends the user's active categories still on a default icon (names and types) and live accounts (names and currencies), with the caller's timezone and language, and applies the icons it picks from the app's icon catalogue (only to items still on a default icon that has not changed since) and flags the savings accounts it picks in the budget this call created. A call after the step is done writes nothing and answers with the current state; a repeated Idempotency-Key answers HTTP 409 without a resourceId, like onboarding/save-categories.",
+                "description": "Finalises one CSV import of an onboarding still in progress, in one transaction. Every id in accountIds (the accounts this upload created; only the UUID format is checked) that is the caller's own live account outside a hidden folder joins their default budget when they may update it; the other ids are ignored, and a budget they may only read takes none. The first call (the import step not yet done) also creates the budget when the user has none (over their live accounts outside hidden folders, in the profile currency, named in the request language; no budget without such an account) and marks the import step done. The categories and accounts steps stay open for review. After the first call's commit, when the server has an AI provider, a background job sends the live accounts' names and currencies, with the caller's timezone and language, and flags the savings accounts it picks in the budget this call created. A completed onboarding, or one predating the option, writes nothing and answers with the current state; a repeated Idempotency-Key answers HTTP 409 without a resourceId, like onboarding/save-categories.",
                 "consumes": [
                     "application/json"
                 ],
@@ -11367,7 +11367,7 @@
                 "tags": [
                     "Onboarding"
                 ],
-                "summary": "Finish the onboarding import step",
+                "summary": "Finish an onboarding import",
                 "parameters": [
                     {
                         "description": "Finish import request",
@@ -11731,6 +11731,81 @@
                 }
             }
         },
+        "/api/v1/onboarding/set-notifications-step": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Writes the notifications step's entry in the onboarding option under the user row lock and returns the refreshed user. handoff (the install hand-off to the phone started) writes \"~notifications\" only while the step is unanswered; skipped writes \"!notifications\" unless the step is done; done writes \"notifications\" and leaves the daily reminder setting alone. update-onboarding never changes this entry. A completed onboarding, or one predating the option, writes nothing.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Onboarding"
+                ],
+                "summary": "Answer the onboarding notifications step",
+                "parameters": [
+                    {
+                        "description": "Set notifications step request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/model.OnboardingSetNotificationsStepRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.OnboardingSetNotificationsStepResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "402": {
+                        "description": "Payment Required",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/onboarding/suggest-icon": {
             "get": {
                 "security": [
@@ -11809,6 +11884,61 @@
                         "description": "Unauthorized",
                         "schema": {
                             "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/onboarding/turn-on-reminder": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "In one transaction under the user row lock: while onboarding is in progress and the notifications step is unanswered or its hand-off pending, switches the daily reminder on (its hour kept inside the notification hours) and marks the step done. turnedOn is true only when this call switched the reminder on. A skipped or done step, or a completed onboarding, changes nothing and answers with the current state. No request fields.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Onboarding"
+                ],
+                "summary": "Turn on the daily reminder from onboarding",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.OnboardingTurnOnReminderResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
+                        }
+                    },
+                    "402": {
+                        "description": "Payment Required",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
                         }
                     },
                     "500": {
@@ -14674,7 +14804,10 @@
                         "Bearer": []
                     }
                 ],
-                "description": "Marks the authenticated user's onboarding complete and returns the refreshed user.",
+                "description": "Marks the authenticated user's onboarding complete and returns the refreshed user. The body is optional. While the install hand-off to a phone is pending (the notifications step reads \"~notifications\") the call is refused with a 400 and writes nothing, unless skipHandoff is true, which completes over it.",
+                "consumes": [
+                    "application/json"
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -14682,6 +14815,16 @@
                     "User"
                 ],
                 "summary": "Complete onboarding",
+                "parameters": [
+                    {
+                        "description": "Complete onboarding request",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "$ref": "#/definitions/model.CompleteOnboardingRequest"
+                        }
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -14699,6 +14842,12 @@
                                     }
                                 }
                             ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
                         }
                     },
                     "401": {
@@ -18362,6 +18511,14 @@
                 }
             }
         },
+        "model.CompleteOnboardingRequest": {
+            "type": "object",
+            "properties": {
+                "skipHandoff": {
+                    "type": "boolean"
+                }
+            }
+        },
         "model.CompleteOnboardingResult": {
             "type": "object",
             "properties": {
@@ -21635,7 +21792,15 @@
             }
         },
         "model.OnboardingFinishImportRequest": {
-            "type": "object"
+            "type": "object",
+            "properties": {
+                "accountIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
         },
         "model.OnboardingFinishImportResult": {
             "type": "object",
@@ -21839,11 +22004,38 @@
                 }
             }
         },
+        "model.OnboardingSetNotificationsStepRequest": {
+            "type": "object",
+            "properties": {
+                "state": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.OnboardingSetNotificationsStepResult": {
+            "type": "object",
+            "properties": {
+                "user": {
+                    "$ref": "#/definitions/model.CurrentUserResult"
+                }
+            }
+        },
         "model.OnboardingSuggestIconResult": {
             "type": "object",
             "properties": {
                 "icon": {
                     "type": "string"
+                }
+            }
+        },
+        "model.OnboardingTurnOnReminderResult": {
+            "type": "object",
+            "properties": {
+                "turnedOn": {
+                    "type": "boolean"
+                },
+                "user": {
+                    "$ref": "#/definitions/model.CurrentUserResult"
                 }
             }
         },

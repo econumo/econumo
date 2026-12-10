@@ -3287,6 +3287,9 @@
       "deletion_already_marked": "Dieser Benutzer ist bereits zur Löschung vorgemerkt.",
       "deletion_not_marked": "Dieser Benutzer ist nicht zur Löschung vorgemerkt."
     },
+    "onboarding": {
+      "handoff_pending": "Schließen Sie die Einrichtung auf Ihrem Telefon ab oder überspringen Sie sie."
+    },
     "notification": {
       "telegram_unavailable": "Telegram ist gerade nicht verfügbar. Versuchen Sie es später erneut.",
       "session_required": "Verbinden Sie Telegram in der Econumo-App, in der Sie angemeldet sind.",

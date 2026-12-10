@@ -37,7 +37,7 @@ func TestUpdateOnboardingPersistsUntilCompleted(t *testing.T) {
 		t.Fatalf("onboarding = %q, want %q", got, v)
 	}
 
-	if _, err := svc.CompleteOnboarding(ctx, id); err != nil {
+	if _, err := svc.CompleteOnboarding(ctx, id, model.CompleteOnboardingRequest{}); err != nil {
 		t.Fatalf("CompleteOnboarding: %v", err)
 	}
 	late := "plan"

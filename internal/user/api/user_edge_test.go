@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/test/fixture"
 )
 
@@ -194,6 +195,60 @@ func TestCompleteOnboarding_SetsOption(t *testing.T) {
 	v, ok := res.User.optionValue("onboarding")
 	if !ok || v == nil {
 		t.Fatalf("onboarding option=%v (ok=%v) want a value", v, ok)
+	}
+}
+
+func (h *harness) setOnboarding(t *testing.T, value string) {
+	t.Helper()
+	if _, err := h.db.Exec(`UPDATE users_options SET value = ? WHERE user_id = ? AND name = 'onboarding'`, value, seedUserID); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (h *harness) onboarding(t *testing.T) string {
+	t.Helper()
+	var v string
+	if err := h.db.QueryRow(`SELECT value FROM users_options WHERE user_id = ? AND name = 'onboarding'`, seedUserID).Scan(&v); err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
+func TestCompleteOnboarding_RefusedWhileHandoffPending(t *testing.T) {
+	h := newHarness(t)
+	token := h.issueToken(t)
+	h.setOnboarding(t, "categories,~notifications")
+	for _, body := range []any{nil, map[string]any{}, map[string]any{"skipHandoff": false}} {
+		status, env := h.do(t, http.MethodPost, "/api/v1/user/complete-onboarding", token, body)
+		if status != http.StatusBadRequest || env.Message != "Finish setting up on your phone, or skip it." {
+			t.Fatalf("complete-onboarding %v = %d body=%s", body, status, env.raw)
+		}
+	}
+	if got := h.onboarding(t); got != "categories,~notifications" {
+		t.Fatalf("a refusal wrote %q", got)
+	}
+}
+
+func TestCompleteOnboarding_SkipHandoffCompletes(t *testing.T) {
+	h := newHarness(t)
+	token := h.issueToken(t)
+	h.setOnboarding(t, "categories,~notifications")
+	status, env := h.do(t, http.MethodPost, "/api/v1/user/complete-onboarding", token, map[string]any{"skipHandoff": true})
+	if status != http.StatusOK {
+		t.Fatalf("complete-onboarding=%d body=%s", status, env.raw)
+	}
+	if got := h.onboarding(t); got != model.OnboardingCompleted {
+		t.Fatalf("onboarding = %q", got)
+	}
+}
+
+func TestCompleteOnboarding_NoBodyStillWorks(t *testing.T) {
+	h := newHarness(t)
+	token := h.issueToken(t)
+	h.setOnboarding(t, "categories,!notifications")
+	status, env := h.do(t, http.MethodPost, "/api/v1/user/complete-onboarding", token, nil)
+	if status != http.StatusOK || h.onboarding(t) != model.OnboardingCompleted {
+		t.Fatalf("complete-onboarding=%d body=%s onboarding=%q", status, env.raw, h.onboarding(t))
 	}
 }
 

@@ -3287,6 +3287,9 @@
       "deletion_already_marked": "This user is already marked for deletion.",
       "deletion_not_marked": "This user is not marked for deletion."
     },
+    "onboarding": {
+      "handoff_pending": "Finish setting up on your phone, or skip it."
+    },
     "notification": {
       "telegram_unavailable": "Telegram is not available right now. Try again later.",
       "session_required": "Connect Telegram from the Econumo app you are signed in to.",

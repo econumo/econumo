@@ -3287,6 +3287,9 @@
       "deletion_already_marked": "Questo utente è già contrassegnato per l'eliminazione.",
       "deletion_not_marked": "Questo utente non è contrassegnato per l'eliminazione."
     },
+    "onboarding": {
+      "handoff_pending": "Completa la configurazione sul telefono oppure saltala."
+    },
     "notification": {
       "telegram_unavailable": "Telegram non è disponibile al momento. Riprova più tardi.",
       "session_required": "Collega Telegram dall'app Econumo in cui hai effettuato l'accesso.",

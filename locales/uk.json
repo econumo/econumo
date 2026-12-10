@@ -3287,6 +3287,9 @@
       "deletion_already_marked": "Цього користувача вже позначено для видалення.",
       "deletion_not_marked": "Цього користувача не позначено для видалення."
     },
+    "onboarding": {
+      "handoff_pending": "Завершіть налаштування на телефоні або пропустіть його."
+    },
     "notification": {
       "telegram_unavailable": "Telegram зараз недоступний. Спробуйте пізніше.",
       "session_required": "Підключіть Telegram із застосунку Econumo, у якому ви ввійшли в акаунт.",

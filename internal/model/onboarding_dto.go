@@ -347,11 +347,19 @@ type OnboardingSavePlanResult struct {
 	BudgetId string            `json:"budgetId"`
 }
 
-// OnboardingFinishImportRequest is the finish-import body, which carries
-// nothing: a body id is ignored.
-type OnboardingFinishImportRequest struct{}
+// OnboardingFinishImportRequest is the finish-import body: the accounts this
+// upload created. Only their format is checked; the ones that are not the
+// caller's own live visible accounts are ignored. A body id is ignored.
+type OnboardingFinishImportRequest struct {
+	AccountIds []string `json:"accountIds"`
+}
 
 func (r OnboardingFinishImportRequest) Validate() error {
+	for _, id := range r.AccountIds {
+		if _, err := vo.ParseId(strings.TrimSpace(id)); err != nil {
+			return invalidUUIDError("accountIds")
+		}
+	}
 	return nil
 }
 
@@ -360,6 +368,34 @@ func (r OnboardingFinishImportRequest) Validate() error {
 type OnboardingFinishImportResult struct {
 	User     CurrentUserResult `json:"user"`
 	BudgetId string            `json:"budgetId"`
+}
+
+// OnboardingSetNotificationsStepRequest is the set-notifications-step body:
+// "handoff" (the install hand-off to the phone started), "skipped" or "done".
+type OnboardingSetNotificationsStepRequest struct {
+	State string `json:"state"`
+}
+
+func (r OnboardingSetNotificationsStepRequest) Validate() error {
+	switch r.State {
+	case NotificationsHandoff, NotificationsSkipped, NotificationsDone:
+		return nil
+	case "":
+		return blankError("state")
+	}
+	return onboardingFieldError("state", "The value you selected is not a valid choice.", errs.CodeInvalidChoice)
+}
+
+// OnboardingSetNotificationsStepResult answers set-notifications-step.
+type OnboardingSetNotificationsStepResult struct {
+	User CurrentUserResult `json:"user"`
+}
+
+// OnboardingTurnOnReminderResult answers turn-on-reminder. TurnedOn is true
+// only when this call switched the daily reminder on.
+type OnboardingTurnOnReminderResult struct {
+	User     CurrentUserResult `json:"user"`
+	TurnedOn bool              `json:"turnedOn"`
 }
 
 // OnboardingGetPlanSuggestionsRequest selects the budget; "" is the default one.

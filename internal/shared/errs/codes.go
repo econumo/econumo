@@ -133,6 +133,8 @@ const (
 	CodeUserDeletionAlreadyMarked     = "user.deletion_already_marked"
 	CodeUserDeletionNotMarked         = "user.deletion_not_marked"
 
+	CodeOnboardingHandoffPending = "onboarding.handoff_pending"
+
 	CodeImportSourceNotFound        = "import.source_not_found"
 	CodeImportProviderUnsupported   = "import.provider_unsupported"
 	CodeImportAccountLinkExists     = "import.account_link_exists"
@@ -311,6 +313,7 @@ var AllCodes = []string{
 	CodeUserPasswordLoginDisabled,
 	CodeUserDeletionAlreadyMarked,
 	CodeUserDeletionNotMarked,
+	CodeOnboardingHandoffPending,
 
 	CodeImportSourceNotFound,
 	CodeImportProviderUnsupported,

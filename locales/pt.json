@@ -3287,6 +3287,9 @@
       "deletion_already_marked": "Este utilizador já está marcado para eliminação.",
       "deletion_not_marked": "Este utilizador não está marcado para eliminação."
     },
+    "onboarding": {
+      "handoff_pending": "Termine a configuração no seu telemóvel ou ignore-a."
+    },
     "notification": {
       "telegram_unavailable": "O Telegram não está disponível de momento. Tente novamente mais tarde.",
       "session_required": "Ligue o Telegram a partir da aplicação Econumo em que tem sessão iniciada.",

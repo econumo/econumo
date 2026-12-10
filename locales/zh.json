@@ -3287,6 +3287,9 @@
       "deletion_already_marked": "该用户已被标记为待删除。",
       "deletion_not_marked": "该用户未被标记为待删除。"
     },
+    "onboarding": {
+      "handoff_pending": "请在手机上完成设置，或跳过此步骤。"
+    },
     "notification": {
       "telegram_unavailable": "Telegram 暂时不可用，请稍后再试。",
       "session_required": "请在您已登录的 Econumo 应用中连接 Telegram。",

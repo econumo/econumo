@@ -84,8 +84,8 @@ func (h *Handlers) SavePlan(w http.ResponseWriter, r *http.Request) {
 
 // FinishImport handles POST /api/v1/onboarding/finish-import (auth).
 //
-// @Summary     Finish the onboarding import step
-// @Description In one transaction: creates the budget when the user has none (over their live accounts outside hidden folders, in the profile currency, named in the request language; no budget without such an account) and marks the import step done. The categories and accounts steps stay open for review. After the commit, when the server has an AI provider, a background job sends the user's active categories still on a default icon (names and types) and live accounts (names and currencies), with the caller's timezone and language, and applies the icons it picks from the app's icon catalogue (only to items still on a default icon that has not changed since) and flags the savings accounts it picks in the budget this call created. A call after the step is done writes nothing and answers with the current state; a repeated Idempotency-Key answers HTTP 409 without a resourceId, like onboarding/save-categories.
+// @Summary     Finish an onboarding import
+// @Description Finalises one CSV import of an onboarding still in progress, in one transaction. Every id in accountIds (the accounts this upload created; only the UUID format is checked) that is the caller's own live account outside a hidden folder joins their default budget when they may update it; the other ids are ignored, and a budget they may only read takes none. The first call (the import step not yet done) also creates the budget when the user has none (over their live accounts outside hidden folders, in the profile currency, named in the request language; no budget without such an account) and marks the import step done. The categories and accounts steps stay open for review. After the first call's commit, when the server has an AI provider, a background job sends the live accounts' names and currencies, with the caller's timezone and language, and flags the savings accounts it picks in the budget this call created. A completed onboarding, or one predating the option, writes nothing and answers with the current state; a repeated Idempotency-Key answers HTTP 409 without a resourceId, like onboarding/save-categories.
 // @Tags        Onboarding
 // @Accept      json
 // @Produce     json
@@ -99,6 +99,41 @@ func (h *Handlers) SavePlan(w http.ResponseWriter, r *http.Request) {
 // @Router      /api/v1/onboarding/finish-import [post]
 func (h *Handlers) FinishImport(w http.ResponseWriter, r *http.Request) {
 	endpoint.Handle(w, r, h.svc.FinishImport)
+}
+
+// SetNotificationsStep handles POST /api/v1/onboarding/set-notifications-step (auth).
+//
+// @Summary     Answer the onboarding notifications step
+// @Description Writes the notifications step's entry in the onboarding option under the user row lock and returns the refreshed user. handoff (the install hand-off to the phone started) writes "~notifications" only while the step is unanswered; skipped writes "!notifications" unless the step is done; done writes "notifications" and leaves the daily reminder setting alone. update-onboarding never changes this entry. A completed onboarding, or one predating the option, writes nothing.
+// @Tags        Onboarding
+// @Accept      json
+// @Produce     json
+// @Param       request body     model.OnboardingSetNotificationsStepRequest true "Set notifications step request"
+// @Success     200     {object} apidoc.JsonResponseOk{data=model.OnboardingSetNotificationsStepResult}
+// @Failure     400     {object} apidoc.JsonResponseError
+// @Failure     401     {object} apidoc.JsonResponseUnauthorized
+// @Failure     402     {object} apidoc.JsonResponseError
+// @Failure     500     {object} apidoc.JsonResponseException
+// @Security    Bearer
+// @Router      /api/v1/onboarding/set-notifications-step [post]
+func (h *Handlers) SetNotificationsStep(w http.ResponseWriter, r *http.Request) {
+	endpoint.Handle(w, r, h.svc.SetNotificationsStep)
+}
+
+// TurnOnReminder handles POST /api/v1/onboarding/turn-on-reminder (auth).
+//
+// @Summary     Turn on the daily reminder from onboarding
+// @Description In one transaction under the user row lock: while onboarding is in progress and the notifications step is unanswered or its hand-off pending, switches the daily reminder on (its hour kept inside the notification hours) and marks the step done. turnedOn is true only when this call switched the reminder on. A skipped or done step, or a completed onboarding, changes nothing and answers with the current state. No request fields.
+// @Tags        Onboarding
+// @Produce     json
+// @Success     200 {object} apidoc.JsonResponseOk{data=model.OnboardingTurnOnReminderResult}
+// @Failure     401 {object} apidoc.JsonResponseUnauthorized
+// @Failure     402 {object} apidoc.JsonResponseError
+// @Failure     500 {object} apidoc.JsonResponseException
+// @Security    Bearer
+// @Router      /api/v1/onboarding/turn-on-reminder [post]
+func (h *Handlers) TurnOnReminder(w http.ResponseWriter, r *http.Request) {
+	endpoint.HandleNoBody(w, r, h.svc.TurnOnReminder)
 }
 
 // GetPlanSuggestions handles GET /api/v1/onboarding/get-plan-suggestions (auth).

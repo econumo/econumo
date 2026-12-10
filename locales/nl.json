@@ -3287,6 +3287,9 @@
       "deletion_already_marked": "Deze gebruiker is al gemarkeerd voor verwijdering.",
       "deletion_not_marked": "Deze gebruiker is niet gemarkeerd voor verwijdering."
     },
+    "onboarding": {
+      "handoff_pending": "Rond de installatie af op uw telefoon of sla deze over."
+    },
     "notification": {
       "telegram_unavailable": "Telegram is op dit moment niet beschikbaar. Probeer het later opnieuw.",
       "session_required": "Koppel Telegram vanuit de Econumo-app waarin u bent ingelogd.",

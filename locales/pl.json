@@ -3287,6 +3287,9 @@
       "deletion_already_marked": "Ten użytkownik jest już oznaczony do usunięcia.",
       "deletion_not_marked": "Ten użytkownik nie jest oznaczony do usunięcia."
     },
+    "onboarding": {
+      "handoff_pending": "Dokończ konfigurację na telefonie lub ją pomiń."
+    },
     "notification": {
       "telegram_unavailable": "Telegram jest teraz niedostępny. Spróbuj ponownie później.",
       "session_required": "Połącz Telegram z aplikacji Econumo, w której jesteś zalogowany.",
