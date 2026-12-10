@@ -212,3 +212,66 @@ screen 1 shown, install accepted (existing `install_app_open`/`install_app_accep
 
 Query shapes, the migration details, where exactly the reminder check sits in reconcile, the
 Inbox component, push payload fields, the exact METRICS names, and test layout.
+
+## UX review (Codex, 2026-12-09) — folded in, these override anything above
+
+**Install hand-off (screen 1).**
+- One stepper segment for both screens. Heading "Install Econumo", one line: "Add the app, then
+  choose whether to get a daily reminder."
+- iPhone: the Share → Add to Home Screen steps inline (including "Open as Web App" where iOS
+  shows it), then "Open the Econumo icon on your Home Screen to continue. If asked, sign in with
+  the same account." (The installed app does not share Safari's localStorage token, so a sign-in
+  is expected; confirm on a real iPhone.)
+- Android: primary "Install app" only while the browser's native prompt is available; otherwise
+  (Firefox, or a dismissed one-shot Chromium prompt) the menu instructions. Ghost "Skip" left in
+  `StepFooter`.
+- Accepting the install (Android) or tapping "Done" (iPhone) does NOT mark the step done: the
+  step stays open so the installed app resumes on it, including when the user jumped to another
+  step meanwhile. Onboarding must not auto-complete before push settings have loaded.
+- A phone that skipped this step does not get the post-onboarding install popup.
+
+**Notifications (screen 2, installed app only).**
+- Heading "Get a daily reminder"; text "On days with no new transactions, we'll remind you after
+  {time} here and anywhere else you get Econumo notifications." ({time} = the configured hour,
+  localized.) No promise about failing payments.
+- Primary "Turn on daily reminder", ghost "Skip".
+- Permission is requested directly on the tap. Only after this device's enrolment is confirmed
+  (the existing `turnOn` resolves before enrolment finishes, so wait for it) is the reminder
+  switched on and the step answered, with one narrow, retryable write (a dedicated route is
+  fine). If that save fails, retry only the save.
+- Push already on for this device, reminder off: the same screen, one tap saves the reminder.
+- Reminder already on (set elsewhere) but this phone has no push: "Notify this phone" instead.
+- Permission denied: "Notifications are blocked on this phone", primary "Continue", secondary
+  "How to allow notifications". A dismissed (not denied) prompt offers "Try again".
+
+**Reminder correctness.**
+- "Today" = `created_at` between the two local midnights in the user's timezone (real instants,
+  not the UTC-typed labels `localDay` returns for projections).
+- Re-check "nothing logged today" right before each delivery and when the Inbox list is read; a
+  reminder whose day got a transaction resolves and is not sent.
+- Deliveries expire at the earlier of the notification-hours close and local midnight, on every
+  channel; the service worker must drop an expired reminder push instead of showing its generic
+  fallback alert.
+- Uniqueness: a partial unique index on `(user_id, due_at_key)` (the local date) restricted to
+  `kind = 'daily_reminder'`, identical on both engines. (Adding `kind` to the existing index does
+  not help while payment ids are NULL.)
+- Paused while the user has no writable live account (as well as when readonly).
+
+**Inbox.** Under "Today", a plain card "Anything to log today?" with a visible primary "Add
+transaction" and a trailing ghost "Dismiss for today". Saving a transaction or dismissing clears
+the item and badge; cancelling the form keeps it. Inbox, push and Telegram all use one link that
+opens the transaction form once, surviving sign-in and app lock (today the form has no route and
+login only preserves OAuth consent, so a deep link such as `/?add=transaction` plus a
+post-login return is part of the work).
+
+**Settings.** Below Low balance, the existing labelled `Switch` row "Daily reminder" with
+"Only on days with no new transactions". While on, an `OptionSelect` "Remind me after" with a
+localized hour. Narrowing the notification hours moves the reminder hour into range in the same
+save and shows it. If every delivery method is off: "Choose where to receive reminders below."
+
+**Import a file link.** Under the intro text on phones, beside the heading on desktop, 44 px tap
+target, "Save and continue" stays primary. The wizard opens over the step and returns to the same
+edits and scroll position with the imported rows visible. The wizard already calls
+`finish-import`; keep its partial-result dialog and offer "Retry setup" when finalisation fails
+so successful rows are never uploaded twice. Categories already completed before an import from
+Accounts stay locked; the AI savings review runs only when finalisation creates the budget.
