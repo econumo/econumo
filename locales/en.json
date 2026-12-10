@@ -306,7 +306,8 @@
       "checked": "Bank checked {date}",
       "show_all": "Show all {count}",
       "balance_sum": "{amount} pending",
-      "balance_count": "{count} pending"
+      "balance_count": "{count} pending",
+      "mark": "Pending bank transactions"
     }
   },
   "settings": {

@@ -11,9 +11,12 @@ import { useAccounts, useFolders } from './queries'
 import { useCurrencies } from '@/features/currencies/queries'
 import { useExchange } from '@/features/currencies/useExchange'
 import { useUserData, userCurrencyId } from '@/features/user/queries'
+import { usePendingBankTransactions } from '@/features/imports/queries'
 import { buildAccountsTree } from './accountsTree'
 import { AccountTile } from './AccountTile'
 import { accountCredit, hasLeftLine, leftText } from './accountCredit'
+import { accountIdsWithPending } from './pendingBank'
+import { PendingMark } from './PendingMark'
 import type { AccountDto } from '@/api/dto/account'
 
 // Vue marks shared accounts with the Material "group" icon in the desktop
@@ -38,6 +41,8 @@ export function SidebarAccountTree({ collapsed = false }: { collapsed?: boolean 
   const exchangeFn = useExchange()
   const { folderOpen, toggleFolder } = useSidebarStore()
   const openAccountModal = useUiStore((s) => s.openAccountModal)
+  const { data: pendingRows } = usePendingBankTransactions()
+  const withPending = accountIdsWithPending(pendingRows)
 
   if (!accounts || !folders) {
     return null
@@ -72,19 +77,23 @@ export function SidebarAccountTree({ collapsed = false }: { collapsed?: boolean 
       <nav className="flex flex-col items-center gap-1 px-2 py-1">
         {tree.flatMap((item) => item.accounts).map((account) => {
           const selected = account.id === selectedAccountId
+          const pendingSuffix = withPending.has(account.id) ? ` · ${t('accounts.pending.mark')}` : ''
           return (
             <button
               key={account.id}
               type="button"
-              aria-label={account.name}
+              aria-label={`${account.name}${pendingSuffix}`}
               aria-current={selected ? 'page' : undefined}
-              title={`${account.name} — ${money.exact(account.balance, account.currency)}`}
-              className={`grid size-10 shrink-0 place-items-center rounded-lg ${
+              title={`${account.name} — ${money.exact(account.balance, account.currency)}${pendingSuffix}`}
+              className={`relative grid size-10 shrink-0 place-items-center rounded-lg ${
                 selected ? 'bg-gradient-to-r from-econumo-magenta to-econumo-magenta-dark' : 'bg-econumo-card hover:bg-econumo-hover'
               }`}
               onClick={() => navigate(RouterPage.ACCOUNT(account.id))}
             >
               <EntityIcon name={account.icon} className={`text-lg ${selected ? 'text-white' : 'text-entity-icon'}`} />
+              {pendingSuffix ? (
+                <PendingMark className={`absolute right-0.5 top-0.5 size-3 ${selected ? 'text-white/70' : 'text-muted-foreground'}`} />
+              ) : null}
             </button>
           )
         })}
@@ -137,6 +146,7 @@ export function SidebarAccountTree({ collapsed = false }: { collapsed?: boolean 
               <ul className={isCompact ? 'grid grid-cols-2 gap-2 pt-2 sm:grid-cols-3' : 'flex flex-col gap-0.5'}>
                 {item.accounts.map((account) => {
                   const selected = account.id === selectedAccountId
+                  const pending = withPending.has(account.id)
                   const credit = accountCredit(account)
                   const left = credit && hasLeftLine(credit) ? leftText(money, credit, account, t) : null
                   const balance = money.exact(account.balance, account.currency)
@@ -146,7 +156,7 @@ export function SidebarAccountTree({ collapsed = false }: { collapsed?: boolean 
                   return (
                     <li key={account.id}>
                       {isCompact ? (
-                        <AccountTile account={account} onOpen={() => navigate(RouterPage.ACCOUNT(account.id))} />
+                        <AccountTile account={account} pending={pending} onOpen={() => navigate(RouterPage.ACCOUNT(account.id))} />
                       ) : (
                         <button
                           type="button"
@@ -165,8 +175,11 @@ export function SidebarAccountTree({ collapsed = false }: { collapsed?: boolean 
                             <EntityIcon name={account.icon} className={`text-lg ${selected ? 'text-white' : 'text-entity-icon'}`} />
                           </span>
                           <span className="flex min-w-0 flex-1 flex-col">
-                            <span className="truncate text-sm leading-tight" title={account.name}>
-                              {account.name}
+                            <span className="flex min-w-0 items-center gap-1">
+                              <span className="truncate text-sm leading-tight" title={account.name}>
+                                {account.name}
+                              </span>
+                              {pending ? <PendingMark className={selected ? 'text-white/70' : 'text-muted-foreground'} /> : null}
                             </span>
                             <span
                               className={`flex flex-wrap items-baseline gap-x-1 text-[13px] leading-tight ${selected ? 'text-white/85' : 'text-muted-foreground'}`}

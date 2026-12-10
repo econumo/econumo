@@ -306,7 +306,8 @@
       "checked": "Bank geprüft am {date}",
       "show_all": "Alle anzeigen ({count})",
       "balance_sum": "{amount} ausstehend",
-      "balance_count": "Ausstehend: {count}"
+      "balance_count": "Ausstehend: {count}",
+      "mark": "Ausstehende Bankbuchungen"
     }
   },
   "settings": {

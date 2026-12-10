@@ -306,7 +306,8 @@
       "checked": "Banco verificado em {date}",
       "show_all": "Mostrar todos ({count})",
       "balance_sum": "{amount} pendente",
-      "balance_count": "Pendentes: {count}"
+      "balance_count": "Pendentes: {count}",
+      "mark": "Transações bancárias pendentes"
     }
   },
   "settings": {

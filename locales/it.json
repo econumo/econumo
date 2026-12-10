@@ -306,7 +306,8 @@
       "checked": "Banca controllata il {date}",
       "show_all": "Mostra tutti ({count})",
       "balance_sum": "{amount} in sospeso",
-      "balance_count": "In sospeso: {count}"
+      "balance_count": "In sospeso: {count}",
+      "mark": "Transazioni bancarie in sospeso"
     }
   },
   "settings": {

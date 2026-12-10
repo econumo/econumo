@@ -26,7 +26,7 @@ function renderTile(a: AccountDto, client = userClient()) {
   return client
 }
 
-const balance = () => screen.getByTitle('Cash').nextElementSibling?.firstElementChild?.textContent
+const balance = () => screen.getByTitle('Cash').parentElement?.nextElementSibling?.firstElementChild?.textContent
 
 it('the fit key carries the number format, so a format change measures again', async () => {
   const client = renderTile(account())
@@ -64,4 +64,14 @@ it('compact level under a thousand reads whole units', () => {
   fit.level = 2
   renderTile(account({ balance: '999.4' }), userClient(fixtureDeRecipe))
   expect(balance()).toBe('999 $')
+})
+
+it('a tile with holds at the bank carries the clock mark', () => {
+  render(<AccountTile account={account()} pending onOpen={() => {}} />, { wrapper: userClientWrapper(userClient()) })
+  expect(screen.getByRole('img', { name: 'Pending bank transactions' })).toBeInTheDocument()
+})
+
+it('no mark by default', () => {
+  renderTile(account())
+  expect(screen.queryByRole('img', { name: 'Pending bank transactions' })).toBeNull()
 })

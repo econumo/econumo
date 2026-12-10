@@ -306,7 +306,8 @@
       "checked": "Bank gecontroleerd op {date}",
       "show_all": "Alles tonen ({count})",
       "balance_sum": "{amount} in afwachting",
-      "balance_count": "In afwachting: {count}"
+      "balance_count": "In afwachting: {count}",
+      "mark": "Banktransacties in afwachting"
     }
   },
   "settings": {

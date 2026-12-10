@@ -306,7 +306,8 @@
       "checked": "Banque consultée le {date}",
       "show_all": "Tout afficher ({count})",
       "balance_sum": "{amount} en attente",
-      "balance_count": "En attente : {count}"
+      "balance_count": "En attente : {count}",
+      "mark": "Opérations bancaires en attente"
     }
   },
   "settings": {

@@ -306,7 +306,8 @@
       "checked": "Банк перевірено {date}",
       "show_all": "Показати всі ({count})",
       "balance_sum": "{amount} в очікуванні",
-      "balance_count": "В очікуванні: {count}"
+      "balance_count": "В очікуванні: {count}",
+      "mark": "Банківські операції в очікуванні"
     }
   },
   "settings": {

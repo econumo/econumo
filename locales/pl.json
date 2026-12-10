@@ -306,7 +306,8 @@
       "checked": "Bank sprawdzony {date}",
       "show_all": "Pokaż wszystkie ({count})",
       "balance_sum": "{amount} oczekuje",
-      "balance_count": "Oczekujące: {count}"
+      "balance_count": "Oczekujące: {count}",
+      "mark": "Oczekujące transakcje bankowe"
     }
   },
   "settings": {

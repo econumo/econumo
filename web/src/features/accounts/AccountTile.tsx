@@ -7,6 +7,7 @@ import { useFitLevel } from '@/hooks/useFitLevel'
 import type { AccountDto } from '@/api/dto/account'
 import { type AmountFit, accountCredit, hasLeftLine, kindLabel, leftText, shortMoney } from './accountCredit'
 import { CreditStrip } from './CreditStrip'
+import { PendingMark } from './PendingMark'
 
 const FITS: AmountFit[] = ['full', 'whole', 'compact']
 
@@ -29,7 +30,7 @@ function TileAvatars({ account }: { account: AccountDto }) {
   )
 }
 
-export function AccountTile({ account, onOpen }: { account: AccountDto; onOpen: () => void }) {
+export function AccountTile({ account, onOpen, pending = false }: { account: AccountDto; onOpen: () => void; pending?: boolean }) {
   const { t } = useTranslation()
   const money = useMoneyFormat()
   const credit = accountCredit(account)
@@ -47,8 +48,11 @@ export function AccountTile({ account, onOpen }: { account: AccountDto; onOpen: 
       className="relative flex h-[108px] w-full flex-col items-start overflow-hidden rounded-2xl bg-econumo-card p-3 pb-2 text-left"
       onClick={onOpen}
     >
-      <span className="w-full truncate text-sm leading-5" title={account.name}>
-        {account.name}
+      <span className="flex w-full min-w-0 items-center gap-1">
+        <span className="min-w-0 truncate text-sm leading-5" title={account.name}>
+          {account.name}
+        </span>
+        {pending ? <PendingMark className="text-muted-foreground" /> : null}
       </span>
       <span ref={fitRef} className="mt-0.5 flex w-full min-w-0 flex-col">
         <span className="w-full min-w-0 whitespace-nowrap text-sm font-medium leading-5 text-muted-foreground">{balance}</span>
