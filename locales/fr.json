@@ -302,7 +302,7 @@
     "pending": {
       "heading": "En attente à la banque · {count} · pas encore comptabilisé",
       "no_date": "Vu lors de la dernière synchronisation",
-      "checked_today": "Banque consultée aujourd'hui à {time}",
+      "checked_today": "Banque consultée aujourd’hui à {time}",
       "checked": "Banque consultée le {date}",
       "show_all": "Tout afficher ({count})",
       "balance_sum": "{amount} en attente",

@@ -1001,12 +1001,22 @@ describe('pending at bank', () => {
     expect(screen.getByTestId('account-pending-hint')).toBeInTheDocument()
   })
 
-  it('a fractional foreign hold keeps its cents, and the hint counts', async () => {
+  it('a foreign hold shows the digits the bank sent, and the hint counts', async () => {
     mockViewport(false)
     usePending([pending({ currency: 'EUR', amount: '-0.40' })])
     renderPage()
     const [r] = await screen.findAllByTestId('pending-bank-row')
-    expect(r.textContent).toMatch(/−(EUR\s?0\.40?|0\.40?\s?EUR)/)
+    expect(r.textContent).toMatch(/−(EUR\s?0\.40|0\.40\s?EUR)$/)
     expect(screen.getByTestId('account-pending-hint')).toHaveTextContent('1 pending')
+  })
+
+  it('a foreign hold of whole cents keeps its trailing zero', async () => {
+    mockViewport(false)
+    usePending([pending({ currency: 'EUR', amount: '-4.50' }), pending({ id: 'p2', currency: 'EUR', amount: '12', payee: 'Refund' })])
+    renderPage()
+    const [cents, refund] = await screen.findAllByTestId('pending-bank-row')
+    expect(cents.textContent).toMatch(/−(EUR\s?4\.50|4\.50\s?EUR)$/)
+    expect(refund.textContent).toMatch(/\+(EUR\s?12|12\s?EUR)$/)
+    expect(screen.getByTestId('account-pending-hint')).toHaveTextContent('2 pending')
   })
 })

@@ -49,7 +49,12 @@ export function PendingBankCard({ account, rows }: { account: AccountDto; rows: 
       </p>
       <div className={`flex flex-col ${showAll ? 'max-h-[40vh] overflow-y-auto' : ''}`}>
         {visible.map((row) => {
-          const currency = row.currency === account.currency.code ? account.currency : codeCurrency(row.currency)
+          const own = row.currency === account.currency.code
+          // a code-only currency has no known precision, and the signed format strips trailing
+          // zeros, so a foreign hold shows exactly the digits the bank sent ("0.40", not "0.4")
+          const format = own
+            ? (a: string) => money.exact(a, account.currency, { extraDigits: true })
+            : (a: string) => money.exact(a, codeCurrency(row.currency), { decimals: row.amount.split('.')[1]?.length ?? 0 })
           const date = row.date === '' ? t('accounts.pending.no_date') : formatShortInstantDay(row.date, lang)
           return (
             <div
@@ -60,7 +65,7 @@ export function PendingBankCard({ account, rows }: { account: AccountDto; rows: 
               <Clock className="mt-0.5 size-4 shrink-0 opacity-60" aria-hidden />
               <div className="min-w-0 flex-1">
                 <p className="flex min-w-0 gap-1.5">
-                  {row.payee !== '' ? <span className="shrink-0 truncate text-foreground/80">{row.payee}</span> : null}
+                  {row.payee !== '' ? <span className="min-w-0 max-w-full truncate text-foreground/80">{row.payee}</span> : null}
                   {row.description !== '' ? <span className="truncate">{row.description}</span> : null}
                 </p>
                 <p className="truncate text-xs text-muted-foreground/80">
@@ -69,7 +74,7 @@ export function PendingBankCard({ account, rows }: { account: AccountDto; rows: 
                 </p>
               </div>
               <span className="shrink-0 tabular-nums">
-                {money.signed(row.amount, (a) => money.exact(a, currency, { extraDigits: true }))}
+                {money.signed(row.amount, format)}
               </span>
             </div>
           )
