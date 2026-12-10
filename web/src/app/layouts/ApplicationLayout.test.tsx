@@ -582,7 +582,7 @@ describe('the sync button', () => {
   })
 
   it('a tap also pulls SimpleFIN when it is due, and toasts what it brought', async () => {
-    vi.mocked(syncPullSourcesIfDue).mockResolvedValueOnce({ imported: 3, matched: 1, failed: 0 })
+    vi.mocked(syncPullSourcesIfDue).mockResolvedValueOnce({ imported: 3, matched: 1, failed: 0, pending: 0 })
     await bootWarm()
     fireEvent.click(screen.getByRole('button', { name: 'sync' }))
     expect(syncPullSourcesIfDue).toHaveBeenCalledTimes(1)

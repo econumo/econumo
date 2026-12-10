@@ -1022,7 +1022,10 @@
       "menu_item": "导入与导出",
       "header": "导入与导出",
       "history": "导入历史",
-      "sync_all_done": "已导入 {imported}，已匹配 {matched}，失败 {failed}"
+      "sync_all_done": "已导入 {imported}，已匹配 {matched}，失败 {failed}",
+      "sync_all_done_pending": "已导入 {imported}，已匹配 {matched}，失败 {failed}，银行待入账 {pending}",
+      "sync_all_pending_only": "没有导入新内容，银行待入账 {pending}",
+      "sync_all_pending_failed": "没有导入新内容，银行待入账 {pending}，失败 {failed}"
     },
     "apple_wallet": {
       "header": "Apple Wallet",
@@ -1203,7 +1206,10 @@
         "change": "更改",
         "last_synced": "上次同步 {date}",
         "never": "从未同步",
-        "done_toast": "已导入 {imported}，已匹配 {matched}"
+        "done_toast": "已导入 {imported}，已匹配 {matched}",
+        "done_pending_toast": "已导入 {imported}，已匹配 {matched}，银行待入账 {pending}",
+        "pending_only_toast": "没有导入新内容，银行待入账 {pending}",
+        "partial_pending_toast": "同步时出现问题：已导入 {imported}，已匹配 {matched}，银行待入账 {pending}"
       }
     },
     "runs": {

@@ -21,6 +21,7 @@ import { ImportRunSummary } from './ImportRunSummary'
 import { isBridgeProvider, type PullProviderDescriptor } from './providers'
 import { PullSourceConnect } from './PullSourceConnect'
 import { PullSourceUnlock } from './PullSourceUnlock'
+import { pageSyncToast } from './syncMessage'
 import { syncStartDate } from './syncWindow'
 import { useImportKey } from './useImportKey'
 import { usePullCredential } from './usePullCredential'
@@ -112,8 +113,9 @@ function PullSourceSettings({ descriptor, notice }: { descriptor: PullProviderDe
           setStartDate(syncStartDate({ ...source, lastSyncedAt: result.run.finishedAt || source.lastSyncedAt }))
           setEditingDate(false)
         }
-        if (result.run.status === 'completed') {
-          toast.success(t('imports.simplefin.sync.done_toast', { imported: result.run.importedCount, matched: result.run.matchedCount }))
+        const msg = pageSyncToast(t, result.run, result.pendingCount ?? 0)
+        if (msg) {
+          toast[msg.tone](msg.text)
         }
       },
       onError: (err) => toast.error(apiErrorMessage(err)),

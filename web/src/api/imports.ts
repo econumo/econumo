@@ -12,6 +12,7 @@ import type {
   ExternalAccountDto,
   ImportBridgeDto,
   ImportCredentialKeyDto,
+  ImportPendingTransactionDto,
   ImportProvider,
   ImportQueueDto,
   ImportQueuedEventPayload,
@@ -65,6 +66,19 @@ export async function getBridgeList(apiBase: string, opts?: { signal?: AbortSign
   }
   try {
     const response = await api.get<Envelope<{ items: ImportBridgeDto[] }>>(`${apiBase}/api/v1/import/get-bridge-list`, { signal: opts?.signal })
+    return response.data.data.items
+  } catch (err) {
+    if (axios.isAxiosError(err) && err.response?.status === 404) {
+      return []
+    }
+    throw err
+  }
+}
+
+// A server older than pending rows has no such route: its 404 means no rows.
+export async function getPendingTransactionList(opts?: { signal?: AbortSignal }): Promise<ImportPendingTransactionDto[]> {
+  try {
+    const response = await api.get<Envelope<{ items: ImportPendingTransactionDto[] }>>(apiUrl('/api/v1/import/get-pending-transaction-list'), { signal: opts?.signal })
     return response.data.data.items
   } catch (err) {
     if (axios.isAxiosError(err) && err.response?.status === 404) {

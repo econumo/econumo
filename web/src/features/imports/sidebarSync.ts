@@ -11,6 +11,7 @@ import { syncStartDate } from './syncWindow'
 import { descriptorFor, isPullProvider } from './providers'
 import { credentialBinding } from './usePullCredential'
 import { bridgesQueryOptions } from './useBridges'
+import { refreshPendingBank } from './queries'
 
 // The sidebar's sync button also pulls every pull source, but each at most once per interval:
 // every sync is a real round trip to the bank bridge. Any attempt the server answered counts,
@@ -81,10 +82,11 @@ export function afterPullSync(queryClient: QueryClient, sourceId: Id, binding: s
   void queryClient.invalidateQueries({ queryKey: queryKeys.payees })
   if (result.run.importedCount > 0) scheduleSuggestionRefresh(queryClient)
   void queryClient.invalidateQueries({ queryKey: ['importRuns'] })
+  void refreshPendingBank(queryClient)
   if (result.run.importedCount + result.run.matchedCount + result.run.amountsUpdatedCount > 0) {
     invalidateLedgerViews(queryClient)
   }
-  trackEvent(METRICS.IMPORT_SYNC, { trigger: result.run.trigger, imported: result.run.importedCount, matched: result.run.matchedCount, from })
+  trackEvent(METRICS.IMPORT_SYNC, { trigger: result.run.trigger, imported: result.run.importedCount, matched: result.run.matchedCount, pending: result.pendingCount ?? 0, from })
 }
 
 // a failed sync still wrote a run row, and the source's lastRunStatus must
@@ -100,6 +102,7 @@ export interface SidebarSyncTotals {
   imported: number
   matched: number
   failed: number
+  pending: number
 }
 
 // Syncs each connected pull source that is due and whose access URL this device can decrypt,
@@ -133,7 +136,7 @@ export async function syncPullSourcesIfDue(queryClient: QueryClient, now = Date.
     if (!wrapped || local?.tag !== wrapped.wrappedDataKey) {
       return null // locked on this device: only a source's page asks for the passphrase
     }
-    const totals: SidebarSyncTotals = { imported: 0, matched: 0, failed: 0 }
+    const totals: SidebarSyncTotals = { imported: 0, matched: 0, failed: 0, pending: 0 }
     let attempted = false
     // one source at a time: each sync holds the single SQLite writer
     for (const source of due) {
@@ -150,6 +153,7 @@ export async function syncPullSourcesIfDue(queryClient: QueryClient, now = Date.
         notePullSync(source.id, now)
         totals.imported += result.run.importedCount
         totals.matched += result.run.matchedCount
+        totals.pending += result.pendingCount ?? 0
         if (result.run.status !== 'completed') {
           totals.failed += 1
         }

@@ -1022,7 +1022,10 @@
       "menu_item": "Importa ed esporta",
       "header": "Importa ed esporta",
       "history": "Cronologia importazioni",
-      "sync_all_done": "{imported} importate, {matched} abbinate, {failed} non riuscite"
+      "sync_all_done": "{imported} importate, {matched} abbinate, {failed} non riuscite",
+      "sync_all_done_pending": "{imported} importate, {matched} abbinate, {failed} non riuscite, {pending} in attesa presso la banca",
+      "sync_all_pending_only": "Niente di nuovo importato, {pending} in attesa presso la banca",
+      "sync_all_pending_failed": "Niente di nuovo importato, {pending} in attesa presso la banca, {failed} non riuscite"
     },
     "apple_wallet": {
       "header": "Apple Wallet",
@@ -1203,7 +1206,10 @@
         "change": "Cambia",
         "last_synced": "Ultima sincronizzazione {date}",
         "never": "Mai sincronizzato",
-        "done_toast": "{imported} importate, {matched} abbinate"
+        "done_toast": "{imported} importate, {matched} abbinate",
+        "done_pending_toast": "{imported} importate, {matched} abbinate, {pending} in attesa presso la banca",
+        "pending_only_toast": "Niente di nuovo importato, {pending} in attesa presso la banca",
+        "partial_pending_toast": "Sincronizzato con problemi: {imported} importate, {matched} abbinate, {pending} in attesa presso la banca"
       }
     },
     "runs": {

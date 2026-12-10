@@ -38,6 +38,7 @@ import { RulePromptDialog } from '@/features/imports/RulePromptDialog'
 import { DebtReviewScreen } from '@/features/debts/DebtReviewScreen'
 import { DebtDialog } from '@/features/debts/DebtDialog'
 import { syncPullSourcesIfDue } from '@/features/imports/sidebarSync'
+import { sidebarSyncToast } from '@/features/imports/syncMessage'
 import { RecurringDialog } from '@/features/recurring/RecurringDialog'
 import { GlobalSearchDialog } from '@/features/search/GlobalSearchDialog'
 import { FeedbackDialog } from '@/features/feedback/FeedbackDialog'
@@ -159,9 +160,9 @@ export function ApplicationLayout() {
     onClick: () => {
       void queryClient.invalidateQueries()
       void syncPullSourcesIfDue(queryClient).then((totals) => {
-        // a failure stays quiet here: the Inbox lists a failing sync
-        if (totals && totals.imported + totals.matched > 0) {
-          toast.success(t('imports.data_page.sync_all_done', { imported: totals.imported, matched: totals.matched, failed: totals.failed }))
+        const msg = totals && sidebarSyncToast(t, totals)
+        if (msg) {
+          toast[msg.tone](msg.text)
         }
       })
     },

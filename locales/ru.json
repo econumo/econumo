@@ -1022,7 +1022,10 @@
       "menu_item": "Импорт и экспорт",
       "header": "Импорт и экспорт",
       "history": "История импорта",
-      "sync_all_done": "импортировано: {imported}, сопоставлено: {matched}, ошибок: {failed}"
+      "sync_all_done": "импортировано: {imported}, сопоставлено: {matched}, ошибок: {failed}",
+      "sync_all_done_pending": "импортировано: {imported}, сопоставлено: {matched}, ошибок: {failed}, ожидают в банке: {pending}",
+      "sync_all_pending_only": "Ничего нового не импортировано, ожидают в банке: {pending}",
+      "sync_all_pending_failed": "Ничего нового не импортировано, ожидают в банке: {pending}, ошибок: {failed}"
     },
     "apple_wallet": {
       "header": "Apple Wallet",
@@ -1203,7 +1206,10 @@
         "change": "Изменить",
         "last_synced": "Последняя синхронизация {date}",
         "never": "Ещё не синхронизировано",
-        "done_toast": "импортировано: {imported}, сопоставлено: {matched}"
+        "done_toast": "импортировано: {imported}, сопоставлено: {matched}",
+        "done_pending_toast": "импортировано: {imported}, сопоставлено: {matched}, ожидают в банке: {pending}",
+        "pending_only_toast": "Ничего нового не импортировано, ожидают в банке: {pending}",
+        "partial_pending_toast": "Синхронизировано с проблемами — импортировано: {imported}, сопоставлено: {matched}, ожидают в банке: {pending}"
       }
     },
     "runs": {

@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import * as importsApi from '@/api/imports'
 import { queryKeys } from '@/app/queryKeys'
 import { decryptCredential, loadStoredKey } from '@/lib/importCrypto'
+import { METRICS, trackEvent } from '@/lib/metrics'
 import { credentialBinding } from './usePullCredential'
 import { useSyncImportSource } from './queries'
 import { lastPullSync, notePullSync, resetPullSyncTimers, SIDEBAR_SYNC_INTERVAL_MS, syncPullSourcesIfDue } from './sidebarSync'
@@ -12,6 +13,10 @@ vi.mock('@/lib/importCrypto', () => ({
   loadStoredKey: vi.fn(async () => ({ tag: 'wrapped' })),
   decryptCredential: vi.fn(async () => 'https://u:p@bridge.example/simplefin'),
 }))
+vi.mock('@/lib/metrics', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/metrics')>()
+  return { ...actual, trackEvent: vi.fn() }
+})
 vi.mock('@/api/imports', () => ({
   getImportSourceList: vi.fn(),
   getImportCredentialKey: vi.fn(),
@@ -67,7 +72,7 @@ beforeEach(() => {
 
 it('syncs every connected SimpleFIN source, then waits ten minutes before the next one', async () => {
   const now = Date.now()
-  expect(await syncPullSourcesIfDue(client(), now)).toEqual({ imported: 2, matched: 1, failed: 0 })
+  expect(await syncPullSourcesIfDue(client(), now)).toEqual({ imported: 2, matched: 1, failed: 0, pending: 0 })
   expect(requested()).toEqual(['s1'])
   expect(await syncPullSourcesIfDue(client(), now + SIDEBAR_SYNC_INTERVAL_MS - 1000)).toBeNull()
   expect(requested()).toEqual(['s1'])
@@ -103,7 +108,7 @@ it('does nothing on a plain-http page or without a pull source', async () => {
 it('syncs SimpleFIN and bridge sources when any pull provider is enabled', async () => {
   sources([bank, wallet, source('sm', 'bridge:monobank', 'Monobank')])
   vi.mocked(importsApi.getBridgeList).mockResolvedValue([monobank] as never)
-  expect(await syncPullSourcesIfDue(client())).toEqual({ imported: 4, matched: 2, failed: 0 })
+  expect(await syncPullSourcesIfDue(client())).toEqual({ imported: 4, matched: 2, failed: 0, pending: 0 })
   expect(requested()).toEqual(['s1', 'sm'])
 })
 
@@ -151,7 +156,7 @@ it('stops quietly on 429 and starts with the left-out sources next time', async 
   const now = Date.now()
   sources([source('a'), source('b'), source('c')])
   answer((id) => (id === 'b' ? 429 : 'ok'))
-  expect(await syncPullSourcesIfDue(client(), now)).toEqual({ imported: 2, matched: 1, failed: 0 })
+  expect(await syncPullSourcesIfDue(client(), now)).toEqual({ imported: 2, matched: 1, failed: 0, pending: 0 })
   expect(requested()).toEqual(['a', 'b'])
   expect(lastPullSync('a')).toBeGreaterThanOrEqual(now)
   expect(lastPullSync('b')).toBe(0)
@@ -172,7 +177,7 @@ it('a failing early source does not starve the later ones', async () => {
   const now = Date.now()
   sources([source('a'), source('b'), source('c')])
   answer((id) => (id === 'a' ? 500 : id === 'c' ? 429 : 'ok'))
-  expect(await syncPullSourcesIfDue(client(), now)).toEqual({ imported: 2, matched: 1, failed: 1 })
+  expect(await syncPullSourcesIfDue(client(), now)).toEqual({ imported: 2, matched: 1, failed: 1, pending: 0 })
   expect(requested()).toEqual(['a', 'b', 'c'])
   answer((id) => (id === 'a' ? 500 : 'ok'))
   vi.mocked(importsApi.syncImportSource).mockClear()
@@ -207,7 +212,7 @@ it('a source this device cannot decrypt is skipped, not failed, and does not del
     }
     return 'https://u:p@bridge.example/simplefin'
   })
-  expect(await syncPullSourcesIfDue(client(), now)).toEqual({ imported: 2, matched: 1, failed: 0 })
+  expect(await syncPullSourcesIfDue(client(), now)).toEqual({ imported: 2, matched: 1, failed: 0, pending: 0 })
   expect(requested()).toEqual(['b'])
   expect(lastPullSync('a')).toBe(0)
   expect(lastPullSync('b')).toBeGreaterThanOrEqual(now)
@@ -245,7 +250,7 @@ it('a sync the server never answered is not an attempt, and the other sources st
     }
     return { run, accounts: [] } as never
   })
-  expect(await syncPullSourcesIfDue(client(), now)).toEqual({ imported: 2, matched: 1, failed: 0 })
+  expect(await syncPullSourcesIfDue(client(), now)).toEqual({ imported: 2, matched: 1, failed: 0, pending: 0 })
   expect(requested()).toEqual(['a', 'b'])
   expect(lastPullSync('a')).toBe(0)
   expect(localStorage.getItem('econumo.pullSyncAt.a')).toBeNull()
@@ -340,7 +345,7 @@ it('a bridge named SimpleFIN and SimpleFIN keep separate timers', async () => {
 
 it('a failed sync counts as failed and still starts the wait', async () => {
   vi.mocked(importsApi.syncImportSource).mockRejectedValue(httpError(502))
-  expect(await syncPullSourcesIfDue(client())).toEqual({ imported: 0, matched: 0, failed: 1 })
+  expect(await syncPullSourcesIfDue(client())).toEqual({ imported: 0, matched: 0, failed: 1, pending: 0 })
   expect(await syncPullSourcesIfDue(client())).toBeNull()
 })
 
@@ -351,4 +356,16 @@ it('a sidebar sync writes the account list under the credential it used', async 
   expect(await syncPullSourcesIfDue(qc)).not.toBeNull()
   expect(qc.getQueryData(queryKeys.importExternalAccounts('s1', credentialBinding(bank, 'wrapped')))).toEqual(accounts)
   expect(qc.getQueryCache().findAll({ queryKey: ['importExternalAccounts'] })).toHaveLength(1)
+})
+
+it('a sidebar sync adds the holds each source stored, tracks them and refreshes the rows', async () => {
+  vi.mocked(trackEvent).mockReset()
+  sources([bank, source('sm', 'bridge:monobank', 'Monobank')])
+  vi.mocked(importsApi.getBridgeList).mockResolvedValue([monobank] as never)
+  vi.mocked(importsApi.syncImportSource).mockImplementation(async (id) => ({ run, accounts: [], ...(id === 'sm' ? { pendingCount: 2 } : {}) }) as never)
+  const qc = client()
+  qc.setQueryData(queryKeys.importPending, [])
+  expect(await syncPullSourcesIfDue(qc)).toEqual({ imported: 4, matched: 2, failed: 0, pending: 2 })
+  expect(vi.mocked(trackEvent).mock.calls.filter(([m]) => m === METRICS.IMPORT_SYNC).map(([, data]) => (data as { pending: number }).pending)).toEqual([0, 2])
+  await vi.waitFor(() => expect(qc.getQueryState(queryKeys.importPending)?.isInvalidated).toBe(true))
 })
