@@ -183,24 +183,27 @@ func TestPendingSync_RemovalRule(t *testing.T) {
 	seedPending(h, link, "OLD", tp(jul1), time.Date(2026, 8, 1, 0, 0, 0, 0, time.UTC))
 	seedPending(h, link, "EDGE", tp(jul1), now.Add(-14*24*time.Hour))
 	seedPending(h, link, "KEEP", tp(jul1), time.Date(2026, 8, 15, 0, 0, 0, 0, time.UTC))
+	// Ten days before the request's start, seen yesterday: a complete view
+	// is the bank's whole list, so the date does not keep it.
+	seedPending(h, link, "BEFORE", tp(time.Date(2026, 7, 22, 0, 0, 0, 0, time.UTC)), now.Add(-24*time.Hour))
 	ancientSeen := time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC)
 	seedPending(h, link, "ANCIENT", tp(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)), ancientSeen)
 	before := storedPending(t, h, link)["ANCIENT"]
 	p.pending = []model.ExternalPendingTransaction{pend("ANCIENT", "-1.00", tp(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))), pend("NEW", "-2.00", nil)}
 	res := runSync(t, h)
-	rows := wantPendingIDs(t, h, link, "END", "EDGE", "KEEP", "ANCIENT", "NEW")
+	rows := wantPendingIDs(t, h, link, "ANCIENT", "NEW")
 	if a := rows["ANCIENT"]; a.ID != before.ID || !a.FirstSeenAt.Equal(ancientSeen) || !a.LastSeenAt.Equal(now) {
 		t.Fatalf("ANCIENT = %+v, want id %s first seen %v last seen %v", a, before.ID, ancientSeen, now)
 	}
 	if l := accountLink(t, h, link); l.PendingCheckedAt == nil || !l.PendingCheckedAt.Equal(now) {
 		t.Fatalf("checked at = %v", l.PendingCheckedAt)
 	}
-	if res.PendingCount != 5 {
-		t.Fatalf("pendingCount = %d, want 5", res.PendingCount)
+	if res.PendingCount != 2 {
+		t.Fatalf("pendingCount = %d, want 2", res.PendingCount)
 	}
 }
 
-func TestPendingSync_IncompleteViewsOnlyUpsert(t *testing.T) {
+func TestPendingSync_IncompleteViewsUpsertAndExpire(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		prep func(p *fakeProvider)
@@ -215,11 +218,17 @@ func TestPendingSync_IncompleteViewsOnlyUpsert(t *testing.T) {
 			seedPending(h, link, "U", nil, seen)
 			seedPending(h, link, "IN", tp(time.Date(2026, 8, 10, 0, 0, 0, 0, time.UTC)), seen)
 			seedPending(h, link, "OLD", tp(time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC)), time.Date(2026, 8, 1, 0, 0, 0, 0, time.UTC))
+			seedPending(h, link, "SEEN15", nil, now.Add(-15*24*time.Hour))
+			seedPending(h, link, "SEEN14", nil, now.Add(-14*24*time.Hour))
+			seedPending(h, link, "SEEN13", tp(time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC)), now.Add(-13*24*time.Hour))
+			seedPending(h, link, "FRESH", nil, now.Add(-time.Hour))
 			before := storedPending(t, h, link)["IN"]
 			tc.prep(p)
 			p.pending = []model.ExternalPendingTransaction{pend("NEW", "-1.00", nil), pend("IN", "-5.00", tp(time.Date(2026, 8, 10, 0, 0, 0, 0, time.UTC)))}
 			res := runSync(t, h, tc.over...)
-			rows := wantPendingIDs(t, h, link, "U", "IN", "OLD", "NEW")
+			// Unreported and last seen more than 14 days ago goes; exactly 14
+			// days and anything fresher stays.
+			rows := wantPendingIDs(t, h, link, "IN", "NEW", "SEEN14", "SEEN13", "FRESH")
 			if in := rows["IN"]; in.Amount != "-5.00" || !in.LastSeenAt.Equal(now) || in.ID != before.ID || !in.FirstSeenAt.Equal(seen) {
 				t.Fatalf("IN = %+v", in)
 			}
@@ -227,8 +236,8 @@ func TestPendingSync_IncompleteViewsOnlyUpsert(t *testing.T) {
 			if l.PendingCheckedAt != nil || l.PendingAppliedSeq != 1 {
 				t.Fatalf("link checked %v seq %d", l.PendingCheckedAt, l.PendingAppliedSeq)
 			}
-			if res.PendingCount != 4 {
-				t.Fatalf("pendingCount = %d, want 4", res.PendingCount)
+			if res.PendingCount != 5 {
+				t.Fatalf("pendingCount = %d, want 5", res.PendingCount)
 			}
 		})
 	}

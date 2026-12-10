@@ -20,7 +20,6 @@ type pendingSync struct {
 	seq        int64
 	credential *string
 	sentAt     time.Time
-	start, end time.Time
 	complete   bool
 	rows       map[string][]model.ExternalPendingTransaction
 	count      int
@@ -184,26 +183,29 @@ func (s *Service) storePending(ctx context.Context, gate pendingGate, account mo
 			return 0, err
 		}
 	}
-	if ps.complete {
-		stored, err := s.repo.ListPendingByAccountLink(ctx, linkID)
-		if err != nil {
-			return 0, err
-		}
-		for _, p := range stored {
-			if answered[p.ExternalID] || !ps.drops(p) {
-				continue
-			}
+	all, err := s.repo.ListPendingByAccountLink(ctx, linkID)
+	if err != nil {
+		return 0, err
+	}
+	// A complete view is the bank's whole current list, whatever the dates:
+	// holds often settle days after their purchase. Any other answer only
+	// adds, so a bridge that always warns still loses holds it stopped
+	// reporting two weeks ago.
+	stale := ps.sentAt.Add(-pendingStaleAfter)
+	stored := all[:0]
+	for _, p := range all {
+		if !answered[p.ExternalID] && (ps.complete || p.LastSeenAt.Before(stale)) {
 			if err := s.repo.DeletePendingTransaction(ctx, p.ID); err != nil {
 				return 0, err
 			}
+			continue
 		}
+		stored = append(stored, p)
+	}
+	if ps.complete {
 		if err := s.repo.SetAccountLinkPendingCheckedAt(ctx, linkID, ps.sentAt); err != nil {
 			return 0, err
 		}
-	}
-	stored, err := s.repo.ListPendingByAccountLink(ctx, linkID)
-	if err != nil {
-		return 0, err
 	}
 	if len(stored) > maxPendingPerMapping {
 		sort.Slice(stored, func(i, j int) bool {
@@ -229,16 +231,6 @@ func (s *Service) storePending(ctx context.Context, gate pendingGate, account mo
 		return 0, err
 	}
 	return len(stored), nil
-}
-
-// drops is the removal rule of a complete view for a stored hold the answer
-// did not report: no time, a time inside the fetched range (start inclusive,
-// end exclusive), or not seen for more than 14 days. A dated hold outside the
-// range is outside what the bank was asked about, so only staleness removes it.
-func (ps *pendingSync) drops(p model.ImportPendingTransaction) bool {
-	return p.TransactedAt == nil ||
-		(!p.TransactedAt.Before(ps.start) && p.TransactedAt.Before(ps.end)) ||
-		p.LastSeenAt.Before(ps.sentAt.Add(-pendingStaleAfter))
 }
 
 // resetPending empties a link whose mapping just changed (clear) or that was

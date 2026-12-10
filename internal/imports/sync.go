@@ -89,7 +89,6 @@ func (s *Service) Sync(ctx context.Context, userID vo.Id, req model.SyncImportSo
 	if bridge && fetched.PendingAsked {
 		ps = &pendingSync{
 			seq: seq, credential: src.CredentialCiphertext, sentAt: sentAt,
-			start: fetchReq.StartDate, end: fetchReq.EndDate,
 			complete: !fetched.ErrorsReported && !fetchReq.EndDate.Before(sentAt),
 			rows:     map[string][]model.ExternalPendingTransaction{},
 		}
