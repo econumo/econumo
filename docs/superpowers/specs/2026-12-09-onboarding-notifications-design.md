@@ -300,3 +300,27 @@ Accounts stay locked; the AI savings review runs only when finalisation creates 
   reminder card or badge from an earlier local day is hidden.
 - **Consent copy**: screen 2 also says "This phone will get your other Econumo notifications too,
   such as low-balance warnings." before the permission prompt.
+
+## UX review round 3 (Codex) — folded in
+
+- **Older clients**: reminders are NOT added to `get-notification-list.items` (old clients render
+  every item as a low-balance warning). They come in a separate additive field (e.g.
+  `reminder`, at most one: today's open one), so an already-open older tab keeps working.
+- **Re-check everything before each send**: opt-in still on, writable access, the current
+  reminder hour already reached, inside the hours, nothing logged today. Any failing check
+  resolves the reminder and skips its pending deliveries (switching it off cancels queued
+  Telegram retries).
+- **Cross-device hand-off**: while the install hand-off marker is set and the notifications step
+  is unanswered, no device auto-completes onboarding; desktop shows the step as "Waiting for your
+  phone" with Skip, so it can still be finished from there.
+- **Budget membership per import**: every successful onboarding import (from Categories or
+  Accounts, first or later) adds its visible new accounts to the onboarding budget; creating the
+  budget and the AI review stay one-time.
+- **On-time firing**: the worker runs a reminder-only pass at the start of every hour (a minute
+  after the boundary) in addition to the regular reconcile interval, so a reminder at hour H is
+  sent near H:01 and always has push TTL left inside the hours. The hour picker offers only hours
+  up to one before `notify_to`.
+- **Retention**: reminder rows and their deliveries are purged a few days after their local date
+  (builder picks, e.g. 7 days); no long history of no-entry days is kept.
+- **Telegram without ECONUMO_URL**: the reminder is sent as plain text; the "Add transaction"
+  link is included only when a public URL is configured.
