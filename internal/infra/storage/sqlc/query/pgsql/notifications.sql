@@ -178,7 +178,7 @@ SELECT id FROM users WHERE id = sqlc.arg(id) FOR KEY SHARE;
 -- name: ShareLockNotificationAccount :many
 SELECT id FROM accounts WHERE id = sqlc.arg(id) FOR KEY SHARE;
 
--- name: DismissNotification :exec
+-- name: DismissNotification :execrows
 -- State only, whatever the kind: the caller has already judged the row.
 UPDATE notifications SET state = 'dismissed', updated_at = $1 WHERE id = $2;
 
@@ -201,7 +201,10 @@ ORDER BY first_seen_at, id;
 SELECT DISTINCT user_id FROM notifications WHERE kind = 'daily_reminder' AND state = 'active' ORDER BY user_id;
 
 -- name: SkipPendingDeliveriesForNotification :exec
-UPDATE notification_deliveries SET status = 'skipped' WHERE notification_id = $1 AND status = 'pending';
+-- Only an open daily reminder's deliveries: a low-balance warning is never touched.
+UPDATE notification_deliveries SET status = 'skipped'
+WHERE notification_id = $1 AND status = 'pending'
+  AND notification_id IN (SELECT n.id FROM notifications n WHERE n.kind = 'daily_reminder' AND n.state = 'active');
 
 -- name: ResolveDailyReminder :execrows
 UPDATE notifications SET state = 'resolved', resolved_at = $1, updated_at = $2

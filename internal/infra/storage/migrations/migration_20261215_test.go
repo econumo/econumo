@@ -2,6 +2,7 @@ package migrations_test
 
 import (
 	"context"
+	"database/sql"
 	"reflect"
 	"slices"
 	"testing"
@@ -76,19 +77,29 @@ func checkReminderUpgrade(t *testing.T, db *dbtest.DB) {
 	userID := b.User(fixture.User{})
 	accountID := b.Account(fixture.Account{UserID: userID})
 	nid, paymentID, destID := fixture.NewID(), fixture.NewID(), fixture.NewID()
-	if err := insertLowBalance(db, t, nid, userID, accountID, paymentID, ""); err != nil {
-		t.Fatal(err)
-	}
+	db.Exec(t, db.Rebind(`INSERT INTO notifications (id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at)
+		VALUES (?, ?, 'low_balance', 'resolved', ?, 'recurring', ?, '2026-12-17', '2026-12-17 00:00:00', 120.5, 20.25, '2026-12-10 08:00:00', '2026-12-10 08:05:00', '2026-12-11 09:00:00', '2026-12-11 09:30:00')`),
+		nid, userID, accountID, paymentID)
 	db.Exec(t, db.Rebind(`INSERT INTO notification_deliveries (notification_id, destination_id, provider, status, next_attempt_at) VALUES (?, ?, 'telegram', 'pending', ?)`), nid, destID, reminderTS)
+	const readRow = `SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, CAST(payment_date AS TEXT), CAST(amount AS TEXT), CAST(needed AS TEXT),
+		CAST(first_seen_at AS TEXT), CAST(activated_at AS TEXT), CAST(resolved_at AS TEXT), CAST(updated_at AS TEXT) FROM notifications WHERE id = ?`
+	snapshot := func() []sql.NullString {
+		cols := make([]sql.NullString, 15)
+		dest := make([]any, len(cols))
+		for i := range cols {
+			dest[i] = &cols[i]
+		}
+		if err := db.Raw.QueryRow(db.Rebind(readRow), nid).Scan(dest...); err != nil {
+			t.Fatal(err)
+		}
+		return cols
+	}
+	before := snapshot()
 
 	db.MigrateAll(t)
 
-	var state, acc, pid string
-	if err := db.Raw.QueryRow(db.Rebind(`SELECT state, account_id, payment_id FROM notifications WHERE id = ?`), nid).Scan(&state, &acc, &pid); err != nil {
-		t.Fatal(err)
-	}
-	if state != "active" || acc != accountID || pid != paymentID {
-		t.Fatalf("row changed: %s %s %s", state, acc, pid)
+	if after := snapshot(); !reflect.DeepEqual(before, after) {
+		t.Fatalf("row changed by the migration:\nbefore %v\nafter  %v", before, after)
 	}
 	var deliveries int
 	if err := db.Raw.QueryRow(db.Rebind(`SELECT COUNT(*) FROM notification_deliveries WHERE notification_id = ? AND status = 'pending'`), nid).Scan(&deliveries); err != nil {

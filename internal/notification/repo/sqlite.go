@@ -268,7 +268,7 @@ func (sqliteQuerier) ShareLockNotificationAccount(ctx context.Context, db backen
 	return sqlitegen.New(db).ShareLockNotificationAccount(ctx, id)
 }
 
-func (sqliteQuerier) DismissNotification(ctx context.Context, db backend.DBTX, p sqlitegen.DismissNotificationParams) error {
+func (sqliteQuerier) DismissNotification(ctx context.Context, db backend.DBTX, p sqlitegen.DismissNotificationParams) (int64, error) {
 	return sqlitegen.New(db).DismissNotification(ctx, p)
 }
 

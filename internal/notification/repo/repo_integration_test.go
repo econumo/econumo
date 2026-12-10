@@ -718,3 +718,33 @@ func TestRepo_ReminderNullsRoundTrip(t *testing.T) {
 		t.Fatalf("low-balance row = %+v", back)
 	}
 }
+
+func TestRepo_ResolveReminderTxLeavesLowBalanceAlone(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	lb := e.notification(model.NotificationActive, model.PaymentKindTransaction, e.transaction(t), "")
+	mustNoErr(t, e.repo.Insert(ctx, lb))
+	mustNoErr(t, e.repo.InsertDelivery(ctx, e.delivery(lb.ID, model.DeliveryPending)))
+
+	resolved, err := e.repo.ResolveReminderTx(ctx, lb.ID, t0)
+	mustNoErr(t, err)
+	if resolved {
+		t.Fatal("a low-balance row was resolved as a reminder")
+	}
+	if status, _, _ := e.deliveryState(t, lb.ID); status != string(model.DeliveryPending) {
+		t.Fatalf("low-balance delivery status = %q, want pending", status)
+	}
+	got, err := e.repo.Get(ctx, lb.ID)
+	mustNoErr(t, err)
+	if got.State != model.NotificationActive {
+		t.Fatalf("state = %s", got.State)
+	}
+}
+
+func TestRepo_DismissUnknownIsNotFound(t *testing.T) {
+	e := newEnv(t)
+	var nf *errs.NotFoundError
+	if err := e.repo.Dismiss(context.Background(), vo.NewId(), t0); !errors.As(err, &nf) {
+		t.Fatalf("Dismiss unknown: want NotFound, got %v", err)
+	}
+}

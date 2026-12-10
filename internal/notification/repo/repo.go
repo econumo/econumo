@@ -90,7 +90,7 @@ type querier interface {
 	PutNotificationCursor(ctx context.Context, db backend.DBTX, p sqlitegen.PutNotificationCursorParams) error
 	DeleteNotificationCursor(ctx context.Context, db backend.DBTX, p sqlitegen.DeleteNotificationCursorParams) error
 	SkipPendingDeliveriesForUserDestinations(ctx context.Context, db backend.DBTX, v string) error
-	DismissNotification(ctx context.Context, db backend.DBTX, p sqlitegen.DismissNotificationParams) error
+	DismissNotification(ctx context.Context, db backend.DBTX, p sqlitegen.DismissNotificationParams) (int64, error)
 	InsertDailyReminder(ctx context.Context, db backend.DBTX, p sqlitegen.InsertDailyReminderParams) (int64, error)
 	CountDailyRemindersForDate(ctx context.Context, db backend.DBTX, p sqlitegen.CountDailyRemindersForDateParams) (int64, error)
 	ListOpenDailyReminders(ctx context.Context, db backend.DBTX, v string) ([]sqlitegen.Notification, error)
@@ -231,7 +231,14 @@ func (r *Repo) Save(ctx context.Context, n *model.Notification) error {
 
 // Dismiss changes the state only, whatever the kind.
 func (r *Repo) Dismiss(ctx context.Context, id vo.Id, now time.Time) error {
-	return r.q.DismissNotification(ctx, r.db(ctx), sqlitegen.DismissNotificationParams{UpdatedAt: now, ID: id.String()})
+	affected, err := r.q.DismissNotification(ctx, r.db(ctx), sqlitegen.DismissNotificationParams{UpdatedAt: now, ID: id.String()})
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return errs.NewNotFound("Notification not found")
+	}
+	return nil
 }
 
 // InsertReminder inserts the reminder unless the user already has one for its
@@ -482,15 +489,7 @@ func (r *Repo) UsersWithOpenLowBalance(ctx context.Context) ([]vo.Id, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := make([]vo.Id, 0, len(raw))
-	for _, s := range raw {
-		id, perr := vo.ParseId(s)
-		if perr != nil {
-			return nil, perr
-		}
-		out = append(out, id)
-	}
-	return out, nil
+	return parseIds(raw)
 }
 
 func (r *Repo) Deliveries(ctx context.Context, notificationID vo.Id) ([]model.Delivery, error) {

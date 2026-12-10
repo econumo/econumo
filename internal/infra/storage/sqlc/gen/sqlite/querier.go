@@ -190,7 +190,7 @@ type Querier interface {
 	// engine date-format differences.
 	DeleteUserPasswordRequestsByUser(ctx context.Context, userID string) error
 	// State only, whatever the kind: the caller has already judged the row.
-	DismissNotification(ctx context.Context, arg DismissNotificationParams) error
+	DismissNotification(ctx context.Context, arg DismissNotificationParams) (int64, error)
 	ExistsUserByEmail(ctx context.Context, arg ExistsUserByEmailParams) (int64, error)
 	// The process that held the claim may have sent the message.
 	ExpireNotificationClaims(ctx context.Context, claimUntil *time.Time) error
@@ -923,6 +923,7 @@ type Querier interface {
 	ShareLockOAuthClient(ctx context.Context, id string) (string, error)
 	ShowGlobalCurrencies(ctx context.Context, userID string) error
 	SkipPendingDeliveriesForDestination(ctx context.Context, destinationID string) error
+	// Only an open daily reminder's deliveries: a low-balance warning is never touched.
 	SkipPendingDeliveriesForNotification(ctx context.Context, notificationID string) error
 	// Ownership is checked here, so a foreign or other-provider id skips nothing.
 	SkipPendingDeliveriesForUserDestination(ctx context.Context, arg SkipPendingDeliveriesForUserDestinationParams) error

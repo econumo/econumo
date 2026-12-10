@@ -238,7 +238,7 @@ func (q *Queries) DeleteStaleNotificationCandidates(ctx context.Context, firstSe
 	return err
 }
 
-const dismissNotification = `-- name: DismissNotification :exec
+const dismissNotification = `-- name: DismissNotification :execrows
 UPDATE notifications SET state = 'dismissed', updated_at = ? WHERE id = ?
 `
 
@@ -248,9 +248,12 @@ type DismissNotificationParams struct {
 }
 
 // State only, whatever the kind: the caller has already judged the row.
-func (q *Queries) DismissNotification(ctx context.Context, arg DismissNotificationParams) error {
-	_, err := q.db.ExecContext(ctx, dismissNotification, arg.UpdatedAt, arg.ID)
-	return err
+func (q *Queries) DismissNotification(ctx context.Context, arg DismissNotificationParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, dismissNotification, arg.UpdatedAt, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const expireNotificationClaims = `-- name: ExpireNotificationClaims :exec
@@ -975,9 +978,12 @@ func (q *Queries) SkipPendingDeliveriesForDestination(ctx context.Context, desti
 }
 
 const skipPendingDeliveriesForNotification = `-- name: SkipPendingDeliveriesForNotification :exec
-UPDATE notification_deliveries SET status = 'skipped' WHERE notification_id = ? AND status = 'pending'
+UPDATE notification_deliveries SET status = 'skipped'
+WHERE notification_id = ? AND status = 'pending'
+  AND notification_id IN (SELECT n.id FROM notifications n WHERE n.kind = 'daily_reminder' AND n.state = 'active')
 `
 
+// Only an open daily reminder's deliveries: a low-balance warning is never touched.
 func (q *Queries) SkipPendingDeliveriesForNotification(ctx context.Context, notificationID string) error {
 	_, err := q.db.ExecContext(ctx, skipPendingDeliveriesForNotification, notificationID)
 	return err

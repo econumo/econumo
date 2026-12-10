@@ -334,7 +334,7 @@ func (pgsqlQuerier) ShareLockNotificationAccount(ctx context.Context, db backend
 	return pgsqlgen.New(db).ShareLockNotificationAccount(ctx, id)
 }
 
-func (pgsqlQuerier) DismissNotification(ctx context.Context, db backend.DBTX, p sqlitegen.DismissNotificationParams) error {
+func (pgsqlQuerier) DismissNotification(ctx context.Context, db backend.DBTX, p sqlitegen.DismissNotificationParams) (int64, error) {
 	return pgsqlgen.New(db).DismissNotification(ctx, pgsqlgen.DismissNotificationParams(p))
 }
 
