@@ -13,7 +13,7 @@ import { useExchange } from '@/features/currencies/useExchange'
 import { useUserData, userCurrencyId } from '@/features/user/queries'
 import { buildAccountsTree } from './accountsTree'
 import { AccountTile } from './AccountTile'
-import { accountCredit, hasLeftLine, leftText } from './accountCredit'
+import { accountCredit, creditLimitText, hasLeftLine } from './accountCredit'
 import type { AccountDto } from '@/api/dto/account'
 
 // Vue marks shared accounts with the Material "group" icon in the desktop
@@ -138,7 +138,7 @@ export function SidebarAccountTree({ collapsed = false }: { collapsed?: boolean 
                 {item.accounts.map((account) => {
                   const selected = account.id === selectedAccountId
                   const credit = accountCredit(account)
-                  const left = credit && hasLeftLine(credit) ? leftText(money, credit, account, t) : null
+                  const left = credit && hasLeftLine(credit) ? creditLimitText(money, credit, account, t) : null
                   const balance = money.exact(account.balance, account.currency)
                   const leftTone = credit?.over
                     ? selected ? 'text-white/70' : 'text-muted-foreground/70'

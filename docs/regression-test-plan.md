@@ -721,13 +721,15 @@ navigation (single-pane vs sidebar).
       never shrink the balance, and only on the narrowest phone, beside several avatars,
       is the footer text cut with "…" (the full text on hover). A card exactly at its limit whose stored balance carries float noise
       (-1000.00000001) shows a grey, not red, strip. No tile shows a warning icon.
-- [ ] Desktop sidebar: a card with a limit reads "−$300.00 · $700.00 left" with the left
-      part in a lighter grey than the balance; over the limit "−$1,050.00 · $50.00 over
-      limit" in a slightly darker grey. On a narrow sidebar the part after the dot wraps
-      under the balance as a whole and no amount is cut. No strip, type or extra icon is
-      shown. On the selected (magenta) row both parts stay legible in white. The row's
-      hover tooltip includes the left text. An account without a limit shows only the
-      balance.
+- [ ] Desktop sidebar: a card with a limit names it as the phone tile does, without a
+      currency symbol: "−$300.00 · limit 1K" (no "left" amount), with the part after the
+      dot in a lighter grey than the balance; a checking account below 0 reads
+      "−$200.00 · overdraft 500"; over the limit "−$1,050.00 · 50.00 over limit" in a
+      slightly darker grey. On a narrow sidebar the part after the dot wraps under the
+      balance as a whole and no amount is cut. No strip, type or extra icon is shown. On
+      the selected (magenta) row both parts stay legible in white. The row's hover tooltip
+      includes the limit text. An account without a limit, or a checking account in the
+      black, shows only the balance.
 - [ ] 📱 Account header: the name is a small uppercase line with a shared account's
       avatars beside it; the balance under it is the large number ("−$300.00"), in the
       regular text colour. Only an account with a limit or overdraft gets a muted line under

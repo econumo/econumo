@@ -4,7 +4,7 @@ import type { AccountDto } from '@/api/dto/account'
 import { moneyFormatter } from '@/lib/money'
 import { EN_US_RECIPE } from '@/lib/numberFormat/recipe'
 import { fixtureDeRecipe, fixtureOwner, fixtureUsd } from '@/test/fixtures'
-import { accountCredit, compactMoney, creditLimitText, hasLeftLine, headerCreditText, kindLabel, leftText, settingsParts, wholeMoney } from './accountCredit'
+import { accountCredit, compactMoney, creditLimitText, hasLeftLine, headerCreditText, kindLabel, settingsParts, wholeMoney } from './accountCredit'
 
 const t = i18n.getFixedT('en')
 // US marks with the label after the number, so the expectations read as the amounts always did
@@ -47,8 +47,7 @@ describe('accountCredit', () => {
     expect(credit({ balance: '-1000.0000000001' })).toMatchObject({ available: '0', ratio: 1, over: false })
     expect(credit({ balance: '-300.0000000001' })).toMatchObject({ available: '700', ratio: 0.3 })
     expect(credit({ balance: '-1000.00000001' })).toMatchObject({ over: false })
-    expect(plain(leftText(money, credit({ balance: '-1000.00000001' }), account({ balance: '-1000.00000001' }), t))).toBe('0.00 $ left')
-    expect(plain(leftText(money, credit({ balance: '-999.99999999' }), account({ balance: '-999.99999999' }), t))).toBe('0.00 $ left')
+    expect(plain(creditLimitText(money, credit({ balance: '-1000.00000001' }), account({ balance: '-1000.00000001' }), t))).toBe('limit 1K')
     expect(credit({ negativeLimit: '999.999', balance: '-1000' })).toMatchObject({ available: '-0.001', over: true })
   })
 
@@ -60,7 +59,6 @@ describe('accountCredit', () => {
     const btc = { ...fixtureUsd, code: 'BTC', symbol: '₿', fractionDigits: 8 }
     const o = { currency: btc, negativeLimit: '1', balance: '-0.12345678' }
     expect(credit(o).available).toBe('0.87654322')
-    expect(plain(leftText(money, credit(o), account(o), t))).toBe('0.87654322 ₿ left')
   })
 
   it('handles a zero limit', () => {
@@ -75,42 +73,6 @@ describe('hasLeftLine', () => {
     expect(hasLeftLine(credit({ kind: 'checking', negativeLimit: '500', balance: '2340.5' }))).toBe(false)
     expect(hasLeftLine(credit({ kind: 'checking', negativeLimit: '500', balance: '-120' }))).toBe(true)
     expect(hasLeftLine(null)).toBe(false)
-  })
-})
-
-describe('leftText', () => {
-  it('words what is left and the excess', () => {
-    const a = account({ balance: '-300' })
-    expect(plain(leftText(money, credit({ balance: '-300' }), a, t))).toBe('700.00 $ left')
-    const b = account({ balance: '-1050' })
-    expect(plain(leftText(money, credit({ balance: '-1050' }), b, t))).toBe('50.00 $ over limit')
-  })
-
-  it('uses the currency precision, like the balance beside it', () => {
-    const o = { negativeLimit: '2000000', balance: '-765432.12345678' }
-    expect(plain(leftText(money, credit(o), account(o), t))).toBe('1,234,567.88 $ left')
-  })
-
-  it('keeps exact digits for tiny amounts native rounding would print as zero', () => {
-    const o = { negativeLimit: '999.999', balance: '-1000' }
-    expect(plain(leftText(money, credit(o), account(o), t))).toBe('0.001 $ over limit')
-    expect(plain(leftText(money, credit(o), account(o), t, 'whole'))).toBe('0.001 $ over limit')
-    expect(plain(leftText(money, credit(o), account(o), t, 'compact'))).toBe('0.001 $ over limit')
-    expect(plain(leftText(money, credit({ balance: '-1000' }), account({ balance: '-1000' }), t))).toBe('0.00 $ left')
-  })
-
-  it('rounds to whole units in whole mode and shortens in compact mode', () => {
-    const o = { negativeLimit: '2000000', balance: '-765432.1' }
-    expect(plain(leftText(money, credit(o), account(o), t, 'whole'))).toBe('1,234,568 $ left')
-    expect(plain(leftText(money, credit(o), account(o), t, 'compact'))).toBe('1.2M $ left')
-  })
-
-  it('never puts a plain space between an amount and its symbol', () => {
-    const o = { negativeLimit: '2000000', balance: '-765432.1' }
-    for (const fit of ['full', 'whole', 'compact'] as const) {
-      expect(leftText(money, credit(o), account(o), t, fit)).toMatch(/\S\u00a0\$/)
-      expect(leftText(money, credit(o), account(o), t, fit)).not.toMatch(/ \$/)
-    }
   })
 })
 
@@ -207,9 +169,8 @@ describe('the number format', () => {
     const us = moneyFormatter({ recipe: EN_US_RECIPE, lang: 'en' })
     const de = moneyFormatter({ recipe: fixtureDeRecipe, lang: 'de' })
     const o = { negativeLimit: '2000000', balance: '-765432.1' }
-    expect(leftText(us, credit(o), account(o), t)).toBe('$1,234,567.90 left')
-    expect(leftText(de, credit(o), account(o), t, 'whole')).toBe('1.234.568\u00a0$ left')
-    expect(leftText(de, credit(o), account(o), t, 'compact')).toBe('1,2\u00a0Mio.\u00a0$ left')
+    expect(creditLimitText(us, credit(o), account(o), t)).toBe('limit 2M')
+    expect(creditLimitText(de, credit(o), account(o), t)).toBe('limit 2\u00a0Mio.')
     expect(compactMoney(us, '765.43', fixtureUsd)).toBe('$765')
   })
 })
