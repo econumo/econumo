@@ -63,3 +63,8 @@ func ReminderDayOfForTest(now time.Time, loc *time.Location, to int) (date strin
 func EffectiveExpiryForTest(n *model.Notification, now time.Time, loc *time.Location, to int) time.Time {
 	return effectiveExpiry(n, reminderDayOf(now, loc, to))
 }
+
+// ReminderLoopForTest runs the reminder loop alone under the given fence.
+func (w *Worker) ReminderLoopForTest(ctx context.Context, fence func(context.Context) error, lost func()) {
+	w.reminderLoop(ctx, LeaseHold{Fence: fence}, lost)
+}

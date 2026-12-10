@@ -3,6 +3,7 @@ package notification_test
 import (
 	"context"
 	"database/sql"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -294,4 +295,29 @@ func TestRemindPass_NoWriteWhenNothingChanges(t *testing.T) {
 			t.Fatalf("fences = %d, want 0", fences)
 		}
 	})
+}
+
+func TestWorker_ReminderLoopStopsOnLeaseLoss(t *testing.T) {
+	h := reminderHarness(t)
+	w := notification.NewWorker(h.svc, &fakeLease{}, nil, fixedClock{h.at(2026, 12, 10, 20, 10)}, "w1")
+	w.SetTimingsForTest(5*time.Millisecond, time.Minute)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var lost atomic.Int32
+	done := make(chan struct{})
+	go func() {
+		w.ReminderLoopForTest(ctx, func(context.Context) error { return notification.ErrLeaseLost }, func() { lost.Add(1) })
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("reminder loop still running after the lease was lost")
+	}
+	if n := lost.Load(); n != 1 {
+		t.Fatalf("lost called %d times, want 1", n)
+	}
+	if h.hasReminder("2026-12-10") {
+		t.Fatal("inserted a reminder without the lease")
+	}
 }

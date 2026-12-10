@@ -40,10 +40,11 @@ func (d reminderDay) sendEnd() time.Time {
 }
 
 // reminderDue is the clock part of the judgement: on, and the local hour in
-// [reminder hour, notify_to).
+// [reminder hour, notify_to). Every settings read clamps the hour into
+// [From, To-1].
 func reminderDue(ns model.NotifySettings, now time.Time, loc *time.Location) bool {
 	h := now.In(loc).Hour()
-	return ns.Reminder && h >= max(ns.ReminderHour, ns.From) && h < ns.To
+	return ns.Reminder && h >= ns.ReminderHour && h < ns.To
 }
 
 // effectiveExpiry: the settings may have moved notify_to since the row was
@@ -60,11 +61,18 @@ func effectiveExpiry(n *model.Notification, day reminderDay) time.Time {
 // now. A user gone since the listing is never due.
 func (s *Service) judgeReminder(ctx context.Context, userID vo.Id, now time.Time) (reminderDay, model.NotifySettings, bool, error) {
 	day, ns, due, err := s.judgeReminderStrict(ctx, userID, now)
+	if err != nil {
+		return day, ns, false, ignoreNotFound(err)
+	}
+	return day, ns, due, nil
+}
+
+func ignoreNotFound(err error) error {
 	var nf *errs.NotFoundError
 	if errors.As(err, &nf) {
-		return day, ns, false, nil
+		return nil
 	}
-	return day, ns, due, err
+	return err
 }
 
 func (s *Service) judgeReminderStrict(ctx context.Context, userID vo.Id, now time.Time) (reminderDay, model.NotifySettings, bool, error) {
@@ -76,21 +84,27 @@ func (s *Service) judgeReminderStrict(ctx context.Context, userID vo.Id, now tim
 	if err != nil {
 		return reminderDay{}, ns, false, err
 	}
+	day, due, err := s.judgeWith(ctx, userID, ns, loc, now)
+	return day, ns, due, err
+}
+
+// judgeWith judges with settings and a location the caller already holds.
+func (s *Service) judgeWith(ctx context.Context, userID vo.Id, ns model.NotifySettings, loc *time.Location, now time.Time) (reminderDay, bool, error) {
 	day := reminderDayOf(now, loc, ns.To)
 	if !reminderDue(ns, now, loc) {
-		return day, ns, false, nil
+		return day, false, nil
 	}
 	if ok, err := s.users.WriteAccess(ctx, userID, now); err != nil || !ok {
-		return day, ns, false, err
+		return day, false, err
 	}
 	if ok, err := s.users.HasWritableAccount(ctx, userID); err != nil || !ok {
-		return day, ns, false, err
+		return day, false, err
 	}
 	logged, err := s.transactions.LoggedBetween(ctx, userID, day.start, day.end)
 	if err != nil {
-		return day, ns, false, err
+		return day, false, err
 	}
-	return day, ns, !logged, nil
+	return day, !logged, nil
 }
 
 // reminderStale: the row is no longer today's due reminder.
@@ -123,7 +137,7 @@ func (s *Service) RemindPass(ctx context.Context, now time.Time, fence func(cont
 		if !reminderDue(c.Settings, now, loc) || c.LatestReminderDate >= day.date {
 			continue
 		}
-		if err := s.passUser(ctx, c.UserID, func() error { return s.createReminder(ctx, c.UserID, now, fence) }); err != nil {
+		if err := s.passUser(ctx, c.UserID, func() error { return s.createReminder(ctx, c, loc, now, fence) }); err != nil {
 			return err
 		}
 	}
@@ -187,9 +201,12 @@ func (s *Service) resolveStale(ctx context.Context, userID vo.Id, now time.Time,
 	})
 }
 
-func (s *Service) createReminder(ctx context.Context, userID vo.Id, now time.Time, fence func(context.Context) error) error {
-	if _, _, due, err := s.judgeReminder(ctx, userID, now); err != nil || !due {
-		return err
+// createReminder pre-judges with the candidate row's settings and timezone;
+// the re-judge under the lock reads them fresh.
+func (s *Service) createReminder(ctx context.Context, c model.ReminderCandidate, loc *time.Location, now time.Time, fence func(context.Context) error) error {
+	userID := c.UserID
+	if _, due, err := s.judgeWith(ctx, userID, c.Settings, loc, now); err != nil || !due {
+		return ignoreNotFound(err)
 	}
 	return s.tx.WithTx(ctx, func(ctx context.Context) error {
 		if err := fence(ctx); err != nil {
