@@ -16,12 +16,16 @@ func (s *Service) NotifySettings(ctx context.Context, userID vo.Id) (model.Notif
 	return u.NotifySettings(), nil
 }
 
-// UpdateNotifySettings writes the notification settings under the user row
-// lock. The caller validates the ranges.
-func (s *Service) UpdateNotifySettings(ctx context.Context, userID vo.Id, settings model.NotifySettings) error {
-	_, err := s.mutate(ctx, userID, func(u *model.User, now time.Time) error {
-		u.SetNotifySettings(settings, s.repo.NextIdentity, now)
+// UpdateNotifySettings reads the stored settings, lets apply derive the new
+// ones, and writes them, all under the user row lock, so a concurrent write of
+// another field cannot be overwritten with a stale copy. The caller validates
+// the ranges. Inside the caller's transaction it joins it.
+func (s *Service) UpdateNotifySettings(ctx context.Context, userID vo.Id, apply func(model.NotifySettings) model.NotifySettings) (before, after model.NotifySettings, err error) {
+	_, err = s.mutate(ctx, userID, func(u *model.User, now time.Time) error {
+		before = u.NotifySettings()
+		after = apply(before)
+		u.SetNotifySettings(after, s.repo.NextIdentity, now)
 		return nil
 	})
-	return err
+	return before, after, err
 }

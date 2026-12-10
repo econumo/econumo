@@ -96,10 +96,12 @@ func (f *fakeUsers) NotifySettings(_ context.Context, userID vo.Id) (model.Notif
 	return s, nil
 }
 
-func (f *fakeUsers) UpdateNotifySettings(_ context.Context, userID vo.Id, s model.NotifySettings) error {
+func (f *fakeUsers) UpdateNotifySettings(ctx context.Context, userID vo.Id, apply func(model.NotifySettings) model.NotifySettings) (model.NotifySettings, model.NotifySettings, error) {
+	before, _ := f.NotifySettings(ctx, userID)
+	after := apply(before)
 	f.updates++
-	f.settings[userID] = s
-	return nil
+	f.settings[userID] = after
+	return before, after, nil
 }
 
 // fakeTelegram serves the Telegram destination and challenge of each user

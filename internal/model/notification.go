@@ -75,6 +75,16 @@ func ClampReminderHour(hour, from, to int) int {
 	return min(max(hour, from), to-1)
 }
 
+// ReminderCandidate is a user who opted in to the daily reminder.
+// LatestReminderDate is the newest local day (Y-m-d) a reminder row exists
+// for, "" when none.
+type ReminderCandidate struct {
+	UserID             vo.Id
+	Timezone           string
+	Settings           NotifySettings
+	LatestReminderDate string
+}
+
 func DefaultNotifySettings() NotifySettings {
 	return NotifySettings{LowBalance: true, Inbox: true, From: NotifyFromDef, To: NotifyToDef, ReminderHour: NotifyReminderHourDef}
 }

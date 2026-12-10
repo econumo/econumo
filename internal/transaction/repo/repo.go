@@ -46,6 +46,7 @@ type querier interface {
 	ListCrossOwnerTransfers(ctx context.Context, db backend.DBTX, userID string) ([]crossOwnerRow, error)
 	InsertWipeCorrection(ctx context.Context, db backend.DBTX, p wipeCorrectionRow) error
 	LockRecurringTemplatesForWipe(ctx context.Context, db backend.DBTX, userID string) error
+	ExistsTransactionCreatedForUser(ctx context.Context, db backend.DBTX, userID string, from, until time.Time) (bool, error)
 }
 
 // ExportAccountRow is one accessible account (own + shared) with its currency
@@ -726,4 +727,20 @@ func (pgsqlQuerier) DeleteTransactionLabels(ctx context.Context, db backend.DBTX
 }
 func (pgsqlQuerier) InsertTransactionLabel(ctx context.Context, db backend.DBTX, p insertLabelParams) error {
 	return pgsqlgen.New(db).InsertTransactionLabel(ctx, pgsqlgen.InsertTransactionLabelParams(p))
+}
+
+// LoggedBetween reports whether a row was created in [from, until) (UTC
+// bounds) that the user wrote or that sits on either side of an account the
+// user owns.
+func (r *Repo) LoggedBetween(ctx context.Context, userID vo.Id, from, until time.Time) (bool, error) {
+	return r.q.ExistsTransactionCreatedForUser(ctx, r.db(ctx), userID.String(), from.UTC(), until.UTC())
+}
+
+func (sqliteQuerier) ExistsTransactionCreatedForUser(ctx context.Context, db backend.DBTX, userID string, from, until time.Time) (bool, error) {
+	n, err := sqlitegen.New(db).ExistsTransactionCreatedForUser(ctx, sqlitegen.ExistsTransactionCreatedForUserParams{FromAt: from, UntilAt: until, UserID: userID})
+	return n != 0, err
+}
+
+func (pgsqlQuerier) ExistsTransactionCreatedForUser(ctx context.Context, db backend.DBTX, userID string, from, until time.Time) (bool, error) {
+	return pgsqlgen.New(db).ExistsTransactionCreatedForUser(ctx, pgsqlgen.ExistsTransactionCreatedForUserParams{FromAt: from, UntilAt: until, UserID: userID})
 }

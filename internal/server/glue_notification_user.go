@@ -12,7 +12,7 @@ import (
 
 type notificationUserSettings interface {
 	NotifySettings(ctx context.Context, userID vo.Id) (model.NotifySettings, error)
-	UpdateNotifySettings(ctx context.Context, userID vo.Id, settings model.NotifySettings) error
+	UpdateNotifySettings(ctx context.Context, userID vo.Id, apply func(model.NotifySettings) model.NotifySettings) (before, after model.NotifySettings, err error)
 	IsLiveSession(ctx context.Context, userID, tokenID vo.Id) (bool, error)
 }
 
@@ -22,6 +22,8 @@ type notificationUserRepo interface {
 	GetLanguage(ctx context.Context, id vo.Id) (string, error)
 	LockRow(ctx context.Context, userID vo.Id) error
 	ListActiveIDsWithWritableAccounts(ctx context.Context) ([]vo.Id, error)
+	HasWritableAccount(ctx context.Context, userID vo.Id) (bool, error)
+	ReminderCandidates(ctx context.Context) ([]model.ReminderCandidate, error)
 }
 
 // NotificationUsers adapts the user service (the locked settings write) and
@@ -41,8 +43,8 @@ func (n *NotificationUsers) NotifySettings(ctx context.Context, userID vo.Id) (m
 	return n.settings.NotifySettings(ctx, userID)
 }
 
-func (n *NotificationUsers) UpdateNotifySettings(ctx context.Context, userID vo.Id, settings model.NotifySettings) error {
-	return n.settings.UpdateNotifySettings(ctx, userID, settings)
+func (n *NotificationUsers) UpdateNotifySettings(ctx context.Context, userID vo.Id, apply func(model.NotifySettings) model.NotifySettings) (model.NotifySettings, model.NotifySettings, error) {
+	return n.settings.UpdateNotifySettings(ctx, userID, apply)
 }
 
 // Location falls back to UTC for an absent or unloadable stored name, like
@@ -101,4 +103,22 @@ func (n *NotificationUsers) PresenterIsLiveSession(ctx context.Context, userID, 
 
 func (n *NotificationUsers) UsersToReconcile(ctx context.Context) ([]vo.Id, error) {
 	return n.repo.ListActiveIDsWithWritableAccounts(ctx)
+}
+
+// WriteAccess is the rule the transaction write path applies: an active user
+// whose effective access level, with any expiry applied at now, is full.
+func (n *NotificationUsers) WriteAccess(ctx context.Context, userID vo.Id, now time.Time) (bool, error) {
+	u, err := n.repo.GetByID(ctx, userID)
+	if err != nil {
+		return false, err
+	}
+	return u.IsActive && u.EffectiveAccessLevel(now) == model.AccessLevelFull, nil
+}
+
+func (n *NotificationUsers) HasWritableAccount(ctx context.Context, userID vo.Id) (bool, error) {
+	return n.repo.HasWritableAccount(ctx, userID)
+}
+
+func (n *NotificationUsers) ReminderCandidates(ctx context.Context) ([]model.ReminderCandidate, error) {
+	return n.repo.ReminderCandidates(ctx)
 }

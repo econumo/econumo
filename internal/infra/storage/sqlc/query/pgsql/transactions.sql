@@ -51,3 +51,15 @@ WHERE account_id = sqlc.arg(account_id) OR account_recipient_id = sqlc.arg(accou
 ORDER BY CAST(spent_at AS date) DESC,
     CASE WHEN account_id = sqlc.arg(account_id) THEN sort_key ELSE recipient_sort_key END DESC,
     id;
+
+-- name: ExistsTransactionCreatedForUser :one
+-- Whether any row was created in [from_at, until_at) that the user wrote or
+-- that sits on either side of an account the user owns.
+SELECT EXISTS (
+  SELECT 1 FROM transactions t
+  WHERE t.created_at >= sqlc.arg(from_at) AND t.created_at < sqlc.arg(until_at)
+    AND (
+      t.user_id = sqlc.arg(user_id)
+      OR EXISTS (
+        SELECT 1 FROM accounts a
+        WHERE a.user_id = sqlc.arg(user_id) AND (a.id = t.account_id OR a.id = t.account_recipient_id))));

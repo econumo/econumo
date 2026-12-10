@@ -47,7 +47,7 @@ func (s *Service) UpdateSettings(ctx context.Context, userID, tokenID vo.Id, req
 	if err := req.Validate(); err != nil {
 		return nil, err
 	}
-	if err := s.users.UpdateNotifySettings(ctx, userID, req.Settings()); err != nil {
+	if _, _, err := s.users.UpdateNotifySettings(ctx, userID, req.Apply); err != nil {
 		return nil, err
 	}
 	return s.GetSettings(ctx, userID, tokenID)

@@ -19,6 +19,32 @@ func (q *Queries) DeleteTransaction(ctx context.Context, id string) error {
 	return err
 }
 
+const existsTransactionCreatedForUser = `-- name: ExistsTransactionCreatedForUser :one
+SELECT EXISTS (
+  SELECT 1 FROM transactions t
+  WHERE t.created_at >= $1 AND t.created_at < $2
+    AND (
+      t.user_id = $3
+      OR EXISTS (
+        SELECT 1 FROM accounts a
+        WHERE a.user_id = $3 AND (a.id = t.account_id OR a.id = t.account_recipient_id))))
+`
+
+type ExistsTransactionCreatedForUserParams struct {
+	FromAt  time.Time
+	UntilAt time.Time
+	UserID  string
+}
+
+// Whether any row was created in [from_at, until_at) that the user wrote or
+// that sits on either side of an account the user owns.
+func (q *Queries) ExistsTransactionCreatedForUser(ctx context.Context, arg ExistsTransactionCreatedForUserParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, existsTransactionCreatedForUser, arg.FromAt, arg.UntilAt, arg.UserID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const getTransactionByID = `-- name: GetTransactionByID :one
 
 SELECT id, user_id, account_id, account_recipient_id, category_id, payee_id, tag_id, description, created_at, updated_at, spent_at, type, amount, amount_recipient, recurring_id, sort_key, recipient_sort_key

@@ -644,3 +644,63 @@ func TestTransactionRepo_SaveGetRoundTrip_LongMultilineDescription(t *testing.T)
 		t.Errorf("description not kept: got %d chars, want %d", len(got.Description), len(desc))
 	}
 }
+
+func TestTransactionRepo_ExistsCreatedBetweenForUser(t *testing.T) {
+	repo, db := setup(t)
+	seedUser(t, db, userB)
+	seedAccount(t, db, acctB, userB)
+	f := fixture.New(t, db)
+	ctx := context.Background()
+	from := time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC)
+	until := from.Add(24 * time.Hour)
+	stamp := func(id string, at time.Time) {
+		t.Helper()
+		if _, err := db.Raw.ExecContext(ctx, db.Rebind("UPDATE transactions SET created_at = ? WHERE id = ?"), at, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(name string, want bool) {
+		t.Helper()
+		got, err := repo.LoggedBetween(ctx, vo.MustParseId(userA), from, until)
+		if err != nil || got != want {
+			t.Fatalf("%s: got %v, err %v, want %v", name, got, err, want)
+		}
+	}
+	remove := func(id string) {
+		t.Helper()
+		if _, err := db.Raw.ExecContext(ctx, db.Rebind("DELETE FROM transactions WHERE id = ?"), id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check("empty", false)
+
+	other := f.Transaction(fixture.Transaction{UserID: userB, AccountID: acctB})
+	stamp(other, from.Add(time.Hour))
+	check("a partner's row on the partner's own account", false)
+
+	atUntil := f.Transaction(fixture.Transaction{UserID: userA, AccountID: acct1})
+	stamp(atUntil, until)
+	check("a row exactly at until", false)
+	before := f.Transaction(fixture.Transaction{UserID: userA, AccountID: acct1})
+	stamp(before, from.Add(-time.Second))
+	check("a row a second before from", false)
+
+	atFrom := f.Transaction(fixture.Transaction{UserID: userA, AccountID: acct1})
+	stamp(atFrom, from)
+	check("a row exactly at from", true)
+	remove(atFrom)
+
+	authored := f.Transaction(fixture.Transaction{UserID: userA, AccountID: acctB})
+	stamp(authored, from.Add(time.Hour))
+	check("a row the user authored on another's account", true)
+	remove(authored)
+
+	partner := f.Transaction(fixture.Transaction{UserID: userB, AccountID: acct1})
+	stamp(partner, from.Add(2*time.Hour))
+	check("a partner's row on an owned account", true)
+	remove(partner)
+
+	transfer := f.Transaction(fixture.Transaction{UserID: userB, AccountID: acctB, Type: 2, AccountRecipientID: acct2, AmountRecipient: "1"})
+	stamp(transfer, from.Add(3*time.Hour))
+	check("a transfer into an owned account", true)
+}

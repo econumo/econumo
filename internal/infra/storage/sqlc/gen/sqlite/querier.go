@@ -191,6 +191,9 @@ type Querier interface {
 	DeleteUserPasswordRequestsByUser(ctx context.Context, userID string) error
 	// State only, whatever the kind: the caller has already judged the row.
 	DismissNotification(ctx context.Context, arg DismissNotificationParams) (int64, error)
+	// Whether any row was created in [from_at, until_at) that the user wrote or
+	// that sits on either side of an account the user owns.
+	ExistsTransactionCreatedForUser(ctx context.Context, arg ExistsTransactionCreatedForUserParams) (int64, error)
 	ExistsUserByEmail(ctx context.Context, arg ExistsUserByEmailParams) (int64, error)
 	// The process that held the claim may have sent the message.
 	ExpireNotificationClaims(ctx context.Context, claimUntil *time.Time) error
@@ -466,6 +469,9 @@ type Querier interface {
 	// collapses them against the clock before putting them on the wire).
 	GetUserView(ctx context.Context, id string) (GetUserViewRow, error)
 	GlobalCurrencyCodeExists(ctx context.Context, code string) (int64, error)
+	// The transaction feature's write rule: an owned live account, or an accepted
+	// admin or user grant on one.
+	HasWritableAccount(ctx context.Context, userID string) (int64, error)
 	// Bulk visibility over the GLOBAL currencies (customs keep their per-row
 	// preference). The two exclusion slots carry the base and profile ids.
 	HideGlobalCurrencies(ctx context.Context, arg HideGlobalCurrenciesParams) error
@@ -764,6 +770,11 @@ type Querier interface {
 	ListRatedPeriods(ctx context.Context, arg ListRatedPeriodsParams) ([]ListRatedPeriodsRow, error)
 	// Grants TO this user (accounts shared with them).
 	ListReceivedAccountAccess(ctx context.Context, userID string) ([]AccountsAccess, error)
+	// Active users who opted in to the daily reminder, with the raw option values
+	// (the model applies the defaults and the clamp) and the newest reminder day.
+	// The reminder row is joined by its id from one ordered LIMIT 1 lookup: a
+	// MAX would be typed as an untyped value.
+	ListReminderCandidates(ctx context.Context) ([]ListReminderCandidatesRow, error)
 	// ids is a JSON array of tag ids: one round trip whoever owns them.
 	ListTagsByIDs(ctx context.Context, ids string) ([]Tag, error)
 	// The owner's tags ordered by sort key; used by move-tag (load,

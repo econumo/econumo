@@ -132,6 +132,22 @@ func (pgsqlQuerier) UpdateUserEmailIfGeneration(ctx context.Context, db backend.
 	return pgsqlgen.New(db).UpdateUserEmailIfGeneration(ctx, pgsqlgen.UpdateUserEmailIfGenerationParams(p))
 }
 
+func (pgsqlQuerier) ListReminderCandidates(ctx context.Context, db backend.DBTX) ([]reminderRow, error) {
+	rows, err := pgsqlgen.New(db).ListReminderCandidates(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]reminderRow, len(rows))
+	for i, r := range rows {
+		out[i] = reminderRow(r)
+	}
+	return out, nil
+}
+
+func (pgsqlQuerier) HasWritableAccount(ctx context.Context, db backend.DBTX, userID string) (bool, error) {
+	return pgsqlgen.New(db).HasWritableAccount(ctx, userID)
+}
+
 func (pgsqlQuerier) ListMarketingUsers(ctx context.Context, db backend.DBTX, afterUserID string, limit int) ([]marketingRow, error) {
 	rows, err := pgsqlgen.New(db).ListMarketingUsers(ctx, pgsqlgen.ListMarketingUsersParams{AfterUserID: afterUserID, RowLimit: int32(limit)})
 	if err != nil {
