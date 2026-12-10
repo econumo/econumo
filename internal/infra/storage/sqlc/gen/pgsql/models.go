@@ -415,9 +415,9 @@ type Notification struct {
 	UserID      string
 	Kind        string
 	State       string
-	AccountID   string
-	PaymentKind string
-	PaymentID   string
+	AccountID   *string
+	PaymentKind *string
+	PaymentID   *string
 	DueAtKey    string
 	PaymentDate *time.Time
 	Amount      *string
@@ -426,6 +426,7 @@ type Notification struct {
 	ActivatedAt *time.Time
 	ResolvedAt  *time.Time
 	UpdatedAt   time.Time
+	ExpiresAt   *time.Time
 }
 
 type NotificationCursor struct {

@@ -117,15 +117,15 @@ func TestRepo_InsertGetSaveRoundTrip(t *testing.T) {
 	}
 }
 
-func TestRepo_ListForUserFiltersStates(t *testing.T) {
+func TestRepo_ListLowBalanceFiltersStates(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
 	for _, s := range []model.NotificationState{model.NotificationCandidate, model.NotificationActive, model.NotificationResolved} {
 		mustNoErr(t, e.repo.Insert(ctx, e.notification(s, model.PaymentKindTransaction, vo.NewId(), "")))
 	}
-	all, err := e.repo.ListForUser(ctx, e.userID)
+	all, err := e.repo.ListLowBalance(ctx, e.userID)
 	mustNoErr(t, err)
-	some, err := e.repo.ListForUser(ctx, e.userID, model.NotificationActive, model.NotificationCandidate)
+	some, err := e.repo.ListLowBalance(ctx, e.userID, model.NotificationActive, model.NotificationCandidate)
 	mustNoErr(t, err)
 	if len(all) != 3 || len(some) != 2 {
 		t.Fatalf("all=%d some=%d, want 3 and 2", len(all), len(some))
@@ -527,5 +527,194 @@ func TestRepo_DeleteForUserWipe(t *testing.T) {
 	}
 	if _, _, ok := e.deliveryState(t, partnerOwn); !ok {
 		t.Fatal("the partner's own delivery was deleted")
+	}
+}
+
+func (e env) reminder(date string, first time.Time) *model.Notification {
+	activated, expires := first, first.Add(12*time.Hour)
+	return &model.Notification{
+		ID: vo.NewId(), UserID: e.userID, Kind: model.NotificationKindDailyReminder, State: model.NotificationActive,
+		DueAtKey: date, FirstSeenAt: first, ActivatedAt: &activated, UpdatedAt: first, ExpiresAt: &expires,
+	}
+}
+
+func TestRepo_InsertReminderOncePerDate(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	first := e.reminder("2026-12-05", t0)
+	ok, err := e.repo.InsertReminder(ctx, first)
+	mustNoErr(t, err)
+	if !ok {
+		t.Fatal("first reminder not inserted")
+	}
+	ok, err = e.repo.InsertReminder(ctx, e.reminder("2026-12-05", t0.Add(time.Hour)))
+	mustNoErr(t, err)
+	if ok {
+		t.Fatal("second reminder for the same day inserted")
+	}
+	has, err := e.repo.HasReminder(ctx, e.userID, "2026-12-05")
+	mustNoErr(t, err)
+	other, err := e.repo.HasReminder(ctx, e.userID, "2026-12-06")
+	mustNoErr(t, err)
+	if !has || other {
+		t.Fatalf("HasReminder = %v for the day, %v for another", has, other)
+	}
+	mustNoErr(t, e.repo.Dismiss(ctx, first.ID, t0))
+	if has, _ = e.repo.HasReminder(ctx, e.userID, "2026-12-05"); !has {
+		t.Fatal("a dismissed reminder stopped counting for its day")
+	}
+	if ok, err = e.repo.InsertReminder(ctx, e.reminder("2026-12-05", t0.Add(2*time.Hour))); err != nil || ok {
+		t.Fatalf("reinsert after dismiss: %v %v", ok, err)
+	}
+	got, err := e.repo.Get(ctx, first.ID)
+	mustNoErr(t, err)
+	if got.State != model.NotificationDismissed {
+		t.Fatalf("state = %s, want dismissed", got.State)
+	}
+}
+
+func TestRepo_ListLowBalanceSkipsReminders(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	mustNoErr(t, e.repo.Insert(ctx, e.notification(model.NotificationActive, model.PaymentKindTransaction, vo.NewId(), "")))
+	_, err := e.repo.InsertReminder(ctx, e.reminder("2026-12-05", t0))
+	mustNoErr(t, err)
+
+	all, err := e.repo.ListLowBalance(ctx, e.userID)
+	mustNoErr(t, err)
+	active, err := e.repo.ListLowBalance(ctx, e.userID, model.NotificationActive)
+	mustNoErr(t, err)
+	if len(all) != 1 || len(active) != 1 || all[0].Kind != model.NotificationKindLowBalance {
+		t.Fatalf("low-balance lists: %d, %d", len(all), len(active))
+	}
+	users, err := e.repo.UsersWithOpenLowBalance(ctx)
+	mustNoErr(t, err)
+	if len(users) != 1 {
+		t.Fatalf("users with open low balance = %v", users)
+	}
+
+	// A user holding only an open reminder is not a low-balance user.
+	other := vo.MustParseId(e.f.User(fixture.User{ID: "66666666-6666-6666-6666-666666666666"}))
+	r := e.reminder("2026-12-05", t0)
+	r.UserID = other
+	_, err = e.repo.InsertReminder(ctx, r)
+	mustNoErr(t, err)
+	if users, err = e.repo.UsersWithOpenLowBalance(ctx); err != nil || len(users) != 1 {
+		t.Fatalf("users with open low balance = %v, %v", users, err)
+	}
+	withReminders, err := e.repo.UsersWithOpenReminders(ctx)
+	mustNoErr(t, err)
+	if len(withReminders) != 2 {
+		t.Fatalf("users with open reminders = %v", withReminders)
+	}
+}
+
+func TestRepo_ResolveReminderTx(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	n := e.reminder("2026-12-05", t0)
+	_, err := e.repo.InsertReminder(ctx, n)
+	mustNoErr(t, err)
+	d1, d2 := e.delivery(n.ID, model.DeliveryPending), e.delivery(n.ID, model.DeliveryPending)
+	d2.Provider = model.ProviderWebPush
+	mustNoErr(t, e.repo.InsertDelivery(ctx, d1))
+	mustNoErr(t, e.repo.InsertDelivery(ctx, d2))
+
+	open, err := e.repo.OpenReminders(ctx, e.userID)
+	mustNoErr(t, err)
+	if len(open) != 1 {
+		t.Fatalf("open reminders = %d", len(open))
+	}
+
+	now := t0.Add(time.Hour)
+	resolved, err := e.repo.ResolveReminderTx(ctx, n.ID, now)
+	mustNoErr(t, err)
+	if !resolved {
+		t.Fatal("first resolve answered false")
+	}
+	ds, err := e.repo.Deliveries(ctx, n.ID)
+	mustNoErr(t, err)
+	if len(ds) != 2 || ds[0].Status != model.DeliverySkipped || ds[1].Status != model.DeliverySkipped {
+		t.Fatalf("deliveries = %+v", ds)
+	}
+	got, err := e.repo.Get(ctx, n.ID)
+	mustNoErr(t, err)
+	if got.State != model.NotificationResolved || got.ResolvedAt == nil || !got.ResolvedAt.Equal(now) {
+		t.Fatalf("row = %+v", got)
+	}
+	if resolved, err = e.repo.ResolveReminderTx(ctx, n.ID, now); err != nil || resolved {
+		t.Fatalf("second resolve = %v, %v; want false", resolved, err)
+	}
+	if open, _ = e.repo.OpenReminders(ctx, e.userID); len(open) != 0 {
+		t.Fatalf("open reminders after resolve = %d", len(open))
+	}
+	if users, _ := e.repo.UsersWithOpenReminders(ctx); len(users) != 0 {
+		t.Fatalf("users with open reminders = %v", users)
+	}
+}
+
+func TestRepo_PurgeDropsRemindersAfterSevenDays(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	old := e.reminder("2026-11-27", t0.AddDate(0, 0, -8))
+	fresh := e.reminder("2026-12-02", t0.AddDate(0, 0, -6))
+	for _, n := range []*model.Notification{old, fresh} {
+		_, err := e.repo.InsertReminder(ctx, n)
+		mustNoErr(t, err)
+		mustNoErr(t, e.repo.InsertDelivery(ctx, e.delivery(n.ID, model.DeliverySent)))
+	}
+	lowBalance := e.notification(model.NotificationActive, model.PaymentKindTransaction, e.transaction(t), "")
+	lowBalance.FirstSeenAt = t0.AddDate(0, 0, -30)
+	mustNoErr(t, e.repo.Insert(ctx, lowBalance))
+
+	mustNoErr(t, e.repo.Purge(ctx, t0))
+
+	var nf *errs.NotFoundError
+	if _, err := e.repo.Get(ctx, old.ID); !errors.As(err, &nf) {
+		t.Fatalf("old reminder kept: %v", err)
+	}
+	if _, _, ok := e.deliveryState(t, old.ID); ok {
+		t.Fatal("old reminder kept its delivery")
+	}
+	if _, err := e.repo.Get(ctx, fresh.ID); err != nil {
+		t.Fatalf("fresh reminder purged: %v", err)
+	}
+	if _, _, ok := e.deliveryState(t, fresh.ID); !ok {
+		t.Fatal("fresh reminder lost its delivery")
+	}
+	if _, err := e.repo.Get(ctx, lowBalance.ID); err != nil {
+		t.Fatalf("low-balance row purged by the reminder rule: %v", err)
+	}
+}
+
+func TestRepo_ReminderNullsRoundTrip(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	n := e.reminder("2026-12-05", t0)
+	_, err := e.repo.InsertReminder(ctx, n)
+	mustNoErr(t, err)
+
+	got, err := e.repo.Get(ctx, n.ID)
+	mustNoErr(t, err)
+	if !got.AccountID.IsZero() || !got.PaymentID.IsZero() || got.PaymentKind != "" || got.Kind != model.NotificationKindDailyReminder ||
+		got.ExpiresAt == nil || !got.ExpiresAt.Equal(*n.ExpiresAt) {
+		t.Fatalf("reminder = %+v", got)
+	}
+
+	extended := t0.Add(20 * time.Hour)
+	got.ExpiresAt = &extended
+	mustNoErr(t, e.repo.Save(ctx, got))
+	again, err := e.repo.Get(ctx, n.ID)
+	mustNoErr(t, err)
+	if !again.AccountID.IsZero() || !again.PaymentID.IsZero() || again.PaymentKind != "" || !again.ExpiresAt.Equal(extended) {
+		t.Fatalf("after Save = %+v", again)
+	}
+
+	lb := e.notification(model.NotificationActive, model.PaymentKindTransaction, vo.NewId(), "")
+	mustNoErr(t, e.repo.Insert(ctx, lb))
+	back, err := e.repo.Get(ctx, lb.ID)
+	mustNoErr(t, err)
+	if back.ExpiresAt != nil || back.AccountID.IsZero() || back.PaymentKind != model.PaymentKindTransaction {
+		t.Fatalf("low-balance row = %+v", back)
 	}
 }

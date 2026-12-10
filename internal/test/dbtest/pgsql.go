@@ -38,6 +38,18 @@ const PgsqlURLEnv = "DATABASE_TEST_PGSQL_URL"
 // dropped on cleanup. SKIPS the test when DATABASE_TEST_PGSQL_URL is unset.
 func NewPostgres(t testing.TB) *DB {
 	t.Helper()
+	return newPostgres(t, "")
+}
+
+// NewPostgresAt is NewPostgres with only the migrations up to and including
+// version applied; MigrateAll applies the rest.
+func NewPostgresAt(t testing.TB, version string) *DB {
+	t.Helper()
+	return newPostgres(t, version)
+}
+
+func newPostgres(t testing.TB, upTo string) *DB {
+	t.Helper()
 	url := os.Getenv(PgsqlURLEnv)
 	if url == "" {
 		t.Skipf("dbtest: %s not set — skipping PostgreSQL engine test", PgsqlURLEnv)
@@ -70,7 +82,7 @@ func NewPostgres(t testing.TB) *DB {
 		_ = raw.Close()
 	})
 
-	if err := migrate.Run(ctx, raw, toMigrationsPg(migrations.Pgsql()), migrate.WithCommandRunner(migrate.NoCommands)); err != nil {
+	if err := migrate.Run(ctx, raw, toMigrationsPg(upToVersion(migrations.Pgsql(), upTo)), migrate.WithCommandRunner(migrate.NoCommands)); err != nil {
 		t.Fatalf("dbtest: migrate postgres: %v", err)
 	}
 	return &DB{Raw: raw, TX: backend.NewTxManager(raw), Engine: "postgresql"}

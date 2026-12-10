@@ -8,7 +8,10 @@ import (
 
 type NotificationKind string
 
-const NotificationKindLowBalance NotificationKind = "low_balance"
+const (
+	NotificationKindLowBalance    NotificationKind = "low_balance"
+	NotificationKindDailyReminder NotificationKind = "daily_reminder"
+)
 
 type NotificationState string
 
@@ -66,7 +69,9 @@ func DefaultNotifySettings() NotifySettings {
 // Notification is one warning identity. DueAtKey is the recurring template's
 // due date (Y-m-d) and "" for a transaction, so the identity is never NULL.
 // Amount, Needed and PaymentDate are cleared by retention while the identity
-// row stays.
+// row stays. A daily reminder has no account or payment (zero AccountID and
+// PaymentID, empty PaymentKind), keys its day in DueAtKey and carries its own
+// deadline in ExpiresAt.
 type Notification struct {
 	ID, UserID, AccountID vo.Id
 	Kind                  NotificationKind
@@ -80,6 +85,7 @@ type Notification struct {
 	ActivatedAt           *time.Time
 	ResolvedAt            *time.Time
 	UpdatedAt             time.Time
+	ExpiresAt             *time.Time
 }
 
 // Delivery is one warning's message to one destination. Its history outlives

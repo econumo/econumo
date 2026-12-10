@@ -76,7 +76,7 @@ func (s *Service) UsersToReconcile(ctx context.Context) ([]vo.Id, error) {
 	if err != nil {
 		return nil, err
 	}
-	open, err := s.repo.UsersWithOpenRows(ctx)
+	open, err := s.repo.UsersWithOpenLowBalance(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -110,7 +110,7 @@ func (s *Service) ReconcileUser(ctx context.Context, userID vo.Id, now time.Time
 		if rerr != nil {
 			return rerr
 		}
-		snapshotRows, rerr = s.repo.ListForUser(ctx, userID)
+		snapshotRows, rerr = s.repo.ListLowBalance(ctx, userID)
 		return rerr
 	})
 	if errors.Is(err, errRecipientGone) {
@@ -309,7 +309,7 @@ func setFacts(n *model.Notification, found uncoveredOn, now time.Time) bool {
 // locked state needs an account outside the locked set is left for the next
 // pass. Nothing is locked when the plan is empty.
 func (s *Service) apply(ctx context.Context, userID vo.Id, now time.Time, view recipientView, found map[identity]uncoveredOn, order []identity, rowsAtRead map[string]identity) error {
-	rows, err := s.repo.ListForUser(ctx, userID)
+	rows, err := s.repo.ListLowBalance(ctx, userID)
 	if err != nil {
 		return err
 	}

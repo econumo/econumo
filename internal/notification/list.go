@@ -41,7 +41,7 @@ func (s *Service) List(ctx context.Context, userID vo.Id) (*model.GetNotificatio
 
 func (s *Service) listItems(ctx context.Context, userID vo.Id) ([]model.NotificationListItem, error) {
 	items := []model.NotificationListItem{}
-	rows, err := s.repo.ListForUser(ctx, userID, model.NotificationActive)
+	rows, err := s.repo.ListLowBalance(ctx, userID, model.NotificationActive)
 	if err != nil || len(rows) == 0 {
 		return items, err
 	}

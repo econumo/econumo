@@ -24,7 +24,7 @@ func TestMigration20261129000000BackfillsAssignedBy(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	runAll(t, db)
+	runThrough(t, db, "20261129000000")
 	want := map[string]sql.NullString{
 		"ruled":     {String: "rule", Valid: true},
 		"skipped":   {},

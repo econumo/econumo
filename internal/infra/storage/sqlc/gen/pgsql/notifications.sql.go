@@ -80,6 +80,22 @@ func (q *Queries) ClearExpiredNotificationFacts(ctx context.Context, arg ClearEx
 	return err
 }
 
+const countDailyRemindersForDate = `-- name: CountDailyRemindersForDate :one
+SELECT COUNT(*) FROM notifications WHERE user_id = $1 AND kind = 'daily_reminder' AND due_at_key = $2
+`
+
+type CountDailyRemindersForDateParams struct {
+	UserID   string
+	DueAtKey string
+}
+
+func (q *Queries) CountDailyRemindersForDate(ctx context.Context, arg CountDailyRemindersForDateParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countDailyRemindersForDate, arg.UserID, arg.DueAtKey)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const deleteExpiredNotificationDeliveries = `-- name: DeleteExpiredNotificationDeliveries :exec
 DELETE FROM notification_deliveries
 WHERE notification_id IN (SELECT id FROM notifications WHERE payment_date IS NOT NULL AND payment_date < $1)
@@ -88,6 +104,26 @@ WHERE notification_id IN (SELECT id FROM notifications WHERE payment_date IS NOT
 // Run before ClearExpiredNotificationFacts: it selects by payment_date.
 func (q *Queries) DeleteExpiredNotificationDeliveries(ctx context.Context, paymentDate *time.Time) error {
 	_, err := q.db.ExecContext(ctx, deleteExpiredNotificationDeliveries, paymentDate)
+	return err
+}
+
+const deleteExpiredReminderDeliveries = `-- name: DeleteExpiredReminderDeliveries :exec
+DELETE FROM notification_deliveries
+WHERE notification_id IN (SELECT id FROM notifications WHERE kind = 'daily_reminder' AND first_seen_at < $1)
+`
+
+// Deliveries go before their notifications, the dispatcher's lock order.
+func (q *Queries) DeleteExpiredReminderDeliveries(ctx context.Context, firstSeenAt time.Time) error {
+	_, err := q.db.ExecContext(ctx, deleteExpiredReminderDeliveries, firstSeenAt)
+	return err
+}
+
+const deleteExpiredReminders = `-- name: DeleteExpiredReminders :exec
+DELETE FROM notifications WHERE kind = 'daily_reminder' AND first_seen_at < $1
+`
+
+func (q *Queries) DeleteExpiredReminders(ctx context.Context, firstSeenAt time.Time) error {
+	_, err := q.db.ExecContext(ctx, deleteExpiredReminders, firstSeenAt)
 	return err
 }
 
@@ -126,8 +162,8 @@ WHERE notifications.payment_kind = 'transaction' AND notifications.payment_id = 
 `
 
 type DeleteNotificationRekeyConflictParams struct {
-	PaymentID   string
-	PaymentID_2 string
+	PaymentID   *string
+	PaymentID_2 *string
 	DueAtKey    string
 }
 
@@ -147,8 +183,8 @@ WHERE notification_id IN (
 `
 
 type DeleteNotificationRekeyConflictDeliveriesParams struct {
-	PaymentID   string
-	PaymentID_2 string
+	PaymentID   *string
+	PaymentID_2 *string
 	DueAtKey    string
 }
 
@@ -199,6 +235,21 @@ DELETE FROM notifications WHERE state = 'candidate' AND first_seen_at < $1
 
 func (q *Queries) DeleteStaleNotificationCandidates(ctx context.Context, firstSeenAt time.Time) error {
 	_, err := q.db.ExecContext(ctx, deleteStaleNotificationCandidates, firstSeenAt)
+	return err
+}
+
+const dismissNotification = `-- name: DismissNotification :exec
+UPDATE notifications SET state = 'dismissed', updated_at = $1 WHERE id = $2
+`
+
+type DismissNotificationParams struct {
+	UpdatedAt time.Time
+	ID        string
+}
+
+// State only, whatever the kind: the caller has already judged the row.
+func (q *Queries) DismissNotification(ctx context.Context, arg DismissNotificationParams) error {
+	_, err := q.db.ExecContext(ctx, dismissNotification, arg.UpdatedAt, arg.ID)
 	return err
 }
 
@@ -272,7 +323,7 @@ func (q *Queries) FinishNotificationDelivery(ctx context.Context, arg FinishNoti
 }
 
 const getNotification = `-- name: GetNotification :one
-SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at
+SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at, expires_at
 FROM notifications
 WHERE id = $1
 `
@@ -296,6 +347,7 @@ func (q *Queries) GetNotification(ctx context.Context, id string) (Notification,
 		&i.ActivatedAt,
 		&i.ResolvedAt,
 		&i.UpdatedAt,
+		&i.ExpiresAt,
 	)
 	return i, err
 }
@@ -352,9 +404,42 @@ func (q *Queries) HoldNotificationDelivery(ctx context.Context, arg HoldNotifica
 	return err
 }
 
+const insertDailyReminder = `-- name: InsertDailyReminder :execrows
+INSERT INTO notifications (id, user_id, kind, state, due_at_key, first_seen_at, activated_at, updated_at, expires_at)
+VALUES ($1, $2, 'daily_reminder', 'active', $3, $4, $5, $6, $7)
+ON CONFLICT (user_id, due_at_key) WHERE kind = 'daily_reminder' DO NOTHING
+`
+
+type InsertDailyReminderParams struct {
+	ID          string
+	UserID      string
+	DueAtKey    string
+	FirstSeenAt time.Time
+	ActivatedAt *time.Time
+	UpdatedAt   time.Time
+	ExpiresAt   *time.Time
+}
+
+// One reminder per user and local day: a repeat answers zero rows.
+func (q *Queries) InsertDailyReminder(ctx context.Context, arg InsertDailyReminderParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, insertDailyReminder,
+		arg.ID,
+		arg.UserID,
+		arg.DueAtKey,
+		arg.FirstSeenAt,
+		arg.ActivatedAt,
+		arg.UpdatedAt,
+		arg.ExpiresAt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const insertNotification = `-- name: InsertNotification :exec
-INSERT INTO notifications (id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+INSERT INTO notifications (id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at, expires_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
 `
 
 type InsertNotificationParams struct {
@@ -362,9 +447,9 @@ type InsertNotificationParams struct {
 	UserID      string
 	Kind        string
 	State       string
-	AccountID   string
-	PaymentKind string
-	PaymentID   string
+	AccountID   *string
+	PaymentKind *string
+	PaymentID   *string
 	DueAtKey    string
 	PaymentDate *time.Time
 	Amount      *string
@@ -373,6 +458,7 @@ type InsertNotificationParams struct {
 	ActivatedAt *time.Time
 	ResolvedAt  *time.Time
 	UpdatedAt   time.Time
+	ExpiresAt   *time.Time
 }
 
 func (q *Queries) InsertNotification(ctx context.Context, arg InsertNotificationParams) error {
@@ -392,6 +478,7 @@ func (q *Queries) InsertNotification(ctx context.Context, arg InsertNotification
 		arg.ActivatedAt,
 		arg.ResolvedAt,
 		arg.UpdatedAt,
+		arg.ExpiresAt,
 	)
 	return err
 }
@@ -520,9 +607,9 @@ func (q *Queries) ListNotificationDeliveries(ctx context.Context, notificationID
 }
 
 const listNotificationsByUser = `-- name: ListNotificationsByUser :many
-SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at
+SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at, expires_at
 FROM notifications
-WHERE user_id = $1
+WHERE user_id = $1 AND kind = 'low_balance'
 ORDER BY first_seen_at, id
 `
 
@@ -551,6 +638,7 @@ func (q *Queries) ListNotificationsByUser(ctx context.Context, userID string) ([
 			&i.ActivatedAt,
 			&i.ResolvedAt,
 			&i.UpdatedAt,
+			&i.ExpiresAt,
 		); err != nil {
 			return nil, err
 		}
@@ -566,9 +654,9 @@ func (q *Queries) ListNotificationsByUser(ctx context.Context, userID string) ([
 }
 
 const listNotificationsByUserStates = `-- name: ListNotificationsByUserStates :many
-SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at
+SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at, expires_at
 FROM notifications
-WHERE user_id = $1 AND state IN (SELECT jsonb_array_elements_text(CAST($2::text AS jsonb)))
+WHERE user_id = $1 AND kind = 'low_balance' AND state IN (SELECT jsonb_array_elements_text(CAST($2::text AS jsonb)))
 ORDER BY first_seen_at, id
 `
 
@@ -603,6 +691,7 @@ func (q *Queries) ListNotificationsByUserStates(ctx context.Context, arg ListNot
 			&i.ActivatedAt,
 			&i.ResolvedAt,
 			&i.UpdatedAt,
+			&i.ExpiresAt,
 		); err != nil {
 			return nil, err
 		}
@@ -617,8 +706,82 @@ func (q *Queries) ListNotificationsByUserStates(ctx context.Context, arg ListNot
 	return items, nil
 }
 
+const listOpenDailyReminders = `-- name: ListOpenDailyReminders :many
+SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at, expires_at
+FROM notifications
+WHERE user_id = $1 AND kind = 'daily_reminder' AND state = 'active'
+ORDER BY first_seen_at, id
+`
+
+func (q *Queries) ListOpenDailyReminders(ctx context.Context, userID string) ([]Notification, error) {
+	rows, err := q.db.QueryContext(ctx, listOpenDailyReminders, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Notification{}
+	for rows.Next() {
+		var i Notification
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.Kind,
+			&i.State,
+			&i.AccountID,
+			&i.PaymentKind,
+			&i.PaymentID,
+			&i.DueAtKey,
+			&i.PaymentDate,
+			&i.Amount,
+			&i.Needed,
+			&i.FirstSeenAt,
+			&i.ActivatedAt,
+			&i.ResolvedAt,
+			&i.UpdatedAt,
+			&i.ExpiresAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUserIDsWithOpenDailyReminders = `-- name: ListUserIDsWithOpenDailyReminders :many
+SELECT DISTINCT user_id FROM notifications WHERE kind = 'daily_reminder' AND state = 'active' ORDER BY user_id
+`
+
+func (q *Queries) ListUserIDsWithOpenDailyReminders(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listUserIDsWithOpenDailyReminders)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var user_id string
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUserIDsWithOpenNotifications = `-- name: ListUserIDsWithOpenNotifications :many
-SELECT DISTINCT user_id FROM notifications WHERE state IN ('candidate', 'active') ORDER BY user_id
+SELECT DISTINCT user_id FROM notifications WHERE kind = 'low_balance' AND state IN ('candidate', 'active') ORDER BY user_id
 `
 
 func (q *Queries) ListUserIDsWithOpenNotifications(ctx context.Context) ([]string, error) {
@@ -660,9 +823,9 @@ WHERE payment_kind = 'recurring' AND payment_id = $3 AND due_at_key = $4
 `
 
 type RekeyNotificationParams struct {
-	PaymentID   string
+	PaymentID   *string
 	UpdatedAt   time.Time
-	PaymentID_2 string
+	PaymentID_2 *string
 	DueAtKey    string
 }
 
@@ -721,6 +884,25 @@ func (q *Queries) RenewNotificationLease(ctx context.Context, arg RenewNotificat
 		arg.Generation,
 		arg.ExpiresAt_2,
 	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const resolveDailyReminder = `-- name: ResolveDailyReminder :execrows
+UPDATE notifications SET state = 'resolved', resolved_at = $1, updated_at = $2
+WHERE id = $3 AND kind = 'daily_reminder' AND state = 'active'
+`
+
+type ResolveDailyReminderParams struct {
+	ResolvedAt *time.Time
+	UpdatedAt  time.Time
+	ID         string
+}
+
+func (q *Queries) ResolveDailyReminder(ctx context.Context, arg ResolveDailyReminderParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, resolveDailyReminder, arg.ResolvedAt, arg.UpdatedAt, arg.ID)
 	if err != nil {
 		return 0, err
 	}
@@ -792,6 +974,15 @@ func (q *Queries) SkipPendingDeliveriesForDestination(ctx context.Context, desti
 	return err
 }
 
+const skipPendingDeliveriesForNotification = `-- name: SkipPendingDeliveriesForNotification :exec
+UPDATE notification_deliveries SET status = 'skipped' WHERE notification_id = $1 AND status = 'pending'
+`
+
+func (q *Queries) SkipPendingDeliveriesForNotification(ctx context.Context, notificationID string) error {
+	_, err := q.db.ExecContext(ctx, skipPendingDeliveriesForNotification, notificationID)
+	return err
+}
+
 const skipPendingDeliveriesForUserDestinations = `-- name: SkipPendingDeliveriesForUserDestinations :exec
 UPDATE notification_deliveries SET status = 'skipped'
 WHERE status = 'pending' AND destination_id IN (SELECT d.id FROM notification_destinations d WHERE d.user_id = $1)
@@ -804,16 +995,16 @@ func (q *Queries) SkipPendingDeliveriesForUserDestinations(ctx context.Context, 
 
 const updateNotification = `-- name: UpdateNotification :execrows
 UPDATE notifications
-SET kind = $1, state = $2, account_id = $3, payment_kind = $4, payment_id = $5, due_at_key = $6, payment_date = $7, amount = $8, needed = $9, first_seen_at = $10, activated_at = $11, resolved_at = $12, updated_at = $13
-WHERE id = $14
+SET kind = $1, state = $2, account_id = $3, payment_kind = $4, payment_id = $5, due_at_key = $6, payment_date = $7, amount = $8, needed = $9, first_seen_at = $10, activated_at = $11, resolved_at = $12, updated_at = $13, expires_at = $14
+WHERE id = $15
 `
 
 type UpdateNotificationParams struct {
 	Kind        string
 	State       string
-	AccountID   string
-	PaymentKind string
-	PaymentID   string
+	AccountID   *string
+	PaymentKind *string
+	PaymentID   *string
 	DueAtKey    string
 	PaymentDate *time.Time
 	Amount      *string
@@ -822,6 +1013,7 @@ type UpdateNotificationParams struct {
 	ActivatedAt *time.Time
 	ResolvedAt  *time.Time
 	UpdatedAt   time.Time
+	ExpiresAt   *time.Time
 	ID          string
 }
 
@@ -840,6 +1032,7 @@ func (q *Queries) UpdateNotification(ctx context.Context, arg UpdateNotification
 		arg.ActivatedAt,
 		arg.ResolvedAt,
 		arg.UpdatedAt,
+		arg.ExpiresAt,
 		arg.ID,
 	)
 	if err != nil {
