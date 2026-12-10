@@ -298,6 +298,7 @@
     "pending": {
       "show_fewer": "Pokaż mniej",
       "heading": "Oczekujące w banku · {count}",
+      "heading_sum": "Oczekujące w banku · {amount}",
       "no_date": "Brak daty",
       "checked_today": "Ostatnio sprawdzono dziś o {time}",
       "checked": "Ostatnio sprawdzono {date}",

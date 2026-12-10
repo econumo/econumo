@@ -298,6 +298,7 @@
     "pending": {
       "show_fewer": "Weniger anzeigen",
       "heading": "Bei der Bank ausstehend · {count}",
+      "heading_sum": "Bei der Bank ausstehend · {amount}",
       "no_date": "Kein Datum",
       "checked_today": "Zuletzt heute um {time} geprüft",
       "checked": "Zuletzt geprüft am {date}",

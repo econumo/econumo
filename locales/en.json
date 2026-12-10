@@ -298,6 +298,7 @@
     "pending": {
       "show_fewer": "Show fewer",
       "heading": "Pending at bank · {count}",
+      "heading_sum": "Pending at bank · {amount}",
       "no_date": "No date",
       "checked_today": "Last checked today at {time}",
       "checked": "Last checked {date}",

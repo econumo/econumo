@@ -8,7 +8,7 @@ import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
 import { formatDate, formatShortInstantDay, isToday, parseUtcDateTime } from '@/lib/datetime'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { codeCurrency } from '@/lib/money'
-import { firstPendingShow, oldestCheckedAt, PENDING_CARD_ROWS, pendingExpanded, rememberPendingExpanded, showsSourceNames } from './pendingBank'
+import { firstPendingShow, oldestCheckedAt, PENDING_CARD_ROWS, pendingExpanded, pendingHint, rememberPendingExpanded, showsSourceNames } from './pendingBank'
 
 export function PendingBankCard({ account, rows }: { account: AccountDto; rows: ImportPendingTransactionDto[] }) {
   const { t, i18n } = useTranslation()
@@ -23,7 +23,14 @@ export function PendingBankCard({ account, rows }: { account: AccountDto; rows: 
   if (rows.length === 0) return null
 
   const lang = i18n.language
-  const heading = t('accounts.pending.heading', { count: rows.length })
+  // the same sum as the hint under the balance; holds in another currency cannot be summed
+  const total = pendingHint(rows, account.currency.code)
+  const heading =
+    total?.kind === 'sum'
+      ? t('accounts.pending.heading_sum', {
+          amount: money.signed(total.amount, (a) => money.exact(a, account.currency, { extraDigits: true })),
+        })
+      : t('accounts.pending.heading', { count: rows.length })
   const withSource = showsSourceNames(rows)
   const visible = showAll ? rows : rows.slice(0, PENDING_CARD_ROWS)
   const checkedAt = oldestCheckedAt(rows)

@@ -898,7 +898,7 @@ describe('pending at bank', () => {
     renderPage()
     const card = await screen.findByTestId('pending-bank-card')
     expect(card).toHaveAttribute('role', 'region')
-    expect(card).toHaveAccessibleName('Pending at bank · 2')
+    expect(card).toHaveAccessibleName('Pending at bank · −$66.68')
     expect(within(card).getByText('Corner Coffee')).toBeInTheDocument()
     expect(within(card).getByText('Green Grocer')).toBeInTheDocument()
     expect(within(card).queryByText('Elsewhere Inc')).not.toBeInTheDocument()
@@ -1069,6 +1069,7 @@ describe('pending at bank', () => {
     const [r] = await screen.findAllByTestId('pending-bank-row')
     expect(r.textContent).toMatch(/−(EUR\s?0\.40|0\.40\s?EUR)$/)
     expect(screen.getByTestId('account-pending-hint')).toHaveTextContent('1 pending · not in balance')
+    expect(screen.getByTestId('pending-bank-card')).toHaveAccessibleName('Pending at bank · 1')
   })
 
   it('a foreign hold of whole cents keeps its trailing zero', async () => {

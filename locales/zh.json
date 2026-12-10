@@ -298,6 +298,7 @@
     "pending": {
       "show_fewer": "收起",
       "heading": "银行待处理 · {count}",
+      "heading_sum": "银行待处理 · {amount}",
       "no_date": "无日期",
       "checked_today": "上次查询：今天 {time}",
       "checked": "上次查询：{date}",

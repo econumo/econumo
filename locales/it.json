@@ -298,6 +298,7 @@
     "pending": {
       "show_fewer": "Mostra meno",
       "heading": "In sospeso in banca · {count}",
+      "heading_sum": "In sospeso in banca · {amount}",
       "no_date": "Nessuna data",
       "checked_today": "Ultimo controllo oggi alle {time}",
       "checked": "Ultimo controllo il {date}",

@@ -298,6 +298,7 @@
     "pending": {
       "show_fewer": "Показать меньше",
       "heading": "В ожидании в банке · {count}",
+      "heading_sum": "В ожидании в банке · {amount}",
       "no_date": "Без даты",
       "checked_today": "Последняя проверка сегодня в {time}",
       "checked": "Последняя проверка {date}",
