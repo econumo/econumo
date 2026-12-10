@@ -729,13 +729,13 @@ navigation (single-pane vs sidebar).
       balance.
 - [ ] 📱 Account header: the name is a small uppercase line with a shared account's
       avatars beside it; the balance under it is the large number ("−$300.00"), in the
-      regular text colour. Under the balance one muted line joins the type and the credit
-      text with a dot, with no currency symbol and one number at most: a card with a limit
-      reads "Credit card · 700.00 left" (the limit is not shown); over the limit
-      "Credit card · 50.00 over limit" (checking past its overdraft: "Checking · 100.00
-      over limit"); a checking account in the black reads "Checking · Overdraft 500.00".
-      A card without a limit shows only the type; a Not set account shows no line. On a
-      narrow phone the line wraps between words. No bar is drawn in the header. A very
+      regular text colour. Only an account with a limit or overdraft gets a muted line under
+      the balance, joining the type and the limit with a dot, with no currency symbol:
+      "Credit card · limit 1,000.00", "Checking · overdraft 500.00" (also while the
+      checking account is in the black). Past the limit the line reads "Credit card · 50.00
+      over limit" (checking: "Checking · 100.00 over limit"). Savings, Not set and a card
+      without a limit show no line, not even the type. On a narrow phone the line wraps
+      between words. No bar is drawn in the header. A very
       long balance (−1,234,567,890.12345678) keeps every digit and steps down in size to
       fit; only on the narrowest phone is it cut with "…" (the full amount on hover), and
       it never runs under the settings button.

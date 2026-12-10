@@ -188,8 +188,8 @@ export function AccountPage() {
   const credit = accountCredit(account)
   const creditText = credit ? headerCreditText(money, credit, account, t) : null
   const kindText = kindLabel(account, t)
-  // one muted line under the balance, so the balance is the number the eye finds first
-  const detail = [kindText, creditText].filter(Boolean).join(' · ')
+  // one muted line under the balance, only next to a limit: the type alone repeats what the balance shows
+  const detail = creditText ? [kindText, creditText].filter(Boolean).join(' · ') : ''
 
   const sharedAvatars =
     account.sharedAccess.length > 0 ? (

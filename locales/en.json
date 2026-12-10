@@ -292,7 +292,6 @@
     "credit": {
       "left": "{amount} left",
       "over_limit": "{amount} over limit",
-      "overdraft": "Overdraft {amount}",
       "limit_short": "limit {amount}",
       "overdraft_short": "overdraft {amount}"
     }

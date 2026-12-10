@@ -115,20 +115,22 @@ describe('leftText', () => {
 })
 
 describe('headerCreditText', () => {
-  it('words the header line without the symbol, one number in every state', () => {
+  it('names the limit as Settings does, or how far over it the account is, without the symbol', () => {
     const o = { balance: '-300' }
-    expect(plain(headerCreditText(money, credit(o), account(o), t))).toBe('700.00 left')
+    expect(plain(headerCreditText(money, credit(o), account(o), t))).toBe('limit 1,000.00')
     const over = { balance: '-1050' }
     expect(plain(headerCreditText(money, credit(over), account(over), t))).toBe('50.00 over limit')
     const chk = { kind: 'checking', negativeLimit: '500', balance: '-600' }
     expect(plain(headerCreditText(money, credit(chk), account(chk), t))).toBe('100.00 over limit')
+    const inUse = { kind: 'checking', negativeLimit: '500', balance: '-200' }
+    expect(plain(headerCreditText(money, credit(inUse), account(inUse), t))).toBe('overdraft 500.00')
     const idle = { kind: 'checking', negativeLimit: '500', balance: '2340.5' }
-    expect(plain(headerCreditText(money, credit(idle), account(idle), t))).toBe('Overdraft 500.00')
+    expect(plain(headerCreditText(money, credit(idle), account(idle), t))).toBe('overdraft 500.00')
   })
 
-  it('keeps every digit, like the header balance', () => {
-    const o = { negativeLimit: '2000000.5', balance: '-765432.123' }
-    expect(plain(headerCreditText(money, credit(o), account(o), t))).toBe('1,234,568.377 left')
+  it('keeps every digit of an amount over the limit, like the header balance', () => {
+    const o = { negativeLimit: '1000', balance: '-1000.123' }
+    expect(plain(headerCreditText(money, credit(o), account(o), t))).toBe('0.123 over limit')
   })
 })
 

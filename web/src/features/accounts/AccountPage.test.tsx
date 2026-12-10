@@ -817,11 +817,11 @@ describe('header type and credit line', () => {
 
   const detail = () => screen.getByTestId('account-detail')
 
-  it('desktop: the type and what is left share one line under the balance, without the limit or the symbol', async () => {
+  it('desktop: the type and the limit share one line under the balance, without the symbol', async () => {
     mockViewport(false)
     useAccount(card)
     renderPage()
-    await waitFor(() => expect(detail()).toHaveTextContent('Credit card · 700.00 left'))
+    await waitFor(() => expect(detail()).toHaveTextContent('Credit card · limit 1,000.00'))
     expect(detail().textContent).not.toContain('$')
     expect(screen.getByTestId('account-balance')).toHaveTextContent('\u2212$300.00')
   })
@@ -830,7 +830,7 @@ describe('header type and credit line', () => {
     mockViewport(true)
     useAccount({ ...card, sharedAccess: [{ user: { id: 'u2', avatar: 'pets:sky', name: 'Partner' }, role: 'user' }] })
     renderPage()
-    await waitFor(() => expect(detail()).toHaveTextContent('Credit card · 700.00 left'))
+    await waitFor(() => expect(detail()).toHaveTextContent('Credit card · limit 1,000.00'))
     const row = screen.getByRole('heading', { name: 'Cash' }).parentElement as HTMLElement
     expect(within(row).getAllByTestId('user-avatar')).toHaveLength(2)
     expect(row).not.toContainElement(screen.getByTestId('account-balance'))
@@ -850,17 +850,26 @@ describe('header type and credit line', () => {
     await waitFor(() => expect(detail()).toHaveTextContent('Checking · 100.00 over limit'))
   })
 
-  it('checking in the black reads Overdraft', async () => {
+  it('checking in the black names its overdraft', async () => {
     mockViewport(false)
     useAccount({ kind: 'checking', negativeLimit: '500', balance: '2340.5' })
     renderPage()
-    await waitFor(() => expect(detail()).toHaveTextContent('Checking · Overdraft 500.00'))
+    await waitFor(() => expect(detail()).toHaveTextContent('Checking · overdraft 500.00'))
   })
 
-  it('shows neither line for a plain account', async () => {
+  it('shows no line for a plain account', async () => {
     mockViewport(false)
     renderPage()
     await screen.findByRole('heading', { name: 'Cash' })
     expect(screen.queryByTestId('account-detail')).not.toBeInTheDocument()
+  })
+
+  it('shows no line for a typed account without a limit', async () => {
+    mockViewport(false)
+    useAccount({ kind: 'savings', negativeLimit: null, balance: '500' })
+    renderPage()
+    await screen.findByRole('heading', { name: 'Cash' })
+    expect(screen.queryByTestId('account-detail')).not.toBeInTheDocument()
+    expect(screen.queryByText('Savings')).not.toBeInTheDocument()
   })
 })
