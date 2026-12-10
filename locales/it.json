@@ -2337,7 +2337,6 @@
     },
     "list": {
       "choose": "Scegli un report",
-      "scope": "Ambito",
       "scope_mine": "I miei conti",
       "networth_q": "Sto diventando più ricco o più povero?",
       "suggest_q": "Suggerisci un report",
@@ -2365,7 +2364,6 @@
       "expand": "Mostra i conti in {name}",
       "collapse": "Nascondi i conti in {name}",
       "empty": "Ancora nessun saldo sui conti",
-      "everyday": "Conti di tutti i giorni",
       "period_1y_words": "nell'ultimo anno",
       "period_3y_words": "negli ultimi 3 anni",
       "period_all_words": "dall'inizio",
@@ -2425,8 +2423,6 @@
       "no_tag": "Senza tag",
       "total": "Totale",
       "projected": "Stima",
-      "label_plan_note": "Gli importi pianificati si riferiscono all’intera riga del budget.",
-      "planned": "Pianificato",
       "legend": "Legenda",
       "chart": "Grafico",
       "show_all": "Mostra tutte le righe",
@@ -2468,8 +2464,6 @@
       "chart": "Grafico del flusso di cassa",
       "flow_chart": "Flusso di denaro",
       "from_balance": "Dal saldo",
-      "to_savings": "Spostato sui conti di risparmio",
-      "stayed": "Rimasto sui conti di tutti i giorni",
       "other_income": "Altre entrate",
       "flow_note": "Il flusso copre l’intero periodo: da dove sono arrivate le entrate e dove sono andate.",
       "caption_saved": "risparmiati",
@@ -2481,7 +2475,6 @@
       "other_refunds": "Altri rimborsi"
     },
     "drill": {
-      "unsupported": "Queste transazioni non possono essere elencate qui. Apri la pagina Budget per vederle.",
       "deleted_accounts": "Le transazioni dei conti eliminati sono incluse nel report ma non sono elencate qui."
     }
   },

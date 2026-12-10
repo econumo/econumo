@@ -6,19 +6,18 @@ import { Bar, CartesianGrid, ComposedChart, Line, Rectangle, ReferenceLine, XAxi
 import { ChartColumn, Waypoints } from 'lucide-react'
 import { ChartContainer, ChartTooltip } from '@/components/ui/chart'
 import type { ChartConfig } from '@/components/ui/chart'
-import { currentPeriod } from '@/features/budgets/period'
 import { useIsMobile } from '@/hooks/useIsMobile'
 import { abs, add, cmp, div, isNegative, isZero, mul, round, sub } from '@/lib/decimal'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { cashFlow, rollUp } from './reportMath'
 import type { Bucket } from './reportMath'
-import { ReportFilters, ScopePicker, StepPicker } from './ReportFilters'
+import { ReportFilters, StepPicker } from './ReportFilters'
 import { AXIS_TICK, GRID } from './chartTheme'
 import { DetailsHeading, ReportCard, ReportHeadline, ViewTabs } from './ReportLayout'
-import { flowQueryArgs, lastMonthOf } from './reportPeriod'
+import { calendarMonth, flowQueryArgs, lastMonthOf } from './reportPeriod'
 import type { MonthRange } from './reportPeriod'
 import { usePeriodLabels } from './usePeriodLabels'
-import { useFlowReport, useReportBudgets } from './queries'
+import { useFlowReport } from './queries'
 import { useReportFit } from './useReportFit'
 import { TooltipBox } from './ReportTooltip'
 import type { TooltipEntry } from './ReportTooltip'
@@ -51,21 +50,14 @@ export function CashFlowReport({ tab }: { tab: ReportTab }) {
   const isPhone = useIsMobile()
   const p = tab.params
   const setParams = (patch: Partial<ReportParams>) => useReportTabs.getState().setParams(tab.id, patch)
-  const viewerId = useReportTabs((s) => s.userId)
   const today = new Date()
-  const budgetsQuery = useReportBudgets()
-  const budget = budgetsQuery.data?.find((b) => b.id === p.budgetId)
-  // Cash flow has no Compare mode: a tab carrying one still reads its period;
-  // a budget's end month and start day shape the request, so a budget scope waits for the list
-  const report = useFlowReport({
-    ...flowQueryArgs({ ...p, mode: 'overTime' }, today, budget),
-    enabled: !p.budgetId || !!budgetsQuery.data || budgetsQuery.isError,
-  })
-  // offline, a period or scope with nothing cached: never the previous report's figures
+  // Cash flow has no Compare mode: a tab carrying one still reads its period
+  const report = useFlowReport(flowQueryArgs({ ...p, mode: 'overTime' }, today))
+  // offline, a period with nothing cached: never the previous report's figures
   const unavailable = useUnavailableOffline(report)
   const [showAll, setShowAll] = useState(false)
   // the table's amounts step down to whole, then short ones, when they do not fit
-  const fit = useReportFit(report.data?.currencyId, `${report.dataUpdatedAt}|${p.budgetId}|${p.step}|${p.period}|${showAll}`)
+  const fit = useReportFit(report.data?.currencyId, `${report.dataUpdatedAt}|${p.step}|${p.period}|${showAll}`)
   const money = fit.exact
   const flowView = !isPhone && p.view === 'flow'
 
@@ -89,12 +81,10 @@ export function CashFlowReport({ tab }: { tab: ReportTab }) {
       }}
     />
   )
-  const scope = <ScopePicker tab={tab} />
 
   if (unavailable || report.isPending || (report.isError && !report.data)) {
     return (
       <ReportCard>
-        <div className="flex justify-end">{scope}</div>
         {controls}
         {views}
         {/* the step stays reachable, so an uncached step can be switched back to a cached one */}
@@ -116,12 +106,11 @@ export function CashFlowReport({ tab }: { tab: ReportTab }) {
   const income = sum(flow.map((m) => m.income))
   const spent = sum(flow.map((m) => m.spent))
   const saved = sub(income, spent)
-  // transfers across the boundary and savings activity count as activity too
-  const moved = flow.some((m) => !isZero(m.transfersIn) || !isZero(m.transfersOut)) || data.savings.some((r) => r.amounts.some((a) => !isZero(a)))
+  // transfers across the boundary count as activity too
+  const moved = flow.some((m) => !isZero(m.transfersIn) || !isZero(m.transfersOut))
   if (months.length === 0 || (isZero(income) && isZero(spent) && !moved)) {
     return (
       <ReportCard>
-        <div className="flex justify-end">{scope}</div>
         {controls}
         {views}
         <p className="py-6 text-sm text-muted-foreground">{t('reports.insight.empty')}</p>
@@ -130,8 +119,7 @@ export function CashFlowReport({ tab }: { tab: ReportTab }) {
   }
 
   const dim = report.isPlaceholderData ? 'opacity-60 transition-opacity' : ''
-  // the open month is the budget's own (a start day after the 1st shifts it), as the request's window is
-  const cur = currentPeriod(budget?.periodStartDay ?? 1, today)
+  const cur = calendarMonth(today)
   const roll = (pick: (m: (typeof flow)[number]) => string) => rollUp(months, flow.map(pick), p.step, today)
   const incomeB = roll((m) => m.income)
   const spentB = roll((m) => m.spent)
@@ -157,7 +145,6 @@ export function CashFlowReport({ tab }: { tab: ReportTab }) {
   const overspent = isNegative(saved)
   // no income (or refunds outweighing it), no share of it to quote
   const rate = overspent || cmp(income, 0) <= 0 ? null : fit.format.percent(div(mul(saved, 100), income), 'whole', { numberOnly: true })
-  // savings activity alone is not a transfer across the scope
   const transfersOnly = isZero(income) && isZero(spent) && flow.some((m) => !isZero(m.transfersIn) || !isZero(m.transfersOut))
 
   const chartData = buckets.map((b) => {
@@ -189,7 +176,6 @@ export function CashFlowReport({ tab }: { tab: ReportTab }) {
       <ReportHeadline
         label={t('reports.spending.headline')}
         className={dim}
-        scope={scope}
         caption={labels.range(windowRange)}
         amount={[money(abs(saved)), fit.whole(abs(saved)), fit.compact(abs(saved))]}
         amountClass={overspent ? 'text-expense' : ''}
@@ -206,7 +192,7 @@ export function CashFlowReport({ tab }: { tab: ReportTab }) {
       {views}
       {flowView ? (
         <div className={`flex flex-col gap-2 pt-3 ${dim}`}>
-          <SankeyFlow report={data} budget={p.budgetId !== null} budgetMeta={budget} viewerId={viewerId} money={money} />
+          <SankeyFlow report={data} money={money} />
           <p className="text-xs text-muted-foreground">{t('reports.cashflow.flow_note')}</p>
         </div>
       ) : (

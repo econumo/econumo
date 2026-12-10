@@ -2337,7 +2337,6 @@
     },
     "list": {
       "choose": "选择报表",
-      "scope": "范围",
       "scope_mine": "我的账户",
       "networth_q": "我在变富还是变穷？",
       "suggest_q": "建议一份报表",
@@ -2365,7 +2364,6 @@
       "expand": "显示 {name} 中的账户",
       "collapse": "隐藏 {name} 中的账户",
       "empty": "暂无账户余额",
-      "everyday": "日常账户",
       "period_1y_words": "过去一年",
       "period_3y_words": "过去 3 年",
       "period_all_words": "自开始以来",
@@ -2425,8 +2423,6 @@
       "no_tag": "无标签",
       "total": "合计",
       "projected": "估算",
-      "label_plan_note": "计划金额适用于整行预算。",
-      "planned": "计划",
       "legend": "图例",
       "chart": "图表",
       "show_all": "显示所有行",
@@ -2468,8 +2464,6 @@
       "chart": "现金流图表",
       "flow_chart": "资金流向",
       "from_balance": "动用余额",
-      "to_savings": "转入储蓄账户",
-      "stayed": "留在日常账户",
       "other_income": "其他收入",
       "flow_note": "流向图涵盖整个期间：收入从何而来、去向何处。",
       "caption_saved": "结余",
@@ -2481,7 +2475,6 @@
       "other_refunds": "其他退款"
     },
     "drill": {
-      "unsupported": "这些交易无法在此列出。请打开预算页面查看。",
       "deleted_accounts": "已删除账户的交易计入报表，但不在此处列出。"
     }
   },

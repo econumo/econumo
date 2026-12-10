@@ -1,16 +1,15 @@
 import { useTranslation } from 'react-i18next'
 import { Sankey } from 'recharts'
 import type { LinkProps, NodeProps } from 'recharts/types/chart/Sankey'
-import type { BudgetMetaDto } from '@/api/dto/budget'
 import type { FlowReportDto } from '@/api/dto/report'
 import { ChartContainer } from '@/components/ui/chart'
 import { CHART_OTHER } from '@/components/ui/chartPalette'
 import {
-  FLOW_BALANCE, FLOW_HUB, FLOW_TRANSFER_IN, FLOW_TRANSFER_OUT, FLOW_OTHER_EXPENSE, FLOW_OTHER_INCOME, FLOW_OTHER_INCOME_OUT, FLOW_OTHER_REFUNDS, FLOW_REMAINING, FLOW_SAVED, FLOW_STAYED, FLOW_TO_SAVINGS, flowGraph,
+  FLOW_BALANCE, FLOW_HUB, FLOW_TRANSFER_IN, FLOW_TRANSFER_OUT, FLOW_OTHER_EXPENSE, FLOW_OTHER_INCOME, FLOW_OTHER_INCOME_OUT, FLOW_OTHER_REFUNDS, FLOW_REMAINING, FLOW_SAVED, flowGraph,
 } from './reportMath'
 import type { FlowNode } from './reportMath'
 import { seriesColors } from './reportColors'
-import { ownedName, rowDisplayName } from './reportRows'
+import { rowDisplayName } from './reportRows'
 
 const INCOME = 'var(--income)'
 // outside the categorical palette, so no expense row can share them
@@ -22,16 +21,12 @@ interface DrawnNode {
   color: string
 }
 
-export function SankeyFlow({ report, budget, budgetMeta, viewerId, money }: {
+export function SankeyFlow({ report, money }: {
   report: FlowReportDto
-  budget: boolean
-  /** names the owners of other members' rows */
-  budgetMeta: BudgetMetaDto | undefined
-  viewerId: string | null
   money: (amount: string) => string
 }) {
   const { t } = useTranslation()
-  const graph = flowGraph(report, budget)
+  const graph = flowGraph(report)
   const expenseColors = seriesColors(graph.nodes.filter((n) => n.kind === 'expense' && n.id !== FLOW_OTHER_EXPENSE).map((n) => n.id))
   const special: Record<string, { name: string; color: string }> = {
     [FLOW_HUB]: { name: t(graph.hubIncomeOnly ? 'reports.cashflow.income' : 'reports.cashflow.available'), color: INCOME },
@@ -40,8 +35,6 @@ export function SankeyFlow({ report, budget, budgetMeta, viewerId, money }: {
     [FLOW_BALANCE]: { name: t('reports.cashflow.from_balance'), color: CHART_OTHER },
     [FLOW_SAVED]: { name: t('reports.cashflow.saved'), color: SAVED },
     [FLOW_REMAINING]: { name: t('reports.cashflow.remaining'), color: SAVED },
-    [FLOW_TO_SAVINGS]: { name: t('reports.cashflow.to_savings'), color: SAVED },
-    [FLOW_STAYED]: { name: t('reports.cashflow.stayed'), color: INCOME },
     [FLOW_OTHER_INCOME]: { name: t('reports.cashflow.other_income'), color: CHART_OTHER },
     [FLOW_OTHER_EXPENSE]: { name: t('reports.spending.other'), color: CHART_OTHER },
     [FLOW_OTHER_REFUNDS]: { name: t('reports.cashflow.other_refunds'), color: CHART_OTHER },
@@ -50,7 +43,7 @@ export function SankeyFlow({ report, budget, budgetMeta, viewerId, money }: {
   const draw = (n: FlowNode): DrawnNode => {
     const s = special[n.id]
     if (s) return { name: s.name, amount: money(n.value), color: s.color }
-    const name = ownedName(rowDisplayName({ id: n.id, name: n.name, kind: n.rowKind }, t), n.ownerUserId, budgetMeta, viewerId)
+    const name = rowDisplayName({ id: n.id, name: n.name, kind: n.rowKind }, t)
     return {
       name: n.reversed && n.kind === 'expense' ? t('reports.cashflow.refunds', { name }) : name,
       amount: money(n.value),

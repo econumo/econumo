@@ -2337,7 +2337,6 @@
     },
     "list": {
       "choose": "Bericht wählen",
-      "scope": "Bereich",
       "scope_mine": "Meine Konten",
       "networth_q": "Werde ich reicher oder ärmer?",
       "suggest_q": "Bericht vorschlagen",
@@ -2365,7 +2364,6 @@
       "expand": "Konten in {name} anzeigen",
       "collapse": "Konten in {name} ausblenden",
       "empty": "Noch keine Kontostände",
-      "everyday": "Alltagskonten",
       "period_1y_words": "im letzten Jahr",
       "period_3y_words": "in den letzten 3 Jahren",
       "period_all_words": "seit Beginn",
@@ -2425,8 +2423,6 @@
       "no_tag": "Ohne Tag",
       "total": "Gesamt",
       "projected": "Schätzung",
-      "label_plan_note": "Planbeträge gelten für die gesamte Budgetzeile.",
-      "planned": "Geplant",
       "legend": "Legende",
       "chart": "Diagramm",
       "show_all": "Alle Zeilen anzeigen",
@@ -2468,8 +2464,6 @@
       "chart": "Cashflow-Diagramm",
       "flow_chart": "Geldfluss",
       "from_balance": "Aus dem Guthaben",
-      "to_savings": "Auf Sparkonten übertragen",
-      "stayed": "Auf Alltagskonten geblieben",
       "other_income": "Sonstige Einnahmen",
       "flow_note": "Der Fluss umfasst den ganzen Zeitraum: woher die Einnahmen kamen und wohin sie gingen.",
       "caption_saved": "gespart",
@@ -2481,7 +2475,6 @@
       "other_refunds": "Weitere Erstattungen"
     },
     "drill": {
-      "unsupported": "Diese Transaktionen können hier nicht aufgelistet werden. Öffne die Budget-Seite, um sie zu sehen.",
       "deleted_accounts": "Buchungen gelöschter Konten sind im Bericht enthalten, werden hier aber nicht aufgeführt."
     }
   },

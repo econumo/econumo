@@ -2337,7 +2337,6 @@
     },
     "list": {
       "choose": "Wybierz raport",
-      "scope": "Zakres",
       "scope_mine": "Moje konta",
       "networth_q": "Bogacę się czy biednieję?",
       "suggest_q": "Zaproponuj raport",
@@ -2365,7 +2364,6 @@
       "expand": "Pokaż konta w {name}",
       "collapse": "Ukryj konta w {name}",
       "empty": "Brak sald na kontach",
-      "everyday": "Konta codzienne",
       "period_1y_words": "w ostatnim roku",
       "period_3y_words": "w ostatnich 3 latach",
       "period_all_words": "od początku",
@@ -2425,8 +2423,6 @@
       "no_tag": "Bez tagu",
       "total": "Razem",
       "projected": "Szacunek",
-      "label_plan_note": "Planowane kwoty dotyczą całego wiersza budżetu.",
-      "planned": "Plan",
       "legend": "Legenda",
       "chart": "Wykres",
       "show_all": "Pokaż wszystkie wiersze",
@@ -2468,8 +2464,6 @@
       "chart": "Wykres przepływów pieniężnych",
       "flow_chart": "Przepływ pieniędzy",
       "from_balance": "Z salda",
-      "to_savings": "Przeniesione na konta oszczędnościowe",
-      "stayed": "Zostało na kontach codziennych",
       "other_income": "Inne przychody",
       "flow_note": "Przepływ obejmuje cały okres: skąd pochodziły przychody i dokąd trafiły.",
       "caption_saved": "zaoszczędzono",
@@ -2481,7 +2475,6 @@
       "other_refunds": "Inne zwroty"
     },
     "drill": {
-      "unsupported": "Tych transakcji nie można tu wyświetlić. Otwórz stronę Budżetu, aby je zobaczyć.",
       "deleted_accounts": "Transakcje usuniętych kont są uwzględnione w raporcie, ale nie są tu wyświetlane."
     }
   },

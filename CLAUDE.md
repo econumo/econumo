@@ -238,7 +238,7 @@ components with `pnpm dlx shadcn add`. Lint is oxlint, tests are vitest.
   checked on the artifact by `.github/scripts/check-analytics-build.sh`); every other build
   sends nothing. Then gated by the per-user `analytics` option
   (`update-analytics`). The per-user `ai` option (`update-ai`) is the AI opt-out.
-- **Other surfaces**: Reports (`/reports`: net worth, spending and cash flow; `get-flow-report`'s budget scope reuses `BuildBudgetPlan`, so it equals the Plan), the sidebar "What's new" card
+- **Other surfaces**: Reports (`/reports`: net worth, spending and cash flow, over My accounts only; the API's `budgetId` scope, which reuses `BuildBudgetPlan`, is no longer used by the SPA), the sidebar "What's new" card
   (`features/whatsNew`, driven by `last_seen_version`), the feedback form
   (`features/feedback`, posted from the browser).
 

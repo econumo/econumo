@@ -2337,7 +2337,6 @@
     },
     "list": {
       "choose": "Choisissez un rapport",
-      "scope": "Périmètre",
       "scope_mine": "Mes comptes",
       "networth_q": "Est-ce que je m’enrichis ou m’appauvris ?",
       "suggest_q": "Suggérer un rapport",
@@ -2365,7 +2364,6 @@
       "expand": "Afficher les comptes de {name}",
       "collapse": "Masquer les comptes de {name}",
       "empty": "Aucun solde de compte pour l'instant",
-      "everyday": "Comptes courants",
       "period_1y_words": "sur la dernière année",
       "period_3y_words": "sur les 3 dernières années",
       "period_all_words": "depuis le début",
@@ -2425,8 +2423,6 @@
       "no_tag": "Sans étiquette",
       "total": "Total",
       "projected": "Estimation",
-      "label_plan_note": "Les montants prévus concernent toute la ligne du budget.",
-      "planned": "Prévu",
       "legend": "Légende",
       "chart": "Graphique",
       "show_all": "Afficher toutes les lignes",
@@ -2468,8 +2464,6 @@
       "chart": "Graphique des flux de trésorerie",
       "flow_chart": "Flux d’argent",
       "from_balance": "Pris sur le solde",
-      "to_savings": "Versé sur les comptes d’épargne",
-      "stayed": "Resté sur les comptes courants",
       "other_income": "Autres revenus",
       "flow_note": "Le flux couvre toute la période : d’où venaient les revenus et où ils sont allés.",
       "caption_saved": "épargné",
@@ -2481,7 +2475,6 @@
       "other_refunds": "Autres remboursements"
     },
     "drill": {
-      "unsupported": "Ces transactions ne peuvent pas être listées ici. Ouvrez la page Budget pour les voir.",
       "deleted_accounts": "Les transactions des comptes supprimés sont comptées dans le rapport mais ne sont pas listées ici."
     }
   },

@@ -252,7 +252,6 @@ export const METRICS = {
   REPORTS_SPENDING_VIEW: 'appReportsSpendingView',
   REPORTS_SPENDING_EXPAND: 'appReportsSpendingExpand',
   REPORTS_SPENDING_MODE: 'appReportsSpendingMode',
-  REPORTS_CHANGE_SCOPE: 'appReportsChangeScope',
   REPORTS_CHANGE_PERIOD: 'appReportsChangePeriod',
   REPORTS_CHANGE_STEP: 'appReportsChangeStep',
   REPORTS_CHANGE_SIDE: 'appReportsChangeSide',
