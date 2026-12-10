@@ -3,6 +3,7 @@ package imports_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 	"time"
 
@@ -190,5 +191,39 @@ func TestPendingRead_EmptyIsNotNull(t *testing.T) {
 	}
 	if string(b) != `{"items":[]}` {
 		t.Fatalf("json = %s", b)
+	}
+}
+
+func TestPendingRead_AccountChecksOncePerAccount(t *testing.T) {
+	h, _, link := readHarness(t, map[string][]string{userA: {acct1}})
+	l2 := h.f.ImportAccountLink(fixture.ImportAccountLink{SourceID: bankSource, ExternalAccountID: "ACT-2", AccountID: acct1})
+	seedHold(h, link, "H-1", "-1.00", nil)
+	seedHold(h, link, "H-2", "-2.00", nil)
+	seedHold(h, l2, "H-3", "-3.00", nil)
+	if items := pendingList(t, h, userA).Items; len(items) != 3 {
+		t.Fatalf("items = %+v, want three", items)
+	}
+	if h.accounts.deletedCalls != 1 || h.accounts.ownerCalls != 1 {
+		t.Fatalf("deleted checks %d, owner checks %d, want one each", h.accounts.deletedCalls, h.accounts.ownerCalls)
+	}
+}
+
+// A failing check must fail the read: answering "inactive" would hide the
+// holds as if the mapping were gone.
+func TestPendingRead_CheckErrorsFailTheRead(t *testing.T) {
+	boom := errors.New("boom")
+	for name, set := range map[string]func(a *fakeAccounts){
+		"account deleted check": func(a *fakeAccounts) { a.deletedErr = boom },
+		"write access check":    func(a *fakeAccounts) { a.ownerErr = boom },
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, _, link := readHarness(t, map[string][]string{userA: {acct1}})
+			seedHold(h, link, "H-1", "-1.00", nil)
+			set(h.accounts)
+			res, err := h.svc.GetPendingTransactionList(context.Background(), vo.MustParseId(userA))
+			if !errors.Is(err, boom) {
+				t.Fatalf("res = %+v, err = %v; want the check's error", res, err)
+			}
+		})
 	}
 }

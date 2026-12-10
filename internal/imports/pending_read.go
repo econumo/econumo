@@ -32,6 +32,7 @@ func (s *Service) GetPendingTransactionList(ctx context.Context, userID vo.Id) (
 		}
 		type grant struct{ owner, account string }
 		writable := map[grant]bool{}
+		live := map[string]bool{}
 		for _, id := range ids {
 			views, err := s.repo.ListPendingByAccount(ctx, id)
 			if err != nil {
@@ -44,14 +45,19 @@ func (s *Service) GetPendingTransactionList(ctx context.Context, userID vo.Id) (
 				if v.Mode != model.ImportAccountLinkModeImport {
 					continue
 				}
-				deleted, err := s.accounts.AccountDeleted(ctx, v.AccountID)
-				if err != nil {
-					if _, ok := errs.AsNotFound(err); ok {
-						continue
+				alive, seen := live[v.AccountID.String()]
+				if !seen {
+					deleted, err := s.accounts.AccountDeleted(ctx, v.AccountID)
+					if err != nil {
+						if _, ok := errs.AsNotFound(err); !ok {
+							return err
+						}
+						deleted = true
 					}
-					return err
+					alive = !deleted
+					live[v.AccountID.String()] = alive
 				}
-				if deleted {
+				if !alive {
 					continue
 				}
 				key := grant{v.SourceUserID.String(), v.AccountID.String()}
