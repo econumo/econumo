@@ -126,7 +126,8 @@ func (b oneHoldBridge) FetchTransactions(context.Context, imports.Credential, im
 func (oneHoldBridge) ClaimSetupToken(context.Context, string) (string, error) { return "", nil }
 
 // pendingRace parks P's bridge sync into U's shared account at the chosen
-// lock, wipes wiped while it is parked, and returns both outcomes.
+// lock, starts the wipe of wipeWho's user once the sync is parked, and
+// requires both to finish without a deadlock.
 func pendingRace(t *testing.T, afterSource bool, wipeWho func(s pair) (id, email string)) (r *lockRig, s pair, src, link string) {
 	t.Helper()
 	r = newLockRig(t)

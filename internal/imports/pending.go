@@ -16,8 +16,6 @@ const (
 	pendingStaleAfter    = 14 * 24 * time.Hour
 )
 
-// pendingSync is one bridge fetch's view of the holds, shared by every
-// account of the sync.
 type pendingSync struct {
 	seq        int64
 	credential *string
@@ -164,8 +162,6 @@ func equalCredential(a, b *string) bool {
 	return *a == *b
 }
 
-// storePending applies the gate's decision and returns how many holds the
-// mapping keeps.
 func (s *Service) storePending(ctx context.Context, gate pendingGate, account model.ExternalAccount, ps *pendingSync) (int, error) {
 	switch {
 	case gate.clear:

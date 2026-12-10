@@ -91,6 +91,10 @@ func TestPendingLock_RemapVersusSync(t *testing.T) {
 		remapDone <- err
 	}()
 	blocked, early, earlyErr := waitOnLock(monitor, pid2, remapDone)
+	var waitingOn string
+	if blocked {
+		_ = monitor.QueryRowContext(ctx, `SELECT query FROM pg_stat_activity WHERE pid = $1`, pid2).Scan(&waitingOn)
+	}
 	close(park.release)
 	var syncErr, remapErr error
 	select {
@@ -118,9 +122,12 @@ func TestPendingLock_RemapVersusSync(t *testing.T) {
 	if early || !blocked {
 		t.Fatalf("the remap did not wait on a lock while the sync held the link (returned early: %v)", early)
 	}
+	if !strings.Contains(waitingOn, "import_sources") {
+		t.Fatalf("the remap waited during %q, want the source lock taken before any link", waitingOn)
+	}
 	l := accountLink(t, h, link)
-	if l.AccountID == nil || l.AccountID.String() != acctB {
-		t.Fatalf("link = %+v, want it on acctB", l)
+	if l.AccountID == nil || l.AccountID.String() != acctB || l.PendingAppliedSeq != 1 {
+		t.Fatalf("link = %+v, want it on acctB with the in-flight fetch's number applied", l)
 	}
 	wantPendingIDs(t, h, link)
 	if n := rowCount(t, h, `SELECT COUNT(*) FROM transactions WHERE account_id = ?`, acct1); n != 1 {

@@ -120,7 +120,6 @@ func TestPendingSync_StoresRowsForActiveMapping(t *testing.T) {
 	}
 }
 
-// lockSpyRepo counts the pending fence and lock calls.
 type lockSpyRepo struct {
 	imports.Repository
 	calls int
@@ -499,7 +498,6 @@ func TestPendingSync_CapAt200(t *testing.T) {
 	}
 }
 
-// failUpsertRepo fails the pending upsert of one link.
 type failUpsertRepo struct {
 	imports.Repository
 	link vo.Id
