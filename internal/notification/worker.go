@@ -13,6 +13,7 @@ import (
 
 const (
 	reconcileEvery  = time.Hour
+	remindEvery     = 5 * time.Minute
 	purgeEvery      = 24 * time.Hour
 	dispatchEvery   = 5 * time.Second
 	renewEvery      = 30 * time.Second
@@ -41,6 +42,7 @@ type Worker struct {
 	owner  string
 
 	reconcileEvery, purgeEvery, dispatchEvery   time.Duration
+	remindEvery                                 time.Duration
 	renewEvery, acquireEvery                    time.Duration
 	conflictBackoff, botUnknownWait, minPollGap time.Duration
 	backoff                                     []time.Duration
@@ -53,7 +55,7 @@ type Worker struct {
 func NewWorker(svc *Service, lease Lease, poller *Poller, clock port.Clock, owner string) *Worker {
 	return &Worker{
 		svc: svc, lease: lease, poller: poller, clock: clock, owner: owner,
-		reconcileEvery: reconcileEvery, purgeEvery: purgeEvery, dispatchEvery: dispatchEvery,
+		reconcileEvery: reconcileEvery, purgeEvery: purgeEvery, dispatchEvery: dispatchEvery, remindEvery: remindEvery,
 		renewEvery: renewEvery, acquireEvery: acquireEvery,
 		conflictBackoff: conflictBackoff, botUnknownWait: botUnknownWait, minPollGap: minPollGap,
 		backoff: workerBackoff, getMeTimeout: getMeTimeout, leaseDuration: LeaseDuration,
@@ -119,6 +121,7 @@ func (w *Worker) hold(ctx context.Context, generation int64) {
 	lease := LeaseHold{Generation: generation, Fence: fence}
 	var wg sync.WaitGroup
 	wg.Go(func() { w.reconcileLoop(hctx, lease, lost) })
+	wg.Go(func() { w.reminderLoop(hctx, lease, lost) })
 	wg.Go(func() { w.maintainLoop(hctx, lease, lost) })
 	for _, provider := range w.svc.Providers() {
 		wg.Go(func() { w.dispatchLoop(hctx, provider, lease, lost) })
@@ -226,6 +229,22 @@ func (w *Worker) reconcileAll(ctx context.Context, fence func(context.Context) e
 		}
 	}
 	return true
+}
+
+func (w *Worker) reminderLoop(ctx context.Context, lease LeaseHold, lost func()) {
+	t := time.NewTicker(w.remindEvery)
+	defer t.Stop()
+	for {
+		err := w.svc.RemindPass(ctx, w.clock.Now(), lease.Fence)
+		if !w.handled(ctx, err, lost, "notification reminder pass failed") {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
 }
 
 // maintainLoop runs even with no sender configured: claims left by a

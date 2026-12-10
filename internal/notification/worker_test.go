@@ -662,3 +662,19 @@ func TestWorker_ExpiresClaimsWithoutSenders(t *testing.T) {
 		return err == nil && len(ds) == 1 && ds[0].Status == model.DeliveryUnknown
 	})
 }
+
+func TestWorker_RunsReminderPass(t *testing.T) {
+	db := dbtest.New(t)
+	users := newFakeUsers()
+	svc := notification.NewService(notification.Deps{
+		Repo:         notificationrepo.NewRepo(db.Engine, db.TX),
+		Destinations: notificationrepo.NewDestinationRepo(db.Engine, db.TX),
+		Users:        users, Tx: db.TX, Clock: fixedClock{tgNow},
+	})
+	w := notification.NewWorker(svc, &fakeLease{}, nil, fixedClock{tgNow}, "w1")
+	w.SetTimingsForTest(5*time.Millisecond, time.Minute)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := w.Start(ctx)
+	defer func() { cancel(); <-done }()
+	eventually(t, "repeated reminder passes", func() bool { return users.candidateLists.Load() >= 3 })
+}
