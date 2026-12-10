@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -353,10 +354,10 @@ func init() {
 
 const parityReminderID = "40000000-0000-4000-8000-00000000d001"
 
-// parityReminderClock is 20:30 UTC (the owner's zone) two days after
-// ClockTime: past the default 20:00 reminder hour, before the 22:00 range end,
-// and on a day the fixture logged nothing for the owner.
-var parityReminderClock = time.Date(ClockTime.Year(), ClockTime.Month(), ClockTime.Day()+2, 20, 30, 0, 0, time.UTC)
+// parityReminderClock is 20:30 UTC (the owner's zone) on ClockTime's day:
+// past the default 20:00 reminder hour, before the 22:00 range end, on a day
+// the fixture logged nothing for the owner, and before seedWarnings' payment.
+var parityReminderClock = time.Date(ClockTime.Year(), ClockTime.Month(), ClockTime.Day(), 20, 30, 0, 0, time.UTC)
 
 // seedReminder stands in for the reminder pass: today's active reminder for
 // the owner, ending at 22:00.
@@ -377,8 +378,15 @@ func seedReminder(t *testing.T, h *Harness) {
 	}
 }
 
+// seedWarningsAndReminder lists the owner's warning next to the reminder.
+func seedWarningsAndReminder(t *testing.T, h *Harness) {
+	t.Helper()
+	seedWarnings(t, h)
+	seedReminder(t, h)
+}
+
 // checkListReminder asserts the list's reminder id (or its absence) and that
-// no low balance warning is listed.
+// the owner's warning is listed among the items, never as the reminder.
 func checkListReminder(want string) func(t *testing.T, body []byte) {
 	return func(t *testing.T, body []byte) {
 		t.Helper()
@@ -395,8 +403,8 @@ func checkListReminder(want string) func(t *testing.T, body []byte) {
 		if err := json.Unmarshal(body, &env); err != nil {
 			t.Fatal(err)
 		}
-		if env.Data.Items == nil || len(env.Data.Items) != 0 {
-			t.Fatalf("items = %v, want an empty list", env.Data.Items)
+		if len(env.Data.Items) != 1 || !strings.Contains(string(env.Data.Items[0]), `"id":"`+parityOwnerWarningID+`"`) {
+			t.Fatalf("items = %s, want the owner's warning alone", env.Data.Items)
 		}
 		r := env.Data.Reminder
 		switch {
@@ -413,8 +421,8 @@ func checkListReminder(want string) func(t *testing.T, body []byte) {
 
 // notification_reminder: with the clock pinned inside the owner's reminder
 // window, switching the reminder on answers the settings; today's active row
-// is listed apart from the warnings and, once dismissed, is gone from the
-// list; an hour past the range is moved to its last hour, an hour outside 5-22
+// is listed apart from the owner's warning and, once dismissed, is gone from
+// the list while the warning stays; an hour past the range is moved to its last hour, an hour outside 5-22
 // is refused, and a readonly caller is refused with 402 (the route is not on
 // the read-only allowlist).
 func init() {
@@ -426,7 +434,7 @@ func init() {
 		return []Call{
 			{Label: "update-reminder-on", Method: "POST", Path: update, Auth: "owner", Body: map[string]any{"reminder": true}},
 			{Label: "get-notification-list-reminder", Method: "GET", Path: list, Auth: "owner", Body: map[string]any{},
-				Setup: seedReminder, Check: checkListReminder(parityReminderID)},
+				Setup: seedWarningsAndReminder, Check: checkListReminder(parityReminderID)},
 			{Label: "dismiss-notification-reminder", Method: "POST", Path: "/api/v1/notification/dismiss-notification", Auth: "owner",
 				Body: map[string]any{"id": parityReminderID}},
 			{Label: "get-notification-list-reminder-dismissed", Method: "GET", Path: list, Auth: "owner", Body: map[string]any{},
