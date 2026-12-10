@@ -2963,7 +2963,7 @@
       "close": "Percebi"
     },
     "steps": {
-      "ios_open_web_app": "Ative “Abrir como app web” e toque em “Adicionar”."
+      "ios_open_web_app": "Se vir “Abrir como app web”, mantenha-o ativado."
     }
   },
   "whatsNew": {

@@ -175,6 +175,41 @@ describe('useNotificationsStep', () => {
     await waitFor(() => expect(result.current.status).toBe('shown'))
     expect(result.current.screen).toBe('turnOn')
   })
+
+  it('in the installed app with no marker, reads unsettled after 5 s give an error, not hidden', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.mocked(isStandalone).mockReturnValue(true)
+    vi.mocked(pushSupport).mockReturnValue('supported')
+    server.use(http.get('*/api/v1/notification/get-settings', () => new Promise<Response>(() => {})))
+    const { result } = renderStep(clientWith('categories'))
+    await act(() => vi.advanceTimersByTimeAsync(4000))
+    expect(result.current.status).toBe('pending')
+    await act(() => vi.advanceTimersByTimeAsync(1500))
+    expect(result.current.status).toBe('error')
+  })
+
+  it('a read arriving after the 5 s bound does not flip a hidden step to shown until Try again', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    let release!: () => void
+    const late = new Promise<void>((r) => (release = r))
+    server.use(http.get('*/api/v1/notification/get-settings', async () => {
+      await late
+      return HttpResponse.json({ success: true, message: '', data: settings() })
+    }))
+    const { result } = renderStep(clientWith('categories'))
+    await act(() => vi.advanceTimersByTimeAsync(5500))
+    expect(result.current.status).toBe('hidden')
+    await act(async () => {
+      release()
+      await vi.advanceTimersByTimeAsync(100)
+    })
+    await waitFor(() => expect(result.current.channel).toBeTruthy())
+    expect(result.current.reminderHour).toBe(20)
+    expect(result.current.status).toBe('hidden')
+
+    act(() => result.current.retry())
+    await waitFor(() => expect(result.current.status).toBe('shown'))
+  })
 })
 
 type Post = { path: string; body: unknown; key: string | null }

@@ -44,6 +44,9 @@ export function useNotificationsStep(): NotificationsStepView {
   const [attempt, setAttempt] = useState(0)
   const [expiredAttempt, setExpiredAttempt] = useState<number | null>(null)
   const [worker, setWorker] = useState<{ attempt: number; ok: boolean } | null>(null)
+  // the capability decision, kept for the attempt that made it: a read landing later never
+  // swaps the step in or out mid-flow, only Try again (or a remount) decides afresh
+  const [decided, setDecided] = useState<{ attempt: number; status: Exclude<NotificationsStepStatus, 'pending'> } | null>(null)
 
   useEffect(() => {
     if (!active) {
@@ -86,6 +89,13 @@ export function useNotificationsStep(): NotificationsStepView {
   const reminder = settings.data?.reminder
   const pushOnHere = ctx ? isPushOnHere(readPushState(ctx.userId), channel) : false
   const marker = handoffPending(progress)
+  const capability = capabilityStatus()
+  useEffect(() => {
+    if (capability !== null && capability !== 'pending' && decided?.attempt !== attempt) {
+      setDecided({ attempt, status: capability })
+    }
+  }, [capability, decided, attempt])
+
   const view = {
     screen: standalone ? ('turnOn' as const) : ('install' as const),
     handoffPending: marker,
@@ -103,15 +113,23 @@ export function useNotificationsStep(): NotificationsStepView {
     if (!phone) return 'hidden'
     if (user === undefined) return 'pending'
     if (progress === null) return 'hidden'
-    const expired = expiredAttempt === attempt
-    const settingsKnown = settings.isSuccess || settings.isError
     // a pending hand-off stays reachable whatever the capability reads say until a confirmed write
     if (marker && !standalone) return 'shown'
+    if (decided?.attempt === attempt) return decided.status
+    return capability ?? 'pending'
+  }
+
+  // null: the checks in stepStatus decide before any capability read matters
+  function capabilityStatus(): NotificationsStepStatus | null {
+    if (!phone || user === undefined || progress === null || (marker && !standalone)) return null
+    const expired = expiredAttempt === attempt
+    const settingsKnown = settings.isSuccess || settings.isError
     if (!marker) {
-      if (held === undefined || !settingsKnown) return expired ? 'hidden' : 'pending'
+      // in a browser the step is optional; in the installed app the user came here for it
+      if (held === undefined || !settingsKnown) return expired ? (standalone ? 'error' : 'hidden') : 'pending'
       const available = !!channel?.available && channel.publicKey !== ''
       if (!available || pushSupport() === 'unsupported') return 'hidden'
-      if (view.reminderOn && pushOnHere) return 'hidden'
+      if (reminder?.enabled === true && pushOnHere) return 'hidden'
       if (!standalone) return 'shown'
     }
     const workerReady = pushSupport() === 'supported' && worker?.attempt === attempt && worker.ok

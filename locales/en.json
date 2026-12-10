@@ -2963,7 +2963,7 @@
       "close": "Got it"
     },
     "steps": {
-      "ios_open_web_app": "Turn on “Open as Web App”, then tap Add."
+      "ios_open_web_app": "If you see “Open as Web App”, keep it on."
     }
   },
   "whatsNew": {

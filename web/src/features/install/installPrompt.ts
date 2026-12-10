@@ -11,8 +11,8 @@ interface BeforeInstallPromptEvent extends Event {
 // 'prompt': the browser can install on request (Chromium). The others can
 // install only from a browser menu and have no install API, so the user is
 // shown the steps: iOS from the Share menu, macOS Safari 17+ with File → Add
-// to Dock, Firefox for Android from its ⋮ menu, Chrome for Android from its ⋮ menu once its
-// one-shot prompt is used up or not offered yet.
+// to Dock, Firefox for Android from its ⋮ menu. Chrome for Android's ⋮ menu steps
+// (android_chrome) are offered only by the onboarding notifications step (stepInstallMode).
 export type InstallMode = 'prompt' | InstructionMode
 export type InstructionMode = 'ios' | 'macos_safari' | 'android_firefox' | 'android_chrome'
 
@@ -74,10 +74,6 @@ export function installMode(): InstallMode | null {
   if (/Android/.test(ua) && /Firefox\//.test(ua)) {
     return 'android_firefox'
   }
-  // other Chromium browsers and in-app web views name themselves next to "Chrome" and have their own menus
-  if (/Android/.test(ua) && /Chrome\//.test(ua) && !/; wv\)|EdgA\/|OPR\/|SamsungBrowser\/|YaBrowser\/|UCBrowser\/|Vivaldi|DuckDuckGo\//.test(ua)) {
-    return 'android_chrome'
-  }
   // Add to Dock arrived in Safari 17; every other macOS browser names itself
   // in the user agent next to "Safari"
   const safari = /Macintosh/.test(ua) && /Version\/(\d+)[.\d]* Safari\//.exec(ua)
@@ -89,6 +85,29 @@ export function installMode(): InstallMode | null {
 
 export function useInstallMode(): InstallMode | null {
   return useSyncExternalStore(subscribeInstallState, installMode)
+}
+
+// Other Chromium browsers and in-app web views name themselves next to "Chrome" but lack its
+// ⋮ → Install path.
+const CHROME_LOOKALIKE = /; wv\)|EdgA\/|OPR\/|SamsungBrowser\/|MiuiBrowser\/|HuaweiBrowser\/|YaBrowser\/|UCBrowser\/|Vivaldi|DuckDuckGo\/|Firefox\//
+
+function isAndroidChrome(ua: string): boolean {
+  return /Android/.test(ua) && /Chrome\//.test(ua) && !CHROME_LOOKALIKE.test(ua)
+}
+
+// The onboarding notifications step's install screen also gives Chrome for Android its menu
+// steps while the one-shot prompt is not offered (yet, or any more); every other install
+// surface keeps installMode().
+export function stepInstallMode(): InstallMode | null {
+  const mode = installMode()
+  if (mode !== null || installed || isStandalone() || isDesktop()) {
+    return mode
+  }
+  return isAndroidChrome(navigator.userAgent) ? 'android_chrome' : null
+}
+
+export function useStepInstallMode(): InstallMode | null {
+  return useSyncExternalStore(subscribeInstallState, stepInstallMode)
 }
 
 // Resolves true when the user accepted the browser's install dialog.

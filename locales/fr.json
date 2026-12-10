@@ -2963,7 +2963,7 @@
       "close": "Compris"
     },
     "steps": {
-      "ios_open_web_app": "Activez « Ouvrir en tant qu’app web », puis touchez « Ajouter »."
+      "ios_open_web_app": "Si vous voyez « Ouvrir en tant qu’app web », laissez-le activé."
     }
   },
   "whatsNew": {

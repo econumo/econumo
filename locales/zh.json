@@ -2963,7 +2963,7 @@
       "close": "知道了"
     },
     "steps": {
-      "ios_open_web_app": "打开“作为网页 App 打开”，然后轻点“添加”。"
+      "ios_open_web_app": "如果看到“作为网页 App 打开”，请保持开启。"
     }
   },
   "whatsNew": {
