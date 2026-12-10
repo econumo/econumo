@@ -39,6 +39,7 @@ type (
 	markSourceSyncedParams    = sqlitegen.MarkImportSourceSyncedParams
 	touchSourceParams         = sqlitegen.TouchImportSourceParams
 	reconnectSourceParams     = sqlitegen.ReconnectImportSourceParams
+	setSourcePendingParams    = sqlitegen.SetImportSourcePendingEnabledParams
 	bridgeConnectionsRow      = sqlitegen.ListImportBridgeConnectionsRow
 	renameSourcesProviderPs   = sqlitegen.RenameImportSourcesProviderParams
 	renameRunsProviderPs      = sqlitegen.RenameImportRunsProviderParams
@@ -60,6 +61,12 @@ type (
 	insertSuggestionLinkPs    = sqlitegen.InsertImportSuggestionLinkParams
 	touchSuggestionParams     = sqlitegen.TouchOpenImportSuggestionParams
 	deleteSuggestionLinkPs    = sqlitegen.DeleteImportSuggestionLinkParams
+	pendingRow                = sqlitegen.ImportPendingTransaction
+	pendingViewRow            = sqlitegen.ListImportPendingTransactionsByAccountRow
+	upsertPendingParams       = sqlitegen.UpsertImportPendingTransactionParams
+	sourcePendingLockRow      = sqlitegen.LockImportSourceForPendingRow
+	linkAppliedSeqParams      = sqlitegen.SetImportAccountLinkPendingAppliedSeqParams
+	linkCheckedAtParams       = sqlitegen.SetImportAccountLinkPendingCheckedAtParams
 )
 
 // querier method signatures mirror the sqlc-generated ones exactly, including
@@ -102,6 +109,7 @@ type querier interface {
 	MarkImportSourceSynced(ctx context.Context, db backend.DBTX, p markSourceSyncedParams) error
 	TouchImportSource(ctx context.Context, db backend.DBTX, p touchSourceParams) error
 	ReconnectImportSource(ctx context.Context, db backend.DBTX, p reconnectSourceParams) error
+	SetImportSourcePendingEnabled(ctx context.Context, db backend.DBTX, p setSourcePendingParams) error
 	ListImportBridgeConnections(ctx context.Context, db backend.DBTX) ([]bridgeConnectionsRow, error)
 	ListImportSourceIDsByProvider(ctx context.Context, db backend.DBTX, provider string) ([]string, error)
 	RenameImportSourcesProvider(ctx context.Context, db backend.DBTX, p renameSourcesProviderPs) (int64, error)
@@ -142,6 +150,22 @@ type querier interface {
 	ClearImportLinkAppliedPayeeOfUser(ctx context.Context, db backend.DBTX, userID string) error
 	ClearImportLinkAppliedTagOfUser(ctx context.Context, db backend.DBTX, userID string) error
 	ClearImportLinkAppliedRuleOfUser(ctx context.Context, db backend.DBTX, userID string) error
+
+	NextImportSourcePendingFetchSeq(ctx context.Context, db backend.DBTX, id string) (int64, error)
+	LockImportSourceForPending(ctx context.Context, db backend.DBTX, id string) (sourcePendingLockRow, error)
+	KeyShareImportUser(ctx context.Context, db backend.DBTX, id string) (string, error)
+	KeyShareImportAccount(ctx context.Context, db backend.DBTX, id string) (string, error)
+	LockImportAccountLink(ctx context.Context, db backend.DBTX, id string) (accountLinkRow, error)
+	SetImportAccountLinkPendingAppliedSeq(ctx context.Context, db backend.DBTX, p linkAppliedSeqParams) error
+	SetImportAccountLinkPendingCheckedAt(ctx context.Context, db backend.DBTX, p linkCheckedAtParams) error
+	UpsertImportPendingTransaction(ctx context.Context, db backend.DBTX, p upsertPendingParams) error
+	ListImportPendingTransactionsByAccountLink(ctx context.Context, db backend.DBTX, accountLinkID string) ([]pendingRow, error)
+	DeleteImportPendingTransaction(ctx context.Context, db backend.DBTX, id string) error
+	DeleteImportPendingTransactionsByAccountLink(ctx context.Context, db backend.DBTX, accountLinkID string) error
+	ClearImportAccountLinkPendingCheckedAt(ctx context.Context, db backend.DBTX, id string) error
+	DeleteImportPendingTransactionsBySource(ctx context.Context, db backend.DBTX, sourceID string) error
+	ClearImportAccountLinksPendingCheckedAtBySource(ctx context.Context, db backend.DBTX, sourceID string) error
+	ListImportPendingTransactionsByAccount(ctx context.Context, db backend.DBTX, accountID *string) ([]pendingViewRow, error)
 }
 
 type Repo struct {
@@ -197,7 +221,7 @@ func sourceFromRow(row sourceRow) (*model.ImportSource, error) {
 	return &model.ImportSource{
 		ID: id, UserID: userID, Provider: row.Provider, Name: row.Name,
 		CredentialCiphertext: row.CredentialCiphertext, Status: row.Status, LastSyncedAt: row.LastSyncedAt,
-		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
+		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, PendingEnabled: row.PendingEnabled,
 	}, nil
 }
 
@@ -558,6 +582,7 @@ func accountLinkFromRow(row accountLinkRow) (*model.ImportAccountLink, error) {
 	return &model.ImportAccountLink{
 		ID: id, SourceID: sourceID, ExternalAccountID: row.ExternalAccountID, ExternalName: row.ExternalName,
 		ExternalCurrency: row.ExternalCurrency, AccountID: accountID, Mode: row.Mode, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
+		PendingCheckedAt: row.PendingCheckedAt, PendingAppliedSeq: row.PendingAppliedSeq,
 	}, nil
 }
 
@@ -697,6 +722,10 @@ func (r *Repo) ReconnectSource(ctx context.Context, id vo.Id, name, credentialCi
 	return r.q.ReconnectImportSource(ctx, r.db(ctx), reconnectSourceParams{
 		Name: name, CredentialCiphertext: &credentialCiphertext, UpdatedAt: at, ID: id.String(),
 	})
+}
+
+func (r *Repo) SetSourcePendingEnabled(ctx context.Context, id vo.Id, enabled bool, at time.Time) error {
+	return r.q.SetImportSourcePendingEnabled(ctx, r.db(ctx), setSourcePendingParams{PendingEnabled: enabled, UpdatedAt: at, ID: id.String()})
 }
 
 func (r *Repo) UpsertCredentialKey(ctx context.Context, k *model.ImportCredentialKey) error {

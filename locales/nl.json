@@ -294,6 +294,16 @@
       "over_limit": "{amount} boven de limiet",
       "limit_short": "limiet {amount}",
       "overdraft_short": "debetlimiet {amount}"
+    },
+    "pending": {
+      "show_fewer": "Minder tonen",
+      "heading": "In afwachting bij de bank · {count}",
+      "heading_sum": "In afwachting bij de bank · {amount}",
+      "no_date": "Geen datum",
+      "show_all": "Alles tonen ({count})",
+      "balance_sum": "{amount} in afwachting · niet in saldo",
+      "balance_count": "In afwachting: {count} · niet in saldo",
+      "mark": "Banktransacties in afwachting"
     }
   },
   "settings": {
@@ -1018,7 +1028,10 @@
       "menu_item": "Import & export",
       "header": "Import & export",
       "history": "Importgeschiedenis",
-      "sync_all_done": "{imported} geïmporteerd, {matched} gematcht, {failed} mislukt"
+      "sync_all_done": "{imported} geïmporteerd, {matched} gematcht, {failed} mislukt",
+      "sync_all_done_pending": "{imported} geïmporteerd, {matched} gematcht, {failed} mislukt, {pending} in afwachting bij de bank",
+      "sync_all_pending_only": "Niets nieuws geïmporteerd, {pending} in afwachting bij de bank",
+      "sync_all_pending_failed": "Niets nieuws geïmporteerd, {pending} in afwachting bij de bank, {failed} mislukt"
     },
     "apple_wallet": {
       "header": "Apple Wallet",
@@ -1125,6 +1138,10 @@
       }
     },
     "simplefin": {
+      "pending": {
+        "label": "Transacties in afwachting tonen",
+        "note": "Aankopen die uw bank nog niet heeft geboekt. Ze worden bij de rekening getoond en niet meegeteld."
+      },
       "menu_item": "{name}",
       "title": "{name}",
       "intro": "Stel synchronisatie in via {name} Bridge. Uw {name}-gegevens worden op dit apparaat versleuteld met een wachtwoordzin die alleen u kent; de server bewaart ze versleuteld.",
@@ -1199,7 +1216,10 @@
         "change": "Wijzigen",
         "last_synced": "Laatst gesynchroniseerd {date}",
         "never": "Nooit gesynchroniseerd",
-        "done_toast": "{imported} geïmporteerd, {matched} gematcht"
+        "done_toast": "{imported} geïmporteerd, {matched} gematcht",
+        "done_pending_toast": "{imported} geïmporteerd, {matched} gematcht, {pending} in afwachting bij de bank",
+        "pending_only_toast": "Niets nieuws geïmporteerd, {pending} in afwachting bij de bank",
+        "partial_pending_toast": "Gesynchroniseerd met problemen: {imported} geïmporteerd, {matched} gematcht, {pending} in afwachting bij de bank"
       }
     },
     "runs": {

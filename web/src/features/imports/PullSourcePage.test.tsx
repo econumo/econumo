@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { queryKeys } from '@/app/queryKeys'
@@ -14,7 +14,7 @@ import { credentialBinding } from './usePullCredential'
 import { PullSourcePage } from './PullSourcePage'
 
 vi.mock('@/hooks/useIsCompact', () => ({ useIsCompact: () => false }))
-vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
+vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() } }))
 
 const ACCESS_URL = 'https://u:p@bridge.example/simplefin'
 const source = (over: Record<string, unknown> = {}) => ({
@@ -222,6 +222,30 @@ it('unlocked device: Sync now posts the decrypted access URL and shows the run s
   expect(await screen.findByText('Completed with errors')).toBeInTheDocument()
   expect(screen.getByText(/ACT-SAV: unsupported currency/)).toBeInTheDocument()
 })
+
+it('a sync with warnings that stored holds warns, and says what it brought', async () => {
+  const { toast } = await import('sonner')
+  vi.mocked(toast.warning).mockClear()
+  vi.mocked(toast.success).mockClear()
+  const wrapped = await createKey('pw')
+  const ciphertext = await encryptCredential(ACCESS_URL)
+  server.use(
+    http.post('*/api/v1/import/list-external-accounts', () => HttpResponse.json({ success: true, message: '', data: { items: [] } })),
+    http.post('*/api/v1/import/sync-source', () =>
+      HttpResponse.json({ success: true, message: '', data: { run: run({ status: 'partial', failedCount: 1 }), accounts: [], pendingCount: 3 } })),
+  )
+  renderPage({
+    importSources: [source({ credentialCiphertext: ciphertext, lastSyncedAt: '2026-09-05 08:00:00' })],
+    importCredentialKey: { ...wrapped, updatedAt: '2026-09-07 10:00:00' },
+    importRuns: [],
+  })
+  const syncButton = await screen.findByRole('button', { name: 'Sync now' })
+  await waitFor(() => expect(syncButton).toBeEnabled())
+  await userEvent.setup().click(syncButton)
+  await waitFor(() => expect(toast.warning).toHaveBeenCalledTimes(1))
+  expect(vi.mocked(toast.warning).mock.calls[0][0]).toMatch(/3 pending/)
+  expect(toast.success).not.toHaveBeenCalled()
+}, 20_000)
 
 it('a failed sync keeps the sync window where it was', async () => {
   const wrapped = await createKey('pw')
@@ -1061,3 +1085,90 @@ it("a queued account under Needs mapping goes by the bank's name, not its id", a
   expect(screen.queryByText('savings')).toBeNull()
   expect(screen.getByRole('button', { name: 'Map to account Savings' })).toBeInTheDocument()
 }, 20_000)
+
+describe('Show pending transactions', () => {
+  const label = 'Show pending transactions'
+  async function connectedBridge(over: Record<string, unknown> = {}, handlers: (bridgeSource: Record<string, unknown>) => RequestHandler[] = () => []) {
+    const wrapped = await createKey('pw')
+    const ciphertext = await encryptCredential(ACCESS_URL)
+    const bridgeSource = source({ id: 'sm', provider: 'bridge:monobank', name: 'Monobank', credentialCiphertext: ciphertext, pendingEnabled: true, ...over })
+    return renderPage({
+      importSources: [bridgeSource],
+      importCredentialKey: { ...wrapped, updatedAt: '2026-09-07 10:00:00' },
+      importRuns: [],
+    }, monobank, [listByAccessUrl({}), ...handlers(bridgeSource)])
+  }
+
+  it("a bridge page shows the switch with its note and the stored state; SimpleFIN's does not", async () => {
+    await connectedBridge({ pendingEnabled: false })
+    const toggle = await screen.findByRole('switch', { name: label })
+    expect(toggle).not.toBeChecked()
+    expect(screen.getByText('Purchases your bank has not booked yet. They are shown on the account and not counted.')).toBeInTheDocument()
+    cleanup()
+
+    const wrapped = await createKey('pw')
+    renderPage({
+      importSources: [source({ credentialCiphertext: await encryptCredential(ACCESS_URL), lastSyncedAt: '2026-09-05 08:00:00' })],
+      importCredentialKey: { ...wrapped, updatedAt: '2026-09-07 10:00:00' },
+      importRuns: [],
+    }, simplefinDescriptor, [listByAccessUrl({})])
+    expect(await screen.findByText('Last synced 2026-09-05 08:00:00')).toBeInTheDocument()
+    expect(screen.queryByRole('switch', { name: label })).toBeNull()
+  })
+
+  it('turning it off posts the new state, refreshes the sources and the holds, and counts the change', async () => {
+    const metrics = await import('@/lib/metrics')
+    const track = vi.spyOn(metrics, 'trackEvent').mockImplementation(() => undefined)
+    onTestFinished(() => track.mockRestore())
+    let posted: unknown
+    let stored: Record<string, unknown> = {}
+    const queryClient = await connectedBridge({}, (bridgeSource) => {
+      stored = bridgeSource
+      return [
+        sourceList(() => [stored]),
+        http.post('*/api/v1/import/update-source-pending', async ({ request }) => {
+          posted = await request.json()
+          stored = { ...stored, pendingEnabled: false }
+          return ok({ item: stored })
+        }),
+      ]
+    })
+    const toggle = await screen.findByRole('switch', { name: label })
+    expect(toggle).toBeChecked()
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+    await userEvent.setup().click(toggle)
+    await waitFor(() => expect(posted).toEqual({ id: 'sm', enabled: false }))
+    await waitFor(() => expect(track).toHaveBeenCalledWith('appImportPendingToggle', { enabled: false }))
+    expect(invalidate).toHaveBeenCalledWith(expect.objectContaining({ queryKey: queryKeys.importSources }))
+    expect(invalidate).toHaveBeenCalledWith(expect.objectContaining({ queryKey: queryKeys.importPending }))
+    expect(screen.getByRole('switch', { name: label })).not.toBeChecked()
+  })
+
+  it('a refusal shows the error and the switch goes back to the stored state', async () => {
+    const { toast } = await import('sonner')
+    vi.mocked(toast.error).mockClear()
+    const held = deferred()
+    await connectedBridge({}, () => [
+      http.post('*/api/v1/import/update-source-pending', async () => {
+        await held.promise
+        return refused('This import provider is not supported.')
+      }),
+    ])
+    const toggle = await screen.findByRole('switch', { name: label })
+    await userEvent.setup().click(toggle)
+    await waitFor(() => expect(toggle).not.toBeChecked())
+    held.resolve()
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('This import provider is not supported.'))
+    expect(toast.error).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(toggle).toBeChecked())
+  })
+
+  it('offline the switch is disabled', async () => {
+    await connectedBridge()
+    const toggle = await screen.findByRole('switch', { name: label })
+    expect(toggle).toBeEnabled()
+    act(() => onlineManager.setOnline(false))
+    onTestFinished(() => act(() => onlineManager.setOnline(true)))
+    expect(toggle).toBeDisabled()
+  })
+})

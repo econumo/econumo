@@ -195,6 +195,10 @@ func (pgsqlQuerier) TouchImportSource(ctx context.Context, db backend.DBTX, p to
 	return pgsqlgen.New(db).TouchImportSource(ctx, pgsqlgen.TouchImportSourceParams(p))
 }
 
+func (pgsqlQuerier) SetImportSourcePendingEnabled(ctx context.Context, db backend.DBTX, p setSourcePendingParams) error {
+	return pgsqlgen.New(db).SetImportSourcePendingEnabled(ctx, pgsqlgen.SetImportSourcePendingEnabledParams(p))
+}
+
 func (pgsqlQuerier) ReconnectImportSource(ctx context.Context, db backend.DBTX, p reconnectSourceParams) error {
 	return pgsqlgen.New(db).ReconnectImportSource(ctx, pgsqlgen.ReconnectImportSourceParams(p))
 }
@@ -463,4 +467,82 @@ func (pgsqlQuerier) ClearImportLinkAppliedRuleOfUser(ctx context.Context, db bac
 
 func (pgsqlQuerier) LockImportTransactionRow(ctx context.Context, db backend.DBTX, transactionID string) error {
 	return pgsqlgen.New(db).LockImportTransactionRow(ctx, transactionID)
+}
+
+func (pgsqlQuerier) NextImportSourcePendingFetchSeq(ctx context.Context, db backend.DBTX, id string) (int64, error) {
+	return pgsqlgen.New(db).NextImportSourcePendingFetchSeq(ctx, id)
+}
+
+func (pgsqlQuerier) LockImportSourceForPending(ctx context.Context, db backend.DBTX, id string) (sourcePendingLockRow, error) {
+	r, err := pgsqlgen.New(db).LockImportSourceForPending(ctx, id)
+	return sourcePendingLockRow(r), err
+}
+
+func (pgsqlQuerier) KeyShareImportUser(ctx context.Context, db backend.DBTX, id string) (string, error) {
+	return pgsqlgen.New(db).KeyShareImportUser(ctx, id)
+}
+
+func (pgsqlQuerier) KeyShareImportAccount(ctx context.Context, db backend.DBTX, id string) (string, error) {
+	return pgsqlgen.New(db).KeyShareImportAccount(ctx, id)
+}
+
+func (pgsqlQuerier) LockImportAccountLink(ctx context.Context, db backend.DBTX, id string) (accountLinkRow, error) {
+	a, err := pgsqlgen.New(db).LockImportAccountLink(ctx, id)
+	return accountLinkRow(a), err
+}
+
+func (pgsqlQuerier) SetImportAccountLinkPendingAppliedSeq(ctx context.Context, db backend.DBTX, p linkAppliedSeqParams) error {
+	return pgsqlgen.New(db).SetImportAccountLinkPendingAppliedSeq(ctx, pgsqlgen.SetImportAccountLinkPendingAppliedSeqParams(p))
+}
+
+func (pgsqlQuerier) SetImportAccountLinkPendingCheckedAt(ctx context.Context, db backend.DBTX, p linkCheckedAtParams) error {
+	return pgsqlgen.New(db).SetImportAccountLinkPendingCheckedAt(ctx, pgsqlgen.SetImportAccountLinkPendingCheckedAtParams(p))
+}
+
+func (pgsqlQuerier) UpsertImportPendingTransaction(ctx context.Context, db backend.DBTX, p upsertPendingParams) error {
+	return pgsqlgen.New(db).UpsertImportPendingTransaction(ctx, pgsqlgen.UpsertImportPendingTransactionParams(p))
+}
+
+func (pgsqlQuerier) ListImportPendingTransactionsByAccountLink(ctx context.Context, db backend.DBTX, accountLinkID string) ([]pendingRow, error) {
+	rows, err := pgsqlgen.New(db).ListImportPendingTransactionsByAccountLink(ctx, accountLinkID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]pendingRow, len(rows))
+	for i, row := range rows {
+		out[i] = pendingRow(row)
+	}
+	return out, nil
+}
+
+func (pgsqlQuerier) DeleteImportPendingTransaction(ctx context.Context, db backend.DBTX, id string) error {
+	return pgsqlgen.New(db).DeleteImportPendingTransaction(ctx, id)
+}
+
+func (pgsqlQuerier) DeleteImportPendingTransactionsByAccountLink(ctx context.Context, db backend.DBTX, accountLinkID string) error {
+	return pgsqlgen.New(db).DeleteImportPendingTransactionsByAccountLink(ctx, accountLinkID)
+}
+
+func (pgsqlQuerier) ClearImportAccountLinkPendingCheckedAt(ctx context.Context, db backend.DBTX, id string) error {
+	return pgsqlgen.New(db).ClearImportAccountLinkPendingCheckedAt(ctx, id)
+}
+
+func (pgsqlQuerier) DeleteImportPendingTransactionsBySource(ctx context.Context, db backend.DBTX, sourceID string) error {
+	return pgsqlgen.New(db).DeleteImportPendingTransactionsBySource(ctx, sourceID)
+}
+
+func (pgsqlQuerier) ClearImportAccountLinksPendingCheckedAtBySource(ctx context.Context, db backend.DBTX, sourceID string) error {
+	return pgsqlgen.New(db).ClearImportAccountLinksPendingCheckedAtBySource(ctx, sourceID)
+}
+
+func (pgsqlQuerier) ListImportPendingTransactionsByAccount(ctx context.Context, db backend.DBTX, accountID *string) ([]pendingViewRow, error) {
+	rows, err := pgsqlgen.New(db).ListImportPendingTransactionsByAccount(ctx, accountID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]pendingViewRow, len(rows))
+	for i, row := range rows {
+		out[i] = pendingViewRow(row)
+	}
+	return out, nil
 }

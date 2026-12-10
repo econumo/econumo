@@ -49,6 +49,8 @@ export interface ImportSourceDto {
   /** opaque to the server; '' for push providers */
   credentialCiphertext: string
   cards: ImportCardDto[]
+  /** a bridge's "Show pending transactions" switch; true for every other provider, absent from an older server */
+  pendingEnabled?: boolean
 }
 
 export interface ImportRunErrorDto {
@@ -120,6 +122,25 @@ export interface ImportCredentialKeyDto {
 export interface SyncImportSourceResultDto {
   run: ImportRunDto
   accounts: ExternalAccountDto[]
+  /** absent from an older server */
+  pendingCount?: number
+}
+
+/** A row the bank has not booked yet: never a transaction, never in a balance. */
+export interface ImportPendingTransactionDto {
+  id: Id
+  accountId: Id
+  sourceId: Id
+  sourceName: string
+  payee: string
+  description: string
+  /** the bank's string, verbatim */
+  amount: string
+  currency: string
+  /** UTC "YYYY-MM-DD HH:mm:ss", '' when the bank gave no time */
+  date: string
+  /** UTC "YYYY-MM-DD HH:mm:ss" of the last complete view, '' before one */
+  checkedAt: string
 }
 
 /** link-account / ignore-account / unlink-account: the refreshed source, plus

@@ -32,8 +32,11 @@ type Call struct {
 	// Auth selects which seeded user's token to attach: "owner", "guest",
 	// "readonly" (the lapsed-trial user), "ingest" (the owner's ingest-scoped
 	// PAT), "read" (the owner's read-scoped OAuth token), "" (public/no
-	// token), and in a WithWebPush harness "owner2" (the owner's second
-	// session) or "pat" (the owner's full-scope PAT).
+	// token), in a WithWebPush harness "owner2" (the owner's second
+	// session) or "pat" (the owner's full-scope PAT), and in a
+	// WithPendingShares harness "share_guest" (an accepted guest-role share of
+	// SharedAccount), "share_pending" (an unaccepted share of it) or "mcp" (the
+	// owner's mcp-scoped OAuth token).
 	Auth string
 
 	Body any // JSON-marshalled when non-nil
@@ -118,6 +121,10 @@ type Scenario struct {
 	Telegram bool
 	// WebPush runs the scenario with web push offered (WithWebPush).
 	WebPush bool
+	// PendingShares seeds the share_guest, share_pending and mcp callers (WithPendingShares).
+	PendingShares bool
+	// NoPullProviders runs with SimpleFIN and every bridge off (WithoutPullProviders).
+	NoPullProviders bool
 }
 
 // HarnessOptions are the NewHarness options this scenario needs.
@@ -128,6 +135,12 @@ func (s Scenario) HarnessOptions() []HarnessOption {
 	}
 	if s.WebPush {
 		opts = append(opts, WithWebPush())
+	}
+	if s.PendingShares {
+		opts = append(opts, WithPendingShares())
+	}
+	if s.NoPullProviders {
+		opts = append(opts, WithoutPullProviders())
 	}
 	return opts
 }

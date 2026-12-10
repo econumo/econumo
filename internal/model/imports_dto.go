@@ -209,8 +209,9 @@ func (r SyncImportSourceRequest) Validate() error {
 }
 
 type SyncImportSourceResult struct {
-	Run      ImportRunResult         `json:"run"`
-	Accounts []ExternalAccountResult `json:"accounts"`
+	Run          ImportRunResult         `json:"run"`
+	Accounts     []ExternalAccountResult `json:"accounts"`
+	PendingCount int                     `json:"pendingCount"`
 }
 
 type ImportCardResult struct {
@@ -238,6 +239,9 @@ type ImportSourceResult struct {
 	LastRunErrorCode      string             `json:"lastRunErrorCode"`
 	CredentialCiphertext  string             `json:"credentialCiphertext"`
 	Cards                 []ImportCardResult `json:"cards"`
+	// PendingEnabled is a bridge's "Show pending transactions" switch; true
+	// for every provider that has none.
+	PendingEnabled bool `json:"pendingEnabled"`
 }
 
 type CreateImportSourceResult struct {
@@ -258,11 +262,53 @@ type GetImportBridgeListResult struct {
 	Items []ImportBridgeResult `json:"items"`
 }
 
+// ImportPendingTransactionResult is one hold a bridge reported at its last
+// sync: not a transaction, never in a balance. Date and CheckedAt are UTC
+// "2006-01-02 15:04:05" or "".
+type ImportPendingTransactionResult struct {
+	Id          string `json:"id"`
+	AccountId   string `json:"accountId"`
+	SourceId    string `json:"sourceId"`
+	SourceName  string `json:"sourceName"`
+	Payee       string `json:"payee"`
+	Description string `json:"description"`
+	Amount      string `json:"amount"`
+	Currency    string `json:"currency"`
+	Date        string `json:"date"`
+	CheckedAt   string `json:"checkedAt"`
+}
+
+type GetImportPendingTransactionListResult struct {
+	Items []ImportPendingTransactionResult `json:"items"`
+}
+
 type DeleteImportSourceRequest struct {
 	Id string `json:"id"`
 }
 
 func (r DeleteImportSourceRequest) Validate() error { return requireNonBlank("id", r.Id) }
+
+// UpdateImportSourcePendingRequest sets a bridge source's "Show pending
+// transactions" switch. Enabled is a pointer so an absent field is a
+// validation error rather than a silent false.
+type UpdateImportSourcePendingRequest struct {
+	Id      string `json:"id"`
+	Enabled *bool  `json:"enabled"`
+}
+
+func (r UpdateImportSourcePendingRequest) Validate() error {
+	if err := requireNonBlank("id", r.Id); err != nil {
+		return err
+	}
+	if r.Enabled == nil {
+		return errs.NewValidation("Validation failed", blankField("enabled"))
+	}
+	return nil
+}
+
+type UpdateImportSourcePendingResult struct {
+	Item ImportSourceResult `json:"item"`
+}
 
 type LinkImportAccountRequest struct {
 	SourceId          string `json:"sourceId"`

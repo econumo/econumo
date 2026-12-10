@@ -294,6 +294,16 @@
       "over_limit": "{amount} au-dessus du plafond",
       "limit_short": "plafond {amount}",
       "overdraft_short": "découvert {amount}"
+    },
+    "pending": {
+      "show_fewer": "Afficher moins",
+      "heading": "En attente à la banque · {count}",
+      "heading_sum": "En attente à la banque · {amount}",
+      "no_date": "Sans date",
+      "show_all": "Tout afficher ({count})",
+      "balance_sum": "{amount} en attente · hors solde",
+      "balance_count": "En attente : {count} · hors solde",
+      "mark": "Opérations bancaires en attente"
     }
   },
   "settings": {
@@ -1018,7 +1028,10 @@
       "menu_item": "Import et export",
       "header": "Import et export",
       "history": "Historique des imports",
-      "sync_all_done": "{imported} importées, {matched} rapprochées, {failed} échouées"
+      "sync_all_done": "{imported} importées, {matched} rapprochées, {failed} échouées",
+      "sync_all_done_pending": "{imported} importées, {matched} rapprochées, {failed} échouées, {pending} en attente à la banque",
+      "sync_all_pending_only": "Rien de nouveau importé, {pending} en attente à la banque",
+      "sync_all_pending_failed": "Rien de nouveau importé, {pending} en attente à la banque, {failed} échouées"
     },
     "apple_wallet": {
       "header": "Apple Wallet",
@@ -1125,6 +1138,10 @@
       }
     },
     "simplefin": {
+      "pending": {
+        "label": "Afficher les opérations en attente",
+        "note": "Achats que votre banque n’a pas encore comptabilisés. Ils sont affichés sur le compte et ne sont pas comptés."
+      },
       "menu_item": "{name}",
       "title": "{name}",
       "intro": "Configurez la synchronisation via {name} Bridge. Vos identifiants {name} sont chiffrés sur cet appareil avec une phrase secrète que vous seul connaissez ; le serveur les stocke chiffrés.",
@@ -1199,7 +1216,10 @@
         "change": "Modifier",
         "last_synced": "Dernière synchronisation {date}",
         "never": "Jamais synchronisé",
-        "done_toast": "{imported} importées, {matched} rapprochées"
+        "done_toast": "{imported} importées, {matched} rapprochées",
+        "done_pending_toast": "{imported} importées, {matched} rapprochées, {pending} en attente à la banque",
+        "pending_only_toast": "Rien de nouveau importé, {pending} en attente à la banque",
+        "partial_pending_toast": "Synchronisé avec des problèmes : {imported} importées, {matched} rapprochées, {pending} en attente à la banque"
       }
     },
     "runs": {

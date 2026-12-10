@@ -294,6 +294,16 @@
       "over_limit": "{amount} over limit",
       "limit_short": "limit {amount}",
       "overdraft_short": "overdraft {amount}"
+    },
+    "pending": {
+      "show_fewer": "Show fewer",
+      "heading": "Pending at bank · {count}",
+      "heading_sum": "Pending at bank · {amount}",
+      "no_date": "No date",
+      "show_all": "Show all {count}",
+      "balance_sum": "{amount} pending · not in balance",
+      "balance_count": "{count} pending · not in balance",
+      "mark": "Pending bank transactions"
     }
   },
   "settings": {
@@ -1018,7 +1028,10 @@
       "menu_item": "Import & export",
       "header": "Import & export",
       "history": "Import history",
-      "sync_all_done": "{imported} imported, {matched} matched, {failed} failed"
+      "sync_all_done": "{imported} imported, {matched} matched, {failed} failed",
+      "sync_all_done_pending": "{imported} imported, {matched} matched, {failed} failed, {pending} pending at bank",
+      "sync_all_pending_only": "Nothing new imported, {pending} pending at bank",
+      "sync_all_pending_failed": "Nothing new imported, {pending} pending at bank, {failed} failed"
     },
     "apple_wallet": {
       "header": "Apple Wallet",
@@ -1125,6 +1138,10 @@
       }
     },
     "simplefin": {
+      "pending": {
+        "label": "Show pending transactions",
+        "note": "Purchases your bank has not booked yet. They are shown on the account and not counted."
+      },
       "menu_item": "{name}",
       "title": "{name}",
       "intro": "Set up syncing through {name} Bridge. Your {name} credentials are encrypted on this device with a passphrase only you know; the server stores them encrypted.",
@@ -1199,7 +1216,10 @@
         "change": "Change",
         "last_synced": "Last synced {date}",
         "never": "Never synced",
-        "done_toast": "{imported} imported, {matched} matched"
+        "done_toast": "{imported} imported, {matched} matched",
+        "done_pending_toast": "{imported} imported, {matched} matched, {pending} pending at bank",
+        "pending_only_toast": "Nothing new imported, {pending} pending at bank",
+        "partial_pending_toast": "Synced with problems: {imported} imported, {matched} matched, {pending} pending at bank"
       }
     },
     "runs": {

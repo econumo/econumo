@@ -22,11 +22,13 @@ import {
   useCreateImportRule,
   useCreateImportSource,
   useDeleteImportSource,
+  useIgnoreImportAccount,
   useImportCredentialKey,
   useImportQueuedEvent,
   useImportRules,
   useImportSources,
   useLinkImportAccount,
+  usePendingBankTransactions,
   useRetryImportEvent,
   useSkipQueuedEvent,
   useSyncImportSource,
@@ -285,7 +287,92 @@ it('useSyncImportSource refreshes ledger caches only when the run wrote somethin
   expect(body).toEqual({ sourceId: 's2', accessUrl: 'https://u:p@b/x', startDate: '2026-08-01' })
   expect(queryClient.getQueryState(queryKeys.transactions)?.isInvalidated).toBe(true)
   expect(queryClient.getQueryState(queryKeys.debts)?.isInvalidated).toBe(true)
-  expect(trackEventMock).toHaveBeenCalledWith(METRICS.IMPORT_SYNC, { trigger: 'manual', imported: 2, matched: 1, from: 'settings' })
+  expect(trackEventMock).toHaveBeenCalledWith(METRICS.IMPORT_SYNC, { trigger: 'manual', imported: 2, matched: 1, pending: 0, from: 'settings' })
+})
+
+describe('pending bank rows', () => {
+  const hold = { id: 'h1', accountId: 'a1', sourceId: 'b1', sourceName: 'Monobank', payee: 'Corner Coffee', description: '', amount: '-4.50', currency: 'USD', date: '2026-12-09 10:00:00', checkedAt: '2026-12-09 10:00:05' }
+  const syncRun = {
+    id: 'r1', sourceId: 'b1', provider: 'bridge:monobank', status: 'completed', trigger: 'manual',
+    importedCount: 0, matchedCount: 0, amountsUpdatedCount: 0, queuedCount: 0, skippedCount: 0, failedCount: 0,
+    errors: [], startedAt: '2026-09-07 10:00:00', finishedAt: '2026-09-07 10:00:02',
+  }
+
+  it('a GET started before a mapping change is aborted, and the refetch decides', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((r) => { release = r })
+    let calls = 0
+    let heldAborted: boolean | undefined
+    server.use(
+      http.get('*/api/v1/import/get-pending-transaction-list', async ({ request }) => {
+        calls += 1
+        if (calls === 1) {
+          await gate
+          heldAborted = request.signal.aborted
+          return HttpResponse.json({ success: true, message: '', data: { items: [hold] } })
+        }
+        return HttpResponse.json({ success: true, message: '', data: { items: [] } })
+      }),
+      http.post('*/api/v1/import/ignore-account', () =>
+        HttpResponse.json({ success: true, message: '', data: { item: wireSource, run: null } })),
+    )
+    const { wrapper } = makeWrapper()
+    const { result } = renderHook(() => ({ pending: usePendingBankTransactions(), ignore: useIgnoreImportAccount() }), { wrapper })
+    await waitFor(() => expect(calls).toBe(1))
+    await act(() => result.current.ignore.mutateAsync({ sourceId: 's1', externalAccountId: 'wallet' }))
+    await waitFor(() => expect(result.current.pending.data).toEqual([]))
+    release()
+    await waitFor(() => expect(heldAborted).toBe(true))
+    expect(result.current.pending.data).toEqual([])
+  })
+
+  it('a link, ignore, unlink, reconnect and disconnect each refresh the rows', async () => {
+    server.use(
+      http.post('*/api/v1/import/link-account', () => HttpResponse.json({ success: true, message: '', data: { item: wireSource, run: null } })),
+      http.post('*/api/v1/import/ignore-account', () => HttpResponse.json({ success: true, message: '', data: { item: wireSource, run: null } })),
+      http.post('*/api/v1/import/unlink-account', () => HttpResponse.json({ success: true, message: '', data: { item: wireSource, run: null } })),
+      http.post('*/api/v1/import/create-source', () => HttpResponse.json({ success: true, data: { item: { ...wireSource, credentialCiphertext: 'new' } } })),
+      http.post('*/api/v1/import/delete-source', () => HttpResponse.json({ success: true, data: { items: [] } })),
+    )
+    const { queryClient, wrapper } = makeWrapper()
+    const { result } = renderHook(() => ({
+      link: useLinkImportAccount(),
+      ignore: useIgnoreImportAccount(),
+      unlink: useUnlinkImportAccount(),
+      connect: useCreateImportSource(),
+      disconnect: useDeleteImportSource(),
+    }), { wrapper })
+    const refreshedBy = async (write: () => Promise<unknown>) => {
+      queryClient.setQueryData(queryKeys.importPending, [hold])
+      expect(queryClient.getQueryState(queryKeys.importPending)?.isInvalidated).toBe(false)
+      await act(write)
+      await waitFor(() => expect(queryClient.getQueryState(queryKeys.importPending)?.isInvalidated).toBe(true))
+    }
+    await refreshedBy(() => result.current.link.mutateAsync({ sourceId: 's1', externalAccountId: 'wallet', accountId: 'a1' }))
+    await refreshedBy(() => result.current.ignore.mutateAsync({ sourceId: 's1', externalAccountId: 'wallet' }))
+    await refreshedBy(() => result.current.unlink.mutateAsync({ sourceId: 's1', externalAccountId: 'wallet' }))
+    await refreshedBy(() => result.current.connect.mutateAsync({ provider: 'bridge:monobank', name: 'Monobank', credentialCiphertext: 'new' }))
+    await refreshedBy(() => result.current.disconnect.mutateAsync('s1'))
+  })
+
+  it('a sync reports the holds it stored in its event and refreshes the rows', async () => {
+    server.use(http.post('*/api/v1/import/sync-source', () =>
+      HttpResponse.json({ success: true, message: '', data: { run: syncRun, accounts: [], pendingCount: 2 } })))
+    const { queryClient, wrapper } = makeWrapper()
+    queryClient.setQueryData(queryKeys.importPending, [hold])
+    const { result } = renderHook(() => useSyncImportSource(), { wrapper })
+    await act(() => result.current.mutateAsync({ sourceId: 'b1', accessUrl: 'https://u:p@b/x', binding: 'v1:c v1:k', startDate: '2026-08-01' }))
+    expect(trackEventMock).toHaveBeenCalledWith(METRICS.IMPORT_SYNC, { trigger: 'manual', imported: 0, matched: 0, pending: 2, from: 'settings' })
+    await waitFor(() => expect(queryClient.getQueryState(queryKeys.importPending)?.isInvalidated).toBe(true))
+  })
+
+  it('a server without the route reads as no rows', async () => {
+    server.use(http.get('*/api/v1/import/get-pending-transaction-list', () => HttpResponse.json({ message: 'Not Found' }, { status: 404 })))
+    const { wrapper } = makeWrapper()
+    const { result } = renderHook(() => usePendingBankTransactions(), { wrapper })
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(result.current.data).toEqual([])
+  })
 })
 
 it('a sync refreshes the payees with the suggestions', async () => {

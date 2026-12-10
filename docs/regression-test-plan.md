@@ -2393,6 +2393,63 @@ Run the section once with SimpleFIN on; run the items marked **(SimpleFIN off)**
       nothing; with `--force` it ends `Deleted N connection(s).`, the connections are gone
       as after Disconnect, and the imported transactions stay.
 
+Pending bank rows: except the SimpleFIN item, every item here needs a bridge that returns
+pending rows for `pending=1`, such as the example bridge with its companion change in
+`econumo/bridge-example` (today's row is a hold until noon UTC, then booked). Map Example's
+"Checking" onto a USD account first.
+
+- [ ] Pending at bank 📱: before noon UTC, Sync now
+      on Example's page toasts "N imported, M matched, K pending at bank". The mapped account's
+      page shows "Pending at bank · <sum>" (the number of holds instead when any is in another currency) on a grey card with an amber clock above the transaction list, with
+      clock-marked muted rows (payee, date or "No date", signed amount); a row cannot be opened, dragged or selected. The balance is
+      the same as before the sync and "<sum> pending · not in balance" shows under it. On a phone the card is
+      full width above the list.
+- [ ] More than five holds 📱: the card shows five rows and "Show all K"; after "Show all K"
+      every hold is reachable inside the card and the button reads "Show fewer".
+- [ ] Fold the card 📱: the heading line ends with "Hide"; tapping the line folds the card to
+      that one line, "Pending at bank · <sum>", now ending with "Show"; tapping again opens it. The choice is remembered on this
+      device: reload, or open another account with holds, and the card is in the same state.
+      The line under the balance and the clock marks stay either way.
+- [ ] Pending only 📱: a sync that imports nothing but finds holds toasts "Nothing new
+      imported, K pending at bank", on the source page and from the sidebar sync button.
+- [ ] Clock mark 📱: the sidebar row, the collapsed rail button and the phone account tile of
+      that account show a small amber clock; no other account does. A screen reader reads the rail
+      button as "<account> · Pending bank transactions", and the row and tile include
+      "Pending bank transactions".
+- [ ] Pending with problems 📱: a sync whose answer carries an `errors` entry but still holds
+      toasts "Synced with problems: N imported, M matched, K pending at bank". A sidebar pass
+      where one source fails (stop Second Bank) and Example finds holds toasts "Nothing new
+      imported, K pending at bank, 1 failed".
+- [ ] Pending offline 📱: with the account page open, go offline: the card and the hint stay.
+      A cold start offline (reload while offline) shows no card and no hint.
+- [ ] Hold settles 📱: after noon UTC the next sync removes the hold from the card and
+      imports the booked row once (a further sync imports 0); with no holds left the card,
+      the hint and the clock mark are gone. A hold dated days before the sync's start date
+      goes the same way once the bridge stops returning it: a clean sync covering today keeps
+      only the holds the bank still reports, whatever their dates.
+- [ ] Holds with a warning: when the bridge's answer carries an `errors` entry, the sync only
+      adds or updates holds; one the bridge stopped returning stays on the card until a clean
+      sync (or until it has gone unreported for 14 days, which the unit tests cover).
+- [ ] Mapping changes 📱: Ignore or Remap Example's "Checking" and its holds disappear from the
+      old account at once (no sync needed); Disconnect Example and they are gone; after a
+      reconnect they stay gone until the next sync.
+- [ ] SimpleFIN never pending: a SimpleFIN source never shows a pending card, hint or clock
+      mark, and its sync toasts never mention "pending at bank".
+- [ ] Shared and never counted 📱: a member with read-only access to the shared account sees the
+      same card and clock mark. A hold never appears in a budget, a report or a low-balance
+      warning.
+- [ ] Show pending transactions 📱: Example's page has a "Show pending transactions" switch,
+      on by default, with "Purchases your bank has not booked yet. They are shown on the
+      account and not counted." under it; SimpleFIN's and Apple Wallet's pages have none.
+      Offline the switch is disabled.
+- [ ] Switch off 📱: turning it off removes the card, the hint under the balance and the clock
+      marks of Example's accounts at once, for the owner and for every member of a shared
+      account (another member's own bridge on the same account still shows its holds). A
+      sync while off still runs but its toast never mentions "pending at bank". A read-only
+      user's attempt fails with the read-only message and the switch returns to its state.
+- [ ] Switch on again 📱: turning it back on shows the holds at once, with no sync (the
+      sync kept them while hidden: a hold the bank added meanwhile is there too).
+
 ## 6. Recurring transactions
 
 - [ ] 📱 Create a recurring rule (from a transaction's "make recurring" and

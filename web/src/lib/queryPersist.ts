@@ -226,6 +226,8 @@ export function createPersistOptions({ throttleTime = 1000 }: { throttleTime?: n
         query.queryKey[0] !== queryKeys.billingAccess[0] &&
         // read before any session; whether a profile has a password must be current
         query.queryKey[0] !== queryKeys.desktopProfiles[0] &&
+        // a hold is "now" at the bank: a restored list would show holds long settled
+        query.queryKey[0] !== queryKeys.importPending[0] &&
         (query.state.status === 'success' || isHeldBridgeList(query)) &&
         !isLongReport(query.queryKey, query.state.data),
       // A paused login carries the password, and a restored mutation has no

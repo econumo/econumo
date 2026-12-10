@@ -1,6 +1,6 @@
 import { waitFor } from '@testing-library/react'
 import { AxiosError, type AxiosResponse } from 'axios'
-import { dehydrate, hashKey, QueryClient } from '@tanstack/react-query'
+import { dehydrate, hashKey, hydrate, QueryClient } from '@tanstack/react-query'
 import { IDBFactory } from 'fake-indexeddb'
 import { fixtureAccounts, fixtureOwner, fixtureUser } from '@/test/fixtures'
 import { installTransactionTracking, resetRevisions } from '@/features/transactions/revisionTracking'
@@ -389,5 +389,30 @@ describe('the bridge list after a failed refresh', () => {
   it('other queries that failed are still left out', async () => {
     const { query } = await persistedAfter(['accounts'], fixtureAccounts)
     expect(query).toBeUndefined()
+  })
+})
+
+describe('the pending bank rows', () => {
+  const holds = [{ id: 'h1', accountId: 'a1', sourceId: 's1', sourceName: 'Bank', payee: 'Corner Coffee', description: '', amount: '-4.50', currency: 'USD', date: '', checkedAt: '' }]
+
+  beforeEach(() => localStorage.clear())
+
+  it('are never dehydrated', () => {
+    const should = createPersistOptions().dehydrateOptions.shouldDehydrateQuery
+    expect(should({ queryKey: ['importPending'], state: { status: 'success', data: holds } })).toBe(false)
+  })
+
+  it('are absent from a client restored after a cold start', async () => {
+    const client = new QueryClient()
+    client.setQueryData(['importPending'], holds)
+    client.setQueryData(['accounts'], fixtureAccounts)
+    const options = createPersistOptions({ throttleTime: 0 })
+    await options.persister.persistClient({ timestamp: Date.now(), buster: options.buster, clientState: dehydrate(client, options.dehydrateOptions) })
+    await waitFor(() => expect(localStorage.getItem(QUERY_CACHE_KEY)).not.toBeNull())
+    const restored = await createPersistOptions().persister.restoreClient()
+    const cold = new QueryClient()
+    hydrate(cold, restored!.clientState)
+    expect(cold.getQueryData(['accounts'])).toEqual(fixtureAccounts)
+    expect(cold.getQueryData(['importPending'])).toBeUndefined()
   })
 })

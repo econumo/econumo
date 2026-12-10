@@ -294,6 +294,16 @@
       "over_limit": "{amount} über dem Limit",
       "limit_short": "Limit {amount}",
       "overdraft_short": "Dispo {amount}"
+    },
+    "pending": {
+      "show_fewer": "Weniger anzeigen",
+      "heading": "Bei der Bank ausstehend · {count}",
+      "heading_sum": "Bei der Bank ausstehend · {amount}",
+      "no_date": "Kein Datum",
+      "show_all": "Alle anzeigen ({count})",
+      "balance_sum": "{amount} ausstehend · nicht im Saldo",
+      "balance_count": "Ausstehend: {count} · nicht im Saldo",
+      "mark": "Ausstehende Bankbuchungen"
     }
   },
   "settings": {
@@ -1018,7 +1028,10 @@
       "menu_item": "Import & Export",
       "header": "Import & Export",
       "history": "Importverlauf",
-      "sync_all_done": "{imported} importiert, {matched} abgeglichen, {failed} fehlgeschlagen"
+      "sync_all_done": "{imported} importiert, {matched} abgeglichen, {failed} fehlgeschlagen",
+      "sync_all_done_pending": "{imported} importiert, {matched} abgeglichen, {failed} fehlgeschlagen, {pending} bei der Bank ausstehend",
+      "sync_all_pending_only": "Nichts Neues importiert, {pending} bei der Bank ausstehend",
+      "sync_all_pending_failed": "Nichts Neues importiert, {pending} bei der Bank ausstehend, {failed} fehlgeschlagen"
     },
     "apple_wallet": {
       "header": "Apple Wallet",
@@ -1125,6 +1138,10 @@
       }
     },
     "simplefin": {
+      "pending": {
+        "label": "Ausstehende Transaktionen anzeigen",
+        "note": "Käufe, die Ihre Bank noch nicht gebucht hat. Sie werden beim Konto angezeigt und nicht mitgezählt."
+      },
       "menu_item": "{name}",
       "title": "{name}",
       "intro": "Richten Sie die Synchronisierung über {name} Bridge ein. Ihre {name}-Zugangsdaten werden auf diesem Gerät mit einer Passphrase verschlüsselt, die nur Sie kennen; der Server speichert sie verschlüsselt.",
@@ -1199,7 +1216,10 @@
         "change": "Ändern",
         "last_synced": "Zuletzt synchronisiert {date}",
         "never": "Noch nie synchronisiert",
-        "done_toast": "{imported} importiert, {matched} abgeglichen"
+        "done_toast": "{imported} importiert, {matched} abgeglichen",
+        "done_pending_toast": "{imported} importiert, {matched} abgeglichen, {pending} bei der Bank ausstehend",
+        "pending_only_toast": "Nichts Neues importiert, {pending} bei der Bank ausstehend",
+        "partial_pending_toast": "Mit Problemen synchronisiert: {imported} importiert, {matched} abgeglichen, {pending} bei der Bank ausstehend"
       }
     },
     "runs": {

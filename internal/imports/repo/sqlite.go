@@ -136,6 +136,10 @@ func (sqliteQuerier) TouchImportSource(ctx context.Context, db backend.DBTX, p t
 	return sqlitegen.New(db).TouchImportSource(ctx, p)
 }
 
+func (sqliteQuerier) SetImportSourcePendingEnabled(ctx context.Context, db backend.DBTX, p setSourcePendingParams) error {
+	return sqlitegen.New(db).SetImportSourcePendingEnabled(ctx, p)
+}
+
 func (sqliteQuerier) ReconnectImportSource(ctx context.Context, db backend.DBTX, p reconnectSourceParams) error {
 	return sqlitegen.New(db).ReconnectImportSource(ctx, p)
 }
@@ -316,4 +320,64 @@ func (sqliteQuerier) ClearImportLinkAppliedRuleOfUser(ctx context.Context, db ba
 // every transaction.
 func (sqliteQuerier) LockImportTransactionRow(context.Context, backend.DBTX, string) error {
 	return nil
+}
+
+func (sqliteQuerier) NextImportSourcePendingFetchSeq(ctx context.Context, db backend.DBTX, id string) (int64, error) {
+	return sqlitegen.New(db).NextImportSourcePendingFetchSeq(ctx, id)
+}
+
+func (sqliteQuerier) LockImportSourceForPending(ctx context.Context, db backend.DBTX, id string) (sourcePendingLockRow, error) {
+	return sqlitegen.New(db).LockImportSourceForPending(ctx, id)
+}
+
+func (sqliteQuerier) KeyShareImportUser(ctx context.Context, db backend.DBTX, id string) (string, error) {
+	return sqlitegen.New(db).KeyShareImportUser(ctx, id)
+}
+
+func (sqliteQuerier) KeyShareImportAccount(ctx context.Context, db backend.DBTX, id string) (string, error) {
+	return sqlitegen.New(db).KeyShareImportAccount(ctx, id)
+}
+
+func (sqliteQuerier) LockImportAccountLink(ctx context.Context, db backend.DBTX, id string) (accountLinkRow, error) {
+	return sqlitegen.New(db).LockImportAccountLink(ctx, id)
+}
+
+func (sqliteQuerier) SetImportAccountLinkPendingAppliedSeq(ctx context.Context, db backend.DBTX, p linkAppliedSeqParams) error {
+	return sqlitegen.New(db).SetImportAccountLinkPendingAppliedSeq(ctx, p)
+}
+
+func (sqliteQuerier) SetImportAccountLinkPendingCheckedAt(ctx context.Context, db backend.DBTX, p linkCheckedAtParams) error {
+	return sqlitegen.New(db).SetImportAccountLinkPendingCheckedAt(ctx, p)
+}
+
+func (sqliteQuerier) UpsertImportPendingTransaction(ctx context.Context, db backend.DBTX, p upsertPendingParams) error {
+	return sqlitegen.New(db).UpsertImportPendingTransaction(ctx, p)
+}
+
+func (sqliteQuerier) ListImportPendingTransactionsByAccountLink(ctx context.Context, db backend.DBTX, accountLinkID string) ([]pendingRow, error) {
+	return sqlitegen.New(db).ListImportPendingTransactionsByAccountLink(ctx, accountLinkID)
+}
+
+func (sqliteQuerier) DeleteImportPendingTransaction(ctx context.Context, db backend.DBTX, id string) error {
+	return sqlitegen.New(db).DeleteImportPendingTransaction(ctx, id)
+}
+
+func (sqliteQuerier) DeleteImportPendingTransactionsByAccountLink(ctx context.Context, db backend.DBTX, accountLinkID string) error {
+	return sqlitegen.New(db).DeleteImportPendingTransactionsByAccountLink(ctx, accountLinkID)
+}
+
+func (sqliteQuerier) ClearImportAccountLinkPendingCheckedAt(ctx context.Context, db backend.DBTX, id string) error {
+	return sqlitegen.New(db).ClearImportAccountLinkPendingCheckedAt(ctx, id)
+}
+
+func (sqliteQuerier) DeleteImportPendingTransactionsBySource(ctx context.Context, db backend.DBTX, sourceID string) error {
+	return sqlitegen.New(db).DeleteImportPendingTransactionsBySource(ctx, sourceID)
+}
+
+func (sqliteQuerier) ClearImportAccountLinksPendingCheckedAtBySource(ctx context.Context, db backend.DBTX, sourceID string) error {
+	return sqlitegen.New(db).ClearImportAccountLinksPendingCheckedAtBySource(ctx, sourceID)
+}
+
+func (sqliteQuerier) ListImportPendingTransactionsByAccount(ctx context.Context, db backend.DBTX, accountID *string) ([]pendingViewRow, error) {
+	return sqlitegen.New(db).ListImportPendingTransactionsByAccount(ctx, accountID)
 }

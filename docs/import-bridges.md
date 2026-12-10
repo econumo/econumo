@@ -180,7 +180,7 @@ example bridge derives the access password from the token (an HMAC), so it store
 
 ```
 GET <access URL path>/accounts?balances-only=1
-GET <access URL path>/accounts?start-date=1772341200&end-date=1772427600
+GET <access URL path>/accounts?start-date=1772341200&end-date=1772427600&pending=1
 Authorization: Basic <user:password from the access URL>
 Accept: application/json
 ```
@@ -189,12 +189,15 @@ The accounts request needs the access password the claim returned, not the token
 Econumo appends `/accounts` to the access URL's path (a trailing `/` on the path is
 dropped first) and moves the user and password into the `Authorization` header.
 
-- `balances-only=1` asks for the account list, without transactions.
+- `balances-only=1` asks for the account list, without transactions. It never carries
+  `pending`.
+- A transaction fetch sends `start-date=…&end-date=…&pending=1`.
 - `start-date` and `end-date` are Unix seconds. The end is exclusive. Both are the user's
   local midnights (the start of the first day, and the start of the day after the last),
   so they rarely fall on UTC midnight. The example above is 1 March 2026 in New York:
-  `1772341200` is 00:00 EST (05:00 UTC), and `1772427600` is 00:00 on 2 March. Filter rows by their timestamp, not by their day:
-  return every row with `start-date <= posted < end-date`. A user can ask for at most 400
+  `1772341200` is 00:00 EST (05:00 UTC), and `1772427600` is 00:00 on 2 March. Filter booked rows by their timestamp, not by their day:
+  return every booked row with `start-date <= posted < end-date`. Pending rows are "now":
+  return all of them whatever the range (a pending row without a time is fine). A user can ask for at most 400
   days (the example bridge refuses spans over 500 days, and an end before the start).
 - **401 or 403**: the credentials no longer work. The user reads "The saved Example
   connection is not valid. Reconnect Example with a new setup token."
@@ -230,10 +233,23 @@ The answer is JSON. Econumo reads these fields and ignores everything else:
 
 - `posted` is Unix seconds.
 - `amount` is a signed decimal string: negative is an expense, positive is income.
-- Rows with `"pending": true` are skipped: they often change id and amount when they
-  settle, so send them once they are final.
+- `pending=1` is optional. A bridge that supports it returns not-yet-booked rows in the
+  same `transactions` list with `"pending": true`: `id` required, `amount` a signed decimal
+  string, optionally `transacted_at` or `posted` in Unix seconds, `payee` and
+  `description`. A pending row's id may differ from the settled row's, but never return
+  the same id as both pending and booked in one answer. Return the holds the bank shows now:
+  after a sync whose answer has no `errors` and whose range reaches now, every hold the
+  bridge no longer returns disappears, whatever its date. With an `errors` entry in the
+  answer holds are only added or updated, and one not returned for 14 days is dropped.
+  Econumo shows them read-only on the mapped account, keeps at most 200 per mapped bank
+  account (per mapping: each Econumo mapping of an external account has its own 200), and
+  never counts them in balances. Each connection's page has a "Show pending transactions"
+  switch, on by default; off only hides that connection's holds (syncs keep them up to
+  date). A bridge without support ignores `pending=1` and returns booked rows only. Plain
+  SimpleFIN is never asked.
 - Strings in `errors` are listed with the sync's run in Import history.
-- A transaction Econumo cannot read is recorded as a failed row in the run.
+- A booked transaction Econumo cannot read is recorded as a failed row in the run; an
+  unreadable pending row is dropped silently (its booked row will come).
 
 ### Rules a bridge must follow
 

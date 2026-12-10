@@ -531,6 +531,8 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 		},
 	)
 	importsSvc.SetUserRowLocker(userRepo)
+	importsSvc.SetReadableAccounts(accountSvc)
+	importsSvc.SetReadSnapshot(txm)
 	if !cfg.AppleWalletDisabled {
 		importsSvc.EnableProvider(model.ImportProviderAppleWallet, "Apple Wallet", applewallet.Parser{})
 	}
@@ -786,7 +788,7 @@ func importPullProviders(cfg config.Config) []importPullProvider {
 	}
 	for _, b := range cfg.ImportBridges {
 		origin := b.Origin
-		out = append(out, importPullProvider{name: b.Provider(), displayName: b.Name, options: simplefin.Options{Origin: &origin}})
+		out = append(out, importPullProvider{name: b.Provider(), displayName: b.Name, options: simplefin.Options{Origin: &origin, Pending: true}})
 	}
 	return out
 }

@@ -294,6 +294,16 @@
       "over_limit": "{amount} por encima del límite",
       "limit_short": "límite {amount}",
       "overdraft_short": "descubierto {amount}"
+    },
+    "pending": {
+      "show_fewer": "Mostrar menos",
+      "heading": "Pendiente en el banco · {count}",
+      "heading_sum": "Pendiente en el banco · {amount}",
+      "no_date": "Sin fecha",
+      "show_all": "Mostrar todo ({count})",
+      "balance_sum": "{amount} pendiente · fuera del saldo",
+      "balance_count": "Pendientes: {count} · fuera del saldo",
+      "mark": "Transacciones bancarias pendientes"
     }
   },
   "settings": {
@@ -1018,7 +1028,10 @@
       "menu_item": "Importar y exportar",
       "header": "Importar y exportar",
       "history": "Historial de importaciones",
-      "sync_all_done": "{imported} importadas, {matched} emparejadas, {failed} fallidas"
+      "sync_all_done": "{imported} importadas, {matched} emparejadas, {failed} fallidas",
+      "sync_all_done_pending": "{imported} importadas, {matched} emparejadas, {failed} fallidas, {pending} pendientes en el banco",
+      "sync_all_pending_only": "No se importó nada nuevo, {pending} pendientes en el banco",
+      "sync_all_pending_failed": "No se importó nada nuevo, {pending} pendientes en el banco, {failed} fallidas"
     },
     "apple_wallet": {
       "header": "Apple Wallet",
@@ -1125,6 +1138,10 @@
       }
     },
     "simplefin": {
+      "pending": {
+        "label": "Mostrar transacciones pendientes",
+        "note": "Compras que tu banco aún no ha contabilizado. Se muestran en la cuenta y no se cuentan."
+      },
       "menu_item": "{name}",
       "title": "{name}",
       "intro": "Configura la sincronización a través de {name} Bridge. Tus credenciales de {name} se cifran en este dispositivo con una frase de contraseña que solo tú conoces; el servidor las almacena cifradas.",
@@ -1199,7 +1216,10 @@
         "change": "Cambiar",
         "last_synced": "Última sincronización {date}",
         "never": "Nunca sincronizado",
-        "done_toast": "{imported} importadas, {matched} emparejadas"
+        "done_toast": "{imported} importadas, {matched} emparejadas",
+        "done_pending_toast": "{imported} importadas, {matched} emparejadas, {pending} pendientes en el banco",
+        "pending_only_toast": "No se importó nada nuevo, {pending} pendientes en el banco",
+        "partial_pending_toast": "Sincronizado con problemas: {imported} importadas, {matched} emparejadas, {pending} pendientes en el banco"
       }
     },
     "runs": {

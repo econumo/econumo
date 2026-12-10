@@ -1,6 +1,6 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, focusManager, onlineManager } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
@@ -8,6 +8,8 @@ import { coreHandlers, fixtureAccounts, fixtureOwner, fixtureTransactions, fixtu
 import { useUiStore } from '@/app/uiStore'
 import { formatShortInstantDay } from '@/lib/datetime'
 import { AccountPage } from './AccountPage'
+import { __resetPendingShownForTests } from './pendingBank'
+import * as metrics from '@/lib/metrics'
 import { TransactionDialog } from '@/features/transactions/TransactionDialog'
 
 function mockViewport(compact: boolean) {
@@ -871,5 +873,206 @@ describe('header type and credit line', () => {
     await screen.findByRole('heading', { name: 'Cash' })
     expect(screen.queryByTestId('account-detail')).not.toBeInTheDocument()
     expect(screen.queryByText('Savings')).not.toBeInTheDocument()
+  })
+})
+
+describe('pending at bank', () => {
+  const pending = (over: Record<string, unknown>) => ({
+    id: 'p1', accountId: 'a1', sourceId: 's1', sourceName: 'Bank Bridge', payee: 'Corner Coffee', description: 'card tap',
+    amount: '-4.50', currency: 'USD', date: '2026-07-02 09:30:00', checkedAt: '2026-07-01 08:00:00', ...over,
+  })
+  const twoRows = [
+    pending({}),
+    pending({ id: 'p2', payee: 'Green Grocer', description: '', amount: '-62.18', date: '' }),
+    pending({ id: 'p3', accountId: 'a2', payee: 'Elsewhere Inc' }),
+  ]
+  const usePending = (rows: unknown[]) => server.use(...coreHandlers({ importPending: rows }))
+
+  beforeEach(() => {
+    __resetPendingShownForTests()
+  })
+
+  it('shows the card with both rows, read-only, and a hint below the balance', async () => {
+    mockViewport(false)
+    usePending(twoRows)
+    renderPage()
+    const card = await screen.findByTestId('pending-bank-card')
+    expect(card).toHaveAttribute('role', 'region')
+    expect(card).toHaveAccessibleName('Pending at bank · −$66.68')
+    expect(within(card).getByText('Corner Coffee')).toBeInTheDocument()
+    expect(within(card).getByText('Green Grocer')).toBeInTheDocument()
+    expect(within(card).queryByText('Elsewhere Inc')).not.toBeInTheDocument()
+    expect(within(card).getByText('No date')).toBeInTheDocument()
+    expect(within(card).getByText(formatShortInstantDay('2026-07-02 09:30:00', 'en'))).toBeInTheDocument()
+    expect(within(card).getAllByTestId('pending-bank-row')).toHaveLength(2)
+    expect(within(card).getAllByRole('button')).toHaveLength(1)
+    expect(within(card).queryAllByRole('link')).toHaveLength(0)
+    expect(within(card).getAllByTestId('pending-bank-row')[0]).toHaveTextContent('−$4.50')
+
+    const hint = screen.getByTestId('account-pending-hint')
+    expect(hint).toHaveTextContent('−$66.68 pending · not in balance')
+    const balance = screen.getByTestId('account-balance')
+    expect(balance).toHaveTextContent('$100.50')
+    expect(balance.parentElement).not.toContainElement(hint)
+    // Configure stays on the balance line, not pushed down to the hint's
+    const configure = screen.getByRole('button', { name: 'Configure' })
+    expect(configure.parentElement).toContainElement(balance)
+    expect(configure.parentElement).not.toContainElement(hint)
+  })
+
+  it('phone: the hint is its own line below the balance row', async () => {
+    mockViewport(true)
+    usePending(twoRows)
+    renderPage()
+    const hint = await screen.findByTestId('account-pending-hint')
+    expect(hint).toHaveTextContent('−$66.68 pending · not in balance')
+    expect(screen.getByTestId('account-balance')).not.toContainElement(hint)
+    expect(screen.getByTestId('account-balance').compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.getByTestId('pending-bank-card')).toBeInTheDocument()
+  })
+
+  it('leaves the balance exactly as without holds', async () => {
+    mockViewport(false)
+    usePending(twoRows)
+    renderPage()
+    await screen.findByTestId('pending-bank-card')
+    const withHolds = screen.getByTestId('account-balance').textContent
+    cleanup()
+    usePending([])
+    renderPage()
+    await screen.findByRole('heading', { name: 'Cash' })
+    expect(screen.getByTestId('account-balance').textContent).toBe(withHolds)
+  })
+
+  it('shows neither the card nor the hint without holds', async () => {
+    mockViewport(false)
+    const track = vi.spyOn(metrics, 'trackEvent').mockImplementation(() => undefined)
+    onTestFinished(() => track.mockRestore())
+    renderPage()
+    await screen.findByTestId('tx-t1')
+    expect(screen.queryByTestId('pending-bank-card')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('account-pending-hint')).not.toBeInTheDocument()
+    expect(track).not.toHaveBeenCalledWith(metrics.METRICS.ACCOUNT_PENDING_SHOW, expect.anything())
+  })
+
+  it('shows five rows until Show all is clicked', async () => {
+    mockViewport(false)
+    const user = userEvent.setup()
+    usePending(Array.from({ length: 7 }, (_, i) => pending({ id: `p${i}`, payee: `Shop ${i}` })))
+    renderPage()
+    const card = await screen.findByTestId('pending-bank-card')
+    expect(within(card).getAllByTestId('pending-bank-row')).toHaveLength(5)
+    await user.click(within(card).getByRole('button', { name: 'Show all 7' }))
+    expect(within(card).getAllByTestId('pending-bank-row')).toHaveLength(7)
+    expect(within(card).queryByRole('button', { name: 'Show all 7' })).not.toBeInTheDocument()
+    await user.click(within(card).getByRole('button', { name: 'Show fewer' }))
+    expect(within(card).getAllByTestId('pending-bank-row')).toHaveLength(5)
+    expect(within(card).getByRole('button', { name: 'Show all 7' })).toBeInTheDocument()
+  })
+
+  it('folds to its heading line and remembers that on this device', async () => {
+    mockViewport(false)
+    onTestFinished(() => localStorage.removeItem('econumo.pendingCollapsed'))
+    const user = userEvent.setup()
+    usePending(twoRows)
+    renderPage()
+    const card = await screen.findByTestId('pending-bank-card')
+    const heading = within(card).getByRole('button', { name: /^Pending at bank · −\$66\.68\s*Hide$/ })
+    expect(heading).toHaveAttribute('aria-expanded', 'true')
+    await user.click(heading)
+    expect(heading).toHaveAttribute('aria-expanded', 'false')
+    expect(heading).toHaveAccessibleName(expect.stringMatching(/^Pending at bank · −\$66\.68\s*Show$/))
+    expect(within(card).queryAllByTestId('pending-bank-row')).toHaveLength(0)
+    expect(screen.getByTestId('account-pending-hint')).toBeInTheDocument()
+    cleanup()
+    renderPage()
+    const again = await screen.findByTestId('pending-bank-card')
+    expect(within(again).queryAllByTestId('pending-bank-row')).toHaveLength(0)
+    await user.click(within(again).getByRole('button', { name: /^Pending at bank · −\$66\.68\s*Show$/ }))
+    expect(within(again).getAllByTestId('pending-bank-row')).toHaveLength(2)
+    cleanup()
+    renderPage()
+    expect(within(await screen.findByTestId('pending-bank-card')).getAllByTestId('pending-bank-row')).toHaveLength(2)
+  })
+
+  it('never says when the bank was checked', async () => {
+    mockViewport(false)
+    usePending(twoRows)
+    renderPage()
+    const card = await screen.findByTestId('pending-bank-card')
+    expect(within(card).queryByText(/checked/i)).not.toBeInTheDocument()
+  })
+
+  it('tracks the first show once, with only the row count', async () => {
+    mockViewport(false)
+    const track = vi.spyOn(metrics, 'trackEvent').mockImplementation(() => undefined)
+    onTestFinished(() => track.mockRestore())
+    usePending(twoRows)
+    renderPage()
+    await screen.findByTestId('pending-bank-card')
+    await waitFor(() => expect(track).toHaveBeenCalledWith(metrics.METRICS.ACCOUNT_PENDING_SHOW, { rows: 2 }))
+    cleanup()
+    renderPage()
+    await screen.findByTestId('pending-bank-card')
+    expect(track.mock.calls.filter(([m]) => m === metrics.METRICS.ACCOUNT_PENDING_SHOW)).toHaveLength(1)
+  })
+
+  it('names the source on each row only when two sources feed the account', async () => {
+    mockViewport(false)
+    usePending([pending({}), pending({ id: 'p2', sourceId: 's2', payee: 'Green Grocer' })])
+    renderPage()
+    const rows = await screen.findAllByTestId('pending-bank-row')
+    for (const r of rows) expect(r).toHaveTextContent('Bank Bridge')
+    cleanup()
+    usePending([pending({}), pending({ id: 'p2', payee: 'Green Grocer' })])
+    renderPage()
+    const single = await screen.findAllByTestId('pending-bank-row')
+    for (const r of single) expect(r).not.toHaveTextContent('Bank Bridge')
+  })
+
+  it('a warm page keeps the card offline and asks the server nothing', async () => {
+    mockViewport(false)
+    usePending(twoRows)
+    let reads = 0
+    server.events.on('request:start', ({ request }) => {
+      if (request.url.includes('/api/v1/import/get-pending-transaction-list')) reads += 1
+    })
+    onTestFinished(() => server.events.removeAllListeners('request:start'))
+    const queryClient = renderPage()
+    await screen.findByTestId('pending-bank-card')
+    await waitFor(() => expect(queryClient.getQueryState(['importPending'])?.fetchStatus).toBe('idle'))
+    const before = reads
+    act(() => onlineManager.setOnline(false))
+    onTestFinished(() => act(() => onlineManager.setOnline(true)))
+    await act(async () => {
+      void queryClient.invalidateQueries({ queryKey: ['importPending'] })
+      focusManager.setFocused(false)
+      focusManager.setFocused(true)
+    })
+    onTestFinished(() => focusManager.setFocused(undefined))
+    await waitFor(() => expect(queryClient.getQueryState(['importPending'])?.fetchStatus).toBe('paused'))
+    expect(reads).toBe(before)
+    expect(screen.getByTestId('pending-bank-card')).toBeInTheDocument()
+    expect(screen.getByTestId('account-pending-hint')).toBeInTheDocument()
+  })
+
+  it('a foreign hold shows the digits the bank sent, and the hint counts', async () => {
+    mockViewport(false)
+    usePending([pending({ currency: 'EUR', amount: '-0.40' })])
+    renderPage()
+    const [r] = await screen.findAllByTestId('pending-bank-row')
+    expect(r.textContent).toMatch(/−(EUR\s?0\.40|0\.40\s?EUR)$/)
+    expect(screen.getByTestId('account-pending-hint')).toHaveTextContent('1 pending · not in balance')
+    expect(screen.getByTestId('pending-bank-card')).toHaveAccessibleName('Pending at bank · 1')
+  })
+
+  it('a foreign hold of whole cents keeps its trailing zero', async () => {
+    mockViewport(false)
+    usePending([pending({ currency: 'EUR', amount: '-4.50' }), pending({ id: 'p2', currency: 'EUR', amount: '12', payee: 'Refund' })])
+    renderPage()
+    const [cents, refund] = await screen.findAllByTestId('pending-bank-row')
+    expect(cents.textContent).toMatch(/−(EUR\s?4\.50|4\.50\s?EUR)$/)
+    expect(refund.textContent).toMatch(/\+(EUR\s?12|12\s?EUR)$/)
+    expect(screen.getByTestId('account-pending-hint')).toHaveTextContent('2 pending')
   })
 })

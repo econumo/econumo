@@ -294,6 +294,16 @@
       "over_limit": "{amount} сверх лимита",
       "limit_short": "лимит {amount}",
       "overdraft_short": "овердрафт {amount}"
+    },
+    "pending": {
+      "show_fewer": "Показать меньше",
+      "heading": "В ожидании в банке · {count}",
+      "heading_sum": "В ожидании в банке · {amount}",
+      "no_date": "Без даты",
+      "show_all": "Показать все ({count})",
+      "balance_sum": "{amount} в ожидании · не входит в баланс",
+      "balance_count": "В ожидании: {count} · не входит в баланс",
+      "mark": "Ожидающие банковские операции"
     }
   },
   "settings": {
@@ -1018,7 +1028,10 @@
       "menu_item": "Импорт и экспорт",
       "header": "Импорт и экспорт",
       "history": "История импорта",
-      "sync_all_done": "импортировано: {imported}, сопоставлено: {matched}, ошибок: {failed}"
+      "sync_all_done": "импортировано: {imported}, сопоставлено: {matched}, ошибок: {failed}",
+      "sync_all_done_pending": "импортировано: {imported}, сопоставлено: {matched}, ошибок: {failed}, ожидают в банке: {pending}",
+      "sync_all_pending_only": "Ничего нового не импортировано, ожидают в банке: {pending}",
+      "sync_all_pending_failed": "Ничего нового не импортировано, ожидают в банке: {pending}, ошибок: {failed}"
     },
     "apple_wallet": {
       "header": "Apple Wallet",
@@ -1125,6 +1138,10 @@
       }
     },
     "simplefin": {
+      "pending": {
+        "label": "Показывать ожидающие операции",
+        "note": "Покупки, которые банк ещё не провёл. Они показаны на счёте и не учитываются."
+      },
       "menu_item": "{name}",
       "title": "{name}",
       "intro": "Подключите синхронизацию через {name} Bridge. Учётные данные {name} шифруются на этом устройстве с помощью кодовой фразы, которую знаете только вы; сервер хранит их в зашифрованном виде.",
@@ -1199,7 +1216,10 @@
         "change": "Изменить",
         "last_synced": "Последняя синхронизация {date}",
         "never": "Ещё не синхронизировано",
-        "done_toast": "импортировано: {imported}, сопоставлено: {matched}"
+        "done_toast": "импортировано: {imported}, сопоставлено: {matched}",
+        "done_pending_toast": "импортировано: {imported}, сопоставлено: {matched}, ожидают в банке: {pending}",
+        "pending_only_toast": "Ничего нового не импортировано, ожидают в банке: {pending}",
+        "partial_pending_toast": "Синхронизировано с проблемами — импортировано: {imported}, сопоставлено: {matched}, ожидают в банке: {pending}"
       }
     },
     "runs": {

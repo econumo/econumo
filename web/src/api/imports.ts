@@ -12,6 +12,7 @@ import type {
   ExternalAccountDto,
   ImportBridgeDto,
   ImportCredentialKeyDto,
+  ImportPendingTransactionDto,
   ImportProvider,
   ImportQueueDto,
   ImportQueuedEventPayload,
@@ -74,6 +75,19 @@ export async function getBridgeList(apiBase: string, opts?: { signal?: AbortSign
   }
 }
 
+// A server older than pending rows has no such route: its 404 means no rows.
+export async function getPendingTransactionList(opts?: { signal?: AbortSignal }): Promise<ImportPendingTransactionDto[]> {
+  try {
+    const response = await api.get<Envelope<{ items: ImportPendingTransactionDto[] }>>(apiUrl('/api/v1/import/get-pending-transaction-list'), { signal: opts?.signal })
+    return response.data.data.items
+  } catch (err) {
+    if (axios.isAxiosError(err) && err.response?.status === 404) {
+      return []
+    }
+    throw err
+  }
+}
+
 // No key yet comes back as 200 with an empty wrappedDataKey — the ordinary
 // "connect for the first time" state; every failure is a real error.
 export async function getImportCredentialKey(): Promise<ImportCredentialKeyDto | null> {
@@ -127,6 +141,11 @@ export async function getImportSourceHistory(sourceId: Id, offset: number): Prom
 export async function deleteImportSource(id: Id): Promise<ImportSourceDto[]> {
   const response = await api.post<Envelope<{ items: ImportSourceDto[] }>>(apiUrl('/api/v1/import/delete-source'), { id })
   return response.data.data.items
+}
+
+export async function updateSourcePending(id: Id, enabled: boolean): Promise<ImportSourceDto> {
+  const response = await api.post<Envelope<{ item: ImportSourceDto }>>(apiUrl('/api/v1/import/update-source-pending'), { id, enabled })
+  return response.data.data.item
 }
 
 export async function linkImportAccount(sourceId: Id, externalAccountId: string, accountId: Id, externalName?: string): Promise<UpdateImportAccountDto> {

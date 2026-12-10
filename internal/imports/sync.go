@@ -18,6 +18,8 @@ const maxSyncRangeDays = 400
 
 const accountFailedMessage = "Import failed for this account"
 
+const bridgeErrorsMessage = "The bridge reported a problem with this sync"
+
 // Sync is the pull-side import: fetch the range from the provider, then run
 // every account through the same pipeline a push event uses. The fetch runs
 // outside any DB transaction (it may take seconds); each account is its own
@@ -55,22 +57,44 @@ func (s *Service) Sync(ctx context.Context, userID vo.Id, req model.SyncImportSo
 	// at "running" is shown forever with nothing able to clear it. The fetch
 	// itself keeps the request ctx, so a disconnect still stops the bridge call.
 	fin := context.WithoutCancel(ctx)
-	fetched, ferr := p.FetchTransactions(ctx, Credential{AccessURL: req.AccessUrl}, FetchRequest{StartDate: start, EndDate: end.AddDate(0, 0, 1)})
+	bridge := isBridgeSource(src)
+	var seq int64
+	if bridge {
+		// Numbered before the fetch is sent, in its own statement: a mapping
+		// takes an answer's holds only when its number is above the one it
+		// last applied, so a fetch sent earlier never overwrites a later one,
+		// even within one second.
+		if seq, err = s.repo.NextPendingFetchSeq(fin, src.ID); err != nil {
+			s.failRun(ctx, fin, run, src.ID)
+			return nil, err
+		}
+	}
+	sentAt := s.clk.Now().UTC().Truncate(time.Second)
+	fetchReq := FetchRequest{StartDate: start, EndDate: end.AddDate(0, 0, 1)}
+	fetched, ferr := p.FetchTransactions(ctx, Credential{AccessURL: req.AccessUrl}, fetchReq)
 	if ferr != nil {
-		run.Status = model.ImportRunStatusFailed
 		if e, ok := fetchRunError(ferr); ok {
 			run.Errors = append(run.Errors, e)
 		}
-		if err := s.finishRun(fin, run); err != nil {
-			reqctx.AddLogAttr(ctx, "finish_run_error", true)
-		}
-		if err := s.repo.TouchSource(fin, src.ID, s.clk.Now().UTC()); err != nil {
-			reqctx.AddLogAttr(ctx, "touch_source_error", true)
-		}
+		s.failRun(ctx, fin, run, src.ID)
 		return nil, s.mapProviderErr(ferr, src.Provider)
 	}
 	for _, w := range fetched.Warnings {
 		run.Errors = append(run.Errors, model.ImportRunError{Message: w})
+	}
+	if bridge && fetched.PendingAsked && fetched.ErrorsReported && len(fetched.Warnings) == 0 {
+		run.Errors = append(run.Errors, model.ImportRunError{Message: bridgeErrorsMessage})
+	}
+	var ps *pendingSync
+	if bridge && fetched.PendingAsked {
+		ps = &pendingSync{
+			seq: seq, credential: src.CredentialCiphertext, sentAt: sentAt,
+			complete: !fetched.ErrorsReported && !fetchReq.EndDate.Before(sentAt),
+			rows:     map[string][]model.ExternalPendingTransaction{},
+		}
+		for _, r := range fetched.Pending {
+			ps.rows[r.ExternalAccountID] = append(ps.rows[r.ExternalAccountID], r)
+		}
 	}
 	byAccount := map[string][]model.ExternalTransaction{}
 	for _, t := range fetched.Transactions {
@@ -78,7 +102,7 @@ func (s *Service) Sync(ctx context.Context, userID vo.Id, req model.SyncImportSo
 	}
 	var created []model.ImportTransactionLink
 	for _, a := range fetched.Accounts {
-		if err := s.syncAccount(fin, src, run, a, byAccount[a.ID], rules, &created); err != nil {
+		if err := s.syncAccount(fin, src, run, a, byAccount[a.ID], rules, &created, ps); err != nil {
 			run.Errors = append(run.Errors, model.ImportRunError{ExternalAccountId: a.ID, Message: accountFailedMessage})
 			reqctx.AddLogAttr(ctx, "account_error", a.ID)
 			// Type only, never the error text: it may originate from the
@@ -116,18 +140,52 @@ func (s *Service) Sync(ctx context.Context, userID vo.Id, req model.SyncImportSo
 		return nil, err
 	}
 	reqctx.AddLogAttr(ctx, "run_status", run.Status)
-	return &model.SyncImportSourceResult{Run: runResult(run), Accounts: accounts}, nil
+	out := &model.SyncImportSourceResult{Run: runResult(run), Accounts: accounts}
+	// The owner's switch only hides: the holds were stored all the same. It is
+	// read again because it may have been turned off during the fetch.
+	if ps != nil && ps.count > 0 {
+		// The run is already saved: a source disconnected meanwhile only hides
+		// the count, it does not fail the answer.
+		if now, err := s.repo.GetSource(fin, src.ID); err == nil && now != nil && now.PendingEnabled {
+			out.PendingCount = ps.count
+		}
+	}
+	return out, nil
+}
+
+// failRun closes a run that ended before any account ran. Its writes are best
+// effort: the caller's error is what the request reports.
+func (s *Service) failRun(ctx, fin context.Context, run *model.ImportRun, sourceID vo.Id) {
+	run.Status = model.ImportRunStatusFailed
+	if err := s.finishRun(fin, run); err != nil {
+		reqctx.AddLogAttr(ctx, "finish_run_error", true)
+	}
+	if err := s.repo.TouchSource(fin, sourceID, s.clk.Now().UTC()); err != nil {
+		reqctx.AddLogAttr(ctx, "touch_source_error", true)
+	}
 }
 
 // syncAccount stores and applies one account's rows in a single transaction.
 // A duplicate payload (same event already stored) is skipped silently, so a
 // re-run of an overlapping range is a no-op for rows already seen. The
 // ledger rows of created transactions are appended to created once the
-// account's transaction commits.
-func (s *Service) syncAccount(ctx context.Context, src *model.ImportSource, run *model.ImportRun, account model.ExternalAccount, rows []model.ExternalTransaction, rules *ruleBook, created *[]model.ImportTransactionLink) error {
+// account's transaction commits. With ps (a bridge fetch that asked for
+// holds) the mapping's pending rows are written in the same transaction.
+func (s *Service) syncAccount(ctx context.Context, src *model.ImportSource, run *model.ImportRun, account model.ExternalAccount, rows []model.ExternalTransaction, rules *ruleBook, created *[]model.ImportTransactionLink, ps *pendingSync) error {
 	snapshot := *run
 	var placed []model.ImportTransactionLink
+	kept := 0
 	err := s.tx.WithTx(ctx, func(ctx context.Context) error {
+		var gate pendingGate
+		if ps != nil {
+			// Before every other lock of the account: the pending lock order
+			// (user, source, account, link) must precede the transaction rows.
+			g, err := s.pendingGate(ctx, src, account.ID, ps)
+			if err != nil {
+				return err
+			}
+			gate = g
+		}
 		if err := s.lockTipTargets(ctx, src, account.ID, rows); err != nil {
 			return err
 		}
@@ -177,6 +235,13 @@ func (s *Service) syncAccount(ctx context.Context, src *model.ImportSource, run 
 				run.SkippedCount++
 			}
 		}
+		if ps != nil {
+			n, err := s.storePending(ctx, gate, account, ps)
+			if err != nil {
+				return err
+			}
+			kept = n
+		}
 		return nil
 	})
 	if err != nil {
@@ -184,6 +249,9 @@ func (s *Service) syncAccount(ctx context.Context, src *model.ImportSource, run 
 		return err
 	}
 	*created = append(*created, placed...)
+	if ps != nil {
+		ps.count += kept
+	}
 	return nil
 }
 

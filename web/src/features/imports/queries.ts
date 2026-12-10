@@ -8,6 +8,7 @@ import * as payeeApi from '@/api/payee'
 import type { PayeeDto } from '@/api/dto/payee'
 import type { Id } from '@/api/types'
 import type {
+  ImportPendingTransactionDto,
   ImportProvider,
   ImportQueueDto,
   ImportQueuedEventPayload,
@@ -42,6 +43,21 @@ export function useImportSources() {
 
 export function useImportQueue() {
   return useQuery({ queryKey: queryKeys.importQueue, queryFn: importsApi.getImportQueue, staleTime: TEN_MINUTES })
+}
+
+export function usePendingBankTransactions() {
+  return useQuery<ImportPendingTransactionDto[]>({
+    queryKey: queryKeys.importPending,
+    queryFn: ({ signal }) => importsApi.getPendingTransactionList({ signal }),
+    staleTime: TEN_MINUTES,
+    refetchOnWindowFocus: true,
+  })
+}
+
+export async function refreshPendingBank(queryClient: QueryClient): Promise<void> {
+  // a GET started before the write would otherwise land after it and be taken as fresh
+  await queryClient.cancelQueries({ queryKey: queryKeys.importPending, exact: true })
+  await queryClient.invalidateQueries({ queryKey: queryKeys.importPending, exact: true })
 }
 
 // The server writes suggestions in the background after an import answers, and an Apple Wallet
@@ -291,6 +307,7 @@ export function useCreateImportSource({ handlesOwnErrors = false }: OwnErrorHand
         const items = prev ?? []
         return items.some((s) => s.id === item.id) ? items.map((s) => (s.id === item.id ? item : s)) : [...items, item]
       })
+      void refreshPendingBank(queryClient)
       trackEvent(METRICS.IMPORT_SOURCE_CONNECT, { provider: analyticsProvider(item.provider) })
     },
   })
@@ -315,6 +332,7 @@ export function useDeleteImportSource({ handlesOwnErrors = false }: OwnErrorHand
       })
       void queryClient.invalidateQueries({ queryKey: queryKeys.importQueue })
       void queryClient.invalidateQueries({ queryKey: queryKeys.importSuggestions })
+      void refreshPendingBank(queryClient)
       trackEvent(METRICS.IMPORT_SOURCE_DISCONNECT, context?.provider ? { provider: analyticsProvider(context.provider) } : {})
     },
   })
@@ -329,6 +347,7 @@ function useApplyImportAccount() {
       (prev ?? []).map((s) => (s.id === result.item.id ? result.item : s)))
     void queryClient.invalidateQueries({ queryKey: queryKeys.importQueue })
     void queryClient.invalidateQueries({ queryKey: queryKeys.importSuggestions })
+    void refreshPendingBank(queryClient)
     if (result.run) {
       void queryClient.invalidateQueries({ queryKey: queryKeys.transactions })
       void queryClient.invalidateQueries({ queryKey: queryKeys.accounts })
@@ -552,6 +571,20 @@ export function useExternalAccounts(sourceId: Id, credential: { accessUrl: strin
     enabled: credential !== null,
     staleTime: TEN_MINUTES,
     gcTime: 0,
+  })
+}
+
+export function useUpdateSourcePending() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    meta: { handlesOwnErrors: true },
+    mutationFn: ({ id, enabled }: { id: Id; enabled: boolean }) => importsApi.updateSourcePending(id, enabled),
+    onSuccess: (item, { enabled }) => {
+      queryClient.setQueryData<ImportSourceDto[]>(queryKeys.importSources, (prev) => prev?.map((s) => (s.id === item.id ? item : s)))
+      void queryClient.invalidateQueries({ queryKey: queryKeys.importSources })
+      void refreshPendingBank(queryClient)
+      trackEvent(METRICS.IMPORT_PENDING_TOGGLE, { enabled })
+    },
   })
 }
 

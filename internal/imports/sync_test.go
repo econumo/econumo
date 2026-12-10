@@ -28,6 +28,11 @@ type fakeProvider struct {
 	seen     []imports.Credential
 	claimed  string
 	onFetch  func()
+
+	pending        []model.ExternalPendingTransaction
+	pendingAsked   bool
+	errorsReported bool
+	lastReq        imports.FetchRequest
 }
 
 func (p *fakeProvider) ListAccounts(_ context.Context, cred imports.Credential) ([]model.ExternalAccount, error) {
@@ -35,15 +40,17 @@ func (p *fakeProvider) ListAccounts(_ context.Context, cred imports.Credential) 
 	return p.accounts, p.err
 }
 
-func (p *fakeProvider) FetchTransactions(_ context.Context, cred imports.Credential, _ imports.FetchRequest) (*imports.FetchResult, error) {
+func (p *fakeProvider) FetchTransactions(_ context.Context, cred imports.Credential, req imports.FetchRequest) (*imports.FetchResult, error) {
 	p.seen = append(p.seen, cred)
+	p.lastReq = req
 	if p.onFetch != nil {
 		p.onFetch()
 	}
 	if p.err != nil {
 		return nil, p.err
 	}
-	return &imports.FetchResult{Accounts: p.accounts, Transactions: p.txs, Warnings: p.warnings}, nil
+	return &imports.FetchResult{Accounts: p.accounts, Transactions: p.txs, Warnings: p.warnings,
+		Pending: p.pending, PendingAsked: p.pendingAsked, ErrorsReported: p.errorsReported}, nil
 }
 
 func (p *fakeProvider) ClaimSetupToken(_ context.Context, tok string) (string, error) {

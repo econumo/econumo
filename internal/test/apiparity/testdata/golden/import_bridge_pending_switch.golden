@@ -1,0 +1,57 @@
+== create-source POST /api/v1/import/create-source [guest] -> 200
+{"success":true,"message":"","data":{"item":{"id":"<generated-uuid>","provider":"bridge:example","name":"Example","status":"active","createdAt":"<datetime>","lastSyncedAt":"","lastRunStatus":"","lastRunAt":"","lastRunError":"","lastRunErrorAccountId":"","lastRunErrorCode":"","credentialCiphertext":"v1:aXY=:Y3Q=","cards":[],"pendingEnabled":true}}}
+
+== link-account POST /api/v1/import/link-account [guest] -> 200
+{"success":true,"message":"","data":{"item":{"id":"<generated-uuid>","provider":"bridge:example","name":"Example","status":"active","createdAt":"<datetime>","lastSyncedAt":"","lastRunStatus":"completed","lastRunAt":"<datetime>","lastRunError":"","lastRunErrorAccountId":"","lastRunErrorCode":"","credentialCiphertext":"v1:aXY=:Y3Q=","cards":[{"externalAccountId":"ACT-CHK","externalName":"ACT-CHK","externalCurrency":"","state":"mapped","accountId":"a0000000-0000-0000-0000-000000000002","queuedCount":0,"tapCount":0,"lastSeenAt":""}],"pendingEnabled":true},"run":{"id":"<generated-uuid>","sourceId":"<generated-uuid>","provider":"bridge:example","status":"completed","trigger":"manual","importedCount":0,"matchedCount":0,"amountsUpdatedCount":0,"queuedCount":0,"skippedCount":0,"failedCount":0,"errors":[],"startedAt":"<datetime>","finishedAt":"<datetime>"}}}
+
+== sync-source POST /api/v1/import/sync-source [guest] -> 200
+{"success":true,"message":"","data":{"run":{"id":"<generated-uuid>","sourceId":"<generated-uuid>","provider":"bridge:example","status":"completed","trigger":"manual","importedCount":0,"matchedCount":0,"amountsUpdatedCount":0,"queuedCount":0,"skippedCount":0,"failedCount":0,"errors":[],"startedAt":"<datetime>","finishedAt":"<datetime>"},"accounts":[{"externalAccountId":"ACT-CHK","externalName":"Checking","externalCurrency":"USD","balance":"1250.10","orgName":"Example Bank","state":"mapped","accountId":"a0000000-0000-0000-0000-000000000002"},{"externalAccountId":"ACT-SAV","externalName":"Savings","externalCurrency":"USD","balance":"9000","orgName":"Example Bank","state":"unmapped","accountId":""}],"pendingCount":2}}
+
+== update-source-pending-off POST /api/v1/import/update-source-pending [guest] -> 200
+{"success":true,"message":"","data":{"item":{"id":"<generated-uuid>","provider":"bridge:example","name":"Example","status":"active","createdAt":"<datetime>","lastSyncedAt":"<datetime>","lastRunStatus":"completed","lastRunAt":"<datetime>","lastRunError":"","lastRunErrorAccountId":"","lastRunErrorCode":"","credentialCiphertext":"v1:aXY=:Y3Q=","cards":[{"externalAccountId":"ACT-CHK","externalName":"ACT-CHK","externalCurrency":"","state":"mapped","accountId":"a0000000-0000-0000-0000-000000000002","queuedCount":0,"tapCount":0,"lastSeenAt":""}],"pendingEnabled":false}}}
+
+== get-source-list-off GET /api/v1/import/get-source-list [guest] -> 200
+{"success":true,"message":"","data":{"items":[{"id":"<generated-uuid>","provider":"bridge:example","name":"Example","status":"active","createdAt":"<datetime>","lastSyncedAt":"<datetime>","lastRunStatus":"completed","lastRunAt":"<datetime>","lastRunError":"","lastRunErrorAccountId":"","lastRunErrorCode":"","credentialCiphertext":"v1:aXY=:Y3Q=","cards":[{"externalAccountId":"ACT-CHK","externalName":"ACT-CHK","externalCurrency":"","state":"mapped","accountId":"a0000000-0000-0000-0000-000000000002","queuedCount":0,"tapCount":0,"lastSeenAt":""}],"pendingEnabled":false}]}}
+
+== get-pending-transaction-list-off-source-owner GET /api/v1/import/get-pending-transaction-list [guest] -> 200
+{"success":true,"message":"","data":{"items":[]}}
+
+== get-pending-transaction-list-off-user-share GET /api/v1/import/get-pending-transaction-list [owner] -> 200
+{"success":true,"message":"","data":{"items":[]}}
+
+== get-pending-transaction-list-off-guest-share GET /api/v1/import/get-pending-transaction-list [share_guest] -> 200
+{"success":true,"message":"","data":{"items":[]}}
+
+== sync-source-off POST /api/v1/import/sync-source [guest] -> 200
+{"success":true,"message":"","data":{"run":{"id":"<generated-uuid>","sourceId":"<generated-uuid>","provider":"bridge:example","status":"completed","trigger":"manual","importedCount":0,"matchedCount":0,"amountsUpdatedCount":0,"queuedCount":0,"skippedCount":0,"failedCount":0,"errors":[],"startedAt":"<datetime>","finishedAt":"<datetime>"},"accounts":[{"externalAccountId":"ACT-CHK","externalName":"Checking","externalCurrency":"USD","balance":"1250.10","orgName":"Example Bank","state":"mapped","accountId":"a0000000-0000-0000-0000-000000000002"},{"externalAccountId":"ACT-SAV","externalName":"Savings","externalCurrency":"USD","balance":"9000","orgName":"Example Bank","state":"unmapped","accountId":""}],"pendingCount":0}}
+
+== update-source-pending-on POST /api/v1/import/update-source-pending [guest] -> 200
+{"success":true,"message":"","data":{"item":{"id":"<generated-uuid>","provider":"bridge:example","name":"Example","status":"active","createdAt":"<datetime>","lastSyncedAt":"<datetime>","lastRunStatus":"completed","lastRunAt":"<datetime>","lastRunError":"","lastRunErrorAccountId":"","lastRunErrorCode":"","credentialCiphertext":"v1:aXY=:Y3Q=","cards":[{"externalAccountId":"ACT-CHK","externalName":"ACT-CHK","externalCurrency":"","state":"mapped","accountId":"a0000000-0000-0000-0000-000000000002","queuedCount":0,"tapCount":0,"lastSeenAt":""}],"pendingEnabled":true}}}
+
+== get-pending-transaction-list-on-source-owner GET /api/v1/import/get-pending-transaction-list [guest] -> 200
+{"success":true,"message":"","data":{"items":[{"id":"<generated-uuid>","accountId":"a0000000-0000-0000-0000-000000000002","sourceId":"<generated-uuid>","sourceName":"Example","payee":"Green Grocer","description":"Green Grocer","amount":"-62.18","currency":"USD","date":"","checkedAt":"<datetime>"},{"id":"<generated-uuid>","accountId":"a0000000-0000-0000-0000-000000000002","sourceId":"<generated-uuid>","sourceName":"Example","payee":"Corner Coffee","description":"Corner Coffee","amount":"-4.50","currency":"USD","date":"<datetime>","checkedAt":"<datetime>"}]}}
+
+== get-pending-transaction-list-on-user-share GET /api/v1/import/get-pending-transaction-list [owner] -> 200
+{"success":true,"message":"","data":{"items":[{"id":"<generated-uuid>","accountId":"a0000000-0000-0000-0000-000000000002","sourceId":"<generated-uuid>","sourceName":"Example","payee":"Green Grocer","description":"Green Grocer","amount":"-62.18","currency":"USD","date":"","checkedAt":"<datetime>"},{"id":"<generated-uuid>","accountId":"a0000000-0000-0000-0000-000000000002","sourceId":"<generated-uuid>","sourceName":"Example","payee":"Corner Coffee","description":"Corner Coffee","amount":"-4.50","currency":"USD","date":"<datetime>","checkedAt":"<datetime>"}]}}
+
+== err:update-source-pending-foreign POST /api/v1/import/update-source-pending [owner] -> 400
+{"success":false,"message":"Import source not found","code":0,"errors":{}}
+
+== err:update-source-pending-unknown POST /api/v1/import/update-source-pending [guest] -> 400
+{"success":false,"message":"Import source not found","code":0,"errors":{}}
+
+== err:update-source-pending-simplefin POST /api/v1/import/update-source-pending [owner] -> 400
+{"success":false,"message":"This import provider is not supported.","code":400,"errors":{}}
+
+== err:update-source-pending-no-enabled POST /api/v1/import/update-source-pending [guest] -> 400
+{"success":false,"message":"Form validation error","code":400,"errors":{"enabled":["This value should not be blank."]}}
+
+== err:update-source-pending-readonly POST /api/v1/import/update-source-pending [readonly] -> 402
+{"success":false,"message":"Read-only access. Write operations are disabled.","code":402,"errors":{}}
+
+== err:update-source-pending-no-token POST /api/v1/import/update-source-pending [] -> 401
+{"success":false,"message":"Access token not found","code":0,"errors":{}}
+
+== get-source-list-after GET /api/v1/import/get-source-list [guest] -> 200
+{"success":true,"message":"","data":{"items":[{"id":"<generated-uuid>","provider":"bridge:example","name":"Example","status":"active","createdAt":"<datetime>","lastSyncedAt":"<datetime>","lastRunStatus":"completed","lastRunAt":"<datetime>","lastRunError":"","lastRunErrorAccountId":"","lastRunErrorCode":"","credentialCiphertext":"v1:aXY=:Y3Q=","cards":[{"externalAccountId":"ACT-CHK","externalName":"ACT-CHK","externalCurrency":"","state":"mapped","accountId":"a0000000-0000-0000-0000-000000000002","queuedCount":0,"tapCount":0,"lastSeenAt":""}],"pendingEnabled":true}]}}
+

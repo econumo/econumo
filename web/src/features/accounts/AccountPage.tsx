@@ -38,6 +38,9 @@ import { TransactionRow } from '@/features/transactions/TransactionRow'
 import { ViewTransactionDialog } from '@/features/transactions/ViewTransactionDialog'
 import { canTouchTransaction } from '@/features/transactions/canTouchTransaction'
 import { canWriteToAccount } from '@/features/connections/shared'
+import { usePendingBankTransactions } from '@/features/imports/queries'
+import { PendingBankCard } from './PendingBankCard'
+import { pendingForAccount, pendingHint } from './pendingBank'
 
 export interface AccountPageState {
   /** a day (Y-m-d) the page first scrolls to instead of today */
@@ -56,6 +59,7 @@ export function AccountPage() {
   const queryClient = useQueryClient()
   const { data: accounts } = useAccounts()
   const { data: user } = useUserData()
+  const { data: pendingItems } = usePendingBankTransactions()
   const deleteTransaction = useDeleteTransaction()
   const moveTransaction = useMoveTransaction()
   const skipRecurring = useSkipRecurring()
@@ -191,6 +195,17 @@ export function AccountPage() {
   // one muted line under the balance, only next to a limit: the type alone repeats what the balance shows
   const detail = creditText ? [kindText, creditText].filter(Boolean).join(' · ') : ''
 
+  const pendingRows = pendingForAccount(pendingItems, account.id)
+  const hint = pendingHint(pendingRows, account.currency.code)
+  const hintText =
+    hint === null
+      ? null
+      : hint.kind === 'sum'
+        ? t('accounts.pending.balance_sum', {
+            amount: money.signed(hint.amount, (a) => money.exact(a, account.currency, { extraDigits: true })),
+          })
+        : t('accounts.pending.balance_count', { count: hint.count })
+
   const sharedAvatars =
     account.sharedAccess.length > 0 ? (
       <span className="flex items-center gap-0.5">
@@ -226,6 +241,11 @@ export function AccountPage() {
                 {detail ? (
                   <p className="text-xs text-muted-foreground tabular-nums" data-testid="account-detail">
                     {detail}
+                  </p>
+                ) : null}
+                {hintText ? (
+                  <p className="text-xs text-muted-foreground tabular-nums" data-testid="account-pending-hint">
+                    {hintText}
                   </p>
                 ) : null}
               </div>
@@ -291,6 +311,11 @@ export function AccountPage() {
                 </Button>
               ) : null}
             </div>
+            {hintText ? (
+              <p className="text-[13px] text-muted-foreground tabular-nums" data-testid="account-pending-hint">
+                {hintText}
+              </p>
+            ) : null}
             <div ref={setHistoryNavigationTarget} className="relative h-3 border-b" />
           </header>
           <div className="flex items-center justify-between gap-3">
@@ -317,6 +342,8 @@ export function AccountPage() {
           </div>
         </>
       )}
+
+      <PendingBankCard account={account} rows={pendingRows} />
 
       <HistoryDragProvider
         accountId={account.id}

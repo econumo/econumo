@@ -25,6 +25,8 @@ type Service struct {
 	facts     OwnerFacts
 	payees    PayeeCreator
 	userLock  UserRowLocker
+	readable  ReadableAccounts
+	snapshot  ReadSnapshotRunner
 	run       func(func())
 	tx        port.TxRunner
 	clk       port.Clock
@@ -114,6 +116,14 @@ func (s *Service) SetDecider(d Decider) { s.decider = d }
 
 // SetUserRowLocker wires the user row lock; nil (tests) takes none.
 func (s *Service) SetUserRowLocker(l UserRowLocker) { s.userLock = l }
+
+// SetReadableAccounts wires the pending list's access check; without it the
+// list is empty.
+func (s *Service) SetReadableAccounts(r ReadableAccounts) { s.readable = r }
+
+// SetReadSnapshot wires the pending list's read snapshot; without it the list
+// reads inside an ordinary transaction.
+func (s *Service) SetReadSnapshot(r ReadSnapshotRunner) { s.snapshot = r }
 
 // SetJobRunner replaces how background jobs start (tests run them inline).
 func (s *Service) SetJobRunner(run func(func())) { s.run = run }
@@ -322,6 +332,7 @@ func (s *Service) sourceResult(ctx context.Context, src *model.ImportSource) (*m
 		CreatedAt: src.CreatedAt.Format(datetime.Layout), LastSyncedAt: optionalTime(src.LastSyncedAt),
 		LastRunStatus: lastStatus, LastRunAt: lastAt, LastRunError: lastErr, LastRunErrorAccountId: lastErrAccountId, LastRunErrorCode: lastErrCode,
 		CredentialCiphertext: derefString(src.CredentialCiphertext), Cards: cards,
+		PendingEnabled: src.PendingEnabled || !isBridgeSource(src),
 	}, nil
 }
 

@@ -294,6 +294,16 @@
       "over_limit": "{amount} ponad limit",
       "limit_short": "limit {amount}",
       "overdraft_short": "limit debetu {amount}"
+    },
+    "pending": {
+      "show_fewer": "Pokaż mniej",
+      "heading": "Oczekujące w banku · {count}",
+      "heading_sum": "Oczekujące w banku · {amount}",
+      "no_date": "Brak daty",
+      "show_all": "Pokaż wszystkie ({count})",
+      "balance_sum": "{amount} oczekuje · poza saldem",
+      "balance_count": "Oczekujące: {count} · poza saldem",
+      "mark": "Oczekujące transakcje bankowe"
     }
   },
   "settings": {
@@ -1018,7 +1028,10 @@
       "menu_item": "Import i eksport",
       "header": "Import i eksport",
       "history": "Historia importów",
-      "sync_all_done": "zaimportowano: {imported}, dopasowano: {matched}, niepowodzeń: {failed}"
+      "sync_all_done": "zaimportowano: {imported}, dopasowano: {matched}, niepowodzeń: {failed}",
+      "sync_all_done_pending": "zaimportowano: {imported}, dopasowano: {matched}, niepowodzeń: {failed}, oczekujące w banku: {pending}",
+      "sync_all_pending_only": "Nie zaimportowano nic nowego, oczekujące w banku: {pending}",
+      "sync_all_pending_failed": "Nie zaimportowano nic nowego, oczekujące w banku: {pending}, niepowodzeń: {failed}"
     },
     "apple_wallet": {
       "header": "Apple Wallet",
@@ -1125,6 +1138,10 @@
       }
     },
     "simplefin": {
+      "pending": {
+        "label": "Pokazuj oczekujące transakcje",
+        "note": "Zakupy, których bank jeszcze nie zaksięgował. Są widoczne na koncie i nie są wliczane."
+      },
       "menu_item": "{name}",
       "title": "{name}",
       "intro": "Skonfiguruj synchronizację przez {name} Bridge. Twoje dane logowania do {name} są szyfrowane na tym urządzeniu hasłem, które znasz tylko ty; serwer przechowuje je zaszyfrowane.",
@@ -1199,7 +1216,10 @@
         "change": "Zmień",
         "last_synced": "Ostatnia synchronizacja {date}",
         "never": "Nigdy nie synchronizowano",
-        "done_toast": "zaimportowano: {imported}, dopasowano: {matched}"
+        "done_toast": "zaimportowano: {imported}, dopasowano: {matched}",
+        "done_pending_toast": "zaimportowano: {imported}, dopasowano: {matched}, oczekujące w banku: {pending}",
+        "pending_only_toast": "Nie zaimportowano nic nowego, oczekujące w banku: {pending}",
+        "partial_pending_toast": "Synchronizacja z problemami — zaimportowano: {imported}, dopasowano: {matched}, oczekujące w banku: {pending}"
       }
     },
     "runs": {

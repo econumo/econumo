@@ -294,6 +294,16 @@
       "over_limit": "超出额度 {amount}",
       "limit_short": "额度 {amount}",
       "overdraft_short": "透支额度 {amount}"
+    },
+    "pending": {
+      "show_fewer": "收起",
+      "heading": "银行待处理 · {count}",
+      "heading_sum": "银行待处理 · {amount}",
+      "no_date": "无日期",
+      "show_all": "显示全部（{count}）",
+      "balance_sum": "{amount} 待处理 · 未计入余额",
+      "balance_count": "待处理：{count} · 未计入余额",
+      "mark": "待处理的银行交易"
     }
   },
   "settings": {
@@ -1018,7 +1028,10 @@
       "menu_item": "导入与导出",
       "header": "导入与导出",
       "history": "导入历史",
-      "sync_all_done": "已导入 {imported}，已匹配 {matched}，失败 {failed}"
+      "sync_all_done": "已导入 {imported}，已匹配 {matched}，失败 {failed}",
+      "sync_all_done_pending": "已导入 {imported}，已匹配 {matched}，失败 {failed}，银行待入账 {pending}",
+      "sync_all_pending_only": "没有导入新内容，银行待入账 {pending}",
+      "sync_all_pending_failed": "没有导入新内容，银行待入账 {pending}，失败 {failed}"
     },
     "apple_wallet": {
       "header": "Apple Wallet",
@@ -1125,6 +1138,10 @@
       }
     },
     "simplefin": {
+      "pending": {
+        "label": "显示待处理交易",
+        "note": "银行尚未入账的消费。它们会显示在账户上，但不计入余额。"
+      },
       "menu_item": "{name}",
       "title": "{name}",
       "intro": "通过 {name} Bridge 设置同步。您的 {name} 凭据会在此设备上使用只有您知道的密码加密；服务器只存储加密后的凭据。",
@@ -1199,7 +1216,10 @@
         "change": "更改",
         "last_synced": "上次同步 {date}",
         "never": "从未同步",
-        "done_toast": "已导入 {imported}，已匹配 {matched}"
+        "done_toast": "已导入 {imported}，已匹配 {matched}",
+        "done_pending_toast": "已导入 {imported}，已匹配 {matched}，银行待入账 {pending}",
+        "pending_only_toast": "没有导入新内容，银行待入账 {pending}",
+        "partial_pending_toast": "同步时出现问题：已导入 {imported}，已匹配 {matched}，银行待入账 {pending}"
       }
     },
     "runs": {

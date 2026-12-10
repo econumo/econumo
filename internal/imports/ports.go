@@ -29,6 +29,19 @@ type AccountReader interface {
 	AccountListForUser(ctx context.Context, userID vo.Id) ([]model.AccountResult, error)
 }
 
+// ReadableAccounts lists the accounts a user can read: owned or an accepted
+// share of any role, not deleted, hidden folders included.
+type ReadableAccounts interface {
+	AvailableAccountIDs(ctx context.Context, userID vo.Id) ([]vo.Id, error)
+}
+
+// ReadSnapshotRunner gives every read of the pending list one consistent
+// snapshot, so a share revoked or an account deleted meanwhile cannot pair an
+// old access answer with rows written after it.
+type ReadSnapshotRunner interface {
+	WithReadSnapshot(ctx context.Context, fn func(ctx context.Context) error) error
+}
+
 // UserRowLocker is the user feature's row lock; CreateSource takes it before its
 // first read so two connects cannot insert two sources for one provider.
 type UserRowLocker interface {

@@ -62,6 +62,9 @@ type ImportSource struct {
 	LastSyncedAt         *time.Time
 	CreatedAt            time.Time
 	UpdatedAt            time.Time
+	// PendingEnabled is the owner's "Show pending transactions" switch: it
+	// hides a bridge's holds, never stops a sync from storing them.
+	PendingEnabled bool
 }
 
 // ImportAccountLink is the user's decision for one external account (a
@@ -79,6 +82,8 @@ type ImportAccountLink struct {
 	Mode              string
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
+	PendingCheckedAt  *time.Time // set only by a complete view
+	PendingAppliedSeq int64      // the fetch number of the last pending write
 }
 
 type ImportEvent struct {
@@ -224,6 +229,44 @@ type ExternalTransaction struct {
 	Payee             string
 	Description       string
 	Raw               json.RawMessage
+}
+
+// ExternalPendingTransaction is a hold the bank has not booked yet. It is never
+// a transaction: it settles under another id and often another amount.
+type ExternalPendingTransaction struct {
+	ExternalAccountID string
+	ID                string
+	Amount            string // signed decimal text as reported, trimmed
+	Payee             string
+	Description       string
+	At                *time.Time // UTC; nil when the bank gave no time
+}
+
+// ImportPendingTransaction is a stored hold of one account mapping.
+type ImportPendingTransaction struct {
+	ID            vo.Id
+	AccountLinkID vo.Id
+	ExternalID    string
+	Amount        string // verbatim
+	Currency      string
+	Payee         string
+	Description   string
+	TransactedAt  *time.Time
+	FirstSeenAt   time.Time
+	LastSeenAt    time.Time
+}
+
+// ImportPendingView is one stored row with what the read needs about its
+// mapping and source.
+type ImportPendingView struct {
+	ImportPendingTransaction
+	AccountID        vo.Id
+	Mode             string
+	PendingCheckedAt *time.Time
+	SourceID         vo.Id
+	SourceUserID     vo.Id
+	Provider         string
+	SourcePending    bool
 }
 
 const (

@@ -294,6 +294,16 @@
       "over_limit": "{amount} oltre il limite",
       "limit_short": "limite {amount}",
       "overdraft_short": "scoperto {amount}"
+    },
+    "pending": {
+      "show_fewer": "Mostra meno",
+      "heading": "In sospeso in banca · {count}",
+      "heading_sum": "In sospeso in banca · {amount}",
+      "no_date": "Nessuna data",
+      "show_all": "Mostra tutti ({count})",
+      "balance_sum": "{amount} in sospeso · non nel saldo",
+      "balance_count": "In sospeso: {count} · non nel saldo",
+      "mark": "Transazioni bancarie in sospeso"
     }
   },
   "settings": {
@@ -1018,7 +1028,10 @@
       "menu_item": "Importa ed esporta",
       "header": "Importa ed esporta",
       "history": "Cronologia importazioni",
-      "sync_all_done": "{imported} importate, {matched} abbinate, {failed} non riuscite"
+      "sync_all_done": "{imported} importate, {matched} abbinate, {failed} non riuscite",
+      "sync_all_done_pending": "{imported} importate, {matched} abbinate, {failed} non riuscite, {pending} in attesa presso la banca",
+      "sync_all_pending_only": "Niente di nuovo importato, {pending} in attesa presso la banca",
+      "sync_all_pending_failed": "Niente di nuovo importato, {pending} in attesa presso la banca, {failed} non riuscite"
     },
     "apple_wallet": {
       "header": "Apple Wallet",
@@ -1125,6 +1138,10 @@
       }
     },
     "simplefin": {
+      "pending": {
+        "label": "Mostra transazioni in sospeso",
+        "note": "Acquisti che la tua banca non ha ancora contabilizzato. Sono mostrati sul conto e non vengono conteggiati."
+      },
       "menu_item": "{name}",
       "title": "{name}",
       "intro": "Configura la sincronizzazione tramite {name} Bridge. Le tue credenziali {name} sono cifrate su questo dispositivo con una passphrase che solo tu conosci; il server le memorizza cifrate.",
@@ -1199,7 +1216,10 @@
         "change": "Cambia",
         "last_synced": "Ultima sincronizzazione {date}",
         "never": "Mai sincronizzato",
-        "done_toast": "{imported} importate, {matched} abbinate"
+        "done_toast": "{imported} importate, {matched} abbinate",
+        "done_pending_toast": "{imported} importate, {matched} abbinate, {pending} in attesa presso la banca",
+        "pending_only_toast": "Niente di nuovo importato, {pending} in attesa presso la banca",
+        "partial_pending_toast": "Sincronizzato con problemi: {imported} importate, {matched} abbinate, {pending} in attesa presso la banca"
       }
     },
     "runs": {

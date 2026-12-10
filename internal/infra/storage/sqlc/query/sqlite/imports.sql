@@ -6,7 +6,7 @@ INSERT INTO import_sources (id, user_id, provider, name, credential_ciphertext, 
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: GetImportSourceByID :one
-SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at
+SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq, pending_enabled
 FROM import_sources
 WHERE id = ?;
 
@@ -71,14 +71,14 @@ WHERE transaction_id = ?
 ORDER BY imported_at, id;
 
 -- name: GetImportSourceByUserProvider :one
-SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at
+SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq, pending_enabled
 FROM import_sources
 WHERE user_id = ? AND provider = ?
 ORDER BY created_at, id
 LIMIT 1;
 
 -- name: ListImportSourcesByUser :many
-SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at
+SELECT id, user_id, provider, name, credential_ciphertext, status, last_synced_at, created_at, updated_at, pending_fetch_seq, pending_enabled
 FROM import_sources
 WHERE user_id = ?
 ORDER BY created_at, id;
@@ -97,12 +97,12 @@ UPDATE import_account_links SET external_currency = ?, account_id = ?, mode = ?,
 DELETE FROM import_account_links WHERE id = ?;
 
 -- name: GetImportAccountLinkByID :one
-SELECT id, source_id, external_account_id, external_name, external_currency, account_id, mode, created_at, updated_at
+SELECT id, source_id, external_account_id, external_name, external_currency, account_id, mode, created_at, updated_at, pending_checked_at, pending_applied_seq
 FROM import_account_links
 WHERE id = ?;
 
 -- name: ListImportAccountLinksBySource :many
-SELECT id, source_id, external_account_id, external_name, external_currency, account_id, mode, created_at, updated_at
+SELECT id, source_id, external_account_id, external_name, external_currency, account_id, mode, created_at, updated_at, pending_checked_at, pending_applied_seq
 FROM import_account_links
 WHERE source_id = ?
 ORDER BY created_at, id;
@@ -336,3 +336,67 @@ UPDATE import_sources SET provider = ?, name = ? WHERE provider = ?;
 
 -- name: RenameImportRunsProvider :exec
 UPDATE import_runs SET provider = ? WHERE provider = ?;
+
+-- name: NextImportSourcePendingFetchSeq :one
+UPDATE import_sources SET pending_fetch_seq = pending_fetch_seq + 1 WHERE id = ? RETURNING pending_fetch_seq;
+
+-- name: LockImportSourceForPending :one
+-- No row lock on SQLite: the one connection already serializes writers.
+SELECT credential_ciphertext, pending_fetch_seq FROM import_sources WHERE id = ?;
+
+-- name: KeyShareImportUser :one
+-- No row lock on SQLite: the one connection already serializes writers.
+SELECT id FROM users WHERE id = ?;
+
+-- name: KeyShareImportAccount :one
+-- No row lock on SQLite: the one connection already serializes writers.
+SELECT id FROM accounts WHERE id = ?;
+
+-- name: LockImportAccountLink :one
+-- No row lock on SQLite: the one connection already serializes writers.
+SELECT id, source_id, external_account_id, external_name, external_currency, account_id, mode, created_at, updated_at, pending_checked_at, pending_applied_seq
+FROM import_account_links
+WHERE id = ?;
+
+-- name: SetImportAccountLinkPendingAppliedSeq :exec
+UPDATE import_account_links SET pending_applied_seq = ? WHERE id = ?;
+
+-- name: SetImportAccountLinkPendingCheckedAt :exec
+UPDATE import_account_links SET pending_checked_at = ? WHERE id = ?;
+
+-- name: UpsertImportPendingTransaction :exec
+INSERT INTO import_pending_transactions (id, account_link_id, external_id, amount, currency, payee, description, transacted_at, first_seen_at, last_seen_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (account_link_id, external_id) DO UPDATE SET amount = excluded.amount, currency = excluded.currency, payee = excluded.payee, description = excluded.description, transacted_at = excluded.transacted_at, last_seen_at = excluded.last_seen_at;
+
+-- name: ListImportPendingTransactionsByAccountLink :many
+SELECT id, account_link_id, external_id, amount, currency, payee, description, transacted_at, first_seen_at, last_seen_at
+FROM import_pending_transactions
+WHERE account_link_id = ?
+ORDER BY id;
+
+-- name: DeleteImportPendingTransaction :exec
+DELETE FROM import_pending_transactions WHERE id = ?;
+
+-- name: DeleteImportPendingTransactionsByAccountLink :exec
+DELETE FROM import_pending_transactions WHERE account_link_id = ?;
+
+-- name: ClearImportAccountLinkPendingCheckedAt :exec
+UPDATE import_account_links SET pending_checked_at = NULL WHERE id = ?;
+
+-- name: DeleteImportPendingTransactionsBySource :exec
+DELETE FROM import_pending_transactions WHERE account_link_id IN (SELECT id FROM import_account_links WHERE source_id = ?);
+
+-- name: ClearImportAccountLinksPendingCheckedAtBySource :exec
+UPDATE import_account_links SET pending_checked_at = NULL WHERE source_id = ?;
+
+-- name: ListImportPendingTransactionsByAccount :many
+SELECT p.id, p.account_link_id, p.external_id, p.amount, p.currency, p.payee, p.description, p.transacted_at, p.first_seen_at, p.last_seen_at, l.account_id, l.mode, l.pending_checked_at, l.source_id, s.user_id AS source_user_id, s.provider, s.pending_enabled AS source_pending_enabled
+FROM import_pending_transactions p
+JOIN import_account_links l ON l.id = p.account_link_id
+JOIN import_sources s ON s.id = l.source_id
+WHERE l.account_id = ?
+ORDER BY p.id;
+
+-- name: SetImportSourcePendingEnabled :exec
+UPDATE import_sources SET pending_enabled = ?, updated_at = ? WHERE id = ?;
