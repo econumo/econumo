@@ -5392,10 +5392,11 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       icon when it has none.
 - [ ] 📱 The first tap shows the approval screen in place of the app (never over
       it): "Open an app in Econumo", the logo, the name, "Official", the
-      description and the read sentence ("It will be able to read your
-      accounts, ... It can't change anything."); a `write` app shows "It will be
-      able to do everything you can do in Econumo, except change how you sign in
-      and your security settings." An app installed by address shows "From
+      description and an "Access" list: one grey row "Read your data" with the
+      hint "It will be able to read your accounts, ... It can't change
+      anything."; a `write` app's row is "Read and change your data" with the
+      hint "It will be able to do everything you can do in Econumo, except
+      change how you sign in and your security settings." An app installed by address shows "From
       <host>" and "Installed by its address. Econumo doesn't check what this app
       does." instead of "Official".
 - [ ] Allow is disabled for about half a second after the approval screen
@@ -5461,16 +5462,17 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       isn't installed."
 - [ ] 📱 The app's settings popup looks like Edit account: an "App settings"
       title (a full-screen page on a phone), a card with the app's logo, name and
-      "Official" (or "From <host>") in small grey text, the description, its
-      access in words ("Can read your data" or "Can read and change your data"),
-      the Notifications switches (one card per switch) when the app asked for
-      them, Check for updates (apps installed by address only; it reports
+      "Official" (or "From <host>") in small grey text, the description, an
+      "Access" list of what was approved (read-only grey rows: "Read your data"
+      or "Read and change your data" with its hint, and "Send you
+      notifications" when notifications were approved), then the
+      Notifications switches (one card per switch) only when they were, Check for updates (apps installed by address only; it reports
       "Checked for updates."), and Uninstall and Open side by side at the bottom;
       Uninstall asks first. It holds no frame of the app and no Activity section.
 - [ ] 📱 For an app not allowed yet (or one whose manifest changed: "This app
       changed") the popup shows the app's card, then the consent once: the
-      description, what it can do, the notifications sentence when it asks for
-      them, an Uninstall row, and Not now and Allow at the bottom. There is no
+      description, the same "Access" list showing what Allow grants (the
+      notifications row only when the app asks), an Uninstall row, and Not now and Allow at the bottom. There is no
       Open and no second logo, name or "Open an app in Econumo" heading. Allow
       turns the popup into the settings above in place; Not now closes it.
 - [ ] 📱 Offline, an app page shows the offline notice and no app, and the
@@ -5571,10 +5573,10 @@ sends `POST /api/v1/notification/send-app-notification` (and `clear-app-notifica
 its own token (guide `docs/apps.md`, section Notifications). External channels as in 12b.
 "Switches" are Send notifications and Show a dot on the icon in the app's settings popup.
 
-- [ ] 📱 The approval screen of an app that asks shows "It will be able to send you
-      notifications." under the access sentence; an app that does not ask shows no such
-      line.
-- [ ] An approval sent from a screen that did not show that line (a tab loaded before the
+- [ ] 📱 The approval screen (and the settings popup's consent) of an app that asks shows
+      a second "Access" row, "Send you notifications"; an app that does not ask shows no
+      such row.
+- [ ] An approval sent from a screen that did not show that row (a tab loaded before the
       deploy, or `approve-app` without `notificationsAcknowledged`) does not grant
       notifications: the app keeps asking for approval, and a token the app got before
       (`issue-app-code` refuses until approval) answers 400 "This app isn't approved to send

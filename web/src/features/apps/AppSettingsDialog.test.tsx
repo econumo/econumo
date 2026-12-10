@@ -104,7 +104,7 @@ test('the popup shows name, Official, description, access, Open and Uninstall; C
   renderPage()
   const dialog = await screen.findByRole('dialog')
   expect(within(dialog).getByRole('heading', { name: 'App settings' })).toBeInTheDocument()
-  expect(await within(dialog).findByText('Can read your data')).toBeInTheDocument()
+  expect(await within(dialog).findByText('Read your data')).toBeInTheDocument()
   expect(within(dialog).getByText('Splitter')).toBeInTheDocument()
   expect(within(dialog).getByText('Official')).toBeInTheDocument()
   expect(within(dialog).getByText('Split bills.')).toBeInTheDocument()
@@ -119,10 +119,22 @@ test('Open goes to the app', async () => {
   await waitFor(() => expect(router.state.location.pathname).toBe(`/apps/${ID}`))
 })
 
+test.each([
+  ['read, without notifications', app, ['Read your data']],
+  ['write, with notifications', { ...byAddress, notifications: true }, ['Read and change your data', 'Send you notifications']],
+])('the Access block lists what was approved: %s', async (_name, target, rows) => {
+  vi.mocked(getAppList).mockResolvedValue([target])
+  renderPage()
+  const access = await screen.findByRole('list', { name: 'Access' })
+  expect(within(access).getAllByRole('listitem').map((li) => li.firstChild?.textContent)).toEqual(rows)
+  expect(within(access).queryByRole('button')).not.toBeInTheDocument()
+  expect(screen.queryByRole('group', { name: 'Notifications' }) !== null).toBe(target.notifications)
+})
+
 test('the popup has no Activity entry', async () => {
   renderPage()
   const dialog = await screen.findByRole('dialog')
-  await within(dialog).findByText('Can read your data')
+  await within(dialog).findByText('Read your data')
   expect(within(dialog).queryByText('Activity')).not.toBeInTheDocument()
 })
 
@@ -136,7 +148,7 @@ test('Check for updates on an app installed by address sends update-app and conf
   vi.mocked(getAppList).mockResolvedValue([byAddress])
   vi.mocked(updateApp).mockResolvedValue(byAddress)
   renderPage()
-  expect(await screen.findByText('Can read and change your data')).toBeInTheDocument()
+  expect(await screen.findByText('Read and change your data')).toBeInTheDocument()
   expect(screen.getByText('From app.test')).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Check for updates' }))
   expect(updateApp).toHaveBeenCalledWith(ID)
@@ -145,14 +157,14 @@ test('Check for updates on an app installed by address sends update-app and conf
 
 test('Escape closes the popup through onClose', async () => {
   const { router } = renderPage()
-  await screen.findByText('Can read your data')
+  await screen.findByText('Read your data')
   await userEvent.keyboard('{Escape}')
   await waitFor(() => expect(router.state.location.pathname).toBe('/settings/apps'))
 })
 
 test('inside the app Open is a button that only closes the popup', async () => {
   const { router } = renderPage(makeClient(), { onOpen: true })
-  await screen.findByText('Can read your data')
+  await screen.findByText('Read your data')
   expect(screen.queryByRole('link', { name: 'Open' })).not.toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Open' }))
   await waitFor(() => expect(router.state.location.pathname).toBe('/closed'))
@@ -192,7 +204,8 @@ test('the header waits for a fresh list before the approval states', async () =>
   vi.mocked(getAppList).mockImplementation(() => new Promise((resolve) => { release = resolve }))
   renderPage(client)
   await waitFor(() => expect(getAppList).toHaveBeenCalledTimes(1))
-  expect(screen.getByText('Can read your data')).toBeInTheDocument()
+  expect(screen.getByText('Split bills.')).toBeInTheDocument()
+  expect(screen.queryByRole('list', { name: 'Access' })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Allow' })).not.toBeInTheDocument()
   await act(async () => {
     release([{ ...app, isApproved: false }])
@@ -217,11 +230,12 @@ describe('an app that is not allowed yet', () => {
     expect(screen.getAllByText('Split bills.')).toHaveLength(1)
     expect(screen.getAllByText('Splitter')).toHaveLength(1)
     expect(screen.getByText(/read your accounts, transactions/)).toBeInTheDocument()
-    expect(screen.queryByText('Can read your data')).not.toBeInTheDocument()
-    expect(screen.getByText('It will be able to send you notifications.')).toBeInTheDocument()
+    const access = screen.getByRole('list', { name: 'Access' })
+    expect(within(access).getAllByRole('listitem').map((li) => li.firstChild?.textContent)).toEqual(['Read your data', 'Send you notifications'])
+    expect(within(access).getByText(/read your accounts, transactions/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Open' })).not.toBeInTheDocument()
     const uninstall = screen.getByRole('button', { name: 'Uninstall' })
-    const consent = screen.getByText('It will be able to send you notifications.')
+    const consent = screen.getByText('Send you notifications')
     expect(consent.compareDocumentPosition(uninstall) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Not now' })).toBeInTheDocument()
     expect(allow).toBeInTheDocument()
@@ -247,7 +261,7 @@ describe('an app that is not allowed yet', () => {
     await userEvent.click(allow)
     expect(approveApp).toHaveBeenCalledWith({ id: ID, origin: 'https://app.test', access: 'read', notifications: true, notificationsAcknowledged: true })
     expect(await screen.findByRole('button', { name: 'Open' })).toBeInTheDocument()
-    expect(screen.getByText('Can read your data')).toBeInTheDocument()
+    expect(screen.getByText('Read your data')).toBeInTheDocument()
     expect(screen.getByRole('switch', { name: 'Send notifications' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Allow' })).not.toBeInTheDocument()
     expect(router.state.location.pathname).toBe(`/settings/apps/${ID}`)
@@ -272,7 +286,7 @@ test('loading, list error with Try again, missing and uninstalled states', async
   vi.mocked(installApp).mockResolvedValue(app)
   await refetchApps(client, [{ ...app, isInstalled: false, isApproved: false }])
   expect(await screen.findByText('You uninstalled this app. Install it again to open it.')).toBeInTheDocument()
-  expect(screen.getByText('Can read your data')).toBeInTheDocument()
+  expect(screen.getByText('Split bills.')).toBeInTheDocument()
   vi.mocked(getAppList).mockResolvedValue([app])
   await userEvent.click(screen.getByRole('button', { name: 'Install' }))
   expect(installApp).toHaveBeenCalledWith({ id: ID })

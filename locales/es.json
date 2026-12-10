@@ -3478,7 +3478,6 @@
       "unverified": "Instalada por su dirección. Econumo no comprueba lo que hace esta aplicación.",
       "readAccess": "Podrá leer tus cuentas, transacciones, categorías, tags, etiquetas, monedas y tu perfil. No podrá cambiar nada.",
       "writeAccess": "Podrá hacer todo lo que tú puedes hacer en Econumo, salvo cambiar cómo inicias sesión y tu configuración de seguridad.",
-      "notifications": "Podrá enviarte notificaciones.",
       "allow": "Permitir",
       "install": "Instalar",
       "notNow": "Ahora no",
@@ -3511,8 +3510,10 @@
       }
     },
     "app": {
-      "readAccess": "Puede leer tus datos",
-      "writeAccess": "Puede leer y cambiar tus datos",
+      "access": "Acceso",
+      "readAccess": "Leer tus datos",
+      "writeAccess": "Leer y cambiar tus datos",
+      "notifyAccess": "Enviarte notificaciones",
       "uninstall": "Desinstalar",
       "uninstallConfirm": "{name} perderá el acceso a tus datos de Econumo y desaparecerá del menú.",
       "checkUpdates": "Buscar actualizaciones",

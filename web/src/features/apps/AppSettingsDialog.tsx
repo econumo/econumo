@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type JSX } from 'react'
+import { useEffect, useId, useRef, useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
@@ -13,6 +13,7 @@ import { ResponsiveDialog, dialogActionsClass } from '@/components/ResponsiveDia
 import { useOnline } from '@/hooks/useOnline'
 import { isAnsweredByApiClient } from '@/lib/apiError'
 import { METRICS, trackEvent } from '@/lib/metrics'
+import { AppAccessList } from './AppAccessList'
 import { AppLogo } from './AppLogo'
 import { AppViewBody } from './AppViewBody'
 import { originHost } from './protocol'
@@ -147,10 +148,9 @@ function AppSettingsBody({ app, listUsable }: { app: AppDto; listUsable: boolean
 
   return (
     <>
-      <div className="flex flex-col gap-1 px-1">
-        {app.description && <p className="text-sm [overflow-wrap:anywhere]">{app.description}</p>}
-        <p className="text-xs text-muted-foreground">{t(app.access === 'write' ? 'apps.app.writeAccess' : 'apps.app.readAccess')}</p>
-      </div>
+      {app.description && <p className="px-1 text-sm [overflow-wrap:anywhere]">{app.description}</p>}
+      {/* An approved app's access and notifications equal its approved snapshot: the server calls it approved only then. */}
+      {app.isApproved && <AppAccessList access={app.access} notifications={app.notifications} />}
       {app.isApproved && app.notifications && <AppNotificationSwitches app={app} listUsable={listUsable} />}
       {app.isInstalled && !app.isGlobal && (
         <button
@@ -168,6 +168,7 @@ function AppSettingsBody({ app, listUsable }: { app: AppDto; listUsable: boolean
 
 function AppNotificationSwitches({ app, listUsable }: { app: AppDto; listUsable: boolean }) {
   const { t } = useTranslation()
+  const labelId = useId()
   const save = useSetAppNotifications()
   const { send, dot } = appNotificationSettings(app)
   // A change posts both values, so the other one must be the server's, not a
@@ -181,8 +182,10 @@ function AppNotificationSwitches({ app, listUsable }: { app: AppDto; listUsable:
   ]
 
   return (
-    <div className="flex flex-col gap-2">
-      <Label>{t('apps.app.notifications')}</Label>
+    <div role="group" aria-labelledby={labelId} className="flex flex-col gap-2">
+      <Label asChild>
+        <h3 id={labelId}>{t('apps.app.notifications')}</h3>
+      </Label>
       {rows.map((row) => (
         <div key={row.id} className="flex items-center justify-between gap-4 rounded-lg bg-econumo-card px-4 py-3.5">
           <div className="flex min-w-0 flex-col gap-0.5">

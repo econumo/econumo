@@ -4,6 +4,7 @@ import type { AppAccess } from '@/api/dto/apps'
 import { Button } from '@/components/ui/button'
 import { useOnline } from '@/hooks/useOnline'
 import { useInteractionArmed } from '@/features/authserver/useInteractionArmed'
+import { AppAccessList } from './AppAccessList'
 import { AppLogo } from './AppLogo'
 import { originHost } from './protocol'
 
@@ -37,14 +38,15 @@ export interface AppApprovalProps {
 const primaryButton = 'h-11 w-full bg-econumo-yellow text-econumo-yellow-text hover:bg-econumo-yellow/85'
 const secondaryButton = 'h-11 w-full'
 
-function showsNotificationsLine(f: AppApprovalFacts): boolean {
+// The notifications row shows exactly when this is true.
+function showsNotificationsRow(f: AppApprovalFacts): boolean {
   return f.notifications
 }
 
 // The server grants notifications only with this acknowledgement: it must come
 // from the facts the screen rendered and the user allowed, never from the DTO.
 export function notificationsAcknowledgement(shown: AppApprovalFacts): { notificationsAcknowledged?: true } {
-  return showsNotificationsLine(shown) ? { notificationsAcknowledged: true } : {}
+  return showsNotificationsRow(shown) ? { notificationsAcknowledged: true } : {}
 }
 
 export function approvalIdentity(f: AppApprovalFacts, language: string): string {
@@ -70,15 +72,17 @@ export function AppApproval({
 
   const source = facts.isGlobal ? t('apps.approval.official') : t('apps.approval.from', { host: originHost(facts.origin) })
   const allowDisabled = pending || !!awaitingFacts || !online || !armed
+  const notes = !facts.isGlobal || readonlyNote
   const details = (
     <>
-      {facts.description && <p className={embedded ? 'text-sm [overflow-wrap:anywhere]' : '[overflow-wrap:anywhere]'}>{facts.description}</p>}
-      <div className={embedded ? 'flex flex-col gap-1 text-xs text-muted-foreground' : 'flex flex-col gap-2 text-sm text-muted-foreground'}>
-        <p>{t(facts.access === 'write' ? 'apps.approval.writeAccess' : 'apps.approval.readAccess')}</p>
-        {showsNotificationsLine(facts) && <p data-testid="app-approval-notifications">{t('apps.approval.notifications')}</p>}
-        {!facts.isGlobal && <p className="text-xs">{t('apps.approval.unverified')}</p>}
-        {readonlyNote && <p>{t('apps.approval.readonly')}</p>}
-      </div>
+      {facts.description && <p className={embedded ? 'px-1 text-sm [overflow-wrap:anywhere]' : '[overflow-wrap:anywhere]'}>{facts.description}</p>}
+      <AppAccessList access={facts.access} notifications={showsNotificationsRow(facts)} />
+      {notes && (
+        <div className={embedded ? 'flex flex-col gap-1 px-1 text-xs text-muted-foreground' : 'flex flex-col gap-2 text-sm text-muted-foreground'}>
+          {!facts.isGlobal && <p className="text-xs">{t('apps.approval.unverified')}</p>}
+          {readonlyNote && <p>{t('apps.approval.readonly')}</p>}
+        </div>
+      )}
       {changed && <p className="rounded-md bg-amber-500/15 px-3 py-2 text-sm text-amber-700 dark:text-amber-300">{t('apps.approval.changed')}</p>}
       {error && <p className="text-sm text-destructive">{error}</p>}
     </>
@@ -86,7 +90,7 @@ export function AppApproval({
 
   if (embedded) {
     return (
-      <div className="flex flex-col gap-2 px-1">
+      <div className="flex flex-col gap-4">
         {details}
         {actionsTarget && createPortal(
           <>
