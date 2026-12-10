@@ -357,3 +357,10 @@ Accounts stay locked; the AI savings review runs only when finalisation creates 
 - Budget membership per import applies only to a budget the user can write; with a read-only
   shared budget the import still finishes and its accounts stay outside it (as the Accounts step
   already does), never a stuck "Retry setup".
+
+## Round 7 (Codex) — folded in; design settled
+
+- Inbox reads apply the same full re-check as a send (switch, current hour, writable access,
+  nothing logged), so a reminder moved later or switched off disappears from the Inbox at once.
+- Opening Connect's setup links (Apple Wallet, SimpleFIN) does not end a pending install
+  hand-off; only "Complete setup" (or answering the notifications step) does.
