@@ -532,7 +532,7 @@ func TestUser_NotifySettings_InvalidFieldFallsBackAlone(t *testing.T) {
 		{Name: OptionNotifyFrom, Value: str("4")},
 		{Name: OptionNotifyTo, Value: str("20")},
 	}}
-	if got := u.NotifySettings(); got != (NotifySettings{From: 9, To: 20}) {
+	if got := u.NotifySettings(); got != (NotifySettings{From: 9, To: 20, ReminderHour: 19}) {
 		t.Fatalf("got %+v, want off off 9-20", got)
 	}
 	u.Options[2].Value = str("7")
@@ -555,21 +555,61 @@ func TestUser_NotifySettings_InvertedRangeReadsAsDefault(t *testing.T) {
 
 func TestUser_SetNotifySettings_AppendsThenUpdates(t *testing.T) {
 	u := &User{}
-	first := NotifySettings{LowBalance: false, Inbox: false, From: 22, To: 23}
+	first := NotifySettings{LowBalance: false, Inbox: false, From: 22, To: 23, ReminderHour: 22}
 	u.SetNotifySettings(first, seqIDs(t,
 		"00000000-0000-0000-0000-000000000001",
 		"00000000-0000-0000-0000-000000000002",
 		"00000000-0000-0000-0000-000000000003",
-		"00000000-0000-0000-0000-000000000004"), tu0)
-	if len(u.Options) != 4 {
-		t.Fatalf("options = %d, want 4", len(u.Options))
+		"00000000-0000-0000-0000-000000000004",
+		"00000000-0000-0000-0000-000000000005",
+		"00000000-0000-0000-0000-000000000006"), tu0)
+	if len(u.Options) != 6 {
+		t.Fatalf("options = %d, want 6", len(u.Options))
 	}
 	if got := u.NotifySettings(); got != first {
 		t.Fatalf("got %+v", got)
 	}
-	second := NotifySettings{LowBalance: true, Inbox: true, From: 5, To: 6}
+	second := NotifySettings{LowBalance: true, Inbox: true, From: 5, To: 6, Reminder: true, ReminderHour: 5}
 	u.SetNotifySettings(second, func() vo.Id { t.Fatal("no new row expected"); return vo.Id{} }, tu1)
 	if got := u.NotifySettings(); got != second {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestNotifySettings_ReminderDefaultsOff(t *testing.T) {
+	got := (&User{}).NotifySettings()
+	if got.Reminder || got.ReminderHour != 20 {
+		t.Fatalf("got %+v, want off at 20", got)
+	}
+}
+
+func TestNotifySettings_ReminderHourClampedToRange(t *testing.T) {
+	str := func(s string) *string { return &s }
+	u := &User{Options: []UserOption{
+		{Name: OptionNotifyReminder, Value: str("1")},
+		{Name: OptionNotifyReminderHour, Value: str("22")},
+		{Name: OptionNotifyFrom, Value: str("9")},
+		{Name: OptionNotifyTo, Value: str("18")},
+	}}
+	if got := u.NotifySettings(); !got.Reminder || got.ReminderHour != 17 {
+		t.Fatalf("got %+v, want hour 17", got)
+	}
+	u.Options[1].Value = str("6")
+	if got := u.NotifySettings(); got.ReminderHour != 9 {
+		t.Fatalf("got %+v, want hour 9", got)
+	}
+}
+
+func TestSetNotifySettings_ClampsHour(t *testing.T) {
+	u := &User{}
+	u.SetNotifySettings(NotifySettings{From: 9, To: 18, Reminder: true, ReminderHour: 22}, seqIDs(t,
+		"00000000-0000-0000-0000-000000000001",
+		"00000000-0000-0000-0000-000000000002",
+		"00000000-0000-0000-0000-000000000003",
+		"00000000-0000-0000-0000-000000000004",
+		"00000000-0000-0000-0000-000000000005",
+		"00000000-0000-0000-0000-000000000006"), tu0)
+	if o := u.Option(OptionNotifyReminderHour); o == nil || *o.Value != "17" {
+		t.Fatalf("stored hour = %v, want 17", o)
 	}
 }

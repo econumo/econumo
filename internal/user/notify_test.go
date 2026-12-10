@@ -17,8 +17,8 @@ func TestNotifySettings_DefaultsThenUpdatePersists(t *testing.T) {
 		t.Fatalf("defaults = %+v, err %v", got, err)
 	}
 	for _, want := range []model.NotifySettings{
-		{LowBalance: false, Inbox: false, From: 7, To: 20},
-		{LowBalance: true, Inbox: true, From: 22, To: 23},
+		{LowBalance: false, Inbox: false, From: 7, To: 20, ReminderHour: 7},
+		{LowBalance: true, Inbox: true, From: 22, To: 23, ReminderHour: 22},
 	} {
 		if err := svc.UpdateNotifySettings(ctx, uid, want); err != nil {
 			t.Fatal(err)

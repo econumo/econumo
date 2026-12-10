@@ -94,9 +94,18 @@ type WebPushChannel struct {
 	Devices   []PushDevice `json:"devices"`
 }
 
+// NotificationReminder is the daily reminder's setting. Paused says why it
+// cannot fire now: "", "readonly" or "noAccount".
+type NotificationReminder struct {
+	Enabled bool   `json:"enabled"`
+	Hour    int    `json:"hour"`
+	Paused  string `json:"paused"`
+}
+
 type NotificationSettings struct {
-	Range      NotificationRange  `json:"range"`
-	LowBalance NotificationToggle `json:"lowBalance"`
+	Range      NotificationRange    `json:"range"`
+	LowBalance NotificationToggle   `json:"lowBalance"`
+	Reminder   NotificationReminder `json:"reminder"`
 	// Channels holds an InboxChannel first, then the external channels the
 	// installation offers or the user has a stored destination of.
 	Channels []any `json:"channels" swaggertype:"array,object"`
@@ -111,6 +120,39 @@ type UpdateNotificationSettingsRequest struct {
 
 func (r UpdateNotificationSettingsRequest) Settings() NotifySettings {
 	return NotifySettings{LowBalance: r.LowBalance, Inbox: r.Inbox, From: r.From, To: r.To}
+}
+
+// Apply replaces the existing fields and keeps the stored reminder: reminder
+// settings are written only through UpdateReminderRequest.
+func (r UpdateNotificationSettingsRequest) Apply(cur NotifySettings) NotifySettings {
+	s := r.Settings()
+	s.Reminder = cur.Reminder
+	s.ReminderHour = ClampReminderHour(cur.ReminderHour, s.From, s.To)
+	return s
+}
+
+type UpdateReminderRequest struct {
+	Reminder     *bool `json:"reminder"`
+	ReminderHour *int  `json:"reminderHour"`
+}
+
+// Apply keeps every omitted field at its current value.
+func (r UpdateReminderRequest) Apply(cur NotifySettings) NotifySettings {
+	if r.Reminder != nil {
+		cur.Reminder = *r.Reminder
+	}
+	if r.ReminderHour != nil {
+		cur.ReminderHour = *r.ReminderHour
+	}
+	cur.ReminderHour = ClampReminderHour(cur.ReminderHour, cur.From, cur.To)
+	return cur
+}
+
+func (r UpdateReminderRequest) Validate() error {
+	if r.ReminderHour != nil && (*r.ReminderHour < NotifyFromMin || *r.ReminderHour > NotifyFromMax) {
+		return errs.NewValidation("Validation failed", errs.FieldError{Key: "reminderHour", Message: "This value is out of range.", Code: errs.CodeOutOfRange})
+	}
+	return nil
 }
 
 func (r UpdateNotificationSettingsRequest) Validate() error {
@@ -217,8 +259,16 @@ type NotificationListItem struct {
 	Needed         string  `json:"needed"`
 }
 
+type NotificationReminderItem struct {
+	Id        string `json:"id"`
+	Date      string `json:"date"`
+	ExpiresAt string `json:"expiresAt"`
+}
+
 type GetNotificationListResult struct {
 	Items []NotificationListItem `json:"items"`
+	// Reminder is today's open daily reminder, never part of Items.
+	Reminder *NotificationReminderItem `json:"reminder"`
 	// NumberFormat is the caller's stored recipe as canonical JSON, null when
 	// none is stored.
 	NumberFormat *string `json:"numberFormat"`

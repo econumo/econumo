@@ -50,10 +50,12 @@ const (
 	OptionInactivityMonths = "inactivity_months"
 	// The notification settings, written together; absent or out of range
 	// reads as the default (on, on, NotifyFromDef, NotifyToDef).
-	OptionNotifyLowBalance = "notify_low_balance"
-	OptionNotifyInbox      = "notify_inbox"
-	OptionNotifyFrom       = "notify_from"
-	OptionNotifyTo         = "notify_to"
+	OptionNotifyLowBalance   = "notify_low_balance"
+	OptionNotifyInbox        = "notify_inbox"
+	OptionNotifyFrom         = "notify_from"
+	OptionNotifyTo           = "notify_to"
+	OptionNotifyReminder     = "notify_reminder"
+	OptionNotifyReminderHour = "notify_reminder_hour"
 
 	DefaultCurrency     = "USD"
 	DefaultReportPeriod = "monthly"
@@ -430,6 +432,10 @@ func (u *User) NotifySettings() NotifySettings {
 	if s.From >= s.To {
 		s.From, s.To = NotifyFromDef, NotifyToDef
 	}
+	if o := u.Option(OptionNotifyReminder); o != nil && o.Value != nil && *o.Value == "1" {
+		s.Reminder = true
+	}
+	s.ReminderHour = ClampReminderHour(u.intOptionInRange(OptionNotifyReminderHour, NotifyFromMin, NotifyToMax, NotifyReminderHourDef), s.From, s.To)
 	return s
 }
 
@@ -452,6 +458,8 @@ func (u *User) SetNotifySettings(s NotifySettings, newID func() vo.Id, now time.
 	u.setBoolOption(OptionNotifyInbox, s.Inbox, newID, now)
 	u.setStringOption(OptionNotifyFrom, strconv.Itoa(s.From), newID, now)
 	u.setStringOption(OptionNotifyTo, strconv.Itoa(s.To), newID, now)
+	u.setBoolOption(OptionNotifyReminder, s.Reminder, newID, now)
+	u.setStringOption(OptionNotifyReminderHour, strconv.Itoa(ClampReminderHour(s.ReminderHour, s.From, s.To)), newID, now)
 }
 
 func (u *User) setStringOption(name, v string, newID func() vo.Id, now time.Time) {

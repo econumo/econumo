@@ -49,6 +49,8 @@ const (
 	NotifyToMin         = 6
 	NotifyToMax         = 23
 	NotifyToDef         = 22
+	// NotifyReminderHourDef is the hour a daily reminder fires when none is stored.
+	NotifyReminderHourDef = 20
 
 	ProviderTelegram = "telegram"
 	ProviderWebPush  = "webpush"
@@ -60,10 +62,19 @@ type NotifySettings struct {
 	LowBalance bool
 	Inbox      bool
 	From, To   int
+	// Reminder is the opt-in daily reminder (off when absent); ReminderHour
+	// always lies inside [From, To-1].
+	Reminder     bool
+	ReminderHour int
+}
+
+// ClampReminderHour keeps a reminder hour inside the send window.
+func ClampReminderHour(hour, from, to int) int {
+	return min(max(hour, from), to-1)
 }
 
 func DefaultNotifySettings() NotifySettings {
-	return NotifySettings{LowBalance: true, Inbox: true, From: NotifyFromDef, To: NotifyToDef}
+	return NotifySettings{LowBalance: true, Inbox: true, From: NotifyFromDef, To: NotifyToDef, ReminderHour: NotifyReminderHourDef}
 }
 
 // Notification is one warning identity. DueAtKey is the recurring template's
