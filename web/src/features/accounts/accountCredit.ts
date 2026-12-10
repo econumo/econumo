@@ -118,11 +118,10 @@ export function kindLabel(account: AccountDto, t: TFunction): string | null {
   }
 }
 
-/** what follows the balance on a tile, in the sidebar and in Settings: the limit line when there
- *  is one ("limit 20K" already says the type), else the type */
-export function accountSummary(money: MoneyFormatter, account: AccountDto, t: TFunction): { text: string; over: boolean } | null {
+/** what follows the balance in Settings: the limit whenever one is set (never how far over it
+ *  is: Settings describes the account, not its state), else the type */
+export function accountSummary(money: MoneyFormatter, account: AccountDto, t: TFunction): string | null {
   const credit = accountCredit(account)
-  if (credit && hasLeftLine(credit)) return { text: creditLimitText(money, credit, account, t), over: credit.over }
-  const kind = kindLabel(account, t)
-  return kind ? { text: kind, over: false } : null
+  if (credit) return creditLimitText(money, { ...credit, over: false }, account, t)
+  return kindLabel(account, t)
 }

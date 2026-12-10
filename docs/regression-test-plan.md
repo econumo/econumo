@@ -749,13 +749,13 @@ navigation (single-pane vs sidebar).
       (Canada)) and after it (Deutsch) alike; the header names the currency once. Global
       search, Inbox, recurring settings and report transaction lists keep the symbol on
       every row.
-- [ ] 📱 Settings → Accounts: the second line of a row says what the phone home tile's
-      footer says, after the balance: "−$300.00 · limit 1K" for a card with a limit (no
-      "Credit card"), "· 200 over limit" once past it (brighter), "$50.00 · Checking" for
-      checking with an overdraft not in use and "· overdraft 500" while it is, "limit 0" for
-      a card with a limit of 0, only the type for a card without a limit or a savings
-      account, and only the balance for Not set. The line never wraps: on a 320px phone a
-      long limit or type is cut with an ellipsis, the balance never.
+- [ ] 📱 Settings → Accounts: the second line of a row is the balance, then the limit
+      whenever one is set, worded short like the home tiles: "−$300.00 · limit 1K" for a
+      card (no "Credit card"), still "limit 1K" for a card past its limit (never "over
+      limit"), "$50.00 · overdraft 500" for checking with an overdraft whether or not it is
+      in use, "limit 0" for a card with a limit of 0; only the type for an account without
+      a limit (card, checking, savings), and only the balance for Not set. The line never
+      wraps: on a 320px phone a long limit or type is cut with an ellipsis, the balance never.
 - [ ] 📱 Dark mode: the tile (left line, footer, strip colours), the sidebar line and the
       account header text are all legible, and the amber and red strips stand out from
       the tile background.

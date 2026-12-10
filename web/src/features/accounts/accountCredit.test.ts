@@ -133,13 +133,14 @@ describe('kindLabel and accountSummary', () => {
     expect(kindLabel(account({ kind: undefined }), t)).toBeNull()
   })
 
-  it('summarizes an account as the tile footer does: the limit line, else the type', () => {
-    expect(plain(accountSummary(money, account(), t)!.text)).toBe('limit 1K')
-    expect(accountSummary(money, account({ negativeLimit: null }), t)).toEqual({ text: 'Credit card', over: false })
-    expect(accountSummary(money, account({ kind: 'checking', negativeLimit: '500' }), t)!.text).toBe('Checking')
-    expect(plain(accountSummary(money, account({ kind: 'checking', negativeLimit: '500', balance: '-100' }), t)!.text)).toBe('overdraft 500')
-    expect(accountSummary(money, account({ negativeLimit: '1000', balance: '-1200' }), t)!.over).toBe(true)
-    expect(accountSummary(money, account({ kind: 'savings', negativeLimit: null }), t)!.text).toBe('Savings')
+  it('summarizes an account for Settings: the limit whenever one is set, else the type', () => {
+    expect(plain(accountSummary(money, account(), t)!)).toBe('limit 1K')
+    expect(plain(accountSummary(money, account({ negativeLimit: '1000', balance: '-1200' }), t)!)).toBe('limit 1K')
+    expect(accountSummary(money, account({ negativeLimit: null }), t)).toBe('Credit card')
+    expect(plain(accountSummary(money, account({ kind: 'checking', negativeLimit: '500' }), t)!)).toBe('overdraft 500')
+    expect(plain(accountSummary(money, account({ kind: 'checking', negativeLimit: '500', balance: '-100' }), t)!)).toBe('overdraft 500')
+    expect(accountSummary(money, account({ kind: 'checking', negativeLimit: null }), t)).toBe('Checking')
+    expect(accountSummary(money, account({ kind: 'savings', negativeLimit: null }), t)).toBe('Savings')
     expect(accountSummary(money, account({ kind: 'none', negativeLimit: null }), t)).toBeNull()
   })
 })

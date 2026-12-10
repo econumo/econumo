@@ -87,7 +87,7 @@ function AccountRow({ account, onPreview }: { account: AccountDto; onPreview: ()
             {summary ? (
               <>
                 <span aria-hidden="true">·</span>
-                <span className={`min-w-0 truncate tabular-nums ${summary.over ? 'text-foreground/80' : ''}`}>{summary.text}</span>
+                <span className="min-w-0 truncate tabular-nums">{summary}</span>
               </>
             ) : null}
           </span>

@@ -396,7 +396,7 @@ it('offline: creating a folder and dragging are disabled', async () => {
   await waitFor(() => expect(screen.getAllByRole('button', { name: /^drag / })[0]).toBeDisabled())
 })
 
-describe('secondary line matches the home tiles', () => {
+describe('secondary line shows the limit or the type', () => {
   const base = fixtureAccountsForAccess[0]
   const accounts = [
     { ...base, id: 'k1', name: 'Visa', folderId: 'f1', balance: '-300', kind: 'credit_card', negativeLimit: '1000' },
@@ -412,14 +412,14 @@ describe('secondary line matches the home tiles', () => {
     return screen.getByText(name).closest('li')!.textContent!.replace(/\u00a0/g, ' ')
   }
 
-  it('reads like the home tiles: balance, then the limit line or else the type', async () => {
+  it('reads balance, then the limit when one is set, else the type', async () => {
     server.use(...coreHandlers({ accounts }))
     renderPage()
     await screen.findByText('Visa')
     expect(rowText('Visa')).toContain('\u2212$300.00·limit 1K')
     expect(rowText('Visa')).not.toContain('Credit card')
-    expect(rowText('Current')).toContain('$50.00·Checking')
-    expect(rowText('Current')).not.toContain('overdraft')
+    expect(rowText('Current')).toContain('$50.00·overdraft 500')
+    expect(rowText('Current')).not.toContain('Checking')
     expect(rowText('Plain')).toContain('$7.00')
     expect(rowText('Plain')).not.toContain('·')
     expect(rowText('Zero card')).toContain('limit 0')
@@ -428,10 +428,11 @@ describe('secondary line matches the home tiles', () => {
     expect(rowText('Amex')).not.toContain('limit')
   })
 
-  it('names how far over the limit a card is', async () => {
+  it('keeps the limit, not how far over it, for a card past its limit', async () => {
     server.use(...coreHandlers({ accounts: [{ ...accounts[0], balance: '-1200' }] }))
     renderPage()
     await screen.findByText('Visa')
-    expect(rowText('Visa')).toContain('over limit')
+    expect(rowText('Visa')).toContain('\u2212$1,200.00·limit 1K')
+    expect(rowText('Visa')).not.toContain('over')
   })
 })
