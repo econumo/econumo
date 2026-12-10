@@ -55,12 +55,12 @@ export function AccountTile({ account, onOpen }: { account: AccountDto; onOpen: 
         {balance}
       </span>
       <span className="mt-auto flex w-full min-w-0 items-center justify-between gap-2 pb-1">
-        <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
+        <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[11px] text-muted-foreground">
           <EntityIcon name={account.icon} className="shrink-0 text-xl text-entity-icon" />
           {kind ? <span className="truncate">{kind}</span> : null}
           {showLeft ? (
             // only the last step cuts it, beside a shared account's avatars on the narrowest phones
-            <span ref={footerRef} title={fullLeft} className={`min-w-0 truncate tabular-nums ${credit.over ? 'text-foreground/80' : ''}`}>
+            <span ref={footerRef} title={fullLeft} className={`min-w-0 flex-1 truncate tabular-nums ${credit.over ? 'text-foreground/80' : ''}`}>
               {left}
             </span>
           ) : null}
