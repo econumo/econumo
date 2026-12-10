@@ -296,8 +296,6 @@
       "overdraft_short": "overdraft {amount}"
     },
     "pending": {
-      "oldest_checked_today": "Oldest check today at {time}",
-      "oldest_checked": "Oldest check {date}",
       "show_fewer": "Show fewer",
       "heading": "Pending at bank · {count}",
       "no_date": "No date",

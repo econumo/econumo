@@ -296,8 +296,6 @@
       "overdraft_short": "Dispo {amount}"
     },
     "pending": {
-      "oldest_checked_today": "Älteste Prüfung heute um {time}",
-      "oldest_checked": "Älteste Prüfung am {date}",
       "show_fewer": "Weniger anzeigen",
       "heading": "Bei der Bank ausstehend · {count}",
       "no_date": "Kein Datum",

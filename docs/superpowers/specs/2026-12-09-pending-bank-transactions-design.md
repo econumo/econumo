@@ -174,8 +174,10 @@ Today
   currency. They cannot be opened, selected, dragged or edited. The card's last line is
   "Bank checked <time>" (the oldest `checkedAt` among its rows). When the rows come from
   more than one source, each row names its source. The card shows 5 rows; more are behind
-  "Show all N", so the transaction list stays reachable on a phone. No pending rows: no
-  card.
+  "Show all N", so the transaction list stays reachable on a phone. The Show all / Show
+  fewer choice is remembered per device (`localStorage`), for every account. With several
+  sources the last line still reads "Last checked", with the oldest check among them. No
+  pending rows: no card.
 - **Under the balance**: "<sum> pending", a hint only; the balance does not change. The sum
   covers rows in the account's own currency; when any row is in another currency the hint
   reads "N pending" instead.

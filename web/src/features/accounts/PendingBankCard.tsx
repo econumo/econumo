@@ -8,13 +8,12 @@ import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
 import { formatDate, formatShortInstantDay, isToday, parseUtcDateTime } from '@/lib/datetime'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { codeCurrency } from '@/lib/money'
-import { firstPendingShow, oldestCheckedAt, PENDING_CARD_ROWS, showsSourceNames } from './pendingBank'
+import { firstPendingShow, oldestCheckedAt, PENDING_CARD_ROWS, pendingExpanded, rememberPendingExpanded, showsSourceNames } from './pendingBank'
 
 export function PendingBankCard({ account, rows }: { account: AccountDto; rows: ImportPendingTransactionDto[] }) {
   const { t, i18n } = useTranslation()
   const money = useMoneyFormat()
-  const [expanded, setExpanded] = useState<{ accountId: string; all: boolean }>({ accountId: account.id, all: false })
-  const showAll = expanded.accountId === account.id && expanded.all
+  const [showAll, setShowAll] = useState(pendingExpanded)
 
   useEffect(() => {
     if (rows.length === 0 || !firstPendingShow()) return
@@ -33,10 +32,10 @@ export function PendingBankCard({ account, rows }: { account: AccountDto; rows: 
     const at = parseUtcDateTime(checkedAt)
     if (isToday(formatDate(at))) {
       const time = new Intl.DateTimeFormat(lang, { hour: 'numeric', minute: '2-digit' }).format(at)
-      checkedText = withSource ? t('accounts.pending.oldest_checked_today', { time }) : t('accounts.pending.checked_today', { time })
+      checkedText = t('accounts.pending.checked_today', { time })
     } else {
       const date = formatShortInstantDay(checkedAt, lang)
-      checkedText = withSource ? t('accounts.pending.oldest_checked', { date }) : t('accounts.pending.checked', { date })
+      checkedText = t('accounts.pending.checked', { date })
     }
   }
 
@@ -93,7 +92,10 @@ export function PendingBankCard({ account, rows }: { account: AccountDto; rows: 
           variant="ghost"
           size="sm"
           className="-ml-2.5 self-start text-muted-foreground"
-          onClick={() => setExpanded({ accountId: account.id, all: !showAll })}
+          onClick={() => {
+            rememberPendingExpanded(!showAll)
+            setShowAll(!showAll)
+          }}
         >
           {showAll ? t('accounts.pending.show_fewer') : t('accounts.pending.show_all', { count: rows.length })}
         </Button>

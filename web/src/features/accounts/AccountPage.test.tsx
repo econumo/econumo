@@ -971,6 +971,23 @@ describe('pending at bank', () => {
     expect(within(card).getByRole('button', { name: 'Show all 7' })).toBeInTheDocument()
   })
 
+  it('remembers Show all on this device, and Show fewer again', async () => {
+    mockViewport(false)
+    onTestFinished(() => localStorage.removeItem('econumo.pendingExpanded'))
+    const user = userEvent.setup()
+    usePending(Array.from({ length: 7 }, (_, i) => pending({ id: `p${i}`, payee: `Shop ${i}` })))
+    renderPage()
+    await user.click(within(await screen.findByTestId('pending-bank-card')).getByRole('button', { name: 'Show all 7' }))
+    cleanup()
+    renderPage()
+    const card = await screen.findByTestId('pending-bank-card')
+    expect(within(card).getAllByTestId('pending-bank-row')).toHaveLength(7)
+    await user.click(within(card).getByRole('button', { name: 'Show fewer' }))
+    cleanup()
+    renderPage()
+    expect(within(await screen.findByTestId('pending-bank-card')).getAllByTestId('pending-bank-row')).toHaveLength(5)
+  })
+
   it('says when the bank was last checked today, in the app\'s time format', async () => {
     mockViewport(false)
     const now = new Date(2026, 6, 14, 17, 57, 0)
@@ -984,12 +1001,12 @@ describe('pending at bank', () => {
     expect(within(card).getByText('Last checked today at 5:57 PM')).toBeInTheDocument()
   })
 
-  it('with two sources the footer names the oldest check', async () => {
+  it('with two sources the footer gives the older check as the last one', async () => {
     mockViewport(false)
     usePending([pending({}), pending({ id: 'p2', sourceId: 's2', checkedAt: '2026-06-30 08:00:00' })])
     renderPage()
     const card = await screen.findByTestId('pending-bank-card')
-    expect(within(card).getByText(`Oldest check ${formatShortInstantDay('2026-06-30 08:00:00', 'en')}`)).toBeInTheDocument()
+    expect(within(card).getByText(`Last checked ${formatShortInstantDay('2026-06-30 08:00:00', 'en')}`)).toBeInTheDocument()
   })
 
   it('tracks the first show once, with only the row count', async () => {

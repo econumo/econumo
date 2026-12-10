@@ -296,8 +296,6 @@
       "overdraft_short": "透支额度 {amount}"
     },
     "pending": {
-      "oldest_checked_today": "最早查询：今天 {time}",
-      "oldest_checked": "最早查询：{date}",
       "show_fewer": "收起",
       "heading": "银行待处理 · {count}",
       "no_date": "无日期",

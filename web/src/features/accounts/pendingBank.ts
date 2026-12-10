@@ -36,6 +36,26 @@ export function showsSourceNames(rows: ImportPendingTransactionDto[]): boolean {
   return new Set(rows.map((row) => row.sourceId)).size > 1
 }
 
+const EXPANDED_KEY = 'econumo.pendingExpanded'
+
+// the Show all / Show fewer choice is kept per device, for every account
+export function pendingExpanded(): boolean {
+  try {
+    return localStorage.getItem(EXPANDED_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+export function rememberPendingExpanded(all: boolean): void {
+  try {
+    if (all) localStorage.setItem(EXPANDED_KEY, '1')
+    else localStorage.removeItem(EXPANDED_KEY)
+  } catch {
+    // a private window may refuse storage; the choice then lasts until the page closes
+  }
+}
+
 // once per page load: the event measures whether people meet holds at all, not how often
 let pendingShown = false
 

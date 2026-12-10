@@ -296,8 +296,6 @@
       "overdraft_short": "овердрафт {amount}"
     },
     "pending": {
-      "oldest_checked_today": "Найдавніша перевірка сьогодні о {time}",
-      "oldest_checked": "Найдавніша перевірка {date}",
       "show_fewer": "Показати менше",
       "heading": "В очікуванні в банку · {count}",
       "no_date": "Без дати",

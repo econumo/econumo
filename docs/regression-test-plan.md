@@ -2405,6 +2405,10 @@ pending rows for `pending=1`, such as the example bridge with its companion chan
       checked today at <time>"; a row cannot be opened, dragged or selected. The balance is
       the same as before the sync and "<sum> pending · not in balance" shows under it. On a phone the card is
       full width above the list.
+- [ ] More than five holds 📱: the card shows five rows and "Show all K"; after "Show all K"
+      every hold is reachable inside the card and the button reads "Show fewer". The choice is
+      remembered on this device: reload, or open another account with more than five holds,
+      and the card opens the same way.
 - [ ] Pending only 📱: a sync that imports nothing but finds holds toasts "Nothing new
       imported, K pending at bank", on the source page and from the sidebar sync button.
 - [ ] Clock mark 📱: the sidebar row, the collapsed rail button and the phone account tile of

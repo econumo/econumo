@@ -296,8 +296,6 @@
       "overdraft_short": "découvert {amount}"
     },
     "pending": {
-      "oldest_checked_today": "Vérification la plus ancienne aujourd’hui à {time}",
-      "oldest_checked": "Vérification la plus ancienne le {date}",
       "show_fewer": "Afficher moins",
       "heading": "En attente à la banque · {count}",
       "no_date": "Sans date",

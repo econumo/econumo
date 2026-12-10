@@ -296,8 +296,6 @@
       "overdraft_short": "scoperto {amount}"
     },
     "pending": {
-      "oldest_checked_today": "Controllo più vecchio oggi alle {time}",
-      "oldest_checked": "Controllo più vecchio il {date}",
       "show_fewer": "Mostra meno",
       "heading": "In sospeso in banca · {count}",
       "no_date": "Nessuna data",
