@@ -144,7 +144,7 @@ New `METRICS` keys (names the builder's): reminder switched on/off (with `source
 `settings` | `onboarding`), reminder hour changed, and a reminder opened from a push or Telegram
 tap if the landing URL can carry a marker. Server-side sends are not analytics events.
 
-## Part 2: onboarding (second PR, after Part 1 is merged)
+## Part 2: onboarding (second PR, stacked on PR 1, merges after it)
 
 ### Step list
 
