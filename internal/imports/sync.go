@@ -144,11 +144,9 @@ func (s *Service) Sync(ctx context.Context, userID vo.Id, req model.SyncImportSo
 	// The owner's switch only hides: the holds were stored all the same. It is
 	// read again because it may have been turned off during the fetch.
 	if ps != nil && ps.count > 0 {
-		now, err := s.repo.GetSource(ctx, src.ID)
-		if err != nil {
-			return nil, err
-		}
-		if now != nil && now.PendingEnabled {
+		// The run is already saved: a source disconnected meanwhile only hides
+		// the count, it does not fail the answer.
+		if now, err := s.repo.GetSource(fin, src.ID); err == nil && now != nil && now.PendingEnabled {
 			out.PendingCount = ps.count
 		}
 	}
