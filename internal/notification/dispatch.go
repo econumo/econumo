@@ -370,6 +370,12 @@ func (s *Service) park(ctx context.Context, d model.Delivery, now time.Time, lea
 			d.Status, d.ErrorKind = model.DeliverySkipped, "gone"
 		case err != nil:
 			return err
+		case s.handlerOf(n) == nil && now.Before(unhandledEnd(n)):
+			s.warnUnhandled(n, now)
+			d.NextAttemptAt = now.Add(unhandledRecheck)
+		case s.handlerOf(n) == nil:
+			s.warnUnhandled(n, now)
+			d.Status, d.ErrorKind = model.DeliverySkipped, "kind"
 		default:
 			if end, ok := s.lifetimeOf(n); !ok || !now.Before(end) {
 				d.Status, d.ErrorKind = model.DeliverySkipped, "expired"
@@ -455,6 +461,7 @@ func (s *Service) prepare(ctx context.Context, d model.Delivery, instance string
 	}
 	h := s.handlerOf(n)
 	if h == nil {
+		s.warnUnhandled(n, now)
 		if now.Before(unhandledEnd(n)) {
 			return wait(now.Add(unhandledRecheck))
 		}

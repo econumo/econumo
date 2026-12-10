@@ -73,6 +73,7 @@ type Service struct {
 	limiter      AttemptLimiter
 	tests        *testGate
 	kinds        map[model.NotificationKind]kindHandler
+	unhandled    unhandledWarnings
 }
 
 // botState is what getMe and getUpdates last reported. The worker writes it,

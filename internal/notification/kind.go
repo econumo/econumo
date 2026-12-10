@@ -2,6 +2,8 @@ package notification
 
 import (
 	"context"
+	"log/slog"
+	"sync"
 	"time"
 
 	"github.com/econumo/econumo/internal/model"
@@ -62,12 +64,11 @@ func (s *Service) handlerOf(n *model.Notification) kindHandler {
 }
 
 // lifetimeOf is the one lifetime rule of hold, park, prepare and, through
-// Message.Lifetime, retry. A kind this build does not handle lives until
-// unhandledEnd, so a build that handles it can still send it.
+// Message.Lifetime, retry. ok is false for an unhandled kind too.
 func (s *Service) lifetimeOf(n *model.Notification) (end time.Time, ok bool) {
 	h := s.handlerOf(n)
 	if h == nil {
-		return unhandledEnd(n), true
+		return time.Time{}, false
 	}
 	return h.lifetime(n)
 }
@@ -84,4 +85,33 @@ func unhandledEnd(n *model.Notification) time.Time {
 		return n.ActivatedAt.Add(deliveryLifetime)
 	}
 	return n.FirstSeenAt.Add(deliveryLifetime)
+}
+
+type unhandledWarnings struct {
+	mu   sync.Mutex
+	last map[model.NotificationKind]time.Time
+}
+
+// unhandledWarnDue is whether the warning for kind may be logged at now: at
+// most once a minute per kind. It records now when it answers true.
+func (s *Service) unhandledWarnDue(kind model.NotificationKind, now time.Time) bool {
+	w := &s.unhandled
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if last, ok := w.last[kind]; ok && now.Before(last.Add(time.Minute)) {
+		return false
+	}
+	if w.last == nil {
+		w.last = map[model.NotificationKind]time.Time{}
+	}
+	w.last[kind] = now
+	return true
+}
+
+// warnUnhandled is rate limited per kind so a backlog of one unhandled kind
+// cannot flood the log.
+func (s *Service) warnUnhandled(n *model.Notification, now time.Time) {
+	if s.unhandledWarnDue(n.Kind, now) {
+		slog.Warn("notification kind not handled", "notification_id", n.ID.String(), "kind", string(n.Kind))
+	}
 }

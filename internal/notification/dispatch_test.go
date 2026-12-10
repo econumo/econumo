@@ -1203,3 +1203,50 @@ func TestPrepare_UnhandledKindWaitsThenSkips(t *testing.T) {
 		t.Fatalf("send attempts = %d, want 0", e.client.attempts())
 	}
 }
+
+// A row of an unhandled kind parked behind an unwritten outcome keeps
+// waiting for a build that handles it, and ends as kind, not expired.
+func TestDispatch_ParkedUnhandledKindEndsAsKind(t *testing.T) {
+	e := newDispatchEnv(t)
+	e.svc.DropKindForTest(model.NotificationKindDailyReminder)
+	sender := &pushSender{}
+	e.svc.UseSenderForTest(sender)
+	x := e.connectDevice(testPush, "x")
+	e.finishErr[x.ID] = errors.New("write for x fails")
+	e.shortOfRent()
+	e.reconcile(e.at(2026, 12, 5, 10, 0))
+	e.reconcile(e.at(2026, 12, 5, 10, 5))
+	e.dispatch(e.at(2026, 12, 5, 10, 6))
+	if sender.sentTo("x") != 1 {
+		t.Fatalf("sent = %d, want the low-balance send whose write fails", sender.sentTo("x"))
+	}
+
+	now := e.at(2026, 12, 5, 10, 6)
+	expires := now.Add(12 * time.Hour)
+	reminder := &model.Notification{
+		ID: vo.NewId(), UserID: e.user, Kind: model.NotificationKindDailyReminder, State: model.NotificationActive,
+		DueAtKey: "2026-12-05", FirstSeenAt: now, ActivatedAt: &now, UpdatedAt: now, ExpiresAt: &expires,
+	}
+	if ok, err := e.repo.InsertReminder(e.ctx, reminder); err != nil || !ok {
+		t.Fatalf("insert reminder: %v %v", ok, err)
+	}
+	e.insertDelivery(reminder.ID, x, now)
+
+	logs := captureWarnings(t)
+	at := e.at(2026, 12, 5, 10, 7)
+	e.dispatch(at)
+	if d := e.deliveryTo(reminder.ID, x.ID); d.Status != model.DeliveryPending || d.Attempts != 0 || !d.NextAttemptAt.Equal(at.Add(15*time.Minute)) {
+		t.Fatalf("parked reminder delivery = %+v, want pending for 15 minutes", d)
+	}
+	if got := countMessage(logs.warnings(), "notification kind not handled"); got != 1 {
+		t.Fatalf("kind warnings = %d, want 1", got)
+	}
+
+	e.dispatch(now.Add(24 * time.Hour))
+	if d := e.deliveryTo(reminder.ID, x.ID); d.Status != model.DeliverySkipped || d.ErrorKind != "kind" || d.Attempts != 0 {
+		t.Fatalf("parked reminder delivery past its end = %+v, want skipped as kind", d)
+	}
+	if sender.sentTo("x") != 1 {
+		t.Fatalf("sent = %d, want 1", sender.sentTo("x"))
+	}
+}
