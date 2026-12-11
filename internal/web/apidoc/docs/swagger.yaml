@@ -1,5 +1,13 @@
 basePath: /
 definitions:
+  activity.Source:
+    enum:
+    - app
+    - token
+    type: string
+    x-enum-varnames:
+    - SourceApp
+    - SourceToken
   apidoc.JsonResponseError:
     properties:
       code:
@@ -275,6 +283,10 @@ definitions:
         $ref: '#/definitions/vo.Id'
       name:
         type: string
+      source:
+        allOf:
+        - $ref: '#/definitions/activity.Source'
+        description: '"app" | "token"'
     type: object
   model.AppActivityCounts:
     properties:
@@ -307,6 +319,9 @@ definitions:
         $ref: '#/definitions/model.AppActivityLink'
       outcome:
         description: writes only
+        type: string
+      source:
+        description: '"app" | "token"'
         type: string
       subject:
         type: string

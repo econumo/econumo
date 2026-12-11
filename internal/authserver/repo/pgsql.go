@@ -302,7 +302,7 @@ func (pgsqlQuerier) SetOAuthAppNotifySwitches(ctx context.Context, db backend.DB
 
 func (pgsqlQuerier) InsertAppActivity(ctx context.Context, db backend.DBTX, p insertActivityParams) error {
 	return pgsqlgen.New(db).InsertAppActivity(ctx, pgsqlgen.InsertAppActivityParams{
-		ID: p.ID, UserID: p.UserID, ClientID: p.ClientID, GrantID: p.GrantID, AppName: p.AppName,
+		ID: p.ID, UserID: p.UserID, ClientID: p.ClientID, GrantID: p.GrantID, AppName: p.AppName, Source: p.Source,
 		Subject: p.Subject, Verb: p.Verb, Kind: p.Kind, Outcome: p.Outcome, Count: int32(p.Count),
 		ResourceType: p.ResourceType, ResourceID: p.ResourceID, FoldKey: p.FoldKey, OccurredAt: p.OccurredAt,
 	})
@@ -310,7 +310,7 @@ func (pgsqlQuerier) InsertAppActivity(ctx context.Context, db backend.DBTX, p in
 
 func (pgsqlQuerier) UpsertFoldedAppActivity(ctx context.Context, db backend.DBTX, p upsertActivityParams) error {
 	return pgsqlgen.New(db).UpsertFoldedAppActivity(ctx, pgsqlgen.UpsertFoldedAppActivityParams{
-		ID: p.ID, UserID: p.UserID, ClientID: p.ClientID, GrantID: p.GrantID, AppName: p.AppName,
+		ID: p.ID, UserID: p.UserID, ClientID: p.ClientID, GrantID: p.GrantID, AppName: p.AppName, Source: p.Source,
 		Subject: p.Subject, Verb: p.Verb, Kind: p.Kind, Outcome: p.Outcome, Count: int32(p.Count),
 		ResourceType: p.ResourceType, ResourceID: p.ResourceID, FoldKey: p.FoldKey, OccurredAt: p.OccurredAt,
 	})

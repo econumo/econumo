@@ -379,7 +379,7 @@ func TestGetAppActivityList_Timezone(t *testing.T) {
 	repo := authrepo.NewActivityRepo(h.db.Engine, h.db.TX)
 	h.svc.SetActivity(repo, noAccounts{})
 	if err := repo.WriteActivity(context.Background(), []model.AppActivityRow{{
-		ID: vo.NewId(), UserID: vo.MustParseId(h.user), ClientID: vo.NewId(), GrantID: vo.NewId(), AppName: "Notes",
+		ID: vo.NewId(), UserID: vo.MustParseId(h.user), ClientID: vo.NewId(), GrantID: vo.NewId(), AppName: "Notes", Source: "app",
 		Subject: "transaction", Verb: "added", Kind: "write", Outcome: "ok", Count: 1, OccurredAt: time.Now().UTC().Truncate(time.Second),
 	}}); err != nil {
 		t.Fatal(err)

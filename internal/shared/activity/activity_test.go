@@ -27,8 +27,8 @@ func TestSets_ClosedAndValid(t *testing.T) {
 		}
 	}
 	verbs := activity.Verbs()
-	if len(verbs) != 30 {
-		t.Fatalf("verbs: got %d, want 30", len(verbs))
+	if len(verbs) != 31 {
+		t.Fatalf("verbs: got %d, want 31", len(verbs))
 	}
 	if !sort.SliceIsSorted(verbs, func(i, j int) bool { return verbs[i] < verbs[j] }) {
 		t.Fatal("verbs are not sorted")

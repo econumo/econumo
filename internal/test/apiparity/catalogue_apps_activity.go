@@ -8,6 +8,7 @@ func init() {
 		return []Call{
 			{Label: "get-app-activity-list", Method: "GET", Path: base + "get-app-activity-list", Auth: "owner", Setup: SeedAppActivity},
 			{Label: "get-app-activity-list-app", Method: "GET", Path: base + "get-app-activity-list?appId=" + AppGlobalClientID, Auth: "owner"},
+			{Label: "get-app-activity-list-token", Method: "GET", Path: base + "get-app-activity-list?appId=" + FullPATTokenID, Auth: "owner"},
 			{Label: "get-app-activity-list-unknown-app", Method: "GET", Path: base + "get-app-activity-list?appId=e1000000-0000-0000-0000-0000000000ff", Auth: "owner"},
 			{Label: "get-app-activity-list-guest", Method: "GET", Path: base + "get-app-activity-list", Auth: "guest"},
 			{Label: "err:get-app-activity-list-cursor", Method: "GET", Path: base + "get-app-activity-list?cursor=garbage", Auth: "owner"},

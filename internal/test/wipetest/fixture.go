@@ -61,7 +61,7 @@ type Fixture struct {
 	App, TGrant                 string
 	OfficialApp, UEmbeddedApp   string
 	TOfficialGrant              string
-	UActivity                   string
+	UActivity, UTokenActivity   string
 	TActivityOnUApp             string
 	TActivityOnOfficial         string
 	IdempotencyKey, OAuthState  string
@@ -171,13 +171,18 @@ func Seed(t *testing.T, db *dbtest.DB, b *server.Built) Fixture {
 	db.Exec(t, db.Rebind(`INSERT INTO oauth_authorization_codes (code_hash, client_id, user_id, redirect_uri, code_challenge, resource, credentials_generation, created_at, expires_at, scope, approval_id)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
 		"u-app-code-hash", fx.UEmbeddedApp, fx.U, byAddress, "challenge", "https://econumo.wipe.test/mcp", 0, Today, Today.Add(time.Minute), "write", uApproval)
-	activityRow := func(userID, clientID, grantID, appName string) string {
+	activityRowFrom := func(source, userID, clientID, grantID, appName string) string {
 		id := fixture.NewID()
-		db.Exec(t, db.Rebind(`INSERT INTO app_activity (id, user_id, client_id, grant_id, app_name, subject, verb, kind, outcome, count, occurred_at)
-			VALUES (?, ?, ?, ?, ?, 'transaction', 'read', 'read', 'ok', 1, ?)`), id, userID, clientID, grantID, appName, Today)
+		db.Exec(t, db.Rebind(`INSERT INTO app_activity (id, user_id, client_id, grant_id, app_name, source, subject, verb, kind, outcome, count, occurred_at)
+			VALUES (?, ?, ?, ?, ?, ?, 'transaction', 'read', 'read', 'ok', 1, ?)`), id, userID, clientID, grantID, appName, source, Today)
 		return id
 	}
+	activityRow := func(userID, clientID, grantID, appName string) string {
+		return activityRowFrom("app", userID, clientID, grantID, appName)
+	}
 	fx.UActivity = activityRow(fx.U, fx.OfficialApp, fixture.NewID(), "Official")
+	uToken := fixture.NewID()
+	fx.UTokenActivity = activityRowFrom("token", fx.U, uToken, uToken, "Script")
 	fx.TActivityOnUApp = activityRow(fx.T, fx.App, fx.TGrant, "U app")
 	fx.TActivityOnOfficial = activityRow(fx.T, fx.OfficialApp, fx.TOfficialGrant, "Official")
 	fx.IdempotencyKey = fixture.NewID()

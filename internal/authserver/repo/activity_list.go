@@ -16,7 +16,7 @@ import (
 // list is a VALUES table of variable length. Every value is bound. Writes are
 // listed one by one, reads summed per client, subject, verb and viewer day;
 // the keyset applies after that aggregation, and only the page's rows join
-// back for the app name (a summary's is that of its newest row).
+// back for the app name and source (a summary's are those of its newest row).
 //
 // Summing a heavy user's whole 92-day window costs seconds on SQLite, so the
 // query runs over runs of whole days that end 1, 2, 4, 8 ... days back from
@@ -71,13 +71,14 @@ func (r *ActivityRepo) listActivityDays(ctx context.Context, q model.AppActivity
 		var (
 			e                           model.AppActivityEntry
 			kind, subject, verb, result string
+			source                      string
 			clientID                    string
 			sortAt                      any
 			total, ok, refused, failed  int64
 			resType, resID              sql.NullString
 		)
 		if err := rows.Scan(&kind, &e.SortID, &sortAt, &e.Day, &clientID, &subject, &verb, &result, &total,
-			&ok, &refused, &failed, &resType, &resID, &e.AppName); err != nil {
+			&ok, &refused, &failed, &resType, &resID, &e.AppName, &source); err != nil {
 			return nil, err
 		}
 		if e.SortAt, err = scanActivityTime(sortAt); err != nil {
@@ -87,6 +88,7 @@ func (r *ActivityRepo) listActivityDays(ctx context.Context, q model.AppActivity
 			return nil, err
 		}
 		e.Kind, e.Subject, e.Verb, e.Outcome = activity.Kind(kind), activity.Subject(subject), activity.Verb(verb), activity.Outcome(result)
+		e.Source = activity.Source(source)
 		e.Count, e.OK, e.Refused, e.Failed = int(total), int(ok), int(refused), int(failed)
 		e.ResourceType, e.ResourceID = activity.Subject(resType.String), resID.String
 		out = append(out, e)
@@ -163,7 +165,7 @@ page AS (
 	}
 	sb.WriteString("  ORDER BY e.sort_at DESC, e.sort_id DESC\n  LIMIT " + bind(q.Limit, "") + "\n)\n")
 	sb.WriteString(`SELECT p.kind, p.sort_id, p.sort_at, p.day, p.client_id, p.subject, p.verb, p.outcome, p.total,
-       p.ok_count, p.refused_count, p.failed_count, p.resource_type, p.resource_id, x.app_name
+       p.ok_count, p.refused_count, p.failed_count, p.resource_type, p.resource_id, x.app_name, x.source
 FROM page p JOIN app_activity x ON x.id = p.sort_id AND x.user_id = ` + id(q.UserID.String()) + `
 ORDER BY p.sort_at DESC, p.sort_id DESC`)
 	return sb.String(), args

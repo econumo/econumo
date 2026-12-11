@@ -22,9 +22,9 @@ func (q *Queries) GetAppActivityWatermark(ctx context.Context, userID string) (s
 }
 
 const insertAppActivity = `-- name: InsertAppActivity :exec
-INSERT INTO app_activity (id, user_id, client_id, grant_id, app_name, subject, verb, kind, outcome, count, resource_type, resource_id, fold_key, occurred_at)
-SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7,
-    ?8, ?9, ?10, ?11, ?12, ?13, ?14
+INSERT INTO app_activity (id, user_id, client_id, grant_id, app_name, source, subject, verb, kind, outcome, count, resource_type, resource_id, fold_key, occurred_at)
+SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8,
+    ?9, ?10, ?11, ?12, ?13, ?14, ?15
 WHERE EXISTS (SELECT 1 FROM users WHERE users.id = ?2)
 `
 
@@ -34,6 +34,7 @@ type InsertAppActivityParams struct {
 	ClientID     string
 	GrantID      string
 	AppName      string
+	Source       string
 	Subject      string
 	Verb         string
 	Kind         string
@@ -53,6 +54,7 @@ func (q *Queries) InsertAppActivity(ctx context.Context, arg InsertAppActivityPa
 		arg.ClientID,
 		arg.GrantID,
 		arg.AppName,
+		arg.Source,
 		arg.Subject,
 		arg.Verb,
 		arg.Kind,
@@ -73,18 +75,21 @@ WITH RECURSIVE c(client_id) AS (
     SELECT (SELECT n.client_id FROM app_activity n WHERE n.user_id = ?1 AND n.client_id > c.client_id ORDER BY n.client_id LIMIT 1)
     FROM c WHERE c.client_id IS NOT NULL
 )
-SELECT c.client_id, (SELECT b.app_name FROM app_activity b WHERE b.user_id = ?1 AND b.client_id = c.client_id ORDER BY b.id DESC LIMIT 1) AS app_name
+SELECT c.client_id, (SELECT b.app_name FROM app_activity b WHERE b.user_id = ?1 AND b.client_id = c.client_id ORDER BY b.id DESC LIMIT 1) AS app_name,
+    (SELECT s.source FROM app_activity s WHERE s.user_id = ?1 AND s.client_id = c.client_id ORDER BY s.id DESC LIMIT 1) AS source
 FROM c WHERE c.client_id IS NOT NULL
 `
 
 type ListAppActivityClientsRow struct {
 	ClientID string
 	AppName  string
+	Source   string
 }
 
 // A loose index scan: each step seeks the next client id on the
 // (user_id, client_id, id) index, so the cost follows the number of clients,
-// not of rows. Each client's name is that of its newest row, and the caller sorts.
+// not of rows. Each client's name and source are those of its newest row, and
+// the caller sorts.
 func (q *Queries) ListAppActivityClients(ctx context.Context, userID string) ([]ListAppActivityClientsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listAppActivityClients, userID)
 	if err != nil {
@@ -94,7 +99,7 @@ func (q *Queries) ListAppActivityClients(ctx context.Context, userID string) ([]
 	items := []ListAppActivityClientsRow{}
 	for rows.Next() {
 		var i ListAppActivityClientsRow
-		if err := rows.Scan(&i.ClientID, &i.AppName); err != nil {
+		if err := rows.Scan(&i.ClientID, &i.AppName, &i.Source); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -126,9 +131,9 @@ func (q *Queries) PurgeAppActivity(ctx context.Context, arg PurgeAppActivityPara
 }
 
 const upsertFoldedAppActivity = `-- name: UpsertFoldedAppActivity :exec
-INSERT INTO app_activity (id, user_id, client_id, grant_id, app_name, subject, verb, kind, outcome, count, resource_type, resource_id, fold_key, occurred_at)
-SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7,
-    ?8, ?9, ?10, ?11, ?12, ?13, ?14
+INSERT INTO app_activity (id, user_id, client_id, grant_id, app_name, source, subject, verb, kind, outcome, count, resource_type, resource_id, fold_key, occurred_at)
+SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8,
+    ?9, ?10, ?11, ?12, ?13, ?14, ?15
 WHERE EXISTS (SELECT 1 FROM users WHERE users.id = ?2)
 ON CONFLICT (fold_key) DO UPDATE SET count = app_activity.count + excluded.count
 `
@@ -139,6 +144,7 @@ type UpsertFoldedAppActivityParams struct {
 	ClientID     string
 	GrantID      string
 	AppName      string
+	Source       string
 	Subject      string
 	Verb         string
 	Kind         string
@@ -158,6 +164,7 @@ func (q *Queries) UpsertFoldedAppActivity(ctx context.Context, arg UpsertFoldedA
 		arg.ClientID,
 		arg.GrantID,
 		arg.AppName,
+		arg.Source,
 		arg.Subject,
 		arg.Verb,
 		arg.Kind,

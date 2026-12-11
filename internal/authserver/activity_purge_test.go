@@ -100,7 +100,7 @@ func TestPurger_DeletesOlderThan90DaysInBatches(t *testing.T) {
 	now := time.Date(2026, 12, 7, 10, 4, 1, 0, time.UTC)
 	row := func(at time.Time) model.AppActivityRow {
 		return model.AppActivityRow{
-			ID: vo.NewId(), UserID: user, ClientID: recClient, GrantID: recGrantG, AppName: "Notes",
+			ID: vo.NewId(), UserID: user, ClientID: recClient, GrantID: recGrantG, AppName: "Notes", Source: activity.SourceApp,
 			Subject: activity.SubjectTransaction, Verb: activity.VerbAdded, Kind: activity.KindWrite,
 			Outcome: activity.OutcomeOK, Count: 1, OccurredAt: at,
 		}

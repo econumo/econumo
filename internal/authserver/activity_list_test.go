@@ -77,7 +77,7 @@ func (e *listEnv) newViewer(t *testing.T) (vo.Id, vo.Id) {
 // row is a write transaction/added by listClient; its app name labels it.
 func (e *listEnv) row(n int, at time.Time) model.AppActivityRow {
 	return model.AppActivityRow{
-		ID: actID(n), UserID: e.user, ClientID: listClient, GrantID: listGrant, AppName: fmt.Sprintf("r%d", n),
+		ID: actID(n), UserID: e.user, ClientID: listClient, GrantID: listGrant, AppName: fmt.Sprintf("r%d", n), Source: activity.SourceApp,
 		Subject: activity.SubjectTransaction, Verb: activity.VerbAdded, Kind: activity.KindWrite,
 		Outcome: activity.OutcomeOK, Count: 1, OccurredAt: at,
 	}
@@ -241,7 +241,7 @@ func TestListAppActivity_SummaryNameIsLatest(t *testing.T) {
 	if len(res.Items) != 1 || res.Items[0].AppName != "New" {
 		t.Fatalf("items = %+v", res.Items)
 	}
-	if len(res.Apps) != 1 || res.Apps[0] != (model.AppActivityApp{ID: listClient, Name: "New"}) {
+	if len(res.Apps) != 1 || res.Apps[0] != (model.AppActivityApp{ID: listClient, Name: "New", Source: activity.SourceApp}) {
 		t.Fatalf("apps = %+v", res.Apps)
 	}
 }
@@ -690,5 +690,29 @@ func TestListAppActivity_DeletedUser(t *testing.T) {
 	res, err := e.s.ListAppActivity(context.Background(), other, otherTok, model.GetAppActivityListRequest{})
 	if err != nil || len(res.Items) != 1 || res.Items[0].AppName != "r2" {
 		t.Fatalf("other user = %+v, %v", res, err)
+	}
+}
+
+func TestListAppActivity_PersonalTokenSource(t *testing.T) {
+	e := newListEnv(t, listNow)
+	token := vo.MustParseId("0190b0bb-0000-7000-8000-00000000f001")
+	app := e.row(1, at(8, 0))
+	write, read := e.row(2, at(9, 0)), e.read(3, at(10, 0))
+	for _, r := range []*model.AppActivityRow{&write, &read} {
+		r.ClientID, r.GrantID, r.AppName, r.Source = token, token, "Script", activity.SourceToken
+	}
+	e.write(t, app, write, read)
+
+	res := e.list(t, context.Background(), "", "")
+	if len(res.Items) != 3 || res.Items[0].Source != "token" || res.Items[1].Source != "token" || res.Items[2].Source != "app" {
+		t.Fatalf("items = %+v", res.Items)
+	}
+	wantApps := []model.AppActivityApp{{ID: token, Name: "Script", Source: activity.SourceToken}, {ID: listClient, Name: "r1", Source: activity.SourceApp}}
+	if !slices.Equal(res.Apps, wantApps) {
+		t.Fatalf("apps = %+v, want %+v", res.Apps, wantApps)
+	}
+	res = e.list(t, context.Background(), token.String(), "")
+	if len(res.Items) != 2 || res.Items[0].ClientID != token.String() || res.Items[1].ClientID != token.String() {
+		t.Fatalf("filtered by the token: %+v", res.Items)
 	}
 }

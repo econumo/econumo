@@ -134,7 +134,7 @@ func TestActivity_WriteTokenAllowedRoute(t *testing.T) {
 	}
 	ev := oneEvent(t, events)
 	requireEvent(t, ev, transactionAdded, activity.OutcomeOK)
-	want := activity.Attribution{UserID: authn.userID, ClientID: *authn.clientID, GrantID: *authn.grantID, AppName: "Notes"}
+	want := activity.Attribution{UserID: authn.userID, ClientID: *authn.clientID, GrantID: *authn.grantID, AppName: "Notes", Source: activity.SourceApp}
 	if ev.Attribution != want {
 		t.Fatalf("attribution = %+v, want %+v", ev.Attribution, want)
 	}

@@ -68,6 +68,7 @@ type AppActivity struct {
 	ClientID     string
 	GrantID      string
 	AppName      string
+	Source       string
 	Subject      string
 	Verb         string
 	Kind         string

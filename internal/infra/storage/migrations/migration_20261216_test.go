@@ -57,12 +57,13 @@ func checkAppActivityConstraints(t *testing.T, db *sql.DB, rebind func(string) s
 		VALUES (?, ?, 'u@x.test', 'U', 'face:sky', 'x', 's', 'argon2id', `+ts+`, `+ts+`, TRUE)`), user, user); err != nil {
 		t.Fatal(err)
 	}
-	insert := func(id, kind, outcome string, count int) error {
-		_, err := db.ExecContext(ctx, rebind(`INSERT INTO app_activity (id, user_id, client_id, grant_id, app_name, subject, verb, kind, outcome, count, occurred_at)
-			VALUES (?, ?, '00000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000003', 'Notes', 'transaction', 'added', ?, ?, ?, `+ts+`)`),
-			id, user, kind, outcome, count)
+	insertFrom := func(id, source, kind, outcome string, count int) error {
+		_, err := db.ExecContext(ctx, rebind(`INSERT INTO app_activity (id, user_id, client_id, grant_id, app_name, source, subject, verb, kind, outcome, count, occurred_at)
+			VALUES (?, ?, '00000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000003', 'Notes', ?, 'transaction', 'added', ?, ?, ?, `+ts+`)`),
+			id, user, source, kind, outcome, count)
 		return err
 	}
+	insert := func(id, kind, outcome string, count int) error { return insertFrom(id, "app", kind, outcome, count) }
 	if err := insert("00000000-0000-4000-8000-000000000010", "write", "ok", 1); err != nil {
 		t.Fatalf("a valid row: %v", err)
 	}
@@ -74,5 +75,11 @@ func checkAppActivityConstraints(t *testing.T, db *sql.DB, rebind func(string) s
 	}
 	if err := insert("00000000-0000-4000-8000-000000000013", "read", "ok", 0); err == nil {
 		t.Fatal("count 0 passed the CHECK")
+	}
+	if err := insertFrom("00000000-0000-4000-8000-000000000014", "token", "read", "ok", 1); err != nil {
+		t.Fatalf("a token row: %v", err)
+	}
+	if err := insertFrom("00000000-0000-4000-8000-000000000015", "user", "read", "ok", 1); err == nil {
+		t.Fatal("source 'user' passed the CHECK")
 	}
 }

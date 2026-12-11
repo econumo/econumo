@@ -244,7 +244,7 @@ func AuthWith(authn TokenAuthenticator, opts AuthOptions) Middleware {
 					reserve = func() error { return c.ReserveGrant(grantID) }
 				}
 				entry.Attribute(activity.Attribution{
-					UserID: p.UserID, ClientID: *p.ClientID, GrantID: *p.GrantID, AppName: p.AppName,
+					UserID: p.UserID, ClientID: *p.ClientID, GrantID: *p.GrantID, AppName: p.AppName, Source: activity.SourceApp,
 				}, reserve)
 				// Reserved before every refusal below, so a grant's refused
 				// requests spend its ceiling too. Called here, not through the
@@ -256,6 +256,13 @@ func AuthWith(authn TokenAuthenticator, opts AuthOptions) Middleware {
 						return
 					}
 				}
+			} else if p.TokenKind == model.TokenKindPersonal {
+				// A personal token is logged as its own app: its id stands in for the
+				// client and the grant, its label for the name. It has no ceiling.
+				entry.Attribute(activity.Attribution{
+					UserID: p.UserID, ClientID: p.TokenID, GrantID: p.TokenID,
+					AppName: model.AppActivityName(p.TokenName, nil), Source: activity.SourceToken,
+				}, nil)
 			}
 			// Allowlist, not a denylist: full anywhere; ingest only under
 			// IngestPathPrefix; mcp only on /mcp while OAuth is enabled; read only on

@@ -1,5 +1,7 @@
--- Activity of OAuth clients (embedded apps, MCP clients): ids and codes only.
--- No foreign key to clients or grants, so history outlives an uninstalled app.
+-- Activity of OAuth clients (embedded apps, MCP clients) and personal access
+-- tokens: ids and codes only. A token row (source 'token') carries the token id
+-- as client_id and grant_id. No foreign key to clients, grants or tokens, so
+-- history outlives an uninstalled app or a deleted token.
 CREATE TABLE app_activity
 (
     id              TEXT NOT NULL
@@ -7,6 +9,7 @@ CREATE TABLE app_activity
     , client_id     TEXT NOT NULL
     , grant_id      TEXT NOT NULL
     , app_name      TEXT NOT NULL
+    , source        TEXT NOT NULL
     , subject       TEXT NOT NULL
     , verb          TEXT NOT NULL
     , kind          TEXT NOT NULL
@@ -18,6 +21,7 @@ CREATE TABLE app_activity
     , occurred_at   DATETIME NOT NULL
     , PRIMARY KEY (id)
     , FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+    , CHECK (source IN ('app', 'token'))
     , CHECK (kind IN ('read', 'write'))
     , CHECK (outcome IN ('ok', 'refused', 'failed'))
     , CHECK (count >= 1)

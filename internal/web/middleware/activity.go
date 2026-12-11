@@ -9,9 +9,9 @@ import (
 type statusReporter interface{ Status() int }
 
 // Activity installs the request's activity accumulator and, once the request
-// is over, hands the sink at most one event for an OAuth request. It sits
-// outside Recover so a panic, even after the headers went out, still ends as
-// one failed event. It never wraps the writer: Recover and httpx.WriteError
+// is over, hands the sink at most one event for an OAuth or personal-token
+// request. It sits outside Recover so a panic, even after the headers went
+// out, still ends as one failed event. It never wraps the writer: Recover and httpx.WriteError
 // type-assert the access log's writer. A nil sink records nothing.
 func Activity(sink activity.Sink) Middleware {
 	if sink == nil {
@@ -37,7 +37,7 @@ func responseStatus(w http.ResponseWriter) int {
 
 func activityEvent(entry *activity.Entry, r *http.Request, status int) (activity.Event, bool) {
 	a, ok := entry.Attribution()
-	if !ok || r.URL.Path == AppLauncherPath {
+	if !ok || (r.URL.Path == AppLauncherPath && a.Source == activity.SourceApp) {
 		return activity.Event{}, false
 	}
 	ev := activity.Event{Attribution: a, Outcome: activity.OutcomeForStatus(status)}
@@ -57,6 +57,9 @@ func activityEvent(entry *activity.Entry, r *http.Request, status int) (activity
 		ev.Action = genericAction(r.Method)
 	default:
 		ev.Action = RouteAction(r.Method, r.URL.Path)
+		if a.Source == activity.SourceToken && ev.Action.IsGeneric() {
+			ev.Action = TokenRouteAction(r.Method, r.URL.Path)
+		}
 		if !ev.Action.IsGeneric() {
 			if v := entry.Verb(); v.Valid() {
 				ev.Verb = v

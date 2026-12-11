@@ -18122,6 +18122,17 @@ const docTemplate = `{
         }
     },
     "definitions": {
+        "activity.Source": {
+            "type": "string",
+            "enum": [
+                "app",
+                "token"
+            ],
+            "x-enum-varnames": [
+                "SourceApp",
+                "SourceToken"
+            ]
+        },
         "apidoc.JsonResponseError": {
             "type": "object",
             "properties": {
@@ -18523,6 +18534,14 @@ const docTemplate = `{
                 },
                 "name": {
                     "type": "string"
+                },
+                "source": {
+                    "description": "\"app\" | \"token\"",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/activity.Source"
+                        }
+                    ]
                 }
             }
         },
@@ -18573,6 +18592,10 @@ const docTemplate = `{
                 },
                 "outcome": {
                     "description": "writes only",
+                    "type": "string"
+                },
+                "source": {
+                    "description": "\"app\" | \"token\"",
                     "type": "string"
                 },
                 "subject": {

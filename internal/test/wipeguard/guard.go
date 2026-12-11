@@ -47,8 +47,8 @@ var handledLooseIDs = map[string]string{
 	"notification_deliveries.claim_id":                 "a worker claim token, not a row id",
 	"notifications.approval_id":                        "the install's approval marker, not a row id; an app notification cascades with its user and with its install",
 	"notifications.app_notification_id":                "the app's own id for its notification, not an Econumo id; the row cascades with its user and with its install",
-	"app_activity.client_id":                           "names an app, kept as its viewer's history (app_name keeps it readable once the app is gone); the row belongs to its user and cascades with them",
-	"app_activity.grant_id":                            "names a grant, kept as history like client_id; the row belongs to its user and cascades with them",
+	"app_activity.client_id":                           "names an app or a personal token (source), kept as its viewer's history (app_name keeps it readable once the app is gone); the row belongs to its user and cascades with them",
+	"app_activity.grant_id":                            "names a grant (or repeats the personal token id), kept as history like client_id; the row belongs to its user and cascades with them",
 	"app_activity.resource_id":                         "an entity the app touched in the viewer's account; shown as a link only while the viewer can still open it, so a wiped account is plain text",
 }
 

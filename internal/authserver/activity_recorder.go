@@ -208,7 +208,7 @@ take:
 		select {
 		case q := <-r.queue:
 			rows = append(rows, model.AppActivityRow{
-				UserID: q.ev.UserID, ClientID: q.ev.ClientID, GrantID: q.ev.GrantID, AppName: q.ev.AppName,
+				UserID: q.ev.UserID, ClientID: q.ev.ClientID, GrantID: q.ev.GrantID, AppName: q.ev.AppName, Source: sourceOf(q.ev.Attribution),
 				Subject: q.ev.Subject, Verb: q.ev.Verb, Kind: q.ev.Kind, Outcome: q.ev.Outcome, Count: 1,
 				ResourceType: q.ev.ResourceType, ResourceID: q.ev.ResourceID, OccurredAt: q.at,
 			})
@@ -236,6 +236,15 @@ func (r *ActivityRecorder) takeHeldFolds(limit int) []model.AppActivityRow {
 	return rows
 }
 
+// sourceOf reads an attribution without a source as an app's: only the auth
+// middleware attributes personal tokens, and it always says so.
+func sourceOf(a activity.Attribution) activity.Source {
+	if a.Source == activity.SourceToken {
+		return activity.SourceToken
+	}
+	return activity.SourceApp
+}
+
 func foldRows(folds map[string]foldedActivity) []model.AppActivityRow {
 	keys := make([]string, 0, len(folds))
 	for k := range folds {
@@ -247,7 +256,7 @@ func foldRows(folds map[string]foldedActivity) []model.AppActivityRow {
 	for _, k := range keys {
 		f := folds[k]
 		rows = append(rows, model.AppActivityRow{
-			UserID: f.attr.UserID, ClientID: f.attr.ClientID, GrantID: f.attr.GrantID, AppName: f.attr.AppName,
+			UserID: f.attr.UserID, ClientID: f.attr.ClientID, GrantID: f.attr.GrantID, AppName: f.attr.AppName, Source: sourceOf(f.attr),
 			Subject: g.Subject, Verb: g.Verb, Kind: g.Kind, Outcome: activity.OutcomeRefused, Count: f.count,
 			FoldKey: k, OccurredAt: f.minute,
 		})

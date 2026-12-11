@@ -121,7 +121,7 @@ func (s *Service) visibleAccounts(ctx context.Context, userID vo.Id, entries []m
 
 func activityItem(e model.AppActivityEntry, loc *time.Location, visible map[string]bool) model.AppActivityItem {
 	local := e.SortAt.In(loc)
-	it := model.AppActivityItem{ClientID: e.ClientID.String(), AppName: e.AppName, Subject: string(e.Subject), Verb: string(e.Verb),
+	it := model.AppActivityItem{ClientID: e.ClientID.String(), AppName: e.AppName, Source: string(e.Source), Subject: string(e.Subject), Verb: string(e.Verb),
 		At: local.Format(time.DateTime), Count: e.Count}
 	if e.Kind == activity.KindRead {
 		it.Type, it.Day = "reads", e.Day

@@ -14,6 +14,7 @@ const AppActivityRetention = 90 * 24 * time.Hour
 type AppActivityRow struct {
 	ID, UserID, ClientID, GrantID vo.Id
 	AppName                       string
+	Source                        activity.Source
 	Subject                       activity.Subject
 	Verb                          activity.Verb
 	Kind                          activity.Kind
@@ -104,6 +105,7 @@ type AppActivityEntry struct {
 	Day                 string // summaries only
 	ClientID            vo.Id
 	AppName             string
+	Source              activity.Source
 	Subject             activity.Subject
 	Verb                activity.Verb
 	Outcome             activity.Outcome // writes only

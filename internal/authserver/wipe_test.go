@@ -338,8 +338,8 @@ func TestDeleteAppsOwnedBy_KeepsOtherUsersActivityOfTheApp(t *testing.T) {
 	other := newUser(t, db, fixture.User{Email: "other@example.test"}).String()
 
 	owned := w.app(gone, false)
-	if _, err := db.Raw.ExecContext(ctx, db.Rebind(`INSERT INTO app_activity (id, user_id, client_id, grant_id, app_name, subject, verb, kind, outcome, count, occurred_at)
-		VALUES (?, ?, ?, ?, 'App', 'transaction', 'read', 'read', 'ok', 1, ?)`), vo.NewId().String(), other, owned, vo.NewId().String(), time.Date(2026, 10, 3, 12, 0, 0, 0, time.UTC)); err != nil {
+	if _, err := db.Raw.ExecContext(ctx, db.Rebind(`INSERT INTO app_activity (id, user_id, client_id, grant_id, app_name, source, subject, verb, kind, outcome, count, occurred_at)
+		VALUES (?, ?, ?, ?, 'App', 'app', 'transaction', 'read', 'read', 'ok', 1, ?)`), vo.NewId().String(), other, owned, vo.NewId().String(), time.Date(2026, 10, 3, 12, 0, 0, 0, time.UTC)); err != nil {
 		t.Fatal(err)
 	}
 

@@ -3,6 +3,7 @@ package middleware
 import (
 	"context"
 	"net/http"
+	"strings"
 
 	"github.com/econumo/econumo/internal/shared/activity"
 	"github.com/econumo/econumo/internal/shared/vo"
@@ -60,6 +61,19 @@ func RouteAction(method, path string) activity.Action {
 		return activity.Action{Subject: r.Subject, Verb: r.Verb, Kind: r.Kind}
 	}
 	return genericAction(method)
+}
+
+// TokenRouteAction names a personal token's admitted request to a route no app
+// may call. Ingest is the one such route with a subject: a Wallet shortcut's
+// bank transaction arriving.
+func TokenRouteAction(method, path string) activity.Action {
+	if strings.HasPrefix(path, IngestPathPrefix) {
+		return activity.Action{Subject: activity.SubjectImportEvent, Verb: activity.VerbReceived, Kind: activity.KindWrite}
+	}
+	if method == http.MethodGet || method == http.MethodHead {
+		return activity.Unclassified(activity.KindRead)
+	}
+	return activity.Unclassified(activity.KindWrite)
 }
 
 func genericAction(method string) activity.Action {

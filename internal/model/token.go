@@ -58,6 +58,10 @@ type Principal struct {
 	AppOrigin string
 	// AppName is the grant's app name for the activity log (model.AppActivityName).
 	AppName string
+	// TokenKind is the row's kind; TokenName is a personal token's label ("" for
+	// any other kind), the name its requests carry in the activity log.
+	TokenKind string
+	TokenName string
 }
 
 // AccessToken is one opaque bearer credential. Only the sha256 hash of the

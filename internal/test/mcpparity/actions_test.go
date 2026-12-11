@@ -156,6 +156,14 @@ func TestActivityCodesAreAllUsed(t *testing.T) {
 		subjects[r.Subject] = true
 		verbs[r.Verb] = true
 	}
+	for _, a := range []activity.Action{
+		middleware.TokenRouteAction("POST", middleware.IngestPathPrefix+"apple-wallet-event"),
+		middleware.TokenRouteAction("GET", "/api/v1/user/get-session-list"),
+		middleware.TokenRouteAction("POST", "/api/v1/user/update-password"),
+	} {
+		subjects[a.Subject] = true
+		verbs[a.Verb] = true
+	}
 	for _, tl := range listTools(t) {
 		if a, ok := webmcp.ToolActionFor(tl.Name); ok {
 			subjects[a.Subject] = true
@@ -164,12 +172,12 @@ func TestActivityCodesAreAllUsed(t *testing.T) {
 	}
 	for _, s := range activity.Subjects() {
 		if !subjects[s] {
-			t.Errorf("subject %q is used by no app route and no MCP tool", s)
+			t.Errorf("subject %q is used by no app route, no personal-token route and no MCP tool", s)
 		}
 	}
 	for _, v := range activity.Verbs() {
 		if !verbs[v] {
-			t.Errorf("verb %q is used by no app route and no MCP tool", v)
+			t.Errorf("verb %q is used by no app route, no personal-token route and no MCP tool", v)
 		}
 	}
 }

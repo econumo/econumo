@@ -43,7 +43,7 @@ func padHex(n int) string {
 func activityRow(id vo.Id, user string) model.AppActivityRow {
 	return model.AppActivityRow{
 		ID: id, UserID: vo.MustParseId(user), ClientID: vo.MustParseId(activityClient), GrantID: vo.MustParseId(activityGrant),
-		AppName: "Notes", Subject: activity.SubjectTransaction, Verb: activity.VerbAdded, Kind: activity.KindWrite,
+		AppName: "Notes", Source: activity.SourceApp, Subject: activity.SubjectTransaction, Verb: activity.VerbAdded, Kind: activity.KindWrite,
 		Outcome: activity.OutcomeOK, Count: 1, OccurredAt: activityAt,
 	}
 }
@@ -107,8 +107,8 @@ func TestActivityRepo_WriteAndClients(t *testing.T) {
 	}
 	slices.SortFunc(apps, func(a, b model.AppActivityApp) int { return strings.Compare(a.ID.String(), b.ID.String()) })
 	want := []model.AppActivityApp{
-		{ID: vo.MustParseId(activityClient), Name: "New name"},
-		{ID: vo.MustParseId(otherClient), Name: "Claude"},
+		{ID: vo.MustParseId(activityClient), Name: "New name", Source: activity.SourceApp},
+		{ID: vo.MustParseId(otherClient), Name: "Claude", Source: activity.SourceApp},
 	}
 	if !slices.Equal(apps, want) {
 		t.Fatalf("clients = %+v, want %+v", apps, want)
@@ -138,6 +138,9 @@ func TestActivityRepo_ClientsEveryClientOnceNewestName(t *testing.T) {
 			row.AppName = "app" + padHex(i) + "-" + padHex(round)
 			// The newest row by id wins, whatever its time says.
 			row.OccurredAt = activityAt.Add(-time.Duration(round) * time.Hour)
+			if i == 1 && round == 2 {
+				row.Source = activity.SourceToken
+			}
 			rows = append(rows, row)
 		}
 	}
@@ -154,7 +157,11 @@ func TestActivityRepo_ClientsEveryClientOnceNewestName(t *testing.T) {
 	slices.SortFunc(apps, func(a, b model.AppActivityApp) int { return strings.Compare(a.Name, b.Name) })
 	var want []model.AppActivityApp
 	for i, c := range clients {
-		want = append(want, model.AppActivityApp{ID: vo.MustParseId(c), Name: "app" + padHex(i) + "-" + padHex(2)})
+		source := activity.SourceApp
+		if i == 1 {
+			source = activity.SourceToken
+		}
+		want = append(want, model.AppActivityApp{ID: vo.MustParseId(c), Name: "app" + padHex(i) + "-" + padHex(2), Source: source})
 	}
 	if !slices.Equal(apps, want) {
 		t.Fatalf("clients = %+v, want %+v", apps, want)

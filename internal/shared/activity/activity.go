@@ -18,6 +18,16 @@ type Kind string
 
 type Outcome string
 
+// Source says what a row is attributed to: an OAuth client (an app or an MCP
+// client) or a personal access token, whose id stands in for both the client
+// and the grant.
+type Source string
+
+const (
+	SourceApp   Source = "app"
+	SourceToken Source = "token"
+)
+
 const (
 	KindRead  Kind = "read"
 	KindWrite Kind = "write"
@@ -93,6 +103,7 @@ const (
 	VerbRemoved    Verb = "removed"
 	VerbDenied     Verb = "denied"
 	VerbSent       Verb = "sent"
+	VerbReceived   Verb = "received"
 )
 
 var subjects = sortedSet([]Subject{
@@ -109,6 +120,7 @@ var verbs = sortedSet([]Verb{
 	VerbHidden, VerbShown, VerbReordered, VerbImported, VerbExported, VerbPreviewed, VerbSkipped,
 	VerbRestored, VerbRetried, VerbDiscarded, VerbApplied, VerbAccepted, VerbDismissed, VerbPosted,
 	VerbCompleted, VerbReopened, VerbReset, VerbPaidOff, VerbCopied, VerbRemoved, VerbDenied, VerbSent,
+	VerbReceived,
 })
 
 func sortedSet[T ~string](s []T) []T {
@@ -138,14 +150,26 @@ type Action struct {
 	Kind    Kind
 }
 
-// Generic is the one action of a denied or unclassified request: it names no
-// route and never carries a resource or a run-time verb.
+// Generic is the action of a request that was not admitted, and of an app's
+// admitted request to a route with no action of its own.
 func Generic(kind Kind) Action {
 	return Action{Subject: SubjectRequest, Verb: VerbDenied, Kind: kind}
 }
 
+// Unclassified is the action of a personal token's admitted request to a route
+// no app may call: the token was allowed there, so it is not "denied", but the
+// route has no subject of its own.
+func Unclassified(kind Kind) Action {
+	if kind == KindRead {
+		return Action{Subject: SubjectRequest, Verb: VerbRead, Kind: KindRead}
+	}
+	return Action{Subject: SubjectRequest, Verb: VerbSent, Kind: KindWrite}
+}
+
+// IsGeneric covers every request action, Generic and Unclassified alike: none
+// names a route, a resource or a run-time verb.
 func (a Action) IsGeneric() bool {
-	return a.Subject == SubjectRequest && a.Verb == VerbDenied
+	return a.Subject == SubjectRequest
 }
 
 // OutcomeForStatus maps a response status: 2xx is ok, a handled refusal (4xx)
@@ -164,6 +188,7 @@ func OutcomeForStatus(status int) Outcome {
 type Attribution struct {
 	UserID, ClientID, GrantID vo.Id
 	AppName                   string
+	Source                    Source
 }
 
 type Event struct {

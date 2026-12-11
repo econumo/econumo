@@ -622,7 +622,8 @@ type Querier interface {
 	ListAllUnrevokedOAuthGrants(ctx context.Context) ([]OauthGrant, error)
 	// A loose index scan: each step seeks the next client id on the
 	// (user_id, client_id, id) index, so the cost follows the number of clients,
-	// not of rows. Each client's name is that of its newest row, and the caller sorts.
+	// not of rows. Each client's name and source are those of its newest row, and
+	// the caller sorts.
 	ListAppActivityClients(ctx context.Context, userID string) ([]ListAppActivityClientsRow, error)
 	ListAppNotificationsByUser(ctx context.Context, arg ListAppNotificationsByUserParams) ([]Notification, error)
 	ListApprovedOAuthAppInstallUsers(ctx context.Context, clientID string) ([]string, error)

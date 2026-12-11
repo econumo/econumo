@@ -160,7 +160,7 @@ func testDayRuns(t *testing.T, r *ActivityRepo, f *fixture.Builder, seed int, da
 			owner = other
 		}
 		row := model.AppActivityRow{ID: ids[i], UserID: owner, ClientID: clients[rng.Intn(2)], GrantID: clients[0],
-			AppName: fmt.Sprintf("n%d", i), Subject: subjects[rng.Intn(3)], Verb: verb, Kind: kind,
+			AppName: fmt.Sprintf("n%d", i), Source: activity.SourceApp, Subject: subjects[rng.Intn(3)], Verb: verb, Kind: kind,
 			Outcome: outcomes[rng.Intn(len(outcomes))], Count: rng.Intn(3) + 1, OccurredAt: at}
 		if kind == activity.KindWrite && rng.Intn(2) == 0 {
 			row.ResourceType, row.ResourceID = activity.SubjectAccount, vo.NewId().String()

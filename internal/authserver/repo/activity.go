@@ -8,6 +8,7 @@ import (
 
 	"github.com/econumo/econumo/internal/infra/storage/backend"
 	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/activity"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
@@ -51,7 +52,7 @@ func (r *ActivityRepo) WriteActivityRow(ctx context.Context, row model.AppActivi
 func (r *ActivityRepo) write(ctx context.Context, row model.AppActivityRow) error {
 	p := insertActivityParams{
 		ID: row.ID.String(), UserID: row.UserID.String(), ClientID: row.ClientID.String(), GrantID: row.GrantID.String(),
-		AppName: row.AppName, Subject: string(row.Subject), Verb: string(row.Verb), Kind: string(row.Kind),
+		AppName: row.AppName, Source: string(row.Source), Subject: string(row.Subject), Verb: string(row.Verb), Kind: string(row.Kind),
 		Outcome: string(row.Outcome), Count: int64(row.Count), ResourceType: nullIfEmpty(string(row.ResourceType)),
 		ResourceID: nullIfEmpty(row.ResourceID), FoldKey: nullIfEmpty(row.FoldKey),
 		OccurredAt: row.OccurredAt.UTC().Truncate(time.Second),
@@ -92,7 +93,7 @@ func (r *ActivityRepo) ActivityClients(ctx context.Context, userID vo.Id) ([]mod
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, model.AppActivityApp{ID: id, Name: row.AppName})
+		out = append(out, model.AppActivityApp{ID: id, Name: row.AppName, Source: activity.Source(row.Source)})
 	}
 	return out, nil
 }

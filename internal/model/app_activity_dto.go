@@ -1,10 +1,14 @@
 package model
 
-import "github.com/econumo/econumo/internal/shared/vo"
+import (
+	"github.com/econumo/econumo/internal/shared/activity"
+	"github.com/econumo/econumo/internal/shared/vo"
+)
 
 type AppActivityApp struct {
-	ID   vo.Id  `json:"id"`
-	Name string `json:"name"`
+	ID     vo.Id           `json:"id"`
+	Name   string          `json:"name"`
+	Source activity.Source `json:"source"` // "app" | "token"
 }
 
 // GetAppActivityListRequest comes from the query parameters appId and cursor.
@@ -24,6 +28,7 @@ type AppActivityItem struct {
 	Type     string             `json:"type"` // "write" | "reads"
 	ClientID string             `json:"clientId"`
 	AppName  string             `json:"appName"`
+	Source   string             `json:"source"` // "app" | "token"
 	Subject  string             `json:"subject"`
 	Verb     string             `json:"verb"`
 	Day      string             `json:"day"`     // the viewer's day, YYYY-MM-DD

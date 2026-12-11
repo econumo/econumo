@@ -26,6 +26,7 @@ func TestMain(m *testing.M) {
 
 type row struct {
 	UserID, ClientID, GrantID, AppName string
+	Source                             string
 	Subject, Verb, Kind, Outcome       string
 	Count                              int
 	ResourceType, ResourceID, FoldKey  sql.NullString
@@ -44,7 +45,7 @@ func newHarness(t *testing.T) (*apiparity.Harness, *dbtest.DB) {
 func rows(t *testing.T, h *apiparity.Harness, db *dbtest.DB) []row {
 	t.Helper()
 	h.FlushActivity(t)
-	q := db.Rebind(`SELECT user_id, client_id, grant_id, app_name, subject, verb, kind, outcome, count,
+	q := db.Rebind(`SELECT user_id, client_id, grant_id, app_name, source, subject, verb, kind, outcome, count,
 		resource_type, resource_id, fold_key FROM app_activity ORDER BY id`)
 	rs, err := db.Raw.Query(q)
 	if err != nil {
@@ -54,7 +55,7 @@ func rows(t *testing.T, h *apiparity.Harness, db *dbtest.DB) []row {
 	var out []row
 	for rs.Next() {
 		var r row
-		if err := rs.Scan(&r.UserID, &r.ClientID, &r.GrantID, &r.AppName, &r.Subject, &r.Verb, &r.Kind, &r.Outcome,
+		if err := rs.Scan(&r.UserID, &r.ClientID, &r.GrantID, &r.AppName, &r.Source, &r.Subject, &r.Verb, &r.Kind, &r.Outcome,
 			&r.Count, &r.ResourceType, &r.ResourceID, &r.FoldKey); err != nil {
 			t.Fatal(err)
 		}
@@ -159,17 +160,15 @@ func TestActivityRecording_RESTCreateAccountResource(t *testing.T) {
 	}
 }
 
-func TestActivityRecording_SessionAndPATNotRecorded(t *testing.T) {
+func TestActivityRecording_SessionNotRecorded(t *testing.T) {
 	h, db := newHarness(t)
 
 	status, body := post(t, h, apiparity.OwnerToken, "/api/v1/transaction/create-transaction", expense(apiparity.OwnerAccount, "lunch"))
 	wantStatus(t, "session create-transaction", status, 200, body)
 	h.Call(t, http.MethodGet, "/api/v1/account/get-account-list", apiparity.OwnerToken, nil)
-	h.Call(t, http.MethodGet, "/api/v1/account/get-account-list", apiparity.IngestToken, nil)
-	h.Call(t, http.MethodPost, "/api/v1/import/ingest-apple-wallet-event", apiparity.IngestToken, map[string]any{})
 
 	if got := rows(t, h, db); len(got) != 0 {
-		t.Fatalf("sessions and personal tokens are not app activity, got %+v", got)
+		t.Fatalf("a session is not app activity, got %+v", got)
 	}
 }
 
