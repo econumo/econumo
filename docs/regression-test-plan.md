@@ -5834,7 +5834,7 @@ the requests of the user's API tokens, which work on every install.
 - [ ] 📱 API tokens: create an API token named "Backup script" (Settings > Profile > API
       tokens), then with it call `GET /api/v1/account/get-account-list` and `POST
       /api/v1/transaction/create-transaction`. The Activity page lists "Transaction: added"
-      (opening the transaction's account when tapped) and "Accounts: read 1 time", each
+      (plain text: only accounts are links) and "Accounts: read 1 time", each
       under "Backup script" with "API token" after it in small grey text (not bold). The
       select offers "Backup script API token" next to the apps and filters to it.
 - [ ] An API token calling a route no app may call: `POST /api/v1/user/update-password` with
