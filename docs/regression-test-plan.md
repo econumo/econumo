@@ -6028,8 +6028,11 @@ allow up to 5 minutes after the reminder hour. "Today" is the user's own day (th
       app (title "Subscription", ru "Подписка"), not in a new tab. A spinner
       shows until the portal has loaded. "← Back to Econumo" in the portal and
       the ✕ close the dialog, and access (banner, Settings status, partner
-      rows) is fetched again. "Open in new tab" opens the same page in a tab
-      and closes the dialog. Buying through Paddle's checkout happens inside
+      rows) is fetched again. "Open in new tab" opens the portal in a tab with
+      a fresh link (also after the dialog has been open over 10 minutes),
+      then closes the dialog; a purchase made there shows once back in the
+      app. With App lock on, the portal opens in a tab as before (the lock
+      would replace the dialog mid-payment). Buying through Paddle's checkout happens inside
       the dialog; after it activates, the banner updates without closing.
       "Manage" for a running subscription opens Paddle's portal in a new tab.
       With an older billing that refuses the frame, after 10 seconds the

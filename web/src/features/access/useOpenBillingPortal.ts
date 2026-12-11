@@ -8,6 +8,7 @@ import { UserOptions } from '@/api/dto/user'
 import { userOption, useUserData } from '@/features/user/queries'
 import { useOnline } from '@/hooks/useOnline'
 import { servesSelectedBackend } from '@/lib/selectedBackend'
+import { activeConfig } from '@/features/appLock/config'
 import { useBillingPortalStore } from './billingPortalStore'
 
 // The one place that opens the billing portal (banner, settings, connections).
@@ -16,6 +17,9 @@ import { useBillingPortalStore } from './billingPortalStore'
 // then happen synchronously inside the click gesture or popup blockers eat it,
 // so a blank tab opens first and is pointed at the minted link. Every open
 // mints a fresh link: a handoff link expires minutes after it is minted.
+// With the app lock on, the portal also opens in a tab: the lock replaces the
+// app, frame included, when the page is hidden, which would drop a checkout
+// left for a bank app's 3-D Secure.
 export function useOpenBillingPortal() {
   const mutation = useMutation({ meta: { handlesOwnErrors: true }, mutationFn: (forUserId?: Id) => createBillingLink(forUserId) })
   const { data: user } = useUserData()
@@ -25,8 +29,8 @@ export function useOpenBillingPortal() {
     pending: mutation.isPending,
     /** the link is minted by the server: not offered offline */
     disabled: mutation.isPending || !online,
-    open: (forUserId?: Id, options: { inTab?: boolean } = {}) => {
-      const inTab = options.inTab === true || !servesSelectedBackend()
+    open: (forUserId?: Id, options: { inTab?: boolean; onOpened?: () => void } = {}) => {
+      const inTab = options.inTab === true || !servesSelectedBackend() || activeConfig() !== null
       const tab = inTab ? window.open('', '_blank') : null
       mutation.mutate(forUserId, {
         onSuccess: (url) => {
@@ -45,6 +49,7 @@ export function useOpenBillingPortal() {
           } else {
             window.location.assign(target)
           }
+          options.onOpened?.()
         },
         onError: (err) => {
           tab?.close()

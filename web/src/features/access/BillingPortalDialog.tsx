@@ -51,6 +51,17 @@ export function BillingPortalDialog() {
     void queryClient.invalidateQueries({ queryKey: queryKeys.connections })
   }
 
+  // Paying in the tab is reported to nobody: access is fetched again once the
+  // visitor is back on this page.
+  const refreshAccessOnReturn = () => {
+    const listener = () => {
+      if (document.visibilityState !== 'visible') return
+      document.removeEventListener('visibilitychange', listener)
+      refreshAccess()
+    }
+    document.addEventListener('visibilitychange', listener)
+  }
+
   const onOpenChange = (open: boolean) => {
     if (open) return
     close()
@@ -65,11 +76,16 @@ export function BillingPortalDialog() {
           url={url}
           onClose={() => onOpenChange(false)}
           onPaid={refreshAccess}
-          onOpenInTab={(stalled) => {
-            trackEvent(METRICS.SUBSCRIPTION_PORTAL_NEW_TAB, { stalled })
-            portal.open(forUserId, { inTab: true })
-            onOpenChange(false)
-          }}
+          onOpenInTab={(stalled) =>
+            portal.open(forUserId, {
+              inTab: true,
+              onOpened: () => {
+                trackEvent(METRICS.SUBSCRIPTION_PORTAL_NEW_TAB, { stalled })
+                close()
+                refreshAccessOnReturn()
+              },
+            })
+          }
           tabDisabled={portal.disabled}
         />
       )}
@@ -133,7 +149,7 @@ function PortalFrame({
           <X />
         </Button>
       </div>
-      <div className="relative min-h-0 grow">
+      <div className="relative min-h-0 grow mb-[env(safe-area-inset-bottom)]">
         <iframe
           src={url}
           title={t('subscription.portal.title')}

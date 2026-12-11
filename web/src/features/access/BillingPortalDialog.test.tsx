@@ -108,9 +108,9 @@ it('opens a freshly minted link for the same person in a new tab and closes the 
   act(() => useBillingPortalStore.getState().show(URL_SHOWN, 'u2'))
   await user.click(screen.getAllByRole('button', { name: 'Open in new tab' })[0])
   expect(window.open).toHaveBeenCalledWith('', '_blank')
+  await waitFor(() => expect(tab.location.href.split('#')[0]).toBe('https://pay.example.test/?t=fresh'))
   expect(trackEvent).toHaveBeenCalledWith(METRICS.SUBSCRIPTION_PORTAL_NEW_TAB, { stalled: false })
   expect(useBillingPortalStore.getState().url).toBeNull()
-  await waitFor(() => expect(tab.location.href.split('#')[0]).toBe('https://pay.example.test/?t=fresh'))
   expect(tab.opener).toBeNull()
   expect(body).toEqual({ for: 'u2' })
   expect(trackEvent).not.toHaveBeenCalledWith(METRICS.SUBSCRIPTION_CTA_CLICK, expect.anything())
@@ -121,4 +121,21 @@ it('forgets the link when the layout unmounts (app lock, sign-out)', () => {
   act(() => useBillingPortalStore.getState().show(URL_SHOWN))
   unmount()
   expect(useBillingPortalStore.getState().url).toBeNull()
+})
+
+it('keeps the portal open when the new tab link cannot be minted', async () => {
+  server.use(
+    http.post('*/api/v1/user/create-billing-link', () =>
+      HttpResponse.json({ success: false, message: 'Nope', code: 400, errors: {} }, { status: 400 }),
+    ),
+  )
+  const tab = { location: { href: '' }, opener: null, close: vi.fn() }
+  window.open = vi.fn().mockReturnValue(tab)
+  const user = userEvent.setup()
+  renderDialog()
+  act(() => useBillingPortalStore.getState().show(URL_SHOWN))
+  await user.click(screen.getAllByRole('button', { name: 'Open in new tab' })[0])
+  await waitFor(() => expect(tab.close).toHaveBeenCalled())
+  expect(useBillingPortalStore.getState().url).toBe(URL_SHOWN)
+  expect(trackEvent).not.toHaveBeenCalledWith(METRICS.SUBSCRIPTION_PORTAL_NEW_TAB, expect.anything())
 })

@@ -12,6 +12,12 @@ import { toast } from 'sonner'
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 
+const lock = vi.hoisted(() => ({ on: false }))
+vi.mock('@/features/appLock/config', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/features/appLock/config')>()),
+  activeConfig: () => (lock.on ? { lockAfterMs: 0 } : null),
+}))
+
 vi.mock('@/lib/metrics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/metrics')>()),
   trackEvent: vi.fn(),
@@ -34,6 +40,7 @@ beforeEach(() => {
   vi.mocked(trackEvent).mockClear()
   useBillingPortalStore.getState().close()
   window.open = vi.fn()
+  lock.on = false
 })
 
 const RAW_ID = '018f1e5c-0000-7000-8000-000000000001'
@@ -153,4 +160,21 @@ it('shows nothing and fires no metric when minting fails', async () => {
   expect(shownUrl()).toBeNull()
   expect(window.open).not.toHaveBeenCalled()
   expect(trackEvent).not.toHaveBeenCalled()
+})
+
+// The lock replaces the app, frame included, when the page is hidden.
+it('opens the portal in a tab, not the dialog, while the app lock is on', async () => {
+  server.use(
+    http.post('*/api/v1/user/create-billing-link', () =>
+      HttpResponse.json({ success: true, message: '', data: { url: 'https://pay.example.test/?t=abc' } }),
+    ),
+  )
+  lock.on = true
+  const tab = { location: { href: '' }, opener: {} as unknown, close: vi.fn() }
+  window.open = vi.fn().mockReturnValue(tab)
+  const { wrapper } = makeWrapper()
+  const { result } = renderHook(() => useOpenBillingPortal(), { wrapper })
+  result.current.open()
+  await waitFor(() => expect(tab.location.href.split('#')[0]).toBe('https://pay.example.test/?t=abc'))
+  expect(shownUrl()).toBeNull()
 })
