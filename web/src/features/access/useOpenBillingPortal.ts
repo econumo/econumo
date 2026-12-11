@@ -12,9 +12,10 @@ import { useBillingPortalStore } from './billingPortalStore'
 
 // The one place that opens the billing portal (banner, settings, connections).
 // It shows in BillingPortalDialog over the app. A page pointed at another
-// backend falls back to a tab: window.open must then happen synchronously
-// inside the click gesture or popup blockers eat it, so a blank tab opens
-// first and is pointed at the minted link.
+// backend, and the dialog's own "Open in new tab", use a tab: window.open must
+// then happen synchronously inside the click gesture or popup blockers eat it,
+// so a blank tab opens first and is pointed at the minted link. Every open
+// mints a fresh link: a handoff link expires minutes after it is minted.
 export function useOpenBillingPortal() {
   const mutation = useMutation({ meta: { handlesOwnErrors: true }, mutationFn: (forUserId?: Id) => createBillingLink(forUserId) })
   const { data: user } = useUserData()
@@ -24,19 +25,23 @@ export function useOpenBillingPortal() {
     pending: mutation.isPending,
     /** the link is minted by the server: not offered offline */
     disabled: mutation.isPending || !online,
-    open: (forUserId?: Id) => {
-      const tab = servesSelectedBackend() ? null : window.open('', '_blank')
+    open: (forUserId?: Id, options: { inTab?: boolean } = {}) => {
+      const inTab = options.inTab === true || !servesSelectedBackend()
+      const tab = inTab ? window.open('', '_blank') : null
       mutation.mutate(forUserId, {
         onSuccess: (url) => {
-          trackEvent(METRICS.SUBSCRIPTION_CTA_CLICK, { target: forUserId ? 'partner' : 'self' })
+          if (!options.inTab) {
+            trackEvent(METRICS.SUBSCRIPTION_CTA_CLICK, { target: forUserId ? 'partner' : 'self' })
+          }
           // The portal reports as this same analytics user (see
           // billingAnalyticsFragment); a fragment, so no server sees it.
           const fragment = billingAnalyticsFragment(user?.id, userOption(user, UserOptions.ANALYTICS))
           const target = fragment && !url.includes('#') ? `${url}#${fragment}` : url
           if (tab) {
+            tab.opener = null
             tab.location.href = target
-          } else if (servesSelectedBackend()) {
-            show(target)
+          } else if (!inTab) {
+            show(target, forUserId)
           } else {
             window.location.assign(target)
           }

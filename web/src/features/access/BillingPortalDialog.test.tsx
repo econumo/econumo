@@ -1,4 +1,6 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
+import { http, HttpResponse } from 'msw'
+import { server } from '@/test/msw'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { BillingPortalDialog } from './BillingPortalDialog'
@@ -15,12 +17,12 @@ const URL_SHOWN = 'https://pay.example.test/?t=abc'
 function renderDialog() {
   const queryClient = new QueryClient()
   const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
-  render(
+  const { unmount } = render(
     <QueryClientProvider client={queryClient}>
       <BillingPortalDialog />
     </QueryClientProvider>,
   )
-  return { invalidate }
+  return { invalidate, unmount }
 }
 
 function post(data: unknown, origin = 'https://pay.example.test') {
@@ -90,12 +92,33 @@ it('keeps the frame visible once the portal reports ready', () => {
   expect(screen.queryByText(/did not load here/)).toBeNull()
 })
 
-it('opens the same link in a new tab and closes the dialog', async () => {
+// The shown link may be past its handoff lifetime by now: the tab gets a new one.
+it('opens a freshly minted link for the same person in a new tab and closes the dialog', async () => {
+  let body: unknown
+  server.use(
+    http.post('*/api/v1/user/create-billing-link', async ({ request }) => {
+      body = await request.json()
+      return HttpResponse.json({ success: true, message: '', data: { url: 'https://pay.example.test/?t=fresh' } })
+    }),
+  )
+  const tab = { location: { href: '' }, opener: {} as unknown, close: vi.fn() }
+  window.open = vi.fn().mockReturnValue(tab)
   const user = userEvent.setup()
   renderDialog()
-  act(() => useBillingPortalStore.getState().show(URL_SHOWN))
+  act(() => useBillingPortalStore.getState().show(URL_SHOWN, 'u2'))
   await user.click(screen.getAllByRole('button', { name: 'Open in new tab' })[0])
-  expect(window.open).toHaveBeenCalledWith(URL_SHOWN, '_blank', 'noopener')
+  expect(window.open).toHaveBeenCalledWith('', '_blank')
   expect(trackEvent).toHaveBeenCalledWith(METRICS.SUBSCRIPTION_PORTAL_NEW_TAB, { stalled: false })
+  expect(useBillingPortalStore.getState().url).toBeNull()
+  await waitFor(() => expect(tab.location.href.split('#')[0]).toBe('https://pay.example.test/?t=fresh'))
+  expect(tab.opener).toBeNull()
+  expect(body).toEqual({ for: 'u2' })
+  expect(trackEvent).not.toHaveBeenCalledWith(METRICS.SUBSCRIPTION_CTA_CLICK, expect.anything())
+})
+
+it('forgets the link when the layout unmounts (app lock, sign-out)', () => {
+  const { unmount } = renderDialog()
+  act(() => useBillingPortalStore.getState().show(URL_SHOWN))
+  unmount()
   expect(useBillingPortalStore.getState().url).toBeNull()
 })

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { ExternalLink, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -8,6 +8,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { queryKeys } from '@/app/queryKeys'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { useBillingPortalStore } from './billingPortalStore'
+import { useOpenBillingPortal } from './useOpenBillingPortal'
 
 // The portal announces itself with `ready` once its page runs framed. A portal
 // that never does (an older one still refusing to be framed, a blocked cookie)
@@ -33,8 +34,14 @@ function originOf(url: string): string | null {
 
 export function BillingPortalDialog() {
   const url = useBillingPortalStore((s) => s.url)
+  const forUserId = useBillingPortalStore((s) => s.forUserId)
   const close = useBillingPortalStore((s) => s.close)
   const queryClient = useQueryClient()
+  const portal = useOpenBillingPortal()
+
+  // The app lock and a sign-out unmount the layout: the portal must not come
+  // back on its own afterwards with a link that has expired meanwhile.
+  useEffect(() => close, [close])
 
   // A purchase changes this user's or a partner's access: refetch what the
   // banners and Settings read, on the portal's word and again on close.
@@ -53,19 +60,44 @@ export function BillingPortalDialog() {
   return (
     <Dialog open={url !== null} onOpenChange={onOpenChange}>
       {url !== null && (
-        <PortalFrame key={url} url={url} onClose={() => onOpenChange(false)} onPaid={refreshAccess} />
+        <PortalFrame
+          key={url}
+          url={url}
+          onClose={() => onOpenChange(false)}
+          onPaid={refreshAccess}
+          onOpenInTab={(stalled) => {
+            trackEvent(METRICS.SUBSCRIPTION_PORTAL_NEW_TAB, { stalled })
+            portal.open(forUserId, { inTab: true })
+            onOpenChange(false)
+          }}
+          tabDisabled={portal.disabled}
+        />
       )}
     </Dialog>
   )
 }
 
-function PortalFrame({ url, onClose, onPaid }: { url: string; onClose: () => void; onPaid: () => void }) {
+function PortalFrame({
+  url,
+  onClose,
+  onPaid,
+  onOpenInTab,
+  tabDisabled,
+}: {
+  url: string
+  onClose: () => void
+  onPaid: () => void
+  onOpenInTab: (stalled: boolean) => void
+  tabDisabled: boolean
+}) {
   const { t } = useTranslation()
   const [ready, setReady] = useState(false)
   const [stalled, setStalled] = useState(false)
   const origin = originOf(url)
 
-  useEffect(() => {
+  // A layout effect: it is in place before the frame's page can run, so a
+  // portal served from cache cannot post `ready` to nobody.
+  useLayoutEffect(() => {
     const onMessage = (event: MessageEvent) => {
       if (origin === null || event.origin !== origin) return
       const message = portalMessage(event.data)
@@ -83,21 +115,17 @@ function PortalFrame({ url, onClose, onPaid }: { url: string; onClose: () => voi
     return () => window.clearTimeout(timer)
   }, [ready])
 
-  const openInTab = () => {
-    trackEvent(METRICS.SUBSCRIPTION_PORTAL_NEW_TAB, { stalled: stalled && !ready })
-    window.open(url, '_blank', 'noopener')
-    onClose()
-  }
+  const openInTab = () => onOpenInTab(stalled && !ready)
 
   return (
     <DialogContent
       showCloseButton={false}
       className="inset-0 top-0 left-0 flex h-dvh w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none p-0 ring-0 sm:max-w-none data-open:zoom-in-100 data-closed:zoom-out-100"
     >
-      <div className="flex shrink-0 items-center gap-2 border-b px-4 py-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
+      <div className="flex shrink-0 items-center gap-2 border-b py-2 pt-[max(0.5rem,env(safe-area-inset-top))] pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))]">
         <DialogTitle className="min-w-0 flex-1 truncate">{t('subscription.portal.title')}</DialogTitle>
         <DialogDescription className="sr-only">{t('subscription.portal.description')}</DialogDescription>
-        <Button type="button" variant="ghost" size="sm" onClick={openInTab}>
+        <Button type="button" variant="ghost" size="sm" disabled={tabDisabled} onClick={openInTab}>
           <ExternalLink />
           <span className="max-sm:sr-only">{t('subscription.portal.new_tab')}</span>
         </Button>
@@ -119,7 +147,7 @@ function PortalFrame({ url, onClose, onPaid }: { url: string; onClose: () => voi
             {stalled ? (
               <>
                 <p className="max-w-sm text-muted-foreground">{t('subscription.portal.stalled')}</p>
-                <Button type="button" onClick={openInTab}>
+                <Button type="button" disabled={tabDisabled} onClick={openInTab}>
                   <ExternalLink />
                   {t('subscription.portal.new_tab')}
                 </Button>
