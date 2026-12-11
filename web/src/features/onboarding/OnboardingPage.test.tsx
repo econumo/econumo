@@ -54,9 +54,11 @@ const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebK
 const WAITING = "Open Econumo from your phone's Home Screen to continue, or complete setup here."
 
 // the onboarding option: "completed", else the answered steps ("" = none yet, stored as "started")
-const userWith = (steps: string, completed = false) => ({
+const userWith = (steps: string, completed = false, budget: string | null = null) => ({
   ...fixtureUser,
-  options: fixtureUser.options.map((o) => (o.name === 'onboarding' ? { ...o, value: completed ? 'completed' : steps || 'started' } : o)),
+  options: fixtureUser.options.map((o) =>
+    o.name === 'onboarding' ? { ...o, value: completed ? 'completed' : steps || 'started' } : o.name === 'budget' ? { ...o, value: budget } : o,
+  ),
 })
 
 function renderPage() {
@@ -64,6 +66,7 @@ function renderPage() {
   const router = createMemoryRouter(
     [
       { path: '/onboarding', element: <OnboardingPage /> },
+      { path: '/', element: <div>HOME ROUTE</div> },
       { path: '/plan', element: <div>PLAN ROUTE</div> },
       { path: '/settings/categories', element: <div>CATEGORIES SETTINGS</div> },
       { path: '/settings/apple-wallet', element: <div>WALLET SETTINGS</div> },
@@ -90,7 +93,7 @@ const markStep = (stored: string, step: string) =>
 function serve(initial: string) {
   posts = []
   // refuseHandoff: a phone started the install hand-off after this tab last read the user
-  const state = { stored: initial, completed: false, failComplete: false, refuseHandoff: false, completeBodies: [] as unknown[], budgets: [fixtureWireBudget.meta] as { id: string }[], categoryListCalls: 0, imported: false }
+  const state = { stored: initial, completed: false, failComplete: false, refuseHandoff: false, defaultBudget: null as string | null, completeBodies: [] as unknown[], budgets: [fixtureWireBudget.meta] as { id: string }[], categoryListCalls: 0, imported: false }
   server.use(...coreHandlers({ budgets: [], categories: [] }))
   // added later, so these answer ahead of the core handlers
   server.use(
@@ -141,7 +144,7 @@ function serve(initial: string) {
       }
       posts.push({ path: 'complete-onboarding' })
       state.completed = true
-      return ok({ user: userWith(state.stored, true) })
+      return ok({ user: userWith(state.stored, true, state.defaultBudget) })
     }),
   )
   return state
@@ -499,6 +502,26 @@ describe('install hand-off', () => {
     // an explicit choice still wins
     await user.click(screen.getByRole('button', { name: /Categories/ }))
     expect(await heading('What do you spend on?')).toBeInTheDocument()
+  })
+})
+
+describe('on a phone', () => {
+  beforeEach(() => mockViewport(true))
+
+  it('finishing lands on the account list, not the Plan', async () => {
+    serve('')
+    const user = userEvent.setup()
+    renderPage()
+    await heading('What do you spend on?')
+    await user.click(screen.getByRole('button', { name: 'Complete setup' }))
+    expect(await screen.findByText('HOME ROUTE')).toBeInTheDocument()
+  })
+
+  it('finishing with a budget lands on the account list too', async () => {
+    const state = serve('!categories,accounts,!plan')
+    state.defaultBudget = 'b1'
+    renderPage()
+    expect(await screen.findByText('HOME ROUTE')).toBeInTheDocument()
   })
 })
 

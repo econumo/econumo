@@ -114,7 +114,8 @@ export function OnboardingPage() {
     try {
       await complete.mutateAsync(explicit ? { skipHandoff: true } : {})
       if (userId) clearDraft(userId)
-      navigate(landing.current)
+      // a phone's home is the account list, which is where it starts its day, not the Plan
+      navigate(isCompact && landing.current === RouterPage.PLAN ? RouterPage.HOME : landing.current)
     } catch (err) {
       retryExplicit.current = explicit
       // The refusal's code is not readable: the user it refetched tells. A hand-off this tab had
@@ -134,7 +135,7 @@ export function OnboardingPage() {
       completing.current = false
       linkTo.current = null
     }
-  }, [complete, navigate, userId, queryClient])
+  }, [complete, navigate, userId, queryClient, isCompact])
 
   useEffect(() => {
     if (finalizer.status === null && finishWaiting.current && !resultShown.current) {

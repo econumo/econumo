@@ -39,7 +39,7 @@ import {
   useMoveFolder,
   useMoveAccount,
 } from './queries'
-import { settingsParts } from './accountCredit'
+import { accountSummary } from './accountCredit'
 import { AccountActionsMenu } from './AccountActions'
 import { useAccountActions } from './useAccountActions'
 import type { FolderBucket } from './accountOrdering'
@@ -56,7 +56,7 @@ function AccountRow({ account, onPreview }: { account: AccountDto; onPreview: ()
   const online = useOnline()
   const [menuOpen, setMenuOpen] = useState(false)
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: account.id, disabled: !online })
-  const [type, ...amounts] = settingsParts(money, account, t)
+  const summary = accountSummary(money, account, t)
   return (
     <li ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }} className={isDragging ? 'opacity-60' : undefined}>
       {/* the whole row is the click target: compact opens the preview sheet, desktop the context menu */}
@@ -82,22 +82,14 @@ function AccountRow({ account, onPreview }: { account: AccountDto; onPreview: ()
           <span className="truncate text-sm leading-tight" title={account.name}>
             {account.name}
           </span>
-          <span className="flex min-w-0 flex-wrap items-baseline gap-x-1 text-[13px] leading-tight text-muted-foreground">
-            <span className="flex min-w-0 max-w-full items-baseline gap-x-1">
-              <span className="whitespace-nowrap">{money.exact(account.balance, account.currency)}</span>
-              {type ? (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="min-w-0 truncate">{type}</span>
-                </>
-              ) : null}
-            </span>
-            {amounts.map((part, index) => (
-              <span key={index} className="inline-flex gap-x-1 whitespace-nowrap">
+          <span className="flex min-w-0 items-baseline gap-x-1 text-[13px] leading-tight text-muted-foreground">
+            <span className="whitespace-nowrap">{money.exact(account.balance, account.currency)}</span>
+            {summary ? (
+              <>
                 <span aria-hidden="true">·</span>
-                {part}
-              </span>
-            ))}
+                <span className="min-w-0 truncate tabular-nums">{summary}</span>
+              </>
+            ) : null}
           </span>
         </span>
         {account.sharedAccess.length > 0 ? (

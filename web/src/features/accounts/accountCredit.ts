@@ -118,15 +118,10 @@ export function kindLabel(account: AccountDto, t: TFunction): string | null {
   }
 }
 
-export function settingsParts(money: MoneyFormatter, account: AccountDto, t: TFunction): string[] {
-  const label = kindLabel(account, t)
-  if (!label) return []
-  const parts = [label]
-  const limit = account.negativeLimit
-  if (limit != null && limit !== '') {
-    const amount = exactMoney(money, normalize(limit), account.currency, 'native')
-    if (account.kind === 'credit_card') parts.push(t('accounts.credit.limit_short', { amount }))
-    else if (account.kind === 'checking') parts.push(t('accounts.credit.overdraft_short', { amount }))
-  }
-  return parts
+/** what follows the balance in Settings: the limit whenever one is set (never how far over it
+ *  is: Settings describes the account, not its state), else the type */
+export function accountSummary(money: MoneyFormatter, account: AccountDto, t: TFunction): string | null {
+  const credit = accountCredit(account)
+  if (credit) return creditLimitText(money, { ...credit, over: false }, account, t)
+  return kindLabel(account, t)
 }

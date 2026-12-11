@@ -280,6 +280,11 @@ navigation (single-pane vs sidebar).
 - [ ] A user whose every visible step is already done or skipped (answered
       on another device) is completed on arrival and lands on `/plan`; if
       that request fails, the error shows with a Finish button that retries.
+- [ ] 📱 On a phone, finishing onboarding (any of the ways above that lands
+      on the Plan) lands on the account list (`/`) instead, with or without
+      a budget; the Connect step's settings links still open their page.
+- [ ] 📱 The Plan/Budget "no budget yet" screen on a phone has a back button
+      (top left) that opens the account list.
 - [ ] 📱 On a phone, the menu button at the top left of Getting started opens
       the navigation list (Settings, accounts, logout reachable) without
       completing onboarding; its "Getting started" link returns to the page.
@@ -817,10 +822,12 @@ navigation (single-pane vs sidebar).
       dot in a lighter grey than the balance; a checking account below 0 reads
       "−$200.00 · overdraft 500"; over the limit "−$1,050.00 · 50.00 over limit" in a
       slightly darker grey. On a narrow sidebar the part after the dot wraps under the
-      balance as a whole and no amount is cut. No strip, type or extra icon is shown. On
+      balance as a whole and no amount is cut. No strip or extra icon is shown. On
       the selected (magenta) row both parts stay legible in white. The row's hover tooltip
-      includes the limit text. An account without a limit, or a checking account in the
-      black, shows only the balance.
+      includes the text after the dot. Like the phone tile, a row without a limit line shows
+      the type there instead ("$7.60 · Checking" for checking in the black, "· Savings", "·
+      Credit card" for a card without a limit), never the type and the limit together; an
+      account of type Not set shows only the balance.
 - [ ] 📱 Account header: the name is a small uppercase line with a shared account's
       avatars beside it; the balance under it is the large number ("−$300.00"), in the
       regular text colour. Only an account with a limit or overdraft gets a muted line under
@@ -840,14 +847,13 @@ navigation (single-pane vs sidebar).
       (Canada)) and after it (Deutsch) alike; the header names the currency once. Global
       search, Inbox, recurring settings and report transaction lists keep the symbol on
       every row.
-- [ ] 📱 Settings → Accounts: the second line of a row reads
-      "−$300.00 · Credit card · limit $1,000.00" for a card with a limit,
-      "$50.00 · Checking · overdraft $500.00" for checking, "limit $0.00" for a card with
-      a limit of 0, only the type for a card without a limit or a savings account, and only
-      the balance for Not set. The limit has the currency's decimals, like the balance. On a
-      320px phone a row too narrow for the whole line puts "· limit …" on its own line
-      instead of overflowing; a long type name is cut with an ellipsis only when the balance
-      and type alone do not fit.
+- [ ] 📱 Settings → Accounts: the second line of a row is the balance, then the limit
+      whenever one is set, worded short like the home tiles: "−$300.00 · limit 1K" for a
+      card (no "Credit card"), still "limit 1K" for a card past its limit (never "over
+      limit"), "$50.00 · overdraft 500" for checking with an overdraft whether or not it is
+      in use, "limit 0" for a card with a limit of 0; only the type for an account without
+      a limit (card, checking, savings), and only the balance for Not set. The line never
+      wraps: on a 320px phone a long limit or type is cut with an ellipsis, the balance never.
 - [ ] 📱 Dark mode: the tile (left line, footer, strip colours), the sidebar line and the
       account header text are all legible, and the amber and red strips stand out from
       the tile background.
