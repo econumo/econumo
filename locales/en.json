@@ -1850,7 +1850,16 @@
       "currency_title": "Currency",
       "add": "Add account",
       "default_cash": "Cash",
-      "balance_of": "Balance of {name}"
+      "balance_of": "Balance of {name}",
+      "imported_balance": "Imported balance: {amount}",
+      "which_currency": "Which currency is right?",
+      "choose_currency": "Choose currency",
+      "currency_typed": "{code} · you entered",
+      "currency_imported": "{code} · from file",
+      "amount_stays": "The amount stays {amount}.",
+      "choose_currency_for": "Choose currency for {name}",
+      "currency_for": "{code}, currency for {name}",
+      "which_balance": "Which balance is right?"
     },
     "categories_step": {
       "heading": "What do you spend on?",
@@ -1877,31 +1886,41 @@
       "title": "Getting started",
       "progress": "Getting started · {current} of {total}",
       "complete_setup": "Complete setup",
-      "optional": "optional",
-      "import": "Import",
       "categories": "Categories",
       "accounts": "Accounts",
       "plan": "Budget & plan",
-      "home_screen": "Install app",
+      "notifications": "Notifications",
       "connect": "Connect",
       "menu": "Menu",
       "finish": "Finish",
       "state_done": "done",
       "state_skipped": "skipped"
     },
-    "import_step": {
-      "heading": "Bring in your history",
-      "text": "Have an export from your bank or another app? Import it to create accounts, categories and transactions in one go.",
-      "choose": "Import your data",
-      "no_file": "I don't have one",
-      "drop_here": "or drop it here",
-      "not_csv": "Only CSV and Excel (.xlsx) files can be imported here."
-    },
-    "install_step": {
-      "heading": "Keep Econumo one tap away",
-      "text": "Add it to your home screen so logging a coffee takes seconds.",
-      "install": "Install",
-      "done": "Done"
+    "notifications_step": {
+      "handoff_failed": "Couldn't prepare this step. Check your connection and try again.",
+      "install_heading": "Install Econumo",
+      "install_text": "Install the app so Econumo can remind you in the evening to record the day's spending. You'll choose whether to turn the reminder on next.",
+      "ios_then_open": "Once installed, open Econumo from your Home Screen to continue. If asked, sign in with the same account.",
+      "installed": "Installed. Open Econumo from your home screen.",
+      "already_installed": "Already installed? Open Econumo from your home screen to continue.",
+      "install_app": "Install app",
+      "reminder_heading": "Get a daily reminder",
+      "reminder_text": "On days with no new transactions, we'll remind you after {time} here and anywhere else you get Econumo notifications.",
+      "consent": "This phone will get your other Econumo notifications too, such as low-balance warnings.",
+      "no_account": "Reminders start when you add an account you can record transactions in.",
+      "turn_on": "Turn on daily reminder",
+      "notify_phone": "Notify this phone",
+      "already_on": "Your daily reminder is already on. Add this phone to receive it here.",
+      "continue": "Continue",
+      "blocked": "Notifications are blocked on this phone",
+      "how_to_allow": "How to allow notifications",
+      "allow_ios": "Open the Settings app, tap Notifications, then Econumo, and turn on Allow Notifications.",
+      "allow_android": "Touch and hold the Econumo icon, tap App info, then Notifications, and turn them on.",
+      "allow_return": "Then come back to Econumo to finish setting up this phone.",
+      "check_failed": "Couldn't check notifications on this phone.",
+      "save_failed": "Couldn't save your choice. Try again.",
+      "waiting_heading": "Finish on your phone",
+      "waiting": "Open Econumo from your phone's Home Screen to continue, or complete setup here."
     },
     "connect_step": {
       "heading": "Connect your accounts",
@@ -1925,6 +1944,14 @@
       "copied": "Copied",
       "later": "You can set these up any time later in Settings.",
       "finish": "Complete setup"
+    },
+    "import_link": {
+      "open": "Import a file",
+      "setup_failed": "Transactions imported. Setup is incomplete.",
+      "setup_failed_no_rows": "Setting up your import didn't finish.",
+      "setup_failed_consequence": "If you complete setup now, the accounts from this file won't be added to your budget.",
+      "retry_setup": "Retry setup",
+      "setting_up": "Setting up your import…"
     },
     "retry": "Try again",
     "save_continue": "Save and continue",
@@ -2955,7 +2982,15 @@
         "step_install": "Choose “Install” (in older versions, “Add to Home screen”).",
         "step_confirm": "Confirm. Econumo appears on your home screen."
       },
+      "android_chrome": {
+        "step_menu": "Tap ⋮ in Chrome.",
+        "step_add": "Tap “Add to Home screen”.",
+        "step_install": "Tap “Install”."
+      },
       "close": "Got it"
+    },
+    "steps": {
+      "ios_open_web_app": "If you see “Open as Web App”, keep it on."
     }
   },
   "whatsNew": {
@@ -3286,6 +3321,9 @@
       "password_login_disabled": "Password sign-in is disabled",
       "deletion_already_marked": "This user is already marked for deletion.",
       "deletion_not_marked": "This user is not marked for deletion."
+    },
+    "onboarding": {
+      "handoff_pending": "Finish setting up on your phone, or skip it."
     },
     "notification": {
       "telegram_unavailable": "Telegram is not available right now. Try again later.",

@@ -4,11 +4,31 @@ import type { ReactNode } from 'react'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
 import { coreHandlers, fixtureUser } from '@/test/fixtures'
-import { listenForInstallPrompt, resetInstallStateForTests } from '@/features/install/installPrompt'
 import * as metrics from '@/lib/metrics'
 import { markOnboardingStepDone } from './onboardingProgress'
-import { HOME_SCREEN_KEY, setHomeScreenState } from './homeScreen'
+import type { NotificationsStepStatus } from './useNotificationsStep'
 import { connectOptions, useOnboardingSteps } from './useOnboardingSteps'
+
+// The notifications step's own reads are covered by useNotificationsStep.test; here only its status matters.
+const notifications = vi.hoisted(() => {
+  let status: NotificationsStepStatus = 'hidden'
+  const listeners = new Set<() => void>()
+  return {
+    get: () => status,
+    set: (next: NotificationsStepStatus) => {
+      status = next
+      listeners.forEach((l) => l())
+    },
+    subscribe: (l: () => void) => {
+      listeners.add(l)
+      return () => listeners.delete(l)
+    },
+  }
+})
+vi.mock('./useNotificationsStep', async () => {
+  const { useSyncExternalStore } = await import('react')
+  return { useNotificationsStep: () => ({ status: useSyncExternalStore(notifications.subscribe, notifications.get) }) }
+})
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'
 const MAC_SAFARI = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15'
@@ -37,10 +57,8 @@ function setup(user: unknown, extra: Record<string, unknown> = {}) {
 
 const keys = (steps: { key: string }[]) => steps.map((s) => s.key)
 
-beforeAll(() => listenForInstallPrompt())
-
 beforeEach(() => {
-  resetInstallStateForTests()
+  notifications.set('hidden')
   localStorage.clear()
   window.econumoConfig = {}
   setDevice(DESKTOP)
@@ -48,54 +66,95 @@ beforeEach(() => {
 
 afterEach(() => vi.restoreAllMocks())
 
-it('gives desktop Linux Chrome the four shared steps', async () => {
+it('gives desktop Linux Chrome the three shared steps', async () => {
   const { result } = setup(userWith(''))
   await waitFor(() => expect(result.current.ready).toBe(true))
-  expect(keys(result.current.steps)).toEqual(['import', 'categories', 'accounts', 'plan'])
-  expect(result.current.current).toBe('import')
+  expect(keys(result.current.steps)).toEqual(['categories', 'accounts', 'plan'])
+  expect(result.current.current).toBe('categories')
   expect(result.current.allResolved).toBe(false)
 })
 
-it('gives Mac Safari all six steps', async () => {
+it('gives Mac Safari the shared steps and Connect', async () => {
   setDevice(MAC_SAFARI)
   const { result } = setup(userWith(''))
   await waitFor(() => expect(result.current.ready).toBe(true))
-  expect(keys(result.current.steps)).toEqual(['import', 'categories', 'accounts', 'plan', 'home_screen', 'connect'])
+  expect(keys(result.current.steps)).toEqual(['categories', 'accounts', 'plan', 'connect'])
 })
 
-it('gives iPhone Safari all six steps', async () => {
+it('gives a phone with push the notifications step before Connect', async () => {
+  setDevice(IPHONE)
+  notifications.set('shown')
+  const { result } = setup(userWith(''))
+  await waitFor(() => expect(result.current.ready).toBe(true))
+  expect(keys(result.current.steps)).toEqual(['categories', 'accounts', 'plan', 'notifications', 'connect'])
+})
+
+it('keeps a notifications step whose check failed, so its Try again stays reachable', async () => {
+  setDevice(ANDROID_FIREFOX)
+  notifications.set('error')
+  const { result } = setup(userWith(''))
+  await waitFor(() => expect(result.current.ready).toBe(true))
+  expect(keys(result.current.steps)).toEqual(['categories', 'accounts', 'plan', 'notifications'])
+})
+
+it('leaves the notifications step out on a phone where it is hidden', async () => {
   setDevice(IPHONE)
   const { result } = setup(userWith(''))
   await waitFor(() => expect(result.current.ready).toBe(true))
-  expect(keys(result.current.steps)).toEqual(['import', 'categories', 'accounts', 'plan', 'home_screen', 'connect'])
+  expect(keys(result.current.steps)).toEqual(['categories', 'accounts', 'plan', 'connect'])
 })
 
-it('leaves out the install step on an iPhone already running the installed app', async () => {
+it('never lists the notifications step on a desktop, whatever is stored', async () => {
+  // a desktop status is always hidden; the step list checks the device itself as well
+  notifications.set('shown')
+  for (const stored of ['~notifications', '!notifications', 'notifications']) {
+    const { result, unmount } = setup(userWith(`categories,accounts,plan,${stored}`))
+    await waitFor(() => expect(result.current.ready).toBe(true))
+    expect(keys(result.current.steps)).toEqual(['categories', 'accounts', 'plan'])
+    unmount()
+  }
+})
+
+it('a pending hand-off keeps the desktop from being all resolved', async () => {
+  const { result } = setup(userWith('categories,!accounts,plan,~notifications'))
+  await waitFor(() => expect(result.current.ready).toBe(true))
+  expect(result.current.current).toBeNull()
+  expect(result.current.handoffPending).toBe(true)
+  expect(result.current.allResolved).toBe(false)
+})
+
+it('on a phone, a pending hand-off is the open notifications step', async () => {
   setDevice(IPHONE, true)
-  const { result } = setup(userWith(''))
+  notifications.set('shown')
+  const { result } = setup(userWith('~notifications'))
   await waitFor(() => expect(result.current.ready).toBe(true))
-  expect(keys(result.current.steps)).toEqual(['import', 'categories', 'accounts', 'plan', 'connect'])
+  expect(result.current.steps.find((s) => s.key === 'notifications')).toEqual({ key: 'notifications', state: 'open' })
+  expect(result.current.handoffPending).toBe(true)
 })
 
-it('gives an Android phone the install step but not Connect', async () => {
-  setDevice(ANDROID_FIREFOX)
-  const { result } = setup(userWith(''))
+it('reads the notifications answers from the option', async () => {
+  setDevice(IPHONE)
+  notifications.set('shown')
+  const { result } = setup(userWith('categories,accounts,plan,!notifications,!connect'))
   await waitFor(() => expect(result.current.ready).toBe(true))
-  expect(keys(result.current.steps)).toEqual(['import', 'categories', 'accounts', 'plan', 'home_screen'])
+  expect(result.current.steps.find((s) => s.key === 'notifications')?.state).toBe('skipped')
+  expect(result.current.allResolved).toBe(true)
 })
 
-it('offers Connect on any device when the server serves an MCP address or SimpleFIN on a secure page', async () => {
-  window.econumoConfig = { MCP_URL: `${window.location.origin}/mcp` }
-  const { result } = setup(userWith(''))
+it('is not ready while the notifications status is pending, and stays ready once it settled', async () => {
+  setDevice(IPHONE)
+  notifications.set('pending')
+  const { result } = setup(userWith('categories,accounts,plan,!connect'))
+  await new Promise((r) => setTimeout(r, 50))
+  expect(result.current.ready).toBe(false)
+  expect(result.current.allResolved).toBe(false)
+  act(() => notifications.set('shown'))
   await waitFor(() => expect(result.current.ready).toBe(true))
-  expect(keys(result.current.steps)).toEqual(['import', 'categories', 'accounts', 'plan', 'connect'])
-  expect(connectOptions()).toEqual(['mcp'])
-
-  window.econumoConfig = { IMPORT_SIMPLEFIN: true }
-  Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true })
-  expect(connectOptions()).toEqual(['simplefin'])
-  Object.defineProperty(window, 'isSecureContext', { value: false, configurable: true })
-  expect(connectOptions()).toEqual([])
+  expect(result.current.current).toBe('notifications')
+  // Try again on the step reads afresh: the page must not blank out under it
+  act(() => notifications.set('pending'))
+  expect(result.current.ready).toBe(true)
+  expect(result.current.allResolved).toBe(false)
 })
 
 it('reads an answer given to the former Apple Wallet step as the Connect answer', async () => {
@@ -106,6 +165,19 @@ it('reads an answer given to the former Apple Wallet step as the Connect answer'
   expect(result.current.allResolved).toBe(true)
 })
 
+it('progress saved by earlier versions: import answers and home screen keys are ignored', async () => {
+  const { result } = setup(userWith('!import,home_screen,categories'))
+  await waitFor(() => expect(result.current.ready).toBe(true))
+  expect(keys(result.current.steps)).toEqual(['categories', 'accounts', 'plan'])
+  expect(result.current.current).toBe('accounts')
+})
+
+it('a user who was on the Import step lands on the first open step', async () => {
+  const { result } = setup(userWith('started'))
+  await waitFor(() => expect(result.current.ready).toBe(true))
+  expect(result.current.current).toBe('categories')
+})
+
 it('the current step is the first one still open', async () => {
   const { result } = setup(userWith('import,categories,accounts'))
   await waitFor(() => expect(result.current.ready).toBe(true))
@@ -113,10 +185,10 @@ it('the current step is the first one still open', async () => {
 })
 
 it('reads a ! key as skipped', async () => {
-  const { result } = setup(userWith('!import'))
+  const { result } = setup(userWith('!categories'))
   await waitFor(() => expect(result.current.ready).toBe(true))
-  expect(result.current.steps[0]).toEqual({ key: 'import', state: 'skipped' })
-  expect(result.current.current).toBe('categories')
+  expect(result.current.steps[0]).toEqual({ key: 'categories', state: 'skipped' })
+  expect(result.current.current).toBe('accounts')
 })
 
 it('is all resolved once every visible step is done or skipped', async () => {
@@ -126,36 +198,15 @@ it('is all resolved once every visible step is done or skipped', async () => {
   expect(result.current.allResolved).toBe(true)
 })
 
-it('marks Connect done once an import source exists, and home screen from this device', async () => {
+it('marks Connect done once an import source exists', async () => {
   setDevice(IPHONE)
-  localStorage.setItem(HOME_SCREEN_KEY, 'skipped')
   const { result } = setup(userWith(''), { importSources: [{ id: 's1', provider: 'apple-wallet', name: 'Wallet', cards: [] }] })
   await waitFor(() => expect(result.current.steps.find((s) => s.key === 'connect')?.state).toBe('done'))
-  expect(result.current.steps.find((s) => s.key === 'home_screen')?.state).toBe('skipped')
 })
 
-it('marks home screen done when the browser reports the install, keeps the step and remembers it', async () => {
-  setDevice(ANDROID_FIREFOX)
-  const { result } = setup(userWith(''))
-  await waitFor(() => expect(result.current.ready).toBe(true))
-  expect(result.current.steps.at(-1)).toEqual({ key: 'home_screen', state: 'open' })
-  act(() => {
-    window.dispatchEvent(new Event('appinstalled'))
-  })
-  expect(result.current.steps.at(-1)).toEqual({ key: 'home_screen', state: 'done' })
-  expect(localStorage.getItem(HOME_SCREEN_KEY)).toBe('done')
-})
-
-it('a home screen step finished elsewhere updates every mounted hook', async () => {
+it('answering the notifications step only fires its metric: its own routes wrote it', async () => {
   setDevice(IPHONE)
-  const { result } = setup(userWith(''))
-  await waitFor(() => expect(result.current.ready).toBe(true))
-  act(() => setHomeScreenState('done'))
-  expect(result.current.steps.find((s) => s.key === 'home_screen')?.state).toBe('done')
-})
-
-it('skipping home screen stays on this device, sends nothing and fires the skip metric', async () => {
-  setDevice(IPHONE)
+  notifications.set('shown')
   const track = vi.spyOn(metrics, 'trackEvent')
   const posts: unknown[] = []
   server.use(http.post('*/api/v1/user/update-onboarding', async ({ request }) => {
@@ -164,11 +215,11 @@ it('skipping home screen stays on this device, sends nothing and fires the skip 
   }))
   const { result } = setup(userWith(''))
   await waitFor(() => expect(result.current.ready).toBe(true))
-  await act(() => result.current.skip('home_screen'))
-  expect(result.current.steps.find((s) => s.key === 'home_screen')?.state).toBe('skipped')
-  expect(localStorage.getItem(HOME_SCREEN_KEY)).toBe('skipped')
+  await act(() => result.current.skip('notifications'))
+  await act(() => result.current.markDone('notifications'))
   expect(posts).toEqual([])
-  expect(track).toHaveBeenCalledWith(metrics.METRICS.ONBOARDING_STEP_SKIP, { step: 'home_screen' })
+  expect(track).toHaveBeenCalledWith(metrics.METRICS.ONBOARDING_STEP_SKIP, { step: 'notifications' })
+  expect(track).toHaveBeenCalledWith(metrics.METRICS.ONBOARDING_STEP_DONE, { step: 'notifications' })
 })
 
 // The server's copy of the option: get-user-data reads it, a POST replaces it
@@ -199,27 +250,14 @@ it('markDone writes the option and fires the done metric; a revisited skip turns
   expect(track).toHaveBeenCalledWith(metrics.METRICS.ONBOARDING_STEP_DONE, { step: 'plan' })
 })
 
-it('never writes import as done: only finish-import marks it', async () => {
-  const { result } = setup(userWith('!import'))
-  const state = serveOption('!import')
-  await waitFor(() => expect(result.current.ready).toBe(true))
-  await act(() => result.current.markDone('import'))
-  expect(state.posts).toEqual([])
-  expect(result.current.steps[0]).toEqual({ key: 'import', state: 'skipped' })
-})
-
 it('skip on a revisited done step keeps it done and writes nothing', async () => {
-  setDevice(IPHONE)
-  localStorage.setItem(HOME_SCREEN_KEY, 'done')
   const track = vi.spyOn(metrics, 'trackEvent')
-  const { result } = setup(userWith('import'))
-  const state = serveOption('import')
+  const { result } = setup(userWith('categories'))
+  const state = serveOption('categories')
   await waitFor(() => expect(result.current.ready).toBe(true))
-  await act(() => result.current.skip('import'))
-  await act(() => result.current.skip('home_screen'))
+  await act(() => result.current.skip('categories'))
   expect(state.posts).toEqual([])
-  expect(result.current.steps[0]).toEqual({ key: 'import', state: 'done' })
-  expect(localStorage.getItem(HOME_SCREEN_KEY)).toBe('done')
+  expect(result.current.steps[0]).toEqual({ key: 'categories', state: 'done' })
   expect(track).not.toHaveBeenCalledWith(metrics.METRICS.ONBOARDING_STEP_SKIP, expect.anything())
 })
 
@@ -238,10 +276,10 @@ it('a registered user ("started") is in the flow and has the answer written into
     }),
   )
   await waitFor(() => expect(result.current.ready).toBe(true))
-  expect(result.current.current).toBe('import')
-  await act(() => result.current.skip('import'))
-  expect(posts).toEqual([{ value: '!import' }])
-  await waitFor(() => expect(result.current.steps[0]).toEqual({ key: 'import', state: 'skipped' }))
+  expect(result.current.current).toBe('categories')
+  await act(() => result.current.skip('categories'))
+  expect(posts).toEqual([{ value: '!categories' }])
+  await waitFor(() => expect(result.current.steps[0]).toEqual({ key: 'categories', state: 'skipped' }))
 })
 
 it('a completed onboarding writes nothing', async () => {
@@ -252,7 +290,7 @@ it('a completed onboarding writes nothing', async () => {
   }))
   const { result } = setup(fixtureUser)
   await waitFor(() => expect(result.current.ready).toBe(true))
-  await act(() => result.current.markDone('import'))
+  await act(() => result.current.skip('categories'))
   expect(posts).toEqual([])
 })
 
@@ -262,12 +300,12 @@ it('two quick skips keep both', async () => {
   await waitFor(() => expect(result.current.ready).toBe(true))
   act(() => {
     void result.current.skip('plan')
-    void result.current.skip('import')
+    void result.current.skip('categories')
   })
-  await waitFor(() => expect(state.posts).toEqual([{ value: '!plan' }, { value: '!plan,!import' }]))
-  await waitFor(() => expect(state.stored).toBe('!plan,!import'))
+  await waitFor(() => expect(state.posts).toEqual([{ value: '!plan' }, { value: '!plan,!categories' }]))
+  await waitFor(() => expect(state.stored).toBe('!plan,!categories'))
   await new Promise((r) => setTimeout(r, 50))
-  expect(result.current.steps.filter((s) => s.state === 'skipped').map((s) => s.key)).toEqual(['import', 'plan'])
+  expect(result.current.steps.filter((s) => s.state === 'skipped').map((s) => s.key)).toEqual(['categories', 'plan'])
 })
 
 it('a user fetch answering before the write lands does not bring the step back', async () => {
@@ -288,15 +326,12 @@ it('a user fetch answering before the write lands does not bring the step back',
 })
 
 it('answering a step already in that state fires no metric and writes nothing', async () => {
-  setDevice(IPHONE)
-  localStorage.setItem(HOME_SCREEN_KEY, 'skipped')
   const track = vi.spyOn(metrics, 'trackEvent')
-  const { result } = setup(userWith('import,!plan'))
-  const state = serveOption('import,!plan')
+  const { result } = setup(userWith('categories,!plan'))
+  const state = serveOption('categories,!plan')
   await waitFor(() => expect(result.current.ready).toBe(true))
-  await act(() => result.current.markDone('import'))
+  await act(() => result.current.markDone('categories'))
   await act(() => result.current.skip('plan'))
-  await act(() => result.current.skip('home_screen'))
   expect(state.posts).toEqual([])
   expect(track).not.toHaveBeenCalledWith(metrics.METRICS.ONBOARDING_STEP_DONE, expect.anything())
   expect(track).not.toHaveBeenCalledWith(metrics.METRICS.ONBOARDING_STEP_SKIP, expect.anything())
@@ -310,7 +345,7 @@ it('is ready as soon as the import source list fails, without waiting for retrie
   const { result } = renderHook(() => useOnboardingSteps(), { wrapper })
   // the first retry alone would wait a second
   await waitFor(() => expect(result.current.ready).toBe(true), { timeout: 800 })
-  expect(result.current.current).toBe('import')
+  expect(result.current.current).toBe('categories')
 })
 
 it('leaves apple_wallet out of connectOptions when Wallet is off', () => {

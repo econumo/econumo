@@ -17,7 +17,7 @@ import { useUserData } from '@/features/user/queries'
 import { scheduleIconRefresh } from '@/features/iconSuggestion/refresh'
 import { placeholderIcon } from '@/lib/icons'
 import { METRICS, trackEvent } from '@/lib/metrics'
-import { finishImportStep, notUser, sendStep } from './finishImport'
+import { notUser, sendStep } from './finishImport'
 import { emptyDraft, loadDraft, saveDraft, type AccountRow, type CategoryRow, type Day0Draft, type Day0Step } from './draft'
 
 export type CategoryReview = { archive: Id[]; restore: Id[]; icons?: IconChange[] }
@@ -101,22 +101,6 @@ export function useDay0() {
     },
     [userId, current, persist, queryClient],
   )
-
-  // A CSV import that brought rows in: the shared helper settles the import step (the dialog
-  // itself already called it, so this only retries one that failed there).
-  const finishImport = useCallback(async () => {
-    setPending(true)
-    setError(null)
-    try {
-      await finishImportStep(queryClient)
-    } catch (err) {
-      setError(err)
-      throw err
-    } finally {
-      setPending(false)
-      setVersion((v) => v + 1)
-    }
-  }, [queryClient])
 
   // `review` holds existing categories whose archived state the user flipped or whose icon they picked.
   const saveCategories = useCallback(
@@ -245,5 +229,5 @@ export function useDay0() {
     [runStep, queryClient],
   )
 
-  return { draft, ready: Boolean(user) && !accountsQuery.isPending, finishImport, saveCategories, saveAccounts, savePlan, pending, error }
+  return { draft, ready: Boolean(user) && !accountsQuery.isPending, saveCategories, saveAccounts, savePlan, pending, error }
 }

@@ -1,5 +1,6 @@
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { StrictMode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import i18n from '@/app/i18n'
 import { server } from '@/test/msw'
@@ -14,6 +15,10 @@ import { queryKeys } from '@/app/queryKeys'
 import type { CurrentUserDto } from '@/api/dto/user'
 import { beginUserWrite, writeUser } from '@/features/user/userCache'
 import { EN_US_RECIPE, recipeJson } from '@/lib/numberFormat/recipe'
+import { resetImportFinalizeMemory, useImportFinalizeStore } from './importFinalize'
+
+// a new row's currency button, or an existing account's (named with its state and the account)
+const CURRENCY = /^(Currency|Choose currency for .+|.+, currency for .+)$/
 
 function renderStep(props: Partial<React.ComponentProps<typeof AccountsStep>> = {}, handlers: Parameters<typeof coreHandlers>[0] = {}) {
   server.use(...coreHandlers(handlers))
@@ -42,7 +47,7 @@ async function ready() {
 }
 
 async function pickCurrency(user: ReturnType<typeof userEvent.setup>, rowIndex: number, code: string) {
-  await user.click(screen.getAllByLabelText('Currency')[rowIndex])
+  await user.click(screen.getAllByLabelText(CURRENCY)[rowIndex])
   await user.click(await screen.findByRole('option', { name: new RegExp(`^${code}`) }))
 }
 
@@ -65,7 +70,7 @@ it('starts a user with no accounts on a prefilled Cash row: cash icon, blank bal
   expect(screen.queryByRole('button', { name: 'Account details' })).not.toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Save and continue' }))
   expect(onContinue.mock.calls[0][0][0]).not.toHaveProperty('savings')
-  expect(onContinue.mock.calls[0][0]).toEqual([expect.objectContaining({ name: 'Cash', balance: '0', currencyId: 'cur-usd', icon: 'payments' })])
+  expect(onContinue.mock.calls[0][0]).toEqual([expect.objectContaining({ name: 'Cash', balance: '', currencyId: 'cur-usd', icon: 'payments' })])
   expect(onContinue.mock.calls[0][2]).toBe('cur-usd')
 })
 
@@ -189,7 +194,9 @@ it('treats a blank balance as 0 and rejects garbage', async () => {
   expect(screen.getByRole('button', { name: 'Save and continue' })).toBeDisabled()
   await user.clear(balanceInputs()[0])
   await user.click(screen.getByRole('button', { name: 'Save and continue' }))
-  expect(onContinue.mock.calls[0][0][0].balance).toBe('0')
+  // '' is zero to the server, and a draft of it is no typed balance to carry onto an imported account
+  expect(onContinue.mock.calls[0][0][0].balance).toBe('')
+  expect(onContinue.mock.calls[0][0][0].edited?.balance).toBeUndefined()
 })
 
 it('reads a comma as the en group mark, so 2,500 is two and a half thousand', async () => {
@@ -243,7 +250,7 @@ it("a row's currency is its own: picking one never changes the other rows or Mai
   await user.type(nameInputs()[2], 'Ccc')
   await pickCurrency(user, 1, 'EUR')
   await pickCurrency(user, 0, 'EUR')
-  const codes = () => screen.getAllByLabelText('Currency').map((el) => el.textContent)
+  const codes = () => screen.getAllByLabelText(CURRENCY).map((el) => el.textContent)
   expect(codes()).toEqual(['EUR', 'EUR', 'USD'])
   expect(mainChip()).toHaveAccessibleName('Main currency: USD')
   await pickCurrency(user, 0, 'USD')
@@ -282,9 +289,9 @@ it('an explicit Main pick moves no account', async () => {
   await user.type(nameInputs()[0], 'Aaa')
   await user.click(mainChip())
   await user.click(await screen.findByRole('option', { name: /^EUR/ }))
-  expect(screen.getAllByLabelText('Currency').map((el) => el.textContent)).toEqual(['USD'])
+  expect(screen.getAllByLabelText(CURRENCY).map((el) => el.textContent)).toEqual(['USD'])
   await addAccount(user)
-  expect(screen.getAllByLabelText('Currency').map((el) => el.textContent)).toEqual(['USD', 'EUR'])
+  expect(screen.getAllByLabelText(CURRENCY).map((el) => el.textContent)).toEqual(['USD', 'EUR'])
   await user.click(screen.getByRole('button', { name: 'Save and continue' }))
   expect(onContinue.mock.calls[0][0].map((r: AccountRow) => r.currencyId)).toEqual(['cur-usd'])
   expect(onContinue.mock.calls[0][2]).toBe('cur-eur')
@@ -310,7 +317,7 @@ it('resumes draft rows with their own currencies; Main is the first row\'s and n
   await ready()
   expect(mainChip()).toHaveAccessibleName('Main currency: EUR')
   await addAccount(user)
-  expect(screen.getAllByLabelText('Currency').map((el) => el.textContent)).toEqual(['EUR', 'USD', 'EUR'])
+  expect(screen.getAllByLabelText(CURRENCY).map((el) => el.textContent)).toEqual(['EUR', 'USD', 'EUR'])
 })
 
 it('removing the first row changes no other row and not Main', async () => {
@@ -323,7 +330,7 @@ it('removing the first row changes no other row and not Main', async () => {
   await pickCurrency(user, 1, 'EUR')
   await removeRow(user, 0)
   await addAccount(user)
-  expect(screen.getAllByLabelText('Currency').map((el) => el.textContent)).toEqual(['EUR', 'USD'])
+  expect(screen.getAllByLabelText(CURRENCY).map((el) => el.textContent)).toEqual(['EUR', 'USD'])
   expect(mainChip()).toHaveAccessibleName('Main currency: USD')
 })
 
@@ -545,7 +552,7 @@ it('an existing account takes a currency from its chip; Continue sends it as a c
   const { onContinue } = renderStep({ existing: [lead, other] })
   await ready()
   await pickCurrency(user, 1, 'EUR')
-  expect(within(rowsEls()[1]).getByRole('button', { name: 'Currency' })).toHaveTextContent('EUR')
+  expect(within(rowsEls()[1]).getByRole('button', { name: CURRENCY })).toHaveTextContent('EUR')
   expect(within(rowsEls()[1]).queryByLabelText('Account name')).not.toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Save and continue' }))
   const [rows, , main, review] = onContinue.mock.calls[0]
@@ -569,9 +576,9 @@ it('existing accounts take currencies independently: the first one\'s pick moves
   await addAccount(user)
   await user.type(nameInputs()[0], 'Travel fund')
   await pickCurrency(user, 0, 'EUR')
-  expect(within(rowsEls()[1]).getByRole('button', { name: 'Currency' })).toHaveTextContent('USD')
-  expect(within(rowsEls()[2]).getByRole('button', { name: 'Currency' })).toHaveTextContent('USD')
-  expect(within(rowsEls()[3]).getByRole('button', { name: 'Currency' })).toHaveTextContent('USD')
+  expect(within(rowsEls()[1]).getByRole('button', { name: CURRENCY })).toHaveTextContent('USD')
+  expect(within(rowsEls()[2]).getByRole('button', { name: CURRENCY })).toHaveTextContent('USD')
+  expect(within(rowsEls()[3]).getByRole('button', { name: CURRENCY })).toHaveTextContent('USD')
   expect(mainChip()).toHaveAccessibleName('Main currency: USD')
   await user.click(screen.getByRole('button', { name: 'Save and continue' }))
   const [rows, , main, review] = onContinue.mock.calls[0]
@@ -721,6 +728,45 @@ it('withdraws the untouched Cash row once accounts of the user arrive', async ()
   expect(rowsEls()).toHaveLength(1)
 })
 
+describe('an imported account arriving under a typed row\'s name', () => {
+  function mount(initialRows: AccountRow[], strict = false) {
+    server.use(...coreHandlers())
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const props = { onContinue: vi.fn(), onSkip: vi.fn(), pending: false, initialRows }
+    const ui = (existing: ExistingAccount[], importedIds: string[] = []) => {
+      const tree = (
+        <QueryClientProvider client={queryClient}>
+          <AccountsStep existing={existing} importedIds={importedIds} {...props} />
+        </QueryClientProvider>
+      )
+      return strict ? <StrictMode>{tree}</StrictMode> : tree
+    }
+    const view = render(ui([]))
+    return { ...view, ui, onContinue: props.onContinue }
+  }
+  const typed: AccountRow = { key: 'k1', name: 'Bank', balance: '100', currencyId: 'cur-usd', icon: 'payments', edited: { balance: 'ambiguous', currency: true } }
+  const bank: ExistingAccount = { id: 'acc-bank', name: 'Bank', icon: 'wallet', balance: '80', currencyId: 'cur-eur' }
+
+  it('a hidden one leaves the typed row a new account with its edits', async () => {
+    const user = userEvent.setup()
+    const { rerender, ui, onContinue } = mount([typed])
+    await ready()
+    rerender(ui([{ ...bank, hidden: true }], ['acc-bank']))
+    expect(nameInputs()[0]).toHaveValue('Bank')
+    expect(balanceInputs()[0]).toHaveValue('100')
+    await user.click(screen.getByRole('button', { name: 'Save and continue' }))
+    expect(onContinue.mock.calls[0][0].filter((r: AccountRow) => !r.accountId)).toMatchObject([{ name: 'Bank', balance: '100' }])
+  })
+
+  it('under StrictMode, each question is asked once', async () => {
+    const { rerender, ui } = mount([typed], true)
+    await ready()
+    rerender(ui([bank], ['acc-bank']))
+    expect(await screen.findAllByRole('group', { name: 'Which currency is right?' })).toHaveLength(1)
+    expect(screen.getAllByRole('group', { name: 'Which balance is right?' })).toHaveLength(1)
+  })
+})
+
 it('reseeds from a stored draft: rows standing for existing accounts stay locked, the rest stay editable', async () => {
   const user = userEvent.setup()
   const rows: AccountRow[] = [
@@ -746,18 +792,18 @@ it('a draft restored after a failed submit keeps each account\'s pick and nothin
   const first = renderStep({ existing: [card, cash] }, { currencies: [fixtureUsd, fixtureEur, gbp] })
   await ready()
   await pickCurrency(user, 0, 'EUR')
-  expect(within(rowsEls()[1]).getByRole('button', { name: 'Currency' })).toHaveTextContent('USD')
+  expect(within(rowsEls()[1]).getByRole('button', { name: CURRENCY })).toHaveTextContent('USD')
   await user.click(screen.getByRole('button', { name: 'Save and continue' }))
   // the submit failed: the form comes back from the rows it sent
   const [sent] = first.onContinue.mock.calls[0]
   cleanup()
   const second = renderStep({ existing: [card, cash], initialRows: sent }, { currencies: [fixtureUsd, fixtureEur, gbp] })
   await ready()
-  expect(within(rowsEls()[0]).getByRole('button', { name: 'Currency' })).toHaveTextContent('EUR')
-  expect(within(rowsEls()[1]).getByRole('button', { name: 'Currency' })).toHaveTextContent('USD')
+  expect(within(rowsEls()[0]).getByRole('button', { name: CURRENCY })).toHaveTextContent('EUR')
+  expect(within(rowsEls()[1]).getByRole('button', { name: CURRENCY })).toHaveTextContent('USD')
   expect(mainChip()).toHaveAccessibleName('Main currency: USD')
   await pickCurrency(user, 1, 'GBP')
-  expect(within(rowsEls()[0]).getByRole('button', { name: 'Currency' })).toHaveTextContent('EUR')
+  expect(within(rowsEls()[0]).getByRole('button', { name: CURRENCY })).toHaveTextContent('EUR')
   await user.click(screen.getByRole('button', { name: 'Save and continue' }))
   expect(second.onContinue.mock.calls[0][3].currencies).toEqual([
     { accountId: 'acc-card', currencyId: 'cur-eur' },
@@ -935,6 +981,160 @@ describe('AccountsStepBody', () => {
     await user.click(screen.getByRole('button', { name: 'Save and continue' }))
     await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
     expect(routes.srv.calls[1].key).toBe(routes.srv.calls[0].key)
+  })
+})
+
+describe('a typed row meets an imported account of the same name', () => {
+  afterEach(() => resetImportFinalizeMemory())
+
+  const importCash = async (queryClient: QueryClient, account: (typeof fixtureAccounts)[number]) => {
+    server.use(http.get('*/api/v1/account/get-account-list', () => HttpResponse.json({ success: true, message: '', data: { items: [account] } })))
+    act(() => {
+      useImportFinalizeStore.setState({ entries: { 'u1:up-1': { uploadId: 'up-1', ids: [account.id], key: 'k-up', state: 'done' } } })
+    })
+    await act(() => queryClient.invalidateQueries({ queryKey: ['accounts'] }))
+  }
+
+  it('becomes the imported account\'s row: no new Cash, its edits sent on the imported id, Save waits for the currency', async () => {
+    localStorage.clear()
+    const routes = stepRoutes({ option: 'categories' })
+    server.use(...coreHandlers({ accounts: [], user: userWith('categories') }), ...routes.handlers)
+    const user = userEvent.setup()
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const onDone = vi.fn(() => Promise.resolve())
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AccountsStepBody onDone={onDone} onSkip={() => Promise.resolve()} />
+      </QueryClientProvider>,
+    )
+    await ready()
+    expect(nameInputs()[0]).toHaveValue('Cash')
+    await user.type(balanceInputs()[0], '100')
+    await pickCurrency(user, 0, 'EUR')
+    await user.click(within(rowsEls()[0]).getByRole('button', { name: 'Change icon' }))
+    await user.click(within(await screen.findByRole('dialog')).getByRole('option', { name: 'account_balance_wallet' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+    const importedCash = { ...fixtureAccounts[0], id: 'acc-imp-cash', name: 'Cash', balance: '80', currency: fixtureUsd, icon: 'wallet' }
+    await importCash(queryClient, importedCash)
+
+    await waitFor(() => expect(screen.queryByLabelText('Account name')).not.toBeInTheDocument())
+    expect(rowsEls()).toHaveLength(1)
+    expect(screen.getByLabelText('Balance of Cash')).toHaveValue('100')
+    expect(screen.getByText('Imported balance: $80.00')).toBeInTheDocument()
+    expect(within(rowsEls()[0]).getByText('account_balance_wallet')).toBeInTheDocument()
+    const prompt = screen.getByRole('group', { name: 'Which currency is right?' })
+    expect(screen.getByRole('button', { name: 'Save and continue' })).toBeDisabled()
+    // neither side looks chosen while the question is open, and nothing is converted
+    expect(within(rowsEls()[0]).getByRole('button', { name: 'Choose currency for Cash' })).toHaveTextContent('Choose currency')
+    // the currency column keeps its width in both states, and each answer is its own 44px box on phones
+    expect(within(rowsEls()[0]).getByRole('button', { name: 'Choose currency for Cash' })).toHaveClass('w-16')
+    expect(within(rowsEls()[0]).getByRole('button', { name: 'Choose currency for Cash' })).not.toHaveClass('w-auto')
+    for (const chip of within(prompt).getAllByRole('button')) expect(chip).toHaveClass('max-sm:h-11')
+    expect(within(prompt).getByText('The amount stays 100.')).toBeInTheDocument()
+    // an emptied field keeps the imported balance; an unreadable one says nothing
+    await user.clear(screen.getByLabelText('Balance of Cash'))
+    expect(within(prompt).getByText('The amount stays 80.00.')).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Balance of Cash'), 'abc')
+    expect(within(prompt).queryByText(/^The amount stays/)).not.toBeInTheDocument()
+    await user.clear(screen.getByLabelText('Balance of Cash'))
+    await user.type(screen.getByLabelText('Balance of Cash'), '100')
+    expect(within(prompt).getByRole('button', { name: 'USD · from file' })).toBeInTheDocument()
+    // the row's own picker opens with neither currency ticked
+    await user.click(within(rowsEls()[0]).getByRole('button', { name: CURRENCY }))
+    const sheet = await screen.findByRole('dialog')
+    expect(sheet.querySelectorAll('[data-checked="true"]')).toHaveLength(0)
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+    await user.click(within(prompt).getByRole('button', { name: 'EUR · you entered' }))
+    expect(screen.queryByRole('group', { name: 'Which currency is right?' })).not.toBeInTheDocument()
+    expect(within(rowsEls()[0]).getByRole('button', { name: 'EUR, currency for Cash' })).toHaveTextContent('EUR')
+    await user.click(screen.getByRole('button', { name: 'Save and continue' }))
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
+    const body = routes.srv.calls[0].body
+    expect(body.accounts).toEqual([])
+    expect(body.balances).toEqual([{ accountId: 'acc-imp-cash', balance: '100' }])
+    expect(body.currencies).toEqual([{ accountId: 'acc-imp-cash', currencyId: 'cur-eur' }])
+    expect(body.icons).toEqual([{ id: 'acc-imp-cash', icon: 'account_balance_wallet' }])
+  })
+
+  it('choosing the imported currency keeps it and converts nothing', async () => {
+    localStorage.clear()
+    const routes = stepRoutes({ option: 'categories' })
+    server.use(...coreHandlers({ accounts: [], user: userWith('categories') }), ...routes.handlers)
+    const user = userEvent.setup()
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const onDone = vi.fn(() => Promise.resolve())
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AccountsStepBody onDone={onDone} onSkip={() => Promise.resolve()} />
+      </QueryClientProvider>,
+    )
+    await ready()
+    await user.type(balanceInputs()[0], '100')
+    await pickCurrency(user, 0, 'EUR')
+    await importCash(queryClient, { ...fixtureAccounts[0], id: 'acc-imp-cash', name: 'Cash', balance: '80', currency: fixtureUsd })
+    const prompt = await screen.findByRole('group', { name: 'Which currency is right?' })
+    await user.click(within(prompt).getByRole('button', { name: 'USD · from file' }))
+    expect(within(rowsEls()[0]).getByRole('button', { name: CURRENCY })).toHaveTextContent('USD')
+    await user.click(screen.getByRole('button', { name: 'Save and continue' }))
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
+    const body = routes.srv.calls[0].body
+    expect(body.currencies).toBeUndefined()
+    expect(body.balances).toEqual([{ accountId: 'acc-imp-cash', balance: '100' }])
+  })
+
+  it('an untouched row merges silently: the imported values stand', async () => {
+    localStorage.clear()
+    const routes = stepRoutes({ option: 'categories' })
+    server.use(...coreHandlers({ accounts: [], user: userWith('categories') }), ...routes.handlers)
+    const user = userEvent.setup()
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const onDone = vi.fn(() => Promise.resolve())
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AccountsStepBody onDone={onDone} onSkip={() => Promise.resolve()} />
+      </QueryClientProvider>,
+    )
+    await ready()
+    await addAccount(user)
+    await user.type(nameInputs()[1], 'Bank')
+    await importCash(queryClient, { ...fixtureAccounts[1], id: 'acc-imp-bank', name: 'bank', currency: fixtureEur })
+    // the Bank row became the imported account's, and the untouched Cash row withdrew
+    await waitFor(() => expect(screen.queryByLabelText('Account name')).not.toBeInTheDocument())
+    expect(rowsEls()).toHaveLength(1)
+    expect(screen.queryByRole('group', { name: 'Which currency is right?' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/^Imported balance/)).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Save and continue' }))
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
+    const body = routes.srv.calls[0].body
+    expect(body.accounts).toEqual([])
+    expect(body.balances).toBeUndefined()
+    expect(body.currencies).toBeUndefined()
+  })
+
+  it('a legacy draft row of 0 against an imported 80 asks which balance and sends the one chosen', async () => {
+    localStorage.clear()
+    localStorage.setItem('econumo-day0:u1', JSON.stringify({ keys: {}, rows: [{ key: 'k1', name: 'Cash', balance: '0', currencyId: 'cur-usd', icon: 'payments' }] }))
+    const routes = stepRoutes({ option: 'categories' })
+    server.use(...coreHandlers({ accounts: [], user: userWith('categories') }), ...routes.handlers)
+    const user = userEvent.setup()
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const onDone = vi.fn(() => Promise.resolve())
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AccountsStepBody onDone={onDone} onSkip={() => Promise.resolve()} />
+      </QueryClientProvider>,
+    )
+    await ready()
+    await importCash(queryClient, { ...fixtureAccounts[0], id: 'acc-imp-cash', name: 'Cash', balance: '80', currency: fixtureUsd })
+    const prompt = await screen.findByRole('group', { name: 'Which balance is right?' })
+    expect(screen.getByRole('button', { name: 'Save and continue' })).toBeDisabled()
+    await user.click(within(prompt).getByRole('button', { name: '$0.00' }))
+    await user.click(screen.getByRole('button', { name: 'Save and continue' }))
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
+    expect(routes.srv.calls[0].body.balances).toEqual([{ accountId: 'acc-imp-cash', balance: '0' }])
   })
 })
 

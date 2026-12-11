@@ -15,21 +15,23 @@ var (
 	_ = model.UpdateOnboardingResult{}
 )
 
-// CompleteOnboarding handles POST /api/v1/user/complete-onboarding (auth). No
-// request fields; marks onboarding complete and returns the refreshed user.
+// CompleteOnboarding handles POST /api/v1/user/complete-onboarding (auth).
 //
 // @Summary     Complete onboarding
-// @Description Marks the authenticated user's onboarding complete and returns the refreshed user.
+// @Description Marks the authenticated user's onboarding complete and returns the refreshed user. The body is optional. While the install hand-off to a phone is pending (the notifications step reads "~notifications") the call is refused with a 400 and writes nothing, unless skipHandoff is true, which completes over it.
 // @Tags        User
+// @Accept      json
 // @Produce     json
-// @Success     200 {object} apidoc.JsonResponseOk{data=model.CompleteOnboardingResult}
-// @Failure     401 {object} apidoc.JsonResponseUnauthorized
-// @Failure     402 {object} apidoc.JsonResponseError
-// @Failure     500 {object} apidoc.JsonResponseException
+// @Param       request body     model.CompleteOnboardingRequest false "Complete onboarding request"
+// @Success     200     {object} apidoc.JsonResponseOk{data=model.CompleteOnboardingResult}
+// @Failure     400     {object} apidoc.JsonResponseError
+// @Failure     401     {object} apidoc.JsonResponseUnauthorized
+// @Failure     402     {object} apidoc.JsonResponseError
+// @Failure     500     {object} apidoc.JsonResponseException
 // @Security    Bearer
 // @Router      /api/v1/user/complete-onboarding [post]
 func (h *Handlers) CompleteOnboarding(w http.ResponseWriter, r *http.Request) {
-	endpoint.HandleNoBody(w, r, h.svc.CompleteOnboarding)
+	endpoint.Handle(w, r, h.svc.CompleteOnboarding)
 }
 
 // UpdateOnboarding handles POST /api/v1/user/update-onboarding (auth).

@@ -1850,7 +1850,16 @@
       "currency_title": "Währung",
       "add": "Konto hinzufügen",
       "default_cash": "Bargeld",
-      "balance_of": "Kontostand von {name}"
+      "balance_of": "Kontostand von {name}",
+      "imported_balance": "Importierter Kontostand: {amount}",
+      "which_currency": "Welche Währung stimmt?",
+      "choose_currency": "Währung wählen",
+      "currency_typed": "{code} · von Ihnen eingegeben",
+      "currency_imported": "{code} · aus der Datei",
+      "amount_stays": "Der Betrag bleibt {amount}.",
+      "choose_currency_for": "Währung wählen ({name})",
+      "currency_for": "{code}, Währung für {name}",
+      "which_balance": "Welcher Kontostand stimmt?"
     },
     "categories_step": {
       "heading": "Wofür geben Sie Geld aus?",
@@ -1877,31 +1886,41 @@
       "title": "Erste Schritte",
       "progress": "Erste Schritte · {current} von {total}",
       "complete_setup": "Einrichtung abschließen",
-      "optional": "optional",
-      "import": "Import",
       "categories": "Kategorien",
       "accounts": "Konten",
       "plan": "Budget & Plan",
-      "home_screen": "App installieren",
+      "notifications": "Benachrichtigungen",
       "connect": "Verbinden",
       "menu": "Menü",
       "finish": "Abschließen",
       "state_done": "erledigt",
       "state_skipped": "übersprungen"
     },
-    "import_step": {
-      "heading": "Bringen Sie Ihre Historie mit",
-      "text": "Haben Sie einen Export Ihrer Bank oder einer anderen App? Importieren Sie ihn, um Konten, Kategorien und Buchungen in einem Schritt anzulegen.",
-      "choose": "Daten importieren",
-      "no_file": "Ich habe keine",
-      "drop_here": "oder hier ablegen",
-      "not_csv": "Hier können nur CSV- und Excel-Dateien (.xlsx) importiert werden."
-    },
-    "install_step": {
-      "heading": "Econumo immer griffbereit",
-      "text": "Fügen Sie es zum Home-Bildschirm hinzu, damit Sie einen Kaffee in Sekunden erfassen.",
-      "install": "Installieren",
-      "done": "Fertig"
+    "notifications_step": {
+      "handoff_failed": "Dieser Schritt konnte nicht vorbereitet werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
+      "install_heading": "Econumo installieren",
+      "install_text": "Installieren Sie die App, damit Econumo Sie abends daran erinnern kann, die Ausgaben des Tages zu erfassen. Ob Sie die Erinnerung einschalten, entscheiden Sie im nächsten Schritt.",
+      "ios_then_open": "Öffnen Sie Econumo nach der Installation über Ihren Home-Bildschirm, um fortzufahren. Melden Sie sich bei Bedarf mit demselben Konto an.",
+      "installed": "Installiert. Öffnen Sie Econumo über Ihren Startbildschirm.",
+      "already_installed": "Bereits installiert? Öffnen Sie Econumo über Ihren Startbildschirm, um fortzufahren.",
+      "install_app": "App installieren",
+      "reminder_heading": "Tägliche Erinnerung erhalten",
+      "reminder_text": "An Tagen ohne neue Buchungen erinnern wir Sie nach {time} hier und überall, wo Sie Econumo-Benachrichtigungen erhalten.",
+      "consent": "Dieses Telefon erhält auch Ihre anderen Econumo-Benachrichtigungen, etwa Warnungen bei niedrigem Kontostand.",
+      "no_account": "Erinnerungen beginnen, sobald Sie ein Konto hinzufügen, in dem Sie Transaktionen erfassen können.",
+      "turn_on": "Tägliche Erinnerung einschalten",
+      "notify_phone": "Dieses Telefon benachrichtigen",
+      "already_on": "Ihre tägliche Erinnerung ist bereits eingeschaltet. Fügen Sie dieses Telefon hinzu, um sie hier zu erhalten.",
+      "continue": "Weiter",
+      "blocked": "Benachrichtigungen sind auf diesem Telefon blockiert",
+      "how_to_allow": "So erlauben Sie Benachrichtigungen",
+      "allow_ios": "Öffnen Sie die Einstellungen-App, tippen Sie auf Mitteilungen, dann auf Econumo, und schalten Sie Mitteilungen erlauben ein.",
+      "allow_android": "Halten Sie das Econumo-Symbol gedrückt, tippen Sie auf App-Info, dann auf Benachrichtigungen, und schalten Sie sie ein.",
+      "allow_return": "Kehren Sie dann zu Econumo zurück, um die Einrichtung dieses Telefons abzuschließen.",
+      "check_failed": "Benachrichtigungen auf diesem Telefon konnten nicht geprüft werden.",
+      "save_failed": "Ihre Auswahl konnte nicht gespeichert werden. Versuchen Sie es erneut.",
+      "waiting_heading": "Auf Ihrem Telefon abschließen",
+      "waiting": "Öffnen Sie Econumo über den Home-Bildschirm Ihres Telefons, um fortzufahren, oder schließen Sie die Einrichtung hier ab."
     },
     "connect_step": {
       "heading": "Verbinden Sie Ihre Konten",
@@ -1925,6 +1944,14 @@
       "copied": "Kopiert",
       "later": "Sie können dies jederzeit später in den Einstellungen einrichten.",
       "finish": "Einrichtung abschließen"
+    },
+    "import_link": {
+      "open": "Datei importieren",
+      "setup_failed": "Transaktionen importiert. Die Einrichtung ist unvollständig.",
+      "setup_failed_no_rows": "Die Einrichtung Ihres Imports wurde nicht abgeschlossen.",
+      "setup_failed_consequence": "Wenn Sie die Einrichtung jetzt abschließen, werden die Konten aus dieser Datei nicht zu Ihrem Budget hinzugefügt.",
+      "retry_setup": "Einrichtung erneut versuchen",
+      "setting_up": "Ihr Import wird eingerichtet…"
     },
     "retry": "Erneut versuchen",
     "save_continue": "Speichern und weiter",
@@ -2955,7 +2982,15 @@
         "step_install": "Wählen Sie „Installieren“ (in älteren Versionen „Zum Startbildschirm hinzufügen“).",
         "step_confirm": "Bestätigen Sie. Econumo erscheint auf Ihrem Startbildschirm."
       },
+      "android_chrome": {
+        "step_menu": "Tippen Sie in Chrome auf ⋮.",
+        "step_add": "Tippen Sie auf „Zum Startbildschirm hinzufügen“.",
+        "step_install": "Tippen Sie auf „Installieren“."
+      },
       "close": "Verstanden"
+    },
+    "steps": {
+      "ios_open_web_app": "Wenn Sie „Als Web-App öffnen“ sehen, lassen Sie es aktiviert."
     }
   },
   "whatsNew": {
@@ -3286,6 +3321,9 @@
       "password_login_disabled": "Die Anmeldung mit Passwort ist deaktiviert",
       "deletion_already_marked": "Dieser Benutzer ist bereits zur Löschung vorgemerkt.",
       "deletion_not_marked": "Dieser Benutzer ist nicht zur Löschung vorgemerkt."
+    },
+    "onboarding": {
+      "handoff_pending": "Schließen Sie die Einrichtung auf Ihrem Telefon ab oder überspringen Sie sie."
     },
     "notification": {
       "telegram_unavailable": "Telegram ist gerade nicht verfügbar. Versuchen Sie es später erneut.",

@@ -137,4 +137,39 @@ func init() {
 			{Label: "get-budget-after", Method: "GET", Path: "/api/v1/budget/get-budget?id=" + Budget, Auth: "owner"},
 		}
 	}})
+
+	// The notifications step's entry is written only by its own endpoints. The
+	// owner's pending hand-off refuses complete-onboarding without skipHandoff;
+	// turn-on-reminder on the open step switches the reminder on and marks the
+	// step done; on the guest's skipped step it changes nothing.
+	register(Scenario{Name: "onboarding_notifications", Calls: func() []Call {
+		const (
+			step     = "/api/v1/onboarding/set-notifications-step"
+			turnOn   = "/api/v1/onboarding/turn-on-reminder"
+			complete = "/api/v1/user/complete-onboarding"
+			finish   = "/api/v1/onboarding/finish-import"
+		)
+		return []Call{
+			{Label: "set-notifications-step", Method: "POST", Path: step, Auth: "owner", Body: map[string]any{"state": "handoff"}},
+			{Label: "err:set-notifications-step-bad-state", Method: "POST", Path: step, Auth: "owner", Body: map[string]any{"state": "later"}},
+			{Label: "err:complete-onboarding-handoff-pending", Method: "POST", Path: complete, Auth: "owner"},
+			{Label: "turn-on-reminder", Method: "POST", Path: turnOn, Auth: "owner"},
+			{Label: "get-notification-settings-after", Method: "GET", Path: "/api/v1/notification/get-settings", Auth: "owner"},
+			{Label: "set-notifications-step-skipped", Method: "POST", Path: step, Auth: "guest", Body: map[string]any{"state": "skipped"}},
+			{Label: "turn-on-reminder-skipped-step", Method: "POST", Path: turnOn, Auth: "guest"},
+			{Label: "err:turn-on-reminder-readonly", Method: "POST", Path: turnOn, Auth: "readonly"},
+			// The owner's own account joins the budget; the shared one and an
+			// unknown id are ignored.
+			{Label: "finish-import-account-ids", Method: "POST", Path: finish, Auth: "owner",
+				Body: map[string]any{"accountIds": []string{OwnerAccount, SharedAccount, "0f000000-0000-7000-8000-0000000000ff"}}},
+			{Label: "err:finish-import-bad-account-id", Method: "POST", Path: finish, Auth: "owner", Body: map[string]any{"accountIds": []string{"nope"}}},
+		}
+	}})
+
+	register(Scenario{Name: "onboarding_skip_handoff", Calls: func() []Call {
+		return []Call{
+			{Label: "set-notifications-step-handoff", Method: "POST", Path: "/api/v1/onboarding/set-notifications-step", Auth: "owner", Body: map[string]any{"state": "handoff"}},
+			{Label: "complete-onboarding-skip-handoff", Method: "POST", Path: "/api/v1/user/complete-onboarding", Auth: "owner", Body: map[string]any{"skipHandoff": true}},
+		}
+	}})
 }

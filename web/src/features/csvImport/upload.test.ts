@@ -154,6 +154,13 @@ describe('runChunks', () => {
     })
   })
 
+  it('a retry keeps the accounts the upload created', () => {
+    const upload = makeUpload(3)
+    const first = { imported: 0, failed: 3, errors: [{ message: 'Chunk 1 failed: x', rows: [2, 3, 4] }], failedChunks: [0], createdAccountIds: ['a1'] }
+    const again = { imported: 3, failed: 0, errors: [], failedChunks: [] }
+    expect(mergeRetry(first, again, upload, [0]).createdAccountIds).toEqual(['a1'])
+  })
+
   it('a retry answered by a replay turns its failed rows into unconfirmed ones', () => {
     const upload = makeUpload(3)
     const first = { imported: 0, failed: 3, errors: [{ message: 'Chunk 1 failed: x', rows: [2, 3, 4] }], failedChunks: [0] }
@@ -202,7 +209,7 @@ describe('ensureAccounts', () => {
     const created = new Map<string, string>()
     const a = answers({ kind: 'new', name: 'Cash', currencyId: 'c1' })
     await expect(ensureAccounts(a, created, new Set())).rejects.toThrow('timeout')
-    expect(await ensureAccounts(a, created, new Set())).toEqual({ accountId: 'server-id' })
+    expect(await ensureAccounts(a, created, new Set())).toEqual({ accountId: 'server-id', createdAccountIds: ['server-id'] })
     const [first, second] = vi.mocked(createAccount).mock.calls
     expect(second[1]?.idempotencyKey).toBe(first[1]?.idempotencyKey)
     expect(first[1]?.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/)
@@ -224,6 +231,33 @@ describe('ensureAccounts', () => {
     vi.mocked(createAccount).mockRejectedValueOnce(replay('landed-id'))
     const result = await ensureAccounts(answers({ kind: 'new', name: 'Cash', currencyId: 'c1' }), new Map(), new Set())
     expect(result.accountId).toBe('landed-id')
+  })
+
+  it('a lost create response, then a list that shows the account: the retry replays its key and counts the account as created', async () => {
+    vi.mocked(createAccount).mockRejectedValueOnce(new Error('timeout')).mockRejectedValueOnce(replay('landed-id'))
+    const created = new Map<string, string>()
+    const a = answers({ kind: 'column', column: 0, currencyColumn: null, currencyId: 'c1', overrides: {}, currencies: {} })
+    const names = new Map([['travel', 'Travel']])
+    await expect(ensureAccounts(a, created, new Set(), names)).rejects.toThrow('timeout')
+    // the refetched list now holds the account the lost request made
+    const result = await ensureAccounts(a, created, new Set(['travel']), names)
+    const [first, second] = vi.mocked(createAccount).mock.calls
+    expect(second[1]?.idempotencyKey).toBe(first[1]?.idempotencyKey)
+    expect(result.createdAccountIds).toEqual(['landed-id'])
+  })
+
+  it('lists every account this upload made, one made by an earlier attempt included, and no existing one', async () => {
+    vi.mocked(createAccount)
+      .mockResolvedValueOnce({ item: { id: 'id-a', folderId: 'general' }, transaction: null } as never)
+      .mockRejectedValueOnce(new Error('timeout'))
+      .mockResolvedValueOnce({ item: { id: 'id-b', folderId: 'general' }, transaction: null } as never)
+    const created = new Map<string, string>()
+    const a = answers({ kind: 'column', column: 0, currencyColumn: null, currencyId: 'c1', overrides: {}, currencies: {} })
+    const names = new Map([['a', 'A'], ['b', 'B'], ['old', 'Old']])
+    await expect(ensureAccounts(a, created, new Set(['old']), names)).rejects.toThrow('timeout')
+    const result = await ensureAccounts(a, created, new Set(['old', 'a']), names)
+    expect(result.createdAccountIds).toEqual(['id-a', 'id-b'])
+    expect(createAccount).toHaveBeenCalledTimes(3)
   })
 
   it('reports a replay that names no account as a failure', async () => {

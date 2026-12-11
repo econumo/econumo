@@ -1,19 +1,57 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
 import { coreHandlers, fixtureCategories, fixtureEur, fixtureUser, fixtureUsd, fixtureWireBudget } from '@/test/fixtures'
 import { HomePage } from '@/features/home/HomePage'
-import { AI_REFRESH_DELAYS_MS, cancelAiRefresh } from './finishImport'
+import { isStandalone } from '@/features/install/installPrompt'
+import type { StepBodyProps } from './OnboardingPage'
 import { OnboardingPage } from './OnboardingPage'
+import { resetImportFinalizeMemory } from './importFinalize'
+import type { NotificationsStepStatus } from './useNotificationsStep'
+import { METRICS, trackEvent } from '@/lib/metrics'
 
-let importedRows = 0
-vi.mock('@/features/csvImport/ImportWizard', () => ({
-  ImportWizard: ({ open, onComplete }: { open: boolean; onComplete: (r: { imported: number }) => void }) =>
-    open ? <button onClick={() => onComplete({ imported: importedRows })}>finish import</button> : null,
+vi.mock('@/lib/metrics', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/metrics')>()), trackEvent: vi.fn() }))
+
+// The notifications step's checks and screens have their own tests; here only its status and answers matter.
+const notifications = vi.hoisted(() => {
+  let status: NotificationsStepStatus = 'hidden'
+  const listeners = new Set<() => void>()
+  return {
+    get: () => status,
+    set: (next: NotificationsStepStatus) => {
+      status = next
+      listeners.forEach((l) => l())
+    },
+    subscribe: (l: () => void) => {
+      listeners.add(l)
+      return () => listeners.delete(l)
+    },
+  }
+})
+vi.mock('./useNotificationsStep', async () => {
+  const { useSyncExternalStore } = await import('react')
+  return { useNotificationsStep: () => ({ status: useSyncExternalStore(notifications.subscribe, notifications.get) }) }
+})
+vi.mock('./NotificationsStep', () => ({
+  NotificationsStep: ({ onSkip }: StepBodyProps) => (
+    <section>
+      <h2>Get a daily reminder</h2>
+      <button type="button" onClick={() => void onSkip()}>
+        stub skip
+      </button>
+    </section>
+  ),
 }))
+vi.mock('@/features/install/installPrompt', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/features/install/installPrompt')>()),
+  isStandalone: vi.fn(() => false),
+}))
+
+const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'
+const WAITING = "Open Econumo from your phone's Home Screen to continue, or complete setup here."
 
 // the onboarding option: "completed", else the answered steps ("" = none yet, stored as "started")
 const userWith = (steps: string, completed = false, budget: string | null = null) => ({
@@ -41,6 +79,7 @@ function renderPage() {
       <RouterProvider router={router} />
     </QueryClientProvider>,
   )
+  return queryClient
 }
 
 const ok = (data: unknown = {}) => HttpResponse.json({ success: true, message: '', data })
@@ -53,7 +92,8 @@ const markStep = (stored: string, step: string) =>
 // get-user-data serves the stored option, an update-onboarding POST replaces it
 function serve(initial: string) {
   posts = []
-  const state = { stored: initial, completed: false, failComplete: false, defaultBudget: null as string | null, budgets: [fixtureWireBudget.meta] as { id: string }[], categoryListCalls: 0, imported: false }
+  // refuseHandoff: a phone started the install hand-off after this tab last read the user
+  const state = { stored: initial, completed: false, failComplete: false, refuseHandoff: false, defaultBudget: null as string | null, completeBodies: [] as unknown[], budgets: [fixtureWireBudget.meta] as { id: string }[], categoryListCalls: 0, imported: false }
   server.use(...coreHandlers({ budgets: [], categories: [] }))
   // added later, so these answer ahead of the core handlers
   server.use(
@@ -82,16 +122,25 @@ function serve(initial: string) {
     }),
     http.get('*/api/v1/budget/get-budget', () => ok({ item: fixtureWireBudget })),
     http.get('*/api/v1/user/get-user-data', () => ok({ user: userWith(state.stored, state.completed) })),
+    // the server keeps its stored notifications entry whatever the body says
     http.post('*/api/v1/user/update-onboarding', async ({ request }) => {
       const { value } = (await request.json()) as { value: string }
       posts.push({ path: 'update-onboarding', value })
-      state.stored = value
-      return ok({ user: userWith(value) })
+      const kept = state.stored.split(',').filter((k) => ['notifications', '!notifications', '~notifications'].includes(k))
+      state.stored = [...value.split(','), ...kept].join(',')
+      return ok({ user: userWith(state.stored) })
     }),
-    http.post('*/api/v1/user/complete-onboarding', () => {
+    http.post('*/api/v1/user/complete-onboarding', async ({ request }) => {
+      const body = (await request.json()) as { skipHandoff?: boolean }
+      state.completeBodies.push(body)
       if (state.failComplete) {
         state.failComplete = false
         return HttpResponse.json({ success: false, message: 'Try again', code: 400, errors: {} }, { status: 400 })
+      }
+      if (state.refuseHandoff && !body.skipHandoff) {
+        state.refuseHandoff = false
+        state.stored = `${state.stored},~notifications`
+        return HttpResponse.json({ success: false, message: 'Finish setting up on your phone, or skip it.', code: 400, errors: {} }, { status: 400 })
       }
       posts.push({ path: 'complete-onboarding' })
       state.completed = true
@@ -107,10 +156,13 @@ function mockViewport(compact: boolean) {
   }))
 }
 
-afterEach(() => cancelAiRefresh())
+afterEach(() => vi.restoreAllMocks())
 
 beforeEach(() => {
+  notifications.set('hidden')
+  vi.mocked(isStandalone).mockReturnValue(false)
   localStorage.clear()
+  resetImportFinalizeMemory()
   window.econumoConfig = {}
   mockViewport(false)
 })
@@ -118,30 +170,41 @@ beforeEach(() => {
 // the categories and accounts steps wait for their lists, which a loaded machine can take a while to serve
 const heading = (name: string) => screen.findByRole('heading', { name }, { timeout: 5000 })
 
-it('opens on the first open step with the stepper above it', async () => {
-  serve('import')
+it('opens on the first open step with the stepper above it, offering neither Import nor Install', async () => {
+  serve('')
   renderPage()
   expect(await heading('What do you spend on?')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /Categories/ })).toHaveAttribute('aria-current', 'step')
-  expect(screen.getByRole('button', { name: /Import/ })).toHaveAttribute('data-state', 'done')
+  const stepper = within(screen.getByRole('navigation'))
+  expect(stepper.queryByRole('button', { name: /Import/ })).not.toBeInTheDocument()
+  expect(stepper.queryByRole('button', { name: /Install/ })).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Complete setup' })).toBeInTheDocument()
+  // importing is a link on the step instead
+  expect(screen.getByRole('button', { name: 'Import a file' })).toBeInTheDocument()
+})
+
+it('a user saved on the removed Import step lands on the next open step', async () => {
+  serve('!import')
+  renderPage()
+  expect(await heading('What do you spend on?')).toBeInTheDocument()
+  expect(posts).toEqual([])
 })
 
 it('skipping a step records it and moves to the next open step', async () => {
-  serve('')
+  serve('import,categories')
   const user = userEvent.setup()
   renderPage()
-  expect(await heading('Bring in your history')).toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: "I don't have one" }))
-  expect(await heading('What do you spend on?')).toBeInTheDocument()
-  expect(posts).toEqual([{ path: 'update-onboarding', value: '!import' }])
+  expect(await heading("Where's your money right now?")).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Skip' }))
+  expect(await heading('Plan this month')).toBeInTheDocument()
+  expect(posts).toEqual([{ path: 'update-onboarding', value: 'import,categories,!accounts' }])
 })
 
 it('a revisited step moves on to the next open step after it', async () => {
   serve('')
   const user = userEvent.setup()
   renderPage()
-  await heading('Bring in your history')
+  await heading('What do you spend on?')
   await user.click(screen.getByRole('button', { name: /Accounts/ }))
   expect(await heading("Where's your money right now?")).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Skip' }))
@@ -150,9 +213,9 @@ it('a revisited step moves on to the next open step after it', async () => {
 })
 
 it('Continue on Categories ticks the step from the user save-categories answers with, writing no option', async () => {
-  serve('import')
+  serve('')
   // a refetched user would still show the step open: the tick can only come from the answer
-  server.use(http.get('*/api/v1/user/get-user-data', () => ok({ user: userWith('import') })))
+  server.use(http.get('*/api/v1/user/get-user-data', () => ok({ user: userWith('') })))
   const user = userEvent.setup()
   renderPage()
   await heading('What do you spend on?')
@@ -163,14 +226,14 @@ it('Continue on Categories ticks the step from the user save-categories answers 
 })
 
 it('a done step cannot be opened again', async () => {
-  serve('import')
+  serve('categories')
   const user = userEvent.setup()
   renderPage()
-  await heading('What do you spend on?')
-  await user.click(screen.getByRole('button', { name: /Import/ }))
-  expect(screen.getByRole('heading', { name: 'What do you spend on?' })).toBeInTheDocument()
-  expect(screen.queryByRole('heading', { name: 'Bring in your history' })).not.toBeInTheDocument()
-  expect(screen.getByRole('button', { name: /Categories/ })).toHaveAttribute('aria-current', 'step')
+  await heading("Where's your money right now?")
+  await user.click(screen.getByRole('button', { name: /Categories/ }))
+  expect(screen.getByRole('heading', { name: "Where's your money right now?" })).toBeInTheDocument()
+  expect(screen.queryByRole('heading', { name: 'What do you spend on?' })).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /Accounts/ })).toHaveAttribute('aria-current', 'step')
 })
 
 it('a link from Budget & plan to a done Categories step opens the categories settings instead', async () => {
@@ -225,7 +288,7 @@ it('resolving the last open step completes onboarding and lands on the plan', as
   ])
 })
 
-it('Complete setup skips every open step, then completes onboarding', async () => {
+it('Complete setup skips every open step, then completes onboarding, ending any hand-off', async () => {
   const state = serve('import')
   const user = userEvent.setup()
   renderPage()
@@ -233,14 +296,220 @@ it('Complete setup skips every open step, then completes onboarding', async () =
   await user.click(screen.getByRole('button', { name: 'Complete setup' }))
   expect(await screen.findByText('PLAN ROUTE')).toBeInTheDocument()
   expect(posts.at(-1)).toEqual({ path: 'complete-onboarding' })
+  expect(state.completeBodies).toEqual([{ skipHandoff: true }])
   await waitFor(() => expect(state.stored.split(',').sort()).toEqual(['!accounts', '!categories', '!plan', 'import']))
+})
+
+describe('an import still being set up', () => {
+  const SETUP_FAILED = 'Transactions imported. Setup is incomplete.'
+  const store = (state: 'pending' | 'failed') =>
+    localStorage.setItem('econumo-import-finalize:u1', JSON.stringify([{ uploadId: 'up1', ids: ['a1'], key: 'key-1', state }]))
+  function finishImport(fail: () => boolean) {
+    const calls: { key: string | null; body: unknown }[] = []
+    server.use(
+      http.post('*/api/v1/onboarding/finish-import', async ({ request }) => {
+        calls.push({ key: request.headers.get('Idempotency-Key'), body: await request.json() })
+        if (fail()) return HttpResponse.json({ success: false, message: 'boom', code: 0, exceptionType: 'Error' }, { status: 500 })
+        return ok({ user: userWith('import,categories,accounts'), budgetId: 'b1' })
+      }),
+    )
+    return calls
+  }
+
+  it('a reload on Plan sends again the setup that was under way', async () => {
+    serve('categories,accounts')
+    const calls = finishImport(() => false)
+    store('pending')
+    renderPage()
+    await heading('Plan this month')
+    await waitFor(() => expect(calls).toEqual([{ key: 'key-1', body: { accountIds: ['a1'] } }]))
+    expect(localStorage.getItem('econumo-import-finalize:u1')).toBeNull()
+  })
+
+  it('a failed setup shows Retry setup on Plan, and the retry sends it under its key', async () => {
+    serve('categories,accounts')
+    const calls = finishImport(() => false)
+    store('failed')
+    const user = userEvent.setup()
+    renderPage()
+    const title = await heading('Plan this month')
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent(SETUP_FAILED)
+    // below the step's content, above its footer
+    expect(title.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(alert.compareDocumentPosition(screen.getByTestId('step-footer')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.getByText("If you complete setup now, the accounts from this file won't be added to your budget.")).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Retry setup' }))
+    await waitFor(() => expect(screen.queryByText(SETUP_FAILED)).not.toBeInTheDocument())
+    expect(calls).toEqual([{ key: 'key-1', body: { accountIds: ['a1'] } }])
+  })
+
+  it('the automatic completion waits for a failed setup, and completes once its retry lands', async () => {
+    const state = serve('categories,accounts,plan,!connect')
+    let failing = true
+    finishImport(() => failing)
+    store('failed')
+    const user = userEvent.setup()
+    renderPage()
+    expect(await screen.findByText(SETUP_FAILED)).toBeInTheDocument()
+    await new Promise((r) => setTimeout(r, 100))
+    expect(state.completeBodies).toEqual([])
+    failing = false
+    await user.click(screen.getByRole('button', { name: 'Retry setup' }))
+    expect(await screen.findByText('PLAN ROUTE')).toBeInTheDocument()
+    expect(state.completeBodies).toEqual([{}])
+  })
+
+  it('an explicit Complete setup goes ahead', async () => {
+    const state = serve('categories,accounts')
+    finishImport(() => true)
+    store('failed')
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText(SETUP_FAILED)
+    await user.click(screen.getByRole('button', { name: 'Complete setup' }))
+    expect(await screen.findByText('PLAN ROUTE')).toBeInTheDocument()
+    expect(state.completeBodies).toEqual([{ skipHandoff: true }])
+  })
+
+  it('a refused Complete setup lends its bypass only to its own Finish retry, not to a later step answer', async () => {
+    const state = serve('categories,accounts')
+    finishImport(() => true)
+    store('failed')
+    state.failComplete = true
+    // the skip Complete setup writes is lost too, so the Plan step comes back open
+    let failSkip = true
+    server.use(
+      http.post('*/api/v1/user/update-onboarding', () => {
+        if (!failSkip) return undefined
+        failSkip = false
+        return HttpResponse.json({ success: false, message: 'boom', code: 0, exceptionType: 'Error' }, { status: 500 })
+      }),
+    )
+    const user = userEvent.setup()
+    renderPage()
+    await heading('Plan this month')
+    await user.click(screen.getByRole('button', { name: 'Complete setup' }))
+    await waitFor(() => expect(state.completeBodies).toEqual([{ skipHandoff: true }]))
+    await user.click(await screen.findByRole('button', { name: 'Skip' }))
+    await waitFor(() => expect(state.stored).toContain('!plan'))
+    await new Promise((r) => setTimeout(r, 100))
+    // the automatic completion after the last answer waits for the failed setup again
+    expect(state.completeBodies).toEqual([{ skipHandoff: true }])
+    await user.click(screen.getByRole('button', { name: 'Finish' }))
+    expect(await screen.findByText('PLAN ROUTE')).toBeInTheDocument()
+    expect(state.completeBodies).toEqual([{ skipHandoff: true }, { skipHandoff: true }])
+  })
+})
+
+describe('install hand-off', () => {
+  it('on a desktop, a pending hand-off lists no step for it, does not auto-complete and waits; Complete setup ends it', async () => {
+    const state = serve('categories,accounts,plan,~notifications')
+    const user = userEvent.setup()
+    renderPage()
+    expect(await screen.findByText(WAITING)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Notifications/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Finish on your phone')
+    await new Promise((r) => setTimeout(r, 100))
+    expect(state.completeBodies).toEqual([])
+    vi.mocked(trackEvent).mockClear()
+    // the header keeps its button; the waiting text has its own beside it
+    const buttons = screen.getAllByRole('button', { name: 'Complete setup' })
+    expect(buttons).toHaveLength(2)
+    await user.click(buttons[1])
+    expect(await screen.findByText('PLAN ROUTE')).toBeInTheDocument()
+    expect(state.completeBodies).toEqual([{ skipHandoff: true }])
+    // no step is on screen, so the skip names none
+    expect(vi.mocked(trackEvent).mock.calls.filter(([name]) => name === METRICS.ONBOARDING_SKIP)).toEqual([[METRICS.ONBOARDING_SKIP, {}]])
+  })
+
+  it('answering the last listed step while the hand-off is pending waits instead of completing', async () => {
+    const state = serve('categories,accounts,~notifications')
+    const user = userEvent.setup()
+    renderPage()
+    await heading('Plan this month')
+    await user.click(screen.getByRole('button', { name: 'Skip' }))
+    expect(await screen.findByText(WAITING)).toBeInTheDocument()
+    await new Promise((r) => setTimeout(r, 100))
+    expect(state.completeBodies).toEqual([])
+  })
+
+  it('a stale tab refused for a hand-off it had not seen shows the waiting line, no error, and finishes once the phone does', async () => {
+    const state = serve('categories,accounts,plan')
+    state.refuseHandoff = true
+    const queryClient = renderPage()
+    expect(await screen.findByText(WAITING)).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.queryByText('Finish setting up on your phone, or skip it.')).not.toBeInTheDocument()
+    expect(state.completeBodies).toEqual([{}])
+    // the phone answers the step; this tab's next user read lets it finish on its own
+    state.stored = 'categories,accounts,plan,notifications'
+    await act(() => queryClient.invalidateQueries())
+    expect(await screen.findByText('PLAN ROUTE')).toBeInTheDocument()
+    expect(state.completeBodies).toEqual([{}, {}])
+  })
+
+  it('on a phone, the auto-completion waits for the notifications check to settle', async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(IPHONE)
+    notifications.set('pending')
+    const state = serve('categories,accounts,plan,!connect')
+    renderPage()
+    await new Promise((r) => setTimeout(r, 150))
+    expect(state.completeBodies).toEqual([])
+    act(() => notifications.set('hidden'))
+    expect(await screen.findByText('PLAN ROUTE')).toBeInTheDocument()
+    expect(state.completeBodies).toEqual([{}])
+  })
+
+  it('on a phone with push, the notifications step comes before Connect and keeps onboarding open', async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(IPHONE)
+    notifications.set('shown')
+    const state = serve('categories,accounts,plan,~notifications')
+    renderPage()
+    expect(await heading('Get a daily reminder')).toBeInTheDocument()
+    const labels = within(screen.getByRole('navigation')).getAllByRole('button').map((b) => b.textContent)
+    expect(labels.findIndex((l) => l?.includes('Notifications'))).toBe(3)
+    expect(labels[4]).toContain('Connect')
+    await new Promise((r) => setTimeout(r, 100))
+    expect(state.completeBodies).toEqual([])
+  })
+
+  it('a skipped notifications step cannot be reopened, from the stepper or in the installed app', async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(IPHONE)
+    vi.mocked(isStandalone).mockReturnValue(true)
+    notifications.set('shown')
+    const state = serve('categories,accounts,!notifications')
+    const user = userEvent.setup()
+    renderPage()
+    expect(await heading('Plan this month')).toBeInTheDocument()
+    const step = screen.getByRole('button', { name: /Notifications/ })
+    expect(step).toHaveAttribute('aria-disabled', 'true')
+    await user.click(step)
+    expect(screen.getByRole('heading', { name: 'Plan this month' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Get a daily reminder' })).not.toBeInTheDocument()
+    expect(state.completeBodies).toEqual([])
+  })
+
+  it('the installed app with the hand-off pending opens on the notifications step, before earlier open steps', async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(IPHONE)
+    vi.mocked(isStandalone).mockReturnValue(true)
+    notifications.set('shown')
+    serve('~notifications')
+    const user = userEvent.setup()
+    renderPage()
+    expect(await heading('Get a daily reminder')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Notifications/ })).toHaveAttribute('aria-current', 'step')
+    // an explicit choice still wins
+    await user.click(screen.getByRole('button', { name: /Categories/ }))
+    expect(await heading('What do you spend on?')).toBeInTheDocument()
+  })
 })
 
 describe('on a phone', () => {
   beforeEach(() => mockViewport(true))
 
   it('finishing lands on the account list, not the Plan', async () => {
-    serve('import')
+    serve('')
     const user = userEvent.setup()
     renderPage()
     await heading('What do you spend on?')
@@ -249,7 +518,7 @@ describe('on a phone', () => {
   })
 
   it('finishing with a budget lands on the account list too', async () => {
-    const state = serve('import,!categories,accounts,!plan')
+    const state = serve('!categories,accounts,!plan')
     state.defaultBudget = 'b1'
     renderPage()
     expect(await screen.findByText('HOME ROUTE')).toBeInTheDocument()
@@ -279,16 +548,85 @@ describe('Connect your accounts', () => {
     expect(screen.queryByText('PLAN ROUTE')).not.toBeInTheDocument()
     expect(posts.at(-1)).toEqual({ path: 'complete-onboarding' })
     expect(state.stored.split(',').sort()).toEqual(['!plan', 'accounts', 'categories', 'connect', 'import'])
+    // a link never ends a hand-off it did not see
+    expect(state.completeBodies).toEqual([{}])
   })
 
-  it('with Categories not done, the link only opens the settings and leaves onboarding open', async () => {
-    serve('import,!categories,accounts,plan')
+  it('a stale tab refused for a hand-off it had not seen still opens the link\'s settings, with Connect done', async () => {
+    const state = serve('import,categories,accounts,plan')
+    state.refuseHandoff = true
     const user = userEvent.setup()
     renderPage()
     await connectHeading()
     await user.click(screen.getByRole('button', { name: 'Set up Apple Wallet' }))
     expect(await screen.findByText('WALLET SETTINGS')).toBeInTheDocument()
-    expect(posts).toEqual([])
+    expect(state.completeBodies).toEqual([{}])
+    expect(state.completed).toBe(false)
+    expect(state.stored.split(',')).toContain('connect')
+  })
+
+  it('with Categories not done, the link marks Connect done, opens the settings and leaves onboarding open', async () => {
+    const state = serve('import,accounts,plan')
+    const user = userEvent.setup()
+    renderPage()
+    await heading('What do you spend on?')
+    await user.click(screen.getByRole('button', { name: /Connect/ }))
+    await connectHeading()
+    await user.click(screen.getByRole('button', { name: 'Set up Apple Wallet' }))
+    expect(await screen.findByText('WALLET SETTINGS')).toBeInTheDocument()
+    await waitFor(() => expect(posts).toEqual([{ path: 'update-onboarding', value: 'import,accounts,plan,connect' }]))
+    await new Promise((r) => setTimeout(r, 100))
+    expect(state.completeBodies).toEqual([])
+  })
+
+  it('offline, the Apple Wallet and SimpleFIN links are disabled and write nothing', async () => {
+    window.econumoConfig = { IMPORT_SIMPLEFIN: true }
+    Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true })
+    const state = serve('import,accounts,plan')
+    const user = userEvent.setup()
+    renderPage()
+    await heading('What do you spend on?')
+    await user.click(screen.getByRole('button', { name: /Connect/ }))
+    await connectHeading()
+    act(() => onlineManager.setOnline(false))
+    try {
+      expect(screen.getByRole('button', { name: 'Set up Apple Wallet' })).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Set up SimpleFIN' })).toBeDisabled()
+      expect(screen.getByRole('link', { name: 'SimpleFIN Bridge website' })).toBeEnabled()
+      await new Promise((r) => setTimeout(r, 50))
+      expect(posts).toEqual([])
+      expect(state.completeBodies).toEqual([])
+    } finally {
+      act(() => onlineManager.setOnline(true))
+    }
+  })
+
+  it('with Categories only skipped, the link that answers the last step still leaves onboarding open', async () => {
+    const state = serve('!categories,accounts,plan')
+    const user = userEvent.setup()
+    renderPage()
+    await connectHeading()
+    await user.click(screen.getByRole('button', { name: 'Set up Apple Wallet' }))
+    expect(await screen.findByText('WALLET SETTINGS')).toBeInTheDocument()
+    await waitFor(() => expect(state.stored).toBe('!categories,accounts,plan,connect'))
+    await new Promise((r) => setTimeout(r, 100))
+    expect(state.completeBodies).toEqual([])
+  })
+
+  it('with the hand-off pending, the SimpleFIN link marks Connect done and opens its settings without completing', async () => {
+    window.econumoConfig = { IMPORT_SIMPLEFIN: true }
+    Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true })
+    const state = serve('categories,accounts,plan,~notifications')
+    const user = userEvent.setup()
+    renderPage()
+    await connectHeading()
+    await user.click(screen.getByRole('button', { name: 'Set up SimpleFIN' }))
+    expect(await screen.findByText('SIMPLEFIN SETTINGS')).toBeInTheDocument()
+    // the body never carries the hand-off marker: the server keeps it
+    await waitFor(() => expect(posts).toEqual([{ path: 'update-onboarding', value: 'categories,accounts,plan,connect' }]))
+    await new Promise((r) => setTimeout(r, 100))
+    expect(state.completeBodies).toEqual([])
+    Object.defineProperty(window, 'isSecureContext', { value: false, configurable: true })
   })
 
   it('shows SimpleFIN on a secure page and the MCP address, and Complete setup finishes on the plan', async () => {
@@ -306,6 +644,7 @@ describe('Connect your accounts', () => {
     await user.click(screen.getByRole('button', { name: 'Complete setup' }))
     expect(await screen.findByText('PLAN ROUTE')).toBeInTheDocument()
     expect(state.stored.split(',').sort()).toEqual(['accounts', 'categories', 'connect', 'import', 'plan'])
+    expect(state.completeBodies).toEqual([{ skipHandoff: true }])
     Object.defineProperty(window, 'isSecureContext', { value: false, configurable: true })
   })
 
@@ -335,124 +674,6 @@ describe('Connect your accounts', () => {
   })
 })
 
-it('an import with rows finishes it on the server and opens Categories and Accounts as review steps, ticking neither', async () => {
-  serve('')
-  importedRows = 12
-  const user = userEvent.setup()
-  renderPage()
-  await heading('Bring in your history')
-  await user.click(screen.getByRole('button', { name: 'Import your data' }))
-  await user.click(await screen.findByRole('button', { name: 'finish import' }))
-  expect(await heading('What do you spend on?')).toBeInTheDocument()
-  expect(posts).toEqual([{ path: 'finish-import', body: {} }])
-  expect(screen.getByRole('button', { name: /Import/ })).toHaveAttribute('data-state', 'done')
-  expect(screen.getByRole('button', { name: /Categories/ })).toHaveAttribute('aria-current', 'step')
-  expect(screen.getByRole('button', { name: /Accounts/ })).not.toHaveAttribute('data-state', 'done')
-
-  // the imported categories are reviewed: archive one, the archived one stays archived
-  await user.click(await screen.findByRole('button', { name: 'Archive Food' }))
-  expect(screen.getByRole('button', { name: 'Restore Old' })).toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: 'Save and continue' }))
-  expect(await heading("Where's your money right now?")).toBeInTheDocument()
-  expect(posts[1]).toMatchObject({ path: 'save-categories', body: { categories: [], archive: ['cat-food'] } })
-  expect((posts[1].body as Record<string, unknown>).restore).toBeUndefined()
-
-  // the accounts the import created are reviewed: one goes to the hidden Archive folder
-  await user.click(await screen.findByRole('button', { name: 'Archive Cash' }))
-  await user.click(screen.getByRole('button', { name: 'Save and continue' }))
-  expect(await heading('Plan this month')).toBeInTheDocument()
-  expect(posts[2]).toMatchObject({ path: 'save-accounts', body: { accounts: [], hide: ['a1'] } })
-  expect(posts.filter((p) => p.path === 'update-onboarding')).toEqual([])
-})
-
-it('a failed finish-import stays on the import step with a retry that resends the same key', async () => {
-  serve('')
-  importedRows = 5
-  let fail = true
-  const ids: string[] = []
-  server.use(
-    http.post('*/api/v1/onboarding/finish-import', async ({ request }) => {
-      expect(await request.json()).toEqual({})
-      ids.push(request.headers.get('Idempotency-Key') ?? '')
-      if (fail) {
-        fail = false
-        return HttpResponse.json({ success: false, message: 'boom', code: 0, exceptionType: 'Error' }, { status: 500 })
-      }
-      return ok({ user: userWith('import'), budgetId: fixtureWireBudget.meta.id })
-    }),
-  )
-  const user = userEvent.setup()
-  renderPage()
-  await heading('Bring in your history')
-  await user.click(screen.getByRole('button', { name: 'Import your data' }))
-  await user.click(await screen.findByRole('button', { name: 'finish import' }))
-  expect(await screen.findByRole('alert')).toBeInTheDocument()
-  expect(screen.getByRole('heading', { name: 'Bring in your history' })).toBeInTheDocument()
-  // the rows are already in: importing again before the retry would duplicate them
-  expect(screen.getByRole('button', { name: 'Import your data' })).toBeDisabled()
-  await user.click(screen.getByRole('button', { name: 'Try again' }))
-  expect(await heading('What do you spend on?')).toBeInTheDocument()
-  expect(ids).toHaveLength(2)
-  expect(ids[0]).not.toBe('')
-  expect(ids[1]).toBe(ids[0])
-})
-
-async function importAndCountRefetches(ai: boolean) {
-  window.econumoConfig = { AI_DECISIONS_ENABLED: ai }
-  const state = serve('')
-  importedRows = 3
-  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
-  renderPage()
-  await heading('Bring in your history')
-  await user.click(screen.getByRole('button', { name: 'Import your data' }))
-  await user.click(await screen.findByRole('button', { name: 'finish import' }))
-  expect(await heading('What do you spend on?')).toBeInTheDocument()
-  await screen.findByRole('button', { name: 'Archive Food' })
-  return state
-}
-
-it('with AI, refetches the categories at each AI refresh delay after the import, and no more', async () => {
-  vi.useFakeTimers({ shouldAdvanceTime: true })
-  try {
-    const state = await importAndCountRefetches(true)
-    const before = state.categoryListCalls
-    let elapsed = 0
-    for (const [i, delay] of AI_REFRESH_DELAYS_MS.entries()) {
-      await vi.advanceTimersByTimeAsync(delay - elapsed)
-      elapsed = delay
-      await waitFor(() => expect(state.categoryListCalls).toBe(before + i + 1))
-    }
-    await vi.advanceTimersByTimeAsync(120_000)
-    expect(state.categoryListCalls).toBe(before + AI_REFRESH_DELAYS_MS.length)
-  } finally {
-    vi.useRealTimers()
-  }
-})
-
-it('without AI, an import schedules no extra refetches', async () => {
-  vi.useFakeTimers({ shouldAdvanceTime: true })
-  try {
-    const state = await importAndCountRefetches(false)
-    const before = state.categoryListCalls
-    await vi.advanceTimersByTimeAsync(120_000)
-    expect(state.categoryListCalls).toBe(before)
-  } finally {
-    vi.useRealTimers()
-  }
-})
-
-it('an import that brought nothing in marks nothing', async () => {
-  serve('')
-  importedRows = 0
-  const user = userEvent.setup()
-  renderPage()
-  await heading('Bring in your history')
-  await user.click(screen.getByRole('button', { name: 'Import your data' }))
-  await user.click(await screen.findByRole('button', { name: 'finish import' }))
-  expect(screen.getByRole('heading', { name: 'Bring in your history' })).toBeInTheDocument()
-  expect(posts).toEqual([])
-})
-
 // HomePage pulls in the whole budget page, which a loaded machine can take a while to render
 it('/ renders the getting started page for a not-yet-onboarded user', { timeout: 15000 }, async () => {
   serve('')
@@ -463,7 +684,7 @@ it('/ renders the getting started page for a not-yet-onboarded user', { timeout:
       <RouterProvider router={router} />
     </QueryClientProvider>,
   )
-  expect(await heading('Bring in your history')).toBeInTheDocument()
+  expect(await heading('What do you spend on?')).toBeInTheDocument()
 })
 
 it('completes at once when every step was already answered', async () => {
@@ -489,7 +710,7 @@ it('a phone gets a menu button that opens the navigation without finishing', asy
   mockViewport(true)
   serve('')
   renderPage()
-  await heading('Bring in your history')
+  await heading('What do you spend on?')
   expect(screen.getByRole('link', { name: 'Menu' })).toHaveAttribute('href', '/?menu=1')
 })
 
@@ -602,11 +823,8 @@ it('a registered user without the option walks every step and the answers and co
   const { log, state } = serveRegisteredUser()
   const user = userEvent.setup()
   renderPage()
-  expect(await heading('Bring in your history')).toBeInTheDocument()
-  expect(screen.getByRole('heading', { level: 1, name: 'Getting started' })).toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: "I don't have one" }))
-
   expect(await heading('What do you spend on?')).toBeInTheDocument()
+  expect(screen.getByRole('heading', { level: 1, name: 'Getting started' })).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Save and continue' }))
 
   expect(await heading("Where's your money right now?")).toBeInTheDocument()
@@ -626,9 +844,8 @@ it('a registered user without the option walks every step and the answers and co
   expect(await screen.findByText('PLAN ROUTE', {}, { timeout: 5000 })).toBeInTheDocument()
   const salaryId = state.categories.find((c) => c.name === 'Salary')?.id
   const groceriesId = state.categories.find((c) => c.name === 'Groceries')?.id
-  // Skip still writes the option; each done step is marked by its own route, never written again by the client
+  // each done step is marked by its own route, never written again by the client
   expect(log).toEqual([
-    { path: 'update-onboarding', body: '!import' },
     { path: 'save-categories', body: 14 },
     { path: 'save-accounts', body: { accounts: [['Cash', '100']], currencyIds: ['cur-usd'], main: 'cur-usd' } },
     { path: 'save-plan', body: ['b-onb', [[salaryId, '3000'], [groceriesId, '400']]] },

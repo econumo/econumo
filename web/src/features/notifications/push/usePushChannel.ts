@@ -56,11 +56,14 @@ export function resetPushChannelForTests(): void {
   useStore.setState({ held: undefined })
 }
 
-export function usePushChannel(): { held: HeldPushChannel | undefined; refresh: () => Promise<void> } {
+export function usePushChannel(enabled = true): { held: HeldPushChannel | undefined; refresh: () => Promise<void> } {
   const stored = useStore((s) => s.held)
   const held = stored && stored.token === getToken() ? stored : undefined
 
   useEffect(() => {
+    if (!enabled) {
+      return
+    }
     void refreshPushChannel()
     const unsubscribe = onlineManager.subscribe((online) => {
       if (online) retryIfEmpty()
@@ -70,7 +73,7 @@ export function usePushChannel(): { held: HeldPushChannel | undefined; refresh: 
       unsubscribe()
       clearInterval(timer)
     }
-  }, [])
+  }, [enabled])
 
   return { held, refresh: refreshPushChannel }
 }

@@ -218,22 +218,27 @@ describe('useDay0', () => {
 
   it('a remount keeps an independent key per step', async () => {
     const first = await ready()
-    srv.failNext.import = 'http500'
+    srv.failNext.accounts = 'http500'
     srv.failNext.categories = 'http500'
-    await act(() => expect(first.result.current.finishImport()).rejects.toBeDefined())
+    await act(() => expect(first.result.current.saveAccounts(rows, [], 'cur-usd')).rejects.toBeDefined())
     await act(() => expect(first.result.current.saveCategories(cats)).rejects.toBeDefined())
     first.unmount()
     const stored = loadDraft('u1')!.keys
-    expect(stored.import).toEqual(expect.any(String))
+    expect(stored.accounts).toEqual(expect.any(String))
     expect(stored.categories).toEqual(expect.any(String))
-    expect(stored.import).not.toBe(stored.categories)
+    expect(stored.accounts).not.toBe(stored.categories)
     const { result } = renderHook(() => useDay0(), {
       wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
     })
     await waitFor(() => expect(result.current.ready).toBe(true))
     await act(() => result.current.saveCategories(cats))
     expect(srv.calls.at(-1)!.key).toBe(stored.categories)
-    expect(loadDraft('u1')!.keys).toEqual({ import: stored.import })
+    expect(loadDraft('u1')!.keys).toEqual({ accounts: stored.accounts })
+  })
+
+  it('a draft holding the removed import step\'s key loads without it', async () => {
+    localStorage.setItem('econumo-day0:u1', JSON.stringify({ keys: { import: 'key-imp', categories: 'key-cats' } }))
+    expect(loadDraft('u1')!.keys).toEqual({ categories: 'key-cats' })
   })
 
   it('a draft written before the keys loads, its operation ids dropped', async () => {
@@ -305,37 +310,6 @@ describe('useDay0', () => {
     await act(() => result.current.saveCategories(cats))
     expect(onboardingOf()).toBe('categories')
     expect(loadDraft('u1')!.budgetId).toBeNull()
-  })
-
-  it('finishImport marks only the import step, keeps the budget for the plan step and invalidates the lists', async () => {
-    const { result } = await ready('')
-    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
-    await act(() => result.current.finishImport())
-    expect(srv.calls).toEqual([{ path: 'finish-import', key: expect.any(String), body: {} }])
-    expect(onboardingOf()).toBe('import')
-    expect(loadDraft('u1')!.budgetId).toBe('b-onb')
-    expect(loadDraft('u1')!.keys.import).toBeUndefined()
-    expect(invalidate).toHaveBeenCalledWith({ predicate: expect.any(Function) })
-    expect(trackEvent).toHaveBeenCalledWith(METRICS.ONBOARDING_IMPORT_FINISHED, { budget: true })
-  })
-
-  it('a lost finish-import answer: the same key replays, then a fresh key brings the budget', async () => {
-    const { result } = await ready('')
-    srv.failNext.import = 'lost'
-    await act(() => expect(result.current.finishImport()).rejects.toBeDefined())
-    const first = loadDraft('u1')!.keys.import
-    expect(first).toEqual(expect.any(String))
-    expect(trackEvent).not.toHaveBeenCalledWith(METRICS.ONBOARDING_IMPORT_FINISHED, expect.anything())
-    // finish-import settles only an import step the cached user still shows open
-    queryClient.setQueryData(queryKeys.user, userWith(''))
-    await act(() => result.current.finishImport())
-    expect(srv.calls.map((c) => c.key)).toEqual([first, first, expect.any(String)])
-    expect(srv.calls[2].key).not.toBe(first)
-    expect(srv.calls.map((c) => c.body)).toEqual([{}, {}, {}])
-    expect(onboardingOf()).toBe('import')
-    expect(loadDraft('u1')!.keys.import).toBeUndefined()
-    expect(loadDraft('u1')!.budgetId).toBe('b-onb')
-    expect(trackEvent).toHaveBeenCalledWith(METRICS.ONBOARDING_IMPORT_FINISHED, { budget: true })
   })
 
   it('saveCategories and saveAccounts send the review diffs and count them', async () => {

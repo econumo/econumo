@@ -29,3 +29,18 @@ func (s *Service) UpdateNotifySettings(ctx context.Context, userID vo.Id, apply 
 	})
 	return before, after, err
 }
+
+// TurnOnReminder switches the daily reminder on (its hour clamped into the
+// notification hours) under the user row lock and reports whether this call
+// switched it.
+func (s *Service) TurnOnReminder(ctx context.Context, userID vo.Id) (bool, error) {
+	before, after, err := s.UpdateNotifySettings(ctx, userID, func(cur model.NotifySettings) model.NotifySettings {
+		cur.Reminder = true
+		cur.ReminderHour = model.ClampReminderHour(cur.ReminderHour, cur.From, cur.To)
+		return cur
+	})
+	if err != nil {
+		return false, err
+	}
+	return !before.Reminder && after.Reminder, nil
+}

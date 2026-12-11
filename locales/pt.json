@@ -1850,7 +1850,16 @@
       "currency_title": "Moeda",
       "add": "Adicionar conta",
       "default_cash": "Dinheiro",
-      "balance_of": "Saldo de {name}"
+      "balance_of": "Saldo de {name}",
+      "imported_balance": "Saldo importado: {amount}",
+      "which_currency": "Qual é a moeda certa?",
+      "choose_currency": "Escolher moeda",
+      "currency_typed": "{code} · introduzida por si",
+      "currency_imported": "{code} · do ficheiro",
+      "amount_stays": "O montante mantém-se {amount}.",
+      "choose_currency_for": "Escolher moeda de {name}",
+      "currency_for": "{code}, moeda de {name}",
+      "which_balance": "Qual é o saldo certo?"
     },
     "categories_step": {
       "heading": "Em que você gasta?",
@@ -1877,31 +1886,41 @@
       "title": "Primeiros passos",
       "progress": "Primeiros passos · {current} de {total}",
       "complete_setup": "Concluir configuração",
-      "optional": "opcional",
-      "import": "Importar",
       "categories": "Categorias",
       "accounts": "Contas",
       "plan": "Orçamento e plano",
-      "home_screen": "Instalar o app",
+      "notifications": "Notificações",
       "connect": "Ligar",
       "menu": "Menu",
       "finish": "Concluir",
       "state_done": "concluído",
       "state_skipped": "ignorado"
     },
-    "import_step": {
-      "heading": "Traga o seu histórico",
-      "text": "Tem uma exportação do seu banco ou de outra app? Importe-a para criar contas, categorias e transações de uma só vez.",
-      "choose": "Importar os seus dados",
-      "no_file": "Não tenho",
-      "drop_here": "ou largue-o aqui",
-      "not_csv": "Aqui só é possível importar ficheiros CSV e Excel (.xlsx)."
-    },
-    "install_step": {
-      "heading": "Econumo a um toque",
-      "text": "Adicione-o ao ecrã principal para registar um café em segundos.",
-      "install": "Instalar",
-      "done": "Concluído"
+    "notifications_step": {
+      "handoff_failed": "Não foi possível preparar este passo. Verifique a sua ligação e tente novamente.",
+      "install_heading": "Instalar o Econumo",
+      "install_text": "Instale a aplicação para que o Econumo possa lembrá-lo à noite de registar as despesas do dia. A seguir, escolhe se quer ativar o lembrete.",
+      "ios_then_open": "Depois de instalada, abra o Econumo a partir do ecrã principal para continuar. Se lhe for pedido, inicie sessão com a mesma conta.",
+      "installed": "Instalada. Abra o Econumo a partir do ecrã principal.",
+      "already_installed": "Já está instalada? Abra o Econumo a partir do ecrã principal para continuar.",
+      "install_app": "Instalar aplicação",
+      "reminder_heading": "Receber um lembrete diário",
+      "reminder_text": "Nos dias sem novas transações, lembramos-lhe depois das {time} aqui e em qualquer outro sítio onde receba notificações do Econumo.",
+      "consent": "Este telemóvel também vai receber as suas outras notificações do Econumo, como avisos de saldo baixo.",
+      "no_account": "Os lembretes começam quando adicionar uma conta onde possa registar transações.",
+      "turn_on": "Ativar lembrete diário",
+      "notify_phone": "Notificar este telemóvel",
+      "already_on": "O seu lembrete diário já está ativado. Adicione este telemóvel para o receber aqui.",
+      "continue": "Continuar",
+      "blocked": "As notificações estão bloqueadas neste telemóvel",
+      "how_to_allow": "Como permitir notificações",
+      "allow_ios": "Abra a app Definições, toque em Notificações, depois em Econumo, e ative Permitir notificações.",
+      "allow_android": "Mantenha premido o ícone do Econumo, toque em Informações da aplicação, depois em Notificações, e ative-as.",
+      "allow_return": "Depois volte ao Econumo para concluir a configuração deste telemóvel.",
+      "check_failed": "Não foi possível verificar as notificações neste telemóvel.",
+      "save_failed": "Não foi possível guardar a sua escolha. Tente novamente.",
+      "waiting_heading": "Termine no telemóvel",
+      "waiting": "Abra o Econumo a partir do ecrã principal do telemóvel para continuar, ou conclua a configuração aqui."
     },
     "connect_step": {
       "heading": "Ligue as suas contas",
@@ -1925,6 +1944,14 @@
       "copied": "Copiado",
       "later": "Pode configurá-los mais tarde nas Definições.",
       "finish": "Concluir configuração"
+    },
+    "import_link": {
+      "open": "Importar um ficheiro",
+      "setup_failed": "Transações importadas. A configuração está incompleta.",
+      "setup_failed_no_rows": "A configuração da sua importação não terminou.",
+      "setup_failed_consequence": "Se concluir a configuração agora, as contas deste ficheiro não serão adicionadas ao seu orçamento.",
+      "retry_setup": "Repetir a configuração",
+      "setting_up": "A configurar a sua importação…"
     },
     "retry": "Tentar novamente",
     "save_continue": "Guardar e continuar",
@@ -2955,7 +2982,15 @@
         "step_install": "Escolha “Instalar” (em versões mais antigas, “Adicionar ao ecrã principal”).",
         "step_confirm": "Confirme. O Econumo aparece no ecrã principal."
       },
+      "android_chrome": {
+        "step_menu": "Toque em ⋮ no Chrome.",
+        "step_add": "Toque em “Adicionar ao ecrã principal”.",
+        "step_install": "Toque em “Instalar”."
+      },
       "close": "Percebi"
+    },
+    "steps": {
+      "ios_open_web_app": "Se vir “Abrir como app web”, mantenha-o ativado."
     }
   },
   "whatsNew": {
@@ -3286,6 +3321,9 @@
       "password_login_disabled": "O início de sessão com palavra-passe está desativado",
       "deletion_already_marked": "Este utilizador já está marcado para eliminação.",
       "deletion_not_marked": "Este utilizador não está marcado para eliminação."
+    },
+    "onboarding": {
+      "handoff_pending": "Termine a configuração no seu telemóvel ou ignore-a."
     },
     "notification": {
       "telegram_unavailable": "O Telegram não está disponível de momento. Tente novamente mais tarde.",

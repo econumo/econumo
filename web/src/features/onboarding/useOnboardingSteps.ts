@@ -1,13 +1,12 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useImportSources } from '@/features/imports/queries'
-import { isStandalone, useInstallMode } from '@/features/install/installPrompt'
 import { useUserData } from '@/features/user/queries'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { isAppleWalletImportEnabled, isDesktop, isSimpleFINImportEnabled, mcpUrl } from '@/lib/config'
-import { isIPhone, isMac } from '@/lib/platform'
-import { onboardingProgress, storedStepState, writeStepState, type OnboardingStepKey, type OnboardingStepState } from './onboardingProgress'
-import { setHomeScreenState, useHomeScreenState } from './homeScreen'
+import { isIPhone, isMac, isPhone } from '@/lib/platform'
+import { handoffPending, onboardingProgress, storedStepState, writeStepState, type OnboardingStepKey, type OnboardingStepState } from './onboardingProgress'
+import { useNotificationsStep } from './useNotificationsStep'
 
 export type { OnboardingStepKey, OnboardingStepState } from './onboardingProgress'
 
@@ -19,10 +18,19 @@ export interface OnboardingStep {
 export interface OnboardingSteps {
   steps: OnboardingStep[]
   current: OnboardingStepKey | null
+  // false while the install hand-off is pending, even with every listed step answered
   allResolved: boolean
+  handoffPending: boolean
   markDone: (key: OnboardingStepKey) => Promise<void>
   skip: (key: OnboardingStepKey) => Promise<void>
   ready: boolean
+}
+
+// A done step is read-only. A skipped Notifications step is too: the server keeps a skip against a
+// later turn-on (a stale tab must not undo it), so reopening it could only end in a silent no-op;
+// the reminder is turned on from Settings instead.
+export function isStepLocked(step: OnboardingStep): boolean {
+  return step.state === 'done' || (step.key === 'notifications' && step.state === 'skipped')
 }
 
 export type ConnectOption = 'apple_wallet' | 'simplefin' | 'mcp'
@@ -41,32 +49,33 @@ export function useOnboardingSteps(): OnboardingSteps {
   const queryClient = useQueryClient()
   const { data: user } = useUserData()
   const sources = useImportSources()
-  const installMode = useInstallMode()
-  const homeScreen = useHomeScreenState()
+  const notifications = useNotificationsStep().status
 
   const option = onboardingProgress(user)
+  const handoff = handoffPending(option)
   const hasSource = (sources.data ?? []).length > 0
+  // Once the notifications check has settled, a Try again on the step reads afresh: the page must
+  // not blank out under it, so only the first check is waited for.
+  const [notificationsSettled, setNotificationsSettled] = useState(false)
+  if (!notificationsSettled && notifications !== 'pending') setNotificationsSettled(true)
   // A failed source list only loses the automatic Connect tick, so its retries are not waited for.
-  const ready = user !== undefined && (!sources.isPending || sources.failureCount > 0)
+  const ready = user !== undefined && (!sources.isPending || sources.failureCount > 0) && (notificationsSettled || notifications !== 'pending')
+  // the phone check comes first: no stored entry lists the step on a desktop
+  const showNotifications = isPhone() && !isDesktop() && notifications !== 'hidden'
 
   const steps = useMemo(() => {
-    // An install finished on this page leaves no install mode behind; the
-    // step stays, ticked, instead of vanishing from under the user.
-    const showHomeScreen = installMode !== null || (homeScreen === 'done' && !isStandalone())
     const keys: OnboardingStepKey[] = [
-      'import',
       'categories',
       'accounts',
       'plan',
-      ...(showHomeScreen ? ['home_screen' as const] : []),
+      ...(showNotifications ? ['notifications' as const] : []),
       ...(connectOptions().length > 0 ? ['connect' as const] : []),
     ]
     return keys.map((key): OnboardingStep => {
-      if (key === 'home_screen') return { key, state: homeScreen }
       if (key === 'connect' && hasSource) return { key, state: 'done' }
       return { key, state: storedStepState(option, key) }
     })
-  }, [option, homeScreen, hasSource, installMode])
+  }, [option, hasSource, showNotifications])
 
   const current = steps.find((s) => s.state === 'open')?.key ?? null
 
@@ -76,10 +85,8 @@ export function useOnboardingSteps(): OnboardingSteps {
       // Skip on a revisited done step only moves on: the work stays done
       if (was === state || (was === 'done' && state === 'skipped')) return
       trackEvent(state === 'done' ? METRICS.ONBOARDING_STEP_DONE : METRICS.ONBOARDING_STEP_SKIP, { step: key })
-      if (key === 'home_screen') {
-        setHomeScreenState(state)
-        return
-      }
+      // the step's own routes wrote its answer before it reported one
+      if (key === 'notifications') return
       await writeStepState(queryClient, key, state)
     },
     [queryClient, steps],
@@ -87,5 +94,5 @@ export function useOnboardingSteps(): OnboardingSteps {
   const markDone = useCallback((key: OnboardingStepKey) => answer(key, 'done'), [answer])
   const skip = useCallback((key: OnboardingStepKey) => answer(key, 'skipped'), [answer])
 
-  return { steps, current, allResolved: ready && current === null, markDone, skip, ready }
+  return { steps, current, allResolved: ready && current === null && !handoff, handoffPending: handoff, markDone, skip, ready }
 }

@@ -20,7 +20,7 @@ it('a new account is created without a body id, and the retry after a lost answe
   const created = new Map<string, string>()
   const answers = { account: { kind: 'new', name: 'Cash', currencyId: 'c1' } } as WizardAnswers
   await expect(ensureAccounts(answers, created, new Set(), undefined, 'f1')).rejects.toBeDefined()
-  expect(await ensureAccounts(answers, created, new Set(), undefined, 'f1')).toEqual({ accountId: 'acc-1' })
+  expect(await ensureAccounts(answers, created, new Set(), undefined, 'f1')).toEqual({ accountId: 'acc-1', createdAccountIds: ['acc-1'] })
   expect(posts).toHaveLength(2)
   expect(posts[0].key).toEqual(expect.any(String))
   expect(posts[1].key).toBe(posts[0].key)

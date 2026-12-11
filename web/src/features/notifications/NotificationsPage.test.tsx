@@ -10,7 +10,8 @@ import { METRICS, trackEvent } from '@/lib/metrics'
 import type { InboxChannelDto, NotificationChannelDto, NotificationSettingsDto, TelegramChannelDto, UpdateNotificationSettingsDto } from '@/api/dto/notification'
 import { queryKeys } from '@/app/queryKeys'
 import { rangeValid } from './queries'
-import { NotificationsPage, formatHour } from './NotificationsPage'
+import { NotificationsPage } from './NotificationsPage'
+import { formatHour } from './formatHour'
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
 
@@ -1079,6 +1080,8 @@ describe('daily reminder', () => {
     current = withReminder({ enabled: true, hour: 20, paused: 'noAccount' })
     renderPage()
     expect(await screen.findByText('The reminder is paused until you have an account you can add transactions to.')).toBeInTheDocument()
+    // read with the switch it qualifies
+    expect(screen.getByRole('switch', reminderSwitch)).toHaveAccessibleDescription(expect.stringContaining('The reminder is paused until you have an account'))
     expect(screen.queryByText(/No channel is on yet/)).not.toBeInTheDocument()
   })
 

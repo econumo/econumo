@@ -217,17 +217,27 @@ components with `pnpm dlx shadcn add`. Lint is oxlint, tests are vitest.
   PIN or pattern, frontend only, never sent to the server, no biometrics. The gate is in
   `RequireAuth`, which renders `LockScreen` instead of its outlet. Hidden in desktop mode:
   no Settings row, its route goes home, and a stored lock is ignored.
-- **Onboarding / Getting started** (`web/src/features/onboarding`, `internal/onboarding`, spec
-  `2026-11-01-onboarding-day-0-design.md`): steps `import`, `categories`, `accounts`, `plan`,
-  then client-side `home_screen` and `connect`. The client is thin: each of
+- **Onboarding / Getting started** (`web/src/features/onboarding`, `internal/onboarding`, specs
+  `2026-11-01-onboarding-day-0-design.md`, `2026-12-09-onboarding-notifications-design.md`): steps
+  `categories`, `accounts`, `plan`, then client-side `notifications` (phone only) and `connect` (the server still accepts
+  `import` / `!import`).
+  The client is thin: each of
   `save-categories`, `save-accounts`, `save-plan`, `finish-import` is ONE server write in one
   transaction (user row lock, then the step-done check), idempotent through the `Idempotency-Key`
-  (a done step answers 200 with its mappings; no body id). Progress
+  (a done step answers 200 with its mappings; no body id). `finish-import` adds the upload's
+  `accountIds` to the budget (the first call with no budget builds it over every visible own
+  account). Progress
   is the `onboarding` user option; `completed` is terminal and written only by
-  `complete-onboarding`. Onboarding never creates debts.
+  `complete-onboarding`. The `notifications` entry (`~notifications` = hand-off pending, which
+  blocks only auto-completion) is written only by `set-notifications-step`, `turn-on-reminder` and
+  `complete-onboarding` with `skipHandoff`; a skip survives a later turn-on, so a skipped step is
+  locked. Push permission is asked only by `useThisDevice.turnOn`, inside the tap.
+  Onboarding never creates debts.
 - **CSV import** (`web/src/features/csvImport`, spec `2026-11-16-csv-import-wizard-design.md`):
-  the step wizard behind Getting started's Import step and Settings → Data; `prepareRows` builds
-  both the preview and the upload. With AI on it also reads a PDF, photo or text statement
+  the step wizard behind Getting started's "Import a file" link and Settings → Data; `prepareRows` builds
+  both the preview and the upload. During onboarding every upload that landed rows or created
+  accounts is finalised (`importFinalize.ts`, keyed per upload, persisted per user).
+  With AI on it also reads a PDF, photo or text statement
   (spec `2026-12-01-statement-file-import-design.md`) after a per-file consent dialog. The
   mapping also takes `categoryId`, `payeeId`, `tagId` and `labelIds` keys, which carry
   `classify-rows`' answers into the upload.

@@ -25,14 +25,8 @@ import {
 import { ChannelsSection } from './ChannelsSection'
 import { RowText, rowLabelClass, footClass, groupClass, listClass, rowClass } from './SettingsList'
 import { PushPromptCard } from './PushPromptCard'
+import { formatHour } from './formatHour'
 import { usePushHealth } from './push/usePushHealth'
-
-// The browser's own clock style: "5 PM" where 12-hour time is the norm, "17" elsewhere.
-const hourFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric' })
-
-export function formatHour(hour: number): string {
-  return hourFormat.format(new Date(2000, 0, 1, hour))
-}
 
 function hourOptions(from: number, to: number) {
   return Array.from({ length: to - from + 1 }, (_, i) => {
@@ -163,7 +157,17 @@ export function NotificationsPage() {
               {reminder ? (
                 <div className={rowClass}>
                   <label htmlFor="notify-reminder" className={rowLabelClass}>
-                    <RowText label={t('notifications.settings.reminder')} hint={t('notifications.settings.reminder_hint')} hintId="notify-reminder-hint" />
+                    <RowText
+                      label={t('notifications.settings.reminder')}
+                      hint={
+                        <>
+                          {t('notifications.settings.reminder_hint')}
+                          {/* right under the switch, so an "on" that sends nothing is read with it */}
+                          {reminder.enabled && pausedKey ? <span className="mt-1 block">{t(pausedKey)}</span> : null}
+                        </>
+                      }
+                      hintId="notify-reminder-hint"
+                    />
                   </label>
                   <Switch
                     id="notify-reminder"
@@ -193,7 +197,6 @@ export function NotificationsPage() {
                 </div>
               ) : null}
             </div>
-            {reminder?.enabled && pausedKey ? <p className={footClass}>{t(pausedKey)}</p> : null}
             {reminder?.enabled && !hasChannelOn(data) ? <p className={footClass}>{t('notifications.settings.reminder_no_channel')}</p> : null}
           </div>
 

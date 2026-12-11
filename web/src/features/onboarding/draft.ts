@@ -3,6 +3,9 @@ import type { Id } from '@/api/types'
 // accountId: the row stands for an account the user already has, so it is never created
 // labelKey: a default the user has not renamed; its name follows the UI language
 // iconPicked: the icon was chosen by hand, so no suggestion replaces it
+// edited: what the user typed or picked themselves, the only fields carried onto an imported
+// account of the same name; 'ambiguous' is a row from a draft written before the flags existed
+export type EditFlag = true | 'ambiguous'
 export type AccountRow = {
   key: string
   name: string
@@ -12,6 +15,7 @@ export type AccountRow = {
   accountId?: Id
   labelKey?: string
   iconPicked?: boolean
+  edited?: { balance?: EditFlag; currency?: EditFlag; icon?: true }
 }
 // iconPicked: as on an account row
 export type CategoryRow = {
@@ -23,11 +27,14 @@ export type CategoryRow = {
   defaultKey?: string
   iconPicked?: boolean
 }
-export type Day0Step = 'import' | 'categories' | 'accounts' | 'plan'
+export type Day0Step = 'categories' | 'accounts' | 'plan'
+// The notifications step has several writes, each under its own key: a key never moves between them.
+export type NotificationsOp = 'handoff' | 'skipped' | 'done' | 'turnOn'
 export type Day0Draft = {
   // the Idempotency-Key of a step's submit, minted on its first Continue and kept until the
   // server answers it, so a retry after a lost response is answered as a replay
   keys: Partial<Record<Day0Step, string>>
+  notificationKeys?: Partial<Record<NotificationsOp, string>>
   // the rows last submitted by saveAccounts; a reload seeds the form from them to keep their keys
   rows: AccountRow[]
   // icons picked for existing accounts in the last submit, so a retry keeps them
@@ -42,7 +49,7 @@ export type Day0Draft = {
   categoryOrder: string[]
   // catalogue keys of the defaults the first submit offered, kept across retries for the analytics event
   offeredDefaults?: string[]
-  // the budget the import, categories or accounts step answered with; the plan step plans it
+  // the budget an import's finalisation, the categories or the accounts step answered with; the plan step plans it
   budgetId: Id | null
 }
 
@@ -58,9 +65,22 @@ export function emptyDraft(): Day0Draft {
   }
 }
 
-const STEPS: Day0Step[] = ['import', 'categories', 'accounts', 'plan']
+const STEPS: Day0Step[] = ['categories', 'accounts', 'plan']
+const NOTIFICATIONS_OPS: NotificationsOp[] = ['handoff', 'skipped', 'done', 'turnOn']
 
 const storageKey = (userId: Id) => `econumo-day0:${userId}`
+
+// A row stored without flags keeps only unambiguous evidence: a hand-picked icon and a non-zero
+// balance. A "0" may be a blank the submit turned into zero, and a currency may be the prefilled
+// one, so both are left for the user to choose when an import disagrees.
+export function withEditFlags(row: AccountRow): AccountRow {
+  if (row.accountId || row.edited) return row
+  const edited: NonNullable<AccountRow['edited']> = { currency: 'ambiguous' }
+  if (row.iconPicked) edited.icon = true
+  const balance = typeof row.balance === 'string' ? row.balance.trim() : ''
+  if (balance !== '') edited.balance = Number(balance) === 0 ? 'ambiguous' : true
+  return { ...row, edited }
+}
 
 export function loadDraft(userId: Id): Day0Draft | null {
   try {
@@ -81,7 +101,14 @@ export function loadDraft(userId: Id): Day0Draft | null {
       const key = stored[step]
       if (typeof key === 'string') keys[step] = key
     }
-    return { ...emptyDraft(), ...rest, keys }
+    const notificationKeys: NonNullable<Day0Draft['notificationKeys']> = {}
+    const storedOps = typeof rest.notificationKeys === 'object' && rest.notificationKeys !== null ? (rest.notificationKeys as Record<string, unknown>) : {}
+    for (const op of NOTIFICATIONS_OPS) {
+      const key = storedOps[op]
+      if (typeof key === 'string') notificationKeys[op] = key
+    }
+    const rows = Array.isArray(rest.rows) ? rest.rows.map(withEditFlags) : []
+    return { ...emptyDraft(), ...rest, rows, keys, notificationKeys }
   } catch {
     return null
   }

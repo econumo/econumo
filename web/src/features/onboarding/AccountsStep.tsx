@@ -13,16 +13,21 @@ import { IconSuggestion } from '@/features/iconSuggestion/useIconSuggestion'
 import { defaultAccountIcon } from '@/lib/icons'
 import { usableCurrencies } from '@/features/currencies/selectable'
 import { useUserData, userCurrencyId } from '@/features/user/queries'
+import { useIsCompact } from '@/hooks/useIsCompact'
 import { apiErrorMessage } from '@/lib/apiError'
 import { cmp } from '@/lib/decimal'
 import { guessCurrencyCode } from '@/lib/regionCurrency'
 import { cn } from '@/lib/utils'
 import type { Id } from '@/api/types'
-import type { AccountRow } from './draft'
+import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
+import { withEditFlags, type AccountRow } from './draft'
 import { decimalInput, parseBalance } from './balance'
 import { labelled, nameLengthValid, NAME_MAX, NAME_MIN } from './names'
 import { CurrenciesBlock, CurrencyListSheet } from './CurrenciesBlock'
 import { rowInput, rowTile } from './CategoriesStep'
+import { ImportFileLink, ImportSetupStatus } from './ImportFileLink'
+import { useImportFinalizeStore } from './importFinalize'
+import { mergeImportedAccounts, type MergeConflict } from './mergeImported'
 import type { StepBodyProps } from './OnboardingPage'
 import { StepLoadError } from './StepLoadError'
 import { useDay0, type AccountReview } from './useDay0'
@@ -52,6 +57,10 @@ interface AccountsStepProps {
   onSkip: () => void
   pending: boolean
   error?: ReactNode
+  // the Import a file link, placed by the step
+  importLink?: ReactNode
+  // accounts this session's imports created: one takes over the unsaved row of its name
+  importedIds?: Id[]
 }
 
 // "1234.5" in a two-digit currency reads "1234.50"; a longer fraction is never cut
@@ -62,16 +71,31 @@ function padFraction(value: string, digits: number): string {
 }
 
 // currencyId '' = the row shows the default currency until the user picks one
-const emptyRow = (): AccountRow => ({ key: uuidv7(), name: '', balance: '', currencyId: '', icon: defaultAccountIcon })
+const emptyRow = (): AccountRow => ({ key: uuidv7(), name: '', balance: '', currencyId: '', icon: defaultAccountIcon, edited: {} })
+const hasEdit = (r: AccountRow) => Object.keys(r.edited ?? {}).length > 0
+const NO_IDS: Id[] = []
 
-export function AccountsStep({ existing, initialRows, initialIcons, initialExtraCurrencyIds, onContinue, onSkip, pending, error }: AccountsStepProps) {
+export function AccountsStep({
+  existing,
+  initialRows,
+  initialIcons,
+  initialExtraCurrencyIds,
+  onContinue,
+  onSkip,
+  pending,
+  error,
+  importLink,
+  importedIds = NO_IDS,
+}: AccountsStepProps) {
   const { t, i18n } = useTranslation()
+  const money = useMoneyFormat()
+  const isCompact = useIsCompact()
   const { data: currencies } = useCurrencies()
   const { data: user } = useUserData()
 
   // rows of a submit that failed come back editable; the user's accounts are listed apart
   const leftover = useMemo(
-    () => (initialRows ?? []).filter((r) => !r.accountId),
+    () => (initialRows ?? []).filter((r) => !r.accountId).map(withEditFlags),
     // read once, at mount, like the rows seeded from it
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
@@ -84,7 +108,7 @@ export function AccountsStep({ existing, initialRows, initialIcons, initialExtra
   // the Cash row is only for a user with no accounts: accounts arriving after it was seeded (an
   // import landing late) withdraw it unless the user has made it their own
   const rows = allRows
-    .filter((r) => !(existing.length > 0 && r.labelKey === 'onboarding.accounts.default_cash' && r.balance.trim() === '' && !r.iconPicked))
+    .filter((r) => !(existing.length > 0 && r.labelKey === 'onboarding.accounts.default_cash' && r.balance.trim() === '' && !r.iconPicked && !hasEdit(r)))
     .map((r) => labelled(r, t))
   const [extraIds, setExtraIds] = useState<Id[]>(initialExtraCurrencyIds ?? [])
   const [mainOverride, setMainOverride] = useState<Id | null>(null)
@@ -112,6 +136,11 @@ export function AccountsStep({ existing, initialRows, initialIcons, initialExtra
     }
     return out
   })
+  // imported accounts already offered a row to take over, each once
+  const [considered, setConsidered] = useState<ReadonlySet<Id>>(new Set())
+  // the imported balance of an account that took over a row with another typed balance
+  const [notes, setNotes] = useState<Readonly<Record<Id, string>>>({})
+  const [conflicts, setConflicts] = useState<readonly MergeConflict[]>([])
   const [iconRowKey, setIconRowKey] = useState<string | null>(null)
   const [focusKey, setFocusKey] = useState<string | null>(null)
   // a name still being typed is short on its way to valid, so its error waits for blur
@@ -146,6 +175,20 @@ export function AccountsStep({ existing, initialRows, initialIcons, initialExtra
   const initialMain = existing.find((a) => !a.hidden)?.currencyId || existing[0]?.currencyId || leftover[0]?.currencyId || defaultId
   const mainId: Id | null = mainOverride || initialMain || null
   const update = (key: string, patch: Partial<AccountRow>) => setRows((prev) => prev.map((r) => (r.key === key ? { ...r, ...patch } : r)))
+  const markEdited = (key: string, field: keyof NonNullable<AccountRow['edited']>, patch: Partial<AccountRow>) =>
+    setRows((prev) => prev.map((r) => (r.key === key ? { ...r, ...patch, edited: { ...r.edited, [field]: true } } : r)))
+
+  // a field emptied again is no typed balance: a later import's balance stands
+  const typeBalance = (key: string, balance: string) => {
+    if (balance.trim() !== '') return markEdited(key, 'balance', { balance })
+    setRows((prev) =>
+      prev.map((r) => {
+        if (r.key !== key) return r
+        const { balance: _dropped, ...edited } = r.edited ?? {}
+        return { ...r, balance, edited }
+      }),
+    )
+  }
 
   const rename = (row: AccountRow, name: string) => {
     update(row.key, { name, labelKey: undefined })
@@ -170,9 +213,46 @@ export function AccountsStep({ existing, initialRows, initialIcons, initialExtra
   const extras = [...new Set([...extraIds, ...(mainId ? [mainId] : [])])].filter((id) => !usedIds.includes(id))
 
   const parse = (raw: string) => parseBalance(raw, i18n.language)
+
+  // Merged while rendering, so the duplicate row is never shown; an account is offered once, so a
+  // row typed later under its name stays a new account. A hidden one is not offered while hidden:
+  // its row would vanish with the edits on an account the form does not show.
+  const arrived = existing.filter((a) => importedIds.includes(a.id) && !considered.has(a.id) && !isArchived(a))
+  if (arrived.length > 0) {
+    setConsidered((prev) => new Set([...prev, ...arrived.map((a) => a.id)]))
+    const merge = mergeImportedAccounts(rows, arrived, parse)
+    if (merge.merged.length > 0) {
+      const kept = new Set(merge.rows.map((r) => r.key))
+      const gone = new Set(rows.filter((r) => !kept.has(r.key)).map((r) => r.key))
+      setRows((prev) => prev.filter((r) => !gone.has(r.key)))
+      // an edit made on the account's own row before the merge stands
+      setBalanceEdits((prev) => ({ ...merge.balanceEdits, ...prev }))
+      setIconEdits((prev) => ({ ...merge.iconEdits, ...prev }))
+      setNotes((prev) => ({ ...prev, ...merge.notes }))
+      setConflicts((prev) => [...prev, ...merge.conflicts])
+    }
+  }
+  const settle = (accountId: Id, field: MergeConflict['field']) =>
+    setConflicts((prev) => prev.filter((c) => !(c.accountId === accountId && c.field === field)))
+  const answer = (c: MergeConflict, value: string) => {
+    if (c.field === 'currency') {
+      setPicked(({ [c.accountId]: _dropped, ...rest }) => (value === c.imported ? rest : { ...rest, [c.accountId]: value }))
+    } else {
+      setBalanceEdits(({ [c.accountId]: _dropped, ...rest }) => (value === c.imported ? rest : { ...rest, [c.accountId]: decimalInput(value, i18n.language) }))
+    }
+    settle(c.accountId, c.field)
+  }
+  const openConflicts = conflicts.filter((c) => existing.some((a) => a.id === c.accountId && !isArchived(a)))
   const invalid = new Set(active.filter((r) => parse(r.balance) === null).map((r) => r.key))
   const balanceInput = (a: ExistingAccount) => {
     if (balanceEdits[a.id] !== undefined) return balanceEdits[a.id]
+    const digits = currencies?.find((c) => c.id === a.currencyId)?.fractionDigits ?? 2
+    return decimalInput(padFraction(a.balance, digits), i18n.language)
+  }
+  // what saving keeps: an emptied field keeps the stored (imported) balance
+  const keptAmount = (a: ExistingAccount) => {
+    const typed = balanceInput(a)
+    if (typed.trim() !== '') return typed
     const digits = currencies?.find((c) => c.id === a.currencyId)?.fractionDigits ?? 2
     return decimalInput(padFraction(a.balance, digits), i18n.language)
   }
@@ -187,7 +267,13 @@ export function AccountsStep({ existing, initialRows, initialIcons, initialExtra
   const invalidName = new Set(active.filter((r) => !nameLengthValid(r.name)).map((r) => r.key))
   const shownExisting = existing.filter((a) => !isArchived(a)).length
   const canContinue =
-    active.length + shownExisting > 0 && invalid.size === 0 && invalidExisting.size === 0 && invalidName.size === 0 && mainId !== null && !pending
+    active.length + shownExisting > 0 &&
+    invalid.size === 0 &&
+    invalidExisting.size === 0 &&
+    invalidName.size === 0 &&
+    openConflicts.length === 0 &&
+    mainId !== null &&
+    !pending
 
   const submit = () => {
     if (!canContinue || !mainId) return
@@ -201,7 +287,7 @@ export function AccountsStep({ existing, initialRows, initialIcons, initialExtra
           icon: iconOfExisting(a),
           accountId: a.id,
         })),
-        ...active.map((r) => ({ ...r, name: r.name.trim(), balance: parse(r.balance) ?? '0', currencyId: currencyOf(r) })),
+        ...active.map((r) => ({ ...r, name: r.name.trim(), balance: r.balance.trim() === '' ? '' : (parse(r.balance) ?? ''), currencyId: currencyOf(r) })),
       ],
       extras,
       mainId,
@@ -226,7 +312,8 @@ export function AccountsStep({ existing, initialRows, initialIcons, initialExtra
   const editingIcon = rows.find((r) => r.key === iconRowKey)
   const editingAccountIcon = existing.find((a) => a.id === iconAccount && !isArchived(a))
   const codeOf = (id: Id) => currencies?.find((c) => c.id === id)?.code ?? ''
-  const chip = 'w-14 shrink-0 rounded-md border px-1.5 py-0.5 text-center text-xs text-muted-foreground'
+  // wide enough for a two-line "Choose currency", so the column never moves when a question opens or closes
+  const chip = 'w-16 shrink-0 rounded-md border px-1.5 py-0.5 text-center text-xs text-muted-foreground'
   // balance, currency and action cells keep one width on every row, so the columns line up
   const balanceCell =
     'w-24 shrink-0 rounded-lg border bg-transparent px-2 py-1.5 text-right text-sm tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring/50 aria-invalid:border-destructive sm:w-28'
@@ -235,13 +322,22 @@ export function AccountsStep({ existing, initialRows, initialIcons, initialExtra
 
   return (
     <section className="flex flex-col gap-2">
-      <h2 className="text-2xl font-normal">{t('onboarding.accounts.heading')}</h2>
+      <div className="flex items-start justify-between gap-4">
+        <h2 className="text-2xl font-normal">{t('onboarding.accounts.heading')}</h2>
+        {isCompact ? null : importLink}
+      </div>
       <p className="text-sm text-muted-foreground">{t('onboarding.accounts.subtext')}</p>
+      {isCompact ? importLink : null}
+      {importLink ? <ImportSetupStatus className="mt-1" /> : null}
 
       <ul className="mt-4 divide-y divide-border/60 overflow-hidden rounded-xl border bg-card">
         {existing.map((a) => {
           const cur = currencies?.find((c) => c.id === currencyOfExisting(a))
+          const importedCurrency = currencies?.find((c) => c.id === a.currencyId)
           const off = isArchived(a)
+          const typedBalance = balanceOf(a)
+          // an open currency question shows no code on the row, so neither side looks chosen
+          const currencyOpen = !off && openConflicts.some((c) => c.accountId === a.id && c.field === 'currency')
           return (
             <li key={a.id} className="px-3 py-2" data-testid="account-row" data-hidden={off || undefined}>
               <div className="flex items-center gap-2 sm:gap-3">
@@ -261,7 +357,7 @@ export function AccountsStep({ existing, initialRows, initialIcons, initialExtra
                 )}
                 <div className={cn('min-w-0 flex-1 truncate px-1', off && 'text-muted-foreground')}>{a.name}</div>
                 {off ? (
-                  <span className="w-40 shrink-0 text-right text-xs text-muted-foreground sm:w-[10.25rem]">
+                  <span className="w-[10.5rem] shrink-0 text-right text-xs text-muted-foreground sm:w-[10.75rem]">
                     {t('onboarding.archived')}
                   </span>
                 ) : (
@@ -273,15 +369,23 @@ export function AccountsStep({ existing, initialRows, initialIcons, initialExtra
                       placeholder="0"
                       value={balanceInput(a)}
                       aria-invalid={invalidExisting.has(a.id)}
-                      onChange={(e) => setBalanceEdits((prev) => ({ ...prev, [a.id]: e.target.value }))}
+                      onChange={(e) => {
+                        const value = e.target.value
+                        setBalanceEdits((prev) => ({ ...prev, [a.id]: value }))
+                        settle(a.id, 'balance')
+                      }}
                     />
                     <button
                       type="button"
-                      className={cn(chip, 'hover:bg-accent')}
-                      aria-label={t('onboarding.accounts.currency_title')}
+                      className={cn(chip, 'hover:bg-accent', currencyOpen && 'border-dashed px-0.5 leading-tight break-words')}
+                      aria-label={
+                        currencyOpen
+                          ? t('onboarding.accounts.choose_currency_for', { name: a.name })
+                          : t('onboarding.accounts.currency_for', { code: cur?.code ?? '', name: a.name })
+                      }
                       onClick={() => setPickingAccount(a.id)}
                     >
-                      {cur?.code ?? ''}
+                      {currencyOpen ? t('onboarding.accounts.choose_currency') : (cur?.code ?? '')}
                     </button>
                   </>
                 )}
@@ -300,6 +404,42 @@ export function AccountsStep({ existing, initialRows, initialIcons, initialExtra
                 </span>
               </div>
               {invalidExisting.has(a.id) && <p className="mt-1 pl-11 text-sm text-destructive">{t('onboarding.accounts.balance_invalid')}</p>}
+              {!off && notes[a.id] !== undefined && typedBalance && (
+                <p className="mt-1 pl-11 text-sm text-muted-foreground">
+                  {t('onboarding.accounts.imported_balance', { amount: money.exact(notes[a.id], importedCurrency) })}
+                </p>
+              )}
+              {!off &&
+                openConflicts
+                  .filter((c) => c.accountId === a.id)
+                  .map((c) => {
+                    const prompt = t(c.field === 'currency' ? 'onboarding.accounts.which_currency' : 'onboarding.accounts.which_balance')
+                    return (
+                      <div key={c.field} role="group" aria-label={prompt} className="mt-2 flex flex-col gap-1 pl-11">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm">{prompt}</span>
+                          {[c.typed, c.imported].map((value) => (
+                            <Button
+                              key={value}
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="max-sm:h-11"
+                              onClick={() => answer(c, value)}
+                            >
+                              {c.field === 'balance'
+                                ? money.exact(value, importedCurrency)
+                                : t(value === c.typed ? 'onboarding.accounts.currency_typed' : 'onboarding.accounts.currency_imported', { code: codeOf(value) })}
+                            </Button>
+                          ))}
+                        </div>
+                        {/* picking a currency converts nothing */}
+                        {c.field === 'currency' && !invalidExisting.has(a.id) ? (
+                          <p className="text-sm text-muted-foreground">{t('onboarding.accounts.amount_stays', { amount: keptAmount(a) })}</p>
+                        ) : null}
+                      </div>
+                    )
+                  })}
             </li>
           )
         })}
@@ -342,7 +482,7 @@ export function AccountsStep({ existing, initialRows, initialIcons, initialExtra
                   placeholder="0"
                   value={row.balance}
                   aria-invalid={invalid.has(row.key)}
-                  onChange={(e) => update(row.key, { balance: e.target.value })}
+                  onChange={(e) => typeBalance(row.key, e.target.value)}
                 />
                 <button
                   type="button"
@@ -413,7 +553,7 @@ export function AccountsStep({ existing, initialRows, initialIcons, initialExtra
           <IconPicker
             value={editingIcon.icon}
             onChange={(icon) => {
-              update(editingIcon.key, { icon, iconPicked: true })
+              markEdited(editingIcon.key, 'icon', { icon, iconPicked: true })
               setIconRowKey(null)
             }}
             aria-label={t('onboarding.categories_step.icon_label')}
@@ -435,26 +575,34 @@ export function AccountsStep({ existing, initialRows, initialIcons, initialExtra
         open={editing !== undefined || editingAccount !== undefined}
         title={t('onboarding.accounts.currency_title')}
         options={usableCurrencies(currencies, editingCurrency)}
-        value={editingCurrency ?? null}
+        value={editingAccount && openConflicts.some((c) => c.accountId === editingAccount.id && c.field === 'currency') ? null : (editingCurrency ?? null)}
         onClose={() => {
           setPickingRow(null)
           setPickingAccount(null)
         }}
         onPick={(id) => {
-          if (editingAccount) setPicked((prev) => ({ ...prev, [editingAccount.id]: id }))
-          else if (pickingRow) update(pickingRow, { currencyId: id })
+          if (editingAccount) {
+            setPicked((prev) => ({ ...prev, [editingAccount.id]: id }))
+            settle(editingAccount.id, 'currency')
+          } else if (pickingRow) markEdited(pickingRow, 'currency', { currencyId: id })
         }}
       />
     </section>
   )
 }
 
-export function AccountsStepBody({ onDone, onSkip }: StepBodyProps) {
+export function AccountsStepBody({ onDone, onSkip, onImportResult }: StepBodyProps) {
   const { data: user } = useUserData()
   const accounts = useAccounts()
   const folders = useFolders()
   const day0 = useDay0()
   const [skipping, setSkipping] = useState(false)
+  const entries = useImportFinalizeStore((s) => s.entries)
+  const userId = user?.id
+  const importedIds = useMemo(
+    () => (userId ? Object.entries(entries).flatMap(([k, e]) => (k.startsWith(`${userId}:`) ? e.ids : [])) : NO_IDS),
+    [entries, userId],
+  )
   // the lists cached before an import are stale: wait for their refetch before seeding the form
   const settled = useSettled(day0.ready && !folders.isPending && !accounts.isFetching && !folders.isFetching)
   if (accounts.isError) return <StepLoadError error={accounts.error} onRetry={() => void accounts.refetch()} />
@@ -477,6 +625,8 @@ export function AccountsStepBody({ onDone, onSkip }: StepBodyProps) {
       initialRows={day0.draft?.rows}
       initialIcons={day0.draft?.accountIcons}
       initialExtraCurrencyIds={day0.draft?.extraCurrencyIds}
+      importLink={<ImportFileLink step="accounts" onImportResult={onImportResult} />}
+      importedIds={importedIds}
       pending={day0.pending || skipping}
       error={
         day0.error != null ? (

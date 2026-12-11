@@ -1,8 +1,11 @@
 import { useInstallStepsContent } from './useInstallStepsContent'
 import type { InstructionMode } from './installPrompt'
 
-export function InstallSteps({ mode }: { mode: InstructionMode }) {
-  const { steps, hint } = useInstallStepsContent(mode)
+// hint: replaces the mode's closing line; null leaves it out
+export function InstallSteps({ mode, hint: hintOverride }: { mode: InstructionMode; hint?: string | null }) {
+  const content = useInstallStepsContent(mode)
+  const { steps } = content
+  const hint = hintOverride === undefined ? content.hint : hintOverride
   return (
     <>
       <ol className="flex flex-col gap-3">
@@ -15,7 +18,7 @@ export function InstallSteps({ mode }: { mode: InstructionMode }) {
           </li>
         ))}
       </ol>
-      <p className="mt-4 text-sm text-muted-foreground">{hint}</p>
+      {hint ? <p className="mt-4 text-sm text-muted-foreground">{hint}</p> : null}
     </>
   )
 }
