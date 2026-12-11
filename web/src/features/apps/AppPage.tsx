@@ -49,7 +49,7 @@ function AppPageView({ appId }: { appId: string }): JSX.Element {
   }, { replace: true }))
 
   // Routes the app reports under the open popup stay out of the address until
-  // the popup is gone, however it closed (X, Escape, Open, Back): written into
+  // the popup is gone, however it closed (X, Escape, Cancel, Save, Back): written into
   // the popup's entry, a Back would land on the stale `p` and send it to the
   // frame. The frame host knows these paths as the app's own, so applying one
   // sends nothing back. Leaving the page drops it with the component.
@@ -72,14 +72,6 @@ function AppPageView({ appId }: { appId: string }): JSX.Element {
     }
     setSearchParams((prev) => withSettings(appSearchParams(path), prev), { replace })
   }
-
-  const pageMounted = useRef(true)
-  useEffect(() => {
-    pageMounted.current = true
-    return () => {
-      pageMounted.current = false
-    }
-  }, [])
 
   // Not navigate(-1): the app's own route reports push entries for this page.
   const onNotNow = () => {
@@ -104,14 +96,8 @@ function AppPageView({ appId }: { appId: string }): JSX.Element {
         <AppSettingsDialog
           appId={appId}
           onClose={closeSettings}
-          onOpen={closeSettings}
+          inApp
           onApproved={view.clearRefusals}
-          onUninstalledAway={() => {
-            if (pageMounted.current) {
-              void navigate(launcherList, { replace: true })
-            }
-          }}
-          onUninstalled={() => void navigate(launcherList, { replace: true })}
         />
       )}
     </div>

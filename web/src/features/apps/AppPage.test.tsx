@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { hydrate, IsRestoringProvider, onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios'
-import { approveApp, getAppList, installApp, issueAppCode, uninstallApp } from '@/api/apps'
+import { approveApp, getAppList, installApp, issueAppCode, setAppNotifications } from '@/api/apps'
 import type { AppDto, IssueAppCodeResultDto } from '@/api/dto/apps'
 import { queryKeys, TEN_MINUTES } from '@/app/queryKeys'
 import { writeConfig } from '@/features/appLock/config'
@@ -664,7 +664,9 @@ describe('the settings popup inside the app', () => {
     expect(new URLSearchParams(router.state.location.search).get('p')).toBe('/a')
     expect(new URLSearchParams(router.state.location.search).get('settings')).toBe('1')
     const dialog = await screen.findByRole('dialog')
-    expect(await within(dialog).findByRole('button', { name: 'Uninstall' })).toBeInTheDocument()
+    expect(await within(dialog).findByText('Read your data')).toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: 'Uninstall' })).toBeNull()
+    expect(within(dialog).queryByRole('button', { name: 'Open' })).toBeNull()
     expect(document.querySelectorAll('iframe')).toHaveLength(1)
     await act(() => router.navigate(-1))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
@@ -673,7 +675,7 @@ describe('the settings popup inside the app', () => {
     expect(post.mock.calls.some((c) => (c[0] as { type: string }).type === 'route')).toBe(false)
   })
 
-  test('Escape and Open close the popup with a step back, leaving the app where it was', async () => {
+  test('Escape and the footer Close close the popup with a step back, leaving the app where it was', async () => {
     const { router } = renderPage()
     const { iframe } = await readyFrame()
     await userEvent.click(screen.getByRole('button', { name: 'App settings' }))
@@ -683,8 +685,27 @@ describe('the settings popup inside the app', () => {
     expect(frameEl()).toBe(iframe)
     await userEvent.click(screen.getByRole('button', { name: 'App settings' }))
     const dialog = await screen.findByRole('dialog')
-    await userEvent.click(await within(dialog).findByRole('button', { name: 'Open' }))
+    await within(dialog).findByText('Read your data')
+    await userEvent.click(within(dialog).getAllByRole('button', { name: 'Close' }).at(-1)!)
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(router.state.location.search).toBe('')
+    expect(frameEl()).toBe(iframe)
+  })
+
+  test('Save in the popup posts the changed switch and steps back, leaving the app where it was', async () => {
+    const notifier = { ...app, notifications: true }
+    vi.mocked(getAppList).mockResolvedValue([notifier])
+    vi.mocked(setAppNotifications).mockReset().mockImplementation(async ({ send, dot }) => ({ ...notifier, notificationSettings: { send, dot } }))
+    const { router } = renderPage()
+    const { iframe } = await readyFrame()
+    await userEvent.click(screen.getByRole('button', { name: 'App settings' }))
+    const dialog = await screen.findByRole('dialog')
+    const send = await within(dialog).findByRole('switch', { name: 'Send notifications' })
+    await waitFor(() => expect(send).toBeEnabled())
+    await userEvent.click(send)
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(setAppNotifications).toHaveBeenCalledWith({ id: ID, send: false, dot: true })
     expect(router.state.location.search).toBe('')
     expect(frameEl()).toBe(iframe)
   })
@@ -710,7 +731,7 @@ describe('the settings popup inside the app', () => {
   // Reloading while the popup is open keeps the page it was opened on: the
   // app's routes under the popup reach the address only once it is gone.
   describe.each([
-    ['the X', async () => userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }))],
+    ['the X', async () => userEvent.click(within(screen.getByRole('dialog')).getAllByRole('button', { name: 'Close' })[0])],
     ['Back', async (router: ReturnType<typeof renderPage>['router']) => act(() => router.navigate(-1))],
   ])('app routes under the popup, closed with %s', (_how, closePopup) => {
     const routedPosts = (post: ReturnType<typeof vi.fn>) => post.mock.calls.filter((c) => (c[0] as { type: string }).type === 'route').map((c) => (c[0] as { path: string }).path)
@@ -770,42 +791,6 @@ describe('the settings popup inside the app', () => {
     expect(router.state.location.pathname).toBe('/budget')
   })
 
-  describe('Back while an uninstall is in flight', () => {
-    async function pendingUninstall() {
-      let finish: () => void = () => {}
-      vi.mocked(uninstallApp).mockImplementation(() => new Promise<void>((resolve) => { finish = resolve }))
-      const rendered = renderPage(['/budget', `/apps/${ID}`])
-      await readyFrame()
-      await userEvent.click(screen.getByRole('button', { name: 'App settings' }))
-      const dialog = await screen.findByRole('dialog')
-      await userEvent.click(await within(dialog).findByRole('button', { name: 'Uninstall' }))
-      const confirm = screen.getAllByRole('dialog').at(-1)!
-      await userEvent.click(within(confirm).getByRole('button', { name: 'Uninstall' }))
-      await waitFor(() => expect(uninstallApp).toHaveBeenCalledTimes(1))
-      await act(() => rendered.router.navigate(-1))
-      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-      vi.mocked(getAppList).mockResolvedValue([])
-      return { ...rendered, finish: () => act(async () => finish()) }
-    }
-
-    test('still on the app page, success leaves for the launcher list', async () => {
-      const { router, finish } = await pendingUninstall()
-      expect(router.state.location.pathname).toBe(`/apps/${ID}`)
-      await finish()
-      expect(await screen.findByText('HOME')).toBeInTheDocument()
-      expect(router.state.location.pathname).toBe('/')
-    })
-
-    test('after leaving the app page, success navigates nowhere', async () => {
-      const { router, finish } = await pendingUninstall()
-      await act(() => router.navigate(-1))
-      expect(await screen.findByText('BUDGET')).toBeInTheDocument()
-      await finish()
-      await act(async () => {})
-      expect(router.state.location.pathname).toBe('/budget')
-    })
-  })
-
   test('one Allow in the popup clears the page refusal as well', async () => {
     vi.spyOn(document, 'hasFocus').mockReturnValue(true)
     vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
@@ -824,25 +809,12 @@ describe('the settings popup inside the app', () => {
     pointerMove(4)
     await waitFor(() => expect(allow).toBeEnabled())
     await userEvent.click(allow)
-    expect(await within(dialog).findByRole('button', { name: 'Open' })).toBeInTheDocument()
+    expect(await within(dialog).findByText('Read your data')).toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: 'Allow' })).toBeNull()
     await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(await findFrame()).not.toBe(iframe)
     expect(screen.queryByText('Open an app in Econumo')).not.toBeInTheDocument()
     expect(approveApp).toHaveBeenCalledTimes(1)
-  })
-
-  test('Uninstall from the popup leaves the app for the launcher list', async () => {
-    vi.mocked(uninstallApp).mockResolvedValue(undefined)
-    const { router } = renderPage()
-    await readyFrame()
-    await userEvent.click(screen.getByRole('button', { name: 'App settings' }))
-    const dialog = await screen.findByRole('dialog')
-    await userEvent.click(await within(dialog).findByRole('button', { name: 'Uninstall' }))
-    const confirm = screen.getAllByRole('dialog').at(-1)!
-    vi.mocked(getAppList).mockResolvedValue([])
-    await userEvent.click(within(confirm).getByRole('button', { name: 'Uninstall' }))
-    expect(await screen.findByText('HOME')).toBeInTheDocument()
-    expect(router.state.location.pathname).toBe('/')
   })
 })

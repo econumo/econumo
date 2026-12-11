@@ -12,7 +12,16 @@ Status: design, awaiting approval. Econumo side only.
 > no Activity section. Sections below that describe a settings surface or
 > `/settings/apps/<id>` as a page are superseded.
 
-> **2026-12-10: one Activity entry.** The Activity page is reached only from Profile >
+> **2026-12-10: list actions, popup footer, one Activity entry.** Each row of Settings >
+> Apps has the categories' row menu (3 dots on desktop, a tap-on-row sheet on a phone):
+> Open (an allowed app), Allow (not allowed yet or changed: opens the popup's consent,
+> never approves by itself) or App settings, Check for updates (an app installed by
+> address), and Uninstall last (confirmation, then the row goes; the list stays). Uninstall
+> and Check for updates live only there: the popup has no Open, Uninstall or Check for
+> updates in any state. The popup's footer is Not now / Allow for the consent, Cancel / Save
+> for an allowed app with notifications (the two switches are a draft; Save posts one
+> `set-app-notifications` only when something changed, then closes; Cancel, X, Escape and
+> Back discard it), and a single Close otherwise. The Activity page is reached only from Profile >
 > Security: no Apps toolbar button, no Connected apps links; its crumbs are always Settings
 > > Profile. This supersedes the Activity entry points described below.
 

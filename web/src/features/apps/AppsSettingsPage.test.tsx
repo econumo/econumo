@@ -4,11 +4,12 @@ import userEvent from '@testing-library/user-event'
 import { IsRestoringProvider, onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios'
-import { getAppList, installApp, setAppOrder, uninstallApp } from '@/api/apps'
+import { approveApp, getAppList, installApp, setAppOrder, uninstallApp, updateApp } from '@/api/apps'
 import type { AppDto } from '@/api/dto/apps'
 import { queryKeys } from '@/app/queryKeys'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { removeToken, setToken } from '@/lib/storage'
+import { Toaster } from '@/components/ui/sonner'
 import { AppsSettingsPage } from './AppsSettingsPage'
 
 vi.mock('@/api/apps')
@@ -67,6 +68,7 @@ function renderPage(opts: { cached?: AppDto[]; restoring?: boolean; at?: string[
       { path: '/settings/apps', element: <AppsSettingsPage /> },
       { path: '/settings/apps/:appId', element: <AppsSettingsPage /> },
       { path: '/settings', element: <div>SETTINGS</div> },
+      { path: '/apps/:appId', element: <div>APP PAGE</div> },
     ],
     { initialEntries: opts.at ?? ['/settings/apps'] },
   )
@@ -74,6 +76,7 @@ function renderPage(opts: { cached?: AppDto[]; restoring?: boolean; at?: string[
     <QueryClientProvider client={client}>
       <IsRestoringProvider value={opts.restoring ?? false}>
         <RouterProvider router={router} />
+        <Toaster />
       </IsRestoringProvider>
     </QueryClientProvider>,
   )
@@ -89,9 +92,7 @@ function rowNames(): string[] {
 
 beforeEach(() => {
   localStorage.clear()
-  window.matchMedia = vi.fn().mockImplementation((q: string) => ({
-    matches: false, media: q, addEventListener: vi.fn(), removeEventListener: vi.fn(),
-  }))
+  setCompact(false)
   window.econumoConfig = { APPS: true, APPS_USER_INSTALL: true, MCP_URL: window.location.origin + '/mcp' }
   setToken('t1', 'u1')
   onlineManager.setOnline(true)
@@ -114,7 +115,7 @@ test('lists installed apps in server order with Official and Not allowed yet mar
   expect(rows[0]).toHaveTextContent('Official')
   expect(rows[1]).toHaveTextContent('Not allowed yet')
   expect(rows[2]).not.toHaveTextContent('Not allowed yet')
-  expect(rows[0].querySelector('a')).toHaveAttribute('href', '/settings/apps/a')
+  expect(rows[0].querySelector('a')).toBeNull()
 })
 
 test('list rows show the app description', async () => {
@@ -232,6 +233,21 @@ test('the install-by-address section shows when the server allows it', async () 
   expect(screen.getByText('Install by address')).toBeInTheDocument()
 })
 
+function setCompact(compact: boolean) {
+  window.matchMedia = vi.fn().mockImplementation((q: string) => ({
+    matches: q.includes('1023') ? compact : false, media: q, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+  }))
+}
+
+function menuItems(): string[] {
+  return screen.getAllByRole('menuitem').map((item) => item.textContent ?? '')
+}
+
+async function openMenu(name: string) {
+  await userEvent.click(await screen.findByRole('button', { name: 'actions ' + name }))
+  return screen.findByRole('menu')
+}
+
 test('the toolbar has no Activity link: Activity lives under Profile', async () => {
   renderPage()
   await screen.findByText('App a')
@@ -239,17 +255,51 @@ test('the toolbar has no Activity link: Activity lives under Profile', async () 
   expect(screen.queryByText('Activity')).toBeNull()
 })
 
-describe('the settings popup', () => {
-  it('the grip is the first thing in a row, before the logo and the name', async () => {
-    renderPage()
-    await screen.findByText('App a')
-    const row = screen.getAllByTestId('installed-row')[0].firstElementChild as HTMLElement
-    expect(row.firstElementChild).toHaveAccessibleName('Drag to reorder')
+describe('the row menu', () => {
+  beforeEach(() => {
+    vi.mocked(uninstallApp).mockReset()
+    vi.mocked(updateApp).mockReset()
   })
 
-  it('tapping a row opens the popup over the list; Back closes it', async () => {
+  it.each([
+    ['an allowed official app', 'App a', ['Open', 'App settings', 'Uninstall']],
+    ['an app not allowed yet, installed by address', 'App b', ['Allow', 'Check for updates', 'Uninstall']],
+    ['an allowed app installed by address', 'App c', ['Open', 'App settings', 'Check for updates', 'Uninstall']],
+  ])('%s offers its actions in order', async (_name, app, items) => {
+    renderPage()
+    await openMenu(app)
+    expect(menuItems()).toEqual(items)
+    expect(screen.getByRole('menuitem', { name: 'Uninstall' })).toHaveAttribute('data-variant', 'destructive')
+  })
+
+  it.each([
+    ['not allowed yet', { isApproved: false }],
+    ['allowed', { isApproved: true }],
+  ])('an app on the shell origin, %s, offers only its settings and Uninstall', async (_name, over) => {
+    vi.mocked(getAppList).mockResolvedValue([makeApp('s', { ...over, isGlobal: true, origin: window.location.origin })])
+    renderPage()
+    await openMenu('App s')
+    expect(menuItems()).toEqual(['App settings', 'Uninstall'])
+  })
+
+  it('a desktop row click opens the menu, not the popup', async () => {
     renderPage()
     await userEvent.click(await screen.findByText('About a'))
+    expect(await screen.findByRole('menu')).toBeInTheDocument()
+    expect(lastRouter.state.location.pathname).toBe('/settings/apps')
+  })
+
+  it('Open goes to the app', async () => {
+    renderPage()
+    await openMenu('App a')
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Open' }))
+    expect(lastRouter.state.location.pathname).toBe('/apps/a')
+  })
+
+  it('App settings opens the popup over the list; Back closes it', async () => {
+    renderPage()
+    await openMenu('App a')
+    await userEvent.click(screen.getByRole('menuitem', { name: 'App settings' }))
     expect(lastRouter.state.location.pathname).toBe('/settings/apps/a')
     expect(await screen.findByRole('dialog')).toBeInTheDocument()
     expect(screen.getByText('About b')).toBeInTheDocument()
@@ -258,9 +308,21 @@ describe('the settings popup', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
-  it('closing a popup opened from the list steps back over its entry', async () => {
+  it('Allow opens the popup in its consent state and approves nothing by itself', async () => {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+    renderPage()
+    await openMenu('App b')
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Allow' }))
+    expect(lastRouter.state.location.pathname).toBe('/settings/apps/b')
+    const dialog = await screen.findByRole('dialog')
+    expect(await within(dialog).findByRole('button', { name: 'Allow' })).toBeInTheDocument()
+    expect(approveApp).not.toHaveBeenCalled()
+  })
+
+  it('closing a popup opened from the menu steps back over its entry', async () => {
     renderPage({ at: ['/settings', '/settings/apps'] })
-    await userEvent.click(await screen.findByText('About a'))
+    await openMenu('App a')
+    await userEvent.click(screen.getByRole('menuitem', { name: 'App settings' }))
     await screen.findByRole('dialog')
     await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(lastRouter.state.location.pathname).toBe('/settings/apps'))
@@ -268,31 +330,121 @@ describe('the settings popup', () => {
     expect(lastRouter.state.location.pathname).toBe('/settings')
   })
 
-  it('Back while an uninstall is in flight leaves the list where it is when the uninstall succeeds', async () => {
-    let finish: () => void = () => {}
-    vi.mocked(uninstallApp).mockReset().mockImplementation(() => new Promise<void>((resolve) => { finish = resolve }))
-    renderPage({ at: ['/settings', '/settings/apps'] })
-    await userEvent.click(await screen.findByText('About a'))
-    const dialog = await screen.findByRole('dialog')
-    await userEvent.click(await within(dialog).findByRole('button', { name: 'Uninstall' }))
-    await userEvent.click(within(screen.getAllByRole('dialog').at(-1)!).getByRole('button', { name: 'Uninstall' }))
-    await waitFor(() => expect(uninstallApp).toHaveBeenCalledTimes(1))
-    await act(() => lastRouter.navigate(-1))
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-    expect(lastRouter.state.location.pathname).toBe('/settings/apps')
-    vi.mocked(getAppList).mockResolvedValue([b, c, offer])
-    await act(async () => finish())
-    await waitFor(() => expect(screen.queryByText('About a')).toBeNull())
-    expect(lastRouter.state.location.pathname).toBe('/settings/apps')
+  it('Check for updates sends update-app and confirms', async () => {
+    vi.mocked(updateApp).mockResolvedValue(c)
+    renderPage()
+    await openMenu('App c')
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Check for updates' }))
+    expect(updateApp).toHaveBeenCalledWith('c')
+    expect(await screen.findByText('Checked for updates.')).toBeInTheDocument()
   })
 
-  it('a click on the grip does not open the popup', async () => {
+  it.each([
+    ['an app installed by address', 'c', { global: false, access: 'read' }],
+    ['an official app', 'a', { global: true, access: 'read' }],
+  ])('Uninstall confirms, sends uninstall-app once, drops the row, stays on the list and fires appAppUninstall: %s', async (_name, id, props) => {
+    let finish: () => void = () => {}
+    vi.mocked(uninstallApp).mockImplementation(() => new Promise<void>((resolve) => { finish = resolve }))
+    renderPage({ at: ['/settings', '/settings/apps'] })
+    await openMenu('App ' + id)
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Uninstall' }))
+    const confirm = await screen.findByRole('dialog')
+    expect(within(confirm).getByText('App ' + id + ' will lose access to your Econumo data and leave the menu.')).toBeInTheDocument()
+    vi.mocked(getAppList).mockResolvedValue([a, b, c, offer].filter((app) => app.id !== id))
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Uninstall' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await openMenu('App ' + id)
+    expect(screen.getByRole('menuitem', { name: 'Uninstall' })).toHaveAttribute('data-disabled')
+    await userEvent.keyboard('{Escape}')
+    await act(async () => finish())
+    await waitFor(() => expect(screen.queryByText('App ' + id)).toBeNull())
+    expect(uninstallApp).toHaveBeenCalledTimes(1)
+    expect(uninstallApp).toHaveBeenCalledWith(id)
+    expect(lastRouter.state.location.pathname).toBe('/settings/apps')
+    expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_UNINSTALL, props)
+  })
+
+  it('Cancel in the confirmation uninstalls nothing', async () => {
+    renderPage()
+    await openMenu('App c')
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Uninstall' }))
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }))
+    expect(uninstallApp).not.toHaveBeenCalled()
+    expect(screen.getByText('App c')).toBeInTheDocument()
+  })
+
+  it('an app on the shell origin can be uninstalled from the menu', async () => {
+    const shell = makeApp('s', { isApproved: false, origin: window.location.origin })
+    vi.mocked(getAppList).mockResolvedValue([shell])
+    vi.mocked(uninstallApp).mockResolvedValue(undefined)
+    renderPage()
+    await openMenu('App s')
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Uninstall' }))
+    vi.mocked(getAppList).mockResolvedValue([])
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Uninstall' }))
+    expect(uninstallApp).toHaveBeenCalledWith('s')
+    expect(await screen.findByText('No apps are installed.')).toBeInTheDocument()
+  })
+
+  it('offline the writes are disabled; Open and the settings are not', async () => {
+    renderPage()
+    await screen.findByText('App c')
+    act(() => onlineManager.setOnline(false))
+    await openMenu('App c')
+    expect(screen.getByRole('menuitem', { name: 'Uninstall' })).toHaveAttribute('data-disabled')
+    expect(screen.getByRole('menuitem', { name: 'Check for updates' })).toHaveAttribute('data-disabled')
+    expect(screen.getByRole('menuitem', { name: 'Open' })).not.toHaveAttribute('data-disabled')
+    expect(screen.getByRole('menuitem', { name: 'App settings' })).not.toHaveAttribute('data-disabled')
+  })
+
+  it('a click on the grip opens nothing', async () => {
     renderPage()
     await screen.findByText('App a')
     await userEvent.click(screen.getAllByRole('button', { name: 'Drag to reorder' })[0])
+    expect(screen.queryByRole('menu')).toBeNull()
     expect(lastRouter.state.location.pathname).toBe('/settings/apps')
   })
 
+  it('the grip is the first thing in a row, before the logo and the name', async () => {
+    renderPage()
+    await screen.findByText('App a')
+    const row = screen.getAllByTestId('installed-row')[0].firstElementChild as HTMLElement
+    expect(row.firstElementChild).toHaveAccessibleName('Drag to reorder')
+  })
+})
+
+describe('on a phone', () => {
+  beforeEach(() => {
+    setCompact(true)
+    vi.mocked(uninstallApp).mockReset()
+  })
+
+  it('a row has no 3-dots button; tapping it opens the action sheet titled with the app', async () => {
+    renderPage()
+    await screen.findByText('About c')
+    expect(screen.queryByRole('button', { name: 'actions App c' })).toBeNull()
+    await userEvent.click(screen.getByText('About c'))
+    const sheet = await screen.findByRole('dialog', { name: 'App c' })
+    expect(within(sheet).getAllByRole('button').map((button) => button.textContent).filter((text) => text !== '' && text !== 'Close')).toEqual(
+      ['Open', 'App settings', 'Check for updates', 'Uninstall'],
+    )
+    expect(lastRouter.state.location.pathname).toBe('/settings/apps')
+  })
+
+  it('Uninstall in the sheet runs the same confirmation', async () => {
+    vi.mocked(uninstallApp).mockResolvedValue(undefined)
+    renderPage()
+    await userEvent.click(await screen.findByText('About c'))
+    await userEvent.click(within(await screen.findByRole('dialog', { name: 'App c' })).getByRole('button', { name: 'Uninstall' }))
+    const confirm = await screen.findByRole('dialog', { name: 'Uninstall' })
+    vi.mocked(getAppList).mockResolvedValue([a, b, offer])
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Uninstall' }))
+    expect(uninstallApp).toHaveBeenCalledWith('c')
+    await waitFor(() => expect(screen.queryByText('About c')).toBeNull())
+  })
+})
+
+describe('the settings popup', () => {
   it('a deep link shows the list with the popup open; closing replaces it with the list', async () => {
     renderPage({ at: ['/settings', '/settings/apps/c'] })
     const dialog = await screen.findByRole('dialog')

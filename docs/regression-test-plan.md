@@ -5716,14 +5716,10 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       inner page, the app is not reloaded (no loader, what you typed in it is
       still there), and Back after closing never reopens the popup. When the
       app changed its own page while the popup was open, the address keeps the
-      old `?p=` until the popup is gone; closing it any way (X, Escape, Open,
-      Back) keeps the app on its new page without reloading or moving it, and
-      the next Back steps through the app's pages as if the popup had never
-      been there. Open in the popup only
-      closes it. Uninstall there (confirmed) leaves the app for the home list
-      (the menu while Getting started is not finished), also when you pressed
-      Back while it ran and are still on the app page; when Back took you
-      somewhere else, you stay there. When the app shows its
+      old `?p=` until the popup is gone; closing it any way (X, Escape, Close,
+      Cancel, Save, Back) keeps the app on its new page without reloading or
+      moving it, and the next Back steps through the app's pages as if the popup
+      had never been there. The popup has no Open and no Uninstall. When the app shows its
       approval screen because its approval was lost, one Allow in the popup is
       enough: closing it shows the app again, not a second approval screen.
 - [ ] 📱 The app's own navigation updates `?p=` in the address bar without
@@ -5737,12 +5733,27 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       Activity), the info card, then plain rows with
       the drag grip on the left, the logo, the name with "Official" in small grey
       text (not bold) on official apps, the description below it, "Not allowed
-      yet" on apps not approved, and a chevron on the right. The installed apps
+      yet" on apps not approved, and on a desktop the same 3-dots button on the
+      right as a category row (no chevron). The installed apps
       are in the sidebar's order; dragging a row by its grip reorders the
       sidebar too and opens nothing. The grips are greyed out offline and while
       the page is still loading its own list.
-- [ ] 📱 Tapping a row opens that app's settings popup over the list (a bottom
-      sheet on a phone, a dialog on a desktop); the address becomes
+- [ ] 📱 The row menu works like a category's: on a desktop a click on the row or
+      its 3 dots opens the menu; on a phone there is no 3-dots button and a tap on
+      the row opens a sheet titled with the app's name. Its items, in this order and
+      only where they apply: Open (an allowed app: goes to the app), Allow (not
+      allowed yet or changed: opens the popup's consent, approves nothing by itself)
+      or App settings (otherwise, including an app on Econumo's own address, which
+      gets no Open and no Allow), Check for updates (apps installed by address; it
+      reports "Checked for updates."), and Uninstall in red, last. Offline, Check for
+      updates and Uninstall are greyed out; Open and App settings still work.
+- [ ] 📱 Uninstall from the row menu asks first ("<name> will lose access to your
+      Econumo data and leave the menu.", Cancel / Uninstall), then the row
+      disappears and you stay on Settings > Apps; while it runs the item is greyed
+      out, so it cannot be sent twice. It works in every state: allowed, not allowed
+      yet, changed, and an app on Econumo's own address.
+- [ ] 📱 App settings (or Allow) opens that app's settings popup over the list (a
+      bottom sheet on a phone, a dialog on a desktop); the address becomes
       `/settings/apps/<id>`. The X, Escape, a tap outside and Back close it and
       the address returns to `/settings/apps`; Back once more leaves Settings >
       Apps (it does not reopen the popup). Opening `/settings/apps/<id>` from a
@@ -5759,7 +5770,7 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       (no CORS refusal in the browser console for its first calls). An address
       already installed shows "This app is already installed." and Open. With
       `ECONUMO_APPS_USER_INSTALL=false` the Install by address section is gone.
-- [ ] Uninstall (in the app's settings popup or in Connected apps) of an app
+- [ ] Uninstall (in the Settings > Apps row menu or in Connected apps) of an app
       installed by address removes it from the sidebar, Settings > Apps and
       Connected apps; opening its `/apps/<id>` link afterwards shows "This app
       isn't installed."
@@ -5769,27 +5780,29 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       what was approved (read-only grey rows: "Read your data" or "Read and change
       your data" with its hint, and "Send you notifications" when notifications were
       approved), then the Notifications switches (one card per switch) only when
-      they were, Check for updates (apps installed by address only; it reports
-      "Checked for updates."), and Uninstall and Open side by side at the bottom;
-      Uninstall asks first; while it runs the popup cannot be closed and Open is
-      disabled, and a failed uninstall gives them back; Back while it runs from
-      Settings > Apps closes the popup and leaves you on the list. It holds no
-      frame of the app and no Activity section.
+      they were. With the switches the footer is Cancel / Save, as in Edit category;
+      without them it is a single Close. There is no Open, Uninstall or Check for
+      updates in the popup, no frame of the app and no Activity section.
+- [ ] 📱 The switches are a draft: flipping one sends nothing. Save sends the change
+      once and closes the popup (Save with nothing changed, or with a switch turned
+      back, just closes); Cancel, the X, Escape and Back close it and drop the
+      change, and the popup opened again shows the saved values. A failed save
+      ("Couldn't save. Try again.") keeps the popup open with your change.
 - [ ] 📱 For an app not allowed yet (or one whose manifest changed: "This app
       changed") the popup shows the app's card, then the consent once: the
       description, the same "Access" list showing what Allow grants (the
-      notifications row only when the app asks), an Uninstall row, and Not now and Allow at the bottom. There is no
-      Open and no second logo, name or "Open an app in Econumo" heading. Allow
+      notifications row only when the app asks), and Not now and Allow at the bottom. There is no
+      Open, no Uninstall and no second logo, name or "Open an app in Econumo" heading. Allow
       turns the popup into the settings above in place; Not now closes it.
       Until the app list has been checked with the server the popup shows a
       loader (never Open); when that check fails it shows "Your apps couldn't
       be loaded." and Try again, still without Open. An app not allowed yet
       whose address is Econumo's own shows "This app can't be opened: it uses
-      Econumo's own address." and an Uninstall row (no Allow), which works like
-      the others.
+      Econumo's own address." and no Allow and no Uninstall (it is uninstalled
+      from the row menu).
 - [ ] 📱 Offline, an app page shows the offline notice and no app, and the
-      settings popup shows the offline notice with its buttons and switches
-      disabled; the sidebar still lists the launchers with their logos.
+      settings popup shows the offline notice with Save and the switches
+      disabled (Cancel and Close still close it); the sidebar still lists the launchers with their logos.
 - [ ] A read-only (lapsed trial) account can approve and open apps; a `write`
       app's approval screen adds "Your account is read-only, so this app can't
       change anything for now." Install by address is disabled there, with
@@ -5946,10 +5959,11 @@ its own token (guide `docs/apps.md`, section Notifications). External channels a
       dots are absent; the Inbox never flashes "All caught up" while the app notice list is
       still loading.
 - [ ] 📱 The app's settings popup shows a "Notifications" card with the two switches only for
-      an approved app that asks for notifications. The switches are disabled offline, while
-      a change is saving and until the apps list has been refreshed after opening the page.
-      A save that fails (connection lost) shows "Couldn't save. Try again." and keeps the
-      previous values.
+      an approved app that asks for notifications, with Cancel / Save below. The switches
+      and Save are disabled offline, while a save runs and until the apps list has been
+      refreshed after opening the page. A change takes effect only on Save (see 12d). A save
+      that fails (connection lost) shows "Couldn't save. Try again.", keeps the popup open
+      and leaves the saved values unchanged.
 - [ ] Send off: the app's notices leave the Inbox and nothing more is sent on Telegram or
       push, also a message that was on its way; the dot stays. Send back on: the notices
       still active show in the Inbox again, but nothing sent before (or in the second of the

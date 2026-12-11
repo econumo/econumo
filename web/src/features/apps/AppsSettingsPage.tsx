@@ -1,13 +1,15 @@
 import { useState, type JSX } from 'react'
-import { ChevronRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useIsRestoring } from '@tanstack/react-query'
-import { Link, useNavigate, useParams } from 'react-router'
+import { useNavigate, useParams } from 'react-router'
+import { toast } from 'sonner'
 import type { AppDto } from '@/api/dto/apps'
 import { RouterPage } from '@/app/router-pages'
 import { CoinLoader } from '@/components/CoinLoader'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { InfoBox } from '@/components/InfoBox'
 import { DragGrip, listRowClass } from '@/components/ListRow'
+import { RowActionsMenu, RowActionsSheet, type RowAction } from '@/components/RowActions'
 import { orderByPreview, SortableList, type SortableHandleProps } from '@/components/SortableList'
 import { Button } from '@/components/ui/button'
 import { SettingsShell } from '@/features/settings/SettingsShell'
@@ -19,7 +21,8 @@ import { AppLogo } from './AppLogo'
 import { AppSettingsDialog } from './AppSettingsDialog'
 import { APP_SETTINGS_PUSHED, useCloseAppSettings } from './settingsHistory'
 import { InstallByAddress } from './InstallByAddress'
-import { useAppInstall, useAppList, useAppOrder } from './queries'
+import { isShellOrigin, shellOrigins } from './protocol'
+import { useAppInstall, useAppList, useAppOrder, useAppUninstall, useAppUpdate } from './queries'
 
 // Serves /settings/apps and /settings/apps/:appId, the list with that app's
 // settings popup open over it.
@@ -36,7 +39,7 @@ export function AppsSettingsPage(): JSX.Element {
       {available ? (
         <>
           <AppsSettings />
-          {appId !== undefined && <AppSettingsDialog key={appId} appId={appId} onClose={closeSettings} onUninstalled={closeSettings} />}
+          {appId !== undefined && <AppSettingsDialog key={appId} appId={appId} onClose={closeSettings} />}
         </>
       ) : (
         <p className="px-1 py-2 text-sm text-muted-foreground">{t('apps.page.unavailable')}</p>
@@ -54,7 +57,13 @@ function AppsSettings() {
   const restoring = useIsRestoring()
   const order = useAppOrder()
   const install = useAppInstall()
+  const update = useAppUpdate()
+  const uninstall = useAppUninstall()
   const [preview, setPreview] = useState<string[] | null>(null)
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null)
+  // compact rows open a bottom-sheet action menu instead of the tiny kebab
+  const [sheetApp, setSheetApp] = useState<AppDto | null>(null)
+  const [uninstalling, setUninstalling] = useState<AppDto | null>(null)
   const { data } = query
 
   if (restoring) {
@@ -88,22 +97,43 @@ function AppsSettings() {
 
   const openSettings = (app: AppDto) => void navigate(RouterPage.SETTINGS_APP(app.id), { state: APP_SETTINGS_PUSHED })
 
+  const actionsFor = (app: AppDto): RowAction[] => {
+    const shellOrigin = isShellOrigin(app.origin, shellOrigins())
+    const actions: RowAction[] = []
+    if (app.isApproved && !shellOrigin) {
+      actions.push({ label: t('apps.app.open'), onSelect: () => void navigate(RouterPage.APP(app.id)) })
+    }
+    // Allow only opens the consent: approving needs the facts on screen.
+    const allow = !app.isApproved && !shellOrigin
+    if (allow) {
+      actions.push({ label: t('apps.approval.allow'), onSelect: () => openSettings(app) })
+    } else {
+      actions.push({ label: t('apps.page.settings'), onSelect: () => openSettings(app) })
+    }
+    if (!app.isGlobal) {
+      actions.push({
+        label: t('apps.app.checkUpdates'),
+        disabled: !online || update.isPending,
+        onSelect: () => update.mutate(app.id, { onSuccess: () => toast.success(t('apps.app.updated')) }),
+      })
+    }
+    actions.push({ label: t('apps.app.uninstall'), destructive: true, disabled: !online || uninstall.isPending, onSelect: () => setUninstalling(app) })
+    return actions
+  }
+
   const renderRow = (app: AppDto, handle?: SortableHandleProps) => (
-    <div className={listRowClass(isCompact, true)} onClick={() => openSettings(app)}>
+    <div className={listRowClass(isCompact, true)} onClick={() => (isCompact ? setSheetApp(app) : setOpenMenuId(app.id))}>
       <DragGrip label={t('apps.settings.drag')} handle={handle} />
       <AppLogo app={app} className="size-6 rounded" iconClassName="text-xl text-muted-foreground" />
       <AppText app={app} />
-      {/* the row's keyboard path; a click on it is the row's own */}
-      <Button asChild variant="ghost" size="icon" className="shrink-0 text-muted-foreground">
-        <Link
-          to={RouterPage.SETTINGS_APP(app.id)}
-          state={APP_SETTINGS_PUSHED}
-          aria-label={`${t('apps.page.settings')}: ${app.name}`}
-          onClick={(e) => e.stopPropagation()}
-        >
-          <ChevronRight className="size-4" />
-        </Link>
-      </Button>
+      {!isCompact && (
+        <RowActionsMenu
+          label={`actions ${app.name}`}
+          open={openMenuId === app.id}
+          onOpenChange={(open) => setOpenMenuId(open ? app.id : null)}
+          actions={actionsFor(app)}
+        />
+      )}
     </div>
   )
 
@@ -147,6 +177,26 @@ function AppsSettings() {
         </section>
       )}
       {isAppInstallByAddressEnabled() && <InstallByAddress />}
+      <RowActionsSheet title={sheetApp?.name ?? ''} actions={sheetApp ? actionsFor(sheetApp) : null} onClose={() => setSheetApp(null)} />
+      {uninstalling && (
+        <ConfirmDialog
+          open
+          onClose={() => setUninstalling(null)}
+          onConfirm={() => {
+            const target = uninstalling
+            setUninstalling(null)
+            if (!uninstall.isPending) {
+              uninstall.mutate({ id: target.id, isGlobal: target.isGlobal, access: target.access })
+            }
+          }}
+          title={t('apps.app.uninstall')}
+          question={t('apps.app.uninstallConfirm', { name: uninstalling.name })}
+          confirmLabel={t('apps.app.uninstall')}
+          cancelLabel={t('common.button.cancel.label')}
+          confirmDisabled={uninstall.isPending}
+          destructive
+        />
+      )}
     </div>
   )
 }
