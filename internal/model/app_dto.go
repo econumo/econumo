@@ -36,10 +36,10 @@ func AppURLFieldError(key, raw string) error {
 }
 
 // appURLCheck answers httpOnly for an address that is valid only with
-// ECONUMO_APPS_ALLOW_HTTP: Validate cannot read the switch, so it lets such an
-// address through only when nothing else in the request is wrong, and the
-// service answers AppURLFieldError when the switch is off. A request with
-// another error answers the address error first, as without the switch.
+// ECONUMO_APPS_ALLOW_HTTP. Validate cannot read the switch, so it leaves the
+// rest of such a request to the service: AppURLFieldError while the switch is
+// off (the answer from before the switch existed), the remaining field checks
+// (AppAccessFieldError) while it is on.
 func appURLCheck(key, raw string) (httpOnly bool, err error) {
 	switch {
 	case strings.TrimSpace(raw) == "":
@@ -55,6 +55,10 @@ func appURLCheck(key, raw string) (httpOnly bool, err error) {
 	}
 	return false, appValidation(invalidFormatField(key))
 }
+
+// AppAccessFieldError is the access check Validate skips for an address that
+// needs ECONUMO_APPS_ALLOW_HTTP.
+func AppAccessFieldError(raw string) error { return appAccessFieldError(raw) }
 
 func appAccessFieldError(raw string) error {
 	if TokenScope(raw) != TokenScopeRead && TokenScope(raw) != TokenScopeWrite {
@@ -93,16 +97,10 @@ func (r InstallAppRequest) Validate() error {
 		return appIDFieldError("id", r.ID)
 	}
 	httpOnly, err := appURLCheck("url", r.URL)
-	if err != nil {
+	if err != nil || httpOnly {
 		return err
 	}
-	if err := appAccessFieldError(r.Access); err != nil {
-		if httpOnly {
-			return AppURLFieldError("url", r.URL)
-		}
-		return err
-	}
-	return nil
+	return appAccessFieldError(r.Access)
 }
 
 type AppIDRequest struct {
@@ -125,16 +123,10 @@ func (r ApproveAppRequest) Validate() error {
 		return err
 	}
 	httpOnly, err := appURLCheck("origin", r.Origin)
-	if err != nil {
+	if err != nil || httpOnly {
 		return err
 	}
-	if err := appAccessFieldError(r.Access); err != nil {
-		if httpOnly {
-			return AppURLFieldError("origin", r.Origin)
-		}
-		return err
-	}
-	return nil
+	return appAccessFieldError(r.Access)
 }
 
 type SetAppOrderRequest struct {

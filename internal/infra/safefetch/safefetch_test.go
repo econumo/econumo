@@ -6,12 +6,16 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/netaddr"
 )
 
 // Go's IsPrivate/IsGlobalUnicast pair leaves several non-routable ranges
@@ -319,5 +323,67 @@ func TestGuard_NumericLoopbackHostsRefused(t *testing.T) {
 	get("inet_aton", true)
 	if n := hits.Load(); n != 0 {
 		t.Fatalf("the loopback server was reached %d times", n)
+	}
+}
+
+// blockedSamples are literals in every range the guard refuses: the reserved
+// list, the ranges net.IP reports as private or not global unicast, and their
+// IPv4-mapped IPv6 forms.
+func blockedSamples() []netip.Addr {
+	prefixes := slices.Clone(netaddr.ReservedPrefixes)
+	for _, p := range []string{"10.0.0.0/8", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12",
+		"192.168.0.0/16", "224.0.0.0/4", "::/128", "::1/128", "fc00::/7", "fe80::/10", "ff00::/8"} {
+		prefixes = append(prefixes, netip.MustParsePrefix(p))
+	}
+	var out []netip.Addr
+	for _, p := range prefixes {
+		first := p.Masked().Addr()
+		if p.IsSingleIP() {
+			out = append(out, first)
+			continue
+		}
+		out = append(out, first.Next())
+		last := first
+		for range 3 {
+			last = last.Next()
+		}
+		out = append(out, last)
+		if first.Is4() {
+			out = append(out, netip.AddrFrom16(first.Next().As16()))
+		}
+	}
+	return out
+}
+
+// The guard and the app origin rule (model.AppOriginNeedsHTTPAllowance) must
+// agree on every literal, or an app installed at one while
+// ECONUMO_APPS_ALLOW_HTTP was on would stay active after it is turned off.
+func TestAddressAllowed_AgreesWithAppOriginRule(t *testing.T) {
+	samples := blockedSamples()
+	for _, s := range []string{"8.8.8.8", "1.1.1.1", "2606:4700::1111", "::ffff:8.8.8.8"} {
+		samples = append(samples, netip.MustParseAddr(s))
+	}
+	for _, a := range samples {
+		allowed := AddressAllowed(net.IP(a.AsSlice()))
+		host := a.String()
+		if a.Is6() {
+			host = "[" + host + "]"
+		}
+		if needs := model.AppOriginNeedsHTTPAllowance("https://" + host); needs == allowed {
+			t.Errorf("%s: guard allows %v, app origin rule needs the allowance %v", a, allowed, needs)
+		}
+	}
+	for _, a := range blockedSamples() {
+		if AddressAllowed(net.IP(a.AsSlice())) {
+			t.Errorf("%s is allowed", a)
+		}
+	}
+}
+
+func TestNewClient_NoProxyOnUnguardedClient(t *testing.T) {
+	t.Setenv("HTTPS_PROXY", "http://proxy.invalid:3128")
+	c := NewClient(Options{AllowPrivate: true, NoProxy: true})
+	if tt, ok := c.Transport.(*http.Transport); !ok || tt.Proxy != nil {
+		t.Fatalf("transport %T keeps a proxy", c.Transport)
 	}
 }

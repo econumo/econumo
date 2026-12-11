@@ -127,13 +127,18 @@ func (s *Service) normalizeUserOrigin(raw string) (string, error) {
 	return model.NormalizeAppOrigin(raw)
 }
 
-// userURLFieldError answers, while ECONUMO_APPS_ALLOW_HTTP is off, the field
-// error the request's Validate let through for an http address.
-func (s *Service) userURLFieldError(key, raw string) error {
-	if s.allowHTTP {
-		return nil
+// userURLFieldError answers what the request's Validate left to the service
+// for an address that needs ECONUMO_APPS_ALLOW_HTTP: the address error while
+// the switch is off, else the access error. Preview has no access field
+// (access "" with checkAccess false).
+func (s *Service) userURLFieldError(key, raw string, checkAccess bool, access string) error {
+	if !s.allowHTTP {
+		return model.AppURLFieldError(key, raw)
 	}
-	return model.AppURLFieldError(key, raw)
+	if checkAccess {
+		return model.AppAccessFieldError(access)
+	}
+	return nil
 }
 func (s *Service) SetAppOrderStore(st AppOrderStore) { s.order = st }
 

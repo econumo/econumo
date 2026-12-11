@@ -82,7 +82,7 @@ func TestInstallAppRequest_Validate(t *testing.T) {
 		{"admin", InstallAppRequest{URL: "x.test", Access: "admin"}, &appFieldWant{"access", errs.CodeInvalidChoice, msgChoice}},
 		{"no access", InstallAppRequest{URL: "x.test"}, &appFieldWant{"access", errs.CodeInvalidChoice, msgChoice}},
 		{"http url is the service's call", InstallAppRequest{URL: "http://x.test", Access: "read"}, nil},
-		{"http url with another error", InstallAppRequest{URL: "http://x.test"}, &appFieldWant{"url", errs.CodeInvalidFormat, msgFormat}},
+		{"http url leaves access to the service", InstallAppRequest{URL: "http://x.test"}, nil},
 	}
 	for _, c := range cases {
 		assertAppValidation(t, c.name, c.req, c.want)
@@ -120,7 +120,8 @@ func TestApproveAppRequest_Validate(t *testing.T) {
 		{"no origin", ApproveAppRequest{ID: id, Origin: "", Access: "read"}, &appFieldWant{"origin", errs.CodeIsBlank, msgBlank}},
 		{"bad origin", ApproveAppRequest{ID: id, Origin: "ftp://a.test", Access: "read"}, &appFieldWant{"origin", errs.CodeInvalidFormat, msgFormat}},
 		{"http origin is the service's call", ApproveAppRequest{ID: id, Origin: "http://a.test", Access: "read"}, nil},
-		{"http origin with another error", ApproveAppRequest{ID: id, Origin: "http://a.test", Access: "full"}, &appFieldWant{"origin", errs.CodeInvalidFormat, msgFormat}},
+		{"http origin leaves access to the service", ApproveAppRequest{ID: id, Origin: "http://a.test", Access: "full"}, nil},
+		{"http origin with a bad id", ApproveAppRequest{ID: "nope", Origin: "http://a.test", Access: "read"}, &appFieldWant{"id", errs.CodeInvalidUUID, msgUUID}},
 		{"bad access", ApproveAppRequest{ID: id, Origin: "https://a.test", Access: "full"}, &appFieldWant{"access", errs.CodeInvalidChoice, msgChoice}},
 	}
 	for _, c := range cases {

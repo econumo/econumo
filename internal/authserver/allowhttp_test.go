@@ -232,3 +232,33 @@ func TestAllowHTTP_GlobalAppUnaffected(t *testing.T) {
 		}
 	}
 }
+
+// Validate leaves an http address's access check to the service: with the
+// switch on a bad access answers the access error, as for an https address.
+func TestAllowHTTPOn_BadAccessAnswersTheAccessError(t *testing.T) {
+	a := newAppsFixture(t)
+	a.s.SetAppsAllowHTTP(true)
+	a.f.serve(httpPrivateOrigin, notesManifest("Notes", model.TokenScopeRead, false), nil)
+	calls := a.f.callCount()
+	for name, call := range map[string]func() error{
+		"install": func() error {
+			_, err := a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{URL: httpPrivateOrigin, Access: "admin"})
+			return err
+		},
+		"approve": func() error {
+			_, err := a.s.ApproveApp(ctx, a.user, session, model.ApproveAppRequest{ID: vo.NewId().String(), Origin: httpPrivateOrigin, Access: "full"})
+			return err
+		},
+	} {
+		v, ok := errs.AsValidation(call())
+		if !ok || len(v.Fields) != 1 || v.Fields[0].Key != "access" || v.Fields[0].Code != errs.CodeInvalidChoice {
+			t.Errorf("%s: %+v, want the access field error", name, v)
+		}
+	}
+	if a.f.callCount() != calls {
+		t.Error("a refused request fetched the app")
+	}
+	a.s.SetAppsAllowHTTP(false)
+	_, err := a.s.InstallApp(ctx, a.user, session, model.InstallAppRequest{URL: httpPrivateOrigin, Access: "admin"})
+	wantURLFieldError(t, "switch off", err, "url")
+}

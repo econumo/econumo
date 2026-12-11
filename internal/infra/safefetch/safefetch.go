@@ -9,9 +9,12 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/econumo/econumo/internal/shared/netaddr"
 )
 
 // The errors are deliberately static: they travel back out of
@@ -30,8 +33,11 @@ var (
 )
 
 type Options struct {
-	Timeout             time.Duration
-	AllowPrivate        bool
+	Timeout      time.Duration
+	AllowPrivate bool
+	// NoProxy drops the environment's proxy from a client that AllowPrivate
+	// leaves unguarded (an address a user gave); a guarded client never has one.
+	NoProxy             bool
 	SameOriginRedirects int
 }
 
@@ -43,6 +49,8 @@ func NewClient(opts Options) *http.Client {
 		// address, never the target's.
 		base.Proxy = nil
 		rt = GuardTransport(base)
+	} else if opts.NoProxy {
+		base.Proxy = nil
 	}
 	maxHops := opts.SameOriginRedirects
 	return &http.Client{
@@ -154,41 +162,9 @@ func (c checkedRoundTripper) RoundTrip(req *http.Request) (*http.Response, error
 	return c.next.RoundTrip(req)
 }
 
-// reservedNets are the non-routable ranges net.IP's IsGlobalUnicast/IsPrivate
-// pair still reports as public: shared address space (CGNAT — Tailscale and
-// some cloud metadata endpoints), IETF protocol assignments, benchmarking,
-// class E, and the NAT64 prefixes that map a private IPv4 target into IPv6.
-var reservedNets = mustCIDRs(
-	"100.64.0.0/10",
-	"192.0.0.0/24",
-	"198.18.0.0/15",
-	"240.0.0.0/4",
-	"64:ff9b::/96",
-	"64:ff9b:1::/48",
-)
-
-func mustCIDRs(cidrs ...string) []*net.IPNet {
-	out := make([]*net.IPNet, 0, len(cidrs))
-	for _, c := range cidrs {
-		_, n, err := net.ParseCIDR(c)
-		if err != nil {
-			panic("safefetch: bad reserved CIDR " + c)
-		}
-		out = append(out, n)
-	}
-	return out
-}
-
 func AddressAllowed(ip net.IP) bool {
-	if !ip.IsGlobalUnicast() || ip.IsPrivate() {
-		return false
-	}
-	for _, n := range reservedNets {
-		if n.Contains(ip) {
-			return false
-		}
-	}
-	return true
+	a, ok := netip.AddrFromSlice(ip)
+	return ok && netaddr.Public(a)
 }
 
 func resolveAllowed(ctx context.Context, host string) ([]net.IPAddr, error) {

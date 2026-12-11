@@ -20,8 +20,8 @@ type ManifestFetcher interface {
 
 // FetchPolicy: AllowPrivate skips the private-address guard (an operator's
 // global app, or any app while ECONUMO_APPS_ALLOW_HTTP is on); AllowHTTP also
-// takes a plain http website in the manifest (an app installed by address
-// while that switch is on).
+// takes a plain http website in the manifest, and marks the fetch as one of an
+// address a user gave, so it never goes through the environment's proxy.
 type FetchPolicy struct {
 	AllowPrivate, AllowHTTP bool
 }
@@ -35,29 +35,41 @@ const manifestFetchTimeout = 10 * time.Second
 
 var pngSignature = []byte("\x89PNG\r\n\x1a\n")
 
+// httpManifestFetcher: guarded for an address a user gave, trusted for an
+// operator's global app (the environment's proxy kept), private for an address
+// a user gave while ECONUMO_APPS_ALLOW_HTTP is on (no guard, no proxy).
 type httpManifestFetcher struct {
-	guarded, trusted *http.Client
+	guarded, trusted, private *http.Client
 }
 
-// NewHTTPManifestFetcher uses seam for both kinds of fetch when it is set
-// (tests); nil builds the guarded and the trusted safefetch clients.
+// NewHTTPManifestFetcher uses seam for every kind of fetch when it is set
+// (tests); nil builds the three safefetch clients.
 func NewHTTPManifestFetcher(seam *http.Client) ManifestFetcher {
 	if seam != nil {
-		return &httpManifestFetcher{guarded: seam, trusted: seam}
+		return &httpManifestFetcher{guarded: seam, trusted: seam, private: seam}
 	}
 	opts := safefetch.Options{Timeout: manifestFetchTimeout, SameOriginRedirects: 3}
 	guarded := safefetch.NewClient(opts)
 	opts.AllowPrivate = true
-	return &httpManifestFetcher{guarded: guarded, trusted: safefetch.NewClient(opts)}
+	trusted := safefetch.NewClient(opts)
+	opts.NoProxy = true
+	return &httpManifestFetcher{guarded: guarded, trusted: trusted, private: safefetch.NewClient(opts)}
+}
+
+func (f *httpManifestFetcher) client(policy FetchPolicy) *http.Client {
+	switch {
+	case !policy.AllowPrivate:
+		return f.guarded
+	case policy.AllowHTTP:
+		return f.private
+	}
+	return f.trusted
 }
 
 // FetchManifest returns only the two sentinel errors: the underlying ones can
 // carry the address.
 func (f *httpManifestFetcher) FetchManifest(ctx context.Context, origin string, policy FetchPolicy) (model.FetchedApp, error) {
-	c := f.guarded
-	if policy.AllowPrivate {
-		c = f.trusted
-	}
+	c := f.client(policy)
 	body, _, err := safefetch.Get(ctx, c, origin+model.AppManifestPath, "application/json", model.AppManifestMaxBytes)
 	if errors.Is(err, safefetch.ErrTooLarge) {
 		return model.FetchedApp{}, ErrManifestInvalid

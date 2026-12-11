@@ -223,7 +223,7 @@ func (s *Service) ListUserApps(ctx context.Context, userID, tokenID vo.Id) ([]mo
 }
 
 func (s *Service) PreviewApp(ctx context.Context, userID, tokenID vo.Id, req model.PreviewAppRequest) (model.AppPreviewResult, error) {
-	if err := s.userURLFieldError("url", req.URL); err != nil {
+	if err := s.userURLFieldError("url", req.URL, false, ""); err != nil {
 		return model.AppPreviewResult{}, err
 	}
 	if err := s.appRoute(ctx, userID, tokenID); err != nil {
@@ -254,7 +254,7 @@ func (s *Service) PreviewApp(ctx context.Context, userID, tokenID vo.Id, req mod
 // user was shown, compared against what is fetched now.
 func (s *Service) InstallApp(ctx context.Context, userID, tokenID vo.Id, req model.InstallAppRequest) (model.AppView, error) {
 	if strings.TrimSpace(req.ID) == "" {
-		if err := s.userURLFieldError("url", req.URL); err != nil {
+		if err := s.userURLFieldError("url", req.URL, true, req.Access); err != nil {
 			return model.AppView{}, err
 		}
 	}
@@ -463,7 +463,7 @@ func (s *Service) UninstallApp(ctx context.Context, userID, tokenID vo.Id, req m
 // snapshot no longer matches, or runs after and drops this approval too. A
 // readonly user may approve either access: approving changes no data.
 func (s *Service) ApproveApp(ctx context.Context, userID, tokenID vo.Id, req model.ApproveAppRequest) (model.AppView, error) {
-	if err := s.userURLFieldError("origin", req.Origin); err != nil {
+	if err := s.userURLFieldError("origin", req.Origin, true, req.Access); err != nil {
 		return model.AppView{}, err
 	}
 	if err := s.appRoute(ctx, userID, tokenID); err != nil {

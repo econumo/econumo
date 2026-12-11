@@ -16,6 +16,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/econumo/econumo/internal/shared/netaddr"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
@@ -302,9 +303,12 @@ func isAppLoopbackHost(h string) bool { return h == "localhost" || h == "127.0.0
 
 // AppOriginNeedsHTTPAllowance reports a canonical origin that an app installed
 // by address may use only while ECONUMO_APPS_ALLOW_HTTP is on: plain http, or
-// a host naming this machine or a non-public network. It reads the origin
-// alone, never DNS, so an https name that resolves to a private address is not
-// caught here; the fetch guard refuses that one while the switch is off.
+// a host naming this machine or an address the fetch guard refuses
+// (netaddr.Public). It reads the origin alone, never DNS, so an https name
+// that resolves to a private address is not caught here; the fetch guard
+// refuses that one while the switch is off. A name a browser reads as an IPv4
+// address (its last label a number, as in 127.1 or 0x7f000001) counts as one
+// that needs the allowance.
 func AppOriginNeedsHTTPAllowance(origin string) bool {
 	u, err := url.Parse(origin)
 	if err != nil {
@@ -319,14 +323,21 @@ func AppOriginNeedsHTTPAllowance(origin string) bool {
 	}
 	ip, err := netip.ParseAddr(host)
 	if err != nil {
-		return false
+		return endsInANumber(host)
 	}
-	ip = ip.Unmap()
-	return !ip.IsGlobalUnicast() || ip.IsPrivate() || sharedAddressSpace.Contains(ip)
+	return !netaddr.Public(ip)
 }
 
-// sharedAddressSpace is carrier-grade NAT (RFC 6598), which IsPrivate leaves out.
-var sharedAddressSpace = netip.MustParsePrefix("100.64.0.0/10")
+// endsInANumber is the WHATWG URL host rule that sends a name to the IPv4
+// parser: a last label of decimal digits or 0x and hex digits.
+func endsInANumber(host string) bool {
+	last := host[strings.LastIndexByte(strings.TrimSuffix(host, "."), '.')+1:]
+	last = strings.TrimSuffix(last, ".")
+	if hex, ok := strings.CutPrefix(last, "0x"); ok {
+		return strings.Trim(hex, "0123456789abcdef") == ""
+	}
+	return last != "" && strings.Trim(last, "0123456789") == ""
+}
 
 // isAppInvisible also takes the line and paragraph separators: a renderer may
 // break a line at them, which would break the fixed layout of a message.

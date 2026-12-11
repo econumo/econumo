@@ -166,6 +166,18 @@ func TestAppOriginNeedsHTTPAllowance(t *testing.T) {
 		"https://[fe80::1]":          true,
 		"https://0.0.0.0":            true,
 		"https://notes.lan":          false,
+		"https://192.0.0.8":          true,
+		"https://198.18.0.1":         true,
+		"https://240.0.0.1":          true,
+		"https://[64:ff9b::a00:1]":   true,
+		"https://[::ffff:10.0.0.1]":  true,
+		"https://0.0.0.1":            true,
+		"https://127.1":              true,
+		"https://2130706433":         true,
+		"https://0x7f000001":         true,
+		"https://notes.lan.":         false,
+		"https://app.0x":             true,
+		"https://h2o.example":        false,
 	}
 	for origin, want := range cases {
 		if got := AppOriginNeedsHTTPAllowance(origin); got != want {

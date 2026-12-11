@@ -169,3 +169,26 @@ func TestHTTPFetcher_AllowHTTPStillRefusesRedirectToAnotherHost(t *testing.T) {
 		t.Fatalf("the other host was reached %d times", n)
 	}
 }
+
+// An address a user gave is never fetched through the environment's proxy;
+// an operator's global app keeps the proxy it had.
+func TestHTTPFetcher_UserAppsBypassTheProxy(t *testing.T) {
+	t.Setenv("HTTPS_PROXY", "http://proxy.invalid:3128")
+	f := NewHTTPManifestFetcher(nil).(*httpManifestFetcher)
+	transport := func(p FetchPolicy) *http.Transport {
+		tt, ok := f.client(p).Transport.(*http.Transport)
+		if !ok {
+			t.Fatalf("%+v: transport %T", p, f.client(p).Transport)
+		}
+		return tt
+	}
+	if transport(allowHTTPPolicy).Proxy != nil {
+		t.Error("a user app with ECONUMO_APPS_ALLOW_HTTP on goes through the proxy")
+	}
+	if transport(FetchPolicy{}).Proxy != nil {
+		t.Error("a guarded user app goes through the proxy")
+	}
+	if transport(globalFetchPolicy).Proxy == nil {
+		t.Error("a global app lost the environment's proxy")
+	}
+}
