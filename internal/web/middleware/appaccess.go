@@ -105,11 +105,15 @@ func genericAction(method string) activity.Action {
 // transactions, recurring payments, import history, connections, so it can
 // match users), writes transactions and budget comments, and brings data in
 // (a CSV import, importing or retrying a queued bank transaction, importing a
-// deleted one again). It changes no structure and no import setup: accounts,
-// folders, budgets, envelopes, limits, categories, tags, payees, labels,
-// currencies, debts, recurring payments, settings, the queue's skip and
-// discard, rules and suggestions are denied (tokenOnly keeps their activity
-// wording for personal tokens). No app
+// deleted one again). The routes that write accounts, folders, budgets,
+// envelopes, limits, categories, tags, payees, labels, currencies, debts,
+// recurring payments, settings, the queue's skip and discard, rules and
+// suggestions are denied (tokenOnly keeps their activity wording for personal
+// tokens). One exception until the owner decides on "existing names only" for
+// apps: a CSV import creates the accounts, categories, payees, tags and labels
+// its rows name that do not exist yet. Importing, retrying or re-importing a
+// queued bank transaction creates none, and starts no AI job (only ingest and
+// sync-source, both app-denied, start the one that may create a payee). No app
 // reaches sign-in, sessions, tokens, credentials, billing, privacy switches,
 // sharing, the authserver and oauth routes, desktop profiles, or the apps
 // routes other than set-app-launcher, send-app-notification and

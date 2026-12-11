@@ -10,6 +10,7 @@ import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { InfoBox } from '@/components/InfoBox'
 import { DragGrip, listRowClass } from '@/components/ListRow'
 import { RowActionsMenu, RowActionsSheet, type RowAction } from '@/components/RowActions'
+import { rowSheetTrigger } from '@/components/rowSheetTrigger'
 import { orderByPreview, SortableList, type SortableHandleProps } from '@/components/SortableList'
 import { Button } from '@/components/ui/button'
 import { SettingsShell } from '@/features/settings/SettingsShell'
@@ -116,7 +117,11 @@ function AppsSettings() {
   }
 
   const renderRow = (app: AppDto, handle?: SortableHandleProps) => (
-    <div className={listRowClass(isCompact, true)} onClick={() => (isCompact ? setSheetApp(app) : setOpenMenuId(app.id))}>
+    <div
+      className={listRowClass(isCompact, true)}
+      onClick={() => (isCompact ? setSheetApp(app) : setOpenMenuId(app.id))}
+      {...(isCompact ? rowSheetTrigger(`actions ${app.name}`, () => setSheetApp(app)) : {})}
+    >
       <DragGrip label={t('apps.settings.drag')} handle={handle} />
       <AppLogo app={app} className="size-6 rounded" iconClassName="text-xl text-muted-foreground" />
       <AppText app={app} />

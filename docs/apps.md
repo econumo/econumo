@@ -296,10 +296,12 @@ What a token reaches:
   plan, reports, categories, tags, payees, labels, currencies, debts, recurring payments,
   transactions, import history, notifications, the connection list), transaction writes,
   budget comments, and the import routes that bring data in (`transaction/import-transaction-list`,
-  `import/import-queued-event`, `import/retry-event`, `import/reimport-link`). No app creates or
-  changes accounts, folders, budgets, envelopes, limits, categories, tags, payees, labels,
-  currencies, debts, recurring payments, settings, import rules or suggestions, or skips and
-  discards queued events. Sign-in, sessions, tokens, passwords, email, billing, privacy
+  `import/import-queued-event`, `import/retry-event`, `import/reimport-link`). The routes that
+  write accounts, folders, budgets, envelopes, limits, categories, tags, payees, labels,
+  currencies, debts, recurring payments, settings, import rules or suggestions, or skip and
+  discard queued events, are closed. One exception: a CSV import (`transaction/import-transaction-list`) creates the accounts, categories, payees, tags and labels its rows name that do not exist yet (nothing else an app
+  calls creates or changes them). Importing, retrying or re-importing a queued bank
+  transaction creates nothing but the transaction and starts no AI step. Sign-in, sessions, tokens, passwords, email, billing, privacy
   switches, sharing, desktop profiles and every `authserver`/`oauth` route are closed too.
 - The connection list (`GET /api/v1/connection/get-connection-list`) lets an app match users:
   it carries each connected user's id, name and avatar, the accounts shared between you, and

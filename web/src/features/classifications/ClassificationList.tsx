@@ -5,6 +5,7 @@ import { compareNames } from '@/lib/collate'
 import { Button } from '@/components/ui/button'
 import { SearchInput } from '@/components/SearchInput'
 import { RowActionsMenu, RowActionsSheet, type RowAction } from '@/components/RowActions'
+import { rowSheetTrigger } from '@/components/rowSheetTrigger'
 import { Switch } from '@/components/ui/switch'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { InfoBox } from '@/components/InfoBox'
@@ -314,6 +315,7 @@ export function ClassificationList<T extends ClassificationItem>({
       <div
         className={listRowClass(isCompact, actionable)}
         onClick={actionable ? () => (isCompact ? setSheetItem(item) : setOpenMenuId(item.id)) : undefined}
+        {...(actionable && isCompact ? rowSheetTrigger(`actions ${item.name}`, () => setSheetItem(item)) : {})}
       >
         {handle ? <DragGrip label={`drag ${item.name}`} handle={handle} /> : null}
         {showIcon ? <EntityIcon name={item.icon} className={`text-base ${iconClassName?.(item) ?? 'text-muted-foreground'}`} /> : null}

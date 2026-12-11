@@ -229,7 +229,8 @@ unless `ECONUMO_APPS=true` (see Configuration).
   allows: reads, transaction and budget-comment writes, and the import routes that bring data in
   (CSV import, import/retry a queued event, `reimport-link`); no structure, settings, recurring,
   rule or suggestion write (`tokenOnly` keeps those routes' activity wording for personal
-  tokens), no account-security, sharing, billing or authserver route, and no
+  tokens; a CSV import still creates the accounts, categories, payees, tags and labels its rows
+  name), no account-security, sharing, billing or authserver route, and no
   `apps/` route but `send-app-notification` and `clear-app-notification` (`set-app-launcher`
   is listed as denied and admitted by its own exception, for read tokens too). Every new
   `/api/v1` route must be classified there (guard

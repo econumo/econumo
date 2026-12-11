@@ -37,9 +37,10 @@ Write down, before any code:
 - **Access.** `read` reaches exactly nine `GET` routes: user data, accounts, categories, tags,
   labels, currencies and rates, transactions. Anything else, budgets, the plan, reports,
   recurring payments, debts, payees, connections and every write, needs `write`. `write` adds
-  only transactions, budget comments and importing transactions: no app creates or changes
+  only transactions, budget comments and importing transactions. No app route edits or deletes
   accounts, categories, tags, payees, labels, budgets, limits, recurring payments, import rules
-  or settings. Pick the smallest that works (users see what they grant). Check every route you plan to call against
+  or settings; the one way an app creates any of them is a CSV import, which creates the
+  accounts, categories, payees, tags and labels its rows name that do not exist yet. Pick the smallest that works (users see what they grant). Check every route you plan to call against
   `references/allowed-routes.md`; sharing, sign-in, billing, privacy switches, AI-spending and
   import-credential routes are closed to every app.
 - **Notifications or not.** Only with `"notifications": true` in the manifest and the user's

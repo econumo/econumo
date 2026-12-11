@@ -38,8 +38,9 @@ Two more rules apply to every admitted call:
 
 A `read` token reaches ONLY the nine routes below. Budgets, the plan, reports, recurring
 payments, debts, payees, folders, connections and import data all need `"access": "write"`, even
-when the app only reads them. No app creates or changes categories, tags, payees, labels,
-accounts, budgets, currencies, debts, recurring payments or settings, whatever its access.
+when the app only reads them. No app route edits or deletes categories, tags, payees, labels,
+accounts, budgets, currencies, debts, recurring payments or settings, whatever its access; the
+one way an app creates any of them is a CSV import (`transaction/import-transaction-list`) creates the accounts, categories, payees, tags and labels its rows name that do not exist yet.
 
 ## Routes a `read` token may call
 
@@ -70,7 +71,7 @@ other `/api/v1/apps/` route is Econumo's own app management, closed to app token
 
 ### Routes a `write` token may call
 
-46 routes. `GET` routes are reads; every `POST` is a write. A `write` app reads your data, writes transactions and budget comments, and brings data in through the import routes; it changes no structure (accounts, folders, budgets, envelopes, limits, categories, tags, payees, labels, currencies, debts, recurring payments) and no settings or import setup (queue skip and discard, rules, suggestions).
+46 routes. `GET` routes are reads; every `POST` is a write. A `write` app reads your data, writes transactions and budget comments, and brings data in through the import routes; every route that writes structure (accounts, folders, budgets, envelopes, limits, categories, tags, payees, labels, currencies, debts, recurring payments), settings or import setup (queue skip and discard, rules, suggestions) is closed. Exception: a CSV import (`transaction/import-transaction-list`) creates the accounts, categories, payees, tags and labels its rows name that do not exist yet. Importing, retrying or re-importing a queued bank transaction creates only the transaction and starts no AI step.
 
 **account**
 

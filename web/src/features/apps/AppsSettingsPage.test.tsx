@@ -423,13 +423,29 @@ describe('on a phone', () => {
   it('a row has no 3-dots button; tapping it opens the action sheet titled with the app', async () => {
     renderPage()
     await screen.findByText('About c')
-    expect(screen.queryByRole('button', { name: 'actions App c' })).toBeNull()
+    // the row itself is the one "actions" button, no 3-dots trigger beside it
+    expect(screen.getAllByRole('button', { name: 'actions App c' })).toHaveLength(1)
+    expect(screen.getByRole('button', { name: 'actions App c' })).toHaveAttribute('aria-haspopup', 'dialog')
     await userEvent.click(screen.getByText('About c'))
     const sheet = await screen.findByRole('dialog', { name: 'App c' })
     expect(within(sheet).getAllByRole('button').map((button) => button.textContent).filter((text) => text !== '' && text !== 'Close')).toEqual(
       ['Settings', 'Check for updates', 'Uninstall'],
     )
     expect(lastRouter.state.location.pathname).toBe('/settings/apps')
+  })
+
+  it('the row is reachable by keyboard: Tab focuses it, Enter and Space open the sheet', async () => {
+    renderPage()
+    const row = await screen.findByRole('button', { name: 'actions App c' })
+    row.focus()
+    expect(row).toHaveFocus()
+    await userEvent.keyboard('{Enter}')
+    expect(await screen.findByRole('dialog', { name: 'App c' })).toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'App c' })).toBeNull())
+    row.focus()
+    await userEvent.keyboard(' ')
+    expect(await screen.findByRole('dialog', { name: 'App c' })).toBeInTheDocument()
   })
 
   it('Uninstall in the sheet runs the same confirmation', async () => {

@@ -356,6 +356,9 @@ no gate at all and asks for no apps list. Clients with no app URL (MCP) are unaf
   write, and the queue's skip/discard, rules and suggestions, is app-denied: 46 app-allowed
   routes. A denied route may keep its activity action (`tokenOnly`) so a full personal
   token's request there still reads "Category: added"; no app token is admitted there.
+  Open question: a CSV import still creates the accounts, categories, payees, tags and labels
+  its rows name; the owner has not decided on "existing names only" for apps. The queued-event
+  routes create only the transaction and start no AI job.
 - The classification is a table in `internal/web/middleware` beside `ReadScopePaths`, with a
   guard test (in the manner of the apiparity route guard) that fails when a registered route
   is in neither list. In the per-area step each app-allowed entry gains an area and a level.

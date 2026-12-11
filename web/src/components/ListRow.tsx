@@ -5,7 +5,7 @@ import type { SortableHandleProps } from '@/components/SortableList'
 // screens get a taller touch target.
 export function listRowClass(compact: boolean, actionable: boolean): string {
   return `flex items-center rounded-md px-1 ${
-    compact ? `gap-3 py-3 ${actionable ? 'active:bg-accent' : ''}` : `gap-2 py-1.5 ${actionable ? 'cursor-pointer hover:bg-accent' : ''}`
+    compact ? `gap-3 py-3 ${actionable ? 'active:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring' : ''}` : `gap-2 py-1.5 ${actionable ? 'cursor-pointer hover:bg-accent' : ''}`
   }`
 }
 
