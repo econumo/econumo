@@ -5572,9 +5572,8 @@ the `/oauth/token` exchange. The app UI is checked in 12d.
       `get-app-list` or `get-app-notification-list` request is made. Opening
       `/apps/<id>`, `/settings/apps` or `/settings/apps/<id>` goes to the home
       page. Settings > Profile > Connected apps and an MCP client (12a) work as
-      before, Activity links included: the activity page lists the MCP client's
-      requests, its breadcrumb and back arrow lead to Connected apps, and it has
-      no link to Settings > Apps. With `ECONUMO_URL` unset as well, the activity
+      before: the activity page (Profile > Security > Activity) lists the MCP
+      client's requests, and its breadcrumb and back arrow lead to Profile. With `ECONUMO_URL` unset as well, the activity
       page still opens from Profile > Security and lists API tokens' requests.
 - [ ] With `ECONUMO_APPS` off, `get-app-list` answers an empty list;
       `approve-app` and `issue-app-code` for an official app answer "App not

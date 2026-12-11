@@ -2,8 +2,9 @@
 
 An embedded app is a web app on its own origin that Econumo shows inside its own window: an
 entry in the sidebar's Apps group opens the app's page in a frame. Econumo's own settings
-for the app (access, notification switches, Uninstall) open in a popup from the gear in the
-app's header and from Settings > Apps; an app has no settings page of its own in Econumo,
+for the app (access, notification switches) open in a popup from the gear in the
+app's header and from Settings > Apps, whose row menu also has Check for updates and
+Uninstall; an app has no settings page of its own in Econumo,
 so anything the app lets the user set lives inside its page. The app signs the user in without a password screen: the
 shell (Econumo's web app around the frame) hands it a one-time OAuth code, and the app trades
 that code for its own access token. The app then calls the Econumo API like any other OAuth
@@ -533,8 +534,7 @@ and no addresses or query strings. Calls to `set-app-launcher` and the token exc
 recorded. Sends and clears are recorded as "Notification: sent" and "Notification: removed",
 never with the notification's id, text or path.
 
-Users see the log under Settings > Profile > Security > Activity (also linked from Settings
-> Apps), filtered by app if they like. The same log lists the requests of the user's API
+Users see the log under Settings > Profile > Security > Activity, filtered by app if they like. The same log lists the requests of the user's API
 tokens, each named by its label. Changes
 are listed one by one; reads are shown as one line per kind of data per day ("Transactions:
 read 14 times"). Only the user whose token made the request sees it, even for changes to an

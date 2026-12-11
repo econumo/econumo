@@ -401,14 +401,15 @@ Text under the app's sidebar entry, at most 40 characters of plain text:
 - Apps have no settings surface; a manifest's `settings` key is ignored like any unknown field.
 - Econumo's own settings for an app are a popup, opened from the gear in its header above the
   frame (`?settings=1`, the frame stays as it is underneath) and from Settings > Apps: the
-  app's name, "Official" or its address, description, access in words, Open, Uninstall, for a
-  user-installed app Check for updates, and for an app with the notifications permission the
-  user's two notification switches. The app cannot read or change any of it.
+  app's name, "Official" or its address, description, access in words, and for an app with the
+  notifications permission the user's two notification switches (saved with Save). Open,
+  Uninstall and, for a user-installed app, Check for updates are in the app's row menu in
+  Settings > Apps. The app cannot read or change any of it.
 - Put the app's own preferences in its page (a route of its own, reported with `route`).
 
 ## 13. What Econumo records
 
-Every request made with the app's token is logged for the user (Settings > Apps > Activity):
+Every request made with the app's token is logged for the user (Settings > Profile > Security > Activity):
 time, app name, action ("Transaction: added"), outcome (done, refused
 or failed) and the id of the thing changed where known. Refused requests are recorded too; reads
 are summarized per kind and day. No bodies, amounts or names. `set-app-launcher` and the token
