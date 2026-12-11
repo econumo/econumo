@@ -78,7 +78,7 @@ func TestRepo_LowBalanceRowWithClearedFactsHydrates(t *testing.T) {
 	ctx := context.Background()
 	n := e.notification(model.NotificationResolved, model.PaymentKindTransaction, vo.NewId(), "")
 	n.PaymentDate, n.Amount, n.Needed = nil, nil, nil
-	mustNoErr(t, e.repo.InsertLowBalance(ctx, n))
+	mustNoErr(t, e.repo.Insert(ctx, n))
 
 	got, err := e.repo.Get(ctx, n.ID)
 	mustNoErr(t, err)
@@ -98,7 +98,7 @@ func TestRepo_LowBalanceReadsLeaveOutAnotherKind(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
 	lb := e.notification(model.NotificationActive, model.PaymentKindTransaction, vo.NewId(), "")
-	mustNoErr(t, e.repo.InsertLowBalance(ctx, lb))
+	mustNoErr(t, e.repo.Insert(ctx, lb))
 	plantApp(t, e)
 	otherID := vo.NewId().String()
 	other := vo.MustParseId(e.f.User(fixture.User{ID: otherID, Email: otherID + "@example.test"}))
@@ -128,13 +128,13 @@ func TestRepo_PurgeAndRekeyLeaveAnotherKind(t *testing.T) {
 	app := plantApp(t, e)
 	stale := e.notification(model.NotificationCandidate, model.PaymentKindTransaction, e.transaction(t), "")
 	stale.FirstSeenAt = t0.Add(-25 * time.Hour)
-	mustNoErr(t, e.repo.InsertLowBalance(ctx, stale))
+	mustNoErr(t, e.repo.Insert(ctx, stale))
 	before := rowText(t, e, app)
 
 	mustNoErr(t, e.repo.Purge(ctx, t0))
 	newID := vo.NewId()
-	mustNoErr(t, e.repo.RekeyLowBalance(ctx, newID, "2026-12-07", newID, t0))
-	mustNoErr(t, e.repo.DeleteLowBalanceCandidate(ctx, app))
+	mustNoErr(t, e.repo.Rekey(ctx, newID, "2026-12-07", newID, t0))
+	mustNoErr(t, e.repo.DeleteCandidate(ctx, app))
 
 	if after := rowText(t, e, app); after != before {
 		t.Fatalf("app row changed:\n%s\nwant\n%s", after, before)
@@ -156,8 +156,8 @@ func TestRepo_LowBalanceWritesRefuseAnotherKind(t *testing.T) {
 
 	n, err := e.repo.Get(ctx, app)
 	mustNoErr(t, err)
-	if err := e.repo.SaveLowBalance(ctx, n); !errors.Is(err, notification.ErrNotLowBalance) {
-		t.Fatalf("SaveLowBalance(app row) = %v, want ErrNotLowBalance", err)
+	if err := e.repo.Save(ctx, n); !errors.Is(err, notification.ErrNotLowBalance) {
+		t.Fatalf("Save(app row) = %v, want ErrNotLowBalance", err)
 	}
 	if got := rowText(t, e, app); got != before {
 		t.Fatalf("app row changed:\n%s", got)
@@ -166,16 +166,16 @@ func TestRepo_LowBalanceWritesRefuseAnotherKind(t *testing.T) {
 	forged := e.notification(model.NotificationActive, model.PaymentKindTransaction, vo.NewId(), "")
 	forged.ID = app
 	var nf *errs.NotFoundError
-	if err := e.repo.SaveLowBalance(ctx, forged); !errors.As(err, &nf) {
-		t.Fatalf("SaveLowBalance(forged) = %v, want NotFound", err)
+	if err := e.repo.Save(ctx, forged); !errors.As(err, &nf) {
+		t.Fatalf("Save(forged) = %v, want NotFound", err)
 	}
 	if got := rowText(t, e, app); got != before {
 		t.Fatalf("app row changed:\n%s", got)
 	}
 
 	other := &model.Notification{ID: vo.NewId(), UserID: e.userID, Kind: "app", State: model.NotificationActive, FirstSeenAt: t0, UpdatedAt: t0}
-	if err := e.repo.InsertLowBalance(ctx, other); !errors.Is(err, notification.ErrNotLowBalance) {
-		t.Fatalf("InsertLowBalance(app) = %v, want ErrNotLowBalance", err)
+	if err := e.repo.Insert(ctx, other); !errors.Is(err, notification.ErrNotLowBalance) {
+		t.Fatalf("Insert(app) = %v, want ErrNotLowBalance", err)
 	}
 }
 
@@ -209,7 +209,7 @@ func TestRepo_DismissAnyKind(t *testing.T) {
 	activated := t0
 	lb := e.notification(model.NotificationActive, model.PaymentKindRecurring, vo.NewId(), "2026-12-07")
 	lb.ActivatedAt = &activated
-	mustNoErr(t, e.repo.InsertLowBalance(ctx, lb))
+	mustNoErr(t, e.repo.Insert(ctx, lb))
 	mustNoErr(t, e.repo.Dismiss(ctx, lb.ID, at))
 	d, err := e.repo.Get(ctx, lb.ID)
 	mustNoErr(t, err)
@@ -358,7 +358,7 @@ func TestAppRows_RoundTrip(t *testing.T) {
 		t.Fatalf("GetApp(missing) = %v, want NotFound", err)
 	}
 	lb := e.notification(model.NotificationActive, model.PaymentKindTransaction, vo.NewId(), "")
-	mustNoErr(t, e.repo.InsertLowBalance(ctx, lb))
+	mustNoErr(t, e.repo.Insert(ctx, lb))
 	got, err := e.repo.Get(ctx, lb.ID)
 	mustNoErr(t, err)
 	if got.App != nil {
@@ -418,7 +418,7 @@ func TestAppRows_DeletesTakeDeliveriesFirst(t *testing.T) {
 	}
 	n11, n21, n12 := withDelivery(p11), withDelivery(p21), withDelivery(p12)
 	lb := e.notification(model.NotificationActive, model.PaymentKindTransaction, vo.NewId(), "")
-	mustNoErr(t, e.repo.InsertLowBalance(ctx, lb))
+	mustNoErr(t, e.repo.Insert(ctx, lb))
 	mustNoErr(t, e.repo.InsertDelivery(ctx, e.delivery(lb.ID, model.DeliveryPending)))
 
 	check := func(step string, gone, kept []vo.Id) {
@@ -475,7 +475,7 @@ func TestAppRows_ListsAndPairs(t *testing.T) {
 	sameA := seedApp(t, e, p2, fixture.AppNotification{Key: "a", FirstSeenAt: now.Add(-5 * time.Hour), ActivatedAt: now.Add(-2 * time.Hour), ExpiresAt: now.Add(time.Hour)})
 	sameB := seedApp(t, e, p2, fixture.AppNotification{Key: "b", FirstSeenAt: now.Add(-5 * time.Hour), ActivatedAt: now.Add(-2 * time.Hour), ExpiresAt: now.Add(time.Hour)})
 	lb := e.notification(model.NotificationActive, model.PaymentKindTransaction, vo.NewId(), "")
-	mustNoErr(t, e.repo.InsertLowBalance(ctx, lb))
+	mustNoErr(t, e.repo.Insert(ctx, lb))
 	other := installFor(t, e, e.secondUser(t), p1.client)
 	seedApp(t, e, other, fixture.AppNotification{Key: "other user", ExpiresAt: now.Add(time.Hour)})
 	quiet := installedApp(t, e, e.userID)
@@ -600,7 +600,7 @@ func TestAppRows_SkipPendingForApp(t *testing.T) {
 	otherClientPending := withStatus(otherClient, "pending", model.DeliveryPending)
 	otherUserPending := withStatus(otherUser, "pending", model.DeliveryPending)
 	lb := e.notification(model.NotificationActive, model.PaymentKindTransaction, vo.NewId(), "")
-	mustNoErr(t, e.repo.InsertLowBalance(ctx, lb))
+	mustNoErr(t, e.repo.Insert(ctx, lb))
 	mustNoErr(t, e.repo.InsertDelivery(ctx, e.delivery(lb.ID, model.DeliveryPending)))
 
 	mustNoErr(t, e.repo.SkipPendingForApp(ctx, p.user, p.client))

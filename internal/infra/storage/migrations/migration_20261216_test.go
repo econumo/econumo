@@ -3,83 +3,118 @@ package migrations_test
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
 )
 
-var appActivityIndexes = []string{
-	"idx_app_activity_occurred",
-	"idx_app_activity_user_client",
-	"idx_app_activity_user_id",
-	"idx_app_activity_user_occurred",
-	"uniq_app_activity_fold_key",
+func TestMigration20261216_KeepsExistingOAuthRows(t *testing.T) {
+	db := runUpTo(t, "embedded_apps_schema", "20261216000000")
+	checkEmbeddedAppsSchema(t, db, func(q string) string { return q }, func() { runAll(t, db) })
 }
 
-func TestMigration20261216_AppActivityTable(t *testing.T) {
-	db := runUpTo(t, "app_activity_schema", "20261216000000")
-	runAll(t, db)
-	got := indexNames(t, db, `SELECT lower(name) FROM sqlite_master WHERE type = 'index' AND tbl_name = 'app_activity' AND sql IS NOT NULL ORDER BY 1`)
-	if !slices.Equal(got, appActivityIndexes) {
-		t.Fatalf("indexes = %v, want %v", got, appActivityIndexes)
-	}
-	checkAppActivityConstraints(t, db, func(q string) string { return q })
+// oauthRowDumps lists the pre-migration columns of every OAuth table, so the
+// same queries read the rows before and after the migration.
+var oauthRowDumps = []string{
+	`SELECT id, name, redirect_uris, secret_hash, created_at, last_used_at, owner_user_id, is_global FROM oauth_clients ORDER BY id`,
+	`SELECT id, user_id, client_id, refresh_token_hash, created_at, last_used_at, expires_at, revoked_at, scope FROM oauth_grants ORDER BY id`,
+	`SELECT code_hash, client_id, user_id, redirect_uri, code_challenge, resource, credentials_generation, created_at, expires_at, scope
+		FROM oauth_authorization_codes ORDER BY code_hash`,
+	`SELECT id, user_id, kind, token_hash, scope, created_at, expires_at, revoked_at, grant_id FROM access_tokens ORDER BY id`,
+	`SELECT id, user_id, name, value, created_at, updated_at FROM users_options ORDER BY id`,
 }
 
-func indexNames(t *testing.T, db *sql.DB, q string) []string {
-	t.Helper()
-	rows, err := db.QueryContext(context.Background(), q)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer rows.Close()
-	var out []string
-	for rows.Next() {
-		var n string
-		if err := rows.Scan(&n); err != nil {
-			t.Fatal(err)
-		}
-		out = append(out, n)
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatal(err)
-	}
-	return out
-}
-
-func checkAppActivityConstraints(t *testing.T, db *sql.DB, rebind func(string) string) {
+func checkEmbeddedAppsSchema(t *testing.T, db *sql.DB, rebind func(string) string, migrate func()) {
 	t.Helper()
 	ctx := context.Background()
+	mustExec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, rebind(q), args...); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	count := func(q string) int {
+		t.Helper()
+		var n int
+		if err := db.QueryRowContext(ctx, q).Scan(&n); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+		return n
+	}
+	dump := func() [][]string {
+		t.Helper()
+		var out [][]string
+		for _, q := range oauthRowDumps {
+			rows, err := db.QueryContext(ctx, q)
+			if err != nil {
+				t.Fatalf("%s: %v", q, err)
+			}
+			cols, _ := rows.Columns()
+			var lines []string
+			for rows.Next() {
+				vals := make([]any, len(cols))
+				ptrs := make([]any, len(cols))
+				for i := range vals {
+					ptrs[i] = &vals[i]
+				}
+				if err := rows.Scan(ptrs...); err != nil {
+					t.Fatal(err)
+				}
+				parts := make([]string, len(vals))
+				for i, v := range vals {
+					if b, ok := v.([]byte); ok {
+						v = string(b)
+					}
+					parts[i] = fmt.Sprint(v)
+				}
+				lines = append(lines, strings.Join(parts, "|"))
+			}
+			if err := rows.Err(); err != nil {
+				t.Fatal(err)
+			}
+			rows.Close()
+			if len(lines) == 0 {
+				t.Fatalf("no seeded rows for %s", q)
+			}
+			out = append(out, lines)
+		}
+		return out
+	}
+
 	const (
-		ts   = "'2026-12-09 10:00:00'"
-		user = "00000000-0000-4000-8000-000000000001"
+		ts     = "'2026-12-01 10:00:00'"
+		user   = "00000000-0000-4000-8000-000000000001"
+		client = "00000000-0000-4000-8000-000000000002"
+		grant  = "00000000-0000-4000-8000-000000000003"
+		token  = "00000000-0000-4000-8000-000000000004"
+		option = "00000000-0000-4000-8000-000000000005"
 	)
-	if _, err := db.ExecContext(ctx, rebind(`INSERT INTO users (id, identifier, email, name, avatar, password, salt, algorithm, created_at, updated_at, is_active)
-		VALUES (?, ?, 'u@x.test', 'U', 'face:sky', 'x', 's', 'argon2id', `+ts+`, `+ts+`, TRUE)`), user, user); err != nil {
-		t.Fatal(err)
+	mustExec(`INSERT INTO users (id, identifier, email, name, avatar, password, salt, algorithm, created_at, updated_at, is_active)
+		VALUES (?, ?, 'u@x.test', 'U', 'face:sky', 'x', 's', 'argon2id', `+ts+`, `+ts+`, TRUE)`, user, user)
+	mustExec(`INSERT INTO users_options (id, user_id, name, value, created_at, updated_at) VALUES (?, ?, 'onboarding', 'completed', `+ts+`, `+ts+`)`, option, user)
+	mustExec(`INSERT INTO oauth_clients (id, name, redirect_uris, secret_hash, created_at, last_used_at, owner_user_id, is_global)
+		VALUES (?, 'Claude', '["https://claude.ai/cb"]', NULL, `+ts+`, `+ts+`, ?, FALSE)`, client, user)
+	mustExec(`INSERT INTO oauth_grants (id, user_id, client_id, refresh_token_hash, created_at, last_used_at, expires_at, scope)
+		VALUES (?, ?, ?, 'refresh', `+ts+`, `+ts+`, '2027-03-01 10:00:00', 'mcp')`, grant, user, client)
+	mustExec(`INSERT INTO oauth_authorization_codes (code_hash, client_id, user_id, redirect_uri, code_challenge, resource, credentials_generation, created_at, expires_at, scope)
+		VALUES ('code', ?, ?, 'https://claude.ai/cb', 'challenge', 'https://x.test/mcp', 2, `+ts+`, `+ts+`, 'mcp')`, client, user)
+	mustExec(`INSERT INTO access_tokens (id, user_id, kind, token_hash, scope, created_at, last_used_at, expires_at, grant_id)
+		VALUES (?, ?, 'oauth', 'token-hash', 'mcp', `+ts+`, `+ts+`, '2026-12-01 11:00:00', ?)`, token, user, grant)
+
+	before := dump()
+	migrate()
+	if after := dump(); !slices.EqualFunc(before, after, slices.Equal) {
+		t.Fatalf("rows changed:\nbefore %v\nafter  %v", before, after)
 	}
-	insertFrom := func(id, source, kind, outcome string, count int) error {
-		_, err := db.ExecContext(ctx, rebind(`INSERT INTO app_activity (id, user_id, client_id, grant_id, app_name, source, subject, verb, kind, outcome, count, occurred_at)
-			VALUES (?, ?, '00000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000003', 'Notes', ?, 'transaction', 'added', ?, ?, ?, `+ts+`)`),
-			id, user, source, kind, outcome, count)
-		return err
+	if n := count(`SELECT COUNT(*) FROM oauth_clients WHERE app_origin IS NULL AND app_manifest IS NULL AND app_logo IS NULL
+		AND app_logo_type IS NULL AND app_manifest_fetched_at IS NULL AND app_manifest_checked_at IS NULL`); n != 1 {
+		t.Fatalf("clients with no app: %d, want 1", n)
 	}
-	insert := func(id, kind, outcome string, count int) error { return insertFrom(id, "app", kind, outcome, count) }
-	if err := insert("00000000-0000-4000-8000-000000000010", "write", "ok", 1); err != nil {
-		t.Fatalf("a valid row: %v", err)
+	if n := count(`SELECT COUNT(*) FROM oauth_authorization_codes WHERE approval_id IS NULL`); n != 1 {
+		t.Fatalf("codes with no approval: %d, want 1", n)
 	}
-	if err := insert("00000000-0000-4000-8000-000000000011", "x", "ok", 1); err == nil {
-		t.Fatal("kind 'x' passed the CHECK")
-	}
-	if err := insert("00000000-0000-4000-8000-000000000012", "read", "maybe", 1); err == nil {
-		t.Fatal("outcome 'maybe' passed the CHECK")
-	}
-	if err := insert("00000000-0000-4000-8000-000000000013", "read", "ok", 0); err == nil {
-		t.Fatal("count 0 passed the CHECK")
-	}
-	if err := insertFrom("00000000-0000-4000-8000-000000000014", "token", "read", "ok", 1); err != nil {
-		t.Fatalf("a token row: %v", err)
-	}
-	if err := insertFrom("00000000-0000-4000-8000-000000000015", "user", "read", "ok", 1); err == nil {
-		t.Fatal("source 'user' passed the CHECK")
+	if n := count(`SELECT COUNT(*) FROM oauth_app_installs`); n != 0 {
+		t.Fatalf("oauth_app_installs rows: %d, want 0", n)
 	}
 }

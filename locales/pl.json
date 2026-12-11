@@ -987,6 +987,7 @@
       "reason_unknown": "Serwer odrzucił tę zmianę."
     },
     "sections": {
+      "today": "Dzisiaj",
       "low_balance": "Niskie saldo",
       "due": "Zaplanowane transakcje",
       "sharing": "Udostępnianie",
@@ -997,6 +998,12 @@
       "skipped": "Pominięte ({count})",
       "suggested_rules": "Sugerowane reguły",
       "apps": "Aplikacje"
+    },
+    "reminder": {
+      "title": "Coś do zapisania dzisiaj?",
+      "text": "Dzisiaj nie dodano jeszcze żadnych wydatków. To zajmie minutę.",
+      "add": "Dodaj transakcję",
+      "dismiss": "Ukryj na dziś"
     },
     "low_balance": {
       "tomorrow": "Jutro",
@@ -1848,7 +1855,16 @@
       "currency_title": "Waluta",
       "add": "Dodaj konto",
       "default_cash": "Gotówka",
-      "balance_of": "Saldo konta {name}"
+      "balance_of": "Saldo konta {name}",
+      "imported_balance": "Zaimportowane saldo: {amount}",
+      "which_currency": "Która waluta jest właściwa?",
+      "choose_currency": "Wybierz walutę",
+      "currency_typed": "{code} · wpisana przez ciebie",
+      "currency_imported": "{code} · z pliku",
+      "amount_stays": "Kwota pozostaje {amount}.",
+      "choose_currency_for": "Wybierz walutę dla {name}",
+      "currency_for": "{code}, waluta konta {name}",
+      "which_balance": "Które saldo jest właściwe?"
     },
     "categories_step": {
       "heading": "Na co wydajesz pieniądze?",
@@ -1875,31 +1891,41 @@
       "title": "Pierwsze kroki",
       "progress": "Pierwsze kroki · {current} z {total}",
       "complete_setup": "Zakończ konfigurację",
-      "optional": "opcjonalnie",
-      "import": "Import",
       "categories": "Kategorie",
       "accounts": "Konta",
       "plan": "Budżet i plan",
-      "home_screen": "Zainstaluj aplikację",
+      "notifications": "Powiadomienia",
       "connect": "Połącz",
       "menu": "Menu",
       "finish": "Zakończ",
       "state_done": "gotowe",
       "state_skipped": "pominięte"
     },
-    "import_step": {
-      "heading": "Przenieś swoją historię",
-      "text": "Masz eksport z banku lub innej aplikacji? Zaimportuj go, aby za jednym razem utworzyć konta, kategorie i transakcje.",
-      "choose": "Zaimportuj swoje dane",
-      "no_file": "Nie mam",
-      "drop_here": "lub upuść go tutaj",
-      "not_csv": "Tutaj można importować tylko pliki CSV i Excel (.xlsx)."
-    },
-    "install_step": {
-      "heading": "Econumo zawsze pod ręką",
-      "text": "Dodaj go do ekranu głównego, by zapisanie kawy zajmowało sekundy.",
-      "install": "Zainstaluj",
-      "done": "Gotowe"
+    "notifications_step": {
+      "handoff_failed": "Nie udało się przygotować tego kroku. Sprawdź połączenie i spróbuj ponownie.",
+      "install_heading": "Zainstaluj Econumo",
+      "install_text": "Zainstaluj aplikację, aby Econumo mogło wieczorem przypomnieć Ci o zapisaniu wydatków z całego dnia. Potem zdecydujesz, czy włączyć przypomnienie.",
+      "ios_then_open": "Po instalacji otwórz Econumo z ekranu początkowego, aby kontynuować. Jeśli pojawi się prośba, zaloguj się na to samo konto.",
+      "installed": "Zainstalowano. Otwórz Econumo z ekranu głównego.",
+      "already_installed": "Masz już aplikację? Otwórz Econumo z ekranu głównego, aby kontynuować.",
+      "install_app": "Zainstaluj aplikację",
+      "reminder_heading": "Otrzymuj codzienne przypomnienie",
+      "reminder_text": "W dni bez nowych transakcji przypomnimy Ci po {time} tutaj i wszędzie, gdzie otrzymujesz powiadomienia Econumo.",
+      "consent": "Ten telefon będzie też otrzymywać Twoje inne powiadomienia Econumo, np. ostrzeżenia o niskim saldzie.",
+      "no_account": "Przypomnienia zaczną się, gdy dodasz konto, na którym możesz zapisywać transakcje.",
+      "turn_on": "Włącz codzienne przypomnienie",
+      "notify_phone": "Powiadamiaj na tym telefonie",
+      "already_on": "Codzienne przypomnienie jest już włączone. Dodaj ten telefon, aby otrzymywać je także tutaj.",
+      "continue": "Dalej",
+      "blocked": "Powiadomienia są zablokowane na tym telefonie",
+      "how_to_allow": "Jak zezwolić na powiadomienia",
+      "allow_ios": "Otwórz aplikację Ustawienia, stuknij Powiadomienia, potem Econumo, i włącz Zezwalaj na powiadomienia.",
+      "allow_android": "Przytrzymaj ikonę Econumo, stuknij Informacje o aplikacji, potem Powiadomienia, i włącz je.",
+      "allow_return": "Potem wróć do Econumo, aby dokończyć konfigurację tego telefonu.",
+      "check_failed": "Nie udało się sprawdzić powiadomień na tym telefonie.",
+      "save_failed": "Nie udało się zapisać wyboru. Spróbuj ponownie.",
+      "waiting_heading": "Dokończ na telefonie",
+      "waiting": "Otwórz Econumo z ekranu początkowego telefonu, aby kontynuować, albo zakończ konfigurację tutaj."
     },
     "connect_step": {
       "heading": "Połącz swoje konta",
@@ -1923,6 +1949,14 @@
       "copied": "Skopiowano",
       "later": "Możesz je skonfigurować później w Ustawieniach.",
       "finish": "Zakończ konfigurację"
+    },
+    "import_link": {
+      "open": "Importuj plik",
+      "setup_failed": "Transakcje zaimportowane. Konfiguracja jest niepełna.",
+      "setup_failed_no_rows": "Konfiguracja importu się nie zakończyła.",
+      "setup_failed_consequence": "Jeśli zakończysz konfigurację teraz, konta z tego pliku nie zostaną dodane do budżetu.",
+      "retry_setup": "Ponów konfigurację",
+      "setting_up": "Konfigurowanie importu…"
     },
     "retry": "Spróbuj ponownie",
     "save_continue": "Zapisz i przejdź dalej",
@@ -2953,7 +2987,15 @@
         "step_install": "Wybierz „Zainstaluj” (w starszych wersjach „Dodaj do ekranu głównego”).",
         "step_confirm": "Potwierdź. Econumo pojawi się na ekranie głównym."
       },
+      "android_chrome": {
+        "step_menu": "Stuknij ⋮ w Chrome.",
+        "step_add": "Stuknij „Dodaj do ekranu głównego”.",
+        "step_install": "Stuknij „Zainstaluj”."
+      },
       "close": "Rozumiem"
+    },
+    "steps": {
+      "ios_open_web_app": "Jeśli widzisz „Otwórz jako aplikację webową”, zostaw tę opcję włączoną."
     }
   },
   "whatsNew": {
@@ -3297,6 +3339,9 @@
       "deletion_already_marked": "Ten użytkownik jest już oznaczony do usunięcia.",
       "deletion_not_marked": "Ten użytkownik nie jest oznaczony do usunięcia."
     },
+    "onboarding": {
+      "handoff_pending": "Dokończ konfigurację na telefonie lub ją pomiń."
+    },
     "notification": {
       "telegram_unavailable": "Telegram jest teraz niedostępny. Spróbuj ponownie później.",
       "session_required": "Połącz Telegram z aplikacji Econumo, w której jesteś zalogowany.",
@@ -3412,6 +3457,11 @@
       "title": "Aplikacja: {name}",
       "open": "Otwórz w Econumo: {url}"
     },
+    "reminder": {
+      "title": "Coś do zapisania na dziś?",
+      "body": "Dziś nie dodano jeszcze żadnych wydatków. To zajmie tylko minutę.",
+      "open": "Dodaj transakcję: {url}"
+    },
     "test": {
       "title": "Powiadomienie testowe",
       "message": "To jest powiadomienie testowe z Econumo."
@@ -3440,6 +3490,12 @@
       "telegram_disconnect_question": "Rozłączyć Telegram? Econumo przestanie wysyłać powiadomienia na ten czat.",
       "low_balance": "Niskie saldo",
       "low_balance_hint": "Na koncie zabraknie pieniędzy na nadchodzącą płatność",
+      "reminder": "Codzienne przypomnienie",
+      "reminder_hint": "Tylko w dni bez nowych transakcji",
+      "reminder_hour": "Przypomnij mi po",
+      "reminder_paused_readonly": "Przypomnienie jest wstrzymane, dopóki Twoje konto jest tylko do odczytu.",
+      "reminder_paused_no_account": "Przypomnienie jest wstrzymane, dopóki nie masz konta, do którego możesz dodawać transakcje.",
+      "reminder_no_channel": "Żaden kanał nie jest jeszcze włączony. Włącz jeden poniżej, aby dostawać to przypomnienie.",
       "push": "Powiadomienia push",
       "push_this_device": "To urządzenie",
       "push_turn_on": "Włącz",

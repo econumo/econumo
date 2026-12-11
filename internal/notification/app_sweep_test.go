@@ -65,7 +65,7 @@ func TestSweep_DeletesExpiredRowsOfEveryState(t *testing.T) {
 	live := e.store("live", stored{expires: e.now.Add(time.Second), delivery: true})
 	paymentDate := e.now.AddDate(0, 0, 2)
 	amount, needed := vo.NewDecimal("10"), vo.NewDecimal("5")
-	if err := e.repo.InsertLowBalance(e.ctx, &model.Notification{
+	if err := e.repo.Insert(e.ctx, &model.Notification{
 		ID: vo.NewId(), UserID: e.user, AccountID: e.account, Kind: model.NotificationKindLowBalance, State: model.NotificationCandidate,
 		PaymentKind: model.PaymentKindTransaction, PaymentID: vo.NewId(), PaymentDate: &paymentDate, Amount: &amount, Needed: &needed,
 		FirstSeenAt: e.now.AddDate(0, 0, -40), UpdatedAt: e.now.AddDate(0, 0, -40),

@@ -507,7 +507,7 @@ it('an older server without the notification route is no failure', async () => {
   const { result } = renderHook(() => useInbox(), { wrapper })
   await waitFor(() => expect(result.current.isLoaded).toBe(true))
   expect(result.current.importsError).toBe(false)
-  expect(result.current.lowBalance).toEqual({ items: [], numberFormat: null })
+  expect(result.current.lowBalance).toEqual({ items: [], reminder: null, numberFormat: null })
 })
 
 it('offline, a low balance list never loaded on this device reads as unavailable', async () => {
@@ -753,5 +753,61 @@ describe('app notifications', () => {
     await act(async () => list.answer(1, noticeList('n2')))
     await waitFor(() => expect(result.current.appNotifications.items.map((n) => n.id)).toEqual(['n2']))
     expect(result.current.count).toBe(1)
+  })
+})
+
+describe('the daily reminder', () => {
+  const reminderAt = (expiresAt: string) => ({ id: 'r1', date: '2026-12-10', expiresAt })
+  const farFuture = '2099-01-01 00:00:00'
+  const listWith = (reminder: unknown) => http.get('*/api/v1/notification/get-notification-list', () =>
+    HttpResponse.json({ success: true, message: '', data: { items: [], reminder, numberFormat: null } }))
+
+  afterEach(() => {
+    vi.useRealTimers()
+    onlineManager.setOnline(true)
+  })
+
+  it('reaches the card and the badge from the real query', async () => {
+    server.use(listWith(reminderAt(farFuture)), ...coreHandlers())
+    const { result } = renderHook(() => useInbox(), { wrapper: makeWrapper() })
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+    expect(result.current.reminder).toEqual(reminderAt(farFuture))
+    expect(result.current.count).toBe(1)
+  })
+
+  it('is absent when the list has none', async () => {
+    server.use(listWith(null), ...coreHandlers())
+    const { result } = renderHook(() => useInbox(), { wrapper: makeWrapper() })
+    await waitFor(() => expect(result.current.isLoaded).toBe(true))
+    expect(result.current.reminder).toBeNull()
+    expect(result.current.count).toBe(0)
+  })
+
+  it('is hidden while an add waits to be sent', async () => {
+    server.use(listWith(reminderAt(farFuture)), ...coreHandlers())
+    await loadPendingWrites('u1')
+    const { result } = renderHook(() => useInbox(), { wrapper: makeWrapper() })
+    await waitFor(() => expect(result.current.reminder).not.toBeNull())
+    await act(async () => {
+      await mutate((ops) => addChange(ops, { kind: 'tx-create', txId: 't1', payload: {} as never }, { key: 'k1', seq: 1 }))
+    })
+    expect(result.current.reminder).toBeNull()
+    expect(result.current.count).toBe(0)
+    resetPendingWritesForTests()
+  })
+
+  it('offline, hides at expiresAt without a refetch', async () => {
+    onlineManager.setOnline(false)
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: new Date('2026-12-10T20:00:00Z') })
+    queryClient.setQueryData(queryKeys.notifications, { items: [], reminder: reminderAt('2026-12-10 21:00:00'), numberFormat: null })
+    const { result } = renderHook(() => useInbox(), { wrapper })
+    expect(result.current.reminder).not.toBeNull()
+    await act(async () => { vi.advanceTimersByTime(59 * 60 * 1000) })
+    expect(result.current.reminder).not.toBeNull()
+    await act(async () => { vi.advanceTimersByTime(2 * 60 * 1000) })
+    expect(result.current.reminder).toBeNull()
+    expect(result.current.count).toBe(0)
   })
 })

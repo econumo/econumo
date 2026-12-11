@@ -24,6 +24,8 @@ interface FileStepProps {
   /** an already translated server message, shown like `error` */
   serverError?: string | null
   onCancelReading?: () => void
+  /** no file may be picked: the last upload's onboarding setup must be retried first */
+  disabled?: boolean
 }
 
 export function FileStep({
@@ -36,6 +38,7 @@ export function FileStep({
   statements = false,
   serverError = null,
   onCancelReading,
+  disabled = false,
 }: FileStepProps) {
   const { t } = useTranslation()
   const input = useRef<HTMLInputElement>(null)
@@ -53,6 +56,7 @@ export function FileStep({
   const drop = (e: DragEvent) => {
     e.preventDefault()
     setDragging(false)
+    if (disabled) return
     const file = e.dataTransfer.files[0]
     if (file) onFile(file)
   }
@@ -63,9 +67,10 @@ export function FileStep({
         type="button"
         data-dragging={dragging || undefined}
         className={cn(
-          'flex flex-col items-center gap-2 rounded-xl border-2 border-dashed border-primary/40 bg-primary/5 p-8 text-sm text-muted-foreground transition-colors outline-none hover:bg-primary/10 focus-visible:ring-2 focus-visible:ring-ring/50',
+          'flex flex-col items-center gap-2 rounded-xl border-2 border-dashed border-primary/40 bg-primary/5 p-8 text-sm text-muted-foreground transition-colors outline-none hover:bg-primary/10 focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50',
           dragging && 'border-primary bg-primary/15 text-foreground',
         )}
+        disabled={disabled}
         onClick={() => input.current?.click()}
         onDragEnter={dragOver}
         onDragOver={dragOver}
@@ -82,6 +87,7 @@ export function FileStep({
         accept={accept}
         className="sr-only"
         tabIndex={-1}
+        disabled={disabled}
         aria-label={t('transactions.import_wizard.file.choose')}
         onChange={(e) => {
           const file = e.target.files?.[0]

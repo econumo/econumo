@@ -1,33 +1,29 @@
 -- name: InsertNotification :exec
-INSERT INTO notifications (id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at)
-VALUES (?, ?, 'low_balance', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO notifications (id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at, expires_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: GetNotification :one
-SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at, client_id, approval_id, app_notification_id, app_text, app_path, expires_at
+SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at, expires_at, client_id, approval_id, app_notification_id, app_text, app_path
 FROM notifications
 WHERE id = ?;
 
 -- name: ListNotificationsByUser :many
-SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at, client_id, approval_id, app_notification_id, app_text, app_path, expires_at
+SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at, expires_at, client_id, approval_id, app_notification_id, app_text, app_path
 FROM notifications
 WHERE user_id = ? AND kind = 'low_balance'
 ORDER BY first_seen_at, id;
 
 -- name: ListNotificationsByUserStates :many
 -- states is a JSON array of state names.
-SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at, client_id, approval_id, app_notification_id, app_text, app_path, expires_at
+SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at, expires_at, client_id, approval_id, app_notification_id, app_text, app_path
 FROM notifications
 WHERE user_id = sqlc.arg(user_id) AND kind = 'low_balance' AND state IN (SELECT j.value FROM (SELECT CAST(sqlc.arg(states) AS TEXT) AS s) w, json_each(w.s) j)
 ORDER BY first_seen_at, id;
 
 -- name: UpdateNotification :execrows
 UPDATE notifications
-SET state = ?, account_id = ?, payment_kind = ?, payment_id = ?, due_at_key = ?, payment_date = ?, amount = ?, needed = ?, first_seen_at = ?, activated_at = ?, resolved_at = ?, updated_at = ?
-WHERE id = ? AND kind = 'low_balance';
-
--- name: DismissNotification :execrows
--- Any kind: only the state and its time are written.
-UPDATE notifications SET state = 'dismissed', updated_at = ? WHERE id = ?;
+SET kind = ?, state = ?, account_id = ?, payment_kind = ?, payment_id = ?, due_at_key = ?, payment_date = ?, amount = ?, needed = ?, first_seen_at = ?, activated_at = ?, resolved_at = ?, updated_at = ?, expires_at = ?
+WHERE id = ? AND kind <> 'app';
 
 -- name: LockNotificationRow :exec
 SELECT id FROM notifications WHERE id = ?;
@@ -162,7 +158,7 @@ DELETE FROM notifications WHERE id = ? AND kind = 'low_balance' AND state = 'can
 SELECT DISTINCT user_id FROM notifications WHERE kind = 'low_balance' AND state IN ('candidate', 'active') ORDER BY user_id;
 
 -- name: GetAppNotification :one
-SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at, client_id, approval_id, app_notification_id, app_text, app_path, expires_at
+SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at, expires_at, client_id, approval_id, app_notification_id, app_text, app_path
 FROM notifications
 WHERE kind = 'app' AND user_id = ? AND client_id = ? AND app_notification_id = ?;
 
@@ -216,7 +212,7 @@ WHERE notification_id IN (SELECT n.id FROM notifications n WHERE n.kind = 'app' 
 DELETE FROM notifications WHERE kind = 'app' AND user_id = ? AND client_id = ? AND expires_at <= ?;
 
 -- name: ListAppNotificationsByUser :many
-SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at, client_id, approval_id, app_notification_id, app_text, app_path, expires_at
+SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at, expires_at, client_id, approval_id, app_notification_id, app_text, app_path
 FROM notifications
 WHERE kind = 'app' AND state = 'active' AND user_id = ? AND expires_at > ?
 ORDER BY activated_at DESC, id;
@@ -258,3 +254,43 @@ SELECT id FROM users WHERE id = sqlc.arg(id);
 
 -- name: ShareLockNotificationAccount :many
 SELECT id FROM accounts WHERE id = sqlc.arg(id);
+
+-- name: DismissNotification :execrows
+-- State only, whatever the kind: the caller has already judged the row.
+UPDATE notifications SET state = 'dismissed', updated_at = ? WHERE id = ?;
+
+-- name: InsertDailyReminder :execrows
+-- One reminder per user and local day: a repeat answers zero rows.
+INSERT INTO notifications (id, user_id, kind, state, due_at_key, first_seen_at, activated_at, updated_at, expires_at)
+VALUES (?, ?, 'daily_reminder', 'active', ?, ?, ?, ?, ?)
+ON CONFLICT (user_id, due_at_key) WHERE kind = 'daily_reminder' DO NOTHING;
+
+-- name: CountDailyRemindersForDate :one
+SELECT COUNT(*) FROM notifications WHERE user_id = ? AND kind = 'daily_reminder' AND due_at_key = ?;
+
+-- name: ListOpenDailyReminders :many
+SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at, expires_at, client_id, approval_id, app_notification_id, app_text, app_path
+FROM notifications
+WHERE user_id = ? AND kind = 'daily_reminder' AND state = 'active'
+ORDER BY first_seen_at, id;
+
+-- name: ListUserIDsWithOpenDailyReminders :many
+SELECT DISTINCT user_id FROM notifications WHERE kind = 'daily_reminder' AND state = 'active' ORDER BY user_id;
+
+-- name: SkipPendingDeliveriesForNotification :exec
+-- Only an open daily reminder's deliveries: a low-balance warning is never touched.
+UPDATE notification_deliveries SET status = 'skipped'
+WHERE notification_id = ? AND status = 'pending'
+  AND notification_id IN (SELECT n.id FROM notifications n WHERE n.kind = 'daily_reminder' AND n.state = 'active');
+
+-- name: ResolveDailyReminder :execrows
+UPDATE notifications SET state = 'resolved', resolved_at = ?, updated_at = ?
+WHERE id = ? AND kind = 'daily_reminder' AND state = 'active';
+
+-- name: DeleteExpiredReminderDeliveries :exec
+-- Deliveries go before their notifications, the dispatcher's lock order.
+DELETE FROM notification_deliveries
+WHERE notification_id IN (SELECT id FROM notifications WHERE kind = 'daily_reminder' AND first_seen_at < ?);
+
+-- name: DeleteExpiredReminders :exec
+DELETE FROM notifications WHERE kind = 'daily_reminder' AND first_seen_at < ?;

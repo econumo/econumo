@@ -13,7 +13,8 @@ import { METRICS, trackEvent } from '@/lib/metrics'
 import type { InboxChannelDto, NotificationChannelDto, NotificationSettingsDto, TelegramChannelDto, UpdateNotificationSettingsDto } from '@/api/dto/notification'
 import { queryKeys } from '@/app/queryKeys'
 import { rangeValid } from './queries'
-import { NotificationsPage, formatHour } from './NotificationsPage'
+import { NotificationsPage } from './NotificationsPage'
+import { formatHour } from './formatHour'
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
 
@@ -1048,5 +1049,127 @@ describe('the apps that may notify', () => {
     expect(bdi).not.toBeNull()
     expect(bdi?.textContent).toBe(name)
     expect(link.querySelector('b')).toBeNull()
+  })
+})
+
+describe('daily reminder', () => {
+  type ReminderBody = { reminder?: boolean; reminderHour?: number }
+  const reminderSwitch = { name: 'Daily reminder' }
+
+  function withReminder(reminder: { enabled: boolean; hour: number; paused?: '' | 'readonly' | 'noAccount' }, range = { from: 9, to: 20 }): NotificationSettingsDto {
+    return { ...settings(), range, reminder: { paused: '', ...reminder } }
+  }
+
+  function serveReminder(bodies: ReminderBody[]) {
+    server.use(
+      http.post('*/api/v1/notification/update-reminder', async ({ request }) => {
+        const body = (await request.json()) as ReminderBody
+        bodies.push(body)
+        const prev = current.reminder!
+        current = { ...current, reminder: { ...prev, enabled: body.reminder ?? prev.enabled, hour: body.reminderHour ?? prev.hour } }
+        return ok(current)
+      }),
+    )
+  }
+
+  it('switching it on sends only reminder and fires ON with source settings', async () => {
+    current = withReminder({ enabled: false, hour: 20 })
+    const bodies: ReminderBody[] = []
+    serveReminder(bodies)
+    const user = userEvent.setup()
+    renderPage()
+    expect(screen.queryByRole('combobox', { name: 'Remind me after' })).not.toBeInTheDocument()
+    const sw = await screen.findByRole('switch', reminderSwitch)
+    expect(sw).toHaveAccessibleDescription('Only on days with no new transactions')
+    await user.click(sw)
+    await waitFor(() => expect(bodies).toEqual([{ reminder: true }]))
+    expect(trackEvent).toHaveBeenCalledWith(METRICS.NOTIFICATION_REMINDER_ON, { source: 'settings' })
+    expect(await screen.findByRole('combobox', { name: 'Remind me after' })).toHaveTextContent(formatHour(19))
+  })
+
+  it('switching it off fires OFF, and fires nothing when the answer did not flip it', async () => {
+    current = withReminder({ enabled: true, hour: 20 })
+    const bodies: ReminderBody[] = []
+    serveReminder(bodies)
+    const user = userEvent.setup()
+    renderPage()
+    await user.click(await screen.findByRole('switch', reminderSwitch))
+    await waitFor(() => expect(trackEvent).toHaveBeenCalledWith(METRICS.NOTIFICATION_REMINDER_OFF, { source: 'settings' }))
+    vi.mocked(trackEvent).mockClear()
+    server.use(http.post('*/api/v1/notification/update-reminder', () => ok(current)))
+    await user.click(screen.getByRole('switch', reminderSwitch))
+    await waitFor(() => expect(screen.getByRole('switch', reminderSwitch)).not.toBeChecked())
+    expect(trackEvent).not.toHaveBeenCalledWith(METRICS.NOTIFICATION_REMINDER_OFF, expect.anything())
+  })
+
+  it('an hour edit sends only reminderHour; an Inbox toggle sends no reminder fields', async () => {
+    current = withReminder({ enabled: true, hour: 20 }, { from: 9, to: 20 })
+    const bodies: ReminderBody[] = []
+    serveReminder(bodies)
+    const settingsBodies: Record<string, unknown>[] = []
+    server.use(
+      http.post('*/api/v1/notification/update-settings', async ({ request }) => {
+        const body = (await request.json()) as UpdateNotificationSettingsDto
+        settingsBodies.push(body as unknown as Record<string, unknown>)
+        current = applied(current, body)
+        return ok(current)
+      }),
+    )
+    const user = userEvent.setup()
+    renderPage()
+    await user.click(await screen.findByRole('combobox', { name: 'Remind me after' }))
+    const options = (await screen.findAllByRole('option')).map((o) => o.textContent)
+    expect(options).toEqual(Array.from({ length: 11 }, (_, i) => formatHour(9 + i)))
+    await user.click(screen.getByRole('option', { name: formatHour(18) }))
+    await waitFor(() => expect(bodies).toEqual([{ reminderHour: 18 }]))
+    expect(trackEvent).toHaveBeenCalledWith(METRICS.NOTIFICATION_REMINDER_HOUR)
+    await user.click(screen.getByRole('switch', { name: 'Inbox' }))
+    await waitFor(() => expect(settingsBodies).toHaveLength(1))
+    expect(settingsBodies[0]).toEqual({ from: 9, to: 20, lowBalance: true, inbox: false })
+    expect(bodies).toHaveLength(1)
+  })
+
+  it('fires the hour event only when the server\'s answer changes the hour', async () => {
+    current = withReminder({ enabled: true, hour: 20 }, { from: 9, to: 21 })
+    server.use(http.post('*/api/v1/notification/update-reminder', () => ok(current)))
+    const user = userEvent.setup()
+    renderPage()
+    await user.click(await screen.findByRole('combobox', { name: 'Remind me after' }))
+    await user.click(screen.getByRole('option', { name: formatHour(18) }))
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Remind me after' })).toHaveTextContent(formatHour(20)))
+    expect(trackEvent).not.toHaveBeenCalledWith(METRICS.NOTIFICATION_REMINDER_HOUR)
+  })
+
+  it('shows the hour clamped into the range', async () => {
+    current = withReminder({ enabled: true, hour: 22 }, { from: 9, to: 18 })
+    renderPage()
+    expect(await screen.findByRole('combobox', { name: 'Remind me after' })).toHaveTextContent(formatHour(17))
+  })
+
+  it('shows the paused line, keeps the switch usable, and warns when no channel is on', async () => {
+    current = { ...withReminder({ enabled: true, hour: 20, paused: 'readonly' }), channels: [inboxChannel(false)] }
+    renderPage()
+    expect(await screen.findByText('The reminder is paused while your account is read-only.')).toBeInTheDocument()
+    expect(screen.getByRole('switch', reminderSwitch)).toBeEnabled()
+    expect(screen.getByText('No channel is on yet. Turn one on below to get this reminder.')).toBeInTheDocument()
+  })
+
+  it('shows the no-account paused line and no channel warning while the Inbox is on', async () => {
+    current = withReminder({ enabled: true, hour: 20, paused: 'noAccount' })
+    renderPage()
+    expect(await screen.findByText('The reminder is paused until you have an account you can add transactions to.')).toBeInTheDocument()
+    // read with the switch it qualifies
+    expect(screen.getByRole('switch', reminderSwitch)).toHaveAccessibleDescription(expect.stringContaining('The reminder is paused until you have an account'))
+    expect(screen.queryByText(/No channel is on yet/)).not.toBeInTheDocument()
+  })
+
+  it('disables its controls offline', async () => {
+    current = withReminder({ enabled: true, hour: 20 })
+    renderPage()
+    await screen.findByRole('switch', reminderSwitch)
+    act(() => onlineManager.setOnline(false))
+    onTestFinished(() => act(() => onlineManager.setOnline(true)))
+    expect(screen.getByRole('switch', reminderSwitch)).toBeDisabled()
+    expect(screen.getByRole('combobox', { name: 'Remind me after' })).toBeDisabled()
   })
 })

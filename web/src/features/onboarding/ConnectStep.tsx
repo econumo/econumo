@@ -19,7 +19,7 @@ const SETTINGS: Record<Exclude<ConnectOption, 'mcp'>, string> = {
   simplefin: RouterPage.SETTINGS_SIMPLEFIN,
 }
 
-export function ConnectStep({ onDone, coreStepsDone, onCompleteSetup }: StepBodyProps) {
+export function ConnectStep({ onDone, coreStepsDone, handoffPending, onCompleteSetup, onLeave }: StepBodyProps) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const online = useOnline()
@@ -34,14 +34,14 @@ export function ConnectStep({ onDone, coreStepsDone, onCompleteSetup }: StepBody
   }
 
   // Once Categories and Accounts are done, leaving for a settings page wraps the guide up first,
-  // as the step is the guide's last; before that the user comes back to finish them.
+  // as the step is the guide's last; before that, or while the phone holds the install hand-off,
+  // the step is answered and the user comes back to finish the rest. A link never ends the hand-off.
   const open = (option: Exclude<ConnectOption, 'mcp'>) => {
     trackEvent(METRICS.ONBOARDING_CONNECT_OPEN, { option })
-    if (!coreStepsDone || !onCompleteSetup) {
-      navigate(SETTINGS[option])
-      return
-    }
-    run(() => onCompleteSetup(SETTINGS[option], 'connect'))
+    const to = SETTINGS[option]
+    if (coreStepsDone && !handoffPending && onCompleteSetup) run(() => onCompleteSetup(to, 'connect', false))
+    else if (onLeave) run(() => onLeave(to, 'connect'))
+    else navigate(to)
   }
 
   const copy = () => {
@@ -72,7 +72,7 @@ export function ConnectStep({ onDone, coreStepsDone, onCompleteSetup }: StepBody
               </div>
             ) : (
               <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
-                <Button type="button" variant="link" className="h-auto p-0" disabled={pending} onClick={() => open(option)}>
+                <Button type="button" variant="link" className="h-auto p-0" disabled={pending || !online} onClick={() => open(option)}>
                   {t(`onboarding.connect_step.${option}.link`)}
                 </Button>
                 {option === 'simplefin' ? (

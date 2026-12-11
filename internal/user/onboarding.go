@@ -11,10 +11,11 @@ import (
 )
 
 // CompleteOnboarding marks onboarding complete and returns the current user.
-func (s *Service) CompleteOnboarding(ctx context.Context, userID vo.Id) (*model.CompleteOnboardingResult, error) {
+// It refuses while the install hand-off to a phone is pending, unless the
+// request skips it (see model.User.CompleteOnboardingChecked).
+func (s *Service) CompleteOnboarding(ctx context.Context, userID vo.Id, req model.CompleteOnboardingRequest) (*model.CompleteOnboardingResult, error) {
 	u, err := s.mutate(ctx, userID, func(u *model.User, now time.Time) error {
-		u.CompleteOnboarding(now)
-		return nil
+		return u.CompleteOnboardingChecked(req.SkipHandoff, now)
 	})
 	if err != nil {
 		return nil, err
@@ -66,6 +67,24 @@ func (s *Service) MarkOnboardingStep(ctx context.Context, userID vo.Id, step str
 // onboarding reads.
 func (s *Service) OnboardingUser(ctx context.Context, userID vo.Id) (*model.CurrentUserResult, error) {
 	u, err := s.repo.GetByID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	cur, err := s.toCurrentUser(ctx, u)
+	if err != nil {
+		return nil, err
+	}
+	return &cur, nil
+}
+
+// SetNotificationsStep writes the notifications step's entry under the user
+// row lock (see model.User.SetNotificationsStep) and returns the refreshed
+// current user. Inside the caller's transaction it joins it.
+func (s *Service) SetNotificationsStep(ctx context.Context, userID vo.Id, state string) (*model.CurrentUserResult, error) {
+	u, err := s.mutate(ctx, userID, func(u *model.User, now time.Time) error {
+		u.SetNotificationsStep(state, now)
+		return nil
+	})
 	if err != nil {
 		return nil, err
 	}

@@ -11,5 +11,5 @@ import (
 // posted, so the posted transaction never sends a second message. It runs in
 // the post's own DB transaction.
 func (s *Service) RecurringPosted(ctx context.Context, templateID vo.Id, dueAt time.Time, txID vo.Id) error {
-	return s.repo.RekeyLowBalance(ctx, templateID, dueAt.Format(time.DateOnly), txID, s.clock.Now())
+	return s.repo.Rekey(ctx, templateID, dueAt.Format(time.DateOnly), txID, s.clock.Now())
 }

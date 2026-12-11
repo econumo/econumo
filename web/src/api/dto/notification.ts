@@ -18,6 +18,19 @@ export interface UpdateNotificationSettingsDto {
   inbox: boolean
 }
 
+/** the daily reminder: update-reminder writes only the fields it is given */
+export interface UpdateReminderDto {
+  reminder?: boolean
+  reminderHour?: number
+}
+
+export interface NotificationReminderDto {
+  enabled: boolean
+  hour: number
+  /** why it cannot fire now: '' (or absent) = it can */
+  paused?: '' | 'readonly' | 'noAccount' | null
+}
+
 export interface ChannelPendingLinkDto {
   id: Id
   displayName: string
@@ -99,6 +112,8 @@ export type NotificationChannelDto = InboxChannelDto | TelegramChannelDto | WebP
 export interface NotificationSettingsDto {
   range: NotificationRangeDto
   lowBalance: NotificationToggleDto
+  /** absent from a settings read an older build cached or an older server sent */
+  reminder?: NotificationReminderDto
   /** the Inbox first, then the external channels the server offers or the user still has a link to */
   channels: NotificationChannelDto[]
 }
@@ -129,8 +144,17 @@ export interface NotificationDto {
   currencyCode?: string
 }
 
+export interface NotificationReminderCardDto {
+  id: Id
+  date: string
+  /** UTC server datetime after which the card is no longer worth showing */
+  expiresAt: string
+}
+
 export interface NotificationListDto {
   items: NotificationDto[]
+  /** today's open daily reminder, never part of items; absent from an older cached list */
+  reminder?: NotificationReminderCardDto | null
   /** the stored number format the push text uses; null: none stored */
   numberFormat: string | null
 }

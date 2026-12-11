@@ -9,8 +9,9 @@ import (
 type NotificationKind string
 
 const (
-	NotificationKindLowBalance NotificationKind = "low_balance"
-	NotificationKindApp        NotificationKind = "app"
+	NotificationKindLowBalance    NotificationKind = "low_balance"
+	NotificationKindDailyReminder NotificationKind = "daily_reminder"
+	NotificationKindApp           NotificationKind = "app"
 )
 
 type NotificationState string
@@ -49,6 +50,10 @@ const (
 	NotifyToMin         = 6
 	NotifyToMax         = 23
 	NotifyToDef         = 22
+	ReminderHourMin     = 5
+	ReminderHourMax     = 22
+	// NotifyReminderHourDef is the hour a daily reminder fires when none is stored.
+	NotifyReminderHourDef = 20
 
 	ProviderTelegram = "telegram"
 	ProviderWebPush  = "webpush"
@@ -60,19 +65,39 @@ type NotifySettings struct {
 	LowBalance bool
 	Inbox      bool
 	From, To   int
+	// Reminder is the opt-in daily reminder (off when absent); ReminderHour
+	// always lies inside [From, To-1].
+	Reminder     bool
+	ReminderHour int
+}
+
+// ClampReminderHour keeps a reminder hour inside the send window.
+func ClampReminderHour(hour, from, to int) int {
+	return min(max(hour, from), to-1)
+}
+
+// ReminderCandidate is a user who opted in to the daily reminder.
+// LatestReminderDate is the newest local day (Y-m-d) a reminder row exists
+// for, "" when none.
+type ReminderCandidate struct {
+	UserID             vo.Id
+	Timezone           string
+	Settings           NotifySettings
+	LatestReminderDate string
 }
 
 func DefaultNotifySettings() NotifySettings {
-	return NotifySettings{LowBalance: true, Inbox: true, From: NotifyFromDef, To: NotifyToDef}
+	return NotifySettings{LowBalance: true, Inbox: true, From: NotifyFromDef, To: NotifyToDef, ReminderHour: NotifyReminderHourDef}
 }
 
 // Notification is one notification of any kind. AccountID, PaymentKind,
-// PaymentID, DueAtKey, PaymentDate, Amount and Needed are the low balance
-// facts and stay zero for a row of another kind. DueAtKey is the recurring
-// template's due date (Y-m-d) and "" for a transaction, so the identity is
-// never NULL. Amount, Needed and PaymentDate are cleared by retention while
-// the identity row stays. App is non-nil exactly when Kind is
-// NotificationKindApp.
+// PaymentID, PaymentDate, Amount and Needed are the low balance facts and stay
+// zero for a row of another kind. DueAtKey is the recurring template's due date
+// (Y-m-d) and "" for a transaction, so the identity is never NULL; a daily
+// reminder keys its day there. Amount, Needed and PaymentDate are cleared by
+// retention while the identity row stays. ExpiresAt is a daily reminder's or an
+// app notification's deadline. App is non-nil exactly when Kind is
+// NotificationKindApp; its ExpiresAt equals the row's.
 type Notification struct {
 	ID, UserID, AccountID vo.Id
 	Kind                  NotificationKind
@@ -86,6 +111,7 @@ type Notification struct {
 	ActivatedAt           *time.Time
 	ResolvedAt            *time.Time
 	UpdatedAt             time.Time
+	ExpiresAt             *time.Time
 	App                   *AppNotificationFacts
 }
 

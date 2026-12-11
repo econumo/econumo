@@ -111,6 +111,9 @@ func NewHarness(t *testing.T, db *dbtest.DB, opts ...HarnessOption) *Harness {
 
 	// The SAME instant is used on both engines so created-row timestamps match.
 	clk := fixedClock{t: ClockTime}
+	if !hc.clock.IsZero() {
+		clk.t = hc.clock
+	}
 
 	// A fake OIDC issuer per harness. Its httptest port differs every run (and
 	// between the sqlite and pgsql harnesses the enginecompare suite compares
@@ -244,6 +247,7 @@ const ParityVAPIDKey = "-Q_7RehgXVaHR-WozSYI6QeALGdTDSqIBFqodhHUuug"
 type harnessConfig struct {
 	telegram, appsUserInstallOff, appsOff, activity, oauthServerOff, webPush, pendingShares, noPull bool
 	appCeiling                                                                                      int
+	clock                                                                                           time.Time
 }
 
 // HarnessOption adjusts what NewHarness builds for one scenario.
@@ -291,6 +295,11 @@ func WithWebPush() HarnessOption { return func(c *harnessConfig) { c.webPush = t
 // WithPendingShares seeds two more users on SharedAccount and the owner's
 // mcp-scoped OAuth token (Auth "share_guest", "share_pending", "mcp").
 func WithPendingShares() HarnessOption { return func(c *harnessConfig) { c.pendingShares = true } }
+
+// WithClock runs the server at t instead of ClockTime. The seeded rows and
+// sessions still derive from ClockTime, so t must stay within the sessions'
+// lifetime.
+func WithClock(t time.Time) HarnessOption { return func(c *harnessConfig) { c.clock = t } }
 
 // WithoutPullProviders switches SimpleFIN and every bridge off.
 func WithoutPullProviders() HarnessOption { return func(c *harnessConfig) { c.noPull = true } }
@@ -501,6 +510,9 @@ func (h *Harness) Replay(t *testing.T, calls []Call) ([]int, [][]byte) {
 		statuses[i], bodies[i] = h.do(t, c.Method, path, tok, c.Body, c.Form, c.RawBody, c.ContentType, c.IdempotencyKey)
 		if msgs := c.expectationFailures(statuses[i], bodies[i]); len(msgs) > 0 {
 			t.Fatalf("[%s] %s: %s", c.Label, strings.Join(msgs, "; "), bodies[i])
+		}
+		if c.Check != nil {
+			c.Check(t, bodies[i])
 		}
 		if c.CaptureIDInto != nil {
 			if c.CapturePath != "" {

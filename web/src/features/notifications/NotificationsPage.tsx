@@ -10,7 +10,7 @@ import { OfflineUnavailable } from '@/components/OfflineUnavailable'
 import { useOnline } from '@/hooks/useOnline'
 import { useUnavailableOffline } from '@/lib/offlineQuery'
 import { RouterPage } from '@/app/router-pages'
-import type { UpdateNotificationSettingsDto } from '@/api/dto/notification'
+import type { NotificationSettingsDto, UpdateNotificationSettingsDto } from '@/api/dto/notification'
 import { SettingsShell } from '@/features/settings/SettingsShell'
 import { AppLogo } from '@/features/apps/AppLogo'
 import { useAppList } from '@/features/apps/queries'
@@ -23,18 +23,15 @@ import {
   rangeValid,
   useNotificationSettings,
   useUpdateNotificationSettings,
+  useUpdateReminder,
+  channelOf,
+  isInboxChannel,
 } from './queries'
 import { ChannelsSection } from './ChannelsSection'
 import { RowText, rowLabelClass, footClass, groupClass, listClass, rowClass } from './SettingsList'
 import { PushPromptCard } from './PushPromptCard'
+import { formatHour } from './formatHour'
 import { usePushHealth } from './push/usePushHealth'
-
-// The browser's own clock style: "5 PM" where 12-hour time is the norm, "17" elsewhere.
-const hourFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric' })
-
-export function formatHour(hour: number): string {
-  return hourFormat.format(new Date(2000, 0, 1, hour))
-}
 
 function hourOptions(from: number, to: number) {
   return Array.from({ length: to - from + 1 }, (_, i) => {
@@ -53,6 +50,13 @@ const fromOptions = hourOptions(NOTIFY_FROM_MIN, NOTIFY_FROM_MAX)
 const SETTLED_POLL_MS = 30_000
 const settledPoll = () => SETTLED_POLL_MS
 
+// whether any channel would carry a reminder: the Inbox switch, a linked Telegram chat or an active push device
+function hasChannelOn(data: NotificationSettingsDto): boolean {
+  if (data.channels.find(isInboxChannel)?.enabled ?? true) return true
+  if (channelOf(data, 'telegram')?.connected) return true
+  return channelOf(data, 'webpush')?.devices.some((d) => d.state === 'active') ?? false
+}
+
 export function NotificationsPage() {
   const { t } = useTranslation()
   const online = useOnline()
@@ -60,10 +64,11 @@ export function NotificationsPage() {
   const settingsQuery = useNotificationSettings(settledPoll)
   const offline = useUnavailableOffline(settingsQuery)
   const update = useUpdateNotificationSettings()
+  const updateReminder = useUpdateReminder()
   const data = settingsQuery.data
-  const [picker, setPicker] = useState<'from' | 'to' | null>(null)
+  const [picker, setPicker] = useState<'from' | 'to' | 'reminder' | null>(null)
   // the desktop Select opens on pointerdown, which a label's forwarded click never sends
-  const openPicker = (which: 'from' | 'to') => (e: MouseEvent) => {
+  const openPicker = (which: 'from' | 'to' | 'reminder') => (e: MouseEvent) => {
     e.preventDefault()
     if (online) setPicker(which)
   }
@@ -79,6 +84,13 @@ export function NotificationsPage() {
     if (!rangeValid(body)) return
     update.mutate(body)
   }
+
+  const reminder = data?.reminder
+  // the server clamps too; this keeps an older answer inside a range edited since
+  const reminderHour = data && reminder ? Math.min(Math.max(reminder.hour, data.range.from), data.range.to - 1) : 0
+  const pausedKey = reminder?.paused === 'readonly'
+    ? 'notifications.settings.reminder_paused_readonly'
+    : reminder?.paused === 'noAccount' ? 'notifications.settings.reminder_paused_no_account' : null
 
   return (
     <SettingsShell
@@ -147,7 +159,50 @@ export function NotificationsPage() {
                   onCheckedChange={(lowBalance) => save({ lowBalance })}
                 />
               </div>
+              {reminder ? (
+                <div className={rowClass}>
+                  <label htmlFor="notify-reminder" className={rowLabelClass}>
+                    <RowText
+                      label={t('notifications.settings.reminder')}
+                      hint={
+                        <>
+                          {t('notifications.settings.reminder_hint')}
+                          {/* right under the switch, so an "on" that sends nothing is read with it */}
+                          {reminder.enabled && pausedKey ? <span className="mt-1 block">{t(pausedKey)}</span> : null}
+                        </>
+                      }
+                      hintId="notify-reminder-hint"
+                    />
+                  </label>
+                  <Switch
+                    id="notify-reminder"
+                    aria-label={t('notifications.settings.reminder')}
+                    aria-describedby="notify-reminder-hint"
+                    checked={reminder.enabled}
+                    disabled={!online}
+                    onCheckedChange={(enabled) => updateReminder.mutate({ reminder: enabled, source: 'settings' })}
+                  />
+                </div>
+              ) : null}
+              {reminder?.enabled ? (
+                <div className={rowClass}>
+                  <label htmlFor="notify-reminder-hour" className={rowLabelClass} onClick={openPicker('reminder')}>{t('notifications.settings.reminder_hour')}</label>
+                  <OptionSelect
+                    id="notify-reminder-hour"
+                    aria-label={t('notifications.settings.reminder_hour')}
+                    title={t('notifications.settings.reminder_hour')}
+                    value={String(reminderHour)}
+                    onValueChange={(value) => updateReminder.mutate({ reminderHour: Number(value) })}
+                    options={hourOptions(data.range.from, data.range.to - 1)}
+                    open={picker === 'reminder'}
+                    onOpenChange={(next) => setPicker(next ? 'reminder' : null)}
+                    className={hourTriggerClass}
+                    disabled={!online}
+                  />
+                </div>
+              ) : null}
             </div>
+            {reminder?.enabled && !hasChannelOn(data) ? <p className={footClass}>{t('notifications.settings.reminder_no_channel')}</p> : null}
           </div>
 
           <div>

@@ -7,7 +7,7 @@ import "testing"
 // The floor tracks the registered scenario count — raise it as scenarios are
 // added, never lower it.
 func TestCatalogueSize(t *testing.T) {
-	const min = 106 // 56 -> 65 on 2026-09-09: the 9 import rule scenarios (rules stage) were added
+	const min = 108 // 56 -> 65 on 2026-09-09: the 9 import rule scenarios (rules stage) were added
 	// 65 -> 66 on 2026-09-09: a bad-scope-literal scenario for preview-rule was added
 	// 66 -> 67 on 2026-09-23: +budget_comments scenario
 	// 67 -> 68 on 2026-09-24: +budget_savings scenario
@@ -23,6 +23,7 @@ func TestCatalogueSize(t *testing.T) {
 	// 101 -> 103 on 2026-12-09: +import_bridge_list, import_bridge_connect_sync
 	// 103 -> 105 on 2026-12-09: +import_bridge_pending, import_pending_no_providers
 	// 105 -> 106 on 2026-12-09: +import_bridge_pending_switch
+	// 106 -> 108 on 2026-12-10: +onboarding_notifications, onboarding_skip_handoff
 	if n := len(Catalogue()); n < min {
 		t.Fatalf("catalogue has %d scenarios, want >= %d — a scenario file was dropped", n, min)
 	}

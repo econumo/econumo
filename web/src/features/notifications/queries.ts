@@ -4,7 +4,7 @@ import { isAxiosError, isCancel } from 'axios'
 import { toast } from 'sonner'
 import * as notificationApi from '@/api/notification'
 import type { Id } from '@/api/types'
-import type { InboxChannelDto, NotificationChannelDto, NotificationDto, NotificationListDto, NotificationSettingsDto, SendTestNotificationBody, UpdateNotificationSettingsDto } from '@/api/dto/notification'
+import type { InboxChannelDto, NotificationChannelDto, NotificationDto, NotificationListDto, NotificationSettingsDto, SendTestNotificationBody, UpdateNotificationSettingsDto, UpdateReminderDto } from '@/api/dto/notification'
 import i18n from '@/app/i18n'
 import { queryKeys } from '@/app/queryKeys'
 import { currentSession, isSameSession } from '@/features/apps/session'
@@ -50,15 +50,17 @@ function withBody(prev: NotificationSettingsDto, body: UpdateNotificationSetting
 
 type SettingsQuery = Query<NotificationSettingsDto, Error, NotificationSettingsDto, readonly unknown[]>
 
-export function useNotificationSettings(refetchInterval?: (query: SettingsQuery) => number | false) {
+export function useNotificationSettings(refetchInterval?: (query: SettingsQuery) => number | false, enabled = true) {
   return useQuery({
     queryKey: queryKeys.notificationSettings,
     queryFn: notificationApi.getNotificationSettings,
     refetchInterval,
+    enabled,
   })
 }
 
 const updateSettingsKey = ['updateNotificationSettings'] as const
+const updateReminderKey = ['updateNotificationReminder'] as const
 
 /**
  * The newest settings body: a save still in flight wins over the cache, whose
@@ -98,7 +100,55 @@ export function useUpdateNotificationSettings() {
       // a later save is still queued: its optimistic values must stay on screen
       // not the link channels: a poll may have stored a newer state of theirs meanwhile
       if (queryClient.isMutating({ mutationKey: updateSettingsKey }) <= 1) {
-        queryClient.setQueryData<NotificationSettingsDto>(queryKeys.notificationSettings, (prev) => (prev ? withBody(prev, toBody(server)) : server))
+        // the server re-clamps the reminder hour into a changed range
+        const reminder = queryClient.isMutating({ mutationKey: updateReminderKey }) === 0 ? server.reminder : undefined
+        queryClient.setQueryData<NotificationSettingsDto>(queryKeys.notificationSettings, (prev) => {
+          if (!prev) return server
+          const next = withBody(prev, toBody(server))
+          return reminder ? { ...next, reminder } : next
+        })
+      }
+    },
+    onError: (err) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.notificationSettings })
+      toastWriteError(err)
+    },
+  })
+}
+
+export type ReminderSource = 'settings' | 'onboarding'
+
+export type UpdateReminderVariables = UpdateReminderDto & { source?: ReminderSource }
+
+/**
+ * Sends only the edited field, so another device's low-balance or range change
+ * stands; the settings body never carries the reminder.
+ */
+export function useUpdateReminder() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationKey: updateReminderKey,
+    scope: { id: 'notification-update-reminder' },
+    meta: { handlesOwnErrors: true },
+    mutationFn: ({ reminder, reminderHour }: UpdateReminderVariables) => notificationApi.updateReminder({ reminder, reminderHour }),
+    onMutate: async ({ reminder, reminderHour }) => {
+      await queryClient.cancelQueries({ queryKey: queryKeys.notificationSettings })
+      const was = queryClient.getQueryData<NotificationSettingsDto>(queryKeys.notificationSettings)?.reminder
+      queryClient.setQueryData<NotificationSettingsDto>(queryKeys.notificationSettings, (prev) => {
+        if (!prev?.reminder) return prev
+        return { ...prev, reminder: { ...prev.reminder, enabled: reminder ?? prev.reminder.enabled, hour: reminderHour ?? prev.reminder.hour } }
+      })
+      return { was }
+    },
+    onSuccess: (server, { source }, context) => {
+      // the server's answer decides: an unchanged switch (another device got there first) fires nothing
+      if (server.reminder && context?.was && server.reminder.enabled !== context.was.enabled) {
+        trackEvent(server.reminder.enabled ? METRICS.NOTIFICATION_REMINDER_ON : METRICS.NOTIFICATION_REMINDER_OFF, { source: source ?? 'settings' })
+      }
+      if (server.reminder && context?.was && server.reminder.hour !== context.was.hour) trackEvent(METRICS.NOTIFICATION_REMINDER_HOUR)
+      void queryClient.invalidateQueries({ queryKey: queryKeys.notifications })
+      if (queryClient.isMutating({ mutationKey: updateReminderKey }) <= 1) {
+        queryClient.setQueryData<NotificationSettingsDto>(queryKeys.notificationSettings, (prev) => (prev ? { ...prev, reminder: server.reminder ?? prev.reminder } : server))
       }
     },
     onError: (err) => {
@@ -225,7 +275,7 @@ function notificationListRetry(failureCount: number, error: unknown): boolean {
 
 // A build before the number format cached the bare item array, and the cache outlives an upgrade.
 function toNotificationList(data: NotificationListDto | NotificationDto[]): NotificationListDto {
-  return Array.isArray(data) ? { items: data, numberFormat: null } : { items: data.items, numberFormat: data.numberFormat ?? null }
+  return Array.isArray(data) ? { items: data, reminder: null, numberFormat: null } : { items: data.items, reminder: data.reminder ?? null, numberFormat: data.numberFormat ?? null }
 }
 
 export function useNotificationList() {
@@ -250,7 +300,7 @@ export function useDismissNotification() {
       queryClient.setQueryData<NotificationListDto | NotificationDto[]>(queryKeys.notifications, (prev) => {
         if (prev === undefined) return prev
         const list = toNotificationList(prev)
-        return { ...list, items: list.items.filter((n) => n.id !== id) }
+        return { ...list, items: list.items.filter((n) => n.id !== id), reminder: list.reminder?.id === id ? null : list.reminder }
       })
     },
     onError: toastWriteError,

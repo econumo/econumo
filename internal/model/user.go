@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/moneyfmt"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
@@ -50,10 +51,12 @@ const (
 	OptionInactivityMonths = "inactivity_months"
 	// The notification settings, written together; absent or out of range
 	// reads as the default (on, on, NotifyFromDef, NotifyToDef).
-	OptionNotifyLowBalance = "notify_low_balance"
-	OptionNotifyInbox      = "notify_inbox"
-	OptionNotifyFrom       = "notify_from"
-	OptionNotifyTo         = "notify_to"
+	OptionNotifyLowBalance   = "notify_low_balance"
+	OptionNotifyInbox        = "notify_inbox"
+	OptionNotifyFrom         = "notify_from"
+	OptionNotifyTo           = "notify_to"
+	OptionNotifyReminder     = "notify_reminder"
+	OptionNotifyReminderHour = "notify_reminder_hour"
 	// OptionAppsOrder is the app launcher's order: comma-joined client ids.
 	OptionAppsOrder = "apps_order"
 
@@ -62,6 +65,15 @@ const (
 
 	OnboardingStarted   = "started"
 	OnboardingCompleted = "completed"
+
+	OnboardingStepNotifications = "notifications"
+)
+
+// States set-notifications-step writes for the notifications step.
+const (
+	NotificationsHandoff = "handoff"
+	NotificationsSkipped = "skipped"
+	NotificationsDone    = "done"
 )
 
 // Password-hash algorithm markers stored in users.algorithm. sha512 is the
@@ -432,6 +444,10 @@ func (u *User) NotifySettings() NotifySettings {
 	if s.From >= s.To {
 		s.From, s.To = NotifyFromDef, NotifyToDef
 	}
+	if o := u.Option(OptionNotifyReminder); o != nil && o.Value != nil && *o.Value == "1" {
+		s.Reminder = true
+	}
+	s.ReminderHour = ClampReminderHour(u.intOptionInRange(OptionNotifyReminderHour, ReminderHourMin, ReminderHourMax, NotifyReminderHourDef), s.From, s.To)
 	return s
 }
 
@@ -454,6 +470,8 @@ func (u *User) SetNotifySettings(s NotifySettings, newID func() vo.Id, now time.
 	u.setBoolOption(OptionNotifyInbox, s.Inbox, newID, now)
 	u.setStringOption(OptionNotifyFrom, strconv.Itoa(s.From), newID, now)
 	u.setStringOption(OptionNotifyTo, strconv.Itoa(s.To), newID, now)
+	u.setBoolOption(OptionNotifyReminder, s.Reminder, newID, now)
+	u.setStringOption(OptionNotifyReminderHour, strconv.Itoa(ClampReminderHour(s.ReminderHour, s.From, s.To)), newID, now)
 }
 
 func (u *User) setStringOption(name, v string, newID func() vo.Id, now time.Time) {
@@ -497,7 +515,10 @@ func (u *User) SetOnboardingProgress(value string, now time.Time) bool {
 var serverSteps = []string{"import", "categories", "accounts", "plan"}
 
 // keepServerSteps returns next with every server step done in stored kept
-// done, replacing a skipped entry for it.
+// done, replacing a skipped entry for it. The notifications entry is written
+// only by its own endpoints (a hand-off started on another device, a skip, a
+// reminder turned on), so the stored one is kept in any form and next's is
+// dropped: a stale tab must neither clear a pending hand-off nor undo a skip.
 func keepServerSteps(stored, next string) string {
 	listed := func(value, step string) bool {
 		return value != OnboardingStarted && slices.Contains(strings.Split(value, ","), step)
@@ -506,7 +527,15 @@ func keepServerSteps(stored, next string) string {
 	if next != OnboardingStarted && next != "" {
 		items = strings.Split(next, ",")
 	}
-	changed := false
+	storedEntry := OnboardingNotificationsEntry(&stored)
+	nextEntry := OnboardingNotificationsEntry(&next)
+	changed := storedEntry != nextEntry
+	if changed {
+		items = slices.DeleteFunc(items, isNotificationsEntry)
+		if storedEntry != "" {
+			items = append(items, storedEntry)
+		}
+	}
 	for _, step := range serverSteps {
 		if !listed(stored, step) || listed(next, step) {
 			continue
@@ -517,7 +546,75 @@ func keepServerSteps(stored, next string) string {
 	if !changed {
 		return next
 	}
+	if len(items) == 0 {
+		return OnboardingStarted
+	}
 	return strings.Join(items, ",")
+}
+
+func isNotificationsEntry(item string) bool {
+	return strings.TrimLeft(item, "!~") == OnboardingStepNotifications
+}
+
+// OnboardingNotificationsEntry is the notifications step's entry in a stored
+// onboarding value: "notifications" (done), "!notifications" (skipped),
+// "~notifications" (install hand-off pending) or "" (unanswered, or no step
+// list at all).
+func OnboardingNotificationsEntry(value *string) string {
+	if value == nil || *value == OnboardingStarted || *value == OnboardingCompleted {
+		return ""
+	}
+	for _, item := range strings.Split(*value, ",") {
+		if isNotificationsEntry(item) {
+			return item
+		}
+	}
+	return ""
+}
+
+// SetNotificationsStep writes the notifications step's entry, bypassing the
+// progress merger (which never lets a client change it). A hand-off is only
+// recorded on an unanswered step, a skip never replaces done, and done
+// replaces any entry. A completed or absent onboarding is left alone. Reports
+// whether the option changed.
+func (u *User) SetNotificationsStep(state string, now time.Time) bool {
+	o := u.Option(OptionOnboarding)
+	if o == nil || o.Value == nil || *o.Value == OnboardingCompleted {
+		return false
+	}
+	current := OnboardingNotificationsEntry(o.Value)
+	var want string
+	switch state {
+	case NotificationsHandoff:
+		if current != "" {
+			return false
+		}
+		want = "~" + OnboardingStepNotifications
+	case NotificationsSkipped:
+		if current == OnboardingStepNotifications {
+			return false
+		}
+		want = "!" + OnboardingStepNotifications
+	case NotificationsDone:
+		want = OnboardingStepNotifications
+	default:
+		return false
+	}
+	if current == want {
+		return false
+	}
+	var items []string
+	if *o.Value != OnboardingStarted {
+		items = strings.Split(*o.Value, ",")
+	}
+	if i := slices.IndexFunc(items, isNotificationsEntry); i >= 0 {
+		items[i] = want
+	} else {
+		items = append(items, want)
+	}
+	v := strings.Join(items, ",")
+	o.setValue(&v, now)
+	return true
 }
 
 // OnboardingStepDone reports whether step needs no more work: it is in the
@@ -549,12 +646,14 @@ func (u *User) MarkOnboardingStep(step string, now time.Time) bool {
 	var items []string
 	if *o.Value != OnboardingStarted {
 		for _, item := range strings.Split(*o.Value, ",") {
-			if item != "!"+step {
+			if item != "!"+step && item != "~"+step {
 				items = append(items, item)
 			}
 		}
 	}
-	return u.SetOnboardingProgress(strings.Join(append(items, step), ","), now)
+	v := strings.Join(append(items, step), ",")
+	o.setValue(&v, now)
+	return true
 }
 
 // SetLastSeenVersion records the release whose "what's new" notice the user has
@@ -622,6 +721,18 @@ func (u *User) ClearBudget(budgetID string, now time.Time) bool {
 	}
 	o.setValue(nil, now)
 	return true
+}
+
+// CompleteOnboardingChecked completes onboarding unless the install hand-off
+// to a phone is still pending: then only an explicit skipHandoff (the user
+// chose to finish without the phone) completes it, so a stale tab cannot end
+// onboarding under the phone that is setting up.
+func (u *User) CompleteOnboardingChecked(skipHandoff bool, now time.Time) error {
+	if o := u.Option(OptionOnboarding); o != nil && !skipHandoff && OnboardingNotificationsEntry(o.Value) == "~"+OnboardingStepNotifications {
+		return &errs.ValidationError{Msg: "Finish setting up on your phone, or skip it.", MsgCode: errs.CodeOnboardingHandoffPending}
+	}
+	u.CompleteOnboarding(now)
+	return nil
 }
 
 // CompleteOnboarding sets the onboarding option to completed.

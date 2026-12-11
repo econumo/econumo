@@ -67,13 +67,6 @@ func appRowText(h *harness, id vo.Id) string {
 	return b.String()
 }
 
-func (r hookedRepo) Get(ctx context.Context, id vo.Id) (*model.Notification, error) {
-	if r.e.getGone {
-		return nil, errs.NewNotFound("Notification not found")
-	}
-	return r.Repository.Get(ctx, id)
-}
-
 // The notification of a row held for a failing push service can be gone by
 // the time of the hold (deleted after the due list was read): the hold
 // tolerates it.

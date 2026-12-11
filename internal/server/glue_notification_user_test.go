@@ -20,8 +20,9 @@ func (noSettings) NotifySettings(context.Context, vo.Id) (model.NotifySettings, 
 	return model.DefaultNotifySettings(), nil
 }
 
-func (noSettings) UpdateNotifySettings(context.Context, vo.Id, model.NotifySettings) error {
-	return nil
+func (noSettings) UpdateNotifySettings(_ context.Context, _ vo.Id, apply func(model.NotifySettings) model.NotifySettings) (model.NotifySettings, model.NotifySettings, error) {
+	cur := model.DefaultNotifySettings()
+	return cur, apply(cur), nil
 }
 
 // IsLiveSession answers true only for the token id equal to the user id, so
@@ -98,5 +99,32 @@ func TestNotificationUsers_NumberFormat(t *testing.T) {
 	got, ok, err := facts.NumberFormat(ctx, uid)
 	if err != nil || !ok || got.JSON() != want.JSON() {
 		t.Fatalf("stored: %+v, ok = %v, err = %v", got, ok, err)
+	}
+}
+
+func TestNotificationUsers_WriteAccess(t *testing.T) {
+	db := dbtest.New(t)
+	f := fixture.New(t, db)
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	past, future := now.Add(-time.Hour), now.Add(time.Hour)
+	full := vo.MustParseId(f.User(fixture.User{Email: "full@example.test"}))
+	readonly := vo.MustParseId(f.User(fixture.User{Email: "ro@example.test", AccessLevel: "readonly"}))
+	expired := vo.MustParseId(f.User(fixture.User{Email: "expired@example.test", AccessUntil: &past}))
+	trial := vo.MustParseId(f.User(fixture.User{Email: "trial@example.test", AccessUntil: &future}))
+	marked := vo.MustParseId(f.User(fixture.User{Email: "marked@example.test"}))
+	if _, err := db.Raw.ExecContext(context.Background(), db.Rebind("UPDATE users SET deletion_marked_at = ? WHERE id = ?"), past, marked.String()); err != nil {
+		t.Fatal(err)
+	}
+	inactive := vo.MustParseId(f.User(fixture.User{Email: "off@example.test", Inactive: true}))
+	facts := server.NewNotificationUsers(noSettings{}, userrepo.NewRepo(db.Engine, db.TX))
+
+	for name, c := range map[string]struct {
+		id   vo.Id
+		want bool
+	}{"full": {full, true}, "readonly": {readonly, false}, "expired": {expired, false}, "trial": {trial, true}, "inactive": {inactive, false}, "marked for deletion": {marked, false}} {
+		got, err := facts.WriteAccess(context.Background(), c.id, now)
+		if err != nil || got != c.want {
+			t.Fatalf("%s: got %v, err %v, want %v", name, got, err, c.want)
+		}
 	}
 }

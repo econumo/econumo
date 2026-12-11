@@ -1,33 +1,34 @@
--- Activity of OAuth clients (embedded apps, MCP clients) and personal access
--- tokens: ids and codes only. A token row (source 'token') carries the token id
--- as client_id and grant_id. No foreign key to clients, grants or tokens, so
--- history outlives an uninstalled app or a deleted token.
-CREATE TABLE app_activity
+-- Embedded apps: an embeddable client keeps Econumo's copy of its manifest and
+-- logo; oauth_app_installs is a user's approval of an app (or the mark that a
+-- global app was uninstalled); a code issued for an app names the approval.
+ALTER TABLE oauth_clients ADD COLUMN app_origin TEXT DEFAULT NULL;
+ALTER TABLE oauth_clients ADD COLUMN app_manifest TEXT DEFAULT NULL;
+ALTER TABLE oauth_clients ADD COLUMN app_logo BLOB DEFAULT NULL;
+ALTER TABLE oauth_clients ADD COLUMN app_logo_type TEXT DEFAULT NULL;
+ALTER TABLE oauth_clients ADD COLUMN app_manifest_fetched_at DATETIME DEFAULT NULL;
+ALTER TABLE oauth_clients ADD COLUMN app_manifest_checked_at DATETIME DEFAULT NULL;
+CREATE UNIQUE INDEX UNIQ_oauth_clients_owner_app_origin ON oauth_clients (owner_user_id, app_origin)
+    WHERE app_origin IS NOT NULL AND is_global = false;
+
+ALTER TABLE oauth_authorization_codes ADD COLUMN approval_id TEXT DEFAULT NULL;
+
+CREATE TABLE oauth_app_installs
 (
-    id              TEXT NOT NULL
-    , user_id       TEXT NOT NULL
-    , client_id     TEXT NOT NULL
-    , grant_id      TEXT NOT NULL
-    , app_name      TEXT NOT NULL
-    , source        TEXT NOT NULL
-    , subject       TEXT NOT NULL
-    , verb          TEXT NOT NULL
-    , kind          TEXT NOT NULL
-    , outcome       TEXT NOT NULL
-    , count         INTEGER DEFAULT 1 NOT NULL
-    , resource_type TEXT DEFAULT NULL
-    , resource_id   TEXT DEFAULT NULL
-    , fold_key      TEXT DEFAULT NULL
-    , occurred_at   DATETIME NOT NULL
-    , PRIMARY KEY (id)
+    user_id                  TEXT NOT NULL
+    , client_id              TEXT NOT NULL
+    , state                  TEXT NOT NULL
+    , approved_origin        TEXT DEFAULT NULL
+    , approved_access        TEXT DEFAULT NULL
+    , approved_notifications BOOLEAN DEFAULT '0' NOT NULL
+    , approval_id            TEXT DEFAULT NULL
+    , approved_at            DATETIME DEFAULT NULL
+    , launcher_text          TEXT DEFAULT '' NOT NULL
+    , created_at             DATETIME NOT NULL
+    , updated_at             DATETIME NOT NULL
+    , PRIMARY KEY (user_id, client_id)
     , FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
-    , CHECK (source IN ('app', 'token'))
-    , CHECK (kind IN ('read', 'write'))
-    , CHECK (outcome IN ('ok', 'refused', 'failed'))
-    , CHECK (count >= 1)
+    , FOREIGN KEY (client_id) REFERENCES oauth_clients (id) ON DELETE CASCADE
+    , CHECK (state IN ('approved', 'uninstalled'))
+    , CHECK (state <> 'approved' OR (approved_origin IS NOT NULL AND approved_access IN ('read', 'write') AND approval_id IS NOT NULL))
 );
-CREATE INDEX IDX_app_activity_user_occurred ON app_activity (user_id, occurred_at);
-CREATE INDEX IDX_app_activity_user_client ON app_activity (user_id, client_id, id);
-CREATE INDEX IDX_app_activity_user_id ON app_activity (user_id, id);
-CREATE INDEX IDX_app_activity_occurred ON app_activity (occurred_at);
-CREATE UNIQUE INDEX UNIQ_app_activity_fold_key ON app_activity (fold_key);
+CREATE INDEX IDX_oauth_app_installs_client_id ON oauth_app_installs (client_id);

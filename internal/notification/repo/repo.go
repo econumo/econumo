@@ -21,6 +21,8 @@ import (
 const (
 	retention     = 90 * 24 * time.Hour
 	candidateLife = 24 * time.Hour
+	// A reminder is about one day, so its history is not worth the 90 days of a warning.
+	reminderRetention = 7 * 24 * time.Hour
 )
 
 type querier interface {
@@ -107,6 +109,14 @@ type querier interface {
 	ListWaitingAppNotificationPairs(ctx context.Context, db backend.DBTX, p sqlitegen.ListWaitingAppNotificationPairsParams) ([]sqlitegen.ListWaitingAppNotificationPairsRow, error)
 	ListExpiredAppNotifications(ctx context.Context, db backend.DBTX, v *time.Time) ([]sqlitegen.ListExpiredAppNotificationsRow, error)
 	SkipPendingDeliveriesForApp(ctx context.Context, db backend.DBTX, p sqlitegen.SkipPendingDeliveriesForAppParams) error
+	InsertDailyReminder(ctx context.Context, db backend.DBTX, p sqlitegen.InsertDailyReminderParams) (int64, error)
+	CountDailyRemindersForDate(ctx context.Context, db backend.DBTX, p sqlitegen.CountDailyRemindersForDateParams) (int64, error)
+	ListOpenDailyReminders(ctx context.Context, db backend.DBTX, v string) ([]sqlitegen.Notification, error)
+	ListUserIDsWithOpenDailyReminders(ctx context.Context, db backend.DBTX) ([]string, error)
+	SkipPendingDeliveriesForNotification(ctx context.Context, db backend.DBTX, v string) error
+	ResolveDailyReminder(ctx context.Context, db backend.DBTX, p sqlitegen.ResolveDailyReminderParams) (int64, error)
+	DeleteExpiredReminderDeliveries(ctx context.Context, db backend.DBTX, v time.Time) error
+	DeleteExpiredReminders(ctx context.Context, db backend.DBTX, v time.Time) error
 }
 
 func querierFor(driver string) querier {
@@ -151,6 +161,10 @@ func (r *Repo) ListLowBalance(ctx context.Context, userID vo.Id, states ...model
 	if err != nil {
 		return nil, err
 	}
+	return hydrateNotifications(rows)
+}
+
+func hydrateNotifications(rows []sqlitegen.Notification) ([]*model.Notification, error) {
 	out := make([]*model.Notification, 0, len(rows))
 	for _, row := range rows {
 		n, herr := hydrateNotification(row)
@@ -158,6 +172,18 @@ func (r *Repo) ListLowBalance(ctx context.Context, userID vo.Id, states ...model
 			return nil, herr
 		}
 		out = append(out, n)
+	}
+	return out, nil
+}
+
+func parseIds(raw []string) ([]vo.Id, error) {
+	out := make([]vo.Id, 0, len(raw))
+	for _, s := range raw {
+		id, err := vo.ParseId(s)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, id)
 	}
 	return out, nil
 }
@@ -173,17 +199,18 @@ func (r *Repo) Get(ctx context.Context, id vo.Id) (*model.Notification, error) {
 	return hydrateNotification(row)
 }
 
-func (r *Repo) InsertLowBalance(ctx context.Context, n *model.Notification) error {
-	if n.Kind != model.NotificationKindLowBalance {
+func (r *Repo) Insert(ctx context.Context, n *model.Notification) error {
+	if n.Kind == model.NotificationKindApp {
 		return notification.ErrNotLowBalance
 	}
 	return r.q.InsertNotification(ctx, r.db(ctx), sqlitegen.InsertNotificationParams{
 		ID:          n.ID.String(),
 		UserID:      n.UserID.String(),
+		Kind:        string(n.Kind),
 		State:       string(n.State),
-		AccountID:   ptr(n.AccountID.String()),
-		PaymentKind: ptr(string(n.PaymentKind)),
-		PaymentID:   ptr(n.PaymentID.String()),
+		AccountID:   idPtr(n.AccountID),
+		PaymentKind: kindPtr(n.PaymentKind),
+		PaymentID:   idPtr(n.PaymentID),
 		DueAtKey:    n.DueAtKey,
 		PaymentDate: n.PaymentDate,
 		Amount:      decimalText(n.Amount),
@@ -192,18 +219,20 @@ func (r *Repo) InsertLowBalance(ctx context.Context, n *model.Notification) erro
 		ActivatedAt: n.ActivatedAt,
 		ResolvedAt:  n.ResolvedAt,
 		UpdatedAt:   n.UpdatedAt,
+		ExpiresAt:   n.ExpiresAt,
 	})
 }
 
-func (r *Repo) SaveLowBalance(ctx context.Context, n *model.Notification) error {
-	if n.Kind != model.NotificationKindLowBalance {
+func (r *Repo) Save(ctx context.Context, n *model.Notification) error {
+	if n.Kind == model.NotificationKindApp {
 		return notification.ErrNotLowBalance
 	}
 	affected, err := r.q.UpdateNotification(ctx, r.db(ctx), sqlitegen.UpdateNotificationParams{
+		Kind:        string(n.Kind),
 		State:       string(n.State),
-		AccountID:   ptr(n.AccountID.String()),
-		PaymentKind: ptr(string(n.PaymentKind)),
-		PaymentID:   ptr(n.PaymentID.String()),
+		AccountID:   idPtr(n.AccountID),
+		PaymentKind: kindPtr(n.PaymentKind),
+		PaymentID:   idPtr(n.PaymentID),
 		DueAtKey:    n.DueAtKey,
 		PaymentDate: n.PaymentDate,
 		Amount:      decimalText(n.Amount),
@@ -212,6 +241,7 @@ func (r *Repo) SaveLowBalance(ctx context.Context, n *model.Notification) error 
 		ActivatedAt: n.ActivatedAt,
 		ResolvedAt:  n.ResolvedAt,
 		UpdatedAt:   n.UpdatedAt,
+		ExpiresAt:   n.ExpiresAt,
 		ID:          n.ID.String(),
 	})
 	if err != nil {
@@ -223,11 +253,9 @@ func (r *Repo) SaveLowBalance(ctx context.Context, n *model.Notification) error 
 	return nil
 }
 
+// Dismiss changes the state only, whatever the kind.
 func (r *Repo) Dismiss(ctx context.Context, id vo.Id, now time.Time) error {
-	affected, err := r.q.DismissNotification(ctx, r.db(ctx), sqlitegen.DismissNotificationParams{
-		UpdatedAt: now.UTC().Truncate(time.Second),
-		ID:        id.String(),
-	})
+	affected, err := r.q.DismissNotification(ctx, r.db(ctx), sqlitegen.DismissNotificationParams{UpdatedAt: second(now), ID: id.String()})
 	if err != nil {
 		return err
 	}
@@ -235,32 +263,81 @@ func (r *Repo) Dismiss(ctx context.Context, id vo.Id, now time.Time) error {
 		return errs.NewNotFound("Notification not found")
 	}
 	return nil
+}
+
+// InsertReminder inserts the reminder unless the user already has one for its
+// DueAtKey day; inserted is false then.
+func (r *Repo) InsertReminder(ctx context.Context, n *model.Notification) (bool, error) {
+	affected, err := r.q.InsertDailyReminder(ctx, r.db(ctx), sqlitegen.InsertDailyReminderParams{
+		ID:          n.ID.String(),
+		UserID:      n.UserID.String(),
+		DueAtKey:    n.DueAtKey,
+		FirstSeenAt: n.FirstSeenAt,
+		ActivatedAt: n.ActivatedAt,
+		UpdatedAt:   n.UpdatedAt,
+		ExpiresAt:   n.ExpiresAt,
+	})
+	return affected == 1, err
+}
+
+// HasReminder reports a reminder of any state for the local day (Y-m-d).
+func (r *Repo) HasReminder(ctx context.Context, userID vo.Id, date string) (bool, error) {
+	n, err := r.q.CountDailyRemindersForDate(ctx, r.db(ctx), sqlitegen.CountDailyRemindersForDateParams{UserID: userID.String(), DueAtKey: date})
+	return n > 0, err
+}
+
+func (r *Repo) OpenReminders(ctx context.Context, userID vo.Id) ([]*model.Notification, error) {
+	rows, err := r.q.ListOpenDailyReminders(ctx, r.db(ctx), userID.String())
+	if err != nil {
+		return nil, err
+	}
+	return hydrateNotifications(rows)
+}
+
+func (r *Repo) UsersWithOpenReminders(ctx context.Context) ([]vo.Id, error) {
+	raw, err := r.q.ListUserIDsWithOpenDailyReminders(ctx, r.db(ctx))
+	if err != nil {
+		return nil, err
+	}
+	return parseIds(raw)
+}
+
+// ResolveReminderTx runs inside the caller's transaction, after the caller
+// took the user row lock: deliveries are skipped before the row changes, the
+// dispatcher's lock order. false means the row was no longer an active reminder.
+func (r *Repo) ResolveReminderTx(ctx context.Context, id vo.Id, now time.Time) (bool, error) {
+	if err := r.q.SkipPendingDeliveriesForNotification(ctx, r.db(ctx), id.String()); err != nil {
+		return false, err
+	}
+	at := now
+	affected, err := r.q.ResolveDailyReminder(ctx, r.db(ctx), sqlitegen.ResolveDailyReminderParams{ResolvedAt: &at, UpdatedAt: now, ID: id.String()})
+	return affected == 1, err
 }
 
 func (r *Repo) LockRow(ctx context.Context, id vo.Id) error {
 	return r.q.LockNotificationRow(ctx, r.db(ctx), id.String())
 }
 
-func (r *Repo) RekeyLowBalance(ctx context.Context, templateID vo.Id, dueAtKey string, txID vo.Id, now time.Time) error {
+func (r *Repo) Rekey(ctx context.Context, templateID vo.Id, dueAtKey string, txID vo.Id, now time.Time) error {
 	return r.tx.WithTx(ctx, func(ctx context.Context) error {
 		if err := r.q.DeleteNotificationRekeyConflictDeliveries(ctx, r.db(ctx), sqlitegen.DeleteNotificationRekeyConflictDeliveriesParams{
-			PaymentID:   ptr(txID.String()),
-			PaymentID_2: ptr(templateID.String()),
+			PaymentID:   idPtr(txID),
+			PaymentID_2: idPtr(templateID),
 			DueAtKey:    dueAtKey,
 		}); err != nil {
 			return err
 		}
 		if err := r.q.DeleteNotificationRekeyConflict(ctx, r.db(ctx), sqlitegen.DeleteNotificationRekeyConflictParams{
-			PaymentID:   ptr(txID.String()),
-			PaymentID_2: ptr(templateID.String()),
+			PaymentID:   idPtr(txID),
+			PaymentID_2: idPtr(templateID),
 			DueAtKey:    dueAtKey,
 		}); err != nil {
 			return err
 		}
 		_, err := r.q.RekeyNotification(ctx, r.db(ctx), sqlitegen.RekeyNotificationParams{
-			PaymentID:   ptr(txID.String()),
+			PaymentID:   idPtr(txID),
 			UpdatedAt:   now.UTC().Truncate(time.Second),
-			PaymentID_2: ptr(templateID.String()),
+			PaymentID_2: idPtr(templateID),
 			DueAtKey:    dueAtKey,
 		})
 		return err
@@ -289,6 +366,13 @@ func (r *Repo) Purge(ctx context.Context, now time.Time) error {
 			UpdatedAt:   now,
 			PaymentDate: &cutoff,
 		}); err != nil {
+			return err
+		}
+		reminderCutoff := now.Add(-reminderRetention)
+		if err := r.q.DeleteExpiredReminderDeliveries(ctx, db, reminderCutoff); err != nil {
+			return err
+		}
+		if err := r.q.DeleteExpiredReminders(ctx, db, reminderCutoff); err != nil {
 			return err
 		}
 		return r.q.DeleteExpiredNotificationVerifications(ctx, db, now)
@@ -418,8 +502,8 @@ func (r *Repo) SkipPendingForDestination(ctx context.Context, destinationID vo.I
 	return r.q.SkipPendingDeliveriesForDestination(ctx, r.db(ctx), destinationID.String())
 }
 
-// DeleteLowBalanceCandidate removes the row only while it is still a candidate.
-func (r *Repo) DeleteLowBalanceCandidate(ctx context.Context, id vo.Id) error {
+// DeleteCandidate removes the row only while it is still a candidate.
+func (r *Repo) DeleteCandidate(ctx context.Context, id vo.Id) error {
 	_, err := r.q.DeleteNotificationCandidate(ctx, r.db(ctx), id.String())
 	return err
 }
@@ -429,7 +513,7 @@ func (r *Repo) UsersWithOpenLowBalance(ctx context.Context) ([]vo.Id, error) {
 	if err != nil {
 		return nil, err
 	}
-	return parseIDs(raw)
+	return parseIds(raw)
 }
 
 func (r *Repo) Deliveries(ctx context.Context, notificationID vo.Id) ([]model.Delivery, error) {
@@ -503,7 +587,7 @@ func (r *Repo) ListActiveAppIDs(ctx context.Context, userID, clientID vo.Id) ([]
 	if err != nil {
 		return nil, err
 	}
-	return parseIDs(raw)
+	return parseIds(raw)
 }
 
 func (r *Repo) DeleteApp(ctx context.Context, id vo.Id) error {
@@ -629,18 +713,6 @@ func (r *Repo) DeleteExpiredAppOf(ctx context.Context, userID, clientID vo.Id, n
 	})
 }
 
-func parseIDs(raw []string) ([]vo.Id, error) {
-	out := make([]vo.Id, 0, len(raw))
-	for _, s := range raw {
-		id, err := vo.ParseId(s)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, id)
-	}
-	return out, nil
-}
-
 // second keeps written times whole seconds: PostgreSQL's TIMESTAMP(0) would
 // round a fraction, up half the time, where SQLite drops it.
 func second(t time.Time) time.Time { return t.UTC().Truncate(time.Second) }
@@ -650,6 +722,30 @@ func pathText(path string) *string {
 		return nil
 	}
 	return &path
+}
+
+// idPtr writes a zero id as NULL: a reminder has no account or payment.
+func idPtr(id vo.Id) *string {
+	if id.IsZero() {
+		return nil
+	}
+	s := id.String()
+	return &s
+}
+
+func kindPtr(k model.PaymentKind) *string {
+	if k == "" {
+		return nil
+	}
+	s := string(k)
+	return &s
+}
+
+func parseOptionalId(s *string) (vo.Id, error) {
+	if s == nil {
+		return vo.Id{}, nil
+	}
+	return vo.ParseId(*s)
 }
 
 func decimalText(d *vo.DecimalNumber) *string {
@@ -679,36 +775,39 @@ func hydrateNotification(row sqlitegen.Notification) (*model.Notification, error
 	if err != nil {
 		return nil, err
 	}
+	accountID, err := parseOptionalId(row.AccountID)
+	if err != nil {
+		return nil, err
+	}
+	paymentID, err := parseOptionalId(row.PaymentID)
+	if err != nil {
+		return nil, err
+	}
+	var paymentKind model.PaymentKind
+	if row.PaymentKind != nil {
+		paymentKind = model.PaymentKind(*row.PaymentKind)
+	}
 	n := &model.Notification{
 		ID:          id,
 		UserID:      userID,
 		Kind:        model.NotificationKind(row.Kind),
 		State:       model.NotificationState(row.State),
+		AccountID:   accountID,
+		PaymentKind: paymentKind,
+		PaymentID:   paymentID,
+		DueAtKey:    row.DueAtKey,
+		PaymentDate: row.PaymentDate,
+		Amount:      decimalPtr(row.Amount),
+		Needed:      decimalPtr(row.Needed),
 		FirstSeenAt: row.FirstSeenAt,
 		ActivatedAt: row.ActivatedAt,
 		ResolvedAt:  row.ResolvedAt,
 		UpdatedAt:   row.UpdatedAt,
+		ExpiresAt:   row.ExpiresAt,
 	}
 	if n.Kind == model.NotificationKindApp {
 		return hydrateApp(n, row)
 	}
-	if n.Kind != model.NotificationKindLowBalance {
-		return n, nil
-	}
-	if row.AccountID == nil || row.PaymentKind == nil || row.PaymentID == nil {
-		return nil, errors.New("notification row without its low balance facts")
-	}
-	if n.AccountID, err = vo.ParseId(*row.AccountID); err != nil {
-		return nil, err
-	}
-	if n.PaymentID, err = vo.ParseId(*row.PaymentID); err != nil {
-		return nil, err
-	}
-	n.PaymentKind = model.PaymentKind(*row.PaymentKind)
-	n.DueAtKey = row.DueAtKey
-	n.PaymentDate = row.PaymentDate
-	n.Amount = decimalPtr(row.Amount)
-	n.Needed = decimalPtr(row.Needed)
 	return n, nil
 }
 

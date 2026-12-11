@@ -52,7 +52,7 @@ func newNotifyingRig(t *testing.T) *notifyingRig {
 	low := &model.Notification{ID: vo.NewId(), UserID: r.user, AccountID: account, Kind: model.NotificationKindLowBalance,
 		State: model.NotificationActive, PaymentKind: model.PaymentKindTransaction, PaymentID: vo.NewId(),
 		PaymentDate: &date, Amount: &amount, Needed: &needed, FirstSeenAt: now, UpdatedAt: now}
-	if err := repo.InsertLowBalance(ctx, low); err != nil {
+	if err := repo.Insert(ctx, low); err != nil {
 		t.Fatal(err)
 	}
 	r.lowBalance = low.ID

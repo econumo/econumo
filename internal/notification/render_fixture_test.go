@@ -61,7 +61,7 @@ func pinPayment(e *dispatchEnv, kind model.PaymentKind, label notification.Payme
 	e.names.labels[payment] = label
 	seen := e.at(2026, 12, 5, 10, 0)
 	day, amount, needed := date(2026, 12, 7), vo.NewDecimal("120.5"), vo.NewDecimal("70.25")
-	if err := e.repo.InsertLowBalance(e.ctx, &model.Notification{
+	if err := e.repo.Insert(e.ctx, &model.Notification{
 		ID: fixWarning, UserID: e.user, AccountID: fixAccount,
 		Kind: model.NotificationKindLowBalance, State: model.NotificationCandidate,
 		PaymentKind: kind, PaymentID: payment, DueAtKey: dueAtKey,

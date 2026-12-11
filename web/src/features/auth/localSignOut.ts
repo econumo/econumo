@@ -5,6 +5,7 @@ import { resetAnalyticsIdentity } from '@/lib/analytics'
 import { clearPersistedQueryCache } from '@/lib/queryPersist'
 import { hasToken, removeToken } from '@/lib/storage'
 import { clearConfig } from '@/features/appLock/config'
+import { clearAddTransactionLink } from '@/features/authserver/postLoginRedirect'
 
 export async function signOutLocally(opts?: { keepPendingWrites?: boolean; keepAppLock?: boolean }): Promise<void> {
   // A sign-out without a session has no identity left to end: the sign-out or
@@ -14,6 +15,7 @@ export async function signOutLocally(opts?: { keepPendingWrites?: boolean; keepA
   }
   removeToken()
   endAppsSession(queryClient)
+  clearAddTransactionLink()
   if (!opts?.keepAppLock) {
     clearConfig()
   }

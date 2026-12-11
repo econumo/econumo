@@ -11,7 +11,10 @@ import (
 
 type UserFacts interface {
 	NotifySettings(ctx context.Context, userID vo.Id) (model.NotifySettings, error)
-	UpdateNotifySettings(ctx context.Context, userID vo.Id, settings model.NotifySettings) error
+	// UpdateNotifySettings takes the user row lock, reads the stored settings,
+	// lets apply derive the new ones and writes them. It must run inside the
+	// caller's transaction.
+	UpdateNotifySettings(ctx context.Context, userID vo.Id, apply func(model.NotifySettings) model.NotifySettings) (before, after model.NotifySettings, err error)
 	// Location is the stored timezone, UTC when none is stored.
 	Location(ctx context.Context, userID vo.Id) (*time.Location, error)
 	Language(ctx context.Context, userID vo.Id) (string, error)
@@ -25,6 +28,14 @@ type UserFacts interface {
 	// account (owner, or an accepted admin/user grant) and have not turned
 	// low balance warnings off.
 	UsersToReconcile(ctx context.Context) ([]vo.Id, error)
+	// WriteAccess: the user is active and holds full access at now.
+	WriteAccess(ctx context.Context, userID vo.Id, now time.Time) (bool, error)
+	// HasWritableAccount: the user owns a live account or holds an accepted
+	// admin or user grant on one.
+	HasWritableAccount(ctx context.Context, userID vo.Id) (bool, error)
+	// ReminderCandidates lists the active users who opted in to the daily
+	// reminder.
+	ReminderCandidates(ctx context.Context) ([]model.ReminderCandidate, error)
 }
 
 type AccountFacts interface {
@@ -68,6 +79,10 @@ type PaymentLabel struct {
 type TransactionFacts interface {
 	InWindow(ctx context.Context, accountID vo.Id, from, until time.Time) ([]RealTx, error)
 	PaymentName(ctx context.Context, viewerID, txID vo.Id) (PaymentLabel, error)
+	// LoggedBetween reports whether a row was created in [from, until) (UTC
+	// bounds) that the user wrote or that sits on either side of an account
+	// the user owns.
+	LoggedBetween(ctx context.Context, userID vo.Id, from, until time.Time) (bool, error)
 }
 
 type RecurringFacts interface {

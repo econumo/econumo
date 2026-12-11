@@ -9,7 +9,7 @@ import (
 
 // SetTimingsForTest shortens every interval so tests run in milliseconds.
 func (w *Worker) SetTimingsForTest(d time.Duration, conflict time.Duration) {
-	w.reconcileEvery, w.purgeEvery, w.dispatchEvery = d, d, d
+	w.reconcileEvery, w.purgeEvery, w.dispatchEvery, w.remindEvery = d, d, d, d
 	w.renewEvery, w.acquireEvery = d, d
 	w.botUnknownWait, w.minPollGap = d, d
 	w.conflictBackoff = conflict
@@ -76,3 +76,21 @@ func (s *Service) HandleKindWithNoVerdictForTest(kind model.NotificationKind) {
 // RemoveKindHandlerForTest makes kind an unknown kind for this service, as every
 // kind of a newer release is to an older worker.
 func (s *Service) RemoveKindHandlerForTest(kind model.NotificationKind) { delete(s.kinds, kind) }
+
+// DropKindForTest makes the service a build that has no handler for kind.
+func (s *Service) DropKindForTest(kind model.NotificationKind) { delete(s.kinds, kind) }
+
+// ReminderDayOfForTest exposes reminderDayOf's fields.
+func ReminderDayOfForTest(now time.Time, loc *time.Location, to int) (date string, start, end, close time.Time) {
+	d := reminderDayOf(now, loc, to)
+	return d.date, d.start, d.end, d.close
+}
+
+func EffectiveExpiryForTest(n *model.Notification, now time.Time, loc *time.Location, to int) time.Time {
+	return effectiveExpiry(n, reminderDayOf(now, loc, to))
+}
+
+// ReminderLoopForTest runs the reminder loop alone under the given fence.
+func (w *Worker) ReminderLoopForTest(ctx context.Context, fence func(context.Context) error, lost func()) {
+	w.reminderLoop(ctx, LeaseHold{Fence: fence}, lost)
+}

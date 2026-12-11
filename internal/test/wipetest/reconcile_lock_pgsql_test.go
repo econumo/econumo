@@ -205,7 +205,7 @@ func seedNotification(t *testing.T, r *lockRig, recipient, accountID string, pay
 	if state == model.NotificationActive {
 		n.ActivatedAt = &first
 	}
-	if err := repo.InsertLowBalance(context.Background(), n); err != nil {
+	if err := repo.Insert(context.Background(), n); err != nil {
 		t.Fatal(err)
 	}
 	return n.ID.String()

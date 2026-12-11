@@ -77,6 +77,14 @@ type sendJob struct {
 	d   model.Delivery
 	r   Recipient
 	msg Message
+	// check is the kind's pre-send re-read, nil for a kind without one.
+	check func(ctx context.Context, now time.Time) (reason string, expiry time.Time, err error)
+}
+
+// sendChecker is a kind whose message is re-judged right before the provider
+// call, and whose send context ends at the message's deadline.
+type sendChecker interface {
+	sendable(ctx context.Context, n *model.Notification, now time.Time) (reason string, expiry time.Time, err error)
 }
 
 // DispatchOnce sends provider's deliveries due at now, each claimed right
@@ -251,7 +259,18 @@ func (s *Service) dispatchOne(ctx context.Context, sender Sender, instance strin
 		return time.Time{}, "", err
 	}
 
-	sendCtx, cancel := context.WithTimeout(ctx, sendTimeout)
+	timeout := sendTimeout
+	if job.check != nil {
+		now = s.timeNow(now)
+		if done, err := s.checkBeforeSend(ctx, job, now, lease); done || err != nil {
+			return time.Time{}, "", err
+		}
+		now = s.timeNow(now)
+		// The deadline is on the service clock and the context runs on the
+		// wall clock: what carries over is the time left.
+		timeout = min(timeout, job.msg.Deadline.Sub(now))
+	}
+	sendCtx, cancel := context.WithTimeout(ctx, timeout)
 	sendErr := sender.Send(sendCtx, job.r, job.msg)
 	cancel()
 	now = s.timeNow(now)
@@ -304,6 +323,42 @@ func (s *Service) dispatchOne(ctx context.Context, sender Sender, instance strin
 		return stopUntil, job.r.Address, err
 	}
 	return stopUntil, job.r.Address, nil
+}
+
+// checkBeforeSend runs the kind's pre-send re-read. done means the delivery
+// was settled without a send: skipped, or deferred after a failed read. A
+// message that may go is held to the recomputed expiry.
+func (s *Service) checkBeforeSend(ctx context.Context, job *sendJob, now time.Time, lease LeaseHold) (done bool, err error) {
+	reason, expiry, err := job.check(ctx, now)
+	if err == nil && reason == "" {
+		if expiry.Before(job.msg.Deadline) {
+			job.msg.Deadline, job.msg.Lifetime = expiry, minTime(job.msg.Lifetime, expiry)
+			if job.msg.Push != nil {
+				push := *job.msg.Push
+				push.Expires = expiry.Unix()
+				job.msg.Push = &push
+			}
+		}
+		if _, ok := pushTTL(now, job.msg.Deadline); job.msg.Push == nil || ok {
+			return false, nil
+		}
+		reason = "expired"
+	}
+	o := outcome{d: job.d, userID: job.r.UserID, generation: lease.Generation}
+	if err != nil {
+		o.d.Attempts++
+		o.d.Status, o.d.ErrorKind = model.DeliveryPending, "prepare"
+		o.d.NextAttemptAt = now.Add(sendBackoff[min(o.d.Attempts, len(sendBackoff))-1])
+	} else {
+		o.d.Status, o.d.ErrorKind = model.DeliverySkipped, reason
+	}
+	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), outcomeWriteTimeout)
+	defer cancel()
+	werr := s.recordOutcome(writeCtx, o, lease)
+	if werr != nil {
+		s.unrecorded.add(o)
+	}
+	return true, errors.Join(err, werr)
 }
 
 // retryLater backs a temporary failure off, or gives up on a delivery whose
@@ -514,8 +569,13 @@ func (s *Service) prepare(ctx context.Context, d model.Delivery, instance string
 	default:
 		return nil, errors.New("notification: kind handler gave no verdict")
 	}
+	var check func(context.Context, time.Time) (string, time.Time, error)
+	if c, ok := h.(sendChecker); ok {
+		check = func(ctx context.Context, now time.Time) (string, time.Time, error) { return c.sendable(ctx, n, now) }
+	}
 	return &sendJob{
-		d: d,
+		check: check,
+		d:     d,
 		r: Recipient{
 			UserID: n.UserID, DestinationID: dest.ID, Provider: dest.Provider,
 			Address: dest.Address, SenderInstanceID: dest.SenderInstanceID, Data: dest.Data,

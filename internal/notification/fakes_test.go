@@ -35,14 +35,50 @@ type fakeUsers struct {
 	sessions map[vo.Id]vo.Id
 	genErr   error
 	// onLock runs inside LockRow, standing in for time spent waiting on it.
-	onLock func()
+	onLock    func()
+	readonly  map[vo.Id]bool
+	noAccount map[vo.Id]bool
+	// latestReminder answers a candidate's LatestReminderDate; nil = none.
+	latestReminder func(vo.Id) string
+	// candidateLists counts the reminder passes' candidate reads.
+	candidateLists atomic.Int32
+	// onUpdate runs inside UpdateNotifySettings with the caller's context.
+	onUpdate func(ctx context.Context)
 }
 
 func newFakeUsers() *fakeUsers {
 	return &fakeUsers{
 		settings: map[vo.Id]model.NotifySettings{}, locs: map[vo.Id]*time.Location{}, inactive: map[vo.Id]bool{},
 		gens: map[vo.Id]int64{}, langs: map[vo.Id]string{}, recipes: map[vo.Id]moneyfmt.Recipe{}, sessions: map[vo.Id]vo.Id{},
+		readonly: map[vo.Id]bool{}, noAccount: map[vo.Id]bool{},
 	}
+}
+
+func (f *fakeUsers) WriteAccess(_ context.Context, userID vo.Id, _ time.Time) (bool, error) {
+	return !f.inactive[userID] && !f.readonly[userID], nil
+}
+
+func (f *fakeUsers) HasWritableAccount(_ context.Context, userID vo.Id) (bool, error) {
+	return !f.noAccount[userID], nil
+}
+
+func (f *fakeUsers) ReminderCandidates(context.Context) ([]model.ReminderCandidate, error) {
+	f.candidateLists.Add(1)
+	var out []model.ReminderCandidate
+	for id, s := range f.settings {
+		if !s.Reminder || f.inactive[id] {
+			continue
+		}
+		c := model.ReminderCandidate{UserID: id, Settings: s}
+		if l, ok := f.locs[id]; ok {
+			c.Timezone = l.String()
+		}
+		if f.latestReminder != nil {
+			c.LatestReminderDate = f.latestReminder(id)
+		}
+		out = append(out, c)
+	}
+	return out, nil
 }
 
 func (f *fakeUsers) LockRow(context.Context, vo.Id) error {
@@ -97,10 +133,15 @@ func (f *fakeUsers) NotifySettings(_ context.Context, userID vo.Id) (model.Notif
 	return s, nil
 }
 
-func (f *fakeUsers) UpdateNotifySettings(_ context.Context, userID vo.Id, s model.NotifySettings) error {
+func (f *fakeUsers) UpdateNotifySettings(ctx context.Context, userID vo.Id, apply func(model.NotifySettings) model.NotifySettings) (model.NotifySettings, model.NotifySettings, error) {
+	if f.onUpdate != nil {
+		f.onUpdate(ctx)
+	}
+	before, _ := f.NotifySettings(ctx, userID)
+	after := apply(before)
 	f.updates++
-	f.settings[userID] = s
-	return nil
+	f.settings[userID] = after
+	return before, after, nil
 }
 
 // fakeTelegram serves the Telegram destination and challenge of each user

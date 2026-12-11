@@ -11,7 +11,7 @@
 {"success":false,"message":"Invalid access token","code":0,"errors":{}}
 
 == get-notification-list-has-no-app-rows GET /api/v1/notification/get-notification-list [owner] -> 200
-{"success":true,"message":"","data":{"items":[],"numberFormat":null}}
+{"success":true,"message":"","data":{"items":[],"reminder":null,"numberFormat":null}}
 
 == err:dismiss-app-row-pat POST /api/v1/notification/dismiss-notification [fullpat] -> 401
 {"success":false,"message":"Invalid access token","code":0,"errors":{}}

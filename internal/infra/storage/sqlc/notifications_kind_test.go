@@ -15,11 +15,13 @@ import (
 // keeps its payment facts NULL and its state active or dismissed), so a missing
 // kind predicate shows in no behavioural test; the generated SQL is read
 // instead. The rekey conflicts match two rows and need it on both sides.
+// InsertNotification and UpdateNotification write the low balance and daily
+// reminder kinds alike: the repository refuses an app row before them, and
+// the update also skips one by its predicate.
 var lowBalanceStatements = map[string]int{
 	"ListNotificationsByUser":                   1,
 	"ListNotificationsByUserStates":             1,
 	"ListUserIDsWithOpenNotifications":          1,
-	"UpdateNotification":                        1,
 	"RekeyNotification":                         1,
 	"DeleteNotificationRekeyConflictDeliveries": 2,
 	"DeleteNotificationRekeyConflict":           2,
@@ -35,7 +37,7 @@ var commonNotificationStatements = []string{"GetNotification", "LockNotification
 
 var (
 	lowBalancePredicate = regexp.MustCompile(`\bkind = 'low_balance'`)
-	lowBalanceInsert    = regexp.MustCompile(`^INSERT INTO notifications \(id, user_id, kind, [^)]*\)\s+VALUES \((\?|\$1), (\?|\$2), 'low_balance', `)
+	notAppPredicate     = regexp.MustCompile(`\bkind <> 'app'`)
 )
 
 func TestLowBalanceStatementsSelectTheirKind(t *testing.T) {
@@ -55,8 +57,8 @@ func TestLowBalanceStatementsSelectTheirKind(t *testing.T) {
 					t.Errorf("%s carries kind = 'low_balance' %d times, want %d:\n%s", name, got, want, queries[name])
 				}
 			}
-			if q := read("InsertNotification"); !lowBalanceInsert.MatchString(q) {
-				t.Errorf("InsertNotification does not write the literal kind 'low_balance':\n%s", q)
+			if q := read("UpdateNotification"); !notAppPredicate.MatchString(q) {
+				t.Errorf("UpdateNotification does not skip app rows:\n%s", q)
 			}
 			for _, name := range commonNotificationStatements {
 				if q := read(name); strings.Contains(q, "low_balance") {

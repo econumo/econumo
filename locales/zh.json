@@ -987,6 +987,7 @@
       "reason_unknown": "服务器拒绝了此更改。"
     },
     "sections": {
+      "today": "今天",
       "low_balance": "余额不足",
       "due": "计划交易",
       "sharing": "共享",
@@ -997,6 +998,12 @@
       "skipped": "已跳过（{count}）",
       "suggested_rules": "建议的规则",
       "apps": "应用"
+    },
+    "reminder": {
+      "title": "今天有什么要记的吗？",
+      "text": "你今天还没有记录任何支出。只需一分钟。",
+      "add": "添加交易",
+      "dismiss": "今天不再提醒"
     },
     "low_balance": {
       "tomorrow": "明天",
@@ -1848,7 +1855,16 @@
       "currency_title": "币种",
       "add": "添加账户",
       "default_cash": "现金账户",
-      "balance_of": "{name} 的余额"
+      "balance_of": "{name} 的余额",
+      "imported_balance": "导入的余额：{amount}",
+      "which_currency": "哪个币种是对的？",
+      "choose_currency": "选择币种",
+      "currency_typed": "{code} · 您输入的",
+      "currency_imported": "{code} · 来自文件",
+      "amount_stays": "金额仍为 {amount}。",
+      "choose_currency_for": "选择币种（{name}）",
+      "currency_for": "{code}，{name} 的币种",
+      "which_balance": "哪个余额是对的？"
     },
     "categories_step": {
       "heading": "你的钱花在哪里？",
@@ -1875,31 +1891,41 @@
       "title": "开始使用",
       "progress": "开始使用 · 第 {current} 步，共 {total} 步",
       "complete_setup": "完成设置",
-      "optional": "可选",
-      "import": "导入",
       "categories": "分类",
       "accounts": "账户",
       "plan": "预算与计划",
-      "home_screen": "安装应用",
+      "notifications": "通知",
       "connect": "连接",
       "menu": "菜单",
       "finish": "完成",
       "state_done": "已完成",
       "state_skipped": "已跳过"
     },
-    "import_step": {
-      "heading": "导入你的历史记录",
-      "text": "有银行或其他应用的导出文件吗？导入它，一次性创建账户、分类和交易。",
-      "choose": "导入你的数据",
-      "no_file": "我没有",
-      "drop_here": "或拖放到这里",
-      "not_csv": "这里只能导入 CSV 和 Excel（.xlsx）文件。"
-    },
-    "install_step": {
-      "heading": "让 Econumo 触手可及",
-      "text": "添加到主屏幕，几秒钟就能记下一杯咖啡。",
-      "install": "安装",
-      "done": "完成"
+    "notifications_step": {
+      "handoff_failed": "无法准备此步骤。请检查网络连接后重试。",
+      "install_heading": "安装 Econumo",
+      "install_text": "安装应用后，Econumo 可以在晚上提醒你记录当天的支出。下一步再选择是否开启提醒。",
+      "ios_then_open": "安装后，从主屏幕打开 Econumo 继续。如有提示，请使用同一账户登录。",
+      "installed": "已安装。请从主屏幕打开 Econumo。",
+      "already_installed": "已经安装？请从主屏幕打开 Econumo 继续。",
+      "install_app": "安装应用",
+      "reminder_heading": "接收每日提醒",
+      "reminder_text": "在没有新交易的日子里，我们会在 {time} 之后在这里以及你接收 Econumo 通知的其他地方提醒你。",
+      "consent": "这部手机也会收到你的其他 Econumo 通知，例如余额不足提醒。",
+      "no_account": "添加一个可以记账的账户后，提醒就会开始。",
+      "turn_on": "开启每日提醒",
+      "notify_phone": "在这部手机上通知",
+      "already_on": "您的每日提醒已开启。添加这部手机，即可在这里收到提醒。",
+      "continue": "继续",
+      "blocked": "这部手机已阻止通知",
+      "how_to_allow": "如何允许通知",
+      "allow_ios": "打开“设置”App，轻点“通知”，再轻点 Econumo，然后打开“允许通知”。",
+      "allow_android": "长按 Econumo 图标，轻点“应用信息”，再轻点“通知”并开启。",
+      "allow_return": "然后回到 Econumo，完成这部手机的设置。",
+      "check_failed": "无法检查这部手机上的通知。",
+      "save_failed": "无法保存你的选择。请重试。",
+      "waiting_heading": "在手机上完成",
+      "waiting": "从手机主屏幕打开 Econumo 继续，或在此处完成设置。"
     },
     "connect_step": {
       "heading": "连接你的账户",
@@ -1923,6 +1949,14 @@
       "copied": "已复制",
       "later": "你可以稍后随时在“设置”中完成。",
       "finish": "完成设置"
+    },
+    "import_link": {
+      "open": "导入文件",
+      "setup_failed": "交易已导入。设置尚未完成。",
+      "setup_failed_no_rows": "导入设置未完成。",
+      "setup_failed_consequence": "如果现在完成设置，此文件中的账户不会加入您的预算。",
+      "retry_setup": "重试设置",
+      "setting_up": "正在设置导入…"
     },
     "retry": "重试",
     "save_continue": "保存并继续",
@@ -2953,7 +2987,15 @@
         "step_install": "选择“安装”（旧版本中为“添加到主屏幕”）。",
         "step_confirm": "确认。Econumo 将出现在你的主屏幕上。"
       },
+      "android_chrome": {
+        "step_menu": "轻点 Chrome 中的 ⋮。",
+        "step_add": "轻点“添加到主屏幕”。",
+        "step_install": "轻点“安装”。"
+      },
       "close": "知道了"
+    },
+    "steps": {
+      "ios_open_web_app": "如果看到“作为网页 App 打开”，请保持开启。"
     }
   },
   "whatsNew": {
@@ -3297,6 +3339,9 @@
       "deletion_already_marked": "该用户已被标记为待删除。",
       "deletion_not_marked": "该用户未被标记为待删除。"
     },
+    "onboarding": {
+      "handoff_pending": "请在手机上完成设置，或跳过此步骤。"
+    },
     "notification": {
       "telegram_unavailable": "Telegram 暂时不可用，请稍后再试。",
       "session_required": "请在您已登录的 Econumo 应用中连接 Telegram。",
@@ -3412,6 +3457,11 @@
       "title": "应用：{name}",
       "open": "在 Econumo 中打开：{url}"
     },
+    "reminder": {
+      "title": "今天有要记录的吗？",
+      "body": "您今天还没有添加任何支出。只需一分钟。",
+      "open": "添加交易：{url}"
+    },
     "test": {
       "title": "测试通知",
       "message": "这是一条来自 Econumo 的测试通知。"
@@ -3440,6 +3490,12 @@
       "telegram_disconnect_question": "断开 Telegram？Econumo 将不再向此聊天发送通知。",
       "low_balance": "余额不足",
       "low_balance_hint": "某个账户不足以支付即将到来的付款",
+      "reminder": "每日提醒",
+      "reminder_hint": "仅在没有新交易的日子",
+      "reminder_hour": "在此时间之后提醒我",
+      "reminder_paused_readonly": "您的账户为只读时，提醒会暂停。",
+      "reminder_paused_no_account": "在您拥有可添加交易的账户之前，提醒会暂停。",
+      "reminder_no_channel": "尚未开启任何渠道。请在下方开启一个渠道以接收此提醒。",
       "push": "推送通知",
       "push_this_device": "此设备",
       "push_turn_on": "开启",

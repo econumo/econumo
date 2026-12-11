@@ -33,10 +33,15 @@ func (f *fakeUsers) NotifySettings(context.Context, vo.Id) (model.NotifySettings
 	return f.s, nil
 }
 
-func (f *fakeUsers) UpdateNotifySettings(_ context.Context, _ vo.Id, s model.NotifySettings) error {
-	f.s = s
-	return nil
+func (f *fakeUsers) UpdateNotifySettings(_ context.Context, _ vo.Id, apply func(model.NotifySettings) model.NotifySettings) (model.NotifySettings, model.NotifySettings, error) {
+	before := f.s
+	f.s = apply(before)
+	return before, f.s, nil
 }
+
+func (f *fakeUsers) WriteAccess(context.Context, vo.Id, time.Time) (bool, error) { return true, nil }
+
+func (f *fakeUsers) HasWritableAccount(context.Context, vo.Id) (bool, error) { return true, nil }
 
 type fakeDestinations struct {
 	appnotification.DestinationRepository
@@ -91,7 +96,7 @@ func TestSettings_ReadonlyAllowed(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, body %v", status, env)
 	}
-	want := model.NotifySettings{LowBalance: false, Inbox: false, From: 7, To: 20}
+	want := model.NotifySettings{LowBalance: false, Inbox: false, From: 7, To: 20, ReminderHour: 19}
 	if users.s != want {
 		t.Fatalf("stored = %+v", users.s)
 	}

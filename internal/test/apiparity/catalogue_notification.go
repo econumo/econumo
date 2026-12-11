@@ -4,7 +4,9 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -158,7 +160,7 @@ func seedWarnings(t *testing.T, h *Harness) {
 		{parityGuestWarningID, GuestID, SharedAccount, Txn2},
 	} {
 		amount, needed := vo.NewDecimal("12.5"), vo.NewDecimal("2.345")
-		if err := repo.InsertLowBalance(context.Background(), &model.Notification{
+		if err := repo.Insert(context.Background(), &model.Notification{
 			ID: vo.MustParseId(w.id), UserID: vo.MustParseId(w.user), AccountID: vo.MustParseId(w.account),
 			Kind: model.NotificationKindLowBalance, State: model.NotificationActive,
 			PaymentKind: model.PaymentKindTransaction, PaymentID: vo.MustParseId(w.payment),
@@ -346,6 +348,100 @@ func init() {
 				Body: map[string]any{"provider": model.ProviderWebPush, "deviceId": "not-a-uuid"}},
 			{Label: "send-test-notification-readonly", Method: "POST", Path: path, Auth: "readonly", Body: tg},
 			{Label: "err:send-test-notification-read-scope", Method: "POST", Path: path, Auth: "read", Body: tg},
+		}
+	}})
+}
+
+const parityReminderID = "40000000-0000-4000-8000-00000000d001"
+
+// parityReminderClock is 20:30 UTC (the owner's zone) on ClockTime's day:
+// past the default 20:00 reminder hour, before the 22:00 range end, on a day
+// the fixture logged nothing for the owner, and before seedWarnings' payment.
+var parityReminderClock = time.Date(ClockTime.Year(), ClockTime.Month(), ClockTime.Day(), 20, 30, 0, 0, time.UTC)
+
+// seedReminder stands in for the reminder pass: today's active reminder for
+// the owner, ending at 22:00.
+func seedReminder(t *testing.T, h *Harness) {
+	t.Helper()
+	repo := notificationrepo.NewRepo(h.db.Engine, h.db.TX)
+	now := parityReminderClock
+	expires := time.Date(now.Year(), now.Month(), now.Day(), 22, 0, 0, 0, time.UTC)
+	activated := now.Add(-30 * time.Minute)
+	ok, err := repo.InsertReminder(context.Background(), &model.Notification{
+		ID: vo.MustParseId(parityReminderID), UserID: vo.MustParseId(OwnerID),
+		Kind: model.NotificationKindDailyReminder, State: model.NotificationActive,
+		DueAtKey: now.Format(time.DateOnly), FirstSeenAt: activated, ActivatedAt: &activated, UpdatedAt: activated,
+		ExpiresAt: &expires,
+	})
+	if err != nil || !ok {
+		t.Fatalf("seed reminder: inserted %v, err %v", ok, err)
+	}
+}
+
+// seedWarningsAndReminder lists the owner's warning next to the reminder.
+func seedWarningsAndReminder(t *testing.T, h *Harness) {
+	t.Helper()
+	seedWarnings(t, h)
+	seedReminder(t, h)
+}
+
+// checkListReminder asserts the list's reminder id (or its absence) and that
+// the owner's warning is listed among the items, never as the reminder.
+func checkListReminder(want string) func(t *testing.T, body []byte) {
+	return func(t *testing.T, body []byte) {
+		t.Helper()
+		var env struct {
+			Data struct {
+				Items    []json.RawMessage `json:"items"`
+				Reminder *struct {
+					Id        string `json:"id"`
+					Date      string `json:"date"`
+					ExpiresAt string `json:"expiresAt"`
+				} `json:"reminder"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(body, &env); err != nil {
+			t.Fatal(err)
+		}
+		if len(env.Data.Items) != 1 || !strings.Contains(string(env.Data.Items[0]), `"id":"`+parityOwnerWarningID+`"`) {
+			t.Fatalf("items = %s, want the owner's warning alone", env.Data.Items)
+		}
+		r := env.Data.Reminder
+		switch {
+		case want == "" && r != nil:
+			t.Fatalf("reminder = %+v, want null", *r)
+		case want != "" && r == nil:
+			t.Fatalf("reminder = null, want %s", want)
+		case want != "" && (r.Id != want || r.Date != parityReminderClock.Format(time.DateOnly) ||
+			r.ExpiresAt != parityReminderClock.Format(time.DateOnly)+" 22:00:00"):
+			t.Fatalf("reminder = %+v, want %s ending at 22:00 that day", *r, want)
+		}
+	}
+}
+
+// notification_reminder: with the clock pinned inside the owner's reminder
+// window, switching the reminder on answers the settings; today's active row
+// is listed apart from the owner's warning and, once dismissed, is gone from
+// the list while the warning stays; an hour past the range is moved to its last hour, an hour outside 5-22
+// is refused, and a readonly caller may switch it on (the route is on the
+// read-only allowlist) and reads it as paused.
+func init() {
+	register(Scenario{Name: "notification_reminder", Clock: parityReminderClock, Calls: func() []Call {
+		const (
+			update = "/api/v1/notification/update-reminder"
+			list   = "/api/v1/notification/get-notification-list"
+		)
+		return []Call{
+			{Label: "update-reminder-on", Method: "POST", Path: update, Auth: "owner", Body: map[string]any{"reminder": true}},
+			{Label: "get-notification-list-reminder", Method: "GET", Path: list, Auth: "owner", Body: map[string]any{},
+				Setup: seedWarningsAndReminder, Check: checkListReminder(parityReminderID)},
+			{Label: "dismiss-notification-reminder", Method: "POST", Path: "/api/v1/notification/dismiss-notification", Auth: "owner",
+				Body: map[string]any{"id": parityReminderID}},
+			{Label: "get-notification-list-reminder-dismissed", Method: "GET", Path: list, Auth: "owner", Body: map[string]any{},
+				Check: checkListReminder("")},
+			{Label: "update-reminder-hour-clamped", Method: "POST", Path: update, Auth: "owner", Body: map[string]any{"reminderHour": 22}},
+			{Label: "err:update-reminder-hour-range", Method: "POST", Path: update, Auth: "owner", Body: map[string]any{"reminderHour": 4}},
+			{Label: "update-reminder-readonly", Method: "POST", Path: update, Auth: "readonly", Body: map[string]any{"reminder": true}},
 		}
 	}})
 }

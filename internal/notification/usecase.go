@@ -1,5 +1,6 @@
 // Package notification warns a user before an upcoming payment would take an
-// account below zero, in the Inbox, over Telegram and as web push.
+// account below zero, and reminds an opted-in user who logged nothing today,
+// in the Inbox, over Telegram and as web push.
 package notification
 
 import (
@@ -70,6 +71,7 @@ type Service struct {
 	linkers    map[string]channelLinker
 	inboxURL   string
 	appBaseURL string
+	appURL     string
 	unrecorded *unrecordedOutcomes
 	// pushKey is the VAPID key while push is offered, nil otherwise; devices
 	// stored under another pushInstance need repair.
@@ -110,6 +112,7 @@ func NewService(d Deps) *Service {
 		senders:           map[string]Sender{},
 		inboxURL:          InboxURL(d.AppURL),
 		appBaseURL:        AppBaseURL(d.AppURL),
+		appURL:            d.AppURL,
 		unrecorded:        &unrecordedOutcomes{},
 		desktop:           d.Desktop,
 		limiter:           d.Limiter,
@@ -117,11 +120,12 @@ func NewService(d Deps) *Service {
 		apps:              d.Apps,
 		tests:             newTestGate(),
 	}
-	s.kinds = map[model.NotificationKind]kindHandler{
-		model.NotificationKindLowBalance: lowBalanceKind{s},
-		model.NotificationKindApp:        appKind{s},
-	}
 	s.linkers = map[string]channelLinker{model.ProviderTelegram: telegramLinker{s}}
+	s.kinds = map[model.NotificationKind]kindHandler{
+		model.NotificationKindLowBalance:    lowBalanceKind{s},
+		model.NotificationKindDailyReminder: dailyReminderKind{s},
+		model.NotificationKindApp:           appKind{s},
+	}
 	if d.TelegramClient != nil {
 		s.senders[model.ProviderTelegram] = newTelegramSender(d.TelegramClient, s.currentBot)
 	}

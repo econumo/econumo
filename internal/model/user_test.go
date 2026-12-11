@@ -532,7 +532,7 @@ func TestUser_NotifySettings_InvalidFieldFallsBackAlone(t *testing.T) {
 		{Name: OptionNotifyFrom, Value: str("4")},
 		{Name: OptionNotifyTo, Value: str("20")},
 	}}
-	if got := u.NotifySettings(); got != (NotifySettings{From: 9, To: 20}) {
+	if got := u.NotifySettings(); got != (NotifySettings{From: 9, To: 20, ReminderHour: 19}) {
 		t.Fatalf("got %+v, want off off 9-20", got)
 	}
 	u.Options[2].Value = str("7")
@@ -555,21 +555,209 @@ func TestUser_NotifySettings_InvertedRangeReadsAsDefault(t *testing.T) {
 
 func TestUser_SetNotifySettings_AppendsThenUpdates(t *testing.T) {
 	u := &User{}
-	first := NotifySettings{LowBalance: false, Inbox: false, From: 22, To: 23}
+	first := NotifySettings{LowBalance: false, Inbox: false, From: 22, To: 23, ReminderHour: 22}
 	u.SetNotifySettings(first, seqIDs(t,
 		"00000000-0000-0000-0000-000000000001",
 		"00000000-0000-0000-0000-000000000002",
 		"00000000-0000-0000-0000-000000000003",
-		"00000000-0000-0000-0000-000000000004"), tu0)
-	if len(u.Options) != 4 {
-		t.Fatalf("options = %d, want 4", len(u.Options))
+		"00000000-0000-0000-0000-000000000004",
+		"00000000-0000-0000-0000-000000000005",
+		"00000000-0000-0000-0000-000000000006"), tu0)
+	if len(u.Options) != 6 {
+		t.Fatalf("options = %d, want 6", len(u.Options))
 	}
 	if got := u.NotifySettings(); got != first {
 		t.Fatalf("got %+v", got)
 	}
-	second := NotifySettings{LowBalance: true, Inbox: true, From: 5, To: 6}
+	second := NotifySettings{LowBalance: true, Inbox: true, From: 5, To: 6, Reminder: true, ReminderHour: 5}
 	u.SetNotifySettings(second, func() vo.Id { t.Fatal("no new row expected"); return vo.Id{} }, tu1)
 	if got := u.NotifySettings(); got != second {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestNotifySettings_ReminderDefaultsOff(t *testing.T) {
+	got := (&User{}).NotifySettings()
+	if got.Reminder || got.ReminderHour != 20 {
+		t.Fatalf("got %+v, want off at 20", got)
+	}
+}
+
+func TestNotifySettings_ReminderHourClampedToRange(t *testing.T) {
+	str := func(s string) *string { return &s }
+	u := &User{Options: []UserOption{
+		{Name: OptionNotifyReminder, Value: str("1")},
+		{Name: OptionNotifyReminderHour, Value: str("22")},
+		{Name: OptionNotifyFrom, Value: str("9")},
+		{Name: OptionNotifyTo, Value: str("18")},
+	}}
+	if got := u.NotifySettings(); !got.Reminder || got.ReminderHour != 17 {
+		t.Fatalf("got %+v, want hour 17", got)
+	}
+	u.Options[1].Value = str("6")
+	if got := u.NotifySettings(); got.ReminderHour != 9 {
+		t.Fatalf("got %+v, want hour 9", got)
+	}
+}
+
+func TestSetNotifySettings_ClampsHour(t *testing.T) {
+	u := &User{}
+	u.SetNotifySettings(NotifySettings{From: 9, To: 18, Reminder: true, ReminderHour: 22}, seqIDs(t,
+		"00000000-0000-0000-0000-000000000001",
+		"00000000-0000-0000-0000-000000000002",
+		"00000000-0000-0000-0000-000000000003",
+		"00000000-0000-0000-0000-000000000004",
+		"00000000-0000-0000-0000-000000000005",
+		"00000000-0000-0000-0000-000000000006"), tu0)
+	if o := u.Option(OptionNotifyReminderHour); o == nil || *o.Value != "17" {
+		t.Fatalf("stored hour = %v, want 17", o)
+	}
+}
+
+func onboardingUser(value string) *User {
+	now := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
+	return &User{Options: []UserOption{NewUserOption(vo.NewId(), OptionOnboarding, &value, now)}}
+}
+
+func TestSetOnboardingProgress_KeepsNotificationsEntry(t *testing.T) {
+	later := time.Date(2026, 12, 9, 11, 0, 0, 0, time.UTC)
+	cases := []struct{ stored, next, want string }{
+		{"categories,~notifications", "categories,accounts", "categories,accounts,~notifications"},
+		{"categories,!notifications", "categories,accounts", "categories,accounts,!notifications"},
+		{"categories,notifications", "categories,accounts", "categories,accounts,notifications"},
+		{"~notifications", "started", "~notifications"},
+		{"categories,~notifications", "categories,notifications", "categories,~notifications"},
+		{"categories,~notifications", "categories,!notifications", "categories,~notifications"},
+		{"!notifications", "categories,~notifications", "categories,!notifications"},
+		{"notifications", "!notifications", "notifications"},
+		{"categories", "categories,notifications", "categories"},
+		{"started", "~notifications", "started"},
+		{"started", "plan,!import", "plan,!import"},
+	}
+	for _, tc := range cases {
+		u := onboardingUser(tc.stored)
+		u.SetOnboardingProgress(tc.next, later)
+		if got := *u.Option(OptionOnboarding).Value; got != tc.want {
+			t.Errorf("stored %q + next %q = %q, want %q", tc.stored, tc.next, got, tc.want)
+		}
+	}
+}
+
+func TestMarkOnboardingStep_DropsPendingHandoffOfItsStep(t *testing.T) {
+	later := time.Date(2026, 12, 9, 11, 0, 0, 0, time.UTC)
+	u := onboardingUser("categories,~notifications")
+	if !u.MarkOnboardingStep(OnboardingStepNotifications, later) {
+		t.Fatal("marking must change the option")
+	}
+	if got := *u.Option(OptionOnboarding).Value; got != "categories,notifications" {
+		t.Fatalf("value = %q", got)
+	}
+	u = onboardingUser("~notifications")
+	u.MarkOnboardingStep("plan", later)
+	if got := *u.Option(OptionOnboarding).Value; got != "~notifications,plan" {
+		t.Fatalf("marking another step touched the hand-off: %q", got)
+	}
+}
+
+func TestSetNotificationsStep_HandoffOnlyFromAbsent(t *testing.T) {
+	later := time.Date(2026, 12, 9, 11, 0, 0, 0, time.UTC)
+	cases := []struct{ stored, want string }{
+		{"started", "~notifications"},
+		{"categories", "categories,~notifications"},
+		{"categories,~notifications", "categories,~notifications"},
+		{"categories,!notifications", "categories,!notifications"},
+		{"categories,notifications", "categories,notifications"},
+	}
+	for _, tc := range cases {
+		u := onboardingUser(tc.stored)
+		changed := u.SetNotificationsStep(NotificationsHandoff, later)
+		if got := *u.Option(OptionOnboarding).Value; got != tc.want || changed != (tc.stored != tc.want) {
+			t.Errorf("handoff on %q = %q (changed %v), want %q", tc.stored, got, changed, tc.want)
+		}
+	}
+}
+
+func TestSetNotificationsStep_SkipNotOverDone(t *testing.T) {
+	later := time.Date(2026, 12, 9, 11, 0, 0, 0, time.UTC)
+	cases := []struct{ stored, want string }{
+		{"started", "!notifications"},
+		{"categories,~notifications,plan", "categories,!notifications,plan"},
+		{"!notifications", "!notifications"},
+		{"categories,notifications", "categories,notifications"},
+	}
+	for _, tc := range cases {
+		u := onboardingUser(tc.stored)
+		u.SetNotificationsStep(NotificationsSkipped, later)
+		if got := *u.Option(OptionOnboarding).Value; got != tc.want {
+			t.Errorf("skip on %q = %q, want %q", tc.stored, got, tc.want)
+		}
+	}
+}
+
+func TestSetNotificationsStep_Done(t *testing.T) {
+	later := time.Date(2026, 12, 9, 11, 0, 0, 0, time.UTC)
+	for stored, want := range map[string]string{
+		"started":                   "notifications",
+		"!notifications,plan":       "notifications,plan",
+		"categories,~notifications": "categories,notifications",
+		"categories,notifications":  "categories,notifications",
+	} {
+		u := onboardingUser(stored)
+		u.SetNotificationsStep(NotificationsDone, later)
+		if got := *u.Option(OptionOnboarding).Value; got != want {
+			t.Errorf("done on %q = %q, want %q", stored, got, want)
+		}
+	}
+}
+
+func TestSetNotificationsStep_TerminalStatesWriteNothing(t *testing.T) {
+	later := time.Date(2026, 12, 9, 11, 0, 0, 0, time.UTC)
+	for _, state := range []string{NotificationsHandoff, NotificationsSkipped, NotificationsDone} {
+		u := onboardingUser(OnboardingCompleted)
+		if u.SetNotificationsStep(state, later) || *u.Option(OptionOnboarding).Value != OnboardingCompleted {
+			t.Fatalf("%s reopened a completed onboarding", state)
+		}
+		none := &User{}
+		if none.SetNotificationsStep(state, later) || len(none.Options) != 0 {
+			t.Fatalf("%s wrote an absent option", state)
+		}
+	}
+}
+
+func TestOnboardingNotificationsEntry(t *testing.T) {
+	str := func(s string) *string { return &s }
+	for value, want := range map[*string]string{
+		nil:                              "",
+		str("started"):                   "",
+		str("categories,~notifications"): "~notifications",
+		str("!notifications"):            "!notifications",
+		str("plan,notifications"):        "notifications",
+	} {
+		if got := OnboardingNotificationsEntry(value); got != want {
+			t.Errorf("entry = %q, want %q", got, want)
+		}
+	}
+}
+
+func TestCompleteOnboardingChecked(t *testing.T) {
+	later := time.Date(2026, 12, 9, 11, 0, 0, 0, time.UTC)
+	u := onboardingUser("categories,~notifications")
+	if err := u.CompleteOnboardingChecked(false, later); err == nil {
+		t.Fatal("a pending hand-off must refuse completion")
+	}
+	if got := *u.Option(OptionOnboarding).Value; got != "categories,~notifications" {
+		t.Fatalf("refusal wrote %q", got)
+	}
+	if err := u.CompleteOnboardingChecked(true, later); err != nil {
+		t.Fatal(err)
+	}
+	if got := *u.Option(OptionOnboarding).Value; got != OnboardingCompleted {
+		t.Fatalf("value = %q", got)
+	}
+	for _, v := range []string{"categories,!notifications", "started", "notifications"} {
+		u := onboardingUser(v)
+		if err := u.CompleteOnboardingChecked(false, later); err != nil || *u.Option(OptionOnboarding).Value != OnboardingCompleted {
+			t.Fatalf("%q: %v", v, err)
+		}
 	}
 }

@@ -3,118 +3,174 @@ package migrations_test
 import (
 	"context"
 	"database/sql"
-	"fmt"
+	"reflect"
 	"slices"
-	"strings"
 	"testing"
+
+	"github.com/econumo/econumo/internal/test/dbtest"
+	"github.com/econumo/econumo/internal/test/fixture"
 )
 
-func TestMigration20261215_KeepsExistingOAuthRows(t *testing.T) {
-	db := runUpTo(t, "embedded_apps_schema", "20261215000000")
-	checkEmbeddedAppsSchema(t, db, func(q string) string { return q }, func() { runAll(t, db) })
+const reminderMigrationPrev = "20261214000000"
+
+func TestMigration20261215_Upgrade(t *testing.T) {
+	checkReminderUpgrade(t, dbtest.NewSQLiteAt(t, reminderMigrationPrev))
 }
 
-// oauthRowDumps lists the pre-migration columns of every OAuth table, so the
-// same queries read the rows before and after the migration.
-var oauthRowDumps = []string{
-	`SELECT id, name, redirect_uris, secret_hash, created_at, last_used_at, owner_user_id, is_global FROM oauth_clients ORDER BY id`,
-	`SELECT id, user_id, client_id, refresh_token_hash, created_at, last_used_at, expires_at, revoked_at, scope FROM oauth_grants ORDER BY id`,
-	`SELECT code_hash, client_id, user_id, redirect_uri, code_challenge, resource, credentials_generation, created_at, expires_at, scope
-		FROM oauth_authorization_codes ORDER BY code_hash`,
-	`SELECT id, user_id, kind, token_hash, scope, created_at, expires_at, revoked_at, grant_id FROM access_tokens ORDER BY id`,
-	`SELECT id, user_id, name, value, created_at, updated_at FROM users_options ORDER BY id`,
+func TestMigration20261215_Fresh(t *testing.T) {
+	checkReminderFresh(t, dbtest.NewSQLiteAt, dbtest.NewSQLite)
 }
 
-func checkEmbeddedAppsSchema(t *testing.T, db *sql.DB, rebind func(string) string, migrate func()) {
+func TestMigration20261215_ShapeCheck(t *testing.T) {
+	checkReminderShape(t, dbtest.NewSQLite(t))
+}
+
+const reminderTS = "2026-12-15 10:00:00"
+
+func reminderIndexes(t *testing.T, db *dbtest.DB) []string {
 	t.Helper()
-	ctx := context.Background()
-	mustExec := func(q string, args ...any) {
-		t.Helper()
-		if _, err := db.ExecContext(ctx, rebind(q), args...); err != nil {
-			t.Fatalf("%s: %v", q, err)
-		}
+	q := `SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'notifications' AND name NOT LIKE 'sqlite_%'`
+	if db.Engine == "postgresql" {
+		q = `SELECT indexname FROM pg_indexes WHERE schemaname = current_schema() AND tablename = 'notifications' AND indexname NOT LIKE '%_pkey'`
 	}
-	count := func(q string) int {
-		t.Helper()
-		var n int
-		if err := db.QueryRowContext(ctx, q).Scan(&n); err != nil {
-			t.Fatalf("%s: %v", q, err)
-		}
-		return n
+	rows, err := db.Raw.QueryContext(context.Background(), q)
+	if err != nil {
+		t.Fatal(err)
 	}
-	dump := func() [][]string {
-		t.Helper()
-		var out [][]string
-		for _, q := range oauthRowDumps {
-			rows, err := db.QueryContext(ctx, q)
-			if err != nil {
-				t.Fatalf("%s: %v", q, err)
-			}
-			cols, _ := rows.Columns()
-			var lines []string
-			for rows.Next() {
-				vals := make([]any, len(cols))
-				ptrs := make([]any, len(cols))
-				for i := range vals {
-					ptrs[i] = &vals[i]
-				}
-				if err := rows.Scan(ptrs...); err != nil {
-					t.Fatal(err)
-				}
-				parts := make([]string, len(vals))
-				for i, v := range vals {
-					if b, ok := v.([]byte); ok {
-						v = string(b)
-					}
-					parts[i] = fmt.Sprint(v)
-				}
-				lines = append(lines, strings.Join(parts, "|"))
-			}
-			if err := rows.Err(); err != nil {
-				t.Fatal(err)
-			}
-			rows.Close()
-			if len(lines) == 0 {
-				t.Fatalf("no seeded rows for %s", q)
-			}
-			out = append(out, lines)
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var n string
+		if err := rows.Scan(&n); err != nil {
+			t.Fatal(err)
 		}
-		return out
+		out = append(out, n)
 	}
+	slices.Sort(out)
+	return out
+}
 
-	const (
-		ts     = "'2026-12-01 10:00:00'"
-		user   = "00000000-0000-4000-8000-000000000001"
-		client = "00000000-0000-4000-8000-000000000002"
-		grant  = "00000000-0000-4000-8000-000000000003"
-		token  = "00000000-0000-4000-8000-000000000004"
-		option = "00000000-0000-4000-8000-000000000005"
-	)
-	mustExec(`INSERT INTO users (id, identifier, email, name, avatar, password, salt, algorithm, created_at, updated_at, is_active)
-		VALUES (?, ?, 'u@x.test', 'U', 'face:sky', 'x', 's', 'argon2id', `+ts+`, `+ts+`, TRUE)`, user, user)
-	mustExec(`INSERT INTO users_options (id, user_id, name, value, created_at, updated_at) VALUES (?, ?, 'onboarding', 'completed', `+ts+`, `+ts+`)`, option, user)
-	mustExec(`INSERT INTO oauth_clients (id, name, redirect_uris, secret_hash, created_at, last_used_at, owner_user_id, is_global)
-		VALUES (?, 'Claude', '["https://claude.ai/cb"]', NULL, `+ts+`, `+ts+`, ?, FALSE)`, client, user)
-	mustExec(`INSERT INTO oauth_grants (id, user_id, client_id, refresh_token_hash, created_at, last_used_at, expires_at, scope)
-		VALUES (?, ?, ?, 'refresh', `+ts+`, `+ts+`, '2027-03-01 10:00:00', 'mcp')`, grant, user, client)
-	mustExec(`INSERT INTO oauth_authorization_codes (code_hash, client_id, user_id, redirect_uri, code_challenge, resource, credentials_generation, created_at, expires_at, scope)
-		VALUES ('code', ?, ?, 'https://claude.ai/cb', 'challenge', 'https://x.test/mcp', 2, `+ts+`, `+ts+`, 'mcp')`, client, user)
-	mustExec(`INSERT INTO access_tokens (id, user_id, kind, token_hash, scope, created_at, last_used_at, expires_at, grant_id)
-		VALUES (?, ?, 'oauth', 'token-hash', 'mcp', `+ts+`, `+ts+`, '2026-12-01 11:00:00', ?)`, token, user, grant)
+// The head schema: the app notification migrations after this one add the
+// notifications_app_* indexes.
+var wantReminderIndexes = []string{
+	"notifications_app_client_idx",
+	"notifications_app_expiry_idx",
+	"notifications_app_identity_uniq",
+	"notifications_app_oldest_idx",
+	"notifications_identity_uniq",
+	"notifications_payment_idx",
+	"notifications_reminder_uniq",
+	"notifications_user_state_idx",
+}
 
-	before := dump()
-	migrate()
-	if after := dump(); !slices.EqualFunc(before, after, slices.Equal) {
-		t.Fatalf("rows changed:\nbefore %v\nafter  %v", before, after)
+func insertLowBalance(db *dbtest.DB, t *testing.T, id, userID, accountID, paymentID, dueKey string) error {
+	t.Helper()
+	_, err := db.Raw.Exec(db.Rebind(`INSERT INTO notifications (id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, first_seen_at, updated_at) VALUES (?, ?, 'low_balance', 'active', ?, 'transaction', ?, ?, ?, ?)`),
+		id, userID, accountID, paymentID, dueKey, reminderTS, reminderTS)
+	return err
+}
+
+func insertReminder(db *dbtest.DB, t *testing.T, id, userID string, accountID any, dueKey string) error {
+	t.Helper()
+	_, err := db.Raw.Exec(db.Rebind(`INSERT INTO notifications (id, user_id, kind, state, account_id, due_at_key, first_seen_at, activated_at, updated_at, expires_at) VALUES (?, ?, 'daily_reminder', 'active', ?, ?, ?, ?, ?, ?)`),
+		id, userID, accountID, dueKey, reminderTS, reminderTS, reminderTS, reminderTS)
+	return err
+}
+
+func checkReminderUpgrade(t *testing.T, db *dbtest.DB) {
+	t.Helper()
+	b := fixture.New(t, db)
+	userID := b.User(fixture.User{})
+	accountID := b.Account(fixture.Account{UserID: userID})
+	nid, paymentID, destID := fixture.NewID(), fixture.NewID(), fixture.NewID()
+	db.Exec(t, db.Rebind(`INSERT INTO notifications (id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at)
+		VALUES (?, ?, 'low_balance', 'resolved', ?, 'recurring', ?, '2026-12-17', '2026-12-17 00:00:00', 120.5, 20.25, '2026-12-10 08:00:00', '2026-12-10 08:05:00', '2026-12-11 09:00:00', '2026-12-11 09:30:00')`),
+		nid, userID, accountID, paymentID)
+	db.Exec(t, db.Rebind(`INSERT INTO notification_deliveries (notification_id, destination_id, provider, status, next_attempt_at) VALUES (?, ?, 'telegram', 'pending', ?)`), nid, destID, reminderTS)
+	const readRow = `SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, CAST(payment_date AS TEXT), CAST(amount AS TEXT), CAST(needed AS TEXT),
+		CAST(first_seen_at AS TEXT), CAST(activated_at AS TEXT), CAST(resolved_at AS TEXT), CAST(updated_at AS TEXT) FROM notifications WHERE id = ?`
+	snapshot := func() []sql.NullString {
+		cols := make([]sql.NullString, 15)
+		dest := make([]any, len(cols))
+		for i := range cols {
+			dest[i] = &cols[i]
+		}
+		if err := db.Raw.QueryRow(db.Rebind(readRow), nid).Scan(dest...); err != nil {
+			t.Fatal(err)
+		}
+		return cols
 	}
-	if n := count(`SELECT COUNT(*) FROM oauth_clients WHERE app_origin IS NULL AND app_manifest IS NULL AND app_logo IS NULL
-		AND app_logo_type IS NULL AND app_manifest_fetched_at IS NULL AND app_manifest_checked_at IS NULL`); n != 1 {
-		t.Fatalf("clients with no app: %d, want 1", n)
+	before := snapshot()
+
+	db.MigrateAll(t)
+
+	if after := snapshot(); !reflect.DeepEqual(before, after) {
+		t.Fatalf("row changed by the migration:\nbefore %v\nafter  %v", before, after)
 	}
-	if n := count(`SELECT COUNT(*) FROM oauth_authorization_codes WHERE approval_id IS NULL`); n != 1 {
-		t.Fatalf("codes with no approval: %d, want 1", n)
+	var deliveries int
+	if err := db.Raw.QueryRow(db.Rebind(`SELECT COUNT(*) FROM notification_deliveries WHERE notification_id = ? AND status = 'pending'`), nid).Scan(&deliveries); err != nil {
+		t.Fatal(err)
 	}
-	if n := count(`SELECT COUNT(*) FROM oauth_app_installs`); n != 0 {
-		t.Fatalf("oauth_app_installs rows: %d, want 0", n)
+	if deliveries != 1 {
+		t.Fatalf("deliveries after upgrade = %d, want 1", deliveries)
+	}
+	if db.Engine == "sqlite" {
+		rows, err := db.Raw.Query(`PRAGMA foreign_key_check`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		if rows.Next() {
+			t.Fatal("foreign_key_check reports a violation")
+		}
+	}
+	if got := reminderIndexes(t, db); !reflect.DeepEqual(got, wantReminderIndexes) {
+		t.Fatalf("indexes = %v, want %v", got, wantReminderIndexes)
+	}
+}
+
+// The two databases are opened in subtests: an in-memory test database is
+// named after its test, so one test cannot hold both.
+func checkReminderFresh(t *testing.T, upgradedAt func(testing.TB, string) *dbtest.DB, fresh func(testing.TB) *dbtest.DB) {
+	t.Helper()
+	var upgraded, installed []string
+	t.Run("upgraded", func(t *testing.T) {
+		db := upgradedAt(t, reminderMigrationPrev)
+		db.MigrateAll(t)
+		upgraded = reminderIndexes(t, db)
+	})
+	t.Run("fresh", func(t *testing.T) {
+		installed = reminderIndexes(t, fresh(t))
+	})
+	if !reflect.DeepEqual(upgraded, installed) || !reflect.DeepEqual(installed, wantReminderIndexes) {
+		t.Fatalf("upgraded indexes %v, fresh %v, want %v", upgraded, installed, wantReminderIndexes)
+	}
+}
+
+func checkReminderShape(t *testing.T, db *dbtest.DB) {
+	t.Helper()
+	b := fixture.New(t, db)
+	userID := b.User(fixture.User{})
+	accountID := b.Account(fixture.Account{UserID: userID})
+
+	nullPayment := func() error {
+		_, err := db.Raw.Exec(db.Rebind(`INSERT INTO notifications (id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, first_seen_at, updated_at) VALUES (?, ?, 'low_balance', 'active', ?, 'transaction', NULL, '', ?, ?)`),
+			fixture.NewID(), userID, accountID, reminderTS, reminderTS)
+		return err
+	}
+	if nullPayment() == nil {
+		t.Fatal("a low-balance row with a NULL payment_id was accepted")
+	}
+	if insertReminder(db, t, fixture.NewID(), userID, accountID, "2026-12-15") == nil {
+		t.Fatal("a reminder row with an account_id was accepted")
+	}
+	if err := insertReminder(db, t, fixture.NewID(), userID, nil, "2026-12-15"); err != nil {
+		t.Fatalf("a valid reminder was rejected: %v", err)
+	}
+	if insertReminder(db, t, fixture.NewID(), userID, nil, "2026-12-15") == nil {
+		t.Fatal("a second reminder for the same (user, due_at_key) was accepted")
+	}
+	if err := insertLowBalance(db, t, fixture.NewID(), userID, accountID, fixture.NewID(), "2026-12-15"); err != nil {
+		t.Fatalf("a low-balance row sharing the reminder's due_at_key was rejected: %v", err)
 	}
 }

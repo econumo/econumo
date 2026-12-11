@@ -6,6 +6,7 @@ import { setLauncherOverride, useLauncherOverrides } from '@/features/apps/launc
 import { setToken, getToken } from '@/lib/storage'
 import { queryClient } from '@/app/queryClient'
 import * as analyticsModule from '@/lib/analytics'
+import { takePostLoginRedirect } from '@/features/authserver/postLoginRedirect'
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 
@@ -115,6 +116,25 @@ it('on 401 purges the token and redirects to /login?reason=expired', async () =>
   await expect(api.get(apiUrl('/api/v1/secure'))).rejects.toThrow()
   expect(getToken()).toBeNull()
   expect(assign).toHaveBeenCalledWith('/login?reason=expired')
+})
+
+it('on 401 remembers an open reminder link for after sign-in, and nothing else', async () => {
+  const assign = vi.fn()
+  server.use(
+    http.get('*/api/v1/secure', () =>
+      HttpResponse.json({ success: false, message: 'Unauthorized', code: 0, errors: {} }, { status: 401 }),
+    ),
+  )
+  for (const [search, kept] of [['?add=transaction&src=push&x=1', '/?add=transaction&src=push'], ['?add=transaction&src=email', '/']]) {
+    sessionStorage.clear()
+    Object.defineProperty(window, 'location', {
+      value: { ...window.location, pathname: '/', search, assign },
+      writable: true,
+    })
+    setToken('expired-tok')
+    await expect(api.get(apiUrl('/api/v1/secure'))).rejects.toThrow()
+    expect(takePostLoginRedirect()).toBe(kept)
+  }
 })
 
 it('on 401 resets the analytics identity so the next person on a shared browser is not linked', async () => {

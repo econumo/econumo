@@ -279,7 +279,7 @@ func setFacts(n *model.Notification, found uncoveredOn, now time.Time) bool {
 // apply runs inside the fenced write transaction. It plans from the unlocked
 // listing, share-locks the recipient's users row and the accounts the plan
 // writes on (lockScope), and only then locks each planned row, re-reads it
-// and decides again: SaveLowBalance rewrites every column, so a dismiss or a posting
+// and decides again: Save rewrites every column, so a dismiss or a posting
 // rekey committed since the list must not be overwritten, and a row whose
 // locked state needs an account outside the locked set is left for the next
 // pass. Nothing is locked when the plan is empty.
@@ -348,11 +348,11 @@ func (s *Service) apply(ctx context.Context, userID vo.Id, now time.Time, view r
 		}
 		switch decide(n, f, ok, now, view) {
 		case deleteCandidate:
-			err = s.repo.DeleteLowBalanceCandidate(ctx, n.ID)
+			err = s.repo.DeleteCandidate(ctx, n.ID)
 		case save:
-			err = s.repo.SaveLowBalance(ctx, n)
+			err = s.repo.Save(ctx, n)
 		case promote:
-			if err = s.repo.SaveLowBalance(ctx, n); err == nil {
+			if err = s.repo.Save(ctx, n); err == nil {
 				err = s.createDeliveries(ctx, n, now)
 			}
 		}
@@ -367,7 +367,7 @@ func (s *Service) apply(ctx context.Context, userID vo.Id, now time.Time, view r
 			continue
 		}
 		date, amount, needed := f.u.Date, f.u.Amount, f.u.Needed
-		if err := s.repo.InsertLowBalance(ctx, &model.Notification{
+		if err := s.repo.Insert(ctx, &model.Notification{
 			ID: vo.NewId(), UserID: userID, AccountID: f.account,
 			Kind: model.NotificationKindLowBalance, State: model.NotificationCandidate,
 			PaymentKind: key.kind, PaymentID: key.id, DueAtKey: key.dueAtKey,

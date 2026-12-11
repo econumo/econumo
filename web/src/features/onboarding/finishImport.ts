@@ -1,13 +1,11 @@
 import type { Query, QueryClient } from '@tanstack/react-query'
-import { fetchUser, writeUser } from '@/features/user/userCache'
+import { fetchUser } from '@/features/user/userCache'
 import { mintIdempotencyKey } from '@/api/client'
-import { finishOnboardingImport } from '@/api/onboarding'
 import { getSessionUserId } from '@/lib/storage'
 import type { CurrentUserDto } from '@/api/dto/user'
 import { queryKeys } from '@/app/queryKeys'
 import { isAiDecisionsEnabled } from '@/lib/config'
 import { userAiActive } from '@/features/user/queries'
-import { METRICS, trackEvent } from '@/lib/metrics'
 import { classify } from '@/lib/keptKey'
 import { emptyDraft, loadDraft, saveDraft, type Day0Step } from './draft'
 import { onboardingProgress, storedStepState } from './onboardingProgress'
@@ -89,42 +87,4 @@ export function scheduleAiRefresh(queryClient: QueryClient): void {
       }
     }, delay),
   )
-}
-
-let inFlight: Promise<boolean> | null = null
-
-// The one path that settles the import step while onboarding is in progress: the server marks
-// `import`, creates the budget when there is none and starts the AI savings job. The client never
-// writes `import` through update-onboarding. Resolves false when there was nothing to settle
-// (onboarding over, or the step already done); concurrent callers share one request, and the
-// key lives in the Day 0 draft so a retry after a lost answer is answered as a replay.
-export function finishImportStep(queryClient: QueryClient): Promise<boolean> {
-  inFlight ??= run(queryClient).finally(() => {
-    inFlight = null
-  })
-  return inFlight
-}
-
-async function run(queryClient: QueryClient): Promise<boolean> {
-  const user = queryClient.getQueryData<CurrentUserDto>(queryKeys.user)
-  const option = onboardingProgress(user)
-  if (!user || option === null || storedStepState(option, 'import') === 'done') return false
-  let result
-  try {
-    result = await sendStep(queryClient, user.id, 'import', (key) => finishOnboardingImport({ idempotencyKey: key }))
-  } catch (err) {
-    // the step may have committed with its answer lost: the refetched user shows it done
-    void queryClient.invalidateQueries()
-    throw err
-  }
-  await queryClient.cancelQueries({ queryKey: queryKeys.user })
-  writeUser(queryClient, result.user, 'mutation')
-  const done = loadDraft(user.id) ?? emptyDraft()
-  done.budgetId = result.budgetId || done.budgetId
-  delete done.keys.import
-  saveDraft(user.id, done)
-  void queryClient.invalidateQueries({ predicate: notUser })
-  trackEvent(METRICS.ONBOARDING_IMPORT_FINISHED, { budget: result.budgetId !== '' })
-  scheduleAiRefresh(queryClient)
-  return true
 }

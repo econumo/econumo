@@ -251,9 +251,9 @@ navigation (single-pane vs sidebar).
 ## 3. Onboarding (fresh user)
 
 - [ ] 📱 A fresh user lands on Getting started at `/` (on a phone too, instead
-      of the nav list). Desktop shows a horizontal stepper (Import "optional",
-      Categories, Accounts, Budget & plan, plus Install app where the browser
-      can install and Connect when it has something to offer): done steps are filled
+      of the nav list). Desktop shows a horizontal stepper (Categories, Accounts,
+      Budget & plan, plus Notifications on a phone only and Connect when it has
+      something to offer; there is no Import and no Add-to-home-screen step): done steps are filled
       with ✓, skipped ones dashed, the selected one outlined. A phone shows
       "Getting started · N of M" over a segmented bar.
 - [ ] The stepper shows no focus outline after page load or a click; Tab
@@ -266,11 +266,11 @@ navigation (single-pane vs sidebar).
 - [ ] On Budget & plan, "Add categories" / "Add an account" open the
       Categories / Accounts step while it is open or skipped, and the
       Categories / Accounts settings page once that step is done.
-- [ ] A freshly registered user's answers are saved: after Skip on Import and
+- [ ] A freshly registered user's answers are saved: after
       Save and continue on Categories and Accounts, a reload keeps those steps checked
       and opens Budget & plan; finishing it completes onboarding.
 - [ ] 📱 A screen reader announces the page heading "Getting started" and each
-      step with its state ("Import, done", "Categories, skipped"); each phone
+      step with its state ("Categories, done", "Accounts, skipped"); each phone
       bar segment is a comfortable (24px tall) tap target.
 - [ ] Answering the last open step completes onboarding and lands on the
       Plan (`/plan`); the sidebar onboarding link disappears; `/` now renders
@@ -292,11 +292,12 @@ navigation (single-pane vs sidebar).
       (no wait on the failing import-source request).
 - [ ] 📱 While onboarding is incomplete neither the "Econumo works best as an
       app" banner nor the one-time install popup appears in the app; both
-      appear once onboarding is completed.
+      appear once onboarding is completed, except that a phone which skipped
+      the Notifications step (in the browser or in the installed app) never gets the install popup
+      (the banner still appears).
 - [ ] The main button on Categories, Accounts and Plan reads "Save and continue"
       (translated), whether or not anything changed.
-- [ ] Every step's skip button reads "Skip" (Plan included, translated);
-      Import also has "I don't have one".
+- [ ] Every step's skip button reads "Skip" (Plan and Notifications included, translated).
 - [ ] 📱 The step's buttons stay visible at the bottom while a long list
       scrolls (Categories with every default row, a long Plan): the bar sits
       on the page background with a thin top border only while rows run
@@ -426,39 +427,77 @@ navigation (single-pane vs sidebar).
 - [ ] 📱 Categories and Accounts render usably on a phone, tablet and desktop
       width (each account row stays on one line; no horizontal scroll;
       Save and continue and Skip reachable).
-- [ ] Import step: "Import your data" (a dashed, accent-tinted area; the step names no
-      file formats, the wizard's first screen lists them) opens
-      the "Import transactions" wizard (§5, CSV import); under it sit "Skip" on the left and "I don't
-      have one" on the right, both skipping the step (there is no separate
-      Import button). On a desktop the area also reads "or
-      drop it here": dragging a file over it highlights it, dropping a .csv or .xlsx
-      opens the wizard with that file already read (on its Account step, or on
-      Check for an Econumo export), and dropping another kind of file (an old .xls too) opens nothing and shows "Only CSV
-      and Excel (.xlsx) files can be imported here."; a successful import sends one
-      `onboarding/finish-import` (it creates the budget when the user has
-      none), ticks Import only and opens Categories: Categories and Accounts
-      stay open as review steps of what the import brought in (they are not
-      ticked); closing the wizard or importing nothing leaves the step open;
-      "Skip" and "I don't have one" skip only Import. A failed finish-import shows the
-      error with "Try again", which resends the same operation id; the drop
-      area is disabled meanwhile. The Network tab shows no
-      `update-onboarding` carrying `import`.
-- [ ] 📱 Import step with a bank statement and NO accounts (e.g.
+- [ ] 📱 "Import a file" link: on a desktop or tablet, Categories and Accounts each show a text link
+      "Import a file" (under the intro text on a narrow window, beside the heading on a wide one, 44 px
+      tap target; "Save and continue" stays primary); on a phone (iPhone, Android phone) neither step
+      shows it (Settings → Data still imports there); there is no Import step. It opens the "Import transactions" wizard (§5, CSV import)
+      over the step, and closing it returns to the same typed rows and scroll position. On a
+      desktop, dropping a .csv or .xlsx on the wizard's area works as in Settings; another kind of
+      file (an old .xls too) opens nothing and shows "Only CSV and Excel (.xlsx) files can be
+      imported here." A successful import sends one `onboarding/finish-import` carrying
+      `accountIds` (it creates the budget when the user has none), the step the link sits on stays
+      open and the imported categories and accounts show in the step's review rows; the Network
+      tab shows no `update-onboarding` carrying `import`.
+- [ ] Import a file, budget membership: the FIRST finish-import, when the user has no budget yet,
+      builds the budget over every visible account the user owns (accounts made earlier in Settings
+      or by Apple Wallet included). Once a budget exists, only the accounts an upload created join it
+      (finish-import `accountIds`): accounts the user already had stay out, and an account the import
+      found by name is not added. Importing again later from Accounts (or Categories) adds that
+      upload's new accounts to the same budget; the budget and the AI savings review are made
+      once. An upload that created an account but landed no rows (every chunk failed, result dialog
+      closed) is still finalised, so its account joins the budget; if that setup fails the line reads
+      "Setting up your import didn't finish." (not "Transactions imported. Setup is incomplete."). A per-row
+      import whose second new account fails to be created (server error on the second
+      `create-account`) still finalises the first one: the Network tab shows a `finish-import` carrying
+      that account's id, and it joins the budget. If that setup fails too and Import is pressed again
+      once the server is back, the successful import's setup also clears the earlier failure (no
+      "Setting up your import didn't finish." remains). With a read-only shared budget the import still finishes, its accounts stay outside the budget
+      and no "Retry setup" appears.
+- [ ] Import a file, finalising: while `finish-import` runs, the link is disabled and reads
+      "Setting up your import…". If it fails (server stopped), "Transactions imported. Setup is
+      incomplete." with "Retry setup" right beside it, and under them "If you complete setup now, the
+      accounts from this file won't be added to your budget.", shows on every step (Categories, Accounts,
+      Budget & plan, Notifications and Connect too, also after a reload): on Categories and Accounts as a
+      full-width, left-aligned row under the heading and intro (the intro stays right under the heading);
+      on the later steps below the step's content, just above its buttons, never above the heading. On a
+      phone Retry setup has a 44 px tap area. A new upload is blocked until Retry setup succeeds, and
+      retrying never uploads rows twice. Auto-completion waits for it, while the explicit "Complete
+      setup" proceeds; if that Complete setup is refused, only its own Finish retry proceeds, and a step
+      answered afterwards waits for the setup again. With onboarding open in two tabs, a setup
+      failing (or still running) in one shows the same line in the other without a reload, and the
+      other tab does not auto-complete meanwhile; once the first tab's retry lands, the line leaves
+      both tabs. Close the first tab while its setup is still running: within about 30 seconds the
+      other tab offers Retry setup, and retrying finishes the setup once.
+- [ ] 📱 Import a file from Accounts with a typed, unsaved account of the same name (trimmed, case-insensitive
+      match), e.g. type "Everyday card" with balance 100, then import a file into a new account named
+      "everyday card": no duplicate account, one row, the typed balance wins with the note
+      "Imported balance: {amount}". A typed currency different from the import's asks "Which currency is
+      right?" with two chips labelled "EUR · you entered" and "USD · from file" (the codes in question) and
+      "The amount stays {amount}." (no conversion of amounts); meanwhile the row's currency button reads
+      "Choose currency", not either code (a screen reader reads "Choose currency for {name}", then
+      "{code}, currency for {name}"), and Save and continue stays disabled until one is picked; the row
+      then shows the chosen code and the balance field does not move. Emptying the balance makes the line
+      read the imported balance that will be kept; an unreadable balance hides it. On a phone each chip is
+      its own 44 px button; an untouched default currency or empty balance never overrides the imported one, nor
+      does a balance typed and then cleared again (also after a failed Save and continue). An imported account
+      that lands in a hidden folder takes over no row: the typed row stays a new account with its edits. A legacy
+      imported balance of "0" against a typed balance asks "Which balance is right?".
+- [ ] 📱 Import a file with a bank statement and NO accounts (e.g.
       `Buchungstag;Betrag;Verwendungszweck` with `03.11.2026;-12,50;REWE`,
-      `05.11.2026;2.500,00;Gehalt`): the wizard opens on Account with "A new
+      `05.11.2026;2.500,00;Gehalt`), from Accounts: the wizard opens on Account with "A new
       account" chosen (there is no "An account I already have"), the name EMPTY
       (placeholder "e.g. Everyday card"; the Account step shows its attention
       mark, the sidebar says "Name the new account" and Continue/Import are
       blocked until a name is typed) and the currency the user's currency;
       naming it and picking EUR, then importing, creates ONE account with
       that name in EUR (in a "General" folder) holding exactly the file's rows,
-      2,487.50 here; the step is ticked and Categories opens. Nothing is
+      2,487.50 here. Nothing is
       created before Import is pressed: closing the wizard earlier leaves no
       account. Choosing "Each row says which account" and a column, then
       taking that column for Category, and coming back to Account shows "A
       new account" chosen WITH its name and currency fields (attention mark
       until named).
-- [ ] Import step, some rows not sent (stop the server while the second of
+- [ ] Import a file, some rows not sent (stop the server while the second of
       two 500-row chunks uploads, then start it): the result dialog shows
       "Import completed with errors" with the imported and failed counts and
       "Try the rest again"; pressing it (server up) sends only the failed
@@ -466,13 +505,11 @@ navigation (single-pane vs sidebar).
       runs the dialog cannot be closed (no ✕; Escape, an outside click or a
       swipe-down do nothing). Rows the
       wizard skipped are listed with their reason and row number, never
-      re-sent. While the step waits for a failed `finish-import`, the drop area
-      stays disabled so the same file cannot be imported twice. With every
-      other step already done or skipped, the result dialog still shows and
-      Getting started completes (landing on Budget) only after it is closed.
+      re-sent. With every other step already done or skipped, the result dialog still shows and
+      Getting started completes (landing on the Plan) only after it is closed and finalisation has succeeded.
 - [ ] While onboarding is in progress, a CSV import from Settings → Data also
-      settles the Import step through `finish-import` (the budget appears and,
-      with AI, icons arrive).
+      finalises through `finish-import` (the budget appears and,
+      with AI, icons arrive); it shows "Retry setup" on failure like the link does.
 - [ ] With AI (`ECONUMO_AI_DSN` set with a `decision_model`), after an import the imported categories
       and accounts get matching icons later without a reload (the review
       screens refetch about 10 s, 30 s and 90 s after the import, also when
@@ -594,9 +631,8 @@ navigation (single-pane vs sidebar).
       request. With the Profile's "Use AI features" switch off (or without AI on
       the server) the icons stay as imported and no refetches run; with only
       "Suggest icons" off the icons stay as imported too.
-- [ ] Steps per device: Install app appears only where the browser can
-      install or show home-screen instructions (a standalone PWA shows
-      none); the Install button or "Done" marks it done and Skip skips it. On
+- [ ] Steps per device: the Notifications step is listed on a phone only (never on desktop, even
+      while a hand-off is pending); there is no Install step on any device. On
       an iPhone or Mac, or with SimpleFIN on (https or localhost), or with an MCP address (https
       `ECONUMO_URL`), the last step is "Connect your accounts"; with none of the three it is left
       out. It shows a card per option: Apple Wallet (iPhone/Mac only) and SimpleFIN each with a
@@ -609,8 +645,63 @@ navigation (single-pane vs sidebar).
       a "Set up …" link first skips every other open step and completes onboarding, then opens
       that settings page (not `/plan`); otherwise it only opens the page. If completing fails,
       the error shows, nothing navigates, and Finish then
-      opens that settings page. Install instructions render as a grouped rounded card
-      with dividers and icon tiles.
+      opens that settings page. Offline, both "Set up …" links (and the step's "Complete setup") are
+      disabled; the "SimpleFIN Bridge website" link stays usable.
+- [ ] 📱 Notifications step, iPhone Safari (a normal tab, not yet installed): one stepper segment for
+      both screens. Screen 1: heading "Install Econumo", "Install the app so Econumo can remind you in the
+      evening to record the day's spending. You'll choose whether to turn the reminder on next.", the Share → Add to Home Screen steps inline (with "If you see “Open as Web App”, keep it
+      on."), then one closing line "Once installed, open Econumo from your Home Screen to continue. If
+      asked, sign in with the same account." (no separate "Already installed?" line). Install instructions
+      appear only after the hand-off is recorded (`set-notifications-step` `handoff`); if that write fails,
+      Retry and Skip are offered. Tapping "Done" does not mark the step done. On every Notifications
+      screen of a phone the Skip / primary buttons sit at the bottom of the screen, however short the
+      text (on long screens they stay pinned while the text scrolls).
+- [ ] 📱 Notifications step, iPhone installed app: open the Home Screen icon (sign in if asked); Getting started
+      resumes on the Notifications step even if earlier steps are open. Screen 2: "Get a daily reminder", "On days
+      with no new transactions, we'll remind you after {time} here and anywhere else you get Econumo
+      notifications." and "This phone will get your other Econumo notifications too, such as low-balance
+      warnings." Tapping "Turn on daily reminder" shows the system permission prompt right on the tap;
+      after Allow, one `onboarding/turn-on-reminder` saves the reminder (the Settings notification sheet shows
+      Daily reminder on, this device's Push on) and the step is done. If the save fails, only the save is
+      retried ("Couldn't save your choice. Try again."). "Skip" sends `set-notifications-step` `skipped`;
+      a skipped Notifications step is then locked in the stepper like a done one (tapping it opens
+      nothing, the installed app does not resume on it) and the reminder is turned on from Settings.
+- [ ] 📱 Notifications step, Android Chrome: while the browser's install prompt is available the primary
+      button is "Install app" (accepting it does not mark the step done); without it (Firefox, a dismissed
+      one-shot prompt) the menu steps show instead. After the install (`appinstalled`) the step reads
+      "Installed. Open Econumo from your home screen." and the installed app resumes on screen 2.
+- [ ] 📱 Notifications step, permission outcomes: Block on the system prompt shows "Notifications are
+      blocked on this phone", primary "Continue" (finishes the step with nothing turned on) and
+      "How to allow notifications" (a 44 px tap area on a phone; the iOS or Android Settings steps, then
+      "Then come back to Econumo to finish setting up this phone."). After allowing notifications in the
+      system Settings and coming back to the app, the step offers its action again ("Turn on daily
+      reminder", or "Notify this phone" when the reminder is already on) without a reload; only tapping it
+      asks for permission. "Continue" stays available while blocked. A prompt dismissed without
+      choosing offers "Try again" (not the blocked screen). A failed capability check or enrolment shows
+      "Try again" and "Continue", and onboarding never waits indefinitely on it. In the installed app,
+      a failed `notification/get-settings` read (server error) shows the same "Try again" and "Continue"
+      (never a pulsing placeholder for the reminder time); Try again with the server back shows the
+      step with its time.
+- [ ] 📱 Notifications step, already on: with push already on for this phone and the reminder off, the same
+      screen turns the reminder on with one tap and no permission prompt; with the reminder already on
+      (set on another device) but no push on this phone the screen says "Your daily reminder is already on.
+      Add this phone to receive it here." and the button reads "Notify this phone"; with both
+      already on and no hand-off pending the step is not listed at all and nothing is written; with both on
+      and a pending hand-off, the installed app's step shows "Continue", whose tap sends
+      `set-notifications-step` `done` (the reminder setting untouched). A user with no writable account sees
+      "Reminders start when you add an account you can record transactions in."
+- [ ] Notifications step on a desktop (hand-off pending from a phone, or marker only): the step is never
+      listed; the page shows the heading "Finish on your phone" (normal weight), "Open Econumo from your
+      phone's Home Screen to continue, or complete setup here." and a "Complete setup" button right there,
+      and does not auto-complete. That button, the top-right "Complete setup" and the Connect step's
+      "Complete setup" send
+      `skipHandoff`, which clears the marker and completes onboarding. The marker alone never completes
+      onboarding on any device.
+- [ ] A stale desktop tab (onboarding looked finishable, but a phone recorded a hand-off meanwhile) whose
+      completion the server refuses refetches the user and shows only the waiting state "Finish on your
+      phone" (no error), finishes on its own once the phone answers the step,
+      and Complete setup works from the refreshed state. `set-notifications-step`,
+      `turn-on-reminder` and `finish-import` sent after onboarding was completed change nothing.
 - [ ] An existing user who owns accounts (upgraded instance) is not sent to
       onboarding.
 - [ ] 📱 Reloading mid-flow (or retrying after a failed request) resumes at the
@@ -956,7 +1047,7 @@ navigation (single-pane vs sidebar).
       rows do not; the preview dialog of an imported row lists "Imported from"
       (source · card · merchant amount currency · posted time).
 - [ ] **CSV import wizard** 📱 (Settings → Data → Import & export → Import
-      CSV, or Getting started's Import step): titled "Import transactions".
+      CSV, or Getting started's "Import a file" link): titled "Import transactions".
       On a desktop it is one wide dialog in two panes: on the left the title,
       the file (name and "N rows"; before a file "No file yet"), the
       steps Account, Date, Amount, Category, Description, Payee, Extra
@@ -1268,7 +1359,7 @@ navigation (single-pane vs sidebar).
       connection and try again." and the steps stay locked (choosing the file
       again tries again); when they can't be read again at Import, Import
       stops with the same message. During onboarding, rows answered as
-      already imported (a lost answer replayed) settle the Import step like
+      already imported (a lost answer replayed) count as imported, so the import is finalised like
       imported ones. A currency added
       on another device is known as soon as the dialog opens. Import waits
       for the folders only when it makes an account. Pressing Import again after an error
@@ -1331,7 +1422,7 @@ navigation (single-pane vs sidebar).
       header repeated further down stay the header. An import the server refuses as a whole
       (e.g. the chosen account was unshared meanwhile) shows "Import failed"
       with every row counted as failed, never "Import complete".
-- [ ] 📱 Excel file (Settings → Data → Import and Getting started, AI off and
+- [ ] 📱 Excel file (Settings → Data → Import and Getting started's Import a file link, AI off and
       on): Your file reads "A CSV or Excel (.xlsx) file, up to 10 MB" and the
       picker offers .xlsx files. A bank's .xlsx export (a date column formatted
       as a date, e.g. `dd.mm.yyyy` or the default short date, amounts with
@@ -4766,8 +4857,8 @@ User C sees none of it.
         statement is in USD; the account is in EUR. Amounts are imported as
         they are." and never blocks. A credit-card statement with the opposite
         sign is fixed with the Amount step's flip.
-  - [ ] Getting started's Import step with AI available: dropping a PDF opens
-        the wizard on the consent dialog; with AI unavailable dropping it shows
+  - [ ] Getting started's "Import a file" link (Categories or Accounts) with AI available: dropping a PDF
+        on the wizard opens it on the consent dialog; with AI unavailable dropping it shows
         "Only CSV and Excel (.xlsx) files can be imported here." and opens nothing.
 - [ ] AI data info 📱 (the AI features dialog): "Suggest rules",
       "Auto-categorize", "Suggest icons" and "Analyze import files" each have an (i) button after their label ("Use AI features" has none)
@@ -5355,7 +5446,7 @@ and an MCP client — Claude Code (`claude mcp add --transport http econumo
       fail.
 - [ ] `user:deactivate <email>` on the server: an MCP client connected as that user can no longer refresh its access.
 
-## 12b. Notifications (low balance)
+## 12b. Notifications (low balance and daily reminder)
 
 Settings → Profile → Preferences → Notifications (`/settings/profile/notifications`). Telegram
 items need `ECONUMO_NOTIFY_TELEGRAM_TOKEN=<bot-token>` of a bot with no webhook (see
@@ -5553,6 +5644,74 @@ phone signed in as the same user.
 - [ ] Boot with a leftover `ECONUMO_NOTIFY_URL` (non-empty) fails with an error naming
       `ECONUMO_NOTIFY_TELEGRAM_TOKEN`.
 
+### Daily reminder
+
+The reminder is opt-in (off by default). It is created by a pass that runs every 5 minutes, so
+allow up to 5 minutes after the reminder hour. "Today" is the user's own day (their timezone).
+
+- [ ] 📱 Settings → Notifications shows a "Daily reminder" switch (hint "Only on days with no new
+      transactions") under "What to notify about", off for a user who never set it. Switching it
+      on shows a "Remind me after" row with the hour (default 20:00 or 8 PM); tapping the row
+      opens the hour picker directly. Each change is saved at once and survives a reload.
+- [ ] The reminder hour is always inside the notification hours: with the range 9-22 it offers
+      the hours from the start to one before the end; moving the End time to 18:00 with the hour
+      at 21 shows and stores 17:00, and moving the Start time past the hour moves it up to the
+      start.
+- [ ] With the switch on and no channel on (Inbox off, no Telegram chat, no push device), a line
+      says no channel is on yet; turning a channel on removes it. No text names a channel
+      outside its own row.
+- [ ] A readonly user can switch the reminder on and change its hour (the change saves), but the
+      page shows "The reminder is paused while your account is read-only." directly under the Daily
+      reminder switch (inside its row) and no reminder is
+      ever created for them. A user whose only accounts are ones they can read but not write
+      sees "The reminder is paused until you have an account you can add transactions to."
+      and gets none; the line shows with the switch on, and goes once access is back.
+- [ ] Changing the reminder switch or hour on one device leaves another device's Low balance
+      toggle, Inbox toggle and Start/End times intact (the reminder is saved by its own
+      request): on device A open the page, on device B change the End time, then on A change
+      the reminder hour; reload both and B's End time is still there. Saving the Start or End
+      time or a toggle keeps the reminder switch and hour.
+- [ ] On a day with no transaction created by the user (or on an account they own), once the hour
+      has come the user gets one reminder: a card in the Inbox (title, text, "Add transaction",
+      "Dismiss"), and one message on Telegram and on each push device that is on. It is not
+      sent again later the same day, after a restart, or after Dismiss.
+- [ ] 📱 Add transaction on the card opens the new-transaction form (also offline: the add
+      queues and sends on reconnect). Saving a transaction clears the card, and a Telegram or push
+      message sent earlier stays but no further one comes.
+- [ ] Dismiss removes the card for the day and no new reminder is created that day; the next day
+      brings a new one. Dismiss is disabled offline.
+- [ ] Nothing is sent, and no card shows, on a day with any transaction already created that day
+      (including an Apple Wallet tap or a bank import adding a row, and a transaction dated
+      another day but created today); the same for a transaction logged by a member on an
+      account the user owns.
+- [ ] Hours: nothing is created before the reminder hour or at/after the End time. A card shown
+      earlier disappears from the Inbox at the End time and at the local midnight (also when a
+      page was left open); a push that arrives after that is not shown.
+- [ ] Moving the reminder hour later after today's reminder has been shown keeps today's reminder
+      (the card stays; the hour only governs creation); the next day waits for the new hour.
+      Moving the End time earlier than now closes today's card at once.
+- [ ] Switching the reminder off removes today's card at once and stops Telegram and push; turning
+      it on again before the hour creates nothing, and after the hour (no transaction yet) creates
+      today's reminder within 5 minutes unless one was already created today.
+- [ ] Turning the Inbox toggle off hides the reminder card (the Telegram and push messages still
+      go).
+- [ ] A user marked for deletion (Settings → Delete my data, or `user:mark-deleted`) gets no
+      reminder; one who signs in again and cancels the mark gets them again. A deactivated user
+      gets none.
+- [ ] 📱 Telegram connected: the message reads the reminder with a link line "Open Econumo" to
+      `<ECONUMO_URL>/?add=transaction&src=telegram` when `ECONUMO_URL` is an http(s) address,
+      and has no link line when it is empty. Tapping the link signed in opens the new-transaction
+      form once and the address bar is cleaned of `add` and `src`.
+- [ ] 📱 Push: a reminder arrives as a notification with the reminder title and text; tapping it
+      with the app signed in opens the new-transaction form. Signed out or with an expired
+      session: the sign-in page shows first and, after signing in, the form opens. With App lock
+      on, the PIN or pattern is asked first and the form opens after unlocking. A link tapped
+      offline opens the form once the connection is back.
+- [ ] Reminder rows are kept for 7 days after creation and then deleted by the daily purge (an
+      old card is never listed anyway: a reminder is only ever shown on its own day).
+- [ ] Two devices on at the same time, and a server restart at the reminder hour: still one
+      reminder per day, one message per channel.
+
 ## 12c. Embedded apps (platform)
 
 Needs `ECONUMO_URL` set as in 12a, `ECONUMO_APPS=true` (apps are off by default; every
@@ -5631,7 +5790,8 @@ the `/oauth/token` exchange. The app UI is checked in 12d.
       `user/get-session-list`, `connection/generate-invite`,
       `import/suggest-match-text`, `import/classify-rows`,
       `transaction/suggest-import-columns`, `transaction/read-statement`,
-      `notification/add-channel-device`, `notification/dismiss-notification`,
+      `notification/add-channel-device`, `notification/update-reminder`,
+      `onboarding/turn-on-reminder`, `notification/dismiss-notification`,
       `apps/get-app-notification-list` and `/mcp`, and 200 on
       `transaction/create-transaction`, `budget/create-comment`,
       `connection/get-connection-list` and `import/import-queued-event`,
@@ -6090,6 +6250,8 @@ its own token (guide `docs/apps.md`, section Notifications). External channels a
       it never opens again on that device (reload, logout and login included),
       and it never opens after the banner was dismissed, in the installed app,
       or in Chrome/Edge (they get the browser's own install dialog instead).
+      It also never opens for a phone that skipped Getting started's
+      Notifications step (the skip counts as seeing it).
 - [ ] Install banner, Safari 17+ on macOS: the same banner and Settings row;
       Install opens the Dock steps (File → "Add to Dock" → "Add") ending with
       "Already added it? Open Econumo from the Dock…"; the one-time popup

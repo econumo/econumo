@@ -1,37 +1,17 @@
--- Embedded apps: an embeddable client keeps Econumo's copy of its manifest and
--- logo; oauth_app_installs is a user's approval of an app (or the mark that a
--- global app was uninstalled); a code issued for an app names the approval.
-ALTER TABLE oauth_clients ADD COLUMN app_origin TEXT DEFAULT NULL;
-ALTER TABLE oauth_clients ADD COLUMN app_manifest TEXT DEFAULT NULL;
-ALTER TABLE oauth_clients ADD COLUMN app_logo BYTEA DEFAULT NULL;
-ALTER TABLE oauth_clients ADD COLUMN app_logo_type TEXT DEFAULT NULL;
-ALTER TABLE oauth_clients ADD COLUMN app_manifest_fetched_at TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL;
-ALTER TABLE oauth_clients ADD COLUMN app_manifest_checked_at TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL;
-CREATE UNIQUE INDEX UNIQ_oauth_clients_owner_app_origin ON oauth_clients (owner_user_id, app_origin)
-    WHERE app_origin IS NOT NULL AND is_global = false;
-
-ALTER TABLE oauth_authorization_codes ADD COLUMN approval_id UUID DEFAULT NULL;
-
-CREATE TABLE oauth_app_installs
-(
-    user_id                  UUID NOT NULL
-    , client_id              UUID NOT NULL
-    , state                  TEXT NOT NULL
-    , approved_origin        TEXT DEFAULT NULL
-    , approved_access        TEXT DEFAULT NULL
-    , approved_notifications BOOLEAN NOT NULL DEFAULT false
-    , approval_id            UUID DEFAULT NULL
-    , approved_at            TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL
-    , launcher_text          TEXT DEFAULT '' NOT NULL
-    , created_at             TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL
-    , updated_at             TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL
-    , PRIMARY KEY (user_id, client_id)
-    , FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
-    , FOREIGN KEY (client_id) REFERENCES oauth_clients (id) ON DELETE CASCADE
-    , CHECK (state IN ('approved', 'uninstalled'))
-    , CHECK (state <> 'approved' OR (approved_origin IS NOT NULL AND approved_access IN ('read', 'write') AND approval_id IS NOT NULL))
-);
-CREATE INDEX IDX_oauth_app_installs_client_id ON oauth_app_installs (client_id);
-
--- apps_order holds up to 50 client ids; VARCHAR(256) fits six.
-ALTER TABLE users_options ALTER COLUMN value TYPE TEXT;
+-- A second notification kind, the daily reminder, shares the table. A reminder
+-- is about no account or payment, so those columns become nullable, and a CHECK
+-- pins the exact shape of each kind. expires_at is the reminder's own deadline.
+-- The identity index now covers low-balance rows only; a reminder is unique per
+-- (user, day) through due_at_key.
+ALTER TABLE notifications ALTER COLUMN account_id DROP NOT NULL;
+ALTER TABLE notifications ALTER COLUMN payment_kind DROP NOT NULL;
+ALTER TABLE notifications ALTER COLUMN payment_id DROP NOT NULL;
+ALTER TABLE notifications ADD COLUMN expires_at TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL;
+ALTER TABLE notifications ADD CONSTRAINT notifications_kind_shape_check CHECK (
+    (kind = 'low_balance' AND account_id IS NOT NULL AND payment_kind IS NOT NULL AND payment_id IS NOT NULL AND expires_at IS NULL)
+    OR (kind = 'daily_reminder' AND account_id IS NULL AND payment_kind IS NULL AND payment_id IS NULL
+        AND payment_date IS NULL AND amount IS NULL AND needed IS NULL AND due_at_key <> ''
+        AND activated_at IS NOT NULL AND expires_at IS NOT NULL AND state IN ('active', 'resolved', 'dismissed')));
+DROP INDEX notifications_identity_uniq;
+CREATE UNIQUE INDEX notifications_identity_uniq ON notifications (user_id, payment_kind, payment_id, due_at_key) WHERE kind = 'low_balance';
+CREATE UNIQUE INDEX notifications_reminder_uniq ON notifications (user_id, due_at_key) WHERE kind = 'daily_reminder';

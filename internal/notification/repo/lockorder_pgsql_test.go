@@ -35,10 +35,10 @@ func TestRepo_RekeyConflictTakesDeliveriesBeforeNotifications(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
 	template, txID := vo.NewId(), vo.NewId()
-	mustNoErr(t, e.repo.InsertLowBalance(ctx, e.notification(model.NotificationActive, model.PaymentKindRecurring, template, "2026-12-07")))
+	mustNoErr(t, e.repo.Insert(ctx, e.notification(model.NotificationActive, model.PaymentKindRecurring, template, "2026-12-07")))
 	conflicting := e.notification(model.NotificationActive, model.PaymentKindTransaction, txID, "")
 	assertDeliveryLockedFirst(t, e, conflicting, func(ctx context.Context) error {
-		return e.repo.RekeyLowBalance(ctx, template, "2026-12-07", txID, t0)
+		return e.repo.Rekey(ctx, template, "2026-12-07", txID, t0)
 	})
 }
 
@@ -60,8 +60,11 @@ func TestAppCleanupLocksDeliveriesBeforeNotifications(t *testing.T) {
 			e := newEnv(t)
 			p := installedApp(t, e, e.userID)
 			n := e.appNotification(p, "k1", "Hello", "")
-			assertLockedFirst(t, e, func(ctx context.Context) error { return e.repo.InsertApp(ctx, n) }, n.ID,
+			lockDeliveryFirst(t, e, n, func(ctx context.Context) error { return e.repo.InsertApp(ctx, n) },
 				func(ctx context.Context) error { return del(ctx, e, p) })
+			if _, _, ok := e.deliveryState(t, n.ID); ok {
+				t.Fatal("delivery kept after the delete")
+			}
 			if exists(t, e, n.ID) {
 				t.Fatal("the app notification is still there")
 			}
@@ -83,12 +86,36 @@ func TestRepo_DeleteForUserWipeTakesDeliveriesBeforeNotifications(t *testing.T) 
 	})
 }
 
-func assertDeliveryLockedFirst(t *testing.T, e env, n *model.Notification, deleteOp func(context.Context) error) {
-	t.Helper()
-	assertLockedFirst(t, e, func(ctx context.Context) error { return e.repo.InsertLowBalance(ctx, n) }, n.ID, deleteOp)
+// The reminder pass and the settings write resolve a reminder under the user
+// row lock, then skip its deliveries, then resolve the row: the dispatcher's
+// delivery-then-notification order, so the two never deadlock.
+func TestLockOrder_ResolveReminderTakesDeliveriesBeforeNotification(t *testing.T) {
+	e := newEnv(t)
+	n := e.reminder("2026-12-05", t0)
+	insert := func(ctx context.Context) error { _, err := e.repo.InsertReminder(ctx, n); return err }
+	resolve := func(ctx context.Context) error {
+		return e.db.TX.WithTx(ctx, func(ctx context.Context) error {
+			_, err := e.repo.ResolveReminderTx(ctx, n.ID, t0)
+			return err
+		})
+	}
+	lockDeliveryFirst(t, e, n, insert, resolve)
+	if status, _, ok := e.deliveryState(t, n.ID); !ok || status != string(model.DeliverySkipped) {
+		t.Fatalf("delivery = %q (found %v), want skipped", status, ok)
+	}
 }
 
-func assertLockedFirst(t *testing.T, e env, insert func(context.Context) error, nid vo.Id, deleteOp func(context.Context) error) {
+func assertDeliveryLockedFirst(t *testing.T, e env, n *model.Notification, deleteOp func(context.Context) error) {
+	t.Helper()
+	lockDeliveryFirst(t, e, n, func(ctx context.Context) error { return e.repo.Insert(ctx, n) }, deleteOp)
+	if _, _, ok := e.deliveryState(t, n.ID); ok {
+		t.Fatal("delivery kept after the delete")
+	}
+}
+
+// lockDeliveryFirst holds n's delivery locked while op runs and fails when op
+// locks the notification before it gets the delivery.
+func lockDeliveryFirst(t *testing.T, e env, n *model.Notification, insert, op func(context.Context) error) {
 	t.Helper()
 	if e.db.Engine != "postgresql" {
 		t.Skipf("row locks need real connections; engine is %q (run with DBTEST_ENGINE=pgsql)", e.db.Engine)
@@ -96,10 +123,10 @@ func assertLockedFirst(t *testing.T, e env, insert func(context.Context) error, 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	mustNoErr(t, insert(ctx))
-	mustNoErr(t, e.repo.InsertDelivery(ctx, e.delivery(nid, model.DeliveryPending)))
+	mustNoErr(t, e.repo.InsertDelivery(ctx, e.delivery(n.ID, model.DeliveryPending)))
 
-	// db.Raw has ONE connection, which the delete holds while it waits: every
-	// other pool must be opened before the delete starts.
+	// db.Raw has ONE connection, which op holds while it waits: every other
+	// pool must be opened before op starts.
 	dispatcher := secondPool(ctx, t, e.db)
 	probe := secondPool(ctx, t, e.db)
 
@@ -107,15 +134,15 @@ func assertLockedFirst(t *testing.T, e env, insert func(context.Context) error, 
 	mustNoErr(t, err)
 	var holderPID int
 	mustNoErr(t, held.QueryRowContext(ctx, "SELECT pg_backend_pid()").Scan(&holderPID))
-	if _, err := held.ExecContext(ctx, "SELECT 1 FROM notification_deliveries WHERE notification_id = $1 FOR UPDATE", nid.String()); err != nil {
+	if _, err := held.ExecContext(ctx, "SELECT 1 FROM notification_deliveries WHERE notification_id = $1 FOR UPDATE", n.ID.String()); err != nil {
 		_ = held.Rollback()
 		t.Fatal(err)
 	}
 
 	done := make(chan error, 1)
-	go func() { done <- deleteOp(ctx) }()
+	go func() { done <- op(ctx) }()
 	finished := false
-	// On any early exit release the delete so it gives db.Raw's connection
+	// On any early exit release op so it gives db.Raw's connection
 	// back before the schema cleanup needs it.
 	defer func() {
 		_ = held.Rollback()
@@ -135,20 +162,20 @@ func assertLockedFirst(t *testing.T, e env, insert func(context.Context) error, 
 		select {
 		case err := <-done:
 			finished = true
-			t.Fatalf("delete finished while the delivery was locked: %v", err)
+			t.Fatalf("the operation finished while the delivery was locked: %v", err)
 		case <-ctx.Done():
-			t.Fatal("the delete never waited for the locked delivery")
+			t.Fatal("the operation never waited for the locked delivery")
 		case <-time.After(10 * time.Millisecond):
 		}
 	}
 
 	ptx, err := probe.BeginTx(ctx, nil)
 	mustNoErr(t, err)
-	_, err = ptx.ExecContext(ctx, "SELECT 1 FROM notifications WHERE id = $1 FOR UPDATE NOWAIT", nid.String())
+	_, err = ptx.ExecContext(ctx, "SELECT 1 FROM notifications WHERE id = $1 FOR UPDATE NOWAIT", n.ID.String())
 	_ = ptx.Rollback()
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "55P03" {
-		t.Fatal("the delete locked the notification before its delivery")
+		t.Fatal("the operation locked the notification before its delivery")
 	}
 	mustNoErr(t, err)
 
@@ -158,10 +185,7 @@ func assertLockedFirst(t *testing.T, e env, insert func(context.Context) error, 
 		finished = true
 		mustNoErr(t, err)
 	case <-ctx.Done():
-		t.Fatal("the delete did not finish after the delivery lock was released")
-	}
-	if _, _, ok := e.deliveryState(t, nid); ok {
-		t.Fatal("delivery kept after the delete")
+		t.Fatal("the operation did not finish after the delivery lock was released")
 	}
 }
 

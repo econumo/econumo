@@ -43,10 +43,43 @@ export function rebuildAppDeepLink(path: string): string | null {
   return p === null ? null : `${RouterPage.APP(match[1])}?${appSearchParams(p).toString()}`
 }
 
-// Only the consent route and an app deep link may be remembered: the value
-// ends up in window.location.assign, so anything else would be an open redirect.
+const ADD_TRANSACTION_SOURCES = ['push', 'telegram'] as const
+
+export type AddTransactionSource = (typeof ADD_TRANSACTION_SOURCES)[number]
+
+// A reminder's link is rebuilt from its two known parameters, so nothing else
+// from the query reaches window.location.assign.
+export function addTransactionLink(path: string): { path: string; source: AddTransactionSource } | null {
+  try {
+    const url = new URL(path, 'http://app.invalid')
+    const source = ADD_TRANSACTION_SOURCES.find((s) => s === url.searchParams.get('src'))
+    if (url.origin !== 'http://app.invalid' || url.pathname !== '/' || url.searchParams.get('add') !== 'transaction' || !source) {
+      return null
+    }
+    return { path: `/?add=transaction&src=${source}`, source }
+  } catch {
+    return null
+  }
+}
+
+// Only the consent route, an app deep link and the reminder links may be
+// remembered: the value ends up in window.location.assign, so anything else
+// would be an open redirect.
 function allowedDestination(path: string): string | null {
-  return path.startsWith(CONSENT_PREFIX) ? path : rebuildAppDeepLink(path)
+  if (path.startsWith(CONSENT_PREFIX)) {
+    return path
+  }
+  return addTransactionLink(path)?.path ?? rebuildAppDeepLink(path)
+}
+
+// A stored reminder link is restored only as kept; an app deep link is
+// restored rebuilt.
+function restoredDestination(path: string): string | null {
+  const add = addTransactionLink(path)
+  if (add !== null) {
+    return add.path === path ? path : null
+  }
+  return allowedDestination(path)
 }
 
 export function rememberPostLoginRedirect(path: string): void {
@@ -75,7 +108,7 @@ export function takePostLoginRedirect(): string {
   try {
     const { path, at } = JSON.parse(raw) as { path?: unknown; at?: unknown }
     if (typeof path === 'string' && typeof at === 'number' && Date.now() - at <= MAX_AGE_MS) {
-      return allowedDestination(path) ?? '/'
+      return restoredDestination(path) ?? '/'
     }
   } catch {
     // corrupt entry: treated as absent
@@ -88,5 +121,19 @@ export function clearPostLoginRedirect(): void {
     sessionStorage.removeItem(KEY)
   } catch {
     // nothing to clear
+  }
+}
+
+// A reminder's link belongs to the session that was signed out; an app's
+// authorization request in progress is not, so it stays.
+export function clearAddTransactionLink(): void {
+  try {
+    const raw = sessionStorage.getItem(KEY)
+    const path = raw ? (JSON.parse(raw) as { path?: unknown }).path : undefined
+    if (typeof path === 'string' && addTransactionLink(path) !== null) {
+      sessionStorage.removeItem(KEY)
+    }
+  } catch {
+    // unreadable entry: never restored either
   }
 }

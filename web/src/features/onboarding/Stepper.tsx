@@ -1,17 +1,18 @@
 import { Check } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useIsCompact } from '@/hooks/useIsCompact'
-import type { OnboardingStep, OnboardingStepKey } from './useOnboardingSteps'
+import { isStepLocked, type OnboardingStep, type OnboardingStepKey } from './useOnboardingSteps'
 
 type ItemState = 'done' | 'skipped' | 'current' | 'open'
 
 interface StepperProps {
   steps: OnboardingStep[]
-  current: OnboardingStepKey
+  // null: every listed step is answered while the install hand-off waits for the phone
+  current: OnboardingStepKey | null
   onSelect: (key: OnboardingStepKey) => void
 }
 
-const itemState = (step: OnboardingStep, current: OnboardingStepKey): ItemState =>
+const itemState = (step: OnboardingStep, current: OnboardingStepKey | null): ItemState =>
   step.key === current ? 'current' : step.state
 
 const DOT: Record<ItemState, string> = {
@@ -35,14 +36,13 @@ export function Stepper({ steps, current, onSelect }: StepperProps) {
   // the dot and bar colours carry done/skipped for the eye; screen readers get it in words
   const stateWord = (step: OnboardingStep) => (step.state === 'open' ? null : t(`onboarding.steps_nav.state_${step.state}`))
   const spoken = (step: OnboardingStep) => [label(step.key), stateWord(step)].filter(Boolean).join(', ')
-  // a finished step is read-only: its work is saved and is changed from the app itself
-  const locked = (step: OnboardingStep) => step.state === 'done'
+  const locked = isStepLocked
   const select = (step: OnboardingStep) => {
     if (!locked(step)) onSelect(step.key)
   }
 
   if (isCompact) {
-    const position = steps.findIndex((s) => s.key === current) + 1
+    const position = current === null ? steps.length : steps.findIndex((s) => s.key === current) + 1
     return (
       <nav aria-label={t('onboarding.steps_nav.title')}>
         <p className="text-sm text-muted-foreground">{t('onboarding.steps_nav.progress', { current: position, total: steps.length })}</p>
@@ -95,7 +95,6 @@ export function Stepper({ steps, current, onSelect }: StepperProps) {
                 </span>
                 <span>{label(step.key)}</span>
                 {stateWord(step) ? <span className="sr-only">, {stateWord(step)}</span> : null}
-                {step.key === 'import' ? <span className="text-[10px] text-muted-foreground">{t('onboarding.steps_nav.optional')}</span> : null}
               </button>
             </li>
           )

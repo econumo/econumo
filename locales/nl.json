@@ -987,6 +987,7 @@
       "reason_unknown": "De server heeft deze wijziging geweigerd."
     },
     "sections": {
+      "today": "Vandaag",
       "low_balance": "Laag saldo",
       "due": "Geplande transacties",
       "sharing": "Gedeeld",
@@ -997,6 +998,12 @@
       "skipped": "Overgeslagen ({count})",
       "suggested_rules": "Voorgestelde regels",
       "apps": "Apps"
+    },
+    "reminder": {
+      "title": "Iets te noteren vandaag?",
+      "text": "U hebt vandaag nog geen uitgaven toegevoegd. Het kost maar een minuut.",
+      "add": "Transactie toevoegen",
+      "dismiss": "Voor vandaag negeren"
     },
     "low_balance": {
       "tomorrow": "Morgen",
@@ -1848,7 +1855,16 @@
       "currency_title": "Valuta",
       "add": "Rekening toevoegen",
       "default_cash": "Contant",
-      "balance_of": "Saldo van {name}"
+      "balance_of": "Saldo van {name}",
+      "imported_balance": "Geïmporteerd saldo: {amount}",
+      "which_currency": "Welke valuta klopt?",
+      "choose_currency": "Kies valuta",
+      "currency_typed": "{code} · door u ingevoerd",
+      "currency_imported": "{code} · uit bestand",
+      "amount_stays": "Het bedrag blijft {amount}.",
+      "choose_currency_for": "Kies valuta voor {name}",
+      "currency_for": "{code}, valuta van {name}",
+      "which_balance": "Welk saldo klopt?"
     },
     "categories_step": {
       "heading": "Waaraan geeft u geld uit?",
@@ -1875,31 +1891,41 @@
       "title": "Aan de slag",
       "progress": "Aan de slag · {current} van {total}",
       "complete_setup": "Instellen voltooien",
-      "optional": "optioneel",
-      "import": "Importeren",
       "categories": "Categorieën",
       "accounts": "Rekeningen",
       "plan": "Budget & plan",
-      "home_screen": "App installeren",
+      "notifications": "Meldingen",
       "connect": "Koppelen",
       "menu": "Menu",
       "finish": "Afronden",
       "state_done": "klaar",
       "state_skipped": "overgeslagen"
     },
-    "import_step": {
-      "heading": "Neem uw geschiedenis mee",
-      "text": "Hebt u een export van uw bank of een andere app? Importeer die om rekeningen, categorieën en transacties in één keer aan te maken.",
-      "choose": "Uw gegevens importeren",
-      "no_file": "Ik heb er geen",
-      "drop_here": "of sleep het hierheen",
-      "not_csv": "Hier kunnen alleen CSV- en Excel-bestanden (.xlsx) worden geïmporteerd."
-    },
-    "install_step": {
-      "heading": "Econumo altijd binnen handbereik",
-      "text": "Zet het op uw beginscherm, zodat een koffie loggen maar een paar seconden kost.",
-      "install": "Installeren",
-      "done": "Klaar"
+    "notifications_step": {
+      "handoff_failed": "Deze stap kon niet worden voorbereid. Controleer uw verbinding en probeer het opnieuw.",
+      "install_heading": "Econumo installeren",
+      "install_text": "Installeer de app, zodat Econumo u 's avonds kan herinneren om de uitgaven van de dag te noteren. Daarna kiest u of u de herinnering aanzet.",
+      "ios_then_open": "Open Econumo na de installatie vanaf uw beginscherm om verder te gaan. Log zo nodig in met hetzelfde account.",
+      "installed": "Geïnstalleerd. Open Econumo vanaf uw startscherm.",
+      "already_installed": "Al geïnstalleerd? Open Econumo vanaf uw startscherm om verder te gaan.",
+      "install_app": "App installeren",
+      "reminder_heading": "Ontvang een dagelijkse herinnering",
+      "reminder_text": "Op dagen zonder nieuwe transacties herinneren we u na {time} hier en overal waar u Econumo-meldingen ontvangt.",
+      "consent": "Deze telefoon ontvangt ook uw andere Econumo-meldingen, zoals waarschuwingen bij een laag saldo.",
+      "no_account": "Herinneringen starten zodra u een rekening toevoegt waarop u transacties kunt vastleggen.",
+      "turn_on": "Dagelijkse herinnering aanzetten",
+      "notify_phone": "Meldingen op deze telefoon",
+      "already_on": "Uw dagelijkse herinnering staat al aan. Voeg deze telefoon toe om haar hier te ontvangen.",
+      "continue": "Doorgaan",
+      "blocked": "Meldingen zijn geblokkeerd op deze telefoon",
+      "how_to_allow": "Zo staat u meldingen toe",
+      "allow_ios": "Open de app Instellingen, tik op Berichtgeving, dan op Econumo, en zet Sta berichtgeving toe aan.",
+      "allow_android": "Houd het Econumo-pictogram ingedrukt, tik op App-info, dan op Meldingen, en zet ze aan.",
+      "allow_return": "Ga daarna terug naar Econumo om het instellen van deze telefoon af te ronden.",
+      "check_failed": "Meldingen op deze telefoon konden niet worden gecontroleerd.",
+      "save_failed": "Uw keuze kon niet worden opgeslagen. Probeer het opnieuw.",
+      "waiting_heading": "Rond af op uw telefoon",
+      "waiting": "Open Econumo vanaf het beginscherm van uw telefoon om verder te gaan, of voltooi het instellen hier."
     },
     "connect_step": {
       "heading": "Koppel uw rekeningen",
@@ -1923,6 +1949,14 @@
       "copied": "Gekopieerd",
       "later": "U kunt dit later altijd instellen via Instellingen.",
       "finish": "Instellen voltooien"
+    },
+    "import_link": {
+      "open": "Bestand importeren",
+      "setup_failed": "Transacties geïmporteerd. Het instellen is niet voltooid.",
+      "setup_failed_no_rows": "Het instellen van uw import is niet afgerond.",
+      "setup_failed_consequence": "Als u het instellen nu voltooit, worden de rekeningen uit dit bestand niet aan uw budget toegevoegd.",
+      "retry_setup": "Instellen opnieuw proberen",
+      "setting_up": "Uw import wordt ingesteld…"
     },
     "retry": "Opnieuw proberen",
     "save_continue": "Opslaan en doorgaan",
@@ -2953,7 +2987,15 @@
         "step_install": "Kies ‘Installeren’ (in oudere versies ‘Toevoegen aan startscherm’).",
         "step_confirm": "Bevestig. Econumo verschijnt op uw startscherm."
       },
+      "android_chrome": {
+        "step_menu": "Tik op ⋮ in Chrome.",
+        "step_add": "Tik op ‘Toevoegen aan startscherm’.",
+        "step_install": "Tik op ‘Installeren’."
+      },
       "close": "Begrepen"
+    },
+    "steps": {
+      "ios_open_web_app": "Ziet u ‘Open als webapp’, laat dit dan aan staan."
     }
   },
   "whatsNew": {
@@ -3297,6 +3339,9 @@
       "deletion_already_marked": "Deze gebruiker is al gemarkeerd voor verwijdering.",
       "deletion_not_marked": "Deze gebruiker is niet gemarkeerd voor verwijdering."
     },
+    "onboarding": {
+      "handoff_pending": "Rond de installatie af op uw telefoon of sla deze over."
+    },
     "notification": {
       "telegram_unavailable": "Telegram is op dit moment niet beschikbaar. Probeer het later opnieuw.",
       "session_required": "Koppel Telegram vanuit de Econumo-app waarin u bent ingelogd.",
@@ -3412,6 +3457,11 @@
       "title": "App: {name}",
       "open": "Open in Econumo: {url}"
     },
+    "reminder": {
+      "title": "Iets te noteren vandaag?",
+      "body": "U hebt vandaag nog geen uitgaven toegevoegd. Het kost maar een minuut.",
+      "open": "Transactie toevoegen: {url}"
+    },
     "test": {
       "title": "Testmelding",
       "message": "Dit is een testmelding van Econumo."
@@ -3440,6 +3490,12 @@
       "telegram_disconnect_question": "Telegram ontkoppelen? Econumo stuurt dan geen meldingen meer naar deze chat.",
       "low_balance": "Laag saldo",
       "low_balance_hint": "Een rekening kan een komende betaling niet dekken",
+      "reminder": "Dagelijkse herinnering",
+      "reminder_hint": "Alleen op dagen zonder nieuwe transacties",
+      "reminder_hour": "Herinner mij na",
+      "reminder_paused_readonly": "De herinnering staat op pauze zolang uw account alleen-lezen is.",
+      "reminder_paused_no_account": "De herinnering staat op pauze totdat u een rekening hebt waaraan u transacties kunt toevoegen.",
+      "reminder_no_channel": "Er staat nog geen kanaal aan. Zet hieronder een kanaal aan om deze herinnering te ontvangen.",
       "push": "Pushmeldingen",
       "push_this_device": "Dit apparaat",
       "push_turn_on": "Inschakelen",

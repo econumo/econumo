@@ -35,7 +35,7 @@ func seedWarning(t *testing.T, db *dbtest.DB, recipient, accountID string) warni
 		PaymentDate: &date, Amount: &amount, Needed: &needed,
 		FirstSeenAt: activated, ActivatedAt: &activated, UpdatedAt: activated,
 	}
-	if err := repo.InsertLowBalance(ctx, n); err != nil {
+	if err := repo.Insert(ctx, n); err != nil {
 		t.Fatalf("insert notification: %v", err)
 	}
 	dest := vo.NewId()

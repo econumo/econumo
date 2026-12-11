@@ -109,7 +109,7 @@ func (k lowBalanceKind) prepare(ctx context.Context, p preparing) (verdict, erro
 		return waitUntil(nextWindowCheck(view, now)), nil
 	}
 	if decide(n, found, uncovered, now, view) == save {
-		if err := s.repo.SaveLowBalance(ctx, n); err != nil {
+		if err := s.repo.Save(ctx, n); err != nil {
 			return verdict{}, err
 		}
 	}

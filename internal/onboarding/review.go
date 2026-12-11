@@ -16,48 +16,62 @@ import (
 // StepImport is the import step's name in the onboarding option.
 const StepImport = "import"
 
-// FinishImport closes the import step after a successful CSV import: in one
-// transaction it creates the budget when the user has none (over every live own
-// account outside a hidden folder, when there is one) and marks the import step
-// done. The categories and accounts steps stay open: they become reviews of
-// what the import created. After the commit, when an AI decision model is
-// configured, a background request flags the savings accounts in the budget
-// this call created. The icons of
-// what the import created were already asked for by the import itself
-// (ReviewImportedIcons), so this call asks for none.
+// FinishImport finalises one CSV import of an onboarding still in progress,
+// in one transaction. Every id in accountIds that is the caller's own live
+// account outside a hidden folder joins their default budget when they may
+// write it; the rest are ignored. The first call (the import step not yet
+// done) also creates the budget when the user has none (over every such
+// account, when there is one) and marks the import step done. The categories
+// and accounts steps stay open: they become reviews of what the import
+// created. After the commit, when an AI decision model is configured, a
+// background request flags the savings accounts in the budget this call
+// created. The icons of what the import created were already asked for by the
+// import itself (ReviewImportedIcons), so this call asks for none. A completed
+// or absent onboarding writes nothing.
 func (s *Service) FinishImport(ctx context.Context, userID vo.Id, req model.OnboardingFinishImportRequest) (*model.OnboardingFinishImportResult, error) {
 	out := &model.OnboardingFinishImportResult{}
 	var review bool
 	var savingsBudget *vo.Id
 	err := s.steps.Tx.WithTx(ctx, func(ctx context.Context) error {
 		review, savingsBudget = false, nil
-		user, proceed, err := s.begin(ctx, userID, StepImport)
+		out.BudgetId = ""
+		user, first, err := s.begin(ctx, userID, StepImport)
 		if err != nil {
 			return err
 		}
-		budgetID, _, found, err := s.steps.Budgets.DefaultBudget(ctx, userID, preferredBudget(user))
+		out.User = *user
+		budgetID, writable, found, err := s.steps.Budgets.DefaultBudget(ctx, userID, preferredBudget(user))
 		if err != nil {
 			return err
 		}
 		if found {
 			out.BudgetId = budgetID.String()
 		}
-		if !proceed {
-			out.User = *user
+		if !onboardingActive(user) {
 			return nil
 		}
-		if out.BudgetId == "" {
-			accounts, aerr := s.ownVisibleAccountIDs(ctx, userID)
-			if aerr != nil {
-				return aerr
+		visible, err := s.ownVisibleAccountIDs(ctx, userID)
+		if err != nil {
+			return err
+		}
+		switch {
+		case !found && first && len(visible) > 0:
+			if out.BudgetId, err = s.createBudget(ctx, userID, visible); err != nil {
+				return err
 			}
-			if len(accounts) > 0 {
-				if out.BudgetId, err = s.createBudget(ctx, userID, accounts); err != nil {
+			id := vo.MustParseId(out.BudgetId)
+			savingsBudget = &id
+		case found && writable:
+			for _, id := range importedAccounts(req.AccountIds, visible) {
+				// An account deleted since the read no longer qualifies: it is
+				// ignored like any other id, never a failed finalisation.
+				if _, err := s.steps.Budgets.AddAccount(ctx, userID, model.AddAccountRequest{BudgetId: out.BudgetId, AccountId: id}); err != nil && !refusal(err) {
 					return err
 				}
-				id := vo.MustParseId(out.BudgetId)
-				savingsBudget = &id
 			}
+		}
+		if !first {
+			return nil
 		}
 		done, err := s.finish(ctx, userID, StepImport)
 		if err != nil {
@@ -74,6 +88,24 @@ func (s *Service) FinishImport(ctx context.Context, userID vo.Id, req model.Onbo
 		s.startReview(ctx, userID, savingsBudget)
 	}
 	return out, nil
+}
+
+// importedAccounts is the requested ids that are among visible, each once,
+// in request order.
+func importedAccounts(requested, visible []string) []string {
+	allowed := make(map[string]bool, len(visible))
+	for _, id := range visible {
+		allowed[strings.ToLower(id)] = true
+	}
+	var out []string
+	for _, id := range requested {
+		id = strings.ToLower(strings.TrimSpace(id))
+		if allowed[id] {
+			out = append(out, id)
+			delete(allowed, id)
+		}
+	}
+	return out
 }
 
 // The import review is independent requests, so a slow or failing one never

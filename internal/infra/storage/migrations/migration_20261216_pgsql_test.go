@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"slices"
 	"strings"
 	"testing"
 
@@ -15,7 +14,9 @@ import (
 	"github.com/econumo/econumo/internal/infra/storage/pgsql"
 )
 
-func TestMigration20261216Pgsql_AppActivityTable(t *testing.T) {
+// The PostgreSQL twin of TestMigration20261216_KeepsExistingOAuthRows, plus the
+// widened users_options.value.
+func TestMigration20261216Pgsql_KeepsExistingOAuthRows(t *testing.T) {
 	url := os.Getenv("DATABASE_TEST_PGSQL_URL")
 	if url == "" {
 		t.Skip("DATABASE_TEST_PGSQL_URL not set")
@@ -34,16 +35,17 @@ func TestMigration20261216Pgsql_AppActivityTable(t *testing.T) {
 		_, _ = db.ExecContext(context.Background(), `DROP SCHEMA IF EXISTS `+schema+` CASCADE`)
 		_ = db.Close()
 	})
-	var all []migrate.Migration
-	for _, f := range migrations.Pgsql() {
-		all = append(all, migrate.Migration{Version: f.Version, SQL: f.SQL, Command: f.Command})
+	upTo := func(version string) []migrate.Migration {
+		var out []migrate.Migration
+		for _, f := range migrations.Pgsql() {
+			if version == "" || f.Version < version {
+				out = append(out, migrate.Migration{Version: f.Version, SQL: f.SQL, Command: f.Command})
+			}
+		}
+		return out
 	}
-	if err := migrate.Run(ctx, db, all, migrate.WithCommandRunner(migrate.NoCommands)); err != nil {
-		t.Fatalf("migrations: %v", err)
-	}
-	got := indexNames(t, db, `SELECT lower(indexname) FROM pg_indexes WHERE schemaname = '`+schema+`' AND tablename = 'app_activity' AND indexname <> 'app_activity_pkey' ORDER BY 1`)
-	if !slices.Equal(got, appActivityIndexes) {
-		t.Fatalf("indexes = %v, want %v", got, appActivityIndexes)
+	if err := migrate.Run(ctx, db, upTo("20261216000000"), migrate.WithCommandRunner(migrate.NoCommands)); err != nil {
+		t.Fatalf("pre-migrations: %v", err)
 	}
 	rebind := func(q string) string {
 		var b strings.Builder
@@ -58,5 +60,17 @@ func TestMigration20261216Pgsql_AppActivityTable(t *testing.T) {
 		}
 		return b.String()
 	}
-	checkAppActivityConstraints(t, db, rebind)
+	checkEmbeddedAppsSchema(t, db, rebind, func() {
+		if err := migrate.Run(ctx, db, upTo(""), migrate.WithCommandRunner(migrate.NoCommands)); err != nil {
+			t.Fatalf("target migration: %v", err)
+		}
+	})
+	long := strings.Repeat("x", 1900)
+	if _, err := db.ExecContext(ctx, `UPDATE users_options SET value = $1`, long); err != nil {
+		t.Fatalf("a long option value: %v", err)
+	}
+	var got string
+	if err := db.QueryRowContext(ctx, `SELECT value FROM users_options`).Scan(&got); err != nil || got != long {
+		t.Fatalf("option value length %d, err %v", len(got), err)
+	}
 }

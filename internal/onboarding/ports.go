@@ -56,7 +56,8 @@ type AttemptLimiter interface {
 }
 
 // Steps are the dependencies of the step writes (finish-import,
-// save-categories, save-accounts, save-plan), the plan suggestions and the
+// save-categories, save-accounts, save-plan, set-notifications-step,
+// turn-on-reminder), the plan suggestions and the
 // background import review. Every write goes through the owning feature's own
 // use case; a step's writes run inside the step's one transaction.
 type Steps struct {
@@ -75,6 +76,12 @@ type UserSteps interface {
 	// LockForOnboarding takes the user row lock in the caller's transaction.
 	LockForOnboarding(ctx context.Context, userID vo.Id) (*model.CurrentUserResult, error)
 	MarkOnboardingStep(ctx context.Context, userID vo.Id, step string) (*model.CurrentUserResult, error)
+	// SetNotificationsStep writes the notifications step's entry under the row
+	// lock, bypassing the progress merger.
+	SetNotificationsStep(ctx context.Context, userID vo.Id, state string) (*model.CurrentUserResult, error)
+	// TurnOnReminder switches the daily reminder on and reports whether this
+	// call switched it.
+	TurnOnReminder(ctx context.Context, userID vo.Id) (bool, error)
 	// OnboardingUser reads the current user without the lock.
 	OnboardingUser(ctx context.Context, userID vo.Id) (*model.CurrentUserResult, error)
 	UpdateCurrency(ctx context.Context, userID vo.Id, req model.UpdateCurrencyRequest) (*model.UpdateCurrencyResult, error)

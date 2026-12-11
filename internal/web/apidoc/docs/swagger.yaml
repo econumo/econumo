@@ -988,6 +988,11 @@ definitions:
       provider:
         type: string
     type: object
+  model.CompleteOnboardingRequest:
+    properties:
+      skipHandoff:
+        type: boolean
+    type: object
   model.CompleteOnboardingResult:
     properties:
       user:
@@ -2307,6 +2312,10 @@ definitions:
           NumberFormat is the caller's stored recipe as canonical JSON, null when
           none is stored.
         type: string
+      reminder:
+        allOf:
+        - $ref: '#/definitions/model.NotificationReminderItem'
+        description: Reminder is today's open daily reminder, never part of Items.
     type: object
   model.GetOptionListResult:
     properties:
@@ -3124,6 +3133,24 @@ definitions:
       to:
         type: integer
     type: object
+  model.NotificationReminder:
+    properties:
+      enabled:
+        type: boolean
+      hour:
+        type: integer
+      paused:
+        type: string
+    type: object
+  model.NotificationReminderItem:
+    properties:
+      date:
+        type: string
+      expiresAt:
+        type: string
+      id:
+        type: string
+    type: object
   model.NotificationSettings:
     properties:
       channels:
@@ -3137,6 +3164,8 @@ definitions:
         $ref: '#/definitions/model.NotificationToggle'
       range:
         $ref: '#/definitions/model.NotificationRange'
+      reminder:
+        $ref: '#/definitions/model.NotificationReminder'
     type: object
   model.NotificationToggle:
     properties:
@@ -3196,6 +3225,11 @@ definitions:
         type: string
     type: object
   model.OnboardingFinishImportRequest:
+    properties:
+      accountIds:
+        items:
+          type: string
+        type: array
     type: object
   model.OnboardingFinishImportResult:
     properties:
@@ -3328,10 +3362,27 @@ definitions:
       user:
         $ref: '#/definitions/model.CurrentUserResult'
     type: object
+  model.OnboardingSetNotificationsStepRequest:
+    properties:
+      state:
+        type: string
+    type: object
+  model.OnboardingSetNotificationsStepResult:
+    properties:
+      user:
+        $ref: '#/definitions/model.CurrentUserResult'
+    type: object
   model.OnboardingSuggestIconResult:
     properties:
       icon:
         type: string
+    type: object
+  model.OnboardingTurnOnReminderResult:
+    properties:
+      turnedOn:
+        type: boolean
+      user:
+        $ref: '#/definitions/model.CurrentUserResult'
     type: object
   model.OpenProfileRequest:
     properties:
@@ -5071,6 +5122,13 @@ definitions:
     properties:
       item:
         $ref: '#/definitions/model.RecurringTransactionResult'
+    type: object
+  model.UpdateReminderRequest:
+    properties:
+      reminder:
+        type: boolean
+      reminderHour:
+        type: integer
     type: object
   model.UpdateReportPeriodRequest:
     properties:
@@ -12190,10 +12248,10 @@ paths:
     post:
       consumes:
       - application/json
-      description: Hides one of the caller's notifications for good; it is never shown
-        or sent again. Dismissing an already dismissed notification succeeds. An app's
-        notification can be dismissed only with a live session; any other token gets
-        401.
+      description: Hides one of the caller's warnings, today's daily reminder or an
+        app's notification for good; it is never shown or sent again. Dismissing an
+        already dismissed one succeeds. An app's notification can be dismissed only
+        with a live session; any other token gets 401.
       parameters:
       - description: Dismiss notification request
         in: body
@@ -12234,7 +12292,11 @@ paths:
         a payment (empty when it has none), the recipient account of a transfer, or
         null for a transfer to an account the caller cannot see. A warning whose payment
         no longer takes money from an account the caller can write to (owner, or an
-        accepted admin/user share) is left out.
+        accepted admin/user share) is left out. reminder is today's daily reminder,
+        {id, date (the caller's local day), expiresAt (UTC datetime, the earliest
+        of the stored end, today's range end and local midnight)}, or null when there
+        is none still due, the Inbox switch is off or it has ended; it is never one
+        of the items.
       produces:
       - application/json
       responses:
@@ -12264,23 +12326,27 @@ paths:
     get:
       description: 'Returns the caller''s notification settings (range: the whole
         hours [from, to) in the caller''s timezone in which notifications are shown
-        and sent; lowBalance: the low balance warning switch) and channels, a list
-        whose entries all carry provider and kind ("toggle", "link" or "device") plus
-        the provider''s own fields. The Inbox comes first: {provider: "inbox", kind:
-        "toggle", toggleable, enabled}, enabled being whether warnings are listed
-        in the Inbox. Then web push, then the link channels; each external channel
-        is listed when the installation offers it or the caller still has a stored
-        destination of it (listed so it can be removed), others are omitted; web push
-        is never listed by the desktop app. webpush: {provider, kind: "device", available,
-        publicKey, devices: [{id, label, connectedAt, state, thisSession}]}; available
-        is whether the server offers push, publicKey its VAPID public key (base64url,
-        empty unless available), state one of active, signedOut (its session ended),
-        expired (the push service dropped it) or repair (subscribe again), thisSession
-        whether the device is bound to the session making this request. telegram:
-        {provider, kind: "link", available, checking, connected, reconnectNeeded,
-        displayName, connectedAt, pending: {id, displayName, expiresAt} or null};
-        available is whether connecting works right now (the bot is known and no other
-        consumer holds its updates), checking is true while that is not settled yet.'
+        and sent; lowBalance: the low balance warning switch; reminder: {enabled,
+        hour, paused}, the daily reminder sent at or after hour (within the range)
+        on a day the caller added no transaction, paused being "" or why it cannot
+        fire now: "readonly" without full access, "noAccount" without an account the
+        caller can write to) and channels, a list whose entries all carry provider
+        and kind ("toggle", "link" or "device") plus the provider''s own fields. The
+        Inbox comes first: {provider: "inbox", kind: "toggle", toggleable, enabled},
+        enabled being whether warnings are listed in the Inbox. Then web push, then
+        the link channels; each external channel is listed when the installation offers
+        it or the caller still has a stored destination of it (listed so it can be
+        removed), others are omitted; web push is never listed by the desktop app.
+        webpush: {provider, kind: "device", available, publicKey, devices: [{id, label,
+        connectedAt, state, thisSession}]}; available is whether the server offers
+        push, publicKey its VAPID public key (base64url, empty unless available),
+        state one of active, signedOut (its session ended), expired (the push service
+        dropped it) or repair (subscribe again), thisSession whether the device is
+        bound to the session making this request. telegram: {provider, kind: "link",
+        available, checking, connected, reconnectNeeded, displayName, connectedAt,
+        pending: {id, displayName, expiresAt} or null}; available is whether connecting
+        works right now (the bot is known and no other consumer holds its updates),
+        checking is true while that is not settled yet.'
       produces:
       - application/json
       responses:
@@ -12448,13 +12514,59 @@ paths:
       summary: Start connecting a notification channel
       tags:
       - Notification
+  /api/v1/notification/update-reminder:
+    post:
+      consumes:
+      - application/json
+      description: Sets the daily reminder switch (reminder) and the hour it is sent
+        at or after (reminderHour, 5-22), each only when given; the hour is moved
+        into the notification range [from, to-1]. Today's reminder ends at once when
+        the new setting no longer makes it due. Returns the refreshed settings.
+      parameters:
+      - description: Update reminder request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.UpdateReminderRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.NotificationSettings'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Update the daily reminder
+      tags:
+      - Notification
   /api/v1/notification/update-settings:
     post:
       consumes:
       - application/json
       description: 'Sets the notification range (whole hours in the caller''s timezone:
         from 5-22, to 6-23, from before to), the low balance warning switch and the
-        Inbox switch (inbox), all together; returns the refreshed settings.'
+        Inbox switch (inbox), all together; returns the refreshed settings. The daily
+        reminder setting is kept; its hour is moved into the new range when it falls
+        outside.'
       parameters:
       - description: Update notification settings request
         in: body
@@ -12867,18 +12979,21 @@ paths:
     post:
       consumes:
       - application/json
-      description: 'In one transaction: creates the budget when the user has none
+      description: Finalises one CSV import of an onboarding still in progress, in
+        one transaction. Every id in accountIds (the accounts this upload created;
+        only the UUID format is checked) that is the caller's own live account outside
+        a hidden folder joins their default budget when they may update it; the other
+        ids are ignored, and a budget they may only read takes none. The first call
+        (the import step not yet done) also creates the budget when the user has none
         (over their live accounts outside hidden folders, in the profile currency,
         named in the request language; no budget without such an account) and marks
         the import step done. The categories and accounts steps stay open for review.
-        After the commit, when the server has an AI provider, a background job sends
-        the user''s active categories still on a default icon (names and types) and
-        live accounts (names and currencies), with the caller''s timezone and language,
-        and applies the icons it picks from the app''s icon catalogue (only to items
-        still on a default icon that has not changed since) and flags the savings
-        accounts it picks in the budget this call created. A call after the step is
-        done writes nothing and answers with the current state; a repeated Idempotency-Key
-        answers HTTP 409 without a resourceId, like onboarding/save-categories.'
+        After the first call's commit, when the server has an AI provider, a background
+        job sends the live accounts' names and currencies, with the caller's timezone
+        and language, and flags the savings accounts it picks in the budget this call
+        created. A completed onboarding, or one predating the option, writes nothing
+        and answers with the current state; a repeated Idempotency-Key answers HTTP
+        409 without a resourceId, like onboarding/save-categories.
       parameters:
       - description: Finish import request
         in: body
@@ -12916,7 +13031,7 @@ paths:
             $ref: '#/definitions/apidoc.JsonResponseException'
       security:
       - Bearer: []
-      summary: Finish the onboarding import step
+      summary: Finish an onboarding import
       tags:
       - Onboarding
   /api/v1/onboarding/get-plan-suggestions:
@@ -13151,6 +13266,57 @@ paths:
       summary: Save the onboarding plan step
       tags:
       - Onboarding
+  /api/v1/onboarding/set-notifications-step:
+    post:
+      consumes:
+      - application/json
+      description: Writes the notifications step's entry in the onboarding option
+        under the user row lock and returns the refreshed user. handoff (the install
+        hand-off to the phone started) writes "~notifications" only while the step
+        is unanswered; skipped writes "!notifications" unless the step is done; done
+        writes "notifications" and leaves the daily reminder setting alone. update-onboarding
+        never changes this entry. A completed onboarding, or one predating the option,
+        writes nothing.
+      parameters:
+      - description: Set notifications step request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.OnboardingSetNotificationsStepRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.OnboardingSetNotificationsStepResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Answer the onboarding notifications step
+      tags:
+      - Onboarding
   /api/v1/onboarding/suggest-icon:
     get:
       description: 'Asks the server''s AI provider for the icon from the app''s icon
@@ -13215,6 +13381,43 @@ paths:
       security:
       - Bearer: []
       summary: Suggest an icon for a name
+      tags:
+      - Onboarding
+  /api/v1/onboarding/turn-on-reminder:
+    post:
+      description: 'In one transaction under the user row lock: while onboarding is
+        in progress and the notifications step is unanswered or its hand-off pending,
+        switches the daily reminder on (its hour kept inside the notification hours)
+        and marks the step done. turnedOn is true only when this call switched the
+        reminder on. A skipped or done step, or a completed onboarding, changes nothing
+        and answers with the current state. No request fields.'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.OnboardingTurnOnReminderResult'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Turn on the daily reminder from onboarding
       tags:
       - Onboarding
   /api/v1/payee/archive-payee:
@@ -15002,8 +15205,19 @@ paths:
       - Transaction
   /api/v1/user/complete-onboarding:
     post:
+      consumes:
+      - application/json
       description: Marks the authenticated user's onboarding complete and returns
-        the refreshed user.
+        the refreshed user. The body is optional. While the install hand-off to a
+        phone is pending (the notifications step reads "~notifications") the call
+        is refused with a 400 and writes nothing, unless skipHandoff is true, which
+        completes over it.
+      parameters:
+      - description: Complete onboarding request
+        in: body
+        name: request
+        schema:
+          $ref: '#/definitions/model.CompleteOnboardingRequest'
       produces:
       - application/json
       responses:
@@ -15016,6 +15230,10 @@ paths:
                 data:
                   $ref: '#/definitions/model.CompleteOnboardingResult'
               type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
         "401":
           description: Unauthorized
           schema:

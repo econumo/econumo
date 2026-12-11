@@ -434,3 +434,43 @@ func (pgsqlQuerier) ShareLockNotificationRecipient(ctx context.Context, db backe
 func (pgsqlQuerier) ShareLockNotificationAccount(ctx context.Context, db backend.DBTX, id string) ([]string, error) {
 	return pgsqlgen.New(db).ShareLockNotificationAccount(ctx, id)
 }
+
+func (pgsqlQuerier) InsertDailyReminder(ctx context.Context, db backend.DBTX, p sqlitegen.InsertDailyReminderParams) (int64, error) {
+	return pgsqlgen.New(db).InsertDailyReminder(ctx, pgsqlgen.InsertDailyReminderParams(p))
+}
+
+func (pgsqlQuerier) CountDailyRemindersForDate(ctx context.Context, db backend.DBTX, p sqlitegen.CountDailyRemindersForDateParams) (int64, error) {
+	return pgsqlgen.New(db).CountDailyRemindersForDate(ctx, pgsqlgen.CountDailyRemindersForDateParams(p))
+}
+
+func (pgsqlQuerier) ListOpenDailyReminders(ctx context.Context, db backend.DBTX, v string) ([]sqlitegen.Notification, error) {
+	rows, err := pgsqlgen.New(db).ListOpenDailyReminders(ctx, v)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]sqlitegen.Notification, len(rows))
+	for i, x := range rows {
+		out[i] = sqlitegen.Notification(x)
+	}
+	return out, nil
+}
+
+func (pgsqlQuerier) ListUserIDsWithOpenDailyReminders(ctx context.Context, db backend.DBTX) ([]string, error) {
+	return pgsqlgen.New(db).ListUserIDsWithOpenDailyReminders(ctx)
+}
+
+func (pgsqlQuerier) SkipPendingDeliveriesForNotification(ctx context.Context, db backend.DBTX, v string) error {
+	return pgsqlgen.New(db).SkipPendingDeliveriesForNotification(ctx, v)
+}
+
+func (pgsqlQuerier) ResolveDailyReminder(ctx context.Context, db backend.DBTX, p sqlitegen.ResolveDailyReminderParams) (int64, error) {
+	return pgsqlgen.New(db).ResolveDailyReminder(ctx, pgsqlgen.ResolveDailyReminderParams(p))
+}
+
+func (pgsqlQuerier) DeleteExpiredReminderDeliveries(ctx context.Context, db backend.DBTX, v time.Time) error {
+	return pgsqlgen.New(db).DeleteExpiredReminderDeliveries(ctx, v)
+}
+
+func (pgsqlQuerier) DeleteExpiredReminders(ctx context.Context, db backend.DBTX, v time.Time) error {
+	return pgsqlgen.New(db).DeleteExpiredReminders(ctx, v)
+}

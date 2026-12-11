@@ -247,7 +247,7 @@ unless `ECONUMO_APPS=true` (see Configuration).
   refusals (`httpx.WithMessageCode`).
 
 **App notifications** (owned by `notification`; spec section "App notification rules",
-migration `20261218000000`; guide `docs/apps.md` Notifications):
+migrations `20261218000000` and `20261219000000`; guide `docs/apps.md` Notifications):
 
 - Routes: `apps/send-app-notification` and `apps/clear-app-notification` take only the
   embedded app's own `read`/`write` token (explicit exception in the auth gate, not
@@ -351,17 +351,27 @@ components with `pnpm dlx shadcn add`. Lint is oxlint, tests are vitest.
   refusals map by `appRefusalOf`, never by message. Every session end runs `endAppsSession`;
   a session change in another tab is final for an open app view (notice with Reload, or the
   app lock's reload).
-- **Onboarding / Getting started** (`web/src/features/onboarding`, `internal/onboarding`, spec
-  `2026-11-01-onboarding-day-0-design.md`): steps `import`, `categories`, `accounts`, `plan`,
-  then client-side `home_screen` and `connect`. The client is thin: each of
+- **Onboarding / Getting started** (`web/src/features/onboarding`, `internal/onboarding`, specs
+  `2026-11-01-onboarding-day-0-design.md`, `2026-12-09-onboarding-notifications-design.md`): steps
+  `categories`, `accounts`, `plan`, then client-side `notifications` (phone only) and `connect` (the server still accepts
+  `import` / `!import`).
+  The client is thin: each of
   `save-categories`, `save-accounts`, `save-plan`, `finish-import` is ONE server write in one
   transaction (user row lock, then the step-done check), idempotent through the `Idempotency-Key`
-  (a done step answers 200 with its mappings; no body id). Progress
+  (a done step answers 200 with its mappings; no body id). `finish-import` adds the upload's
+  `accountIds` to the budget (the first call with no budget builds it over every visible own
+  account). Progress
   is the `onboarding` user option; `completed` is terminal and written only by
-  `complete-onboarding`. Onboarding never creates debts.
+  `complete-onboarding`. The `notifications` entry (`~notifications` = hand-off pending, which
+  blocks only auto-completion) is written only by `set-notifications-step`, `turn-on-reminder` and
+  `complete-onboarding` with `skipHandoff`; a skip survives a later turn-on, so a skipped step is
+  locked. Push permission is asked only by `useThisDevice.turnOn`, inside the tap.
+  Onboarding never creates debts.
 - **CSV import** (`web/src/features/csvImport`, spec `2026-11-16-csv-import-wizard-design.md`):
-  the step wizard behind Getting started's Import step and Settings → Data; `prepareRows` builds
-  both the preview and the upload. With AI on it also reads a PDF, photo or text statement
+  the step wizard behind Getting started's "Import a file" link and Settings → Data; `prepareRows` builds
+  both the preview and the upload. During onboarding every upload that landed rows or created
+  accounts is finalised (`importFinalize.ts`, keyed per upload, persisted per user).
+  With AI on it also reads a PDF, photo or text statement
   (spec `2026-12-01-statement-file-import-design.md`) after a per-file consent dialog. The
   mapping also takes `categoryId`, `payeeId`, `tagId` and `labelIds` keys, which carry
   `classify-rows`' answers into the upload.
@@ -789,13 +799,34 @@ channel-neutral: a channel is named only in its own row and messages (the Telegr
 the Inbox only while that user's Inbox switch is on). Telegram linking is a 6-digit code and
 needs a session, not a PAT; credential reclaim and `user:deactivate` unlink it and delete push
 devices. Readonly users keep these settings and warnings.
-`notifications` is shared by kinds (migration `20261217000000`): `low_balance` and `app` (see
-App notifications) have handlers (`internal/notification/kind*.go`, `Service.kinds`); every
-low-balance statement carries `kind = 'low_balance'` (`get-notification-list` returns those
-only), a row of an unknown kind hydrates with its common fields only, and
+`notifications` is shared by kinds (migrations `20261215000000` and `20261218000000`):
+`low_balance`, `daily_reminder` and `app` (see App notifications) have handlers
+(`internal/notification/kind*.go`, `Service.kinds`); every low-balance statement carries
+`kind = 'low_balance'` except the shared insert and update, which the repository refuses for an
+app row (`get-notification-list` returns low-balance rows and today's reminder only), a row of an
+unknown kind hydrates with its common fields only, and
 a delivery of an unhandled kind is never rendered as a payment: it stays pending, rescheduled
 every 15 minutes with a rate-limited WARN, and is skipped (`error_kind` `kind`) 24 hours after
 its activation.
+
+**Daily reminder** (`kind` `daily_reminder`, spec `2026-12-09-onboarding-notifications-design.md`):
+opt-in, per user, one row per user-local day (`due_at_key` = the date, unique per user) on the same
+`notifications` table and channels; about no account or payment. Options `notify_reminder`
+(absent = off) and `notify_reminder_hour` (default 20, clamped on every read into
+`[notify_from, notify_to-1]`); the hour gates only CREATION, so moving it later never takes back a
+shown reminder. `RemindPass` runs every 5 minutes: it creates today's row (under the user row
+lock, re-judged) for an opted-in, active, unmarked user with full access, a writable account and
+no transaction created today (`created_at`, by the user or on an account they own: Wallet taps
+count), and `expires_at` is the day's `notify_to` close or the local midnight. Lifecycle, one
+rule: only the pass and `update-reminder` resolve rows; dispatch and the list only JUDGE
+(`openReminderVerdict`) and never write, and the dispatcher re-reads the row and settings right
+before the provider call (`sendable`). Settings go through their own route `update-reminder`
+(also open to readonly users, who are shown the reminder as paused and never get one); the full
+settings save keeps the reminder fields. The daily purge deletes reminder rows (and their
+deliveries) 7 days after `first_seen_at`. A per-kind `CHECK` (`notifications_kind_shape_check`)
+pins each kind's columns: a reminder has no account, payment or amounts, and is born `active` with
+`activated_at` and `expires_at`. Reminder links are `<ECONUMO_URL>/?add=transaction&src=…`
+(`useAddTransactionLink` opens the form after sign-in and unlock).
 The floor is per account kind (`model.AccountKinds()`, spec `2026-12-07-account-kinds-design.md`):
 `none`/`checking` at minus the limit (0 unset), `credit_card` likewise but never warns without
 one, `savings` at 0; the account `type` field is retired (always 0).

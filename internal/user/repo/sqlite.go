@@ -111,6 +111,20 @@ func (sqliteQuerier) UpdateUserEmailIfGeneration(ctx context.Context, db backend
 	return sqlitegen.New(db).UpdateUserEmailIfGeneration(ctx, p)
 }
 
+func (sqliteQuerier) ListReminderCandidates(ctx context.Context, db backend.DBTX) ([]reminderRow, error) {
+	return sqlitegen.New(db).ListReminderCandidates(ctx)
+}
+
+func (sqliteQuerier) IsUserMarkedForDeletion(ctx context.Context, db backend.DBTX, userID string) (bool, error) {
+	n, err := sqlitegen.New(db).IsUserMarkedForDeletion(ctx, userID)
+	return n != 0, err
+}
+
+func (sqliteQuerier) HasWritableAccount(ctx context.Context, db backend.DBTX, userID string) (bool, error) {
+	n, err := sqlitegen.New(db).HasWritableAccount(ctx, userID)
+	return n != 0, err
+}
+
 func (sqliteQuerier) ListMarketingUsers(ctx context.Context, db backend.DBTX, afterUserID string, limit int) ([]marketingRow, error) {
 	return sqlitegen.New(db).ListMarketingUsers(ctx, sqlitegen.ListMarketingUsersParams{AfterUserID: afterUserID, RowLimit: int64(limit)})
 }

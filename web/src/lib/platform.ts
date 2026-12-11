@@ -10,6 +10,15 @@ export function isIPhone(): boolean {
   return /iPhone|iPod/.test(navigator.userAgent)
 }
 
+export function isAndroid(): boolean {
+  return /Android/.test(navigator.userAgent)
+}
+
+// Android tablets leave "Mobile" out of the user agent; iPad and the desktop are not phones.
+export function isPhone(): boolean {
+  return isIPhone() || (isAndroid() && /Mobile/.test(navigator.userAgent))
+}
+
 // iPadOS also reports Macintosh, so isIOS() has the final word.
 export function isMac(): boolean {
   return /Macintosh/.test(navigator.userAgent) && !isIOS()

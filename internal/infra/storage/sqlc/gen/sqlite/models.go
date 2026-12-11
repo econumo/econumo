@@ -444,12 +444,12 @@ type Notification struct {
 	ActivatedAt       *time.Time
 	ResolvedAt        *time.Time
 	UpdatedAt         time.Time
+	ExpiresAt         *time.Time
 	ClientID          *string
 	ApprovalID        *string
 	AppNotificationID *string
 	AppText           *string
 	AppPath           *string
-	ExpiresAt         *time.Time
 }
 
 type NotificationCursor struct {

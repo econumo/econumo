@@ -130,8 +130,10 @@ var ctxKeyAccessLevel ctxKeyAccessLevelType
 // no data, so they keep control over them, including connecting, confirming,
 // cancelling and disconnecting the notification channel they arrive in,
 // adding and removing push devices, sending a test notification, and
-// dismissing a warning. apps/send-app-notification and
-// clear-app-notification join for the same reason: an app's notices are
+// dismissing a warning. update-reminder joins for the same reason: the
+// setting is kept while the reminder stays paused, and a lapsed user can
+// still switch it off. apps/send-app-notification and
+// clear-app-notification join likewise: an app's notices are
 // what a readonly user keeps receiving, and they change no data.
 //
 // Exported so a guard test (internal/test/apiparity) can assert every path
@@ -180,6 +182,7 @@ var ReadonlyAllowedPaths = map[string]bool{
 	"/api/v1/apps/set-app-notifications":          true,
 	"/api/v1/connection/delete-connection":        true,
 	"/api/v1/notification/update-settings":        true,
+	"/api/v1/notification/update-reminder":        true,
 	"/api/v1/notification/start-channel-link":     true,
 	"/api/v1/notification/confirm-channel-link":   true,
 	"/api/v1/notification/cancel-channel-link":    true,

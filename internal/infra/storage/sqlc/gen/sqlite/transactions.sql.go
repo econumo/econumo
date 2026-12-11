@@ -19,6 +19,39 @@ func (q *Queries) DeleteTransaction(ctx context.Context, id string) error {
 	return err
 }
 
+const existsTransactionCreatedForUser = `-- name: ExistsTransactionCreatedForUser :one
+SELECT EXISTS (SELECT 1 WHERE
+  EXISTS (
+    SELECT 1 FROM transactions t
+    WHERE t.user_id = ?1
+      AND t.created_at >= ?2 AND t.created_at < ?3)
+  OR EXISTS (
+    SELECT 1 FROM transactions t
+    WHERE t.account_id IN (SELECT a.id FROM accounts a WHERE a.user_id = ?1)
+      AND t.created_at >= ?2 AND t.created_at < ?3)
+  OR EXISTS (
+    SELECT 1 FROM transactions t
+    WHERE t.account_recipient_id IN (SELECT a.id FROM accounts a WHERE a.user_id = ?1)
+      AND t.created_at >= ?2 AND t.created_at < ?3))
+`
+
+type ExistsTransactionCreatedForUserParams struct {
+	UserID  string
+	FromAt  time.Time
+	UntilAt time.Time
+}
+
+// Whether any row was created in [from_at, until_at) that the user wrote or
+// that sits on either side of an account the user owns. Three separate
+// EXISTS so each one is driven by its own index (user_id, account_id,
+// account_recipient_id) instead of one OR scanning the table.
+func (q *Queries) ExistsTransactionCreatedForUser(ctx context.Context, arg ExistsTransactionCreatedForUserParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, existsTransactionCreatedForUser, arg.UserID, arg.FromAt, arg.UntilAt)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const getTransactionByID = `-- name: GetTransactionByID :one
 
 SELECT id, user_id, account_id, account_recipient_id, category_id, payee_id, tag_id, description, created_at, updated_at, spent_at, type, amount, amount_recipient, recurring_id, sort_key, recipient_sort_key

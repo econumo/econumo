@@ -1,7 +1,7 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import { RouterPage } from '@/app/router-pages'
 import { appSearchParams } from '@/features/apps/protocol'
-import { clearPostLoginRedirect, rebuildAppDeepLink, rememberPostLoginRedirect, takePostLoginRedirect } from './postLoginRedirect'
+import { clearAddTransactionLink, clearPostLoginRedirect, rebuildAppDeepLink, rememberPostLoginRedirect, takePostLoginRedirect } from './postLoginRedirect'
 
 const ID = '0190c4c2-7a3b-7c8d-9e0f-123456789abc'
 
@@ -114,4 +114,38 @@ test('remember stores the rebuilt destination', () => {
 test('the consent route is still remembered as before', () => {
   rememberPostLoginRedirect('/oauth/authorize?client_id=a&redirect_uri=https%3A%2F%2Fc.test%2Fcb')
   expect(takePostLoginRedirect()).toBe('/oauth/authorize?client_id=a&redirect_uri=https%3A%2F%2Fc.test%2Fcb')
+})
+
+test('keeps a reminder link rebuilt from its two known parameters', () => {
+  rememberPostLoginRedirect('/?add=transaction&src=push')
+  expect(takePostLoginRedirect()).toBe('/?add=transaction&src=push')
+  rememberPostLoginRedirect('/?src=telegram&add=transaction&next=https://evil.test')
+  expect(takePostLoginRedirect()).toBe('/?add=transaction&src=telegram')
+})
+
+test('ignores reminder-like links outside the allowlist', () => {
+  for (const p of ['/?add=transaction&src=email', '/?add=transaction', '/?add=account&src=push', '/budget?add=transaction&src=push', '//evil.test/?add=transaction&src=push']) {
+    rememberPostLoginRedirect(p)
+    expect(takePostLoginRedirect()).toBe('/')
+  }
+})
+
+test('a rejected link leaves the remembered consent URL alone', () => {
+  rememberPostLoginRedirect('/oauth/authorize?x=1')
+  rememberPostLoginRedirect('/?add=transaction&src=email')
+  expect(takePostLoginRedirect()).toBe('/oauth/authorize?x=1')
+})
+
+test('restores no stored link the allowlist would not have kept', () => {
+  sessionStorage.setItem('econumo.postLoginRedirect', JSON.stringify({ path: '/?add=transaction&src=push&x=1', at: Date.now() }))
+  expect(takePostLoginRedirect()).toBe('/')
+})
+
+test('clearing the reminder link forgets it but keeps a consent URL', () => {
+  rememberPostLoginRedirect('/?add=transaction&src=push')
+  clearAddTransactionLink()
+  expect(takePostLoginRedirect()).toBe('/')
+  rememberPostLoginRedirect('/oauth/authorize?x=1')
+  clearAddTransactionLink()
+  expect(takePostLoginRedirect()).toBe('/oauth/authorize?x=1')
 })

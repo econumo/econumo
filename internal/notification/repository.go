@@ -11,7 +11,8 @@ import (
 
 const LeaseDuration = 2 * time.Minute
 
-// ErrNotLowBalance: a low balance write was given a row of another kind.
+// ErrNotLowBalance: Insert or Save was given an app row, which only the app
+// methods write.
 var ErrNotLowBalance = errors.New("notification is not a low balance warning")
 
 // ErrNotApp: an app notification write was given a row of another kind.
@@ -20,19 +21,29 @@ var ErrNotApp = errors.New("notification is not an app notification")
 type ExpiredApp struct{ ID, UserID vo.Id }
 
 type Repository interface {
-	// Get reads a row of any kind: the common fields always, the facts of a
-	// kind this build knows.
-	Get(ctx context.Context, id vo.Id) (*model.Notification, error)
-	// Dismiss marks a row of any kind dismissed; not-found when it is gone.
-	Dismiss(ctx context.Context, id vo.Id, now time.Time) error
+	// ListLowBalance lists the user's low-balance rows only, never a reminder.
 	ListLowBalance(ctx context.Context, userID vo.Id, states ...model.NotificationState) ([]*model.Notification, error)
-	InsertLowBalance(ctx context.Context, n *model.Notification) error
-	SaveLowBalance(ctx context.Context, n *model.Notification) error
-	// DeleteLowBalanceCandidate removes the row only while it is still a candidate.
-	DeleteLowBalanceCandidate(ctx context.Context, id vo.Id) error
-	// UsersWithOpenLowBalance lists the users holding candidate or active rows.
+	Get(ctx context.Context, id vo.Id) (*model.Notification, error)
+	Insert(ctx context.Context, n *model.Notification) error
+	Save(ctx context.Context, n *model.Notification) error
+	// DeleteCandidate removes the row only while it is still a candidate.
+	DeleteCandidate(ctx context.Context, id vo.Id) error
+	// UsersWithOpenLowBalance lists the users holding candidate or active low-balance rows.
 	UsersWithOpenLowBalance(ctx context.Context) ([]vo.Id, error)
 	LockRow(ctx context.Context, id vo.Id) error
+	// Dismiss changes the state only, whatever the kind.
+	Dismiss(ctx context.Context, id vo.Id, now time.Time) error
+	// InsertReminder inserts a daily reminder unless the user already has one
+	// for its DueAtKey day, whatever its state.
+	InsertReminder(ctx context.Context, n *model.Notification) (inserted bool, err error)
+	// HasReminder reports a reminder of any state for the local day (Y-m-d).
+	HasReminder(ctx context.Context, userID vo.Id, date string) (bool, error)
+	OpenReminders(ctx context.Context, userID vo.Id) ([]*model.Notification, error)
+	UsersWithOpenReminders(ctx context.Context) ([]vo.Id, error)
+	// ResolveReminderTx skips the row's pending deliveries, then resolves it
+	// while it is active. It runs inside the caller's transaction, after the
+	// caller took the user row lock; false means it was no longer active.
+	ResolveReminderTx(ctx context.Context, id vo.Id, now time.Time) (bool, error)
 	// ShareLockRecipient and ShareLockAccounts come first in a reconcile write,
 	// before any notification row (FOR KEY SHARE on PostgreSQL, a plain read on
 	// SQLite): a wipe holds those rows FOR UPDATE before it deletes warnings, so
@@ -40,7 +51,7 @@ type Repository interface {
 	// which rows still exist.
 	ShareLockRecipient(ctx context.Context, userID vo.Id) (bool, error)
 	ShareLockAccounts(ctx context.Context, ids []vo.Id) (map[string]bool, error)
-	RekeyLowBalance(ctx context.Context, templateID vo.Id, dueAtKey string, txID vo.Id, now time.Time) error
+	Rekey(ctx context.Context, templateID vo.Id, dueAtKey string, txID vo.Id, now time.Time) error
 	Purge(ctx context.Context, now time.Time) error
 	InsertDelivery(ctx context.Context, d model.Delivery) error
 	Deliveries(ctx context.Context, notificationID vo.Id) ([]model.Delivery, error)

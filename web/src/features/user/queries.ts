@@ -210,7 +210,16 @@ export function useUpdateCurrency() {
 export function useCompleteOnboarding() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: () => userApi.completeOnboarding(),
+    mutationFn: async (body: { skipHandoff?: boolean } | void) => {
+      try {
+        return await userApi.completeOnboarding(body ?? {})
+      } catch (err) {
+        // the refusal's code is not readable here: the user read shows what blocked completion
+        await queryClient.cancelQueries({ queryKey: queryKeys.user })
+        await queryClient.fetchQuery({ queryKey: queryKeys.user, queryFn: () => fetchUser(queryClient), staleTime: 0 }).catch(() => undefined)
+        throw err
+      }
+    },
     onSuccess: (user) => {
       writeUser(queryClient, user, 'mutation')
       trackEvent(METRICS.USER_COMPLETE_ONBOARDING)

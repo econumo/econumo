@@ -17,9 +17,10 @@ import (
 
 // Step names as stored in the onboarding option.
 const (
-	StepCategories = "categories"
-	StepAccounts   = "accounts"
-	StepPlan       = "plan"
+	StepCategories    = "categories"
+	StepAccounts      = "accounts"
+	StepPlan          = "plan"
+	StepNotifications = model.OnboardingStepNotifications
 )
 
 // begin opens a step inside its transaction: it takes the user row lock, then
@@ -40,6 +41,13 @@ func (s *Service) finish(ctx context.Context, userID vo.Id, step string) (*model
 	// answers with a whole map, so its key names no single resource.
 	reqctx.SetIdempotencyResource(ctx, "")
 	return s.steps.Users.MarkOnboardingStep(ctx, userID, step)
+}
+
+// onboardingActive reports whether the user is still onboarding: the option
+// exists and is not completed.
+func onboardingActive(user *model.CurrentUserResult) bool {
+	v := optionValue(user, model.OptionOnboarding)
+	return v != nil && *v != model.OnboardingCompleted
 }
 
 func optionValue(user *model.CurrentUserResult, name string) *string {
@@ -856,6 +864,51 @@ func (s *Service) SavePlan(ctx context.Context, userID vo.Id, req model.Onboardi
 			}
 		}
 		done, err := s.finish(ctx, userID, StepPlan)
+		if err != nil {
+			return err
+		}
+		out.User = *done
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// SetNotificationsStep records the notifications step's answer: the install
+// hand-off started, skipped, or done (the device enrolled without the daily
+// reminder). A completed or absent onboarding is left alone.
+func (s *Service) SetNotificationsStep(ctx context.Context, userID vo.Id, req model.OnboardingSetNotificationsStepRequest) (*model.OnboardingSetNotificationsStepResult, error) {
+	user, err := s.steps.Users.SetNotificationsStep(ctx, userID, req.State)
+	if err != nil {
+		return nil, err
+	}
+	return &model.OnboardingSetNotificationsStepResult{User: *user}, nil
+}
+
+// TurnOnReminder is the notifications step's "Turn on daily reminder": in one
+// transaction, while onboarding is active and the step is unanswered or its
+// hand-off pending, it switches the daily reminder on and marks the step done.
+// A skipped or done step, or a completed onboarding, changes nothing, so a
+// late tap never overrides an answer given elsewhere.
+func (s *Service) TurnOnReminder(ctx context.Context, userID vo.Id) (*model.OnboardingTurnOnReminderResult, error) {
+	out := &model.OnboardingTurnOnReminderResult{}
+	err := s.steps.Tx.WithTx(ctx, func(ctx context.Context) error {
+		out.TurnedOn = false
+		user, proceed, err := s.begin(ctx, userID, StepNotifications)
+		if err != nil {
+			return err
+		}
+		entry := model.OnboardingNotificationsEntry(optionValue(user, model.OptionOnboarding))
+		if !proceed || entry == "!"+StepNotifications {
+			out.User = *user
+			return nil
+		}
+		if out.TurnedOn, err = s.steps.Users.TurnOnReminder(ctx, userID); err != nil {
+			return err
+		}
+		done, err := s.steps.Users.SetNotificationsStep(ctx, userID, model.NotificationsDone)
 		if err != nil {
 			return err
 		}

@@ -62,6 +62,19 @@ func (d *DB) Rebind(query string) string {
 // automatically at test end.
 func NewSQLite(t testing.TB) *DB {
 	t.Helper()
+	return newSQLite(t, "")
+}
+
+// NewSQLiteAt is NewSQLite with only the migrations up to and including
+// version applied, for a test that seeds the previous schema and then calls
+// MigrateAll.
+func NewSQLiteAt(t testing.TB, version string) *DB {
+	t.Helper()
+	return newSQLite(t, version)
+}
+
+func newSQLite(t testing.TB, upTo string) *DB {
+	t.Helper()
 	// A per-test-named shared-cache in-memory DB: isolated between tests, shared
 	// across this test's (single) connection. sqlite.Backend.Open applies the
 	// production connection settings: the frozen datetime layout, foreign-key
@@ -72,10 +85,39 @@ func NewSQLite(t testing.TB) *DB {
 	}
 	t.Cleanup(func() { _ = raw.Close() })
 
-	if err := migrate.Run(context.Background(), raw, toMigrations(migrations.SQLite()), migrate.WithCommandRunner(migrate.NoCommands)); err != nil {
+	if err := migrate.Run(context.Background(), raw, toMigrations(upToVersion(migrations.SQLite(), upTo)), migrate.WithCommandRunner(migrate.NoCommands)); err != nil {
 		t.Fatalf("dbtest: migrate sqlite: %v", err)
 	}
 	return &DB{Raw: raw, TX: backend.NewTxManager(raw), Engine: "sqlite"}
+}
+
+// upToVersion keeps the files whose version is at most upTo; "" keeps all.
+func upToVersion(files []migrations.File, upTo string) []migrations.File {
+	if upTo == "" {
+		return files
+	}
+	var out []migrations.File
+	for _, f := range files {
+		if f.Version <= upTo {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// MigrateAll applies every outstanding migration of the DB's engine, as a boot
+// does; the runner skips the ones already recorded.
+func (d *DB) MigrateAll(t testing.TB) {
+	t.Helper()
+	var all []migrations.File
+	if d.Engine == "postgresql" {
+		all = migrations.Pgsql()
+	} else {
+		all = migrations.SQLite()
+	}
+	if err := migrate.Run(context.Background(), d.Raw, toMigrations(all), migrate.WithCommandRunner(migrate.NoCommands)); err != nil {
+		t.Fatalf("dbtest: migrate all: %v", err)
+	}
 }
 
 // toMigrations adapts the embedded migration files to the runner's type.
