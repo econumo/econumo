@@ -5733,8 +5733,8 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
 - [ ] An app's `navigate` to `/budget` opens the Budget; `navigate` to
       `/settings/profile/sessions` (or any page outside home, an account,
       Budget, Plan, Reports and Inbox) does nothing.
-- [ ] 📱 Settings > Apps looks like Settings > Categories: an "Activity" button
-      in the toolbar (an icon on a phone), the info card, then plain rows with
+- [ ] 📱 Settings > Apps looks like Settings > Categories: no toolbar button (no
+      Activity), the info card, then plain rows with
       the drag grip on the left, the logo, the name with "Official" in small grey
       text (not bold) on official apps, the description below it, "Not allowed
       yet" on apps not approved, and a chevron on the right. The installed apps
@@ -5817,9 +5817,9 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
 ## 12e. App activity
 
 Same setup as 12d, with a `write` app and Claude connected as in 12a. The combined list is
-Settings > Profile > Security > Activity (`/settings/profile/activity`); Settings > Apps has
-an Activity toolbar button that opens the same page, and an app's settings popup has no
-Activity section. The page needs neither `ECONUMO_APPS` nor the OAuth server: it also lists
+Settings > Profile > Security > Activity (`/settings/profile/activity`), its only entry:
+Settings > Apps has no Activity button, Connected apps has no Activity links, and an app's
+settings popup has no Activity section. The page needs neither `ECONUMO_APPS` nor the OAuth server: it also lists
 the requests of the user's API tokens, which work on every install.
 
 - [ ] 📱 Settings > Profile > Security has an "Activity" row as the last row of the section (below "Connected apps" where that row shows), in the
@@ -5827,11 +5827,10 @@ the requests of the user's API tokens, which work on every install.
       `ECONUMO_APPS` off, and in the desktop app. It opens the page titled "Activity" with
       the info card "What apps and API tokens did with your data."; its breadcrumb reads
       Settings > Profile and the back arrow returns to Profile.
-- [ ] Opened from the Settings > Apps toolbar button, the page's breadcrumb reads
-      Settings > Apps and the back arrow returns to Settings > Apps; after a reload
-      there the breadcrumb leads to Profile and the phone back arrow goes home, as on every
-      settings page. Opened from a Connected apps "Activity" link, they
-      lead to Profile > Connected apps.
+- [ ] Settings > Apps has no Activity button (on a phone no History icon) and Connected
+      apps rows have no "Activity" link. However the page was reached (also typed into the
+      address bar after visiting Settings > Apps), its breadcrumb reads Settings > Profile
+      and the back arrow returns to Profile.
 - [ ] 📱 API tokens: create an API token named "Backup script" (Settings > Profile > API
       tokens), then with it call `GET /api/v1/account/get-account-list` and `POST
       /api/v1/transaction/create-transaction`. The Activity page lists "Transaction: added"
@@ -5886,16 +5885,14 @@ the requests of the user's API tokens, which work on every install.
       "Reload" instead of the select and the list, and none of the first user's entries or
       app names stay on screen (also with the select open). Reload shows the second
       user's activity.
-- [ ] With every app uninstalled, Settings > Apps still has the Activity row, and an
-      uninstalled app's entries stay listed and filterable.
+- [ ] With every app uninstalled, an uninstalled app's entries stay listed and filterable.
 - [ ] User deletion and activity: user A uses an app A installed by address and an official
       app, and user B has Activity entries for both (B's entries for A's app inserted into
       `app_activity` by hand if B cannot connect to it). Wipe A (`user:mark-deleted`, then
       `user:delete`): no `app_activity` row names A as its user, and B's Activity page still
       lists every entry, those of A's deleted app under its name.
-- [ ] Connected apps shows an "Activity" link under each app (Claude included) that opens
-      the combined page filtered to that app. With Econumo opened at another address of the
-      same instance (as in 12d), the links and the combined page work the same.
+- [ ] With Econumo opened at another address of the same instance (as in 12d), the
+      combined page and its app filter work the same.
 - [ ] Another user with whom the account is shared sees none of the app's entries for
       changes it made on that account on their own Activity page.
 - [ ] 📱 Offline, the combined page shows "Not available offline", even when a list was

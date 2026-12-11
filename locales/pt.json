@@ -3559,7 +3559,6 @@
       "summary": "{subject}: {verb} {count} vez | {subject}: {verb} {count} vezes",
       "title": "Atividade",
       "pageTitle": "Atividade",
-      "link": "Atividade",
       "allApps": "Todas as aplicações e tokens de API",
       "filter": "Aplicação ou token de API",
       "empty": "Ainda não há atividade.",

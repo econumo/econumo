@@ -9,8 +9,12 @@ Status: design, awaiting approval. Econumo side only.
 > (`/settings/apps/<id>` opens the list with it) and over the app itself (the header's gear,
 > `?settings=1` on `/apps/<id>`, Back closes it, the app's frame stays). That popup is the
 > only settings place: an app that wants settings shows them in its own page. The popup has
-> no Activity section; the log is reached from Settings > Apps > Activity only. Sections
-> below that describe a settings surface or `/settings/apps/<id>` as a page are superseded.
+> no Activity section. Sections below that describe a settings surface or
+> `/settings/apps/<id>` as a page are superseded.
+
+> **2026-12-10: one Activity entry.** The Activity page is reached only from Profile >
+> Security: no Apps toolbar button, no Connected apps links; its crumbs are always Settings
+> > Profile. This supersedes the Activity entry points described below.
 
 ## Intent
 
@@ -264,9 +268,8 @@ deletion and the CLI keep working; nothing is deleted. `ECONUMO_APPS_USER_INSTAL
 only while it is on. The SPA config `APPS` is the OAuth server AND this switch; with it
 false the SPA shows nothing about apps, makes no apps request, and `/apps/*` and
 `/settings/apps*` go home. The activity log is the exception: it records every OAuth grant,
-MCP clients included, and personal tokens, so its page (`/settings/profile/activity`) and
-the Connected apps Activity links have no gate at all; with apps off the page never leads
-to Settings → Apps and asks for no apps list. Clients with no app URL (MCP) are unaffected.
+MCP clients included, and personal tokens, so its page (`/settings/profile/activity`) has
+no gate at all and asks for no apps list. Clients with no app URL (MCP) are unaffected.
 
 ### Installed, initialized, uninstalled
 
@@ -386,10 +389,8 @@ Built as its own step after the access classification, which it depends on.
   changes it made on accounts and budgets shared with them. Other members do not see it.
 - **Where the user sees it.** One combined list at `/settings/profile/activity` (Settings →
   Profile → Security → Activity, on every install, desktop included), newest first,
-  filterable by app or token, intro "What apps and API tokens did with your data."; the
-  Apps toolbar and the Connected apps page link to it, and back returns to the page it was
-  opened from (after a reload the breadcrumbs lead to Profile and the phone back arrow goes
-  home, as on every settings page). A token is named by its label with a muted "API
+  filterable by app or token, intro "What apps and API tokens did with your data."; that
+  row is its only entry, and its back and breadcrumbs always lead to Profile. A token is named by its label with a muted "API
   token" mark. An entry reads
   "Subject: verb" ("Transaction: added"), which composes in every language without
   grammatical agreement, with the time, the app, the outcome when it is not `ok`, and a
@@ -937,8 +938,7 @@ plain text.
 **UI.** The Activity section on an app's settings page sits outside the approval, missing
 and frame states (it shows whenever the page does). The combined page
 `/settings/profile/activity` (formerly `/settings/apps/activity`) is a row of Profile →
-Security, and is linked from Settings → Apps even when there are no apps, and from
-Connected apps by client id. The response has discriminated entries (write, read
+Security, its only entry. The response has discriminated entries (write, read
 summary) with outcome counts, the app filter options (apps that have history, by stored
 name), the timezone used and the next cursor. States: loading, empty, offline (not
 available offline), first-load error with Try again, paging error. The activity queries
@@ -1028,8 +1028,7 @@ run time and invisible to the `t()` scanner.
   disconnects, and the HTTP handler waits for the tool: the call finishes and is recorded.
 - Each purge statement has its own 30 s limit.
 - `endAppsSession` also clears the activity queries. An app's settings page hides the
-  Activity section while the session-changed notice shows. This narrows "it shows whenever the page does" above. Connected apps shows the
-  Activity link only where apps are available (`appsAvailable()`).
+  Activity section while the session-changed notice shows. This narrows "it shows whenever the page does" above.
 - Known limits kept: the log is best effort; an over-ceiling `set-app-launcher` gets the
   429 and leaves no row (that path is never recorded); `X-Timezone: Local` is accepted by the
   existing timezone middleware, so days are then the server's.

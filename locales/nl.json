@@ -3559,7 +3559,6 @@
       "summary": "{subject}: {count} keer {verb} | {subject}: {count} keer {verb}",
       "title": "Activiteit",
       "pageTitle": "Activiteit",
-      "link": "Activiteit",
       "allApps": "Alle apps en API-tokens",
       "filter": "App of API-token",
       "empty": "Nog geen activiteit.",

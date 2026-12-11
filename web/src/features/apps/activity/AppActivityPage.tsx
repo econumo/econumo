@@ -8,8 +8,6 @@ import { Button } from '@/components/ui/button'
 import { InfoBox } from '@/components/InfoBox'
 import { SettingsShell } from '@/features/settings/SettingsShell'
 import { useOnline } from '@/hooks/useOnline'
-import { isAppsEnabled } from '@/lib/config'
-import { previousPathname } from '@/lib/navigation'
 import { useSessionChangedSinceMount } from '../sessionSnapshot'
 import { ActivityList, SourceName } from './ActivityList'
 import { useAppActivity } from './queries'
@@ -17,25 +15,17 @@ import { useAppActivity } from './queries'
 // Client ids are UUIDs, so this can never name an app.
 const ALL = 'all'
 
-// The page lives under Profile → Security. Opened from the Apps toolbar or a
-// connected app, its back and crumbs return there instead; that origin is the
-// in-app trail, so after a reload the crumbs lead to Profile (the phone back
-// arrow then goes home, as on every settings page).
+// The page lives under Profile → Security, its only entry.
 export function AppActivityPage(): JSX.Element {
   const { t } = useTranslation()
-  const [from] = useState(() => previousPathname())
-  const profile = { label: t('user.page.settings.profile.menu_item'), to: RouterPage.SETTINGS_PROFILE }
-  const parent =
-    from !== null && (from === RouterPage.SETTINGS_APPS || from.startsWith(RouterPage.SETTINGS_APPS + '/')) && isAppsEnabled()
-      ? [{ label: t('apps.settings.title'), to: RouterPage.SETTINGS_APPS }]
-      : from === RouterPage.SETTINGS_CONNECTED_APPS
-        ? [profile, { label: t('authserver.apps.title'), to: RouterPage.SETTINGS_CONNECTED_APPS }]
-        : [profile]
   return (
     <SettingsShell
       title={t('apps.activity.pageTitle')}
-      backTo={parent[parent.length - 1].to}
-      crumbs={[{ label: t('settings.page.header_desktop'), to: RouterPage.SETTINGS }, ...parent]}
+      backTo={RouterPage.SETTINGS_PROFILE}
+      crumbs={[
+        { label: t('settings.page.header_desktop'), to: RouterPage.SETTINGS },
+        { label: t('user.page.settings.profile.menu_item'), to: RouterPage.SETTINGS_PROFILE },
+      ]}
     >
       <InfoBox>{t('apps.activity.intro')}</InfoBox>
       <AppActivity />

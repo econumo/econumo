@@ -233,36 +233,11 @@ test('Uninstall is disabled offline', async () => {
   await waitFor(() => expect(screen.getByRole('button', { name: 'Uninstall' })).toBeDisabled())
 })
 
-describe('activity links', () => {
-  beforeEach(() => {
-    window.econumoConfig = { APPS: true, MCP_URL: window.location.origin + '/mcp' }
-  })
-
-  it('links each connected app row to activity by client id', async () => {
-    vi.mocked(getConnectedApps).mockResolvedValue([apps[0], embedded[0], apps[1], embedded[1]])
-    renderPage()
-    const claude = await screen.findByTestId('connected-app-g1')
-    expect(within(claude).getByRole('link', { name: 'Activity' })).toHaveAttribute('href', '/settings/profile/activity?app=c1')
-    expect(within(screen.getByTestId('connected-app-g2')).getByRole('link', { name: 'Activity' })).toHaveAttribute('href', '/settings/profile/activity?app=c2')
-    expect(within(screen.getByTestId('connected-app-client-app1')).getByRole('link', { name: 'Activity' })).toHaveAttribute('href', '/settings/profile/activity?app=app1')
-    expect(screen.getAllByRole('link', { name: 'Activity' })).toHaveLength(3)
-  })
-
-  it('keeps Revoke and the activity link of MCP clients while ECONUMO_APPS is off', async () => {
-    window.econumoConfig = { APPS: false, MCP_URL: window.location.origin + '/mcp' }
-    vi.mocked(getConnectedApps).mockResolvedValue(apps)
-    renderPage()
-    const claude = await screen.findByTestId('connected-app-g1')
-    expect(within(claude).getByRole('button', { name: 'Revoke' })).toBeInTheDocument()
-    expect(within(claude).getByRole('link', { name: 'Activity' })).toHaveAttribute('href', '/settings/profile/activity?app=c1')
-    expect(getAppList).not.toHaveBeenCalled()
-  })
-
-  it('keeps the activity link in a tab at an address other than the issuer: the log is read like any list', async () => {
-    window.econumoConfig = { MCP_URL: 'https://money.example.test/mcp' }
-    vi.mocked(getConnectedApps).mockResolvedValue(apps)
-    renderPage()
-    const claude = await screen.findByTestId('connected-app-g1')
-    expect(within(claude).getByRole('link', { name: 'Activity' })).toHaveAttribute('href', '/settings/profile/activity?app=c1')
-  })
+test('rows carry no Activity link: the log is reached from Profile only', async () => {
+  window.econumoConfig = { APPS: true, MCP_URL: window.location.origin + '/mcp' }
+  vi.mocked(getConnectedApps).mockResolvedValue([apps[0], embedded[0]])
+  renderPage()
+  await screen.findByTestId('connected-app-g1')
+  expect(screen.queryByRole('link', { name: 'Activity' })).toBeNull()
+  expect(screen.queryByText('Activity')).toBeNull()
 })

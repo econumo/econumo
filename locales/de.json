@@ -3559,7 +3559,6 @@
       "summary": "{subject}: einmal {verb} | {subject}: {count}-mal {verb}",
       "title": "Aktivität",
       "pageTitle": "Aktivität",
-      "link": "Aktivität",
       "allApps": "Alle Apps und API-Tokens",
       "filter": "App oder API-Token",
       "empty": "Noch keine Aktivität.",

@@ -296,7 +296,7 @@ its label at request time for the name, no ceiling); never sessions, an app's
   deleted token, and go only with their own user.
 - `get-app-activity-list` is session only (`IsLiveSession`), keyset-paged under a watermark,
   days from `X-Timezone`; SPA at `/settings/profile/activity` (Profile → Security, on every
-  install, desktop included; the Apps toolbar and Connected apps link to it), queries never
+  install, desktop included; its only entry, crumbs Settings > Profile), queries never
   persisted and cleared by `endAppsSession`.
 
 ### Frontend
@@ -472,7 +472,7 @@ the quick-start subset. Non-obvious points:
   their lifetime, not listed, no dots), and the SPA's `APPS` is false: nothing about apps
   shows, no apps request, `/apps/*` and `/settings/apps*` go home (`AppsOnly`). The activity
   log is not part of the switch: it records MCP clients and personal tokens too, so its page
-  (`/settings/profile/activity`) and Connected apps' Activity links have no gate. MCP clients without an app URL,
+  (`/settings/profile/activity`) has no gate. MCP clients without an app URL,
   `uninstall-app`, `revoke-connected-app` and the CLI are unaffected.
 - `ECONUMO_APPS_USER_INSTALL` (default on, matters only while `ECONUMO_APPS` is on) lets
   users install apps by address (at most 50 each, `authserver.too_many_apps`); stored inverted as

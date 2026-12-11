@@ -3559,7 +3559,6 @@
       "summary": "{subject}: {verb} {count} time | {subject}: {verb} {count} times",
       "title": "Activity",
       "pageTitle": "Activity",
-      "link": "Activity",
       "allApps": "All apps and API tokens",
       "filter": "App or API token",
       "empty": "No activity yet.",

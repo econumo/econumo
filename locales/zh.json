@@ -3559,7 +3559,6 @@
       "summary": "{subject}：{verb} {count} 次",
       "title": "活动",
       "pageTitle": "活动",
-      "link": "活动",
       "allApps": "所有应用和 API 令牌",
       "filter": "应用或 API 令牌",
       "empty": "暂无活动。",

@@ -3559,7 +3559,6 @@
       "summary": "{subject} : {verb} {count} fois | {subject} : {verb} {count} fois",
       "title": "Activité",
       "pageTitle": "Activité",
-      "link": "Activité",
       "allApps": "Toutes les applications et jetons API",
       "filter": "Application ou jeton API",
       "empty": "Aucune activité pour l'instant.",

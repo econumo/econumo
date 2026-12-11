@@ -3559,7 +3559,6 @@
       "summary": "{subject}: {verb} {count} раз | {subject}: {verb} {count} рази | {subject}: {verb} {count} разів",
       "title": "Активність",
       "pageTitle": "Активність",
-      "link": "Активність",
       "allApps": "Усі застосунки та API-токени",
       "filter": "Застосунок або API-токен",
       "empty": "Активності поки немає.",

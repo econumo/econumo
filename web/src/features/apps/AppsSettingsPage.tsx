@@ -1,5 +1,5 @@
 import { useState, type JSX } from 'react'
-import { ChevronRight, History } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useIsRestoring } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router'
@@ -25,31 +25,14 @@ import { useAppInstall, useAppList, useAppOrder } from './queries'
 // settings popup open over it.
 export function AppsSettingsPage(): JSX.Element {
   const { t } = useTranslation()
-  const isCompact = useIsCompact()
   const navigate = useNavigate()
   const { appId } = useParams()
   const available = appsAvailable()
   const toList = () => void navigate(RouterPage.SETTINGS_APPS, { replace: true })
   const closeSettings = useCloseAppSettings(toList)
 
-  const activity = isCompact ? (
-    <Button asChild variant="ghost" size="icon">
-      <Link to={RouterPage.SETTINGS_ACTIVITY} aria-label={t('apps.activity.title')} title={t('apps.activity.title')}>
-        <History className="size-5" />
-      </Link>
-    </Button>
-  ) : (
-    // SettingsShell widens only <button> actions; this one is a link.
-    <Button asChild variant="secondary" size="sm" className="min-w-44">
-      <Link to={RouterPage.SETTINGS_ACTIVITY}>
-        <History className="size-4" />
-        {t('apps.activity.title')}
-      </Link>
-    </Button>
-  )
-
   return (
-    <SettingsShell title={t('apps.settings.title')} backTo={RouterPage.SETTINGS} actions={available ? activity : undefined}>
+    <SettingsShell title={t('apps.settings.title')} backTo={RouterPage.SETTINGS}>
       {available ? (
         <>
           <AppsSettings />

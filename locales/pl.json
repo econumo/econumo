@@ -3559,7 +3559,6 @@
       "summary": "{subject}: {verb} {count} raz | {subject}: {verb} {count} razy | {subject}: {verb} {count} razy",
       "title": "Aktywność",
       "pageTitle": "Aktywność",
-      "link": "Aktywność",
       "allApps": "Wszystkie aplikacje i tokeny API",
       "filter": "Aplikacja lub token API",
       "empty": "Brak aktywności.",

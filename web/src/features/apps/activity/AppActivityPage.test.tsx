@@ -214,27 +214,8 @@ function crumbHrefs(): (string | null)[] {
   return screen.getAllByRole('link').map((l) => l.getAttribute('href'))
 }
 
-it('sits under Profile: its crumbs lead to Settings and Profile', async () => {
-  renderPage('/settings/profile/activity', '/settings/profile')
+it.each(['/settings/profile', '/settings/apps', '/settings/profile/connected-apps'])('sits under Profile wherever it was reached from (%s): its crumbs lead to Settings and Profile', async (from) => {
+  renderPage('/settings/profile/activity', from)
   await screen.findByText('Transaction: added')
   expect(crumbHrefs()).toEqual(['/settings', '/settings/profile'])
-})
-
-it('opened from Settings > Apps, its crumbs lead back to Apps', async () => {
-  renderPage('/settings/profile/activity', '/settings/apps')
-  await screen.findByText('Transaction: added')
-  expect(crumbHrefs()).toEqual(['/settings', '/settings/apps'])
-})
-
-it('opened from Settings > Apps while apps are off, it falls back to Profile', async () => {
-  window.econumoConfig = { APPS: false }
-  renderPage('/settings/profile/activity', '/settings/apps')
-  await screen.findByText('Transaction: added')
-  expect(crumbHrefs()).toEqual(['/settings', '/settings/profile'])
-})
-
-it('opened from Connected apps, its crumbs lead back through Profile to Connected apps', async () => {
-  renderPage(`/settings/profile/activity?app=${NOTES}`, '/settings/profile/connected-apps')
-  await screen.findByText('Transaction: added')
-  expect(crumbHrefs()).toEqual(['/settings', '/settings/profile', '/settings/profile/connected-apps'])
 })

@@ -3559,7 +3559,6 @@
       "summary": "{subject}: {verb} {count} раз | {subject}: {verb} {count} раза | {subject}: {verb} {count} раз",
       "title": "Активность",
       "pageTitle": "Активность",
-      "link": "Активность",
       "allApps": "Все приложения и API-токены",
       "filter": "Приложение или API-токен",
       "empty": "Активности пока нет.",

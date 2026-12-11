@@ -232,30 +232,11 @@ test('the install-by-address section shows when the server allows it', async () 
   expect(screen.getByText('Install by address')).toBeInTheDocument()
 })
 
-describe('the Activity link', () => {
-  it.each([
-    ['with no apps', () => vi.mocked(getAppList).mockResolvedValue([]), 'No apps are installed.'],
-    ['with a failed list', () => vi.mocked(getAppList).mockRejectedValue(new Error('down')), "Your apps couldn't be loaded."],
-    ['with apps', () => vi.mocked(getAppList).mockResolvedValue([a]), 'App a'],
-  ])('links to activity even with no apps: %s', async (_name, arrange, shown) => {
-    arrange()
-    renderPage()
-    expect(await screen.findByText(shown)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Activity' })).toHaveAttribute('href', '/settings/profile/activity')
-  })
-
-  it('is there while the list is still loading', () => {
-    vi.mocked(getAppList).mockImplementation(() => new Promise(() => {}))
-    renderPage({ restoring: true })
-    expect(screen.getByRole('link', { name: 'Activity' })).toHaveAttribute('href', '/settings/profile/activity')
-  })
-
-  it('is absent when the server has apps off', async () => {
-    window.econumoConfig = {}
-    renderPage()
-    await screen.findByText("Apps aren't available on this server.")
-    expect(screen.queryByRole('link', { name: 'Activity' })).toBeNull()
-  })
+test('the toolbar has no Activity link: Activity lives under Profile', async () => {
+  renderPage()
+  await screen.findByText('App a')
+  expect(screen.queryByRole('link', { name: 'Activity' })).toBeNull()
+  expect(screen.queryByText('Activity')).toBeNull()
 })
 
 describe('the settings popup', () => {
