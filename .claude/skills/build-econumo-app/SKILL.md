@@ -36,8 +36,10 @@ Write down, before any code:
   notification switches and Uninstall).
 - **Access.** `read` reaches exactly nine `GET` routes: user data, accounts, categories, tags,
   labels, currencies and rates, transactions. Anything else, budgets, the plan, reports,
-  recurring payments, debts, payees and every write, needs `write`. Pick the smallest that works
-  (users see what they grant). Check every route you plan to call against
+  recurring payments, debts, payees, connections and every write, needs `write`. `write` adds
+  only transactions, budget comments and importing transactions: no app creates or changes
+  accounts, categories, tags, payees, labels, budgets, limits, recurring payments, import rules
+  or settings. Pick the smallest that works (users see what they grant). Check every route you plan to call against
   `references/allowed-routes.md`; sharing, sign-in, billing, privacy switches, AI-spending and
   import-credential routes are closed to every app.
 - **Notifications or not.** Only with `"notifications": true` in the manifest and the user's

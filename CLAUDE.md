@@ -226,7 +226,10 @@ unless `ECONUMO_APPS=true` (see Configuration).
   (`get-authorization-request`, `approve-authorization`, `decline-authorization`,
   `get-connected-app-list`, `revoke-connected-app`) stay in `/api/v1/authserver/`.
 - Scope `write` (OAuth only, never a PAT) is admitted only on routes `middleware.AppAccessRoutes`
-  allows: default deny, no account-security, sharing, billing or authserver route, and no
+  allows: reads, transaction and budget-comment writes, and the import routes that bring data in
+  (CSV import, import/retry a queued event, `reimport-link`); no structure, settings, recurring,
+  rule or suggestion write (`tokenOnly` keeps those routes' activity wording for personal
+  tokens), no account-security, sharing, billing or authserver route, and no
   `apps/` route but `send-app-notification` and `clear-app-notification` (`set-app-launcher`
   is listed as denied and admitted by its own exception, for read tokens too). Every new
   `/api/v1` route must be classified there (guard
@@ -280,8 +283,9 @@ its label at request time for the name, no ceiling); never sessions, an app's
   Recover (a panic is one `failed` row); the auth middleware attributes the request once the
   grant resolves, before the scope gate, the Origin check and the 402. A refusal before
   dispatch, or an app's request to an app-denied route, is the generic `request: denied`; a
-  dispatched request keeps its route's action. A personal token's admitted request to a
-  route no app may call is `request: read`/`request: sent` (`activity.Unclassified`), and
+  dispatched request keeps its route's action, an app-denied route's too (a personal token's
+  "Category: added"). A personal token's admitted request to a route the table gives no
+  action is `request: read`/`request: sent` (`activity.Unclassified`), and
   ingest is `import_event: received` (`middleware.TokenRouteAction`). MCP tool calls are recorded by receiving middleware
   (`internal/web/mcp/activity.go`), which also recovers a tool panic for every caller.
 - Actions come from `AppAccessRoutes` and `webmcp.AddTool` (guards in apiparity and

@@ -5632,13 +5632,23 @@ the `/oauth/token` exchange. The app UI is checked in 12d.
       `import/suggest-match-text`, `import/classify-rows`,
       `transaction/suggest-import-columns`, `transaction/read-statement`,
       `notification/add-channel-device`, `notification/dismiss-notification`,
-      `apps/get-app-notification-list` and `/mcp`, and 200 on `tag/create-tag`
+      `apps/get-app-notification-list` and `/mcp`, and 200 on
+      `transaction/create-transaction`, `budget/create-comment`,
+      `connection/get-connection-list` and `import/import-queued-event`,
       and (for an app approved with notifications, see 12f) on
       `apps/send-app-notification` and `clear-app-notification`, which a `read`
       app token also reaches; with an `Origin` header other than the app's origin
       it answers 401 everywhere; for a user whose trial lapsed its writes answer
       402, except `set-app-launcher` and the two notification routes. A request with a `write` app token and an `X-Timezone` header, admitted
       or refused, leaves the user's stored timezone unchanged.
+- [ ] A `write` app token changes no structure: 401 on `tag/create-tag`,
+      `category/create-category`, `payee/create-payee`, `label/create-label`,
+      `account/create-account`, `budget/create-budget`, `budget/set-limit`,
+      `currency/create-currency`, `debt/create-debt`,
+      `recurring/post-recurring-transaction`, `user/update-name`,
+      `import/create-rule`, `import/skip-queued-event` and
+      `import/accept-suggestion`. A personal API token calling `tag/create-tag`
+      is listed on the Activity page as "Tag: added", not "Request: sent".
 - [ ] A CORS preflight to `/api/v1/...` from the app's origin is answered with
       that origin reflected (and `Vary: Origin`); from any other origin it is
       not; an origin listed in `ECONUMO_CORS_ALLOW_ORIGIN` behaves as before. A
@@ -5687,8 +5697,9 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       description and an "Access" list: one grey row "Read your data" with the
       hint "It will be able to read your accounts, ... It can't change
       anything."; a `write` app's row is "Read and change your data" with the
-      hint "It will be able to do everything you can do in Econumo, except
-      change how you sign in and your security settings." An app installed by address shows "From
+      hint "It will be able to read your data, add and change transactions,
+      import transactions and comment on budgets. It can't edit or delete your
+      accounts, categories or budgets, or change your settings." An app installed by address shows "From
       <host>" and "Installed by its address. Econumo doesn't check what this app
       does." instead of "Official".
 - [ ] Allow is disabled for about half a second after the approval screen

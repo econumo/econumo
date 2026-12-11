@@ -295,8 +295,9 @@ no gate at all and asks for no apps list. Clients with no app URL (MCP) are unaf
   change or by a reclaim. The screen
   shows the name, "Official" for a global app or the origin's host for a user-installed
   one, the description, and what the access means in words (read: accounts, transactions, categories, tags,
-  labels, currencies and your profile; write: everything you can do in Econumo except your
-  sign-in and security settings). Approve records the approval and loads the frame; Not now
+  labels, currencies and your profile; write: read your data, add, change and import
+  transactions and comment on budgets, but not edit or delete accounts, categories, budgets
+  or settings; amended 2026-12-11, see the access section). Approve records the approval and loads the frame; Not now
   returns to the previous page. Approval involves no redirect; the app gets its tokens
   afterwards by redeeming a code (see Install record and grants). A readonly user may
   approve an app of either access: a `write` token cannot write for them anyway.
@@ -347,6 +348,14 @@ no gate at all and asks for no apps list. Clients with no app URL (MCP) are unaf
   the `authserver` and `oauth` routes, every `apps/` route but the three an app calls with its
   own token, account deletion, and `import/ingest-*`. The builder
   proposes the full list in the plan for Dmitry to read; when unsure, deny.
+- Narrowed by the owner on 2026-12-11: a `write` app reads the user's data (accounts,
+  budgets, plan, reports, classifications, dictionaries, transactions, recurring payments,
+  import history, and the connection list so it can match users), writes transactions and
+  budget comments, and uses only the import routes that bring data in (CSV import,
+  import or retry a queued event, `reimport-link`). Every structure, settings and recurring
+  write, and the queue's skip/discard, rules and suggestions, is app-denied: 46 app-allowed
+  routes. A denied route may keep its activity action (`tokenOnly`) so a full personal
+  token's request there still reads "Category: added"; no app token is admitted there.
 - The classification is a table in `internal/web/middleware` beside `ReadScopePaths`, with a
   guard test (in the manner of the apiparity route guard) that fails when a registered route
   is in neither list. In the per-area step each app-allowed entry gains an area and a level.
@@ -364,8 +373,8 @@ Built as its own step after the access classification, which it depends on.
   2026-12-10) every request made with a live personal token, scopes `full` and `ingest`,
   which is logged as its own app: the token id stands in for the client and the grant, the
   token's label at request time is the name, and a `source` column (`app` | `token`) tells
-  them apart. A personal token has no ceiling. Its request to a route no app may call is
-  "Request: read" or "Request: sent"; an Apple Wallet ingest is "Bank transaction:
+  them apart. A personal token has no ceiling. Its request to a route the table gives no
+  action is "Request: read" or "Request: sent"; an Apple Wallet ingest is "Bank transaction:
   received"; on `/mcp` its tool calls are recorded like an OAuth client's. Never sessions,
   and never a token that does not resolve (expired, revoked). An app's `set-app-launcher`
   and `/oauth/token` are not activity.

@@ -3,7 +3,7 @@
 Derived from the Econumo repository: `internal/web/middleware/appaccess.go` (`AppAccessRoutes`,
 `AppLauncherPath`, `AppNotifySendPath`, `AppNotifyClearPath`), `internal/web/middleware/auth.go`
 (`ReadScopePaths` and the scope gate) and `docs/apps.md` ("What a token reaches"). Generated on
-2026-12-09 from the embedded apps branch. If this disagrees with `docs/apps.md` in the Econumo
+2026-12-11 from the embedded apps branch. If this disagrees with `docs/apps.md` in the Econumo
 version you target, the doc wins; for request and response bodies, read that instance's OpenAPI
 document at `{issuer}/api/doc.json` (public, no token needed).
 
@@ -37,8 +37,9 @@ Two more rules apply to every admitted call:
   HTTP 402. Reads, `set-app-launcher` and the two notification routes still work.
 
 A `read` token reaches ONLY the nine routes below. Budgets, the plan, reports, recurring
-payments, debts, payees, folders and import data all need `"access": "write"`, even when the app
-only reads them.
+payments, debts, payees, folders, connections and import data all need `"access": "write"`, even
+when the app only reads them. No app creates or changes categories, tags, payees, labels,
+accounts, budgets, currencies, debts, recurring payments or settings, whatever its access.
 
 ## Routes a `read` token may call
 
@@ -69,22 +70,12 @@ other `/api/v1/apps/` route is Econumo's own app management, closed to app token
 
 ### Routes a `write` token may call
 
-143 routes. `GET` routes are reads; every `POST` is a write, except `POST /api/v1/import/preview-rule`, which Econumo's activity log records as a read.
+46 routes. `GET` routes are reads; every `POST` is a write. A `write` app reads your data, writes transactions and budget comments, and brings data in through the import routes; it changes no structure (accounts, folders, budgets, envelopes, limits, categories, tags, payees, labels, currencies, debts, recurring payments) and no settings or import setup (queue skip and discard, rules, suggestions).
 
 **account**
 
-- `POST /api/v1/account/create-account`
-- `POST /api/v1/account/update-account`
-- `POST /api/v1/account/delete-account`
 - `GET /api/v1/account/get-account-list`
-- `POST /api/v1/account/move-account`
-- `POST /api/v1/account/create-folder`
-- `POST /api/v1/account/update-folder`
-- `POST /api/v1/account/hide-folder`
-- `POST /api/v1/account/show-folder`
-- `POST /api/v1/account/replace-folder`
 - `GET /api/v1/account/get-folder-list`
-- `POST /api/v1/account/move-folder`
 
 **apps**
 
@@ -93,26 +84,10 @@ other `/api/v1/apps/` route is Econumo's own app management, closed to app token
 
 **budget**
 
-- `POST /api/v1/budget/create-budget`
-- `POST /api/v1/budget/delete-budget`
-- `POST /api/v1/budget/archive-budget`
-- `POST /api/v1/budget/unarchive-budget`
-- `POST /api/v1/budget/reset-budget`
 - `GET /api/v1/budget/get-budget`
 - `GET /api/v1/budget/get-budget-list`
 - `GET /api/v1/budget/get-budget-plan`
 - `GET /api/v1/budget/get-transaction-list`
-- `POST /api/v1/budget/create-folder`
-- `POST /api/v1/budget/update-folder`
-- `POST /api/v1/budget/delete-folder`
-- `POST /api/v1/budget/move-folder`
-- `POST /api/v1/budget/create-envelope`
-- `POST /api/v1/budget/update-envelope`
-- `POST /api/v1/budget/delete-envelope`
-- `POST /api/v1/budget/remove-account`
-- `POST /api/v1/budget/change-element-currency`
-- `POST /api/v1/budget/set-limit`
-- `POST /api/v1/budget/move-element`
 - `GET /api/v1/budget/get-comment-list`
 - `POST /api/v1/budget/create-comment`
 - `POST /api/v1/budget/update-comment`
@@ -125,77 +100,38 @@ other `/api/v1/apps/` route is Econumo's own app management, closed to app token
 
 **category**
 
-- `POST /api/v1/category/create-category`
-- `POST /api/v1/category/update-category`
-- `POST /api/v1/category/archive-category`
-- `POST /api/v1/category/unarchive-category`
-- `POST /api/v1/category/delete-category`
-- `POST /api/v1/category/merge-category`
-- `POST /api/v1/category/move-category`
-- `POST /api/v1/category/sort-category-list`
 - `GET /api/v1/category/get-category-list`
+
+**connection**
+
+- `GET /api/v1/connection/get-connection-list`
 
 **currency**
 
 - `GET /api/v1/currency/get-currency-list`
 - `GET /api/v1/currency/get-currency-rate-list`
-- `POST /api/v1/currency/create-currency`
-- `POST /api/v1/currency/update-currency`
-- `POST /api/v1/currency/delete-currency`
-- `POST /api/v1/currency/hide-currency`
-- `POST /api/v1/currency/show-currency`
-- `POST /api/v1/currency/hide-all-currencies`
-- `POST /api/v1/currency/show-all-currencies`
 
 **debt**
 
 - `GET /api/v1/debt/get-debt-list`
 - `GET /api/v1/debt/get-debt`
 - `GET /api/v1/debt/get-debt-forecast`
-- `POST /api/v1/debt/create-debt`
-- `POST /api/v1/debt/update-debt`
-- `POST /api/v1/debt/delete-debt`
-- `POST /api/v1/debt/mark-debt-paid-off`
-- `POST /api/v1/debt/reopen-debt`
-- `POST /api/v1/debt/move-debt`
-- `POST /api/v1/debt/reconcile-debt`
-- `POST /api/v1/debt/delete-debt-reconciliation`
-- `POST /api/v1/debt/add-debt-rate-change`
-- `POST /api/v1/debt/delete-debt-rate-change`
 
 **import**
 
 - `GET /api/v1/import/get-queued-event-list`
 - `POST /api/v1/import/import-queued-event`
-- `POST /api/v1/import/skip-queued-event`
-- `POST /api/v1/import/unskip-queued-event`
 - `POST /api/v1/import/retry-event`
-- `POST /api/v1/import/discard-event`
 - `POST /api/v1/import/reimport-link`
 - `GET /api/v1/import/get-transaction-import-list`
 - `GET /api/v1/import/get-run-list`
 - `GET /api/v1/import/get-run`
 - `GET /api/v1/import/get-source-history`
 - `GET /api/v1/import/get-rule-list`
-- `POST /api/v1/import/create-rule`
-- `POST /api/v1/import/update-rule`
-- `POST /api/v1/import/delete-rule`
-- `POST /api/v1/import/preview-rule`
-- `POST /api/v1/import/apply-rule`
 - `GET /api/v1/import/get-suggestion-list`
-- `POST /api/v1/import/accept-suggestion`
-- `POST /api/v1/import/dismiss-suggestion`
 
 **label**
 
-- `POST /api/v1/label/create-label`
-- `POST /api/v1/label/update-label`
-- `POST /api/v1/label/archive-label`
-- `POST /api/v1/label/unarchive-label`
-- `POST /api/v1/label/delete-label`
-- `POST /api/v1/label/merge-label`
-- `POST /api/v1/label/move-label`
-- `POST /api/v1/label/sort-label-list`
 - `GET /api/v1/label/get-label-list`
 
 **notification**
@@ -204,37 +140,14 @@ other `/api/v1/apps/` route is Econumo's own app management, closed to app token
 
 **payee**
 
-- `POST /api/v1/payee/create-payee`
-- `POST /api/v1/payee/update-payee`
-- `POST /api/v1/payee/archive-payee`
-- `POST /api/v1/payee/unarchive-payee`
-- `POST /api/v1/payee/delete-payee`
-- `POST /api/v1/payee/merge-payee`
-- `POST /api/v1/payee/move-payee`
-- `POST /api/v1/payee/sort-payee-list`
 - `GET /api/v1/payee/get-payee-list`
 
 **recurring**
 
 - `GET /api/v1/recurring/get-recurring-transaction-list`
-- `POST /api/v1/recurring/create-recurring-transaction`
-- `POST /api/v1/recurring/update-recurring-transaction`
-- `POST /api/v1/recurring/delete-recurring-transaction`
-- `POST /api/v1/recurring/post-recurring-transaction`
-- `POST /api/v1/recurring/skip-recurring-transaction`
-- `POST /api/v1/recurring/complete-recurring-transaction`
-- `POST /api/v1/recurring/uncomplete-recurring-transaction`
 
 **tag**
 
-- `POST /api/v1/tag/create-tag`
-- `POST /api/v1/tag/update-tag`
-- `POST /api/v1/tag/archive-tag`
-- `POST /api/v1/tag/unarchive-tag`
-- `POST /api/v1/tag/delete-tag`
-- `POST /api/v1/tag/merge-tag`
-- `POST /api/v1/tag/move-tag`
-- `POST /api/v1/tag/sort-tag-list`
 - `GET /api/v1/tag/get-tag-list`
 
 **transaction**
@@ -252,27 +165,28 @@ other `/api/v1/apps/` route is Econumo's own app management, closed to app token
 
 - `GET /api/v1/user/get-user-data`
 - `GET /api/v1/user/get-option-list`
-- `POST /api/v1/user/update-budget`
-- `POST /api/v1/user/update-currency`
-- `POST /api/v1/user/update-name`
-- `POST /api/v1/user/update-avatar`
-- `POST /api/v1/user/update-report-period`
-- `POST /api/v1/user/update-language`
 
 ### Routes no app token may call
 
-115 routes, denied to `read` and `write` tokens alike (the three `POST` exceptions above aside). A call answers the frozen 401.
+212 routes, denied to `read` and `write` tokens alike (the three `POST` exceptions above aside). A call answers the frozen 401.
 
-- **account** (`/api/v1/account/...`): `POST grant-access`, `POST accept-access`, `POST decline-access`, `POST revoke-access`
+- **account** (`/api/v1/account/...`): `POST create-account`, `POST update-account`, `POST delete-account`, `POST move-account`, `POST grant-access`, `POST accept-access`, `POST decline-access`, `POST revoke-access`, `POST create-folder`, `POST update-folder`, `POST hide-folder`, `POST show-folder`, `POST replace-folder`, `POST move-folder`
 - **apps** (`/api/v1/apps/...`): `GET get-app-list`, `POST preview-app`, `POST install-app`, `POST update-app`, `POST uninstall-app`, `POST approve-app`, `POST set-app-order`, `POST set-app-notifications`, `POST issue-app-code`, `GET get-app-activity-list`, `GET get-app-notification-list`, `POST set-app-launcher`
 - **authserver** (`/api/v1/authserver/...`): `GET get-authorization-request`, `POST approve-authorization`, `POST decline-authorization`, `GET get-connected-app-list`, `POST revoke-connected-app`
-- **budget** (`/api/v1/budget/...`): `POST update-budget`, `POST clone-budget`, `POST grant-access`, `POST accept-access`, `POST revoke-access`, `POST decline-access`, `POST add-account`
-- **connection** (`/api/v1/connection/...`): `GET get-connection-list`, `POST generate-invite`, `POST delete-invite`, `POST accept-invite`, `POST delete-connection`
+- **budget** (`/api/v1/budget/...`): `POST create-budget`, `POST update-budget`, `POST delete-budget`, `POST clone-budget`, `POST archive-budget`, `POST unarchive-budget`, `POST reset-budget`, `POST create-folder`, `POST update-folder`, `POST delete-folder`, `POST move-folder`, `POST create-envelope`, `POST update-envelope`, `POST delete-envelope`, `POST grant-access`, `POST accept-access`, `POST revoke-access`, `POST decline-access`, `POST add-account`, `POST remove-account`, `POST change-element-currency`, `POST set-limit`, `POST move-element`
+- **category** (`/api/v1/category/...`): `POST create-category`, `POST update-category`, `POST archive-category`, `POST unarchive-category`, `POST delete-category`, `POST merge-category`, `POST move-category`, `POST sort-category-list`
+- **connection** (`/api/v1/connection/...`): `POST generate-invite`, `POST delete-invite`, `POST accept-invite`, `POST delete-connection`
+- **currency** (`/api/v1/currency/...`): `POST create-currency`, `POST update-currency`, `POST delete-currency`, `POST hide-currency`, `POST show-currency`, `POST hide-all-currencies`, `POST show-all-currencies`
+- **debt** (`/api/v1/debt/...`): `POST create-debt`, `POST update-debt`, `POST delete-debt`, `POST mark-debt-paid-off`, `POST reopen-debt`, `POST move-debt`, `POST reconcile-debt`, `POST delete-debt-reconciliation`, `POST add-debt-rate-change`, `POST delete-debt-rate-change`
 - **desktop** (`/api/v1/desktop/...`): `GET get-profile-list`, `POST open-profile`, `POST create-profile`, `POST set-password`, `POST remove-password`
-- **import** (`/api/v1/import/...`): `POST create-source`, `GET get-source-list`, `POST delete-source`, `POST link-account`, `POST ignore-account`, `POST unlink-account`, `GET get-bridge-list`, `POST update-source-pending`, `GET get-pending-transaction-list`, `POST suggest-match-text`, `POST classify-rows`, `POST ingest-apple-wallet-event`, `POST claim-setup-token`, `GET get-credential-key`, `POST set-credential-key`, `POST list-external-accounts`, `POST sync-source`
+- **import** (`/api/v1/import/...`): `POST create-source`, `GET get-source-list`, `POST delete-source`, `POST link-account`, `POST ignore-account`, `POST unlink-account`, `GET get-bridge-list`, `POST update-source-pending`, `GET get-pending-transaction-list`, `POST skip-queued-event`, `POST unskip-queued-event`, `POST discard-event`, `POST create-rule`, `POST update-rule`, `POST delete-rule`, `POST preview-rule`, `POST apply-rule`, `POST accept-suggestion`, `POST dismiss-suggestion`, `POST suggest-match-text`, `POST classify-rows`, `POST ingest-apple-wallet-event`, `POST claim-setup-token`, `GET get-credential-key`, `POST set-credential-key`, `POST list-external-accounts`, `POST sync-source`
+- **label** (`/api/v1/label/...`): `POST create-label`, `POST update-label`, `POST archive-label`, `POST unarchive-label`, `POST delete-label`, `POST merge-label`, `POST move-label`, `POST sort-label-list`
 - **notification** (`/api/v1/notification/...`): `GET get-settings`, `POST update-settings`, `POST start-channel-link`, `POST confirm-channel-link`, `POST cancel-channel-link`, `POST disconnect-channel`, `POST add-channel-device`, `POST remove-channel-device`, `POST send-test-notification`, `POST dismiss-notification`
 - **oauth** (`/api/v1/oauth/...`): `GET get-provider-list`, `POST start-login`, `GET callback-google`, `GET callback-oidc`, `POST callback-apple`, `POST exchange-handoff`, `POST start-link`, `POST complete-link`, `GET get-identity-list`, `POST unlink-identity`
 - **onboarding** (`/api/v1/onboarding/...`): `POST save-categories`, `POST save-accounts`, `POST save-plan`, `POST finish-import`, `GET get-plan-suggestions`, `GET suggest-icon`, `POST apply-suggested-icon`
+- **payee** (`/api/v1/payee/...`): `POST create-payee`, `POST update-payee`, `POST archive-payee`, `POST unarchive-payee`, `POST delete-payee`, `POST merge-payee`, `POST move-payee`, `POST sort-payee-list`
+- **recurring** (`/api/v1/recurring/...`): `POST create-recurring-transaction`, `POST update-recurring-transaction`, `POST delete-recurring-transaction`, `POST post-recurring-transaction`, `POST skip-recurring-transaction`, `POST complete-recurring-transaction`, `POST uncomplete-recurring-transaction`
 - **system** (`/api/v1/system/...`): `GET get-update-info`
+- **tag** (`/api/v1/tag/...`): `POST create-tag`, `POST update-tag`, `POST archive-tag`, `POST unarchive-tag`, `POST delete-tag`, `POST merge-tag`, `POST move-tag`, `POST sort-tag-list`
 - **transaction** (`/api/v1/transaction/...`): `GET suggest-import-columns`, `POST read-statement`
-- **user** (`/api/v1/user/...`): `POST login-user`, `POST register-user`, `POST remind-password`, `POST reset-password`, `POST confirm-email`, `POST resend-verification-code`, `POST logout-user`, `GET get-session-list`, `POST revoke-session`, `POST revoke-other-sessions`, `GET get-personal-token-list`, `POST create-personal-token`, `POST revoke-personal-token`, `POST update-password`, `POST request-email-change`, `POST confirm-email-change`, `POST resend-email-change-code`, `POST create-billing-link`, `GET get-billing-access`, `POST update-number-format`, `POST update-analytics`, `POST update-ai`, `POST update-ai-suggestions`, `POST update-last-seen-version`, `POST update-onboarding`, `POST complete-onboarding`, `POST update-inactivity-period`, `POST request-user-deletion`, `POST confirm-user-deletion`, `POST schedule-user-deletion`
+- **user** (`/api/v1/user/...`): `POST login-user`, `POST register-user`, `POST remind-password`, `POST reset-password`, `POST confirm-email`, `POST resend-verification-code`, `POST logout-user`, `GET get-session-list`, `POST revoke-session`, `POST revoke-other-sessions`, `GET get-personal-token-list`, `POST create-personal-token`, `POST revoke-personal-token`, `POST update-budget`, `POST update-currency`, `POST update-name`, `POST update-avatar`, `POST update-password`, `POST request-email-change`, `POST confirm-email-change`, `POST resend-email-change-code`, `POST create-billing-link`, `GET get-billing-access`, `POST update-report-period`, `POST update-language`, `POST update-number-format`, `POST update-analytics`, `POST update-ai`, `POST update-ai-suggestions`, `POST update-last-seen-version`, `POST update-onboarding`, `POST complete-onboarding`, `POST update-inactivity-period`, `POST request-user-deletion`, `POST confirm-user-deletion`, `POST schedule-user-deletion`

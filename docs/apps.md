@@ -292,9 +292,18 @@ What a token reaches:
 - `read`: `GET` on the routes in `ReadScopePaths` (`internal/web/middleware/auth.go`):
   user data, accounts, categories, tags, labels, currencies and rates, transactions.
 - `write`: the routes marked `AppAllowed` in `AppAccessRoutes`
-  (`internal/web/middleware/appaccess.go`). Sign-in, sessions, tokens, passwords, email,
-  billing, privacy switches, sharing and every `authserver`/`oauth` route are closed to
-  apps whatever they were granted.
+  (`internal/web/middleware/appaccess.go`): every read an app may make (accounts, budgets,
+  plan, reports, categories, tags, payees, labels, currencies, debts, recurring payments,
+  transactions, import history, notifications, the connection list), transaction writes,
+  budget comments, and the import routes that bring data in (`transaction/import-transaction-list`,
+  `import/import-queued-event`, `import/retry-event`, `import/reimport-link`). No app creates or
+  changes accounts, folders, budgets, envelopes, limits, categories, tags, payees, labels,
+  currencies, debts, recurring payments, settings, import rules or suggestions, or skips and
+  discards queued events. Sign-in, sessions, tokens, passwords, email, billing, privacy
+  switches, sharing, desktop profiles and every `authserver`/`oauth` route are closed too.
+- The connection list (`GET /api/v1/connection/get-connection-list`) lets an app match users:
+  it carries each connected user's id, name and avatar, the accounts shared between you, and
+  that user's access level and date, sign-up date and deletion mark. No emails.
 - Both: the routes an app calls with its own token, all in the `/api/v1/apps/` module:
   `POST /api/v1/apps/set-app-launcher`, and `POST /api/v1/apps/send-app-notification`
   and `POST /api/v1/apps/clear-app-notification` (see [Notifications](#notifications)).
