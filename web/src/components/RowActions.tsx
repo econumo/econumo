@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { MoreVertical } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -45,12 +46,17 @@ export function RowActionsMenu({ label, open, onOpenChange, actions }: {
   )
 }
 
-// Open while `actions` is set.
+// Open while `actions` is set. The last row's title and actions stay through
+// the closing animation, so the sheet does not empty as it slides away.
 export function RowActionsSheet({ title, actions, onClose }: { title: string; actions: RowAction[] | null; onClose: () => void }) {
+  const last = useRef<{ title: string; actions: RowAction[] }>({ title, actions: [] })
+  if (actions !== null) {
+    last.current = { title, actions }
+  }
   return (
-    <ResponsiveDialog open={actions !== null} onOpenChange={(open) => !open && onClose()} title={title}>
+    <ResponsiveDialog open={actions !== null} onOpenChange={(open) => !open && onClose()} title={last.current.title}>
       <div className="flex flex-col gap-2 [&_button]:h-11">
-        {(actions ?? []).map((action) => (
+        {last.current.actions.map((action) => (
           <Button
             key={action.label}
             type="button"

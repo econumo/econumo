@@ -29,6 +29,15 @@ export function AppSettingsDialog({ appId, onClose, inApp = false, onApproved }:
   const online = useOnline()
   const view = useAppView(appId)
   const app = view.available && !view.sessionChanged ? view.app : undefined
+  // A close steps back in history, so it must happen once: a Save that
+  // succeeds can land after the X, Escape or Cancel already closed.
+  const closed = useRef(false)
+  const close = () => {
+    if (!closed.current) {
+      closed.current = true
+      onClose()
+    }
+  }
   const tracked = useRef(false)
   const shown = app !== undefined
   useEffect(() => {
@@ -44,6 +53,9 @@ export function AppSettingsDialog({ appId, onClose, inApp = false, onApproved }:
   const approved = app !== undefined && app.isInstalled && app.isApproved && !view.forcedApproval
   const showSettings = app !== undefined && !approving && (approved || !app.isInstalled)
   const [actions, setActions] = useState<HTMLDivElement | null>(null)
+  // Opened from a row menu, the first footer button would take focus and show
+  // its keyboard ring; the body takes it instead, as no field is waiting.
+  const body = useRef<HTMLDivElement>(null)
 
   // The switches are a draft until Save; only the changed ones are kept, so a
   // poll that brings another device's change shows through the rest.
@@ -59,12 +71,12 @@ export function AppSettingsDialog({ appId, onClose, inApp = false, onApproved }:
     }
     const server = appNotificationSettings(app)
     if (switches.send === server.send && switches.dot === server.dot) {
-      onClose()
+      close()
       return
     }
     // Both values are posted: the one left alone is the server's, not a copy
     // another device has changed since.
-    save.mutate({ id: app.id, send: switches.send, dot: switches.dot }, { onSuccess: onClose })
+    save.mutate({ id: app.id, send: switches.send, dot: switches.dot }, { onSuccess: close })
   }
 
   let footer: JSX.Element | undefined
@@ -74,7 +86,7 @@ export function AppSettingsDialog({ appId, onClose, inApp = false, onApproved }:
   } else if (editsNotifications) {
     footer = (
       <div className={dialogActionsClass}>
-        <Button type="button" variant="secondary" onClick={onClose}>
+        <Button type="button" variant="secondary" onClick={close}>
           {t('common.button.cancel.label')}
         </Button>
         <Button type="button" disabled={!online || !listUsable || save.isPending} onClick={onSave}>
@@ -84,7 +96,7 @@ export function AppSettingsDialog({ appId, onClose, inApp = false, onApproved }:
     )
   } else if (approved) {
     footer = (
-      <Button type="button" variant="secondary" className="h-11 w-full" onClick={onClose}>
+      <Button type="button" variant="secondary" className="h-11 w-full" onClick={close}>
         {t('common.button.close.label')}
       </Button>
     )
@@ -97,11 +109,12 @@ export function AppSettingsDialog({ appId, onClose, inApp = false, onApproved }:
       fullScreen
       scrollBody
       noFieldFocus
-      onOpenChange={(open) => !open && onClose()}
+      initialFocus={body}
+      onOpenChange={(open) => !open && close()}
       title={t('apps.page.settings')}
       footer={footer}
     >
-      <div className="flex flex-col gap-4">
+      <div ref={body} tabIndex={-1} className="flex flex-col gap-4 outline-none">
         <OfflineNotice />
         {app && <AppIdentity app={app} />}
         {app && !app.isGlobal && <AppAddress origin={app.origin} />}
@@ -114,7 +127,7 @@ export function AppSettingsDialog({ appId, onClose, inApp = false, onApproved }:
             onChange={(change) => setDraft((prev) => ({ ...prev, ...change }))}
           />
         )}
-        <AppViewBody view={view} onNotNow={onClose} offline={null} withFrame={false} approvalActions={actions} onApproved={onApproved} />
+        <AppViewBody view={view} onNotNow={close} offline={null} withFrame={false} approvalActions={actions} onApproved={onApproved} />
       </div>
     </ResponsiveDialog>
   )
