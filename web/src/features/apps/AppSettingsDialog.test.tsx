@@ -106,6 +106,8 @@ test('the popup shows name, Official, description and access, a single Close, an
   expect(within(dialog).queryByRole('button', { name: 'Check for updates' })).not.toBeInTheDocument()
   expect(within(dialog).queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
   expect(within(dialog).queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument()
+  expect(within(dialog).queryByText('App address')).not.toBeInTheDocument()
+  expect(within(dialog).queryByText('https://app.test')).not.toBeInTheDocument()
   expect(document.querySelector('iframe')).toBeNull()
 })
 
@@ -114,6 +116,17 @@ test('Close in the footer of an app without notifications closes the popup', asy
   await screen.findByText('Read your data')
   await userEvent.click(footerClose())
   await waitFor(() => expect(router.state.location.pathname).toBe('/settings/apps'))
+})
+
+test('an app installed by address shows its address once, read-only, above Access', async () => {
+  vi.mocked(getAppList).mockResolvedValue([byAddress])
+  renderPage()
+  const access = await screen.findByRole('list', { name: 'Access' })
+  const address = screen.getByText('https://app.test')
+  expect(screen.getByText('App address')).toBeInTheDocument()
+  expect(screen.queryByText('From app.test')).not.toBeInTheDocument()
+  expect(address.closest('input, textarea, button, a')).toBeNull()
+  expect(address.compareDocumentPosition(access) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
 
 test.each([
@@ -218,6 +231,14 @@ describe('an app that is not allowed yet', () => {
     expect(screen.queryByRole('button', { name: 'Uninstall' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Not now' })).toBeInTheDocument()
     expect(allow).toBeInTheDocument()
+  })
+
+  test('an app installed by address shows its address once in the consent', async () => {
+    vi.mocked(getAppList).mockResolvedValue([{ ...asking, isGlobal: false }])
+    renderPage()
+    await screen.findByRole('button', { name: 'Allow' })
+    expect(screen.getAllByText('https://app.test')).toHaveLength(1)
+    expect(screen.queryByText('From app.test')).not.toBeInTheDocument()
   })
 
   test('Not now closes the popup', async () => {

@@ -5775,8 +5775,11 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       Connected apps; opening its `/apps/<id>` link afterwards shows "This app
       isn't installed."
 - [ ] 📱 The app's settings popup looks like Edit account: an "App settings" title (a
-      full-screen page on a phone), a card with the app's logo, name and "Official"
-      (or "From <host>") in small grey text, the description, an "Access" list of
+      full-screen page on a phone), a card with the app's logo, name and, for an
+      official app, "Official" in small grey text; for an app installed by address
+      a grey "App address" row under the card with its full address
+      (`https://...`, selectable, wrapping on a phone, not editable; official apps
+      have no such row), the description, an "Access" list of
       what was approved (read-only grey rows: "Read your data" or "Read and change
       your data" with its hint, and "Send you notifications" when notifications were
       approved), then the Notifications switches (one card per switch) only when
@@ -5792,7 +5795,9 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       changed") the popup shows the app's card, then the consent once: the
       description, the same "Access" list showing what Allow grants (the
       notifications row only when the app asks), and Not now and Allow at the bottom. There is no
-      Open, no Uninstall and no second logo, name or "Open an app in Econumo" heading. Allow
+      Open, no Uninstall and no second logo, name or "Open an app in Econumo" heading.
+      An app installed by address shows its "App address" row here too, once (no
+      "From <host>" line). Allow
       turns the popup into the settings above in place; Not now closes it.
       Until the app list has been checked with the server the popup shows a
       loader (never Open); when that check fails it shows "Your apps couldn't

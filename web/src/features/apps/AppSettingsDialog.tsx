@@ -12,7 +12,6 @@ import { METRICS, trackEvent } from '@/lib/metrics'
 import { AppAccessList } from './AppAccessList'
 import { AppLogo } from './AppLogo'
 import { AppViewBody } from './AppViewBody'
-import { originHost } from './protocol'
 import { showsApproval, useAppView } from './useAppView'
 import { appNotificationSettings, isUsableNow, useSetAppNotifications } from './queries'
 
@@ -105,6 +104,7 @@ export function AppSettingsDialog({ appId, onClose, inApp = false, onApproved }:
       <div className="flex flex-col gap-4">
         <OfflineNotice />
         {app && <AppIdentity app={app} />}
+        {app && !app.isGlobal && <AppAddress origin={app.origin} />}
         {app && showSettings && <AppSettingsBody app={app} />}
         {editsNotifications && switches !== null && (
           <AppNotificationSwitches
@@ -127,10 +127,20 @@ function AppIdentity({ app }: { app: AppDto }) {
       <AppLogo app={app} className="size-8 shrink-0 rounded-md" iconClassName="text-2xl text-muted-foreground" />
       <div className="flex min-w-0 flex-col gap-0.5">
         <span className="truncate text-sm">{app.name}</span>
-        <span className="truncate text-[11px] text-muted-foreground">
-          {app.isGlobal ? t('apps.settings.official') : t('apps.approval.from', { host: originHost(app.origin) })}
-        </span>
+        {app.isGlobal && <span className="truncate text-[11px] text-muted-foreground">{t('apps.settings.official')}</span>}
       </div>
+    </div>
+  )
+}
+
+// An app's origin is its identity and part of what was approved: another
+// address is another app, so it is shown, never edited.
+function AppAddress({ origin }: { origin: string }) {
+  const { t } = useTranslation()
+  return (
+    <div className="flex flex-col gap-0.5 rounded-lg bg-econumo-card px-4 py-2.5">
+      <span className="text-[11px] text-muted-foreground">{t('apps.settings.address.label')}</span>
+      <span className="select-text text-sm [overflow-wrap:anywhere]">{origin}</span>
     </div>
   )
 }

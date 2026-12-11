@@ -21,7 +21,9 @@ Status: design, awaiting approval. Econumo side only.
 > updates in any state. The popup's footer is Not now / Allow for the consent, Cancel / Save
 > for an allowed app with notifications (the two switches are a draft; Save posts one
 > `set-app-notifications` only when something changed, then closes; Cancel, X, Escape and
-> Back discard it), and a single Close otherwise. The Activity page is reached only from Profile >
+> Back discard it), and a single Close otherwise. An app installed by address shows its
+> address (origin, read-only, labelled "App address") above Access in every state, the
+> consent included; official apps do not. The Activity page is reached only from Profile >
 > Security: no Apps toolbar button, no Connected apps links; its crumbs are always Settings
 > > Profile. This supersedes the Activity entry points described below.
 
