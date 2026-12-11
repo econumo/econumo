@@ -1899,7 +1899,7 @@
     "notifications_step": {
       "handoff_failed": "Deze stap kon niet worden voorbereid. Controleer uw verbinding en probeer het opnieuw.",
       "install_heading": "Econumo installeren",
-      "install_text": "Voeg de app toe en kies daarna of u een dagelijkse herinnering wilt.",
+      "install_text": "Installeer de app, zodat Econumo u 's avonds kan herinneren om de uitgaven van de dag te noteren. Daarna kiest u of u de herinnering aanzet.",
       "ios_then_open": "Open Econumo na de installatie vanaf uw beginscherm om verder te gaan. Log zo nodig in met hetzelfde account.",
       "installed": "Geïnstalleerd. Open Econumo vanaf uw startscherm.",
       "already_installed": "Al geïnstalleerd? Open Econumo vanaf uw startscherm om verder te gaan.",

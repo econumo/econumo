@@ -216,8 +216,10 @@ Inbox component, push payload fields, the exact METRICS names, and test layout.
 ## UX review (Codex, 2026-12-09) — folded in, these override anything above
 
 **Install hand-off (screen 1).**
-- One stepper segment for both screens. Heading "Install Econumo", one line: "Add the app, then
-  choose whether to get a daily reminder."
+- One stepper segment for both screens. Heading "Install Econumo", one line giving the reason:
+  "Install the app so Econumo can remind you in the evening to record the day's spending. You'll
+  choose whether to turn the reminder on next." (changed 2026-12-10 at the owner's request: the
+  screen says why the app is worth installing)
 - iPhone: the Share → Add to Home Screen steps inline (including "Open as Web App" where iOS
   shows it), then "Open the Econumo icon on your Home Screen to continue. If asked, sign in with
   the same account." (The installed app does not share Safari's localStorage token, so a sign-in

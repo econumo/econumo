@@ -1899,7 +1899,7 @@
     "notifications_step": {
       "handoff_failed": "Não foi possível preparar este passo. Verifique a sua ligação e tente novamente.",
       "install_heading": "Instalar o Econumo",
-      "install_text": "Adicione a aplicação e depois escolha se quer receber um lembrete diário.",
+      "install_text": "Instale a aplicação para que o Econumo possa lembrá-lo à noite de registar as despesas do dia. A seguir, escolhe se quer ativar o lembrete.",
       "ios_then_open": "Depois de instalada, abra o Econumo a partir do ecrã principal para continuar. Se lhe for pedido, inicie sessão com a mesma conta.",
       "installed": "Instalada. Abra o Econumo a partir do ecrã principal.",
       "already_installed": "Já está instalada? Abra o Econumo a partir do ecrã principal para continuar.",

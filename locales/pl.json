@@ -1899,7 +1899,7 @@
     "notifications_step": {
       "handoff_failed": "Nie udało się przygotować tego kroku. Sprawdź połączenie i spróbuj ponownie.",
       "install_heading": "Zainstaluj Econumo",
-      "install_text": "Dodaj aplikację, a potem zdecyduj, czy chcesz codzienne przypomnienie.",
+      "install_text": "Zainstaluj aplikację, aby Econumo mogło wieczorem przypomnieć Ci o zapisaniu wydatków z całego dnia. Potem zdecydujesz, czy włączyć przypomnienie.",
       "ios_then_open": "Po instalacji otwórz Econumo z ekranu początkowego, aby kontynuować. Jeśli pojawi się prośba, zaloguj się na to samo konto.",
       "installed": "Zainstalowano. Otwórz Econumo z ekranu głównego.",
       "already_installed": "Masz już aplikację? Otwórz Econumo z ekranu głównego, aby kontynuować.",

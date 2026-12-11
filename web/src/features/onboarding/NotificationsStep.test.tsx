@@ -176,7 +176,7 @@ describe('NotificationsStep, install screen', () => {
     expect(trackEvent).not.toHaveBeenCalledWith(METRICS.ONBOARDING_INSTALL_SHOWN, expect.anything())
     gate.resolve()
     expect(await screen.findByRole('heading', { name: 'Install Econumo' })).toBeInTheDocument()
-    expect(screen.getByText('Add the app, then choose whether to get a daily reminder.')).toBeInTheDocument()
+    expect(screen.getByText("Install the app so Econumo can remind you in the evening to record the day's spending. You'll choose whether to turn the reminder on next.")).toBeInTheDocument()
     expect(screen.getByText(/Add to Home Screen/)).toBeInTheDocument()
     expect(screen.getByText(/Open as Web App/)).toBeInTheDocument()
     // one closing line on an iPhone, for the just-installed and the already-installed case alike

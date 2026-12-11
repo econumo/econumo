@@ -1899,7 +1899,7 @@
     "notifications_step": {
       "handoff_failed": "Dieser Schritt konnte nicht vorbereitet werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
       "install_heading": "Econumo installieren",
-      "install_text": "Fügen Sie die App hinzu und entscheiden Sie dann, ob Sie eine tägliche Erinnerung erhalten möchten.",
+      "install_text": "Installieren Sie die App, damit Econumo Sie abends daran erinnern kann, die Ausgaben des Tages zu erfassen. Ob Sie die Erinnerung einschalten, entscheiden Sie im nächsten Schritt.",
       "ios_then_open": "Öffnen Sie Econumo nach der Installation über Ihren Home-Bildschirm, um fortzufahren. Melden Sie sich bei Bedarf mit demselben Konto an.",
       "installed": "Installiert. Öffnen Sie Econumo über Ihren Startbildschirm.",
       "already_installed": "Bereits installiert? Öffnen Sie Econumo über Ihren Startbildschirm, um fortzufahren.",

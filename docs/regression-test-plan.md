@@ -643,8 +643,8 @@ navigation (single-pane vs sidebar).
       opens that settings page. Offline, both "Set up …" links (and the step's "Complete setup") are
       disabled; the "SimpleFIN Bridge website" link stays usable.
 - [ ] 📱 Notifications step, iPhone Safari (a normal tab, not yet installed): one stepper segment for
-      both screens. Screen 1: heading "Install Econumo", "Add the app, then choose whether to get a daily
-      reminder.", the Share → Add to Home Screen steps inline (with "If you see “Open as Web App”, keep it
+      both screens. Screen 1: heading "Install Econumo", "Install the app so Econumo can remind you in the
+      evening to record the day's spending. You'll choose whether to turn the reminder on next.", the Share → Add to Home Screen steps inline (with "If you see “Open as Web App”, keep it
       on."), then one closing line "Once installed, open Econumo from your Home Screen to continue. If
       asked, sign in with the same account." (no separate "Already installed?" line). Install instructions
       appear only after the hand-off is recorded (`set-notifications-step` `handoff`); if that write fails,

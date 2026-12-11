@@ -1899,7 +1899,7 @@
     "notifications_step": {
       "handoff_failed": "Impossible de préparer cette étape. Vérifiez votre connexion et réessayez.",
       "install_heading": "Installer Econumo",
-      "install_text": "Ajoutez l’application, puis choisissez si vous voulez un rappel quotidien.",
+      "install_text": "Installez l’application pour qu’Econumo puisse vous rappeler le soir de noter les dépenses du jour. Vous choisirez ensuite d’activer ou non le rappel.",
       "ios_then_open": "Une fois l’app installée, ouvrez Econumo depuis votre écran d’accueil pour continuer. Si on vous le demande, connectez-vous avec le même compte.",
       "installed": "Installée. Ouvrez Econumo depuis votre écran d’accueil.",
       "already_installed": "Déjà installée ? Ouvrez Econumo depuis votre écran d’accueil pour continuer.",
