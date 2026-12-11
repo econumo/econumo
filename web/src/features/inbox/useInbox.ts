@@ -1,9 +1,10 @@
+import { useEffect, useReducer } from 'react'
 import { isAxiosError } from 'axios'
 import type { AccountDto } from '@/api/dto/account'
 import type { ConnectionDto } from '@/api/dto/connection'
 import { useUnavailableOffline } from '@/lib/offlineQuery'
 import type { ImportFailedEventDto, ImportQueuedEventDto, ImportSourceDto, ImportSuggestionDto } from '@/api/dto/imports'
-import type { NotificationListDto } from '@/api/dto/notification'
+import type { NotificationListDto, NotificationReminderCardDto } from '@/api/dto/notification'
 import type { RecurringDto } from '@/api/dto/recurring'
 import type { Id } from '@/api/types'
 import { useAccounts, useFolders } from '@/features/accounts/queries'
@@ -14,17 +15,19 @@ import { isPullProvider } from '@/features/imports/providers'
 import { useImportQueue, useImportSources, useImportSuggestions } from '@/features/imports/queries'
 import { useNotificationList } from '@/features/notifications/queries'
 import { useActiveRecurring } from '@/features/recurring/queries'
-import { useFailedWrites, useStoredQueueSettled } from '@/features/pendingWrites/hooks'
+import { useFailedWrites, usePendingOps, useStoredQueueSettled } from '@/features/pendingWrites/hooks'
 import type { PendingOp } from '@/features/pendingWrites/types'
 import { hiddenFolderAccountIds } from '@/features/transactions/useTransactionForm'
 import { userAiActive, userAiSuggestRules, useUserData } from '@/features/user/queries'
-import { isFuture } from '@/lib/datetime'
+import { isFuture, parseUtcDateTime } from '@/lib/datetime'
 
 export interface Inbox {
   /** changes made on this device that the server refused */
   failedWrites: PendingOp[]
   /** upcoming payments an account won't cover, as the server lists them, with the format its push text uses */
   lowBalance: NotificationListDto
+  /** today's "anything to log?" card: until its expiry, and not while an add waits to be sent */
+  reminder: NotificationReminderCardDto | null
   /** templates due today or earlier on an account I can post to, oldest first */
   dueRecurring: RecurringDto[]
   invites: PendingInvite[]
@@ -36,7 +39,7 @@ export interface Inbox {
   skipped: ImportQueuedEventDto[]
   /** rules the server proposes for imported transactions; none for a readonly user (who can neither accept nor dismiss them), one who opted out of AI or turned rule suggestions off */
   suggestions: ImportSuggestionDto[]
-  /** failedWrites + lowBalance + dueRecurring + invites + syncProblems + failed + queued + suggestions; skipped is never counted */
+  /** failedWrites + lowBalance + reminder + dueRecurring + invites + syncProblems + failed + queued + suggestions; skipped is never counted */
   count: number
   /** the changes stored on this device, the import queue, sources, low balance warnings, recurring AND connections have each resolved (success or error) at least once (no "All caught up" flash) */
   isLoaded: boolean
@@ -79,7 +82,25 @@ export function formatInboxCount(count: number): string {
   return count > 99 ? '99+' : String(count)
 }
 
-const NO_WARNINGS: NotificationListDto = { items: [], numberFormat: null }
+const NO_WARNINGS: NotificationListDto = { items: [], reminder: null, numberFormat: null }
+
+// The server hides an expired card only on a read, and offline (or in a background tab) none comes.
+function useVisibleReminder(card: NotificationReminderCardDto | null | undefined): NotificationReminderCardDto | null {
+  const [, recheck] = useReducer((n: number) => n + 1, 0)
+  const expiresAt = card ? parseUtcDateTime(card.expiresAt).getTime() : null
+  useEffect(() => {
+    if (expiresAt === null) return
+    const timer = setTimeout(recheck, Math.max(0, expiresAt - Date.now()))
+    const onVisible = () => { if (document.visibilityState === 'visible') recheck() }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [expiresAt])
+  const addWaits = usePendingOps().some((op) => op.kind === 'tx-create' && op.status === 'waiting')
+  return card && expiresAt !== null && Date.now() < expiresAt && !addWaits ? card : null
+}
 
 export function useInbox(): Inbox {
   const failedWrites = useFailedWrites()
@@ -119,9 +140,11 @@ export function useInbox(): Inbox {
   const suggestionsError = !noRuleSuggestions && suggestionList.isError && !suggestionsGone
   const lowBalance: NotificationListDto = notificationsGone || !notificationList.data ? NO_WARNINGS : notificationList.data
   const notificationsError = notificationList.isError && !notificationsGone
+  const reminder = useVisibleReminder(lowBalance.reminder)
   return {
     failedWrites,
     lowBalance,
+    reminder,
     dueRecurring,
     invites,
     markedConnections,
@@ -130,7 +153,7 @@ export function useInbox(): Inbox {
     queued,
     skipped,
     suggestions,
-    count: failedWrites.length + lowBalance.items.length + dueRecurring.length + invites.length + syncProblems.length + failed.length + queued.length + suggestions.length,
+    count: failedWrites.length + lowBalance.items.length + (reminder ? 1 : 0) + dueRecurring.length + invites.length + syncProblems.length + failed.length + queued.length + suggestions.length,
     isLoaded:
       storedQueueSettled &&
       (queue.data !== undefined || queue.isError) &&

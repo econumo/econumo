@@ -55,3 +55,54 @@ func TestNotificationQueriesRunOnEngine(t *testing.T) {
 		t.Fatalf("states filter returned %d rows, want 2", got)
 	}
 }
+
+// The reminder queries carry a partial-index conflict target and a kind
+// filter that only the engine itself validates.
+func TestDailyReminderQueriesRunOnEngine(t *testing.T) {
+	db := dbtest.New(t)
+	b := fixture.New(t, db)
+	userID := b.User(fixture.User{})
+	now := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
+	expires := now.Add(12 * time.Hour)
+	ctx := context.Background()
+
+	var inserted, again int64
+	var count int64
+	var open, openIDs int
+	if db.Engine == "postgresql" {
+		q := pgsqlgen.New(db.Raw)
+		p := pgsqlgen.InsertDailyReminderParams{ID: fixture.NewID(), UserID: userID, DueAtKey: "2026-12-15", FirstSeenAt: now, ActivatedAt: &now, UpdatedAt: now, ExpiresAt: &expires}
+		inserted, _ = q.InsertDailyReminder(ctx, p)
+		p.ID = fixture.NewID()
+		again, _ = q.InsertDailyReminder(ctx, p)
+		count, _ = q.CountDailyRemindersForDate(ctx, pgsqlgen.CountDailyRemindersForDateParams{UserID: userID, DueAtKey: "2026-12-15"})
+		rows, err := q.ListOpenDailyReminders(ctx, userID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids, err := q.ListUserIDsWithOpenDailyReminders(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		open, openIDs = len(rows), len(ids)
+	} else {
+		q := sqlitegen.New(db.Raw)
+		p := sqlitegen.InsertDailyReminderParams{ID: fixture.NewID(), UserID: userID, DueAtKey: "2026-12-15", FirstSeenAt: now, ActivatedAt: &now, UpdatedAt: now, ExpiresAt: &expires}
+		inserted, _ = q.InsertDailyReminder(ctx, p)
+		p.ID = fixture.NewID()
+		again, _ = q.InsertDailyReminder(ctx, p)
+		count, _ = q.CountDailyRemindersForDate(ctx, sqlitegen.CountDailyRemindersForDateParams{UserID: userID, DueAtKey: "2026-12-15"})
+		rows, err := q.ListOpenDailyReminders(ctx, userID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids, err := q.ListUserIDsWithOpenDailyReminders(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		open, openIDs = len(rows), len(ids)
+	}
+	if inserted != 1 || again != 0 || count != 1 || open != 1 || openIDs != 1 {
+		t.Fatalf("inserted=%d again=%d count=%d open=%d users=%d", inserted, again, count, open, openIDs)
+	}
+}

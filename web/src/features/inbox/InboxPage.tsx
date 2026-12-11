@@ -13,6 +13,7 @@ import { DueRecurringSection } from './DueRecurringSection'
 import { FailedWritesSection } from './FailedWritesSection'
 import { InboxSection } from './InboxSection'
 import { LowBalanceSection } from './LowBalanceSection'
+import { ReminderSection } from './ReminderSection'
 import { SharingSection } from './SharingSection'
 import { SyncProblemsSection } from './SyncProblemsSection'
 import { useInbox } from './useInbox'
@@ -43,6 +44,9 @@ export function InboxPage() {
     <SettingsShell title={t('inbox.title')} backTo={RouterPage.HOME} crumbs={[]} editableOffline>
       <div className="mx-auto flex w-full max-w-xl flex-col gap-6">
         {empty ? <p className="px-1 text-sm text-muted-foreground">{t('inbox.empty')}</p> : null}
+        {inbox.reminder ? (
+          <InboxSection title={t('inbox.sections.today')}><ReminderSection reminder={inbox.reminder} /></InboxSection>
+        ) : null}
         {inbox.failedWrites.length > 0 ? (
           <InboxSection title={t('inbox.sections.failed_writes')}><FailedWritesSection items={inbox.failedWrites} /></InboxSection>
         ) : null}

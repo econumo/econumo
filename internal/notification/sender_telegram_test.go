@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -62,5 +64,31 @@ func TestTelegramSender_MapsErrors(t *testing.T) {
 	snd := notification.NewTelegramSenderForTest(telegram.NewFake(bot), func() (telegram.Bot, bool) { return bot, true })
 	if err := snd.Send(context.Background(), recipient, notification.Message{Text: "hi"}); err != nil {
 		t.Fatalf("success: %v", err)
+	}
+}
+
+// The adapter gives up at the send context's deadline, which dispatch sets to
+// a reminder's expiry: a Telegram that hangs never delivers after it.
+func TestTelegramSender_HonoursContextDeadline(t *testing.T) {
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+		case <-release:
+		}
+	}))
+	defer srv.Close()
+	defer close(release)
+	bot := telegram.Bot{ID: testBotID, Username: "econumo_test_bot"}
+	snd := notification.NewTelegramSenderForTest(telegram.New("token", nil, srv.URL), func() (telegram.Bot, bool) { return bot, true })
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	err := snd.Send(ctx, notification.Recipient{Provider: model.ProviderTelegram, Address: "1001"}, notification.Message{Text: "hi"})
+	if err == nil {
+		t.Fatal("send succeeded past its deadline")
+	}
+	if elapsed := time.Since(start); elapsed > 5*time.Second {
+		t.Fatalf("send took %s, past its 50ms deadline", elapsed)
 	}
 }

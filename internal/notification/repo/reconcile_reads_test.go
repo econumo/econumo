@@ -33,7 +33,7 @@ func TestRepo_DeleteCandidateOnlyWhileCandidate(t *testing.T) {
 	}
 }
 
-func TestRepo_UsersWithOpenRows(t *testing.T) {
+func TestRepo_UsersWithOpenLowBalance(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
 	other := vo.MustParseId(e.f.User(fixture.User{ID: "66666666-6666-6666-6666-666666666666"}))
@@ -49,7 +49,7 @@ func TestRepo_UsersWithOpenRows(t *testing.T) {
 		mustNoErr(t, e.repo.Insert(ctx, q))
 	}
 
-	got, err := e.repo.UsersWithOpenRows(ctx)
+	got, err := e.repo.UsersWithOpenLowBalance(ctx)
 	mustNoErr(t, err)
 	want := []vo.Id{e.userID, other}
 	slices.SortFunc(want, func(a, b vo.Id) int { return strings.Compare(a.String(), b.String()) })

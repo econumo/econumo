@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/datetime"
 	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
@@ -31,6 +32,10 @@ func (s *Service) List(ctx context.Context, userID vo.Id) (*model.GetNotificatio
 			res.NumberFormat = &raw
 		}
 		res.Items, err = s.listItems(ctx, userID)
+		if err != nil {
+			return err
+		}
+		res.Reminder, err = s.listReminder(ctx, userID)
 		return err
 	})
 	if err != nil {
@@ -41,7 +46,7 @@ func (s *Service) List(ctx context.Context, userID vo.Id) (*model.GetNotificatio
 
 func (s *Service) listItems(ctx context.Context, userID vo.Id) ([]model.NotificationListItem, error) {
 	items := []model.NotificationListItem{}
-	rows, err := s.repo.ListForUser(ctx, userID, model.NotificationActive)
+	rows, err := s.repo.ListLowBalance(ctx, userID, model.NotificationActive)
 	if err != nil || len(rows) == 0 {
 		return items, err
 	}
@@ -106,6 +111,32 @@ func (s *Service) listItems(ctx context.Context, userID vo.Id) ([]model.Notifica
 		items = append(items, l.item)
 	}
 	return items, nil
+}
+
+// listReminder is today's reminder while it is still due, with the expiry
+// as the current settings make it. It only judges: a row no longer due stays
+// for the pass to resolve.
+func (s *Service) listReminder(ctx context.Context, userID vo.Id) (*model.NotificationReminderItem, error) {
+	rows, err := s.repo.OpenReminders(ctx, userID)
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	now := s.clock.Now()
+	day, ns, due, err := s.judgeReminder(ctx, userID, now)
+	if err != nil || !due || !ns.Inbox {
+		return nil, err
+	}
+	for _, n := range rows {
+		if n.State != model.NotificationActive || reminderStale(n, day, due, now) {
+			continue
+		}
+		return &model.NotificationReminderItem{
+			Id:        n.ID.String(),
+			Date:      n.DueAtKey,
+			ExpiresAt: effectiveExpiry(n, day).UTC().Format(datetime.Layout),
+		}, nil
+	}
+	return nil, nil
 }
 
 func (s *Service) listItem(ctx context.Context, n *model.Notification, account WatchedAccount, u Uncovered) (model.NotificationListItem, error) {

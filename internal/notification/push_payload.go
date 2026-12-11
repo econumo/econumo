@@ -26,6 +26,18 @@ func RenderPush(lang string, f MessageFacts, notificationID, accountID vo.Id, ex
 	}
 }
 
+// RenderReminderPush opens the add-transaction form of the app the push
+// belongs to, so it carries a path rather than ECONUMO_URL.
+func RenderReminderPush(lang string, notificationID vo.Id, expires time.Time) PushContent {
+	return PushContent{
+		Tag:     notificationID.String(),
+		Title:   i18n.T(lang, "notifications.reminder.title", nil),
+		Body:    i18n.T(lang, "notifications.reminder.body", nil),
+		URL:     "/?" + addTransactionQuery("push"),
+		Expires: expires.Unix(),
+	}
+}
+
 type pushPayload struct {
 	V       int    `json:"v"`
 	Tag     string `json:"tag"`

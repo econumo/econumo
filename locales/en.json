@@ -987,6 +987,7 @@
       "reason_unknown": "The server did not accept this change."
     },
     "sections": {
+      "today": "Today",
       "low_balance": "Low balance",
       "due": "Scheduled transactions",
       "sharing": "Sharing",
@@ -996,6 +997,12 @@
       "failed_writes": "Not saved",
       "skipped": "Skipped ({count})",
       "suggested_rules": "Suggested rules"
+    },
+    "reminder": {
+      "title": "Anything to log today?",
+      "text": "You haven't added any spending today. It takes a minute.",
+      "add": "Add transaction",
+      "dismiss": "Dismiss for today"
     },
     "low_balance": {
       "tomorrow": "Tomorrow",
@@ -3391,6 +3398,11 @@
     "push": {
       "title": "Low balance"
     },
+    "reminder": {
+      "title": "Anything to log today?",
+      "body": "You haven't added any spending today. It takes a minute.",
+      "open": "Add transaction: {url}"
+    },
     "test": {
       "title": "Test notification",
       "message": "This is a test notification from Econumo."
@@ -3419,6 +3431,12 @@
       "telegram_disconnect_question": "Disconnect Telegram? Econumo will stop sending notifications to this chat.",
       "low_balance": "Low balance",
       "low_balance_hint": "An account can't cover an upcoming payment",
+      "reminder": "Daily reminder",
+      "reminder_hint": "Only on days with no new transactions",
+      "reminder_hour": "Remind me after",
+      "reminder_paused_readonly": "The reminder is paused while your account is read-only.",
+      "reminder_paused_no_account": "The reminder is paused until you have an account you can add transactions to.",
+      "reminder_no_channel": "No channel is on yet. Turn one on below to get this reminder.",
       "push": "Push notifications",
       "push_this_device": "This device",
       "push_turn_on": "Turn on",

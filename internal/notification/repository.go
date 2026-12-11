@@ -12,15 +12,29 @@ import (
 const LeaseDuration = 2 * time.Minute
 
 type Repository interface {
-	ListForUser(ctx context.Context, userID vo.Id, states ...model.NotificationState) ([]*model.Notification, error)
+	// ListLowBalance lists the user's low-balance rows only, never a reminder.
+	ListLowBalance(ctx context.Context, userID vo.Id, states ...model.NotificationState) ([]*model.Notification, error)
 	Get(ctx context.Context, id vo.Id) (*model.Notification, error)
 	Insert(ctx context.Context, n *model.Notification) error
 	Save(ctx context.Context, n *model.Notification) error
 	// DeleteCandidate removes the row only while it is still a candidate.
 	DeleteCandidate(ctx context.Context, id vo.Id) error
-	// UsersWithOpenRows lists the users holding candidate or active rows.
-	UsersWithOpenRows(ctx context.Context) ([]vo.Id, error)
+	// UsersWithOpenLowBalance lists the users holding candidate or active low-balance rows.
+	UsersWithOpenLowBalance(ctx context.Context) ([]vo.Id, error)
 	LockRow(ctx context.Context, id vo.Id) error
+	// Dismiss changes the state only, whatever the kind.
+	Dismiss(ctx context.Context, id vo.Id, now time.Time) error
+	// InsertReminder inserts a daily reminder unless the user already has one
+	// for its DueAtKey day, whatever its state.
+	InsertReminder(ctx context.Context, n *model.Notification) (inserted bool, err error)
+	// HasReminder reports a reminder of any state for the local day (Y-m-d).
+	HasReminder(ctx context.Context, userID vo.Id, date string) (bool, error)
+	OpenReminders(ctx context.Context, userID vo.Id) ([]*model.Notification, error)
+	UsersWithOpenReminders(ctx context.Context) ([]vo.Id, error)
+	// ResolveReminderTx skips the row's pending deliveries, then resolves it
+	// while it is active. It runs inside the caller's transaction, after the
+	// caller took the user row lock; false means it was no longer active.
+	ResolveReminderTx(ctx context.Context, id vo.Id, now time.Time) (bool, error)
 	// ShareLockRecipient and ShareLockAccounts come first in a reconcile write,
 	// before any notification row (FOR KEY SHARE on PostgreSQL, a plain read on
 	// SQLite): a wipe holds those rows FOR UPDATE before it deletes warnings, so

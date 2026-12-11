@@ -406,3 +406,69 @@ func TestDismiss_LeavesDeliveriesToTheDispatcher(t *testing.T) {
 		t.Fatalf("deliveries = %+v, want the pending one untouched", ds)
 	}
 }
+
+func (e *dispatchEnv) listReminder(now time.Time) *model.NotificationReminderItem {
+	e.t.Helper()
+	e.clock.t = now
+	res, err := e.svc.List(e.ctx, e.user)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	if len(res.Items) != 0 {
+		e.t.Fatalf("items = %+v, want no low balance warnings", res.Items)
+	}
+	return res.Reminder
+}
+
+// utc is an instant as the API writes datetimes.
+func (e *dispatchEnv) utc(t time.Time) string { return t.UTC().Format("2006-01-02 15:04:05") }
+
+func TestList_ReminderFields(t *testing.T) {
+	e, n := reminderEnv(t, noDestinations)
+	r := e.listReminder(e.at(2026, 12, 10, 20, 20))
+	want := model.NotificationReminderItem{Id: n.ID.String(), Date: "2026-12-10", ExpiresAt: e.utc(e.at(2026, 12, 10, 22, 0))}
+	if r == nil || *r != want {
+		t.Fatalf("reminder = %+v, want %+v", r, want)
+	}
+}
+
+func TestList_ExpiresAtIsEffective(t *testing.T) {
+	e, n := reminderEnv(t, noDestinations)
+	now := e.at(2026, 12, 10, 20, 20)
+	e.setReminderSettings(func(s *model.NotifySettings) { s.To = 21 })
+	if r := e.listReminder(now); r == nil || r.ExpiresAt != e.utc(e.at(2026, 12, 10, 21, 0)) {
+		t.Fatalf("shortened: reminder = %+v, want expiry at 21:00 local", r)
+	}
+	e.setReminderSettings(func(s *model.NotifySettings) { s.To = 23 })
+	if r := e.listReminder(now); r == nil || r.ExpiresAt != e.utc(e.at(2026, 12, 10, 22, 0)) {
+		t.Fatalf("extended: reminder = %+v, want the stored 22:00 local", r)
+	}
+	if r := e.listReminder(e.at(2026, 12, 10, 22, 0)); r != nil {
+		t.Fatalf("at the stored expiry: reminder = %+v, want none", r)
+	}
+	if s := e.get(n.ID).State; s != model.NotificationActive {
+		t.Fatalf("the list wrote the row: state = %s", s)
+	}
+}
+
+func TestList_NotDueHidesWithoutWriting(t *testing.T) {
+	e, n := reminderEnv(t, withTelegram)
+	e.logged(e.at(2026, 12, 10, 20, 15))
+	if r := e.listReminder(e.at(2026, 12, 10, 20, 20)); r != nil {
+		t.Fatalf("reminder = %+v, want none after a logged transaction", r)
+	}
+	if s := e.get(n.ID).State; s != model.NotificationActive {
+		t.Fatalf("state = %s, want active (only the pass resolves)", s)
+	}
+	if d := e.deliveryVia(n.ID, model.ProviderTelegram); d.Status != model.DeliveryPending {
+		t.Fatalf("delivery = %+v, want pending", d)
+	}
+}
+
+func TestList_ReminderHiddenWhenInboxOff(t *testing.T) {
+	e, _ := reminderEnv(t, noDestinations)
+	e.setReminderSettings(func(s *model.NotifySettings) { s.Inbox = false })
+	if r := e.listReminder(e.at(2026, 12, 10, 20, 20)); r != nil {
+		t.Fatalf("reminder = %+v, want none with the Inbox off", r)
+	}
+}

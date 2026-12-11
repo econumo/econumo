@@ -6,6 +6,7 @@ import { setLimit } from '@/api/budget'
 import { createTransaction, deleteTransaction, updateTransaction } from '@/api/transaction'
 import type { WriteOptions } from '@/api/client'
 import type { BudgetDto, BudgetPlanDto } from '@/api/dto/budget'
+import type { NotificationDto, NotificationListDto } from '@/api/dto/notification'
 import type { TransactionItemDto } from '@/api/dto/transaction'
 import type { Id } from '@/api/types'
 import { isDebtForecastKey, queryKeys } from '@/app/queryKeys'
@@ -104,8 +105,17 @@ function applyAcceptedLimit(queryClient: QueryClient, change: LimitChange): void
   )
 }
 
+// A day's spending logged anywhere settles that day's reminder; the server's answer replaces this guess.
+function clearReminder(queryClient: QueryClient): void {
+  queryClient.setQueryData<NotificationListDto | NotificationDto[]>(queryKeys.notifications, (prev) => (
+    prev === undefined || Array.isArray(prev) || !prev.reminder ? prev : { ...prev, reminder: null }
+  ))
+  void queryClient.invalidateQueries({ queryKey: queryKeys.notifications })
+}
+
 // The queue is not a mutation, so the MutationCache's invalidation does not see it.
 function acknowledge(queryClient: QueryClient, change: OpChange): void {
+  if (change.kind === 'tx-create') clearReminder(queryClient)
   invalidateAfterWrite(queryClient)
   noteWrite()
   trackEvent(CONFIRM_METRIC[change.kind])

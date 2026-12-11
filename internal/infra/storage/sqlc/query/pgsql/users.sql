@@ -121,6 +121,44 @@ AND (
     WHERE aa.user_id = u.id AND aa.is_accepted = true AND aa.role IN (0, 1) AND a.is_deleted = false))
 ORDER BY u.id;
 
+-- name: ListReminderCandidates :many
+-- Active users who opted in to the daily reminder, with the raw option values
+-- (the model applies the defaults and the clamp) and the newest reminder day.
+-- The reminder row is joined by its id from one ordered LIMIT 1 lookup: a
+-- MAX would be typed as an untyped value.
+SELECT u.id, u.timezone,
+  lb.value AS notify_low_balance, ib.value AS notify_inbox,
+  nf.value AS notify_from, nt.value AS notify_to,
+  rh.value AS notify_reminder_hour, n.due_at_key AS latest_reminder_date
+FROM users u
+JOIN users_options r ON r.user_id = u.id AND r.name = 'notify_reminder' AND r.value = '1'
+LEFT JOIN users_options lb ON lb.user_id = u.id AND lb.name = 'notify_low_balance'
+LEFT JOIN users_options ib ON ib.user_id = u.id AND ib.name = 'notify_inbox'
+LEFT JOIN users_options nf ON nf.user_id = u.id AND nf.name = 'notify_from'
+LEFT JOIN users_options nt ON nt.user_id = u.id AND nt.name = 'notify_to'
+LEFT JOIN users_options rh ON rh.user_id = u.id AND rh.name = 'notify_reminder_hour'
+LEFT JOIN notifications n ON n.id = (
+  SELECT x.id FROM notifications x
+  WHERE x.user_id = u.id AND x.kind = 'daily_reminder'
+  ORDER BY x.due_at_key DESC LIMIT 1)
+WHERE u.is_active = true AND u.deletion_marked_at IS NULL
+ORDER BY u.id;
+
+-- name: IsUserMarkedForDeletion :one
+SELECT EXISTS (SELECT 1 FROM users WHERE id = sqlc.arg(id) AND deletion_marked_at IS NOT NULL);
+
+-- name: HasWritableAccount :one
+-- The transaction feature's write rule: an owned live account, or an accepted
+-- admin or user grant on one.
+SELECT EXISTS (
+  SELECT 1 FROM accounts a
+  WHERE a.is_deleted = false
+    AND (
+      a.user_id = sqlc.arg(user_id)
+      OR EXISTS (
+        SELECT 1 FROM accounts_access aa
+        WHERE aa.account_id = a.id AND aa.user_id = sqlc.arg(user_id) AND aa.is_accepted = true AND aa.role IN (0, 1))));
+
 -- name: ListMarketingUsers :many
 -- The newest session is joined by its id from one ordered LIMIT 1 lookup per
 -- user (not MAX, which types as an untyped value, and not a NOT EXISTS self

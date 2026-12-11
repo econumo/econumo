@@ -174,6 +174,26 @@ func (q *Queries) GetUserTimezone(ctx context.Context, id string) (string, error
 	return timezone, err
 }
 
+const hasWritableAccount = `-- name: HasWritableAccount :one
+SELECT EXISTS (
+  SELECT 1 FROM accounts a
+  WHERE a.is_deleted = 0
+    AND (
+      a.user_id = ?1
+      OR EXISTS (
+        SELECT 1 FROM accounts_access aa
+        WHERE aa.account_id = a.id AND aa.user_id = ?1 AND aa.is_accepted = 1 AND aa.role IN (0, 1))))
+`
+
+// The transaction feature's write rule: an owned live account, or an accepted
+// admin or user grant on one.
+func (q *Queries) HasWritableAccount(ctx context.Context, userID string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, hasWritableAccount, userID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const insertUser = `-- name: InsertUser :exec
 INSERT INTO users (id, identifier, email, name, avatar, password, salt, algorithm, created_at, updated_at, is_active)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -208,6 +228,17 @@ func (q *Queries) InsertUser(ctx context.Context, arg InsertUserParams) error {
 		arg.IsActive,
 	)
 	return err
+}
+
+const isUserMarkedForDeletion = `-- name: IsUserMarkedForDeletion :one
+SELECT EXISTS (SELECT 1 FROM users WHERE id = ?1 AND deletion_marked_at IS NOT NULL)
+`
+
+func (q *Queries) IsUserMarkedForDeletion(ctx context.Context, id string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, isUserMarkedForDeletion, id)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const listActiveUserIDs = `-- name: ListActiveUserIDs :many
@@ -370,6 +401,73 @@ func (q *Queries) ListMarketingUsers(ctx context.Context, arg ListMarketingUsers
 			&i.LastUsedAt,
 			&i.LastActiveAt,
 			&i.Onboarding,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listReminderCandidates = `-- name: ListReminderCandidates :many
+SELECT u.id, u.timezone,
+  lb.value AS notify_low_balance, ib.value AS notify_inbox,
+  nf.value AS notify_from, nt.value AS notify_to,
+  rh.value AS notify_reminder_hour, n.due_at_key AS latest_reminder_date
+FROM users u
+JOIN users_options r ON r.user_id = u.id AND r.name = 'notify_reminder' AND r.value = '1'
+LEFT JOIN users_options lb ON lb.user_id = u.id AND lb.name = 'notify_low_balance'
+LEFT JOIN users_options ib ON ib.user_id = u.id AND ib.name = 'notify_inbox'
+LEFT JOIN users_options nf ON nf.user_id = u.id AND nf.name = 'notify_from'
+LEFT JOIN users_options nt ON nt.user_id = u.id AND nt.name = 'notify_to'
+LEFT JOIN users_options rh ON rh.user_id = u.id AND rh.name = 'notify_reminder_hour'
+LEFT JOIN notifications n ON n.id = (
+  SELECT x.id FROM notifications x
+  WHERE x.user_id = u.id AND x.kind = 'daily_reminder'
+  ORDER BY x.due_at_key DESC LIMIT 1)
+WHERE u.is_active = 1 AND u.deletion_marked_at IS NULL
+ORDER BY u.id
+`
+
+type ListReminderCandidatesRow struct {
+	ID                 string
+	Timezone           string
+	NotifyLowBalance   *string
+	NotifyInbox        *string
+	NotifyFrom         *string
+	NotifyTo           *string
+	NotifyReminderHour *string
+	LatestReminderDate *string
+}
+
+// Active users who opted in to the daily reminder, with the raw option values
+// (the model applies the defaults and the clamp) and the newest reminder day.
+// The reminder row is joined by its id from one ordered LIMIT 1 lookup: a
+// MAX would be typed as an untyped value.
+func (q *Queries) ListReminderCandidates(ctx context.Context) ([]ListReminderCandidatesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listReminderCandidates)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListReminderCandidatesRow{}
+	for rows.Next() {
+		var i ListReminderCandidatesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Timezone,
+			&i.NotifyLowBalance,
+			&i.NotifyInbox,
+			&i.NotifyFrom,
+			&i.NotifyTo,
+			&i.NotifyReminderHour,
+			&i.LatestReminderDate,
 		); err != nil {
 			return nil, err
 		}

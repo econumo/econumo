@@ -59,6 +59,7 @@ type Querier interface {
 	// account is unreachable and unrestorable, so it must not pin a currency forever.
 	// $1 is reused everywhere, so the generated param is a single field.
 	CountCurrencyUsage(ctx context.Context, currencyID string) (int32, error)
+	CountDailyRemindersForDate(ctx context.Context, arg CountDailyRemindersForDateParams) (int64, error)
 	CountFoldersByUser(ctx context.Context, userID string) (int64, error)
 	CountIdentitiesByUser(ctx context.Context, userID string) (int64, error)
 	CountLabelsByOwner(ctx context.Context, userID string) (int64, error)
@@ -94,6 +95,9 @@ type Querier interface {
 	DeleteExpiredNotificationVerifications(ctx context.Context, expiresAt time.Time) error
 	DeleteExpiredOAuthHandoffs(ctx context.Context, expiresAt time.Time) (int64, error)
 	DeleteExpiredOAuthStates(ctx context.Context, expiresAt time.Time) (int64, error)
+	// Deliveries go before their notifications, the dispatcher's lock order.
+	DeleteExpiredReminderDeliveries(ctx context.Context, firstSeenAt time.Time) error
+	DeleteExpiredReminders(ctx context.Context, firstSeenAt time.Time) error
 	DeleteFolder(ctx context.Context, id string) error
 	DeleteHiddenCurrency(ctx context.Context, arg DeleteHiddenCurrencyParams) error
 	DeleteIdempotencyKey(ctx context.Context, arg DeleteIdempotencyKeyParams) error
@@ -166,6 +170,13 @@ type Querier interface {
 	// Password-reset request queries (users_password_requests). See the sqlite
 	// sibling for the flow; expiry is compared in the app layer, not SQL.
 	DeleteUserPasswordRequestsByUser(ctx context.Context, userID string) error
+	// State only, whatever the kind: the caller has already judged the row.
+	DismissNotification(ctx context.Context, arg DismissNotificationParams) (int64, error)
+	// Whether any row was created in [from_at, until_at) that the user wrote or
+	// that sits on either side of an account the user owns. Three separate
+	// EXISTS so each one is driven by its own index (user_id, account_id,
+	// account_recipient_id) instead of one OR scanning the table.
+	ExistsTransactionCreatedForUser(ctx context.Context, arg ExistsTransactionCreatedForUserParams) (bool, error)
 	ExistsUserByEmail(ctx context.Context, arg ExistsUserByEmailParams) (bool, error)
 	// The process that held the claim may have sent the message.
 	ExpireNotificationClaims(ctx context.Context, claimUntil *time.Time) error
@@ -363,6 +374,9 @@ type Querier interface {
 	// See the sqlite variant for rationale on the access columns.
 	GetUserView(ctx context.Context, id string) (GetUserViewRow, error)
 	GlobalCurrencyCodeExists(ctx context.Context, code string) (int64, error)
+	// The transaction feature's write rule: an owned live account, or an accepted
+	// admin or user grant on one.
+	HasWritableAccount(ctx context.Context, userID string) (bool, error)
 	// Bulk visibility over the GLOBAL currencies (customs keep their per-row
 	// preference). The two exclusion slots carry the base and profile ids.
 	HideGlobalCurrencies(ctx context.Context, arg HideGlobalCurrenciesParams) error
@@ -382,6 +396,8 @@ type Querier interface {
 	InsertCorrectionTransaction(ctx context.Context, arg InsertCorrectionTransactionParams) error
 	// Add a new currency. Mirrors CurrencyUpdateService::updateCurrencies (create).
 	InsertCurrency(ctx context.Context, arg InsertCurrencyParams) error
+	// One reminder per user and local day: a repeat answers zero rows.
+	InsertDailyReminder(ctx context.Context, arg InsertDailyReminderParams) (int64, error)
 	InsertDebtSnapshot(ctx context.Context, arg InsertDebtSnapshotParams) error
 	// Through the transaction row: a payment deleted since it was read inserts
 	// nothing instead of failing the foreign key. KEY SHARE waits for a delete
@@ -435,6 +451,7 @@ type Querier interface {
 	InsertUserOptionIfMissing(ctx context.Context, arg InsertUserOptionIfMissingParams) (int64, error)
 	InsertUserPasswordRequest(ctx context.Context, arg InsertUserPasswordRequestParams) error
 	InsertWipeCorrection(ctx context.Context, arg InsertWipeCorrectionParams) error
+	IsUserMarkedForDeletion(ctx context.Context, id string) (bool, error)
 	KeyShareImportAccount(ctx context.Context, id string) (string, error)
 	KeyShareImportUser(ctx context.Context, id string) (string, error)
 	// The one write that touches recurring_id on an existing row: an explicit
@@ -573,6 +590,7 @@ type Querier interface {
 	ListOAuthClientIDsByOwner(ctx context.Context, ownerUserID *string) ([]string, error)
 	ListOAuthClients(ctx context.Context) ([]OauthClient, error)
 	ListOldestNotificationDestinationIDs(ctx context.Context, arg ListOldestNotificationDestinationIDsParams) ([]string, error)
+	ListOpenDailyReminders(ctx context.Context, userID string) ([]Notification, error)
 	ListOpenImportSuggestionLinksByUser(ctx context.Context, userID string) ([]ImportSuggestionLink, error)
 	ListOpenImportSuggestionsByUser(ctx context.Context, userID string) ([]ImportSuggestion, error)
 	// ids is a JSON array of payee ids (see the sqlite variant).
@@ -588,6 +606,11 @@ type Querier interface {
 	ListRatedPeriods(ctx context.Context, arg ListRatedPeriodsParams) ([]ListRatedPeriodsRow, error)
 	// Grants TO this user (accounts shared with them).
 	ListReceivedAccountAccess(ctx context.Context, userID string) ([]AccountsAccess, error)
+	// Active users who opted in to the daily reminder, with the raw option values
+	// (the model applies the defaults and the clamp) and the newest reminder day.
+	// The reminder row is joined by its id from one ordered LIMIT 1 lookup: a
+	// MAX would be typed as an untyped value.
+	ListReminderCandidates(ctx context.Context) ([]ListReminderCandidatesRow, error)
 	// ids is a JSON array of tag ids (see the sqlite variant).
 	ListTagsByIDs(ctx context.Context, ids string) ([]Tag, error)
 	ListTagsByOwner(ctx context.Context, userID string) ([]Tag, error)
@@ -609,6 +632,7 @@ type Querier interface {
 	// Same LEFT JOIN + IS NULL shape as the sqlite variant (kept identical across
 	// engines even though postgresql's parser handles NOT EXISTS params fine).
 	ListUserIDsMissingOption(ctx context.Context, name string) ([]string, error)
+	ListUserIDsWithOpenDailyReminders(ctx context.Context) ([]string, error)
 	ListUserIDsWithOpenNotifications(ctx context.Context) ([]string, error)
 	// The live accounts the user may write to (owned, or an accepted admin/user
 	// grant: the transaction feature's write-access rule) outside the user's
@@ -746,6 +770,7 @@ type Querier interface {
 	ReplaceCategoryIcon(ctx context.Context, arg ReplaceCategoryIconParams) (int64, error)
 	RepointBudgetComments(ctx context.Context, arg RepointBudgetCommentsParams) error
 	RepointBudgetElement(ctx context.Context, arg RepointBudgetElementParams) error
+	ResolveDailyReminder(ctx context.Context, arg ResolveDailyReminderParams) (int64, error)
 	RevokeAccessToken(ctx context.Context, arg RevokeAccessTokenParams) error
 	RevokeAccessTokensByGrant(ctx context.Context, arg RevokeAccessTokensByGrantParams) error
 	RevokeClientOAuthGrants(ctx context.Context, arg RevokeClientOAuthGrantsParams) ([]string, error)
@@ -778,6 +803,8 @@ type Querier interface {
 	ShareLockOAuthClient(ctx context.Context, id string) (string, error)
 	ShowGlobalCurrencies(ctx context.Context, userID string) error
 	SkipPendingDeliveriesForDestination(ctx context.Context, destinationID string) error
+	// Only an open daily reminder's deliveries: a low-balance warning is never touched.
+	SkipPendingDeliveriesForNotification(ctx context.Context, notificationID string) error
 	// Ownership is checked here, so a foreign or other-provider id skips nothing.
 	SkipPendingDeliveriesForUserDestination(ctx context.Context, arg SkipPendingDeliveriesForUserDestinationParams) error
 	SkipPendingDeliveriesForUserDestinations(ctx context.Context, userID string) error

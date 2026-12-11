@@ -987,6 +987,7 @@
       "reason_unknown": "服务器拒绝了此更改。"
     },
     "sections": {
+      "today": "今天",
       "low_balance": "余额不足",
       "due": "计划交易",
       "sharing": "共享",
@@ -996,6 +997,12 @@
       "failed_writes": "未保存",
       "skipped": "已跳过（{count}）",
       "suggested_rules": "建议的规则"
+    },
+    "reminder": {
+      "title": "今天有什么要记的吗？",
+      "text": "你今天还没有记录任何支出。只需一分钟。",
+      "add": "添加交易",
+      "dismiss": "今天不再提醒"
     },
     "low_balance": {
       "tomorrow": "明天",
@@ -3391,6 +3398,11 @@
     "push": {
       "title": "余额不足"
     },
+    "reminder": {
+      "title": "今天有要记录的吗？",
+      "body": "您今天还没有添加任何支出。只需一分钟。",
+      "open": "添加交易：{url}"
+    },
     "test": {
       "title": "测试通知",
       "message": "这是一条来自 Econumo 的测试通知。"
@@ -3419,6 +3431,12 @@
       "telegram_disconnect_question": "断开 Telegram？Econumo 将不再向此聊天发送通知。",
       "low_balance": "余额不足",
       "low_balance_hint": "某个账户不足以支付即将到来的付款",
+      "reminder": "每日提醒",
+      "reminder_hint": "仅在没有新交易的日子",
+      "reminder_hour": "在此时间之后提醒我",
+      "reminder_paused_readonly": "您的账户为只读时，提醒会暂停。",
+      "reminder_paused_no_account": "在您拥有可添加交易的账户之前，提醒会暂停。",
+      "reminder_no_channel": "尚未开启任何渠道。请在下方开启一个渠道以接收此提醒。",
       "push": "推送通知",
       "push_this_device": "此设备",
       "push_turn_on": "开启",

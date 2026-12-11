@@ -267,3 +267,39 @@ func (sqliteQuerier) ShareLockNotificationRecipient(ctx context.Context, db back
 func (sqliteQuerier) ShareLockNotificationAccount(ctx context.Context, db backend.DBTX, id string) ([]string, error) {
 	return sqlitegen.New(db).ShareLockNotificationAccount(ctx, id)
 }
+
+func (sqliteQuerier) DismissNotification(ctx context.Context, db backend.DBTX, p sqlitegen.DismissNotificationParams) (int64, error) {
+	return sqlitegen.New(db).DismissNotification(ctx, p)
+}
+
+func (sqliteQuerier) InsertDailyReminder(ctx context.Context, db backend.DBTX, p sqlitegen.InsertDailyReminderParams) (int64, error) {
+	return sqlitegen.New(db).InsertDailyReminder(ctx, p)
+}
+
+func (sqliteQuerier) CountDailyRemindersForDate(ctx context.Context, db backend.DBTX, p sqlitegen.CountDailyRemindersForDateParams) (int64, error) {
+	return sqlitegen.New(db).CountDailyRemindersForDate(ctx, p)
+}
+
+func (sqliteQuerier) ListOpenDailyReminders(ctx context.Context, db backend.DBTX, v string) ([]sqlitegen.Notification, error) {
+	return sqlitegen.New(db).ListOpenDailyReminders(ctx, v)
+}
+
+func (sqliteQuerier) ListUserIDsWithOpenDailyReminders(ctx context.Context, db backend.DBTX) ([]string, error) {
+	return sqlitegen.New(db).ListUserIDsWithOpenDailyReminders(ctx)
+}
+
+func (sqliteQuerier) SkipPendingDeliveriesForNotification(ctx context.Context, db backend.DBTX, v string) error {
+	return sqlitegen.New(db).SkipPendingDeliveriesForNotification(ctx, v)
+}
+
+func (sqliteQuerier) ResolveDailyReminder(ctx context.Context, db backend.DBTX, p sqlitegen.ResolveDailyReminderParams) (int64, error) {
+	return sqlitegen.New(db).ResolveDailyReminder(ctx, p)
+}
+
+func (sqliteQuerier) DeleteExpiredReminderDeliveries(ctx context.Context, db backend.DBTX, v time.Time) error {
+	return sqlitegen.New(db).DeleteExpiredReminderDeliveries(ctx, v)
+}
+
+func (sqliteQuerier) DeleteExpiredReminders(ctx context.Context, db backend.DBTX, v time.Time) error {
+	return sqlitegen.New(db).DeleteExpiredReminders(ctx, v)
+}

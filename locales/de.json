@@ -987,6 +987,7 @@
       "reason_unknown": "Der Server hat diese Änderung abgelehnt."
     },
     "sections": {
+      "today": "Heute",
       "low_balance": "Niedriger Kontostand",
       "due": "Geplante Transaktionen",
       "sharing": "Freigaben",
@@ -996,6 +997,12 @@
       "failed_writes": "Nicht gespeichert",
       "skipped": "Übersprungen ({count})",
       "suggested_rules": "Vorgeschlagene Regeln"
+    },
+    "reminder": {
+      "title": "Heute etwas zu erfassen?",
+      "text": "Sie haben heute noch keine Ausgaben erfasst. Das dauert nur eine Minute.",
+      "add": "Transaktion hinzufügen",
+      "dismiss": "Für heute ausblenden"
     },
     "low_balance": {
       "tomorrow": "Morgen",
@@ -3391,6 +3398,11 @@
     "push": {
       "title": "Niedriger Kontostand"
     },
+    "reminder": {
+      "title": "Gibt es heute etwas zu erfassen?",
+      "body": "Sie haben heute noch keine Ausgaben erfasst. Es dauert nur eine Minute.",
+      "open": "Transaktion hinzufügen: {url}"
+    },
     "test": {
       "title": "Testbenachrichtigung",
       "message": "Dies ist eine Testbenachrichtigung von Econumo."
@@ -3419,6 +3431,12 @@
       "telegram_disconnect_question": "Telegram trennen? Econumo sendet dann keine Benachrichtigungen mehr an diesen Chat.",
       "low_balance": "Niedriger Kontostand",
       "low_balance_hint": "Ein Konto kann eine anstehende Zahlung nicht decken",
+      "reminder": "Tägliche Erinnerung",
+      "reminder_hint": "Nur an Tagen ohne neue Transaktionen",
+      "reminder_hour": "Erinnern Sie mich nach",
+      "reminder_paused_readonly": "Die Erinnerung ist pausiert, solange Ihr Konto schreibgeschützt ist.",
+      "reminder_paused_no_account": "Die Erinnerung ist pausiert, bis Sie ein Konto haben, zu dem Sie Transaktionen hinzufügen können.",
+      "reminder_no_channel": "Noch ist kein Kanal aktiv. Schalten Sie unten einen ein, um diese Erinnerung zu erhalten.",
       "push": "Push-Benachrichtigungen",
       "push_this_device": "Dieses Gerät",
       "push_turn_on": "Einschalten",

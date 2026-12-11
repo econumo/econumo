@@ -88,6 +88,19 @@ it('remembers a consent URL for after sign-in, and nothing else', () => {
   expect(takePostLoginRedirect()).toBe(consent)
 })
 
+it('remembers a signed-out reminder link, rebuilt from its allowlisted parameters', () => {
+  sessionStorage.clear()
+  renderAt('/?add=transaction&src=telegram&utm=x')
+  expect(screen.getByText('LOGIN PAGE')).toBeInTheDocument()
+  expect(takePostLoginRedirect()).toBe('/?add=transaction&src=telegram')
+})
+
+it('does not remember a reminder link with an unknown source', () => {
+  sessionStorage.clear()
+  renderAt('/?add=transaction&src=email')
+  expect(takePostLoginRedirect()).toBe('/')
+})
+
 it('does not remember an ordinary page', () => {
   sessionStorage.clear()
   renderAt('/')

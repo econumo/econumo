@@ -987,6 +987,7 @@
       "reason_unknown": "El servidor rechazó este cambio."
     },
     "sections": {
+      "today": "Hoy",
       "low_balance": "Saldo bajo",
       "due": "Transacciones programadas",
       "sharing": "Compartidos",
@@ -996,6 +997,12 @@
       "failed_writes": "Sin guardar",
       "skipped": "Omitidos ({count})",
       "suggested_rules": "Reglas sugeridas"
+    },
+    "reminder": {
+      "title": "¿Algo que registrar hoy?",
+      "text": "Hoy no has añadido ningún gasto. Solo lleva un minuto.",
+      "add": "Añadir transacción",
+      "dismiss": "Ocultar por hoy"
     },
     "low_balance": {
       "tomorrow": "Mañana",
@@ -3391,6 +3398,11 @@
     "push": {
       "title": "Saldo bajo"
     },
+    "reminder": {
+      "title": "¿Algo que registrar hoy?",
+      "body": "Hoy no has añadido ningún gasto. Solo te llevará un minuto.",
+      "open": "Añadir transacción: {url}"
+    },
     "test": {
       "title": "Notificación de prueba",
       "message": "Esta es una notificación de prueba de Econumo."
@@ -3419,6 +3431,12 @@
       "telegram_disconnect_question": "¿Desconectar Telegram? Econumo dejará de enviar notificaciones a este chat.",
       "low_balance": "Saldo bajo",
       "low_balance_hint": "Una cuenta no puede cubrir un pago próximo",
+      "reminder": "Recordatorio diario",
+      "reminder_hint": "Solo los días sin transacciones nuevas",
+      "reminder_hour": "Recordarme después de",
+      "reminder_paused_readonly": "El recordatorio está en pausa mientras tu cuenta sea de solo lectura.",
+      "reminder_paused_no_account": "El recordatorio está en pausa hasta que tengas una cuenta en la que puedas añadir transacciones.",
+      "reminder_no_channel": "Todavía no hay ningún canal activado. Activa uno abajo para recibir este recordatorio.",
       "push": "Notificaciones push",
       "push_this_device": "Este dispositivo",
       "push_turn_on": "Activar",

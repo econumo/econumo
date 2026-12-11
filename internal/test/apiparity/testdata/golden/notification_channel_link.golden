@@ -1,11 +1,11 @@
 == get-settings-available GET /api/v1/notification/get-settings [owner] -> 200
-{"success":true,"message":"","data":{"range":{"from":9,"to":22},"lowBalance":{"enabled":true},"channels":[{"provider":"inbox","kind":"toggle","toggleable":true,"enabled":true},{"provider":"telegram","kind":"link","available":true,"checking":false,"connected":false,"reconnectNeeded":false,"displayName":"","connectedAt":"","pending":null}]}}
+{"success":true,"message":"","data":{"range":{"from":9,"to":22},"lowBalance":{"enabled":true},"reminder":{"enabled":false,"hour":20,"paused":""},"channels":[{"provider":"inbox","kind":"toggle","toggleable":true,"enabled":true},{"provider":"telegram","kind":"link","available":true,"checking":false,"connected":false,"reconnectNeeded":false,"displayName":"","connectedAt":"","pending":null}]}}
 
 == start-channel-link POST /api/v1/notification/start-channel-link [owner] -> 200
 {"success":true,"message":"","data":{"provider":"telegram","url":"https://t.me/econumo_parity_bot?start=<start-code>","expiresAt":"<datetime>"}}
 
 == get-settings-pending GET /api/v1/notification/get-settings [owner] -> 200
-{"success":true,"message":"","data":{"range":{"from":9,"to":22},"lowBalance":{"enabled":true},"channels":[{"provider":"inbox","kind":"toggle","toggleable":true,"enabled":true},{"provider":"telegram","kind":"link","available":true,"checking":false,"connected":false,"reconnectNeeded":false,"displayName":"","connectedAt":"","pending":{"id":"40000000-0000-4000-8000-00000000a001","displayName":"Parity Chat","expiresAt":"<datetime>"}}]}}
+{"success":true,"message":"","data":{"range":{"from":9,"to":22},"lowBalance":{"enabled":true},"reminder":{"enabled":false,"hour":20,"paused":""},"channels":[{"provider":"inbox","kind":"toggle","toggleable":true,"enabled":true},{"provider":"telegram","kind":"link","available":true,"checking":false,"connected":false,"reconnectNeeded":false,"displayName":"","connectedAt":"","pending":{"id":"40000000-0000-4000-8000-00000000a001","displayName":"Parity Chat","expiresAt":"<datetime>"}}]}}
 
 == err:confirm-channel-link-wrong-code POST /api/v1/notification/confirm-channel-link [owner] -> 400
 {"success":false,"message":"Form validation error","code":400,"errors":{"code":["The code is incorrect."]}}
@@ -14,7 +14,7 @@
 {"success":true,"message":"","data":{}}
 
 == get-settings-connected GET /api/v1/notification/get-settings [owner] -> 200
-{"success":true,"message":"","data":{"range":{"from":9,"to":22},"lowBalance":{"enabled":true},"channels":[{"provider":"inbox","kind":"toggle","toggleable":true,"enabled":true},{"provider":"telegram","kind":"link","available":true,"checking":false,"connected":true,"reconnectNeeded":false,"displayName":"Parity Chat","connectedAt":"<datetime>","pending":null}]}}
+{"success":true,"message":"","data":{"range":{"from":9,"to":22},"lowBalance":{"enabled":true},"reminder":{"enabled":false,"hour":20,"paused":""},"channels":[{"provider":"inbox","kind":"toggle","toggleable":true,"enabled":true},{"provider":"telegram","kind":"link","available":true,"checking":false,"connected":true,"reconnectNeeded":false,"displayName":"Parity Chat","connectedAt":"<datetime>","pending":null}]}}
 
 == err:confirm-channel-link-spent POST /api/v1/notification/confirm-channel-link [owner] -> 400
 {"success":false,"message":"This connection request has expired. Connect Telegram again.","code":400,"errors":{}}
@@ -23,5 +23,5 @@
 {"success":true,"message":"","data":{}}
 
 == get-settings-disconnected GET /api/v1/notification/get-settings [owner] -> 200
-{"success":true,"message":"","data":{"range":{"from":9,"to":22},"lowBalance":{"enabled":true},"channels":[{"provider":"inbox","kind":"toggle","toggleable":true,"enabled":true},{"provider":"telegram","kind":"link","available":true,"checking":false,"connected":false,"reconnectNeeded":false,"displayName":"","connectedAt":"","pending":null}]}}
+{"success":true,"message":"","data":{"range":{"from":9,"to":22},"lowBalance":{"enabled":true},"reminder":{"enabled":false,"hour":20,"paused":""},"channels":[{"provider":"inbox","kind":"toggle","toggleable":true,"enabled":true},{"provider":"telegram","kind":"link","available":true,"checking":false,"connected":false,"reconnectNeeded":false,"displayName":"","connectedAt":"","pending":null}]}}
 

@@ -1,28 +1,28 @@
 -- name: InsertNotification :exec
-INSERT INTO notifications (id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO notifications (id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at, expires_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: GetNotification :one
-SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at
+SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at, expires_at
 FROM notifications
 WHERE id = ?;
 
 -- name: ListNotificationsByUser :many
-SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at
+SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at, expires_at
 FROM notifications
-WHERE user_id = ?
+WHERE user_id = ? AND kind = 'low_balance'
 ORDER BY first_seen_at, id;
 
 -- name: ListNotificationsByUserStates :many
 -- states is a JSON array of state names.
-SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at
+SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at, expires_at
 FROM notifications
-WHERE user_id = sqlc.arg(user_id) AND state IN (SELECT j.value FROM (SELECT CAST(sqlc.arg(states) AS TEXT) AS s) w, json_each(w.s) j)
+WHERE user_id = sqlc.arg(user_id) AND kind = 'low_balance' AND state IN (SELECT j.value FROM (SELECT CAST(sqlc.arg(states) AS TEXT) AS s) w, json_each(w.s) j)
 ORDER BY first_seen_at, id;
 
 -- name: UpdateNotification :execrows
 UPDATE notifications
-SET kind = ?, state = ?, account_id = ?, payment_kind = ?, payment_id = ?, due_at_key = ?, payment_date = ?, amount = ?, needed = ?, first_seen_at = ?, activated_at = ?, resolved_at = ?, updated_at = ?
+SET kind = ?, state = ?, account_id = ?, payment_kind = ?, payment_id = ?, due_at_key = ?, payment_date = ?, amount = ?, needed = ?, first_seen_at = ?, activated_at = ?, resolved_at = ?, updated_at = ?, expires_at = ?
 WHERE id = ?;
 
 -- name: LockNotificationRow :exec
@@ -153,7 +153,7 @@ WHERE id = 1 AND owner = ? AND generation = ? AND expires_at > ?;
 DELETE FROM notifications WHERE id = ? AND state = 'candidate';
 
 -- name: ListUserIDsWithOpenNotifications :many
-SELECT DISTINCT user_id FROM notifications WHERE state IN ('candidate', 'active') ORDER BY user_id;
+SELECT DISTINCT user_id FROM notifications WHERE kind = 'low_balance' AND state IN ('candidate', 'active') ORDER BY user_id;
 
 -- name: DeleteNotificationDeliveriesForUserWipe :exec
 -- The user's warnings and every warning about an account the user owns,
@@ -177,3 +177,43 @@ SELECT id FROM users WHERE id = sqlc.arg(id);
 
 -- name: ShareLockNotificationAccount :many
 SELECT id FROM accounts WHERE id = sqlc.arg(id);
+
+-- name: DismissNotification :execrows
+-- State only, whatever the kind: the caller has already judged the row.
+UPDATE notifications SET state = 'dismissed', updated_at = ? WHERE id = ?;
+
+-- name: InsertDailyReminder :execrows
+-- One reminder per user and local day: a repeat answers zero rows.
+INSERT INTO notifications (id, user_id, kind, state, due_at_key, first_seen_at, activated_at, updated_at, expires_at)
+VALUES (?, ?, 'daily_reminder', 'active', ?, ?, ?, ?, ?)
+ON CONFLICT (user_id, due_at_key) WHERE kind = 'daily_reminder' DO NOTHING;
+
+-- name: CountDailyRemindersForDate :one
+SELECT COUNT(*) FROM notifications WHERE user_id = ? AND kind = 'daily_reminder' AND due_at_key = ?;
+
+-- name: ListOpenDailyReminders :many
+SELECT id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at, expires_at
+FROM notifications
+WHERE user_id = ? AND kind = 'daily_reminder' AND state = 'active'
+ORDER BY first_seen_at, id;
+
+-- name: ListUserIDsWithOpenDailyReminders :many
+SELECT DISTINCT user_id FROM notifications WHERE kind = 'daily_reminder' AND state = 'active' ORDER BY user_id;
+
+-- name: SkipPendingDeliveriesForNotification :exec
+-- Only an open daily reminder's deliveries: a low-balance warning is never touched.
+UPDATE notification_deliveries SET status = 'skipped'
+WHERE notification_id = ? AND status = 'pending'
+  AND notification_id IN (SELECT n.id FROM notifications n WHERE n.kind = 'daily_reminder' AND n.state = 'active');
+
+-- name: ResolveDailyReminder :execrows
+UPDATE notifications SET state = 'resolved', resolved_at = ?, updated_at = ?
+WHERE id = ? AND kind = 'daily_reminder' AND state = 'active';
+
+-- name: DeleteExpiredReminderDeliveries :exec
+-- Deliveries go before their notifications, the dispatcher's lock order.
+DELETE FROM notification_deliveries
+WHERE notification_id IN (SELECT id FROM notifications WHERE kind = 'daily_reminder' AND first_seen_at < ?);
+
+-- name: DeleteExpiredReminders :exec
+DELETE FROM notifications WHERE kind = 'daily_reminder' AND first_seen_at < ?;

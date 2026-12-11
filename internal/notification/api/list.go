@@ -9,7 +9,7 @@ import (
 // GetNotificationList handles GET /api/v1/notification/get-notification-list (auth).
 //
 // @Summary     List notifications
-// @Description Returns the caller's active low balance warnings (none while their Inbox switch is off), ordered by payment date, then account name, then id. Amounts are decimal strings in the warned account's currency. nameKind is payment or transfer; name is the payee, else category, else description of a payment (empty when it has none), the recipient account of a transfer, or null for a transfer to an account the caller cannot see. A warning whose payment no longer takes money from an account the caller can write to (owner, or an accepted admin/user share) is left out.
+// @Description Returns the caller's active low balance warnings (none while their Inbox switch is off), ordered by payment date, then account name, then id. Amounts are decimal strings in the warned account's currency. nameKind is payment or transfer; name is the payee, else category, else description of a payment (empty when it has none), the recipient account of a transfer, or null for a transfer to an account the caller cannot see. A warning whose payment no longer takes money from an account the caller can write to (owner, or an accepted admin/user share) is left out. reminder is today's daily reminder, {id, date (the caller's local day), expiresAt (UTC datetime, the earliest of the stored end, today's range end and local midnight)}, or null when there is none still due, the Inbox switch is off or it has ended; it is never one of the items.
 // @Tags        Notification
 // @Produce     json
 // @Success     200 {object} apidoc.JsonResponseOk{data=model.GetNotificationListResult}
@@ -25,7 +25,7 @@ func (h *Handlers) GetNotificationList(w http.ResponseWriter, r *http.Request) {
 // It documents no 402: the route is on the read-only allowlist.
 //
 // @Summary     Dismiss a notification
-// @Description Hides one of the caller's warnings for good; it is never shown or sent again. Dismissing an already dismissed warning succeeds.
+// @Description Hides one of the caller's warnings or today's daily reminder for good; it is never shown or sent again. Dismissing an already dismissed one succeeds.
 // @Tags        Notification
 // @Accept      json
 // @Produce     json

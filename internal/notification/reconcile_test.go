@@ -161,7 +161,7 @@ func (h *harness) reconcile(now time.Time) {
 
 func (h *harness) rows() []*model.Notification {
 	h.t.Helper()
-	rows, err := h.repo.ListForUser(h.ctx, h.user)
+	rows, err := h.repo.ListLowBalance(h.ctx, h.user)
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -746,7 +746,7 @@ func TestReconcile_RecipientGoneWritesNothing(t *testing.T) {
 	if err := h.svc.ReconcileUser(h.ctx, gone, h.at(2026, 12, 5, 10, 0), func(context.Context) error { return nil }); err != nil {
 		t.Fatalf("ReconcileUser for a gone user: %v", err)
 	}
-	rows, err := h.repo.ListForUser(h.ctx, gone)
+	rows, err := h.repo.ListLowBalance(h.ctx, gone)
 	if err != nil || len(rows) != 0 {
 		t.Fatalf("rows for the gone user = %+v, %v", rows, err)
 	}
@@ -765,5 +765,37 @@ func TestReconcile_AccountGoneWritesNothingForIt(t *testing.T) {
 	n := h.state(model.NotificationCandidate)
 	if !n.AccountID.Equal(h.account) {
 		t.Fatalf("candidate on %s, want only the live account %s", n.AccountID, h.account)
+	}
+}
+
+func TestReconcile_LeavesActiveReminderAlone(t *testing.T) {
+	h := newHarness(t, "America/Vancouver")
+	h.shortOfRent()
+	h.link()
+	now := h.at(2026, 12, 5, 10, 0)
+	expires := now.Add(12 * time.Hour)
+	reminder := &model.Notification{
+		ID: vo.NewId(), UserID: h.user, Kind: model.NotificationKindDailyReminder, State: model.NotificationActive,
+		DueAtKey: "2026-12-05", FirstSeenAt: now, ActivatedAt: &now, UpdatedAt: now, ExpiresAt: &expires,
+	}
+	if ok, err := h.repo.InsertReminder(h.ctx, reminder); err != nil || !ok {
+		t.Fatalf("insert reminder: %v %v", ok, err)
+	}
+
+	h.reconcile(now)
+	h.reconcile(h.at(2026, 12, 5, 10, 5))
+	h.reconcile(h.at(2026, 12, 6, 10, 0))
+
+	got, err := h.repo.Get(h.ctx, reminder.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.State != model.NotificationActive || !got.UpdatedAt.Equal(now) {
+		t.Fatalf("reminder touched by the low-balance pass: %+v", got)
+	}
+	for _, r := range h.rows() {
+		if r.Kind != model.NotificationKindLowBalance {
+			t.Fatalf("low-balance list returned %s", r.Kind)
+		}
 	}
 }

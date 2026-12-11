@@ -94,6 +94,7 @@ func (n *NotificationAccounts) Currency(ctx context.Context, accountID vo.Id) (a
 type notificationTransactionRepo interface {
 	ListByAccountIDs(ctx context.Context, accountIDs []vo.Id, filter model.TransactionFilter) ([]*model.Transaction, error)
 	GetByID(ctx context.Context, id vo.Id) (*model.Transaction, error)
+	LoggedBetween(ctx context.Context, userID vo.Id, from, until time.Time) (bool, error)
 }
 
 type NotificationTransactions struct {
@@ -130,6 +131,10 @@ func (n *NotificationTransactions) InWindow(ctx context.Context, accountID vo.Id
 		out = append(out, r)
 	}
 	return out, nil
+}
+
+func (n *NotificationTransactions) LoggedBetween(ctx context.Context, userID vo.Id, from, until time.Time) (bool, error) {
+	return n.repo.LoggedBetween(ctx, userID, from, until)
 }
 
 func (n *NotificationTransactions) PaymentName(ctx context.Context, viewerID, txID vo.Id) (appnotification.PaymentLabel, error) {

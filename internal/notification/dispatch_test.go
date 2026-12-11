@@ -58,11 +58,16 @@ type countingClient struct {
 	mu     sync.Mutex
 	calls  int
 	onSend func()
+	// budget is the time the last send's context had left when it was called.
+	budget time.Duration
 }
 
 func (c *countingClient) SendMessage(ctx context.Context, chatID int64, text string) error {
 	c.mu.Lock()
 	c.calls++
+	if dl, ok := ctx.Deadline(); ok {
+		c.budget = time.Until(dl)
+	}
 	hook := c.onSend
 	c.mu.Unlock()
 	if hook != nil {
@@ -93,6 +98,46 @@ type dispatchEnv struct {
 	// unknown) for a destination, standing in for an outcome write that keeps
 	// failing.
 	finishErr map[vo.Id]error
+	// beforeClaim runs between a delivery's snapshot read and its claim
+	// transaction; beforeSend at the first row read after the claim committed,
+	// which is the pre-send re-read.
+	beforeClaim, beforeSend func()
+	snapshotRead, claimed   bool
+	// txs counts the service's top-level write transactions.
+	txs int
+}
+
+// hookedTx runs the env's beforeClaim when a transaction follows a snapshot
+// read, and arms beforeSend once that transaction commits.
+type hookedTx struct {
+	notification.TxManager
+	e *dispatchEnv
+}
+
+func (t hookedTx) WithReadSnapshot(ctx context.Context, fn func(ctx context.Context) error) error {
+	err := t.TxManager.WithReadSnapshot(ctx, fn)
+	t.e.snapshotRead = err == nil
+	return err
+}
+
+func (t hookedTx) WithTx(ctx context.Context, fn func(ctx context.Context) error) error {
+	t.e.txs++
+	claim := t.e.snapshotRead
+	t.e.snapshotRead = false
+	if claim && t.e.beforeClaim != nil {
+		t.e.beforeClaim()
+	}
+	err := t.TxManager.WithTx(ctx, fn)
+	t.e.claimed = claim && err == nil
+	return err
+}
+
+func (r hookedRepo) Get(ctx context.Context, id vo.Id) (*model.Notification, error) {
+	if r.e.claimed && r.e.beforeSend != nil {
+		r.e.claimed = false
+		r.e.beforeSend()
+	}
+	return r.Repository.Get(ctx, id)
 }
 
 // hookedRepo fails the outcome writes listed in the env's finishErr.
@@ -124,7 +169,7 @@ func newDispatchEnv(t *testing.T) *dispatchEnv {
 	}
 	h.svc = notification.NewService(notification.Deps{
 		Repo: hookedRepo{Repository: h.repo, e: e}, Destinations: h.tg.r, Users: h.users, Clock: e.clock, TelegramAvailable: true,
-		Tx: h.db.TX, Accounts: e.names, Transactions: e.names, Recurring: e.names,
+		Tx: hookedTx{TxManager: h.db.TX, e: e}, Accounts: e.names, Transactions: e.names, Recurring: e.names,
 		TelegramClient: e.client, AppURL: "https://user:secret@econumo.example/app?x=1",
 	})
 	h.svc.SetBot(telegram.Bot{ID: testBotID, Username: "econumo_test_bot"})
@@ -1156,6 +1201,298 @@ func TestDispatch_RetryBeyondLifetimeExpires(t *testing.T) {
 		e.dispatch(at)
 		if d := e.delivery(n.ID); d.Status != model.DeliveryPending || d.ErrorKind != "temporary" || !d.NextAttemptAt.Equal(at.Add(time.Minute)) {
 			t.Fatalf("delivery = %+v", d)
+		}
+	})
+}
+
+// A build without a handler for a kind leaves its deliveries for a build that
+// has one, and gives up only once the row's delivery lifetime is over.
+func TestPrepare_UnhandledKindWaitsThenSkips(t *testing.T) {
+	e := newDispatchEnv(t)
+	e.svc.DropKindForTest(model.NotificationKindDailyReminder)
+	link := e.link()
+	now := e.at(2026, 12, 5, 10, 0)
+	expires := now.Add(12 * time.Hour)
+	reminder := &model.Notification{
+		ID: vo.NewId(), UserID: e.user, Kind: model.NotificationKindDailyReminder, State: model.NotificationActive,
+		DueAtKey: "2026-12-05", FirstSeenAt: now, ActivatedAt: &now, UpdatedAt: now, ExpiresAt: &expires,
+	}
+	if ok, err := e.repo.InsertReminder(e.ctx, reminder); err != nil || !ok {
+		t.Fatalf("insert reminder: %v %v", ok, err)
+	}
+	if err := e.repo.InsertDelivery(e.ctx, model.Delivery{
+		NotificationID: reminder.ID, DestinationID: link.ID, Provider: model.ProviderTelegram,
+		Status: model.DeliveryPending, NextAttemptAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	e.dispatch(now)
+	d := e.delivery(reminder.ID)
+	if d.Status != model.DeliveryPending || d.Attempts != 0 || !d.NextAttemptAt.Equal(now.Add(15*time.Minute)) {
+		t.Fatalf("delivery = %+v, want pending until %s", d, now.Add(15*time.Minute))
+	}
+
+	e.dispatch(now.Add(15 * time.Minute))
+	if d := e.delivery(reminder.ID); d.Status != model.DeliveryPending || !d.NextAttemptAt.Equal(now.Add(30*time.Minute)) {
+		t.Fatalf("delivery = %+v, want pending again", d)
+	}
+
+	end := now.Add(24 * time.Hour)
+	e.dispatch(end)
+	d = e.delivery(reminder.ID)
+	if d.Status != model.DeliverySkipped || d.ErrorKind != "kind" || d.Attempts != 0 {
+		t.Fatalf("delivery = %+v, want skipped as kind", d)
+	}
+	if e.client.attempts() != 0 {
+		t.Fatalf("send attempts = %d, want 0", e.client.attempts())
+	}
+}
+
+// A row of an unhandled kind parked behind an unwritten outcome keeps
+// waiting for a build that handles it, and ends as kind, not expired.
+func TestDispatch_ParkedUnhandledKindEndsAsKind(t *testing.T) {
+	e := newDispatchEnv(t)
+	e.svc.DropKindForTest(model.NotificationKindDailyReminder)
+	sender := &pushSender{}
+	e.svc.UseSenderForTest(sender)
+	x := e.connectDevice(testPush, "x")
+	e.finishErr[x.ID] = errors.New("write for x fails")
+	e.shortOfRent()
+	e.reconcile(e.at(2026, 12, 5, 10, 0))
+	e.reconcile(e.at(2026, 12, 5, 10, 5))
+	e.dispatch(e.at(2026, 12, 5, 10, 6))
+	if sender.sentTo("x") != 1 {
+		t.Fatalf("sent = %d, want the low-balance send whose write fails", sender.sentTo("x"))
+	}
+
+	now := e.at(2026, 12, 5, 10, 6)
+	expires := now.Add(12 * time.Hour)
+	reminder := &model.Notification{
+		ID: vo.NewId(), UserID: e.user, Kind: model.NotificationKindDailyReminder, State: model.NotificationActive,
+		DueAtKey: "2026-12-05", FirstSeenAt: now, ActivatedAt: &now, UpdatedAt: now, ExpiresAt: &expires,
+	}
+	if ok, err := e.repo.InsertReminder(e.ctx, reminder); err != nil || !ok {
+		t.Fatalf("insert reminder: %v %v", ok, err)
+	}
+	e.insertDelivery(reminder.ID, x, now)
+
+	logs := captureWarnings(t)
+	at := e.at(2026, 12, 5, 10, 7)
+	e.dispatch(at)
+	if d := e.deliveryTo(reminder.ID, x.ID); d.Status != model.DeliveryPending || d.Attempts != 0 || !d.NextAttemptAt.Equal(at.Add(15*time.Minute)) {
+		t.Fatalf("parked reminder delivery = %+v, want pending for 15 minutes", d)
+	}
+	if got := countMessage(logs.warnings(), "notification kind not handled"); got != 1 {
+		t.Fatalf("kind warnings = %d, want 1", got)
+	}
+
+	e.dispatch(now.Add(24 * time.Hour))
+	if d := e.deliveryTo(reminder.ID, x.ID); d.Status != model.DeliverySkipped || d.ErrorKind != "kind" || d.Attempts != 0 {
+		t.Fatalf("parked reminder delivery past its end = %+v, want skipped as kind", d)
+	}
+	if sender.sentTo("x") != 1 {
+		t.Fatalf("sent = %d, want 1", sender.sentTo("x"))
+	}
+}
+
+// reminderEnv opts the dispatch env's user in to a 20:00 reminder and runs the
+// pass at 20:10 local, which creates today's row closing at 22:00.
+func reminderEnv(t *testing.T, connect func(e *dispatchEnv)) (*dispatchEnv, *model.Notification) {
+	t.Helper()
+	e := newDispatchEnv(t)
+	optInReminder(e.harness)
+	connect(e)
+	now := e.at(2026, 12, 10, 20, 10)
+	e.clock.t = now
+	e.remind(now)
+	open := e.openReminders()
+	if len(open) != 1 {
+		t.Fatalf("open reminders = %d, want 1", len(open))
+	}
+	return e, open[0]
+}
+
+func withTelegram(e *dispatchEnv) { e.link() }
+
+func withPush(sender *pushSender) func(e *dispatchEnv) {
+	return func(e *dispatchEnv) {
+		e.svc.AddSenderForTest(sender)
+		e.connectDevice(model.ProviderWebPush, "https://push.example/phone")
+	}
+}
+
+// dispatchTo polls one provider at now, the clock reading now.
+func (e *dispatchEnv) dispatchTo(provider string, now time.Time) {
+	e.t.Helper()
+	e.clock.t = now
+	if err := e.svc.DispatchOnce(e.ctx, provider, now, e.lease()); err != nil {
+		e.t.Fatalf("DispatchOnce(%s) at %s: %v", provider, now, err)
+	}
+}
+
+func (e *dispatchEnv) deliveryVia(id vo.Id, provider string) model.Delivery {
+	e.t.Helper()
+	for _, d := range e.deliveries(id) {
+		if d.Provider == provider {
+			return d
+		}
+	}
+	e.t.Fatalf("no %s delivery for %s", provider, id)
+	return model.Delivery{}
+}
+
+func (e *dispatchEnv) setReminderSettings(change func(*model.NotifySettings)) {
+	s := e.users.settings[e.user]
+	change(&s)
+	e.users.settings[e.user] = s
+}
+
+// requireSkipped checks the delivery was skipped for reason and the row left
+// to the pass: dispatch only judges.
+func (e *dispatchEnv) requireSkipped(n *model.Notification, provider, reason string) {
+	e.t.Helper()
+	if d := e.deliveryVia(n.ID, provider); d.Status != model.DeliverySkipped || d.ErrorKind != reason {
+		e.t.Fatalf("delivery = %+v, want skipped %q", d, reason)
+	}
+	if got := e.get(n.ID); got.State != model.NotificationActive {
+		e.t.Fatalf("dispatch changed the row: state = %s", got.State)
+	}
+}
+
+func TestDispatch_ReminderSendsTelegramWithLink(t *testing.T) {
+	e, n := reminderEnv(t, withTelegram)
+	e.dispatchTo(model.ProviderTelegram, e.at(2026, 12, 10, 20, 11))
+	want := "Anything to log today?\nYou haven't added any spending today. It takes a minute.\n\n" +
+		"Add transaction: https://econumo.example/app/?add=transaction&src=telegram"
+	if got := lastText(t, e.client.Fake); got != want {
+		t.Fatalf("text = %q, want %q", got, want)
+	}
+	if d := e.deliveryVia(n.ID, model.ProviderTelegram); d.Status != model.DeliverySent {
+		t.Fatalf("delivery = %+v, want sent", d)
+	}
+	if got := e.get(n.ID); got.State != model.NotificationActive {
+		t.Fatalf("state = %s, want active", got.State)
+	}
+}
+
+// A transaction logged (in the fake facts) after the snapshot read and before
+// the claim: the judgement runs in prepare, inside the claim, so it sees it,
+// and only this delivery is skipped. This is not a real-commit race; the
+// notification tests have no real transaction store.
+func TestDispatch_ReminderLoggedBeforeClaim(t *testing.T) {
+	push := &pushSender{provider: model.ProviderWebPush}
+	e, n := reminderEnv(t, func(e *dispatchEnv) { withTelegram(e); withPush(push)(e) })
+	e.beforeClaim = func() { e.logged(e.at(2026, 12, 10, 20, 11)) }
+	e.dispatchTo(model.ProviderTelegram, e.at(2026, 12, 10, 20, 12))
+	if got := e.client.attempts(); got != 0 {
+		t.Fatalf("telegram attempts = %d, want 0", got)
+	}
+	e.requireSkipped(n, model.ProviderTelegram, "resolved")
+	if d := e.deliveryVia(n.ID, model.ProviderWebPush); d.Status != model.DeliveryPending {
+		t.Fatalf("sibling delivery = %+v, want pending", d)
+	}
+}
+
+func TestDispatch_ReminderSwitchedOffBeforeClaim(t *testing.T) {
+	e, n := reminderEnv(t, withTelegram)
+	e.beforeClaim = func() { e.setReminderSettings(func(s *model.NotifySettings) { s.Reminder = false }) }
+	e.dispatchTo(model.ProviderTelegram, e.at(2026, 12, 10, 20, 12))
+	if got := e.client.attempts(); got != 0 {
+		t.Fatalf("telegram attempts = %d, want 0", got)
+	}
+	e.requireSkipped(n, model.ProviderTelegram, "resolved")
+}
+
+// The window now closes at 21:00, before the stored 22:00: the push expires
+// at the new close.
+func TestDispatch_ReminderShortenedWindow(t *testing.T) {
+	push := &pushSender{provider: model.ProviderWebPush}
+	e, n := reminderEnv(t, withPush(push))
+	e.setReminderSettings(func(s *model.NotifySettings) { s.To = 21 })
+	e.dispatchTo(model.ProviderWebPush, e.at(2026, 12, 10, 20, 15))
+	if len(push.msgs) != 1 {
+		t.Fatalf("push sends = %d, want 1", len(push.msgs))
+	}
+	m, closes := push.msgs[0], e.at(2026, 12, 10, 21, 0)
+	if !m.Deadline.Equal(closes) || m.Push == nil || m.Push.Expires != closes.Unix() {
+		t.Fatalf("message = %+v, want deadline and expiry %s", m, closes)
+	}
+	if m.Push.URL != "/?add=transaction&src=push" || m.Push.Tag != n.ID.String() || m.Push.Title != "Anything to log today?" {
+		t.Fatalf("push = %+v", *m.Push)
+	}
+}
+
+// The close moves from 22 to 21 after the claim, still in the future: the
+// message goes, held to the new close.
+func TestDispatch_ReminderCloseMovedEarlierAfterClaim(t *testing.T) {
+	push := &pushSender{provider: model.ProviderWebPush}
+	e, _ := reminderEnv(t, withPush(push))
+	e.beforeSend = func() { e.setReminderSettings(func(s *model.NotifySettings) { s.To = 21 }) }
+	e.dispatchTo(model.ProviderWebPush, e.at(2026, 12, 10, 20, 30))
+	if len(push.msgs) != 1 {
+		t.Fatalf("push sends = %d, want 1", len(push.msgs))
+	}
+	m, closes := push.msgs[0], e.at(2026, 12, 10, 21, 0)
+	if !m.Deadline.Equal(closes) || !m.Lifetime.Equal(closes) || m.Push == nil || m.Push.Expires != closes.Unix() {
+		t.Fatalf("message = %+v, want deadline, lifetime and expiry %s", m, closes)
+	}
+}
+
+func TestDispatch_ReminderSendContextEndsAtExpiry(t *testing.T) {
+	e, _ := reminderEnv(t, withTelegram)
+	e.dispatchTo(model.ProviderTelegram, e.at(2026, 12, 10, 21, 59).Add(50*time.Second))
+	if got := e.client.attempts(); got != 1 {
+		t.Fatalf("telegram attempts = %d, want 1", got)
+	}
+	if e.client.budget <= 0 || e.client.budget > 10*time.Second {
+		t.Fatalf("send context budget = %s, want at most the 10s left", e.client.budget)
+	}
+}
+
+func TestDispatch_ClockPassesExpiryAfterClaim(t *testing.T) {
+	e, n := reminderEnv(t, withTelegram)
+	e.beforeSend = func() { e.clock.t = e.at(2026, 12, 10, 22, 0) }
+	e.dispatchTo(model.ProviderTelegram, e.at(2026, 12, 10, 21, 59))
+	if got := e.client.attempts(); got != 0 {
+		t.Fatalf("telegram attempts = %d, want 0", got)
+	}
+	e.requireSkipped(n, model.ProviderTelegram, "expired")
+}
+
+func TestDispatch_OptOutOrShorterCloseAfterClaim(t *testing.T) {
+	for name, tc := range map[string]struct {
+		change func(*model.NotifySettings)
+		reason string
+	}{
+		"opt-out":        {func(s *model.NotifySettings) { s.Reminder = false }, "resolved"},
+		"close 22 to 21": {func(s *model.NotifySettings) { s.To = 21 }, "expired"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, n := reminderEnv(t, withTelegram)
+			e.beforeSend = func() { e.setReminderSettings(tc.change) }
+			e.dispatchTo(model.ProviderTelegram, e.at(2026, 12, 10, 21, 30))
+			if got := e.client.attempts(); got != 0 {
+				t.Fatalf("telegram attempts = %d, want 0", got)
+			}
+			e.requireSkipped(n, model.ProviderTelegram, tc.reason)
+		})
+	}
+}
+
+func TestDispatch_ReminderTelegramRetryAfterPastExpiry(t *testing.T) {
+	t.Run("past the expiry", func(t *testing.T) {
+		e, n := reminderEnv(t, withTelegram)
+		e.client.QueueSendError(&telegram.RetryAfterError{After: 2 * time.Hour})
+		e.dispatchTo(model.ProviderTelegram, e.at(2026, 12, 10, 20, 15))
+		e.requireSkipped(n, model.ProviderTelegram, "expired")
+	})
+	t.Run("inside the window", func(t *testing.T) {
+		e, n := reminderEnv(t, withTelegram)
+		e.client.QueueSendError(&telegram.RetryAfterError{After: 10 * time.Minute})
+		e.dispatchTo(model.ProviderTelegram, e.at(2026, 12, 10, 20, 15))
+		if d := e.deliveryVia(n.ID, model.ProviderTelegram); d.Status != model.DeliveryPending || !d.NextAttemptAt.Equal(e.at(2026, 12, 10, 20, 25)) {
+			t.Fatalf("delivery = %+v, want pending until 20:25", d)
 		}
 	})
 }

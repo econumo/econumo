@@ -12,6 +12,7 @@ import { queryClient } from '@/app/queryClient'
 import { queryKeys } from '@/app/queryKeys'
 import { navigateTo } from '@/app/routerRef'
 import { resetAnalyticsIdentity } from '@/lib/analytics'
+import { rememberPostLoginRedirect } from '@/features/authserver/postLoginRedirect'
 
 declare module 'axios' {
   interface AxiosRequestConfig {
@@ -224,6 +225,9 @@ export function finishDeletionCleanup(): void {
 // What any request answered 401 does for an ordinary expired session; the
 // offline queue stays for the same user's next sign-in.
 export function expireSession(): void {
+  // a reminder link opened on an expired session still opens its form after
+  // sign-in; the helper keeps only allowlisted links
+  rememberPostLoginRedirect(window.location.pathname + window.location.search)
   removeToken()
   // No page reload happens here (client-side navigation only), so the
   // analytics module state would otherwise survive and misattribute the

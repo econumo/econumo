@@ -20,7 +20,8 @@ vi.mock('./useInbox', async (importOriginal) => ({
 function makeInbox(over: Partial<Inbox> = {}): Inbox {
   return {
     failedWrites: [],
-    lowBalance: { items: [], numberFormat: null },
+    lowBalance: { items: [], reminder: null, numberFormat: null },
+    reminder: null,
     dueRecurring: [],
     invites: [],
     markedConnections: [],
