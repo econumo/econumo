@@ -4,7 +4,6 @@ import * as appsApi from '@/api/apps'
 import type { AppActivityListDto } from '@/api/dto/apps'
 import type { Id } from '@/api/types'
 import { queryKeys } from '@/app/queryKeys'
-import { appActivityAvailable } from '@/lib/config'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { getToken, hasToken } from '@/lib/storage'
 import { SessionChangedError, isActivityCursorInvalid } from '../errors'
@@ -41,7 +40,7 @@ export function useAppActivity({ appId }: { appId?: Id }): UseInfiniteQueryResul
     queryFn: ({ pageParam }) => fetchActivityPage(appId, pageParam),
     initialPageParam: undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
-    enabled: appActivityAvailable() && hasToken(),
+    enabled: hasToken(),
     // The app-wide policy retries network errors forever, which would hide the error states.
     retry: (n, err) => !isActivityCursorInvalid(err) && !(err instanceof SessionChangedError) && n < 2,
   })

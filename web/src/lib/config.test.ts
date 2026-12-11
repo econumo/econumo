@@ -1,4 +1,4 @@
-import { getInstanceId, backendHost, selfHosted, locale, isCustomApiAllowed, isRegistrationAllowed, getVersion, getVersionLabel, getVersionRef, getCacheBuster, getBillingUrl, getUserDeletionDays, mcpUrl, isAiDecisionsEnabled, isDesktop, isAppleWalletImportEnabled, desktopMcpUrl, desktopExecutable, appsAvailable, appsIssuer, isAppsEnabled, appActivityAvailable, isAppActivityEnabled, isAppInstallByAddressEnabled, getAccountKinds, isAiStatementsEnabled } from './config'
+import { getInstanceId, backendHost, selfHosted, locale, isCustomApiAllowed, isRegistrationAllowed, getVersion, getVersionLabel, getVersionRef, getCacheBuster, getBillingUrl, getUserDeletionDays, mcpUrl, isAiDecisionsEnabled, isDesktop, isAppleWalletImportEnabled, desktopMcpUrl, desktopExecutable, appsAvailable, appsIssuer, isAppsEnabled, isAppInstallByAddressEnabled, getAccountKinds, isAiStatementsEnabled } from './config'
 
 beforeEach(() => {
   localStorage.clear()
@@ -195,19 +195,6 @@ describe('desktop keys', () => {
 
 describe('apps', () => {
   const MCP = window.location.origin + '/mcp'
-
-  it('the activity log needs only the OAuth server, not ECONUMO_APPS', () => {
-    window.econumoConfig = { APPS: false, MCP_URL: MCP }
-    expect(appActivityAvailable()).toBe(true)
-    expect(isAppActivityEnabled()).toBe(true)
-    expect(appsAvailable()).toBe(false)
-    window.econumoConfig = { APPS: false, MCP_URL: 'https://m.test/mcp' }
-    expect(appActivityAvailable()).toBe(false)
-    expect(isAppActivityEnabled()).toBe(true)
-    window.econumoConfig = { APPS: false, MCP_URL: '' }
-    expect(appActivityAvailable()).toBe(false)
-    expect(isAppActivityEnabled()).toBe(false)
-  })
 
   it('isAppsEnabled is the server switch alone', () => {
     window.econumoConfig = { APPS: true }

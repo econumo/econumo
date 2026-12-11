@@ -3558,10 +3558,10 @@
       "entry": "{subject} : {verb}",
       "summary": "{subject} : {verb} {count} fois | {subject} : {verb} {count} fois",
       "title": "Activité",
-      "pageTitle": "Activité des applications",
+      "pageTitle": "Activité",
       "link": "Activité",
-      "allApps": "Toutes les applications",
-      "filter": "Application",
+      "allApps": "Toutes les applications et jetons API",
+      "filter": "Application ou jeton API",
       "empty": "Aucune activité pour l'instant.",
       "loadFailed": "L'activité n'a pas pu être chargée.",
       "pageFailed": "La suite de l'activité n'a pas pu être chargée.",
@@ -3667,7 +3667,9 @@
         "shown": "affiché",
         "skipped": "ignoré",
         "unarchived": "désarchivé"
-      }
+      },
+      "intro": "Ce que les applications et les jetons API ont fait de vos données.",
+      "tokenMark": "Jeton API"
     }
   }
 }

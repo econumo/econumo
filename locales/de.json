@@ -3558,10 +3558,10 @@
       "entry": "{subject}: {verb}",
       "summary": "{subject}: einmal {verb} | {subject}: {count}-mal {verb}",
       "title": "Aktivität",
-      "pageTitle": "App-Aktivität",
+      "pageTitle": "Aktivität",
       "link": "Aktivität",
-      "allApps": "Alle Apps",
-      "filter": "App",
+      "allApps": "Alle Apps und API-Tokens",
+      "filter": "App oder API-Token",
       "empty": "Noch keine Aktivität.",
       "loadFailed": "Die Aktivität konnte nicht geladen werden.",
       "pageFailed": "Weitere Aktivität konnte nicht geladen werden.",
@@ -3667,7 +3667,9 @@
         "shown": "eingeblendet",
         "skipped": "übersprungen",
         "unarchived": "aus dem Archiv geholt"
-      }
+      },
+      "intro": "Was Apps und API-Tokens mit Ihren Daten gemacht haben.",
+      "tokenMark": "API-Token"
     }
   }
 }

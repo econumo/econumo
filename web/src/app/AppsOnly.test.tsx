@@ -1,12 +1,11 @@
 import { render, screen } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
-import { AppActivityOnly, AppsOnly } from './AppsOnly'
+import { AppsOnly } from './AppsOnly'
 
 function renderAt(path: string) {
   const router = createMemoryRouter(
     [
       { path: '/', element: <div>HOME</div> },
-      { element: <AppActivityOnly />, children: [{ path: '/settings/apps/activity', element: <div>ACTIVITY</div> }] },
       {
         element: <AppsOnly />,
         children: [
@@ -41,18 +40,5 @@ it.each([
   const router = renderAt(path)
   expect(await screen.findByText('HOME')).toBeInTheDocument()
   expect(screen.queryByText(page)).not.toBeInTheDocument()
-  expect(router.state.location.pathname).toBe('/')
-})
-
-it('keeps the activity page while apps are off but the OAuth server is on', async () => {
-  window.econumoConfig = { APPS: false, MCP_URL: 'https://econumo.example.test/mcp' }
-  renderAt('/settings/apps/activity')
-  expect(await screen.findByText('ACTIVITY')).toBeInTheDocument()
-})
-
-it('sends the activity page home while the OAuth server is off', async () => {
-  window.econumoConfig = { APPS: false, MCP_URL: '' }
-  const router = renderAt('/settings/apps/activity')
-  expect(await screen.findByText('HOME')).toBeInTheDocument()
   expect(router.state.location.pathname).toBe('/')
 })

@@ -6,12 +6,12 @@ type WriteItem = Extract<AppActivityItemDto, { type: 'write' }>
 type ReadsItem = Extract<AppActivityItemDto, { type: 'reads' }>
 
 const write = (subject: string, verb: string): WriteItem => ({
-  type: 'write', clientId: 'e1000000-0000-0000-0000-000000000003', appName: 'Notes', subject, verb,
+  type: 'write', clientId: 'e1000000-0000-0000-0000-000000000003', appName: 'Notes', source: 'app', subject, verb,
   day: '2026-12-08', at: '2026-12-08 10:00:00', outcome: 'ok', count: 1, counts: null, link: null,
 })
 
 const reads = (subject: string, verb: string, count: number): ReadsItem => ({
-  type: 'reads', clientId: 'e1000000-0000-0000-0000-000000000003', appName: 'Notes', subject, verb,
+  type: 'reads', clientId: 'e1000000-0000-0000-0000-000000000003', appName: 'Notes', source: 'app', subject, verb,
   day: '2026-12-08', at: '2026-12-08 10:00:00', outcome: null, count, counts: { ok: count, refused: 0, failed: 0 }, link: null,
 })
 

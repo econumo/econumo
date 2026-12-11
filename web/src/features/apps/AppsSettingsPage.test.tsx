@@ -241,13 +241,13 @@ describe('the Activity link', () => {
     arrange()
     renderPage()
     expect(await screen.findByText(shown)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Activity' })).toHaveAttribute('href', '/settings/apps/activity')
+    expect(screen.getByRole('link', { name: 'Activity' })).toHaveAttribute('href', '/settings/profile/activity')
   })
 
   it('is there while the list is still loading', () => {
     vi.mocked(getAppList).mockImplementation(() => new Promise(() => {}))
     renderPage({ restoring: true })
-    expect(screen.getByRole('link', { name: 'Activity' })).toHaveAttribute('href', '/settings/apps/activity')
+    expect(screen.getByRole('link', { name: 'Activity' })).toHaveAttribute('href', '/settings/profile/activity')
   })
 
   it('is absent when the server has apps off', async () => {

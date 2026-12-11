@@ -3558,10 +3558,10 @@
       "entry": "{subject}: {verb}",
       "summary": "{subject}: {verb} {count} vez | {subject}: {verb} {count} vezes",
       "title": "Atividade",
-      "pageTitle": "Atividade das aplicações",
+      "pageTitle": "Atividade",
       "link": "Atividade",
-      "allApps": "Todas as aplicações",
-      "filter": "Aplicação",
+      "allApps": "Todas as aplicações e tokens de API",
+      "filter": "Aplicação ou token de API",
       "empty": "Ainda não há atividade.",
       "loadFailed": "Não foi possível carregar a atividade.",
       "pageFailed": "Não foi possível carregar mais atividade.",
@@ -3667,7 +3667,9 @@
         "shown": "mostrado",
         "skipped": "ignorado",
         "unarchived": "desarquivado"
-      }
+      },
+      "intro": "O que as aplicações e os tokens de API fizeram com os seus dados.",
+      "tokenMark": "Token de API"
     }
   }
 }

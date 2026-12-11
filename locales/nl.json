@@ -3558,10 +3558,10 @@
       "entry": "{subject}: {verb}",
       "summary": "{subject}: {count} keer {verb} | {subject}: {count} keer {verb}",
       "title": "Activiteit",
-      "pageTitle": "App-activiteit",
+      "pageTitle": "Activiteit",
       "link": "Activiteit",
-      "allApps": "Alle apps",
-      "filter": "App",
+      "allApps": "Alle apps en API-tokens",
+      "filter": "App of API-token",
       "empty": "Nog geen activiteit.",
       "loadFailed": "De activiteit kon niet worden geladen.",
       "pageFailed": "Meer activiteit kon niet worden geladen.",
@@ -3667,7 +3667,9 @@
         "shown": "getoond",
         "skipped": "overgeslagen",
         "unarchived": "uit archief gehaald"
-      }
+      },
+      "intro": "Wat apps en API-tokens met uw gegevens hebben gedaan.",
+      "tokenMark": "API-token"
     }
   }
 }

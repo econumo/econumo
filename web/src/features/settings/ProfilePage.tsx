@@ -358,6 +358,13 @@ export function ProfilePage() {
           {t('user.page.settings.profile.tokens.menu_item')}
           <ChevronRight className="size-4 text-muted-foreground" />
         </Link>
+        <Link
+          to={RouterPage.SETTINGS_ACTIVITY}
+          className="flex items-center justify-between gap-2 rounded-lg bg-econumo-card px-4 py-3.5 text-sm hover:bg-econumo-hover"
+        >
+          {t('apps.activity.title')}
+          <ChevronRight className="size-4 text-muted-foreground" />
+        </Link>
         {connectedAppsAvailable ? (
           <Link
             to={RouterPage.SETTINGS_CONNECTED_APPS}

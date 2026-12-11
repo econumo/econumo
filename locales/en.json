@@ -3558,10 +3558,10 @@
       "entry": "{subject}: {verb}",
       "summary": "{subject}: {verb} {count} time | {subject}: {verb} {count} times",
       "title": "Activity",
-      "pageTitle": "App activity",
+      "pageTitle": "Activity",
       "link": "Activity",
-      "allApps": "All apps",
-      "filter": "App",
+      "allApps": "All apps and API tokens",
+      "filter": "App or API token",
       "empty": "No activity yet.",
       "loadFailed": "Activity couldn't be loaded.",
       "pageFailed": "More activity couldn't be loaded.",
@@ -3667,7 +3667,9 @@
         "shown": "shown",
         "skipped": "skipped",
         "unarchived": "unarchived"
-      }
+      },
+      "intro": "What apps and API tokens did with your data.",
+      "tokenMark": "API token"
     }
   }
 }

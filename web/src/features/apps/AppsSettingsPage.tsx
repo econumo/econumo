@@ -34,14 +34,14 @@ export function AppsSettingsPage(): JSX.Element {
 
   const activity = isCompact ? (
     <Button asChild variant="ghost" size="icon">
-      <Link to={RouterPage.SETTINGS_APPS_ACTIVITY} aria-label={t('apps.activity.title')} title={t('apps.activity.title')}>
+      <Link to={RouterPage.SETTINGS_ACTIVITY} aria-label={t('apps.activity.title')} title={t('apps.activity.title')}>
         <History className="size-5" />
       </Link>
     </Button>
   ) : (
     // SettingsShell widens only <button> actions; this one is a link.
     <Button asChild variant="secondary" size="sm" className="min-w-44">
-      <Link to={RouterPage.SETTINGS_APPS_ACTIVITY}>
+      <Link to={RouterPage.SETTINGS_ACTIVITY}>
         <History className="size-4" />
         {t('apps.activity.title')}
       </Link>

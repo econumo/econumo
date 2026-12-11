@@ -67,13 +67,17 @@ export interface IssueAppCodeResultDto {
   code: string
 }
 
+// Who a row is attributed to: an OAuth client (an app or an MCP client) or a
+// personal API token.
+export type AppActivitySource = 'app' | 'token'
+
 export type AppActivityItemDto =
-  | { type: 'write'; clientId: Id; appName: string; subject: string; verb: string; day: string; at: string; outcome: 'ok' | 'refused' | 'failed'; count: number; counts: null; link: { type: 'account'; id: Id } | null }
-  | { type: 'reads'; clientId: Id; appName: string; subject: string; verb: string; day: string; at: string; outcome: null; count: number; counts: { ok: number; refused: number; failed: number }; link: null }
+  | { type: 'write'; clientId: Id; appName: string; source: AppActivitySource; subject: string; verb: string; day: string; at: string; outcome: 'ok' | 'refused' | 'failed'; count: number; counts: null; link: { type: 'account'; id: Id } | null }
+  | { type: 'reads'; clientId: Id; appName: string; source: AppActivitySource; subject: string; verb: string; day: string; at: string; outcome: null; count: number; counts: { ok: number; refused: number; failed: number }; link: null }
 
 export interface AppActivityListDto {
   items: AppActivityItemDto[]
-  apps: { id: Id; name: string }[]
+  apps: { id: Id; name: string; source: AppActivitySource }[]
   timezone: string
   nextCursor: string | null
 }

@@ -3558,10 +3558,10 @@
       "entry": "{subject}：{verb}",
       "summary": "{subject}：{verb} {count} 次",
       "title": "活动",
-      "pageTitle": "应用活动",
+      "pageTitle": "活动",
       "link": "活动",
-      "allApps": "所有应用",
-      "filter": "应用",
+      "allApps": "所有应用和 API 令牌",
+      "filter": "应用或 API 令牌",
       "empty": "暂无活动。",
       "loadFailed": "无法加载活动。",
       "pageFailed": "无法加载更多活动。",
@@ -3667,7 +3667,9 @@
         "shown": "已显示",
         "skipped": "已跳过",
         "unarchived": "已取消归档"
-      }
+      },
+      "intro": "应用和 API 令牌对您的数据做了什么。",
+      "tokenMark": "API 令牌"
     }
   }
 }

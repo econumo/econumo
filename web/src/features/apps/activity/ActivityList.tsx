@@ -2,7 +2,7 @@ import type { JSX } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import type { AppActivityItemDto } from '@/api/dto/apps'
+import type { AppActivityItemDto, AppActivitySource } from '@/api/dto/apps'
 import { RouterPage } from '@/app/router-pages'
 import { OfflineUnavailable } from '@/components/OfflineUnavailable'
 import { Button } from '@/components/ui/button'
@@ -121,7 +121,7 @@ function ActivityRow({ item, lang }: { item: AppActivityItemDto; lang: string })
     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
       <span className="text-sm [overflow-wrap:anywhere]">{activityItemText(t, item, lang)}</span>
       <span className="flex min-w-0 items-baseline gap-1 text-xs text-muted-foreground">
-        <span className="min-w-0 truncate">{item.appName}</span>
+        <SourceName name={item.appName} source={item.source} />
         <span className="shrink-0">· {item.type === 'reads' ? t('apps.activity.lastAt', { time }) : time}</span>
       </span>
       {notes.length > 0 ? <span className="text-xs text-destructive">{notes.join(' · ')}</span> : null}
@@ -141,4 +141,19 @@ function ActivityRow({ item, lang }: { item: AppActivityItemDto; lang: string })
     )
   }
   return <div className={row}>{body}</div>
+}
+
+// A personal token is named by its label with a muted mark, as "Official" marks
+// a global app; a token without a label shows the mark alone.
+export function SourceName({ name, source }: { name: string; source: AppActivitySource }): JSX.Element {
+  const { t } = useTranslation()
+  if (source !== 'token') {
+    return <span className="min-w-0 truncate">{name}</span>
+  }
+  return (
+    <span className="flex min-w-0 items-baseline gap-1">
+      {name !== '' ? <span className="min-w-0 truncate">{name}</span> : null}
+      <span className="shrink-0 text-xs text-muted-foreground">{t('apps.activity.tokenMark')}</span>
+    </span>
+  )
 }

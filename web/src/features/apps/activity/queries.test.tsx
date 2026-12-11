@@ -20,10 +20,10 @@ const appId = 'e1000000-0000-0000-0000-000000000003'
 
 const page = (nextCursor: string | null, subject = 'transaction'): AppActivityListDto => ({
   items: [{
-    type: 'write', clientId: appId, appName: 'Notes', subject, verb: 'added', day: '2026-12-08',
+    type: 'write', clientId: appId, appName: 'Notes', source: 'app', subject, verb: 'added', day: '2026-12-08',
     at: '2026-12-08 10:00:00', outcome: 'ok', count: 1, counts: null, link: null,
   }],
-  apps: [{ id: appId, name: 'Notes' }],
+  apps: [{ id: appId, name: 'Notes', source: 'app' }],
   timezone: 'UTC',
   nextCursor,
 })
@@ -146,15 +146,20 @@ it('drops an answer that lands after the session changed', async () => {
   expect(trackEvent).not.toHaveBeenCalled()
 })
 
-it('does not fetch while the OAuth server is off or signed out', async () => {
+it('does not fetch while signed out', async () => {
   const { wrapper } = makeWrapper()
-  window.econumoConfig = { APPS: false, MCP_URL: '' }
-  const off = renderHook(() => useAppActivity({}), { wrapper })
-  window.econumoConfig = { APPS: true, MCP_URL: `${window.location.origin}/mcp` }
   removeToken()
   const signedOut = renderHook(() => useAppActivity({ appId }), { wrapper })
   await new Promise((r) => setTimeout(r, 20))
-  expect(off.result.current.fetchStatus).toBe('idle')
   expect(signedOut.result.current.fetchStatus).toBe('idle')
   expect(list).not.toHaveBeenCalled()
+})
+
+it('fetches without an OAuth server: personal tokens are logged on every install', async () => {
+  const { wrapper } = makeWrapper()
+  window.econumoConfig = { APPS: false, MCP_URL: '' }
+  list.mockResolvedValueOnce(page(null))
+  const off = renderHook(() => useAppActivity({}), { wrapper })
+  await waitFor(() => expect(off.result.current.isSuccess).toBe(true))
+  expect(list).toHaveBeenCalledWith({ appId: undefined, cursor: undefined })
 })

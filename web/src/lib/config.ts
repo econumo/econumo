@@ -229,19 +229,8 @@ export function isAppsEnabled(): boolean {
 // there, so a tab opened under another address (a LAN one) could never
 // finish an app's sign-in.
 export function appsAvailable(): boolean {
-  return isAppsEnabled() && appActivityAvailable()
-}
-
-// The activity log covers every OAuth client, MCP ones included, so it needs
-// only the OAuth server (MCP_URL), whatever ECONUMO_APPS says; like apps, only
-// in a tab at the issuer's origin.
-export function appActivityAvailable(): boolean {
   const url = mcpUrl()
-  return url !== '' && issuerOf(url) === window.location.origin
-}
-
-export function isAppActivityEnabled(): boolean {
-  return isAppsEnabled() || (window.econumoConfig?.MCP_URL ?? '') !== ''
+  return isAppsEnabled() && url !== '' && issuerOf(url) === window.location.origin
 }
 
 export function appsIssuer(): string {

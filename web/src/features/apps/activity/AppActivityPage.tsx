@@ -5,32 +5,39 @@ import type { AppActivityListDto } from '@/api/dto/apps'
 import { RouterPage } from '@/app/router-pages'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Button } from '@/components/ui/button'
+import { InfoBox } from '@/components/InfoBox'
 import { SettingsShell } from '@/features/settings/SettingsShell'
 import { useOnline } from '@/hooks/useOnline'
-import { appActivityAvailable, isAppsEnabled } from '@/lib/config'
+import { isAppsEnabled } from '@/lib/config'
+import { previousPathname } from '@/lib/navigation'
 import { useSessionChangedSinceMount } from '../sessionSnapshot'
-import { ActivityList } from './ActivityList'
+import { ActivityList, SourceName } from './ActivityList'
 import { useAppActivity } from './queries'
 
 // Client ids are UUIDs, so this can never name an app.
 const ALL = 'all'
 
+// The page lives under Profile → Security. Opened from the Apps toolbar or a
+// connected app, its back and crumbs return there instead; that origin is the
+// in-app trail, so a reload falls back to Profile.
 export function AppActivityPage(): JSX.Element {
   const { t } = useTranslation()
-  // With apps off the page is reached from Connected apps only (MCP clients).
-  const parent = isAppsEnabled()
-    ? [{ label: t('apps.settings.title'), to: RouterPage.SETTINGS_APPS }]
-    : [
-        { label: t('user.page.settings.profile.menu_item'), to: RouterPage.SETTINGS_PROFILE },
-        { label: t('authserver.apps.title'), to: RouterPage.SETTINGS_CONNECTED_APPS },
-      ]
+  const [from] = useState(() => previousPathname())
+  const profile = { label: t('user.page.settings.profile.menu_item'), to: RouterPage.SETTINGS_PROFILE }
+  const parent =
+    from === RouterPage.SETTINGS_APPS && isAppsEnabled()
+      ? [{ label: t('apps.settings.title'), to: RouterPage.SETTINGS_APPS }]
+      : from === RouterPage.SETTINGS_CONNECTED_APPS
+        ? [profile, { label: t('authserver.apps.title'), to: RouterPage.SETTINGS_CONNECTED_APPS }]
+        : [profile]
   return (
     <SettingsShell
       title={t('apps.activity.pageTitle')}
       backTo={parent[parent.length - 1].to}
       crumbs={[{ label: t('settings.page.header_desktop'), to: RouterPage.SETTINGS }, ...parent]}
     >
-      {appActivityAvailable() ? <AppActivity /> : <p className="px-1 py-2 text-sm text-muted-foreground">{t('apps.page.unavailable')}</p>}
+      <InfoBox>{t('apps.activity.intro')}</InfoBox>
+      <AppActivity />
     </SettingsShell>
   )
 }
@@ -74,7 +81,7 @@ function AppActivity() {
   }
 
   return (
-    <div className="flex flex-col gap-3 pb-4">
+    <div className="flex flex-col gap-3 py-2 pb-4">
       {online ? (
         <div className="flex flex-col gap-1">
           <label htmlFor="app-activity-filter" className="px-1 text-xs text-muted-foreground">{t('apps.activity.filter')}</label>
@@ -86,7 +93,7 @@ function AppActivity() {
               <SelectItem value={ALL}>{t('apps.activity.allApps')}</SelectItem>
               {known.map((app) => (
                 <SelectItem key={app.id} value={app.id}>
-                  <span className="truncate">{app.name}</span>
+                  <SourceName name={app.name} source={app.source} />
                 </SelectItem>
               ))}
             </SelectContent>

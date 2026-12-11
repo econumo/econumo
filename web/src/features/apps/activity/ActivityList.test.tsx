@@ -14,20 +14,20 @@ const ACCOUNT = 'a1000000-0000-0000-0000-000000000001'
 
 function write(over: Partial<Extract<AppActivityItemDto, { type: 'write' }>> = {}): AppActivityItemDto {
   return {
-    type: 'write', clientId: APP, appName: 'Notes', subject: 'transaction', verb: 'added', day: '2026-12-08',
+    type: 'write', clientId: APP, appName: 'Notes', source: 'app', subject: 'transaction', verb: 'added', day: '2026-12-08',
     at: '2026-12-08 10:05:00', outcome: 'ok', count: 1, counts: null, link: null, ...over,
   }
 }
 
 function reads(over: Partial<Extract<AppActivityItemDto, { type: 'reads' }>> = {}): AppActivityItemDto {
   return {
-    type: 'reads', clientId: APP, appName: 'Notes', subject: 'transaction', verb: 'read', day: '2026-12-08',
+    type: 'reads', clientId: APP, appName: 'Notes', source: 'app', subject: 'transaction', verb: 'read', day: '2026-12-08',
     at: '2026-12-08 09:30:00', outcome: null, count: 14, counts: { ok: 12, refused: 1, failed: 1 }, link: null, ...over,
   }
 }
 
 function page(items: AppActivityItemDto[], nextCursor: string | null = null): AppActivityListDto {
-  return { items, apps: [{ id: APP, name: 'Notes' }], timezone: 'UTC', nextCursor }
+  return { items, apps: [{ id: APP, name: 'Notes', source: 'app' }], timezone: 'UTC', nextCursor }
 }
 
 function query(over: Partial<Query> & { pages?: AppActivityListDto[] } = {}): Query {
