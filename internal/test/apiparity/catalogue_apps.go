@@ -158,13 +158,17 @@ func init() {
 		}
 	}})
 
-	// A write token reaches ordinary data routes only: no account security, no
-	// sharing, no app routes, and no budget change that shares an account.
+	// A write token reads data, writes transactions and budget comments, and
+	// nothing else: no structure (tags here), no account security, no sharing,
+	// no app routes, and no budget change.
 	register(Scenario{Name: "app_write_scope", Calls: func() []Call {
 		return []Call{
 			{Label: "get-account-list", Method: "GET", Path: "/api/v1/account/get-account-list", Auth: "appwrite", Setup: SeedAppWriteTokens},
 			{Label: "get-user-data", Method: "GET", Path: "/api/v1/user/get-user-data", Auth: "appwrite"},
-			{Label: "create-tag", Method: "POST", Path: "/api/v1/tag/create-tag", Auth: "appwrite",
+			{Label: "get-connection-list", Method: "GET", Path: "/api/v1/connection/get-connection-list", Auth: "appwrite"},
+			{Label: "create-comment", Method: "POST", Path: "/api/v1/budget/create-comment", Auth: "appwrite",
+				Body: map[string]any{"budgetId": Budget, "elementId": CatFood, "period": "2024-05-01", "comment": "From app"}},
+			{Label: "err:create-tag", Method: "POST", Path: "/api/v1/tag/create-tag", Auth: "appwrite",
 				Body: map[string]any{"id": "10000000-0000-0000-0000-0000000000fd", "name": "From app"}},
 			{Label: "err:get-session-list", Method: "GET", Path: "/api/v1/user/get-session-list", Auth: "appwrite"},
 			{Label: "err:update-password", Method: "POST", Path: "/api/v1/user/update-password", Auth: "appwrite",

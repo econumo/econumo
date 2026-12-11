@@ -31,8 +31,10 @@ const (
 	AppNotifyClearPath = "/api/v1/apps/clear-app-notification"
 )
 
-// AppRoute is a route's classification for app tokens and, when allowed, the
-// action its activity entries carry. The zero value is denied with no action.
+// AppRoute is a route's classification for app tokens and the action its
+// activity entries carry. A denied route may still carry an action: only a full
+// personal token is admitted there, and its entries keep the specific wording
+// ("Category: added"). The zero value is denied with no action.
 type AppRoute struct {
 	Access  AppAccess
 	Subject activity.Subject
@@ -54,18 +56,29 @@ func writes(s activity.Subject, v activity.Verb) AppRoute {
 	return AppRoute{AppAllowed, s, v, activity.KindWrite}
 }
 
-// RouteAction is the action of an app-allowed route; any other route gets the
-// generic action, read for GET and write otherwise.
+func tokenWrites(s activity.Subject, v activity.Verb) AppRoute {
+	return tokenOnly(writes(s, v))
+}
+
+func tokenOnly(r AppRoute) AppRoute {
+	r.Access = AppDenied
+	return r
+}
+
+// RouteAction is the action the table names for a route; any other route gets
+// the generic action, read for GET and write otherwise. An app token is never
+// admitted on a denied route, so a denied route's action is only ever recorded
+// for a personal token.
 func RouteAction(method, path string) activity.Action {
-	if r := AppAccessRoutes[method+" "+path]; r.Access == AppAllowed {
+	if r := AppAccessRoutes[method+" "+path]; r.Subject != "" {
 		return activity.Action{Subject: r.Subject, Verb: r.Verb, Kind: r.Kind}
 	}
 	return genericAction(method)
 }
 
-// TokenRouteAction names a personal token's admitted request to a route no app
-// may call. Ingest is the one such route with a subject: a Wallet shortcut's
-// bank transaction arriving.
+// TokenRouteAction names a personal token's admitted request to a route the
+// table gives no action. Ingest is the one such route with a subject: a Wallet
+// shortcut's bank transaction arriving.
 func TokenRouteAction(method, path string) activity.Action {
 	if strings.HasPrefix(path, IngestPathPrefix) {
 		return activity.Action{Subject: activity.SubjectImportEvent, Verb: activity.VerbReceived, Kind: activity.KindWrite}
@@ -86,27 +99,38 @@ func genericAction(method string) activity.Action {
 // AppAccessRoutes classifies every registered /api/v1 route for write-scoped
 // app tokens, keyed "METHOD /path". A route missing here is denied (the zero
 // value); the apiparity guard requires every registered route to be listed.
-// No app reaches sign-in, sessions, tokens, credentials, billing, privacy
-// switches, sharing, the authserver and oauth routes, or the apps routes other
-// than set-app-launcher, send-app-notification and clear-app-notification,
-// whatever it was granted.
+//
+// The owner's rule (2026-12-11): a write app reads the user's data
+// (accounts, budgets, plans, reports, classifications, dictionaries,
+// transactions, recurring payments, import history, connections, so it can
+// match users), writes transactions and budget comments, and brings data in
+// (a CSV import, importing or retrying a queued bank transaction, importing a
+// deleted one again). It changes no structure and no import setup: accounts,
+// folders, budgets, envelopes, limits, categories, tags, payees, labels,
+// currencies, debts, recurring payments, settings, the queue's skip and
+// discard, rules and suggestions are denied (tokenOnly keeps their activity
+// wording for personal tokens). No app
+// reaches sign-in, sessions, tokens, credentials, billing, privacy switches,
+// sharing, the authserver and oauth routes, desktop profiles, or the apps
+// routes other than set-app-launcher, send-app-notification and
+// clear-app-notification.
 var AppAccessRoutes = map[string]AppRoute{
-	"POST /api/v1/account/create-account":  writes(activity.SubjectAccount, activity.VerbAdded),
-	"POST /api/v1/account/update-account":  writes(activity.SubjectAccount, activity.VerbChanged),
-	"POST /api/v1/account/delete-account":  writes(activity.SubjectAccount, activity.VerbDeleted),
+	"POST /api/v1/account/create-account":  tokenWrites(activity.SubjectAccount, activity.VerbAdded),
+	"POST /api/v1/account/update-account":  tokenWrites(activity.SubjectAccount, activity.VerbChanged),
+	"POST /api/v1/account/delete-account":  tokenWrites(activity.SubjectAccount, activity.VerbDeleted),
 	"GET /api/v1/account/get-account-list": reads(activity.SubjectAccount),
-	"POST /api/v1/account/move-account":    writes(activity.SubjectAccount, activity.VerbMoved),
+	"POST /api/v1/account/move-account":    tokenWrites(activity.SubjectAccount, activity.VerbMoved),
 	"POST /api/v1/account/grant-access":    denied,
 	"POST /api/v1/account/accept-access":   denied,
 	"POST /api/v1/account/decline-access":  denied,
 	"POST /api/v1/account/revoke-access":   denied,
-	"POST /api/v1/account/create-folder":   writes(activity.SubjectFolder, activity.VerbAdded),
-	"POST /api/v1/account/update-folder":   writes(activity.SubjectFolder, activity.VerbChanged),
-	"POST /api/v1/account/hide-folder":     writes(activity.SubjectFolder, activity.VerbHidden),
-	"POST /api/v1/account/show-folder":     writes(activity.SubjectFolder, activity.VerbShown),
-	"POST /api/v1/account/replace-folder":  writes(activity.SubjectFolder, activity.VerbDeleted),
+	"POST /api/v1/account/create-folder":   tokenWrites(activity.SubjectFolder, activity.VerbAdded),
+	"POST /api/v1/account/update-folder":   tokenWrites(activity.SubjectFolder, activity.VerbChanged),
+	"POST /api/v1/account/hide-folder":     tokenWrites(activity.SubjectFolder, activity.VerbHidden),
+	"POST /api/v1/account/show-folder":     tokenWrites(activity.SubjectFolder, activity.VerbShown),
+	"POST /api/v1/account/replace-folder":  tokenWrites(activity.SubjectFolder, activity.VerbDeleted),
 	"GET /api/v1/account/get-folder-list":  reads(activity.SubjectFolder),
-	"POST /api/v1/account/move-folder":     writes(activity.SubjectFolder, activity.VerbMoved),
+	"POST /api/v1/account/move-folder":     tokenWrites(activity.SubjectFolder, activity.VerbMoved),
 
 	// The apps module: the SPA's app management, session only, and the three
 	// routes an app calls with its own token. Of those, send and clear are
@@ -135,38 +159,33 @@ var AppAccessRoutes = map[string]AppRoute{
 	"GET /api/v1/authserver/get-connected-app-list":    denied,
 	"POST /api/v1/authserver/revoke-connected-app":     denied,
 
-	"POST /api/v1/budget/create-budget": writes(activity.SubjectBudget, activity.VerbAdded),
-	// Its accountIds can add the caller's private accounts to a shared budget,
-	// which is a share, like add-account.
-	"POST /api/v1/budget/update-budget": denied,
-	"POST /api/v1/budget/delete-budget": writes(activity.SubjectBudget, activity.VerbDeleted),
-	// The copy grants budget access to the source's other participants.
-	"POST /api/v1/budget/clone-budget":        denied,
-	"POST /api/v1/budget/archive-budget":      writes(activity.SubjectBudget, activity.VerbArchived),
-	"POST /api/v1/budget/unarchive-budget":    writes(activity.SubjectBudget, activity.VerbUnarchived),
-	"POST /api/v1/budget/reset-budget":        writes(activity.SubjectBudget, activity.VerbReset),
-	"GET /api/v1/budget/get-budget":           reads(activity.SubjectBudget),
-	"GET /api/v1/budget/get-budget-list":      reads(activity.SubjectBudget),
-	"GET /api/v1/budget/get-budget-plan":      reads(activity.SubjectPlan),
-	"GET /api/v1/budget/get-transaction-list": reads(activity.SubjectTransaction),
-	"POST /api/v1/budget/create-folder":       writes(activity.SubjectBudgetFolder, activity.VerbAdded),
-	"POST /api/v1/budget/update-folder":       writes(activity.SubjectBudgetFolder, activity.VerbChanged),
-	"POST /api/v1/budget/delete-folder":       writes(activity.SubjectBudgetFolder, activity.VerbDeleted),
-	"POST /api/v1/budget/move-folder":         writes(activity.SubjectBudgetFolder, activity.VerbMoved),
-	"POST /api/v1/budget/create-envelope":     writes(activity.SubjectEnvelope, activity.VerbAdded),
-	"POST /api/v1/budget/update-envelope":     writes(activity.SubjectEnvelope, activity.VerbChanged),
-	"POST /api/v1/budget/delete-envelope":     writes(activity.SubjectEnvelope, activity.VerbDeleted),
-	"POST /api/v1/budget/grant-access":        denied,
-	"POST /api/v1/budget/accept-access":       denied,
-	"POST /api/v1/budget/revoke-access":       denied,
-	"POST /api/v1/budget/decline-access":      denied,
-	// Adding an account to a shared budget shows its transactions to the other
-	// members, a share; removing one only narrows sharing.
+	"POST /api/v1/budget/create-budget":           tokenWrites(activity.SubjectBudget, activity.VerbAdded),
+	"POST /api/v1/budget/update-budget":           denied,
+	"POST /api/v1/budget/delete-budget":           tokenWrites(activity.SubjectBudget, activity.VerbDeleted),
+	"POST /api/v1/budget/clone-budget":            denied,
+	"POST /api/v1/budget/archive-budget":          tokenWrites(activity.SubjectBudget, activity.VerbArchived),
+	"POST /api/v1/budget/unarchive-budget":        tokenWrites(activity.SubjectBudget, activity.VerbUnarchived),
+	"POST /api/v1/budget/reset-budget":            tokenWrites(activity.SubjectBudget, activity.VerbReset),
+	"GET /api/v1/budget/get-budget":               reads(activity.SubjectBudget),
+	"GET /api/v1/budget/get-budget-list":          reads(activity.SubjectBudget),
+	"GET /api/v1/budget/get-budget-plan":          reads(activity.SubjectPlan),
+	"GET /api/v1/budget/get-transaction-list":     reads(activity.SubjectTransaction),
+	"POST /api/v1/budget/create-folder":           tokenWrites(activity.SubjectBudgetFolder, activity.VerbAdded),
+	"POST /api/v1/budget/update-folder":           tokenWrites(activity.SubjectBudgetFolder, activity.VerbChanged),
+	"POST /api/v1/budget/delete-folder":           tokenWrites(activity.SubjectBudgetFolder, activity.VerbDeleted),
+	"POST /api/v1/budget/move-folder":             tokenWrites(activity.SubjectBudgetFolder, activity.VerbMoved),
+	"POST /api/v1/budget/create-envelope":         tokenWrites(activity.SubjectEnvelope, activity.VerbAdded),
+	"POST /api/v1/budget/update-envelope":         tokenWrites(activity.SubjectEnvelope, activity.VerbChanged),
+	"POST /api/v1/budget/delete-envelope":         tokenWrites(activity.SubjectEnvelope, activity.VerbDeleted),
+	"POST /api/v1/budget/grant-access":            denied,
+	"POST /api/v1/budget/accept-access":           denied,
+	"POST /api/v1/budget/revoke-access":           denied,
+	"POST /api/v1/budget/decline-access":          denied,
 	"POST /api/v1/budget/add-account":             denied,
-	"POST /api/v1/budget/remove-account":          writes(activity.SubjectBudgetAccount, activity.VerbRemoved),
-	"POST /api/v1/budget/change-element-currency": writes(activity.SubjectBudgetElement, activity.VerbChanged),
-	"POST /api/v1/budget/set-limit":               writes(activity.SubjectPlan, activity.VerbChanged),
-	"POST /api/v1/budget/move-element":            writes(activity.SubjectBudgetElement, activity.VerbMoved),
+	"POST /api/v1/budget/remove-account":          tokenWrites(activity.SubjectBudgetAccount, activity.VerbRemoved),
+	"POST /api/v1/budget/change-element-currency": tokenWrites(activity.SubjectBudgetElement, activity.VerbChanged),
+	"POST /api/v1/budget/set-limit":               tokenWrites(activity.SubjectPlan, activity.VerbChanged),
+	"POST /api/v1/budget/move-element":            tokenWrites(activity.SubjectBudgetElement, activity.VerbMoved),
 	"GET /api/v1/budget/get-comment-list":         reads(activity.SubjectComment),
 	"POST /api/v1/budget/create-comment":          writes(activity.SubjectComment, activity.VerbAdded),
 	"POST /api/v1/budget/update-comment":          writes(activity.SubjectComment, activity.VerbChanged),
@@ -174,17 +193,17 @@ var AppAccessRoutes = map[string]AppRoute{
 	"GET /api/v1/report/get-flow-report":          reads(activity.SubjectReport),
 	"GET /api/v1/report/get-net-worth-report":     reads(activity.SubjectReport),
 
-	"POST /api/v1/category/create-category":    writes(activity.SubjectCategory, activity.VerbAdded),
-	"POST /api/v1/category/update-category":    writes(activity.SubjectCategory, activity.VerbChanged),
-	"POST /api/v1/category/archive-category":   writes(activity.SubjectCategory, activity.VerbArchived),
-	"POST /api/v1/category/unarchive-category": writes(activity.SubjectCategory, activity.VerbUnarchived),
-	"POST /api/v1/category/delete-category":    writes(activity.SubjectCategory, activity.VerbDeleted),
-	"POST /api/v1/category/merge-category":     writes(activity.SubjectCategory, activity.VerbMerged),
-	"POST /api/v1/category/move-category":      writes(activity.SubjectCategory, activity.VerbMoved),
-	"POST /api/v1/category/sort-category-list": writes(activity.SubjectCategory, activity.VerbReordered),
+	"POST /api/v1/category/create-category":    tokenWrites(activity.SubjectCategory, activity.VerbAdded),
+	"POST /api/v1/category/update-category":    tokenWrites(activity.SubjectCategory, activity.VerbChanged),
+	"POST /api/v1/category/archive-category":   tokenWrites(activity.SubjectCategory, activity.VerbArchived),
+	"POST /api/v1/category/unarchive-category": tokenWrites(activity.SubjectCategory, activity.VerbUnarchived),
+	"POST /api/v1/category/delete-category":    tokenWrites(activity.SubjectCategory, activity.VerbDeleted),
+	"POST /api/v1/category/merge-category":     tokenWrites(activity.SubjectCategory, activity.VerbMerged),
+	"POST /api/v1/category/move-category":      tokenWrites(activity.SubjectCategory, activity.VerbMoved),
+	"POST /api/v1/category/sort-category-list": tokenWrites(activity.SubjectCategory, activity.VerbReordered),
 	"GET /api/v1/category/get-category-list":   reads(activity.SubjectCategory),
 
-	"GET /api/v1/connection/get-connection-list": denied,
+	"GET /api/v1/connection/get-connection-list": reads(activity.SubjectConnection),
 	"POST /api/v1/connection/generate-invite":    denied,
 	"POST /api/v1/connection/delete-invite":      denied,
 	"POST /api/v1/connection/accept-invite":      denied,
@@ -192,27 +211,27 @@ var AppAccessRoutes = map[string]AppRoute{
 
 	"GET /api/v1/currency/get-currency-list":      reads(activity.SubjectCurrency),
 	"GET /api/v1/currency/get-currency-rate-list": reads(activity.SubjectCurrencyRate),
-	"POST /api/v1/currency/create-currency":       writes(activity.SubjectCurrency, activity.VerbAdded),
-	"POST /api/v1/currency/update-currency":       writes(activity.SubjectCurrency, activity.VerbChanged),
-	"POST /api/v1/currency/delete-currency":       writes(activity.SubjectCurrency, activity.VerbDeleted),
-	"POST /api/v1/currency/hide-currency":         writes(activity.SubjectCurrency, activity.VerbHidden),
-	"POST /api/v1/currency/show-currency":         writes(activity.SubjectCurrency, activity.VerbShown),
-	"POST /api/v1/currency/hide-all-currencies":   writes(activity.SubjectCurrency, activity.VerbHidden),
-	"POST /api/v1/currency/show-all-currencies":   writes(activity.SubjectCurrency, activity.VerbShown),
+	"POST /api/v1/currency/create-currency":       tokenWrites(activity.SubjectCurrency, activity.VerbAdded),
+	"POST /api/v1/currency/update-currency":       tokenWrites(activity.SubjectCurrency, activity.VerbChanged),
+	"POST /api/v1/currency/delete-currency":       tokenWrites(activity.SubjectCurrency, activity.VerbDeleted),
+	"POST /api/v1/currency/hide-currency":         tokenWrites(activity.SubjectCurrency, activity.VerbHidden),
+	"POST /api/v1/currency/show-currency":         tokenWrites(activity.SubjectCurrency, activity.VerbShown),
+	"POST /api/v1/currency/hide-all-currencies":   tokenWrites(activity.SubjectCurrency, activity.VerbHidden),
+	"POST /api/v1/currency/show-all-currencies":   tokenWrites(activity.SubjectCurrency, activity.VerbShown),
 
 	"GET /api/v1/debt/get-debt-list":               reads(activity.SubjectDebt),
 	"GET /api/v1/debt/get-debt":                    reads(activity.SubjectDebt),
 	"GET /api/v1/debt/get-debt-forecast":           reads(activity.SubjectDebt),
-	"POST /api/v1/debt/create-debt":                writes(activity.SubjectDebt, activity.VerbAdded),
-	"POST /api/v1/debt/update-debt":                writes(activity.SubjectDebt, activity.VerbChanged),
-	"POST /api/v1/debt/delete-debt":                writes(activity.SubjectDebt, activity.VerbDeleted),
-	"POST /api/v1/debt/mark-debt-paid-off":         writes(activity.SubjectDebt, activity.VerbPaidOff),
-	"POST /api/v1/debt/reopen-debt":                writes(activity.SubjectDebt, activity.VerbReopened),
-	"POST /api/v1/debt/move-debt":                  writes(activity.SubjectDebt, activity.VerbMoved),
-	"POST /api/v1/debt/reconcile-debt":             writes(activity.SubjectDebtStatement, activity.VerbAdded),
-	"POST /api/v1/debt/delete-debt-reconciliation": writes(activity.SubjectDebtStatement, activity.VerbDeleted),
-	"POST /api/v1/debt/add-debt-rate-change":       writes(activity.SubjectDebtRateChange, activity.VerbAdded),
-	"POST /api/v1/debt/delete-debt-rate-change":    writes(activity.SubjectDebtRateChange, activity.VerbDeleted),
+	"POST /api/v1/debt/create-debt":                tokenWrites(activity.SubjectDebt, activity.VerbAdded),
+	"POST /api/v1/debt/update-debt":                tokenWrites(activity.SubjectDebt, activity.VerbChanged),
+	"POST /api/v1/debt/delete-debt":                tokenWrites(activity.SubjectDebt, activity.VerbDeleted),
+	"POST /api/v1/debt/mark-debt-paid-off":         tokenWrites(activity.SubjectDebt, activity.VerbPaidOff),
+	"POST /api/v1/debt/reopen-debt":                tokenWrites(activity.SubjectDebt, activity.VerbReopened),
+	"POST /api/v1/debt/move-debt":                  tokenWrites(activity.SubjectDebt, activity.VerbMoved),
+	"POST /api/v1/debt/reconcile-debt":             tokenWrites(activity.SubjectDebtStatement, activity.VerbAdded),
+	"POST /api/v1/debt/delete-debt-reconciliation": tokenWrites(activity.SubjectDebtStatement, activity.VerbDeleted),
+	"POST /api/v1/debt/add-debt-rate-change":       tokenWrites(activity.SubjectDebtRateChange, activity.VerbAdded),
+	"POST /api/v1/debt/delete-debt-rate-change":    tokenWrites(activity.SubjectDebtRateChange, activity.VerbDeleted),
 
 	"GET /api/v1/desktop/get-profile-list": denied,
 	"POST /api/v1/desktop/open-profile":    denied,
@@ -232,28 +251,26 @@ var AppAccessRoutes = map[string]AppRoute{
 	// Judgement call: bank holds are no transactions and no activity subject
 	// names them yet. When unsure, deny.
 	"GET /api/v1/import/get-pending-transaction-list": denied,
-	// The queue, run history, rules and suggestions work on transactions already
-	// imported; they carry no credential and change no provider setup.
-	"GET /api/v1/import/get-queued-event-list":       reads(activity.SubjectImportEvent),
-	"POST /api/v1/import/import-queued-event":        writes(activity.SubjectImportEvent, activity.VerbImported),
-	"POST /api/v1/import/skip-queued-event":          writes(activity.SubjectImportEvent, activity.VerbSkipped),
-	"POST /api/v1/import/unskip-queued-event":        writes(activity.SubjectImportEvent, activity.VerbRestored),
-	"POST /api/v1/import/retry-event":                writes(activity.SubjectImportEvent, activity.VerbRetried),
-	"POST /api/v1/import/discard-event":              writes(activity.SubjectImportEvent, activity.VerbDiscarded),
-	"POST /api/v1/import/reimport-link":              writes(activity.SubjectImportEvent, activity.VerbImported),
-	"GET /api/v1/import/get-transaction-import-list": reads(activity.SubjectImportEvent),
-	"GET /api/v1/import/get-run-list":                reads(activity.SubjectImportRun),
-	"GET /api/v1/import/get-run":                     reads(activity.SubjectImportRun),
-	"GET /api/v1/import/get-source-history":          reads(activity.SubjectImportEvent),
-	"GET /api/v1/import/get-rule-list":               reads(activity.SubjectImportRule),
-	"POST /api/v1/import/create-rule":                writes(activity.SubjectImportRule, activity.VerbAdded),
-	"POST /api/v1/import/update-rule":                writes(activity.SubjectImportRule, activity.VerbChanged),
-	"POST /api/v1/import/delete-rule":                writes(activity.SubjectImportRule, activity.VerbDeleted),
-	"POST /api/v1/import/preview-rule":               readsAs(activity.SubjectImportRule, activity.VerbPreviewed),
-	"POST /api/v1/import/apply-rule":                 writes(activity.SubjectImportRule, activity.VerbApplied),
-	"GET /api/v1/import/get-suggestion-list":         reads(activity.SubjectImportSuggestion),
-	"POST /api/v1/import/accept-suggestion":          writes(activity.SubjectImportSuggestion, activity.VerbAccepted),
-	"POST /api/v1/import/dismiss-suggestion":         writes(activity.SubjectImportSuggestion, activity.VerbDismissed),
+	"GET /api/v1/import/get-queued-event-list":        reads(activity.SubjectImportEvent),
+	"POST /api/v1/import/import-queued-event":         writes(activity.SubjectImportEvent, activity.VerbImported),
+	"POST /api/v1/import/skip-queued-event":           tokenWrites(activity.SubjectImportEvent, activity.VerbSkipped),
+	"POST /api/v1/import/unskip-queued-event":         tokenWrites(activity.SubjectImportEvent, activity.VerbRestored),
+	"POST /api/v1/import/retry-event":                 writes(activity.SubjectImportEvent, activity.VerbRetried),
+	"POST /api/v1/import/discard-event":               tokenWrites(activity.SubjectImportEvent, activity.VerbDiscarded),
+	"POST /api/v1/import/reimport-link":               writes(activity.SubjectImportEvent, activity.VerbImported),
+	"GET /api/v1/import/get-transaction-import-list":  reads(activity.SubjectImportEvent),
+	"GET /api/v1/import/get-run-list":                 reads(activity.SubjectImportRun),
+	"GET /api/v1/import/get-run":                      reads(activity.SubjectImportRun),
+	"GET /api/v1/import/get-source-history":           reads(activity.SubjectImportEvent),
+	"GET /api/v1/import/get-rule-list":                reads(activity.SubjectImportRule),
+	"POST /api/v1/import/create-rule":                 tokenWrites(activity.SubjectImportRule, activity.VerbAdded),
+	"POST /api/v1/import/update-rule":                 tokenWrites(activity.SubjectImportRule, activity.VerbChanged),
+	"POST /api/v1/import/delete-rule":                 tokenWrites(activity.SubjectImportRule, activity.VerbDeleted),
+	"POST /api/v1/import/preview-rule":                tokenOnly(readsAs(activity.SubjectImportRule, activity.VerbPreviewed)),
+	"POST /api/v1/import/apply-rule":                  tokenWrites(activity.SubjectImportRule, activity.VerbApplied),
+	"GET /api/v1/import/get-suggestion-list":          reads(activity.SubjectImportSuggestion),
+	"POST /api/v1/import/accept-suggestion":           tokenWrites(activity.SubjectImportSuggestion, activity.VerbAccepted),
+	"POST /api/v1/import/dismiss-suggestion":          tokenWrites(activity.SubjectImportSuggestion, activity.VerbDismissed),
 	// Judgement call: it spends the user's AI allowance. When unsure, deny.
 	"POST /api/v1/import/suggest-match-text": denied,
 	// Judgement call: with the caller's AI switch on, it spends the user's AI
@@ -267,14 +284,14 @@ var AppAccessRoutes = map[string]AppRoute{
 	"POST /api/v1/import/list-external-accounts": denied,
 	"POST /api/v1/import/sync-source":            denied,
 
-	"POST /api/v1/label/create-label":    writes(activity.SubjectLabel, activity.VerbAdded),
-	"POST /api/v1/label/update-label":    writes(activity.SubjectLabel, activity.VerbChanged),
-	"POST /api/v1/label/archive-label":   writes(activity.SubjectLabel, activity.VerbArchived),
-	"POST /api/v1/label/unarchive-label": writes(activity.SubjectLabel, activity.VerbUnarchived),
-	"POST /api/v1/label/delete-label":    writes(activity.SubjectLabel, activity.VerbDeleted),
-	"POST /api/v1/label/merge-label":     writes(activity.SubjectLabel, activity.VerbMerged),
-	"POST /api/v1/label/move-label":      writes(activity.SubjectLabel, activity.VerbMoved),
-	"POST /api/v1/label/sort-label-list": writes(activity.SubjectLabel, activity.VerbReordered),
+	"POST /api/v1/label/create-label":    tokenWrites(activity.SubjectLabel, activity.VerbAdded),
+	"POST /api/v1/label/update-label":    tokenWrites(activity.SubjectLabel, activity.VerbChanged),
+	"POST /api/v1/label/archive-label":   tokenWrites(activity.SubjectLabel, activity.VerbArchived),
+	"POST /api/v1/label/unarchive-label": tokenWrites(activity.SubjectLabel, activity.VerbUnarchived),
+	"POST /api/v1/label/delete-label":    tokenWrites(activity.SubjectLabel, activity.VerbDeleted),
+	"POST /api/v1/label/merge-label":     tokenWrites(activity.SubjectLabel, activity.VerbMerged),
+	"POST /api/v1/label/move-label":      tokenWrites(activity.SubjectLabel, activity.VerbMoved),
+	"POST /api/v1/label/sort-label-list": tokenWrites(activity.SubjectLabel, activity.VerbReordered),
 	"GET /api/v1/label/get-label-list":   reads(activity.SubjectLabel),
 
 	"GET /api/v1/notification/get-settings":            denied,
@@ -310,36 +327,36 @@ var AppAccessRoutes = map[string]AppRoute{
 	"GET /api/v1/onboarding/suggest-icon":          denied,
 	"POST /api/v1/onboarding/apply-suggested-icon": denied,
 
-	"POST /api/v1/payee/create-payee":    writes(activity.SubjectPayee, activity.VerbAdded),
-	"POST /api/v1/payee/update-payee":    writes(activity.SubjectPayee, activity.VerbChanged),
-	"POST /api/v1/payee/archive-payee":   writes(activity.SubjectPayee, activity.VerbArchived),
-	"POST /api/v1/payee/unarchive-payee": writes(activity.SubjectPayee, activity.VerbUnarchived),
-	"POST /api/v1/payee/delete-payee":    writes(activity.SubjectPayee, activity.VerbDeleted),
-	"POST /api/v1/payee/merge-payee":     writes(activity.SubjectPayee, activity.VerbMerged),
-	"POST /api/v1/payee/move-payee":      writes(activity.SubjectPayee, activity.VerbMoved),
-	"POST /api/v1/payee/sort-payee-list": writes(activity.SubjectPayee, activity.VerbReordered),
+	"POST /api/v1/payee/create-payee":    tokenWrites(activity.SubjectPayee, activity.VerbAdded),
+	"POST /api/v1/payee/update-payee":    tokenWrites(activity.SubjectPayee, activity.VerbChanged),
+	"POST /api/v1/payee/archive-payee":   tokenWrites(activity.SubjectPayee, activity.VerbArchived),
+	"POST /api/v1/payee/unarchive-payee": tokenWrites(activity.SubjectPayee, activity.VerbUnarchived),
+	"POST /api/v1/payee/delete-payee":    tokenWrites(activity.SubjectPayee, activity.VerbDeleted),
+	"POST /api/v1/payee/merge-payee":     tokenWrites(activity.SubjectPayee, activity.VerbMerged),
+	"POST /api/v1/payee/move-payee":      tokenWrites(activity.SubjectPayee, activity.VerbMoved),
+	"POST /api/v1/payee/sort-payee-list": tokenWrites(activity.SubjectPayee, activity.VerbReordered),
 	"GET /api/v1/payee/get-payee-list":   reads(activity.SubjectPayee),
 
 	"GET /api/v1/recurring/get-recurring-transaction-list":    reads(activity.SubjectRecurring),
-	"POST /api/v1/recurring/create-recurring-transaction":     writes(activity.SubjectRecurring, activity.VerbAdded),
-	"POST /api/v1/recurring/update-recurring-transaction":     writes(activity.SubjectRecurring, activity.VerbChanged),
-	"POST /api/v1/recurring/delete-recurring-transaction":     writes(activity.SubjectRecurring, activity.VerbDeleted),
-	"POST /api/v1/recurring/post-recurring-transaction":       writes(activity.SubjectRecurring, activity.VerbPosted),
-	"POST /api/v1/recurring/skip-recurring-transaction":       writes(activity.SubjectRecurring, activity.VerbSkipped),
-	"POST /api/v1/recurring/complete-recurring-transaction":   writes(activity.SubjectRecurring, activity.VerbCompleted),
-	"POST /api/v1/recurring/uncomplete-recurring-transaction": writes(activity.SubjectRecurring, activity.VerbReopened),
+	"POST /api/v1/recurring/create-recurring-transaction":     tokenWrites(activity.SubjectRecurring, activity.VerbAdded),
+	"POST /api/v1/recurring/update-recurring-transaction":     tokenWrites(activity.SubjectRecurring, activity.VerbChanged),
+	"POST /api/v1/recurring/delete-recurring-transaction":     tokenWrites(activity.SubjectRecurring, activity.VerbDeleted),
+	"POST /api/v1/recurring/post-recurring-transaction":       tokenWrites(activity.SubjectRecurring, activity.VerbPosted),
+	"POST /api/v1/recurring/skip-recurring-transaction":       tokenWrites(activity.SubjectRecurring, activity.VerbSkipped),
+	"POST /api/v1/recurring/complete-recurring-transaction":   tokenWrites(activity.SubjectRecurring, activity.VerbCompleted),
+	"POST /api/v1/recurring/uncomplete-recurring-transaction": tokenWrites(activity.SubjectRecurring, activity.VerbReopened),
 
 	// Instance administration, not user data.
 	"GET /api/v1/system/get-update-info": denied,
 
-	"POST /api/v1/tag/create-tag":    writes(activity.SubjectTag, activity.VerbAdded),
-	"POST /api/v1/tag/update-tag":    writes(activity.SubjectTag, activity.VerbChanged),
-	"POST /api/v1/tag/archive-tag":   writes(activity.SubjectTag, activity.VerbArchived),
-	"POST /api/v1/tag/unarchive-tag": writes(activity.SubjectTag, activity.VerbUnarchived),
-	"POST /api/v1/tag/delete-tag":    writes(activity.SubjectTag, activity.VerbDeleted),
-	"POST /api/v1/tag/merge-tag":     writes(activity.SubjectTag, activity.VerbMerged),
-	"POST /api/v1/tag/move-tag":      writes(activity.SubjectTag, activity.VerbMoved),
-	"POST /api/v1/tag/sort-tag-list": writes(activity.SubjectTag, activity.VerbReordered),
+	"POST /api/v1/tag/create-tag":    tokenWrites(activity.SubjectTag, activity.VerbAdded),
+	"POST /api/v1/tag/update-tag":    tokenWrites(activity.SubjectTag, activity.VerbChanged),
+	"POST /api/v1/tag/archive-tag":   tokenWrites(activity.SubjectTag, activity.VerbArchived),
+	"POST /api/v1/tag/unarchive-tag": tokenWrites(activity.SubjectTag, activity.VerbUnarchived),
+	"POST /api/v1/tag/delete-tag":    tokenWrites(activity.SubjectTag, activity.VerbDeleted),
+	"POST /api/v1/tag/merge-tag":     tokenWrites(activity.SubjectTag, activity.VerbMerged),
+	"POST /api/v1/tag/move-tag":      tokenWrites(activity.SubjectTag, activity.VerbMoved),
+	"POST /api/v1/tag/sort-tag-list": tokenWrites(activity.SubjectTag, activity.VerbReordered),
 	"GET /api/v1/tag/get-tag-list":   reads(activity.SubjectTag),
 
 	"POST /api/v1/transaction/create-transaction":          writes(activity.SubjectTransaction, activity.VerbAdded),
@@ -372,18 +389,18 @@ var AppAccessRoutes = map[string]AppRoute{
 	"POST /api/v1/user/revoke-personal-token":    denied,
 	"GET /api/v1/user/get-user-data":             reads(activity.SubjectProfile),
 	"GET /api/v1/user/get-option-list":           reads(activity.SubjectSettings),
-	"POST /api/v1/user/update-budget":            writes(activity.SubjectSettings, activity.VerbChanged),
-	"POST /api/v1/user/update-currency":          writes(activity.SubjectSettings, activity.VerbChanged),
-	"POST /api/v1/user/update-name":              writes(activity.SubjectProfile, activity.VerbChanged),
-	"POST /api/v1/user/update-avatar":            writes(activity.SubjectProfile, activity.VerbChanged),
+	"POST /api/v1/user/update-budget":            tokenWrites(activity.SubjectSettings, activity.VerbChanged),
+	"POST /api/v1/user/update-currency":          tokenWrites(activity.SubjectSettings, activity.VerbChanged),
+	"POST /api/v1/user/update-name":              tokenWrites(activity.SubjectProfile, activity.VerbChanged),
+	"POST /api/v1/user/update-avatar":            tokenWrites(activity.SubjectProfile, activity.VerbChanged),
 	"POST /api/v1/user/update-password":          denied,
 	"POST /api/v1/user/request-email-change":     denied,
 	"POST /api/v1/user/confirm-email-change":     denied,
 	"POST /api/v1/user/resend-email-change-code": denied,
 	"POST /api/v1/user/create-billing-link":      denied,
 	"GET /api/v1/user/get-billing-access":        denied,
-	"POST /api/v1/user/update-report-period":     writes(activity.SubjectSettings, activity.VerbChanged),
-	"POST /api/v1/user/update-language":          writes(activity.SubjectSettings, activity.VerbChanged),
+	"POST /api/v1/user/update-report-period":     tokenWrites(activity.SubjectSettings, activity.VerbChanged),
+	"POST /api/v1/user/update-language":          tokenWrites(activity.SubjectSettings, activity.VerbChanged),
 	"POST /api/v1/user/update-number-format":     denied,
 	"POST /api/v1/user/update-analytics":         denied,
 	"POST /api/v1/user/update-ai":                denied,

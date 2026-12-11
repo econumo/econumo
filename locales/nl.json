@@ -3502,7 +3502,7 @@
       "from": "Van {host}",
       "unverified": "Geïnstalleerd via het adres. Econumo controleert niet wat deze app doet.",
       "readAccess": "De app kan uw rekeningen, transacties, categorieën, tags, labels, valuta's en uw profiel lezen. Er kan niets worden gewijzigd.",
-      "writeAccess": "De app kan alles doen wat u in Econumo kunt doen, behalve wijzigen hoe u inlogt en uw beveiligingsinstellingen.",
+      "writeAccess": "De app kan uw gegevens lezen, transacties toevoegen, wijzigen en importeren en opmerkingen bij budgetten plaatsen. Uw rekeningen, categorieën en budgetten kan de app niet bewerken of verwijderen, en uw instellingen kan de app niet wijzigen.",
       "allow": "Toestaan",
       "install": "Installeren",
       "notNow": "Niet nu",

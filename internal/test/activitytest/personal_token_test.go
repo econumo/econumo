@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/vo"
 	"github.com/econumo/econumo/internal/test/apiparity"
 	"github.com/econumo/econumo/internal/test/fixture"
 	appuser "github.com/econumo/econumo/internal/user"
@@ -35,6 +36,9 @@ func TestActivityRecording_FullPersonalToken(t *testing.T) {
 	txID := itemID(t, body)
 	status, body = h.Call(t, http.MethodGet, "/api/v1/account/get-account-list", apiparity.FullPATToken, nil)
 	wantStatus(t, "get-account-list", status, 200, body)
+	// App-denied, but named in the app table: the entry keeps its wording.
+	status, body = post(t, h, apiparity.FullPATToken, "/api/v1/tag/create-tag", map[string]any{"id": vo.NewId().String(), "name": "Trip"})
+	wantStatus(t, "create-tag", status, 200, body)
 	// Routes no app may call: the viewer itself (session only, so refused) and
 	// a password change with an empty body (refused by validation).
 	status, body = h.Call(t, http.MethodGet, "/api/v1/apps/get-app-activity-list", apiparity.FullPATToken, nil)
@@ -44,13 +48,13 @@ func TestActivityRecording_FullPersonalToken(t *testing.T) {
 
 	got := rows(t, h, db)
 	requireTokenRows(t, got, apiparity.FullPATTokenID, "Full",
-		"transaction/added/write/ok", "account/read/read/ok", "request/read/read/refused", "request/sent/write/refused")
+		"transaction/added/write/ok", "account/read/read/ok", "tag/added/write/ok", "request/read/read/refused", "request/sent/write/refused")
 	if got[0].ResourceType.String != "transaction" || got[0].ResourceID.String != txID {
 		t.Fatalf("the write names its transaction, got %+v", got[0])
 	}
-	for _, r := range got[1:] {
+	for _, r := range append([]row{got[1]}, got[3:]...) {
 		if r.ResourceType.Valid || r.ResourceID.Valid {
-			t.Fatalf("only the write names a resource, got %+v", r)
+			t.Fatalf("only the writes name a resource, got %+v", r)
 		}
 	}
 }

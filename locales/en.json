@@ -3502,7 +3502,7 @@
       "from": "From {host}",
       "unverified": "Installed by its address. Econumo doesn't check what this app does.",
       "readAccess": "It will be able to read your accounts, transactions, categories, tags, labels, currencies and your profile. It can't change anything.",
-      "writeAccess": "It will be able to do everything you can do in Econumo, except change how you sign in and your security settings.",
+      "writeAccess": "It will be able to read your data, add and change transactions, import transactions and comment on budgets. It can't edit or delete your accounts, categories or budgets, or change your settings.",
       "allow": "Allow",
       "install": "Install",
       "notNow": "Not now",

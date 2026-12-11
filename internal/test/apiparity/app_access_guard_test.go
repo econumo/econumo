@@ -95,8 +95,24 @@ func TestGuard_AppDenyCategories(t *testing.T) {
 	// The apps module is the SPA's app management (session only) plus the
 	// routes an app calls with its own token; of those, only these two are
 	// app-allowed (set-app-launcher is reached through its own exception).
+	// The connection list is a read; every other connection route shares.
 	appTokenRoutes := map[string]bool{
 		middleware.AppNotifySendPath: true, middleware.AppNotifyClearPath: true,
+		"/api/v1/connection/get-connection-list": true,
+	}
+	// An app writes transactions, budget comments and import work only: every
+	// write in these families changes structure or settings.
+	deniedWriteFamilies := []string{
+		"/api/v1/account/", "/api/v1/budget/", "/api/v1/category/", "/api/v1/currency/", "/api/v1/debt/",
+		"/api/v1/label/", "/api/v1/payee/", "/api/v1/recurring/", "/api/v1/tag/", "/api/v1/user/",
+		"/api/v1/onboarding/", "/api/v1/notification/",
+	}
+	importIn := map[string]bool{
+		"/api/v1/transaction/import-transaction-list": true, "/api/v1/import/import-queued-event": true,
+		"/api/v1/import/retry-event": true, "/api/v1/import/reimport-link": true,
+	}
+	commentWrites := map[string]bool{
+		"/api/v1/budget/create-comment": true, "/api/v1/budget/update-comment": true, "/api/v1/budget/delete-comment": true,
 	}
 	deniedActions := []string{"grant-access", "accept-access", "decline-access", "revoke-access"}
 	deniedPaths := map[string]bool{}
@@ -122,13 +138,21 @@ func TestGuard_AppDenyCategories(t *testing.T) {
 	lines := appClassifiedRouteLines(t)
 	seen := map[string]bool{}
 	for route, entry := range middleware.AppAccessRoutes {
-		_, path, _ := strings.Cut(route, " ")
+		method, path, _ := strings.Cut(route, " ")
 		seen[path] = true
 		var reason string
 		for _, p := range deniedPrefixes {
 			if strings.HasPrefix(path, p) && !appTokenRoutes[path] {
 				reason = "its route family " + p
 			}
+		}
+		for _, p := range deniedWriteFamilies {
+			if method == "POST" && strings.HasPrefix(path, p) && !commentWrites[path] {
+				reason = "it is a write in " + p
+			}
+		}
+		if method == "POST" && strings.HasPrefix(path, "/api/v1/import/") && !importIn[path] {
+			reason = "an app's import writes only bring data in"
 		}
 		for _, a := range deniedActions {
 			if strings.HasSuffix(path, "/"+a) {
@@ -166,10 +190,16 @@ func TestGuard_EveryAppAllowedRouteHasAnAction(t *testing.T) {
 	}
 }
 
-func TestGuard_AppDeniedRoutesCarryNoAction(t *testing.T) {
+// A denied route keeps an action only so a personal token's entries read
+// specifically; it is then a complete action on a POST route.
+func TestGuard_AppDeniedRouteActionsAreComplete(t *testing.T) {
 	for route, r := range middleware.AppAccessRoutes {
-		if r.Access == middleware.AppDenied && (r.Subject != "" || r.Verb != "" || r.Kind != "") {
-			t.Errorf("%s is app-denied but carries an action: %+v", route, r)
+		if r.Access != middleware.AppDenied || (r.Subject == "" && r.Verb == "" && r.Kind == "") {
+			continue
+		}
+		if !r.Subject.Valid() || !r.Verb.Valid() || (r.Kind != activity.KindRead && r.Kind != activity.KindWrite) ||
+			!strings.HasPrefix(route, "POST ") {
+			t.Errorf("%s is app-denied with an incomplete action or on a GET: %+v", route, r)
 		}
 	}
 }
@@ -177,7 +207,7 @@ func TestGuard_AppDeniedRoutesCarryNoAction(t *testing.T) {
 func TestGuard_ReadKindUsesReadVerbs(t *testing.T) {
 	readVerbs := map[activity.Verb]bool{activity.VerbRead: true, activity.VerbPreviewed: true, activity.VerbExported: true}
 	for route, r := range middleware.AppAccessRoutes {
-		if r.Access != middleware.AppAllowed {
+		if r.Subject == "" {
 			continue
 		}
 		if r.Kind == activity.KindRead && !readVerbs[r.Verb] {
@@ -196,7 +226,7 @@ func TestGuard_AppAllowedCount(t *testing.T) {
 			n++
 		}
 	}
-	if n != 143 {
-		t.Fatalf("%d app-allowed routes, want 143: opening or closing a route changes this number on purpose", n)
+	if n != 46 {
+		t.Fatalf("%d app-allowed routes, want 46: opening or closing a route changes this number on purpose", n)
 	}
 }

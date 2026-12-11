@@ -16,6 +16,8 @@ func TestAppAccessRoutes_ZeroValueDenies(t *testing.T) {
 	}
 }
 
+// create-tag is app-denied but keeps its action, so a personal token's entry
+// still reads "Tag: added".
 func TestRouteAction(t *testing.T) {
 	cases := []struct {
 		method, path string
@@ -25,6 +27,8 @@ func TestRouteAction(t *testing.T) {
 		{"POST", "/api/v1/import/preview-rule", activity.Action{Subject: activity.SubjectImportRule, Verb: activity.VerbPreviewed, Kind: activity.KindRead}},
 		{"GET", "/api/v1/transaction/export-transaction-list", activity.Action{Subject: activity.SubjectTransaction, Verb: activity.VerbExported, Kind: activity.KindRead}},
 		{"GET", "/api/v1/account/get-account-list", activity.Action{Subject: activity.SubjectAccount, Verb: activity.VerbRead, Kind: activity.KindRead}},
+		{"POST", "/api/v1/tag/create-tag", activity.Action{Subject: activity.SubjectTag, Verb: activity.VerbAdded, Kind: activity.KindWrite}},
+		{"GET", "/api/v1/connection/get-connection-list", activity.Action{Subject: activity.SubjectConnection, Verb: activity.VerbRead, Kind: activity.KindRead}},
 		{"GET", "/api/v1/user/get-session-list", activity.Generic(activity.KindRead)},
 		{"POST", "/api/v1/user/update-password", activity.Generic(activity.KindWrite)},
 		{"GET", "/api/v1/transaction/create-transaction", activity.Generic(activity.KindRead)},

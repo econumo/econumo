@@ -144,11 +144,13 @@ func TestActivityRecording_RESTWriteToken(t *testing.T) {
 	}
 }
 
+// Apps may not create accounts; a full personal token may, and its entry keeps
+// the account wording and resource.
 func TestActivityRecording_RESTCreateAccountResource(t *testing.T) {
 	h, db := newHarness(t)
-	apiparity.SeedAppWriteTokens(t, h)
+	apiparity.SeedFullPAT(t, h)
 
-	status, body := post(t, h, apiparity.AppWriteToken, "/api/v1/account/create-account", map[string]any{
+	status, body := post(t, h, apiparity.FullPATToken, "/api/v1/account/create-account", map[string]any{
 		"id": vo.NewId().String(), "name": "Travel", "icon": "bank", "currencyId": apiparity.USD, "folderId": apiparity.OwnerFolder})
 	wantStatus(t, "create-account", status, 200, body)
 	accountID := itemID(t, body)
@@ -262,15 +264,15 @@ func TestActivityRecording_BulkWriteReportsNothing(t *testing.T) {
 
 func TestActivityRecording_NoOpMoveReportsNothing(t *testing.T) {
 	h, db := newHarness(t)
-	apiparity.SeedAppWriteTokens(t, h)
+	apiparity.SeedFullPAT(t, h)
 	guestPrivate := fixture.New(t, db).Account(fixture.Account{UserID: apiparity.GuestID, CurrencyID: apiparity.USD, Name: "Guest only"})
 
 	for _, id := range []string{vo.NewId().String(), guestPrivate} {
-		status, body := post(t, h, apiparity.AppWriteToken, "/api/v1/account/move-account",
+		status, body := post(t, h, apiparity.FullPATToken, "/api/v1/account/move-account",
 			map[string]any{"id": id, "afterId": nil, "folderId": apiparity.OwnerFolder})
 		wantStatus(t, "move-account "+id, status, 200, body)
 	}
-	status, body := post(t, h, apiparity.AppWriteToken, "/api/v1/account/move-account",
+	status, body := post(t, h, apiparity.FullPATToken, "/api/v1/account/move-account",
 		map[string]any{"id": apiparity.OwnerAccount, "afterId": nil, "folderId": apiparity.OwnerFolder})
 	wantStatus(t, "move-account own", status, 200, body)
 
@@ -291,6 +293,7 @@ func TestActivityRecording_NoOpMoveReportsNothing(t *testing.T) {
 func TestActivityRecording_RefusedGuessedIDHasNoResource(t *testing.T) {
 	h, db := newHarness(t)
 	apiparity.SeedAppWriteTokens(t, h)
+	apiparity.SeedFullPAT(t, h)
 	guestPrivate := fixture.New(t, db).Account(fixture.Account{UserID: apiparity.GuestID, CurrencyID: apiparity.USD, Name: "Guest only"})
 
 	update := expense(apiparity.OwnerAccount, "x")
@@ -299,7 +302,7 @@ func TestActivityRecording_RefusedGuessedIDHasNoResource(t *testing.T) {
 	if status == 200 {
 		t.Fatalf("update of a guessed transaction id must be refused: %s", body)
 	}
-	status, body = post(t, h, apiparity.AppWriteToken, "/api/v1/account/delete-account", map[string]any{"id": guestPrivate})
+	status, body = post(t, h, apiparity.FullPATToken, "/api/v1/account/delete-account", map[string]any{"id": guestPrivate})
 	if status == 200 {
 		t.Fatalf("delete of another user's private account must be refused: %s", body)
 	}
@@ -322,10 +325,11 @@ func TestActivityRecording_RefusedGuessedIDHasNoResource(t *testing.T) {
 func TestActivityRecording_DeleteAccountVerbs(t *testing.T) {
 	h, db := newHarness(t)
 	apiparity.SeedAppWriteTokens(t, h)
+	apiparity.SeedFullPAT(t, h)
 
-	status, body := post(t, h, apiparity.AppWriteToken, "/api/v1/account/delete-account", map[string]any{"id": apiparity.SharedAccount})
+	status, body := post(t, h, apiparity.FullPATToken, "/api/v1/account/delete-account", map[string]any{"id": apiparity.SharedAccount})
 	wantStatus(t, "delete the shared account", status, 200, body)
-	status, body = post(t, h, apiparity.AppWriteToken, "/api/v1/account/delete-account", map[string]any{"id": apiparity.AppOwnerPrivateAccount})
+	status, body = post(t, h, apiparity.FullPATToken, "/api/v1/account/delete-account", map[string]any{"id": apiparity.AppOwnerPrivateAccount})
 	wantStatus(t, "delete an own account", status, 200, body)
 
 	got := rows(t, h, db)
@@ -369,7 +373,7 @@ func TestActivityRecording_NoContentReachesRows(t *testing.T) {
 			t.Fatalf("row %d: a denied or refused row names nothing, got %+v", i, r)
 		}
 	}
-	want := []string{"transaction/added/write/ok", "category/added/write/ok", "request/denied/write/refused",
+	want := []string{"transaction/added/write/ok", "request/denied/write/refused", "request/denied/write/refused",
 		"transaction/added/write/refused", "category/added/write/ok"}
 	for i, r := range got {
 		if r.action() != want[i] {
@@ -383,7 +387,7 @@ func TestActivityRecording_NoContentReachesRows(t *testing.T) {
 
 func TestActivityRecording_ReconcileReplaceIsChanged(t *testing.T) {
 	h, db := newHarness(t)
-	apiparity.SeedAppWriteTokens(t, h)
+	apiparity.SeedFullPAT(t, h)
 	day := func(offset int) string { return apiparity.ClockTime.AddDate(0, 0, offset).Format("2006-01-02") }
 
 	status, body := post(t, h, apiparity.OwnerToken, "/api/v1/debt/create-debt",
@@ -402,7 +406,7 @@ func TestActivityRecording_ReconcileReplaceIsChanged(t *testing.T) {
 	wantStatus(t, "set up the debt", status, 200, body)
 
 	for _, balance := range []string{"200", "190"} {
-		status, body = post(t, h, apiparity.AppWriteToken, "/api/v1/debt/reconcile-debt",
+		status, body = post(t, h, apiparity.FullPATToken, "/api/v1/debt/reconcile-debt",
 			map[string]any{"id": created.Data.ID, "balance": balance, "balanceDate": day(-3)})
 		wantStatus(t, "reconcile "+balance, status, 200, body)
 	}
@@ -418,7 +422,7 @@ func TestActivityRecording_ReconcileReplaceIsChanged(t *testing.T) {
 
 func TestActivityRecording_NestedPostReportsAfterTheOuterCommit(t *testing.T) {
 	h, db := newHarness(t)
-	apiparity.SeedAppWriteTokens(t, h)
+	apiparity.SeedFullPAT(t, h)
 	future := apiparity.ClockTime.AddDate(0, 1, 0).Format("2006-01-02 15:04:05")
 
 	status, body := post(t, h, apiparity.OwnerToken, "/api/v1/recurring/create-recurring-transaction", map[string]any{
@@ -426,7 +430,7 @@ func TestActivityRecording_NestedPostReportsAfterTheOuterCommit(t *testing.T) {
 		"categoryId": apiparity.CatFood, "schedule": "monthly", "nextPaymentAt": future, "description": "rent"})
 	wantStatus(t, "create-recurring-transaction", status, 200, body)
 	rtID := itemID(t, body)
-	status, body = post(t, h, apiparity.AppWriteToken, "/api/v1/recurring/post-recurring-transaction", map[string]any{
+	status, body = post(t, h, apiparity.FullPATToken, "/api/v1/recurring/post-recurring-transaction", map[string]any{
 		"recurringId": rtID, "id": vo.NewId().String(), "type": "expense", "amount": "50.00",
 		"accountId": apiparity.OwnerAccount, "categoryId": apiparity.CatFood, "date": future, "description": "rent"})
 	wantStatus(t, "post-recurring-transaction", status, 200, body)
@@ -499,7 +503,7 @@ func TestActivityRecording_CSVImportCreatingAnAccountNamesNothing(t *testing.T) 
 // each row.
 func TestActivityRecording_TwoReportsInOneRequestNameNothing(t *testing.T) {
 	h, db := newHarness(t)
-	apiparity.SeedAppWriteTokens(t, h)
+	apiparity.SeedFullPAT(t, h)
 	f := fixture.New(t, db)
 	second := f.Transaction(fixture.Transaction{UserID: apiparity.OwnerID, AccountID: apiparity.OwnerAccount,
 		CategoryID: apiparity.CatFood, Type: 0, Amount: "4.00000000", Description: "second"})
@@ -518,7 +522,7 @@ func TestActivityRecording_TwoReportsInOneRequestNameNothing(t *testing.T) {
 		}
 		status, body := post(t, h, apiparity.OwnerToken, "/api/v1/import/create-rule", rule)
 		wantStatus(t, "create-rule "+match, status, 200, body)
-		status, body = post(t, h, apiparity.AppWriteToken, "/api/v1/import/apply-rule",
+		status, body = post(t, h, apiparity.FullPATToken, "/api/v1/import/apply-rule",
 			map[string]any{"ruleId": ruleID, "scope": "all", "includeEdited": true})
 		wantStatus(t, "apply-rule "+match, status, 200, body)
 		var applied struct {

@@ -278,28 +278,28 @@ func TestActivity_AppNotificationRoutes(t *testing.T) {
 func TestActivity_ResourceAndVerbFromEntry(t *testing.T) {
 	authn := appTokenNamed(model.TokenScopeWrite, notesOrigin)
 	id := vo.NewId()
-	_, events := serveActivity(t, authn, activityCall{method: http.MethodPost, path: "/api/v1/account/delete-account"},
+	_, events := serveActivity(t, authn, activityCall{method: http.MethodPost, path: "/api/v1/transaction/delete-transaction"},
 		func(_ http.ResponseWriter, r *http.Request) {
-			activity.ReportResource(r.Context(), activity.SubjectAccount, id)
+			activity.ReportResource(r.Context(), activity.SubjectTransaction, id)
 			activity.SetVerb(r.Context(), activity.VerbRemoved)
 		})
 	ev := oneEvent(t, events)
-	requireEvent(t, ev, activity.Action{Subject: activity.SubjectAccount, Verb: activity.VerbRemoved, Kind: activity.KindWrite}, activity.OutcomeOK)
-	if ev.ResourceType != activity.SubjectAccount || ev.ResourceID != id.String() {
+	requireEvent(t, ev, activity.Action{Subject: activity.SubjectTransaction, Verb: activity.VerbRemoved, Kind: activity.KindWrite}, activity.OutcomeOK)
+	if ev.ResourceType != activity.SubjectTransaction || ev.ResourceID != id.String() {
 		t.Fatalf("resource = %q %q", ev.ResourceType, ev.ResourceID)
 	}
 }
 
 func TestActivity_InvalidVerbAndResourceDropped(t *testing.T) {
 	authn := appTokenNamed(model.TokenScopeWrite, notesOrigin)
-	_, events := serveActivity(t, authn, activityCall{method: http.MethodPost, path: "/api/v1/account/delete-account"},
+	_, events := serveActivity(t, authn, activityCall{method: http.MethodPost, path: "/api/v1/transaction/delete-transaction"},
 		func(_ http.ResponseWriter, r *http.Request) {
 			activity.ReportResource(r.Context(), "", vo.NewId())
 			activity.ReportResource(r.Context(), activity.Subject("secret text"), vo.NewId())
 			activity.SetVerb(r.Context(), activity.Verb("exploded"))
 		})
 	ev := oneEvent(t, events)
-	requireEvent(t, ev, activity.Action{Subject: activity.SubjectAccount, Verb: activity.VerbDeleted, Kind: activity.KindWrite}, activity.OutcomeOK)
+	requireEvent(t, ev, activity.Action{Subject: activity.SubjectTransaction, Verb: activity.VerbDeleted, Kind: activity.KindWrite}, activity.OutcomeOK)
 	if ev.ResourceType != "" || ev.ResourceID != "" {
 		t.Fatalf("an invalid report is dropped, got %q %q", ev.ResourceType, ev.ResourceID)
 	}

@@ -123,8 +123,8 @@ func TestReadonlyUsersAppTokenSetsLauncher(t *testing.T) {
 	if got != "launcher_text=3 due \n" {
 		t.Fatalf("stored %q", got)
 	}
-	if status, body := appPost(t, h, AppReadonlyWriteToken, "/api/v1/tag/create-tag",
-		map[string]any{"id": "10000000-0000-0000-0000-0000000000fc", "name": "Blocked"}); status != http.StatusPaymentRequired {
-		t.Fatalf("create-tag = %d %s", status, body)
+	if status, body := appPost(t, h, AppReadonlyWriteToken, "/api/v1/budget/create-comment",
+		map[string]any{"budgetId": Budget, "elementId": CatFood, "period": "2024-05-01", "comment": "Blocked"}); status != http.StatusPaymentRequired {
+		t.Fatalf("create-comment = %d %s", status, body)
 	}
 }

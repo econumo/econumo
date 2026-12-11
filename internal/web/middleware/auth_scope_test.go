@@ -215,18 +215,21 @@ func TestAuth_WriteScopeGate(t *testing.T) {
 		call  appCall
 		want  int
 	}{
-		{"write on allowed POST", write, appCall{method: http.MethodPost, path: "/api/v1/tag/create-tag"}, http.StatusOK},
+		{"write on allowed POST", write, appCall{method: http.MethodPost, path: "/api/v1/transaction/create-transaction"}, http.StatusOK},
 		{"write on allowed GET", write, appCall{method: http.MethodGet, path: "/api/v1/account/get-account-list"}, http.StatusOK},
 		{"write on update-password", write, appCall{method: http.MethodPost, path: "/api/v1/user/update-password"}, http.StatusUnauthorized},
+		{"write on create-tag", write, appCall{method: http.MethodPost, path: "/api/v1/tag/create-tag"}, http.StatusUnauthorized},
+		{"write on create-comment", write, appCall{method: http.MethodPost, path: "/api/v1/budget/create-comment"}, http.StatusOK},
+		{"write on get-connection-list", write, appCall{method: http.MethodGet, path: "/api/v1/connection/get-connection-list"}, http.StatusOK},
 		{"write on get-session-list", write, appCall{method: http.MethodGet, path: "/api/v1/user/get-session-list"}, http.StatusUnauthorized},
 		{"write on generate-invite", write, appCall{method: http.MethodPost, path: "/api/v1/connection/generate-invite"}, http.StatusUnauthorized},
 		{"write on unknown route", write, appCall{method: http.MethodPost, path: "/api/v1/tag/no-such-route"}, http.StatusUnauthorized},
-		{"write on allowed path, wrong method", write, appCall{method: http.MethodGet, path: "/api/v1/tag/create-tag"}, http.StatusUnauthorized},
+		{"write on allowed path, wrong method", write, appCall{method: http.MethodGet, path: "/api/v1/transaction/create-transaction"}, http.StatusUnauthorized},
 		{"write on the launcher", write, appCall{method: http.MethodPost, path: middleware.AppLauncherPath}, http.StatusOK},
 		{"write on /mcp", write, appCall{method: http.MethodPost, path: "/mcp", opts: middleware.AuthOptions{AllowMCPScope: true}}, http.StatusUnauthorized},
-		{"write without an app origin", appToken(model.TokenScopeWrite, ""), appCall{method: http.MethodPost, path: "/api/v1/tag/create-tag"}, http.StatusUnauthorized},
+		{"write without an app origin", appToken(model.TokenScopeWrite, ""), appCall{method: http.MethodPost, path: "/api/v1/transaction/create-transaction"}, http.StatusUnauthorized},
 		{"read app on the launcher", appToken(model.TokenScopeRead, notesOrigin), appCall{method: http.MethodPost, path: middleware.AppLauncherPath}, http.StatusOK},
-		{"read app on a write", appToken(model.TokenScopeRead, notesOrigin), appCall{method: http.MethodPost, path: "/api/v1/tag/create-tag"}, http.StatusUnauthorized},
+		{"read app on a write", appToken(model.TokenScopeRead, notesOrigin), appCall{method: http.MethodPost, path: "/api/v1/transaction/create-transaction"}, http.StatusUnauthorized},
 		{"read without an app origin on the launcher", appToken(model.TokenScopeRead, ""), appCall{method: http.MethodPost, path: middleware.AppLauncherPath}, http.StatusUnauthorized},
 		{"write app GET on the launcher", write, appCall{method: http.MethodGet, path: middleware.AppLauncherPath}, http.StatusUnauthorized},
 		{"mcp app on the launcher", appToken(model.TokenScopeMCP, notesOrigin), appCall{method: http.MethodPost, path: middleware.AppLauncherPath}, http.StatusUnauthorized},
@@ -268,14 +271,14 @@ func TestAuth_AppTokenOriginCheck(t *testing.T) {
 		origin string
 		want   int
 	}{
-		{"foreign origin", write, http.MethodPost, "/api/v1/tag/create-tag", "https://evil.example.test", http.StatusUnauthorized},
-		{"the app's origin", write, http.MethodPost, "/api/v1/tag/create-tag", notesOrigin, http.StatusOK},
-		{"no origin", write, http.MethodPost, "/api/v1/tag/create-tag", "", http.StatusOK},
-		{"null origin", write, http.MethodPost, "/api/v1/tag/create-tag", "null", http.StatusUnauthorized},
+		{"foreign origin", write, http.MethodPost, "/api/v1/transaction/create-transaction", "https://evil.example.test", http.StatusUnauthorized},
+		{"the app's origin", write, http.MethodPost, "/api/v1/transaction/create-transaction", notesOrigin, http.StatusOK},
+		{"no origin", write, http.MethodPost, "/api/v1/transaction/create-transaction", "", http.StatusOK},
+		{"null origin", write, http.MethodPost, "/api/v1/transaction/create-transaction", "null", http.StatusUnauthorized},
 		{"foreign origin on the launcher", write, http.MethodPost, middleware.AppLauncherPath, "https://evil.example.test", http.StatusUnauthorized},
 		{"read app, foreign origin", appToken(model.TokenScopeRead, notesOrigin), http.MethodGet, "/api/v1/tag/get-tag-list", "https://evil.example.test", http.StatusUnauthorized},
 		{"grant-less read token, any origin", scopedAuthn{scope: model.TokenScopeRead}, http.MethodGet, "/api/v1/tag/get-tag-list", "https://anything.test", http.StatusOK},
-		{"session, any origin", scopedAuthn{scope: model.TokenScopeFull}, http.MethodPost, "/api/v1/tag/create-tag", "https://anything.test", http.StatusOK},
+		{"session, any origin", scopedAuthn{scope: model.TokenScopeFull}, http.MethodPost, "/api/v1/transaction/create-transaction", "https://anything.test", http.StatusOK},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -347,7 +350,7 @@ func TestAuth_AppTokenContextAndLog(t *testing.T) {
 	h := middleware.Auth(a)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got, ok = middleware.ClientIDFromCtx(r.Context())
 	}))
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/tag/create-tag", nil).WithContext(ctx)
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/transaction/create-transaction", nil).WithContext(ctx)
 	req.Header.Set("Authorization", "Bearer x")
 	h.ServeHTTP(httptest.NewRecorder(), req)
 	if !ok || !got.Equal(*a.clientID) {
@@ -357,7 +360,7 @@ func TestAuth_AppTokenContextAndLog(t *testing.T) {
 
 	sessionCtx := reqctx.WithLogAttrs(context.Background())
 	ok = false
-	sreq := httptest.NewRequest(http.MethodPost, "/api/v1/tag/create-tag", nil).WithContext(sessionCtx)
+	sreq := httptest.NewRequest(http.MethodPost, "/api/v1/transaction/create-transaction", nil).WithContext(sessionCtx)
 	sreq.Header.Set("Authorization", "Bearer x")
 	middleware.Auth(scopedAuthn{scope: model.TokenScopeFull})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, ok = middleware.ClientIDFromCtx(r.Context())
@@ -384,7 +387,7 @@ func TestAuth_RefusedOAuthRequestIsAttributed(t *testing.T) {
 
 	a.level = model.AccessLevelReadonly
 	ctx = reqctx.WithLogAttrs(context.Background())
-	rec, _ = serveApp(t, a, appCall{method: http.MethodPost, path: "/api/v1/tag/create-tag", ctx: ctx})
+	rec, _ = serveApp(t, a, appCall{method: http.MethodPost, path: "/api/v1/transaction/create-transaction", ctx: ctx})
 	if rec.Code != http.StatusPaymentRequired {
 		t.Fatalf("status = %d", rec.Code)
 	}
@@ -394,7 +397,7 @@ func TestAuth_RefusedOAuthRequestIsAttributed(t *testing.T) {
 func TestAuth_WriteTokenOfReadonlyUserGets402(t *testing.T) {
 	a := appToken(model.TokenScopeWrite, notesOrigin)
 	a.level = model.AccessLevelReadonly
-	rec, _ := serveApp(t, a, appCall{method: http.MethodPost, path: "/api/v1/tag/create-tag"})
+	rec, _ := serveApp(t, a, appCall{method: http.MethodPost, path: "/api/v1/transaction/create-transaction"})
 	if rec.Code != http.StatusPaymentRequired {
 		t.Fatalf("status = %d, want 402; body %s", rec.Code, rec.Body.String())
 	}
@@ -425,7 +428,7 @@ func TestAuth_WriteTokenHasNoIdempotencyGuard(t *testing.T) {
 	a := idemScopedAuthn{scopedAuthn: appToken(model.TokenScopeWrite, notesOrigin), store: store}
 	calls := 0
 	for range 2 {
-		rec := serveIdem(t, a, http.MethodPost, "/api/v1/tag/create-tag", idemKey, func(w http.ResponseWriter, r *http.Request) {
+		rec := serveIdem(t, a, http.MethodPost, "/api/v1/transaction/create-transaction", idemKey, func(w http.ResponseWriter, r *http.Request) {
 			calls++
 			reqctx.SetIdempotencyResource(r.Context(), "res-1")
 			w.WriteHeader(http.StatusOK)

@@ -3502,7 +3502,7 @@
       "from": "De {host}",
       "unverified": "Instalada por su dirección. Econumo no comprueba lo que hace esta aplicación.",
       "readAccess": "Podrá leer tus cuentas, transacciones, categorías, tags, etiquetas, monedas y tu perfil. No podrá cambiar nada.",
-      "writeAccess": "Podrá hacer todo lo que tú puedes hacer en Econumo, salvo cambiar cómo inicias sesión y tu configuración de seguridad.",
+      "writeAccess": "Podrá leer tus datos, añadir, cambiar e importar transacciones y comentar presupuestos. No podrá editar ni eliminar tus cuentas, categorías o presupuestos, ni cambiar tus ajustes.",
       "allow": "Permitir",
       "install": "Instalar",
       "notNow": "Ahora no",

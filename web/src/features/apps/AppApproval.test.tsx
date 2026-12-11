@@ -103,7 +103,7 @@ test('shows "From <host>" and the unverified line for an app installed by addres
 
 test('shows the write access words for write', () => {
   render(<AppApproval {...props({ facts: { ...facts, access: 'write' } })} />)
-  expect(screen.getByText(/do everything you can do in Econumo/)).toBeInTheDocument()
+  expect(screen.getByText(/add and change transactions, import transactions/)).toBeInTheDocument()
   expect(screen.queryByText(/read your accounts/)).not.toBeInTheDocument()
 })
 
