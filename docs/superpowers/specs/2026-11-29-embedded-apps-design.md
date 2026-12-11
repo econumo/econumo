@@ -264,9 +264,9 @@ deletion and the CLI keep working; nothing is deleted. `ECONUMO_APPS_USER_INSTAL
 only while it is on. The SPA config `APPS` is the OAuth server AND this switch; with it
 false the SPA shows nothing about apps, makes no apps request, and `/apps/*` and
 `/settings/apps*` go home. The activity log is the exception: it records every OAuth grant,
-MCP clients included, so the Connected apps Activity links and `/settings/apps/activity`
-(path kept) need only the OAuth server (`MCP_URL`); with apps off that page leads back to
-Connected apps and asks for no apps list. Clients with no app URL (MCP) are unaffected.
+MCP clients included, and personal tokens, so its page (`/settings/profile/activity`) and
+the Connected apps Activity links have no gate at all; with apps off the page never leads
+to Settings → Apps and asks for no apps list. Clients with no app URL (MCP) are unaffected.
 
 ### Installed, initialized, uninstalled
 
@@ -346,8 +346,15 @@ Connected apps and asks for no apps list. Clients with no app URL (MCP) are unaf
 Built as its own step after the access classification, which it depends on.
 
 - **What is recorded.** Every request authenticated by an OAuth token (scopes `mcp`, `read`,
-  `write`), so embedded apps and MCP clients such as Claude alike. Never sessions or
-  personal tokens. `set-app-launcher` and `/oauth/token` are not activity.
+  `write`), so embedded apps and MCP clients such as Claude alike, and (owner decision of
+  2026-12-10) every request made with a live personal token, scopes `full` and `ingest`,
+  which is logged as its own app: the token id stands in for the client and the grant, the
+  token's label at request time is the name, and a `source` column (`app` | `token`) tells
+  them apart. A personal token has no ceiling. Its request to a route no app may call is
+  "Request: read" or "Request: sent"; an Apple Wallet ingest is "Bank transaction:
+  received"; on `/mcp` its tool calls are recorded like an OAuth client's. Never sessions,
+  and never a token that does not resolve (expired, revoked). An app's `set-app-launcher`
+  and `/oauth/token` are not activity.
 - **Every request is a row**, reads and writes alike: when, user, client, the app's name at
   the time, action, outcome (`ok`, `refused` for a handled error, `failed` for a 500), and
   the id and type of the thing touched where the handler knows it. Refused requests are
@@ -357,7 +364,8 @@ Built as its own step after the access classification, which it depends on.
   `X-Timezone`), with a count and the time of the last one. The summary is computed when
   the list is read; nothing is pre-aggregated, so the presentation can change later
   without touching what is stored.
-- **Volume.** A polling app writes a row per poll. Growth is bounded by the 90-day purge
+- **Volume.** A polling app writes a row per poll; so does a polling script with a personal
+  token, which has no per-grant ceiling. Growth is bounded by the 90-day purge
   and by the API's rate limits, the table is indexed for the list (user, time) and for the
   purge (time), and the purge deletes in batches.
 - **Actions.** Each action is a subject and a verb from two small fixed sets (subjects:
@@ -372,13 +380,16 @@ Built as its own step after the access classification, which it depends on.
 - **Never in the way.** Recording happens after the response is decided, in its own
   statement; a failure to record logs a WARN and changes nothing for the caller.
 - **Lifetime.** Rows are purged after 90 days by the existing housekeeping. They carry no
-  foreign key to the client and keep the app's name, so the activity of an uninstalled or
-  deleted app stays visible until it ages out. Deleting the user deletes their rows.
+  foreign key to the client or the token and keep the name, so the activity of an
+  uninstalled or deleted app, or of a deleted token, stays visible until it ages out. Deleting the user deletes their rows.
 - **Shared data.** Activity belongs to the user whose token made the request, including
   changes it made on accounts and budgets shared with them. Other members do not see it.
-- **Where the user sees it.** An Activity section on each app's settings page, and one
-  combined list at `/settings/apps/activity`, newest first, filterable by app; the
-  Connected apps page links to it for clients that have no settings page. An entry reads
+- **Where the user sees it.** One combined list at `/settings/profile/activity` (Settings →
+  Profile → Security → Activity, on every install, desktop included), newest first,
+  filterable by app or token, intro "What apps and API tokens did with your data."; the
+  Apps toolbar and the Connected apps page link to it, and back returns to the page it was
+  opened from (Profile after a reload). A token is named by its label with a muted "API
+  token" mark. An entry reads
   "Subject: verb" ("Transaction: added"), which composes in every language without
   grammatical agreement, with the time, the app, the outcome when it is not `ok`, and a
   link to the thing when it still exists and has a page. A read summary reads "Transactions:
@@ -924,8 +935,9 @@ plain text.
 
 **UI.** The Activity section on an app's settings page sits outside the approval, missing
 and frame states (it shows whenever the page does). The combined page
-`/settings/apps/activity` is linked from Settings → Apps even when there are no apps, and
-from Connected apps by client id. The response has discriminated entries (write, read
+`/settings/profile/activity` (formerly `/settings/apps/activity`) is a row of Profile →
+Security, and is linked from Settings → Apps even when there are no apps, and from
+Connected apps by client id. The response has discriminated entries (write, read
 summary) with outcome counts, the app filter options (apps that have history, by stored
 name), the timezone used and the next cursor. States: loading, empty, offline (not
 available offline), first-load error with Try again, paging error. The activity queries

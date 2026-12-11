@@ -5574,8 +5574,8 @@ the `/oauth/token` exchange. The app UI is checked in 12d.
       page. Settings > Profile > Connected apps and an MCP client (12a) work as
       before, Activity links included: the activity page lists the MCP client's
       requests, its breadcrumb and back arrow lead to Connected apps, and it has
-      no link to Settings > Apps. With `ECONUMO_URL` unset as well,
-      `/settings/apps/activity` goes to the home page.
+      no link to Settings > Apps. With `ECONUMO_URL` unset as well, the activity
+      page still opens from Profile > Security and lists API tokens' requests.
 - [ ] With `ECONUMO_APPS` off, `get-app-list` answers an empty list;
       `approve-app` and `issue-app-code` for an official app answer "App not
       found."; `preview-app` and `install-app` by address answer "Installing apps
@@ -5817,10 +5817,40 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
 ## 12e. App activity
 
 Same setup as 12d, with a `write` app and Claude connected as in 12a. The combined list is
-Settings > Apps > Activity (`/settings/apps/activity`), the only place in Settings > Apps
-that shows it: an app's settings popup has no Activity section. The page is the one part of
-12e that does not need `ECONUMO_APPS=true`: with it off, MCP clients' activity is still
-reached from Connected apps (see 12c).
+Settings > Profile > Security > Activity (`/settings/profile/activity`); Settings > Apps has
+an Activity toolbar button that opens the same page, and an app's settings popup has no
+Activity section. The page needs neither `ECONUMO_APPS` nor the OAuth server: it also lists
+the requests of the user's API tokens, which work on every install.
+
+- [ ] 📱 Settings > Profile > Security has an "Activity" row right below "API tokens", in the
+      same style (no badge, a chevron), on every install: with `ECONUMO_URL` unset, with
+      `ECONUMO_APPS` off, and in the desktop app. It opens the page titled "Activity" with
+      the info card "What apps and API tokens did with your data."; its breadcrumb reads
+      Settings > Profile and the back arrow returns to Profile.
+- [ ] Opened from the Settings > Apps toolbar button, the page's breadcrumb reads
+      Settings > Apps and the back arrow returns to Settings > Apps; reloading the page
+      there makes them lead to Profile. Opened from a Connected apps "Activity" link, they
+      lead to Profile > Connected apps.
+- [ ] 📱 API tokens: create an API token named "Backup script" (Settings > Profile > API
+      tokens), then with it call `GET /api/v1/account/get-account-list` and `POST
+      /api/v1/transaction/create-transaction`. The Activity page lists "Transaction: added"
+      (opening the transaction's account when tapped) and "Accounts: read 1 time", each
+      under "Backup script" with "API token" after it in small grey text (not bold). The
+      select offers "Backup script API token" next to the apps and filters to it.
+- [ ] An API token calling a route no app may call: `POST /api/v1/user/update-password` with
+      an empty body shows "Request: sent" with "Refused" under it; `GET
+      /api/v1/apps/get-app-activity-list` (the log itself, sessions only) is summed as
+      "Requests: read 1 time" with "Refused: 1".
+- [ ] An Apple Wallet shortcut tap (its `ingest` API token) shows "Bank transaction:
+      received" under the token's name; the same token calling `GET
+      /api/v1/account/get-account-list` shows "Requests: denied 1 time".
+- [ ] An API token used as Claude's MCP credential (`/mcp` with `Authorization: Bearer
+      eco_pat_...`): each tool call is one entry ("Accounts: read 1 time" for
+      `list_accounts`), with no extra "Request" line.
+- [ ] Deleting the API token keeps its entries listed and filterable under its name; an expired or deleted token's further calls answer
+      401 and add nothing.
+- [ ] A readonly user's API token: a write answers 402 and is listed as "Request: denied";
+      reads are listed as usual.
 
 - [ ] 📱 A transaction the app adds appears as "Transaction: added" with the time and the
       app's name, newest first, under a heading for its day.
@@ -5841,14 +5871,15 @@ reached from Connected apps (see 12c).
 - [ ] A recurring payment the app posts reads "Recurring transaction: posted" and links
       nothing. A CSV import by the app (`import-transaction-list`) reads "Transaction:
       imported" and links nothing.
-- [ ] 📱 The combined page "App activity" lists every app's entries; the "App" select
-      filters to one app and "All apps" clears the filter; "Show more" loads the next 50
+- [ ] 📱 The combined page "Activity" lists every app's and API token's entries; the "App or
+      API token" select filters to one and "All apps and API tokens" clears the filter; "Show more" loads the next 50
       entries until there are no more. With no activity it shows "No activity yet."
-- [ ] `/settings/apps/activity?app=<unknown or another user's app id>` shows the "All apps"
-      placeholder in the select and "No activity yet.", with no error.
-- [ ] Opening `/settings/apps/activity?app=<an app with history>` on a slow connection
-      (DevTools throttling "Slow 3G"): until the list loads the "App" select is greyed out
-      and shows no app and not "All apps"; then it shows that app's name.
+- [ ] `/settings/profile/activity?app=<unknown or another user's app id>` shows the "All apps
+      and API tokens" placeholder in the select and "No activity yet.", with no error.
+- [ ] Opening `/settings/profile/activity?app=<an app with history>` on a slow connection
+      (DevTools throttling "Slow 3G"): until the list loads the "App or API token" select is
+      greyed out and shows no app and not "All apps and API tokens"; then it shows that app's
+      name.
 - [ ] With the combined page open, sign out in a second tab and sign in there as another
       user: the first tab at once shows "You signed in or out in another tab." with
       "Reload" instead of the select and the list, and none of the first user's entries or
@@ -5863,8 +5894,7 @@ reached from Connected apps (see 12c).
       lists every entry, those of A's deleted app under its name.
 - [ ] Connected apps shows an "Activity" link under each app (Claude included) that opens
       the combined page filtered to that app. With Econumo opened at another address of the
-      same instance (as in 12d), Connected apps has no "Activity" link and the combined
-      page shows "Apps aren't available on this server."
+      same instance (as in 12d), the links and the combined page work the same.
 - [ ] Another user with whom the account is shared sees none of the app's entries for
       changes it made on that account on their own Activity page.
 - [ ] 📱 Offline, the combined page shows "Not available offline", even when a list was

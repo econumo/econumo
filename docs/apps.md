@@ -533,7 +533,9 @@ and no addresses or query strings. Calls to `set-app-launcher` and the token exc
 recorded. Sends and clears are recorded as "Notification: sent" and "Notification: removed",
 never with the notification's id, text or path.
 
-Users see the log under Settings > Apps > Activity, filtered by app if they like. Changes
+Users see the log under Settings > Profile > Security > Activity (also linked from Settings
+> Apps), filtered by app if they like. The same log lists the requests of the user's API
+tokens, each named by its label. Changes
 are listed one by one; reads are shown as one line per kind of data per day ("Transactions:
 read 14 times"). Only the user whose token made the request sees it, even for changes to an
 account shared with others. Entries are kept 90 days.

@@ -271,14 +271,18 @@ migration `20261218000000`; guide `docs/apps.md` Notifications):
   change, never from cache writes.
 
 **Activity log** (`app_activity`, owned by `authserver`): every request made with an OAuth
-token that resolves to a grant, so embedded apps and MCP clients alike; never sessions or
-PATs, nor `set-app-launcher`, `/oauth/token` or a token that does not resolve.
+token that resolves to a grant (embedded apps and MCP clients, `source` `app`) or with a live
+personal token, full or ingest (`source` `token`: the token id stands in for client and grant,
+its label at request time for the name, no ceiling); never sessions, an app's
+`set-app-launcher`, `/oauth/token` or a token that does not resolve (expired, revoked).
 
 - The accumulator `internal/shared/activity` is installed by `middleware.Activity` outside
   Recover (a panic is one `failed` row); the auth middleware attributes the request once the
   grant resolves, before the scope gate, the Origin check and the 402. A refusal before
-  dispatch, or any app-denied route, is the generic `request: denied`; a dispatched request
-  keeps its route's action. MCP tool calls are recorded by receiving middleware
+  dispatch, or an app's request to an app-denied route, is the generic `request: denied`; a
+  dispatched request keeps its route's action. A personal token's admitted request to a
+  route no app may call is `request: read`/`request: sent` (`activity.Unclassified`), and
+  ingest is `import_event: received` (`middleware.TokenRouteAction`). MCP tool calls are recorded by receiving middleware
   (`internal/web/mcp/activity.go`), which also recovers a tool panic for every caller.
 - Actions come from `AppAccessRoutes` and `webmcp.AddTool` (guards in apiparity and
   mcpparity). A row names a resource only when one distinct resource was reported, of the
@@ -288,11 +292,12 @@ PATs, nor `set-app-launcher`, `/oauth/token` or a token that does not resolve.
   refusals fold in memory into one row per grant and minute. Best effort: a crash, a full
   queue or a full fold map loses entries, counted in a once-a-minute WARN; a request never
   waits. Purge after 90 days, on boot and hourly. Rows are each viewer's own history: they
-  outlive an uninstalled or deleted app (including one deleted with its owner's user wipe) and
-  go only with their own user.
+  outlive an uninstalled or deleted app (including one deleted with its owner's user wipe) or a
+  deleted token, and go only with their own user.
 - `get-app-activity-list` is session only (`IsLiveSession`), keyset-paged under a watermark,
-  days from `X-Timezone`; SPA at `/settings/apps/activity`, queries never persisted and
-  cleared by `endAppsSession`.
+  days from `X-Timezone`; SPA at `/settings/profile/activity` (Profile → Security, on every
+  install, desktop included; the Apps toolbar and Connected apps link to it), queries never
+  persisted and cleared by `endAppsSession`.
 
 ### Frontend
 
@@ -331,7 +336,7 @@ components with `pnpm dlx shadcn add`. Lint is oxlint, tests are vitest.
   no Settings row, its route goes home, and a stored lock is ignored.
 - **Embedded apps** (`web/src/features/apps`, spec `2026-11-29-embedded-apps-design.md`): only
   with the config `APPS` (OAuth server on AND `ECONUMO_APPS`; off, the routes go home through
-  `AppsOnly`, except the activity page, which needs only the OAuth server) and in a tab at the issuer's origin (`appsAvailable()`; elsewhere nothing about
+  `AppsOnly`; the activity page is not an apps page) and in a tab at the issuer's origin (`appsAvailable()`; elsewhere nothing about
   apps shows). The
   `['apps']` query is persisted with logos trimmed (`trimPersistedApps`); a frame mounts only
   from a list fetched after mount (`useAppView`). `frameController.ts` binds each handshake to
@@ -391,7 +396,7 @@ parity, frontend `t()` coverage, two-way coverage with `errs.AllCodes`, mail key
   PostgreSQL must answer byte-identically.
 - `internal/test/revisionguard/`: fails when an account's transaction fingerprint changes
   without its revision moving, or a row is stored without sort keys.
-- `internal/test/activitytest/`: app activity recorded end to end with real OAuth tokens
+- `internal/test/activitytest/`: app activity recorded end to end with real OAuth and personal tokens
   through `apiparity.WithActivity()` and `FlushActivity` (REST and MCP rows, resources,
   verbs, isolation), plus the per-grant request ceiling tests.
 - `internal/test/upgradetest/` (tag `upgrade`, linux): boots each minor line's released
@@ -466,9 +471,8 @@ the quick-start subset. Non-obvious points:
   answer `authserver.app_install_disabled`, app notifications are held (deliveries kept until
   their lifetime, not listed, no dots), and the SPA's `APPS` is false: nothing about apps
   shows, no apps request, `/apps/*` and `/settings/apps*` go home (`AppsOnly`). The activity
-  log is not part of the switch: it records MCP clients too, so Connected apps' Activity links
-  and `/settings/apps/activity` follow the OAuth server alone (`MCP_URL`,
-  `appActivityAvailable()`, `AppActivityOnly`). MCP clients without an app URL,
+  log is not part of the switch: it records MCP clients and personal tokens too, so its page
+  (`/settings/profile/activity`) and Connected apps' Activity links have no gate. MCP clients without an app URL,
   `uninstall-app`, `revoke-connected-app` and the CLI are unaffected.
 - `ECONUMO_APPS_USER_INSTALL` (default on, matters only while `ECONUMO_APPS` is on) lets
   users install apps by address (at most 50 each, `authserver.too_many_apps`); stored inverted as
