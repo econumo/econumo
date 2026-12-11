@@ -109,9 +109,9 @@ func genericAction(method string) activity.Action {
 // envelopes, limits, categories, tags, payees, labels, currencies, debts,
 // recurring payments, settings, the queue's skip and discard, rules and
 // suggestions are denied (tokenOnly keeps their activity wording for personal
-// tokens). One exception until the owner decides on "existing names only" for
-// apps: a CSV import creates the accounts, categories, payees, tags and labels
-// its rows name that do not exist yet. Importing, retrying or re-importing a
+// tokens). A CSV import creates the accounts, categories, payees, tags and
+// labels its rows name that do not exist yet: the owner wants apps that import
+// data (2026-12-11). Importing, retrying or re-importing a
 // queued bank transaction creates none, and starts no AI job (only ingest and
 // sync-source, both app-denied, start the one that may create a payee). No app
 // reaches sign-in, sessions, tokens, credentials, billing, privacy switches,

@@ -299,11 +299,13 @@ What a token reaches:
   `import/import-queued-event`, `import/retry-event`, `import/reimport-link`). The routes that
   write accounts, folders, budgets, envelopes, limits, categories, tags, payees, labels,
   currencies, debts, recurring payments, settings, import rules or suggestions, or skip and
-  discard queued events, are closed. One exception: a CSV import (`transaction/import-transaction-list`) creates the accounts, categories, payees, tags and labels its rows name that do not exist yet (nothing else an app
-  calls creates or changes them). Importing, retrying or re-importing a queued bank
+  discard queued events, are closed. A CSV import (`transaction/import-transaction-list`) creates the accounts,
+  categories, payees, tags and labels its rows name that do not exist yet, by design, so you
+  can build an app that imports data; nothing else an app calls creates or changes them. Importing, retrying or re-importing a queued bank
   transaction creates nothing but the transaction and starts no AI step. Sign-in, sessions, tokens, passwords, email, billing, privacy
   switches, sharing, desktop profiles and every `authserver`/`oauth` route are closed too.
-- The connection list (`GET /api/v1/connection/get-connection-list`) lets an app match users:
+- The connection list (`GET /api/v1/connection/get-connection-list`) lets an app match users
+  (a family calendar needs to know who the family is):
   it carries each connected user's id, name and avatar, the accounts shared between you, and
   that user's access level and date, sign-up date and deletion mark. No emails.
 - Both: the routes an app calls with its own token, all in the `/api/v1/apps/` module:
