@@ -8,6 +8,7 @@ import { coreHandlers, fixtureDeRecipe, fixtureUser, userWithRecipe } from '@/te
 import { formatDate } from '@/lib/datetime'
 import i18n from '@/app/i18n'
 import { SubscriptionBanner, useSubscriptionBanner } from './SubscriptionBanner'
+import { useBillingPortalStore } from './billingPortalStore'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { getSaleBanner } from '@/lib/billingBanner'
 
@@ -345,15 +346,14 @@ describe('sale variant', () => {
         })
       }),
     )
-    const tab = { location: { href: '' }, close: vi.fn() }
-    window.open = vi.fn().mockReturnValue(tab)
     const user = userEvent.setup()
     renderBanner()
     await user.click(await screen.findByRole('button', { name: 'Get the deal' }))
-    expect(window.open).toHaveBeenCalled()
     // The signed-in user's analytics handoff may follow as a #a= fragment
     // (useOpenBillingPortal.test.tsx covers it); this test is about the link.
-    await waitFor(() => expect(tab.location.href.split('#')[0]).toBe('https://pay.example.test/?t=abc'))
+    await waitFor(() =>
+      expect(useBillingPortalStore.getState().url?.split('#')[0]).toBe('https://pay.example.test/?t=abc'),
+    )
     expect(minted).toBe(true)
   })
 

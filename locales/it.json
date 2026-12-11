@@ -2914,6 +2914,13 @@
     },
     "toast": {
       "readonly": "Accesso in sola lettura: le modifiche sono disattivate"
+    },
+    "portal": {
+      "title": "Abbonamento",
+      "description": "Il tuo abbonamento Econumo, mostrato nell’app",
+      "new_tab": "Apri in una nuova scheda",
+      "close": "Chiudi",
+      "stalled": "La pagina dell’abbonamento non si è caricata qui. Aprila in una nuova scheda."
     }
   },
   "authserver": {

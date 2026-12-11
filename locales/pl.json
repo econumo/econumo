@@ -2914,6 +2914,13 @@
     },
     "toast": {
       "readonly": "Dostęp tylko do odczytu — zmiany są wyłączone"
+    },
+    "portal": {
+      "title": "Subskrypcja",
+      "description": "Twoja subskrypcja Econumo wyświetlana w aplikacji",
+      "new_tab": "Otwórz w nowej karcie",
+      "close": "Zamknij",
+      "stalled": "Strona subskrypcji nie załadowała się tutaj. Otwórz ją w nowej karcie."
     }
   },
   "authserver": {

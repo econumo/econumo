@@ -7,20 +7,25 @@ import { METRICS, billingAnalyticsFragment, trackEvent } from '@/lib/metrics'
 import { UserOptions } from '@/api/dto/user'
 import { userOption, useUserData } from '@/features/user/queries'
 import { useOnline } from '@/hooks/useOnline'
+import { servesSelectedBackend } from '@/lib/selectedBackend'
+import { useBillingPortalStore } from './billingPortalStore'
 
 // The one place that opens the billing portal (banner, settings, connections).
-// window.open must happen synchronously inside the click gesture or popup
-// blockers eat it — open a blank tab first, then point it at the minted link.
+// It shows in BillingPortalDialog over the app. A page pointed at another
+// backend falls back to a tab: window.open must then happen synchronously
+// inside the click gesture or popup blockers eat it, so a blank tab opens
+// first and is pointed at the minted link.
 export function useOpenBillingPortal() {
   const mutation = useMutation({ meta: { handlesOwnErrors: true }, mutationFn: (forUserId?: Id) => createBillingLink(forUserId) })
   const { data: user } = useUserData()
   const online = useOnline()
+  const show = useBillingPortalStore((s) => s.show)
   return {
     pending: mutation.isPending,
     /** the link is minted by the server: not offered offline */
     disabled: mutation.isPending || !online,
     open: (forUserId?: Id) => {
-      const tab = window.open('', '_blank')
+      const tab = servesSelectedBackend() ? null : window.open('', '_blank')
       mutation.mutate(forUserId, {
         onSuccess: (url) => {
           trackEvent(METRICS.SUBSCRIPTION_CTA_CLICK, { target: forUserId ? 'partner' : 'self' })
@@ -30,6 +35,8 @@ export function useOpenBillingPortal() {
           const target = fragment && !url.includes('#') ? `${url}#${fragment}` : url
           if (tab) {
             tab.location.href = target
+          } else if (servesSelectedBackend()) {
+            show(target)
           } else {
             window.location.assign(target)
           }

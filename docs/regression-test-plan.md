@@ -6022,6 +6022,19 @@ allow up to 5 minutes after the reminder hour. "Today" is the user's own day (th
       outbound call). After a purchase changes the access, the next
       `get-billing-access` asks billing again instead of serving the cached
       answer.
+- [ ] 📱 Billing portal dialog (cloud only, billing that allows the app to
+      frame it): Settings > Billing > Manage subscription, the banner's button
+      and Connections' "Pay for <name>" open the portal full screen inside the
+      app (title "Subscription", ru "Подписка"), not in a new tab. A spinner
+      shows until the portal has loaded. "← Back to Econumo" in the portal and
+      the ✕ close the dialog, and access (banner, Settings status, partner
+      rows) is fetched again. "Open in new tab" opens the same page in a tab
+      and closes the dialog. Buying through Paddle's checkout happens inside
+      the dialog; after it activates, the banner updates without closing.
+      "Manage" for a running subscription opens Paddle's portal in a new tab.
+      With an older billing that refuses the frame, after 10 seconds the
+      dialog reads "The subscription page did not load here…" with an "Open
+      in new tab" button.
 - [ ] Sale banner request (DevTools > Network, `get-offer`): it is sent only
       after `get-billing-access` has answered, and each entry, the user's and
       every connection's, carries `paid` (true for one who already pays) and
