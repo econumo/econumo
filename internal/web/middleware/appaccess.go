@@ -300,7 +300,7 @@ var AppAccessRoutes = map[string]AppRoute{
 
 	"GET /api/v1/notification/get-settings":            denied,
 	"POST /api/v1/notification/update-settings":        denied,
-	"POST /api/v1/notification/update-reminder":        denied,
+	"POST /api/v1/notification/update-reminder":        tokenWrites(activity.SubjectSettings, activity.VerbChanged),
 	"POST /api/v1/notification/start-channel-link":     denied,
 	"POST /api/v1/notification/confirm-channel-link":   denied,
 	"POST /api/v1/notification/cancel-channel-link":    denied,
@@ -332,7 +332,7 @@ var AppAccessRoutes = map[string]AppRoute{
 	"GET /api/v1/onboarding/suggest-icon":            denied,
 	"POST /api/v1/onboarding/apply-suggested-icon":   denied,
 	"POST /api/v1/onboarding/set-notifications-step": denied,
-	"POST /api/v1/onboarding/turn-on-reminder":       denied,
+	"POST /api/v1/onboarding/turn-on-reminder":       tokenWrites(activity.SubjectSettings, activity.VerbChanged),
 
 	"POST /api/v1/payee/create-payee":    tokenWrites(activity.SubjectPayee, activity.VerbAdded),
 	"POST /api/v1/payee/update-payee":    tokenWrites(activity.SubjectPayee, activity.VerbChanged),
