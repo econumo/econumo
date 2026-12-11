@@ -6,6 +6,7 @@ import { ImportWizard } from '@/features/csvImport/ImportWizard'
 import { useIsCompact } from '@/hooks/useIsCompact'
 import { useOnline } from '@/hooks/useOnline'
 import { METRICS, trackEvent } from '@/lib/metrics'
+import { isPhone } from '@/lib/platform'
 import { cn } from '@/lib/utils'
 import type { StepBodyProps } from './OnboardingPage'
 import { useImportFinalize } from './importFinalize'
@@ -54,10 +55,16 @@ export function ImportSetupStatus({ className }: { className?: string }) {
   )
 }
 
+// Not offered on phones: the wizard is built for a wide screen and analytics showed no phone
+// import completed (2026-12). Settings → Data keeps it for anyone who still wants it there.
+export function ImportFileLink(props: ImportFileLinkProps) {
+  return isPhone() ? null : <ImportFileLinkButton {...props} />
+}
+
 // The wizard finalises what it imported itself; the link only opens it. The step places it
-// beside the heading on desktop and under the intro on phones, by the same check as here, and
-// shows ImportSetupStatus under the intro itself.
-export function ImportFileLink({ step, onImportResult }: ImportFileLinkProps) {
+// beside the heading on wide screens and under the intro on narrow ones, by the same check as
+// here, and shows ImportSetupStatus under the intro itself.
+function ImportFileLinkButton({ step, onImportResult }: ImportFileLinkProps) {
   const { t } = useTranslation()
   const online = useOnline()
   const beside = !useIsCompact()

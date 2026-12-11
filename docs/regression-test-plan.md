@@ -422,9 +422,10 @@ navigation (single-pane vs sidebar).
 - [ ] 📱 Categories and Accounts render usably on a phone, tablet and desktop
       width (each account row stays on one line; no horizontal scroll;
       Save and continue and Skip reachable).
-- [ ] 📱 "Import a file" link: Categories and Accounts each show a text link "Import a file" (under the
-      intro text on a phone, beside the heading on desktop, 44 px tap target; "Save and continue" stays
-      primary); there is no Import step. It opens the "Import transactions" wizard (§5, CSV import)
+- [ ] 📱 "Import a file" link: on a desktop or tablet, Categories and Accounts each show a text link
+      "Import a file" (under the intro text on a narrow window, beside the heading on a wide one, 44 px
+      tap target; "Save and continue" stays primary); on a phone (iPhone, Android phone) neither step
+      shows it (Settings → Data still imports there); there is no Import step. It opens the "Import transactions" wizard (§5, CSV import)
       over the step, and closing it returns to the same typed rows and scroll position. On a
       desktop, dropping a .csv or .xlsx on the wizard's area works as in Settings; another kind of
       file (an old .xls too) opens nothing and shows "Only CSV and Excel (.xlsx) files can be

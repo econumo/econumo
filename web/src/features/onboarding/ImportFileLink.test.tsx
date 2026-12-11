@@ -49,7 +49,17 @@ beforeEach(() => {
   setToken('eco_ses_test', 'u1')
 })
 
-afterEach(() => onlineManager.setOnline(true))
+afterEach(() => {
+  onlineManager.setOnline(true)
+  vi.restoreAllMocks()
+})
+
+it('offers no import link on a phone', () => {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148')
+  serve()
+  renderLink()
+  expect(screen.queryByRole('button', { name: 'Import a file' })).not.toBeInTheDocument()
+})
 
 it('opens the import wizard and counts the step it was opened from', async () => {
   serve()
