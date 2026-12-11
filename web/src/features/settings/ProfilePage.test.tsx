@@ -518,16 +518,17 @@ describe('App lock row', () => {
 
 describe('Activity row', () => {
   it.each([
-    ['a server without apps or an OAuth server', {}],
-    ['the desktop app', { APP_MODE: 'desktop' as const }],
-  ])('follows API tokens in Security on %s', async (_label, config) => {
+    ['a server without apps or an OAuth server', {}, '/settings/profile/tokens'],
+    ['the desktop app', { APP_MODE: 'desktop' as const }, '/settings/profile/connected-apps'],
+    ['a server with an MCP address', { MCP_URL: 'https://econumo.test/mcp' }, '/settings/profile/connected-apps'],
+  ])('is the last row of Security on %s', async (_label, config, before) => {
     window.econumoConfig = config
     signIn('u1')
     renderPage()
     const row = await screen.findByRole('link', { name: 'Activity' })
     expect(row).toHaveAttribute('href', '/settings/profile/activity')
-    const links = screen.getAllByRole('link').map((l) => l.getAttribute('href'))
-    expect(links[links.indexOf('/settings/profile/activity') - 1]).toBe('/settings/profile/tokens')
+    expect(row.parentElement?.lastElementChild).toBe(row)
+    expect(row.previousElementSibling).toHaveAttribute('href', before)
   })
 })
 

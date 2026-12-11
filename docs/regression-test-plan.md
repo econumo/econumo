@@ -5822,7 +5822,7 @@ an Activity toolbar button that opens the same page, and an app's settings popup
 Activity section. The page needs neither `ECONUMO_APPS` nor the OAuth server: it also lists
 the requests of the user's API tokens, which work on every install.
 
-- [ ] 📱 Settings > Profile > Security has an "Activity" row right below "API tokens", in the
+- [ ] 📱 Settings > Profile > Security has an "Activity" row as the last row of the section (below "Connected apps" where that row shows), in the
       same style (no badge, a chevron), on every install: with `ECONUMO_URL` unset, with
       `ECONUMO_APPS` off, and in the desktop app. It opens the page titled "Activity" with
       the info card "What apps and API tokens did with your data."; its breadcrumb reads
