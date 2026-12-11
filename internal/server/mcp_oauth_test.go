@@ -332,9 +332,9 @@ func TestMCPOAuth_DisabledStopsAdmittingIssuedOAuthTokens(t *testing.T) {
 
 func TestApps_ServedConfigFlags(t *testing.T) {
 	for _, tc := range []struct{ appURL, want string }{
-		{"https://econumo.example.test/", `"APPS":true,"APPS_USER_INSTALL":true,`},
-		{"", `"APPS":false,"APPS_USER_INSTALL":false,`},
-		{"http://econumo.lan", `"APPS":false,"APPS_USER_INSTALL":false,`},
+		{"https://econumo.example.test/", `"APPS":true,"APPS_ALLOW_HTTP":false,"APPS_USER_INSTALL":true,`},
+		{"", `"APPS":false,"APPS_ALLOW_HTTP":false,"APPS_USER_INSTALL":false,`},
+		{"http://econumo.lan", `"APPS":false,"APPS_ALLOW_HTTP":false,"APPS_USER_INSTALL":false,`},
 	} {
 		h := buildOAuthTestAPI(t, tc.appURL)
 		resp := oauthDo(t, h, "GET", "/econumo-config.js", "")

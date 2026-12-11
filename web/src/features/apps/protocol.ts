@@ -1,4 +1,4 @@
-import { backendHost } from '@/lib/config'
+import { backendHost, isAppsAllowHttpEnabled } from '@/lib/config'
 
 export const APP_PATH_MAX = 200
 export const LAUNCHER_TEXT_MAX = 40
@@ -115,7 +115,10 @@ export function isCanonicalAppOrigin(origin: string): boolean {
   if (url.origin !== origin) {
     return false
   }
-  return url.protocol === 'https:' || (url.protocol === 'http:' && LOOPBACK_HOSTS.has(url.hostname))
+  if (url.protocol === 'https:') {
+    return true
+  }
+  return url.protocol === 'http:' && (LOOPBACK_HOSTS.has(url.hostname) || isAppsAllowHttpEnabled())
 }
 
 export function appFrameSrc(origin: string, path: string): string | null {

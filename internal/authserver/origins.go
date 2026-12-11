@@ -4,9 +4,11 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
+	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/port"
 )
 
@@ -19,7 +21,20 @@ func (s *Service) AppOrigins(ctx context.Context) ([]string, error) {
 	if s.appsDisabled {
 		return nil, nil
 	}
-	return s.repo.ListAppOrigins(ctx, !s.userInstall)
+	if !s.userInstall || s.allowHTTP {
+		return s.repo.ListAppOrigins(ctx, !s.userInstall)
+	}
+	global, err := s.repo.ListAppOrigins(ctx, true)
+	if err != nil {
+		return nil, err
+	}
+	all, err := s.repo.ListAppOrigins(ctx, false)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(all, func(o string) bool {
+		return model.AppOriginNeedsHTTPAllowance(o) && !slices.Contains(global, o)
+	}), nil
 }
 
 func (s *Service) SetAppOriginsChanged(fn func()) { s.originsChanged = fn }

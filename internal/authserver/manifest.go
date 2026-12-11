@@ -22,11 +22,11 @@ var ErrAppNotEmbeddable = errors.New("the app has no app URL")
 
 func (s *Service) SetManifestFetcher(f ManifestFetcher) { s.fetcher = f }
 
-func (s *Service) fetchApp(ctx context.Context, origin string, trusted bool) (model.FetchedApp, error) {
+func (s *Service) fetchApp(ctx context.Context, origin string, policy FetchPolicy) (model.FetchedApp, error) {
 	if s.fetcher == nil {
 		return model.FetchedApp{}, ErrManifestUnavailable
 	}
-	return s.fetcher.FetchManifest(ctx, origin, trusted)
+	return s.fetcher.FetchManifest(ctx, origin, policy)
 }
 
 func isNotFound(err error) bool {
@@ -78,7 +78,7 @@ func (s *Service) RegisterEmbeddableApp(ctx context.Context, name, appURL string
 	if oe := checkRedirectURIs(uris); oe != nil {
 		return model.OAuthClient{}, "", plain(oe)
 	}
-	fetched, err := s.fetchApp(ctx, origin, true)
+	fetched, err := s.fetchApp(ctx, origin, globalFetchPolicy)
 	if err != nil {
 		return model.OAuthClient{}, "", err
 	}
@@ -125,7 +125,7 @@ func (s *Service) SetAppURL(ctx context.Context, id vo.Id, appURL string) (bool,
 	if !c.IsGlobal {
 		return false, ErrAppNotGlobal
 	}
-	fetched, err := s.fetchApp(ctx, origin, true)
+	fetched, err := s.fetchApp(ctx, origin, globalFetchPolicy)
 	if err != nil {
 		return false, err
 	}
@@ -250,7 +250,11 @@ func (s *Service) RefreshApp(ctx context.Context, id vo.Id) (bool, error) {
 		return false, ErrAppNotEmbeddable
 	}
 	origin := c.App.Origin
-	fetched, err := s.fetchApp(ctx, origin, c.IsGlobal)
+	policy := s.userFetchPolicy()
+	if c.IsGlobal {
+		policy = globalFetchPolicy
+	}
+	fetched, err := s.fetchApp(ctx, origin, policy)
 	now := s.clock.Now().UTC()
 	if err != nil {
 		if merr := s.repo.MarkClientAppChecked(ctx, id, now); merr != nil {

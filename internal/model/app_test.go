@@ -112,6 +112,68 @@ func TestParseAppManifest_AcceptsLoopbackHTTPWebsite(t *testing.T) {
 	}
 }
 
+func TestParseAppManifest_HTTPWebsiteOnlyWithAllowance(t *testing.T) {
+	doc := []byte(manifestWith("website", `"http://192.168.1.5/about"`))
+	if _, err := ParseAppManifest(doc); !errors.Is(err, ErrAppManifestInvalid) {
+		t.Fatalf("strict: err = %v", err)
+	}
+	if _, err := ParseAppManifestAllowingHTTP(doc); err != nil {
+		t.Fatalf("allowing http: %v", err)
+	}
+	if _, err := ParseAppManifestAllowingHTTP([]byte(manifestWith("website", `"ftp://h.test/"`))); !errors.Is(err, ErrAppManifestInvalid) {
+		t.Fatalf("ftp website: err = %v", err)
+	}
+}
+
+func TestNormalizeAppOriginAllowingHTTP(t *testing.T) {
+	ok := map[string]string{
+		"http://192.168.1.5:8206/x": "http://192.168.1.5:8206",
+		"http://notes.lan":          "http://notes.lan",
+		"HTTP://Notes.LAN:80":       "http://notes.lan",
+		"192.168.1.5":               "https://192.168.1.5",
+		"https://h.test":            "https://h.test",
+	}
+	for in, want := range ok {
+		got, err := NormalizeAppOriginAllowingHTTP(in)
+		if err != nil || got != want {
+			t.Errorf("NormalizeAppOriginAllowingHTTP(%q) = %q, %v; want %q", in, got, err, want)
+		}
+	}
+	for _, in := range []string{"ftp://h.test", "http://u:p@h.test", "javascript:alert(1)", "http://h_t.test"} {
+		if got, err := NormalizeAppOriginAllowingHTTP(in); err == nil {
+			t.Errorf("NormalizeAppOriginAllowingHTTP(%q) = %q, want error", in, got)
+		}
+	}
+}
+
+func TestAppOriginNeedsHTTPAllowance(t *testing.T) {
+	cases := map[string]bool{
+		"https://share.example.test": false,
+		"https://8.8.8.8":            false,
+		"https://[2606:4700::1111]":  false,
+		"http://share.example.test":  true,
+		"http://localhost:9000":      true,
+		"https://localhost:9000":     true,
+		"https://notes.localhost":    true,
+		"https://127.0.0.1":          true,
+		"https://[::1]":              true,
+		"https://10.0.0.2":           true,
+		"https://172.16.0.1":         true,
+		"https://192.168.1.5:8206":   true,
+		"https://169.254.1.1":        true,
+		"https://100.64.0.1":         true,
+		"https://[fd00::1]":          true,
+		"https://[fe80::1]":          true,
+		"https://0.0.0.0":            true,
+		"https://notes.lan":          false,
+	}
+	for origin, want := range cases {
+		if got := AppOriginNeedsHTTPAllowance(origin); got != want {
+			t.Errorf("AppOriginNeedsHTTPAllowance(%q) = %v, want %v", origin, got, want)
+		}
+	}
+}
+
 func TestParseAppManifest_DropsUnknownLanguagesAndBadIcon(t *testing.T) {
 	doc := manifestWith("names", `{"xx":"X","ru":"Р"}`)
 	doc = strings.Replace(doc, "{", `{"icon":"Bad Icon!","descriptions":{"xx":"X","de":"D"},`, 1)

@@ -3585,6 +3585,8 @@
         "placeholder": "https://app.example.com",
         "continue": "Continua",
         "hint": "Installa solo app di cui ti fidi.",
+        "hintLocal": "Installa solo app di cui ti fidi. Questo server accetta anche indirizzi http e della rete locale.",
+        "placeholderLocal": "http://192.168.1.10:8080",
         "existing": "Questa app è già installata.",
         "open": "Apri",
         "readonly": "L'installazione di app non è disponibile con un account in sola lettura."

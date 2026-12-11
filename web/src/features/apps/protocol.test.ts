@@ -73,6 +73,20 @@ test('isCanonicalAppOrigin allows http only on loopback', () => {
   expect(isCanonicalAppOrigin('ftp://app.test')).toBe(false)
 })
 
+test('isCanonicalAppOrigin allows any http origin while the server allows http apps', () => {
+  window.econumoConfig = { APPS: true, APPS_USER_INSTALL: true, APPS_ALLOW_HTTP: true, MCP_URL: window.location.origin + '/mcp' }
+  try {
+    expect(isCanonicalAppOrigin('http://192.168.1.2:8206')).toBe(true)
+    expect(isCanonicalAppOrigin('http://notes.lan')).toBe(true)
+    expect(isCanonicalAppOrigin('http://notes.lan:80')).toBe(false)
+    expect(isCanonicalAppOrigin('ftp://app.test')).toBe(false)
+    window.econumoConfig = { APPS: true, APPS_USER_INSTALL: false, APPS_ALLOW_HTTP: true, MCP_URL: window.location.origin + '/mcp' }
+    expect(isCanonicalAppOrigin('http://192.168.1.2:8206')).toBe(false)
+  } finally {
+    window.econumoConfig = {}
+  }
+})
+
 test('isShellOrigin matches only a listed origin exactly', () => {
   const shell = ['https://econumo.test', 'http://localhost:9000']
   expect(isShellOrigin('https://econumo.test', shell)).toBe(true)

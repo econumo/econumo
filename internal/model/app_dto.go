@@ -26,17 +26,34 @@ func appIDFieldError(key, raw string) error {
 	return nil
 }
 
-func appURLFieldError(key, raw string) error {
-	switch {
-	case strings.TrimSpace(raw) == "":
-		return appValidation(blankField(key))
-	case len(raw) > appURLMax:
-		return appValidation(tooLongField(key))
-	}
-	if _, err := NormalizeAppOrigin(raw); err != nil {
+// AppURLFieldError is the field error for an app address on a server without
+// ECONUMO_APPS_ALLOW_HTTP.
+func AppURLFieldError(key, raw string) error {
+	if httpOnly, err := appURLCheck(key, raw); err != nil || httpOnly {
 		return appValidation(invalidFormatField(key))
 	}
 	return nil
+}
+
+// appURLCheck answers httpOnly for an address that is valid only with
+// ECONUMO_APPS_ALLOW_HTTP: Validate cannot read the switch, so it lets such an
+// address through only when nothing else in the request is wrong, and the
+// service answers AppURLFieldError when the switch is off. A request with
+// another error answers the address error first, as without the switch.
+func appURLCheck(key, raw string) (httpOnly bool, err error) {
+	switch {
+	case strings.TrimSpace(raw) == "":
+		return false, appValidation(blankField(key))
+	case len(raw) > appURLMax:
+		return false, appValidation(tooLongField(key))
+	}
+	if _, err := NormalizeAppOrigin(raw); err == nil {
+		return false, nil
+	}
+	if _, err := NormalizeAppOriginAllowingHTTP(raw); err == nil {
+		return true, nil
+	}
+	return false, appValidation(invalidFormatField(key))
 }
 
 func appAccessFieldError(raw string) error {
@@ -50,7 +67,10 @@ type PreviewAppRequest struct {
 	URL string `json:"url"`
 }
 
-func (r PreviewAppRequest) Validate() error { return appURLFieldError("url", r.URL) }
+func (r PreviewAppRequest) Validate() error {
+	_, err := appURLCheck("url", r.URL)
+	return err
+}
 
 // InstallAppRequest installs a global app by id or a user app by address,
 // never both.
@@ -72,10 +92,17 @@ func (r InstallAppRequest) Validate() error {
 	case hasID:
 		return appIDFieldError("id", r.ID)
 	}
-	if err := appURLFieldError("url", r.URL); err != nil {
+	httpOnly, err := appURLCheck("url", r.URL)
+	if err != nil {
 		return err
 	}
-	return appAccessFieldError(r.Access)
+	if err := appAccessFieldError(r.Access); err != nil {
+		if httpOnly {
+			return AppURLFieldError("url", r.URL)
+		}
+		return err
+	}
+	return nil
 }
 
 type AppIDRequest struct {
@@ -97,10 +124,17 @@ func (r ApproveAppRequest) Validate() error {
 	if err := appIDFieldError("id", r.ID); err != nil {
 		return err
 	}
-	if err := appURLFieldError("origin", r.Origin); err != nil {
+	httpOnly, err := appURLCheck("origin", r.Origin)
+	if err != nil {
 		return err
 	}
-	return appAccessFieldError(r.Access)
+	if err := appAccessFieldError(r.Access); err != nil {
+		if httpOnly {
+			return AppURLFieldError("origin", r.Origin)
+		}
+		return err
+	}
+	return nil
 }
 
 type SetAppOrderRequest struct {

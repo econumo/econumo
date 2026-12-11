@@ -264,6 +264,37 @@ paths) applies silently. The shell therefore never posts a code to an
 origin, or for an access, the user did not approve. "Access" here means the whole
 permission snapshot: origin, `access` and `notifications` (see Hardening rules).
 
+### HTTP and private addresses (`ECONUMO_APPS_ALLOW_HTTP`)
+
+Added 2026-12-11 at the owner's request, for household servers whose apps live on the LAN.
+Default false; with it off the behavior is exactly as above. On, an app installed by
+address may use plain `http://` on any host and a private, link-local, CGNAT or loopback
+address: the origin is normalized with `model.NormalizeAppOriginAllowingHTTP`, the
+manifest and logo are fetched with the private-address guard lifted
+(`FetchPolicy{AllowPrivate, AllowHTTP}`; same-origin redirects, at most 3, 10 s, the size
+limits and no proxy are unchanged) and the manifest's `website` may be any http URL. Global
+apps keep their trusted fetch and are unaffected either way. The request DTOs cannot read
+the switch, so an http address passes `Validate` and the service answers the same field
+error when the switch is off (a request with another error still answers the address
+error first, as before).
+
+Turning it off makes every app installed by an address that needs the allowance inert,
+through the same `inert` check as `ECONUMO_APPS_USER_INSTALL` (unlisted, not refreshed,
+no CORS answer, frozen 401, codes and refreshes refused, nothing deleted); turning it on
+restores them. Owner decision: "needs the allowance" reads the origin literal only
+(`model.AppOriginNeedsHTTPAllowance`: non-https, `localhost`/`*.localhost`, or an IP
+literal that is not public), never DNS. An https name that resolved to a private address
+while the switch was on stays listed when it is turned off; its daily refresh then fails at
+the guard and keeps the old copy.
+
+Security: while on, any signed-in user can make the server fetch addresses on its private
+network, so it suits only instances whose users are trusted. The OAuth server's rule is not
+relaxed (`ECONUMO_URL` https, or http on loopback), so Econumo served at
+`http://192.168.x.x` has no apps. A browser refuses an http frame inside an https page
+(mixed content) except on `localhost`/`127.0.0.1`. The SPA reads `APPS_ALLOW_HTTP` (the
+OAuth server, `ECONUMO_APPS`, user install and this switch) to accept such origins in
+`isCanonicalAppOrigin` and to show the install field's local placeholder and hint.
+
 ### Master switch (`ECONUMO_APPS`)
 
 Added after the five pull requests, at the owner's request ("we should disable apps by

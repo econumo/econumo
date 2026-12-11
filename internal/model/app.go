@@ -69,6 +69,16 @@ type AppManifest struct {
 // fields, translations for languages Econumo does not ship, an icon it cannot
 // show are dropped) and strict on everything that reaches consent or a URL.
 func ParseAppManifest(data []byte) (AppManifest, error) {
+	return parseAppManifest(data, false)
+}
+
+// ParseAppManifestAllowingHTTP also takes a plain http website, for an app
+// installed by address while ECONUMO_APPS_ALLOW_HTTP is on.
+func ParseAppManifestAllowingHTTP(data []byte) (AppManifest, error) {
+	return parseAppManifest(data, true)
+}
+
+func parseAppManifest(data []byte, allowHTTP bool) (AppManifest, error) {
 	if len(data) > AppManifestMaxBytes {
 		return AppManifest{}, fmt.Errorf("%w: document too large", ErrAppManifestInvalid)
 	}
@@ -83,7 +93,7 @@ func ParseAppManifest(data []byte) (AppManifest, error) {
 	if !appIconPattern.MatchString(m.Icon) {
 		m.Icon = ""
 	}
-	if err := m.Validate(); err != nil {
+	if err := m.validate(allowHTTP); err != nil {
 		return AppManifest{}, err
 	}
 	return m, nil
@@ -104,7 +114,9 @@ func cleanAppTranslations(in map[string]string) map[string]string {
 	return out
 }
 
-func (m AppManifest) Validate() error {
+func (m AppManifest) Validate() error { return m.validate(false) }
+
+func (m AppManifest) validate(allowHTTP bool) error {
 	invalid := func(what string) error { return fmt.Errorf("%w: %s", ErrAppManifestInvalid, what) }
 	if m.Version != AppManifestVersion {
 		return invalid("version")
@@ -134,13 +146,13 @@ func (m AppManifest) Validate() error {
 	if m.Logo != "" && !ValidAppPath(m.Logo) {
 		return invalid("logo")
 	}
-	if m.Website != "" && !validAppWebsite(m.Website) {
+	if m.Website != "" && !validAppWebsite(m.Website, allowHTTP) {
 		return invalid("website")
 	}
 	return nil
 }
 
-func validAppWebsite(raw string) bool {
+func validAppWebsite(raw string, allowHTTP bool) bool {
 	if strings.ContainsFunc(raw, isAppInvisible) || strings.Contains(raw, `\`) {
 		return false
 	}
@@ -152,7 +164,7 @@ func validAppWebsite(raw string) bool {
 	case "https":
 		return true
 	case "http":
-		return isAppLoopbackHost(u.Hostname())
+		return allowHTTP || isAppLoopbackHost(u.Hostname())
 	}
 	return false
 }
@@ -207,6 +219,16 @@ func hasDotDotSegment(p string) bool {
 // NormalizeAppOrigin turns what a user typed (an https URL or a bare host)
 // into the canonical origin an app is keyed by.
 func NormalizeAppOrigin(raw string) (string, error) {
+	return normalizeAppOrigin(raw, false)
+}
+
+// NormalizeAppOriginAllowingHTTP also takes plain http on any host, for a
+// server with ECONUMO_APPS_ALLOW_HTTP on.
+func NormalizeAppOriginAllowingHTTP(raw string) (string, error) {
+	return normalizeAppOrigin(raw, true)
+}
+
+func normalizeAppOrigin(raw string, allowHTTP bool) (string, error) {
 	invalid := errAppOriginInvalid
 	s := strings.TrimSpace(raw)
 	if s == "" || strings.ContainsFunc(s, isAppInvisible) || strings.Contains(s, `\`) {
@@ -231,7 +253,7 @@ func NormalizeAppOrigin(raw string) (string, error) {
 	case "https":
 		defaultPort = 443
 	case "http":
-		if !isAppLoopbackHost(host) {
+		if !allowHTTP && !isAppLoopbackHost(host) {
 			return "", invalid
 		}
 		defaultPort = 80
@@ -277,6 +299,34 @@ func validAppHost(host string) bool {
 }
 
 func isAppLoopbackHost(h string) bool { return h == "localhost" || h == "127.0.0.1" || h == "::1" }
+
+// AppOriginNeedsHTTPAllowance reports a canonical origin that an app installed
+// by address may use only while ECONUMO_APPS_ALLOW_HTTP is on: plain http, or
+// a host naming this machine or a non-public network. It reads the origin
+// alone, never DNS, so an https name that resolves to a private address is not
+// caught here; the fetch guard refuses that one while the switch is off.
+func AppOriginNeedsHTTPAllowance(origin string) bool {
+	u, err := url.Parse(origin)
+	if err != nil {
+		return true
+	}
+	if u.Scheme != "https" {
+		return true
+	}
+	host := strings.ToLower(u.Hostname())
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
+		return true
+	}
+	ip, err := netip.ParseAddr(host)
+	if err != nil {
+		return false
+	}
+	ip = ip.Unmap()
+	return !ip.IsGlobalUnicast() || ip.IsPrivate() || sharedAddressSpace.Contains(ip)
+}
+
+// sharedAddressSpace is carrier-grade NAT (RFC 6598), which IsPrivate leaves out.
+var sharedAddressSpace = netip.MustParsePrefix("100.64.0.0/10")
 
 // isAppInvisible also takes the line and paragraph separators: a renderer may
 // break a line at them, which would break the fixed layout of a message.

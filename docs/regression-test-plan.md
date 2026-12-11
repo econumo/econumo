@@ -5776,6 +5776,30 @@ the `/oauth/token` exchange. The app UI is checked in 12d.
       `/oauth/token` refuses its refresh token (`invalid_grant`). Official apps
       keep working. `uninstall-app` still removes it. Set it `true` again
       instead: the app, its approval and its token work again.
+- [ ] With `ECONUMO_APPS_ALLOW_HTTP` unset, Settings > Apps shows the
+      placeholder `https://app.example.com` and the hint "Install only apps you
+      trust."; `preview-app` with `http://192.168.1.10:8080` answers a 400 on the
+      `url` field and no request reaches that host; `https://192.168.1.10`
+      answers "Econumo couldn't load this app. Check the address and try again.".
+- [ ] With `ECONUMO_APPS_ALLOW_HTTP=true` (and `ECONUMO_URL=http://localhost:<port>`,
+      browser at that address), the field shows the placeholder
+      `http://192.168.1.10:8080` and the hint adds "This server also accepts http
+      and local network addresses."; an app served at `http://127.0.0.1:<port>`
+      previews (its address shown), installs, opens in its frame, signs in, and
+      its menu shows the address and Check for updates; uninstall removes it.
+      Its manifest may name an `http://` website. A manifest that redirects to
+      another host still answers "Econumo couldn't load this app.".
+- [ ] Install an app at an http or private address with
+      `ECONUMO_APPS_ALLOW_HTTP=true`, then restart with it unset: the app is
+      gone from Settings > Apps and the sidebar, its token answers 401 "Invalid
+      access token", its origin gets no CORS answer and the daily refresh skips
+      it; official apps and https apps on public addresses keep working.
+      Restart with it `true` again: the app, its approval and its token work
+      again.
+- [ ] With `ECONUMO_URL=https://...`, an app at `http://192.168.x.x` installs but
+      its frame stays blank (the browser blocks mixed content); with Econumo at
+      `http://192.168.x.x` Settings shows no Apps at all, with or without the
+      switch.
 - [ ] With `ECONUMO_APPS_USER_INSTALL=true`, the 51st app a user installs by
       address answers "You have reached the limit of installed apps. Uninstall
       one to add another." and is not stored.

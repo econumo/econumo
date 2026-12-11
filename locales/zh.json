@@ -3585,6 +3585,8 @@
         "placeholder": "https://app.example.com",
         "continue": "继续",
         "hint": "只安装您信任的应用。",
+        "hintLocal": "只安装您信任的应用。此服务器也接受 http 和本地网络地址。",
+        "placeholderLocal": "http://192.168.1.10:8080",
         "existing": "此应用已安装。",
         "open": "打开",
         "readonly": "只读账户无法安装应用。"

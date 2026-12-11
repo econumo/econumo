@@ -3585,6 +3585,8 @@
         "placeholder": "https://app.example.com",
         "continue": "Dalej",
         "hint": "Instaluj tylko aplikacje, którym ufasz.",
+        "hintLocal": "Instaluj tylko aplikacje, którym ufasz. Ten serwer akceptuje też adresy http i adresy sieci lokalnej.",
+        "placeholderLocal": "http://192.168.1.10:8080",
         "existing": "Ta aplikacja jest już zainstalowana.",
         "open": "Otwórz",
         "readonly": "Na koncie tylko do odczytu nie można instalować aplikacji."

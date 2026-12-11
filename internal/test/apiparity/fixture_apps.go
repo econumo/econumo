@@ -58,7 +58,7 @@ var appNotesLogo = &model.AppLogo{Type: model.AppLogoPNG, Data: append([]byte("\
 // unreachable and the broken one as invalid, and knows no other address.
 type stubManifestFetcher struct{}
 
-func (stubManifestFetcher) FetchManifest(_ context.Context, origin string, _ bool) (model.FetchedApp, error) {
+func (stubManifestFetcher) FetchManifest(_ context.Context, origin string, _ appauthserver.FetchPolicy) (model.FetchedApp, error) {
 	switch origin {
 	case AppCalendarOrigin:
 		return model.FetchedApp{Origin: origin, Manifest: model.AppManifest{Version: 1, Name: "Calendar",

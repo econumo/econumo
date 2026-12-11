@@ -55,7 +55,7 @@ func (f *rigFetcher) setAccess(a model.TokenScope) {
 	f.access = a
 }
 
-func (f *rigFetcher) FetchManifest(_ context.Context, origin string, _ bool) (model.FetchedApp, error) {
+func (f *rigFetcher) FetchManifest(_ context.Context, origin string, _ appauthserver.FetchPolicy) (model.FetchedApp, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return model.FetchedApp{Origin: origin, Manifest: model.AppManifest{Version: 1, Name: "Notes", Access: f.access, Page: "/",

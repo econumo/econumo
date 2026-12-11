@@ -70,7 +70,9 @@ Serve a JSON document at `<origin>/.well-known/econumo.json`:
 - Econumo fetches the manifest with a 10-second limit and follows at most 3 redirects on
   the same origin. The answer must be HTTP 200 exactly (any other status is an unavailable
   app); its `Content-Type` is not checked. An address a user installs must resolve to a
-  public address; an app the operator registers may live on a private one.
+  public address, unless the operator set `ECONUMO_APPS_ALLOW_HTTP=true` (see
+  [Apps on a home network](#apps-on-a-home-network)); an app the operator registers may
+  live on a private one.
 - The logo is fetched with the manifest and kept by Econumo. It must also answer 200, with
   `Content-Type: image/svg+xml`, or `Content-Type: image/png` and a body that starts with
   the PNG signature. With any other answer a new app is stored without a logo and shows
@@ -478,10 +480,41 @@ operator can register apps before turning them on.
   `ECONUMO_APPS_USER_INSTALL` (on by default) and a public address; at most 50 installed
   apps per user. The user approves while installing.
 
+## Apps on a home network
+
+`ECONUMO_APPS_ALLOW_HTTP=true` (off by default) lets users install apps by an `http://`
+address and by a private, LAN or loopback one (`http://192.168.1.10:8080`, `notes.lan`,
+`localhost`). The manifest and the logo are still fetched with the same limits: the same
+origin only, at most 3 redirects on it, 10 seconds, no proxy. The manifest's `website` may
+then also be any `http://` URL.
+
+- Security: while it is on, any signed-in user can make the server fetch an address on its
+  private network. Turn it on only on an instance whose users you trust.
+- The OAuth server keeps its rule: `ECONUMO_URL` must be `https://`, or `http://` on
+  loopback. Econumo opened at `http://192.168.x.x` has no apps at all, with or without
+  this switch.
+- A browser does not load an `http://` page inside an `https://` page (mixed content),
+  except one on `localhost` or `127.0.0.1`. So:
+
+| Econumo at | App at | Works |
+| --- | --- | --- |
+| `https://econumo.example.com` | `https://notes.lan` (private, with a certificate) | yes |
+| `https://econumo.example.com` | `http://192.168.1.10:8080` | no: mixed content |
+| `https://econumo.example.com` | `http://localhost:8206` on the user's own computer | yes, on that computer |
+| `http://localhost:8181` | `http://127.0.0.1:8206` or `http://192.168.1.10:8080` | yes |
+| `http://192.168.1.5:8181` | any | no: the OAuth server is off |
+
+Turning the switch off again makes every app installed by such an address inert, as
+`ECONUMO_APPS_USER_INSTALL=false` does (hidden, not refreshed, no CORS answer, tokens
+refused, nothing deleted). The check reads the address only: an `https://` name that
+resolves to a private address stays listed, and its daily refresh then fails and keeps the
+last copy.
+
 ## Developing locally
 
-Installing by address needs an https app on a public address, with no override. During
-development, register the app as an official app instead:
+Installing by address needs an https app on a public address unless the server allows
+http apps (see [Apps on a home network](#apps-on-a-home-network)). During development,
+register the app as an official app instead:
 
 1. Run Econumo with `ECONUMO_APPS=true` and `ECONUMO_URL=http://localhost:<port>` (its own
    port) and open the browser at exactly that address, not `127.0.0.1` or a LAN name.

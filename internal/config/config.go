@@ -71,6 +71,9 @@ type Config struct {
 	// AppsUserInstallDisabled is ECONUMO_APPS_USER_INSTALL inverted, so a zero
 	// Config in tests lets users install apps by their address.
 	AppsUserInstallDisabled bool
+	// AppsAllowHTTP is ECONUMO_APPS_ALLOW_HTTP: an app installed by address
+	// may use plain http and a private or loopback address.
+	AppsAllowHTTP bool
 	// FeedbackDisabled is ECONUMO_FEEDBACK (default true) inverted, so a zero
 	// Config in tests keeps the in-app feedback form on.
 	FeedbackDisabled      bool
@@ -374,6 +377,9 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 	c.AppsUserInstallDisabled = !appsUserInstall
+	if c.AppsAllowHTTP, err = getBoolStrict("ECONUMO_APPS_ALLOW_HTTP", false); err != nil {
+		return Config{}, err
+	}
 	feedback, err := getBoolStrict("ECONUMO_FEEDBACK", true)
 	if err != nil {
 		return Config{}, err

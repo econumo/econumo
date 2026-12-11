@@ -3585,6 +3585,8 @@
         "placeholder": "https://app.example.com",
         "continue": "Doorgaan",
         "hint": "Installeer alleen apps die u vertrouwt.",
+        "hintLocal": "Installeer alleen apps die u vertrouwt. Deze server accepteert ook http- en lokale netwerkadressen.",
+        "placeholderLocal": "http://192.168.1.10:8080",
         "existing": "Deze app is al geïnstalleerd.",
         "open": "Openen",
         "readonly": "Apps installeren is niet mogelijk met een alleen-lezen account."

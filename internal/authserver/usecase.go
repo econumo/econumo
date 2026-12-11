@@ -44,6 +44,9 @@ type Service struct {
 	userInstall bool
 	// appsDisabled is ECONUMO_APPS off: every embeddable client is inert.
 	appsDisabled bool
+	// allowHTTP is ECONUMO_APPS_ALLOW_HTTP: an app installed by address may use
+	// plain http and a private or loopback address.
+	allowHTTP bool
 	// originsChanged tells this process's CORS origin set to reload.
 	originsChanged func()
 
@@ -92,15 +95,45 @@ func (s *Service) SetUserInstall(enabled bool) { s.userInstall = enabled }
 
 func (s *Service) SetAppsEnabled(enabled bool) { s.appsDisabled = !enabled }
 
-// inert is any app while ECONUMO_APPS is off, and an app installed by address
-// while ECONUMO_APPS_USER_INSTALL is off: it is kept but neither listed,
-// opened, refreshed nor admitted, so turning the switch back on restores it.
+func (s *Service) SetAppsAllowHTTP(enabled bool) { s.allowHTTP = enabled }
+
+// inert is any app while ECONUMO_APPS is off, an app installed by address
+// while ECONUMO_APPS_USER_INSTALL is off, and one installed by an http, local
+// or private address while ECONUMO_APPS_ALLOW_HTTP is off: it is kept but
+// neither listed, opened, refreshed nor admitted, so turning the switch back
+// on restores it.
 func (s *Service) inert(c *model.OAuthClient) bool {
-	return c.App != nil && s.inertApp(c.IsGlobal)
+	return c.App != nil && s.inertApp(c.IsGlobal, c.App.Origin)
 }
 
-func (s *Service) inertApp(global bool) bool {
-	return s.appsDisabled || !s.userInstall && !global
+func (s *Service) inertApp(global bool, origin string) bool {
+	if s.appsDisabled {
+		return true
+	}
+	return !global && (!s.userInstall || !s.allowHTTP && model.AppOriginNeedsHTTPAllowance(origin))
+}
+
+// userFetchPolicy is the fetch of an address a user gave.
+func (s *Service) userFetchPolicy() FetchPolicy {
+	return FetchPolicy{AllowPrivate: s.allowHTTP, AllowHTTP: s.allowHTTP}
+}
+
+var globalFetchPolicy = FetchPolicy{AllowPrivate: true}
+
+func (s *Service) normalizeUserOrigin(raw string) (string, error) {
+	if s.allowHTTP {
+		return model.NormalizeAppOriginAllowingHTTP(raw)
+	}
+	return model.NormalizeAppOrigin(raw)
+}
+
+// userURLFieldError answers, while ECONUMO_APPS_ALLOW_HTTP is off, the field
+// error the request's Validate let through for an http address.
+func (s *Service) userURLFieldError(key, raw string) error {
+	if s.allowHTTP {
+		return nil
+	}
+	return model.AppURLFieldError(key, raw)
 }
 func (s *Service) SetAppOrderStore(st AppOrderStore) { s.order = st }
 

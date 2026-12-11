@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label'
 import { useAccessState } from '@/features/user/queries'
 import { useOnline } from '@/hooks/useOnline'
 import { apiErrorMessage } from '@/lib/apiError'
+import { isAppsAllowHttpEnabled } from '@/lib/config'
 import { AppApproval, notificationsAcknowledgement, type AppApprovalFacts } from './AppApproval'
 import { appRefusalOf } from './errors'
 import { useAppInstall, usePreviewApp } from './queries'
@@ -31,6 +32,7 @@ export function InstallByAddress(): JSX.Element {
   const [error, setError] = useState<string | null>(null)
 
   const readonly = state === 'readonly'
+  const allowHttp = isAppsAllowHttpEnabled()
   const url = address.trim()
 
   const runPreview = (target: string, changed: boolean) => {
@@ -88,7 +90,7 @@ export function InstallByAddress(): JSX.Element {
             inputMode="url"
             autoComplete="off"
             spellCheck={false}
-            placeholder={t('apps.settings.address.placeholder')}
+            placeholder={t(allowHttp ? 'apps.settings.address.placeholderLocal' : 'apps.settings.address.placeholder')}
             value={address}
             disabled={readonly}
             onChange={(e) => setAddress(e.target.value)}
@@ -99,7 +101,7 @@ export function InstallByAddress(): JSX.Element {
         </div>
         {error && <p className="text-sm text-destructive">{error}</p>}
         <p className="text-xs text-muted-foreground">
-          {readonly ? t('apps.settings.address.readonly') : t('apps.settings.address.hint')}
+          {readonly ? t('apps.settings.address.readonly') : t(allowHttp ? 'apps.settings.address.hintLocal' : 'apps.settings.address.hint')}
         </p>
       </form>
       {shown && shown.preview.existingId !== '' && (

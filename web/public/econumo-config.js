@@ -17,6 +17,7 @@ window.econumoConfig = {
   MCP_URL: '',
   APPS: false,
   APPS_USER_INSTALL: false,
+  APPS_ALLOW_HTTP: false,
   AI_ENABLED: false,
   AI_DECISIONS_ENABLED: false,
   AI_STATEMENTS_ENABLED: false,

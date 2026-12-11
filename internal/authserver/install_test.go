@@ -287,7 +287,7 @@ func TestPreviewApp_MapsFetchErrors(t *testing.T) {
 		if !hasCode(err, tc.code) {
 			t.Fatalf("%v: %v", tc.err, err)
 		}
-		if c := a.f.lastCall(); c.trusted || c.origin != calendarOrigin {
+		if c := a.f.lastCall(); c.policy != (FetchPolicy{}) || c.origin != calendarOrigin {
 			t.Fatalf("fetch %+v", c)
 		}
 	}

@@ -1,4 +1,4 @@
-import { getInstanceId, backendHost, selfHosted, locale, isCustomApiAllowed, isRegistrationAllowed, getVersion, getVersionLabel, getVersionRef, getCacheBuster, getBillingUrl, getUserDeletionDays, mcpUrl, isAiDecisionsEnabled, isDesktop, isAppleWalletImportEnabled, desktopMcpUrl, desktopExecutable, appsAvailable, appsIssuer, isAppsEnabled, isAppInstallByAddressEnabled, getAccountKinds, isAiStatementsEnabled } from './config'
+import { getInstanceId, backendHost, selfHosted, locale, isCustomApiAllowed, isRegistrationAllowed, getVersion, getVersionLabel, getVersionRef, getCacheBuster, getBillingUrl, getUserDeletionDays, mcpUrl, isAiDecisionsEnabled, isDesktop, isAppleWalletImportEnabled, desktopMcpUrl, desktopExecutable, appsAvailable, appsIssuer, isAppsEnabled, isAppInstallByAddressEnabled, isAppsAllowHttpEnabled, getAccountKinds, isAiStatementsEnabled } from './config'
 
 beforeEach(() => {
   localStorage.clear()
@@ -242,6 +242,15 @@ describe('apps', () => {
     expect(isAppInstallByAddressEnabled()).toBe(false)
     window.econumoConfig = { APPS: true, APPS_USER_INSTALL: true, MCP_URL: '' }
     expect(isAppInstallByAddressEnabled()).toBe(false)
+  })
+
+  it('http apps need APPS_ALLOW_HTTP and install by address', () => {
+    window.econumoConfig = { APPS: true, APPS_USER_INSTALL: true, APPS_ALLOW_HTTP: true, MCP_URL: MCP }
+    expect(isAppsAllowHttpEnabled()).toBe(true)
+    window.econumoConfig = { APPS: true, APPS_USER_INSTALL: true, MCP_URL: MCP }
+    expect(isAppsAllowHttpEnabled()).toBe(false)
+    window.econumoConfig = { APPS: true, APPS_USER_INSTALL: false, APPS_ALLOW_HTTP: true, MCP_URL: MCP }
+    expect(isAppsAllowHttpEnabled()).toBe(false)
   })
 })
 

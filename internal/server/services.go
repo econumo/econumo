@@ -313,6 +313,7 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 	authSrv := appauthserver.NewService(authserverrepo.NewRepo(cfg.DatabaseDriver, txm), userSvc, txm, clk, authLimiter, cfg.AppURL)
 	userSvc.SetMCPGrantRevoker(authSrv)
 	authSrv.SetUserInstall(!cfg.AppsUserInstallDisabled)
+	authSrv.SetAppsAllowHTTP(cfg.AppsAllowHTTP)
 	authSrv.SetAppsEnabled(!cfg.AppsDisabled)
 	authSrv.SetAppOrderStore(userSvc)
 	if seams.AppManifestFetcher != nil {

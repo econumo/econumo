@@ -15,8 +15,15 @@ import (
 )
 
 type ManifestFetcher interface {
-	// trusted skips the private-address guard (operator-registered addresses only).
-	FetchManifest(ctx context.Context, origin string, trusted bool) (model.FetchedApp, error)
+	FetchManifest(ctx context.Context, origin string, policy FetchPolicy) (model.FetchedApp, error)
+}
+
+// FetchPolicy: AllowPrivate skips the private-address guard (an operator's
+// global app, or any app while ECONUMO_APPS_ALLOW_HTTP is on); AllowHTTP also
+// takes a plain http website in the manifest (an app installed by address
+// while that switch is on).
+type FetchPolicy struct {
+	AllowPrivate, AllowHTTP bool
 }
 
 var (
@@ -46,9 +53,9 @@ func NewHTTPManifestFetcher(seam *http.Client) ManifestFetcher {
 
 // FetchManifest returns only the two sentinel errors: the underlying ones can
 // carry the address.
-func (f *httpManifestFetcher) FetchManifest(ctx context.Context, origin string, trusted bool) (model.FetchedApp, error) {
+func (f *httpManifestFetcher) FetchManifest(ctx context.Context, origin string, policy FetchPolicy) (model.FetchedApp, error) {
 	c := f.guarded
-	if trusted {
+	if policy.AllowPrivate {
 		c = f.trusted
 	}
 	body, _, err := safefetch.Get(ctx, c, origin+model.AppManifestPath, "application/json", model.AppManifestMaxBytes)
@@ -58,7 +65,11 @@ func (f *httpManifestFetcher) FetchManifest(ctx context.Context, origin string, 
 	if err != nil {
 		return model.FetchedApp{}, ErrManifestUnavailable
 	}
-	m, err := model.ParseAppManifest(body)
+	parse := model.ParseAppManifest
+	if policy.AllowHTTP {
+		parse = model.ParseAppManifestAllowingHTTP
+	}
+	m, err := parse(body)
 	if err != nil {
 		return model.FetchedApp{}, ErrManifestInvalid
 	}

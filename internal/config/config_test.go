@@ -1547,6 +1547,29 @@ func TestLoad_AppsUserInstall(t *testing.T) {
 	}
 }
 
+func TestLoad_AppsAllowHTTP(t *testing.T) {
+	t.Setenv("DATABASE_URL", "sqlite:///tmp/test.sqlite")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.AppsAllowHTTP {
+		t.Error("http apps must default off")
+	}
+	t.Setenv("ECONUMO_APPS_ALLOW_HTTP", "true")
+	if cfg, err = Load(); err != nil || !cfg.AppsAllowHTTP {
+		t.Errorf("explicit true must enable it: %v", err)
+	}
+	t.Setenv("ECONUMO_APPS_ALLOW_HTTP", "false")
+	if cfg, err = Load(); err != nil || cfg.AppsAllowHTTP {
+		t.Errorf("explicit false must disable it: %v", err)
+	}
+	t.Setenv("ECONUMO_APPS_ALLOW_HTTP", "yes please")
+	if _, err := Load(); err == nil {
+		t.Error("malformed ECONUMO_APPS_ALLOW_HTTP must fail at boot")
+	}
+}
+
 func bridgeEntries(n int) string {
 	entries := make([]string, n)
 	for i := range entries {

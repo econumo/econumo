@@ -25,6 +25,7 @@ export interface EconumoConfig {
   MCP_URL?: string
   APPS?: boolean
   APPS_USER_INSTALL?: boolean
+  APPS_ALLOW_HTTP?: boolean
   APP_MODE?: 'server' | 'desktop'
   IMPORT_APPLE_WALLET?: boolean
   DESKTOP_MCP_URL?: string
@@ -239,6 +240,12 @@ export function appsIssuer(): string {
 
 export function isAppInstallByAddressEnabled(): boolean {
   return appsAvailable() && window.econumoConfig?.APPS_USER_INSTALL === true
+}
+
+// The server lets an app installed by address use plain http and a local or
+// private address (ECONUMO_APPS_ALLOW_HTTP).
+export function isAppsAllowHttpEnabled(): boolean {
+  return isAppInstallByAddressEnabled() && window.econumoConfig?.APPS_ALLOW_HTTP === true
 }
 
 const UNIVERSAL_ACCOUNT_KINDS: AccountKindOption[] = [

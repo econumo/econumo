@@ -157,11 +157,11 @@ func (s *Service) fetchUserApp(ctx context.Context, userID vo.Id, raw string) (s
 	if err := s.countAppInstall(ctx, userID); err != nil {
 		return "", model.FetchedApp{}, err
 	}
-	origin, err := model.NormalizeAppOrigin(raw)
+	origin, err := s.normalizeUserOrigin(raw)
 	if err != nil {
 		return "", model.FetchedApp{}, coded("This address doesn't serve a valid Econumo app.", errs.CodeAuthServerManifestInvalid)
 	}
-	fetched, err := s.fetchApp(ctx, origin, false)
+	fetched, err := s.fetchApp(ctx, origin, s.userFetchPolicy())
 	if err != nil {
 		return "", model.FetchedApp{}, fetchError(err)
 	}
@@ -223,6 +223,9 @@ func (s *Service) ListUserApps(ctx context.Context, userID, tokenID vo.Id) ([]mo
 }
 
 func (s *Service) PreviewApp(ctx context.Context, userID, tokenID vo.Id, req model.PreviewAppRequest) (model.AppPreviewResult, error) {
+	if err := s.userURLFieldError("url", req.URL); err != nil {
+		return model.AppPreviewResult{}, err
+	}
 	if err := s.appRoute(ctx, userID, tokenID); err != nil {
 		return model.AppPreviewResult{}, err
 	}
@@ -250,6 +253,11 @@ func (s *Service) PreviewApp(ctx context.Context, userID, tokenID vo.Id, req mod
 // approves the app at an address (by url). The approval is of the snapshot the
 // user was shown, compared against what is fetched now.
 func (s *Service) InstallApp(ctx context.Context, userID, tokenID vo.Id, req model.InstallAppRequest) (model.AppView, error) {
+	if strings.TrimSpace(req.ID) == "" {
+		if err := s.userURLFieldError("url", req.URL); err != nil {
+			return model.AppView{}, err
+		}
+	}
 	if err := s.appRoute(ctx, userID, tokenID); err != nil {
 		return model.AppView{}, err
 	}
@@ -455,12 +463,15 @@ func (s *Service) UninstallApp(ctx context.Context, userID, tokenID vo.Id, req m
 // snapshot no longer matches, or runs after and drops this approval too. A
 // readonly user may approve either access: approving changes no data.
 func (s *Service) ApproveApp(ctx context.Context, userID, tokenID vo.Id, req model.ApproveAppRequest) (model.AppView, error) {
+	if err := s.userURLFieldError("origin", req.Origin); err != nil {
+		return model.AppView{}, err
+	}
 	if err := s.appRoute(ctx, userID, tokenID); err != nil {
 		return model.AppView{}, err
 	}
 	id := vo.MustParseId(req.ID)
 	reqctx.AddLogAttr(ctx, "client_id", id.String())
-	origin, err := model.NormalizeAppOrigin(req.Origin)
+	origin, err := s.normalizeUserOrigin(req.Origin)
 	if err != nil {
 		return model.AppView{}, manifestChanged()
 	}

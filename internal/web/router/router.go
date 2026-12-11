@@ -135,7 +135,8 @@ type Deps struct {
 	MCPURL string
 
 	// AppsEnabled is the OAuth server being enabled; with ECONUMO_APPS on it is
-	// merged as APPS, and with user install also on as APPS_USER_INSTALL.
+	// merged as APPS, with user install also on as APPS_USER_INSTALL, and with
+	// ECONUMO_APPS_ALLOW_HTTP also on as APPS_ALLOW_HTTP.
 	AppsEnabled bool
 
 	// AppOrigins are the origins of embeddable apps, which get the CORS answer
@@ -287,6 +288,7 @@ func New(deps Deps) http.Handler {
 		"APP_MODE":            appMode,
 		"APPS":                deps.AppsEnabled && !deps.Cfg.AppsDisabled,
 		"APPS_USER_INSTALL":   deps.AppsEnabled && !deps.Cfg.AppsDisabled && !deps.Cfg.AppsUserInstallDisabled,
+		"APPS_ALLOW_HTTP":     deps.AppsEnabled && !deps.Cfg.AppsDisabled && !deps.Cfg.AppsUserInstallDisabled && deps.Cfg.AppsAllowHTTP,
 		// The desktop app's own loopback MCP endpoint (the OAuth server's
 		// MCP_URL stays empty there) and the binary path MCP clients launch.
 		"DESKTOP_MCP_URL":    desktopMCPURL,

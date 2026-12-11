@@ -20,8 +20,8 @@ import (
 const notesOrigin = "https://notes.example.test"
 
 type fetchCall struct {
-	origin  string
-	trusted bool
+	origin string
+	policy FetchPolicy
 }
 
 // fakeFetcher answers per origin. hook, when set, runs once before the answer
@@ -42,9 +42,9 @@ func (f *fakeFetcher) serve(origin string, m model.AppManifest, logo *model.AppL
 	f.apps[origin] = model.FetchedApp{Origin: origin, Manifest: m, Logo: logo}
 }
 
-func (f *fakeFetcher) FetchManifest(_ context.Context, origin string, trusted bool) (model.FetchedApp, error) {
+func (f *fakeFetcher) FetchManifest(_ context.Context, origin string, policy FetchPolicy) (model.FetchedApp, error) {
 	f.mu.Lock()
-	f.calls = append(f.calls, fetchCall{origin, trusted})
+	f.calls = append(f.calls, fetchCall{origin, policy})
 	hook := f.hook
 	f.hook = nil
 	app, ok := f.apps[origin]
@@ -149,7 +149,7 @@ func TestRegisterEmbeddableApp_PublicWithOrigin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if secret != "" || f.lastCall() != (fetchCall{notesOrigin, true}) {
+	if secret != "" || f.lastCall() != (fetchCall{notesOrigin, globalFetchPolicy}) {
 		t.Fatalf("secret %q, fetch %+v", secret, f.lastCall())
 	}
 	got, err := s.repo.GetClient(ctx, c.ID)
@@ -280,7 +280,7 @@ func TestRefreshApp_UserAppIsUntrusted(t *testing.T) {
 	if _, err := s.RefreshApp(ctx, id); err != nil {
 		t.Fatal(err)
 	}
-	if f.lastCall() != (fetchCall{notesOrigin, false}) {
+	if f.lastCall() != (fetchCall{notesOrigin, FetchPolicy{}}) {
 		t.Fatalf("fetch %+v", f.lastCall())
 	}
 }
@@ -410,7 +410,7 @@ func TestSetAppURL_MovesAndInvalidates(t *testing.T) {
 	if c.App.Origin != moved || c.App.Manifest.Name != "Moved" || !slices.Equal(c.RedirectURIs, []string{moved}) {
 		t.Fatalf("stored %+v app %+v", c, c.App)
 	}
-	if f := n.f.lastCall(); f != (fetchCall{moved, true}) {
+	if f := n.f.lastCall(); f != (fetchCall{moved, globalFetchPolicy}) {
 		t.Fatalf("fetch %+v", f)
 	}
 	if isApproved(t, n.s, n.user, n.client) || !isRevoked(t, n.s, n.grant) || n.hasCode() {

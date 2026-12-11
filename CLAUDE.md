@@ -496,6 +496,11 @@ the quick-start subset. Non-obvious points:
   launchable, updatable or refreshed, its origin gets no CORS answer, its tokens the frozen
   401, and `/oauth/token` refuses its codes and refreshes; `uninstall-app` still removes it.
   Nothing is deleted, so turning it back on restores everything.
+- `ECONUMO_APPS_ALLOW_HTTP` (default off) lets an app installed by address use `http://` and
+  a private or loopback address (manifest and logo fetched without the SSRF private-address
+  guard; same-origin redirects, limits and no proxy unchanged; the OAuth server's https rule
+  untouched). Off makes such an app inert like the switch above; the check reads the origin
+  literal only (`model.AppOriginNeedsHTTPAllowance`), never DNS. Served as `APPS_ALLOW_HTTP`.
 - `ECONUMO_IMPORT_BRIDGES`: up to 10 `Name=URL` operator bridges (SimpleFIN-protocol
   services), each the provider `bridge:<id>` (id = name lowercased, spaces to dashes) pinned
   to its origin (`http` and private hosts allowed, no SSRF guard, proxy or redirects).

@@ -45,7 +45,7 @@ func serveApp(t *testing.T, manifest string, logoType string, logo []byte) *appS
 
 func TestHTTPFetcher_ReadsManifestAndPNGLogo(t *testing.T) {
 	a := serveApp(t, manifestDoc(`,"logo":"/logo","icon":"wallet"`), "image/png", pngLogo)
-	got, err := NewHTTPManifestFetcher(nil).FetchManifest(ctx, a.URL, true)
+	got, err := NewHTTPManifestFetcher(nil).FetchManifest(ctx, a.URL, globalFetchPolicy)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +59,7 @@ func TestHTTPFetcher_ReadsManifestAndPNGLogo(t *testing.T) {
 
 func TestHTTPFetcher_UntrustedRefusesLoopback(t *testing.T) {
 	a := serveApp(t, manifestDoc(""), "", nil)
-	_, err := NewHTTPManifestFetcher(nil).FetchManifest(ctx, a.URL, false)
+	_, err := NewHTTPManifestFetcher(nil).FetchManifest(ctx, a.URL, FetchPolicy{})
 	if !errors.Is(err, ErrManifestUnavailable) {
 		t.Fatalf("err = %v", err)
 	}
@@ -70,14 +70,14 @@ func TestHTTPFetcher_UntrustedRefusesLoopback(t *testing.T) {
 
 func TestHTTPFetcher_OversizeManifestIsInvalid(t *testing.T) {
 	a := serveApp(t, strings.Repeat(" ", 64<<10+1), "", nil)
-	if _, err := NewHTTPManifestFetcher(nil).FetchManifest(ctx, a.URL, true); !errors.Is(err, ErrManifestInvalid) {
+	if _, err := NewHTTPManifestFetcher(nil).FetchManifest(ctx, a.URL, globalFetchPolicy); !errors.Is(err, ErrManifestInvalid) {
 		t.Fatalf("err = %v", err)
 	}
 }
 
 func TestHTTPFetcher_UnparsableManifestIsInvalid(t *testing.T) {
 	a := serveApp(t, `{"version":2}`, "", nil)
-	if _, err := NewHTTPManifestFetcher(nil).FetchManifest(ctx, a.URL, true); !errors.Is(err, ErrManifestInvalid) {
+	if _, err := NewHTTPManifestFetcher(nil).FetchManifest(ctx, a.URL, globalFetchPolicy); !errors.Is(err, ErrManifestInvalid) {
 		t.Fatalf("err = %v", err)
 	}
 }
@@ -85,14 +85,14 @@ func TestHTTPFetcher_UnparsableManifestIsInvalid(t *testing.T) {
 func TestHTTPFetcher_Non200IsUnavailable(t *testing.T) {
 	srv := httptest.NewServer(http.NotFoundHandler())
 	t.Cleanup(srv.Close)
-	if _, err := NewHTTPManifestFetcher(nil).FetchManifest(ctx, srv.URL, true); !errors.Is(err, ErrManifestUnavailable) {
+	if _, err := NewHTTPManifestFetcher(nil).FetchManifest(ctx, srv.URL, globalFetchPolicy); !errors.Is(err, ErrManifestUnavailable) {
 		t.Fatalf("err = %v", err)
 	}
 }
 
 func TestHTTPFetcher_BadLogoTypeDropsLogo(t *testing.T) {
 	a := serveApp(t, manifestDoc(`,"logo":"/logo"`), "text/html", []byte("<html></html>"))
-	got, err := NewHTTPManifestFetcher(nil).FetchManifest(ctx, a.URL, true)
+	got, err := NewHTTPManifestFetcher(nil).FetchManifest(ctx, a.URL, globalFetchPolicy)
 	if err != nil || got.Logo != nil {
 		t.Fatalf("logo %+v err %v", got.Logo, err)
 	}
@@ -100,7 +100,7 @@ func TestHTTPFetcher_BadLogoTypeDropsLogo(t *testing.T) {
 
 func TestHTTPFetcher_PNGWithoutSignatureDropped(t *testing.T) {
 	a := serveApp(t, manifestDoc(`,"logo":"/logo"`), "image/png", []byte("not a png"))
-	got, err := NewHTTPManifestFetcher(nil).FetchManifest(ctx, a.URL, true)
+	got, err := NewHTTPManifestFetcher(nil).FetchManifest(ctx, a.URL, globalFetchPolicy)
 	if err != nil || got.Logo != nil {
 		t.Fatalf("logo %+v err %v", got.Logo, err)
 	}
@@ -108,7 +108,7 @@ func TestHTTPFetcher_PNGWithoutSignatureDropped(t *testing.T) {
 
 func TestHTTPFetcher_OversizeLogoDropped(t *testing.T) {
 	a := serveApp(t, manifestDoc(`,"logo":"/logo"`), "image/png", append(pngLogo, make([]byte, 64<<10)...))
-	got, err := NewHTTPManifestFetcher(nil).FetchManifest(ctx, a.URL, true)
+	got, err := NewHTTPManifestFetcher(nil).FetchManifest(ctx, a.URL, globalFetchPolicy)
 	if err != nil || got.Logo != nil {
 		t.Fatalf("logo %+v err %v", got.Logo, err)
 	}
@@ -117,7 +117,7 @@ func TestHTTPFetcher_OversizeLogoDropped(t *testing.T) {
 func TestHTTPFetcher_SVGLogoKept(t *testing.T) {
 	svg := []byte(`<svg xmlns="http://www.w3.org/2000/svg"></svg>`)
 	a := serveApp(t, manifestDoc(`,"logo":"/logo"`), "image/svg+xml; charset=utf-8", svg)
-	got, err := NewHTTPManifestFetcher(nil).FetchManifest(ctx, a.URL, true)
+	got, err := NewHTTPManifestFetcher(nil).FetchManifest(ctx, a.URL, globalFetchPolicy)
 	if err != nil || got.Logo == nil || got.Logo.Type != model.AppLogoSVG || !bytes.Equal(got.Logo.Data, svg) {
 		t.Fatalf("logo %+v err %v", got.Logo, err)
 	}
@@ -125,7 +125,7 @@ func TestHTTPFetcher_SVGLogoKept(t *testing.T) {
 
 func TestHTTPFetcher_UnknownIconDropped(t *testing.T) {
 	a := serveApp(t, manifestDoc(`,"icon":"not_an_icon_xyz"`), "", nil)
-	got, err := NewHTTPManifestFetcher(nil).FetchManifest(ctx, a.URL, true)
+	got, err := NewHTTPManifestFetcher(nil).FetchManifest(ctx, a.URL, globalFetchPolicy)
 	if err != nil || got.Manifest.Icon != "" {
 		t.Fatalf("icon %q err %v", got.Manifest.Icon, err)
 	}
@@ -137,10 +137,35 @@ func TestHTTPFetcher_RedirectToOtherOriginIsUnavailable(t *testing.T) {
 		http.Redirect(w, r, other.URL+model.AppManifestPath, http.StatusFound)
 	}))
 	t.Cleanup(srv.Close)
-	if _, err := NewHTTPManifestFetcher(nil).FetchManifest(ctx, srv.URL, true); !errors.Is(err, ErrManifestUnavailable) {
+	if _, err := NewHTTPManifestFetcher(nil).FetchManifest(ctx, srv.URL, globalFetchPolicy); !errors.Is(err, ErrManifestUnavailable) {
 		t.Fatalf("err = %v", err)
 	}
 	if n := other.hits.Load(); n != 0 {
 		t.Fatalf("the other origin was reached %d times", n)
+	}
+}
+
+func TestHTTPFetcher_AllowHTTPReadsLocalAppWithHTTPWebsite(t *testing.T) {
+	a := serveApp(t, manifestDoc(`,"website":"http://192.168.1.5/about","logo":"/logo"`), "image/png", pngLogo)
+	got, err := NewHTTPManifestFetcher(nil).FetchManifest(ctx, a.URL, allowHTTPPolicy)
+	if err != nil || got.Manifest.Website != "http://192.168.1.5/about" || got.Logo == nil {
+		t.Fatalf("fetched %+v err %v", got, err)
+	}
+	if _, err := NewHTTPManifestFetcher(nil).FetchManifest(ctx, a.URL, globalFetchPolicy); !errors.Is(err, ErrManifestInvalid) {
+		t.Fatalf("without AllowHTTP the http website is invalid: %v", err)
+	}
+}
+
+func TestHTTPFetcher_AllowHTTPStillRefusesRedirectToAnotherHost(t *testing.T) {
+	other := serveApp(t, manifestDoc(""), "", nil)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, strings.Replace(other.URL, "127.0.0.1", "localhost", 1)+model.AppManifestPath, http.StatusFound)
+	}))
+	t.Cleanup(srv.Close)
+	if _, err := NewHTTPManifestFetcher(nil).FetchManifest(ctx, srv.URL, allowHTTPPolicy); !errors.Is(err, ErrManifestUnavailable) {
+		t.Fatalf("err = %v", err)
+	}
+	if n := other.hits.Load(); n != 0 {
+		t.Fatalf("the other host was reached %d times", n)
 	}
 }

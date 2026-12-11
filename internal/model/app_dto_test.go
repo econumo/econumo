@@ -58,6 +58,7 @@ func TestPreviewAppRequest_Validate(t *testing.T) {
 		{"spaces", PreviewAppRequest{URL: "  "}, &appFieldWant{"url", errs.CodeIsBlank, msgBlank}},
 		{"too long", PreviewAppRequest{URL: "https://a.test/" + strings.Repeat("a", 2048)}, &appFieldWant{"url", errs.CodeTooLong, msgTooLong}},
 		{"ftp", PreviewAppRequest{URL: "ftp://x.test"}, &appFieldWant{"url", errs.CodeInvalidFormat, msgFormat}},
+		{"http is the service's call", PreviewAppRequest{URL: "http://192.168.1.5:8206"}, nil},
 	}
 	for _, c := range cases {
 		assertAppValidation(t, c.name, c.req, c.want)
@@ -80,11 +81,26 @@ func TestInstallAppRequest_Validate(t *testing.T) {
 		{"bad url", InstallAppRequest{URL: "ftp://x.test", Access: "read"}, &appFieldWant{"url", errs.CodeInvalidFormat, msgFormat}},
 		{"admin", InstallAppRequest{URL: "x.test", Access: "admin"}, &appFieldWant{"access", errs.CodeInvalidChoice, msgChoice}},
 		{"no access", InstallAppRequest{URL: "x.test"}, &appFieldWant{"access", errs.CodeInvalidChoice, msgChoice}},
+		{"http url is the service's call", InstallAppRequest{URL: "http://x.test", Access: "read"}, nil},
+		{"http url with another error", InstallAppRequest{URL: "http://x.test"}, &appFieldWant{"url", errs.CodeInvalidFormat, msgFormat}},
 	}
 	for _, c := range cases {
 		assertAppValidation(t, c.name, c.req, c.want)
 	}
 }
+
+func TestAppURLFieldError(t *testing.T) {
+	for _, raw := range []string{"http://x.test", "http://192.168.1.5:8206", "ftp://x.test"} {
+		assertAppValidation(t, raw, appURLErr{raw}, &appFieldWant{"url", errs.CodeInvalidFormat, msgFormat})
+	}
+	for _, raw := range []string{"x.test", "https://192.168.1.5", "http://localhost:8206"} {
+		assertAppValidation(t, raw, appURLErr{raw}, nil)
+	}
+}
+
+type appURLErr struct{ raw string }
+
+func (r appURLErr) Validate() error { return AppURLFieldError("url", r.raw) }
 
 func TestAppIDRequest_Validate(t *testing.T) {
 	assertAppValidation(t, "valid", AppIDRequest{ID: vo.NewId().String()}, nil)
@@ -102,7 +118,9 @@ func TestApproveAppRequest_Validate(t *testing.T) {
 		{"valid", ApproveAppRequest{ID: id, Origin: "https://a.test", Access: "read"}, nil},
 		{"bad id", ApproveAppRequest{ID: "nope", Origin: "https://a.test", Access: "read"}, &appFieldWant{"id", errs.CodeInvalidUUID, msgUUID}},
 		{"no origin", ApproveAppRequest{ID: id, Origin: "", Access: "read"}, &appFieldWant{"origin", errs.CodeIsBlank, msgBlank}},
-		{"bad origin", ApproveAppRequest{ID: id, Origin: "http://a.test", Access: "read"}, &appFieldWant{"origin", errs.CodeInvalidFormat, msgFormat}},
+		{"bad origin", ApproveAppRequest{ID: id, Origin: "ftp://a.test", Access: "read"}, &appFieldWant{"origin", errs.CodeInvalidFormat, msgFormat}},
+		{"http origin is the service's call", ApproveAppRequest{ID: id, Origin: "http://a.test", Access: "read"}, nil},
+		{"http origin with another error", ApproveAppRequest{ID: id, Origin: "http://a.test", Access: "full"}, &appFieldWant{"origin", errs.CodeInvalidFormat, msgFormat}},
 		{"bad access", ApproveAppRequest{ID: id, Origin: "https://a.test", Access: "full"}, &appFieldWant{"access", errs.CodeInvalidChoice, msgChoice}},
 	}
 	for _, c := range cases {

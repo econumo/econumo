@@ -198,3 +198,23 @@ test('Continue and Install are disabled offline', async () => {
   expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled()
   expect(screen.getByRole('button', { name: 'Install' })).toBeDisabled()
 })
+
+test('the field says the server takes local http addresses only while it does', async () => {
+  renderIt()
+  expect(field()).toHaveAttribute('placeholder', 'https://app.example.com')
+  expect(screen.getByText('Install only apps you trust.')).toBeInTheDocument()
+})
+
+test('with http apps allowed, a local http address is previewed and installed as shown', async () => {
+  window.econumoConfig = { APPS: true, APPS_USER_INSTALL: true, APPS_ALLOW_HTTP: true, MCP_URL: window.location.origin + '/mcp' }
+  vi.mocked(previewApp).mockResolvedValue({ ...preview, origin: 'http://192.168.1.10:8080' })
+  renderIt()
+  expect(field()).toHaveAttribute('placeholder', 'http://192.168.1.10:8080')
+  expect(screen.getByText('Install only apps you trust. This server also accepts http and local network addresses.')).toBeInTheDocument()
+  await previewAddress('http://192.168.1.10:8080/notes')
+  expect(previewApp).toHaveBeenCalledWith('http://192.168.1.10:8080/notes')
+  await screen.findByRole('button', { name: 'Install' })
+  pointerMove()
+  await userEvent.click(screen.getByRole('button', { name: 'Install' }))
+  expect(installApp).toHaveBeenCalledWith({ url: 'http://192.168.1.10:8080', access: 'write', notifications: true, notificationsAcknowledged: true })
+})
