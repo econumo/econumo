@@ -19,13 +19,14 @@ const ALL = 'all'
 
 // The page lives under Profile → Security. Opened from the Apps toolbar or a
 // connected app, its back and crumbs return there instead; that origin is the
-// in-app trail, so a reload falls back to Profile.
+// in-app trail, so after a reload the crumbs lead to Profile (the phone back
+// arrow then goes home, as on every settings page).
 export function AppActivityPage(): JSX.Element {
   const { t } = useTranslation()
   const [from] = useState(() => previousPathname())
   const profile = { label: t('user.page.settings.profile.menu_item'), to: RouterPage.SETTINGS_PROFILE }
   const parent =
-    from === RouterPage.SETTINGS_APPS && isAppsEnabled()
+    from !== null && (from === RouterPage.SETTINGS_APPS || from.startsWith(RouterPage.SETTINGS_APPS + '/')) && isAppsEnabled()
       ? [{ label: t('apps.settings.title'), to: RouterPage.SETTINGS_APPS }]
       : from === RouterPage.SETTINGS_CONNECTED_APPS
         ? [profile, { label: t('authserver.apps.title'), to: RouterPage.SETTINGS_CONNECTED_APPS }]

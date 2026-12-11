@@ -388,7 +388,8 @@ Built as its own step after the access classification, which it depends on.
   Profile → Security → Activity, on every install, desktop included), newest first,
   filterable by app or token, intro "What apps and API tokens did with your data."; the
   Apps toolbar and the Connected apps page link to it, and back returns to the page it was
-  opened from (Profile after a reload). A token is named by its label with a muted "API
+  opened from (after a reload the breadcrumbs lead to Profile and the phone back arrow goes
+  home, as on every settings page). A token is named by its label with a muted "API
   token" mark. An entry reads
   "Subject: verb" ("Transaction: added"), which composes in every language without
   grammatical agreement, with the time, the app, the outcome when it is not `ok`, and a

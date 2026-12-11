@@ -201,8 +201,8 @@ func TestImport_CopiesAppActivity(t *testing.T) {
 	const client = "0190a0aa-0000-7000-8000-0000000000e2"
 	const grant = "0190a0aa-0000-7000-8000-0000000000e3"
 	const fold = grant + "@2026-12-09 10:00"
-	src.Exec(t, `INSERT INTO app_activity (id, user_id, client_id, grant_id, app_name, subject, verb, kind, outcome, count, resource_type, resource_id, fold_key, occurred_at)
-		VALUES (?, ?, ?, ?, 'Notes', 'request', 'denied', 'read', 'refused', 7, NULL, NULL, ?, '2026-12-09 10:00:00')`, id, uid, client, grant, fold)
+	src.Exec(t, `INSERT INTO app_activity (id, user_id, client_id, grant_id, app_name, source, subject, verb, kind, outcome, count, resource_type, resource_id, fold_key, occurred_at)
+		VALUES (?, ?, ?, ?, 'Notes', 'app', 'request', 'denied', 'read', 'refused', 7, NULL, NULL, ?, '2026-12-09 10:00:00')`, id, uid, client, grant, fold)
 
 	if _, err := sqliteimport.Import(ctx, src.Raw, dst.Raw, false); err != nil {
 		t.Fatalf("Import: %v", err)

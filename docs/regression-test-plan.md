@@ -5828,8 +5828,9 @@ the requests of the user's API tokens, which work on every install.
       the info card "What apps and API tokens did with your data."; its breadcrumb reads
       Settings > Profile and the back arrow returns to Profile.
 - [ ] Opened from the Settings > Apps toolbar button, the page's breadcrumb reads
-      Settings > Apps and the back arrow returns to Settings > Apps; reloading the page
-      there makes them lead to Profile. Opened from a Connected apps "Activity" link, they
+      Settings > Apps and the back arrow returns to Settings > Apps; after a reload
+      there the breadcrumb leads to Profile and the phone back arrow goes home, as on every
+      settings page. Opened from a Connected apps "Activity" link, they
       lead to Profile > Connected apps.
 - [ ] 📱 API tokens: create an API token named "Backup script" (Settings > Profile > API
       tokens), then with it call `GET /api/v1/account/get-account-list` and `POST
