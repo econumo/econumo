@@ -68,7 +68,6 @@ function renderPage(opts: { cached?: AppDto[]; restoring?: boolean; at?: string[
       { path: '/settings/apps', element: <AppsSettingsPage /> },
       { path: '/settings/apps/:appId', element: <AppsSettingsPage /> },
       { path: '/settings', element: <div>SETTINGS</div> },
-      { path: '/apps/:appId', element: <div>APP PAGE</div> },
     ],
     { initialEntries: opts.at ?? ['/settings/apps'] },
   )
@@ -262,9 +261,9 @@ describe('the row menu', () => {
   })
 
   it.each([
-    ['an allowed official app', 'App a', ['Open', 'App settings', 'Uninstall']],
-    ['an app not allowed yet, installed by address', 'App b', ['Allow', 'Check for updates', 'Uninstall']],
-    ['an allowed app installed by address', 'App c', ['Open', 'App settings', 'Check for updates', 'Uninstall']],
+    ['an allowed official app', 'App a', ['Settings', 'Uninstall']],
+    ['an app not allowed yet, installed by address', 'App b', ['Allow', 'Settings', 'Check for updates', 'Uninstall']],
+    ['an allowed app installed by address', 'App c', ['Settings', 'Check for updates', 'Uninstall']],
   ])('%s offers its actions in order', async (_name, app, items) => {
     renderPage()
     await openMenu(app)
@@ -279,7 +278,7 @@ describe('the row menu', () => {
     vi.mocked(getAppList).mockResolvedValue([makeApp('s', { ...over, isGlobal: true, origin: window.location.origin })])
     renderPage()
     await openMenu('App s')
-    expect(menuItems()).toEqual(['App settings', 'Uninstall'])
+    expect(menuItems()).toEqual(['Settings', 'Uninstall'])
   })
 
   it('a desktop row click opens the menu, not the popup', async () => {
@@ -289,17 +288,10 @@ describe('the row menu', () => {
     expect(lastRouter.state.location.pathname).toBe('/settings/apps')
   })
 
-  it('Open goes to the app', async () => {
+  it('Settings opens the popup over the list; Back closes it', async () => {
     renderPage()
     await openMenu('App a')
-    await userEvent.click(screen.getByRole('menuitem', { name: 'Open' }))
-    expect(lastRouter.state.location.pathname).toBe('/apps/a')
-  })
-
-  it('App settings opens the popup over the list; Back closes it', async () => {
-    renderPage()
-    await openMenu('App a')
-    await userEvent.click(screen.getByRole('menuitem', { name: 'App settings' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Settings' }))
     expect(lastRouter.state.location.pathname).toBe('/settings/apps/a')
     expect(await screen.findByRole('dialog')).toBeInTheDocument()
     expect(screen.getByText('About b')).toBeInTheDocument()
@@ -319,10 +311,20 @@ describe('the row menu', () => {
     expect(approveApp).not.toHaveBeenCalled()
   })
 
+  it('Settings on an app not allowed yet opens the same popup in its consent state', async () => {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+    renderPage()
+    await openMenu('App b')
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Settings' }))
+    expect(lastRouter.state.location.pathname).toBe('/settings/apps/b')
+    expect(await within(await screen.findByRole('dialog')).findByRole('button', { name: 'Allow' })).toBeInTheDocument()
+    expect(approveApp).not.toHaveBeenCalled()
+  })
+
   it('closing a popup opened from the menu steps back over its entry', async () => {
     renderPage({ at: ['/settings', '/settings/apps'] })
     await openMenu('App a')
-    await userEvent.click(screen.getByRole('menuitem', { name: 'App settings' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Settings' }))
     await screen.findByRole('dialog')
     await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(lastRouter.state.location.pathname).toBe('/settings/apps'))
@@ -386,15 +388,14 @@ describe('the row menu', () => {
     expect(await screen.findByText('No apps are installed.')).toBeInTheDocument()
   })
 
-  it('offline the writes are disabled; Open and the settings are not', async () => {
+  it('offline the writes are disabled; Settings is not', async () => {
     renderPage()
     await screen.findByText('App c')
     act(() => onlineManager.setOnline(false))
     await openMenu('App c')
     expect(screen.getByRole('menuitem', { name: 'Uninstall' })).toHaveAttribute('data-disabled')
     expect(screen.getByRole('menuitem', { name: 'Check for updates' })).toHaveAttribute('data-disabled')
-    expect(screen.getByRole('menuitem', { name: 'Open' })).not.toHaveAttribute('data-disabled')
-    expect(screen.getByRole('menuitem', { name: 'App settings' })).not.toHaveAttribute('data-disabled')
+    expect(screen.getByRole('menuitem', { name: 'Settings' })).not.toHaveAttribute('data-disabled')
   })
 
   it('a click on the grip opens nothing', async () => {
@@ -426,7 +427,7 @@ describe('on a phone', () => {
     await userEvent.click(screen.getByText('About c'))
     const sheet = await screen.findByRole('dialog', { name: 'App c' })
     expect(within(sheet).getAllByRole('button').map((button) => button.textContent).filter((text) => text !== '' && text !== 'Close')).toEqual(
-      ['Open', 'App settings', 'Check for updates', 'Uninstall'],
+      ['Settings', 'Check for updates', 'Uninstall'],
     )
     expect(lastRouter.state.location.pathname).toBe('/settings/apps')
   })

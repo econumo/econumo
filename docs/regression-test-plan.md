@@ -5740,18 +5740,19 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
 - [ ] 📱 The row menu works like a category's: on a desktop a click on the row or
       its 3 dots opens the menu; on a phone there is no 3-dots button and a tap on
       the row opens a sheet titled with the app's name. Its items, in this order and
-      only where they apply: Open (an allowed app: goes to the app), Allow (not
-      allowed yet or changed: opens the popup's consent, approves nothing by itself)
-      or App settings (otherwise, including an app on Econumo's own address, which
-      gets no Open and no Allow), Check for updates (apps installed by address; it
-      reports "Checked for updates."), and Uninstall in red, last. Offline, Check for
-      updates and Uninstall are greyed out; Open and App settings still work.
+      only where they apply: Allow (not allowed yet or changed: opens the popup's
+      consent, approves nothing by itself; an app on Econumo's own address gets
+      none), Settings (every app, allowed or not: opens the same popup, in its
+      consent state for an app not allowed yet), Check for updates (apps installed
+      by address; it reports "Checked for updates."), and Uninstall in red, last.
+      There is no Open. Offline, Check for updates and Uninstall are greyed out;
+      Allow and Settings still open the popup.
 - [ ] 📱 Uninstall from the row menu asks first ("<name> will lose access to your
       Econumo data and leave the menu.", Cancel / Uninstall), then the row
       disappears and you stay on Settings > Apps; while it runs the item is greyed
       out, so it cannot be sent twice. It works in every state: allowed, not allowed
       yet, changed, and an app on Econumo's own address.
-- [ ] 📱 App settings (or Allow) opens that app's settings popup over the list (a
+- [ ] 📱 Settings (or Allow) opens that app's settings popup over the list (a
       bottom sheet on a phone, a dialog on a desktop); the address becomes
       `/settings/apps/<id>`. The X, Escape, a tap outside and Back close it and
       the address returns to `/settings/apps`; Back once more leaves Settings >

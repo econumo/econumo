@@ -98,18 +98,12 @@ function AppsSettings() {
   const openSettings = (app: AppDto) => void navigate(RouterPage.SETTINGS_APP(app.id), { state: APP_SETTINGS_PUSHED })
 
   const actionsFor = (app: AppDto): RowAction[] => {
-    const shellOrigin = isShellOrigin(app.origin, shellOrigins())
     const actions: RowAction[] = []
-    if (app.isApproved && !shellOrigin) {
-      actions.push({ label: t('apps.app.open'), onSelect: () => void navigate(RouterPage.APP(app.id)) })
-    }
     // Allow only opens the consent: approving needs the facts on screen.
-    const allow = !app.isApproved && !shellOrigin
-    if (allow) {
+    if (!app.isApproved && !isShellOrigin(app.origin, shellOrigins())) {
       actions.push({ label: t('apps.approval.allow'), onSelect: () => openSettings(app) })
-    } else {
-      actions.push({ label: t('apps.page.settings'), onSelect: () => openSettings(app) })
     }
+    actions.push({ label: t('settings.page.menu_item'), onSelect: () => openSettings(app) })
     if (!app.isGlobal) {
       actions.push({
         label: t('apps.app.checkUpdates'),

@@ -14,9 +14,9 @@ Status: design, awaiting approval. Econumo side only.
 
 > **2026-12-10: list actions, popup footer, one Activity entry.** Each row of Settings >
 > Apps has the categories' row menu (3 dots on desktop, a tap-on-row sheet on a phone):
-> Open (an allowed app), Allow (not allowed yet or changed: opens the popup's consent,
-> never approves by itself) or App settings, Check for updates (an app installed by
-> address), and Uninstall last (confirmation, then the row goes; the list stays). Uninstall
+> Allow (not allowed yet or changed: opens the popup's consent, never approves by itself),
+> Settings (every app; the same popup), Check for updates (an app installed by address),
+> and Uninstall last; no Open (the sidebar opens apps) (confirmation, then the row goes; the list stays). Uninstall
 > and Check for updates live only there: the popup has no Open, Uninstall or Check for
 > updates in any state. The popup's footer is Not now / Allow for the consent, Cancel / Save
 > for an allowed app with notifications (the two switches are a draft; Save posts one
