@@ -1,6 +1,10 @@
 name: Desktop (macOS dmg)
 
-# Manual only; it publishes nothing to releases or R2.
+# Manual, or dispatched by Publish Release; it publishes nothing to R2.
+# - release_tag (Publish Release sets it, from main only): builds the signed
+#   direct dmg of that published release's tag and attaches it to the release
+#   as Econumo-<tag>.dmg, never replacing an asset that is already there. A tag
+#   from before the desktop app ends green with a notice.
 # - channel direct: from main, the signed, notarized and stapled Econumo.dmg;
 #   from any other branch, an ad-hoc signed app (artifact *-smoke) and no
 #   signing material at all.
@@ -24,12 +28,16 @@ on:
         description: "mas only: upload the signed pkg to App Store Connect (main, version and every store secret required)"
         type: boolean
         default: false
+      release_tag:
+        description: "vX.Y.Z, main only: build the direct dmg of this published release and attach it to the release (Publish Release sets it)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
 
 concurrency:
-  group: desktop-mac-${{ github.ref }}-${{ inputs.channel }}
+  group: ${{ inputs.release_tag != '' && format('desktop-mac-release-{0}', inputs.release_tag) || format('desktop-mac-{0}-{1}', github.ref, inputs.channel) }}
   cancel-in-progress: false
 
 jobs:
@@ -44,10 +52,15 @@ jobs:
       version: ${{ steps.check.outputs.version }}
       sign: ${{ steps.check.outputs.sign }}
       upload: ${{ steps.check.outputs.upload }}
+      release_tag: ${{ steps.check.outputs.release_tag }}
+      build: ${{ steps.check.outputs.build }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+
+      - name: Test the release asset uploader
+        run: sh .github/scripts/upload-release-asset_test.sh
 
       - name: Validate the inputs and resolve the commit
         id: check
@@ -56,6 +69,7 @@ jobs:
           INPUT_CHANNEL: ${{ inputs.channel }}
           INPUT_VERSION: ${{ inputs.version }}
           INPUT_UPLOAD: ${{ inputs.upload }}
+          INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
           MAS_APPLE_ID: ${{ vars.MAS_APPLE_ID }}
           MAS_PROVIDER_PUBLIC_ID: ${{ vars.MAS_PROVIDER_PUBLIC_ID }}
           # Presence only: each is "true" or "false", never the secret.
@@ -76,12 +90,25 @@ jobs:
           one_line channel "$INPUT_CHANNEL"
           one_line version "$INPUT_VERSION"
           one_line upload "$INPUT_UPLOAD"
+          one_line release_tag "$INPUT_RELEASE_TAG"
           one_line MAS_APPLE_ID "$MAS_APPLE_ID"
           one_line MAS_PROVIDER_PUBLIC_ID "$MAS_PROVIDER_PUBLIC_ID"
           case "$INPUT_CHANNEL" in direct | mas) ;; *) fail "channel must be direct or mas" ;; esac
           case "$INPUT_UPLOAD" in true | false) ;; *) fail "upload must be true or false" ;; esac
           if [ -n "$INPUT_VERSION" ] && ! [[ "$INPUT_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             fail "version must look like v1.2.3"
+          fi
+
+          # A release tag gets the Developer ID signature and a write token
+          # later: refuse it here unless it comes from main as the direct dmg.
+          if [ -n "$INPUT_RELEASE_TAG" ]; then
+            [[ "$INPUT_RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "release_tag must look like v1.2.3"
+            [ "$INPUT_CHANNEL" = direct ] || fail "release_tag builds the direct dmg only, not channel $INPUT_CHANNEL"
+            [ "$INPUT_UPLOAD" = false ] || fail "release_tag cannot be combined with upload"
+            if [ -n "$INPUT_VERSION" ] && [ "$INPUT_VERSION" != "$INPUT_RELEASE_TAG" ]; then
+              fail "release_tag stamps its own version; leave version empty"
+            fi
+            [ "$GITHUB_REF" = refs/heads/main ] || fail "release_tag runs only from main, not $GITHUB_REF"
           fi
 
           # A store build of a release, or any upload, needs credentials later:
@@ -96,29 +123,47 @@ jobs:
             fail "a mas build of a release (version set, or upload) runs only from main, not $GITHUB_REF"
           fi
 
-          commit="$GITHUB_SHA"
-          if [ "$store_release" = true ]; then
-            state="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$INPUT_VERSION" --jq '"\(.draft) \(.prerelease)"')" ||
-              fail "$INPUT_VERSION is not a published GitHub release"
-            [ "$state" = "false false" ] || fail "$INPUT_VERSION is a draft or a pre-release"
-            commit="$(git rev-parse --verify "refs/tags/$INPUT_VERSION^{commit}")" || fail "tag $INPUT_VERSION not found"
+          # Sets commit to the tag's commit once the tag names a published
+          # release and sits on origin/main or a protected origin/release/*.
+          resolve_release() {
+            local tag="$1" state branch eligible=""
+            state="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq '"\(.draft) \(.prerelease)"')" ||
+              fail "$tag is not a published GitHub release"
+            [ "$state" = "false false" ] || fail "$tag is a draft or a pre-release"
+            commit="$(git rev-parse --verify "refs/tags/$tag^{commit}")" || fail "tag $tag not found"
             if git merge-base --is-ancestor "$commit" origin/main; then
-              echo "$INPUT_VERSION ($commit) is on origin/main"
-            else
-              eligible=""
-              for branch in $(git for-each-ref --format='%(refname:strip=3)' --contains "$commit" 'refs/remotes/origin/release/'); do
-                [[ "$branch" =~ ^release/[A-Za-z0-9._-]+$ ]] || continue
-                if [ "$(gh api "repos/$GITHUB_REPOSITORY/branches/$branch" --jq .protected)" = true ]; then
-                  eligible="$branch"
-                  break
-                fi
-              done
-              [ -n "$eligible" ] || fail "$INPUT_VERSION ($commit) is on neither origin/main nor a protected origin/release/* branch"
-              echo "$INPUT_VERSION ($commit) is on the protected $eligible"
+              echo "$tag ($commit) is on origin/main"
+              return
+            fi
+            for branch in $(git for-each-ref --format='%(refname:strip=3)' --contains "$commit" 'refs/remotes/origin/release/'); do
+              [[ "$branch" =~ ^release/[A-Za-z0-9._-]+$ ]] || continue
+              if [ "$(gh api "repos/$GITHUB_REPOSITORY/branches/$branch" --jq .protected)" = true ]; then
+                eligible="$branch"
+                break
+              fi
+            done
+            [ -n "$eligible" ] || fail "$tag ($commit) is on neither origin/main nor a protected origin/release/* branch"
+            echo "$tag ($commit) is on the protected $eligible"
+          }
+
+          commit="$GITHUB_SHA"
+          if [ "$store_release" = true ]; then resolve_release "$INPUT_VERSION"; fi
+          if [ -n "$INPUT_RELEASE_TAG" ]; then resolve_release "$INPUT_RELEASE_TAG"; fi
+
+          # A tag from before the desktop app has nothing to build: green, not red.
+          build=true
+          if [ -n "$INPUT_RELEASE_TAG" ]; then
+            makefile="$(git show "$commit:Makefile" 2>/dev/null || true)"
+            if ! git cat-file -e "$commit:cmd/desktop" 2>/dev/null ||
+              ! printf '%s\n' "$makefile" | grep -E '^desktop-mac-dmg:' > /dev/null ||
+              ! printf '%s\n' "$makefile" | grep -E '^desktop-mac-build-number:' > /dev/null; then
+              build=false
+              echo "::notice::$INPUT_RELEASE_TAG has no desktop app source (cmd/desktop, make desktop-mac-dmg and desktop-mac-build-number); no dmg to build or attach"
             fi
           fi
 
           version="$INPUT_VERSION"
+          if [ -n "$INPUT_RELEASE_TAG" ]; then version="$INPUT_RELEASE_TAG"; fi
           if [ -z "$version" ]; then
             version="$(sh .github/scripts/latest-release.sh)"
           fi
@@ -149,12 +194,14 @@ jobs:
             echo "version=$version"
             echo "sign=$sign"
             echo "upload=$INPUT_UPLOAD"
+            echo "release_tag=$INPUT_RELEASE_TAG"
+            echo "build=$build"
           } >> "$GITHUB_OUTPUT"
-          echo "channel=$INPUT_CHANNEL commit=$commit version=$version sign=$sign upload=$INPUT_UPLOAD"
+          echo "channel=$INPUT_CHANNEL commit=$commit version=$version sign=$sign upload=$INPUT_UPLOAD release_tag=$INPUT_RELEASE_TAG build=$build"
 
   direct:
     needs: validate
-    if: inputs.channel == 'direct'
+    if: inputs.channel == 'direct' && needs.validate.outputs.build == 'true'
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
@@ -267,6 +314,42 @@ jobs:
         run: |
           security delete-keychain "$RUNNER_TEMP/econumo-signing.keychain-db" 2>/dev/null || true
           rm -f "$RUNNER_TEMP/AuthKey.p8" "$RUNNER_TEMP/certificate.p12"
+
+  # The only job with a write token: it never checks out the tag, and takes the
+  # uploader from this workflow's own commit.
+  release-asset:
+    needs: [validate, direct]
+    if: needs.validate.outputs.release_tag != '' && needs.validate.outputs.build == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.workflow_sha }}
+          sparse-checkout: |
+            .github/scripts/upload-release-asset.sh
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: econumo-macos-dmg
+          path: release-asset
+
+      - name: Attach the dmg to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.validate.outputs.release_tag }}
+        run: |
+          set -euo pipefail
+          file="release-asset/Econumo-$TAG.dmg"
+          if [ ! -f "$file" ]; then
+            echo "::error::the build did not produce Econumo-$TAG.dmg"
+            ls -la release-asset
+            exit 1
+          fi
+          sh .github/scripts/upload-release-asset.sh "$TAG" "$file"
 
   mas:
     needs: validate

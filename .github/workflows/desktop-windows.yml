@@ -1,6 +1,11 @@
 name: Desktop (Windows installer)
 
-# Manual only; it publishes nothing to releases or R2.
+# Manual, or dispatched by Publish Release; it publishes nothing to R2.
+# - release_tag (Publish Release sets it, from main only): builds, signs and
+#   smoke-tests the direct installer of that published release's tag, then
+#   attaches it to the release as Econumo-Setup-<tag>.exe, never replacing an
+#   asset that is already there. A tag from before the desktop app ends green
+#   with a notice.
 # - channel direct: builds Econumo-Setup-<version>.exe on Linux (pure Go +
 #   NSIS), then installs and runs it on a Windows runner (health check,
 #   screenshot, quit, second launch, uninstall). Only from main does the build
@@ -24,12 +29,16 @@ on:
         description: "vX.Y.Z. direct: the version to stamp (empty = the highest published release). msstore: a published release to package, main only (empty = smoke-test this branch)."
         required: false
         default: ""
+      release_tag:
+        description: "vX.Y.Z, main only: build the direct installer of this published release and attach it to the release (Publish Release sets it)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
 
 concurrency:
-  group: desktop-windows-${{ github.ref }}-${{ inputs.channel }}
+  group: ${{ inputs.release_tag != '' && format('desktop-windows-release-{0}', inputs.release_tag) || format('desktop-windows-{0}-{1}', github.ref, inputs.channel) }}
   cancel-in-progress: false
 
 jobs:
@@ -48,10 +57,15 @@ jobs:
       identity_name: ${{ steps.check.outputs.identity_name }}
       publisher: ${{ steps.check.outputs.publisher }}
       publisher_display_name: ${{ steps.check.outputs.publisher_display_name }}
+      release_tag: ${{ steps.check.outputs.release_tag }}
+      build: ${{ steps.check.outputs.build }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+
+      - name: Test the release asset uploader
+        run: sh .github/scripts/upload-release-asset_test.sh
 
       - name: Validate the inputs and resolve the commit
         id: check
@@ -59,6 +73,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           INPUT_CHANNEL: ${{ inputs.channel }}
           INPUT_VERSION: ${{ inputs.version }}
+          INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
           MSSTORE_IDENTITY_NAME: ${{ vars.MSSTORE_IDENTITY_NAME }}
           MSSTORE_PUBLISHER: ${{ vars.MSSTORE_PUBLISHER }}
           MSSTORE_PUBLISHER_DISPLAY_NAME: ${{ vars.MSSTORE_PUBLISHER_DISPLAY_NAME }}
@@ -70,12 +85,24 @@ jobs:
           }
           one_line channel "$INPUT_CHANNEL"
           one_line version "$INPUT_VERSION"
+          one_line release_tag "$INPUT_RELEASE_TAG"
           one_line MSSTORE_IDENTITY_NAME "$MSSTORE_IDENTITY_NAME"
           one_line MSSTORE_PUBLISHER "$MSSTORE_PUBLISHER"
           one_line MSSTORE_PUBLISHER_DISPLAY_NAME "$MSSTORE_PUBLISHER_DISPLAY_NAME"
           case "$INPUT_CHANNEL" in direct | msstore) ;; *) fail "channel must be direct or msstore" ;; esac
           if [ -n "$INPUT_VERSION" ] && ! [[ "$INPUT_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             fail "version must look like v1.2.3"
+          fi
+
+          # A release tag gets WINDOWS_SIGN_CMD and a write token later: refuse
+          # it here unless it comes from main as the direct installer.
+          if [ -n "$INPUT_RELEASE_TAG" ]; then
+            [[ "$INPUT_RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "release_tag must look like v1.2.3"
+            [ "$INPUT_CHANNEL" = direct ] || fail "release_tag builds the direct installer only, not channel $INPUT_CHANNEL"
+            if [ -n "$INPUT_VERSION" ] && [ "$INPUT_VERSION" != "$INPUT_RELEASE_TAG" ]; then
+              fail "release_tag stamps its own version; leave version empty"
+            fi
+            [ "$GITHUB_REF" = refs/heads/main ] || fail "release_tag runs only from main, not $GITHUB_REF"
           fi
 
           # A Store package of a release is the file for Partner Center: refuse
@@ -86,29 +113,45 @@ jobs:
             fail "an msstore build of a release (version set) runs only from main, not $GITHUB_REF"
           fi
 
-          commit="$GITHUB_SHA"
-          if [ "$store_release" = true ]; then
-            state="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$INPUT_VERSION" --jq '"\(.draft) \(.prerelease)"')" ||
-              fail "$INPUT_VERSION is not a published GitHub release"
-            [ "$state" = "false false" ] || fail "$INPUT_VERSION is a draft or a pre-release"
-            commit="$(git rev-parse --verify "refs/tags/$INPUT_VERSION^{commit}")" || fail "tag $INPUT_VERSION not found"
+          # Sets commit to the tag's commit once the tag names a published
+          # release and sits on origin/main or a protected origin/release/*.
+          resolve_release() {
+            local tag="$1" state branch eligible=""
+            state="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq '"\(.draft) \(.prerelease)"')" ||
+              fail "$tag is not a published GitHub release"
+            [ "$state" = "false false" ] || fail "$tag is a draft or a pre-release"
+            commit="$(git rev-parse --verify "refs/tags/$tag^{commit}")" || fail "tag $tag not found"
             if git merge-base --is-ancestor "$commit" origin/main; then
-              echo "$INPUT_VERSION ($commit) is on origin/main"
-            else
-              eligible=""
-              for branch in $(git for-each-ref --format='%(refname:strip=3)' --contains "$commit" 'refs/remotes/origin/release/'); do
-                [[ "$branch" =~ ^release/[A-Za-z0-9._-]+$ ]] || continue
-                if [ "$(gh api "repos/$GITHUB_REPOSITORY/branches/$branch" --jq .protected)" = true ]; then
-                  eligible="$branch"
-                  break
-                fi
-              done
-              [ -n "$eligible" ] || fail "$INPUT_VERSION ($commit) is on neither origin/main nor a protected origin/release/* branch"
-              echo "$INPUT_VERSION ($commit) is on the protected $eligible"
+              echo "$tag ($commit) is on origin/main"
+              return
+            fi
+            for branch in $(git for-each-ref --format='%(refname:strip=3)' --contains "$commit" 'refs/remotes/origin/release/'); do
+              [[ "$branch" =~ ^release/[A-Za-z0-9._-]+$ ]] || continue
+              if [ "$(gh api "repos/$GITHUB_REPOSITORY/branches/$branch" --jq .protected)" = true ]; then
+                eligible="$branch"
+                break
+              fi
+            done
+            [ -n "$eligible" ] || fail "$tag ($commit) is on neither origin/main nor a protected origin/release/* branch"
+            echo "$tag ($commit) is on the protected $eligible"
+          }
+
+          commit="$GITHUB_SHA"
+          if [ "$store_release" = true ]; then resolve_release "$INPUT_VERSION"; fi
+          if [ -n "$INPUT_RELEASE_TAG" ]; then resolve_release "$INPUT_RELEASE_TAG"; fi
+
+          # A tag from before the desktop app has nothing to build: green, not red.
+          build=true
+          if [ -n "$INPUT_RELEASE_TAG" ]; then
+            if ! git cat-file -e "$commit:cmd/desktop" 2>/dev/null ||
+              ! git show "$commit:Makefile" 2>/dev/null | grep -E '^desktop-windows:' > /dev/null; then
+              build=false
+              echo "::notice::$INPUT_RELEASE_TAG has no desktop app source (cmd/desktop and make desktop-windows); no installer to build or attach"
             fi
           fi
 
           version="$INPUT_VERSION"
+          if [ -n "$INPUT_RELEASE_TAG" ]; then version="$INPUT_RELEASE_TAG"; fi
           if [ -z "$version" ]; then
             version="$(sh .github/scripts/latest-release.sh)"
           fi
@@ -142,12 +185,14 @@ jobs:
             echo "identity_name=$identity_name"
             echo "publisher=$publisher"
             echo "publisher_display_name=$publisher_display_name"
+            echo "release_tag=$INPUT_RELEASE_TAG"
+            echo "build=$build"
           } >> "$GITHUB_OUTPUT"
-          echo "channel=$INPUT_CHANNEL commit=$commit version=$version real_identity=$real_identity msix_artifact=econumo-windows-msix$suffix installer_artifact=$installer_artifact"
+          echo "channel=$INPUT_CHANNEL commit=$commit version=$version real_identity=$real_identity msix_artifact=econumo-windows-msix$suffix installer_artifact=$installer_artifact release_tag=$INPUT_RELEASE_TAG build=$build"
 
   build:
     needs: validate
-    if: inputs.channel == 'direct'
+    if: inputs.channel == 'direct' && needs.validate.outputs.build == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -195,7 +240,7 @@ jobs:
 
   smoke:
     needs: [validate, build]
-    if: inputs.channel == 'direct'
+    if: inputs.channel == 'direct' && needs.validate.outputs.build == 'true'
     runs-on: windows-latest
     timeout-minutes: 30
     defaults:
@@ -328,6 +373,42 @@ jobs:
           path: smoke
           if-no-files-found: warn
           retention-days: 14
+
+  # The only job with a write token, after the smoke passed: it never checks
+  # out the tag, and takes the uploader from this workflow's own commit.
+  release-asset:
+    needs: [validate, build, smoke]
+    if: needs.validate.outputs.release_tag != '' && needs.validate.outputs.build == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.workflow_sha }}
+          sparse-checkout: |
+            .github/scripts/upload-release-asset.sh
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: ${{ needs.validate.outputs.installer_artifact }}
+          path: release-asset
+
+      - name: Attach the installer to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.validate.outputs.release_tag }}
+        run: |
+          set -euo pipefail
+          file="release-asset/Econumo-Setup-$TAG.exe"
+          if [ ! -f "$file" ]; then
+            echo "::error::the build did not produce Econumo-Setup-$TAG.exe"
+            ls -la release-asset
+            exit 1
+          fi
+          sh .github/scripts/upload-release-asset.sh "$TAG" "$file"
 
   msstore-build:
     needs: validate
