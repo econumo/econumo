@@ -5922,9 +5922,9 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       reloading the app, and browser Back and Forward step through the app's
       pages. A report of the page the app is already on adds no history entry.
       A link to `/apps/<id>?p=/x` opened while signed out lands on that
-      app page, at `/x`, after sign-in. An app page left open when the session
-      expires returns there only for the same user: another account signing in
-      in that tab lands on the home page.
+      app page, at `/x`, after sign-in. An app link left in a tab whose session
+      expired or was signed out returns there only for the same user: another
+      account signing in in that tab lands on the home page.
 - [ ] An app's `navigate` to `/budget` opens the Budget; `navigate` to
       `/settings/profile/sessions` (or any page outside home, an account,
       Budget, Plan, Reports and Inbox) does nothing.

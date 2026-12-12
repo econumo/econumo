@@ -11,8 +11,8 @@ function plant(path: string): void {
 }
 
 beforeEach(() => {
-  sessionStorage.clear()
   removeToken()
+  sessionStorage.clear()
   vi.useRealTimers()
 })
 
@@ -168,7 +168,7 @@ test('an app link left by one user is kept for the same user signing in again', 
   expect(takePostLoginRedirect()).toBe(`/apps/${ID}?p=%2Fx`)
 })
 
-test('an app link opened while signed out goes to whoever signs in, and the consent URL is never bound', () => {
+test('an app link opened in a fresh tab while signed out goes to whoever signs in, and the consent URL is never bound', () => {
   rememberPostLoginRedirect(`/apps/${ID}`)
   setToken('t2', 'u2')
   expect(takePostLoginRedirect()).toBe(`/apps/${ID}`)
@@ -176,4 +176,16 @@ test('an app link opened while signed out goes to whoever signs in, and the cons
   rememberPostLoginRedirect('/oauth/authorize?x=1')
   setToken('t2', 'u2')
   expect(takePostLoginRedirect()).toBe('/oauth/authorize?x=1')
+})
+
+test('an app link remembered after the session ended in this tab stays bound to that user', () => {
+  setToken('t1', 'u1')
+  removeToken()
+  rememberPostLoginRedirect(`/apps/${ID}`)
+  setToken('t2', 'u2')
+  expect(takePostLoginRedirect()).toBe('/')
+  removeToken()
+  rememberPostLoginRedirect(`/apps/${ID}`)
+  setToken('t3', 'u2')
+  expect(takePostLoginRedirect()).toBe(`/apps/${ID}`)
 })

@@ -82,6 +82,14 @@ export function setToken(token: string, userId?: string): void {
 }
 
 export function removeToken(): void {
+  const user = localStorage.getItem(SESSION_USER_KEY)
+  if (user !== null) {
+    try {
+      sessionStorage.setItem(LAST_SESSION_USER_KEY, user)
+    } catch {
+      // storage unavailable: a deep link left in this tab is then unbound
+    }
+  }
   localStorage.removeItem(APP_LOCK_SEEN_KEY)
   localStorage.removeItem(TOKEN_KEY)
   localStorage.removeItem(SESSION_USER_KEY)
@@ -89,6 +97,18 @@ export function removeToken(): void {
 
 export function getSessionUserId(): string | null {
   return localStorage.getItem(SESSION_USER_KEY)
+}
+
+// The user last signed in in this tab, kept past sign-out and expiry so a
+// deep link left behind is bound to them, not to whoever signs in next.
+const LAST_SESSION_USER_KEY = 'econumo.lastSessionUserId'
+
+export function getLastSessionUserId(): string | null {
+  try {
+    return sessionStorage.getItem(LAST_SESSION_USER_KEY)
+  } catch {
+    return null
+  }
 }
 
 // For a session signed in before the user was kept. Never replaces one: a
