@@ -1,15 +1,27 @@
 name: Desktop (Windows installer)
 
-# Manual only: builds Econumo-Setup-<version>.exe from the branch picked in
-# "Use workflow from" on Linux (pure Go + NSIS), then installs and runs it on a
-# Windows runner (health check, screenshot, quit, second launch, uninstall). It
-# publishes nothing; releases and R2 are untouched. Builds are unsigned unless
-# the WINDOWS_SIGN_CMD secret is set (see docs/desktop.md).
+# Manual only; it publishes nothing to releases or R2.
+# - channel direct: builds Econumo-Setup-<version>.exe on Linux (pure Go +
+#   NSIS), then installs and runs it on a Windows runner (health check,
+#   screenshot, quit, second launch, uninstall). Only from main does the build
+#   see WINDOWS_SIGN_CMD (see docs/desktop.md); elsewhere the installer is
+#   unsigned and its artifact name ends in -smoke.
+# - channel msstore: the Microsoft Store package. Linux builds the Store exe and
+#   a direct exe; Windows packs the MSIX (msix.ps1), smoke-tests it beside the
+#   direct exe (msix-smoke.ps1) and keeps the UNSIGNED .msix. From main with
+#   `version` naming a published release and the MSSTORE_* repository variables
+#   set, that artifact is econumo-windows-msix, the file for Partner Center;
+#   otherwise econumo-windows-msix-smoke.
 on:
   workflow_dispatch:
     inputs:
+      channel:
+        description: "direct (the installer) or msstore (the Microsoft Store package)"
+        type: choice
+        options: [direct, msstore]
+        default: direct
       version:
-        description: "Version to stamp (vX.Y.Z). Empty = the highest published release, like edge builds."
+        description: "vX.Y.Z. direct: the version to stamp (empty = the highest published release). msstore: a published release to package, main only (empty = smoke-test this branch)."
         required: false
         default: ""
 
@@ -17,16 +29,133 @@ permissions:
   contents: read
 
 concurrency:
-  group: desktop-windows-${{ github.ref }}
+  group: desktop-windows-${{ github.ref }}-${{ inputs.channel }}
   cancel-in-progress: false
 
 jobs:
-  build:
+  # Every check that can refuse a run, before any job builds.
+  validate:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      commit: ${{ steps.check.outputs.commit }}
+      version: ${{ steps.check.outputs.version }}
+      installer_artifact: ${{ steps.check.outputs.installer_artifact }}
+      msix_artifact: ${{ steps.check.outputs.msix_artifact }}
+      suffix: ${{ steps.check.outputs.suffix }}
+      identity_name: ${{ steps.check.outputs.identity_name }}
+      publisher: ${{ steps.check.outputs.publisher }}
+      publisher_display_name: ${{ steps.check.outputs.publisher_display_name }}
     steps:
       - uses: actions/checkout@v7
         with:
+          fetch-depth: 0
+
+      - name: Validate the inputs and resolve the commit
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_CHANNEL: ${{ inputs.channel }}
+          INPUT_VERSION: ${{ inputs.version }}
+          MSSTORE_IDENTITY_NAME: ${{ vars.MSSTORE_IDENTITY_NAME }}
+          MSSTORE_PUBLISHER: ${{ vars.MSSTORE_PUBLISHER }}
+          MSSTORE_PUBLISHER_DISPLAY_NAME: ${{ vars.MSSTORE_PUBLISHER_DISPLAY_NAME }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          one_line() {
+            case "$2" in *$'\n'* | *$'\r'*) fail "$1 must be a single line" ;; esac
+          }
+          one_line channel "$INPUT_CHANNEL"
+          one_line version "$INPUT_VERSION"
+          one_line MSSTORE_IDENTITY_NAME "$MSSTORE_IDENTITY_NAME"
+          one_line MSSTORE_PUBLISHER "$MSSTORE_PUBLISHER"
+          one_line MSSTORE_PUBLISHER_DISPLAY_NAME "$MSSTORE_PUBLISHER_DISPLAY_NAME"
+          case "$INPUT_CHANNEL" in direct | msstore) ;; *) fail "channel must be direct or msstore" ;; esac
+          if [ -n "$INPUT_VERSION" ] && ! [[ "$INPUT_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            fail "version must look like v1.2.3"
+          fi
+
+          # A Store package of a release is the file for Partner Center: refuse
+          # it here on an ineligible ref instead of building it.
+          store_release=false
+          if [ "$INPUT_CHANNEL" = msstore ] && [ -n "$INPUT_VERSION" ]; then store_release=true; fi
+          if [ "$store_release" = true ] && [ "$GITHUB_REF" != refs/heads/main ]; then
+            fail "an msstore build of a release (version set) runs only from main, not $GITHUB_REF"
+          fi
+
+          commit="$GITHUB_SHA"
+          if [ "$store_release" = true ]; then
+            state="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$INPUT_VERSION" --jq '"\(.draft) \(.prerelease)"')" ||
+              fail "$INPUT_VERSION is not a published GitHub release"
+            [ "$state" = "false false" ] || fail "$INPUT_VERSION is a draft or a pre-release"
+            commit="$(git rev-parse --verify "refs/tags/$INPUT_VERSION^{commit}")" || fail "tag $INPUT_VERSION not found"
+            if git merge-base --is-ancestor "$commit" origin/main; then
+              echo "$INPUT_VERSION ($commit) is on origin/main"
+            else
+              eligible=""
+              for branch in $(git for-each-ref --format='%(refname:strip=3)' --contains "$commit" 'refs/remotes/origin/release/'); do
+                [[ "$branch" =~ ^release/[A-Za-z0-9._-]+$ ]] || continue
+                if [ "$(gh api "repos/$GITHUB_REPOSITORY/branches/$branch" --jq .protected)" = true ]; then
+                  eligible="$branch"
+                  break
+                fi
+              done
+              [ -n "$eligible" ] || fail "$INPUT_VERSION ($commit) is on neither origin/main nor a protected origin/release/* branch"
+              echo "$INPUT_VERSION ($commit) is on the protected $eligible"
+            fi
+          fi
+
+          version="$INPUT_VERSION"
+          if [ -z "$version" ]; then
+            version="$(sh .github/scripts/latest-release.sh)"
+          fi
+          [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "could not resolve a version to stamp (got '$version')"
+
+          # The defaults let a branch smoke run before the Store name is
+          # reserved; a package for Partner Center needs the real three.
+          real_identity=false
+          if [ -n "$MSSTORE_IDENTITY_NAME" ] && [ -n "$MSSTORE_PUBLISHER" ] && [ -n "$MSSTORE_PUBLISHER_DISPLAY_NAME" ]; then
+            real_identity=true
+          fi
+          identity_name="${MSSTORE_IDENTITY_NAME:-Econumo.Dev}"
+          publisher="${MSSTORE_PUBLISHER:-CN=EconumoDev}"
+          publisher_display_name="${MSSTORE_PUBLISHER_DISPLAY_NAME:-Econumo}"
+          [[ "$identity_name" =~ ^[A-Za-z0-9][A-Za-z0-9.-]{2,49}$ ]] || fail "MSSTORE_IDENTITY_NAME must be 3-50 letters, digits, dots and dashes"
+          [[ "$publisher" =~ ^CN=.+$ ]] || fail "MSSTORE_PUBLISHER must start with CN="
+          [ "${#publisher}" -le 8192 ] || fail "MSSTORE_PUBLISHER is too long"
+          [ "${#publisher_display_name}" -le 256 ] || fail "MSSTORE_PUBLISHER_DISPLAY_NAME is too long"
+
+          suffix=-smoke
+          if [ "$store_release" = true ] && [ "$real_identity" = true ]; then suffix=""; fi
+          installer_artifact=econumo-windows-installer-smoke
+          if [ "$GITHUB_REF" = refs/heads/main ]; then installer_artifact=econumo-windows-installer; fi
+
+          {
+            echo "commit=$commit"
+            echo "version=$version"
+            echo "installer_artifact=$installer_artifact"
+            echo "msix_artifact=econumo-windows-msix$suffix"
+            echo "suffix=$suffix"
+            echo "identity_name=$identity_name"
+            echo "publisher=$publisher"
+            echo "publisher_display_name=$publisher_display_name"
+          } >> "$GITHUB_OUTPUT"
+          echo "channel=$INPUT_CHANNEL commit=$commit version=$version real_identity=$real_identity msix_artifact=econumo-windows-msix$suffix installer_artifact=$installer_artifact"
+
+  build:
+    needs: validate
+    if: inputs.channel == 'direct'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DESKTOP_VERSION: ${{ needs.validate.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.validate.outputs.commit }}
           fetch-depth: 0
 
       - name: Set up Node
@@ -45,33 +174,28 @@ jobs:
       - name: Install NSIS
         run: sudo apt-get update -q && sudo apt-get install -y -q nsis
 
+      # Off main: no signing command; the unsigned installer shows the build works.
+      - name: Build the unsigned installer
+        if: github.ref != 'refs/heads/main'
+        run: make desktop-windows DESKTOP_VERSION="$DESKTOP_VERSION" DESKTOP_CHANNEL=direct DESKTOP_ANALYTICS_STAMP=
+
       - name: Build the installer
+        if: github.ref == 'refs/heads/main'
         env:
-          # latest-release.sh asks GitHub for the highest published release.
-          GH_TOKEN: ${{ github.token }}
-          INPUT_VERSION: ${{ inputs.version }}
           WINDOWS_SIGN_CMD: ${{ secrets.WINDOWS_SIGN_CMD }}
-        run: |
-          set -euo pipefail
-          if [ -n "$INPUT_VERSION" ]; then
-            if ! printf '%s' "$INPUT_VERSION" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
-              echo "::error::version must look like v1.2.3"; exit 1
-            fi
-            make desktop-windows DESKTOP_VERSION="$INPUT_VERSION"
-          else
-            make desktop-windows
-          fi
+        run: make desktop-windows DESKTOP_VERSION="$DESKTOP_VERSION" DESKTOP_CHANNEL=direct DESKTOP_ANALYTICS_STAMP=
 
       - name: Upload the installer
         uses: actions/upload-artifact@v7
         with:
-          name: econumo-windows-installer
+          name: ${{ needs.validate.outputs.installer_artifact }}
           path: dist/desktop/Econumo-Setup-*.exe
           if-no-files-found: error
           retention-days: 30
 
   smoke:
-    needs: build
+    needs: [validate, build]
+    if: inputs.channel == 'direct'
     runs-on: windows-latest
     timeout-minutes: 30
     defaults:
@@ -80,6 +204,8 @@ jobs:
     steps:
       # Before the download: checkout cleans the workspace.
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.validate.outputs.commit }}
 
       - name: Set up Go
         uses: actions/setup-go@v7
@@ -89,7 +215,7 @@ jobs:
 
       - uses: actions/download-artifact@v7
         with:
-          name: econumo-windows-installer
+          name: ${{ needs.validate.outputs.installer_artifact }}
           path: installer
 
       - name: Install silently
@@ -200,5 +326,153 @@ jobs:
         with:
           name: econumo-windows-smoke
           path: smoke
+          if-no-files-found: warn
+          retention-days: 14
+
+  msstore-build:
+    needs: validate
+    if: inputs.channel == 'msstore'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DESKTOP_VERSION: ${{ needs.validate.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.validate.outputs.commit }}
+          fetch-depth: 0
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - name: Set up pnpm
+        run: npm install -g pnpm@11
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      # make writes one output folder, so each flavour is copied aside.
+      - name: Build the Store exe and its logos
+        run: |
+          set -euo pipefail
+          make desktop-windows-exe DESKTOP_VERSION="$DESKTOP_VERSION" DESKTOP_CHANNEL=msstore DESKTOP_ANALYTICS_STAMP=on
+          mkdir -p stage/msstore
+          cp dist/desktop/windows/Econumo.exe stage/msstore/
+          cp -R dist/desktop/windows/msix-assets stage/msstore/
+
+      - name: Build the direct exe the smoke runs beside it
+        run: |
+          set -euo pipefail
+          make desktop-windows-exe DESKTOP_VERSION="$DESKTOP_VERSION" DESKTOP_CHANNEL=direct DESKTOP_ANALYTICS_STAMP=
+          test ! -e dist/desktop/windows/msix-assets
+          mkdir -p stage/direct
+          cp dist/desktop/windows/Econumo.exe stage/direct/
+
+      - name: Upload the Store exe
+        uses: actions/upload-artifact@v7
+        with:
+          name: econumo-windows-msstore-exe${{ needs.validate.outputs.suffix }}
+          path: stage/msstore
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: Upload the direct exe
+        uses: actions/upload-artifact@v7
+        with:
+          name: econumo-windows-direct-exe-smoke
+          path: stage/direct
+          if-no-files-found: error
+          retention-days: 3
+
+  msstore:
+    needs: [validate, msstore-build]
+    if: inputs.channel == 'msstore'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      DESKTOP_VERSION: ${{ needs.validate.outputs.version }}
+      VERSION_REF: ${{ needs.validate.outputs.commit }}
+      MSSTORE_IDENTITY_NAME: ${{ needs.validate.outputs.identity_name }}
+      MSSTORE_PUBLISHER: ${{ needs.validate.outputs.publisher }}
+      MSSTORE_PUBLISHER_DISPLAY_NAME: ${{ needs.validate.outputs.publisher_display_name }}
+    steps:
+      # Before the downloads: checkout cleans the workspace.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.validate.outputs.commit }}
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: econumo-windows-msstore-exe${{ needs.validate.outputs.suffix }}
+          path: build\msstore
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: econumo-windows-direct-exe-smoke
+          path: build\direct
+
+      - name: Pack the MSIX and its upgrade
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $head = (git rev-parse HEAD).Trim()
+          if ($head -ne $env:VERSION_REF) { throw "checked out $head, expected $env:VERSION_REF" }
+          if ($env:DESKTOP_VERSION -notmatch '\Av(\d+)\.(\d+)\.(\d+)\z') { throw "bad version '$env:DESKTOP_VERSION'" }
+          $v4 = "$($Matches[1]).$($Matches[2]).$($Matches[3]).0"
+          # The same build one patch higher, so the smoke can test an update.
+          $up4 = "$($Matches[1]).$($Matches[2]).$([int]$Matches[3] + 1).0"
+          $common = @{
+            Exe = 'build\msstore\Econumo.exe'
+            Assets = 'build\msstore\msix-assets'
+            IdentityName = $env:MSSTORE_IDENTITY_NAME
+            Publisher = $env:MSSTORE_PUBLISHER
+            PublisherDisplayName = $env:MSSTORE_PUBLISHER_DISPLAY_NAME
+          }
+          ./deploy/desktop/windows/msix.ps1 @common -Version $v4 -Out "dist\msix\Econumo-$env:DESKTOP_VERSION.msix"
+          ./deploy/desktop/windows/msix.ps1 @common -Version $up4 -Out "dist\msix-upgrade\Econumo-upgrade.msix"
+
+      - name: Smoke-test the package beside a direct install
+        env:
+          CGO_ENABLED: "0"
+          GOTOOLCHAIN: local
+        run: |
+          $ErrorActionPreference = 'Stop'
+          ./deploy/desktop/windows/msix-smoke.ps1 `
+            -Msix "dist\msix\Econumo-$env:DESKTOP_VERSION.msix" `
+            -UpgradeMsix 'dist\msix-upgrade\Econumo-upgrade.msix' `
+            -DirectExe 'build\direct\Econumo.exe' `
+            -Version $env:DESKTOP_VERSION `
+            -VersionRef $env:VERSION_REF `
+            -Channel msstore `
+            -ProductAnalytics true `
+            -DesktopExecutable '%LOCALAPPDATA%\Microsoft\WindowsApps\{family}\econumo.exe' `
+            -Out msix-smoke
+
+      - name: Upload the unsigned MSIX
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ needs.validate.outputs.msix_artifact }}
+          path: dist/msix/*.msix
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload the smoke results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: econumo-windows-msstore-smoke-logs
+          path: msix-smoke
           if-no-files-found: warn
           retention-days: 14

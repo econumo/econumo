@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -234,4 +235,34 @@ func screenText(t *testing.T, out windows.Handle) string {
 		lines = append(lines, strings.TrimRight(windows.UTF16ToString(buf[:n]), " "))
 	}
 	return strings.Join(lines, "\n")
+}
+
+// TestSmokePair_VisibleWindowOwners runs in the Store smoke with the direct and
+// Store builds open at once. ECONUMO_SMOKE_WINDOW_OWNERS lists class=pid pairs
+// separated by ";": the window a second launch of each build would bring
+// forward must belong to that build's process (Review Focus 3).
+func TestSmokePair_VisibleWindowOwners(t *testing.T) {
+	pairs := os.Getenv("ECONUMO_SMOKE_WINDOW_OWNERS")
+	if pairs == "" {
+		t.Skip("ECONUMO_SMOKE_WINDOW_OWNERS is not set")
+	}
+	for _, pair := range strings.Split(pairs, ";") {
+		class, pidText, ok := strings.Cut(pair, "=")
+		want, err := strconv.ParseUint(pidText, 10, 32)
+		if !ok || class == "" || err != nil {
+			t.Fatalf("bad pair %q in ECONUMO_SMOKE_WINDOW_OWNERS", pair)
+		}
+		hwnd := visibleAppWindow(class)
+		if hwnd == 0 {
+			t.Errorf("no visible %s window", class)
+			continue
+		}
+		var pid uint32
+		if _, err := windows.GetWindowThreadProcessId(windows.HWND(hwnd), &pid); err != nil {
+			t.Fatalf("GetWindowThreadProcessId(%s): %v", class, err)
+		}
+		if uint64(pid) != want {
+			t.Errorf("the visible %s window belongs to process %d, want %d", class, pid, want)
+		}
+	}
 }

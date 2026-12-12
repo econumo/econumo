@@ -98,6 +98,10 @@ func TestVisibleAppWindow_FindsOnlyItsOwnClass(t *testing.T) {
 	defer runtime.UnlockOSThread()
 	const direct, store = "EconumoWindow", "EconumoStoreWindow"
 	if visibleAppWindow(direct) != 0 || visibleAppWindow(store) != 0 {
+		// A CI runner starts with no Econumo window, so there it is a failure.
+		if os.Getenv("GITHUB_ACTIONS") == "true" {
+			t.Fatal("an Econumo window is already open on this desktop")
+		}
 		t.Skip("an Econumo window is already open on this desktop")
 	}
 	directHwnd, closeDirect := testWindow(t, direct)

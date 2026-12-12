@@ -1,4 +1,4 @@
-.PHONY: desktop-windows help web-install web-run web-test web-bundle web-lint go-build go-run go-test test-cover go-lint test test-engines test-repo-pgsql test-upgrade pg-ensure docker-up docker-down publish-dev swagger swagger-check ai-eval release-binaries ship-dist ship-publish desktop-run desktop-mac desktop-mac-dmg desktop-mac-dist desktop-mac-sandbox desktop-mac-store desktop-mac-build-number
+.PHONY: desktop-windows desktop-windows-exe help web-install web-run web-test web-bundle web-lint go-build go-run go-test test-cover go-lint test test-engines test-repo-pgsql test-upgrade pg-ensure docker-up docker-down publish-dev swagger swagger-check ai-eval release-binaries ship-dist ship-publish desktop-run desktop-mac desktop-mac-dmg desktop-mac-dist desktop-mac-sandbox desktop-mac-store desktop-mac-build-number
 
 # Default target
 .DEFAULT_GOAL := help
@@ -33,6 +33,7 @@ help:
 	@echo "  make desktop-mac-dmg  - Sign (Developer ID), notarize, staple dist/desktop/Econumo-<version>.dmg (desktop-mac-dist is an alias)"
 	@echo "                         Needs SIGN_IDENTITY plus NOTARY_PROFILE, or ASC_KEY_ID + ASC_ISSUER_ID, or APPLE_ID + APP_SPECIFIC_PASSWORD + TEAM_ID (docs/desktop.md)"
 	@echo "  make desktop-windows  - Build dist/desktop/windows/Econumo.exe and dist/desktop/Econumo-Setup-<version>.exe (pure Go + makensis, any OS)"
+	@echo "  make desktop-windows-exe - Build dist/desktop/windows/Econumo.exe only (DESKTOP_CHANNEL=msstore: the Store flavour plus msix-assets/)"
 	@echo ""
 	@echo "Suite & stack:"
 	@echo "  make test         - ALL tests: Go smoke + sqlite-vs-pgsql regression + release upgrades + frontend"
@@ -271,22 +272,33 @@ desktop-mac-store:
 # a go-winres .syso generated here, never committed), then the per-user NSIS
 # installer. WINDOWS_SIGN_CMD, when set, signs both: it is run with the file
 # path appended and read only as a shell variable, so make never prints it.
+# desktop-windows-exe DESKTOP_CHANNEL=msstore also writes the MSIX logos, which
+# deploy/desktop/windows/msix.ps1 packs on Windows; it never signs, because the
+# Store signs the package.
 DESKTOP_WIN_DIR      := dist/desktop/windows
 DESKTOP_WIN_EXE      := $(DESKTOP_WIN_DIR)/Econumo.exe
+DESKTOP_WIN_ASSETS   := $(DESKTOP_WIN_DIR)/msix-assets
 DESKTOP_WIN_SYSO     := cmd/desktop/rsrc_windows_amd64.syso
 DESKTOP_WIN_SETUP     = dist/desktop/Econumo-Setup-$(DESKTOP_VERSION).exe
 DESKTOP_WIN_VERSION4  = $(DESKTOP_BUNDLE_VERSION).0
 GO_WINRES_VERSION    := v0.3.3
 DESKTOP_WIN_SIGN      = if [ -n "$$WINDOWS_SIGN_CMD" ]; then sh -c "$$WINDOWS_SIGN_CMD \"\$$1\"" sign "$(1)" || exit 1; fi
 
-desktop-windows:
-	@command -v makensis >/dev/null || { echo "$@: needs makensis (apt install nsis, or brew install makensis); see docs/desktop.md"; exit 1; }
+desktop-windows-exe:
+	@case "$(DESKTOP_CHANNEL)" in ""|direct|msstore) ;; *) echo "$@: DESKTOP_CHANNEL must be empty, direct or msstore on Windows"; exit 1 ;; esac
 	$(DESKTOP_WEB)
 	rm -rf "$(DESKTOP_WIN_DIR)" && mkdir -p "$(DESKTOP_WIN_DIR)"
 	go run github.com/tc-hib/go-winres@$(GO_WINRES_VERSION) make --in deploy/desktop/windows/winres.json --out cmd/desktop/rsrc --arch amd64 \
 		--product-version $(DESKTOP_WIN_VERSION4) --file-version $(DESKTOP_WIN_VERSION4)
 	CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "$(DESKTOP_LDFLAGS) -H windowsgui" -o "$(DESKTOP_WIN_EXE)" ./cmd/desktop; \
 		status=$$?; rm -f "$(DESKTOP_WIN_SYSO)"; exit $$status
+	@if [ "$(DESKTOP_CHANNEL)" = msstore ]; then go run ./deploy/desktop/windows/mkico -logos "$(DESKTOP_ICON)" "$(DESKTOP_WIN_ASSETS)" || exit 1; fi
+	@echo "Built $(DESKTOP_WIN_EXE) ($(DESKTOP_VERSION), channel $(or $(DESKTOP_CHANNEL),direct))"
+
+desktop-windows:
+	@case "$(DESKTOP_CHANNEL)" in ""|direct) ;; *) echo "$@: the installer is the direct download; DESKTOP_CHANNEL must be empty or direct"; exit 1 ;; esac
+	@command -v makensis >/dev/null || { echo "$@: needs makensis (apt install nsis, or brew install makensis); see docs/desktop.md"; exit 1; }
+	$(MAKE) desktop-windows-exe DESKTOP_VERSION=$(DESKTOP_VERSION) DESKTOP_CHANNEL=$(DESKTOP_CHANNEL) DESKTOP_ANALYTICS_STAMP=$(DESKTOP_ANALYTICS_STAMP)
 	@$(call DESKTOP_WIN_SIGN,$(DESKTOP_WIN_EXE))
 	go run ./deploy/desktop/windows/mkico "$(DESKTOP_ICON)" "$(DESKTOP_WIN_DIR)/Econumo.ico" "$(DESKTOP_WIN_DIR)/sidebar.bmp"
 	makensis -V2 -DVERSION="$(DESKTOP_VERSION)" -DVERSION4="$(DESKTOP_WIN_VERSION4)" \
