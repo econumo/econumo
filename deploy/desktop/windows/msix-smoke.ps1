@@ -154,6 +154,26 @@ function Second-Launch([string]$Exe, [System.Diagnostics.Process]$First, [string
     Check (-not $First.HasExited) "the first copy of $What is still running"
 }
 
+# The window's WebView2 processes run in the package too and outlive it by a
+# few seconds; an update refuses to start while any of them is alive.
+function Wait-PackageIdle($Pkg, [string]$DataDir) {
+    $script:busy = @()
+    $deadline = (Get-Date).AddSeconds(60)
+    while ($true) {
+        $script:busy = @(Get-CimInstance Win32_Process | Where-Object {
+                ($_.ExecutablePath -and $_.ExecutablePath.StartsWith($Pkg.InstallLocation + '\', [System.StringComparison]::OrdinalIgnoreCase)) -or
+                ($_.CommandLine -and $_.CommandLine.IndexOf($DataDir, [System.StringComparison]::OrdinalIgnoreCase) -ge 0)
+            })
+        if ($script:busy.Count -eq 0) { break }
+        if ((Get-Date) -gt $deadline) {
+            $script:busy | Format-Table ProcessId, Name, ExecutablePath -AutoSize | Out-String | Write-Host
+            throw "msix smoke: processes of the Store package still run 60 s after its window closed"
+        }
+        Start-Sleep -Milliseconds 500
+    }
+    Pass "no process of the Store package is left"
+}
+
 function Get-Hash([string]$Path) { (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash }
 
 function Save-Logs([string]$Dir, [string]$Tag) {
@@ -354,6 +374,7 @@ try {
 
     Section "update to a higher version keeps the Store data"
     Close-App $store $storeData 'the Store app'
+    Wait-PackageIdle $pkg $storeData
     Save-Logs $storeData 'store-1'
     Add-AppxPackage -Path $signedUpgrade
     $pkg = Get-AppxPackage -Name $identityName
