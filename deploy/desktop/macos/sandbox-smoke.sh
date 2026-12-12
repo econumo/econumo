@@ -5,6 +5,7 @@
 # and it stops only the process it started.
 #
 # Usage: sandbox-smoke.sh <Econumo.app> <VERSION> <VERSION_REF> <DESKTOP_CHANNEL> <PRODUCT_ANALYTICS> <DESKTOP_EXECUTABLE>
+# PRODUCT_ANALYTICS is a JSON literal (true or false); the others are plain text.
 set -uo pipefail
 
 if [ "${GITHUB_ACTIONS:-}" != "true" ]; then
@@ -161,12 +162,14 @@ expect_eq "/health status" "$(curl -sS -m 10 -o /dev/null -w '%{http_code}' "$ba
 if curl -sS -m 10 -o "$WORK/config.js" "$base/econumo-config.js"; then
 	# The served file is `window.econumoConfig = {...};`.
 	sed -e '1s/^window\.econumoConfig = //' -e '$s/;[[:space:]]*$//' "$WORK/config.js" > "$WORK/config.json"
-	read_config() { python3 -I -c 'import json,sys; v=json.load(open(sys.argv[1])).get(sys.argv[2], "<absent>"); print(json.dumps(v) if not isinstance(v, str) else v)' "$WORK/config.json" "$1" 2>&1; }
-	expect_eq "DESKTOP_CHANNEL" "$(read_config DESKTOP_CHANNEL)" "$WANT_CHANNEL"
+	# Values compare as JSON, so a string "true" never passes for a boolean true.
+	read_config() { python3 -I -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1])).get(sys.argv[2], "<absent>")))' "$WORK/config.json" "$1" 2>&1; }
+	json_string() { python3 -I -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$1"; }
+	expect_eq "DESKTOP_CHANNEL" "$(read_config DESKTOP_CHANNEL)" "$(json_string "$WANT_CHANNEL")"
 	expect_eq "PRODUCT_ANALYTICS" "$(read_config PRODUCT_ANALYTICS)" "$WANT_ANALYTICS"
-	expect_eq "VERSION" "$(read_config VERSION)" "$WANT_VERSION"
-	expect_eq "VERSION_REF" "$(read_config VERSION_REF)" "$WANT_REF"
-	expect_eq "DESKTOP_EXECUTABLE" "$(read_config DESKTOP_EXECUTABLE)" "$WANT_EXECUTABLE"
+	expect_eq "VERSION" "$(read_config VERSION)" "$(json_string "$WANT_VERSION")"
+	expect_eq "VERSION_REF" "$(read_config VERSION_REF)" "$(json_string "$WANT_REF")"
+	expect_eq "DESKTOP_EXECUTABLE" "$(read_config DESKTOP_EXECUTABLE)" "$(json_string "$WANT_EXECUTABLE")"
 else
 	fail "could not fetch /econumo-config.js"
 fi

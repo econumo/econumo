@@ -128,6 +128,10 @@ jobs:
           if [ "$store_release" = true ] && [ "$HAS_MAS_CERTIFICATES_P12" = true ] &&
             [ "$HAS_MAS_CERTIFICATES_PASSWORD" = true ] && [ "$HAS_MAS_PROVISIONING_PROFILE" = true ]; then
             sign=true
+            for v in MAS_APP_IDENTITY MAS_INSTALLER_IDENTITY; do
+              has="HAS_$v"
+              [ "${!has}" = true ] || fail "signing needs the secret $v (see docs/desktop.md)"
+            done
           fi
           if [ "$INPUT_UPLOAD" = true ]; then
             for v in MAS_CERTIFICATES_P12 MAS_CERTIFICATES_PASSWORD MAS_PROVISIONING_PROFILE MAS_APP_IDENTITY MAS_INSTALLER_IDENTITY ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8; do
@@ -270,9 +274,10 @@ jobs:
     # Pinned with its Xcode: App Store Connect checks the SDK a build was made with.
     runs-on: macos-26
     timeout-minutes: 60
-    # Serialized across refs, so two runs never compute the same build number.
+    # Signing runs are serialized across refs, so two uploads never compute the
+    # same build number; a branch smoke never queues behind or displaces one.
     concurrency:
-      group: desktop-mac-store
+      group: ${{ needs.validate.outputs.sign == 'true' && 'desktop-mac-store' || format('desktop-mac-store-smoke-{0}', github.run_id) }}
       cancel-in-progress: false
     env:
       DESKTOP_VERSION: ${{ needs.validate.outputs.version }}
