@@ -8,6 +8,7 @@ extern void goDesktopWillTerminate(void);
 @property(nonatomic, strong) NSWindow *window;
 @property(nonatomic, strong) WKWebView *webView;
 @property(nonatomic, strong) NSMapTable<WKDownload *, NSURL *> *downloads;
+@property(nonatomic, strong) NSHashTable<WKDownload *> *reportedDownloads;
 @end
 
 static EconumoShell *shell;
@@ -87,6 +88,7 @@ static BOOL isWebURL(NSURL *url) {
 
 - (void)applicationDidFinishLaunching:(NSNotification *)notification {
 	self.downloads = [NSMapTable strongToStrongObjectsMapTable];
+	self.reportedDownloads = [NSHashTable hashTableWithOptions:NSPointerFunctionsStrongMemory];
 
 	WKWebViewConfiguration *config = [[WKWebViewConfiguration alloc] init];
 	config.websiteDataStore = [WKWebsiteDataStore defaultDataStore];
@@ -200,6 +202,12 @@ static BOOL isWebURL(NSURL *url) {
 	             suggestedFilename:(NSString *)suggestedFilename
 	             completionHandler:(void (^)(NSURL *destination))completionHandler {
 	NSURL *destination = [self freeDownloadURL:suggestedFilename];
+	if (destination == nil) {
+		[self.reportedDownloads addObject:download];
+		[self showDownloadFailure:nil];
+		completionHandler(nil);
+		return;
+	}
 	[self.downloads setObject:destination forKey:download];
 	completionHandler(destination);
 }
@@ -212,9 +220,27 @@ static BOOL isWebURL(NSURL *url) {
 	}
 }
 
+// The page cannot tell that a download failed (the sandbox may refuse the write
+// to Downloads), so the window says it. Closing only hides the window, so it is
+// shown first.
+- (void)showDownloadFailure:(NSString *)detail {
+	NSAlert *alert = [[NSAlert alloc] init];
+	alert.alertStyle = NSAlertStyleWarning;
+	alert.messageText = @"The download failed";
+	alert.informativeText = detail.length > 0 ? detail : @"The file could not be saved to Downloads.";
+	[self.window makeKeyAndOrderFront:nil];
+	[alert beginSheetModalForWindow:self.window completionHandler:nil];
+}
+
 - (void)download:(WKDownload *)download didFailWithError:(NSError *)error resumeData:(NSData *)resumeData {
 	[self.downloads removeObjectForKey:download];
 	NSLog(@"econumo: download failed: %@", error.localizedDescription);
+	// Already reported when there was no Downloads folder to save to.
+	if ([self.reportedDownloads containsObject:download]) {
+		[self.reportedDownloads removeObject:download];
+		return;
+	}
+	[self showDownloadFailure:error.localizedDescription];
 }
 
 - (void)webView:(WKWebView *)webView
