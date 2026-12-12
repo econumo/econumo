@@ -4,11 +4,8 @@ package main
 
 import (
 	"errors"
-	"os"
 	"syscall"
 )
-
-func dataDirBase() (string, error) { return os.UserConfigDir() }
 
 func isAddrInUse(err error) bool { return errors.Is(err, syscall.EADDRINUSE) }
 
