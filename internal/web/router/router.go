@@ -303,6 +303,9 @@ func New(deps Deps) http.Handler {
 			"tokenMinLength":  deps.Cfg.ImportTokenMinLength,
 		},
 	}
+	if deps.Cfg.Desktop() {
+		overrides["DESKTOP_CHANNEL"] = deps.Cfg.DesktopChannel
+	}
 	// The SPA is always embedded in the binary; deps.SPA is the injection seam
 	// for tests. A nil value falls back to the embedded FS.
 	spaFS := deps.SPA

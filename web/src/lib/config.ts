@@ -27,6 +27,7 @@ export interface EconumoConfig {
   IMPORT_APPLE_WALLET?: boolean
   DESKTOP_MCP_URL?: string
   DESKTOP_EXECUTABLE?: string
+  DESKTOP_CHANNEL?: string
   LILTAG_CONFIG_URL?: string
   LILTAG_CACHE_TTL?: string
   IMPORT_MATCHER?: { matchDays: number; tipDays: number; tipTolerancePct: number; tokenMinLength: number }
@@ -253,6 +254,18 @@ export function desktopMcpUrl(): string {
 
 export function desktopExecutable(): string {
   return window.econumoConfig?.DESKTOP_EXECUTABLE || ''
+}
+
+export type DesktopChannel = 'direct' | 'mas' | 'msstore'
+
+export function desktopChannel(): DesktopChannel {
+  const channel = window.econumoConfig?.DESKTOP_CHANNEL
+  return channel === 'mas' || channel === 'msstore' ? channel : 'direct'
+}
+
+// The Mac App Store and Microsoft Store builds are updated by their store.
+export function isStoreBuild(): boolean {
+  return desktopChannel() !== 'direct'
 }
 
 // ECONUMO_FEEDBACK: on unless the server says otherwise.

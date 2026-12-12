@@ -16,6 +16,7 @@ import (
 
 	"github.com/econumo/econumo/internal/config"
 	"github.com/econumo/econumo/internal/infra/storage/backend"
+	"github.com/econumo/econumo/internal/version"
 )
 
 const (
@@ -237,5 +238,9 @@ func desktopConfig(dir, port string) (config.Config, error) {
 		return config.Config{}, err
 	}
 	cfg.DesktopExecutable = exe
+	cfg.DesktopChannel = version.DesktopChannel()
+	if version.StoreBuild() {
+		cfg.CheckUpdates = false
+	}
 	return cfg, nil
 }

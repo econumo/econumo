@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/econumo/econumo/internal/infra/storage/backend"
+	"github.com/econumo/econumo/internal/version"
 )
 
 func TestChoosePort_PersistsAndReuses(t *testing.T) {
@@ -324,4 +325,37 @@ func TestLogLevel_DefaultsToErrorsOnly(t *testing.T) {
 	if got := logLevel(); got != "debug" {
 		t.Fatalf("logLevel() = %q, want %q", got, "debug")
 	}
+}
+
+func TestDesktopConfig_StoreChannelTurnsUpdateChecksOff(t *testing.T) {
+	for _, stamp := range []string{"mas", "msstore"} {
+		t.Run(stamp, func(t *testing.T) {
+			restoreEnv(t)
+			old := version.Channel
+			t.Cleanup(func() { version.Channel = old })
+			version.Channel = stamp
+			t.Setenv("ECONUMO_CHECK_UPDATES", "true")
+			cfg, err := desktopConfig(t.TempDir(), "12345")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cfg.CheckUpdates || cfg.DesktopChannel != stamp {
+				t.Fatalf("CheckUpdates=%v DesktopChannel=%q", cfg.CheckUpdates, cfg.DesktopChannel)
+			}
+		})
+	}
+	t.Run("direct", func(t *testing.T) {
+		restoreEnv(t)
+		old := version.Channel
+		t.Cleanup(func() { version.Channel = old })
+		version.Channel = ""
+		t.Setenv("ECONUMO_CHECK_UPDATES", "true")
+		cfg, err := desktopConfig(t.TempDir(), "12345")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !cfg.CheckUpdates || cfg.DesktopChannel != "direct" {
+			t.Fatalf("CheckUpdates=%v DesktopChannel=%q", cfg.CheckUpdates, cfg.DesktopChannel)
+		}
+	})
 }

@@ -1,4 +1,4 @@
-import { getInstanceId, backendHost, selfHosted, locale, isCustomApiAllowed, isRegistrationAllowed, getVersion, getVersionLabel, getVersionRef, getCacheBuster, getBillingUrl, getUserDeletionDays, mcpUrl, isAiDecisionsEnabled, isDesktop, isAppleWalletImportEnabled, desktopMcpUrl, desktopExecutable, getAccountKinds, isAiStatementsEnabled } from './config'
+import { getInstanceId, backendHost, selfHosted, locale, isCustomApiAllowed, isRegistrationAllowed, getVersion, getVersionLabel, getVersionRef, getCacheBuster, getBillingUrl, getUserDeletionDays, mcpUrl, isAiDecisionsEnabled, isDesktop, isAppleWalletImportEnabled, desktopMcpUrl, desktopExecutable, getAccountKinds, isAiStatementsEnabled, desktopChannel, isStoreBuild } from './config'
 
 beforeEach(() => {
   localStorage.clear()
@@ -206,5 +206,23 @@ describe('getAccountKinds', () => {
   it('takes the server list as served', () => {
     window.econumoConfig = { ACCOUNT_KINDS: [{ key: 'none', limit: false }, { key: 'credit_card', limit: true }] }
     expect(getAccountKinds().map((k) => k.key)).toEqual(['none', 'credit_card'])
+  })
+})
+
+describe('desktop channel', () => {
+  it('is direct for a missing, empty or unknown value', () => {
+    for (const value of [undefined, '', 'bogus']) {
+      window.econumoConfig = { DESKTOP_CHANNEL: value }
+      expect(desktopChannel()).toBe('direct')
+      expect(isStoreBuild()).toBe(false)
+    }
+  })
+
+  it('echoes the store channels', () => {
+    for (const value of ['mas', 'msstore'] as const) {
+      window.econumoConfig = { DESKTOP_CHANNEL: value }
+      expect(desktopChannel()).toBe(value)
+      expect(isStoreBuild()).toBe(true)
+    }
   })
 })

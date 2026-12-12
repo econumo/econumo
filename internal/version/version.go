@@ -19,6 +19,30 @@ var Commit = ""
 // traffic never reaches the collector.
 var Analytics = ""
 
+// Channel is the desktop distribution channel stamped into cmd/desktop builds:
+// "mas" (Mac App Store) or "msstore" (Microsoft Store). Anything else, empty
+// included, is the direct download.
+var Channel = ""
+
+const (
+	ChannelDirect  = "direct"
+	ChannelMAS     = "mas"
+	ChannelMSStore = "msstore"
+)
+
+func DesktopChannel() string {
+	switch Channel {
+	case ChannelMAS, ChannelMSStore:
+		return Channel
+	}
+	return ChannelDirect
+}
+
+// StoreBuild is true for the builds a store ships and updates itself.
+func StoreBuild() bool {
+	return DesktopChannel() != ChannelDirect
+}
+
 func AnalyticsEnabled() bool {
 	return Analytics == "on"
 }
