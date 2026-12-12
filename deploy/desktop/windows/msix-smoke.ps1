@@ -154,25 +154,26 @@ function Second-Launch([string]$Exe, [System.Diagnostics.Process]$First, [string
     Check (-not $First.HasExited) "the first copy of $What is still running"
 }
 
-# The window's WebView2 processes run in the package too and outlive it by a
-# few seconds; an update refuses to start while any of them is alive.
-function Wait-PackageIdle($Pkg, [string]$DataDir) {
+# A window's WebView2 processes outlive it by a few seconds: they still hold
+# files in its data folder and, for the Store app, keep the package in use, so
+# an update refuses to start. $InstallLocation is empty for the direct app.
+function Wait-Idle([string]$DataDir, [string]$InstallLocation, [string]$What) {
     $script:busy = @()
     $deadline = (Get-Date).AddSeconds(60)
     while ($true) {
         $script:busy = @(Get-CimInstance Win32_Process | Where-Object {
-                ($_.ExecutablePath -and $_.ExecutablePath.StartsWith($Pkg.InstallLocation + '\', [System.StringComparison]::OrdinalIgnoreCase)) -or
+                ($InstallLocation -and $_.ExecutablePath -and $_.ExecutablePath.StartsWith($InstallLocation + '\', [System.StringComparison]::OrdinalIgnoreCase)) -or
                 ($_.CommandLine -and $_.CommandLine.IndexOf($DataDir, [System.StringComparison]::OrdinalIgnoreCase) -ge 0)
             })
-        foreach ($b in $script:busy) { Write-Host "  still running from the package: $($b.ProcessId) $($b.Name)" }
+        foreach ($b in $script:busy) { Write-Host "  still running for $($What): $($b.ProcessId) $($b.Name)" }
         if ($script:busy.Count -eq 0) { break }
         if ((Get-Date) -gt $deadline) {
             $script:busy | Format-Table ProcessId, Name, ExecutablePath -AutoSize | Out-String | Write-Host
-            throw "msix smoke: processes of the Store package still run 60 s after its window closed"
+            throw "msix smoke: processes of $What still run 60 s after its window closed"
         }
         Start-Sleep -Milliseconds 500
     }
-    Pass "no process of the Store package is left"
+    Pass "no process of $What is left"
 }
 
 function Get-Hash([string]$Path) { (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash }
@@ -328,6 +329,7 @@ try {
     $port = Wait-Listening $real $direct 'the direct app'
     Assert-Health $port 'the direct app'
     Close-App $direct $real 'the direct app'
+    Wait-Idle $real '' 'the direct app'
     $r = Invoke-Cli $DirectExe @('user:create', 'Direct', 'direct@example.test', $password)
     Check ($r.Code -eq 0) "direct user:create exits 0"
     $directDb = Join-Path $real 'econumo.sqlite'
@@ -392,7 +394,7 @@ try {
 
     Section "update to a higher version keeps the Store data"
     Close-App $store $storeData 'the Store app'
-    Wait-PackageIdle $pkg $storeData
+    Wait-Idle $storeData $pkg.InstallLocation 'the Store app'
     Save-Logs $storeData 'store-1'
     Add-AppxPackage -Path $signedUpgrade
     $pkg = Get-AppxPackage -Name $identityName
