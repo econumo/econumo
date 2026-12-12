@@ -62,6 +62,10 @@ function startAppLockSession(userId: string | undefined): void {
   }
 }
 
+// The user last signed in in this tab, kept past sign-out and expiry so a
+// deep link left behind is bound to them, not to whoever signs in next.
+const LAST_SESSION_USER_KEY = 'econumo.lastSessionUserId'
+
 export function setToken(token: string, userId?: string): void {
   startAppLockSession(userId)
   // A fresh session is not the one a lost deletion schedule revoked: a later
@@ -76,6 +80,17 @@ export function setToken(token: string, userId?: string): void {
     localStorage.setItem(SESSION_USER_KEY, userId)
   } else {
     localStorage.removeItem(SESSION_USER_KEY)
+  }
+  // The tab's last user is now this one: an earlier user's id left here would
+  // bind this user's own deep link to someone else.
+  try {
+    if (userId) {
+      sessionStorage.setItem(LAST_SESSION_USER_KEY, userId)
+    } else {
+      sessionStorage.removeItem(LAST_SESSION_USER_KEY)
+    }
+  } catch {
+    // storage unavailable: a deep link left in this tab is then unbound
   }
   // After the session is stored, so the app lock sees who is signed in.
   signInListener?.()
@@ -98,10 +113,6 @@ export function removeToken(): void {
 export function getSessionUserId(): string | null {
   return localStorage.getItem(SESSION_USER_KEY)
 }
-
-// The user last signed in in this tab, kept past sign-out and expiry so a
-// deep link left behind is bound to them, not to whoever signs in next.
-const LAST_SESSION_USER_KEY = 'econumo.lastSessionUserId'
 
 export function getLastSessionUserId(): string | null {
   try {
