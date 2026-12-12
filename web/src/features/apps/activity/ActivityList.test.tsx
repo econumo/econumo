@@ -79,6 +79,14 @@ it('lists a write as "Transaction: added" with the app name and time', () => {
   expect(screen.getByText('· 10:05')).toBeInTheDocument()
 })
 
+it('an entry standing for repeats shows their number and keeps its outcome', () => {
+  renderList(query({ pages: [page([write({ outcome: 'refused', count: 3 })])] }))
+  const row = screen.getByRole('listitem')
+  expect(within(row).getByText('Transactions: added 3 times')).toBeInTheDocument()
+  expect(within(row).getByText('Refused')).toBeInTheDocument()
+  expect(within(row).getByText('· 10:05')).toBeInTheDocument()
+})
+
 it('takes the time as sent, with no browser zone conversion', () => {
   // 02:30 does not exist in many zones on a spring-forward day; the wire value is shown as is.
   renderList(query({ pages: [page([write({ day: '2026-03-29', at: '2026-03-29 02:30:00' })])] }))

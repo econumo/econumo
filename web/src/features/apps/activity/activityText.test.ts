@@ -42,6 +42,13 @@ it('falls back by item type for unknown codes: a request subject, read on a summ
   }
 })
 
+it('renders an entry that stands for repeats with their number', () => {
+  expect(activityItemText(en, { ...write('request', 'denied'), count: 3 }, 'en')).toBe('Requests: denied 3 times')
+  expect(activityItemText(en, { ...write('category', 'added'), count: 2 }, 'en')).toBe('Categories: added 2 times')
+  expect(activityItemText(ru, { ...write('request', 'sent'), count: 2 }, 'ru')).toMatch(/2 раза$/)
+  expect(activityItemText(en, { ...write('transaction', 'future_verb'), count: 2 }, 'en')).toBe('Transactions: changed 2 times')
+})
+
 it('renders a reads item as a summary and anything else as an entry', () => {
   expect(activityItemText(en, reads('transaction', 'read', 14), 'en')).toBe('Transactions: read 14 times')
   expect(activityItemText(en, write('account', 'changed'), 'en')).toBe('Account: changed')

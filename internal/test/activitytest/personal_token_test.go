@@ -21,7 +21,7 @@ func requireTokenRows(t *testing.T, got []row, tokenID, name string, want ...str
 	}
 	for i, r := range got {
 		if r.action() != want[i] || r.Source != "token" || r.ClientID != tokenID || r.GrantID != tokenID ||
-			r.AppName != name || r.UserID != apiparity.OwnerID || r.FoldKey.Valid {
+			r.AppName != name || r.UserID != apiparity.OwnerID || r.FoldKey.Valid == r.ResourceID.Valid {
 			t.Fatalf("row %d: got %+v, want %s by token %s %q", i, r, want[i], tokenID, name)
 		}
 	}

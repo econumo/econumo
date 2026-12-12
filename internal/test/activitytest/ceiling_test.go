@@ -85,7 +85,8 @@ func require429(t *testing.T, label string, r rawResponse) {
 	}
 }
 
-// splitRows separates the folded row of a grant from its other rows.
+// splitRows separates the ceiling's folded row of a grant from its other rows
+// (repeats naming no resource fold under their own "r|" keys).
 func splitRows(t *testing.T, got []row, grantID string) (folded *row, others []row) {
 	t.Helper()
 	for i := range got {
@@ -93,7 +94,7 @@ func splitRows(t *testing.T, got []row, grantID string) (folded *row, others []r
 		if r.GrantID != grantID {
 			continue
 		}
-		if r.FoldKey.Valid {
+		if r.FoldKey.Valid && !strings.HasPrefix(r.FoldKey.String, "r|") {
 			if folded != nil {
 				t.Fatalf("grant %s has more than one folded row: %+v", grantID, got)
 			}
@@ -116,15 +117,15 @@ func requireFolded(t *testing.T, folded *row, grantID string, count int) {
 	}
 }
 
+// requireActions wants n requests of one action; naming no resource, those of
+// one minute share a row.
 func requireActions(t *testing.T, label string, rs []row, action string, n int) {
 	t.Helper()
-	if len(rs) != n {
-		t.Fatalf("%s: %d rows, want %d: %+v", label, len(rs), n, rs)
+	if len(rs) != 1 {
+		t.Fatalf("%s: %d rows, want one: %+v", label, len(rs), rs)
 	}
-	for _, r := range rs {
-		if r.action() != action || r.Count != 1 {
-			t.Fatalf("%s: row %+v, want %s count 1", label, r, action)
-		}
+	if r := rs[0]; r.action() != action || r.Count != n || r.ResourceID.Valid {
+		t.Fatalf("%s: row %+v, want %s count %d", label, r, action, n)
 	}
 }
 
@@ -145,8 +146,8 @@ func TestCeiling_RESTFoldsOverflowIntoOneRow(t *testing.T) {
 	folded, others := splitRows(t, got, apiparity.AppWriteGrantID)
 	requireActions(t, "admitted reads", others, "account/read/read/ok", 3)
 	requireFolded(t, folded, apiparity.AppWriteGrantID, 5)
-	if len(got) != 4 {
-		t.Fatalf("want 4 rows, got %+v", got)
+	if len(got) != 2 {
+		t.Fatalf("want 2 rows, got %+v", got)
 	}
 }
 
@@ -238,8 +239,8 @@ func TestCeiling_LegacyBatchCrossesCeiling(t *testing.T) {
 	got := rows(t, h, db)
 	folded, _ = splitRows(t, got, apiparity.OAuthGrantID)
 	requireFolded(t, folded, apiparity.OAuthGrantID, 3)
-	if len(got) != 4 {
-		t.Fatalf("want 4 rows, got %+v", got)
+	if len(got) != 2 {
+		t.Fatalf("want 2 rows, got %+v", got)
 	}
 }
 
@@ -277,8 +278,8 @@ func TestCeiling_FloodingGrantBesideOthers(t *testing.T) {
 	if mcpFolded != nil {
 		t.Fatalf("the other grant was never over its ceiling: %+v", *mcpFolded)
 	}
-	if len(got) != 7 {
-		t.Fatalf("want 7 rows, got %d: %+v", len(got), got)
+	if len(got) != 3 {
+		t.Fatalf("want 3 rows, got %d: %+v", len(got), got)
 	}
 	if strings.Contains(logs.String(), "app activity dropped") {
 		t.Fatalf("nothing may be dropped: %s", logs.String())

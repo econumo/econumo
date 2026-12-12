@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -53,9 +54,8 @@ type queuedActivity struct {
 }
 
 type foldedActivity struct {
-	attr   activity.Attribution
-	minute time.Time
-	count  int
+	row   model.AppActivityRow
+	count int
 }
 
 func NewActivityRecorder(repo ActivityRepository, clk port.Clock, opts ActivityRecorderOptions) *ActivityRecorder {
@@ -93,7 +93,7 @@ func (r *ActivityRecorder) Record(ev activity.Event) {
 	}
 	at := r.clk.Now().UTC().Truncate(time.Second)
 	if ev.Folded {
-		if !r.fold(ev, at) {
+		if !r.fold(ceilingFold(ev, at)) {
 			r.drop(1, at)
 			return
 		}
@@ -111,20 +111,48 @@ func (r *ActivityRecorder) Record(ev activity.Event) {
 	}
 }
 
-func (r *ActivityRecorder) fold(ev activity.Event, at time.Time) bool {
+func eventRow(ev activity.Event, at time.Time) model.AppActivityRow {
+	return model.AppActivityRow{
+		UserID: ev.UserID, ClientID: ev.ClientID, GrantID: ev.GrantID, AppName: ev.AppName, Source: sourceOf(ev.Attribution),
+		Subject: ev.Subject, Verb: ev.Verb, Kind: ev.Kind, Outcome: ev.Outcome, Count: 1,
+		ResourceType: ev.ResourceType, ResourceID: ev.ResourceID, OccurredAt: at,
+	}
+}
+
+// ceilingFold is one row per grant and minute, whatever the refused request
+// was: past the ceiling only the volume is worth keeping.
+func ceilingFold(ev activity.Event, at time.Time) model.AppActivityRow {
 	minute := at.Truncate(time.Minute)
-	key := ev.GrantID.String() + "@" + minute.Format("2006-01-02 15:04")
+	g := activity.Generic(activity.KindRead)
+	row := eventRow(ev, minute)
+	row.Subject, row.Verb, row.Kind, row.Outcome = g.Subject, g.Verb, g.Kind, activity.OutcomeRefused
+	row.ResourceType, row.ResourceID = "", ""
+	row.FoldKey = ev.GrantID.String() + "@" + minute.Format("2006-01-02 15:04")
+	return row
+}
+
+// repeatKey names everything a row shows but the caller's display name, per
+// minute: repeats of a request that names no resource add nothing but their
+// number, so they share one row, which keeps the first one's time.
+func repeatKey(row model.AppActivityRow) string {
+	return strings.Join([]string{
+		"r", row.UserID.String(), string(row.Source), row.ClientID.String(), row.GrantID.String(),
+		string(row.Subject), string(row.Verb), string(row.Kind), string(row.Outcome), row.OccurredAt.Format("2006-01-02 15:04"),
+	}, "|")
+}
+
+func (r *ActivityRecorder) fold(row model.AppActivityRow) bool {
 	r.foldMu.Lock()
 	defer r.foldMu.Unlock()
-	if f, ok := r.folds[key]; ok {
+	if f, ok := r.folds[row.FoldKey]; ok {
 		f.count++
-		r.folds[key] = f
+		r.folds[row.FoldKey] = f
 		return true
 	}
 	if len(r.folds) >= r.opts.FoldKeys {
 		return false
 	}
-	r.folds[key] = foldedActivity{attr: ev.Attribution, minute: minute, count: 1}
+	r.folds[row.FoldKey] = foldedActivity{row: row, count: 1}
 	return true
 }
 
@@ -201,17 +229,25 @@ func (r *ActivityRecorder) flushAll(parent context.Context) {
 
 // takeBatch returns at most BatchSize rows. Folded rows that did not fit wait
 // in heldFolds and lead the next batch, so a busy queue never starves them.
+// Queued repeats naming no resource merge into their first row of the batch;
+// across batches the fold key's upsert merges them.
 func (r *ActivityRecorder) takeBatch() []model.AppActivityRow {
 	rows := r.takeHeldFolds(r.opts.BatchSize)
+	repeats := map[string]int{}
 take:
 	for len(rows) < r.opts.BatchSize {
 		select {
 		case q := <-r.queue:
-			rows = append(rows, model.AppActivityRow{
-				UserID: q.ev.UserID, ClientID: q.ev.ClientID, GrantID: q.ev.GrantID, AppName: q.ev.AppName, Source: sourceOf(q.ev.Attribution),
-				Subject: q.ev.Subject, Verb: q.ev.Verb, Kind: q.ev.Kind, Outcome: q.ev.Outcome, Count: 1,
-				ResourceType: q.ev.ResourceType, ResourceID: q.ev.ResourceID, OccurredAt: q.at,
-			})
+			row := eventRow(q.ev, q.at)
+			if row.ResourceID == "" {
+				row.FoldKey = repeatKey(row)
+				if i, ok := repeats[row.FoldKey]; ok {
+					rows[i].Count++
+					continue
+				}
+				repeats[row.FoldKey] = len(rows)
+			}
+			rows = append(rows, row)
 		default:
 			break take
 		}
@@ -252,14 +288,11 @@ func foldRows(folds map[string]foldedActivity) []model.AppActivityRow {
 	}
 	slices.Sort(keys)
 	rows := make([]model.AppActivityRow, 0, len(keys))
-	g := activity.Generic(activity.KindRead)
 	for _, k := range keys {
 		f := folds[k]
-		rows = append(rows, model.AppActivityRow{
-			UserID: f.attr.UserID, ClientID: f.attr.ClientID, GrantID: f.attr.GrantID, AppName: f.attr.AppName, Source: sourceOf(f.attr),
-			Subject: g.Subject, Verb: g.Verb, Kind: g.Kind, Outcome: activity.OutcomeRefused, Count: f.count,
-			FoldKey: k, OccurredAt: f.minute,
-		})
+		row := f.row
+		row.Count = f.count
+		rows = append(rows, row)
 	}
 	return rows
 }

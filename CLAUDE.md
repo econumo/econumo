@@ -294,7 +294,11 @@ its label at request time for the name, no ceiling); never sessions, an app's
   action's subject or a transaction, after the OUTERMOST transaction commits
   (`activity.ReportCommitted`); only accounts become links.
 - One bounded queue (4096) and one writer, batches of 200, ids minted at flush. Ceiling
-  refusals fold in memory into one row per grant and minute. Best effort: a crash, a full
+  refusals fold in memory into one row per grant and minute. A row naming no resource folds
+  with its repeats (same user, source, client or token, grant, subject, verb, kind, outcome
+  and minute) into one row with a count (`fold_key` `r|…`: merged in the batch, then by the
+  fold key's upsert), for apps and personal tokens alike; a row naming a resource stays one
+  per request, and the SPA shows a count above 1 ("Transactions: added 3 times"). Best effort: a crash, a full
   queue or a full fold map loses entries, counted in a once-a-minute WARN; a request never
   waits. Purge after 90 days, on boot and hourly. Rows are each viewer's own history: they
   outlive an uninstalled or deleted app (including one deleted with its owner's user wipe) or a

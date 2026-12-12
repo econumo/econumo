@@ -6069,8 +6069,12 @@ the requests of the user's API tokens, which work on every install.
       received" under the token's name; the same token calling `GET
       /api/v1/account/get-account-list` shows "Requests: denied 1 time".
 - [ ] An API token used as Claude's MCP credential (`/mcp` with `Authorization: Bearer
-      eco_pat_...`): each tool call is one entry ("Accounts: read 1 time" for
+      eco_pat_...`): each tool call counts once ("Accounts: read 1 time" for one
       `list_accounts`), with no extra "Request" line.
+- [ ] Repeats that name nothing share an entry: an API token sending the same refused
+      write (`POST /api/v1/user/update-password` with an empty body) three times within a
+      minute shows one "Requests: sent 3 times" with "Refused" under it. Writes that
+      name a resource (three transactions added) stay three entries.
 - [ ] Deleting the API token keeps its entries listed and filterable under its name; an expired or deleted token's further calls answer
       401 and add nothing.
 - [ ] A readonly user's API token: a write answers 402 and is listed as "Request: denied";

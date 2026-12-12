@@ -276,17 +276,16 @@ func TestActivityRecording_NoOpMoveReportsNothing(t *testing.T) {
 		map[string]any{"id": apiparity.OwnerAccount, "afterId": nil, "folderId": apiparity.OwnerFolder})
 	wantStatus(t, "move-account own", status, 200, body)
 
+	// The two moves naming nothing are repeats within the minute: one row.
 	got := rows(t, h, db)
-	if len(got) != 3 {
-		t.Fatalf("want three rows, got %+v", got)
+	if len(got) != 2 {
+		t.Fatalf("want two rows, got %+v", got)
 	}
-	for i, r := range got[:2] {
-		if r.action() != "account/moved/write/ok" || r.ResourceType.Valid || r.ResourceID.Valid {
-			t.Fatalf("row %d: a move of an account the caller cannot see names nothing, got %+v", i, r)
-		}
+	if r := got[0]; r.action() != "account/moved/write/ok" || r.Count != 2 || r.ResourceType.Valid || r.ResourceID.Valid {
+		t.Fatalf("a move of an account the caller cannot see names nothing, got %+v", r)
 	}
-	if got[2].ResourceType.String != "account" || got[2].ResourceID.String != apiparity.OwnerAccount {
-		t.Fatalf("a real move names its account, got %+v", got[2])
+	if got[1].ResourceType.String != "account" || got[1].ResourceID.String != apiparity.OwnerAccount || got[1].Count != 1 {
+		t.Fatalf("a real move names its account, got %+v", got[1])
 	}
 }
 
@@ -360,8 +359,8 @@ func TestActivityRecording_NoContentReachesRows(t *testing.T) {
 	postMCP(t, h, apiparity.MCPToken, toolCall("create_category", `{"name":"`+marker+` tool","type":"expense","icon":"coffee"}`))
 
 	got := rows(t, h, db)
-	if len(got) != 5 {
-		t.Fatalf("want five rows, got %+v", got)
+	if len(got) != 4 {
+		t.Fatalf("want four rows, got %+v", got)
 	}
 	for i, r := range got {
 		text := strings.Join([]string{r.UserID, r.ClientID, r.GrantID, r.AppName, r.Subject, r.Verb, r.Kind, r.Outcome,
@@ -373,14 +372,15 @@ func TestActivityRecording_NoContentReachesRows(t *testing.T) {
 			t.Fatalf("row %d: a denied or refused row names nothing, got %+v", i, r)
 		}
 	}
-	want := []string{"transaction/added/write/ok", "request/denied/write/refused", "request/denied/write/refused",
+	// The two denied writes in the same minute share one row.
+	want := []string{"transaction/added/write/ok", "request/denied/write/refused",
 		"transaction/added/write/refused", "category/added/write/ok"}
 	for i, r := range got {
 		if r.action() != want[i] {
 			t.Fatalf("row %d: got %s, want %s (%+v)", i, r.action(), want[i], r)
 		}
 	}
-	if got[0].ResourceType.String != "transaction" || !got[0].ResourceID.Valid || got[1].ResourceType.Valid || got[4].ResourceType.Valid {
+	if got[0].ResourceType.String != "transaction" || !got[0].ResourceID.Valid || got[1].ResourceType.Valid || got[3].ResourceType.Valid {
 		t.Fatalf("only the created transaction is named, got %+v", got)
 	}
 }

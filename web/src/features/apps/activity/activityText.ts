@@ -26,6 +26,16 @@ export function activitySummaryText(t: TFunction, item: ReadsItem, lang: string)
   return pluralPick(text, item.count, lang)
 }
 
+// Repeats of a write that names nothing within a minute arrive as one entry
+// with their number.
+function repeatedEntryText(t: TFunction, item: WriteItem, lang: string): string {
+  const text = t('apps.activity.summary', { subject: codeText(t, 'subjects', item.subject, 'request'), verb: codeText(t, 'verb', item.verb, 'changed') })
+  return pluralPick(text, item.count, lang)
+}
+
 export function activityItemText(t: TFunction, item: AppActivityItemDto, lang: string): string {
-  return item.type === 'reads' ? activitySummaryText(t, item, lang) : activityEntryText(t, item)
+  if (item.type === 'reads') {
+    return activitySummaryText(t, item, lang)
+  }
+  return item.count > 1 ? repeatedEntryText(t, item, lang) : activityEntryText(t, item)
 }

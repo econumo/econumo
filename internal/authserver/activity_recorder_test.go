@@ -170,6 +170,8 @@ func writeEvent(grant vo.Id) activity.Event {
 		Attribution: activity.Attribution{UserID: recUserA, ClientID: recClient, GrantID: grant, AppName: "Notes"},
 		Action:      activity.Action{Subject: activity.SubjectTransaction, Verb: activity.VerbAdded, Kind: activity.KindWrite},
 		Outcome:     activity.OutcomeOK,
+		// a resource keeps the event on the queue: only rows naming none fold
+		ResourceType: activity.SubjectTransaction, ResourceID: "0190a0aa-0000-7000-8000-0000000000f1",
 	}
 }
 
@@ -621,5 +623,132 @@ func TestRecorder_ConcurrentRecordsAreAllAccounted(t *testing.T) {
 		if strings.Contains(w.msg, "Notes") {
 			t.Fatal("a WARN names the app")
 		}
+	}
+}
+
+func bareEvent(source activity.Source, action activity.Action, outcome activity.Outcome) activity.Event {
+	return activity.Event{
+		Attribution: activity.Attribution{UserID: recUserA, ClientID: recClient, GrantID: recGrantG, AppName: "Backup", Source: source},
+		Action:      action,
+		Outcome:     outcome,
+	}
+}
+
+func TestRecorder_RepeatsNamingNoResourceFoldPerMinute(t *testing.T) {
+	repo := &fakeActivityRepo{}
+	r, clk, warns := newTestRecorder(t, repo, ActivityRecorderOptions{})
+	readOK := bareEvent(activity.SourceToken, activity.Unclassified(activity.KindRead), activity.OutcomeOK)
+	readRefused := bareEvent(activity.SourceToken, activity.Unclassified(activity.KindRead), activity.OutcomeRefused)
+	deniedRead := bareEvent(activity.SourceApp, activity.Generic(activity.KindRead), activity.OutcomeRefused)
+	deniedWrite := bareEvent(activity.SourceApp, activity.Generic(activity.KindWrite), activity.OutcomeRefused)
+	for i := 0; i < 3; i++ {
+		r.Record(readOK)
+		r.Record(readRefused)
+		r.Record(deniedRead)
+		r.Record(deniedWrite)
+		r.Record(writeEvent(recGrantG))
+	}
+	clk.Set(time.Date(2026, 12, 7, 10, 5, 2, 0, time.UTC))
+	r.Record(readOK)
+	if n := len(r.folds); n != 0 {
+		t.Fatalf("fold map holds %d keys: repeats merge at flush, on the bounded queue", n)
+	}
+	flush(t, r)
+	_, written, _ := repo.snapshot()
+	type key struct {
+		subject activity.Subject
+		verb    activity.Verb
+		kind    activity.Kind
+		outcome activity.Outcome
+		minute  int
+	}
+	got := map[key]int{}
+	resourceRows := 0
+	for _, row := range written {
+		if row.ResourceID != "" {
+			if row.FoldKey != "" || row.Count != 1 {
+				t.Fatalf("a row naming a resource folded: %+v", row)
+			}
+			resourceRows++
+			continue
+		}
+		if row.FoldKey == "" {
+			t.Fatalf("a row naming no resource has no fold key: %+v", row)
+		}
+		k := key{row.Subject, row.Verb, row.Kind, row.Outcome, row.OccurredAt.Minute()}
+		if _, dup := got[k]; dup {
+			t.Fatalf("two rows for %+v", k)
+		}
+		got[k] = row.Count
+	}
+	want := map[key]int{
+		{activity.SubjectRequest, activity.VerbRead, activity.KindRead, activity.OutcomeOK, 4}:         3,
+		{activity.SubjectRequest, activity.VerbRead, activity.KindRead, activity.OutcomeRefused, 4}:    3,
+		{activity.SubjectRequest, activity.VerbDenied, activity.KindRead, activity.OutcomeRefused, 4}:  3,
+		{activity.SubjectRequest, activity.VerbDenied, activity.KindWrite, activity.OutcomeRefused, 4}: 3,
+		{activity.SubjectRequest, activity.VerbRead, activity.KindRead, activity.OutcomeOK, 5}:         1,
+	}
+	if len(got) != len(want) || resourceRows != 3 {
+		t.Fatalf("rows = %v (+%d with a resource), want %v (+3)", got, resourceRows, want)
+	}
+	for k, n := range want {
+		if got[k] != n {
+			t.Fatalf("count of %+v = %d, want %d", k, got[k], n)
+		}
+	}
+	if n := droppedTotal(r, warns); n != 0 {
+		t.Fatalf("dropped = %d, want 0", n)
+	}
+}
+
+func TestRecorder_RepeatFoldKeepsTheRowItShows(t *testing.T) {
+	repo := &fakeActivityRepo{}
+	r, clk, _ := newTestRecorder(t, repo, ActivityRecorderOptions{})
+	ev := bareEvent(activity.SourceToken, activity.Unclassified(activity.KindWrite), activity.OutcomeOK)
+	clk.Set(time.Date(2026, 12, 7, 10, 4, 7, 0, time.UTC))
+	r.Record(ev)
+	clk.Set(time.Date(2026, 12, 7, 10, 4, 40, 0, time.UTC))
+	r.Record(ev)
+	flush(t, r)
+	_, written, _ := repo.snapshot()
+	if len(written) != 1 {
+		t.Fatalf("written = %+v, want one row", written)
+	}
+	row := written[0]
+	if row.Count != 2 || !row.OccurredAt.Equal(time.Date(2026, 12, 7, 10, 4, 7, 0, time.UTC)) {
+		t.Fatalf("count = %d, at = %v, want 2 at the first request's time", row.Count, row.OccurredAt)
+	}
+	if row.Source != activity.SourceToken || row.AppName != "Backup" || row.ClientID != recClient || row.GrantID != recGrantG ||
+		row.Subject != activity.SubjectRequest || row.Verb != activity.VerbSent || row.Kind != activity.KindWrite || row.Outcome != activity.OutcomeOK {
+		t.Fatalf("row = %+v", row)
+	}
+	if !strings.HasPrefix(row.FoldKey, "r|") || !strings.HasSuffix(row.FoldKey, "|2026-12-07 10:04") {
+		t.Fatalf("fold key = %q", row.FoldKey)
+	}
+}
+
+func TestRecorder_RepeatsAcrossBatchesShareTheFoldKey(t *testing.T) {
+	repo := &fakeActivityRepo{}
+	r, _, _ := newTestRecorder(t, repo, ActivityRecorderOptions{BatchSize: 2})
+	ev := bareEvent(activity.SourceToken, activity.Unclassified(activity.KindRead), activity.OutcomeOK)
+	r.Record(writeEvent(recGrantG))
+	r.Record(ev)
+	r.Record(writeEvent(recGrantG))
+	r.Record(ev)
+	flush(t, r)
+	calls, _, _ := repo.snapshot()
+	if len(calls) != 2 {
+		t.Fatalf("calls = %d, want 2 batches", len(calls))
+	}
+	var keys []string
+	for _, call := range calls {
+		for _, row := range call {
+			if row.ResourceID == "" {
+				keys = append(keys, row.FoldKey)
+			}
+		}
+	}
+	if len(keys) != 2 || keys[0] == "" || keys[0] != keys[1] {
+		t.Fatalf("fold keys = %q, want one key twice for the store's upsert to merge", keys)
 	}
 }

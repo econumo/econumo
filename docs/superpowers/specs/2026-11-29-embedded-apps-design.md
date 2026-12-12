@@ -963,7 +963,11 @@ the ceiling the answer is the frozen 429 with `Retry-After`.
 **Storage is bounded without dropping the owner's "everything is stored".** Rows have a
 `count`. Requests refused by the ceiling are folded into one row per grant per minute
 with a count, so a flooding app cannot write more rows per minute than its ceiling plus
-one. Everything else is one row per request.
+one. A request that names no resource folds with its repeats of the same minute (same
+user, source, client or token, grant, subject, verb, kind and outcome) into one row with a
+count: merged within a write batch, then by the `fold_key` upsert across batches, on the
+same bounded queue. A request naming a resource stays one row; the viewer shows an entry
+with a count above 1 as "Transactions: added 3 times".
 
 **Recording is never in the way.** Finished accumulators go to a bounded in-memory queue
 drained by one writer that inserts in batches, outside any business transaction, with its
