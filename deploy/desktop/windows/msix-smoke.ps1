@@ -164,6 +164,7 @@ function Wait-PackageIdle($Pkg, [string]$DataDir) {
                 ($_.ExecutablePath -and $_.ExecutablePath.StartsWith($Pkg.InstallLocation + '\', [System.StringComparison]::OrdinalIgnoreCase)) -or
                 ($_.CommandLine -and $_.CommandLine.IndexOf($DataDir, [System.StringComparison]::OrdinalIgnoreCase) -ge 0)
             })
+        foreach ($b in $script:busy) { Write-Host "  still running from the package: $($b.ProcessId) $($b.Name)" }
         if ($script:busy.Count -eq 0) { break }
         if ((Get-Date) -gt $deadline) {
             $script:busy | Format-Table ProcessId, Name, ExecutablePath -AutoSize | Out-String | Write-Host
@@ -172,6 +173,22 @@ function Wait-PackageIdle($Pkg, [string]$DataDir) {
         Start-Sleep -Milliseconds 500
     }
     Pass "no process of the Store package is left"
+}
+
+# Wait-PackageIdle sees only processes it can name; a package still reported
+# in use (0x80073D02) gets a few more tries, each logged.
+function Update-Package([string]$Path, $Pkg, [string]$DataDir) {
+    for ($try = 1; ; $try++) {
+        try {
+            Add-AppxPackage -Path $Path
+            return
+        } catch {
+            if ($try -ge 4 -or "$_" -notmatch '0x80073D02') { throw }
+            Write-Host "::warning::the package is still in use (try $try): $_"
+            Start-Sleep -Seconds 10
+            Wait-PackageIdle $Pkg $DataDir
+        }
+    }
 }
 
 function Get-Hash([string]$Path) { (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash }
@@ -367,7 +384,7 @@ try {
     $r = Invoke-Cli $alias @('user:show', 'store@example.test')
     Check ($r.Code -eq 0) "Store user:show store@example.test succeeds"
     $r = Invoke-Cli $alias @('user:show', 'direct@example.test')
-    Check ($r.Code -ne 0) "Store user:show direct@example.test fails: the Store build cannot see the direct user"
+    Check (($r.Code -ne 0) -and ($r.Out -match 'User not found')) "Store user:show direct@example.test fails with 'User not found': the Store build cannot see the direct user"
     $env:ECONUMO_TOKEN = $fakeToken
     try { $r = Invoke-Cli $alias @('mcp') $ping } finally { Remove-Item env:ECONUMO_TOKEN -ErrorAction SilentlyContinue }
     Check ($r.Out -match 'rejected the token') "the relay reached the running Store app (rejected the token)"
@@ -376,7 +393,7 @@ try {
     Close-App $store $storeData 'the Store app'
     Wait-PackageIdle $pkg $storeData
     Save-Logs $storeData 'store-1'
-    Add-AppxPackage -Path $signedUpgrade
+    Update-Package $signedUpgrade $pkg $storeData
     $pkg = Get-AppxPackage -Name $identityName
     Check (($null -ne $pkg) -and ($pkg.Version -eq $upgradeIdentity.Version)) "the package is now $($upgradeIdentity.Version) (got $($pkg.Version))"
     $r = Invoke-Cli $alias @('user:show', 'store@example.test')
@@ -409,7 +426,15 @@ try {
     $r = Invoke-Cli $DirectExe @('user:show', 'direct2@example.test')
     Check ($r.Code -eq 0) "direct user:show direct2@example.test succeeds"
     $r = Invoke-Cli $alias @('user:show', 'direct2@example.test')
-    Check ($r.Code -ne 0) "Store user:show direct2@example.test fails"
+    Check (($r.Code -ne 0) -and ($r.Out -match 'User not found')) "Store user:show direct2@example.test fails with 'User not found'"
+    $r = Invoke-Cli $alias @('user:show', 'store@example.test')
+    Check (($r.Code -ne 0) -and ($r.Out -match 'User not found')) "the reinstalled Store build starts empty (user:show store@example.test: 'User not found')"
+    $r = Invoke-Cli $alias @('user:create', 'Store Two', 'store2@example.test', $password)
+    Check ($r.Code -eq 0) "Store user:create store2@example.test exits 0 while both apps run"
+    $r = Invoke-Cli $alias @('user:show', 'store2@example.test')
+    Check ($r.Code -eq 0) "Store user:show store2@example.test succeeds"
+    $r = Invoke-Cli $DirectExe @('user:show', 'store2@example.test')
+    Check (($r.Code -ne 0) -and ($r.Out -match 'User not found')) "direct user:show store2@example.test fails with 'User not found'"
 
     Section "two builds at once"
     Wait-Until { $store.Refresh(); $direct.Refresh(); ($store.MainWindowHandle -ne 0) -and ($direct.MainWindowHandle -ne 0) } 60 "both windows did not open"
