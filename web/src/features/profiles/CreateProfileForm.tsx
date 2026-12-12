@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { useForm } from 'react-hook-form'
-import { useTranslation } from 'react-i18next'
+import { Trans, useTranslation } from 'react-i18next'
 import { isAxiosError } from 'axios'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -11,6 +11,7 @@ import { PasswordInput } from '@/components/PasswordInput'
 import { ResponsiveDialog, dialogActionsClass } from '@/components/ResponsiveDialog'
 import { useIsPhone } from '@/hooks/useIsPhone'
 import { apiErrorMessage, apiFieldErrors } from '@/lib/apiError'
+import { isProductAnalyticsBuild, isStoreBuild } from '@/lib/config'
 import { isNotEmpty, isValidEmail, isValidName, isValidPassword } from '@/lib/validation'
 import { useCreateProfile } from './queries'
 
@@ -25,6 +26,7 @@ const FIELDS = ['name', 'email', 'password'] as const
 type CreateProfile = ReturnType<typeof useCreateProfile>
 
 const ADD_FORM_ID = 'add-profile-form'
+const PRIVACY_POLICY_URL = 'https://econumo.com/docs/legal/privacy-policy/'
 const submitClass = 'h-11 bg-econumo-yellow text-econumo-yellow-text hover:bg-econumo-yellow/85'
 
 // First run: the form stands alone in the card with its own heading and action.
@@ -202,6 +204,14 @@ function ProfileFieldsForm({ createProfile, id, labelledBy, autoFocusName, heade
         {fieldError('password')}
       </div>
       {footer}
+      {isStoreBuild() && isProductAnalyticsBuild() ? (
+        <p className="text-[13px] leading-[18px] text-muted-foreground">
+          <Trans
+            i18nKey="profiles.create.analytics_notice"
+            components={{ a: <a href={PRIVACY_POLICY_URL} target="_blank" rel="noreferrer" className="underline" /> }}
+          />
+        </p>
+      ) : null}
     </form>
   )
 }

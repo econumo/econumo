@@ -3110,7 +3110,8 @@
       "password_help": "Se se esquecer da palavra-passe, só a poderá repor a partir do Terminal.",
       "action": "Criar utilizador",
       "pending": "A criar o utilizador…",
-      "failed": "Não foi possível criar o utilizador. Tente novamente."
+      "failed": "Não foi possível criar o utilizador. Tente novamente.",
+      "analytics_notice": "O Econumo partilha dados de utilização anónimos para ajudar a melhorar a aplicação. Pode desativar isto nas Definições. <a>Política de privacidade</a>"
     },
     "password": {
       "title": "Iniciar sessão como {name}",

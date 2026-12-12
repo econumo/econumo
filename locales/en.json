@@ -3110,7 +3110,8 @@
       "password_help": "If you forget your password, you can only reset it from Terminal.",
       "action": "Create user",
       "pending": "Creating user…",
-      "failed": "Couldn't create the user. Try again."
+      "failed": "Couldn't create the user. Try again.",
+      "analytics_notice": "Econumo shares anonymous usage data to help improve the app. You can turn this off in Settings. <a>Privacy policy</a>"
     },
     "password": {
       "title": "Sign in as {name}",

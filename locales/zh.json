@@ -3110,7 +3110,8 @@
       "password_help": "如果忘记密码，只能通过“终端”重置。",
       "action": "创建用户",
       "pending": "正在创建用户…",
-      "failed": "无法创建用户。请重试。"
+      "failed": "无法创建用户。请重试。",
+      "analytics_notice": "Econumo 会共享匿名使用数据，以帮助改进应用。你可以在“设置”中关闭。<a>隐私政策</a>"
     },
     "password": {
       "title": "以 {name} 的身份登录",

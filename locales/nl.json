@@ -3110,7 +3110,8 @@
       "password_help": "Als u uw wachtwoord vergeet, kunt u het alleen via Terminal opnieuw instellen.",
       "action": "Gebruiker aanmaken",
       "pending": "Gebruiker aanmaken…",
-      "failed": "Kan de gebruiker niet aanmaken. Probeer het opnieuw."
+      "failed": "Kan de gebruiker niet aanmaken. Probeer het opnieuw.",
+      "analytics_notice": "Econumo deelt anonieme gebruiksgegevens om de app te helpen verbeteren. U kunt dit uitschakelen in Instellingen. <a>Privacybeleid</a>"
     },
     "password": {
       "title": "Inloggen als {name}",

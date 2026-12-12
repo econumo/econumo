@@ -664,3 +664,32 @@ it('leaves for the app when a session is already open', async () => {
   await vi.waitFor(() => expect(assign).toHaveBeenCalledTimes(1))
   expect(assign).toHaveBeenCalledWith('/')
 })
+
+describe('usage-data notice', () => {
+  const PRIVACY = 'https://econumo.com/docs/legal/privacy-policy/'
+  const NOTICE = /Econumo shares anonymous usage data/
+
+  it.each([
+    ['first-user form', []],
+    ['Add user dialog', [ANNA]],
+  ])('shows the notice with the privacy link in a store build, in the %s', async (_name, profiles) => {
+    window.econumoConfig = { APP_MODE: 'desktop', DESKTOP_CHANNEL: 'mas', PRODUCT_ANALYTICS: true }
+    listProfiles(profiles)
+    const user = userEvent.setup()
+    renderAt()
+    if (profiles.length > 0) await user.click(await screen.findByRole('button', { name: 'Add user' }))
+    expect(await screen.findByText(NOTICE)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Privacy policy' })).toHaveAttribute('href', PRIVACY)
+  })
+
+  it.each([
+    ['direct build', { DESKTOP_CHANNEL: 'direct', PRODUCT_ANALYTICS: true }],
+    ['build without analytics', { DESKTOP_CHANNEL: 'mas', PRODUCT_ANALYTICS: false }],
+  ])('is absent in a %s', async (_name, config) => {
+    window.econumoConfig = { APP_MODE: 'desktop', ...config } as typeof window.econumoConfig
+    listProfiles([])
+    renderAt()
+    await screen.findByRole('heading', { name: 'Create a user' })
+    expect(screen.queryByText(NOTICE)).not.toBeInTheDocument()
+  })
+})
