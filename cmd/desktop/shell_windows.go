@@ -15,13 +15,13 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/econumo/econumo/internal/version"
 	"github.com/wailsapp/go-webview2/pkg/edge"
 	"github.com/wailsapp/go-webview2/webviewloader"
 	"golang.org/x/sys/windows"
 )
 
 const (
-	windowClass     = "EconumoWindow"
 	windowTitle     = "Econumo"
 	windowWidth     = 1280
 	windowHeight    = 800
@@ -370,7 +370,7 @@ func createWindow() (windows.HWND, error) {
 		iconSm:     windows.Handle(icon),
 		cursor:     windows.Handle(cursor),
 		background: windows.Handle(colorWindow + 1),
-		className:  utf16(windowClass),
+		className:  utf16(windowClassFor(version.DesktopChannel())),
 	}
 	wc.size = uint32(unsafe.Sizeof(wc))
 	if r, _, err := procRegisterClassExW.Call(uintptr(unsafe.Pointer(&wc))); r == 0 {
@@ -378,7 +378,7 @@ func createWindow() (windows.HWND, error) {
 	}
 	x, y, w, h := initialBounds()
 	hwnd, _, err := procCreateWindowExW.Call(0,
-		uintptr(unsafe.Pointer(utf16(windowClass))), uintptr(unsafe.Pointer(utf16(windowTitle))),
+		uintptr(unsafe.Pointer(utf16(windowClassFor(version.DesktopChannel())))), uintptr(unsafe.Pointer(utf16(windowTitle))),
 		wsOverlappedWindow, uintptr(x), uintptr(y), uintptr(w), uintptr(h), 0, 0, uintptr(instance), 0)
 	if hwnd == 0 {
 		return 0, fmt.Errorf("CreateWindowExW: %w", err)
@@ -482,7 +482,7 @@ func wndProc(hwnd, message, wParam, lParam uintptr) uintptr {
 func secondLaunch(dir string) (func(), error) {
 	var hwnd uintptr
 	return waitForRunningCopy(
-		func() bool { hwnd = visibleAppWindow(); return hwnd != 0 },
+		func() bool { hwnd = visibleAppWindow(windowClassFor(version.DesktopChannel())); return hwnd != 0 },
 		func() {
 			if iconic, _, _ := procIsIconic.Call(hwnd); iconic != 0 {
 				_, _, _ = procShowWindow.Call(hwnd, swRestore)
@@ -495,10 +495,10 @@ func secondLaunch(dir string) (func(), error) {
 
 // visibleAppWindow skips the hidden window of a copy that is quitting, which
 // may come before a running copy's in the window list.
-func visibleAppWindow() uintptr {
+func visibleAppWindow(class string) uintptr {
 	var hwnd uintptr
 	for {
-		hwnd, _, _ = procFindWindowExW.Call(0, hwnd, uintptr(unsafe.Pointer(utf16(windowClass))), 0)
+		hwnd, _, _ = procFindWindowExW.Call(0, hwnd, uintptr(unsafe.Pointer(utf16(class))), 0)
 		if hwnd == 0 {
 			return 0
 		}

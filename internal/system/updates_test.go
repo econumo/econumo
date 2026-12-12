@@ -4,7 +4,9 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/econumo/econumo/internal/shared/vo"
 )
@@ -75,9 +77,18 @@ func TestFetchFailureKeepsPreviousValue(t *testing.T) {
 }
 
 func TestStartPollingDisabledIsNoop(t *testing.T) {
-	srv := feedServer(t, 200, `{"version":"v9.9.9","url":"https://econumo.com/releases/v9.9.9/"}`)
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		_, _ = w.Write([]byte(`{"version":"v9.9.9","url":"https://econumo.com/releases/v9.9.9/"}`))
+	}))
+	t.Cleanup(srv.Close)
 	s := NewService(false, srv.URL)
 	s.StartPolling(context.Background())
+	time.Sleep(100 * time.Millisecond)
+	if n := hits.Load(); n != 0 {
+		t.Fatalf("disabled service made %d feed requests, want 0", n)
+	}
 	if v, _ := info(t, s); v != "" {
 		t.Fatalf("disabled service has version %q, want empty", v)
 	}

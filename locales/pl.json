@@ -3110,7 +3110,8 @@
       "password_help": "Jeśli zapomnisz hasła, zresetujesz je tylko w Terminalu.",
       "action": "Utwórz użytkownika",
       "pending": "Tworzenie użytkownika…",
-      "failed": "Nie udało się utworzyć użytkownika. Spróbuj ponownie."
+      "failed": "Nie udało się utworzyć użytkownika. Spróbuj ponownie.",
+      "analytics_notice": "Econumo udostępnia anonimowe dane o użytkowaniu, aby pomóc ulepszać aplikację. Możesz to wyłączyć w Ustawieniach. <a>Polityka prywatności</a>"
     },
     "password": {
       "title": "Zaloguj się jako {name}",

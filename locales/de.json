@@ -3110,7 +3110,8 @@
       "password_help": "Wenn Sie Ihr Passwort vergessen, können Sie es nur im Terminal zurücksetzen.",
       "action": "Benutzer erstellen",
       "pending": "Benutzer wird erstellt…",
-      "failed": "Der Benutzer konnte nicht erstellt werden. Versuchen Sie es erneut."
+      "failed": "Der Benutzer konnte nicht erstellt werden. Versuchen Sie es erneut.",
+      "analytics_notice": "Econumo teilt anonyme Nutzungsdaten, um die App zu verbessern. Sie können das in den Einstellungen ausschalten. <a>Datenschutzerklärung</a>"
     },
     "password": {
       "title": "Als {name} anmelden",

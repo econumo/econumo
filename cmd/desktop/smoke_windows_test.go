@@ -7,12 +7,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 	"unsafe"
 
+	"github.com/econumo/econumo/internal/version"
 	"golang.org/x/sys/windows"
 )
 
@@ -88,10 +90,7 @@ func TestSmoke_SecondLaunchWhileStartingExitsZero(t *testing.T) {
 	if appWindow() != 0 {
 		t.Fatal("an Econumo window is already open")
 	}
-	dir, err := dataDir()
-	if err != nil {
-		t.Fatal(err)
-	}
+	dir := smokeDataDir(t)
 	release, err := acquireLock(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -133,8 +132,26 @@ func TestSmoke_SecondLaunchWhileStartingExitsZero(t *testing.T) {
 	}
 }
 
+// smokeDataDir and appWindow default to the direct build's folder and window
+// class; the Store smoke names the packaged ones.
+func smokeDataDir(t *testing.T) string {
+	t.Helper()
+	if dir := os.Getenv("ECONUMO_SMOKE_DATA_DIR"); dir != "" {
+		return dir
+	}
+	dir, err := dataDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
 func appWindow() uintptr {
-	hwnd, _, _ := procFindWindowW.Call(uintptr(unsafe.Pointer(utf16(windowClass))), 0)
+	class := os.Getenv("ECONUMO_SMOKE_WINDOW_CLASS")
+	if class == "" {
+		class = windowClassFor(version.ChannelDirect)
+	}
+	hwnd, _, _ := procFindWindowW.Call(uintptr(unsafe.Pointer(utf16(class))), 0)
 	return hwnd
 }
 
@@ -218,4 +235,34 @@ func screenText(t *testing.T, out windows.Handle) string {
 		lines = append(lines, strings.TrimRight(windows.UTF16ToString(buf[:n]), " "))
 	}
 	return strings.Join(lines, "\n")
+}
+
+// TestSmokePair_VisibleWindowOwners runs in the Store smoke with the direct and
+// Store builds open at once. ECONUMO_SMOKE_WINDOW_OWNERS lists class=pid pairs
+// separated by ";": the window a second launch of each build would bring
+// forward must belong to that build's process (Review Focus 3).
+func TestSmokePair_VisibleWindowOwners(t *testing.T) {
+	pairs := os.Getenv("ECONUMO_SMOKE_WINDOW_OWNERS")
+	if pairs == "" {
+		t.Skip("ECONUMO_SMOKE_WINDOW_OWNERS is not set")
+	}
+	for _, pair := range strings.Split(pairs, ";") {
+		class, pidText, ok := strings.Cut(pair, "=")
+		want, err := strconv.ParseUint(pidText, 10, 32)
+		if !ok || class == "" || err != nil {
+			t.Fatalf("bad pair %q in ECONUMO_SMOKE_WINDOW_OWNERS", pair)
+		}
+		hwnd := visibleAppWindow(class)
+		if hwnd == 0 {
+			t.Errorf("no visible %s window", class)
+			continue
+		}
+		var pid uint32
+		if _, err := windows.GetWindowThreadProcessId(windows.HWND(hwnd), &pid); err != nil {
+			t.Fatalf("GetWindowThreadProcessId(%s): %v", class, err)
+		}
+		if uint64(pid) != want {
+			t.Errorf("the visible %s window belongs to process %d, want %d", class, pid, want)
+		}
+	}
 }

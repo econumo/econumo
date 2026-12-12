@@ -1,4 +1,4 @@
-.PHONY: desktop-windows help web-install web-run web-test web-bundle web-lint go-build go-run go-test test-cover go-lint test test-engines test-repo-pgsql test-upgrade pg-ensure docker-up docker-down publish-dev swagger swagger-check ai-eval release-binaries ship-dist ship-publish desktop-run desktop-mac desktop-mac-dmg desktop-mac-dist
+.PHONY: desktop-windows desktop-windows-exe help web-install web-run web-test web-bundle web-lint go-build go-run go-test test-cover go-lint test test-engines test-repo-pgsql test-upgrade pg-ensure docker-up docker-down publish-dev swagger swagger-check ai-eval release-binaries ship-dist ship-publish desktop-run desktop-mac desktop-mac-dmg desktop-mac-dist desktop-mac-sandbox desktop-mac-store desktop-mac-build-number
 
 # Default target
 .DEFAULT_GOAL := help
@@ -26,10 +26,14 @@ help:
 	@echo ""
 	@echo "Desktop:"
 	@echo "  make desktop-run      - Build the SPA and run the desktop app unbundled (cgo, Mac only)"
-	@echo "  make desktop-mac      - Build the universal, ad-hoc signed dist/desktop/Econumo.app"
+	@echo "  make desktop-mac      - Build the universal, ad-hoc signed dist/desktop/Econumo.app (DESKTOP_CHANNEL=mas: the Mac App Store flavour)"
+	@echo "  make desktop-mac-sandbox - Re-sign the mas flavour ad hoc with the sandbox entitlements (for the smoke test)"
+	@echo "  make desktop-mac-store   - Sign the mas flavour for the Mac App Store and write dist/desktop/Econumo-<version>.pkg"
+	@echo "                         Needs MAS_APP_IDENTITY, MAS_INSTALLER_IDENTITY, MAS_PROFILE_PATH and the DESKTOP_BUILD the bundle was built with"
 	@echo "  make desktop-mac-dmg  - Sign (Developer ID), notarize, staple dist/desktop/Econumo-<version>.dmg (desktop-mac-dist is an alias)"
 	@echo "                         Needs SIGN_IDENTITY plus NOTARY_PROFILE, or ASC_KEY_ID + ASC_ISSUER_ID, or APPLE_ID + APP_SPECIFIC_PASSWORD + TEAM_ID (docs/desktop.md)"
 	@echo "  make desktop-windows  - Build dist/desktop/windows/Econumo.exe and dist/desktop/Econumo-Setup-<version>.exe (pure Go + makensis, any OS)"
+	@echo "  make desktop-windows-exe - Build dist/desktop/windows/Econumo.exe only (DESKTOP_CHANNEL=msstore: the Store flavour plus msix-assets/)"
 	@echo ""
 	@echo "Suite & stack:"
 	@echo "  make test         - ALL tests: Go smoke + sqlite-vs-pgsql regression + release upgrades + frontend"
@@ -97,26 +101,40 @@ release-binaries: swagger
 # The desktop app (cmd/desktop, docs/desktop.md): the macOS build needs cgo for
 # its Cocoa/WebKit shell, so it builds only on a Mac with the Xcode command line
 # tools; the Windows build is pure Go plus makensis and builds anywhere. Nothing
-# here is published (the manual desktop-*.yml workflows keep run artifacts). Its version is stamped like an edge build:
+# here publishes: the desktop-*.yml workflows keep run artifacts and attach the
+# dmg and the installer to GitHub releases. Its version is stamped like an edge build:
 # the highest published release (needs gh), the commit as VERSION_REF. gh is
 # asked once, and only when a desktop target is a goal (macOS ships make 3.81).
 ifneq ($(filter desktop-%,$(MAKECMDGOALS)),)
 DESKTOP_VERSION ?= $(shell GITHUB_REPOSITORY=econumo/econumo sh .github/scripts/latest-release.sh 2>/dev/null || echo dev)
 DESKTOP_VERSION := $(DESKTOP_VERSION)
+# The mas flavour's CFBundleVersion: days since 2026-01-01 plus 1, then the UTC
+# hour and minute, all from one clock reading, so App Store Connect sees a new,
+# higher build for every upload of one short version.
+DESKTOP_BUILD ?= $(shell s=$$(date -u +%s); echo $$(( (s - 1767225600) / 86400 + 1 )).$$(( s % 86400 / 3600 )).$$(( s % 3600 / 60 )))
+DESKTOP_BUILD := $(DESKTOP_BUILD)
 endif
-# The desktop-mac.yml workflow passes DESKTOP_ANALYTICS_STAMP=on: its dmg is an
-# official build and sends product analytics. desktop-run and a dmg built by
+# The desktop-mac.yml workflow passes DESKTOP_ANALYTICS_STAMP=on (and
+# desktop-windows.yml for the Store exe only): official builds send product
+# analytics. desktop-run and a dmg built by
 # hand stay silent; a plain assignment, so the environment cannot set it.
 DESKTOP_ANALYTICS_STAMP =
-DESKTOP_LDFLAGS = -s -w -X github.com/econumo/econumo/internal/version.Version=$(DESKTOP_VERSION) -X github.com/econumo/econumo/internal/version.Commit=$(COMMIT) -X github.com/econumo/econumo/internal/version.Analytics=$(DESKTOP_ANALYTICS_STAMP)
+DESKTOP_CHANNEL =
+DESKTOP_LDFLAGS = -s -w -X github.com/econumo/econumo/internal/version.Version=$(DESKTOP_VERSION) -X github.com/econumo/econumo/internal/version.Commit=$(COMMIT) -X github.com/econumo/econumo/internal/version.Analytics=$(DESKTOP_ANALYTICS_STAMP) -X github.com/econumo/econumo/internal/version.Channel=$(DESKTOP_CHANNEL)
 # CFBundleVersion must be numeric: vX.Y.Z loses its v, a dev build is 0.0.0.
 DESKTOP_BUNDLE_VERSION = $(if $(filter v%,$(DESKTOP_VERSION)),$(patsubst v%,%,$(DESKTOP_VERSION)),0.0.0)
+DESKTOP_MAS_ID  := com.econumo.desktop.mas
+DESKTOP_BUNDLE_ID = $(if $(filter mas,$(DESKTOP_CHANNEL)),$(DESKTOP_MAS_ID),com.econumo.desktop)
+DESKTOP_PLIST_BUILD = $(if $(filter mas,$(DESKTOP_CHANNEL)),$(DESKTOP_BUILD),$(DESKTOP_BUNDLE_VERSION))
+DESKTOP_MAS_ENTITLEMENTS := deploy/desktop/macos/Econumo.mas.entitlements
 DESKTOP_APP     := dist/desktop/Econumo.app
 DESKTOP_ICONSET := dist/desktop/Econumo.iconset
 DESKTOP_ICON    := web/public/icons/android-chrome-512x512.png
+DESKTOP_MAC_ICON := deploy/desktop/icon-1024.png
 # 13.0 is the Go toolchain's own macOS floor (cmd/link/internal/ld/macho.go).
 DESKTOP_CGO     := CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=13.0
 DESKTOP_DMG      = dist/desktop/Econumo-$(DESKTOP_VERSION).dmg
+DESKTOP_PKG      = dist/desktop/Econumo-$(DESKTOP_VERSION).pkg
 # Signing and notarization read only the environment (the maintainer's shell, or
 # CI secrets with the same names): SIGN_IDENTITY, then the first notarization
 # route that is set: NOTARY_PROFILE (a notarytool keychain profile), an App Store
@@ -135,6 +153,16 @@ DESKTOP_NOTARIZE = if [ -n "$$NOTARY_PROFILE" ]; then xcrun notarytool submit "$
 	elif [ -n "$$ASC_KEY_ID" ] && [ -n "$$ASC_ISSUER_ID" ]; then xcrun notarytool submit "$(1)" --wait --key "$(DESKTOP_ASC_KEY)" --key-id "$$ASC_KEY_ID" --issuer "$$ASC_ISSUER_ID"; \
 	else xcrun notarytool submit "$(1)" --wait --apple-id "$$APPLE_ID" --password "$$APP_SPECIFIC_PASSWORD" --team-id "$$TEAM_ID"; fi
 DESKTOP_ON_MAC   = @test "$$(uname -s)" = Darwin || { echo "$@: macOS only (cgo with Cocoa/WebKit, lipo, codesign); see docs/desktop.md"; exit 1; }
+DESKTOP_MAC_CHANNEL_OK = @case "$(DESKTOP_CHANNEL)" in ""|direct) ;; mas) echo "$(DESKTOP_BUILD)" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$$' || { echo "$@: DESKTOP_BUILD must be three integers (like 342.7.5), got '$(DESKTOP_BUILD)'"; exit 1; } ;; *) echo "$@: DESKTOP_CHANNEL must be empty, direct or mas on macOS"; exit 1 ;; esac
+DESKTOP_IS_MAS = @test "$$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$(DESKTOP_APP)/Contents/Info.plist" 2>/dev/null)" = "$(DESKTOP_MAS_ID)" || { echo "$@: $(DESKTOP_APP) is not the mas flavour; run make desktop-mac DESKTOP_CHANNEL=mas first"; exit 1; }
+# Both slices, each with the 13.0 floor; lipo's order is not part of the check.
+DESKTOP_CHECK_SLICES = @bin="$(DESKTOP_APP)/Contents/MacOS/Econumo"; \
+	archs="$$(lipo -archs "$$bin")" || exit 1; echo "lipo -archs: $$archs"; \
+	test "$$(printf '%s\n' $$archs | sort | tr '\n' ' ')" = "arm64 x86_64 " || { echo "$@: want the slices x86_64 arm64, got: $$archs"; exit 1; }; \
+	for a in x86_64 arm64; do \
+		build="$$(vtool -arch $$a -show-build "$$bin")" || exit 1; echo "$$build"; \
+		test "$$(printf '%s\n' "$$build" | awk '$$1 == "minos" { print $$2 }')" = "13.0" || { echo "$@: the $$a slice's minos is not 13.0"; exit 1; }; \
+	done
 DESKTOP_WEB      = cd web && pnpm install --frozen-lockfile && ECONUMO_VERSION=$(DESKTOP_VERSION) ECONUMO_COMMIT=$(COMMIT) pnpm run build
 
 desktop-run:
@@ -145,6 +173,7 @@ desktop-run:
 
 desktop-mac:
 	$(DESKTOP_ON_MAC)
+	$(DESKTOP_MAC_CHANNEL_OK)
 	$(DESKTOP_WEB)
 	@# Only the bundle: a dmg built earlier stays next to it.
 	rm -rf "$(DESKTOP_APP)" "$(DESKTOP_ICONSET)"
@@ -153,24 +182,22 @@ desktop-mac:
 	$(DESKTOP_CGO) GOOS=darwin GOARCH=amd64 go build -trimpath -ldflags "$(DESKTOP_LDFLAGS)" -o dist/desktop/econumo-darwin-amd64 ./cmd/desktop
 	lipo -create -output "$(DESKTOP_APP)/Contents/MacOS/Econumo" dist/desktop/econumo-darwin-arm64 dist/desktop/econumo-darwin-amd64
 	rm -f dist/desktop/econumo-darwin-arm64 dist/desktop/econumo-darwin-amd64
-	sed 's/__VERSION__/$(DESKTOP_BUNDLE_VERSION)/g' deploy/desktop/macos/Info.plist > "$(DESKTOP_APP)/Contents/Info.plist"
-	@# The source icon is 512 px, so the iconset stops at 512 rather than upscaling to 1024.
+	sed -e 's/__BUNDLE_ID__/$(DESKTOP_BUNDLE_ID)/g' -e 's/__BUILD__/$(DESKTOP_PLIST_BUILD)/g' -e 's/__VERSION__/$(DESKTOP_BUNDLE_VERSION)/g' deploy/desktop/macos/Info.plist > "$(DESKTOP_APP)/Contents/Info.plist"
 	@for s in 16 32 128 256 512; do \
-		sips -s format png -z $$s $$s "$(DESKTOP_ICON)" --out "$(DESKTOP_ICONSET)/icon_$${s}x$${s}.png" >/dev/null || exit 1; \
-		if [ $$((s * 2)) -le 512 ]; then \
-			sips -s format png -z $$((s * 2)) $$((s * 2)) "$(DESKTOP_ICON)" --out "$(DESKTOP_ICONSET)/icon_$${s}x$${s}@2x.png" >/dev/null || exit 1; \
-		fi; \
+		sips -s format png -z $$s $$s "$(DESKTOP_MAC_ICON)" --out "$(DESKTOP_ICONSET)/icon_$${s}x$${s}.png" >/dev/null || exit 1; \
+		sips -s format png -z $$((s * 2)) $$((s * 2)) "$(DESKTOP_MAC_ICON)" --out "$(DESKTOP_ICONSET)/icon_$${s}x$${s}@2x.png" >/dev/null || exit 1; \
 	done
 	iconutil -c icns -o "$(DESKTOP_APP)/Contents/Resources/Econumo.icns" "$(DESKTOP_ICONSET)"
 	rm -r dist/desktop/Econumo.iconset
 	codesign --force --sign - "$(DESKTOP_APP)"
-	@echo "Built $(DESKTOP_APP) ($(DESKTOP_VERSION), ad-hoc signed)"
+	@echo "Built $(DESKTOP_APP) ($(DESKTOP_VERSION), $(DESKTOP_BUNDLE_ID) build $(DESKTOP_PLIST_BUILD), ad-hoc signed)"
 
 desktop-mac-dmg:
 	$(DESKTOP_ON_MAC)
+	@case "$(DESKTOP_CHANNEL)" in ""|direct) ;; *) echo "$@: the dmg is the direct download; DESKTOP_CHANNEL must be empty or direct"; exit 1 ;; esac
 	$(DESKTOP_SIGN_READY)
 	$(DESKTOP_NOTARY_READY)
-	$(MAKE) desktop-mac DESKTOP_VERSION=$(DESKTOP_VERSION)
+	$(MAKE) desktop-mac DESKTOP_VERSION=$(DESKTOP_VERSION) DESKTOP_CHANNEL=$(DESKTOP_CHANNEL) DESKTOP_ANALYTICS_STAMP=$(DESKTOP_ANALYTICS_STAMP) DESKTOP_BUILD=$(DESKTOP_BUILD)
 	$(DESKTOP_SIGN_APP)
 	rm -f "$(DESKTOP_DMG)" dist/desktop/Econumo.dmg
 	@# create-dmg is the npm one (npm install -g create-dmg); Homebrew's tool of
@@ -198,26 +225,82 @@ desktop-mac-dmg:
 
 desktop-mac-dist: desktop-mac-dmg
 
+# CI reads DESKTOP_BUILD once here and passes that value to every later step.
+desktop-mac-build-number:
+	@echo $(DESKTOP_BUILD)
+
+# The smoke test's build: the App Sandbox entitlements without the profile's
+# two, which an ad-hoc signature cannot carry.
+desktop-mac-sandbox:
+	$(DESKTOP_ON_MAC)
+	$(DESKTOP_IS_MAS)
+	codesign --force --sign - --entitlements $(DESKTOP_MAS_ENTITLEMENTS) "$(DESKTOP_APP)"
+	codesign --verify --deep --strict --verbose=2 "$(DESKTOP_APP)"
+	$(DESKTOP_CHECK_SLICES)
+	@echo "Re-signed $(DESKTOP_APP) ad hoc with the sandbox entitlements"
+
+# Signs the bundle desktop-mac DESKTOP_CHANNEL=mas built (it never builds, so
+# the pkg holds exactly what the smoke ran) and packages it for App Store
+# Connect. Reads only the environment: MAS_APP_IDENTITY ("Apple Distribution:
+# ..."), MAS_INSTALLER_IDENTITY ("3rd Party Mac Developer Installer: ..."),
+# MAS_PROFILE_PATH (the Mac App Store provisioning profile).
+desktop-mac-store:
+	$(DESKTOP_ON_MAC)
+	@if [ -z "$$MAS_APP_IDENTITY" ] || [ -z "$$MAS_INSTALLER_IDENTITY" ] || [ -z "$$MAS_PROFILE_PATH" ]; then echo "$@: export MAS_APP_IDENTITY, MAS_INSTALLER_IDENTITY and MAS_PROFILE_PATH; see docs/desktop.md"; exit 1; fi
+	@test -f "$$MAS_PROFILE_PATH" || { echo "$@: MAS_PROFILE_PATH is not a file"; exit 1; }
+	$(DESKTOP_IS_MAS)
+	@got="$$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$(DESKTOP_APP)/Contents/Info.plist")"; test "$$got" = "$(DESKTOP_BUILD)" || { echo "$@: the bundle's build is $$got, not DESKTOP_BUILD=$(DESKTOP_BUILD); pass the value it was built with"; exit 1; }
+	@got="$$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$(DESKTOP_APP)/Contents/Info.plist")"; test "$$got" = "$(DESKTOP_BUNDLE_VERSION)" || { echo "$@: the bundle's version is $$got, not $(DESKTOP_BUNDLE_VERSION) (DESKTOP_VERSION=$(DESKTOP_VERSION))"; exit 1; }
+	@set -e; \
+	profile="$$(mktemp)"; ent="$$(mktemp)"; \
+	trap 'rm -f "$$profile" "$$ent"' EXIT; \
+	security cms -D -i "$$MAS_PROFILE_PATH" > "$$profile"; \
+	app_id="$$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.application-identifier' "$$profile")"; \
+	team_id="$$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.developer.team-identifier' "$$profile")"; \
+	case "$$app_id" in *.$(DESKTOP_MAS_ID)) ;; *) echo "$@: the profile's application identifier $$app_id does not end in .$(DESKTOP_MAS_ID)"; exit 1 ;; esac; \
+	test -n "$$team_id" || { echo "$@: the profile has no team identifier"; exit 1; }; \
+	cp $(DESKTOP_MAS_ENTITLEMENTS) "$$ent"; \
+	/usr/libexec/PlistBuddy -c "Add :com.apple.application-identifier string $$app_id" -c "Add :com.apple.developer.team-identifier string $$team_id" "$$ent"; \
+	cp "$$MAS_PROFILE_PATH" "$(DESKTOP_APP)/Contents/embedded.provisionprofile"; \
+	codesign --force --options runtime --timestamp --entitlements "$$ent" --sign "$$MAS_APP_IDENTITY" "$(DESKTOP_APP)"
+	codesign --verify --deep --strict --verbose=2 "$(DESKTOP_APP)"
+	$(DESKTOP_CHECK_SLICES)
+	rm -f "$(DESKTOP_PKG)"
+	productbuild --sign "$$MAS_INSTALLER_IDENTITY" --component "$(DESKTOP_APP)" /Applications "$(DESKTOP_PKG)"
+	pkgutil --check-signature "$(DESKTOP_PKG)"
+	@echo "Built $(DESKTOP_PKG) ($(DESKTOP_MAS_ID) $(DESKTOP_BUNDLE_VERSION) build $(DESKTOP_BUILD))"
+
 # Windows: Econumo.exe (GUI subsystem, icon, DPI manifest and version info from
 # a go-winres .syso generated here, never committed), then the per-user NSIS
 # installer. WINDOWS_SIGN_CMD, when set, signs both: it is run with the file
 # path appended and read only as a shell variable, so make never prints it.
+# desktop-windows-exe DESKTOP_CHANNEL=msstore also writes the MSIX logos, which
+# deploy/desktop/windows/msix.ps1 packs on Windows; it never signs, because the
+# Store signs the package.
 DESKTOP_WIN_DIR      := dist/desktop/windows
 DESKTOP_WIN_EXE      := $(DESKTOP_WIN_DIR)/Econumo.exe
+DESKTOP_WIN_ASSETS   := $(DESKTOP_WIN_DIR)/msix-assets
 DESKTOP_WIN_SYSO     := cmd/desktop/rsrc_windows_amd64.syso
 DESKTOP_WIN_SETUP     = dist/desktop/Econumo-Setup-$(DESKTOP_VERSION).exe
 DESKTOP_WIN_VERSION4  = $(DESKTOP_BUNDLE_VERSION).0
 GO_WINRES_VERSION    := v0.3.3
 DESKTOP_WIN_SIGN      = if [ -n "$$WINDOWS_SIGN_CMD" ]; then sh -c "$$WINDOWS_SIGN_CMD \"\$$1\"" sign "$(1)" || exit 1; fi
 
-desktop-windows:
-	@command -v makensis >/dev/null || { echo "$@: needs makensis (apt install nsis, or brew install makensis); see docs/desktop.md"; exit 1; }
+desktop-windows-exe:
+	@case "$(DESKTOP_CHANNEL)" in ""|direct|msstore) ;; *) echo "$@: DESKTOP_CHANNEL must be empty, direct or msstore on Windows"; exit 1 ;; esac
 	$(DESKTOP_WEB)
 	rm -rf "$(DESKTOP_WIN_DIR)" && mkdir -p "$(DESKTOP_WIN_DIR)"
 	go run github.com/tc-hib/go-winres@$(GO_WINRES_VERSION) make --in deploy/desktop/windows/winres.json --out cmd/desktop/rsrc --arch amd64 \
 		--product-version $(DESKTOP_WIN_VERSION4) --file-version $(DESKTOP_WIN_VERSION4)
 	CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "$(DESKTOP_LDFLAGS) -H windowsgui" -o "$(DESKTOP_WIN_EXE)" ./cmd/desktop; \
 		status=$$?; rm -f "$(DESKTOP_WIN_SYSO)"; exit $$status
+	@if [ "$(DESKTOP_CHANNEL)" = msstore ]; then go run ./deploy/desktop/windows/mkico -logos "$(DESKTOP_ICON)" "$(DESKTOP_WIN_ASSETS)" || exit 1; fi
+	@echo "Built $(DESKTOP_WIN_EXE) ($(DESKTOP_VERSION), channel $(or $(DESKTOP_CHANNEL),direct))"
+
+desktop-windows:
+	@case "$(DESKTOP_CHANNEL)" in ""|direct) ;; *) echo "$@: the installer is the direct download; DESKTOP_CHANNEL must be empty or direct"; exit 1 ;; esac
+	@command -v makensis >/dev/null || { echo "$@: needs makensis (apt install nsis, or brew install makensis); see docs/desktop.md"; exit 1; }
+	$(MAKE) desktop-windows-exe DESKTOP_VERSION=$(DESKTOP_VERSION) DESKTOP_CHANNEL=$(DESKTOP_CHANNEL) DESKTOP_ANALYTICS_STAMP=$(DESKTOP_ANALYTICS_STAMP)
 	@$(call DESKTOP_WIN_SIGN,$(DESKTOP_WIN_EXE))
 	go run ./deploy/desktop/windows/mkico "$(DESKTOP_ICON)" "$(DESKTOP_WIN_DIR)/Econumo.ico" "$(DESKTOP_WIN_DIR)/sidebar.bmp"
 	makensis -V2 -DVERSION="$(DESKTOP_VERSION)" -DVERSION4="$(DESKTOP_WIN_VERSION4)" \

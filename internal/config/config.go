@@ -31,6 +31,8 @@ type Config struct {
 	AppleWalletDisabled bool
 	// DesktopExecutable is set by cmd/desktop, never from the environment.
 	DesktopExecutable string
+	// DesktopChannel is set by cmd/desktop from the build stamp, never from the environment.
+	DesktopChannel string
 	// DesktopKey is set by cmd/desktop per launch, never from the environment.
 	DesktopKey string
 

@@ -1,13 +1,35 @@
 name: Desktop (macOS dmg)
 
-# Manual only: builds the signed, notarized and stapled Econumo.dmg from the
-# branch picked in "Use workflow from" and attaches it to the run. It publishes
-# nothing; releases and R2 are untouched.
+# Manual, or dispatched by Publish Release; it publishes nothing to R2.
+# - release_tag (Publish Release sets it, from main only): builds the signed
+#   direct dmg of that published release's tag and attaches it to the release
+#   as Econumo-<tag>.dmg, never replacing an asset that is already there. A tag
+#   from before the desktop app ends green with a notice.
+# - channel direct: from main, the signed, notarized and stapled Econumo.dmg;
+#   from any other branch, an ad-hoc signed app (artifact *-smoke) and no
+#   signing material at all.
+# - channel mas: the Mac App Store flavour, built, sandboxed and smoke-tested.
+#   From main with `version` naming a published release and the store secrets
+#   set, it is also signed into a pkg, and `upload: true` sends that pkg to App
+#   Store Connect.
 on:
   workflow_dispatch:
     inputs:
+      channel:
+        description: "direct (the dmg) or mas (the Mac App Store pkg)"
+        type: choice
+        options: [direct, mas]
+        default: direct
       version:
-        description: "Version to stamp (vX.Y.Z). Empty = the highest published release, like edge builds."
+        description: "vX.Y.Z. direct: the version to stamp (empty = the highest published release). mas: a published release to build and sign, main only (empty = smoke-test this branch)."
+        required: false
+        default: ""
+      upload:
+        description: "mas only: upload the signed pkg to App Store Connect (main, version and every store secret required)"
+        type: boolean
+        default: false
+      release_tag:
+        description: "vX.Y.Z, main only: build the direct dmg of this published release and attach it to the release (Publish Release sets it)"
         required: false
         default: ""
 
@@ -15,22 +37,177 @@ permissions:
   contents: read
 
 concurrency:
-  group: desktop-mac-${{ github.ref }}
+  group: ${{ inputs.release_tag != '' && format('desktop-mac-release-{0}-{1}', github.ref, inputs.release_tag) || format('desktop-mac-{0}-{1}', github.ref, inputs.channel) }}
   cancel-in-progress: false
 
 jobs:
-  dmg:
-    runs-on: macos-latest
-    timeout-minutes: 60
-    env:
-      # Same names as the maintainer's local shell, so `make desktop-mac-dmg`
-      # behaves identically here.
-      SIGN_IDENTITY: ${{ secrets.SIGN_IDENTITY }}
-      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+  # Every check that can refuse a run, before any job sees a secret.
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      commit: ${{ steps.check.outputs.commit }}
+      version: ${{ steps.check.outputs.version }}
+      sign: ${{ steps.check.outputs.sign }}
+      upload: ${{ steps.check.outputs.upload }}
+      release_tag: ${{ steps.check.outputs.release_tag }}
+      build: ${{ steps.check.outputs.build }}
     steps:
       - uses: actions/checkout@v7
         with:
+          fetch-depth: 0
+
+      - name: Test the release asset uploader
+        run: sh .github/scripts/upload-release-asset_test.sh
+
+      - name: Validate the inputs and resolve the commit
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_CHANNEL: ${{ inputs.channel }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_UPLOAD: ${{ inputs.upload }}
+          INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
+          MAS_APPLE_ID: ${{ vars.MAS_APPLE_ID }}
+          MAS_PROVIDER_PUBLIC_ID: ${{ vars.MAS_PROVIDER_PUBLIC_ID }}
+          # Presence only: each is "true" or "false", never the secret.
+          HAS_MAS_CERTIFICATES_P12: ${{ secrets.MAS_CERTIFICATES_P12 != '' }}
+          HAS_MAS_CERTIFICATES_PASSWORD: ${{ secrets.MAS_CERTIFICATES_PASSWORD != '' }}
+          HAS_MAS_PROVISIONING_PROFILE: ${{ secrets.MAS_PROVISIONING_PROFILE != '' }}
+          HAS_MAS_APP_IDENTITY: ${{ secrets.MAS_APP_IDENTITY != '' }}
+          HAS_MAS_INSTALLER_IDENTITY: ${{ secrets.MAS_INSTALLER_IDENTITY != '' }}
+          HAS_ASC_KEY_ID: ${{ secrets.ASC_KEY_ID != '' }}
+          HAS_ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID != '' }}
+          HAS_ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 != '' }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          one_line() {
+            case "$2" in *$'\n'* | *$'\r'*) fail "$1 must be a single line" ;; esac
+          }
+          one_line channel "$INPUT_CHANNEL"
+          one_line version "$INPUT_VERSION"
+          one_line upload "$INPUT_UPLOAD"
+          one_line release_tag "$INPUT_RELEASE_TAG"
+          one_line MAS_APPLE_ID "$MAS_APPLE_ID"
+          one_line MAS_PROVIDER_PUBLIC_ID "$MAS_PROVIDER_PUBLIC_ID"
+          case "$INPUT_CHANNEL" in direct | mas) ;; *) fail "channel must be direct or mas" ;; esac
+          case "$INPUT_UPLOAD" in true | false) ;; *) fail "upload must be true or false" ;; esac
+          if [ -n "$INPUT_VERSION" ] && ! [[ "$INPUT_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            fail "version must look like v1.2.3"
+          fi
+
+          # A release tag gets the Developer ID signature and a write token
+          # later: refuse it here unless it comes from main as the direct dmg.
+          if [ -n "$INPUT_RELEASE_TAG" ]; then
+            [[ "$INPUT_RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "release_tag must look like v1.2.3"
+            [ "$INPUT_CHANNEL" = direct ] || fail "release_tag builds the direct dmg only, not channel $INPUT_CHANNEL"
+            [ "$INPUT_UPLOAD" = false ] || fail "release_tag cannot be combined with upload"
+            if [ -n "$INPUT_VERSION" ] && [ "$INPUT_VERSION" != "$INPUT_RELEASE_TAG" ]; then
+              fail "release_tag stamps its own version; leave version empty"
+            fi
+            [ "$GITHUB_REF" = refs/heads/main ] || fail "release_tag runs only from main, not $GITHUB_REF"
+          fi
+
+          # A store build of a release, or any upload, needs credentials later:
+          # refuse it here on an ineligible ref instead of skipping it.
+          store_release=false
+          if [ "$INPUT_CHANNEL" = mas ] && [ -n "$INPUT_VERSION" ]; then store_release=true; fi
+          if [ "$INPUT_UPLOAD" = true ]; then
+            [ "$INPUT_CHANNEL" = mas ] || fail "upload is only for channel mas"
+            [ -n "$INPUT_VERSION" ] || fail "upload needs version (a published release)"
+          fi
+          if [ "$store_release" = true ] && [ "$GITHUB_REF" != refs/heads/main ]; then
+            fail "a mas build of a release (version set, or upload) runs only from main, not $GITHUB_REF"
+          fi
+
+          # Sets commit to the tag's commit once the tag names a published
+          # release and sits on origin/main or a protected origin/release/*.
+          resolve_release() {
+            local tag="$1" state branch eligible=""
+            state="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq '"\(.draft) \(.prerelease)"')" ||
+              fail "$tag is not a published GitHub release"
+            [ "$state" = "false false" ] || fail "$tag is a draft or a pre-release"
+            commit="$(git rev-parse --verify "refs/tags/$tag^{commit}")" || fail "tag $tag not found"
+            if git merge-base --is-ancestor "$commit" origin/main; then
+              echo "$tag ($commit) is on origin/main"
+              return
+            fi
+            for branch in $(git for-each-ref --format='%(refname:strip=3)' --contains "$commit" 'refs/remotes/origin/release/'); do
+              [[ "$branch" =~ ^release/[A-Za-z0-9._-]+$ ]] || continue
+              if [ "$(gh api "repos/$GITHUB_REPOSITORY/branches/$branch" --jq .protected)" = true ]; then
+                eligible="$branch"
+                break
+              fi
+            done
+            [ -n "$eligible" ] || fail "$tag ($commit) is on neither origin/main nor a protected origin/release/* branch"
+            echo "$tag ($commit) is on the protected $eligible"
+          }
+
+          commit="$GITHUB_SHA"
+          if [ "$store_release" = true ]; then resolve_release "$INPUT_VERSION"; fi
+          if [ -n "$INPUT_RELEASE_TAG" ]; then resolve_release "$INPUT_RELEASE_TAG"; fi
+
+          # A tag from before the desktop app has nothing to build: green, not red.
+          build=true
+          if [ -n "$INPUT_RELEASE_TAG" ]; then
+            makefile="$(git show "$commit:Makefile" 2>/dev/null || true)"
+            if ! git cat-file -e "$commit:cmd/desktop" 2>/dev/null ||
+              ! printf '%s\n' "$makefile" | grep -E '^desktop-mac-dmg:' > /dev/null ||
+              ! printf '%s\n' "$makefile" | grep -E '^desktop-mac-build-number:' > /dev/null; then
+              build=false
+              echo "::notice::$INPUT_RELEASE_TAG has no desktop app source (cmd/desktop, make desktop-mac-dmg and desktop-mac-build-number); no dmg to build or attach"
+            fi
+          fi
+
+          version="$INPUT_VERSION"
+          if [ -n "$INPUT_RELEASE_TAG" ]; then version="$INPUT_RELEASE_TAG"; fi
+          if [ -z "$version" ]; then
+            version="$(sh .github/scripts/latest-release.sh)"
+          fi
+          [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "could not resolve a version to stamp (got '$version')"
+
+          sign=false
+          if [ "$store_release" = true ] && [ "$HAS_MAS_CERTIFICATES_P12" = true ] &&
+            [ "$HAS_MAS_CERTIFICATES_PASSWORD" = true ] && [ "$HAS_MAS_PROVISIONING_PROFILE" = true ]; then
+            sign=true
+            for v in MAS_APP_IDENTITY MAS_INSTALLER_IDENTITY; do
+              has="HAS_$v"
+              [ "${!has}" = true ] || fail "signing needs the secret $v (see docs/desktop.md)"
+            done
+          fi
+          if [ "$INPUT_UPLOAD" = true ]; then
+            for v in MAS_CERTIFICATES_P12 MAS_CERTIFICATES_PASSWORD MAS_PROVISIONING_PROFILE MAS_APP_IDENTITY MAS_INSTALLER_IDENTITY ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8; do
+              has="HAS_$v"
+              [ "${!has}" = true ] || fail "upload needs the secret $v (see docs/desktop.md)"
+            done
+            [[ "$MAS_APPLE_ID" =~ ^[0-9]+$ ]] || fail "upload needs the repository variable MAS_APPLE_ID (the app's numeric Apple ID)"
+            if [ -n "$MAS_PROVIDER_PUBLIC_ID" ] && ! [[ "$MAS_PROVIDER_PUBLIC_ID" =~ ^[A-Za-z0-9-]+$ ]]; then
+              fail "MAS_PROVIDER_PUBLIC_ID must be letters, digits and dashes"
+            fi
+          fi
+
+          {
+            echo "commit=$commit"
+            echo "version=$version"
+            echo "sign=$sign"
+            echo "upload=$INPUT_UPLOAD"
+            echo "release_tag=$INPUT_RELEASE_TAG"
+            echo "build=$build"
+          } >> "$GITHUB_OUTPUT"
+          echo "channel=$INPUT_CHANNEL commit=$commit version=$version sign=$sign upload=$INPUT_UPLOAD release_tag=$INPUT_RELEASE_TAG build=$build"
+
+  direct:
+    needs: validate
+    if: inputs.channel == 'direct' && needs.validate.outputs.build == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.validate.outputs.commit }}
           fetch-depth: 0
 
       - name: Set up Node
@@ -46,11 +223,43 @@ jobs:
         with:
           go-version-file: go.mod
 
+      - name: Stamp
+        env:
+          DESKTOP_VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          set -euo pipefail
+          build="$(make -s desktop-mac-build-number DESKTOP_VERSION="$DESKTOP_VERSION")"
+          {
+            echo "DESKTOP_VERSION=$DESKTOP_VERSION"
+            echo "DESKTOP_BUILD=$build"
+          } >> "$GITHUB_ENV"
+
+      # Off main: no signing material; the ad-hoc app shows the build works.
+      - name: Build the ad-hoc signed app
+        if: github.ref != 'refs/heads/main'
+        run: |
+          set -euo pipefail
+          make desktop-mac DESKTOP_VERSION="$DESKTOP_VERSION" DESKTOP_CHANNEL=direct DESKTOP_ANALYTICS_STAMP=on DESKTOP_BUILD="$DESKTOP_BUILD"
+          ditto -c -k --keepParent dist/desktop/Econumo.app dist/desktop/Econumo-app.zip
+
+      - name: Upload the ad-hoc app
+        if: github.ref != 'refs/heads/main'
+        uses: actions/upload-artifact@v7
+        with:
+          name: econumo-macos-app-smoke
+          path: dist/desktop/Econumo-app.zip
+          if-no-files-found: error
+          retention-days: 7
+
       # A throwaway keychain holds the Developer ID certificate for this run only.
       - name: Import the signing certificate
+        if: github.ref == 'refs/heads/main'
         env:
           MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
           MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          SIGN_IDENTITY: ${{ secrets.SIGN_IDENTITY }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         run: |
           set -euo pipefail
           for v in MACOS_CERTIFICATE_P12 MACOS_CERTIFICATE_PASSWORD SIGN_IDENTITY ASC_KEY_ID ASC_ISSUER_ID; do
@@ -69,6 +278,7 @@ jobs:
           security find-identity -v -p codesigning "$keychain"
 
       - name: Write the App Store Connect key
+        if: github.ref == 'refs/heads/main'
         env:
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: |
@@ -79,22 +289,19 @@ jobs:
           echo "ASC_KEY_PATH=$RUNNER_TEMP/AuthKey.p8" >> "$GITHUB_ENV"
 
       - name: Build, sign, notarize and staple the dmg
+        if: github.ref == 'refs/heads/main'
         env:
-          # latest-release.sh asks GitHub for the highest published release.
-          GH_TOKEN: ${{ github.token }}
-          INPUT_VERSION: ${{ inputs.version }}
+          # The same names as the maintainer's local shell, so `make desktop-mac-dmg`
+          # behaves identically here.
+          SIGN_IDENTITY: ${{ secrets.SIGN_IDENTITY }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         run: |
           set -euo pipefail
-          if [ -n "$INPUT_VERSION" ]; then
-            if ! printf '%s' "$INPUT_VERSION" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
-              echo "::error::version must look like v1.2.3"; exit 1
-            fi
-            make desktop-mac-dmg DESKTOP_VERSION="$INPUT_VERSION" DESKTOP_ANALYTICS_STAMP=on
-          else
-            make desktop-mac-dmg DESKTOP_ANALYTICS_STAMP=on
-          fi
+          make desktop-mac-dmg DESKTOP_VERSION="$DESKTOP_VERSION" DESKTOP_CHANNEL=direct DESKTOP_ANALYTICS_STAMP=on DESKTOP_BUILD="$DESKTOP_BUILD"
 
       - name: Upload the dmg
+        if: github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v7
         with:
           name: econumo-macos-dmg
@@ -107,3 +314,204 @@ jobs:
         run: |
           security delete-keychain "$RUNNER_TEMP/econumo-signing.keychain-db" 2>/dev/null || true
           rm -f "$RUNNER_TEMP/AuthKey.p8" "$RUNNER_TEMP/certificate.p12"
+
+  # The only job with a write token: it never checks out the tag, and takes the
+  # uploader from this workflow's own commit.
+  release-asset:
+    needs: [validate, direct]
+    if: needs.validate.outputs.release_tag != '' && needs.validate.outputs.build == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.workflow_sha }}
+          sparse-checkout: |
+            .github/scripts/upload-release-asset.sh
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: econumo-macos-dmg
+          path: release-asset
+
+      - name: Attach the dmg to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.validate.outputs.release_tag }}
+        run: |
+          set -euo pipefail
+          file="release-asset/Econumo-$TAG.dmg"
+          if [ ! -f "$file" ]; then
+            echo "::error::the build did not produce Econumo-$TAG.dmg"
+            ls -la release-asset
+            exit 1
+          fi
+          sh .github/scripts/upload-release-asset.sh "$TAG" "$file"
+
+  mas:
+    needs: validate
+    if: inputs.channel == 'mas'
+    # Pinned with its Xcode: App Store Connect checks the SDK a build was made with.
+    runs-on: macos-26
+    timeout-minutes: 60
+    # Signing runs are serialized across refs, so two uploads never compute the
+    # same build number; a branch smoke never queues behind or displaces one.
+    concurrency:
+      group: ${{ needs.validate.outputs.sign == 'true' && 'desktop-mac-store' || format('desktop-mac-store-smoke-{0}', github.run_id) }}
+      cancel-in-progress: false
+    env:
+      DESKTOP_VERSION: ${{ needs.validate.outputs.version }}
+      XCODE_APP: /Applications/Xcode_26.6.app
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.validate.outputs.commit }}
+          fetch-depth: 0
+
+      - name: Select Xcode
+        run: |
+          set -euo pipefail
+          if [ ! -d "$XCODE_APP" ]; then
+            echo "::error::$XCODE_APP is not on this runner image; pick one of:"
+            ls -d /Applications/Xcode*.app
+            exit 1
+          fi
+          sudo xcode-select -s "$XCODE_APP"
+          xcodebuild -version
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - name: Set up pnpm
+        run: npm install -g pnpm@11
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      # The one build number for this run: build, sign, package and upload all
+      # read it from here. Waiting for the next minute keeps it unique even when
+      # the previous run in the group finished within the same minute.
+      - name: Stamp
+        run: |
+          set -euo pipefail
+          now="$(date -u +%s)"
+          sleep $((60 - now % 60))
+          build="$(make -s desktop-mac-build-number DESKTOP_VERSION="$DESKTOP_VERSION")"
+          [[ "$build" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::bad build number '$build'"; exit 1; }
+          echo "DESKTOP_BUILD=$build" >> "$GITHUB_ENV"
+          echo "VERSION_REF=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          echo "build $build, version $DESKTOP_VERSION, commit $(git rev-parse HEAD)"
+
+      - name: Test the desktop package
+        run: |
+          set -euo pipefail
+          go test ./cmd/desktop/
+          # The darwin-only data folder test, named so the log shows it ran.
+          go test -v -run 'TestDataDirBase_IgnoresHOME' ./cmd/desktop/
+
+      - name: Build the mas flavour
+        run: make desktop-mac DESKTOP_VERSION="$DESKTOP_VERSION" DESKTOP_CHANNEL=mas DESKTOP_ANALYTICS_STAMP=on DESKTOP_BUILD="$DESKTOP_BUILD"
+
+      - name: Re-sign it with the sandbox entitlements
+        run: make desktop-mac-sandbox DESKTOP_VERSION="$DESKTOP_VERSION" DESKTOP_CHANNEL=mas DESKTOP_ANALYTICS_STAMP=on DESKTOP_BUILD="$DESKTOP_BUILD"
+
+      - name: Smoke-test the sandboxed app
+        run: |
+          set -euo pipefail
+          app="$PWD/dist/desktop/Econumo.app"
+          bash deploy/desktop/macos/sandbox-smoke.sh "$app" "$DESKTOP_VERSION" "$VERSION_REF" mas true "$app/Contents/MacOS/Econumo"
+
+      # The upload step's flags, checked against this Xcode's altool on every
+      # run, so a renamed flag fails here rather than at the first submission.
+      - name: Check the altool flags
+        run: |
+          set -euo pipefail
+          help="$(xcrun altool --help 2>&1 || true)"
+          echo "$help"
+          for flag in --upload-package --build-status --apple-id --bundle-version --bundle-short-version-string --platform --api-key --api-issuer --provider-public-id; do
+            grep -F -- "$flag" <<< "$help" > /dev/null || { echo "::error::xcrun altool has no $flag"; exit 1; }
+          done
+
+      - name: Signing skipped
+        if: needs.validate.outputs.sign != 'true'
+        run: echo "::notice::Smoke test passed. No pkg was signed (it needs main, version naming a published release, and the MAS_* secrets)."
+
+      - name: Import the store certificates and profile
+        if: github.ref == 'refs/heads/main' && needs.validate.outputs.sign == 'true'
+        env:
+          MAS_CERTIFICATES_P12: ${{ secrets.MAS_CERTIFICATES_P12 }}
+          MAS_CERTIFICATES_PASSWORD: ${{ secrets.MAS_CERTIFICATES_PASSWORD }}
+          MAS_PROVISIONING_PROFILE: ${{ secrets.MAS_PROVISIONING_PROFILE }}
+        run: |
+          set -euo pipefail
+          keychain="$RUNNER_TEMP/econumo-store.keychain-db"
+          keychain_password="$(openssl rand -base64 24)"
+          printf '%s' "$MAS_CERTIFICATES_P12" | base64 --decode > "$RUNNER_TEMP/store-certificates.p12"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$RUNNER_TEMP/store-certificates.p12" -P "$MAS_CERTIFICATES_PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          rm -f "$RUNNER_TEMP/store-certificates.p12"
+          security find-identity -v "$keychain"
+          profile="$RUNNER_TEMP/econumo-mas.provisionprofile"
+          printf '%s' "$MAS_PROVISIONING_PROFILE" | base64 --decode > "$profile"
+          echo "MAS_PROFILE_PATH=$profile" >> "$GITHUB_ENV"
+
+      - name: Sign and package the pkg
+        if: github.ref == 'refs/heads/main' && needs.validate.outputs.sign == 'true'
+        env:
+          MAS_APP_IDENTITY: ${{ secrets.MAS_APP_IDENTITY }}
+          MAS_INSTALLER_IDENTITY: ${{ secrets.MAS_INSTALLER_IDENTITY }}
+        run: make desktop-mac-store DESKTOP_VERSION="$DESKTOP_VERSION" DESKTOP_CHANNEL=mas DESKTOP_ANALYTICS_STAMP=on DESKTOP_BUILD="$DESKTOP_BUILD"
+
+      - name: Upload the pkg artifact
+        if: github.ref == 'refs/heads/main' && needs.validate.outputs.sign == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: econumo-macos-pkg
+          path: dist/desktop/*.pkg
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload to App Store Connect
+        if: github.ref == 'refs/heads/main' && needs.validate.outputs.sign == 'true' && needs.validate.outputs.upload == 'true'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          MAS_APPLE_ID: ${{ vars.MAS_APPLE_ID }}
+          MAS_PROVIDER_PUBLIC_ID: ${{ vars.MAS_PROVIDER_PUBLIC_ID }}
+        run: |
+          set -euo pipefail
+          [[ "$ASC_KEY_ID" =~ ^[A-Za-z0-9]+$ ]] || { echo "::error::ASC_KEY_ID must be letters and digits"; exit 1; }
+          keys="$RUNNER_TEMP/private_keys"
+          mkdir -p "$keys"
+          chmod 700 "$keys"
+          printf '%s\n' "$ASC_KEY_P8" > "$keys/AuthKey_$ASC_KEY_ID.p8"
+          chmod 600 "$keys/AuthKey_$ASC_KEY_ID.p8"
+          export API_PRIVATE_KEYS_DIR="$keys"
+          auth=(--api-key "$ASC_KEY_ID" --api-issuer "$ASC_ISSUER_ID")
+          if [ -n "$MAS_PROVIDER_PUBLIC_ID" ]; then auth+=(--provider-public-id "$MAS_PROVIDER_PUBLIC_ID"); fi
+          # This altool reads the bundle id, version and build from the pkg
+          # (desktop-mac-store checked them); --upload-package takes no others.
+          xcrun altool --upload-package "dist/desktop/Econumo-$DESKTOP_VERSION.pkg" "${auth[@]}"
+          # Processing starts after the upload, so a build not listed yet is not a failure.
+          xcrun altool --build-status --apple-id "$MAS_APPLE_ID" --bundle-version "$DESKTOP_BUILD" \
+            --bundle-short-version-string "${DESKTOP_VERSION#v}" --platform macos "${auth[@]}" ||
+            echo "::warning::App Store Connect does not list build $DESKTOP_BUILD of ${DESKTOP_VERSION#v} yet; check its processing there"
+
+      - name: Remove the signing material
+        if: always()
+        run: |
+          security delete-keychain "$RUNNER_TEMP/econumo-store.keychain-db" 2>/dev/null || true
+          rm -f "$RUNNER_TEMP/store-certificates.p12" "$RUNNER_TEMP/econumo-mas.provisionprofile"
+          rm -rf "${RUNNER_TEMP:?}/private_keys"

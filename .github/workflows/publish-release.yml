@@ -458,3 +458,28 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: gh workflow run publish-edge.yml --repo "$REPO" --ref main
+
+  # The direct desktop downloads, built and attached by the desktop workflows
+  # from main's definition. Nothing needs this job and each dispatch may fail:
+  # the release, R2 and edge never wait on or fail because of a desktop build.
+  desktop-assets:
+    name: Dispatch the Desktop Downloads
+    needs: [create-tag, create-github-release]
+    if: ${{ !cancelled() && needs.create-github-release.result == 'success' && (inputs.branch == 'main' || startsWith(inputs.branch, 'release/')) }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch the macOS dmg
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.create-tag.outputs.version }}
+        run: gh workflow run desktop-mac.yml --repo "$GITHUB_REPOSITORY" --ref main -f release_tag="$TAG"
+
+      - name: Dispatch the Windows installer
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.create-tag.outputs.version }}
+        run: gh workflow run desktop-windows.yml --repo "$GITHUB_REPOSITORY" --ref main -f release_tag="$TAG"

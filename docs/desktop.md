@@ -3,10 +3,14 @@
 The desktop app is the Econumo server running on a loopback port, shown in a native window.
 It is built from `cmd/desktop`; the design is
 `docs/superpowers/specs/2026-12-01-desktop-app-design.md` (Windows:
-`docs/superpowers/specs/2026-12-05-desktop-windows-design.md`). The Mac app is built on a Mac,
-by hand or by the manual **Desktop (macOS dmg)** workflow (see "Building in CI"); the Windows
-installer builds on any OS (see "Windows"). Neither is attached to releases or published to
-R2. Everything below the Windows section applies to both, with the Windows paths given there.
+`docs/superpowers/specs/2026-12-05-desktop-windows-design.md`; store builds:
+`docs/superpowers/specs/2026-12-07-desktop-store-packaging-design.md`). The Mac app is built on
+a Mac, by hand or by the **Desktop (macOS dmg)** workflow (see "Building in CI"); the Windows
+installer builds on any OS (see "Windows"). From the first release after v1.8.1 the signed dmg
+and the installer are attached to each GitHub release (see "Release assets"); nothing desktop
+is published to R2. Each app also has a store flavour, for the Mac App Store and the Microsoft
+Store (see "Store builds"). Everything below the Windows section applies to both, with the
+Windows paths given there; where a store build differs, "Store builds" says so.
 
 ## Building
 
@@ -20,8 +24,8 @@ You need a Mac with:
 | Command | Result |
 | --- | --- |
 | `make desktop-run` | Builds the SPA, then runs `cmd/desktop` with `go run` (no bundle, no icon). |
-| `make desktop-mac` | `dist/desktop/Econumo.app`: universal (arm64 + x86_64), ad-hoc signed, runs on the Mac that built it. |
-| `make desktop-mac-dmg` | Signs `Econumo.app` with the Developer ID, builds `dist/desktop/Econumo-<version>.dmg`, signs, notarizes and staples it, then checks it with `spctl`. `make desktop-mac-dist` is an alias. |
+| `make desktop-mac` | `dist/desktop/Econumo.app`: universal (arm64 + x86_64), ad-hoc signed, runs on the Mac that built it. `DESKTOP_CHANNEL=mas` builds the Mac App Store flavour instead (see "Store builds"). |
+| `make desktop-mac-dmg` | Signs `Econumo.app` with the Developer ID, builds `dist/desktop/Econumo-<version>.dmg`, signs, notarizes and staples it, then checks it with `spctl`. `make desktop-mac-dist` is an alias. Direct channel only. |
 
 On another OS each target stops with a "macOS only" message.
 
@@ -30,9 +34,9 @@ release (`.github/scripts/latest-release.sh`) and `VERSION_REF` is the commit. O
 it with `DESKTOP_VERSION=vX.Y.Z`. The bundle's `CFBundleShortVersionString` is that
 version without the `v`, or `0.0.0` for a `dev` build.
 
-The icon is built during the build from `web/public/icons/android-chrome-512x512.png`
-(`sips` writes the `.iconset`, `iconutil` turns it into `Econumo.icns`). No `.icns` is
-committed.
+The icon is built during the build from `deploy/desktop/icon-1024.png` (`sips` writes the
+`.iconset` up to 1024 px, which the App Store needs, and `iconutil` turns it into
+`Econumo.icns`). No `.icns` is committed.
 
 The app needs macOS 13 Ventura or later (`LSMinimumSystemVersion` and
 `MACOSX_DEPLOYMENT_TARGET`). That is the floor of the Go toolchain itself
@@ -101,9 +105,11 @@ shows why.
 
 ### Entitlements
 
-The entitlements file is empty. The app is not sandboxed: the sandbox would move the data
-folder into `~/Library/Containers/…`, where the CLI and the MCP relay could not find it.
-WebKit's JIT runs in WebKit's own processes, and the Go runtime writes no executable
+This section is the direct build (the dmg). The Mac App Store build is sandboxed and has its
+own entitlements; see "Store builds".
+
+The direct build's entitlements file is empty. It is not sandboxed, so its data stays in the
+ordinary `~/Library/Application Support/Econumo` that earlier builds used. WebKit's JIT runs in WebKit's own processes, and the Go runtime writes no executable
 memory, so the hardened runtime should need no exceptions. If notarization or launch fails
 without one, add only that entitlement and record it here with the reason.
 
@@ -113,21 +119,38 @@ without one, add only that entitlement and record it here with the reason.
 
 ### Info.plist
 
-`deploy/desktop/macos/Info.plist` is a template: the build replaces `__VERSION__`.
+`deploy/desktop/macos/Info.plist` is a template: the build replaces `__VERSION__`,
+`__BUNDLE_ID__` (`com.econumo.desktop`, or `com.econumo.desktop.mas` for the store build) and
+`__BUILD__` (`CFBundleVersion`: the short version for the direct build, `DESKTOP_BUILD` for the
+store build).
 `NSAppTransportSecurity` → `NSAllowsLocalNetworking` is a guard so the web view may load the
 plain-http `http://127.0.0.1:<port>` page. It is not yet known whether that page loads
 without it.
 
 ## Building in CI
 
-`.github/workflows/desktop-mac.yml` ("Desktop (macOS dmg)") runs only when started by hand:
-GitHub, Actions, Desktop (macOS dmg), Run workflow, pick the branch, optionally a version
-(`vX.Y.Z`; empty means the highest published release). On a macOS runner it imports the
-certificate into a throwaway keychain, writes the App Store Connect key to a temp file and
-runs the same `make desktop-mac-dmg`. The dmg is attached to the run as the
-`econumo-macos-dmg` artifact for 30 days.
+`.github/workflows/desktop-mac.yml` ("Desktop (macOS dmg)"; the name is kept although it
+also builds the store pkg) runs when started by hand (GitHub, Actions, Desktop (macOS dmg),
+Run workflow) or when Publish Release dispatches it (see "Release assets"). Inputs:
 
-Repository secrets (Settings, Secrets and variables, Actions):
+| Input | Meaning |
+| --- | --- |
+| `channel` | `direct` (the dmg, default) or `mas` (the Mac App Store pkg, see "Store builds"). |
+| `version` | `vX.Y.Z`. For `direct`, the version to stamp (empty = the highest published release). For `mas`, a published release to build and sign, from `main` only (empty = smoke-test the branch head). |
+| `upload` | `mas` only: send the signed pkg to App Store Connect. Needs `main`, `version` and every store secret. |
+| `release_tag` | `vX.Y.Z`, `main` only: build the dmg of that published release and attach it to the release. Publish Release sets it. |
+
+A first `validate` job checks every input before any job sees a secret. A request that needs
+credentials on another ref (`upload`, a `mas` `version` or `release_tag` from a branch) fails
+there instead of being skipped.
+
+For `direct`, on `main` the job imports the certificate into a throwaway keychain, writes the
+App Store Connect key to a temp file and runs `make desktop-mac-dmg`; the dmg is the
+`econumo-macos-dmg` artifact (30 days). From any other branch it uses no secret: it builds the
+ad-hoc signed app with `make desktop-mac` and keeps it as `econumo-macos-app-smoke`. Both are
+stamped with analytics on.
+
+Repository secrets for the direct dmg (Settings, Secrets and variables, Actions):
 
 | Secret | Value |
 | --- | --- |
@@ -137,6 +160,8 @@ Repository secrets (Settings, Secrets and variables, Actions):
 | `ASC_KEY_ID` | The App Store Connect API key id. |
 | `ASC_ISSUER_ID` | The App Store Connect issuer id. |
 | `ASC_KEY_P8` | The full text of the key's `AuthKey_<id>.p8` file. |
+
+The store build's secrets are listed under "Store builds".
 
 ## Windows
 
@@ -151,7 +176,8 @@ and macOS; no Windows machine is needed.
 
 | Command | Result |
 | --- | --- |
-| `make desktop-windows` | Builds the SPA, `dist/desktop/windows/Econumo.exe` (`-H windowsgui`, so no console window) and `dist/desktop/Econumo-Setup-<version>.exe`. |
+| `make desktop-windows` | Builds the SPA, `dist/desktop/windows/Econumo.exe` (`-H windowsgui`, so no console window) and `dist/desktop/Econumo-Setup-<version>.exe`. Direct channel only. |
+| `make desktop-windows-exe` | Only `dist/desktop/windows/Econumo.exe`, never signed. With `DESKTOP_CHANNEL=msstore` it is the Store flavour and the MSIX logos go to `dist/desktop/windows/msix-assets/` (see "Store builds"). |
 
 The version is stamped as for the Mac build. The exe's icon, version info and manifest
 (per-monitor DPI v2, common controls v6, long paths) are compiled into a `.syso` by
@@ -163,7 +189,8 @@ Builds are unsigned, so Windows SmartScreen shows "Windows protected your PC" on
 launch of the installer: More info, Run anyway. To sign, export `WINDOWS_SIGN_CMD`: a command
 the build runs with the file path appended, on `Econumo.exe` and on the finished installer
 (for example a `jsign` call for Azure Trusted Signing, or `osslsigncode` with a `.pfx`). It is
-read only from the environment and never printed.
+read only from the environment and never printed. The installer is stamped with analytics off
+(`DESKTOP_ANALYTICS_STAMP` empty), also in CI.
 
 ### The installer
 
@@ -176,6 +203,9 @@ running after the window is closed), then retry. `/S` installs silently. Uninsta
 the data folder.
 
 ### How it differs from the Mac app
+
+This is the installed (direct) build. The Microsoft Store build keeps its data, CLI path and
+uninstall behaviour elsewhere; see "Store builds".
 
 - Data folder: `%LOCALAPPDATA%\Econumo` (the local, not the roaming, AppData: a SQLite
   database must not roam), with the same files as below plus `WebView2\`, the window's
@@ -201,21 +231,35 @@ the data folder.
 
 ### Building in CI
 
-`.github/workflows/desktop-windows.yml` ("Desktop (Windows installer)") runs only when started
-by hand, with the same optional version input as the Mac workflow. It builds the installer on
-Linux (artifact `econumo-windows-installer`, 30 days), then on a Windows runner installs it
+`.github/workflows/desktop-windows.yml` ("Desktop (Windows installer)") runs when started by
+hand or dispatched by Publish Release, with the inputs `channel` (`direct`, default, or
+`msstore`, see "Store builds"), `version` and `release_tag` (as for the Mac workflow; a
+`msstore` `version` needs `main`). A `validate` job checks them first. For `direct` it builds
+the installer on Linux (artifact `econumo-windows-installer` on `main`,
+`econumo-windows-installer-smoke` elsewhere, 30 days), then on a Windows runner installs it
 silently, runs the Go smoke tests against the installed exe (`TestSmoke_*` in `cmd/desktop`:
 `version` prints in a real console and into a redirected file; a second launch while the
 first holds the lock without a window exits 0 silently), launches it, checks `/health`, takes
 a screenshot, launches it a second time (that copy must exit at once), checks the CLI and the
 MCP relay over pipes, closes the window (the app must quit with 0 and remove `listening`) and
 uninstalls it (the data must stay). The screenshot and logs are the
-`econumo-windows-smoke` artifact. The optional `WINDOWS_SIGN_CMD` secret signs the build.
+`econumo-windows-smoke` artifact. The optional `WINDOWS_SIGN_CMD` secret signs the build, and
+only a run on `main` sees it: a branch build is always unsigned.
 `go-tests.yml` also runs `cmd/desktop`'s tests on Windows on every push that touches it.
 
 ## The data folder
 
-Everything lives in `~/Library/Application Support/Econumo` (Windows: `%LOCALAPPDATA%\Econumo`):
+Each build has its own data folder, and none reads another's:
+
+| Build | Data folder |
+| --- | --- |
+| Mac, direct (dmg) | `~/Library/Application Support/Econumo` |
+| Mac App Store | `~/Library/Containers/com.econumo.desktop.mas/Data/Library/Application Support/Econumo` |
+| Windows, direct (installer) | `%LOCALAPPDATA%\Econumo` |
+| Microsoft Store | `%LOCALAPPDATA%\Packages\<package family>\LocalState\Econumo` (removed when the app is uninstalled) |
+
+The window, the CLI and the MCP relay of one build all resolve the same folder, also when
+started with no `HOME`. Each holds:
 
 | Path | What |
 | --- | --- |
@@ -233,12 +277,18 @@ for the app, not in this folder.
 
 ## Updating
 
-There is no auto-update yet. When a newer release is published, the app shows the usual
-"Econumo <version> is out" notice (sidebar and Settings); it opens the release notes on
-econumo.com, which link the dmg. Download it, quit Econumo, and drag the new `Econumo.app`
-into `/Applications` over the old one. The data folder is untouched; the next launch takes a
-backup and runs the database migrations. There is no downgrade: an older build may refuse a
-database a newer one has migrated (restore a file from `backups/` for that).
+- **Direct builds (dmg, installer).** There is no auto-update. When a newer release is
+  published, the app shows the usual "Econumo <version> is out" notice (sidebar and
+  Settings); it opens the release notes on econumo.com, which link the dmg and the installer
+  (both are attached to the GitHub release, see "Release assets"). On a Mac, download the dmg,
+  quit Econumo, and drag the new `Econumo.app` into `/Applications` over the old one; on
+  Windows, run the new installer over the old one.
+- **Store builds (`mas`, `msstore`).** The store updates the app. The app never asks GitHub
+  for releases and never shows the update notice, even with `ECONUMO_CHECK_UPDATES` set.
+
+Either way the data folder is untouched; the next launch takes a backup and runs the database
+migrations. There is no downgrade: an older build may refuse a database a newer one has
+migrated (restore a file from `backups/` for that).
 
 ## Users
 
@@ -282,7 +332,15 @@ created. It signs that user out everywhere.
 ## CLI and recovery
 
 The app's binary is also the CLI. It runs the usual management commands against the same
-data folder:
+data folder. Use the path the app itself reports: Settings -> Personal settings -> Connected
+apps -> "Create a token" shows it as the `command` of the Claude Desktop config. It always
+names the build that is running, so copy it again after moving the app or switching builds.
+
+| Build | Path |
+| --- | --- |
+| Mac, direct or App Store | `/Applications/Econumo.app/Contents/MacOS/Econumo` (the store build runs sandboxed from there, against its container) |
+| Windows, direct | `%LOCALAPPDATA%\Programs\Econumo\Econumo.exe` |
+| Microsoft Store | `%LOCALAPPDATA%\Microsoft\WindowsApps\<package family>\econumo.exe` (the execution alias) |
 
 ```bash
 /Applications/Econumo.app/Contents/MacOS/Econumo help
@@ -290,10 +348,319 @@ data folder:
 /Applications/Econumo.app/Contents/MacOS/Econumo user:change-email <old-email> <new-email>
 ```
 
+On Windows, in cmd, quote the path:
+
+```bat
+"%LOCALAPPDATA%\Microsoft\WindowsApps\<package family>\econumo.exe" user:change-password <email> <new-password>
+```
+
 The desktop app sends no email, so "Forgot password" is not offered. If you forget your
 password, use `user:change-password`. If you need to change your email, use
 `user:change-email`. Commands are safe while the app runs: the database waits up to 5 s
 for the other process before a write fails.
+
+## Store builds
+
+Design: `docs/superpowers/specs/2026-12-07-desktop-store-packaging-design.md`. A store build
+is the same `cmd/desktop` binary with a different channel stamp, bundle settings and
+packaging. It is local only, like the direct build.
+
+### The channel stamp
+
+`DESKTOP_CHANNEL` (a make variable, stamped with `-X …version.Channel`) is `direct` (also what
+an empty stamp means), `mas` (Mac App Store) or `msstore` (Microsoft Store). It is never read
+from the environment. The runtime config serves it as `DESKTOP_CHANNEL`, in desktop mode only.
+A store channel switches:
+
+- **Updates:** the app never asks GitHub for releases and never shows the "Econumo <version>
+  is out" notice, even with `ECONUMO_CHECK_UPDATES` set. The store updates the app.
+- **Analytics:** store builds are stamped with analytics on (`DESKTOP_ANALYTICS_STAMP=on`),
+  like every official build. The screens that create a user (the first-run form and the Add
+  user dialog) then carry one line: "Econumo shares anonymous usage data to help improve the
+  app. You can turn this off in Settings. Privacy policy", linking
+  `https://econumo.com/docs/legal/privacy-policy/`. Creating the user is the agreement; each
+  user's analytics switch in Settings withdraws it. A direct build never shows the line.
+- **Data folder and CLI path** (Microsoft Store only; the Mac store build gets its container
+  from the sandbox): see below.
+
+### Mac App Store (`mas`)
+
+The bundle is `Econumo.app` with the id `com.econumo.desktop.mas`, macOS 13.0 or later
+(both slices are checked for `minos 13.0`). `CFBundleShortVersionString` is the release
+version; `CFBundleVersion` is `DESKTOP_BUILD`: the days since 2026-01-01 plus 1, then the
+UTC hour and minute, read from one clock (for example `346.7.21`), so every upload of one
+version has a new, higher build number.
+
+Entitlements (`deploy/desktop/macos/Econumo.mas.entitlements`, plus two keys taken from the
+provisioning profile at signing time):
+
+| Entitlement | Why |
+| --- | --- |
+| `com.apple.security.app-sandbox` | The Mac App Store requires the sandbox. |
+| `com.apple.security.network.server` | The app's own server listens on `127.0.0.1`; the window, the CLI's checks and the MCP relay talk to it. It never listens on another address. |
+| `com.apple.security.network.client` | The web view connects to that loopback server; SimpleFIN and exchange-rate requests go out. |
+| `com.apple.security.files.user-selected.read-only` | The CSV import's file picker. |
+| `com.apple.security.files.downloads.read-write` | Exports (CSV, the Delete my data download) are saved to Downloads. A refused or failed write shows "The download failed" on the window. |
+| `com.apple.application-identifier` | From the profile: `<team id>.com.econumo.desktop.mas`. `make desktop-mac-store` refuses a profile for another id. |
+| `com.apple.developer.team-identifier` | From the profile. |
+
+There is no `com.apple.security.cs.*` exception and no keychain group.
+
+**Data.** `~/Library/Containers/com.econumo.desktop.mas/Data/Library/Application Support/Econumo`,
+with the same files as the direct build. The CLI and the relay are the bundle's own binary,
+which carries the sandbox in its signature, so they find the same container, also with no
+`HOME` (the CI smoke checks this with `env -i`).
+
+**One `Econumo.app` in `/Applications`.** The dmg and the store app have the same name, so
+only one can sit in `/Applications`. Before installing the store build, move the data across
+(below), then delete or rename the direct one. After any move or rename, copy the Claude
+Desktop config from Connected apps again.
+
+**Before deleting the store app**, copy a snapshot of the database out (step 2 of "Moving
+data between builds", with a destination outside the container): removing the app may remove
+its container.
+
+**Building by hand** (on a Mac; a submission comes from CI):
+
+| Command | Needs | Result |
+| --- | --- | --- |
+| `make desktop-mac-build-number` | | Prints a `DESKTOP_BUILD`. Pass the same value to the next two. |
+| `make desktop-mac DESKTOP_CHANNEL=mas DESKTOP_BUILD=<b>` | `DESKTOP_BUILD` as three integers | The store flavour of `dist/desktop/Econumo.app`, ad-hoc signed without the sandbox. |
+| `make desktop-mac-sandbox` | the mas bundle | Re-signs it ad hoc with the sandbox entitlements (no profile keys), for trying it or the smoke. |
+| `make desktop-mac-store DESKTOP_BUILD=<b>` | `MAS_APP_IDENTITY` ("Apple Distribution: …"), `MAS_INSTALLER_IDENTITY` ("3rd Party Mac Developer Installer: …"), `MAS_PROFILE_PATH` (the Mac App Store provisioning profile), the same `DESKTOP_VERSION` and `DESKTOP_BUILD` the bundle was built with | Embeds the profile, signs the bundle for distribution, wraps it in `dist/desktop/Econumo-<version>.pkg` signed with the installer identity, checks it with `pkgutil`. Never builds, so the pkg holds the bundle that was tested. |
+
+Add `DESKTOP_ANALYTICS_STAMP=on` to `desktop-mac` to match CI. The three `MAS_*` values are
+read only from the environment.
+
+**CI** (`desktop-mac.yml`, `channel: mas`), on a `macos-26` runner with Xcode 26.6:
+
+1. From a branch (`version` empty): builds the mas flavour from the branch head, runs
+   `go test ./cmd/desktop/`, re-signs it with the sandbox entitlements and runs
+   `deploy/desktop/macos/sandbox-smoke.sh` (launch, data in the container and none in the
+   real Application Support, `/health`, the served config, CLI create and change-password,
+   second launch, the relay with and without an environment, quit). It ends with "signing
+   skipped" and uses no secret.
+2. From `main` with `version` naming a published release: the same steps on that release's
+   commit, then, with the store secrets set, `make desktop-mac-store` on the same bundle; the
+   pkg is the `econumo-macos-pkg` artifact. Signing runs one at a time.
+3. With `upload: true` as well: `xcrun altool --upload-package` sends the pkg with the App
+   Store Connect API key (altool reads the bundle id, version and build from the pkg), then a
+   build-status query that only warns, since processing starts after the upload. Submitting
+   for review stays a manual step in App Store Connect.
+
+`version` must be a release whose tag already contains these targets and the smoke script,
+so the first store build is of the first release cut after this change.
+
+Repository secrets and variables for the store build:
+
+| Name | Kind | Value |
+| --- | --- | --- |
+| `MAS_CERTIFICATES_P12` | secret | One `.p12` with both the Apple Distribution and the Mac Installer Distribution certificates and their keys, base64-encoded. |
+| `MAS_CERTIFICATES_PASSWORD` | secret | Its export password. |
+| `MAS_PROVISIONING_PROFILE` | secret | The Mac App Store provisioning profile for `com.econumo.desktop.mas`, base64-encoded. |
+| `MAS_APP_IDENTITY` | secret | The Apple Distribution identity's full name. |
+| `MAS_INSTALLER_IDENTITY` | secret | The installer identity's full name (`3rd Party Mac Developer Installer: …`). |
+| `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` | secret | The App Store Connect API key, as for notarization; for `upload` its role must allow uploads (App Manager or Admin). |
+| `MAS_APPLE_ID` | variable | The app record's numeric Apple ID (App Store Connect, App Information). Needed for `upload`. |
+| `MAS_PROVIDER_PUBLIC_ID` | variable, optional | The provider's public id, only if the account has more than one provider. |
+
+### Microsoft Store (`msstore`)
+
+The package is an MSIX around the same `Econumo.exe`, stamped `msstore`: x64,
+`Windows.Desktop` from Windows 10 2004 (`10.0.19041.0`), the restricted capability
+`runFullTrust`, the execution alias `econumo.exe`, version `X.Y.Z.0`, eleven languages
+(`en-US`, `de es fr it nl pl pt ru uk`, `zh-Hans`). The manifest template is
+`deploy/desktop/windows/AppxManifest.xml`; `deploy/desktop/windows/msix.ps1` fills it and packs
+it with the Windows SDK's `makeappx`. The package is unsigned: Partner Center signs it after
+certification and delivers updates.
+
+**Data.** `%LOCALAPPDATA%\Packages\<package family>\LocalState\Econumo`: the database and its
+sidecar files, `econumo.lock`, `port`, `listening`, `logs\`, `backups\` and `WebView2\`. The
+build asks Windows for its package and refuses to start without one; it never reads or writes
+`%LOCALAPPDATA%\Econumo`, so a direct install on the same PC keeps its own data. **Uninstalling
+the Store app removes this folder, with the database and backups.** Copy a database snapshot
+out first (step 2 of "Moving data between builds", with a destination outside `Packages`).
+
+**CLI and relay.** The install folder of a Store app is versioned and not meant to be run
+from, so the package declares the alias. "Connect an AI app" (Connected apps) and the recovery
+commands use the full per-package path,
+`%LOCALAPPDATA%\Microsoft\WindowsApps\<package family>\econumo.exe`, for Terminal and Claude
+Desktop. A bare `econumo.exe` works too while the alias is on (Settings, Apps, Advanced app
+settings, App execution aliases), but another program can shadow it. The package family is in
+that path, or in `Get-AppxPackage *Econumo* | Select PackageFamilyName`.
+
+**Beside the direct build.** Both can be installed on one PC. Their data is separate, and their
+windows have different classes, so a second launch of one never brings the other forward.
+
+**Building by hand.** `make desktop-windows-exe DESKTOP_CHANNEL=msstore DESKTOP_ANALYTICS_STAMP=on`
+(any OS) writes the exe and `msix-assets\`; then on Windows with the SDK:
+
+```powershell
+.\deploy\desktop\windows\msix.ps1 -Exe dist\desktop\windows\Econumo.exe -Assets dist\desktop\windows\msix-assets `
+  -Version 1.9.0.0 -IdentityName <name> -Publisher 'CN=...' -PublisherDisplayName <name> -Out Econumo.msix
+```
+
+**CI** (`desktop-windows.yml`, `channel: msstore`). Linux builds the Store exe with its logos
+and a direct exe. A Windows runner packs `X.Y.Z.0` and `X.Y.(Z+1).0`, signs copies with a
+throwaway certificate whose subject is the package's publisher, and runs
+`deploy/desktop/windows/msix-smoke.ps1`: install beside a seeded direct install, `TestSmoke_*`
+through the alias, `/health`, the served config, CLI and relay, a second launch of each build
+bringing its own window forward, the update to the second version keeping the data, uninstall
+removing it, and every file of the direct install unchanged. Only after the smoke passes is the
+unsigned `.msix` uploaded: as `econumo-windows-msix`, the file for Partner Center, when the run
+is on `main` with `version` naming a published release and all three repository variables
+set; otherwise as `econumo-windows-msix-smoke` (a partial set mixes in the defaults and is
+labelled `-smoke` too). The logs and screenshots are `econumo-windows-msstore-smoke-logs`. As on
+the Mac, `version` must be a release whose tag already contains this packaging.
+
+Repository variables (plain values, not secrets; Partner Center, the app, Product
+management, Product identity):
+
+| Variable | Partner Center field | Default (branch smoke only) |
+| --- | --- | --- |
+| `MSSTORE_IDENTITY_NAME` | Package/Identity/Name | `Econumo.Dev` |
+| `MSSTORE_PUBLISHER` | Package/Identity/Publisher (`CN=…`) | `CN=EconumoDev` |
+| `MSSTORE_PUBLISHER_DISPLAY_NAME` | Package/Properties/PublisherDisplayName | `Econumo` |
+
+### Moving data between builds
+
+For a tester moving from the dmg to the Mac App Store build, or from the installer to the
+Microsoft Store build (or back). The users, passwords and data move with the database; each
+user signs in again, and the Claude Desktop config must be copied again.
+
+1. Open the new build once, so its data folder exists, then quit it again. Quit the old app
+   too (and Claude Desktop, which may keep `Econumo mcp` running), so both are closed before
+   the snapshot.
+2. Make a snapshot of the old database into a fresh file. Do not copy the bare file: data
+   still in the write-ahead log would be lost.
+
+   ```bash
+   sqlite3 "<old folder>/econumo.sqlite" "VACUUM INTO '<snapshot>'"
+   ```
+
+   macOS ships `sqlite3`; on Windows use `sqlite3.exe` from sqlite.org's command-line tools.
+   `<snapshot>` must not exist yet.
+3. In the new data folder, move `econumo.sqlite` and any `econumo.sqlite-wal` and
+   `econumo.sqlite-shm` aside (to another folder, or rename them).
+4. Put the snapshot in the new data folder as `econumo.sqlite`, and open the new build.
+
+The folders are in the table under "The data folder". On a Mac the container is easiest to
+reach from Terminal; on Windows paste the path into Explorer's address bar.
+
+## Release assets
+
+`publish-release.yml` cuts a release as before, then its last job, "Dispatch the Desktop
+Downloads", runs `desktop-mac.yml` and `desktop-windows.yml` from `main` with `release_tag`
+set to the new tag (for a release from `main` or a `release/*` branch). No release job waits
+for them, so a failed desktop build never holds back or breaks a release.
+
+Each run checks that the tag is a published release whose commit is on `main` or a protected
+`release/*` branch, builds the direct download of that commit and attaches it:
+
+- `Econumo-<tag>.dmg`: signed with the Developer ID, notarized and stapled, analytics on.
+- `Econumo-Setup-<tag>.exe`: attached only after the installer smoke passes. It is unsigned
+  unless the `WINDOWS_SIGN_CMD` secret is set (SmartScreen warns on first launch) and is
+  stamped with analytics off.
+
+An asset that is already there is left alone, so a second run for one tag changes nothing. To
+retry a failed build, run the workflow again from `main` with the same `release_tag`. A
+half-uploaded asset (state `starter`) is never replaced: it blocks every later run for that
+tag until it is deleted by hand (`gh release delete-asset <tag> <file>`).
+
+Releases up to v1.8.1 contain no desktop app: a run for such a tag ends green with a notice
+and attaches nothing. Assets appear from the next release on. Store builds are never attached.
+
+## Submission check-lists
+
+These are owner actions; nothing in CI does them.
+
+### Mac App Store
+
+1. In the Apple Developer account: register the explicit id `com.econumo.desktop.mas`, create
+   the Apple Distribution and Mac Installer Distribution certificates and a Mac App Store
+   provisioning profile for that id. Store them as the secrets above.
+2. Create the app record in App Store Connect (free, category Finance) and set
+   `MAS_APPLE_ID`.
+3. Answer Apple's encryption questions before the first upload (the binary carries Go's TLS
+   and AES; SimpleFIN uses WebCrypto AES-GCM). Then set `ITSAppUsesNonExemptEncryption` in
+   `deploy/desktop/macos/Info.plist` for the mas flavour, with the value the answers give (a
+   one-line follow-up change).
+4. Check that the release to submit contains PR #513 (Delete my data; it is on `main`), then
+   dispatch `desktop-mac.yml` from `main` with `channel: mas`, `version: <that release>` and
+   `upload: true`.
+5. Install that build from TestFlight on a Mac and repeat the smoke's steps by hand: first
+   launch, create a user (the usage-data line shows), quit and reopen (still signed in), data
+   in the container and none in `~/Library/Application Support/Econumo`, a second launch from
+   Terminal prints "Econumo is already running", `user:change-password` from Terminal.
+   Then what the smoke cannot do:
+   - a CSV export lands in Downloads;
+   - the CSV import opens through the picker;
+   - Claude Desktop as the launcher makes an authenticated tool call with the config from
+     Connected apps.
+6. Test Delete my data in that build: a user with a password and one without, the last user,
+   with Downloads access refused (the window says "The download failed", and the user can
+   still be deleted), and what the other user of a shared budget keeps.
+7. Privacy label: at least a user id and product interaction, used for analytics and linked
+   to the user. Check first what else the build sends: the feedback form (its text and an
+   optional email), SimpleFIN (to the user's own bridge). Link the privacy policy in the
+   listing.
+8. Review notes (adapt):
+
+   > Econumo is a personal budgeting app that keeps all data on this Mac. It provides no
+   > financial service: it records what the user types or imports from a file. The app runs
+   > a small web server bound to 127.0.0.1 only, inside the app, and shows it in its window;
+   > every screen uses it (hence `network.server`). Nothing listens on other addresses.
+   >
+   > To try it offline: open the app, create a user (name, any email, no password), add an
+   > account and a few transactions, open Budget and set a plan. The email is only an identity
+   > for a later move to a server; the app sends no email. Connecting a bank (SimpleFIN) is
+   > optional and needs the user's own bridge. The screen that creates a user says the app
+   > shares anonymous usage data, which each user can turn off in Settings. Settings,
+   > Personal settings, Delete my data removes a user and its data.
+
+9. Submit for review in App Store Connect.
+
+### Microsoft Store
+
+1. Reserve the name in Partner Center (individual account; check policy 10.14 at this point),
+   then copy Package/Identity/Name, Package/Identity/Publisher and
+   Package/Properties/PublisherDisplayName into the three `MSSTORE_*` repository variables.
+2. Dispatch `desktop-windows.yml` from `main` with `channel: msstore` and `version: <release>`
+   (a release containing PR #513); download `econumo-windows-msix`.
+3. Upload it to a new submission. Justify `runFullTrust`: "Econumo is a Win32 desktop app: a
+   native window around a local web server bound to 127.0.0.1, a command-line interface for
+   account recovery, and a stdio relay that local AI apps start through the execution alias."
+4. Put the WebView2 requirement at the top of the listing: "Requires the Microsoft Edge
+   WebView2 Runtime (included in Windows 11 and in up-to-date Windows 10)." Link the privacy
+   policy.
+5. Use the same review notes as for the Mac (loopback listener, offline walkthrough, the
+   local email, optional bank connection, the usage-data notice).
+6. Once Partner Center has validated the package, install the certified build from the Store
+   and check: a Windows 10 PC, a PC without the WebView2 Runtime (the message and Microsoft's
+   download page), CSV export and import, `user:change-password` through the alias path in
+   Terminal, Claude Desktop making an authenticated tool call with the config from Connected
+   apps, Delete my data as on the Mac, and uninstall removing the data folder.
+7. Submit for certification.
+
+### Both
+
+- Link `Econumo-<tag>.dmg` and `Econumo-Setup-<tag>.exe` from the econumo.com release page
+  that the update notice opens, once a release carries them.
+
+### Not exercised yet
+
+What CI has not run, because the secrets or accounts do not exist yet or the path runs only
+from `main`:
+
+- the Mac store signing, `desktop-mac-store`, the pkg artifact and the App Store Connect
+  upload and build-status query (no store secrets);
+- an MSIX with the real Partner Center identity (`econumo-windows-msix`), and Partner Center's
+  own validation of the manifest (eleven languages, no PRI);
+- the release-asset path (a `release_tag` run from `main`, the upload of the dmg and the
+  installer, Publish Release's dispatch) and a store `version` build from `main`;
+- Claude Desktop itself as the relay's parent, export to Downloads and the import picker in a
+  sandboxed build, a TestFlight build, Windows 10, a PC without WebView2, the "download
+  failed" alert.
 
 ## Mac check-list (the spike)
 

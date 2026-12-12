@@ -6180,7 +6180,10 @@ A dedicated pass on Mobile (375×812) and Tablet (768×1024):
 ## 14a. Desktop app (macOS and Windows shells)
 
 Run in the desktop app (`APP_MODE` is `desktop`); a server install must be unchanged.
-Every item applies to both shells unless marked Windows; the Windows-only ones are at the end.
+Every item applies to both shells unless marked Windows; the Windows-only ones follow, then
+the store builds (`docs/desktop.md`, "Store builds"). "Direct" means the dmg, the Windows
+installer or `make desktop-run`; the items above "Store builds" hold for the store builds too
+unless they name the direct build. None of these is a phone item.
 
 - [ ] No service worker is registered in the desktop app; a server install
       still registers it in production builds.
@@ -6344,14 +6347,19 @@ Every item applies to both shells unless marked Windows; the Windows-only ones a
 - [ ] `ECONUMO_INACTIVE_USER_MONTHS` / `ECONUMO_USER_DELETION_DAYS` set in the
       environment have no effect in the desktop app: no inactivity row, and no
       user is marked or wiped by the daily job.
-- [ ] The dmg built by the Desktop (macOS) workflow sends analytics: events
+- [ ] Direct build: the dmg built by the Desktop (macOS) workflow sends analytics: events
       carry `app_mode` `desktop` (and `server` on a server install from an
       official build). A local `make desktop-run` or a dmg built by hand
-      serves `"PRODUCT_ANALYTICS":false` and sends nothing to `t.econumo.com`.
-- [ ] When a newer release is published, the desktop app shows the same
+      serves `"PRODUCT_ANALYTICS":false` and sends nothing to `t.econumo.com`, and so does
+      the Windows installer, also when built by the workflow.
+- [ ] Direct build: when a newer release is published, the desktop app shows the same
       "Econumo <version> is out" sidebar notice and Settings row as a server;
       clicking it opens the release notes on econumo.com in the default
       browser, not inside the app window.
+- [ ] Mac (dmg and App Store build): a download that fails, for example with
+      access to Downloads refused in System Settings -> Privacy & Security ->
+      Files and Folders, shows a "The download failed" alert on the window with
+      the reason; the window stays usable.
 - [ ] Windows: `Econumo-Setup-<version>.exe` installs without an admin
       prompt into `%LOCALAPPDATA%\Programs\Econumo`, adds an "Econumo"
       Start menu entry (and a desktop shortcut only when its checkbox on the
@@ -6359,7 +6367,7 @@ Every item applies to both shells unless marked Windows; the Windows-only ones a
       Installed apps with its icon and version. "Open Econumo" on the last
       page starts it.
 - [ ] Windows: the window opens on the user list, sharp on a 150% scaled
-      display; the data lives in `%LOCALAPPDATA%\Econumo` (database, port,
+      display; the installed build's data lives in `%LOCALAPPDATA%\Econumo` (database, port,
       logs, backups, `WebView2`). Quitting and reopening keeps the user
       signed in.
 - [ ] Windows: Ctrl+C / Ctrl+V and the right-click menu work in text fields;
@@ -6374,16 +6382,57 @@ Every item applies to both shells unless marked Windows; the Windows-only ones a
       starting it again right after closing the window (while the closing
       copy is still stopping its server) opens a new window once that copy
       has quit (within about 10 s), rather than doing nothing.
-- [ ] Windows: running a newer installer while Econumo is open asks to close
+- [ ] Windows installer: running a newer installer while Econumo is open asks to close
       Econumo and quit any AI app that uses it (such as Claude Desktop), then
       retry; with the window closed but Claude Desktop still running, Retry
       keeps asking until Claude Desktop is quit; after that the upgrade
       completes and the data is kept. Uninstalling removes the program, shortcuts and the Installed apps
       entry, says where the data stays, and leaves `%LOCALAPPDATA%\Econumo`.
-- [ ] Windows: `Econumo.exe help` in a cmd window prints the usage there,
+- [ ] Windows installer: `Econumo.exe help` in a cmd window prints the usage there,
       while `Econumo.exe version > v.txt` puts the version in `v.txt` and
       nothing on screen; the Claude Desktop config in "Connect an AI app" names
       `C:\\Users\\...\\Econumo.exe` with escaped backslashes and works.
+
+### Store builds (Mac App Store, Microsoft Store)
+
+Run in the `mas` build (`desktop-mac.yml`, `channel: mas`, or TestFlight) and the `msstore`
+package (`desktop-windows.yml`, `channel: msstore`, or the Store).
+
+- [ ] The first-run "Create a user" form and the "Add user" dialog show "Econumo
+      shares anonymous usage data to help improve the app. You can turn this off
+      in Settings." with a "Privacy policy" link that opens
+      econumo.com's privacy policy in the default browser. A direct build shows no
+      such line on either screen.
+- [ ] First launch opens the window on "Create a user"; `/econumo-config.js`
+      serves `DESKTOP_CHANNEL` `mas` (or `msstore`) and `"PRODUCT_ANALYTICS":true`.
+      After creating a user, quitting and reopening, the user is still signed in.
+- [ ] Mac App Store build: the data (database, `port`, `logs/`, `backups/`) is in
+      `~/Library/Containers/com.econumo.desktop.mas/Data/Library/Application Support/Econumo`;
+      nothing is created in `~/Library/Application Support/Econumo`, and a direct
+      build's database there is unchanged.
+- [ ] Microsoft Store build: the data (database, `port`, `logs`, `backups`,
+      `WebView2`) is in `%LOCALAPPDATA%\Packages\<package family>\LocalState\Econumo`;
+      with the installer build also installed, every file in its
+      `%LOCALAPPDATA%\Econumo` is unchanged, and starting either build while the
+      other runs opens or brings forward its own window only.
+- [ ] A CSV export lands in Downloads (Mac: revealed in Finder; Windows: Edge's
+      download bubble).
+- [ ] The CSV import's file picker opens and the import works.
+- [ ] Connected apps -> "Create a token": the Claude Desktop config's `command` is
+      `/Applications/Econumo.app/Contents/MacOS/Econumo` (Mac) or
+      `%LOCALAPPDATA%\Microsoft\WindowsApps\<package family>\econumo.exe`
+      with escaped backslashes (Microsoft Store). That path run from Terminal with
+      `user:change-password <email> <new>` exits 0, and the user then signs in
+      with the new password in the store build's window.
+- [ ] Claude Desktop with that config makes an authenticated tool call while the
+      store app runs, and answers "Econumo is not running…" after the app quits.
+- [ ] No "Econumo <version> is out" notice in the sidebar or Settings, even when
+      a newer release is published and with `ECONUMO_CHECK_UPDATES` set; the app
+      sends no request for GitHub releases.
+- [ ] Microsoft Store build: updating to a newer package version keeps the users
+      and data. Uninstalling removes the app, the `econumo.exe` alias and the whole
+      `LocalState\Econumo` folder (database and backups); an installer build's
+      `%LOCALAPPDATA%\Econumo` stays.
 
 ---
 
