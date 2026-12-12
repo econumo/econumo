@@ -149,7 +149,7 @@ test('manifest_changed refetches the list, shows the changed line and the new fa
   await userEvent.click(allowButton())
 
   expect(await screen.findByText(/This app changed since you looked at it/)).toBeInTheDocument()
-  expect(await screen.findByText(/add and change transactions, import transactions/)).toBeInTheDocument()
+  expect(await screen.findByText(/add, change and delete transactions, comment on budgets and import files/)).toBeInTheDocument()
   expect(getAppList).toHaveBeenCalledTimes(2)
   expect(screen.queryByText('Translated text')).not.toBeInTheDocument()
   expect(allowButton()).toBeDisabled()
@@ -178,7 +178,7 @@ test('after manifest_changed Allow stays disabled until the refreshed facts arri
   await act(async () => {
     release([{ ...app, access: 'write' }])
   })
-  await screen.findByText(/add and change transactions, import transactions/)
+  await screen.findByText(/add, change and delete transactions, comment on budgets and import files/)
   expect(allowButton()).toBeDisabled()
   pointerMove(4)
   expect(allowButton()).toBeEnabled()
@@ -224,7 +224,7 @@ test('the readonly note shows only for a write app on a readonly account', async
 test('the readonly note stays hidden for a write app on a full account', async () => {
   vi.mocked(getAppList).mockResolvedValue([{ ...app, access: 'write' }])
   renderPanel()
-  await screen.findByText(/add and change transactions, import transactions/)
+  await screen.findByText(/add, change and delete transactions, comment on budgets and import files/)
   expect(screen.queryByText(/Your account is read-only/)).not.toBeInTheDocument()
 })
 
@@ -289,7 +289,7 @@ test('a list refetch that fails after manifest_changed offers Try again instead 
 
   vi.mocked(getAppList).mockResolvedValue([{ ...app, access: 'write' }])
   await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
-  await screen.findByText(/add and change transactions, import transactions/)
+  await screen.findByText(/add, change and delete transactions, comment on budgets and import files/)
   pointerMove(4)
   expect(allowButton()).toBeEnabled()
 })

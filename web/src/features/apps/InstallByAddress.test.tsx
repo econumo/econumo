@@ -89,7 +89,7 @@ test('Continue previews the address and shows the approval facts', async () => {
   expect(previewApp).toHaveBeenCalledWith('https://notes.test')
   expect(await screen.findByText('Notes')).toBeInTheDocument()
   expect(screen.getByText('From notes.test')).toBeInTheDocument()
-  expect(screen.getByText(/add and change transactions, import transactions/)).toBeInTheDocument()
+  expect(screen.getByText(/add, change and delete transactions, comment on budgets and import files/)).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Install' })).toBeInTheDocument()
 })
 
