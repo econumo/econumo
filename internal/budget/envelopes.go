@@ -11,7 +11,7 @@ import (
 )
 
 // CreateEnvelope creates an envelope + its budget element, assigns categories,
-// and returns the new element (canUpdate). A new envelope has zero budgeted/spent.
+// and returns the new element (canConfigure). A new envelope has zero budgeted/spent.
 func (s *Service) CreateEnvelope(ctx context.Context, userID vo.Id, req model.CreateEnvelopeRequest) (*model.CreateEnvelopeResult, error) {
 	budgetID, err := vo.ParseId(req.BudgetId)
 	if err != nil {
@@ -44,7 +44,7 @@ func (s *Service) CreateEnvelope(ctx context.Context, userID vo.Id, req model.Cr
 	if err != nil {
 		return nil, err
 	}
-	if !s.canUpdate(b, userID) {
+	if !s.canConfigure(b, userID) {
 		return nil, accessDenied()
 	}
 	if aerr := s.requireNotArchived(b); aerr != nil {
@@ -163,7 +163,7 @@ func (s *Service) ReplaceEnvelopeIcon(ctx context.Context, userID, budgetID, env
 	return s.envelopes.ReplaceEnvelopeIcon(ctx, budgetID, envelopeID, from, to, s.clock.Now())
 }
 
-// UpdateEnvelope updates an envelope's name/icon/archived + categories (canUpdate).
+// UpdateEnvelope updates an envelope's name/icon/archived + categories (canConfigure).
 func (s *Service) UpdateEnvelope(ctx context.Context, userID vo.Id, req model.UpdateEnvelopeRequest) (*model.UpdateEnvelopeResult, error) {
 	budgetID, err := vo.ParseId(req.BudgetId)
 	if err != nil {
@@ -184,7 +184,7 @@ func (s *Service) UpdateEnvelope(ctx context.Context, userID vo.Id, req model.Up
 	if err != nil {
 		return nil, err
 	}
-	if !s.canUpdate(b, userID) {
+	if !s.canConfigure(b, userID) {
 		return nil, accessDenied()
 	}
 	if aerr := s.requireNotArchived(b); aerr != nil {

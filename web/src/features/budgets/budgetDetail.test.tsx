@@ -143,9 +143,10 @@ it('canEditBudget mirrors backend canUpdate: owner|admin|user yes, guest/pending
   expect(canEditBudget(withRole('guest'), 'u1')).toBe(false)
   expect(canEditBudget(withRole('user', 0), 'u1')).toBe(false)
   expect(canEditBudget(withRole('user'), 'stranger')).toBe(false)
-  // a user-role partner reshapes the budget (folders, envelopes, moves) like the server allows,
-  // while deleting an envelope stays owner|admin
-  expect(canEditStructure(withRole('user'), 'u1')).toBe(true)
+  // the structure (folders, envelopes, moves) is the owner's and admins', like the server's
+  // canConfigure: a user-role partner plans amounts only
+  expect(canEditStructure(withRole('admin'), 'u1')).toBe(true)
+  expect(canEditStructure(withRole('user'), 'u1')).toBe(false)
   expect(canEditStructure(withRole('guest'), 'u1')).toBe(false)
   expect(canDeleteEnvelope(withRole('user'), 'u1')).toBe(false)
 })

@@ -98,11 +98,11 @@ export function canEditBudget(meta: BudgetMetaDto | undefined | null, userId: Id
   return role === 'owner' || role === 'admin' || role === 'user'
 }
 
-// Mirrors the backend's canUpdate on folders, envelopes, moves and element
-// currencies: every role but guest reshapes the budget's structure. Deleting an
-// envelope stays owner|admin (canDeleteEnvelope).
+// Mirrors the backend's canConfigure on folders, envelopes, moves and element
+// currencies: only the owner and admins reshape the budget's structure; a
+// user-role partner plans amounts and comments.
 export function canEditStructure(meta: BudgetMetaDto | undefined | null, userId: Id | undefined): boolean {
-  return canEditBudget(meta, userId)
+  return canConfigureBudget(meta, userId)
 }
 
 export function canUpdateLimits(meta: BudgetMetaDto | undefined | null, userId: Id | undefined, selectedDate: string): boolean {

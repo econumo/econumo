@@ -2913,11 +2913,11 @@ and on tablet/phone only with a hardware keyboard.
       new account shows as a savings row of this budget.
       Regression: an income folder must stay under Income after a reload,
       also after New envelope created an envelope in it.
-      A partner with the `user` role on a shared budget gets the structure
-      actions too: New envelope and Create folder on section, folder and No
-      folder lines, Change currency and Move to folder… on rows, and they
-      work (an envelope or folder they create shows at once for everyone);
-      only an envelope's Delete stays owner/admin (not offered to them).
+      The structure is the owner's and admins': a partner with the `user`
+      role on a shared budget gets no New envelope, Create folder, Change
+      currency or Move to folder…, and no drag to reorder; they set planned
+      amounts and post comments. The server refuses their structure writes
+      too (create/update envelope, folder writes, moves, element currency).
       A guest (or anyone on an archived budget) gets no structure actions:
       only Edit, Archive, Merge into… and Delete where they own the item. No menu offers Show transactions:
       a row's transactions open from its Spent / Received / Saved figure.
@@ -3070,7 +3070,7 @@ and on tablet/phone only with a hardware keyboard.
       transactions of member categories aggregate under the envelope; edit
       membership; delete envelope returns categories to top level.
 - [ ] Envelope in a shared budget whose currency is the owner's custom
-      currency: the partner (a member with the `user` role) creates an envelope
+      currency: an admin partner creates an envelope
       from the UI (Expenses line ⋮ → New envelope) keeping the dialog's default currency (the budget's) and it is saved in
       that currency; editing another envelope to the budget's currency also
       saves. Picking the owner's custom currency for an envelope is refused
