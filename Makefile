@@ -115,6 +115,7 @@ DESKTOP_BUNDLE_VERSION = $(if $(filter v%,$(DESKTOP_VERSION)),$(patsubst v%,%,$(
 DESKTOP_APP     := dist/desktop/Econumo.app
 DESKTOP_ICONSET := dist/desktop/Econumo.iconset
 DESKTOP_ICON    := web/public/icons/android-chrome-512x512.png
+DESKTOP_MAC_ICON := deploy/desktop/icon-1024.png
 # 13.0 is the Go toolchain's own macOS floor (cmd/link/internal/ld/macho.go).
 DESKTOP_CGO     := CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=13.0
 DESKTOP_DMG      = dist/desktop/Econumo-$(DESKTOP_VERSION).dmg
@@ -155,12 +156,9 @@ desktop-mac:
 	lipo -create -output "$(DESKTOP_APP)/Contents/MacOS/Econumo" dist/desktop/econumo-darwin-arm64 dist/desktop/econumo-darwin-amd64
 	rm -f dist/desktop/econumo-darwin-arm64 dist/desktop/econumo-darwin-amd64
 	sed 's/__VERSION__/$(DESKTOP_BUNDLE_VERSION)/g' deploy/desktop/macos/Info.plist > "$(DESKTOP_APP)/Contents/Info.plist"
-	@# The source icon is 512 px, so the iconset stops at 512 rather than upscaling to 1024.
 	@for s in 16 32 128 256 512; do \
-		sips -s format png -z $$s $$s "$(DESKTOP_ICON)" --out "$(DESKTOP_ICONSET)/icon_$${s}x$${s}.png" >/dev/null || exit 1; \
-		if [ $$((s * 2)) -le 512 ]; then \
-			sips -s format png -z $$((s * 2)) $$((s * 2)) "$(DESKTOP_ICON)" --out "$(DESKTOP_ICONSET)/icon_$${s}x$${s}@2x.png" >/dev/null || exit 1; \
-		fi; \
+		sips -s format png -z $$s $$s "$(DESKTOP_MAC_ICON)" --out "$(DESKTOP_ICONSET)/icon_$${s}x$${s}.png" >/dev/null || exit 1; \
+		sips -s format png -z $$((s * 2)) $$((s * 2)) "$(DESKTOP_MAC_ICON)" --out "$(DESKTOP_ICONSET)/icon_$${s}x$${s}@2x.png" >/dev/null || exit 1; \
 	done
 	iconutil -c icns -o "$(DESKTOP_APP)/Contents/Resources/Econumo.icns" "$(DESKTOP_ICONSET)"
 	rm -r dist/desktop/Econumo.iconset
