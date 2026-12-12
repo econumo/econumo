@@ -42,10 +42,11 @@ func TestRecorder_PGDeletionRacingInsertKeepsOthers(t *testing.T) {
 	warns := captureWarns(t)
 	clk := &recClock{t: time.Date(2026, 12, 7, 10, 4, 1, 0, time.UTC)}
 
+	// Requests, not rows: repeats naming no resource share a row.
 	countRows := func(user vo.Id) int {
 		t.Helper()
 		var n int
-		if err := db.Raw.QueryRowContext(ctx, `SELECT COUNT(*) FROM app_activity WHERE user_id = $1`, user.String()).Scan(&n); err != nil {
+		if err := db.Raw.QueryRowContext(ctx, `SELECT COALESCE(SUM(count), 0) FROM app_activity WHERE user_id = $1`, user.String()).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
 		return n
