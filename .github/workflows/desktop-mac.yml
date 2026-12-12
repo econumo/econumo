@@ -29,7 +29,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: desktop-mac-${{ github.ref }}
+  group: desktop-mac-${{ github.ref }}-${{ inputs.channel }}
   cancel-in-progress: false
 
 jobs:
@@ -322,7 +322,11 @@ jobs:
           echo "build $build, version $DESKTOP_VERSION, commit $(git rev-parse HEAD)"
 
       - name: Test the desktop package
-        run: go test ./cmd/desktop/
+        run: |
+          set -euo pipefail
+          go test ./cmd/desktop/
+          # The darwin-only data folder test, named so the log shows it ran.
+          go test -v -run 'TestDataDirBase_IgnoresHOME' ./cmd/desktop/
 
       - name: Build the mas flavour
         run: make desktop-mac DESKTOP_VERSION="$DESKTOP_VERSION" DESKTOP_CHANNEL=mas DESKTOP_ANALYTICS_STAMP=on DESKTOP_BUILD="$DESKTOP_BUILD"
@@ -343,8 +347,8 @@ jobs:
           set -euo pipefail
           help="$(xcrun altool --help 2>&1 || true)"
           echo "$help"
-          for flag in --upload-package --platform --apple-id --bundle-id --bundle-version --bundle-short-version-string --api-key --api-issuer --provider-public-id; do
-            printf '%s\n' "$help" | grep -qe "$flag" || { echo "::error::xcrun altool has no $flag"; exit 1; }
+          for flag in --upload-package --build-status --apple-id --bundle-version --bundle-short-version-string --platform --api-key --api-issuer --provider-public-id; do
+            printf '%s\n' "$help" | grep -qF -- "$flag" || { echo "::error::xcrun altool has no $flag"; exit 1; }
           done
 
       - name: Signing skipped
@@ -407,13 +411,15 @@ jobs:
           printf '%s\n' "$ASC_KEY_P8" > "$keys/AuthKey_$ASC_KEY_ID.p8"
           chmod 600 "$keys/AuthKey_$ASC_KEY_ID.p8"
           export API_PRIVATE_KEYS_DIR="$keys"
-          pkg="dist/desktop/Econumo-$DESKTOP_VERSION.pkg"
-          args=(--upload-package "$pkg" --platform macos
-            --apple-id "$MAS_APPLE_ID" --bundle-id com.econumo.desktop.mas
-            --bundle-version "$DESKTOP_BUILD" --bundle-short-version-string "${DESKTOP_VERSION#v}"
-            --api-key "$ASC_KEY_ID" --api-issuer "$ASC_ISSUER_ID")
-          if [ -n "$MAS_PROVIDER_PUBLIC_ID" ]; then args+=(--provider-public-id "$MAS_PROVIDER_PUBLIC_ID"); fi
-          xcrun altool "${args[@]}"
+          auth=(--api-key "$ASC_KEY_ID" --api-issuer "$ASC_ISSUER_ID")
+          if [ -n "$MAS_PROVIDER_PUBLIC_ID" ]; then auth+=(--provider-public-id "$MAS_PROVIDER_PUBLIC_ID"); fi
+          # This altool reads the bundle id, version and build from the pkg
+          # (desktop-mac-store checked them); --upload-package takes no others.
+          xcrun altool --upload-package "dist/desktop/Econumo-$DESKTOP_VERSION.pkg" "${auth[@]}"
+          # Processing starts after the upload, so a build not listed yet is not a failure.
+          xcrun altool --build-status --apple-id "$MAS_APPLE_ID" --bundle-version "$DESKTOP_BUILD" \
+            --bundle-short-version-string "${DESKTOP_VERSION#v}" --platform macos "${auth[@]}" ||
+            echo "::warning::App Store Connect does not list build $DESKTOP_BUILD of ${DESKTOP_VERSION#v} yet; check its processing there"
 
       - name: Remove the signing material
         if: always()
