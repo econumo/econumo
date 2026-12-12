@@ -32,6 +32,19 @@ func TestPublic(t *testing.T) {
 		"::ffff:100.64.0.1":     false,
 		"::ffff:198.19.255.255": false,
 	}
+	for s, want := range map[string]bool{
+		"fec0::1":           false,
+		"feff::1":           false,
+		"::a00:1":           false,
+		"::808:808":         false,
+		"2002:a00:1::1":     false,
+		"2002:808:808::1":   false,
+		"2001:0:4136::1":    false,
+		"2001:4860::8888":   true,
+		"2606:4700:4700::1": true,
+	} {
+		cases[s] = want
+	}
 	for s, want := range cases {
 		if got := Public(netip.MustParseAddr(s)); got != want {
 			t.Errorf("Public(%s) = %v, want %v", s, got, want)

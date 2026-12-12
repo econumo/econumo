@@ -59,7 +59,7 @@ Serve a JSON document at `<origin>/.well-known/econumo.json`:
 | `page` | yes | path of the app's page |
 | `logo` | no | path of a PNG or SVG on the app's origin, at most 64 KB |
 | `icon` | no | a name from Econumo's icon catalogue (`icons/icons.json`), shown when there is no logo; an unknown name is dropped |
-| `website` | no | an `https://` URL (plain `http://` only on loopback) |
+| `website` | no | an `https://` URL (plain `http://` only on loopback), at most 2048 bytes |
 | `notifications` | no | `true` asks for the permission to send notifications (see [Notifications](#notifications)); the approval screen then adds "It will be able to send you notifications." Turning it on or off in a later manifest asks every user again |
 
 - The document is at most 64 KB. Unknown fields are ignored. Control and format characters

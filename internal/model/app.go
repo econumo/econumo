@@ -153,7 +153,14 @@ func (m AppManifest) validate(allowHTTP bool) error {
 	return nil
 }
 
+// AppWebsiteMaxBytes caps the manifest's website link, as the app address is
+// capped where a user types it.
+const AppWebsiteMaxBytes = 2048
+
 func validAppWebsite(raw string, allowHTTP bool) bool {
+	if len(raw) > AppWebsiteMaxBytes {
+		return false
+	}
 	if strings.ContainsFunc(raw, isAppInvisible) || strings.Contains(raw, `\`) {
 		return false
 	}

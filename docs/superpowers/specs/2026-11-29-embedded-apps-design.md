@@ -1362,9 +1362,11 @@ then notifications. Dispatch keeps lease, delivery, notification and takes no us
 client lock afterwards. Dismissal of an app row takes the user lock first, then the client
 share lock, then its notification lock, so it serializes with send and clear (a send that
 read the row as active commits before the dismissal reads it), and writes only the state
-and its time. The expiry sweep locks its users (in id order) first and only then fences
-the worker's lease: no fenced transaction locks a user row, so a request holding a user row
-for long stalls only the sweep, never delivery for everyone.
+and its time. The expiry sweep fences the worker's lease first and then locks its users (in id order),
+the order of the daily reminder's fenced writes (fence, then the user row); the reverse let
+a stale worker's sweep and the live worker's reminder deadlock on PostgreSQL. A request
+holding a user row for long therefore also holds back the worker's lease renewal, as it
+already did for the reminder.
 
 **The app kind.** `NotificationKindApp` with typed facts and its own hydration; a handler
 beside `lowBalanceKind`. Eligible while: the user is active; apps are on and the app is

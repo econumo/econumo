@@ -214,8 +214,8 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 		appauthserver.RateScopeRegister: 0,
 		// Each preview, install by address or update fetches the app's address.
 		appauthserver.RateScopeAppInstall: 20,
-		appauthserver.RateScopeAppCode:    120,
-		// Keyed by user and app.
+		// Both keyed by user and app.
+		appauthserver.RateScopeAppCode:     120,
 		appauthserver.RateScopeAppLauncher: 120,
 	}
 	limiterIPExempt := map[string]bool{

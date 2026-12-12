@@ -102,7 +102,7 @@ send `application/json` anyway). The logo, too, must answer `200`.
 | `page` | yes | path of the app's page |
 | `logo` | no | path of a PNG or SVG on the app's origin, at most 64 KB |
 | `icon` | no | a name from Econumo's icon catalogue (lowercase, digits, `_`; for example `savings`, `calendar_month`, `restaurant`, `kitchen`, `shopping_cart`, `extension`), shown when there is no logo; an unknown name is dropped silently |
-| `website` | no | an `https://` URL (plain `http://` only on loopback), no user info |
+| `website` | no | an `https://` URL (plain `http://` only on loopback), no user info, at most 2048 bytes |
 | `notifications` | no | `true` asks for the permission to send notifications; see `notifications.md` |
 
 - The document is at most 64 KB. Unknown fields are ignored (forward compatible). Control and

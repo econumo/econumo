@@ -195,7 +195,23 @@ func TestIssueAppCode_ChargesTheRateLimit(t *testing.T) {
 	if _, err := a.s.IssueAppCode(ctx, a.user, session, appCodeReq(notes, notesOrigin)); err != nil {
 		t.Fatal(err)
 	}
-	l.allowedAndReserved(t, RateScopeAppCode+":"+a.user.String())
+	l.allowedAndReserved(t, RateScopeAppCode+":"+a.user.String()+":"+notes.String())
+}
+
+func TestIssueAppCode_LimitIsPerApp(t *testing.T) {
+	a := newAppsFixture(t)
+	notes := a.approvedNotes(t)
+	calendar := a.installCalendar(t, a.user)
+	a.s.limiter = ratelimit.New(ratelimit.Config{Window: time.Minute, Limits: map[string]int{RateScopeAppCode: 1}}, a.s.clock)
+	if _, err := a.s.IssueAppCode(ctx, a.user, session, appCodeReq(notes, notesOrigin)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.s.IssueAppCode(ctx, a.user, session, appCodeReq(notes, notesOrigin)); err == nil {
+		t.Fatal("the second code for the same app was not limited")
+	}
+	if _, err := a.s.IssueAppCode(ctx, a.user, session, appCodeReq(calendar, calendarOrigin)); err != nil {
+		t.Fatalf("another app spent the first one's budget: %v", err)
+	}
 }
 
 func TestIssueAppCode_RateLimited(t *testing.T) {
@@ -208,7 +224,7 @@ func TestIssueAppCode_RateLimited(t *testing.T) {
 	if !errors.Is(err, limited) {
 		t.Fatalf("%v", err)
 	}
-	if len(l.calls) != 1 || l.calls[0] != RateScopeAppCode+":"+a.user.String() {
+	if len(l.calls) != 1 || l.calls[0] != RateScopeAppCode+":"+a.user.String()+":"+notes.String() {
 		t.Fatalf("%v", l.calls)
 	}
 	if codeCount(t, a.db, a.user) != 0 {

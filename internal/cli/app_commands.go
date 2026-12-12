@@ -135,7 +135,16 @@ func runAppRegister(ctx context.Context, c *container, args []string) error {
 	if !c.apps.Enabled() {
 		fmt.Fprintln(os.Stderr, "warning: the OAuth server is disabled (ECONUMO_URL is not an https origin (or an http loopback origin)); the app will work once it is enabled")
 	}
+	if embeddable {
+		warnAppsOff(c)
+	}
 	return nil
+}
+
+func warnAppsOff(c *container) {
+	if c.cfg.AppsDisabled {
+		fmt.Fprintln(os.Stderr, "warning: embedded apps are off (ECONUMO_APPS is not true); the app stays inert until they are turned on")
+	}
 }
 
 func runAppList(ctx context.Context, c *container, args []string) error {
@@ -294,6 +303,9 @@ func runAppUpdate(ctx context.Context, c *container, args []string) error {
 	}
 	if revoked {
 		fmt.Println("Its approvals and connections were revoked: users approve the app again.")
+	}
+	if setURL {
+		warnAppsOff(c)
 	}
 	return nil
 }

@@ -977,9 +977,12 @@ func TestSweepAndExpiryExtension_BothOrders(t *testing.T) {
 	})
 }
 
-// A sweep waiting for a user row has not fenced yet, so the rest of the
-// leased worker can still take the lease row.
-func TestSweepWaitingOnAUserRowLeavesTheLeaseFree(t *testing.T) {
+// The sweep fences the lease row before it locks user rows, the order of the
+// reminder pass (fence, then the user row): while it waits for a user row it
+// already holds the lease row. The other order let a stale worker's sweep
+// (user, then lease) and the live worker's reminder (lease, then user)
+// deadlock.
+func TestSweepFencesBeforeWaitingOnAUserRow(t *testing.T) {
 	r, at, _ := expiringRig(t)
 	r.clock.add(10 * time.Minute)
 	ctx := context.Background()
@@ -1006,8 +1009,8 @@ func TestSweepWaitingOnAUserRowLeavesTheLeaseFree(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := probe.ExecContext(ctx, "SELECT 1 FROM notification_worker_lease WHERE id = 1 FOR UPDATE NOWAIT"); err != nil {
-		t.Fatalf("the lease row was locked while the sweep waited for the user row: %v", err)
+	if _, err := probe.ExecContext(ctx, "SELECT 1 FROM notification_worker_lease WHERE id = 1 FOR UPDATE NOWAIT"); err == nil {
+		t.Fatal("the lease row was free while the sweep waited for the user row: it locked the user before fencing")
 	}
 	_ = probe.Rollback()
 

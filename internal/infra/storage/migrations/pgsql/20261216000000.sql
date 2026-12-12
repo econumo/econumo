@@ -1,6 +1,12 @@
 -- Embedded apps: an embeddable client keeps Econumo's copy of its manifest and
 -- logo; oauth_app_installs is a user's approval of an app (or the mark that a
 -- global app was uninstalled); a code issued for an app names the approval.
+-- The ALTERs take ACCESS EXCLUSIVE on oauth_clients, oauth_authorization_codes
+-- and users_options, and the foreign keys take SHARE ROW EXCLUSIVE on users and
+-- oauth_clients. A session already holding one of them must fail this migration
+-- fast (it is retried at the next boot) instead of queueing every other reader
+-- and writer behind the waiting lock.
+SET LOCAL lock_timeout = '5s';
 ALTER TABLE oauth_clients ADD COLUMN app_origin TEXT DEFAULT NULL;
 ALTER TABLE oauth_clients ADD COLUMN app_manifest TEXT DEFAULT NULL;
 ALTER TABLE oauth_clients ADD COLUMN app_logo BYTEA DEFAULT NULL;

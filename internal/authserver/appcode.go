@@ -28,15 +28,22 @@ func (s *Service) IssueAppCode(ctx context.Context, userID, tokenID vo.Id, req m
 		return model.IssueAppCodeResult{}, errs.NewValidation("Validation failed",
 			errs.FieldError{Key: "codeChallenge", Message: "This value is not valid.", Code: errs.CodeInvalidFormat})
 	}
+	id := vo.MustParseId(req.ID)
 	if s.limiter != nil {
-		if err := s.limiter.Allow(ctx, RateScopeAppCode, userID.String()); err != nil {
+		// Keyed by user and app, so one app's sign-ins never spend another's.
+		// Only an app the user can see is counted: an invented id must not
+		// mint limiter keys.
+		if _, err := s.visibleApp(ctx, userID, id); err != nil {
 			return model.IssueAppCodeResult{}, err
 		}
-		if err := s.limiter.Reserve(RateScopeAppCode, userID.String()); err != nil {
+		key := userID.String() + ":" + id.String()
+		if err := s.limiter.Allow(ctx, RateScopeAppCode, key); err != nil {
+			return model.IssueAppCodeResult{}, err
+		}
+		if err := s.limiter.Reserve(RateScopeAppCode, key); err != nil {
 			return model.IssueAppCodeResult{}, err
 		}
 	}
-	id := vo.MustParseId(req.ID)
 	reqctx.AddLogAttr(ctx, "client_id", id.String())
 	raw, hash, err := newSecret()
 	if err != nil {

@@ -607,6 +607,28 @@ func TestAppRegisterWithAppURL(t *testing.T) {
 	}
 }
 
+func TestAppURLWarnsWhileAppsAreOff(t *testing.T) {
+	appDB(t, cliEnvDB(t))
+	origin, _ := serveManifest(t, "Notes")
+	const warning = "embedded apps are off"
+	t.Setenv("ECONUMO_APPS", "false")
+	code, stdout, stderr := runApp(t, "app:register", "Notes", "--app-url", origin)
+	if code != 0 || !strings.Contains(stderr, warning) {
+		t.Fatalf("app:register = %d %q %q", code, stdout, stderr)
+	}
+	id := clientID(t, stdout)
+	if code, _, stderr := runApp(t, "app:update", id, "--app-url", origin); code != 0 || !strings.Contains(stderr, warning) {
+		t.Fatalf("app:update --app-url = %d %q", code, stderr)
+	}
+	if code, _, stderr := runApp(t, "app:register", "MCP", "https://claude.ai/cb"); code != 0 || strings.Contains(stderr, warning) {
+		t.Fatalf("a client with no app URL: %d %q", code, stderr)
+	}
+	t.Setenv("ECONUMO_APPS", "true")
+	if code, _, stderr := runApp(t, "app:update", id, "--app-url", origin); code != 0 || strings.Contains(stderr, warning) {
+		t.Fatalf("apps on: %d %q", code, stderr)
+	}
+}
+
 func TestAppUpdateRefreshAndNoAppURL(t *testing.T) {
 	db := appDB(t, cliEnvDB(t))
 	origin, setName := serveManifest(t, "Notes")

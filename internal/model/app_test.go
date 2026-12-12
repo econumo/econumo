@@ -112,6 +112,17 @@ func TestParseAppManifest_AcceptsLoopbackHTTPWebsite(t *testing.T) {
 	}
 }
 
+func TestParseAppManifest_WebsiteLengthCap(t *testing.T) {
+	base := "https://goals.example.test/"
+	fits := base + strings.Repeat("a", AppWebsiteMaxBytes-len(base))
+	if _, err := ParseAppManifest([]byte(manifestWith("website", `"`+fits+`"`))); err != nil {
+		t.Fatalf("a 2048-byte website: %v", err)
+	}
+	if _, err := ParseAppManifest([]byte(manifestWith("website", `"`+fits+`a"`))); !errors.Is(err, ErrAppManifestInvalid) {
+		t.Fatalf("a 2049-byte website: err = %v", err)
+	}
+}
+
 func TestParseAppManifest_HTTPWebsiteOnlyWithAllowance(t *testing.T) {
 	doc := []byte(manifestWith("website", `"http://192.168.1.5/about"`))
 	if _, err := ParseAppManifest(doc); !errors.Is(err, ErrAppManifestInvalid) {

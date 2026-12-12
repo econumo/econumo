@@ -167,8 +167,8 @@ func TestSweep_LostLeaseDeletesNothing(t *testing.T) {
 	if !errors.Is(err, notification.ErrLeaseLost) {
 		t.Fatalf("err = %v, want the lease lost", err)
 	}
-	if want := []string{"user", "lease"}; !slices.Equal(calls, want) {
-		t.Fatalf("calls = %v, want %v: the user rows are locked before the fence", calls, want)
+	if want := []string{"lease"}; !slices.Equal(calls, want) {
+		t.Fatalf("calls = %v, want %v: the fence comes before any user row lock", calls, want)
 	}
 	if n := e.appRows(); n != 2 {
 		t.Fatalf("%d app rows, want both kept", n)

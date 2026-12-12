@@ -267,7 +267,7 @@ migrations `20261218000000` and `20261219000000`; guide `docs/apps.md` Notificat
   oldest evicted; expired rows deleted by the leased worker.
 - Lock order: user, client (share; exclusive for invalidation), deliveries, notifications.
   Dispatch: lease, delivery, notification, never a user or client lock after. The expiry
-  sweep: its users (id order), then the lease fence.
+  sweep: the lease fence, then its users (id order), like the reminder pass.
 - Characters: id, text and path refuse Cc/Cf, U+2028/9, U+FFFD and the fillers
   `model.IsBlankFiller`; only the text allows U+200D; `expiresAt` must re-format exactly.
 - SPA (`web/src/features/apps/answers.ts`): the Inbox Apps section, its badge share and the
