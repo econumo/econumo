@@ -680,6 +680,7 @@ describe('usage-data notice', () => {
     if (profiles.length > 0) await user.click(await screen.findByRole('button', { name: 'Add user' }))
     expect(await screen.findByText(NOTICE)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Privacy policy' })).toHaveAttribute('href', PRIVACY)
+    expect(screen.getByRole('link', { name: 'Privacy policy' })).toHaveAttribute('target', '_blank')
   })
 
   it.each([

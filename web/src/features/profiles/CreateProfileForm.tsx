@@ -208,7 +208,7 @@ function ProfileFieldsForm({ createProfile, id, labelledBy, autoFocusName, heade
         <p className="text-[13px] leading-[18px] text-muted-foreground">
           <Trans
             i18nKey="profiles.create.analytics_notice"
-            components={{ a: <a href={PRIVACY_POLICY_URL} target="_blank" rel="noreferrer" className="underline" /> }}
+            components={{ a: <a href={PRIVACY_POLICY_URL} target="_blank" rel="noopener noreferrer" className="text-econumo-link underline-offset-2 hover:underline" /> }}
           />
         </p>
       ) : null}

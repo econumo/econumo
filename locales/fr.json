@@ -3111,7 +3111,7 @@
       "action": "Créer l’utilisateur",
       "pending": "Création de l’utilisateur…",
       "failed": "Impossible de créer l’utilisateur. Réessayez.",
-      "analytics_notice": "Econumo partage des données d'utilisation anonymes pour aider à améliorer l'application. Vous pouvez le désactiver dans les Paramètres. <a>Politique de confidentialité</a>"
+      "analytics_notice": "Econumo partage des données d’utilisation anonymes pour aider à améliorer l’application. Vous pouvez le désactiver dans les Paramètres. <a>Politique de confidentialité</a>"
     },
     "password": {
       "title": "Se connecter en tant que {name}",

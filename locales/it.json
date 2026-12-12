@@ -3111,7 +3111,7 @@
       "action": "Crea utente",
       "pending": "Creazione dell’utente…",
       "failed": "Impossibile creare l’utente. Riprova.",
-      "analytics_notice": "Econumo condivide dati di utilizzo anonimi per aiutare a migliorare l'app. Puoi disattivarlo nelle Impostazioni. <a>Informativa sulla privacy</a>"
+      "analytics_notice": "Econumo condivide dati di utilizzo anonimi per aiutare a migliorare l’app. Puoi disattivarlo nelle Impostazioni. <a>Informativa sulla privacy</a>"
     },
     "password": {
       "title": "Accedi come {name}",
