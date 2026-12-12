@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { ReactElement } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 import { DndContext, DragOverlay, MeasuringStrategy, PointerSensor, useSensor, useSensors } from '@dnd-kit/core'
 import type { DragEndEvent, DragOverEvent } from '@dnd-kit/core'
 import { SortableContext, arrayMove, verticalListSortingStrategy } from '@dnd-kit/sortable'
@@ -684,7 +684,7 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
     }
     setLimit.mutate({ budgetId: budget.meta.id, elementId, period: selectedDate, amount })
   }
-  const renderFlowPlanned = (target: FlowTarget, text: string, hint: PlanHint) => {
+  const renderFlowPlanned = (target: FlowTarget, text: ReactNode, hint: PlanHint) => {
     const cell = sheetCell(target, budget.meta.currencyId)
     const name = elementDisplayName(cell.id, cell.name, t)
     const hintClass = planHintClass(hint)
