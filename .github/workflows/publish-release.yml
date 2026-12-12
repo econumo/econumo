@@ -462,11 +462,10 @@ jobs:
   # The direct desktop downloads, built and attached by the desktop workflows
   # from main's definition. Nothing needs this job and each dispatch may fail:
   # the release, R2 and edge never wait on or fail because of a desktop build.
-  # A hotfix skips publish-edge, which still counts.
   desktop-assets:
     name: Dispatch the Desktop Downloads
-    needs: [create-tag, create-github-release, publish-edge]
-    if: ${{ !cancelled() && needs.create-github-release.result == 'success' && (needs.publish-edge.result == 'success' || needs.publish-edge.result == 'skipped') && (inputs.branch == 'main' || startsWith(inputs.branch, 'release/')) }}
+    needs: [create-tag, create-github-release]
+    if: ${{ !cancelled() && needs.create-github-release.result == 'success' && (inputs.branch == 'main' || startsWith(inputs.branch, 'release/')) }}
     runs-on: ubuntu-latest
     permissions:
       actions: write

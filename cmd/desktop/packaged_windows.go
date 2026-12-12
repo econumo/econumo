@@ -27,6 +27,8 @@ func packageFamilyName() (string, error) {
 	case appmodelErrorNoPackage:
 		return "", errNoPackage
 	case windows.ERROR_INSUFFICIENT_BUFFER:
+	case 0:
+		return "", errors.New("GetCurrentPackageFamilyName sizing call unexpectedly succeeded")
 	default:
 		return "", windows.Errno(r)
 	}

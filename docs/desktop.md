@@ -528,8 +528,9 @@ For a tester moving from the dmg to the Mac App Store build, or from the install
 Microsoft Store build (or back). The users, passwords and data move with the database; each
 user signs in again, and the Claude Desktop config must be copied again.
 
-1. Open the new build once, so its data folder exists, then quit both apps (and Claude
-   Desktop, which may keep `Econumo mcp` running).
+1. Open the new build once, so its data folder exists, then quit it again. Quit the old app
+   too (and Claude Desktop, which may keep `Econumo mcp` running), so both are closed before
+   the snapshot.
 2. Make a snapshot of the old database into a fresh file. Do not copy the bare file: data
    still in the write-ahead log would be lost.
 
@@ -590,10 +591,12 @@ These are owner actions; nothing in CI does them.
 5. Install that build from TestFlight on a Mac and repeat the smoke's steps by hand: first
    launch, create a user (the usage-data line shows), quit and reopen (still signed in), data
    in the container and none in `~/Library/Application Support/Econumo`, a second launch from
-   Terminal prints "Econumo is already running", `user:change-password` from Terminal. Then what the smoke cannot
-   do: a CSV export lands in Downloads, the CSV import opens through the picker, and Claude
-   Desktop as the launcher makes an authenticated tool call with the config from Connected
-   apps.
+   Terminal prints "Econumo is already running", `user:change-password` from Terminal.
+   Then what the smoke cannot do:
+   - a CSV export lands in Downloads;
+   - the CSV import opens through the picker;
+   - Claude Desktop as the launcher makes an authenticated tool call with the config from
+     Connected apps.
 6. Test Delete my data in that build: a user with a password and one without, the last user,
    with Downloads access refused (the window says "The download failed", and the user can
    still be deleted), and what the other user of a shared budget keeps.

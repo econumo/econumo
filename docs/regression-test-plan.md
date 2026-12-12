@@ -6356,6 +6356,10 @@ unless they name the direct build. None of these is a phone item.
       "Econumo <version> is out" sidebar notice and Settings row as a server;
       clicking it opens the release notes on econumo.com in the default
       browser, not inside the app window.
+- [ ] Mac (dmg and App Store build): a download that fails, for example with
+      access to Downloads refused in System Settings -> Privacy & Security ->
+      Files and Folders, shows a "The download failed" alert on the window with
+      the reason; the window stays usable.
 - [ ] Windows: `Econumo-Setup-<version>.exe` installs without an admin
       prompt into `%LOCALAPPDATA%\Programs\Econumo`, adds an "Econumo"
       Start menu entry (and a desktop shortcut only when its checkbox on the
@@ -6388,10 +6392,6 @@ unless they name the direct build. None of these is a phone item.
       while `Econumo.exe version > v.txt` puts the version in `v.txt` and
       nothing on screen; the Claude Desktop config in "Connect an AI app" names
       `C:\\Users\\...\\Econumo.exe` with escaped backslashes and works.
-- [ ] Mac (dmg and App Store build): a download that fails, for example with
-      access to Downloads refused in System Settings -> Privacy & Security ->
-      Files and Folders, shows a "The download failed" alert on the window with
-      the reason; the window stays usable.
 
 ### Store builds (Mac App Store, Microsoft Store)
 

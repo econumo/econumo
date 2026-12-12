@@ -436,7 +436,7 @@ jobs:
           help="$(xcrun altool --help 2>&1 || true)"
           echo "$help"
           for flag in --upload-package --build-status --apple-id --bundle-version --bundle-short-version-string --platform --api-key --api-issuer --provider-public-id; do
-            printf '%s\n' "$help" | grep -qF -- "$flag" || { echo "::error::xcrun altool has no $flag"; exit 1; }
+            grep -F -- "$flag" <<< "$help" > /dev/null || { echo "::error::xcrun altool has no $flag"; exit 1; }
           done
 
       - name: Signing skipped
