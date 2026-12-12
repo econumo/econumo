@@ -101,7 +101,8 @@ release-binaries: swagger
 # The desktop app (cmd/desktop, docs/desktop.md): the macOS build needs cgo for
 # its Cocoa/WebKit shell, so it builds only on a Mac with the Xcode command line
 # tools; the Windows build is pure Go plus makensis and builds anywhere. Nothing
-# here is published (the manual desktop-*.yml workflows keep run artifacts). Its version is stamped like an edge build:
+# here publishes: the desktop-*.yml workflows keep run artifacts and attach the
+# dmg and the installer to GitHub releases. Its version is stamped like an edge build:
 # the highest published release (needs gh), the commit as VERSION_REF. gh is
 # asked once, and only when a desktop target is a goal (macOS ships make 3.81).
 ifneq ($(filter desktop-%,$(MAKECMDGOALS)),)
@@ -113,8 +114,9 @@ DESKTOP_VERSION := $(DESKTOP_VERSION)
 DESKTOP_BUILD ?= $(shell s=$$(date -u +%s); echo $$(( (s - 1767225600) / 86400 + 1 )).$$(( s % 86400 / 3600 )).$$(( s % 3600 / 60 )))
 DESKTOP_BUILD := $(DESKTOP_BUILD)
 endif
-# The desktop-mac.yml workflow passes DESKTOP_ANALYTICS_STAMP=on: its dmg is an
-# official build and sends product analytics. desktop-run and a dmg built by
+# The desktop-mac.yml workflow passes DESKTOP_ANALYTICS_STAMP=on (and
+# desktop-windows.yml for the Store exe only): official builds send product
+# analytics. desktop-run and a dmg built by
 # hand stay silent; a plain assignment, so the environment cannot set it.
 DESKTOP_ANALYTICS_STAMP =
 DESKTOP_CHANNEL =
