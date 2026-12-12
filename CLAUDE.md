@@ -788,8 +788,8 @@ and `internal/transaction/suggest_columns.go`.
   `2026-12-05-desktop-windows-design.md`); other platforms build a stub. Mac: `make desktop-mac`
   / `desktop-mac-dmg` on a Mac or `desktop-mac.yml`; Windows: `make desktop-windows`
   (NSIS per-user installer, any OS) or `desktop-windows.yml` (build + smoke on a
-  Windows runner). Signing only from env vars and secrets. Publish Release dispatches both with
-  `release_tag` to attach the dmg and installer to the GitHub release (never R2). Store builds:
+  Windows runner). Signing only from env vars and secrets; not attached to releases yet (a manual
+  `release_tag` run from `main` can attach them; never R2). Store builds:
   stamp `DESKTOP_CHANNEL` (`direct`|`mas`|`msstore`, never from env; store = no update checks,
   analytics on), `make desktop-mac-store` (pkg), `desktop-windows-exe DESKTOP_CHANNEL=msstore` (MSIX). Desktop mode (`config.ApplyDesktopMode`) forces, among others,
   `AllowRegistration=false` and `AutoConnect=true`; users are profiles on one computer (spec

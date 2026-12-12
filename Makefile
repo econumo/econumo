@@ -101,8 +101,7 @@ release-binaries: swagger
 # The desktop app (cmd/desktop, docs/desktop.md): the macOS build needs cgo for
 # its Cocoa/WebKit shell, so it builds only on a Mac with the Xcode command line
 # tools; the Windows build is pure Go plus makensis and builds anywhere. Nothing
-# here publishes: the desktop-*.yml workflows keep run artifacts and attach the
-# dmg and the installer to GitHub releases. Its version is stamped like an edge build:
+# here publishes: the desktop-*.yml workflows keep run artifacts. Its version is stamped like an edge build:
 # the highest published release (needs gh), the commit as VERSION_REF. gh is
 # asked once, and only when a desktop target is a goal (macOS ships make 3.81).
 ifneq ($(filter desktop-%,$(MAKECMDGOALS)),)

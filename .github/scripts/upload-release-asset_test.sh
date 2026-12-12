@@ -1,12 +1,10 @@
 #!/bin/sh
 # Run: sh .github/scripts/upload-release-asset_test.sh
-# Drives upload-release-asset.sh against a fake `gh` on PATH, then checks that
-# publish-release.yml never waits on, or fails because of, the desktop builds.
+# Drives upload-release-asset.sh against a fake `gh` on PATH.
 set -eu
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 S="$HERE/upload-release-asset.sh"
-WORKFLOW="$HERE/../workflows/publish-release.yml"
 FAKE="$(mktemp -d)"
 trap 'rm -rf "$FAKE"' EXIT
 
@@ -86,33 +84,5 @@ code="$(FAKE_VIEW=ok FAKE_UPLOAD=ok FAKE_DIR="$FAKE" PATH="$FAKE:$PATH" GITHUB_R
 	sh "$S" 'v1.2.3
 x' "$FAKE/Econumo-v1.2.3.dmg" > /dev/null 2>&1 && echo 0 || echo $?)"
 [ "$code" != 0 ] || fail "a tag with a line break must fail"
-
-# publish-release.yml: no job needs desktop-assets, and both dispatches may fail.
-[ -f "$WORKFLOW" ] || fail "no $WORKFLOW"
-awk '
-	/^  [A-Za-z0-9_-]+:[ \t]*$/ { job = $1; sub(":", "", job); inneeds = 0; next }
-	/^    needs:/ {
-		inneeds = 1
-		if ($0 ~ /desktop-assets/) { print job; exit }
-		next
-	}
-	inneeds && /^      - / { if ($0 ~ /desktop-assets/) { print job; exit }; next }
-	{ inneeds = 0 }
-' "$WORKFLOW" | grep . && fail "a job lists desktop-assets under needs"
-
-# Steps of the desktop-assets job, one record per step: each dispatch step must
-# carry continue-on-error: true.
-awk '
-	/^  [A-Za-z0-9_-]+:[ \t]*$/ { injob = ($1 == "desktop-assets:"); next }
-	injob && /^      - / { if (step != "") print step; step = "" }
-	injob { gsub(/\t/, " "); step = step " " $0 }
-	END { if (step != "") print step }
-' "$WORKFLOW" > "$FAKE/steps"
-for wf in desktop-mac.yml desktop-windows.yml; do
-	n="$(grep -c "gh workflow run $wf " "$FAKE/steps" || true)"
-	[ "$n" = 1 ] || fail "desktop-assets must dispatch $wf in exactly one step (found $n)"
-	grep "gh workflow run $wf " "$FAKE/steps" | grep -q 'continue-on-error: true' ||
-		fail "the $wf dispatch step must set continue-on-error: true"
-done
 
 echo ok

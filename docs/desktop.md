@@ -6,9 +6,8 @@ It is built from `cmd/desktop`; the design is
 `docs/superpowers/specs/2026-12-05-desktop-windows-design.md`; store builds:
 `docs/superpowers/specs/2026-12-07-desktop-store-packaging-design.md`). The Mac app is built on
 a Mac, by hand or by the **Desktop (macOS dmg)** workflow (see "Building in CI"); the Windows
-installer builds on any OS (see "Windows"). From the first release after v1.8.1 the signed dmg
-and the installer are attached to each GitHub release (see "Release assets"); nothing desktop
-is published to R2. Each app also has a store flavour, for the Mac App Store and the Microsoft
+installer builds on any OS (see "Windows"). Releases do not carry the desktop app yet (see
+"Release assets"); nothing desktop is published to R2. Each app also has a store flavour, for the Mac App Store and the Microsoft
 Store (see "Store builds"). Everything below the Windows section applies to both, with the
 Windows paths given there; where a store build differs, "Store builds" says so.
 
@@ -131,14 +130,14 @@ without it.
 
 `.github/workflows/desktop-mac.yml` ("Desktop (macOS dmg)"; the name is kept although it
 also builds the store pkg) runs when started by hand (GitHub, Actions, Desktop (macOS dmg),
-Run workflow) or when Publish Release dispatches it (see "Release assets"). Inputs:
+Run workflow). Inputs:
 
 | Input | Meaning |
 | --- | --- |
 | `channel` | `direct` (the dmg, default) or `mas` (the Mac App Store pkg, see "Store builds"). |
 | `version` | `vX.Y.Z`. For `direct`, the version to stamp (empty = the highest published release). For `mas`, a published release to build and sign, from `main` only (empty = smoke-test the branch head). |
 | `upload` | `mas` only: send the signed pkg to App Store Connect. Needs `main`, `version` and every store secret. |
-| `release_tag` | `vX.Y.Z`, `main` only: build the dmg of that published release and attach it to the release. Publish Release sets it. |
+| `release_tag` | `vX.Y.Z`, `main` only: build the dmg of that published release and attach it to the release (by hand only, see "Release assets"). |
 
 A first `validate` job checks every input before any job sees a secret. A request that needs
 credentials on another ref (`upload`, a `mas` `version` or `release_tag` from a branch) fails
@@ -232,7 +231,7 @@ uninstall behaviour elsewhere; see "Store builds".
 ### Building in CI
 
 `.github/workflows/desktop-windows.yml` ("Desktop (Windows installer)") runs when started by
-hand or dispatched by Publish Release, with the inputs `channel` (`direct`, default, or
+hand, with the inputs `channel` (`direct`, default, or
 `msstore`, see "Store builds"), `version` and `release_tag` (as for the Mac workflow; a
 `msstore` `version` needs `main`). A `validate` job checks them first. For `direct` it builds
 the installer on Linux (artifact `econumo-windows-installer` on `main`,
@@ -279,8 +278,7 @@ for the app, not in this folder.
 
 - **Direct builds (dmg, installer).** There is no auto-update. When a newer release is
   published, the app shows the usual "Econumo <version> is out" notice (sidebar and
-  Settings); it opens the release notes on econumo.com, which link the dmg and the installer
-  (both are attached to the GitHub release, see "Release assets"). On a Mac, download the dmg,
+  Settings); it opens the release notes on econumo.com, which link the dmg and the installer. On a Mac, download the dmg,
   quit Econumo, and drag the new `Econumo.app` into `/Applications` over the old one; on
   Windows, run the new installer over the old one.
 - **Store builds (`mas`, `msstore`).** The store updates the app. The app never asks GitHub
@@ -549,26 +547,22 @@ reach from Terminal; on Windows paste the path into Explorer's address bar.
 
 ## Release assets
 
-`publish-release.yml` cuts a release as before, then its last job, "Dispatch the Desktop
-Downloads", runs `desktop-mac.yml` and `desktop-windows.yml` from `main` with `release_tag`
-set to the new tag (for a release from `main` or a `release/*` branch). No release job waits
-for them, so a failed desktop build never holds back or breaks a release.
-
-Each run checks that the tag is a published release whose commit is on `main` or a protected
-`release/*` branch, builds the direct download of that commit and attaches it:
+Releases do not attach the desktop downloads yet: Publish Release does not start the desktop
+workflows. The machinery is ready for when they should. Run `desktop-mac.yml` or
+`desktop-windows.yml` from `main` with `release_tag` set to a published release; the run
+checks that the tag's commit is on `main` or a protected `release/*` branch, builds the direct
+download of that commit and attaches it:
 
 - `Econumo-<tag>.dmg`: signed with the Developer ID, notarized and stapled, analytics on.
 - `Econumo-Setup-<tag>.exe`: attached only after the installer smoke passes. It is unsigned
   unless the `WINDOWS_SIGN_CMD` secret is set (SmartScreen warns on first launch) and is
   stamped with analytics off.
 
-An asset that is already there is left alone, so a second run for one tag changes nothing. To
-retry a failed build, run the workflow again from `main` with the same `release_tag`. A
+An asset that is already there is left alone, so a second run for one tag changes nothing. A
 half-uploaded asset (state `starter`) is never replaced: it blocks every later run for that
-tag until it is deleted by hand (`gh release delete-asset <tag> <file>`).
-
-Releases up to v1.8.1 contain no desktop app: a run for such a tag ends green with a notice
-and attaches nothing. Assets appear from the next release on. Store builds are never attached.
+tag until it is deleted by hand (`gh release delete-asset <tag> <file>`). Releases up to v1.8.1
+contain no desktop app: a run for such a tag ends green with a notice and attaches nothing.
+Store builds are never attached.
 
 ## Submission check-lists
 
@@ -657,7 +651,7 @@ from `main`:
 - an MSIX with the real Partner Center identity (`econumo-windows-msix`), and Partner Center's
   own validation of the manifest (eleven languages, no PRI);
 - the release-asset path (a `release_tag` run from `main`, the upload of the dmg and the
-  installer, Publish Release's dispatch) and a store `version` build from `main`;
+  installer) and a store `version` build from `main`;
 - Claude Desktop itself as the relay's parent, export to Downloads and the import picker in a
   sandboxed build, a TestFlight build, Windows 10, a PC without WebView2, the "download
   failed" alert.

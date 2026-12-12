@@ -20,7 +20,6 @@ on:
             - "Makefile"
             - "deploy/desktop/**"
             - ".github/workflows/go-tests.yml"
-            - ".github/workflows/publish-release.yml"
             - ".github/scripts/upload-release-asset*.sh"
     pull_request:
         paths:
@@ -33,7 +32,6 @@ on:
             - "Makefile"
             - "deploy/desktop/**"
             - ".github/workflows/go-tests.yml"
-            - ".github/workflows/publish-release.yml"
             - ".github/scripts/upload-release-asset*.sh"
 
 permissions:
@@ -79,7 +77,7 @@ jobs:
               with:
                   go-version-file: go.mod
                   cache-dependency-path: go.sum
-            - name: Test the release asset uploader and publish-release.yml's desktop-assets rules
+            - name: Test the release asset uploader
               run: sh .github/scripts/upload-release-asset_test.sh
             - name: Smoke suite (lint + sqlite tests + coverage gate)
               run: make go-test
