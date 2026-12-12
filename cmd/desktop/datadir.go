@@ -233,7 +233,7 @@ func desktopConfig(dir, port string) (config.Config, error) {
 	if err != nil {
 		return config.Config{}, err
 	}
-	exe, err := os.Executable()
+	exe, err := shownExecutable()
 	if err != nil {
 		return config.Config{}, err
 	}

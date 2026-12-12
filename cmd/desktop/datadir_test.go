@@ -334,6 +334,11 @@ func TestDesktopConfig_StoreChannelTurnsUpdateChecksOff(t *testing.T) {
 			old := version.Channel
 			t.Cleanup(func() { version.Channel = old })
 			version.Channel = stamp
+			// A test process has no package identity.
+			oldLookup := lookupPackageFamily
+			t.Cleanup(func() { lookupPackageFamily = oldLookup })
+			lookupPackageFamily = func() (string, error) { return "Econumo.App_abc", nil }
+			t.Setenv("LOCALAPPDATA", testLocalAppData)
 			t.Setenv("ECONUMO_CHECK_UPDATES", "true")
 			cfg, err := desktopConfig(t.TempDir(), "12345")
 			if err != nil {
@@ -341,6 +346,16 @@ func TestDesktopConfig_StoreChannelTurnsUpdateChecksOff(t *testing.T) {
 			}
 			if cfg.CheckUpdates || cfg.DesktopChannel != stamp {
 				t.Fatalf("CheckUpdates=%v DesktopChannel=%q", cfg.CheckUpdates, cfg.DesktopChannel)
+			}
+			want, err := os.Executable()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if runtime.GOOS == "windows" && stamp == "msstore" {
+				want = packagedAliasPath(testLocalAppData, "Econumo.App_abc")
+			}
+			if cfg.DesktopExecutable != want {
+				t.Fatalf("DesktopExecutable = %q, want %q", cfg.DesktopExecutable, want)
 			}
 		})
 	}

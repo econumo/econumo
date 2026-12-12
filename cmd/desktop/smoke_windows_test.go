@@ -13,6 +13,7 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/econumo/econumo/internal/version"
 	"golang.org/x/sys/windows"
 )
 
@@ -88,10 +89,7 @@ func TestSmoke_SecondLaunchWhileStartingExitsZero(t *testing.T) {
 	if appWindow() != 0 {
 		t.Fatal("an Econumo window is already open")
 	}
-	dir, err := dataDir()
-	if err != nil {
-		t.Fatal(err)
-	}
+	dir := smokeDataDir(t)
 	release, err := acquireLock(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -133,8 +131,26 @@ func TestSmoke_SecondLaunchWhileStartingExitsZero(t *testing.T) {
 	}
 }
 
+// smokeDataDir and appWindow default to the direct build's folder and window
+// class; the Store smoke names the packaged ones.
+func smokeDataDir(t *testing.T) string {
+	t.Helper()
+	if dir := os.Getenv("ECONUMO_SMOKE_DATA_DIR"); dir != "" {
+		return dir
+	}
+	dir, err := dataDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
 func appWindow() uintptr {
-	hwnd, _, _ := procFindWindowW.Call(uintptr(unsafe.Pointer(utf16(windowClass))), 0)
+	class := os.Getenv("ECONUMO_SMOKE_WINDOW_CLASS")
+	if class == "" {
+		class = windowClassFor(version.ChannelDirect)
+	}
+	hwnd, _, _ := procFindWindowW.Call(uintptr(unsafe.Pointer(utf16(class))), 0)
 	return hwnd
 }
 
