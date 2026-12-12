@@ -2914,6 +2914,13 @@
     },
     "toast": {
       "readonly": "Acceso de solo lectura: los cambios están desactivados"
+    },
+    "portal": {
+      "title": "Suscripción",
+      "description": "Tu suscripción a Econumo, dentro de la aplicación",
+      "new_tab": "Abrir en una pestaña nueva",
+      "close": "Cerrar",
+      "stalled": "La página de suscripción no se ha cargado aquí. Ábrela en una pestaña nueva."
     }
   },
   "authserver": {

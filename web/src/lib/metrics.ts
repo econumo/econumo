@@ -216,6 +216,7 @@ export const METRICS = {
   CONNECTION_DECLINE_ACCOUNT_ACCESS: 'appConnectionDeclineAccountAccess',
   SUBSCRIPTION_CTA_CLICK: 'appSubscriptionCtaClick',
   SUBSCRIPTION_BANNER_SHOW: 'appSubscriptionBannerShow',
+  SUBSCRIPTION_PORTAL_NEW_TAB: 'appSubscriptionPortalNewTab',
   IMPORT_SOURCE_CONNECT: 'appImportSourceConnect',
   IMPORT_SOURCE_DISCONNECT: 'appImportSourceDisconnect',
   IMPORT_ACCOUNT_LINK: 'appImportAccountLink',

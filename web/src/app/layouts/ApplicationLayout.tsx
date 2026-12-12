@@ -14,6 +14,7 @@ import { LoadingDialog } from '@/components/LoadingDialog'
 import { UpdateNotice } from '@/components/UpdateNotice'
 import { WhatsNewNotice } from '@/features/whatsNew/WhatsNewNotice'
 import { TopBanner } from './TopBanner'
+import { BillingPortalDialog } from '@/features/access/BillingPortalDialog'
 import { InstallPopup } from '@/features/install/InstallPopup'
 import { econumoPackage } from '@/lib/package'
 import { formatDateTime } from '@/lib/datetime'
@@ -234,6 +235,7 @@ export function ApplicationLayout() {
       data-surface={showWorkspace ? undefined : 'sidebar'}
     >
       <TopBanner installHidden={!onboarded} />
+      <BillingPortalDialog />
       {onboarded ? <InstallPopup /> : null}
       <div className="flex min-h-0 flex-1 overflow-hidden">
         {showSidebar ? (

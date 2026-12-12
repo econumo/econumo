@@ -6,6 +6,7 @@ import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
 import { coreHandlers, fixtureConnections } from '@/test/fixtures'
 import { ConnectionsPage } from './ConnectionsPage'
+import { useBillingPortalStore } from '@/features/access/billingPortalStore'
 
 function renderPage() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
@@ -164,13 +165,13 @@ it('shows the pay button for a readonly connection and mints a link with the for
       return HttpResponse.json({ success: true, message: '', data: { url: 'https://pay.example.test/?t=x&for=u2' } })
     }),
   )
-  const tab = { location: { href: '' }, close: vi.fn() }
-  window.open = vi.fn().mockReturnValue(tab)
   const user = userEvent.setup()
   renderPage()
   expect(await screen.findByText('Read-only')).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Pay for Partner' }))
-  await waitFor(() => expect(tab.location.href.split('#')[0]).toBe('https://pay.example.test/?t=x&for=u2'))
+  await waitFor(() =>
+    expect(useBillingPortalStore.getState().url?.split('#')[0]).toBe('https://pay.example.test/?t=x&for=u2'),
+  )
   expect(body).toEqual({ for: 'u2' })
 })
 
