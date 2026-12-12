@@ -18,6 +18,9 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 if ($Version -notmatch '\A\d{1,5}\.\d{1,5}\.\d{1,5}\.0\z') { throw "Version must be X.Y.Z.0, got '$Version'" }
+foreach ($part in $Version.Split('.')) {
+    if ([int]$part -gt 65535) { throw "each part of Version must be at most 65535, got '$Version'" }
+}
 $fields = [ordered]@{
     '__IDENTITY_NAME__'          = $IdentityName
     '__PUBLISHER__'              = $Publisher

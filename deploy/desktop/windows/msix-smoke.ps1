@@ -175,23 +175,17 @@ function Wait-PackageIdle($Pkg, [string]$DataDir) {
     Pass "no process of the Store package is left"
 }
 
-# Wait-PackageIdle sees only processes it can name; a package still reported
-# in use (0x80073D02) gets a few more tries, each logged.
-function Update-Package([string]$Path, $Pkg, [string]$DataDir) {
-    for ($try = 1; ; $try++) {
-        try {
-            Add-AppxPackage -Path $Path
-            return
-        } catch {
-            if ($try -ge 4 -or "$_" -notmatch '0x80073D02') { throw }
-            Write-Host "::warning::the package is still in use (try $try): $_"
-            Start-Sleep -Seconds 10
-            Wait-PackageIdle $Pkg $DataDir
-        }
-    }
-}
-
 function Get-Hash([string]$Path) { (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash }
+
+# Every file under $Dir with its SHA-256, so a stray -wal, -shm or log file
+# counts as a change, not just the database.
+function Get-Snapshot([string]$Dir) {
+    $root = (Resolve-Path -LiteralPath $Dir).Path
+    $lines = Get-ChildItem -LiteralPath $root -Recurse -File -Force | Sort-Object FullName | ForEach-Object {
+        "$($_.FullName.Substring($root.Length)) $(Get-Hash $_.FullName)"
+    }
+    return ($lines -join "`n")
+}
 
 function Save-Logs([string]$Dir, [string]$Tag) {
     $logs = Join-Path $Dir 'logs'
@@ -238,15 +232,20 @@ function Read-Identity([string]$Package) {
 # The Go smoke tests, built once: TestSmoke_* drive the package through its
 # alias, TestSmokePair_* check which process owns each window class.
 $testBin = Join-Path $work 'desktop-smoke.test.exe'
-function Invoke-GoTests([string]$Run, [hashtable]$Env) {
+function Invoke-GoTests([string]$Run, [string[]]$Required, [hashtable]$Env) {
     foreach ($k in $Env.Keys) { Set-Item "env:$k" $Env[$k] }
     try {
-        & $testBin "-test.run=$Run" '-test.v' '-test.count=1'
+        $output = (& $testBin "-test.run=$Run" '-test.v' '-test.count=1' 2>&1 | Out-String)
         $code = $LASTEXITCODE
     } finally {
         foreach ($k in $Env.Keys) { Remove-Item "env:$k" -ErrorAction SilentlyContinue }
     }
-    Check ($code -eq 0) "go tests $Run pass"
+    Write-Host $output
+    Check ($code -eq 0) "go tests $Run exit 0"
+    Check ($output -notmatch '--- SKIP') "no test in $Run was skipped"
+    foreach ($name in $Required) {
+        Check ($output -match "(?m)^--- PASS: $([regex]::Escape($name)) ") "$name ran and passed"
+    }
 }
 
 function Assert-ConfigString($Config, [string]$Key, [string]$Want, [switch]$IgnoreCase) {
@@ -335,6 +334,8 @@ try {
     Check (Test-Path -LiteralPath $directDb) "the direct database is $directDb"
     $directHash = Get-Hash $directDb
     Write-Host "direct database SHA-256: $directHash"
+    $directSnapshot = Get-Snapshot $real
+    Write-Host "direct data folder:`n$directSnapshot"
     Show-Dir $real
 
     Section "install the Store package"
@@ -351,7 +352,7 @@ try {
     New-Item -ItemType Directory -Force $storeData | Out-Null
 
     Section "smoke tests through the alias, before any Store window opens"
-    Invoke-GoTests '^TestSmoke_' @{
+    Invoke-GoTests '^TestSmoke_' @('TestSmoke_CLIPrintsInARealConsole', 'TestSmoke_SecondLaunchWhileStartingExitsZero') @{
         ECONUMO_SMOKE_EXE          = $alias
         ECONUMO_SMOKE_DATA_DIR     = $storeData
         ECONUMO_SMOKE_WINDOW_CLASS = $storeClass
@@ -393,7 +394,7 @@ try {
     Close-App $store $storeData 'the Store app'
     Wait-PackageIdle $pkg $storeData
     Save-Logs $storeData 'store-1'
-    Update-Package $signedUpgrade $pkg $storeData
+    Add-AppxPackage -Path $signedUpgrade
     $pkg = Get-AppxPackage -Name $identityName
     Check (($null -ne $pkg) -and ($pkg.Version -eq $upgradeIdentity.Version)) "the package is now $($upgradeIdentity.Version) (got $($pkg.Version))"
     $r = Invoke-Cli $alias @('user:show', 'store@example.test')
@@ -404,6 +405,9 @@ try {
     Wait-Until { -not (Test-Path -LiteralPath $pkgRoot) } 60 "$pkgRoot is still there after Remove-AppxPackage"
     Pass "Remove-AppxPackage removed $pkgRoot"
     Check ((Get-Hash $directDb) -eq $directHash) "the direct database is unchanged (SHA-256 $directHash)"
+    $after = Get-Snapshot $real
+    if ($after -cne $directSnapshot) { Write-Host "direct data folder now:`n$after" }
+    Check ($after -ceq $directSnapshot) "every file in $real is unchanged since the seed (names and SHA-256)"
     Show-Dir $real
     Save-Logs $real 'direct-1'
 
@@ -439,10 +443,10 @@ try {
     Section "two builds at once"
     Wait-Until { $store.Refresh(); $direct.Refresh(); ($store.MainWindowHandle -ne 0) -and ($direct.MainWindowHandle -ne 0) } 60 "both windows did not open"
     $owners = @{ ECONUMO_SMOKE_WINDOW_OWNERS = "$storeClass=$($store.Id);$directClass=$($direct.Id)" }
-    Invoke-GoTests '^TestSmokePair_' $owners
+    Invoke-GoTests '^TestSmokePair_' @('TestSmokePair_VisibleWindowOwners') $owners
     Second-Launch $alias $store 'the Store app'
     Second-Launch $DirectExe $direct 'the direct app'
-    Invoke-GoTests '^TestSmokePair_' $owners
+    Invoke-GoTests '^TestSmokePair_' @('TestSmokePair_VisibleWindowOwners') $owners
     Screenshot 'both-windows'
     Close-App $store $storeData 'the Store app'
     Close-App $direct $real 'the direct app'
