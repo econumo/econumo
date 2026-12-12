@@ -42,6 +42,7 @@ import {
   useMoveElement,
   useMoveIntoEnvelope,
   canConfigureBudget,
+  canEditStructure,
   canEditBudget,
   canUpdateLimits,
   commentCellKey,
@@ -310,7 +311,7 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
   // whatever the caller's grant would otherwise allow (the server enforces the
   // same rule with a coded 403).
   const archived = budget?.meta.isArchived === 1
-  const configure = budget && !archived ? canConfigureBudget(budget.meta, user?.id) : false
+  const configure = budget && !archived ? canEditStructure(budget.meta, user?.id) : false
   const editDetails = budget && !archived ? canEditBudget(budget.meta, user?.id) : false
   const limitsEditable = budget && !archived ? canUpdateLimits(budget.meta, user?.id, selectedDate) : false
   // touch screens have no hover, so their line controls wait for an edit mode; with a

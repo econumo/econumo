@@ -10,6 +10,7 @@ import { useUiStore } from '@/app/uiStore'
 import { AccountDialog } from './AccountDialog'
 import type { AccountDto } from '@/api/dto/account'
 import * as metrics from '@/lib/metrics'
+import { toast } from 'sonner'
 import type { CurrentUserDto } from '@/api/dto/user'
 import { beginUserWrite, writeUser } from '@/features/user/userCache'
 import { EN_US_RECIPE, recipeJson } from '@/lib/numberFormat/recipe'
@@ -210,6 +211,23 @@ it('the currency field searches and picks like a category; the picked currency i
   await user.click(screen.getByRole('button', { name: 'Update' }))
   await waitFor(() => expect(body).toBeDefined())
   expect(body!.currencyId).toBe('cur-eur')
+})
+
+it('a refusal with no field on the form is shown as a toast and keeps the dialog open', async () => {
+  const toastError = vi.spyOn(toast, 'error')
+  server.use(
+    http.post('*/api/v1/account/update-account', () =>
+      HttpResponse.json({ success: false, message: 'Form validation error', code: 400, errors: { currencyId: ['Currency is not available'] } }, { status: 400 }),
+    ),
+  )
+  const user = userEvent.setup()
+  renderDialog()
+  useUiStore.getState().openAccountModal({ account: fixtureAccounts[0] as unknown as AccountDto })
+  await screen.findByText('Edit account')
+  await user.click(screen.getByRole('button', { name: 'Update' }))
+  await waitFor(() => expect(toastError).toHaveBeenCalledWith('Currency is not available'))
+  expect(screen.getByText('Edit account')).toBeInTheDocument()
+  toastError.mockRestore()
 })
 
 it('untouched seeded balance saves unchanged', async () => {
