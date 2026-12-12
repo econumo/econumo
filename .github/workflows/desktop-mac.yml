@@ -37,7 +37,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ inputs.release_tag != '' && format('desktop-mac-release-{0}', inputs.release_tag) || format('desktop-mac-{0}-{1}', github.ref, inputs.channel) }}
+  group: ${{ inputs.release_tag != '' && format('desktop-mac-release-{0}-{1}', github.ref, inputs.release_tag) || format('desktop-mac-{0}-{1}', github.ref, inputs.channel) }}
   cancel-in-progress: false
 
 jobs:
