@@ -180,7 +180,7 @@ export function useBudgetLineMenus({
       // update-label answers anyone but the tag's owner with NotFound
       return !!userId && target.label.ownerUserId === userId
     }
-    return elementEditAccess(sheetElement(target), userId, editDetails, accounts)
+    return elementEditAccess(sheetElement(target), userId, configure, accounts)
   }
   // every menu write needs the server: offline the actions stay listed, greyed out
   const editAccess = (target: SheetTarget): boolean | null => {
