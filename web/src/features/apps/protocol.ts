@@ -37,8 +37,11 @@ export type AppMessage =
   | { type: 'launcher'; text: string }
   | { type: 'authorize'; codeChallenge: string }
 
-const INVISIBLE = /[\p{Cc}\p{Cf}]/u
-const INVISIBLE_ALL = /[\p{Cc}\p{Cf}]/gu
+// model.HasAppInvisible: control, format, line and paragraph separators, and
+// U+FFFD (what is left of invalid UTF-8). model.CleanAppText strips the same
+// set without U+FFFD.
+const INVISIBLE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\uFFFD]/u
+const INVISIBLE_ALL = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu
 const HEX = /^[0-9A-Fa-f]{2}$/
 const CODE_CHALLENGE = /^[A-Za-z0-9_-]{43}$/
 const SAFE_LOGO = /^data:image\/(png|svg\+xml);base64,[A-Za-z0-9+/]+={0,2}$/
@@ -49,9 +52,9 @@ const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
 const encoder = new TextEncoder()
 const decoder = new TextDecoder('utf-8', { ignoreBOM: true })
 
-// Go's url.PathUnescape: decodes to bytes, so a decoded invalid UTF-8 sequence
-// is accepted (it reads as U+FFFD, which is neither a control nor a format
-// character) where decodeURIComponent would throw.
+// Go's url.PathUnescape decodes to bytes; an invalid UTF-8 sequence reads as
+// U+FFFD, which the caller refuses like the server, where decodeURIComponent
+// would throw.
 function pathUnescape(s: string): string | null {
   const bytes = encoder.encode(s)
   const out = new Uint8Array(bytes.length)

@@ -22,8 +22,11 @@ const badPaths = ['', 'x', '//h', '/..', '/a/..', '/../a', '/\\', '/a\tb', '/aâ€
 test.each(okPaths)('valid path %s', (p) => expect(isValidAppPath(p)).toBe(true))
 test.each(badPaths)('invalid path %s', (p) => expect(isValidAppPath(p)).toBe(false))
 
-test('isValidAppPath decodes to bytes like Go: invalid UTF-8 after decoding is not a control character', () => {
-  expect(isValidAppPath('/%ff')).toBe(true)
+test('isValidAppPath decodes to bytes like Go and refuses what the server refuses', () => {
+  expect(isValidAppPath('/%ff')).toBe(false)
+  expect(isValidAppPath('/a%FFb')).toBe(false)
+  expect(isValidAppPath('/a\u2028b')).toBe(false)
+  expect(isValidAppPath('/a%E2%80%A9b')).toBe(false)
   expect(isValidAppPath('/a+b')).toBe(true)
   expect(isValidAppPath('/%')).toBe(false)
   expect(isValidAppPath('/%2')).toBe(false)
