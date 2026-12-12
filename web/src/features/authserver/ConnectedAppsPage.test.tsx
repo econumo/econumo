@@ -1,9 +1,11 @@
 import { onlineManager } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
+import { getAppList, uninstallApp } from '@/api/apps'
 import { getConnectedApps, revokeConnectedApp } from '@/api/authserver'
+import type { AppDto } from '@/api/dto/apps'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { ConnectedAppsPage } from './ConnectedAppsPage'
 
@@ -12,15 +14,31 @@ vi.mock('@/api/authserver', async (importOriginal) => ({
   getConnectedApps: vi.fn(),
   revokeConnectedApp: vi.fn(),
 }))
+vi.mock('@/api/apps', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/apps')>()),
+  getAppList: vi.fn(),
+  uninstallApp: vi.fn(),
+}))
 vi.mock('@/lib/metrics', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/metrics')>()),
   trackEvent: vi.fn(),
 }))
 
 const apps = [
-  { id: 'g1', clientName: 'Claude', redirectHost: 'claude.ai', isLoopback: false, isGlobal: false, createdAt: '2026-10-01 10:00:00', lastUsedAt: '2026-10-03 09:00:00' },
-  { id: 'g2', clientName: 'Codex', redirectHost: '127.0.0.1', isLoopback: true, isGlobal: false, createdAt: '2026-10-02 10:00:00', lastUsedAt: '2026-10-02 10:00:00' },
+  { id: 'g1', clientName: 'Claude', redirectHost: 'claude.ai', isLoopback: false, isGlobal: false, createdAt: '2026-10-01 10:00:00', lastUsedAt: '2026-10-03 09:00:00', clientId: 'c1', isEmbeddable: false },
+  { id: 'g2', clientName: 'Codex', redirectHost: '127.0.0.1', isLoopback: true, isGlobal: false, createdAt: '2026-10-02 10:00:00', lastUsedAt: '2026-10-02 10:00:00', clientId: 'c2', isEmbeddable: false },
 ]
+
+const embedded = [
+  { id: 'g3', clientName: 'Planner', redirectHost: 'planner.example.test', isLoopback: false, isGlobal: true, createdAt: '2026-10-04 10:00:00', lastUsedAt: '2026-10-05 10:00:00', clientId: 'app1', isEmbeddable: true },
+  { id: 'g4', clientName: 'Planner', redirectHost: 'planner.example.test', isLoopback: false, isGlobal: true, createdAt: '2026-10-06 10:00:00', lastUsedAt: '2026-10-06 11:00:00', clientId: 'app1', isEmbeddable: true },
+]
+
+const plannerApp: AppDto = {
+  id: 'app1', name: 'Planner', description: '', logo: '', icon: 'apps', origin: 'https://planner.example.test',
+  page: '/', website: '', access: 'write', notifications: false, launcherText: '',
+  isGlobal: true, isInstalled: true, isApproved: true, notificationSettings: { send: true, dot: true }, hasNotifications: false,
+}
 
 function renderPage() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
@@ -37,6 +55,8 @@ function renderPage() {
 beforeEach(() => {
   vi.mocked(getConnectedApps).mockReset()
   vi.mocked(revokeConnectedApp).mockReset().mockResolvedValue(undefined)
+  vi.mocked(getAppList).mockReset().mockResolvedValue([])
+  vi.mocked(uninstallApp).mockReset().mockResolvedValue(undefined)
   vi.mocked(trackEvent).mockClear()
   localStorage.clear()
   window.econumoConfig = { MCP_URL: 'https://money.example.test/mcp' }
@@ -136,4 +156,88 @@ test('ConnectedAppsPage renders DesktopAiConnect in desktop mode', async () => {
   renderPage()
   expect(await screen.findByTestId('desktop-ai-connect')).toBeInTheDocument()
   expect(getConnectedApps).not.toHaveBeenCalled()
+})
+
+test('an embeddable app shows one card with Uninstall and no Revoke', async () => {
+  vi.mocked(getConnectedApps).mockResolvedValue([apps[0], embedded[0], apps[1], embedded[1]])
+  renderPage()
+  const card = await screen.findByTestId('connected-app-client-app1')
+  expect(screen.getAllByText('Planner')).toHaveLength(1)
+  expect(card).toHaveTextContent('Official')
+  expect(card).toHaveTextContent('Opens inside Econumo')
+  expect(within(card).getAllByText(/Last used/)).toHaveLength(1)
+  expect(within(card).getByText(/Last used/)).toHaveTextContent('Connected 2026-10-04')
+  expect(within(card).getByRole('button', { name: 'Uninstall' })).toBeInTheDocument()
+  expect(within(card).queryByRole('button', { name: 'Revoke' })).not.toBeInTheDocument()
+  expect(screen.queryByTestId('connected-app-g3')).not.toBeInTheDocument()
+  expect(screen.getAllByRole('button', { name: 'Uninstall' })).toHaveLength(1)
+  expect(screen.getAllByRole('button', { name: 'Revoke' })).toHaveLength(2)
+})
+
+test('Uninstall confirms and calls uninstall-app with the client id, not a grant id', async () => {
+  window.econumoConfig = { MCP_URL: window.location.origin + '/mcp', APPS: true }
+  localStorage.setItem('token', 't1')
+  vi.mocked(getAppList).mockResolvedValue([plannerApp])
+  vi.mocked(getConnectedApps).mockResolvedValue([apps[0], ...embedded])
+  const user = userEvent.setup()
+  renderPage()
+  await waitFor(() => expect(getAppList).toHaveBeenCalledTimes(1))
+  await user.click(await screen.findByRole('button', { name: 'Uninstall' }))
+
+  expect(await screen.findByText('Planner will lose access to your Econumo data and leave the menu.')).toBeInTheDocument()
+  expect(uninstallApp).not.toHaveBeenCalled()
+
+  vi.mocked(getConnectedApps).mockResolvedValue([apps[0]])
+  const confirm = await screen.findAllByRole('button', { name: 'Uninstall' })
+  await user.click(confirm[confirm.length - 1])
+
+  await waitFor(() => expect(uninstallApp).toHaveBeenCalledWith('app1'))
+  expect(uninstallApp).toHaveBeenCalledTimes(1)
+  expect(revokeConnectedApp).not.toHaveBeenCalled()
+  await waitFor(() => expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_UNINSTALL, { global: true, access: 'write' }))
+  await waitFor(() => expect(screen.queryByTestId('connected-app-client-app1')).not.toBeInTheDocument())
+  expect(getConnectedApps).toHaveBeenCalledTimes(2)
+  expect(getAppList).toHaveBeenCalledTimes(2)
+})
+
+test('an app missing from the apps list still uninstalls, without an access property', async () => {
+  vi.mocked(getConnectedApps).mockResolvedValue([{ ...embedded[0], isGlobal: false }])
+  const user = userEvent.setup()
+  renderPage()
+  await user.click(await screen.findByRole('button', { name: 'Uninstall' }))
+  const confirm = await screen.findAllByRole('button', { name: 'Uninstall' })
+  await user.click(confirm[confirm.length - 1])
+  await waitFor(() => expect(uninstallApp).toHaveBeenCalledWith('app1'))
+  await waitFor(() => expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_UNINSTALL, { global: false }))
+})
+
+test('ordinary apps keep Revoke with the grant id', async () => {
+  vi.mocked(getConnectedApps).mockResolvedValue([embedded[0], apps[1]])
+  const user = userEvent.setup()
+  renderPage()
+  const row = await screen.findByTestId('connected-app-g2')
+  await user.click(within(row).getByRole('button', { name: 'Revoke' }))
+  const confirm = await screen.findAllByRole('button', { name: 'Revoke' })
+  await user.click(confirm[confirm.length - 1])
+  await waitFor(() => expect(revokeConnectedApp).toHaveBeenCalledWith('g2'))
+  expect(uninstallApp).not.toHaveBeenCalled()
+})
+
+test('Uninstall is disabled offline', async () => {
+  vi.mocked(getConnectedApps).mockResolvedValue(embedded)
+  renderPage()
+  const button = await screen.findByRole('button', { name: 'Uninstall' })
+  expect(button).toBeEnabled()
+  onlineManager.setOnline(false)
+  onTestFinished(() => onlineManager.setOnline(true))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Uninstall' })).toBeDisabled())
+})
+
+test('rows carry no Activity link: the log is reached from Profile only', async () => {
+  window.econumoConfig = { APPS: true, MCP_URL: window.location.origin + '/mcp' }
+  vi.mocked(getConnectedApps).mockResolvedValue([apps[0], embedded[0]])
+  renderPage()
+  await screen.findByTestId('connected-app-g1')
+  expect(screen.queryByRole('link', { name: 'Activity' })).toBeNull()
+  expect(screen.queryByText('Activity')).toBeNull()
 })

@@ -379,3 +379,71 @@ func TestRevokeAll_SweepsOneKindAndSkipsTheException(t *testing.T) {
 		t.Errorf("an already-revoked row moved its stamp: %v %v", row.RevokedAt, err)
 	}
 }
+
+func oauthToken(userID string, scope model.TokenScope, hash string) *model.AccessToken {
+	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+	exp := now.Add(time.Hour)
+	grant := vo.NewId()
+	return &model.AccessToken{
+		ID: vo.NewId(), UserID: vo.MustParseId(userID), Kind: model.TokenKindOAuth, TokenHash: hash,
+		Scope: scope, CreatedAt: now, LastUsedAt: now, ExpiresAt: &exp, GrantID: &grant,
+	}
+}
+
+func TestInsertOAuthIfGeneration_AcceptsWrite(t *testing.T) {
+	db := dbtest.New(t)
+	userID := fixture.New(t, db).User(fixture.User{})
+	repo := userrepo.NewAccessTokenRepo(db.Engine, db.TX)
+	tok := oauthToken(userID, model.TokenScopeWrite, "h-oauth-write")
+	if n, err := repo.InsertOAuthIfGeneration(context.Background(), tok, 0); err != nil || n != 1 {
+		t.Fatalf("insert: %d %v", n, err)
+	}
+	var scope string
+	if err := db.Raw.QueryRowContext(context.Background(), db.Rebind("SELECT scope FROM access_tokens WHERE id = ?"), tok.ID.String()).Scan(&scope); err != nil || scope != "write" {
+		t.Fatalf("stored scope = %q, %v", scope, err)
+	}
+}
+
+func TestInsertIfGeneration_RefusesWrite(t *testing.T) {
+	db := dbtest.New(t)
+	userID := fixture.New(t, db).User(fixture.User{})
+	repo := userrepo.NewAccessTokenRepo(db.Engine, db.TX)
+	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+	tok := &model.AccessToken{
+		ID: vo.NewId(), UserID: vo.MustParseId(userID), Kind: model.TokenKindPersonal, TokenHash: "h-pat-write",
+		Scope: model.TokenScopeWrite, CreatedAt: now, LastUsedAt: now,
+	}
+	if _, err := repo.InsertIfGeneration(context.Background(), tok, 0); err == nil {
+		t.Fatal("a personal token must never get the write scope")
+	}
+	if _, _, _, err := repo.GetByHash(context.Background(), "h-pat-write"); err == nil {
+		t.Fatal("the refused token must not be stored")
+	}
+}
+
+func TestGetByHash_CarriesGrantID(t *testing.T) {
+	db := dbtest.New(t)
+	userID := fixture.New(t, db).User(fixture.User{})
+	repo := userrepo.NewAccessTokenRepo(db.Engine, db.TX)
+	ctx := context.Background()
+	tok := oauthToken(userID, model.TokenScopeMCP, "h-oauth-grant")
+	if n, err := repo.InsertOAuthIfGeneration(ctx, tok, 0); err != nil || n != 1 {
+		t.Fatalf("insert: %d %v", n, err)
+	}
+	got, _, _, err := repo.GetByHash(ctx, "h-oauth-grant")
+	if err != nil || got.GrantID == nil || !got.GrantID.Equal(*tok.GrantID) {
+		t.Fatalf("GetByHash grant = %v, want %v (%v)", got.GrantID, *tok.GrantID, err)
+	}
+	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+	session := &model.AccessToken{
+		ID: vo.NewId(), UserID: vo.MustParseId(userID), Kind: model.TokenKindSession, TokenHash: "h-session-nogrant",
+		Scope: model.TokenScopeFull, CreatedAt: now, LastUsedAt: now,
+	}
+	if n, err := repo.InsertIfGeneration(ctx, session, 0); err != nil || n != 1 {
+		t.Fatalf("insert session: %d %v", n, err)
+	}
+	got, _, _, err = repo.GetByHash(ctx, "h-session-nogrant")
+	if err != nil || got.GrantID != nil {
+		t.Fatalf("a session must carry no grant: %v %v", got.GrantID, err)
+	}
+}

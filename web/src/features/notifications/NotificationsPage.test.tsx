@@ -5,7 +5,10 @@ import { createMemoryRouter, RouterProvider } from 'react-router'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
 import { toast } from 'sonner'
-import { setToken } from '@/lib/storage'
+import { removeToken, setToken } from '@/lib/storage'
+import type { AppDto } from '@/api/dto/apps'
+import { RouterPage } from '@/app/router-pages'
+import { fixtureUser } from '@/test/fixtures'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import type { InboxChannelDto, NotificationChannelDto, NotificationSettingsDto, TelegramChannelDto, UpdateNotificationSettingsDto } from '@/api/dto/notification'
 import { queryKeys } from '@/app/queryKeys'
@@ -971,6 +974,81 @@ describe('Telegram Send test', () => {
     release()
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith(sent))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Send test' })).toBeEnabled())
+  })
+})
+
+describe('the apps that may notify', () => {
+  const ID1 = '0190c4c2-7a3b-7c8d-9e0f-000000000001'
+  const ID2 = '0190c4c2-7a3b-7c8d-9e0f-000000000002'
+  const base: AppDto = {
+    id: ID1, name: 'Bills', description: '', logo: '', icon: 'apps', origin: 'https://app.test', page: '/embed',
+    website: '', access: 'read', notifications: true, launcherText: '', isGlobal: true,
+    isInstalled: true, isApproved: true, notificationSettings: { send: true, dot: true }, hasNotifications: false,
+  }
+  let apps: AppDto[]
+
+  beforeEach(() => {
+    window.econumoConfig = { APPS: true, MCP_URL: window.location.origin + '/mcp' }
+    setToken('t1', 'u1')
+    apps = []
+    server.use(
+      http.get('*/api/v1/apps/get-app-list', () => ok(apps)),
+      http.get('*/api/v1/user/get-user-data', () => ok({ user: fixtureUser })),
+      http.get('*/api/v1/oauth/get-identity-list', () => ok([])),
+    )
+  })
+
+  afterEach(() => {
+    removeToken()
+  })
+
+  it('apps that may notify are listed, each linking to its settings', async () => {
+    apps = [
+      base,
+      { ...base, id: ID2, name: 'Notes', notificationSettings: { send: false, dot: false } },
+      { ...base, id: '0190c4c2-7a3b-7c8d-9e0f-000000000003', name: 'Silent', notifications: false },
+      { ...base, id: '0190c4c2-7a3b-7c8d-9e0f-000000000004', name: 'Pending', isApproved: false },
+    ]
+    renderPage()
+    expect(await screen.findByText('These apps may send you notifications. Open an app to change that.')).toBeInTheDocument()
+    expect(screen.getByText('Apps')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Bills' })).toHaveAttribute('href', RouterPage.SETTINGS_APP(ID1))
+    expect(screen.getByRole('link', { name: 'Notes' })).toHaveAttribute('href', RouterPage.SETTINGS_APP(ID2))
+    expect(screen.queryByText('Silent')).not.toBeInTheDocument()
+    expect(screen.queryByText('Pending')).not.toBeInTheDocument()
+    // below the channels
+    const order = ['Channels', 'Apps'].map((text) => screen.getByText(text))
+    expect(order[0].compareDocumentPosition(order[1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('no apps block when no app may notify', async () => {
+    apps = [{ ...base, notifications: false }, { ...base, id: ID2, isApproved: false }]
+    const queryClient = renderPage()
+    expect(await screen.findByText('Channels')).toBeInTheDocument()
+    await waitFor(() => expect(queryClient.getQueryState(queryKeys.apps)?.status).toBe('success'))
+    expect(screen.queryByText('Apps')).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Bills' })).not.toBeInTheDocument()
+  })
+
+  it('no apps block when apps are unavailable', async () => {
+    window.econumoConfig = {}
+    apps = [base]
+    const queryClient = renderPage()
+    queryClient.setQueryData(queryKeys.apps, apps)
+    expect(await screen.findByText('Channels')).toBeInTheDocument()
+    expect(screen.queryByText('Apps')).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Bills' })).not.toBeInTheDocument()
+  })
+
+  it('an app name with a bidi override is rendered inside a bdi element as text', async () => {
+    const name = '‮gnp.exe<b>x</b>'
+    apps = [{ ...base, name }]
+    renderPage()
+    const link = await screen.findByRole('link', { name })
+    const bdi = link.querySelector('bdi')
+    expect(bdi).not.toBeNull()
+    expect(bdi?.textContent).toBe(name)
+    expect(link.querySelector('b')).toBeNull()
   })
 })
 

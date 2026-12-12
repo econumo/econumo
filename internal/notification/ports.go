@@ -98,3 +98,18 @@ type AttemptLimiter interface {
 	Allow(ctx context.Context, scope, key string) error
 	Reserve(scope, key string) error
 }
+
+// AppFacts is what authserver knows about an app's right to notify.
+type AppFacts interface {
+	// LockForNotify runs in the caller's transaction with the user's row
+	// already locked. It takes the client share lock and re-checks the
+	// presenting token, the app and the install.
+	LockForNotify(ctx context.Context, userID, clientID, tokenID vo.Id) (model.AppNotifyAccess, error)
+	// LockForDismiss takes the client share lock alone; errs.NotFound when the client is gone.
+	LockForDismiss(ctx context.Context, userID, clientID vo.Id) error
+	// NotifyEligibility takes no lock.
+	NotifyEligibility(ctx context.Context, userID, clientID vo.Id, lang string) (model.AppNotifyEligibility, error)
+	// NotifyingApps lists the user's apps that may notify right now (approved,
+	// the stored snapshot has notifications, not inert); empty while apps are off.
+	NotifyingApps(ctx context.Context, userID vo.Id, lang string) ([]model.AppNotifyFacts, error)
+}

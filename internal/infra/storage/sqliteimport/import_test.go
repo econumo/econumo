@@ -3,6 +3,7 @@
 package sqliteimport_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"testing"
@@ -150,5 +151,122 @@ func TestImport_AbortsOnSchemaVersionMismatch(t *testing.T) {
 
 	if _, err := sqliteimport.Import(ctx, src.Raw, dst.Raw, true); !errors.Is(err, sqliteimport.ErrSchemaMismatch) {
 		t.Fatalf("expected ErrSchemaMismatch, got %v", err)
+	}
+}
+
+func TestImport_CopiesAppLogoBytesAndInstalls(t *testing.T) {
+	ctx := context.Background()
+	src := dbtest.NewSQLite(t)
+	dst := dbtest.NewPostgres(t)
+	uid := seedSource(t, src)
+	const client = "0190a0aa-0000-7000-8000-0000000000f1"
+	const approval = "0190a0aa-0000-7000-8000-0000000000f2"
+	ts := "2026-12-08 10:00:00"
+	logo := []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 0x00, 0x00, 0xff, 0x00}
+	src.Exec(t, `INSERT INTO oauth_clients (id, name, redirect_uris, created_at, is_global, app_origin, app_manifest, app_logo, app_logo_type, app_manifest_fetched_at)
+		VALUES (?, 'Reports', '["https://reports.test"]', ?, 1, 'https://reports.test', '{}', ?, 'image/png', ?)`, client, ts, logo, ts)
+	src.Exec(t, `INSERT INTO oauth_app_installs (user_id, client_id, state, approved_origin, approved_access, approved_notifications, approval_id, approved_at, launcher_text, created_at, updated_at)
+		VALUES (?, ?, 'approved', 'https://reports.test', 'write', 1, ?, ?, '2 new', ?, ?)`, uid, client, approval, ts, ts, ts)
+	src.Exec(t, `INSERT INTO oauth_authorization_codes (code_hash, client_id, user_id, redirect_uri, code_challenge, resource, credentials_generation, created_at, expires_at, scope, approval_id)
+		VALUES ('code', ?, ?, 'https://reports.test', 'c', 'r', 0, ?, ?, 'write', ?)`, client, uid, ts, ts, approval)
+
+	if _, err := sqliteimport.Import(ctx, src.Raw, dst.Raw, false); err != nil {
+		t.Fatalf("Import: %v", err)
+	}
+	var got []byte
+	if err := dst.Raw.QueryRowContext(ctx, `SELECT app_logo FROM oauth_clients WHERE id = $1`, client).Scan(&got); err != nil {
+		t.Fatalf("scan app_logo: %v", err)
+	}
+	if !bytes.Equal(got, logo) {
+		t.Fatalf("app_logo = %x, want %x", got, logo)
+	}
+	var state, launcher string
+	var notifications bool
+	if err := dst.Raw.QueryRowContext(ctx, `SELECT state, launcher_text, approved_notifications FROM oauth_app_installs WHERE client_id = $1 AND approval_id = $2`,
+		client, approval).Scan(&state, &launcher, &notifications); err != nil || state != "approved" || launcher != "2 new" || !notifications {
+		t.Fatalf("install = %q %q %v, err %v", state, launcher, notifications, err)
+	}
+	var codeApproval string
+	if err := dst.Raw.QueryRowContext(ctx, `SELECT approval_id FROM oauth_authorization_codes WHERE code_hash = 'code'`).Scan(&codeApproval); err != nil || codeApproval != approval {
+		t.Fatalf("code approval_id = %q, err %v", codeApproval, err)
+	}
+}
+
+func TestImport_CopiesAppActivity(t *testing.T) {
+	ctx := context.Background()
+	src := dbtest.NewSQLite(t)
+	dst := dbtest.NewPostgres(t)
+	uid := seedSource(t, src)
+	const id = "0190a0aa-0000-7000-8000-0000000000e1"
+	const client = "0190a0aa-0000-7000-8000-0000000000e2"
+	const grant = "0190a0aa-0000-7000-8000-0000000000e3"
+	const fold = grant + "@2026-12-09 10:00"
+	src.Exec(t, `INSERT INTO app_activity (id, user_id, client_id, grant_id, app_name, source, subject, verb, kind, outcome, count, resource_type, resource_id, fold_key, occurred_at)
+		VALUES (?, ?, ?, ?, 'Notes', 'app', 'request', 'denied', 'read', 'refused', 7, NULL, NULL, ?, '2026-12-09 10:00:00')`, id, uid, client, grant, fold)
+
+	if _, err := sqliteimport.Import(ctx, src.Raw, dst.Raw, false); err != nil {
+		t.Fatalf("Import: %v", err)
+	}
+	var user, gotClient, gotGrant, name, subject, verb, kind, outcome, gotFold, at string
+	var count int
+	var resType, resID *string
+	if err := dst.Raw.QueryRowContext(ctx, `SELECT user_id, client_id, grant_id, app_name, subject, verb, kind, outcome, count, resource_type, resource_id, fold_key,
+		to_char(occurred_at, 'YYYY-MM-DD HH24:MI:SS') FROM app_activity WHERE id = $1`, id).
+		Scan(&user, &gotClient, &gotGrant, &name, &subject, &verb, &kind, &outcome, &count, &resType, &resID, &gotFold, &at); err != nil {
+		t.Fatalf("scan app_activity: %v", err)
+	}
+	if user != uid || gotClient != client || gotGrant != grant || name != "Notes" || subject != "request" || verb != "denied" ||
+		kind != "read" || outcome != "refused" || count != 7 || resType != nil || resID != nil || gotFold != fold || at != "2026-12-09 10:00:00" {
+		t.Fatalf("copied row = %s %s %s %q %s %s %s %s %d %v %v %q %s", user, gotClient, gotGrant, name, subject, verb, kind, outcome, count, resType, resID, gotFold, at)
+	}
+}
+
+func TestImport_CopiesNotifications(t *testing.T) {
+	ctx := context.Background()
+	src := dbtest.NewSQLite(t)
+	dst := dbtest.NewPostgres(t)
+	uid := seedSource(t, src)
+	const aid = "0190a0aa-0000-7000-8000-0000000000a1"
+	const nid = "0190a0aa-0000-7000-8000-0000000000b1"
+	const payment = "0190a0aa-0000-7000-8000-0000000000b2"
+	const dest = "0190a0aa-0000-7000-8000-0000000000b3"
+	src.Exec(t, `INSERT INTO notifications (id, user_id, kind, state, account_id, payment_kind, payment_id, due_at_key, payment_date, amount, needed, first_seen_at, activated_at, resolved_at, updated_at)
+		VALUES (?, ?, 'low_balance', 'active', ?, 'recurring', ?, '2026-12-04', '2026-12-04 00:00:00', 120.5, 69.99999999, '2026-12-01 09:00:00', '2026-12-01 09:05:00', NULL, '2026-12-01 10:00:00')`,
+		nid, uid, aid, payment)
+	src.Exec(t, `INSERT INTO notification_deliveries (notification_id, destination_id, provider, status, attempts, next_attempt_at, claim_id, claim_until, error_kind, sent_at)
+		VALUES (?, ?, 'telegram', 'sent', 1, '2026-12-01 09:05:00', 'claim-1', NULL, '', '2026-12-01 09:05:07')`, nid, dest)
+
+	if _, err := sqliteimport.Import(ctx, src.Raw, dst.Raw, false); err != nil {
+		t.Fatalf("Import: %v", err)
+	}
+	const stamp = "'YYYY-MM-DD HH24:MI:SS'"
+	var user, kind, state, account, paymentKind, paymentID, dueAtKey, paymentDate, amount, needed, firstSeen, activated, updated string
+	var resolved *string
+	var appColumns int
+	if err := dst.Raw.QueryRowContext(ctx, `SELECT user_id, kind, state, account_id, payment_kind, payment_id, due_at_key,
+		to_char(payment_date, `+stamp+`), amount::text, needed::text, to_char(first_seen_at, `+stamp+`), to_char(activated_at, `+stamp+`),
+		to_char(resolved_at, `+stamp+`), to_char(updated_at, `+stamp+`),
+		num_nonnulls(client_id, approval_id, app_notification_id, app_text, app_path, expires_at)
+		FROM notifications WHERE id = $1`, nid).
+		Scan(&user, &kind, &state, &account, &paymentKind, &paymentID, &dueAtKey, &paymentDate, &amount, &needed, &firstSeen, &activated, &resolved, &updated, &appColumns); err != nil {
+		t.Fatalf("scan notification: %v", err)
+	}
+	if user != uid || kind != "low_balance" || state != "active" || account != aid || paymentKind != "recurring" || paymentID != payment ||
+		dueAtKey != "2026-12-04" || paymentDate != "2026-12-04 00:00:00" || amount != "120.50000000" || needed != "69.99999999" ||
+		firstSeen != "2026-12-01 09:00:00" || activated != "2026-12-01 09:05:00" || resolved != nil || updated != "2026-12-01 10:00:00" || appColumns != 0 {
+		t.Fatalf("copied notification = %s %s %s %s %s %s %q %s %s %s %s %s %v %s, app columns set %d",
+			user, kind, state, account, paymentKind, paymentID, dueAtKey, paymentDate, amount, needed, firstSeen, activated, resolved, updated, appColumns)
+	}
+	var destination, provider, status, claimID, errorKind, next, sentAt string
+	var attempts int
+	var claimUntil *string
+	if err := dst.Raw.QueryRowContext(ctx, `SELECT destination_id, provider, status, attempts, to_char(next_attempt_at, `+stamp+`), claim_id,
+		to_char(claim_until, `+stamp+`), error_kind, to_char(sent_at, `+stamp+`) FROM notification_deliveries WHERE notification_id = $1`, nid).
+		Scan(&destination, &provider, &status, &attempts, &next, &claimID, &claimUntil, &errorKind, &sentAt); err != nil {
+		t.Fatalf("scan delivery: %v", err)
+	}
+	if destination != dest || provider != "telegram" || status != "sent" || attempts != 1 || next != "2026-12-01 09:05:00" ||
+		claimID != "claim-1" || claimUntil != nil || errorKind != "" || sentAt != "2026-12-01 09:05:07" {
+		t.Fatalf("copied delivery = %s %s %s %d %s %q %v %q %s", destination, provider, status, attempts, next, claimID, claimUntil, errorKind, sentAt)
 	}
 }

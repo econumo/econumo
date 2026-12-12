@@ -31,11 +31,25 @@ const (
 	verifier    = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
 )
 
-type stubCreds struct{ issued int }
+type stubCreds struct {
+	issued     int
+	notSession bool
+	// onSession runs inside IsLiveSession with its context.
+	onSession func(ctx context.Context)
+}
 
 func (c *stubCreds) LockForOAuth(context.Context, vo.Id) (int64, error)      { return 0, nil }
 func (c *stubCreds) IsTokenLive(context.Context, vo.Id, vo.Id) (bool, error) { return true, nil }
-func (c *stubCreds) RevokeOAuthGrantTokens(context.Context, vo.Id) error     { return nil }
+func (c *stubCreds) IsLiveSession(ctx context.Context, _, _ vo.Id) (bool, error) {
+	if c.onSession != nil {
+		c.onSession(ctx)
+	}
+	return !c.notSession, nil
+}
+func (c *stubCreds) RevokeOAuthGrantTokens(context.Context, vo.Id) error { return nil }
+func (c *stubCreds) OAuthTokenGrant(context.Context, vo.Id, vo.Id) (vo.Id, bool, error) {
+	return vo.Id{}, false, nil
+}
 func (c *stubCreds) PurgeDeadOAuthTokens(context.Context, time.Time) (int64, error) {
 	return 0, nil
 }
@@ -49,10 +63,11 @@ type realClock struct{}
 func (realClock) Now() time.Time { return time.Now() }
 
 type harness struct {
-	srv  *httptest.Server
-	svc  *authserver.Service
-	db   *dbtest.DB
-	user string
+	srv   *httptest.Server
+	svc   *authserver.Service
+	db    *dbtest.DB
+	user  string
+	creds *stubCreds
 }
 
 type envelope struct {
@@ -67,14 +82,15 @@ func newHarness(t *testing.T, appURL string) *harness {
 	t.Helper()
 	db := dbtest.NewSQLite(t)
 	user := fixture.New(t, db).User(fixture.User{})
-	svc := authserver.NewService(authrepo.NewRepo(db.Engine, db.TX), &stubCreds{}, db.TX, realClock{}, nil, appURL)
+	creds := &stubCreds{}
+	svc := authserver.NewService(authrepo.NewRepo(db.Engine, db.TX), creds, db.TX, realClock{}, nil, appURL)
 	h := router.New(router.Deps{
 		Cfg:         config.Config{CORSAllowedOrigins: []string{"*"}},
 		RegisterAPI: handlerauthserver.RegisterAPI(handlerauthserver.NewHandlers(svc), authstub.Authenticator{}),
 	})
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
-	return &harness{srv: srv, svc: svc, db: db, user: user}
+	return &harness{srv: srv, svc: svc, db: db, user: user, creds: creds}
 }
 
 func (h *harness) do(t *testing.T, method, path, token string, body any) (int, envelope) {
@@ -229,5 +245,168 @@ func TestConnectedAppEndpoints(t *testing.T) {
 	status, _ = h.do(t, "POST", "/api/v1/authserver/revoke-connected-app", h.user, map[string]any{"id": grantID})
 	if status != 400 {
 		t.Fatalf("second revoke: %d", status)
+	}
+}
+
+func TestRevokeConnectedApp_EmbeddableEndpoint(t *testing.T) {
+	h := newHarness(t, appURL)
+	grantID := h.connect(t)
+	repo := authrepo.NewRepo(h.db.Engine, h.db.TX)
+	ctx := context.Background()
+	grant, err := repo.GetGrant(ctx, vo.MustParseId(grantID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	app := model.OAuthClientApp{Origin: "https://reports.example.test", FetchedAt: now,
+		Manifest: model.AppManifest{Version: 1, Name: "Reports", Access: model.TokenScopeRead, Page: "/"}}
+	if n, err := repo.SetClientApp(ctx, grant.ClientID, app, nil, false); err != nil || n != 1 {
+		t.Fatalf("SetClientApp = %d %v", n, err)
+	}
+	approval := vo.NewId()
+	if err := repo.UpsertApprovedInstall(ctx, &model.OAuthAppInstall{UserID: grant.UserID, ClientID: grant.ClientID, State: model.AppInstallApproved,
+		Approved:   &model.AppPermissions{Origin: app.Origin, Access: model.TokenScopeRead},
+		ApprovalID: &approval, ApprovedAt: &now, CreatedAt: now, UpdatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+
+	status, env := h.do(t, "POST", "/api/v1/authserver/revoke-connected-app", h.user, map[string]any{"id": grantID})
+	if status != 200 || string(env.Data) != "{}" {
+		t.Fatalf("revoke: %d %s", status, env.raw)
+	}
+	status, env = h.do(t, "GET", "/api/v1/authserver/get-connected-app-list", h.user, nil)
+	if status != 200 || string(env.Data) != "[]" {
+		t.Fatalf("list after revoke: %d %s", status, env.raw)
+	}
+	if _, err := repo.GetInstall(ctx, grant.UserID, grant.ClientID); err == nil {
+		t.Fatal("the revoke must clear the app approval")
+	}
+}
+
+var appRoutes = []struct{ method, path string }{
+	{"GET", "/api/v1/apps/get-app-list"},
+	{"POST", "/api/v1/apps/preview-app"},
+	{"POST", "/api/v1/apps/install-app"},
+	{"POST", "/api/v1/apps/update-app"},
+	{"POST", "/api/v1/apps/uninstall-app"},
+	{"POST", "/api/v1/apps/approve-app"},
+	{"POST", "/api/v1/apps/set-app-order"},
+	{"POST", "/api/v1/apps/set-app-launcher"},
+}
+
+func TestAppEndpoints_RequireAuth(t *testing.T) {
+	h := newHarness(t, appURL)
+	for _, r := range appRoutes {
+		var body any
+		if r.method == "POST" {
+			body = map[string]any{}
+		}
+		if status, env := h.do(t, r.method, r.path, "", body); status != 401 {
+			t.Errorf("%s %s: %d %s", r.method, r.path, status, env.raw)
+		}
+	}
+}
+
+func TestAppEndpoints_RefusePersonalToken(t *testing.T) {
+	h := newHarness(t, appURL)
+	if status, env := h.do(t, "GET", "/api/v1/apps/get-app-list", h.user, nil); status != 200 || string(env.Data) != "[]" {
+		t.Fatalf("session: %d %s", status, env.raw)
+	}
+	h.creds.notSession = true
+	approve := map[string]any{"id": "00000000-0000-0000-0000-00000000dead", "origin": "https://notes.example.test", "access": "read"}
+	for _, c := range []struct {
+		method, path string
+		body         any
+	}{
+		{"GET", "/api/v1/apps/get-app-list", nil},
+		{"POST", "/api/v1/apps/approve-app", approve},
+	} {
+		status, env := h.do(t, c.method, c.path, h.user, c.body)
+		if status != 401 || env.Message != "Invalid access token" {
+			t.Errorf("%s: %d %s", c.path, status, env.raw)
+		}
+	}
+}
+
+func TestSetAppLauncher_SessionRefused(t *testing.T) {
+	h := newHarness(t, appURL)
+	status, env := h.do(t, "POST", "/api/v1/apps/set-app-launcher", h.user, map[string]any{"text": "Hi"})
+	if status != 401 || env.Message != "Invalid access token" {
+		t.Fatalf("%d %s", status, env.raw)
+	}
+}
+
+// An uninstall that keeps finding the app made global or not global again
+// under the locks gives up with a refusal the user can retry, not a 500.
+func TestUninstallApp_BusyIsCoded(t *testing.T) {
+	h := newHarness(t, appURL)
+	ctx := context.Background()
+	owner := vo.MustParseId(h.user)
+	now := time.Now().UTC()
+	client := model.OAuthClient{ID: vo.NewId(), Name: "Busy", RedirectURIs: []string{"https://busy.example.test"}, CreatedAt: now,
+		LastUsedAt: &now, OwnerUserID: &owner}
+	repo := authrepo.NewRepo(h.db.Engine, h.db.TX)
+	if err := repo.InsertClient(ctx, &client); err != nil {
+		t.Fatal(err)
+	}
+	app := model.OAuthClientApp{Origin: "https://busy.example.test", FetchedAt: now,
+		Manifest: model.AppManifest{Version: 1, Name: "Busy", Access: model.TokenScopeRead, Page: "/"}}
+	if _, err := repo.SetClientApp(ctx, client.ID, app, nil, false); err != nil {
+		t.Fatal(err)
+	}
+	// Every session check flips the flag; the one under the locks is rolled
+	// back with its attempt, so each attempt sees it flipped.
+	h.creds.onSession = func(ctx context.Context) {
+		if _, err := h.db.TX.Querier(ctx).ExecContext(ctx, "UPDATE oauth_clients SET is_global = NOT is_global WHERE id = ?", client.ID.String()); err != nil {
+			t.Error(err)
+		}
+	}
+	status, env := h.do(t, "POST", "/api/v1/apps/uninstall-app", h.user, map[string]any{"id": client.ID.String()})
+	if status != 400 || env.Message != "This app is being updated. Try again in a moment." || !strings.Contains(string(env.raw), `"code"`) {
+		t.Fatalf("%d %s", status, env.raw)
+	}
+	if _, err := repo.GetClient(ctx, client.ID); err != nil {
+		t.Fatalf("the app is gone: %v", err)
+	}
+}
+
+type noAccounts struct{}
+
+func (noAccounts) AvailableAccountIDs(context.Context, vo.Id) ([]vo.Id, error) { return nil, nil }
+
+func TestGetAppActivityList_Timezone(t *testing.T) {
+	h := newHarness(t, appURL)
+	repo := authrepo.NewActivityRepo(h.db.Engine, h.db.TX)
+	h.svc.SetActivity(repo, noAccounts{})
+	if err := repo.WriteActivity(context.Background(), []model.AppActivityRow{{
+		ID: vo.NewId(), UserID: vo.MustParseId(h.user), ClientID: vo.NewId(), GrantID: vo.NewId(), AppName: "Notes", Source: "app",
+		Subject: "transaction", Verb: "added", Kind: "write", Outcome: "ok", Count: 1, OccurredAt: time.Now().UTC().Truncate(time.Second),
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	for header, want := range map[string]string{"": "UTC", "Not/A_Zone": "UTC", "Europe/Berlin": "Europe/Berlin"} {
+		req, err := http.NewRequest("GET", h.srv.URL+"/api/v1/apps/get-app-activity-list", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+h.user)
+		if header != "" {
+			req.Header.Set("X-Timezone", header)
+		}
+		resp, err := h.srv.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var env struct {
+			Data struct {
+				Items    []map[string]any `json:"items"`
+				Timezone string           `json:"timezone"`
+			} `json:"data"`
+		}
+		err = json.NewDecoder(resp.Body).Decode(&env)
+		resp.Body.Close()
+		if err != nil || resp.StatusCode != 200 || env.Data.Timezone != want || len(env.Data.Items) != 1 {
+			t.Fatalf("X-Timezone %q: %d %+v %v, want timezone %s", header, resp.StatusCode, env.Data, err, want)
+		}
 	}
 }

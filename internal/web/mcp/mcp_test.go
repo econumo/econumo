@@ -58,7 +58,7 @@ func TestNewHandler_InitializeAndToolError(t *testing.T) {
 				return nil, pingOut{Echo: in.Msg}, nil
 			})
 	})
-	ts := httptest.NewServer(webmcp.NewHandler(register))
+	ts := httptest.NewServer(webmcp.NewHandler(register, nil))
 	defer ts.Close()
 
 	status, out := rpc(t, ts.URL, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}`)
@@ -104,7 +104,7 @@ func TestUserIDMissing(t *testing.T) {
 }
 
 func TestPromptsListAndGet(t *testing.T) {
-	ts := httptest.NewServer(webmcp.NewHandler(webmcp.Compose()))
+	ts := httptest.NewServer(webmcp.NewHandler(webmcp.Compose(), nil))
 	defer ts.Close()
 
 	// Test: prompts/list returns both names
@@ -143,7 +143,7 @@ func TestPromptsListAndGet(t *testing.T) {
 // the model to call: a prompt citing a tool that no longer exists still renders
 // fine and only fails in front of a user.
 func TestBudgetStructurePrompts(t *testing.T) {
-	ts := httptest.NewServer(webmcp.NewHandler(webmcp.Compose()))
+	ts := httptest.NewServer(webmcp.NewHandler(webmcp.Compose(), nil))
 	defer ts.Close()
 
 	_, out := rpc(t, ts.URL, `{"jsonrpc":"2.0","id":1,"method":"prompts/list","params":{}}`)

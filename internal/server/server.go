@@ -12,6 +12,7 @@ import (
 	"database/sql"
 	"net/http"
 
+	appauthserver "github.com/econumo/econumo/internal/authserver"
 	"github.com/econumo/econumo/internal/config"
 	appcurrency "github.com/econumo/econumo/internal/currency"
 	appimports "github.com/econumo/econumo/internal/imports"
@@ -86,6 +87,15 @@ type Seams struct {
 	// so tests can connect a chat without the network or the worker.
 	Telegram    telegram.Client
 	TelegramBot *telegram.Bot
+	// AppManifestFetcher replaces the HTTP fetcher of embedded apps'
+	// manifests and logos (nil = the real one).
+	AppManifestFetcher appauthserver.ManifestFetcher
+	// captureAuth hands tests the user and authorization-server services as
+	// Build wires them.
+	captureAuth func(*appuser.Service, *appauthserver.Service)
+	// captureNotification hands tests the notification service as Build wires
+	// it, so they can drive its dispatch by hand.
+	captureNotification func(*appnotification.Service)
 	// WebPush replaces the push client (nil = the real client when a VAPID
 	// key is configured, outside desktop mode) and WebPushKey the VAPID key
 	// (nil = the configured one).
@@ -121,6 +131,9 @@ func (r categoryListOverride) CategoryListView(ctx context.Context, userID strin
 type Workers struct {
 	Rates         *appcurrency.RateUpdater
 	Notifications *appnotification.Worker
+	Apps          *appauthserver.ManifestRefresher
+	Activity      *appauthserver.ActivityRecorder
+	ActivityPurge *appauthserver.ActivityPurger
 }
 
 // OnboardingService returns the onboarding service wired exactly as serve wires

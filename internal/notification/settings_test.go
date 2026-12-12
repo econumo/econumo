@@ -452,7 +452,7 @@ func TestUpdateReminder_HourMovedLaterKeepsTodays(t *testing.T) {
 func TestDismiss_Reminder(t *testing.T) {
 	e, n := reminderEnv(t, withTelegram)
 	e.clock.t = e.at(2026, 12, 10, 20, 11)
-	if _, err := e.svc.Dismiss(e.ctx, e.user, model.DismissNotificationRequest{Id: n.ID.String()}); err != nil {
+	if _, err := e.svc.Dismiss(e.ctx, e.user, vo.NewId(), model.DismissNotificationRequest{Id: n.ID.String()}); err != nil {
 		t.Fatal(err)
 	}
 	got := e.get(n.ID)
@@ -479,7 +479,7 @@ func TestDismiss_Reminder(t *testing.T) {
 func TestDismiss_ForeignReminderNotFound(t *testing.T) {
 	e, n := reminderEnv(t, noDestinations)
 	other := vo.MustParseId(e.f.User(fixture.User{Email: "other@example.test"}))
-	_, err := e.svc.Dismiss(e.ctx, other, model.DismissNotificationRequest{Id: n.ID.String()})
+	_, err := e.svc.Dismiss(e.ctx, other, vo.NewId(), model.DismissNotificationRequest{Id: n.ID.String()})
 	if ve, ok := errs.AsValidation(err); !ok || ve.MsgCode != errs.CodeNotificationNotFound {
 		t.Fatalf("err = %v, want not found", err)
 	}

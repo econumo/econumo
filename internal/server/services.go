@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"time"
 
 	appaccount "github.com/econumo/econumo/internal/account"
 	handleraccount "github.com/econumo/econumo/internal/account/api"
@@ -99,7 +100,7 @@ import (
 )
 
 // Built is the wired service graph: the two HTTP edges, the background workers
-// (rate updater, notification worker) and the fully wired user service, which
+// (rate updater, notification worker, apps' manifest refresher, app activity writer and purge) and the fully wired user service, which
 // the CLI needs for a wipe. Wiper is the
 // one installed on Users; it and the other services are exposed for tests
 // that drive or wrap them.
@@ -108,6 +109,9 @@ type Built struct {
 	Admin         http.Handler
 	Rates         *appcurrency.RateUpdater
 	Notifications *appnotification.Worker
+	Apps          *appauthserver.ManifestRefresher
+	Activity      *appauthserver.ActivityRecorder
+	ActivityPurge *appauthserver.ActivityPurger
 	Users         *appuser.Service
 	Wiper         *UserDataWiper
 	Budgets       *appbudget.Service
@@ -208,6 +212,11 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 		// No per-key cap: dynamic client registration is anonymous. Only
 		// the per-IP per-minute cap applies.
 		appauthserver.RateScopeRegister: 0,
+		// Each preview, install by address or update fetches the app's address.
+		appauthserver.RateScopeAppInstall: 20,
+		// Both keyed by user and app.
+		appauthserver.RateScopeAppCode:     120,
+		appauthserver.RateScopeAppLauncher: 120,
 	}
 	limiterIPExempt := map[string]bool{
 		// One user's own limit could fill the cap for a household behind one IP, and
@@ -220,6 +229,9 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 		apponboarding.RateScopeIcons:            true,
 		apponboarding.RateScopeSuggestIcon:      true,
 		apptransaction.RateScopeImportColumns:   true,
+		appauthserver.RateScopeAppInstall:       true,
+		appauthserver.RateScopeAppCode:          true,
+		appauthserver.RateScopeAppLauncher:      true,
 		apptransaction.RateScopeImportStatement: true,
 		appnotification.RateScopeTest:           true,
 	}
@@ -300,6 +312,18 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 
 	authSrv := appauthserver.NewService(authserverrepo.NewRepo(cfg.DatabaseDriver, txm), userSvc, txm, clk, authLimiter, cfg.AppURL)
 	userSvc.SetMCPGrantRevoker(authSrv)
+	authSrv.SetUserInstall(!cfg.AppsUserInstallDisabled)
+	authSrv.SetAppsAllowHTTP(cfg.AppsAllowHTTP)
+	authSrv.SetAppsEnabled(!cfg.AppsDisabled)
+	authSrv.SetAppOrderStore(userSvc)
+	if seams.AppManifestFetcher != nil {
+		authSrv.SetManifestFetcher(seams.AppManifestFetcher)
+	} else {
+		authSrv.SetManifestFetcher(appauthserver.NewHTTPManifestFetcher(nil))
+	}
+	if seams.captureAuth != nil {
+		seams.captureAuth(userSvc, authSrv)
+	}
 	if cfg.AppURL != "" && !authSrv.Enabled() {
 		slog.Warn("mcp oauth disabled: ECONUMO_URL must be an https origin with no path (plain http only on a loopback host)")
 	}
@@ -606,6 +630,15 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 	if seams.NotificationDestinations != nil {
 		notificationDestinations = seams.NotificationDestinations(notificationDestinations)
 	}
+	// Its own limiter with a one-minute sliding window (not the configurable
+	// cfg.RateLimitWindow), keyed by user and app: every grant
+	// of one user for one app shares the budget. Pinned like the grant
+	// ceiling: the keys name real users and clients, so they stay bounded.
+	appNotifyLimiter := ratelimit.New(ratelimit.Config{
+		Limits: map[string]int{appnotification.RateScopeAppNotifySend: 20, appnotification.RateScopeAppNotifyClear: 120},
+		Window: time.Minute,
+		Pinned: map[string]bool{appnotification.RateScopeAppNotifySend: true, appnotification.RateScopeAppNotifyClear: true},
+	}, clk)
 	notificationRepo := notificationrepo.NewRepo(cfg.DatabaseDriver, txm)
 	notificationSvc := appnotification.NewService(appnotification.Deps{
 		Repo:              notificationRepo,
@@ -614,6 +647,7 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 		Accounts:          NewNotificationAccounts(accountRepo, accountSvc, currencyLookup),
 		Transactions:      NewNotificationTransactions(transactionRepo, notificationNames),
 		Recurring:         NewNotificationRecurring(recurringRepo, accountRepo, notificationNames),
+		Apps:              NewNotificationApps(authSrv),
 		Tx:                txm,
 		Clock:             clk,
 		TelegramAvailable: telegramClient != nil,
@@ -623,7 +657,12 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 		Desktop:           cfg.Desktop(),
 		AppURL:            cfg.AppURL,
 		Limiter:           authLimiter,
+		AppLimiter:        appNotifyLimiter,
 	})
+	authSrv.SetAppNotifications(NewAuthServerNotifications(notificationSvc))
+	if seams.captureNotification != nil {
+		seams.captureNotification(notificationSvc)
+	}
 	if seams.TelegramBot != nil {
 		notificationSvc.SetBot(*seams.TelegramBot)
 	}
@@ -650,7 +689,18 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 		currencyManageSvc, authSrv, importsRepo, idempotencyStore, oauthStates, notificationRepo)
 	userSvc.SetDataWiper(wiper)
 
-	authn := NewReadScopeGate(NewTimezoneTrackingAuthenticator(userSvc, userSvc, idempotencyStore), authSrv.Enabled())
+	// Its own limiter: a grant id is never counted per IP. The scope is pinned so
+	// a spray of other keys cannot evict a grant's counter; that is safe because
+	// grant ids cannot be invented, so the pinned keys stay bounded.
+	var ceiling GrantLimiter
+	if cfg.RateLimitApp > 0 {
+		ceiling = ratelimit.New(ratelimit.Config{
+			Limits: map[string]int{GrantCeilingScope: cfg.RateLimitApp},
+			Window: time.Minute,
+			Pinned: map[string]bool{GrantCeilingScope: true},
+		}, clk)
+	}
+	authn := NewOAuthScopeGate(NewTimezoneTrackingAuthenticator(userSvc, userSvc, idempotencyStore), authSrv.Enabled(), authSrv, ceiling)
 
 	// Disabled means unrouted: with SimpleFIN off and no bridge configured the
 	// pull credential and sync routes 404.
@@ -715,10 +765,13 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 		transactionmcp.Register(transactionSvc),
 		labelmcp.Register(labelReadSvc, labelSvc),
 	)
+	activityRepo := authserverrepo.NewActivityRepo(cfg.DatabaseDriver, txm)
+	activityRecorder := appauthserver.NewActivityRecorder(activityRepo, clk, appauthserver.ActivityRecorderOptions{})
+	authSrv.SetActivity(activityRepo, NewAuthServerAccountVisibility(accountSvc))
 	mcpHandler := middleware.Chain(
 		middleware.AuthWith(authn, middleware.AuthOptions{Challenge: oauthhttp.Challenge(authSrv), AllowMCPScope: authSrv.Enabled()}),
 		timezoneFallback(userSvc),
-	)(webmcp.NewHandler(mcpRegister))
+	)(webmcp.NewHandler(mcpRegister, activityRecorder))
 
 	// The SPA is always embedded in the binary. The served econumo-config.js
 	// reports the running binary's version as VERSION; ECONUMO_VERSION only
@@ -733,12 +786,17 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 		instanceID = ""
 	}
 	mcpURL := ""
+	var appOrigins middleware.OriginSet
 	if authSrv.Enabled() {
 		mcpURL = authSrv.ResourceURL()
+		originCache := appauthserver.NewAppOriginCache(authSrv, clk)
+		authSrv.SetAppOriginsChanged(originCache.Invalidate)
+		appOrigins = originCache
 	}
 	api := router.New(router.Deps{
 		Cfg:                cfg,
 		MCPURL:             mcpURL,
+		AppsEnabled:        authSrv.Enabled(),
 		DB:                 pinger{db},
 		RegisterAPI:        registerAPI,
 		SupportedLanguages: i18n.Supported,
@@ -750,14 +808,18 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 		SPAVersionRef:      version.Ref(),
 		SPAAnalytics:       version.AnalyticsEnabled(),
 		InstanceID:         instanceID,
+		AppOrigins:         appOrigins,
+		Activity:           activityRecorder,
 	})
-	return &Built{API: api, Admin: adminHandler, Rates: rateUpdater, Notifications: notificationWorker, Users: userSvc, Wiper: wiper,
+	return &Built{API: api, Admin: adminHandler, Rates: rateUpdater, Notifications: notificationWorker,
+		Apps: appauthserver.NewManifestRefresher(authSrv), Activity: activityRecorder,
+		ActivityPurge: appauthserver.NewActivityPurger(activityRepo, clk), Users: userSvc, Wiper: wiper,
 		Budgets: budgetSvc, Transactions: transactionSvc, Debts: debtSvc, Imports: importsSvc}, nil
 }
 
 // Workers returns the background workers serve starts.
 func (b *Built) Workers() Workers {
-	return Workers{Rates: b.Rates, Notifications: b.Notifications}
+	return Workers{Rates: b.Rates, Notifications: b.Notifications, Apps: b.Apps, Activity: b.Activity, ActivityPurge: b.ActivityPurge}
 }
 
 // DeletionConfig is the user deletion settings from cfg; the CLI shares it.

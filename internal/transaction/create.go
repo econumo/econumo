@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/activity"
 	"github.com/econumo/econumo/internal/shared/reqctx"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
@@ -85,6 +86,7 @@ func (s *Service) createTransaction(ctx context.Context, userID vo.Id, req model
 	}); err != nil {
 		return nil, err
 	}
+	activity.ReportCommitted(ctx, s.tx, activity.SubjectTransaction, created.ID)
 
 	item, err := s.toResult(ctx, created, labelIDStrings(created.LabelIDs))
 	if err != nil {

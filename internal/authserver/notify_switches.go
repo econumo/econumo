@@ -1,0 +1,102 @@
+package authserver
+
+import (
+	"context"
+	"time"
+
+	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/reqctx"
+	"github.com/econumo/econumo/internal/shared/vo"
+)
+
+// SetAppNotifySwitches sets the user's two switches of an app approved to
+// notify; an approval without the notifications permission is refused. Send
+// off skips what is still pending; both off deletes every stored notification
+// of the app for the user, dismissed ones included, so their ids are free.
+func (s *Service) SetAppNotifySwitches(ctx context.Context, userID, tokenID vo.Id, req model.SetAppNotificationsRequest) (model.AppView, error) {
+	if err := s.appRoute(ctx, userID, tokenID); err != nil {
+		return model.AppView{}, err
+	}
+	id := vo.MustParseId(req.ID)
+	reqctx.AddLogAttr(ctx, "client_id", id.String())
+	send, dot := *req.Send, *req.Dot
+	err := s.tx.WithTx(ctx, func(ctx context.Context) error {
+		if _, err := s.lockLiveSession(ctx, userID, tokenID); err != nil {
+			return err
+		}
+		if err := s.repo.ShareLockClient(ctx, id); err != nil {
+			return fetchError(err)
+		}
+		if _, err := s.visibleApp(ctx, userID, id); err != nil {
+			return err
+		}
+		in, err := s.repo.GetInstall(ctx, userID, id)
+		if err != nil && !isNotFound(err) {
+			return err
+		}
+		if err != nil || in.State != model.AppInstallApproved {
+			return appNotApproved()
+		}
+		if !notifyApproved(in) {
+			return appNotificationsNotApproved()
+		}
+		now := s.clock.Now().UTC().Truncate(time.Second)
+		n, err := s.repo.SetNotifySwitches(ctx, userID, id, send, dot, now.Add(time.Second), now)
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return appNotApproved()
+		}
+		if !send && s.notifications != nil {
+			if err := s.notifications.SkipPending(ctx, id, userID); err != nil {
+				return err
+			}
+		}
+		if !send && !dot {
+			return s.dropAppNotifications(ctx, id, &userID)
+		}
+		return nil
+	})
+	if err != nil {
+		return model.AppView{}, err
+	}
+	return s.viewApp(ctx, userID, id)
+}
+
+// appDots answers, per app, whether its launcher dot shows. It reads the
+// stored approval, never the manifest, and not notify_send_since: a notice
+// stored while Send was off still shows its dot.
+func (s *Service) appDots(ctx context.Context, userID vo.Id, apps []model.VisibleApp, now time.Time) (map[vo.Id]bool, error) {
+	dots := map[vo.Id]bool{}
+	if s.notifications == nil {
+		return dots, nil
+	}
+	approval := map[vo.Id]vo.Id{}
+	for _, a := range apps {
+		if notifyApproved(a.Install) && a.Install.NotifyDot && !s.inert(&a.Client) {
+			approval[a.Client.ID] = *a.Install.ApprovalID
+		}
+	}
+	if len(approval) == 0 {
+		return dots, nil
+	}
+	granted, err := s.repo.ListGrantedClientIDs(ctx, userID, now)
+	if err != nil {
+		return nil, err
+	}
+	waiting, err := s.notifications.Waiting(ctx, userID, now)
+	if err != nil {
+		return nil, err
+	}
+	live := map[vo.Id]bool{}
+	for _, id := range granted {
+		live[id] = true
+	}
+	for _, p := range waiting {
+		if want, ok := approval[p.ClientID]; ok && live[p.ClientID] && want.Equal(p.ApprovalID) {
+			dots[p.ClientID] = true
+		}
+	}
+	return dots, nil
+}

@@ -1,0 +1,220 @@
+import { act, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { createMemoryRouter, RouterProvider } from 'react-router'
+import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios'
+import { installApp, previewApp } from '@/api/apps'
+import type { AppDto, AppPreviewDto } from '@/api/dto/apps'
+import { removeToken, setToken } from '@/lib/storage'
+import { InstallByAddress } from './InstallByAddress'
+
+vi.mock('@/api/apps')
+vi.mock('@/api/user', () => ({ getUserData: () => new Promise(() => {}), getBillingAccess: () => new Promise(() => {}) }))
+
+const ID = '0190c4c2-7a3b-7c8d-9e0f-123456789abc'
+
+const preview: AppPreviewDto = {
+  origin: 'https://notes.test', name: 'Notes', description: 'Keeps notes.', logo: '', icon: 'apps', website: '',
+  access: 'write', notifications: true, existingId: '',
+}
+const installed: AppDto = {
+  id: ID, name: 'Notes', description: 'Keeps notes.', logo: '', icon: 'apps', origin: 'https://notes.test', page: '/', 
+  website: '', access: 'write', notifications: true, launcherText: '', isGlobal: false, isInstalled: true, isApproved: true, notificationSettings: { send: true, dot: true }, hasNotifications: false,
+}
+
+function refusal(data: Record<string, unknown>, status = 400): AxiosError {
+  const response = {
+    status, statusText: '', headers: {}, config: { headers: new AxiosHeaders() },
+    data: { success: false, message: 'Translated text', code: status, errors: {}, ...data },
+  } as AxiosResponse
+  return new AxiosError('refused', 'ERR_BAD_REQUEST', undefined, undefined, response)
+}
+
+function renderIt(accessLevel: 'full' | 'readonly' = 'full') {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  client.setQueryData(['user'], { id: 'u1', accessLevel, accessUntil: '', options: [] })
+  const router = createMemoryRouter(
+    [
+      { path: '/settings/apps', element: <InstallByAddress /> },
+      { path: '/apps/:appId', element: <div>APP PAGE</div> },
+    ],
+    { initialEntries: ['/settings/apps'] },
+  )
+  render(
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  )
+  return router
+}
+
+function pointerMove() {
+  const e = new Event('pointermove')
+  Object.assign(e, { movementX: 4, movementY: 0 })
+  act(() => {
+    window.dispatchEvent(e)
+  })
+}
+
+function field(): HTMLInputElement {
+  return screen.getByLabelText('App address')
+}
+
+async function previewAddress(address = 'https://notes.test') {
+  await userEvent.type(field(), address)
+  await userEvent.click(screen.getByRole('button', { name: 'Continue' }))
+}
+
+beforeEach(() => {
+  vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+  window.econumoConfig = { APPS: true, APPS_USER_INSTALL: true, MCP_URL: window.location.origin + '/mcp' }
+  setToken('t1', 'u1')
+  onlineManager.setOnline(true)
+  vi.mocked(previewApp).mockReset().mockResolvedValue(preview)
+  vi.mocked(installApp).mockReset().mockResolvedValue(installed)
+})
+
+afterEach(() => {
+  onlineManager.setOnline(true)
+  removeToken()
+  vi.restoreAllMocks()
+})
+
+test('Continue previews the address and shows the approval facts', async () => {
+  renderIt()
+  expect(field()).toHaveAttribute('type', 'url')
+  expect(field()).toHaveAttribute('inputmode', 'url')
+  await previewAddress('  https://notes.test  ')
+  expect(previewApp).toHaveBeenCalledWith('https://notes.test')
+  expect(await screen.findByText('Notes')).toBeInTheDocument()
+  expect(screen.getByText('From notes.test')).toBeInTheDocument()
+  expect(screen.getByText(/add, change and delete transactions, comment on budgets and import files/)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Install' })).toBeInTheDocument()
+})
+
+test('Install sends the preview origin, access and notifications even after the field was edited', async () => {
+  renderIt()
+  await previewAddress()
+  await screen.findByRole('button', { name: 'Install' })
+  await userEvent.clear(field())
+  await userEvent.type(field(), 'https://other.test')
+  pointerMove()
+  await userEvent.click(screen.getByRole('button', { name: 'Install' }))
+  expect(installApp).toHaveBeenCalledWith({ url: 'https://notes.test', access: 'write', notifications: true, notificationsAcknowledged: true })
+})
+
+test('Install sends the acknowledgement when the preview asks for notifications', async () => {
+  renderIt()
+  await previewAddress()
+  expect(await screen.findByTestId('app-approval-notifications')).toBeInTheDocument()
+  pointerMove()
+  await userEvent.click(screen.getByRole('button', { name: 'Install' }))
+  expect(vi.mocked(installApp).mock.calls[0][0]).toEqual({ url: 'https://notes.test', access: 'write', notifications: true, notificationsAcknowledged: true })
+})
+
+test('Install sends none when the preview does not', async () => {
+  vi.mocked(previewApp).mockResolvedValue({ ...preview, notifications: false })
+  renderIt()
+  await previewAddress()
+  await screen.findByRole('button', { name: 'Install' })
+  expect(screen.queryByTestId('app-approval-notifications')).not.toBeInTheDocument()
+  pointerMove()
+  await userEvent.click(screen.getByRole('button', { name: 'Install' }))
+  const body = vi.mocked(installApp).mock.calls[0][0]
+  expect(body).toEqual({ url: 'https://notes.test', access: 'write', notifications: false })
+  expect(body).not.toHaveProperty('notificationsAcknowledged')
+})
+
+test('success opens the new app page', async () => {
+  const router = renderIt()
+  await previewAddress()
+  await screen.findByRole('button', { name: 'Install' })
+  pointerMove()
+  await userEvent.click(screen.getByRole('button', { name: 'Install' }))
+  await waitFor(() => expect(router.state.location.pathname).toBe(`/apps/${ID}`))
+})
+
+test('a preview with existingId shows already installed and Open, no Install', async () => {
+  vi.mocked(previewApp).mockResolvedValue({ ...preview, existingId: ID })
+  renderIt()
+  await previewAddress()
+  expect(await screen.findByText('This app is already installed.')).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Open' })).toHaveAttribute('href', `/apps/${ID}`)
+  expect(screen.queryByRole('button', { name: 'Install' })).not.toBeInTheDocument()
+})
+
+test('manifest_changed re-previews and shows the new facts with the changed line', async () => {
+  renderIt()
+  await previewAddress()
+  await screen.findByRole('button', { name: 'Install' })
+  vi.mocked(installApp).mockRejectedValueOnce(refusal({ messageCode: 'authserver.manifest_changed' }))
+  vi.mocked(previewApp).mockResolvedValue({ ...preview, name: 'Notes Pro', access: 'read' })
+  await userEvent.clear(field())
+  await userEvent.type(field(), 'https://other.test')
+  pointerMove()
+  await userEvent.click(screen.getByRole('button', { name: 'Install' }))
+  expect(await screen.findByText('Notes Pro')).toBeInTheDocument()
+  expect(previewApp).toHaveBeenLastCalledWith('https://notes.test')
+  expect(screen.getByText(/This app changed since you looked at it/)).toBeInTheDocument()
+  expect(screen.getByText(/read your accounts, transactions/)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Install' })).toBeDisabled()
+  pointerMove()
+  await userEvent.click(screen.getByRole('button', { name: 'Install' }))
+  expect(installApp).toHaveBeenLastCalledWith({ url: 'https://notes.test', access: 'read', notifications: true, notificationsAcknowledged: true })
+})
+
+test('a manifest_invalid refusal shows the server message under the field', async () => {
+  vi.mocked(previewApp).mockRejectedValue(refusal({ message: 'The app manifest is not valid.', messageCode: 'authserver.manifest_invalid' }))
+  renderIt()
+  await previewAddress()
+  expect(await screen.findByText('The app manifest is not valid.')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Install' })).not.toBeInTheDocument()
+})
+
+test('a too_many refusal on install shows the server message', async () => {
+  renderIt()
+  await previewAddress()
+  await screen.findByRole('button', { name: 'Install' })
+  vi.mocked(installApp).mockRejectedValue(refusal({ message: 'You have too many apps.', messageCode: 'authserver.too_many_apps' }))
+  pointerMove()
+  await userEvent.click(screen.getByRole('button', { name: 'Install' }))
+  expect(await screen.findByText('You have too many apps.')).toBeInTheDocument()
+})
+
+test('a readonly account sees the readonly line and cannot continue', async () => {
+  renderIt('readonly')
+  expect(screen.getByText("Installing apps isn't available on a read-only account.")).toBeInTheDocument()
+  expect(field()).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled()
+})
+
+test('Continue and Install are disabled offline', async () => {
+  renderIt()
+  await previewAddress()
+  await screen.findByRole('button', { name: 'Install' })
+  act(() => onlineManager.setOnline(false))
+  pointerMove()
+  expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Install' })).toBeDisabled()
+})
+
+test('the field says the server takes local http addresses only while it does', async () => {
+  renderIt()
+  expect(field()).toHaveAttribute('placeholder', 'https://app.example.com')
+  expect(screen.getByText('Install only apps you trust.')).toBeInTheDocument()
+})
+
+test('with http apps allowed, a local http address is previewed and installed as shown', async () => {
+  window.econumoConfig = { APPS: true, APPS_USER_INSTALL: true, APPS_ALLOW_HTTP: true, MCP_URL: window.location.origin + '/mcp' }
+  vi.mocked(previewApp).mockResolvedValue({ ...preview, origin: 'http://192.168.1.10:8080' })
+  renderIt()
+  expect(field()).toHaveAttribute('placeholder', 'http://192.168.1.10:8080')
+  expect(screen.getByText('Install only apps you trust. This server also accepts http and local network addresses.')).toBeInTheDocument()
+  await previewAddress('http://192.168.1.10:8080/notes')
+  expect(previewApp).toHaveBeenCalledWith('http://192.168.1.10:8080/notes')
+  await screen.findByRole('button', { name: 'Install' })
+  pointerMove()
+  await userEvent.click(screen.getByRole('button', { name: 'Install' }))
+  expect(installApp).toHaveBeenCalledWith({ url: 'http://192.168.1.10:8080', access: 'write', notifications: true, notificationsAcknowledged: true })
+})

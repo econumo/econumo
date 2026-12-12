@@ -35,6 +35,9 @@ func TestWipe_Fixture(t *testing.T) {
 		{"idempotency key", `SELECT COUNT(*) FROM idempotency_keys WHERE idempotency_key = ?`, fx.IdempotencyKey},
 		{"oauth state", `SELECT COUNT(*) FROM oauth_states WHERE state_hash = ?`, fx.OAuthState},
 		{"grant of T on U's app", `SELECT COUNT(*) FROM oauth_grants WHERE id = ?`, fx.TGrant},
+		{"app activity of U", `SELECT COUNT(*) FROM app_activity WHERE id = ?`, fx.UActivity},
+		{"personal-token activity of U", `SELECT COUNT(*) FROM app_activity WHERE id = ?`, fx.UTokenActivity},
+		{"app activity of T on U's app", `SELECT COUNT(*) FROM app_activity WHERE id = ?`, fx.TActivityOnUApp},
 	} {
 		if count(t, db, c.query, c.id) != 1 {
 			t.Fatalf("the fixture's %s is missing", c.what)
@@ -46,6 +49,9 @@ func TestWipe_Fixture(t *testing.T) {
 
 	if err := b.Users.AdminMarkDeleted(ctx, fx.UEmail); err != nil {
 		t.Fatalf("AdminMarkDeleted: %v", err)
+	}
+	if n := count(t, db, `SELECT COUNT(*) FROM oauth_app_installs WHERE user_id = ? AND state = 'approved'`, fx.U); n != 0 {
+		t.Errorf("the mark left %d of U's app approvals", n)
 	}
 	balancesBefore, days := balances(t, db, fx.OtherAccounts, nil)
 	revsBefore := f.Revisions(fx.OtherAccounts...)
@@ -141,6 +147,22 @@ func TestWipe_Fixture(t *testing.T) {
 	readDebt(t, b, fx.P, fx.D2)
 	if count(t, db, `SELECT COUNT(*) FROM oauth_grants WHERE id = ?`, fx.TGrant) != 0 {
 		t.Error("T's grant on U's app survived")
+	}
+	if count(t, db, `SELECT COUNT(*) FROM oauth_clients WHERE id = ?`, fx.UEmbeddedApp) != 0 {
+		t.Error("the app U installed by address survived")
+	}
+	if count(t, db, `SELECT COUNT(*) FROM oauth_clients WHERE id = ?`, fx.OfficialApp) != 1 ||
+		count(t, db, `SELECT COUNT(*) FROM oauth_app_installs WHERE client_id = ? AND user_id = ? AND state = 'approved'`, fx.OfficialApp, fx.T) != 1 ||
+		count(t, db, `SELECT COUNT(*) FROM oauth_grants WHERE id = ? AND revoked_at IS NULL`, fx.TOfficialGrant) != 1 {
+		t.Error("the official app, T's approval of it or T's grant on it was touched")
+	}
+	if count(t, db, `SELECT COUNT(*) FROM app_activity WHERE id IN (?, ?)`, fx.UActivity, fx.UTokenActivity) != 0 {
+		t.Error("U's app or personal-token activity survived")
+	}
+	// Another user's activity is their own audit history, also of the app
+	// deleted with U.
+	if count(t, db, `SELECT COUNT(*) FROM app_activity WHERE id IN (?, ?)`, fx.TActivityOnUApp, fx.TActivityOnOfficial) != 2 {
+		t.Error("T's app activity was deleted")
 	}
 
 	for _, c := range wipeguard.UserColumns(t, db) {

@@ -1,0 +1,15 @@
+== set-app-launcher POST /api/v1/apps/set-app-launcher [appwrite] -> 200
+{"success":true,"message":"","data":{}}
+
+== get-app-list GET /api/v1/apps/get-app-list [owner] -> 200
+{"success":true,"message":"","data":[{"id":"e1000000-0000-0000-0000-000000000003","name":"Notes","description":"Shared notes","logo":"data:image/png;base64,iVBORw0KGgoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","icon":"","origin":"https://notes.example.test","page":"/","website":"","access":"write","notifications":false,"launcherText":"Dinner tonight","notificationSettings":{"send":true,"dot":true},"hasNotifications":false,"isGlobal":true,"isInstalled":true,"isApproved":true}]}
+
+== err:set-app-launcher-session POST /api/v1/apps/set-app-launcher [owner] -> 401
+{"success":false,"message":"Invalid access token","code":0,"errors":{}}
+
+== err:set-app-launcher-too-long POST /api/v1/apps/set-app-launcher [appwrite] -> 400
+{"success":false,"message":"Form validation error","code":400,"errors":{"text":["This value is too long."]}}
+
+== get-connected-app-list GET /api/v1/authserver/get-connected-app-list [owner] -> 200
+{"success":true,"message":"","data":[{"id":"e2000000-0000-0000-0000-000000000002","clientName":"Notes","redirectHost":"notes.example.test","isLoopback":false,"isGlobal":true,"createdAt":"<datetime>","lastUsedAt":"<datetime>","clientId":"e1000000-0000-0000-0000-000000000003","isEmbeddable":true},{"id":"e2000000-0000-0000-0000-000000000001","clientName":"Claude","redirectHost":"claude.ai","isLoopback":false,"isGlobal":false,"createdAt":"<datetime>","lastUsedAt":"<datetime>","clientId":"e1000000-0000-0000-0000-000000000001","isEmbeddable":false}]}
+

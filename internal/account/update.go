@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/activity"
 	"github.com/econumo/econumo/internal/shared/datetime"
 	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/vo"
@@ -148,6 +149,7 @@ func (s *Service) UpdateAccount(ctx context.Context, userID vo.Id, req model.Upd
 	}); err != nil {
 		return nil, err
 	}
+	activity.ReportCommitted(ctx, s.tx, activity.SubjectAccount, id)
 
 	folders, err := s.sortedFolders(ctx, userID)
 	if err != nil {

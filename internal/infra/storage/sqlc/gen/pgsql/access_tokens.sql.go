@@ -63,7 +63,7 @@ func (q *Queries) DeleteDeadOAuthAccessTokens(ctx context.Context, arg DeleteDea
 const getAccessTokenByHash = `-- name: GetAccessTokenByHash :one
 SELECT t.id, t.user_id, t.kind, t.token_hash, t.scope, t.name, t.user_agent,
        t.created_at, t.last_used_at, t.expires_at, t.revoked_at,
-       u.access_level, u.access_until
+       t.grant_id, u.access_level, u.access_until
 FROM access_tokens t
 JOIN users u ON u.id = t.user_id
 WHERE t.token_hash = $1
@@ -81,6 +81,7 @@ type GetAccessTokenByHashRow struct {
 	LastUsedAt  time.Time
 	ExpiresAt   *time.Time
 	RevokedAt   *time.Time
+	GrantID     *string
 	AccessLevel string
 	AccessUntil *time.Time
 }
@@ -102,6 +103,7 @@ func (q *Queries) GetAccessTokenByHash(ctx context.Context, tokenHash string) (G
 		&i.LastUsedAt,
 		&i.ExpiresAt,
 		&i.RevokedAt,
+		&i.GrantID,
 		&i.AccessLevel,
 		&i.AccessUntil,
 	)

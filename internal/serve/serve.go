@@ -107,16 +107,26 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 	handler, adminHandler := built.API, built.Admin
 	updates.StartPolling(ctx)
 	built.Rates.StartPolling(ctx)
+	built.Apps.StartPolling(ctx)
 	user.NewDeletionJob(built.Users, clock.New()).StartPolling(ctx)
 
 	// The notification worker writes, sends and long-polls: it stops with ctx
 	// (or a listener failure) and is awaited before the deferred DB close, so a
 	// shutdown never renews a lease or sends on a closing pool. Desktop mode
 	// runs it too: without an external channel it still keeps the Inbox
-	// low-balance warnings current.
+	// low-balance warnings current. The activity purge stops and is awaited the
+	// same way.
 	workerCtx, stopWorker := context.WithCancel(ctx)
 	defer stopWorker()
 	notificationsDone := built.Notifications.Start(workerCtx)
+	purgeDone := built.ActivityPurge.Start(workerCtx)
+
+	// The activity writer outlives ctx so requests still finishing during the
+	// shutdown are recorded; it stops after the listeners and drains, bounded,
+	// before the deferred DB close.
+	recorderCtx, stopRecorder := context.WithCancel(context.Background())
+	defer stopRecorder()
+	recorderDone := built.Activity.Start(recorderCtx)
 
 	// newServer applies the shared timeouts: a slow or stalled request body must
 	// not hold a connection/goroutine indefinitely, and WriteTimeout also bounds
@@ -203,10 +213,24 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 	for _, s := range servers {
 		_ = s.Shutdown(shutdownCtx)
 	}
+	// The drain gets its own budget from here, not what the HTTP shutdown left.
+	stopRecorder()
+	recorderDeadline := time.NewTimer(built.Activity.DrainTimeout() + time.Second)
+	defer recorderDeadline.Stop()
 	select {
 	case <-notificationsDone:
 	case <-shutdownCtx.Done():
 		slog.Warn("notification worker did not stop before the shutdown deadline")
+	}
+	select {
+	case <-purgeDone:
+	case <-shutdownCtx.Done():
+		slog.Warn("app activity purge did not stop before the shutdown deadline")
+	}
+	select {
+	case <-recorderDone:
+	case <-recorderDeadline.C:
+		slog.Warn("app activity writer did not stop before the shutdown deadline")
 	}
 	return runErr
 }

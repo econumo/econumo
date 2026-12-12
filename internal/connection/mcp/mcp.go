@@ -8,6 +8,7 @@ import (
 
 	appconnection "github.com/econumo/econumo/internal/connection"
 	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/activity"
 	"github.com/econumo/econumo/internal/shared/reqctx"
 	"github.com/econumo/econumo/internal/shared/vo"
 	webmcp "github.com/econumo/econumo/internal/web/mcp"
@@ -25,8 +26,9 @@ func Register(svc *appconnection.Service) webmcp.Register {
 			return *result, nil
 		}
 
-		sdk.AddTool(s, webmcp.ReadOnlyTool("list_connections", "List shared connections",
+		webmcp.AddTool(s, webmcp.ReadOnlyTool("list_connections", "List shared connections",
 			"Users connected to the current user and the accounts they share."),
+			webmcp.ToolAction{Subject: activity.SubjectConnection, Verb: activity.VerbRead},
 			func(ctx context.Context, req *sdk.CallToolRequest, in emptyInput) (*sdk.CallToolResult, model.GetConnectionListResult, error) {
 				reqctx.AddLogAttr(ctx, "tool", "list_connections")
 				userID, err := webmcp.UserID(ctx)

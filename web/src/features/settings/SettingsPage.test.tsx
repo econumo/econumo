@@ -73,6 +73,7 @@ function renderPage(retry: boolean | number = false, { retryDelay = 60_000, seed
       { path: '/settings', element: <><SettingsPage /><TransactionsMounted /><Toaster /></> },
       { path: '/settings/profile', element: <div>PROFILE PAGE</div> },
       { path: '/settings/budgets', element: <div>BUDGETS PAGE</div> },
+      { path: '/settings/apps', element: <div>APPS PAGE</div> },
       { path: '/settings/data', element: <div>DATA PAGE</div> },
       { path: '/settings/apple-wallet', element: <div>WALLET PAGE</div> },
       { path: '/logout', element: <LogoutRoute /> },
@@ -114,6 +115,29 @@ it('renders the menu rows with exact labels and navigates', async () => {
   expect(screen.getByText('Payees')).toBeInTheDocument()
   await user.click(screen.getByText('Budgets & Plans'))
   expect(await screen.findByText('BUDGETS PAGE')).toBeInTheDocument()
+})
+
+it('the Settings menu shows Apps only when apps are available', async () => {
+  const user = userEvent.setup()
+  renderPage()
+  expect(await screen.findByText('Data')).toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: 'Apps' })).not.toBeInTheDocument()
+  cleanup()
+
+  window.econumoConfig = { APPS: false, MCP_URL: window.location.origin + '/mcp' }
+  renderPage()
+  expect(await screen.findByText('Data')).toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: 'Apps' })).not.toBeInTheDocument()
+  cleanup()
+
+  window.econumoConfig = { APPS: true, MCP_URL: window.location.origin + '/mcp' }
+  renderPage()
+  const row = await screen.findByRole('link', { name: 'Apps' })
+  expect(row).toHaveAttribute('href', '/settings/apps')
+  const service = screen.getAllByRole('link').map((l) => l.textContent)
+  expect(service.indexOf('Apps')).toBe(service.findIndex((t) => t?.startsWith('Recurring')) + 1)
+  await user.click(row)
+  expect(await screen.findByText('APPS PAGE')).toBeInTheDocument()
 })
 
 it('the last row opens the feedback dialog, unless the server turns feedback off', async () => {

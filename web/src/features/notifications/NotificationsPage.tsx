@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import type { MouseEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import { ChevronRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
 import { Switch } from '@/components/ui/switch'
 import { OptionSelect } from '@/components/OptionSelect'
 import { OfflineUnavailable } from '@/components/OfflineUnavailable'
@@ -10,6 +12,9 @@ import { useUnavailableOffline } from '@/lib/offlineQuery'
 import { RouterPage } from '@/app/router-pages'
 import type { NotificationSettingsDto, UpdateNotificationSettingsDto } from '@/api/dto/notification'
 import { SettingsShell } from '@/features/settings/SettingsShell'
+import { AppLogo } from '@/features/apps/AppLogo'
+import { useAppList } from '@/features/apps/queries'
+import { appsAvailable } from '@/lib/config'
 import {
   NOTIFY_FROM_MAX,
   NOTIFY_FROM_MIN,
@@ -206,8 +211,36 @@ export function NotificationsPage() {
               <ChannelsSection channels={data.channels} save={save} />
             </div>
           </div>
+          <NotifyingApps />
         </div>
       ) : null}
     </SettingsShell>
+  )
+}
+
+function NotifyingApps() {
+  const { t } = useTranslation()
+  const { data } = useAppList()
+  const apps = appsAvailable() ? (data ?? []).filter((app) => app.isApproved && app.notifications) : []
+  if (apps.length === 0) return null
+
+  return (
+    <div>
+      <p className={groupClass}>{t('notifications.settings.apps')}</p>
+      <div className={listClass}>
+        {apps.map((app) => (
+          <Link
+            key={app.id}
+            to={RouterPage.SETTINGS_APP(app.id)}
+            className={`${rowClass} hover:bg-accent/40 active:bg-accent/40`}
+          >
+            <AppLogo app={app} className="size-8 rounded-md" iconClassName="text-2xl text-muted-foreground" />
+            <bdi className="min-w-0 flex-1 truncate text-sm">{app.name}</bdi>
+            <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          </Link>
+        ))}
+      </div>
+      <p className={footClass}>{t('notifications.settings.apps_hint')}</p>
+    </div>
   )
 }

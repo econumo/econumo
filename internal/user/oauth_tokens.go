@@ -40,6 +40,25 @@ func (s *Service) IsTokenLive(ctx context.Context, userID, tokenID vo.Id) (bool,
 	return t.UserID.Equal(userID) && t.IsLive(s.clock.Now()), nil
 }
 
+// OAuthTokenGrant returns the grant of the user's live OAuth access token; ok
+// is false when the token is not the user's, not live or not an OAuth token.
+func (s *Service) OAuthTokenGrant(ctx context.Context, userID, tokenID vo.Id) (vo.Id, bool, error) {
+	if tokenID.IsZero() {
+		return vo.Id{}, false, nil
+	}
+	t, err := s.tokens.GetByID(ctx, tokenID)
+	if err != nil {
+		if _, ok := errs.AsNotFound(err); ok {
+			return vo.Id{}, false, nil
+		}
+		return vo.Id{}, false, err
+	}
+	if !t.UserID.Equal(userID) || t.Kind != model.TokenKindOAuth || t.GrantID == nil || !t.IsLive(s.clock.Now()) {
+		return vo.Id{}, false, nil
+	}
+	return *t.GrantID, true, nil
+}
+
 // IssueOAuthAccessToken mints an eco_oat_ token for the grant. The expiry is
 // fixed at ttl (Touch slides sessions only). ok=false means the generation
 // fence matched no row: a reclaim landed after the caller read its evidence.

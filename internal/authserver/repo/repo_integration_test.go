@@ -1,8 +1,12 @@
 package repo_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -443,5 +447,569 @@ func TestRepo_Scopes(t *testing.T) {
 	}
 	if list, err := r.ListUnrevokedGrants(ctx, userID); err != nil || len(list) != 1 || list[0].Grant.Scope != model.TokenScopeRead {
 		t.Fatalf("list = %+v %v", list, err)
+	}
+}
+
+var testPNG = []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 0x00, 0x00, 0x00, 0x0d, 'I', 'H', 'D', 'R'}
+
+type appsEnv struct {
+	t   *testing.T
+	ctx context.Context
+	r   *authrepo.Repo
+	f   *fixture.Builder
+	now time.Time
+}
+
+func newAppsEnv(t *testing.T) *appsEnv {
+	db := dbtest.New(t)
+	f := fixture.New(t, db)
+	f.User(fixture.User{ID: userA, Name: "u"})
+	return &appsEnv{t: t, ctx: context.Background(), r: authrepo.NewRepo(db.Engine, db.TX), f: f,
+		now: time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)}
+}
+
+func (e *appsEnv) client(owner *vo.Id, global bool) vo.Id {
+	e.t.Helper()
+	c := &model.OAuthClient{ID: vo.NewId(), Name: "app", RedirectURIs: []string{"https://app.test"}, CreatedAt: e.now,
+		OwnerUserID: owner, IsGlobal: global}
+	if err := e.r.InsertClient(e.ctx, c); err != nil {
+		e.t.Fatal(err)
+	}
+	return c.ID
+}
+
+func testApp(origin string, checkedAt *time.Time, fetchedAt time.Time) model.OAuthClientApp {
+	return model.OAuthClientApp{
+		Origin: origin,
+		Manifest: model.AppManifest{Version: 1, Name: "Reports", Names: map[string]string{"ru": "Otchety"},
+			Access: model.TokenScopeRead, Page: "/", Notifications: true},
+		FetchedAt: fetchedAt, CheckedAt: checkedAt,
+	}
+}
+
+func (e *appsEnv) setApp(id vo.Id, app model.OAuthClientApp, logo *model.AppLogo) {
+	e.t.Helper()
+	if n, err := e.r.SetClientApp(e.ctx, id, app, logo, false); err != nil || n != 1 {
+		e.t.Fatalf("SetClientApp = %d %v", n, err)
+	}
+}
+
+func (e *appsEnv) approve(user, client vo.Id, origin string) vo.Id {
+	e.t.Helper()
+	approval := vo.NewId()
+	in := &model.OAuthAppInstall{UserID: user, ClientID: client, State: model.AppInstallApproved,
+		Approved:   &model.AppPermissions{Origin: origin, Access: model.TokenScopeRead, Notifications: true},
+		ApprovalID: &approval, ApprovedAt: &e.now, CreatedAt: e.now, UpdatedAt: e.now}
+	if err := e.r.UpsertApprovedInstall(e.ctx, in); err != nil {
+		e.t.Fatal(err)
+	}
+	return approval
+}
+
+func isNotFound(err error) bool { return errors.As(err, new(*errs.NotFoundError)) }
+
+func TestRepo_ClientAppRoundTrip(t *testing.T) {
+	e := newAppsEnv(t)
+	user := vo.MustParseId(userA)
+	id := e.client(&user, false)
+	app := testApp("https://reports.test", &e.now, e.now)
+	e.setApp(id, app, &model.AppLogo{Type: model.AppLogoPNG, Data: testPNG})
+
+	got, err := e.r.GetClient(e.ctx, id)
+	if err != nil || got.App == nil {
+		t.Fatalf("GetClient = %+v %v", got, err)
+	}
+	if got.App.Origin != app.Origin || !reflect.DeepEqual(got.App.Manifest, app.Manifest) || !got.App.HasLogo ||
+		!got.App.FetchedAt.Equal(e.now) || got.App.CheckedAt == nil || !got.App.CheckedAt.Equal(e.now) {
+		t.Fatalf("App = %+v", got.App)
+	}
+	list, err := e.r.ListClients(e.ctx)
+	if err != nil || len(list) != 1 || list[0].App == nil || list[0].App.Origin != app.Origin {
+		t.Fatalf("ListClients = %+v %v", list, err)
+	}
+	visible, err := e.r.ListVisibleApps(e.ctx, user)
+	if err != nil || len(visible) != 1 || visible[0].Logo == nil {
+		t.Fatalf("ListVisibleApps = %+v %v", visible, err)
+	}
+	if visible[0].Logo.Type != model.AppLogoPNG || !bytes.Equal(visible[0].Logo.Data, testPNG) {
+		t.Fatalf("logo = %+v", visible[0].Logo)
+	}
+}
+
+func TestRepo_SetClientAppKeepLogo(t *testing.T) {
+	e := newAppsEnv(t)
+	user := vo.MustParseId(userA)
+	id := e.client(&user, false)
+	e.setApp(id, testApp("https://reports.test", nil, e.now), &model.AppLogo{Type: model.AppLogoPNG, Data: testPNG})
+
+	renamed := testApp("https://reports.test", nil, e.now.Add(time.Hour))
+	renamed.Manifest.Name = "Reports 2"
+	if n, err := e.r.SetClientApp(e.ctx, id, renamed, nil, true); err != nil || n != 1 {
+		t.Fatalf("keep logo = %d %v", n, err)
+	}
+	visible, err := e.r.ListVisibleApps(e.ctx, user)
+	if err != nil || len(visible) != 1 || visible[0].Client.App.Manifest.Name != "Reports 2" ||
+		visible[0].Logo == nil || !bytes.Equal(visible[0].Logo.Data, testPNG) {
+		t.Fatalf("after keepLogo = %+v %v", visible, err)
+	}
+
+	if n, err := e.r.SetClientApp(e.ctx, id, renamed, nil, false); err != nil || n != 1 {
+		t.Fatalf("drop logo = %d %v", n, err)
+	}
+	if got, _ := e.r.GetClient(e.ctx, id); got.App == nil || got.App.HasLogo {
+		t.Fatalf("logo must be gone: %+v", got.App)
+	}
+
+	if n, err := e.r.ClearClientApp(e.ctx, id); err != nil || n != 1 {
+		t.Fatalf("clear = %d %v", n, err)
+	}
+	if got, err := e.r.GetClient(e.ctx, id); err != nil || got.App != nil {
+		t.Fatalf("cleared client = %+v %v", got, err)
+	}
+}
+
+func TestRepo_OwnerOriginUnique(t *testing.T) {
+	e := newAppsEnv(t)
+	user := vo.MustParseId(userA)
+	first, second := e.client(&user, false), e.client(&user, false)
+	global := e.client(nil, true)
+	e.setApp(first, testApp("https://reports.test", nil, e.now), nil)
+	if _, err := e.r.SetClientApp(e.ctx, second, testApp("https://reports.test", nil, e.now), nil, false); err == nil {
+		t.Fatal("a second app of one owner at the same origin must be refused")
+	}
+	e.setApp(global, testApp("https://reports.test", nil, e.now), nil)
+}
+
+func TestRepo_InstallLifecycle(t *testing.T) {
+	e := newAppsEnv(t)
+	user := vo.MustParseId(userA)
+	client := e.client(nil, true)
+	e.setApp(client, testApp("https://reports.test", nil, e.now), nil)
+
+	approval := e.approve(user, client, "https://reports.test")
+	got, err := e.r.GetInstall(e.ctx, user, client)
+	if err != nil || got.State != model.AppInstallApproved || got.ApprovalID == nil || *got.ApprovalID != approval ||
+		got.Approved == nil || *got.Approved != (model.AppPermissions{Origin: "https://reports.test", Access: model.TokenScopeRead, Notifications: true}) ||
+		got.ApprovedAt == nil || !got.ApprovedAt.Equal(e.now) || got.LauncherText != "" {
+		t.Fatalf("GetInstall = %+v %v", got, err)
+	}
+
+	if n, err := e.r.SetLauncherText(e.ctx, user, client, "3 due", e.now); err != nil || n != 1 {
+		t.Fatalf("SetLauncherText = %d %v", n, err)
+	}
+	same := &model.OAuthAppInstall{UserID: user, ClientID: client, State: model.AppInstallApproved, Approved: got.Approved,
+		ApprovalID: &approval, ApprovedAt: &e.now, CreatedAt: e.now.Add(time.Hour), UpdatedAt: e.now.Add(time.Hour)}
+	if err := e.r.UpsertApprovedInstall(e.ctx, same); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := e.r.GetInstall(e.ctx, user, client); got.LauncherText != "3 due" || !got.CreatedAt.Equal(e.now) || !got.UpdatedAt.Equal(e.now.Add(time.Hour)) {
+		t.Fatalf("re-approval under the same id = %+v", got)
+	}
+	e.approve(user, client, "https://reports.test")
+	if got, _ := e.r.GetInstall(e.ctx, user, client); got.LauncherText != "" {
+		t.Fatalf("a new approval must clear the launcher text: %+v", got)
+	}
+
+	if n, err := e.r.DeleteClientApprovals(e.ctx, client, nil); err != nil || n != 1 {
+		t.Fatalf("DeleteClientApprovals = %d %v", n, err)
+	}
+	if _, err := e.r.GetInstall(e.ctx, user, client); !isNotFound(err) {
+		t.Fatalf("cleared approval: want NotFound, got %v", err)
+	}
+
+	if err := e.r.SetInstallUninstalled(e.ctx, user, client, e.now); err != nil {
+		t.Fatal(err)
+	}
+	got, err = e.r.GetInstall(e.ctx, user, client)
+	if err != nil || got.State != model.AppInstallUninstalled || got.Approved != nil || got.ApprovalID != nil || got.ApprovedAt != nil {
+		t.Fatalf("uninstalled = %+v %v", got, err)
+	}
+	if n, err := e.r.DeleteClientApprovals(e.ctx, client, &user); err != nil || n != 0 {
+		t.Fatalf("an uninstalled mark is not an approval: %d %v", n, err)
+	}
+	if n, err := e.r.SetLauncherText(e.ctx, user, client, "x", e.now); err != nil || n != 0 {
+		t.Fatalf("SetLauncherText without approval = %d %v", n, err)
+	}
+	if n, err := e.r.DeleteUninstalledMark(e.ctx, user, client); err != nil || n != 1 {
+		t.Fatalf("DeleteUninstalledMark = %d %v", n, err)
+	}
+	if _, err := e.r.GetInstall(e.ctx, user, client); !isNotFound(err) {
+		t.Fatalf("after DeleteUninstalledMark: want NotFound, got %v", err)
+	}
+
+	e.approve(user, client, "https://reports.test")
+	if err := e.r.SetInstallUninstalled(e.ctx, user, client, e.now); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := e.r.GetInstall(e.ctx, user, client); got.State != model.AppInstallUninstalled || got.ApprovalID != nil {
+		t.Fatalf("uninstall over an approval = %+v", got)
+	}
+}
+
+func TestRepo_ListVisibleApps(t *testing.T) {
+	e := newAppsEnv(t)
+	user := vo.MustParseId(userA)
+	other := vo.MustParseId(e.f.User(fixture.User{}))
+	global := e.client(nil, true)
+	own := e.client(&user, false)
+	foreign := e.client(&other, false)
+	plain := e.client(nil, true)
+	e.setApp(global, testApp("https://global.test", nil, e.now), nil)
+	e.setApp(own, testApp("https://own.test", nil, e.now), nil)
+	e.setApp(foreign, testApp("https://foreign.test", nil, e.now), nil)
+	approval := e.approve(user, own, "https://own.test")
+	e.approve(other, global, "https://global.test")
+	if n, err := e.r.SetLauncherText(e.ctx, user, own, "4 due", e.now); err != nil || n != 1 {
+		t.Fatalf("SetLauncherText = %d %v", n, err)
+	}
+
+	list, err := e.r.ListVisibleApps(e.ctx, user)
+	if err != nil || len(list) != 2 {
+		t.Fatalf("ListVisibleApps = %+v %v", list, err)
+	}
+	byID := map[vo.Id]model.VisibleApp{list[0].Client.ID: list[0], list[1].Client.ID: list[1]}
+	if g, ok := byID[global]; !ok || g.Install != nil || g.Logo != nil || !g.Client.IsGlobal {
+		t.Fatalf("global app = %+v", g)
+	}
+	if o, ok := byID[own]; !ok || o.Install == nil || o.Install.ApprovalID == nil || *o.Install.ApprovalID != approval || o.Client.App.Origin != "https://own.test" {
+		t.Fatalf("own app = %+v", o)
+	}
+	if _, ok := byID[plain]; ok {
+		t.Fatal("a non-embeddable client must not be listed")
+	}
+	wantInstall, _ := e.r.GetInstall(e.ctx, user, own)
+	wantClient, _ := e.r.GetClient(e.ctx, own)
+	if o := byID[own]; !reflect.DeepEqual(o.Install, wantInstall) || !reflect.DeepEqual(o.Client, *wantClient) {
+		t.Fatalf("joined rows differ from the direct reads:\n%+v\n%+v\n%+v\n%+v", o.Install, wantInstall, o.Client, *wantClient)
+	}
+}
+
+func TestRepo_FindUserAppByOrigin(t *testing.T) {
+	e := newAppsEnv(t)
+	user := vo.MustParseId(userA)
+	other := vo.MustParseId(e.f.User(fixture.User{}))
+	own := e.client(&user, false)
+	foreign := e.client(&other, false)
+	e.setApp(own, testApp("https://own.test", nil, e.now), nil)
+	e.setApp(foreign, testApp("https://foreign.test", nil, e.now), nil)
+
+	if c, err := e.r.FindUserAppByOrigin(e.ctx, user, "https://own.test"); err != nil || c.ID != own || c.App == nil {
+		t.Fatalf("own = %+v %v", c, err)
+	}
+	if _, err := e.r.FindUserAppByOrigin(e.ctx, user, "https://foreign.test"); !isNotFound(err) {
+		t.Fatalf("another user's app: want NotFound, got %v", err)
+	}
+	global := e.client(nil, true)
+	e.setApp(global, testApp("https://own.test", nil, e.now), nil)
+	if c, err := e.r.FindUserAppByOrigin(e.ctx, user, "https://own.test"); err != nil || c.ID != global {
+		t.Fatalf("a global app wins over the user's own: %+v %v", c, err)
+	}
+	origins, err := e.r.ListAppOrigins(e.ctx, false)
+	slices.Sort(origins)
+	if err != nil || !slices.Equal(origins, []string{"https://foreign.test", "https://own.test"}) {
+		t.Fatalf("ListAppOrigins = %v %v", origins, err)
+	}
+	// own.test stays: the global app shares the user app's origin.
+	if origins, err := e.r.ListAppOrigins(e.ctx, true); err != nil || !slices.Equal(origins, []string{"https://own.test"}) {
+		t.Fatalf("ListAppOrigins(global only) = %v %v", origins, err)
+	}
+}
+
+func TestRepo_CountUserInstalledApps(t *testing.T) {
+	e := newAppsEnv(t)
+	user := vo.MustParseId(userA)
+	other := vo.MustParseId(e.f.User(fixture.User{}))
+	for i, owner := range []*vo.Id{&user, &user, &other} {
+		id := e.client(owner, false)
+		e.setApp(id, testApp(fmt.Sprintf("https://app%d.test", i), nil, e.now), nil)
+	}
+	e.client(&user, false)
+	global := e.client(&user, true)
+	e.setApp(global, testApp("https://global.test", nil, e.now), nil)
+	if n, err := e.r.CountUserInstalledApps(e.ctx, user); err != nil || n != 2 {
+		t.Fatalf("CountUserInstalledApps = %d %v", n, err)
+	}
+}
+
+func TestRepo_DeleteUserApprovalsAndCodes(t *testing.T) {
+	e := newAppsEnv(t)
+	user := vo.MustParseId(userA)
+	a, b, c := e.client(nil, true), e.client(nil, true), e.client(nil, true)
+	for _, id := range []vo.Id{a, b, c} {
+		e.setApp(id, testApp("https://"+id.String()+".test", nil, e.now), nil)
+	}
+	e.approve(user, a, "https://a.test")
+	e.approve(user, b, "https://b.test")
+	if err := e.r.SetInstallUninstalled(e.ctx, user, c, e.now); err != nil {
+		t.Fatal(err)
+	}
+	for i, client := range []vo.Id{a, b} {
+		if err := e.r.InsertCode(e.ctx, &model.OAuthAuthorizationCode{CodeHash: "code" + string(rune('0'+i)), ClientID: client, UserID: user,
+			RedirectURI: "x", CodeChallenge: "c", Resource: "r", Scope: model.TokenScopeRead, CreatedAt: e.now, ExpiresAt: e.now.Add(time.Minute)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if users, err := e.r.ListApprovedInstallUsers(e.ctx, a); err != nil || len(users) != 1 || users[0] != user {
+		t.Fatalf("ListApprovedInstallUsers = %v %v", users, err)
+	}
+	if users, err := e.r.ListApprovedInstallUsers(e.ctx, c); err != nil || len(users) != 0 {
+		t.Fatalf("an uninstalled mark is not an approved user: %v %v", users, err)
+	}
+
+	if n, err := e.r.DeleteUserApprovals(e.ctx, user); err != nil || n != 2 {
+		t.Fatalf("DeleteUserApprovals = %d %v", n, err)
+	}
+	if got, err := e.r.GetInstall(e.ctx, user, c); err != nil || got.State != model.AppInstallUninstalled {
+		t.Fatalf("uninstalled mark must survive: %+v %v", got, err)
+	}
+	if n, err := e.r.DeleteUserCodes(e.ctx, user); err != nil || n != 2 {
+		t.Fatalf("DeleteUserCodes = %d %v", n, err)
+	}
+	if _, err := e.r.GetCode(e.ctx, "code0"); !isNotFound(err) {
+		t.Fatalf("code must be gone: %v", err)
+	}
+}
+
+func TestRepo_CodeCarriesApprovalID(t *testing.T) {
+	e := newAppsEnv(t)
+	user := vo.MustParseId(userA)
+	client := e.client(nil, true)
+	approval := vo.NewId()
+	code := func(hash string, approvalID *vo.Id) *model.OAuthAuthorizationCode {
+		return &model.OAuthAuthorizationCode{CodeHash: hash, ClientID: client, UserID: user, RedirectURI: "https://app.test",
+			CodeChallenge: "c", Resource: "r", Scope: model.TokenScopeWrite, CreatedAt: e.now, ExpiresAt: e.now.Add(time.Minute), ApprovalID: approvalID}
+	}
+	for _, c := range []*model.OAuthAuthorizationCode{code("with", &approval), code("without", nil)} {
+		if err := e.r.InsertCode(e.ctx, c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, err := e.r.GetCode(e.ctx, "with"); err != nil || got.ApprovalID == nil || *got.ApprovalID != approval {
+		t.Fatalf("GetCode = %+v %v", got, err)
+	}
+	if got, err := e.r.ConsumeCode(e.ctx, "with"); err != nil || got.ApprovalID == nil || *got.ApprovalID != approval {
+		t.Fatalf("ConsumeCode = %+v %v", got, err)
+	}
+	if got, err := e.r.GetCode(e.ctx, "without"); err != nil || got.ApprovalID != nil {
+		t.Fatalf("GetCode without approval = %+v %v", got, err)
+	}
+	if got, err := e.r.ConsumeCode(e.ctx, "without"); err != nil || got.ApprovalID != nil {
+		t.Fatalf("ConsumeCode without approval = %+v %v", got, err)
+	}
+}
+
+func TestRepo_GetGrantApp(t *testing.T) {
+	e := newAppsEnv(t)
+	app, plain := e.client(nil, true), e.client(nil, true)
+	e.setApp(app, testApp("https://reports.test", nil, e.now), nil)
+	appGrant := e.f.OAuthGrant(fixture.OAuthGrant{UserID: userA, ClientID: app.String(), RefreshHash: "g1"})
+	plainGrant := e.f.OAuthGrant(fixture.OAuthGrant{UserID: userA, ClientID: plain.String(), RefreshHash: "g2"})
+
+	user := vo.MustParseId(userA)
+	userApp := e.client(&user, false)
+	e.setApp(userApp, testApp("https://mine.test", nil, e.now), nil)
+	userGrant := e.f.OAuthGrant(fixture.OAuthGrant{UserID: userA, ClientID: userApp.String(), RefreshHash: "g3"})
+
+	if g, err := e.r.GetGrantApp(e.ctx, vo.MustParseId(appGrant)); err != nil || g != (model.GrantApp{ClientID: app, AppOrigin: "https://reports.test", IsGlobal: true, Name: "Reports"}) {
+		t.Fatalf("app grant = %+v %v", g, err)
+	}
+	if g, err := e.r.GetGrantApp(e.ctx, vo.MustParseId(plainGrant)); err != nil || g != (model.GrantApp{ClientID: plain, IsGlobal: true, Name: "app"}) {
+		t.Fatalf("plain grant = %+v %v", g, err)
+	}
+	if g, err := e.r.GetGrantApp(e.ctx, vo.MustParseId(userGrant)); err != nil || g != (model.GrantApp{ClientID: userApp, AppOrigin: "https://mine.test", Name: "Reports"}) {
+		t.Fatalf("user app grant = %+v %v", g, err)
+	}
+	if _, err := e.r.GetGrantApp(e.ctx, vo.NewId()); !isNotFound(err) {
+		t.Fatalf("unknown grant: want NotFound, got %v", err)
+	}
+}
+
+func TestRepo_ListAppsDueForCheck(t *testing.T) {
+	e := newAppsEnv(t)
+	stale, fresh, never, plain := e.client(nil, true), e.client(nil, true), e.client(nil, true), e.client(nil, true)
+	staleAt, freshAt := e.now.Add(-25*time.Hour), e.now.Add(-time.Hour)
+	e.setApp(stale, testApp("https://stale.test", &staleAt, staleAt), nil)
+	e.setApp(fresh, testApp("https://fresh.test", &freshAt, freshAt), nil)
+	e.setApp(never, testApp("https://never.test", nil, e.now), nil)
+
+	due, err := e.r.ListAppsDueForCheck(e.ctx, e.now.Add(-24*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[vo.Id]bool{}
+	for _, c := range due {
+		if c.App == nil {
+			t.Fatalf("due client without app: %+v", c)
+		}
+		got[c.ID] = true
+	}
+	if len(due) != 2 || !got[stale] || !got[never] || got[fresh] || got[plain] {
+		t.Fatalf("due = %+v", due)
+	}
+
+	if err := e.r.MarkClientAppChecked(e.ctx, stale, e.now); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := e.r.GetClient(e.ctx, stale); c.App.CheckedAt == nil || !c.App.CheckedAt.Equal(e.now) {
+		t.Fatalf("MarkClientAppChecked = %+v", c.App)
+	}
+}
+
+func TestRepo_ClaimAppCheckOnlyOneWins(t *testing.T) {
+	e := newAppsEnv(t)
+	id := e.client(nil, true)
+	e.setApp(id, testApp("https://reports.test", nil, e.now), nil)
+	before := e.now.Add(-24 * time.Hour)
+
+	if won, err := e.r.ClaimAppCheck(e.ctx, id, before, e.now); err != nil || !won {
+		t.Fatalf("first claim = %v %v", won, err)
+	}
+	if won, err := e.r.ClaimAppCheck(e.ctx, id, before, e.now.Add(time.Second)); err != nil || won {
+		t.Fatalf("second claim = %v %v", won, err)
+	}
+	if c, _ := e.r.GetClient(e.ctx, id); c.App.CheckedAt == nil || !c.App.CheckedAt.Equal(e.now) {
+		t.Fatalf("checked_at = %+v", c.App.CheckedAt)
+	}
+	plain := e.client(nil, true)
+	if won, err := e.r.ClaimAppCheck(e.ctx, plain, before, e.now); err != nil || won {
+		t.Fatalf("a non-embeddable client is never claimed: %v %v", won, err)
+	}
+}
+
+func TestRepo_ReadsFixtureAppRows(t *testing.T) {
+	e := newAppsEnv(t)
+	user := vo.MustParseId(userA)
+	clientID := e.f.OAuthClient(fixture.OAuthClient{Name: "Reports", RedirectURIs: []string{"https://reports.test"}, IsGlobal: true,
+		AppOrigin: "https://reports.test", AppManifest: `{"version":1,"name":"Reports","access":"write","page":"/"}`,
+		AppLogo: testPNG, AppLogoType: model.AppLogoPNG})
+	approval := vo.NewId()
+	e.f.OAuthAppInstall(fixture.OAuthAppInstall{UserID: userA, ClientID: clientID, Origin: "https://reports.test", Access: "write",
+		ApprovalID: approval.String(), LauncherText: "2 new"})
+	grant := e.f.OAuthGrant(fixture.OAuthGrant{UserID: userA, ClientID: clientID, RefreshHash: "fx"})
+	e.f.AccessToken(fixture.AccessToken{UserID: userA, Kind: "oauth", TokenHash: "fx-token", Scope: "write", GrantID: grant})
+
+	c, err := e.r.GetClient(e.ctx, vo.MustParseId(clientID))
+	if err != nil || c.App == nil || c.App.Manifest.Access != model.TokenScopeWrite || !c.App.HasLogo {
+		t.Fatalf("fixture client = %+v %v", c, err)
+	}
+	in, err := e.r.GetInstall(e.ctx, user, c.ID)
+	if err != nil || in.ApprovalID == nil || *in.ApprovalID != approval || in.LauncherText != "2 new" || in.Approved == nil || in.Approved.Access != model.TokenScopeWrite {
+		t.Fatalf("fixture install = %+v %v", in, err)
+	}
+}
+
+func TestInstall_NotifySwitches(t *testing.T) {
+	e := newAppsEnv(t)
+	user := vo.MustParseId(userA)
+	client := e.client(nil, true)
+	e.setApp(client, testApp("https://reports.test", nil, e.now), nil)
+	perms := model.AppPermissions{Origin: "https://reports.test", Access: model.TokenScopeRead, Notifications: true}
+	upsert := func(approval vo.Id, approvedAt, since time.Time) {
+		t.Helper()
+		in := &model.OAuthAppInstall{UserID: user, ClientID: client, State: model.AppInstallApproved, Approved: &perms,
+			ApprovalID: &approval, ApprovedAt: &approvedAt, NotifySendSince: &since, CreatedAt: e.now, UpdatedAt: e.now}
+		if err := e.r.UpsertApprovedInstall(e.ctx, in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(step string, send, dot bool, since *time.Time) {
+		t.Helper()
+		got, err := e.r.GetInstall(e.ctx, user, client)
+		if err != nil {
+			t.Fatalf("%s: %v", step, err)
+		}
+		sinceOK := (since == nil) == (got.NotifySendSince == nil) && (since == nil || got.NotifySendSince.Equal(*since))
+		if got.NotifySend != send || got.NotifyDot != dot || !sinceOK {
+			t.Fatalf("%s: send=%v dot=%v since=%v, want %v %v %v", step, got.NotifySend, got.NotifyDot, got.NotifySendSince, send, dot, since)
+		}
+		list, err := e.r.ListVisibleApps(e.ctx, user)
+		if err != nil || len(list) != 1 || list[0].Install == nil {
+			t.Fatalf("%s: ListVisibleApps = %+v %v", step, list, err)
+		}
+		if l := list[0].Install; !reflect.DeepEqual(l, got) {
+			t.Fatalf("%s: ListVisibleApps install = %+v, GetInstall = %+v", step, l, got)
+		}
+	}
+	switches := func(send, dot bool, since time.Time) int64 {
+		t.Helper()
+		n, err := e.r.SetNotifySwitches(e.ctx, user, client, send, dot, since, e.now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+
+	t0 := e.now
+	a, b := vo.NewId(), vo.NewId()
+	upsert(a, t0.Add(700*time.Millisecond), t0)
+	check("new approval", true, true, &t0)
+
+	t1 := t0.Add(time.Minute)
+	if n := switches(false, true, t1); n != 1 {
+		t.Fatalf("Send off = %d rows", n)
+	}
+	check("Send off", false, true, &t0)
+
+	t2 := t0.Add(2 * time.Minute)
+	switches(true, true, t2)
+	check("Send on again", true, true, &t2)
+
+	t3 := t0.Add(3 * time.Minute)
+	switches(true, false, t3)
+	check("Dot changed with Send on", true, false, &t2)
+
+	upsert(a, t0.Add(4*time.Minute), t0.Add(4*time.Minute))
+	check("same approval again", true, false, &t2)
+
+	t4 := t0.Add(5 * time.Minute)
+	upsert(b, t4, t4)
+	check("new approval id", true, true, &t4)
+
+	switches(false, false, t4)
+	if err := e.r.SetInstallUninstalled(e.ctx, user, client, e.now); err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.r.GetInstall(e.ctx, user, client)
+	if err != nil || got.State != model.AppInstallUninstalled || !got.NotifySend || !got.NotifyDot || got.NotifySendSince != nil {
+		t.Fatalf("uninstalled mark = %+v %v", got, err)
+	}
+	if n := switches(true, true, t4); n != 0 {
+		t.Fatalf("switches on an uninstalled mark = %d rows, want 0", n)
+	}
+	check("uninstalled", true, true, nil)
+}
+
+func TestRepo_ListGrantedClientIDs(t *testing.T) {
+	e := newAppsEnv(t)
+	const userB = "22222222-2222-2222-2222-222222222222"
+	e.f.User(fixture.User{ID: userB, Name: "b"})
+	a, b := vo.MustParseId(userA), vo.MustParseId(userB)
+	grant := func(user, client vo.Id, expires time.Time, revoked bool) {
+		t.Helper()
+		g := &model.OAuthGrant{ID: vo.NewId(), UserID: user, ClientID: client, RefreshTokenHash: vo.NewId().String(),
+			CreatedAt: e.now, LastUsedAt: e.now, ExpiresAt: expires}
+		if err := e.r.InsertGrant(e.ctx, g); err != nil {
+			t.Fatal(err)
+		}
+		if revoked {
+			if n, err := e.r.RevokeGrant(e.ctx, g.ID, e.now); err != nil || n != 1 {
+				t.Fatalf("RevokeGrant = %d %v", n, err)
+			}
+		}
+	}
+	live, revoked, expired, foreign := e.client(nil, true), e.client(nil, true), e.client(nil, true), e.client(nil, true)
+	grant(a, live, e.now.Add(time.Hour), false)
+	grant(a, live, e.now.Add(2*time.Hour), false)
+	grant(a, live, e.now.Add(time.Hour), true)
+	grant(a, revoked, e.now.Add(time.Hour), true)
+	grant(a, expired, e.now, false)
+	grant(b, foreign, e.now.Add(time.Hour), false)
+
+	got, err := e.r.ListGrantedClientIDs(e.ctx, a, e.now)
+	if err != nil || len(got) != 1 || got[0] != live {
+		t.Fatalf("ListGrantedClientIDs = %v %v, want [%s]", got, err, live)
+	}
+	if got, err := e.r.ListGrantedClientIDs(e.ctx, a, e.now.Add(-time.Second)); err != nil || len(got) != 2 {
+		t.Fatalf("before the expiry: %v %v", got, err)
 	}
 }

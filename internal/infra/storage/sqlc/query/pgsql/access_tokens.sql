@@ -18,7 +18,7 @@ WHERE EXISTS (SELECT 1 FROM access_tokens p WHERE p.id = $14 AND p.user_id = $15
 -- provider/id_token are deliberately omitted here.
 SELECT t.id, t.user_id, t.kind, t.token_hash, t.scope, t.name, t.user_agent,
        t.created_at, t.last_used_at, t.expires_at, t.revoked_at,
-       u.access_level, u.access_until
+       t.grant_id, u.access_level, u.access_until
 FROM access_tokens t
 JOIN users u ON u.id = t.user_id
 WHERE t.token_hash = $1;

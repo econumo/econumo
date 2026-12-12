@@ -65,6 +65,15 @@ type Config struct {
 	// zero Config in tests keeps SimpleFIN on. Apple Wallet import, import
 	// rules, the queue and run history are always on.
 	SimpleFINDisabled bool
+	// AppsDisabled is ECONUMO_APPS (default false) inverted, so a zero Config in
+	// tests and apiparity keeps embedded apps on.
+	AppsDisabled bool
+	// AppsUserInstallDisabled is ECONUMO_APPS_USER_INSTALL inverted, so a zero
+	// Config in tests lets users install apps by their address.
+	AppsUserInstallDisabled bool
+	// AppsAllowHTTP is ECONUMO_APPS_ALLOW_HTTP: an app installed by address
+	// may use plain http and a private or loopback address.
+	AppsAllowHTTP bool
 	// FeedbackDisabled is ECONUMO_FEEDBACK (default true) inverted, so a zero
 	// Config in tests keeps the in-app feedback form on.
 	FeedbackDisabled      bool
@@ -127,6 +136,7 @@ type Config struct {
 	RateLimitConfirmUserDeletion int            // ECONUMO_RATE_LIMIT_CONFIRM_USER_DELETION: failed account-deletion confirmations per user
 	RateLimitWindow              time.Duration  // ECONUMO_RATE_LIMIT_WINDOW: sliding window (Go duration)
 	RateLimitIP                  int            // ECONUMO_RATE_LIMIT_IP: per-endpoint cap per minute per client IP
+	RateLimitApp                 int            // ECONUMO_RATE_LIMIT_APP: requests per minute per OAuth grant; 0 = off
 	ClientIPHeader               string         // ECONUMO_CLIENT_IP_HEADER: header trusted proxies put the client IP in
 	ClientIPTrustedProxies       []netip.Prefix // ECONUMO_CLIENT_IP_TRUSTED_PROXIES: peers whose header is believed
 
@@ -357,6 +367,19 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 	c.SimpleFINDisabled = !simpleFIN
+	apps, err := getBoolStrict("ECONUMO_APPS", false)
+	if err != nil {
+		return Config{}, err
+	}
+	c.AppsDisabled = !apps
+	appsUserInstall, err := getBoolStrict("ECONUMO_APPS_USER_INSTALL", true)
+	if err != nil {
+		return Config{}, err
+	}
+	c.AppsUserInstallDisabled = !appsUserInstall
+	if c.AppsAllowHTTP, err = getBoolStrict("ECONUMO_APPS_ALLOW_HTTP", false); err != nil {
+		return Config{}, err
+	}
 	feedback, err := getBoolStrict("ECONUMO_FEEDBACK", true)
 	if err != nil {
 		return Config{}, err
@@ -510,6 +533,7 @@ func Load() (Config, error) {
 		{&c.RateLimitIP, "ECONUMO_RATE_LIMIT_IP", 60},
 		{&c.RateLimitRequestUserDeletion, "ECONUMO_RATE_LIMIT_REQUEST_USER_DELETION", 3},
 		{&c.RateLimitConfirmUserDeletion, "ECONUMO_RATE_LIMIT_CONFIRM_USER_DELETION", 5},
+		{&c.RateLimitApp, "ECONUMO_RATE_LIMIT_APP", 300},
 	} {
 		n, err := getIntStrict(p.key, p.def)
 		if err != nil {

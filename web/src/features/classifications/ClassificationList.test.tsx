@@ -1,4 +1,5 @@
 import { act, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { onlineManager } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { ClassificationList } from './ClassificationList'
@@ -75,4 +76,35 @@ it('offline: create, reorder and row actions are disabled', () => {
   expect(screen.getByRole('button', { name: /Create payee/ })).toBeDisabled()
   expect(screen.getByRole('button', { name: /order/i })).toBeDisabled()
   expect(screen.queryByRole('button', { name: 'drag Grocer' })).toBeNull()
+})
+
+it('on a phone the row opens the action sheet from the keyboard', async () => {
+  window.matchMedia = vi.fn().mockImplementation((q: string) => ({
+    matches: q.includes('1023'), media: q, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+  }))
+  const router = createMemoryRouter(
+    [{
+      path: '/x',
+      element: (
+        <ClassificationList
+          title="Payees"
+          createLabel="Create payee"
+          deleteTitle="Delete payee?"
+          analyticsType="payee"
+          archivedLabel="Archived"
+          items={[{ id: 'p1', name: 'Grocer', position: 0, isArchived: 0 }]}
+          onCreate={() => {}}
+          onEdit={() => {}}
+          onDelete={() => {}}
+        />
+      ),
+    }],
+    { initialEntries: ['/x'] },
+  )
+  render(<RouterProvider router={router} />)
+  const row = screen.getByRole('button', { name: 'actions Grocer' })
+  expect(row).toHaveAttribute('tabindex', '0')
+  row.focus()
+  await userEvent.keyboard('{Enter}')
+  expect(await screen.findByRole('dialog', { name: 'Grocer' })).toBeInTheDocument()
 })

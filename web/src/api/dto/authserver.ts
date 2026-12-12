@@ -32,4 +32,6 @@ export interface ConnectedAppDto {
   isGlobal: boolean
   createdAt: string
   lastUsedAt: string
+  clientId: Id
+  isEmbeddable: boolean
 }

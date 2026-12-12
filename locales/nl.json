@@ -996,7 +996,8 @@
       "to_review": "Te beoordelen",
       "failed_writes": "Niet opgeslagen",
       "skipped": "Overgeslagen ({count})",
-      "suggested_rules": "Voorgestelde regels"
+      "suggested_rules": "Voorgestelde regels",
+      "apps": "Apps"
     },
     "reminder": {
       "title": "Iets te noteren vandaag?",
@@ -1026,6 +1027,10 @@
       "failed": "Synchronisatie van {source} mislukt",
       "partial": "{source} gesynchroniseerd met fouten",
       "when": "Laatste poging {date}"
+    },
+    "apps": {
+      "open": "{name} openen",
+      "dismiss": "Negeren"
     }
   },
   "imports": {
@@ -3265,7 +3270,19 @@
       "client_not_found": "De registratie van deze app is verlopen of onbekend. Verwijder Econumo uit de app en voeg het opnieuw toe.",
       "redirect_uri_mismatch": "Deze inloglink is niet geldig voor deze app. Start de koppeling opnieuw vanuit de app.",
       "grant_not_found": "Gekoppelde app niet gevonden.",
-      "app_not_yours": "Deze app is gekoppeld aan een ander Econumo-account. Verwijder Econumo uit de app en voeg het opnieuw toe."
+      "app_not_yours": "Deze app is gekoppeld aan een ander Econumo-account. Verwijder Econumo uit de app en voeg het opnieuw toe.",
+      "app_not_found": "App niet gevonden.",
+      "app_not_approved": "Deze app heeft uw toestemming nodig voordat hij kan worden geopend.",
+      "app_notifications_not_approved": "Deze app mag geen meldingen sturen.",
+      "app_not_installed": "Installeer deze app eerst.",
+      "app_global": "Officiële apps worden bijgewerkt door de server.",
+      "app_install_disabled": "Apps installeren via een adres is niet beschikbaar op deze server.",
+      "manifest_unavailable": "Econumo kon deze app niet laden. Controleer het adres en probeer het opnieuw.",
+      "manifest_invalid": "Dit adres biedt geen geldige Econumo-app.",
+      "manifest_changed": "De app is gewijzigd sinds u hem hebt bekeken. Bekijk hem opnieuw.",
+      "too_many_apps": "U hebt het maximum aantal geïnstalleerde apps bereikt. Verwijder er een om een andere toe te voegen.",
+      "app_busy": "Deze app wordt bijgewerkt. Probeer het zo meteen opnieuw.",
+      "activity_cursor_invalid": "Deze lijst is gewijzigd. Laad de lijst opnieuw."
     },
     "oauth": {
       "provider_not_configured": "De aanmeldprovider is niet geconfigureerd",
@@ -3443,6 +3460,10 @@
     "push": {
       "title": "Laag saldo"
     },
+    "app": {
+      "title": "App: {name}",
+      "open": "Open in Econumo: {url}"
+    },
     "reminder": {
       "title": "Iets te noteren vandaag?",
       "body": "U hebt vandaag nog geen uitgaven toegevoegd. Het kost maar een minuut.",
@@ -3502,6 +3523,8 @@
       "test_unreachable_telegram": "Telegram kan u niet bereiken. Controleer of u de bot niet hebt geblokkeerd.",
       "test_unreachable_push": "Dat apparaat is niet bereikbaar. Schakel pushmeldingen op dat apparaat uit en weer in.",
       "test_failed": "Kon niet bevestigen dat de test is afgeleverd. Probeer het later opnieuw.",
+      "apps": "Apps",
+      "apps_hint": "Deze apps mogen u meldingen sturen. Open een app om dat te wijzigen.",
       "push_on_here": "Aan op dit apparaat",
       "push_off_here": "Uit op dit apparaat",
       "push_install_short": "Voeg toe aan beginscherm om in te schakelen",
@@ -3517,6 +3540,199 @@
       "title": "Ontvang waarschuwingen op dit apparaat",
       "turn_on": "Inschakelen",
       "not_now": "Niet nu"
+    }
+  },
+  "apps": {
+    "page": {
+      "settings": "App-instellingen",
+      "missing": "Deze app is niet geïnstalleerd.",
+      "uninstalled": "U hebt deze app verwijderd. Installeer hem opnieuw om hem te openen.",
+      "install": "Installeren",
+      "listFailed": "Uw apps konden niet worden geladen.",
+      "unavailable": "Apps zijn niet beschikbaar op deze server."
+    },
+    "frame": {
+      "failed": "De app kon niet worden geopend.",
+      "timeout": "De app reageerde niet.",
+      "retry": "Opnieuw proberen",
+      "sessionChanged": "U bent in een ander tabblad in- of uitgelogd.",
+      "reload": "Opnieuw laden",
+      "sameOrigin": "Deze app kan niet worden geopend: hij gebruikt het adres van Econumo zelf."
+    },
+    "approval": {
+      "title": "Een app openen in Econumo",
+      "official": "Officieel",
+      "from": "Van {host}",
+      "unverified": "Geïnstalleerd via het adres. Econumo controleert niet wat deze app doet.",
+      "readAccess": "De app kan uw rekeningen, transacties, categorieën, tags, labels, valuta's en uw profiel lezen. Er kan niets worden gewijzigd.",
+      "writeAccess": "De app kan uw gegevens lezen, transacties toevoegen, wijzigen en verwijderen, opmerkingen bij budgetten plaatsen en bestanden importeren. Een import kan rekeningen, categorieën, begunstigden, tags en labels aanmaken. Uw bestaande rekeningen, categorieën en budgetten kan de app niet bewerken of verwijderen, en uw instellingen kan de app niet wijzigen.",
+      "allow": "Toestaan",
+      "install": "Installeren",
+      "notNow": "Niet nu",
+      "changed": "Deze app is gewijzigd sinds u ernaar keek. Controleer opnieuw wat de app vraagt.",
+      "readonly": "Uw account is alleen-lezen, dus deze app kan voorlopig niets wijzigen."
+    },
+    "sidebar": {
+      "group": "Apps",
+      "hasNotifications": "{name}: meldingen"
+    },
+    "settings": {
+      "menuItem": "Apps",
+      "title": "Apps",
+      "description": "Apps openen in Econumo met de toegang die u toestaat. Sleep ze om hun volgorde in het menu te wijzigen.",
+      "empty": "Er zijn geen apps geïnstalleerd.",
+      "available": "Beschikbare apps",
+      "install": "Installeren",
+      "official": "Officieel",
+      "notAllowed": "Nog niet toegestaan",
+      "drag": "Sleep om de volgorde te wijzigen",
+      "address": {
+        "title": "Installeren via adres",
+        "label": "App-adres",
+        "placeholder": "https://app.example.com",
+        "continue": "Doorgaan",
+        "hint": "Installeer alleen apps die u vertrouwt.",
+        "hintLocal": "Installeer alleen apps die u vertrouwt. Deze server accepteert ook http- en lokale netwerkadressen.",
+        "placeholderLocal": "http://192.168.1.10:8080",
+        "existing": "Deze app is al geïnstalleerd.",
+        "open": "Openen",
+        "readonly": "Apps installeren is niet mogelijk met een alleen-lezen account."
+      }
+    },
+    "app": {
+      "access": "Toegang",
+      "readAccess": "Uw gegevens lezen",
+      "writeAccess": "Uw gegevens lezen en wijzigen",
+      "notifyAccess": "U meldingen sturen",
+      "uninstall": "Verwijderen",
+      "uninstallConfirm": "{name} verliest de toegang tot uw Econumo-gegevens en verdwijnt uit het menu.",
+      "checkUpdates": "Controleren op updates",
+      "updated": "Gecontroleerd op updates.",
+      "notifications": "Meldingen",
+      "notifySend": "Meldingen sturen",
+      "notifySendHint": "Meldingen van deze app bereiken u op dezelfde manier als die van Econumo.",
+      "notifyDot": "Stip op het pictogram tonen",
+      "notifyDotHint": "De stip blijft staan zolang de app meldingen voor u heeft.",
+      "notifyFailed": "Opslaan is mislukt. Probeer het opnieuw."
+    },
+    "connected": {
+      "embedded": "Opent binnen Econumo"
+    },
+    "activity": {
+      "entry": "{subject}: {verb}",
+      "summary": "{subject}: {count} keer {verb} | {subject}: {count} keer {verb}",
+      "title": "Activiteit",
+      "pageTitle": "Activiteit",
+      "allApps": "Alle apps en API-tokens",
+      "filter": "App of API-token",
+      "empty": "Nog geen activiteit.",
+      "loadFailed": "De activiteit kon niet worden geladen.",
+      "pageFailed": "Meer activiteit kon niet worden geladen.",
+      "loadMore": "Meer tonen",
+      "refused": "Geweigerd",
+      "failed": "Mislukt",
+      "refusedCount": "Geweigerd: {count}",
+      "failedCount": "Mislukt: {count}",
+      "lastAt": "laatst om {time}",
+      "subject": {
+        "account": "Rekening",
+        "budget": "Budget",
+        "budget_account": "Budgetrekening",
+        "budget_element": "Budgetregel",
+        "budget_folder": "Budgetmap",
+        "category": "Categorie",
+        "comment": "Budgetopmerking",
+        "connection": "Gedeelde toegang",
+        "currency": "Valuta",
+        "currency_rate": "Wisselkoers",
+        "debt": "Schuld",
+        "debt_rate_change": "Rentewijziging",
+        "debt_statement": "Afschrift van de schuld",
+        "envelope": "Envelop",
+        "folder": "Rekeningmap",
+        "import_event": "Banktransactie",
+        "import_rule": "Importregel",
+        "import_run": "Importgeschiedenis",
+        "import_suggestion": "Voorgestelde regel",
+        "label": "Label",
+        "notification": "Melding",
+        "payee": "Begunstigde",
+        "plan": "Plan",
+        "profile": "Profiel",
+        "recurring": "Terugkerende transactie",
+        "report": "Rapport",
+        "request": "Verzoek",
+        "settings": "Instellingen",
+        "tag": "Tag",
+        "transaction": "Transactie"
+      },
+      "subjects": {
+        "account": "Rekeningen",
+        "budget": "Budgetten",
+        "budget_account": "Budgetrekeningen",
+        "budget_element": "Budgetregels",
+        "budget_folder": "Budgetmappen",
+        "category": "Categorieën",
+        "comment": "Budgetopmerkingen",
+        "connection": "Gedeelde toegang",
+        "currency": "Valuta's",
+        "currency_rate": "Wisselkoersen",
+        "debt": "Schulden",
+        "debt_rate_change": "Rentewijzigingen",
+        "debt_statement": "Afschriften van de schuld",
+        "envelope": "Enveloppen",
+        "folder": "Rekeningmappen",
+        "import_event": "Banktransacties",
+        "import_rule": "Importregels",
+        "import_run": "Importgeschiedenis",
+        "import_suggestion": "Voorgestelde regels",
+        "label": "Labels",
+        "notification": "Meldingen",
+        "payee": "Begunstigden",
+        "plan": "Plannen",
+        "profile": "Profiel",
+        "recurring": "Terugkerende transacties",
+        "report": "Rapporten",
+        "request": "Verzoeken",
+        "settings": "Instellingen",
+        "tag": "Tags",
+        "transaction": "Transacties"
+      },
+      "verb": {
+        "accepted": "geaccepteerd",
+        "added": "toegevoegd",
+        "applied": "toegepast",
+        "archived": "gearchiveerd",
+        "changed": "gewijzigd",
+        "completed": "afgerond",
+        "copied": "gekopieerd",
+        "deleted": "verwijderd",
+        "denied": "geweigerd",
+        "discarded": "verworpen",
+        "dismissed": "genegeerd",
+        "exported": "geëxporteerd",
+        "hidden": "verborgen",
+        "imported": "geïmporteerd",
+        "merged": "samengevoegd",
+        "moved": "verplaatst",
+        "paid_off": "afbetaald",
+        "posted": "geboekt",
+        "previewed": "als voorbeeld getoond",
+        "read": "gelezen",
+        "received": "ontvangen",
+        "removed": "losgekoppeld",
+        "reopened": "hervat",
+        "reordered": "volgorde gewijzigd",
+        "reset": "gereset",
+        "restored": "hersteld",
+        "retried": "opnieuw geprobeerd",
+        "sent": "verzonden",
+        "shown": "getoond",
+        "skipped": "overgeslagen",
+        "unarchived": "uit archief gehaald"
+      },
+      "intro": "Wat apps en API-tokens met uw gegevens hebben gedaan.",
+      "tokenMark": "API-token"
     }
   }
 }

@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -537,5 +538,314 @@ func TestAppConnections(t *testing.T) {
 	}
 	if got := appConnections(model.OAuthApp{Client: model.OAuthClient{OwnerUserID: &owner}, Grants: grants[:1]}); got != "1" {
 		t.Errorf("owner only: %q", got)
+	}
+}
+
+func TestCLIReclaimAndDeactivateRevokeOAuthGrants(t *testing.T) {
+	db := appDB(t, cliEnvDB(t))
+	a := createCLIUser(t, db, "a@example.test")
+	b := createCLIUser(t, db, "b@example.test")
+	seedUserApp(t, db, a, nil, a, b)
+	revoked := func(grant string) bool {
+		t.Helper()
+		var at sql.NullString
+		if err := db.QueryRow(`SELECT revoked_at FROM oauth_grants WHERE id = ?`, grant).Scan(&at); err != nil {
+			t.Fatal(err)
+		}
+		return at.Valid
+	}
+
+	if code, _, stderr := runApp(t, "user:change-password", "a@example.test", "new-pw-123456"); code != 0 {
+		t.Fatalf("user:change-password = %d: %s", code, stderr)
+	}
+	if !revoked(seedGrantA) || revoked(seedGrantB) {
+		t.Fatal("the reclaim must revoke the reclaimed user's grant only")
+	}
+	if code, _, stderr := runApp(t, "user:deactivate", "b@example.test"); code != 0 {
+		t.Fatalf("user:deactivate = %d: %s", code, stderr)
+	}
+	if !revoked(seedGrantB) {
+		t.Fatal("deactivate must revoke the user's grant")
+	}
+}
+
+// serveManifest serves an app manifest on a loopback origin; the name it
+// serves can be changed between requests.
+func serveManifest(t *testing.T, name string) (origin string, setName func(string)) {
+	t.Helper()
+	var current atomic.Value
+	current.Store(name)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != model.AppManifestPath {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"version":1,"name":"` + current.Load().(string) + `","access":"write","page":"/"}`))
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL, func(n string) { current.Store(n) }
+}
+
+func TestAppRegisterWithAppURL(t *testing.T) {
+	db := appDB(t, cliEnvDB(t))
+	origin, _ := serveManifest(t, "Notes")
+	code, stdout, stderr := runApp(t, "app:register", "Notes", "--app-url", origin)
+	if code != 0 || !strings.Contains(stdout, "client_secret: none") {
+		t.Fatalf("app:register = %d %q %q", code, stdout, stderr)
+	}
+	id := clientID(t, stdout)
+	var uris string
+	if err := db.QueryRow(`SELECT redirect_uris FROM oauth_clients WHERE id = ?`, id).Scan(&uris); err != nil || uris != `["`+origin+`"]` {
+		t.Fatalf("redirect_uris %s %v", uris, err)
+	}
+	code, stdout, _ = runApp(t, "app:show", id)
+	for _, want := range []string{"Embeddable: yes", "Origin: " + origin, "Access: write", "Manifest fetched: "} {
+		if code != 0 || !strings.Contains(stdout, want) {
+			t.Errorf("app:show lacks %q:\n%s", want, stdout)
+		}
+	}
+}
+
+func TestAppURLWarnsWhileAppsAreOff(t *testing.T) {
+	appDB(t, cliEnvDB(t))
+	origin, _ := serveManifest(t, "Notes")
+	const warning = "embedded apps are off"
+	t.Setenv("ECONUMO_APPS", "false")
+	code, stdout, stderr := runApp(t, "app:register", "Notes", "--app-url", origin)
+	if code != 0 || !strings.Contains(stderr, warning) {
+		t.Fatalf("app:register = %d %q %q", code, stdout, stderr)
+	}
+	id := clientID(t, stdout)
+	if code, _, stderr := runApp(t, "app:update", id, "--app-url", origin); code != 0 || !strings.Contains(stderr, warning) {
+		t.Fatalf("app:update --app-url = %d %q", code, stderr)
+	}
+	if code, _, stderr := runApp(t, "app:register", "MCP", "https://claude.ai/cb"); code != 0 || strings.Contains(stderr, warning) {
+		t.Fatalf("a client with no app URL: %d %q", code, stderr)
+	}
+	t.Setenv("ECONUMO_APPS", "true")
+	if code, _, stderr := runApp(t, "app:update", id, "--app-url", origin); code != 0 || strings.Contains(stderr, warning) {
+		t.Fatalf("apps on: %d %q", code, stderr)
+	}
+}
+
+func TestAppUpdateRefreshAndNoAppURL(t *testing.T) {
+	db := appDB(t, cliEnvDB(t))
+	origin, setName := serveManifest(t, "Notes")
+	_, stdout, _ := runApp(t, "app:register", "Notes", "--app-url", origin, "--confidential")
+	id := clientID(t, stdout)
+	if _, err := db.Exec(`UPDATE oauth_clients SET app_manifest_fetched_at = '2026-01-01 00:00:00' WHERE id = ?`, id); err != nil {
+		t.Fatal(err)
+	}
+	setName("Notes 2")
+
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	if code, _, stderr := runApp(t, "app:update", id, "--refresh"); code != 0 {
+		t.Fatalf("--refresh = %d %q", code, stderr)
+	}
+	var manifest string
+	if err := db.QueryRow(`SELECT app_manifest FROM oauth_clients WHERE id = ?`, id).Scan(&manifest); err != nil || !strings.Contains(manifest, `"Notes 2"`) {
+		t.Fatalf("manifest %s %v", manifest, err)
+	}
+	_, stdout, _ = runApp(t, "app:show", id)
+	if !strings.Contains(stdout, "Manifest fetched: ") || strings.Contains(stdout, "2026-01-01 00:00:00") {
+		t.Fatalf("fetched time not renewed:\n%s", stdout)
+	}
+	if !strings.Contains(logs.String(), "app-update") || !strings.Contains(logs.String(), "refresh=true") || strings.Contains(logs.String(), "127.0.0.1") {
+		t.Fatalf("audit line: %s", logs.String())
+	}
+
+	code, stdout, stderr := runApp(t, "app:update", id, "--no-app-url")
+	if code != 0 || !strings.Contains(stdout, "approvals and connections were revoked") {
+		t.Fatalf("--no-app-url = %d %q %q", code, stdout, stderr)
+	}
+	_, stdout, _ = runApp(t, "app:show", id)
+	if !strings.Contains(stdout, "Embeddable: no") {
+		t.Fatalf("app:show:\n%s", stdout)
+	}
+	code, stdout, stderr = runApp(t, "app:update", id, "--no-app-url")
+	if code != 0 || !strings.Contains(stdout, "has no app URL") || strings.Contains(stdout, "revoked") {
+		t.Fatalf("second --no-app-url = %d %q %q", code, stdout, stderr)
+	}
+	if code, _, stderr := runApp(t, "app:update", id, "--refresh", "--no-app-url"); code != 1 || !strings.Contains(stderr, "app:update") {
+		t.Fatalf("two app options = %d %q", code, stderr)
+	}
+}
+
+func TestAppRegisterConfidentialNeedsAppURL(t *testing.T) {
+	db := appDB(t, cliEnvDB(t))
+	code, _, stderr := runApp(t, "app:register", "X", "https://a.example.test/cb", "--confidential")
+	if code == 0 || !strings.Contains(stderr, "app:register") {
+		t.Fatalf("--confidential without --app-url = %d %q", code, stderr)
+	}
+	if n := countClients(t, db); n != 0 {
+		t.Fatalf("rows written: %d", n)
+	}
+}
+
+func TestAppListShowsOriginColumns(t *testing.T) {
+	appDB(t, cliEnvDB(t))
+	origin, _ := serveManifest(t, "Notes")
+	_, stdout, _ := runApp(t, "app:register", "Notes", "--app-url", origin)
+	id := clientID(t, stdout)
+	if code, _, _ := runApp(t, "app:register", "Share", "https://share.example.test/cb"); code != 0 {
+		t.Fatal("register")
+	}
+	code, stdout, _ := runApp(t, "app:list")
+	if code != 0 {
+		t.Fatalf("app:list = %d", code)
+	}
+	lines := strings.Split(strings.TrimSpace(stdout), "\n")
+	header := strings.Fields(lines[0])
+	if !slices.Contains(header, "ORIGIN") || !slices.Contains(header, "ACCESS") || !slices.Contains(header, "FETCHED") || header[len(header)-1] != "CONNECTIONS" {
+		t.Fatalf("header: %q", lines[0])
+	}
+	for _, l := range lines[1:] {
+		f := strings.Fields(l)
+		if f[0] == id && (!strings.Contains(l, origin) || !strings.Contains(l, " write ") || f[len(f)-1] != "0") {
+			t.Fatalf("embeddable row: %q", l)
+		}
+	}
+}
+
+func TestAppUpdateInvalidNameChangesNothing(t *testing.T) {
+	db := appDB(t, cliEnvDB(t))
+	origin, _ := serveManifest(t, "Notes")
+	other, _ := serveManifest(t, "Other")
+	_, stdout, _ := runApp(t, "app:register", "Notes", "--app-url", origin)
+	id := clientID(t, stdout)
+	row := func() string {
+		var name, uris, appOrigin string
+		if err := db.QueryRow(`SELECT name, redirect_uris, app_origin FROM oauth_clients WHERE id = ?`, id).Scan(&name, &uris, &appOrigin); err != nil {
+			t.Fatal(err)
+		}
+		return name + "|" + uris + "|" + appOrigin
+	}
+	before := row()
+	if code, _, _ := runApp(t, "app:update", id, "--app-url", other, "--name", strings.Repeat("a", 101)); code != 1 {
+		t.Fatalf("invalid name = %d", code)
+	}
+	if code, _, _ := runApp(t, "app:update", id, "--app-url", other, "--redirect-uri", "http://example.com/cb"); code != 1 {
+		t.Fatalf("invalid redirect URI = %d", code)
+	}
+	if got := row(); got != before {
+		t.Fatalf("a refused update changed the row: %s -> %s", before, got)
+	}
+}
+
+func TestAppUpdateRedirectURIKeepsAppOrigin(t *testing.T) {
+	db := appDB(t, cliEnvDB(t))
+	origin, _ := serveManifest(t, "Notes")
+	_, stdout, _ := runApp(t, "app:register", "Notes", "--app-url", origin)
+	id := clientID(t, stdout)
+	if code, _, stderr := runApp(t, "app:update", id, "--redirect-uri", "https://notes.example.test/cb"); code != 0 {
+		t.Fatalf("app:update = %d %q", code, stderr)
+	}
+	var uris string
+	if err := db.QueryRow(`SELECT redirect_uris FROM oauth_clients WHERE id = ?`, id).Scan(&uris); err != nil || uris != `["https://notes.example.test/cb","`+origin+`"]` {
+		t.Fatalf("redirect_uris %s %v", uris, err)
+	}
+}
+
+// seedAppNotification gives user an approved install of client with one app
+// notification and its pending delivery, and makes the database refuse to
+// drop an install (or replace its approval) while app notifications of it
+// remain: the cascade would delete them notifications first.
+func seedAppNotification(t *testing.T, db *sql.DB, user, client, origin string) {
+	t.Helper()
+	approval, row := vo.NewId().String(), vo.NewId().String()
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO oauth_app_installs (user_id, client_id, state, approved_origin, approved_access, approved_notifications,
+			approval_id, approved_at, created_at, updated_at) VALUES (?, ?, 'approved', ?, 'write', 1, ?, '2026-12-01 10:00:00', '2026-12-01 10:00:00', '2026-12-01 10:00:00')`,
+			[]any{user, client, origin, approval}},
+		{`INSERT INTO notifications (id, user_id, kind, state, client_id, approval_id, app_notification_id, app_text, expires_at,
+			first_seen_at, activated_at, updated_at) VALUES (?, ?, 'app', 'active', ?, ?, 'k1', 'Hello', '2099-01-01 00:00:00',
+			'2026-12-01 10:00:00', '2026-12-01 10:00:00', '2026-12-01 10:00:00')`, []any{row, user, client, approval}},
+		{`INSERT INTO notification_deliveries (notification_id, destination_id, provider, status, next_attempt_at)
+			VALUES (?, ?, 'telegram', 'pending', '2026-12-01 10:00:00')`, []any{row, vo.NewId().String()}},
+		{`CREATE TRIGGER IF NOT EXISTS app_rows_first_on_delete BEFORE DELETE ON oauth_app_installs
+			WHEN EXISTS (SELECT 1 FROM notifications WHERE kind = 'app' AND user_id = OLD.user_id AND client_id = OLD.client_id)
+			BEGIN SELECT RAISE(ABORT, 'app notifications outlived their install'); END`, nil},
+	} {
+		if _, err := db.Exec(q.sql, q.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func appRowsLeft(t *testing.T, db *sql.DB, user, client string) int {
+	t.Helper()
+	var rows, deliveries int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM notifications WHERE kind = 'app' AND user_id = ? AND client_id = ?`, user, client).Scan(&rows); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRow(`SELECT COUNT(*) FROM notification_deliveries d WHERE NOT EXISTS (
+		SELECT 1 FROM notifications n WHERE n.id = d.notification_id)`).Scan(&deliveries); err != nil {
+		t.Fatal(err)
+	}
+	return rows + deliveries
+}
+
+// serveAccess serves an app manifest whose access can be changed between requests.
+func serveAccess(t *testing.T) (origin string, setAccess func(string)) {
+	t.Helper()
+	var access atomic.Value
+	access.Store("write")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != model.AppManifestPath {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"version":1,"name":"Alerts","access":"` + access.Load().(string) + `","page":"/","notifications":true}`))
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL, func(a string) { access.Store(a) }
+}
+
+func TestAppCommands_RemoveNotifications(t *testing.T) {
+	cases := map[string]func(t *testing.T, id, user string, setAccess func(string)) []string{
+		"app:disconnect": func(_ *testing.T, id, user string, _ func(string)) []string {
+			return []string{"app:disconnect", id, "--user", user}
+		},
+		"app:delete": func(_ *testing.T, id, _ string, _ func(string)) []string { return []string{"app:delete", id} },
+		"app:update --no-app-url": func(_ *testing.T, id, _ string, _ func(string)) []string {
+			return []string{"app:update", id, "--no-app-url"}
+		},
+		"app:update --refresh": func(_ *testing.T, id, _ string, setAccess func(string)) []string {
+			setAccess("read")
+			return []string{"app:update", id, "--refresh"}
+		},
+		"user:deactivate": func(_ *testing.T, _, _ string, _ func(string)) []string {
+			return []string{"user:deactivate", "alerts@example.test"}
+		},
+		"user:change-password": func(_ *testing.T, _, _ string, _ func(string)) []string {
+			return []string{"user:change-password", "alerts@example.test", "new-pw-123456"}
+		},
+	}
+	for name, args := range cases {
+		t.Run(name, func(t *testing.T) {
+			db := appDB(t, cliEnvDB(t))
+			origin, setAccess := serveAccess(t)
+			code, stdout, stderr := runApp(t, "app:register", "Alerts", "--app-url", origin)
+			if code != 0 {
+				t.Fatalf("app:register = %d %q", code, stderr)
+			}
+			id := clientID(t, stdout)
+			user := createCLIUser(t, db, "alerts@example.test")
+			seedAppNotification(t, db, user, id, origin)
+			if code, stdout, stderr := runApp(t, args(t, id, user, setAccess)...); code != 0 {
+				t.Fatalf("%s = %d %q %q", name, code, stdout, stderr)
+			}
+			if n := appRowsLeft(t, db, user, id); n != 0 {
+				t.Fatalf("%d app notifications or orphan deliveries left", n)
+			}
+		})
 	}
 }

@@ -1,3 +1,5 @@
+import { queryClient } from '@/app/queryClient'
+import { endAppsSession } from '@/features/apps/session'
 import { clearPendingWrites } from '@/features/pendingWrites/store'
 import { resetAnalyticsIdentity } from '@/lib/analytics'
 import { clearPersistedQueryCache } from '@/lib/queryPersist'
@@ -12,6 +14,7 @@ export async function signOutLocally(opts?: { keepPendingWrites?: boolean; keepA
     resetAnalyticsIdentity()
   }
   removeToken()
+  endAppsSession(queryClient)
   clearAddTransactionLink()
   if (!opts?.keepAppLock) {
     clearConfig()

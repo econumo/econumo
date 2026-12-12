@@ -1,0 +1,646 @@
+# Building an embedded app
+
+An embedded app is a web app on its own origin that Econumo shows inside its own window: an
+entry in the sidebar's Apps group opens the app's page in a frame. Econumo's own settings
+for the app (access, notification switches) open in a popup from the gear in the
+app's header and from Settings > Apps, whose row menu also has Check for updates and
+Uninstall; an app has no settings page of its own in Econumo,
+so anything the app lets the user set lives inside its page. The app signs the user in without a password screen: the
+shell (Econumo's web app around the frame) hands it a one-time OAuth code, and the app trades
+that code for its own access token. The app then calls the Econumo API like any other OAuth
+client, with only the access the user approved.
+
+The app's code never runs on Econumo's origin and never sees the user's session. The shell
+does not forward API calls and never holds the app's tokens.
+
+Apps are off by default: the operator turns them on with `ECONUMO_APPS=true`. While it is
+off, apps do not exist for users (no sidebar group, no Settings > Apps, no app
+notifications) and the server treats every app, official ones included, as inert: none is
+listed, opened, refreshed or admitted, and its origin gets no CORS answer. Nothing is
+deleted, so turning it on restores every app, approval and token. MCP clients connected by
+URL are not affected.
+
+Apps are available only while the instance's OAuth server is on: `ECONUMO_URL` must be an
+`https://` origin with no path (plain `http://` only on `localhost`, `127.0.0.1` or `[::1]`).
+That origin is the **issuer** your app talks to. Econumo also offers apps only in a tab
+opened at that origin: a tab opened under another address (a LAN address, say) shows
+nothing about apps, because an app accepts its `init` only from the issuer's origin (see
+[Where messages come from](#where-messages-come-from)).
+
+The reference client [`docs/apps/econumo-app.js`](apps/econumo-app.js) (types in
+[`econumo-app.d.ts`](apps/econumo-app.d.ts)) implements everything below. Copy it rather
+than writing the protocol again.
+
+## The manifest
+
+Serve a JSON document at `<origin>/.well-known/econumo.json`:
+
+```json
+{
+  "version": 1,
+  "name": "Savings goals",
+  "description": "Goals tracked against your accounts.",
+  "access": "read",
+  "page": "/",
+  "logo": "/logo.svg",
+  "icon": "savings",
+  "website": "https://goals.example.com/about"
+}
+```
+
+| Field | Required | Rules |
+|---|---|---|
+| `version` | yes | `1` |
+| `name` | yes | at most 60 characters |
+| `names` | no | translations of `name`, keyed by language (`de en es fr it nl pl pt ru uk zh`); other keys are dropped |
+| `description` | no | at most 200 characters |
+| `descriptions` | no | translations of `description`, same keys |
+| `access` | yes | `"read"` or `"write"` (see [Tokens](#tokens)) |
+| `page` | yes | path of the app's page |
+| `logo` | no | path of a PNG or SVG on the app's origin, at most 64 KB |
+| `icon` | no | a name from Econumo's icon catalogue (`icons/icons.json`), shown when there is no logo; an unknown name is dropped |
+| `website` | no | an `https://` URL (plain `http://` only on loopback), at most 2048 bytes |
+| `notifications` | no | `true` asks for the permission to send notifications (see [Notifications](#notifications)); the approval screen then adds "It will be able to send you notifications." Turning it on or off in a later manifest asks every user again |
+
+- The document is at most 64 KB. Unknown fields are ignored. Control and format characters
+  (bidi overrides, zero-width characters) are removed from names and descriptions.
+- Every path (`page`, `logo`, and the paths in `route` messages) starts with `/`,
+  does not start with `//`, has no backslash, no control or format character and no `..`
+  segment (also checked after percent-decoding, once and twice), and is at most 200 bytes.
+- Econumo fetches the manifest with a 10-second limit and follows at most 3 redirects on
+  the same origin. The answer must be HTTP 200 exactly (any other status is an unavailable
+  app); its `Content-Type` is not checked. An address a user installs must resolve to a
+  public address, unless the operator set `ECONUMO_APPS_ALLOW_HTTP=true` (see
+  [Apps on a home network](#apps-on-a-home-network)); an app the operator registers may
+  live on a private one.
+- The logo is fetched with the manifest and kept by Econumo. It must also answer 200, with
+  `Content-Type: image/svg+xml`, or `Content-Type: image/png` and a body that starts with
+  the PNG signature. With any other answer a new app is stored without a logo and shows
+  its `icon`; on a later refresh the logo Econumo already holds is kept, and only a manifest
+  that no longer names a `logo` clears it. Econumo never loads anything from your server to
+  draw its sidebar.
+- The manifest is refreshed daily. A failed fetch keeps the previous copy. A change of
+  name, description, logo, icon or website applies silently. A change of `access` (or
+  `notifications`) needs the user's approval again: the old approval, its codes and every
+  token issued under it are revoked at once, and the user sees the approval screen the next
+  time they open the app.
+
+## The frame
+
+The app opens at `/apps/<id>` in Econumo. The frame's address is your origin plus a path:
+the path the app last reported with `route` (Econumo keeps it in its own URL as `?p=…`, so
+links and Back work), otherwise the manifest's `page`. Opening and closing Econumo's
+settings popup over the app (`?settings=1`, Back closes it) leaves the frame as it is.
+
+The frame is sandboxed:
+
+```html
+<iframe sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads"
+        referrerpolicy="no-referrer">
+```
+
+- Scripts, forms, downloads and your origin's storage work. The app cannot navigate the
+  top window: a `target="_top"` link fails. Use `navigate` for Econumo destinations and
+  `target="_blank"` for anything else (the new tab stays sandboxed).
+- No permission-policy features (camera, clipboard writes and the like) are delegated.
+- Inside the frame your cookies are third-party cookies, which browsers increasingly block
+  or partition. Do not depend on them; keep tokens in memory (or on your server, keyed by
+  your own session).
+- An app on Econumo's own origin is refused.
+- The app must say `ready` within 10 seconds of the frame being created, or the shell
+  replaces it with an error and a Try again button. The same 10 seconds start again on
+  every later `load` of the frame (your document navigated or reloaded). The reference
+  client sends `ready` after your document's `load` event, so keep the initial load small.
+- The frame is torn down, and a code in flight dropped, on sign-out, a sign-in change in
+  another tab, the app lock, navigating away from the app, a change of the approval, or a
+  change of the app's origin or `page` path. It survives changes of `?p=` and the settings
+  popup.
+
+## Messages
+
+Every message is an object `{ "econumo": 1, "type": …, … }` sent with `postMessage`. The
+shell posts only to the app's origin and acts only on messages from the frame's own window
+with that origin. A message with an unknown type, a missing field or a bad value is ignored
+without a reply. `title`, `resize` and `focus` do not exist.
+
+From the shell to the app:
+
+| Type | Fields | When |
+|---|---|---|
+| `init` | `issuer`, `clientId`, `userId`, `path`, `language`, `theme` (`light`/`dark`), `timezone` (IANA) | after every `ready` |
+| `theme` | `theme` | the user switched theme |
+| `language` | `language` | the user switched language |
+| `route` | `path` | the user moved through history (Back/Forward) or opened a link to the app with another path. A `route` the app sent is not echoed back. |
+| `code` | `codeChallenge`, `code` | answer to `authorize`; `codeChallenge` echoes the request |
+| `code` | `codeChallenge`, `error: "not_approved"` | the user has not approved (or must approve again); the shell then removes the frame and shows its approval screen |
+
+From the app to the shell:
+
+| Type | Fields | Effect |
+|---|---|---|
+| `ready` | none | the shell sends `init`. May be posted to `"*"`: it carries nothing. |
+| `authorize` | `codeChallenge`: base64url SHA-256 of a PKCE verifier, 43 characters | the shell asks the server for a code and answers with `code` |
+| `route` | `path`, optional `replace` (boolean) | Econumo records the app's path in its URL; a new history entry, or a replacement with `replace: true`. The path follows the manifest's path rules. |
+| `navigate` | `to` | Econumo goes to one of exactly `/`, `/budget`, `/plan`, `/reports`, `/inbox`, `/account/<uuid>` (no query, no fragment, no trailing slash). Anything else is ignored. |
+| `launcher` | `text` | the text under the app's entry in the sidebar, for this tab only, until it reloads. Control and format characters are removed and the text cut to 40 characters; text longer than 1000 characters is ignored; empty text shows none. |
+
+### The handshake
+
+```
+App document                       Econumo shell                     Econumo server
+  window "load"
+  ready  ───────────────────────►  (posted to "*")
+         ◄─────────────────────── init {issuer, clientId, userId, …}
+  authorize {codeChallenge} ─────►
+                                   issue-app-code (user's session) ─►
+                                   ◄──────────────────────────────── code
+         ◄─────────────────────── code {codeChallenge, code}
+  POST {issuer}/oauth/token  ─────────────────────────────────────────►
+         ◄──────────────────────────────────────────────────────────── access_token, refresh_token
+  GET {issuer}/api/v1/user/get-user-data  (Bearer access_token) ──────►
+```
+
+The shell counts handshake **generations**. A new one starts on a repeated `ready` (a new
+document in the same frame) and on every `load` of the frame except the first one when it
+comes before any `ready` and with no code request in flight (the normal first page load);
+starting one drops any code request in flight and discards its answer. Within a generation at most one code request is
+in flight (an `authorize` meanwhile is ignored), each challenge is answered once, and a
+duplicate `ready` re-sends `init` without minting a code.
+
+Because a script normally runs before its frame's `load` fires, an app that sends `ready`
+and `authorize` at script start loses its first answer. So the reference client:
+
+1. sends `ready` only after its window's `load` event (at once when `document.readyState`
+   is already `complete`);
+2. re-sends `ready` once if no `init` arrived within 2 seconds;
+3. sends `authorize` only after it received `init`;
+4. retries `authorize` once, with a **new** verifier and challenge, if no `code` arrived
+   within 5 seconds, and keeps the first attempt open: on a slow connection the shell
+   ignores the retry while the first request is still in flight, and the first attempt's
+   code is the answer;
+5. accepts a `code` whose `codeChallenge` is one of this call's two attempts and resolves
+   with that attempt's verifier; any other code, and any code after the call settled, is
+   discarded.
+
+A client of your own that sends `ready` before its `load` must send at least one further
+message within 10 seconds after the `load`: a `ready` from before a `load` may have come
+from the document the `load` replaced, so the shell counts the new document as not
+responding until it hears from it.
+
+`authorize()` rejects with `timeout` when neither attempt got an answer within 5 seconds
+of the last one, with `not_approved` on that reply, and with `pkce_unavailable` at once
+when the page cannot compute a PKCE challenge (`crypto.subtle` exists only in a secure
+context, so not when Econumo frames the app over plain http on a host other than
+`localhost`). Calling `authorize()` again is
+safe; each request that reaches the server costs one code from the rate limit.
+
+`init` rejects with `not_in_econumo` at once when the page is not in a frame
+(`window.parent === window`) and after 10 seconds without an acceptable `init`; show
+something like "Open this app inside Econumo" then. `authorize()` rejects the same way.
+
+### Where messages come from
+
+Any page can put your app in a frame and post an `init` to it. The reference client
+accepts messages only from `window.parent`, only shaped `{econumo: 1, type: …}`, and pins
+the shell's origin from the first acceptable `init`:
+
+- the `issuer` must be a canonical origin (`isCanonicalIssuer`: https, or http on loopback;
+  no path, user info, query or default port), and one of `trustedIssuers` when you pass
+  a list. Pass `trustedIssuers: [<your Econumo origin>]` for one instance, or
+  `trustedIssuers: "any"` for an app that really serves many instances. Leaving it out
+  accepts any canonical issuer and logs a console warning naming the option;
+- the `init` must come from the issuer's own origin, or from the one extra origin you pass
+  as `shellOrigin`. Econumo itself offers apps only in tabs at the issuer's origin, so
+  `shellOrigin` is for development setups that frame the app from elsewhere, such as
+  Econumo's `pnpm dev` server.
+
+Every later message must come from `window.parent` with that origin, and the client posts
+only to it.
+
+A page can forge `init`, so a server-backed app must treat `issuer` as untrusted input:
+accept only a canonical https origin, refuse redirects and private addresses when it calls
+the issuer, and tie issuer, client id, verifier and the returned code to one authorization
+attempt.
+
+- An app serving one Econumo instance is configured with that instance's origin
+  (`trustedIssuers: [origin]`, and the same check on its server) and should send
+  `Content-Security-Policy: frame-ancestors <that origin>` so no other page can frame it.
+- An app serving many instances (`trustedIssuers: "any"`) accepts an issuer only from its
+  own allowlist or tenant table and treats each issuer as a separate tenant: users are
+  keyed by `(issuer, user id)`, never by user id alone.
+
+## Identity
+
+The code is the only proof of who the user is. `init.userId` is a hint for showing
+something early; anyone framing the app can put any value there. After the exchange, call
+`GET {issuer}/api/v1/user/get-user-data` with the access token and use `data.user.id` from
+the answer, keyed together with the issuer.
+
+## Tokens
+
+Exchange the code at the issuer's token endpoint:
+
+```
+POST {issuer}/oauth/token
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=authorization_code&code=…&redirect_uri=<your origin>&client_id=<init.clientId>&code_verifier=…
+```
+
+- `redirect_uri` is your app's origin exactly (`https://goals.example.com`, no trailing
+  slash). `client_id` is the `clientId` from `init`. Do not send `resource`.
+- Send it from your own page or your own server, never with Econumo's session or cookies
+  (the reference client uses `credentials: "omit"` and no `Authorization` header). An app
+  installed by a user, and an operator app registered without `--confidential`, is a public
+  client: no secret. A confidential app adds `client_secret` (form field or HTTP Basic) and
+  must therefore exchange on its server.
+- Fields are read from the form body only, never the query string. Errors are RFC 6749
+  JSON: `{"error": "invalid_grant", "error_description": "…"}`:
+
+  | Status | `error` | When |
+  |---|---|---|
+  | 400 | `invalid_grant` | the code or refresh token is unknown, expired, used, revoked, for another client, `redirect_uri` or verifier; also every code and refresh token of an app while the server has apps off (`ECONUMO_APPS`), or of an app installed by address while installing by address is off |
+  | 400 | `invalid_request` | a required field is missing, or the body is not a form |
+  | 400 | `invalid_target` | a `resource` other than the server's own was sent |
+  | 400 | `unsupported_grant_type` | `grant_type` is neither `authorization_code` nor `refresh_token` |
+  | 401 | `invalid_client` | unknown `client_id`, or a missing or wrong secret of a confidential app |
+  | 404 | `invalid_request` | the OAuth server is off (`ECONUMO_URL` is not an https origin) |
+
+- The answer: `{"access_token", "token_type": "Bearer", "expires_in": 3600, "refresh_token",
+  "scope"}`, where `scope` is the approved access, `read` or `write`.
+- A code lives 2 minutes and works once; a failed exchange burns it. Ask for a new one with
+  `authorize()`.
+- Access tokens last 1 hour. Refresh with `grant_type=refresh_token`, `refresh_token`,
+  `client_id`: the refresh token rotates, so keep the new one. Sending an old one again
+  revokes the connection (only the most recent one, replayed within 60 seconds, is merely
+  refused). A connection unused for 90 days expires.
+- Each exchange is its own connection: every sign-in, and so every time the app is opened,
+  adds one. A user keeps at most 10 per app; the least recently used one beyond that is
+  revoked. Connected apps shows an embedded app as one card whatever the number.
+- Keep tokens in memory or on your server. Never put them, the code or the verifier in the
+  frame's URL.
+- Store tokens keyed by the issuer that issued them and send them only to that issuer:
+  another instance may frame the app later, and the issuer in its `init` is not the one
+  your stored tokens belong to. `exchangeCode` and `refreshTokens` return the `issuer` with
+  the tokens, and `refreshTokens(tokens, { clientId })` refreshes at the issuer `tokens`
+  carry, never one you pass separately.
+- Tokens stop working (401) when the user uninstalls the app, revokes it under Connected
+  apps, resets their password, or must approve a changed manifest. Call `authorize()`
+  again: it gets a code only while the app is approved, and otherwise the shell shows the
+  approval screen.
+
+What a token reaches:
+
+- `read`: `GET` on the routes in `ReadScopePaths` (`internal/web/middleware/auth.go`):
+  user data, accounts, categories, tags, labels, currencies and rates, transactions.
+- `write`: the routes marked `AppAllowed` in `AppAccessRoutes`
+  (`internal/web/middleware/appaccess.go`): every read an app may make (accounts, budgets,
+  plan, reports, categories, tags, payees, labels, currencies, debts, recurring payments,
+  transactions, import history, notifications, the connection list), transaction writes,
+  budget comments, and the import routes that bring data in (`transaction/import-transaction-list`,
+  `import/import-queued-event`, `import/retry-event`, `import/reimport-link`). The routes that
+  write accounts, folders, budgets, envelopes, limits, categories, tags, payees, labels,
+  currencies, debts, recurring payments, settings, import rules or suggestions, or skip and
+  discard queued events, are closed. A CSV import (`transaction/import-transaction-list`) creates the accounts,
+  categories, payees, tags and labels its rows name that do not exist yet, by design, so you
+  can build an app that imports data; nothing else an app calls creates or changes them. Importing, retrying or re-importing a queued bank
+  transaction creates nothing but the transaction and starts no AI step. Sign-in, sessions, tokens, passwords, email, billing, privacy
+  switches, sharing, desktop profiles and every `authserver`/`oauth` route are closed too.
+- The connection list (`GET /api/v1/connection/get-connection-list`) lets an app match users
+  (a family calendar needs to know who the family is):
+  it carries each connected user's id, name and avatar, the accounts shared between you, and
+  that user's access level and date, sign-up date and deletion mark. No emails.
+- Both: the routes an app calls with its own token, all in the `/api/v1/apps/` module:
+  `POST /api/v1/apps/set-app-launcher`, and `POST /api/v1/apps/send-app-notification`
+  and `POST /api/v1/apps/clear-app-notification` (see [Notifications](#notifications)).
+  Every other `/api/v1/apps/` route is Econumo's own app management and takes only a
+  signed-in user's session: an app token gets the frozen 401 there.
+- Anything else answers the frozen 401 `"Invalid access token"`.
+- For a user whose account is read-only (trial over), every `POST` from a `write` token
+  answers 402; reads, `set-app-launcher` and the two notification routes still work.
+
+## Calling the API from the browser
+
+- `/api/v1/` answers CORS for the origin of every embeddable app while the OAuth server is
+  on. Installing or uninstalling an app in Econumo applies at once; an app registered or
+  changed with the CLI may wait up to a minute (the server reloads the set at most once a minute).
+  `/oauth/token` answers `Access-Control-Allow-Origin: *`.
+- The preflight allows the methods `GET`, `POST`, `OPTIONS` and only the request headers
+  `Content-Type`, `Authorization`, `X-Timezone` and `Idempotency-Key`: any other custom
+  header fails it. `X-Request-Id` and `Retry-After` are exposed to your script.
+- An app token sent with an `Origin` header other than the app's origin is refused with the
+  401. Calls from your server send no `Origin` and are fine.
+- Send `Authorization: Bearer <access_token>`. Send `X-Timezone: <init.timezone>` for
+  day-boundary math; an app token never changes the user's stored timezone.
+- An app token's `Idempotency-Key` is ignored: Econumo's replay guard covers only its own
+  sessions and full personal tokens. A write you retry after a network error may be
+  applied twice, so your app must dedupe its own retries: read before you repeat one.
+- Responses use Econumo's envelope: `{"success": true, "message": "", "data": …}`.
+
+## Launcher text
+
+Text under the app's sidebar entry, at most 40 characters of plain text:
+
+- `POST {issuer}/api/v1/apps/set-app-launcher` with `{"text": "3 due"}` and the app's
+  own token (read or write): stored for this user and app and shown on every device. Control
+  and format characters are removed; longer text is refused with a validation error. Empty
+  text clears it. A token of a user whose install is not approved (any more) gets HTTP 400
+  with the message "This app needs your approval before it can open."
+  (`authserver.app_not_approved`); unlike the session app routes, this answer carries no
+  `messageCode`, so match on the status and treat it as "not approved".
+- The `launcher` message: this tab only, gone on reload.
+- Text stored with `set-app-launcher` reaches a tab that is already open on the shell's next
+  list refresh (up to a minute) or on reload; send the `launcher` message as well to change
+  the current tab at once.
+- The reference client's `frame.setLauncherText(tokens, text)` does both: `set-app-launcher`
+  for every device and, once the server stored the text, the message for this tab. It takes the result of
+  `exchangeCode`/`refreshTokens`, which carries the `issuer`, and sends nothing (rejecting
+  with `issuer_mismatch`) when the instance framing the app now is not that issuer.
+
+## Notifications
+
+An app whose manifest has `"notifications": true` can show the user short notices: in the
+Inbox's Apps section, as a dot on its launcher, and in the user's external channels
+(Telegram, web push), always attributed to the app.
+
+### Sending and clearing
+
+Both are `POST` with the app's own access token, `read` or `write` (a session or personal
+token answers 401), and a JSON body:
+
+```
+POST {issuer}/api/v1/apps/send-app-notification
+Authorization: Bearer <access_token>
+Content-Type: application/json
+
+{"id": "goal-7", "text": "Holiday fund reached its goal", "path": "/goals/7", "expiresAt": "2026-12-20 09:00:00"}
+```
+
+```
+POST {issuer}/api/v1/apps/clear-app-notification
+Authorization: Bearer <access_token>
+Content-Type: application/json
+
+{"id": "goal-7"}
+```
+
+`path` and `expiresAt` are optional: omit them or send `null`. An empty `"path": ""` is
+refused like any other invalid path. Every accepted request answers exactly:
+
+```json
+{"success": true, "message": "", "data": {}}
+```
+
+| Field | Rules |
+|---|---|
+| `id` | your own key for the notice: 1 to 200 characters, compared exactly, never trimmed. No control or format character (a tab, a bidi override, a zero-width character, U+0000), no U+2028 or U+2029, no U+FFFD (what is left of invalid UTF-8), none of the blank fillers U+115F, U+1160, U+3164, U+FFA0 and U+2800 |
+| `text` | plain text, at most 200 characters, refused on the same characters as the id except the zero-width joiner U+200D, which emoji sequences need. A text made only of spaces, joiners, variation selectors (U+FE00 to U+FE0F) and fillers is refused as empty. Econumo never renders it as markup |
+| `path` | a path in your app, opened in the frame when the user taps the notice. The manifest's path rules: at most 200 bytes, starts with one `/`, no backslash, no `..` segment, no control, format or separator character in the raw string. And none of the five fillers in the raw string. The whole path, query and fragment included, must percent-decode, and the decoded string is checked too: no control, format or separator character and no filler in it |
+| `expiresAt` | UTC, exactly `YYYY-MM-DD HH:MM:SS` (no fraction, zone or surrounding space), in the future and at most 30 days ahead. Default: 7 days from now |
+
+A refused field answers 400 with that field in `errors`. A live token of an app whose install
+is not approved with the notifications permission (the manifest does not ask, or the user has
+not approved since it does) answers HTTP 400 with the message "This app isn't approved to
+send notifications." in the user's language, `errors` empty and the stable
+`"messageCode": "authserver.app_notifications_not_approved"` to match on; after the upgrade
+that adds this feature every earlier approval counts as not approved until the user approves
+the app again, while its data access keeps working. A token that is no longer live (the app
+uninstalled or revoked, a changed manifest, a password reset, deactivation, apps off on the
+server) answers the frozen 401: sign in again with `authorize()`.
+
+Consent belongs to the user and the app, not to a connection: a token minted before the user
+approved the notifications permission may send once they have.
+
+```js
+await fetch(`${tokens.issuer}/api/v1/apps/send-app-notification`, {
+  method: 'POST',
+  headers: { Authorization: `Bearer ${tokens.access_token}`, 'Content-Type': 'application/json' },
+  body: JSON.stringify({ id: 'goal-7', text: 'Holiday fund reached its goal', path: '/goals/7' }),
+})
+```
+
+### What a send does
+
+- **A new id** is stored and shown at once. When the user already has 20 active notices
+  from your app, the oldest is dropped.
+- **A repeat of an active id** replaces its text, path and expiry (a missing `path` removes
+  the stored one, a missing `expiresAt` resets it to 7 days). Nothing is delivered again. A
+  copy not yet delivered (outside the user's hours, or being retried) carries the latest
+  text and path and obeys the latest expiry.
+- **A repeat of a dismissed id** changes nothing: it stays dismissed until it expires, you
+  clear it, or the user turns both of your app's switches off, which removes everything your
+  app sent them. After that the id is new again.
+- **Clear** removes the notice under the id, dismissed or not; an unknown id succeeds too. It
+  does not recall a message already handed to Telegram or a push service. The id is then
+  free. A late retry of a clear can remove a newer notice you sent under the same id
+  meanwhile: use a new id when that matters.
+
+The answer is the same in every case and whatever the user's settings, which are never
+disclosed. There is no delivery receipt. An `Idempotency-Key` header is ignored: the id is
+the key.
+
+### Delivery
+
+- The user has two switches per app, in its settings popup: **Send notifications** and **Show
+  a dot on the icon**, both on after every approval. With Send off your notices stay out of
+  the Inbox and are not sent externally, but still light the dot. With the dot off there is
+  no dot. With both off nothing you send is stored, and everything stored was removed.
+- The dot shows while the user has an active notice from you and a live connection of your
+  app.
+- One notice goes to each of the user's connected destinations (their Telegram chat, each
+  push device) at most once, only within the user's notification hours, and never later
+  than 24 hours after it was first sent, nor after its expiry.
+- A notice sent while Send was off, or before the user turned it back on, is never delivered
+  externally later, even when it was already on its way.
+- The external message starts with Econumo's line "App: <your app's name>", then your text,
+  then a link that opens your app in Econumo at `path`. Econumo sends no markup, but Telegram
+  may make a URL in your text clickable.
+- Uninstalling, revoking the app in Connected apps, a change of the notifications permission,
+  a password reset and deactivation remove your notices for that user.
+
+### Notification limits
+
+Per user and app, across all of the app's connections, in a one-minute sliding window: 20
+sends and 120 clears. Every request that reaches the route with a live app token counts,
+refused and malformed ones included (a request refused with 401 is not counted); over the
+limit the answer is 429. The connection's request limit (`ECONUMO_RATE_LIMIT_APP`) applies as
+well.
+
+## Installing
+
+Both ways need `ECONUMO_APPS=true` on the server. The CLI works with it off too, so an
+operator can register apps before turning them on.
+
+- **Official apps**, by the operator:
+  `econumo app:register "Savings goals" --app-url https://goals.example.com` (add
+  `--confidential` for a client secret, printed once). Every user sees the app and approves
+  it before first use. The address is trusted, so a private or loopback address works,
+  which is how you develop locally (see [Developing locally](#developing-locally)).
+  `econumo app:update <id> --refresh` fetches the manifest at once.
+- **By address**, by a user: Settings > Apps > install, with the app's https address. Needs
+  `ECONUMO_APPS_USER_INSTALL` (on by default) and a public address; at most 50 installed
+  apps per user. The user approves while installing.
+
+## Apps on a home network
+
+`ECONUMO_APPS_ALLOW_HTTP=true` (off by default) lets users install apps by an `http://`
+address and by a private, LAN or loopback one (`http://192.168.1.10:8080`, `notes.lan`,
+`localhost`). The manifest and the logo are still fetched with the same limits: the same
+origin only, at most 3 redirects on it, 10 seconds, no proxy. The manifest's `website` may
+then also be any `http://` URL.
+
+- Security: while it is on, any signed-in user can make the server fetch an address on its
+  private network. Turn it on only on an instance whose users you trust.
+- The OAuth server keeps its rule: `ECONUMO_URL` must be `https://`, or `http://` on
+  loopback. Econumo opened at `http://192.168.x.x` has no apps at all, with or without
+  this switch.
+- A browser does not load an `http://` page inside an `https://` page (mixed content),
+  except one on `localhost` or `127.0.0.1`. So:
+
+| Econumo at | App at | Works |
+| --- | --- | --- |
+| `https://econumo.example.com` | `https://notes.lan` (private, with a certificate) | yes |
+| `https://econumo.example.com` | `http://192.168.1.10:8080` | no: mixed content |
+| `https://econumo.example.com` | `http://localhost:8206` on the user's own computer | yes, on that computer |
+| `http://localhost:8181` | `http://127.0.0.1:8206` or `http://192.168.1.10:8080` | yes |
+| `http://192.168.1.5:8181` | any | no: the OAuth server is off |
+
+Turning the switch off again makes every app installed by such an address inert, as
+`ECONUMO_APPS_USER_INSTALL=false` does (hidden, not refreshed, no CORS answer, tokens
+refused, nothing deleted). The check reads the address only: an `https://` name that
+resolves to a private address stays listed, and its daily refresh then fails and keeps the
+last copy.
+
+## Developing locally
+
+Installing by address needs an https app on a public address unless the server allows
+http apps (see [Apps on a home network](#apps-on-a-home-network)). During development,
+register the app as an official app instead:
+
+1. Run Econumo with `ECONUMO_APPS=true` and `ECONUMO_URL=http://localhost:<port>` (its own
+   port) and open the browser at exactly that address, not `127.0.0.1` or a LAN name.
+2. Register your dev server: `econumo app:register "My app" --app-url http://localhost:5173`.
+   An address the operator registers skips the private-address check, and plain http is
+   allowed on loopback.
+3. Open the app from the sidebar's Apps group and approve it.
+
+## Headers on the app's side
+
+Your app needs no CORS headers and no frame headers for Econumo to frame it or for its
+calls to Econumo to work. Sending `Content-Security-Policy: frame-ancestors` with the
+Econumo origins you trust is recommended, so no other page can frame the app.
+
+## Browser limits
+
+Chromium's Local Network Access checks can block a page served from a public address from
+calling an Econumo instance on a private or loopback address: the token exchange and the
+API calls from the frame fail with a permission error, and the user is not asked, because
+the frame has no delegated permission. An app served from a public address works with
+instances on public addresses. For an instance on a LAN, on Tailscale or on localhost, serve
+the app from the same kind of network.
+
+## Limits
+
+| What | Limit |
+|---|---|
+| Manifest | 64 KB; fetch 10 s; 3 same-origin redirects |
+| Logo | PNG or SVG, 64 KB |
+| Name / description | 60 / 200 characters |
+| Paths | 200 bytes |
+| Launcher text | 40 characters (`launcher` messages over 1000 characters are ignored) |
+| `ready` after the frame is created or reloaded | 10 s |
+| Codes (each `authorize` that reaches the server) | 120 per user per rate-limit window |
+| `set-app-launcher` | 120 per user and app per window |
+| `send-app-notification` / `clear-app-notification` | 20 / 120 per user and app per minute (not the window below) |
+| Notification id / text / path | 200 characters / 200 characters / 200 bytes |
+| Active notifications | 20 per user and app; the oldest is dropped |
+| Notification expiry | 7 days by default, at most 30 |
+| Preview, install, update by address | 20 per user per window |
+| Installed apps | 50 per user |
+| Requests per connection | `ECONUMO_RATE_LIMIT_APP` per minute (300 by default) |
+
+The rate-limit window is `ECONUMO_RATE_LIMIT_WINDOW`, 15 minutes by default. Over a limit
+the API answers 429.
+
+The request limit is separate from that window: it counts every request made with the
+connection's tokens in one minute. A connection is one sign-in of the app: it survives token
+refreshes, and each code exchange starts a new one with its own allowance. Refused requests
+count too, and so do calls to `set-app-launcher`. Over the limit the API answers 429 with
+`Retry-After` (in seconds). The operator can change the limit or turn it off.
+
+## What Econumo records
+
+Econumo keeps a log of what apps do, so users can see it. Every request made with the app's
+token is recorded, refused ones included: the time, the app's name, the action (what kind of
+thing and what happened to it, for example "Transaction: added"), the outcome (done,
+refused or failed) and, where Econumo knows it, the id of the thing changed. Requests over
+the limit are counted together, one entry per minute.
+
+Nothing else is kept: no request bodies, amounts, names or other text from the user's data,
+and no addresses or query strings. Calls to `set-app-launcher` and the token exchange are not
+recorded. Sends and clears are recorded as "Notification: sent" and "Notification: removed",
+never with the notification's id, text or path.
+
+Users see the log under Settings > Profile > Security > Activity, filtered by app if they like. The same log lists the requests of the user's API
+tokens, each named by its label. Changes
+are listed one by one; reads are shown as one line per kind of data per day ("Transactions:
+read 14 times"). Only the user whose token made the request sees it, even for changes to an
+account shared with others. Entries are kept 90 days.
+
+The log is best effort. It never delays a request, so a server crash, or a burst that fills
+its in-memory queue, can lose entries.
+
+## Security checklist
+
+- [ ] Accept shell messages only from `window.parent`, from the pinned shell origin, shaped
+      `{econumo: 1, type}`; post only to that origin (the reference client does).
+- [ ] Accept an `issuer` only if it is canonical and on your allowlist or tenant table; key
+      users by `(issuer, user id)`.
+- [ ] Single-instance app: `Content-Security-Policy: frame-ancestors <instance origin>`.
+- [ ] Take the user's identity from `get-user-data` after the exchange, never from
+      `init.userId`.
+- [ ] A new verifier for every `authorize`; accept only the code whose `codeChallenge` is
+      your current attempt's.
+- [ ] Never store the verifier where a later document can read it: no `sessionStorage`,
+      `localStorage`, cookies or URL.
+- [ ] Exchange with `redirect_uri` = your origin, `client_id` from `init`, no Econumo
+      credentials, redirects refused; on a server, refuse private addresses when calling an
+      issuer.
+- [ ] Keep tokens in memory or on your server; rotate refresh tokens and never replay one.
+- [ ] Store tokens keyed by their issuer and send them to no other origin, whatever a later
+      `init` names.
+
+One limit the shell cannot close: if the app navigates its frame to a new document after it
+asked for a code and before the code arrives, the code may be delivered to the new
+document. It is useless there without the previous document's verifier, which is why the
+verifier must stay in memory (the item above).
+
+## Example
+
+A browser-only app on one instance, with the reference client next to the page:
+
+```html
+<p id="hello"></p>
+<script type="module">
+  import { connectEconumoFrame, exchangeCode } from './econumo-app.js'
+
+  const ECONUMO = 'https://econumo.example.com'
+  const frame = connectEconumoFrame({ trustedIssuers: [ECONUMO] })
+  const info = await frame.init
+  document.documentElement.dataset.theme = info.theme
+  frame.on('theme', (theme) => { document.documentElement.dataset.theme = theme })
+
+  const tokens = await exchangeCode(await frame.authorize())
+  const res = await fetch(`${tokens.issuer}/api/v1/user/get-user-data`, {
+    headers: { Authorization: `Bearer ${tokens.access_token}`, 'X-Timezone': info.timezone },
+  })
+  const { data } = await res.json()
+  document.querySelector('#hello').textContent = `Hello, ${data.user.name}`
+  await frame.setLauncherText(tokens, 'Ready')
+</script>
+```
+
+A server-backed app sends the result of `frame.authorize()` (`issuer`, `clientId`, `code`,
+`verifier`, `redirectUri`) to its own server, which checks `issuer` against its allowlist,
+calls `exchangeCode(auth, { clientSecret })` (the secret only for a confidential app),
+reads `get-user-data`, and opens its own session for `(issuer, data.user.id)`.

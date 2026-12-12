@@ -2,7 +2,7 @@
 // API. Each middleware is a plain func(http.Handler) http.Handler (stdlib only
 // — no router dependency). The chain order (outer -> inner) is:
 //
-//	requestid -> accesslog -> recover -> cors -> timezone -> language -> [auth]
+//	requestid -> accesslog -> activity -> recover -> cors -> timezone -> language -> [auth]
 //
 // The router wraps the whole tree, SPA included, in SecurityHeaders and then
 // Compress, outside every per-group chain.
@@ -24,6 +24,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/econumo/econumo/internal/shared/activity"
 	"github.com/econumo/econumo/internal/shared/reqctx"
 	"github.com/econumo/econumo/internal/web/httpx"
 )
@@ -115,6 +116,7 @@ func Recover(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {
 			if rec := recover(); rec != nil {
+				activity.FromContext(r.Context()).MarkPanic()
 				stack := debug.Stack()
 				slog.Error("panic recovered",
 					"request_id", RequestIDFromCtx(r.Context()),
@@ -147,6 +149,18 @@ func Recover(next http.Handler) http.Handler {
 // clients, see CLAUDE.md) and are emitted only when an origin is allowed.
 // Preflight OPTIONS requests short-circuit with 200.
 func CORS(origins []string) Middleware {
+	return CORSWithApps(origins, nil)
+}
+
+// OriginSet answers whether an origin belongs to an embeddable app.
+type OriginSet interface {
+	HasOrigin(ctx context.Context, origin string) bool
+}
+
+// CORSWithApps is CORS plus the origins of embeddable apps, which get the
+// static entries' answer on /api/v1/ only. The answer grants nothing by
+// itself: every route still needs a token.
+func CORSWithApps(origins []string, apps OriginSet) Middleware {
 	allowAll := false
 	allowed := make(map[string]struct{}, len(origins))
 	for _, o := range origins {
@@ -168,7 +182,11 @@ func CORS(origins []string) Middleware {
 			case allowAll:
 				h.Set("Access-Control-Allow-Origin", "*")
 			case origin != "":
-				if _, ok := allowed[origin]; ok {
+				_, ok := allowed[origin]
+				if !ok && apps != nil && strings.HasPrefix(r.URL.Path, "/api/v1/") {
+					ok = apps.HasOrigin(r.Context(), origin)
+				}
+				if ok {
 					h.Set("Access-Control-Allow-Origin", origin)
 					h.Add("Vary", "Origin")
 				}

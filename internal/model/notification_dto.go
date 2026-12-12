@@ -3,10 +3,13 @@
 package model
 
 import (
+	"net/url"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/econumo/econumo/internal/shared/datetime"
 	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/vo"
 )
@@ -408,4 +411,135 @@ func (r SendTestNotificationRequest) Validate() error {
 
 type SendTestNotificationResult struct {
 	Result string `json:"result"`
+}
+
+const (
+	AppNotificationIDMax   = 200
+	AppNotificationTextMax = 200
+)
+
+type SendAppNotificationRequest struct {
+	ID        string  `json:"id"`
+	Text      string  `json:"text"`
+	Path      *string `json:"path"`
+	ExpiresAt *string `json:"expiresAt"`
+}
+
+// Validate checks the shape only; the expiry's range depends on the clock and
+// is checked by the use case.
+func (r SendAppNotificationRequest) Validate() error {
+	if err := appNotificationIDError(r.ID); err != nil {
+		return err
+	}
+	switch {
+	case appTextBlank(r.Text):
+		return appValidation(errs.FieldError{Key: "text", Message: "Text must not be empty"})
+	case utf8.RuneCountInString(r.Text) > AppNotificationTextMax:
+		return appValidation(errs.FieldError{Key: "text", Message: "Text must be at most 200 characters"})
+	case hasAppTextInvisible(r.Text):
+		return appValidation(errs.FieldError{Key: "text", Message: "Text must not contain control characters"})
+	}
+	if r.Path != nil && !validAppNotificationPath(*r.Path) {
+		return appValidation(errs.FieldError{Key: "path", Message: "Path is not valid"})
+	}
+	if r.ExpiresAt != nil {
+		// Parse also takes a fraction of a second, which the stored second
+		// would drop, turning a deadline just ahead into one already passed.
+		at, err := time.ParseInLocation(datetime.Layout, *r.ExpiresAt, time.UTC)
+		if err != nil || at.Format(datetime.Layout) != *r.ExpiresAt {
+			return appValidation(errs.FieldError{Key: "expiresAt", Message: "Expiry is not valid"})
+		}
+	}
+	return nil
+}
+
+const appZeroWidthJoiner = '\u200d'
+
+// IsBlankFiller reports the Hangul fillers (the halfwidth one included) and
+// the braille blank: letters and symbols, not control or format characters,
+// that still render as nothing. Only an app notification refuses them; widening isAppInvisible
+// would also refuse manifests already stored.
+func IsBlankFiller(r rune) bool {
+	switch r {
+	case '\u115f', '\u1160', '\u3164', '\uffa0', '\u2800':
+		return true
+	}
+	return false
+}
+
+// hasAppTextInvisible is HasAppInvisible except for the zero-width joiner,
+// which emoji sequences (a family, a profession, a flag) are built with.
+func hasAppTextInvisible(s string) bool {
+	return strings.ContainsFunc(s, func(r rune) bool {
+		return (isAppInvisible(r) && r != appZeroWidthJoiner) || r == utf8.RuneError || IsBlankFiller(r)
+	})
+}
+
+// appTextBlank reports a text that would render as nothing: only spaces,
+// joiners, variation selectors and fillers.
+func appTextBlank(s string) bool {
+	return strings.TrimSpace(strings.Map(func(r rune) rune {
+		if r == appZeroWidthJoiner || (r >= '\ufe00' && r <= '\ufe0f') || IsBlankFiller(r) {
+			return -1
+		}
+		return r
+	}, s)) == ""
+}
+
+// validAppNotificationPath is ValidAppPath plus a check of the whole path,
+// query and fragment included, after percent-decoding: it must decode, and
+// what it decodes to holds no invisible character or blank filler.
+func validAppNotificationPath(p string) bool {
+	if !ValidAppPath(p) || strings.ContainsFunc(p, IsBlankFiller) {
+		return false
+	}
+	unescaped, err := url.PathUnescape(p)
+	return err == nil && !HasAppInvisible(unescaped) && !strings.ContainsFunc(unescaped, IsBlankFiller)
+}
+
+// AppPath is the path to store, "" when the app gave none.
+func (r SendAppNotificationRequest) AppPath() string {
+	if r.Path == nil {
+		return ""
+	}
+	return *r.Path
+}
+
+type ClearAppNotificationRequest struct {
+	ID string `json:"id"`
+}
+
+func (r ClearAppNotificationRequest) Validate() error {
+	return appNotificationIDError(r.ID)
+}
+
+type AppNotificationItem struct {
+	ID        string `json:"id"`
+	AppID     string `json:"appId"`
+	Text      string `json:"text"`
+	Path      string `json:"path"`
+	ExpiresAt string `json:"expiresAt"`
+}
+
+type AppNotificationApp struct {
+	Name string `json:"name"`
+	Logo string `json:"logo"`
+	Icon string `json:"icon"`
+}
+
+type GetAppNotificationListResult struct {
+	Items []AppNotificationItem         `json:"items"`
+	Apps  map[string]AppNotificationApp `json:"apps"`
+}
+
+// appNotificationIDError keeps the id exactly as sent, so it refuses what
+// could make two ids look alike: every control and format character (U+0000
+// also cannot be stored on PostgreSQL), the line and paragraph separators,
+// the blank fillers and U+FFFD (what the JSON decoder leaves of invalid UTF-8).
+func appNotificationIDError(id string) error {
+	n := utf8.RuneCountInString(id)
+	if n == 0 || n > AppNotificationIDMax || HasAppInvisible(id) || strings.ContainsFunc(id, IsBlankFiller) {
+		return appValidation(errs.FieldError{Key: "id", Message: "Id must be 1 to 200 characters"})
+	}
+	return nil
 }

@@ -61,7 +61,7 @@ func (k lowBalanceKind) snapshot(ctx context.Context, n *model.Notification, now
 }
 
 func (k lowBalanceKind) prepare(ctx context.Context, p preparing) (verdict, error) {
-	s, n, dest, now, lifetime := k.s, p.n, p.dest, p.now, p.lifetime
+	s, n, dest, now, end := k.s, p.n, p.dest, p.now, p.lifetime
 	snap, _ := p.snap.(*lowBalanceSnapshot)
 	// A rekey or a move committed after the snapshot: project again next time
 	// rather than judge this row by another payment or account.
@@ -117,15 +117,9 @@ func (k lowBalanceKind) prepare(ctx context.Context, p preparing) (verdict, erro
 		return waitUntil(now.Add(parkRecheck)), nil
 	}
 
-	msg := Message{Lifetime: lifetime, Deadline: lifetime}
-	if dest.Provider == model.ProviderWebPush {
-		local := now.In(view.loc)
-		if closes := time.Date(local.Year(), local.Month(), local.Day(), view.to, 0, 0, 0, view.loc); closes.Before(lifetime) {
-			msg.Deadline = closes
-		}
-		if _, ok := pushTTL(now, msg.Deadline); !ok {
-			return waitUntil(msg.Deadline), nil
-		}
+	msg, sendable := messageBounds(dest, view, now, end)
+	if !sendable {
+		return waitUntil(msg.Deadline), nil
 	}
 
 	facts, err := s.messageFacts(ctx, n, view)

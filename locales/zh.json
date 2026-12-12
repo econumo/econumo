@@ -996,7 +996,8 @@
       "to_review": "待审核",
       "failed_writes": "未保存",
       "skipped": "已跳过（{count}）",
-      "suggested_rules": "建议的规则"
+      "suggested_rules": "建议的规则",
+      "apps": "应用"
     },
     "reminder": {
       "title": "今天有什么要记的吗？",
@@ -1026,6 +1027,10 @@
       "failed": "{source} 同步失败",
       "partial": "{source} 同步完成但有错误",
       "when": "上次尝试时间：{date}"
+    },
+    "apps": {
+      "open": "打开 {name}",
+      "dismiss": "忽略"
     }
   },
   "imports": {
@@ -3265,7 +3270,19 @@
       "client_not_found": "此应用的注册已过期或无法识别。请在应用中移除 Econumo，然后重新添加。",
       "redirect_uri_mismatch": "此登录链接对该应用无效。请从应用中重新开始连接。",
       "grant_not_found": "未找到已连接的应用。",
-      "app_not_yours": "此应用已连接到另一个 Econumo 账号。请在应用中移除 Econumo，然后重新添加。"
+      "app_not_yours": "此应用已连接到另一个 Econumo 账号。请在应用中移除 Econumo，然后重新添加。",
+      "app_not_found": "未找到应用。",
+      "app_not_approved": "此应用需要您允许后才能打开。",
+      "app_notifications_not_approved": "此应用未获准发送通知。",
+      "app_not_installed": "请先安装此应用。",
+      "app_global": "官方应用由服务器更新。",
+      "app_install_disabled": "此服务器不支持通过地址安装应用。",
+      "manifest_unavailable": "Econumo 无法加载此应用。请检查地址后重试。",
+      "manifest_invalid": "此地址未提供有效的 Econumo 应用。",
+      "manifest_changed": "自您查看后，此应用已更改。请重新查看。",
+      "too_many_apps": "已安装的应用数量已达上限。请卸载一个后再添加。",
+      "app_busy": "此应用正在更新。请稍后重试。",
+      "activity_cursor_invalid": "此列表已更改。请重新加载。"
     },
     "oauth": {
       "provider_not_configured": "登录提供方未配置",
@@ -3443,6 +3460,10 @@
     "push": {
       "title": "余额不足"
     },
+    "app": {
+      "title": "应用：{name}",
+      "open": "在 Econumo 中打开：{url}"
+    },
     "reminder": {
       "title": "今天有要记录的吗？",
       "body": "您今天还没有添加任何支出。只需一分钟。",
@@ -3502,6 +3523,8 @@
       "test_unreachable_telegram": "Telegram 无法联系到你。请检查你是否屏蔽了机器人。",
       "test_unreachable_push": "无法连接该设备。请在该设备上关闭后重新开启推送通知。",
       "test_failed": "无法确认测试是否已送达，请稍后重试。",
+      "apps": "应用",
+      "apps_hint": "这些应用可以向您发送通知。打开应用即可更改。",
       "push_on_here": "此设备已开启",
       "push_off_here": "此设备已关闭",
       "push_install_short": "添加到主屏幕以开启",
@@ -3517,6 +3540,199 @@
       "title": "在此设备上接收提醒",
       "turn_on": "开启",
       "not_now": "暂不"
+    }
+  },
+  "apps": {
+    "page": {
+      "settings": "应用设置",
+      "missing": "此应用未安装。",
+      "uninstalled": "您已卸载此应用。请重新安装后再打开。",
+      "install": "安装",
+      "listFailed": "无法加载您的应用。",
+      "unavailable": "此服务器不支持应用。"
+    },
+    "frame": {
+      "failed": "无法打开该应用。",
+      "timeout": "该应用没有响应。",
+      "retry": "重试",
+      "sessionChanged": "您在另一个标签页中登录或退出了。",
+      "reload": "重新加载",
+      "sameOrigin": "无法打开此应用：它使用的是 Econumo 自己的地址。"
+    },
+    "approval": {
+      "title": "在 Econumo 中打开应用",
+      "official": "官方",
+      "from": "来自 {host}",
+      "unverified": "通过地址安装。Econumo 不检查此应用的行为。",
+      "readAccess": "它将能够读取您的账户、交易、分类、标签、标记、货币和个人资料。它无法更改任何内容。",
+      "writeAccess": "它将能够读取您的数据，添加、更改和删除交易，评论预算以及导入文件。导入可能会添加账户、分类、收款人、标签和标记。它无法编辑或删除您现有的账户、分类或预算，也无法更改您的设置。",
+      "allow": "允许",
+      "install": "安装",
+      "notNow": "暂不",
+      "changed": "此应用在您查看后已更改。请重新查看它请求的内容。",
+      "readonly": "您的账户为只读，因此此应用暂时无法更改任何内容。"
+    },
+    "sidebar": {
+      "group": "应用",
+      "hasNotifications": "{name}：有待处理的通知"
+    },
+    "settings": {
+      "menuItem": "应用",
+      "title": "应用",
+      "description": "应用在 Econumo 内打开，只拥有您允许的访问权限。拖动可更改它们在菜单中的顺序。",
+      "empty": "尚未安装任何应用。",
+      "available": "可用应用",
+      "install": "安装",
+      "official": "官方",
+      "notAllowed": "尚未允许",
+      "drag": "拖动以重新排序",
+      "address": {
+        "title": "通过地址安装",
+        "label": "应用地址",
+        "placeholder": "https://app.example.com",
+        "continue": "继续",
+        "hint": "只安装您信任的应用。",
+        "hintLocal": "只安装您信任的应用。此服务器也接受 http 和本地网络地址。",
+        "placeholderLocal": "http://192.168.1.10:8080",
+        "existing": "此应用已安装。",
+        "open": "打开",
+        "readonly": "只读账户无法安装应用。"
+      }
+    },
+    "app": {
+      "access": "访问权限",
+      "readAccess": "读取您的数据",
+      "writeAccess": "读取和更改您的数据",
+      "notifyAccess": "向您发送通知",
+      "uninstall": "卸载",
+      "uninstallConfirm": "{name} 将失去对您 Econumo 数据的访问权限，并从菜单中移除。",
+      "checkUpdates": "检查更新",
+      "updated": "已检查更新。",
+      "notifications": "通知",
+      "notifySend": "发送通知",
+      "notifySendHint": "此应用的通知会以与 Econumo 自身通知相同的方式送达。",
+      "notifyDot": "在图标上显示圆点",
+      "notifyDotHint": "只要该应用有待处理的通知，圆点就会一直显示。",
+      "notifyFailed": "无法保存，请重试。"
+    },
+    "connected": {
+      "embedded": "在 Econumo 内打开"
+    },
+    "activity": {
+      "entry": "{subject}：{verb}",
+      "summary": "{subject}：{verb} {count} 次",
+      "title": "活动",
+      "pageTitle": "活动",
+      "allApps": "所有应用和 API 令牌",
+      "filter": "应用或 API 令牌",
+      "empty": "暂无活动。",
+      "loadFailed": "无法加载活动。",
+      "pageFailed": "无法加载更多活动。",
+      "loadMore": "显示更多",
+      "refused": "已拒绝",
+      "failed": "失败",
+      "refusedCount": "已拒绝：{count}",
+      "failedCount": "失败：{count}",
+      "lastAt": "最后于 {time}",
+      "subject": {
+        "account": "账户",
+        "budget": "预算",
+        "budget_account": "预算账户",
+        "budget_element": "预算行",
+        "budget_folder": "预算文件夹",
+        "category": "分类",
+        "comment": "预算评论",
+        "connection": "共享访问",
+        "currency": "货币",
+        "currency_rate": "汇率",
+        "debt": "债务",
+        "debt_rate_change": "债务利率变更",
+        "debt_statement": "债务对账单",
+        "envelope": "信封",
+        "folder": "账户文件夹",
+        "import_event": "银行交易",
+        "import_rule": "导入规则",
+        "import_run": "导入历史",
+        "import_suggestion": "建议的规则",
+        "label": "标记",
+        "notification": "通知",
+        "payee": "收款人",
+        "plan": "计划",
+        "profile": "个人资料",
+        "recurring": "定期交易",
+        "report": "报表",
+        "request": "请求",
+        "settings": "设置",
+        "tag": "标签",
+        "transaction": "交易"
+      },
+      "subjects": {
+        "account": "账户",
+        "budget": "预算",
+        "budget_account": "预算账户",
+        "budget_element": "预算行",
+        "budget_folder": "预算文件夹",
+        "category": "分类",
+        "comment": "预算评论",
+        "connection": "共享访问",
+        "currency": "货币",
+        "currency_rate": "汇率",
+        "debt": "债务",
+        "debt_rate_change": "债务利率变更",
+        "debt_statement": "债务对账单",
+        "envelope": "信封",
+        "folder": "账户文件夹",
+        "import_event": "银行交易",
+        "import_rule": "导入规则",
+        "import_run": "导入历史",
+        "import_suggestion": "建议的规则",
+        "label": "标记",
+        "notification": "通知",
+        "payee": "收款人",
+        "plan": "计划",
+        "profile": "个人资料",
+        "recurring": "定期交易",
+        "report": "报表",
+        "request": "请求",
+        "settings": "设置",
+        "tag": "标签",
+        "transaction": "交易"
+      },
+      "verb": {
+        "accepted": "已接受",
+        "added": "已添加",
+        "applied": "已应用",
+        "archived": "已归档",
+        "changed": "已更改",
+        "completed": "已完成",
+        "copied": "已复制",
+        "deleted": "已删除",
+        "denied": "已拒绝",
+        "discarded": "已放弃",
+        "dismissed": "已忽略",
+        "exported": "已导出",
+        "hidden": "已隐藏",
+        "imported": "已导入",
+        "merged": "已合并",
+        "moved": "已移动",
+        "paid_off": "已还清",
+        "posted": "已入账",
+        "previewed": "已预览",
+        "read": "已读取",
+        "received": "已接收",
+        "removed": "已移除",
+        "reopened": "已重新打开",
+        "reordered": "已调整顺序",
+        "reset": "已重置",
+        "restored": "已恢复",
+        "retried": "已重试",
+        "sent": "已发送",
+        "shown": "已显示",
+        "skipped": "已跳过",
+        "unarchived": "已取消归档"
+      },
+      "intro": "应用和 API 令牌对您的数据做了什么。",
+      "tokenMark": "API 令牌"
     }
   }
 }

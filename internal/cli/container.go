@@ -123,14 +123,26 @@ func newContainerFor(cfg config.Config, db *sql.DB) *container {
 		oauthrepo.NewIdentityRepo(cfg.DatabaseDriver, txm), oauthrepo.NewStateRepo(cfg.DatabaseDriver, txm),
 		oauthrepo.NewHandoffRepo(cfg.DatabaseDriver, txm), txm, clk, nil, cfg.AppURL, cfg.AllowRegistration)
 	userSvc.SetOAuthReclaimer(server.NewOAuthReclaimer(oauthSvc))
+	// The CLI never serves /oauth/register, so no rate limiter.
+	apps := appauthserver.NewService(authserverrepo.NewRepo(cfg.DatabaseDriver, txm), userSvc, txm, clk, nil, cfg.AppURL)
+	userSvc.SetMCPGrantRevoker(apps)
+	apps.SetUserInstall(!cfg.AppsUserInstallDisabled)
+	apps.SetAppsAllowHTTP(cfg.AppsAllowHTTP)
+	apps.SetAppsEnabled(!cfg.AppsDisabled)
+	apps.SetManifestFetcher(appauthserver.NewHTTPManifestFetcher(nil))
+
 	// user:change-password and user:deactivate revoke the Telegram link too,
-	// with or without a bot token configured.
-	userSvc.SetNotificationChannels(appnotification.NewService(appnotification.Deps{
+	// with or without a bot token configured; every app command deletes the
+	// app's notifications with its approvals.
+	notifications := appnotification.NewService(appnotification.Deps{
 		Repo:         notificationrepo.NewRepo(cfg.DatabaseDriver, txm),
 		Destinations: notificationrepo.NewDestinationRepo(cfg.DatabaseDriver, txm),
+		Apps:         server.NewNotificationApps(apps),
 		Tx:           txm,
 		Clock:        clk,
-	}))
+	})
+	userSvc.SetNotificationChannels(notifications)
+	apps.SetAppNotifications(server.NewAuthServerNotifications(notifications))
 	userSvc.SetAppVersion(version.Version)
 
 	currencyWriteRepo := currencyrepo.NewWriteRepo(cfg.DatabaseDriver, txm)
@@ -149,9 +161,6 @@ func newContainerFor(cfg config.Config, db *sql.DB) *container {
 		accountAccessResolver, txm, clk,
 	)
 
-	// The CLI never serves /oauth/register, so no rate limiter.
-	apps := appauthserver.NewService(authserverrepo.NewRepo(cfg.DatabaseDriver, txm), userSvc, txm, clk, nil, cfg.AppURL)
-	userSvc.SetMCPGrantRevoker(apps)
 	userSvc.SetDeletion(
 		userrepo.NewDeletionRepo(cfg.DatabaseDriver, txm), userrepo.NewAuditRepo(cfg.DatabaseDriver, txm),
 		userrepo.NewDeletionRequestRepo(cfg.DatabaseDriver, txm), server.DeletionConfig(cfg),

@@ -172,11 +172,23 @@ const (
 	CodeDebtNoFixedPayments             = "debt.no_fixed_payments"
 	CodeDebtElementCurrency             = "debt.element_currency"
 
-	CodeAuthServerDisabled         = "authserver.disabled"
-	CodeAuthServerClientNotFound   = "authserver.client_not_found"
-	CodeAuthServerRedirectMismatch = "authserver.redirect_uri_mismatch"
-	CodeAuthServerGrantNotFound    = "authserver.grant_not_found"
-	CodeAuthServerAppNotYours      = "authserver.app_not_yours"
+	CodeAuthServerDisabled                    = "authserver.disabled"
+	CodeAuthServerClientNotFound              = "authserver.client_not_found"
+	CodeAuthServerRedirectMismatch            = "authserver.redirect_uri_mismatch"
+	CodeAuthServerGrantNotFound               = "authserver.grant_not_found"
+	CodeAuthServerAppNotYours                 = "authserver.app_not_yours"
+	CodeAuthServerAppNotFound                 = "authserver.app_not_found"
+	CodeAuthServerAppNotApproved              = "authserver.app_not_approved"
+	CodeAuthServerAppNotificationsNotApproved = "authserver.app_notifications_not_approved"
+	CodeAuthServerAppNotInstalled             = "authserver.app_not_installed"
+	CodeAuthServerAppGlobal                   = "authserver.app_global"
+	CodeAuthServerAppInstallDisabled          = "authserver.app_install_disabled"
+	CodeAuthServerManifestUnavailable         = "authserver.manifest_unavailable"
+	CodeAuthServerManifestInvalid             = "authserver.manifest_invalid"
+	CodeAuthServerManifestChanged             = "authserver.manifest_changed"
+	CodeAuthServerTooManyApps                 = "authserver.too_many_apps"
+	CodeAuthServerAppBusy                     = "authserver.app_busy"
+	CodeAuthServerActivityCursorInvalid       = "authserver.activity_cursor_invalid"
 
 	CodeNotificationTelegramUnavailable   = "notification.telegram_unavailable"
 	CodeNotificationSessionRequired       = "notification.session_required"
@@ -343,6 +355,18 @@ var AllCodes = []string{
 	CodeAuthServerRedirectMismatch,
 	CodeAuthServerGrantNotFound,
 	CodeAuthServerAppNotYours,
+	CodeAuthServerAppNotFound,
+	CodeAuthServerAppNotApproved,
+	CodeAuthServerAppNotificationsNotApproved,
+	CodeAuthServerAppNotInstalled,
+	CodeAuthServerAppGlobal,
+	CodeAuthServerAppInstallDisabled,
+	CodeAuthServerManifestUnavailable,
+	CodeAuthServerManifestInvalid,
+	CodeAuthServerManifestChanged,
+	CodeAuthServerTooManyApps,
+	CodeAuthServerAppBusy,
+	CodeAuthServerActivityCursorInvalid,
 
 	CodeDebtPaymentsDontCover,
 	CodeDebtElementNotEligible,

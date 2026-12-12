@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "name": "Example app",
+  "description": "Shows your accounts inside Econumo.",
+  "access": "read",
+  "page": "/",
+  "logo": "/logo.svg",
+  "icon": "extension"
+}

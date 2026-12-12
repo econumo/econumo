@@ -99,7 +99,9 @@ it('compact row tap opens the bottom-sheet actions menu (no kebab button)', asyn
   const user = userEvent.setup()
   renderPage()
   await screen.findByText('Food')
-  expect(screen.queryByRole('button', { name: 'actions Food' })).not.toBeInTheDocument()
+  // the row itself is the only "actions" button: no kebab beside it
+  expect(screen.getAllByRole('button', { name: 'actions Food' })).toHaveLength(1)
+  expect(screen.getByRole('button', { name: 'actions Food' })).toHaveAttribute('aria-haspopup', 'dialog')
   await user.click(screen.getByText('Food'))
   const dialog = await screen.findByRole('dialog')
   expect(within(dialog).getByRole('button', { name: 'Edit' })).toBeInTheDocument()

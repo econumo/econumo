@@ -1,0 +1,433 @@
+package model
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"net/netip"
+	"net/url"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/econumo/econumo/internal/shared/netaddr"
+	"github.com/econumo/econumo/internal/shared/vo"
+)
+
+const (
+	AppManifestVersion  = 1
+	AppNameMax          = 60
+	AppDescriptionMax   = 200
+	AppManifestMaxBytes = 64 << 10
+	AppLogoMaxBytes     = 64 << 10
+	AppPathMax          = 200
+	AppLauncherTextMax  = 40
+	AppOrderMax         = 50
+	// A user at the AppOrderMax install cap also sees every official app.
+	AppOrderRequestMax = 200
+
+	AppLogoSVG = "image/svg+xml"
+	AppLogoPNG = "image/png"
+
+	AppInstallApproved    = "approved"
+	AppInstallUninstalled = "uninstalled"
+
+	AppManifestPath = "/.well-known/econumo.json"
+)
+
+// AppManifestLanguages mirrors i18n.Supported (model may not import infra);
+// i18ntest keeps the two sets equal.
+var AppManifestLanguages = []string{"en", "ru", "de", "fr", "it", "pt", "pl", "nl", "uk", "es", "zh"}
+
+var (
+	ErrAppManifestInvalid = errors.New("invalid app manifest")
+	errAppOriginInvalid   = errors.New("invalid app origin")
+)
+
+var appIconPattern = regexp.MustCompile(`^[a-z0-9_]{1,64}$`)
+
+type AppManifest struct {
+	Version       int               `json:"version"`
+	Name          string            `json:"name"`
+	Names         map[string]string `json:"names,omitempty"`
+	Description   string            `json:"description,omitempty"`
+	Descriptions  map[string]string `json:"descriptions,omitempty"`
+	Logo          string            `json:"logo,omitempty"`
+	Icon          string            `json:"icon,omitempty"`
+	Website       string            `json:"website,omitempty"`
+	Access        TokenScope        `json:"access"`
+	Page          string            `json:"page"`
+	Notifications bool              `json:"notifications,omitempty"`
+}
+
+// ParseAppManifest is lenient where forward compatibility needs it (unknown
+// fields, translations for languages Econumo does not ship, an icon it cannot
+// show are dropped) and strict on everything that reaches consent or a URL.
+func ParseAppManifest(data []byte) (AppManifest, error) {
+	return parseAppManifest(data, false)
+}
+
+// ParseAppManifestAllowingHTTP also takes a plain http website, for an app
+// installed by address while ECONUMO_APPS_ALLOW_HTTP is on.
+func ParseAppManifestAllowingHTTP(data []byte) (AppManifest, error) {
+	return parseAppManifest(data, true)
+}
+
+func parseAppManifest(data []byte, allowHTTP bool) (AppManifest, error) {
+	if len(data) > AppManifestMaxBytes {
+		return AppManifest{}, fmt.Errorf("%w: document too large", ErrAppManifestInvalid)
+	}
+	var m AppManifest
+	if err := json.Unmarshal(data, &m); err != nil {
+		return AppManifest{}, fmt.Errorf("%w: %v", ErrAppManifestInvalid, err)
+	}
+	m.Name = CleanAppText(m.Name)
+	m.Description = CleanAppText(m.Description)
+	m.Names = cleanAppTranslations(m.Names)
+	m.Descriptions = cleanAppTranslations(m.Descriptions)
+	if !appIconPattern.MatchString(m.Icon) {
+		m.Icon = ""
+	}
+	if err := m.validate(allowHTTP); err != nil {
+		return AppManifest{}, err
+	}
+	return m, nil
+}
+
+func cleanAppTranslations(in map[string]string) map[string]string {
+	var out map[string]string
+	for lang, v := range in {
+		v = CleanAppText(v)
+		if v == "" || !slices.Contains(AppManifestLanguages, lang) {
+			continue
+		}
+		if out == nil {
+			out = make(map[string]string, len(in))
+		}
+		out[lang] = v
+	}
+	return out
+}
+
+func (m AppManifest) Validate() error { return m.validate(false) }
+
+func (m AppManifest) validate(allowHTTP bool) error {
+	invalid := func(what string) error { return fmt.Errorf("%w: %s", ErrAppManifestInvalid, what) }
+	if m.Version != AppManifestVersion {
+		return invalid("version")
+	}
+	if m.Name == "" || utf8.RuneCountInString(m.Name) > AppNameMax {
+		return invalid("name")
+	}
+	for _, v := range m.Names {
+		if utf8.RuneCountInString(v) > AppNameMax {
+			return invalid("names")
+		}
+	}
+	if utf8.RuneCountInString(m.Description) > AppDescriptionMax {
+		return invalid("description")
+	}
+	for _, v := range m.Descriptions {
+		if utf8.RuneCountInString(v) > AppDescriptionMax {
+			return invalid("descriptions")
+		}
+	}
+	if m.Access != TokenScopeRead && m.Access != TokenScopeWrite {
+		return invalid("access")
+	}
+	if !ValidAppPath(m.Page) {
+		return invalid("page")
+	}
+	if m.Logo != "" && !ValidAppPath(m.Logo) {
+		return invalid("logo")
+	}
+	if m.Website != "" && !validAppWebsite(m.Website, allowHTTP) {
+		return invalid("website")
+	}
+	return nil
+}
+
+// AppWebsiteMaxBytes caps the manifest's website link, as the app address is
+// capped where a user types it.
+const AppWebsiteMaxBytes = 2048
+
+func validAppWebsite(raw string, allowHTTP bool) bool {
+	if len(raw) > AppWebsiteMaxBytes {
+		return false
+	}
+	if strings.ContainsFunc(raw, isAppInvisible) || strings.Contains(raw, `\`) {
+		return false
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.User != nil || u.Host == "" {
+		return false
+	}
+	switch u.Scheme {
+	case "https":
+		return true
+	case "http":
+		return allowHTTP || isAppLoopbackHost(u.Hostname())
+	}
+	return false
+}
+
+func (m AppManifest) LocalizedName(lang string) string {
+	if v := m.Names[lang]; v != "" {
+		return v
+	}
+	return m.Name
+}
+
+func (m AppManifest) LocalizedDescription(lang string) string {
+	if v := m.Descriptions[lang]; v != "" {
+		return v
+	}
+	return m.Description
+}
+
+func (m AppManifest) Permissions(origin string) AppPermissions {
+	return AppPermissions{Origin: origin, Access: m.Access, Notifications: m.Notifications}
+}
+
+// ValidAppPath accepts a path on the app's own origin: it must not be able to
+// name another host, climb out of its directory (also when percent-encoded) or
+// smuggle control or bidi characters into the URL the shell builds.
+func ValidAppPath(p string) bool {
+	if len(p) > AppPathMax || !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") {
+		return false
+	}
+	if strings.Contains(p, `\`) || HasAppInvisible(p) {
+		return false
+	}
+	path := p
+	if i := strings.IndexAny(path, "?#"); i >= 0 {
+		path = path[:i]
+	}
+	unescaped, err := url.PathUnescape(path)
+	if err != nil || HasAppInvisible(unescaped) {
+		return false
+	}
+	// A server or proxy that decodes once more would turn %252e%252e into "..".
+	if twice, err := url.PathUnescape(unescaped); err == nil && hasDotDotSegment(twice) {
+		return false
+	}
+	return !hasDotDotSegment(path) && !hasDotDotSegment(unescaped) && !strings.Contains(unescaped, `\`)
+}
+
+func hasDotDotSegment(p string) bool {
+	return slices.Contains(strings.Split(p, "/"), "..")
+}
+
+// NormalizeAppOrigin turns what a user typed (an https URL or a bare host)
+// into the canonical origin an app is keyed by.
+func NormalizeAppOrigin(raw string) (string, error) {
+	return normalizeAppOrigin(raw, false)
+}
+
+// NormalizeAppOriginAllowingHTTP also takes plain http on any host, for a
+// server with ECONUMO_APPS_ALLOW_HTTP on.
+func NormalizeAppOriginAllowingHTTP(raw string) (string, error) {
+	return normalizeAppOrigin(raw, true)
+}
+
+func normalizeAppOrigin(raw string, allowHTTP bool) (string, error) {
+	invalid := errAppOriginInvalid
+	s := strings.TrimSpace(raw)
+	if s == "" || strings.ContainsFunc(s, isAppInvisible) || strings.Contains(s, `\`) {
+		return "", invalid
+	}
+	if !strings.Contains(s, "://") {
+		s = "https://" + s
+	}
+	u, err := url.Parse(s)
+	if err != nil || u.User != nil || u.Opaque != "" {
+		return "", invalid
+	}
+	host := strings.ToLower(u.Hostname())
+	if !validAppHost(host) {
+		return "", invalid
+	}
+	if ip, err := netip.ParseAddr(host); err == nil {
+		host = ip.String()
+	}
+	var defaultPort int
+	switch u.Scheme {
+	case "https":
+		defaultPort = 443
+	case "http":
+		if !allowHTTP && !isAppLoopbackHost(host) {
+			return "", invalid
+		}
+		defaultPort = 80
+	default:
+		return "", invalid
+	}
+	hostPort := host
+	if strings.Contains(host, ":") {
+		hostPort = "[" + host + "]"
+	}
+	if port := u.Port(); port != "" {
+		n, err := strconv.Atoi(port)
+		if err != nil || n < 1 || n > 65535 {
+			return "", invalid
+		}
+		if n != defaultPort {
+			hostPort += ":" + strconv.Itoa(n)
+		}
+	} else if strings.HasSuffix(u.Host, ":") {
+		return "", invalid
+	}
+	return u.Scheme + "://" + hostPort, nil
+}
+
+func validAppHost(host string) bool {
+	if host == "" {
+		return false
+	}
+	if net.ParseIP(host) != nil {
+		return true
+	}
+	for label := range strings.SplitSeq(host, ".") {
+		if label == "" || len(label) > 63 || strings.HasPrefix(label, "-") || strings.HasSuffix(label, "-") {
+			return false
+		}
+		for _, r := range label {
+			if (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '-' {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func isAppLoopbackHost(h string) bool { return h == "localhost" || h == "127.0.0.1" || h == "::1" }
+
+// AppOriginNeedsHTTPAllowance reports a canonical origin that an app installed
+// by address may use only while ECONUMO_APPS_ALLOW_HTTP is on: plain http, or
+// a host naming this machine or an address the fetch guard refuses
+// (netaddr.Public). It reads the origin alone, never DNS, so an https name
+// that resolves to a private address is not caught here; the fetch guard
+// refuses that one while the switch is off. A name a browser reads as an IPv4
+// address (its last label a number, as in 127.1 or 0x7f000001) counts as one
+// that needs the allowance.
+func AppOriginNeedsHTTPAllowance(origin string) bool {
+	u, err := url.Parse(origin)
+	if err != nil {
+		return true
+	}
+	if u.Scheme != "https" {
+		return true
+	}
+	host := strings.ToLower(u.Hostname())
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
+		return true
+	}
+	ip, err := netip.ParseAddr(host)
+	if err != nil {
+		return endsInANumber(host)
+	}
+	return !netaddr.Public(ip)
+}
+
+// endsInANumber is the WHATWG URL host rule that sends a name to the IPv4
+// parser: a last label of decimal digits or 0x and hex digits.
+func endsInANumber(host string) bool {
+	last := host[strings.LastIndexByte(strings.TrimSuffix(host, "."), '.')+1:]
+	last = strings.TrimSuffix(last, ".")
+	if hex, ok := strings.CutPrefix(last, "0x"); ok {
+		return strings.Trim(hex, "0123456789abcdef") == ""
+	}
+	return last != "" && strings.Trim(last, "0123456789") == ""
+}
+
+// isAppInvisible also takes the line and paragraph separators: a renderer may
+// break a line at them, which would break the fixed layout of a message.
+func isAppInvisible(r rune) bool {
+	return unicode.In(r, unicode.Cc, unicode.Cf, unicode.Zl, unicode.Zp)
+}
+
+// HasAppInvisible reports a control, format or line or paragraph separator
+// character in s, or U+FFFD (what is left of invalid UTF-8).
+func HasAppInvisible(s string) bool {
+	return strings.ContainsFunc(s, func(r rune) bool { return isAppInvisible(r) || r == utf8.RuneError })
+}
+
+// CleanAppText strips control and format runes (bidi overrides, zero-width
+// characters) so an app cannot disguise its name on the consent screen.
+func CleanAppText(s string) string {
+	return strings.TrimSpace(strings.Map(func(r rune) rune {
+		if isAppInvisible(r) {
+			return -1
+		}
+		return r
+	}, s))
+}
+
+// AppPermissions is the consent-bearing part of a manifest: the snapshot a
+// user approves and every later check compares against.
+type AppPermissions struct {
+	Origin        string
+	Access        TokenScope
+	Notifications bool
+}
+
+type AppLogo struct {
+	Type string
+	Data []byte
+}
+
+func (l AppLogo) DataURL() string {
+	return "data:" + l.Type + ";base64," + base64.StdEncoding.EncodeToString(l.Data)
+}
+
+type OAuthClientApp struct {
+	Origin    string
+	Manifest  AppManifest
+	HasLogo   bool
+	FetchedAt time.Time
+	CheckedAt *time.Time
+}
+
+type FetchedApp struct {
+	Origin   string
+	Manifest AppManifest
+	Logo     *AppLogo
+}
+
+type OAuthAppInstall struct {
+	UserID, ClientID     vo.Id
+	State                string
+	Approved             *AppPermissions // set iff State == AppInstallApproved
+	ApprovalID           *vo.Id
+	ApprovedAt           *time.Time
+	LauncherText         string
+	CreatedAt, UpdatedAt time.Time
+	NotifySend           bool
+	NotifyDot            bool
+	NotifySendSince      *time.Time // nil: no bound
+}
+
+func (i *OAuthAppInstall) IsApprovedFor(p AppPermissions) bool {
+	return i != nil && i.State == AppInstallApproved && i.Approved != nil && *i.Approved == p
+}
+
+// GrantApp is an OAuth grant's client; AppOrigin is "" when the client is not
+// embeddable. Name is the app name the activity log records.
+type GrantApp struct {
+	ClientID  vo.Id
+	AppOrigin string
+	IsGlobal  bool
+	Name      string
+}
+
+type VisibleApp struct {
+	Client  OAuthClient
+	Logo    *AppLogo
+	Install *OAuthAppInstall
+}

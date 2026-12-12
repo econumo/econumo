@@ -1,0 +1,363 @@
+import { useCallback } from 'react'
+import { useMutation, useQuery, useQueryClient, type MutateOptions, type QueryClient, type UseMutationResult } from '@tanstack/react-query'
+import { isAxiosError } from 'axios'
+import * as appsApi from '@/api/apps'
+import * as notificationApi from '@/api/notification'
+import type { AppAccess, AppDto, AppNotificationSettingsDto, AppPreviewDto, ApproveAppDto, InstallAppDto, SetAppNotificationsDto } from '@/api/dto/apps'
+import type { AppNotificationDto, AppNotificationListDto } from '@/api/dto/notification'
+import type { Id } from '@/api/types'
+import { queryKeys } from '@/app/queryKeys'
+import { RouterPage } from '@/app/router-pages'
+import { connectedAppsKey } from '@/features/authserver/queries'
+import { isOnboardingCompleted, useUserData } from '@/features/user/queries'
+import { toastWriteError } from '@/lib/apiError'
+import { appsAvailable } from '@/lib/config'
+import { METRICS, trackEvent } from '@/lib/metrics'
+import { getToken, hasToken } from '@/lib/storage'
+import { useAnsweredQuery, type AnsweredQueryResult } from './answers'
+import { SessionChangedError } from './errors'
+import { clearLauncherOverride } from './launcherStore'
+import { currentSession, isSameSession, type AppSession } from './session'
+
+export { currentSession, endAppsSession, isSameSession, type AppSession } from './session'
+
+export const APPS_REFETCH_MS = 60_000
+
+async function fetchForSession<T>(fetch: () => Promise<T>): Promise<T> {
+  const token = getToken()
+  try {
+    const data = await fetch()
+    if (getToken() !== token) {
+      throw new SessionChangedError()
+    }
+    return data
+  } catch (err) {
+    if (getToken() !== token) {
+      throw err instanceof SessionChangedError ? err : new SessionChangedError()
+    }
+    throw err
+  }
+}
+
+export function fetchAppsForSession(): Promise<AppDto[]> {
+  return fetchForSession(appsApi.getAppList)
+}
+
+// The app-wide policy retries network errors forever; the list's Retry must be reachable.
+function appsRetry(failureCount: number, err: Error): boolean {
+  return !(err instanceof SessionChangedError) && failureCount < 2
+}
+
+function appListOptions() {
+  return {
+    queryKey: queryKeys.apps,
+    queryFn: fetchAppsForSession,
+    enabled: appsAvailable() && hasToken(),
+    refetchInterval: APPS_REFETCH_MS,
+    retry: appsRetry,
+  }
+}
+
+export function useAppList(): AnsweredQueryResult<AppDto[]> {
+  return useAnsweredQuery(useQuery(appListOptions()), queryKeys.apps)
+}
+
+export function useApp(appId: Id | undefined, opts?: { fresh?: boolean }): { query: AnsweredQueryResult<AppDto[]>; app: AppDto | undefined } {
+  const query = useAnsweredQuery(useQuery({ ...appListOptions(), refetchOnMount: opts?.fresh ? 'always' : true }), queryKeys.apps)
+  const app = appId === undefined ? undefined : query.data?.find((a) => a.id === appId)
+  return { query, app }
+}
+
+// On a phone the launcher list is `/`, except while getting started takes its
+// place there; then it is `/?menu=1`, as in ApplicationLayout.
+export function useLauncherListPath(): string {
+  const { data: user } = useUserData()
+  return user !== undefined && !isOnboardingCompleted(user) ? `${RouterPage.HOME}?menu=1` : RouterPage.HOME
+}
+
+// A list restored from a snapshot an earlier build wrote lacks both fields.
+// The switches it feeds stay disabled until a live answer replaces it.
+export function appNotificationSettings(app: AppDto): AppNotificationSettingsDto {
+  return (app as Partial<AppDto>).notificationSettings ?? { send: true, dot: true }
+}
+
+export function appHasNotifications(app: AppDto): boolean {
+  return (app as Partial<AppDto>).hasNotifications === true
+}
+
+export const NO_APP_NOTIFICATIONS: AppNotificationListDto = { items: [], apps: {} }
+
+// A 404 is a server without the route: it has no notices to list.
+async function getAppNotificationListOrEmpty(): Promise<AppNotificationListDto> {
+  try {
+    return await notificationApi.getAppNotificationList()
+  } catch (err) {
+    if (isAxiosError(err) && err.response?.status === 404) {
+      return NO_APP_NOTIFICATIONS
+    }
+    throw err
+  }
+}
+
+export function useAppNotificationList(): AnsweredQueryResult<AppNotificationListDto> {
+  const result = useQuery({
+    queryKey: queryKeys.appNotifications,
+    queryFn: () => fetchForSession(getAppNotificationListOrEmpty),
+    enabled: appsAvailable() && hasToken(),
+    refetchInterval: APPS_REFETCH_MS,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
+    retry: appsRetry,
+  })
+  return useAnsweredQuery(result, queryKeys.appNotifications)
+}
+
+// Data shown from memory (a list fetched before the phone went offline, kept
+// after its refetch failed, or edited in the cache since) may name notices
+// since withdrawn.
+export function isUsableNow(query: Pick<AnsweredQueryResult<unknown>, 'status' | 'isAnsweredAfterMount'>, online: boolean): boolean {
+  return online && query.isAnsweredAfterMount && query.status === 'success'
+}
+
+export type AppMutationResult<TData, TVariables> = UseMutationResult<TData, unknown, TVariables, AppSession>
+
+function forSession<TData, TVariables>(
+  opts: MutateOptions<TData, unknown, TVariables, AppSession> | undefined,
+): MutateOptions<TData, unknown, TVariables, AppSession> | undefined {
+  if (opts === undefined) {
+    return undefined
+  }
+  const { onSuccess, onError, onSettled } = opts
+  return {
+    onSuccess: onSuccess && ((data, variables, started, context) => {
+      if (isSameSession(started)) {
+        onSuccess(data, variables, started, context)
+      }
+    }),
+    onError: onError && ((error, variables, started, context) => {
+      if (isSameSession(started)) {
+        onError(error, variables, started, context)
+      }
+    }),
+    onSettled: onSettled && ((data, error, variables, started, context) => {
+      if (isSameSession(started)) {
+        onSettled(data, error, variables, started, context)
+      }
+    }),
+  }
+}
+
+function guardedArgs<TArgs>(args: TArgs): TArgs {
+  const [variables, opts] = args as [unknown, MutateOptions<unknown, unknown, unknown, AppSession> | undefined]
+  return [variables, forSession(opts)] as TArgs
+}
+
+// Every app write goes through here. Its answer can land after a sign-out and
+// another sign-in, and the callbacks (the hook's and the page's alike) must not
+// act for the session that took over: no cache write, launcher change,
+// analytics event, toast or navigation then.
+function useAppMutation<TData, TVariables>(options: {
+  meta: { handlesOwnErrors?: boolean; skipInvalidate: true }
+  mutationFn: (variables: TVariables) => Promise<TData>
+  onSuccess?: (data: TData, variables: TVariables) => unknown
+  onError?: (error: unknown) => void
+}): AppMutationResult<TData, TVariables> {
+  const { onSuccess, onError } = options
+  const result = useMutation<TData, unknown, TVariables, AppSession>({
+    meta: options.meta,
+    mutationFn: options.mutationFn,
+    onMutate: currentSession,
+    onSuccess: (data, variables, started) => (isSameSession(started) ? onSuccess?.(data, variables) : undefined),
+    // Always set, so the shared no-response toast never fires for another session either.
+    onError: (error, _variables, started) => {
+      if (isSameSession(started)) {
+        onError?.(error)
+      }
+    },
+  })
+  const { mutate: rawMutate, mutateAsync: rawMutateAsync } = result
+  const mutate = useCallback((...args: Parameters<typeof rawMutate>) => {
+    rawMutate(...guardedArgs(args))
+  }, [rawMutate])
+  const mutateAsync = useCallback(async (...args: Parameters<typeof rawMutateAsync>) => {
+    const started = currentSession()
+    const data = await rawMutateAsync(...guardedArgs(args))
+    if (!isSameSession(started)) {
+      throw new SessionChangedError()
+    }
+    return data
+  }, [rawMutateAsync])
+  return { ...result, mutate, mutateAsync }
+}
+
+export function usePreviewApp(): AppMutationResult<AppPreviewDto, string> {
+  return useAppMutation({
+    meta: { handlesOwnErrors: true, skipInvalidate: true },
+    mutationFn: (url: string) => appsApi.previewApp(url),
+  })
+}
+
+function appProps(app: AppDto): { access: AppAccess; global: boolean } {
+  return { access: app.access, global: app.isGlobal }
+}
+
+// A write answer is the app as it now stands: the cache takes it at once, so
+// the page goes on with it even if the list refetch after it fails.
+function updateCachedApps(queryClient: QueryClient, update: (apps: AppDto[]) => AppDto[]): void {
+  queryClient.setQueryData<AppDto[]>(queryKeys.apps, (apps) => apps && update(apps))
+}
+
+function withApp(apps: AppDto[], app: AppDto): AppDto[] {
+  return apps.some((a) => a.id === app.id) ? apps.map((a) => (a.id === app.id ? app : a)) : [...apps, app]
+}
+
+function withoutInstalled(apps: AppDto[], target: UninstallTarget): AppDto[] {
+  if (!target.isGlobal) {
+    return apps.filter((a) => a.id !== target.id)
+  }
+  return apps.map((a) => (a.id === target.id ? { ...a, isInstalled: false, isApproved: false } : a))
+}
+
+// An approval change decides which notices the app may show.
+function invalidateAppsAndNotices(queryClient: QueryClient): Promise<unknown> {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: queryKeys.apps }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.appNotifications }),
+  ])
+}
+
+export function useAppInstall(): AppMutationResult<AppDto, InstallAppDto> {
+  const queryClient = useQueryClient()
+  return useAppMutation({
+    meta: { handlesOwnErrors: true, skipInvalidate: true },
+    mutationFn: (req: InstallAppDto) => appsApi.installApp(req),
+    onSuccess: (app) => {
+      trackEvent(METRICS.APP_INSTALL, appProps(app))
+      updateCachedApps(queryClient, (apps) => withApp(apps, app))
+      return invalidateAppsAndNotices(queryClient)
+    },
+  })
+}
+
+export function useAppApprove(): AppMutationResult<AppDto, ApproveAppDto> {
+  const queryClient = useQueryClient()
+  return useAppMutation({
+    meta: { handlesOwnErrors: true, skipInvalidate: true },
+    mutationFn: (req: ApproveAppDto) => appsApi.approveApp(req),
+    onSuccess: (app) => {
+      trackEvent(METRICS.APP_APPROVE, appProps(app))
+      updateCachedApps(queryClient, (apps) => withApp(apps, app))
+      return invalidateAppsAndNotices(queryClient)
+    },
+  })
+}
+
+export interface UninstallTarget {
+  id: Id
+  isGlobal: boolean
+  access?: AppAccess
+}
+
+export function useAppUninstall(): AppMutationResult<void, UninstallTarget> {
+  const queryClient = useQueryClient()
+  return useAppMutation({
+    meta: { skipInvalidate: true },
+    mutationFn: (target: UninstallTarget) => appsApi.uninstallApp(target.id),
+    onSuccess: (_data, target) => {
+      trackEvent(METRICS.APP_UNINSTALL, target.access ? { global: target.isGlobal, access: target.access } : { global: target.isGlobal })
+      clearLauncherOverride(target.id)
+      updateCachedApps(queryClient, (apps) => withoutInstalled(apps, target))
+      return Promise.all([
+        invalidateAppsAndNotices(queryClient),
+        queryClient.invalidateQueries({ queryKey: connectedAppsKey }),
+      ])
+    },
+    onError: toastWriteError,
+  })
+}
+
+export function useAppUpdate(): AppMutationResult<AppDto, Id> {
+  const queryClient = useQueryClient()
+  return useAppMutation({
+    meta: { skipInvalidate: true },
+    mutationFn: (id: Id) => appsApi.updateApp(id),
+    onSuccess: (app) => {
+      trackEvent(METRICS.APP_UPDATE, { access: app.access, global: false })
+      updateCachedApps(queryClient, (apps) => withApp(apps, app))
+      return invalidateAppsAndNotices(queryClient)
+    },
+    onError: toastWriteError,
+  })
+}
+
+export function useAppOrder(): AppMutationResult<void, Id[]> {
+  const queryClient = useQueryClient()
+  return useAppMutation({
+    meta: { skipInvalidate: true },
+    mutationFn: (ids: Id[]) => appsApi.setAppOrder(ids),
+    onSuccess: () => {
+      trackEvent(METRICS.APP_REORDER, {})
+      return queryClient.invalidateQueries({ queryKey: queryKeys.apps })
+    },
+    onError: toastWriteError,
+  })
+}
+
+// The switches as cached when the call started: a poll landing before the
+// answer would otherwise hide the change from its event.
+const switchesBefore = new WeakMap<SetAppNotificationsDto, AppNotificationSettingsDto>()
+
+// Its failure is shown inline on the settings card.
+export function useSetAppNotifications(): AppMutationResult<AppDto, SetAppNotificationsDto> {
+  const queryClient = useQueryClient()
+  return useAppMutation({
+    meta: { handlesOwnErrors: true, skipInvalidate: true },
+    mutationFn: (req: SetAppNotificationsDto) => {
+      const cached = queryClient.getQueryData<AppDto[]>(queryKeys.apps)?.find((a) => a.id === req.id)
+      if (cached !== undefined && !switchesBefore.has(req)) {
+        switchesBefore.set(req, cached.notificationSettings)
+      }
+      return appsApi.setAppNotifications(req)
+    },
+    onSuccess: (app, req) => {
+      const before = switchesBefore.get(req)
+      const after = app.notificationSettings
+      if (before !== undefined && before.send !== after.send) {
+        trackEvent(METRICS.APP_NOTIFICATION_SEND_CHANGE, { enabled: after.send })
+      }
+      if (before !== undefined && before.dot !== after.dot) {
+        trackEvent(METRICS.APP_NOTIFICATION_DOT_CHANGE, { enabled: after.dot })
+      }
+      updateCachedApps(queryClient, (apps) => withApp(apps, app))
+      // Not awaited: the answer already holds this app's values, so the
+      // switches need not wait for the list.
+      void invalidateAppsAndNotices(queryClient)
+    },
+    // A lost answer may hide a committed save: the next one must not post the old values back.
+    onError: () => {
+      void invalidateAppsAndNotices(queryClient)
+    },
+  })
+}
+
+export function useDismissAppNotification(): AppMutationResult<void, AppNotificationDto> {
+  const queryClient = useQueryClient()
+  return useAppMutation({
+    meta: { skipInvalidate: true },
+    mutationFn: (item: AppNotificationDto) => notificationApi.dismissNotification(item.id),
+    onSuccess: (_data, item) => {
+      trackEvent(METRICS.APP_NOTIFICATION_DISMISS)
+      queryClient.setQueryData<AppNotificationListDto>(queryKeys.appNotifications, (list) => list && { ...list, items: list.items.filter((n) => n.id !== item.id) })
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.appNotifications }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.apps }),
+      ])
+    },
+    // A refusal is most often a notice the app already withdrew.
+    onError: (err) => {
+      toastWriteError(err)
+      void invalidateAppsAndNotices(queryClient)
+    },
+  })
+}

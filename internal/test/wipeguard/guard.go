@@ -33,6 +33,8 @@ var handledLooseIDs = map[string]string{
 	"import_suggestions.category_id":                   "the owner's own entity; the row cascades with its owner",
 	"import_suggestions.payee_id":                      "the owner's own entity; the row cascades with its owner",
 	"access_tokens.grant_id":                           "the token cascades with its user",
+	"oauth_app_installs.approval_id":                   "a fresh marker per approval, not a row id; the install cascades with its user and its app",
+	"oauth_authorization_codes.approval_id":            "names the install's approval marker, not a row id; the code cascades with its user and its app",
 	"import_account_links.external_account_id":         "provider id, not an Econumo id",
 	"import_transaction_links.external_transaction_id": "provider id, not an Econumo id",
 	"import_transaction_links.external_account_id":     "provider id, not an Econumo id",
@@ -40,9 +42,14 @@ var handledLooseIDs = map[string]string{
 	"notification_cursors.sender_instance_id":          "the bot's provider id, not an Econumo id; the row holds no user data",
 	"notification_destinations.sender_instance_id":     "the bot's provider id; the row cascades with its user",
 	"notification_verifications.sender_instance_id":    "the bot's provider id; the row cascades with its user",
-	"notifications.payment_id":                         "a transaction or recurring id; the row cascades with its user and its account, and a partner's row naming a wiped template resolves at the next check",
+	"notifications.payment_id":                         "a low balance warning's transaction or recurring id; the row cascades with its user and its account, and a partner's row naming a wiped template resolves at the next check",
 	"notification_deliveries.destination_id":           "the delivery cascades with its notification, which cascades with its user",
 	"notification_deliveries.claim_id":                 "a worker claim token, not a row id",
+	"notifications.approval_id":                        "the install's approval marker, not a row id; an app notification cascades with its user and with its install",
+	"notifications.app_notification_id":                "the app's own id for its notification, not an Econumo id; the row cascades with its user and with its install",
+	"app_activity.client_id":                           "names an app or a personal token (source), kept as its viewer's history (app_name keeps it readable once the app is gone); the row belongs to its user and cascades with them",
+	"app_activity.grant_id":                            "names a grant (or repeats the personal token id), kept as history like client_id; the row belongs to its user and cascades with them",
+	"app_activity.resource_id":                         "an entity the app touched in the viewer's account; shown as a link only while the viewer can still open it, so a wiped account is plain text",
 }
 
 // looseUserColumns name a user without a foreign key; the wipe clears them by

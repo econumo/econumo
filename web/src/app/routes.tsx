@@ -29,6 +29,7 @@ import { CurrenciesPage } from '@/features/currencies/CurrenciesPage'
 import { BudgetsPage } from '@/features/budgets/BudgetsPage'
 import { ConnectionsPage } from '@/features/connections/ConnectionsPage'
 import { ServerOnly } from '@/app/ServerOnly'
+import { AppsOnly } from '@/app/AppsOnly'
 import { RecurringSettingsPage } from '@/features/recurring/RecurringSettingsPage'
 import { ImportsDataPage } from '@/features/imports/ImportsDataPage'
 import { AppleWalletHistoryPage } from '@/features/imports/AppleWalletHistoryPage'
@@ -42,6 +43,9 @@ import { BudgetPage } from '@/features/budgets/BudgetPage'
 import { ReportsPage } from '@/features/reports/ReportsPage'
 import { ConnectedAppsPage } from '@/features/authserver/ConnectedAppsPage'
 import { ConsentPage } from '@/features/authserver/ConsentPage'
+import { AppPage } from '@/features/apps/AppPage'
+import { AppsSettingsPage } from '@/features/apps/AppsSettingsPage'
+import { AppActivityPage } from '@/features/apps/activity/AppActivityPage'
 import { isSimpleFINImportEnabled } from '@/lib/config'
 
 export function createRouter() {
@@ -75,6 +79,7 @@ export function appRoutes(): RouteObject[] {
                 { path: '/budget', element: <BudgetPage key="budget" mode="budget" /> },
                 { path: '/plan', element: <BudgetPage key="plan" mode="plan" /> },
                 { path: '/reports', element: <ReportsPage /> },
+                { element: <AppsOnly />, children: [{ path: '/apps/:appId', element: <AppPage /> }] },
                 { path: '/onboarding', element: <OnboardingPage /> },
                 { path: '/settings', element: <SettingsPage /> },
                 { path: '/settings/profile', element: <ProfilePage /> },
@@ -85,8 +90,16 @@ export function appRoutes(): RouteObject[] {
                 { path: '/settings/profile/app-lock', element: <AppLockPage /> },
                 { path: '/settings/profile/notifications', element: <NotificationsPage /> },
                 { path: '/settings/profile/connected-apps', element: <ConnectedAppsPage /> },
+                { path: '/settings/profile/activity', element: <AppActivityPage /> },
                 { path: '/settings/profile/linked-accounts', element: <LinkedAccountsPage /> },
                 { path: '/settings/profile/delete-data', element: <DeleteDataPage /> },
+                {
+                  element: <AppsOnly />,
+                  children: [
+                    { path: '/settings/apps', element: <AppsSettingsPage /> },
+                    { path: '/settings/apps/:appId', element: <AppsSettingsPage /> },
+                  ],
+                },
                 { path: '/settings/accounts', element: <AccountsSettingsPage /> },
                 { path: '/settings/categories', element: <CategoriesPage /> },
                 { path: '/settings/payees', element: <PayeesPage /> },

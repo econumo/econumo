@@ -8,6 +8,7 @@ import { delay, http, HttpResponse } from 'msw'
 import { server } from '@/test/msw'
 import { coreHandlers, fixtureAccounts, fixtureOwner, fixtureUser } from '@/test/fixtures'
 import { formatDateTime } from '@/lib/datetime'
+import { removeToken, setToken } from '@/lib/storage'
 import { InboxButton } from './InboxButton'
 import { InboxPage } from './InboxPage'
 
@@ -351,6 +352,80 @@ it('shows only the Sharing section when there is a pending invite and no imports
   expect(screen.queryByText('Failed imports')).toBeNull()
   expect(screen.queryByText('Sync problems')).toBeNull()
   expect(screen.queryByText('All caught up')).toBeNull()
+})
+
+it('the Apps section is last', async () => {
+  const appId = '0190c4c2-7a3b-7c8d-9e0f-123456789abc'
+  window.econumoConfig = { IMPORT_SIMPLEFIN: true, APPS: true, MCP_URL: window.location.origin + '/mcp' }
+  setToken('t1', 'u1')
+  try {
+    server.use(...coreHandlers({ budgets: [pendingBudget], importQueue: { queued: [queued()], skipped: [], failed: [] } }))
+    server.use(http.get('*/api/v1/apps/get-app-notification-list', () => HttpResponse.json({
+      success: true, message: '', data: {
+        items: [{ id: 'an1', appId, text: 'Rent is due', path: '', expiresAt: '2099-12-20 10:00:00' }],
+        apps: { [appId]: { name: 'Notes', logo: '', icon: 'note' } },
+      },
+    })))
+    renderInbox()
+    await screen.findByText('Partner invited you')
+    await screen.findByText('Rent is due')
+    const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
+    expect(headings).toEqual(['To review', 'Sharing', 'Apps'])
+  } finally {
+    removeToken()
+  }
+})
+
+describe('All caught up waits for the app notice list', () => {
+  const appId = '0190c4c2-7a3b-7c8d-9e0f-123456789abc'
+  const list = (n: number) => ({
+    items: Array.from({ length: n }, (_, i) => ({ id: `an${i}`, appId, text: 'Rent is due', path: '', expiresAt: '2099-12-20 10:00:00' })),
+    apps: { [appId]: { name: 'Notes', logo: '', icon: 'note' } },
+  })
+
+  beforeEach(() => {
+    window.econumoConfig = { IMPORT_SIMPLEFIN: true, APPS: true, MCP_URL: window.location.origin + '/mcp' }
+    setToken('t1', 'u1')
+    server.use(...coreHandlers())
+    server.use(http.get('*/api/v1/oauth/get-identity-list', () => HttpResponse.json({ success: true, message: '', data: [] })))
+  })
+
+  afterEach(() => removeToken())
+
+  function heldAppList() {
+    let release: (data: unknown) => void = () => {}
+    let calls = 0
+    server.use(http.get('*/api/v1/apps/get-app-notification-list', async () => {
+      calls++
+      const data = await new Promise((resolve) => { release = resolve })
+      return HttpResponse.json({ success: true, message: '', data })
+    }))
+    return { calls: () => calls, answer: (data: unknown) => release(data) }
+  }
+
+  // The other lists answer at once from coreHandlers; only the app list is held.
+  const otherListsLoaded = () => new Promise((r) => setTimeout(r, 100))
+
+  it('is absent while the list is held, and the section shows when it answers with notices', async () => {
+    const held = heldAppList()
+    renderInbox()
+    await waitFor(() => expect(held.calls()).toBe(1))
+    await otherListsLoaded()
+    expect(screen.queryByText('All caught up')).toBeNull()
+    held.answer(list(1))
+    expect(await screen.findByText('Rent is due')).toBeInTheDocument()
+    expect(screen.queryByText('All caught up')).toBeNull()
+  })
+
+  it('shows once the list answers empty', async () => {
+    const held = heldAppList()
+    renderInbox()
+    await waitFor(() => expect(held.calls()).toBe(1))
+    await otherListsLoaded()
+    expect(screen.queryByText('All caught up')).toBeNull()
+    held.answer(list(0))
+    expect(await screen.findByText('All caught up')).toBeInTheDocument()
+  })
 })
 
 const daysFromNow = (days: number) => formatDateTime(new Date(Date.now() + days * 24 * 3600 * 1000))

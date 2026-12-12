@@ -12,6 +12,7 @@ import { setRouter } from '@/app/routerRef'
 import { registerServiceWorker } from '@/lib/serviceWorker'
 import { listenForInstallPrompt } from '@/features/install/installPrompt'
 import { initAppLock } from '@/features/appLock/lockStore'
+import { installAppsSessionListener } from '@/features/apps/session'
 import { resumeDeletionCleanup } from '@/api/client'
 import { captureDesktopKey } from '@/lib/desktopKey'
 
@@ -19,6 +20,7 @@ captureDesktopKey()
 registerServiceWorker()
 listenForInstallPrompt()
 
+installAppsSessionListener(queryClient)
 // A deletion's local clean-up cut short on an earlier visit is finished first:
 // the persisted cache restored below, the offline sender and a new sign-in
 // must not see the deleted account's data. It never rejects.

@@ -57,6 +57,8 @@ const (
 	OptionNotifyTo           = "notify_to"
 	OptionNotifyReminder     = "notify_reminder"
 	OptionNotifyReminderHour = "notify_reminder_hour"
+	// OptionAppsOrder is the app launcher's order: comma-joined client ids.
+	OptionAppsOrder = "apps_order"
 
 	DefaultCurrency     = "USD"
 	DefaultReportPeriod = "monthly"
@@ -669,6 +671,16 @@ func (u *User) SetLastSeenVersion(version string, id vo.Id, now time.Time) {
 		return
 	}
 	u.Options = append(u.Options, NewUserOption(id, OptionLastSeenVersion, &v, now))
+}
+
+// SetAppsOrder stores the launcher order, appending the option row when
+// absent; id is consumed only then.
+func (u *User) SetAppsOrder(value string, id vo.Id, now time.Time) {
+	if o := u.Option(OptionAppsOrder); o != nil {
+		o.setValue(&value, now)
+		return
+	}
+	u.Options = append(u.Options, NewUserOption(id, OptionAppsOrder, &value, now))
 }
 
 // IsReleaseVersion reports whether v is a published release version (vX.Y.Z);

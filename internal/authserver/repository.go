@@ -28,6 +28,40 @@ type Repository interface {
 	// ShareLockClient takes a lock that conflicts only with LockClient (errs.NotFound when absent).
 	ShareLockClient(ctx context.Context, id vo.Id) error
 	DeleteClient(ctx context.Context, id vo.Id) (int64, error)
+	// SetClientApp stores the app copy; keepLogo leaves the stored logo untouched.
+	SetClientApp(ctx context.Context, id vo.Id, app model.OAuthClientApp, logo *model.AppLogo, keepLogo bool) (int64, error)
+	ClearClientApp(ctx context.Context, id vo.Id) (int64, error)
+	MarkClientAppChecked(ctx context.Context, id vo.Id, now time.Time) error
+	// ClaimAppCheck stamps the check time only when it is unset or older than
+	// checkedBefore; true when this call won.
+	ClaimAppCheck(ctx context.Context, id vo.Id, checkedBefore, now time.Time) (bool, error)
+	ListAppsDueForCheck(ctx context.Context, checkedBefore time.Time) ([]model.OAuthClient, error)
+	ListAppOrigins(ctx context.Context, globalOnly bool) ([]string, error)
+	// CountUserInstalledApps counts the embeddable, non-global clients userID owns.
+	CountUserInstalledApps(ctx context.Context, userID vo.Id) (int, error)
+	// ListVisibleApps lists the embeddable clients that are global or owned by
+	// userID, with their logos and userID's install rows.
+	ListVisibleApps(ctx context.Context, userID vo.Id) ([]model.VisibleApp, error)
+	// FindUserAppByOrigin prefers a global app over the user's own (errs.NotFound when absent).
+	FindUserAppByOrigin(ctx context.Context, userID vo.Id, origin string) (*model.OAuthClient, error)
+	GetGrantApp(ctx context.Context, grantID vo.Id) (model.GrantApp, error) // errs.NotFound when the grant is gone
+
+	GetInstall(ctx context.Context, userID, clientID vo.Id) (*model.OAuthAppInstall, error) // errs.NotFound when absent
+	// UpsertApprovedInstall keeps the launcher text and the notification
+	// switches only when the approval id is unchanged; a new approval turns both
+	// switches on and stores in.NotifySendSince.
+	UpsertApprovedInstall(ctx context.Context, in *model.OAuthAppInstall) error
+	SetInstallUninstalled(ctx context.Context, userID, clientID vo.Id, now time.Time) error
+	DeleteUninstalledMark(ctx context.Context, userID, clientID vo.Id) (int64, error)
+	// DeleteClientApprovals drops the client's approved installs, only userID's
+	// when it is set; uninstalled marks stay.
+	DeleteClientApprovals(ctx context.Context, clientID vo.Id, userID *vo.Id) (int64, error)
+	DeleteUserApprovals(ctx context.Context, userID vo.Id) (int64, error)
+	ListApprovedInstallUsers(ctx context.Context, clientID vo.Id) ([]vo.Id, error)
+	SetLauncherText(ctx context.Context, userID, clientID vo.Id, text string, now time.Time) (int64, error)
+	// SetNotifySwitches changes the switches of an approved install (0 rows
+	// otherwise); since is stored only when Send goes from off to on.
+	SetNotifySwitches(ctx context.Context, userID, clientID vo.Id, send, dot bool, since, now time.Time) (int64, error)
 	// ListClientIDsByOwner lists the user apps the user owns, in id order.
 	ListClientIDsByOwner(ctx context.Context, userID vo.Id) ([]vo.Id, error)
 
@@ -37,6 +71,7 @@ type Repository interface {
 	PurgeExpiredCodes(ctx context.Context, before time.Time) error
 	// DeleteClientCodes drops the client's outstanding codes, only userID's when it is set.
 	DeleteClientCodes(ctx context.Context, clientID vo.Id, userID *vo.Id) (int64, error)
+	DeleteUserCodes(ctx context.Context, userID vo.Id) (int64, error)
 
 	InsertGrant(ctx context.Context, g *model.OAuthGrant) error
 	GetGrant(ctx context.Context, id vo.Id) (*model.OAuthGrant, error)
@@ -52,9 +87,26 @@ type Repository interface {
 	// except keepID, returning the ids it revoked.
 	RevokeOtherGrants(ctx context.Context, userID, clientID, keepID vo.Id, now time.Time) ([]vo.Id, error)
 	ListUnrevokedGrants(ctx context.Context, userID vo.Id) ([]model.ConnectedGrant, error)
+	// ListGrantedClientIDs is the clients of the user's unrevoked grants that expire after now.
+	ListGrantedClientIDs(ctx context.Context, userID vo.Id, now time.Time) ([]vo.Id, error)
 	ListClientGrants(ctx context.Context, clientID vo.Id) ([]model.OAuthGrant, error)
 	ListAllUnrevokedGrants(ctx context.Context) ([]model.OAuthGrant, error)
 	// RevokeClientGrants revokes every unrevoked grant of the client, returning the ids it revoked.
 	RevokeClientGrants(ctx context.Context, clientID vo.Id, now time.Time) ([]vo.Id, error)
 	DeleteDeadGrants(ctx context.Context, cutoff time.Time) (int64, error)
+}
+
+type ActivityRepository interface {
+	// WriteActivity writes the rows in one transaction; a row with a FoldKey
+	// adds its count to the row already holding that key. Rows of a user
+	// deleted before the statement are skipped.
+	WriteActivity(ctx context.Context, rows []model.AppActivityRow) error
+	WriteActivityRow(ctx context.Context, row model.AppActivityRow) error
+	PurgeActivity(ctx context.Context, before time.Time, limit int) (int64, error)
+	// ActivityWatermark is the user's newest row id; false when the user has none.
+	ActivityWatermark(ctx context.Context, userID vo.Id) (vo.Id, bool, error)
+	// ActivityClients lists the clients in the user's history, unsorted, each
+	// with the app name of its newest row.
+	ActivityClients(ctx context.Context, userID vo.Id) ([]model.AppActivityApp, error)
+	ListActivity(ctx context.Context, q model.AppActivityQuery) ([]model.AppActivityEntry, error)
 }

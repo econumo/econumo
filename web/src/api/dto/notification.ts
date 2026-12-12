@@ -158,3 +158,22 @@ export interface NotificationListDto {
   /** the stored number format the push text uses; null: none stored */
   numberFormat: string | null
 }
+
+export interface AppNotificationDto {
+  id: Id
+  appId: Id
+  text: string
+  path: string
+  expiresAt: string
+}
+
+export interface AppNotificationAppDto {
+  name: string
+  logo: string
+  icon: string
+}
+
+export interface AppNotificationListDto {
+  items: AppNotificationDto[]
+  apps: Record<string, AppNotificationAppDto>
+}

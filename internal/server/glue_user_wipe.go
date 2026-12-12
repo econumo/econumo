@@ -162,6 +162,10 @@ func (w *UserDataWiper) Erase(ctx context.Context, userID vo.Id) error {
 	steps := []func(context.Context, vo.Id) error{
 		w.transactions.RewriteForDeletedUser,
 		w.currencies.MoveSharedCustomCurrencies,
+		// Before the notification step: it locks each app client, then drops
+		// every user's notifications from it, deliveries first (user, client,
+		// deliveries, notifications); deleting deliveries first and taking a
+		// client lock after would invert that order.
 		w.apps.DeleteAppsOwnedBy,
 		w.imports.ClearAppliedRefsToUser,
 		w.idempotency.DeleteByUser,

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/activity"
 	"github.com/econumo/econumo/internal/shared/datetime"
 	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/sortkey"
@@ -125,6 +126,7 @@ func (s *Service) MoveTransaction(ctx context.Context, userID vo.Id, req model.M
 	}); err != nil {
 		return nil, err
 	}
+	activity.ReportCommitted(ctx, s.tx, activity.SubjectTransaction, id)
 
 	labels, err := s.repo.LabelsByTransactionIDs(ctx, touched)
 	if err != nil {

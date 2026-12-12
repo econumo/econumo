@@ -263,6 +263,25 @@ func TestLoad_RateLimitOverridesAndDisable(t *testing.T) {
 	}
 }
 
+func TestLoad_RateLimitApp(t *testing.T) {
+	t.Setenv("DATABASE_URL", "sqlite:///tmp/x.sqlite")
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.RateLimitApp != 300 {
+		t.Fatalf("app ceiling default = %d, want 300", c.RateLimitApp)
+	}
+	t.Setenv("ECONUMO_RATE_LIMIT_APP", "0")
+	if c, err = Load(); err != nil || c.RateLimitApp != 0 {
+		t.Fatalf("ECONUMO_RATE_LIMIT_APP=0: %d %v, want 0 (off)", c.RateLimitApp, err)
+	}
+	t.Setenv("ECONUMO_RATE_LIMIT_APP", "abc")
+	if _, err := Load(); err == nil {
+		t.Fatal("ECONUMO_RATE_LIMIT_APP=abc must fail boot")
+	}
+}
+
 func TestLoad_RateLimitBadValuesFailBoot(t *testing.T) {
 	cases := []struct {
 		name string
@@ -1479,6 +1498,75 @@ func TestLoad_NotifyCheckInterval(t *testing.T) {
 				t.Fatalf("error = %q, want the variable name and no value", err)
 			}
 		})
+	}
+}
+
+func TestLoad_Apps(t *testing.T) {
+	t.Setenv("DATABASE_URL", "sqlite:///tmp/test.sqlite")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.AppsDisabled {
+		t.Error("embedded apps must default off")
+	}
+	t.Setenv("ECONUMO_APPS", "true")
+	if cfg, err = Load(); err != nil || cfg.AppsDisabled {
+		t.Errorf("explicit true must enable them: %v", err)
+	}
+	t.Setenv("ECONUMO_APPS", "false")
+	if cfg, err = Load(); err != nil || !cfg.AppsDisabled {
+		t.Errorf("explicit false must disable them: %v", err)
+	}
+	t.Setenv("ECONUMO_APPS", "maybe")
+	if _, err := Load(); err == nil {
+		t.Error("malformed ECONUMO_APPS must fail at boot")
+	}
+}
+
+func TestLoad_AppsUserInstall(t *testing.T) {
+	t.Setenv("DATABASE_URL", "sqlite:///tmp/test.sqlite")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.AppsUserInstallDisabled {
+		t.Error("installing apps by address must default on")
+	}
+	t.Setenv("ECONUMO_APPS_USER_INSTALL", "false")
+	if cfg, err = Load(); err != nil || !cfg.AppsUserInstallDisabled {
+		t.Errorf("explicit false must disable it: %v", err)
+	}
+	t.Setenv("ECONUMO_APPS_USER_INSTALL", "true")
+	if cfg, err = Load(); err != nil || cfg.AppsUserInstallDisabled {
+		t.Errorf("explicit true must enable it: %v", err)
+	}
+	t.Setenv("ECONUMO_APPS_USER_INSTALL", "maybe")
+	if _, err := Load(); err == nil {
+		t.Error("malformed ECONUMO_APPS_USER_INSTALL must fail at boot")
+	}
+}
+
+func TestLoad_AppsAllowHTTP(t *testing.T) {
+	t.Setenv("DATABASE_URL", "sqlite:///tmp/test.sqlite")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.AppsAllowHTTP {
+		t.Error("http apps must default off")
+	}
+	t.Setenv("ECONUMO_APPS_ALLOW_HTTP", "true")
+	if cfg, err = Load(); err != nil || !cfg.AppsAllowHTTP {
+		t.Errorf("explicit true must enable it: %v", err)
+	}
+	t.Setenv("ECONUMO_APPS_ALLOW_HTTP", "false")
+	if cfg, err = Load(); err != nil || cfg.AppsAllowHTTP {
+		t.Errorf("explicit false must disable it: %v", err)
+	}
+	t.Setenv("ECONUMO_APPS_ALLOW_HTTP", "yes please")
+	if _, err := Load(); err == nil {
+		t.Error("malformed ECONUMO_APPS_ALLOW_HTTP must fail at boot")
 	}
 }
 

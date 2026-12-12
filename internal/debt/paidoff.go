@@ -67,7 +67,7 @@ func (s *Service) markDebtPaidOff(ctx context.Context, userID vo.Id, req model.M
 		}
 		zero := *cur.Current
 		zero.AsOf, zero.Balance = date, vo.NewDecimal("0")
-		if err := s.storeStatement(ctx, cur, zero); err != nil {
+		if _, err := s.storeStatement(ctx, cur, zero); err != nil {
 			return err
 		}
 		end := date

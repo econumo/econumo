@@ -27,6 +27,7 @@ import (
 	"testing"
 	"time"
 
+	appauthserver "github.com/econumo/econumo/internal/authserver"
 	"github.com/econumo/econumo/internal/config"
 	appimports "github.com/econumo/econumo/internal/imports"
 	"github.com/econumo/econumo/internal/infra/mailer"
@@ -81,6 +82,8 @@ type Harness struct {
 	mail          *recordingMailer
 	minted        map[string]string // userID -> raw session token minted by Token()
 	pendingShares bool
+	// activity is the server's recorder, kept only WithActivity.
+	activity *appauthserver.ActivityRecorder
 
 	// Observe, when set, runs with phase "before" and "after" around every
 	// request this harness (or mcpparity on its behalf) sends, labelled
@@ -166,6 +169,12 @@ func NewHarness(t *testing.T, db *dbtest.DB, opts ...HarnessOption) *Harness {
 		AdminToken: "0123456789abcdef0123456789abcdef",
 		BillingURL: "https://pay.example.test/cloud/",
 	}
+	cfg.AppsUserInstallDisabled = hc.appsUserInstallOff
+	cfg.AppsDisabled = hc.appsOff
+	cfg.RateLimitApp = hc.appCeiling
+	if hc.oauthServerOff {
+		cfg.AppURL = "http://app.example.test"
+	}
 
 	Seed(t, db)
 
@@ -180,6 +189,8 @@ func NewHarness(t *testing.T, db *dbtest.DB, opts ...HarnessOption) *Harness {
 		OAuthHTTPClient: &http.Client{Transport: fakeIDP.Transport(), Timeout: 10 * time.Second},
 		// get-billing-access reaches the stub portal, never the network.
 		BillingHTTPClient: &http.Client{Transport: billingAccessStub{key: cfg.AdminToken}},
+		// App manifests come from the stub, never the network.
+		AppManifestFetcher: stubManifestFetcher{},
 	}
 	if hc.telegram {
 		bot := ParityBot
@@ -202,7 +213,17 @@ func NewHarness(t *testing.T, db *dbtest.DB, opts ...HarnessOption) *Harness {
 		seams.WebPushKey = key
 		SeedWebPushTokens(t, db)
 	}
-	handler := server.BuildAPI(cfg, db.Raw, seams)
+	var handler http.Handler
+	var recorder *appauthserver.ActivityRecorder
+	if hc.activity {
+		api, _, workers, err := server.Build(cfg, db.Raw, seams)
+		if err != nil {
+			t.Fatal(err)
+		}
+		handler, recorder = api, workers.Activity
+	} else {
+		handler = server.BuildAPI(cfg, db.Raw, seams)
+	}
 	srv := httptest.NewServer(handler)
 	t.Cleanup(srv.Close)
 
@@ -212,7 +233,8 @@ func NewHarness(t *testing.T, db *dbtest.DB, opts ...HarnessOption) *Harness {
 	client := srv.Client()
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 
-	return &Harness{srv: srv, client: client, engine: db.Engine, clock: clk, db: db, mail: rec, minted: map[string]string{}, pendingShares: hc.pendingShares}
+	return &Harness{srv: srv, client: client, engine: db.Engine, clock: clk, db: db, mail: rec, minted: map[string]string{},
+		pendingShares: hc.pendingShares, activity: recorder}
 }
 
 // ParityBot is the bot a WithTelegram harness reports as known.
@@ -223,8 +245,9 @@ var ParityBot = telegram.Bot{ID: 4242, Username: "econumo_parity_bot"}
 const ParityVAPIDKey = "-Q_7RehgXVaHR-WozSYI6QeALGdTDSqIBFqodhHUuug"
 
 type harnessConfig struct {
-	telegram, webPush, pendingShares, noPull bool
-	clock                                    time.Time
+	telegram, appsUserInstallOff, appsOff, activity, oauthServerOff, webPush, pendingShares, noPull bool
+	appCeiling                                                                                      int
+	clock                                                                                           time.Time
 }
 
 // HarnessOption adjusts what NewHarness builds for one scenario.
@@ -233,6 +256,37 @@ type HarnessOption func(*harnessConfig)
 // WithTelegram gives the server a fake Telegram client and a known bot, so
 // connecting a chat is available. Without it the harness has no bot at all.
 func WithTelegram() HarnessOption { return func(c *harnessConfig) { c.telegram = true } }
+
+// WithActivity keeps the server's activity recorder (never started) so a test
+// can flush what its requests recorded with FlushActivity.
+func WithActivity() HarnessOption { return func(c *harnessConfig) { c.activity = true } }
+
+// WithAppCeiling sets the per-grant request ceiling (ECONUMO_RATE_LIMIT_APP);
+// without it the harness runs with none.
+func WithAppCeiling(n int) HarnessOption { return func(c *harnessConfig) { c.appCeiling = n } }
+
+// WithOAuthServerOff serves the instance from a plain-http public address,
+// which turns the OAuth server off.
+func WithOAuthServerOff() HarnessOption { return func(c *harnessConfig) { c.oauthServerOff = true } }
+
+// FlushActivity writes everything the recorder holds; it needs WithActivity.
+func (h *Harness) FlushActivity(t *testing.T) {
+	t.Helper()
+	if h.activity == nil {
+		t.Fatal("FlushActivity needs a harness built WithActivity")
+	}
+	if err := h.activity.Flush(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// WithAppsUserInstallOff turns installing apps by their address off.
+func WithAppsUserInstallOff() HarnessOption {
+	return func(c *harnessConfig) { c.appsUserInstallOff = true }
+}
+
+// WithAppsOff turns embedded apps off (ECONUMO_APPS=false).
+func WithAppsOff() HarnessOption { return func(c *harnessConfig) { c.appsOff = true } }
 
 // WithWebPush offers web push with a fake push client and ParityVAPIDKey, and
 // seeds the owner's second session and full-scope PAT (Auth "owner2", "pat").
@@ -423,6 +477,12 @@ func (h *Harness) Replay(t *testing.T, calls []Call) ([]int, [][]byte) {
 			tok = IngestToken
 		case "read":
 			tok = ReadToken
+		case "appwrite":
+			tok = AppWriteToken
+		case "fullpat":
+			tok = FullPATToken
+		case "appnotify":
+			tok = AppNotifyToken
 		case "owner2":
 			tok = OwnerToken2
 		case "pat":

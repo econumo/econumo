@@ -5,11 +5,14 @@ import { IDBFactory } from 'fake-indexeddb'
 import { fixtureAccounts, fixtureOwner, fixtureUser } from '@/test/fixtures'
 import { installTransactionTracking, resetRevisions } from '@/features/transactions/revisionTracking'
 import { delayTransactionCompletion } from '@/test/idbDelay'
+import { queryKeys } from '@/app/queryKeys'
 import { createAppQueryClient } from './appQueryClient'
 import { resetDbForTests } from './db'
 import { rememberedEmail } from './config'
 import { createKey, loadStoredKey } from './importCrypto'
 import { QUERY_CACHE_KEY, clearPersistedQueryCache, createPersistOptions } from './queryPersist'
+import { removeToken } from './storage'
+import { endAppsSession, installAppsSessionListener, uninstallAppsSessionListenerForTests } from '@/features/apps/session'
 import { STORE_TIMEOUT_MS, loadBuckets, putBuckets, putSnapshot, resetTransactionStoreForTests, storeBuster, tryLoadStored, type Bucket } from './transactionStore'
 
 function defaultRetry(): (failureCount: number, error: unknown) => boolean {
@@ -63,6 +66,11 @@ it('never persists a paused write: a login waiting for the network holds the pas
 it('never persists the transactions list: it lives in IndexedDB', () => {
   const should = createPersistOptions().dehydrateOptions.shouldDehydrateQuery
   expect(should({ queryKey: ['transactions'], state: { status: 'success' } })).toBe(false)
+})
+
+it('never persists the app notification list', () => {
+  const should = createPersistOptions().dehydrateOptions.shouldDehydrateQuery
+  expect(should({ queryKey: ['appNotifications'], state: { status: 'success', data: { items: [], apps: {} } } })).toBe(false)
 })
 
 it('persists a report of up to 37 months and leaves longer ones out', () => {
@@ -356,6 +364,143 @@ it('never persists an AI match-text answer', () => {
 it("never persists billing's subscription view", () => {
   const should = createPersistOptions().dehydrateOptions.shouldDehydrateQuery
   expect(should({ queryKey: ['billingAccess'], state: { status: 'success' } })).toBe(false)
+})
+
+it('never persists activity queries', () => {
+  const options = createPersistOptions()
+  const queryClient = new QueryClient()
+  const page = { items: [], apps: [], timezone: 'UTC', nextCursor: null }
+  queryClient.setQueryData(queryKeys.appActivity(null), { pages: [page], pageParams: [undefined] })
+  queryClient.setQueryData(queryKeys.appActivity('e1000000-0000-0000-0000-000000000003'), { pages: [page], pageParams: [undefined] })
+  queryClient.setQueryData(['user'], fixtureUser)
+  expect(dehydrate(queryClient, options.dehydrateOptions).queries.map((q) => q.queryKey)).toEqual([['user']])
+})
+
+describe('the apps list in the persisted snapshot', () => {
+  const bigLogo = 'data:image/png;base64,' + 'A'.repeat(87_000)
+  const smallLogo = 'data:image/png;base64,AAAA'
+  const apps = [
+    { id: 'a1', name: 'Big', logo: bigLogo, hasNotifications: true },
+    { id: 'a2', name: 'Small', logo: smallLogo, hasNotifications: true },
+  ]
+
+  beforeEach(() => {
+    localStorage.clear()
+    window.econumoConfig = {}
+    globalThis.indexedDB = new IDBFactory()
+    resetDbForTests()
+    resetTransactionStoreForTests()
+    localStorage.setItem('token', 'eco_ses_test')
+    localStorage.setItem('sessionUserId', fixtureUser.id)
+  })
+
+  afterEach(() => vi.useRealTimers())
+
+  function snapshotOf(options: ReturnType<typeof createPersistOptions>, queryClient: QueryClient) {
+    return { buster: options.buster, timestamp: Date.now(), clientState: dehydrate(queryClient, options.dehydrateOptions) }
+  }
+
+  type Stored = { clientState: { queries: { queryKey: unknown[]; state: { data: unknown } }[] } }
+  const roots = (stored: Stored | undefined) => stored?.clientState.queries.map((q) => q.queryKey[0]) ?? []
+  const fromLocalStorage = () => JSON.parse(localStorage.getItem(QUERY_CACHE_KEY) ?? 'null') as Stored | undefined
+
+  it('the persisted snapshot holds the apps list with trimmed logos and never the authserver root', async () => {
+    const queryClient = new QueryClient()
+    queryClient.setQueryData(['apps'], apps)
+    queryClient.setQueryData(['authserver', 'connected-apps'], [{ id: 'g1' }])
+    queryClient.setQueryData(['appNotifications'], { items: [{ id: 'n1', appId: 'a1', text: 'x', path: '', expiresAt: '' }], apps: {} })
+    queryClient.setQueryData(['user'], fixtureUser)
+    const options = createPersistOptions({ throttleTime: 0 })
+    await options.persister.persistClient(snapshotOf(options, queryClient))
+
+    await waitFor(() => expect(fromLocalStorage()).toBeTruthy())
+    const stored = fromLocalStorage()!
+    expect(roots(stored).sort()).toEqual(['apps', 'user'])
+    const persistedApps = stored.clientState.queries.find((q) => q.queryKey[0] === 'apps')!.state.data as typeof apps
+    expect(persistedApps.map((a) => a.logo)).toEqual(['', smallLogo])
+    expect(persistedApps.map((a) => a.hasNotifications)).toEqual([false, false])
+    // the in-memory list keeps every logo
+    expect(queryClient.getQueryData<typeof apps>(['apps'])![0].logo).toBe(bigLogo)
+
+    await waitFor(async () => expect(roots((await tryLoadStored())?.snapshot as Stored | undefined).sort()).toEqual(['apps', 'user']))
+    const copy = (await tryLoadStored())!.snapshot as Stored
+    expect((copy.clientState.queries.find((q) => q.queryKey[0] === 'apps')!.state.data as typeof apps).map((a) => a.logo)).toEqual(['', smallLogo])
+    expect((copy.clientState.queries.find((q) => q.queryKey[0] === 'apps')!.state.data as typeof apps).map((a) => a.hasNotifications)).toEqual([false, false])
+  })
+
+  it('a throttled persist queued before sign-out never writes the apps snapshot afterwards', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const queryClient = new QueryClient()
+    queryClient.setQueryData(['apps'], apps)
+    queryClient.setQueryData(['user'], fixtureUser)
+    const options = createPersistOptions({ throttleTime: 1000 })
+    await options.persister.persistClient(snapshotOf(options, queryClient))
+
+    endAppsSession(queryClient)
+    removeToken()
+    await clearPersistedQueryCache()
+    // a late list response cannot refill the cache: the session it was asked for is gone
+    queryClient.setQueryData(['apps'], undefined)
+    vi.advanceTimersByTime(1500)
+    vi.useRealTimers()
+
+    expect(roots(fromLocalStorage())).not.toContain('apps')
+    await new Promise((r) => setTimeout(r, 50))
+    expect(roots((await tryLoadStored())?.snapshot as Stored | undefined)).not.toContain('apps')
+  })
+
+  it('a persist queued before endAppsSession drops the apps query even under the same token', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const queryClient = new QueryClient()
+    queryClient.setQueryData(['apps'], apps)
+    queryClient.setQueryData(['user'], fixtureUser)
+    const options = createPersistOptions({ throttleTime: 1000 })
+    await options.persister.persistClient(snapshotOf(options, queryClient))
+
+    endAppsSession(queryClient)
+    vi.advanceTimersByTime(1500)
+    vi.useRealTimers()
+
+    expect(roots(fromLocalStorage())).toEqual(['user'])
+    await waitFor(async () => expect(roots((await tryLoadStored())?.snapshot as Stored | undefined)).toEqual(['user']))
+  })
+
+  it('a persist queued before another tab switched the session user writes no apps, with no frame mounted', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const queryClient = new QueryClient()
+    queryClient.setQueryData(['apps'], apps)
+    queryClient.setQueryData(['user'], fixtureUser)
+    installAppsSessionListener(queryClient)
+    try {
+      const options = createPersistOptions({ throttleTime: 1000 })
+      await options.persister.persistClient(snapshotOf(options, queryClient))
+
+      window.dispatchEvent(new StorageEvent('storage', { key: 'sessionUserId', oldValue: 'u1', newValue: 'u2', storageArea: localStorage }))
+      expect(queryClient.getQueryCache().findAll({ queryKey: ['apps'] })).toEqual([])
+      vi.advanceTimersByTime(1500)
+      vi.useRealTimers()
+
+      expect(roots(fromLocalStorage())).toEqual(['user'])
+      await waitFor(async () => expect(roots((await tryLoadStored())?.snapshot as Stored | undefined)).toEqual(['user']))
+    } finally {
+      uninstallAppsSessionListenerForTests()
+    }
+  })
+
+  it('a persist queued under one user is not written with its apps after a switch to another', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const queryClient = new QueryClient()
+    queryClient.setQueryData(['apps'], apps)
+    queryClient.setQueryData(['user'], fixtureUser)
+    const options = createPersistOptions({ throttleTime: 1000 })
+    await options.persister.persistClient(snapshotOf(options, queryClient))
+
+    localStorage.setItem('token', 'eco_ses_other')
+    vi.advanceTimersByTime(1500)
+    vi.useRealTimers()
+
+    expect(roots(fromLocalStorage())).toEqual(['user'])
+  })
 })
 
 describe('the bridge list after a failed refresh', () => {

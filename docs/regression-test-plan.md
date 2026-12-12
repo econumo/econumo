@@ -5413,10 +5413,18 @@ and an MCP client — Claude Code (`claude mcp add --transport http econumo
 - [ ] 📱 Settings > Profile > Connected apps lists each approved app with its
       name, "Sends you back to <host>" (or "Runs on this computer" for a
       loopback client), "Connected <date>" and "Last used <when>".
+- [ ] 📱 An app that opens inside Econumo (12d, needs `ECONUMO_APPS=true`) is ONE entry in Connected apps
+      however often it was opened: its name (with "Official" for an official
+      app), "Opens inside Econumo", ONE "Connected <date>" / "Last used <when>"
+      line (connected since its first connection, last used at its latest; no
+      count), and Uninstall instead of Revoke. Uninstall
+      asks "<app> will lose access to your Econumo data and leave the menu.";
+      confirming removes the entry, the app's launcher leaves the sidebar, and
+      an official app moves to "Available apps" in Settings > Apps.
 - [ ] Connecting the same app again (for example Claude Code: `/mcp` > Clear
       authentication, then Authenticate) leaves ONE entry for it under Connected
       apps, not two, and the old connection's tokens stop working.
-- [ ] Revoke on a connected app asks for confirmation ("<app> will lose access
+- [ ] Revoke on a connected app (an ordinary client such as Claude or Codex) asks for confirmation ("<app> will lose access
       to your Econumo data."); confirming removes it from the list and the
       client's next tool call is rejected with 401 and it prompts to sign in
       again; Cancel keeps it. Works on a read-only account too.
@@ -5451,7 +5459,9 @@ phone signed in as the same user.
       style] and an End time row [22:00 or 10 PM] ("In your time zone." under them), "What to
       notify about" with one "Low balance" toggle ("An account can't cover an upcoming payment"),
       then "Channels" with an Inbox toggle, the Push notifications row (when a key is set) and the
-      Telegram row, each of those two with a status line and a chevron. No text names a channel
+      Telegram row, each of those two with a status line and a chevron, then "Apps" (one row per
+      app with its logo, name and a chevron, and "These apps may send you notifications. Open an
+      app to change that." under them) only when `ECONUMO_APPS=true` and an approved app may notify (see 12f). No text names a channel
       outside its own row. There is no look-ahead setting. The layout fits the phone without
       horizontal scrolling.
 - [ ] 📱 Tapping a time row (its label or value) opens the hour picker directly (no sheet in
@@ -5701,6 +5711,516 @@ allow up to 5 minutes after the reminder hour. "Today" is the user's own day (th
       old card is never listed anyway: a reminder is only ever shown on its own day).
 - [ ] Two devices on at the same time, and a server restart at the reminder hour: still one
       reminder per day, one message per channel.
+
+## 12c. Embedded apps (platform)
+
+Needs `ECONUMO_URL` set as in 12a, `ECONUMO_APPS=true` (apps are off by default; every
+item of 12c to 12f needs it unless it says otherwise) and a small static site serving
+`/.well-known/econumo.json` (the app). Requests go straight to the API with a
+session token (`login`), or with the app's own token from `issue-app-code` and
+the `/oauth/token` exchange. The app UI is checked in 12d.
+
+- [ ] `app:register Notes --app-url https://<app>` prints `client_secret: none`;
+      `app:show <id>` prints `Embeddable: yes`, the origin, the access and the
+      "Manifest fetched" time; `app:list` has the ORIGIN, ACCESS and FETCHED
+      columns. An unreachable or invalid address fails and stores no app.
+- [ ] 📱 Off by default: with `ECONUMO_URL` as in 12a and `ECONUMO_APPS` unset, an
+      official app registered with `app:register ... --app-url` does not appear:
+      no "Apps" group in the sidebar, no Apps row in Settings, no Apps list on
+      Settings > Profile > Notifications, no Apps section in the Inbox, and no
+      `get-app-list` or `get-app-notification-list` request is made. Opening
+      `/apps/<id>`, `/settings/apps` or `/settings/apps/<id>` goes to the home
+      page. Settings > Profile > Connected apps and an MCP client (12a) work as
+      before: the activity page (Profile > Security > Activity) lists the MCP
+      client's requests, and its breadcrumb and back arrow lead to Profile. With `ECONUMO_URL` unset as well, the activity
+      page still opens from Profile > Security and lists API tokens' requests.
+- [ ] With `ECONUMO_APPS` off, `get-app-list` answers an empty list;
+      `approve-app` and `issue-app-code` for an official app answer "App not
+      found."; `preview-app` and `install-app` by address answer "Installing apps
+      by address is not available on this server." even with
+      `ECONUMO_APPS_USER_INSTALL=true`; an app token issued before answers 401
+      "Invalid access token"; `/oauth/token` refuses the app's codes and refresh
+      tokens (`invalid_grant`); a CORS preflight from the app's origin gets no
+      `Access-Control-Allow-Origin`; the daily manifest refresh fetches nothing.
+      `uninstall-app` still works.
+- [ ] Turning it on: an instance that ran with apps on (official app approved,
+      an app installed by address, an app notification waiting) restarted with
+      `ECONUMO_APPS` unset shows nothing of them; restarted again with
+      `ECONUMO_APPS=true`, the apps, their approvals, their unexpired tokens and
+      the waiting notification (Inbox row and dot) are back. A notification sent
+      less than a day before the switch went off and turned on again within
+      that day is then delivered to the external channels; an older one is not
+      (its delivery lifetime is 24 hours).
+- [ ] `app:update <id> --refresh` after the app changes only its name keeps
+      users' approvals (the next `issue-app-code` still returns a code); after it
+      changes `access`, the next `issue-app-code` answers "This app needs your
+      approval before it can open." and the app's existing tokens answer 401.
+- [ ] `app:update <id> --app-url` on an MCP client that had no app URL keeps
+      its connected apps working; `app:update <id> --redirect-uri ...` on an
+      embeddable app keeps its origin among the redirect URIs; ten
+      `--redirect-uri` values that leave the origin out are refused
+      ("between 1 and 10 redirect_uris are required") and change nothing.
+- [ ] `app:register Notes --app-url https://<app>:0443` stores the origin
+      `https://<app>` (no port), and the app's CORS preflight and code exchange
+      work.
+- [ ] With `ECONUMO_APPS_USER_INSTALL=false`, `POST /api/v1/apps/preview-app`
+      answers "Installing apps by address is not available on this server.";
+      with it unset (on by default), an address on a private network (for example
+      `https://192.168.1.10`) answers "Econumo couldn't load this app. Check the
+      address and try again." and no request reaches that host.
+- [ ] Install an app by address with `ECONUMO_APPS_USER_INSTALL=true` and get
+      its token, then restart with it `false`: `get-app-list` lists only
+      the official apps; `approve-app`, `issue-app-code` and `update-app` for it
+      answer "App not found."; its token answers 401 "Invalid access token"; a
+      CORS preflight from its origin gets no `Access-Control-Allow-Origin`;
+      `/oauth/token` refuses its refresh token (`invalid_grant`). Official apps
+      keep working. `uninstall-app` still removes it. Set it `true` again
+      instead: the app, its approval and its token work again.
+- [ ] With `ECONUMO_APPS_ALLOW_HTTP` unset, Settings > Apps shows the
+      placeholder `https://app.example.com` and the hint "Install only apps you
+      trust."; `preview-app` with `http://192.168.1.10:8080` answers a 400 on the
+      `url` field and no request reaches that host; `https://192.168.1.10`
+      answers "Econumo couldn't load this app. Check the address and try again.".
+- [ ] With `ECONUMO_APPS_ALLOW_HTTP=true` (and `ECONUMO_URL=http://localhost:<port>`,
+      browser at that address), the field shows the placeholder
+      `http://192.168.1.10:8080` and the hint adds "This server also accepts http
+      and local network addresses."; an app served at `http://127.0.0.1:<port>`
+      previews (its address shown), installs, opens in its frame, signs in, and
+      its menu shows the address and Check for updates; uninstall removes it.
+      Its manifest may name an `http://` website. A manifest that redirects to
+      another host still answers "Econumo couldn't load this app.".
+- [ ] Install an app at an http or private address with
+      `ECONUMO_APPS_ALLOW_HTTP=true`, then restart with it unset: the app is
+      gone from Settings > Apps and the sidebar, its token answers 401 "Invalid
+      access token", its origin gets no CORS answer and the daily refresh skips
+      it; official apps and https apps on public addresses keep working.
+      Restart with it `true` again: the app, its approval and its token work
+      again.
+- [ ] With `ECONUMO_URL=https://...`, an app at `http://192.168.x.x` installs but
+      its frame stays blank (the browser blocks mixed content); with Econumo at
+      `http://192.168.x.x` Settings shows no Apps at all, with or without the
+      switch.
+- [ ] With `ECONUMO_APPS_USER_INSTALL=true`, the 51st app a user installs by
+      address answers "You have reached the limit of installed apps. Uninstall
+      one to add another." and is not stored.
+- [ ] The app routes (`get-app-list`, `issue-app-code`, `approve-app`, ...)
+      called with a personal access token or an OAuth token answer 401 "Invalid
+      access token".
+- [ ] A code from `issue-app-code` taken before `uninstall-app` is refused at
+      `/oauth/token` afterwards: `invalid_grant` for an official app,
+      `invalid_client` for an app installed by address (its client is gone).
+      The app's earlier tokens answer 401.
+- [ ] A `write` app token answers 401 on `user/update-password`,
+      `user/get-session-list`, `connection/generate-invite`,
+      `import/suggest-match-text`, `import/classify-rows`,
+      `transaction/suggest-import-columns`, `transaction/read-statement`,
+      `notification/add-channel-device`, `notification/update-reminder`,
+      `onboarding/turn-on-reminder`, `notification/dismiss-notification`,
+      `apps/get-app-notification-list` and `/mcp`, and 200 on
+      `transaction/create-transaction`, `budget/create-comment`,
+      `connection/get-connection-list` and `import/import-queued-event`,
+      and (for an app approved with notifications, see 12f) on
+      `apps/send-app-notification` and `clear-app-notification`, which a `read`
+      app token also reaches; with an `Origin` header other than the app's origin
+      it answers 401 everywhere; for a user whose trial lapsed its writes answer
+      402, except `set-app-launcher` and the two notification routes. A request with a `write` app token and an `X-Timezone` header, admitted
+      or refused, leaves the user's stored timezone unchanged.
+- [ ] A `write` app token changes no structure: 401 on `tag/create-tag`,
+      `category/create-category`, `payee/create-payee`, `label/create-label`,
+      `account/create-account`, `budget/create-budget`, `budget/set-limit`,
+      `currency/create-currency`, `debt/create-debt`,
+      `recurring/post-recurring-transaction`, `user/update-name`,
+      `import/create-rule`, `import/skip-queued-event` and
+      `import/accept-suggestion`. A personal API token calling `tag/create-tag`
+      is listed on the Activity page as "Tag: added", not "Request: sent".
+- [ ] A CORS preflight to `/api/v1/...` from the app's origin is answered with
+      that origin reflected (and `Vary: Origin`); from any other origin it is
+      not; an origin listed in `ECONUMO_CORS_ALLOW_ORIGIN` behaves as before. A
+      newly registered app's origin is answered within about a minute.
+- [ ] `user:change-password` and `user:deactivate` from the CLI revoke the
+      user's connected apps (MCP clients included; they did not before) and
+      clear app approvals: the next `issue-app-code` answers "This app needs
+      your approval before it can open."
+- [ ] User deletion and apps: a user who approved an official app and installed
+      another by address, with the app's token in hand, is marked
+      (`user:mark-deleted`): the app's token gets "Invalid access token" and its
+      refresh token is refused at `/oauth/token`; a sign-in cancels the mark and
+      the next `issue-app-code` answers "This app needs your approval before it
+      can open." Marked again and wiped (`user:delete`): `app:list` no longer
+      shows the app installed by address, the official app is still there, and
+      another user's approval of the official app still opens it (`issue-app-code`
+      returns a code).
+- [ ] `revoke-connected-app` on a grant of an embeddable app also clears that
+      user's approval: the next `issue-app-code` for the app answers "This app
+      needs your approval before it can open." Revoking an ordinary MCP
+      client's grant behaves as before.
+
+## 12d. Embedded apps (shell)
+
+Same setup as 12c, plus one official app (`app:register ... --app-url`) whose
+page uses the reference client `docs/apps/econumo-app.js` (guide
+`docs/apps.md`) and can send `route`, `navigate` and `launcher`. A second app
+served from another origin is installed by address. Open Econumo at the
+`ECONUMO_URL` address itself. With `ECONUMO_URL` unset (or `ECONUMO_APPS` off)
+there is no "Apps" group in the sidebar and no Apps row in Settings, and
+`/apps/<id>` and `/settings/apps` go to the home page.
+
+- [ ] 📱 Opened at the `ECONUMO_URL` address, the apps appear (sidebar group,
+      Settings > Apps). Opened at another address of the same instance (a LAN
+      address or IP, or `pnpm dev` on :9000), Settings has no Apps row, the
+      sidebar has no "Apps" group, no `get-app-list` request is made, and
+      `/apps/<id>` shows "Apps aren't available on this server."
+
+- [ ] 📱 An official app appears for every user with no action: on desktop as a
+      row under the collapsible "Apps" group below the accounts, on a phone as a
+      tile in the home list's "Apps" group, and in the collapsed rail as an
+      icon below a separator after the accounts. Logos are shown, or the app's
+      icon when it has none.
+- [ ] 📱 The first tap shows the approval screen in place of the app (never over
+      it): "Open an app in Econumo", the logo, the name, "Official", the
+      description and an "Access" list: one grey row "Read your data" with the
+      hint "It will be able to read your accounts, ... It can't change
+      anything."; a `write` app's row is "Read and change your data" with the
+      hint "It will be able to read your data, add, change and delete
+      transactions, comment on budgets and import files. An import can add
+      accounts, categories, payees, tags and labels. It can't edit or delete
+      your existing accounts, categories or budgets, or change your settings."
+      An app installed by address shows "From
+      <host>" and "Installed by its address. Econumo doesn't check what this app
+      does." instead of "Official".
+- [ ] Allow is disabled for about half a second after the approval screen
+      appears (or until you move the mouse or press a key), and again after the
+      window loses focus until it is focused again; Not now works at once.
+- [ ] 📱 Allow opens the app in the page; Not now returns to the page you came
+      from (the home list when the app was opened directly), in one press even
+      when the app had moved between its own pages before it asked again.
+- [ ] After `app:update <id> --refresh` with a changed `access` in the
+      manifest, the next tap on the app (or the open app's next sign-in)
+      shows the approval screen again with the new access sentence.
+- [ ] 📱 Text the app sends with `launcher` appears on the second line of its
+      sidebar row (on a phone under the tile name; in the collapsed rail in the
+      icon's tooltip), cut to 40 characters; an app that is not allowed yet
+      shows no such line.
+- [ ] 📱 The app page's header shows the app's logo, its name and a gear; on a
+      phone it also has Back, which returns to the home list (to the menu while
+      Getting started is not finished).
+- [ ] 📱 The gear opens the app's settings popup over the app, without leaving it
+      (the address gains `settings=1`; on a phone the popup is a full-screen
+      page). Move inside the app first (so `?p=` changes), then close the popup
+      with its X, Escape, a tap outside it (desktop), and (opened again) the
+      browser's or phone's Back: each time you are back in the app on the same
+      inner page, the app is not reloaded (no loader, what you typed in it is
+      still there), and Back after closing never reopens the popup. When the
+      app changed its own page while the popup was open, the address keeps the
+      old `?p=` until the popup is gone; closing it any way (X, Escape, Close,
+      Cancel, Save, Back) keeps the app on its new page without reloading or
+      moving it, and the next Back steps through the app's pages as if the popup
+      had never been there. The popup has no Open and no Uninstall. When the app shows its
+      approval screen because its approval was lost, one Allow in the popup is
+      enough: closing it shows the app again, not a second approval screen.
+- [ ] 📱 The app's own navigation updates `?p=` in the address bar without
+      reloading the app, and browser Back and Forward step through the app's
+      pages. A report of the page the app is already on adds no history entry.
+      A link to `/apps/<id>?p=/x` opened while signed out lands on that
+      app page, at `/x`, after sign-in. An app link left in a tab whose session
+      expired or was signed out in that tab returns there only for the same
+      user: another account signing in in that tab lands on the home page.
+- [ ] An app's `navigate` to `/budget` opens the Budget; `navigate` to
+      `/settings/profile/sessions` (or any page outside home, an account,
+      Budget, Plan, Reports and Inbox) does nothing.
+- [ ] 📱 Settings > Apps looks like Settings > Categories: no toolbar button (no
+      Activity), the info card, then plain rows with
+      the drag grip on the left, the logo, the name with "Official" in small grey
+      text (not bold) on official apps, the description below it, "Not allowed
+      yet" on apps not approved, and on a desktop the same 3-dots button on the
+      right as a category row (no chevron). The installed apps
+      are in the sidebar's order; dragging a row by its grip reorders the
+      sidebar too and opens nothing. The grips are greyed out offline and while
+      the page is still loading its own list.
+- [ ] 📱 The row menu works like a category's: on a desktop a click on the row or
+      its 3 dots opens the menu; on a phone there is no 3-dots button and a tap on
+      the row opens a sheet titled with the app's name. Its items, in this order and
+      only where they apply: Allow (not allowed yet or changed: opens the popup's
+      consent, approves nothing by itself; an app on Econumo's own address gets
+      none), Settings (every app, allowed or not: opens the same popup, in its
+      consent state for an app not allowed yet), Check for updates (apps installed
+      by address; it reports "Checked for updates."), and Uninstall in red, last.
+      There is no Open. Offline, Check for updates and Uninstall are greyed out;
+      Allow and Settings still open the popup.
+- [ ] 📱 Uninstall from the row menu asks first ("<name> will lose access to your
+      Econumo data and leave the menu.", Cancel / Uninstall), then the row
+      disappears and you stay on Settings > Apps; while it runs the item is greyed
+      out, so it cannot be sent twice. It works in every state: allowed, not allowed
+      yet, changed, and an app on Econumo's own address. Offline, the dialog's
+      Uninstall is greyed out (Cancel still closes it).
+- [ ] 📱 Settings (or Allow) opens that app's settings popup over the list (a
+      full-screen page on a phone, a dialog on a desktop); the address becomes
+      `/settings/apps/<id>`. The X, Escape, a tap outside and Back close it and
+      the address returns to `/settings/apps`; Back once more leaves Settings >
+      Apps (it does not reopen the popup). Opening `/settings/apps/<id>` from a
+      link (the Notifications page's Apps list, a bookmark) shows the list with
+      the popup open; closing it leaves `/settings/apps`. Reached from
+      Settings > Apps, the phone's back arrow still returns to Settings after a
+      popup was opened and closed.
+- [ ] 📱 An uninstalled official app is listed under "Available apps" with
+      Install; Install brings its launcher back, and the next tap asks for
+      approval again.
+- [ ] 📱 Install by address: entering the app's address and Continue shows the
+      approval facts with an Install button (Allow's half-second protection
+      applies); Install opens the app, which can call the Econumo API at once
+      (no CORS refusal in the browser console for its first calls). An address
+      already installed shows "This app is already installed." and Open. With
+      `ECONUMO_APPS_USER_INSTALL=false` the Install by address section is gone.
+- [ ] Uninstall (in the Settings > Apps row menu or in Connected apps) of an app
+      installed by address removes it from the sidebar, Settings > Apps and
+      Connected apps; opening its `/apps/<id>` link afterwards shows "This app
+      isn't installed."
+- [ ] 📱 The app's settings popup looks like Edit account: an "App settings" title (a
+      full-screen page on a phone), a card with the app's logo, name and, for an
+      official app, "Official" in small grey text; for an app installed by address
+      a grey "App address" row under the card with its full address
+      (`https://...`, selectable, wrapping on a phone, not editable; official apps
+      have no such row), the description, an "Access" list of
+      what was approved (read-only grey rows: "Read your data" or "Read and change
+      your data" with its hint, and "Send you notifications" when notifications were
+      approved), then the Notifications switches (one card per switch) only when
+      they were. With the switches the footer is Cancel / Save, as in Edit category;
+      without them it is a single Close. There is no Open, Uninstall or Check for
+      updates in the popup, no frame of the app and no Activity section.
+- [ ] 📱 The switches are a draft: flipping one sends nothing. Save sends the change
+      once and closes the popup (Save with nothing changed, or with a switch turned
+      back, just closes); Cancel, the X, Escape and Back close it and drop the
+      change, and the popup opened again shows the saved values. A failed save
+      ("Couldn't save. Try again.") keeps the popup open with your change.
+- [ ] 📱 For an app not allowed yet (or one whose manifest changed: "This app
+      changed") the popup shows the app's card, then the consent once: the
+      description, the same "Access" list showing what Allow grants (the
+      notifications row only when the app asks), and Not now and Allow at the bottom. There is no
+      Open, no Uninstall and no second logo, name or "Open an app in Econumo" heading.
+      An app installed by address shows its "App address" row here too, once (no
+      "From <host>" line). Allow
+      turns the popup into the settings above in place; Not now closes it.
+      Until the app list has been checked with the server the popup shows a
+      loader (never Open); when that check fails it shows "Your apps couldn't
+      be loaded." and Try again, still without Open. An app not allowed yet
+      whose address is Econumo's own shows "This app can't be opened: it uses
+      Econumo's own address." and no Allow and no Uninstall (it is uninstalled
+      from the row menu).
+- [ ] 📱 Offline, an app page opened offline shows the offline notice and no app;
+      an app already open when the connection drops stays as it was (same page,
+      nothing reloads) under the offline notice, which goes away when the
+      connection is back. The
+      settings popup shows the offline notice with Save and the switches
+      disabled (Cancel and Close still close it); the sidebar still lists the launchers with their logos.
+- [ ] A read-only (lapsed trial) account can approve and open apps; a `write`
+      app's approval screen adds "Your account is read-only, so this app can't
+      change anything for now." Install by address, the Install of an official
+      app under "Available apps" and the Install on an uninstalled app's page are
+      disabled there, with "Installing apps isn't available on a read-only
+      account."
+- [ ] 📱 With the app lock on, locking the app hides the open app; unlocking
+      loads it again.
+- [ ] 📱 Signing out (or into another account) in another tab replaces an open
+      app with "You signed in or out in another tab." and Reload, and the
+      notice stays: after a minute or more (the list's refresh) the app does
+      not come back by itself, for the old or the new account. The same
+      happens on an app's approval screen and in the app's settings popup.
+      With the app lock set up, the tab reloads instead, as it does for other
+      pages.
+- [ ] Opening an app's own page directly in a browser tab, outside Econumo,
+      shows the app's "open this inside Econumo" state (the reference client's
+      `init` rejects with `not_in_econumo`).
+- [ ] An app page that never answers shows "The app didn't respond." with Try
+      again after about 10 seconds; Try again starts it over. The same happens
+      about 10 seconds after an open app's frame goes to a page that never
+      answers (for example a server error page after the app reloaded itself).
+- [ ] An open app stays open when a later refresh of the apps list fails (for
+      example a short network drop); an app page whose list never loaded shows
+      "Your apps couldn't be loaded." with Try again.
+
+## 12e. App activity
+
+Same setup as 12d, with a `write` app and Claude connected as in 12a. The combined list is
+Settings > Profile > Security > Activity (`/settings/profile/activity`), its only entry:
+Settings > Apps has no Activity button, Connected apps has no Activity links, and an app's
+settings popup has no Activity section. The page needs neither `ECONUMO_APPS` nor the OAuth server: it also lists
+the requests of the user's API tokens, which work on every install.
+
+- [ ] 📱 Settings > Profile > Security has an "Activity" row as the last row of the section (below "Connected apps" where that row shows), in the
+      same style (no badge, a chevron), on every install: with `ECONUMO_URL` unset, with
+      `ECONUMO_APPS` off, and in the desktop app. It opens the page titled "Activity" with
+      the info card "What apps and API tokens did with your data."; its breadcrumb reads
+      Settings > Profile and the back arrow returns to Profile.
+- [ ] Settings > Apps has no Activity button (on a phone no History icon) and Connected
+      apps rows have no "Activity" link. However the page was reached (also typed into the
+      address bar after visiting Settings > Apps), its breadcrumb reads Settings > Profile
+      and the back arrow returns to Profile.
+- [ ] 📱 API tokens: create an API token named "Backup script" (Settings > Profile > API
+      tokens), then with it call `GET /api/v1/account/get-account-list` and `POST
+      /api/v1/transaction/create-transaction`. The Activity page lists "Transaction: added"
+      (plain text: only accounts are links) and "Accounts: read 1 time", each
+      under "Backup script" with "API token" after it in small grey text (not bold). The
+      select offers "Backup script API token" next to the apps and filters to it.
+- [ ] An API token calling a route no app may call: `POST /api/v1/user/update-password` with
+      an empty body shows "Request: sent" with "Refused" under it; `GET
+      /api/v1/apps/get-app-activity-list` (the log itself, sessions only) is summed as
+      "Requests: read 1 time" with "Refused: 1".
+- [ ] An Apple Wallet shortcut tap (its `ingest` API token) shows "Bank transaction:
+      received" under the token's name; the same token calling `GET
+      /api/v1/account/get-account-list` shows "Requests: denied 1 time".
+- [ ] An API token used as Claude's MCP credential (`/mcp` with `Authorization: Bearer
+      eco_pat_...`): each tool call counts once ("Accounts: read 1 time" for one
+      `list_accounts`), with no extra "Request" line.
+- [ ] Repeats that name nothing share an entry: an API token sending the same refused
+      write (`POST /api/v1/user/update-password` with an empty body) three times within a
+      minute shows one "Requests: sent 3 times" with "Refused" under it. Writes that
+      name a resource (three transactions added) stay three entries.
+- [ ] Deleting the API token keeps its entries listed and filterable under its name; an expired or deleted token's further calls answer
+      401 and add nothing.
+- [ ] A readonly user's API token: a write answers 402 and is listed as "Request: denied";
+      reads are listed as usual.
+
+- [ ] 📱 A transaction the app adds appears as "Transaction: added" with the time and the
+      app's name, newest first, under a heading for its day.
+- [ ] The app's reads appear as one line per kind of data and day, for example
+      "Transactions: read 14 times", with "last at" and the time of the latest read.
+- [ ] A write the app was allowed to make but that failed validation (for example
+      `create-transaction` with no account) keeps its own name, "Transaction: added", with
+      "Refused" under it.
+- [ ] A request refused before it ran shows as "Request: denied" with no "Refused" under it:
+      an app token sent with an `Origin` header of another website, or a `read` app token
+      calling `POST /api/v1/tag/create-tag`. Reads refused this way (a `GET` with the other
+      website's `Origin`) are summed per day as "Requests: denied N times", with no
+      "Refused: N" under it when every read of that line was refused; a "Failed: N" still
+      shows.
+- [ ] An account created through an API token (`create-account`) or Claude's
+      `create_account` tool shows "Account: added" and opens that account's page when
+      tapped (an embedded app cannot create one); after the account is deleted (or no longer shared with you) the same entry is
+      plain text.
+- [ ] A recurring payment posted through an API token (`post-recurring-transaction`;
+      an embedded app cannot post one) reads "Recurring transaction: posted" and links
+      nothing. A CSV import by the app (`import-transaction-list`) reads "Transaction:
+      imported" and links nothing.
+- [ ] 📱 The combined page "Activity" lists every app's and API token's entries; the "App or
+      API token" select filters to one and "All apps and API tokens" clears the filter; "Show more" loads the next 50
+      entries until there are no more. With no activity it shows "No activity yet."
+- [ ] `/settings/profile/activity?app=<unknown or another user's app id>` shows the "All apps
+      and API tokens" placeholder in the select and "No activity yet.", with no error.
+- [ ] Opening `/settings/profile/activity?app=<an app with history>` on a slow connection
+      (DevTools throttling "Slow 3G"): until the list loads the "App or API token" select is
+      greyed out and shows no app and not "All apps and API tokens"; then it shows that app's
+      name.
+- [ ] With the combined page open, sign out in a second tab and sign in there as another
+      user: the first tab at once shows "You signed in or out in another tab." with
+      "Reload" instead of the select and the list, and none of the first user's entries or
+      app names stay on screen (also with the select open). Reload shows the second
+      user's activity.
+- [ ] With every app uninstalled, an uninstalled app's entries stay listed and filterable.
+- [ ] User deletion and activity: user A uses an app A installed by address and an official
+      app, and user B has Activity entries for both (B's entries for A's app inserted into
+      `app_activity` by hand if B cannot connect to it). Wipe A (`user:mark-deleted`, then
+      `user:delete`): no `app_activity` row names A as its user, and B's Activity page still
+      lists every entry, those of A's deleted app under its name.
+- [ ] With Econumo opened at another address of the same instance (as in 12d), the
+      combined page and its app filter work the same.
+- [ ] Another user with whom the account is shared sees none of the app's entries for
+      changes it made on that account on their own Activity page.
+- [ ] 📱 Offline, the combined page shows "Not available offline", even when a list was
+      loaded before.
+- [ ] With `ECONUMO_RATE_LIMIT_APP=5`, Claude's requests beyond five within a minute
+      (protocol traffic counts) answer HTTP 429 "Too many attempts. Try again later." and
+      the day's list shows "Requests: denied N times". A second sign-in of the same app (a
+      new connection) gets its own five.
+- [ ] After the browser's timezone changes (then reload), the list groups entries by days
+      in the new timezone and the times move with it.
+- [ ] 📱 On a phone the combined page fits the screen: long app
+      names are cut, and the select and "Show more" are usable.
+
+## 12f. Notifications from apps
+
+Same setup as 12d, with an app whose manifest has `"notifications": true` and a page that
+sends `POST /api/v1/apps/send-app-notification` (and `clear-app-notification`) with
+its own token (guide `docs/apps.md`, section Notifications). External channels as in 12b.
+"Switches" are Send notifications and Show a dot on the icon in the app's settings popup.
+
+- [ ] 📱 The approval screen (and the settings popup's consent) of an app that asks shows
+      a second "Access" row, "Send you notifications"; an app that does not ask shows no
+      such row.
+- [ ] An approval sent from a screen that did not show that row (a tab loaded before the
+      deploy, or `approve-app` without `notificationsAcknowledged`) does not grant
+      notifications: the app keeps asking for approval, and a token the app got before
+      (`issue-app-code` refuses until approval) answers 400 "This app isn't approved to send
+      notifications." on a send.
+- [ ] After the upgrade an app approved earlier asks for approval again on its next open;
+      until then its existing token still reads and writes data, but its sends answer 400.
+      Allow from the new screen makes sends work, also with a token minted before.
+- [ ] 📱 A notice appears in the Inbox's "Apps" section, the last section, with the app's
+      logo and name and the text as plain text (markup, a URL or a right-to-left override
+      shows literally, not as a link); it is counted in the Inbox badge.
+- [ ] 📱 Open on a notice opens the app at the notice's path (`?p=` in the address bar)
+      and does not dismiss it. Dismiss removes it from the Inbox and the badge.
+- [ ] After Dismiss, the app sending the same id again brings nothing back. Turning both
+      switches off and then on again frees the id: the next send of it shows again.
+- [ ] Sending the same id again while it is shown replaces its text in the Inbox and sends
+      nothing again on Telegram or push. Clear removes it from the Inbox at the next refresh.
+- [ ] A 21st active notice of one app drops the oldest one from the Inbox.
+- [ ] 📱 The launcher shows a dot while the app has a notice waiting: on the sidebar row,
+      in the collapsed rail and on the phone tile. On the selected (open) launcher the dot
+      is white. It goes after Dismiss or a clear (at the next list refresh), is absent
+      offline and after sign-out. While the desktop Apps group is collapsed no dot shows
+      anywhere (known limit).
+- [ ] A screen reader announces "<app name>: notifications waiting" on the row, the rail
+      button (together with the launcher text, when the app set one) and the tile.
+- [ ] 📱 Offline, right after the connection comes back (until the lists have been
+      refreshed), and after a failed refresh, the Apps section, its part of the badge and the
+      dots are absent; the Inbox never flashes "All caught up" while the app notice list is
+      still loading.
+- [ ] 📱 The app's settings popup shows a "Notifications" card with the two switches only for
+      an approved app that asks for notifications, with Cancel / Save below. The switches
+      and Save are disabled offline, while a save runs and until the apps list has been
+      refreshed after opening the page. A change takes effect only on Save (see 12d). A save
+      that fails (connection lost) shows "Couldn't save. Try again.", keeps the popup open
+      and leaves the saved values unchanged.
+- [ ] Send off: the app's notices leave the Inbox and nothing more is sent on Telegram or
+      push, also a message that was on its way; the dot stays. Send back on: the notices
+      still active show in the Inbox again, but nothing sent before (or in the second of the
+      change) goes out on Telegram or push.
+- [ ] Dot off hides the dot only. Both off: everything the app sent this user is removed
+      (dismissed notices too), and sends store nothing until a switch is back on.
+- [ ] The Inbox switch (12b) off hides the Apps section and its part of the badge, but not
+      the dot and not the Telegram or push copies.
+- [ ] Telegram: a notice arrives as one message starting "App: <app name>", then the text,
+      then "Open in Econumo: <link>"; it is not sent again on a repeat of the id.
+- [ ] 📱 A push shows "App: <app name>" as the title and the text as the body; tapping it
+      opens the app in Econumo at the notice's path (after the app lock, when set).
+- [ ] Nothing arrives on Telegram or push outside the user's notification hours; a notice
+      first sent more than 24 hours before the hours open, or expired by then, never
+      arrives.
+- [ ] Uninstall (in Settings > Apps or in Connected apps), a password reset and
+      `user:deactivate` remove the app's notices (Inbox and dot). A send after an uninstall
+      answers 401 "Invalid access token".
+- [ ] A read-only (lapsed trial) user still receives the app's notices (the app's sends
+      answer 200), and can dismiss them and change the switches.
+- [ ] 📱 The Notifications page (12b) lists under "Apps" every approved app that may notify,
+      with its logo and name, each opening the app's settings popup over Settings > Apps;
+      with no such app the group is absent.
+- [ ] The app's sends and clears appear in its activity (12e) as "Notification: sent" and
+      "Notification: removed", without the notice's id or text.
+- [ ] 21 sends of one app within a minute: the 21st answers 429 "Too many attempts. Try
+      again later.", refused and malformed sends included in the count.
+- [ ] A send from an app approved without notifications answers 400 with
+      `"messageCode":"authserver.app_notifications_not_approved"`; `set-app-notifications`
+      for such an app answers the same code and changes nothing.
+- [ ] A send whose `path` holds a malformed percent-escape (`/a?x=%zz`) or an encoded
+      line break or invisible character in its query (`/a?x=%0A`) answers 400; `/a?q=caf%C3%A9`
+      is stored and Open leads to it.
+- [ ] User deletion and app notifications: user A has a notice from an official app in the
+      Inbox, and user B has notices from the official app and from an app A installed by
+      address (B's install and notice of A's app inserted by hand if B cannot approve it).
+      `user:mark-deleted` A: A's notice is gone at once (a sign-in
+      cancels the mark and shows no notice). `user:delete` A: B's notice from A's app leaves
+      B's Inbox (and B's app dot), no `notification_deliveries` row of it is left, and B's
+      notice from the official app stays.
 
 ## 13. Cross-cutting & platform
 

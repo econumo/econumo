@@ -1,12 +1,15 @@
 package authserver
 
 import (
+	"context"
 	"net/url"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/econumo/econumo/internal/model"
 	"github.com/econumo/econumo/internal/shared/port"
+	"github.com/econumo/econumo/internal/shared/vo"
 )
 
 const (
@@ -35,6 +38,25 @@ type Service struct {
 	clock   port.Clock
 	limiter Limiter
 	issuer  string
+	fetcher ManifestFetcher
+	order   AppOrderStore
+	// userInstall lets users install apps by their address (ECONUMO_APPS_USER_INSTALL).
+	userInstall bool
+	// appsDisabled is ECONUMO_APPS off: every embeddable client is inert.
+	appsDisabled bool
+	// allowHTTP is ECONUMO_APPS_ALLOW_HTTP: an app installed by address may use
+	// plain http and a private or loopback address.
+	allowHTTP bool
+	// originsChanged tells this process's CORS origin set to reload.
+	originsChanged func()
+
+	// notifications is nil in bare test services, where no app notification exists.
+	notifications AppNotifications
+
+	activity ActivityRepository
+	accounts AccountVisibility
+	// activityPageSize is lowered by tests; zero means defaultActivityPageSize.
+	activityPageSize int
 
 	hkMu   sync.Mutex
 	hkLast time.Time
@@ -67,6 +89,69 @@ func secureIssuer(appURL string) string {
 		return ""
 	}
 	return scheme + "://" + host
+}
+
+func (s *Service) SetUserInstall(enabled bool) { s.userInstall = enabled }
+
+func (s *Service) SetAppsEnabled(enabled bool) { s.appsDisabled = !enabled }
+
+func (s *Service) SetAppsAllowHTTP(enabled bool) { s.allowHTTP = enabled }
+
+// inert is any app while ECONUMO_APPS is off, an app installed by address
+// while ECONUMO_APPS_USER_INSTALL is off, and one installed by an http, local
+// or private address while ECONUMO_APPS_ALLOW_HTTP is off: it is kept but
+// neither listed, opened, refreshed nor admitted, so turning the switch back
+// on restores it.
+func (s *Service) inert(c *model.OAuthClient) bool {
+	return c.App != nil && s.inertApp(c.IsGlobal, c.App.Origin)
+}
+
+func (s *Service) inertApp(global bool, origin string) bool {
+	if s.appsDisabled {
+		return true
+	}
+	return !global && (!s.userInstall || !s.allowHTTP && model.AppOriginNeedsHTTPAllowance(origin))
+}
+
+// userFetchPolicy is the fetch of an address a user gave.
+func (s *Service) userFetchPolicy() FetchPolicy {
+	return FetchPolicy{AllowPrivate: s.allowHTTP, AllowHTTP: s.allowHTTP}
+}
+
+var globalFetchPolicy = FetchPolicy{AllowPrivate: true}
+
+func (s *Service) normalizeUserOrigin(raw string) (string, error) {
+	if s.allowHTTP {
+		return model.NormalizeAppOriginAllowingHTTP(raw)
+	}
+	return model.NormalizeAppOrigin(raw)
+}
+
+// userURLFieldError answers what the request's Validate left to the service
+// for an address that needs ECONUMO_APPS_ALLOW_HTTP: the address error while
+// the switch is off, else the access error. Preview has no access field
+// (access "" with checkAccess false).
+func (s *Service) userURLFieldError(key, raw string, checkAccess bool, access string) error {
+	if !s.allowHTTP {
+		return model.AppURLFieldError(key, raw)
+	}
+	if checkAccess {
+		return model.AppAccessFieldError(access)
+	}
+	return nil
+}
+func (s *Service) SetAppOrderStore(st AppOrderStore) { s.order = st }
+
+func (s *Service) SetAppNotifications(p AppNotifications) { s.notifications = p }
+
+// dropAppNotifications runs before every statement that removes or changes an
+// approval: the notifications cascade from the install, and the cascade would
+// lock them before their deliveries, against the lock order.
+func (s *Service) dropAppNotifications(ctx context.Context, clientID vo.Id, userID *vo.Id) error {
+	if s.notifications == nil {
+		return nil
+	}
+	return s.notifications.DeleteForClient(ctx, clientID, userID)
 }
 
 func (s *Service) Enabled() bool       { return s.issuer != "" }

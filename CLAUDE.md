@@ -97,6 +97,9 @@ make web-install | web-run | web-test | web-lint | web-bundle   # pnpm install |
 - **Comments**: only exceptional scenarios and non-obvious business or frozen-contract
   rationale (the why). No comments restating a name or signature, no section dividers. Leave
   Swagger `// @…` blocks and `// Code generated … DO NOT EDIT.` markers intact.
+- **App activity**: a new app-allowed route or MCP tool names its activity subject and verb; a
+  new subject gets its `apps.activity.subject.*` and `apps.activity.subjects.*` keys, a new
+  verb its `apps.activity.verb.*` key (guard `i18ntest/activity_keys_test.go`).
 
 ## Architecture
 
@@ -105,7 +108,7 @@ make web-install | web-run | web-test | web-lint | web-bundle   # pnpm install |
 ```
 cmd/econumo/main.go      entrypoint: serve / healthcheck / resource:action commands
 internal/
-  shared/                dependency-free kernel: vo, errs, datetime, port, reqctx, sortkey
+  shared/                dependency-free kernel: vo, errs, datetime, port, reqctx, sortkey, activity
   model/                 every feature's entities, value objects and request/result DTOs
                          (<feature>.go, <feature>_dto.go); imports only shared
   <feature>/             behavior only: <verb>.go use cases on a Service, repository.go
@@ -140,8 +143,8 @@ interface in its own package (typed in `model`) and `internal/server` wires an a
 `gen/pgsql`). A repo declares a `querier` interface in the canonical (sqlite) types, has two
 thin adapters (`sqlite.go` passthrough, `pgsql.go` conversion shim) chosen once in the
 constructor, and writes each method once with no per-driver branching. Reference repos:
-`internal/{tag,user,currency}/repo`. Exception: `internal/budget/repo/read.go` is hand-built
-dynamic SQL and branches by design.
+`internal/{tag,user,currency}/repo`. Exceptions: `internal/budget/repo/read.go` and
+`internal/authserver/repo/activity_list.go` are hand-built dynamic SQL and branch by design.
 
 **API handlers** are thin named methods (the name carries the swag block) calling
 `internal/web/endpoint`: `Handle` (auth + JSON body), `HandleNoBody`, `HandlePublic`, which do
@@ -171,16 +174,139 @@ is `internal/test/mcpparity/`.
   envelope.
 - Scopes: requested scopes containing `read` and not `mcp` grant `read`; anything else grants
   `mcp`. `mcp` tokens are admitted only on `/mcp`; `read` tokens only on `GET` of the nine
-  paths in `middleware.ReadScopePaths`. Everything else gets the frozen 401.
+  paths in `middleware.ReadScopePaths` (an embedded app's `read` token also reaches `POST`
+  `set-app-launcher` and the two app notification routes). Everything else gets the frozen 401.
 - Access tokens are `eco_oat_` rows, fixed 1 h; refresh tokens rotate, a replay of an old one
   revokes the grant (the most recent one within 60 s is only refused). A new code exchange
-  replaces the user's other grants for that client, except for a global app, whose grants
-  for one user coexist (two Claude accounts on one Econumo account) up to
-  `MaxGlobalGrantsPerUser`, beyond which the least recently used one is revoked.
+  replaces the user's other grants for that client, except for a global or embeddable app,
+  whose grants for one user coexist (two Claude accounts on one Econumo account, one embedded
+  app per device; redirect-flow and app grants share the cap) up to `MaxGlobalGrantsPerUser`,
+  beyond which the least recently used one is revoked.
 - A self-registered app belongs to its first approver (`authserver.app_not_yours` for anyone
   else, checked before the redirect URI); global apps come from the CLI's `app:register`.
-- The reclaim (`reset-password`, `user:change-password`) and `user:deactivate` revoke every
-  grant; `update-password` keeps them, like PATs.
+- The reclaim (`reset-password`, `user:change-password`) and `user:deactivate` (API and CLI)
+  revoke every grant and clear app approvals; `update-password` keeps them, like PATs.
+
+**Embedded apps** (spec `2026-11-29-embedded-apps-design.md`; routes in
+`internal/authserver/api/routes.go`): an OAuth client with an app URL is embeddable. Off
+unless `ECONUMO_APPS=true` (see Configuration).
+
+- Manifest at `<origin>/.well-known/econumo.json`, validated by `model.ParseAppManifest`; the
+  re-marshalled copy (and logo) is stored on `oauth_clients`, refreshed daily by a poller (an
+  atomic claim per app) and by `app:update --refresh`; a failed fetch keeps the old copy. A
+  global (operator) app's address is trusted; every user address goes through
+  `internal/infra/safefetch` (SSRF guard, no proxy; SimpleFIN's private-host override never
+  applies). Apps exist only via `app:register|update --app-url` or a user install.
+- `oauth_app_installs`: one row per (user, client), `approved` (the approved permission
+  snapshot = origin + `access` + `notifications`, and a fresh UUIDv7 `approval_id`) or
+  `uninstalled`. Checks read the stored snapshot, never the live manifest. A change of an
+  approved snapshot (refresh, uninstall, `app:disconnect|delete`, reclaim, deactivate,
+  `revoke-connected-app` on its grant) runs ONE `invalidateApp`: codes, approvals, grants and
+  tokens in one transaction, users locked in id order, then the client. Attaching an app URL
+  to a client that had none revokes nothing.
+- User deletion: the mark drops the user's app notifications (`DeleteForUser`), approvals,
+  codes and grants (`RevokeAllForUser`); the wipe deletes the apps the user owns (installed by
+  address) through `invalidateApp` (`DeleteAppsOwnedBy`, skipping one made global or deleted
+  meanwhile), which drops every user's notifications from them, before its notification step
+  (`DeleteForUserWipe`, every kind); the rest of the user's install rows go with the user-row
+  cascade. App activity rows of other users are kept.
+- Silent sign-in: `issue-app-code` (its caller sends no `Idempotency-Key`: the server exempts
+  nothing, and a replay must return a code) mints a code bound to the approved origin and
+  `approval_id`; the exchange refuses a code whose approval is no longer current. Every app
+  route takes only a live `session` token (`IsLiveSession`, checked before the
+  disabled-server check), except `set-app-launcher`, which takes the app's own token.
+- Routes: every app-specific route is in the path module `/api/v1/apps/` (swagger tag `Apps`;
+  no Go package of its own: handlers stay in `authserver/api` and `notification/api`). The
+  module's session-only routes are the SPA's app management (`get-app-list`, `preview-app`,
+  `install-app`, `update-app`, `uninstall-app`, `approve-app`, `set-app-order`,
+  `set-app-notifications`, `issue-app-code`, `get-app-activity-list`,
+  `get-app-notification-list`); the only ones an app's own token may call are
+  `set-app-launcher`, `send-app-notification` and `clear-app-notification`. A new app-only
+  route goes there too. The OAuth server's consent and connections
+  (`get-authorization-request`, `approve-authorization`, `decline-authorization`,
+  `get-connected-app-list`, `revoke-connected-app`) stay in `/api/v1/authserver/`.
+- Scope `write` (OAuth only, never a PAT) is admitted only on routes `middleware.AppAccessRoutes`
+  allows: reads, transaction and budget-comment writes, and the import routes that bring data in
+  (CSV import, import/retry a queued event, `reimport-link`); no structure, settings, recurring,
+  rule or suggestion write (`tokenOnly` keeps those routes' activity wording for personal
+  tokens; a CSV import still creates the accounts, categories, payees, tags and labels its rows
+  name), no account-security, sharing, billing or authserver route, and no
+  `apps/` route but `send-app-notification` and `clear-app-notification` (`set-app-launcher`
+  is listed as denied and admitted by its own exception, for read tokens too). Every new
+  `/api/v1` route must be classified there (guard
+  `internal/test/apiparity/app_access_guard_test.go`). An app token with an `Origin` header
+  other than its app's gets the frozen 401.
+- CORS: only while the OAuth server is enabled, `/api/v1/` answers every embeddable client's
+  origin like an `ECONUMO_CORS_ALLOW_ORIGIN` entry; the set (`authserver.AppOriginCache`)
+  reloads at most once a minute with a 5 s limit and fails closed; an install or uninstall
+  invalidates it after its commit (CLI changes, another process, wait the minute).
+- Shell: `/apps/:appId` (`?p=` the app's path); apps have no settings surface. Econumo's own
+  settings for an app are one popup (`AppSettingsDialog`) over the app (`?settings=1`) and over
+  Settings > Apps (`/settings/apps/:appId`), URL-driven so Back closes it; guide `docs/apps.md`;
+  the ten session app routes and the two app notification routes add `messageCode` to coded
+  refusals (`httpx.WithMessageCode`).
+
+**App notifications** (owned by `notification`; spec section "App notification rules",
+migrations `20261218000000` and `20261219000000`; guide `docs/apps.md` Notifications):
+
+- Routes: `apps/send-app-notification` and `apps/clear-app-notification` take only the
+  embedded app's own `read`/`write` token (explicit exception in the auth gate, not
+  `ReadScopePaths`), are app-allowed and readonly-allowed, ignore `Idempotency-Key`, and
+  answer the same empty success whatever happened. Their own limiter (20 sends / 120 clears
+  per user and app per sliding minute) is charged in the handler BEFORE the body is
+  decoded. `apps/get-app-notification-list`, `apps/set-app-notifications` and dismissal
+  of an app row need a live session; `get-notification-list` never returns app rows.
+- Consent: only a snapshot approved with `notificationsAcknowledged` grants notifications
+  (the migration turned every earlier one off); checks read the install, per user and app,
+  not per grant. Switches `notify_send`/`notify_dot` (both on at each approval); Send off
+  skips pending deliveries (`error_kind` `off`); `notify_send_since` (a whole second set in
+  Go) means no backlog: a row activated before it never goes out externally. Both off
+  deletes every row of the app for the user, dismissed ones included.
+- Cleanup of the app's rows (deliveries first) runs before every statement that removes or
+  changes an approval, in the same transaction. Cap: 20 active rows per user and app,
+  oldest evicted; expired rows deleted by the leased worker.
+- Lock order: user, client (share; exclusive for invalidation), deliveries, notifications.
+  Dispatch: lease, delivery, notification, never a user or client lock after. The expiry
+  sweep: the lease fence, then its users (id order), like the reminder pass.
+- Characters: id, text and path refuse Cc/Cf, U+2028/9, U+FFFD and the fillers
+  `model.IsBlankFiller`; only the text allows U+200D; `expiresAt` must re-format exactly.
+- SPA (`web/src/features/apps/answers.ts`): the Inbox Apps section, its badge share and the
+  dots render only from a real server answer since mount and since the last connectivity
+  change, never from cache writes.
+
+**Activity log** (`app_activity`, owned by `authserver`): every request made with an OAuth
+token that resolves to a grant (embedded apps and MCP clients, `source` `app`) or with a live
+personal token, full or ingest (`source` `token`: the token id stands in for client and grant,
+its label at request time for the name, no ceiling); never sessions, an app's
+`set-app-launcher`, `/oauth/token` or a token that does not resolve (expired, revoked).
+
+- The accumulator `internal/shared/activity` is installed by `middleware.Activity` outside
+  Recover (a panic is one `failed` row); the auth middleware attributes the request once the
+  grant resolves, before the scope gate, the Origin check and the 402. A refusal before
+  dispatch, or an app's request to an app-denied route, is the generic `request: denied`; a
+  dispatched request keeps its route's action, an app-denied route's too (a personal token's
+  "Category: added"). A personal token's admitted request to a route the table gives no
+  action is `request: read`/`request: sent` (`activity.Unclassified`), and
+  ingest is `import_event: received` (`middleware.TokenRouteAction`). MCP tool calls are recorded by receiving middleware
+  (`internal/web/mcp/activity.go`), which also recovers a tool panic for every caller.
+- Actions come from `AppAccessRoutes` and `webmcp.AddTool` (guards in apiparity and
+  mcpparity). A row names a resource only when one distinct resource was reported, of the
+  action's subject or a transaction, after the OUTERMOST transaction commits
+  (`activity.ReportCommitted`); only accounts become links.
+- One bounded queue (4096) and one writer, batches of 200, ids minted at flush. Ceiling
+  refusals fold in memory into one row per grant and minute. A row naming no resource folds
+  with its repeats (same user, source, client or token, grant, subject, verb, kind, outcome
+  and minute) into one row with a count (`fold_key` `r|…`: merged in the batch, then by the
+  fold key's upsert), for apps and personal tokens alike; a row naming a resource stays one
+  per request, and the SPA shows a count above 1 ("Transactions: added 3 times"). Best effort: a crash, a full
+  queue or a full fold map loses entries, counted in a once-a-minute WARN; a request never
+  waits. Purge after 90 days, on boot and hourly. Rows are each viewer's own history: they
+  outlive an uninstalled or deleted app (including one deleted with its owner's user wipe) or a
+  deleted token, and go only with their own user.
+- `get-app-activity-list` is session only (`IsLiveSession`), keyset-paged under a watermark,
+  days from `X-Timezone`; SPA at `/settings/profile/activity` (Profile → Security, on every
+  install, desktop included; its only entry, crumbs Settings > Profile), queries never
+  persisted and cleared by `endAppsSession`.
 
 ### Frontend
 
@@ -217,6 +343,18 @@ components with `pnpm dlx shadcn add`. Lint is oxlint, tests are vitest.
   PIN or pattern, frontend only, never sent to the server, no biometrics. The gate is in
   `RequireAuth`, which renders `LockScreen` instead of its outlet. Hidden in desktop mode:
   no Settings row, its route goes home, and a stored lock is ignored.
+- **Embedded apps** (`web/src/features/apps`, spec `2026-11-29-embedded-apps-design.md`): only
+  with the config `APPS` (OAuth server on AND `ECONUMO_APPS`; off, the routes go home through
+  `AppsOnly`; the activity page is not an apps page) and in a tab at the issuer's origin (`appsAvailable()`; elsewhere nothing about
+  apps shows). The
+  `['apps']` query is persisted with logos trimmed (`trimPersistedApps`); a frame mounts only
+  from a list fetched after mount (`useAppView`). `frameController.ts` binds each handshake to
+  a generation (a repeated `ready` or a later frame `load` starts one; one authorize in flight;
+  session, user, app and origin re-checked around `issue-app-code`, sent without an
+  `Idempotency-Key`). `protocol.ts` holds the validator, path rules and `navigate` allowlist;
+  refusals map by `appRefusalOf`, never by message. Every session end runs `endAppsSession`;
+  a session change in another tab is final for an open app view (notice with Reload, or the
+  app lock's reload).
 - **Onboarding / Getting started** (`web/src/features/onboarding`, `internal/onboarding`, specs
   `2026-11-01-onboarding-day-0-design.md`, `2026-12-09-onboarding-notifications-design.md`): steps
   `categories`, `accounts`, `plan`, then client-side `notifications` (phone only) and `connect` (the server still accepts
@@ -277,6 +415,9 @@ parity, frontend `t()` coverage, two-way coverage with `errs.AllCodes`, mail key
   PostgreSQL must answer byte-identically.
 - `internal/test/revisionguard/`: fails when an account's transaction fingerprint changes
   without its revision moving, or a row is stored without sort keys.
+- `internal/test/activitytest/`: app activity recorded end to end with real OAuth and personal tokens
+  through `apiparity.WithActivity()` and `FlushActivity` (REST and MCP rows, resources,
+  verbs, isolation), plus the per-grant request ceiling tests.
 - `internal/test/upgradetest/` (tag `upgrade`, linux): boots each minor line's released
   binary, seeds it, then upgrades to this checkout and requires a schema equal to a fresh
   install's and the same reads. Intended behavior changes are listed in `intended`.
@@ -343,6 +484,29 @@ the quick-start subset. Non-obvious points:
   one boot WARN, `decision_model` refused). Unset = AI off.
 - `ECONUMO_IMPORT_SIMPLEFIN` (default on) switches the SimpleFIN provider; Apple Wallet import
   is always on. `ECONUMO_IMPORT_ALLOW_PRIVATE_HOSTS` lifts the SimpleFIN SSRF guard.
+- `ECONUMO_APPS` (default OFF) is the embedded apps master switch, stored inverted as
+  `AppsDisabled` (a zero `config.Config` keeps apps on). Off makes EVERY embeddable client,
+  global ones included, inert like a by-address app in the next bullet, install/preview by address
+  answer `authserver.app_install_disabled`, app notifications are held (deliveries kept until
+  their lifetime, not listed, no dots), and the SPA's `APPS` is false: nothing about apps
+  shows, no apps request, `/apps/*` and `/settings/apps*` go home (`AppsOnly`), except that
+  Connected apps still lists an embedded app the user opened before, with Uninstall
+  (`uninstall-app` keeps working). The activity
+  log is not part of the switch: it records MCP clients and personal tokens too, so its page
+  (`/settings/profile/activity`) has no gate. MCP clients without an app URL,
+  `uninstall-app`, `revoke-connected-app` and the CLI are unaffected.
+- `ECONUMO_APPS_USER_INSTALL` (default on, matters only while `ECONUMO_APPS` is on) lets
+  users install apps by address (at most 50 each, `authserver.too_many_apps`); stored inverted as
+  `AppsUserInstallDisabled`, so a zero `config.Config` (tests, apiparity) has it on. Off
+  leaves only global apps: an app installed by address is kept but unlisted, not approvable,
+  launchable, updatable or refreshed, its origin gets no CORS answer, its tokens the frozen
+  401, and `/oauth/token` refuses its codes and refreshes; `uninstall-app` still removes it.
+  Nothing is deleted, so turning it back on restores everything.
+- `ECONUMO_APPS_ALLOW_HTTP` (default off) lets an app installed by address use `http://` and
+  a private or loopback address (manifest and logo fetched without the SSRF private-address
+  guard; same-origin redirects, limits and no proxy unchanged; the OAuth server's https rule
+  untouched). Off makes such an app inert like the switch above; the check reads the origin
+  literal only (`model.AppOriginNeedsHTTPAllowance`), never DNS. Served as `APPS_ALLOW_HTTP`.
 - `ECONUMO_IMPORT_BRIDGES`: up to 10 `Name=URL` operator bridges (SimpleFIN-protocol
   services), each the provider `bridge:<id>` (id = name lowercased, spaces to dashes) pinned
   to its origin (`http` and private hosts allowed, no SSRF guard, proxy or redirects).
@@ -352,6 +516,12 @@ the quick-start subset. Non-obvious points:
   `ECONUMO_RATE_LIMIT_IP` is per endpoint per client IP. The client IP comes from
   `ECONUMO_CLIENT_IP_HEADER` / `ECONUMO_CLIENT_IP_TRUSTED_PROXIES` (`middleware.ClientIP`) and
   is never logged. Over-limit is the frozen 429 envelope.
+- `ECONUMO_RATE_LIMIT_APP` (default 300, `0` = off): requests per minute per OAuth GRANT, on
+  its own one-minute limiter (not `ECONUMO_RATE_LIMIT_WINDOW`), never IP-counted, reserved by
+  the auth middleware before any refusal, so refused requests count; 429 with `Retry-After`
+  on REST and `/mcp` (each extra tool call in a JSON-RPC batch costs one more). The bound is
+  per grant, not per app: one app can hold up to `MaxGlobalGrantsPerUser` (10) live grants
+  per user.
 - `ECONUMO_DATA_SALT` and `ECONUMO_ANALYTICS` are deprecated: each is read only by its
   one-time migration (`data:remove-salt`, `migration:seed-analytics-option`).
 - `X-Timezone` header: the caller's IANA timezone for day-boundary math; persisted to
@@ -376,7 +546,10 @@ DEBUG transport line. Enrich the operation line with `reqctx.AddLogAttr(ctx, key
 - **Migrations** live in `internal/infra/storage/migrations/{sqlite,pgsql}` and run on boot;
   both engines keep the same version set. A new migration needs a version above every
   RELEASED one; on a `release/*` hotfix branch, above every migration on `main` (production
-  runs `main`). A dropped SQLite column is repaired with a table rebuild.
+  runs `main`). A dropped SQLite column is repaired with a table rebuild. A SQLite rebuild's
+  `PRAGMA foreign_key_check` covers the whole database: test a rebuild through the production
+  opener (`sqlite.New().Open`, foreign keys on) with seeded child rows, and a migration test
+  whose seed dangles foreign keys stops at its own version (`runThrough`).
 - **Command steps** (`migrations.RegisterCommand(version, "migration:<slug>")`) run a CLI
   command between SQL files with no surrounding transaction, so they must be idempotent. They
   run TODAY's code against the schema at their version: number a step above every migration
@@ -437,7 +610,10 @@ global app and prints its secret once. CLI-created users never get a trial.
   middleware's allowlist (account security actions, `update-analytics`, `update-ai`,
   `update-ai-suggestions`, `update-number-format`, `update-last-seen-version`, `update-inactivity-period`,
   `request-user-deletion`/`confirm-user-deletion`/`schedule-user-deletion`,
-  `delete-connection`, declining or approving a `read` authorization). `GET` is never restricted.
+  `delete-connection`, declining or approving a `read` authorization, the app routes
+  `approve-app`, `uninstall-app`, `issue-app-code`, `set-app-order`, `set-app-launcher`,
+  `set-app-notifications`, `send-app-notification`, `clear-app-notification`). `GET` is never
+  restricted.
 - **`Idempotency-Key`** (`internal/web/middleware/idempotency.go`): the SPA sends a UUIDv7 on
   every `POST`. The server checks the table BEFORE the handler and records the key inside the
   request's own DB transaction. A replay answers HTTP 409 with `common.operation_locked` and
@@ -458,7 +634,8 @@ global app and prints its secret once. CLI-created users never get a trial.
 - Opaque bearer tokens, stored as `hex(sha256(token))` in `access_tokens`. Kinds: `session`
   (sliding 30 days, touched at most every 5 minutes), `personal` (PAT, fixed optional expiry,
   shown once), `oauth` (MCP OAuth server). Scopes: `full`, `ingest` (PAT that may only call
-  `/api/v1/import/ingest-*`), `mcp`, `read`. There is no token refresh for sessions.
+  `/api/v1/import/ingest-*`), `mcp`, `read`, `write` (OAuth only, embedded apps, never a
+  personal token). There is no token refresh for sessions.
 - The `user` feature owns authentication; the middleware seam is
   `middleware.TokenAuthenticator`.
 - **Revocation**: `update-password` rotates the credential and revokes the OTHER sessions,
@@ -633,6 +810,16 @@ channel-neutral: a channel is named only in its own row and messages (the Telegr
 the Inbox only while that user's Inbox switch is on). Telegram linking is a 6-digit code and
 needs a session, not a PAT; credential reclaim and `user:deactivate` unlink it and delete push
 devices. Readonly users keep these settings and warnings.
+`notifications` is shared by kinds (migrations `20261215000000` and `20261218000000`):
+`low_balance`, `daily_reminder` and `app` (see App notifications) have handlers
+(`internal/notification/kind*.go`, `Service.kinds`); every low-balance statement carries
+`kind = 'low_balance'` except the shared insert and update, which the repository refuses for an
+app row (`get-notification-list` returns low-balance rows and today's reminder only), a row of an
+unknown kind hydrates with its common fields only, and
+a delivery of an unhandled kind is never rendered as a payment: it stays pending, rescheduled
+every 15 minutes with a rate-limited WARN, and is skipped (`error_kind` `kind`) 24 hours after
+its activation.
+
 **Daily reminder** (`kind` `daily_reminder`, spec `2026-12-09-onboarding-notifications-design.md`):
 opt-in, per user, one row per user-local day (`due_at_key` = the date, unique per user) on the same
 `notifications` table and channels; about no account or payment. Options `notify_reminder`

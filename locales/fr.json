@@ -996,7 +996,8 @@
       "to_review": "À vérifier",
       "failed_writes": "Non enregistré",
       "skipped": "Ignorés ({count})",
-      "suggested_rules": "Règles suggérées"
+      "suggested_rules": "Règles suggérées",
+      "apps": "Applications"
     },
     "reminder": {
       "title": "Quelque chose à noter aujourd'hui ?",
@@ -1026,6 +1027,10 @@
       "failed": "Échec de la synchronisation de {source}",
       "partial": "{source} synchronisé avec des erreurs",
       "when": "Dernière tentative {date}"
+    },
+    "apps": {
+      "open": "Ouvrir {name}",
+      "dismiss": "Ignorer"
     }
   },
   "imports": {
@@ -3265,7 +3270,19 @@
       "client_not_found": "L'enregistrement de cette application a expiré ou est inconnu. Retirez Econumo de l'application, puis ajoutez-le à nouveau.",
       "redirect_uri_mismatch": "Ce lien de connexion n'est pas valide pour cette application. Relancez la connexion depuis l'application.",
       "grant_not_found": "Application connectée introuvable.",
-      "app_not_yours": "Cette application est connectée à un autre compte Econumo. Retirez Econumo de l'application, puis ajoutez-le à nouveau."
+      "app_not_yours": "Cette application est connectée à un autre compte Econumo. Retirez Econumo de l'application, puis ajoutez-le à nouveau.",
+      "app_not_found": "Application introuvable.",
+      "app_not_approved": "Cette application a besoin de votre autorisation avant de pouvoir s'ouvrir.",
+      "app_notifications_not_approved": "Cette application n'est pas autorisée à envoyer des notifications.",
+      "app_not_installed": "Installez d'abord cette application.",
+      "app_global": "Les applications officielles sont mises à jour par le serveur.",
+      "app_install_disabled": "L'installation d'applications par adresse n'est pas disponible sur ce serveur.",
+      "manifest_unavailable": "Econumo n'a pas pu charger cette application. Vérifiez l'adresse et réessayez.",
+      "manifest_invalid": "Cette adresse ne fournit pas d'application Econumo valide.",
+      "manifest_changed": "L'application a changé depuis que vous l'avez consultée. Vérifiez-la à nouveau.",
+      "too_many_apps": "Vous avez atteint la limite d'applications installées. Désinstallez-en une pour en ajouter une autre.",
+      "app_busy": "Cette application est en cours de mise à jour. Réessayez dans un instant.",
+      "activity_cursor_invalid": "Cette liste a changé. Rechargez-la."
     },
     "oauth": {
       "provider_not_configured": "Le fournisseur de connexion n'est pas configuré",
@@ -3443,6 +3460,10 @@
     "push": {
       "title": "Solde bas"
     },
+    "app": {
+      "title": "Application : {name}",
+      "open": "Ouvrir dans Econumo : {url}"
+    },
     "reminder": {
       "title": "Des dépenses à noter aujourd’hui ?",
       "body": "Vous n’avez ajouté aucune dépense aujourd’hui. Cela ne prend qu’une minute.",
@@ -3502,6 +3523,8 @@
       "test_unreachable_telegram": "Telegram ne parvient pas à vous joindre. Vérifiez que vous n'avez pas bloqué le bot.",
       "test_unreachable_push": "L'appareil est injoignable. Désactivez puis réactivez les notifications push sur cet appareil-là.",
       "test_failed": "Impossible de confirmer la livraison du test. Réessayez plus tard.",
+      "apps": "Applications",
+      "apps_hint": "Ces applications peuvent vous envoyer des notifications. Ouvrez une application pour modifier ce réglage.",
       "push_on_here": "Activées sur cet appareil",
       "push_off_here": "Désactivées sur cet appareil",
       "push_install_short": "Ajoutez à l'écran d'accueil pour les activer",
@@ -3517,6 +3540,199 @@
       "title": "Recevez des alertes sur cet appareil",
       "turn_on": "Activer",
       "not_now": "Pas maintenant"
+    }
+  },
+  "apps": {
+    "page": {
+      "settings": "Paramètres de l'application",
+      "missing": "Cette application n'est pas installée.",
+      "uninstalled": "Vous avez désinstallé cette application. Installez-la à nouveau pour l'ouvrir.",
+      "install": "Installer",
+      "listFailed": "Vos applications n'ont pas pu être chargées.",
+      "unavailable": "Les applications ne sont pas disponibles sur ce serveur."
+    },
+    "frame": {
+      "failed": "L'application n'a pas pu être ouverte.",
+      "timeout": "L'application n'a pas répondu.",
+      "retry": "Réessayer",
+      "sessionChanged": "Vous vous êtes connecté ou déconnecté dans un autre onglet.",
+      "reload": "Recharger",
+      "sameOrigin": "Cette application ne peut pas être ouverte : elle utilise l'adresse d'Econumo elle-même."
+    },
+    "approval": {
+      "title": "Ouvrir une application dans Econumo",
+      "official": "Officielle",
+      "from": "De {host}",
+      "unverified": "Installée par son adresse. Econumo ne vérifie pas ce que fait cette application.",
+      "readAccess": "Elle pourra lire vos comptes, transactions, catégories, tags, étiquettes, devises et votre profil. Elle ne pourra rien modifier.",
+      "writeAccess": "Elle pourra lire vos données, ajouter, modifier et supprimer des transactions, commenter vos budgets et importer des fichiers. Un import peut créer des comptes, des catégories, des bénéficiaires, des tags et des étiquettes. Elle ne pourra ni modifier ni supprimer vos comptes, catégories ou budgets existants, ni changer vos paramètres.",
+      "allow": "Autoriser",
+      "install": "Installer",
+      "notNow": "Pas maintenant",
+      "changed": "Cette application a changé depuis que vous l'avez consultée. Vérifiez à nouveau ce qu'elle demande.",
+      "readonly": "Votre compte est en lecture seule : cette application ne peut rien modifier pour l'instant."
+    },
+    "sidebar": {
+      "group": "Applications",
+      "hasNotifications": "{name} : notifications en attente"
+    },
+    "settings": {
+      "menuItem": "Applications",
+      "title": "Applications",
+      "description": "Les applications s'ouvrent dans Econumo avec l'accès que vous autorisez. Faites-les glisser pour changer leur ordre dans le menu.",
+      "empty": "Aucune application n'est installée.",
+      "available": "Applications disponibles",
+      "install": "Installer",
+      "official": "Officielle",
+      "notAllowed": "Pas encore autorisée",
+      "drag": "Faites glisser pour réorganiser",
+      "address": {
+        "title": "Installer par adresse",
+        "label": "Adresse de l'application",
+        "placeholder": "https://app.example.com",
+        "continue": "Continuer",
+        "hint": "N'installez que des applications en lesquelles vous avez confiance.",
+        "hintLocal": "N'installez que des applications en lesquelles vous avez confiance. Ce serveur accepte aussi les adresses http et du réseau local.",
+        "placeholderLocal": "http://192.168.1.10:8080",
+        "existing": "Cette application est déjà installée.",
+        "open": "Ouvrir",
+        "readonly": "L'installation d'applications n'est pas disponible sur un compte en lecture seule."
+      }
+    },
+    "app": {
+      "access": "Accès",
+      "readAccess": "Lire vos données",
+      "writeAccess": "Lire et modifier vos données",
+      "notifyAccess": "Vous envoyer des notifications",
+      "uninstall": "Désinstaller",
+      "uninstallConfirm": "{name} perdra l'accès à vos données Econumo et disparaîtra du menu.",
+      "checkUpdates": "Rechercher des mises à jour",
+      "updated": "Mises à jour recherchées.",
+      "notifications": "Notifications",
+      "notifySend": "Envoyer des notifications",
+      "notifySendHint": "Les notifications de cette application vous parviennent de la même façon que celles d'Econumo.",
+      "notifyDot": "Afficher un point sur l'icône",
+      "notifyDotHint": "Le point reste affiché tant que l'application a des notifications en attente.",
+      "notifyFailed": "Enregistrement impossible. Réessayez."
+    },
+    "connected": {
+      "embedded": "S'ouvre dans Econumo"
+    },
+    "activity": {
+      "entry": "{subject} : {verb}",
+      "summary": "{subject} : {verb} {count} fois | {subject} : {verb} {count} fois",
+      "title": "Activité",
+      "pageTitle": "Activité",
+      "allApps": "Toutes les applications et jetons API",
+      "filter": "Application ou jeton API",
+      "empty": "Aucune activité pour l'instant.",
+      "loadFailed": "L'activité n'a pas pu être chargée.",
+      "pageFailed": "La suite de l'activité n'a pas pu être chargée.",
+      "loadMore": "Afficher plus",
+      "refused": "Refusé",
+      "failed": "Échoué",
+      "refusedCount": "Refusés : {count}",
+      "failedCount": "Échoués : {count}",
+      "lastAt": "dernière fois à {time}",
+      "subject": {
+        "account": "Compte",
+        "budget": "Budget",
+        "budget_account": "Compte du budget",
+        "budget_element": "Ligne du budget",
+        "budget_folder": "Dossier du budget",
+        "category": "Catégorie",
+        "comment": "Commentaire du budget",
+        "connection": "Accès partagé",
+        "currency": "Devise",
+        "currency_rate": "Taux de change",
+        "debt": "Dette",
+        "debt_rate_change": "Changement de taux de la dette",
+        "debt_statement": "Relevé de la dette",
+        "envelope": "Enveloppe",
+        "folder": "Dossier de comptes",
+        "import_event": "Transaction bancaire",
+        "import_rule": "Règle d'import",
+        "import_run": "Historique des imports",
+        "import_suggestion": "Règle suggérée",
+        "label": "Étiquette",
+        "notification": "Notification",
+        "payee": "Bénéficiaire",
+        "plan": "Plan",
+        "profile": "Profil",
+        "recurring": "Transaction récurrente",
+        "report": "Rapport",
+        "request": "Demande",
+        "settings": "Paramètres",
+        "tag": "Tag",
+        "transaction": "Transaction"
+      },
+      "subjects": {
+        "account": "Comptes",
+        "budget": "Budgets",
+        "budget_account": "Comptes du budget",
+        "budget_element": "Lignes du budget",
+        "budget_folder": "Dossiers du budget",
+        "category": "Catégories",
+        "comment": "Commentaires du budget",
+        "connection": "Accès partagé",
+        "currency": "Devises",
+        "currency_rate": "Taux de change",
+        "debt": "Dettes",
+        "debt_rate_change": "Changements de taux de la dette",
+        "debt_statement": "Relevés de la dette",
+        "envelope": "Enveloppes",
+        "folder": "Dossiers de comptes",
+        "import_event": "Transactions bancaires",
+        "import_rule": "Règles d'import",
+        "import_run": "Historique des imports",
+        "import_suggestion": "Règles suggérées",
+        "label": "Étiquettes",
+        "notification": "Notifications",
+        "payee": "Bénéficiaires",
+        "plan": "Plans",
+        "profile": "Profil",
+        "recurring": "Transactions récurrentes",
+        "report": "Rapports",
+        "request": "Demandes",
+        "settings": "Paramètres",
+        "tag": "Tags",
+        "transaction": "Transactions"
+      },
+      "verb": {
+        "accepted": "accepté",
+        "added": "ajouté",
+        "applied": "appliqué",
+        "archived": "archivé",
+        "changed": "modifié",
+        "completed": "terminé",
+        "copied": "copié",
+        "deleted": "supprimé",
+        "denied": "refusé",
+        "discarded": "abandonné",
+        "dismissed": "ignoré",
+        "exported": "exporté",
+        "hidden": "masqué",
+        "imported": "importé",
+        "merged": "fusionné",
+        "moved": "déplacé",
+        "paid_off": "remboursée",
+        "posted": "validé",
+        "previewed": "prévisualisé",
+        "read": "lu",
+        "received": "reçu",
+        "removed": "retiré",
+        "reopened": "repris",
+        "reordered": "réorganisé",
+        "reset": "réinitialisé",
+        "restored": "restauré",
+        "retried": "réessayé",
+        "sent": "envoyé",
+        "shown": "affiché",
+        "skipped": "ignoré",
+        "unarchived": "désarchivé"
+      },
+      "intro": "Ce que les applications et les jetons API ont fait de vos données.",
+      "tokenMark": "Jeton API"
     }
   }
 }

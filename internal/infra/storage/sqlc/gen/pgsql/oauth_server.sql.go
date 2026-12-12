@@ -7,6 +7,7 @@ package pgsqlgen
 
 import (
 	"context"
+	"database/sql"
 	"time"
 )
 
@@ -27,9 +28,43 @@ func (q *Queries) ClaimOAuthClient(ctx context.Context, arg ClaimOAuthClientPara
 	return result.RowsAffected()
 }
 
+const claimOAuthClientAppCheck = `-- name: ClaimOAuthClientAppCheck :execrows
+UPDATE oauth_clients SET app_manifest_checked_at = $1
+WHERE id = $2 AND app_origin IS NOT NULL AND (app_manifest_checked_at IS NULL OR app_manifest_checked_at < $3)
+`
+
+type ClaimOAuthClientAppCheckParams struct {
+	AppManifestCheckedAt   *time.Time
+	ID                     string
+	AppManifestCheckedAt_2 *time.Time
+}
+
+// Conditional, so of two processes polling in the same cycle exactly one fetches.
+func (q *Queries) ClaimOAuthClientAppCheck(ctx context.Context, arg ClaimOAuthClientAppCheckParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, claimOAuthClientAppCheck, arg.AppManifestCheckedAt, arg.ID, arg.AppManifestCheckedAt_2)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const clearOAuthClientApp = `-- name: ClearOAuthClientApp :execrows
+UPDATE oauth_clients
+SET app_origin = NULL, app_manifest = NULL, app_logo = NULL, app_logo_type = NULL, app_manifest_fetched_at = NULL, app_manifest_checked_at = NULL
+WHERE id = $1
+`
+
+func (q *Queries) ClearOAuthClientApp(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, clearOAuthClientApp, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const consumeOAuthCode = `-- name: ConsumeOAuthCode :one
 DELETE FROM oauth_authorization_codes WHERE code_hash = $1
-RETURNING code_hash, client_id, user_id, redirect_uri, code_challenge, resource, credentials_generation, created_at, expires_at, scope
+RETURNING code_hash, client_id, user_id, redirect_uri, code_challenge, resource, credentials_generation, created_at, expires_at, scope, approval_id
 `
 
 // Single use: the DELETE is the read, so two concurrent exchanges of one code
@@ -48,8 +83,32 @@ func (q *Queries) ConsumeOAuthCode(ctx context.Context, codeHash string) (OauthA
 		&i.CreatedAt,
 		&i.ExpiresAt,
 		&i.Scope,
+		&i.ApprovalID,
 	)
 	return i, err
+}
+
+const countUserInstalledOAuthApps = `-- name: CountUserInstalledOAuthApps :one
+SELECT COUNT(*) FROM oauth_clients WHERE owner_user_id = $1 AND is_global = false AND app_origin IS NOT NULL
+`
+
+func (q *Queries) CountUserInstalledOAuthApps(ctx context.Context, ownerUserID *string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countUserInstalledOAuthApps, ownerUserID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const deleteClientOAuthAppApprovals = `-- name: DeleteClientOAuthAppApprovals :execrows
+DELETE FROM oauth_app_installs WHERE client_id = $1 AND state = 'approved'
+`
+
+func (q *Queries) DeleteClientOAuthAppApprovals(ctx context.Context, clientID string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteClientOAuthAppApprovals, clientID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const deleteClientOAuthCodes = `-- name: DeleteClientOAuthCodes :execrows
@@ -58,6 +117,23 @@ DELETE FROM oauth_authorization_codes WHERE client_id = $1
 
 func (q *Queries) DeleteClientOAuthCodes(ctx context.Context, clientID string) (int64, error) {
 	result, err := q.db.ExecContext(ctx, deleteClientOAuthCodes, clientID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteClientUserOAuthAppApprovals = `-- name: DeleteClientUserOAuthAppApprovals :execrows
+DELETE FROM oauth_app_installs WHERE client_id = $1 AND user_id = $2 AND state = 'approved'
+`
+
+type DeleteClientUserOAuthAppApprovalsParams struct {
+	ClientID string
+	UserID   string
+}
+
+func (q *Queries) DeleteClientUserOAuthAppApprovals(ctx context.Context, arg DeleteClientUserOAuthAppApprovalsParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteClientUserOAuthAppApprovals, arg.ClientID, arg.UserID)
 	if err != nil {
 		return 0, err
 	}
@@ -100,6 +176,23 @@ func (q *Queries) DeleteDeadOAuthGrants(ctx context.Context, arg DeleteDeadOAuth
 	return result.RowsAffected()
 }
 
+const deleteOAuthAppUninstalledMark = `-- name: DeleteOAuthAppUninstalledMark :execrows
+DELETE FROM oauth_app_installs WHERE user_id = $1 AND client_id = $2 AND state = 'uninstalled'
+`
+
+type DeleteOAuthAppUninstalledMarkParams struct {
+	UserID   string
+	ClientID string
+}
+
+func (q *Queries) DeleteOAuthAppUninstalledMark(ctx context.Context, arg DeleteOAuthAppUninstalledMarkParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteOAuthAppUninstalledMark, arg.UserID, arg.ClientID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const deleteOAuthClient = `-- name: DeleteOAuthClient :execrows
 DELETE FROM oauth_clients WHERE id = $1
 `
@@ -112,13 +205,62 @@ func (q *Queries) DeleteOAuthClient(ctx context.Context, id string) (int64, erro
 	return result.RowsAffected()
 }
 
-const getOAuthClient = `-- name: GetOAuthClient :one
-SELECT id, name, redirect_uris, secret_hash, created_at, last_used_at, owner_user_id, is_global FROM oauth_clients WHERE id = $1
+const deleteUserOAuthAppApprovals = `-- name: DeleteUserOAuthAppApprovals :execrows
+DELETE FROM oauth_app_installs WHERE user_id = $1 AND state = 'approved'
 `
 
-func (q *Queries) GetOAuthClient(ctx context.Context, id string) (OauthClient, error) {
-	row := q.db.QueryRowContext(ctx, getOAuthClient, id)
-	var i OauthClient
+func (q *Queries) DeleteUserOAuthAppApprovals(ctx context.Context, userID string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteUserOAuthAppApprovals, userID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteUserOAuthCodes = `-- name: DeleteUserOAuthCodes :execrows
+DELETE FROM oauth_authorization_codes WHERE user_id = $1
+`
+
+func (q *Queries) DeleteUserOAuthCodes(ctx context.Context, userID string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteUserOAuthCodes, userID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const findUserOAuthAppByOrigin = `-- name: FindUserOAuthAppByOrigin :one
+SELECT id, name, redirect_uris, secret_hash, created_at, last_used_at, owner_user_id, is_global, app_origin, app_manifest, app_logo_type, app_manifest_fetched_at, app_manifest_checked_at
+FROM oauth_clients
+WHERE app_origin = $1 AND (is_global = true OR owner_user_id = $2)
+ORDER BY is_global DESC, created_at, id
+LIMIT 1
+`
+
+type FindUserOAuthAppByOriginParams struct {
+	AppOrigin   *string
+	OwnerUserID *string
+}
+
+type FindUserOAuthAppByOriginRow struct {
+	ID                   string
+	Name                 string
+	RedirectUris         string
+	SecretHash           *string
+	CreatedAt            time.Time
+	LastUsedAt           *time.Time
+	OwnerUserID          *string
+	IsGlobal             bool
+	AppOrigin            *string
+	AppManifest          *string
+	AppLogoType          *string
+	AppManifestFetchedAt *time.Time
+	AppManifestCheckedAt *time.Time
+}
+
+func (q *Queries) FindUserOAuthAppByOrigin(ctx context.Context, arg FindUserOAuthAppByOriginParams) (FindUserOAuthAppByOriginRow, error) {
+	row := q.db.QueryRowContext(ctx, findUserOAuthAppByOrigin, arg.AppOrigin, arg.OwnerUserID)
+	var i FindUserOAuthAppByOriginRow
 	err := row.Scan(
 		&i.ID,
 		&i.Name,
@@ -128,12 +270,90 @@ func (q *Queries) GetOAuthClient(ctx context.Context, id string) (OauthClient, e
 		&i.LastUsedAt,
 		&i.OwnerUserID,
 		&i.IsGlobal,
+		&i.AppOrigin,
+		&i.AppManifest,
+		&i.AppLogoType,
+		&i.AppManifestFetchedAt,
+		&i.AppManifestCheckedAt,
+	)
+	return i, err
+}
+
+const getOAuthAppInstall = `-- name: GetOAuthAppInstall :one
+SELECT user_id, client_id, state, approved_origin, approved_access, approved_notifications, approval_id, approved_at, launcher_text, created_at, updated_at, notify_send, notify_dot, notify_send_since
+FROM oauth_app_installs WHERE user_id = $1 AND client_id = $2
+`
+
+type GetOAuthAppInstallParams struct {
+	UserID   string
+	ClientID string
+}
+
+func (q *Queries) GetOAuthAppInstall(ctx context.Context, arg GetOAuthAppInstallParams) (OauthAppInstall, error) {
+	row := q.db.QueryRowContext(ctx, getOAuthAppInstall, arg.UserID, arg.ClientID)
+	var i OauthAppInstall
+	err := row.Scan(
+		&i.UserID,
+		&i.ClientID,
+		&i.State,
+		&i.ApprovedOrigin,
+		&i.ApprovedAccess,
+		&i.ApprovedNotifications,
+		&i.ApprovalID,
+		&i.ApprovedAt,
+		&i.LauncherText,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.NotifySend,
+		&i.NotifyDot,
+		&i.NotifySendSince,
+	)
+	return i, err
+}
+
+const getOAuthClient = `-- name: GetOAuthClient :one
+SELECT id, name, redirect_uris, secret_hash, created_at, last_used_at, owner_user_id, is_global, app_origin, app_manifest, app_logo_type, app_manifest_fetched_at, app_manifest_checked_at FROM oauth_clients WHERE id = $1
+`
+
+type GetOAuthClientRow struct {
+	ID                   string
+	Name                 string
+	RedirectUris         string
+	SecretHash           *string
+	CreatedAt            time.Time
+	LastUsedAt           *time.Time
+	OwnerUserID          *string
+	IsGlobal             bool
+	AppOrigin            *string
+	AppManifest          *string
+	AppLogoType          *string
+	AppManifestFetchedAt *time.Time
+	AppManifestCheckedAt *time.Time
+}
+
+func (q *Queries) GetOAuthClient(ctx context.Context, id string) (GetOAuthClientRow, error) {
+	row := q.db.QueryRowContext(ctx, getOAuthClient, id)
+	var i GetOAuthClientRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.RedirectUris,
+		&i.SecretHash,
+		&i.CreatedAt,
+		&i.LastUsedAt,
+		&i.OwnerUserID,
+		&i.IsGlobal,
+		&i.AppOrigin,
+		&i.AppManifest,
+		&i.AppLogoType,
+		&i.AppManifestFetchedAt,
+		&i.AppManifestCheckedAt,
 	)
 	return i, err
 }
 
 const getOAuthCode = `-- name: GetOAuthCode :one
-SELECT code_hash, client_id, user_id, redirect_uri, code_challenge, resource, credentials_generation, created_at, expires_at, scope
+SELECT code_hash, client_id, user_id, redirect_uri, code_challenge, resource, credentials_generation, created_at, expires_at, scope, approval_id
 FROM oauth_authorization_codes WHERE code_hash = $1
 `
 
@@ -151,6 +371,7 @@ func (q *Queries) GetOAuthCode(ctx context.Context, codeHash string) (OauthAutho
 		&i.CreatedAt,
 		&i.ExpiresAt,
 		&i.Scope,
+		&i.ApprovalID,
 	)
 	return i, err
 }
@@ -175,6 +396,34 @@ func (q *Queries) GetOAuthGrant(ctx context.Context, id string) (OauthGrant, err
 		&i.ExpiresAt,
 		&i.RevokedAt,
 		&i.Scope,
+	)
+	return i, err
+}
+
+const getOAuthGrantApp = `-- name: GetOAuthGrantApp :one
+SELECT c.id, c.app_origin, c.is_global, c.name, c.app_manifest
+FROM oauth_grants g
+JOIN oauth_clients c ON c.id = g.client_id
+WHERE g.id = $1
+`
+
+type GetOAuthGrantAppRow struct {
+	ID          string
+	AppOrigin   *string
+	IsGlobal    bool
+	Name        string
+	AppManifest *string
+}
+
+func (q *Queries) GetOAuthGrantApp(ctx context.Context, id string) (GetOAuthGrantAppRow, error) {
+	row := q.db.QueryRowContext(ctx, getOAuthGrantApp, id)
+	var i GetOAuthGrantAppRow
+	err := row.Scan(
+		&i.ID,
+		&i.AppOrigin,
+		&i.IsGlobal,
+		&i.Name,
+		&i.AppManifest,
 	)
 	return i, err
 }
@@ -262,8 +511,8 @@ func (q *Queries) InsertOAuthClient(ctx context.Context, arg InsertOAuthClientPa
 }
 
 const insertOAuthCode = `-- name: InsertOAuthCode :exec
-INSERT INTO oauth_authorization_codes (code_hash, client_id, user_id, redirect_uri, code_challenge, resource, credentials_generation, created_at, expires_at, scope)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+INSERT INTO oauth_authorization_codes (code_hash, client_id, user_id, redirect_uri, code_challenge, resource, credentials_generation, created_at, expires_at, scope, approval_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 `
 
 type InsertOAuthCodeParams struct {
@@ -277,6 +526,7 @@ type InsertOAuthCodeParams struct {
 	CreatedAt             time.Time
 	ExpiresAt             time.Time
 	Scope                 string
+	ApprovalID            *string
 }
 
 func (q *Queries) InsertOAuthCode(ctx context.Context, arg InsertOAuthCodeParams) error {
@@ -291,6 +541,7 @@ func (q *Queries) InsertOAuthCode(ctx context.Context, arg InsertOAuthCodeParams
 		arg.CreatedAt,
 		arg.ExpiresAt,
 		arg.Scope,
+		arg.ApprovalID,
 	)
 	return err
 }
@@ -388,6 +639,158 @@ func (q *Queries) ListAllUnrevokedOAuthGrants(ctx context.Context) ([]OauthGrant
 	return items, nil
 }
 
+const listApprovedOAuthAppInstallUsers = `-- name: ListApprovedOAuthAppInstallUsers :many
+SELECT user_id FROM oauth_app_installs WHERE client_id = $1 AND state = 'approved' ORDER BY user_id
+`
+
+func (q *Queries) ListApprovedOAuthAppInstallUsers(ctx context.Context, clientID string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listApprovedOAuthAppInstallUsers, clientID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var user_id string
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listGrantedOAuthClientIDs = `-- name: ListGrantedOAuthClientIDs :many
+SELECT DISTINCT client_id FROM oauth_grants
+WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > $2
+`
+
+type ListGrantedOAuthClientIDsParams struct {
+	UserID    string
+	ExpiresAt time.Time
+}
+
+func (q *Queries) ListGrantedOAuthClientIDs(ctx context.Context, arg ListGrantedOAuthClientIDsParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listGrantedOAuthClientIDs, arg.UserID, arg.ExpiresAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var client_id string
+		if err := rows.Scan(&client_id); err != nil {
+			return nil, err
+		}
+		items = append(items, client_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOAuthAppOrigins = `-- name: ListOAuthAppOrigins :many
+SELECT DISTINCT app_origin, is_global FROM oauth_clients WHERE app_origin IS NOT NULL ORDER BY app_origin, is_global
+`
+
+type ListOAuthAppOriginsRow struct {
+	AppOrigin *string
+	IsGlobal  bool
+}
+
+func (q *Queries) ListOAuthAppOrigins(ctx context.Context) ([]ListOAuthAppOriginsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listOAuthAppOrigins)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListOAuthAppOriginsRow{}
+	for rows.Next() {
+		var i ListOAuthAppOriginsRow
+		if err := rows.Scan(&i.AppOrigin, &i.IsGlobal); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOAuthAppsDueForCheck = `-- name: ListOAuthAppsDueForCheck :many
+SELECT id, name, redirect_uris, secret_hash, created_at, last_used_at, owner_user_id, is_global, app_origin, app_manifest, app_logo_type, app_manifest_fetched_at, app_manifest_checked_at
+FROM oauth_clients
+WHERE app_origin IS NOT NULL AND (app_manifest_checked_at IS NULL OR app_manifest_checked_at < $1)
+ORDER BY created_at, id
+`
+
+type ListOAuthAppsDueForCheckRow struct {
+	ID                   string
+	Name                 string
+	RedirectUris         string
+	SecretHash           *string
+	CreatedAt            time.Time
+	LastUsedAt           *time.Time
+	OwnerUserID          *string
+	IsGlobal             bool
+	AppOrigin            *string
+	AppManifest          *string
+	AppLogoType          *string
+	AppManifestFetchedAt *time.Time
+	AppManifestCheckedAt *time.Time
+}
+
+func (q *Queries) ListOAuthAppsDueForCheck(ctx context.Context, appManifestCheckedAt *time.Time) ([]ListOAuthAppsDueForCheckRow, error) {
+	rows, err := q.db.QueryContext(ctx, listOAuthAppsDueForCheck, appManifestCheckedAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListOAuthAppsDueForCheckRow{}
+	for rows.Next() {
+		var i ListOAuthAppsDueForCheckRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.RedirectUris,
+			&i.SecretHash,
+			&i.CreatedAt,
+			&i.LastUsedAt,
+			&i.OwnerUserID,
+			&i.IsGlobal,
+			&i.AppOrigin,
+			&i.AppManifest,
+			&i.AppLogoType,
+			&i.AppManifestFetchedAt,
+			&i.AppManifestCheckedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOAuthClientGrants = `-- name: ListOAuthClientGrants :many
 SELECT id, user_id, client_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, created_at, last_used_at, expires_at, revoked_at, scope
 FROM oauth_grants WHERE client_id = $1 AND revoked_at IS NULL
@@ -457,18 +860,34 @@ func (q *Queries) ListOAuthClientIDsByOwner(ctx context.Context, ownerUserID *st
 }
 
 const listOAuthClients = `-- name: ListOAuthClients :many
-SELECT id, name, redirect_uris, secret_hash, created_at, last_used_at, owner_user_id, is_global FROM oauth_clients ORDER BY created_at, id
+SELECT id, name, redirect_uris, secret_hash, created_at, last_used_at, owner_user_id, is_global, app_origin, app_manifest, app_logo_type, app_manifest_fetched_at, app_manifest_checked_at FROM oauth_clients ORDER BY created_at, id
 `
 
-func (q *Queries) ListOAuthClients(ctx context.Context) ([]OauthClient, error) {
+type ListOAuthClientsRow struct {
+	ID                   string
+	Name                 string
+	RedirectUris         string
+	SecretHash           *string
+	CreatedAt            time.Time
+	LastUsedAt           *time.Time
+	OwnerUserID          *string
+	IsGlobal             bool
+	AppOrigin            *string
+	AppManifest          *string
+	AppLogoType          *string
+	AppManifestFetchedAt *time.Time
+	AppManifestCheckedAt *time.Time
+}
+
+func (q *Queries) ListOAuthClients(ctx context.Context) ([]ListOAuthClientsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listOAuthClients)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []OauthClient{}
+	items := []ListOAuthClientsRow{}
 	for rows.Next() {
-		var i OauthClient
+		var i ListOAuthClientsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.Name,
@@ -478,6 +897,11 @@ func (q *Queries) ListOAuthClients(ctx context.Context) ([]OauthClient, error) {
 			&i.LastUsedAt,
 			&i.OwnerUserID,
 			&i.IsGlobal,
+			&i.AppOrigin,
+			&i.AppManifest,
+			&i.AppLogoType,
+			&i.AppManifestFetchedAt,
+			&i.AppManifestCheckedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -494,7 +918,7 @@ func (q *Queries) ListOAuthClients(ctx context.Context) ([]OauthClient, error) {
 
 const listUnrevokedOAuthGrants = `-- name: ListUnrevokedOAuthGrants :many
 SELECT g.id, g.user_id, g.client_id, g.refresh_token_hash, g.prev_refresh_token_hash, g.rotated_at,
-       g.created_at, g.last_used_at, g.expires_at, g.revoked_at, g.scope, c.name, c.redirect_uris, c.is_global
+       g.created_at, g.last_used_at, g.expires_at, g.revoked_at, g.scope, c.name, c.redirect_uris, c.is_global, c.app_origin
 FROM oauth_grants g
 JOIN oauth_clients c ON c.id = g.client_id
 WHERE g.user_id = $1 AND g.revoked_at IS NULL
@@ -516,6 +940,7 @@ type ListUnrevokedOAuthGrantsRow struct {
 	Name                 string
 	RedirectUris         string
 	IsGlobal             bool
+	AppOrigin            *string
 }
 
 func (q *Queries) ListUnrevokedOAuthGrants(ctx context.Context, userID string) ([]ListUnrevokedOAuthGrantsRow, error) {
@@ -542,6 +967,104 @@ func (q *Queries) ListUnrevokedOAuthGrants(ctx context.Context, userID string) (
 			&i.Name,
 			&i.RedirectUris,
 			&i.IsGlobal,
+			&i.AppOrigin,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listVisibleOAuthApps = `-- name: ListVisibleOAuthApps :many
+SELECT c.id, c.name, c.redirect_uris, c.secret_hash, c.created_at, c.last_used_at, c.owner_user_id, c.is_global, c.app_origin, c.app_manifest, c.app_logo_type, c.app_manifest_fetched_at, c.app_manifest_checked_at, c.app_logo,
+       i.state AS install_state, i.approved_origin AS install_approved_origin, i.approved_access AS install_approved_access,
+       i.approved_notifications AS install_approved_notifications, i.approval_id AS install_approval_id,
+       i.approved_at AS install_approved_at, i.launcher_text AS install_launcher_text,
+       i.created_at AS install_created_at, i.updated_at AS install_updated_at,
+       i.notify_send AS install_notify_send, i.notify_dot AS install_notify_dot, i.notify_send_since AS install_notify_send_since
+FROM oauth_clients c
+LEFT JOIN oauth_app_installs i ON i.client_id = c.id AND i.user_id = $1
+WHERE c.app_origin IS NOT NULL AND (c.is_global = true OR c.owner_user_id = $2)
+ORDER BY c.created_at, c.id
+`
+
+type ListVisibleOAuthAppsParams struct {
+	UserID      string
+	OwnerUserID *string
+}
+
+type ListVisibleOAuthAppsRow struct {
+	ID                           string
+	Name                         string
+	RedirectUris                 string
+	SecretHash                   *string
+	CreatedAt                    time.Time
+	LastUsedAt                   *time.Time
+	OwnerUserID                  *string
+	IsGlobal                     bool
+	AppOrigin                    *string
+	AppManifest                  *string
+	AppLogoType                  *string
+	AppManifestFetchedAt         *time.Time
+	AppManifestCheckedAt         *time.Time
+	AppLogo                      []byte
+	InstallState                 *string
+	InstallApprovedOrigin        *string
+	InstallApprovedAccess        *string
+	InstallApprovedNotifications sql.NullBool
+	InstallApprovalID            *string
+	InstallApprovedAt            *time.Time
+	InstallLauncherText          *string
+	InstallCreatedAt             *time.Time
+	InstallUpdatedAt             *time.Time
+	InstallNotifySend            sql.NullBool
+	InstallNotifyDot             sql.NullBool
+	InstallNotifySendSince       *time.Time
+}
+
+func (q *Queries) ListVisibleOAuthApps(ctx context.Context, arg ListVisibleOAuthAppsParams) ([]ListVisibleOAuthAppsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listVisibleOAuthApps, arg.UserID, arg.OwnerUserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListVisibleOAuthAppsRow{}
+	for rows.Next() {
+		var i ListVisibleOAuthAppsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.RedirectUris,
+			&i.SecretHash,
+			&i.CreatedAt,
+			&i.LastUsedAt,
+			&i.OwnerUserID,
+			&i.IsGlobal,
+			&i.AppOrigin,
+			&i.AppManifest,
+			&i.AppLogoType,
+			&i.AppManifestFetchedAt,
+			&i.AppManifestCheckedAt,
+			&i.AppLogo,
+			&i.InstallState,
+			&i.InstallApprovedOrigin,
+			&i.InstallApprovedAccess,
+			&i.InstallApprovedNotifications,
+			&i.InstallApprovalID,
+			&i.InstallApprovedAt,
+			&i.InstallLauncherText,
+			&i.InstallCreatedAt,
+			&i.InstallUpdatedAt,
+			&i.InstallNotifySend,
+			&i.InstallNotifyDot,
+			&i.InstallNotifySendSince,
 		); err != nil {
 			return nil, err
 		}
@@ -579,6 +1102,20 @@ func (q *Queries) MakeOAuthClientGlobal(ctx context.Context, id string) (int64, 
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const markOAuthClientAppChecked = `-- name: MarkOAuthClientAppChecked :exec
+UPDATE oauth_clients SET app_manifest_checked_at = $1 WHERE id = $2 AND app_origin IS NOT NULL
+`
+
+type MarkOAuthClientAppCheckedParams struct {
+	AppManifestCheckedAt *time.Time
+	ID                   string
+}
+
+func (q *Queries) MarkOAuthClientAppChecked(ctx context.Context, arg MarkOAuthClientAppCheckedParams) error {
+	_, err := q.db.ExecContext(ctx, markOAuthClientAppChecked, arg.AppManifestCheckedAt, arg.ID)
+	return err
 }
 
 const markOAuthClientUsed = `-- name: MarkOAuthClientUsed :exec
@@ -774,6 +1311,157 @@ func (q *Queries) RotateOAuthGrant(ctx context.Context, arg RotateOAuthGrantPara
 	return result.RowsAffected()
 }
 
+const setOAuthAppInstallUninstalled = `-- name: SetOAuthAppInstallUninstalled :exec
+INSERT INTO oauth_app_installs (user_id, client_id, state, launcher_text, created_at, updated_at)
+VALUES ($1, $2, 'uninstalled', '', $3, $4)
+ON CONFLICT (user_id, client_id) DO UPDATE SET
+    state = 'uninstalled',
+    approved_origin = NULL,
+    approved_access = NULL,
+    approved_notifications = false,
+    approval_id = NULL,
+    approved_at = NULL,
+    launcher_text = '',
+    notify_send = true,
+    notify_dot = true,
+    notify_send_since = NULL,
+    updated_at = excluded.updated_at
+`
+
+type SetOAuthAppInstallUninstalledParams struct {
+	UserID    string
+	ClientID  string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+func (q *Queries) SetOAuthAppInstallUninstalled(ctx context.Context, arg SetOAuthAppInstallUninstalledParams) error {
+	_, err := q.db.ExecContext(ctx, setOAuthAppInstallUninstalled,
+		arg.UserID,
+		arg.ClientID,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+	)
+	return err
+}
+
+const setOAuthAppLauncherText = `-- name: SetOAuthAppLauncherText :execrows
+UPDATE oauth_app_installs SET launcher_text = $1, updated_at = $2
+WHERE user_id = $3 AND client_id = $4 AND state = 'approved'
+`
+
+type SetOAuthAppLauncherTextParams struct {
+	LauncherText string
+	UpdatedAt    time.Time
+	UserID       string
+	ClientID     string
+}
+
+func (q *Queries) SetOAuthAppLauncherText(ctx context.Context, arg SetOAuthAppLauncherTextParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setOAuthAppLauncherText,
+		arg.LauncherText,
+		arg.UpdatedAt,
+		arg.UserID,
+		arg.ClientID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const setOAuthAppNotifySwitches = `-- name: SetOAuthAppNotifySwitches :execrows
+UPDATE oauth_app_installs
+SET notify_send_since = CASE WHEN notify_send = false AND $1::boolean = true THEN $2::timestamp ELSE notify_send_since END,
+    notify_send = $1::boolean, notify_dot = $3, updated_at = $4
+WHERE user_id = $5 AND client_id = $6 AND state = 'approved'
+`
+
+type SetOAuthAppNotifySwitchesParams struct {
+	Send     bool
+	Since    time.Time
+	Dot      bool
+	Now      time.Time
+	UserID   string
+	ClientID string
+}
+
+// notify_send_since moves only when Send goes from off to on.
+func (q *Queries) SetOAuthAppNotifySwitches(ctx context.Context, arg SetOAuthAppNotifySwitchesParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setOAuthAppNotifySwitches,
+		arg.Send,
+		arg.Since,
+		arg.Dot,
+		arg.Now,
+		arg.UserID,
+		arg.ClientID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const setOAuthClientApp = `-- name: SetOAuthClientApp :execrows
+UPDATE oauth_clients
+SET app_origin = $1, app_manifest = $2, app_logo = $3, app_logo_type = $4, app_manifest_fetched_at = $5, app_manifest_checked_at = $6
+WHERE id = $7
+`
+
+type SetOAuthClientAppParams struct {
+	AppOrigin            *string
+	AppManifest          *string
+	AppLogo              []byte
+	AppLogoType          *string
+	AppManifestFetchedAt *time.Time
+	AppManifestCheckedAt *time.Time
+	ID                   string
+}
+
+func (q *Queries) SetOAuthClientApp(ctx context.Context, arg SetOAuthClientAppParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setOAuthClientApp,
+		arg.AppOrigin,
+		arg.AppManifest,
+		arg.AppLogo,
+		arg.AppLogoType,
+		arg.AppManifestFetchedAt,
+		arg.AppManifestCheckedAt,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const setOAuthClientAppKeepLogo = `-- name: SetOAuthClientAppKeepLogo :execrows
+UPDATE oauth_clients
+SET app_origin = $1, app_manifest = $2, app_manifest_fetched_at = $3, app_manifest_checked_at = $4
+WHERE id = $5
+`
+
+type SetOAuthClientAppKeepLogoParams struct {
+	AppOrigin            *string
+	AppManifest          *string
+	AppManifestFetchedAt *time.Time
+	AppManifestCheckedAt *time.Time
+	ID                   string
+}
+
+func (q *Queries) SetOAuthClientAppKeepLogo(ctx context.Context, arg SetOAuthClientAppKeepLogoParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setOAuthClientAppKeepLogo,
+		arg.AppOrigin,
+		arg.AppManifest,
+		arg.AppManifestFetchedAt,
+		arg.AppManifestCheckedAt,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const setOAuthClientSecret = `-- name: SetOAuthClientSecret :execrows
 UPDATE oauth_clients SET secret_hash = $1 WHERE id = $2 AND secret_hash IS NOT NULL
 `
@@ -819,4 +1507,53 @@ func (q *Queries) UpdateGlobalOAuthClient(ctx context.Context, arg UpdateGlobalO
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const upsertApprovedOAuthAppInstall = `-- name: UpsertApprovedOAuthAppInstall :exec
+INSERT INTO oauth_app_installs (user_id, client_id, state, approved_origin, approved_access, approved_notifications, approval_id, approved_at, launcher_text, created_at, updated_at, notify_send_since)
+VALUES ($1, $2, 'approved', $3, $4, $5, $6, $7, '', $8, $9, $10)
+ON CONFLICT (user_id, client_id) DO UPDATE SET
+    state = 'approved',
+    approved_origin = excluded.approved_origin,
+    approved_access = excluded.approved_access,
+    approved_notifications = excluded.approved_notifications,
+    launcher_text = CASE WHEN oauth_app_installs.approval_id = excluded.approval_id THEN oauth_app_installs.launcher_text ELSE '' END,
+    notify_send = CASE WHEN oauth_app_installs.approval_id = excluded.approval_id THEN oauth_app_installs.notify_send ELSE true END,
+    notify_dot = CASE WHEN oauth_app_installs.approval_id = excluded.approval_id THEN oauth_app_installs.notify_dot ELSE true END,
+    notify_send_since = CASE WHEN oauth_app_installs.approval_id = excluded.approval_id THEN oauth_app_installs.notify_send_since ELSE excluded.notify_send_since END,
+    approval_id = excluded.approval_id,
+    approved_at = excluded.approved_at,
+    updated_at = excluded.updated_at
+`
+
+type UpsertApprovedOAuthAppInstallParams struct {
+	UserID                string
+	ClientID              string
+	ApprovedOrigin        *string
+	ApprovedAccess        *string
+	ApprovedNotifications bool
+	ApprovalID            *string
+	ApprovedAt            *time.Time
+	CreatedAt             time.Time
+	UpdatedAt             time.Time
+	NotifySendSince       *time.Time
+}
+
+// Re-approving under the same approval id keeps the app's launcher text and
+// notification switches; a new approval starts without a launcher text, with
+// both switches on and Send bounded by the given time.
+func (q *Queries) UpsertApprovedOAuthAppInstall(ctx context.Context, arg UpsertApprovedOAuthAppInstallParams) error {
+	_, err := q.db.ExecContext(ctx, upsertApprovedOAuthAppInstall,
+		arg.UserID,
+		arg.ClientID,
+		arg.ApprovedOrigin,
+		arg.ApprovedAccess,
+		arg.ApprovedNotifications,
+		arg.ApprovalID,
+		arg.ApprovedAt,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+		arg.NotifySendSince,
+	)
+	return err
 }

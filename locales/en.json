@@ -996,7 +996,8 @@
       "to_review": "To review",
       "failed_writes": "Not saved",
       "skipped": "Skipped ({count})",
-      "suggested_rules": "Suggested rules"
+      "suggested_rules": "Suggested rules",
+      "apps": "Apps"
     },
     "reminder": {
       "title": "Anything to log today?",
@@ -1026,6 +1027,10 @@
       "failed": "{source} sync failed",
       "partial": "{source} synced with errors",
       "when": "Last attempt {date}"
+    },
+    "apps": {
+      "open": "Open {name}",
+      "dismiss": "Dismiss"
     }
   },
   "imports": {
@@ -3265,7 +3270,19 @@
       "client_not_found": "This app's registration has expired or is unknown. Remove Econumo from the app and add it again.",
       "redirect_uri_mismatch": "This sign-in link is not valid for this app. Start the connection again from the app.",
       "grant_not_found": "Connected app not found.",
-      "app_not_yours": "This app is connected to a different Econumo account. Remove Econumo from the app and add it again."
+      "app_not_yours": "This app is connected to a different Econumo account. Remove Econumo from the app and add it again.",
+      "app_not_found": "App not found.",
+      "app_not_approved": "This app needs your approval before it can open.",
+      "app_notifications_not_approved": "This app isn't approved to send notifications.",
+      "app_not_installed": "Install this app first.",
+      "app_global": "Official apps are updated by the server.",
+      "app_install_disabled": "Installing apps by address is not available on this server.",
+      "manifest_unavailable": "Econumo couldn't load this app. Check the address and try again.",
+      "manifest_invalid": "This address doesn't serve a valid Econumo app.",
+      "manifest_changed": "The app changed since you looked at it. Review it again.",
+      "too_many_apps": "You have reached the limit of installed apps. Uninstall one to add another.",
+      "app_busy": "This app is being updated. Try again in a moment.",
+      "activity_cursor_invalid": "This list changed. Load it again."
     },
     "oauth": {
       "provider_not_configured": "Sign-in provider is not configured",
@@ -3443,6 +3460,10 @@
     "push": {
       "title": "Low balance"
     },
+    "app": {
+      "title": "App: {name}",
+      "open": "Open in Econumo: {url}"
+    },
     "reminder": {
       "title": "Anything to log today?",
       "body": "You haven't added any spending today. It takes a minute.",
@@ -3502,6 +3523,8 @@
       "test_unreachable_telegram": "Telegram can't reach you. Check that you haven't blocked the bot.",
       "test_unreachable_push": "That device can't be reached. Turn push off and on again on that device.",
       "test_failed": "Couldn't confirm the test was delivered. Try again later.",
+      "apps": "Apps",
+      "apps_hint": "These apps may send you notifications. Open an app to change that.",
       "push_on_here": "On for this device",
       "push_off_here": "Off for this device",
       "push_install_short": "Add to Home Screen to turn on",
@@ -3517,6 +3540,199 @@
       "title": "Get warnings on this device",
       "turn_on": "Turn on",
       "not_now": "Not now"
+    }
+  },
+  "apps": {
+    "page": {
+      "settings": "App settings",
+      "missing": "This app isn't installed.",
+      "uninstalled": "You uninstalled this app. Install it again to open it.",
+      "install": "Install",
+      "listFailed": "Your apps couldn't be loaded.",
+      "unavailable": "Apps aren't available on this server."
+    },
+    "frame": {
+      "failed": "The app couldn't be opened.",
+      "timeout": "The app didn't respond.",
+      "retry": "Try again",
+      "sessionChanged": "You signed in or out in another tab.",
+      "reload": "Reload",
+      "sameOrigin": "This app can't be opened: it uses Econumo's own address."
+    },
+    "approval": {
+      "title": "Open an app in Econumo",
+      "official": "Official",
+      "from": "From {host}",
+      "unverified": "Installed by its address. Econumo doesn't check what this app does.",
+      "readAccess": "It will be able to read your accounts, transactions, categories, tags, labels, currencies and your profile. It can't change anything.",
+      "writeAccess": "It will be able to read your data, add, change and delete transactions, comment on budgets and import files. An import can add accounts, categories, payees, tags and labels. It can't edit or delete your existing accounts, categories or budgets, or change your settings.",
+      "allow": "Allow",
+      "install": "Install",
+      "notNow": "Not now",
+      "changed": "This app changed since you looked at it. Review what it asks for again.",
+      "readonly": "Your account is read-only, so this app can't change anything for now."
+    },
+    "sidebar": {
+      "group": "Apps",
+      "hasNotifications": "{name}: notifications waiting"
+    },
+    "settings": {
+      "menuItem": "Apps",
+      "title": "Apps",
+      "description": "Apps open inside Econumo with the access you allow. Drag to change their order in the menu.",
+      "empty": "No apps are installed.",
+      "available": "Available apps",
+      "install": "Install",
+      "official": "Official",
+      "notAllowed": "Not allowed yet",
+      "drag": "Drag to reorder",
+      "address": {
+        "title": "Install by address",
+        "label": "App address",
+        "placeholder": "https://app.example.com",
+        "continue": "Continue",
+        "hint": "Install only apps you trust.",
+        "hintLocal": "Install only apps you trust. This server also accepts http and local network addresses.",
+        "placeholderLocal": "http://192.168.1.10:8080",
+        "existing": "This app is already installed.",
+        "open": "Open",
+        "readonly": "Installing apps isn't available on a read-only account."
+      }
+    },
+    "app": {
+      "access": "Access",
+      "readAccess": "Read your data",
+      "writeAccess": "Read and change your data",
+      "notifyAccess": "Send you notifications",
+      "uninstall": "Uninstall",
+      "uninstallConfirm": "{name} will lose access to your Econumo data and leave the menu.",
+      "checkUpdates": "Check for updates",
+      "updated": "Checked for updates.",
+      "notifications": "Notifications",
+      "notifySend": "Send notifications",
+      "notifySendHint": "Notifications from this app reach you the same way as Econumo's own.",
+      "notifyDot": "Show a dot on the icon",
+      "notifyDotHint": "The dot stays while the app has notifications waiting.",
+      "notifyFailed": "Couldn't save. Try again."
+    },
+    "connected": {
+      "embedded": "Opens inside Econumo"
+    },
+    "activity": {
+      "entry": "{subject}: {verb}",
+      "summary": "{subject}: {verb} {count} time | {subject}: {verb} {count} times",
+      "title": "Activity",
+      "pageTitle": "Activity",
+      "allApps": "All apps and API tokens",
+      "filter": "App or API token",
+      "empty": "No activity yet.",
+      "loadFailed": "Activity couldn't be loaded.",
+      "pageFailed": "More activity couldn't be loaded.",
+      "loadMore": "Show more",
+      "refused": "Refused",
+      "failed": "Failed",
+      "refusedCount": "Refused: {count}",
+      "failedCount": "Failed: {count}",
+      "lastAt": "last at {time}",
+      "subject": {
+        "account": "Account",
+        "budget": "Budget",
+        "budget_account": "Budget account",
+        "budget_element": "Budget row",
+        "budget_folder": "Budget folder",
+        "category": "Category",
+        "comment": "Budget comment",
+        "connection": "Shared access",
+        "currency": "Currency",
+        "currency_rate": "Exchange rate",
+        "debt": "Debt",
+        "debt_rate_change": "Debt rate change",
+        "debt_statement": "Debt statement",
+        "envelope": "Envelope",
+        "folder": "Account folder",
+        "import_event": "Bank transaction",
+        "import_rule": "Import rule",
+        "import_run": "Import history",
+        "import_suggestion": "Suggested rule",
+        "label": "Label",
+        "notification": "Notification",
+        "payee": "Payee",
+        "plan": "Plan",
+        "profile": "Profile",
+        "recurring": "Recurring transaction",
+        "report": "Report",
+        "request": "Request",
+        "settings": "Settings",
+        "tag": "Tag",
+        "transaction": "Transaction"
+      },
+      "subjects": {
+        "account": "Accounts",
+        "budget": "Budgets",
+        "budget_account": "Budget accounts",
+        "budget_element": "Budget rows",
+        "budget_folder": "Budget folders",
+        "category": "Categories",
+        "comment": "Budget comments",
+        "connection": "Shared access",
+        "currency": "Currencies",
+        "currency_rate": "Exchange rates",
+        "debt": "Debts",
+        "debt_rate_change": "Debt rate changes",
+        "debt_statement": "Debt statements",
+        "envelope": "Envelopes",
+        "folder": "Account folders",
+        "import_event": "Bank transactions",
+        "import_rule": "Import rules",
+        "import_run": "Import history",
+        "import_suggestion": "Suggested rules",
+        "label": "Labels",
+        "notification": "Notifications",
+        "payee": "Payees",
+        "plan": "Plans",
+        "profile": "Profile",
+        "recurring": "Recurring transactions",
+        "report": "Reports",
+        "request": "Requests",
+        "settings": "Settings",
+        "tag": "Tags",
+        "transaction": "Transactions"
+      },
+      "verb": {
+        "accepted": "accepted",
+        "added": "added",
+        "applied": "applied",
+        "archived": "archived",
+        "changed": "changed",
+        "completed": "completed",
+        "copied": "copied",
+        "deleted": "deleted",
+        "denied": "denied",
+        "discarded": "discarded",
+        "dismissed": "dismissed",
+        "exported": "exported",
+        "hidden": "hidden",
+        "imported": "imported",
+        "merged": "merged",
+        "moved": "moved",
+        "paid_off": "paid off",
+        "posted": "posted",
+        "previewed": "previewed",
+        "read": "read",
+        "received": "received",
+        "removed": "removed",
+        "reopened": "reopened",
+        "reordered": "reordered",
+        "reset": "reset",
+        "restored": "restored",
+        "retried": "retried",
+        "sent": "sent",
+        "shown": "shown",
+        "skipped": "skipped",
+        "unarchived": "unarchived"
+      },
+      "intro": "What apps and API tokens did with your data.",
+      "tokenMark": "API token"
     }
   }
 }

@@ -487,6 +487,14 @@ it('opens a window when none is open', async () => {
   expect(openWindow).toHaveBeenCalledWith('/account/1')
 })
 
+it('a version 1 push whose url is an app deep link is shown and a click opens that path', async () => {
+  const url = '/apps/0190c4c2-7a3b-7c8d-9e0f-123456789abc?p=%2Fbills%2F7'
+  await push(payload({ tag: 'app-1', title: 'App: Notes', body: 'Rent is due', url }))
+  expect(showNotification).toHaveBeenCalledWith('App: Notes', { body: 'Rent is due', tag: 'app-1', data: { url }, icon: ICON, badge: ICON })
+  await click(url)
+  expect(openWindow).toHaveBeenCalledWith(url)
+})
+
 async function ask(type: string): Promise<unknown> {
   let reply: unknown
   handlers.message({ data: { type }, ports: [{ postMessage: (m: unknown) => (reply = m) }], waitUntil() {} })

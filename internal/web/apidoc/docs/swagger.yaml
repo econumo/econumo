@@ -1,5 +1,13 @@
 basePath: /
 definitions:
+  activity.Source:
+    enum:
+    - app
+    - token
+    type: string
+    x-enum-varnames:
+    - SourceApp
+    - SourceToken
   apidoc.JsonResponseError:
     properties:
       code:
@@ -269,6 +277,165 @@ definitions:
       payment:
         $ref: '#/definitions/vo.FlexString'
     type: object
+  model.AppActivityApp:
+    properties:
+      id:
+        $ref: '#/definitions/vo.Id'
+      name:
+        type: string
+      source:
+        allOf:
+        - $ref: '#/definitions/activity.Source'
+        description: '"app" | "token"'
+    type: object
+  model.AppActivityCounts:
+    properties:
+      failed:
+        type: integer
+      ok:
+        type: integer
+      refused:
+        type: integer
+    type: object
+  model.AppActivityItem:
+    properties:
+      appName:
+        type: string
+      at:
+        description: the viewer's wall time of the write, or of the last read
+        type: string
+      clientId:
+        type: string
+      count:
+        type: integer
+      counts:
+        allOf:
+        - $ref: '#/definitions/model.AppActivityCounts'
+        description: reads only
+      day:
+        description: the viewer's day, YYYY-MM-DD
+        type: string
+      link:
+        $ref: '#/definitions/model.AppActivityLink'
+      outcome:
+        description: writes only
+        type: string
+      source:
+        description: '"app" | "token"'
+        type: string
+      subject:
+        type: string
+      type:
+        description: '"write" | "reads"'
+        type: string
+      verb:
+        type: string
+    type: object
+  model.AppActivityLink:
+    properties:
+      id:
+        type: string
+      type:
+        type: string
+    type: object
+  model.AppEmptyResult:
+    type: object
+  model.AppIDRequest:
+    properties:
+      id:
+        type: string
+    type: object
+  model.AppNotificationApp:
+    properties:
+      icon:
+        type: string
+      logo:
+        type: string
+      name:
+        type: string
+    type: object
+  model.AppNotificationItem:
+    properties:
+      appId:
+        type: string
+      expiresAt:
+        type: string
+      id:
+        type: string
+      path:
+        type: string
+      text:
+        type: string
+    type: object
+  model.AppNotificationSettings:
+    properties:
+      dot:
+        type: boolean
+      send:
+        type: boolean
+    type: object
+  model.AppPreviewResult:
+    properties:
+      access:
+        type: string
+      description:
+        type: string
+      existingId:
+        description: '"" when the caller has no app at this origin'
+        type: string
+      icon:
+        type: string
+      logo:
+        type: string
+      name:
+        type: string
+      notifications:
+        type: boolean
+      origin:
+        type: string
+      website:
+        type: string
+    type: object
+  model.AppView:
+    properties:
+      access:
+        type: string
+      description:
+        type: string
+      hasNotifications:
+        description: 'HasNotifications is the launcher dot: the current approval has
+          notifications waiting.'
+        type: boolean
+      icon:
+        type: string
+      id:
+        type: string
+      isApproved:
+        type: boolean
+      isGlobal:
+        type: boolean
+      isInstalled:
+        type: boolean
+      launcherText:
+        type: string
+      logo:
+        type: string
+      name:
+        type: string
+      notificationSettings:
+        allOf:
+        - $ref: '#/definitions/model.AppNotificationSettings'
+        description: NotificationSettings are the install's switches, both on when
+          there is no install.
+      notifications:
+        type: boolean
+      origin:
+        type: string
+      page:
+        type: string
+      website:
+        type: string
+    type: object
   model.ApplyImportRuleRequest:
     properties:
       includeEdited:
@@ -288,6 +455,20 @@ definitions:
         type: integer
       updated:
         type: integer
+    type: object
+  model.ApproveAppRequest:
+    properties:
+      access:
+        type: string
+      id:
+        type: string
+      notifications:
+        type: boolean
+      notificationsAcknowledged:
+        description: As in InstallAppRequest.
+        type: boolean
+      origin:
+        type: string
     type: object
   model.ArchiveBudgetRequest:
     properties:
@@ -755,6 +936,11 @@ definitions:
           $ref: '#/definitions/model.ClassifyRowResult'
         type: array
     type: object
+  model.ClearAppNotificationRequest:
+    properties:
+      id:
+        type: string
+    type: object
   model.CloneBudgetRequest:
     properties:
       id:
@@ -854,12 +1040,16 @@ definitions:
     type: object
   model.ConnectedAppResult:
     properties:
+      clientId:
+        type: string
       clientName:
         type: string
       createdAt:
         type: string
       id:
         type: string
+      isEmbeddable:
+        type: boolean
       isGlobal:
         type: boolean
       isLoopback:
@@ -1900,6 +2090,32 @@ definitions:
           type: integer
         type: object
     type: object
+  model.GetAppActivityListResult:
+    properties:
+      apps:
+        items:
+          $ref: '#/definitions/model.AppActivityApp'
+        type: array
+      items:
+        items:
+          $ref: '#/definitions/model.AppActivityItem'
+        type: array
+      nextCursor:
+        type: string
+      timezone:
+        type: string
+    type: object
+  model.GetAppNotificationListResult:
+    properties:
+      apps:
+        additionalProperties:
+          $ref: '#/definitions/model.AppNotificationApp'
+        type: object
+      items:
+        items:
+          $ref: '#/definitions/model.AppNotificationItem'
+        type: array
+    type: object
   model.GetBillingAccessResult:
     properties:
       available:
@@ -2511,6 +2727,36 @@ definitions:
       eventId:
         type: string
       status:
+        type: string
+    type: object
+  model.InstallAppRequest:
+    properties:
+      access:
+        type: string
+      id:
+        type: string
+      notifications:
+        type: boolean
+      notificationsAcknowledged:
+        description: |-
+          True when the screen showed the user that the app may send notifications;
+          without it an approval never grants them.
+        type: boolean
+      url:
+        type: string
+    type: object
+  model.IssueAppCodeRequest:
+    properties:
+      codeChallenge:
+        type: string
+      id:
+        type: string
+      origin:
+        type: string
+    type: object
+  model.IssueAppCodeResult:
+    properties:
+      code:
         type: string
     type: object
   model.LabelResult:
@@ -3457,6 +3703,11 @@ definitions:
       nextPaymentAt:
         type: string
     type: object
+  model.PreviewAppRequest:
+    properties:
+      url:
+        type: string
+    type: object
   model.PreviewImportRuleRequest:
     properties:
       action:
@@ -3849,6 +4100,17 @@ definitions:
     type: object
   model.ScheduleUserDeletionResult:
     type: object
+  model.SendAppNotificationRequest:
+    properties:
+      expiresAt:
+        type: string
+      id:
+        type: string
+      path:
+        type: string
+      text:
+        type: string
+    type: object
   model.SendTestNotificationRequest:
     properties:
       deviceId:
@@ -3876,6 +4138,27 @@ definitions:
       userAgent:
         description: '"" when the login sent no User-Agent'
         type: string
+    type: object
+  model.SetAppLauncherRequest:
+    properties:
+      text:
+        type: string
+    type: object
+  model.SetAppNotificationsRequest:
+    properties:
+      dot:
+        type: boolean
+      id:
+        type: string
+      send:
+        type: boolean
+    type: object
+  model.SetAppOrderRequest:
+    properties:
+      ids:
+        items:
+          type: string
+        type: array
     type: object
   model.SetImportCredentialKeyRequest:
     properties:
@@ -4940,6 +5223,8 @@ definitions:
     type: object
   vo.FlexString:
     type: object
+  vo.Id:
+    type: object
 info:
   contact: {}
   description: Self-hosted personal finance and budgeting API
@@ -5642,6 +5927,648 @@ paths:
       summary: Update a folder
       tags:
       - Account
+  /api/v1/apps/approve-app:
+    post:
+      consumes:
+      - application/json
+      description: Records the user's approval of the origin, access and notifications
+        they were shown; refused with authserver.manifest_changed when the app's stored
+        ones differ. A session token only.
+      parameters:
+      - description: Approval
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.ApproveAppRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.AppView'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Approve an app
+      tags:
+      - Apps
+  /api/v1/apps/clear-app-notification:
+    post:
+      consumes:
+      - application/json
+      description: Called by an embedded app with its own read or write app token
+        to remove its notification under the id, dismissed or not; the same answer
+        when there is none. A message already delivered is not recalled. Every request
+        that reaches the route with a live app token counts against 120 per minute
+        per user and app. Refused with authserver.app_notifications_not_approved when
+        the app's install is not approved with notifications.
+      parameters:
+      - description: The app's id for the notification
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.ClearAppNotificationRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.AppEmptyResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Clear an app notification
+      tags:
+      - Apps
+  /api/v1/apps/get-app-activity-list:
+    get:
+      description: 'What OAuth apps did with the caller''s data: each write, and reads
+        summed per app, subject, verb and day in the caller''s timezone (X-Timezone),
+        newest first, 50 entries per page. A session token only.'
+      parameters:
+      - description: Only this app's activity
+        in: query
+        name: appId
+        type: string
+      - description: nextCursor of the previous page
+        in: query
+        name: cursor
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.GetAppActivityListResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: List app activity
+      tags:
+      - Apps
+  /api/v1/apps/get-app-list:
+    get:
+      description: Returns the embedded apps the caller sees (official ones and the
+        ones they installed by address), in their launcher order. A session token
+        only.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/model.AppView'
+                  type: array
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: List apps
+      tags:
+      - Apps
+  /api/v1/apps/get-app-notification-list:
+    get:
+      description: Returns the caller's active, unexpired notifications from embedded
+        apps that may notify and whose Send switch is on (none while the caller's
+        Inbox switch is off), newest first. items carry the notification's id, the
+        app's id, its text, its app path ("" when none) and its expiry ("YYYY-MM-DD
+        HH:MM:SS" UTC); apps holds the name, logo and icon of each app with an item.
+        Only a live session may read it; any other token gets 401.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.GetAppNotificationListResult'
+              type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: List app notifications
+      tags:
+      - Apps
+  /api/v1/apps/install-app:
+    post:
+      consumes:
+      - application/json
+      description: Puts an official app back on the launcher (id), or installs and
+        approves the app at an address (url) with the access and notifications the
+        user was shown. A session token only.
+      parameters:
+      - description: Install request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.InstallAppRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.AppView'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Install an app
+      tags:
+      - Apps
+  /api/v1/apps/issue-app-code:
+    post:
+      consumes:
+      - application/json
+      description: 'Mints a one-time authorization code for an app the user approved,
+        bound to the approved origin and to that approval; the app exchanges it at
+        /oauth/token with redirect_uri set to its origin. Refused with authserver.app_not_approved
+        when there is no current approval for this origin. Sent without an Idempotency-Key:
+        a replay issues another code. A session token only.'
+      parameters:
+      - description: App id, PKCE challenge and the app's origin
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.IssueAppCodeRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.IssueAppCodeResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Issue an app code
+      tags:
+      - Apps
+  /api/v1/apps/preview-app:
+    post:
+      consumes:
+      - application/json
+      description: Fetches the app's manifest and returns what the install screen
+        shows. Stores nothing. A session token only.
+      parameters:
+      - description: App address
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.PreviewAppRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.AppPreviewResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Preview an app by its address
+      tags:
+      - Apps
+  /api/v1/apps/send-app-notification:
+    post:
+      consumes:
+      - application/json
+      description: Called by an embedded app with its own read or write app token
+        (never a session or a personal token) to show the user a notification under
+        the app's id for it. A repeat of an id replaces the text, path and expiry
+        of a notification the user has not dismissed and delivers nothing again; a
+        dismissed one stays dismissed. expiresAt ("YYYY-MM-DD HH:MM:SS" UTC) defaults
+        to 7 days ahead and may be at most 30. The answer is the same whether the
+        notification was stored, updated, kept dismissed or dropped by the user's
+        settings. Every request that reaches the route with a live app token counts
+        against 20 per minute per user and app, malformed ones included (one refused
+        with 401 does not). Refused with authserver.app_notifications_not_approved
+        when the app's install is not approved with notifications.
+      parameters:
+      - description: The app's id for the notification, its text, an optional app
+          path and expiry
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.SendAppNotificationRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.AppEmptyResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Send an app notification
+      tags:
+      - Apps
+  /api/v1/apps/set-app-launcher:
+    post:
+      consumes:
+      - application/json
+      description: Called by an embedded app with its own read or write app token
+        (never a session) to set the short text under its own launcher entry; an empty
+        text clears it. Invisible and control characters are removed. Refused with
+        authserver.app_not_approved when the app's install is not approved.
+      parameters:
+      - description: Launcher text, at most 40 characters
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.SetAppLauncherRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.AppEmptyResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Set an app's launcher text
+      tags:
+      - Apps
+  /api/v1/apps/set-app-notifications:
+    post:
+      consumes:
+      - application/json
+      description: Sets both switches of an approved app absolutely and answers the
+        app view. Send off stops what is still on its way to external channels; both
+        off also deletes every stored notification of the app for the user. Refused
+        with authserver.app_not_approved when the app has no current approval, and
+        with authserver.app_notifications_not_approved when the approval does not
+        include notifications. Allowed while the account is read-only. A session token
+        only.
+      parameters:
+      - description: App id and both switches
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.SetAppNotificationsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.AppView'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Set an app's notification switches
+      tags:
+      - Apps
+  /api/v1/apps/set-app-order:
+    post:
+      consumes:
+      - application/json
+      description: Stores the launcher order; ids of apps the user does not see are
+        dropped. A session token only.
+      parameters:
+      - description: App ids in launcher order
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.SetAppOrderRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.AppEmptyResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Order the app launcher
+      tags:
+      - Apps
+  /api/v1/apps/uninstall-app:
+    post:
+      consumes:
+      - application/json
+      description: 'Ends the user''s access to the app: its approval, codes and connections
+        go. An app installed by address is deleted; an official one stays available
+        to install again. A session token only.'
+      parameters:
+      - description: App id
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.AppIDRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.AppEmptyResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Uninstall an app
+      tags:
+      - Apps
+  /api/v1/apps/update-app:
+    post:
+      consumes:
+      - application/json
+      description: Fetches the manifest of an app the user installed by address again.
+        A change to its access, notifications or origin clears the approval. A session
+        token only.
+      parameters:
+      - description: App id
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.AppIDRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.AppView'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "402":
+          description: Payment Required
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: Update an app
+      tags:
+      - Apps
   /api/v1/authserver/approve-authorization:
     post:
       consumes:
@@ -11321,9 +12248,10 @@ paths:
     post:
       consumes:
       - application/json
-      description: Hides one of the caller's warnings or today's daily reminder for
-        good; it is never shown or sent again. Dismissing an already dismissed one
-        succeeds.
+      description: Hides one of the caller's warnings, today's daily reminder or an
+        app's notification for good; it is never shown or sent again. Dismissing an
+        already dismissed one succeeds. An app's notification can be dismissed only
+        with a live session; any other token gets 401.
       parameters:
       - description: Dismiss notification request
         in: body

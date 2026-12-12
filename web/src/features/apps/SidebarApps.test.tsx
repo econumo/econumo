@@ -1,0 +1,425 @@
+import { act, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { createMemoryRouter, RouterProvider } from 'react-router'
+import { getAppList } from '@/api/apps'
+import type { AppDto } from '@/api/dto/apps'
+import { useSidebarStore } from '@/app/uiStore'
+import { removeToken, setToken } from '@/lib/storage'
+import { resetLauncherOverrides, setLauncherOverride } from './launcherStore'
+import { endAppsSession } from './queries'
+import { installAppsSessionListener, uninstallAppsSessionListenerForTests } from './session'
+import { SidebarApps } from './SidebarApps'
+
+vi.mock('@/api/apps')
+
+const PNG = 'data:image/png;base64,QUJD'
+
+function makeApp(over: Partial<AppDto>): AppDto {
+  return {
+    id: 'a1', name: 'Splitter', description: '', logo: PNG, icon: 'note', origin: 'https://app.test', page: '/',
+    website: '', access: 'read', notifications: false, launcherText: '', isGlobal: false,
+    isInstalled: true, isApproved: true, notificationSettings: { send: true, dot: true }, hasNotifications: false, ...over,
+  }
+}
+
+let compact = false
+
+function renderSidebar(opts: { url?: string; collapsed?: boolean; client?: QueryClient } = {}) {
+  const client = opts.client ?? makeClient()
+  const router = createMemoryRouter([{ path: '*', element: <SidebarApps collapsed={opts.collapsed ?? false} /> }], {
+    initialEntries: [opts.url ?? '/'],
+  })
+  const view = render(
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  )
+  return { router, client, ...view }
+}
+
+function makeClient() {
+  return new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0 } } })
+}
+
+beforeEach(() => {
+  localStorage.clear()
+  compact = false
+  window.matchMedia = vi.fn().mockImplementation((q: string) => ({
+    matches: compact, media: q, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+  }))
+  window.econumoConfig = { APPS: true, MCP_URL: window.location.origin + '/mcp' }
+  setToken('t1', 'u1')
+  useSidebarStore.setState({ appsOpen: true })
+  resetLauncherOverrides()
+  vi.mocked(getAppList).mockReset()
+})
+
+afterEach(() => {
+  uninstallAppsSessionListenerForTests()
+  onlineManager.setOnline(true)
+  removeToken()
+  window.econumoConfig = {}
+})
+
+test('renders nothing without installed apps or when apps are unavailable', async () => {
+  vi.mocked(getAppList).mockResolvedValue([makeApp({ isInstalled: false })])
+  const none = renderSidebar()
+  await vi.waitFor(() => expect(getAppList).toHaveBeenCalled())
+  await act(async () => {})
+  expect(none.container).toBeEmptyDOMElement()
+  none.unmount()
+
+  vi.mocked(getAppList).mockReset().mockResolvedValue([])
+  const empty = renderSidebar()
+  await vi.waitFor(() => expect(getAppList).toHaveBeenCalled())
+  await act(async () => {})
+  expect(empty.container).toBeEmptyDOMElement()
+  empty.unmount()
+
+  window.econumoConfig = {}
+  vi.mocked(getAppList).mockReset().mockResolvedValue([makeApp({})])
+  const unavailable = renderSidebar()
+  await act(async () => {})
+  expect(unavailable.container).toBeEmptyDOMElement()
+  expect(getAppList).not.toHaveBeenCalled()
+})
+
+test('renders nothing and asks for nothing while ECONUMO_APPS is off', async () => {
+  window.econumoConfig = { APPS: false, MCP_URL: window.location.origin + '/mcp' }
+  vi.mocked(getAppList).mockResolvedValue([makeApp({})])
+  const view = renderSidebar()
+  await act(async () => {})
+  expect(view.container).toBeEmptyDOMElement()
+  expect(getAppList).not.toHaveBeenCalled()
+})
+
+test('renders nothing when the page is opened at an address other than the issuer', async () => {
+  window.econumoConfig = { APPS: true, MCP_URL: 'https://econumo.example.test/mcp' }
+  vi.mocked(getAppList).mockResolvedValue([makeApp({})])
+  const view = renderSidebar()
+  await act(async () => {})
+  expect(view.container).toBeEmptyDOMElement()
+  expect(getAppList).not.toHaveBeenCalled()
+})
+
+test('desktop: a row per installed app in list order with logo, name and launcher text', async () => {
+  vi.mocked(getAppList).mockResolvedValue([
+    makeApp({ id: 'b2', name: 'Meals', launcherText: 'Soup tonight' }),
+    makeApp({ id: 'a1', name: 'Splitter', launcherText: '2 bills open' }),
+  ])
+  const { router } = renderSidebar()
+  expect(await screen.findByText('Apps')).toBeInTheDocument()
+  const rows = screen.getAllByRole('button').filter((b) => b.getAttribute('aria-expanded') === null)
+  expect(rows.map((r) => within(r).getByTitle(/./).textContent)).toEqual(['Meals', 'Splitter'])
+  expect(rows[0]).toHaveTextContent('Soup tonight')
+  expect(rows[1]).toHaveTextContent('2 bills open')
+  expect(rows[0].querySelector('img')).toHaveAttribute('src', PNG)
+  expect(rows[0].querySelector('.size-9 img')!.parentElement).toHaveClass('size-6')
+  expect(rows[0]).toHaveClass('flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left')
+
+  await userEvent.click(rows[1])
+  expect(router.state.location.pathname).toBe('/apps/a1')
+})
+
+test('a row without launcher text is one line', async () => {
+  vi.mocked(getAppList).mockResolvedValue([makeApp({ launcherText: '' })])
+  renderSidebar()
+  const name = await screen.findByText('Splitter')
+  expect(name.parentElement!.children).toHaveLength(1)
+})
+
+test("the open app's row has the selected look and aria-current", async () => {
+  vi.mocked(getAppList).mockResolvedValue([makeApp({ id: 'a1', name: 'Splitter' }), makeApp({ id: 'b2', name: 'Meals' })])
+  renderSidebar({ url: '/apps/a1' })
+  const selected = (await screen.findByText('Splitter')).closest('button')!
+  expect(selected).toHaveAttribute('aria-current', 'page')
+  expect(selected.className).toContain('from-econumo-magenta')
+  const other = screen.getByText('Meals').closest('button')!
+  expect(other).not.toHaveAttribute('aria-current')
+  expect(other.className).not.toContain('from-econumo-magenta')
+})
+
+test('another route with the same id selects nothing', async () => {
+  vi.mocked(getAppList).mockResolvedValue([makeApp({ id: 'a1', name: 'Splitter' })])
+  renderSidebar({ url: '/settings/apps/a1' })
+  const row = (await screen.findByText('Splitter')).closest('button')!
+  expect(row).not.toHaveAttribute('aria-current')
+})
+
+test('an unapproved app shows no launcher text even with an override', async () => {
+  vi.mocked(getAppList).mockResolvedValue([makeApp({ isApproved: false, launcherText: 'Stored' })])
+  setLauncherOverride('a1', 'Live')
+  renderSidebar()
+  const row = (await screen.findByText('Splitter')).closest('button')!
+  expect(row).not.toHaveTextContent('Stored')
+  expect(row).not.toHaveTextContent('Live')
+  expect(row).toHaveAttribute('title', 'Splitter')
+})
+
+test('a frame override replaces the stored text in this tab', async () => {
+  vi.mocked(getAppList).mockResolvedValue([makeApp({ launcherText: 'Stored' })])
+  renderSidebar()
+  const row = (await screen.findByText('Splitter')).closest('button')!
+  expect(row).toHaveTextContent('Stored')
+  act(() => setLauncherOverride('a1', 'Soup'))
+  expect(row).toHaveTextContent('Soup')
+  expect(row).not.toHaveTextContent('Stored')
+  act(() => setLauncherOverride('a1', ''))
+  expect(row).not.toHaveTextContent('Stored')
+  expect(screen.getByText('Splitter').parentElement!.children).toHaveLength(1)
+})
+
+test('the group collapses and the state is remembered', async () => {
+  vi.mocked(getAppList).mockResolvedValue([makeApp({})])
+  renderSidebar()
+  await screen.findByText('Splitter')
+  await userEvent.click(screen.getByRole('button', { name: /Apps/ }))
+  expect(screen.queryByText('Splitter')).toBeNull()
+  expect(useSidebarStore.getState().appsOpen).toBe(false)
+  expect(JSON.parse(localStorage.getItem('sidebarFolders')!).state.appsOpen).toBe(false)
+})
+
+test('phone: tiles in the account tile grid', async () => {
+  compact = true
+  vi.mocked(getAppList).mockResolvedValue([makeApp({ launcherText: 'Soup' })])
+  renderSidebar()
+  const tile = (await screen.findByText('Splitter')).closest('button')!
+  expect(tile.closest('ul')).toHaveClass('grid grid-cols-2 gap-2 pt-2 sm:grid-cols-3')
+  expect(tile).toHaveClass('relative flex w-full flex-col items-start overflow-hidden rounded-2xl p-3 pb-2 text-left')
+  // As tall as an account tile: a 24 px logo like the account icon, and a text
+  // line that keeps its height when the app set no text.
+  expect(tile.querySelector('img')!.parentElement).toHaveClass('size-6')
+  expect(tile).toHaveTextContent('Soup')
+  expect(tile.lastElementChild).toHaveClass('min-h-5')
+  expect(screen.getByText('Apps')).toHaveClass('text-lg')
+})
+
+test('rail: logo buttons after a separator with name and text in the title, even when the group is collapsed', async () => {
+  useSidebarStore.setState({ appsOpen: false })
+  vi.mocked(getAppList).mockResolvedValue([
+    makeApp({ id: 'a1', name: 'Splitter', launcherText: '2 bills open' }),
+    makeApp({ id: 'b2', name: 'Meals' }),
+  ])
+  const { container, router } = renderSidebar({ collapsed: true, url: '/apps/b2' })
+  const first = await screen.findByRole('button', { name: 'Splitter' })
+  expect(first).toHaveAttribute('title', 'Splitter — 2 bills open')
+  expect(first).toHaveClass('size-10')
+  const second = screen.getByRole('button', { name: 'Meals' })
+  expect(second).toHaveAttribute('title', 'Meals')
+  expect(second).toHaveAttribute('aria-current', 'page')
+  expect(second.className).toContain('from-econumo-magenta')
+  const separator = container.querySelector('.h-px')!
+  expect(separator).toHaveClass('mx-auto my-1 h-px w-8 bg-border')
+  expect(separator.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(screen.queryByText('Apps')).toBeNull()
+
+  await userEvent.click(first)
+  expect(router.state.location.pathname).toBe('/apps/a1')
+})
+
+test('an unsafe logo falls back to the app icon', async () => {
+  vi.mocked(getAppList).mockResolvedValue([makeApp({ logo: 'https://app.test/logo.png', icon: 'restaurant' })])
+  renderSidebar()
+  const row = (await screen.findByText('Splitter')).closest('button')!
+  expect(row.querySelector('img')).toBeNull()
+  expect(row).toHaveTextContent('restaurant')
+})
+
+test('uninstalled official apps have no launcher', async () => {
+  vi.mocked(getAppList).mockResolvedValue([
+    makeApp({ id: 'g1', name: 'Official one', isGlobal: true, isInstalled: false, isApproved: false }),
+    makeApp({ id: 'a1', name: 'Splitter' }),
+  ])
+  renderSidebar()
+  await screen.findByText('Splitter')
+  expect(screen.queryByText('Official one')).toBeNull()
+})
+
+describe('the notification dot', () => {
+  const kinds = ['row', 'rail', 'tile'] as const
+  const DESCRIPTION = '⁨Notes⁩: notifications waiting'
+
+  function notes(over: Partial<AppDto> = {}): AppDto {
+    return makeApp({ id: 'n1', name: 'Notes', hasNotifications: true, ...over })
+  }
+
+  function renderKind(kind: (typeof kinds)[number], client?: QueryClient) {
+    compact = kind === 'tile'
+    return renderSidebar({ collapsed: kind === 'rail', client })
+  }
+
+  async function settled(client: QueryClient) {
+    await waitFor(() => expect(client.getQueryState(['apps'])?.fetchStatus).toBe('idle'))
+    await act(async () => {})
+  }
+
+  test.each(kinds)('the %s launcher shows a dot and its button is described by it', async (kind) => {
+    vi.mocked(getAppList).mockResolvedValue([notes()])
+    renderKind(kind)
+    const button = await screen.findByRole('button', { name: 'Notes' })
+    await waitFor(() => expect(button).toHaveAccessibleDescription(DESCRIPTION))
+    const dot = within(button).getByTestId('app-dot')
+    expect(dot).toHaveClass('absolute -top-0.5 -right-0.5 size-2 rounded-full bg-primary ring-2 ring-econumo-card')
+    expect(dot).toHaveAttribute('aria-hidden', 'true')
+  })
+
+  test.each(kinds)('the dot of the selected %s launcher is white on the selected look, with a ring of that look', async (kind) => {
+    vi.mocked(getAppList).mockResolvedValue([notes()])
+    compact = kind === 'tile'
+    renderSidebar({ collapsed: kind === 'rail', url: '/apps/n1' })
+    const button = await screen.findByRole('button', { name: 'Notes' })
+    expect(button).toHaveAttribute('aria-current', 'page')
+    const dot = await within(button).findByTestId('app-dot')
+    expect(dot).toHaveClass('bg-white ring-2 ring-econumo-magenta')
+    expect(dot).not.toHaveClass('bg-primary')
+  })
+
+  test('the name in the description is isolated from the surrounding text direction', async () => {
+    vi.mocked(getAppList).mockResolvedValue([notes({ name: 'نوتس' })])
+    renderKind('row')
+    const button = await screen.findByRole('button', { name: 'نوتس' })
+    await waitFor(() => expect(button).toHaveAccessibleDescription('⁨نوتس⁩: notifications waiting'))
+  })
+
+  test('a rail launcher with launcher text and a dot is described by both', async () => {
+    vi.mocked(getAppList).mockResolvedValue([notes({ launcherText: '2 bills open' })])
+    renderKind('rail')
+    const button = await screen.findByRole('button', { name: 'Notes' })
+    await waitFor(() => expect(button).toHaveAccessibleDescription(`2 bills open ${DESCRIPTION}`))
+  })
+
+  test('a rail launcher with launcher text and no dot is described by its title, as before', async () => {
+    vi.mocked(getAppList).mockResolvedValue([notes({ launcherText: '2 bills open', hasNotifications: false })])
+    const { client } = renderKind('rail')
+    const button = await screen.findByRole('button', { name: 'Notes' })
+    await settled(client)
+    expect(button).not.toHaveAttribute('aria-describedby')
+    expect(button).toHaveAccessibleDescription('Notes — 2 bills open')
+  })
+
+  test.each(kinds)('back online, the %s launcher shows no dot until the reconnect refetch answers', async (kind) => {
+    vi.mocked(getAppList).mockResolvedValue([notes()])
+    renderKind(kind)
+    await waitFor(() => expect(screen.getByTestId('app-dot')).toBeInTheDocument())
+    let release!: (apps: AppDto[]) => void
+    vi.mocked(getAppList).mockClear().mockReturnValue(new Promise((resolve) => { release = resolve }))
+    act(() => onlineManager.setOnline(false))
+    expect(screen.queryByTestId('app-dot')).toBeNull()
+    act(() => onlineManager.setOnline(true))
+    await waitFor(() => expect(getAppList).toHaveBeenCalled())
+    await act(async () => {})
+    expect(screen.queryByTestId('app-dot')).toBeNull()
+    expect(screen.queryByText(DESCRIPTION)).toBeNull()
+    await act(async () => release([notes()]))
+    await waitFor(() => expect(screen.getByTestId('app-dot')).toBeInTheDocument())
+  })
+
+  test.each(kinds)('the %s launcher of an app without notifications has no description and no dot', async (kind) => {
+    vi.mocked(getAppList).mockResolvedValue([notes({ hasNotifications: false })])
+    const { client } = renderKind(kind)
+    const button = await screen.findByRole('button', { name: 'Notes' })
+    await settled(client)
+    expect(button).not.toHaveAttribute('aria-describedby')
+    expect(button).not.toHaveAccessibleDescription(DESCRIPTION)
+    expect(screen.queryByTestId('app-dot')).toBeNull()
+    expect(screen.queryByText(DESCRIPTION)).toBeNull()
+  })
+
+  test.each(kinds)('no %s dot while offline, even when the last successful list says the app has notifications', async (kind) => {
+    vi.mocked(getAppList).mockResolvedValue([notes()])
+    renderKind(kind)
+    const button = await screen.findByRole('button', { name: 'Notes' })
+    await waitFor(() => expect(button).toHaveAccessibleDescription(DESCRIPTION))
+    act(() => onlineManager.setOnline(false))
+    expect(screen.queryByTestId('app-dot')).toBeNull()
+    expect(button).not.toHaveAttribute('aria-describedby')
+    expect(screen.getByRole('button', { name: 'Notes' })).toBe(button)
+  })
+
+  test('no dot before the list was fetched after mount', async () => {
+    const client = makeClient()
+    client.setQueryData(['apps'], [notes()])
+    vi.mocked(getAppList).mockReturnValue(new Promise(() => {}))
+    renderKind('row', client)
+    const button = await screen.findByRole('button', { name: 'Notes' })
+    await waitFor(() => expect(getAppList).toHaveBeenCalled())
+    expect(client.getQueryState(['apps'])?.fetchStatus).toBe('fetching')
+    expect(screen.queryByTestId('app-dot')).toBeNull()
+    expect(button).not.toHaveAttribute('aria-describedby')
+  })
+
+  test('no dot when the refetch after mount failed, whatever the cached list says', async () => {
+    const cached = makeClient()
+    cached.setQueryData(['apps'], [notes()])
+    vi.mocked(getAppList).mockRejectedValue(new Error('down'))
+    const first = renderKind('row', cached)
+    await waitFor(() => expect(cached.getQueryState(['apps'])?.status).toBe('error'))
+    expect(screen.getByRole('button', { name: 'Notes' })).not.toHaveAttribute('aria-describedby')
+    expect(screen.queryByTestId('app-dot')).toBeNull()
+    first.unmount()
+
+    vi.mocked(getAppList).mockReset().mockResolvedValueOnce([notes()]).mockRejectedValue(new Error('down'))
+    const { client } = renderKind('row')
+    const button = await screen.findByRole('button', { name: 'Notes' })
+    await waitFor(() => expect(button).toHaveAccessibleDescription(DESCRIPTION))
+    act(() => { void client.refetchQueries({ queryKey: ['apps'] }) })
+    await waitFor(() => expect(client.getQueryState(['apps'])?.status).toBe('error'))
+    expect(screen.queryByTestId('app-dot')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Notes' })).not.toHaveAttribute('aria-describedby')
+  })
+
+  test('no dot after the session ended, and none from a list answer of the previous session', async () => {
+    vi.mocked(getAppList).mockResolvedValue([notes()])
+    const first = renderKind('row')
+    await waitFor(() => expect(screen.getByTestId('app-dot')).toBeInTheDocument())
+    act(() => {
+      removeToken()
+      endAppsSession(first.client)
+    })
+    await waitFor(() => expect(screen.queryByTestId('app-dot')).toBeNull())
+    expect(screen.queryByText(DESCRIPTION)).toBeNull()
+    first.unmount()
+
+    setToken('t1', 'u1')
+    let release!: (apps: AppDto[]) => void
+    vi.mocked(getAppList).mockReset().mockReturnValue(new Promise((resolve) => { release = resolve }))
+    const client = makeClient()
+    client.setQueryData(['apps'], [notes()])
+    renderKind('row', client)
+    await waitFor(() => expect(getAppList).toHaveBeenCalled())
+    setToken('t2', 'u2')
+    await act(async () => release([notes()]))
+    await settled(client)
+    expect(screen.queryByTestId('app-dot')).toBeNull()
+    expect(screen.queryByText(DESCRIPTION)).toBeNull()
+  })
+
+  test('a session change in another tab removes the dot', async () => {
+    vi.mocked(getAppList).mockResolvedValue([notes()])
+    const client = makeClient()
+    installAppsSessionListener(client)
+    renderKind('row', client)
+    await waitFor(() => expect(screen.getByTestId('app-dot')).toBeInTheDocument())
+    vi.mocked(getAppList).mockReturnValue(new Promise(() => {}))
+    act(() => {
+      localStorage.setItem('token', 't2')
+      window.dispatchEvent(new StorageEvent('storage', { key: 'token', oldValue: 't1', newValue: 't2', storageArea: localStorage }))
+    })
+    await waitFor(() => expect(screen.queryByTestId('app-dot')).toBeNull())
+    expect(screen.queryByText(DESCRIPTION)).toBeNull()
+  })
+
+  test('the dot does not change the order of launchers', async () => {
+    vi.mocked(getAppList).mockResolvedValue([
+      makeApp({ id: 'a1', name: 'Splitter' }),
+      notes(),
+      makeApp({ id: 'b2', name: 'Meals' }),
+    ])
+    renderKind('row')
+    await waitFor(() => expect(screen.getByTestId('app-dot')).toBeInTheDocument())
+    const launchers = screen.getAllByRole('button').filter((b) => b.getAttribute('aria-expanded') === null)
+    expect(launchers.map((b) => b.textContent)).toEqual(['Splitter', 'Notes', 'Meals'])
+    expect(within(launchers[1]).getByTestId('app-dot')).toBeInTheDocument()
+  })
+})

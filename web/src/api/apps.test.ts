@@ -1,0 +1,98 @@
+import { http, HttpResponse } from 'msw'
+import { server } from '@/test/msw'
+import { setToken } from '@/lib/storage'
+import { approveApp, getAppList, installApp, issueAppCode, previewApp, setAppOrder, uninstallApp, updateApp } from './apps'
+import type { AppDto } from './dto/apps'
+
+const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+
+const app: AppDto = {
+  id: '0193a1b2-0000-7000-8000-000000000001', name: 'Notes', description: 'Notes on money', logo: '', icon: 'note',
+  origin: 'https://notes.example.test', page: '/', website: '', access: 'write', notifications: false,
+  launcherText: '', isGlobal: false, isInstalled: true, isApproved: true, notificationSettings: { send: true, dot: true }, hasNotifications: false,
+}
+
+const ok = (data: unknown) => HttpResponse.json({ success: true, message: '', data })
+
+interface Seen {
+  method: string
+  path: string
+  body: unknown
+  key: string | null
+}
+
+function record(seen: Seen[], data: unknown) {
+  return async ({ request }: { request: Request }) => {
+    seen.push({
+      method: request.method,
+      path: new URL(request.url).pathname,
+      body: request.method === 'POST' ? await request.json() : undefined,
+      key: request.headers.get('Idempotency-Key'),
+    })
+    return ok(data)
+  }
+}
+
+beforeEach(() => {
+  localStorage.clear()
+  window.econumoConfig = {}
+  setToken('tok')
+})
+
+test('issueAppCode posts {id, codeChallenge, origin} with no Idempotency-Key', async () => {
+  const seen: Seen[] = []
+  server.use(http.post('*/api/v1/apps/issue-app-code', record(seen, { code: 'c0de' })))
+  const req = { id: app.id, codeChallenge: 'chal', origin: app.origin }
+  expect(await issueAppCode(req)).toEqual({ code: 'c0de' })
+  expect(seen).toEqual([{ method: 'POST', path: '/api/v1/apps/issue-app-code', body: req, key: null }])
+})
+
+test('approveApp, installApp, uninstallApp, setAppOrder send an Idempotency-Key', async () => {
+  const seen: Seen[] = []
+  server.use(
+    http.post('*/api/v1/apps/approve-app', record(seen, app)),
+    http.post('*/api/v1/apps/install-app', record(seen, app)),
+    http.post('*/api/v1/apps/uninstall-app', record(seen, {})),
+    http.post('*/api/v1/apps/set-app-order', record(seen, {})),
+  )
+  await approveApp({ id: app.id, origin: app.origin, access: 'write', notifications: false })
+  await installApp({ id: app.id })
+  await uninstallApp(app.id)
+  await setAppOrder([app.id])
+  expect(seen).toHaveLength(4)
+  for (const s of seen) {
+    expect(s.key).toMatch(UUID_V7)
+  }
+})
+
+test('each function calls its exact method and path and unwraps data', async () => {
+  const seen: Seen[] = []
+  const preview = {
+    origin: app.origin, name: 'Notes', description: '', logo: '', icon: '', website: '', access: 'read', notifications: false, existingId: '',
+  }
+  server.use(
+    http.get('*/api/v1/apps/get-app-list', record(seen, [app])),
+    http.post('*/api/v1/apps/preview-app', record(seen, preview)),
+    http.post('*/api/v1/apps/install-app', record(seen, app)),
+    http.post('*/api/v1/apps/update-app', record(seen, app)),
+    http.post('*/api/v1/apps/uninstall-app', record(seen, {})),
+    http.post('*/api/v1/apps/approve-app', record(seen, app)),
+    http.post('*/api/v1/apps/set-app-order', record(seen, {})),
+  )
+  expect(await getAppList()).toEqual([app])
+  expect(await previewApp('notes.example.test')).toEqual(preview)
+  expect(await installApp({ url: app.origin, access: 'read', notifications: true })).toEqual(app)
+  expect(await updateApp(app.id)).toEqual(app)
+  expect(await uninstallApp(app.id)).toBeUndefined()
+  expect(await approveApp({ id: app.id, origin: app.origin, access: 'write', notifications: false })).toEqual(app)
+  expect(await setAppOrder([app.id, 'other'])).toBeUndefined()
+  expect(seen.map(({ method, path, body }) => ({ method, path, body }))).toEqual([
+    { method: 'GET', path: '/api/v1/apps/get-app-list', body: undefined },
+    { method: 'POST', path: '/api/v1/apps/preview-app', body: { url: 'notes.example.test' } },
+    { method: 'POST', path: '/api/v1/apps/install-app', body: { url: app.origin, access: 'read', notifications: true } },
+    { method: 'POST', path: '/api/v1/apps/update-app', body: { id: app.id } },
+    { method: 'POST', path: '/api/v1/apps/uninstall-app', body: { id: app.id } },
+    { method: 'POST', path: '/api/v1/apps/approve-app', body: { id: app.id, origin: app.origin, access: 'write', notifications: false } },
+    { method: 'POST', path: '/api/v1/apps/set-app-order', body: { ids: [app.id, 'other'] } },
+  ])
+})

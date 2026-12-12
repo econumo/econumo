@@ -148,6 +148,8 @@ interface SidebarState {
   toggleFolder: (id: Id) => void
   collapsed: boolean
   toggleCollapsed: () => void
+  appsOpen: boolean
+  toggleApps: () => void
 }
 
 // Persisted separately (replaces the Vue ACCOUNT_FOLDERS_OPENED localStorage map).
@@ -164,6 +166,8 @@ export const useSidebarStore = create<SidebarState>()(
       // Desktop-only icon-rail mode, toggled by clicking the sidebar divider.
       collapsed: false,
       toggleCollapsed: () => set((state) => ({ collapsed: !state.collapsed })),
+      appsOpen: true,
+      toggleApps: () => set((state) => ({ appsOpen: !state.appsOpen })),
     }),
     { name: 'sidebarFolders' },
   ),

@@ -32,12 +32,15 @@ type Call struct {
 
 	// Auth selects which seeded user's token to attach: "owner", "guest",
 	// "readonly" (the lapsed-trial user), "ingest" (the owner's ingest-scoped
-	// PAT), "read" (the owner's read-scoped OAuth token), "" (public/no
-	// token), in a WithWebPush harness "owner2" (the owner's second
-	// session) or "pat" (the owner's full-scope PAT), and in a
-	// WithPendingShares harness "share_guest" (an accepted guest-role share of
-	// SharedAccount), "share_pending" (an unaccepted share of it) or "mcp" (the
-	// owner's mcp-scoped OAuth token).
+	// PAT), "read" (the owner's read-scoped OAuth token), "appwrite" (the
+	// owner's write token of the Notes app; seed it with SeedAppWriteTokens),
+	// "fullpat" (the owner's full-scope PAT; seed it with SeedFullPAT),
+	// "appnotify" (the owner's read token of the Alerts app; seed it with
+	// SeedApprovedNotifyingApp), "" (public/no token), in a WithWebPush
+	// harness "owner2" (the owner's second session) or "pat" (the owner's
+	// other full-scope PAT), and in a WithPendingShares harness "share_guest"
+	// (an accepted guest-role share of SharedAccount), "share_pending" (an
+	// unaccepted share of it) or "mcp" (the owner's mcp-scoped OAuth token).
 	Auth string
 
 	Body any // JSON-marshalled when non-nil
@@ -123,6 +126,12 @@ type Scenario struct {
 	Calls func() []Call
 	// Telegram runs the scenario with a fake Telegram bot (WithTelegram).
 	Telegram bool
+	// AppsUserInstallOff runs the scenario with ECONUMO_APPS_USER_INSTALL off
+	// (WithAppsUserInstallOff); the harness otherwise lets users install apps.
+	AppsUserInstallOff bool
+	// AppsOff runs the scenario with ECONUMO_APPS off (WithAppsOff); the
+	// harness otherwise has embedded apps on.
+	AppsOff bool
 	// WebPush runs the scenario with web push offered (WithWebPush).
 	WebPush bool
 	// PendingShares seeds the share_guest, share_pending and mcp callers (WithPendingShares).
@@ -139,6 +148,12 @@ func (s Scenario) HarnessOptions() []HarnessOption {
 	var opts []HarnessOption
 	if s.Telegram {
 		opts = append(opts, WithTelegram())
+	}
+	if s.AppsUserInstallOff {
+		opts = append(opts, WithAppsUserInstallOff())
+	}
+	if s.AppsOff {
+		opts = append(opts, WithAppsOff())
 	}
 	if s.WebPush {
 		opts = append(opts, WithWebPush())

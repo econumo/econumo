@@ -52,6 +52,7 @@ func (s *Service) ListConnectedApps(ctx context.Context, userID vo.Id) ([]model.
 		out = append(out, model.ConnectedAppResult{
 			ID: r.Grant.ID.String(), ClientName: r.ClientName, RedirectHost: host, IsLoopback: loopback, IsGlobal: r.ClientIsGlobal,
 			CreatedAt: r.Grant.CreatedAt.UTC().Format(datetime.Layout), LastUsedAt: r.Grant.LastUsedAt.UTC().Format(datetime.Layout),
+			ClientID: r.Grant.ClientID.String(), IsEmbeddable: r.ClientIsEmbeddable,
 		})
 	}
 	return out, nil
@@ -69,12 +70,53 @@ func (s *Service) RevokeConnectedApp(ctx context.Context, userID, grantID vo.Id)
 		return grantNotFound()
 	}
 	reqctx.AddLogAttr(ctx, "grant_id", grantID.String())
-	_, err = s.revokeGrant(ctx, g.UserID, grantID, s.clock.Now())
+	// Decided on the client read under its lock: an app URL set after an
+	// earlier read must not leave the approval and codes behind.
+	err = s.tx.WithTx(ctx, func(ctx context.Context) error {
+		if err := s.lockUsersAndClient(ctx, g.ClientID, []vo.Id{userID}); err != nil {
+			return err
+		}
+		c, err := s.repo.GetClient(ctx, g.ClientID)
+		if err != nil {
+			return err
+		}
+		now := s.clock.Now()
+		if c.App == nil {
+			if _, err := s.repo.RevokeGrant(ctx, grantID, now); err != nil {
+				return err
+			}
+			return s.creds.RevokeOAuthGrantTokens(ctx, grantID)
+		}
+		// An embedded app keeps running on any sibling grant or a fresh code,
+		// so the revoke ends all of the user's access to it, approval included.
+		grants, err := s.repo.ListClientGrants(ctx, g.ClientID)
+		if err != nil {
+			return err
+		}
+		_, err = s.dropClientAccess(ctx, g.ClientID, &userID, grants, now)
+		return err
+	})
+	err = publicAppErr(err)
+	if _, ok := errs.AsNotFound(err); ok {
+		return grantNotFound()
+	}
 	return err
 }
 
-// RevokeAllForUser runs inside the reclaim/deactivate transaction, whose own
-// token sweep already revokes every oauth access token.
+// RevokeAllForUser runs inside the reclaim/deactivate transaction, which holds
+// the user row lock and whose own token sweep already revokes every oauth
+// access token.
 func (s *Service) RevokeAllForUser(ctx context.Context, userID vo.Id) (int64, error) {
+	if s.notifications != nil {
+		if err := s.notifications.DeleteForUser(ctx, userID); err != nil {
+			return 0, err
+		}
+	}
+	if _, err := s.repo.DeleteUserApprovals(ctx, userID); err != nil {
+		return 0, err
+	}
+	if _, err := s.repo.DeleteUserCodes(ctx, userID); err != nil {
+		return 0, err
+	}
 	return s.repo.RevokeUserGrants(ctx, userID, s.clock.Now())
 }

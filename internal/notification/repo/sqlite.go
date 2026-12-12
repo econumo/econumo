@@ -32,6 +32,10 @@ func (sqliteQuerier) UpdateNotification(ctx context.Context, db backend.DBTX, p 
 	return sqlitegen.New(db).UpdateNotification(ctx, p)
 }
 
+func (sqliteQuerier) DismissNotification(ctx context.Context, db backend.DBTX, p sqlitegen.DismissNotificationParams) (int64, error) {
+	return sqlitegen.New(db).DismissNotification(ctx, p)
+}
+
 func (sqliteQuerier) LockNotificationRow(ctx context.Context, db backend.DBTX, v string) error {
 	return sqlitegen.New(db).LockNotificationRow(ctx, v)
 }
@@ -252,6 +256,78 @@ func (sqliteQuerier) ListOldestNotificationDestinationIDs(ctx context.Context, d
 	return sqlitegen.New(db).ListOldestNotificationDestinationIDs(ctx, p)
 }
 
+func (sqliteQuerier) GetAppNotification(ctx context.Context, db backend.DBTX, p sqlitegen.GetAppNotificationParams) (sqlitegen.Notification, error) {
+	return sqlitegen.New(db).GetAppNotification(ctx, p)
+}
+
+func (sqliteQuerier) InsertAppNotification(ctx context.Context, db backend.DBTX, p sqlitegen.InsertAppNotificationParams) error {
+	return sqlitegen.New(db).InsertAppNotification(ctx, p)
+}
+
+func (sqliteQuerier) UpdateActiveAppNotification(ctx context.Context, db backend.DBTX, p sqlitegen.UpdateActiveAppNotificationParams) (int64, error) {
+	return sqlitegen.New(db).UpdateActiveAppNotification(ctx, p)
+}
+
+func (sqliteQuerier) ListActiveAppNotificationIDs(ctx context.Context, db backend.DBTX, p sqlitegen.ListActiveAppNotificationIDsParams) ([]string, error) {
+	return sqlitegen.New(db).ListActiveAppNotificationIDs(ctx, p)
+}
+
+func (sqliteQuerier) DeleteAppDeliveriesOfNotification(ctx context.Context, db backend.DBTX, v string) error {
+	return sqlitegen.New(db).DeleteAppDeliveriesOfNotification(ctx, v)
+}
+
+func (sqliteQuerier) DeleteAppNotification(ctx context.Context, db backend.DBTX, v string) (int64, error) {
+	return sqlitegen.New(db).DeleteAppNotification(ctx, v)
+}
+
+func (sqliteQuerier) DeleteAppDeliveriesByClient(ctx context.Context, db backend.DBTX, v *string) error {
+	return sqlitegen.New(db).DeleteAppDeliveriesByClient(ctx, v)
+}
+
+func (sqliteQuerier) DeleteAppNotificationsByClient(ctx context.Context, db backend.DBTX, v *string) (int64, error) {
+	return sqlitegen.New(db).DeleteAppNotificationsByClient(ctx, v)
+}
+
+func (sqliteQuerier) DeleteAppDeliveriesByClientUser(ctx context.Context, db backend.DBTX, p sqlitegen.DeleteAppDeliveriesByClientUserParams) error {
+	return sqlitegen.New(db).DeleteAppDeliveriesByClientUser(ctx, p)
+}
+
+func (sqliteQuerier) DeleteAppNotificationsByClientUser(ctx context.Context, db backend.DBTX, p sqlitegen.DeleteAppNotificationsByClientUserParams) (int64, error) {
+	return sqlitegen.New(db).DeleteAppNotificationsByClientUser(ctx, p)
+}
+
+func (sqliteQuerier) DeleteAppDeliveriesByUser(ctx context.Context, db backend.DBTX, v string) error {
+	return sqlitegen.New(db).DeleteAppDeliveriesByUser(ctx, v)
+}
+
+func (sqliteQuerier) DeleteAppNotificationsByUser(ctx context.Context, db backend.DBTX, v string) (int64, error) {
+	return sqlitegen.New(db).DeleteAppNotificationsByUser(ctx, v)
+}
+
+func (sqliteQuerier) DeleteExpiredAppDeliveriesOf(ctx context.Context, db backend.DBTX, p sqlitegen.DeleteExpiredAppDeliveriesOfParams) error {
+	return sqlitegen.New(db).DeleteExpiredAppDeliveriesOf(ctx, p)
+}
+
+func (sqliteQuerier) DeleteExpiredAppNotificationsOf(ctx context.Context, db backend.DBTX, p sqlitegen.DeleteExpiredAppNotificationsOfParams) (int64, error) {
+	return sqlitegen.New(db).DeleteExpiredAppNotificationsOf(ctx, p)
+}
+
+func (sqliteQuerier) ListAppNotificationsByUser(ctx context.Context, db backend.DBTX, p sqlitegen.ListAppNotificationsByUserParams) ([]sqlitegen.Notification, error) {
+	return sqlitegen.New(db).ListAppNotificationsByUser(ctx, p)
+}
+
+func (sqliteQuerier) ListWaitingAppNotificationPairs(ctx context.Context, db backend.DBTX, p sqlitegen.ListWaitingAppNotificationPairsParams) ([]sqlitegen.ListWaitingAppNotificationPairsRow, error) {
+	return sqlitegen.New(db).ListWaitingAppNotificationPairs(ctx, p)
+}
+
+func (sqliteQuerier) ListExpiredAppNotifications(ctx context.Context, db backend.DBTX, v *time.Time) ([]sqlitegen.ListExpiredAppNotificationsRow, error) {
+	return sqlitegen.New(db).ListExpiredAppNotifications(ctx, v)
+}
+
+func (sqliteQuerier) SkipPendingDeliveriesForApp(ctx context.Context, db backend.DBTX, p sqlitegen.SkipPendingDeliveriesForAppParams) error {
+	return sqlitegen.New(db).SkipPendingDeliveriesForApp(ctx, p)
+}
+
 func (sqliteQuerier) DeleteNotificationDeliveriesForUserWipe(ctx context.Context, db backend.DBTX, userID string) error {
 	return sqlitegen.New(db).DeleteNotificationDeliveriesForUserWipe(ctx, userID)
 }
@@ -266,10 +342,6 @@ func (sqliteQuerier) ShareLockNotificationRecipient(ctx context.Context, db back
 
 func (sqliteQuerier) ShareLockNotificationAccount(ctx context.Context, db backend.DBTX, id string) ([]string, error) {
 	return sqlitegen.New(db).ShareLockNotificationAccount(ctx, id)
-}
-
-func (sqliteQuerier) DismissNotification(ctx context.Context, db backend.DBTX, p sqlitegen.DismissNotificationParams) (int64, error) {
-	return sqlitegen.New(db).DismissNotification(ctx, p)
 }
 
 func (sqliteQuerier) InsertDailyReminder(ctx context.Context, db backend.DBTX, p sqlitegen.InsertDailyReminderParams) (int64, error) {

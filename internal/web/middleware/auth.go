@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/activity"
 	"github.com/econumo/econumo/internal/shared/errs"
 	"github.com/econumo/econumo/internal/shared/reqctx"
 	"github.com/econumo/econumo/internal/shared/vo"
@@ -60,6 +61,13 @@ type StoredLanguageResolver interface {
 	StoredLanguage(ctx context.Context, userID vo.Id) string
 }
 
+// GrantCeiling is an optional capability of the wired TokenAuthenticator: it
+// spends one unit of an OAuth grant's request ceiling and returns the 429
+// error (with Retry-After) once the grant is over it.
+type GrantCeiling interface {
+	ReserveGrant(grantID vo.Id) error
+}
+
 // ctxKeyUserID is the context key under which the authenticated user id is
 // stored. It is distinct from the iota-based keys in middleware.go (a separate
 // unexported type) so the two key spaces cannot collide.
@@ -104,19 +112,29 @@ var ctxKeyAccessLevel ctxKeyAccessLevelType
 // the app back with a refusal. authserver/approve-authorization joins so a
 // restricted owner can still approve a read-only app; the service
 // itself refuses every non-read approval for a restricted caller with the
-// same 402. connection/delete-connection joins too: removing a connection
-// only takes access away, and someone leaving must be able to stop sharing
-// first (the Delete my data page tells them to). Invites and grants add
-// access and stay paid. desktop/set-password and desktop/remove-password join
-// as the profile's own credential operations, like update-password: a
-// database copied from a server may hold a lapsed trial.
-// notification/update-settings joins too: readonly users keep receiving low
-// balance warnings, which change no data, so they keep control over them,
-// including connecting, confirming, cancelling and disconnecting the
-// notification channel they arrive in, adding and removing push devices,
-// sending a test notification, and dismissing a warning. update-reminder
-// joins for the same reason: the setting is kept while the reminder stays
-// paused, and a lapsed user can still switch it off.
+// same 402. apps/approve-app, uninstall-app and set-app-order join
+// too: approving an app, removing an app's access and ordering the launcher
+// add no data. apps/issue-app-code joins so a restricted user can still
+// open an approved app: the token it leads to carries the approved access,
+// and a write token's writes still get the 402. apps/set-app-launcher
+// joins too: the app's text under its own icon adds no data.
+// apps/set-app-notifications joins as the user's control over the app
+// notifications a readonly user keeps receiving.
+// connection/delete-connection joins too: removing a connection only takes
+// access away, and someone leaving must be able to stop sharing first (the
+// Delete my data page tells them to). Invites and grants add access and stay
+// paid. desktop/set-password and desktop/remove-password join as the
+// profile's own credential operations, like update-password: a database
+// copied from a server may hold a lapsed trial. notification/update-settings
+// joins too: readonly users keep receiving low balance warnings, which change
+// no data, so they keep control over them, including connecting, confirming,
+// cancelling and disconnecting the notification channel they arrive in,
+// adding and removing push devices, sending a test notification, and
+// dismissing a warning. update-reminder joins for the same reason: the
+// setting is kept while the reminder stays paused, and a lapsed user can
+// still switch it off. apps/send-app-notification and
+// clear-app-notification join likewise: an app's notices are
+// what a readonly user keeps receiving, and they change no data.
 //
 // Exported so a guard test (internal/test/apiparity) can assert every path
 // here is still a real registered route, catching a route rename that would
@@ -156,6 +174,12 @@ var ReadonlyAllowedPaths = map[string]bool{
 	"/api/v1/authserver/revoke-connected-app":     true,
 	"/api/v1/authserver/decline-authorization":    true,
 	"/api/v1/authserver/approve-authorization":    true,
+	"/api/v1/apps/approve-app":                    true,
+	"/api/v1/apps/uninstall-app":                  true,
+	"/api/v1/apps/set-app-order":                  true,
+	"/api/v1/apps/issue-app-code":                 true,
+	"/api/v1/apps/set-app-launcher":               true,
+	"/api/v1/apps/set-app-notifications":          true,
 	"/api/v1/connection/delete-connection":        true,
 	"/api/v1/notification/update-settings":        true,
 	"/api/v1/notification/update-reminder":        true,
@@ -167,6 +191,8 @@ var ReadonlyAllowedPaths = map[string]bool{
 	"/api/v1/notification/remove-channel-device":  true,
 	"/api/v1/notification/send-test-notification": true,
 	"/api/v1/notification/dismiss-notification":   true,
+	AppNotifySendPath:                             true,
+	AppNotifyClearPath:                            true,
 }
 
 // AuthWith builds the authentication middleware with optional configuration.
@@ -204,19 +230,68 @@ func AuthWith(authn TokenAuthenticator, opts AuthOptions) Middleware {
 				deny(err)
 				return
 			}
-			// Allowlist, not a denylist: four known scopes (full anywhere; ingest
-			// only under IngestPathPrefix; mcp only on /mcp while OAuth is enabled;
-			// read only on GET of ReadScopePaths),
-			// so an empty or unknown stored scope is rejected everywhere — the repo
-			// read path does not validate the column, so this gate is the only place
-			// that does. The 401 text is identical to a bad token on purpose: an
-			// ingest, mcp or read credential must not reveal that it is valid elsewhere.
+			// Logged before any refusal so a refused or 402 OAuth request is
+			// attributed to its client and grant on the operation line.
+			reqctx.AddLogAttr(r.Context(), "user_id", p.UserID.String())
+			if p.ClientID != nil {
+				reqctx.AddLogAttr(r.Context(), "client_id", p.ClientID.String())
+			}
+			if p.GrantID != nil {
+				reqctx.AddLogAttr(r.Context(), "grant_id", p.GrantID.String())
+			}
+			entry := activity.FromContext(r.Context())
+			if p.GrantID != nil && p.ClientID != nil {
+				var reserve func() error
+				if c, ok := authn.(GrantCeiling); ok {
+					grantID := *p.GrantID
+					reserve = func() error { return c.ReserveGrant(grantID) }
+				}
+				entry.Attribute(activity.Attribution{
+					UserID: p.UserID, ClientID: *p.ClientID, GrantID: *p.GrantID, AppName: p.AppName, Source: activity.SourceApp,
+				}, reserve)
+				// Reserved before every refusal below, so a grant's refused
+				// requests spend its ceiling too. Called here, not through the
+				// entry, which is absent when nothing records activity.
+				if reserve != nil {
+					if err := reserve(); err != nil {
+						entry.MarkOverCeiling()
+						httpx.WriteError(r.Context(), w, err)
+						return
+					}
+				}
+			} else if p.TokenKind == model.TokenKindPersonal {
+				// A personal token is logged as its own app: its id stands in for the
+				// client and the grant, its label for the name. It has no ceiling.
+				entry.Attribute(activity.Attribution{
+					UserID: p.UserID, ClientID: p.TokenID, GrantID: p.TokenID,
+					AppName: model.AppActivityName(p.TokenName, nil), Source: activity.SourceToken,
+				}, nil)
+			}
+			// Allowlist, not a denylist: full anywhere; ingest only under
+			// IngestPathPrefix; mcp only on /mcp while OAuth is enabled; read only on
+			// GET of ReadScopePaths; an app's read or write token on the launcher and
+			// on its own notification routes; an app's write token only on routes
+			// AppAccessRoutes allows. An empty or
+			// unknown stored scope is rejected everywhere — the repo read path does
+			// not validate the column, so this gate is the only place that does. The
+			// 401 text is identical to a bad token on purpose: a scoped credential
+			// must not reveal that it is valid elsewhere.
+			isApp := p.AppOrigin != ""
 			switch {
 			case p.Scope == model.TokenScopeFull:
 			case p.Scope == model.TokenScopeIngest && strings.HasPrefix(r.URL.Path, IngestPathPrefix):
 			case p.Scope == model.TokenScopeMCP && opts.AllowMCPScope && r.URL.Path == MCPPath:
 			case p.Scope == model.TokenScopeRead && r.Method == http.MethodGet && ReadScopePaths[r.URL.Path]:
+			case (p.Scope == model.TokenScopeRead || p.Scope == model.TokenScopeWrite) && isApp &&
+				r.Method == http.MethodPost && (r.URL.Path == AppLauncherPath || r.URL.Path == AppNotifySendPath || r.URL.Path == AppNotifyClearPath):
+			case p.Scope == model.TokenScopeWrite && isApp && AppAccessRoutes[r.Method+" "+r.URL.Path].Access == AppAllowed:
 			default:
+				deny(errs.NewUnauthorized("Invalid access token"))
+				return
+			}
+			// Defence in depth: an app's token used from a page of another origin
+			// is refused, whatever its scope.
+			if origin := r.Header.Get("Origin"); isApp && origin != "" && origin != p.AppOrigin {
 				deny(errs.NewUnauthorized("Invalid access token"))
 				return
 			}
@@ -245,8 +320,11 @@ func AuthWith(authn TokenAuthenticator, opts AuthOptions) Middleware {
 			ctx = context.WithValue(ctx, ctxKeyUserID, userID)
 			ctx = context.WithValue(ctx, ctxKeyTokenID, tokenID)
 			ctx = context.WithValue(ctx, ctxKeyAccessLevel, level)
-			reqctx.AddLogAttr(ctx, "user_id", userID.String())
+			if p.ClientID != nil {
+				ctx = context.WithValue(ctx, ctxKeyClientID, *p.ClientID)
+			}
 			r = r.WithContext(ctx)
+			entry.Admit()
 			if store, key, ok := idempotencyGuard(authn, r, p.Scope); ok {
 				serveIdempotent(w, r, next, store, userID, key)
 				return

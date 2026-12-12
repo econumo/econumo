@@ -50,7 +50,13 @@ func reminderIndexes(t *testing.T, db *dbtest.DB) []string {
 	return out
 }
 
+// The head schema: the app notification migrations after this one add the
+// notifications_app_* indexes.
 var wantReminderIndexes = []string{
+	"notifications_app_client_idx",
+	"notifications_app_expiry_idx",
+	"notifications_app_identity_uniq",
+	"notifications_app_oldest_idx",
 	"notifications_identity_uniq",
 	"notifications_payment_idx",
 	"notifications_reminder_uniq",

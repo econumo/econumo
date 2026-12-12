@@ -1,0 +1,348 @@
+package model
+
+import (
+	"errors"
+	"strings"
+	"testing"
+)
+
+const validManifestJSON = `{
+  "version": 1,
+  "name": "Share",
+  "names": { "ru": "Поделиться" },
+  "description": "Publish a page from your Econumo data.",
+  "descriptions": { "ru": "Опубликуйте страницу." },
+  "logo": "/static/logo.svg",
+  "icon": "share",
+  "website": "https://share.econumo.com",
+  "access": "read",
+  "page": "/embed"
+}`
+
+func manifestWith(field, value string) string {
+	m := map[string]string{
+		"version": `1`,
+		"name":    `"Share"`,
+		"access":  `"read"`,
+		"page":    `"/embed"`,
+	}
+	if value == "" {
+		delete(m, field)
+	} else {
+		m[field] = value
+	}
+	parts := make([]string, 0, len(m))
+	for k, v := range m {
+		parts = append(parts, `"`+k+`":`+v)
+	}
+	return "{" + strings.Join(parts, ",") + "}"
+}
+
+func TestParseAppManifest_Valid(t *testing.T) {
+	m, err := ParseAppManifest([]byte(validManifestJSON))
+	if err != nil {
+		t.Fatalf("ParseAppManifest: %v", err)
+	}
+	if m.Version != 1 || m.Name != "Share" || m.Access != TokenScopeRead || m.Page != "/embed" ||
+		m.Logo != "/static/logo.svg" || m.Icon != "share" ||
+		m.Website != "https://share.econumo.com" || m.Notifications {
+		t.Fatalf("unexpected manifest: %+v", m)
+	}
+	if m.Names["ru"] != "Поделиться" || m.Descriptions["ru"] != "Опубликуйте страницу." {
+		t.Fatalf("translations lost: %+v", m)
+	}
+
+	w, err := ParseAppManifest([]byte(manifestWith("access", `"write"`)))
+	if err != nil || w.Access != TokenScopeWrite {
+		t.Fatalf("write access: %+v, %v", w, err)
+	}
+}
+
+func TestParseAppManifest_Refusals(t *testing.T) {
+	cases := map[string]string{
+		"version 2":            manifestWith("version", `2`),
+		"version missing":      manifestWith("version", ""),
+		"access admin":         manifestWith("access", `"admin"`),
+		"access full":          manifestWith("access", `"full"`),
+		"page missing":         manifestWith("page", ""),
+		"page relative":        manifestWith("page", `"embed"`),
+		"page host":            manifestWith("page", `"//evil.test/x"`),
+		"page dotdot":          manifestWith("page", `"/a/../b"`),
+		"page escaped dotdot":  manifestWith("page", `"/a/%2e%2e/b"`),
+		"page backslash":       manifestWith("page", `"/a\\b"`),
+		"page control":         manifestWith("page", `"/a\u0001b"`),
+		"page too long":        manifestWith("page", `"/`+strings.Repeat("a", AppPathMax)+`"`),
+		"logo host":            manifestWith("logo", `"//evil.test/logo.svg"`),
+		"name empty":           manifestWith("name", `""`),
+		"name blank":           manifestWith("name", `" \n "`),
+		"name too long":        manifestWith("name", `"`+strings.Repeat("я", AppNameMax+1)+`"`),
+		"description too long": manifestWith("description", `"`+strings.Repeat("я", AppDescriptionMax+1)+`"`),
+		"names ru too long":    manifestWith("names", `{"ru":"`+strings.Repeat("я", AppNameMax+1)+`"}`),
+		"descriptions ru long": manifestWith("descriptions", `{"ru":"`+strings.Repeat("я", AppDescriptionMax+1)+`"}`),
+		"website http":         manifestWith("website", `"http://evil.test"`),
+		"website javascript":   manifestWith("website", `"javascript:alert(1)"`),
+		"website userinfo":     manifestWith("website", `"https://u:p@evil.test"`),
+		"website no host":      manifestWith("website", `"https:///x"`),
+		"array":                `[]`,
+		"not json":             `{`,
+		"too big":              manifestWith("description", `"`+strings.Repeat("a", AppManifestMaxBytes)+`"`),
+	}
+	for name, doc := range cases {
+		t.Run(name, func(t *testing.T) {
+			_, err := ParseAppManifest([]byte(doc))
+			if !errors.Is(err, ErrAppManifestInvalid) {
+				t.Fatalf("err = %v, want ErrAppManifestInvalid", err)
+			}
+		})
+	}
+
+	big := make([]byte, AppManifestMaxBytes+1)
+	for i := range big {
+		big[i] = ' '
+	}
+	copy(big, manifestWith("access", `"read"`))
+	if _, err := ParseAppManifest(big); !errors.Is(err, ErrAppManifestInvalid) {
+		t.Fatalf("64 KB + 1 document: err = %v", err)
+	}
+}
+
+func TestParseAppManifest_AcceptsLoopbackHTTPWebsite(t *testing.T) {
+	if _, err := ParseAppManifest([]byte(manifestWith("website", `"http://localhost:9000/about"`))); err != nil {
+		t.Fatalf("loopback http website: %v", err)
+	}
+}
+
+func TestParseAppManifest_WebsiteLengthCap(t *testing.T) {
+	base := "https://goals.example.test/"
+	fits := base + strings.Repeat("a", AppWebsiteMaxBytes-len(base))
+	if _, err := ParseAppManifest([]byte(manifestWith("website", `"`+fits+`"`))); err != nil {
+		t.Fatalf("a 2048-byte website: %v", err)
+	}
+	if _, err := ParseAppManifest([]byte(manifestWith("website", `"`+fits+`a"`))); !errors.Is(err, ErrAppManifestInvalid) {
+		t.Fatalf("a 2049-byte website: err = %v", err)
+	}
+}
+
+func TestParseAppManifest_HTTPWebsiteOnlyWithAllowance(t *testing.T) {
+	doc := []byte(manifestWith("website", `"http://192.168.1.5/about"`))
+	if _, err := ParseAppManifest(doc); !errors.Is(err, ErrAppManifestInvalid) {
+		t.Fatalf("strict: err = %v", err)
+	}
+	if _, err := ParseAppManifestAllowingHTTP(doc); err != nil {
+		t.Fatalf("allowing http: %v", err)
+	}
+	if _, err := ParseAppManifestAllowingHTTP([]byte(manifestWith("website", `"ftp://h.test/"`))); !errors.Is(err, ErrAppManifestInvalid) {
+		t.Fatalf("ftp website: err = %v", err)
+	}
+}
+
+func TestNormalizeAppOriginAllowingHTTP(t *testing.T) {
+	ok := map[string]string{
+		"http://192.168.1.5:8206/x": "http://192.168.1.5:8206",
+		"http://notes.lan":          "http://notes.lan",
+		"HTTP://Notes.LAN:80":       "http://notes.lan",
+		"192.168.1.5":               "https://192.168.1.5",
+		"https://h.test":            "https://h.test",
+	}
+	for in, want := range ok {
+		got, err := NormalizeAppOriginAllowingHTTP(in)
+		if err != nil || got != want {
+			t.Errorf("NormalizeAppOriginAllowingHTTP(%q) = %q, %v; want %q", in, got, err, want)
+		}
+	}
+	for _, in := range []string{"ftp://h.test", "http://u:p@h.test", "javascript:alert(1)", "http://h_t.test"} {
+		if got, err := NormalizeAppOriginAllowingHTTP(in); err == nil {
+			t.Errorf("NormalizeAppOriginAllowingHTTP(%q) = %q, want error", in, got)
+		}
+	}
+}
+
+func TestAppOriginNeedsHTTPAllowance(t *testing.T) {
+	cases := map[string]bool{
+		"https://share.example.test": false,
+		"https://8.8.8.8":            false,
+		"https://[2606:4700::1111]":  false,
+		"http://share.example.test":  true,
+		"http://localhost:9000":      true,
+		"https://localhost:9000":     true,
+		"https://notes.localhost":    true,
+		"https://127.0.0.1":          true,
+		"https://[::1]":              true,
+		"https://10.0.0.2":           true,
+		"https://172.16.0.1":         true,
+		"https://192.168.1.5:8206":   true,
+		"https://169.254.1.1":        true,
+		"https://100.64.0.1":         true,
+		"https://[fd00::1]":          true,
+		"https://[fe80::1]":          true,
+		"https://0.0.0.0":            true,
+		"https://notes.lan":          false,
+		"https://192.0.0.8":          true,
+		"https://198.18.0.1":         true,
+		"https://240.0.0.1":          true,
+		"https://[64:ff9b::a00:1]":   true,
+		"https://[::ffff:10.0.0.1]":  true,
+		"https://0.0.0.1":            true,
+		"https://127.1":              true,
+		"https://2130706433":         true,
+		"https://0x7f000001":         true,
+		"https://notes.lan.":         false,
+		"https://app.0x":             true,
+		"https://h2o.example":        false,
+	}
+	for origin, want := range cases {
+		if got := AppOriginNeedsHTTPAllowance(origin); got != want {
+			t.Errorf("AppOriginNeedsHTTPAllowance(%q) = %v, want %v", origin, got, want)
+		}
+	}
+}
+
+func TestParseAppManifest_DropsUnknownLanguagesAndBadIcon(t *testing.T) {
+	doc := manifestWith("names", `{"xx":"X","ru":"Р"}`)
+	doc = strings.Replace(doc, "{", `{"icon":"Bad Icon!","descriptions":{"xx":"X","de":"D"},`, 1)
+	m, err := ParseAppManifest([]byte(doc))
+	if err != nil {
+		t.Fatalf("ParseAppManifest: %v", err)
+	}
+	if len(m.Names) != 1 || m.Names["ru"] != "Р" {
+		t.Fatalf("names = %v, want only ru", m.Names)
+	}
+	if len(m.Descriptions) != 1 || m.Descriptions["de"] != "D" {
+		t.Fatalf("descriptions = %v, want only de", m.Descriptions)
+	}
+	if m.Icon != "" {
+		t.Fatalf("icon = %q, want dropped", m.Icon)
+	}
+}
+
+func TestParseAppManifest_IgnoresUnknownFields(t *testing.T) {
+	doc := strings.Replace(manifestWith("access", `"read"`), "{", `{"launcher":{},"extra":[1,2],`, 1)
+	if _, err := ParseAppManifest([]byte(doc)); err != nil {
+		t.Fatalf("unknown fields must be ignored: %v", err)
+	}
+}
+
+func TestParseAppManifest_CleansText(t *testing.T) {
+	m, err := ParseAppManifest([]byte(manifestWith("name", `"  Sh‮are\n "`)))
+	if err != nil {
+		t.Fatalf("ParseAppManifest: %v", err)
+	}
+	if m.Name != "Share" {
+		t.Fatalf("name = %q, want Share", m.Name)
+	}
+}
+
+func TestCleanAppText(t *testing.T) {
+	if got := CleanAppText(" a​b\u0007c‮\t "); got != "abc" {
+		t.Fatalf("CleanAppText = %q", got)
+	}
+}
+
+func TestValidAppPath(t *testing.T) {
+	ok := []string{"/", "/embed", "/embed?x=1#y", "/a/b.c/d", "/embed?next=/a/../b", "/a%20b", "/100%25"}
+	for _, p := range ok {
+		if !ValidAppPath(p) {
+			t.Errorf("ValidAppPath(%q) = false, want true", p)
+		}
+	}
+	bad := []string{"", "x", "//h", "/..", "/a/..", "/../a", "/\\", "/a\tb", "/a‮b", "/%2E%2E", "/a/%2e%2e/b",
+		"/a%zz", "https://h.test/x", "/%00", "/a%E2%80%AEb", "/%252e%252e/x", "/a/%252E%252E", "/" + strings.Repeat("a", AppPathMax)}
+	for _, p := range bad {
+		if ValidAppPath(p) {
+			t.Errorf("ValidAppPath(%q) = true, want false", p)
+		}
+	}
+	if !ValidAppPath("/" + strings.Repeat("a", AppPathMax-1)) {
+		t.Error("a path of exactly AppPathMax bytes must be valid")
+	}
+}
+
+func TestNormalizeAppOrigin(t *testing.T) {
+	ok := map[string]string{
+		"share.example.test":                     "https://share.example.test",
+		" share.example.test ":                   "https://share.example.test",
+		"HTTPS://Share.Example.Test:443/x?y#z":   "https://share.example.test",
+		"https://h.test:8443":                    "https://h.test:8443",
+		"http://localhost:9000":                  "http://localhost:9000",
+		"http://127.0.0.1":                       "http://127.0.0.1",
+		"http://[::1]:8080/x":                    "http://[::1]:8080",
+		"http://localhost:80":                    "http://localhost",
+		"https://xn--e1a.test":                   "https://xn--e1a.test",
+		"localhost:9000":                         "https://localhost:9000",
+		"https://share.example.test/embed?x=1#y": "https://share.example.test",
+		"https://h.test:0443":                    "https://h.test",
+		"https://h.test:08443":                   "https://h.test:8443",
+		"http://localhost:080":                   "http://localhost",
+		"https://[2001:db8::0001]":               "https://[2001:db8::1]",
+		"https://[2001:DB8:0:0::1]:443":          "https://[2001:db8::1]",
+		"http://[0:0:0:0:0:0:0:1]":               "http://[::1]",
+	}
+	for in, want := range ok {
+		got, err := NormalizeAppOrigin(in)
+		if err != nil || got != want {
+			t.Errorf("NormalizeAppOrigin(%q) = %q, %v; want %q", in, got, err, want)
+		}
+	}
+	bad := []string{"", "   ", "http://h.test", "https://u:p@h.test", "https://u@h.test", "https://п.test", "ftp://h.test",
+		"https://", "https://h.test:0", "https://h.test:99999", "https://h.test:x", "https://h_t.test", "https://h..test",
+		"javascript:alert(1)", "https://h.test\\@evil.test"}
+	for _, in := range bad {
+		if got, err := NormalizeAppOrigin(in); err == nil {
+			t.Errorf("NormalizeAppOrigin(%q) = %q, want error", in, got)
+		}
+	}
+}
+
+func TestAppLogo_DataURL(t *testing.T) {
+	if got := (AppLogo{Type: AppLogoPNG, Data: []byte{1, 2}}).DataURL(); got != "data:image/png;base64,AQI=" {
+		t.Fatalf("DataURL = %q", got)
+	}
+}
+
+func TestOAuthAppInstall_IsApprovedFor(t *testing.T) {
+	p := AppPermissions{Origin: "https://a.test", Access: TokenScopeRead, Notifications: true}
+	var none *OAuthAppInstall
+	if none.IsApprovedFor(p) {
+		t.Error("nil install must not be approved")
+	}
+	uninstalled := &OAuthAppInstall{State: AppInstallUninstalled}
+	if uninstalled.IsApprovedFor(p) {
+		t.Error("uninstalled must not be approved")
+	}
+	other := p
+	other.Access = TokenScopeWrite
+	differ := &OAuthAppInstall{State: AppInstallApproved, Approved: &other}
+	if differ.IsApprovedFor(p) {
+		t.Error("an approval of different access must not match")
+	}
+	noSnapshot := &OAuthAppInstall{State: AppInstallApproved}
+	if noSnapshot.IsApprovedFor(p) {
+		t.Error("approved state without a snapshot must not match")
+	}
+	same := p
+	equal := &OAuthAppInstall{State: AppInstallApproved, Approved: &same}
+	if !equal.IsApprovedFor(p) {
+		t.Error("an equal approval must match")
+	}
+}
+
+func TestAppManifest_Permissions(t *testing.T) {
+	m := AppManifest{Access: TokenScopeWrite, Notifications: true}
+	want := AppPermissions{Origin: "https://a.test", Access: TokenScopeWrite, Notifications: true}
+	if got := m.Permissions("https://a.test"); got != want {
+		t.Fatalf("Permissions = %+v, want %+v", got, want)
+	}
+}
+
+func TestAppManifest_LocalizedName(t *testing.T) {
+	m := AppManifest{
+		Name: "Share", Names: map[string]string{"ru": "Р"},
+		Description: "Publish", Descriptions: map[string]string{"ru": "О"},
+	}
+	if m.LocalizedName("ru") != "Р" || m.LocalizedName("de") != "Share" {
+		t.Fatalf("LocalizedName: ru=%q de=%q", m.LocalizedName("ru"), m.LocalizedName("de"))
+	}
+	if m.LocalizedDescription("ru") != "О" || m.LocalizedDescription("de") != "Publish" {
+		t.Fatalf("LocalizedDescription: ru=%q de=%q", m.LocalizedDescription("ru"), m.LocalizedDescription("de"))
+	}
+}

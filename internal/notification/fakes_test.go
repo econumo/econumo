@@ -3,6 +3,7 @@ package notification_test
 import (
 	"context"
 	"slices"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -184,4 +185,78 @@ func (f *fakeTelegram) Verification(_ context.Context, userID vo.Id, provider st
 
 func (f *fakeTelegram) Cursor(context.Context, string, string) (int64, time.Time, error) {
 	return 0, time.Time{}, nil
+}
+
+// fakeApps answers NotifyEligibility for one user and one client from elig
+// (another pair is gone); methods a test does not need panic through the
+// embedded nil interface.
+type fakeApps struct {
+	notification.AppFacts
+	mu           sync.Mutex
+	user, client vo.Id
+	elig         model.AppNotifyEligibility
+	reads        int
+	// access and lockErr answer LockForNotify; locked records each call's
+	// user, client and token ids.
+	access  model.AppNotifyAccess
+	lockErr error
+	locked  [][3]vo.Id
+	onLock  func()
+	// dismissErr answers LockForDismiss; onDismissLock runs inside it.
+	dismissErr    error
+	onDismissLock func()
+	// notifying answers NotifyingApps; notifyingLang records its language.
+	notifying     []model.AppNotifyFacts
+	notifyingLang string
+}
+
+func (f *fakeApps) LockForDismiss(context.Context, vo.Id, vo.Id) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.onDismissLock != nil {
+		f.onDismissLock()
+	}
+	return f.dismissErr
+}
+
+func (f *fakeApps) NotifyingApps(_ context.Context, _ vo.Id, lang string) ([]model.AppNotifyFacts, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.notifyingLang = lang
+	return f.notifying, nil
+}
+
+func (f *fakeApps) LockForNotify(_ context.Context, userID, clientID, tokenID vo.Id) (model.AppNotifyAccess, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.locked = append(f.locked, [3]vo.Id{userID, clientID, tokenID})
+	if f.onLock != nil {
+		f.onLock()
+	}
+	if f.lockErr != nil {
+		return model.AppNotifyAccess{}, f.lockErr
+	}
+	return f.access, nil
+}
+
+func (f *fakeApps) lockCalls() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.locked)
+}
+
+func (f *fakeApps) NotifyEligibility(_ context.Context, userID, clientID vo.Id, _ string) (model.AppNotifyEligibility, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.reads++
+	if !userID.Equal(f.user) || !clientID.Equal(f.client) {
+		return model.AppNotifyEligibility{State: model.AppNotifyGone}, nil
+	}
+	return f.elig, nil
+}
+
+func (f *fakeApps) set(e model.AppNotifyEligibility) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.elig = e
 }

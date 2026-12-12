@@ -1,7 +1,8 @@
 import { http, HttpResponse } from 'msw'
 import { toast } from 'sonner'
 import { server } from '@/test/msw'
-import { api, apiUrl, resumeDeletionCleanup, setDeletionConfirmInFlight } from './client'
+import { NO_IDEMPOTENCY_KEY_PATHS, api, apiUrl, resumeDeletionCleanup, setDeletionConfirmInFlight } from './client'
+import { setLauncherOverride, useLauncherOverrides } from '@/features/apps/launcherStore'
 import { setToken, getToken } from '@/lib/storage'
 import { queryClient } from '@/app/queryClient'
 import * as analyticsModule from '@/lib/analytics'
@@ -656,6 +657,35 @@ it('a 401 from open-profile reaches the caller without clearing the token or nav
   await expect(api.post(apiUrl('/api/v1/desktop/open-profile'), {})).rejects.toThrow()
   expect(assign).not.toHaveBeenCalled()
   expect(getToken()).toBe('keep-me')
+})
+
+it('sends no Idempotency-Key to issue-app-code, whatever the backend host', async () => {
+  expect(NO_IDEMPOTENCY_KEY_PATHS).toEqual(['/api/v1/apps/issue-app-code'])
+  let captured: Headers | undefined
+  server.use(
+    http.post('*/api/v1/apps/issue-app-code', ({ request }) => {
+      captured = request.headers
+      return HttpResponse.json({ success: true, message: '', data: { code: 'c' } })
+    }),
+  )
+  await api.post(apiUrl('/api/v1/apps/issue-app-code'), {})
+  expect(captured!.has('idempotency-key')).toBe(false)
+})
+
+it('on 401 ends the apps session: the apps queries and launcher overrides are gone', async () => {
+  const assign = vi.fn()
+  Object.defineProperty(window, 'location', { value: { ...window.location, assign }, writable: true })
+  queryClient.setQueryData(['apps'], [{ id: 'a1' }])
+  setLauncherOverride('a1', '3 new')
+  server.use(
+    http.get('*/api/v1/secure', () =>
+      HttpResponse.json({ success: false, message: 'Unauthorized', code: 0, errors: {} }, { status: 401 }),
+    ),
+  )
+  setToken('expired-tok')
+  await expect(api.get(apiUrl('/api/v1/secure'))).rejects.toThrow()
+  expect(queryClient.getQueryCache().findAll({ queryKey: ['apps'] })).toEqual([])
+  expect(useLauncherOverrides.getState().texts).toEqual({})
 })
 
 it('a 401 for an earlier session leaves the current token and does not navigate', async () => {
