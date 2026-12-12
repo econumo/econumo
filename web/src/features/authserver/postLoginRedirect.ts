@@ -1,5 +1,6 @@
 import { RouterPage } from '@/app/router-pages'
 import { appSearchParams, readAppPath } from '@/features/apps/protocol'
+import { getSessionUserId } from '@/lib/storage'
 
 const KEY = 'econumo.postLoginRedirect'
 const MAX_AGE_MS = 10 * 60 * 1000
@@ -87,8 +88,11 @@ export function rememberPostLoginRedirect(path: string): void {
   if (destination === null) {
     return
   }
+  // An app link left by an expired session is that user's, never the next
+  // person's to land in.
+  const user = rebuildAppDeepLink(destination) !== null ? getSessionUserId() : null
   try {
-    sessionStorage.setItem(KEY, JSON.stringify({ path: destination, at: Date.now() }))
+    sessionStorage.setItem(KEY, JSON.stringify({ path: destination, at: Date.now(), ...(user !== null ? { user } : {}) }))
   } catch {
     // storage unavailable: the user lands on the home page after sign-in instead
   }
@@ -106,7 +110,10 @@ export function takePostLoginRedirect(): string {
     return '/'
   }
   try {
-    const { path, at } = JSON.parse(raw) as { path?: unknown; at?: unknown }
+    const { path, at, user } = JSON.parse(raw) as { path?: unknown; at?: unknown; user?: unknown }
+    if (user !== undefined && user !== getSessionUserId()) {
+      return '/'
+    }
     if (typeof path === 'string' && typeof at === 'number' && Date.now() - at <= MAX_AGE_MS) {
       return restoredDestination(path) ?? '/'
     }

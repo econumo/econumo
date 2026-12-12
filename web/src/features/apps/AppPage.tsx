@@ -1,4 +1,4 @@
-import { useEffect, useRef, type JSX } from 'react'
+import { useEffect, useRef, useState, type JSX } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { RouterPage } from '@/app/router-pages'
 import { OfflineNotice } from '@/components/OfflineNotice'
@@ -54,6 +54,7 @@ function AppPageView({ appId }: { appId: string }): JSX.Element {
   // frame. The frame host knows these paths as the app's own, so applying one
   // sends nothing back. Leaving the page drops it with the component.
   const pendingRoute = useRef<{ path: string; replace: boolean } | null>(null)
+  const [routeSync, setRouteSync] = useState(0)
   useEffect(() => {
     const pending = pendingRoute.current
     if (settingsOpen || pending === null) {
@@ -62,6 +63,8 @@ function AppPageView({ appId }: { appId: string }): JSX.Element {
     pendingRoute.current = null
     if (pending.path !== p) {
       setSearchParams(appSearchParams(pending.path), { replace: pending.replace })
+    } else {
+      setRouteSync((n) => n + 1)
     }
   }, [settingsOpen, p, setSearchParams])
   const onAppRoute = (path: string, replace: boolean) => {
@@ -88,6 +91,7 @@ function AppPageView({ appId }: { appId: string }): JSX.Element {
           view={view}
           path={p}
           onAppRoute={onAppRoute}
+          routeSync={routeSync}
           onNotNow={onNotNow}
           offline={<OfflineNotice className="m-4" />}
         />

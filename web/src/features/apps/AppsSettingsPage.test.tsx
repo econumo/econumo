@@ -197,6 +197,16 @@ test('Install is disabled offline', async () => {
   expect(screen.getByRole('button', { name: 'Install' })).toBeDisabled()
 })
 
+test('a read-only user sees Install disabled with the read-only hint', async () => {
+  const client = renderPage()
+  act(() => {
+    client.setQueryData(queryKeys.user, { id: 'u1', accessLevel: 'readonly', accessUntil: '', options: [] })
+  })
+  await screen.findByText('Available apps')
+  expect(screen.getByRole('button', { name: 'Install' })).toBeDisabled()
+  expect(screen.getAllByText("Installing apps isn't available on a read-only account.").length).toBeGreaterThan(0)
+})
+
 test('no installed apps shows the empty line', async () => {
   vi.mocked(getAppList).mockResolvedValue([offer])
   renderPage()
@@ -364,6 +374,17 @@ describe('the row menu', () => {
     expect(uninstallApp).toHaveBeenCalledWith(id)
     expect(lastRouter.state.location.pathname).toBe('/settings/apps')
     expect(trackEvent).toHaveBeenCalledWith(METRICS.APP_UNINSTALL, props)
+  })
+
+  it('the confirmation cannot uninstall while offline', async () => {
+    renderPage()
+    await openMenu('App c')
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Uninstall' }))
+    const confirm = await screen.findByRole('dialog')
+    act(() => onlineManager.setOnline(false))
+    expect(within(confirm).getByRole('button', { name: 'Uninstall' })).toBeDisabled()
+    act(() => onlineManager.setOnline(true))
+    expect(within(confirm).getByRole('button', { name: 'Uninstall' })).toBeEnabled()
   })
 
   it('Cancel in the confirmation uninstalls nothing', async () => {

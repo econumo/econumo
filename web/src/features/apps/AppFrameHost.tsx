@@ -28,6 +28,9 @@ export interface AppFrameHostProps {
   app: AppDto
   path: string
   onAppRoute?: (path: string, replace: boolean) => void
+  // Moves when the page drops a reported route as equal to `path`: the
+  // routes reported up to it are no longer pending.
+  routeSync?: number
   onRefusal: (refusal: PageRefusal) => void
   className?: string
 }
@@ -105,7 +108,7 @@ function FrameInstance({ src, title, visible, deps, liveBinding, onUnbound, cont
   )
 }
 
-export function AppFrameHost({ app, path, onAppRoute, onRefusal, className }: AppFrameHostProps): JSX.Element {
+export function AppFrameHost({ app, path, onAppRoute, routeSync = 0, onRefusal, className }: AppFrameHostProps): JSX.Element {
   const { t, i18n } = useTranslation()
   const { resolvedTheme } = useTheme()
   const navigate = useNavigate()
@@ -208,17 +211,22 @@ export function AppFrameHost({ app, path, onAppRoute, onRefusal, className }: Ap
     controllerRef.current?.sendLanguage(i18n.language)
   }, [i18n.language])
 
+  const renderedPathRef = useRef(path)
   useEffect(() => {
     // The app may report several routes before the shell renders them; each
     // is its own, and what it reported before the one rendered is stale.
+    const moved = renderedPathRef.current !== path
+    renderedPathRef.current = path
     const reported = appRoutesRef.current.lastIndexOf(path)
     if (reported >= 0) {
       appRoutesRef.current = appRoutesRef.current.slice(reported + 1)
       return
     }
     appRoutesRef.current = []
-    controllerRef.current?.sendRoute(path)
-  }, [path])
+    if (moved) {
+      controllerRef.current?.sendRoute(path)
+    }
+  }, [path, routeSync])
 
   const deps: FrameInstanceProps['deps'] = {
     issueCode: issueAppCode,
@@ -232,7 +240,12 @@ export function AppFrameHost({ app, path, onAppRoute, onRefusal, className }: Ap
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     }),
     onRoute: (appPath, replace) => {
-      appRoutesRef.current = [...appRoutesRef.current, appPath].slice(-APP_ROUTES_KEPT)
+      // A report of where the app already is would only add a history entry.
+      const routes = appRoutesRef.current
+      if (appPath === (routes.length > 0 ? routes[routes.length - 1] : latest.current.path)) {
+        return
+      }
+      appRoutesRef.current = [...routes, appPath].slice(-APP_ROUTES_KEPT)
       latest.current.onAppRoute?.(appPath, replace)
     },
     onNavigate: (to) => {

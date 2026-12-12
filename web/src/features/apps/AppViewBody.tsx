@@ -1,7 +1,8 @@
-import type { JSX, ReactNode } from 'react'
+import { useState, type JSX, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CoinLoader } from '@/components/CoinLoader'
 import { Button } from '@/components/ui/button'
+import { useAccessState } from '@/features/user/queries'
 import { useOnline } from '@/hooks/useOnline'
 import { apiErrorMessage } from '@/lib/apiError'
 import { AppFrameHost } from './AppFrameHost'
@@ -15,6 +16,7 @@ interface AppViewBodyProps {
   // `p`, the app's own path; null opens the manifest's page
   path?: string | null
   onAppRoute?: (path: string, replace: boolean) => void
+  routeSync?: number
   onNotNow: () => void
   offline: ReactNode
   frameClassName?: string
@@ -25,11 +27,20 @@ interface AppViewBodyProps {
   onApproved?: () => void
 }
 
-export function AppViewBody({ view, path, onAppRoute, onNotNow, offline, frameClassName, withFrame = true, approvalActions, onApproved }: AppViewBodyProps): ReactNode {
+export function AppViewBody({ view, path, onAppRoute, routeSync, onNotNow, offline, frameClassName, withFrame = true, approvalActions, onApproved }: AppViewBodyProps): ReactNode {
   const { t } = useTranslation()
   const online = useOnline()
+  const readonly = useAccessState().state === 'readonly'
   const install = useAppInstall()
   const { query, app, available, fresh, listError, listFetching, forcedApproval, gone, counts } = view
+  // A frame mounted online stays through a connectivity blip, under the
+  // notice: unmounting it would lose the app's state.
+  const frameKey = withFrame && available && !view.sessionChanged && fresh && app && app.isInstalled && app.isApproved
+    && !forcedApproval && gone === null && !isShellOrigin(app.origin, shellOrigins()) ? appFrameKey(app) : null
+  const [keptFrame, setKeptFrame] = useState<string | null>(null)
+  if (online && keptFrame !== frameKey) {
+    setKeptFrame(frameKey)
+  }
 
   const onInstall = (id: string) => {
     view.clearRefusals()
@@ -49,7 +60,7 @@ export function AppViewBody({ view, path, onAppRoute, onNotNow, offline, frameCl
   if (!available) {
     return <AppNotice text={t('apps.page.unavailable')} />
   }
-  if (!online) {
+  if (!online && (frameKey === null || frameKey !== keptFrame)) {
     return offline
   }
   if (listError && !fresh) {
@@ -71,9 +82,10 @@ export function AppViewBody({ view, path, onAppRoute, onNotNow, offline, frameCl
     return (
       <AppNotice text={t('apps.page.uninstalled')}>
         <>
-          <Button variant="outline" disabled={!online || install.isPending} onClick={() => onInstall(app.id)}>
+          <Button variant="outline" disabled={!online || readonly || install.isPending} onClick={() => onInstall(app.id)}>
             {t('apps.page.install')}
           </Button>
+          {readonly && <p className="text-sm text-muted-foreground">{t('apps.settings.address.readonly')}</p>}
           {install.error ? <p className="text-sm text-destructive">{apiErrorMessage(install.error)}</p> : null}
         </>
       </AppNotice>
@@ -104,14 +116,18 @@ export function AppViewBody({ view, path, onAppRoute, onNotNow, offline, frameCl
     return null
   }
   return (
-    <AppFrameHost
-      key={appFrameKey(app)}
-      app={app}
-      path={path ?? app.page}
-      onAppRoute={onAppRoute}
-      onRefusal={view.onRefusal}
-      className={frameClassName}
-    />
+    <>
+      {online ? null : offline}
+      <AppFrameHost
+        key={appFrameKey(app)}
+        app={app}
+        path={path ?? app.page}
+        onAppRoute={onAppRoute}
+        routeSync={routeSync}
+        onRefusal={view.onRefusal}
+        className={frameClassName}
+      />
+    </>
   )
 }
 

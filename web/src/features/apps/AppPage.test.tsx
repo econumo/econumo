@@ -161,6 +161,17 @@ test('offline shows the offline notice and no frame', async () => {
   expect(frameEl()).toBeNull()
 })
 
+test('going offline after the frame mounted keeps the same iframe under the offline notice', async () => {
+  renderPage()
+  const { iframe } = await readyFrame()
+  act(() => onlineManager.setOnline(false))
+  expect(await screen.findByTestId('offline-notice')).toBeInTheDocument()
+  expect(frameEl()).toBe(iframe)
+  act(() => onlineManager.setOnline(true))
+  await waitFor(() => expect(screen.queryByTestId('offline-notice')).toBeNull())
+  expect(frameEl()).toBe(iframe)
+})
+
 test('a cached approved app does not mount the frame before a fresh fetch', async () => {
   const client = makeClient({ staleTime: TEN_MINUTES })
   client.setQueryData(queryKeys.apps, [app])
@@ -293,6 +304,15 @@ test('an uninstalled official app offers Install, which calls install-app with t
   await findFrame()
 })
 
+test('a read-only user sees Install disabled with the read-only hint', async () => {
+  const client = makeClient()
+  client.setQueryData(['user'], { ...user(), accessLevel: 'readonly', accessUntil: '' })
+  vi.mocked(getAppList).mockResolvedValue([{ ...app, isInstalled: false, isApproved: false }])
+  renderPage(`/apps/${ID}`, client)
+  expect(await screen.findByRole('button', { name: 'Install' })).toBeDisabled()
+  expect(screen.getByText("Installing apps isn't available on a read-only account.")).toBeInTheDocument()
+})
+
 test('an unapproved app shows the approval screen in place of the frame', async () => {
   vi.mocked(getAppList).mockResolvedValue([{ ...app, isApproved: false }])
   renderPage()
@@ -341,6 +361,15 @@ test('a route from the app pushes p by default and replaces it when asked', asyn
   fromFrame({ type: 'route', path: '/b', replace: true }, iframe)
   expect(router.state.location.search).toBe('?p=%2Fb')
   expect(router.state.historyAction).toBe('REPLACE')
+})
+
+test('a route equal to the current page adds no history entry', async () => {
+  const { router } = renderPage(`/apps/${ID}?p=%2Fa`)
+  const { iframe } = await readyFrame()
+  const before = router.state.location.key
+  fromFrame({ type: 'route', path: '/a' }, iframe)
+  expect(router.state.location.key).toBe(before)
+  expect(router.state.location.search).toBe('?p=%2Fa')
 })
 
 test('Back after an app route posts route to the frame and keeps the same iframe element', async () => {
@@ -777,6 +806,26 @@ describe('the settings popup inside the app', () => {
       expect(frameEl()).toBe(iframe)
       expect(routedPosts(post)).toEqual([])
     })
+  })
+
+  test('routes under the popup that end on the current page are dropped, and a later Back still reaches the app', async () => {
+    const { router } = renderPage(`/apps/${ID}`)
+    const { iframe, post } = await readyFrame()
+    fromFrame({ type: 'route', path: '/b' }, iframe)
+    fromFrame({ type: 'route', path: '/a' }, iframe)
+    expect(router.state.location.search).toBe('?p=%2Fa')
+    await userEvent.click(screen.getByRole('button', { name: 'App settings' }))
+    await screen.findByRole('dialog')
+    fromFrame({ type: 'route', path: '/b' }, iframe)
+    fromFrame({ type: 'route', path: '/a' }, iframe)
+    await act(() => router.navigate(-1))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(router.state.location.search).toBe('?p=%2Fa')
+    post.mockClear()
+    await act(() => router.navigate(-1))
+    expect(router.state.location.search).toBe('?p=%2Fb')
+    expect(post).toHaveBeenLastCalledWith({ econumo: 1, type: 'route', path: '/b' }, 'https://app.test')
+    expect(frameEl()).toBe(iframe)
   })
 
   test('leaving the app page with the popup open drops the route the app reported under it', async () => {

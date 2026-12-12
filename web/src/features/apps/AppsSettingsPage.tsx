@@ -14,6 +14,7 @@ import { rowSheetTrigger } from '@/components/rowSheetTrigger'
 import { orderByPreview, SortableList, type SortableHandleProps } from '@/components/SortableList'
 import { Button } from '@/components/ui/button'
 import { SettingsShell } from '@/features/settings/SettingsShell'
+import { useAccessState } from '@/features/user/queries'
 import { useIsCompact } from '@/hooks/useIsCompact'
 import { useOnline } from '@/hooks/useOnline'
 import { toastWriteError } from '@/lib/apiError'
@@ -54,6 +55,7 @@ function AppsSettings() {
   const navigate = useNavigate()
   const isCompact = useIsCompact()
   const online = useOnline()
+  const readonly = useAccessState().state === 'readonly'
   const query = useAppList()
   const restoring = useIsRestoring()
   const order = useAppOrder()
@@ -155,6 +157,7 @@ function AppsSettings() {
       {available.length > 0 && (
         <section className="flex flex-col">
           <h2 className="px-1 pt-2 pb-1 text-xs uppercase text-muted-foreground">{t('apps.settings.available')}</h2>
+          {readonly && <p className="px-1 pb-1 text-xs text-muted-foreground">{t('apps.settings.address.readonly')}</p>}
           {available.map((app) => (
             <div key={app.id} className={listRowClass(isCompact, false)}>
               {/* keeps the logos in line with the rows above, which start with a grip */}
@@ -166,7 +169,7 @@ function AppsSettings() {
                 variant="secondary"
                 size="sm"
                 className="shrink-0"
-                disabled={!online || install.isPending}
+                disabled={!online || readonly || install.isPending}
                 onClick={() => install.mutate({ id: app.id }, { onError: toastWriteError })}
               >
                 {t('apps.settings.install')}
@@ -192,7 +195,7 @@ function AppsSettings() {
           question={t('apps.app.uninstallConfirm', { name: uninstalling.name })}
           confirmLabel={t('apps.app.uninstall')}
           cancelLabel={t('common.button.cancel.label')}
-          confirmDisabled={uninstall.isPending}
+          confirmDisabled={!online || uninstall.isPending}
           destructive
         />
       )}

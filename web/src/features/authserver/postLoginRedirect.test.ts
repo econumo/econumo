@@ -1,6 +1,7 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import { RouterPage } from '@/app/router-pages'
 import { appSearchParams } from '@/features/apps/protocol'
+import { removeToken, setToken } from '@/lib/storage'
 import { clearAddTransactionLink, clearPostLoginRedirect, rebuildAppDeepLink, rememberPostLoginRedirect, takePostLoginRedirect } from './postLoginRedirect'
 
 const ID = '0190c4c2-7a3b-7c8d-9e0f-123456789abc'
@@ -11,6 +12,7 @@ function plant(path: string): void {
 
 beforeEach(() => {
   sessionStorage.clear()
+  removeToken()
   vi.useRealTimers()
 })
 
@@ -147,5 +149,31 @@ test('clearing the reminder link forgets it but keeps a consent URL', () => {
   expect(takePostLoginRedirect()).toBe('/')
   rememberPostLoginRedirect('/oauth/authorize?x=1')
   clearAddTransactionLink()
+  expect(takePostLoginRedirect()).toBe('/oauth/authorize?x=1')
+})
+
+test('an app link left by one user is dropped when another user signs in', () => {
+  setToken('t1', 'u1')
+  rememberPostLoginRedirect(`/apps/${ID}?p=%2Fx`)
+  removeToken()
+  setToken('t2', 'u2')
+  expect(takePostLoginRedirect()).toBe('/')
+})
+
+test('an app link left by one user is kept for the same user signing in again', () => {
+  setToken('t1', 'u1')
+  rememberPostLoginRedirect(`/apps/${ID}?p=%2Fx`)
+  removeToken()
+  setToken('t2', 'u1')
+  expect(takePostLoginRedirect()).toBe(`/apps/${ID}?p=%2Fx`)
+})
+
+test('an app link opened while signed out goes to whoever signs in, and the consent URL is never bound', () => {
+  rememberPostLoginRedirect(`/apps/${ID}`)
+  setToken('t2', 'u2')
+  expect(takePostLoginRedirect()).toBe(`/apps/${ID}`)
+  setToken('t1', 'u1')
+  rememberPostLoginRedirect('/oauth/authorize?x=1')
+  setToken('t2', 'u2')
   expect(takePostLoginRedirect()).toBe('/oauth/authorize?x=1')
 })
