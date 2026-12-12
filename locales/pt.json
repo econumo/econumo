@@ -2919,6 +2919,13 @@
     },
     "toast": {
       "readonly": "Acesso só de leitura — as alterações estão desativadas"
+    },
+    "portal": {
+      "title": "Subscrição",
+      "description": "A sua subscrição do Econumo, mostrada na aplicação",
+      "new_tab": "Abrir num novo separador",
+      "close": "Fechar",
+      "stalled": "A página da subscrição não carregou aqui. Abra-a num novo separador."
     }
   },
   "authserver": {

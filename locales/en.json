@@ -2919,6 +2919,13 @@
     },
     "toast": {
       "readonly": "Read-only access — changes are disabled"
+    },
+    "portal": {
+      "title": "Subscription",
+      "description": "Your Econumo subscription, shown inside the app",
+      "new_tab": "Open in new tab",
+      "close": "Close",
+      "stalled": "The subscription page did not load here. Open it in a new tab instead."
     }
   },
   "authserver": {

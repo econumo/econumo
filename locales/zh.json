@@ -2919,6 +2919,13 @@
     },
     "toast": {
       "readonly": "只读访问权限——已禁用修改"
+    },
+    "portal": {
+      "title": "订阅",
+      "description": "在应用内显示的 Econumo 订阅",
+      "new_tab": "在新标签页中打开",
+      "close": "关闭",
+      "stalled": "订阅页面无法在此加载。请在新标签页中打开。"
     }
   },
   "authserver": {

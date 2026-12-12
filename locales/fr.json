@@ -2919,6 +2919,13 @@
     },
     "toast": {
       "readonly": "Accès en lecture seule — les modifications sont désactivées"
+    },
+    "portal": {
+      "title": "Abonnement",
+      "description": "Votre abonnement Econumo, affiché dans l’application",
+      "new_tab": "Ouvrir dans un nouvel onglet",
+      "close": "Fermer",
+      "stalled": "La page d’abonnement ne s’est pas chargée ici. Ouvrez-la plutôt dans un nouvel onglet."
     }
   },
   "authserver": {

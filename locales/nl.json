@@ -2919,6 +2919,13 @@
     },
     "toast": {
       "readonly": "Alleen-lezen toegang — wijzigen is uitgeschakeld"
+    },
+    "portal": {
+      "title": "Abonnement",
+      "description": "Uw Econumo-abonnement, in de app getoond",
+      "new_tab": "Openen in nieuw tabblad",
+      "close": "Sluiten",
+      "stalled": "De abonnementspagina is hier niet geladen. Open deze in een nieuw tabblad."
     }
   },
   "authserver": {
