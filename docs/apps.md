@@ -332,8 +332,9 @@ What a token reaches:
   401. Calls from your server send no `Origin` and are fine.
 - Send `Authorization: Bearer <access_token>`. Send `X-Timezone: <init.timezone>` for
   day-boundary math; an app token never changes the user's stored timezone.
-- No `Idempotency-Key` is needed; with an app token it is ignored, so a write you retry
-  after a network error may be applied twice. Read before you repeat one.
+- An app token's `Idempotency-Key` is ignored: Econumo's replay guard covers only its own
+  sessions and full personal tokens. A write you retry after a network error may be
+  applied twice, so your app must dedupe its own retries: read before you repeat one.
 - Responses use Econumo's envelope: `{"success": true, "message": "", "data": …}`.
 
 ## Launcher text

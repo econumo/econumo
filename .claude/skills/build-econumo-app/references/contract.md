@@ -358,8 +358,9 @@ grant_type=authorization_code&code=…&redirect_uri=<your origin>&client_id=<ini
   CLI may wait up to a minute.
 - An app token sent with an `Origin` header other than the app's origin is refused with the
   401. Calls from your server send no `Origin` and are fine.
-- No `Idempotency-Key` is needed; with an app token it is ignored, so a write retried after a
-  network error may be applied twice. Read before you repeat one.
+- An app token's `Idempotency-Key` is ignored: Econumo's replay guard covers only its own
+  sessions and full personal tokens. A write retried after a network error may be applied
+  twice, so the app must dedupe its own retries: read before you repeat one.
 - Writes from an app are ordinary writes: they show on the user's other devices and are refused
   with 402 for a read-only (trial over) account.
 - Envelope (frozen):

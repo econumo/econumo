@@ -618,7 +618,8 @@ goes there too. The OAuth server's consent and connections stay under
 - **Frame.** `sandbox="allow-scripts allow-same-origin allow-forms allow-popups
   allow-downloads"`, no top navigation, `referrerpolicy="no-referrer"`. While the frame has
   not said `ready`, the shell shows its usual loader; after 10 seconds, an error state with
-  Retry. Offline, both routes show `OfflineNotice` instead of a frame.
+  Retry. Offline, both routes show `OfflineNotice` instead of a frame; a frame mounted
+  online stays through a connectivity loss, with the notice above it.
 - Frames live inside `RequireAuth`, so the app lock hides them.
 - The shell never holds an app's tokens.
 

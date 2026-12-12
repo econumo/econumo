@@ -485,7 +485,9 @@ the quick-start subset. Non-obvious points:
   global ones included, inert like a by-address app in the next bullet, install/preview by address
   answer `authserver.app_install_disabled`, app notifications are held (deliveries kept until
   their lifetime, not listed, no dots), and the SPA's `APPS` is false: nothing about apps
-  shows, no apps request, `/apps/*` and `/settings/apps*` go home (`AppsOnly`). The activity
+  shows, no apps request, `/apps/*` and `/settings/apps*` go home (`AppsOnly`), except that
+  Connected apps still lists an embedded app the user opened before, with Uninstall
+  (`uninstall-app` keeps working). The activity
   log is not part of the switch: it records MCP clients and personal tokens too, so its page
   (`/settings/profile/activity`) has no gate. MCP clients without an app URL,
   `uninstall-app`, `revoke-connected-app` and the CLI are unaffected.

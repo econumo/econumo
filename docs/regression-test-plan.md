@@ -5881,9 +5881,11 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       description and an "Access" list: one grey row "Read your data" with the
       hint "It will be able to read your accounts, ... It can't change
       anything."; a `write` app's row is "Read and change your data" with the
-      hint "It will be able to read your data, add and change transactions,
-      import transactions and comment on budgets. It can't edit or delete your
-      accounts, categories or budgets, or change your settings." An app installed by address shows "From
+      hint "It will be able to read your data, add, change and delete
+      transactions, comment on budgets and import files. An import can add
+      accounts, categories, payees, tags and labels. It can't edit or delete
+      your existing accounts, categories or budgets, or change your settings."
+      An app installed by address shows "From
       <host>" and "Installed by its address. Econumo doesn't check what this app
       does." instead of "Official".
 - [ ] Allow is disabled for about half a second after the approval screen
@@ -5918,8 +5920,11 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       enough: closing it shows the app again, not a second approval screen.
 - [ ] 📱 The app's own navigation updates `?p=` in the address bar without
       reloading the app, and browser Back and Forward step through the app's
-      pages. A link to `/apps/<id>?p=/x` opened while signed out lands on that
-      app page, at `/x`, after sign-in.
+      pages. A report of the page the app is already on adds no history entry.
+      A link to `/apps/<id>?p=/x` opened while signed out lands on that
+      app page, at `/x`, after sign-in. An app page left open when the session
+      expires returns there only for the same user: another account signing in
+      in that tab lands on the home page.
 - [ ] An app's `navigate` to `/budget` opens the Budget; `navigate` to
       `/settings/profile/sessions` (or any page outside home, an account,
       Budget, Plan, Reports and Inbox) does nothing.
@@ -5946,9 +5951,10 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       Econumo data and leave the menu.", Cancel / Uninstall), then the row
       disappears and you stay on Settings > Apps; while it runs the item is greyed
       out, so it cannot be sent twice. It works in every state: allowed, not allowed
-      yet, changed, and an app on Econumo's own address.
+      yet, changed, and an app on Econumo's own address. Offline, the dialog's
+      Uninstall is greyed out (Cancel still closes it).
 - [ ] 📱 Settings (or Allow) opens that app's settings popup over the list (a
-      bottom sheet on a phone, a dialog on a desktop); the address becomes
+      full-screen page on a phone, a dialog on a desktop); the address becomes
       `/settings/apps/<id>`. The X, Escape, a tap outside and Back close it and
       the address returns to `/settings/apps`; Back once more leaves Settings >
       Apps (it does not reopen the popup). Opening `/settings/apps/<id>` from a
@@ -6000,13 +6006,18 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       whose address is Econumo's own shows "This app can't be opened: it uses
       Econumo's own address." and no Allow and no Uninstall (it is uninstalled
       from the row menu).
-- [ ] 📱 Offline, an app page shows the offline notice and no app, and the
+- [ ] 📱 Offline, an app page opened offline shows the offline notice and no app;
+      an app already open when the connection drops stays as it was (same page,
+      nothing reloads) under the offline notice, which goes away when the
+      connection is back. The
       settings popup shows the offline notice with Save and the switches
       disabled (Cancel and Close still close it); the sidebar still lists the launchers with their logos.
 - [ ] A read-only (lapsed trial) account can approve and open apps; a `write`
       app's approval screen adds "Your account is read-only, so this app can't
-      change anything for now." Install by address is disabled there, with
-      "Installing apps isn't available on a read-only account."
+      change anything for now." Install by address, the Install of an official
+      app under "Available apps" and the Install on an uninstalled app's page are
+      disabled there, with "Installing apps isn't available on a read-only
+      account."
 - [ ] 📱 With the app lock on, locking the app hides the open app; unlocking
       loads it again.
 - [ ] 📱 Signing out (or into another account) in another tab replaces an open
@@ -6078,10 +6089,12 @@ the requests of the user's API tokens, which work on every install.
       website's `Origin`) are summed per day as "Requests: denied N times", with no
       "Refused: N" under it when every read of that line was refused; a "Failed: N" still
       shows.
-- [ ] An account the app creates shows "Account: added" and opens that account's page when
-      tapped; after the account is deleted (or no longer shared with you) the same entry is
+- [ ] An account created through an API token (`create-account`) or Claude's
+      `create_account` tool shows "Account: added" and opens that account's page when
+      tapped (an embedded app cannot create one); after the account is deleted (or no longer shared with you) the same entry is
       plain text.
-- [ ] A recurring payment the app posts reads "Recurring transaction: posted" and links
+- [ ] A recurring payment posted through an API token (`post-recurring-transaction`;
+      an embedded app cannot post one) reads "Recurring transaction: posted" and links
       nothing. A CSV import by the app (`import-transaction-list`) reads "Transaction:
       imported" and links nothing.
 - [ ] 📱 The combined page "Activity" lists every app's and API token's entries; the "App or
@@ -6179,7 +6192,7 @@ its own token (guide `docs/apps.md`, section Notifications). External channels a
 - [ ] Nothing arrives on Telegram or push outside the user's notification hours; a notice
       first sent more than 24 hours before the hours open, or expired by then, never
       arrives.
-- [ ] Uninstall, revoking the app in Connected apps, a password reset and
+- [ ] Uninstall (in Settings > Apps or in Connected apps), a password reset and
       `user:deactivate` remove the app's notices (Inbox and dot). A send after an uninstall
       answers 401 "Invalid access token".
 - [ ] A read-only (lapsed trial) user still receives the app's notices (the app's sends
