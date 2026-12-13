@@ -3529,9 +3529,9 @@
   "desktopChooser": {
     "title": "Waar wilt u Econumo gebruiken?",
     "local": "Op deze computer",
-    "localHint": "Uw budgetten blijven alleen op deze computer.",
+    "localHint": "Uw gegevens blijven alleen op deze computer.",
     "cloud": "Econumo Cloud",
-    "cloudHint": "Uw budgetten staan in een online account. Meld u aan op elk apparaat.",
+    "cloudHint": "Gebruik Econumo op al uw apparaten.",
     "current": "Huidig",
     "cancel": "Annuleren",
     "offlineTitle": "Econumo Cloud is niet bereikbaar",

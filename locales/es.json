@@ -3529,9 +3529,9 @@
   "desktopChooser": {
     "title": "¿Dónde quieres usar Econumo?",
     "local": "En este ordenador",
-    "localHint": "Tus presupuestos se quedan solo en este ordenador.",
+    "localHint": "Tus datos se quedan solo en este ordenador.",
     "cloud": "Econumo Cloud",
-    "cloudHint": "Tus presupuestos se guardan en una cuenta en línea. Inicia sesión desde cualquier dispositivo.",
+    "cloudHint": "Usa Econumo en todos tus dispositivos.",
     "current": "Actual",
     "cancel": "Cancelar",
     "offlineTitle": "No se puede conectar con Econumo Cloud",

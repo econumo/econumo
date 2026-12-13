@@ -3529,9 +3529,9 @@
   "desktopChooser": {
     "title": "Wo möchten Sie Econumo nutzen?",
     "local": "Auf diesem Computer",
-    "localHint": "Ihre Budgets bleiben nur auf diesem Computer.",
+    "localHint": "Ihre Daten bleiben nur auf diesem Computer.",
     "cloud": "Econumo Cloud",
-    "cloudHint": "Ihre Budgets liegen in einem Online-Konto. Melden Sie sich auf jedem Gerät an.",
+    "cloudHint": "Nutzen Sie Econumo auf all Ihren Geräten.",
     "current": "Aktuell",
     "cancel": "Abbrechen",
     "offlineTitle": "Econumo Cloud ist nicht erreichbar",

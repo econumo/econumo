@@ -80,9 +80,9 @@ cloud choice.
 ### First launch and relaunch
 
 - Window shows "Where would you like to use Econumo?" with two one-click choices:
-  - **On this computer**: "Keep your budgets on this computer only." Starts today's local app
+  - **On this computer**: "Keep your data on this computer only." Starts today's local app
     (profiles / create user), unchanged.
-  - **Econumo Cloud**: "Keep your budgets in an online account. Sign in from any device." Opens
+  - **Econumo Cloud**: "Use Econumo across your devices." Opens
     `https://app.econumo.com`.
 - Start-up: if a saved location preference exists, open it. Only when none exists does an
   existing local database mean "local" (today's users upgrade straight into the local app);
