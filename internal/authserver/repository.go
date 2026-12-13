@@ -71,7 +71,8 @@ type Repository interface {
 	InsertCode(ctx context.Context, c *model.OAuthAuthorizationCode) error
 	ConsumeCode(ctx context.Context, codeHash string) (*model.OAuthAuthorizationCode, error) // DELETE ... RETURNING; errs.NotFound when absent
 	GetCode(ctx context.Context, codeHash string) (*model.OAuthAuthorizationCode, error)     // errs.NotFound when absent
-	PurgeExpiredCodes(ctx context.Context, before time.Time) error
+	// PurgeExpiredCodes deletes at most limit codes that expired before before.
+	PurgeExpiredCodes(ctx context.Context, before time.Time, limit int) (int64, error)
 	// DeleteClientCodes drops the client's outstanding codes, only userID's when it is set.
 	DeleteClientCodes(ctx context.Context, clientID vo.Id, userID *vo.Id) (int64, error)
 	DeleteUserCodes(ctx context.Context, userID vo.Id) (int64, error)

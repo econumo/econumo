@@ -300,7 +300,8 @@ its label at request time for the name, no ceiling); never sessions, an app's
   fold key's upsert), for apps and personal tokens alike; a row naming a resource stays one
   per request, and the SPA shows a count above 1 ("Transactions: added 3 times"). Best effort: a crash, a full
   queue or a full fold map loses entries, counted in a once-a-minute WARN; a request never
-  waits. Purge after 90 days, on boot and hourly. Rows are each viewer's own history: they
+  waits. Purge after 90 days, on boot and hourly (the same pass deletes expired authorization
+  codes, 1000 per statement). Rows are each viewer's own history: they
   outlive an uninstalled or deleted app (including one deleted with its owner's user wipe) or a
   deleted token, and go only with their own user.
 - `get-app-activity-list` is session only (`IsLiveSession`), keyset-paged under a watermark,

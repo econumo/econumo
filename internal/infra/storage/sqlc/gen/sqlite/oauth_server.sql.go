@@ -1174,13 +1174,22 @@ func (q *Queries) PurgeExcessUnusedOAuthClients(ctx context.Context, limit int64
 	return result.RowsAffected()
 }
 
-const purgeExpiredOAuthCodes = `-- name: PurgeExpiredOAuthCodes :exec
-DELETE FROM oauth_authorization_codes WHERE expires_at < ?
+const purgeExpiredOAuthCodes = `-- name: PurgeExpiredOAuthCodes :execrows
+DELETE FROM oauth_authorization_codes WHERE code_hash IN (
+    SELECT c.code_hash FROM oauth_authorization_codes c WHERE c.expires_at < ?1 LIMIT ?2)
 `
 
-func (q *Queries) PurgeExpiredOAuthCodes(ctx context.Context, expiresAt time.Time) error {
-	_, err := q.db.ExecContext(ctx, purgeExpiredOAuthCodes, expiresAt)
-	return err
+type PurgeExpiredOAuthCodesParams struct {
+	Before  time.Time
+	MaxRows int64
+}
+
+func (q *Queries) PurgeExpiredOAuthCodes(ctx context.Context, arg PurgeExpiredOAuthCodesParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, purgeExpiredOAuthCodes, arg.Before, arg.MaxRows)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const purgeUnusedOAuthClients = `-- name: PurgeUnusedOAuthClients :execrows

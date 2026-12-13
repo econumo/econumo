@@ -35,8 +35,9 @@ RETURNING code_hash, client_id, user_id, redirect_uri, code_challenge, resource,
 SELECT code_hash, client_id, user_id, redirect_uri, code_challenge, resource, credentials_generation, created_at, expires_at, scope, approval_id
 FROM oauth_authorization_codes WHERE code_hash = ?;
 
--- name: PurgeExpiredOAuthCodes :exec
-DELETE FROM oauth_authorization_codes WHERE expires_at < ?;
+-- name: PurgeExpiredOAuthCodes :execrows
+DELETE FROM oauth_authorization_codes WHERE code_hash IN (
+    SELECT c.code_hash FROM oauth_authorization_codes c WHERE c.expires_at < sqlc.arg(before) LIMIT sqlc.arg(max_rows));
 
 -- name: DeleteClientOAuthCodes :execrows
 DELETE FROM oauth_authorization_codes WHERE client_id = ?;

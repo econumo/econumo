@@ -147,15 +147,24 @@ func TestRepo_ClientCodeGrantLifecycle(t *testing.T) {
 		}
 	}
 
-	if err := r.InsertCode(ctx, &model.OAuthAuthorizationCode{CodeHash: "old", ClientID: c.ID, UserID: userID, RedirectURI: "x",
-		CodeChallenge: "c", Resource: "r", Scope: model.TokenScopeMCP, CreatedAt: now.Add(-time.Hour), ExpiresAt: now.Add(-time.Hour)}); err != nil {
-		t.Fatal(err)
+	for hash, expires := range map[string]time.Time{"old1": now.Add(-time.Hour), "old2": now.Add(-time.Hour), "old3": now.Add(-time.Second), "live": now.Add(time.Minute)} {
+		if err := r.InsertCode(ctx, &model.OAuthAuthorizationCode{CodeHash: hash, ClientID: c.ID, UserID: userID, RedirectURI: "x",
+			CodeChallenge: "c", Resource: "r", Scope: model.TokenScopeMCP, CreatedAt: now.Add(-time.Hour), ExpiresAt: expires}); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if err := r.PurgeExpiredCodes(ctx, now); err != nil {
-		t.Fatal(err)
+	for i, want := range []int64{2, 1, 0} {
+		if n, err := r.PurgeExpiredCodes(ctx, now, 2); err != nil || n != want {
+			t.Fatalf("purge %d = %d %v, want %d", i, n, err, want)
+		}
 	}
-	if _, err := r.ConsumeCode(ctx, "old"); err == nil {
-		t.Fatal("expired code must have been purged")
+	for _, hash := range []string{"old1", "old2", "old3"} {
+		if _, err := r.ConsumeCode(ctx, hash); err == nil {
+			t.Fatalf("expired code %s must have been purged", hash)
+		}
+	}
+	if _, err := r.ConsumeCode(ctx, "live"); err != nil {
+		t.Fatalf("a live code was purged: %v", err)
 	}
 }
 

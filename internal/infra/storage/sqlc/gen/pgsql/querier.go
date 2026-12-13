@@ -775,7 +775,7 @@ type Querier interface {
 	OwnerCurrencyCodeExists(ctx context.Context, arg OwnerCurrencyCodeExistsParams) (int64, error)
 	PurgeAppActivity(ctx context.Context, arg PurgeAppActivityParams) (int64, error)
 	PurgeExcessUnusedOAuthClients(ctx context.Context, limit int32) (int64, error)
-	PurgeExpiredOAuthCodes(ctx context.Context, expiresAt time.Time) error
+	PurgeExpiredOAuthCodes(ctx context.Context, arg PurgeExpiredOAuthCodesParams) (int64, error)
 	PurgeIdempotencyKeys(ctx context.Context, createdAt time.Time) error
 	PurgeUnusedOAuthClients(ctx context.Context, createdAt time.Time) (int64, error)
 	PutNotificationCursor(ctx context.Context, arg PutNotificationCursorParams) error

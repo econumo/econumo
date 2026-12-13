@@ -310,7 +310,8 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 	oauthSvc.SetNotifier(NewOAuthNotifier(userSvc, identityMailer, oauthSvc))
 	oauthHandlers := handleroauth.NewHandlers(oauthSvc)
 
-	authSrv := appauthserver.NewService(authserverrepo.NewRepo(cfg.DatabaseDriver, txm), userSvc, txm, clk, authLimiter, cfg.AppURL)
+	authRepo := authserverrepo.NewRepo(cfg.DatabaseDriver, txm)
+	authSrv := appauthserver.NewService(authRepo, userSvc, txm, clk, authLimiter, cfg.AppURL)
 	userSvc.SetMCPGrantRevoker(authSrv)
 	authSrv.SetUserInstall(!cfg.AppsUserInstallDisabled)
 	authSrv.SetAppsAllowHTTP(cfg.AppsAllowHTTP)
@@ -813,7 +814,7 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 	})
 	return &Built{API: api, Admin: adminHandler, Rates: rateUpdater, Notifications: notificationWorker,
 		Apps: appauthserver.NewManifestRefresher(authSrv), Activity: activityRecorder,
-		ActivityPurge: appauthserver.NewActivityPurger(activityRepo, clk), Users: userSvc, Wiper: wiper,
+		ActivityPurge: appauthserver.NewActivityPurger(activityRepo, clk).WithExpiredCodes(authRepo), Users: userSvc, Wiper: wiper,
 		Budgets: budgetSvc, Transactions: transactionSvc, Debts: debtSvc, Imports: importsSvc}, nil
 }
 

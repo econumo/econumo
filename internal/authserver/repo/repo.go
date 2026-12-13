@@ -59,6 +59,7 @@ type (
 	insertActivityParams   = sqlitegen.InsertAppActivityParams
 	upsertActivityParams   = sqlitegen.UpsertFoldedAppActivityParams
 	purgeActivityParams    = sqlitegen.PurgeAppActivityParams
+	purgeCodesParams       = sqlitegen.PurgeExpiredOAuthCodesParams
 	activityClientRow      = sqlitegen.ListAppActivityClientsRow
 )
 
@@ -106,7 +107,7 @@ type querier interface {
 	InsertOAuthCode(ctx context.Context, db backend.DBTX, p insertCodeParams) error
 	ConsumeOAuthCode(ctx context.Context, db backend.DBTX, codeHash string) (codeRow, error)
 	GetOAuthCode(ctx context.Context, db backend.DBTX, codeHash string) (codeRow, error)
-	PurgeExpiredOAuthCodes(ctx context.Context, db backend.DBTX, before time.Time) error
+	PurgeExpiredOAuthCodes(ctx context.Context, db backend.DBTX, p purgeCodesParams) (int64, error)
 	DeleteClientOAuthCodes(ctx context.Context, db backend.DBTX, clientID string) (int64, error)
 	DeleteClientUserOAuthCodes(ctx context.Context, db backend.DBTX, p deleteUserCodesParams) (int64, error)
 	DeleteUserOAuthCodes(ctx context.Context, db backend.DBTX, userID string) (int64, error)
@@ -292,8 +293,8 @@ func codeFromRow(row codeRow, err error) (*model.OAuthAuthorizationCode, error) 
 	}, nil
 }
 
-func (r *Repo) PurgeExpiredCodes(ctx context.Context, before time.Time) error {
-	return r.q.PurgeExpiredOAuthCodes(ctx, r.db(ctx), before)
+func (r *Repo) PurgeExpiredCodes(ctx context.Context, before time.Time, limit int) (int64, error) {
+	return r.q.PurgeExpiredOAuthCodes(ctx, r.db(ctx), purgeCodesParams{Before: before, MaxRows: int64(limit)})
 }
 
 func (r *Repo) DeleteUserCodes(ctx context.Context, userID vo.Id) (int64, error) {

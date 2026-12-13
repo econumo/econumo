@@ -40,8 +40,8 @@ func (sqliteQuerier) ConsumeOAuthCode(ctx context.Context, db backend.DBTX, code
 	return sqlitegen.New(db).ConsumeOAuthCode(ctx, codeHash)
 }
 
-func (sqliteQuerier) PurgeExpiredOAuthCodes(ctx context.Context, db backend.DBTX, before time.Time) error {
-	return sqlitegen.New(db).PurgeExpiredOAuthCodes(ctx, before)
+func (sqliteQuerier) PurgeExpiredOAuthCodes(ctx context.Context, db backend.DBTX, p purgeCodesParams) (int64, error) {
+	return sqlitegen.New(db).PurgeExpiredOAuthCodes(ctx, p)
 }
 
 func (sqliteQuerier) DeleteClientOAuthCodes(ctx context.Context, db backend.DBTX, clientID string) (int64, error) {

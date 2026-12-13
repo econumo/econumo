@@ -264,7 +264,7 @@ func (s *Service) housekeeping(ctx context.Context, now time.Time) {
 	if !s.housekeepingDue(now) {
 		return
 	}
-	if err := s.repo.PurgeExpiredCodes(ctx, now); err != nil {
+	if _, err := s.repo.PurgeExpiredCodes(ctx, now, codePurgeBatch); err != nil {
 		slog.WarnContext(ctx, "oauth code purge failed", "err", err)
 	}
 	if _, err := s.repo.DeleteDeadGrants(ctx, now.Add(-DeadRetention)); err != nil {

@@ -43,8 +43,8 @@ func (pgsqlQuerier) ConsumeOAuthCode(ctx context.Context, db backend.DBTX, codeH
 	return codeRow(row), err
 }
 
-func (pgsqlQuerier) PurgeExpiredOAuthCodes(ctx context.Context, db backend.DBTX, before time.Time) error {
-	return pgsqlgen.New(db).PurgeExpiredOAuthCodes(ctx, before)
+func (pgsqlQuerier) PurgeExpiredOAuthCodes(ctx context.Context, db backend.DBTX, p purgeCodesParams) (int64, error) {
+	return pgsqlgen.New(db).PurgeExpiredOAuthCodes(ctx, pgsqlgen.PurgeExpiredOAuthCodesParams{Before: p.Before, MaxRows: int32(p.MaxRows)})
 }
 
 func (pgsqlQuerier) DeleteClientOAuthCodes(ctx context.Context, db backend.DBTX, clientID string) (int64, error) {
