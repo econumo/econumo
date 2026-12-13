@@ -7,7 +7,7 @@ import { turnOffPush, turnOnPush, type TurnOnResult } from './operations'
 import { readPushState, type PushState } from './store'
 import { isBrave, pushSupport, upcomingWorker, workerSupportsPush } from './support'
 import { usePushContext } from './usePushContext'
-import { whenRegistered } from '@/lib/serviceWorker'
+import { isRegistrationSettled, whenRegistered } from '@/lib/serviceWorker'
 
 export function isPushOnHere(state: PushState, channel: WebPushChannelDto | null | undefined): boolean {
   const remembered = state.remembered
@@ -44,7 +44,8 @@ export function useThisDevice(channel: WebPushChannelDto | null | undefined, ref
           }
           return
         }
-        setWorkerOk(ok)
+        // before the page has registered its worker there is nothing to answer yet
+        setWorkerOk(ok || isRegistrationSettled() ? ok : null)
       })
     }
     const container = navigator.serviceWorker as ServiceWorkerContainer | undefined
@@ -116,5 +117,7 @@ export function useThisDevice(channel: WebPushChannelDto | null | undefined, ref
       })
   }
 
-  return { ctx, support, workerOk, on, remembered, pending: state.pending, pendingRemoval: state.pendingRemoval, permission, busy, denied, serviceRefused, turnOn, turnOff, settle, setBusy }
+  // a refusal says nothing once permission was taken back or push came on (a repair, another tab)
+  const refusal = permission === 'granted' && !on ? serviceRefused : null
+  return { ctx, support, workerOk, on, remembered, pending: state.pending, pendingRemoval: state.pendingRemoval, permission, busy, denied, serviceRefused: refusal, turnOn, turnOff, settle, setBusy }
 }

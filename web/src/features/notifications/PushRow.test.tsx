@@ -403,7 +403,11 @@ describe('PushRow', () => {
     [true, /Google services for push messaging is off in Brave/],
     [false, /couldn't reach its push service/],
   ])('explains a refusal by the push service under the switch (Brave %s), without a toast', async (brave, text) => {
-    vi.mocked(turnOnPush).mockResolvedValue('service')
+    // the push service is asked only once the permission is granted
+    vi.mocked(turnOnPush).mockImplementation(async () => {
+      permission = 'granted'
+      return 'service'
+    })
     vi.mocked(isBrave).mockResolvedValue(brave)
     const user = userEvent.setup()
     renderWith(<PushRow />)

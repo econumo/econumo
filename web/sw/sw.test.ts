@@ -345,12 +345,16 @@ it('installs over a slow connection that keeps receiving data, however long the 
   timerScale = 0.001
   let running = 0
   let most = 0
-  const trickle = (text: string) => {
+  const trickle = (text: string, signal?: AbortSignal) => {
     const bytes = new TextEncoder().encode(text)
     let sent = 0
     return new ReadableStream<Uint8Array>({
       async pull(controller) {
         await new Promise((r) => setTimeout(r, 10))
+        if (signal?.aborted) {
+          controller.error(new DOMException('aborted', 'AbortError'))
+          return
+        }
         if (sent >= 12) {
           running--
           controller.close()
@@ -361,16 +365,26 @@ it('installs over a slow connection that keeps receiving data, however long the 
       },
     }, { highWaterMark: 0 })
   }
-  fetchMock = vi.fn(async (r: Req) => {
+  fetchMock = vi.fn(async (r: Req & { signal?: AbortSignal }) => {
     most = Math.max(most, ++running)
     const pathname = new URL(r.url, ORIGIN).pathname
-    return new Response(trickle(pathname === '/' ? page('v2') : `v2:${pathname}`))
+    return new Response(trickle(pathname === '/' ? page('v2') : `v2:${pathname}`, r.signal))
   })
   boot('v2', manyFiles)
   await lifecycle('install')
   expect(await caches.store.get('econumo-shell-v2')!.get(ORIGIN + '/assets/d.woff2')!.text()).toBe('v2:/assets/d.woff2')
   expect(fetchMock).toHaveBeenCalledTimes(manyFiles.length)
   expect(most).toBe(3)
+})
+
+it('stops downloading the shell at the first failed file', async () => {
+  fetchMock = vi.fn(async (r: Req) => {
+    const pathname = new URL(r.url, ORIGIN).pathname
+    return pathname === '/' ? new Response('gone', { status: 404 }) : sameBuild('v2')(r)
+  })
+  boot('v2', manyFiles)
+  await expect(lifecycle('install')).rejects.toThrow()
+  expect(fetchMock.mock.calls.length).toBeLessThan(manyFiles.length)
 })
 
 const abortable = (r: Req & { signal?: AbortSignal }, reject: (e: unknown) => void) =>
