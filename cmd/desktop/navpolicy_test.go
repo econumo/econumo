@@ -103,25 +103,30 @@ func TestIsWebURL_OnlyHTTP(t *testing.T) {
 }
 
 func TestNavigationFailed(t *testing.T) {
-	const canceled, unreachable = webErrorOperationCanceled, 6
+	const canceled, unreachable, aborted = webErrorOperationCanceled, 6, 9
 	cases := []struct {
 		name       string
 		success    bool
 		status     int32
 		httpStatus int32
+		errorPage  bool
 		downloaded bool
 		want       bool
 	}{
-		{"a page", true, 0, 200, false, false},
-		{"unreachable", false, unreachable, 0, false, true},
-		{"a cold proxy 503", false, 0, 503, false, true},
-		{"a 404 shown as a page", true, 0, 404, false, true},
-		{"cancelled", false, canceled, 0, false, false},
-		{"turned into a download", false, 9, 0, true, false},
-		{"a 204 or another answer without a page", false, 9, 204, false, false},
+		{"a page", true, 0, 200, false, false, false},
+		{"unreachable, the runtime's error page shown", false, unreachable, 0, true, false, true},
+		{"a cold proxy 503", false, 0, 503, false, false, true},
+		{"a 404 shown as a page", true, 0, 404, false, false, true},
+		{"cancelled", false, canceled, 0, false, false, false},
+		{"cancelled after an error page", false, canceled, 0, true, false, false},
+		// Seen on WebView2 158: a download completes as CONNECTION_ABORTED with
+		// no HTTP status, before DownloadStarting fires, and commits nothing.
+		{"turned into a download", false, aborted, 0, false, false, false},
+		{"a download the shell saw", false, aborted, 0, false, true, false},
+		{"a 204", false, aborted, 204, false, false, false},
 	}
 	for _, tc := range cases {
-		if got := navigationFailed(tc.success, tc.status, tc.httpStatus, tc.downloaded); got != tc.want {
+		if got := navigationFailed(tc.success, tc.status, tc.httpStatus, tc.errorPage, tc.downloaded); got != tc.want {
 			t.Errorf("%s: navigationFailed = %v, want %v", tc.name, got, tc.want)
 		}
 	}

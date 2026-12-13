@@ -282,7 +282,8 @@ func TestSmokePair_VisibleWindowOwners(t *testing.T) {
 // smokeCloudPage is the stamped test Cloud's only page. It reports what the
 // test checks to /report: the user agent and the message guard's shape on
 // load, then every bridge reply. After the first reply it navigates to a
-// download, which must neither show the recovery page nor break the bridge.
+// download, which must neither show the recovery page nor break the bridge;
+// after the second, to a page whose connection drops, which must.
 const smokeCloudPage = `<!doctype html><meta charset="utf-8"><title>Econumo smoke Cloud</title><script>
 (async () => {
   const report = (o) => fetch("/report", { method: "POST", body: JSON.stringify(o) });
@@ -298,6 +299,8 @@ const smokeCloudPage = `<!doctype html><meta charset="utf-8"><title>Econumo smok
       if (m.id === "1") {
         location.href = "/export.csv";
         setTimeout(() => w.postMessage(JSON.stringify({ id: "2", op: "signin.begin", doc: "smoke-doc" })), 5000);
+      } else if (m.id === "2") {
+        location.href = "/drop";
       }
     },
   };
@@ -356,6 +359,11 @@ func TestSmokeCloud_Bridge(t *testing.T) {
 		w.Header().Set("Content-Type", "text/csv")
 		w.Header().Set("Content-Disposition", `attachment; filename="econumo-smoke.csv"`)
 		io.WriteString(w, "date,amount\n2026-12-12,1\n")
+	})
+	mux.HandleFunc("GET /drop", func(w http.ResponseWriter, r *http.Request) {
+		if conn, _, err := http.NewResponseController(w).Hijack(); err == nil {
+			conn.Close()
+		}
 	})
 	mux.HandleFunc("POST /report", func(w http.ResponseWriter, r *http.Request) {
 		var rep smokeReport
@@ -440,6 +448,29 @@ func TestSmokeCloud_Bridge(t *testing.T) {
 			t.Fatalf("report %+v, want an ok signin.begin reply %s", r, id)
 		}
 		t.Logf("reply %s: port %d", id, r.Reply.Port)
+	}
+
+	// The app logs how each main-frame navigation without a page ended.
+	deadline := time.Now().Add(45 * time.Second)
+	for {
+		log := readAppLogs(dir)
+		if strings.Contains(log, "load_failed=true") {
+			if !strings.Contains(log, "load_failed=false") {
+				t.Error("the download was not logged as a navigation that did not fail")
+			}
+			if strings.Count(log, "load_failed=true") != 1 {
+				t.Error("more than the dropped connection was taken for a load failure")
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the dropped connection was not taken for a load failure within 45 s")
+		}
+		select {
+		case err := <-exited:
+			t.Fatalf("the app exited (%v) after the dropped connection", err)
+		case <-time.After(500 * time.Millisecond):
+		}
 	}
 
 	hwnd := appWindow()
@@ -537,10 +568,16 @@ func trustRootForTest(t *testing.T, root []byte) {
 }
 
 func logAppLogs(t *testing.T, dir string) {
+	t.Logf("app logs:\n%s", readAppLogs(dir))
+}
+
+func readAppLogs(dir string) string {
+	var b strings.Builder
 	files, _ := filepath.Glob(filepath.Join(dir, "logs", "*"))
 	for _, f := range files {
-		if b, err := os.ReadFile(f); err == nil {
-			t.Logf("%s:\n%s", filepath.Base(f), b)
+		if data, err := os.ReadFile(f); err == nil {
+			b.Write(data)
 		}
 	}
+	return b.String()
 }

@@ -37,6 +37,8 @@ const (
 	slotNewWindowGetURI     = 3 // ICoreWebView2NewWindowRequestedEventArgs::get_Uri
 	slotNewWindowPutHandled = 6 // ICoreWebView2NewWindowRequestedEventArgs::put_Handled
 
+	slotContentLoadingGetIsErrorPage = 3 // ICoreWebView2ContentLoadingEventArgs::get_IsErrorPage
+
 	slotDownloadGetOperation = 3 // ICoreWebView2DownloadStartingEventArgs::get_DownloadOperation
 	slotDownloadPutCancel    = 5 // ICoreWebView2DownloadStartingEventArgs::put_Cancel
 	slotDownloadOpGetURI     = 9 // ICoreWebView2DownloadOperation::get_Uri

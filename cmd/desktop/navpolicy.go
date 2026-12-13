@@ -97,11 +97,12 @@ func allowsDownload(source, pinned string) bool {
 const webErrorOperationCanceled = 14
 
 // navigationFailed decides whether a finished main-frame WebView2 navigation
-// is a load failure for OnLoadFailed. A navigation that turned into a download,
-// was cancelled, or got an answer below 400 without a page (a 204) failed only
-// to replace the page, which must not show the recovery page. httpStatus is 0
-// when no response arrived or the runtime cannot report it.
-func navigationFailed(success bool, webErrorStatus, httpStatus int32, downloaded bool) bool {
+// is a load failure for OnLoadFailed: an HTTP status of 400 or above, or a
+// failure that committed the runtime's error page. A download, a 204 or a
+// cancelled navigation commits nothing; the error status cannot tell them
+// apart, since a download also ends as CONNECTION_ABORTED, and may end before
+// DownloadStarting fires.
+func navigationFailed(success bool, webErrorStatus, httpStatus int32, errorPage, downloaded bool) bool {
 	switch {
 	case downloaded:
 		return false
@@ -110,5 +111,5 @@ func navigationFailed(success bool, webErrorStatus, httpStatus int32, downloaded
 	case success, webErrorStatus == webErrorOperationCanceled:
 		return false
 	}
-	return httpStatus == 0
+	return errorPage
 }

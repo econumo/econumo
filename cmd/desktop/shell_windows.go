@@ -215,6 +215,7 @@ var shell struct {
 	pending    bool
 	latestNav  uint64
 	latestURI  string
+	errorPage  bool
 	downloaded bool
 }
 
@@ -460,7 +461,7 @@ func navigationStarting(_, args uintptr) uintptr {
 		}
 		if id, err := comGetUint64(args, slotNavStartingGetID); err == nil {
 			if !shell.pending || id != shell.latestNav {
-				shell.downloaded = false
+				shell.errorPage, shell.downloaded = false, false
 			}
 			shell.pending, shell.latestNav, shell.latestURI = true, id, uri
 		}
@@ -476,9 +477,14 @@ func navigationStarting(_, args uintptr) uintptr {
 
 // contentLoading fires once a main-frame navigation commits: the new document
 // replaces the old one. A 204, a download or a cancelled navigation never gets
-// here, so a reply meant for the page on screen is not dropped.
-func contentLoading(_, _ uintptr) uintptr {
+// here, so a reply meant for the page on screen is not dropped. A failed
+// navigation commits the runtime's error page, which is how a load failure is
+// told from a download.
+func contentLoading(_, args uintptr) uintptr {
 	shell.gen = shell.opts.OnNavigationStarted()
+	if isError, err := comGetInt32(args, slotContentLoadingGetIsErrorPage); err == nil && isError != 0 && shell.pending {
+		shell.errorPage = true
+	}
 	return 0
 }
 
@@ -499,9 +505,9 @@ func navigationCompleted(_ *edge.ICoreWebView2, a *edge.ICoreWebView2NavigationC
 	if success != 0 && httpStatus < 400 {
 		return
 	}
-	failed := navigationFailed(success != 0, status, httpStatus, shell.downloaded)
+	failed := navigationFailed(success != 0, status, httpStatus, shell.errorPage, shell.downloaded)
 	slog.Info("main-frame navigation ended without a page", "navigation_id", id, "web_error_status", status,
-		"http_status", httpStatus, "downloaded", shell.downloaded, "load_failed", failed)
+		"http_status", httpStatus, "error_page", shell.errorPage, "downloaded", shell.downloaded, "load_failed", failed)
 	if failed {
 		shell.opts.OnLoadFailed(shell.latestURI)
 	}
