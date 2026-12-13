@@ -22,8 +22,20 @@ function launcherTitle(name: string, text: string): string {
 interface LauncherProps {
   app: AppDto
   selected: boolean
+  // The dot of waiting notifications; an app waiting for the user's consent
+  // shows the dot too, with its call to action as the visible text.
   dot: boolean
   onOpen: () => void
+}
+
+function needsAction(app: AppDto): boolean {
+  return app.isInstalled && !app.isApproved
+}
+
+function useShownText(app: AppDto): string {
+  const { t } = useTranslation()
+  const text = useLauncherText(app)
+  return needsAction(app) ? t('apps.sidebar.actionRequired') : text
 }
 
 // The ring takes the colour of the surface behind the logo, so the dot reads on
@@ -57,7 +69,8 @@ function DotDescription({ id, app }: { id: string; app: AppDto }) {
 }
 
 function RailLauncher({ app, selected, dot, onOpen }: LauncherProps) {
-  const text = useLauncherText(app)
+  const text = useShownText(app)
+  const action = needsAction(app)
   const dotId = useId()
   const textId = useId()
   // aria-describedby replaces the title as the description, and on the rail the
@@ -74,7 +87,7 @@ function RailLauncher({ app, selected, dot, onOpen }: LauncherProps) {
         className={`grid size-10 shrink-0 place-items-center rounded-lg ${selected ? SELECTED : 'bg-econumo-card hover:bg-econumo-hover'}`}
         onClick={onOpen}
       >
-        <LauncherLogo app={app} dot={dot} selected={selected} iconClassName={`text-lg ${selected ? 'text-white' : 'text-entity-icon'}`} />
+        <LauncherLogo app={app} dot={dot || action} selected={selected} iconClassName={`text-lg ${selected ? 'text-white' : 'text-entity-icon'}`} />
       </button>
       {dot && text ? (
         <span id={textId} className="sr-only">
@@ -87,7 +100,8 @@ function RailLauncher({ app, selected, dot, onOpen }: LauncherProps) {
 }
 
 function TileLauncher({ app, selected, dot, onOpen }: LauncherProps) {
-  const text = useLauncherText(app)
+  const text = useShownText(app)
+  const action = needsAction(app)
   const dotId = useId()
   return (
     <>
@@ -100,7 +114,7 @@ function TileLauncher({ app, selected, dot, onOpen }: LauncherProps) {
         }`}
         onClick={onOpen}
       >
-        <LauncherLogo app={app} dot={dot} selected={selected} iconClassName={`text-2xl ${selected ? 'text-white' : 'text-entity-icon'}`} />
+        <LauncherLogo app={app} dot={dot || action} selected={selected} iconClassName={`text-2xl ${selected ? 'text-white' : 'text-entity-icon'}`} />
         <span className="mb-1 mt-2 min-h-8 w-full truncate text-sm" title={app.name}>
           {app.name}
         </span>
@@ -114,7 +128,8 @@ function TileLauncher({ app, selected, dot, onOpen }: LauncherProps) {
 }
 
 function RowLauncher({ app, selected, dot, onOpen }: LauncherProps) {
-  const text = useLauncherText(app)
+  const text = useShownText(app)
+  const action = needsAction(app)
   const dotId = useId()
   return (
     <>
@@ -127,7 +142,7 @@ function RowLauncher({ app, selected, dot, onOpen }: LauncherProps) {
         onClick={onOpen}
       >
         <span className={`grid size-9 shrink-0 place-items-center rounded-lg ${selected ? 'bg-white/20' : 'bg-econumo-card'}`}>
-          <LauncherLogo app={app} dot={dot} selected={selected} iconClassName={`text-lg ${selected ? 'text-white' : 'text-entity-icon'}`} />
+          <LauncherLogo app={app} dot={dot || action} selected={selected} iconClassName={`text-lg ${selected ? 'text-white' : 'text-entity-icon'}`} />
         </span>
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-sm leading-tight" title={app.name}>

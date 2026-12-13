@@ -3580,7 +3580,8 @@
     },
     "sidebar": {
       "group": "Приложения",
-      "hasNotifications": "{name}: есть уведомления"
+      "hasNotifications": "{name}: есть уведомления",
+      "actionRequired": "Требуется действие"
     },
     "settings": {
       "menuItem": "Приложения",
@@ -3590,7 +3591,6 @@
       "available": "Доступные приложения",
       "install": "Установить",
       "official": "Официальное",
-      "notAllowed": "Ещё не разрешено",
       "approvedByOperator": "Установлено для вас администратором сервера.",
       "drag": "Перетащите, чтобы изменить порядок",
       "address": {

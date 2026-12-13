@@ -3580,7 +3580,8 @@
     },
     "sidebar": {
       "group": "应用",
-      "hasNotifications": "{name}：有待处理的通知"
+      "hasNotifications": "{name}：有待处理的通知",
+      "actionRequired": "需要操作"
     },
     "settings": {
       "menuItem": "应用",
@@ -3590,7 +3591,6 @@
       "available": "可用应用",
       "install": "安装",
       "official": "官方",
-      "notAllowed": "尚未允许",
       "approvedByOperator": "由服务器管理员为您安装。",
       "drag": "拖动以重新排序",
       "address": {

@@ -241,7 +241,6 @@ function AppText({ app }: { app: AppDto }) {
         {app.isGlobal && <span className="shrink-0 text-xs text-muted-foreground">{t('apps.settings.official')}</span>}
       </span>
       {app.description && <span className="truncate text-xs text-muted-foreground">{app.description}</span>}
-      {app.isInstalled && !app.isApproved && <span className="text-xs text-econumo-link">{t('apps.settings.notAllowed')}</span>}
     </span>
   )
 }

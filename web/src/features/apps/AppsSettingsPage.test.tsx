@@ -106,14 +106,14 @@ afterEach(() => {
   removeToken()
 })
 
-test('lists installed apps in server order with Official and Not allowed yet marks', async () => {
+test('lists installed apps in server order with the Official mark and no consent mark', async () => {
   renderPage()
   await screen.findByText('App a')
   expect(rowNames()).toEqual(['App a', 'App b', 'App c'])
   const rows = screen.getAllByTestId('installed-row')
   expect(rows[0]).toHaveTextContent('Official')
-  expect(rows[1]).toHaveTextContent('Not allowed yet')
-  expect(rows[2]).not.toHaveTextContent('Not allowed yet')
+  expect(rows[1]).not.toHaveTextContent('Official')
+  expect(screen.queryByText('Not allowed yet')).toBeNull()
   expect(rows[0].querySelector('a')).toBeNull()
 })
 

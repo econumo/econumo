@@ -3580,7 +3580,8 @@
     },
     "sidebar": {
       "group": "Aplicações",
-      "hasNotifications": "{name}: notificações por ver"
+      "hasNotifications": "{name}: notificações por ver",
+      "actionRequired": "Ação necessária"
     },
     "settings": {
       "menuItem": "Aplicações",
@@ -3590,7 +3591,6 @@
       "available": "Aplicações disponíveis",
       "install": "Instalar",
       "official": "Oficial",
-      "notAllowed": "Ainda não permitida",
       "approvedByOperator": "Instalada para si pelo administrador do servidor.",
       "drag": "Arraste para reordenar",
       "address": {

@@ -3580,7 +3580,8 @@
     },
     "sidebar": {
       "group": "Apps",
-      "hasNotifications": "{name}: meldingen"
+      "hasNotifications": "{name}: meldingen",
+      "actionRequired": "Actie vereist"
     },
     "settings": {
       "menuItem": "Apps",
@@ -3590,7 +3591,6 @@
       "available": "Beschikbare apps",
       "install": "Installeren",
       "official": "Officieel",
-      "notAllowed": "Nog niet toegestaan",
       "approvedByOperator": "Voor u geïnstalleerd door de beheerder van de server.",
       "drag": "Sleep om de volgorde te wijzigen",
       "address": {

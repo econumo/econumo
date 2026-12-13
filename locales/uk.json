@@ -3580,7 +3580,8 @@
     },
     "sidebar": {
       "group": "Застосунки",
-      "hasNotifications": "{name}: є сповіщення"
+      "hasNotifications": "{name}: є сповіщення",
+      "actionRequired": "Потрібна дія"
     },
     "settings": {
       "menuItem": "Застосунки",
@@ -3590,7 +3591,6 @@
       "available": "Доступні застосунки",
       "install": "Встановити",
       "official": "Офіційний",
-      "notAllowed": "Ще не дозволено",
       "approvedByOperator": "Встановлено для вас адміністратором сервера.",
       "drag": "Перетягніть, щоб змінити порядок",
       "address": {

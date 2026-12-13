@@ -147,14 +147,29 @@ test('another route with the same id selects nothing', async () => {
   expect(row).not.toHaveAttribute('aria-current')
 })
 
-test('an unapproved app shows no launcher text even with an override', async () => {
-  vi.mocked(getAppList).mockResolvedValue([makeApp({ isApproved: false, launcherText: 'Stored' })])
+test('an installed app waiting for consent shows a dot and "Action required" instead of its launcher text', async () => {
+  vi.mocked(getAppList).mockResolvedValue([makeApp({ isApproved: false, launcherText: 'Stored' }), makeApp({ id: 'b2', name: 'Meals' })])
   setLauncherOverride('a1', 'Live')
   renderSidebar()
   const row = (await screen.findByText('Splitter')).closest('button')!
   expect(row).not.toHaveTextContent('Stored')
   expect(row).not.toHaveTextContent('Live')
-  expect(row).toHaveAttribute('title', 'Splitter')
+  expect(row).toHaveTextContent('Action required')
+  expect(row).toHaveAttribute('title', 'Splitter — Action required')
+  expect(row.querySelector('[data-testid="app-dot"]')).not.toBeNull()
+  const approved = screen.getByText('Meals').closest('button')!
+  expect(approved).not.toHaveTextContent('Action required')
+  expect(approved.querySelector('[data-testid="app-dot"]')).toBeNull()
+})
+
+test('phone tile and rail show the call to action too', async () => {
+  compact = true
+  vi.mocked(getAppList).mockResolvedValue([makeApp({ isApproved: false })])
+  const phone = renderSidebar()
+  const tile = (await screen.findByText('Splitter')).closest('button')!
+  expect(tile).toHaveTextContent('Action required')
+  expect(tile.querySelector('[data-testid="app-dot"]')).not.toBeNull()
+  phone.unmount?.()
 })
 
 test('a frame override replaces the stored text in this tab', async () => {

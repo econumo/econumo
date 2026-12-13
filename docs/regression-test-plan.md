@@ -6045,12 +6045,17 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       like Categories' Create: a + icon in the phone header, a labelled button
       under the desktop title (no Activity); then the info card, then plain rows with
       the drag grip on the left, the logo, the name with "Official" in small grey
-      text (not bold) on official apps, the description below it, "Not allowed
-      yet" on apps not approved, and on a desktop the same 3-dots button on the
+      text (not bold) on official apps, the description below it (nothing marks an
+      app that is not allowed yet), and on a desktop the same 3-dots button on the
       right as a category row (no chevron). The installed apps
       are in the sidebar's order; dragging a row by its grip reorders the
       sidebar too and opens nothing. The grips are greyed out offline and while
       the page is still loading its own list.
+- [ ] 📱 An installed app that still waits for the user's consent (an official
+      app installed but not allowed, or one whose approval was taken away) has
+      a dot on its logo in the sidebar and "Action required" under its name in
+      place of the app's own text (below the name on a phone tile, in the
+      tooltip on the collapsed rail); allowing it removes both.
 - [ ] 📱 The row menu works like a category's: on a desktop a click on the row or
       its 3 dots opens the menu; on a phone there is no 3-dots button and a tap on
       the row opens a sheet titled with the app's name. Its items, in this order and

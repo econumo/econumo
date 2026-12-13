@@ -3580,7 +3580,8 @@
     },
     "sidebar": {
       "group": "App",
-      "hasNotifications": "{name}: notifiche in attesa"
+      "hasNotifications": "{name}: notifiche in attesa",
+      "actionRequired": "Azione richiesta"
     },
     "settings": {
       "menuItem": "App",
@@ -3590,7 +3591,6 @@
       "available": "App disponibili",
       "install": "Installa",
       "official": "Ufficiale",
-      "notAllowed": "Non ancora consentita",
       "approvedByOperator": "Installata per te dall'amministratore del server.",
       "drag": "Trascina per riordinare",
       "address": {

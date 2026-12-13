@@ -3580,7 +3580,8 @@
     },
     "sidebar": {
       "group": "Apps",
-      "hasNotifications": "{name}: notifications waiting"
+      "hasNotifications": "{name}: notifications waiting",
+      "actionRequired": "Action required"
     },
     "settings": {
       "menuItem": "Apps",
@@ -3590,7 +3591,6 @@
       "available": "Available apps",
       "install": "Install",
       "official": "Official",
-      "notAllowed": "Not allowed yet",
       "approvedByOperator": "Installed for you by the server administrator.",
       "drag": "Drag to reorder",
       "address": {
