@@ -55,11 +55,6 @@ type Service struct {
 	// notifications is nil in bare test services, where no app notification exists.
 	notifications AppNotifications
 
-	activity ActivityRepository
-	accounts AccountVisibility
-	// activityPageSize is lowered by tests; zero means defaultActivityPageSize.
-	activityPageSize int
-
 	hkMu   sync.Mutex
 	hkLast time.Time
 }

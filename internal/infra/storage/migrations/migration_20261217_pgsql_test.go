@@ -15,7 +15,7 @@ import (
 	"github.com/econumo/econumo/internal/infra/storage/pgsql"
 )
 
-func TestMigration20261217Pgsql_AppActivityTable(t *testing.T) {
+func TestMigration20261217Pgsql_AuditEventTable(t *testing.T) {
 	url := os.Getenv("DATABASE_TEST_PGSQL_URL")
 	if url == "" {
 		t.Skip("DATABASE_TEST_PGSQL_URL not set")
@@ -41,9 +41,9 @@ func TestMigration20261217Pgsql_AppActivityTable(t *testing.T) {
 	if err := migrate.Run(ctx, db, all, migrate.WithCommandRunner(migrate.NoCommands)); err != nil {
 		t.Fatalf("migrations: %v", err)
 	}
-	got := indexNames(t, db, `SELECT lower(indexname) FROM pg_indexes WHERE schemaname = '`+schema+`' AND tablename = 'app_activity' AND indexname <> 'app_activity_pkey' ORDER BY 1`)
-	if !slices.Equal(got, appActivityIndexes) {
-		t.Fatalf("indexes = %v, want %v", got, appActivityIndexes)
+	got := indexNames(t, db, `SELECT lower(indexname) FROM pg_indexes WHERE schemaname = '`+schema+`' AND tablename = 'audit_events' AND indexname <> 'audit_events_pkey' ORDER BY 1`)
+	if !slices.Equal(got, auditEventIndexes) {
+		t.Fatalf("indexes = %v, want %v", got, auditEventIndexes)
 	}
 	rebind := func(q string) string {
 		var b strings.Builder
@@ -58,5 +58,5 @@ func TestMigration20261217Pgsql_AppActivityTable(t *testing.T) {
 		}
 		return b.String()
 	}
-	checkAppActivityConstraints(t, db, rebind)
+	checkAuditEventConstraints(t, db, rebind)
 }

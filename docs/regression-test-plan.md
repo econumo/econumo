@@ -6202,7 +6202,7 @@ the requests of the user's API tokens, which work on every install.
       select offers "Backup script API token" next to the apps and filters to it.
 - [ ] An API token calling a route no app may call: `POST /api/v1/user/update-password` with
       an empty body shows "Request: sent" with "Refused" under it; `GET
-      /api/v1/apps/get-app-activity-list` (the log itself, sessions only) is summed as
+      /api/v1/audit/get-audit-event-list` (the log itself, sessions only) is summed as
       "Requests: read 1 time" with "Refused: 1".
 - [ ] An Apple Wallet shortcut tap (its `ingest` API token) shows "Bank transaction:
       received" under the token's name; the same token calling `GET
@@ -6257,8 +6257,8 @@ the requests of the user's API tokens, which work on every install.
 - [ ] With every app uninstalled, an uninstalled app's entries stay listed and filterable.
 - [ ] User deletion and activity: user A uses an app A installed by address and an official
       app, and user B has Activity entries for both (B's entries for A's app inserted into
-      `app_activity` by hand if B cannot connect to it). Wipe A (`user:mark-deleted`, then
-      `user:delete`): no `app_activity` row names A as its user, and B's Activity page still
+      `audit_events` by hand if B cannot connect to it). Wipe A (`user:mark-deleted`, then
+      `user:delete`): no `audit_events` row names A as its user, and B's Activity page still
       lists every entry, those of A's deleted app under its name.
 - [ ] With Econumo opened at another address of the same instance (as in 12d), the
       combined page and its app filter work the same.

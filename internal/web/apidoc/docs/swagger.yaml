@@ -277,67 +277,6 @@ definitions:
       payment:
         $ref: '#/definitions/vo.FlexString'
     type: object
-  model.AppActivityApp:
-    properties:
-      id:
-        $ref: '#/definitions/vo.Id'
-      name:
-        type: string
-      source:
-        allOf:
-        - $ref: '#/definitions/activity.Source'
-        description: '"app" | "token"'
-    type: object
-  model.AppActivityCounts:
-    properties:
-      failed:
-        type: integer
-      ok:
-        type: integer
-      refused:
-        type: integer
-    type: object
-  model.AppActivityItem:
-    properties:
-      appName:
-        type: string
-      at:
-        description: the viewer's wall time of the write, or of the last read
-        type: string
-      clientId:
-        type: string
-      count:
-        type: integer
-      counts:
-        allOf:
-        - $ref: '#/definitions/model.AppActivityCounts'
-        description: reads only
-      day:
-        description: the viewer's day, YYYY-MM-DD
-        type: string
-      link:
-        $ref: '#/definitions/model.AppActivityLink'
-      outcome:
-        description: writes only
-        type: string
-      source:
-        description: '"app" | "token"'
-        type: string
-      subject:
-        type: string
-      type:
-        description: '"write" | "reads"'
-        type: string
-      verb:
-        type: string
-    type: object
-  model.AppActivityLink:
-    properties:
-      id:
-        type: string
-      type:
-        type: string
-    type: object
   model.AppEmptyResult:
     type: object
   model.AppIDRequest:
@@ -515,6 +454,67 @@ definitions:
         type: string
     type: object
   model.ArchiveTagResult:
+    type: object
+  model.AuditEventApp:
+    properties:
+      id:
+        $ref: '#/definitions/vo.Id'
+      name:
+        type: string
+      source:
+        allOf:
+        - $ref: '#/definitions/activity.Source'
+        description: '"app" | "token"'
+    type: object
+  model.AuditEventCounts:
+    properties:
+      failed:
+        type: integer
+      ok:
+        type: integer
+      refused:
+        type: integer
+    type: object
+  model.AuditEventItem:
+    properties:
+      appName:
+        type: string
+      at:
+        description: the viewer's wall time of the write, or of the last read
+        type: string
+      clientId:
+        type: string
+      count:
+        type: integer
+      counts:
+        allOf:
+        - $ref: '#/definitions/model.AuditEventCounts'
+        description: reads only
+      day:
+        description: the viewer's day, YYYY-MM-DD
+        type: string
+      link:
+        $ref: '#/definitions/model.AuditEventLink'
+      outcome:
+        description: writes only
+        type: string
+      source:
+        description: '"app" | "token"'
+        type: string
+      subject:
+        type: string
+      type:
+        description: '"write" | "reads"'
+        type: string
+      verb:
+        type: string
+    type: object
+  model.AuditEventLink:
+    properties:
+      id:
+        type: string
+      type:
+        type: string
     type: object
   model.AuthorizationDecisionResult:
     properties:
@@ -2098,21 +2098,6 @@ definitions:
           type: integer
         type: object
     type: object
-  model.GetAppActivityListResult:
-    properties:
-      apps:
-        items:
-          $ref: '#/definitions/model.AppActivityApp'
-        type: array
-      items:
-        items:
-          $ref: '#/definitions/model.AppActivityItem'
-        type: array
-      nextCursor:
-        type: string
-      timezone:
-        type: string
-    type: object
   model.GetAppNotificationListResult:
     properties:
       apps:
@@ -2123,6 +2108,21 @@ definitions:
         items:
           $ref: '#/definitions/model.AppNotificationItem'
         type: array
+    type: object
+  model.GetAuditEventListResult:
+    properties:
+      apps:
+        items:
+          $ref: '#/definitions/model.AuditEventApp'
+        type: array
+      items:
+        items:
+          $ref: '#/definitions/model.AuditEventItem'
+        type: array
+      nextCursor:
+        type: string
+      timezone:
+        type: string
     type: object
   model.GetBillingAccessResult:
     properties:
@@ -6028,49 +6028,6 @@ paths:
       summary: Clear an app notification
       tags:
       - Apps
-  /api/v1/apps/get-app-activity-list:
-    get:
-      description: 'What OAuth apps did with the caller''s data: each write, and reads
-        summed per app, subject, verb and day in the caller''s timezone (X-Timezone),
-        newest first, 50 entries per page. A session token only.'
-      parameters:
-      - description: Only this app's activity
-        in: query
-        name: appId
-        type: string
-      - description: nextCursor of the previous page
-        in: query
-        name: cursor
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            allOf:
-            - $ref: '#/definitions/apidoc.JsonResponseOk'
-            - properties:
-                data:
-                  $ref: '#/definitions/model.GetAppActivityListResult'
-              type: object
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/apidoc.JsonResponseError'
-        "401":
-          description: Unauthorized
-          schema:
-            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/apidoc.JsonResponseException'
-      security:
-      - Bearer: []
-      summary: List app activity
-      tags:
-      - Apps
   /api/v1/apps/get-app-list:
     get:
       description: Returns the embedded apps the caller sees (official ones and the
@@ -6577,6 +6534,50 @@ paths:
       summary: Update an app
       tags:
       - Apps
+  /api/v1/audit/get-audit-event-list:
+    get:
+      description: 'What OAuth apps and personal tokens did with the caller''s data:
+        each write, and reads summed per app or token, subject, verb and day in the
+        caller''s timezone (X-Timezone), newest first, 50 entries per page. A session
+        token only.'
+      parameters:
+      - description: Only this app's or token's events
+        in: query
+        name: appId
+        type: string
+      - description: nextCursor of the previous page
+        in: query
+        name: cursor
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/apidoc.JsonResponseOk'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.GetAuditEventListResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseUnauthorized'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apidoc.JsonResponseException'
+      security:
+      - Bearer: []
+      summary: List audit events
+      tags:
+      - Audit
   /api/v1/authserver/approve-authorization:
     post:
       consumes:

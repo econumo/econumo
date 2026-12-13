@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { queryKeys } from '@/app/queryKeys'
+import { isSessionChange } from '@/lib/sessionSnapshot'
 import { getSessionUserId, getToken } from '@/lib/storage'
 import { resetLauncherOverrides } from './launcherStore'
 import { dropQueuedPersistedApps } from './persist'
@@ -22,24 +23,8 @@ export function endAppsSession(client: QueryClient): void {
   client.removeQueries({ queryKey: queryKeys.apps })
   void client.cancelQueries({ queryKey: queryKeys.appNotifications })
   client.removeQueries({ queryKey: queryKeys.appNotifications })
-  void client.cancelQueries({ queryKey: queryKeys.appActivityAll })
-  client.removeQueries({ queryKey: queryKeys.appActivityAll })
   dropQueuedPersistedApps()
   resetLauncherOverrides()
-}
-
-function isSessionChange(event: StorageEvent): boolean {
-  if (event.storageArea !== null && event.storageArea !== localStorage) {
-    return false
-  }
-  if (event.key === null) {
-    return true
-  }
-  if (event.key === 'token') {
-    return event.oldValue !== event.newValue
-  }
-  // Recording the user of a session signed in before it was kept is no new session.
-  return event.key === 'sessionUserId' && event.oldValue !== null && event.oldValue !== event.newValue
 }
 
 let removeListener: (() => void) | null = null

@@ -1,4 +1,4 @@
-// Package activity holds the codes of the app activity log and the
+// Package activity holds the codes of the audit log and the
 // accumulators that carry one request's or one tool call's activity from the
 // edge, through the use cases, to the recorder. Rows hold these fixed codes and
 // ids only, never text from the user's data.

@@ -332,13 +332,12 @@ func TestDeleteAppsOwnedBy_EmbeddedAppWithApprovals(t *testing.T) {
 
 func TestDeleteAppsOwnedBy_KeepsOtherUsersActivityOfTheApp(t *testing.T) {
 	s, db := newWipeService(t, nil)
-	s.SetActivity(authrepo.NewActivityRepo(db.Engine, db.TX), &fakeVisibility{})
 	w := &wipeWorld{f: fixture.New(t, db), db: db}
 	gone := newUser(t, db, fixture.User{Email: "gone@example.test"}).String()
 	other := newUser(t, db, fixture.User{Email: "other@example.test"}).String()
 
 	owned := w.app(gone, false)
-	if _, err := db.Raw.ExecContext(ctx, db.Rebind(`INSERT INTO app_activity (id, user_id, client_id, grant_id, app_name, source, subject, verb, kind, outcome, count, occurred_at)
+	if _, err := db.Raw.ExecContext(ctx, db.Rebind(`INSERT INTO audit_events (id, user_id, client_id, grant_id, app_name, source, subject, verb, kind, outcome, count, occurred_at)
 		VALUES (?, ?, ?, ?, 'App', 'app', 'transaction', 'read', 'read', 'ok', 1, ?)`), vo.NewId().String(), other, owned, vo.NewId().String(), time.Date(2026, 10, 3, 12, 0, 0, 0, time.UTC)); err != nil {
 		t.Fatal(err)
 	}
@@ -350,7 +349,7 @@ func TestDeleteAppsOwnedBy_KeepsOtherUsersActivityOfTheApp(t *testing.T) {
 		t.Fatal("the deleted user's app is still there")
 	}
 	var n int
-	if err := db.Raw.QueryRowContext(ctx, db.Rebind("SELECT COUNT(*) FROM app_activity WHERE user_id = ? AND client_id = ?"), other, owned).Scan(&n); err != nil {
+	if err := db.Raw.QueryRowContext(ctx, db.Rebind("SELECT COUNT(*) FROM audit_events WHERE user_id = ? AND client_id = ?"), other, owned).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
 	if n != 1 {

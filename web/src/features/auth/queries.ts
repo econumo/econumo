@@ -3,6 +3,7 @@ import * as userApi from '@/api/user'
 import type { UserLoginItemDto } from '@/api/dto/user'
 import { refreshAuthMethodFlags } from '@/api/oauth'
 import { endAppsSession } from '@/features/apps/session'
+import { endAuditSession } from '@/features/audit/session'
 import { clearPersistedQueryCache } from '@/lib/queryPersist'
 import { primeSessionAnalytics } from '@/lib/sessionAnalytics'
 import { setToken } from '@/lib/storage'
@@ -23,6 +24,7 @@ export async function startSession(queryClient: QueryClient, session: UserLoginI
   // previous user here) may reach them. Same order as the oauth exchange.
   await queryClient.cancelQueries()
   endAppsSession(queryClient)
+  endAuditSession(queryClient)
   await clearPersistedQueryCache()
   queryClient.clear()
   setToken(session.token, session.user.id)

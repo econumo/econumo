@@ -27,7 +27,7 @@ import (
 	"testing"
 	"time"
 
-	appauthserver "github.com/econumo/econumo/internal/authserver"
+	appaudit "github.com/econumo/econumo/internal/audit"
 	"github.com/econumo/econumo/internal/config"
 	appimports "github.com/econumo/econumo/internal/imports"
 	"github.com/econumo/econumo/internal/infra/mailer"
@@ -82,8 +82,8 @@ type Harness struct {
 	mail          *recordingMailer
 	minted        map[string]string // userID -> raw session token minted by Token()
 	pendingShares bool
-	// activity is the server's recorder, kept only WithActivity.
-	activity *appauthserver.ActivityRecorder
+	// audit is the server's recorder, kept only WithAudit.
+	audit *appaudit.Recorder
 
 	// Observe, when set, runs with phase "before" and "after" around every
 	// request this harness (or mcpparity on its behalf) sends, labelled
@@ -214,13 +214,13 @@ func NewHarness(t *testing.T, db *dbtest.DB, opts ...HarnessOption) *Harness {
 		SeedWebPushTokens(t, db)
 	}
 	var handler http.Handler
-	var recorder *appauthserver.ActivityRecorder
-	if hc.activity {
+	var recorder *appaudit.Recorder
+	if hc.audit {
 		api, _, workers, err := server.Build(cfg, db.Raw, seams)
 		if err != nil {
 			t.Fatal(err)
 		}
-		handler, recorder = api, workers.Activity
+		handler, recorder = api, workers.Audit
 	} else {
 		handler = server.BuildAPI(cfg, db.Raw, seams)
 	}
@@ -234,7 +234,7 @@ func NewHarness(t *testing.T, db *dbtest.DB, opts ...HarnessOption) *Harness {
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 
 	return &Harness{srv: srv, client: client, engine: db.Engine, clock: clk, db: db, mail: rec, minted: map[string]string{},
-		pendingShares: hc.pendingShares, activity: recorder}
+		pendingShares: hc.pendingShares, audit: recorder}
 }
 
 // ParityBot is the bot a WithTelegram harness reports as known.
@@ -245,9 +245,9 @@ var ParityBot = telegram.Bot{ID: 4242, Username: "econumo_parity_bot"}
 const ParityVAPIDKey = "-Q_7RehgXVaHR-WozSYI6QeALGdTDSqIBFqodhHUuug"
 
 type harnessConfig struct {
-	telegram, appsUserInstallOff, appsOff, activity, oauthServerOff, webPush, pendingShares, noPull bool
-	appCeiling                                                                                      int
-	clock                                                                                           time.Time
+	telegram, appsUserInstallOff, appsOff, audit, oauthServerOff, webPush, pendingShares, noPull bool
+	appCeiling                                                                                   int
+	clock                                                                                        time.Time
 }
 
 // HarnessOption adjusts what NewHarness builds for one scenario.
@@ -257,9 +257,9 @@ type HarnessOption func(*harnessConfig)
 // connecting a chat is available. Without it the harness has no bot at all.
 func WithTelegram() HarnessOption { return func(c *harnessConfig) { c.telegram = true } }
 
-// WithActivity keeps the server's activity recorder (never started) so a test
-// can flush what its requests recorded with FlushActivity.
-func WithActivity() HarnessOption { return func(c *harnessConfig) { c.activity = true } }
+// WithAudit keeps the server's audit recorder (never started) so a test
+// can flush what its requests recorded with FlushAudit.
+func WithAudit() HarnessOption { return func(c *harnessConfig) { c.audit = true } }
 
 // WithAppCeiling sets the per-grant request ceiling (ECONUMO_RATE_LIMIT_APP);
 // without it the harness runs with none.
@@ -269,13 +269,13 @@ func WithAppCeiling(n int) HarnessOption { return func(c *harnessConfig) { c.app
 // which turns the OAuth server off.
 func WithOAuthServerOff() HarnessOption { return func(c *harnessConfig) { c.oauthServerOff = true } }
 
-// FlushActivity writes everything the recorder holds; it needs WithActivity.
-func (h *Harness) FlushActivity(t *testing.T) {
+// FlushAudit writes everything the recorder holds; it needs WithAudit.
+func (h *Harness) FlushAudit(t *testing.T) {
 	t.Helper()
-	if h.activity == nil {
-		t.Fatal("FlushActivity needs a harness built WithActivity")
+	if h.audit == nil {
+		t.Fatal("FlushAudit needs a harness built WithAudit")
 	}
-	if err := h.activity.Flush(context.Background()); err != nil {
+	if err := h.audit.Flush(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 }

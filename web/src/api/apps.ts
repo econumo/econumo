@@ -1,7 +1,6 @@
 import { api, apiUrl } from './client'
 import type { Id } from './types'
 import type {
-  AppActivityListDto,
   AppDto,
   AppPreviewDto,
   ApproveAppDto,
@@ -57,12 +56,5 @@ export async function setAppOrder(ids: Id[]): Promise<void> {
 
 export async function issueAppCode(req: IssueAppCodeDto): Promise<IssueAppCodeResultDto> {
   const response = await api.post<Envelope<IssueAppCodeResultDto>>(apiUrl('/api/v1/apps/issue-app-code'), req)
-  return response.data.data
-}
-
-export async function getAppActivityList(params: { appId?: Id; cursor?: string }): Promise<AppActivityListDto> {
-  const response = await api.get<Envelope<AppActivityListDto>>(apiUrl('/api/v1/apps/get-app-activity-list'), {
-    params: { appId: params.appId, cursor: params.cursor },
-  })
   return response.data.data
 }

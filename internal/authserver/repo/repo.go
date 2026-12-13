@@ -62,11 +62,7 @@ type (
 	launcherTextParams     = sqlitegen.SetOAuthAppLauncherTextParams
 	notifySwitchesParams   = sqlitegen.SetOAuthAppNotifySwitchesParams
 	grantedClientsParams   = sqlitegen.ListGrantedOAuthClientIDsParams
-	insertActivityParams   = sqlitegen.InsertAppActivityParams
-	upsertActivityParams   = sqlitegen.UpsertFoldedAppActivityParams
-	purgeActivityParams    = sqlitegen.PurgeAppActivityParams
 	purgeCodesParams       = sqlitegen.PurgeExpiredOAuthCodesParams
-	activityClientRow      = sqlitegen.ListAppActivityClientsRow
 )
 
 type querier interface {
@@ -137,12 +133,6 @@ type querier interface {
 	ListOAuthClientGrants(ctx context.Context, db backend.DBTX, clientID string) ([]grantRow, error)
 	ListAllUnrevokedOAuthGrants(ctx context.Context, db backend.DBTX) ([]grantRow, error)
 	RevokeClientOAuthGrants(ctx context.Context, db backend.DBTX, p revokeClientParams) ([]string, error)
-
-	InsertAppActivity(ctx context.Context, db backend.DBTX, p insertActivityParams) error
-	UpsertFoldedAppActivity(ctx context.Context, db backend.DBTX, p upsertActivityParams) error
-	PurgeAppActivity(ctx context.Context, db backend.DBTX, p purgeActivityParams) (int64, error)
-	GetAppActivityWatermark(ctx context.Context, db backend.DBTX, userID string) (string, error)
-	ListAppActivityClients(ctx context.Context, db backend.DBTX, userID string) ([]activityClientRow, error)
 }
 
 type Repo struct {
@@ -810,7 +800,7 @@ func (r *Repo) GetGrantApp(ctx context.Context, grantID vo.Id) (model.GrantApp, 
 			out.Issuers = strings.Split(*row.AppIssuers, "\n")
 		}
 	}
-	out.Name = model.AppActivityName(row.Name, appName)
+	out.Name = model.AuditAppName(row.Name, appName)
 	return out, nil
 }
 

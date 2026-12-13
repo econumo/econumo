@@ -8,22 +8,22 @@ import (
 	"testing"
 )
 
-var appActivityIndexes = []string{
-	"idx_app_activity_occurred",
-	"idx_app_activity_user_client",
-	"idx_app_activity_user_id",
-	"idx_app_activity_user_occurred",
-	"uniq_app_activity_fold_key",
+var auditEventIndexes = []string{
+	"idx_audit_events_occurred",
+	"idx_audit_events_user_client",
+	"idx_audit_events_user_id",
+	"idx_audit_events_user_occurred",
+	"uniq_audit_events_fold_key",
 }
 
-func TestMigration20261217_AppActivityTable(t *testing.T) {
-	db := runUpTo(t, "app_activity_schema", "20261217000000")
+func TestMigration20261217_AuditEventTable(t *testing.T) {
+	db := runUpTo(t, "audit_events_schema", "20261217000000")
 	runAll(t, db)
-	got := indexNames(t, db, `SELECT lower(name) FROM sqlite_master WHERE type = 'index' AND tbl_name = 'app_activity' AND sql IS NOT NULL ORDER BY 1`)
-	if !slices.Equal(got, appActivityIndexes) {
-		t.Fatalf("indexes = %v, want %v", got, appActivityIndexes)
+	got := indexNames(t, db, `SELECT lower(name) FROM sqlite_master WHERE type = 'index' AND tbl_name = 'audit_events' AND sql IS NOT NULL ORDER BY 1`)
+	if !slices.Equal(got, auditEventIndexes) {
+		t.Fatalf("indexes = %v, want %v", got, auditEventIndexes)
 	}
-	checkAppActivityConstraints(t, db, func(q string) string { return q })
+	checkAuditEventConstraints(t, db, func(q string) string { return q })
 }
 
 func indexNames(t *testing.T, db *sql.DB, q string) []string {
@@ -47,7 +47,7 @@ func indexNames(t *testing.T, db *sql.DB, q string) []string {
 	return out
 }
 
-func checkAppActivityConstraints(t *testing.T, db *sql.DB, rebind func(string) string) {
+func checkAuditEventConstraints(t *testing.T, db *sql.DB, rebind func(string) string) {
 	t.Helper()
 	ctx := context.Background()
 	const (
@@ -72,7 +72,7 @@ func checkAppActivityConstraints(t *testing.T, db *sql.DB, rebind func(string) s
 	put := func(r row) error {
 		n++
 		id := fmt.Sprintf("00000000-0000-4000-8000-%012x", n)
-		_, err := db.ExecContext(ctx, rebind(`INSERT INTO app_activity (id, user_id, client_id, grant_id, app_name, source, subject, verb, kind, outcome, count,
+		_, err := db.ExecContext(ctx, rebind(`INSERT INTO audit_events (id, user_id, client_id, grant_id, app_name, source, subject, verb, kind, outcome, count,
 			resource_type, resource_id, fold_key, occurred_at)
 			VALUES (?, ?, ?, ?, 'Notes', ?, 'transaction', 'added', ?, ?, ?, ?, ?, ?, `+ts+`)`),
 			id, user, r.client, r.grant, r.source, r.kind, r.outcome, r.count, r.resType, r.resID, r.foldKey)

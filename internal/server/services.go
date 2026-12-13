@@ -14,6 +14,9 @@ import (
 	accountrepo "github.com/econumo/econumo/internal/account/repo"
 	appadmin "github.com/econumo/econumo/internal/admin"
 	handleradmin "github.com/econumo/econumo/internal/admin/api"
+	appaudit "github.com/econumo/econumo/internal/audit"
+	handleraudit "github.com/econumo/econumo/internal/audit/api"
+	auditrepo "github.com/econumo/econumo/internal/audit/repo"
 	appauthserver "github.com/econumo/econumo/internal/authserver"
 	handlerauthserver "github.com/econumo/econumo/internal/authserver/api"
 	"github.com/econumo/econumo/internal/authserver/oauthhttp"
@@ -100,7 +103,7 @@ import (
 )
 
 // Built is the wired service graph: the two HTTP edges, the background workers
-// (rate updater, notification worker, apps' manifest refresher, app activity writer and purge) and the fully wired user service, which
+// (rate updater, notification worker, apps' manifest refresher, expired authorization code purge, audit event writer and purge) and the fully wired user service, which
 // the CLI needs for a wipe. Wiper is the
 // one installed on Users; it and the other services are exposed for tests
 // that drive or wrap them.
@@ -110,8 +113,9 @@ type Built struct {
 	Rates         *appcurrency.RateUpdater
 	Notifications *appnotification.Worker
 	Apps          *appauthserver.ManifestRefresher
-	Activity      *appauthserver.ActivityRecorder
-	ActivityPurge *appauthserver.ActivityPurger
+	CodePurge     *appauthserver.CodePurger
+	Audit         *appaudit.Recorder
+	AuditPurge    *appaudit.Purger
 	Users         *appuser.Service
 	Wiper         *UserDataWiper
 	Budgets       *appbudget.Service
@@ -717,10 +721,14 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 		desktopAPI = handlerdesktop.RegisterAPI(handlerdesktop.NewHandlers(userSvc), authn, cfg.DesktopKey)
 	}
 
+	auditRepo := auditrepo.NewRepo(cfg.DatabaseDriver, txm)
+	auditSvc := appaudit.NewService(auditRepo, userSvc, NewAuditAccountVisibility(accountSvc), clk)
+
 	registerAPI := router.Compose(
 		handleruser.RegisterAPI(userHandlers, authn),
 		handleroauth.RegisterAPI(oauthHandlers, authn),
 		handlerauthserver.RegisterAPI(handlerauthserver.NewHandlers(authSrv), authn),
+		handleraudit.RegisterAPI(handleraudit.NewHandlers(auditSvc), authn),
 		handlercategory.RegisterAPI(categoryHandlers, authn),
 		handlertag.RegisterAPI(tagHandlers, authn),
 		handlerlabel.RegisterAPI(labelHandlers, authn),
@@ -766,13 +774,11 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 		transactionmcp.Register(transactionSvc),
 		labelmcp.Register(labelReadSvc, labelSvc),
 	)
-	activityRepo := authserverrepo.NewActivityRepo(cfg.DatabaseDriver, txm)
-	activityRecorder := appauthserver.NewActivityRecorder(activityRepo, clk, appauthserver.ActivityRecorderOptions{})
-	authSrv.SetActivity(activityRepo, NewAuthServerAccountVisibility(accountSvc))
+	auditRecorder := appaudit.NewRecorder(auditRepo, clk, appaudit.RecorderOptions{})
 	mcpHandler := middleware.Chain(
 		middleware.AuthWith(authn, middleware.AuthOptions{Challenge: oauthhttp.Challenge(authSrv), AllowMCPScope: authSrv.Enabled()}),
 		timezoneFallback(userSvc),
-	)(webmcp.NewHandler(mcpRegister, activityRecorder))
+	)(webmcp.NewHandler(mcpRegister, auditRecorder))
 
 	// The SPA is always embedded in the binary. The served econumo-config.js
 	// reports the running binary's version as VERSION; ECONUMO_VERSION only
@@ -810,17 +816,17 @@ func BuildWithServices(cfg config.Config, db *sql.DB, seams Seams) (*Built, erro
 		SPAAnalytics:       version.AnalyticsEnabled(),
 		InstanceID:         instanceID,
 		AppOrigins:         appOrigins,
-		Activity:           activityRecorder,
+		Activity:           auditRecorder,
 	})
 	return &Built{API: api, Admin: adminHandler, Rates: rateUpdater, Notifications: notificationWorker,
-		Apps: appauthserver.NewManifestRefresher(authSrv), Activity: activityRecorder,
-		ActivityPurge: appauthserver.NewActivityPurger(activityRepo, clk).WithExpiredCodes(authRepo), Users: userSvc, Wiper: wiper,
+		Apps: appauthserver.NewManifestRefresher(authSrv), CodePurge: appauthserver.NewCodePurger(authRepo, clk),
+		Audit: auditRecorder, AuditPurge: appaudit.NewPurger(auditRepo, clk), Users: userSvc, Wiper: wiper,
 		Budgets: budgetSvc, Transactions: transactionSvc, Debts: debtSvc, Imports: importsSvc}, nil
 }
 
 // Workers returns the background workers serve starts.
 func (b *Built) Workers() Workers {
-	return Workers{Rates: b.Rates, Notifications: b.Notifications, Apps: b.Apps, Activity: b.Activity, ActivityPurge: b.ActivityPurge}
+	return Workers{Rates: b.Rates, Notifications: b.Notifications, Apps: b.Apps, CodePurge: b.CodePurge, Audit: b.Audit, AuditPurge: b.AuditPurge}
 }
 
 // DeletionConfig is the user deletion settings from cfg; the CLI shares it.

@@ -245,6 +245,8 @@ export function createPersistOptions({ throttleTime = 1000 }: { throttleTime?: n
       // meaningful for the page that asked; transactions are kept in IndexedDB
       shouldDehydrateQuery: (query: { queryKey: readonly unknown[]; state: { status: string; data?: unknown } }) =>
         query.queryKey[0] !== 'authserver' &&
+        // another account's entries must never be restored, and the list is never shown offline
+        query.queryKey[0] !== queryKeys.auditEventsAll[0] &&
         query.queryKey[0] !== queryKeys.transactions[0] &&
         // a metered AI answer: a restored one would be applied with AI off
         query.queryKey[0] !== 'importMatchText' &&

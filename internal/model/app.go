@@ -503,7 +503,7 @@ func (i *OAuthAppInstall) Covers(p AppPermissions) bool {
 }
 
 // GrantApp is an OAuth grant's client; AppOrigin is "" when the client is not
-// embeddable. Name is the app name the activity log records.
+// embeddable. Name is the app name the audit log records.
 type GrantApp struct {
 	ClientID  vo.Id
 	AppOrigin string

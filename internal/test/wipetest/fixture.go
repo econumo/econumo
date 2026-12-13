@@ -173,7 +173,7 @@ func Seed(t *testing.T, db *dbtest.DB, b *server.Built) Fixture {
 		"u-app-code-hash", fx.UEmbeddedApp, fx.U, byAddress, "challenge", "https://econumo.wipe.test/mcp", 0, Today, Today.Add(time.Minute), "write", uApproval)
 	activityRowFrom := func(source, userID, clientID, grantID, appName string) string {
 		id := fixture.NewID()
-		db.Exec(t, db.Rebind(`INSERT INTO app_activity (id, user_id, client_id, grant_id, app_name, source, subject, verb, kind, outcome, count, occurred_at)
+		db.Exec(t, db.Rebind(`INSERT INTO audit_events (id, user_id, client_id, grant_id, app_name, source, subject, verb, kind, outcome, count, occurred_at)
 			VALUES (?, ?, ?, ?, ?, ?, 'transaction', 'read', 'read', 'ok', 1, ?)`), id, userID, clientID, grantID, appName, source, Today)
 		return id
 	}

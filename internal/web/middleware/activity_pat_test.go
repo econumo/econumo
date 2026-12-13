@@ -62,7 +62,7 @@ func TestActivity_PersonalTokenOnRoutesNoAppMayCall(t *testing.T) {
 		{http.MethodPost, "/api/v1/connection/delete-connection", activity.Unclassified(activity.KindWrite)},
 		{http.MethodPost, "/api/v1/authserver/approve-authorization", activity.Unclassified(activity.KindWrite)},
 		{http.MethodPost, "/api/v1/apps/install-app", activity.Unclassified(activity.KindWrite)},
-		{http.MethodGet, "/api/v1/apps/get-app-activity-list", activity.Unclassified(activity.KindRead)},
+		{http.MethodGet, "/api/v1/audit/get-audit-event-list", activity.Unclassified(activity.KindRead)},
 		{http.MethodPost, middleware.AppLauncherPath, activity.Unclassified(activity.KindWrite)},
 		{http.MethodPost, "/api/v1/import/ingest-apple-wallet-event", activity.Action{Subject: activity.SubjectImportEvent, Verb: activity.VerbReceived, Kind: activity.KindWrite}},
 	} {

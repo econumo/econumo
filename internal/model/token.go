@@ -56,10 +56,10 @@ type Principal struct {
 	// decorator; AppOrigin is "" when the client is not embeddable.
 	ClientID  *vo.Id
 	AppOrigin string
-	// AppName is the grant's app name for the activity log (model.AppActivityName).
+	// AppName is the grant's app name for the audit log (model.AuditAppName).
 	AppName string
 	// TokenKind is the row's kind; TokenName is a personal token's label ("" for
-	// any other kind), the name its requests carry in the activity log.
+	// any other kind), the name its requests carry in the audit log.
 	TokenKind string
 	TokenName string
 }

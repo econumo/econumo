@@ -3,7 +3,7 @@ import { isAxiosError } from 'axios'
 export type AppRefusal = 'not_approved' | 'manifest_changed' | 'not_found' | 'not_installed' | 'busy'
   | 'too_many' | 'disabled' | 'not_for_server' | 'invalid' | 'rate_limited' | 'failed'
 
-export class SessionChangedError extends Error {}
+export { SessionChangedError } from '@/lib/sessionSnapshot'
 
 const CODED: Record<string, AppRefusal> = {
   'authserver.app_not_approved': 'not_approved',
@@ -32,11 +32,4 @@ export function appRefusalOf(err: unknown): AppRefusal {
   }
   const code = (data as { messageCode?: string } | undefined)?.messageCode
   return (code !== undefined && Object.hasOwn(CODED, code) ? CODED[code] : undefined) ?? 'invalid'
-}
-
-export function isActivityCursorInvalid(err: unknown): boolean {
-  if (!isAxiosError(err) || err.response?.status !== 400) {
-    return false
-  }
-  return (err.response.data as { messageCode?: unknown } | undefined)?.messageCode === 'authserver.activity_cursor_invalid'
 }

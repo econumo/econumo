@@ -491,6 +491,16 @@ approval screen: `econumo app:preinstall <id> [--notifications]`.
 
 ### Activity log
 
+> **Note, 2026-12-13.** The log became a general audit module (owner decision: it will grow
+> beyond apps). Names below are the ones this design was built with; the code now uses: table
+> `audit_events` (was `app_activity`), route `GET /api/v1/audit/get-audit-event-list` (was
+> `GET /api/v1/apps/get-app-activity-list`, swagger tag `Audit`), error code
+> `audit.cursor_invalid` (was `authserver.activity_cursor_invalid`), i18n namespace `audit.*`
+> (was `apps.activity.*`), Go feature `internal/audit` (repository, writer, purge, list; out
+> of `internal/authserver`, whose hourly pass now purges only expired authorization codes),
+> SPA `web/src/features/audit`, tests `internal/test/audittest`. Behaviour and the
+> user-visible text ("Activity") are unchanged.
+
 Built as its own step after the access classification, which it depends on.
 
 - **What is recorded.** Every request authenticated by an OAuth token (scopes `mcp`, `read`,

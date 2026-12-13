@@ -62,7 +62,7 @@ type AccountsOption struct {
 	SortKey   string
 }
 
-type AppActivity struct {
+type AuditEvent struct {
 	ID           string
 	UserID       string
 	ClientID     string

@@ -371,7 +371,7 @@ export function ProfilePage() {
           to={RouterPage.SETTINGS_ACTIVITY}
           className="flex items-center justify-between gap-2 rounded-lg bg-econumo-card px-4 py-3.5 text-sm hover:bg-econumo-hover"
         >
-          {t('apps.activity.title')}
+          {t('audit.title')}
           <ChevronRight className="size-4 text-muted-foreground" />
         </Link>
       </div>

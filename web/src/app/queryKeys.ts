@@ -45,9 +45,9 @@ export const queryKeys = {
   notifications: ['notifications'] as const,
   apps: ['apps'] as const,
   appNotifications: ['appNotifications'] as const,
-  // Under the 'authserver' root, which queryPersist never stores.
-  appActivityAll: ['authserver', 'app-activity'] as const,
-  appActivity: (appId: string | null) => ['authserver', 'app-activity', appId] as const,
+  // queryPersist never stores this root.
+  auditEventsAll: ['auditEvents'] as const,
+  auditEvents: (appId: string | null) => ['auditEvents', appId] as const,
 }
 
 export const TEN_MINUTES = 10 * 60_000

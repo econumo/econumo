@@ -226,8 +226,8 @@ type Querier interface {
 	// for batching downloads, so both counts stay index-only.
 	GetAccountTransactionsCount(ctx context.Context, accountID string) (int64, error)
 	GetAccountTransactionsRevision(ctx context.Context, id string) (int64, error)
-	GetAppActivityWatermark(ctx context.Context, userID string) (string, error)
 	GetAppNotification(ctx context.Context, arg GetAppNotificationParams) (Notification, error)
+	GetAuditEventWatermark(ctx context.Context, userID string) (string, error)
 	// Period-averaged rate per currency for a base currency over [start, end).
 	GetAverageCurrencyRates(ctx context.Context, arg GetAverageCurrencyRatesParams) ([]GetAverageCurrencyRatesRow, error)
 	GetBudgetAccess(ctx context.Context, arg GetBudgetAccessParams) (BudgetsAccess, error)
@@ -412,9 +412,9 @@ type Querier interface {
 	InsertAccessTokenIfGeneration(ctx context.Context, arg InsertAccessTokenIfGenerationParams) (int64, error)
 	// See the sqlite sibling.
 	InsertAccessTokenIfPresenterLive(ctx context.Context, arg InsertAccessTokenIfPresenterLiveParams) (int64, error)
-	// The EXISTS guard skips a user deleted before the statement runs.
-	InsertAppActivity(ctx context.Context, arg InsertAppActivityParams) error
 	InsertAppNotification(ctx context.Context, arg InsertAppNotificationParams) error
+	// The EXISTS guard skips a user deleted before the statement runs.
+	InsertAuditEvent(ctx context.Context, arg InsertAuditEventParams) error
 	InsertBudgetComment(ctx context.Context, arg InsertBudgetCommentParams) error
 	InsertBudgetIfAbsent(ctx context.Context, arg InsertBudgetIfAbsentParams) (int64, error)
 	InsertConnectionLink(ctx context.Context, arg InsertConnectionLinkParams) error
@@ -513,13 +513,13 @@ type Querier interface {
 	// id, which makes the cursor a plain created_at >= since.
 	ListAffiliateUsers(ctx context.Context, arg ListAffiliateUsersParams) ([]ListAffiliateUsersRow, error)
 	ListAllUnrevokedOAuthGrants(ctx context.Context) ([]OauthGrant, error)
+	ListAppNotificationsByUser(ctx context.Context, arg ListAppNotificationsByUserParams) ([]Notification, error)
+	ListApprovedOAuthAppInstallUsers(ctx context.Context, clientID string) ([]string, error)
 	// A loose index scan: each step seeks the next client id on the
 	// (user_id, client_id, id) index, so the cost follows the number of clients,
 	// not of rows. Each client's name and source are those of its newest row, and
 	// the caller sorts.
-	ListAppActivityClients(ctx context.Context, userID string) ([]ListAppActivityClientsRow, error)
-	ListAppNotificationsByUser(ctx context.Context, arg ListAppNotificationsByUserParams) ([]Notification, error)
-	ListApprovedOAuthAppInstallUsers(ctx context.Context, clientID string) ([]string, error)
+	ListAuditEventClients(ctx context.Context, userID string) ([]ListAuditEventClientsRow, error)
 	// Available accounts: own OR ACCEPTED shared via accounts_access, not deleted
 	// (see the sqlite variant, incl. the pending-grant and ORDER BY rationale). $1
 	// is reused for both sides so the param stays single.
@@ -775,7 +775,7 @@ type Querier interface {
 	NextImportSourcePendingFetchSeq(ctx context.Context, id string) (int64, error)
 	// Deleted customs release their code, so they must not block a re-create.
 	OwnerCurrencyCodeExists(ctx context.Context, arg OwnerCurrencyCodeExistsParams) (int64, error)
-	PurgeAppActivity(ctx context.Context, arg PurgeAppActivityParams) (int64, error)
+	PurgeAuditEvents(ctx context.Context, arg PurgeAuditEventsParams) (int64, error)
 	PurgeExcessUnusedOAuthClients(ctx context.Context, limit int32) (int64, error)
 	PurgeExpiredOAuthCodes(ctx context.Context, arg PurgeExpiredOAuthCodesParams) (int64, error)
 	PurgeIdempotencyKeys(ctx context.Context, createdAt time.Time) error
@@ -939,7 +939,7 @@ type Querier interface {
 	UpsertDebt(ctx context.Context, arg UpsertDebtParams) error
 	UpsertDebtRateChange(ctx context.Context, arg UpsertDebtRateChangeParams) error
 	// A repeat of the fold key adds its count and keeps the first row's id and time.
-	UpsertFoldedAppActivity(ctx context.Context, arg UpsertFoldedAppActivityParams) error
+	UpsertFoldedAuditEvent(ctx context.Context, arg UpsertFoldedAuditEventParams) error
 	UpsertFolder(ctx context.Context, arg UpsertFolderParams) error
 	UpsertImportCredentialKey(ctx context.Context, arg UpsertImportCredentialKeyParams) error
 	UpsertImportPendingTransaction(ctx context.Context, arg UpsertImportPendingTransactionParams) error

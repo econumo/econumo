@@ -271,23 +271,3 @@ func (sqliteQuerier) SetOAuthAppLauncherText(ctx context.Context, db backend.DBT
 func (sqliteQuerier) SetOAuthAppNotifySwitches(ctx context.Context, db backend.DBTX, p notifySwitchesParams) (int64, error) {
 	return sqlitegen.New(db).SetOAuthAppNotifySwitches(ctx, p)
 }
-
-func (sqliteQuerier) InsertAppActivity(ctx context.Context, db backend.DBTX, p insertActivityParams) error {
-	return sqlitegen.New(db).InsertAppActivity(ctx, p)
-}
-
-func (sqliteQuerier) UpsertFoldedAppActivity(ctx context.Context, db backend.DBTX, p upsertActivityParams) error {
-	return sqlitegen.New(db).UpsertFoldedAppActivity(ctx, p)
-}
-
-func (sqliteQuerier) PurgeAppActivity(ctx context.Context, db backend.DBTX, p purgeActivityParams) (int64, error) {
-	return sqlitegen.New(db).PurgeAppActivity(ctx, p)
-}
-
-func (sqliteQuerier) GetAppActivityWatermark(ctx context.Context, db backend.DBTX, userID string) (string, error) {
-	return sqlitegen.New(db).GetAppActivityWatermark(ctx, userID)
-}
-
-func (sqliteQuerier) ListAppActivityClients(ctx context.Context, db backend.DBTX, userID string) ([]activityClientRow, error) {
-	return sqlitegen.New(db).ListAppActivityClients(ctx, userID)
-}

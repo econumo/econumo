@@ -151,7 +151,7 @@ var AppAccessRoutes = map[string]AppRoute{
 	"POST /api/v1/apps/set-app-order":            denied,
 	"POST /api/v1/apps/set-app-notifications":    denied,
 	"POST /api/v1/apps/issue-app-code":           denied,
-	"GET /api/v1/apps/get-app-activity-list":     denied,
+	"GET /api/v1/audit/get-audit-event-list":     denied,
 	"GET /api/v1/apps/get-app-notification-list": denied,
 	"POST /api/v1/apps/set-app-launcher":         denied,
 	"POST /api/v1/apps/send-app-notification":    writes(activity.SubjectNotification, activity.VerbSent),

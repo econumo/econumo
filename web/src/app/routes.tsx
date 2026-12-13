@@ -45,7 +45,7 @@ import { ConnectedAppsPage } from '@/features/authserver/ConnectedAppsPage'
 import { ConsentPage } from '@/features/authserver/ConsentPage'
 import { AppPage } from '@/features/apps/AppPage'
 import { AppsSettingsPage } from '@/features/apps/AppsSettingsPage'
-import { AppActivityPage } from '@/features/apps/activity/AppActivityPage'
+import { AuditPage } from '@/features/audit/AuditPage'
 import { isSimpleFINImportEnabled } from '@/lib/config'
 
 export function createRouter() {
@@ -90,7 +90,7 @@ export function appRoutes(): RouteObject[] {
                 { path: '/settings/profile/app-lock', element: <AppLockPage /> },
                 { path: '/settings/profile/notifications', element: <NotificationsPage /> },
                 { path: '/settings/profile/connected-apps', element: <ConnectedAppsPage /> },
-                { path: '/settings/profile/activity', element: <AppActivityPage /> },
+                { path: '/settings/profile/activity', element: <AuditPage /> },
                 { path: '/settings/profile/linked-accounts', element: <LinkedAccountsPage /> },
                 { path: '/settings/profile/delete-data', element: <DeleteDataPage /> },
                 {

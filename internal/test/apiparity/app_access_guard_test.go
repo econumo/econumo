@@ -90,7 +90,7 @@ func TestGuard_ReadScopePathsAreAppAllowed(t *testing.T) {
 
 func TestGuard_AppDenyCategories(t *testing.T) {
 	deniedPrefixes := []string{
-		"/api/v1/authserver/", "/api/v1/apps/", "/api/v1/oauth/", "/api/v1/connection/", "/api/v1/desktop/", "/api/v1/import/ingest-",
+		"/api/v1/authserver/", "/api/v1/apps/", "/api/v1/audit/", "/api/v1/oauth/", "/api/v1/connection/", "/api/v1/desktop/", "/api/v1/import/ingest-",
 	}
 	// The apps module is the SPA's app management (session only) plus the
 	// routes an app calls with its own token; of those, only these two are

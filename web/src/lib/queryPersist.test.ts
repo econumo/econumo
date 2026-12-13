@@ -366,12 +366,12 @@ it("never persists billing's subscription view", () => {
   expect(should({ queryKey: ['billingAccess'], state: { status: 'success' } })).toBe(false)
 })
 
-it('never persists activity queries', () => {
+it('never persists audit event queries', () => {
   const options = createPersistOptions()
   const queryClient = new QueryClient()
   const page = { items: [], apps: [], timezone: 'UTC', nextCursor: null }
-  queryClient.setQueryData(queryKeys.appActivity(null), { pages: [page], pageParams: [undefined] })
-  queryClient.setQueryData(queryKeys.appActivity('e1000000-0000-0000-0000-000000000003'), { pages: [page], pageParams: [undefined] })
+  queryClient.setQueryData(queryKeys.auditEvents(null), { pages: [page], pageParams: [undefined] })
+  queryClient.setQueryData(queryKeys.auditEvents('e1000000-0000-0000-0000-000000000003'), { pages: [page], pageParams: [undefined] })
   queryClient.setQueryData(['user'], fixtureUser)
   expect(dehydrate(queryClient, options.dehydrateOptions).queries.map((q) => q.queryKey)).toEqual([['user']])
 })

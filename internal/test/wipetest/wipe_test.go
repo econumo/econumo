@@ -35,9 +35,9 @@ func TestWipe_Fixture(t *testing.T) {
 		{"idempotency key", `SELECT COUNT(*) FROM idempotency_keys WHERE idempotency_key = ?`, fx.IdempotencyKey},
 		{"oauth state", `SELECT COUNT(*) FROM oauth_states WHERE state_hash = ?`, fx.OAuthState},
 		{"grant of T on U's app", `SELECT COUNT(*) FROM oauth_grants WHERE id = ?`, fx.TGrant},
-		{"app activity of U", `SELECT COUNT(*) FROM app_activity WHERE id = ?`, fx.UActivity},
-		{"personal-token activity of U", `SELECT COUNT(*) FROM app_activity WHERE id = ?`, fx.UTokenActivity},
-		{"app activity of T on U's app", `SELECT COUNT(*) FROM app_activity WHERE id = ?`, fx.TActivityOnUApp},
+		{"audit events of U (app)", `SELECT COUNT(*) FROM audit_events WHERE id = ?`, fx.UActivity},
+		{"audit events of U (personal token)", `SELECT COUNT(*) FROM audit_events WHERE id = ?`, fx.UTokenActivity},
+		{"audit events of T on U's app", `SELECT COUNT(*) FROM audit_events WHERE id = ?`, fx.TActivityOnUApp},
 	} {
 		if count(t, db, c.query, c.id) != 1 {
 			t.Fatalf("the fixture's %s is missing", c.what)
@@ -156,12 +156,12 @@ func TestWipe_Fixture(t *testing.T) {
 		count(t, db, `SELECT COUNT(*) FROM oauth_grants WHERE id = ? AND revoked_at IS NULL`, fx.TOfficialGrant) != 1 {
 		t.Error("the official app, T's approval of it or T's grant on it was touched")
 	}
-	if count(t, db, `SELECT COUNT(*) FROM app_activity WHERE id IN (?, ?)`, fx.UActivity, fx.UTokenActivity) != 0 {
+	if count(t, db, `SELECT COUNT(*) FROM audit_events WHERE id IN (?, ?)`, fx.UActivity, fx.UTokenActivity) != 0 {
 		t.Error("U's app or personal-token activity survived")
 	}
 	// Another user's activity is their own audit history, also of the app
 	// deleted with U.
-	if count(t, db, `SELECT COUNT(*) FROM app_activity WHERE id IN (?, ?)`, fx.TActivityOnUApp, fx.TActivityOnOfficial) != 2 {
+	if count(t, db, `SELECT COUNT(*) FROM audit_events WHERE id IN (?, ?)`, fx.TActivityOnUApp, fx.TActivityOnOfficial) != 2 {
 		t.Error("T's app activity was deleted")
 	}
 

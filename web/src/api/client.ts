@@ -13,6 +13,7 @@ import { queryKeys } from '@/app/queryKeys'
 import { navigateTo } from '@/app/routerRef'
 import { resetAnalyticsIdentity } from '@/lib/analytics'
 import { endAppsSession } from '@/features/apps/session'
+import { endAuditSession } from '@/features/audit/session'
 import { rememberPostLoginRedirect } from '@/features/authserver/postLoginRedirect'
 
 declare module 'axios' {
@@ -231,6 +232,7 @@ export function expireSession(): void {
   rememberPostLoginRedirect(window.location.pathname + window.location.search)
   removeToken()
   endAppsSession(queryClient)
+  endAuditSession(queryClient)
   // No page reload happens here (client-side navigation only), so the
   // analytics module state would otherwise survive and misattribute the
   // next person's login/register events on a shared browser.

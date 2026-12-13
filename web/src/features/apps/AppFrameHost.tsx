@@ -20,7 +20,7 @@ import { createFrameController, type FrameBinding, type FrameController, type Fr
 import { setLauncherOverride } from './launcherStore'
 import { appFrameSrc, FRAME_SANDBOX, isShellOrigin, shellOrigins, type AppTheme, type InitPayload } from './protocol'
 import { endAppsSession } from './session'
-import { useSessionSnapshot } from './sessionSnapshot'
+import { useSessionSnapshot } from '@/lib/sessionSnapshot'
 
 type PageRefusal = 'not_approved' | 'manifest_changed' | 'not_found' | 'not_installed' | 'not_for_server'
 

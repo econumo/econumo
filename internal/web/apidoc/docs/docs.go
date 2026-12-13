@@ -1307,75 +1307,6 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/v1/apps/get-app-activity-list": {
-            "get": {
-                "security": [
-                    {
-                        "Bearer": []
-                    }
-                ],
-                "description": "What OAuth apps did with the caller's data: each write, and reads summed per app, subject, verb and day in the caller's timezone (X-Timezone), newest first, 50 entries per page. A session token only.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Apps"
-                ],
-                "summary": "List app activity",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Only this app's activity",
-                        "name": "appId",
-                        "in": "query"
-                    },
-                    {
-                        "type": "string",
-                        "description": "nextCursor of the previous page",
-                        "name": "cursor",
-                        "in": "query"
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "allOf": [
-                                {
-                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
-                                },
-                                {
-                                    "type": "object",
-                                    "properties": {
-                                        "data": {
-                                            "$ref": "#/definitions/model.GetAppActivityListResult"
-                                        }
-                                    }
-                                }
-                            ]
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/apidoc.JsonResponseError"
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized",
-                        "schema": {
-                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/apidoc.JsonResponseException"
-                        }
-                    }
-                }
-            }
-        },
         "/api/v1/apps/get-app-list": {
             "get": {
                 "security": [
@@ -2147,6 +2078,75 @@ const docTemplate = `{
                         "description": "Too Many Requests",
                         "schema": {
                             "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseException"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/audit/get-audit-event-list": {
+            "get": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "What OAuth apps and personal tokens did with the caller's data: each write, and reads summed per app or token, subject, verb and day in the caller's timezone (X-Timezone), newest first, 50 entries per page. A session token only.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Audit"
+                ],
+                "summary": "List audit events",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Only this app's or token's events",
+                        "name": "appId",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "nextCursor of the previous page",
+                        "name": "cursor",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/apidoc.JsonResponseOk"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/model.GetAuditEventListResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/apidoc.JsonResponseUnauthorized"
                         }
                     },
                     "500": {
@@ -18744,101 +18744,6 @@ const docTemplate = `{
                 }
             }
         },
-        "model.AppActivityApp": {
-            "type": "object",
-            "properties": {
-                "id": {
-                    "$ref": "#/definitions/vo.Id"
-                },
-                "name": {
-                    "type": "string"
-                },
-                "source": {
-                    "description": "\"app\" | \"token\"",
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/activity.Source"
-                        }
-                    ]
-                }
-            }
-        },
-        "model.AppActivityCounts": {
-            "type": "object",
-            "properties": {
-                "failed": {
-                    "type": "integer"
-                },
-                "ok": {
-                    "type": "integer"
-                },
-                "refused": {
-                    "type": "integer"
-                }
-            }
-        },
-        "model.AppActivityItem": {
-            "type": "object",
-            "properties": {
-                "appName": {
-                    "type": "string"
-                },
-                "at": {
-                    "description": "the viewer's wall time of the write, or of the last read",
-                    "type": "string"
-                },
-                "clientId": {
-                    "type": "string"
-                },
-                "count": {
-                    "type": "integer"
-                },
-                "counts": {
-                    "description": "reads only",
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/model.AppActivityCounts"
-                        }
-                    ]
-                },
-                "day": {
-                    "description": "the viewer's day, YYYY-MM-DD",
-                    "type": "string"
-                },
-                "link": {
-                    "$ref": "#/definitions/model.AppActivityLink"
-                },
-                "outcome": {
-                    "description": "writes only",
-                    "type": "string"
-                },
-                "source": {
-                    "description": "\"app\" | \"token\"",
-                    "type": "string"
-                },
-                "subject": {
-                    "type": "string"
-                },
-                "type": {
-                    "description": "\"write\" | \"reads\"",
-                    "type": "string"
-                },
-                "verb": {
-                    "type": "string"
-                }
-            }
-        },
-        "model.AppActivityLink": {
-            "type": "object",
-            "properties": {
-                "id": {
-                    "type": "string"
-                },
-                "type": {
-                    "type": "string"
-                }
-            }
-        },
         "model.AppEmptyResult": {
             "type": "object"
         },
@@ -19106,6 +19011,101 @@ const docTemplate = `{
         },
         "model.ArchiveTagResult": {
             "type": "object"
+        },
+        "model.AuditEventApp": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "$ref": "#/definitions/vo.Id"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "source": {
+                    "description": "\"app\" | \"token\"",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/activity.Source"
+                        }
+                    ]
+                }
+            }
+        },
+        "model.AuditEventCounts": {
+            "type": "object",
+            "properties": {
+                "failed": {
+                    "type": "integer"
+                },
+                "ok": {
+                    "type": "integer"
+                },
+                "refused": {
+                    "type": "integer"
+                }
+            }
+        },
+        "model.AuditEventItem": {
+            "type": "object",
+            "properties": {
+                "appName": {
+                    "type": "string"
+                },
+                "at": {
+                    "description": "the viewer's wall time of the write, or of the last read",
+                    "type": "string"
+                },
+                "clientId": {
+                    "type": "string"
+                },
+                "count": {
+                    "type": "integer"
+                },
+                "counts": {
+                    "description": "reads only",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.AuditEventCounts"
+                        }
+                    ]
+                },
+                "day": {
+                    "description": "the viewer's day, YYYY-MM-DD",
+                    "type": "string"
+                },
+                "link": {
+                    "$ref": "#/definitions/model.AuditEventLink"
+                },
+                "outcome": {
+                    "description": "writes only",
+                    "type": "string"
+                },
+                "source": {
+                    "description": "\"app\" | \"token\"",
+                    "type": "string"
+                },
+                "subject": {
+                    "type": "string"
+                },
+                "type": {
+                    "description": "\"write\" | \"reads\"",
+                    "type": "string"
+                },
+                "verb": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.AuditEventLink": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
         },
         "model.AuthorizationDecisionResult": {
             "type": "object",
@@ -21442,29 +21442,6 @@ const docTemplate = `{
                 }
             }
         },
-        "model.GetAppActivityListResult": {
-            "type": "object",
-            "properties": {
-                "apps": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/model.AppActivityApp"
-                    }
-                },
-                "items": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/model.AppActivityItem"
-                    }
-                },
-                "nextCursor": {
-                    "type": "string"
-                },
-                "timezone": {
-                    "type": "string"
-                }
-            }
-        },
         "model.GetAppNotificationListResult": {
             "type": "object",
             "properties": {
@@ -21479,6 +21456,29 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/model.AppNotificationItem"
                     }
+                }
+            }
+        },
+        "model.GetAuditEventListResult": {
+            "type": "object",
+            "properties": {
+                "apps": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.AuditEventApp"
+                    }
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.AuditEventItem"
+                    }
+                },
+                "nextCursor": {
+                    "type": "string"
+                },
+                "timezone": {
+                    "type": "string"
                 }
             }
         },

@@ -2,7 +2,7 @@
 -- tokens: ids and codes only. A token row (source 'token') carries the token id
 -- as client_id and grant_id. No foreign key to clients, grants or tokens, so
 -- history outlives an uninstalled app or a deleted token.
-CREATE TABLE app_activity
+CREATE TABLE audit_events
 (
     id              TEXT NOT NULL
     , user_id       TEXT NOT NULL
@@ -30,8 +30,8 @@ CREATE TABLE app_activity
     , CHECK (resource_id IS NULL OR (fold_key IS NULL AND count = 1))
     , CHECK (source <> 'token' OR client_id = grant_id)
 );
-CREATE INDEX IDX_app_activity_user_occurred ON app_activity (user_id, occurred_at);
-CREATE INDEX IDX_app_activity_user_client ON app_activity (user_id, client_id, id);
-CREATE INDEX IDX_app_activity_user_id ON app_activity (user_id, id);
-CREATE INDEX IDX_app_activity_occurred ON app_activity (occurred_at);
-CREATE UNIQUE INDEX UNIQ_app_activity_fold_key ON app_activity (fold_key) WHERE fold_key IS NOT NULL;
+CREATE INDEX IDX_audit_events_user_occurred ON audit_events (user_id, occurred_at);
+CREATE INDEX IDX_audit_events_user_client ON audit_events (user_id, client_id, id);
+CREATE INDEX IDX_audit_events_user_id ON audit_events (user_id, id);
+CREATE INDEX IDX_audit_events_occurred ON audit_events (occurred_at);
+CREATE UNIQUE INDEX UNIQ_audit_events_fold_key ON audit_events (fold_key) WHERE fold_key IS NOT NULL;

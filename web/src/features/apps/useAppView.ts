@@ -10,7 +10,7 @@ import type { AnsweredQueryResult } from './answers'
 import type { AppFrameHostProps } from './AppFrameHost'
 import { isShellOrigin, shellOrigins } from './protocol'
 import { useApp } from './queries'
-import { useSessionSnapshot } from './sessionSnapshot'
+import { useSessionSnapshot } from '@/lib/sessionSnapshot'
 
 type PageRefusal = Parameters<AppFrameHostProps['onRefusal']>[0]
 

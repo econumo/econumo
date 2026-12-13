@@ -12,6 +12,7 @@ import (
 	"database/sql"
 	"net/http"
 
+	appaudit "github.com/econumo/econumo/internal/audit"
 	appauthserver "github.com/econumo/econumo/internal/authserver"
 	"github.com/econumo/econumo/internal/config"
 	appcurrency "github.com/econumo/econumo/internal/currency"
@@ -132,8 +133,9 @@ type Workers struct {
 	Rates         *appcurrency.RateUpdater
 	Notifications *appnotification.Worker
 	Apps          *appauthserver.ManifestRefresher
-	Activity      *appauthserver.ActivityRecorder
-	ActivityPurge *appauthserver.ActivityPurger
+	CodePurge     *appauthserver.CodePurger
+	Audit         *appaudit.Recorder
+	AuditPurge    *appaudit.Purger
 }
 
 // OnboardingService returns the onboarding service wired exactly as serve wires
