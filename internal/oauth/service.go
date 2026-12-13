@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -27,6 +28,7 @@ type Service struct {
 	clock             port.Clock
 	limiter           AttemptLimiter
 	appURL            string
+	issuer            string // canonical origin of appURL, the loopback return's iss
 	allowRegistration bool
 	notifier          Notifier
 	// Zero value = password sign-in enabled, matching ECONUMO_PASSWORD_LOGIN's default.
@@ -43,7 +45,27 @@ func NewService(providers []Provider, users Users, identities Identities, states
 	}
 	return &Service{providers: providers, byID: byID, users: users, identities: identities, states: states,
 		handoffs: handoffs, tx: tx, clock: clock, limiter: limiter, appURL: strings.TrimSuffix(appURL, "/"),
-		allowRegistration: allowRegistration}
+		issuer: canonicalOrigin(appURL), allowRegistration: allowRegistration}
+}
+
+// canonicalOrigin is lowercase scheme://host[:port] with the default port
+// dropped, the same rule the desktop shell applies before comparing iss.
+func canonicalOrigin(raw string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Host == "" {
+		return strings.ToLower(strings.TrimSuffix(raw, "/"))
+	}
+	scheme, host, port := strings.ToLower(u.Scheme), strings.ToLower(u.Hostname()), u.Port()
+	if (scheme == "https" && port == "443") || (scheme == "http" && port == "80") {
+		port = ""
+	}
+	if strings.Contains(host, ":") {
+		host = "[" + host + "]"
+	}
+	if port != "" {
+		host += ":" + port
+	}
+	return scheme + "://" + host
 }
 
 // DisablePasswordLogin mirrors ECONUMO_PASSWORD_LOGIN=false: a stored password
@@ -123,7 +145,10 @@ func (s *Service) EndSessionURL(ctx context.Context, provider, idToken string) (
 
 // redirect targets (spec §6.3)
 
-func (s *Service) successURL(handoff string) string {
+func (s *Service) successURL(st *model.OAuthState, handoff string) string {
+	if st.Client == model.OAuthClientDesktop {
+		return s.loopbackURL(st, url.Values{"kind": {model.OAuthHandoffKindLogin}, "code": {handoff}})
+	}
 	return s.appURL + "/oauth/callback#handoff=" + url.QueryEscape(handoff)
 }
 
@@ -131,14 +156,20 @@ func (s *Service) successURL(handoff string) string {
 // for the identity write the callback deferred (spec §6.5). Like the sign-in
 // handoff it rides in the fragment on the web, so it never reaches a server log
 // or a Referer header.
-func (s *Service) linkPendingURL(code string) string {
+func (s *Service) linkPendingURL(st *model.OAuthState, code string) string {
+	if st.Client == model.OAuthClientDesktop {
+		return s.loopbackURL(st, url.Values{"kind": {model.OAuthHandoffKindLink}, "code": {code}})
+	}
 	return s.appURL + "/settings/profile/linked-accounts#linkHandoff=" + url.QueryEscape(code)
 }
 
 // errorURLFor reports the failure on the surface the flow started from: a link
 // started in Settings lands back there, not on the login page (where a
-// signed-in user would see nothing).
+// signed-in user would see nothing), and a desktop flow on the app's listener.
 func (s *Service) errorURLFor(st *model.OAuthState, code string) string {
+	if st.Client == model.OAuthClientDesktop {
+		return s.loopbackURL(st, url.Values{"kind": {"error"}, "error": {code}, "intent": {st.Intent}})
+	}
 	if st.Intent != model.OAuthIntentLink {
 		return s.errorURL(code)
 	}
@@ -147,6 +178,15 @@ func (s *Service) errorURLFor(st *model.OAuthState, code string) string {
 
 func (s *Service) errorURL(code string) string {
 	return s.appURL + "/login?oauthError=" + url.QueryEscape(code)
+}
+
+// loopbackURL hands a desktop flow's result to the app's 127.0.0.1 listener.
+// Only the one-shot code goes there: the session is minted by the app's own
+// exchange, which also presents the flow secret the listener never sees.
+func (s *Service) loopbackURL(st *model.OAuthState, v url.Values) string {
+	v.Set("nonce", st.ReturnNonce)
+	v.Set("iss", s.issuer)
+	return "http://127.0.0.1:" + strconv.Itoa(st.ReturnPort) + "/econumo-signin#" + v.Encode()
 }
 
 func logWarn(ctx context.Context, msg string, err error, attrs ...any) {

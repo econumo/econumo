@@ -23522,6 +23522,12 @@ const docTemplate = `{
                 },
                 "provider": {
                     "type": "string"
+                },
+                "returnNonce": {
+                    "type": "string"
+                },
+                "returnPort": {
+                    "type": "integer"
                 }
             }
         },

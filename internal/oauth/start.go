@@ -59,7 +59,7 @@ func (s *Service) start(ctx context.Context, req model.StartOAuthRequest, intent
 	if err := s.states.Insert(ctx, &model.OAuthState{
 		StateHash: oidc.Sha256Hex(state), Provider: req.Provider, Nonce: nonce, CodeVerifier: verifier,
 		FlowHash: oidc.Sha256Hex(flow), Client: req.Client, Intent: intent, LinkUserID: linkUser,
-		CreatedAt: now, ExpiresAt: now.Add(model.OAuthStateTTL),
+		ReturnPort: req.Port(), ReturnNonce: req.Nonce(), CreatedAt: now, ExpiresAt: now.Add(model.OAuthStateTTL),
 	}); err != nil {
 		return nil, err
 	}

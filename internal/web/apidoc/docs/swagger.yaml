@@ -4121,6 +4121,10 @@ definitions:
         type: string
       provider:
         type: string
+      returnNonce:
+        type: string
+      returnPort:
+        type: integer
     type: object
   model.StartOAuthResult:
     properties:
