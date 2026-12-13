@@ -116,9 +116,10 @@ export function ToReviewSection({ queued }: { queued: ImportQueuedEventDto[] }) 
 
   const sourceOf = (row: ImportQueuedEventDto) => sources.find((s) => s.id === row.sourceId)
   const cardOf = (row: ImportQueuedEventDto): ImportCardDto =>
+    // a queued row is already in the ledger, so the stand-in counts it: it has synced
     sourceOf(row)?.cards.find((c) => c.externalAccountId === row.externalAccountId) ?? {
       externalAccountId: row.externalAccountId, externalName: row.externalAccountId, externalCurrency: row.currency,
-      state: 'unmapped', accountId: '', queuedCount: 0, tapCount: 0, lastSeenAt: '',
+      state: 'unmapped', accountId: '', queuedCount: 1, tapCount: 1, lastSeenAt: '',
     }
   const accountName = (id: string) => accounts.find((a) => a.id === id)?.name ?? ''
 

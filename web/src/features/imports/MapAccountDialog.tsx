@@ -85,11 +85,10 @@ export function MapAccountDialog({ sourceId, provider, card, onClose }: { source
             options={pickerAccounts.map((a) => ({ value: a.id, label: a.name, icon: a.icon }))}
           />
         </SelectCard>
-        {convertWarning && (
-          <p role="status" className="text-sm text-amber-700 dark:text-amber-300">
-            {t(`${ns}.map_modal.currency_warning`, { from: bankCurrency, to: pickedCurrency })}
-          </p>
-        )}
+        {/* mounted while empty, so screen readers announce the text when it appears */}
+        <p role="status" className="text-sm text-amber-700 empty:hidden dark:text-amber-300">
+          {convertWarning ? t(`${ns}.map_modal.currency_warning`, { from: bankCurrency, to: pickedCurrency }) : null}
+        </p>
         <div className={dialogActionsClass}>
           <Button type="button" variant="secondary" onClick={close}>{t('common.button.cancel.label')}</Button>
           <Button type="button" disabled={!accountId || accountId === current || link.isPending || !online} onClick={submit}>{t(`${ns}.map_modal.submit`)}</Button>

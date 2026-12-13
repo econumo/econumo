@@ -164,3 +164,21 @@ it('the account variant names its provider, which the props require', () => {
   )
   expect(screen.getByText('Monobank has not reported any accounts yet.')).toBeInTheDocument()
 })
+
+it('an open map dialog takes the currency the bank list fills in after it opened', async () => {
+  const saved = { ...unmapped, externalAccountId: 'ACT-1', externalName: 'Checking', externalCurrency: '', state: 'ignored' as const, queuedCount: 0, tapCount: 0, lastSeenAt: '' }
+  const bridge = { ...source, provider: 'bridge:example' as const, cards: [saved] }
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  const ui = (cards: typeof saved[]) => (
+    <QueryClientProvider client={queryClient}>
+      <ImportCards source={bridge} cards={cards} variant="account" providerName="Example" />
+    </QueryClientProvider>
+  )
+  const { rerender } = render(ui([saved]))
+  const user = userEvent.setup()
+  await user.click(await screen.findByRole('button', { name: 'Map to account Checking' }))
+  rerender(ui([{ ...saved, externalCurrency: 'USD' }]))
+  await user.click(await screen.findByRole('combobox', { name: 'Account' }))
+  await user.click(await screen.findByRole('option', { name: /Euro Stash$/ }))
+  expect(screen.getByRole('status')).toHaveTextContent('This bank account is in USD. Its amounts will be converted to EUR')
+})
