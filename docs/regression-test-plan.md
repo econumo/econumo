@@ -5153,6 +5153,11 @@ User C sees none of it.
       marked.
 - [ ] Two connected users both marked inactive; one signs in: after the next
       daily pass the other is no longer in `user:list-pending-deletion`.
+- [ ] Exclude pattern (ECONUMO_INACTIVE_USER_MONTHS=1,
+      ECONUMO_INACTIVE_USER_EXCLUDE=tester+*@example.com): after the daily pass an idle
+      `tester+one@example.com` gets no email and is not in `user:list-pending-deletion`,
+      while an equally idle `other@example.com` gets the email and is listed.
+      `user:mark-deleted tester+one@example.com` still marks it.
 - [ ] Per-user period (ECONUMO_INACTIVE_USER_MONTHS=2): a user who chose 4 months
       (`update-inactivity-period` `{"months": 4}`) and is idle 70 days is NOT marked by
       the daily pass; idle 125 days they are, and the email says 120 days. A user without
