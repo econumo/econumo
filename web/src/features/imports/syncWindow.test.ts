@@ -20,7 +20,14 @@ describe('syncStartDate', () => {
     expect(syncStartDate(src('2026-09-05 08:00:00'), NOW)).toBe('2026-09-02')
   })
 
-  it('never asks for more than the server accepts (400 days)', () => {
-    expect(syncStartDate(src('2024-01-01 00:00:00'), NOW)).toBe('2025-11-08')
+  it('stays a day inside the server cap of 400 days', () => {
+    expect(syncStartDate(src('2024-01-01 00:00:00'), NOW)).toBe('2025-11-09')
+  })
+
+  it('stays inside 400*24h across a DST change', () => {
+    const now = new Date(2026, 10, 2, 12, 0, 0)
+    const start = new Date(`${syncStartDate(src('2024-01-01 00:00:00'), now)}T00:00:00`)
+    const end = new Date(2026, 10, 2)
+    expect(end.getTime() - start.getTime()).toBeLessThanOrEqual(400 * 24 * 3600 * 1000)
   })
 })

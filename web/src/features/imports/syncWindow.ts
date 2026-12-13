@@ -4,10 +4,12 @@ import { formatDate, parseDateTime } from '@/lib/datetime'
 // Default sync window: always at least the last month, because banks post and
 // revise rows days or weeks late; when the previous sync is older than that,
 // reach back to a few days before it so nothing between the two is skipped.
-// Never longer than the server's cap (maxSyncRangeDays), which would refuse it.
+// Kept a day inside the server's 400-day cap (maxSyncRangeDays): the server
+// measures 400*24h, which a DST change or a midnight between here and there
+// can push a 400-calendar-day range over.
 const MIN_WINDOW_DAYS = 30
 const OVERLAP_DAYS = 3
-const MAX_WINDOW_DAYS = 400
+const MAX_WINDOW_DAYS = 399
 
 function daysBefore(d: Date, days: number): Date {
   const out = new Date(d.getFullYear(), d.getMonth(), d.getDate())

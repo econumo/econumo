@@ -2136,7 +2136,7 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
       server (`import.sync_range_invalid`) and surfaced as a toast; "From"
       (after "Change" once synced) defaults to 30 days back, or to 3 days before the last
       sync when that sync is older (a sync 2 days ago still syncs 30 days; one 50 days ago
-      syncs 53), never more than 400 days back. The sidebar's automatic sync uses the
+      syncs 53), never more than 399 days back. The sidebar's automatic sync uses the
       same window.
 - [ ] Sync twice with the same window: the second run reports 0 imported, 0
       matched (exact duplicates are skipped) and the last-synced timestamp
