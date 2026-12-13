@@ -116,6 +116,8 @@ send `application/json` anyway). The logo, too, must answer `200`.
   a refreshed manifest keeps the app listed, but it cannot be opened or approved there; its
   tokens get the frozen 401, the token endpoint refuses its codes and refreshes, its
   notifications are held, and a manifest that lists the instance again restores everything.
+  List origins canonically (lower case, no default port, no trailing slash); `init.issuer` is
+  already in that form and can be pasted as is.
   It is NOT a security boundary (anyone can copy the manifest; a page can frame the app and
   forge `init`): the enforcement stays `trustedIssuers`, the same issuer check on the app's
   server, and `frame-ancestors`.

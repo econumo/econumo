@@ -247,7 +247,13 @@ server off counts as not listed. When a refreshed manifest drops an instance tha
 has the app, the app stays in its users' lists but cannot be opened or approved there: the
 page shows "This app doesn't work with this server.", its tokens get the frozen 401, the
 token endpoint refuses its codes and refreshes, and its notifications are held. Nothing is
-deleted: a later manifest that lists the instance again restores everything.
+deleted: a later manifest that lists the instance again restores everything (Econumo keeps
+refreshing the app daily, and its users can Check for updates).
+
+List each origin in its canonical form: lower case, no trailing slash, no default port
+(`https://econumo.example.com`, not `https://Econumo.example.com:443/`). Econumo compares its
+own `ECONUMO_URL` in the same form, and the `issuer` your app receives in `init` is already
+in it, so it can be pasted as is.
 
 `issuers` is a courtesy to other operators, not a defence: anyone can serve a copy of your
 manifest, and a page can frame your app and forge `init`. The real enforcement stays on

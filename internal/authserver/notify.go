@@ -132,7 +132,7 @@ func (s *Service) NotifyingApps(ctx context.Context, userID vo.Id, lang string) 
 		return nil, err
 	}
 	for _, a := range apps {
-		if s.inert(&a.Client) || !notifyApproved(a.Install) {
+		if s.inert(&a.Client) || s.excluded(&a.Client) || !notifyApproved(a.Install) {
 			continue
 		}
 		v := s.appView(a.Client, a.Logo, a.Install, lang)

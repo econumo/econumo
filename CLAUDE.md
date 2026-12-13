@@ -200,8 +200,9 @@ unless `ECONUMO_APPS=true` (see Configuration).
   applies). Apps exist only via `app:register|update --app-url` or a user install. A manifest
   `issuers` list without this server's issuer (none while the OAuth server is off) refuses
   preview, install, approve, `issue-app-code` and the CLI (`authserver.app_not_for_server`)
-  and makes an installed app inert (tokens 401, codes/refreshes refused, notifications held),
-  read from the derived `oauth_apps.issuers` column; nothing is deleted.
+  and closes an installed app while keeping it listed (tokens 401, codes/refreshes refused,
+  notifications held and hidden; CORS and refreshes unchanged), read from the derived
+  `oauth_apps.issuers` column; nothing is deleted.
 - `oauth_app_installs`: one row per (user, client), `approved` (the approved permission
   snapshot = origin + `access` + `notifications`, and a fresh UUIDv7 `approval_id`),
   `uninstalled` or `consent_required` (an approval taken away by revoke, `app:disconnect --user`,

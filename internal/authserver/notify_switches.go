@@ -84,7 +84,7 @@ func (s *Service) appDots(ctx context.Context, userID vo.Id, apps []model.Visibl
 	}
 	approval := map[vo.Id]vo.Id{}
 	for _, a := range apps {
-		if notifyApproved(a.Install) && a.Install.NotifyDot && !s.inert(&a.Client) {
+		if notifyApproved(a.Install) && a.Install.NotifyDot && !s.inert(&a.Client) && !s.excluded(&a.Client) {
 			approval[a.Client.ID] = *a.Install.ApprovalID
 		}
 	}

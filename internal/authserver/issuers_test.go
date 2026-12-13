@@ -110,6 +110,9 @@ func TestIssuers_RefreshRemovesAndRestoresTheServer(t *testing.T) {
 	if _, err := a.s.PreinstallApp(ctx, notes, false); !errors.Is(err, ErrAppNotForServer) {
 		t.Fatalf("app:preinstall: %v", err)
 	}
+	if _, err := a.s.DescribeAuthorization(ctx, a.user, authReq(notes.String())); !hasCode(err, errs.CodeAuthServerAppNotForServer) {
+		t.Fatalf("redirect-flow consent: %v", err)
+	}
 	if in := a.install(t, a.user, notes); in == nil || in.State != model.AppInstallApproved {
 		t.Fatalf("nothing is deleted: %+v", in)
 	}
@@ -129,11 +132,34 @@ func TestIssuers_RefreshRemovesAndRestoresTheServer(t *testing.T) {
 	}
 }
 
+func TestIssuers_ThisServerIsComparedCanonically(t *testing.T) {
+	s := NewService(nil, nil, nil, nil, nil, "https://Econumo.Example.TEST:443/")
+	c := model.OAuthClient{ID: vo.NewId(), App: &model.OAuthClientApp{Manifest: notesFor("https://econumo.example.test")}}
+	if s.ExcludesThisServer(c) {
+		t.Fatal("an ECONUMO_URL with upper case, a default port and a slash must match its canonical form")
+	}
+}
+
 func TestIssuers_DisabledOAuthServerExcludesListedApps(t *testing.T) {
 	s := &Service{}
 	listed := model.OAuthClient{ID: vo.NewId(), App: &model.OAuthClientApp{Manifest: notesFor(testURL)}}
 	open := model.OAuthClient{ID: vo.NewId(), App: &model.OAuthClientApp{Manifest: notesFor()}}
 	if !s.ExcludesThisServer(listed) || s.ExcludesThisServer(open) {
 		t.Fatal("with no issuer an app that lists issuers is excluded, one that lists none is not")
+	}
+}
+
+func TestIssuers_ExcludedAppNotificationsHidden(t *testing.T) {
+	n := newNotifyFixture(t)
+	setStoredManifest(t, n.s, n.alerts, func(m *model.AppManifest) { m.Issuers = []string{otherServer} })
+	if got, err := n.s.NotifyingApps(ctx, n.user, "en"); err != nil || got == nil || len(got) != 0 {
+		t.Fatalf("notifying apps %+v %v", got, err)
+	}
+	if got, err := n.s.NotifyEligibility(ctx, n.user, n.alerts, "en"); err != nil || got.State != model.AppNotifyHeld {
+		t.Fatalf("eligibility %+v %v", got, err)
+	}
+	setStoredManifest(t, n.s, n.alerts, func(m *model.AppManifest) { m.Issuers = []string{otherServer, testURL} })
+	if got, err := n.s.NotifyingApps(ctx, n.user, "en"); err != nil || len(got) != 1 {
+		t.Fatalf("listed again: %+v %v", got, err)
 	}
 }
