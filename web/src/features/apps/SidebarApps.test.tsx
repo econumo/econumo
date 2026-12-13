@@ -364,6 +364,24 @@ describe('the notification dot', () => {
     expect(button).not.toHaveAttribute('aria-describedby')
   })
 
+  test('no call to action from a cached list, nor for an app on Econumo\'s own address', async () => {
+    const cached = makeClient()
+    cached.setQueryData(['apps'], [notes({ isApproved: false, hasNotifications: false })])
+    vi.mocked(getAppList).mockRejectedValue(new Error('down'))
+    const first = renderKind('row', cached)
+    await waitFor(() => expect(cached.getQueryState(['apps'])?.status).toBe('error'))
+    expect(screen.queryByText('Action required')).toBeNull()
+    expect(screen.queryByTestId('app-dot')).toBeNull()
+    first.unmount()
+
+    vi.mocked(getAppList).mockReset().mockResolvedValue([notes({ isApproved: false, hasNotifications: false, origin: window.location.origin })])
+    renderKind('row')
+    await screen.findByRole('button', { name: 'Notes' })
+    await waitFor(() => expect(getAppList).toHaveBeenCalled())
+    expect(screen.queryByText('Action required')).toBeNull()
+    expect(screen.queryByTestId('app-dot')).toBeNull()
+  })
+
   test('no dot when the refetch after mount failed, whatever the cached list says', async () => {
     const cached = makeClient()
     cached.setQueryData(['apps'], [notes()])

@@ -11,6 +11,7 @@ import { useOnline } from '@/hooks/useOnline'
 import { appsAvailable } from '@/lib/config'
 import { AppLogo } from './AppLogo'
 import { useLauncherText } from './launcherStore'
+import { isShellOrigin, shellOrigins } from './protocol'
 import { appHasNotifications, isUsableNow, useAppList } from './queries'
 
 const SELECTED = 'bg-gradient-to-r from-econumo-magenta to-econumo-magenta-dark'
@@ -25,17 +26,19 @@ interface LauncherProps {
   // The dot of waiting notifications; an app waiting for the user's consent
   // shows the dot too, with its call to action as the visible text.
   dot: boolean
+  action: boolean
   onOpen: () => void
 }
 
+// An app on Econumo's own address can never be allowed, so it asks for nothing.
 function needsAction(app: AppDto): boolean {
-  return app.isInstalled && !app.isApproved
+  return app.isInstalled && !app.isApproved && !isShellOrigin(app.origin, shellOrigins())
 }
 
-function useShownText(app: AppDto): string {
+function useShownText(app: AppDto, action: boolean): string {
   const { t } = useTranslation()
   const text = useLauncherText(app)
-  return needsAction(app) ? t('apps.sidebar.actionRequired') : text
+  return action ? t('apps.sidebar.actionRequired') : text
 }
 
 // The ring takes the colour of the surface behind the logo, so the dot reads on
@@ -68,9 +71,8 @@ function DotDescription({ id, app }: { id: string; app: AppDto }) {
   )
 }
 
-function RailLauncher({ app, selected, dot, onOpen }: LauncherProps) {
-  const text = useShownText(app)
-  const action = needsAction(app)
+function RailLauncher({ app, selected, dot, action, onOpen }: LauncherProps) {
+  const text = useShownText(app, action)
   const dotId = useId()
   const textId = useId()
   // aria-describedby replaces the title as the description, and on the rail the
@@ -99,9 +101,8 @@ function RailLauncher({ app, selected, dot, onOpen }: LauncherProps) {
   )
 }
 
-function TileLauncher({ app, selected, dot, onOpen }: LauncherProps) {
-  const text = useShownText(app)
-  const action = needsAction(app)
+function TileLauncher({ app, selected, dot, action, onOpen }: LauncherProps) {
+  const text = useShownText(app, action)
   const dotId = useId()
   return (
     <>
@@ -127,9 +128,8 @@ function TileLauncher({ app, selected, dot, onOpen }: LauncherProps) {
   )
 }
 
-function RowLauncher({ app, selected, dot, onOpen }: LauncherProps) {
-  const text = useShownText(app)
-  const action = needsAction(app)
+function RowLauncher({ app, selected, dot, action, onOpen }: LauncherProps) {
+  const text = useShownText(app, action)
   const dotId = useId()
   return (
     <>
@@ -175,6 +175,8 @@ export function SidebarApps({ collapsed }: { collapsed: boolean }) {
 
   const open = (app: AppDto) => () => navigate(RouterPage.APP(app.id))
   const dot = (app: AppDto) => live && appHasNotifications(app)
+  // Like the dot, only from a list this session fetched: a cached one may predate an approval.
+  const action = (app: AppDto) => live && needsAction(app)
 
   if (collapsed) {
     return (
@@ -183,7 +185,7 @@ export function SidebarApps({ collapsed }: { collapsed: boolean }) {
       <nav className="flex flex-col items-center gap-1 px-2 pb-1">
         <div className="mx-auto my-1 h-px w-8 bg-border" />
         {apps.map((app) => (
-          <RailLauncher key={app.id} app={app} selected={app.id === openAppId} dot={dot(app)} onOpen={open(app)} />
+          <RailLauncher key={app.id} app={app} selected={app.id === openAppId} dot={dot(app)} action={action(app)} onOpen={open(app)} />
         ))}
       </nav>
     )
@@ -215,9 +217,9 @@ export function SidebarApps({ collapsed }: { collapsed: boolean }) {
             {apps.map((app) => (
               <li key={app.id}>
                 {isCompact ? (
-                  <TileLauncher app={app} selected={app.id === openAppId} dot={dot(app)} onOpen={open(app)} />
+                  <TileLauncher app={app} selected={app.id === openAppId} dot={dot(app)} action={action(app)} onOpen={open(app)} />
                 ) : (
-                  <RowLauncher app={app} selected={app.id === openAppId} dot={dot(app)} onOpen={open(app)} />
+                  <RowLauncher app={app} selected={app.id === openAppId} dot={dot(app)} action={action(app)} onOpen={open(app)} />
                 )}
               </li>
             ))}
