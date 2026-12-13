@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { ReactElement } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 import { DndContext, DragOverlay, MeasuringStrategy, PointerSensor, useSensor, useSensors } from '@dnd-kit/core'
 import type { DragEndEvent, DragOverEvent } from '@dnd-kit/core'
 import { SortableContext, arrayMove, verticalListSortingStrategy } from '@dnd-kit/sortable'
@@ -42,6 +42,7 @@ import {
   useMoveElement,
   useMoveIntoEnvelope,
   canConfigureBudget,
+  canEditStructure,
   canEditBudget,
   canUpdateLimits,
   commentCellKey,
@@ -310,7 +311,7 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
   // whatever the caller's grant would otherwise allow (the server enforces the
   // same rule with a coded 403).
   const archived = budget?.meta.isArchived === 1
-  const configure = budget && !archived ? canConfigureBudget(budget.meta, user?.id) : false
+  const configure = budget && !archived ? canEditStructure(budget.meta, user?.id) : false
   const editDetails = budget && !archived ? canEditBudget(budget.meta, user?.id) : false
   const limitsEditable = budget && !archived ? canUpdateLimits(budget.meta, user?.id, selectedDate) : false
   // touch screens have no hover, so their line controls wait for an edit mode; with a
@@ -683,7 +684,7 @@ export function BudgetPage({ mode }: { mode: BudgetMode }) {
     }
     setLimit.mutate({ budgetId: budget.meta.id, elementId, period: selectedDate, amount })
   }
-  const renderFlowPlanned = (target: FlowTarget, text: string, hint: PlanHint) => {
+  const renderFlowPlanned = (target: FlowTarget, text: ReactNode, hint: PlanHint) => {
     const cell = sheetCell(target, budget.meta.currencyId)
     const name = elementDisplayName(cell.id, cell.name, t)
     const hintClass = planHintClass(hint)

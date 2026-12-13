@@ -98,13 +98,23 @@ export function canEditBudget(meta: BudgetMetaDto | undefined | null, userId: Id
   return role === 'owner' || role === 'admin' || role === 'user'
 }
 
+// Mirrors the backend's canConfigure on folders, envelopes, moves and element
+// currencies: only the owner and admins reshape the budget's structure; a
+// user-role partner plans amounts and comments.
+export function canEditStructure(meta: BudgetMetaDto | undefined | null, userId: Id | undefined): boolean {
+  return canConfigureBudget(meta, userId)
+}
+
 export function canUpdateLimits(meta: BudgetMetaDto | undefined | null, userId: Id | undefined, selectedDate: string): boolean {
   const role = myBudgetRole(meta, userId)
   if (!(role === 'owner' || role === 'admin' || role === 'user')) {
     return false
   }
-  // limits cannot be edited for months before the budget start
-  return !!meta && meta.startedAt.slice(0, 7) <= selectedDate.slice(0, 7)
+  // limits cannot be edited for months outside the budget's start and end
+  if (!meta || meta.startedAt.slice(0, 7) > selectedDate.slice(0, 7)) {
+    return false
+  }
+  return !meta.endedAt || selectedDate.slice(0, 7) <= meta.endedAt.slice(0, 7)
 }
 
 export function canDeleteEnvelope(meta: BudgetMetaDto | undefined | null, userId: Id | undefined): boolean {

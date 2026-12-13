@@ -35,7 +35,7 @@ import { useUpdateCategory } from '@/features/classifications/queries'
 import { useDebts } from '@/features/debts/queries'
 import { useDebtDangerActions } from '@/features/debts/useDebtDangerActions'
 import {
-  canConfigureBudget,
+  canEditStructure,
   canDeleteEnvelope,
   canEditBudget,
   useAddSavingsAccount,
@@ -147,7 +147,7 @@ export function useBudgetLineMenus({
   // whatever the caller's grant would otherwise allow (the server enforces the
   // same rule with a coded 403).
   const archived = budget?.meta.isArchived === 1
-  const configure = budget && !archived ? canConfigureBudget(budget.meta, userId) : false
+  const configure = budget && !archived ? canEditStructure(budget.meta, userId) : false
   const editDetails = budget && !archived ? canEditBudget(budget.meta, userId) : false
 
   const folderNameValidator = (value: string): string | null => {
@@ -180,7 +180,7 @@ export function useBudgetLineMenus({
       // update-label answers anyone but the tag's owner with NotFound
       return !!userId && target.label.ownerUserId === userId
     }
-    return elementEditAccess(sheetElement(target), userId, editDetails, accounts)
+    return elementEditAccess(sheetElement(target), userId, configure, accounts)
   }
   // every menu write needs the server: offline the actions stay listed, greyed out
   const editAccess = (target: SheetTarget): boolean | null => {

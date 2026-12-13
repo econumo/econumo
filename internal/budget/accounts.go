@@ -220,7 +220,7 @@ func (s *Service) ownsAccount(ctx context.Context, userID, accountID vo.Id) (boo
 	return owner.Equal(userID), nil
 }
 
-// ChangeElementCurrency sets a budget element's display currency (canUpdate).
+// ChangeElementCurrency sets a budget element's display currency (canConfigure).
 func (s *Service) ChangeElementCurrency(ctx context.Context, userID vo.Id, req model.ChangeElementCurrencyRequest) (*model.ChangeElementCurrencyResult, error) {
 	budgetID, err := vo.ParseId(req.BudgetId)
 	if err != nil {
@@ -238,7 +238,7 @@ func (s *Service) ChangeElementCurrency(ctx context.Context, userID vo.Id, req m
 	if err != nil {
 		return nil, err
 	}
-	if !s.canUpdate(b, userID) {
+	if !s.canConfigure(b, userID) {
 		return nil, accessDenied()
 	}
 	if aerr := s.requireNotArchived(b); aerr != nil {

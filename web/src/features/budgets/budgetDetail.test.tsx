@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 import { server } from '@/test/msw'
 import { coreHandlers, fixtureUser, fixtureWireBudget as wireBudget } from '@/test/fixtures'
 import { queryKeys } from '@/app/queryKeys'
-import { useBudget, useSetLimit, usePlanSetLimit, useMoveBudgetFolder, canUpdateLimits, canEditBudget } from './queries'
+import { useBudget, useSetLimit, usePlanSetLimit, useMoveBudgetFolder, canUpdateLimits, canEditBudget, canEditStructure, canDeleteEnvelope } from './queries'
 import { useBudgetPeriodStore } from './budgetStore'
 import type { BudgetDto, BudgetMetaDto } from '@/api/dto/budget'
 
@@ -143,6 +143,12 @@ it('canEditBudget mirrors backend canUpdate: owner|admin|user yes, guest/pending
   expect(canEditBudget(withRole('guest'), 'u1')).toBe(false)
   expect(canEditBudget(withRole('user', 0), 'u1')).toBe(false)
   expect(canEditBudget(withRole('user'), 'stranger')).toBe(false)
+  // the structure (folders, envelopes, moves) is the owner's and admins', like the server's
+  // canConfigure: a user-role partner plans amounts only
+  expect(canEditStructure(withRole('admin'), 'u1')).toBe(true)
+  expect(canEditStructure(withRole('user'), 'u1')).toBe(false)
+  expect(canEditStructure(withRole('guest'), 'u1')).toBe(false)
+  expect(canDeleteEnvelope(withRole('user'), 'u1')).toBe(false)
 })
 
 it('canUpdateLimits requires an accepted editing role and the period at/after start', () => {
@@ -150,4 +156,7 @@ it('canUpdateLimits requires an accepted editing role and the period at/after st
   expect(canUpdateLimits(meta, 'u1', '2026-07-01')).toBe(true)
   expect(canUpdateLimits(meta, 'u1', '2025-12-01')).toBe(false)
   expect(canUpdateLimits(meta, 'stranger', '2026-07-01')).toBe(false)
+  const ended = { ...meta, endedAt: '2026-08-01 00:00:00' }
+  expect(canUpdateLimits(ended, 'u1', '2026-08-01')).toBe(true)
+  expect(canUpdateLimits(ended, 'u1', '2026-09-01')).toBe(false)
 })

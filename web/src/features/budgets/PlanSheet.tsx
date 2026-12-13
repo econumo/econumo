@@ -33,6 +33,7 @@ import { BudgetTransactionsDialog, TRANSFERS_TARGET_ID } from './BudgetTransacti
 import type { BudgetTransactionsTarget } from './BudgetTransactionsDialog'
 import {
   canConfigureBudget,
+  canEditStructure,
   commentCellKey,
   planFetchWindow,
   useBudgetComments,
@@ -490,9 +491,11 @@ export function PlanSheet({ budget, currencies, userId, editMode, onOpenSettings
     setPlanNameWidth(px === null ? null : clampPlanNameWidth(px))
     trackEvent(METRICS.BUDGET_PLAN_RESIZE_NAME_COLUMN)
   }
-  const visible = width > 0 ? planVisibleCount(width, committedNameWidth) : 3
-
   const startedAt = budget.meta.startedAt
+  // a completed budget shorter than the screen's columns shows only its own months:
+  // a month after the end takes no plan
+  const lifeMonths = budget.meta.endedAt ? monthDiff(startedAt, budget.meta.endedAt) + 1 : Number.POSITIVE_INFINITY
+  const visible = Math.max(1, Math.min(width > 0 ? planVisibleCount(width, committedNameWidth) : 3, lifeMonths))
   const selectedDate = useBudgetPeriodStore((s) => s.selectedDate)
   const stepPeriod = useBudgetPeriodStore((s) => s.stepPeriod)
   const planFolds = useBudgetPeriodStore((s) => s.planFolds)
@@ -694,7 +697,7 @@ export function PlanSheet({ budget, currencies, userId, editMode, onOpenSettings
   // grips show with the menus, for whoever may arrange the budget; an archived
   // budget is read-only whatever the role
   // offline the wrappers stay (see MonthDrag), only dragging switches off there
-  const dragEnabled = hoverMenus && budget.meta.isArchived === 0 && canConfigureBudget(budget.meta, userId)
+  const dragEnabled = hoverMenus && budget.meta.isArchived === 0 && canEditStructure(budget.meta, userId)
   const selectedIndex = monthIndex(selectedDate)
   const rowMenu = hoverMenus ? (el: PlanElementDto) => menus.planRowMenu(el, selectedIndex) : undefined
   const childMenu = hoverMenus ? menus.envelopeChildMenu : undefined

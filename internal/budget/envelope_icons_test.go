@@ -21,7 +21,7 @@ func TestCreateEnvelope_ReportsOnlyThePlaceholder(t *testing.T) {
 	h := newReportHarness(t)
 	partner := h.f.User(fixture.User{Name: "Partner", Email: "partner@networth.test"})
 	b := h.budget(t, "2026-01-01 00:00:00", h.acct)
-	h.f.BudgetAccess(b, partner, 1, true)
+	h.f.BudgetAccess(b, partner, int(model.BudgetRoleAdmin), true)
 	rec := &recordingEnvelopeIcons{}
 	h.svc.SetCreatedIcons(rec)
 
