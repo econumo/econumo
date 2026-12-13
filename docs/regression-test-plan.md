@@ -6179,7 +6179,8 @@ A dedicated pass on Mobile (375×812) and Tablet (768×1024):
 
 ## 14a. Desktop app (macOS and Windows shells)
 
-Run in the desktop app (`APP_MODE` is `desktop`); a server install must be unchanged.
+Run in the desktop app (`APP_MODE` is `desktop`) after choosing "On this computer" (the
+chooser and Econumo Cloud have their own sections below); a server install must be unchanged.
 Every item applies to both shells unless marked Windows; the Windows-only ones follow, then
 the store builds (`docs/desktop.md`, "Store builds"). "Direct" means the dmg, the Windows
 installer or `make desktop-run`; the items above "Store builds" hold for the store builds too
@@ -6393,6 +6394,61 @@ unless they name the direct build. None of these is a phone item.
       nothing on screen; the Claude Desktop config in "Connect an AI app" names
       `C:\\Users\\...\\Econumo.exe` with escaped backslashes and works.
 
+### Local or Econumo Cloud (chooser and switching)
+
+Run in the direct build on each shell, then once in each store build. The sections above
+describe the local app; they apply after "On this computer" is chosen. None of these is a
+phone item.
+
+- [ ] First launch with an empty data folder: the window shows "Where would you like to use
+      Econumo?" with "On this computer" ("Keep your budgets here. Works offline.") and "Econumo
+      Cloud" ("Use the same budgets across your devices."), in the system language. No server
+      starts (no `listening` file, no `econumo.sqlite`), and the page is not an Econumo SPA
+      screen. Closing the window quits the app.
+- [ ] "On this computer" opens "Create a user" as before. The next launch opens the user list
+      with no chooser, and `location.json` in the data folder reads `{"location":"local"}`.
+- [ ] Upgrade path: with a data folder holding `econumo.sqlite` and users but no
+      `location.json` (a copy of an earlier build's folder), the first launch goes straight
+      to the user list with no chooser, and nothing is asked afterwards.
+- [ ] "Econumo Cloud" opens the Cloud sign-in page in the window; the title reads
+      `Econumo — app.econumo.com`; no local server starts and `econumo.sqlite` is neither
+      created nor modified (its modified time is unchanged). The next launch opens Cloud
+      directly. With `econumo.sqlite` replaced by a damaged file, a saved Cloud choice still
+      opens Cloud.
+- [ ] Switch Location… (Mac: Econumo menu; Windows: File menu) in each location opens the
+      chooser with the current one marked and a Cancel; Cancel returns to where the window was.
+- [ ] Local to Cloud and back, with a user signed in on each side: each side is still signed
+      in after the switch, and an edit saved offline while on one side (no network, shown as waiting
+      to send) is still waiting when you come back and sends once online. Local
+      data is never deleted by a switch. Leaving local stops the server (no second Econumo
+      process, `listening` removed) before Cloud shows; switching back right away opens the
+      local app without "already running" or a port clash.
+- [ ] Cloud unreachable at launch, no cached shell (network off, first visit): "Can't reach
+      Econumo Cloud" appears with Retry and Switch Location…. Retry with the network back
+      opens Cloud. Switch Location… opens the chooser, and "On this computer" starts the local
+      app. A Cloud page answering 404 or 503 (a stamped test origin) shows the same recovery
+      view; a CSV export in Cloud does not.
+- [ ] Cloud offline after a visit: with the network off, a relaunch shows the cached app (not
+      the recovery view), a transaction can be added, shows as waiting to send and is
+      sent once the network is back.
+- [ ] Local failure: with `econumo.sqlite` made unreadable (or the port held by another
+      program), choosing or relaunching local shows "Econumo couldn't open the data on this
+      computer." with Retry and Switch Location…. With the saved port held by another
+      program, a "Start on a new address" button and "Changes not yet sent stay at the old
+      address." also show; using it opens the local app on another port (signed out there),
+      and Cancel on the chooser afterwards still offers it.
+- [ ] With the window on Cloud, a CLI command (`user:show`) still reaches the local database, and
+      the Claude Desktop MCP relay answers "Econumo is not running on this computer. Choose On this
+      computer to connect AI apps to local data." and the CLI still reaches the local database.
+- [ ] Analytics (store or official build): a Cloud launch sends `appDesktopCloud` (with the
+      channel), a local launch sends `appDesktopLocal`, never both for one launch; the chooser
+      sends nothing; a completed browser sign-in sends `appDesktopBrowserSignIn`.
+- [ ] Windows: a PC whose WebView2 Runtime is too old for the shell shows "Econumo needs a
+      newer Microsoft Edge WebView2 Runtime than the one on this PC." with the download page
+      opening; a PC without it shows the "not installed" message as before.
+- [ ] A page script that posts a non-string message to the window (Windows, from the Cloud
+      page's console) is ignored and the app keeps answering the next sign-in request.
+
 ### Store builds (Mac App Store, Microsoft Store)
 
 Run in the `mas` build (`desktop-mac.yml`, `channel: mas`, or TestFlight) and the `msstore`
@@ -6459,6 +6515,32 @@ comparison, in a browser.
       app" row appears; the sign-in and sign-up forms offer no custom server. A browser on
       the same instance still shows the Push row and its install offers.
 - [ ] Mac App Store and Microsoft Store windows show no "Econumo <version> is out" notice.
+- [ ] Google sign-in from the Cloud login page: "Finish signing in in your browser" with
+      Cancel shows in the window and the provider opens in the default browser; after
+      approving, the browser tab shows "You can close this tab and return to Econumo.", the
+      address bar no longer holds the code after the page loads, the Econumo window comes to
+      the front and is signed in. Repeat in Safari, Chrome and Edge (the form post is accepted
+      in each; a browser that sends `Origin: null` on it is refused and the window stays
+      waiting until it times out).
+- [ ] Sign in with Apple the same way (Apple returns by form POST); also with a custom OIDC
+      provider when the instance has one.
+- [ ] Settings → Sign-in methods → link a provider from the Cloud window: the
+      browser round trip ends with the provider linked and the window in Settings; a provider
+      already linked to another account shows its message in Settings.
+- [ ] A refused sign-in (denied at the provider, an account that already has a password, an
+      unverified email) returns to the window with the same message the login page shows, and
+      the waiting dialog closes.
+- [ ] Cancel in the waiting dialog closes it; finishing the abandoned attempt in the browser
+      afterwards changes nothing in the window. A second provider click while one is waiting
+      replaces the first attempt, and only the second's result signs in. Switch Location… or a
+      reload during the wait drops the attempt and a late browser return is ignored.
+- [ ] With the direct build and a store build both installed and running, a sign-in started
+      in one never signs in the other.
+- [ ] Log out in Cloud ends the session and shows the login page in the window (an OIDC
+      account also opens the provider's end-session page in the browser).
+- [ ] In Cloud, a CSV export from Settings → Data downloads to the system Downloads folder,
+      and a link that downloads from another origin is refused (no file); an ordinary
+      `https:` link opens the default browser, not the window. Both shells.
 
 ---
 

@@ -781,7 +781,10 @@ and `internal/transaction/suggest_columns.go`.
   `deployment/docker/Dockerfile`.
 - Self-hosting: root `docker-compose.yml` + `.env.example`; Docker-free:
   `docs/run-without-docker.md` (`make release-binaries` builds the same artifacts).
-- **Desktop app** (spec `2026-12-01-desktop-app-design.md`, guide `docs/desktop.md`):
+- **Desktop app** (spec `2026-12-01-desktop-app-design.md`, guide `docs/desktop.md`): on first
+  launch the window asks local or Econumo Cloud (`app.econumo.com`, no self-hosted servers;
+  spec `2026-12-12-desktop-cloud-mode-design.md`; browser sign-in through a loopback listener;
+  `pnpm build:desktop` builds the embedded chooser). Local:
   `cmd/desktop` runs the server on `127.0.0.1` in desktop mode inside a native shell: Cocoa/WebKit
   on macOS (`shell_darwin.{go,m}`, the only cgo in the repo), Win32 + WebView2 on Windows
   (`shell_windows.go`, pure Go via `wailsapp/go-webview2`; spec

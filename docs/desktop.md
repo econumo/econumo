@@ -1,10 +1,13 @@
 # Econumo desktop app (macOS, Windows)
 
-The desktop app is the Econumo server running on a loopback port, shown in a native window.
+The desktop app shows Econumo in a native window, from one of two places: **On this computer**
+(the Econumo server running on a loopback port, with its own database) or **Econumo Cloud**
+(`app.econumo.com`, the hosted app). The first launch asks which; see "Local or Econumo Cloud".
 It is built from `cmd/desktop`; the design is
 `docs/superpowers/specs/2026-12-01-desktop-app-design.md` (Windows:
 `docs/superpowers/specs/2026-12-05-desktop-windows-design.md`; store builds:
-`docs/superpowers/specs/2026-12-07-desktop-store-packaging-design.md`). The Mac app is built on
+`docs/superpowers/specs/2026-12-07-desktop-store-packaging-design.md`; local or Cloud:
+`docs/superpowers/specs/2026-12-12-desktop-cloud-mode-design.md`). The Mac app is built on
 a Mac, by hand or by the **Desktop (macOS dmg)** workflow (see "Building in CI"); the Windows
 installer builds on any OS (see "Windows"). Releases do not carry the desktop app yet (see
 "Release assets"); nothing desktop is published to R2. Each app also has a store flavour, for the Mac App Store and the Microsoft
@@ -27,6 +30,11 @@ You need a Mac with:
 | `make desktop-mac-dmg` | Signs `Econumo.app` with the Developer ID, builds `dist/desktop/Econumo-<version>.dmg`, signs, notarizes and staples it, then checks it with `spctl`. `make desktop-mac-dist` is an alias. Direct channel only. |
 
 On another OS each target stops with a "macOS only" message.
+
+The location chooser is a small page built from the web project and embedded in the binary:
+run `cd web && pnpm build:desktop` (output `web/desktop/dist`, not committed) before any
+desktop build or `go run ./cmd/desktop`. The make targets and workflows do it; without it the
+binary builds but its chooser says "This build has no location chooser".
 
 The version is stamped like an edge build: `VERSION` is the highest published GitHub
 release (`.github/scripts/latest-release.sh`) and `VERSION_REF` is the commit. Override
@@ -246,6 +254,105 @@ uninstalls it (the data must stay). The screenshot and logs are the
 only a run on `main` sees it: a branch build is always unsigned.
 `go-tests.yml` also runs `cmd/desktop`'s tests on Windows on every push that touches it.
 
+## Local or Econumo Cloud
+
+The window shows one of two locations. The app has no other: a self-hosted server is used from
+a browser or the installable web app. Design:
+`docs/superpowers/specs/2026-12-12-desktop-cloud-mode-design.md`.
+
+- **On this computer** is the app described in the rest of this file: a loopback server, the
+  data folder, profiles, the CLI and the MCP relay. It keeps working offline.
+- **Econumo Cloud** loads the hosted app from `https://app.econumo.com` in the window. No local
+  server runs, so the data folder's database is not opened and no backup is made.
+
+### First launch and switching
+
+- With no saved choice and no local database, the window shows the chooser: "Where would you
+  like to use Econumo?" with "On this computer" ("Keep your budgets here. Works offline.") and
+  "Econumo Cloud" ("Use the same budgets across your devices."). It runs without the server and
+  sends no analytics.
+- A computer that already has a local database and no saved choice goes straight into the
+  local app, as before this feature. A saved Cloud choice opens Cloud even when the local
+  database is damaged.
+- The choice is saved in `location.json` in the data folder when made. **Switch Location…**
+  (Mac: the Econumo menu; Windows: the File menu) reopens the chooser with the current location
+  marked and a Cancel. A switch deletes nothing: each location keeps its own session and queued
+  offline edits, because the two are different web origins (the loopback address and
+  `app.econumo.com`). Leaving local stops the server, waits for it to exit and removes
+  `listening` before anything else starts.
+- If the chosen location cannot open, the chooser's recovery view says "Can't reach Econumo
+  Cloud" (Cloud) or "Econumo couldn't open the data on this computer." (local), with Retry and
+  Switch Location…. When the local failure is a saved port another program holds, it also
+  offers "Start on a new address" ("Changes not yet sent stay at the old address."): it picks
+  a new port, and the web view signs in again there; edits queued at the old address stay in
+  its web storage. Windows counts a Cloud page as failed to load on an HTTP status of 400 or
+  more, or when WebView2 shows its built-in error page (so that setting must stay on); a
+  download or a cancelled navigation is not a failure.
+- In Cloud the window title is `Econumo — app.econumo.com`.
+
+### The Cloud window
+
+- The window is pinned to the Cloud origin (exact scheme, host and effective port). Other
+  `https:` links open in the default browser, same-origin `blob:` exports (the CSV export) stay
+  in the window, other schemes are cancelled. Downloads are accepted only from the pinned
+  origin; a download redirected to another origin is cancelled.
+- The shell appends `EconumoDesktop/<version> (<channel>)` to the web view's user agent (channel
+  `direct`, `mas` or `msstore`). The hosted app reads it: it uses its own origin as the API
+  base and refuses credentialed requests to any other, hides the custom-server picker, the
+  install offers and the Push notifications row (neither web view delivers push; the Inbox and
+  Telegram still work), and applies the store rules (below). App lock stays available.
+- The per-launch desktop key appears only in the local app's URL, never in Cloud.
+- Offline: after a first visit the hosted app's service worker starts the cached shell and its
+  offline writes queue as in a browser. With no cache and no network, the recovery view shows.
+- **Log out** is the hosted app's own. For an OIDC account it also opens the provider's
+  end-session page in the browser.
+
+### Sign-in through the browser
+
+Google, Apple and custom OIDC buttons (on the login page, and in Settings to link a provider)
+cannot run inside the window. The app signs in through the system browser instead:
+
+1. The shell opens a one-attempt listener on `127.0.0.1:<random port>` and gives the page a
+   port and a random nonce. The window shows "Finish signing in in your browser" with Cancel.
+2. The provider returns to the server as usual; the server redirects the browser to
+   `http://127.0.0.1:<port>/econumo-signin#<kind, code or error, nonce, iss>`. Session
+   tokens and provider tokens never go there.
+3. That page clears the fragment, posts the result to the listener (the exact `Host` and
+   loopback `Origin` are required, so a browser that sends `Origin: null` is refused), and says
+   "You can close this tab and return to Econumo." The listener releases the code only for a
+   pending nonce whose `iss` is the Cloud origin, hands it to the window, closes, and brings
+   the window forward. The window then exchanges the code within the usual 60 seconds.
+4. A second click, Cancel, a timeout, a switch or a reload ends the attempt; only the current
+   attempt's result reaches the page. Failures (denied, an account that already has a password,
+   an unverified email, …) arrive the same way and show the message the login page shows.
+
+Because the listener port and nonce are per attempt, the direct build and a store build installed
+side by side never receive each other's sign-in.
+
+### MCP relay and CLI
+
+CLI commands always act on the local database, whatever the window shows. In Cloud the local
+server is stopped, so the MCP relay answers "Econumo is not running on this computer. Choose On
+this computer to connect AI apps to local data." Cloud users connect AI apps to Econumo
+Cloud's MCP endpoint (`docs/mcp-setup.md`).
+
+### Test builds
+
+A test build can point at another Cloud origin with a link-time stamp, never an environment
+variable: `go build -ldflags "-X main.cloudOriginStamp=https://cloud.example.test" ./cmd/desktop`.
+Only an `https:` origin without a path is accepted; anything else leaves
+`https://app.econumo.com`. The pinned origin, the window title, the sign-in `iss` check and the
+download rule all follow the stamp.
+
+### Rollout and rollback floor
+
+The hosted app's side of this feature (the desktop marker, the loopback sign-in, the store
+presentation rules) reaches Econumo Cloud (`main`) before any desktop build with Cloud is
+distributed. Once a desktop build with Cloud is out, Cloud must not roll back below the merge
+commit of the PR that adds desktop cloud mode (Tasks 1, 4 and 5 of its plan). An older hosted
+bundle shows purchase controls in the Mac App Store build and starts OAuth as a web client,
+which the window cannot finish.
+
 ## The data folder
 
 Each build has its own data folder, and none reads another's:
@@ -262,7 +369,8 @@ started with no `HOME`. Each holds:
 
 | Path | What |
 | --- | --- |
-| `econumo.sqlite` | The database (SQLite). |
+| `location.json` | The saved location, `{"location":"local"}` or `{"location":"cloud"}`. A missing or damaged file means "not saved": the app then opens the local app if `econumo.sqlite` exists, else asks. |
+| `econumo.sqlite` | The database (SQLite). Not opened while the window shows Cloud. |
 | `port` | The loopback port chosen for the next launch, kept across launches so the web view keeps its origin (sign-in and cached data). If the port is taken, a new one is chosen and you sign in again. No data is lost. Only the app reads it. |
 | `listening` | The port the app's server is bound to. Written once the server listens, removed when the app quits. The MCP relay (`Econumo mcp`) connects only when this file exists and the app holds `econumo.lock`; it never uses `port`, which can name a port another program holds while the app is starting. |
 | `econumo.lock` | Held while the app runs. A second launch prints "Econumo is already running" and exits (Windows: it brings the running window forward instead, see "How it differs from the Mac app"). |
@@ -361,7 +469,8 @@ for the other process before a write fails.
 
 Design: `docs/superpowers/specs/2026-12-07-desktop-store-packaging-design.md`. A store build
 is the same `cmd/desktop` binary with a different channel stamp, bundle settings and
-packaging. It is local only, like the direct build.
+packaging. It offers the same two locations as the direct build (see "Local or Econumo Cloud");
+the store rules below apply to the Cloud window as well as the local app.
 
 ### The channel stamp
 
@@ -380,6 +489,20 @@ A store channel switches:
   user's analytics switch in Settings withdraws it. A direct build never shows the line.
 - **Data folder and CLI path** (Microsoft Store only; the Mac store build gets its container
   from the sandbox): see below.
+
+### Cloud in the store builds
+
+The Cloud window recognises a store build from the user-agent marker and, in `mas`, shows no
+purchase and no call to action to buy: no Billing group in Settings, no plan, checkout or
+billing portal, no sale or partner offer ("Pay for {name}" included), no "upgrade" prompt, and
+no purchase wording in the subscription or trial banners, on the first paint of a cached start
+too. A read-only account sees "Your account is read-only — you can view and export your data,
+but not add or change it", and keeps Delete my data (Settings -> Profile). This is presentation
+only; access rules are the server's. `msstore` shows the usual billing screens; Partner Center
+must declare the third-party checkout used on the website (see the submission check-list).
+
+Deleting a Cloud account must revoke the user's Sign in with Apple authorization before the
+`mas` submission; that server change is its own PR.
 
 ### Mac App Store (`mas`)
 
@@ -600,7 +723,8 @@ These are owner actions; nothing in CI does them.
    listing.
 8. Review notes (adapt):
 
-   > Econumo is a personal budgeting app that keeps all data on this Mac. It provides no
+   > Econumo is a personal budgeting app. On first launch the user chooses where to use it:
+   > on this Mac (all data stays here) or Econumo Cloud (the same app, hosted on the web). It provides no
    > financial service: it records what the user types or imports from a file. The app runs
    > a small web server bound to 127.0.0.1 only, inside the app, and shows it in its window;
    > every screen uses it (hence `network.server`). Nothing listens on other addresses.
@@ -611,6 +735,13 @@ These are owner actions; nothing in CI does them.
    > optional and needs the user's own bridge. The screen that creates a user says the app
    > shares anonymous usage data, which each user can turn off in Settings. Settings,
    > Personal settings, Delete my data removes a user and its data.
+   >
+   > Econumo Cloud is a free companion to a paid web-based tool (guideline 3.1.3(f)): the app
+   > shows no purchase, plan, price or call to action to buy, in any state. To see an expired
+   > account: sign in to Econumo Cloud with the review account (given in the review details),
+   > whose access has ended. The window shows only "Your account is read-only — you can view
+   > and export your data, but not add or change it". Settings, Profile, Delete my data deletes
+   > the account.
 
 9. Submit for review in App Store Connect.
 
@@ -628,7 +759,9 @@ These are owner actions; nothing in CI does them.
    WebView2 Runtime (included in Windows 11 and in up-to-date Windows 10)." Link the privacy
    policy.
 5. Use the same review notes as for the Mac (loopback listener, offline walkthrough, the
-   local email, optional bank connection, the usage-data notice).
+   local email, optional bank connection, the usage-data notice, the Cloud choice). Declare
+   the third-party checkout: Econumo Cloud subscriptions are bought on the website, outside
+   the app, and the app links to it.
 6. Once Partner Center has validated the package, install the certified build from the Store
    and check: a Windows 10 PC, a PC without the WebView2 Runtime (the message and Microsoft's
    download page), CSV export and import, `user:change-password` through the alias path in
