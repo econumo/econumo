@@ -1,0 +1,29 @@
+.workspace { max-width: 1190px; padding: 0; margin: auto; }
+.mast { height: 60px; display:flex; align-items:center; justify-content:space-between; padding:0 24px; background:#fffaf5; border-bottom:1px solid #dfd6dc; }
+.mast img { width:144px; }
+.mast a { font-size:14px; font-weight:550; color:#733c81; padding:12px 0; }
+.workspace .phone { border:0; border-radius:0; height:calc(100dvh - 60px); box-shadow:none; }
+.workspace .scroll { padding:22px clamp(18px,4vw,48px) 104px; }
+.workspace h2 { font-family:Georgia,serif; font-weight:500; letter-spacing:-.05em; margin-bottom:18px; }
+.workspace .dialPanel { background:radial-gradient(ellipse at 90% 110%,#804667,transparent 70%),#392640; }
+.workspace .dock { max-width:460px; margin:auto; }
+.workspace .dial { max-width:310px; margin-inline:auto; }
+.workspace .phoneHead { margin:0; }
+@media (min-width: 740px) {
+  .workspace .view-budget { display:grid; grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr); align-content:start; align-items:start; column-gap:32px; }
+  .view-budget .phoneHead,.view-budget h2 { grid-column:1/-1; }
+  .view-budget .categoryList { grid-column:2; grid-row:3 / span 2; }
+  .view-budget .categoryList .section { margin-top:0; }
+  .view-budget .homeRecent { grid-column:1; }
+  .workspace .view-accounts,.workspace .view-activity { max-width:780px; margin:auto; }
+  .workspace dialog { max-width:480px; margin-inline:auto; left:0; right:0; }
+}
+@media (min-width: 1100px) {
+  .mast { height:76px; padding-inline:44px; }
+  .mast img { width:175px; }
+  .workspace .phone { height:calc(100dvh - 76px); }
+  .workspace .dock { top:13px; bottom:auto; right:44px; left:auto; width:445px; }
+  .workspace .dock::before { display:none; }
+  .workspace .scroll { padding-top:80px; }
+  .workspace .phoneHead { justify-content:flex-start; gap:16px; }
+}
