@@ -518,6 +518,36 @@ function PaymentsSection({ payments, splits, canForecast, forecast, amount, lang
   )
 }
 
+/** The totals of the booked payments, every one the Payments table lists
+ *  (one dated after today included, with a note saying so). A debt not set up
+ *  has no interest/principal split yet, so only its total shows */
+function PaymentsMathSection({ payments, splits, amount, today }: {
+  payments: DebtDetailsDto['payments']
+  splits: boolean
+  amount: (value: string) => string
+  today: string
+}) {
+  const { t } = useTranslation()
+  const headingId = useId()
+  const sum = (pick: (p: DebtDetailsDto['payments'][number]) => string) => payments.reduce((total, p) => add(total, pick(p)), '0')
+  const ahead = payments.some((p) => p.date.slice(0, 10) > today)
+  return (
+    <section aria-labelledby={headingId} data-testid="debt-payments-math">
+      <SectionHeading id={headingId}>{t('debts.review.math.title')}</SectionHeading>
+      {ahead ? <p className="mb-2 text-xs text-muted-foreground">{t('debts.review.math.includes_future')}</p> : null}
+      <dl className="divide-y divide-border rounded-lg bg-econumo-card px-4 py-1.5">
+        <Figure label={t('debts.review.math.total')}>{amount(sum((p) => p.amount))}</Figure>
+        {splits ? (
+          <>
+            <Figure label={t('debts.review.math.interest')}>{amount(sum((p) => p.interest))}</Figure>
+            <Figure label={t('debts.review.math.principal')}>{amount(sum((p) => p.principal))}</Figure>
+          </>
+        ) : null}
+      </dl>
+    </section>
+  )
+}
+
 function ReviewContent({ details, lang, onFinishSetup }: { details: DebtDetailsDto; lang: string; onFinishSetup: () => void }) {
   const { t } = useTranslation()
   const money = useDebtMoney()
@@ -654,6 +684,8 @@ function ReviewContent({ details, lang, onFinishSetup }: { details: DebtDetailsD
           )}
         </dl>
       </section>
+
+      <PaymentsMathSection payments={payments} splits={setUp} amount={amount} today={today} />
 
       <PaymentsSection payments={payments} splits={setUp} canForecast={canForecast} forecast={forecast} amount={amount} lang={lang} />
 

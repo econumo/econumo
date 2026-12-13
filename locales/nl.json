@@ -917,6 +917,13 @@
       "left_return_by": "Nog {amount} · terugbetalen vóór {date}",
       "monthly_to_finish": "≈ {amount} per maand om op tijd af te lossen",
       "planned_extra": "Geplande vervroegde aflossingen",
+      "math": {
+        "title": "Betalingen uitgesplitst",
+        "total": "Totaal betaald",
+        "interest": "Rente betaald",
+        "principal": "Aflossing betaald",
+        "includes_future": "Inclusief betalingen na vandaag"
+      },
       "danger": {
         "title": "Gevarenzone",
         "paid_off": "Het saldo wordt 0 en de betalingen worden niet meer berekend.",

@@ -917,6 +917,13 @@
       "left_return_by": "剩余{amount} · 请在{date}前归还",
       "monthly_to_finish": "每月约{amount}即可按时还清",
       "planned_extra": "计划提前还款",
+      "math": {
+        "title": "还款明细",
+        "total": "已还总额",
+        "interest": "已还利息",
+        "principal": "已还本金",
+        "includes_future": "包含日期晚于今天的还款"
+      },
       "danger": {
         "title": "危险操作",
         "paid_off": "余额将清零，不再计算剩余还款。",

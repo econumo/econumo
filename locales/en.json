@@ -917,6 +917,13 @@
       "left_return_by": "{amount} left · return by {date}",
       "monthly_to_finish": "≈ {amount} a month to finish on time",
       "planned_extra": "Planned extra",
+      "math": {
+        "title": "Payment's math",
+        "total": "Total paid",
+        "interest": "Interest paid",
+        "principal": "Principal paid",
+        "includes_future": "Includes payments dated after today"
+      },
       "danger": {
         "title": "Danger zone",
         "paid_off": "Sets what's owed to 0 and stops counting down the payments.",
