@@ -6015,7 +6015,7 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
 - [ ] 📱 Text the app sends with `launcher` appears on the second line of its
       sidebar row (on a phone under the tile name; in the collapsed rail in the
       icon's tooltip), cut to 40 characters; an app that is not allowed yet
-      shows no such line.
+      shows "Action required" there instead of its own text.
 - [ ] 📱 The app page's header shows the app's logo, its name and a gear; on a
       phone it also has Back, which returns to the home list (to the menu while
       Getting started is not finished).
