@@ -216,9 +216,11 @@ export function ChooserApp() {
   }
 
   return (
-    <main className="desktop-chooser flex min-h-screen flex-col items-center justify-center gap-6 bg-econumo-card px-6 pt-6 pb-12">
-      <div className="w-full max-w-[480px] rounded-2xl border border-border bg-background p-6 sm:p-8">{body}</div>
-      <footer className="text-sm text-entity-icon">
+    <main className="desktop-chooser flex min-h-screen flex-col items-center bg-econumo-card px-6">
+      <div className="flex w-full flex-1 items-center justify-center py-6">
+        <div className="w-full max-w-[480px] rounded-2xl border border-border bg-background p-6 sm:p-8">{body}</div>
+      </div>
+      <footer className="pb-5 text-sm text-entity-icon">
         {/* A new window is never opened in place: both shells hand it to the system browser. */}
         <a href={WEBSITE_URL} target="_blank" rel="noopener noreferrer" className="hover:underline">
           econumo.com

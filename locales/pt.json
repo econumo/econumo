@@ -3531,7 +3531,7 @@
     "local": "Neste computador",
     "localHint": "Mantenha os seus orçamentos apenas neste computador.",
     "cloud": "Econumo Cloud",
-    "cloudHint": "Utilize os mesmos orçamentos em todos os seus dispositivos.",
+    "cloudHint": "Mantenha os seus orçamentos numa conta online. Inicie sessão em qualquer dispositivo.",
     "current": "Atual",
     "cancel": "Cancelar",
     "offlineTitle": "Não é possível aceder ao Econumo Cloud",

@@ -3531,7 +3531,7 @@
     "local": "Na tym komputerze",
     "localHint": "Twoje budżety zostają tylko na tym komputerze.",
     "cloud": "Econumo Cloud",
-    "cloudHint": "Korzystaj z tych samych budżetów na wszystkich urządzeniach.",
+    "cloudHint": "Twoje budżety są na koncie online. Zaloguj się na dowolnym urządzeniu.",
     "current": "Bieżąca",
     "cancel": "Anuluj",
     "offlineTitle": "Nie można połączyć się z Econumo Cloud",

@@ -3531,7 +3531,7 @@
     "local": "Op deze computer",
     "localHint": "Uw budgetten blijven alleen op deze computer.",
     "cloud": "Econumo Cloud",
-    "cloudHint": "Gebruik dezelfde budgetten op al uw apparaten.",
+    "cloudHint": "Uw budgetten staan in een online account. Meld u aan op elk apparaat.",
     "current": "Huidig",
     "cancel": "Annuleren",
     "offlineTitle": "Econumo Cloud is niet bereikbaar",

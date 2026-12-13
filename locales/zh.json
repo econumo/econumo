@@ -3531,7 +3531,7 @@
     "local": "在这台电脑上",
     "localHint": "预算仅保存在这台电脑上。",
     "cloud": "Econumo Cloud",
-    "cloudHint": "在所有设备上使用同一份预算。",
+    "cloudHint": "预算保存在在线账户中，可在任何设备上登录。",
     "current": "当前",
     "cancel": "取消",
     "offlineTitle": "无法连接到 Econumo Cloud",

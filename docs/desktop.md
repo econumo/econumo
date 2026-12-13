@@ -269,7 +269,7 @@ a browser or the installable web app. Design:
 
 - With no saved choice and no local database, the window shows the chooser: "Where would you
   like to use Econumo?" with "On this computer" ("Keep your budgets on this computer only.") and
-  "Econumo Cloud" ("Use the same budgets across your devices."). It runs without the server and
+  "Econumo Cloud" ("Keep your budgets in an online account. Sign in from any device."). It runs without the server and
   sends no analytics.
 - A computer that already has a local database and no saved choice goes straight into the
   local app, as before this feature. A saved Cloud choice opens Cloud even when the local
