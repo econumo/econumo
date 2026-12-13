@@ -14,7 +14,8 @@ export interface PushContext {
   token: string
 }
 
-export type TurnOnResult = 'on' | 'denied' | 'dismissed' | 'failed'
+/** 'service': the browser's push service refused the subscription, so trying again changes nothing until the browser is set up */
+export type TurnOnResult = 'on' | 'denied' | 'dismissed' | 'failed' | 'service'
 
 export type PushChannelRead = { ok: true; channel: WebPushChannelDto | null } | { ok: false }
 
@@ -22,7 +23,7 @@ const LOCK = 'econumo-push'
 const PENDING_TTL_MS = 60 * 60 * 1000
 
 /** 'error': the answer never arrived or may change on a retry, so the pending enrolment is kept for a replay */
-type EnrollOutcome = 'on' | 'failed' | 'error'
+type EnrollOutcome = 'on' | 'failed' | 'error' | 'service'
 
 interface Attempt {
   opId: string
@@ -168,7 +169,7 @@ async function postAttempt(ctx: PushContext, a: Attempt, replaces: string | unde
  * Subscribes afresh for one attempt. The pending is written before subscribe() so a sign-out or Turn
  * off running meanwhile can tell this enrolment's subscription from any other.
  */
-async function subscribeAttempt(ctx: PushContext, key: string, replaces: string | undefined): Promise<Attempt | null> {
+async function subscribeAttempt(ctx: PushContext, key: string, replaces: string | undefined): Promise<Attempt | 'service' | null> {
   const reg = await registration()
   if (!reg?.pushManager || !current(ctx)) {
     return null
@@ -177,16 +178,23 @@ async function subscribeAttempt(ctx: PushContext, key: string, replaces: string 
   if (!current(ctx)) {
     return null
   }
+  let applicationServerKey: Uint8Array<ArrayBuffer>
+  try {
+    applicationServerKey = fromB64url(key)
+  } catch {
+    return null
+  }
   const opId = uuidv7()
   update(ctx.userId, (s) => ({ ...s, pending: { opId, startedAt: Date.now(), ...(replaces ? { replaces } : {}) } }))
   let sub: PushSubscription
   try {
-    sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: fromB64url(key) })
-  } catch {
+    sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey })
+  } catch (e) {
     if (ownsPending(ctx.userId, opId)) {
       update(ctx.userId, withoutPending)
     }
-    return null
+    // AbortError is the push service itself refusing, as Brave does with its push messaging off
+    return current(ctx) && e instanceof DOMException && e.name === 'AbortError' ? 'service' : null
   }
   const hash = await endpointHash(sub.endpoint)
   const s = readPushState(ctx.userId)
@@ -225,10 +233,14 @@ async function enrollInner(
       if (!channel?.available || !key) {
         return 'failed'
       }
-      attempt = await subscribeAttempt(ctx, key, replaces)
-      if (!attempt) {
+      const subscribed = await subscribeAttempt(ctx, key, replaces)
+      if (subscribed === 'service') {
+        return 'service'
+      }
+      if (!subscribed) {
         return 'failed'
       }
+      attempt = subscribed
     }
     const a: Attempt = attempt
     attempt = null
@@ -374,7 +386,8 @@ export async function turnOnPush(ctx: PushContext, permission: Promise<Notificat
           writePushState(ctx.userId, rest)
         }
       }
-      return (await enrollInner(ctx, fresh.channel, replaces, true)) === 'on' ? 'on' : 'failed'
+      const outcome = await enrollInner(ctx, fresh.channel, replaces, true)
+      return outcome === 'on' || outcome === 'service' ? outcome : 'failed'
     })
   } catch {
     return 'failed'
@@ -456,7 +469,7 @@ export async function repairPush(ctx: PushContext): Promise<void> {
           return
         }
         const outcome = await finishPending(ctx, fresh.channel, silent)
-        if (outcome !== 'failed' || !current(ctx)) {
+        if ((outcome !== 'failed' && outcome !== 'service') || !current(ctx)) {
           // a replay that adopted a device or kept its pending is settled for now; a later repair
           // reads the settings it changed
           return

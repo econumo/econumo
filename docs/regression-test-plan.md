@@ -5640,6 +5640,20 @@ phone signed in as the same user.
       if the removal fails again, Turn on shows an error and nothing is turned on.
 - [ ] 📱 First visit after a deploy that ships a new service worker: the Push sheet's switch
       becomes usable within seconds, once the new worker takes over, without a reload.
+- [ ] First visit ever in a desktop Chromium browser (Chrome, Brave, Edge; DevTools →
+      Application → Service workers → Unregister, then reload): while `/sw.js` installs the sheet
+      shows "Checking…" with the switch disabled, and it becomes usable within seconds without a
+      reload. With no worker at all (a `pnpm dev` build, or one that went redundant) the sheet says
+      "Push notifications aren't ready on this device yet. Reload the page and try again." and
+      the row reads "Not ready on this device"; "This browser can't show notifications." is only
+      for a browser without push support.
+- [ ] Brave with Settings → Privacy and security → "Use Google services for push messaging"
+      off: switching push on asks for the permission, then the switch stays off and the sheet
+      says that Brave can't deliver push notifications while that setting is off (no "Something
+      went wrong" toast). The same text shows in the Inbox/Notifications prompt and on the phone
+      onboarding Notifications step (with Try again and Continue). Another browser whose push
+      service refuses the subscription shows "This browser couldn't reach its push service. Try
+      again later." With the setting on and Brave restarted, Turn on works.
 - [ ] Telegram connected, two push devices on: a warning arrives once on Telegram and
       once on each device, and not again on later checks. With a device removed or signed
       out it gets nothing.
@@ -5774,6 +5788,11 @@ allow up to 5 minutes after the reminder hour. "Today" is the user's own day (th
       link such as `/settings` — the app opens with its data instead of the
       browser's "can't connect" page. `/api/doc` still loads from the server,
       never the app shell.
+- [ ] Service worker install behind a proxy that marks every file `Cache-Control: no-store`
+      (as the hosting in front of app.econumo.com does): in desktop Chrome or Brave with a fresh
+      profile, `/sw.js` reaches "activated and is running" within seconds (not "trying to install"
+      for minutes, then "redundant"), and Cache storage holds one `econumo-shell-…` cache with every
+      shell file.
 - [ ] After a deploy, a dev one from `main` included (its version label stays
       `dev`), the next online launch runs the new build with no reinstall:
       Cache storage holds `econumo-config` and a single `econumo-shell-…` cache

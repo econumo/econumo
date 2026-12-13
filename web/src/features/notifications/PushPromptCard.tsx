@@ -16,13 +16,14 @@ function Card() {
   const device = useThisDevice(channel, refresh)
   const [dismissed, setDismissed] = useState(false)
 
+  // a refusal by the push service comes after the permission was granted: the card stays to explain it
   const visible = !dismissed
     && !!channel
     && channel.available
     && channel.publicKey !== ''
     && device.support === 'supported'
     && device.workerOk === true
-    && device.permission === 'default'
+    && (device.permission === 'default' || !!device.serviceRefused)
     && !device.on
 
   useEffect(() => {
@@ -33,7 +34,14 @@ function Card() {
 
   return (
     <div className="flex items-center justify-between gap-4 rounded-lg bg-econumo-card px-4 py-3.5">
-      <span className="min-w-0 text-sm">{t('notifications.prompt.title')}</span>
+      <span className="min-w-0 text-sm">
+        {t('notifications.prompt.title')}
+        {device.serviceRefused ? (
+          <span role="alert" className="mt-1 block text-muted-foreground">
+            {t(device.serviceRefused === 'brave' ? 'notifications.settings.push_service_brave' : 'notifications.settings.push_service_failed')}
+          </span>
+        ) : null}
+      </span>
       <div className="flex shrink-0 gap-2">
         <Button
           type="button"

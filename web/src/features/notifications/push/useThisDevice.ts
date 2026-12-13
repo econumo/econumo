@@ -5,7 +5,7 @@ import type { WebPushChannelDto } from '@/api/dto/notification'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { turnOffPush, turnOnPush, type TurnOnResult } from './operations'
 import { readPushState, type PushState } from './store'
-import { pushSupport, workerSupportsPush } from './support'
+import { isBrave, pushSupport, upcomingWorker, workerSupportsPush } from './support'
 import { usePushContext } from './usePushContext'
 
 export function isPushOnHere(state: PushState, channel: WebPushChannelDto | null | undefined): boolean {
@@ -18,6 +18,7 @@ export function useThisDevice(channel: WebPushChannelDto | null | undefined, ref
   const [workerOk, setWorkerOk] = useState<boolean | null>(null)
   const [busy, setBusy] = useState(false)
   const [denied, setDenied] = useState(false)
+  const [serviceRefused, setServiceRefused] = useState<'brave' | 'other' | null>(null)
   const [, rerender] = useState(0)
   const support = pushSupport()
 
@@ -29,14 +30,26 @@ export function useThisDevice(channel: WebPushChannelDto | null | undefined, ref
     let latest = 0
     const check = () => {
       const run = ++latest
-      void workerSupportsPush().then((ok) => {
-        if (live && run === latest) setWorkerOk(ok)
+      void workerSupportsPush().then(async (ok) => {
+        // a first visit's worker is still installing: it is checked again once it moves on
+        const next = ok ? null : await upcomingWorker()
+        if (!live || run !== latest) return
+        if (next) {
+          setWorkerOk(null)
+          next.addEventListener('statechange', check, { once: true })
+          return
+        }
+        setWorkerOk(ok)
       })
     }
+    const container = navigator.serviceWorker as ServiceWorkerContainer | undefined
+    // the page registers its worker only on load, which can come after this first check
+    void container?.ready?.then(() => {
+      if (live) check()
+    })
     check()
     // the first visit after a deploy is still controlled by the old worker, which never answers;
     // the new one takes over seconds later
-    const container = navigator.serviceWorker as ServiceWorkerContainer | undefined
     container?.addEventListener('controllerchange', check)
     return () => {
       live = false
@@ -63,9 +76,11 @@ export function useThisDevice(channel: WebPushChannelDto | null | undefined, ref
     const asked = Notification.requestPermission()
     setBusy(true)
     setDenied(false)
+    setServiceRefused(null)
     return turnOnPush(ctx, asked)
-      .then((result) => {
+      .then(async (result) => {
         if (result === 'denied') setDenied(true)
+        if (result === 'service') setServiceRefused((await isBrave()) ? 'brave' : 'other')
         if (result === 'failed') toast.error(i18n.t('common.app.error'))
         if (result === 'on') trackEvent(METRICS.NOTIFICATION_CHANNEL_CONNECT, { provider: 'webpush' })
         return result
@@ -95,5 +110,5 @@ export function useThisDevice(channel: WebPushChannelDto | null | undefined, ref
       })
   }
 
-  return { ctx, support, workerOk, on, remembered, pending: state.pending, pendingRemoval: state.pendingRemoval, permission, busy, denied, turnOn, turnOff, settle, setBusy }
+  return { ctx, support, workerOk, on, remembered, pending: state.pending, pendingRemoval: state.pendingRemoval, permission, busy, denied, serviceRefused, turnOn, turnOff, settle, setBusy }
 }

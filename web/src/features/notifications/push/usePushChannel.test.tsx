@@ -5,7 +5,7 @@ import { server } from '@/test/msw'
 import { setToken } from '@/lib/storage'
 import { refreshPushChannel, resetPushChannelForTests, usePushChannel } from './usePushChannel'
 
-vi.mock('./support', () => ({ pushSupport: () => 'supported', workerSupportsPush: async () => true }))
+vi.mock('./support', () => ({ pushSupport: () => 'supported', workerSupportsPush: async () => true, upcomingWorker: async () => null, isBrave: async () => false }))
 
 function settings(publicKey: string) {
   return HttpResponse.json({ success: true, message: '', data: { range: { from: 9, to: 22 }, lowBalance: { enabled: true }, channels: [{ provider: 'webpush', kind: 'device', available: true, publicKey, devices: [] }] } })

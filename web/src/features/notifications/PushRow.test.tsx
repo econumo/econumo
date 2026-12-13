@@ -16,13 +16,13 @@ import { resetPushChannelForTests } from './push/usePushChannel'
 import { queryKeys } from '@/app/queryKeys'
 import { repairPush, turnOffPush, turnOnPush } from './push/operations'
 import { readPushState, writePushState } from './push/store'
-import { pushSupport, workerSupportsPush } from './push/support'
+import { isBrave, pushSupport, upcomingWorker, workerSupportsPush } from './push/support'
 import { useInstallMode } from '@/features/install/installPrompt'
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
 vi.mock('@/lib/metrics', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/metrics')>()), trackEvent: vi.fn() }))
 vi.mock('@/features/install/installPrompt', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/features/install/installPrompt')>()), useInstallMode: vi.fn(() => null) }))
-vi.mock('./push/support', () => ({ pushSupport: vi.fn(() => 'supported'), workerSupportsPush: vi.fn(async () => true) }))
+vi.mock('./push/support', () => ({ pushSupport: vi.fn(() => 'supported'), workerSupportsPush: vi.fn(async () => true), upcomingWorker: vi.fn(async () => null), isBrave: vi.fn(async () => false) }))
 vi.mock('./push/operations', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./push/operations')>()),
   turnOnPush: vi.fn(async () => 'on'),
@@ -94,6 +94,8 @@ beforeEach(() => {
   vi.mocked(pushSupport).mockReturnValue('supported')
   vi.mocked(useInstallMode).mockReturnValue(null)
   vi.mocked(workerSupportsPush).mockResolvedValue(true)
+  vi.mocked(upcomingWorker).mockResolvedValue(null)
+  vi.mocked(isBrave).mockResolvedValue(false)
   vi.mocked(trackEvent).mockClear()
   vi.mocked(toast.error).mockClear()
   vi.mocked(toast.success).mockClear()
@@ -131,7 +133,7 @@ describe('PushRow', () => {
     renderWith(<PushRow />)
     await openPush(user)
     expect(await findThisDevice()).toBeDisabled()
-    await waitFor(() => expect(screen.getByText("This browser can't show notifications.")).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText("Push notifications aren't ready on this device yet. Reload the page and try again.")).toBeInTheDocument())
     expect(thisDevice()).toBeDisabled()
     expect(thisDevice()).not.toBeChecked()
   })
@@ -144,13 +146,13 @@ describe('PushRow', () => {
       const user = userEvent.setup()
       const view = renderWith(<PushRow />)
       await openPush(user)
-      await waitFor(() => expect(screen.getByText("This browser can't show notifications.")).toBeInTheDocument())
+      await waitFor(() => expect(screen.getByText("Push notifications aren't ready on this device yet. Reload the page and try again.")).toBeInTheDocument())
       expect(thisDevice()).toBeDisabled()
 
       vi.mocked(workerSupportsPush).mockResolvedValue(true)
       container.dispatchEvent(new Event('controllerchange'))
       await waitFor(() => expect(thisDevice()).toBeEnabled())
-      expect(screen.queryByText("This browser can't show notifications.")).toBeNull()
+      expect(screen.queryByText("Push notifications aren't ready on this device yet. Reload the page and try again.")).toBeNull()
 
       const calls = vi.mocked(workerSupportsPush).mock.calls.length
       view.unmount()
@@ -395,6 +397,38 @@ describe('PushRow', () => {
     await user.click(await screen.findByRole('button', { name: 'Install the app' }))
     expect(await screen.findByRole('dialog', { name: 'Install Econumo' })).toBeInTheDocument()
     expect(trackEvent).toHaveBeenCalledWith(METRICS.INSTALL_APP_OPEN, { source: 'notifications', mode: 'ios' })
+  })
+
+  it.each([
+    [true, /Google services for push messaging is off in Brave/],
+    [false, /couldn't reach its push service/],
+  ])('explains a refusal by the push service under the switch (Brave %s), without a toast', async (brave, text) => {
+    vi.mocked(turnOnPush).mockResolvedValue('service')
+    vi.mocked(isBrave).mockResolvedValue(brave)
+    const user = userEvent.setup()
+    renderWith(<PushRow />)
+    await openPush(user)
+    const toggle = await findThisDevice()
+    await waitFor(() => expect(toggle).toBeEnabled())
+    await user.click(toggle)
+    expect(await screen.findByRole('alert')).toHaveTextContent(text)
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(thisDevice()).not.toBeChecked()
+  })
+
+  it('shows Checking… while a first worker installs, and turns on once it is active', async () => {
+    const worker = new EventTarget()
+    vi.mocked(workerSupportsPush).mockResolvedValue(false)
+    vi.mocked(upcomingWorker).mockResolvedValue(worker as ServiceWorker)
+    const user = userEvent.setup()
+    renderWith(<PushRow />)
+    await openPush(user)
+    expect(await screen.findAllByText('Checking…')).not.toHaveLength(0)
+    expect(thisDevice()).toBeDisabled()
+    vi.mocked(workerSupportsPush).mockResolvedValue(true)
+    vi.mocked(upcomingWorker).mockResolvedValue(null)
+    worker.dispatchEvent(new Event('statechange'))
+    await waitFor(() => expect(thisDevice()).toBeEnabled())
   })
 
   it('shows the denied text after a denied permission', async () => {
