@@ -152,7 +152,7 @@ Repo-specific gotchas for future syncs. The config lives in
 
 ## Re-sync risks
 
-- A rename of the Material font file under `web/public/fonts/` silently kills
+- A rename of the Material font file under `web/src/assets/fonts/` silently kills
   the `.design-sync/material-icons.css` twin (dead @font-face dropped, icons
   become tofu) — `[FONT_DANGLING]` is the tell; update the twin's url().
 - The seeded provider user in ds-extras.tsx hand-copies the CurrentUserDto

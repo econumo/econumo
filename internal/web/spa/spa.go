@@ -175,8 +175,7 @@ func etagOf(data []byte) string {
 // name across deploys and must revalidate on every load: without an explicit
 // Cache-Control, iOS home-screen web apps heuristically cache the shell across
 // launches and keep running the old bundle until the icon is re-added.
-// no-cache still allows storing — revalidation is a cheap 304 via
-// Last-Modified/If-Modified-Since.
+// no-cache still allows storing — revalidation is a cheap 304 via the ETag.
 func setCacheControl(w http.ResponseWriter, cleaned string) {
 	if strings.HasPrefix(cleaned, "/assets/") {
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
