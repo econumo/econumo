@@ -127,6 +127,18 @@ test('Not now returns to the address step with the address kept', async () => {
   expect(screen.queryByRole('button', { name: 'Install' })).not.toBeInTheDocument()
 })
 
+test('Not now does nothing while an install is on its way', async () => {
+  vi.mocked(installApp).mockReturnValue(new Promise(() => {}))
+  renderIt()
+  await previewAddress()
+  await screen.findByRole('button', { name: 'Install' })
+  pointerMove()
+  await userEvent.click(screen.getByRole('button', { name: 'Install' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Not now' }))
+  expect(screen.getByRole('button', { name: 'Install' })).toBeInTheDocument()
+  expect(screen.queryByLabelText('App address')).not.toBeInTheDocument()
+})
+
 test('Cancel closes the popup', async () => {
   const onClose = vi.fn()
   renderIt('full', onClose)

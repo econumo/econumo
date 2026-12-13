@@ -102,6 +102,11 @@ export function InstallByAddressDialog({ onClose }: { onClose: () => void }): JS
   }
 
   const onNotNow = () => {
+    // An install on its way still answers: leaving now would lose its refusal,
+    // or bring this step back when the app turns out to have changed.
+    if (install.isPending || install.isSuccess) {
+      return
+    }
     setShown(null)
     setInstallError(null)
   }
