@@ -2105,8 +2105,8 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
       not the "create a passphrase" form.
 - [ ] Connected page layout 📱: the sync card has the source name and last-synced time
       over a divider, then "Sync now" and, before the first sync, "From" with a calendar
-      date picker (a sheet on a phone); after it, "Syncs transactions since <date>" (3 days
-      before the last sync) with a "Change" link that opens the picker, back to the text
+      date picker (a sheet on a phone); after it, "Syncs transactions since <date>" (30 days
+      back, or 3 days before the last sync when that is earlier) with a "Change" link that opens the picker, back to the text
       after the next sync; "Import history" is a card row with a chevron (shown once a run
       exists); a bridge account with nothing queued shows its currency, not "0 to
       review"; only Reconnect and the red "Disconnect SimpleFIN" sit centered at the
@@ -2140,7 +2140,10 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
 - [ ] Sync with a "From" date after today, or a range longer than 400 days, is
       accepted by the form (there is no client-side check) but rejected by the
       server (`import.sync_range_invalid`) and surfaced as a toast; "From"
-      (after "Change" once synced) defaults to 3 days before the last sync (30 days back before the first).
+      (after "Change" once synced) defaults to 30 days back, or to 3 days before the last
+      sync when that sync is older (a sync 2 days ago still syncs 30 days; one 50 days ago
+      syncs 53), never more than 399 days back. The sidebar's automatic sync uses the
+      same window.
 - [ ] Sync twice with the same window: the second run reports 0 imported, 0
       matched (exact duplicates are skipped) and the last-synced timestamp
       advances.
