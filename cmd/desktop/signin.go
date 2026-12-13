@@ -71,6 +71,8 @@ type signinManager struct {
 	deliver func(signinResult)
 	expired func(nonce string)
 	timeout time.Duration
+	// listen binds the attempt's loopback listener; set before the first Begin.
+	listen func() (net.Listener, error)
 
 	mu  sync.Mutex
 	cur *signinAttempt
@@ -87,7 +89,7 @@ type signinAttempt struct {
 }
 
 func newSigninManager(deliver func(signinResult), expired func(nonce string), timeout time.Duration) *signinManager {
-	return &signinManager{deliver: deliver, expired: expired, timeout: timeout}
+	return &signinManager{deliver: deliver, expired: expired, timeout: timeout, listen: loopbackListen}
 }
 
 // Begin replaces any pending attempt with a new listener on 127.0.0.1 that
@@ -107,7 +109,7 @@ func (m *signinManager) Begin(pinned string) (int, string, error) {
 	defer m.mu.Unlock()
 	m.dropLocked()
 
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	ln, err := m.listen()
 	if err != nil {
 		return 0, "", fmt.Errorf("signin: listen: %w", err)
 	}

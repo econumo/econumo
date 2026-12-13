@@ -49,7 +49,8 @@ React 19 + Vite + TypeScript, sqlc with SQLite and PostgreSQL migrations.
   waiting dialog "Finish signing in in your browser" + Cancel; browser tab "You can close this
   tab and return to Econumo."; recovery "Can't reach Econumo Cloud" with Retry and Switch
   Location…; local failure "Econumo couldn't open the data on this computer." with Retry and
-  Switch Location…; relay "Econumo is not running on this computer. Choose On this computer to
+  Switch Location…, plus, when the saved port is taken, "Start on a new address" with the warning
+  "Changes not yet sent stay at the old address."; relay "Econumo is not running on this computer. Choose On this computer to
   connect AI apps to local data."; menu "Switch Location…"; window title in Cloud
   `Econumo — app.econumo.com`.
 - Analytics keys: `appDesktopCloud` (prop `channel`), `appDesktopLocal`,

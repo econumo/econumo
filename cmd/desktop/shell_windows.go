@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -132,7 +131,7 @@ var shell struct {
 	hwnd      atomic.Uintptr
 	chromium  *edge.Chromium
 	ready     bool
-	appPort   string
+	opts      windowOptions
 	onQuit    func()
 	quitOnce  sync.Once
 	stopEarly atomic.Bool
@@ -146,13 +145,9 @@ var shell struct {
 	navigated atomic.Bool
 }
 
-func runWindow(appURL string, onQuit func()) error {
-	u, err := url.Parse(appURL)
-	if err != nil {
-		return err
-	}
-	shell.appPort = u.Port()
-	shell.onQuit = onQuit
+func runWindow(opts windowOptions) error {
+	shell.opts = opts
+	shell.onQuit = opts.OnQuit
 
 	// A manifest normally declares this; the call covers a build without one.
 	_, _, _ = procSetProcessDpiAwarenessContext.Call(^uintptr(3)) // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 (-4)
@@ -203,7 +198,7 @@ func runWindow(appURL string, onQuit func()) error {
 		func() {
 			applyOptionalSettings(c)
 			c.Resize()
-			c.Navigate(appURL)
+			c.Navigate(opts.URL)
 			c.Focus()
 		})
 	if err != nil {
@@ -322,7 +317,7 @@ func applyOptionalSettings(c *edge.Chromium) {
 
 func navigationStarting(_, args uintptr) uintptr {
 	uri, err := comGetURI(args, slotNavStartingGetURI)
-	if err == nil && keepsInWindow(uri, "http://127.0.0.1:"+shell.appPort, !shell.navigated.Load()) {
+	if err == nil && shell.opts.KeepsInWindow(uri, !shell.navigated.Load()) {
 		if uri != "about:blank" {
 			shell.navigated.Store(true)
 		}
@@ -350,12 +345,24 @@ func newWindowRequested(_, args uintptr) uintptr {
 	return 0
 }
 
-func openExternally(raw string) {
+// openExternally reports whether ShellExecuteW accepted the URL (a result
+// above 32).
+func openExternally(raw string) bool {
 	if !isWebURL(raw) {
-		return
+		return false
 	}
-	_, _, _ = procShellExecuteW.Call(0, uintptr(unsafe.Pointer(utf16("open"))), uintptr(unsafe.Pointer(utf16(raw))), 0, 0, swShowNormal)
+	r, _, _ := procShellExecuteW.Call(0, uintptr(unsafe.Pointer(utf16("open"))), uintptr(unsafe.Pointer(utf16(raw))), 0, 0, swShowNormal)
+	return r > 32
 }
+
+// The controller's window calls; Task 9 wires them to WebView2.
+func navigateWindow(string) {}
+
+func evalInWindow(string, uint64) {}
+
+func bringWindowToFront() {}
+
+func setWindowTitle(string) {}
 
 func messageBox(text string) {
 	_, _, _ = procMessageBoxW.Call(0, uintptr(unsafe.Pointer(utf16(text))), uintptr(unsafe.Pointer(utf16(windowTitle))), mbOK|mbIconError)
