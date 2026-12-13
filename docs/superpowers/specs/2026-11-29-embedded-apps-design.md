@@ -254,7 +254,7 @@ together with its approved install record, in one transaction, and marks the cli
 so the unused-client purge leaves it alone. Declining stores nothing.
 Installing an app the user already has returns the existing one. Background refreshes of
 user-installed apps go through the same guard. Installs are rate-limited per user, and
-gated by `ECONUMO_APPS_USER_INSTALL` (default on; off leaves only global apps), documented
+gated by `ECONUMO_APPS_USER_INSTALL` (default off, which leaves only global apps), documented
 in `docs/full.env.example`.
 
 **Manifest changes.** A refresh that changes `access`, moving an app with `--app-url`, and
@@ -890,7 +890,7 @@ dark theme and follows the OS.
   client id); ordinary rows keep Revoke.
 - The runtime config says whether apps exist at all and whether installing by address is
   on, so an empty list is not ambiguous.
-- `ECONUMO_APPS_USER_INSTALL` defaults ON: config, its test, `docs/full.env.example` and
+- `ECONUMO_APPS_USER_INSTALL` defaults OFF (owner decision 2026-12-12): config, its test, `docs/full.env.example` and
   `CLAUDE.md` together.
 
 **Readonly users** get 402 on preview, install and update; approve, uninstall, order and

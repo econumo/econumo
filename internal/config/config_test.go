@@ -1530,8 +1530,8 @@ func TestLoad_AppsUserInstall(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.AppsUserInstallDisabled {
-		t.Error("installing apps by address must default on")
+	if !cfg.AppsUserInstallDisabled {
+		t.Error("installing apps by address must default off")
 	}
 	t.Setenv("ECONUMO_APPS_USER_INSTALL", "false")
 	if cfg, err = Load(); err != nil || !cfg.AppsUserInstallDisabled {

@@ -68,7 +68,7 @@ type Config struct {
 	// AppsDisabled is ECONUMO_APPS (default false) inverted, so a zero Config in
 	// tests and apiparity keeps embedded apps on.
 	AppsDisabled bool
-	// AppsUserInstallDisabled is ECONUMO_APPS_USER_INSTALL inverted, so a zero
+	// AppsUserInstallDisabled is ECONUMO_APPS_USER_INSTALL (default false) inverted, so a zero
 	// Config in tests lets users install apps by their address.
 	AppsUserInstallDisabled bool
 	// AppsAllowHTTP is ECONUMO_APPS_ALLOW_HTTP: an app installed by address
@@ -372,7 +372,7 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 	c.AppsDisabled = !apps
-	appsUserInstall, err := getBoolStrict("ECONUMO_APPS_USER_INSTALL", true)
+	appsUserInstall, err := getBoolStrict("ECONUMO_APPS_USER_INSTALL", false)
 	if err != nil {
 		return Config{}, err
 	}

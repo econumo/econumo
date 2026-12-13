@@ -495,7 +495,7 @@ the quick-start subset. Non-obvious points:
   log is not part of the switch: it records MCP clients and personal tokens too, so its page
   (`/settings/profile/activity`) has no gate. MCP clients without an app URL,
   `uninstall-app`, `revoke-connected-app` and the CLI are unaffected.
-- `ECONUMO_APPS_USER_INSTALL` (default on, matters only while `ECONUMO_APPS` is on) lets
+- `ECONUMO_APPS_USER_INSTALL` (default OFF, matters only while `ECONUMO_APPS` is on) lets
   users install apps by address (at most 50 each, `authserver.too_many_apps`); stored inverted as
   `AppsUserInstallDisabled`, so a zero `config.Config` (tests, apiparity) has it on. Off
   leaves only global apps: an app installed by address is kept but unlisted, not approvable,
