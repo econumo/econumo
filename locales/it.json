@@ -3524,5 +3524,20 @@
       "turn_on": "Attiva",
       "not_now": "Non ora"
     }
+  },
+  "desktopChooser": {
+    "title": "Dove vuoi usare Econumo?",
+    "local": "Su questo computer",
+    "localHint": "I tuoi budget restano qui. Funziona offline.",
+    "cloud": "Econumo Cloud",
+    "cloudHint": "Usa gli stessi budget su tutti i tuoi dispositivi.",
+    "current": "Attuale",
+    "cancel": "Annulla",
+    "offlineTitle": "Impossibile raggiungere Econumo Cloud",
+    "retry": "Riprova",
+    "switchLocation": "Cambia posizione…",
+    "localFailedTitle": "Econumo non è riuscito ad aprire i dati su questo computer.",
+    "newAddress": "Avvia su un nuovo indirizzo",
+    "newAddressWarning": "Le modifiche non ancora inviate restano al vecchio indirizzo."
   }
 }

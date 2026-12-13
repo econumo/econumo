@@ -129,6 +129,12 @@ export async function openInBrowser(url: string): Promise<void> {
   await request('open', { url })
 }
 
+// Fire-and-forget message to the shell (the bundled location chooser's buttons); false when
+// the page has no shell transport, which the caller ignores.
+export function postToShell(message: Record<string, unknown>): boolean {
+  return post(message)
+}
+
 export function onSignInEvent(cb: (event: SignInEvent) => void): () => void {
   install()
   listeners.add(cb)

@@ -162,7 +162,7 @@ DESKTOP_CHECK_SLICES = @bin="$(DESKTOP_APP)/Contents/MacOS/Econumo"; \
 		build="$$(vtool -arch $$a -show-build "$$bin")" || exit 1; echo "$$build"; \
 		test "$$(printf '%s\n' "$$build" | awk '$$1 == "minos" { print $$2 }')" = "13.0" || { echo "$@: the $$a slice's minos is not 13.0"; exit 1; }; \
 	done
-DESKTOP_WEB      = cd web && pnpm install --frozen-lockfile && ECONUMO_VERSION=$(DESKTOP_VERSION) ECONUMO_COMMIT=$(COMMIT) pnpm run build
+DESKTOP_WEB      = cd web && pnpm install --frozen-lockfile && ECONUMO_VERSION=$(DESKTOP_VERSION) ECONUMO_COMMIT=$(COMMIT) pnpm run build && pnpm run build:desktop
 
 desktop-run:
 	$(DESKTOP_ON_MAC)

@@ -3524,5 +3524,20 @@
       "turn_on": "Inschakelen",
       "not_now": "Niet nu"
     }
+  },
+  "desktopChooser": {
+    "title": "Waar wilt u Econumo gebruiken?",
+    "local": "Op deze computer",
+    "localHint": "Uw budgetten blijven hier. Werkt offline.",
+    "cloud": "Econumo Cloud",
+    "cloudHint": "Gebruik dezelfde budgetten op al uw apparaten.",
+    "current": "Huidig",
+    "cancel": "Annuleren",
+    "offlineTitle": "Econumo Cloud is niet bereikbaar",
+    "retry": "Opnieuw proberen",
+    "switchLocation": "Locatie wijzigen…",
+    "localFailedTitle": "Econumo kon de gegevens op deze computer niet openen.",
+    "newAddress": "Starten op een nieuw adres",
+    "newAddressWarning": "Wijzigingen die nog niet zijn verzonden blijven op het oude adres."
   }
 }

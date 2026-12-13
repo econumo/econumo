@@ -3524,5 +3524,20 @@
       "turn_on": "开启",
       "not_now": "暂不"
     }
+  },
+  "desktopChooser": {
+    "title": "您想在哪里使用 Econumo？",
+    "local": "在这台电脑上",
+    "localHint": "预算保存在本机，支持离线使用。",
+    "cloud": "Econumo Cloud",
+    "cloudHint": "在所有设备上使用同一份预算。",
+    "current": "当前",
+    "cancel": "取消",
+    "offlineTitle": "无法连接到 Econumo Cloud",
+    "retry": "重试",
+    "switchLocation": "切换位置…",
+    "localFailedTitle": "Econumo 无法打开这台电脑上的数据。",
+    "newAddress": "使用新地址启动",
+    "newAddressWarning": "尚未发送的更改会保留在旧地址。"
   }
 }

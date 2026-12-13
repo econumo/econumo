@@ -1,0 +1,119 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { ChooserApp } from './ChooserApp'
+import { resetDesktopBridgeForTests, desktopDocForTests } from '@/lib/desktopBridge'
+import en from '../../../locales/en.json'
+import de from '../../../locales/de.json'
+
+const t = en.desktopChooser
+
+function stubState(state: Record<string, unknown>) {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(state))))
+}
+
+describe('ChooserApp', () => {
+  let posted: Array<Record<string, unknown>>
+
+  beforeEach(() => {
+    resetDesktopBridgeForTests()
+    posted = []
+    ;(window as unknown as { webkit: unknown }).webkit = {
+      messageHandlers: { econumo: { postMessage: (m: string) => posted.push(JSON.parse(m)) } },
+    }
+  })
+
+  afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+    delete (window as unknown as { webkit?: unknown }).webkit
+    delete (window as unknown as { chrome?: unknown }).chrome
+  })
+
+  it('choose view: both locations post their choice with the document id', async () => {
+    stubState({ current: '', view: 'choose' })
+    render(<ChooserApp />)
+    expect(await screen.findByText(t.title)).toBeInTheDocument()
+    expect(screen.getByText(t.localHint)).toBeInTheDocument()
+    expect(screen.getByText(t.cloudHint)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: t.cancel })).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: new RegExp(t.cloud) }))
+    await userEvent.click(screen.getByRole('button', { name: new RegExp(t.local) }))
+    expect(posted).toEqual([
+      { op: 'location.choose', location: 'cloud', doc: desktopDocForTests() },
+      { op: 'location.choose', location: 'local', doc: desktopDocForTests() },
+    ])
+  })
+
+  it('choose view with a current location marks it and offers Cancel', async () => {
+    stubState({ current: 'cloud', view: 'choose' })
+    render(<ChooserApp />)
+    const cloud = await screen.findByRole('button', { name: new RegExp(t.cloud) })
+    expect(cloud).toHaveTextContent(t.current)
+    expect(screen.getByRole('button', { name: new RegExp(t.local) })).not.toHaveTextContent(t.current)
+    await userEvent.click(screen.getByRole('button', { name: t.cancel }))
+    expect(posted).toEqual([{ op: 'location.cancel', doc: desktopDocForTests() }])
+  })
+
+  it('offline view: Retry posts location.retry, Switch Location posts location.switch and shows choose', async () => {
+    stubState({ current: 'cloud', view: 'offline' })
+    render(<ChooserApp />)
+    expect(await screen.findByText(t.offlineTitle)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: t.retry }))
+    await userEvent.click(screen.getByRole('button', { name: t.switchLocation }))
+    expect(posted.map((m) => m.op)).toEqual(['location.retry', 'location.switch'])
+    expect(await screen.findByText(t.title)).toBeInTheDocument()
+  })
+
+  it('localFailed view: Retry and Switch Location, no new-address button by default', async () => {
+    stubState({ current: 'local', view: 'localFailed' })
+    render(<ChooserApp />)
+    expect(await screen.findByText(t.localFailedTitle)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: t.newAddress })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: t.retry }))
+    await userEvent.click(screen.getByRole('button', { name: t.switchLocation }))
+    expect(posted.map((m) => m.op)).toEqual(['location.retry', 'location.switch'])
+  })
+
+  it('localFailed view with portTaken offers Start on a new address and its warning', async () => {
+    stubState({ current: 'local', view: 'localFailed', portTaken: true })
+    render(<ChooserApp />)
+    expect(await screen.findByText(t.newAddressWarning)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: t.newAddress }))
+    expect(posted).toEqual([{ op: 'location.newAddress', doc: desktopDocForTests() }])
+  })
+
+  it('posts through the WebView2 transport too, and does nothing without one', async () => {
+    stubState({ current: '', view: 'choose' })
+    const sent: string[] = []
+    delete (window as unknown as { webkit?: unknown }).webkit
+    ;(window as unknown as { chrome: unknown }).chrome = { webview: { postMessage: (m: string) => sent.push(m) } }
+    render(<ChooserApp />)
+    await userEvent.click(await screen.findByRole('button', { name: new RegExp(t.local) }))
+    expect(sent).toHaveLength(1)
+    expect(JSON.parse(sent[0])).toMatchObject({ op: 'location.choose', location: 'local' })
+
+    delete (window as unknown as { chrome?: unknown }).chrome
+    await userEvent.click(screen.getByRole('button', { name: new RegExp(t.cloud) }))
+    expect(sent).toHaveLength(1)
+  })
+
+  it('uses the browser language, falling back to English', async () => {
+    stubState({ current: '', view: 'choose' })
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['de-DE'])
+    render(<ChooserApp />)
+    expect(await screen.findByText(de.desktopChooser.title)).toBeInTheDocument()
+    cleanup()
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['xx-YY'])
+    render(<ChooserApp />)
+    expect(await screen.findByText(t.title)).toBeInTheDocument()
+  })
+
+  it('falls back to the choose view when state.json cannot be read', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('down') }))
+    render(<ChooserApp />)
+    await waitFor(() => expect(screen.getByText(t.title)).toBeInTheDocument())
+    expect(screen.queryByRole('button', { name: t.cancel })).not.toBeInTheDocument()
+  })
+})
