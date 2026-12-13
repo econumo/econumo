@@ -23,8 +23,9 @@ export default defineConfig({
         const css = fs.readdirSync(path.join(dist, 'assets')).filter((f) => f.endsWith('.css'))
         const text = css.map((f) => fs.readFileSync(path.join(dist, 'assets', f), 'utf8')).join('')
         for (const cls of ['.min-h-screen', '.flex-col', '.rounded-xl', '.bg-card']) {
-          if (!text.includes(cls)) {
-            throw new Error(`chooser CSS lacks : check @source in src/desktopChooser/chooser.css`)
+          // Whole class names only: .flex-col-reverse must not stand in for .flex-col.
+          if (!new RegExp(cls.replace(/[.-]/g, '\\$&') + '(?![\\w-])').test(text)) {
+            throw new Error(`chooser CSS lacks ${cls}: check @source in src/desktopChooser/chooser.css`)
           }
         }
       },

@@ -30,20 +30,32 @@ describe('ChooserApp', () => {
     delete (window as unknown as { chrome?: unknown }).chrome
   })
 
-  it('choose view: both locations post their choice with the document id', async () => {
+  for (const location of ['cloud', 'local'] as const) {
+    it(`choose view: ${location} posts its choice with the document id`, async () => {
+      stubState({ current: '', view: 'choose' })
+      render(<ChooserApp />)
+      expect(await screen.findByText(t.title)).toBeInTheDocument()
+      expect(screen.getByText(t.localHint)).toBeInTheDocument()
+      expect(screen.getByText(t.cloudHint)).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: t.cancel })).not.toBeInTheDocument()
+
+      await userEvent.click(screen.getByRole('button', { name: new RegExp(t[location]) }))
+      expect(posted).toEqual([{ op: 'location.choose', location, doc: desktopDocForTests() }])
+    })
+  }
+
+  it('choose view: after a choice both locations wait for the window to move, without a second post', async () => {
     stubState({ current: '', view: 'choose' })
     render(<ChooserApp />)
-    expect(await screen.findByText(t.title)).toBeInTheDocument()
-    expect(screen.getByText(t.localHint)).toBeInTheDocument()
-    expect(screen.getByText(t.cloudHint)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: t.cancel })).not.toBeInTheDocument()
-
-    await userEvent.click(screen.getByRole('button', { name: new RegExp(t.cloud) }))
-    await userEvent.click(screen.getByRole('button', { name: new RegExp(t.local) }))
-    expect(posted).toEqual([
-      { op: 'location.choose', location: 'cloud', doc: desktopDocForTests() },
-      { op: 'location.choose', location: 'local', doc: desktopDocForTests() },
-    ])
+    const local = await screen.findByRole('button', { name: new RegExp(t.local) })
+    const cloud = screen.getByRole('button', { name: new RegExp(t.cloud) })
+    await userEvent.click(local)
+    expect(local).toBeDisabled()
+    expect(local).toHaveAttribute('aria-busy', 'true')
+    expect(cloud).toBeDisabled()
+    await userEvent.click(local)
+    await userEvent.click(cloud)
+    expect(posted.map((m) => m.location)).toEqual(['local'])
   })
 
   it('choose view with a current location marks it and offers Cancel', async () => {
@@ -61,9 +73,13 @@ describe('ChooserApp', () => {
     render(<ChooserApp />)
     expect(await screen.findByText(t.offlineTitle)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: t.retry }))
+    expect(screen.getByRole('button', { name: t.retry })).toBeDisabled()
+    await userEvent.click(screen.getByRole('button', { name: t.retry }))
     await userEvent.click(screen.getByRole('button', { name: t.switchLocation }))
     expect(posted.map((m) => m.op)).toEqual(['location.retry', 'location.switch'])
     expect(await screen.findByText(t.title)).toBeInTheDocument()
+    // Switch Location leaves the retry behind: the choice is open again.
+    expect(screen.getByRole('button', { name: new RegExp(t.local) })).toBeEnabled()
   })
 
   it('localFailed view: Retry and Switch Location, no new-address button by default', async () => {
@@ -82,21 +98,23 @@ describe('ChooserApp', () => {
     expect(await screen.findByText(t.newAddressWarning)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: t.newAddress }))
     expect(posted).toEqual([{ op: 'location.newAddress', doc: desktopDocForTests() }])
+    expect(screen.getByRole('button', { name: t.newAddress })).toBeDisabled()
+    expect(screen.getByRole('button', { name: t.retry })).toBeDisabled()
   })
 
   it('posts through the WebView2 transport too, and does nothing without one', async () => {
     stubState({ current: '', view: 'choose' })
     const sent: string[] = []
     delete (window as unknown as { webkit?: unknown }).webkit
-    ;(window as unknown as { chrome: unknown }).chrome = { webview: { postMessage: (m: string) => sent.push(m) } }
     render(<ChooserApp />)
-    await userEvent.click(await screen.findByRole('button', { name: new RegExp(t.local) }))
+    // Without a transport nothing is sent and the page does not wait for a reply.
+    await userEvent.click(await screen.findByRole('button', { name: new RegExp(t.cloud) }))
+    expect(screen.getByRole('button', { name: new RegExp(t.local) })).toBeEnabled()
+
+    ;(window as unknown as { chrome: unknown }).chrome = { webview: { postMessage: (m: string) => sent.push(m) } }
+    await userEvent.click(screen.getByRole('button', { name: new RegExp(t.local) }))
     expect(sent).toHaveLength(1)
     expect(JSON.parse(sent[0])).toMatchObject({ op: 'location.choose', location: 'local' })
-
-    delete (window as unknown as { chrome?: unknown }).chrome
-    await userEvent.click(screen.getByRole('button', { name: new RegExp(t.cloud) }))
-    expect(sent).toHaveLength(1)
   })
 
   it('uses the browser language, falling back to English', async () => {

@@ -39,6 +39,7 @@ type harness struct {
 	maxAlive   int
 	nextID     int
 	newAddress int
+	addressErr error
 	listen     func() (net.Listener, error)
 }
 
@@ -63,7 +64,7 @@ func (h *harness) deps() controllerDeps {
 			defer h.mu.Unlock()
 			h.newAddress++
 			h.record("newAddress")
-			return nil
+			return h.addressErr
 		},
 		navigate: func(url string) {
 			h.mu.Lock()
@@ -464,6 +465,24 @@ func TestReturnToLocalKeepsPort(t *testing.T) {
 	post(t, c, c.chooser.origin, `{"op":"location.newAddress","doc":"d"}`)
 	if h.newAddress != 1 || h.lastNav() != "http://127.0.0.1:41002/#desktop-key=k" {
 		t.Fatalf("newAddress %d nav %q", h.newAddress, h.lastNav())
+	}
+}
+
+// The chooser waits for the window to move after "Start on a new address", so
+// a failure brings it back, reloaded, instead of leaving it waiting.
+func TestNewAddressFailureReloadsTheChooser(t *testing.T) {
+	h := newHarness(t)
+	h.startErrs = []error{errPortTaken}
+	h.addressErr = errors.New("no free port")
+	c, _ := h.controller()
+	post(t, c, c.chooser.origin, chooseMsg(locationLocal))
+	before := len(h.navs)
+	post(t, c, c.chooser.origin, `{"op":"location.newAddress","doc":"d"}`)
+	if h.newAddress != 1 || h.starts != 1 || len(h.navs) != before+1 || h.lastNav() != c.chooser.url {
+		t.Fatalf("newAddress %d starts %d navs %q", h.newAddress, h.starts, h.navs)
+	}
+	if st := c.chooserState(); st.View != viewLocalFailed || !st.PortTaken {
+		t.Fatalf("state %+v", st)
 	}
 }
 

@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { Loader2 } from 'lucide-react'
 import { postToShell } from '@/lib/desktopBridge'
 import { Button } from '@/components/ui/button'
 
@@ -41,6 +42,7 @@ function parseState(raw: unknown): State {
 export function ChooserApp() {
   const [state, setState] = useState<State | null>(null)
   const [view, setView] = useState<View>('choose')
+  const [pending, setPending] = useState<string | null>(null)
   const strings = catalogue()
   const t = (key: string) => strings[key.replace('desktopChooser.', '')] ?? key
 
@@ -64,9 +66,16 @@ export function ChooserApp() {
     return null
   }
 
-  const send = (op: string, extra: Record<string, unknown> = {}) => {
-    postToShell({ op, ...extra })
+  const send = (op: string, extra: Record<string, unknown> = {}) => postToShell({ op, ...extra })
+  // The shell answers these by navigating the window, to the location or back to a freshly
+  // loaded chooser, and starting the local server can take seconds: until then a repeat click
+  // would only queue the same work again.
+  const act = (key: string, op: string, extra: Record<string, unknown> = {}) => {
+    if (pending === null && send(op, extra)) {
+      setPending(key)
+    }
   }
+  const spinner = (key: string) => (pending === key ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null)
 
   let body: ReactNode
   if (view === 'choose') {
@@ -82,11 +91,16 @@ export function ChooserApp() {
             <button
               key={o.location}
               type="button"
-              onClick={() => send('location.choose', { location: o.location })}
-              className="flex w-full flex-col gap-1 rounded-xl border border-border bg-card p-4 text-left text-card-foreground transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+              disabled={pending !== null}
+              aria-busy={pending === o.location}
+              onClick={() => act(o.location, 'location.choose', { location: o.location })}
+              className="flex w-full flex-col gap-1 rounded-xl border border-border bg-card p-4 text-left text-card-foreground transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-60"
             >
               <span className="flex items-center justify-between gap-2 text-base">
-                {o.title}
+                <span className="flex items-center gap-2">
+                  {o.title}
+                  {spinner(o.location)}
+                </span>
                 {state.current === o.location && (
                   <span className="rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground">{t('desktopChooser.current')}</span>
                 )}
@@ -108,11 +122,15 @@ export function ChooserApp() {
       <>
         <h1 className="text-xl text-foreground">{t(failed ? 'desktopChooser.localFailedTitle' : 'desktopChooser.offlineTitle')}</h1>
         <div className="flex gap-2">
-          <Button onClick={() => send('location.retry')}>{t('desktopChooser.retry')}</Button>
+          <Button disabled={pending !== null} aria-busy={pending === 'retry'} onClick={() => act('retry', 'location.retry')}>
+            {spinner('retry')}
+            {t('desktopChooser.retry')}
+          </Button>
           <Button
             variant="outline"
             onClick={() => {
               send('location.switch')
+              setPending(null)
               setView('choose')
             }}
           >
@@ -121,7 +139,13 @@ export function ChooserApp() {
         </div>
         {failed && state.portTaken && (
           <div className="flex flex-col items-center gap-2">
-            <Button variant="outline" onClick={() => send('location.newAddress')}>
+            <Button
+              variant="outline"
+              disabled={pending !== null}
+              aria-busy={pending === 'newAddress'}
+              onClick={() => act('newAddress', 'location.newAddress')}
+            >
+              {spinner('newAddress')}
               {t('desktopChooser.newAddress')}
             </Button>
             <p className="text-sm text-muted-foreground">{t('desktopChooser.newAddressWarning')}</p>

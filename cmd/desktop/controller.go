@@ -348,6 +348,7 @@ func (c *controller) newAddress() {
 	}
 	if err := c.deps.newLocalAddress(); err != nil {
 		slog.Error("could not choose a new local port", "err", err)
+		c.navigate(c.chooser.url)
 		return
 	}
 	c.openLocal()
