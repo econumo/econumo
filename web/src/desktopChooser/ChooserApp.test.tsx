@@ -44,6 +44,15 @@ describe('ChooserApp', () => {
     })
   }
 
+  it('the footer links to the website in a new window, which the shell opens in the browser', async () => {
+    stubState({ current: '', view: 'choose' })
+    render(<ChooserApp />)
+    const link = await screen.findByRole('link', { name: 'econumo.com' })
+    expect(link).toHaveAttribute('href', 'https://econumo.com/')
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+  })
+
   it('choose view: after a choice both locations wait for the window to move, without a second post', async () => {
     stubState({ current: '', view: 'choose' })
     render(<ChooserApp />)

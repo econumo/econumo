@@ -3529,7 +3529,7 @@
   "desktopChooser": {
     "title": "Onde pretende utilizar o Econumo?",
     "local": "Neste computador",
-    "localHint": "Mantenha os seus orçamentos apenas neste computador. Funciona offline.",
+    "localHint": "Mantenha os seus orçamentos apenas neste computador.",
     "cloud": "Econumo Cloud",
     "cloudHint": "Utilize os mesmos orçamentos em todos os seus dispositivos.",
     "current": "Atual",

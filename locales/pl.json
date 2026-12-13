@@ -3529,7 +3529,7 @@
   "desktopChooser": {
     "title": "Gdzie chcesz używać Econumo?",
     "local": "Na tym komputerze",
-    "localHint": "Twoje budżety zostają tylko na tym komputerze. Działa offline.",
+    "localHint": "Twoje budżety zostają tylko na tym komputerze.",
     "cloud": "Econumo Cloud",
     "cloudHint": "Korzystaj z tych samych budżetów na wszystkich urządzeniach.",
     "current": "Bieżąca",

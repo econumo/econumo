@@ -3,6 +3,8 @@ import { ChevronRight, Cloud, Loader2, Monitor } from 'lucide-react'
 import { postToShell } from '@/lib/desktopBridge'
 import { Button } from '@/components/ui/button'
 
+const WEBSITE_URL = 'https://econumo.com/'
+
 type Location = 'local' | 'cloud'
 type View = 'choose' | 'offline' | 'localFailed'
 
@@ -214,8 +216,14 @@ export function ChooserApp() {
   }
 
   return (
-    <main className="desktop-chooser grid min-h-screen place-items-center bg-econumo-card px-6 pt-6 pb-12">
+    <main className="desktop-chooser flex min-h-screen flex-col items-center justify-center gap-6 bg-econumo-card px-6 pt-6 pb-12">
       <div className="w-full max-w-[480px] rounded-2xl border border-border bg-background p-6 sm:p-8">{body}</div>
+      <footer className="text-sm text-entity-icon">
+        {/* A new window is never opened in place: both shells hand it to the system browser. */}
+        <a href={WEBSITE_URL} target="_blank" rel="noopener noreferrer" className="hover:underline">
+          econumo.com
+        </a>
+      </footer>
     </main>
   )
 }

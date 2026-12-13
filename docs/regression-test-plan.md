@@ -6401,12 +6401,14 @@ describe the local app; they apply after "On this computer" is chosen. None of t
 phone item.
 
 - [ ] First launch with an empty data folder: the window shows "Where would you like to use
-      Econumo?" with "On this computer" ("Keep your budgets on this computer only. Works offline.") and "Econumo
+      Econumo?" with "On this computer" ("Keep your budgets on this computer only.") and "Econumo
       Cloud" ("Use the same budgets across your devices."), in the system language, buttons in
       sentence case. With the system in dark mode the page is dark from the first paint, and
       switching the system appearance while it is open restyles it at once. No server
       starts (no `listening` file, no `econumo.sqlite`), and the page is not an Econumo SPA
       screen. Closing the window quits the app.
+- [ ] The "econumo.com" link under the chooser opens the website in the default browser; the
+      window stays on the chooser.
 - [ ] "On this computer" opens "Create a user" as before. The next launch opens the user list
       with no chooser, and `location.json` in the data folder reads `{"location":"local"}`.
 - [ ] Upgrade path: with a data folder holding `econumo.sqlite` and users but no
