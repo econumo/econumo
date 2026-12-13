@@ -416,17 +416,24 @@ jobs:
           # The darwin-only data folder test, named so the log shows it ran.
           go test -v -run 'TestDataDirBase_IgnoresHOME' ./cmd/desktop/
 
+      # A run that signs nothing builds the inspectable test flavour, whose log
+      # names the first page so the smoke can fetch the chooser; a bundle that
+      # desktop-mac-store signs is never inspectable.
       - name: Build the mas flavour
+        env:
+          GOFLAGS: ${{ needs.validate.outputs.sign != 'true' && '-tags=inspectable' || '' }}
         run: make desktop-mac DESKTOP_VERSION="$DESKTOP_VERSION" DESKTOP_CHANNEL=mas DESKTOP_ANALYTICS_STAMP=on DESKTOP_BUILD="$DESKTOP_BUILD"
 
       - name: Re-sign it with the sandbox entitlements
         run: make desktop-mac-sandbox DESKTOP_VERSION="$DESKTOP_VERSION" DESKTOP_CHANNEL=mas DESKTOP_ANALYTICS_STAMP=on DESKTOP_BUILD="$DESKTOP_BUILD"
 
       - name: Smoke-test the sandboxed app
+        env:
+          INSPECTABLE: ${{ needs.validate.outputs.sign != 'true' }}
         run: |
           set -euo pipefail
           app="$PWD/dist/desktop/Econumo.app"
-          bash deploy/desktop/macos/sandbox-smoke.sh "$app" "$DESKTOP_VERSION" "$VERSION_REF" mas true "$app/Contents/MacOS/Econumo"
+          bash deploy/desktop/macos/sandbox-smoke.sh "$app" "$DESKTOP_VERSION" "$VERSION_REF" mas true "$app/Contents/MacOS/Econumo" "$INSPECTABLE"
 
       # The upload step's flags, checked against this Xcode's altool on every
       # run, so a renamed flag fails here rather than at the first submission.

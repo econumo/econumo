@@ -318,8 +318,12 @@ func TestBackupDatabase_NameUsesUTC(t *testing.T) {
 
 func TestLogLevel_DefaultsToErrorsOnly(t *testing.T) {
 	t.Setenv("ECONUMO_LOG_LEVEL", "")
-	if got := logLevel(); got != "error" {
-		t.Fatalf("logLevel() = %q, want %q", got, "error")
+	want := "error"
+	if webViewInspectable {
+		want = "info"
+	}
+	if got := logLevel(); got != want {
+		t.Fatalf("logLevel() = %q, want %q", got, want)
 	}
 	t.Setenv("ECONUMO_LOG_LEVEL", "debug")
 	if got := logLevel(); got != "debug" {

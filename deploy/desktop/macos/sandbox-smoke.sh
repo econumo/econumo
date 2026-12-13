@@ -4,18 +4,21 @@
 # only: it creates the app's container data. It never deletes a data folder,
 # and it stops only the process it started.
 #
-# Usage: sandbox-smoke.sh <Econumo.app> <VERSION> <VERSION_REF> <DESKTOP_CHANNEL> <PRODUCT_ANALYTICS> <DESKTOP_EXECUTABLE>
-# PRODUCT_ANALYTICS is a JSON literal (true or false); the others are plain text.
+# Usage: sandbox-smoke.sh <Econumo.app> <VERSION> <VERSION_REF> <DESKTOP_CHANNEL> <PRODUCT_ANALYTICS> <DESKTOP_EXECUTABLE> <INSPECTABLE>
+# PRODUCT_ANALYTICS is a JSON literal (true or false); INSPECTABLE is true for a
+# build tagged inspectable, whose log names the first page, so the chooser it
+# serves is fetched too; the others are plain text.
 set -uo pipefail
 
 if [ "${GITHUB_ACTIONS:-}" != "true" ]; then
 	echo "sandbox-smoke.sh: runs only on GitHub Actions (it creates the app's data folder)" >&2
 	exit 2
 fi
-if [ "$#" -ne 6 ]; then
-	echo "usage: $0 <Econumo.app> <VERSION> <VERSION_REF> <DESKTOP_CHANNEL> <PRODUCT_ANALYTICS> <DESKTOP_EXECUTABLE>" >&2
+if [ "$#" -ne 7 ]; then
+	echo "usage: $0 <Econumo.app> <VERSION> <VERSION_REF> <DESKTOP_CHANNEL> <PRODUCT_ANALYTICS> <DESKTOP_EXECUTABLE> <INSPECTABLE>" >&2
 	exit 2
 fi
+case "$7" in true | false) ;; *) echo "INSPECTABLE must be true or false" >&2; exit 2 ;; esac
 
 APP="$1"
 WANT_VERSION="$2"
@@ -23,6 +26,7 @@ WANT_REF="$3"
 WANT_CHANNEL="$4"
 WANT_ANALYTICS="$5"
 WANT_EXECUTABLE="$6"
+INSPECTABLE="$7"
 
 BIN="$APP/Contents/MacOS/Econumo"
 ID="com.econumo.desktop.mas"
@@ -78,6 +82,21 @@ relay_ping() {
 
 db_query() { sqlite3 "$CONTAINER/econumo.sqlite" "$1" 2>&1; }
 
+CSP="default-src 'self'; frame-ancestors 'none'; base-uri 'none'"
+
+# Fetches $2 into $WORK/body and expects a 200 carrying the chooser's CSP.
+chooser_get() {
+	local name="$1" url="$2" code
+	code="$(curl -sS -m 10 -D "$WORK/headers" -o "$WORK/body" -w '%{http_code}' "$url" 2>&1)"
+	expect_eq "$name status" "$code" "200"
+	if tr -d '\r' < "$WORK/headers" | grep -qixF "Content-Security-Policy: $CSP"; then
+		pass "$name carries the CSP"
+	else
+		fail "$name has no 'Content-Security-Policy: $CSP' header"
+		cat "$WORK/headers"
+	fi
+}
+
 app_pids() { pgrep -f -x -- "$BIN" || true; }
 
 stop_app() {
@@ -132,7 +151,57 @@ expect_eq "bundle id" "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' 
 codesign -d --entitlements - --xml "$APP" > "$WORK/entitlements.plist" 2>/dev/null
 expect_eq "entitlement app-sandbox" "$(/usr/libexec/PlistBuddy -c 'Print :com.apple.security.app-sandbox' "$WORK/entitlements.plist" 2>&1)" "true"
 
+section "first launch: the location chooser"
+# No location.json and no database: the app asks where to keep the data and
+# starts no local server until the user answers.
+open "$APP" || fail "open $APP failed"
+for _ in $(seq 1 60); do
+	[ -n "$(app_pids)" ] && [ -d "$CONTAINER/logs" ] && break
+	sleep 1
+done
+pids="$(app_pids)"
+if [ "$(printf '%s\n' "$pids" | grep -c .)" -eq 1 ]; then
+	app_pid="$pids"
+	pass "one app process (pid $app_pid)"
+else
+	fail "want exactly one process running $BIN, got: '$(printf '%s' "$pids" | tr '\n' ' ')'"
+	pgrep -lf Econumo || true
+	exit 1
+fi
+chooser_url=""
+if [ "$INSPECTABLE" = true ]; then
+	for _ in $(seq 1 60); do
+		chooser_url="$(grep -h 'msg="desktop window opens"' "$CONTAINER/logs/"* 2>/dev/null | tail -1 | sed -n 's/.* url=\([^ ]*\).*/\1/p')"
+		[ -n "$chooser_url" ] && break
+		sleep 1
+	done
+	if [ -n "$chooser_url" ]; then pass "the log names the first page: $chooser_url"; else fail "no 'desktop window opens' line in the log within 60 s"; fi
+fi
+# Long enough for a local server, had one been started, to write its files.
+sleep 15
+if kill -0 "$app_pid" 2>/dev/null; then pass "the app stays up on the chooser"; else fail "the app quit while showing the chooser"; app_pid=""; fi
+if [ -e "$CONTAINER/listening" ]; then fail "a listening file appeared before a location was chosen"; else pass "no listening file"; fi
+if [ -e "$CONTAINER/econumo.sqlite" ]; then fail "a database was created before a location was chosen"; else pass "no database"; fi
+real_absent "on the chooser"
+case "$chooser_url" in
+	http://127.0.0.1:*/)
+		chooser_get "chooser /" "$chooser_url"
+		script="$(grep -o '<script[^>]*src="[^"]*"' "$WORK/body" | head -1 | sed -n 's/.*src="\([^"]*\)".*/\1/p')"
+		chooser_get "chooser /state.json" "${chooser_url}state.json"
+		if [ -n "$script" ]; then
+			chooser_get "chooser script $script" "${chooser_url}${script#/}"
+		else
+			fail "the chooser page references no script"
+		fi
+		;;
+	"") ;;
+	*) fail "the first page is not a chooser on 127.0.0.1: $chooser_url" ;;
+esac
+stop_app
+
 section "launch through LaunchServices"
+# Today's flow with the local location saved, as after choosing On this computer.
+printf '{"location":"local"}\n' > "$CONTAINER/location.json" || fail "could not write location.json"
 open "$APP" || fail "open $APP failed"
 listening=""
 for _ in $(seq 1 120); do

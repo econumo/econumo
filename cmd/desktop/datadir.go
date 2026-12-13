@@ -197,9 +197,14 @@ func openLog(dir string) (io.WriteCloser, error) {
 // logLevel defaults to errors only: a desktop app that runs for weeks must not
 // grow a request log nobody reads. ECONUMO_LOG_LEVEL, when the binary is started
 // from a terminal, raises it for debugging; it is read before prepareEnv clears it.
+// Inspectable test builds log at info, so a smoke launched through
+// LaunchServices (which passes no environment) can read the first page's URL.
 func logLevel() string {
 	if v := os.Getenv("ECONUMO_LOG_LEVEL"); v != "" {
 		return v
+	}
+	if webViewInspectable {
+		return "info"
 	}
 	return "error"
 }

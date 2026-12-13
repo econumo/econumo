@@ -5,9 +5,8 @@ import (
 	"strings"
 )
 
-// The Windows shell's link rules (the macOS shell's are isAppURL and isWebURL
-// in shell_darwin.m), kept here as plain functions so they are tested on every
-// platform.
+// Both shells' link rules, kept here as plain functions so they are tested on
+// every platform.
 
 // isWebURL reports whether raw is an http(s) URL, the only kind handed to the
 // default browser.
