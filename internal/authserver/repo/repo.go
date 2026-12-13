@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"slices"
 	"time"
 
@@ -455,7 +456,8 @@ func hydrateClient(row clientRow) (*model.OAuthClient, error) {
 
 // errAppRowMissing is a client with an app origin but no oauth_apps row: the
 // two are written in one transaction, so the record is inconsistent and is
-// refused rather than read as a plain client.
+// refused rather than read as a plain client; the visible-app reads leave it
+// out.
 var errAppRowMissing = errors.New("authserverrepo: client has an app origin but no app row")
 
 func hydrateAppRefs(rows []appRefRow) ([]model.OAuthClient, error) {
@@ -666,6 +668,12 @@ func (r *Repo) ListVisibleApps(ctx context.Context, userID vo.Id) ([]model.Visib
 	out := make([]model.VisibleApp, 0, len(rows))
 	for _, row := range rows {
 		v, err := hydrateVisibleApp(uid, row)
+		if errors.Is(err, errAppRowMissing) {
+			// One inconsistent app must not take every viewer's list down; its
+			// tokens are refused anyway (GetGrantApp).
+			slog.WarnContext(ctx, "app without its app row skipped", "client_id", row.ID)
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -685,7 +693,11 @@ func (r *Repo) GetVisibleApp(ctx context.Context, userID, clientID vo.Id) (model
 		}
 		return model.VisibleApp{}, err
 	}
-	return hydrateVisibleApp(uid, row)
+	v, err := hydrateVisibleApp(uid, row)
+	if errors.Is(err, errAppRowMissing) {
+		return model.VisibleApp{}, errs.NewNotFound("OAuth client not found")
+	}
+	return v, err
 }
 
 func hydrateVisibleApp(uid string, row visibleAppRow) (model.VisibleApp, error) {

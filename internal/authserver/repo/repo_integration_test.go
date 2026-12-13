@@ -866,7 +866,8 @@ func TestRepo_GetVisibleApp(t *testing.T) {
 
 // The origin and the app row are written in one transaction; a client left
 // with an origin and no app row cannot be judged (origin check, inert
-// switches), so it is refused instead of read as a plain client.
+// switches), so it is refused instead of read as a plain client, and left out
+// of the app list, which stays readable.
 func TestRepo_AppWithoutAppRowFailsClosed(t *testing.T) {
 	e := newAppsEnv(t)
 	app := e.client(nil, true)
@@ -880,8 +881,14 @@ func TestRepo_AppWithoutAppRowFailsClosed(t *testing.T) {
 	if c, err := e.r.GetClient(e.ctx, app); err == nil {
 		t.Fatalf("client without its app row = %+v, want an error", c)
 	}
-	if list, err := e.r.ListVisibleApps(e.ctx, vo.MustParseId(userA)); err == nil {
-		t.Fatalf("visible apps with a client missing its app row = %+v, want an error", list)
+	sound := e.client(nil, true)
+	e.setApp(sound, testApp("https://sound.test", nil, e.now), nil)
+	list, err := e.r.ListVisibleApps(e.ctx, vo.MustParseId(userA))
+	if err != nil || len(list) != 1 || list[0].Client.ID != sound {
+		t.Fatalf("visible apps with one client missing its app row = %+v, %v; want only the sound app", list, err)
+	}
+	if _, err := e.r.GetVisibleApp(e.ctx, vo.MustParseId(userA), app); !isNotFound(err) {
+		t.Fatalf("the app without its app row, read alone: want NotFound, got %v", err)
 	}
 }
 
