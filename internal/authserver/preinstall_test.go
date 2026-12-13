@@ -103,11 +103,42 @@ func TestPreinstall_NotificationsWithheldOrGranted(t *testing.T) {
 	if _, err := a.s.SetAppNotifySwitches(ctx, a.user, session, switches); !hasCode(err, errs.CodeAuthServerAppNotificationsNotApproved) {
 		t.Fatalf("switches without the notifications grant: %v", err)
 	}
-	if err := a.issueFor(a.user, notes); err != nil {
+	code, err := a.s.IssueAppCode(ctx, a.user, session, appCodeReq(notes, notesOrigin))
+	if err != nil {
 		t.Fatalf("withheld notifications must still open the app: %v", err)
 	}
-	if in := a.install(t, a.user, notes); in.Approved.Notifications || !in.OperatorNotificationsRequested {
-		t.Fatalf("withheld install = %+v", in)
+	withheld := a.install(t, a.user, notes)
+	if withheld.Approved.Notifications || !withheld.OperatorNotificationsRequested {
+		t.Fatalf("withheld install = %+v", withheld)
+	}
+	if tr, err := exchangeApp(a.s, notes, notesOrigin, code.Code); err != nil || tr.Scope != "write" {
+		t.Fatalf("exchange = %+v %v", tr, err)
+	}
+	grants, err := a.s.repo.ListUnrevokedGrants(ctx, a.user)
+	if err != nil || len(grants) != 1 {
+		t.Fatalf("grants = %v %v", grants, err)
+	}
+	if g, err := a.s.GrantApp(ctx, grants[0].Grant.ID); err != nil || g.AppOrigin != notesOrigin {
+		t.Fatalf("the app's token must be admitted: %+v %v", g, err)
+	}
+	if e, err := a.s.NotifyEligibility(ctx, a.user, notes, "en"); err != nil || e.State != model.AppNotifyGone {
+		t.Fatalf("a send must store nothing: %+v %v", e, err)
+	}
+
+	// The user's own acknowledged consent replaces the operator's approval.
+	ack := model.ApproveAppRequest{ID: notes.String(), Origin: notesOrigin, Access: "write", Notifications: true, NotificationsAcknowledged: true}
+	if _, err := a.s.ApproveApp(ctx, a.user, session, ack); err != nil {
+		t.Fatal(err)
+	}
+	own := a.install(t, a.user, notes)
+	if own.ApprovedByOperator || own.OperatorNotificationsRequested || !own.Approved.Notifications || own.ApprovalID.Equal(*withheld.ApprovalID) {
+		t.Fatalf("the user's own approval = %+v", own)
+	}
+	if _, err := a.s.SetAppNotifySwitches(ctx, a.user, session, switches); err != nil {
+		t.Fatalf("switches after the user's own consent: %v", err)
+	}
+	if v := a.viewOf(t, a.user, notes); !v.IsApproved || v.ApprovedByOperator || !v.NotificationsGranted {
+		t.Fatalf("view after the user's own consent = %+v", v)
 	}
 
 	if _, err := a.s.PreinstallApp(ctx, notes, true); err != nil {
@@ -124,7 +155,14 @@ func TestPreinstall_NotificationsWithheldOrGranted(t *testing.T) {
 	if in := a.install(t, other, notes); !in.ApprovedByOperator || !in.Approved.Notifications {
 		t.Fatalf("granted install = %+v", in)
 	}
-	if v := a.viewOf(t, a.user, notes); v.NotificationsGranted {
+	third := newUser(t, a.db, fixture.User{})
+	if err := a.issueFor(third, notes); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.s.PreinstallApp(ctx, notes, false); err != nil {
+		t.Fatal(err)
+	}
+	if v := a.viewOf(t, third, notes); !v.NotificationsGranted {
 		t.Fatal("a re-run is prospective: a materialized user keeps what they got")
 	}
 }
