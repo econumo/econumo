@@ -1,13 +1,27 @@
 import type { ImportSourceDto } from '@/api/dto/imports'
 import { formatDate, parseDateTime } from '@/lib/datetime'
 
-// Default sync window: overlap the previous sync by a few days so pending
-// rows that posted late are still picked up; a first sync looks back a month.
+// Default sync window: always at least the last month, because banks post and
+// revise rows days or weeks late; when the previous sync is older than that,
+// reach back to a few days before it so nothing between the two is skipped.
+// Never longer than the server's cap (maxSyncRangeDays), which would refuse it.
+const MIN_WINDOW_DAYS = 30
 const OVERLAP_DAYS = 3
-const FIRST_SYNC_DAYS = 30
+const MAX_WINDOW_DAYS = 400
 
-export function syncStartDate(source: ImportSourceDto): string {
-  const from = source.lastSyncedAt ? parseDateTime(source.lastSyncedAt) : new Date()
-  from.setDate(from.getDate() - (source.lastSyncedAt ? OVERLAP_DAYS : FIRST_SYNC_DAYS))
+function daysBefore(d: Date, days: number): Date {
+  const out = new Date(d.getFullYear(), d.getMonth(), d.getDate())
+  out.setDate(out.getDate() - days)
+  return out
+}
+
+export function syncStartDate(source: ImportSourceDto, now: Date = new Date()): string {
+  let from = daysBefore(now, MIN_WINDOW_DAYS)
+  if (source.lastSyncedAt) {
+    const sinceLast = daysBefore(parseDateTime(source.lastSyncedAt), OVERLAP_DAYS)
+    if (sinceLast < from) from = sinceLast
+  }
+  const floor = daysBefore(now, MAX_WINDOW_DAYS)
+  if (from < floor) from = floor
   return formatDate(from)
 }

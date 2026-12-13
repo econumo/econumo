@@ -83,7 +83,10 @@ function listByAccessUrl(names: Record<string, string>) {
   })
 }
 
+// The default sync window depends on today; pin the date (only Date, so timers
+// and userEvent keep running) so the expected "since" dates never drift.
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 13, 12, 0, 0), shouldAdvanceTime: true })
   localStorage.clear()
   window.econumoConfig = { IMPORT_SIMPLEFIN: true }
   window.matchMedia = vi.fn().mockImplementation((q: string) => ({
@@ -91,6 +94,10 @@ beforeEach(() => {
   }))
   globalThis.indexedDB = new IDBFactory()
   resetDbForTests()
+})
+
+afterEach(() => {
+  vi.useRealTimers()
 })
 
 it('first connect: creates a key, claims the token, and stores only ciphertext', async () => {
