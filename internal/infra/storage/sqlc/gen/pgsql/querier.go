@@ -40,6 +40,7 @@ type Querier interface {
 	// A rule has just written the transaction's classification through another
 	// of its rows, so the AI's no longer stands.
 	ClearImportTransactionSiblingLinksAI(ctx context.Context, arg ClearImportTransactionSiblingLinksAIParams) error
+	ClearOAuthAppPreinstall(ctx context.Context, clientID string) (int64, error)
 	ClearOAuthClientAppOrigin(ctx context.Context, id string) (int64, error)
 	ClearUserOptionIfValue(ctx context.Context, arg ClearUserOptionIfValueParams) (int64, error)
 	// The first confirmation stands: a repeated confirm never extends the window.
@@ -93,7 +94,6 @@ type Querier interface {
 	DeleteCategory(ctx context.Context, id string) error
 	DeleteClientOAuthAppApprovals(ctx context.Context, clientID string) (int64, error)
 	DeleteClientOAuthCodes(ctx context.Context, clientID string) (int64, error)
-	DeleteClientUserOAuthAppApprovals(ctx context.Context, arg DeleteClientUserOAuthAppApprovalsParams) (int64, error)
 	DeleteClientUserOAuthCodes(ctx context.Context, arg DeleteClientUserOAuthCodesParams) (int64, error)
 	DeleteConnectionLink(ctx context.Context, arg DeleteConnectionLinkParams) error
 	DeleteDeadAccessTokens(ctx context.Context, arg DeleteDeadAccessTokensParams) (int64, error)
@@ -158,7 +158,6 @@ type Querier interface {
 	DeleteNotificationVerificationsByUser(ctx context.Context, userID string) error
 	DeleteNotificationsForUserWipe(ctx context.Context, userID string) error
 	DeleteOAuthApp(ctx context.Context, clientID string) error
-	DeleteOAuthAppUninstalledMark(ctx context.Context, arg DeleteOAuthAppUninstalledMarkParams) (int64, error)
 	DeleteOAuthClient(ctx context.Context, id string) (int64, error)
 	DeleteOAuthHandoff(ctx context.Context, codeHash string) (int64, error)
 	DeleteOAuthHandoffsByUser(ctx context.Context, userID string) (int64, error)
@@ -185,7 +184,6 @@ type Querier interface {
 	DeleteUserEmailChangeRequestsByUser(ctx context.Context, userID string) error
 	// See the sqlite sibling for the flow; expiry is compared in the app layer, not SQL.
 	DeleteUserEmailVerificationsByUser(ctx context.Context, userID string) error
-	DeleteUserOAuthAppApprovals(ctx context.Context, userID string) (int64, error)
 	DeleteUserOAuthCodes(ctx context.Context, userID string) (int64, error)
 	// Password-reset request queries (users_password_requests). See the sqlite
 	// sibling for the flow; expiry is compared in the app layer, not SQL.
@@ -467,6 +465,9 @@ type Querier interface {
 	InsertOAuthHandoff(ctx context.Context, arg InsertOAuthHandoffParams) error
 	InsertOAuthSpentRefreshHash(ctx context.Context, arg InsertOAuthSpentRefreshHashParams) error
 	InsertOAuthState(ctx context.Context, arg InsertOAuthStateParams) error
+	// An approval from the operator's, only for a user with no install row: one
+	// the user uninstalled or must approve again is never overwritten.
+	InsertOperatorOAuthAppInstall(ctx context.Context, arg InsertOperatorOAuthAppInstallParams) (int64, error)
 	InsertRecurringLabel(ctx context.Context, arg InsertRecurringLabelParams) error
 	InsertTransactionLabel(ctx context.Context, arg InsertTransactionLabelParams) error
 	InsertUser(ctx context.Context, arg InsertUserParams) error
@@ -793,6 +794,8 @@ type Querier interface {
 	// See the sqlite variant; ON CONFLICT DO NOTHING is this engine INSERT OR IGNORE.
 	ReassignTransactionLabels(ctx context.Context, arg ReassignTransactionLabelsParams) error
 	ReconnectImportSource(ctx context.Context, arg ReconnectImportSourceParams) error
+	// Back on the launcher, approved by the user only: never again by the operator.
+	ReinstallOAuthAppInstall(ctx context.Context, arg ReinstallOAuthAppInstallParams) (int64, error)
 	// A posted recurring template becomes a transaction: the row keeps its state
 	// and deliveries and only changes identity.
 	RekeyNotification(ctx context.Context, arg RekeyNotificationParams) (int64, error)
@@ -816,6 +819,8 @@ type Querier interface {
 	ReplaceCategoryIcon(ctx context.Context, arg ReplaceCategoryIconParams) (int64, error)
 	RepointBudgetComments(ctx context.Context, arg RepointBudgetCommentsParams) error
 	RepointBudgetElement(ctx context.Context, arg RepointBudgetElementParams) error
+	RequireClientUserOAuthAppConsent(ctx context.Context, arg RequireClientUserOAuthAppConsentParams) (int64, error)
+	RequireUserOAuthAppConsent(ctx context.Context, arg RequireUserOAuthAppConsentParams) (int64, error)
 	ResolveDailyReminder(ctx context.Context, arg ResolveDailyReminderParams) (int64, error)
 	RevokeAccessToken(ctx context.Context, arg RevokeAccessTokenParams) error
 	RevokeAccessTokensByGrant(ctx context.Context, arg RevokeAccessTokensByGrantParams) error
@@ -842,6 +847,7 @@ type Querier interface {
 	SetOAuthAppLauncherText(ctx context.Context, arg SetOAuthAppLauncherTextParams) (int64, error)
 	// notify_send_since moves only when Send goes from off to on.
 	SetOAuthAppNotifySwitches(ctx context.Context, arg SetOAuthAppNotifySwitchesParams) (int64, error)
+	SetOAuthAppPreinstall(ctx context.Context, arg SetOAuthAppPreinstallParams) (int64, error)
 	SetOAuthClientAppOrigin(ctx context.Context, arg SetOAuthClientAppOriginParams) (int64, error)
 	SetOAuthClientSecret(ctx context.Context, arg SetOAuthClientSecretParams) (int64, error)
 	SetUserEmail(ctx context.Context, arg SetUserEmailParams) error

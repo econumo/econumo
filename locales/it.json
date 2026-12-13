@@ -3589,6 +3589,7 @@
       "install": "Installa",
       "official": "Ufficiale",
       "notAllowed": "Non ancora consentita",
+      "approvedByOperator": "Installata per te dall'amministratore del server.",
       "drag": "Trascina per riordinare",
       "address": {
         "installCustom": "Installa un'app personalizzata",

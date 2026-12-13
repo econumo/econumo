@@ -343,9 +343,57 @@ no gate at all and asks for no apps list. Clients with no app URL (MCP) are unaf
   back, to be approved on the next tap. There is no separate hide or disconnect: on the
   Connected apps page an embeddable app's row offers Uninstall, not Revoke.
 
+### Installed for everyone (app:preinstall)
+
+Added 2026-12-13. The operator may approve a global app for every user, so it opens with no
+approval screen: `econumo app:preinstall <id> [--notifications]`.
+
+- **The snapshot.** The command stores the operator's approval on `oauth_apps`: the origin, the
+  access and whether the manifest asked for notifications (all from the manifest as stored
+  now), whether notifications are granted (`--notifications`, refused when the manifest does
+  not ask), and the time. Only this command creates it, under the client's exclusive lock with
+  a re-read; registration, install by address, `make-global` and attaching an app URL never do.
+  It needs a global app with a fetched manifest; an app installed by address and a plain
+  client are refused. While `ECONUMO_APPS` is off the command warns and the app stays inert.
+- **Who it applies to.** A user with NO install row for the app: users who exist now and users
+  created later. A user who has a row keeps it, whatever its state, so an uninstalled app stays
+  uninstalled and an approval stays the user's.
+- **Requested and granted.** Without `--notifications` the app still opens; it may not notify.
+  An install made from the snapshot records `approved_by_operator` and
+  `operator_notifications_requested`; its approved permissions are what was GRANTED. It counts
+  as approved while the manifest asks for exactly the origin, access and notifications the
+  operator saw (`OAuthAppInstall.Covers`); a user's own approval still needs an exact match.
+  `get-app-list` adds `approvedByOperator` and `notificationsGranted`; the settings popup shows
+  the notification switches only when granted, and one quiet line "installed by the
+  administrator". A user who wants notifications the operator withheld has no path in the
+  popup; `approve-app` with `notificationsAcknowledged` replaces the operator's approval with
+  the user's own (exact snapshot), which is what a future "Allow notifications" control would
+  call.
+- **Project on GET, store on POST.** `get-app-list` shows the snapshot as approved and writes
+  nothing. The row is stored (insert if absent, then re-read) only by `issue-app-code` and
+  `set-app-notifications`, under the live-session user lock, then the client's share lock.
+  Never from an app token, the notification worker or the redirect flow. A readonly user may
+  open the app (both routes are on the readonly allowlist).
+- **Consent required.** A third install state, `consent_required`, keeps the operator's
+  approval from applying again to a user whose approval was taken away:
+  `revoke-connected-app`, `app:disconnect --user`, and the approvals dropped by a reclaim, a
+  deactivation or a deletion mark become `consent_required` (cleared like an uninstalled
+  mark). Installing an uninstalled app again also gives `consent_required`. The user approves
+  in the usual screen. A user who never opened the app has no row and stays eligible.
+- **Changes.** A refresh or `app:update --app-url` that changes the origin, the access or the
+  notifications (either way) clears the snapshot in the same transaction and voids the
+  approvals as before; a cosmetic refresh and a failed fetch keep it. Running the command
+  again restores it for every user without a row. `app:preinstall <id> --off` clears it and is
+  prospective: users who already opened the app keep their approval (`app:disconnect`
+  revokes them). A full `app:disconnect` clears it too. `invalidateApp` never clears it by
+  itself (an uninstall goes through it).
+- **Unchanged.** Activity, CORS, the inert rules and the route table. `app:list` shows a FOR
+  EVERYONE column and `app:show` an "Installed for everyone" line.
+
 ### Install record and grants
 
-- New table (both engines), one row per user per app: state (approved, uninstalled), the
+- New table (both engines), one row per user per app: state (approved, uninstalled, and
+  since 2026-12-13 consent_required, see Installed for everyone), the
   access and origin that were approved, timestamps. It is the user's approval, the
   "uninstalled" mark for a global app, and what the code route checks. The launcher
   order is a user option.

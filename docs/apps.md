@@ -477,6 +477,14 @@ operator can register apps before turning them on.
   it before first use. The address is trusted, so a private or loopback address works,
   which is how you develop locally (see [Developing locally](#developing-locally)).
   `econumo app:update <id> --refresh` fetches the manifest at once.
+- **Installed for everyone**, by the operator: `econumo app:preinstall <id>` approves an
+  official app for every user, so it opens with no approval screen, for users created later
+  too. Add `--notifications` to let it notify (only when its manifest asks); without it the app
+  opens but may not notify. A user who uninstalled the app, or revoked it, keeps that choice
+  and approves again on the next install. A change of the app's address, access or
+  notifications ends it until you run the command again. `app:preinstall <id> --off` stops it
+  for users who have not opened the app yet; users who did keep it (`app:disconnect` revokes
+  them).
 - **By address**, by a user: Settings > Apps > Install a custom app, with the app's https
   address. Off by default (`ECONUMO_APPS_USER_INSTALL=true` turns it on) and needs a public
   address; at most 50 installed apps per user. The user approves in the same popup, after the

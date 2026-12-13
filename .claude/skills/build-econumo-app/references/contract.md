@@ -48,7 +48,11 @@ Notifications are in `notifications.md`; the route list is in `allowed-routes.md
   printed once). Every user sees them and approves before first use. The operator's address is
   trusted, so a private or loopback address works. `econumo app:update <id> --refresh` refetches
   the manifest now; `--app-url <origin>` moves the app; `--no-app-url` makes it a plain OAuth
-  client again.
+  client again. `econumo app:preinstall <id> [--notifications]` approves an official app for
+  every user (no approval screen; notifications only with the flag); the app's first
+  `authorize()` simply succeeds. A change of the manifest's access, origin or notifications
+  ends that until the operator runs the command again, so do not rely on it across such a
+  change.
 - Users install by address (Settings > Apps > Install a custom app) only while `ECONUMO_APPS_USER_INSTALL` is on: the
   address must be `https://` and resolve to a public address; at most 50 installed apps per user.
   The user approves while installing.

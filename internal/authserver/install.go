@@ -101,12 +101,20 @@ func (s *Service) ownApp(ctx context.Context, userID, clientID vo.Id) (*model.OA
 
 func (s *Service) appView(c model.OAuthClient, logo *model.AppLogo, in *model.OAuthAppInstall, lang string) model.AppView {
 	m := c.App.Manifest
+	perms := m.Permissions(c.App.Origin)
 	v := model.AppView{
 		ID: c.ID.String(), Name: m.LocalizedName(lang), Description: m.LocalizedDescription(lang), Icon: m.Icon,
 		Origin: c.App.Origin, Page: m.Page, Website: m.Website, Access: string(m.Access),
 		Notifications: m.Notifications, IsGlobal: c.IsGlobal, IsInstalled: true,
-		IsApproved:           in.IsApprovedFor(m.Permissions(c.App.Origin)),
+		IsApproved:           in.Covers(perms),
 		NotificationSettings: model.AppNotificationSettings{Send: true, Dot: true},
+	}
+	if v.IsApproved {
+		v.ApprovedByOperator, v.NotificationsGranted = in.ApprovedByOperator, in.Approved.Notifications
+	} else if p := operatorApproval(&c, in); p != nil {
+		// Shown as approved before the first launch stores it (issue-app-code
+		// or set-app-notifications): a read never writes.
+		v.IsApproved, v.ApprovedByOperator, v.NotificationsGranted = true, true, p.NotificationsGranted
 	}
 	if logo != nil {
 		v.Logo = logo.DataURL()
@@ -372,7 +380,9 @@ func (s *Service) putBackGlobal(ctx context.Context, userID, tokenID, id vo.Id) 
 				return err
 			}
 		}
-		_, err = s.repo.DeleteUninstalledMark(ctx, userID, id)
+		// Put back for the user's own approval: the operator's never applies
+		// to an app the user uninstalled.
+		_, err = s.repo.ReinstallUninstalled(ctx, userID, id, s.clock.Now().UTC())
 		return err
 	})
 }

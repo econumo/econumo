@@ -112,7 +112,9 @@ func (s *Service) RevokeAllForUser(ctx context.Context, userID vo.Id) (int64, er
 			return 0, err
 		}
 	}
-	if _, err := s.repo.DeleteUserApprovals(ctx, userID); err != nil {
+	// consent_required, not deleted: an app the operator installed for
+	// everyone must not approve itself again after a reclaim.
+	if _, err := s.repo.RequireUserConsent(ctx, userID, s.clock.Now().UTC()); err != nil {
 		return 0, err
 	}
 	if _, err := s.repo.DeleteUserCodes(ctx, userID); err != nil {

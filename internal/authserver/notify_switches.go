@@ -27,14 +27,24 @@ func (s *Service) SetAppNotifySwitches(ctx context.Context, userID, tokenID vo.I
 		if err := s.repo.ShareLockClient(ctx, id); err != nil {
 			return fetchError(err)
 		}
-		if _, err := s.visibleApp(ctx, userID, id); err != nil {
+		c, err := s.visibleApp(ctx, userID, id)
+		if err != nil {
 			return err
 		}
 		in, err := s.repo.GetInstall(ctx, userID, id)
-		if err != nil && !isNotFound(err) {
+		if isNotFound(err) {
+			in, err = nil, nil
+		}
+		if err != nil {
 			return err
 		}
-		if err != nil || in.State != model.AppInstallApproved {
+		// The settings popup can be opened before the app's first launch.
+		if in == nil {
+			if in, err = s.materializeOperatorApproval(ctx, userID, c, nil); err != nil {
+				return err
+			}
+		}
+		if in == nil || !in.Covers(c.App.Manifest.Permissions(c.App.Origin)) {
 			return appNotApproved()
 		}
 		if !notifyApproved(in) {

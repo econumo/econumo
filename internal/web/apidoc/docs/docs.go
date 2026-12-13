@@ -18934,6 +18934,10 @@ const docTemplate = `{
                 "access": {
                     "type": "string"
                 },
+                "approvedByOperator": {
+                    "description": "ApprovedByOperator: the approval is the operator's (app:preinstall), not the user's.",
+                    "type": "boolean"
+                },
                 "description": {
                     "type": "string"
                 },
@@ -18974,6 +18978,10 @@ const docTemplate = `{
                     ]
                 },
                 "notifications": {
+                    "type": "boolean"
+                },
+                "notificationsGranted": {
+                    "description": "NotificationsGranted: the approval lets the app notify; Notifications is what the manifest asks.",
                     "type": "boolean"
                 },
                 "origin": {

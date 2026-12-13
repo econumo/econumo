@@ -505,30 +505,37 @@ type NotificationWorkerLease struct {
 }
 
 type OauthApp struct {
-	ClientID  string
-	Name      string
-	Manifest  string
-	LogoType  *string
-	FetchedAt time.Time
-	CheckedAt *time.Time
-	Logo      []byte
+	ClientID                         string
+	Name                             string
+	Manifest                         string
+	LogoType                         *string
+	FetchedAt                        time.Time
+	CheckedAt                        *time.Time
+	Logo                             []byte
+	PreinstallOrigin                 *string
+	PreinstallAccess                 *string
+	PreinstallNotificationsRequested bool
+	PreinstallNotificationsGranted   bool
+	PreinstalledAt                   *time.Time
 }
 
 type OauthAppInstall struct {
-	UserID                string
-	ClientID              string
-	State                 string
-	ApprovedOrigin        *string
-	ApprovedAccess        *string
-	ApprovedNotifications bool
-	ApprovalID            *string
-	ApprovedAt            *time.Time
-	LauncherText          string
-	CreatedAt             time.Time
-	UpdatedAt             time.Time
-	NotifySend            bool
-	NotifyDot             bool
-	NotifySendSince       *time.Time
+	UserID                         string
+	ClientID                       string
+	State                          string
+	ApprovedOrigin                 *string
+	ApprovedAccess                 *string
+	ApprovedNotifications          bool
+	ApprovalID                     *string
+	ApprovedAt                     *time.Time
+	LauncherText                   string
+	CreatedAt                      time.Time
+	UpdatedAt                      time.Time
+	NotifySend                     bool
+	NotifyDot                      bool
+	NotifySendSince                *time.Time
+	ApprovedByOperator             bool
+	OperatorNotificationsRequested bool
 }
 
 type OauthAuthorizationCode struct {

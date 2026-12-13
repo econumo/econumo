@@ -53,8 +53,11 @@ type (
 	installKeyParams       = sqlitegen.GetOAuthAppInstallParams
 	upsertApprovedParams   = sqlitegen.UpsertApprovedOAuthAppInstallParams
 	setUninstalledParams   = sqlitegen.SetOAuthAppInstallUninstalledParams
-	uninstalledMarkParams  = sqlitegen.DeleteOAuthAppUninstalledMarkParams
-	userApprovalsParams    = sqlitegen.DeleteClientUserOAuthAppApprovalsParams
+	reinstallParams        = sqlitegen.ReinstallOAuthAppInstallParams
+	clientConsentParams    = sqlitegen.RequireClientUserOAuthAppConsentParams
+	userConsentParams      = sqlitegen.RequireUserOAuthAppConsentParams
+	insertOperatorParams   = sqlitegen.InsertOperatorOAuthAppInstallParams
+	setPreinstallParams    = sqlitegen.SetOAuthAppPreinstallParams
 	launcherTextParams     = sqlitegen.SetOAuthAppLauncherTextParams
 	notifySwitchesParams   = sqlitegen.SetOAuthAppNotifySwitchesParams
 	grantedClientsParams   = sqlitegen.ListGrantedOAuthClientIDsParams
@@ -98,10 +101,13 @@ type querier interface {
 	GetOAuthAppInstall(ctx context.Context, db backend.DBTX, p installKeyParams) (installRow, error)
 	UpsertApprovedOAuthAppInstall(ctx context.Context, db backend.DBTX, p upsertApprovedParams) error
 	SetOAuthAppInstallUninstalled(ctx context.Context, db backend.DBTX, p setUninstalledParams) error
-	DeleteOAuthAppUninstalledMark(ctx context.Context, db backend.DBTX, p uninstalledMarkParams) (int64, error)
+	InsertOperatorOAuthAppInstall(ctx context.Context, db backend.DBTX, p insertOperatorParams) (int64, error)
+	ReinstallOAuthAppInstall(ctx context.Context, db backend.DBTX, p reinstallParams) (int64, error)
 	DeleteClientOAuthAppApprovals(ctx context.Context, db backend.DBTX, clientID string) (int64, error)
-	DeleteClientUserOAuthAppApprovals(ctx context.Context, db backend.DBTX, p userApprovalsParams) (int64, error)
-	DeleteUserOAuthAppApprovals(ctx context.Context, db backend.DBTX, userID string) (int64, error)
+	RequireClientUserOAuthAppConsent(ctx context.Context, db backend.DBTX, p clientConsentParams) (int64, error)
+	RequireUserOAuthAppConsent(ctx context.Context, db backend.DBTX, p userConsentParams) (int64, error)
+	SetOAuthAppPreinstall(ctx context.Context, db backend.DBTX, p setPreinstallParams) (int64, error)
+	ClearOAuthAppPreinstall(ctx context.Context, db backend.DBTX, clientID string) (int64, error)
 	ListApprovedOAuthAppInstallUsers(ctx context.Context, db backend.DBTX, clientID string) ([]string, error)
 	SetOAuthAppLauncherText(ctx context.Context, db backend.DBTX, p launcherTextParams) (int64, error)
 	SetOAuthAppNotifySwitches(ctx context.Context, db backend.DBTX, p notifySwitchesParams) (int64, error)
@@ -449,10 +455,17 @@ func hydrateClient(row clientRow) (*model.OAuthClient, error) {
 		if err := json.Unmarshal([]byte(*row.AppManifest), &app.Manifest); err != nil {
 			return nil, err
 		}
+		if row.AppPreinstalledAt != nil && row.AppPreinstallOrigin != nil && row.AppPreinstallAccess != nil {
+			app.Preinstall = &model.AppPreinstall{Origin: *row.AppPreinstallOrigin, Access: model.TokenScope(*row.AppPreinstallAccess),
+				NotificationsRequested: derefBool(row.AppPreinstallNotificationsRequested),
+				NotificationsGranted:   derefBool(row.AppPreinstallNotificationsGranted), At: *row.AppPreinstalledAt}
+		}
 		c.App = app
 	}
 	return c, nil
 }
+
+func derefBool(b *bool) bool { return b != nil && *b }
 
 // errAppRowMissing is a client with an app origin but no oauth_apps row: the
 // two are written in one transaction, so the record is inconsistent and is
@@ -705,7 +718,9 @@ func hydrateVisibleApp(uid string, row visibleAppRow) (model.VisibleApp, error) 
 		ID: row.ID, Name: row.Name, RedirectUris: row.RedirectUris, SecretHash: row.SecretHash, CreatedAt: row.CreatedAt,
 		LastUsedAt: row.LastUsedAt, OwnerUserID: row.OwnerUserID, IsGlobal: row.IsGlobal, AppOrigin: row.AppOrigin,
 		AppManifest: row.AppManifest, AppLogoType: row.AppLogoType, AppManifestFetchedAt: row.AppManifestFetchedAt,
-		AppManifestCheckedAt: row.AppManifestCheckedAt,
+		AppManifestCheckedAt: row.AppManifestCheckedAt, AppPreinstallOrigin: row.AppPreinstallOrigin,
+		AppPreinstallAccess: row.AppPreinstallAccess, AppPreinstallNotificationsRequested: row.AppPreinstallNotificationsRequested,
+		AppPreinstallNotificationsGranted: row.AppPreinstallNotificationsGranted, AppPreinstalledAt: row.AppPreinstalledAt,
 	})
 	if err != nil {
 		return model.VisibleApp{}, err
@@ -736,6 +751,8 @@ func hydrateVisibleApp(uid string, row visibleAppRow) (model.VisibleApp, error) 
 			in.NotifyDot = *row.InstallNotifyDot
 		}
 		in.NotifySendSince = row.InstallNotifySendSince
+		in.ApprovedByOperator = derefBool(row.InstallApprovedByOperator)
+		in.OperatorNotificationsRequested = derefBool(row.InstallOperatorNotificationsRequested)
 		if v.Install, err = hydrateInstall(in); err != nil {
 			return model.VisibleApp{}, err
 		}
@@ -801,7 +818,37 @@ func (r *Repo) UpsertApprovedInstall(ctx context.Context, in *model.OAuthAppInst
 		UserID: in.UserID.String(), ClientID: in.ClientID.String(), ApprovedOrigin: &origin, ApprovedAccess: &access,
 		ApprovedNotifications: in.Approved.Notifications, ApprovalID: idPtrString(in.ApprovalID), ApprovedAt: in.ApprovedAt,
 		CreatedAt: in.CreatedAt, UpdatedAt: in.UpdatedAt, NotifySendSince: in.NotifySendSince,
+		ApprovedByOperator: in.ApprovedByOperator, OperatorNotificationsRequested: in.OperatorNotificationsRequested,
 	})
+}
+
+// InsertOperatorInstall stores an approval made from the operator's for a user
+// with no install row, and reports whether it did.
+func (r *Repo) InsertOperatorInstall(ctx context.Context, in *model.OAuthAppInstall) (bool, error) {
+	if in.Approved == nil || in.ApprovalID == nil || !in.ApprovedByOperator {
+		return false, errors.New("authserverrepo: an operator install needs its permissions, approval id and operator flag")
+	}
+	origin, access := in.Approved.Origin, string(in.Approved.Access)
+	n, err := r.q.InsertOperatorOAuthAppInstall(ctx, r.db(ctx), insertOperatorParams{
+		UserID: in.UserID.String(), ClientID: in.ClientID.String(), ApprovedOrigin: &origin, ApprovedAccess: &access,
+		ApprovedNotifications: in.Approved.Notifications, ApprovalID: idPtrString(in.ApprovalID), ApprovedAt: in.ApprovedAt,
+		CreatedAt: in.CreatedAt, UpdatedAt: in.UpdatedAt, NotifySendSince: in.NotifySendSince,
+		OperatorNotificationsRequested: in.OperatorNotificationsRequested,
+	})
+	return n == 1, err
+}
+
+func (r *Repo) SetAppPreinstall(ctx context.Context, clientID vo.Id, p model.AppPreinstall) (int64, error) {
+	origin, access := p.Origin, string(p.Access)
+	return r.q.SetOAuthAppPreinstall(ctx, r.db(ctx), setPreinstallParams{
+		PreinstallOrigin: &origin, PreinstallAccess: &access, PreinstallNotificationsRequested: p.NotificationsRequested,
+		PreinstallNotificationsGranted: p.NotificationsGranted, PreinstalledAt: &p.At, ClientID: clientID.String(),
+	})
+}
+
+// ClearAppPreinstall reports how many snapshots it cleared (0 or 1).
+func (r *Repo) ClearAppPreinstall(ctx context.Context, clientID vo.Id) (int64, error) {
+	return r.q.ClearOAuthAppPreinstall(ctx, r.db(ctx), clientID.String())
 }
 
 func (r *Repo) SetInstallUninstalled(ctx context.Context, userID, clientID vo.Id, now time.Time) error {
@@ -810,19 +857,23 @@ func (r *Repo) SetInstallUninstalled(ctx context.Context, userID, clientID vo.Id
 	})
 }
 
-func (r *Repo) DeleteUninstalledMark(ctx context.Context, userID, clientID vo.Id) (int64, error) {
-	return r.q.DeleteOAuthAppUninstalledMark(ctx, r.db(ctx), uninstalledMarkParams{UserID: userID.String(), ClientID: clientID.String()})
+// ReinstallUninstalled puts an uninstalled app back as consent_required.
+func (r *Repo) ReinstallUninstalled(ctx context.Context, userID, clientID vo.Id, now time.Time) (int64, error) {
+	return r.q.ReinstallOAuthAppInstall(ctx, r.db(ctx), reinstallParams{UpdatedAt: now, UserID: userID.String(), ClientID: clientID.String()})
 }
 
-func (r *Repo) DeleteClientApprovals(ctx context.Context, clientID vo.Id, userID *vo.Id) (int64, error) {
+// DropClientApprovals deletes every approval of the client, or, for one user,
+// turns theirs into consent_required so the operator's never applies again.
+func (r *Repo) DropClientApprovals(ctx context.Context, clientID vo.Id, userID *vo.Id, now time.Time) (int64, error) {
 	if userID == nil {
 		return r.q.DeleteClientOAuthAppApprovals(ctx, r.db(ctx), clientID.String())
 	}
-	return r.q.DeleteClientUserOAuthAppApprovals(ctx, r.db(ctx), userApprovalsParams{ClientID: clientID.String(), UserID: userID.String()})
+	return r.q.RequireClientUserOAuthAppConsent(ctx, r.db(ctx), clientConsentParams{UpdatedAt: now, ClientID: clientID.String(), UserID: userID.String()})
 }
 
-func (r *Repo) DeleteUserApprovals(ctx context.Context, userID vo.Id) (int64, error) {
-	return r.q.DeleteUserOAuthAppApprovals(ctx, r.db(ctx), userID.String())
+// RequireUserConsent turns every approval of the user into consent_required.
+func (r *Repo) RequireUserConsent(ctx context.Context, userID vo.Id, now time.Time) (int64, error) {
+	return r.q.RequireUserOAuthAppConsent(ctx, r.db(ctx), userConsentParams{UpdatedAt: now, UserID: userID.String()})
 }
 
 func (r *Repo) ListApprovedInstallUsers(ctx context.Context, clientID vo.Id) ([]vo.Id, error) {
@@ -860,7 +911,8 @@ func hydrateInstall(row installRow) (*model.OAuthAppInstall, error) {
 	}
 	in := &model.OAuthAppInstall{UserID: userID, ClientID: clientID, State: row.State, ApprovalID: approvalID,
 		ApprovedAt: row.ApprovedAt, LauncherText: row.LauncherText, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
-		NotifySend: row.NotifySend, NotifyDot: row.NotifyDot, NotifySendSince: row.NotifySendSince}
+		NotifySend: row.NotifySend, NotifyDot: row.NotifyDot, NotifySendSince: row.NotifySendSince,
+		ApprovedByOperator: row.ApprovedByOperator, OperatorNotificationsRequested: row.OperatorNotificationsRequested}
 	if row.State == model.AppInstallApproved && row.ApprovedOrigin != nil && row.ApprovedAccess != nil {
 		in.Approved = &model.AppPermissions{Origin: *row.ApprovedOrigin, Access: model.TokenScope(*row.ApprovedAccess),
 			Notifications: row.ApprovedNotifications}

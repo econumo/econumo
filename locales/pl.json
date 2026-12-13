@@ -3589,6 +3589,7 @@
       "install": "Zainstaluj",
       "official": "Oficjalna",
       "notAllowed": "Jeszcze bez zgody",
+      "approvedByOperator": "Zainstalowana dla Ciebie przez administratora serwera.",
       "drag": "Przeciągnij, aby zmienić kolejność",
       "address": {
         "installCustom": "Zainstaluj własną aplikację",

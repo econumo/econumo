@@ -3589,6 +3589,7 @@
       "install": "Installieren",
       "official": "Offiziell",
       "notAllowed": "Noch nicht erlaubt",
+      "approvedByOperator": "Vom Administrator des Servers für Sie installiert.",
       "drag": "Zum Neuordnen ziehen",
       "address": {
         "installCustom": "Eigene App installieren",

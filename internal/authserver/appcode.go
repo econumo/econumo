@@ -66,13 +66,18 @@ func (s *Service) IssueAppCode(ctx context.Context, userID, tokenID vo.Id, req m
 		}
 		in, err := s.repo.GetInstall(ctx, userID, id)
 		if isNotFound(err) {
-			return appNotApproved()
+			in, err = nil, nil
 		}
 		if err != nil {
 			return err
 		}
-		if in.ApprovalID == nil || in.Approved == nil || in.Approved.Origin != req.Origin ||
-			!in.IsApprovedFor(c.App.Manifest.Permissions(c.App.Origin)) {
+		if in == nil {
+			if in, err = s.materializeOperatorApproval(ctx, userID, c, nil); err != nil {
+				return err
+			}
+		}
+		if in == nil || in.ApprovalID == nil || in.Approved == nil || in.Approved.Origin != req.Origin ||
+			!in.Covers(c.App.Manifest.Permissions(c.App.Origin)) {
 			return appNotApproved()
 		}
 		now := s.clock.Now().UTC()

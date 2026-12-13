@@ -236,12 +236,20 @@ func (s *Service) RotateAppSecret(ctx context.Context, id vo.Id) (string, error)
 // DisconnectApp revokes the app's grants and drops its outstanding
 // authorization codes and approvals, only userID's when it is set, and returns
 // how many live grants it revoked. A consent given after this commits is a new
-// connection.
+// connection. Disconnecting every user also clears the operator's approval;
+// one user's approval becomes consent_required.
 func (s *Service) DisconnectApp(ctx context.Context, id vo.Id, userID *vo.Id) (int, error) {
 	if _, err := s.getApp(ctx, id); err != nil {
 		return 0, err
 	}
-	return s.invalidateApp(ctx, id, invalidation{scope: userID})
+	inv := invalidation{scope: userID}
+	if userID == nil {
+		inv.after = func(ctx context.Context) error {
+			_, err := s.repo.ClearAppPreinstall(ctx, id)
+			return err
+		}
+	}
+	return s.invalidateApp(ctx, id, inv)
 }
 
 // DeleteApp revokes every grant and its access tokens, then deletes the client.

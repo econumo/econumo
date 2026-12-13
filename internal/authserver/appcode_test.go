@@ -253,7 +253,7 @@ func TestExchange_RefusesCodeAfterApprovalCleared(t *testing.T) {
 		a := newAppsFixture(t)
 		notes := a.approvedNotes(t)
 		code := a.issue(t, notes, notesOrigin)
-		if _, err := a.s.repo.DeleteClientApprovals(ctx, notes, &a.user); err != nil {
+		if _, err := a.s.repo.DropClientApprovals(ctx, notes, &a.user, time.Now()); err != nil {
 			t.Fatal(err)
 		}
 		_, err := exchangeApp(a.s, notes, notesOrigin, code)
@@ -268,7 +268,7 @@ func TestExchange_RefusesCodeAfterReapproval(t *testing.T) {
 	a := newAppsFixture(t)
 	notes := a.approvedNotes(t)
 	old := a.issue(t, notes, notesOrigin)
-	if _, err := a.s.repo.DeleteClientApprovals(ctx, notes, &a.user); err != nil {
+	if _, err := a.s.repo.DropClientApprovals(ctx, notes, &a.user, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := a.s.ApproveApp(ctx, a.user, session, approveReq(notes, notesApproval())); err != nil {

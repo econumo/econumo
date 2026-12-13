@@ -169,8 +169,14 @@ func (s *Service) SetAppURL(ctx context.Context, id vo.Id, appURL string) (bool,
 				return err
 			}
 			needs, err := reread(ctx)
-			if err != nil || needs {
-				invalidate = needs
+			if err != nil {
+				return err
+			}
+			if needs {
+				// Cleared at once, so first launches stop adding approvals
+				// the invalidation would have to chase.
+				invalidate = true
+				_, err := s.repo.ClearAppPreinstall(ctx, id)
 				return err
 			}
 			return store(ctx)
@@ -189,7 +195,7 @@ func (s *Service) SetAppURL(ctx context.Context, id vo.Id, appURL string) (bool,
 				}
 				return err
 			},
-			after: store,
+			after: storeClearingPreinstall(s, id, store),
 		})
 		if !errors.Is(err, errSkipInvalidation) {
 			return err == nil, err
@@ -236,6 +242,18 @@ func (s *Service) ClearAppURL(ctx context.Context, id vo.Id) (bool, error) {
 		return false, nil
 	}
 	return err == nil, err
+}
+
+// storeClearingPreinstall stores a manifest whose permissions changed: the
+// operator's approval covered the old ones, so it goes with them.
+func storeClearingPreinstall(s *Service, id vo.Id, store func(context.Context) error) func(context.Context) error {
+	return func(ctx context.Context) error {
+		if err := store(ctx); err != nil {
+			return err
+		}
+		_, err := s.repo.ClearAppPreinstall(ctx, id)
+		return err
+	}
 }
 
 // RefreshApp reports whether the permission snapshot changed (approvals and
@@ -299,8 +317,11 @@ func (s *Service) RefreshApp(ctx context.Context, id vo.Id) (bool, error) {
 			return err
 		}
 		if diff {
+			// Cleared at once, so first launches stop adding approvals the
+			// invalidation would have to chase.
 			changed = true
-			return nil
+			_, err := s.repo.ClearAppPreinstall(ctx, id)
+			return err
 		}
 		return store(ctx)
 	})
@@ -323,7 +344,7 @@ func (s *Service) RefreshApp(ctx context.Context, id vo.Id) (bool, error) {
 			}
 			return nil
 		},
-		after: store,
+		after: storeClearingPreinstall(s, id, store),
 	})
 	if errors.Is(err, errSkipInvalidation) {
 		return false, nil

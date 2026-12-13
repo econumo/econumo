@@ -295,9 +295,10 @@ func TestAppSessionRoutes_ReclaimBetweenAuthAndLock(t *testing.T) {
 		}
 	}
 	for table, n := range map[string]int{
-		"oauth_app_installs":        r.count(t, "SELECT COUNT(*) FROM oauth_app_installs WHERE user_id = ?", p.UserID),
-		"oauth_authorization_codes": r.count(t, "SELECT COUNT(*) FROM oauth_authorization_codes WHERE user_id = ?", p.UserID),
-		"live oauth_grants":         r.count(t, "SELECT COUNT(*) FROM oauth_grants WHERE user_id = ? AND revoked_at IS NULL", p.UserID),
+		// The reclaim leaves the earlier approval as consent_required, never approved.
+		"approved oauth_app_installs": r.count(t, "SELECT COUNT(*) FROM oauth_app_installs WHERE user_id = ? AND state <> 'consent_required'", p.UserID),
+		"oauth_authorization_codes":   r.count(t, "SELECT COUNT(*) FROM oauth_authorization_codes WHERE user_id = ?", p.UserID),
+		"live oauth_grants":           r.count(t, "SELECT COUNT(*) FROM oauth_grants WHERE user_id = ? AND revoked_at IS NULL", p.UserID),
 	} {
 		if n != 0 {
 			t.Errorf("%s: %d rows left", table, n)

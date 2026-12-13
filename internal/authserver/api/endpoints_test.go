@@ -278,8 +278,8 @@ func TestRevokeConnectedApp_EmbeddableEndpoint(t *testing.T) {
 	if status != 200 || string(env.Data) != "[]" {
 		t.Fatalf("list after revoke: %d %s", status, env.raw)
 	}
-	if _, err := repo.GetInstall(ctx, grant.UserID, grant.ClientID); err == nil {
-		t.Fatal("the revoke must clear the app approval")
+	if in, err := repo.GetInstall(ctx, grant.UserID, grant.ClientID); err != nil || in.State != model.AppInstallConsentRequired || in.Approved != nil {
+		t.Fatalf("the revoke must leave the app needing consent: %+v %v", in, err)
 	}
 }
 

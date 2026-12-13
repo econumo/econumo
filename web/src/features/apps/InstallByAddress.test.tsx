@@ -19,7 +19,7 @@ const preview: AppPreviewDto = {
 }
 const installed: AppDto = {
   id: ID, name: 'Notes', description: 'Keeps notes.', logo: '', icon: 'apps', origin: 'https://notes.test', page: '/', 
-  website: '', access: 'write', notifications: true, launcherText: '', isGlobal: false, isInstalled: true, isApproved: true, notificationSettings: { send: true, dot: true }, hasNotifications: false,
+  website: '', access: 'write', notifications: true, launcherText: '', isGlobal: false, isInstalled: true, isApproved: true, approvedByOperator: false, notificationsGranted: true, notificationSettings: { send: true, dot: true }, hasNotifications: false,
 }
 
 function refusal(data: Record<string, unknown>, status = 400): AxiosError {

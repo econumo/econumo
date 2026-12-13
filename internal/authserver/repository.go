@@ -57,11 +57,19 @@ type Repository interface {
 	// switches on and stores in.NotifySendSince.
 	UpsertApprovedInstall(ctx context.Context, in *model.OAuthAppInstall) error
 	SetInstallUninstalled(ctx context.Context, userID, clientID vo.Id, now time.Time) error
-	DeleteUninstalledMark(ctx context.Context, userID, clientID vo.Id) (int64, error)
-	// DeleteClientApprovals drops the client's approved installs, only userID's
-	// when it is set; uninstalled marks stay.
-	DeleteClientApprovals(ctx context.Context, clientID vo.Id, userID *vo.Id) (int64, error)
-	DeleteUserApprovals(ctx context.Context, userID vo.Id) (int64, error)
+	// InsertOperatorInstall stores an approval made from the operator's only
+	// for a user with no install row; it reports whether it did.
+	InsertOperatorInstall(ctx context.Context, in *model.OAuthAppInstall) (bool, error)
+	// ReinstallUninstalled turns an uninstalled mark into consent_required.
+	ReinstallUninstalled(ctx context.Context, userID, clientID vo.Id, now time.Time) (int64, error)
+	// DropClientApprovals deletes the client's approved installs, or, when
+	// userID is set, turns that user's into consent_required; uninstalled
+	// marks stay.
+	DropClientApprovals(ctx context.Context, clientID vo.Id, userID *vo.Id, now time.Time) (int64, error)
+	// RequireUserConsent turns every approved install of the user into consent_required.
+	RequireUserConsent(ctx context.Context, userID vo.Id, now time.Time) (int64, error)
+	SetAppPreinstall(ctx context.Context, clientID vo.Id, p model.AppPreinstall) (int64, error)
+	ClearAppPreinstall(ctx context.Context, clientID vo.Id) (int64, error)
 	ListApprovedInstallUsers(ctx context.Context, clientID vo.Id) ([]vo.Id, error)
 	SetLauncherText(ctx context.Context, userID, clientID vo.Id, text string, now time.Time) (int64, error)
 	// SetNotifySwitches changes the switches of an approved install (0 rows

@@ -386,8 +386,8 @@ func TestInstallApp_ByIDPutsGlobalBack(t *testing.T) {
 	if err != nil || !v.IsInstalled || v.IsApproved || !v.IsGlobal {
 		t.Fatalf("%+v %v", v, err)
 	}
-	if _, err := a.s.repo.GetInstall(ctx, a.user, notes); !isNotFound(err) {
-		t.Fatalf("mark kept: %v", err)
+	if in, err := a.s.repo.GetInstall(ctx, a.user, notes); err != nil || in.State != model.AppInstallConsentRequired {
+		t.Fatalf("a reinstalled app needs consent again: %+v %v", in, err)
 	}
 	if a.f.callCount() != fetches {
 		t.Fatal("install by id fetched")

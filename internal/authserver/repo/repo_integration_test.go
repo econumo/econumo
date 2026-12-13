@@ -620,8 +620,8 @@ func TestRepo_InstallLifecycle(t *testing.T) {
 		t.Fatalf("a new approval must clear the launcher text: %+v", got)
 	}
 
-	if n, err := e.r.DeleteClientApprovals(e.ctx, client, nil); err != nil || n != 1 {
-		t.Fatalf("DeleteClientApprovals = %d %v", n, err)
+	if n, err := e.r.DropClientApprovals(e.ctx, client, nil, e.now); err != nil || n != 1 {
+		t.Fatalf("DropClientApprovals = %d %v", n, err)
 	}
 	if _, err := e.r.GetInstall(e.ctx, user, client); !isNotFound(err) {
 		t.Fatalf("cleared approval: want NotFound, got %v", err)
@@ -634,17 +634,20 @@ func TestRepo_InstallLifecycle(t *testing.T) {
 	if err != nil || got.State != model.AppInstallUninstalled || got.Approved != nil || got.ApprovalID != nil || got.ApprovedAt != nil {
 		t.Fatalf("uninstalled = %+v %v", got, err)
 	}
-	if n, err := e.r.DeleteClientApprovals(e.ctx, client, &user); err != nil || n != 0 {
+	if n, err := e.r.DropClientApprovals(e.ctx, client, &user, e.now); err != nil || n != 0 {
 		t.Fatalf("an uninstalled mark is not an approval: %d %v", n, err)
 	}
 	if n, err := e.r.SetLauncherText(e.ctx, user, client, "x", e.now); err != nil || n != 0 {
 		t.Fatalf("SetLauncherText without approval = %d %v", n, err)
 	}
-	if n, err := e.r.DeleteUninstalledMark(e.ctx, user, client); err != nil || n != 1 {
-		t.Fatalf("DeleteUninstalledMark = %d %v", n, err)
+	if n, err := e.r.ReinstallUninstalled(e.ctx, user, client, e.now); err != nil || n != 1 {
+		t.Fatalf("ReinstallUninstalled = %d %v", n, err)
 	}
-	if _, err := e.r.GetInstall(e.ctx, user, client); !isNotFound(err) {
-		t.Fatalf("after DeleteUninstalledMark: want NotFound, got %v", err)
+	if got, err := e.r.GetInstall(e.ctx, user, client); err != nil || got.State != model.AppInstallConsentRequired || got.Approved != nil {
+		t.Fatalf("after ReinstallUninstalled: want consent_required, got %+v %v", got, err)
+	}
+	if n, err := e.r.ReinstallUninstalled(e.ctx, user, client, e.now); err != nil || n != 0 {
+		t.Fatalf("ReinstallUninstalled of a row that is not uninstalled = %d %v", n, err)
 	}
 
 	e.approve(user, client, "https://reports.test")
@@ -741,7 +744,7 @@ func TestRepo_CountUserInstalledApps(t *testing.T) {
 	}
 }
 
-func TestRepo_DeleteUserApprovalsAndCodes(t *testing.T) {
+func TestRepo_RequireUserConsentAndCodes(t *testing.T) {
 	e := newAppsEnv(t)
 	user := vo.MustParseId(userA)
 	a, b, c := e.client(nil, true), e.client(nil, true), e.client(nil, true)
@@ -766,8 +769,14 @@ func TestRepo_DeleteUserApprovalsAndCodes(t *testing.T) {
 		t.Fatalf("an uninstalled mark is not an approved user: %v %v", users, err)
 	}
 
-	if n, err := e.r.DeleteUserApprovals(e.ctx, user); err != nil || n != 2 {
-		t.Fatalf("DeleteUserApprovals = %d %v", n, err)
+	if n, err := e.r.RequireUserConsent(e.ctx, user, e.now); err != nil || n != 2 {
+		t.Fatalf("RequireUserConsent = %d %v", n, err)
+	}
+	for _, client := range []vo.Id{a, b} {
+		got, err := e.r.GetInstall(e.ctx, user, client)
+		if err != nil || got.State != model.AppInstallConsentRequired || got.Approved != nil || got.ApprovalID != nil || got.LauncherText != "" {
+			t.Fatalf("a dropped approval must stay as consent_required: %+v %v", got, err)
+		}
 	}
 	if got, err := e.r.GetInstall(e.ctx, user, c); err != nil || got.State != model.AppInstallUninstalled {
 		t.Fatalf("uninstalled mark must survive: %+v %v", got, err)

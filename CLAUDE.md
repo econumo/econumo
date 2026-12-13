@@ -199,12 +199,21 @@ unless `ECONUMO_APPS=true` (see Configuration).
   `internal/infra/safefetch` (SSRF guard, no proxy; SimpleFIN's private-host override never
   applies). Apps exist only via `app:register|update --app-url` or a user install.
 - `oauth_app_installs`: one row per (user, client), `approved` (the approved permission
-  snapshot = origin + `access` + `notifications`, and a fresh UUIDv7 `approval_id`) or
-  `uninstalled`. Checks read the stored snapshot, never the live manifest. A change of an
+  snapshot = origin + `access` + `notifications`, and a fresh UUIDv7 `approval_id`),
+  `uninstalled` or `consent_required` (an approval taken away by revoke, `app:disconnect --user`,
+  reclaim, deactivate or deletion mark, or a reinstall: never covered by the operator's
+  approval again). Checks read the stored snapshot, never the live manifest. A change of an
   approved snapshot (refresh, uninstall, `app:disconnect|delete`, reclaim, deactivate,
   `revoke-connected-app` on its grant) runs ONE `invalidateApp`: codes, approvals, grants and
   tokens in one transaction, users locked in id order, then the client. Attaching an app URL
   to a client that had none revokes nothing.
+- `app:preinstall <id> [--notifications] | --off`: the operator's approval of a global
+  fetched app for every user with NO install row (later users too), stored on `oauth_apps`,
+  created only by that command. `get-app-list` projects it (`approvedByOperator`,
+  `notificationsGranted`) and writes nothing; `issue-app-code` and `set-app-notifications`
+  store the row (`approved_by_operator`, granted permissions; `OAuthAppInstall.Covers`) under
+  the user lock then the client share lock. A permission-changing refresh or `--app-url`, and
+  a full `app:disconnect`, clear it; `--off` is prospective.
 - User deletion: the mark drops the user's app notifications (`DeleteForUser`), approvals,
   codes and grants (`RevokeAllForUser`); the wipe deletes the apps the user owns (installed by
   address) through `invalidateApp` (`DeleteAppsOwnedBy`, skipping one made global or deleted
@@ -586,7 +595,7 @@ connection:connect-all      # link every active verified user to every other (wh
 token:purge [days]
 data:remove-salt            # decrypt legacy salted emails; run with the old salt still set
 data:import-sqlite [--force] <sqlite-path>   # copy a SQLite database into PostgreSQL
-app:register|list|show|update|make-global|rotate-secret|disconnect|delete   # MCP OAuth clients
+app:register|list|show|update|make-global|rotate-secret|disconnect|delete|preinstall   # MCP OAuth clients
 bridge:list|rename|delete   # import bridge connections; rename/delete with the server stopped (docs/import-bridges.md)
 icons:reassign --categories (<email>|--all) [--dry-run]   # AI re-picks category icons
 migration:*                 # idempotent boot steps, also runnable by hand

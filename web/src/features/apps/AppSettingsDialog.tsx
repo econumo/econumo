@@ -62,7 +62,7 @@ export function AppSettingsDialog({ appId, onClose, inApp = false, onApproved }:
   const save = useSetAppNotifications()
   const [draft, setDraft] = useState<Partial<AppNotificationSettingsDto>>({})
   const listUsable = isUsableNow(view.query, online)
-  const editsNotifications = app !== undefined && approved && app.notifications
+  const editsNotifications = app !== undefined && approved && app.notificationsGranted
   const switches = app === undefined ? null : { ...appNotificationSettings(app), ...draft }
 
   const onSave = () => {
@@ -134,11 +134,15 @@ export function AppSettingsDialog({ appId, onClose, inApp = false, onApproved }:
 }
 
 function AppSettingsBody({ app }: { app: AppDto }) {
+  const { t } = useTranslation()
   return (
     <>
       {app.description && <p className="px-1 text-sm [overflow-wrap:anywhere]">{app.description}</p>}
-      {/* An approved app's access and notifications equal its approved snapshot: the server calls it approved only then. */}
-      {app.isApproved && <AppAccessList access={app.access} notifications={app.notifications} />}
+      {/* An approved app's access and granted notifications equal its approved snapshot: the server calls it approved only then. */}
+      {app.isApproved && <AppAccessList access={app.access} notifications={app.notificationsGranted} />}
+      {app.isApproved && app.approvedByOperator && (
+        <p data-testid="app-approved-by-operator" className="px-1 text-xs text-muted-foreground">{t('apps.settings.approvedByOperator')}</p>
+      )}
     </>
   )
 }

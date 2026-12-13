@@ -216,7 +216,7 @@ function withoutInstalled(apps: AppDto[], target: UninstallTarget): AppDto[] {
   if (!target.isGlobal) {
     return apps.filter((a) => a.id !== target.id)
   }
-  return apps.map((a) => (a.id === target.id ? { ...a, isInstalled: false, isApproved: false } : a))
+  return apps.map((a) => (a.id === target.id ? { ...a, isInstalled: false, isApproved: false, approvedByOperator: false, notificationsGranted: false } : a))
 }
 
 // An approval change decides which notices the app may show.

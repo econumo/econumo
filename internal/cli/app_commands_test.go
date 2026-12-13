@@ -675,6 +675,67 @@ func TestAppUpdateRefreshAndNoAppURL(t *testing.T) {
 	}
 }
 
+func TestAppPreinstall(t *testing.T) {
+	db := appDB(t, cliEnvDB(t))
+	t.Setenv("ECONUMO_APPS", "true")
+	origin, _ := serveManifest(t, "Notes")
+	_, stdout, _ := runApp(t, "app:register", "Notes", "--app-url", origin)
+	id := clientID(t, stdout)
+	_, stdout, _ = runApp(t, "app:register", "Share", "https://share.example.test/cb")
+	plain := clientID(t, stdout)
+
+	if code, _, stderr := runApp(t, "app:preinstall", id, "--notifications"); code == 0 || !strings.Contains(stderr, "does not ask to send notifications") {
+		t.Fatalf("--notifications for a manifest that does not ask = %d %q", code, stderr)
+	}
+	if code, _, stderr := runApp(t, "app:preinstall", plain); code == 0 || !strings.Contains(stderr, "no app URL") {
+		t.Fatalf("a plain client = %d %q", code, stderr)
+	}
+	if code, _, stderr := runApp(t, "app:preinstall", id, "--off", "--notifications"); code != 1 || !strings.Contains(stderr, "app:preinstall") {
+		t.Fatalf("--off with --notifications = %d %q", code, stderr)
+	}
+	code, stdout, stderr := runApp(t, "app:preinstall", id)
+	if code != 0 || !strings.Contains(stdout, "Installed for everyone: "+origin+", access write, notifications not asked.") ||
+		strings.Contains(stderr, "embedded apps are off") {
+		t.Fatalf("app:preinstall = %d %q %q", code, stdout, stderr)
+	}
+	var at sql.NullString
+	if err := db.QueryRow(`SELECT preinstalled_at FROM oauth_apps WHERE client_id = ?`, id).Scan(&at); err != nil || !at.Valid {
+		t.Fatalf("preinstalled_at %v %v", at, err)
+	}
+	_, stdout, _ = runApp(t, "app:show", id)
+	if !strings.Contains(stdout, "Installed for everyone: yes (notifications not asked)") {
+		t.Fatalf("app:show:\n%s", stdout)
+	}
+	_, stdout, _ = runApp(t, "app:list")
+	lines := strings.Split(strings.TrimSpace(stdout), "\n")
+	if !strings.Contains(lines[0], "FOR EVERYONE") {
+		t.Fatalf("header: %q", lines[0])
+	}
+	for _, l := range lines[1:] {
+		f := strings.Fields(l)
+		if f[0] == id && !strings.Contains(l, "yes (notifications not asked)") || f[0] == plain && !strings.Contains(l, " no ") {
+			t.Fatalf("row: %q", l)
+		}
+	}
+
+	code, stdout, _ = runApp(t, "app:preinstall", id, "--off")
+	if code != 0 || !strings.Contains(stdout, "Users who already opened it keep it") {
+		t.Fatalf("--off = %d %q", code, stdout)
+	}
+	if code, stdout, _ = runApp(t, "app:preinstall", id, "--off"); code != 0 || !strings.Contains(stdout, "was not installed for everyone") {
+		t.Fatalf("second --off = %d %q", code, stdout)
+	}
+	_, stdout, _ = runApp(t, "app:show", id)
+	if !strings.Contains(stdout, "Installed for everyone: no") {
+		t.Fatalf("app:show after --off:\n%s", stdout)
+	}
+
+	t.Setenv("ECONUMO_APPS", "false")
+	if code, _, stderr := runApp(t, "app:preinstall", id); code != 0 || !strings.Contains(stderr, "embedded apps are off") {
+		t.Fatalf("apps off = %d %q", code, stderr)
+	}
+}
+
 func TestAppRegisterConfidentialNeedsAppURL(t *testing.T) {
 	db := appDB(t, cliEnvDB(t))
 	code, _, stderr := runApp(t, "app:register", "X", "https://a.example.test/cb", "--confidential")

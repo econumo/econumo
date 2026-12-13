@@ -27,7 +27,7 @@ const C1 = 'a'.repeat(43)
 const app: AppDto = {
   id: ID, name: 'Splitter', description: 'Split bills.', logo: '', icon: 'apps', origin: 'https://app.test', page: '/embed',
   website: '', access: 'read', notifications: false, launcherText: '', isGlobal: true,
-  isInstalled: true, isApproved: true, notificationSettings: { send: true, dot: true }, hasNotifications: false,
+  isInstalled: true, isApproved: true, approvedByOperator: false, notificationsGranted: false, notificationSettings: { send: true, dot: true }, hasNotifications: false,
 }
 
 let compact = false
@@ -722,7 +722,7 @@ describe('the settings popup inside the app', () => {
   })
 
   test('Save in the popup posts the changed switch and steps back, leaving the app where it was', async () => {
-    const notifier = { ...app, notifications: true }
+    const notifier = { ...app, notifications: true, notificationsGranted: true }
     vi.mocked(getAppList).mockResolvedValue([notifier])
     vi.mocked(setAppNotifications).mockReset().mockImplementation(async ({ send, dot }) => ({ ...notifier, notificationSettings: { send, dot } }))
     const { router } = renderPage()

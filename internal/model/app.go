@@ -37,6 +37,9 @@ const (
 
 	AppInstallApproved    = "approved"
 	AppInstallUninstalled = "uninstalled"
+	// AppInstallConsentRequired is on the launcher but needs the user's own
+	// approval: an operator approval never applies to it.
+	AppInstallConsentRequired = "consent_required"
 
 	AppManifestPath = "/.well-known/econumo.json"
 )
@@ -387,11 +390,34 @@ func (l AppLogo) DataURL() string {
 }
 
 type OAuthClientApp struct {
-	Origin    string
-	Manifest  AppManifest
-	HasLogo   bool
-	FetchedAt time.Time
-	CheckedAt *time.Time
+	Origin     string
+	Manifest   AppManifest
+	HasLogo    bool
+	FetchedAt  time.Time
+	CheckedAt  *time.Time
+	Preinstall *AppPreinstall // nil: not installed for everyone
+}
+
+// AppPreinstall is the operator's approval of a global app for every user
+// (app:preinstall): the permissions it covers, and whether it grants the
+// notifications the manifest asks for.
+type AppPreinstall struct {
+	Origin                 string
+	Access                 TokenScope
+	NotificationsRequested bool
+	NotificationsGranted   bool
+	At                     time.Time
+}
+
+// Covers reports whether the operator approved exactly these manifest
+// permissions; any change to them voids it.
+func (p *AppPreinstall) Covers(want AppPermissions) bool {
+	return p != nil && p.Origin == want.Origin && p.Access == want.Access && p.NotificationsRequested == want.Notifications
+}
+
+// Granted is what an approval made from it stores.
+func (p *AppPreinstall) Granted() AppPermissions {
+	return AppPermissions{Origin: p.Origin, Access: p.Access, Notifications: p.NotificationsGranted}
 }
 
 type FetchedApp struct {
@@ -411,10 +437,29 @@ type OAuthAppInstall struct {
 	NotifySend           bool
 	NotifyDot            bool
 	NotifySendSince      *time.Time // nil: no bound
+	// ApprovedByOperator: made from the operator's approval, which covered a
+	// manifest asking for OperatorNotificationsRequested (false otherwise);
+	// Approved holds what it granted.
+	ApprovedByOperator             bool
+	OperatorNotificationsRequested bool
 }
 
+// IsApprovedFor is the user's own consent to exactly p.
 func (i *OAuthAppInstall) IsApprovedFor(p AppPermissions) bool {
 	return i != nil && i.State == AppInstallApproved && i.Approved != nil && *i.Approved == p
+}
+
+// Covers reports whether the approval lets the app open under the manifest's
+// permissions p: an operator approval does with notifications withheld.
+func (i *OAuthAppInstall) Covers(p AppPermissions) bool {
+	if i == nil || i.State != AppInstallApproved || i.Approved == nil {
+		return false
+	}
+	if !i.ApprovedByOperator {
+		return *i.Approved == p
+	}
+	return i.Approved.Origin == p.Origin && i.Approved.Access == p.Access &&
+		i.OperatorNotificationsRequested == p.Notifications && (!i.Approved.Notifications || p.Notifications)
 }
 
 // GrantApp is an OAuth grant's client; AppOrigin is "" when the client is not

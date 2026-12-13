@@ -221,7 +221,7 @@ export function NotificationsPage() {
 function NotifyingApps() {
   const { t } = useTranslation()
   const { data } = useAppList()
-  const apps = appsAvailable() ? (data ?? []).filter((app) => app.isApproved && app.notifications) : []
+  const apps = appsAvailable() ? (data ?? []).filter((app) => app.isApproved && app.notificationsGranted) : []
   if (apps.length === 0) return null
 
   return (

@@ -232,20 +232,32 @@ func (sqliteQuerier) SetOAuthAppInstallUninstalled(ctx context.Context, db backe
 	return sqlitegen.New(db).SetOAuthAppInstallUninstalled(ctx, p)
 }
 
-func (sqliteQuerier) DeleteOAuthAppUninstalledMark(ctx context.Context, db backend.DBTX, p uninstalledMarkParams) (int64, error) {
-	return sqlitegen.New(db).DeleteOAuthAppUninstalledMark(ctx, p)
+func (sqliteQuerier) InsertOperatorOAuthAppInstall(ctx context.Context, db backend.DBTX, p insertOperatorParams) (int64, error) {
+	return sqlitegen.New(db).InsertOperatorOAuthAppInstall(ctx, p)
+}
+
+func (sqliteQuerier) ReinstallOAuthAppInstall(ctx context.Context, db backend.DBTX, p reinstallParams) (int64, error) {
+	return sqlitegen.New(db).ReinstallOAuthAppInstall(ctx, p)
 }
 
 func (sqliteQuerier) DeleteClientOAuthAppApprovals(ctx context.Context, db backend.DBTX, clientID string) (int64, error) {
 	return sqlitegen.New(db).DeleteClientOAuthAppApprovals(ctx, clientID)
 }
 
-func (sqliteQuerier) DeleteClientUserOAuthAppApprovals(ctx context.Context, db backend.DBTX, p userApprovalsParams) (int64, error) {
-	return sqlitegen.New(db).DeleteClientUserOAuthAppApprovals(ctx, p)
+func (sqliteQuerier) RequireClientUserOAuthAppConsent(ctx context.Context, db backend.DBTX, p clientConsentParams) (int64, error) {
+	return sqlitegen.New(db).RequireClientUserOAuthAppConsent(ctx, p)
 }
 
-func (sqliteQuerier) DeleteUserOAuthAppApprovals(ctx context.Context, db backend.DBTX, userID string) (int64, error) {
-	return sqlitegen.New(db).DeleteUserOAuthAppApprovals(ctx, userID)
+func (sqliteQuerier) RequireUserOAuthAppConsent(ctx context.Context, db backend.DBTX, p userConsentParams) (int64, error) {
+	return sqlitegen.New(db).RequireUserOAuthAppConsent(ctx, p)
+}
+
+func (sqliteQuerier) SetOAuthAppPreinstall(ctx context.Context, db backend.DBTX, p setPreinstallParams) (int64, error) {
+	return sqlitegen.New(db).SetOAuthAppPreinstall(ctx, p)
+}
+
+func (sqliteQuerier) ClearOAuthAppPreinstall(ctx context.Context, db backend.DBTX, clientID string) (int64, error) {
+	return sqlitegen.New(db).ClearOAuthAppPreinstall(ctx, clientID)
 }
 
 func (sqliteQuerier) ListApprovedOAuthAppInstallUsers(ctx context.Context, db backend.DBTX, clientID string) ([]string, error) {

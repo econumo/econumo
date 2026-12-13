@@ -5930,6 +5930,28 @@ the `/oauth/token` exchange. The app UI is checked in 12d.
       user's approval: the next `issue-app-code` for the app answers "This app
       needs your approval before it can open." Revoking an ordinary MCP
       client's grant behaves as before.
+- [ ] 📱 `app:preinstall <id>` on an official app prints "Installed for everyone: <origin>,
+      access <access>, notifications not asked." (or "withheld" / "allowed");
+      `app:list` shows `yes (...)` under FOR EVERYONE and `app:show` an "Installed for
+      everyone" line. A user who never opened the app, and a user created afterwards, open
+      it from the sidebar with no approval screen; its settings popup lists the access and
+      shows "Installed for you by the server administrator."
+- [ ] `app:preinstall <id> --notifications` on an app whose manifest does not ask for
+      notifications is refused; on one that asks, the popup shows the notification switches.
+      Without the flag the app opens, the popup shows no notification row and no switches,
+      and `send-app-notification` stores nothing. `app:preinstall` on an app installed by
+      address, or on an MCP client with no app URL, is refused; `make-global` of an app
+      installed by address does not install it for everyone.
+- [ ] After `app:preinstall`: a user who uninstalls the app keeps it uninstalled; Install
+      puts it back needing the user's approval. `revoke-connected-app`, `app:disconnect <id>
+      --user <email>` and `user:change-password` leave that user needing to approve again,
+      while users who never opened it still open it with no screen.
+- [ ] After `app:preinstall`: an app refresh that changes its access or notifications ends
+      it (`app:show` "Installed for everyone: no", every user sees the approval screen);
+      running `app:preinstall` again restores it. A refresh that changes only the name keeps
+      it. `app:preinstall <id> --off` prints that users who already opened the app keep it:
+      they still open it, a new user sees the approval screen. `app:disconnect <id>` ends it.
+      With `ECONUMO_APPS` off the command warns.
 
 ## 12d. Embedded apps (shell)
 

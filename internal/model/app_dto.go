@@ -228,6 +228,10 @@ type AppView struct {
 	IsGlobal         bool `json:"isGlobal"`
 	IsInstalled      bool `json:"isInstalled"`
 	IsApproved       bool `json:"isApproved"`
+	// ApprovedByOperator: the approval is the operator's (app:preinstall), not the user's.
+	ApprovedByOperator bool `json:"approvedByOperator"`
+	// NotificationsGranted: the approval lets the app notify; Notifications is what the manifest asks.
+	NotificationsGranted bool `json:"notificationsGranted"`
 }
 
 type AppPreviewResult struct {

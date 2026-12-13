@@ -3589,6 +3589,7 @@
       "install": "Installeren",
       "official": "Officieel",
       "notAllowed": "Nog niet toegestaan",
+      "approvedByOperator": "Voor u geïnstalleerd door de beheerder van de server.",
       "drag": "Sleep om de volgorde te wijzigen",
       "address": {
         "installCustom": "Eigen app installeren",

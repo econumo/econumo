@@ -17,6 +17,10 @@ export interface AppDto {
   isGlobal: boolean
   isInstalled: boolean
   isApproved: boolean
+  // Set while approved: whether the approval is the server administrator's,
+  // and whether it lets the app notify (an administrator may withhold that).
+  approvedByOperator: boolean
+  notificationsGranted: boolean
   notificationSettings: AppNotificationSettingsDto
   hasNotifications: boolean
 }

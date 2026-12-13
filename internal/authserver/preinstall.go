@@ -1,0 +1,114 @@
+package authserver
+
+import (
+	"context"
+	"errors"
+
+	"github.com/econumo/econumo/internal/model"
+	"github.com/econumo/econumo/internal/shared/vo"
+)
+
+var (
+	ErrPreinstallNotificationsNotRequested = errors.New("the app's manifest does not ask for notifications")
+	ErrAppNotFetched                       = errors.New("the app's manifest has not been fetched")
+)
+
+// operatorApproval is the operator's approval that applies to a user with no
+// install row (in == nil): only for a global app, and only while it covers
+// exactly the permissions the stored manifest asks for, so a change the
+// clearing paths missed still fails closed.
+func operatorApproval(c *model.OAuthClient, in *model.OAuthAppInstall) *model.AppPreinstall {
+	if in != nil || !c.IsGlobal || c.App == nil || !c.App.Preinstall.Covers(c.App.Manifest.Permissions(c.App.Origin)) {
+		return nil
+	}
+	return c.App.Preinstall
+}
+
+// materializeOperatorApproval stores the operator's approval for userID, who
+// has no install row. The caller holds the user row lock and the client's
+// share lock and read c and in under them; it returns the stored install, or
+// nil when no operator approval applies.
+func (s *Service) materializeOperatorApproval(ctx context.Context, userID vo.Id, c *model.OAuthClient, in *model.OAuthAppInstall) (*model.OAuthAppInstall, error) {
+	p := operatorApproval(c, in)
+	if p == nil {
+		return nil, nil
+	}
+	approved := newApproval(userID, c.ID, p.Granted(), s.clock.Now().UTC())
+	approved.ApprovedByOperator, approved.OperatorNotificationsRequested = true, p.NotificationsRequested
+	if _, err := s.repo.InsertOperatorInstall(ctx, approved); err != nil {
+		return nil, err
+	}
+	// Re-read: the row is the record, whoever wrote it.
+	got, err := s.repo.GetInstall(ctx, userID, c.ID)
+	if isNotFound(err) {
+		return nil, nil
+	}
+	return got, err
+}
+
+// PreinstallApp approves a global app for every user (app:preinstall), with
+// the notifications its manifest asks for only when notifications is set. It
+// covers the manifest as stored now: a change to its permissions clears it.
+// Users who already have an install row (approved, uninstalled or needing
+// consent) keep it.
+func (s *Service) PreinstallApp(ctx context.Context, id vo.Id, notifications bool) (model.AppPreinstall, error) {
+	var out model.AppPreinstall
+	err := s.tx.WithTx(ctx, func(ctx context.Context) error {
+		if err := s.repo.LockClient(ctx, id); err != nil {
+			return err
+		}
+		c, err := s.getApp(ctx, id)
+		if err != nil {
+			return err
+		}
+		if !c.IsGlobal {
+			return ErrAppNotGlobal
+		}
+		if c.App == nil {
+			return ErrAppNotEmbeddable
+		}
+		if c.App.FetchedAt.IsZero() {
+			return ErrAppNotFetched
+		}
+		perms := c.App.Manifest.Permissions(c.App.Origin)
+		if notifications && !perms.Notifications {
+			return ErrPreinstallNotificationsNotRequested
+		}
+		out = model.AppPreinstall{Origin: perms.Origin, Access: perms.Access, NotificationsRequested: perms.Notifications,
+			NotificationsGranted: notifications, At: s.clock.Now().UTC()}
+		n, err := s.repo.SetAppPreinstall(ctx, id, out)
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return ErrAppNotFetched
+		}
+		return nil
+	})
+	if isNotFound(err) {
+		return model.AppPreinstall{}, appNotFound()
+	}
+	return out, err
+}
+
+// StopPreinstall clears the operator's approval (app:preinstall --off) and
+// reports whether there was one. It is prospective: approvals users already
+// got stay; app:disconnect revokes them.
+func (s *Service) StopPreinstall(ctx context.Context, id vo.Id) (bool, error) {
+	var cleared bool
+	err := s.tx.WithTx(ctx, func(ctx context.Context) error {
+		if err := s.repo.LockClient(ctx, id); err != nil {
+			return err
+		}
+		if _, err := s.getApp(ctx, id); err != nil {
+			return err
+		}
+		n, err := s.repo.ClearAppPreinstall(ctx, id)
+		cleared = n > 0
+		return err
+	})
+	if isNotFound(err) {
+		return false, appNotFound()
+	}
+	return cleared, err
+}

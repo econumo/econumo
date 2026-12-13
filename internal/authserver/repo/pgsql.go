@@ -19,7 +19,7 @@ func (pgsqlQuerier) InsertOAuthClient(ctx context.Context, db backend.DBTX, p in
 
 func (pgsqlQuerier) GetOAuthClient(ctx context.Context, db backend.DBTX, id string) (clientRow, error) {
 	row, err := pgsqlgen.New(db).GetOAuthClient(ctx, id)
-	return clientRow(row), err
+	return pgClientRow(row), err
 }
 
 func (pgsqlQuerier) MarkOAuthClientUsed(ctx context.Context, db backend.DBTX, p markClientUsedParams) error {
@@ -120,7 +120,7 @@ func (pgsqlQuerier) ClaimOAuthClient(ctx context.Context, db backend.DBTX, p cla
 
 func (pgsqlQuerier) ListOAuthClients(ctx context.Context, db backend.DBTX) ([]clientRow, error) {
 	rows, err := pgsqlgen.New(db).ListOAuthClients(ctx)
-	return convertRows(rows, err, func(r pgsqlgen.ListOAuthClientsRow) clientRow { return clientRow(r) })
+	return convertRows(rows, err, func(r pgsqlgen.ListOAuthClientsRow) clientRow { return pgClientRow(pgsqlgen.GetOAuthClientRow(r)) })
 }
 
 func (pgsqlQuerier) UpdateGlobalOAuthClient(ctx context.Context, db backend.DBTX, p updateGlobalParams) (int64, error) {
@@ -256,7 +256,22 @@ func pgVisibleAppRow(r pgsqlgen.ListVisibleOAuthAppsRow) visibleAppRow {
 		InstallApprovedAt: r.InstallApprovedAt, InstallLauncherText: r.InstallLauncherText,
 		InstallCreatedAt: r.InstallCreatedAt, InstallUpdatedAt: r.InstallUpdatedAt,
 		InstallNotifySend: nullBool(r.InstallNotifySend), InstallNotifyDot: nullBool(r.InstallNotifyDot),
-		InstallNotifySendSince: r.InstallNotifySendSince,
+		InstallNotifySendSince: r.InstallNotifySendSince, AppPreinstallOrigin: r.AppPreinstallOrigin,
+		AppPreinstallAccess: r.AppPreinstallAccess, AppPreinstallNotificationsRequested: nullBool(r.AppPreinstallNotificationsRequested),
+		AppPreinstallNotificationsGranted: nullBool(r.AppPreinstallNotificationsGranted), AppPreinstalledAt: r.AppPreinstalledAt,
+		InstallApprovedByOperator:             nullBool(r.InstallApprovedByOperator),
+		InstallOperatorNotificationsRequested: nullBool(r.InstallOperatorNotificationsRequested),
+	}
+}
+
+func pgClientRow(r pgsqlgen.GetOAuthClientRow) clientRow {
+	return clientRow{
+		ID: r.ID, Name: r.Name, RedirectUris: r.RedirectUris, SecretHash: r.SecretHash, CreatedAt: r.CreatedAt,
+		LastUsedAt: r.LastUsedAt, OwnerUserID: r.OwnerUserID, IsGlobal: r.IsGlobal, AppOrigin: r.AppOrigin,
+		AppManifest: r.AppManifest, AppLogoType: r.AppLogoType, AppManifestFetchedAt: r.AppManifestFetchedAt,
+		AppManifestCheckedAt: r.AppManifestCheckedAt, AppPreinstallOrigin: r.AppPreinstallOrigin,
+		AppPreinstallAccess: r.AppPreinstallAccess, AppPreinstallNotificationsRequested: nullBool(r.AppPreinstallNotificationsRequested),
+		AppPreinstallNotificationsGranted: nullBool(r.AppPreinstallNotificationsGranted), AppPreinstalledAt: r.AppPreinstalledAt,
 	}
 }
 
@@ -269,7 +284,7 @@ func nullBool(b sql.NullBool) *bool {
 
 func (pgsqlQuerier) FindUserOAuthAppByOrigin(ctx context.Context, db backend.DBTX, p findAppByOriginParams) (clientRow, error) {
 	row, err := pgsqlgen.New(db).FindUserOAuthAppByOrigin(ctx, pgsqlgen.FindUserOAuthAppByOriginParams(p))
-	return clientRow(row), err
+	return pgClientRow(pgsqlgen.GetOAuthClientRow(row)), err
 }
 
 func (pgsqlQuerier) GetOAuthGrantApp(ctx context.Context, db backend.DBTX, grantID string) (grantAppRow, error) {
@@ -290,20 +305,32 @@ func (pgsqlQuerier) SetOAuthAppInstallUninstalled(ctx context.Context, db backen
 	return pgsqlgen.New(db).SetOAuthAppInstallUninstalled(ctx, pgsqlgen.SetOAuthAppInstallUninstalledParams(p))
 }
 
-func (pgsqlQuerier) DeleteOAuthAppUninstalledMark(ctx context.Context, db backend.DBTX, p uninstalledMarkParams) (int64, error) {
-	return pgsqlgen.New(db).DeleteOAuthAppUninstalledMark(ctx, pgsqlgen.DeleteOAuthAppUninstalledMarkParams(p))
+func (pgsqlQuerier) InsertOperatorOAuthAppInstall(ctx context.Context, db backend.DBTX, p insertOperatorParams) (int64, error) {
+	return pgsqlgen.New(db).InsertOperatorOAuthAppInstall(ctx, pgsqlgen.InsertOperatorOAuthAppInstallParams(p))
+}
+
+func (pgsqlQuerier) ReinstallOAuthAppInstall(ctx context.Context, db backend.DBTX, p reinstallParams) (int64, error) {
+	return pgsqlgen.New(db).ReinstallOAuthAppInstall(ctx, pgsqlgen.ReinstallOAuthAppInstallParams(p))
 }
 
 func (pgsqlQuerier) DeleteClientOAuthAppApprovals(ctx context.Context, db backend.DBTX, clientID string) (int64, error) {
 	return pgsqlgen.New(db).DeleteClientOAuthAppApprovals(ctx, clientID)
 }
 
-func (pgsqlQuerier) DeleteClientUserOAuthAppApprovals(ctx context.Context, db backend.DBTX, p userApprovalsParams) (int64, error) {
-	return pgsqlgen.New(db).DeleteClientUserOAuthAppApprovals(ctx, pgsqlgen.DeleteClientUserOAuthAppApprovalsParams(p))
+func (pgsqlQuerier) RequireClientUserOAuthAppConsent(ctx context.Context, db backend.DBTX, p clientConsentParams) (int64, error) {
+	return pgsqlgen.New(db).RequireClientUserOAuthAppConsent(ctx, pgsqlgen.RequireClientUserOAuthAppConsentParams(p))
 }
 
-func (pgsqlQuerier) DeleteUserOAuthAppApprovals(ctx context.Context, db backend.DBTX, userID string) (int64, error) {
-	return pgsqlgen.New(db).DeleteUserOAuthAppApprovals(ctx, userID)
+func (pgsqlQuerier) RequireUserOAuthAppConsent(ctx context.Context, db backend.DBTX, p userConsentParams) (int64, error) {
+	return pgsqlgen.New(db).RequireUserOAuthAppConsent(ctx, pgsqlgen.RequireUserOAuthAppConsentParams(p))
+}
+
+func (pgsqlQuerier) SetOAuthAppPreinstall(ctx context.Context, db backend.DBTX, p setPreinstallParams) (int64, error) {
+	return pgsqlgen.New(db).SetOAuthAppPreinstall(ctx, pgsqlgen.SetOAuthAppPreinstallParams(p))
+}
+
+func (pgsqlQuerier) ClearOAuthAppPreinstall(ctx context.Context, db backend.DBTX, clientID string) (int64, error) {
+	return pgsqlgen.New(db).ClearOAuthAppPreinstall(ctx, clientID)
 }
 
 func (pgsqlQuerier) ListApprovedOAuthAppInstallUsers(ctx context.Context, db backend.DBTX, clientID string) ([]string, error) {

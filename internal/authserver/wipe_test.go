@@ -379,9 +379,9 @@ type recordingClientRepo struct {
 	log *callLog
 }
 
-func (r recordingClientRepo) DeleteClientApprovals(ctx context.Context, clientID vo.Id, userID *vo.Id) (int64, error) {
+func (r recordingClientRepo) DropClientApprovals(ctx context.Context, clientID vo.Id, userID *vo.Id, now time.Time) (int64, error) {
 	r.log.calls = append(r.log.calls, "approvals "+clientID.String())
-	return r.Repository.DeleteClientApprovals(ctx, clientID, userID)
+	return r.Repository.DropClientApprovals(ctx, clientID, userID, now)
 }
 
 func (r recordingClientRepo) DeleteClient(ctx context.Context, id vo.Id) (int64, error) {

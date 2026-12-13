@@ -27,7 +27,7 @@ const ID = '0190c4c2-7a3b-7c8d-9e0f-123456789abc'
 const app: AppDto = {
   id: ID, name: 'Splitter', description: 'Split bills.', logo: '', icon: 'apps', origin: 'https://app.test', page: '/embed',
   website: '', access: 'read', notifications: false, launcherText: '', isGlobal: true,
-  isInstalled: true, isApproved: true, notificationSettings: { send: true, dot: true }, hasNotifications: false,
+  isInstalled: true, isApproved: true, approvedByOperator: false, notificationsGranted: false, notificationSettings: { send: true, dot: true }, hasNotifications: false,
 }
 const byAddress: AppDto = { ...app, isGlobal: false, access: 'write' }
 
@@ -131,7 +131,7 @@ test('an app installed by address shows its address once, read-only, above Acces
 
 test.each([
   ['read, without notifications', app, ['Read your data']],
-  ['write, with notifications', { ...byAddress, notifications: true }, ['Read and change your data', 'Send you notifications']],
+  ['write, with notifications', { ...byAddress, notifications: true, notificationsGranted: true }, ['Read and change your data', 'Send you notifications']],
 ])('the Access block lists what was approved: %s', async (_name, target, rows) => {
   vi.mocked(getAppList).mockResolvedValue([target])
   renderPage()
@@ -139,6 +139,39 @@ test.each([
   expect(within(access).getAllByRole('listitem').map((li) => li.firstChild?.textContent)).toEqual(rows)
   expect(within(access).queryByRole('button')).not.toBeInTheDocument()
   expect(screen.queryByRole('group', { name: 'Notifications' }) !== null).toBe(target.notifications)
+})
+
+describe('an app installed by the administrator', () => {
+  const LINE = 'Installed for you by the server administrator.'
+
+  test('with notifications: the Access block lists them, the switches show, and one quiet line says who installed it', async () => {
+    vi.mocked(getAppList).mockResolvedValue([{ ...app, notifications: true, notificationsGranted: true, approvedByOperator: true }])
+    renderPage()
+    const access = await screen.findByRole('list', { name: 'Access' })
+    expect(within(access).getAllByRole('listitem').map((li) => li.firstChild?.textContent)).toEqual(['Read your data', 'Send you notifications'])
+    expect(screen.getByRole('group', { name: 'Notifications' })).toBeInTheDocument()
+    const line = screen.getByTestId('app-approved-by-operator')
+    expect(line).toHaveTextContent(LINE)
+    expect(line.className).not.toMatch(/font-(medium|semibold|bold)/)
+    expect(screen.queryByRole('button', { name: 'Allow' })).not.toBeInTheDocument()
+  })
+
+  test('without notifications its manifest asks for: no notification row, no switches, a Close button', async () => {
+    vi.mocked(getAppList).mockResolvedValue([{ ...app, notifications: true, notificationsGranted: false, approvedByOperator: true }])
+    renderPage()
+    const access = await screen.findByRole('list', { name: 'Access' })
+    expect(within(access).getAllByRole('listitem').map((li) => li.firstChild?.textContent)).toEqual(['Read your data'])
+    expect(screen.queryByRole('group', { name: 'Notifications' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Close' }).length).toBe(2)
+    expect(screen.getByText(LINE)).toBeInTheDocument()
+  })
+
+  test('an app the user approved has no such line', async () => {
+    renderPage()
+    await screen.findByRole('list', { name: 'Access' })
+    expect(screen.queryByText(LINE)).not.toBeInTheDocument()
+  })
 })
 
 test('the popup has no Activity entry', async () => {
@@ -250,7 +283,7 @@ describe('an app that is not allowed yet', () => {
 
   test('Allow approves what was shown and the popup turns into the settings in place', async () => {
     vi.mocked(getAppList).mockResolvedValue([asking])
-    const approved = { ...asking, isApproved: true }
+    const approved = { ...asking, isApproved: true, notificationsGranted: true }
     vi.mocked(approveApp).mockImplementation(async () => {
       vi.mocked(getAppList).mockResolvedValue([approved])
       return approved
@@ -311,7 +344,7 @@ test('offline shows the offline notice', async () => {
 })
 
 describe('the notification switches', () => {
-  const notifier: AppDto = { ...app, notifications: true }
+  const notifier: AppDto = { ...app, notifications: true, notificationsGranted: true }
   const SEND = { name: 'Send notifications' }
   const DOT = { name: 'Show a dot on the icon' }
   const SAVE = { name: 'Save' }

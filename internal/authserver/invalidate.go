@@ -139,7 +139,7 @@ func (s *Service) dropClientAccess(ctx context.Context, clientID vo.Id, scope *v
 	if _, err := s.repo.DeleteClientCodes(ctx, clientID, scope); err != nil {
 		return 0, err
 	}
-	if _, err := s.repo.DeleteClientApprovals(ctx, clientID, scope); err != nil {
+	if _, err := s.repo.DropClientApprovals(ctx, clientID, scope, now.UTC()); err != nil {
 		return 0, err
 	}
 	return s.revokeGrants(ctx, clientID, scope, current, now)

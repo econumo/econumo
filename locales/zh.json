@@ -3589,6 +3589,7 @@
       "install": "安装",
       "official": "官方",
       "notAllowed": "尚未允许",
+      "approvedByOperator": "由服务器管理员为您安装。",
       "drag": "拖动以重新排序",
       "address": {
         "installCustom": "安装自定义应用",
