@@ -92,3 +92,23 @@ func keepsInWindow(raw, pinned string, bootstrapping bool) bool {
 func allowsDownload(source, pinned string) bool {
 	return keepsInWindow(source, pinned, false)
 }
+
+// webErrorOperationCanceled is WebView2's COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED.
+const webErrorOperationCanceled = 14
+
+// navigationFailed decides whether a finished main-frame WebView2 navigation
+// is a load failure for OnLoadFailed. A navigation that turned into a download,
+// was cancelled, or got an answer below 400 without a page (a 204) failed only
+// to replace the page, which must not show the recovery page. httpStatus is 0
+// when no response arrived or the runtime cannot report it.
+func navigationFailed(success bool, webErrorStatus, httpStatus int32, downloaded bool) bool {
+	switch {
+	case downloaded:
+		return false
+	case httpStatus >= 400:
+		return true
+	case success, webErrorStatus == webErrorOperationCanceled:
+		return false
+	}
+	return httpStatus == 0
+}

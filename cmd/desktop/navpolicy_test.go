@@ -101,3 +101,28 @@ func TestIsWebURL_OnlyHTTP(t *testing.T) {
 		}
 	}
 }
+
+func TestNavigationFailed(t *testing.T) {
+	const canceled, unreachable = webErrorOperationCanceled, 6
+	cases := []struct {
+		name       string
+		success    bool
+		status     int32
+		httpStatus int32
+		downloaded bool
+		want       bool
+	}{
+		{"a page", true, 0, 200, false, false},
+		{"unreachable", false, unreachable, 0, false, true},
+		{"a cold proxy 503", false, 0, 503, false, true},
+		{"a 404 shown as a page", true, 0, 404, false, true},
+		{"cancelled", false, canceled, 0, false, false},
+		{"turned into a download", false, 9, 0, true, false},
+		{"a 204 or another answer without a page", false, 9, 204, false, false},
+	}
+	for _, tc := range cases {
+		if got := navigationFailed(tc.success, tc.status, tc.httpStatus, tc.downloaded); got != tc.want {
+			t.Errorf("%s: navigationFailed = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}

@@ -31,9 +31,10 @@ type windowOptions struct {
 	AllowsDownload  func(url string) bool
 	// OnMessage takes main-frame messages with a string body only.
 	OnMessage func(origin, body string)
-	// OnNavigationStarted is called at every main-frame navigation start that
-	// will replace the document; the native side keeps the returned generation
-	// and runs an evalInWindow only while its generation is still the latest.
+	// OnNavigationStarted is called when a main-frame navigation commits (the
+	// new document replaces the old; never for a 204, a download or a cancelled
+	// navigation); the native side keeps the returned generation and runs an
+	// evalInWindow only while its generation is still the latest.
 	OnNavigationStarted func() uint64
 	OnLoadFailed        func(url string)
 	OnSwitch            func()

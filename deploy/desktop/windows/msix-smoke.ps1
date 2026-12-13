@@ -108,6 +108,14 @@ function Wait-Listening([string]$Dir, [System.Diagnostics.Process]$Process, [str
     return Read-Port $Dir
 }
 
+# A first launch with no saved location shows the location chooser and starts
+# no server; these checks need the local app, as an install from before the
+# chooser gets.
+function Seed-Local([string]$Dir) {
+    New-Item -ItemType Directory -Force $Dir | Out-Null
+    [IO.File]::WriteAllText((Join-Path $Dir 'location.json'), '{"location":"local"}')
+}
+
 function Assert-Health([string]$Port, [string]$What) {
     $health = Invoke-WebRequest "http://127.0.0.1:$Port/health" -UseBasicParsing
     Check ($health.StatusCode -eq 200) "$What /health is 200 ($($health.Content))"
@@ -325,6 +333,7 @@ try {
     }
 
     Section "seed a direct install's data"
+    Seed-Local $real
     $direct = Start-Direct
     $port = Wait-Listening $real $direct 'the direct app'
     Assert-Health $port 'the direct app'
@@ -362,6 +371,7 @@ try {
     Check (-not (Test-Path -LiteralPath (Join-Path $real 'listening'))) "the direct data folder has no listening file"
 
     Section "the Store app beside the direct install's data"
+    Seed-Local $storeData
     $store = Start-Store $pkg
     $port = Wait-Listening $storeData $store 'the Store app'
     Check (-not (Test-Path -LiteralPath (Join-Path $real 'listening'))) "nothing listens from $real"
@@ -418,10 +428,12 @@ try {
     Add-AppxPackage -Path $signedMsix
     $pkg = Get-AppxPackage -Name $identityName
     Check (($null -ne $pkg) -and ($pkg.PackageFamilyName -eq $family)) "the package is installed again"
+    Seed-Local $storeData
     $store = Start-Store $pkg
     $storePort = Wait-Listening $storeData $store 'the Store app'
     Assert-Health $storePort 'the Store app'
     Check (-not (Test-Path -LiteralPath $real)) "the running Store app did not create $real"
+    Seed-Local $real
     $direct = Start-Direct
     $directPort = Wait-Listening $real $direct 'the direct app'
     Assert-Health $directPort 'the direct app'

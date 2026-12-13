@@ -4,6 +4,18 @@ package main
 
 import (
 	"bytes"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/json"
+	"io"
+	"math/big"
+	"net"
+	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -263,6 +275,272 @@ func TestSmokePair_VisibleWindowOwners(t *testing.T) {
 		}
 		if uint64(pid) != want {
 			t.Errorf("the visible %s window belongs to process %d, want %d", class, pid, want)
+		}
+	}
+}
+
+// smokeCloudPage is the stamped test Cloud's only page. It reports what the
+// test checks to /report: the user agent and the message guard's shape on
+// load, then every bridge reply. After the first reply it navigates to a
+// download, which must neither show the recovery page nor break the bridge.
+const smokeCloudPage = `<!doctype html><meta charset="utf-8"><title>Econumo smoke Cloud</title><script>
+(async () => {
+  const report = (o) => fetch("/report", { method: "POST", body: JSON.stringify(o) });
+  const w = window.chrome && window.chrome.webview;
+  const describe = (o) => {
+    const d = o && Object.getOwnPropertyDescriptor(o, "postMessage");
+    return d ? { writable: !!d.writable, configurable: !!d.configurable } : null;
+  };
+  const proto = w && Object.getPrototypeOf(w);
+  window.__econumoDesktop = {
+    receive(m) {
+      report({ event: "reply", reply: m });
+      if (m.id === "1") {
+        location.href = "/export.csv";
+        setTimeout(() => w.postMessage(JSON.stringify({ id: "2", op: "signin.begin", doc: "smoke-doc" })), 5000);
+      }
+    },
+  };
+  await report({ event: "loaded", ua: navigator.userAgent, own: describe(w), proto: describe(proto) });
+  w.postMessage({});
+  w.postMessage(42);
+  w.postMessage(null);
+  try { w.postMessage = () => {}; } catch (e) {}
+  try { w.postMessageWithAdditionalObjects({}, []); } catch (e) {}
+  try { if (proto && typeof proto.postMessage === "function") proto.postMessage.call(w, {}); } catch (e) {}
+  w.postMessage(JSON.stringify({ id: "1", op: "signin.begin", doc: "smoke-doc" }));
+})();
+</script>`
+
+type smokeReport struct {
+	Event string          `json:"event"`
+	UA    string          `json:"ua"`
+	Own   json.RawMessage `json:"own"`
+	Proto json.RawMessage `json:"proto"`
+	Reply bridgeReply     `json:"reply"`
+}
+
+// TestSmokeCloud_Bridge drives a build stamped with a Cloud origin this test
+// serves (ECONUMO_SMOKE_CLOUD_EXE, ECONUMO_SMOKE_CLOUD_ORIGIN): its page posts
+// non-string messages, then a valid signin.begin, and must get the reply from
+// the same process (Review Focus 3). It trusts a throwaway root machine-wide
+// for the run, so it runs only in the Windows installer workflow.
+func TestSmokeCloud_Bridge(t *testing.T) {
+	exe, origin := os.Getenv("ECONUMO_SMOKE_CLOUD_EXE"), os.Getenv("ECONUMO_SMOKE_CLOUD_ORIGIN")
+	if exe == "" || origin == "" {
+		t.Skip("ECONUMO_SMOKE_CLOUD_EXE and ECONUMO_SMOKE_CLOUD_ORIGIN are not set")
+	}
+	u, err := url.Parse(origin)
+	if err != nil || u.Scheme != "https" || u.Port() == "" {
+		t.Fatalf("ECONUMO_SMOKE_CLOUD_ORIGIN %q is not https://host:port", origin)
+	}
+	if appWindow() != 0 {
+		t.Fatal("an Econumo window is already open")
+	}
+
+	root, cert := smokeCertificates(t, u.Hostname())
+	trustRootForTest(t, root)
+
+	reports := make(chan smokeReport, 32)
+	pageUA := make(chan string, 4)
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case pageUA <- r.UserAgent():
+		default:
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		io.WriteString(w, smokeCloudPage)
+	})
+	mux.HandleFunc("GET /export.csv", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/csv")
+		w.Header().Set("Content-Disposition", `attachment; filename="econumo-smoke.csv"`)
+		io.WriteString(w, "date,amount\n2026-12-12,1\n")
+	})
+	mux.HandleFunc("POST /report", func(w http.ResponseWriter, r *http.Request) {
+		var rep smokeReport
+		if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&rep); err == nil {
+			reports <- rep
+		}
+	})
+	ln, err := tls.Listen("tcp", u.Host, &tls.Config{Certificates: []tls.Certificate{cert}})
+	if err != nil {
+		t.Fatalf("listen on %s: %v", u.Host, err)
+	}
+	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	go srv.Serve(ln)
+	t.Cleanup(func() { srv.Close() })
+
+	// A data folder of its own: LOCALAPPDATA decides where the direct build
+	// keeps its data, WebView2 profile included.
+	home, err := os.MkdirTemp("", "econumo-cloud-smoke-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(home) })
+	dir := filepath.Join(home, "Econumo")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := saveLocation(dir, locationCloud); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { logAppLogs(t, dir) })
+
+	cmd := exec.Command(exe)
+	cmd.Env = append(os.Environ(), "LOCALAPPDATA="+home)
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	exited := make(chan error, 1)
+	go func() { exited <- cmd.Wait() }()
+	t.Cleanup(func() {
+		select {
+		case <-exited:
+		default:
+			_ = cmd.Process.Kill()
+			<-exited
+		}
+	})
+
+	next := func(what string) smokeReport {
+		t.Helper()
+		select {
+		case r := <-reports:
+			return r
+		case err := <-exited:
+			t.Fatalf("the app exited (%v) while waiting for %s", err, what)
+		case <-time.After(90 * time.Second):
+			t.Fatalf("no %s within 90 s", what)
+		}
+		return smokeReport{}
+	}
+
+	loaded := next("the page load")
+	if loaded.Event != "loaded" {
+		t.Fatalf("first report %+v, want the page load", loaded)
+	}
+	t.Logf("page: user agent %q, postMessage own %s, prototype %s", loaded.UA, loaded.Own, loaded.Proto)
+	marker := "EconumoDesktop/"
+	if !strings.Contains(loaded.UA, marker) || !strings.Contains(loaded.UA, " (direct)") {
+		t.Errorf("navigator.userAgent %q lacks the desktop marker", loaded.UA)
+	}
+	select {
+	case ua := <-pageUA:
+		if !strings.Contains(ua, marker) {
+			t.Errorf("the page request's User-Agent %q lacks the desktop marker", ua)
+		}
+	default:
+		t.Error("the page request was not recorded")
+	}
+
+	for _, id := range []string{"1", "2"} {
+		r := next("the signin.begin reply " + id)
+		if r.Event != "reply" || r.Reply.ID != id || !r.Reply.OK || r.Reply.Port == 0 || r.Reply.Nonce == "" || r.Reply.Doc != "smoke-doc" {
+			t.Fatalf("report %+v, want an ok signin.begin reply %s", r, id)
+		}
+		t.Logf("reply %s: port %d", id, r.Reply.Port)
+	}
+
+	hwnd := appWindow()
+	if hwnd == 0 {
+		t.Fatal("no Econumo window")
+	}
+	_, _, _ = procPostMessageW.Call(hwnd, wmClose, 0, 0)
+	select {
+	case err := <-exited:
+		if err != nil {
+			t.Fatalf("the app exited with %v after its window closed", err)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("the app did not quit within 30 s of closing its window")
+	}
+}
+
+// smokeCertificates makes a throwaway root and a server certificate it signs
+// for host.
+func smokeCertificates(t *testing.T, host string) (root []byte, server tls.Certificate) {
+	t.Helper()
+	now := time.Now()
+	rootKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rootTmpl := &x509.Certificate{
+		SerialNumber:          big.NewInt(now.UnixNano()),
+		Subject:               pkix.Name{CommonName: "Econumo smoke root"},
+		NotBefore:             now.Add(-time.Hour),
+		NotAfter:              now.Add(24 * time.Hour),
+		IsCA:                  true,
+		BasicConstraintsValid: true,
+		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign,
+	}
+	root, err = x509.CreateCertificate(rand.Reader, rootTmpl, rootTmpl, &rootKey.PublicKey, rootKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rootCert, err := x509.ParseCertificate(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(now.UnixNano() + 1),
+		Subject:      pkix.Name{CommonName: host},
+		NotBefore:    now.Add(-time.Hour),
+		NotAfter:     now.Add(24 * time.Hour),
+		KeyUsage:     x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		tmpl.IPAddresses = []net.IP{ip}
+	} else {
+		tmpl.DNSNames = []string{host}
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, rootCert, &key.PublicKey, rootKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return root, tls.Certificate{Certificate: [][]byte{der, root}, PrivateKey: key}
+}
+
+// trustRootForTest adds root to the machine's trusted roots (an administrator
+// runs the workflow) and removes it when the test ends.
+func trustRootForTest(t *testing.T, root []byte) {
+	t.Helper()
+	name, err := windows.UTF16PtrFromString("ROOT")
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := windows.CertOpenStore(windows.CERT_STORE_PROV_SYSTEM, 0, 0, windows.CERT_SYSTEM_STORE_LOCAL_MACHINE, uintptr(unsafe.Pointer(name)))
+	if err != nil {
+		t.Fatalf("open the machine's root store (needs an administrator): %v", err)
+	}
+	t.Cleanup(func() { windows.CertCloseStore(store, 0) })
+	ctx, err := windows.CertCreateCertificateContext(windows.X509_ASN_ENCODING|windows.PKCS_7_ASN_ENCODING, &root[0], uint32(len(root)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer windows.CertFreeCertificateContext(ctx)
+	var added *windows.CertContext
+	if err := windows.CertAddCertificateContextToStore(store, ctx, windows.CERT_STORE_ADD_REPLACE_EXISTING, &added); err != nil {
+		t.Fatalf("trust the smoke root: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := windows.CertDeleteCertificateFromStore(added); err != nil {
+			t.Errorf("remove the smoke root: %v", err)
+		}
+	})
+}
+
+func logAppLogs(t *testing.T, dir string) {
+	files, _ := filepath.Glob(filepath.Join(dir, "logs", "*"))
+	for _, f := range files {
+		if b, err := os.ReadFile(f); err == nil {
+			t.Logf("%s:\n%s", filepath.Base(f), b)
 		}
 	}
 }

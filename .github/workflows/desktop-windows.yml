@@ -285,6 +285,80 @@ jobs:
           go test -count=1 -v -run '^TestSmoke_' ./cmd/desktop
           if ($LASTEXITCODE -ne 0) { throw "the smoke tests failed" }
 
+      # A build of this commit stamped with a Cloud origin the test serves on
+      # loopback: the bridge, the message guard and the user agent marker.
+      - name: Cloud bridge in a build stamped with a test Cloud
+        env:
+          CGO_ENABLED: "0"
+          GOTOOLCHAIN: local
+          ECONUMO_SMOKE_CLOUD_ORIGIN: https://127.0.0.1:47443
+        run: |
+          $ErrorActionPreference = 'Stop'
+          go build -tags inspectable -ldflags "-H windowsgui -X main.cloudOriginStamp=$env:ECONUMO_SMOKE_CLOUD_ORIGIN" -o smoke-cloud\Econumo.exe ./cmd/desktop
+          if ($LASTEXITCODE -ne 0) { throw "could not build the stamped exe" }
+          $env:ECONUMO_SMOKE_CLOUD_EXE = "$PWD\smoke-cloud\Econumo.exe"
+          go test -count=1 -v -run '^TestSmokeCloud_Bridge$' ./cmd/desktop
+          if ($LASTEXITCODE -ne 0) { throw "the Cloud bridge smoke failed" }
+
+      # A fresh install opens on the location chooser and starts no local server.
+      - name: First launch shows the location chooser
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = "$env:LOCALAPPDATA\Programs\Econumo\Econumo.exe"
+          $data = "$env:LOCALAPPDATA\Econumo"
+          foreach ($f in 'location.json', 'econumo.sqlite', 'listening') {
+            if (Test-Path "$data\$f") { throw "$data\$f exists before the first launch" }
+          }
+          New-Item -ItemType Directory -Force smoke | Out-Null
+          $app = Start-Process $exe -PassThru -RedirectStandardOutput smoke\chooser-stdout.txt -RedirectStandardError smoke\chooser-stderr.txt
+          # The chooser is the app's only listener: no local server runs yet.
+          $deadline = (Get-Date).AddSeconds(60)
+          $listeners = @()
+          while ($listeners.Count -eq 0) {
+            if ($app.HasExited) { Get-Content smoke\chooser-stderr.txt -ErrorAction SilentlyContinue | Select-Object -Last 60; throw "Econumo exited early with $($app.ExitCode)" }
+            if ((Get-Date) -gt $deadline) { throw "Econumo listens on no port after 60 s" }
+            Start-Sleep -Milliseconds 500
+            $listeners = @(Get-NetTCPConnection -State Listen -OwningProcess $app.Id -ErrorAction SilentlyContinue)
+          }
+          Start-Sleep -Seconds 15
+          if ($app.HasExited) { throw "Econumo exited on the chooser with $($app.ExitCode)" }
+          $listeners = @(Get-NetTCPConnection -State Listen -OwningProcess $app.Id -ErrorAction SilentlyContinue)
+          $listeners | Format-Table LocalAddress, LocalPort -AutoSize | Out-String | Write-Host
+          if ($listeners.Count -ne 1 -or $listeners[0].LocalAddress -ne '127.0.0.1') { throw "expected one listener on 127.0.0.1, the chooser" }
+          if (Test-Path "$data\listening") { throw "a listening file exists while the chooser shows" }
+          if (Test-Path "$data\econumo.sqlite") { throw "a database exists while the chooser shows" }
+          $port = $listeners[0].LocalPort
+          $csp = "default-src 'self'; frame-ancestors 'none'; base-uri 'none'"
+          function Get-Chooser([string]$Path) {
+            $r = Invoke-WebRequest "http://127.0.0.1:$port$Path" -UseBasicParsing
+            $got = $r.Headers['Content-Security-Policy'] -join ','
+            if ($r.StatusCode -ne 200) { throw "chooser $Path answered $($r.StatusCode)" }
+            if ($got -ne $csp) { throw "chooser $Path has CSP '$got'" }
+            Write-Host "chooser $Path`: 200 with the CSP"
+            return $r
+          }
+          $page = Get-Chooser '/'
+          $state = (Get-Chooser '/state.json').Content
+          Write-Host "state.json: $state"
+          if ($state -notmatch '"view":"choose"') { throw "state.json does not show the choice" }
+          if ($page.Content -notmatch '<script[^>]*\ssrc="([^"]+)"') { throw "the chooser page references no script" }
+          $asset = '/' + ($Matches[1] -replace '^\./', '' -replace '^/', '')
+          [void](Get-Chooser $asset)
+          $app.Refresh()
+          if ($app.MainWindowHandle -eq 0) { throw "Econumo has no main window" }
+          Write-Host "window title: $($app.MainWindowTitle)"
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
+          $g = [System.Drawing.Graphics]::FromImage($bmp)
+          $g.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+          $bmp.Save("$PWD\smoke\chooser.png", [System.Drawing.Imaging.ImageFormat]::Png)
+          $g.Dispose(); $bmp.Dispose()
+          [void]$app.CloseMainWindow()
+          if (-not $app.WaitForExit(30000)) { throw "Econumo did not quit within 30 s of closing its window" }
+          if ($app.ExitCode -ne 0) { throw "Econumo exited $($app.ExitCode)" }
+          if (Test-Path "$data\econumo.sqlite") { throw "the chooser created a database" }
+
       - name: Launch, check, screenshot, quit
         run: |
           $ErrorActionPreference = 'Stop'
@@ -292,6 +366,7 @@ jobs:
           $data = "$env:LOCALAPPDATA\Econumo"
           $listening = "$data\listening"
           New-Item -ItemType Directory -Force smoke | Out-Null
+          [IO.File]::WriteAllText("$data\location.json", '{"location":"local"}')
           # A panic goes to stderr, which a GUI program otherwise loses.
           $app = Start-Process $exe -PassThru -RedirectStandardOutput smoke\stdout.txt -RedirectStandardError smoke\stderr.txt
           $deadline = (Get-Date).AddSeconds(120)

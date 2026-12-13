@@ -6,7 +6,9 @@ import "fmt"
 // ready, kept free of WebView2 types so it is tested on every platform: a
 // window closed while it was being created loads nothing, and the page is
 // never loaded unless the link rules and the DevTools setting are in place.
-func startPage(closeRequested func() bool, guard, devTools func() error, navigate func()) error {
+// begin only starts the first page: it must not wait on the UI thread, so the
+// first navigation may happen later, from a WebView2 completion handler.
+func startPage(closeRequested func() bool, guard, devTools, begin func() error) error {
 	if closeRequested() {
 		return nil
 	}
@@ -16,7 +18,9 @@ func startPage(closeRequested func() bool, guard, devTools func() error, navigat
 	if err := devTools(); err != nil {
 		return fmt.Errorf("set DevTools: %w", err)
 	}
-	navigate()
+	if err := begin(); err != nil {
+		return fmt.Errorf("start the page: %w", err)
+	}
 	return nil
 }
 
