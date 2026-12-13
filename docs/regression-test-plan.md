@@ -4200,7 +4200,7 @@ a second budget member account in USD, before running these.
       The "Loan" card (no Edit button) lists first Balance today (the amount owed
       now · the rate in force, e.g. "CA$588,465.22 · 3.69%"; the amount alone for
       a Return-by-a-date debt; no such row once paid off), then Borrowed (the amount · the start
-      date), payment · repeats, next payment, Last payment, Paid in total, Interest paid, Principal paid, Paid extra and
+      date), payment · repeats, next payment, Last payment, Total paid, Interest paid, Principal paid, Paid extra and
       Planned extra (no Owed now, Left to pay or Currency row). Last payment is where the budget's plans
       end the loan: plan an extra payment and it moves earlier, with
       "contract: <date>" beside it in grey; with no extras it is the
@@ -4215,13 +4215,13 @@ a second budget member account in USD, before running these.
       until its day; with nothing extra it reads 0.00 (not hidden). Planned
       extra is what the budget plans above the regular payment from now on
       (0.00 with no plans); it appears only once the plans have loaded and
-      stays hidden offline with nothing loaded before. Paid in total,
+      stays hidden offline with nothing loaded before. Total paid,
       Interest paid and Principal paid (before Paid extra) are the sums of the
-      payments dated up to today (Paid in total = Interest paid + Principal
+      payments dated up to today (Total paid = Interest paid + Principal
       paid; with the payments $100.00 = $10.00 + $90.00 and $100.00 = $5.50 +
       $94.50 they read $200.00, $15.50, $184.50; a future-dated payment is
       listed below but not counted until its day; 0.00 with no payments); a
-      Return-by-a-date debt shows Paid in total only and a debt not set up none
+      Return-by-a-date debt shows Total paid only and a debt not set up none
       of them (its top card has "Paid so far"); below it the
       payments (Date / Payment / Interest / Principal / Balance, newest
       first; Balance is what was owed after that payment, the newest one

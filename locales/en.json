@@ -917,7 +917,7 @@
       "left_return_by": "{amount} left · return by {date}",
       "monthly_to_finish": "≈ {amount} a month to finish on time",
       "planned_extra": "Planned extra",
-      "paid_total": "Paid in total",
+      "paid_total": "Total paid",
       "interest_paid": "Interest paid",
       "principal_paid": "Principal paid",
       "danger": {

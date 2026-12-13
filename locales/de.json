@@ -919,7 +919,7 @@
       "planned_extra": "Geplante vorzeitige Zahlungen",
       "paid_total": "Insgesamt gezahlt",
       "interest_paid": "Gezahlte Zinsen",
-      "principal_paid": "Gezahlte Tilgung",
+      "principal_paid": "Bisher getilgt",
       "danger": {
         "title": "Gefahrenbereich",
         "paid_off": "Der Saldo wird auf 0 gesetzt, und die Zahlungen werden nicht mehr berechnet.",
