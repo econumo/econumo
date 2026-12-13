@@ -270,7 +270,7 @@ func runWindow(opts windowOptions) error {
 	shell.ready = !closed
 	err = startPage(func() bool { return closed },
 		func() error { return guardNavigation(c) },
-		func() error { return applyDevToolsSetting(c) },
+		func() error { return applySettings(c) },
 		func() error { return beginPage(c) })
 	if errors.Is(err, errRuntimeTooOld) {
 		shell.closing = true
@@ -382,7 +382,7 @@ func guardNavigation(c *edge.Chromium) error {
 	if err := comAddHandler(core4, slotAddDownloadStarting, newComHandler(iidDownloadStartingHandler, downloadStarting)); err != nil {
 		return err
 	}
-	return applyUserAgent(c, shell.opts.UserAgentSuffix)
+	return nil
 }
 
 // applyUserAgent appends the desktop marker to the runtime's own user agent.
@@ -426,12 +426,24 @@ func beginPage(c *edge.Chromium) error {
 	return comAddScript(shell.core, messageGuardScript, done)
 }
 
-func applyDevToolsSetting(c *edge.Chromium) error {
+// applySettings is what the page needs before it loads: DevTools only in
+// inspectable builds, the runtime's error page (a failed navigation is told
+// from a download by the error page it commits) and the desktop marker.
+func applySettings(c *edge.Chromium) error {
 	settings, err := c.GetSettings()
 	if err != nil {
 		return err
 	}
-	return settings.PutAreDevToolsEnabled(webViewInspectable)
+	if err := settings.PutAreDevToolsEnabled(webViewInspectable); err != nil {
+		return fmt.Errorf("set DevTools: %w", err)
+	}
+	if err := settings.PutIsBuiltInErrorPageEnabled(true); err != nil {
+		return fmt.Errorf("turn on the error page: %w", err)
+	}
+	if err := applyUserAgent(c, shell.opts.UserAgentSuffix); err != nil {
+		return fmt.Errorf("set the user agent: %w", err)
+	}
+	return nil
 }
 
 func applyOptionalSettings(c *edge.Chromium) {

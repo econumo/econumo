@@ -2,6 +2,8 @@ package main
 
 import (
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -28,14 +30,18 @@ func TestStartPage_NeverNavigatesWhenGuardingFails(t *testing.T) {
 	}
 }
 
-func TestStartPage_NeverNavigatesWhenDevToolsFails(t *testing.T) {
+func TestStartPage_NeverNavigatesWhenSettingsFail(t *testing.T) {
+	tooOld := errors.New("the runtime is too old")
 	navigated := false
 	err := startPage(func() bool { return false },
 		func() error { return nil },
-		func() error { return errors.New("put_AreDevToolsEnabled failed") },
+		func() error { return fmt.Errorf("set the user agent: %w", tooOld) },
 		func() error { navigated = true; return nil })
 	if err == nil || navigated {
 		t.Fatalf("err = %v, navigated = %v", err, navigated)
+	}
+	if !errors.Is(err, tooOld) || strings.Contains(err.Error(), "link rules") {
+		t.Fatalf("err = %v, want the settings failure, still unwrappable", err)
 	}
 }
 
@@ -57,12 +63,12 @@ func TestStartPage_NavigatesWhenAllSucceed(t *testing.T) {
 	var order []string
 	err := startPage(func() bool { return false },
 		func() error { order = append(order, "guard"); return nil },
-		func() error { order = append(order, "devtools"); return nil },
+		func() error { order = append(order, "settings"); return nil },
 		func() error { order = append(order, "navigate"); return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := len(order); got != 3 || order[0] != "guard" || order[1] != "devtools" || order[2] != "navigate" {
+	if got := len(order); got != 3 || order[0] != "guard" || order[1] != "settings" || order[2] != "navigate" {
 		t.Fatalf("order = %v", order)
 	}
 }

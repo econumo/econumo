@@ -11,6 +11,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/json"
+	"fmt"
 	"io"
 	"math/big"
 	"net"
@@ -323,23 +324,110 @@ type smokeReport struct {
 	Reply bridgeReply     `json:"reply"`
 }
 
-// TestSmokeCloud_Bridge drives a build stamped with a Cloud origin this test
-// serves (ECONUMO_SMOKE_CLOUD_EXE, ECONUMO_SMOKE_CLOUD_ORIGIN): its page posts
-// non-string messages, then a valid signin.begin, and must get the reply from
-// the same process (Review Focus 3). It trusts a throwaway root machine-wide
-// for the run, so it runs only in the Windows installer workflow.
-func TestSmokeCloud_Bridge(t *testing.T) {
-	exe, origin := os.Getenv("ECONUMO_SMOKE_CLOUD_EXE"), os.Getenv("ECONUMO_SMOKE_CLOUD_ORIGIN")
-	if exe == "" || origin == "" {
+// smokeCloudBuild names the build stamped with a Cloud origin this test serves
+// (ECONUMO_SMOKE_CLOUD_EXE, ECONUMO_SMOKE_CLOUD_ORIGIN); the Cloud smokes run
+// only in the Windows installer workflow.
+func smokeCloudBuild(t *testing.T) (exe string, origin *url.URL) {
+	t.Helper()
+	exe, raw := os.Getenv("ECONUMO_SMOKE_CLOUD_EXE"), os.Getenv("ECONUMO_SMOKE_CLOUD_ORIGIN")
+	if exe == "" || raw == "" {
 		t.Skip("ECONUMO_SMOKE_CLOUD_EXE and ECONUMO_SMOKE_CLOUD_ORIGIN are not set")
 	}
-	u, err := url.Parse(origin)
+	u, err := url.Parse(raw)
 	if err != nil || u.Scheme != "https" || u.Port() == "" {
-		t.Fatalf("ECONUMO_SMOKE_CLOUD_ORIGIN %q is not https://host:port", origin)
+		t.Fatalf("ECONUMO_SMOKE_CLOUD_ORIGIN %q is not https://host:port", raw)
 	}
 	if appWindow() != 0 {
 		t.Fatal("an Econumo window is already open")
 	}
+	return exe, u
+}
+
+// smokeApp is a run of the stamped build with a saved Cloud choice.
+type smokeApp struct {
+	dir  string
+	pid  int
+	done chan struct{}
+	// err is the app's exit error, set before done is closed.
+	err error
+}
+
+func startCloudApp(t *testing.T, exe string) *smokeApp {
+	t.Helper()
+	// A data folder of its own: LOCALAPPDATA decides where the direct build
+	// keeps its data, WebView2 profile included.
+	home, err := os.MkdirTemp("", "econumo-cloud-smoke-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(home) })
+	dir := filepath.Join(home, "Econumo")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := saveLocation(dir, locationCloud); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { logAppLogs(t, dir) })
+
+	cmd := exec.Command(exe)
+	cmd.Env = append(os.Environ(), "LOCALAPPDATA="+home)
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	app := &smokeApp{dir: dir, pid: cmd.Process.Pid, done: make(chan struct{})}
+	go func() { app.err = cmd.Wait(); close(app.done) }()
+	t.Cleanup(func() {
+		select {
+		case <-app.done:
+		default:
+			_ = cmd.Process.Kill()
+			<-app.done
+		}
+	})
+	return app
+}
+
+// waitUntil polls ok every half second until it holds, the app exits or
+// timeout passes.
+func (a *smokeApp) waitUntil(t *testing.T, what string, timeout time.Duration, ok func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for !ok() {
+		if time.Now().After(deadline) {
+			t.Fatalf("no %s within %s", what, timeout)
+		}
+		select {
+		case <-a.done:
+			t.Fatalf("the app exited (%v) while waiting for %s", a.err, what)
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
+}
+
+func (a *smokeApp) closeWindow(t *testing.T) {
+	t.Helper()
+	hwnd := appWindow()
+	if hwnd == 0 {
+		t.Fatal("no Econumo window")
+	}
+	_, _, _ = procPostMessageW.Call(hwnd, wmClose, 0, 0)
+	select {
+	case <-a.done:
+		if a.err != nil {
+			t.Fatalf("the app exited with %v after its window closed", a.err)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("the app did not quit within 30 s of closing its window")
+	}
+}
+
+// TestSmokeCloud_Bridge drives the stamped build: its page posts non-string
+// messages, then a valid signin.begin, and must get the reply from the same
+// process (Review Focus 3). It trusts a throwaway root machine-wide for the
+// run.
+func TestSmokeCloud_Bridge(t *testing.T) {
+	exe, u := smokeCloudBuild(t)
 
 	root, cert := smokeCertificates(t, u.Hostname())
 	trustRootForTest(t, root)
@@ -379,49 +467,17 @@ func TestSmokeCloud_Bridge(t *testing.T) {
 	go srv.Serve(ln)
 	t.Cleanup(func() { srv.Close() })
 
-	// A data folder of its own: LOCALAPPDATA decides where the direct build
-	// keeps its data, WebView2 profile included.
-	home, err := os.MkdirTemp("", "econumo-cloud-smoke-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(home) })
-	dir := filepath.Join(home, "Econumo")
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := saveLocation(dir, locationCloud); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { logAppLogs(t, dir) })
-
-	cmd := exec.Command(exe)
-	cmd.Env = append(os.Environ(), "LOCALAPPDATA="+home)
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	// exited is closed once the app has exited, with its error in waitErr.
-	exited := make(chan struct{})
-	var waitErr error
-	go func() { waitErr = cmd.Wait(); close(exited) }()
-	t.Cleanup(func() {
-		select {
-		case <-exited:
-		default:
-			_ = cmd.Process.Kill()
-			<-exited
-		}
-	})
+	app := startCloudApp(t, exe)
 
 	next := func(what string) smokeReport {
 		t.Helper()
 		select {
 		case r := <-reports:
 			return r
-		case <-exited:
-			t.Fatalf("the app exited (%v) while waiting for %s", waitErr, what)
-		case <-time.After(90 * time.Second):
-			t.Fatalf("no %s within 90 s", what)
+		case <-app.done:
+			t.Fatalf("the app exited (%v) while waiting for %s", app.err, what)
+		case <-time.After(60 * time.Second):
+			t.Fatalf("no %s within 60 s", what)
 		}
 		return smokeReport{}
 	}
@@ -453,41 +509,88 @@ func TestSmokeCloud_Bridge(t *testing.T) {
 	}
 
 	// The app logs how each main-frame navigation without a page ended.
-	deadline := time.Now().Add(45 * time.Second)
-	for {
-		log := readAppLogs(dir)
-		if strings.Contains(log, "load_failed=true") {
-			if !strings.Contains(log, "load_failed=false") {
-				t.Error("the download was not logged as a navigation that did not fail")
-			}
-			if strings.Count(log, "load_failed=true") != 1 {
-				t.Error("more than the dropped connection was taken for a load failure")
-			}
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("the dropped connection was not taken for a load failure within 45 s")
-		}
-		select {
-		case <-exited:
-			t.Fatalf("the app exited (%v) after the dropped connection", waitErr)
-		case <-time.After(500 * time.Millisecond):
-		}
+	app.waitUntil(t, "load failure for the dropped connection", 45*time.Second, func() bool {
+		return strings.Contains(readAppLogs(app.dir), "load_failed=true")
+	})
+	log := readAppLogs(app.dir)
+	if !strings.Contains(log, "load_failed=false") {
+		t.Error("the download was not logged as a navigation that did not fail")
+	}
+	if strings.Count(log, "load_failed=true") != 1 {
+		t.Error("more than the dropped connection was taken for a load failure")
+	}
+	app.closeWindow(t)
+}
+
+// TestSmokeCloud_UnreachableAtLaunch starts the stamped build with a saved
+// Cloud choice while nothing listens on the Cloud origin: the refused load
+// must be taken for a load failure and the window must end on the chooser's
+// recovery view (Review Focus 2).
+func TestSmokeCloud_UnreachableAtLaunch(t *testing.T) {
+	exe, u := smokeCloudBuild(t)
+	if conn, err := net.DialTimeout("tcp", u.Host, 2*time.Second); err == nil {
+		conn.Close()
+		t.Fatalf("something already listens on %s", u.Host)
 	}
 
-	hwnd := appWindow()
-	if hwnd == 0 {
-		t.Fatal("no Econumo window")
-	}
-	_, _, _ = procPostMessageW.Call(hwnd, wmClose, 0, 0)
-	select {
-	case <-exited:
-		if waitErr != nil {
-			t.Fatalf("the app exited with %v after its window closed", waitErr)
+	app := startCloudApp(t, exe)
+	app.waitUntil(t, "load failure for the refused Cloud origin", 60*time.Second, func() bool {
+		return strings.Contains(readAppLogs(app.dir), "load_failed=true")
+	})
+
+	var st chooserState
+	var probe string
+	t.Cleanup(func() {
+		if t.Failed() {
+			t.Logf("last chooser probe:\n%s", probe)
 		}
-	case <-time.After(30 * time.Second):
-		t.Fatal("the app did not quit within 30 s of closing its window")
+	})
+	app.waitUntil(t, "offline view on the chooser", 30*time.Second, func() bool {
+		var ok bool
+		st, probe, ok = probeChooserState(app.pid)
+		return ok && st.View == viewOffline
+	})
+	if st.Current != locationCloud {
+		t.Errorf("chooser state %+v, want the current location cloud", st)
 	}
+	if n := strings.Count(readAppLogs(app.dir), "load_failed=true"); n != 1 {
+		t.Errorf("%d load failures logged, want the one refused launch", n)
+	}
+	app.closeWindow(t)
+}
+
+// probeChooserState finds the chooser among the loopback ports pid listens on
+// (it picks a free port and publishes it nowhere) and reads its state.json.
+// probe describes what was tried, for a failure message.
+func probeChooserState(pid int) (st chooserState, probe string, ok bool) {
+	out, err := exec.Command("netstat", "-ano", "-p", "TCP").Output()
+	if err != nil {
+		return st, "netstat: " + err.Error(), false
+	}
+	var b strings.Builder
+	client := &http.Client{Timeout: 2 * time.Second}
+	for _, line := range strings.Split(string(out), "\n") {
+		f := strings.Fields(line)
+		if len(f) < 5 || f[0] != "TCP" || f[3] != "LISTENING" || f[4] != strconv.Itoa(pid) || !strings.HasPrefix(f[1], "127.0.0.1:") {
+			continue
+		}
+		resp, err := client.Get("http://" + f[1] + "/state.json")
+		if err != nil {
+			fmt.Fprintf(&b, "%s: %v\n", f[1], err)
+			continue
+		}
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<10))
+		resp.Body.Close()
+		fmt.Fprintf(&b, "%s: %d %s\n", f[1], resp.StatusCode, bytes.TrimSpace(body))
+		var got chooserState
+		if resp.StatusCode == http.StatusOK && json.Unmarshal(body, &got) == nil && got.View != "" {
+			st, ok = got, true
+		}
+	}
+	if b.Len() == 0 {
+		return st, "no loopback listener owned by process " + strconv.Itoa(pid), false
+	}
+	return st, b.String(), ok
 }
 
 // smokeCertificates makes a throwaway root and a server certificate it signs

@@ -286,8 +286,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "the smoke tests failed" }
 
       # A build of this commit stamped with a Cloud origin the test serves on
-      # loopback: the bridge, the message guard and the user agent marker.
-      - name: Cloud bridge in a build stamped with a test Cloud
+      # loopback: the bridge, the message guard and the user agent marker; then
+      # the same origin refusing connections at launch (the recovery view).
+      - name: Cloud bridge and unreachable Cloud in a build stamped with a test Cloud
         env:
           CGO_ENABLED: "0"
           GOTOOLCHAIN: local
@@ -297,8 +298,8 @@ jobs:
           go build -tags inspectable -ldflags "-H windowsgui -X main.cloudOriginStamp=$env:ECONUMO_SMOKE_CLOUD_ORIGIN" -o smoke-cloud\Econumo.exe ./cmd/desktop
           if ($LASTEXITCODE -ne 0) { throw "could not build the stamped exe" }
           $env:ECONUMO_SMOKE_CLOUD_EXE = "$PWD\smoke-cloud\Econumo.exe"
-          go test -count=1 -v -timeout 5m -run '^TestSmokeCloud_Bridge$' ./cmd/desktop
-          if ($LASTEXITCODE -ne 0) { throw "the Cloud bridge smoke failed" }
+          go test -count=1 -v -timeout 10m -run '^TestSmokeCloud_' ./cmd/desktop
+          if ($LASTEXITCODE -ne 0) { throw "the Cloud smokes failed" }
 
       # A fresh install opens on the location chooser and starts no local server.
       - name: First launch shows the location chooser
