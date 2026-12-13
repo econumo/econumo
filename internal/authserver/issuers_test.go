@@ -163,3 +163,24 @@ func TestIssuers_ExcludedAppNotificationsHidden(t *testing.T) {
 		t.Fatalf("listed again: %+v %v", got, err)
 	}
 }
+
+// Saving the switches must not store the operator's approval of an app that
+// no longer lists this server.
+func TestIssuers_SwitchesOfAnExcludedPreinstalledApp(t *testing.T) {
+	a := newAppsFixture(t)
+	notes := a.preinstalledNotes(t, true, true)
+	m := notesManifest("Notes", model.TokenScopeWrite, true)
+	m.Issuers = []string{otherServer}
+	a.f.serve(notesOrigin, m, appLogo)
+	if _, err := a.s.RefreshApp(ctx, notes); err != nil {
+		t.Fatal(err)
+	}
+	on := true
+	req := model.SetAppNotificationsRequest{ID: notes.String(), Send: &on, Dot: &on}
+	if _, err := a.s.SetAppNotifySwitches(ctx, a.user, session, req); !hasCode(err, errs.CodeAuthServerAppNotForServer) {
+		t.Fatalf("set-app-notifications: %v", err)
+	}
+	if in := a.install(t, a.user, notes); in != nil {
+		t.Fatalf("a refused save stored an install: %+v", in)
+	}
+}

@@ -31,6 +31,9 @@ func (s *Service) SetAppNotifySwitches(ctx context.Context, userID, tokenID vo.I
 		if err != nil {
 			return err
 		}
+		if s.excluded(c) {
+			return appNotForServer()
+		}
 		in, err := s.repo.GetInstall(ctx, userID, id)
 		if isNotFound(err) {
 			in, err = nil, nil
