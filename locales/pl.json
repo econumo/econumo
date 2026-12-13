@@ -917,13 +917,9 @@
       "left_return_by": "Zostało {amount} · zwrot do {date}",
       "monthly_to_finish": "≈ {amount} miesięcznie, by zdążyć na czas",
       "planned_extra": "Zaplanowane nadpłaty",
-      "math": {
-        "title": "Rozbicie płatności",
-        "total": "Łącznie zapłacono",
-        "interest": "Zapłacone odsetki",
-        "principal": "Spłacony kapitał",
-        "includes_future": "Obejmuje płatności z datą po dzisiejszym dniu"
-      },
+      "paid_total": "Zapłacono łącznie",
+      "interest_paid": "Zapłacone odsetki",
+      "principal_paid": "Spłacony kapitał",
       "danger": {
         "title": "Strefa niebezpieczna",
         "paid_off": "Saldo zostanie wyzerowane, a odliczanie płatności się zakończy.",
