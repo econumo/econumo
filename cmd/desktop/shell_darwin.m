@@ -266,8 +266,6 @@ static NSString *originString(WKSecurityOrigin *origin) {
 	id failing = error.userInfo[NSURLErrorFailingURLErrorKey];
 	if ([failing isKindOfClass:[NSURL class]]) {
 		url = [(NSURL *)failing absoluteString];
-	} else if ([error.userInfo[NSURLErrorFailingURLStringErrorKey] isKindOfClass:[NSString class]]) {
-		url = error.userInfo[NSURLErrorFailingURLStringErrorKey];
 	}
 	goDesktopLoadFailed(cstr(url));
 }
