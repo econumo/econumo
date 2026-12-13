@@ -142,6 +142,8 @@ var shell struct {
 	embedding      atomic.Bool
 	closeRequested atomic.Bool
 	fatalStarted   atomic.Bool
+	// navigated flips on the first app page; about:blank is only allowed before it.
+	navigated atomic.Bool
 }
 
 func runWindow(appURL string, onQuit func()) error {
@@ -320,7 +322,11 @@ func applyOptionalSettings(c *edge.Chromium) {
 
 func navigationStarting(_, args uintptr) uintptr {
 	uri, err := comGetURI(args, slotNavStartingGetURI)
-	if err != nil || !keepsInWindow(uri, shell.appPort) {
+	if err == nil && keepsInWindow(uri, "http://127.0.0.1:"+shell.appPort, !shell.navigated.Load()) {
+		if uri != "about:blank" {
+			shell.navigated.Store(true)
+		}
+	} else {
 		if err := comPutBool(args, slotNavStartingPutCancel, true); err != nil {
 			fatal(fmt.Errorf("cancel navigation: %w", err))
 			return 0
