@@ -264,7 +264,7 @@ func AuthWith(authn TokenAuthenticator, opts AuthOptions) Middleware {
 				// client and the grant, its label for the name. It has no ceiling.
 				entry.Attribute(activity.Attribution{
 					UserID: p.UserID, ClientID: p.TokenID, GrantID: p.TokenID,
-					AppName: model.AppActivityName(p.TokenName, nil), Source: activity.SourceToken,
+					AppName: model.AppActivityName(p.TokenName, ""), Source: activity.SourceToken,
 				}, nil)
 			}
 			// Allowlist, not a denylist: full anywhere; ingest only under

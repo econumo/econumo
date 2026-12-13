@@ -192,8 +192,9 @@ is `internal/test/mcpparity/`.
 unless `ECONUMO_APPS=true` (see Configuration).
 
 - Manifest at `<origin>/.well-known/econumo.json`, validated by `model.ParseAppManifest`; the
-  re-marshalled copy (and logo) is stored on `oauth_clients`, refreshed daily by a poller (an
-  atomic claim per app) and by `app:update --refresh`; a failed fetch keeps the old copy. A
+  re-marshalled copy, its name and the logo are stored in `oauth_apps` (one row per client
+  with an `app_origin`, written with it under the client row lock; a client with an origin and
+  no row fails closed), refreshed daily by a poller (an atomic claim per app) and by `app:update --refresh`; a failed fetch keeps the old copy. A
   global (operator) app's address is trusted; every user address goes through
   `internal/infra/safefetch` (SSRF guard, no proxy; SimpleFIN's private-host override never
   applies). Apps exist only via `app:register|update --app-url` or a user install.

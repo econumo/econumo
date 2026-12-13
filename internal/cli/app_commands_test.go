@@ -634,7 +634,7 @@ func TestAppUpdateRefreshAndNoAppURL(t *testing.T) {
 	origin, setName := serveManifest(t, "Notes")
 	_, stdout, _ := runApp(t, "app:register", "Notes", "--app-url", origin, "--confidential")
 	id := clientID(t, stdout)
-	if _, err := db.Exec(`UPDATE oauth_clients SET app_manifest_fetched_at = '2026-01-01 00:00:00' WHERE id = ?`, id); err != nil {
+	if _, err := db.Exec(`UPDATE oauth_apps SET fetched_at = '2026-01-01 00:00:00' WHERE client_id = ?`, id); err != nil {
 		t.Fatal(err)
 	}
 	setName("Notes 2")
@@ -647,7 +647,7 @@ func TestAppUpdateRefreshAndNoAppURL(t *testing.T) {
 		t.Fatalf("--refresh = %d %q", code, stderr)
 	}
 	var manifest string
-	if err := db.QueryRow(`SELECT app_manifest FROM oauth_clients WHERE id = ?`, id).Scan(&manifest); err != nil || !strings.Contains(manifest, `"Notes 2"`) {
+	if err := db.QueryRow(`SELECT manifest FROM oauth_apps WHERE client_id = ?`, id).Scan(&manifest); err != nil || !strings.Contains(manifest, `"Notes 2"`) {
 		t.Fatalf("manifest %s %v", manifest, err)
 	}
 	_, stdout, _ = runApp(t, "app:show", id)

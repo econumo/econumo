@@ -22,6 +22,7 @@ type (
 	visibleAppRow          = sqlitegen.ListVisibleOAuthAppsRow
 	grantAppRow            = sqlitegen.GetOAuthGrantAppRow
 	appOriginRow           = sqlitegen.ListOAuthAppOriginsRow
+	appRefRow              = sqlitegen.ListVisibleOAuthAppRefsRow
 	codeRow                = sqlitegen.OauthAuthorizationCode
 	grantRow               = sqlitegen.OauthGrant
 	listGrantRow           = sqlitegen.ListUnrevokedOAuthGrantsRow
@@ -40,10 +41,11 @@ type (
 	setClientSecretParams  = sqlitegen.SetOAuthClientSecretParams
 	revokeClientParams     = sqlitegen.RevokeClientOAuthGrantsParams
 	deleteUserCodesParams  = sqlitegen.DeleteClientUserOAuthCodesParams
-	setClientAppParams     = sqlitegen.SetOAuthClientAppParams
-	setClientAppKeepParams = sqlitegen.SetOAuthClientAppKeepLogoParams
-	markAppCheckedParams   = sqlitegen.MarkOAuthClientAppCheckedParams
-	claimAppCheckParams    = sqlitegen.ClaimOAuthClientAppCheckParams
+	setAppOriginParams     = sqlitegen.SetOAuthClientAppOriginParams
+	upsertAppParams        = sqlitegen.UpsertOAuthAppParams
+	upsertAppKeepParams    = sqlitegen.UpsertOAuthAppKeepLogoParams
+	markAppCheckedParams   = sqlitegen.MarkOAuthAppCheckedParams
+	claimAppCheckParams    = sqlitegen.ClaimOAuthAppCheckParams
 	visibleAppsParams      = sqlitegen.ListVisibleOAuthAppsParams
 	findAppByOriginParams  = sqlitegen.FindUserOAuthAppByOriginParams
 	installKeyParams       = sqlitegen.GetOAuthAppInstallParams
@@ -74,12 +76,15 @@ type querier interface {
 	LockOAuthClient(ctx context.Context, db backend.DBTX, id string) (string, error)
 	ShareLockOAuthClient(ctx context.Context, db backend.DBTX, id string) (string, error)
 	DeleteOAuthClient(ctx context.Context, db backend.DBTX, id string) (int64, error)
-	SetOAuthClientApp(ctx context.Context, db backend.DBTX, p setClientAppParams) (int64, error)
-	SetOAuthClientAppKeepLogo(ctx context.Context, db backend.DBTX, p setClientAppKeepParams) (int64, error)
-	ClearOAuthClientApp(ctx context.Context, db backend.DBTX, id string) (int64, error)
-	MarkOAuthClientAppChecked(ctx context.Context, db backend.DBTX, p markAppCheckedParams) error
-	ClaimOAuthClientAppCheck(ctx context.Context, db backend.DBTX, p claimAppCheckParams) (int64, error)
-	ListOAuthAppsDueForCheck(ctx context.Context, db backend.DBTX, checkedBefore *time.Time) ([]clientRow, error)
+	SetOAuthClientAppOrigin(ctx context.Context, db backend.DBTX, p setAppOriginParams) (int64, error)
+	ClearOAuthClientAppOrigin(ctx context.Context, db backend.DBTX, id string) (int64, error)
+	UpsertOAuthApp(ctx context.Context, db backend.DBTX, p upsertAppParams) error
+	UpsertOAuthAppKeepLogo(ctx context.Context, db backend.DBTX, p upsertAppKeepParams) error
+	DeleteOAuthApp(ctx context.Context, db backend.DBTX, clientID string) error
+	MarkOAuthAppChecked(ctx context.Context, db backend.DBTX, p markAppCheckedParams) error
+	ClaimOAuthAppCheck(ctx context.Context, db backend.DBTX, p claimAppCheckParams) (int64, error)
+	ListOAuthAppsDueForCheck(ctx context.Context, db backend.DBTX, checkedBefore *time.Time) ([]appRefRow, error)
+	ListVisibleOAuthAppRefs(ctx context.Context, db backend.DBTX, userID string) ([]appRefRow, error)
 	ListOAuthAppOrigins(ctx context.Context, db backend.DBTX) ([]appOriginRow, error)
 	CountUserInstalledOAuthApps(ctx context.Context, db backend.DBTX, userID string) (int64, error)
 	ListVisibleOAuthApps(ctx context.Context, db backend.DBTX, p visibleAppsParams) ([]visibleAppRow, error)
@@ -432,18 +437,38 @@ func hydrateClient(row clientRow) (*model.OAuthClient, error) {
 		return nil, err
 	}
 	if row.AppOrigin != nil {
-		app := &model.OAuthClientApp{Origin: *row.AppOrigin, HasLogo: row.AppLogoType != nil, CheckedAt: row.AppManifestCheckedAt}
-		if row.AppManifest != nil {
-			if err := json.Unmarshal([]byte(*row.AppManifest), &app.Manifest); err != nil {
-				return nil, err
-			}
+		if row.AppManifest == nil || row.AppManifestFetchedAt == nil {
+			return nil, errAppRowMissing
 		}
-		if row.AppManifestFetchedAt != nil {
-			app.FetchedAt = *row.AppManifestFetchedAt
+		app := &model.OAuthClientApp{Origin: *row.AppOrigin, HasLogo: row.AppLogoType != nil, CheckedAt: row.AppManifestCheckedAt,
+			FetchedAt: *row.AppManifestFetchedAt}
+		if err := json.Unmarshal([]byte(*row.AppManifest), &app.Manifest); err != nil {
+			return nil, err
 		}
 		c.App = app
 	}
 	return c, nil
+}
+
+// errAppRowMissing is a client with an app origin but no oauth_apps row: the
+// two are written in one transaction, so the record is inconsistent and is
+// refused rather than read as a plain client.
+var errAppRowMissing = errors.New("authserverrepo: client has an app origin but no app row")
+
+func hydrateAppRefs(rows []appRefRow) ([]model.OAuthClient, error) {
+	out := make([]model.OAuthClient, 0, len(rows))
+	for _, row := range rows {
+		id, err := vo.ParseId(row.ID)
+		if err != nil {
+			return nil, err
+		}
+		c := model.OAuthClient{ID: id, IsGlobal: row.IsGlobal}
+		if row.AppOrigin != nil {
+			c.App = &model.OAuthClientApp{Origin: *row.AppOrigin}
+		}
+		out = append(out, c)
+	}
+	return out, nil
 }
 
 func hydrateClients(rows []clientRow) ([]model.OAuthClient, error) {
@@ -556,32 +581,39 @@ func (r *Repo) SetClientApp(ctx context.Context, id vo.Id, app model.OAuthClient
 	if err != nil {
 		return 0, err
 	}
-	origin, doc, fetchedAt := app.Origin, string(manifest), app.FetchedAt
+	origin := app.Origin
+	n, err := r.q.SetOAuthClientAppOrigin(ctx, r.db(ctx), setAppOriginParams{AppOrigin: &origin, ID: id.String()})
+	if err != nil || n == 0 {
+		return n, err
+	}
 	if keepLogo {
-		return r.q.SetOAuthClientAppKeepLogo(ctx, r.db(ctx), setClientAppKeepParams{
-			AppOrigin: &origin, AppManifest: &doc, AppManifestFetchedAt: &fetchedAt, AppManifestCheckedAt: app.CheckedAt, ID: id.String(),
+		return n, r.q.UpsertOAuthAppKeepLogo(ctx, r.db(ctx), upsertAppKeepParams{
+			ClientID: id.String(), Name: app.Manifest.Name, Manifest: string(manifest), FetchedAt: app.FetchedAt, CheckedAt: app.CheckedAt,
 		})
 	}
-	p := setClientAppParams{
-		AppOrigin: &origin, AppManifest: &doc, AppManifestFetchedAt: &fetchedAt, AppManifestCheckedAt: app.CheckedAt, ID: id.String(),
+	p := upsertAppParams{
+		ClientID: id.String(), Name: app.Manifest.Name, Manifest: string(manifest), FetchedAt: app.FetchedAt, CheckedAt: app.CheckedAt,
 	}
 	if logo != nil {
-		p.AppLogo, p.AppLogoType = logo.Data, &logo.Type
+		p.Logo, p.LogoType = logo.Data, &logo.Type
 	}
-	return r.q.SetOAuthClientApp(ctx, r.db(ctx), p)
+	return n, r.q.UpsertOAuthApp(ctx, r.db(ctx), p)
 }
 
 func (r *Repo) ClearClientApp(ctx context.Context, id vo.Id) (int64, error) {
-	return r.q.ClearOAuthClientApp(ctx, r.db(ctx), id.String())
+	if err := r.q.DeleteOAuthApp(ctx, r.db(ctx), id.String()); err != nil {
+		return 0, err
+	}
+	return r.q.ClearOAuthClientAppOrigin(ctx, r.db(ctx), id.String())
 }
 
 func (r *Repo) MarkClientAppChecked(ctx context.Context, id vo.Id, now time.Time) error {
-	return r.q.MarkOAuthClientAppChecked(ctx, r.db(ctx), markAppCheckedParams{AppManifestCheckedAt: &now, ID: id.String()})
+	return r.q.MarkOAuthAppChecked(ctx, r.db(ctx), markAppCheckedParams{CheckedAt: &now, ClientID: id.String()})
 }
 
 func (r *Repo) ClaimAppCheck(ctx context.Context, id vo.Id, checkedBefore, now time.Time) (bool, error) {
-	n, err := r.q.ClaimOAuthClientAppCheck(ctx, r.db(ctx), claimAppCheckParams{
-		AppManifestCheckedAt: &now, ID: id.String(), AppManifestCheckedAt_2: &checkedBefore,
+	n, err := r.q.ClaimOAuthAppCheck(ctx, r.db(ctx), claimAppCheckParams{
+		CheckedAt: &now, ClientID: id.String(), CheckedAt_2: &checkedBefore,
 	})
 	return n == 1, err
 }
@@ -591,7 +623,15 @@ func (r *Repo) ListAppsDueForCheck(ctx context.Context, checkedBefore time.Time)
 	if err != nil {
 		return nil, err
 	}
-	return hydrateClients(rows)
+	return hydrateAppRefs(rows)
+}
+
+func (r *Repo) ListVisibleAppRefs(ctx context.Context, userID vo.Id) ([]model.OAuthClient, error) {
+	rows, err := r.q.ListVisibleOAuthAppRefs(ctx, r.db(ctx), userID.String())
+	if err != nil {
+		return nil, err
+	}
+	return hydrateAppRefs(rows)
 }
 
 func (r *Repo) ListAppOrigins(ctx context.Context, globalOnly bool) ([]string, error) {
@@ -691,14 +731,16 @@ func (r *Repo) GetGrantApp(ctx context.Context, grantID vo.Id) (model.GrantApp, 
 		return model.GrantApp{}, err
 	}
 	out := model.GrantApp{ClientID: clientID, IsGlobal: row.IsGlobal}
-	var manifest []byte
+	appName := ""
 	if row.AppOrigin != nil {
-		out.AppOrigin = *row.AppOrigin
-		if row.AppManifest != nil {
-			manifest = []byte(*row.AppManifest)
+		// Without its app row the client cannot be judged (origin check,
+		// inert switches): the grant is treated as gone.
+		if row.AppName == nil {
+			return model.GrantApp{}, errs.NewNotFound("Grant not found")
 		}
+		out.AppOrigin, appName = *row.AppOrigin, *row.AppName
 	}
-	out.Name = model.AppActivityName(row.Name, manifest)
+	out.Name = model.AppActivityName(row.Name, appName)
 	return out, nil
 }
 

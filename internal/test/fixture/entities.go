@@ -782,17 +782,25 @@ func (b *Builder) OAuthClient(c OAuthClient) string {
 		b.t.Fatalf("fixture oauth client: %v", err)
 	}
 	now := b.now()
-	var fetchedAt, logo any
+	b.insert(`INSERT INTO oauth_clients (id, name, redirect_uris, secret_hash, created_at, last_used_at, owner_user_id, is_global, app_origin)
+		VALUES (?, ?, ?, NULL, ?, NULL, ?, ?, ?)`,
+		id, c.Name, string(uris), now, nullable(c.OwnerUserID), c.IsGlobal, nullable(c.AppOrigin))
 	if c.AppOrigin != "" {
-		fetchedAt = now
+		manifest := c.AppManifest
+		if manifest == "" {
+			manifest = "{}"
+		}
+		var doc struct {
+			Name string `json:"name"`
+		}
+		_ = json.Unmarshal([]byte(manifest), &doc)
+		var logo any
+		if c.AppLogo != nil {
+			logo = c.AppLogo
+		}
+		b.insert(`INSERT INTO oauth_apps (client_id, name, manifest, logo_type, fetched_at, checked_at, logo) VALUES (?, ?, ?, ?, ?, NULL, ?)`,
+			id, doc.Name, manifest, nullable(c.AppLogoType), now, logo)
 	}
-	if c.AppLogo != nil {
-		logo = c.AppLogo
-	}
-	b.insert(`INSERT INTO oauth_clients (id, name, redirect_uris, secret_hash, created_at, last_used_at, owner_user_id, is_global,
-		app_origin, app_manifest, app_logo, app_logo_type, app_manifest_fetched_at) VALUES (?, ?, ?, NULL, ?, NULL, ?, ?, ?, ?, ?, ?, ?)`,
-		id, c.Name, string(uris), now, nullable(c.OwnerUserID), c.IsGlobal,
-		nullable(c.AppOrigin), nullable(c.AppManifest), logo, nullable(c.AppLogoType), fetchedAt)
 	return id
 }
 

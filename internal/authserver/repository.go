@@ -42,6 +42,9 @@ type Repository interface {
 	// ListVisibleApps lists the embeddable clients that are global or owned by
 	// userID, with their logos and userID's install rows.
 	ListVisibleApps(ctx context.Context, userID vo.Id) ([]model.VisibleApp, error)
+	// ListVisibleAppRefs is ListVisibleApps without the manifest and logo:
+	// each client carries only its id, IsGlobal and App.Origin.
+	ListVisibleAppRefs(ctx context.Context, userID vo.Id) ([]model.OAuthClient, error)
 	// FindUserAppByOrigin prefers a global app over the user's own (errs.NotFound when absent).
 	FindUserAppByOrigin(ctx context.Context, userID vo.Id, origin string) (*model.OAuthClient, error)
 	GetGrantApp(ctx context.Context, grantID vo.Id) (model.GrantApp, error) // errs.NotFound when the grant is gone

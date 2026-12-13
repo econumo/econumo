@@ -1,7 +1,6 @@
 package model
 
 import (
-	"encoding/json"
 	"strings"
 	"time"
 
@@ -26,16 +25,9 @@ type AppActivityRow struct {
 	OccurredAt                    time.Time        // UTC, whole seconds
 }
 
-// AppActivityName reads only the manifest's name, not the whole manifest: a
-// stored manifest that no longer validates still names the app in its history.
-func AppActivityName(clientName string, manifest []byte) string {
-	var doc struct {
-		Name string `json:"name"`
-	}
-	name := ""
-	if json.Unmarshal(manifest, &doc) == nil {
-		name = CleanAppText(doc.Name)
-	}
+// AppActivityName is the app's stored manifest name, else the client's name.
+func AppActivityName(clientName, appName string) string {
+	name := CleanAppText(appName)
 	if name == "" {
 		name = CleanAppText(clientName)
 	}

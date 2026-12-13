@@ -504,6 +504,16 @@ type NotificationWorkerLease struct {
 	ExpiresAt  time.Time
 }
 
+type OauthApp struct {
+	ClientID  string
+	Name      string
+	Manifest  string
+	LogoType  *string
+	FetchedAt time.Time
+	CheckedAt *time.Time
+	Logo      []byte
+}
+
 type OauthAppInstall struct {
 	UserID                string
 	ClientID              string
@@ -536,20 +546,15 @@ type OauthAuthorizationCode struct {
 }
 
 type OauthClient struct {
-	ID                   string
-	Name                 string
-	RedirectUris         string
-	SecretHash           *string
-	CreatedAt            time.Time
-	LastUsedAt           *time.Time
-	OwnerUserID          *string
-	IsGlobal             bool
-	AppOrigin            *string
-	AppManifest          *string
-	AppLogo              []byte
-	AppLogoType          *string
-	AppManifestFetchedAt *time.Time
-	AppManifestCheckedAt *time.Time
+	ID           string
+	Name         string
+	RedirectUris string
+	SecretHash   *string
+	CreatedAt    time.Time
+	LastUsedAt   *time.Time
+	OwnerUserID  *string
+	IsGlobal     bool
+	AppOrigin    *string
 }
 
 type OauthGrant struct {

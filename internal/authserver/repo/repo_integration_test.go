@@ -457,6 +457,7 @@ type appsEnv struct {
 	ctx context.Context
 	r   *authrepo.Repo
 	f   *fixture.Builder
+	db  *dbtest.DB
 	now time.Time
 }
 
@@ -464,7 +465,7 @@ func newAppsEnv(t *testing.T) *appsEnv {
 	db := dbtest.New(t)
 	f := fixture.New(t, db)
 	f.User(fixture.User{ID: userA, Name: "u"})
-	return &appsEnv{t: t, ctx: context.Background(), r: authrepo.NewRepo(db.Engine, db.TX), f: f,
+	return &appsEnv{t: t, ctx: context.Background(), r: authrepo.NewRepo(db.Engine, db.TX), f: f, db: db,
 		now: time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)}
 }
 
@@ -821,6 +822,63 @@ func TestRepo_GetGrantApp(t *testing.T) {
 	}
 	if _, err := e.r.GetGrantApp(e.ctx, vo.NewId()); !isNotFound(err) {
 		t.Fatalf("unknown grant: want NotFound, got %v", err)
+	}
+}
+
+// The origin and the app row are written in one transaction; a client left
+// with an origin and no app row cannot be judged (origin check, inert
+// switches), so it is refused instead of read as a plain client.
+func TestRepo_AppWithoutAppRowFailsClosed(t *testing.T) {
+	e := newAppsEnv(t)
+	app := e.client(nil, true)
+	e.setApp(app, testApp("https://reports.test", nil, e.now), nil)
+	grant := e.f.OAuthGrant(fixture.OAuthGrant{UserID: userA, ClientID: app.String(), RefreshHash: "g1"})
+	e.db.Exec(t, e.db.Rebind(`DELETE FROM oauth_apps WHERE client_id = ?`), app.String())
+
+	if _, err := e.r.GetGrantApp(e.ctx, vo.MustParseId(grant)); !isNotFound(err) {
+		t.Fatalf("grant of an app without its app row: want NotFound, got %v", err)
+	}
+	if c, err := e.r.GetClient(e.ctx, app); err == nil {
+		t.Fatalf("client without its app row = %+v, want an error", c)
+	}
+	if list, err := e.r.ListVisibleApps(e.ctx, vo.MustParseId(userA)); err == nil {
+		t.Fatalf("visible apps with a client missing its app row = %+v, want an error", list)
+	}
+}
+
+// The schema refuses an origin no owner check can reach, an empty origin, and
+// a logo without its type (or with an unknown one).
+func TestRepo_AppSchemaChecks(t *testing.T) {
+	e := newAppsEnv(t)
+	ownerless, global := e.client(nil, false), e.client(nil, true)
+	exec := func(q string, args ...any) error {
+		_, err := e.db.Raw.ExecContext(e.ctx, e.db.Rebind(q), args...)
+		return err
+	}
+	if err := exec(`UPDATE oauth_clients SET app_origin = 'https://x.test' WHERE id = ?`, ownerless.String()); err == nil {
+		t.Fatal("an ownerless non-global client took an app origin")
+	}
+	if err := exec(`UPDATE oauth_clients SET app_origin = '' WHERE id = ?`, global.String()); err == nil {
+		t.Fatal("an empty app origin was stored")
+	}
+	if err := exec(`UPDATE oauth_clients SET app_origin = 'https://x.test' WHERE id = ?`, global.String()); err != nil {
+		t.Fatalf("a global client's origin: %v", err)
+	}
+	insert := func(logoType any, logo any) error {
+		return exec(`INSERT INTO oauth_apps (client_id, name, manifest, logo_type, fetched_at, logo) VALUES (?, 'X', '{}', ?, ?, ?)`,
+			global.String(), logoType, e.now, logo)
+	}
+	for name, c := range map[string]struct{ typ, logo any }{
+		"logo without type": {nil, []byte{1}},
+		"type without logo": {"image/png", nil},
+		"unknown type":      {"image/gif", []byte{1}},
+	} {
+		if err := insert(c.typ, c.logo); err == nil {
+			t.Fatalf("%s was stored", name)
+		}
+	}
+	if err := insert("image/svg+xml", []byte("<svg/>")); err != nil {
+		t.Fatalf("a valid logo: %v", err)
 	}
 }
 

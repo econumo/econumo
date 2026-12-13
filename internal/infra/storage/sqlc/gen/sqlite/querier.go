@@ -18,9 +18,9 @@ type Querier interface {
 	BumpNotificationChallengeAttempts(ctx context.Context, arg BumpNotificationChallengeAttemptsParams) (int16, error)
 	BumpUserCredentialsGeneration(ctx context.Context, id string) (int64, error)
 	ClaimNotificationDelivery(ctx context.Context, arg ClaimNotificationDeliveryParams) (int64, error)
-	ClaimOAuthClient(ctx context.Context, arg ClaimOAuthClientParams) (int64, error)
 	// Conditional, so of two processes polling in the same cycle exactly one fetches.
-	ClaimOAuthClientAppCheck(ctx context.Context, arg ClaimOAuthClientAppCheckParams) (int64, error)
+	ClaimOAuthAppCheck(ctx context.Context, arg ClaimOAuthAppCheckParams) (int64, error)
+	ClaimOAuthClient(ctx context.Context, arg ClaimOAuthClientParams) (int64, error)
 	ClearExpiredNotificationFacts(ctx context.Context, arg ClearExpiredNotificationFactsParams) error
 	ClearImportAccountLinkPendingCheckedAt(ctx context.Context, id string) error
 	ClearImportAccountLinksPendingCheckedAtBySource(ctx context.Context, sourceID string) error
@@ -37,7 +37,7 @@ type Querier interface {
 	// A rule has just written the transaction's classification through another
 	// of its rows, so the AI's no longer stands.
 	ClearImportTransactionSiblingLinksAI(ctx context.Context, arg ClearImportTransactionSiblingLinksAIParams) error
-	ClearOAuthClientApp(ctx context.Context, id string) (int64, error)
+	ClearOAuthClientAppOrigin(ctx context.Context, id string) (int64, error)
 	ClearUserOptionIfValue(ctx context.Context, arg ClearUserOptionIfValueParams) (int64, error)
 	// The first confirmation stands: a repeated confirm never extends the window.
 	ConfirmUserDeletionRequest(ctx context.Context, arg ConfirmUserDeletionRequestParams) (int64, error)
@@ -162,6 +162,7 @@ type Querier interface {
 	DeleteNotificationVerificationByStage(ctx context.Context, arg DeleteNotificationVerificationByStageParams) error
 	DeleteNotificationVerificationsByUser(ctx context.Context, userID string) error
 	DeleteNotificationsForUserWipe(ctx context.Context, userID string) error
+	DeleteOAuthApp(ctx context.Context, clientID string) error
 	DeleteOAuthAppUninstalledMark(ctx context.Context, arg DeleteOAuthAppUninstalledMarkParams) (int64, error)
 	DeleteOAuthClient(ctx context.Context, id string) (int64, error)
 	DeleteOAuthHandoff(ctx context.Context, codeHash string) (int64, error)
@@ -788,7 +789,7 @@ type Querier interface {
 	// states is a JSON array of state names.
 	ListNotificationsByUserStates(ctx context.Context, arg ListNotificationsByUserStatesParams) ([]Notification, error)
 	ListOAuthAppOrigins(ctx context.Context) ([]ListOAuthAppOriginsRow, error)
-	ListOAuthAppsDueForCheck(ctx context.Context, appManifestCheckedAt *time.Time) ([]ListOAuthAppsDueForCheckRow, error)
+	ListOAuthAppsDueForCheck(ctx context.Context, checkedAt *time.Time) ([]ListOAuthAppsDueForCheckRow, error)
 	ListOAuthClientGrants(ctx context.Context, clientID string) ([]OauthGrant, error)
 	ListOAuthClientIDsByOwner(ctx context.Context, ownerUserID *string) ([]string, error)
 	ListOAuthClients(ctx context.Context) ([]ListOAuthClientsRow, error)
@@ -847,6 +848,7 @@ type Querier interface {
 	ListUserIDsMissingOption(ctx context.Context, name string) ([]string, error)
 	ListUserIDsWithOpenDailyReminders(ctx context.Context) ([]string, error)
 	ListUserIDsWithOpenNotifications(ctx context.Context) ([]string, error)
+	ListVisibleOAuthAppRefs(ctx context.Context, ownerUserID *string) ([]ListVisibleOAuthAppRefsRow, error)
 	ListVisibleOAuthApps(ctx context.Context, arg ListVisibleOAuthAppsParams) ([]ListVisibleOAuthAppsRow, error)
 	ListWaitingAppNotificationPairs(ctx context.Context, arg ListWaitingAppNotificationPairsParams) ([]ListWaitingAppNotificationPairsRow, error)
 	// The live accounts the user may write to (owned, or an accepted admin/user
@@ -880,7 +882,7 @@ type Querier interface {
 	LockUserRowForWipe(ctx context.Context, id string) error
 	MakeOAuthClientGlobal(ctx context.Context, id string) (int64, error)
 	MarkImportSourceSynced(ctx context.Context, arg MarkImportSourceSyncedParams) error
-	MarkOAuthClientAppChecked(ctx context.Context, arg MarkOAuthClientAppCheckedParams) error
+	MarkOAuthAppChecked(ctx context.Context, arg MarkOAuthAppCheckedParams) error
 	MarkOAuthClientUsed(ctx context.Context, arg MarkOAuthClientUsedParams) error
 	MarkUserForDeletion(ctx context.Context, arg MarkUserForDeletionParams) (int64, error)
 	MoveCurrency(ctx context.Context, arg MoveCurrencyParams) error
@@ -975,8 +977,7 @@ type Querier interface {
 	SetOAuthAppLauncherText(ctx context.Context, arg SetOAuthAppLauncherTextParams) (int64, error)
 	// notify_send_since moves only when Send goes from off to on.
 	SetOAuthAppNotifySwitches(ctx context.Context, arg SetOAuthAppNotifySwitchesParams) (int64, error)
-	SetOAuthClientApp(ctx context.Context, arg SetOAuthClientAppParams) (int64, error)
-	SetOAuthClientAppKeepLogo(ctx context.Context, arg SetOAuthClientAppKeepLogoParams) (int64, error)
+	SetOAuthClientAppOrigin(ctx context.Context, arg SetOAuthClientAppOriginParams) (int64, error)
 	SetOAuthClientSecret(ctx context.Context, arg SetOAuthClientSecretParams) (int64, error)
 	SetUserEmail(ctx context.Context, arg SetUserEmailParams) error
 	ShareLockNotificationAccount(ctx context.Context, id string) ([]string, error)
@@ -1077,6 +1078,8 @@ type Querier interface {
 	UpsertImportCredentialKey(ctx context.Context, arg UpsertImportCredentialKeyParams) error
 	UpsertImportPendingTransaction(ctx context.Context, arg UpsertImportPendingTransactionParams) error
 	UpsertLabel(ctx context.Context, arg UpsertLabelParams) error
+	UpsertOAuthApp(ctx context.Context, arg UpsertOAuthAppParams) error
+	UpsertOAuthAppKeepLogo(ctx context.Context, arg UpsertOAuthAppKeepLogoParams) error
 	UpsertPayee(ctx context.Context, arg UpsertPayeeParams) error
 	UpsertRecurringTransaction(ctx context.Context, arg UpsertRecurringTransactionParams) error
 	UpsertTag(ctx context.Context, arg UpsertTagParams) error

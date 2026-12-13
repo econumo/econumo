@@ -12,20 +12,17 @@ import (
 func TestAppActivityName(t *testing.T) {
 	long := strings.Repeat("é", 70)
 	cases := []struct {
-		name, client string
-		manifest     []byte
-		want         string
+		name, client, app, want string
 	}{
-		{"manifest name cleaned", "x", []byte(`{"name":"Notes\u0000` + "​" + `"}`), "Notes"},
-		{"invalid manifest", "Client", []byte(`{"name":`), "Client"},
-		{"nil manifest", "Client", nil, "Client"},
-		{"empty manifest name", "Client", []byte(`{"name":"​"}`), "Client"},
-		{"cut to 60 runes", "x", []byte(`{"name":"` + long + `"}`), strings.Repeat("é", 60)},
-		{"client name cleaned", "\tCal\n", nil, "Cal"},
+		{"app name cleaned", "x", "Notes\u0000​", "Notes"},
+		{"no app name", "Client", "", "Client"},
+		{"blank app name", "Client", "​", "Client"},
+		{"cut to 60 runes", "x", long, strings.Repeat("é", 60)},
+		{"client name cleaned", "\tCal\n", "", "Cal"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got := model.AppActivityName(c.client, c.manifest)
+			got := model.AppActivityName(c.client, c.app)
 			if got != c.want {
 				t.Fatalf("AppActivityName = %q, want %q", got, c.want)
 			}

@@ -5,7 +5,9 @@ INSERT INTO oauth_clients (id, name, redirect_uris, secret_hash, created_at, las
 VALUES (?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: GetOAuthClient :one
-SELECT id, name, redirect_uris, secret_hash, created_at, last_used_at, owner_user_id, is_global, app_origin, app_manifest, app_logo_type, app_manifest_fetched_at, app_manifest_checked_at FROM oauth_clients WHERE id = ?;
+SELECT c.id, c.name, c.redirect_uris, c.secret_hash, c.created_at, c.last_used_at, c.owner_user_id, c.is_global, c.app_origin,
+       a.manifest AS app_manifest, a.logo_type AS app_logo_type, a.fetched_at AS app_manifest_fetched_at, a.checked_at AS app_manifest_checked_at
+FROM oauth_clients c LEFT JOIN oauth_apps a ON a.client_id = c.id WHERE c.id = ?;
 
 -- name: MarkOAuthClientUsed :exec
 UPDATE oauth_clients SET last_used_at = ? WHERE id = ?;
@@ -106,7 +108,9 @@ RETURNING id;
 UPDATE oauth_clients SET owner_user_id = ? WHERE id = ? AND is_global = false AND owner_user_id IS NULL;
 
 -- name: ListOAuthClients :many
-SELECT id, name, redirect_uris, secret_hash, created_at, last_used_at, owner_user_id, is_global, app_origin, app_manifest, app_logo_type, app_manifest_fetched_at, app_manifest_checked_at FROM oauth_clients ORDER BY created_at, id;
+SELECT c.id, c.name, c.redirect_uris, c.secret_hash, c.created_at, c.last_used_at, c.owner_user_id, c.is_global, c.app_origin,
+       a.manifest AS app_manifest, a.logo_type AS app_logo_type, a.fetched_at AS app_manifest_fetched_at, a.checked_at AS app_manifest_checked_at
+FROM oauth_clients c LEFT JOIN oauth_apps a ON a.client_id = c.id ORDER BY c.created_at, c.id;
 
 -- name: UpdateGlobalOAuthClient :execrows
 UPDATE oauth_clients SET name = ?, redirect_uris = ? WHERE id = ? AND is_global = true;
@@ -143,64 +147,81 @@ ORDER BY client_id, created_at, id;
 UPDATE oauth_grants SET revoked_at = ? WHERE client_id = ? AND revoked_at IS NULL
 RETURNING id;
 
--- name: SetOAuthClientApp :execrows
-UPDATE oauth_clients
-SET app_origin = ?, app_manifest = ?, app_logo = ?, app_logo_type = ?, app_manifest_fetched_at = ?, app_manifest_checked_at = ?
-WHERE id = ?;
+-- name: SetOAuthClientAppOrigin :execrows
+UPDATE oauth_clients SET app_origin = ? WHERE id = ?;
 
--- name: SetOAuthClientAppKeepLogo :execrows
-UPDATE oauth_clients
-SET app_origin = ?, app_manifest = ?, app_manifest_fetched_at = ?, app_manifest_checked_at = ?
-WHERE id = ?;
+-- name: UpsertOAuthApp :exec
+INSERT INTO oauth_apps (client_id, name, manifest, logo_type, fetched_at, checked_at, logo)
+VALUES (?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (client_id) DO UPDATE SET name = excluded.name, manifest = excluded.manifest, logo_type = excluded.logo_type,
+    fetched_at = excluded.fetched_at, checked_at = excluded.checked_at, logo = excluded.logo;
 
--- name: ClearOAuthClientApp :execrows
-UPDATE oauth_clients
-SET app_origin = NULL, app_manifest = NULL, app_logo = NULL, app_logo_type = NULL, app_manifest_fetched_at = NULL, app_manifest_checked_at = NULL
-WHERE id = ?;
+-- name: UpsertOAuthAppKeepLogo :exec
+INSERT INTO oauth_apps (client_id, name, manifest, fetched_at, checked_at)
+VALUES (?, ?, ?, ?, ?)
+ON CONFLICT (client_id) DO UPDATE SET name = excluded.name, manifest = excluded.manifest,
+    fetched_at = excluded.fetched_at, checked_at = excluded.checked_at;
 
--- name: MarkOAuthClientAppChecked :exec
-UPDATE oauth_clients SET app_manifest_checked_at = ? WHERE id = ? AND app_origin IS NOT NULL;
+-- name: ClearOAuthClientAppOrigin :execrows
+UPDATE oauth_clients SET app_origin = NULL WHERE id = ?;
 
--- name: ClaimOAuthClientAppCheck :execrows
+-- name: DeleteOAuthApp :exec
+DELETE FROM oauth_apps WHERE client_id = ?;
+
+-- name: MarkOAuthAppChecked :exec
+UPDATE oauth_apps SET checked_at = ? WHERE client_id = ?;
+
+-- name: ClaimOAuthAppCheck :execrows
 -- Conditional, so of two processes polling in the same cycle exactly one fetches.
-UPDATE oauth_clients SET app_manifest_checked_at = ?
-WHERE id = ? AND app_origin IS NOT NULL AND (app_manifest_checked_at IS NULL OR app_manifest_checked_at < ?);
+UPDATE oauth_apps SET checked_at = ?
+WHERE client_id = ? AND (checked_at IS NULL OR checked_at < ?);
 
 -- name: ListOAuthAppsDueForCheck :many
-SELECT id, name, redirect_uris, secret_hash, created_at, last_used_at, owner_user_id, is_global, app_origin, app_manifest, app_logo_type, app_manifest_fetched_at, app_manifest_checked_at
-FROM oauth_clients
-WHERE app_origin IS NOT NULL AND (app_manifest_checked_at IS NULL OR app_manifest_checked_at < ?)
-ORDER BY created_at, id;
+SELECT c.id, c.is_global, c.app_origin
+FROM oauth_clients c
+JOIN oauth_apps a ON a.client_id = c.id
+WHERE c.app_origin IS NOT NULL AND (a.checked_at IS NULL OR a.checked_at < ?)
+ORDER BY c.created_at, c.id;
 
 -- name: ListOAuthAppOrigins :many
 SELECT DISTINCT app_origin, is_global FROM oauth_clients WHERE app_origin IS NOT NULL ORDER BY app_origin, is_global;
 
 -- name: ListVisibleOAuthApps :many
-SELECT c.id, c.name, c.redirect_uris, c.secret_hash, c.created_at, c.last_used_at, c.owner_user_id, c.is_global, c.app_origin, c.app_manifest, c.app_logo_type, c.app_manifest_fetched_at, c.app_manifest_checked_at, c.app_logo,
+SELECT c.id, c.name, c.redirect_uris, c.secret_hash, c.created_at, c.last_used_at, c.owner_user_id, c.is_global, c.app_origin,
+       a.manifest AS app_manifest, a.logo_type AS app_logo_type, a.fetched_at AS app_manifest_fetched_at, a.checked_at AS app_manifest_checked_at, a.logo AS app_logo,
        i.state AS install_state, i.approved_origin AS install_approved_origin, i.approved_access AS install_approved_access,
        i.approved_notifications AS install_approved_notifications, i.approval_id AS install_approval_id,
        i.approved_at AS install_approved_at, i.launcher_text AS install_launcher_text,
        i.created_at AS install_created_at, i.updated_at AS install_updated_at,
        i.notify_send AS install_notify_send, i.notify_dot AS install_notify_dot, i.notify_send_since AS install_notify_send_since
 FROM oauth_clients c
+LEFT JOIN oauth_apps a ON a.client_id = c.id
 LEFT JOIN oauth_app_installs i ON i.client_id = c.id AND i.user_id = ?
 WHERE c.app_origin IS NOT NULL AND (c.is_global = true OR c.owner_user_id = ?)
 ORDER BY c.created_at, c.id;
 
+-- name: ListVisibleOAuthAppRefs :many
+SELECT id, is_global, app_origin FROM oauth_clients
+WHERE app_origin IS NOT NULL AND (is_global = true OR owner_user_id = ?)
+ORDER BY created_at, id;
+
 -- name: FindUserOAuthAppByOrigin :one
-SELECT id, name, redirect_uris, secret_hash, created_at, last_used_at, owner_user_id, is_global, app_origin, app_manifest, app_logo_type, app_manifest_fetched_at, app_manifest_checked_at
-FROM oauth_clients
-WHERE app_origin = ? AND (is_global = true OR owner_user_id = ?)
-ORDER BY is_global DESC, created_at, id
+SELECT c.id, c.name, c.redirect_uris, c.secret_hash, c.created_at, c.last_used_at, c.owner_user_id, c.is_global, c.app_origin,
+       a.manifest AS app_manifest, a.logo_type AS app_logo_type, a.fetched_at AS app_manifest_fetched_at, a.checked_at AS app_manifest_checked_at
+FROM oauth_clients c
+LEFT JOIN oauth_apps a ON a.client_id = c.id
+WHERE c.app_origin = ? AND (c.is_global = true OR c.owner_user_id = ?)
+ORDER BY c.is_global DESC, c.created_at, c.id
 LIMIT 1;
 
 -- name: CountUserInstalledOAuthApps :one
 SELECT COUNT(*) FROM oauth_clients WHERE owner_user_id = ? AND is_global = false AND app_origin IS NOT NULL;
 
 -- name: GetOAuthGrantApp :one
-SELECT c.id, c.app_origin, c.is_global, c.name, c.app_manifest
+SELECT c.id, c.app_origin, c.is_global, c.name, a.name AS app_name
 FROM oauth_grants g
 JOIN oauth_clients c ON c.id = g.client_id
+LEFT JOIN oauth_apps a ON a.client_id = c.id
 WHERE g.id = ?;
 
 -- name: GetOAuthAppInstall :one

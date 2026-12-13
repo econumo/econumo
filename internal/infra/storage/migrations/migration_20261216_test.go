@@ -107,9 +107,11 @@ func checkEmbeddedAppsSchema(t *testing.T, db *sql.DB, rebind func(string) strin
 	if after := dump(); !slices.EqualFunc(before, after, slices.Equal) {
 		t.Fatalf("rows changed:\nbefore %v\nafter  %v", before, after)
 	}
-	if n := count(`SELECT COUNT(*) FROM oauth_clients WHERE app_origin IS NULL AND app_manifest IS NULL AND app_logo IS NULL
-		AND app_logo_type IS NULL AND app_manifest_fetched_at IS NULL AND app_manifest_checked_at IS NULL`); n != 1 {
+	if n := count(`SELECT COUNT(*) FROM oauth_clients WHERE app_origin IS NULL`); n != 1 {
 		t.Fatalf("clients with no app: %d, want 1", n)
+	}
+	if n := count(`SELECT COUNT(*) FROM oauth_apps`); n != 0 {
+		t.Fatalf("oauth_apps rows: %d, want 0", n)
 	}
 	if n := count(`SELECT COUNT(*) FROM oauth_authorization_codes WHERE approval_id IS NULL`); n != 1 {
 		t.Fatalf("codes with no approval: %d, want 1", n)

@@ -222,8 +222,9 @@ https://<app origin>/.well-known/econumo.json
   name and logo. A later version can add one.
 - Unknown fields are ignored, so an app can serve a newer manifest to an older Econumo.
 
-**Econumo keeps a copy and refreshes it.** The stored copy (one JSON column on
-`oauth_clients`, plus the logo, both engines, new migration) is what every request uses;
+**Econumo keeps a copy and refreshes it.** The stored copy (table `oauth_apps`, one row per
+embeddable client: the JSON manifest, its name, the logo and the fetch and check times; the
+origin stays on `oauth_clients`) is what every request uses;
 the app's server is never on the path of rendering the shell. Econumo refetches each
 embeddable app's manifest about once a day in the background, on "Check for updates", and
 on `app:update <id> --refresh`. A failed or invalid fetch keeps the previous copy and logs a
