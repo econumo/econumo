@@ -1211,7 +1211,8 @@
         "map_modal": {
           "header": "Asignar {card}",
           "account": "Cuenta",
-          "submit": "Asignar"
+          "submit": "Asignar",
+          "currency_warning": "Esta cuenta bancaria está en {from}. Sus importes se convertirán a {to}, la moneda de esta cuenta."
         },
         "mapped_toast": "{imported} importadas, {matched} emparejadas, {skipped} omitidas"
       },

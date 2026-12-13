@@ -1211,7 +1211,8 @@
         "map_modal": {
           "header": "映射 {card}",
           "account": "账户",
-          "submit": "映射"
+          "submit": "映射",
+          "currency_warning": "此银行账户的货币为 {from}。金额将换算为该账户的货币 {to}。"
         },
         "mapped_toast": "已导入 {imported}，已匹配 {matched}，已跳过 {skipped}"
       },

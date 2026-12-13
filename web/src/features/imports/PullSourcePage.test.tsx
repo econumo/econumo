@@ -1086,6 +1086,27 @@ it("a queued account under Needs mapping goes by the bank's name, not its id", a
   expect(screen.getByRole('button', { name: 'Map to account Savings' })).toBeInTheDocument()
 }, 20_000)
 
+it("an account saved before its first sync takes the bank's currency, so mapping it elsewhere warns", async () => {
+  const wrapped = await createKey('pw')
+  const ciphertext = await encryptCredential(ACCESS_URL)
+  const ignoredCard = { externalAccountId: 'ACT-EUR', externalName: 'Euro Checking', externalCurrency: '', state: 'ignored', accountId: '', queuedCount: 0, tapCount: 0, lastSeenAt: '' }
+  renderPage({
+    importSources: [source({ id: 'sm', provider: 'bridge:monobank', name: 'Monobank', credentialCiphertext: ciphertext, cards: [ignoredCard] })],
+    importCredentialKey: { ...wrapped, updatedAt: '2026-09-07 10:00:00' },
+    importRuns: [],
+  }, monobank, [http.post('*/api/v1/import/list-external-accounts', () => ok({ items: [
+    { externalAccountId: 'ACT-EUR', externalName: 'Euro Checking', externalCurrency: 'EUR', balance: '1', orgName: 'Bank', state: 'ignored', accountId: '' },
+    { externalAccountId: 'ACT-NEW', externalName: 'Brokerage', externalCurrency: 'USD', balance: '1', orgName: 'Bank', state: 'unmapped', accountId: '' },
+  ] }))])
+  // the bank's list has arrived once its other account shows
+  expect(await screen.findByText('Brokerage', {}, { timeout: 15_000 })).toBeInTheDocument()
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: 'Map to account Euro Checking' }))
+  await user.click(await screen.findByRole('combobox', { name: 'Account' }))
+  await user.click(await screen.findByRole('option', { name: /Cash$/ }))
+  expect(screen.getByText(/This bank account is in EUR\. Its amounts will be converted to USD/)).toBeInTheDocument()
+}, 20_000)
+
 describe('Show pending transactions', () => {
   const label = 'Show pending transactions'
   async function connectedBridge(over: Record<string, unknown> = {}, handlers: (bridgeSource: Record<string, unknown>) => RequestHandler[] = () => []) {

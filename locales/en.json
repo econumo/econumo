@@ -1211,7 +1211,8 @@
         "map_modal": {
           "header": "Map {card}",
           "account": "Account",
-          "submit": "Map"
+          "submit": "Map",
+          "currency_warning": "This bank account is in {from}. Its amounts will be converted to {to}, the currency of this account."
         },
         "mapped_toast": "{imported} imported, {matched} matched, {skipped} skipped"
       },

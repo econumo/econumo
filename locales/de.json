@@ -1211,7 +1211,8 @@
         "map_modal": {
           "header": "{card} zuordnen",
           "account": "Konto",
-          "submit": "Zuordnen"
+          "submit": "Zuordnen",
+          "currency_warning": "Dieses Bankkonto wird in {from} geführt. Die Beträge werden in {to} umgerechnet, die Währung dieses Kontos."
         },
         "mapped_toast": "{imported} importiert, {matched} abgeglichen, {skipped} übersprungen"
       },

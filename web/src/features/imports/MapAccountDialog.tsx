@@ -33,6 +33,13 @@ export function MapAccountDialog({ sourceId, provider, card, onClose }: { source
   const pickerAccounts = card
     ? [...writableAccounts].sort((a, b) => Number(b.currency.code === card.externalCurrency) - Number(a.currency.code === card.externalCurrency))
     : writableAccounts
+  // A bank account's rows carry its own currency. Once it has synced, the server
+  // refuses a mapping in another currency; before that it cannot tell, and the
+  // first sync converts every amount, so the user is told instead.
+  const pickedCurrency = accounts.find((a) => a.id === accountId)?.currency.code ?? ''
+  const bankCurrency = card?.externalCurrency ?? ''
+  const convertWarning = isPullProvider(provider) && card !== null && card.tapCount === 0 &&
+    bankCurrency !== '' && pickedCurrency !== '' && bankCurrency.toUpperCase() !== pickedCurrency.toUpperCase()
 
   const close = () => {
     setPicked(null)
@@ -78,6 +85,11 @@ export function MapAccountDialog({ sourceId, provider, card, onClose }: { source
             options={pickerAccounts.map((a) => ({ value: a.id, label: a.name, icon: a.icon }))}
           />
         </SelectCard>
+        {convertWarning && (
+          <p role="status" className="text-sm text-amber-700 dark:text-amber-300">
+            {t(`${ns}.map_modal.currency_warning`, { from: bankCurrency, to: pickedCurrency })}
+          </p>
+        )}
         <div className={dialogActionsClass}>
           <Button type="button" variant="secondary" onClick={close}>{t('common.button.cancel.label')}</Button>
           <Button type="button" disabled={!accountId || accountId === current || link.isPending || !online} onClick={submit}>{t(`${ns}.map_modal.submit`)}</Button>

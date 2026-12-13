@@ -2125,9 +2125,15 @@ Preconditions: a SimpleFIN Bridge account with at least one linked bank and a fr
       toasts "{n} imported, {m} matched, {s} skipped"; the imported transactions
       carry the Imported badge and their provenance sheet names the SimpleFIN
       source.
-- [ ] Mapping a SimpleFIN account onto an account in another currency (USD bank →
-      EUR account) is refused with "The currency of this imported account does not
-      match the selected account."
+- [ ] Mapping a never-synced SimpleFIN account onto an account in another currency
+      (USD bank → EUR account): picking the EUR account shows "This bank account is in
+      USD. Its amounts will be converted to EUR, the currency of this account." under
+      the picker, and Map still maps; the first sync then imports converted amounts.
+      Picking a USD account, or a bank account that reports no currency, shows no
+      such line. 📱
+- [ ] Once that SimpleFIN account has synced, remapping it onto an account in another
+      currency is refused with "The currency of this imported account does not match
+      the selected account." (the dialog shows no conversion line then).
 - [ ] "Sync now" pulls new transactions for a mapped account; a fully completed
       run toasts "{n} imported, {m} matched" (a partial or failed run shows no
       toast — the run summary card is the only record of it).
@@ -2385,8 +2391,13 @@ Run the section once with SimpleFIN on; run the items marked **(SimpleFIN off)**
       no request.
 - [ ] Mapping 📱: the "Map" button on Example's "Checking" (read aloud as "Map to account
       Checking"; the Inbox group's link reads "Map to account") opens the account picker and maps it
-      (USD account), Remap, Unmap and Ignore work as on SimpleFIN's page. Mapping onto an
-      account in another currency is refused with the currency message.
+      (USD account), Remap, Unmap and Ignore work as on SimpleFIN's page. Before the first
+      sync, picking an account in another currency (Example's USD "Checking" → a EUR
+      account) shows "This bank account is in USD. Its amounts will be converted to EUR,
+      the currency of this account." and still maps (the first sync imports 4.50 as the
+      converted amount); an ignored, never-synced account mapped instead warns the same
+      way. Once the account has synced, remapping onto another currency is refused with
+      the currency message.
 - [ ] Sync from the page 📱: Sync now on Example's page imports the mapped account's
       transactions and toasts "N imported, M matched"; the page then reads "Last synced …"
       and "Syncs transactions since <date>". A second sync of the same window imports 0.
