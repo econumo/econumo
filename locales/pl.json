@@ -1211,7 +1211,8 @@
         "map_modal": {
           "header": "Przypisz {card}",
           "account": "Konto",
-          "submit": "Przypisz"
+          "submit": "Przypisz",
+          "currency_warning": "To konto bankowe jest w {from}. Kwoty zostaną przeliczone na {to}, walutę tego konta."
         },
         "mapped_toast": "zaimportowano: {imported}, dopasowano: {matched}, pominięto: {skipped}"
       },

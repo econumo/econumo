@@ -1211,7 +1211,8 @@
         "map_modal": {
           "header": "Associer {card}",
           "account": "Compte",
-          "submit": "Associer"
+          "submit": "Associer",
+          "currency_warning": "Ce compte bancaire est en {from}. Ses montants seront convertis en {to}, la devise de ce compte."
         },
         "mapped_toast": "{imported} importées, {matched} rapprochées, {skipped} ignorées"
       },

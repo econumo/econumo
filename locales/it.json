@@ -1211,7 +1211,8 @@
         "map_modal": {
           "header": "Associa {card}",
           "account": "Conto",
-          "submit": "Associa"
+          "submit": "Associa",
+          "currency_warning": "Questo conto bancario è in {from}. I suoi importi saranno convertiti in {to}, la valuta di questo conto."
         },
         "mapped_toast": "{imported} importate, {matched} abbinate, {skipped} saltate"
       },

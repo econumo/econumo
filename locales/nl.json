@@ -1211,7 +1211,8 @@
         "map_modal": {
           "header": "{card} koppelen",
           "account": "Rekening",
-          "submit": "Koppelen"
+          "submit": "Koppelen",
+          "currency_warning": "Deze bankrekening is in {from}. De bedragen worden omgerekend naar {to}, de valuta van deze rekening."
         },
         "mapped_toast": "{imported} geïmporteerd, {matched} gematcht, {skipped} overgeslagen"
       },
