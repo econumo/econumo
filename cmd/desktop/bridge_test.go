@@ -227,3 +227,21 @@ func TestSigninResultDroppedAfterAReload(t *testing.T) {
 		t.Fatalf("evals %d fronts %d", evalCount(h), h.fronts)
 	}
 }
+
+func TestBridgeDropsMessagesFromAReplacedDocument(t *testing.T) {
+	h, c := cloudHarness(t)
+	for _, body := range []string{
+		`{"id":"1","op":"signin.begin","doc":"old"}`,
+		`{"id":"2","op":"open","url":"https://example.com/","doc":"old"}`,
+	} {
+		hold := make(chan struct{})
+		c.enqueue(func() { <-hold })
+		c.handleMessage(cloudOrigin(), body)
+		c.navigationStarted()
+		close(hold)
+		settle(t, c)
+	}
+	if _, pending := c.signin.Pending(); pending || len(h.opened) != 0 || evalCount(h) != 0 {
+		t.Fatalf("a message from a replaced document acted: opened %q evals %d", h.opened, evalCount(h))
+	}
+}

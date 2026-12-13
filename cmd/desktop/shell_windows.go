@@ -489,7 +489,9 @@ func navigationStarting(_, args uintptr) uintptr {
 		fatal(fmt.Errorf("cancel navigation: %w", err))
 		return 0
 	}
-	go openExternally(uri)
+	if !isLoopbackURL(uri) {
+		go openExternally(uri)
+	}
 	return 0
 }
 

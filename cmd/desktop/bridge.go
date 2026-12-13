@@ -58,6 +58,11 @@ func (c *controller) handleMessage(origin, body string) {
 }
 
 func (c *controller) dispatch(origin string, m bridgeMessage, gen uint64) {
+	// The sending document was replaced (a reload, a same-origin navigation)
+	// while its message waited: acting on it would start work no page owns.
+	if gen != c.gen.Load() {
+		return
+	}
 	pinned := c.pinned()
 	switch m.Op {
 	case "signin.begin", "signin.cancel", "open":

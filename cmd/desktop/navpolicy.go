@@ -113,3 +113,18 @@ func navigationFailed(success bool, webErrorStatus, httpStatus int32, errorPage,
 	}
 	return errorPage
 }
+
+// isLoopbackURL reports a URL on this computer. A navigation the window refuses
+// is not opened in the browser when it is one: it can only be a local-app URL
+// that lost a race with a location switch, and it carries the desktop key.
+func isLoopbackURL(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+	switch strings.ToLower(u.Hostname()) {
+	case "127.0.0.1", "localhost", "::1":
+		return true
+	}
+	return false
+}

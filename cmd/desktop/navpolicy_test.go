@@ -131,3 +131,18 @@ func TestNavigationFailed(t *testing.T) {
 		}
 	}
 }
+
+func TestIsLoopbackURL(t *testing.T) {
+	for raw, want := range map[string]bool{
+		"http://127.0.0.1:41001/#desktop-key=k": true,
+		"http://LOCALHOST:8181/":                true,
+		"http://[::1]:9000/":                    true,
+		"https://app.econumo.com/":              false,
+		"http://127.0.0.2/":                     false,
+		"not a url":                             false,
+	} {
+		if got := isLoopbackURL(raw); got != want {
+			t.Errorf("isLoopbackURL(%q) = %v, want %v", raw, got, want)
+		}
+	}
+}

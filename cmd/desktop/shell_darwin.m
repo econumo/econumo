@@ -94,6 +94,13 @@ static BOOL openExternally(NSURL *url) {
 	return url != nil && isWebURL(url) && [[NSWorkspace sharedWorkspace] openURL:url];
 }
 
+// A refused loopback navigation lost a race with a location switch; it carries
+// the desktop key, so it never goes to the browser (isLoopbackURL in navpolicy.go).
+static BOOL isLoopbackURL(NSURL *url) {
+	NSString *host = url.host.lowercaseString;
+	return [host isEqualToString:@"127.0.0.1"] || [host isEqualToString:@"localhost"] || [host isEqualToString:@"::1"];
+}
+
 static char *cstr(NSString *s) {
 	return (char *)(s.UTF8String ?: "");
 }
@@ -190,7 +197,9 @@ static NSString *originString(WKSecurityOrigin *origin) {
 	if (topLevel) {
 		if (!goDesktopKeepsInWindow(cstr(url.absoluteString), self.navigated ? 0 : 1)) {
 			decisionHandler(WKNavigationActionPolicyCancel);
-			openExternally(url);
+			if (!isLoopbackURL(url)) {
+				openExternally(url);
+			}
 			return;
 		}
 		if (action.targetFrame != nil && ![url.absoluteString isEqualToString:@"about:blank"]) {
