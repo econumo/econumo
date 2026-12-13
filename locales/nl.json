@@ -3527,6 +3527,7 @@
     }
   },
   "desktopChooser": {
+    "language": "Taal",
     "title": "Waar wilt u Econumo gebruiken?",
     "local": "Op deze computer",
     "localHint": "Uw gegevens blijven alleen op deze computer.",

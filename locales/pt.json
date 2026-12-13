@@ -3527,6 +3527,7 @@
     }
   },
   "desktopChooser": {
+    "language": "Idioma",
     "title": "Onde pretende utilizar o Econumo?",
     "local": "Neste computador",
     "localHint": "Mantenha os seus dados apenas neste computador.",

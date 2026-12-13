@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { ChevronRight, Cloud, Loader2, Monitor } from 'lucide-react'
 import { postToShell } from '@/lib/desktopBridge'
 import { Button } from '@/components/ui/button'
+import { getLocaleOptions } from '@/lib/config'
 
 const WEBSITE_URL = 'https://econumo.com/'
 
@@ -23,16 +24,18 @@ const blocks = import.meta.glob<Record<string, string>>('../../../locales/*.json
 // The three gold rings of the wordmark (assets/econumo-coins.svg), inline: the CSP allows no data: images.
 const COINS_D = 'M183.901 0.000509983C181.214 0.000509983 178.782 1.06519 176.986 2.79367C177.772 3.81892 178.395 4.98218 178.815 6.23089C179.968 4.66672 181.817 3.65461 183.901 3.65461C187.395 3.65461 190.227 6.49377 190.227 9.99672C190.227 13.4997 187.395 16.3388 183.901 16.3388C181.817 16.3388 179.962 15.3267 178.815 13.7626C178.395 15.0178 177.772 16.1745 176.986 17.1998C178.782 18.9282 181.214 19.9929 183.901 19.9929C189.407 19.9929 193.878 15.5173 193.878 9.99015C193.878 4.46956 189.414 -0.0126343 183.901 -0.0126343V0.000509983ZM151.304 0.000509983C145.798 0.000509983 141.328 4.47613 141.328 10.0033C141.328 15.5239 145.792 20.0061 151.304 20.0061C156.81 20.0061 161.281 15.5305 161.281 10.0033C161.281 4.4827 156.817 0.000509983 151.304 0.000509983ZM151.304 3.66119C147.811 3.66119 144.979 6.50035 144.979 10.0033C144.979 13.5062 147.811 16.3454 151.304 16.3454C154.798 16.3454 157.63 13.5062 157.63 10.0033C157.63 6.50035 154.798 3.66119 151.304 3.66119ZM167.599 0.000509983C164.912 0.000509983 162.48 1.06519 160.684 2.79367C161.471 3.81892 162.093 4.98218 162.513 6.23089C163.667 4.66672 165.515 3.65461 167.599 3.65461C171.093 3.65461 173.925 6.49377 173.925 9.99672C173.925 13.4997 171.093 16.3388 167.599 16.3388C165.515 16.3388 163.66 15.3267 162.513 13.7626C162.093 15.0178 161.471 16.1745 160.684 17.1998C162.48 18.9282 164.912 19.9929 167.599 19.9929C173.105 19.9929 177.576 15.5173 177.576 9.99015C177.576 4.46956 173.112 -0.0126343 167.599 -0.0126343V0.000509983Z'
 
-function catalogue(): Record<string, string> {
+const catalogueOf = (lang: string) => blocks[`../../../locales/${lang}.json`]
+const languages = getLocaleOptions().filter((o) => catalogueOf(o.value))
+
+function systemLanguage(): string {
   const tags = navigator.languages?.length ? navigator.languages : [navigator.language]
   for (const tag of tags) {
     const primary = (tag || '').toLowerCase().split('-')[0]
-    const block = blocks[`../../../locales/${primary}.json`]
-    if (block) {
-      return block
+    if (catalogueOf(primary)) {
+      return primary
     }
   }
-  return blocks['../../../locales/en.json']
+  return 'en'
 }
 
 function parseState(raw: unknown): State {
@@ -50,7 +53,10 @@ export function ChooserApp() {
   const [pending, setPending] = useState<string | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const ids = useId()
-  const strings = catalogue()
+  // Kept only while the chooser is open: it has a new address every launch, so the browser
+  // cannot remember it, and the next screens have their own switcher.
+  const [lang, setLang] = useState(systemLanguage)
+  const strings = catalogueOf(lang)
   const t = (key: string) => strings[key.replace('desktopChooser.', '')] ?? key
 
   useEffect(() => {
@@ -216,7 +222,27 @@ export function ChooserApp() {
   }
 
   return (
-    <main className="desktop-chooser flex min-h-screen flex-col items-center bg-econumo-card px-6">
+    <main className="desktop-chooser relative flex min-h-screen flex-col items-center bg-econumo-card px-6">
+      <div className="absolute top-4 right-4 rounded-md border border-border bg-background px-1.5 py-0.5 text-xs font-medium text-muted-foreground transition-colors focus-within:ring-2 focus-within:ring-ring hover:text-foreground">
+        <span aria-hidden>{languages.find((o) => o.value === lang)?.short ?? 'EN'}</span>
+        {/* A native list over the pill: no popup layer, which the chooser's CSP would refuse. */}
+        <select
+          aria-label={t('desktopChooser.language')}
+          title={t('desktopChooser.language')}
+          value={lang}
+          onChange={(e) => {
+            setLang(e.target.value)
+            document.documentElement.lang = e.target.value
+          }}
+          className="absolute inset-0 cursor-pointer opacity-0"
+        >
+          {languages.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </div>
       <div className="flex w-full flex-1 items-center justify-center py-6">
         <div className="w-full max-w-[480px] rounded-2xl border border-border bg-background p-6 sm:p-8">{body}</div>
       </div>

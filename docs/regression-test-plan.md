@@ -6407,6 +6407,9 @@ phone item.
       switching the system appearance while it is open restyles it at once. No server
       starts (no `listening` file, no `econumo.sqlite`), and the page is not an Econumo SPA
       screen. Closing the window quits the app.
+- [ ] The language pill in the chooser's top-right corner shows the system language; picking
+      another one in its list re-renders the chooser in that language at once, without leaving
+      it. The next launch starts in the system language again.
 - [ ] The "econumo.com" link under the chooser opens the website in the default browser; the
       window stays on the chooser.
 - [ ] "On this computer" opens "Create a user" as before. The next launch opens the user list

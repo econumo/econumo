@@ -44,6 +44,19 @@ describe('ChooserApp', () => {
     })
   }
 
+  it('the language switcher starts on the system language and changes the page in place', async () => {
+    stubState({ current: '', view: 'choose' })
+    render(<ChooserApp />)
+    const select = await screen.findByRole('combobox', { name: t.language })
+    expect(select).toHaveValue('en')
+    expect(screen.getAllByRole('option')[0]).toHaveTextContent('English')
+    await userEvent.selectOptions(select, 'de')
+    expect(screen.getByText(de.desktopChooser.title)).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: de.desktopChooser.language })).toHaveValue('de')
+    expect(document.documentElement.lang).toBe('de')
+    expect(posted).toEqual([])
+  })
+
   it('the footer links to the website in a new window, which the shell opens in the browser', async () => {
     stubState({ current: '', view: 'choose' })
     render(<ChooserApp />)
