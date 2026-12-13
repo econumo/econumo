@@ -193,7 +193,11 @@ test('a preview with existingId shows already installed and Open on the address 
   expect(await screen.findByText('This app is already installed.')).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Open' })).toHaveAttribute('href', `/apps/${ID}`)
   expect(screen.queryByRole('button', { name: 'Install' })).not.toBeInTheDocument()
-  expect(field()).toBeInTheDocument()
+  // Open takes Continue's place, and editing the address brings Continue back.
+  expect(screen.queryByRole('button', { name: 'Continue' })).not.toBeInTheDocument()
+  await userEvent.type(field(), 'x')
+  expect(screen.queryByText('This app is already installed.')).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Continue' })).toBeInTheDocument()
 })
 
 test('manifest_changed re-previews and shows the new facts with the changed line', async () => {

@@ -119,9 +119,16 @@ export function InstallByAddressDialog({ onClose }: { onClose: () => void }): JS
       <Button type="button" variant="secondary" onClick={onClose}>
         {t('common.button.cancel.label')}
       </Button>
-      <Button type="submit" form={formId} disabled={continueDisabled}>
-        {t('apps.settings.address.continue')}
-      </Button>
+      {shown ? (
+        // Asking again would only repeat the answer: the app is opened instead.
+        <Button asChild>
+          <Link to={RouterPage.APP(shown.preview.existingId)}>{t('apps.settings.address.open')}</Link>
+        </Button>
+      ) : (
+        <Button type="submit" form={formId} disabled={continueDisabled}>
+          {t('apps.settings.address.continue')}
+        </Button>
+      )}
     </div>
   )
 
@@ -168,19 +175,17 @@ export function InstallByAddressDialog({ onClose }: { onClose: () => void }): JS
               placeholder={t(allowHttp ? 'apps.settings.address.placeholderLocal' : 'apps.settings.address.placeholder')}
               value={address}
               disabled={readonly}
-              onChange={(e) => setAddress(e.target.value)}
+              onChange={(e) => {
+                setAddress(e.target.value)
+                setShown(null)
+              }}
             />
             {error && <p className="text-sm text-destructive">{error}</p>}
             <p className="text-xs text-muted-foreground">
               {readonly ? t('apps.settings.address.readonly') : t(allowHttp ? 'apps.settings.address.hintLocal' : 'apps.settings.address.hint')}
             </p>
             {shown && (
-              <div className="mt-2 flex items-center gap-3 rounded-lg bg-econumo-card px-3 py-2.5">
-                <p className="min-w-0 flex-1 text-sm">{t('apps.settings.address.existing')}</p>
-                <Button asChild variant="secondary" size="sm">
-                  <Link to={RouterPage.APP(shown.preview.existingId)}>{t('apps.settings.address.open')}</Link>
-                </Button>
-              </div>
+              <p className="mt-2 rounded-lg bg-econumo-card px-3 py-2.5 text-sm">{t('apps.settings.address.existing')}</p>
             )}
           </form>
         )}

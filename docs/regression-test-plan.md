@@ -6094,8 +6094,9 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       apps you trust.", and Cancel / Continue in the footer; Continue is greyed out
       while the field is empty or the preview loads, and Enter works like
       Continue. A refused address shows the message under the field. An address
-      already installed shows "This app is already installed." and Open in the
-      popup. Step 2, in the same popup: the card with the app's logo and name, the
+      already installed shows "This app is already installed." and Open takes
+      Continue's place in the footer (it opens that app); editing the address
+      brings Continue back. Step 2, in the same popup: the card with the app's logo and name, the
       "App address" row with the previewed address, the description and the
       access list, and Not now / Install in the footer (Install's half-second
       protection applies). Not now returns to step 1 with the address still in
