@@ -1284,7 +1284,7 @@ func TestLoad_UserDeletionValues(t *testing.T) {
 	t.Setenv("DATABASE_URL", "sqlite:///tmp/x.sqlite")
 	t.Setenv("ECONUMO_INACTIVE_USER_MONTHS", "600")
 	t.Setenv("ECONUMO_USER_DELETION_DAYS", "36500")
-	t.Setenv("ECONUMO_INACTIVE_USER_EXCLUDE", " A@x.test ,b@x.test,")
+	t.Setenv("ECONUMO_INACTIVE_USER_EXCLUDE", " A@x.test ,b@x.test, Tester+*@X.test ,")
 	t.Setenv("ECONUMO_RATE_LIMIT_REQUEST_USER_DELETION", "0")
 	t.Setenv("ECONUMO_RATE_LIMIT_CONFIRM_USER_DELETION", "9")
 	c, err := Load()
@@ -1294,7 +1294,7 @@ func TestLoad_UserDeletionValues(t *testing.T) {
 	if c.InactiveUserMonths != 600 || c.UserDeletionDays != 36500 {
 		t.Fatalf("months / days = %d / %d, want 600 / 36500", c.InactiveUserMonths, c.UserDeletionDays)
 	}
-	if strings.Join(c.InactiveUserExclude, "|") != "a@x.test|b@x.test" || len(c.InactiveUserExclude) != 2 {
+	if strings.Join(c.InactiveUserExclude, "|") != "a@x.test|b@x.test|tester+*@x.test" || len(c.InactiveUserExclude) != 3 {
 		t.Fatalf("exclude = %#v", c.InactiveUserExclude)
 	}
 	if c.RateLimitRequestUserDeletion != 0 || c.RateLimitConfirmUserDeletion != 9 {

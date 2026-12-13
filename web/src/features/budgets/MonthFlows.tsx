@@ -18,9 +18,9 @@ import type { Id } from '@/api/types'
 import { elementDisplayName, makeBudgetExchange, totalsWithSavings } from './budgetMath'
 import { useBudgetPeriodStore } from './budgetStore'
 import type { BudgetTransactionsTarget } from './BudgetTransactionsDialog'
-import { ActionsSpacer, CurrencyTag, Dash, FolderLine, MonthSectionHeader, RowMenu, TotalLine } from './monthLines'
+import { ActionsSpacer, CurrencyTag, Dash, FolderLine, MonthSectionHeader, PlanDash, RowMenu, TotalLine } from './monthLines'
 import type { MenuAction, RowLevel } from './monthLayout'
-import { CHILD_INDENT, EMPTY_CELL, FIRST_COL, FOLDER_INDENT, LINE, NAME_COL, ROW_INDENT, RowLevelContext, SECOND_COL, THIRD_COL, useRowLevel } from './monthLayout'
+import { CHILD_INDENT, FIRST_COL, FOLDER_INDENT, LINE, NAME_COL, ROW_INDENT, RowLevelContext, SECOND_COL, THIRD_COL, useRowLevel } from './monthLayout'
 import { leftToReceive, sheetPlanHint } from './phoneMonth'
 import type { PlanHint } from './planHint'
 import type { IncomeGroup, PlanCellFigures, PlanMonthFigures, SheetTarget } from './phoneMonth'
@@ -122,7 +122,7 @@ interface MonthFlowsProps {
   actionsColumn: boolean
   /** the planned cell: the page decides between the inline editor, the item sheet and
    *  comments; `hint` marks a plan short of what the month needs */
-  renderPlanned: (target: FlowTarget, text: string, hint: PlanHint) => ReactNode
+  renderPlanned: (target: FlowTarget, text: ReactNode, hint: PlanHint) => ReactNode
   onShowTransactions?: (target: BudgetTransactionsTarget) => void
   /** ⋮ menus, shown on hover */
   incomeMenu?: (cell: PlanCellFigures) => MenuAction[] | undefined
@@ -172,7 +172,7 @@ export function MonthFlows({
   const month = periodOf(budget.filters.periodStart.slice(0, 10), startDay)
   const planned = (target: FlowTarget, amount: string, currencyId: Id) => {
     const hint = sheetPlanHint(target, { month, startDay })
-    const figure = renderPlanned(target, amount === '' ? EMPTY_CELL : fmt(amount, currencyId), hint)
+    const figure = renderPlanned(target, amount === '' ? <PlanDash /> : fmt(amount, currencyId), hint)
     return (
       <>
         <PendingLimitMark budgetId={budget.meta.id} elementId={target.kind === 'plan' ? target.cell.element.id : target.row.id} period={dataPeriod} className="mr-1 align-middle" />

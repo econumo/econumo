@@ -9,7 +9,7 @@ import (
 	"github.com/econumo/econumo/internal/shared/vo"
 )
 
-// CreateFolder adds a budget folder (canUpdate) at the end, renumbering positions.
+// CreateFolder adds a budget folder (canConfigure) at the end, renumbering positions.
 func (s *Service) CreateFolder(ctx context.Context, userID vo.Id, req model.CreateBudgetFolderRequest) (*model.CreateBudgetFolderResult, error) {
 	budgetID, err := vo.ParseId(req.BudgetId)
 	if err != nil {
@@ -33,7 +33,7 @@ func (s *Service) CreateFolder(ctx context.Context, userID vo.Id, req model.Crea
 	if err != nil {
 		return nil, err
 	}
-	if !s.canUpdate(b, userID) {
+	if !s.canConfigure(b, userID) {
 		return nil, accessDenied()
 	}
 	if aerr := s.requireNotArchived(b); aerr != nil {
@@ -65,7 +65,7 @@ func (s *Service) CreateFolder(ctx context.Context, userID vo.Id, req model.Crea
 	}}, nil
 }
 
-// UpdateFolder renames a budget folder (canUpdate).
+// UpdateFolder renames a budget folder (canConfigure).
 func (s *Service) UpdateFolder(ctx context.Context, userID vo.Id, req model.UpdateBudgetFolderRequest) (*model.UpdateBudgetFolderResult, error) {
 	budgetID, err := vo.ParseId(req.BudgetId)
 	if err != nil {
@@ -82,7 +82,7 @@ func (s *Service) UpdateFolder(ctx context.Context, userID vo.Id, req model.Upda
 	if err != nil {
 		return nil, err
 	}
-	if !s.canUpdate(b, userID) {
+	if !s.canConfigure(b, userID) {
 		return nil, accessDenied()
 	}
 	if aerr := s.requireNotArchived(b); aerr != nil {
@@ -110,7 +110,7 @@ func (s *Service) UpdateFolder(ctx context.Context, userID vo.Id, req model.Upda
 	}}, nil
 }
 
-// DeleteFolder removes a budget folder (canUpdate) and renumbers the rest.
+// DeleteFolder removes a budget folder (canConfigure) and renumbers the rest.
 func (s *Service) DeleteFolder(ctx context.Context, userID vo.Id, req model.DeleteFolderRequest) (*model.DeleteFolderResult, error) {
 	budgetID, err := vo.ParseId(req.BudgetId)
 	if err != nil {
@@ -124,7 +124,7 @@ func (s *Service) DeleteFolder(ctx context.Context, userID vo.Id, req model.Dele
 	if err != nil {
 		return nil, err
 	}
-	if !s.canUpdate(b, userID) {
+	if !s.canConfigure(b, userID) {
 		return nil, accessDenied()
 	}
 	if aerr := s.requireNotArchived(b); aerr != nil {
@@ -145,8 +145,8 @@ func (s *Service) DeleteFolder(ctx context.Context, userID vo.Id, req model.Dele
 }
 
 // MoveFolder places one budget folder immediately after req.AfterId (nil =
-// first). Budget folders are shared per budget, so this is gated on canUpdate:
-// any editor reorders for everyone. Exactly one row is written -- the endpoint
+// first). Budget folders are shared per budget, so this is gated on canConfigure:
+// an owner or admin reorders for everyone. Exactly one row is written -- the endpoint
 // this replaces saved every folder in the request unconditionally.
 func (s *Service) MoveFolder(ctx context.Context, userID vo.Id, req model.MoveBudgetFolderRequest) (*model.MoveBudgetFolderResult, error) {
 	budgetID, err := vo.ParseId(req.BudgetId)
@@ -165,7 +165,7 @@ func (s *Service) MoveFolder(ctx context.Context, userID vo.Id, req model.MoveBu
 	if err != nil {
 		return nil, err
 	}
-	if !s.canUpdate(b, userID) {
+	if !s.canConfigure(b, userID) {
 		return nil, accessDenied()
 	}
 	if aerr := s.requireNotArchived(b); aerr != nil {

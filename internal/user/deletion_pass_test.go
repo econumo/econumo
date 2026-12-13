@@ -276,7 +276,7 @@ func TestMarkInactive_MarksAndEmailsOnce(t *testing.T) {
 
 func TestMarkInactive_SkipsExcludedAndConnected(t *testing.T) {
 	cfg := inactive30
-	cfg.Exclude = map[string]bool{"keep@pass.test": true}
+	cfg.Exclude = appuser.NewExcludeList([]string{"keep@pass.test"})
 	e := newPassEnv(t, cfg)
 	excluded := e.user(t, "Keep@Pass.test", 40*day)
 	connected := e.user(t, "household@pass.test", 40*day)
@@ -293,6 +293,27 @@ func TestMarkInactive_SkipsExcludedAndConnected(t *testing.T) {
 	}
 	if len(e.mail.msgs) != 0 {
 		t.Errorf("emails = %d, want none", len(e.mail.msgs))
+	}
+}
+
+func TestMarkInactive_SkipsExcludePattern(t *testing.T) {
+	cfg := inactive30
+	cfg.Exclude = appuser.NewExcludeList([]string{"tester+*@pass.test"})
+	e := newPassEnv(t, cfg)
+	excluded := e.user(t, "Tester+One@pass.test", 40*day)
+	other := e.user(t, "other@pass.test", 40*day)
+
+	if n := e.markInactive(t); n != 1 {
+		t.Fatalf("marked = %d, want 1", n)
+	}
+	if st := e.state(t, excluded); st.MarkedAt != nil {
+		t.Errorf("excluded user marked: %+v", st)
+	}
+	if st := e.state(t, other); st.MarkedAt == nil {
+		t.Error("other user not marked")
+	}
+	if len(e.mail.msgs) != 1 || e.mail.msgs[0].To != "other@pass.test" {
+		t.Errorf("emails = %+v, want one to other@pass.test", e.mail.msgs)
 	}
 }
 

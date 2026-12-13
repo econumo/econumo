@@ -825,11 +825,7 @@ func (b *Built) Workers() Workers {
 
 // DeletionConfig is the user deletion settings from cfg; the CLI shares it.
 func DeletionConfig(cfg config.Config) appuser.DeletionConfig {
-	exclude := make(map[string]bool, len(cfg.InactiveUserExclude))
-	for _, email := range cfg.InactiveUserExclude {
-		exclude[email] = true
-	}
-	return appuser.DeletionConfig{InactiveMonths: cfg.InactiveUserMonths, DeletionDays: cfg.UserDeletionDays, Exclude: exclude, Desktop: cfg.Desktop()}
+	return appuser.DeletionConfig{InactiveMonths: cfg.InactiveUserMonths, DeletionDays: cfg.UserDeletionDays, Exclude: appuser.NewExcludeList(cfg.InactiveUserExclude), Desktop: cfg.Desktop()}
 }
 
 type importPullProvider struct {

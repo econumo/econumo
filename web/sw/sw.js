@@ -19,6 +19,12 @@ const RUNTIME = `${PREFIX}runtime`
 // on the network until the browser gives up, and econumo-config.js blocks the
 // parser, so past this every shell file opens from the cache.
 const NETWORK_TIMEOUT_MS = 4000
+// A shell download that receives nothing for this long fails the install or refresh, which would
+// otherwise wait until the browser gives up on it.
+const DOWNLOAD_STALL_MS = 30_000
+// Chromium runs three requests at a time for an installing worker; starting no more than that keeps
+// a file from waiting in its queue while its stall timer runs.
+const SHELL_DOWNLOADS = 3
 // A page opened from the cached shell runs the cached bundle, so its config
 // must be the cached one too, even if the server answers that request: a newer
 // build's config would have the old bundle discard the stored data as foreign.
@@ -113,22 +119,96 @@ function keepable(response) {
 // asset a proxy's answer to every path, and one naming other assets a server
 // already on another build, whose own worker brings it.
 async function downloadShell() {
-  const downloads = await Promise.all(
-    files.map(async (f) => {
-      const response = await fetch(new Request(f, { cache: 'reload' }))
-      // "/" is the one file that is a page; its content is checked below
-      if (!response.ok || response.redirected || (f !== SHELL_URL && isPage(response))) {
-        throw new Error(`shell: ${f} ${response.status}`)
-      }
-      return [f, response]
-    }),
-  )
+  // the first failure stops the rest: nothing is kept unless every file arrived
+  const batch = new AbortController()
+  const downloads = await inBatches(files, SHELL_DOWNLOADS, (f) => downloadShellFile(f, batch.signal), () => batch.abort())
   const [, shell] = downloads.find(([f]) => f === SHELL_URL)
   const assets = (await shell.clone().text()).match(/\/assets\/[^"'\s>]+/g) ?? []
   if (assets.length === 0 || !assets.every((a) => files.includes(a))) {
     throw new Error('shell: not the page of this build')
   }
   return downloads
+}
+
+// Each body is read as soon as its headers arrive. Chromium lets an installing worker run three
+// requests at a time, and a response marked Cache-Control: no-store (which hosting in front of the
+// server can add on its own) keeps its slot until its body is read: waiting for every response before
+// reading any would stall the install until the browser kills it.
+async function downloadShellFile(f, stop) {
+  const controller = new AbortController()
+  const abort = () => controller.abort()
+  stop.addEventListener('abort', abort)
+  let timer
+  const progressed = () => {
+    clearTimeout(timer)
+    timer = setTimeout(abort, DOWNLOAD_STALL_MS)
+  }
+  progressed()
+  try {
+    const response = await fetch(new Request(f, { cache: 'reload', signal: controller.signal }))
+    // "/" is the one file that is a page; its content is checked by downloadShell
+    if (!response.ok || response.redirected || (f !== SHELL_URL && isPage(response))) {
+      // an unread body would keep holding its request
+      response.body?.cancel().catch(() => {})
+      throw new Error(`shell: ${f} ${response.status}`)
+    }
+    const chunks = []
+    const reader = response.body?.getReader()
+    for (;;) {
+      progressed()
+      const part = reader ? await reader.read() : { done: true }
+      if (part.done) break
+      chunks.push(part.value)
+    }
+    // a status such as 204 may carry no body at all
+    const body = [101, 204, 205, 304].includes(response.status) ? null : joined(chunks)
+    return [f, new Response(body, { status: response.status, statusText: response.statusText, headers: storedHeaders(response.headers) })]
+  } finally {
+    clearTimeout(timer)
+    stop.removeEventListener('abort', abort)
+  }
+}
+
+function joined(chunks) {
+  const bytes = new Uint8Array(chunks.reduce((n, c) => n + c.byteLength, 0))
+  let at = 0
+  for (const c of chunks) {
+    bytes.set(c, at)
+    at += c.byteLength
+  }
+  return bytes
+}
+
+// Runs fn over every item with at most `limit` running at once; the results keep the items' order.
+// After the first failure no further item starts and onFailure runs once.
+async function inBatches(items, limit, fn, onFailure) {
+  const results = new Array(items.length)
+  let next = 0
+  let failed = false
+  const lane = async () => {
+    while (!failed && next < items.length) {
+      const i = next++
+      try {
+        results[i] = await fn(items[i])
+      } catch (e) {
+        if (!failed) {
+          failed = true
+          onFailure()
+        }
+        throw e
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, lane))
+  return results
+}
+
+// the body read above is already decoded and complete
+function storedHeaders(headers) {
+  const copy = new Headers(headers)
+  copy.delete('content-encoding')
+  copy.delete('content-length')
+  return copy
 }
 
 async function storeShell(downloads) {

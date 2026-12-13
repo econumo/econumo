@@ -153,6 +153,40 @@ it('guest role: no Configure button on the desktop Budget view (nothing a guest 
   expect(screen.queryByRole('button', { name: 'Configure' })).toBeNull()
 })
 
+it('user role: no structure actions; an envelope is not editable (the server refuses it)', async () => {
+  const userBudget = {
+    ...fixtureWireBudget,
+    meta: {
+      ...fixtureWireBudget.meta,
+      ownerUserId: 'u9',
+      access: [
+        { user: { id: 'u9', avatar: 'face:sky', name: 'Owner' }, role: 'owner', isAccepted: 1 },
+        { user: { id: 'u1', avatar: 'face:emerald', name: 'Ada' }, role: 'user', isAccepted: 1 },
+      ],
+    },
+  }
+  server.use(
+    ...coreHandlers({ user: userWithBudget }),
+    http.get('*/api/v1/budget/get-budget', () => HttpResponse.json({ success: true, message: '', data: { item: userBudget } })),
+  )
+  const user = userEvent.setup()
+  renderPage()
+  await screen.findByRole('tablist', { name: 'period' })
+  await screen.findByTestId('budget-folder-Essentials')
+  expect(within(screen.getByTestId('budget-folder-Essentials')).queryByRole('button', { name: 'menu Essentials' })).toBeNull()
+  const envelopeMenu = screen.queryByRole('button', { name: 'menu Living' })
+  if (envelopeMenu) {
+    await user.click(envelopeMenu)
+    for (const label of ['Move to folder…', 'Change currency', 'Delete']) {
+      expect(screen.queryByRole('menuitem', { name: label })).toBeNull()
+    }
+    const edit = screen.queryByRole('menuitem', { name: 'Edit' })
+    if (edit) {
+      expect(edit).toHaveAttribute('aria-disabled', 'true')
+    }
+  }
+})
+
 it('owner role: Configure opens the budget details dialog', async () => {
   server.use(
     ...coreHandlers({ user: userWithBudget }),

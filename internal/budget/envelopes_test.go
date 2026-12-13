@@ -92,7 +92,7 @@ func TestUpdateEnvelope_RefusesAForeignCustomCurrency(t *testing.T) {
 }
 
 // memberOfBudgetInOwnersCustomCurrency moves the harness budget to the owner's
-// custom currency and returns a member with write access to it.
+// custom currency and returns an admin member, who may reshape it.
 func (h *debtHarness) memberOfBudgetInOwnersCustomCurrency(t *testing.T) (vo.Id, string) {
 	t.Helper()
 	custom := h.ownCustomCurrency(t)
@@ -100,8 +100,38 @@ func (h *debtHarness) memberOfBudgetInOwnersCustomCurrency(t *testing.T) (vo.Id,
 		t.Fatal(err)
 	}
 	member := h.f.User(fixture.User{Name: "Member", Email: "member@envelope-currency.test"})
-	h.f.BudgetAccess(h.budgetID, member, 1, true)
+	h.f.BudgetAccess(h.budgetID, member, int(model.BudgetRoleAdmin), true)
 	return vo.MustParseId(member), custom
+}
+
+// The structure belongs to the owner and admins: a user-role partner plans
+// amounts and comments, and every structure write refuses them.
+func TestStructureWrites_RefuseAUserRolePartner(t *testing.T) {
+	h := newDebtHarness(t)
+	housing := h.envelope(t, "Housing")
+	partner := h.f.User(fixture.User{Name: "Partner", Email: "partner@structure.test"})
+	h.f.BudgetAccess(h.budgetID, partner, int(model.BudgetRoleUser), true)
+	p := vo.MustParseId(partner)
+
+	calls := map[string]func() error{
+		"create-envelope": func() error {
+			_, err := h.svc.CreateEnvelope(h.ctx, p, model.CreateEnvelopeRequest{BudgetId: h.budgetID, Id: vo.NewId().String(), Name: "New", Icon: "home", CurrencyId: fixture.USD})
+			return err
+		},
+		"update-envelope": func() error {
+			_, err := h.svc.UpdateEnvelope(h.ctx, p, model.UpdateEnvelopeRequest{BudgetId: h.budgetID, Id: housing, Name: "Renamed", Icon: "home", CurrencyId: fixture.USD})
+			return err
+		},
+		"create-folder": func() error {
+			_, err := h.svc.CreateFolder(h.ctx, p, model.CreateBudgetFolderRequest{BudgetId: h.budgetID, Id: vo.NewId().String(), Name: "Folder", Side: "expense"})
+			return err
+		},
+	}
+	for name, call := range calls {
+		if err := call(); err == nil {
+			t.Errorf("%s by a user-role partner succeeded, want refused", name)
+		}
+	}
 }
 
 func TestCreateEnvelope_MemberMayUseTheBudgetsOwnCurrency(t *testing.T) {

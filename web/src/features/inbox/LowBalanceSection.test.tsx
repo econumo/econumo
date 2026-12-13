@@ -16,7 +16,7 @@ import { setToken } from '@/lib/storage'
 import { resetPushChannelForTests } from '@/features/notifications/push/usePushChannel'
 import { pushSupport } from '@/features/notifications/push/support'
 
-vi.mock('@/features/notifications/push/support', () => ({ pushSupport: vi.fn(() => 'supported'), workerSupportsPush: async () => true }))
+vi.mock('@/features/notifications/push/support', () => ({ pushSupport: vi.fn(() => 'supported'), workerSupportsPush: async () => true, upcomingWorker: async () => null, isBrave: async () => false }))
 vi.mock('@/hooks/useIsCompact', () => ({ useIsCompact: () => false }))
 vi.mock('@/lib/metrics', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/metrics')>()

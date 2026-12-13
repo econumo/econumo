@@ -159,7 +159,7 @@ func TestCreatedIcons_EnvelopeByAPartnerUsesTheOwnersFacts(t *testing.T) {
 	exp := stepNow.Add(24 * time.Hour)
 	e.f.AccessToken(fixture.AccessToken{UserID: partner, Kind: "personal", TokenHash: appuser.HashAccessToken(partnerToken), ExpiresAt: &exp})
 	budget := e.f.Budget(fixture.Budget{UserID: e.user, StartedAt: "2026-01-01 00:00:00"})
-	e.f.BudgetAccess(budget, partner, int(model.BudgetRoleUser), true)
+	e.f.BudgetAccess(budget, partner, int(model.BudgetRoleAdmin), true)
 	e.dec.icons = func(string, string) ai.Answer { return pick("restaurant") }
 
 	raw, _ := json.Marshal(map[string]any{"budgetId": budget, "id": fixture.NewID(), "name": "Essen", "icon": model.PlaceholderIcon, "currencyId": e.eur, "categories": []string{}})

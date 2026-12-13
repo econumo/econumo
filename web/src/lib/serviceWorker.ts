@@ -32,15 +32,33 @@ export async function rememberRunningConfig(): Promise<void> {
   }
 }
 
+let settleRegistration: () => void = () => {}
+let registrationSettled = false
+const registration = new Promise<void>((resolve) => (settleRegistration = resolve)).then(() => {
+  registrationSettled = true
+})
+
+// Settles once this page's register() call has (its worker is then installing, waiting or active),
+// or at once where no worker is registered.
+export function whenRegistered(): Promise<void> {
+  return registration
+}
+
+// False while this page may still register a worker: until then a missing worker is no sign of trouble.
+export function isRegistrationSettled(): boolean {
+  return registrationSettled || !supported()
+}
+
 export function registerServiceWorker(): void {
   if (!supported()) {
+    settleRegistration()
     return
   }
   void rememberRunningConfig()
   window.addEventListener('load', () => {
     navigator.serviceWorker.register(SCRIPT).catch(() => {
       // no worker only means no offline start; the app itself is unaffected
-    })
+    }).finally(settleRegistration)
   })
 }
 

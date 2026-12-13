@@ -262,15 +262,14 @@ it('offers no add-comment corner in edit-structure mode', async () => {
   await waitFor(() => expect(within(screen.getByTestId('plan-cell-pe1:0')).queryByTestId('comment-marker-add')).toBeNull())
 })
 
-it('offers no add-comment corner on a month after the budget ends (its thread is read-only)', async () => {
+it('a completed budget shorter than the window shows only its own months', async () => {
   server.use(
     ...coreHandlers({ user: userWithBudget }),
     http.get('*/api/v1/budget/get-budget', () =>
       HttpResponse.json({
         success: true,
         message: '',
-        // a one-month budget: the window never runs past the end month unless the
-        // budget is shorter than the window, so Aug and Sep trail after July's end
+        // a one-month budget: no column trails after July's end
         data: { item: { ...fixtureWireBudget, meta: { ...fixtureWireBudget.meta, startedAt: '2026-07-01 00:00:00', endedAt: '2026-07-01 00:00:00' } } },
       }),
     ),
@@ -280,9 +279,8 @@ it('offers no add-comment corner on a month after the budget ends (its thread is
   mockViewport()
   renderPage('/plan')
 
-  // column 0 = July, inside the range; column 2 = September, after the end month
   expect(within(await screen.findByTestId('plan-cell-pe1:0')).getByTestId('comment-marker-add')).toBeInTheDocument()
-  expect(within(screen.getByTestId('plan-cell-pe1:2')).queryByTestId('comment-marker-add')).toBeNull()
+  expect(screen.queryByTestId('plan-cell-pe1:1')).toBeNull()
 })
 
 it('a tablet tap on a plan cell opens the item sheet for that month', async () => {

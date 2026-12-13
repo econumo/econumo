@@ -93,7 +93,7 @@ function useDiffSummary(diff: RuleDiff) {
 // already-edited count — the run-scoped and import-wide applies are
 // separate actions, so each gets its own control.
 function IncludeEditedControl({ count, checked, onChange }: { count: number; checked: boolean; onChange: (v: boolean) => void }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   if (count <= 0) {
     return null
   }
@@ -101,8 +101,8 @@ function IncludeEditedControl({ count, checked, onChange }: { count: number; che
     <>
       <p className="text-sm text-muted-foreground">{t('imports.rules.prompt.skipped_edited', { count })}</p>
       <label className="flex items-center gap-2 text-sm">
-        <Checkbox checked={checked} onCheckedChange={(v) => onChange(v === true)} aria-label={t('imports.rules.prompt.include_edited', { count })} />
-        {t('imports.rules.prompt.include_edited', { count })}
+        <Checkbox checked={checked} onCheckedChange={(v) => onChange(v === true)} aria-label={pluralPick(t('imports.rules.prompt.include_edited'), count, i18n.language)} />
+        {pluralPick(t('imports.rules.prompt.include_edited'), count, i18n.language)}
       </label>
     </>
   )
@@ -144,7 +144,7 @@ function AllStep({ ruleId, preview, loading, onDone }: { ruleId: string | null; 
 }
 
 function RulePrompt({ link, diff, onDone }: { link: TransactionImportLinkDto; diff: RuleDiff; onDone: () => void }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const online = useOnline()
   const rulesQuery = useImportRules()
   const rules = rulesQuery.data ?? []
@@ -294,7 +294,7 @@ function RulePrompt({ link, diff, onDone }: { link: TransactionImportLinkDto; di
     if (step === 'apply') {
       return (
         <>
-          <p className="text-sm">{t(link.runId ? 'imports.rules.prompt.apply_question' : 'imports.rules.prompt.apply_all_question', { count: changes })}</p>
+          <p className="text-sm">{pluralPick(t(link.runId ? 'imports.rules.prompt.apply_question' : 'imports.rules.prompt.apply_all_question'), changes, i18n.language)}</p>
           <IncludeEditedControl count={alreadyEdited} checked={includeEdited} onChange={setIncludeEdited} />
           <div className={dialogActionsClass}>
             <Button type="button" variant="secondary" onClick={onDone}>{t('imports.rules.prompt.skip_apply')}</Button>

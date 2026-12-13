@@ -23,18 +23,24 @@ import { SettingsShell } from './SettingsShell'
 
 type ExpiryChoice = 'd30' | 'd90' | 'd365' | 'custom' | 'never'
 
+const utcDateTime = (d: Date): string => {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`
+}
+
 // expiresAtFrom maps the dialog's expiry choice to the API's
-// "YYYY-MM-DD HH:mm:ss" UTC datetime (end of day for a custom date), or null
-// for a token that never expires. Exported for tests.
+// "YYYY-MM-DD HH:mm:ss" UTC datetime, or null for a token that never expires.
+// A custom date ends at the close of that day on the user's own clock, so the
+// list, which shows local time, reads back the date that was picked.
+// Exported for tests.
 export function expiresAtFrom(choice: ExpiryChoice, customDate: string, now: Date = new Date()): string | null {
   const days = { d30: 30, d90: 90, d365: 365 }[choice as 'd30' | 'd90' | 'd365']
   if (days) {
-    const d = new Date(now.getTime() + days * 24 * 3600_000)
-    const pad = (n: number) => String(n).padStart(2, '0')
-    return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`
+    return utcDateTime(new Date(now.getTime() + days * 24 * 3600_000))
   }
   if (choice === 'custom' && customDate) {
-    return `${customDate} 23:59:59`
+    const [y, m, d] = customDate.split('-').map(Number)
+    return utcDateTime(new Date(y, m - 1, d, 23, 59, 59))
   }
   return null
 }

@@ -9,7 +9,7 @@ import { usePushHealth } from './usePushHealth'
 import { resetPushChannelForTests, usePushChannel } from './usePushChannel'
 import { readPushState, writePushState } from './store'
 
-vi.mock('./support', () => ({ pushSupport: () => 'supported', workerSupportsPush: async () => true }))
+vi.mock('./support', () => ({ pushSupport: () => 'supported', workerSupportsPush: async () => true, upcomingWorker: async () => null, isBrave: async () => false }))
 vi.mock('@/lib/metrics', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/metrics')>()), trackEvent: vi.fn() }))
 
 function wrapper({ children }: { children: ReactNode }) {
