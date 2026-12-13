@@ -917,13 +917,9 @@
       "left_return_by": "Restano {amount} · restituire entro {date}",
       "monthly_to_finish": "≈ {amount} al mese per finire in tempo",
       "planned_extra": "Pagamenti anticipati pianificati",
-      "math": {
-        "title": "Dettaglio dei pagamenti",
-        "total": "Totale pagato",
-        "interest": "Interessi pagati",
-        "principal": "Capitale rimborsato",
-        "includes_future": "Include pagamenti con data successiva a oggi"
-      },
+      "paid_total": "Pagato in totale",
+      "interest_paid": "Interessi pagati",
+      "principal_paid": "Capitale rimborsato",
       "danger": {
         "title": "Zona pericolosa",
         "paid_off": "Il saldo va a 0 e il conteggio dei pagamenti si ferma.",

@@ -917,13 +917,9 @@
       "left_return_by": "{amount} offen · zurückzahlen bis {date}",
       "monthly_to_finish": "≈ {amount} pro Monat, um pünktlich zurückzuzahlen",
       "planned_extra": "Geplante vorzeitige Zahlungen",
-      "math": {
-        "title": "Zahlungen im Überblick",
-        "total": "Insgesamt gezahlt",
-        "interest": "Davon Zinsen",
-        "principal": "Davon Tilgung",
-        "includes_future": "Enthält Zahlungen mit zukünftigem Datum"
-      },
+      "paid_total": "Insgesamt gezahlt",
+      "interest_paid": "Gezahlte Zinsen",
+      "principal_paid": "Gezahlte Tilgung",
       "danger": {
         "title": "Gefahrenbereich",
         "paid_off": "Der Saldo wird auf 0 gesetzt, und die Zahlungen werden nicht mehr berechnet.",

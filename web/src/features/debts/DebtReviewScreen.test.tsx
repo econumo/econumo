@@ -228,7 +228,7 @@ it('the Loan card holds the loan\'s figures and nothing to edit', async () => {
   const figure = (label: string) => within(loan).getByText(label).nextElementSibling
   // the forecast fails here: Planned extra waits for it rather than show a plan-free number
   expect(within(loan).getAllByRole('term').map((dt) => dt.textContent)).toEqual([
-    'Balance today', 'Borrowed', 'Payment', 'Next payment', 'Last payment', 'Paid extra',
+    'Balance today', 'Borrowed', 'Payment', 'Next payment', 'Last payment', 'Paid in total', 'Interest paid', 'Principal paid', 'Paid extra',
   ])
   // the balance today first, with the rate in force
   expect(figure('Balance today')).toHaveTextContent('$1,090.00 · 0.00%')
@@ -237,12 +237,45 @@ it('the Loan card holds the loan\'s figures and nothing to edit', async () => {
   expect(figure('Next payment')).toHaveTextContent('Dec 5, 2026')
   // without the forecast it is the contract's last payment date, with nothing beside it
   expect(figure('Last payment')).toHaveTextContent(/^Jul 5, 2050$/)
+  // the payments' sums: 200 = 15.50 + 184.50
+  expect(figure('Paid in total')).toHaveTextContent('$200.00')
+  expect(figure('Interest paid')).toHaveTextContent('$15.50')
+  expect(figure('Principal paid')).toHaveTextContent('$184.50')
   expect(figure('Paid extra')).toHaveTextContent('$40.00')
-  // interest is the payments table's; the currency shows on every amount
+  // the currency shows on every amount
   for (const gone of ['Owed now', 'Left to pay', 'Currency', 'Start date', 'Overpaid', 'Planned overpayment', 'Planned extra']) {
     expect(within(loan).queryByText(gone)).toBeNull()
   }
   expect(within(loan).queryByRole('button')).toBeNull()
+})
+
+it('the paid totals count payments up to today, like the other Loan figures; the table keeps the future one', async () => {
+  const withFuture: DebtDetailsDto = {
+    ...details,
+    payments: [{ transactionId: 't3', date: '2026-11-20 00:00:00', amount: '100', interest: '9.45', principal: '90.55', balance: '999.45' }, ...details.payments],
+  }
+  server.use(http.get('*/api/v1/debt/get-debt', () => ok(withFuture)))
+  renderScreen()
+  await openScreen()
+
+  // today is pinned to 2026-11-08: the Nov 20 payment has not happened yet
+  const loan = screen.getByRole('region', { name: 'Loan' })
+  const figure = (label: string) => within(loan).getByText(label).nextElementSibling
+  expect(figure('Paid in total')).toHaveTextContent('$200.00')
+  expect(figure('Interest paid')).toHaveTextContent('$15.50')
+  expect(figure('Principal paid')).toHaveTextContent('$184.50')
+  expect(screen.getAllByTestId('debt-payment')).toHaveLength(3)
+})
+
+it('the paid totals read 0 before the first payment', async () => {
+  server.use(http.get('*/api/v1/debt/get-debt', () => ok({ ...details, payments: [] })))
+  renderScreen()
+  await openScreen()
+
+  const loan = screen.getByRole('region', { name: 'Loan' })
+  for (const label of ['Paid in total', 'Interest paid', 'Principal paid']) {
+    expect(within(loan).getByText(label).nextElementSibling).toHaveTextContent('$0.00')
+  }
 })
 
 it('Paid extra shows 0 rather than hiding', async () => {
@@ -291,7 +324,7 @@ describe('the Overview follows the budget\'s plans', () => {
     expect(top).not.toHaveTextContent('Paid off by')
     const loan = screen.getByRole('region', { name: 'Loan' })
     expect(within(loan).getAllByRole('term').map((dt) => dt.textContent)).toEqual([
-      'Balance today', 'Borrowed', 'Payment', 'Next payment', 'Last payment', 'Paid extra', 'Planned extra',
+      'Balance today', 'Borrowed', 'Payment', 'Next payment', 'Last payment', 'Paid in total', 'Interest paid', 'Principal paid', 'Paid extra', 'Planned extra',
     ])
     expect(within(loan).getByText('Planned extra').nextElementSibling).toHaveTextContent('$3,000.00')
     // the plans pay the loan off before the contract's date, which stays beside it
@@ -467,67 +500,6 @@ it('shows interest, principal and the balance left after each payment, newest fi
   expect(rows).toHaveLength(2)
   expect(within(rows[0]).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Nov 5, 2026', '$100.00', '$10.00', '$90.00', '$1,090.00'])
   expect(within(rows[1]).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Oct 5, 2026', '$100.00', '$5.50', '$94.50', '$1,180.00'])
-})
-
-describe("Payment's math", () => {
-  const mathFigures = () => {
-    const section = screen.getByRole('region', { name: "Payment's math" })
-    return within(section).getAllByRole('term').map((term) => [term.textContent, term.nextElementSibling?.textContent])
-  }
-
-  it('sits between the Loan card and the payments, totalling what was paid as interest and principal', async () => {
-    renderScreen()
-    await openScreen()
-
-    const headings = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)
-    expect(headings.indexOf("Payment's math")).toBe(headings.indexOf('Loan') + 1)
-    expect(headings.indexOf('Payments')).toBe(headings.indexOf("Payment's math") + 1)
-    // 200 = 15.50 + 184.50
-    expect(mathFigures()).toEqual([
-      ['Total paid', '$200.00'],
-      ['Interest paid', '$15.50'],
-      ['Principal paid', '$184.50'],
-    ])
-    expect(screen.queryByText('Includes payments dated after today')).toBeNull()
-  })
-
-  it('counts a payment dated after today, as the table lists it, and says so', async () => {
-    const withFuture: DebtDetailsDto = {
-      ...details,
-      payments: [{ transactionId: 't3', date: '2026-11-20 00:00:00', amount: '100', interest: '9.45', principal: '90.55', balance: '999.45' }, ...details.payments],
-    }
-    server.use(http.get('*/api/v1/debt/get-debt', () => ok(withFuture)))
-    renderScreen()
-    await openScreen()
-
-    expect(mathFigures()).toEqual([
-      ['Total paid', '$300.00'],
-      ['Interest paid', '$24.95'],
-      ['Principal paid', '$275.05'],
-    ])
-    expect(within(screen.getByRole('region', { name: "Payment's math" })).getByText('Includes payments dated after today')).toBeInTheDocument()
-  })
-
-  it('a debt not set up shows only the total, with no split yet', async () => {
-    server.use(http.get('*/api/v1/debt/get-debt', () => ok(notSetUp)))
-    renderScreen()
-    await openScreen()
-
-    expect(mathFigures()).toEqual([['Total paid', '$150.50']])
-  })
-
-  it('reads zero before the first payment', async () => {
-    server.use(http.get('*/api/v1/debt/get-debt', () => ok({ ...details, payments: [] })))
-    renderScreen()
-    await openScreen()
-
-    expect(mathFigures()).toEqual([
-      ['Total paid', '$0.00'],
-      ['Interest paid', '$0.00'],
-      ['Principal paid', '$0.00'],
-    ])
-    expect(screen.getByText('No payments yet')).toBeInTheDocument()
-  })
 })
 
 it('not-set-up debt shows Finish setup and no balance', async () => {
@@ -1635,6 +1607,10 @@ describe('a loan with no fixed payments', () => {
     const loan = screen.getByRole('region', { name: 'Loan' })
     expect(loan).toHaveTextContent('Return by')
     expect(loan).not.toHaveTextContent('Paid extra')
+    // no interest to split: the total alone
+    expect(within(loan).getByText('Paid in total').nextElementSibling).toHaveTextContent('$200.00')
+    expect(loan).not.toHaveTextContent('Interest paid')
+    expect(loan).not.toHaveTextContent('Principal paid')
   })
 
   it('has no monthly hint when the server sends none', async () => {
