@@ -297,7 +297,7 @@ jobs:
           go build -tags inspectable -ldflags "-H windowsgui -X main.cloudOriginStamp=$env:ECONUMO_SMOKE_CLOUD_ORIGIN" -o smoke-cloud\Econumo.exe ./cmd/desktop
           if ($LASTEXITCODE -ne 0) { throw "could not build the stamped exe" }
           $env:ECONUMO_SMOKE_CLOUD_EXE = "$PWD\smoke-cloud\Econumo.exe"
-          go test -count=1 -v -run '^TestSmokeCloud_Bridge$' ./cmd/desktop
+          go test -count=1 -v -timeout 5m -run '^TestSmokeCloud_Bridge$' ./cmd/desktop
           if ($LASTEXITCODE -ne 0) { throw "the Cloud bridge smoke failed" }
 
       # A fresh install opens on the location chooser and starts no local server.

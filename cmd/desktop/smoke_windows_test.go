@@ -400,8 +400,10 @@ func TestSmokeCloud_Bridge(t *testing.T) {
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	exited := make(chan error, 1)
-	go func() { exited <- cmd.Wait() }()
+	// exited is closed once the app has exited, with its error in waitErr.
+	exited := make(chan struct{})
+	var waitErr error
+	go func() { waitErr = cmd.Wait(); close(exited) }()
 	t.Cleanup(func() {
 		select {
 		case <-exited:
@@ -416,8 +418,8 @@ func TestSmokeCloud_Bridge(t *testing.T) {
 		select {
 		case r := <-reports:
 			return r
-		case err := <-exited:
-			t.Fatalf("the app exited (%v) while waiting for %s", err, what)
+		case <-exited:
+			t.Fatalf("the app exited (%v) while waiting for %s", waitErr, what)
 		case <-time.After(90 * time.Second):
 			t.Fatalf("no %s within 90 s", what)
 		}
@@ -467,8 +469,8 @@ func TestSmokeCloud_Bridge(t *testing.T) {
 			t.Fatal("the dropped connection was not taken for a load failure within 45 s")
 		}
 		select {
-		case err := <-exited:
-			t.Fatalf("the app exited (%v) after the dropped connection", err)
+		case <-exited:
+			t.Fatalf("the app exited (%v) after the dropped connection", waitErr)
 		case <-time.After(500 * time.Millisecond):
 		}
 	}
@@ -479,9 +481,9 @@ func TestSmokeCloud_Bridge(t *testing.T) {
 	}
 	_, _, _ = procPostMessageW.Call(hwnd, wmClose, 0, 0)
 	select {
-	case err := <-exited:
-		if err != nil {
-			t.Fatalf("the app exited with %v after its window closed", err)
+	case <-exited:
+		if waitErr != nil {
+			t.Fatalf("the app exited with %v after its window closed", waitErr)
 		}
 	case <-time.After(30 * time.Second):
 		t.Fatal("the app did not quit within 30 s of closing its window")
