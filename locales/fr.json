@@ -1823,7 +1823,8 @@
         "account_exists_contact_admin": "Un compte existe déjà avec cette adresse e-mail et ne peut pas être associé automatiquement. Contactez votre administrateur."
       },
       "desktop": {
-        "waiting": "Terminez la connexion dans votre navigateur"
+        "waiting": "Terminez la connexion dans votre navigateur",
+        "browser_failed": "Impossible d'ouvrir votre navigateur. Réessayez."
       }
     }
   },

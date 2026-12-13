@@ -1823,7 +1823,8 @@
         "account_exists_contact_admin": "Er bestaat al een account met dit e-mailadres dat niet automatisch kan worden gekoppeld. Neem contact op met uw beheerder."
       },
       "desktop": {
-        "waiting": "Rond het inloggen af in uw browser"
+        "waiting": "Rond het inloggen af in uw browser",
+        "browser_failed": "Uw browser kon niet worden geopend. Probeer het opnieuw."
       }
     }
   },

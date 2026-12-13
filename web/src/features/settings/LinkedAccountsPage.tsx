@@ -13,7 +13,7 @@ import { InfoBox } from '@/components/InfoBox'
 import { RouterPage } from '@/app/router-pages'
 import type { OAuthProviderId, ProviderDto } from '@/api/dto/oauth'
 import { useUserData } from '@/features/user/queries'
-import { oauthFlowCanReturnHere, PROVIDERS_QUERY_KEY, providerDisplayName, takeOAuthFlow, usePasswordLoginAvailable, useProviders, useStartOAuth } from '@/features/auth/oauthQueries'
+import { desktopStartErrorKey, oauthFlowCanReturnHere, PROVIDERS_QUERY_KEY, providerDisplayName, takeOAuthFlow, usePasswordLoginAvailable, useProviders, useStartOAuth } from '@/features/auth/oauthQueries'
 import { ProviderMark } from '@/features/auth/providerIcons'
 import { apiErrorMessage } from '@/lib/apiError'
 import { inDesktopShell } from '@/lib/desktopShell'
@@ -112,7 +112,7 @@ export function LinkedAccountsPage() {
   // provider" list must not offer a dead end; the linked list and unlink stay,
   // since neither needs a return trip.
   // In the desktop window a start fails without a response when the shell will not open the browser.
-  const shownError = linkError || (start.isError && inDesktopShell() ? t('auth.oauth.errors.provider_error') : '')
+  const shownError = linkError || (start.isError && inDesktopShell() ? t(desktopStartErrorKey(start.error)) : '')
   const unlinked = oauthFlowCanReturnHere() ? (providers.data ?? []).filter((p) => !linkedIds.has(p.id)) : []
 
   return (

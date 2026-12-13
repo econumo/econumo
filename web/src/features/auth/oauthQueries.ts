@@ -7,7 +7,7 @@ import { clearPersistedQueryCache } from '@/lib/queryPersist'
 import { setToken } from '@/lib/storage'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { inDesktopShell } from '@/lib/desktopShell'
-import { beginSignIn, cancelSignIn, openInBrowser } from '@/lib/desktopBridge'
+import { beginSignIn, cancelSignIn, openInBrowser, ShellRequestError } from '@/lib/desktopBridge'
 
 export const PROVIDERS_QUERY_KEY = ['oauth', 'providers'] as const
 
@@ -239,6 +239,12 @@ export function providerDisplayName(id: string, providers: ProviderDto[] | undef
   const key = `auth.oauth.provider_name.${id}`
   const translated = t(key)
   return translated === key ? id : translated
+}
+
+// A start in the desktop window fails either at the shell (it would not open the browser) or at
+// the server; only the first is the browser's fault. Explicit keys for the i18n key guard.
+export function desktopStartErrorKey(error: unknown): string {
+  return error instanceof ShellRequestError ? 'auth.oauth.desktop.browser_failed' : 'auth.oauth.errors.provider_error'
 }
 
 export function useStartOAuth() {

@@ -20,6 +20,10 @@ interface ShellWindow {
 
 const TIMEOUT_MS = 5000
 
+// The shell refused a request, did not answer it, or answered it malformed: the page tells this
+// apart from a server error.
+export class ShellRequestError extends Error {}
+
 // One id per page load: a reply or event the shell meant for an earlier document of this
 // window (before a reload or a navigation) carries a different one and is dropped. Minted on
 // first use and with the uuid package, because crypto.randomUUID is missing on plain http.
@@ -103,7 +107,7 @@ function request(op: string, extra: Record<string, unknown> = {}): Promise<Reply
       if (reply?.ok) {
         resolve(reply)
       } else {
-        reject(new Error(reply ? `desktop shell refused ${op}` : `desktop shell did not answer ${op}`))
+        reject(new ShellRequestError(reply ? `desktop shell refused ${op}` : `desktop shell did not answer ${op}`))
       }
     }
     pending.set(id, settle)
@@ -116,7 +120,7 @@ function request(op: string, extra: Record<string, unknown> = {}): Promise<Reply
 export async function beginSignIn(): Promise<{ port: number; nonce: string }> {
   const reply = await request('signin.begin')
   if (!Number.isInteger(reply.port) || typeof reply.nonce !== 'string' || reply.nonce === '') {
-    throw new Error('desktop shell answered signin.begin without a port and nonce')
+    throw new ShellRequestError('desktop shell answered signin.begin without a port and nonce')
   }
   return { port: reply.port as number, nonce: reply.nonce }
 }

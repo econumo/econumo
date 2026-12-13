@@ -1823,7 +1823,8 @@
         "account_exists_contact_admin": "An account with this email address already exists and can't be linked automatically. Contact your administrator."
       },
       "desktop": {
-        "waiting": "Finish signing in in your browser"
+        "waiting": "Finish signing in in your browser",
+        "browser_failed": "Couldn't open your browser. Try again."
       }
     }
   },

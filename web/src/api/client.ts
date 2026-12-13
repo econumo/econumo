@@ -283,6 +283,9 @@ api.interceptors.request.use((config) => {
     }
     config.adapter = 'fetch'
     config.fetchOptions = { ...config.fetchOptions, redirect: 'error' }
+    // axios's fetch adapter fills in its own User-Agent when none is set, which would replace
+    // the window's desktop marker wherever the runtime lets a page set that header.
+    config.headers.set('User-Agent', navigator.userAgent)
   }
   config.headers.Accept = 'application/json'
   const token = getToken()

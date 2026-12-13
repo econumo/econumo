@@ -76,8 +76,40 @@ it('in the desktop window with no bridge, shows the sign-in error instead of nav
   )
   renderButtons()
   await userEvent.click(await screen.findByRole('button', { name: 'Continue with Google' }))
-  expect(await screen.findByText('The sign-in provider returned an error. Please try again.')).toBeInTheDocument()
+  expect(await screen.findByText("Couldn't open your browser. Try again.")).toBeInTheDocument()
+  expect(screen.queryByText('The sign-in provider returned an error. Please try again.')).not.toBeInTheDocument()
   expect(started).toBe(false)
   expect(assign).not.toHaveBeenCalled()
   vi.restoreAllMocks()
+})
+
+it('in the desktop window, a server refusing the start keeps the sign-in error', async () => {
+  resetDesktopBridgeForTests()
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 AppleWebKit/605.1.15 EconumoDesktop/1.9.0 (direct)')
+  const shell = window as unknown as { webkit?: unknown; __econumoDesktop?: { receive(m: unknown): void } }
+  shell.webkit = {
+    messageHandlers: {
+      econumo: {
+        postMessage: (text: string) => {
+          const m = JSON.parse(text) as { id?: string; op: string; doc: string }
+          if (m.op === 'signin.begin') {
+            setTimeout(() => shell.__econumoDesktop?.receive({ id: m.id, ok: true, port: 41999, nonce: 'n1', doc: m.doc }), 0)
+          }
+        },
+      },
+    },
+  }
+  server.use(
+    http.get('*/api/v1/oauth/get-provider-list', () => HttpResponse.json({ success: true, message: '', data: [{ id: 'google', name: 'Google' }] })),
+    http.post('*/api/v1/oauth/start-login', () => HttpResponse.json({ success: false, message: 'no', code: 400, errors: {} }, { status: 400 })),
+  )
+  try {
+    renderButtons()
+    await userEvent.click(await screen.findByRole('button', { name: 'Continue with Google' }))
+    expect(await screen.findByText('The sign-in provider returned an error. Please try again.')).toBeInTheDocument()
+    expect(screen.queryByText("Couldn't open your browser. Try again.")).not.toBeInTheDocument()
+  } finally {
+    delete shell.webkit
+    vi.restoreAllMocks()
+  }
 })

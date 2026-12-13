@@ -676,7 +676,7 @@ it('a 401 for an earlier session leaves the current token and does not navigate'
 describe('inside the desktop window', () => {
   const SHELL_UA = 'Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 EconumoDesktop/1.9.0 (direct)'
   const ok = () => new Response(JSON.stringify({ success: true, message: '', data: {} }), { headers: { 'Content-Type': 'application/json' } })
-  let fetchCalls: Array<{ url: string; redirect: RequestRedirect }>
+  let fetchCalls: Array<{ url: string; redirect: RequestRedirect; userAgent: string | null }>
   let adapterCalls: number
   const savedAdapter = api.defaults.adapter
 
@@ -686,7 +686,7 @@ describe('inside the desktop window', () => {
     adapterCalls = 0
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const request = input instanceof Request ? input : new Request(input, init)
-      fetchCalls.push({ url: request.url, redirect: request.redirect })
+      fetchCalls.push({ url: request.url, redirect: request.redirect, userAgent: request.headers.get('User-Agent') })
       return ok()
     }))
     api.defaults.adapter = async (config) => {
@@ -739,6 +739,13 @@ describe('inside the desktop window', () => {
     ])
     expect(fetchCalls.every((c) => new URL(c.url).origin === window.location.origin)).toBe(true)
     expect(adapterCalls).toBe(0)
+  })
+
+  it('keeps the window\'s user agent, desktop marker included, on every request', async () => {
+    enterShell()
+    await api.get(apiUrl('/api/v1/user/get-user-data'))
+    await api.post(apiUrl('/api/v1/user/login-user'), { username: 'a@b.test', password: 'secret' })
+    expect(fetchCalls.map((c) => c.userAgent)).toEqual([SHELL_UA, SHELL_UA])
   })
 
   it('leaves requests alone outside the desktop window', async () => {

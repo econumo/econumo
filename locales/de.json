@@ -1823,7 +1823,8 @@
         "account_exists_contact_admin": "Es existiert bereits ein Konto mit dieser E-Mail-Adresse, das nicht automatisch verknüpft werden kann. Wenden Sie sich an Ihren Administrator."
       },
       "desktop": {
-        "waiting": "Schließen Sie die Anmeldung in Ihrem Browser ab"
+        "waiting": "Schließen Sie die Anmeldung in Ihrem Browser ab",
+        "browser_failed": "Ihr Browser konnte nicht geöffnet werden. Versuchen Sie es erneut."
       }
     }
   },
