@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ChevronRight, Cloud, Loader2, Monitor } from 'lucide-react'
 import { postToShell } from '@/lib/desktopBridge'
 import { Button } from '@/components/ui/button'
@@ -76,7 +76,7 @@ export function ChooserApp() {
   }, [])
 
   // Switch Location… replaces the page in place: keyboard and screen-reader users start again at its question.
-  useEffect(() => {
+  useLayoutEffect(() => {
     heading.current?.focus()
   }, [state, view])
 
