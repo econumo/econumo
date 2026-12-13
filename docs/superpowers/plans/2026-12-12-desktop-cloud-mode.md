@@ -101,7 +101,8 @@ Owning tasks: 1 → Tasks 3, 5, 7; 2 → Task 7; 3 → Task 9; 4 → Tasks 2, 7;
   decodes and validates exactly as today; accessors `Port() int` and `Nonce() string`; `OAuthState{ReturnPort int;
   ReturnNonce string}`; the loopback URL format in Global Constraints.
 
-- [ ] **Step 1: Failing validation tests** (`oauth_test.go`, provider always set): `{Provider:
+- [ ] **Step 1: Failing validation tests** (`oauth_test.go`, each case unmarshals wire JSON into
+  `StartOAuthRequest` before `Validate`, since the two fields are raw JSON; provider always set): `{Provider:
   "google", Client:"desktop", ReturnPort:50123, ReturnNonce:"abcdefghijklmnop"}` valid; desktop
   with port 0 / 1023 / 65536 → `returnPort`; nonce `""` / `"short"` / 16 chars with a space →
   `returnNonce` (rule `^[A-Za-z0-9_-]{16,128}$`); web with a port or nonce stays valid and the
@@ -289,7 +290,9 @@ kept. Other paths 404. Timeout → close and call `expired(nonce)`.
     ignored (go-webview2 echoes every message back).
   - METRICS `DESKTOP_BROWSER_SIGN_IN: 'appDesktopBrowserSignIn'`.
 
-Flow in the shell: `useStartOAuth` bumps an in-memory attempt counter BEFORE any await, then
+Flow in the shell: `useStartOAuth`, BEFORE any await, bumps an in-memory attempt counter, clears
+the stored nonce and cancels the previous shell attempt (so a queued result for it can no longer
+match anything), then
 `beginSignIn` → `startLogin`/`startLink` with `client:'desktop', returnPort, returnNonce`; after
 each await it stops (and cancels the shell attempt) if the counter moved, so a late first
 response never overwrites the second. Only then: remember `flow` and the nonce in
@@ -298,7 +301,8 @@ are received by `DesktopSignInListener`, mounted once at the app root ABOVE `Req
 the shell, so App lock or leaving the page never drops them. On page load in the shell, a stored
 nonce with no live attempt in memory is an abandoned attempt (reload): send `signin.cancel` for
 it and clear the nonce slot only (`flow` is replaced by the next start or taken by the callback).
-On an accepted result the listener clears the nonce slot BEFORE navigating and keeps `flow`
+The listener acts only on a result whose nonce equals the in-memory active attempt's nonce (and
+the stored one). On an accepted result it clears the nonce slot BEFORE navigating and keeps `flow`
 for the exchange. Cancel → `cancelSignIn(nonce)`, clear both slots. A result or expiry
 whose nonce is not the stored one is ignored. Result login → `location.assign('/oauth/callback#handoff=' + code)` (a public route, not behind
 App lock); link → the listener itself calls `complete-link` with the code and `flow` (the
@@ -380,13 +384,14 @@ CSP.
       KeepsInWindow   func(url string, bootstrapping bool) bool
       AllowsDownload  func(url string) bool
       OnMessage       func(origin, body string)        // main frame only, string bodies only
+      OnNavigationStarted func()                       // every main-frame navigation start
       OnLoadFailed    func(url string)                 // main-frame navigation failed
       OnSwitch        func()                           // menu item
       OnQuit          func()
   }
   func runWindow(opts windowOptions) error
   func navigateWindow(url string)   // any goroutine
-  func evalInWindow(js string)      // any goroutine
+  func evalInWindow(js string, generation uint64) // any goroutine; dropped if a newer main-frame navigation started
   func bringWindowToFront()
   func setWindowTitle(title string)
   func openExternally(url string) bool // per-platform, http(s) only; false when the OS refused
@@ -405,6 +410,10 @@ Rules:
 - Chooser server: `127.0.0.1:0`; exact `Host`; serves the assets and `state.json` with
   `Cache-Control: no-store` and CSP `default-src 'self'; frame-ancestors 'none'; base-uri 'none'`.
 - `pinned()` is the chooser, local or Cloud origin; it changes only when the controller navigates.
+- Every main-frame navigation start bumps a navigation generation (native `OnNavigationStarted`
+  callback, added to `windowOptions`); each queued eval carries the generation it was built for
+  and the native side runs it only if the generation is unchanged at execution time on the UI
+  thread.
 - Replies, results and `front` go only to the document that asked: the page puts a random
   `doc` id (minted at load) in every message, the controller remembers the latest `doc` per
   pinned origin and drops any queued reply or event whose `doc` is no longer current; the page
@@ -421,10 +430,12 @@ Rules:
   local server (waits), navigate to Cloud. `Cancel` returns to the current location without
   touching the server. `location.retry` retries the saved location (local start again, or
   re-navigate Cloud). Leaving Cloud cancels any sign-in attempt.
-- Returning to local keeps the saved port: if it is taken (the other installed build, another
-  process), show `localFailed` with Retry instead of picking a new port (`choosePort` and the
-  bind retry in `runApp` would move the local app to a new origin). First-launch and plain
-  startup port selection stay as today.
+- Local keeps its saved port whenever a database exists, on a switch AND at startup: if the port
+  is taken (the other installed build, another process), show `localFailed` with Retry and
+  "Start on a new address" (today's silent behavior, now explicit, warning that changes not yet
+  sent stay at the old address) instead of picking a new port (`choosePort` and the bind retry
+  in `runApp`). First launch with no database picks a port as today. Add copy for the button
+  and warning to Global Constraints' list when implementing.
 - Neither the chooser listener nor a sign-in listener may hold the saved local port: if the OS
   hands out that port, close and bind again (`choosePort` would otherwise move the local app to
   a new origin, stranding its origin-scoped offline edits).
@@ -444,7 +455,8 @@ Rules:
   `TestCloudLoadFailureShowsOffline` + `TestRetryReloadsCloud` + `TestOfflineSwitchShowsChooser`;
   `TestLocalStartFailureShowsLocalFailed` + `TestRetryAfterLocalFailureRetriesLocal`;
   `TestChooseLocalReusesRunningServer`; `TestReturnToLocalKeepsPort` (port taken → localFailed,
-  saved port unchanged, Retry succeeds once it is free); `TestListenersAvoidSavedPort`;
+  saved port unchanged, Retry succeeds once it is free; the same at startup after a relaunch;
+  "Start on a new address" picks a new port); `TestListenersAvoidSavedPort`;
   `TestLoadFailedIgnoredForOtherOrigin`; `TestCancelKeepsServer`; `TestBridgeOriginRules`
   (signin.begin from the chooser origin, location.choose from Cloud, location.choose from the
   chooser origin while Cloud is pinned, anything from `https://evil.test`: all dropped);
@@ -505,14 +517,19 @@ Requirements:
   failure calls the error callback and then `os.Exit(1)`. Register, with a raw
   `AddScriptToExecuteOnDocumentCreated` call that has a completion handler (`Chromium.Init`
   passes none, so registration could finish after the first page loads), and wait for that
-  completion in `startPage` before the first `Navigate`, a wrapper that replaces `chrome.webview.postMessage`
+  completion, a wrapper that replaces `chrome.webview.postMessage`
   with one forwarding only strings and `postMessageWithAdditionalObjects` with a no-op, both
-  defined non-writable and non-configurable (WebView2 gives `chrome.webview` to the top-level
-  document only, which the init script reaches first). `MessageCallback`
+  defined non-writable and non-configurable. `startPage` must not block the UI thread waiting:
+  it returns, and the completion handler (running on the message loop) issues the first
+  `Navigate`. Child frames also have `chrome.webview`, but their messages raise the frame's own
+  event, which nothing subscribes to; the library's core `WebMessageReceived` subscription is
+  what limits `MessageCallback` to the top-level document. `MessageCallback`
   forwards `(originOf(args.GetSource()), message)`.
 - Navigation: `navigationStarting` uses the controller and records the navigation id; add raw
   COM getters (the `comnav_windows.go` pattern) for `NavigationId`, `IsSuccess`,
-  `WebErrorStatus` and, for Cloud, `HttpStatusCode` on the completed args; call `OnLoadFailed`
+  `WebErrorStatus` on the completed args and, for Cloud, `HttpStatusCode` through
+  `ICoreWebView2NavigationCompletedEventArgs2` (QueryInterface on the args; when unavailable,
+  skip the status check); call `OnLoadFailed`
   only for the latest id, never for `COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED`, and for
   a Cloud status ≥ 400.
 - Downloads: register `DownloadStarting` (ICoreWebView2_4) through the repo's COM helper
@@ -552,6 +569,14 @@ Requirements:
   offline edits on each side; Cloud offline cold and cached; `mas` read-only walkthrough; the
   loopback page in Safari, Chrome and Edge (fragment cleared, form accepted, close-this-tab text);
   a CSV export and a foreign-redirect download in Cloud on both platforms.
+
+## Deliberately declined
+
+- MCP relay racing a port the app just released (Codex round 4): a process that can win that
+  race runs as the same user and can already read the data folder; the relay keeps today's
+  lock-then-`listening` checks.
+- An offline edit held only in memory after an IndexedDB failure is lost when Switch Location
+  replaces the page, exactly as when the window is closed today.
 
 ## Deliberately manual
 
