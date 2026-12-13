@@ -19,11 +19,17 @@ import { useThisDevice } from './push/useThisDevice'
 import { usePushChannel } from './push/usePushChannel'
 import { InstallInstructionsDialog } from '@/features/install/InstallInstructionsDialog'
 import { useInstallApp } from '@/features/install/useInstallApp'
+import { inDesktopShell } from '@/lib/desktopShell'
 import { NavRow, RowText, actionRowClass, rowLabelClass, footClass, groupClass, listClass, rowClass } from './SettingsList'
 
 const PENDING_RETRY_MS = 60_000
 
+// Neither desktop web view delivers Web Push, so the desktop window offers no row at all.
 export function PushRow() {
+  return inDesktopShell() ? null : <PushChannelRow />
+}
+
+function PushChannelRow() {
   const { t, i18n } = useTranslation()
   const online = useOnline()
   const { held, refresh } = usePushChannel()

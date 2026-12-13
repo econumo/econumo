@@ -1787,6 +1787,7 @@
       },
       "sign_up": {
         "header": "Rejestracja",
+        "analytics_notice": "Econumo udostępnia anonimowe dane o użytkowaniu, aby pomóc ulepszać aplikację. Możesz to wyłączyć w Ustawieniach. <a>Polityka prywatności</a>",
         "privacy": {
           "text": "Rejestrując się, akceptujesz naszą <a href=\"https://econumo.com/docs/legal/privacy-policy/\" target=\"_blank\" class='register-form-privacy-link'>Politykę prywatności</a> oraz <a href=\"https://econumo.com/docs/legal/terms-of-service/\" target=\"_blank\" class='register-form-privacy-link'>Regulamin</a>"
         }

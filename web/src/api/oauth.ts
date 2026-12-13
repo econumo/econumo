@@ -1,5 +1,6 @@
 import { api, apiUrl } from './client'
 import { backendHost } from '@/lib/config'
+import { inDesktopShell } from '@/lib/desktopShell'
 import type { UserLoginItemDto } from './dto/user'
 import type { IdentityDto, OAuthProviderId, ProviderDto } from './dto/oauth'
 import { primeSessionAnalytics } from '@/lib/sessionAnalytics'
@@ -10,6 +11,9 @@ interface Envelope<T> {
 }
 
 export async function getProviderList(host: string = backendHost()): Promise<ProviderDto[]> {
+  if (inDesktopShell() && new URL(host, window.location.href).origin !== window.location.origin) {
+    throw new Error('the desktop window signs in only to its own server')
+  }
   const response = await api.get<Envelope<ProviderDto[]>>(`${host}/api/v1/oauth/get-provider-list`)
   return response.data.data
 }

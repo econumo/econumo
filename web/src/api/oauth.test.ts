@@ -91,3 +91,16 @@ it('a 401 from the identity list leaves the stored token alone', async () => {
 
   expect(localStorage.getItem('token')).toBe('keep-me')
 })
+
+it('refuses another origin\'s provider list inside the desktop window', async () => {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 AppleWebKit/605.1.15 EconumoDesktop/1.9.0 (direct)')
+  const fetchSpy = vi.fn()
+  vi.stubGlobal('fetch', fetchSpy)
+  try {
+    await expect(getProviderList('https://other.example.test')).rejects.toBeTruthy()
+    expect(fetchSpy).not.toHaveBeenCalled()
+  } finally {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  }
+})

@@ -1787,6 +1787,7 @@
       },
       "sign_up": {
         "header": "Inscription",
+        "analytics_notice": "Econumo partage des données d’utilisation anonymes pour aider à améliorer l’application. Vous pouvez le désactiver dans les Paramètres. <a>Politique de confidentialité</a>",
         "privacy": {
           "text": "En vous inscrivant, vous acceptez notre <a href=\"https://econumo.com/docs/legal/privacy-policy/\" target=\"_blank\" class='register-form-privacy-link'>Politique de confidentialité</a> et nos <a href=\"https://econumo.com/docs/legal/terms-of-service/\" target=\"_blank\" class='register-form-privacy-link'>Conditions d’utilisation</a>"
         }

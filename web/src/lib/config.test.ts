@@ -226,3 +226,45 @@ describe('desktop channel', () => {
     }
   })
 })
+
+describe('inside the desktop window', () => {
+  const marker = (channel: string) => `Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 EconumoDesktop/1.9.0 (${channel})`
+
+  beforeEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('takes the store channel from the marker when the server names none', () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(marker('mas'))
+    window.econumoConfig = { BILLING_URL: 'https://pay.example.test/cloud/' }
+    expect(desktopChannel()).toBe('mas')
+    expect(isStoreBuild()).toBe(true)
+    expect(getBillingUrl()).toBe('')
+  })
+
+  it('prefers the channel the local server stamped', () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(marker('mas'))
+    window.econumoConfig = { DESKTOP_CHANNEL: 'direct' }
+    expect(desktopChannel()).toBe('direct')
+  })
+
+  it('keeps billing in the msstore window', () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(marker('msstore'))
+    window.econumoConfig = { BILLING_URL: 'https://pay.example.test/cloud/' }
+    expect(isStoreBuild()).toBe(true)
+    expect(getBillingUrl()).toBe('https://pay.example.test/cloud/')
+  })
+
+  it('talks only to the page origin, whatever is stored', () => {
+    window.econumoConfig = { ALLOW_CUSTOM_API: true }
+    selfHosted(true)
+    backendHost('https://my.box.test')
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(marker('direct'))
+    expect(isCustomApiAllowed()).toBe(false)
+    expect(backendHost()).toBe(window.location.origin)
+  })
+})

@@ -1787,6 +1787,7 @@
       },
       "sign_up": {
         "header": "Sign up",
+        "analytics_notice": "Econumo shares anonymous usage data to help improve the app. You can turn this off in Settings. <a>Privacy policy</a>",
         "privacy": {
           "text": "By registering, you agree to our <a href=\"https://econumo.com/docs/legal/privacy-policy/\" target=\"_blank\" class='register-form-privacy-link'>Privacy Policy</a> and <a href=\"https://econumo.com/docs/legal/terms-of-service/\" target=\"_blank\" class='register-form-privacy-link'>Terms of Service</a>"
         }

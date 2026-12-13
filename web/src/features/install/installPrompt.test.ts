@@ -137,3 +137,12 @@ it('offers nothing in the desktop app, even when its web view reads as macOS Saf
     window.econumoConfig = {}
   }
 })
+
+it('offers nothing inside the desktop window, Cloud included', () => {
+  ua.mockReturnValue('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15 EconumoDesktop/1.9.0 (mas)')
+  expect(installMode()).toBeNull()
+  firePrompt()
+  expect(installMode()).toBeNull()
+  ua.mockReturnValue(`${ANDROID_CHROME} EconumoDesktop/1.9.0 (direct)`)
+  expect(stepInstallMode()).toBeNull()
+})

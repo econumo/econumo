@@ -1,4 +1,5 @@
 import { getItem, removeItem, setItem } from './storage'
+import { desktopShellInfo, inDesktopShell } from './desktopShell'
 
 export interface LocaleOption {
   value: string
@@ -162,8 +163,13 @@ export function getVersionLabel(): string {
 }
 
 // The server merges BILLING_URL unconditionally into the served
-// econumo-config.js (server truth); '' means billing UI is disabled.
+// econumo-config.js (server truth); '' means billing UI is disabled. The Mac
+// App Store build may show no purchase anywhere (Apple's rules), so its
+// window hides billing whatever the server says.
 export function getBillingUrl(): string {
+  if (desktopChannel() === 'mas') {
+    return ''
+  }
   return window.econumoConfig?.BILLING_URL || ''
 }
 
@@ -258,9 +264,14 @@ export function desktopExecutable(): string {
 
 export type DesktopChannel = 'direct' | 'mas' | 'msstore'
 
+// The local desktop server stamps its channel; Econumo Cloud serves every
+// client alike, so in the desktop window it comes from the marker.
 export function desktopChannel(): DesktopChannel {
   const channel = window.econumoConfig?.DESKTOP_CHANNEL
-  return channel === 'mas' || channel === 'msstore' ? channel : 'direct'
+  if (channel === 'direct' || channel === 'mas' || channel === 'msstore') {
+    return channel
+  }
+  return desktopShellInfo()?.channel ?? 'direct'
 }
 
 // The Mac App Store and Microsoft Store builds are updated by their store.
@@ -279,7 +290,11 @@ export function isProductAnalyticsBuild(): boolean {
   return window.econumoConfig?.PRODUCT_ANALYTICS === true
 }
 
+// The desktop window shows exactly one server, the one it loaded.
 export function isCustomApiAllowed(): boolean {
+  if (inDesktopShell()) {
+    return false
+  }
   const allowCustomApi = window.econumoConfig?.ALLOW_CUSTOM_API
   if (typeof allowCustomApi === 'boolean') {
     return allowCustomApi

@@ -174,3 +174,34 @@ it('an already signed-in visitor is sent to the remembered consent page exactly 
   await vi.waitFor(() => expect(assign).toHaveBeenCalled())
   expect(assign.mock.calls).toEqual([['/oauth/authorize?client_id=a&state=b']])
 })
+
+describe('the usage-data line', () => {
+  const NOTICE = /Econumo shares anonymous usage data/
+  const marker = (channel: string) => `Mozilla/5.0 AppleWebKit/605.1.15 EconumoDesktop/1.9.0 (${channel})`
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('shows in a store build\'s desktop window that sends analytics', async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(marker('mas'))
+    window.econumoConfig = { PRODUCT_ANALYTICS: true }
+    renderPage()
+    const notice = await screen.findByText(NOTICE)
+    expect(notice.querySelector('a')).toHaveAttribute('href', 'https://econumo.com/docs/legal/privacy-policy/')
+  })
+
+  it.each([
+    ['in a browser', null, true],
+    ['in the direct build', 'direct', true],
+    ['without analytics', 'msstore', false],
+  ])('is absent %s', async (_name, channel, analytics) => {
+    if (channel) {
+      vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(marker(channel))
+    }
+    window.econumoConfig = { PRODUCT_ANALYTICS: analytics }
+    renderPage()
+    expect(await screen.findByLabelText('Name')).toBeInTheDocument()
+    expect(screen.queryByText(NOTICE)).not.toBeInTheDocument()
+  })
+})

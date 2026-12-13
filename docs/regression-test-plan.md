@@ -6434,6 +6434,32 @@ package (`desktop-windows.yml`, `channel: msstore`, or the Store).
       `LocalState\Econumo` folder (database and backups); an installer build's
       `%LOCALAPPDATA%\Econumo` stays.
 
+### Econumo Cloud in the desktop window
+
+Run against a Cloud instance with `ECONUMO_BILLING_URL` set, opened in each build's window
+(the shell appends `EconumoDesktop/<version> (<channel>)` to the user agent) and, for
+comparison, in a browser.
+
+- [ ] Mac App Store window, one account per case: own trial ending within 3 days, own
+      read-only, a sale running, a partner whose trial ends within 3 days, a read-only
+      partner. On every screen, the first paint after a relaunch included: no top banner
+      with "Manage subscription", "Get the deal", a sale or a subscription countdown; no
+      Billing group in Settings; Connections shows no "Pay for {name}" button and no
+      "Subscription ends in …" line (a read-only partner still reads "Read-only"). The
+      read-only account still sees "Your account is read-only — you can view and export
+      your data, but not add or change it", and Settings → Profile → Delete my data opens.
+- [ ] The same accounts in a browser, the direct window and the Microsoft Store window
+      show the banners, the Billing group and "Pay for {name}" exactly as before.
+- [ ] Sign-up in the Mac App Store or Microsoft Store window shows "Econumo shares
+      anonymous usage data to help improve the app. You can turn this off in Settings."
+      with a "Privacy policy" link under the terms line. The direct window and a browser
+      show no such line.
+- [ ] In any build's window: Settings → Notifications has no Push notifications row, while
+      the Inbox switch and the Telegram row work; no install banner, popup or "Install the
+      app" row appears; the sign-in and sign-up forms offer no custom server. A browser on
+      the same instance still shows the Push row and its install offers.
+- [ ] Mac App Store and Microsoft Store windows show no "Econumo <version> is out" notice.
+
 ---
 
 ## Maintaining this plan

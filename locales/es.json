@@ -1787,6 +1787,7 @@
       },
       "sign_up": {
         "header": "Crear cuenta",
+        "analytics_notice": "Econumo comparte datos de uso anónimos para ayudar a mejorar la app. Puedes desactivarlo en Ajustes. <a>Política de privacidad</a>",
         "privacy": {
           "text": "Al registrarte, aceptas nuestra <a href=\"https://econumo.com/docs/legal/privacy-policy/\" target=\"_blank\" class='register-form-privacy-link'>Política de privacidad</a> y nuestros <a href=\"https://econumo.com/docs/legal/terms-of-service/\" target=\"_blank\" class='register-form-privacy-link'>Términos del servicio</a>"
         }
