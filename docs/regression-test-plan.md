@@ -6064,15 +6064,12 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
 - [ ] 📱 The row menu works like a category's: on a desktop a click on the row or
       its 3 dots opens the menu; on a phone there is no 3-dots button and a tap on
       the row opens a sheet titled with the app's name. Its items, in this order and
-      only where they apply: Allow (not allowed yet or changed: opens the app itself,
-      `/apps/<id>`, on its approval screen, and approves nothing by itself; Back
-      returns to Settings > Apps; an app on Econumo's own address gets
-      none), Settings (every app, allowed or not: opens the settings popup, which
-      never asks for approval), Check for updates (apps installed
+      only where they apply: Settings (every app, allowed or not: opens the settings
+      popup, which never asks for approval), Check for updates (apps installed
       by address; it reports "Checked for updates."), and Uninstall in red, last.
-      There is no Open. Offline, Check for updates and Uninstall are greyed out;
-      Settings still opens the popup and Allow still opens the app's page (which
-      shows the offline notice).
+      There is no Open and no Allow, also for an app not allowed yet or changed:
+      it is allowed only on its own page. Offline, Check for updates and Uninstall
+      are greyed out; Settings still opens the popup.
 - [ ] 📱 Uninstall from the row menu asks first ("<name> will lose access to your
       Econumo data and leave the menu.", Cancel / Uninstall), then the row
       disappears and you stay on Settings > Apps; while it runs the item is greyed
@@ -6138,8 +6135,8 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       line, no Open, no Uninstall and no "Open an app in Econumo" heading.
       An app installed by address shows its "App address" row here too, once (no
       "From <host>" line). Close, the X, Escape and Back close the popup and approve
-      nothing; the approval screen shows only when the app itself is opened (the
-      sidebar, or Allow in the row menu). An approval lost while the popup is open
+      nothing; the approval screen shows only when the app itself is opened (from
+      the sidebar). An approval lost while the popup is open
       replaces its settings with this state; an approval given meanwhile (another
       tab) turns it into the settings above.
       Until the app list has been checked with the server the popup shows a

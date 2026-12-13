@@ -24,7 +24,6 @@ import { AppLogo } from './AppLogo'
 import { AppSettingsDialog } from './AppSettingsDialog'
 import { APP_SETTINGS_PUSHED, useCloseAppSettings } from './settingsHistory'
 import { InstallByAddressDialog } from './InstallByAddress'
-import { isShellOrigin, shellOrigins } from './protocol'
 import { useAppInstall, useAppList, useAppOrder, useAppUninstall, useAppUpdate } from './queries'
 
 // Serves /settings/apps and /settings/apps/:appId, the list with that app's
@@ -131,10 +130,6 @@ function AppsSettings({ byAddress }: { byAddress: boolean }) {
 
   const actionsFor = (app: AppDto): RowAction[] => {
     const actions: RowAction[] = []
-    // Allow opens the app, whose page shows the consent: approving needs the facts on screen.
-    if (!app.isApproved && !isShellOrigin(app.origin, shellOrigins())) {
-      actions.push({ label: t('apps.approval.allow'), onSelect: () => void navigate(RouterPage.APP(app.id)) })
-    }
     actions.push({ label: t('settings.page.menu_item'), onSelect: () => openSettings(app) })
     if (!app.isGlobal) {
       actions.push({
