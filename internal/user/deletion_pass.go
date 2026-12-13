@@ -207,7 +207,7 @@ func (s *Service) MarkInactive(ctx context.Context) (int, error) {
 			slog.Warn("deletion: inactivity mark failed", "user_id", c.ID.String(), "err_type", failureReason(err))
 			continue
 		}
-		if s.deletionCfg.Exclude[model.NormalizeEmail(email)] {
+		if s.deletionCfg.Exclude.Matches(email) {
 			continue
 		}
 		// The listing measured partners against the shortest period; without this
