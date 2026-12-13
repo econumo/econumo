@@ -468,6 +468,31 @@ describe('PushRow', () => {
     await waitFor(() => expect(thisDevice()).toBeDisabled())
   })
 
+  it('keeps the prompt card, with its reason, through a push-service refusal and a retry', async () => {
+    const user = userEvent.setup()
+    let answer: (r: 'service') => void = () => {}
+    vi.mocked(turnOnPush).mockImplementation(async () => {
+      permission = 'granted'
+      return 'service'
+    })
+    vi.mocked(isBrave).mockResolvedValue(true)
+    renderWith(<PushPromptCard />)
+    const turnOn = await screen.findByRole('button', { name: 'Turn on' })
+    await waitFor(() => expect(turnOn).toBeEnabled())
+    await user.click(turnOn)
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Google services for push messaging is off in Brave/)
+    expect(toast.error).not.toHaveBeenCalled()
+
+    vi.mocked(turnOnPush).mockImplementation(() => new Promise((resolve) => (answer = resolve)))
+    await user.click(screen.getByRole('button', { name: 'Turn on' }))
+    // the attempt runs with the card still on screen and its button disabled
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Turn on' })).toBeDisabled())
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    act(() => answer('service'))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Turn on' })).toBeEnabled())
+    expect(screen.getByRole('alert')).toHaveTextContent(/Brave/)
+  })
+
   it('shows on after Turn on in the prompt card, without a remount', async () => {
     const user = userEvent.setup()
     vi.mocked(turnOnPush).mockImplementation(async () => {

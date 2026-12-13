@@ -7,6 +7,7 @@ import { turnOffPush, turnOnPush, type TurnOnResult } from './operations'
 import { readPushState, type PushState } from './store'
 import { isBrave, pushSupport, upcomingWorker, workerSupportsPush } from './support'
 import { usePushContext } from './usePushContext'
+import { whenRegistered } from '@/lib/serviceWorker'
 
 export function isPushOnHere(state: PushState, channel: WebPushChannelDto | null | undefined): boolean {
   const remembered = state.remembered
@@ -28,6 +29,7 @@ export function useThisDevice(channel: WebPushChannelDto | null | undefined, ref
     }
     let live = true
     let latest = 0
+    const watched = new Set<ServiceWorker>()
     const check = () => {
       const run = ++latest
       void workerSupportsPush().then(async (ok) => {
@@ -36,7 +38,10 @@ export function useThisDevice(channel: WebPushChannelDto | null | undefined, ref
         if (!live || run !== latest) return
         if (next) {
           setWorkerOk(null)
-          next.addEventListener('statechange', check, { once: true })
+          if (!watched.has(next)) {
+            watched.add(next)
+            next.addEventListener('statechange', check)
+          }
           return
         }
         setWorkerOk(ok)
@@ -44,7 +49,7 @@ export function useThisDevice(channel: WebPushChannelDto | null | undefined, ref
     }
     const container = navigator.serviceWorker as ServiceWorkerContainer | undefined
     // the page registers its worker only on load, which can come after this first check
-    void container?.ready?.then(() => {
+    void whenRegistered().then(() => {
       if (live) check()
     })
     check()
@@ -54,6 +59,7 @@ export function useThisDevice(channel: WebPushChannelDto | null | undefined, ref
     return () => {
       live = false
       container?.removeEventListener('controllerchange', check)
+      for (const worker of watched) worker.removeEventListener('statechange', check)
     }
   }, [support])
 
@@ -76,11 +82,11 @@ export function useThisDevice(channel: WebPushChannelDto | null | undefined, ref
     const asked = Notification.requestPermission()
     setBusy(true)
     setDenied(false)
-    setServiceRefused(null)
     return turnOnPush(ctx, asked)
       .then(async (result) => {
         if (result === 'denied') setDenied(true)
-        if (result === 'service') setServiceRefused((await isBrave()) ? 'brave' : 'other')
+        // kept until the answer arrives: the push prompt stays on screen through a retry
+        setServiceRefused(result === 'service' ? ((await isBrave()) ? 'brave' : 'other') : null)
         if (result === 'failed') toast.error(i18n.t('common.app.error'))
         if (result === 'on') trackEvent(METRICS.NOTIFICATION_CHANNEL_CONNECT, { provider: 'webpush' })
         return result

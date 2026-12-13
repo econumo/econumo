@@ -58,6 +58,8 @@ let fetchMock: ReturnType<typeof vi.fn>
 let caches: ReturnType<typeof makeCaches>
 let handlers: Record<string, Handler>
 let immediateTimers = false
+// shrinks the worker's own timers, so a test can run past them in milliseconds
+let timerScale = 1
 let showNotification: ReturnType<typeof vi.fn>
 let matchAll: ReturnType<typeof vi.fn>
 let openWindow: ReturnType<typeof vi.fn>
@@ -77,7 +79,7 @@ function boot(buildHash = 'v1', files = FILES) {
     registration: { showNotification },
     clients: { claim: vi.fn(async () => {}), matchAll, openWindow },
   }
-  const timer = (fn: () => void, ms: number) => setTimeout(fn, immediateTimers ? 0 : ms)
+  const timer = (fn: () => void, ms: number) => setTimeout(fn, immediateTimers ? 0 : ms * timerScale)
   // the worker builds relative Requests, which Node's Request cannot resolve
   const RequestShim = function (url: string, init?: object) {
     return { url: new URL(url, ORIGIN).href, method: 'GET', mode: 'cors', ...init }
@@ -109,6 +111,7 @@ const offline = () => vi.fn(async () => Promise.reject(new TypeError('Failed to 
 
 beforeEach(async () => {
   immediateTimers = false
+  timerScale = 1
   showNotification = vi.fn(async () => {})
   matchAll = vi.fn(async () => [])
   openWindow = vi.fn(async () => {})
@@ -320,7 +323,7 @@ function throttled(inner: (r: Req) => Promise<Response>) {
       },
       { highWaterMark: 0 },
     )
-    return new Response(body, { status: answer.status, headers: { 'cache-control': 'no-store' } })
+    return new Response(body, { status: answer.status, headers: { 'cache-control': 'no-store', 'content-type': 'font/woff2', 'content-encoding': 'gzip', 'content-length': '999' } })
   })
 }
 
@@ -331,7 +334,43 @@ it('installs when every file holds its request until its body is read', async ()
   boot('v2', manyFiles)
   await lifecycle('install')
   expect([...caches.store.get('econumo-shell-v2')!.keys()]).toEqual(manyFiles.map((f) => ORIGIN + f))
-  expect(await (await caches.store.get('econumo-shell-v2')!.get(ORIGIN + '/assets/a.woff2'))!.text()).toBe('v2:/assets/a.woff2')
+  const stored = caches.store.get('econumo-shell-v2')!.get(ORIGIN + '/assets/a.woff2')!
+  expect(await stored.text()).toBe('v2:/assets/a.woff2')
+  // the stored body is already decoded and complete
+  expect([stored.headers.get('content-type'), stored.headers.get('content-encoding'), stored.headers.get('content-length')]).toEqual(['font/woff2', null, null])
+})
+
+it('installs over a slow connection that keeps receiving data, however long the whole shell takes', async () => {
+  // the 30 s stall limit becomes 30 ms; each file trickles in over 120 ms, a chunk every 10 ms
+  timerScale = 0.001
+  let running = 0
+  let most = 0
+  const trickle = (text: string) => {
+    const bytes = new TextEncoder().encode(text)
+    let sent = 0
+    return new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        await new Promise((r) => setTimeout(r, 10))
+        if (sent >= 12) {
+          running--
+          controller.close()
+          return
+        }
+        controller.enqueue(sent === 0 ? bytes : new Uint8Array())
+        sent++
+      },
+    }, { highWaterMark: 0 })
+  }
+  fetchMock = vi.fn(async (r: Req) => {
+    most = Math.max(most, ++running)
+    const pathname = new URL(r.url, ORIGIN).pathname
+    return new Response(trickle(pathname === '/' ? page('v2') : `v2:${pathname}`))
+  })
+  boot('v2', manyFiles)
+  await lifecycle('install')
+  expect(await caches.store.get('econumo-shell-v2')!.get(ORIGIN + '/assets/d.woff2')!.text()).toBe('v2:/assets/d.woff2')
+  expect(fetchMock).toHaveBeenCalledTimes(manyFiles.length)
+  expect(most).toBe(3)
 })
 
 const abortable = (r: Req & { signal?: AbortSignal }, reject: (e: unknown) => void) =>
