@@ -922,7 +922,7 @@
         "total": "Insgesamt gezahlt",
         "interest": "Davon Zinsen",
         "principal": "Davon Tilgung",
-        "includes_future": "Enthält Zahlungen mit Datum nach heute"
+        "includes_future": "Enthält auch vordatierte Zahlungen"
       },
       "danger": {
         "title": "Gefahrenbereich",
