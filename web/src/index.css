@@ -57,7 +57,7 @@
   font-style: normal;
   font-weight: 400;
   font-display: block;
-  src: url('/fonts/material-symbols-rounded.woff2') format('woff2');
+  src: url('./assets/fonts/material-symbols-rounded.woff2') format('woff2');
 }
 
 .material-icon {

@@ -39,8 +39,8 @@ Repo-specific gotchas for future syncs. The config lives in
 - Roboto ships via @fontsource imports in index.css; `cfg.extraFonts` lists
   the four @fontsource css files so the woff2s copy into fonts/ and the
   bundle css urls rewrite.
-- Material Icons: the app serves the font from `public/fonts/` at an
-  absolute `/fonts/` URL the converter can't resolve —
+- Material Icons: the font lives in `web/src/assets/fonts/` and Vite turns
+  the app's url() into a hashed `/assets/` URL the converter can't resolve —
   `.design-sync/material-icons.css` is a twin @font-face with an on-disk
   relative URL, listed in extraFonts. Entity icons (account/category) are
   Material icon **ligature names** rendered via the `.material-icon` class.

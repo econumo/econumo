@@ -5794,10 +5794,21 @@ allow up to 5 minutes after the reminder hour. "Today" is the user's own day (th
       browser's "can't connect" page. `/api/doc` still loads from the server,
       never the app shell.
 - [ ] Service worker install behind a proxy that marks every file `Cache-Control: no-store`
-      (as the hosting in front of app.econumo.com does): in desktop Chrome or Brave with a fresh
+      (as a Cloudflare cache rule with Browser TTL "Bypass cache" does): in desktop Chrome or Brave with a fresh
       profile, `/sw.js` reaches "activated and is running" within seconds (not "trying to install"
       for minutes, then "redundant"), and Cache storage holds one `econumo-shell-…` cache with every
       shell file.
+- [ ] Repeat visit in a desktop browser with the service worker unregistered (DevTools → Network,
+      "Disable cache" off): the second load takes every `/assets/` file, the icon font
+      `/assets/material-symbols-rounded-….woff2` included, from the disk or memory cache with no
+      download, while `/`, `/econumo-config.js` and `/sw.js` come back `304 Not Modified`. Account
+      and category icons render on the first load and offline (no ligature text in their place).
+- [ ] After a deploy that changes only part of the bundle, the new worker's install (DevTools →
+      Network, the worker's own requests) takes the unchanged `/assets/` files from the disk cache
+      and downloads only the changed ones; Settings → Data → "Clear cache and reload" downloads
+      every shell file again.
+- [ ] `curl -sI <ECONUMO_URL>/health` shows `Cache-Control: no-store`, and through Cloudflare
+      `cf-cache-status` is never `HIT`.
 - [ ] After a deploy, a dev one from `main` included (its version label stays
       `dev`), the next online launch runs the new build with no reinstall:
       Cache storage holds `econumo-config` and a single `econumo-shell-…` cache
