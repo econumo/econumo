@@ -377,6 +377,15 @@ it('installs over a slow connection that keeps receiving data, however long the 
   expect(most).toBe(3)
 })
 
+it('installs when a shell file is answered with a status that carries no body', async () => {
+  fetchMock = vi.fn(async (r: Req) =>
+    new URL(r.url, ORIGIN).pathname === '/icons/logo.png' ? new Response(null, { status: 204 }) : sameBuild('v2')(r),
+  )
+  boot('v2')
+  await lifecycle('install')
+  expect(caches.store.get('econumo-shell-v2')!.get(ORIGIN + '/icons/logo.png')!.status).toBe(204)
+})
+
 it('stops downloading the shell at the first failed file', async () => {
   fetchMock = vi.fn(async (r: Req) => {
     const pathname = new URL(r.url, ORIGIN).pathname

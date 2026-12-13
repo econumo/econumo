@@ -3497,7 +3497,7 @@
       "push_ios_install": "Aggiungi Econumo alla schermata Home per ricevere le notifiche su questo iPhone.",
       "push_unsupported": "Questo browser non può mostrare notifiche.",
       "push_not_ready": "Le notifiche push non sono ancora pronte su questo dispositivo. Ricarica la pagina e riprova.",
-      "push_service_brave": "Se i servizi Google per la messaggistica push sono disattivati nelle impostazioni sulla privacy di Brave, Brave non può ricevere notifiche push. Attivali, riavvia Brave e riprova.",
+      "push_service_brave": "Se i servizi Google per la messaggistica push sono disattivati nelle impostazioni sulla privacy di Brave, Brave non può ricevere notifiche push. Attivali, riavvia Brave, poi riattiva le notifiche push nelle impostazioni delle notifiche di Econumo.",
       "push_service_failed": "Questo browser non è riuscito a raggiungere il suo servizio push. Riprova più tardi.",
       "push_checking": "Verifica in corso…",
       "send_test": "Invia prova",

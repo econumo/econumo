@@ -3497,7 +3497,7 @@
       "push_ios_install": "Dodaj Econumo do ekranu głównego, aby otrzymywać powiadomienia na tym iPhonie.",
       "push_unsupported": "Ta przeglądarka nie może wyświetlać powiadomień.",
       "push_not_ready": "Powiadomienia push nie są jeszcze gotowe na tym urządzeniu. Odśwież stronę i spróbuj ponownie.",
-      "push_service_brave": "Jeśli usługi Google do wiadomości push są wyłączone w ustawieniach prywatności Brave, Brave nie może dostarczać powiadomień push. Włącz je, uruchom Brave ponownie i spróbuj jeszcze raz.",
+      "push_service_brave": "Jeśli usługi Google do wiadomości push są wyłączone w ustawieniach prywatności Brave, Brave nie może dostarczać powiadomień push. Włącz je, uruchom Brave ponownie, a potem włącz push jeszcze raz w ustawieniach powiadomień Econumo.",
       "push_service_failed": "Ta przeglądarka nie mogła połączyć się ze swoją usługą push. Spróbuj później.",
       "push_checking": "Sprawdzanie…",
       "send_test": "Wyślij test",

@@ -333,9 +333,12 @@ describe('turnOnPush', () => {
     expect(state()).toEqual({})
   })
 
-  test('any other subscribe error: failed', async () => {
+  test.each([
+    ['InvalidStateError', 'no active worker'],
+    ['AbortError', 'Registration failed - missing applicationServerKey, and manifest empty or missing'],
+  ])('any other subscribe error (%s: %s): failed', async (name, message) => {
     pm.onSubscribe = () => {
-      throw new DOMException('no active worker', 'InvalidStateError')
+      throw new DOMException(message, name)
     }
     expect(await turnOnPush(ctx, granted())).toBe('failed')
     expect(srv.adds).toEqual([])

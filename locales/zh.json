@@ -3497,7 +3497,7 @@
       "push_ios_install": "将 Econumo 添加到主屏幕，即可在这台 iPhone 上接收通知。",
       "push_unsupported": "此浏览器无法显示通知。",
       "push_not_ready": "此设备上的推送通知尚未就绪。请刷新页面后重试。",
-      "push_service_brave": "如果在 Brave 的隐私设置中关闭了“使用 Google 服务进行推送消息”，Brave 就无法接收推送通知。请开启该选项，重启 Brave 后重试。",
+      "push_service_brave": "如果在 Brave 的隐私设置中关闭了“使用 Google 服务进行推送消息”，Brave 就无法接收推送通知。请开启该选项并重启 Brave，然后在 Econumo 的通知设置中重新开启推送。",
       "push_service_failed": "此浏览器无法连接到其推送服务。请稍后重试。",
       "push_checking": "正在检查…",
       "send_test": "发送测试",

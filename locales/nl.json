@@ -3497,7 +3497,7 @@
       "push_ios_install": "Zet Econumo op uw beginscherm om meldingen te ontvangen op deze iPhone.",
       "push_unsupported": "Deze browser kan geen meldingen tonen.",
       "push_not_ready": "Pushmeldingen zijn nog niet klaar op dit apparaat. Laad de pagina opnieuw en probeer het nog eens.",
-      "push_service_brave": "Als de Google-diensten voor pushberichten in de privacyinstellingen van Brave uit staan, kan Brave geen pushmeldingen ontvangen. Zet ze aan, start Brave opnieuw en probeer het nog eens.",
+      "push_service_brave": "Als de Google-diensten voor pushberichten in de privacyinstellingen van Brave uit staan, kan Brave geen pushmeldingen ontvangen. Zet ze aan, start Brave opnieuw en zet push daarna weer aan in de meldingsinstellingen van Econumo.",
       "push_service_failed": "Deze browser kon zijn pushdienst niet bereiken. Probeer het later opnieuw.",
       "push_checking": "Controleren…",
       "send_test": "Test versturen",

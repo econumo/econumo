@@ -3497,7 +3497,7 @@
       "push_ios_install": "Fügen Sie Econumo zu Ihrem Home-Bildschirm hinzu, um auf diesem iPhone Benachrichtigungen zu erhalten.",
       "push_unsupported": "Dieser Browser kann keine Benachrichtigungen anzeigen.",
       "push_not_ready": "Push-Benachrichtigungen sind auf diesem Gerät noch nicht bereit. Laden Sie die Seite neu und versuchen Sie es erneut.",
-      "push_service_brave": "Wenn in den Datenschutzeinstellungen von Brave die Google-Dienste für Push-Nachrichten ausgeschaltet sind, kann Brave keine Push-Benachrichtigungen zustellen. Schalten Sie sie ein, starten Sie Brave neu und versuchen Sie es erneut.",
+      "push_service_brave": "Wenn in den Datenschutzeinstellungen von Brave die Google-Dienste für Push-Nachrichten ausgeschaltet sind, kann Brave keine Push-Benachrichtigungen zustellen. Schalten Sie sie ein, starten Sie Brave neu und schalten Sie Push dann in den Benachrichtigungseinstellungen von Econumo erneut ein.",
       "push_service_failed": "Dieser Browser konnte seinen Push-Dienst nicht erreichen. Versuchen Sie es später erneut.",
       "push_checking": "Wird geprüft…",
       "send_test": "Test senden",

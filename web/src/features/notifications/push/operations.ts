@@ -193,8 +193,7 @@ async function subscribeAttempt(ctx: PushContext, key: string, replaces: string 
     if (ownsPending(ctx.userId, opId)) {
       update(ctx.userId, withoutPending)
     }
-    // AbortError is the push service itself refusing, as Brave does with its push messaging off
-    return current(ctx) && e instanceof DOMException && e.name === 'AbortError' ? 'service' : null
+    return current(ctx) && pushServiceRefused(e) ? 'service' : null
   }
   const hash = await endpointHash(sub.endpoint)
   const s = readPushState(ctx.userId)
@@ -204,6 +203,12 @@ async function subscribeAttempt(ctx: PushContext, key: string, replaces: string 
   }
   writePushState(ctx.userId, { ...s, pending: { ...s.pending, endpointHash: hash } })
   return { opId, sub, hash, key }
+}
+
+// Chromium (Brave with its push messaging off included) answers "Registration failed - push service
+// error" or "... push service not available"; other AbortErrors (no worker, storage) are not this.
+function pushServiceRefused(e: unknown): boolean {
+  return e instanceof DOMException && e.name === 'AbortError' && /push service/i.test(e.message)
 }
 
 async function dropAttempt(ctx: PushContext, a: Attempt): Promise<void> {

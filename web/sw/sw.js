@@ -160,7 +160,9 @@ async function downloadShellFile(f, stop) {
       if (part.done) break
       chunks.push(part.value)
     }
-    return [f, new Response(joined(chunks), { status: response.status, statusText: response.statusText, headers: storedHeaders(response.headers) })]
+    // a status such as 204 may carry no body at all
+    const body = [101, 204, 205, 304].includes(response.status) ? null : joined(chunks)
+    return [f, new Response(body, { status: response.status, statusText: response.statusText, headers: storedHeaders(response.headers) })]
   } finally {
     clearTimeout(timer)
     stop.removeEventListener('abort', abort)
