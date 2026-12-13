@@ -9,6 +9,7 @@ import { queryKeys } from '@/app/queryKeys'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { scheduleIconRefresh } from '@/features/iconSuggestion/refresh'
 import { placeholderIcon } from '@/lib/icons'
+import { setToken } from '@/lib/storage'
 import { useDay0 } from './useDay0'
 import { loadDraft, saveDraft, emptyDraft, type AccountRow, type CategoriesForm, type CategoryRow } from './draft'
 import { stepRoutes, userWith, type StepServer } from './onboardingRoutes.test-utils'
@@ -350,6 +351,7 @@ describe('useDay0', () => {
   })
 
   describe('unsaved forms', () => {
+    beforeEach(() => setToken('tok', 'u1'))
     const form: CategoriesForm = {
       rows: cats,
       order: ['c2', 'c1'],

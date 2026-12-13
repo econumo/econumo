@@ -10,6 +10,7 @@ import { METRICS, trackEvent } from '@/lib/metrics'
 import { queryKeys } from '@/app/queryKeys'
 import { emptyDraft, loadDraft, saveDraft, type CategoryRow } from './draft'
 import { stepRoutes, userWith } from './onboardingRoutes.test-utils'
+import { setToken } from '@/lib/storage'
 
 vi.mock('@/lib/metrics', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/metrics')>()
@@ -670,6 +671,7 @@ describe('CategoriesStepBody', () => {
   })
 
   it('a reload before Save and continue brings back the edits, and the save then creates each row once', async () => {
+    setToken('tok', 'u1')
     const user = userEvent.setup()
     renderBody([])
     await screen.findByRole('heading', { name: 'What do you spend on?' })

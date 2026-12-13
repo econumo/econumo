@@ -53,8 +53,14 @@ export type AccountsForm = {
   considered: Id[]
   notes: Record<Id, string>
   conflicts: MergeConflict[]
+  // the user's accounts when the form was last written: one that appeared since (an import
+  // finished before the reload) is offered the row of its name, like an import seen live
+  knownAccounts?: Id[]
+  // the UI language the balances were typed in
+  locale?: string
 }
-export type PlanForm = { budgetId: Id; amounts: Record<Id, string> }
+// amounts typed for one budget's period, in the UI language they were typed in
+export type PlanForm = { budgetId: Id; period?: string; locale?: string; amounts: Record<Id, string> }
 export type Day0Forms = { categories?: CategoriesForm; accounts?: AccountsForm; plan?: PlanForm }
 // The notifications step has several writes, each under its own key: a key never moves between them.
 export type NotificationsOp = 'handoff' | 'skipped' | 'done' | 'turnOn'
@@ -141,6 +147,8 @@ function readForms(v: unknown): Day0Forms | undefined {
       hidden: entries(a.hidden, isBool),
       considered: strings(a.considered),
       notes: entries(a.notes, isString),
+      ...(Array.isArray(a.knownAccounts) ? { knownAccounts: strings(a.knownAccounts) } : {}),
+      ...(isString(a.locale) ? { locale: a.locale } : {}),
       conflicts: Array.isArray(a.conflicts)
         ? (a.conflicts.filter(
             (x) => isRecord(x) && isString(x.accountId) && (x.field === 'currency' || x.field === 'balance') && isString(x.typed) && isString(x.imported),
@@ -149,7 +157,14 @@ function readForms(v: unknown): Day0Forms | undefined {
     }
   }
   const p = v.plan
-  if (isRecord(p) && isString(p.budgetId)) out.plan = { budgetId: p.budgetId, amounts: entries(p.amounts, isString) }
+  if (isRecord(p) && isString(p.budgetId)) {
+    out.plan = {
+      budgetId: p.budgetId,
+      ...(isString(p.period) ? { period: p.period } : {}),
+      ...(isString(p.locale) ? { locale: p.locale } : {}),
+      amounts: entries(p.amounts, isString),
+    }
+  }
   return out
 }
 

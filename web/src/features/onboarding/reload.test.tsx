@@ -108,9 +108,38 @@ describe('Categories after a reload', () => {
     expect(form!.rows.map((r) => r.key)).toEqual(keys)
     for (const button of screen.getAllByRole('button', { name: /^Remove / })) await user.click(button)
     await user.type(within(screen.getByTestId('group-income')).getByPlaceholderText('Add your own'), 'Tips')
-    reload()
-    expect(screen.queryAllByTestId('category-row')).toHaveLength(0)
-    expect(within(screen.getByTestId('group-income')).getByPlaceholderText('Add your own')).toHaveValue('Tips')
+    const onContinue = reload()
+    // the text left in the field becomes its row, as though the field had lost focus
+    expect(screen.getAllByTestId('category-row')).toHaveLength(1)
+    expect(screen.getByDisplayValue('Tips')).toBeInTheDocument()
+    expect(within(screen.getByTestId('group-income')).getByPlaceholderText('Add your own')).toHaveValue('')
+    await user.click(screen.getByRole('button', { name: 'Save and continue' }))
+    expect((onContinue.mock.calls[0][0] as CategoryRow[]).map((r) => r.name)).toEqual(['Tips'])
+  })
+
+  it('a row renamed to an archived category survives the reload and restores it', async () => {
+    const user = userEvent.setup()
+    const gym: ExistingCategory = { id: 'cat-3', name: 'Gym', type: 'expense', icon: 'fitness', archived: true }
+    const pay: ExistingCategory = { id: 'cat-2', name: 'Paycheck', type: 'income', icon: 'work' }
+    form = {
+      rows: [{ key: 'k1', name: 'Sport', type: 'expense', icon: 'sports' }],
+      order: [], reordered: false, icons: {}, archived: {}, adding: { expense: '', income: '' }, offered: [], fromDefaults: false,
+    }
+    mount([gym, pay])
+    await user.clear(screen.getByDisplayValue('Sport'))
+    await user.type(screen.getByLabelText('Category name'), 'Gym')
+    const onContinue = reload([gym, pay])
+    expect(screen.getByDisplayValue('Gym')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Save and continue' }))
+    expect(onContinue.mock.calls[0][3]).toMatchObject({ restore: ['cat-3'] })
+  })
+
+  it('an archive undone before the reload leaves no choice behind', async () => {
+    const user = userEvent.setup()
+    mount([food])
+    await user.click(screen.getByRole('button', { name: 'Archive Groceries' }))
+    await user.click(screen.getByRole('button', { name: 'Restore Groceries' }))
+    expect(form!.archived).toEqual({})
   })
 
   it('keeps an existing category archived; archived meanwhile elsewhere, it is not restored', async () => {
@@ -176,6 +205,43 @@ describe('Accounts after a reload', () => {
     expect(screen.getAllByLabelText('Balance')[0]).toHaveValue('12.5')
     await user.click(screen.getByRole('button', { name: 'Save and continue' }))
     expect(onContinue.mock.calls[0][0]).toEqual([expect.objectContaining({ key, name: 'Wallet', balance: '12.5' })])
+  })
+
+  it('a currency picked on a row leaves Main where it was after the reload', async () => {
+    const user = userEvent.setup()
+    mount()
+    await ready()
+    const main = screen.getByRole('button', { name: /^Main currency/ }).getAttribute('aria-label')
+    await user.click(screen.getAllByLabelText(/^(Currency|Choose currency for .+)$/)[0])
+    await user.click(await screen.findByRole('option', { name: /^EUR/ }))
+    expect(screen.getByRole('button', { name: /^Main currency/ })).toHaveAttribute('aria-label', main!)
+    reload()
+    await ready()
+    expect(screen.getByRole('button', { name: /^Main currency/ })).toHaveAttribute('aria-label', main!)
+  })
+
+  it('an account that appeared while the form was away takes over the row of its name', async () => {
+    const wallet: ExistingAccount = { id: 'a9', name: 'Wallet', icon: 'wallet', balance: '5', currencyId: 'cur-usd' }
+    form = {
+      rows: [{ key: 'k1', name: 'Wallet', balance: '', currencyId: '', icon: 'wallet', edited: {} }],
+      extraCurrencyIds: [], mainCurrencyId: 'cur-usd', currencies: {}, icons: {}, balances: {}, hidden: {},
+      considered: [], notes: {}, conflicts: [], knownAccounts: [],
+    }
+    mount([wallet])
+    await ready()
+    expect(screen.queryAllByLabelText('Account name')).toHaveLength(0)
+    expect(form!.considered).toEqual(['a9'])
+  })
+
+  it('balances typed in another UI language are rewritten for this one', async () => {
+    form = {
+      rows: [{ key: 'k1', name: 'Wallet', balance: '1,5', currencyId: 'cur-usd', icon: 'wallet', edited: { balance: true } }],
+      extraCurrencyIds: [], mainCurrencyId: 'cur-usd', currencies: {}, icons: {}, balances: {}, hidden: {},
+      considered: [], notes: {}, conflicts: [], locale: 'de',
+    }
+    mount()
+    await ready()
+    expect(screen.getByLabelText('Balance')).toHaveValue('1.5')
   })
 
   it('a removed Cash row does not come back', async () => {

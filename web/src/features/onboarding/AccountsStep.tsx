@@ -21,7 +21,7 @@ import { cn } from '@/lib/utils'
 import type { Id } from '@/api/types'
 import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
 import { withEditFlags, type AccountRow, type AccountsForm } from './draft'
-import { decimalInput, parseBalance } from './balance'
+import { decimalInput, parseBalance, relocalize } from './balance'
 import { labelled, nameLengthValid, NAME_MAX, NAME_MIN } from './names'
 import { CurrenciesBlock, CurrencyListSheet } from './CurrenciesBlock'
 import { rowInput, rowTile } from './CategoriesStep'
@@ -101,7 +101,10 @@ export function AccountsStep({
 
   // rows of a submit that failed come back editable; the user's accounts are listed apart
   const leftover = useMemo(
-    () => (initialForm ? initialForm.rows : (initialRows ?? []).filter((r) => !r.accountId).map(withEditFlags)),
+    () =>
+      initialForm
+        ? initialForm.rows.map((r) => ({ ...r, balance: relocalize(r.balance, initialForm.locale, i18n.language) }))
+        : (initialRows ?? []).filter((r) => !r.accountId).map(withEditFlags),
     // read once, at mount, like the rows seeded from it
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
@@ -137,7 +140,7 @@ export function AccountsStep({
   const [pickingAccount, setPickingAccount] = useState<Id | null>(null)
   // balances typed into existing accounts; a failed submit's edits come back
   const [balanceEdits, setBalanceEdits] = useState<Readonly<Record<Id, string>>>(() => {
-    if (initialForm) return initialForm.balances
+    if (initialForm) return Object.fromEntries(Object.entries(initialForm.balances).map(([id, v]) => [id, relocalize(v, initialForm.locale, i18n.language)]))
     const out: Record<Id, string> = {}
     for (const r of initialRows ?? []) {
       const a = r.accountId ? existing.find((e) => e.id === r.accountId) : undefined
@@ -147,6 +150,8 @@ export function AccountsStep({
   })
   // imported accounts already offered a row to take over, each once
   const [considered, setConsidered] = useState<ReadonlySet<Id>>(() => new Set(initialForm?.considered ?? []))
+  // the accounts the stored form knew; one missing from it arrived while the form was away
+  const [known] = useState<ReadonlySet<Id> | null>(() => (initialForm?.knownAccounts ? new Set(initialForm.knownAccounts) : null))
   // the imported balance of an account that took over a row with another typed balance
   const [notes, setNotes] = useState<Readonly<Record<Id, string>>>(() => initialForm?.notes ?? {})
   const [conflicts, setConflicts] = useState<readonly MergeConflict[]>(() => initialForm?.conflicts ?? [])
@@ -160,27 +165,10 @@ export function AccountsStep({
   const toggleArchived = (id: Id) => {
     const a = existing.find((x) => x.id === id)
     if (!a) return
-    setWanted((prev) => ({ ...prev, [id]: !(prev[id] ?? Boolean(a.hidden)) }))
+    // back to the server's state is no choice at all
+    setWanted(({ [id]: was, ...rest }) => ((was ?? Boolean(a.hidden)) === !a.hidden ? rest : { ...rest, [id]: !a.hidden }))
     setIconEdits(({ [id]: _dropped, ...rest }) => rest)
   }
-  const formChanged = useRef(onFormChange)
-  useLayoutEffect(() => {
-    formChanged.current = onFormChange
-  })
-  useEffect(() => {
-    formChanged.current?.({
-      rows: allRows,
-      extraCurrencyIds: extraIds,
-      mainCurrencyId: mainOverride,
-      currencies: picked,
-      icons: iconEdits,
-      balances: balanceEdits,
-      hidden: wanted,
-      considered: [...considered],
-      notes,
-      conflicts: [...conflicts],
-    })
-  }, [allRows, extraIds, mainOverride, picked, iconEdits, balanceEdits, wanted, considered, notes, conflicts])
 
   const defaultId = useMemo(() => {
     const list = currencies ?? []
@@ -242,7 +230,9 @@ export function AccountsStep({
   // Merged while rendering, so the duplicate row is never shown; an account is offered once, so a
   // row typed later under its name stays a new account. A hidden one is not offered while hidden:
   // its row would vanish with the edits on an account the form does not show.
-  const arrived = existing.filter((a) => importedIds.includes(a.id) && !considered.has(a.id) && !isArchived(a))
+  const arrived = existing.filter(
+    (a) => (importedIds.includes(a.id) || (known !== null && !known.has(a.id))) && !considered.has(a.id) && !isArchived(a),
+  )
   if (arrived.length > 0) {
     setConsidered((prev) => new Set([...prev, ...arrived.map((a) => a.id)]))
     const merge = mergeImportedAccounts(rows, arrived, parse)
@@ -257,6 +247,28 @@ export function AccountsStep({
       setConflicts((prev) => [...prev, ...merge.conflicts])
     }
   }
+  // Main is stored as it stands, so a reload never moves it to a restored row's currency
+  const formChanged = useRef(onFormChange)
+  useLayoutEffect(() => {
+    formChanged.current = onFormChange
+  })
+  const existingIds = existing.map((a) => a.id).join(',')
+  useEffect(() => {
+    formChanged.current?.({
+      rows: allRows,
+      extraCurrencyIds: extraIds,
+      mainCurrencyId: mainId,
+      currencies: picked,
+      icons: iconEdits,
+      balances: balanceEdits,
+      hidden: wanted,
+      considered: [...considered],
+      notes,
+      conflicts: [...conflicts],
+      knownAccounts: existingIds === '' ? [] : existingIds.split(','),
+      locale: i18n.language,
+    })
+  }, [allRows, extraIds, mainId, picked, iconEdits, balanceEdits, wanted, considered, notes, conflicts, existingIds, i18n.language])
   const settle = (accountId: Id, field: MergeConflict['field']) =>
     setConflicts((prev) => prev.filter((c) => !(c.accountId === accountId && c.field === field)))
   const answer = (c: MergeConflict, value: string) => {

@@ -10,6 +10,7 @@ import { queryKeys } from '@/app/queryKeys'
 import { PlanStep } from './PlanStep'
 import { stepRoutes } from './onboardingRoutes.test-utils'
 import { emptyDraft, loadDraft, saveDraft } from './draft'
+import { setToken } from '@/lib/storage'
 
 const pendingUser = {
   ...fixtureUser,
@@ -386,6 +387,7 @@ describe('plan suggestions', () => {
 })
 
 it('a reload brings back the amounts typed and not saved, cleared and zeroed ones included', async () => {
+  setToken('tok', 'u1')
   const user = userEvent.setup()
   setup()
   await user.type(await input('Housing'), '700')
@@ -403,8 +405,16 @@ it('a reload brings back the amounts typed and not saved, cleared and zeroed one
   expect(loadDraft('u1')?.forms?.plan).toBeUndefined()
 })
 
-it('amounts kept for another budget are not shown', async () => {
-  saveDraft('u1', { ...emptyDraft(), forms: { plan: { budgetId: 'b-other', amounts: { 'cat-rent': '700' } } } })
+it('amounts kept for another budget or another period are not shown', async () => {
+  saveDraft('u1', { ...emptyDraft(), forms: { plan: { budgetId: 'b-other', period, amounts: { 'cat-rent': '700' } } } })
   setup()
   expect(await input('Housing')).toHaveValue('')
+  cleanup()
+  saveDraft('u1', { ...emptyDraft(), forms: { plan: { budgetId: 'b1', period: '2020-01-01', amounts: { 'cat-rent': '700' } } } })
+  setup()
+  expect(await input('Housing')).toHaveValue('')
+  cleanup()
+  saveDraft('u1', { ...emptyDraft(), forms: { plan: { budgetId: 'b1', period, amounts: { 'cat-rent': '700' } } } })
+  setup()
+  expect(await input('Housing')).toHaveValue('700')
 })

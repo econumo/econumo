@@ -86,8 +86,12 @@ export function CategoriesStep({
   const live = existing.filter((c) => !c.archived)
   const [stored, setRows] = useState<CategoryRow[]>(() => {
     // a draft from before rows could be removed kept unticked rows as `checked: false`
-    // a category of the same name created meanwhile (an import) takes the row's place
-    if (initialForm) return initialForm.rows.filter((r) => !taken.has(nameKey(r.type, labelled(r, t).name)))
+    // a live category of the same name created meanwhile (an import) takes the row's place; a row
+    // named like an archived one stays, to restore it on submit
+    if (initialForm) {
+      const liveNames = new Set(live.map((c) => nameKey(c.type, c.name)))
+      return initialForm.rows.filter((r) => !liveNames.has(nameKey(r.type, labelled(r, t).name)))
+    }
     const kept = (initialRows ?? []).filter((r) => (r as { checked?: boolean }).checked !== false)
     const seeded = kept.filter((r) => !taken.has(nameKey(r.type, labelled(r, t).name)))
     if (initialRows && initialRows.length > 0) return seeded
@@ -132,7 +136,8 @@ export function CategoriesStep({
   const toggleArchived = (id: Id) => {
     const c = existing.find((x) => x.id === id)
     if (!c) return
-    setWanted((prev) => ({ ...prev, [id]: !(prev[id] ?? Boolean(c.archived)) }))
+    // back to the server's state is no choice at all
+    setWanted(({ [id]: was, ...rest }) => ((was ?? Boolean(c.archived)) === !c.archived ? rest : { ...rest, [id]: !c.archived }))
     setIconEdits(({ [id]: _dropped, ...rest }) => rest)
   }
   const formChanged = useRef(onFormChange)
@@ -191,6 +196,17 @@ export function CategoriesStep({
     touch(key)
     setDrafts((prev) => ({ ...prev, [type]: '' }))
   }
+  // text a reload left under Add your own is added as though the field had lost focus, so a
+  // Save and continue right away keeps it
+  const flushed = useRef(false)
+  useEffect(() => {
+    if (flushed.current) return
+    flushed.current = true
+    addDraft('expense')
+    addDraft('income')
+    // once, with the text the form was seeded with
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   // a blank row or a second row of the same name is left out
   const normalized = () => {

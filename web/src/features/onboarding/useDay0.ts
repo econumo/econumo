@@ -17,6 +17,7 @@ import { useUserData } from '@/features/user/queries'
 import { scheduleIconRefresh } from '@/features/iconSuggestion/refresh'
 import { placeholderIcon } from '@/lib/icons'
 import { METRICS, trackEvent } from '@/lib/metrics'
+import { getSessionUserId, hasToken } from '@/lib/storage'
 import { notUser, sendStep } from './finishImport'
 import { onboardingProgress, storedStepState } from './onboardingProgress'
 import {
@@ -78,6 +79,9 @@ export function useDay0() {
     <S extends keyof Day0Forms>(step: S, form: Day0Forms[S]) => {
       const cached = queryClient.getQueryData<CurrentUserDto>(queryKeys.user)
       if (!userId || cached?.id !== userId) return
+      // a tab still showing a user signed out (or replaced) in another tab keeps nothing
+      const sessionUser = getSessionUserId()
+      if (!hasToken() || (sessionUser !== null && sessionUser !== userId)) return
       const progress = onboardingProgress(cached)
       if (progress === null || storedStepState(progress, step) === 'done') return
       storeForm(userId, step, form)
