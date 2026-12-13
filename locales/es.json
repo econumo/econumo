@@ -917,6 +917,13 @@
       "left_return_by": "Quedan {amount} · devolver hasta {date}",
       "monthly_to_finish": "≈ {amount} al mes para terminar a tiempo",
       "planned_extra": "Pagos anticipados previstos",
+      "math": {
+        "title": "Desglose de pagos",
+        "total": "Total pagado",
+        "interest": "Intereses pagados",
+        "principal": "Capital pagado",
+        "includes_future": "Incluye pagos con fecha posterior a hoy"
+      },
       "danger": {
         "title": "Zona de peligro",
         "paid_off": "El saldo pasa a 0 y se dejan de contar los pagos.",

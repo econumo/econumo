@@ -917,6 +917,13 @@
       "left_return_by": "Reste {amount} · à rembourser avant le {date}",
       "monthly_to_finish": "≈ {amount} par mois pour rembourser à temps",
       "planned_extra": "Remboursements anticipés prévus",
+      "math": {
+        "title": "Détail des paiements",
+        "total": "Total payé",
+        "interest": "Intérêts payés",
+        "principal": "Capital remboursé",
+        "includes_future": "Inclut des paiements datés après aujourd'hui"
+      },
       "danger": {
         "title": "Zone de danger",
         "paid_off": "Le solde passe à 0 et le calcul des paiements s'arrête.",

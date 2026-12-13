@@ -4202,8 +4202,16 @@ a second budget member account in USD, before running these.
       until its day; with nothing extra it reads 0.00 (not hidden). Planned
       extra is what the budget plans above the regular payment from now on
       (0.00 with no plans); it appears only once the plans have loaded and
-      stays hidden offline with nothing loaded before;
-      below it the
+      stays hidden offline with nothing loaded before.
+      Between the Loan card and the payments a "PAYMENT'S MATH" card lists
+      Total paid, Interest paid and Principal paid: the sums of every booked
+      payment in the table (Total paid = Interest paid + Principal paid; with
+      the payments $100.00 = $10.00 + $90.00 and $100.00 = $5.50 + $94.50 it
+      reads $200.00, $15.50, $184.50). A payment dated after today counts there
+      (unlike "Paid so far") and the note "Includes payments dated after today"
+      shows under the heading; with no payments every row reads 0.00; a debt not
+      set up shows Total paid only; a paid-off debt keeps the card.
+      Below it the
       payments (Date / Payment / Interest / Principal / Balance, newest
       first; Balance is what was owed after that payment, the newest one
       matching the Balance tab's balance today when it is not dated after

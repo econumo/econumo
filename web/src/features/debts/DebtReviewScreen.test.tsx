@@ -469,6 +469,67 @@ it('shows interest, principal and the balance left after each payment, newest fi
   expect(within(rows[1]).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Oct 5, 2026', '$100.00', '$5.50', '$94.50', '$1,180.00'])
 })
 
+describe("Payment's math", () => {
+  const mathFigures = () => {
+    const section = screen.getByRole('region', { name: "Payment's math" })
+    return within(section).getAllByRole('term').map((term) => [term.textContent, term.nextElementSibling?.textContent])
+  }
+
+  it('sits between the Loan card and the payments, totalling what was paid as interest and principal', async () => {
+    renderScreen()
+    await openScreen()
+
+    const headings = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)
+    expect(headings.indexOf("Payment's math")).toBe(headings.indexOf('Loan') + 1)
+    expect(headings.indexOf('Payments')).toBe(headings.indexOf("Payment's math") + 1)
+    // 200 = 15.50 + 184.50
+    expect(mathFigures()).toEqual([
+      ['Total paid', '$200.00'],
+      ['Interest paid', '$15.50'],
+      ['Principal paid', '$184.50'],
+    ])
+    expect(screen.queryByText('Includes payments dated after today')).toBeNull()
+  })
+
+  it('counts a payment dated after today, as the table lists it, and says so', async () => {
+    const withFuture: DebtDetailsDto = {
+      ...details,
+      payments: [{ transactionId: 't3', date: '2026-11-20 00:00:00', amount: '100', interest: '9.45', principal: '90.55', balance: '999.45' }, ...details.payments],
+    }
+    server.use(http.get('*/api/v1/debt/get-debt', () => ok(withFuture)))
+    renderScreen()
+    await openScreen()
+
+    expect(mathFigures()).toEqual([
+      ['Total paid', '$300.00'],
+      ['Interest paid', '$24.95'],
+      ['Principal paid', '$275.05'],
+    ])
+    expect(within(screen.getByRole('region', { name: "Payment's math" })).getByText('Includes payments dated after today')).toBeInTheDocument()
+  })
+
+  it('a debt not set up shows only the total, with no split yet', async () => {
+    server.use(http.get('*/api/v1/debt/get-debt', () => ok(notSetUp)))
+    renderScreen()
+    await openScreen()
+
+    expect(mathFigures()).toEqual([['Total paid', '$150.50']])
+  })
+
+  it('reads zero before the first payment', async () => {
+    server.use(http.get('*/api/v1/debt/get-debt', () => ok({ ...details, payments: [] })))
+    renderScreen()
+    await openScreen()
+
+    expect(mathFigures()).toEqual([
+      ['Total paid', '$0.00'],
+      ['Interest paid', '$0.00'],
+      ['Principal paid', '$0.00'],
+    ])
+    expect(screen.getByText('No payments yet')).toBeInTheDocument()
+  })
+})
+
 it('not-set-up debt shows Finish setup and no balance', async () => {
   server.use(http.get('*/api/v1/debt/get-debt', () => ok(notSetUp)))
   renderScreen()
