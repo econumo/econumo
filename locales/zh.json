@@ -3535,9 +3535,11 @@
     "current": "当前",
     "cancel": "取消",
     "offlineTitle": "无法连接到 Econumo Cloud",
+    "offlineHint": "请检查网络连接，然后重试。",
     "retry": "重试",
     "switchLocation": "切换位置…",
     "localFailedTitle": "Econumo 无法打开这台电脑上的数据。",
+    "portTakenHint": "此地址已被占用。新地址会打开同一个本地数据库。",
     "newAddress": "使用新地址启动",
     "newAddressWarning": "尚未发送的更改会保留在旧地址。"
   }

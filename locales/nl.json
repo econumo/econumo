@@ -3535,9 +3535,11 @@
     "current": "Huidig",
     "cancel": "Annuleren",
     "offlineTitle": "Econumo Cloud is niet bereikbaar",
+    "offlineHint": "Controleer uw internetverbinding en probeer het daarna opnieuw.",
     "retry": "Opnieuw proberen",
     "switchLocation": "Locatie wijzigen…",
     "localFailedTitle": "Econumo kon de gegevens op deze computer niet openen.",
+    "portTakenHint": "Dit adres is in gebruik. Een nieuw adres opent dezelfde lokale database.",
     "newAddress": "Starten op een nieuw adres",
     "newAddressWarning": "Wijzigingen die nog niet zijn verzonden blijven op het oude adres."
   }

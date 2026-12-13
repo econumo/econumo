@@ -28,6 +28,11 @@ export default defineConfig({
             throw new Error(`chooser CSS lacks ${cls}: check @source in src/desktopChooser/chooser.css`)
           }
         }
+        // The shell serves the chooser under default-src 'self': inline code and data: URLs would be refused.
+        const html = fs.readFileSync(path.join(dist, 'index.html'), 'utf8')
+        if (/<style|<script(?![^>]*\ssrc=)/.test(html) || text.includes('url(data:')) {
+          throw new Error('chooser build has inline code or a data: URL, which its CSP blocks')
+        }
       },
     },
   ],
@@ -38,5 +43,7 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyOutDir: true,
+    // The chooser's CSP (default-src 'self') refuses data: URLs, so small fonts must stay files.
+    assetsInlineLimit: 0,
   },
 })

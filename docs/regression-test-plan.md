@@ -6402,7 +6402,9 @@ phone item.
 
 - [ ] First launch with an empty data folder: the window shows "Where would you like to use
       Econumo?" with "On this computer" ("Keep your budgets here. Works offline.") and "Econumo
-      Cloud" ("Use the same budgets across your devices."), in the system language. No server
+      Cloud" ("Use the same budgets across your devices."), in the system language, buttons in
+      sentence case. With the system in dark mode the page is dark from the first paint, and
+      switching the system appearance while it is open restyles it at once. No server
       starts (no `listening` file, no `econumo.sqlite`), and the page is not an Econumo SPA
       screen. Closing the window quits the app.
 - [ ] "On this computer" opens "Create a user" as before. The next launch opens the user list
@@ -6424,7 +6426,8 @@ phone item.
       process, `listening` removed) before Cloud shows; switching back right away opens the
       local app without "already running" or a port clash.
 - [ ] Cloud unreachable at launch, no cached shell (network off, first visit): "Can't reach
-      Econumo Cloud" appears with Retry and Switch Location…. Retry with the network back
+      Econumo Cloud" appears with "Check your internet connection, then try again.", Retry and
+      Switch Location…. Retry with the network back
       opens Cloud. Switch Location… opens the chooser, and "On this computer" starts the local
       app. A Cloud page answering 404 or 503 (a stamped test origin) shows the same recovery
       view; a CSV export in Cloud does not.
@@ -6434,8 +6437,9 @@ phone item.
 - [ ] Local failure: with `econumo.sqlite` made unreadable (or the port held by another
       program), choosing or relaunching local shows "Econumo couldn't open the data on this
       computer." with Retry and Switch Location…. With the saved port held by another
-      program, a "Start on a new address" button and "Changes not yet sent stay at the old
-      address." also show; using it opens the local app on another port (signed out there),
+      program, "This address is in use. A new address opens the same local database." shows
+      under the heading, and a "Start on a new address" button with "Changes not yet sent stay
+      at the old address." below a divider; using it opens the local app on another port (signed out there),
       and Cancel on the chooser afterwards still offers it.
 - [ ] With the window on Cloud, a CLI command (`user:show`) still reaches the local database, and
       the Claude Desktop MCP relay answers "Econumo is not running on this computer. Choose On this
@@ -6454,6 +6458,9 @@ phone item.
       address") the clicked button shows a spinner and the choices are disabled until the window
       moves; clicking again sends nothing more. Switch Location… stays available. If a new address
       cannot be chosen, the chooser reloads on the local failure view with its buttons enabled.
+- [ ] Keyboard on the chooser: Tab reaches each choice, then Cancel, with a clear focus outline;
+      Enter or Space picks the focused choice. After Switch Location… on a recovery view, focus
+      is on the chooser's question. A screen reader reads the current choice as "… Current".
 - [ ] In the desktop window, when the system browser cannot be opened for a provider sign-in or
       link (the shell refuses or does not answer), the sign-in page and Settings → Linked accounts
       show "Couldn't open your browser. Try again."; a server refusing the start still shows "The

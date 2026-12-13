@@ -3,3 +3,26 @@
 /* The Vite root is web/desktop, so Tailwind does not find these sources by itself. */
 @source "./";
 @source "../components/ui/button.tsx";
+
+/* First paint, before the bundle sets the theme class: the --econumo-card surface of each theme. */
+html {
+  background: #f5f5f5;
+}
+@media (prefers-color-scheme: dark) {
+  html {
+    background: #313238;
+  }
+}
+
+/* index.css uppercases every action button; this page speaks in sentence case. */
+.desktop-chooser [data-slot="button"]:not([aria-haspopup]):not([role="combobox"]) {
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+/* One focus mark for cards and actions alike, apart from hover and the Current border. */
+.desktop-chooser button:focus-visible {
+  outline: 2px solid var(--foreground);
+  outline-offset: 2px;
+  box-shadow: none;
+}

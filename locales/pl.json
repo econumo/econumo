@@ -3535,9 +3535,11 @@
     "current": "Bieżąca",
     "cancel": "Anuluj",
     "offlineTitle": "Nie można połączyć się z Econumo Cloud",
+    "offlineHint": "Sprawdź połączenie z internetem i spróbuj ponownie.",
     "retry": "Spróbuj ponownie",
     "switchLocation": "Zmień lokalizację…",
     "localFailedTitle": "Econumo nie mogło otworzyć danych na tym komputerze.",
+    "portTakenHint": "Ten adres jest zajęty. Nowy adres otwiera tę samą lokalną bazę danych.",
     "newAddress": "Uruchom pod nowym adresem",
     "newAddressWarning": "Zmiany, które nie zostały jeszcze wysłane, pozostają pod starym adresem."
   }

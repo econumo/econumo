@@ -102,6 +102,42 @@ describe('ChooserApp', () => {
     expect(screen.getByRole('button', { name: t.retry })).toBeDisabled()
   })
 
+  it('offline view explains the failure; localFailed explains a taken address only when it is taken', async () => {
+    stubState({ current: 'cloud', view: 'offline' })
+    render(<ChooserApp />)
+    expect(await screen.findByText(t.offlineHint)).toBeInTheDocument()
+    expect(screen.queryByText(t.portTakenHint)).not.toBeInTheDocument()
+    cleanup()
+
+    stubState({ current: 'local', view: 'localFailed' })
+    render(<ChooserApp />)
+    await screen.findByText(t.localFailedTitle)
+    expect(screen.queryByText(t.portTakenHint)).not.toBeInTheDocument()
+    expect(screen.queryByText(t.offlineHint)).not.toBeInTheDocument()
+    cleanup()
+
+    stubState({ current: 'local', view: 'localFailed', portTaken: true })
+    render(<ChooserApp />)
+    expect(await screen.findByText(t.portTakenHint)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: t.newAddress })).toHaveAccessibleDescription(t.newAddressWarning)
+  })
+
+  it('names the current location in its accessible name and describes each choice by its hint', async () => {
+    stubState({ current: 'local', view: 'choose' })
+    render(<ChooserApp />)
+    const local = await screen.findByRole('button', { name: t.local + ' ' + t.current })
+    expect(local).toHaveAccessibleDescription(t.localHint)
+    expect(screen.getByRole('button', { name: t.cloud })).toHaveAccessibleDescription(t.cloudHint)
+  })
+
+  it('moves focus to the heading when the view changes', async () => {
+    stubState({ current: 'cloud', view: 'offline' })
+    render(<ChooserApp />)
+    expect(await screen.findByRole('heading', { name: t.offlineTitle })).toHaveFocus()
+    await userEvent.click(screen.getByRole('button', { name: t.switchLocation }))
+    expect(await screen.findByRole('heading', { name: t.title })).toHaveFocus()
+  })
+
   it('posts through the WebView2 transport too, and does nothing without one', async () => {
     stubState({ current: '', view: 'choose' })
     const sent: string[] = []
