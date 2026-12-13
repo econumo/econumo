@@ -349,8 +349,8 @@ download rule all follow the stamp.
 The hosted app's side of this feature (the desktop marker, the loopback sign-in, the store
 presentation rules) reaches Econumo Cloud (`main`) before any desktop build with Cloud is
 distributed. Once a desktop build with Cloud is out, Cloud must not roll back below the merge
-commit of the PR that adds desktop cloud mode (Tasks 1, 4 and 5 of its plan). An older hosted
-bundle shows purchase controls in the Mac App Store build and starts OAuth as a web client,
+commit of #611, the PR that adds desktop cloud mode (record its SHA here after the merge). An
+older hosted bundle shows purchase controls in the Mac App Store build and starts OAuth as a web client,
 which the window cannot finish.
 
 ## The data folder
@@ -497,7 +497,7 @@ purchase and no call to action to buy: no Billing group in Settings, no plan, ch
 billing portal, no sale or partner offer ("Pay for {name}" included), no "upgrade" prompt, and
 no purchase wording in the subscription or trial banners, on the first paint of a cached start
 too. A read-only account sees "Your account is read-only — you can view and export your data,
-but not add or change it", and keeps Delete my data (Settings -> Profile). This is presentation
+but not add or change it", and keeps Delete my data (Settings → Profile). This is presentation
 only; access rules are the server's. `msstore` shows the usual billing screens; Partner Center
 must declare the third-party checkout used on the website (see the submission check-list).
 

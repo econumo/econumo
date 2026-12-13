@@ -6439,15 +6439,25 @@ phone item.
       and Cancel on the chooser afterwards still offers it.
 - [ ] With the window on Cloud, a CLI command (`user:show`) still reaches the local database, and
       the Claude Desktop MCP relay answers "Econumo is not running on this computer. Choose On this
-      computer to connect AI apps to local data." and the CLI still reaches the local database.
+      computer to connect AI apps to local data."
 - [ ] Analytics (store or official build): a Cloud launch sends `appDesktopCloud` (with the
       channel), a local launch sends `appDesktopLocal`, never both for one launch; the chooser
       sends nothing; a completed browser sign-in sends `appDesktopBrowserSignIn`.
 - [ ] Windows: a PC whose WebView2 Runtime is too old for the shell shows "Econumo needs a
       newer Microsoft Edge WebView2 Runtime than the one on this PC." with the download page
       opening; a PC without it shows the "not installed" message as before.
-- [ ] A page script that posts a non-string message to the window (Windows, from the Cloud
-      page's console) is ignored and the app keeps answering the next sign-in request.
+- [ ] Developer check (a build with `go build -tags inspectable`, DevTools on F12): a page script that
+      posts a non-string message to the window (Windows: F12 on the Cloud page, then
+      `chrome.webview.postMessage({})` in the console) is ignored and the app keeps answering the
+      next sign-in request. Release builds are covered by the Windows workflow's Cloud smoke.
+- [ ] After a choice on the chooser ("On this computer", "Econumo Cloud", Retry, "Start on a new
+      address") the clicked button shows a spinner and the choices are disabled until the window
+      moves; clicking again sends nothing more. Switch Location… stays available. If a new address
+      cannot be chosen, the chooser reloads on the local failure view with its buttons enabled.
+- [ ] In the desktop window, when the system browser cannot be opened for a provider sign-in or
+      link (the shell refuses or does not answer), the sign-in page and Settings → Linked accounts
+      show "Couldn't open your browser. Try again."; a server refusing the start still shows "The
+      sign-in provider returned an error. Please try again."
 
 ### Store builds (Mac App Store, Microsoft Store)
 
