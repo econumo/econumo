@@ -80,7 +80,7 @@ cloud choice.
 ### First launch and relaunch
 
 - Window shows "Where would you like to use Econumo?" with two one-click choices:
-  - **On this computer**: "Keep your budgets here. Works offline." Starts today's local app
+  - **On this computer**: "Keep your budgets on this computer only. Works offline." Starts today's local app
     (profiles / create user), unchanged.
   - **Econumo Cloud**: "Use the same budgets across your devices." Opens
     `https://app.econumo.com`.

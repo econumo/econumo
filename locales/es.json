@@ -3529,7 +3529,7 @@
   "desktopChooser": {
     "title": "¿Dónde quieres usar Econumo?",
     "local": "En este ordenador",
-    "localHint": "Tus presupuestos se quedan aquí. Funciona sin conexión.",
+    "localHint": "Tus presupuestos se quedan solo en este ordenador. Funciona sin conexión.",
     "cloud": "Econumo Cloud",
     "cloudHint": "Usa los mismos presupuestos en todos tus dispositivos.",
     "current": "Actual",
