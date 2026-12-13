@@ -8,16 +8,15 @@ Codex based on the best UX").
 ## Intent
 
 One desktop app per store, and the same app downloaded directly, serves two kinds of user: the
-one who keeps a budget on this computer (today's app) and the one who uses Econumo Cloud or their
-own Econumo server and wants it in a desktop window instead of a browser tab. The user picks on
+one who keeps a budget on this computer (today's app) and the one who uses Econumo Cloud and
+wants it in a desktop window instead of a browser tab. The user picks on
 first launch and can switch later. Nothing about the local app changes for people who choose it.
 
 ## Goals
 
-- A first-run choice: **On this computer** or **Econumo Cloud**, with **Use my own server…** for
-  self-hosters.
+- A first-run choice: **On this computer** or **Econumo Cloud**. Nothing else.
 - Cloud mode shows the hosted web app as it is, top-level in the app window (not an iframe),
-  pinned to the chosen server's origin. Other links open in the default browser.
+  pinned to the Econumo Cloud origin. Other links open in the default browser.
 - Google, Apple and custom OIDC sign-in work from the window, through the system browser.
 - The choice is remembered; **Switch Location…** changes it later. Local data is never touched by
   a switch.
@@ -31,7 +30,8 @@ first launch and can switch later. Nothing about the local app changes for peopl
 - In-app purchase (step 3). With billing hidden in `mas`, step 3 is needed only if Apple refuses
   the 3.1.3(f) reading or the owner later wants to sell inside the app.
 - Syncing or moving data between local and cloud.
-- More than one remembered custom server.
+- Self-hosted servers (owner decision, 2026-12-12: the desktop app is either local or Econumo
+  Cloud). Self-hosters keep the browser and the installable web app.
 - Mobile apps.
 
 ## Anti-goals
@@ -49,8 +49,7 @@ acting as a stand-alone companion to a paid web-based tool for VoIP, Cloud Stora
 Services, or Web Hosting do not need to use in-app purchase, provided there is no purchasing
 inside the app, or calls to action for purchase outside of the app." Budgeting is not named. If
 the reviewer refuses, the fallbacks are step 3 (in-app purchase) or a `mas` build without the
-cloud choice. A self-hosted server can render anything, including a checkout; `mas` cannot
-enforce its content (see Risks).
+cloud choice.
 
 ## Approaches
 
@@ -60,7 +59,7 @@ enforce its content (see Risks).
   the web project (its components, styling and the 11 locale catalogues), packaged into the
   binary and served by the shell itself, not by the Econumo server. The local server starts only
   in local mode. A cloud user's window opens without waiting for the SQLite backup and server
-  boot, and the page doubles as the recovery screen ("Can't reach <host>", Retry, Switch
+  boot, and the page doubles as the recovery screen ("Can't reach Econumo Cloud", Retry, Switch
   Location…) on both platforms, offline included.
 - A page of the local SPA, server always running: least new code, but every cloud user pays for
   the local backup and boot and depends on a healthy local database.
@@ -85,10 +84,6 @@ enforce its content (see Risks).
     (profiles / create user), unchanged.
   - **Econumo Cloud**: "Use the same budgets across your devices." Opens
     `https://app.econumo.com`.
-  - Under Cloud, **Use my own server…** reveals an address field (see Self-hosted servers). Not
-    offered in `mas` (see the `mas` rule).
-- Cloud needs per-location web storage (see Sessions and storage). On macOS 13 the Cloud choice
-  is shown disabled with "Needs macOS 14 or later"; the local app keeps the macOS 13 floor.
 - Start-up: if a saved location preference exists, open it. Only when none exists does an
   existing local database mean "local" (today's users upgrade straight into the local app);
   otherwise show the chooser.
@@ -104,36 +99,21 @@ enforce its content (see Risks).
 - Entering local mode starts the server (with the startup backup); leaving it stops the server
   and withdraws `listening`.
 
-### Self-hosted servers
+### Protocol check
 
-- A bare host gets `https://`; an explicit port is accepted; a trailing slash or a pasted
-  `/login` is accepted; credentials, query, fragment and other paths are rejected.
-- HTTPS with a trusted certificate is required. Plain `http://` is accepted only for loopback
-  (`localhost`, `127.0.0.1`, `::1`) on another port than the local app's: a LAN server over
-  plain HTTP would send passwords and tokens in cleartext, cannot register the service worker
-  (no offline start), and conflicts with Microsoft Store policy 10.5.4. The local app's own
-  loopback origin is reserved and refused. (Changed from an earlier draft that allowed LAN HTTP.)
-- Discovery: the shell fetches `/.well-known/econumo-desktop` (JSON: `protocol` integer and the
-  server's canonical `origin` from `ECONUMO_URL`) with a short timeout. Browser config is left
-  byte-identical. Messages: "Can't reach this server. Check your network or VPN.", "This
-  address doesn't appear to run Econumo.", "Ask your administrator to update Econumo for desktop
-  access." The field stays editable with Retry. A redirect to another origin must be confirmed
-  by selecting the destination. A server behind a sign-in proxy (the probe gets a login page) is
-  not supported in this step: "This server is behind a sign-in page the app can't pass yet."
-  (My call.)
-- One custom server is remembered beside Econumo Cloud. Replacing it asks first ("This removes
-  the saved sign-in and any changes not yet sent to <host>."); the old server's storage is
-  deleted only after the new one has opened. (My call.)
-- The protocol check runs when a server is chosen and again in the background on every launch,
-  after the cached page has loaded, so offline starts are never blocked. A lower `protocol` than
-  the app needs shows the bundled "update" page; an unreachable server keeps the cached page.
-  Econumo Cloud goes through the same check.
+- The Cloud origin is fixed per build (`https://app.econumo.com`); how a test build points at a
+  test server is left to the builder.
+- The shell fetches `GET /.well-known/econumo-desktop` (JSON `{"protocol": <int>}`) in the
+  background on every Cloud launch, after the cached page has loaded, so offline starts are
+  never blocked. A higher number than this app understands is fine; a lower `protocol` than the
+  app needs (a server rolled back) shows the bundled "update" page. An unreachable server keeps
+  the cached page. Browser config (`econumo-config.js`) stays byte-identical.
 
 ### Cloud window
 
-- Loads the server's SPA top-level. The pinned origin is exact scheme + host + effective port.
+- Loads the Cloud SPA top-level. The pinned origin is exact scheme + host + effective port.
   Same-origin `blob:` exports stay in the window; other web links go to the default browser;
-  other schemes are cancelled. Only the bundled chooser can change the pinned origin.
+  other schemes are cancelled. Only the bundled chooser can switch between local and Cloud.
 - Downloads are accepted only from the pinned origin (or its `blob:` URLs) and only when user
   initiated; today `shell_darwin.m` accepts a download before checking where it came from.
 - In the desktop app the hosted SPA uses `location.origin` as its API base, ignores any saved
@@ -146,15 +126,15 @@ enforce its content (see Risks).
   pinning would leave blank).
 - Offline: on relaunch the hosted SPA's service worker shows its cached shell before the network
   answers, and the existing offline writes keep working for that server. If the page cannot load
-  at all, the bundled page shows "Can't reach <host>", Retry and Switch Location….
+  at all, the bundled page shows "Can't reach Econumo Cloud", Retry and Switch Location….
 
 ### Sessions and storage
 
-- Each location has its own persistent web storage, so no page can read another location's
-  tokens, IndexedDB or service worker: on Windows a WebView2 profile per location (the local app
-  keeps today's store); on macOS a named `WKWebsiteDataStore` per location (macOS 14+, hence the
-  Cloud requirement above). Deleting a location deletes its whole store, never records by
-  domain (WebKit groups those by registrable domain, so a sibling host could take Cloud's data).
+- Local and Cloud are different origins (the loopback address and `app.econumo.com`), so the web
+  view's default storage already keeps their tokens, IndexedDB and service workers apart; no
+  per-location profile or data store is needed, and the macOS 13 floor stays for both modes.
+- A switch never deletes either side's data: each location keeps its session and queued offline
+  edits for the next time it is chosen.
 - **Log out** is the web app's own: it clears that location's session and cached data, revokes
   the session when online and warns before dropping unsent edits.
 
@@ -177,8 +157,7 @@ enforce its content (see Risks).
 4. The listener's page clears the fragment from history and POSTs it locally. The listener
    requires the exact `Host` on GET and POST and the exact loopback `Origin` on POST, then
    releases the code only if the nonce matches a pending attempt AND `iss` equals that attempt's
-   pinned origin. This stops a malicious self-hosted page from starting a genuine Econumo Cloud
-   sign-in and receiving the victim's Cloud code. It hands the code to the window that started
+   pinned origin. Anything else on the computer that posts to the listener gets nothing. It hands the code to the window that started
    the attempt, closes, and brings the window to the front. The tab says "You can close this tab
    and return to Econumo."
 5. The SPA calls `exchange-handoff` (or `complete-link`) with the code and its `flow` within the
@@ -212,9 +191,6 @@ accounts and the refusal for password accounts behave as today.
 - The shell appends `EconumoDesktop/<version> (<channel>)` to the web view's user agent. The
   hosted SPA derives the channel from it and applies step 1's store safeguards: no update
   notice in `mas`/`msstore`, and the usage-data line on sign-up in store builds.
-- **`mas` is Econumo Cloud only.** The app cannot vouch for what a self-hosted server renders
-  (any server can claim any protocol), so `mas` offers no custom server. (Changed from the
-  earlier "self-hosters everywhere"; direct and `msstore` keep it.)
 - In `mas`, the Cloud SPA hides, before first paint (cached starts included): Settings billing,
   plans, the billing portal and checkout links, purchase wording in the subscription and trial
   banners, sale and partner offers, and any "upgrade" prompt. A read-only account sees "This
@@ -239,11 +215,11 @@ the browser simply means the new password works in the app.
 - CLI commands always act on the local SQLite database, whatever the window shows.
 - In cloud mode the local server is stopped; the relay answers "Econumo is not running on this
   computer. Choose On this computer to connect AI apps to local data." Cloud users connect AI
-  apps to their server's own MCP endpoint (`docs/mcp-setup.md`).
+  apps to Econumo Cloud's MCP endpoint (`docs/mcp-setup.md`).
 
 ### Server and hosted SPA changes (keep small)
 
-- `GET /.well-known/econumo-desktop`: `{"protocol": <int>, "origin": "<ECONUMO_URL origin>"}`.
+- `GET /.well-known/econumo-desktop`: `{"protocol": <int>}`.
 - `start-login` / `start-link` accept `client=desktop` with port and nonce (stored in the OAuth
   state, a migration on both engines); success and failure redirects for such attempts go only
   to `http://127.0.0.1:<port>/econumo-signin`.
@@ -263,23 +239,22 @@ the browser simply means the new password works in the app.
   or `client=desktop`; `econumo-config.js` is untouched.
 - Channel decisions stay in the shell and server; the remote page learns the channel only from
   the user-agent marker, for presentation.
-- macOS: Cloud needs 14+; local stays 13+.
+- macOS 13+ for both modes, as today.
 - Regression plan, offline coverage, metrics coverage and i18n parity rules apply (CLAUDE.md).
 
 ## Left to the builder
 
 - How the chooser bundle is built and embedded (a second Vite entry is the expected route).
 - The exact bridge mechanics per engine (`WKScriptMessageHandler`, WebView2
-  `WebMessageReceived`) and the storage-profile APIs (whether go-webview2 exposes WebView2
-  profiles or needs a small addition).
+  `WebMessageReceived`).
 - Menu wiring on each platform.
 
 ## Risks and spikes
 
-- WebView2 profile support through go-webview2; named data stores and service workers on
-  macOS 14 WKWebView.
+- Service workers for `app.econumo.com` in WKWebView (macOS 13+) and WebView2: the cached
+  shell must start Cloud offline.
 - Signed `mas` and installed MSIX beside the direct build: simultaneous sign-ins, Apple's form
   POST callback, Settings linking, cancel, and bringing the window forward on return.
-- Cold and cached offline launches on a custom host on both engines.
+- Cold and cached offline Cloud launches on both engines.
 - App Review: 3.1.3(f) does not name budgeting. Submit with an expired-account walkthrough and
   review notes. Fallbacks: step 3 (in-app purchase), or step 1's local-only `mas` build.
