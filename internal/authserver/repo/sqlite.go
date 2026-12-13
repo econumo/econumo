@@ -202,6 +202,11 @@ func (sqliteQuerier) CountUserInstalledOAuthApps(ctx context.Context, db backend
 	return sqlitegen.New(db).CountUserInstalledOAuthApps(ctx, &userID)
 }
 
+func (sqliteQuerier) GetVisibleOAuthApp(ctx context.Context, db backend.DBTX, p visibleAppParams) (visibleAppRow, error) {
+	row, err := sqlitegen.New(db).GetVisibleOAuthApp(ctx, p)
+	return visibleAppRow(row), err
+}
+
 func (sqliteQuerier) ListVisibleOAuthApps(ctx context.Context, db backend.DBTX, p visibleAppsParams) ([]visibleAppRow, error) {
 	return sqlitegen.New(db).ListVisibleOAuthApps(ctx, p)
 }

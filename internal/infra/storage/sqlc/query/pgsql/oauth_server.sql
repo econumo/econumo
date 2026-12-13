@@ -204,6 +204,19 @@ LEFT JOIN oauth_app_installs i ON i.client_id = c.id AND i.user_id = $1
 WHERE c.app_origin IS NOT NULL AND (c.is_global = true OR c.owner_user_id = $2)
 ORDER BY c.created_at, c.id;
 
+-- name: GetVisibleOAuthApp :one
+SELECT c.id, c.name, c.redirect_uris, c.secret_hash, c.created_at, c.last_used_at, c.owner_user_id, c.is_global, c.app_origin,
+       a.manifest AS app_manifest, a.logo_type AS app_logo_type, a.fetched_at AS app_manifest_fetched_at, a.checked_at AS app_manifest_checked_at, a.logo AS app_logo,
+       i.state AS install_state, i.approved_origin AS install_approved_origin, i.approved_access AS install_approved_access,
+       i.approved_notifications AS install_approved_notifications, i.approval_id AS install_approval_id,
+       i.approved_at AS install_approved_at, i.launcher_text AS install_launcher_text,
+       i.created_at AS install_created_at, i.updated_at AS install_updated_at,
+       i.notify_send AS install_notify_send, i.notify_dot AS install_notify_dot, i.notify_send_since AS install_notify_send_since
+FROM oauth_clients c
+LEFT JOIN oauth_apps a ON a.client_id = c.id
+LEFT JOIN oauth_app_installs i ON i.client_id = c.id AND i.user_id = $1
+WHERE c.app_origin IS NOT NULL AND (c.is_global = true OR c.owner_user_id = $2) AND c.id = $3;
+
 -- name: ListVisibleOAuthAppRefs :many
 SELECT id, is_global, app_origin FROM oauth_clients
 WHERE app_origin IS NOT NULL AND (is_global = true OR owner_user_id = $1)

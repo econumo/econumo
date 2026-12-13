@@ -489,6 +489,89 @@ func (q *Queries) GetOAuthGrantBySpentRefreshHash(ctx context.Context, tokenHash
 	return i, err
 }
 
+const getVisibleOAuthApp = `-- name: GetVisibleOAuthApp :one
+SELECT c.id, c.name, c.redirect_uris, c.secret_hash, c.created_at, c.last_used_at, c.owner_user_id, c.is_global, c.app_origin,
+       a.manifest AS app_manifest, a.logo_type AS app_logo_type, a.fetched_at AS app_manifest_fetched_at, a.checked_at AS app_manifest_checked_at, a.logo AS app_logo,
+       i.state AS install_state, i.approved_origin AS install_approved_origin, i.approved_access AS install_approved_access,
+       i.approved_notifications AS install_approved_notifications, i.approval_id AS install_approval_id,
+       i.approved_at AS install_approved_at, i.launcher_text AS install_launcher_text,
+       i.created_at AS install_created_at, i.updated_at AS install_updated_at,
+       i.notify_send AS install_notify_send, i.notify_dot AS install_notify_dot, i.notify_send_since AS install_notify_send_since
+FROM oauth_clients c
+LEFT JOIN oauth_apps a ON a.client_id = c.id
+LEFT JOIN oauth_app_installs i ON i.client_id = c.id AND i.user_id = ?
+WHERE c.app_origin IS NOT NULL AND (c.is_global = true OR c.owner_user_id = ?) AND c.id = ?
+`
+
+type GetVisibleOAuthAppParams struct {
+	UserID      string
+	OwnerUserID *string
+	ID          string
+}
+
+type GetVisibleOAuthAppRow struct {
+	ID                           string
+	Name                         string
+	RedirectUris                 string
+	SecretHash                   *string
+	CreatedAt                    time.Time
+	LastUsedAt                   *time.Time
+	OwnerUserID                  *string
+	IsGlobal                     bool
+	AppOrigin                    *string
+	AppManifest                  *string
+	AppLogoType                  *string
+	AppManifestFetchedAt         *time.Time
+	AppManifestCheckedAt         *time.Time
+	AppLogo                      []byte
+	InstallState                 *string
+	InstallApprovedOrigin        *string
+	InstallApprovedAccess        *string
+	InstallApprovedNotifications *bool
+	InstallApprovalID            *string
+	InstallApprovedAt            *time.Time
+	InstallLauncherText          *string
+	InstallCreatedAt             *time.Time
+	InstallUpdatedAt             *time.Time
+	InstallNotifySend            *bool
+	InstallNotifyDot             *bool
+	InstallNotifySendSince       *time.Time
+}
+
+func (q *Queries) GetVisibleOAuthApp(ctx context.Context, arg GetVisibleOAuthAppParams) (GetVisibleOAuthAppRow, error) {
+	row := q.db.QueryRowContext(ctx, getVisibleOAuthApp, arg.UserID, arg.OwnerUserID, arg.ID)
+	var i GetVisibleOAuthAppRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.RedirectUris,
+		&i.SecretHash,
+		&i.CreatedAt,
+		&i.LastUsedAt,
+		&i.OwnerUserID,
+		&i.IsGlobal,
+		&i.AppOrigin,
+		&i.AppManifest,
+		&i.AppLogoType,
+		&i.AppManifestFetchedAt,
+		&i.AppManifestCheckedAt,
+		&i.AppLogo,
+		&i.InstallState,
+		&i.InstallApprovedOrigin,
+		&i.InstallApprovedAccess,
+		&i.InstallApprovedNotifications,
+		&i.InstallApprovalID,
+		&i.InstallApprovedAt,
+		&i.InstallLauncherText,
+		&i.InstallCreatedAt,
+		&i.InstallUpdatedAt,
+		&i.InstallNotifySend,
+		&i.InstallNotifyDot,
+		&i.InstallNotifySendSince,
+	)
+	return i, err
+}
+
 const insertOAuthClient = `-- name: InsertOAuthClient :exec
 
 INSERT INTO oauth_clients (id, name, redirect_uris, secret_hash, created_at, last_used_at, owner_user_id, is_global)

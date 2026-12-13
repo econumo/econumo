@@ -838,6 +838,32 @@ func TestRepo_GetGrantApp(t *testing.T) {
 	}
 }
 
+// GetVisibleApp answers exactly the ListVisibleApps entry, logo and install
+// included, and NotFound for an app the user does not see or a plain client.
+func TestRepo_GetVisibleApp(t *testing.T) {
+	e := newAppsEnv(t)
+	user := vo.MustParseId(userA)
+	other := vo.MustParseId(e.f.User(fixture.User{}))
+	own, foreign, plain := e.client(&user, false), e.client(&other, false), e.client(nil, true)
+	e.setApp(own, testApp("https://own.test", nil, e.now), &model.AppLogo{Type: model.AppLogoPNG, Data: testPNG})
+	e.setApp(foreign, testApp("https://foreign.test", nil, e.now), nil)
+	e.approve(user, own, "https://own.test")
+
+	list, err := e.r.ListVisibleApps(e.ctx, user)
+	if err != nil || len(list) != 1 {
+		t.Fatalf("ListVisibleApps = %+v %v", list, err)
+	}
+	got, err := e.r.GetVisibleApp(e.ctx, user, own)
+	if err != nil || !reflect.DeepEqual(got, list[0]) || got.Logo == nil || got.Install == nil {
+		t.Fatalf("GetVisibleApp = %+v %v, want %+v", got, err, list[0])
+	}
+	for name, id := range map[string]vo.Id{"another user's app": foreign, "a plain client": plain, "an unknown id": vo.NewId()} {
+		if _, err := e.r.GetVisibleApp(e.ctx, user, id); !isNotFound(err) {
+			t.Fatalf("%s: want NotFound, got %v", name, err)
+		}
+	}
+}
+
 // The origin and the app row are written in one transaction; a client left
 // with an origin and no app row cannot be judged (origin check, inert
 // switches), so it is refused instead of read as a plain client.

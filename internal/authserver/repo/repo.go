@@ -47,6 +47,7 @@ type (
 	markAppCheckedParams   = sqlitegen.MarkOAuthAppCheckedParams
 	claimAppCheckParams    = sqlitegen.ClaimOAuthAppCheckParams
 	visibleAppsParams      = sqlitegen.ListVisibleOAuthAppsParams
+	visibleAppParams       = sqlitegen.GetVisibleOAuthAppParams
 	findAppByOriginParams  = sqlitegen.FindUserOAuthAppByOriginParams
 	installKeyParams       = sqlitegen.GetOAuthAppInstallParams
 	upsertApprovedParams   = sqlitegen.UpsertApprovedOAuthAppInstallParams
@@ -89,6 +90,7 @@ type querier interface {
 	ListOAuthAppOrigins(ctx context.Context, db backend.DBTX) ([]appOriginRow, error)
 	CountUserInstalledOAuthApps(ctx context.Context, db backend.DBTX, userID string) (int64, error)
 	ListVisibleOAuthApps(ctx context.Context, db backend.DBTX, p visibleAppsParams) ([]visibleAppRow, error)
+	GetVisibleOAuthApp(ctx context.Context, db backend.DBTX, p visibleAppParams) (visibleAppRow, error)
 	FindUserOAuthAppByOrigin(ctx context.Context, db backend.DBTX, p findAppByOriginParams) (clientRow, error)
 	GetOAuthGrantApp(ctx context.Context, db backend.DBTX, grantID string) (grantAppRow, error)
 
@@ -663,48 +665,70 @@ func (r *Repo) ListVisibleApps(ctx context.Context, userID vo.Id) ([]model.Visib
 	}
 	out := make([]model.VisibleApp, 0, len(rows))
 	for _, row := range rows {
-		c, err := hydrateClient(clientRow{
-			ID: row.ID, Name: row.Name, RedirectUris: row.RedirectUris, SecretHash: row.SecretHash, CreatedAt: row.CreatedAt,
-			LastUsedAt: row.LastUsedAt, OwnerUserID: row.OwnerUserID, IsGlobal: row.IsGlobal, AppOrigin: row.AppOrigin,
-			AppManifest: row.AppManifest, AppLogoType: row.AppLogoType, AppManifestFetchedAt: row.AppManifestFetchedAt,
-			AppManifestCheckedAt: row.AppManifestCheckedAt,
-		})
+		v, err := hydrateVisibleApp(uid, row)
 		if err != nil {
 			return nil, err
-		}
-		v := model.VisibleApp{Client: *c}
-		if row.AppLogoType != nil {
-			v.Logo = &model.AppLogo{Type: *row.AppLogoType, Data: row.AppLogo}
-		}
-		if row.InstallState != nil {
-			in := installRow{UserID: uid, ClientID: row.ID, State: *row.InstallState, ApprovedOrigin: row.InstallApprovedOrigin,
-				ApprovedAccess: row.InstallApprovedAccess, ApprovalID: row.InstallApprovalID, ApprovedAt: row.InstallApprovedAt}
-			if row.InstallApprovedNotifications != nil {
-				in.ApprovedNotifications = *row.InstallApprovedNotifications
-			}
-			if row.InstallLauncherText != nil {
-				in.LauncherText = *row.InstallLauncherText
-			}
-			if row.InstallCreatedAt != nil {
-				in.CreatedAt = *row.InstallCreatedAt
-			}
-			if row.InstallUpdatedAt != nil {
-				in.UpdatedAt = *row.InstallUpdatedAt
-			}
-			if row.InstallNotifySend != nil {
-				in.NotifySend = *row.InstallNotifySend
-			}
-			if row.InstallNotifyDot != nil {
-				in.NotifyDot = *row.InstallNotifyDot
-			}
-			in.NotifySendSince = row.InstallNotifySendSince
-			if v.Install, err = hydrateInstall(in); err != nil {
-				return nil, err
-			}
 		}
 		out = append(out, v)
 	}
 	return out, nil
+}
+
+// GetVisibleApp is one entry of ListVisibleApps (errs.NotFound when the
+// client is not an app userID sees), reading only that app's logo.
+func (r *Repo) GetVisibleApp(ctx context.Context, userID, clientID vo.Id) (model.VisibleApp, error) {
+	uid := userID.String()
+	row, err := r.q.GetVisibleOAuthApp(ctx, r.db(ctx), visibleAppParams{UserID: uid, OwnerUserID: &uid, ID: clientID.String()})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return model.VisibleApp{}, errs.NewNotFound("OAuth client not found")
+		}
+		return model.VisibleApp{}, err
+	}
+	return hydrateVisibleApp(uid, row)
+}
+
+func hydrateVisibleApp(uid string, row visibleAppRow) (model.VisibleApp, error) {
+	c, err := hydrateClient(clientRow{
+		ID: row.ID, Name: row.Name, RedirectUris: row.RedirectUris, SecretHash: row.SecretHash, CreatedAt: row.CreatedAt,
+		LastUsedAt: row.LastUsedAt, OwnerUserID: row.OwnerUserID, IsGlobal: row.IsGlobal, AppOrigin: row.AppOrigin,
+		AppManifest: row.AppManifest, AppLogoType: row.AppLogoType, AppManifestFetchedAt: row.AppManifestFetchedAt,
+		AppManifestCheckedAt: row.AppManifestCheckedAt,
+	})
+	if err != nil {
+		return model.VisibleApp{}, err
+	}
+	v := model.VisibleApp{Client: *c}
+	if row.AppLogoType != nil {
+		v.Logo = &model.AppLogo{Type: *row.AppLogoType, Data: row.AppLogo}
+	}
+	if row.InstallState != nil {
+		in := installRow{UserID: uid, ClientID: row.ID, State: *row.InstallState, ApprovedOrigin: row.InstallApprovedOrigin,
+			ApprovedAccess: row.InstallApprovedAccess, ApprovalID: row.InstallApprovalID, ApprovedAt: row.InstallApprovedAt}
+		if row.InstallApprovedNotifications != nil {
+			in.ApprovedNotifications = *row.InstallApprovedNotifications
+		}
+		if row.InstallLauncherText != nil {
+			in.LauncherText = *row.InstallLauncherText
+		}
+		if row.InstallCreatedAt != nil {
+			in.CreatedAt = *row.InstallCreatedAt
+		}
+		if row.InstallUpdatedAt != nil {
+			in.UpdatedAt = *row.InstallUpdatedAt
+		}
+		if row.InstallNotifySend != nil {
+			in.NotifySend = *row.InstallNotifySend
+		}
+		if row.InstallNotifyDot != nil {
+			in.NotifyDot = *row.InstallNotifyDot
+		}
+		in.NotifySendSince = row.InstallNotifySendSince
+		if v.Install, err = hydrateInstall(in); err != nil {
+			return model.VisibleApp{}, err
+		}
+	}
+	return v, nil
 }
 
 func (r *Repo) FindUserAppByOrigin(ctx context.Context, userID vo.Id, origin string) (*model.OAuthClient, error) {

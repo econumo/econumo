@@ -237,20 +237,27 @@ func (pgsqlQuerier) CountUserInstalledOAuthApps(ctx context.Context, db backend.
 
 func (pgsqlQuerier) ListVisibleOAuthApps(ctx context.Context, db backend.DBTX, p visibleAppsParams) ([]visibleAppRow, error) {
 	rows, err := pgsqlgen.New(db).ListVisibleOAuthApps(ctx, pgsqlgen.ListVisibleOAuthAppsParams(p))
-	return convertRows(rows, err, func(r pgsqlgen.ListVisibleOAuthAppsRow) visibleAppRow {
-		return visibleAppRow{
-			ID: r.ID, Name: r.Name, RedirectUris: r.RedirectUris, SecretHash: r.SecretHash, CreatedAt: r.CreatedAt,
-			LastUsedAt: r.LastUsedAt, OwnerUserID: r.OwnerUserID, IsGlobal: r.IsGlobal, AppOrigin: r.AppOrigin,
-			AppManifest: r.AppManifest, AppLogoType: r.AppLogoType, AppManifestFetchedAt: r.AppManifestFetchedAt,
-			AppManifestCheckedAt: r.AppManifestCheckedAt, AppLogo: r.AppLogo, InstallState: r.InstallState,
-			InstallApprovedOrigin: r.InstallApprovedOrigin, InstallApprovedAccess: r.InstallApprovedAccess,
-			InstallApprovedNotifications: nullBool(r.InstallApprovedNotifications), InstallApprovalID: r.InstallApprovalID,
-			InstallApprovedAt: r.InstallApprovedAt, InstallLauncherText: r.InstallLauncherText,
-			InstallCreatedAt: r.InstallCreatedAt, InstallUpdatedAt: r.InstallUpdatedAt,
-			InstallNotifySend: nullBool(r.InstallNotifySend), InstallNotifyDot: nullBool(r.InstallNotifyDot),
-			InstallNotifySendSince: r.InstallNotifySendSince,
-		}
-	})
+	return convertRows(rows, err, pgVisibleAppRow)
+}
+
+func (pgsqlQuerier) GetVisibleOAuthApp(ctx context.Context, db backend.DBTX, p visibleAppParams) (visibleAppRow, error) {
+	row, err := pgsqlgen.New(db).GetVisibleOAuthApp(ctx, pgsqlgen.GetVisibleOAuthAppParams(p))
+	return pgVisibleAppRow(pgsqlgen.ListVisibleOAuthAppsRow(row)), err
+}
+
+func pgVisibleAppRow(r pgsqlgen.ListVisibleOAuthAppsRow) visibleAppRow {
+	return visibleAppRow{
+		ID: r.ID, Name: r.Name, RedirectUris: r.RedirectUris, SecretHash: r.SecretHash, CreatedAt: r.CreatedAt,
+		LastUsedAt: r.LastUsedAt, OwnerUserID: r.OwnerUserID, IsGlobal: r.IsGlobal, AppOrigin: r.AppOrigin,
+		AppManifest: r.AppManifest, AppLogoType: r.AppLogoType, AppManifestFetchedAt: r.AppManifestFetchedAt,
+		AppManifestCheckedAt: r.AppManifestCheckedAt, AppLogo: r.AppLogo, InstallState: r.InstallState,
+		InstallApprovedOrigin: r.InstallApprovedOrigin, InstallApprovedAccess: r.InstallApprovedAccess,
+		InstallApprovedNotifications: nullBool(r.InstallApprovedNotifications), InstallApprovalID: r.InstallApprovalID,
+		InstallApprovedAt: r.InstallApprovedAt, InstallLauncherText: r.InstallLauncherText,
+		InstallCreatedAt: r.InstallCreatedAt, InstallUpdatedAt: r.InstallUpdatedAt,
+		InstallNotifySend: nullBool(r.InstallNotifySend), InstallNotifyDot: nullBool(r.InstallNotifyDot),
+		InstallNotifySendSince: r.InstallNotifySendSince,
+	}
 }
 
 func nullBool(b sql.NullBool) *bool {

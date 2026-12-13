@@ -398,6 +398,7 @@ type Querier interface {
 	// variant for rationale. Postgres uses $N placeholders.
 	// See the sqlite variant for rationale on the access columns.
 	GetUserView(ctx context.Context, id string) (GetUserViewRow, error)
+	GetVisibleOAuthApp(ctx context.Context, arg GetVisibleOAuthAppParams) (GetVisibleOAuthAppRow, error)
 	GlobalCurrencyCodeExists(ctx context.Context, code string) (int64, error)
 	// The transaction feature's write rule: an owned live account, or an accepted
 	// admin or user grant on one.

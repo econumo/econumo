@@ -120,22 +120,20 @@ func (s *Service) appView(c model.OAuthClient, logo *model.AppLogo, in *model.OA
 }
 
 func (s *Service) viewApp(ctx context.Context, userID, clientID vo.Id) (model.AppView, error) {
-	apps, err := s.repo.ListVisibleApps(ctx, userID)
+	a, err := s.repo.GetVisibleApp(ctx, userID, clientID)
+	if isNotFound(err) || err == nil && s.inert(&a.Client) {
+		return model.AppView{}, userAppNotFound()
+	}
 	if err != nil {
 		return model.AppView{}, err
 	}
-	for _, a := range apps {
-		if a.Client.ID.Equal(clientID) && !s.inert(&a.Client) {
-			dots, err := s.appDots(ctx, userID, []model.VisibleApp{a}, s.clock.Now().UTC())
-			if err != nil {
-				return model.AppView{}, err
-			}
-			v := s.appView(a.Client, a.Logo, a.Install, reqctx.Language(ctx))
-			v.HasNotifications = dots[clientID]
-			return v, nil
-		}
+	dots, err := s.appDots(ctx, userID, []model.VisibleApp{a}, s.clock.Now().UTC())
+	if err != nil {
+		return model.AppView{}, err
 	}
-	return model.AppView{}, userAppNotFound()
+	v := s.appView(a.Client, a.Logo, a.Install, reqctx.Language(ctx))
+	v.HasNotifications = dots[clientID]
+	return v, nil
 }
 
 func (s *Service) countAppInstall(ctx context.Context, userID vo.Id) error {

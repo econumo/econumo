@@ -495,6 +495,7 @@ type Querier interface {
 	// object, plus the raw access_level/access_until columns (the service
 	// collapses them against the clock before putting them on the wire).
 	GetUserView(ctx context.Context, id string) (GetUserViewRow, error)
+	GetVisibleOAuthApp(ctx context.Context, arg GetVisibleOAuthAppParams) (GetVisibleOAuthAppRow, error)
 	GlobalCurrencyCodeExists(ctx context.Context, code string) (int64, error)
 	// The transaction feature's write rule: an owned live account, or an accepted
 	// admin or user grant on one.
