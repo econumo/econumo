@@ -3587,13 +3587,13 @@
       "notAllowed": "Noch nicht erlaubt",
       "drag": "Zum Neuordnen ziehen",
       "address": {
-        "title": "Über Adresse installieren",
+        "installCustom": "Eigene App installieren",
         "label": "App-Adresse",
         "placeholder": "https://app.example.com",
         "continue": "Weiter",
         "hint": "Installieren Sie nur Apps, denen Sie vertrauen.",
         "hintLocal": "Installieren Sie nur Apps, denen Sie vertrauen. Dieser Server akzeptiert auch http- und lokale Netzwerkadressen.",
-        "placeholderLocal": "http://192.168.1.10:8080",
+        "placeholderLocal": "http://nas.local:8080",
         "existing": "Diese App ist bereits installiert.",
         "open": "Öffnen",
         "readonly": "Mit einem schreibgeschützten Konto können keine Apps installiert werden."

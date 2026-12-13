@@ -204,7 +204,9 @@ test('a read-only user sees Install disabled with the read-only hint', async () 
   })
   await screen.findByText('Available apps')
   expect(screen.getByRole('button', { name: 'Install' })).toBeDisabled()
-  expect(screen.getAllByText("Installing apps isn't available on a read-only account.").length).toBeGreaterThan(0)
+  expect(screen.getByRole('button', { name: 'Install a custom app' })).toBeDisabled()
+  // one hint for both ways in
+  expect(screen.getAllByText("Installing apps isn't available on a read-only account.")).toHaveLength(1)
 })
 
 test('no installed apps shows the empty line', async () => {
@@ -229,17 +231,38 @@ test('without apps on the server the page says so and never loads the list', asy
   expect(getAppList).not.toHaveBeenCalled()
 })
 
-test('the install-by-address section is absent when the server turned it off', async () => {
+test('the custom app button is absent when the server turned install by address off', async () => {
   window.econumoConfig = { APPS: true, MCP_URL: window.location.origin + '/mcp' }
   renderPage()
   await screen.findByText('App a')
-  expect(screen.queryByText('Install by address')).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Install a custom app' })).not.toBeInTheDocument()
 })
 
-test('the install-by-address section shows when the server allows it', async () => {
+test('the custom app button opens the install popup; the page has no inline address field', async () => {
   renderPage()
   await screen.findByText('App a')
-  expect(screen.getByText('Install by address')).toBeInTheDocument()
+  expect(screen.queryByLabelText('App address')).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Install a custom app' }))
+  expect(await screen.findByRole('dialog', { name: 'Install a custom app' })).toBeInTheDocument()
+  expect(screen.getByLabelText('App address')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+})
+
+test('the custom app button is disabled offline', async () => {
+  renderPage()
+  await screen.findByText('App a')
+  act(() => onlineManager.setOnline(false))
+  expect(screen.getByRole('button', { name: 'Install a custom app' })).toBeDisabled()
+})
+
+test('on a phone the custom app button is an icon in the header', async () => {
+  setCompact(true)
+  renderPage()
+  await screen.findByText('App a')
+  const button = screen.getByRole('button', { name: 'Install a custom app' })
+  expect(button).toHaveAttribute('title', 'Install a custom app')
+  expect(button).not.toHaveTextContent('Install a custom app')
 })
 
 function setCompact(compact: boolean) {

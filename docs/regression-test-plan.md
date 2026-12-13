@@ -5776,14 +5776,14 @@ the `/oauth/token` exchange. The app UI is checked in 12d.
       `/oauth/token` refuses its refresh token (`invalid_grant`). Official apps
       keep working. `uninstall-app` still removes it. Set it `true` again
       instead: the app, its approval and its token work again.
-- [ ] With `ECONUMO_APPS_ALLOW_HTTP` unset, Settings > Apps shows the
+- [ ] With `ECONUMO_APPS_ALLOW_HTTP` unset, the Install a custom app popup shows the
       placeholder `https://app.example.com` and the hint "Install only apps you
       trust."; `preview-app` with `http://192.168.1.10:8080` answers a 400 on the
       `url` field and no request reaches that host; `https://192.168.1.10`
       answers "Econumo couldn't load this app. Check the address and try again.".
 - [ ] With `ECONUMO_APPS_ALLOW_HTTP=true` (and `ECONUMO_URL=http://localhost:<port>`,
       browser at that address), the field shows the placeholder
-      `http://192.168.1.10:8080` and the hint adds "This server also accepts http
+      `http://nas.local:8080` (a host name, never an IP address) and the hint adds "This server also accepts http
       and local network addresses."; an app served at `http://127.0.0.1:<port>`
       previews (its address shown), installs, opens in its frame, signs in, and
       its menu shows the address and Check for updates; uninstall removes it.
@@ -5928,8 +5928,10 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
 - [ ] An app's `navigate` to `/budget` opens the Budget; `navigate` to
       `/settings/profile/sessions` (or any page outside home, an account,
       Budget, Plan, Reports and Inbox) does nothing.
-- [ ] 📱 Settings > Apps looks like Settings > Categories: no toolbar button (no
-      Activity), the info card, then plain rows with
+- [ ] 📱 Settings > Apps looks like Settings > Categories: its only toolbar button
+      is "Install a custom app" (only while installing by address is on), placed
+      like Categories' Create: a + icon in the phone header, a labelled button
+      under the desktop title (no Activity); then the info card, then plain rows with
       the drag grip on the left, the logo, the name with "Official" in small grey
       text (not bold) on official apps, the description below it, "Not allowed
       yet" on apps not approved, and on a desktop the same 3-dots button on the
@@ -5965,12 +5967,25 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
 - [ ] 📱 An uninstalled official app is listed under "Available apps" with
       Install; Install brings its launcher back, and the next tap asks for
       approval again.
-- [ ] 📱 Install by address: entering the app's address and Continue shows the
-      approval facts with an Install button (Allow's half-second protection
-      applies); Install opens the app, which can call the Econumo API at once
-      (no CORS refusal in the browser console for its first calls). An address
-      already installed shows "This app is already installed." and Open. With
-      `ECONUMO_APPS_USER_INSTALL=false` the Install by address section is gone.
+- [ ] 📱 Install a custom app opens one popup (a full-screen page on a phone, a
+      dialog on a desktop, titled "INSTALL A CUSTOM APP"); the page itself has no
+      address field. Step 1: the App address field, focused, the hint "Install only
+      apps you trust.", and Cancel / Continue in the footer; Continue is greyed out
+      while the field is empty or the preview loads, and Enter works like
+      Continue. A refused address shows the message under the field. An address
+      already installed shows "This app is already installed." and Open in the
+      popup. Step 2, in the same popup: the card with the app's logo and name, the
+      "App address" row with the previewed address, the description and the
+      access list, and Not now / Install in the footer (Install's half-second
+      protection applies). Not now returns to step 1 with the address still in
+      the field; the X and Escape close the popup. Install opens the app, which
+      can call the Econumo API at once (no CORS refusal in the browser console
+      for its first calls); a refusal (for example too many apps) stays on step 2
+      under the facts. With `ECONUMO_APPS_USER_INSTALL=false` the button is gone.
+- [ ] 📱 On a read-only account the Install a custom app button is greyed out and
+      "Installing apps isn't available on a read-only account." shows once under
+      the info card (not again next to the official apps' Install). Offline the
+      button is greyed out.
 - [ ] Uninstall (in the Settings > Apps row menu or in Connected apps) of an app
       installed by address removes it from the sidebar, Settings > Apps and
       Connected apps; opening its `/apps/<id>` link afterwards shows "This app

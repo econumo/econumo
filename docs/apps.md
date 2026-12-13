@@ -477,9 +477,10 @@ operator can register apps before turning them on.
   it before first use. The address is trusted, so a private or loopback address works,
   which is how you develop locally (see [Developing locally](#developing-locally)).
   `econumo app:update <id> --refresh` fetches the manifest at once.
-- **By address**, by a user: Settings > Apps > install, with the app's https address. Needs
-  `ECONUMO_APPS_USER_INSTALL=true` (off by default) and a public address; at most 50 installed
-  apps per user. The user approves while installing.
+- **By address**, by a user: Settings > Apps > Install a custom app, with the app's https
+  address. On by default (`ECONUMO_APPS_USER_INSTALL=false` turns it off) and needs a public
+  address; at most 50 installed apps per user. The user approves in the same popup, after the
+  address step.
 
 ## Apps on a home network
 

@@ -2,6 +2,7 @@ import { useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useIsRestoring } from '@tanstack/react-query'
 import { useNavigate, useParams } from 'react-router'
+import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import type { AppDto } from '@/api/dto/apps'
 import { RouterPage } from '@/app/router-pages'
@@ -22,7 +23,7 @@ import { appsAvailable, isAppInstallByAddressEnabled } from '@/lib/config'
 import { AppLogo } from './AppLogo'
 import { AppSettingsDialog } from './AppSettingsDialog'
 import { APP_SETTINGS_PUSHED, useCloseAppSettings } from './settingsHistory'
-import { InstallByAddress } from './InstallByAddress'
+import { InstallByAddressDialog } from './InstallByAddress'
 import { isShellOrigin, shellOrigins } from './protocol'
 import { useAppInstall, useAppList, useAppOrder, useAppUninstall, useAppUpdate } from './queries'
 
@@ -35,13 +36,20 @@ export function AppsSettingsPage(): JSX.Element {
   const available = appsAvailable()
   const toList = () => void navigate(RouterPage.SETTINGS_APPS, { replace: true })
   const closeSettings = useCloseAppSettings(toList)
+  const byAddress = available && isAppInstallByAddressEnabled()
+  const [installing, setInstalling] = useState(false)
 
   return (
-    <SettingsShell title={t('apps.settings.title')} backTo={RouterPage.SETTINGS}>
+    <SettingsShell
+      title={t('apps.settings.title')}
+      backTo={RouterPage.SETTINGS}
+      actions={byAddress ? <InstallCustomAppButton onClick={() => setInstalling(true)} /> : undefined}
+    >
       {available ? (
         <>
-          <AppsSettings />
+          <AppsSettings byAddress={byAddress} />
           {appId !== undefined && <AppSettingsDialog key={appId} appId={appId} onClose={closeSettings} />}
+          {installing && <InstallByAddressDialog onClose={() => setInstalling(false)} />}
         </>
       ) : (
         <p className="px-1 py-2 text-sm text-muted-foreground">{t('apps.page.unavailable')}</p>
@@ -50,7 +58,28 @@ export function AppsSettingsPage(): JSX.Element {
   )
 }
 
-function AppsSettings() {
+// Placed like the Create action of Settings > Categories: an icon in the phone
+// header, a labelled button under the desktop title.
+function InstallCustomAppButton({ onClick }: { onClick: () => void }) {
+  const { t } = useTranslation()
+  const isCompact = useIsCompact()
+  const online = useOnline()
+  const readonly = useAccessState().state === 'readonly'
+  const label = t('apps.settings.address.installCustom')
+  const disabled = !online || readonly
+  return isCompact ? (
+    <Button type="button" size="icon" aria-label={label} title={label} disabled={disabled} onClick={onClick}>
+      <Plus className="size-4" />
+    </Button>
+  ) : (
+    <Button type="button" size="sm" disabled={disabled} onClick={onClick}>
+      <Plus className="size-4" />
+      {label}
+    </Button>
+  )
+}
+
+function AppsSettings({ byAddress }: { byAddress: boolean }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const isCompact = useIsCompact()
@@ -144,6 +173,8 @@ function AppsSettings() {
   return (
     <div className="flex flex-col gap-3">
       <InfoBox>{t('apps.settings.description')}</InfoBox>
+      {/* once for both ways in: the custom app button and the official apps' Install */}
+      {readonly && (byAddress || available.length > 0) && <p className="px-1 text-xs text-muted-foreground">{t('apps.settings.address.readonly')}</p>}
       {installed.length === 0 ? (
         <p className="px-1 py-2 text-sm text-muted-foreground">{t('apps.settings.empty')}</p>
       ) : (
@@ -157,7 +188,6 @@ function AppsSettings() {
       {available.length > 0 && (
         <section className="flex flex-col">
           <h2 className="px-1 pt-2 pb-1 text-xs uppercase text-muted-foreground">{t('apps.settings.available')}</h2>
-          {readonly && <p className="px-1 pb-1 text-xs text-muted-foreground">{t('apps.settings.address.readonly')}</p>}
           {available.map((app) => (
             <div key={app.id} className={listRowClass(isCompact, false)}>
               {/* keeps the logos in line with the rows above, which start with a grip */}
@@ -178,7 +208,6 @@ function AppsSettings() {
           ))}
         </section>
       )}
-      {isAppInstallByAddressEnabled() && <InstallByAddress />}
       <RowActionsSheet title={sheetApp?.name ?? ''} actions={sheetApp ? actionsFor(sheetApp) : null} onClose={() => setSheetApp(null)} />
       {uninstalling && (
         <ConfirmDialog

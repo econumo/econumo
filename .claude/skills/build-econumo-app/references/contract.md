@@ -49,7 +49,7 @@ Notifications are in `notifications.md`; the route list is in `allowed-routes.md
   trusted, so a private or loopback address works. `econumo app:update <id> --refresh` refetches
   the manifest now; `--app-url <origin>` moves the app; `--no-app-url` makes it a plain OAuth
   client again.
-- Users install by address (Settings > Apps) only while `ECONUMO_APPS_USER_INSTALL` is on: the
+- Users install by address (Settings > Apps > Install a custom app) only while `ECONUMO_APPS_USER_INSTALL` is on: the
   address must be `https://` and resolve to a public address; at most 50 installed apps per user.
   The user approves while installing.
 

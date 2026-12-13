@@ -3587,13 +3587,13 @@
       "notAllowed": "Ainda não permitida",
       "drag": "Arraste para reordenar",
       "address": {
-        "title": "Instalar por endereço",
+        "installCustom": "Instalar uma aplicação personalizada",
         "label": "Endereço da aplicação",
         "placeholder": "https://app.example.com",
         "continue": "Continuar",
         "hint": "Instale apenas aplicações em que confia.",
         "hintLocal": "Instale apenas aplicações em que confia. Este servidor também aceita endereços http e da rede local.",
-        "placeholderLocal": "http://192.168.1.10:8080",
+        "placeholderLocal": "http://nas.local:8080",
         "existing": "Esta aplicação já está instalada.",
         "open": "Abrir",
         "readonly": "Não é possível instalar aplicações numa conta só de leitura."

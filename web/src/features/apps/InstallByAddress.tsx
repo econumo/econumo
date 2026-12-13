@@ -1,8 +1,10 @@
-import { useId, useState, type FormEvent, type JSX } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
 import type { AppPreviewDto } from '@/api/dto/apps'
 import { RouterPage } from '@/app/router-pages'
+import { OfflineNotice } from '@/components/OfflineNotice'
+import { ResponsiveDialog, dialogActionsClass } from '@/components/ResponsiveDialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -11,6 +13,7 @@ import { useOnline } from '@/hooks/useOnline'
 import { apiErrorMessage } from '@/lib/apiError'
 import { isAppsAllowHttpEnabled } from '@/lib/config'
 import { AppApproval, notificationsAcknowledgement, type AppApprovalFacts } from './AppApproval'
+import { AppAddress, AppIdentity } from './AppIdentity'
 import { appRefusalOf } from './errors'
 import { useAppInstall, usePreviewApp } from './queries'
 
@@ -19,7 +22,9 @@ interface Shown {
   changed: boolean
 }
 
-export function InstallByAddress(): JSX.Element {
+// One popup, two steps: the address, then the consent for what its preview
+// showed. Closing it drops both.
+export function InstallByAddressDialog({ onClose }: { onClose: () => void }): JSX.Element {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const online = useOnline()
@@ -27,13 +32,29 @@ export function InstallByAddress(): JSX.Element {
   const previewApp = usePreviewApp()
   const install = useAppInstall()
   const inputId = useId()
+  const formId = useId()
+  const input = useRef<HTMLInputElement>(null)
+  const body = useRef<HTMLDivElement>(null)
   const [address, setAddress] = useState('')
   const [shown, setShown] = useState<Shown | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [installError, setInstallError] = useState<string | null>(null)
+  const [actions, setActions] = useState<HTMLDivElement | null>(null)
 
   const readonly = state === 'readonly'
   const allowHttp = isAppsAllowHttpEnabled()
   const url = address.trim()
+  const confirming = shown !== null && shown.preview.existingId === ''
+
+  // The step's own content replaces the other's, so focus follows it rather
+  // than falling to the dialog's edge.
+  useEffect(() => {
+    if (confirming) {
+      body.current?.focus()
+    } else {
+      input.current?.focus()
+    }
+  }, [confirming])
 
   const runPreview = (target: string, changed: boolean) => {
     setError(null)
@@ -46,12 +67,15 @@ export function InstallByAddress(): JSX.Element {
     })
   }
 
+  const continueDisabled = !online || readonly || url === '' || previewApp.isPending || install.isPending
+
   const onContinue = (e: FormEvent) => {
     e.preventDefault()
-    if (!online || readonly || url === '' || previewApp.isPending || install.isPending) {
+    if (continueDisabled) {
       return
     }
     setShown(null)
+    setInstallError(null)
     runPreview(url, false)
   }
 
@@ -61,7 +85,7 @@ export function InstallByAddress(): JSX.Element {
     if (!online) {
       return
     }
-    setError(null)
+    setInstallError(null)
     install.mutate(
       { url: preview.origin, access: facts.access, notifications: facts.notifications, ...notificationsAcknowledgement(facts) },
       {
@@ -71,59 +95,92 @@ export function InstallByAddress(): JSX.Element {
             runPreview(preview.origin, true)
             return
           }
-          setShown(null)
-          setError(apiErrorMessage(err))
+          setInstallError(apiErrorMessage(err))
         },
       },
     )
   }
 
+  const onNotNow = () => {
+    setShown(null)
+    setInstallError(null)
+  }
+
+  const footer = confirming ? (
+    // The consent's own Not now / Install land here, so it keeps its state and arming.
+    <div ref={setActions} className={dialogActionsClass} />
+  ) : (
+    <div className={dialogActionsClass}>
+      <Button type="button" variant="secondary" onClick={onClose}>
+        {t('common.button.cancel.label')}
+      </Button>
+      <Button type="submit" form={formId} disabled={continueDisabled}>
+        {t('apps.settings.address.continue')}
+      </Button>
+    </div>
+  )
+
   return (
-    <section className="flex flex-col gap-3">
-      <h2 className="px-1 text-xs uppercase text-muted-foreground">{t('apps.settings.address.title')}</h2>
-      <form noValidate className="flex flex-col gap-2 px-1" onSubmit={onContinue}>
-        <Label htmlFor={inputId}>{t('apps.settings.address.label')}</Label>
-        <div className="flex gap-2">
-          <Input
-            id={inputId}
-            type="url"
-            inputMode="url"
-            autoComplete="off"
-            spellCheck={false}
-            placeholder={t(allowHttp ? 'apps.settings.address.placeholderLocal' : 'apps.settings.address.placeholder')}
-            value={address}
-            disabled={readonly}
-            onChange={(e) => setAddress(e.target.value)}
-          />
-          <Button type="submit" variant="secondary" disabled={!online || readonly || url === '' || previewApp.isPending || install.isPending}>
-            {t('apps.settings.address.continue')}
-          </Button>
-        </div>
-        {error && <p className="text-sm text-destructive">{error}</p>}
-        <p className="text-xs text-muted-foreground">
-          {readonly ? t('apps.settings.address.readonly') : t(allowHttp ? 'apps.settings.address.hintLocal' : 'apps.settings.address.hint')}
-        </p>
-      </form>
-      {shown && shown.preview.existingId !== '' && (
-        <div className="flex items-center gap-3 rounded-lg bg-econumo-card px-3 py-2.5">
-          <p className="min-w-0 flex-1 text-sm">{t('apps.settings.address.existing')}</p>
-          <Button asChild variant="secondary" size="sm">
-            <Link to={RouterPage.APP(shown.preview.existingId)}>{t('apps.settings.address.open')}</Link>
-          </Button>
-        </div>
-      )}
-      {shown && shown.preview.existingId === '' && (
-        <AppApproval
-          key={shown.preview.origin}
-          facts={{ ...factsOf(shown.preview), isGlobal: false }}
-          allowLabel={t('apps.approval.install')}
-          pending={install.isPending || install.isSuccess || previewApp.isPending || !online}
-          changed={shown.changed}
-          onAllow={(facts) => onAllow(shown.preview, facts)}
-          onNotNow={() => setShown(null)}
-        />
-      )}
-    </section>
+    <ResponsiveDialog
+      open
+      caps
+      fullScreen
+      scrollBody
+      initialFocus={input}
+      onOpenChange={(open) => !open && onClose()}
+      title={t('apps.settings.address.installCustom')}
+      footer={footer}
+    >
+      <div ref={body} tabIndex={-1} className="flex flex-col gap-4 outline-none">
+        <OfflineNotice />
+        {shown && confirming ? (
+          <>
+            <AppIdentity app={{ ...shown.preview, isGlobal: false }} />
+            <AppAddress origin={shown.preview.origin} />
+            <AppApproval
+              key={shown.preview.origin}
+              embedded
+              actionsTarget={actions}
+              facts={{ ...factsOf(shown.preview), isGlobal: false }}
+              allowLabel={t('apps.approval.install')}
+              pending={install.isPending || install.isSuccess || previewApp.isPending || !online || readonly}
+              changed={shown.changed}
+              error={installError}
+              onAllow={(facts) => onAllow(shown.preview, facts)}
+              onNotNow={onNotNow}
+            />
+          </>
+        ) : (
+          <form id={formId} noValidate className="flex flex-col gap-2 px-1" onSubmit={onContinue}>
+            <Label htmlFor={inputId}>{t('apps.settings.address.label')}</Label>
+            <Input
+              ref={input}
+              id={inputId}
+              type="url"
+              inputMode="url"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder={t(allowHttp ? 'apps.settings.address.placeholderLocal' : 'apps.settings.address.placeholder')}
+              value={address}
+              disabled={readonly}
+              onChange={(e) => setAddress(e.target.value)}
+            />
+            {error && <p className="text-sm text-destructive">{error}</p>}
+            <p className="text-xs text-muted-foreground">
+              {readonly ? t('apps.settings.address.readonly') : t(allowHttp ? 'apps.settings.address.hintLocal' : 'apps.settings.address.hint')}
+            </p>
+            {shown && (
+              <div className="mt-2 flex items-center gap-3 rounded-lg bg-econumo-card px-3 py-2.5">
+                <p className="min-w-0 flex-1 text-sm">{t('apps.settings.address.existing')}</p>
+                <Button asChild variant="secondary" size="sm">
+                  <Link to={RouterPage.APP(shown.preview.existingId)}>{t('apps.settings.address.open')}</Link>
+                </Button>
+              </div>
+            )}
+          </form>
+        )}
+      </div>
+    </ResponsiveDialog>
   )
 }
 
