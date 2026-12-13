@@ -131,6 +131,15 @@ it('precaches every shell file on install', async () => {
   expect([...caches.store.get('econumo-shell-v1')!.keys()]).toEqual(FILES.map((f) => ORIGIN + f))
 })
 
+const cacheModes = () => Object.fromEntries(fetchMock.mock.calls.map(([r]) => [new URL(r.url).pathname, r.cache]))
+
+it('an install takes fingerprinted assets from the browser cache and every other shell file from the server', async () => {
+  fetchMock = sameBuild('v2')
+  boot('v2')
+  await lifecycle('install')
+  expect(cacheModes()).toEqual({ '/': 'reload', '/assets/index-abc.js': 'default', '/icons/logo.png': 'reload' })
+})
+
 it('opens the network copy of the shell when online, leaving the offline copy to the precache', async () => {
   fetchMock = online('newer build')
   const event = fetchEvent('/budget/123', 'navigate')
@@ -472,6 +481,12 @@ it('refresh downloads the shell again and drops every other cached file', async 
   expect(await refresh()).toEqual({ ok: true })
   expect([...caches.store.keys()].sort()).toEqual([CONFIG_CACHE, 'econumo-shell-v1'])
   expect(await (await caches.api.match('/'))!.text()).toBe(page('v2'))
+})
+
+it('refresh downloads every shell file from the server, fingerprinted assets included', async () => {
+  fetchMock = sameBuild('v2')
+  expect(await refresh()).toEqual({ ok: true })
+  expect(cacheModes()).toEqual({ '/': 'reload', '/assets/index-abc.js': 'reload', '/icons/logo.png': 'reload' })
 })
 
 it('refresh keeps the runtime config the app is running with', async () => {

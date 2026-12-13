@@ -54,6 +54,9 @@ func TestHealthCheck_OK(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status=%d want 200", resp.StatusCode)
 	}
+	if cc := resp.Header.Get("Cache-Control"); cc != "no-store" {
+		t.Fatalf("Cache-Control=%q want no-store: a cached answer reports a dead server as up", cc)
+	}
 	var env struct {
 		Success bool            `json:"success"`
 		Data    map[string]bool `json:"data"`

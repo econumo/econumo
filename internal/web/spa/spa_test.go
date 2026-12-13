@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 )
 
 // newSPAFS builds a minimal built-SPA layout (index.html + one real asset)
@@ -230,5 +231,43 @@ func TestSPA_WellKnownIsNeverTheShell(t *testing.T) {
 		if code, _ := get(t, h, p); code != http.StatusNotFound {
 			t.Fatalf("%s: status=%d want 404", p, code)
 		}
+	}
+}
+
+// Embedded files have no modification time, so the ETag is the only validator:
+// without it every revalidation of a no-cache file downloads it whole.
+func TestSPA_ETagRevalidation(t *testing.T) {
+	h := Handler(newSPAFS(t), map[string]any{"VERSION": "1.0.0"})
+	for _, p := range []string{"/", "/accounts", "/econumo-config.js", "/assets/econumo.abc123.svg"} {
+		t.Run(p, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, p, nil))
+			tag := rec.Header().Get("ETag")
+			if rec.Code != http.StatusOK || !strings.HasPrefix(tag, `W/"`) {
+				t.Fatalf("%s: status=%d ETag=%q, want 200 with a weak ETag", p, rec.Code, tag)
+			}
+			req := httptest.NewRequest(http.MethodGet, p, nil)
+			req.Header.Set("If-None-Match", tag)
+			rec = httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			if rec.Code != http.StatusNotModified || rec.Body.Len() != 0 {
+				t.Fatalf("%s: revalidation status=%d body=%d bytes, want 304 with no body", p, rec.Code, rec.Body.Len())
+			}
+		})
+	}
+}
+
+func TestSPA_ETagFollowsContent(t *testing.T) {
+	fsys := newSPAFS(t)
+	h := Handler(fsys, nil)
+	tagOf := func() string {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+		return rec.Header().Get("ETag")
+	}
+	before := tagOf()
+	fsys["index.html"] = &fstest.MapFile{Data: []byte("<!doctype html><title>spa, next build</title>"), ModTime: time.Now()}
+	if after := tagOf(); after == before {
+		t.Fatalf("ETag stayed %q after index.html changed", before)
 	}
 }
