@@ -417,7 +417,13 @@ func beginPage(c *edge.Chromium) error {
 		}
 		applyOptionalSettings(c)
 		c.Resize()
-		c.Navigate(shell.opts.URL)
+		// Switch Location… chosen while WebView2 was starting has moved the
+		// pin: the start URL would be refused and handed to the system browser
+		// (with the desktop key in its fragment), and the switch's own
+		// navigation is already queued for drainWork.
+		if shell.opts.KeepsInWindow(shell.opts.URL, true) {
+			c.Navigate(shell.opts.URL)
+		}
 		c.Focus()
 		shell.started = true
 		drainWork()

@@ -106,6 +106,22 @@ describe('in the desktop window', () => {
     expect(useDesktopSignIn.getState()).toMatchObject({ active: null, waiting: false })
   })
 
+  it('a start whose nonce cannot be stored cancels the attempt and opens nothing', async () => {
+    server.use(http.post('*/api/v1/oauth/start-login', () => HttpResponse.json({ ...START, data: { url: 'https://idp/1', flow: 'f1' } })))
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('blocked', 'SecurityError')
+    })
+    try {
+      const { result } = renderHook(() => useStartOAuth(), { wrapper })
+      await expect(result.current.mutateAsync({ provider: 'google', intent: 'login' })).rejects.toThrow()
+    } finally {
+      setItem.mockRestore()
+    }
+    expect(shell.opened()).toEqual([])
+    expect(shell.cancelled()).toEqual(['nonce-1'])
+    expect(useDesktopSignIn.getState()).toMatchObject({ active: null, waiting: false })
+  })
+
   it('a successful exchange reports the browser sign-in', async () => {
     server.use(http.post('*/api/v1/oauth/exchange-handoff', () =>
       HttpResponse.json({ token: 'eco_ses_new', user: { id: 'u1', options: [], accessLevel: 'full', accessUntil: '', createdAt: '2020-01-01 00:00:00' } })))

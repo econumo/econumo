@@ -38,6 +38,14 @@ export function takeOAuthFlow(): string {
   }
 }
 
+function peekOAuthFlow(): string {
+  try {
+    return flowStore().getItem(FLOW_KEY) ?? ''
+  } catch {
+    return ''
+  }
+}
+
 function forgetOAuthFlow(): void {
   try {
     flowStore().removeItem(FLOW_KEY)
@@ -60,7 +68,7 @@ function rememberDesktopNonce(nonce: string): void {
   try {
     flowStore().setItem(DESKTOP_NONCE_KEY, nonce)
   } catch {
-    // the listener then matches no result and the sign-in times out in the shell
+    // startInDesktopShell reads it back and refuses the start
   }
 }
 
@@ -169,6 +177,11 @@ async function startInDesktopShell(provider: OAuthProviderId, intent: 'login' | 
     }
     rememberOAuthFlow(flow)
     rememberDesktopNonce(nonce)
+    // Without both the listener can match no result and the exchange has no
+    // flow secret: the dialog would wait until cancelled.
+    if (storedDesktopNonce() !== nonce || !peekOAuthFlow()) {
+      throw new Error('desktop sign-in state not stored')
+    }
     useDesktopSignIn.setState({ active: { nonce, intent } })
     await openInBrowser(url)
   } catch (err) {
