@@ -6,12 +6,17 @@
 package spa
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io/fs"
 	"net/http"
 	"path"
 	"strings"
+	"sync"
+	"time"
 )
 
 // indexFile is the SPA entrypoint served for client-routed paths.
@@ -24,6 +29,7 @@ const indexFile = "index.html"
 // as the SPA shell).
 func Handler(fsys fs.FS, overrides map[string]any) http.Handler {
 	fileServer := http.FileServerFS(fsys)
+	tags := &etags{fsys: fsys, byName: map[string]etagEntry{}}
 
 	// The runtime config is the one templated response. When the caller
 	// supplies a config map (production: internal/web/router always builds a
@@ -44,6 +50,7 @@ func Handler(fsys fs.FS, overrides map[string]any) http.Handler {
 		}
 		runtimeConfig = fmt.Appendf(nil, "window.econumoConfig = %s;\n", marshaled)
 	}
+	runtimeConfigTag := etagOf(runtimeConfig)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Clean the request path to prevent directory traversal. path.Clean on
 		// an absolute-rooted path collapses ".." segments safely.
@@ -60,7 +67,7 @@ func Handler(fsys fs.FS, overrides map[string]any) http.Handler {
 		}
 
 		if cleaned == "/econumo-config.js" && runtimeConfig != nil {
-			serveRuntimeConfig(w, runtimeConfig)
+			serveRuntimeConfig(w, r, runtimeConfig, runtimeConfigTag)
 			return
 		}
 
@@ -79,6 +86,7 @@ func Handler(fsys fs.FS, overrides map[string]any) http.Handler {
 
 		if fileExists(fsys, name) {
 			setCacheControl(w, cleaned)
+			tags.set(w, name)
 			fileServer.ServeHTTP(w, r)
 			return
 		}
@@ -99,14 +107,66 @@ func Handler(fsys fs.FS, overrides map[string]any) http.Handler {
 
 		// SPA fallback: serve index.html for client-side routes.
 		setCacheControl(w, "/"+indexFile)
+		tags.set(w, indexFile)
 		http.ServeFileFS(w, r, fsys, indexFile)
 	})
 }
 
-func serveRuntimeConfig(w http.ResponseWriter, content []byte) {
+func serveRuntimeConfig(w http.ResponseWriter, r *http.Request, content []byte, tag string) {
 	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
-	w.Write(content)
+	w.Header().Set("ETag", tag)
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(content))
+}
+
+// Files embedded in the binary carry no modification time, so without an ETag
+// a no-cache file can never be answered 304 and every revalidation downloads it
+// whole. The tag is weak because Compress serves the same file gzipped or not.
+// Entries are keyed by size and mtime so a directory on disk that changes under
+// a running server (local development) gets fresh tags.
+type etags struct {
+	fsys   fs.FS
+	mu     sync.Mutex
+	byName map[string]etagEntry
+}
+
+type etagEntry struct {
+	size    int64
+	modTime time.Time
+	tag     string
+}
+
+func (e *etags) set(w http.ResponseWriter, name string) {
+	if tag := e.get(name); tag != "" {
+		w.Header().Set("ETag", tag)
+	}
+}
+
+func (e *etags) get(name string) string {
+	info, err := fs.Stat(e.fsys, name)
+	if err != nil {
+		return ""
+	}
+	e.mu.Lock()
+	entry, ok := e.byName[name]
+	e.mu.Unlock()
+	if ok && entry.size == info.Size() && entry.modTime.Equal(info.ModTime()) {
+		return entry.tag
+	}
+	data, err := fs.ReadFile(e.fsys, name)
+	if err != nil {
+		return ""
+	}
+	tag := etagOf(data)
+	e.mu.Lock()
+	e.byName[name] = etagEntry{size: info.Size(), modTime: info.ModTime(), tag: tag}
+	e.mu.Unlock()
+	return tag
+}
+
+func etagOf(data []byte) string {
+	sum := sha256.Sum256(data)
+	return `W/"` + hex.EncodeToString(sum[:16]) + `"`
 }
 
 // setCacheControl picks the caching policy by path. Vite-fingerprinted files
@@ -115,8 +175,7 @@ func serveRuntimeConfig(w http.ResponseWriter, content []byte) {
 // name across deploys and must revalidate on every load: without an explicit
 // Cache-Control, iOS home-screen web apps heuristically cache the shell across
 // launches and keep running the old bundle until the icon is re-added.
-// no-cache still allows storing — revalidation is a cheap 304 via
-// Last-Modified/If-Modified-Since.
+// no-cache still allows storing — revalidation is a cheap 304 via the ETag.
 func setCacheControl(w http.ResponseWriter, cleaned string) {
 	if strings.HasPrefix(cleaned, "/assets/") {
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")

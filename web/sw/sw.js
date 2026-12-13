@@ -118,10 +118,10 @@ function keepable(response) {
 // and belong to this build: a redirect is a sign-in gateway, a page naming no
 // asset a proxy's answer to every path, and one naming other assets a server
 // already on another build, whose own worker brings it.
-async function downloadShell() {
+async function downloadShell(fresh) {
   // the first failure stops the rest: nothing is kept unless every file arrived
   const batch = new AbortController()
-  const downloads = await inBatches(files, SHELL_DOWNLOADS, (f) => downloadShellFile(f, batch.signal), () => batch.abort())
+  const downloads = await inBatches(files, SHELL_DOWNLOADS, (f) => downloadShellFile(f, fresh, batch.signal), () => batch.abort())
   const [, shell] = downloads.find(([f]) => f === SHELL_URL)
   const assets = (await shell.clone().text()).match(/\/assets\/[^"'\s>]+/g) ?? []
   if (assets.length === 0 || !assets.every((a) => files.includes(a))) {
@@ -134,7 +134,9 @@ async function downloadShell() {
 // requests at a time, and a response marked Cache-Control: no-store (which hosting in front of the
 // server can add on its own) keeps its slot until its body is read: waiting for every response before
 // reading any would stall the install until the browser kills it.
-async function downloadShellFile(f, stop) {
+// A fingerprinted /assets/ file never changes under its name, so an install takes the browser's copy
+// and downloads only what this build changed; a refresh downloads every file again.
+async function downloadShellFile(f, fresh, stop) {
   const controller = new AbortController()
   const abort = () => controller.abort()
   stop.addEventListener('abort', abort)
@@ -145,7 +147,8 @@ async function downloadShellFile(f, stop) {
   }
   progressed()
   try {
-    const response = await fetch(new Request(f, { cache: 'reload', signal: controller.signal }))
+    const cache = !fresh && f.startsWith('/assets/') ? 'default' : 'reload'
+    const response = await fetch(new Request(f, { cache, signal: controller.signal }))
     // "/" is the one file that is a page; its content is checked by downloadShell
     if (!response.ok || response.redirected || (f !== SHELL_URL && isPage(response))) {
       // an unread body would keep holding its request
@@ -217,7 +220,7 @@ async function storeShell(downloads) {
 }
 
 async function precache() {
-  await storeShell(await downloadShell())
+  await storeShell(await downloadShell(false))
 }
 
 // "Clear cache and reload": download this build's shell again. Nothing is
@@ -225,7 +228,7 @@ async function precache() {
 // unreachable) leaves the app still able to start offline. Other workers'
 // caches are not ours to drop: a newer one may be installing right now.
 async function refresh() {
-  await storeShell(await downloadShell())
+  await storeShell(await downloadShell(true))
   await caches.delete(RUNTIME)
 }
 
