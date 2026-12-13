@@ -60,8 +60,9 @@ React 19 + Vite + TypeScript, sqlc with SQLite and PostgreSQL migrations.
   every released version, comments only for the non-obvious why.
 - Rollout: the hosted SPA side (Tasks 1, 4, 5) reaches Econumo Cloud (`main`) before any
   desktop build with Tasks 6–9 is distributed. `docs/desktop.md` records the first `main`
-  commit containing Task 4 as the oldest build Cloud may roll back to once a `mas` build is
-  out (an older bundle shows purchase controls).
+  commit containing Tasks 1, 4 and 5 (this PR's merge) as the oldest build Cloud may roll back
+  to once a desktop build with Cloud is out (an older bundle shows purchase controls in `mas`
+  and starts OAuth as `web`, which the window cannot finish).
 
 ## Review Focus
 
@@ -94,15 +95,18 @@ Owning tasks: 1 → Tasks 3, 5, 7; 2 → Task 7; 3 → Task 9; 4 → Tasks 2, 7;
   goldens)
 
 **Interfaces:**
-- Produces: `model.OAuthClientDesktop = "desktop"`; `StartOAuthRequest{ReturnPort int
-  json:"returnPort"; ReturnNonce string json:"returnNonce"}`; `OAuthState{ReturnPort int;
+- Produces: `model.OAuthClientDesktop = "desktop"`; `StartOAuthRequest{ReturnPort
+  json.RawMessage json:"returnPort"; ReturnNonce json.RawMessage json:"returnNonce"}`, parsed
+  (integer / string) only when `Client == "desktop"`, so a web request with wrong-typed extras
+  decodes and validates exactly as today; accessors `Port() int` and `Nonce() string`; `OAuthState{ReturnPort int;
   ReturnNonce string}`; the loopback URL format in Global Constraints.
 
 - [ ] **Step 1: Failing validation tests** (`oauth_test.go`, provider always set): `{Provider:
   "google", Client:"desktop", ReturnPort:50123, ReturnNonce:"abcdefghijklmnop"}` valid; desktop
   with port 0 / 1023 / 65536 → `returnPort`; nonce `""` / `"short"` / 16 chars with a space →
   `returnNonce` (rule `^[A-Za-z0-9_-]{16,128}$`); web with a port or nonce stays valid and the
-  fields are ignored (not stored), as unknown fields are today; keep a real unknown-client row
+  fields are ignored (not stored), as unknown fields are today, including wrong-typed values
+  (`"returnPort":"x"` on web login and web link stays a 200 at the HTTP level); keep a real unknown-client row
   (`Client:"app"` → `client`); the old `Client:"desktop"` row without port now fails on
   `returnPort`. In `internal/test/apiparity/catalogue_oauth.go`, replace the invalid-client
   example `desktop` with `app`.
@@ -235,7 +239,10 @@ kept. Other paths 404. Timeout → close and call `expired(nonce)`.
   - `client.test.ts` with a recording adapter: in the shell, a request whose resolved URL
     (absolute URL, or `baseURL` override) is another origin is rejected and the adapter records
     **zero** requests — with and without a stored token, and for login-user and exchange-handoff
-    bodies; same-origin requests pass; outside the shell nothing changes.
+    bodies; same-origin requests pass; outside the shell nothing changes. In the shell the API
+    client uses axios's `fetch` adapter with `fetchOptions: { redirect: 'error' }`, so a 307/308
+    to another origin never re-sends a password or handoff body; a test with a mocked `fetch`
+    asserts the option on login-user and exchange-handoff calls.
   - Install prompt unavailable and the Push row absent (Inbox and Telegram rows present) in the shell.
   - Registration page shows the usage-data line when `inDesktopShell() && isStoreBuild() &&
     isProductAnalyticsBuild()`, not otherwise.
@@ -267,6 +274,8 @@ kept. Other paths 404. Timeout → close and call `expired(nonce)`.
 **Interfaces:**
 - Consumes: `inDesktopShell()` (Task 4).
 - Produces (wire contract for Tasks 6–7):
+  - every page → shell message also carries `"doc":"<random id minted at page load>"`; every
+    shell → page reply or event echoes it
   - page → shell: a JSON **string** through `window.webkit.messageHandlers.econumo.postMessage`
     (macOS) or `window.chrome.webview.postMessage` (Windows):
     `{"id":"<uuid>","op":"signin.begin"}`, `{"op":"signin.cancel","nonce":"…"}`,
@@ -284,25 +293,33 @@ Flow in the shell: `useStartOAuth` bumps an in-memory attempt counter BEFORE any
 `beginSignIn` → `startLogin`/`startLink` with `client:'desktop', returnPort, returnNonce`; after
 each await it stops (and cancels the shell attempt) if the counter moved, so a late first
 response never overwrites the second. Only then: remember `flow` and the nonce in
-`sessionStorage` (one slot each) → `openInBrowser(url)` → show `DesktopSignInDialog`. On page
-load in the shell, a stored nonce with no live attempt in memory is an abandoned attempt
-(reload): send `signin.cancel` for it and clear both slots. Cancel → `cancelSignIn(nonce)`, clear both slots. A result or expiry
-whose nonce is not the stored one is ignored. Result login → `location.assign('/oauth/callback#handoff=' + code)`;
-link → `/settings/profile/linked-accounts#linkHandoff=…`; error → the existing `oauthError`
+`sessionStorage` (one slot each) → `openInBrowser(url)` → show `DesktopSignInDialog`. Results
+are received by `DesktopSignInListener`, mounted once at the app root ABOVE `RequireAuth` in
+the shell, so App lock or leaving the page never drops them. On page load in the shell, a stored
+nonce with no live attempt in memory is an abandoned attempt (reload): send `signin.cancel` for
+it and clear the nonce slot only (`flow` is replaced by the next start or taken by the callback).
+On an accepted result the listener clears the nonce slot BEFORE navigating and keeps `flow`
+for the exchange. Cancel → `cancelSignIn(nonce)`, clear both slots. A result or expiry
+whose nonce is not the stored one is ignored. Result login → `location.assign('/oauth/callback#handoff=' + code)` (a public route, not behind
+App lock); link → the listener itself calls `complete-link` with the code and `flow` (the
+session is already held, App lock or not) and then navigates to
+`/settings/profile/linked-accounts`; error → the existing `oauthError`
 pages; expired → dialog closes with no message. `appDesktopBrowserSignIn` fires after a
 successful exchange or link completion that began in the shell. `LogoutPage` in the shell: a
 non-empty `logoutUrl` → `openInBrowser(logoutUrl)` (works for a same-origin OIDC URL too), then
 `/login` only after the shell acknowledges the open (`{"id":…,"op":"open"}` → `{"id":…,"ok":…}`);
 on `ok:false` or no reply in 5 s the window still goes to `/login`, and the end-session URL is
-shown as a link to open by hand. Outside the shell everything is byte-identical.
+shown there as a link the user can copy or open (test: a refused same-origin OIDC open leaves
+that link on `/login`). Outside the shell everything is byte-identical.
 
 - [ ] **Step 1: Failing tests:** bridge sends a string and resolves only on its `id`, ignores
   echoes and other ids, times out; `useStartOAuth` in the shell sends desktop fields and never
   assigns the provider URL; outside the shell the request is `{provider, client:'web'}`; two
   starts whose first `startLogin` resolves last → the stored flow, nonce and opened URL are the
   second's; after a reload the abandoned nonce is cancelled and its late result ignored; expiry
-  closes the dialog; a link result arriving while App lock is engaged completes after unlock
-  (within the 60 s handoff) and lands on the linked-accounts page with the identity linked; logout in the shell calls `openInBrowser`
+  closes the dialog; a link result arriving while App lock is engaged is completed at once by the
+  root listener (identity linked even if unlock takes longer than 60 s); after a successful login
+  result the callback page still finds `flow` (the reload cleanup does not erase it); logout in the shell calls `openInBrowser`
   with the end-session URL and lands on `/login`.
 - [ ] **Step 2: Run** `pnpm vitest run src/lib/desktopBridge.test.ts src/features/auth src/features/settings` — FAIL.
 - [ ] **Step 3: Implement.** **Step 4: Run** tests, lint, `tsc -b`, metrics coverage, i18n guard — PASS.
@@ -372,7 +389,7 @@ CSP.
   func evalInWindow(js string)      // any goroutine
   func bringWindowToFront()
   func setWindowTitle(title string)
-  func openExternally(url string)   // existing per-platform function, http(s) only
+  func openExternally(url string) bool // per-platform, http(s) only; false when the OS refused
   ```
   `newController(dir string, deps controllerDeps) *controller` with `initialURL() string`,
   `pinned() string`, `keepsInWindow(url string, boot bool) bool`, `allowsDownload(url string) bool`,
@@ -388,9 +405,13 @@ Rules:
 - Chooser server: `127.0.0.1:0`; exact `Host`; serves the assets and `state.json` with
   `Cache-Control: no-store` and CSP `default-src 'self'; frame-ancestors 'none'; base-uri 'none'`.
 - `pinned()` is the chooser, local or Cloud origin; it changes only when the controller navigates.
+- Replies, results and `front` go only to the document that asked: the page puts a random
+  `doc` id (minted at load) in every message, the controller remembers the latest `doc` per
+  pinned origin and drops any queued reply or event whose `doc` is no longer current; the page
+  ignores replies whose `id` it does not hold.
 - Bridge: body ≤ 16 KiB (an OIDC end-session URL carries the ID token), a JSON object, else
   dropped. `signin.*` and `open` only when `origin ==
-  cloudOrigin()` and Cloud is pinned. `open` accepts `https:` only and calls `openExternal`.
+  cloudOrigin()` and Cloud is pinned. `open` accepts `https:` only, calls `openExternal` and replies with its result as `ok`.
   `location.*` only when `origin` is the chooser origin and the chooser is pinned. Unknown ops
   dropped silently. Replies via `encoding/json` into the `receive(...)` call. A sign-in result
   or expiry is evaluated only while Cloud is still pinned (else dropped); a result also calls
@@ -400,6 +421,10 @@ Rules:
   local server (waits), navigate to Cloud. `Cancel` returns to the current location without
   touching the server. `location.retry` retries the saved location (local start again, or
   re-navigate Cloud). Leaving Cloud cancels any sign-in attempt.
+- Returning to local keeps the saved port: if it is taken (the other installed build, another
+  process), show `localFailed` with Retry instead of picking a new port (`choosePort` and the
+  bind retry in `runApp` would move the local app to a new origin). First-launch and plain
+  startup port selection stay as today.
 - Neither the chooser listener nor a sign-in listener may hold the saved local port: if the OS
   hands out that port, close and bind again (`choosePort` would otherwise move the local app to
   a new origin, stranding its origin-scoped offline edits).
@@ -418,7 +443,8 @@ Rules:
   (local → Cloud → local → Cloud: never two servers alive, `listening` belongs to the live one);
   `TestCloudLoadFailureShowsOffline` + `TestRetryReloadsCloud` + `TestOfflineSwitchShowsChooser`;
   `TestLocalStartFailureShowsLocalFailed` + `TestRetryAfterLocalFailureRetriesLocal`;
-  `TestChooseLocalReusesRunningServer`; `TestListenersAvoidSavedPort`;
+  `TestChooseLocalReusesRunningServer`; `TestReturnToLocalKeepsPort` (port taken → localFailed,
+  saved port unchanged, Retry succeeds once it is free); `TestListenersAvoidSavedPort`;
   `TestLoadFailedIgnoredForOtherOrigin`; `TestCancelKeepsServer`; `TestBridgeOriginRules`
   (signin.begin from the chooser origin, location.choose from Cloud, location.choose from the
   chooser origin while Cloud is pinned, anything from `https://evil.test`: all dropped);
@@ -441,8 +467,9 @@ Requirements: `//export` Go callbacks for keepsInWindow, allowsDownload, message
 switch; the `.m` file drops its own link rules and asks Go. `applicationNameForUserAgent` = the
 suffix. `WKScriptMessageHandler` `econumo`: forward only `frameInfo.isMainFrame` messages whose
 body is an `NSString`; origin from `frameInfo.securityOrigin` (default port omitted). Report
-`didFailNavigation` / `didFailProvisionalNavigation` for the latest main-frame navigation (keep
-the `WKNavigation` returned by `loadRequest:`; ignore `NSURLErrorCancelled` and older
+`didFailNavigation` / `didFailProvisionalNavigation` for the latest main-frame navigation (track
+every main-frame start in `didStartProvisionalNavigation:`, which covers `loadRequest:`, the
+Reload command and page-initiated navigations; ignore `NSURLErrorCancelled` and older
 navigations), and treat a Cloud main-frame response with status ≥ 400 in
 `decidePolicyForNavigationResponse` as a failure. Downloads (navigation-action and
 navigation-response paths) only when `allowsDownload(url)`; also implement
@@ -469,13 +496,16 @@ test builds only (`inspect_on.go`) — the log carries the chooser URL; the smok
   `deploy/desktop/windows/msix-smoke.ps1`
 
 Requirements:
-- User agent: obtain `ICoreWebView2Settings2` from the settings object (QueryInterface; the
-  `ICoreWebViewSettings.GetUserAgent` binding passes a null out-pointer, so do not use it),
-  `GetUserAgent`, then `PutUserAgent(ua + " " + suffix)` before the first navigation; the smoke
+- User agent: both library getters (`ICoreWebViewSettings.GetUserAgent`,
+  `ICoreWebView2Settings2.GetUserAgent`) pass a null out-pointer, so read `get_UserAgent` with a
+  raw vtable call in `comnav_windows.go` (the `comGetURI` pattern, freeing the string with
+  `CoTaskMemFree`), then `PutUserAgent(ua + " " + suffix)` before the first navigation; the smoke
   asserts `navigator.userAgent` contains the marker on the first page.
 - **Non-string messages** (Review Focus 3): go-webview2's handler decodes as a string and on
-  failure calls the error callback and then `os.Exit(1)`. Add, via `Chromium.Init` (document-
-  created script, before any page script), a wrapper that replaces `chrome.webview.postMessage`
+  failure calls the error callback and then `os.Exit(1)`. Register, with a raw
+  `AddScriptToExecuteOnDocumentCreated` call that has a completion handler (`Chromium.Init`
+  passes none, so registration could finish after the first page loads), and wait for that
+  completion in `startPage` before the first `Navigate`, a wrapper that replaces `chrome.webview.postMessage`
   with one forwarding only strings and `postMessageWithAdditionalObjects` with a no-op, both
   defined non-writable and non-configurable (WebView2 gives `chrome.webview` to the top-level
   document only, which the init script reaches first). `MessageCallback`
@@ -520,7 +550,16 @@ Requirements:
   and Windows; Google and Apple sign-in through the browser (direct and store builds installed
   side by side); Settings linking; Cancel; window comes forward; switch both ways with queued
   offline edits on each side; Cloud offline cold and cached; `mas` read-only walkthrough; the
-  loopback page in Safari, Chrome and Edge (fragment cleared, form accepted, close-this-tab text).
+  loopback page in Safari, Chrome and Edge (fragment cleared, form accepted, close-this-tab text);
+  a CSV export and a foreign-redirect download in Cloud on both platforms.
+
+## Deliberately manual
+
+Driving the rendered chooser, a provider round trip through the loopback page, a foreign
+download redirect and a CSV export inside the native engines on CI would need UI automation of
+WKWebView and WebView2 that the repo does not have; the cost is out of proportion for a feature
+whose server and shell logic are covered by Go and vitest tests. They are on Task 10's manual
+list, run on real machines before release.
 
 ## Out of this plan
 
