@@ -34,4 +34,6 @@ ALTER TABLE notifications ADD CONSTRAINT notifications_app_install_fkey
 CREATE UNIQUE INDEX notifications_app_identity_uniq ON notifications (user_id, client_id, app_notification_id) WHERE kind = 'app';
 CREATE INDEX notifications_app_oldest_idx ON notifications (user_id, client_id, first_seen_at, id) WHERE kind = 'app' AND state = 'active';
 CREATE INDEX notifications_app_expiry_idx ON notifications (expires_at, id) WHERE kind = 'app';
-CREATE INDEX notifications_app_client_idx ON notifications (client_id, user_id) WHERE kind = 'app';
+-- Led by the client for an app's cleanup; also serves the cascade from
+-- oauth_app_installs, whose DELETE carries no kind predicate.
+CREATE INDEX notifications_app_client_idx ON notifications (client_id, user_id, expires_at) WHERE client_id IS NOT NULL;

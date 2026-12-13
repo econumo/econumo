@@ -11,7 +11,7 @@ INSERT INTO app_activity (id, user_id, client_id, grant_id, app_name, source, su
 SELECT sqlc.arg(id)::uuid, sqlc.arg(user_id)::uuid, sqlc.arg(client_id)::uuid, sqlc.arg(grant_id)::uuid, sqlc.arg(app_name)::text, sqlc.arg(source)::text, sqlc.arg(subject)::text, sqlc.arg(verb)::text,
     sqlc.arg(kind)::text, sqlc.arg(outcome)::text, sqlc.arg(count)::integer, sqlc.narg(resource_type)::text, sqlc.narg(resource_id)::uuid, sqlc.narg(fold_key)::text, sqlc.arg(occurred_at)::timestamp
 WHERE EXISTS (SELECT 1 FROM users WHERE users.id = sqlc.arg(user_id)::uuid)
-ON CONFLICT (fold_key) DO UPDATE SET count = app_activity.count + excluded.count;
+ON CONFLICT (fold_key) WHERE fold_key IS NOT NULL DO UPDATE SET count = app_activity.count + excluded.count;
 
 -- name: PurgeAppActivity :execrows
 DELETE FROM app_activity WHERE id IN (SELECT p.id FROM app_activity p WHERE p.occurred_at < sqlc.arg(before) LIMIT sqlc.arg(max_rows)::integer);

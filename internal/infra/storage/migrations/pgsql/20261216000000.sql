@@ -3,10 +3,11 @@
 -- approval of an app (or the mark that a global app was uninstalled); a code
 -- issued for an app names the approval.
 -- The ALTERs take ACCESS EXCLUSIVE on oauth_clients, oauth_authorization_codes
--- and users_options, and the foreign keys take SHARE ROW EXCLUSIVE on users and
--- oauth_clients. A session already holding one of them must fail this migration
--- fast (it is retried at the next boot) instead of queueing every other reader
--- and writer behind the waiting lock.
+-- and users_options, the foreign keys take SHARE ROW EXCLUSIVE on users and
+-- oauth_clients, and the indexes take SHARE on oauth_grants. A session already
+-- holding one of them must fail this migration fast (it is retried at the next
+-- boot) instead of queueing every other reader and writer behind the waiting
+-- lock.
 SET LOCAL lock_timeout = '5s';
 -- An app origin belongs to a global client or to one with an owner: an
 -- ownerless one would escape the per-owner unique index (NULLs never conflict).
@@ -15,6 +16,7 @@ ALTER TABLE oauth_clients ADD COLUMN app_origin TEXT DEFAULT NULL
     CHECK (app_origin IS NULL OR (app_origin <> '' AND (is_global = true OR owner_user_id IS NOT NULL)));
 CREATE UNIQUE INDEX UNIQ_oauth_clients_owner_app_origin ON oauth_clients (owner_user_id, app_origin)
     WHERE app_origin IS NOT NULL AND is_global = false;
+CREATE INDEX IDX_oauth_clients_app_origin ON oauth_clients (app_origin, is_global) WHERE app_origin IS NOT NULL;
 
 CREATE TABLE oauth_apps
 (
@@ -66,7 +68,13 @@ CREATE TABLE oauth_app_installs
     -- A notifying approval always bounds Send: NULL would deliver a backlog.
     , CHECK (state <> 'approved' OR approved_notifications = false OR notify_send_since IS NOT NULL)
 );
-CREATE INDEX IDX_oauth_app_installs_client_id ON oauth_app_installs (client_id);
+CREATE INDEX IDX_oauth_app_installs_client_state_user ON oauth_app_installs (client_id, state, user_id);
+
+-- An app's invalidation reads and revokes its grants and deletes its codes by
+-- client (and user); a user's reclaim deletes their codes.
+CREATE INDEX IDX_oauth_grants_client ON oauth_grants (client_id, revoked_at, created_at, id);
+CREATE INDEX IDX_oauth_codes_client_user ON oauth_authorization_codes (client_id, user_id);
+CREATE INDEX IDX_oauth_codes_user_id ON oauth_authorization_codes (user_id);
 
 -- apps_order holds up to 50 client ids; VARCHAR(256) fits six.
 ALTER TABLE users_options ALTER COLUMN value TYPE TEXT;

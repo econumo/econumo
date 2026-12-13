@@ -135,7 +135,7 @@ INSERT INTO app_activity (id, user_id, client_id, grant_id, app_name, source, su
 SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8,
     ?9, ?10, ?11, ?12, ?13, ?14, ?15
 WHERE EXISTS (SELECT 1 FROM users WHERE users.id = ?2)
-ON CONFLICT (fold_key) DO UPDATE SET count = app_activity.count + excluded.count
+ON CONFLICT (fold_key) WHERE fold_key IS NOT NULL DO UPDATE SET count = app_activity.count + excluded.count
 `
 
 type UpsertFoldedAppActivityParams struct {

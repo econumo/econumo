@@ -8,6 +8,7 @@ ALTER TABLE oauth_clients ADD COLUMN app_origin TEXT DEFAULT NULL
     CHECK (app_origin IS NULL OR (app_origin <> '' AND (is_global = true OR owner_user_id IS NOT NULL)));
 CREATE UNIQUE INDEX UNIQ_oauth_clients_owner_app_origin ON oauth_clients (owner_user_id, app_origin)
     WHERE app_origin IS NOT NULL AND is_global = false;
+CREATE INDEX IDX_oauth_clients_app_origin ON oauth_clients (app_origin, is_global) WHERE app_origin IS NOT NULL;
 
 CREATE TABLE oauth_apps
 (
@@ -59,4 +60,10 @@ CREATE TABLE oauth_app_installs
     -- A notifying approval always bounds Send: NULL would deliver a backlog.
     , CHECK (state <> 'approved' OR approved_notifications = false OR notify_send_since IS NOT NULL)
 );
-CREATE INDEX IDX_oauth_app_installs_client_id ON oauth_app_installs (client_id);
+CREATE INDEX IDX_oauth_app_installs_client_state_user ON oauth_app_installs (client_id, state, user_id);
+
+-- An app's invalidation reads and revokes its grants and deletes its codes by
+-- client (and user); a user's reclaim deletes their codes.
+CREATE INDEX IDX_oauth_grants_client ON oauth_grants (client_id, revoked_at, created_at, id);
+CREATE INDEX IDX_oauth_codes_client_user ON oauth_authorization_codes (client_id, user_id);
+CREATE INDEX IDX_oauth_codes_user_id ON oauth_authorization_codes (user_id);
