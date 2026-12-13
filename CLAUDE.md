@@ -247,7 +247,7 @@ unless `ECONUMO_APPS=true` (see Configuration).
   refusals (`httpx.WithMessageCode`).
 
 **App notifications** (owned by `notification`; spec section "App notification rules",
-migrations `20261218000000` and `20261219000000`; guide `docs/apps.md` Notifications):
+migration `20261218000000`; guide `docs/apps.md` Notifications):
 
 - Routes: `apps/send-app-notification` and `apps/clear-app-notification` take only the
   embedded app's own `read`/`write` token (explicit exception in the auth gate, not
@@ -256,9 +256,8 @@ migrations `20261218000000` and `20261219000000`; guide `docs/apps.md` Notificat
   per user and app per sliding minute) is charged in the handler BEFORE the body is
   decoded. `apps/get-app-notification-list`, `apps/set-app-notifications` and dismissal
   of an app row need a live session; `get-notification-list` never returns app rows.
-- Consent: only a snapshot approved with `notificationsAcknowledged` grants notifications
-  (the migration turned every earlier one off); checks read the install, per user and app,
-  not per grant. Switches `notify_send`/`notify_dot` (both on at each approval); Send off
+- Consent: only a snapshot approved with `notificationsAcknowledged` grants notifications;
+  checks read the install, per user and app, not per grant. Switches `notify_send`/`notify_dot` (both on at each approval); Send off
   skips pending deliveries (`error_kind` `off`); `notify_send_since` (a whole second set in
   Go) means no backlog: a row activated before it never goes out externally. Both off
   deletes every row of the app for the user, dismissed ones included.

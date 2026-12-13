@@ -1251,8 +1251,7 @@ a path is at most 200 bytes.
 **One pull request.** Backend, delivery, the visible consent and the user's controls ship
 together: delivery without the controls would be unsafe. The first commit is the move-only
 lift of the recipient's time range helpers into a shared file inside `notification`. The
-migration that turns the stored permission off and the acknowledgement check in both
-writers of the permission are ONE commit; the approval screen that sends the
+acknowledgement check in both writers of the permission is ONE commit; the approval screen that sends the
 acknowledgement is the last code commit, after the switches, the dot and the Inbox
 section, so no intermediate commit lets an app notify without shown consent or before
 every control exists.
@@ -1273,19 +1272,20 @@ apps have a notification waiting (the dot), in one batch.
 still send that body. So: the approval request carries an explicit acknowledgement that
 only the new screen sends; an approval without it never grants notifications (the stored
 snapshot has them off, and the user is asked again like for any other difference from the
-manifest); the migration turns the stored permission off on every existing install. An app
+manifest). No release ever stored an approval, so the branch's own migrations simply create
+the install table with the switches; nothing is turned off. An app
 can notify only on a snapshot granted with the acknowledgement. Consent is per user and
 app, not per grant: the access check reads the install, so a token minted before a
 re-approval may send after it.
 
 **Switches.** `notify_send` and `notify_dot` on `oauth_app_installs`, both on by default
-(a new migration on both engines; shipped migrations are not edited). `get-app-list`
+(columns of the table as migration 20261216000000 creates it). `get-app-list`
 gains, per app, `notificationSettings: {send, dot}` and the computed `hasNotifications`;
 `notifications` stays the manifest capability. `POST /api/v1/apps/set-app-notifications`
 (live session, app-denied, readonly-allowed) sets both absolutely. A new approval starts
 with both on: the user has just been shown "It will be able to send you notifications."
 again. Turning Send off skips that app's pending deliveries at once, with error kind `off`. Turning it on sends no backlog, whatever
-state a delivery was in: the install stores `notify_send_since` (same migration), always
+state a delivery was in: the install stores `notify_send_since` (same table), always
 a whole second computed in Go, set to the approval's time truncated to the second at a
 new approval and, each time Send goes from off to on, to the
 next whole second after the change. An app notification is externally eligible only
@@ -1401,7 +1401,7 @@ that changes permissions either way, `--no-app-url`, uninstall, revoke of an emb
 grant), in `RevokeAllForUser` (reclaim, deactivation), before an uninstalled mark is
 removed (only when a mark exists and is being removed: an install request for a global
 app that is already approved deletes nothing), and on client deletion for every state.
-The same migration adds a partial index led by the client
+Migration 20261218000000 adds a partial index led by the client
 (`notifications (client_id, user_id) WHERE kind = 'app'`) for these deletes. A failure rolls the invalidation back.
 With `ECONUMO_APPS_USER_INSTALL` off nothing is deleted: lists and dots hide, tokens are
 refused, deliveries are held. Expired rows are deleted by the leased worker (also with no

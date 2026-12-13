@@ -60,6 +60,7 @@ CREATE UNIQUE INDEX notifications_reminder_uniq ON notifications (user_id, due_a
 CREATE UNIQUE INDEX notifications_app_identity_uniq ON notifications (user_id, client_id, app_notification_id) WHERE kind = 'app';
 CREATE INDEX notifications_app_oldest_idx ON notifications (user_id, client_id, first_seen_at, id) WHERE kind = 'app' AND state = 'active';
 CREATE INDEX notifications_app_expiry_idx ON notifications (expires_at, id) WHERE kind = 'app';
+CREATE INDEX notifications_app_client_idx ON notifications (client_id, user_id) WHERE kind = 'app';
 CREATE INDEX notifications_user_state_idx ON notifications (user_id, state);
 CREATE INDEX notifications_payment_idx ON notifications (payment_kind, payment_id);
 PRAGMA foreign_keys = ON;

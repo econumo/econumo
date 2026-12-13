@@ -38,7 +38,7 @@ func TestMigration20261218_KeepsNotificationsAndDeliveries(t *testing.T) {
 	}
 	run(universalNotificationsVersion)
 	exact := func(col string) string { return "typeof(" + col + ") || ':' || quote(" + col + ")" }
-	checkUniversalNotifications(t, db, func(q string) string { return q }, exact, func() { run(appNotifySwitchesVersion) })
+	checkUniversalNotifications(t, db, func(q string) string { return q }, exact, func() { run("") })
 
 	var fk int
 	if err := db.QueryRowContext(ctx, `PRAGMA foreign_keys`).Scan(&fk); err != nil || fk != 1 {
@@ -116,6 +116,7 @@ func TestMigration20261218_RollsBackWholeOnAForeignKeyViolation(t *testing.T) {
 }
 
 var notificationIndexes = []string{
+	"CREATE INDEX notifications_app_client_idx ON notifications (client_id, user_id) WHERE kind = 'app'",
 	"CREATE INDEX notifications_app_expiry_idx ON notifications (expires_at, id) WHERE kind = 'app'",
 	"CREATE UNIQUE INDEX notifications_app_identity_uniq ON notifications (user_id, client_id, app_notification_id) WHERE kind = 'app'",
 	"CREATE INDEX notifications_app_oldest_idx ON notifications (user_id, client_id, first_seen_at, id) WHERE kind = 'app' AND state = 'active'",

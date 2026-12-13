@@ -23,6 +23,9 @@ CREATE TABLE oauth_app_installs
     , approval_id            TEXT DEFAULT NULL
     , approved_at            DATETIME DEFAULT NULL
     , launcher_text          TEXT DEFAULT '' NOT NULL
+    , notify_send            BOOLEAN DEFAULT '1' NOT NULL
+    , notify_dot             BOOLEAN DEFAULT '1' NOT NULL
+    , notify_send_since      DATETIME DEFAULT NULL
     , created_at             DATETIME NOT NULL
     , updated_at             DATETIME NOT NULL
     , PRIMARY KEY (user_id, client_id)
