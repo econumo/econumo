@@ -19,6 +19,8 @@ const RUNTIME = `${PREFIX}runtime`
 // on the network until the browser gives up, and econumo-config.js blocks the
 // parser, so past this every shell file opens from the cache.
 const NETWORK_TIMEOUT_MS = 4000
+// An install or refresh that cannot finish fails in this time, not when the browser gives up on it.
+const DOWNLOAD_TIMEOUT_MS = 30_000
 // A page opened from the cached shell runs the cached bundle, so its config
 // must be the cached one too, even if the server answers that request: a newer
 // build's config would have the old bundle discard the stored data as foreign.
@@ -113,22 +115,41 @@ function keepable(response) {
 // asset a proxy's answer to every path, and one naming other assets a server
 // already on another build, whose own worker brings it.
 async function downloadShell() {
-  const downloads = await Promise.all(
-    files.map(async (f) => {
-      const response = await fetch(new Request(f, { cache: 'reload' }))
-      // "/" is the one file that is a page; its content is checked below
-      if (!response.ok || response.redirected || (f !== SHELL_URL && isPage(response))) {
-        throw new Error(`shell: ${f} ${response.status}`)
-      }
-      return [f, response]
-    }),
-  )
+  const downloads = await Promise.all(files.map(downloadShellFile))
   const [, shell] = downloads.find(([f]) => f === SHELL_URL)
   const assets = (await shell.clone().text()).match(/\/assets\/[^"'\s>]+/g) ?? []
   if (assets.length === 0 || !assets.every((a) => files.includes(a))) {
     throw new Error('shell: not the page of this build')
   }
   return downloads
+}
+
+// Each body is read as soon as its headers arrive. Chromium lets an installing worker run three
+// requests at a time, and a response marked Cache-Control: no-store (which hosting in front of the
+// server can add on its own) keeps its slot until its body is read: waiting for every response before
+// reading any would stall the install until the browser kills it.
+async function downloadShellFile(f) {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), DOWNLOAD_TIMEOUT_MS)
+  try {
+    const response = await fetch(new Request(f, { cache: 'reload', signal: controller.signal }))
+    // "/" is the one file that is a page; its content is checked by downloadShell
+    if (!response.ok || response.redirected || (f !== SHELL_URL && isPage(response))) {
+      throw new Error(`shell: ${f} ${response.status}`)
+    }
+    const body = await response.blob()
+    return [f, new Response(body, { status: response.status, statusText: response.statusText, headers: storedHeaders(response.headers) })]
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+// the body read above is already decoded and complete
+function storedHeaders(headers) {
+  const copy = new Headers(headers)
+  copy.delete('content-encoding')
+  copy.delete('content-length')
+  return copy
 }
 
 async function storeShell(downloads) {

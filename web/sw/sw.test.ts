@@ -295,6 +295,64 @@ it('a new worker takes the new shell but keeps the runtime config the app last r
   expect(fetchMock).not.toHaveBeenCalledWith(expect.objectContaining({ url: `${ORIGIN}/econumo-config.js` }))
 })
 
+// Chromium's installing worker: three requests at a time, and a no-store response keeps its slot until
+// its body is read
+function throttled(inner: (r: Req) => Promise<Response>) {
+  let free = 3
+  const queue: (() => void)[] = []
+  const take = () => (free > 0 ? (free--, Promise.resolve()) : new Promise<void>((resolve) => queue.push(resolve)))
+  const release = () => {
+    const next = queue.shift()
+    if (next) next()
+    else free++
+  }
+  return vi.fn(async (r: Req) => {
+    await take()
+    const answer = await inner(r)
+    const bytes = new Uint8Array(await answer.arrayBuffer())
+    const body = new ReadableStream(
+      {
+        pull(controller) {
+          controller.enqueue(bytes)
+          controller.close()
+          release()
+        },
+      },
+      { highWaterMark: 0 },
+    )
+    return new Response(body, { status: answer.status, headers: { 'cache-control': 'no-store' } })
+  })
+}
+
+const manyFiles = [...FILES, '/assets/a.woff2', '/assets/b.woff2', '/assets/c.woff2', '/assets/d.woff2', '/icons/e.png']
+
+it('installs when every file holds its request until its body is read', async () => {
+  fetchMock = throttled(sameBuild('v2'))
+  boot('v2', manyFiles)
+  await lifecycle('install')
+  expect([...caches.store.get('econumo-shell-v2')!.keys()]).toEqual(manyFiles.map((f) => ORIGIN + f))
+  expect(await (await caches.store.get('econumo-shell-v2')!.get(ORIGIN + '/assets/a.woff2'))!.text()).toBe('v2:/assets/a.woff2')
+})
+
+const abortable = (r: Req & { signal?: AbortSignal }, reject: (e: unknown) => void) =>
+  r.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+
+it('fails an install whose download hangs, keeping the old worker', async () => {
+  immediateTimers = true
+  fetchMock = vi.fn((r: Req & { signal?: AbortSignal }) => new Promise<Response>((_, reject) => abortable(r, reject)))
+  boot('v2')
+  await expect(lifecycle('install')).rejects.toThrow()
+  expect(await (await caches.api.match('/'))!.text()).toBe(page('v1'))
+})
+
+it('fails an install whose body stalls after the headers, keeping the old worker', async () => {
+  immediateTimers = true
+  fetchMock = vi.fn(async (r: Req & { signal?: AbortSignal }) => new Response(new ReadableStream({ start: (c) => abortable(r, (e) => c.error(e)) })))
+  boot('v2')
+  await expect(lifecycle('install')).rejects.toThrow()
+  expect(await (await caches.api.match('/'))!.text()).toBe(page('v1'))
+})
+
 it('fails an install when a proxy answers the shell with its own page, keeping the old worker', async () => {
   fetchMock = vi.fn(async () => new Response('<h1>Back soon</h1>'))
   boot('v2')
