@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log/slog"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/econumo/econumo/internal/infra/storage/backend"
@@ -607,15 +608,27 @@ func (r *Repo) SetClientApp(ctx context.Context, id vo.Id, app model.OAuthClient
 	if keepLogo {
 		return n, r.q.UpsertOAuthAppKeepLogo(ctx, r.db(ctx), upsertAppKeepParams{
 			ClientID: id.String(), Name: app.Manifest.Name, Manifest: string(manifest), FetchedAt: app.FetchedAt, CheckedAt: app.CheckedAt,
+			Issuers: issuersColumn(app.Manifest.Issuers),
 		})
 	}
 	p := upsertAppParams{
 		ClientID: id.String(), Name: app.Manifest.Name, Manifest: string(manifest), FetchedAt: app.FetchedAt, CheckedAt: app.CheckedAt,
+		Issuers: issuersColumn(app.Manifest.Issuers),
 	}
 	if logo != nil {
 		p.Logo, p.LogoType = logo.Data, &logo.Type
 	}
 	return n, r.q.UpsertOAuthApp(ctx, r.db(ctx), p)
+}
+
+// issuersColumn joins the manifest's issuers one per line: a validated issuer
+// is an origin, which holds no newline.
+func issuersColumn(issuers []string) *string {
+	if issuers == nil {
+		return nil
+	}
+	v := strings.Join(issuers, "\n")
+	return &v
 }
 
 func (r *Repo) ClearClientApp(ctx context.Context, id vo.Id) (int64, error) {
@@ -793,6 +806,9 @@ func (r *Repo) GetGrantApp(ctx context.Context, grantID vo.Id) (model.GrantApp, 
 			return model.GrantApp{}, errs.NewNotFound("Grant not found")
 		}
 		out.AppOrigin, appName = *row.AppOrigin, *row.AppName
+		if row.AppIssuers != nil {
+			out.Issuers = strings.Split(*row.AppIssuers, "\n")
+		}
 	}
 	out.Name = model.AppActivityName(row.Name, appName)
 	return out, nil

@@ -11,6 +11,7 @@ import (
 var (
 	ErrPreinstallNotificationsNotRequested = errors.New("the app's manifest does not ask for notifications")
 	ErrAppNotFetched                       = errors.New("the app's manifest has not been fetched")
+	ErrAppNotForServer                     = errors.New("the app's manifest does not list this server among its issuers")
 )
 
 // operatorApproval is the operator's approval that applies to a user with no
@@ -69,6 +70,9 @@ func (s *Service) PreinstallApp(ctx context.Context, id vo.Id, notifications boo
 		}
 		if c.App.FetchedAt.IsZero() {
 			return ErrAppNotFetched
+		}
+		if s.excluded(c) {
+			return ErrAppNotForServer
 		}
 		perms := c.App.Manifest.Permissions(c.App.Origin)
 		if notifications && !perms.Notifications {

@@ -21,6 +21,10 @@ func serverDisabled() error {
 
 func userAppNotFound() error { return coded("App not found.", errs.CodeAuthServerAppNotFound) }
 
+func appNotForServer() error {
+	return coded("This app isn't available on this server.", errs.CodeAuthServerAppNotForServer)
+}
+
 func manifestChanged() error {
 	return coded("The app changed since you looked at it. Review it again.", errs.CodeAuthServerManifestChanged)
 }
@@ -170,6 +174,9 @@ func (s *Service) fetchUserApp(ctx context.Context, userID vo.Id, raw string) (s
 	fetched, err := s.fetchApp(ctx, origin, s.userFetchPolicy())
 	if err != nil {
 		return "", model.FetchedApp{}, fetchError(err)
+	}
+	if !fetched.Manifest.AllowsIssuer(s.issuerKey) {
+		return "", model.FetchedApp{}, appNotForServer()
 	}
 	return origin, fetched, nil
 }
@@ -369,6 +376,9 @@ func (s *Service) putBackGlobal(ctx context.Context, userID, tokenID, id vo.Id) 
 		if !c.IsGlobal {
 			return userAppNotFound()
 		}
+		if s.excluded(c) {
+			return appNotForServer()
+		}
 		// Also reached for an app the user still has: nothing is put back
 		// then, and its notifications stay.
 		in, err := s.repo.GetInstall(ctx, userID, id)
@@ -504,6 +514,9 @@ func (s *Service) ApproveApp(ctx context.Context, userID, tokenID vo.Id, req mod
 		}
 		if in != nil && in.State == model.AppInstallUninstalled {
 			return coded("Install this app first.", errs.CodeAuthServerAppNotInstalled)
+		}
+		if s.excluded(c) {
+			return appNotForServer()
 		}
 		if c.App.Manifest.Permissions(c.App.Origin) != want {
 			return manifestChanged()

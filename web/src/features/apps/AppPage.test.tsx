@@ -454,6 +454,15 @@ test('a not_found refusal follows the refetched list to the missing state', asyn
   expect(frameEl()).toBeNull()
 })
 
+test('a not_for_server refusal replaces the frame with its notice, while the app stays listed', async () => {
+  renderPage()
+  const { iframe } = await readyFrame()
+  await refuseCode(iframe, refusal({ messageCode: 'authserver.app_not_for_server' }))
+  expect(await screen.findByText("This app doesn't work with this server. Its developer limits it to other Econumo servers.")).toBeInTheDocument()
+  expect(frameEl()).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Allow' })).not.toBeInTheDocument()
+})
+
 test('a not_installed refusal follows the refetched list to Install', async () => {
   renderPage()
   const { iframe } = await readyFrame()

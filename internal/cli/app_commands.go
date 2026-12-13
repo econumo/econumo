@@ -219,6 +219,14 @@ func runAppShow(ctx context.Context, c *container, args []string) error {
 	fmt.Printf("Access: %s\n", access)
 	fmt.Printf("Manifest fetched: %s\n", fetched)
 	fmt.Printf("Installed for everyone: %s\n", appPreinstalled(a.Client))
+	if a.Client.App != nil && a.Client.App.Manifest.Issuers != nil {
+		is := a.Client.App.Manifest.Issuers
+		note := ""
+		if c.apps.ExcludesThisServer(a.Client) {
+			note = " (not this server: users cannot open it)"
+		}
+		fmt.Printf("Issuers: %s%s\n", strings.Join(is, ", "), note)
+	}
 	fmt.Println("Redirect URIs:")
 	for _, u := range a.Client.RedirectURIs {
 		fmt.Printf("  %s\n", u)
@@ -299,6 +307,12 @@ func runAppUpdate(ctx context.Context, c *container, args []string) error {
 		}
 	}
 	slog.Info("app-update", attrs...)
+	if refresh {
+		// The refresh stores what the app now says, as the daily one would.
+		if a, err := c.apps.GetApp(ctx, id); err == nil && c.apps.ExcludesThisServer(a.Client) {
+			return errors.New("the app's manifest no longer lists this server among its issuers: users still see it but cannot open it")
+		}
+	}
 	if !wasEmbeddable {
 		fmt.Printf("App %s has no app URL; nothing to clear.\n", id)
 	}

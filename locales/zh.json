@@ -3277,6 +3277,7 @@
       "app_not_installed": "请先安装此应用。",
       "app_global": "官方应用由服务器更新。",
       "app_install_disabled": "此服务器不支持通过地址安装应用。",
+      "app_not_for_server": "此应用在此服务器上不可用。",
       "manifest_unavailable": "Econumo 无法加载此应用。请检查地址后重试。",
       "manifest_invalid": "此地址未提供有效的 Econumo 应用。",
       "manifest_changed": "自您查看后，此应用已更改。请重新查看。",
@@ -3551,6 +3552,7 @@
       "settings": "应用设置",
       "missing": "此应用未安装。",
       "uninstalled": "您已卸载此应用。请重新安装后再打开。",
+      "notForServer": "此应用不适用于此服务器。其开发者将其限定在其他 Econumo 服务器上使用。",
       "install": "安装",
       "listFailed": "无法加载您的应用。",
       "unavailable": "此服务器不支持应用。"

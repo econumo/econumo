@@ -61,6 +61,7 @@ Serve a JSON document at `<origin>/.well-known/econumo.json`:
 | `icon` | no | a name from Econumo's icon catalogue (`icons/icons.json`), shown when there is no logo; an unknown name is dropped |
 | `website` | no | an `https://` URL (plain `http://` only on loopback), at most 2048 bytes |
 | `notifications` | no | `true` asks for the permission to send notifications (see [Notifications](#notifications)); the approval screen then adds "It will be able to send you notifications." Turning it on or off in a later manifest asks every user again |
+| `issuers` | no | the Econumo origins the app works with: 1 to 10 canonical origins (`https://`, plain `http://` only on loopback; no path, wildcard, user info, query or default port; no duplicates), at most 200 bytes each. Leave it out to work with any Econumo. See [Limiting an app to your own Econumo](#limiting-an-app-to-your-own-econumo) |
 
 - The document is at most 64 KB. Unknown fields are ignored. Control and format characters
   (bidi overrides, zero-width characters) are removed from names and descriptions.
@@ -228,6 +229,30 @@ attempt.
 - An app serving many instances (`trustedIssuers: "any"`) accepts an issuer only from its
   own allowlist or tenant table and treats each issuer as a separate tenant: users are
   keyed by `(issuer, user id)`, never by user id alone.
+
+### Limiting an app to your own Econumo
+
+Anyone who runs Econumo can try to install an app by its address. An app built for one
+instance (or a few) can say so in its manifest:
+
+```json
+{ "issuers": ["https://econumo.example.com"] }
+```
+
+An Econumo whose own origin (`ECONUMO_URL`) is not in the list refuses the app cleanly:
+preview, install, approval and sign-in answer "This app isn't available on this server."
+(`authserver.app_not_for_server`), and the operator's `app:register --app-url`,
+`app:update --app-url` and `app:preinstall` refuse it too. An Econumo with the OAuth
+server off counts as not listed. When a refreshed manifest drops an instance that already
+has the app, the app stays in its users' lists but cannot be opened or approved there: the
+page shows "This app doesn't work with this server.", its tokens get the frozen 401, the
+token endpoint refuses its codes and refreshes, and its notifications are held. Nothing is
+deleted: a later manifest that lists the instance again restores everything.
+
+`issuers` is a courtesy to other operators, not a defence: anyone can serve a copy of your
+manifest, and a page can frame your app and forge `init`. The real enforcement stays on
+your side: `trustedIssuers: [<your origin>]` in the client, the same check on your server,
+and `Content-Security-Policy: frame-ancestors <your origin>`.
 
 ## Identity
 
@@ -605,7 +630,8 @@ its in-memory queue, can lose entries.
       `{econumo: 1, type}`; post only to that origin (the reference client does).
 - [ ] Accept an `issuer` only if it is canonical and on your allowlist or tenant table; key
       users by `(issuer, user id)`.
-- [ ] Single-instance app: `Content-Security-Policy: frame-ancestors <instance origin>`.
+- [ ] Single-instance app: `Content-Security-Policy: frame-ancestors <instance origin>`, and
+      the manifest's `issuers` lists that origin so other servers refuse the app cleanly.
 - [ ] Take the user's identity from `get-user-data` after the exchange, never from
       `init.userId`.
 - [ ] A new verifier for every `authorize`; accept only the code whose `codeChallenge` is

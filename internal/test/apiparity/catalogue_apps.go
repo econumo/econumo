@@ -102,6 +102,21 @@ func init() {
 		}
 	}})
 
+	// A manifest whose issuers leave this server out: listed, but neither
+	// previewed, installed, approved nor opened, and its tokens refused.
+	register(Scenario{Name: "apps_not_for_server", Calls: func() []Call {
+		return []Call{
+			{Label: "err:preview-app", Method: "POST", Path: apps + "preview-app", Auth: "owner", Body: map[string]any{"url": AppForeignOrigin}},
+			{Label: "err:install-app-by-address", Method: "POST", Path: apps + "install-app", Auth: "owner",
+				Body: map[string]any{"url": AppForeignOrigin, "access": "read"}},
+			{Label: "get-app-list", Method: "GET", Path: apps + "get-app-list", Auth: "owner", Setup: SeedExcludedAppWriteTokens},
+			{Label: "err:issue-app-code", Method: "POST", Path: apps + "issue-app-code", Auth: "owner",
+				Body: map[string]any{"id": AppGlobalClientID, "codeChallenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", "origin": AppNotesOrigin}},
+			{Label: "err:approve-app", Method: "POST", Path: apps + "approve-app", Auth: "guest", Body: notes("write")},
+			{Label: "err:app-token-data-route", Method: "GET", Path: "/api/v1/account/get-account-list", Auth: "appwrite"},
+		}
+	}})
+
 	register(Scenario{Name: "apps_launcher", Calls: func() []Call {
 		return []Call{
 			{Label: "set-app-launcher", Method: "POST", Path: apps + "set-app-launcher", Auth: "appwrite", Setup: SeedAppWriteTokens,

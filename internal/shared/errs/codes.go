@@ -183,6 +183,7 @@ const (
 	CodeAuthServerAppNotInstalled             = "authserver.app_not_installed"
 	CodeAuthServerAppGlobal                   = "authserver.app_global"
 	CodeAuthServerAppInstallDisabled          = "authserver.app_install_disabled"
+	CodeAuthServerAppNotForServer             = "authserver.app_not_for_server"
 	CodeAuthServerManifestUnavailable         = "authserver.manifest_unavailable"
 	CodeAuthServerManifestInvalid             = "authserver.manifest_invalid"
 	CodeAuthServerManifestChanged             = "authserver.manifest_changed"
@@ -361,6 +362,7 @@ var AllCodes = []string{
 	CodeAuthServerAppNotInstalled,
 	CodeAuthServerAppGlobal,
 	CodeAuthServerAppInstallDisabled,
+	CodeAuthServerAppNotForServer,
 	CodeAuthServerManifestUnavailable,
 	CodeAuthServerManifestInvalid,
 	CodeAuthServerManifestChanged,

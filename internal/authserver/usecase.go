@@ -38,8 +38,10 @@ type Service struct {
 	clock   port.Clock
 	limiter Limiter
 	issuer  string
-	fetcher ManifestFetcher
-	order   AppOrderStore
+	// issuerKey is the issuer as a manifest's issuers list it.
+	issuerKey string
+	fetcher   ManifestFetcher
+	order     AppOrderStore
 	// userInstall lets users install apps by their address (ECONUMO_APPS_USER_INSTALL).
 	userInstall bool
 	// appsDisabled is ECONUMO_APPS off: every embeddable client is inert.
@@ -68,7 +70,9 @@ type Service struct {
 // clear, and only for an origin with no path; any other appURL leaves it
 // disabled.
 func NewService(repo Repository, creds Credentials, tx port.TxRunner, clock port.Clock, limiter Limiter, appURL string) *Service {
-	return &Service{repo: repo, creds: creds, tx: tx, clock: clock, limiter: limiter, issuer: secureIssuer(appURL)}
+	issuer := secureIssuer(appURL)
+	key, _ := model.CanonicalIssuer(issuer)
+	return &Service{repo: repo, creds: creds, tx: tx, clock: clock, limiter: limiter, issuer: issuer, issuerKey: key}
 }
 
 func secureIssuer(appURL string) string {
@@ -104,6 +108,13 @@ func (s *Service) SetAppsAllowHTTP(enabled bool) { s.allowHTTP = enabled }
 // on restores it.
 func (s *Service) inert(c *model.OAuthClient) bool {
 	return c.App != nil && s.inertApp(c.IsGlobal, c.App.Origin)
+}
+
+// excluded is an app whose manifest lists issuers without this server: it
+// stays listed, but is neither approved, opened nor admitted, and its stored
+// rows are kept for a manifest that lists the server again.
+func (s *Service) excluded(c *model.OAuthClient) bool {
+	return c.App != nil && !c.App.Manifest.AllowsIssuer(s.issuerKey)
 }
 
 func (s *Service) inertApp(global bool, origin string) bool {

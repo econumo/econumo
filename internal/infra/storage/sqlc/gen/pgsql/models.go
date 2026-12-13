@@ -517,6 +517,7 @@ type OauthApp struct {
 	PreinstallNotificationsRequested bool
 	PreinstallNotificationsGranted   bool
 	PreinstalledAt                   *time.Time
+	Issuers                          *string
 }
 
 type OauthAppInstall struct {

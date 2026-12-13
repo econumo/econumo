@@ -73,7 +73,7 @@ func (s *Service) exchange(ctx context.Context, req model.TokenRequest) (model.T
 	}
 	// Refused before the code is read, so the code is not burnt and works
 	// again if the switch is turned back on within its lifetime.
-	if s.inert(c) {
+	if s.inert(c) || s.excluded(c) {
 		return model.TokenResponse{}, errInvalidGrant
 	}
 	now := s.clock.Now()
@@ -287,7 +287,7 @@ func (s *Service) refresh(ctx context.Context, req model.TokenRequest) (model.To
 		return model.TokenResponse{}, err
 	}
 	// Before the spent-token check, which would revoke the grant on a replay.
-	if s.inert(c) {
+	if s.inert(c) || s.excluded(c) {
 		return model.TokenResponse{}, errInvalidGrant
 	}
 	if !s.resourceOK(req.Resource) {

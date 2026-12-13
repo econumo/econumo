@@ -3277,6 +3277,7 @@
       "app_not_installed": "Installez d'abord cette application.",
       "app_global": "Les applications officielles sont mises à jour par le serveur.",
       "app_install_disabled": "L'installation d'applications par adresse n'est pas disponible sur ce serveur.",
+      "app_not_for_server": "Cette application n'est pas disponible sur ce serveur.",
       "manifest_unavailable": "Econumo n'a pas pu charger cette application. Vérifiez l'adresse et réessayez.",
       "manifest_invalid": "Cette adresse ne fournit pas d'application Econumo valide.",
       "manifest_changed": "L'application a changé depuis que vous l'avez consultée. Vérifiez-la à nouveau.",
@@ -3551,6 +3552,7 @@
       "settings": "Paramètres de l'application",
       "missing": "Cette application n'est pas installée.",
       "uninstalled": "Vous avez désinstallé cette application. Installez-la à nouveau pour l'ouvrir.",
+      "notForServer": "Cette application ne fonctionne pas avec ce serveur. Son développeur la limite à d'autres serveurs Econumo.",
       "install": "Installer",
       "listFailed": "Vos applications n'ont pas pu être chargées.",
       "unavailable": "Les applications ne sont pas disponibles sur ce serveur."

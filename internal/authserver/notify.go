@@ -70,7 +70,7 @@ func (s *Service) LockForNotify(ctx context.Context, userID, clientID, tokenID v
 	if err != nil {
 		return model.AppNotifyAccess{}, err
 	}
-	if c.App == nil || s.inert(c) {
+	if c.App == nil || s.inert(c) || s.excluded(c) {
 		return model.AppNotifyAccess{}, invalidToken()
 	}
 	in, err := s.notifyInstall(ctx, userID, clientID)
@@ -108,7 +108,7 @@ func (s *Service) NotifyEligibility(ctx context.Context, userID, clientID vo.Id,
 	if c.App == nil {
 		return gone, nil
 	}
-	if s.inert(c) {
+	if s.inert(c) || s.excluded(c) {
 		return model.AppNotifyEligibility{State: model.AppNotifyHeld}, nil
 	}
 	in, err := s.notifyInstall(ctx, userID, clientID)

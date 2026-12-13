@@ -830,16 +830,19 @@ func TestRepo_GetGrantApp(t *testing.T) {
 
 	user := vo.MustParseId(userA)
 	userApp := e.client(&user, false)
-	e.setApp(userApp, testApp("https://mine.test", nil, e.now), nil)
+	limited := testApp("https://mine.test", nil, e.now)
+	limited.Manifest.Issuers = []string{"https://a.example.test", "https://b.example.test"}
+	e.setApp(userApp, limited, nil)
 	userGrant := e.f.OAuthGrant(fixture.OAuthGrant{UserID: userA, ClientID: userApp.String(), RefreshHash: "g3"})
 
-	if g, err := e.r.GetGrantApp(e.ctx, vo.MustParseId(appGrant)); err != nil || g != (model.GrantApp{ClientID: app, AppOrigin: "https://reports.test", IsGlobal: true, Name: "Reports"}) {
+	if g, err := e.r.GetGrantApp(e.ctx, vo.MustParseId(appGrant)); err != nil || !reflect.DeepEqual(g, model.GrantApp{ClientID: app, AppOrigin: "https://reports.test", IsGlobal: true, Name: "Reports"}) {
 		t.Fatalf("app grant = %+v %v", g, err)
 	}
-	if g, err := e.r.GetGrantApp(e.ctx, vo.MustParseId(plainGrant)); err != nil || g != (model.GrantApp{ClientID: plain, IsGlobal: true, Name: "app"}) {
+	if g, err := e.r.GetGrantApp(e.ctx, vo.MustParseId(plainGrant)); err != nil || !reflect.DeepEqual(g, model.GrantApp{ClientID: plain, IsGlobal: true, Name: "app"}) {
 		t.Fatalf("plain grant = %+v %v", g, err)
 	}
-	if g, err := e.r.GetGrantApp(e.ctx, vo.MustParseId(userGrant)); err != nil || g != (model.GrantApp{ClientID: userApp, AppOrigin: "https://mine.test", Name: "Reports"}) {
+	if g, err := e.r.GetGrantApp(e.ctx, vo.MustParseId(userGrant)); err != nil || !reflect.DeepEqual(g, model.GrantApp{ClientID: userApp, AppOrigin: "https://mine.test", Name: "Reports",
+		Issuers: []string{"https://a.example.test", "https://b.example.test"}}) {
 		t.Fatalf("user app grant = %+v %v", g, err)
 	}
 	if _, err := e.r.GetGrantApp(e.ctx, vo.NewId()); !isNotFound(err) {

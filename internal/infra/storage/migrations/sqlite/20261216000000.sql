@@ -26,9 +26,13 @@ CREATE TABLE oauth_apps
     , preinstall_notifications_requested  BOOLEAN DEFAULT '0' NOT NULL
     , preinstall_notifications_granted    BOOLEAN DEFAULT '0' NOT NULL
     , preinstalled_at                     DATETIME DEFAULT NULL
+    -- The manifest's issuers, one per line (NULL: any server), so the request
+    -- gate can judge an app's tokens without parsing the manifest.
+    , issuers                             TEXT DEFAULT NULL
     , PRIMARY KEY (client_id)
     , FOREIGN KEY (client_id) REFERENCES oauth_clients (id) ON DELETE CASCADE
     , CHECK ((logo IS NULL AND logo_type IS NULL) OR (logo IS NOT NULL AND logo_type IS NOT NULL AND logo_type IN ('image/png', 'image/svg+xml')))
+    , CHECK (issuers IS NULL OR issuers <> '')
     , CHECK ((preinstall_origin IS NULL AND preinstall_access IS NULL AND preinstalled_at IS NULL
             AND preinstall_notifications_requested = false AND preinstall_notifications_granted = false)
         OR (preinstall_origin IS NOT NULL AND preinstall_origin <> '' AND preinstall_access IS NOT NULL

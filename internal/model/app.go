@@ -67,6 +67,36 @@ type AppManifest struct {
 	Access        TokenScope        `json:"access"`
 	Page          string            `json:"page"`
 	Notifications bool              `json:"notifications,omitempty"`
+	// Issuers lists the Econumo servers the app works with; nil means any.
+	Issuers []string `json:"issuers,omitempty"`
+}
+
+const (
+	AppManifestIssuersMax = 10
+	AppIssuerMaxBytes     = 200
+)
+
+// CanonicalIssuer is an Econumo server's origin as a manifest lists it:
+// https (http only on a loopback host), lower case, no default port, no path.
+func CanonicalIssuer(raw string) (string, bool) {
+	o, err := normalizeAppOrigin(raw, false)
+	return o, err == nil
+}
+
+func validAppIssuer(v string) bool {
+	if len(v) > AppIssuerMaxBytes || strings.Contains(v, "*") || !strings.Contains(v, "://") {
+		return false
+	}
+	o, ok := CanonicalIssuer(v)
+	return ok && o == v
+}
+
+// AllowsIssuer reports whether the app works with the server whose canonical
+// origin is issuer: always when the manifest lists no issuers.
+func (m AppManifest) AllowsIssuer(issuer string) bool { return IssuersAllow(m.Issuers, issuer) }
+
+func IssuersAllow(issuers []string, issuer string) bool {
+	return issuers == nil || issuer != "" && slices.Contains(issuers, issuer)
 }
 
 // ParseAppManifest is lenient where forward compatibility needs it (unknown
@@ -152,6 +182,16 @@ func (m AppManifest) validate(allowHTTP bool) error {
 	}
 	if m.Website != "" && !validAppWebsite(m.Website, allowHTTP) {
 		return invalid("website")
+	}
+	if m.Issuers != nil {
+		if len(m.Issuers) == 0 || len(m.Issuers) > AppManifestIssuersMax {
+			return invalid("issuers")
+		}
+		for i, v := range m.Issuers {
+			if !validAppIssuer(v) || slices.Contains(m.Issuers[:i], v) {
+				return invalid("issuers")
+			}
+		}
 	}
 	return nil
 }
@@ -469,6 +509,7 @@ type GrantApp struct {
 	AppOrigin string
 	IsGlobal  bool
 	Name      string
+	Issuers   []string // the manifest's issuers; nil means any server
 }
 
 type VisibleApp struct {

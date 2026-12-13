@@ -81,7 +81,9 @@ the only handshake code.
 Required: `version` (`1`), `name` (at most 60 characters), `access`, `page`. Optional:
 `description` (200), `names`/`descriptions` (keys `de en es fr it nl pl pt ru uk zh`),
 `logo`, `icon` (Econumo catalogue name, fallback when there is no logo), `website`,
-`notifications`. All paths: start with one `/`, at most 200 bytes, no `..`, no backslash, no
+`notifications`, `issuers` (the Econumo origins a single-instance app works with, so other
+servers refuse it cleanly; a courtesy, not a defence). All paths: start with one `/`, at most
+200 bytes, no `..`, no backslash, no
 control characters. Field rules and refresh behavior: `contract.md` section 3. Changing
 `access`, `notifications` or the origin later makes every user approve again.
 
@@ -192,6 +194,8 @@ the app and which only by reading the code.
 
 - [ ] Manifest at `/.well-known/econumo.json`: `version` 1, `name`, `access`, `page`; limits and
       path rules hold; `access` is the smallest that covers every route the app calls.
+- [ ] Single-instance app: `issuers` lists its Econumo origin(s), and the same origin(s) are in
+      `trustedIssuers` and `frame-ancestors`.
 - [ ] Every route the app calls is allowed for its scope (`allowed-routes.md`), with the right
       method.
 - [ ] The page works when opened at any path it reports (server fallback to the app's HTML).

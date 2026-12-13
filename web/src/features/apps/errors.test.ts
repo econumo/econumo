@@ -17,6 +17,7 @@ test.each<[string, AppRefusal]>([
   ['authserver.app_busy', 'busy'],
   ['authserver.too_many_apps', 'too_many'],
   ['authserver.disabled', 'disabled'],
+  ['authserver.app_not_for_server', 'not_for_server'],
   ['authserver.manifest_unavailable', 'invalid'],
   ['authserver.manifest_invalid', 'invalid'],
   ['authserver.app_install_disabled', 'invalid'],

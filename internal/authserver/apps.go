@@ -93,6 +93,10 @@ func (s *Service) ListApps(ctx context.Context) ([]model.OAuthApp, error) {
 
 // GetApp reads the client after its grants, so a client deleted in between is
 // reported as not found rather than with an empty grant list.
+// ExcludesThisServer reports a client whose stored manifest lists issuers
+// without this server.
+func (s *Service) ExcludesThisServer(c model.OAuthClient) bool { return s.excluded(&c) }
+
 func (s *Service) GetApp(ctx context.Context, id vo.Id) (model.OAuthApp, error) {
 	grants, err := s.liveGrants(ctx, id)
 	if err != nil {

@@ -3277,6 +3277,7 @@
       "app_not_installed": "Install this app first.",
       "app_global": "Official apps are updated by the server.",
       "app_install_disabled": "Installing apps by address is not available on this server.",
+      "app_not_for_server": "This app isn't available on this server.",
       "manifest_unavailable": "Econumo couldn't load this app. Check the address and try again.",
       "manifest_invalid": "This address doesn't serve a valid Econumo app.",
       "manifest_changed": "The app changed since you looked at it. Review it again.",
@@ -3551,6 +3552,7 @@
       "settings": "App settings",
       "missing": "This app isn't installed.",
       "uninstalled": "You uninstalled this app. Install it again to open it.",
+      "notForServer": "This app doesn't work with this server. Its developer limits it to other Econumo servers.",
       "install": "Install",
       "listFailed": "Your apps couldn't be loaded.",
       "unavailable": "Apps aren't available on this server."

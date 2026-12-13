@@ -108,6 +108,17 @@ send `application/json` anyway). The logo, too, must answer `200`.
 | `icon` | no | a name from Econumo's icon catalogue (lowercase, digits, `_`; for example `savings`, `calendar_month`, `restaurant`, `kitchen`, `shopping_cart`, `extension`), shown when there is no logo; an unknown name is dropped silently |
 | `website` | no | an `https://` URL (plain `http://` only on loopback), no user info, at most 2048 bytes |
 | `notifications` | no | `true` asks for the permission to send notifications; see `notifications.md` |
+| `issuers` | no | the Econumo origins the app works with: 1 to 10 canonical origins (`https://`, plain `http://` only on loopback; no path, wildcard, user info, query or default port; no duplicates), at most 200 bytes each; absent = any Econumo |
+
+- `issuers` makes every Econumo whose own origin is not listed refuse the app cleanly: preview,
+  install, approval and `issue-app-code` answer 400 with `messageCode`
+  `authserver.app_not_for_server`, and the operator's CLI refuses it too. An instance dropped by
+  a refreshed manifest keeps the app listed, but it cannot be opened or approved there; its
+  tokens get the frozen 401, the token endpoint refuses its codes and refreshes, its
+  notifications are held, and a manifest that lists the instance again restores everything.
+  It is NOT a security boundary (anyone can copy the manifest; a page can frame the app and
+  forge `init`): the enforcement stays `trustedIssuers`, the same issuer check on the app's
+  server, and `frame-ancestors`.
 
 - The document is at most 64 KB. Unknown fields are ignored (forward compatible). Control and
   format characters (bidi overrides, zero-width characters) are removed from names and

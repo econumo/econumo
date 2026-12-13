@@ -265,6 +265,33 @@ paths) applies silently. The shell therefore never posts a code to an
 origin, or for an access, the user did not approve. "Access" here means the whole
 permission snapshot: origin, `access` and `notifications` (see Hardening rules).
 
+### Limited to some Econumo servers (`issuers`)
+
+An optional manifest field `issuers` lists the Econumo origins the app works with: 1 to 10
+canonical origins (https, http only on loopback; no path, wildcard, user info, query, default
+port or duplicate), at most 200 bytes each, validated by `model.ParseAppManifest` and kept in
+the stored copy. Absent means any server. "This server" is the canonical form of the OAuth
+issuer (`ECONUMO_URL`); with the OAuth server off there is none, so every app that lists
+issuers counts as excluded.
+
+- While the stored copy excludes this server, `preview-app`, `install-app` (by address and by
+  id), `approve-app` and `issue-app-code` refuse with `authserver.app_not_for_server`
+  (`messageCode`, every catalogue). The CLI refuses `app:register --app-url`,
+  `app:update --app-url` and `app:preinstall` before storing; `app:update --refresh` stores the
+  new copy as the daily poller would and then exits with an error naming the exclusion.
+  `app:show` prints the list and marks an exclusion.
+- An installed app that becomes excluded (a refresh, or a change of `ECONUMO_URL`) is treated
+  like an inert app: listed, not openable or approvable (the shell shows the `not_for_server`
+  notice through `appRefusalOf`), its tokens get the frozen 401 (`GrantApp` reads the derived
+  column `oauth_apps.issuers`, newline-joined, so no manifest is parsed per request), the token
+  endpoint refuses its codes and refresh tokens with `invalid_grant` before consuming them,
+  and its notification deliveries are held. Nothing is deleted or revoked: the column stores
+  the list, not a verdict, so a manifest that lists the server again, or an `ECONUMO_URL`
+  that matches again, restores everything at once.
+- The field is a courtesy to other operators, not a security boundary: anyone can serve a copy
+  of the manifest. The app's own `trustedIssuers`, its server's issuer check and
+  `frame-ancestors` remain the enforcement.
+
 ### HTTP and private addresses (`ECONUMO_APPS_ALLOW_HTTP`)
 
 Added 2026-12-11 at the owner's request, for household servers whose apps live on the LAN.

@@ -736,6 +736,53 @@ func TestAppPreinstall(t *testing.T) {
 	}
 }
 
+func TestAppIssuers(t *testing.T) {
+	db := appDB(t, cliEnvDB(t))
+	t.Setenv("ECONUMO_APPS", "true")
+	t.Setenv("ECONUMO_URL", "https://econumo.example.test")
+	var issuers atomic.Value
+	issuers.Store(`["https://other.example.test"]`)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"version":1,"name":"Notes","access":"read","page":"/","issuers":` + issuers.Load().(string) + `}`))
+	}))
+	t.Cleanup(srv.Close)
+
+	const refusal = "does not list this server among its issuers"
+	before := countClients(t, db)
+	if code, _, stderr := runApp(t, "app:register", "Notes", "--app-url", srv.URL); code == 0 || !strings.Contains(stderr, refusal) {
+		t.Fatalf("app:register = %d %q", code, stderr)
+	}
+	if countClients(t, db) != before {
+		t.Fatal("a refused register must store nothing")
+	}
+
+	issuers.Store(`["https://other.example.test","https://econumo.example.test"]`)
+	code, stdout, stderr := runApp(t, "app:register", "Notes", "--app-url", srv.URL)
+	if code != 0 {
+		t.Fatalf("listed app:register = %d %q", code, stderr)
+	}
+	id := clientID(t, stdout)
+	if _, stdout, _ = runApp(t, "app:show", id); !strings.Contains(stdout, "Issuers: https://other.example.test, https://econumo.example.test\n") {
+		t.Fatalf("app:show:\n%s", stdout)
+	}
+
+	issuers.Store(`["https://other.example.test"]`)
+	if code, _, stderr := runApp(t, "app:update", id, "--refresh"); code == 0 || !strings.Contains(stderr, "no longer lists this server") {
+		t.Fatalf("--refresh dropping this server = %d %q", code, stderr)
+	}
+	var stored string
+	if err := db.QueryRow(`SELECT issuers FROM oauth_apps WHERE client_id = ?`, id).Scan(&stored); err != nil || stored != "https://other.example.test" {
+		t.Fatalf("the refresh must store the new copy: %q %v", stored, err)
+	}
+	if _, stdout, _ = runApp(t, "app:show", id); !strings.Contains(stdout, "(not this server: users cannot open it)") {
+		t.Fatalf("app:show after refresh:\n%s", stdout)
+	}
+	if code, _, stderr := runApp(t, "app:preinstall", id); code == 0 || !strings.Contains(stderr, refusal) {
+		t.Fatalf("app:preinstall = %d %q", code, stderr)
+	}
+}
+
 func TestAppRegisterConfidentialNeedsAppURL(t *testing.T) {
 	db := appDB(t, cliEnvDB(t))
 	code, _, stderr := runApp(t, "app:register", "X", "https://a.example.test/cb", "--confidential")

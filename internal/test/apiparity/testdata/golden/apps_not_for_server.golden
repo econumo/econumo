@@ -1,0 +1,18 @@
+== err:preview-app POST /api/v1/apps/preview-app [owner] -> 400
+{"success":false,"message":"This app isn't available on this server.","code":400,"errors":{},"messageCode":"authserver.app_not_for_server"}
+
+== err:install-app-by-address POST /api/v1/apps/install-app [owner] -> 400
+{"success":false,"message":"This app isn't available on this server.","code":400,"errors":{},"messageCode":"authserver.app_not_for_server"}
+
+== get-app-list GET /api/v1/apps/get-app-list [owner] -> 200
+{"success":true,"message":"","data":[{"id":"e1000000-0000-0000-0000-000000000003","name":"Notes","description":"Shared notes","logo":"data:image/png;base64,iVBORw0KGgoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","icon":"","origin":"https://notes.example.test","page":"/","website":"","access":"write","notifications":false,"launcherText":"","notificationSettings":{"send":true,"dot":true},"hasNotifications":false,"isGlobal":true,"isInstalled":true,"isApproved":true,"approvedByOperator":false,"notificationsGranted":false}]}
+
+== err:issue-app-code POST /api/v1/apps/issue-app-code [owner] -> 400
+{"success":false,"message":"This app isn't available on this server.","code":400,"errors":{},"messageCode":"authserver.app_not_for_server"}
+
+== err:approve-app POST /api/v1/apps/approve-app [guest] -> 400
+{"success":false,"message":"This app isn't available on this server.","code":400,"errors":{},"messageCode":"authserver.app_not_for_server"}
+
+== err:app-token-data-route GET /api/v1/account/get-account-list [appwrite] -> 401
+{"success":false,"message":"Invalid access token","code":0,"errors":{}}
+

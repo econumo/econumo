@@ -5952,6 +5952,20 @@ the `/oauth/token` exchange. The app UI is checked in 12d.
       it. `app:preinstall <id> --off` prints that users who already opened the app keep it:
       they still open it, a new user sees the approval screen. `app:disconnect <id>` ends it.
       With `ECONUMO_APPS` off the command warns.
+- [ ] 📱 An app whose manifest has `"issuers": ["https://other.example"]` (not this
+      server's `ECONUMO_URL`): Install a custom app with its address shows "This app isn't
+      available on this server." and stores nothing; `app:register X --app-url <app>` and
+      `app:preinstall` on it are refused ("the app's manifest does not list this server among its issuers"). The same app
+      with `issuers` listing this server installs, opens and signs in as usual. A manifest
+      with `issuers: []`, a path, a `*` or a duplicate entry is refused as invalid.
+- [ ] 📱 An installed, approved app whose refreshed manifest (`app:update <id> --refresh`)
+      drops this server from `issuers`: the command stores it and exits with an error
+      saying users cannot open it; `app:show` marks the Issuers line "(not this server:
+      users cannot open it)". The app stays in the sidebar and Settings > Apps, opening it
+      shows "This app doesn't work with this server. Its developer limits it to other
+      Econumo servers." and no frame, its old token answers 401 "Invalid access token",
+      and its notifications are not delivered. A refresh that lists the server again opens
+      it with no new approval screen and its pending notifications go out.
 
 ## 12d. Embedded apps (shell)
 

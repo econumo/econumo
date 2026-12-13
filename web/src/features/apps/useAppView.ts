@@ -37,6 +37,8 @@ export interface AppView {
   listError: boolean
   listFetching: boolean
   forcedApproval: boolean
+  // The server refused the app here: its manifest lists other Econumo servers.
+  notForServer: boolean
   gone: ListCounts | null
   counts: ListCounts
   onRefusal: (refusal: PageRefusal) => void
@@ -68,6 +70,7 @@ export function useAppView(appId: string): AppView {
   useEffect(() => onBeforeAppLockReload(() => flushSync(() => setReloading(true))), [])
   const [forcedApproval, setForcedApproval] = useState(false)
   const [gone, setGone] = useState<ListCounts | null>(null)
+  const [notForServer, setNotForServer] = useState(false)
 
   // Read up front, on every render, so the query tracks them: a refetch that
   // returns identical data, or one that fails while the list is already in
@@ -90,11 +93,14 @@ export function useAppView(appId: string): AppView {
     listError: isError,
     listFetching: isFetching,
     forcedApproval,
+    notForServer,
     gone,
     counts,
     onRefusal: (refusal) => {
       if (refusal === 'not_approved' || refusal === 'manifest_changed') {
         setForcedApproval(true)
+      } else if (refusal === 'not_for_server') {
+        setNotForServer(true)
       } else {
         setGone(listCounts(queryClient))
       }
@@ -102,6 +108,7 @@ export function useAppView(appId: string): AppView {
     },
     clearRefusals: () => {
       setForcedApproval(false)
+      setNotForServer(false)
       setGone(null)
     },
     refetchApps,

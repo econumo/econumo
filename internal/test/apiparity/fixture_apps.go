@@ -19,6 +19,9 @@ const (
 	AppCalendarOrigin = "https://calendar.example.test"
 	AppDownOrigin     = "https://down.example.test"
 	AppBrokenOrigin   = "https://broken.example.test"
+	// An app whose manifest lists only another Econumo server.
+	AppForeignOrigin = "https://foreign.example.test"
+	AppOtherIssuer   = "https://other-econumo.example.test"
 
 	// The operator's Alerts app, whose manifest asks for notifications.
 	AppAlertsClientID = "e1000000-0000-0000-0000-000000000004"
@@ -65,6 +68,9 @@ func (stubManifestFetcher) FetchManifest(_ context.Context, origin string, _ app
 			Description: "Bills by date", Access: model.TokenScopeRead, Page: "/"}}, nil
 	case AppBrokenOrigin:
 		return model.FetchedApp{}, appauthserver.ErrManifestInvalid
+	case AppForeignOrigin:
+		return model.FetchedApp{Origin: origin, Manifest: model.AppManifest{Version: 1, Name: "Foreign",
+			Access: model.TokenScopeRead, Page: "/", Issuers: []string{AppOtherIssuer}}}, nil
 	}
 	return model.FetchedApp{}, appauthserver.ErrManifestUnavailable
 }
@@ -132,6 +138,21 @@ func seedAlertsNotice(t *testing.T, h *Harness) {
 	SeedApprovedNotifyingApp(t, h)
 	fixture.New(t, h.db).AppNotification(fixture.AppNotification{UserID: OwnerID, ClientID: AppAlertsClientID,
 		ApprovalID: AppAlertsOwnerApprovalID, FirstSeenAt: ClockTime, ExpiresAt: ClockTime.AddDate(0, 0, 7)})
+}
+
+// SeedExcludedAppWriteTokens is SeedAppWriteTokens after a refresh made the
+// Notes manifest list only another Econumo server.
+func SeedExcludedAppWriteTokens(t *testing.T, h *Harness) {
+	t.Helper()
+	SeedAppWriteTokens(t, h)
+	checked := ClockTime
+	app := model.OAuthClientApp{Origin: AppNotesOrigin, HasLogo: true, FetchedAt: ClockTime, CheckedAt: &checked,
+		Manifest: model.AppManifest{Version: 1, Name: "Notes", Description: "Shared notes", Access: model.TokenScopeWrite,
+			Page: "/", Issuers: []string{AppOtherIssuer}}}
+	repo := authserverrepo.NewRepo(h.db.Engine, h.db.TX)
+	if _, err := repo.SetClientApp(context.Background(), vo.MustParseId(AppGlobalClientID), app, nil, true); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // SeedApprovedEmbeddedApp adds the Notes app approved by the owner and by the

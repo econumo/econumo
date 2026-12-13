@@ -64,6 +64,9 @@ func (s *Service) IssueAppCode(ctx context.Context, userID, tokenID vo.Id, req m
 		if err != nil {
 			return err
 		}
+		if s.excluded(c) {
+			return appNotForServer()
+		}
 		in, err := s.repo.GetInstall(ctx, userID, id)
 		if isNotFound(err) {
 			in, err = nil, nil

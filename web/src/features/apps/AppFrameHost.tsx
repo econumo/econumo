@@ -22,7 +22,7 @@ import { appFrameSrc, FRAME_SANDBOX, isShellOrigin, shellOrigins, type AppTheme,
 import { endAppsSession } from './session'
 import { useSessionSnapshot } from './sessionSnapshot'
 
-type PageRefusal = 'not_approved' | 'manifest_changed' | 'not_found' | 'not_installed'
+type PageRefusal = 'not_approved' | 'manifest_changed' | 'not_found' | 'not_installed' | 'not_for_server'
 
 export interface AppFrameHostProps {
   app: AppDto
@@ -37,7 +37,7 @@ export interface AppFrameHostProps {
 
 type HostState = 'starting' | 'ready' | 'timeout' | 'failed' | 'session_changed' | 'reloading' | 'gone'
 
-const PAGE_REFUSALS: readonly AppRefusal[] = ['not_approved', 'manifest_changed', 'not_found', 'not_installed']
+const PAGE_REFUSALS: readonly AppRefusal[] = ['not_approved', 'manifest_changed', 'not_found', 'not_installed', 'not_for_server']
 const APP_ROUTES_KEPT = 20
 
 interface FrameInstanceProps {

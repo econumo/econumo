@@ -82,6 +82,9 @@ func (s *Service) RegisterEmbeddableApp(ctx context.Context, name, appURL string
 	if err != nil {
 		return model.OAuthClient{}, "", err
 	}
+	if !fetched.Manifest.AllowsIssuer(s.issuerKey) {
+		return model.OAuthClient{}, "", ErrAppNotForServer
+	}
 	now := s.clock.Now().UTC()
 	app := storedApp(origin, fetched, now)
 	c := model.OAuthClient{ID: vo.NewId(), Name: name, RedirectURIs: uris, CreatedAt: now, IsGlobal: true}
@@ -128,6 +131,9 @@ func (s *Service) SetAppURL(ctx context.Context, id vo.Id, appURL string) (bool,
 	fetched, err := s.fetchApp(ctx, origin, globalFetchPolicy)
 	if err != nil {
 		return false, err
+	}
+	if !fetched.Manifest.AllowsIssuer(s.issuerKey) {
+		return false, ErrAppNotForServer
 	}
 	now := s.clock.Now().UTC()
 	perms := fetched.Manifest.Permissions(origin)

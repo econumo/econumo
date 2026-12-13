@@ -404,7 +404,7 @@ func (q *Queries) GetOAuthGrant(ctx context.Context, id string) (OauthGrant, err
 }
 
 const getOAuthGrantApp = `-- name: GetOAuthGrantApp :one
-SELECT c.id, c.app_origin, c.is_global, c.name, a.name AS app_name
+SELECT c.id, c.app_origin, c.is_global, c.name, a.name AS app_name, a.issuers AS app_issuers
 FROM oauth_grants g
 JOIN oauth_clients c ON c.id = g.client_id
 LEFT JOIN oauth_apps a ON a.client_id = c.id
@@ -412,11 +412,12 @@ WHERE g.id = ?
 `
 
 type GetOAuthGrantAppRow struct {
-	ID        string
-	AppOrigin *string
-	IsGlobal  bool
-	Name      string
-	AppName   *string
+	ID         string
+	AppOrigin  *string
+	IsGlobal   bool
+	Name       string
+	AppName    *string
+	AppIssuers *string
 }
 
 func (q *Queries) GetOAuthGrantApp(ctx context.Context, id string) (GetOAuthGrantAppRow, error) {
@@ -428,6 +429,7 @@ func (q *Queries) GetOAuthGrantApp(ctx context.Context, id string) (GetOAuthGran
 		&i.IsGlobal,
 		&i.Name,
 		&i.AppName,
+		&i.AppIssuers,
 	)
 	return i, err
 }
@@ -1830,10 +1832,10 @@ func (q *Queries) UpsertApprovedOAuthAppInstall(ctx context.Context, arg UpsertA
 }
 
 const upsertOAuthApp = `-- name: UpsertOAuthApp :exec
-INSERT INTO oauth_apps (client_id, name, manifest, logo_type, fetched_at, checked_at, logo)
-VALUES (?, ?, ?, ?, ?, ?, ?)
+INSERT INTO oauth_apps (client_id, name, manifest, logo_type, fetched_at, checked_at, logo, issuers)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (client_id) DO UPDATE SET name = excluded.name, manifest = excluded.manifest, logo_type = excluded.logo_type,
-    fetched_at = excluded.fetched_at, checked_at = excluded.checked_at, logo = excluded.logo
+    fetched_at = excluded.fetched_at, checked_at = excluded.checked_at, logo = excluded.logo, issuers = excluded.issuers
 `
 
 type UpsertOAuthAppParams struct {
@@ -1844,6 +1846,7 @@ type UpsertOAuthAppParams struct {
 	FetchedAt time.Time
 	CheckedAt *time.Time
 	Logo      []byte
+	Issuers   *string
 }
 
 func (q *Queries) UpsertOAuthApp(ctx context.Context, arg UpsertOAuthAppParams) error {
@@ -1855,15 +1858,16 @@ func (q *Queries) UpsertOAuthApp(ctx context.Context, arg UpsertOAuthAppParams) 
 		arg.FetchedAt,
 		arg.CheckedAt,
 		arg.Logo,
+		arg.Issuers,
 	)
 	return err
 }
 
 const upsertOAuthAppKeepLogo = `-- name: UpsertOAuthAppKeepLogo :exec
-INSERT INTO oauth_apps (client_id, name, manifest, fetched_at, checked_at)
-VALUES (?, ?, ?, ?, ?)
+INSERT INTO oauth_apps (client_id, name, manifest, fetched_at, checked_at, issuers)
+VALUES (?, ?, ?, ?, ?, ?)
 ON CONFLICT (client_id) DO UPDATE SET name = excluded.name, manifest = excluded.manifest,
-    fetched_at = excluded.fetched_at, checked_at = excluded.checked_at
+    fetched_at = excluded.fetched_at, checked_at = excluded.checked_at, issuers = excluded.issuers
 `
 
 type UpsertOAuthAppKeepLogoParams struct {
@@ -1872,6 +1876,7 @@ type UpsertOAuthAppKeepLogoParams struct {
 	Manifest  string
 	FetchedAt time.Time
 	CheckedAt *time.Time
+	Issuers   *string
 }
 
 func (q *Queries) UpsertOAuthAppKeepLogo(ctx context.Context, arg UpsertOAuthAppKeepLogoParams) error {
@@ -1881,6 +1886,7 @@ func (q *Queries) UpsertOAuthAppKeepLogo(ctx context.Context, arg UpsertOAuthApp
 		arg.Manifest,
 		arg.FetchedAt,
 		arg.CheckedAt,
+		arg.Issuers,
 	)
 	return err
 }

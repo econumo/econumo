@@ -32,11 +32,11 @@ export function AppViewBody({ view, path, onAppRoute, routeSync, onNotNow, offli
   const online = useOnline()
   const readonly = useAccessState().state === 'readonly'
   const install = useAppInstall()
-  const { query, app, available, fresh, listError, listFetching, forcedApproval, gone, counts } = view
+  const { query, app, available, fresh, listError, listFetching, forcedApproval, notForServer, gone, counts } = view
   // A frame mounted online stays through a connectivity blip, under the
   // notice: unmounting it would lose the app's state.
   const frameKey = withFrame && available && !view.sessionChanged && fresh && app && app.isInstalled && app.isApproved
-    && !forcedApproval && gone === null && !isShellOrigin(app.origin, shellOrigins()) ? appFrameKey(app) : null
+    && !forcedApproval && !notForServer && gone === null && !isShellOrigin(app.origin, shellOrigins()) ? appFrameKey(app) : null
   const [keptFrame, setKeptFrame] = useState<string | null>(null)
   if (online && keptFrame !== frameKey) {
     setKeptFrame(frameKey)
@@ -93,6 +93,9 @@ export function AppViewBody({ view, path, onAppRoute, routeSync, onNotNow, offli
   }
   if (isShellOrigin(app.origin, shellOrigins())) {
     return <AppNotice text={t('apps.frame.sameOrigin')} />
+  }
+  if (notForServer) {
+    return <AppNotice text={t('apps.page.notForServer')} />
   }
   if (!app.isApproved || forcedApproval) {
     return <ApproveAppPanel key={app.id} app={app} onApproved={() => {

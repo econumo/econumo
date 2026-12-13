@@ -2,6 +2,8 @@ package model
 
 import (
 	"errors"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -344,5 +346,67 @@ func TestAppManifest_LocalizedName(t *testing.T) {
 	}
 	if m.LocalizedDescription("ru") != "О" || m.LocalizedDescription("de") != "Publish" {
 		t.Fatalf("LocalizedDescription: ru=%q de=%q", m.LocalizedDescription("ru"), m.LocalizedDescription("de"))
+	}
+}
+
+func TestParseAppManifest_Issuers(t *testing.T) {
+	// Labels of at most 63 bytes, 200 bytes in all.
+	long := "https://" + strings.Repeat(strings.Repeat("a", 47)+".", 3) + strings.Repeat("b", AppIssuerMaxBytes-len("https://")-3*48)
+	eleven := make([]string, 11)
+	for i := range eleven {
+		eleven[i] = `"https://e` + strconv.Itoa(i) + `.example.test"`
+	}
+	for name, c := range map[string]struct {
+		issuers string
+		ok      bool
+		want    []string
+	}{
+		"absent":        {"", true, nil},
+		"null":          {"null", true, nil},
+		"one":           {`["https://app.econumo.com"]`, true, []string{"https://app.econumo.com"}},
+		"with a port":   {`["https://econumo.example.test:8443"]`, true, []string{"https://econumo.example.test:8443"}},
+		"loopback http": {`["http://localhost:8181", "http://127.0.0.1:8181", "http://[::1]:8181"]`, true, nil},
+		"ten":           {"[" + strings.Join(eleven[:10], ",") + "]", true, nil},
+		"200 bytes":     {`["` + long + `"]`, true, nil},
+		"empty list":    {"[]", false, nil},
+		"eleven":        {"[" + strings.Join(eleven, ",") + "]", false, nil},
+		"201 bytes":     {`["` + long + `a"]`, false, nil},
+		"duplicate":     {`["https://a.example.test", "https://a.example.test"]`, false, nil},
+		"public http":   {`["http://econumo.example.test"]`, false, nil},
+		"a path":        {`["https://econumo.example.test/"]`, false, nil},
+		"a deeper path": {`["https://econumo.example.test/app"]`, false, nil},
+		"a query":       {`["https://econumo.example.test?x=1"]`, false, nil},
+		"upper case":    {`["https://Econumo.example.test"]`, false, nil},
+		"default port":  {`["https://econumo.example.test:443"]`, false, nil},
+		"no scheme":     {`["econumo.example.test"]`, false, nil},
+		"wildcard":      {`["https://*.example.test"]`, false, nil},
+		"user info":     {`["https://me@econumo.example.test"]`, false, nil},
+		"empty string":  {`[""]`, false, nil},
+		"not a list":    {`"https://app.econumo.com"`, false, nil},
+		"not strings":   {`[1]`, false, nil},
+		"ftp":           {`["ftp://econumo.example.test"]`, false, nil},
+	} {
+		m, err := ParseAppManifest([]byte(manifestWith("issuers", c.issuers)))
+		if c.ok != (err == nil) {
+			t.Errorf("%s: err = %v, want ok=%v", name, err, c.ok)
+			continue
+		}
+		if c.ok && c.want != nil && !slices.Equal(m.Issuers, c.want) {
+			t.Errorf("%s: issuers = %v", name, m.Issuers)
+		}
+	}
+}
+
+func TestAppManifest_AllowsIssuer(t *testing.T) {
+	open := AppManifest{}
+	if !open.AllowsIssuer("https://a.example.test") || !open.AllowsIssuer("") {
+		t.Fatal("no issuers allows every server")
+	}
+	listed := AppManifest{Issuers: []string{"https://a.example.test"}}
+	if !listed.AllowsIssuer("https://a.example.test") || listed.AllowsIssuer("https://b.example.test") || listed.AllowsIssuer("") {
+		t.Fatal("a list allows only its servers")
+	}
+	if key, ok := CanonicalIssuer("https://A.example.test:443"); !ok || key != "https://a.example.test" {
+		t.Fatalf("CanonicalIssuer = %q %v", key, ok)
 	}
 }

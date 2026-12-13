@@ -157,16 +157,16 @@ RETURNING id;
 UPDATE oauth_clients SET app_origin = $1 WHERE id = $2;
 
 -- name: UpsertOAuthApp :exec
-INSERT INTO oauth_apps (client_id, name, manifest, logo_type, fetched_at, checked_at, logo)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO oauth_apps (client_id, name, manifest, logo_type, fetched_at, checked_at, logo, issuers)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 ON CONFLICT (client_id) DO UPDATE SET name = excluded.name, manifest = excluded.manifest, logo_type = excluded.logo_type,
-    fetched_at = excluded.fetched_at, checked_at = excluded.checked_at, logo = excluded.logo;
+    fetched_at = excluded.fetched_at, checked_at = excluded.checked_at, logo = excluded.logo, issuers = excluded.issuers;
 
 -- name: UpsertOAuthAppKeepLogo :exec
-INSERT INTO oauth_apps (client_id, name, manifest, fetched_at, checked_at)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO oauth_apps (client_id, name, manifest, fetched_at, checked_at, issuers)
+VALUES ($1, $2, $3, $4, $5, $6)
 ON CONFLICT (client_id) DO UPDATE SET name = excluded.name, manifest = excluded.manifest,
-    fetched_at = excluded.fetched_at, checked_at = excluded.checked_at;
+    fetched_at = excluded.fetched_at, checked_at = excluded.checked_at, issuers = excluded.issuers;
 
 -- name: ClearOAuthClientAppOrigin :execrows
 UPDATE oauth_clients SET app_origin = NULL WHERE id = $1;
@@ -242,7 +242,7 @@ LIMIT 1;
 SELECT COUNT(*) FROM oauth_clients WHERE owner_user_id = $1 AND is_global = false AND app_origin IS NOT NULL;
 
 -- name: GetOAuthGrantApp :one
-SELECT c.id, c.app_origin, c.is_global, c.name, a.name AS app_name
+SELECT c.id, c.app_origin, c.is_global, c.name, a.name AS app_name, a.issuers AS app_issuers
 FROM oauth_grants g
 JOIN oauth_clients c ON c.id = g.client_id
 LEFT JOIN oauth_apps a ON a.client_id = c.id

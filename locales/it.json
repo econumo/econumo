@@ -3277,6 +3277,7 @@
       "app_not_installed": "Installa prima questa app.",
       "app_global": "Le app ufficiali vengono aggiornate dal server.",
       "app_install_disabled": "L'installazione di app tramite indirizzo non è disponibile su questo server.",
+      "app_not_for_server": "Questa app non è disponibile su questo server.",
       "manifest_unavailable": "Econumo non è riuscito a caricare questa app. Controlla l'indirizzo e riprova.",
       "manifest_invalid": "Questo indirizzo non fornisce un'app Econumo valida.",
       "manifest_changed": "L'app è cambiata da quando l'hai visualizzata. Controllala di nuovo.",
@@ -3551,6 +3552,7 @@
       "settings": "Impostazioni dell'app",
       "missing": "Questa app non è installata.",
       "uninstalled": "Hai disinstallato questa app. Installala di nuovo per aprirla.",
+      "notForServer": "Questa app non funziona con questo server. Il suo sviluppatore la limita ad altri server Econumo.",
       "install": "Installa",
       "listFailed": "Non è stato possibile caricare le tue app.",
       "unavailable": "Le app non sono disponibili su questo server."
