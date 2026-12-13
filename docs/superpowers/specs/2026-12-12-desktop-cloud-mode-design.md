@@ -93,36 +93,39 @@ cloud choice.
 
 - Menu: **Econumo → Switch Location…** (Mac), **File → Switch Location…** (Windows). It opens the
   bundled chooser with the current location marked and a Cancel.
-- Switching is staged: the new location opens first; only when its page has loaded (or its
-  cached shell has) is the preference saved. A failed switch returns to the previous location.
-  Each location keeps its own session and queued offline edits.
-- Entering local mode starts the server (with the startup backup); leaving it stops the server
-  and withdraws `listening`.
+- The choice is saved when made. If the chosen location cannot open, the bundled recovery page
+  offers Retry and Switch Location… (Simplified after the plan review: a staged switch needed
+  load tracking that cannot tell a booted app from a cached error page.) Each location keeps its
+  own session and queued offline edits.
+- Entering local mode starts the server (with the startup backup); leaving it stops the server,
+  waits for it to exit, and withdraws `listening`, so a later start never races the old one.
 
-### Protocol check
+### Cloud origin
 
-- The Cloud origin is fixed per build (`https://app.econumo.com`); how a test build points at a
-  test server is left to the builder.
-- The shell fetches `GET /.well-known/econumo-desktop` (JSON `{"protocol": <int>}`) in the
-  background on every Cloud launch, after the cached page has loaded, so offline starts are
-  never blocked. A higher number than this app understands is fine; a lower `protocol` than the
-  app needs (a server rolled back) shows the bundled "update" page. An unreachable server keeps
-  the cached page. Browser config (`econumo-config.js`) stays byte-identical.
+- The Cloud origin is fixed per build (`https://app.econumo.com`); a test build can be stamped
+  with another at link time, never from the environment.
+- No protocol check (dropped after the plan review): Econumo Cloud runs `main`, which ships the
+  hosted-SPA side of this feature before any desktop build with it is distributed. If a desktop
+  contract ever has to break, the server can read the user-agent marker's version and serve an
+  update notice then.
 
 ### Cloud window
 
 - Loads the Cloud SPA top-level. The pinned origin is exact scheme + host + effective port.
   Same-origin `blob:` exports stay in the window; other web links go to the default browser;
   other schemes are cancelled. Only the bundled chooser can switch between local and Cloud.
-- Downloads are accepted only from the pinned origin (or its `blob:` URLs) and only when user
-  initiated; today `shell_darwin.m` accepts a download before checking where it came from.
+- Downloads are accepted only from the pinned origin (or its `blob:` URLs), failing closed;
+  today `shell_darwin.m` accepts a download before checking where it came from. (The earlier
+  "user initiated" condition is dropped: the CSV export clicks its blob link from script, and the
+  pinned origin is our own site.)
 - In the desktop app the hosted SPA uses `location.origin` as its API base, ignores any saved
   custom-API override, and refuses a credentialed request to any other origin before sending
-  it. It also hides the custom-API picker, the install prompt and Web Push (neither web view
-  delivers it; the Inbox and Telegram still work). App lock stays available. (My call on Web
+  it, checked on the resolved URL of every request. It also hides the custom-API picker, the
+  install prompt and the Web Push row (neither web view delivers it; the Inbox and Telegram
+  still work). App lock stays available. (My call on Web
   Push and App lock.)
-- Logging out with an OIDC provider opens its end-session page in the default browser and
-  navigates the window to `/login` (today `LogoutPage.tsx` navigates the window away, which the
+- Logging out with an OIDC provider asks the shell to open its end-session page in the default
+  browser and navigates the window to `/login` (today `LogoutPage.tsx` navigates the window away, which the
   pinning would leave blank).
 - Offline: on relaunch the hosted SPA's service worker shows its cached shell before the network
   answers, and the existing offline writes keep working for that server. If the page cannot load
@@ -136,7 +139,7 @@ cloud choice.
 - A switch never deletes either side's data: each location keeps its session and queued offline
   edits for the next time it is chosen.
 - **Log out** is the web app's own: it clears that location's session and cached data, revokes
-  the session when online and warns before dropping unsent edits.
+  the session when online, exactly as in the browser today.
 
 ### Provider sign-in through the browser
 
@@ -151,14 +154,17 @@ cloud choice.
    (even for a same-origin OIDC page).
 3. The provider returns to the server's registered HTTPS callback as today. From the validated,
    consumed state the server builds the literal URL `http://127.0.0.1:<port>/econumo-signin` and
-   answers with a 303 whose fragment carries the one-time code, the nonce and the server's
+   redirects (with the status the callback uses today) to it, with a fragment carries the one-time code, the nonce and the server's
    canonical origin (`iss`, from `ECONUMO_URL`). Session tokens, provider tokens and `flow`
    never go to loopback.
-4. The listener's page clears the fragment from history and POSTs it locally. The listener
+4. The listener's page clears the fragment from history and submits it to the listener in a
+   same-origin form POST (its CSP allows only that script and `form-action 'self'`). The listener
    requires the exact `Host` on GET and POST and the exact loopback `Origin` on POST, then
    releases the code only if the nonce matches a pending attempt AND `iss` equals that attempt's
-   pinned origin. Anything else on the computer that posts to the listener gets nothing. It hands the code to the window that started
-   the attempt, closes, and brings the window to the front. The tab says "You can close this tab
+   pinned origin. Anything else on the computer that posts to the listener gets nothing. It hands
+   the code, tagged with the attempt nonce, to the window only while that window still shows
+   Cloud; the page ignores a result whose nonce is not its pending attempt. The listener closes
+   and the window comes to the front. The tab says "You can close this tab
    and return to Econumo."
 5. The SPA calls `exchange-handoff` (or `complete-link`) with the code and its `flow` within the
    existing 60 seconds. If an attempt was cancelled and the port reused, `flow` still prevents
@@ -173,17 +179,20 @@ routed (the state row holding the port is gone): it lands on the website as toda
 window's attempt times out. (My call.)
 
 While waiting the window shows "Finish signing in in your browser" with Cancel. The listener
-closes on success, timeout, cancel or a switch. Auto-link by verified email into passwordless
+closes on success, timeout, cancel or a switch; a timeout tells the page, which closes the
+dialog. One attempt at a time: a new one cancels the previous. Auto-link by verified email into passwordless
 accounts and the refusal for password accounts behave as today.
 
 ### Shell bridge
 
 - One message channel from page to shell, accepted only from the main frame of the pinned
   origin (the origin the engine reports, not one the page claims). Malformed messages are
-  discarded: the Windows binding's string-only decoder must not reach the shell's fatal handler.
-- Remote operations: begin/cancel a sign-in attempt, open an `https:` URL in the browser (only
-  while an attempt is pending). The bundled chooser has its own operations (choose location,
-  test server); remote pages cannot call them.
+  discarded: the Windows binding's string-only decoder must not reach the library's fatal exit
+  (a script injected before any page script lets only strings through).
+- Remote operations: begin/cancel a sign-in attempt, open an `https:` URL in the browser (no
+  more than a link click already does). The bundled chooser has its own operations (choose
+  location, retry, cancel), accepted only from the chooser's own document; remote pages cannot
+  call them.
 - The per-launch desktop key is given only to the local app on loopback, as today.
 
 ### Desktop marker and the store rules
@@ -193,8 +202,9 @@ accounts and the refusal for password accounts behave as today.
   notice in `mas`/`msstore`, and the usage-data line on sign-up in store builds.
 - In `mas`, the Cloud SPA hides, before first paint (cached starts included): Settings billing,
   plans, the billing portal and checkout links, purchase wording in the subscription and trial
-  banners, sale and partner offers, and any "upgrade" prompt. A read-only account sees "This
-  account is read-only." and keeps **Delete my data**. The marker controls presentation only;
+  banners, sale and partner offers (including "Pay for {name}"), and any "upgrade" prompt. A
+  read-only account sees today's read-only line, which names no purchase, and keeps **Delete my
+  data** (Settings → Profile). The marker controls presentation only;
   access rules are unchanged.
 - **Sign in with Apple revocation** (Apple's account-deletion rule): deleting a Cloud account
   must revoke the user's Apple authorization. Today `internal/infra/oidc/client.go` discards
@@ -206,9 +216,8 @@ accounts and the refusal for password accounts behave as today.
 ### Emails
 
 Verification and reset emails already carry six-digit codes: the app's forms keep working with
-the code from the email. The email's Open Econumo button opens the website; if verification
-finishes there, the app offers "I've verified my email" to retry sign-in. A password reset in
-the browser simply means the new password works in the app.
+the code from the email. If the user finishes in the browser instead, signing in again in the
+app works (a verified email or a new password is server state). No extra button.
 
 ### CLI and MCP relay
 
@@ -219,7 +228,6 @@ the browser simply means the new password works in the app.
 
 ### Server and hosted SPA changes (keep small)
 
-- `GET /.well-known/econumo-desktop`: `{"protocol": <int>}`.
 - `start-login` / `start-link` accept `client=desktop` with port and nonce (stored in the OAuth
   state, a migration on both engines); success and failure redirects for such attempts go only
   to `http://127.0.0.1:<port>/econumo-signin`.

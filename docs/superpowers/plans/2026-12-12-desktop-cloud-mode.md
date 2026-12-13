@@ -7,61 +7,74 @@ Econumo Cloud, shows the chosen one in its window, signs in to Cloud through the
 and lets the user switch later.
 
 **Architecture:** The Go shell (`cmd/desktop`) gains a controller that owns the location (local
-or Cloud), starts the local server only in local mode, serves a bundled chooser page from its
-own loopback listener, and pins the window to one origin at a time. Native shells (Cocoa,
-WebView2) become thin: they forward navigation decisions, page messages and load results to Go,
-and execute `navigate`/`eval`/`bringToFront`. Provider sign-in in Cloud returns through a
-short-lived `127.0.0.1` listener carrying the existing one-time handoff code, bound to a nonce
-and the Cloud origin.
+or Cloud), starts the local server only in local mode, serves a bundled chooser from its own
+loopback listener, and pins the window to one origin at a time. Native shells (Cocoa, WebView2)
+become thin: they ask Go about navigations and downloads, forward page messages and load
+failures, and run `navigate`/`eval`/`bringToFront`/`setTitle`/`openExternally`. Provider
+sign-in in Cloud returns through a short-lived `127.0.0.1` listener carrying the existing
+one-time handoff code, bound to an attempt nonce and the Cloud origin.
 
-**Tech Stack:** Go (stdlib net/http, cgo Objective-C on macOS, go-webview2 on Windows), React 19
-+ Vite + TypeScript, sqlc with SQLite and PostgreSQL migrations.
+**Tech Stack:** Go (stdlib net/http, cgo Objective-C on macOS, go-webview2 v1.0.23 on Windows),
+React 19 + Vite + TypeScript, sqlc with SQLite and PostgreSQL migrations.
 
 **Spec:** `docs/superpowers/specs/2026-12-12-desktop-cloud-mode-design.md`
 
 ## Global Constraints
 
-- Two locations only: **On this computer** (`local`) and **Econumo Cloud** (`cloud`). No
-  self-hosted servers in the desktop app.
-- Cloud origin: `https://app.econumo.com`, a link-time stamp for test builds
-  (`-X main.cloudOriginStamp=…`), never read from the environment.
+- Two locations only: `local` (On this computer) and `cloud` (Econumo Cloud). No self-hosted
+  servers in the desktop app.
+- Cloud origin: `https://app.econumo.com`; test builds stamp `-X main.cloudOriginStamp=<https
+  origin>`; never from the environment.
 - Server mode stays byte-identical for browser users: nothing changes without `client=desktop`
   or the user-agent marker; `econumo-config.js` is untouched.
-- User-agent marker appended by the shell: `EconumoDesktop/<version> (<channel>)`, channel one
-  of `direct`, `mas`, `msstore`.
-- `mas`: no purchase, plan, checkout, billing portal, sale/partner offer or upgrade prompt in any
-  window, first paint included; **Delete my data** stays.
-- The per-launch desktop key is only ever put in the local app's URL.
-- macOS 13+ for both modes; Windows needs WebView2 as today.
-- Loopback return path is exactly `/econumo-signin` on `127.0.0.1`; session tokens, provider
-  tokens and the `flow` secret never go to loopback.
-- Window title in Cloud: `Econumo — app.econumo.com` (host of the Cloud origin).
-- Copy (en): chooser title "Where would you like to use Econumo?"; "On this computer" / "Keep
-  your budgets here. Works offline."; "Econumo Cloud" / "Use the same budgets across your
-  devices."; waiting dialog "Finish signing in in your browser" + Cancel; browser tab "You can
-  close this tab and return to Econumo."; offline page "Can't reach Econumo Cloud", Retry,
+- User-agent marker appended by the shell: `EconumoDesktop/<version> (<channel>)`, channel one of
+  `direct`, `mas`, `msstore`.
+- `isDesktop()` keeps meaning "the local desktop server" (it disables the service worker and App
+  lock); "inside the desktop window" is the new `inDesktopShell()`.
+- `mas`: no purchase, plan, checkout, billing portal, sale/partner offer ("Pay for {name}"
+  included) or upgrade prompt in any window, first paint included; Delete my data reachable
+  through Settings → Profile.
+- The per-launch desktop key only ever appears in the local app's URL.
+- One canonical origin function per stack: lowercase `scheme://host[:port]`, default ports
+  (80/443) dropped. Go: `originOf` (Task 2) in the shell, the same rule for `iss` (Task 1).
+- Loopback return: `http://127.0.0.1:<port>/econumo-signin#<url.Values.Encode()>`, keys `kind`
+  (`login`|`link`|`error`), `code` (login/link), `error` + `intent` (error), `nonce`, `iss`.
+  Desktop error codes: `denied`, `account_exists_password`, `email_unverified`,
+  `email_required`, `account_inactive`, `identity_taken`, `provider_already_linked`,
+  `provider_error`, `registration_disabled`. Session tokens, provider tokens and `flow` never
+  go to loopback.
+- macOS 13+ for both modes.
+- Copy (en): chooser "Where would you like to use Econumo?"; "On this computer" / "Keep your
+  budgets here. Works offline."; "Econumo Cloud" / "Use the same budgets across your devices.";
+  waiting dialog "Finish signing in in your browser" + Cancel; browser tab "You can close this
+  tab and return to Econumo."; recovery "Can't reach Econumo Cloud" with Retry and Switch
+  Location…; local failure "Econumo couldn't open the data on this computer." with Retry and
   Switch Location…; relay "Econumo is not running on this computer. Choose On this computer to
-  connect AI apps to local data."; menu "Switch Location…".
-- New analytics keys: `appDesktopCloud` (with `channel`), `appDesktopBrowserSignIn`,
-  `appDesktopLocal`. The chooser sends nothing.
-- Repo rules (CLAUDE.md): i18n parity in all 11 catalogues, metrics coverage, offline coverage,
-  regression plan update, comments only for the non-obvious why, migrations on both engines
-  above every released version.
+  connect AI apps to local data."; menu "Switch Location…"; window title in Cloud
+  `Econumo — app.econumo.com`.
+- Analytics keys: `appDesktopCloud` (prop `channel`), `appDesktopLocal`,
+  `appDesktopBrowserSignIn`. Cloud and local launch events are mutually exclusive. The chooser
+  sends nothing.
+- Repo rules (CLAUDE.md): i18n parity in all 11 catalogues (Go guard `internal/test/i18ntest`
+  too), metrics coverage, offline coverage, regression plan, migrations on both engines above
+  every released version, comments only for the non-obvious why.
+- Rollout: the hosted SPA side (Tasks 1, 4, 5) reaches Econumo Cloud (`main`) before any
+  desktop build with Tasks 6–9 is distributed.
 
 ## Review Focus
 
-1. A second provider click while an attempt is pending: the first listener closes, the first
-   tab's late return is refused, the second works.
-2. Cloud unreachable at launch with no cached shell: the offline page, Retry, and Switch
-   Location… all work; a failed switch returns to the previous location without saving it.
-3. A WebView2 page posting a non-string message (`chrome.webview.postMessage({})`): ignored,
-   the app keeps running.
-4. Today's users (a local database, no saved location) upgrade straight into the local app with
-   no chooser.
-5. `mas` read-only Cloud account: no purchase wording anywhere (banner, Settings, Connections,
-   sale), Delete my data reachable.
+1. A second provider click while an attempt is pending, or a late browser return after
+   Switch Location / reload: only the current attempt's result reaches the page.
+2. Econumo Cloud unreachable at launch with no cached shell: the recovery page, Retry and Switch
+   Location… all work; leaving local waits for the old server before a new one starts.
+3. A WebView2 page posting a non-string message: ignored, and the same process still answers
+   the next bridge request.
+4. Today's users (a local database, no saved location) go straight into the local app; a saved
+   Cloud choice with a damaged local database still opens Cloud.
+5. `mas` with billing configured and trial, sale, partner and read-only data: no purchase
+   wording on any route, Delete my data reachable.
 
-Owning tasks: 1 → Task 4, 2 → Task 8, 3 → Task 10, 4 → Tasks 3 and 8, 5 → Task 5.
+Owning tasks: 1 → Tasks 3, 5, 7; 2 → Task 7; 3 → Task 9; 4 → Tasks 2, 7; 5 → Task 4.
 
 ---
 
@@ -71,394 +84,397 @@ Owning tasks: 1 → Task 4, 2 → Task 8, 3 → Task 10, 4 → Tasks 3 and 8, 5 
 - Modify: `internal/model/oauth.go`, `internal/model/oauth_dto.go`, `internal/model/oauth_test.go`
 - Create: `internal/infra/storage/migrations/sqlite/20261216000000.sql`,
   `internal/infra/storage/migrations/pgsql/20261216000000.sql`
-- Modify: `internal/infra/storage/sqlc/query/{sqlite,pgsql}/oauth.sql` (then `sqlc generate`),
-  `internal/oauth/repo/*` (state insert/get carry the two fields)
-- Modify: `internal/oauth/service.go` (URL builders), `internal/oauth/callback.go`,
-  `internal/oauth/start.go`
-- Test: `internal/oauth/service_test.go`, `internal/test/apiparity` (one new scenario + goldens)
+- Modify: `internal/infra/storage/sqlc/query/{sqlite,pgsql}/oauth.sql` (+ `sqlc generate`),
+  `internal/oauth/repo/state*.go`, `internal/oauth/start.go`, `internal/oauth/callback.go`,
+  `internal/oauth/service.go`
+- Test: `internal/oauth/service_test.go`, `internal/oauth/api/endpoints_test.go`,
+  `internal/oauth/repo` round-trip test, `internal/test/apiparity` (scenario + normalizer +
+  goldens)
 
 **Interfaces:**
 - Produces: `model.OAuthClientDesktop = "desktop"`; `StartOAuthRequest{ReturnPort int
   json:"returnPort"; ReturnNonce string json:"returnNonce"}`; `OAuthState{ReturnPort int;
-  ReturnNonce string}`; desktop redirect
-  `http://127.0.0.1:<port>/econumo-signin#<url.Values.Encode()>` with keys `kind`
-  (`login`|`link`|`error`), `code` (login/link), `error` + `intent` (error), `nonce`, `iss`
-  (origin of `ECONUMO_URL`).
+  ReturnNonce string}`; the loopback URL format in Global Constraints.
 
-- [ ] **Step 1: Failing validation tests** in `oauth_test.go`: `{Client:"desktop", ReturnPort:
-  50123, ReturnNonce:"abcdefghijklmnop"}` valid; desktop with port 0, 1023, 65536 → `returnPort`
-  error; desktop with nonce `""`, `"short"`, `"has space………"` → `returnNonce` error; web with a
-  port or nonce → field error; existing `Client:"desktop"` row (no port) now fails on
-  `returnPort`, not `client`. Nonce rule: `^[A-Za-z0-9_-]{16,128}$`; port rule 1024–65535.
-- [ ] **Step 2: Failing service tests** in `service_test.go`:
-  `TestDesktopLoginReturnsToLoopback` asserts the callback redirect equals
-  `"http://127.0.0.1:50123/econumo-signin#" + url.Values{"kind":{"login"},"code":{code},
-  "nonce":{n},"iss":{"https://econ.test"}}.Encode()` (harness app URL) and that the code is
-  redeemable by `ExchangeHandoff` with the flow; `TestDesktopLinkReturnsToLoopback` (kind
-  `link`, `CompleteLink` works); `TestDesktopErrorsReturnToLoopback` table over `denied`,
-  `email_required`, `email_unverified`, `provider_error`, `account_exists_password`,
-  `registration_disabled`, `identity_taken`, `provider_already_linked` with `intent`
-  login/link as the flow; `TestDesktopInvalidStateStaysOnWebsite` (unknown state →
-  `<app>/login?oauthError=invalid_state`); `TestWebRedirectsUnchanged` (web client URLs
-  byte-identical to today).
-- [ ] **Step 3: Run** `GOTOOLCHAIN=go1.27.1 /usr/local/go/bin/go test ./internal/model/ ./internal/oauth/...` — expect FAIL.
-- [ ] **Step 4: Implement.** Migration adds nullable `return_port INTEGER` and `return_nonce
-  TEXT` to `oauth_states` on both engines (ASCII-only SQL, semicolon at line end). Thread the
-  fields through insert/get and `start`. Replace `successURL(code)`, `linkPendingURL(code)`,
-  `errorURLFor(st, code)` with st-aware builders that return the desktop URL when
-  `st.Client == model.OAuthClientDesktop`; every failure after `consumeState` must go through
-  `errorURLFor(st, …)` (check `registration_disabled` near `callback.go:214`). `iss` is
-  computed once from `s.appURL` (scheme + host, no path).
-- [ ] **Step 5: Regenerate** `sqlc generate` (config `internal/infra/storage/sqlc/sqlc.yaml`),
-  `make swagger`, add an apiparity scenario for `start-login` with `client=desktop`, then
-  `UPDATE_GOLDEN=1 go test ./internal/test/apiparity/` and inspect the diff.
-- [ ] **Step 6: Run** `make go-test` — expect PASS (coverage gate included).
-- [ ] **Step 7: Commit** `feat: Provider sign-in can return to the desktop app over loopback`.
+- [ ] **Step 1: Failing validation tests** (`oauth_test.go`, provider always set): `{Provider:
+  "google", Client:"desktop", ReturnPort:50123, ReturnNonce:"abcdefghijklmnop"}` valid; desktop
+  with port 0 / 1023 / 65536 → `returnPort`; nonce `""` / `"short"` / 16 chars with a space →
+  `returnNonce` (rule `^[A-Za-z0-9_-]{16,128}$`); web with a port or nonce → those fields; keep a
+  real unknown-client row (`Client:"app"` → `client`); the old `Client:"desktop"` row without
+  port now fails on `returnPort`.
+- [ ] **Step 2: Failing service tests** (harness origin `https://app.example.test`):
+  `TestDesktopLoginReturnsToLoopback` — redirect equals
+  `"http://127.0.0.1:50123/econumo-signin#" + url.Values{"kind":{"login"},"code":{code},"nonce":{n},"iss":{"https://app.example.test"}}.Encode()`
+  and `ExchangeHandoff(code, flow)` succeeds; `TestDesktopLinkReturnsToLoopback` (`kind=link`,
+  `CompleteLink` succeeds); `TestDesktopErrorsReturnToLoopback` over every Global Constraints
+  error code reachable in the harness, intent `login` and `link`; `TestDesktopInvalidState`
+  → `https://app.example.test/login?oauthError=invalid_state`; `TestWebRedirectsUnchanged`.
+- [ ] **Step 3: Failing HTTP tests** (`endpoints_test.go`): Google/OIDC GET callback and Apple
+  `form_post` POST callback for a desktop state answer the same status as today (302) with the
+  loopback `Location`; web states unchanged.
+- [ ] **Step 4: Run** `GOTOOLCHAIN=go1.27.1 /usr/local/go/bin/go test ./internal/model/ ./internal/oauth/...` — FAIL.
+- [ ] **Step 5: Implement.** Migration: SQLite `return_port INTEGER NOT NULL DEFAULT 0`,
+  `return_nonce TEXT NOT NULL DEFAULT ''`; PostgreSQL the same with the integer type that makes
+  the generated field match the SQLite adapter's (read `internal/oauth/repo/state_pgsql.go`
+  first; convert in the shim if widths differ). ASCII-only SQL, `;` at line end. Thread the
+  fields through `start` and the repo. Replace `successURL(code)`, `linkPendingURL(code)` and
+  `errorURL*` with st-aware builders: desktop state → loopback URL; every failure after
+  `consumeState` goes through the st-aware error builder (`registration_disabled` and
+  `account_inactive` included). `iss` = canonical origin of `s.appURL`, computed once.
+- [ ] **Step 6: Repo round trip** on both engines: a legacy web row and a desktop row read back
+  equal (`DBTEST_ENGINE=pgsql make test-repo-pgsql` locally if PostgreSQL is available, else CI).
+- [ ] **Step 7: Regenerate** `sqlc generate`, `make swagger`; teach `internal/test/apiparity/normalize.go`
+  the `desktop.` state prefix; add a `start-login` desktop scenario;
+  `UPDATE_GOLDEN=1 go test ./internal/test/apiparity/`; inspect the diff.
+- [ ] **Step 8: Run** `make go-test` — PASS. **Commit** `feat: Provider sign-in can return to the desktop app over loopback`.
 
-### Task 2: Server — `/.well-known/econumo-desktop`
-
-**Files:**
-- Modify: `internal/web/router/router.go` (beside `GET /health`), its test file
-- Modify: `web/sw/sw.js` only if a test shows `/.well-known/econumo-desktop` could be
-  intercepted (CLAUDE.md says it never intercepts `/.well-known`)
-
-**Interfaces:**
-- Produces: `GET /.well-known/econumo-desktop` → 200 `{"protocol":1}`, `Content-Type:
-  application/json`, `Cache-Control: no-store`, no auth, mounted in every mode.
-
-- [ ] **Step 1: Failing test** `TestDesktopDiscovery`: GET returns exactly `{"protocol":1}`
-  with the two headers; `POST` → 405; `/.well-known/other` keeps its 404.
-- [ ] **Step 2: Run** `go test ./internal/web/router/` — FAIL.
-- [ ] **Step 3: Implement** with a package constant `desktopProtocol = 1` (raise it when a
-  desktop build needs a newer server).
-- [ ] **Step 4: Run** the test — PASS. **Step 5: Commit** `feat: Desktop protocol discovery endpoint`.
-
-### Task 3: Shell core — location preference, Cloud origin, navigation policy
+### Task 2: Shell core — location preference, Cloud origin, navigation policy
 
 **Files:**
-- Create: `cmd/desktop/location.go`, `cmd/desktop/location_test.go`,
-  `cmd/desktop/cloud.go`, `cmd/desktop/cloud_test.go`
-- Modify: `cmd/desktop/navpolicy.go`, `cmd/desktop/navpolicy_test.go`
+- Create: `cmd/desktop/location.go`, `cmd/desktop/cloud.go` (+ tests)
+- Modify: `cmd/desktop/navpolicy.go`, `cmd/desktop/navpolicy_test.go`, callers of the old
+  `keepsInWindow`/`isAppURL` (Windows `navigationStarting` keeps passing the local origin until
+  Task 7)
 
 **Interfaces:**
 - Produces:
-  - `type location string`; `locationLocal location = "local"`, `locationCloud location = "cloud"`
+  - `type location string`; `locationLocal = "local"`, `locationCloud = "cloud"`
   - `loadLocation(dir string) (location, bool, error)`; `saveLocation(dir string, l location) error`
-    (file `location.json`, `{"location":"cloud"}`, temp file + rename; unknown value = not saved)
-  - `startupLocation(dir string) (loc location, choose bool, err error)`
+    (`location.json` = `{"location":"cloud"}`, temp file + rename; unknown value = not saved)
+  - `startupLocation(dir string) (loc location, choose bool)` — saved wins; else an existing
+    `econumo.sqlite` means local; else choose
   - `var cloudOriginStamp string`; `cloudOrigin() string`; `cloudHost() string`
-  - `originOf(raw string) (string, bool)` — lowercase `scheme://host[:port]`, default ports
-    dropped
-  - `keepsInWindow(raw, pinned string) bool` (replaces `keepsInWindow(raw, appPort)`)
+  - `originOf(raw string) (string, bool)`
+  - `keepsInWindow(raw, pinned string, bootstrapping bool) bool`
   - `allowsDownload(source, pinned string) bool`
 
-- [ ] **Step 1: Failing tests.** `TestStartupLocation`: saved cloud → (cloud,false); saved
-  local → (local,false); none + `econumo.sqlite` exists → (local,false) (Review Focus 4); none
-  + no db → choose=true; corrupt `location.json` → treated as none. `TestSaveLocationAtomic`
-  (no temp file left). `TestCloudOrigin`: empty stamp → `https://app.econumo.com`;
-  `https://test.econumo.com` accepted; `http://x`, `https://x/path`, `https://u@x` → default.
-  `TestKeepsInWindow` table with pinned `https://app.econumo.com`: same origin path → true;
-  `https://app.econumo.com:443/x` → true; `https://evil.econumo.com` → false;
-  `blob:https://app.econumo.com/uuid` → true; `blob:http://127.0.0.1:1/x` → false;
-  `about:blank` → true; `econumo://x` → false; and pinned `http://127.0.0.1:8123` keeps today's
-  local cases (port must match, `localhost` accepted as today). `TestAllowsDownload`: same
-  origin or its blob → true; other origin → false.
-- [ ] **Step 2: Run** `go test ./cmd/desktop/ -run 'Location|CloudOrigin|KeepsInWindow|AllowsDownload'` — FAIL.
-- [ ] **Step 3: Implement**; update existing callers of `keepsInWindow`/`isAppURL` so the
-  package builds (Windows `navigationStarting` reads the pinned origin from the controller in
-  Task 6; until then pass the local origin).
-- [ ] **Step 4: Run** — PASS, plus `GOOS=windows go vet ./cmd/desktop/` and
-  `GOOS=darwin CGO_ENABLED=0 go vet ./cmd/desktop/`.
+- [ ] **Step 1: Failing tests.** `TestStartupLocation` (saved cloud, saved local, none+db →
+  local, none+no db → choose, corrupt file → as none, saved cloud + db present → cloud);
+  `TestSaveLocationAtomic`; `TestCloudOrigin` (empty → `https://app.econumo.com`;
+  `https://test.econumo.com` ok; `http://x`, `https://x/p`, `https://u@x`, `https://x?q` →
+  default); `TestOriginOf` (`HTTPS://App.Econumo.com:443/x` → `https://app.econumo.com`,
+  `http://127.0.0.1:80` → `http://127.0.0.1`); `TestKeepsInWindow`: pinned Cloud — same origin
+  true, `:443` true, sibling host false, `blob:https://app.econumo.com/u` true,
+  `blob:http://127.0.0.1:1/x` false, `econumo://x` false, `about:blank` true only while
+  bootstrapping; pinned local `http://127.0.0.1:8123` — today's cases, `localhost:8123`
+  accepted only for a local pin; `TestAllowsDownload` (same origin / its blob true; other origin,
+  `data:`, unparseable false).
+- [ ] **Step 2: Run** `go test ./cmd/desktop/ -run 'Location|CloudOrigin|OriginOf|KeepsInWindow|AllowsDownload'` — FAIL.
+- [ ] **Step 3: Implement.** **Step 4: Run** — PASS; `GOOS=windows go vet ./cmd/desktop/`.
 - [ ] **Step 5: Commit** `feat: Desktop location preference and origin-pinned navigation`.
 
-### Task 4: Shell core — loopback sign-in listener
+### Task 3: Shell core — loopback sign-in listener
 
 **Files:**
-- Create: `cmd/desktop/signin.go`, `cmd/desktop/signin_test.go`
+- Create: `cmd/desktop/signin.go`, `cmd/desktop/signin_page.html` (embedded), `cmd/desktop/signin_test.go`
 
 **Interfaces:**
-- Consumes: `originOf`, `cloudOrigin()` (Task 3); fragment keys from Task 1.
+- Consumes: `originOf` (Task 2); loopback format and error codes (Global Constraints).
 - Produces:
-  - `type signinResult struct { Kind, Code, Error, Intent string }` (Kind `login`|`link`|`error`)
-  - `type signinManager struct` with `newSigninManager(deliver func(signinResult), timeout time.Duration) *signinManager`,
-    `Begin(pinned string) (port int, nonce string, err error)`, `Cancel()`, `Close()`
+  - `type signinResult struct { Nonce, Kind, Code, Error, Intent string }`
+  - `newSigninManager(deliver func(signinResult), expired func(nonce string), timeout time.Duration) *signinManager`
+  - `(*signinManager).Begin(pinned string) (port int, nonce string, err error)` — closes any
+    pending attempt first; binds `127.0.0.1:0`; nonce = 16 random bytes base64url (22 chars)
+  - `Cancel(nonce string)` (no-op for another nonce), `Pending() (nonce string, ok bool)`, `Close()`
   - `const signinTimeout = 10 * time.Minute`
 
-Behavior: `Begin` closes any pending attempt, binds `127.0.0.1:0`, mints a 128-bit nonce
-(base64url, 22 chars). `GET /econumo-signin` serves a static page (no external resources,
-`Content-Security-Policy: default-src 'none'; script-src 'sha256-…'` or an inline-nonce
-equivalent) whose script reads `location.hash`, calls `history.replaceState` to drop it, and
-POSTs the fields as `application/x-www-form-urlencoded` to `/econumo-signin`. The POST is
-accepted only when: `Host` equals `127.0.0.1:<port>` (also checked on GET), `Origin` equals
-`http://127.0.0.1:<port>`, nonce matches (constant time), `iss` equals the attempt's pinned
-origin, `kind` is valid, `code` non-empty for login/link, `error` in the allowlist from Task 1
-and `intent` in `login|link`. On success: deliver once, answer the close-this-tab page, shut
-the listener. Anything else: 400 "This sign-in link is not valid." with the attempt kept. Other
-paths 404. Timeout closes the attempt without delivering.
+Listener: `GET /econumo-signin` → the embedded page with CSP
+`default-src 'none'; script-src 'sha256-<hash of the inline script>'; form-action 'self'; base-uri 'none'`.
+Its script copies `location.hash` fields into a hidden form, calls `history.replaceState` to drop
+the fragment, then submits the form (`POST /econumo-signin`,
+`application/x-www-form-urlencoded`). POST accepted only when: `Host` = `127.0.0.1:<port>` (GET
+too), `Origin` = `http://127.0.0.1:<port>`, body ≤ 4 KiB, nonce equals the pending attempt
+(constant time), `iss` = the attempt's pinned origin, valid `kind`, non-empty `code` for
+login/link, `error` in the list and `intent` in `login|link` for errors. Accepted → deliver once,
+answer the close-this-tab page, close. Refused → 400 "This sign-in link is not valid.", attempt
+kept. Other paths 404. Timeout → close and call `expired(nonce)`.
 
-- [ ] **Step 1: Failing tests** with `httptest`-free real requests to the bound port:
-  `TestSigninDeliversOnce`, `TestSigninRejectsWrongHost` (GET and POST), `TestSigninRejectsWrongOrigin`,
-  `TestSigninRejectsWrongNonce`, `TestSigninRejectsWrongIss` (iss `https://evil.test` with the
-  right nonce → 400, nothing delivered), `TestSigninErrorKind` (`kind=error&error=denied&intent=login`),
-  `TestSigninUnknownErrorRefused`, `TestSigninSecondBeginClosesFirst` (Review Focus 1: old port
-  refuses connections, old nonce refused on the new port, new attempt delivers),
-  `TestSigninTimeout` (timeout 50 ms → listener closed, no delivery), `TestSigninPageStripsFragment`
-  (GET body contains `history.replaceState` and no external URL).
-- [ ] **Step 2: Run** `go test ./cmd/desktop/ -run Signin` — FAIL. **Step 3: Implement.**
-- [ ] **Step 4: Run** — PASS with `-race`. **Step 5: Commit** `feat: Loopback listener for desktop browser sign-in`.
+- [ ] **Step 1: Failing tests** (real HTTP to the bound port): `TestSigninDeliversOnce` (result
+  carries the nonce; second POST refused); wrong `Host` on GET and POST; wrong/missing `Origin`;
+  wrong nonce; right nonce with `iss=https://evil.test` → 400 and nothing delivered; error kind
+  with `account_inactive`; unknown error refused; oversize body refused;
+  `TestSigninNewBeginReplacesOld` (old nonce refused wherever it is sent, including if the OS
+  reuses the port; new attempt delivers); `TestSigninCancelRaceWithReturn` (concurrent Cancel and
+  POST under `-race`: at most one delivery, never after Cancel returned);
+  `TestSigninTimeoutCallsExpired`; `TestSigninPageCSP` (header exact, hash matches the served
+  inline script, no external URL, `history.replaceState` before submit).
+- [ ] **Step 2: Run** `go test -race ./cmd/desktop/ -run Signin` — FAIL. **Step 3: Implement.**
+- [ ] **Step 4: Run** — PASS. The real-browser round trip is checked in Task 10's manual list
+  and the native smokes (Tasks 8–9 open the page in the engine and assert the POST arrives).
+- [ ] **Step 5: Commit** `feat: Loopback listener for desktop browser sign-in`.
 
-### Task 5: Web — desktop marker, store gates, billing hidden in `mas`
+### Task 4: Web — desktop marker, request origin guard, store gates, `mas` billing
 
 **Files:**
-- Create: `web/src/lib/desktopShell.ts`, `web/src/lib/desktopShell.test.ts`
-- Modify: `web/src/lib/config.ts` (+ its test), `web/src/features/install/installPrompt.ts`,
-  `web/src/features/notifications/push/support.ts`, `web/src/features/auth/RegistrationPage.tsx`,
-  `web/src/lib/metrics.ts`, a desktop start hook (create `web/src/features/desktop/useDesktopStartEvent.ts`
-  and mount it once in the signed-in layout), `locales/*.json`, `docs/regression-test-plan.md`
+- Create: `web/src/lib/desktopShell.ts` (+ test), `web/src/features/desktop/useDesktopStartEvent.ts` (+ test)
+- Modify: `web/src/lib/config.ts` (+ test), `web/src/api/client.ts` (+ test), `web/src/api/oauth.ts`
+  (`getProviderList(host)` refuses another origin in the shell),
+  `web/src/features/install/installPrompt.ts`, `web/src/features/notifications/push/support.ts`,
+  `web/src/features/notifications/PushRow.tsx` (row not rendered in the shell),
+  `web/src/features/auth/RegistrationPage.tsx`, `web/src/lib/metrics.ts`, the signed-in layout
+  (mount `useDesktopStartEvent`), `locales/*.json`, `docs/regression-test-plan.md`
 
 **Interfaces:**
 - Produces: `desktopShellInfo(ua?: string): { version: string; channel: DesktopChannel } | null`
-  (regex `/EconumoDesktop\/(\S+) \((direct|mas|msstore)\)/`); `inDesktopShell(): boolean`.
-  `desktopChannel()` = config `DESKTOP_CHANNEL`, else shell channel, else `direct`.
-  `getBillingUrl()` = `''` when `desktopChannel() === 'mas'`. `isCustomApiAllowed()` = false
-  when `inDesktopShell()`. METRICS `DESKTOP_CLOUD: 'appDesktopCloud'`,
-  `DESKTOP_BROWSER_SIGN_IN: 'appDesktopBrowserSignIn'`, `DESKTOP_LOCAL: 'appDesktopLocal'`.
+  (regex `/EconumoDesktop\/(\S+) \((direct|mas|msstore)\)/`); `inDesktopShell(): boolean`;
+  `desktopChannel()` = config `DESKTOP_CHANNEL`, else the marker's, else `direct`;
+  `getBillingUrl()` = `''` when `desktopChannel() === 'mas'`; `isCustomApiAllowed()` false in the
+  shell; METRICS `DESKTOP_CLOUD: 'appDesktopCloud'`, `DESKTOP_LOCAL: 'appDesktopLocal'`.
 
-- [ ] **Step 1: Failing tests.** `desktopShell.test.ts`: marker parsed from a Safari and an Edge
-  UA; absent → null; unknown channel → null. `config.test.ts`: UA channel `mas` with no config →
-  `desktopChannel()==='mas'`, `isStoreBuild()`, `getBillingUrl()===''` even with `BILLING_URL`
-  set; `isCustomApiAllowed()` false and `backendHost()` = `location.origin` despite a stored
-  `backendHost`. Install prompt and push support report unavailable in the shell. Registration
-  page shows the usage-data line (reuse `profiles.create.analytics_notice` copy or a sibling key)
-  when `inDesktopShell() && isStoreBuild() && isProductAnalyticsBuild()`. A `mas` read-only
-  render test of `SubscriptionBanner`, Settings and Connections finds no element with the
-  `subscription.banner.cta`, `sale_cta` or `subscription.settings.portal` text and finds
-  Delete my data (Review Focus 5). `useDesktopStartEvent`: fires `appDesktopCloud` with
-  `{channel}` once per install (localStorage flag) when signed in inside the shell, and
-  `appDesktopLocal` once when `isDesktop()`.
-- [ ] **Step 2: Run** `cd web && pnpm vitest run src/lib src/features/access src/features/auth src/features/desktop` — FAIL.
-- [ ] **Step 3: Implement.** Grep every `subscription.`/`billing` render path and confirm each
-  is gated by `getBillingUrl()`/`billingEnabled`; gate any that is not.
-- [ ] **Step 4: Run** the tests, `pnpm lint`, `pnpm tsc -b` — PASS (metrics coverage and i18n
-  parity included). **Step 5: Commit** `feat: Hosted app recognises the desktop window`.
+- [ ] **Step 1: Failing tests.**
+  - `desktopShell.test.ts`: marker parsed from a WebKit and an Edge UA; absent / unknown channel → null.
+  - `config.test.ts`: marker `mas` → `desktopChannel()==='mas'`, `isStoreBuild()`,
+    `getBillingUrl()===''` with `BILLING_URL` set; in the shell `backendHost()` is
+    `location.origin` despite a stored `backendHost`.
+  - `client.test.ts` with a recording adapter: in the shell, a request whose resolved URL
+    (absolute URL, or `baseURL` override) is another origin is rejected and the adapter records
+    **zero** requests — with and without a stored token, and for login-user and exchange-handoff
+    bodies; same-origin requests pass; outside the shell nothing changes.
+  - Install prompt unavailable and the Push row absent (Inbox and Telegram rows present) in the shell.
+  - Registration page shows the usage-data line when `inDesktopShell() && isStoreBuild() &&
+    isProductAnalyticsBuild()`, not otherwise.
+  - Route-level `mas` test (Review Focus 5): with `BILLING_URL` set and access data for trial,
+    sale running, a partner in trial/read-only and the user read-only, render the signed-in
+    layout, Settings, Settings → Profile and Connections, cold (empty query cache) and with a
+    persisted cache: no text from `subscription.banner.cta`, `subscription.banner.sale_cta`,
+    `subscription.settings.portal`, the partner pay action, or any other billing key found by
+    the Step 3 grep; the read-only line present; Delete my data reachable from Profile;
+    `useOpenBillingPortal().open()` is a no-op.
+  - `useDesktopStartEvent`: in the shell and not `isDesktop()`, signed in → `appDesktopCloud`
+    `{channel}` once per install (localStorage flag); `isDesktop()` → `appDesktopLocal` once and
+    never `appDesktopCloud`.
+- [ ] **Step 2: Run** `cd web && pnpm vitest run src/lib src/api src/features/access src/features/auth src/features/settings src/features/connections src/features/notifications src/features/desktop` — FAIL.
+- [ ] **Step 3: Implement.** Grep all `subscription.`, `billing`, sale and partner render paths
+  and confirm each is gated by `getBillingUrl()` / `billingEnabled`; gate any that is not.
+- [ ] **Step 4: Run** the same tests, `pnpm lint`, `pnpm tsc -b`, `pnpm vitest run src/lib/metrics-coverage.test.ts`,
+  `go test ./internal/test/i18ntest/` — PASS. **Step 5: Commit** `feat: Hosted app recognises the desktop window`.
 
-### Task 6: Web — browser sign-in from the desktop window, logout
+### Task 5: Web — bridge client, browser sign-in, logout
 
 **Files:**
-- Create: `web/src/lib/desktopBridge.ts` (+ test), `web/src/features/auth/DesktopSignInDialog.tsx`
-- Modify: `web/src/api/oauth.ts`, `web/src/features/auth/oauthQueries.ts`,
-  `web/src/features/auth/LogoutPage.tsx`, the components that start OAuth (`ProviderButtons.tsx`,
-  `LinkedAccountsPage.tsx`) to render the dialog, `locales/*.json`
+- Create: `web/src/lib/desktopBridge.ts` (+ test), `web/src/features/auth/DesktopSignInDialog.tsx` (+ test)
+- Modify: `web/src/api/oauth.ts`, `web/src/features/auth/oauthQueries.ts` (+ test),
+  `web/src/features/auth/LogoutPage.tsx` (+ test), `ProviderButtons.tsx`,
+  `web/src/features/settings/LinkedAccountsPage.tsx`, `web/src/lib/metrics.ts`, `locales/*.json`
 
 **Interfaces:**
-- Consumes: `inDesktopShell()` (Task 5).
-- Produces (wire contract used by Tasks 7 and 8):
-  - page → shell: a JSON **string** via `window.webkit.messageHandlers.econumo.postMessage(s)`
-    (macOS) or `window.chrome.webview.postMessage(s)` (Windows):
-    `{"id":"<uuid>","op":"signin.begin"}`, `{"op":"signin.cancel"}`,
+- Consumes: `inDesktopShell()` (Task 4).
+- Produces (wire contract for Tasks 6–7):
+  - page → shell: a JSON **string** through `window.webkit.messageHandlers.econumo.postMessage`
+    (macOS) or `window.chrome.webview.postMessage` (Windows):
+    `{"id":"<uuid>","op":"signin.begin"}`, `{"op":"signin.cancel","nonce":"…"}`,
     `{"op":"open","url":"https://…"}`
-  - shell → page: the shell evaluates `window.__econumoDesktop.receive(<object>)`:
-    `{"id":…,"ok":true,"port":N,"nonce":"…"}` / `{"id":…,"ok":false}` /
-    `{"event":"signin.result","kind":"login"|"link"|"error","code"?,"error"?,"intent"?}`
-  - `beginSignIn(): Promise<{port:number; nonce:string}>` (rejects after 5 s with no reply),
-    `cancelSignIn(): void`, `openInBrowser(url: string): void`,
-    `onSignInResult(cb): () => void`. Incoming `chrome.webview` `message` events are ignored
-    (go-webview2 echoes every message back).
+  - shell → page: the shell evaluates `window.__econumoDesktop&&window.__econumoDesktop.receive(<object>)`:
+    `{"id":…,"ok":true,"port":N,"nonce":"…"}`, `{"id":…,"ok":false}`,
+    `{"event":"signin.result","nonce":"…","kind":…,"code"?,"error"?,"intent"?}`,
+    `{"event":"signin.expired","nonce":"…"}`
+  - `beginSignIn(): Promise<{port:number; nonce:string}>` (rejects after 5 s), `cancelSignIn(nonce)`,
+    `openInBrowser(url)`, `onSignInEvent(cb): () => void`. `chrome.webview` `message` events are
+    ignored (go-webview2 echoes every message back).
+  - METRICS `DESKTOP_BROWSER_SIGN_IN: 'appDesktopBrowserSignIn'`.
 
-Flow: in the shell, `useStartOAuth` calls `beginSignIn`, then `startLogin`/`startLink` with
-`client:'desktop', returnPort, returnNonce`, remembers `flow`, calls `openInBrowser(url)` and
-opens `DesktopSignInDialog` ("Finish signing in in your browser", Cancel → `cancelSignIn`). On
-`signin.result`: login → `location.assign('/oauth/callback#handoff=' + code)`; link →
-`/settings/profile/linked-accounts#linkHandoff=…`; error → the same `oauthError` pages as the
-web flow. Fire `appDesktopBrowserSignIn` after a successful exchange when in the shell.
-Outside the shell nothing changes. `LogoutPage`: in the shell, a non-empty `logoutUrl` is opened
-with `window.open(logoutUrl, '_blank')` (the shell hands new windows to the browser) and the
-window then goes to `/login`.
+Flow in the shell: `useStartOAuth` → `beginSignIn` → `startLogin`/`startLink` with
+`client:'desktop', returnPort, returnNonce` → remember `flow` and the pending nonce in
+`sessionStorage` (one slot each, replaced by a new attempt) → `openInBrowser(url)` → show
+`DesktopSignInDialog`. Cancel → `cancelSignIn(nonce)`, clear both slots. A result or expiry
+whose nonce is not the stored one is ignored. Result login → `location.assign('/oauth/callback#handoff=' + code)`;
+link → `/settings/profile/linked-accounts#linkHandoff=…`; error → the existing `oauthError`
+pages; expired → dialog closes with no message. `appDesktopBrowserSignIn` fires after a
+successful exchange or link completion that began in the shell. `LogoutPage` in the shell: a
+non-empty `logoutUrl` → `openInBrowser(logoutUrl)` (works for a same-origin OIDC URL too), then
+`/login`. Outside the shell everything is byte-identical.
 
-- [ ] **Step 1: Failing tests:** bridge encodes a string and resolves on the matching `id`;
-  ignores replies with other ids and echo events; times out. `useStartOAuth` in the shell sends
-  `client:'desktop'` with port and nonce and never calls `location.assign(url)`; outside the
-  shell the request is byte-identical to today (`{provider, client:'web'}`). Result routing for
-  the three kinds. Logout test: shell + logoutUrl → `window.open` called and `/login` assigned.
-- [ ] **Step 2: Run** `pnpm vitest run src/lib/desktopBridge.test.ts src/features/auth` — FAIL.
-- [ ] **Step 3: Implement.** **Step 4: Run** tests + lint + `tsc -b` — PASS.
+- [ ] **Step 1: Failing tests:** bridge sends a string and resolves only on its `id`, ignores
+  echoes and other ids, times out; `useStartOAuth` in the shell sends desktop fields and never
+  assigns the provider URL; outside the shell the request is `{provider, client:'web'}`; two
+  starts completing out of order → only the second nonce's result navigates; a stale result after
+  reload (stored nonce changed) is ignored; expiry closes the dialog; link from Settings while
+  App lock is set routes to the linked-accounts page; logout in the shell calls `openInBrowser`
+  with the end-session URL and lands on `/login`.
+- [ ] **Step 2: Run** `pnpm vitest run src/lib/desktopBridge.test.ts src/features/auth src/features/settings` — FAIL.
+- [ ] **Step 3: Implement.** **Step 4: Run** tests, lint, `tsc -b`, metrics coverage, i18n guard — PASS.
 - [ ] **Step 5: Commit** `feat: Desktop window signs in through the system browser`.
 
-### Task 7: Web — the bundled chooser
+### Task 6: Web — the bundled chooser
 
 **Files:**
-- Create: `web/desktop.html`, `web/vite.desktop.config.ts`, `web/src/desktopChooser/{main.tsx,ChooserApp.tsx,bridge.ts}` + tests,
-  `web/dist-desktop/.gitkeep` (kept like `web/dist/.gitkeep`)
-- Modify: `web/package.json` (`build` also runs `vite build -c vite.desktop.config.ts`),
-  `web/embed.go` (+ test), `locales/*.json` (`desktopChooser.*`), `offline-notice-coverage`/
-  `offline-coverage` lists only if their guards scan this entry
+- Create: `web/desktop/index.html`, `web/desktop/vite.config.ts`, `web/desktop/embed.go`
+  (package `desktopweb`, `//go:embed all:dist`), `web/desktop/embed_test.go`,
+  `web/desktop/dist/.gitkeep` (kept like `web/dist/.gitkeep`),
+  `web/src/desktopChooser/{main.tsx,ChooserApp.tsx}` (+ test)
+- Modify: `web/package.json` (`build:desktop` = `vite build -c desktop/vite.config.ts`; `build`
+  unchanged), `locales/*.json` (`desktopChooser.*`), the web coverage guards only if they scan
+  this entry. The server Dockerfile is untouched (only `cmd/desktop` imports `desktopweb`).
 
 **Interfaces:**
-- Produces: `web.DesktopChooserFS() (fs.FS, bool)` (rooted at `dist-desktop/`, false when only
-  the placeholder is present). Chooser reads `GET /state.json` →
-  `{"current":"local"|"cloud"|"","view":"choose"|"offline"|"update"|"localFailed","cloudHost":"app.econumo.com"}`
-  and sends `{"op":"location.choose","location":"local"|"cloud"}`, `{"op":"location.cancel"}`,
-  `{"op":"location.retry"}` over the Task 6 transport (same JSON-string rule).
+- Produces: `desktopweb.FS() (fs.FS, bool)` rooted at `web/desktop/dist`, false when only the
+  placeholder exists (`index.html` absent). The chooser fetches `GET /state.json` →
+  `{"current":"local"|"cloud"|"","view":"choose"|"offline"|"localFailed"}` and sends
+  `{"op":"location.choose","location":"local"|"cloud"}`, `{"op":"location.cancel"}`,
+  `{"op":"location.retry"}`, `{"op":"location.switch"}` with Task 5's transport rule.
 
-Views: **choose** (title, two choices with the Global Constraints copy, current one marked and a
-Cancel when `current` is set); **offline** ("Can't reach Econumo Cloud", Retry, Switch
-Location…); **update** ("Econumo Cloud needs a newer version of this app." with the store or
-download hint per channel left to copy review); **localFailed** ("Econumo couldn't open the data
-on this computer." + Econumo Cloud and Retry). Language from `navigator.language` over the 11
-catalogues, `en` fallback. Uses the app's Tailwind tokens; no network calls other than
-`/state.json`; no analytics.
+Views: **choose** (Global Constraints copy, current marked, Cancel only when `current` is set);
+**offline** (recovery copy; Retry → `location.retry`; Switch Location… → `location.switch`, which
+shows **choose**); **localFailed** (local failure copy; Retry, Switch Location…). Language from
+`navigator.language` over the 11 catalogues, `en` fallback. App Tailwind tokens; no network
+calls except `/state.json`; no analytics; asset paths relative so they load under the Task 7
+CSP.
 
-- [ ] **Step 1: Failing tests:** each view renders its copy from `state.json`; clicking a choice
-  posts the exact message; Cancel only when `current` set; `DesktopChooserFS` placeholder test
-  mirrors `TestDistFS_PlaceholderIsNotABuild`.
-- [ ] **Step 2: Run** `pnpm vitest run src/desktopChooser && go test ./web/` — FAIL.
-- [ ] **Step 3: Implement.** **Step 4: Run** tests, lint, `pnpm build` (both entries land),
-  `go test ./web/` — PASS. **Step 5: Commit** `feat: Bundled desktop location chooser`.
+- [ ] **Step 1: Failing tests:** each view renders from `state.json`; each button posts its exact
+  message; Cancel only with `current`; `desktopweb.FS` placeholder test.
+- [ ] **Step 2: Run** `pnpm vitest run src/desktopChooser && go test ./web/desktop/` — FAIL.
+- [ ] **Step 3: Implement.** **Step 4: Run** tests, lint, `pnpm build:desktop` (produces
+  `web/desktop/dist/index.html`), `go test ./web/desktop/` — PASS.
+- [ ] **Step 5: Commit** `feat: Bundled desktop location chooser`.
 
-### Task 8: Shell — controller, bridge, chooser server, protocol check
+### Task 7: Shell — controller, bridge, chooser server
 
 **Files:**
-- Create: `cmd/desktop/controller.go`, `cmd/desktop/bridge.go`, `cmd/desktop/chooser.go`,
-  `cmd/desktop/protocolcheck.go` + `_test.go` for each
-- Modify: `cmd/desktop/main.go` (`runApp`), `cmd/desktop/mcprelay.go` (cloud-mode message),
-  `cmd/desktop/shell_other.go` (new window contract, stub records calls for tests)
+- Create: `cmd/desktop/controller.go`, `cmd/desktop/bridge.go`, `cmd/desktop/chooser.go` (+ tests)
+- Modify: `cmd/desktop/main.go` (`runApp`, `runningServer.stop` waits for exit),
+  `cmd/desktop/mcprelay.go`, `cmd/desktop/shell_other.go` (+ `shell_other_test.go`),
+  `cmd/desktop/shell_darwin.go` and `cmd/desktop/shell_windows.go` (compile-compatible adapters
+  for the new contract that keep today's behavior; full wiring in Tasks 8–9)
 
 **Interfaces:**
-- Consumes: Tasks 3, 4, 7 (`web.DesktopChooserFS`).
-- Produces (implemented natively in Tasks 9–10):
+- Consumes: Tasks 2, 3, 6.
+- Produces (native side implemented in Tasks 8–9):
   ```go
   type windowOptions struct {
-      URL              string
-      Title            string
-      UserAgentSuffix  string                      // "EconumoDesktop/<version> (<channel>)"
-      KeepsInWindow    func(url string) bool
-      AllowsDownload   func(url string) bool
-      OnMessage        func(origin, body string)   // main frame only, body as received
-      OnNavigated      func(url string, ok bool)   // main-frame load finished or failed
-      OnSwitchLocation func()                      // menu item
-      OnQuit           func()
+      URL             string
+      Title           string
+      UserAgentSuffix string                           // "EconumoDesktop/<version> (<channel>)"
+      KeepsInWindow   func(url string, bootstrapping bool) bool
+      AllowsDownload  func(url string) bool
+      OnMessage       func(origin, body string)        // main frame only, string bodies only
+      OnLoadFailed    func(url string)                 // main-frame navigation failed
+      OnSwitch        func()                           // menu item
+      OnQuit          func()
   }
   func runWindow(opts windowOptions) error
-  func navigateWindow(url string)    // any goroutine; runs on the UI thread
-  func evalInWindow(js string)       // any goroutine
+  func navigateWindow(url string)   // any goroutine
+  func evalInWindow(js string)      // any goroutine
   func bringWindowToFront()
   func setWindowTitle(title string)
+  func openExternally(url string)   // existing per-platform function, http(s) only
   ```
-  Controller: `newController(dir string, deps controllerDeps) *controller`; `initialURL()
-  string`; `pinned() string`; `handleMessage(origin, body string)`; `navigated(url string, ok
-  bool)`; `switchLocation()`; `choose(l location)`; `shutdown()`. `controllerDeps` injects
-  `startLocal func() (url string, stop func(), err error)` (today's backup + server start +
-  `windowURL(port,key)`), `navigate`, `eval`, `front`, `title`, `now`, an `http.Client` for the
-  protocol check, and the chooser assets.
+  `newController(dir string, deps controllerDeps) *controller` with `initialURL() string`,
+  `pinned() string`, `keepsInWindow(url string, boot bool) bool`, `allowsDownload(url string) bool`,
+  `handleMessage(origin, body string)`, `loadFailed(url string)`, `switchRequested()`,
+  `shutdown()`. `controllerDeps`: `startLocal func() (localServer, error)` where
+  `localServer{URL string; Stop func()}` and `Stop` returns only after the server goroutine has
+  exited and `listening` is withdrawn; `navigate`, `eval`, `front`, `title`, `openExternal`,
+  `chooserAssets fs.FS`, `channel`, `version`.
 
-Rules: start-up uses `startupLocation`; local starts the server before the first navigation
-(as today), Cloud and the chooser never start it. The chooser server binds `127.0.0.1:0`,
-checks `Host`, serves the assets and `state.json` with `Cache-Control: no-store` and a
-`default-src 'self'` CSP. `pinned()` is the origin currently allowed: chooser, local or
-Cloud; it changes only when the controller navigates. Bridge: body ≤ 4 KiB, must be a JSON
-object; `signin.*`/`open` accepted only when `origin == cloudOrigin()` and pinned is Cloud;
-`open` only for an `https:` URL while an attempt is pending; `location.*` only from the chooser
-origin; anything else is dropped silently. Replies are built with `encoding/json` and passed as
-`window.__econumoDesktop&&window.__econumoDesktop.receive(<json>)`. A sign-in result also calls
-`bringWindowToFront()`. Switching is staged: the target is saved with `saveLocation` only after
-`navigated(target, true)`; a failed switch navigates back to the previous location and leaves
-the saved one; a failed first Cloud load shows the chooser `offline` view; a failed local start
-shows `localFailed`. Leaving local stops the server (withdraws `listening`); entering it runs
-the startup backup. Protocol check: after the first successful Cloud load per launch, GET
-`<cloud>/.well-known/econumo-desktop` (5 s timeout); `protocol < requiredProtocol (1)` → the
-`update` view; errors ignored. Window title `Econumo — <cloudHost()>` in Cloud, `Econumo`
-otherwise. Relay in Cloud prints the Global Constraints relay message (the controller writes a
-`mode` marker the relay reads, or the relay infers it from the absent `listening` file plus a
-saved `cloud` location — builder's call).
+Rules:
+- Start-up: `startupLocation`; local starts the server first (as today); Cloud and the chooser
+  never start it, so a damaged local database cannot block Cloud.
+- Chooser server: `127.0.0.1:0`; exact `Host`; serves the assets and `state.json` with
+  `Cache-Control: no-store` and CSP `default-src 'self'; frame-ancestors 'none'; base-uri 'none'`.
+- `pinned()` is the chooser, local or Cloud origin; it changes only when the controller navigates.
+- Bridge: body ≤ 4 KiB, a JSON object, else dropped. `signin.*` and `open` only when `origin ==
+  cloudOrigin()` and Cloud is pinned. `open` accepts `https:` only and calls `openExternal`.
+  `location.*` only when `origin` is the chooser origin and the chooser is pinned. Unknown ops
+  dropped silently. Replies via `encoding/json` into the `receive(...)` call. A sign-in result
+  or expiry is evaluated only while Cloud is still pinned (else dropped); a result also calls
+  `front`.
+- Choosing saves the location immediately, then: local → `startLocal` (an error shows
+  `localFailed`), navigate to its URL; Cloud → stop the local server (waits), navigate to Cloud.
+  `Cancel` returns to the current location without touching the server. `loadFailed` for Cloud
+  shows `offline`; Retry re-navigates Cloud. Leaving Cloud cancels any sign-in attempt.
+- Title `Econumo — <cloudHost()>` in Cloud, `Econumo` otherwise.
+- Relay: keep the live-lock check first; when the app holds the lock but has no `listening` file
+  and the saved location is Cloud, print the Global Constraints relay message.
 
-- [ ] **Step 1: Failing tests** with a fake `controllerDeps`: `TestFirstLaunchShowsChooser`;
-  `TestUpgradeGoesLocal` (Review Focus 4); `TestChooseCloudSavesAfterLoad`;
-  `TestFailedSwitchReturnsToPrevious` and `TestFirstCloudLoadFailureShowsOffline` (Review Focus
-  2); `TestRetryReloadsCloud`; `TestLocalStartFailureShowsLocalFailed`;
-  `TestLeavingLocalStopsServer`; `TestBridgeDropsWrongOrigin` (signin.begin from the chooser
-  origin, location.choose from Cloud, any op from `https://evil.test`);
-  `TestBridgeDropsNonObjectAndOversize` (`"\"x\""`, `[]`, 5 KiB body, invalid JSON);
-  `TestOpenOnlyWhilePending`; `TestSigninResultReachesPageAndFront` (eval contains the JSON,
-  front called); `TestProtocolCheckShowsUpdate` (httptest server answers `{"protocol":0}`) and
-  `TestProtocolCheckIgnoresErrors`; `TestChooserServerRejectsWrongHost`; relay message test in
-  `mcprelay_test.go`.
-- [ ] **Step 2: Run** `go test ./cmd/desktop/` — FAIL. **Step 3: Implement**; `runApp` builds
-  the controller and calls `runWindow` with its callbacks.
+- [ ] **Step 1: Failing tests** with fake deps: `TestFirstLaunchShowsChooser`; `TestUpgradeGoesLocal`;
+  `TestSavedCloudSkipsLocalServer` (startLocal never called even with a corrupt db file);
+  `TestChooseCloudStopsLocalAndWaits` (Stop returns before navigate); `TestRapidSwitching`
+  (local → Cloud → local → Cloud: never two servers alive, `listening` belongs to the live one);
+  `TestCloudLoadFailureShowsOffline` + `TestRetryReloadsCloud` + `TestOfflineSwitchShowsChooser`;
+  `TestLocalStartFailureShowsLocalFailed`; `TestCancelKeepsServer`; `TestBridgeOriginRules`
+  (signin.begin from the chooser origin, location.choose from Cloud, location.choose from the
+  chooser origin while Cloud is pinned, anything from `https://evil.test`: all dropped);
+  `TestBridgeDropsBadBodies` (`"\"x\""`, `[]`, 5 KiB, invalid JSON);
+  `TestOpenHttpsOnly`; `TestSigninResultOnlyWhileCloudPinned` (result after switching away →
+  no eval); `TestSigninResultFrontsWindow`; `TestChooserServerHostAndHeaders`; relay test.
+- [ ] **Step 2: Run** `go test ./cmd/desktop/` — FAIL. **Step 3: Implement.**
 - [ ] **Step 4: Run** `go test -race ./cmd/desktop/`, `GOOS=windows go vet ./cmd/desktop/`,
-  `GOOS=darwin CGO_ENABLED=0 go vet ./cmd/desktop/` — PASS.
+  `GOOS=darwin CGO_ENABLED=0 go vet ./cmd/desktop/` (stub) — PASS; macOS cgo compile happens in
+  Task 8's CI run.
 - [ ] **Step 5: Commit** `feat: Desktop controller switches between local and Econumo Cloud`.
 
-### Task 9: macOS shell plumbing
+### Task 8: macOS shell plumbing
 
 **Files:**
-- Modify: `cmd/desktop/shell_darwin.go`, `cmd/desktop/shell_darwin.m`
+- Modify: `cmd/desktop/shell_darwin.go`, `cmd/desktop/shell_darwin.m`,
+  `deploy/desktop/macos/sandbox-smoke.sh`, `.github/workflows/desktop-mac.yml`
 
-**Interfaces:**
-- Consumes: `windowOptions` and the four window functions (Task 8).
+Requirements: `//export` Go callbacks for keepsInWindow, allowsDownload, message, load failure,
+switch; the `.m` file drops its own link rules and asks Go. `applicationNameForUserAgent` = the
+suffix. `WKScriptMessageHandler` `econumo`: forward only `frameInfo.isMainFrame` messages whose
+body is an `NSString`; origin from `frameInfo.securityOrigin` (default port omitted). Report
+`didFailNavigation` / `didFailProvisionalNavigation` for the main frame. Downloads (both the
+navigation-action and navigation-response paths) only when `allowsDownload(url)`; otherwise
+cancel. New-window requests (`createWebViewWithConfiguration`) go through `openExternally` as
+today. Menu **Econumo → Switch Location…** calls the switch callback. `navigateWindow`,
+`evalInWindow`, `bringWindowToFront` (`activateIgnoringOtherApps:` + `makeKeyAndOrderFront:`),
+`setWindowTitle` dispatch to the main queue. Smoke: seed `location.json` = local before the
+existing clean-install wait for `listening`; add a clean-chooser case (no `location.json`, no
+database: the app stays up, no `listening` appears, no database is created).
 
-Requirements: Go exports (`//export`) for keepsInWindow, allowsDownload, message, navigated,
-switchLocation; the `.m` file drops its own `isAppURL`/`isWebURL` link rules and asks Go.
-`WKWebViewConfiguration.applicationNameForUserAgent` = the suffix. A `WKScriptMessageHandler`
-named `econumo` forwards only `message.frameInfo.isMainFrame` messages whose body is an
-`NSString`, with the origin built from `frameInfo.securityOrigin` (scheme://host[:port], default
-port omitted). `didFinishNavigation` / `didFailNavigation` / `didFailProvisionalNavigation`
-report `navigated` for the main frame. Downloads: `decidePolicyForNavigationResponse` /
-`navigationAction` turn into a download only when `allowsDownload(url)` is true; others are
-cancelled (fixes today's accept-before-check). Menu: **Econumo → Switch Location…** (no key
-equivalent) calls `OnSwitchLocation`. `navigateWindow`, `evalInWindow`
-(`evaluateJavaScript:completionHandler:`), `bringWindowToFront` (`activateIgnoringOtherApps:`
-+ `makeKeyAndOrderFront:`) and `setWindowTitle` dispatch to the main queue.
+- [ ] **Step 1: Implement.** **Step 2: Verify** on CI: push and run `desktop-mac.yml`
+  (build + sandbox smoke) — PASS.
+- [ ] **Step 3: Commit** `feat: macOS window follows the desktop controller`.
 
-- [ ] **Step 1:** Build checks on Linux: `GOOS=darwin CGO_ENABLED=0 go vet ./cmd/desktop/`
-  (the cgo file is excluded; the stub must still satisfy the contract).
-- [ ] **Step 2: Implement.**
-- [ ] **Step 3: Verify on macOS CI**: push and run `desktop-mac.yml` (build + its smoke);
-  manual check list for the owner goes in the PR body: first launch chooser, Cloud sign-in with
-  Google through Safari, switch both ways, offline Cloud relaunch.
-- [ ] **Step 4: Commit** `feat: macOS window follows the desktop controller`.
-
-### Task 10: Windows shell plumbing
+### Task 9: Windows shell plumbing
 
 **Files:**
 - Modify: `cmd/desktop/shell_windows.go`, `cmd/desktop/comnav_windows.go` (+ tests),
-  `cmd/desktop/smoke_windows_test.go`
+  `cmd/desktop/smoke_windows_test.go`, `.github/workflows/desktop-windows.yml`
 
-Requirements: user agent = current UA (`ICoreWebView2Settings2.GetUserAgent`) + `" "` + suffix,
-set before the first navigation. `MessageCallback` forwards `(origin of args.GetSource(),
-message)`; WebView2 only delivers top-level messages unless frames opt in, and the origin is
-recomputed with `originOf`. **Object messages must not kill the app** (Review Focus 3):
-go-webview2 calls the error callback when `TryGetWebMessageAsString` fails, and today that
-callback is `fatal`; wrap it so that failure (HRESULT `E_INVALIDARG`, 0x80070057, from the
-message path) is logged and ignored while every other error stays fatal. Navigation starting
-uses `KeepsInWindow`; add a `NavigationCompleted` handler reporting `navigated(url, isSuccess)`;
-downloads use the `DownloadStarting` event (ICoreWebView2_4) to cancel when `AllowsDownload`
-is false, or, if the bound library lacks it, `NavigationStarting` already blocks off-origin
-navigations and the gap is recorded in the PR. A Win32 menu bar **File → Switch Location…**
-(`CreateMenu`/`AppendMenuW`/`SetMenu`, `WM_COMMAND`). `navigateWindow`/`evalInWindow`/
-`setWindowTitle` post a private window message so the UI thread runs them;
-`bringWindowToFront` restores and calls `SetForegroundWindow` (as `secondLaunch` does).
+Requirements:
+- User agent: `GetUserAgent` on the settings object, then `PutUserAgent(ua + " " + suffix)`
+  before the first navigation.
+- **Non-string messages** (Review Focus 3): go-webview2's handler decodes as a string and on
+  failure calls the error callback and then `os.Exit(1)`. Add, via `Chromium.Init` (document-
+  created script, before any page script), a wrapper that replaces `chrome.webview.postMessage`
+  with one forwarding only strings, defined non-writable and non-configurable. `MessageCallback`
+  forwards `(originOf(args.GetSource()), message)`.
+- Navigation: `navigationStarting` uses the controller; load failure from the existing
+  `NavigationCompleted` registration (`IsSuccess` false) calls `OnLoadFailed`.
+- Downloads: register `DownloadStarting` (ICoreWebView2_4) through the repo's COM helper
+  pattern and cancel when `AllowsDownload` is false; if the runtime lacks ICoreWebView2_4,
+  fail closed (cancel every download) and log once.
+- Menu bar **File → Switch Location…** (`CreateMenu`/`AppendMenuW`/`SetMenu`, `WM_COMMAND`).
+- `navigateWindow`/`evalInWindow`/`setWindowTitle` post a private message handled on the UI
+  thread; `bringWindowToFront` restores and calls `SetForegroundWindow` as `secondLaunch` does.
+- Smoke: seed `location.json` = local for the existing clean-install wait; add a clean-chooser
+  case; a smoke test posts `{}` then a valid `signin.begin` from the Cloud-pinned test page and
+  receives its reply in the same process (use a stamped test Cloud origin served by the smoke).
 
-- [ ] **Step 1: Failing tests** (run on Windows CI): `TestMessageErrorFilter` (the
-  `E_INVALIDARG` message error is non-fatal, a different error is fatal); smoke test asserts the
-  UA contains `EconumoDesktop/` and that posting `{}` leaves the window alive.
-- [ ] **Step 2: Implement.** **Step 3: Verify** with `GOOS=windows go vet ./cmd/desktop/` locally
-  and the `desktop-windows.yml` run (build + smoke).
-- [ ] **Step 4: Commit** `feat: Windows window follows the desktop controller`.
+- [ ] **Step 1: Implement.** **Step 2: Verify** `GOOS=windows go vet ./cmd/desktop/` locally and
+  `desktop-windows.yml` (build + smoke) on CI — PASS.
+- [ ] **Step 3: Commit** `feat: Windows window follows the desktop controller`.
 
-### Task 11: Build wiring and docs
+### Task 10: Build wiring and docs
 
 **Files:**
-- Modify: `Makefile` (desktop targets build the chooser; `desktop-run` too),
-  `.github/workflows/desktop-mac.yml`, `.github/workflows/desktop-windows.yml` (the web build
-  produces `dist-desktop`), `docs/desktop.md` (local or Cloud, Switch Location…, browser
-  sign-in, relay in Cloud, `cloudOriginStamp` for test builds), `docs/regression-test-plan.md`
-  (desktop items: chooser, upgrade path, Cloud sign-in, switching, offline, `mas` billing,
-  Windows object message), `CLAUDE.md` (desktop line: local or Econumo Cloud chooser; bridge
-  and loopback sign-in pointer to the spec)
+- Modify: `Makefile` (desktop targets run `pnpm build:desktop` before `go build`),
+  `.github/workflows/desktop-mac.yml`, `.github/workflows/desktop-windows.yml` (same),
+  `docs/desktop.md` (local or Cloud, Switch Location…, browser sign-in, relay in Cloud,
+  `cloudOriginStamp`; store review notes: the expired-account walkthrough for `mas`, Partner
+  Center third-party checkout declaration for `msstore`), `docs/regression-test-plan.md`
+  (chooser, upgrade path, Cloud sign-in incl. Apple form POST and Settings linking, cancel and
+  focus, switching, offline Cloud cold and cached, `mas` billing, Windows object message),
+  `CLAUDE.md` (desktop line: local or Econumo Cloud; pointer to the spec)
 
-- [ ] **Step 1:** Make the changes. **Step 2: Verify** `make go-lint`, `pnpm build`, and a
-  local `make desktop-run` on Linux prints the chooser URL (stub window).
+- [ ] **Step 1:** Make the changes. **Step 2: Verify** `make go-lint`, `pnpm build:desktop`,
+  `go run ./cmd/desktop` on Linux prints the chooser URL (stub window) and starts no server.
 - [ ] **Step 3: Commit** `docs: Desktop local or cloud`.
+- [ ] **Manual checks for the PR body (owner, before release):** first-launch chooser on macOS 13
+  and Windows; Google and Apple sign-in through the browser (direct and store builds installed
+  side by side); Settings linking; Cancel; window comes forward; switch both ways with queued
+  offline edits on each side; Cloud offline cold and cached; `mas` read-only walkthrough.
 
 ## Out of this plan
 
