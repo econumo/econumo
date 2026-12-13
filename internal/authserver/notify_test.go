@@ -131,16 +131,13 @@ func TestLockForNotify(t *testing.T) {
 				t.Fatalf("%+v %v", r.access, r.err)
 			}
 		}},
-		{"no send bound stays nil", func(t *testing.T, n notifyFixture) result {
-			if _, err := n.db.Raw.ExecContext(ctx, n.db.Rebind("UPDATE oauth_app_installs SET notify_send_since = NULL WHERE user_id = ? AND client_id = ?"),
-				n.user.String(), n.alerts.String()); err != nil {
-				t.Fatal(err)
-			}
-			got, err := n.lockForNotify(n.user, n.alerts, n.token)
-			return result{got, err}
+		{"a notifying approval keeps its send bound", func(t *testing.T, n notifyFixture) result {
+			_, err := n.db.Raw.ExecContext(ctx, n.db.Rebind("UPDATE oauth_app_installs SET notify_send_since = NULL WHERE user_id = ? AND client_id = ?"),
+				n.user.String(), n.alerts.String())
+			return result{err: err}
 		}, func(t *testing.T, n notifyFixture, r result) {
-			if r.err != nil || r.access.SendSince != nil {
-				t.Fatalf("%+v %v", r.access, r.err)
+			if r.err == nil {
+				t.Fatal("the schema let a notifying approval lose notify_send_since")
 			}
 		}},
 		{"another user's grant", func(t *testing.T, n notifyFixture) result {

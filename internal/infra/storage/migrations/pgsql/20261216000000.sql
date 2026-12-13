@@ -30,7 +30,11 @@ CREATE TABLE oauth_apps
     , CHECK ((logo IS NULL AND logo_type IS NULL) OR (logo IS NOT NULL AND logo_type IS NOT NULL AND logo_type IN ('image/png', 'image/svg+xml')))
 );
 
-ALTER TABLE oauth_authorization_codes ADD COLUMN approval_id UUID DEFAULT NULL;
+-- A code with an approval is an app's silent sign-in (its approved access); one
+-- without is the redirect flow's (mcp or read).
+ALTER TABLE oauth_authorization_codes ADD COLUMN approval_id UUID DEFAULT NULL
+    CONSTRAINT oauth_authorization_codes_approval_scope_check
+    CHECK ((approval_id IS NULL AND scope IN ('mcp', 'read')) OR (approval_id IS NOT NULL AND scope IN ('read', 'write')));
 
 CREATE TABLE oauth_app_installs
 (
@@ -52,7 +56,15 @@ CREATE TABLE oauth_app_installs
     , FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
     , FOREIGN KEY (client_id) REFERENCES oauth_clients (id) ON DELETE CASCADE
     , CHECK (state IN ('approved', 'uninstalled'))
-    , CHECK (state <> 'approved' OR (approved_origin IS NOT NULL AND approved_access IN ('read', 'write') AND approval_id IS NOT NULL))
+    -- Both sides spelled out: a NULL inside IN () makes a CHECK unknown, which passes.
+    , CHECK ((state = 'approved' AND approved_origin IS NOT NULL AND approved_origin <> ''
+            AND approved_access IS NOT NULL AND approved_access IN ('read', 'write')
+            AND approval_id IS NOT NULL AND approved_at IS NOT NULL)
+        OR (state = 'uninstalled' AND approved_origin IS NULL AND approved_access IS NULL
+            AND approved_notifications = false AND approval_id IS NULL AND approved_at IS NULL AND launcher_text = ''))
+    , CHECK (length(launcher_text) <= 40)
+    -- A notifying approval always bounds Send: NULL would deliver a backlog.
+    , CHECK (state <> 'approved' OR approved_notifications = false OR notify_send_since IS NOT NULL)
 );
 CREATE INDEX IDX_oauth_app_installs_client_id ON oauth_app_installs (client_id);
 

@@ -762,7 +762,8 @@ func seedAppNotification(t *testing.T, db *sql.DB, user, client, origin string) 
 		args []any
 	}{
 		{`INSERT INTO oauth_app_installs (user_id, client_id, state, approved_origin, approved_access, approved_notifications,
-			approval_id, approved_at, created_at, updated_at) VALUES (?, ?, 'approved', ?, 'write', 1, ?, '2026-12-01 10:00:00', '2026-12-01 10:00:00', '2026-12-01 10:00:00')`,
+			approval_id, approved_at, created_at, updated_at, notify_send_since)
+			VALUES (?, ?, 'approved', ?, 'write', 1, ?, '2026-12-01 10:00:00', '2026-12-01 10:00:00', '2026-12-01 10:00:00', '2026-12-01 10:00:00')`,
 			[]any{user, client, origin, approval}},
 		{`INSERT INTO notifications (id, user_id, kind, state, client_id, approval_id, app_notification_id, app_text, expires_at,
 			first_seen_at, activated_at, updated_at) VALUES (?, ?, 'app', 'active', ?, ?, 'k1', 'Hello', '2099-01-01 00:00:00',

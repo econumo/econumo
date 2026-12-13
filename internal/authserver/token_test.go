@@ -488,7 +488,7 @@ func TestRefresh_HousekeepingPurgesDeadRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := s.repo.InsertCode(ctx, &model.OAuthAuthorizationCode{CodeHash: "stale-code", ClientID: clientID, UserID: user,
-		RedirectURI: "x", CodeChallenge: "c", Resource: "r", CreatedAt: old, ExpiresAt: old}); err != nil {
+		RedirectURI: "x", CodeChallenge: "c", Resource: "r", Scope: model.TokenScopeMCP, CreatedAt: old, ExpiresAt: old}); err != nil {
 		t.Fatal(err)
 	}
 	clock.Advance(HousekeepingInterval)

@@ -308,24 +308,27 @@ func checkUniversalNotifications(t *testing.T, db *sql.DB, rebind func(string) s
 
 	// The shape per kind. No Go code writes an app row in this pull request.
 	mustExec(`INSERT INTO oauth_clients (id, name, redirect_uris, created_at, owner_user_id, is_global) VALUES (?, 'App', '[]', `+ts+`, ?, FALSE)`, unClient, unUser1)
-	mustExec(`INSERT INTO oauth_app_installs (user_id, client_id, state, approved_origin, approved_access, approved_notifications, approval_id, approved_at, created_at, updated_at)
-		VALUES (?, ?, 'approved', 'https://app.example', 'read', TRUE, ?, `+ts+`, `+ts+`, `+ts+`)`, unUser1, unClient, unApprove)
+	mustExec(`INSERT INTO oauth_app_installs (user_id, client_id, state, approved_origin, approved_access, approved_notifications, approval_id, approved_at, created_at, updated_at, notify_send_since)
+		VALUES (?, ?, 'approved', 'https://app.example', 'read', TRUE, ?, `+ts+`, `+ts+`, `+ts+`, `+ts+`)`, unUser1, unClient, unApprove)
 	app := func(id, user, state, key, text, path, expires, activated string, account any) error {
 		return exec(`INSERT INTO notifications (id, user_id, kind, state, account_id, client_id, approval_id, app_notification_id, app_text, app_path, expires_at, first_seen_at, activated_at, updated_at)
 			VALUES (?, ?, 'app', ?, ?, ?, ?, ?, ?, `+path+`, `+expires+`, `+ts+`, `+activated+`, `+ts+`)`, id, user, state, account, unClient, unApprove, key, text)
 	}
 	const exp = "'2026-12-08 10:00:00'"
 	refused := map[string]error{
-		"a candidate app row":    app(unAppRow, unUser1, "candidate", "k", "Hi", "NULL", exp, ts, nil),
-		"an app row on account":  app(unAppRow, unUser1, "active", "k", "Hi", "NULL", exp, ts, unAcc1),
-		"an empty text":          app(unAppRow, unUser1, "active", "k", "", "NULL", exp, ts, nil),
-		"a text of 201":          app(unAppRow, unUser1, "active", "k", strings.Repeat("é", 201), "NULL", exp, ts, nil),
-		"an empty app key":       app(unAppRow, unUser1, "active", "", "Hi", "NULL", exp, ts, nil),
-		"an app key of 201":      app(unAppRow, unUser1, "active", strings.Repeat("é", 201), "Hi", "NULL", exp, ts, nil),
-		"a relative path":        app(unAppRow, unUser1, "active", "k", "Hi", "'inbox'", exp, ts, nil),
-		"no expiry":              app(unAppRow, unUser1, "active", "k", "Hi", "NULL", "NULL", ts, nil),
-		"never activated":        app(unAppRow, unUser1, "active", "k", "Hi", "NULL", exp, "NULL", nil),
-		"a user with no install": app(unAppRow, unUser2, "active", "k", "Hi", "NULL", exp, ts, nil),
+		"a candidate app row":   app(unAppRow, unUser1, "candidate", "k", "Hi", "NULL", exp, ts, nil),
+		"an app row on account": app(unAppRow, unUser1, "active", "k", "Hi", "NULL", exp, ts, unAcc1),
+		"an empty text":         app(unAppRow, unUser1, "active", "k", "", "NULL", exp, ts, nil),
+		"a text of 201":         app(unAppRow, unUser1, "active", "k", strings.Repeat("é", 201), "NULL", exp, ts, nil),
+		"an empty app key":      app(unAppRow, unUser1, "active", "", "Hi", "NULL", exp, ts, nil),
+		"an app key of 201":     app(unAppRow, unUser1, "active", strings.Repeat("é", 201), "Hi", "NULL", exp, ts, nil),
+		"a relative path":       app(unAppRow, unUser1, "active", "k", "Hi", "'inbox'", exp, ts, nil),
+		// 101 characters but 201 bytes: the limit is in bytes, as in Go.
+		"a path of 201 bytes":      app(unAppRow, unUser1, "active", "k", "Hi", "'/"+strings.Repeat("é", 100)+"'", exp, ts, nil),
+		"a protocol-relative path": app(unAppRow, unUser1, "active", "k", "Hi", "'//evil.test/x'", exp, ts, nil),
+		"no expiry":                app(unAppRow, unUser1, "active", "k", "Hi", "NULL", "NULL", ts, nil),
+		"never activated":          app(unAppRow, unUser1, "active", "k", "Hi", "NULL", exp, "NULL", nil),
+		"a user with no install":   app(unAppRow, unUser2, "active", "k", "Hi", "NULL", exp, ts, nil),
 		"a low balance row with an app text": exec(`INSERT INTO notifications (id, user_id, kind, state, account_id, payment_kind, payment_id, app_text, first_seen_at, updated_at)
 			VALUES (?, ?, 'low_balance', 'candidate', ?, 'transaction', ?, 'Hi', `+ts+`, `+ts+`)`, unAppRow, unUser1, unAcc1, unAppRow),
 		"a reminder row with an app text": exec(`INSERT INTO notifications (id, user_id, kind, state, due_at_key, app_text, first_seen_at, activated_at, updated_at, expires_at)

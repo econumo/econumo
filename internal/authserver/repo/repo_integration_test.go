@@ -45,7 +45,7 @@ func TestRepo_ClientCodeGrantLifecycle(t *testing.T) {
 	}
 
 	code := &model.OAuthAuthorizationCode{CodeHash: "h1", ClientID: c.ID, UserID: userID, RedirectURI: c.RedirectURIs[0],
-		CodeChallenge: "ch", Resource: "https://x.test/mcp", CredentialsGeneration: 3, CreatedAt: now, ExpiresAt: now.Add(2 * time.Minute)}
+		CodeChallenge: "ch", Resource: "https://x.test/mcp", Scope: model.TokenScopeMCP, CredentialsGeneration: 3, CreatedAt: now, ExpiresAt: now.Add(2 * time.Minute)}
 	if err := r.InsertCode(ctx, code); err != nil {
 		t.Fatal(err)
 	}
@@ -148,7 +148,7 @@ func TestRepo_ClientCodeGrantLifecycle(t *testing.T) {
 	}
 
 	if err := r.InsertCode(ctx, &model.OAuthAuthorizationCode{CodeHash: "old", ClientID: c.ID, UserID: userID, RedirectURI: "x",
-		CodeChallenge: "c", Resource: "r", CreatedAt: now.Add(-time.Hour), ExpiresAt: now.Add(-time.Hour)}); err != nil {
+		CodeChallenge: "c", Resource: "r", Scope: model.TokenScopeMCP, CreatedAt: now.Add(-time.Hour), ExpiresAt: now.Add(-time.Hour)}); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.PurgeExpiredCodes(ctx, now); err != nil {
@@ -500,7 +500,7 @@ func (e *appsEnv) approve(user, client vo.Id, origin string) vo.Id {
 	approval := vo.NewId()
 	in := &model.OAuthAppInstall{UserID: user, ClientID: client, State: model.AppInstallApproved,
 		Approved:   &model.AppPermissions{Origin: origin, Access: model.TokenScopeRead, Notifications: true},
-		ApprovalID: &approval, ApprovedAt: &e.now, CreatedAt: e.now, UpdatedAt: e.now}
+		ApprovalID: &approval, ApprovedAt: &e.now, NotifySendSince: &e.now, CreatedAt: e.now, UpdatedAt: e.now}
 	if err := e.r.UpsertApprovedInstall(e.ctx, in); err != nil {
 		e.t.Fatal(err)
 	}
@@ -599,7 +599,7 @@ func TestRepo_InstallLifecycle(t *testing.T) {
 		t.Fatalf("SetLauncherText = %d %v", n, err)
 	}
 	same := &model.OAuthAppInstall{UserID: user, ClientID: client, State: model.AppInstallApproved, Approved: got.Approved,
-		ApprovalID: &approval, ApprovedAt: &e.now, CreatedAt: e.now.Add(time.Hour), UpdatedAt: e.now.Add(time.Hour)}
+		ApprovalID: &approval, ApprovedAt: &e.now, NotifySendSince: &e.now, CreatedAt: e.now.Add(time.Hour), UpdatedAt: e.now.Add(time.Hour)}
 	if err := e.r.UpsertApprovedInstall(e.ctx, same); err != nil {
 		t.Fatal(err)
 	}
@@ -777,8 +777,12 @@ func TestRepo_CodeCarriesApprovalID(t *testing.T) {
 	client := e.client(nil, true)
 	approval := vo.NewId()
 	code := func(hash string, approvalID *vo.Id) *model.OAuthAuthorizationCode {
+		scope := model.TokenScopeRead
+		if approvalID != nil {
+			scope = model.TokenScopeWrite
+		}
 		return &model.OAuthAuthorizationCode{CodeHash: hash, ClientID: client, UserID: user, RedirectURI: "https://app.test",
-			CodeChallenge: "c", Resource: "r", Scope: model.TokenScopeWrite, CreatedAt: e.now, ExpiresAt: e.now.Add(time.Minute), ApprovalID: approvalID}
+			CodeChallenge: "c", Resource: "r", Scope: scope, CreatedAt: e.now, ExpiresAt: e.now.Add(time.Minute), ApprovalID: approvalID}
 	}
 	for _, c := range []*model.OAuthAuthorizationCode{code("with", &approval), code("without", nil)} {
 		if err := e.r.InsertCode(e.ctx, c); err != nil {

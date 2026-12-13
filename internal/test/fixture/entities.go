@@ -818,7 +818,8 @@ type OAuthAppInstall struct {
 	// Inverted so the zero value is the column default (both switches on).
 	NotifySendOff bool
 	NotifyDotOff  bool
-	// Zero: NULL.
+	// Zero: NULL, or on a notifying approval (where the schema requires a
+	// bound) 2000-01-01, which bounds nothing a test sends.
 	NotifySendSince time.Time
 }
 
@@ -834,8 +835,11 @@ func (b *Builder) OAuthAppInstall(in OAuthAppInstall) {
 		approvedAt = now
 	}
 	var since any
-	if !in.NotifySendSince.IsZero() {
+	switch {
+	case !in.NotifySendSince.IsZero():
 		since = in.NotifySendSince
+	case state == "approved" && in.Notifications:
+		since = time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
 	}
 	b.insert(`INSERT INTO oauth_app_installs (user_id, client_id, state, approved_origin, approved_access, approved_notifications,
 		approval_id, approved_at, launcher_text, created_at, updated_at, notify_send, notify_dot, notify_send_since)

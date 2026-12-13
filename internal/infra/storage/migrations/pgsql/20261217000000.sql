@@ -16,7 +16,7 @@ CREATE TABLE app_activity
     , outcome       TEXT NOT NULL
     , count         INTEGER DEFAULT 1 NOT NULL
     , resource_type TEXT DEFAULT NULL
-    , resource_id   TEXT DEFAULT NULL
+    , resource_id   UUID DEFAULT NULL
     , fold_key      TEXT DEFAULT NULL
     , occurred_at   TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL
     , PRIMARY KEY (id)
@@ -25,6 +25,10 @@ CREATE TABLE app_activity
     , CHECK (kind IN ('read', 'write'))
     , CHECK (outcome IN ('ok', 'refused', 'failed'))
     , CHECK (count >= 1)
+    , CHECK ((resource_type IS NULL) = (resource_id IS NULL))
+    -- A row naming a resource is one request: never folded or merged.
+    , CHECK (resource_id IS NULL OR (fold_key IS NULL AND count = 1))
+    , CHECK (source <> 'token' OR client_id = grant_id)
 );
 CREATE INDEX IDX_app_activity_user_occurred ON app_activity (user_id, occurred_at);
 CREATE INDEX IDX_app_activity_user_client ON app_activity (user_id, client_id, id);

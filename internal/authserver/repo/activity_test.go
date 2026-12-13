@@ -139,7 +139,7 @@ func TestActivityRepo_ClientsEveryClientOnceNewestName(t *testing.T) {
 			// The newest row by id wins, whatever its time says.
 			row.OccurredAt = activityAt.Add(-time.Duration(round) * time.Hour)
 			if i == 1 && round == 2 {
-				row.Source = activity.SourceToken
+				row.Source, row.GrantID = activity.SourceToken, row.ClientID
 			}
 			rows = append(rows, row)
 		}

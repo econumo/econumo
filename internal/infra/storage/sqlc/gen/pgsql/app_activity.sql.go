@@ -24,7 +24,7 @@ func (q *Queries) GetAppActivityWatermark(ctx context.Context, userID string) (s
 const insertAppActivity = `-- name: InsertAppActivity :exec
 INSERT INTO app_activity (id, user_id, client_id, grant_id, app_name, source, subject, verb, kind, outcome, count, resource_type, resource_id, fold_key, occurred_at)
 SELECT $1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::text, $6::text, $7::text, $8::text,
-    $9::text, $10::text, $11::integer, $12::text, $13::text, $14::text, $15::timestamp
+    $9::text, $10::text, $11::integer, $12::text, $13::uuid, $14::text, $15::timestamp
 WHERE EXISTS (SELECT 1 FROM users WHERE users.id = $2::uuid)
 `
 
@@ -133,7 +133,7 @@ func (q *Queries) PurgeAppActivity(ctx context.Context, arg PurgeAppActivityPara
 const upsertFoldedAppActivity = `-- name: UpsertFoldedAppActivity :exec
 INSERT INTO app_activity (id, user_id, client_id, grant_id, app_name, source, subject, verb, kind, outcome, count, resource_type, resource_id, fold_key, occurred_at)
 SELECT $1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::text, $6::text, $7::text, $8::text,
-    $9::text, $10::text, $11::integer, $12::text, $13::text, $14::text, $15::timestamp
+    $9::text, $10::text, $11::integer, $12::text, $13::uuid, $14::text, $15::timestamp
 WHERE EXISTS (SELECT 1 FROM users WHERE users.id = $2::uuid)
 ON CONFLICT (fold_key) DO UPDATE SET count = app_activity.count + excluded.count
 `

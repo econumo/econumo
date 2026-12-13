@@ -3,6 +3,7 @@ package migrations_test
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"slices"
 	"testing"
 )
@@ -57,29 +58,54 @@ func checkAppActivityConstraints(t *testing.T, db *sql.DB, rebind func(string) s
 		VALUES (?, ?, 'u@x.test', 'U', 'face:sky', 'x', 's', 'argon2id', `+ts+`, `+ts+`, TRUE)`), user, user); err != nil {
 		t.Fatal(err)
 	}
-	insertFrom := func(id, source, kind, outcome string, count int) error {
-		_, err := db.ExecContext(ctx, rebind(`INSERT INTO app_activity (id, user_id, client_id, grant_id, app_name, source, subject, verb, kind, outcome, count, occurred_at)
-			VALUES (?, ?, '00000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000003', 'Notes', ?, 'transaction', 'added', ?, ?, ?, `+ts+`)`),
-			id, user, source, kind, outcome, count)
+	const (
+		client = "00000000-0000-4000-8000-000000000002"
+		grant  = "00000000-0000-4000-8000-000000000003"
+		res    = "00000000-0000-4000-8000-000000000004"
+	)
+	type row struct {
+		source, client, grant, kind, outcome string
+		count                                int
+		resType, resID, foldKey              any
+	}
+	n := 0x10
+	put := func(r row) error {
+		n++
+		id := fmt.Sprintf("00000000-0000-4000-8000-%012x", n)
+		_, err := db.ExecContext(ctx, rebind(`INSERT INTO app_activity (id, user_id, client_id, grant_id, app_name, source, subject, verb, kind, outcome, count,
+			resource_type, resource_id, fold_key, occurred_at)
+			VALUES (?, ?, ?, ?, 'Notes', ?, 'transaction', 'added', ?, ?, ?, ?, ?, ?, `+ts+`)`),
+			id, user, r.client, r.grant, r.source, r.kind, r.outcome, r.count, r.resType, r.resID, r.foldKey)
 		return err
 	}
-	insert := func(id, kind, outcome string, count int) error { return insertFrom(id, "app", kind, outcome, count) }
-	if err := insert("00000000-0000-4000-8000-000000000010", "write", "ok", 1); err != nil {
-		t.Fatalf("a valid row: %v", err)
+	valid := func() row {
+		return row{source: "app", client: client, grant: grant, kind: "write", outcome: "ok", count: 1}
 	}
-	if err := insert("00000000-0000-4000-8000-000000000011", "x", "ok", 1); err == nil {
-		t.Fatal("kind 'x' passed the CHECK")
+	with := func(f func(*row)) row { r := valid(); f(&r); return r }
+	for name, r := range map[string]row{
+		"a valid row":              valid(),
+		"a token row":              with(func(r *row) { r.source, r.grant = "token", client }),
+		"a resource row":           with(func(r *row) { r.resType, r.resID = "account", res }),
+		"a folded row":             with(func(r *row) { r.count, r.foldKey = 3, "k1" }),
+		"a read row folded by key": with(func(r *row) { r.kind, r.foldKey = "read", "k2" }),
+	} {
+		if err := put(r); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
 	}
-	if err := insert("00000000-0000-4000-8000-000000000012", "read", "maybe", 1); err == nil {
-		t.Fatal("outcome 'maybe' passed the CHECK")
-	}
-	if err := insert("00000000-0000-4000-8000-000000000013", "read", "ok", 0); err == nil {
-		t.Fatal("count 0 passed the CHECK")
-	}
-	if err := insertFrom("00000000-0000-4000-8000-000000000014", "token", "read", "ok", 1); err != nil {
-		t.Fatalf("a token row: %v", err)
-	}
-	if err := insertFrom("00000000-0000-4000-8000-000000000015", "user", "read", "ok", 1); err == nil {
-		t.Fatal("source 'user' passed the CHECK")
+	for name, r := range map[string]row{
+		"kind 'x'":                       with(func(r *row) { r.kind = "x" }),
+		"outcome 'maybe'":                with(func(r *row) { r.outcome = "maybe" }),
+		"count 0":                        with(func(r *row) { r.count = 0 }),
+		"source 'user'":                  with(func(r *row) { r.source = "user" }),
+		"a token row with its own grant": with(func(r *row) { r.source = "token" }),
+		"a resource type without an id":  with(func(r *row) { r.resType = "account" }),
+		"a resource id without a type":   with(func(r *row) { r.resID = res }),
+		"a resource row counted twice":   with(func(r *row) { r.resType, r.resID, r.count = "account", res, 2 }),
+		"a resource row with a fold key": with(func(r *row) { r.resType, r.resID, r.foldKey = "account", res, "k3" }),
+	} {
+		if err := put(r); err == nil {
+			t.Fatalf("%s passed the CHECKs", name)
+		}
 	}
 }

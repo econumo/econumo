@@ -27,7 +27,7 @@ ALTER TABLE notifications ADD CONSTRAINT notifications_kind_shape_check CHECK (
         AND client_id IS NOT NULL AND approval_id IS NOT NULL
         AND app_notification_id IS NOT NULL AND length(app_notification_id) BETWEEN 1 AND 200
         AND app_text IS NOT NULL AND length(app_text) BETWEEN 1 AND 200
-        AND (app_path IS NULL OR (length(app_path) BETWEEN 1 AND 200 AND substr(app_path, 1, 1) = '/'))
+        AND (app_path IS NULL OR (octet_length(app_path) BETWEEN 1 AND 200 AND substr(app_path, 1, 1) = '/' AND substr(app_path, 1, 2) <> '//'))
         AND expires_at IS NOT NULL AND activated_at IS NOT NULL AND resolved_at IS NULL));
 ALTER TABLE notifications ADD CONSTRAINT notifications_app_install_fkey
     FOREIGN KEY (user_id, client_id) REFERENCES oauth_app_installs (user_id, client_id) ON DELETE CASCADE;

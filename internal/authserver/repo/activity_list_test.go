@@ -163,7 +163,7 @@ func testDayRuns(t *testing.T, r *ActivityRepo, f *fixture.Builder, seed int, da
 			AppName: fmt.Sprintf("n%d", i), Source: activity.SourceApp, Subject: subjects[rng.Intn(3)], Verb: verb, Kind: kind,
 			Outcome: outcomes[rng.Intn(len(outcomes))], Count: rng.Intn(3) + 1, OccurredAt: at}
 		if kind == activity.KindWrite && rng.Intn(2) == 0 {
-			row.ResourceType, row.ResourceID = activity.SubjectAccount, vo.NewId().String()
+			row.ResourceType, row.ResourceID, row.Count = activity.SubjectAccount, vo.NewId().String(), 1
 		}
 		rows = append(rows, row)
 	}

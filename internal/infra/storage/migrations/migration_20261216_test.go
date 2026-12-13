@@ -119,4 +119,91 @@ func checkEmbeddedAppsSchema(t *testing.T, db *sql.DB, rebind func(string) strin
 	if n := count(`SELECT COUNT(*) FROM oauth_app_installs`); n != 0 {
 		t.Fatalf("oauth_app_installs rows: %d, want 0", n)
 	}
+	checkAppInstallAndCodeShapes(t, db, rebind, user, client)
+}
+
+// The install CHECK is two-sided (a NULL inside IN () would pass a one-sided
+// one), the launcher text is capped at 40 characters (model.AppLauncherTextMax),
+// a notifying approval bounds Send, and a code's approval matches its scope.
+func checkAppInstallAndCodeShapes(t *testing.T, db *sql.DB, rebind func(string) string, user, client string) {
+	t.Helper()
+	ctx := context.Background()
+	const (
+		ts       = "2026-12-01 10:00:00"
+		approval = "00000000-0000-4000-8000-0000000000a1"
+	)
+	type install struct {
+		state                                  string
+		origin, access, approvalID, approvedAt any
+		notifications                          bool
+		launcher                               string
+		since                                  any
+	}
+	put := func(in install) error {
+		_, err := db.ExecContext(ctx, rebind(`INSERT INTO oauth_app_installs (user_id, client_id, state, approved_origin, approved_access,
+			approved_notifications, approval_id, approved_at, launcher_text, created_at, updated_at, notify_send_since)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+			user, client, in.state, in.origin, in.access, in.notifications, in.approvalID, in.approvedAt, in.launcher, ts, ts, in.since)
+		if err == nil {
+			_, err = db.ExecContext(ctx, rebind(`DELETE FROM oauth_app_installs WHERE user_id = ?`), user)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return nil
+		}
+		return err
+	}
+	approved := func() install {
+		return install{state: "approved", origin: "https://app.test", access: "read", approvalID: approval, approvedAt: ts}
+	}
+	with := func(f func(*install)) install { in := approved(); f(&in); return in }
+	for name, in := range map[string]install{
+		"an approval":                       approved(),
+		"a notifying approval with a bound": with(func(in *install) { in.notifications, in.since = true, ts }),
+		"a launcher text of 40 characters":  with(func(in *install) { in.launcher = strings.Repeat("é", 40) }),
+		"an uninstalled mark":               {state: "uninstalled"},
+	} {
+		if err := put(in); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+	for name, in := range map[string]install{
+		"an approval with no access":             with(func(in *install) { in.access = nil }),
+		"an approval with no time":               with(func(in *install) { in.approvedAt = nil }),
+		"an approval with no origin":             with(func(in *install) { in.origin = nil }),
+		"an approval with an empty origin":       with(func(in *install) { in.origin = "" }),
+		"an approval with no approval id":        with(func(in *install) { in.approvalID = nil }),
+		"an approval with access mcp":            with(func(in *install) { in.access = "mcp" }),
+		"a notifying approval with no bound":     with(func(in *install) { in.notifications = true }),
+		"a launcher text of 41 characters":       with(func(in *install) { in.launcher = strings.Repeat("é", 41) }),
+		"an uninstalled mark with an origin":     {state: "uninstalled", origin: "https://app.test"},
+		"an uninstalled mark with an approval":   {state: "uninstalled", approvalID: approval},
+		"an uninstalled mark with notifications": {state: "uninstalled", notifications: true},
+		"an uninstalled mark with a text":        {state: "uninstalled", launcher: "3 new"},
+		"an unknown state":                       with(func(in *install) { in.state = "pending" }),
+	} {
+		if err := put(in); err == nil {
+			t.Fatalf("%s was stored", name)
+		}
+	}
+
+	code := func(hash, scope string, approvalID any) error {
+		_, err := db.ExecContext(ctx, rebind(`INSERT INTO oauth_authorization_codes (code_hash, client_id, user_id, redirect_uri, code_challenge, resource,
+			credentials_generation, created_at, expires_at, scope, approval_id) VALUES (?, ?, ?, 'https://app.test', 'c', 'https://x.test/mcp', 1, ?, ?, ?, ?)`),
+			hash, client, user, ts, ts, scope, approvalID)
+		return err
+	}
+	for i, c := range []struct {
+		scope    string
+		approval any
+		ok       bool
+	}{
+		{"mcp", nil, true}, {"read", nil, true}, {"write", nil, false},
+		{"read", approval, true}, {"write", approval, true}, {"mcp", approval, false},
+	} {
+		err := code(fmt.Sprintf("shape-%d", i), c.scope, c.approval)
+		if (err == nil) != c.ok {
+			t.Fatalf("code scope %s approval %v: err %v, want ok=%v", c.scope, c.approval, err, c.ok)
+		}
+	}
 }

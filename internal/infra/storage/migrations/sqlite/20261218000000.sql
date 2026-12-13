@@ -46,7 +46,7 @@ CREATE TABLE notifications_new
             AND client_id IS NOT NULL AND approval_id IS NOT NULL
             AND app_notification_id IS NOT NULL AND length(app_notification_id) BETWEEN 1 AND 200
             AND app_text IS NOT NULL AND length(app_text) BETWEEN 1 AND 200
-            AND (app_path IS NULL OR (length(app_path) BETWEEN 1 AND 200 AND substr(app_path, 1, 1) = '/'))
+            AND (app_path IS NULL OR (length(CAST(app_path AS BLOB)) BETWEEN 1 AND 200 AND substr(app_path, 1, 1) = '/' AND substr(app_path, 1, 2) <> '//'))
             AND expires_at IS NOT NULL AND activated_at IS NOT NULL AND resolved_at IS NULL)
     )
 );
