@@ -1403,7 +1403,7 @@ grant), in `RevokeAllForUser` (reclaim, deactivation), before an uninstalled mar
 removed (only when a mark exists and is being removed: an install request for a global
 app that is already approved deletes nothing), and on client deletion for every state.
 Migration 20261218000000 adds a partial index led by the client
-(`notifications (client_id, user_id) WHERE kind = 'app'`) for these deletes. A failure rolls the invalidation back.
+(`notifications (client_id, user_id, expires_at) WHERE client_id IS NOT NULL`) for these deletes. A failure rolls the invalidation back.
 With `ECONUMO_APPS_USER_INSTALL` off nothing is deleted: lists and dots hide, tokens are
 refused, deliveries are held. Expired rows are deleted by the leased worker (also with no
 external provider configured), at start and regularly, 100 rows per transaction, selected
