@@ -17,7 +17,16 @@ export default defineConfig({
       // emptyOutDir removes the committed placeholder the Go embed needs on a fresh checkout.
       name: 'keep-placeholder',
       closeBundle() {
-        fs.writeFileSync(path.resolve(import.meta.dirname, 'dist/.gitkeep'), '')
+        const dist = path.resolve(import.meta.dirname, 'dist')
+        fs.writeFileSync(path.join(dist, '.gitkeep'), '')
+        // Tailwind only styles what its @source paths reach; an unstyled chooser must fail the build.
+        const css = fs.readdirSync(path.join(dist, 'assets')).filter((f) => f.endsWith('.css'))
+        const text = css.map((f) => fs.readFileSync(path.join(dist, 'assets', f), 'utf8')).join('')
+        for (const cls of ['.min-h-screen', '.flex-col', '.rounded-xl', '.bg-card']) {
+          if (!text.includes(cls)) {
+            throw new Error(`chooser CSS lacks : check @source in src/desktopChooser/chooser.css`)
+          }
+        }
       },
     },
   ],
