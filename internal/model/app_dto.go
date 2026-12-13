@@ -232,6 +232,8 @@ type AppView struct {
 	ApprovedByOperator bool `json:"approvedByOperator"`
 	// NotificationsGranted: the approval lets the app notify; Notifications is what the manifest asks.
 	NotificationsGranted bool `json:"notificationsGranted"`
+	// NotForServer: the manifest's issuers leave this server out, so the app cannot be opened or allowed here.
+	NotForServer bool `json:"notForServer"`
 }
 
 type AppPreviewResult struct {

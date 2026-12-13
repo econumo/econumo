@@ -35,7 +35,7 @@ const app: AppDto = {
   id: '0193a1b2-0000-7000-8000-000000000001', name: 'Notes', description: '', logo: '', icon: 'note',
   origin: 'https://notes.example.test', page: '/', website: '', access: 'write', notifications: false,
   launcherText: '', isGlobal: true, isInstalled: true, isApproved: true,
-  approvedByOperator: false, notificationsGranted: false, notificationSettings: { send: true, dot: true }, hasNotifications: false,
+  approvedByOperator: false, notForServer: false, notificationsGranted: false, notificationSettings: { send: true, dot: true }, hasNotifications: false,
 }
 
 const ok = (data: unknown) => HttpResponse.json({ success: true, message: '', data })

@@ -21,6 +21,8 @@ export interface AppDto {
   // and whether it lets the app notify (an administrator may withhold that).
   approvedByOperator: boolean
   notificationsGranted: boolean
+  // The app's manifest leaves this server out: it cannot be opened or allowed here.
+  notForServer: boolean
   notificationSettings: AppNotificationSettingsDto
   hasNotifications: boolean
 }

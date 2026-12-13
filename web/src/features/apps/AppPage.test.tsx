@@ -27,7 +27,7 @@ const C1 = 'a'.repeat(43)
 const app: AppDto = {
   id: ID, name: 'Splitter', description: 'Split bills.', logo: '', icon: 'apps', origin: 'https://app.test', page: '/embed',
   website: '', access: 'read', notifications: false, launcherText: '', isGlobal: true,
-  isInstalled: true, isApproved: true, approvedByOperator: false, notificationsGranted: false, notificationSettings: { send: true, dot: true }, hasNotifications: false,
+  isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationsGranted: false, notificationSettings: { send: true, dot: true }, hasNotifications: false,
 }
 
 let compact = false

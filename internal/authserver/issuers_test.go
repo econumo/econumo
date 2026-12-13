@@ -86,7 +86,7 @@ func TestIssuers_RefreshRemovesAndRestoresTheServer(t *testing.T) {
 	if !a.s.ExcludesThisServer(*c) {
 		t.Fatal("the refreshed copy must exclude this server")
 	}
-	if v := a.viewOf(t, a.user, notes); v == nil || !v.IsInstalled {
+	if v := a.viewOf(t, a.user, notes); v == nil || !v.IsInstalled || !v.NotForServer {
 		t.Fatalf("an excluded app stays listed: %+v", v)
 	}
 	if err := a.issueFor(a.user, notes); !hasCode(err, errs.CodeAuthServerAppNotForServer) {

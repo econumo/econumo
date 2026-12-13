@@ -18874,6 +18874,10 @@ const docTemplate = `{
                 "name": {
                     "type": "string"
                 },
+                "notForServer": {
+                    "description": "NotForServer: the manifest's issuers leave this server out, so the app cannot be opened or allowed here.",
+                    "type": "boolean"
+                },
                 "notificationSettings": {
                     "description": "NotificationSettings are the install's switches, both on when there is no install.",
                     "allOf": [

@@ -365,6 +365,10 @@ definitions:
         type: string
       name:
         type: string
+      notForServer:
+        description: 'NotForServer: the manifest''s issuers leave this server out,
+          so the app cannot be opened or allowed here.'
+        type: boolean
       notificationSettings:
         allOf:
         - $ref: '#/definitions/model.AppNotificationSettings'

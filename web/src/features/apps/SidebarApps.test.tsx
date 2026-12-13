@@ -19,7 +19,7 @@ function makeApp(over: Partial<AppDto>): AppDto {
   return {
     id: 'a1', name: 'Splitter', description: '', logo: PNG, icon: 'note', origin: 'https://app.test', page: '/',
     website: '', access: 'read', notifications: false, launcherText: '', isGlobal: false,
-    isInstalled: true, isApproved: true, approvedByOperator: false, notificationsGranted: false, notificationSettings: { send: true, dot: true }, hasNotifications: false, ...over,
+    isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationsGranted: false, notificationSettings: { send: true, dot: true }, hasNotifications: false, ...over,
   }
 }
 
@@ -375,6 +375,15 @@ describe('the notification dot', () => {
     first.unmount()
 
     vi.mocked(getAppList).mockReset().mockResolvedValue([notes({ isApproved: false, hasNotifications: false, origin: window.location.origin })])
+    renderKind('row')
+    await screen.findByRole('button', { name: 'Notes' })
+    await waitFor(() => expect(getAppList).toHaveBeenCalled())
+    expect(screen.queryByText('Action required')).toBeNull()
+    expect(screen.queryByTestId('app-dot')).toBeNull()
+  })
+
+  test('no call to action for an app that leaves this server out', async () => {
+    vi.mocked(getAppList).mockResolvedValue([notes({ isApproved: false, hasNotifications: false, notForServer: true })])
     renderKind('row')
     await screen.findByRole('button', { name: 'Notes' })
     await waitFor(() => expect(getAppList).toHaveBeenCalled())

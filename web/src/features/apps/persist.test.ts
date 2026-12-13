@@ -14,7 +14,7 @@ function app(i: number, logoChars: number): AppDto {
   return {
     id: `a${i}`, name: `App ${i}`, description: '', logo: logo(logoChars), icon: 'apps', origin: `https://a${i}.example.test`,
     page: '/', website: '', access: 'read', notifications: false, launcherText: '',
-    isGlobal: false, isInstalled: true, isApproved: true, approvedByOperator: false, notificationsGranted: false, notificationSettings: { send: true, dot: true }, hasNotifications: false,
+    isGlobal: false, isInstalled: true, isApproved: true, approvedByOperator: false, notForServer: false, notificationsGranted: false, notificationSettings: { send: true, dot: true }, hasNotifications: false,
   }
 }
 

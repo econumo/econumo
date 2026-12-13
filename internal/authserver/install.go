@@ -112,6 +112,7 @@ func (s *Service) appView(c model.OAuthClient, logo *model.AppLogo, in *model.OA
 		Notifications: m.Notifications, IsGlobal: c.IsGlobal, IsInstalled: true,
 		IsApproved:           in.Covers(perms),
 		NotificationSettings: model.AppNotificationSettings{Send: true, Dot: true},
+		NotForServer:         s.excluded(&c),
 	}
 	if v.IsApproved {
 		v.ApprovedByOperator, v.NotificationsGranted = in.ApprovedByOperator, in.Approved.Notifications

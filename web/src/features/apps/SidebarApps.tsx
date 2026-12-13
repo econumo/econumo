@@ -30,9 +30,10 @@ interface LauncherProps {
   onOpen: () => void
 }
 
-// An app on Econumo's own address can never be allowed, so it asks for nothing.
+// An app on Econumo's own address, or one that leaves this server out, can
+// never be allowed here, so it asks for nothing.
 function needsAction(app: AppDto): boolean {
-  return app.isInstalled && !app.isApproved && !isShellOrigin(app.origin, shellOrigins())
+  return app.isInstalled && !app.isApproved && app.notForServer !== true && !isShellOrigin(app.origin, shellOrigins())
 }
 
 function useShownText(app: AppDto, action: boolean): string {
