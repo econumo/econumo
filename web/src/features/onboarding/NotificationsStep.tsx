@@ -244,7 +244,7 @@ function TurnOnScreen({ onDone, onSkip, view }: StepBodyProps & { view: Notifica
     void enrolling.then(async (result) => {
       // null: no push context, nothing started; offered like any other failure
       const outcome = result ?? 'failed'
-      trackEvent(METRICS.ONBOARDING_PUSH_PERMISSION, { result: outcome })
+      trackEvent(METRICS.ONBOARDING_PUSH_PERMISSION, { result: outcome === 'service' ? 'failed' : outcome })
       if (outcome === 'on') await save(act)
       else setPhase(outcome)
       starting.current = false
@@ -362,7 +362,7 @@ function TurnOnScreen({ onDone, onSkip, view }: StepBodyProps & { view: Notifica
   let primary: { label: string; onClick: () => void }
   if (phase === 'doneFailed') primary = { label: t('onboarding.retry'), onClick: () => void finish() }
   else if (phase === 'saveFailed') primary = { label: t('onboarding.retry'), onClick: retrySave }
-  else if (phase === 'dismissed' || phase === 'failed') primary = { label: t('onboarding.retry'), onClick: go }
+  else if (phase === 'dismissed' || phase === 'failed' || phase === 'service') primary = { label: t('onboarding.retry'), onClick: go }
   else if (action.save === 'done' && !action.enrol) primary = { label: t('onboarding.notifications_step.continue'), onClick: go }
   else if (action.save === 'done') primary = { label: t('onboarding.notifications_step.notify_phone'), onClick: go }
   else primary = { label: t('onboarding.notifications_step.turn_on'), onClick: go }
@@ -374,9 +374,14 @@ function TurnOnScreen({ onDone, onSkip, view }: StepBodyProps & { view: Notifica
       <p className="text-sm text-muted-foreground">{t('onboarding.notifications_step.consent')}</p>
       {noAccount ? <p className="mt-2 text-sm">{t('onboarding.notifications_step.no_account')}</p> : null}
       {phase === 'saveFailed' ? <p role="alert" className="mt-2 text-sm text-destructive">{t('onboarding.notifications_step.save_failed')}</p> : null}
+      {phase === 'service' ? (
+        <p role="alert" className="mt-2 text-sm">
+          {t(device.serviceRefused === 'brave' ? 'notifications.settings.push_service_brave' : 'notifications.settings.push_service_failed')}
+        </p>
+      ) : null}
       <StepFooter pinned>
         <Button type="button" variant="ghost" disabled={disabled} onClick={skip}>
-          {phase === 'failed' ? t('onboarding.notifications_step.continue') : t('onboarding.skip')}
+          {phase === 'failed' || phase === 'service' ? t('onboarding.notifications_step.continue') : t('onboarding.skip')}
         </Button>
         <Button type="button" disabled={disabled} onClick={primary.onClick}>
           {primary.label}
