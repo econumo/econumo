@@ -1,5 +1,5 @@
 import { StrictMode } from 'react'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { http, HttpResponse } from 'msw'
@@ -9,6 +9,7 @@ import * as metrics from '@/lib/metrics'
 import { queryKeys } from '@/app/queryKeys'
 import { PlanStep } from './PlanStep'
 import { stepRoutes } from './onboardingRoutes.test-utils'
+import { emptyDraft, loadDraft, saveDraft } from './draft'
 
 const pendingUser = {
   ...fixtureUser,
@@ -382,4 +383,28 @@ describe('plan suggestions', () => {
       { categoryId: 'cat-rent', amount: '5' },
     ]])
   })
+})
+
+it('a reload brings back the amounts typed and not saved, cleared and zeroed ones included', async () => {
+  const user = userEvent.setup()
+  setup()
+  await user.type(await input('Housing'), '700')
+  await user.clear(screen.getByRole('textbox', { name: 'Groceries' }))
+  await user.clear(screen.getByRole('textbox', { name: 'Salary' }))
+  await user.type(screen.getByRole('textbox', { name: 'Salary' }), '0')
+  cleanup()
+  const { onDone } = setup()
+  expect(await input('Housing')).toHaveValue('700')
+  expect(screen.getByRole('textbox', { name: 'Groceries' })).toHaveValue('')
+  expect(screen.getByRole('textbox', { name: 'Salary' })).toHaveValue('0')
+  await user.click(screen.getByRole('button', { name: 'Save and continue' }))
+  await waitFor(() => expect(onDone).toHaveBeenCalled())
+  expect(saves[0].amounts).toEqual(expect.arrayContaining([{ categoryId: 'cat-rent', amount: '700' }, { categoryId: 'cat-salary', amount: '0' }]))
+  expect(loadDraft('u1')?.forms?.plan).toBeUndefined()
+})
+
+it('amounts kept for another budget are not shown', async () => {
+  saveDraft('u1', { ...emptyDraft(), forms: { plan: { budgetId: 'b-other', amounts: { 'cat-rent': '700' } } } })
+  setup()
+  expect(await input('Housing')).toHaveValue('')
 })

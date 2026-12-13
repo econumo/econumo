@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Archive, ArchiveRestore, Plus, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -20,7 +20,7 @@ import { guessCurrencyCode } from '@/lib/regionCurrency'
 import { cn } from '@/lib/utils'
 import type { Id } from '@/api/types'
 import { useMoneyFormat } from '@/features/numberFormat/useMoneyFormat'
-import { withEditFlags, type AccountRow } from './draft'
+import { withEditFlags, type AccountRow, type AccountsForm } from './draft'
 import { decimalInput, parseBalance } from './balance'
 import { labelled, nameLengthValid, NAME_MAX, NAME_MIN } from './names'
 import { CurrenciesBlock, CurrencyListSheet } from './CurrenciesBlock'
@@ -53,6 +53,10 @@ interface AccountsStepProps {
   // icons picked for existing accounts in the last submit
   initialIcons?: Record<Id, string>
   initialExtraCurrencyIds?: Id[]
+  // the form as the user left it, unsaved changes included; wins over the last submit
+  initialForm?: AccountsForm
+  // called with the form on every change, so a reload brings it back
+  onFormChange?: (form: AccountsForm) => void
   onContinue: (rows: AccountRow[], extraCurrencyIds: Id[], mainCurrencyId: Id, review?: AccountReview) => void
   onSkip: () => void
   pending: boolean
@@ -80,6 +84,8 @@ export function AccountsStep({
   initialRows,
   initialIcons,
   initialExtraCurrencyIds,
+  initialForm,
+  onFormChange,
   onContinue,
   onSkip,
   pending,
@@ -95,13 +101,14 @@ export function AccountsStep({
 
   // rows of a submit that failed come back editable; the user's accounts are listed apart
   const leftover = useMemo(
-    () => (initialRows ?? []).filter((r) => !r.accountId).map(withEditFlags),
+    () => (initialForm ? initialForm.rows : (initialRows ?? []).filter((r) => !r.accountId).map(withEditFlags)),
     // read once, at mount, like the rows seeded from it
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   )
   const [allRows, setRows] = useState<AccountRow[]>(() => {
-    if (leftover.length > 0 || existing.length > 0) return leftover
+    // a stored form keeps the rows exactly, none at all included
+    if (initialForm || leftover.length > 0 || existing.length > 0) return leftover
     const labelKey = 'onboarding.accounts.default_cash'
     return [{ ...emptyRow(), name: t(labelKey), labelKey, icon: 'payments' }]
   })
@@ -110,11 +117,12 @@ export function AccountsStep({
   const rows = allRows
     .filter((r) => !(existing.length > 0 && r.labelKey === 'onboarding.accounts.default_cash' && r.balance.trim() === '' && !r.iconPicked && !hasEdit(r)))
     .map((r) => labelled(r, t))
-  const [extraIds, setExtraIds] = useState<Id[]>(initialExtraCurrencyIds ?? [])
-  const [mainOverride, setMainOverride] = useState<Id | null>(null)
+  const [extraIds, setExtraIds] = useState<Id[]>(() => initialForm?.extraCurrencyIds ?? initialExtraCurrencyIds ?? [])
+  const [mainOverride, setMainOverride] = useState<Id | null>(() => initialForm?.mainCurrencyId ?? null)
   // existing accounts whose currency the user picked; a failed submit's draft stores each with the
   // currency it was sent with
   const [picked, setPicked] = useState<Readonly<Record<Id, Id>>>(() => {
+    if (initialForm) return initialForm.currencies
     const out: Record<Id, Id> = {}
     for (const a of existing) {
       const c = (initialRows ?? []).find((r) => r.accountId === a.id)?.currencyId
@@ -123,12 +131,13 @@ export function AccountsStep({
     return out
   })
   // icons picked for existing accounts, kept apart so a refetch of the list never drops them
-  const [iconEdits, setIconEdits] = useState<Readonly<Record<Id, string>>>(() => initialIcons ?? {})
+  const [iconEdits, setIconEdits] = useState<Readonly<Record<Id, string>>>(() => initialForm?.icons ?? initialIcons ?? {})
   const [iconAccount, setIconAccount] = useState<Id | null>(null)
   const [pickingRow, setPickingRow] = useState<string | null>(null)
   const [pickingAccount, setPickingAccount] = useState<Id | null>(null)
   // balances typed into existing accounts; a failed submit's edits come back
   const [balanceEdits, setBalanceEdits] = useState<Readonly<Record<Id, string>>>(() => {
+    if (initialForm) return initialForm.balances
     const out: Record<Id, string> = {}
     for (const r of initialRows ?? []) {
       const a = r.accountId ? existing.find((e) => e.id === r.accountId) : undefined
@@ -137,25 +146,41 @@ export function AccountsStep({
     return out
   })
   // imported accounts already offered a row to take over, each once
-  const [considered, setConsidered] = useState<ReadonlySet<Id>>(new Set())
+  const [considered, setConsidered] = useState<ReadonlySet<Id>>(() => new Set(initialForm?.considered ?? []))
   // the imported balance of an account that took over a row with another typed balance
-  const [notes, setNotes] = useState<Readonly<Record<Id, string>>>({})
-  const [conflicts, setConflicts] = useState<readonly MergeConflict[]>([])
+  const [notes, setNotes] = useState<Readonly<Record<Id, string>>>(() => initialForm?.notes ?? {})
+  const [conflicts, setConflicts] = useState<readonly MergeConflict[]>(() => initialForm?.conflicts ?? [])
   const [iconRowKey, setIconRowKey] = useState<string | null>(null)
   const [focusKey, setFocusKey] = useState<string | null>(null)
   // a name still being typed is short on its way to valid, so its error waits for blur
   const [nameTouched, setNameTouched] = useState<ReadonlySet<string>>(new Set())
-  // existing accounts whose hidden state differs from the server's
-  const [flipped, setFlipped] = useState<ReadonlySet<Id>>(new Set())
-  const isArchived = (a: ExistingAccount) => Boolean(a.hidden) !== flipped.has(a.id)
+  // the archived state the user chose for existing accounts; only those differing from the server's are sent
+  const [wanted, setWanted] = useState<Readonly<Record<Id, boolean>>>(() => initialForm?.hidden ?? {})
+  const isArchived = (a: ExistingAccount) => wanted[a.id] ?? Boolean(a.hidden)
   const toggleArchived = (id: Id) => {
-    setFlipped((prev) => {
-      const next = new Set(prev)
-      if (!next.delete(id)) next.add(id)
-      return next
-    })
+    const a = existing.find((x) => x.id === id)
+    if (!a) return
+    setWanted((prev) => ({ ...prev, [id]: !(prev[id] ?? Boolean(a.hidden)) }))
     setIconEdits(({ [id]: _dropped, ...rest }) => rest)
   }
+  const formChanged = useRef(onFormChange)
+  useLayoutEffect(() => {
+    formChanged.current = onFormChange
+  })
+  useEffect(() => {
+    formChanged.current?.({
+      rows: allRows,
+      extraCurrencyIds: extraIds,
+      mainCurrencyId: mainOverride,
+      currencies: picked,
+      icons: iconEdits,
+      balances: balanceEdits,
+      hidden: wanted,
+      considered: [...considered],
+      notes,
+      conflicts: [...conflicts],
+    })
+  }, [allRows, extraIds, mainOverride, picked, iconEdits, balanceEdits, wanted, considered, notes, conflicts])
 
   const defaultId = useMemo(() => {
     const list = currencies ?? []
@@ -292,8 +317,8 @@ export function AccountsStep({
       extras,
       mainId,
       {
-        hide: existing.filter((a) => flipped.has(a.id) && !a.hidden).map((a) => a.id),
-        unhide: existing.filter((a) => flipped.has(a.id) && a.hidden).map((a) => a.id),
+        hide: existing.filter((a) => isArchived(a) && !a.hidden).map((a) => a.id),
+        unhide: existing.filter((a) => !isArchived(a) && a.hidden).map((a) => a.id),
         currencies: existing
           .filter((a) => currencyOfExisting(a) !== a.currencyId)
           .map((a) => ({ accountId: a.id, currencyId: currencyOfExisting(a) })),
@@ -625,6 +650,8 @@ export function AccountsStepBody({ onDone, onSkip, onImportResult }: StepBodyPro
       initialRows={day0.draft?.rows}
       initialIcons={day0.draft?.accountIcons}
       initialExtraCurrencyIds={day0.draft?.extraCurrencyIds}
+      initialForm={day0.draft?.forms?.accounts}
+      onFormChange={(form) => day0.saveForm('accounts', form)}
       importLink={<ImportFileLink step="accounts" onImportResult={onImportResult} />}
       importedIds={importedIds}
       pending={day0.pending || skipping}

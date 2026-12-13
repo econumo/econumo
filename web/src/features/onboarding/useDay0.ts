@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { writeUser } from '@/features/user/userCache'
 import { useQueryClient } from '@tanstack/react-query'
 import type { CurrentUserDto } from '@/api/dto/user'
@@ -18,7 +18,18 @@ import { scheduleIconRefresh } from '@/features/iconSuggestion/refresh'
 import { placeholderIcon } from '@/lib/icons'
 import { METRICS, trackEvent } from '@/lib/metrics'
 import { notUser, sendStep } from './finishImport'
-import { emptyDraft, loadDraft, saveDraft, type AccountRow, type CategoryRow, type Day0Draft, type Day0Step } from './draft'
+import { onboardingProgress, storedStepState } from './onboardingProgress'
+import {
+  emptyDraft,
+  loadDraft,
+  saveDraft,
+  saveForm as storeForm,
+  type AccountRow,
+  type CategoryRow,
+  type Day0Draft,
+  type Day0Forms,
+  type Day0Step,
+} from './draft'
 
 export type CategoryReview = { archive: Id[]; restore: Id[]; icons?: IconChange[] }
 export type AccountReview = {
@@ -43,10 +54,10 @@ export function useDay0() {
   const [error, setError] = useState<unknown>(null)
   const userId = user?.id
 
-  const draft = useMemo<Day0Draft | null>(() => {
-    void version
-    return userId ? loadDraft(userId) : null
-  }, [userId, version])
+  // read on every render, not memoised: forms are saved without a re-render, and a form mounted
+  // again (after a load error) must seed from what was typed last
+  void version
+  const draft: Day0Draft | null = userId ? loadDraft(userId) : null
 
   const current = useCallback((): Day0Draft => (userId ? loadDraft(userId) : null) ?? emptyDraft(), [userId])
 
@@ -58,6 +69,20 @@ export function useDay0() {
       }
     },
     [userId],
+  )
+
+  // Called on every change of a step's form; the page does not re-read it, so nothing re-renders.
+  // A step answered or an onboarding completed meanwhile (an icon suggestion landing after the
+  // save, another tab) keeps nothing: the form would outlive the step it belongs to.
+  const saveForm = useCallback(
+    <S extends keyof Day0Forms>(step: S, form: Day0Forms[S]) => {
+      const cached = queryClient.getQueryData<CurrentUserDto>(queryKeys.user)
+      if (!userId || cached?.id !== userId) return
+      const progress = onboardingProgress(cached)
+      if (progress === null || storedStepState(progress, step) === 'done') return
+      storeForm(userId, step, form)
+    },
+    [userId, queryClient],
   )
 
   // `submit` records the form in the draft; `call` sends it under the step's key.
@@ -90,6 +115,8 @@ export function useDay0() {
         const done = current()
         answered?.(done, result)
         delete done.keys[step]
+        // the saved form is the server's now: a later visit seeds from what it holds
+        if (done.forms) delete done.forms[step]
         persist(done)
         return result
       } catch (err) {
@@ -229,5 +256,5 @@ export function useDay0() {
     [runStep, queryClient],
   )
 
-  return { draft, ready: Boolean(user) && !accountsQuery.isPending, saveCategories, saveAccounts, savePlan, pending, error }
+  return { draft, ready: Boolean(user) && !accountsQuery.isPending, saveCategories, saveAccounts, savePlan, saveForm, pending, error }
 }

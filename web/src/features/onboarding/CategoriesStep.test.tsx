@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { http, HttpResponse } from 'msw'
@@ -667,6 +667,25 @@ describe('CategoriesStepBody', () => {
       [METRICS.ONBOARDING_CATEGORY_REMOVED, { category: 'kids' }],
       [METRICS.ONBOARDING_CATEGORY_REMOVED, { category: 'pets' }],
     ])
+  })
+
+  it('a reload before Save and continue brings back the edits, and the save then creates each row once', async () => {
+    const user = userEvent.setup()
+    renderBody([])
+    await screen.findByRole('heading', { name: 'What do you spend on?' })
+    await user.click(screen.getByRole('button', { name: 'Remove Kids' }))
+    await user.type(within(screen.getByTestId('group-expense')).getByPlaceholderText('Add your own'), 'Gym{Enter}')
+    cleanup()
+    const { onDone } = renderBody([])
+    await screen.findByRole('heading', { name: 'What do you spend on?' })
+    expect(screen.queryByDisplayValue('Kids')).not.toBeInTheDocument()
+    expect(screen.getByDisplayValue('Gym')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Save and continue' }))
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
+    const names = routes.srv.calls[0].body.categories.map((c: { name: string }) => c.name)
+    expect(names.filter((n: string) => n === 'Gym')).toHaveLength(1)
+    expect(names).not.toContain('Kids')
+    expect(loadDraft('u1')!.forms?.categories).toBeUndefined()
   })
 
   it('sends no removal events when nothing was changed', async () => {

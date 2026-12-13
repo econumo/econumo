@@ -1,4 +1,5 @@
 import type { Id } from '@/api/types'
+import type { MergeConflict } from './mergeImported'
 
 // accountId: the row stands for an account the user already has, so it is never created
 // labelKey: a default the user has not renamed; its name follows the UI language
@@ -28,6 +29,33 @@ export type CategoryRow = {
   iconPicked?: boolean
 }
 export type Day0Step = 'categories' | 'accounts' | 'plan'
+// A step's form as the user left it, unsaved changes included, so a reload brings it back.
+// Existing entities' choices are kept as the wanted state, never as a difference from the
+// server's, so a change made meanwhile elsewhere is never flipped back.
+export type CategoriesForm = {
+  rows: CategoryRow[]
+  order: string[]
+  reordered: boolean
+  icons: Record<Id, string>
+  archived: Record<Id, boolean>
+  adding: Record<CategoryRow['type'], string>
+  offered: string[]
+  fromDefaults: boolean
+}
+export type AccountsForm = {
+  rows: AccountRow[]
+  extraCurrencyIds: Id[]
+  mainCurrencyId: Id | null
+  currencies: Record<Id, Id>
+  icons: Record<Id, string>
+  balances: Record<Id, string>
+  hidden: Record<Id, boolean>
+  considered: Id[]
+  notes: Record<Id, string>
+  conflicts: MergeConflict[]
+}
+export type PlanForm = { budgetId: Id; amounts: Record<Id, string> }
+export type Day0Forms = { categories?: CategoriesForm; accounts?: AccountsForm; plan?: PlanForm }
 // The notifications step has several writes, each under its own key: a key never moves between them.
 export type NotificationsOp = 'handoff' | 'skipped' | 'done' | 'turnOn'
 export type Day0Draft = {
@@ -51,6 +79,8 @@ export type Day0Draft = {
   offeredDefaults?: string[]
   // the budget an import's finalisation, the categories or the accounts step answered with; the plan step plans it
   budgetId: Id | null
+  // unsaved forms, written on every change and dropped once their step is answered
+  forms?: Day0Forms
 }
 
 export function emptyDraft(): Day0Draft {
@@ -68,7 +98,60 @@ export function emptyDraft(): Day0Draft {
 const STEPS: Day0Step[] = ['categories', 'accounts', 'plan']
 const NOTIFICATIONS_OPS: NotificationsOp[] = ['handoff', 'skipped', 'done', 'turnOn']
 
-const storageKey = (userId: Id) => `econumo-day0:${userId}`
+const STORAGE_PREFIX = 'econumo-day0:'
+const storageKey = (userId: Id) => `${STORAGE_PREFIX}${userId}`
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
+function entries<T>(v: unknown, keep: (x: unknown) => x is T): Record<string, T> {
+  return isRecord(v) ? Object.fromEntries(Object.entries(v).filter((e): e is [string, T] => keep(e[1]))) : {}
+}
+const isString = (x: unknown): x is string => typeof x === 'string'
+const isBool = (x: unknown): x is boolean => typeof x === 'boolean'
+const rowsOf = <T extends { key: string }>(v: unknown): T[] =>
+  Array.isArray(v) ? (v.filter((r) => isRecord(r) && typeof r.key === 'string' && typeof r.name === 'string') as T[]) : []
+
+// A slot of the wrong shape (another build, a hand edit) is dropped, so the step starts afresh.
+function readForms(v: unknown): Day0Forms | undefined {
+  if (!isRecord(v)) return undefined
+  const out: Day0Forms = {}
+  const c = v.categories
+  if (isRecord(c) && Array.isArray(c.rows)) {
+    const adding = isRecord(c.adding) ? c.adding : {}
+    out.categories = {
+      rows: rowsOf<CategoryRow>(c.rows),
+      order: strings(c.order),
+      reordered: c.reordered === true,
+      icons: entries(c.icons, isString),
+      archived: entries(c.archived, isBool),
+      adding: { expense: isString(adding.expense) ? adding.expense : '', income: isString(adding.income) ? adding.income : '' },
+      offered: strings(c.offered),
+      fromDefaults: c.fromDefaults === true,
+    }
+  }
+  const a = v.accounts
+  if (isRecord(a) && Array.isArray(a.rows)) {
+    out.accounts = {
+      rows: rowsOf<AccountRow>(a.rows).filter((r) => typeof r.balance === 'string' && typeof r.currencyId === 'string'),
+      extraCurrencyIds: strings(a.extraCurrencyIds),
+      mainCurrencyId: isString(a.mainCurrencyId) ? a.mainCurrencyId : null,
+      currencies: entries(a.currencies, isString),
+      icons: entries(a.icons, isString),
+      balances: entries(a.balances, isString),
+      hidden: entries(a.hidden, isBool),
+      considered: strings(a.considered),
+      notes: entries(a.notes, isString),
+      conflicts: Array.isArray(a.conflicts)
+        ? (a.conflicts.filter(
+            (x) => isRecord(x) && isString(x.accountId) && (x.field === 'currency' || x.field === 'balance') && isString(x.typed) && isString(x.imported),
+          ) as MergeConflict[])
+        : [],
+    }
+  }
+  const p = v.plan
+  if (isRecord(p) && isString(p.budgetId)) out.plan = { budgetId: p.budgetId, amounts: entries(p.amounts, isString) }
+  return out
+}
 
 // A row stored without flags keeps only unambiguous evidence: a hand-picked icon and a non-zero
 // balance. A "0" may be a blank the submit turned into zero, and a currency may be the prefilled
@@ -108,7 +191,7 @@ export function loadDraft(userId: Id): Day0Draft | null {
       if (typeof key === 'string') notificationKeys[op] = key
     }
     const rows = Array.isArray(rest.rows) ? rest.rows.map(withEditFlags) : []
-    return { ...emptyDraft(), ...rest, rows, keys, notificationKeys }
+    return { ...emptyDraft(), ...rest, rows, keys, notificationKeys, forms: readForms(rest.forms) }
   } catch {
     return null
   }
@@ -119,6 +202,28 @@ export function saveDraft(userId: Id, draft: Day0Draft): void {
     localStorage.setItem(storageKey(userId), JSON.stringify(draft))
   } catch {
     // storage unavailable: a retry after a reload mints a fresh key; the server still never runs a done step twice
+  }
+}
+
+// Writes one step's form into the stored draft as it stands now, so the keys and answers other
+// writers keep in it are never overwritten with an older copy.
+export function saveForm<S extends keyof Day0Forms>(userId: Id, step: S, form: Day0Forms[S]): void {
+  const draft = loadDraft(userId) ?? emptyDraft()
+  draft.forms = { ...draft.forms, [step]: form }
+  saveDraft(userId, draft)
+}
+
+// Every user's onboarding progress on this browser, for a sign-out.
+export function clearAllDrafts(): void {
+  try {
+    const keys: string[] = []
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i)
+      if (key?.startsWith(STORAGE_PREFIX)) keys.push(key)
+    }
+    keys.forEach((key) => localStorage.removeItem(key))
+  } catch {
+    // nothing stored to clear
   }
 }
 

@@ -10,7 +10,7 @@ import { METRICS, trackEvent } from '@/lib/metrics'
 import { scheduleIconRefresh } from '@/features/iconSuggestion/refresh'
 import { placeholderIcon } from '@/lib/icons'
 import { useDay0 } from './useDay0'
-import { loadDraft, saveDraft, emptyDraft, type AccountRow, type CategoryRow } from './draft'
+import { loadDraft, saveDraft, emptyDraft, type AccountRow, type CategoriesForm, type CategoryRow } from './draft'
 import { stepRoutes, userWith, type StepServer } from './onboardingRoutes.test-utils'
 
 vi.mock('@/lib/metrics', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/metrics')>()), trackEvent: vi.fn() }))
@@ -347,5 +347,63 @@ describe('useDay0', () => {
     const hook = setup()
     expect(hook.result.current.ready).toBe(false)
     await waitFor(() => expect(hook.result.current.ready).toBe(true))
+  })
+
+  describe('unsaved forms', () => {
+    const form: CategoriesForm = {
+      rows: cats,
+      order: ['c2', 'c1'],
+      reordered: true,
+      icons: {},
+      archived: { 'cat-9': true },
+      adding: { expense: 'Gi', income: '' },
+      offered: ['food'],
+      fromDefaults: true,
+    }
+
+    it('a form is written into the stored draft, keeping the step key and everything else', async () => {
+      const { result } = await ready()
+      saveDraft('u1', { ...emptyDraft(), keys: { categories: 'key-cats' }, budgetId: 'b-1' })
+      act(() => result.current.saveForm('categories', form))
+      const draft = loadDraft('u1')!
+      expect(draft.keys.categories).toBe('key-cats')
+      expect(draft.budgetId).toBe('b-1')
+      expect(draft.forms?.categories).toEqual(form)
+    })
+
+    it('a failed save keeps the form and its key for the retry; the answered save drops the form only', async () => {
+      const { result } = await ready()
+      act(() => result.current.saveForm('categories', form))
+      act(() => result.current.saveForm('plan', { budgetId: 'b-1', amounts: { c1: '10' } }))
+      srv.failNext.categories = 'http500'
+      await act(async () => {
+        await expect(result.current.saveCategories(cats)).rejects.toBeTruthy()
+      })
+      expect(loadDraft('u1')!.forms?.categories).toEqual(form)
+      await act(() => result.current.saveCategories(cats))
+      expect(srv.calls[0].key).toBe(srv.calls[1].key)
+      const draft = loadDraft('u1')!
+      expect(draft.forms?.categories).toBeUndefined()
+      expect(draft.forms?.plan).toEqual({ budgetId: 'b-1', amounts: { c1: '10' } })
+    })
+
+    it('a step already answered, or a completed onboarding, keeps no form', async () => {
+      const { result } = await ready('categories')
+      act(() => result.current.saveForm('categories', form))
+      expect(loadDraft('u1')?.forms?.categories).toBeUndefined()
+      act(() => result.current.saveForm('plan', { budgetId: 'b-1', amounts: {} }))
+      expect(loadDraft('u1')!.forms?.plan).toEqual({ budgetId: 'b-1', amounts: {} })
+      localStorage.clear()
+      const done = await ready('completed')
+      act(() => done.result.current.saveForm('plan', { budgetId: 'b-1', amounts: {} }))
+      expect(loadDraft('u1')).toBeNull()
+    })
+
+    it('a stored slot of the wrong shape is dropped, the rest of the draft kept', () => {
+      localStorage.setItem('econumo-day0:u1', JSON.stringify({ keys: { plan: 'k' }, forms: { categories: { rows: 'x' }, accounts: 3, plan: { budgetId: 'b', amounts: { c: 1, d: '2' } } } }))
+      const draft = loadDraft('u1')!
+      expect(draft.keys.plan).toBe('k')
+      expect(draft.forms).toEqual({ plan: { budgetId: 'b', amounts: { d: '2' } } })
+    })
   })
 })

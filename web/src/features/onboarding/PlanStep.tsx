@@ -17,6 +17,7 @@ import { userOption, useUserData } from '@/features/user/queries'
 import { apiErrorMessage } from '@/lib/apiError'
 import { cmp } from '@/lib/decimal'
 import { decimalInput, parseBalance } from './balance'
+import type { PlanForm } from './draft'
 import { rowTile } from './CategoriesStep'
 import type { StepBodyProps } from './OnboardingPage'
 import { StepLoadError } from './StepLoadError'
@@ -31,7 +32,15 @@ export function PlanStep({ onDone, onSkip, onGoTo }: StepBodyProps) {
   const currencies = useCurrencies()
   const categories = useCategories()
   const budgets = useBudgets()
-  const [edits, setEdits] = useState<Record<Id, string>>({})
+  // amounts typed for one budget, kept across a reload; a different budget starts afresh
+  const [typed, setTyped] = useState<PlanForm | null>(null)
+  // the stored amounts are taken once the user (whose draft holds them) is known
+  const [seeded, setSeeded] = useState(false)
+  if (!seeded && user) {
+    setSeeded(true)
+    const kept = day0.draft?.forms?.plan
+    if (kept && typed === null) setTyped(kept)
+  }
   const [saving, setSaving] = useState(false)
   const [skipping, setSkipping] = useState(false)
   const [saveError, setSaveError] = useState<unknown>(null)
@@ -53,6 +62,11 @@ export function PlanStep({ onDone, onSkip, onGoTo }: StepBodyProps) {
   const meta =
     usable.find((b) => b.id === day0.draft?.budgetId) ?? usable.find((b) => b.id === userOption(user, UserOptions.BUDGET)) ?? usable[0]
   const budgetId = meta?.id ?? null
+  const edits: Record<Id, string> = typed !== null && typed.budgetId === budgetId ? typed.amounts : {}
+  const { saveForm } = day0
+  useEffect(() => {
+    if (typed) saveForm('plan', typed)
+  }, [typed, saveForm])
   // a budget may start its months on another day: its current period is the one to plan
   const period = meta ? budgetCurrentPeriod(meta) : null
   // get-budget lists expense categories only; the plan carries both kinds,
@@ -185,7 +199,13 @@ export function PlanStep({ onDone, onSkip, onGoTo }: StepBodyProps) {
                 placeholder="0"
                 value={valueOf(c)}
                 aria-invalid={invalid.has(c.id)}
-                onChange={(ev) => setEdits((prev) => ({ ...prev, [c.id]: ev.target.value }))}
+                onChange={(ev) => {
+                  const value = ev.target.value
+                  setTyped((prev) => ({
+                    budgetId: meta.id,
+                    amounts: { ...(prev?.budgetId === meta.id ? prev.amounts : {}), [c.id]: value },
+                  }))
+                }}
               />
               <span className="w-14 shrink-0 rounded-md border px-1.5 py-0.5 text-center text-xs text-muted-foreground" data-testid="plan-currency">
                 {codeOf(c)}

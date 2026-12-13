@@ -20,3 +20,14 @@ it('keeps an app authorization request remembered for after sign-in', async () =
   await signOutLocally()
   expect(takePostLoginRedirect()).toBe('/oauth/authorize?client_id=a')
 })
+
+it('forgets every user\'s onboarding progress on this browser', async () => {
+  setToken('tok', 'u1')
+  localStorage.setItem('econumo-day0:u1', '{}')
+  localStorage.setItem('econumo-day0:u2', '{}')
+  localStorage.setItem('econumo-other', '1')
+  await signOutLocally()
+  expect(localStorage.getItem('econumo-day0:u1')).toBeNull()
+  expect(localStorage.getItem('econumo-day0:u2')).toBeNull()
+  expect(localStorage.getItem('econumo-other')).toBe('1')
+})
