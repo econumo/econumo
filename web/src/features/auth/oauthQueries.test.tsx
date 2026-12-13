@@ -3,7 +3,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { http, HttpResponse } from 'msw'
 import type { ReactNode } from 'react'
 import { server } from '@/test/msw'
-import { isFreshAccount, openAuthorizationUrl, takeOAuthFlow, useExchangeHandoff, useStartOAuth } from './oauthQueries'
+import { installFakeShell } from '@/test/fakeDesktopShell'
+import { METRICS, trackEvent } from '@/lib/metrics'
+import { isFreshAccount, openAuthorizationUrl, resetDesktopSignInForTests, storedDesktopNonce, takeOAuthFlow, useDesktopSignIn, useExchangeHandoff, useStartOAuth } from './oauthQueries'
+
+vi.mock('@/lib/metrics', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/metrics')>()), trackEvent: vi.fn() }))
 
 function wrapper({ children }: { children: ReactNode }) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
@@ -14,6 +18,109 @@ beforeEach(() => {
   localStorage.clear()
   sessionStorage.clear()
   window.econumoConfig = {}
+  resetDesktopSignInForTests()
+  vi.mocked(trackEvent).mockClear()
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+const START = { success: true, message: '' }
+
+it('outside the desktop window the start request is exactly {provider, client: web}', async () => {
+  const assign = vi.fn()
+  Object.defineProperty(window, 'location', { value: { ...window.location, assign }, writable: true })
+  let body: unknown
+  server.use(http.post('*/api/v1/oauth/start-login', async ({ request }) => {
+    body = await request.json()
+    return HttpResponse.json({ ...START, data: { url: 'https://idp/1', flow: 'f1' } })
+  }))
+  const { result } = renderHook(() => useStartOAuth(), { wrapper })
+  await result.current.mutateAsync({ provider: 'google', intent: 'login' })
+  expect(body).toEqual({ provider: 'google', client: 'web' })
+  expect(assign).toHaveBeenCalledWith('https://idp/1')
+})
+
+describe('in the desktop window', () => {
+  let shell: ReturnType<typeof installFakeShell>
+  let assign: ReturnType<typeof vi.fn>
+  beforeEach(() => {
+    shell = installFakeShell()
+    assign = vi.fn()
+    Object.defineProperty(window, 'location', { value: { ...window.location, assign }, writable: true })
+  })
+  afterEach(() => shell.uninstall())
+
+  it('sends the desktop return fields and opens the system browser instead of navigating', async () => {
+    let body: unknown
+    server.use(http.post('*/api/v1/oauth/start-link', async ({ request }) => {
+      body = await request.json()
+      return HttpResponse.json({ ...START, data: { url: 'https://idp/link', flow: 'fl' } })
+    }))
+    const { result } = renderHook(() => useStartOAuth(), { wrapper })
+    await result.current.mutateAsync({ provider: 'oidc', intent: 'link' })
+    expect(body).toEqual({ provider: 'oidc', client: 'desktop', returnPort: 50001, returnNonce: 'nonce-1' })
+    expect(assign).not.toHaveBeenCalled()
+    expect(shell.opened()).toEqual(['https://idp/link'])
+    expect(storedDesktopNonce()).toBe('nonce-1')
+    expect(useDesktopSignIn.getState()).toMatchObject({ active: { nonce: 'nonce-1', intent: 'link' }, waiting: true })
+    expect(takeOAuthFlow()).toBe('fl')
+  })
+
+  it('a second start overtakes a first whose start-login answers last', async () => {
+    let releaseFirst!: () => void
+    const firstHeld = new Promise<void>((resolve) => { releaseFirst = resolve })
+    server.use(http.post('*/api/v1/oauth/start-login', async ({ request }) => {
+      const { returnNonce } = (await request.json()) as { returnNonce: string }
+      if (returnNonce === 'nonce-1') {
+        await firstHeld
+        return HttpResponse.json({ ...START, data: { url: 'https://idp/first', flow: 'f-first' } })
+      }
+      return HttpResponse.json({ ...START, data: { url: 'https://idp/second', flow: 'f-second' } })
+    }))
+    const a = renderHook(() => useStartOAuth(), { wrapper })
+    const b = renderHook(() => useStartOAuth(), { wrapper })
+    const first = a.result.current.mutateAsync({ provider: 'google', intent: 'login' })
+    await waitFor(() => expect(shell.messages.filter((m) => m.op === 'signin.begin')).toHaveLength(1))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    await b.result.current.mutateAsync({ provider: 'apple', intent: 'login' })
+    releaseFirst()
+    await first
+    expect(shell.opened()).toEqual(['https://idp/second'])
+    expect(storedDesktopNonce()).toBe('nonce-2')
+    expect(sessionStorage.getItem('oauthFlow')).toBe('f-second')
+    expect(shell.cancelled()).toContain('nonce-1')
+    expect(useDesktopSignIn.getState().active?.nonce).toBe('nonce-2')
+  })
+
+  it('a refused open cancels the attempt and fails the start', async () => {
+    shell.uninstall()
+    shell = installFakeShell({ open: false })
+    server.use(http.post('*/api/v1/oauth/start-login', () => HttpResponse.json({ ...START, data: { url: 'https://idp/1', flow: 'f1' } })))
+    const { result } = renderHook(() => useStartOAuth(), { wrapper })
+    await expect(result.current.mutateAsync({ provider: 'google', intent: 'login' })).rejects.toThrow()
+    expect(shell.cancelled()).toEqual(['nonce-1'])
+    expect(storedDesktopNonce()).toBe('')
+    expect(sessionStorage.getItem('oauthFlow')).toBeNull()
+    expect(useDesktopSignIn.getState()).toMatchObject({ active: null, waiting: false })
+  })
+
+  it('a successful exchange reports the browser sign-in', async () => {
+    server.use(http.post('*/api/v1/oauth/exchange-handoff', () =>
+      HttpResponse.json({ token: 'eco_ses_new', user: { id: 'u1', options: [], accessLevel: 'full', accessUntil: '', createdAt: '2020-01-01 00:00:00' } })))
+    const { result } = renderHook(() => useExchangeHandoff(), { wrapper })
+    await result.current.mutateAsync({ code: 'code', flow: 'f1' })
+    expect(vi.mocked(trackEvent)).toHaveBeenCalledWith(METRICS.DESKTOP_BROWSER_SIGN_IN)
+  })
+})
+
+it('an exchange outside the desktop window does not report a browser sign-in', async () => {
+  server.use(http.post('*/api/v1/oauth/exchange-handoff', () =>
+    HttpResponse.json({ token: 'eco_ses_new', user: { id: 'u1', options: [], accessLevel: 'full', accessUntil: '', createdAt: '2020-01-01 00:00:00' } })))
+  const { result } = renderHook(() => useExchangeHandoff(), { wrapper })
+  await result.current.mutateAsync({ code: 'code', flow: 'f1' })
+  expect(vi.mocked(trackEvent)).not.toHaveBeenCalledWith(METRICS.DESKTOP_BROWSER_SIGN_IN)
 })
 
 it('openAuthorizationUrl assigns location', () => {

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { OfflineUnavailable } from '@/components/OfflineUnavailable'
 import { useUnavailableOffline } from '@/lib/offlineQuery'
 import { useTranslation } from 'react-i18next'
-import { useLocation, useSearchParams } from 'react-router'
+import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -16,6 +16,7 @@ import { useUserData } from '@/features/user/queries'
 import { oauthFlowCanReturnHere, PROVIDERS_QUERY_KEY, providerDisplayName, takeOAuthFlow, usePasswordLoginAvailable, useProviders, useStartOAuth } from '@/features/auth/oauthQueries'
 import { ProviderMark } from '@/features/auth/providerIcons'
 import { apiErrorMessage } from '@/lib/apiError'
+import { inDesktopShell } from '@/lib/desktopShell'
 import { SettingsShell } from './SettingsShell'
 import { useCompleteLink, useIdentities, useUnlinkIdentity } from './security'
 import { parseUtcDateTime } from './securityFormat'
@@ -24,7 +25,8 @@ export function LinkedAccountsPage() {
   const { t, i18n } = useTranslation()
   const online = useOnline()
   const [searchParams, setSearchParams] = useSearchParams()
-  const { hash } = useLocation()
+  const { hash, state, pathname } = useLocation()
+  const navigate = useNavigate()
   const queryClient = useQueryClient()
   const providers = useProviders()
   const identities = useIdentities()
@@ -81,6 +83,17 @@ export function LinkedAccountsPage() {
     )
   }, [complete, hash, queryClient, t])
 
+  // The desktop window completes a link at the app root, possibly behind App lock, and hands
+  // a refusal here in the navigation state; dropped from history so a reload doesn't repeat it.
+  const desktopLinkError = (state as { desktopLinkError?: string } | null)?.desktopLinkError
+  useEffect(() => {
+    if (!desktopLinkError) {
+      return
+    }
+    setLinkError(desktopLinkError)
+    void navigate(pathname, { replace: true, state: null })
+  }, [desktopLinkError, navigate, pathname])
+
   useEffect(() => {
     if (!oauthError) {
       return
@@ -98,6 +111,8 @@ export function LinkedAccountsPage() {
   // the link callback (it returns to the backend's origin), so the "add a
   // provider" list must not offer a dead end; the linked list and unlink stay,
   // since neither needs a return trip.
+  // In the desktop window a start fails without a response when the shell will not open the browser.
+  const shownError = linkError || (start.isError && inDesktopShell() ? t('auth.oauth.errors.provider_error') : '')
   const unlinked = oauthFlowCanReturnHere() ? (providers.data ?? []).filter((p) => !linkedIds.has(p.id)) : []
 
   return (
@@ -110,9 +125,9 @@ export function LinkedAccountsPage() {
       ]}
     >
       <InfoBox>{t('user.page.settings.profile.linked_accounts.description')}</InfoBox>
-      {linkError ? (
+      {shownError ? (
         <Alert variant="destructive" className="mb-2">
-          <AlertDescription>{linkError}</AlertDescription>
+          <AlertDescription>{shownError}</AlertDescription>
         </Alert>
       ) : null}
       {offline ? <OfflineUnavailable /> : null}

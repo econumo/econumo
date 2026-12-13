@@ -68,6 +68,7 @@ export const METRICS = {
   ONBOARDING_REMINDER_SHOWN: 'appOnboardingReminderShown',
   ONBOARDING_PUSH_PERMISSION: 'appOnboardingPushPermission',
   DESKTOP_AI_TOKEN_CREATE: 'appDesktopAiTokenCreate',
+  DESKTOP_BROWSER_SIGN_IN: 'appDesktopBrowserSignIn',
   DESKTOP_CLOUD: 'appDesktopCloud',
   DESKTOP_LOCAL: 'appDesktopLocal',
   USER_UPDATE_DEFAULT_BUDGET: 'appUserUpdateDefaultBudget',

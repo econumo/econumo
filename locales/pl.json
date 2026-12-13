@@ -1783,7 +1783,8 @@
     "page": {
       "sign_in": {
         "header": "Logowanie",
-        "session_expired": "Twoja sesja wygasła. Zaloguj się ponownie."
+        "session_expired": "Twoja sesja wygasła. Zaloguj się ponownie.",
+        "desktop_logout_link": "Sesja u dostawcy logowania może być nadal otwarta. Otwórz ten link w przeglądarce, aby się tam wylogować:"
       },
       "sign_up": {
         "header": "Rejestracja",
@@ -1820,6 +1821,9 @@
         "account_inactive": "To konto zostało dezaktywowane.",
         "account_exists_password": "Konto z tym adresem e-mail już istnieje. Zaloguj się hasłem (lub zresetuj je), a następnie powiąż tego dostawcę w Ustawieniach.",
         "account_exists_contact_admin": "Konto z tym adresem e-mail już istnieje i nie można go połączyć automatycznie. Skontaktuj się z administratorem."
+      },
+      "desktop": {
+        "waiting": "Dokończ logowanie w przeglądarce"
       }
     }
   },

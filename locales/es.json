@@ -1783,7 +1783,8 @@
     "page": {
       "sign_in": {
         "header": "Iniciar sesión",
-        "session_expired": "Tu sesión ha expirado. Vuelve a iniciar sesión."
+        "session_expired": "Tu sesión ha expirado. Vuelve a iniciar sesión.",
+        "desktop_logout_link": "Es posible que sigas con la sesión iniciada en tu proveedor de acceso. Abre este enlace en tu navegador para cerrarla allí:"
       },
       "sign_up": {
         "header": "Crear cuenta",
@@ -1820,6 +1821,9 @@
         "account_inactive": "Esta cuenta ha sido desactivada.",
         "account_exists_password": "Ya existe una cuenta con esta dirección de correo. Inicia sesión con tu contraseña (o restablécela) y luego vincula este proveedor desde Configuración.",
         "account_exists_contact_admin": "Ya existe una cuenta con esta dirección de correo electrónico y no se puede vincular automáticamente. Ponte en contacto con tu administrador."
+      },
+      "desktop": {
+        "waiting": "Termina de iniciar sesión en tu navegador"
       }
     }
   },

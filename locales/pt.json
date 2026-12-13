@@ -1783,7 +1783,8 @@
     "page": {
       "sign_in": {
         "header": "Iniciar sessão",
-        "session_expired": "A sua sessão expirou. Inicie sessão novamente."
+        "session_expired": "A sua sessão expirou. Inicie sessão novamente.",
+        "desktop_logout_link": "A sessão no seu fornecedor de início de sessão pode continuar aberta. Abra esta ligação no seu navegador para a terminar:"
       },
       "sign_up": {
         "header": "Registo",
@@ -1820,6 +1821,9 @@
         "account_inactive": "Esta conta foi desativada.",
         "account_exists_password": "Já existe uma conta com este endereço de e-mail. Inicie sessão com a sua palavra-passe (ou redefina-a) e depois associe este fornecedor nas Definições.",
         "account_exists_contact_admin": "Já existe uma conta com este endereço de e-mail e não pode ser associada automaticamente. Contacte o seu administrador."
+      },
+      "desktop": {
+        "waiting": "Termine o início de sessão no seu navegador"
       }
     }
   },

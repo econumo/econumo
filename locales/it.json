@@ -1783,7 +1783,8 @@
     "page": {
       "sign_in": {
         "header": "Accedi",
-        "session_expired": "La tua sessione è scaduta. Accedi di nuovo."
+        "session_expired": "La tua sessione è scaduta. Accedi di nuovo.",
+        "desktop_logout_link": "Potresti avere ancora una sessione aperta presso il provider di accesso. Apri questo link nel browser per uscire anche lì:"
       },
       "sign_up": {
         "header": "Registrati",
@@ -1820,6 +1821,9 @@
         "account_inactive": "Questo account è stato disattivato.",
         "account_exists_password": "Esiste già un account con questo indirizzo email. Accedi con la tua password (o reimpostala), poi collega questo provider dalle Impostazioni.",
         "account_exists_contact_admin": "Esiste già un account con questo indirizzo email e non può essere collegato automaticamente. Contatta il tuo amministratore."
+      },
+      "desktop": {
+        "waiting": "Completa l'accesso nel browser"
       }
     }
   },

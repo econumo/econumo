@@ -1783,7 +1783,8 @@
     "page": {
       "sign_in": {
         "header": "登录",
-        "session_expired": "您的会话已过期，请重新登录。"
+        "session_expired": "您的会话已过期，请重新登录。",
+        "desktop_logout_link": "您可能仍在登录服务提供方处保持登录。请在浏览器中打开此链接以在那里退出登录："
       },
       "sign_up": {
         "header": "注册",
@@ -1820,6 +1821,9 @@
         "account_inactive": "该账户已被停用。",
         "account_exists_password": "该邮箱地址已有账户。请用密码登录（或重置密码），然后在设置中关联该提供方。",
         "account_exists_contact_admin": "该邮箱地址已有账户，无法自动关联。请联系管理员。"
+      },
+      "desktop": {
+        "waiting": "请在浏览器中完成登录"
       }
     }
   },

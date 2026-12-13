@@ -1,5 +1,7 @@
 import { useTranslation } from 'react-i18next'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { inDesktopShell } from '@/lib/desktopShell'
 import type { OAuthProviderId } from '@/api/dto/oauth'
 import { ProviderMark } from './providerIcons'
 import { oauthFlowCanReturnHere, useProviders, useStartOAuth } from './oauthQueries'
@@ -40,6 +42,11 @@ export function ProviderButtons({ intent, divider = intent === 'login' }: { inte
           <span>{t('auth.oauth.divider')}</span>
           <div className="h-px flex-1 bg-border" />
         </div>
+      ) : null}
+      {start.isError && inDesktopShell() ? (
+        <Alert variant="destructive">
+          <AlertDescription>{t('auth.oauth.errors.provider_error')}</AlertDescription>
+        </Alert>
       ) : null}
       {providers.data.map((p) => (
         <Button

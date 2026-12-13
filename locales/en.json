@@ -1783,7 +1783,8 @@
     "page": {
       "sign_in": {
         "header": "Sign in",
-        "session_expired": "Your session has expired. Please sign in again."
+        "session_expired": "Your session has expired. Please sign in again.",
+        "desktop_logout_link": "Your sign-in provider may still be signed in. Open this link in your browser to sign out there:"
       },
       "sign_up": {
         "header": "Sign up",
@@ -1820,6 +1821,9 @@
         "account_inactive": "This account has been deactivated.",
         "account_exists_password": "An account with this email address already exists. Sign in with your password (or reset it), then link this provider from Settings.",
         "account_exists_contact_admin": "An account with this email address already exists and can't be linked automatically. Contact your administrator."
+      },
+      "desktop": {
+        "waiting": "Finish signing in in your browser"
       }
     }
   },

@@ -1783,7 +1783,8 @@
     "page": {
       "sign_in": {
         "header": "Inloggen",
-        "session_expired": "Uw sessie is verlopen. Log opnieuw in."
+        "session_expired": "Uw sessie is verlopen. Log opnieuw in.",
+        "desktop_logout_link": "Mogelijk bent u nog ingelogd bij uw inlogprovider. Open deze link in uw browser om daar uit te loggen:"
       },
       "sign_up": {
         "header": "Registreren",
@@ -1820,6 +1821,9 @@
         "account_inactive": "Dit account is gedeactiveerd.",
         "account_exists_password": "Er bestaat al een account met dit e-mailadres. Log in met uw wachtwoord (of stel het opnieuw in) en koppel deze provider daarna in Instellingen.",
         "account_exists_contact_admin": "Er bestaat al een account met dit e-mailadres dat niet automatisch kan worden gekoppeld. Neem contact op met uw beheerder."
+      },
+      "desktop": {
+        "waiting": "Rond het inloggen af in uw browser"
       }
     }
   },

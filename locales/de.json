@@ -1783,7 +1783,8 @@
     "page": {
       "sign_in": {
         "header": "Anmelden",
-        "session_expired": "Ihre Sitzung ist abgelaufen. Bitte melden Sie sich erneut an."
+        "session_expired": "Ihre Sitzung ist abgelaufen. Bitte melden Sie sich erneut an.",
+        "desktop_logout_link": "Beim Anmeldeanbieter sind Sie möglicherweise noch angemeldet. Öffnen Sie diesen Link in Ihrem Browser, um sich dort abzumelden:"
       },
       "sign_up": {
         "header": "Registrieren",
@@ -1820,6 +1821,9 @@
         "account_inactive": "Dieses Konto wurde deaktiviert.",
         "account_exists_password": "Es existiert bereits ein Konto mit dieser E-Mail-Adresse. Melden Sie sich mit Ihrem Passwort an (oder setzen Sie es zurück) und verknüpfen Sie diesen Anbieter dann in den Einstellungen.",
         "account_exists_contact_admin": "Es existiert bereits ein Konto mit dieser E-Mail-Adresse, das nicht automatisch verknüpft werden kann. Wenden Sie sich an Ihren Administrator."
+      },
+      "desktop": {
+        "waiting": "Schließen Sie die Anmeldung in Ihrem Browser ab"
       }
     }
   },

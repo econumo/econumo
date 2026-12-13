@@ -1783,7 +1783,8 @@
     "page": {
       "sign_in": {
         "header": "Connexion",
-        "session_expired": "Votre session a expiré. Veuillez vous reconnecter."
+        "session_expired": "Votre session a expiré. Veuillez vous reconnecter.",
+        "desktop_logout_link": "Vous êtes peut-être encore connecté chez votre fournisseur de connexion. Ouvrez ce lien dans votre navigateur pour vous y déconnecter :"
       },
       "sign_up": {
         "header": "Inscription",
@@ -1820,6 +1821,9 @@
         "account_inactive": "Ce compte a été désactivé.",
         "account_exists_password": "Un compte existe déjà avec cette adresse e-mail. Connectez-vous avec votre mot de passe (ou réinitialisez-le), puis associez ce fournisseur depuis les Paramètres.",
         "account_exists_contact_admin": "Un compte existe déjà avec cette adresse e-mail et ne peut pas être associé automatiquement. Contactez votre administrateur."
+      },
+      "desktop": {
+        "waiting": "Terminez la connexion dans votre navigateur"
       }
     }
   },

@@ -25,13 +25,23 @@ export interface StartOAuthResult {
   flow: string
 }
 
-export async function startLogin(provider: OAuthProviderId): Promise<StartOAuthResult> {
-  const response = await api.post<Envelope<StartOAuthResult>>(apiUrl('/api/v1/oauth/start-login'), { provider, client: 'web' })
+// The desktop window returns from the system browser through the shell's loopback listener.
+export interface DesktopReturn {
+  returnPort: number
+  returnNonce: string
+}
+
+function startBody(provider: OAuthProviderId, desktop?: DesktopReturn) {
+  return desktop ? { provider, client: 'desktop', returnPort: desktop.returnPort, returnNonce: desktop.returnNonce } : { provider, client: 'web' }
+}
+
+export async function startLogin(provider: OAuthProviderId, desktop?: DesktopReturn): Promise<StartOAuthResult> {
+  const response = await api.post<Envelope<StartOAuthResult>>(apiUrl('/api/v1/oauth/start-login'), startBody(provider, desktop))
   return response.data.data
 }
 
-export async function startLink(provider: OAuthProviderId): Promise<StartOAuthResult> {
-  const response = await api.post<Envelope<StartOAuthResult>>(apiUrl('/api/v1/oauth/start-link'), { provider, client: 'web' })
+export async function startLink(provider: OAuthProviderId, desktop?: DesktopReturn): Promise<StartOAuthResult> {
+  const response = await api.post<Envelope<StartOAuthResult>>(apiUrl('/api/v1/oauth/start-link'), startBody(provider, desktop))
   return response.data.data
 }
 

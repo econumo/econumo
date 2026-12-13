@@ -1,10 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { create } from 'zustand'
 import * as oauthApi from '@/api/oauth'
 import type { OAuthProviderId, ProviderDto } from '@/api/dto/oauth'
 import { backendHost, isPasswordLoginAllowed } from '@/lib/config'
 import { clearPersistedQueryCache } from '@/lib/queryPersist'
 import { setToken } from '@/lib/storage'
 import { METRICS, trackEvent } from '@/lib/metrics'
+import { inDesktopShell } from '@/lib/desktopShell'
+import { beginSignIn, cancelSignIn, openInBrowser } from '@/lib/desktopBridge'
 
 export const PROVIDERS_QUERY_KEY = ['oauth', 'providers'] as const
 
@@ -32,6 +35,157 @@ export function takeOAuthFlow(): string {
     return flow
   } catch {
     return ''
+  }
+}
+
+function forgetOAuthFlow(): void {
+  try {
+    flowStore().removeItem(FLOW_KEY)
+  } catch {
+    // nothing stored then
+  }
+}
+
+const DESKTOP_NONCE_KEY = 'oauthDesktopNonce'
+
+export function storedDesktopNonce(): string {
+  try {
+    return flowStore().getItem(DESKTOP_NONCE_KEY) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+function rememberDesktopNonce(nonce: string): void {
+  try {
+    flowStore().setItem(DESKTOP_NONCE_KEY, nonce)
+  } catch {
+    // the listener then matches no result and the sign-in times out in the shell
+  }
+}
+
+function forgetDesktopNonce(): void {
+  try {
+    flowStore().removeItem(DESKTOP_NONCE_KEY)
+  } catch {
+    // nothing stored then
+  }
+}
+
+interface DesktopSignInState {
+  // Moves on every start and cancel: an older start that is still awaiting the shell or the
+  // server sees it changed and backs out instead of overwriting the newer attempt.
+  seq: number
+  active: { nonce: string; intent: 'login' | 'link' } | null
+  waiting: boolean
+}
+
+export const useDesktopSignIn = create<DesktopSignInState>(() => ({ seq: 0, active: null, waiting: false }))
+
+function abandonDesktopAttempt(): number {
+  const { seq, active } = useDesktopSignIn.getState()
+  const stored = storedDesktopNonce()
+  if (active) {
+    cancelSignIn(active.nonce)
+  }
+  if (stored && stored !== active?.nonce) {
+    cancelSignIn(stored)
+  }
+  forgetDesktopNonce()
+  useDesktopSignIn.setState({ seq: seq + 1, active: null, waiting: false })
+  return seq + 1
+}
+
+export function cancelDesktopSignIn(): void {
+  abandonDesktopAttempt()
+  forgetOAuthFlow()
+}
+
+// The shell answered for the active attempt: nothing is left to cancel, and `flow` stays for
+// the exchange or the link completion.
+export function settleDesktopSignIn(): void {
+  forgetDesktopNonce()
+  useDesktopSignIn.setState((s) => ({ seq: s.seq + 1, active: null, waiting: false }))
+}
+
+// A nonce stored by a document that is gone (a reload mid sign-in) can never be acted on;
+// the shell is told so it closes that attempt instead of handing its result to this page.
+export function cancelAbandonedDesktopSignIn(): void {
+  const stored = storedDesktopNonce()
+  if (stored && !useDesktopSignIn.getState().active) {
+    cancelSignIn(stored)
+    forgetDesktopNonce()
+  }
+}
+
+export function resetDesktopSignInForTests(): void {
+  useDesktopSignIn.setState({ seq: 0, active: null, waiting: false })
+}
+
+const DESKTOP_LOGOUT_URL_KEY = 'desktopLogoutUrl'
+
+// The sign-in page offers the provider's end-session URL when the shell would not open it.
+export function rememberDesktopLogoutUrl(url: string): void {
+  try {
+    flowStore().setItem(DESKTOP_LOGOUT_URL_KEY, url)
+  } catch {
+    // the provider session then stays open, as it would with no end-session endpoint
+  }
+}
+
+export function peekDesktopLogoutUrl(): string {
+  try {
+    const url = flowStore().getItem(DESKTOP_LOGOUT_URL_KEY) ?? ''
+    return /^https?:\/\//i.test(url) ? url : ''
+  } catch {
+    return ''
+  }
+}
+
+export function forgetDesktopLogoutUrl(): void {
+  try {
+    flowStore().removeItem(DESKTOP_LOGOUT_URL_KEY)
+  } catch {
+    // nothing stored then
+  }
+}
+
+async function startInDesktopShell(provider: OAuthProviderId, intent: 'login' | 'link'): Promise<void> {
+  const seq = abandonDesktopAttempt()
+  const stale = () => useDesktopSignIn.getState().seq !== seq
+  let nonce = ''
+  try {
+    const shell = await beginSignIn()
+    nonce = shell.nonce
+    if (stale()) {
+      cancelSignIn(nonce)
+      return
+    }
+    const desktop = { returnPort: shell.port, returnNonce: nonce }
+    const { url, flow } = intent === 'link' ? await oauthApi.startLink(provider, desktop) : await oauthApi.startLogin(provider, desktop)
+    if (stale()) {
+      cancelSignIn(nonce)
+      return
+    }
+    rememberOAuthFlow(flow)
+    rememberDesktopNonce(nonce)
+    useDesktopSignIn.setState({ active: { nonce, intent } })
+    await openInBrowser(url)
+  } catch (err) {
+    if (stale()) {
+      if (nonce) {
+        cancelSignIn(nonce)
+      }
+      return
+    }
+    if (nonce && useDesktopSignIn.getState().active?.nonce !== nonce) {
+      cancelSignIn(nonce)
+    }
+    cancelDesktopSignIn()
+    throw err
+  }
+  if (!stale()) {
+    useDesktopSignIn.setState({ waiting: true })
   }
 }
 
@@ -90,6 +244,10 @@ export function providerDisplayName(id: string, providers: ProviderDto[] | undef
 export function useStartOAuth() {
   return useMutation({
     mutationFn: async ({ provider, intent }: { provider: OAuthProviderId; intent: 'login' | 'link' }) => {
+      if (inDesktopShell()) {
+        await startInDesktopShell(provider, intent)
+        return
+      }
       const { url, flow } = intent === 'link'
         ? await oauthApi.startLink(provider)
         : await oauthApi.startLogin(provider)
@@ -117,6 +275,10 @@ export function useExchangeHandoff() {
       // (see useLogin): an unawaited probe must not 401 its way into a logout.
       oauthApi.refreshAuthMethodFlags()
       trackEvent(METRICS.OAUTH_LOGIN_COMPLETED)
+      // In the desktop window the callback page is reached only from a browser sign-in.
+      if (inDesktopShell()) {
+        trackEvent(METRICS.DESKTOP_BROWSER_SIGN_IN)
+      }
       if (isFreshAccount(data.user.createdAt)) {
         trackEvent(METRICS.OAUTH_ACCOUNT_CREATED)
       }
