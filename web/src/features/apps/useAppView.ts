@@ -120,9 +120,9 @@ export function appFrameKey(app: AppDto): string {
   return JSON.stringify([app.id, app.origin, app.access, app.notifications, app.page, getToken()])
 }
 
-// Whether AppViewBody shows the approval panel: the settings popup then shows
-// that consent once instead of its own settings.
-export function showsApproval(view: AppView, online: boolean): boolean {
+// Whether the app's page shows the consent: the settings popup then has no
+// settings to show, only the app's card and Close.
+export function awaitsApproval(view: AppView, online: boolean): boolean {
   const { app } = view
   return !view.reloading && !view.sessionChanged && view.available && online && view.fresh
     && app !== undefined && app.isInstalled && !isShellOrigin(app.origin, shellOrigins())

@@ -12,6 +12,12 @@ Status: design, awaiting approval. Econumo side only.
 > no Activity section. Sections below that describe a settings surface or
 > `/settings/apps/<id>` as a page are superseded.
 
+> **2026-12-13: the consent shows only when the app is opened.** The settings popup never
+> shows the consent: for an app not allowed yet it has the app's card, its address (an app
+> installed by address), the description and a single Close. The row menu's Allow opens
+> the app itself (`/apps/<id>`), whose page shows the consent. What the notes around this one
+> say about re-approval in the popup, its consent and its Not now / Allow footer is superseded.
+
 > **2026-12-10: list actions, popup footer, one Activity entry.** Each row of Settings >
 > Apps has the categories' row menu (3 dots on desktop, a tap-on-row sheet on a phone):
 > Allow (not allowed yet or changed: opens the popup's consent, never approves by itself),

@@ -36,12 +36,8 @@ export function ApproveAppPanel({
   onApproved,
   onGone,
   onNotNow,
-  embedded,
-  actionsTarget,
 }: {
   app: AppDto
-  embedded?: boolean
-  actionsTarget?: HTMLElement | null
   onApproved: (app: AppDto) => void
   onGone: () => void
   onNotNow: () => void
@@ -118,8 +114,6 @@ export function ApproveAppPanel({
       readonlyNote={state === 'readonly' && facts.access === 'write'}
       onAllow={onAllow}
       onNotNow={onNotNow}
-      embedded={embedded}
-      actionsTarget={actionsTarget}
     />
   )
 }

@@ -68,6 +68,7 @@ function renderPage(opts: { cached?: AppDto[]; restoring?: boolean; at?: string[
       { path: '/settings/apps', element: <AppsSettingsPage /> },
       { path: '/settings/apps/:appId', element: <AppsSettingsPage /> },
       { path: '/settings', element: <div>SETTINGS</div> },
+      { path: '/apps/:appId', element: <div>APP PAGE</div> },
     ],
     { initialEntries: opts.at ?? ['/settings/apps'] },
   )
@@ -333,24 +334,29 @@ describe('the row menu', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
-  it('Allow opens the popup in its consent state and approves nothing by itself', async () => {
-    vi.spyOn(document, 'hasFocus').mockReturnValue(true)
-    renderPage()
+  it('Allow opens the app itself, where the consent shows, and approves nothing by itself', async () => {
+    renderPage({ at: ['/settings', '/settings/apps'] })
     await openMenu('App b')
     await userEvent.click(screen.getByRole('menuitem', { name: 'Allow' }))
-    expect(lastRouter.state.location.pathname).toBe('/settings/apps/b')
-    const dialog = await screen.findByRole('dialog')
-    expect(await within(dialog).findByRole('button', { name: 'Allow' })).toBeInTheDocument()
+    expect(await screen.findByText('APP PAGE')).toBeInTheDocument()
+    expect(lastRouter.state.location.pathname).toBe('/apps/b')
+    expect(screen.queryByRole('dialog')).toBeNull()
     expect(approveApp).not.toHaveBeenCalled()
+    await act(() => lastRouter.navigate(-1))
+    expect(lastRouter.state.location.pathname).toBe('/settings/apps')
   })
 
-  it('Settings on an app not allowed yet opens the same popup in its consent state', async () => {
+  it('Settings on an app not allowed yet opens the popup with no consent: its card, description and Close', async () => {
     vi.spyOn(document, 'hasFocus').mockReturnValue(true)
     renderPage()
     await openMenu('App b')
     await userEvent.click(screen.getByRole('menuitem', { name: 'Settings' }))
     expect(lastRouter.state.location.pathname).toBe('/settings/apps/b')
-    expect(await within(await screen.findByRole('dialog')).findByRole('button', { name: 'Allow' })).toBeInTheDocument()
+    const dialog = await screen.findByRole('dialog')
+    await waitFor(() => expect(within(dialog).getAllByRole('button', { name: 'Close' })).toHaveLength(2))
+    expect(within(dialog).getByText('About b')).toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: 'Allow' })).toBeNull()
+    expect(within(dialog).queryByRole('button', { name: 'Not now' })).toBeNull()
     expect(approveApp).not.toHaveBeenCalled()
   })
 
@@ -490,6 +496,16 @@ describe('on a phone', () => {
     row.focus()
     await userEvent.keyboard(' ')
     expect(await screen.findByRole('dialog', { name: 'App c' })).toBeInTheDocument()
+  })
+
+  it('Allow in the sheet opens the app itself, with no sheet or popup left', async () => {
+    renderPage()
+    await userEvent.click(await screen.findByText('About b'))
+    await userEvent.click(within(await screen.findByRole('dialog', { name: 'App b' })).getByRole('button', { name: 'Allow' }))
+    expect(await screen.findByText('APP PAGE')).toBeInTheDocument()
+    expect(lastRouter.state.location.pathname).toBe('/apps/b')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(approveApp).not.toHaveBeenCalled()
   })
 
   it('Uninstall in the sheet runs the same confirmation', async () => {

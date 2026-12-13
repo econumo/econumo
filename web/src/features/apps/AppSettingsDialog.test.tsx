@@ -204,7 +204,7 @@ test.each([
   expect(views).toEqual([[METRICS.APP_SETTINGS_VIEW, { inApp }]])
 })
 
-test('the header waits for a fresh list before the approval states', async () => {
+test('an app not allowed yet waits for a fresh list before its description and Close', async () => {
   const client = makeClient(TEN_MINUTES)
   client.setQueryData(queryKeys.apps, [{ ...app, isApproved: false }])
   let release: (apps: AppDto[]) => void = () => {}
@@ -214,11 +214,13 @@ test('the header waits for a fresh list before the approval states', async () =>
   expect(screen.getByRole('status')).toBeInTheDocument()
   expect(screen.queryByText('Split bills.')).not.toBeInTheDocument()
   expect(screen.queryByRole('list', { name: 'Access' })).not.toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: 'Allow' })).not.toBeInTheDocument()
+  expect(screen.getAllByRole('button', CLOSE)).toHaveLength(1)
   await act(async () => {
     release([{ ...app, isApproved: false }])
   })
-  expect(await screen.findByRole('button', { name: 'Allow' })).toBeInTheDocument()
+  expect(await screen.findByText('Split bills.')).toBeInTheDocument()
+  expect(screen.getAllByRole('button', CLOSE)).toHaveLength(2)
+  expect(screen.queryByRole('button', { name: 'Allow' })).not.toBeInTheDocument()
 })
 
 test.each([
@@ -230,9 +232,10 @@ test.each([
   expect(await screen.findByText("This app can't be opened: it uses Econumo's own address.")).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Allow' })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Uninstall' })).not.toBeInTheDocument()
+  expect(screen.getAllByRole('button', CLOSE)).toHaveLength(over.isApproved ? 2 : 1)
 })
 
-test('a cached app that is not allowed yet shows neither settings nor Allow when the fresh list fails', async () => {
+test('a cached app that is not allowed yet shows neither settings nor a footer when the fresh list fails', async () => {
   const client = makeClient(TEN_MINUTES)
   client.setQueryData(queryKeys.apps, [{ ...app, isApproved: false }])
   vi.mocked(getAppList).mockRejectedValue(new Error('down'))
@@ -240,6 +243,8 @@ test('a cached app that is not allowed yet shows neither settings nor Allow when
   expect(await screen.findByText("Your apps couldn't be loaded.")).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Allow' })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
+  expect(screen.queryByText('Split bills.')).not.toBeInTheDocument()
+  expect(screen.getAllByRole('button', CLOSE)).toHaveLength(1)
 })
 
 describe('an app that is not allowed yet', () => {
@@ -250,55 +255,59 @@ describe('an app that is not allowed yet', () => {
     vi.mocked(approveApp).mockReset()
   })
 
-  test('the popup shows the consent once with Not now and Allow, and no Open or Uninstall', async () => {
+  test('the popup shows the card, the description and a single Close: no consent, access, switches or Uninstall', async () => {
     vi.mocked(getAppList).mockResolvedValue([asking])
     renderPage(makeClient(), { inApp: true })
-    const allow = await screen.findByRole('button', { name: 'Allow' })
-    expect(screen.queryByText('Open an app in Econumo')).not.toBeInTheDocument()
-    expect(screen.getAllByText('Official')).toHaveLength(1)
-    expect(screen.getAllByText('Split bills.')).toHaveLength(1)
+    expect(await screen.findByText('Split bills.')).toBeInTheDocument()
     expect(screen.getAllByText('Splitter')).toHaveLength(1)
-    const access = screen.getByRole('list', { name: 'Access' })
-    expect(within(access).getAllByRole('listitem').map((li) => li.firstChild?.textContent)).toEqual(['Read your data', 'Send you notifications'])
+    expect(screen.getAllByText('Official')).toHaveLength(1)
+    expect(screen.getAllByRole('button', CLOSE)).toHaveLength(2)
+    expect(screen.queryByText('Open an app in Econumo')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Allow' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Not now' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: 'Access' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Open' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Uninstall' })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Not now' })).toBeInTheDocument()
-    expect(allow).toBeInTheDocument()
+    expect(approveApp).not.toHaveBeenCalled()
   })
 
-  test('an app installed by address shows its address once in the consent', async () => {
+  test('an app installed by address shows its address once and no unverified line', async () => {
     vi.mocked(getAppList).mockResolvedValue([{ ...asking, isGlobal: false }])
     renderPage()
-    await screen.findByRole('button', { name: 'Allow' })
+    await screen.findByText('Split bills.')
     expect(screen.getAllByText('https://app.test')).toHaveLength(1)
     expect(screen.queryByText('From app.test')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Installed by its address/)).not.toBeInTheDocument()
   })
 
-  test('Not now closes the popup', async () => {
+  test('an app the administrator installed, with its approval taken away, shows no "installed by" line', async () => {
+    vi.mocked(getAppList).mockResolvedValue([{ ...asking, approvedByOperator: true, notificationsGranted: true }])
+    renderPage()
+    await screen.findByText('Split bills.')
+    expect(screen.queryByTestId('app-approved-by-operator')).not.toBeInTheDocument()
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument()
+  })
+
+  test('Close closes the popup and approves nothing', async () => {
     vi.mocked(getAppList).mockResolvedValue([asking])
     const { router } = renderPage()
-    await userEvent.click(await screen.findByRole('button', { name: 'Not now' }))
+    await screen.findByText('Split bills.')
+    await userEvent.click(footerClose())
     await waitFor(() => expect(router.state.location.pathname).toBe('/settings/apps'))
+    expect(approveApp).not.toHaveBeenCalled()
   })
 
-  test('Allow approves what was shown and the popup turns into the settings in place', async () => {
+  test('once the app is allowed elsewhere, the popup turns into the settings in place', async () => {
     vi.mocked(getAppList).mockResolvedValue([asking])
-    const approved = { ...asking, isApproved: true, notificationsGranted: true }
-    vi.mocked(approveApp).mockImplementation(async () => {
-      vi.mocked(getAppList).mockResolvedValue([approved])
-      return approved
-    })
-    const { router } = renderPage()
-    const allow = await screen.findByRole('button', { name: 'Allow' })
-    await waitFor(() => expect(allow).toBeEnabled())
-    await userEvent.click(allow)
-    expect(approveApp).toHaveBeenCalledWith({ id: ID, origin: 'https://app.test', access: 'read', notifications: true, notificationsAcknowledged: true })
+    const { router, client } = renderPage()
+    await screen.findByText('Split bills.')
+    await refetchApps(client, [{ ...asking, isApproved: true, notificationsGranted: true }])
     expect(await screen.findByRole('button', { name: 'Save' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
     expect(screen.getByText('Read your data')).toBeInTheDocument()
     expect(screen.getByRole('switch', { name: 'Send notifications' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Allow' })).not.toBeInTheDocument()
-    expect(router.state.location.pathname).toBe(`/settings/apps/${ID}`)
+    expect(router.state.location.pathname).toBe('/settings/apps/' + ID)
   })
 })
 
@@ -326,12 +335,19 @@ test('loading, list error with Try again, missing and uninstalled states', async
   await waitFor(() => expect(screen.getAllByRole('button', CLOSE)).toHaveLength(2))
 })
 
-test('a lost approval swaps the settings for the approval screen', async () => {
-  const { client } = renderPage()
-  await screen.findByText('Read your data')
-  await refetchApps(client, [{ ...app, isApproved: false }])
-  expect(await screen.findByRole('button', { name: 'Allow' })).toBeInTheDocument()
-  expect(screen.getAllByRole('button', CLOSE)).toHaveLength(1)
+test('a lost approval swaps the settings for the description and Close, with no consent', async () => {
+  const notifier = { ...app, notifications: true, notificationsGranted: true }
+  vi.mocked(getAppList).mockResolvedValue([notifier])
+  const { client, router } = renderPage()
+  await screen.findByRole('switch', { name: 'Send notifications' })
+  await refetchApps(client, [{ ...notifier, isApproved: false, notificationsGranted: false }])
+  await waitFor(() => expect(screen.queryByRole('list', { name: 'Access' })).not.toBeInTheDocument())
+  expect(screen.queryByRole('switch')).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Allow' })).not.toBeInTheDocument()
+  expect(screen.getByText('Split bills.')).toBeInTheDocument()
+  await userEvent.click(footerClose())
+  await waitFor(() => expect(router.state.location.pathname).toBe('/settings/apps'))
 })
 
 test('offline shows the offline notice', async () => {
@@ -622,15 +638,16 @@ describe('a session change in another tab', () => {
     expect(screen.queryByText('Read your data')).toBeNull()
   })
 
-  test('from the approval screen, the notice replaces it and stays', async () => {
+  test('for an app not allowed yet, the notice replaces the description and Close and stays', async () => {
     vi.mocked(getAppList).mockResolvedValue([{ ...app, isApproved: false }])
     const client = makeClient()
     installAppsSessionListener(client)
     renderPage(client)
-    expect(await screen.findByRole('button', { name: 'Allow' })).toBeInTheDocument()
+    expect(await screen.findByText('Split bills.')).toBeInTheDocument()
     switchSessionInOtherTab()
     await act(() => vi.advanceTimersByTimeAsync(APPS_REFETCH_MS + 1_000))
-    expect(screen.queryByRole('button', { name: 'Allow' })).toBeNull()
+    expect(screen.queryByText('Split bills.')).toBeNull()
+    expect(screen.getAllByRole('button', CLOSE)).toHaveLength(1)
     expect(screen.getByText(NOTICE)).toBeInTheDocument()
   })
 })

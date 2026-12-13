@@ -6008,7 +6008,10 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       when the app had moved between its own pages before it asked again.
 - [ ] After `app:update <id> --refresh` with a changed `access` in the
       manifest, the next tap on the app (or the open app's next sign-in)
-      shows the approval screen again with the new access sentence.
+      shows the approval screen again with the new access sentence. A manifest
+      that changes while the approval screen is open makes Allow answer "This app
+      changed since you looked at it" on that screen (never in the settings popup),
+      with the new access shown; a second Allow approves it.
 - [ ] 📱 Text the app sends with `launcher` appears on the second line of its
       sidebar row (on a phone under the tile name; in the collapsed rail in the
       icon's tooltip), cut to 40 characters; an app that is not allowed yet
@@ -6028,8 +6031,10 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       Cancel, Save, Back) keeps the app on its new page without reloading or
       moving it, and the next Back steps through the app's pages as if the popup
       had never been there. The popup has no Open and no Uninstall. When the app shows its
-      approval screen because its approval was lost, one Allow in the popup is
-      enough: closing it shows the app again, not a second approval screen.
+      approval screen because its approval was lost (also while the popup is open), the
+      popup has no Allow and no Not now, only the app's card, description and Close;
+      closing it shows the approval screen on the app's page, and one Allow there opens
+      the app again.
 - [ ] 📱 The app's own navigation updates `?p=` in the address bar without
       reloading the app, and browser Back and Forward step through the app's
       pages. A report of the page the app is already on adds no history entry.
@@ -6059,20 +6064,22 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
 - [ ] 📱 The row menu works like a category's: on a desktop a click on the row or
       its 3 dots opens the menu; on a phone there is no 3-dots button and a tap on
       the row opens a sheet titled with the app's name. Its items, in this order and
-      only where they apply: Allow (not allowed yet or changed: opens the popup's
-      consent, approves nothing by itself; an app on Econumo's own address gets
-      none), Settings (every app, allowed or not: opens the same popup, in its
-      consent state for an app not allowed yet), Check for updates (apps installed
+      only where they apply: Allow (not allowed yet or changed: opens the app itself,
+      `/apps/<id>`, on its approval screen, and approves nothing by itself; Back
+      returns to Settings > Apps; an app on Econumo's own address gets
+      none), Settings (every app, allowed or not: opens the settings popup, which
+      never asks for approval), Check for updates (apps installed
       by address; it reports "Checked for updates."), and Uninstall in red, last.
       There is no Open. Offline, Check for updates and Uninstall are greyed out;
-      Allow and Settings still open the popup.
+      Settings still opens the popup and Allow still opens the app's page (which
+      shows the offline notice).
 - [ ] 📱 Uninstall from the row menu asks first ("<name> will lose access to your
       Econumo data and leave the menu.", Cancel / Uninstall), then the row
       disappears and you stay on Settings > Apps; while it runs the item is greyed
       out, so it cannot be sent twice. It works in every state: allowed, not allowed
       yet, changed, and an app on Econumo's own address. Offline, the dialog's
       Uninstall is greyed out (Cancel still closes it).
-- [ ] 📱 Settings (or Allow) opens that app's settings popup over the list (a
+- [ ] 📱 Settings opens that app's settings popup over the list (a
       full-screen page on a phone, a dialog on a desktop); the address becomes
       `/settings/apps/<id>`. The X, Escape, a tap outside and Back close it and
       the address returns to `/settings/apps`; Back once more leaves Settings >
@@ -6124,14 +6131,17 @@ there is no "Apps" group in the sidebar and no Apps row in Settings, and
       back, just closes); Cancel, the X, Escape and Back close it and drop the
       change, and the popup opened again shows the saved values. A failed save
       ("Couldn't save. Try again.") keeps the popup open with your change.
-- [ ] 📱 For an app not allowed yet (or one whose manifest changed: "This app
-      changed") the popup shows the app's card, then the consent once: the
-      description, the same "Access" list showing what Allow grants (the
-      notifications row only when the app asks), and Not now and Allow at the bottom. There is no
-      Open, no Uninstall and no second logo, name or "Open an app in Econumo" heading.
+- [ ] 📱 For an app not allowed yet (or one whose approval was taken away) the popup
+      never asks for approval: it shows the app's card, the description and a single
+      Close at the bottom. There is no Allow, no Not now, no "Access" list, no
+      notification switches, no "Installed for you by the server administrator."
+      line, no Open, no Uninstall and no "Open an app in Econumo" heading.
       An app installed by address shows its "App address" row here too, once (no
-      "From <host>" line). Allow
-      turns the popup into the settings above in place; Not now closes it.
+      "From <host>" line). Close, the X, Escape and Back close the popup and approve
+      nothing; the approval screen shows only when the app itself is opened (the
+      sidebar, or Allow in the row menu). An approval lost while the popup is open
+      replaces its settings with this state; an approval given meanwhile (another
+      tab) turns it into the settings above.
       Until the app list has been checked with the server the popup shows a
       loader (never Open); when that check fails it shows "Your apps couldn't
       be loaded." and Try again, still without Open. An app not allowed yet
@@ -6275,7 +6285,7 @@ sends `POST /api/v1/apps/send-app-notification` (and `clear-app-notification`) w
 its own token (guide `docs/apps.md`, section Notifications). External channels as in 12b.
 "Switches" are Send notifications and Show a dot on the icon in the app's settings popup.
 
-- [ ] 📱 The approval screen (and the settings popup's consent) of an app that asks shows
+- [ ] 📱 The approval screen of an app that asks shows
       a second "Access" row, "Send you notifications"; an app that does not ask shows no
       such row.
 - [ ] An approval sent from a screen that did not show that row (a tab loaded before the

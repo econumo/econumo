@@ -27,7 +27,7 @@ export interface AppApprovalProps {
   changed?: boolean
   awaitingFacts?: boolean
   readonlyNote?: boolean
-  // Inside the settings popup, which shows the logo, name and Official itself.
+  // Inside the install popup, which shows the logo, name and address itself.
   embedded?: boolean
   // The popup's footer: an embedded consent renders Not now and Allow there.
   actionsTarget?: HTMLElement | null

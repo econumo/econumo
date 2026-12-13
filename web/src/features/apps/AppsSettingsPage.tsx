@@ -131,9 +131,9 @@ function AppsSettings({ byAddress }: { byAddress: boolean }) {
 
   const actionsFor = (app: AppDto): RowAction[] => {
     const actions: RowAction[] = []
-    // Allow only opens the consent: approving needs the facts on screen.
+    // Allow opens the app, whose page shows the consent: approving needs the facts on screen.
     if (!app.isApproved && !isShellOrigin(app.origin, shellOrigins())) {
-      actions.push({ label: t('apps.approval.allow'), onSelect: () => openSettings(app) })
+      actions.push({ label: t('apps.approval.allow'), onSelect: () => void navigate(RouterPage.APP(app.id)) })
     }
     actions.push({ label: t('settings.page.menu_item'), onSelect: () => openSettings(app) })
     if (!app.isGlobal) {

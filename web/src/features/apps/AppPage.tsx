@@ -101,7 +101,6 @@ function AppPageView({ appId }: { appId: string }): JSX.Element {
           appId={appId}
           onClose={closeSettings}
           inApp
-          onApproved={view.clearRefusals}
         />
       )}
     </div>

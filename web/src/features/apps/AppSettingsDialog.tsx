@@ -12,7 +12,7 @@ import { METRICS, trackEvent } from '@/lib/metrics'
 import { AppAccessList } from './AppAccessList'
 import { AppAddress, AppIdentity } from './AppIdentity'
 import { AppViewBody } from './AppViewBody'
-import { showsApproval, useAppView } from './useAppView'
+import { awaitsApproval, useAppView } from './useAppView'
 import { appNotificationSettings, isUsableNow, useSetAppNotifications } from './queries'
 
 interface AppSettingsDialogProps {
@@ -20,11 +20,9 @@ interface AppSettingsDialogProps {
   onClose: () => void
   // Opened from the app's own header.
   inApp?: boolean
-  // Inside the app: an Allow here must also clear the page's own refusal.
-  onApproved?: () => void
 }
 
-export function AppSettingsDialog({ appId, onClose, inApp = false, onApproved }: AppSettingsDialogProps): JSX.Element {
+export function AppSettingsDialog({ appId, onClose, inApp = false }: AppSettingsDialogProps): JSX.Element {
   const { t } = useTranslation()
   const online = useOnline()
   const view = useAppView(appId)
@@ -47,12 +45,13 @@ export function AppSettingsDialog({ appId, onClose, inApp = false, onApproved }:
     }
   }, [shown, inApp])
 
-  const approving = app !== undefined && showsApproval(view, online)
+  // The consent shows only on the app's own page: here an app waiting for it
+  // has its card and description, and nothing to change.
+  const unapproved = app !== undefined && awaitsApproval(view, online)
   // The settings only for an app approved now: before the fresh list (or after
   // it failed) an unapproved one shows the body's loader or notice.
   const approved = app !== undefined && app.isInstalled && app.isApproved && !view.forcedApproval
-  const showSettings = app !== undefined && !approving && (approved || !app.isInstalled)
-  const [actions, setActions] = useState<HTMLDivElement | null>(null)
+  const showSettings = app !== undefined && (unapproved || approved || !app.isInstalled)
   // Opened from a row menu, the first footer button would take focus and show
   // its keyboard ring; the body takes it instead, as no field is waiting.
   const body = useRef<HTMLDivElement>(null)
@@ -80,10 +79,7 @@ export function AppSettingsDialog({ appId, onClose, inApp = false, onApproved }:
   }
 
   let footer: JSX.Element | undefined
-  if (approving) {
-    // The consent's own Not now / Allow land here, so it keeps its state and arming.
-    footer = <div ref={setActions} className={dialogActionsClass} />
-  } else if (editsNotifications) {
+  if (editsNotifications) {
     footer = (
       <div className={dialogActionsClass}>
         <Button type="button" variant="secondary" onClick={close}>
@@ -94,7 +90,7 @@ export function AppSettingsDialog({ appId, onClose, inApp = false, onApproved }:
         </Button>
       </div>
     )
-  } else if (approved) {
+  } else if (approved || unapproved) {
     footer = (
       <Button type="button" variant="secondary" className="h-11 w-full" onClick={close}>
         {t('common.button.close.label')}
@@ -118,7 +114,7 @@ export function AppSettingsDialog({ appId, onClose, inApp = false, onApproved }:
         <OfflineNotice />
         {app && <AppIdentity app={app} />}
         {app && !app.isGlobal && <AppAddress origin={app.origin} />}
-        {app && showSettings && <AppSettingsBody app={app} />}
+        {app && showSettings && <AppSettingsBody app={app} approved={approved} />}
         {editsNotifications && switches !== null && (
           <AppNotificationSwitches
             values={switches}
@@ -127,20 +123,20 @@ export function AppSettingsDialog({ appId, onClose, inApp = false, onApproved }:
             onChange={(change) => setDraft((prev) => ({ ...prev, ...change }))}
           />
         )}
-        <AppViewBody view={view} onNotNow={close} offline={null} withFrame={false} approvalActions={actions} onApproved={onApproved} />
+        <AppViewBody view={view} onNotNow={close} offline={null} withFrame={false} />
       </div>
     </ResponsiveDialog>
   )
 }
 
-function AppSettingsBody({ app }: { app: AppDto }) {
+function AppSettingsBody({ app, approved }: { app: AppDto; approved: boolean }) {
   const { t } = useTranslation()
   return (
     <>
       {app.description && <p className="px-1 text-sm [overflow-wrap:anywhere]">{app.description}</p>}
       {/* An approved app's access and granted notifications equal its approved snapshot: the server calls it approved only then. */}
-      {app.isApproved && <AppAccessList access={app.access} notifications={app.notificationsGranted} />}
-      {app.isApproved && app.approvedByOperator && (
+      {approved && <AppAccessList access={app.access} notifications={app.notificationsGranted} />}
+      {approved && app.approvedByOperator && (
         <p data-testid="app-approved-by-operator" className="px-1 text-xs text-muted-foreground">{t('apps.settings.approvedByOperator')}</p>
       )}
     </>

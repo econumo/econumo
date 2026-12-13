@@ -20,14 +20,11 @@ interface AppViewBodyProps {
   onNotNow: () => void
   offline: ReactNode
   frameClassName?: string
-  // The settings popup shows every state but the app itself.
+  // The settings popup shows every state but the app itself and its consent.
   withFrame?: boolean
-  // The settings popup's footer, where its consent puts Not now and Allow.
-  approvalActions?: HTMLElement | null
-  onApproved?: () => void
 }
 
-export function AppViewBody({ view, path, onAppRoute, routeSync, onNotNow, offline, frameClassName, withFrame = true, approvalActions, onApproved }: AppViewBodyProps): ReactNode {
+export function AppViewBody({ view, path, onAppRoute, routeSync, onNotNow, offline, frameClassName, withFrame = true }: AppViewBodyProps): ReactNode {
   const { t } = useTranslation()
   const online = useOnline()
   const readonly = useAccessState().state === 'readonly'
@@ -98,10 +95,10 @@ export function AppViewBody({ view, path, onAppRoute, routeSync, onNotNow, offli
     return <AppNotice text={t('apps.page.notForServer')} />
   }
   if (!app.isApproved || forcedApproval) {
-    return <ApproveAppPanel key={app.id} app={app} onApproved={() => {
-      view.clearRefusals()
-      onApproved?.()
-    }} onGone={view.refetchApps} onNotNow={onNotNow} embedded={!withFrame} actionsTarget={approvalActions} />
+    if (!withFrame) {
+      return null
+    }
+    return <ApproveAppPanel key={app.id} app={app} onApproved={view.clearRefusals} onGone={view.refetchApps} onNotNow={onNotNow} />
   }
   if (gone !== null) {
     // The server said the app is gone but the refreshed list still shows it:
