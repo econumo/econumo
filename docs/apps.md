@@ -478,7 +478,7 @@ operator can register apps before turning them on.
   which is how you develop locally (see [Developing locally](#developing-locally)).
   `econumo app:update <id> --refresh` fetches the manifest at once.
 - **By address**, by a user: Settings > Apps > Install a custom app, with the app's https
-  address. On by default (`ECONUMO_APPS_USER_INSTALL=false` turns it off) and needs a public
+  address. Off by default (`ECONUMO_APPS_USER_INSTALL=true` turns it on) and needs a public
   address; at most 50 installed apps per user. The user approves in the same popup, after the
   address step.
 
