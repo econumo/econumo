@@ -212,7 +212,7 @@ function permissionsProp(permissions: readonly AppPermission[]): string {
 }
 
 function appProps(app: AppDto): { permissions: string; global: boolean } {
-  return { permissions: permissionsProp(app.permissions), global: app.isGlobal }
+  return { permissions: permissionsProp(appPermissions(app)), global: app.isGlobal }
 }
 
 // A write answer is the app as it now stands: the cache takes it at once, so
@@ -296,7 +296,7 @@ export function useAppUpdate(): AppMutationResult<AppDto, Id> {
     meta: { skipInvalidate: true },
     mutationFn: (id: Id) => appsApi.updateApp(id),
     onSuccess: (app) => {
-      trackEvent(METRICS.APP_UPDATE, { permissions: permissionsProp(app.permissions), global: false })
+      trackEvent(METRICS.APP_UPDATE, { permissions: permissionsProp(appPermissions(app)), global: false })
       updateCachedApps(queryClient, (apps) => withApp(apps, app))
       return invalidateAppsAndNotices(queryClient)
     },

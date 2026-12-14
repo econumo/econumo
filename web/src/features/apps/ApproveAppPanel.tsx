@@ -9,7 +9,7 @@ import { useOnline } from '@/hooks/useOnline'
 import { apiErrorMessage } from '@/lib/apiError'
 import { AppApproval, approvalIdentity, type AppApprovalFacts } from './AppApproval'
 import { appRefusalOf } from './errors'
-import { useAppApprove } from './queries'
+import { appPermissions, useAppApprove } from './queries'
 
 function factsOf(app: AppDto): AppApprovalFacts {
   return {
@@ -18,7 +18,7 @@ function factsOf(app: AppDto): AppApprovalFacts {
     logo: app.logo,
     icon: app.icon,
     origin: app.origin,
-    permissions: app.permissions,
+    permissions: appPermissions(app),
     isGlobal: app.isGlobal,
   }
 }
